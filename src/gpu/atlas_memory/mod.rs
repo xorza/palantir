@@ -117,6 +117,7 @@ mod tests {
                 format,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             })
         };
         let extent = |width, height| wgpu::Extent3d {

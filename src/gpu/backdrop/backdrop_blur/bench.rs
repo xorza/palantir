@@ -99,6 +99,7 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
                     format: LEVEL_FORMAT,
                     usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 });
                 let view = dest.create_view(&wgpu::TextureViewDescriptor::default());
                 time_jobs(
@@ -152,6 +153,7 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
                 format: LEVEL_FORMAT,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             });
             let view = dest.create_view(&wgpu::TextureViewDescriptor::default());
             time_jobs(

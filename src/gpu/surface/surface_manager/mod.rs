@@ -250,7 +250,7 @@ fn build_surface_config(
         .iter()
         .copied()
         .find(|format| {
-            format.is_srgb()
+            format.has_srgb_suffix()
                 && caps
                     .color_spaces(*format)
                     .contains(wgpu::SurfaceColorSpaces::SRGB)

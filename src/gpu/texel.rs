@@ -43,6 +43,7 @@ impl TargetSpec<'_> {
             format,
             usage,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
     }
 }
@@ -75,7 +76,7 @@ impl TargetFormat {
 
     /// True if a target in `format` encodes linear light (unorm renders too dark).
     fn encodes_linear(format: wgpu::TextureFormat) -> bool {
-        format.is_srgb()
+        format.has_srgb_suffix()
             || matches!(
                 format,
                 wgpu::TextureFormat::Rgba16Float

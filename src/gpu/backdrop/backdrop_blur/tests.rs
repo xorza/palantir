@@ -198,6 +198,7 @@ fn blur_on(
             | wgpu::TextureUsages::COPY_SRC
             | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let view = dest.create_view(&wgpu::TextureViewDescriptor::default());
     gpu.frame(|ctx| {
@@ -485,6 +486,7 @@ fn blur_batches(
                 | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
     };
     let dests: Vec<wgpu::Texture> = (0..pages).map(|_| dest()).collect();
@@ -536,6 +538,7 @@ fn a_backdrop_blurs_from_its_footprint_alone() {
         format: FORMAT.get(),
         usage: wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     gpu.queue.write_texture(
         color.as_image_copy(),

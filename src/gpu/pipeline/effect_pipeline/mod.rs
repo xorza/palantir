@@ -243,7 +243,7 @@ impl EffectDevice {
             shape[1],
             (
                 "PALANTIR_DITHER_SRGB8",
-                pinned(format.is_srgb() && format.target_pixel_byte_cost() == Some(4)),
+                pinned(format.has_srgb_suffix() && format.target_pixel_byte_cost() == Some(4)),
             ),
         ];
         // Only the material path, which a backdrop effect alone holds, declares the dither.

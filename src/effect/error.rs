@@ -72,13 +72,13 @@ impl WgslError {
         }
     }
 
-    pub(crate) fn validation(
-        source: WithSpan<ValidationError>,
+    pub(crate) const fn validation(
+        source: Box<WithSpan<ValidationError>>,
         text: String,
         app: Range<usize>,
     ) -> Self {
         Self {
-            failure: WgslFailure::Validation(Box::new(source)),
+            failure: WgslFailure::Validation(source),
             text,
             app,
         }

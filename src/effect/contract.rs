@@ -142,11 +142,7 @@ pub(crate) fn check(wgsl: &str, spec: ContractSpec) -> Result<EffectModule, Effe
     let full = parse_and_validate(
         full,
         ENABLE.len()..ENABLE.len() + wgsl.len(),
-        // The f16 unpack the clip's corners take, as every palantir pipeline's instance does.
-        Capabilities::default()
-            | Capabilities::DUAL_SOURCE_BLENDING
-            | Capabilities::IMMEDIATES
-            | Capabilities::SHADER_FLOAT16_IN_FLOAT32,
+        Capabilities::default() | Capabilities::DUAL_SOURCE_BLENDING | Capabilities::IMMEDIATES,
     )?;
     Ok(EffectModule {
         text: full.text,

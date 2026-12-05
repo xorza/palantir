@@ -184,6 +184,9 @@ impl GpuRequest<'_> {
                 // frame: the shape `Performance` is for.
                 memory_hints: wgpu::MemoryHints::Performance,
                 trace: wgpu::Trace::Off,
+                default_queue: wgpu::QueueDescriptor {
+                    label: Some(self.label),
+                },
             }))?;
 
         // Which GPU won the `power_preference` sort decides a session's frame
