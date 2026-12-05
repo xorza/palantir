@@ -2,6 +2,7 @@
 
 use crate::bench::case_group::BetweenCases;
 use crate::gpu::bench_gpu::{BenchAdapter, BenchGpu, Timing};
+use crate::gpu::device::copy_pitch::CopyPitch;
 use std::cell::OnceCell;
 use std::env;
 
@@ -118,6 +119,11 @@ impl Backends {
         self.adapter
             .filter(|adapter| adapter.encoder_timestamps)
             .map(|_| Backend::Gpu)
+    }
+
+    /// The pitch the GPU cases' device copies rows at, when there is one.
+    pub(crate) fn copy_pitch(&self) -> Option<CopyPitch> {
+        self.adapter.map(|adapter| adapter.copy_pitch)
     }
 
     /// The backend a case timing one batch inside the pass runs on: the GPU, when its adapter

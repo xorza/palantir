@@ -5,9 +5,9 @@ use crate::gpu::resource::map_state::MapState;
 use crate::gpu::resource::read_buffer::ReadBuffer;
 use glam::UVec2;
 
-/// A buffer that holds `size` texels of `texel` bytes, its rows padded to whole
-/// `COPY_BYTES_PER_ROW_ALIGNMENT` units as a texture-to-buffer copy lays them, and the state of its
-/// read map. [`Capture`](crate::gpu::surface::capture::Capture) and
+/// A buffer that holds `size` texels of `texel` bytes, its rows at the device's
+/// [`CopyPitch`](crate::gpu::device::copy_pitch::CopyPitch) stride as a texture-to-buffer copy
+/// lays them, and the state of its read map. [`Capture`](crate::gpu::surface::capture::Capture) and
 /// [`TexelReadback`](crate::gpu::surface::texel_readback::TexelReadback) read back through it.
 #[derive(Debug)]
 pub(crate) struct ReadbackStaging {
@@ -16,18 +16,21 @@ pub(crate) struct ReadbackStaging {
     /// One row's bytes.
     row: u32,
     /// A row's stride in the buffer.
-    padded_row: u32,
+    stride: u32,
 }
 
 impl ReadbackStaging {
     pub(crate) fn new(gpu: &Gpu, label: &'static str, size: UVec2, texel: u32) -> Self {
         let row = size.x * texel;
-        let padded_row = row.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let stride = gpu.copy_pitch().stride(row);
+        // A map covers whole `COPY_BUFFER_ALIGNMENT` units, which packed rows need not fill.
+        let bytes =
+            (u64::from(stride) * u64::from(size.y)).next_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT);
         Self {
-            read: ReadBuffer::new(gpu, label, u64::from(padded_row) * u64::from(size.y)),
+            read: ReadBuffer::new(gpu, label, bytes),
             size,
             row,
-            padded_row,
+            stride,
         }
     }
 
@@ -37,7 +40,7 @@ impl ReadbackStaging {
             buffer: self.read.buffer(),
             layout: wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(self.padded_row),
+                bytes_per_row: Some(self.stride),
                 rows_per_image: Some(self.size.y),
             },
         }
@@ -62,17 +65,20 @@ impl ReadbackStaging {
         self.read.discard();
     }
 
-    /// The mapped rows into `out`, top down with the padding dropped, then unmap, leaving the map
-    /// idle for the next read.
+    /// The mapped rows into `out`, top down with no bytes between them, then unmap, leaving the
+    /// map idle for the next read.
     ///
     /// # Panics
     ///
     /// Unless the map [landed](MapState::is_mapped).
-    pub(crate) fn unpad_into(&self, out: &mut Vec<u8>) {
+    pub(crate) fn rows_into(&self, out: &mut Vec<u8>) {
         out.clear();
         self.read.read(|view| {
             out.reserve_exact((self.row * self.size.y) as usize);
-            for line in view.chunks_exact(self.padded_row as usize) {
+            for line in view
+                .chunks_exact(self.stride as usize)
+                .take(self.size.y as usize)
+            {
                 out.extend_from_slice(&line[..self.row as usize]);
             }
         });

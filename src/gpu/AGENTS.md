@@ -258,6 +258,14 @@ Facts and sources: `.notes/research/2026-11-12-atlas-pools.md` and
   a window of frames; a cache shrinks to its budget once its live set fits. Refused: a high-water
   mark for the window's life, which one 4K glass material holds for good; an image streamed in
   bands through one buffer, a GPU wait per band to bound a peak that lasts one submit.
+- **A copy between a buffer and a texture packs its rows where the device takes
+  `UNRESTRICTED_BYTES_PER_ROW`** (`CopyPitch`), which wgpu reports on Vulkan, Metal and GL: a
+  24-texel mask row stages 24 bytes, not 256, and 64 masks of 128² fit the belt's 1 MiB chunk
+  where the 256-byte pitch took 2 MiB and a buffer of their own each frame, 491 µs against 297 on
+  the Apple laptop; `cache_churn` −2 to −6 % there
+  (`.notes/research/2026-12-05-packed-row-copies.md`). A device without it copies at WebGPU's
+  256-byte pitch. Refused: that pitch on every device, one route whose padding every glyph upload
+  pays.
 
 ## Swapchain
 

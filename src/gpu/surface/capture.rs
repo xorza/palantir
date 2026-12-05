@@ -189,7 +189,7 @@ impl Capture {
             return None;
         }
         let mut pixels = Vec::new();
-        self.staging.unpad_into(&mut pixels);
+        self.staging.rows_into(&mut pixels);
         self.order.to_rgba(&mut pixels);
         Some(
             Image::from_srgba8(self.staging.size(), pixels)

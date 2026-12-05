@@ -16,8 +16,8 @@ pub(crate) const IMMEDIATES_BYTES: u32 = 16;
 /// so the requirement is stated once.
 #[derive(Clone, Debug)]
 pub struct DeviceRequirements {
-    /// Palantir's own plus the optional ones the adapter has. Union with the
-    /// caller's before requesting.
+    /// Palantir's own, required and preferred, plus the optional ones the adapter has.
+    /// Union with the caller's before requesting.
     pub features: wgpu::Features,
     /// Resolved against the adapter, so requestable as they stand. Only what
     /// Palantir's pipelines consume; a caller drawing its own work raises them with
@@ -33,6 +33,12 @@ impl DeviceRequirements {
     /// `ARB_blend_func_extended` all offer it (`.notes/research/2026-11-08-custom-shaders.md`).
     pub const REQUIRED_FEATURES: wgpu::Features =
         wgpu::Features::IMMEDIATES.union(wgpu::Features::DUAL_SOURCE_BLENDING);
+
+    /// Features Palantir takes where the adapter has them and does without elsewhere: rows packed
+    /// in a copy between a buffer and a texture, which spares the staging the 256-byte row pitch
+    /// pads a glyph's few bytes to (`CopyPitch`).
+    pub(crate) const PREFERRED_FEATURES: wgpu::Features =
+        wgpu::Features::UNRESTRICTED_BYTES_PER_ROW;
 
     /// Backend capabilities no configuration runs without: compute shaders, which Palantir's
     /// compute pipelines and wgpu's own indirect-draw validation run, and which OpenGL ES 3.0
@@ -53,10 +59,10 @@ impl DeviceRequirements {
         .union(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS)
         .union(wgpu::Features::PIPELINE_STATISTICS_QUERY);
 
-    /// What to request from `adapter`, given `optional` features the caller would
-    /// take if available. Optional features are intersected with the adapter's, so
-    /// each degrades alone; those in [`REQUIRED_FEATURES`](Self::REQUIRED_FEATURES) are mandatory and
-    /// their absence is an error.
+    /// What to request from `adapter`, given `optional` features the caller would take if
+    /// available. Optional features, and those Palantir prefers, are intersected with the
+    /// adapter's, so each degrades alone; those in [`REQUIRED_FEATURES`](Self::REQUIRED_FEATURES)
+    /// are mandatory and their absence is an error.
     pub fn negotiate(
         adapter: &wgpu::Adapter,
         optional: wgpu::Features,
@@ -118,7 +124,7 @@ impl DeviceRequirements {
         }
 
         Ok(Self {
-            features: Self::REQUIRED_FEATURES | (available & optional),
+            features: Self::REQUIRED_FEATURES | (available & (optional | Self::PREFERRED_FEATURES)),
             limits,
         })
     }
@@ -156,6 +162,17 @@ mod tests {
             DeviceRequirements::REQUIRED_FEATURES | Features::TIMESTAMP_QUERY
         );
         assert_eq!(requirements.limits.max_immediate_size, IMMEDIATES_BYTES);
+        // A preferred feature comes along where the adapter has it, asked for or not.
+        let packing = DeviceRequirements::against(
+            available | Features::UNRESTRICTED_BYTES_PER_ROW,
+            &ceiling,
+            Features::empty(),
+        )
+        .unwrap();
+        assert_eq!(
+            packing.features,
+            DeviceRequirements::REQUIRED_FEATURES | Features::UNRESTRICTED_BYTES_PER_ROW
+        );
 
         let missing = DeviceRequirements::against(
             Features::TIMESTAMP_QUERY | Features::DUAL_SOURCE_BLENDING,

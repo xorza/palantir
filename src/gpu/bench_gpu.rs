@@ -3,6 +3,7 @@
 //! [`crate::gpu::test_gpu`], whose interprocess lock a bench must not block behind.
 
 use crate::diagnostics::gpu_pass_stats::GpuPassStats;
+use crate::gpu::device::copy_pitch::CopyPitch;
 use crate::gpu::device::device_requirements::DeviceRequirements;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::device::power_preference::PowerPreference;
@@ -28,6 +29,8 @@ pub(crate) struct BenchAdapter {
     pub(crate) pass_timestamps: bool,
     /// Whether it writes timestamps between passes, which the frame's own backdrop timings read.
     pub(crate) encoder_timestamps: bool,
+    /// The pitch a device on it copies rows at.
+    pub(crate) copy_pitch: CopyPitch,
 }
 
 /// Whether the device has the timestamp and pipeline-statistics features `GpuTimings` reads.
@@ -95,6 +98,7 @@ impl BenchGpu {
             encoder_timestamps: features.contains(
                 wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS,
             ),
+            copy_pitch: CopyPitch::of(features),
         })
     }
 

@@ -1,6 +1,7 @@
 //! The device and queue Palantir draws with.
 
 use crate::gpu::device::backbuffer_out::BackbufferOut;
+use crate::gpu::device::copy_pitch::CopyPitch;
 use crate::gpu::device::device_health::DeviceHealth;
 use crate::gpu::device::device_requirements::IMMEDIATES_BYTES;
 use crate::gpu::device::gpu_wait::GpuWait;
@@ -41,6 +42,7 @@ pub struct Gpu {
     health: DeviceHealth,
     pass_traffic: PassTraffic,
     backbuffer_out: BackbufferOut,
+    copy_pitch: CopyPitch,
 }
 
 impl Gpu {
@@ -58,6 +60,7 @@ impl Gpu {
             health: DeviceHealth::watch(&device),
             pass_traffic: PassTraffic::of(&info),
             backbuffer_out: BackbufferOut::of(&info),
+            copy_pitch: CopyPitch::of(device.features()),
             device,
             queue,
         }
@@ -165,6 +168,11 @@ impl Gpu {
         self.backbuffer_out
     }
 
+    /// The stride a copy between a buffer and a texture lays rows at in the buffer.
+    pub(crate) const fn copy_pitch(&self) -> CopyPitch {
+        self.copy_pitch
+    }
+
     /// Whether the device is lost: it draws nothing more, and a host attaches a new one.
     pub fn is_lost(&self) -> bool {
         self.health.is_lost()
@@ -255,23 +263,34 @@ impl Gpu {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "internals")]
 pub(crate) mod internals {
+    #[cfg(test)]
     use crate::gpu::device::backbuffer_out::BackbufferOut;
+    use crate::gpu::device::copy_pitch::CopyPitch;
     use crate::gpu::device::gpu::Gpu;
+    #[cfg(test)]
     use crate::gpu::device::pass_traffic::PassTraffic;
 
     impl Gpu {
         /// This handle reads as a device whose passes move `traffic`, whatever the device is;
         /// other clones keep the device's own.
+        #[cfg(test)]
         pub(crate) const fn paint_as(&mut self, traffic: PassTraffic) {
             self.pass_traffic = traffic;
         }
 
         /// This handle puts the backbuffer out by `out`, whatever the device is; other clones
         /// keep the device's own.
+        #[cfg(test)]
         pub(crate) const fn put_backbuffer_by(&mut self, out: BackbufferOut) {
             self.backbuffer_out = out;
+        }
+
+        /// This handle copies rows at `pitch`, whatever the device is; other clones keep the
+        /// device's own. Only [`CopyPitch::Aligned`] runs on every device.
+        pub(crate) const fn copy_at(&mut self, pitch: CopyPitch) {
+            self.copy_pitch = pitch;
         }
     }
 }

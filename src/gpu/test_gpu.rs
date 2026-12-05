@@ -13,6 +13,8 @@ use std::mem;
 use std::ops::Deref;
 use std::sync::Mutex;
 
+#[cfg(test)]
+use crate::gpu::device::copy_pitch::CopyPitch;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::device::gpu_wait::GpuWait;
 use crate::gpu::device::requested_gpu::GpuRequest;
@@ -110,6 +112,24 @@ impl TestGpu {
             ..Default::default()
         }));
         self.gpu.queue.submit([encoder.finish()]);
+    }
+
+    /// A handle to the same device per pitch it copies rows at: [`CopyPitch::Aligned`], which
+    /// every device takes, then [`CopyPitch::Packed`] where the device has the feature.
+    #[cfg(test)]
+    pub(crate) fn at_each_copy_pitch(&self) -> Vec<Self> {
+        let pitches: &[_] = match self.gpu.copy_pitch() {
+            CopyPitch::Aligned => &[CopyPitch::Aligned],
+            CopyPitch::Packed => &[CopyPitch::Aligned, CopyPitch::Packed],
+        };
+        pitches
+            .iter()
+            .map(|&pitch| {
+                let mut gpu = self.gpu.clone();
+                gpu.copy_at(pitch);
+                Self::new(gpu)
+            })
+            .collect()
     }
 
     /// Run `encode` on an encoder and a staging belt of its own, then finish, submit and wait for

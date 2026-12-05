@@ -2,6 +2,7 @@
 //! frame leaves a backbuffer on it.
 
 pub(crate) mod backbuffer_out;
+pub(crate) mod copy_pitch;
 pub(crate) mod device_health;
 pub(crate) mod device_requirements;
 pub(crate) mod gpu;

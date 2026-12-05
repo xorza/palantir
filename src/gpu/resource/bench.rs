@@ -6,6 +6,8 @@
 //!   against the pool's one instanced draw ([`MoveDraw`]), the two routes a device moves items
 //!   by (`src/gpu/AGENTS.md`, Atlases).
 //! - `atomic/atlas_page`: a page made and first written, what a pool pays to open one.
+//! - `atomic/row_upload`: rasters staged and copied into a page at each copy pitch the device
+//!   takes, the 256-byte multiple every device copies at against packed rows.
 
 use crate::bench::backends::{Backend, Backends};
 use crate::bench::kind::{Kind, Scale};
@@ -13,6 +15,7 @@ use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::atlas_textures::move_draw::{MoveDraw, MoveRect, MoveRun};
 use crate::gpu::atlas::atlas_textures::texture_format;
 use crate::gpu::bench_gpu::{BenchGpu, Timing};
+use crate::gpu::device::copy_pitch::CopyPitch;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::device::gpu_wait::GpuWait;
 use crate::gpu::resource::gpu_ctx::{GpuCtx, RowCopy};
@@ -34,6 +37,7 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
     gradient_upload(c, backends, backend);
     atlas_move(c, backends, backend);
     atlas_page(c, backends, backend);
+    row_upload(c, backends, backend);
 }
 
 /// Dirty rows each case uploads.
@@ -451,6 +455,71 @@ fn atlas_page(c: &mut Criterion, backends: &Backends, backend: Backend) {
                     page
                 });
             });
+        }
+    }
+    group.finish();
+}
+
+/// The rasters one `row_upload` case stages: a frame's worth of new glyphs.
+const UPLOAD_COUNT: u32 = 64;
+
+/// `atomic/row_upload/gpu/<aligned|packed>/<format>/<side>`: [`UPLOAD_COUNT`] rasters of `side`²
+/// texels of `format`, staged through [`GpuCtx::copy_rows`] at the pitch and copied side by side
+/// into a page, submitted and waited for; wall time. Per raster. `packed` runs where the device
+/// has `UNRESTRICTED_BYTES_PER_ROW`.
+fn row_upload(c: &mut Criterion, backends: &Backends, backend: Backend) {
+    let mut group = Kind::Atomic.group(c, "row_upload", Scale::Sample);
+    group.throughput(Throughput::Elements(u64::from(UPLOAD_COUNT)));
+    let pitches: &[_] = if backends.copy_pitch() == Some(CopyPitch::Packed) {
+        &[
+            (CopyPitch::Aligned, "aligned"),
+            (CopyPitch::Packed, "packed"),
+        ]
+    } else {
+        &[(CopyPitch::Aligned, "aligned")]
+    };
+    for (format, format_id) in &PAGE_FORMATS[..2] {
+        for side in MOVE_SIDES {
+            for &(pitch, pitch_id) in pitches {
+                let id = format!("{pitch_id}/{format_id}/{side}");
+                let mut fixture = None;
+                group.bench_function(backend.case(&id), |b| {
+                    let bench = backends.device(Timing::Bare);
+                    let (gpu, page, belt, raster) = fixture.get_or_insert_with(|| {
+                        let mut gpu = bench.handles();
+                        gpu.copy_at(pitch);
+                        let page = TargetSpec {
+                            label: "palantir.bench.row_upload",
+                            size: UVec2::splat(MOVE_PAGE),
+                            format: texture_format(*format),
+                            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                                | wgpu::TextureUsages::COPY_DST,
+                        }
+                        .texture(&gpu);
+                        let raster = vec![0x55u8; (side * side * format.texel_bytes()) as usize];
+                        let belt = UploadStaging::new(&gpu.device, 1 << 20);
+                        (gpu, page, belt, raster)
+                    });
+                    let cols = MOVE_PAGE / side;
+                    b.iter(|| {
+                        let mut encoder = gpu
+                            .device
+                            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+                        // Frame 0 throughout: a staging case ends no expiry window.
+                        let mut ctx = GpuCtx::new(gpu, belt, &mut encoder, 0);
+                        ctx.copy_rows((0..UPLOAD_COUNT).map(|i| RowCopy {
+                            texture: page,
+                            origin: UVec2::new(i % cols, i / cols) * side,
+                            size: UVec2::splat(side),
+                            rows: raster,
+                        }));
+                        belt.finish();
+                        gpu.queue.submit([encoder.finish()]);
+                        belt.recall();
+                        bench.wait();
+                    });
+                });
+            }
         }
     }
     group.finish();

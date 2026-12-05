@@ -98,8 +98,8 @@ struct PendingCopy {
 struct RasterUploads {
     /// GPU debug label of the upload, built once: a per-frame `format!` would allocate.
     label: String,
-    /// Raster pixels, rows as packed: [`GpuCtx::copy_rows`] pads them to the copy pitch once, in
-    /// the belt's mapped staging.
+    /// Raster pixels, rows as packed: [`GpuCtx::copy_rows`] lays them at the device's copy pitch
+    /// once, in the belt's mapped staging.
     pixels: Vec<u8>,
     copies: Vec<PendingCopy>,
 }

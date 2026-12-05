@@ -80,7 +80,7 @@ impl TexelReadback {
                 return waited;
             }
         }
-        self.staging.unpad_into(texels);
+        self.staging.rows_into(texels);
         GpuWait::Done
     }
 }
@@ -89,7 +89,7 @@ impl TexelReadback {
 mod tests {
     use crate::gpu::device::gpu_wait::GpuWait;
     use crate::gpu::surface::texel_readback::TexelReadback;
-    use crate::gpu::test_gpu::isolated_headless_test_gpu;
+    use crate::gpu::test_gpu::{headless_test_gpu, isolated_headless_test_gpu};
     use crate::gpu::texel::TargetSpec;
     use glam::UVec2;
 
@@ -116,6 +116,41 @@ mod tests {
             assert_eq!(readback.read(&gpu, &texture, &mut texels), GpuWait::Done);
             assert_eq!(texels, texel.repeat(6));
             assert!(readback.staging.map().is_idle(), "unmapped and idle");
+        }
+    }
+
+    /// A readback returns each texel of the texture once, at the aligned pitch and at the
+    /// device's own, packed where it has the feature: an `R8Unorm` 1 × 1 and 3 × 2, whose packed
+    /// rows of 1 and 3 bytes leave the buffer short of its 4-byte map units, read `[9]` and
+    /// `[1, 2, 3, 4, 5, 6]`, never the bytes that round the buffer up.
+    #[test]
+    fn a_readback_reads_each_texel_once_at_either_pitch() {
+        let device = headless_test_gpu();
+        for gpu in device.at_each_copy_pitch() {
+            let pitch = gpu.copy_pitch();
+            for (size, texels) in [
+                (UVec2::ONE, &[9][..]),
+                (UVec2::new(3, 2), &[1, 2, 3, 4, 5, 6][..]),
+            ] {
+                let texture = TargetSpec {
+                    label: "palantir.test.readback.r8",
+                    size,
+                    format: wgpu::TextureFormat::R8Unorm,
+                    usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
+                }
+                .texture(&gpu);
+                gpu.queue.write_texture(
+                    texture.as_image_copy(),
+                    texels,
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(size.x),
+                        rows_per_image: None,
+                    },
+                    texture.size(),
+                );
+                assert_eq!(gpu.read_texture(&texture), texels, "{pitch:?} {size}");
+            }
         }
     }
 }
