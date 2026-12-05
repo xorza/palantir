@@ -1,14 +1,17 @@
 use crate::damage::Damage;
+use crate::diagnostics::DebugOverlayConfig;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::frame::gpu_timings::FrameTiming;
 use crate::gpu::frame::submission::Route;
 use crate::gpu::surface::owned_target::OwnedTarget;
+use crate::gpu::surface::present_damage::PresentDamage;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::gpu::test_gpu::isolated_headless_test_gpu;
 use crate::gpu::texel::TargetFormat;
 use crate::host::host_core::HostCore;
 use crate::host::host_options::HostOptions;
 use crate::primitives::geometry::rect::Rect;
+use crate::primitives::geometry::urect::URect;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::color::RgbaF32;
@@ -59,8 +62,9 @@ fn each_window_reads_its_own_gpu_sample() {
 }
 
 /// A frame has a target to reach when it draws something on a device that lives: a first frame
-/// paints; a still one holds the last frame on a swapchain and copies it where the target
-/// holds nothing; and past a loss, a first frame reaches nothing.
+/// paints and changes the whole target; a still one holds the last frame on a swapchain, changing
+/// nothing, and copies it where the target holds nothing, changing the whole target; and past a
+/// loss, a first frame reaches nothing.
 #[test]
 fn a_frame_submits_what_draws_on_a_device_that_lives() {
     let gpu = isolated_headless_test_gpu();
@@ -73,16 +77,25 @@ fn a_frame_submits_what_draws_on_a_device_that_lives() {
     );
     let spec = FrameSpec::at_rest(TargetKey::of(target.as_target()));
     let mut app = |_: &mut Ui| {};
-    for (token, strategy, still_submits) in [
-        (WindowToken(0), PresentStrategy::DirectAdaptive, false),
-        (WindowToken(1), PresentStrategy::BackbufferCopy, true),
+    for (token, strategy, still_submits, still_damage) in [
+        (WindowToken(0), PresentStrategy::DirectAdaptive, false, None),
+        (
+            WindowToken(1),
+            PresentStrategy::BackbufferCopy,
+            true,
+            Some(PresentDamage::Whole),
+        ),
     ] {
         let mut window = core.open(token, strategy);
         let CpuFrame { built, .. } = core
             .device
             .frame(&mut core.cpu, &mut window, spec, &mut app);
         assert!(core.device.will_submit(&built), "{strategy:?}: first");
-        core.device.submit(&mut window, target.as_target(), built);
+        assert_eq!(
+            core.device.submit(&mut window, target.as_target(), built),
+            Some(PresentDamage::Whole),
+            "{strategy:?}: first"
+        );
         let CpuFrame { built, .. } = core
             .device
             .frame(&mut core.cpu, &mut window, spec, &mut app);
@@ -91,7 +104,11 @@ fn a_frame_submits_what_draws_on_a_device_that_lives() {
             still_submits,
             "{strategy:?}: still"
         );
-        core.device.submit(&mut window, target.as_target(), built);
+        assert_eq!(
+            core.device.submit(&mut window, target.as_target(), built),
+            still_damage,
+            "{strategy:?}: still"
+        );
         core.device.close(window);
     }
 
@@ -102,6 +119,67 @@ fn a_frame_submits_what_draws_on_a_device_that_lives() {
         .frame(&mut core.cpu, &mut window, spec, &mut app);
     assert!(built.path().is_some(), "a first frame builds whole");
     assert!(!core.device.will_submit(&built), "the device is lost");
+}
+
+/// A painted frame answers what it changed for its present: a 4-pixel tile at (10, 20) that turns
+/// white or black. The first frame and the next, through a backbuffer the first left stale, change
+/// the whole target; then a toggle changes its scissor alone, the tile padded by 2 pixels, (8, 18)
+/// 8 × 8; a frame that outlines its damage and the frame after, which wipes the outline, the whole
+/// target; then the scissor again.
+#[test]
+fn a_painted_frame_answers_the_pixels_it_changed() {
+    let gpu = headless_test_gpu();
+    let mut core = HostCore::new(gpu.handles(), &OPTIONS, TextShaper::test_mono());
+    let target = OwnedTarget::window(
+        &gpu,
+        "palantir.test.core.damage",
+        UVec2::new(64, 48),
+        TargetFormat::RGBA8_SRGB,
+    );
+    let spec = FrameSpec::at_rest(TargetKey::of(target.as_target()));
+    let mut window = core.open(WindowToken(0), PresentStrategy::DirectAdaptive);
+    let scissor = || PresentDamage::within(&[URect::new(8, 18, 8, 8)]);
+    for (frame, (lit, outline, damage)) in [
+        (false, false, PresentDamage::Whole),
+        (true, false, PresentDamage::Whole),
+        (false, false, scissor()),
+        (true, true, PresentDamage::Whole),
+        (false, false, PresentDamage::Whole),
+        (true, false, scissor()),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        window.ui_mut().set_debug_overlay(DebugOverlayConfig {
+            damage_rect: outline,
+            ..DebugOverlayConfig::default()
+        });
+        let mut app = |ui: &mut Ui| {
+            Panel::canvas()
+                .id_salt("canvas")
+                .size(SizeSpec::FILL)
+                .show(ui, |ui| {
+                    Block::new()
+                        .id_salt("tile")
+                        .at((10.0, 20.0))
+                        .size(4.0)
+                        .chrome(Chrome::new(if lit {
+                            RgbaF32::WHITE
+                        } else {
+                            RgbaF32::BLACK
+                        }))
+                        .show(ui);
+                });
+        };
+        let CpuFrame { built, .. } = core
+            .device
+            .frame(&mut core.cpu, &mut window, spec, &mut app);
+        assert_eq!(
+            core.device.submit(&mut window, target.as_target(), built),
+            Some(damage),
+            "frame {frame}"
+        );
+    }
 }
 
 /// A closing window gives back to the backend the cutout tables its plan holds, and only its own:

@@ -278,6 +278,13 @@ Facts and sources: `.notes/research/2026-10-29-swapchain.md`.
 - **Nothing is keyed by an acquired image**, as wgpu does not stop a stale view after a
   reconfigure.
 - **`configure` runs only on a change**, as it waits for the device to idle.
+- **A present names the pixels its frame changed** (`PresentDamage`): a partial frame its repaint
+  scissors, any other frame, or one whose debug overlay reaches past them, the whole target, as
+  GTK hands Vulkan and EGL the region it painted; Mesa passes it on as a Wayland buffer damage or an
+  X11 Present update area, and Metal and DX12 ignore it. A line of text changing every frame kept
+  an Intel laptop's GPU busy 55 % of the time under KWin, against 71 % with no hint
+  (`.notes/research/2026-12-05-present-damage.md`). Cost: wgpu copies the rects into a `Vec` each
+  partial present. Refused: no hint, which makes a compositor take every pixel of every frame.
 
 ## Device loss
 

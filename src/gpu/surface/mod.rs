@@ -12,6 +12,7 @@ pub(crate) mod damage_canvas;
     )
 )]
 pub(crate) mod owned_target;
+pub(crate) mod present_damage;
 pub(crate) mod render_target;
 #[cfg(feature = "winit")]
 pub(crate) mod surface_manager;

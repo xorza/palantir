@@ -10,6 +10,7 @@ use crate::gpu::device::gpu_wait::GpuWait;
 use crate::gpu::frame::gpu_timings::FrameTiming;
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::gpu::resource::wgpu_image_store::WgpuImageStore;
+use crate::gpu::surface::present_damage::PresentDamage;
 use crate::gpu::surface::render_target::RenderTarget;
 use crate::gpu::wgpu_backend::WgpuBackend;
 use crate::gpu::wgpu_backend::backend_resources::BackendResources;
@@ -122,14 +123,15 @@ impl HostDevice {
         !matches!(built, BuiltFrame::Still) && !self.gpu().is_lost()
     }
 
-    /// The GPU half: draw `built` into `target`.
+    /// The GPU half: draw `built` into `target`, and answer what it changed there, `None` for a
+    /// frame that draws nothing.
     pub(super) fn submit(
         &mut self,
         frames: &mut WindowFrames,
         target: RenderTarget<'_>,
         built: BuiltFrame<'_>,
-    ) {
-        frames.submit(&mut self.backend, target, built);
+    ) -> Option<PresentDamage> {
+        frames.submit(&mut self.backend, target, built)
     }
 
     /// Close a window: the backend drops what it keeps for its render owner, `GpuView` targets

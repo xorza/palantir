@@ -125,7 +125,7 @@ pub(crate) struct PartialScissors {
 /// The damage rects, and a footprint for each backdrop a partial frame captures, each footprint
 /// room for the four pieces a damage rect inside it leaves. Damage rects that overlap split each
 /// other too, and past the cap the frame paints whole.
-const SCISSOR_CAP: usize = DAMAGE_RECT_CAP + 4 * BackdropCaptures::PARTIAL_CAP;
+pub(crate) const SCISSOR_CAP: usize = DAMAGE_RECT_CAP + 4 * BackdropCaptures::PARTIAL_CAP;
 
 impl PartialScissors {
     pub(crate) fn iter(&self) -> iter::Copied<slice::Iter<'_, URect>> {

@@ -80,6 +80,7 @@ disallowed-types = [
     { path = "wgpu::QueryType", reason = "wgpu belongs to crate::gpu" },
     { path = "wgpu::Queue", reason = "wgpu belongs to crate::gpu" },
     { path = "wgpu::QueueDescriptor", reason = "wgpu belongs to crate::gpu" },
+    { path = "wgpu::Rect", reason = "wgpu belongs to crate::gpu" },
     { path = "wgpu::RenderPass", reason = "wgpu belongs to crate::gpu" },
     { path = "wgpu::RenderPassColorAttachment", reason = "wgpu belongs to crate::gpu" },
     { path = "wgpu::RenderPassDescriptor", reason = "wgpu belongs to crate::gpu" },

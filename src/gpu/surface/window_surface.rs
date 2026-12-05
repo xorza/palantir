@@ -5,6 +5,7 @@ use std::num::NonZeroU32;
 
 use crate::common::tracy;
 use crate::gpu::device::gpu::Gpu;
+use crate::gpu::surface::present_damage::PresentDamage;
 use crate::gpu::surface::render_target::RenderTarget;
 use crate::gpu::texel::TargetFormat;
 use crate::window::vsync::Vsync;
@@ -234,8 +235,12 @@ impl SurfaceFrame {
         RenderTarget::new(&self.0.texture)
     }
 
-    pub(crate) fn present(self, gpu: &Gpu) {
-        gpu.queue.present(self.0);
+    /// Show the frame, telling the compositor what `damage` says it changed.
+    pub(crate) fn present(self, gpu: &Gpu, damage: &PresentDamage) {
+        match damage {
+            PresentDamage::Whole => gpu.queue.present(self.0),
+            PresentDamage::Within(rects) => gpu.queue.present_with_damage(self.0, rects),
+        }
     }
 }
 

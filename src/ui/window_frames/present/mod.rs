@@ -16,6 +16,7 @@ use crate::gpu::frame::submission::{FrameOverlay, Route, Submission};
 use crate::gpu::pipeline::quad_pipeline::cutout_placements::CutoutPlacing;
 use crate::gpu::pipeline::quad_pipeline::cutout_plan::Census;
 use crate::gpu::render_owner_id::RenderOwnerId;
+use crate::gpu::surface::present_damage::PresentDamage;
 use crate::gpu::surface::render_target::RenderTarget;
 use crate::gpu::texel::TargetFormat;
 use crate::gpu::wgpu_backend::WgpuBackend;
@@ -34,6 +35,7 @@ use crate::ui::window_frames::present::present_facts::{
 };
 use crate::window::window_token::WindowToken;
 use glam::UVec2;
+use std::mem;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
@@ -522,14 +524,15 @@ impl WindowFrames {
         backend.retire_stream(&mut self.stream);
     }
 
-    /// The GPU half: draw `built` into `target`. Whatever `built` holds, the target then holds this
-    /// frame, so the next frame's damage diffs against it.
+    /// The GPU half: draw `built` into `target`, and answer what it changed there, `None` for a
+    /// frame that draws nothing. Whatever `built` holds, the target then holds this frame, so the
+    /// next frame's damage diffs against it.
     pub(crate) fn submit(
         &mut self,
         backend: &mut WgpuBackend,
         target: RenderTarget<'_>,
         built: BuiltFrame<'_>,
-    ) {
+    ) -> Option<PresentDamage> {
         tracy::zone!();
         let size = target.size();
         let display_physical = self.ui.display().physical;
@@ -555,26 +558,29 @@ impl WindowFrames {
             target.format(),
             self.target,
         );
-        match built {
-            BuiltFrame::Still => {}
+        let damage = match built {
+            BuiltFrame::Still => None,
             BuiltFrame::CopyBackbuffer => {
                 // Nothing to draw implies the previous frame painted at this size and format, so
                 // the backbuffer exists and matches.
                 backend.copy_backbuffer_to_surface(&self.stream, target);
                 self.target_outlined = false;
+                Some(PresentDamage::Whole)
             }
-            BuiltFrame::Paint(job) => self.submit_paint(backend, target, job),
-        }
+            BuiltFrame::Paint(job) => Some(self.submit_paint(backend, target, job)),
+        };
         self.damage_base = DamageBase::Prev;
+        damage
     }
 
-    /// Paint `job` into `target`, and take each screenshot the frame owes from it.
+    /// Paint `job` into `target`, take each screenshot the frame owes from it, and answer what it
+    /// changed there.
     fn submit_paint(
         &mut self,
         backend: &mut WgpuBackend,
         target: RenderTarget<'_>,
         job: PaintJob<'_>,
-    ) {
+    ) -> PresentDamage {
         let PaintJob {
             fitted:
                 Fitted {
@@ -596,7 +602,11 @@ impl WindowFrames {
         );
         let buffer = frontend.buffer();
         let debug_overlay = self.ui.debug_overlay();
-        self.target_outlined = debug_overlay.damage_rect;
+        let was_outlined = mem::replace(&mut self.target_outlined, debug_overlay.damage_rect);
+        let overlay = FrameOverlay {
+            dim_undamaged: debug_overlay.dim_undamaged,
+            damage: debug_overlay.damage_rect.then_some(plan.damage),
+        };
         backend.submit(
             &mut self.stream,
             target,
@@ -609,10 +619,7 @@ impl WindowFrames {
                 clear: buffer.frame_clear(plan.clear),
                 scissors: &scissors,
                 route,
-                overlay: FrameOverlay {
-                    dim_undamaged: debug_overlay.dim_undamaged,
-                    damage: debug_overlay.damage_rect.then_some(plan.damage),
-                },
+                overlay,
             },
         );
         debug_assert!(
@@ -621,6 +628,7 @@ impl WindowFrames {
         );
         let display = self.ui.display();
         self.screenshots.capture_all(backend, &self.stream, display);
+        PresentDamage::of(&scissors, overlay, was_outlined)
     }
 }
 

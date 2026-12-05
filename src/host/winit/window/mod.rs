@@ -480,9 +480,11 @@ impl Window {
         frame: SurfaceFrame,
         built: BuiltFrame<'_>,
     ) {
-        device.submit(&mut self.frames, frame.target(), built);
+        let damage = device
+            .submit(&mut self.frames, frame.target(), built)
+            .expect("a frame that submits draws");
         self.window.pre_present_notify();
-        frame.present(device.gpu());
+        frame.present(device.gpu(), &damage);
     }
 
     /// Settle what the frame produced: drain the recorder's window commands (an
