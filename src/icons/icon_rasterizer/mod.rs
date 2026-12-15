@@ -37,6 +37,7 @@ struct ParsedIcon {
 /// [`Self::forget_sets`], capped at [`MAX_PARSED_TREES`]) and two scratch buffers
 /// every raster renders through, so re-rasterizing allocates nothing after the
 /// first frame at its largest size.
+#[derive(Default)]
 pub(crate) struct IconRasterizer {
     trees: FxHashMap<IconRef, ParsedIcon>,
     uses: u64,
@@ -44,26 +45,9 @@ pub(crate) struct IconRasterizer {
     /// Atlas-ready bytes: coverage for a tintable icon, straight RGBA otherwise;
     /// lent out by [`Self::rasterize`].
     out: Vec<u8>,
-    options: usvg::Options<'static>,
 }
 
-/// Hand-written so the parse settings come from [`svg_facts::parse_options`], the
-/// ones the survey read the icon's facts under; a `Default` would be a second
-/// spelling that could drift.
-impl Default for IconRasterizer {
-    fn default() -> Self {
-        Self {
-            trees: FxHashMap::default(),
-            uses: 0,
-            rgba: Vec::new(),
-            out: Vec::new(),
-            options: svg_facts::parse_options(),
-        }
-    }
-}
-
-/// `usvg::Options` holds a font database and is not `Debug`; the caches are
-/// summarized by size.
+/// The caches are summarized by size.
 impl fmt::Debug for IconRasterizer {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("IconRasterizer")
@@ -99,11 +83,10 @@ impl IconRasterizer {
             uses,
             rgba,
             out,
-            options,
         } = self;
         let def = table.def(key.icon.icon);
         let entry = trees.entry(key.icon).or_insert_with(|| ParsedIcon {
-            tree: usvg::Tree::from_data(table.svg_bytes(key.icon.icon), options).ok(),
+            tree: svg_facts::parse(table.svg_bytes(key.icon.icon)).ok(),
             last_use: *uses,
         });
         entry.last_use = *uses;

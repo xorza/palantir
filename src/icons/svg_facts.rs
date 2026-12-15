@@ -1,4 +1,4 @@
-//! The survey parse of an icon's SVG and the parse settings every parse shares; the only place outside the rasterizer that talks to `usvg`.
+//! The survey parse of an icon's SVG and the one parse every reader shares; the only place outside the rasterizer that talks to `usvg`.
 
 use crate::primitives::geometry::size::Size;
 use resvg::usvg;
@@ -11,15 +11,15 @@ pub(crate) struct SvgFacts {
     pub(crate) tintable: bool,
 }
 
-/// The parse settings every icon is read under; this survey and the rasterizer's tree must be configured identically.
-pub(crate) fn parse_options() -> usvg::Options<'static> {
-    usvg::Options::default()
+/// The one parse of an icon, so this survey and the rasterizer's tree are configured identically.
+pub(crate) fn parse(svg: &[u8]) -> Result<usvg::Tree, usvg::Error> {
+    usvg::Tree::from_data(svg, &usvg::Options::default(), &usvg::Resolvers::default())
 }
 
 impl SvgFacts {
     /// Parse `svg` and survey it.
     pub(crate) fn of(svg: &[u8]) -> Result<Self, usvg::Error> {
-        let tree = usvg::Tree::from_data(svg, &parse_options())?;
+        let tree = parse(svg)?;
         let mut survey = Survey {
             tintable: true,
             only: None,
