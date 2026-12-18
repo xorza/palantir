@@ -5,8 +5,7 @@ use std::collections::HashMap;
 use std::pin::pin;
 use std::time::Duration;
 
-use zbus::zvariant::OwnedValue;
-use zbus::{Connection, Proxy};
+use zbus::{Connection, OwnedVariant, Proxy};
 
 use crate::host::winit::platform;
 use crate::host::winit::system_preferences::DesktopSettings;
@@ -22,7 +21,7 @@ const GNOME_MOUSE: &str = "org.gnome.desktop.peripherals.mouse";
 const NAMESPACES: [&str; 3] = [APPEARANCE, GNOME_INTERFACE, GNOME_MOUSE];
 
 /// `ReadAll`'s answer: each namespace's keys with their values. What the desktop lacks is absent.
-type Answer = HashMap<String, HashMap<String, OwnedValue>>;
+type Answer = HashMap<String, HashMap<String, OwnedVariant>>;
 
 /// Report the settings, and report them again at each change in [`NAMESPACES`], until the bus
 /// closes the connection or the owner stops the thread. Subscribed before the first read, so no
@@ -38,7 +37,10 @@ pub(super) async fn follow(
     on_change(read(&portal).await?);
     while let Some(message) = platform::next(changes.as_mut()).await {
         // A malformed signal or a failed read skips one report, and the next change reports again.
-        let settings = match message.body().deserialize::<(String, String, OwnedValue)>() {
+        let settings = match message
+            .body()
+            .deserialize::<(String, String, OwnedVariant)>()
+        {
             Ok((namespace, ..)) if !NAMESPACES.contains(&namespace.as_str()) => continue,
             Ok(_) => read(&portal).await,
             Err(error) => Err(error),
@@ -87,7 +89,7 @@ fn settings_of(answer: &Answer) -> DesktopSettings {
 mod tests {
     use std::time::Duration;
 
-    use zbus::zvariant::{OwnedValue, Str};
+    use zbus::{OwnedVariant, Str};
 
     use crate::host::winit::platform::desktop_portal::{
         APPEARANCE, Answer, GNOME_INTERFACE, GNOME_MOUSE, settings_of,
@@ -96,7 +98,7 @@ mod tests {
     use crate::primitives::reduction::Reduction;
     use crate::theme::color_scheme::ColorScheme;
 
-    fn answer(entries: &[(&str, &str, OwnedValue)]) -> Answer {
+    fn answer(entries: &[(&str, &str, OwnedVariant)]) -> Answer {
         let mut answer = Answer::new();
         for (namespace, key, value) in entries {
             answer
@@ -114,11 +116,11 @@ mod tests {
     #[test]
     fn an_answer_gives_each_setting_it_states() {
         let none = DesktopSettings::default();
-        let scheme = |value: u32| (APPEARANCE, "color-scheme", OwnedValue::from(value));
-        let motion = |value: u32| (APPEARANCE, "reduced-motion", OwnedValue::from(value));
-        let animations = |on: bool| (GNOME_INTERFACE, "enable-animations", OwnedValue::from(on));
-        let double_click = |ms: i32| (GNOME_MOUSE, "double-click", OwnedValue::from(ms));
-        let text = |namespace, key| (namespace, key, OwnedValue::from(Str::from_static("1")));
+        let scheme = |value: u32| (APPEARANCE, "color-scheme", OwnedVariant::from(value));
+        let motion = |value: u32| (APPEARANCE, "reduced-motion", OwnedVariant::from(value));
+        let animations = |on: bool| (GNOME_INTERFACE, "enable-animations", OwnedVariant::from(on));
+        let double_click = |ms: i32| (GNOME_MOUSE, "double-click", OwnedVariant::from(ms));
+        let text = |namespace, key| (namespace, key, OwnedVariant::from(Str::from_static("1")));
         let dark = DesktopSettings {
             color_scheme: Some(ColorScheme::Dark),
             ..none

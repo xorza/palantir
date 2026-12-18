@@ -12,8 +12,7 @@ use winit::platform::wayland::WindowAttributesExtWayland as _;
 use winit::window::WindowAttributes;
 use zbus::export::futures_core::Stream;
 use zbus::proxy::{Builder, CacheProperties};
-use zbus::zvariant::OwnedValue;
-use zbus::{Connection, Proxy};
+use zbus::{Connection, OwnedVariant, Proxy};
 
 use crate::common::executor;
 use crate::host::winit::input::wheel_steps::WheelSteps;
@@ -170,9 +169,9 @@ async fn portal_proxy<'c>(
     interface: &'static str,
 ) -> zbus::Result<Proxy<'c>> {
     Builder::<Proxy<'_>>::new(connection)
-        .destination(PORTAL)?
-        .path(PORTAL_PATH)?
-        .interface(interface)?
+        .destination(PORTAL)
+        .path(PORTAL_PATH)
+        .interface(interface)
         .cache_properties(CacheProperties::No)
         .build()
         .await
@@ -225,7 +224,7 @@ async fn follow_power_profile(
 
 /// The body of `org.freedesktop.DBus.Properties.PropertiesChanged`: the interface, the changed
 /// properties with their values, and the invalidated ones by name.
-type PropertiesChanged = (String, HashMap<String, OwnedValue>, Vec<String>);
+type PropertiesChanged = (String, HashMap<String, OwnedVariant>, Vec<String>);
 
 /// What one `PropertiesChanged` signal says of `power-saver-enabled`.
 #[derive(Debug, PartialEq, Eq)]
@@ -240,7 +239,7 @@ enum PortalChange {
 
 fn portal_change(
     interface: &str,
-    changed: &HashMap<String, OwnedValue>,
+    changed: &HashMap<String, OwnedVariant>,
     invalidated: &[String],
 ) -> zbus::Result<PortalChange> {
     if interface != POWER_PROFILE_MONITOR {
@@ -275,7 +274,7 @@ pub(super) mod internals {
 mod tests {
     use std::collections::HashMap;
 
-    use zbus::zvariant::{OwnedValue, Str};
+    use zbus::{OwnedVariant, Str};
 
     use crate::host::winit::platform::{
         POWER_PROFILE_MONITOR, POWER_SAVER_ENABLED, PortalChange, portal_change,
@@ -287,19 +286,20 @@ mod tests {
     /// type is an error.
     #[test]
     fn a_properties_changed_signal_maps_to_the_mode() {
-        let changed = |value: OwnedValue| HashMap::from([(POWER_SAVER_ENABLED.to_owned(), value)]);
+        let changed =
+            |value: OwnedVariant| HashMap::from([(POWER_SAVER_ENABLED.to_owned(), value)]);
         let invalidated = [POWER_SAVER_ENABLED.to_owned()];
         let other = ["other".to_owned()];
         let table = [
             (
                 POWER_PROFILE_MONITOR,
-                changed(OwnedValue::from(true)),
+                changed(OwnedVariant::from(true)),
                 &[][..],
                 PortalChange::Value(Reduction::Reduced),
             ),
             (
                 POWER_PROFILE_MONITOR,
-                changed(OwnedValue::from(false)),
+                changed(OwnedVariant::from(false)),
                 &[][..],
                 PortalChange::Value(Reduction::Unreduced),
             ),
@@ -317,7 +317,7 @@ mod tests {
             ),
             (
                 "org.freedesktop.portal.Settings",
-                changed(OwnedValue::from(true)),
+                changed(OwnedVariant::from(true)),
                 &invalidated[..],
                 PortalChange::Unrelated,
             ),
@@ -329,7 +329,7 @@ mod tests {
                 "{interface}, {changed:?}, {invalidated:?}"
             );
         }
-        let text = changed(OwnedValue::from(Str::from_static("on")));
+        let text = changed(OwnedVariant::from(Str::from_static("on")));
         assert!(portal_change(POWER_PROFILE_MONITOR, &text, &[]).is_err());
     }
 }
