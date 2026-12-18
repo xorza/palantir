@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::future;
 use std::pin::{Pin, pin};
 use std::sync::Arc;
-use std::thread;
+use std::task::Poll;
 use std::time::Duration;
 
 use winit::event_loop::EventLoopBuilder;
@@ -14,7 +14,7 @@ use zbus::export::futures_core::Stream;
 use zbus::proxy::{Builder, CacheProperties};
 use zbus::{Connection, OwnedVariant, Proxy};
 
-use crate::common::executor;
+use crate::common::thread;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::stop::Stop;
 use crate::host::winit::system_preferences::DesktopSettings;
@@ -56,111 +56,125 @@ const POWER_PROFILE_MONITOR: &str = "org.freedesktop.portal.PowerProfileMonitor"
 const POWER_SAVER_ENABLED: &str = "power-saver-enabled";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
-/// Follows the system's settings through two portals, each on a [`PortalThread`] of its own, so
-/// one that is missing or slow holds up nothing of the other: the desktop's through
-/// [`desktop_portal`], and the power-saver profile through `power-saver-enabled`. Each thread reads
-/// the first value itself, as GLib's portal monitor once did not and missed a mode set before the
-/// app started (<https://gitlab.gnome.org/GNOME/glib/-/issues/2481>). A desktop with no session bus
-/// or no such portal reports nothing. Refused: `ashpd`, a package for a few reads; GLib's split,
-/// power-profiles-daemon's `ActiveProfile` on the system bus outside a sandbox and the portal
-/// inside one (<https://gitlab.gnome.org/GNOME/glib/-/blob/main/gio/gpowerprofilemonitordbus.c>),
-/// two routes to one value.
-#[derive(Debug)]
-pub(super) struct SystemWatch {
-    _desktop: PortalThread,
-    _power_saver: PortalThread,
-}
-
-impl SystemWatch {
-    /// Follow the settings: each closure runs on a thread of the watch's with its value once the
-    /// portal answers, then with each change.
-    pub(super) fn follow(
-        on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
-        on_power: impl Fn(Reduction) + Send + Sync + 'static,
-    ) -> Self {
-        Self {
-            _desktop: PortalThread::spawn("palantir-desktop-settings", async move |connection| {
-                desktop_portal::follow(connection, &on_desktop).await
-            }),
-            _power_saver: PortalThread::spawn("palantir-power-saver", async move |connection| {
-                follow_power_profile(connection, &on_power).await
-            }),
-        }
-    }
-}
-
 /// The portal that reports low memory, as GLib's `GMemoryMonitor` reads it
 /// (<https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.MemoryMonitor.html>).
 const MEMORY_MONITOR: &str = "org.freedesktop.portal.MemoryMonitor";
 const LOW_MEMORY_WARNING: &str = "LowMemoryWarning";
 
-/// Follows the system's memory pressure through the portal's `LowMemoryWarning`, on a
-/// [`PortalThread`]: each signal, at any of its levels (50 low, 100 medium, 255 critical), reports
-/// a warning, as GLib's `GMemoryMonitor` documents freeing caches at each. A desktop with no
-/// session bus or no such portal reports nothing, which leaves the pool to its own decay.
+/// Follows the system's settings and its memory pressure through three portals, on one thread and
+/// one session-bus connection: the desktop's through [`desktop_portal`], the power-saver profile
+/// through `power-saver-enabled`, and the pressure through `LowMemoryWarning`. Each is a future of
+/// its own there ([`all`]), so one that is missing or slow holds up no other. The thread reads the
+/// first values itself, as GLib's portal monitor once did not and missed a mode set before the app
+/// started (<https://gitlab.gnome.org/GNOME/glib/-/issues/2481>). A desktop with no session bus or
+/// none of a portal reports nothing of it. Refused: a thread and a connection for each portal,
+/// which wait apart for what one can wait for together; `ashpd`, a package for a few reads; GLib's
+/// split, power-profiles-daemon's `ActiveProfile` on the system bus outside a sandbox and the
+/// portal inside one
+/// (<https://gitlab.gnome.org/GNOME/glib/-/blob/main/gio/gpowerprofilemonitordbus.c>), two routes
+/// to one value.
+///
+/// The drop raises a [`Stop`], which drops the follows unfinished while the connection is still
+/// open: each signal stream's drop queues its `RemoveMatch` on the connection, which stays open
+/// until that is sent. Refused: closing the connection under the thread, which ends a stream but
+/// sends its `RemoveMatch` to the closed socket, a warning per subscription.
 #[derive(Debug)]
-pub(super) struct MemoryPressureWatch {
-    _thread: PortalThread,
-}
-
-impl MemoryPressureWatch {
-    /// Follow the pressure: `on_warning` runs on the watch's thread at each warning.
-    pub(super) fn follow(on_warning: impl Fn() + Send + Sync + 'static) -> Self {
-        Self {
-            _thread: PortalThread::spawn("palantir-memory-pressure", async move |connection| {
-                let warnings = portal_proxy(connection, MEMORY_MONITOR)
-                    .await?
-                    .receive_signal(LOW_MEMORY_WARNING)
-                    .await?;
-                let mut warnings = pin!(warnings);
-                while next(warnings.as_mut()).await.is_some() {
-                    on_warning();
-                }
-                Ok(())
-            }),
-        }
-    }
-}
-
-/// A thread that follows a portal over a session-bus connection of its own until its owner's drop
-/// raises a [`Stop`]. The stop drops the follow unfinished while the connection is still open:
-/// each signal stream's drop queues its `RemoveMatch` on the connection, which stays open until
-/// that is sent. Refused: closing the connection under the thread, which ends a stream but sends
-/// its `RemoveMatch` to the closed socket, a warning per subscription.
-#[derive(Debug)]
-struct PortalThread {
+pub(super) struct SystemWatch {
     stop: Arc<Stop>,
 }
 
-impl PortalThread {
-    /// Run `follow` over a new session-bus connection on a thread named `name`, until the drop;
-    /// a failure to open the bus or in `follow` ends the thread with a note.
-    fn spawn(
-        name: &str,
-        follow: impl AsyncFnOnce(&Connection) -> zbus::Result<()> + Send + 'static,
+impl SystemWatch {
+    /// Follow the settings and the pressure: each closure runs on the watch's thread, the first two
+    /// with their value once the portal answers and then with each change, and `on_low_memory` at
+    /// each warning. A closure drops once its portal is not followed.
+    pub(super) fn follow(
+        on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
+        on_power: impl Fn(Reduction) + Send + Sync + 'static,
+        on_low_memory: impl Fn() + Send + Sync + 'static,
     ) -> Self {
         let stop = Arc::new(Stop::default());
         let held = Arc::clone(&stop);
-        let spawned = thread::Builder::new().name(name.to_owned()).spawn(move || {
+        // Left to end by itself once the stop is raised: a drop waits for no portal.
+        thread::spawn("palantir-system", move || {
             let work = async {
-                let connection = Connection::session().await?;
-                follow(&connection).await
+                let connection = match Connection::session().await {
+                    Ok(connection) => connection,
+                    Err(error) => {
+                        log::debug!("no portal is followed: {error}");
+                        return;
+                    }
+                };
+                let connection = &connection;
+                all([
+                    Box::pin(noted("the desktop's settings", async move {
+                        desktop_portal::follow(connection, &on_desktop).await
+                    })),
+                    Box::pin(noted("the power-saver profile", async move {
+                        follow_power_profile(connection, &on_power).await
+                    })),
+                    Box::pin(noted("the memory pressure", async move {
+                        follow_memory_pressure(connection, &on_low_memory).await
+                    })),
+                ])
+                .await;
             };
-            if let Some(Err(error)) = executor::block_on(held.until(work)) {
-                log::debug!("a portal is not followed: {error}");
-            }
+            // zbus's own, which runs the connection on this thread too. Refused:
+            // `common::executor`'s, beside which zbus starts a thread to run it.
+            zbus::block_on(held.until(work));
         });
-        if let Err(error) = spawned {
-            log::warn!("no thread follows the portal {name}: {error}");
-        }
         Self { stop }
     }
 }
 
-impl Drop for PortalThread {
+impl Drop for SystemWatch {
     fn drop(&mut self) {
         self.stop.raise();
     }
+}
+
+/// Run `follow` to its end, with a note of a failure that ends it.
+async fn noted(what: &str, follow: impl Future<Output = zbus::Result<()>>) {
+    if let Err(error) = follow.await {
+        log::debug!("{what} is not followed: {error}");
+    }
+}
+
+/// Run every one of `works` on this task until the last ends; each drops as it ends, with what it
+/// holds.
+async fn all<const N: usize>(works: [Pin<Box<dyn Future<Output = ()> + '_>>; N]) {
+    let mut works = works.map(Some);
+    future::poll_fn(|cx| {
+        for slot in &mut works {
+            if let Some(work) = slot
+                && work.as_mut().poll(cx).is_ready()
+            {
+                *slot = None;
+            }
+        }
+        if works.iter().all(Option::is_none) {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    })
+    .await;
+}
+
+/// Report each `LowMemoryWarning`, at any of its levels (50 low, 100 medium, 255 critical), as
+/// GLib's `GMemoryMonitor` documents freeing caches at each.
+async fn follow_memory_pressure(
+    connection: &Connection,
+    on_warning: &impl Fn(),
+) -> zbus::Result<()> {
+    let warnings = portal_proxy(connection, MEMORY_MONITOR)
+        .await?
+        .receive_signal(LOW_MEMORY_WARNING)
+        .await?;
+    let mut warnings = pin!(warnings);
+    while next(warnings.as_mut()).await.is_some() {
+        on_warning();
+    }
+    Ok(())
 }
 
 /// A proxy of the portal's `interface` over `connection`, reading no property from a cache.
@@ -273,13 +287,54 @@ pub(super) mod internals {
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
+    use std::future;
+    use std::pin::{Pin, pin};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::task::{Context, Poll, Waker};
 
     use zbus::{OwnedVariant, Str};
 
     use crate::host::winit::platform::{
-        POWER_PROFILE_MONITOR, POWER_SAVER_ENABLED, PortalChange, portal_change,
+        POWER_PROFILE_MONITOR, POWER_SAVER_ENABLED, PortalChange, all, portal_change,
     };
     use crate::primitives::reduction::Reduction;
+
+    /// Works that end at their first, third and second poll: each is polled until its own end and
+    /// not past it, drops what it holds there while the others go on, and the whole ends with the
+    /// last.
+    #[test]
+    fn all_runs_each_work_to_its_own_end() {
+        let polls = [1, 3, 2].map(|ends_at| (ends_at, AtomicUsize::new(0), Arc::new(())));
+        let works = polls.each_ref().map(|(ends_at, polled, held)| {
+            let held = Arc::clone(held);
+            let work: Pin<Box<dyn Future<Output = ()> + '_>> = Box::pin(async move {
+                future::poll_fn(|_| {
+                    if polled.fetch_add(1, Ordering::Relaxed) + 1 == *ends_at {
+                        Poll::Ready(())
+                    } else {
+                        Poll::Pending
+                    }
+                })
+                .await;
+                drop(held);
+            });
+            work
+        });
+        let mut whole = pin!(all(works));
+        let mut cx = Context::from_waker(Waker::noop());
+        for (ready, want) in [
+            (false, [(1, false), (1, true), (1, true)]),
+            (false, [(1, false), (2, true), (2, false)]),
+            (true, [(1, false), (3, false), (2, false)]),
+        ] {
+            assert_eq!(whole.as_mut().poll(&mut cx).is_ready(), ready);
+            let got = polls.each_ref().map(|(_, polled, held)| {
+                (polled.load(Ordering::Relaxed), Arc::strong_count(held) == 2)
+            });
+            assert_eq!(got, want);
+        }
+    }
 
     /// A signal with the value reports it, on and off; one that only invalidates the property asks
     /// for a read; another interface or another property is not the mode's; a value of the wrong

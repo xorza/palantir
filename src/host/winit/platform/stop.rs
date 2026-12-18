@@ -55,9 +55,9 @@ mod tests {
     use std::future;
     use std::sync::{Arc, mpsc};
     use std::task::Poll;
-    use std::thread;
 
     use crate::common::executor;
+    use crate::common::thread as threads;
     use crate::host::winit::platform::stop::Stop;
 
     /// Work that finishes gives its output; a stop raised first never polls the work; a stop
@@ -85,7 +85,7 @@ mod tests {
         let (waiting, waited) = mpsc::channel();
         let raiser = {
             let stop = Arc::clone(&stop);
-            thread::spawn(move || {
+            threads::spawn("test-raiser", move || {
                 waited.recv().unwrap();
                 stop.raise();
             })

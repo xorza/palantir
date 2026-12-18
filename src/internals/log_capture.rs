@@ -88,10 +88,10 @@ pub(crate) fn captured<R>(f: impl FnOnce() -> R) -> (R, Vec<CapturedRecord>) {
 
 #[cfg(test)]
 mod tests {
+    use crate::common::thread as threads;
     use crate::internals::log_capture::{CapturedRecord, captured};
     use log::Level;
     use std::fmt;
-    use std::thread;
 
     /// An argument that logs while it is formatted.
     struct LogsWhenShown;
@@ -110,9 +110,9 @@ mod tests {
     fn a_capture_holds_this_threads_records_alone() {
         let ((), records) = captured(|| {
             log::warn!("first {}", 1);
-            thread::scope(|s| {
-                s.spawn(|| log::error!("another thread"));
-            });
+            threads::spawn("test-logger", || log::error!("another thread"))
+                .join()
+                .unwrap();
             log::trace!("second");
         });
         assert_eq!(

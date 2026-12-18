@@ -191,3 +191,11 @@ Facts behind `host/winit/system_preferences.rs`, which read them through `mundy`
   the drop joins the thread within 1 ms.
 - **macOS**: the first report comes before `follow` returns. Each change of the application's
   appearance and each accessibility notification reports on the main thread.
+
+## The watch's threads (measured 2026-12-18, a Linux desktop)
+
+- `zbus` 6.7.0 runs a connection on the thread inside `zbus::block_on`; under another executor a
+  helper thread of `zruntime` 0.2.5 runs it.
+- `/proc/self/task` of a test process with `SystemWatch` running over its one connection lists one
+  thread more than before it, `palantir-system`, and no helper; 1 s after the drop it lists none
+  more. With no session bus the thread has ended within 2 s.

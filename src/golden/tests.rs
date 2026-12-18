@@ -192,6 +192,10 @@ fn goldens_record_and_hold_their_adapter() {
     for _ in 0..4 {
         fs::remove_file(&sidecar).unwrap();
         let start = Barrier::new(names.len());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the racing threads borrow the case, and no shipped code scopes a thread"
+        )]
         thread::scope(|scope| {
             for name in &names {
                 scope.spawn(|| {

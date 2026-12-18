@@ -3,6 +3,7 @@
     reason = "test fixtures cast non-negative sizes, coordinates, indices and color channels"
 )]
 
+use crate::common::thread as threads;
 use crate::damage::Damage;
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -19,7 +20,6 @@ use crate::widget_core::value_response::ValueResponse;
 use crate::widgets::color_field::{ColorField, fill};
 use glam::{UVec2, Vec2};
 use std::array;
-use std::thread;
 
 const FIELD: UVec2 = UVec2::new(208, 160);
 
@@ -306,23 +306,23 @@ fn worst_errors(model: ColorModel, hue: f32) -> [SampleError; 3] {
 /// steepest; see [`ColorField::texel_size`](crate::ColorField::texel_size) for the table.
 #[test]
 fn texel_size_four_tracks_the_exact_color() {
-    let errors = thread::scope(|scope| {
-        let sweeps = ColorModel::ALL.map(|model| {
-            array::from_fn::<_, 12, _>(|step| {
-                scope.spawn(move || worst_errors(model, step as f32 / 12.0))
+    let sweeps = ColorModel::ALL.map(|model| {
+        array::from_fn::<_, 12, _>(|step| {
+            threads::spawn("test-sweep", move || {
+                worst_errors(model, step as f32 / 12.0)
             })
-        });
-        sweeps.map(|slices| {
-            let mut worst = [(); 3].map(|()| SampleError::default());
-            for slice in slices {
-                for (worst, slice) in worst.iter_mut().zip(slice.join().unwrap()) {
-                    if slice.value > worst.value {
-                        *worst = slice;
-                    }
+        })
+    });
+    let errors = sweeps.map(|slices| {
+        let mut worst = [(); 3].map(|()| SampleError::default());
+        for slice in slices {
+            for (worst, slice) in worst.iter_mut().zip(slice.join().unwrap()) {
+                if slice.value > worst.value {
+                    *worst = slice;
                 }
             }
-            worst
-        })
+        }
+        worst
     });
     for (model, [exact, sampled, coarse]) in ColorModel::ALL.into_iter().zip(errors) {
         let SampleError { value: worst, at } = sampled;

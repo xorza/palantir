@@ -1,14 +1,15 @@
 //! The windowed host on Windows.
 
+use std::slice;
 use std::sync::Arc;
-use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use windows::UI::Color;
 use windows::UI::ViewManagement::{UIColorType, UISettings};
 use windows::Win32::Foundation::{
     CloseHandle, ERROR_CLASS_ALREADY_EXISTS, HANDLE, HINSTANCE, HWND, LPARAM, LRESULT, WAIT_EVENT,
-    WAIT_OBJECT_0, WAIT_TIMEOUT, WPARAM,
+    WAIT_FAILED, WAIT_TIMEOUT, WPARAM,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{
@@ -18,22 +19,21 @@ use windows::Win32::System::Power::{
     POWERBROADCAST_SETTING, RegisterPowerSettingNotification, UnregisterPowerSettingNotification,
 };
 use windows::Win32::System::SystemServices::GUID_POWER_SAVING_STATUS;
-use windows::Win32::System::Threading::{
-    CreateEventW, INFINITE, SetEvent, WaitForMultipleObjects, WaitForSingleObject,
-};
+use windows::Win32::System::Threading::INFINITE;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DestroyWindow, DispatchMessageW,
-    GetMessageW, MSG, PBT_POWERSETTINGCHANGE, PostMessageW, RegisterClassW,
-    SPI_GETWHEELSCROLLCHARS, SPI_GETWHEELSCROLLLINES, SYSTEM_PARAMETERS_INFO_ACTION,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WM_APP, WM_CLOSE, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED,
-    WNDCLASSW,
+    MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PBT_POWERSETTINGCHANGE, PM_REMOVE,
+    PeekMessageW, PostMessageW, QS_ALLINPUT, RegisterClassW, SPI_GETWHEELSCROLLCHARS,
+    SPI_GETWHEELSCROLLLINES, SYSTEM_PARAMETERS_INFO_ACTION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_POWERBROADCAST,
+    WM_QUIT, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED, WNDCLASSW,
 };
 use windows::core::{Error, GUID, PCWSTR, w};
 use winit::event_loop::EventLoopBuilder;
 use winit::window::WindowAttributes;
 
+use crate::common::thread;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::handoff::Handoff;
 use crate::host::winit::system_preferences::DesktopSettings;
@@ -127,10 +127,11 @@ const WM_STOP_WATCH: u32 = WM_APP + 2;
 /// The watch's window class, registered once a process.
 const WINDOW_CLASS: PCWSTR = w!("PalantirSystemWatch");
 
-/// Follows the system's settings on a thread of its own, through the messages Windows sends one
-/// window: the desktop's, which [`read_desktop`] reads at first and again at each message that
-/// tells of a change, and the saver mode's. The window is a hidden top-level one, as a message-only
-/// window "does not receive broadcast messages"
+/// Follows the system's settings and its memory pressure on one thread of its own, which waits on
+/// the low-memory notification ([`LowMemory`]) beside its messages. The settings come through the
+/// messages Windows sends one window: the desktop's, which [`read_desktop`] reads at first and
+/// again at each message that tells of a change, and the saver mode's. The window is a hidden
+/// top-level one, as a message-only window "does not receive broadcast messages"
 /// (<https://learn.microsoft.com/windows/win32/winmsg/window-features#message-only-windows>).
 /// Refused: `UISettings`' own events, of which `AnimationsEnabledChanged` needs Windows 10 2004 and
 /// none covers the double-click time; a hook on the app's windows, which sees each message sent to
@@ -153,7 +154,7 @@ const WINDOW_CLASS: PCWSTR = w!("PalantirSystemWatch");
 #[derive(Debug)]
 pub(super) struct SystemWatch {
     window: Arc<Handoff<WindowHandle>>,
-    /// The window's thread; `None` where no thread started, which reports nothing.
+    /// The window's thread, until the drop joins it.
     thread: Option<JoinHandle<()>>,
 }
 
@@ -221,23 +222,24 @@ impl SaverStatuses {
 impl SystemWatch {
     /// Follow the settings: `on_desktop` runs on the watch's thread with the desktop's, and
     /// `on_power` with the mode as the registrations answer, which Windows does at once; then each
-    /// with every change.
+    /// with every change. `on_low_memory` runs there too while memory is low, at most once a
+    /// [`LOW_MEMORY_COOLDOWN`].
     pub(super) fn follow(
         on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
         on_power: impl Fn(Reduction) + Send + Sync + 'static,
+        on_low_memory: impl Fn() + Send + Sync + 'static,
     ) -> Self {
         let window = Arc::new(Handoff::new());
         let held = Arc::clone(&window);
-        let thread = thread::Builder::new()
-            .name("palantir-system-settings".to_owned())
-            .spawn(move || {
-                if let Err(error) = follow_settings(&held, &on_desktop, &on_power) {
-                    log::debug!("the system's settings are not followed: {error}");
-                }
-            })
-            .inspect_err(|error| log::warn!("no thread follows the system's settings: {error}"))
-            .ok();
-        Self { window, thread }
+        let thread = thread::spawn("palantir-system", move || {
+            if let Err(error) = follow_system(&held, &on_desktop, &on_power, &on_low_memory) {
+                log::debug!("the system's settings are not followed: {error}");
+            }
+        });
+        Self {
+            window,
+            thread: Some(thread),
+        }
     }
 }
 
@@ -254,12 +256,13 @@ impl Drop for SystemWatch {
 }
 
 /// Open the window, report the desktop's settings, register both saver settings, and report each
-/// change until the watch stops. The window opens before the first read, so no change falls between
-/// the two.
-fn follow_settings(
+/// change and each warning of low memory until the watch stops. The window opens before the first
+/// read, so no change falls between the two.
+fn follow_system(
     held: &Handoff<WindowHandle>,
     on_desktop: &impl Fn(DesktopSettings),
     on_power: &impl Fn(Reduction),
+    on_low_memory: &impl Fn(),
 ) -> Result<(), Error> {
     let window = open_window()?;
     if held.file(WindowHandle(window)).is_err() {
@@ -284,16 +287,20 @@ fn follow_settings(
         .ok()
     });
     let mut statuses = SaverStatuses::default();
+    let mut memory = LowMemory::of_system();
     let mut message = MSG::default();
     loop {
         // SAFETY: `message` is a valid out-parameter; the loop reads this thread's messages.
-        match unsafe { GetMessageW(&raw mut message, None, 0, 0) }.0 {
-            0 => break,
-            -1 => {
-                log::debug!("the watch's loop failed: {}", Error::from_thread());
-                break;
+        if !unsafe { PeekMessageW(&raw mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
+            match memory.wait() {
+                Ok(Woke::Message) => {}
+                Ok(Woke::LowMemory) => on_low_memory(),
+                Err(error) => {
+                    log::debug!("the watch's loop failed: {error}");
+                    break;
+                }
             }
-            _ => {}
+            continue;
         }
         match message.message {
             WM_SAVER_SETTING => {
@@ -305,8 +312,8 @@ fn follow_settings(
                 on_power(statuses.power());
             }
             WM_DESKTOP_SETTINGS => on_desktop(read_desktop(ui.as_ref())),
-            WM_STOP_WATCH => break,
-            // SAFETY: `message` came from `GetMessageW`.
+            WM_STOP_WATCH | WM_QUIT => break,
+            // SAFETY: `message` came from `PeekMessageW`.
             _ => unsafe {
                 DispatchMessageW(&raw const message);
             },
@@ -440,31 +447,32 @@ unsafe extern "system" fn window_proc(
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
 }
 
-/// How long the memory watch waits after a warning before it waits on the condition again: the
-/// low-memory notification stays signaled while memory stays low, so each wait would return at
-/// once, and a purge a frame would starve the app it means to save. One every ten seconds while
-/// the system stays low.
-const MEMORY_WARNING_COOLDOWN: Duration = Duration::from_secs(10);
+/// How long the watch leaves the low-memory notification alone after a warning: it stays signaled
+/// while memory stays low, so each wait would return at once, and a purge a frame would starve the
+/// app it means to save. One every ten seconds while the system stays low.
+const LOW_MEMORY_COOLDOWN: Duration = Duration::from_secs(10);
 
-/// Follows the system's memory pressure through `CreateMemoryResourceNotification`'s low-memory
-/// notification, which Windows signals while available memory is low
-/// (<https://learn.microsoft.com/windows/win32/api/memoryapi/nf-memoryapi-creatememoryresourcenotification>),
-/// on a thread of its own that waits on it and on a stop event, which the watch's drop sets and
-/// then joins the thread.
-#[derive(Debug)]
-pub(super) struct MemoryPressureWatch {
-    stop: Option<OwnedHandle>,
-    /// The waiting thread; `None` where it did not start, which reports nothing.
-    thread: Option<JoinHandle<()>>,
+/// What ended a wait of [`LowMemory`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Woke {
+    /// A message may be in the thread's queue.
+    Message,
+    LowMemory,
 }
 
-/// A kernel handle the watch owns and closes on drop.
+/// The system's low-memory notification, which the watch's thread waits on beside its messages.
+#[derive(Debug)]
+struct LowMemory {
+    /// `None` where Windows gives none, which warns of nothing.
+    notification: Option<OwnedHandle>,
+    cooldown: Duration,
+    /// The end of the cooldown after the last warning.
+    quiet_until: Option<Instant>,
+}
+
+/// A kernel handle, closed on drop.
 #[derive(Debug)]
 struct OwnedHandle(HANDLE);
-
-// SAFETY: a kernel handle names its object to every thread of the process; the waits and the
-// close Windows allows from any thread.
-unsafe impl Send for OwnedHandle {}
 
 impl Drop for OwnedHandle {
     fn drop(&mut self) {
@@ -473,76 +481,58 @@ impl Drop for OwnedHandle {
     }
 }
 
-/// The watch's stop event as its thread waits on it, which the watch owns and closes only after
-/// the thread ends.
-#[derive(Clone, Copy, Debug)]
-struct StopEvent(HANDLE);
-
-// SAFETY: as for `OwnedHandle`; the watch joins the thread before it closes the event.
-unsafe impl Send for StopEvent {}
-
-impl MemoryPressureWatch {
-    /// Follow the pressure: `on_warning` runs on the watch's thread each time the notification is
-    /// signaled, at most once a [`MEMORY_WARNING_COOLDOWN`].
-    pub(super) fn follow(on_warning: impl Fn() + Send + Sync + 'static) -> Self {
-        // SAFETY: both calls take no pointer but the null name, and return owned handles.
-        let handles = unsafe {
-            CreateMemoryResourceNotification(LowMemoryResourceNotification).and_then(|low| {
-                let low = OwnedHandle(low);
-                CreateEventW(None, true, false, PCWSTR::null()).map(|stop| (low, OwnedHandle(stop)))
-            })
-        };
-        let (low, stop) = match handles {
-            Ok(handles) => handles,
-            Err(error) => {
-                log::debug!("memory pressure is not followed: {error}");
-                return Self {
-                    stop: None,
-                    thread: None,
-                };
-            }
-        };
-        let waits = StopEvent(stop.0);
-        let thread = thread::Builder::new()
-            .name("palantir-memory-pressure".to_owned())
-            .spawn(move || {
-                // Whole, so the closure takes the notification's owner and not its handle alone,
-                // which edition 2021's disjoint capture would copy out and leave the owner to
-                // close the handle under the thread.
-                let (stop, low) = (waits, low);
-                let cooldown =
-                    u32::try_from(MEMORY_WARNING_COOLDOWN.as_millis()).expect("ten seconds in ms");
-                loop {
-                    // SAFETY: both handles stay open while the thread runs: the watch's drop joins
-                    // it before it closes the stop event, and the thread owns the notification.
-                    let woke = unsafe { WaitForMultipleObjects(&[stop.0, low.0], false, INFINITE) };
-                    if woke != WAIT_EVENT(WAIT_OBJECT_0.0 + 1) {
-                        break;
-                    }
-                    on_warning();
-                    // SAFETY: as above.
-                    if unsafe { WaitForSingleObject(stop.0, cooldown) } != WAIT_TIMEOUT {
-                        break;
-                    }
-                }
-            })
-            .inspect_err(|error| log::warn!("no thread follows memory pressure: {error}"))
-            .ok();
+impl LowMemory {
+    /// The notification Windows signals while available memory is low
+    /// (<https://learn.microsoft.com/windows/win32/api/memoryapi/nf-memoryapi-creatememoryresourcenotification>).
+    fn of_system() -> Self {
+        // SAFETY: the call takes no pointer and returns an owned handle.
+        let notification =
+            unsafe { CreateMemoryResourceNotification(LowMemoryResourceNotification) }
+                .inspect_err(|error| log::debug!("memory pressure is not followed: {error}"))
+                .ok()
+                .map(OwnedHandle);
         Self {
-            stop: Some(stop),
-            thread,
+            notification,
+            cooldown: LOW_MEMORY_COOLDOWN,
+            quiet_until: None,
         }
     }
-}
 
-impl Drop for MemoryPressureWatch {
-    fn drop(&mut self) {
-        if let Some(stop) = &self.stop {
-            // SAFETY: the event is open until the field drops, after the join.
-            unsafe { SetEvent(stop.0) }.ok();
-        }
-        if let Some(thread) = self.thread.take() {
-            thread.join().ok();
+    /// Wait for a message to this thread or, past the cooldown of the last warning, for low memory.
+    fn wait(&mut self) -> Result<Woke, Error> {
+        loop {
+            let quiet = self
+                .quiet_until
+                .map(|until| until.saturating_duration_since(Instant::now()))
+                .filter(|left| !left.is_zero());
+            let (handles, timeout_ms) = match (&self.notification, quiet) {
+                (Some(notification), None) => (slice::from_ref(&notification.0), INFINITE),
+                // Rounded up, so the wait never ends just before the cooldown.
+                (Some(_), Some(left)) => (
+                    &[][..],
+                    u32::try_from(left.as_millis() + 1).expect("a cooldown is seconds"),
+                ),
+                (None, _) => (&[][..], INFINITE),
+            };
+            // SAFETY: the one handle is open while `self` is borrowed.
+            let woke = unsafe {
+                MsgWaitForMultipleObjectsEx(
+                    Some(handles),
+                    timeout_ms,
+                    QS_ALLINPUT,
+                    MWMO_INPUTAVAILABLE,
+                )
+            };
+            match woke {
+                WAIT_TIMEOUT => {}
+                WAIT_FAILED => return Err(Error::from_thread()),
+                // The index past the handles is the messages'.
+                WAIT_EVENT(index) if index as usize == handles.len() => return Ok(Woke::Message),
+                _ => {
+                    self.quiet_until = Some(Instant::now() + self.cooldown);
+                    return Ok(Woke::LowMemory);
+                }
+            }
         }
     }
 }
@@ -561,21 +551,23 @@ pub(super) mod internals {
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use windows::UI::Color;
     use windows::Win32::Foundation::{LPARAM, WPARAM};
     use windows::Win32::System::SystemServices::GUID_POWER_SAVING_STATUS;
+    use windows::Win32::System::Threading::{CreateEventW, GetCurrentThreadId};
     use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
     use windows::Win32::UI::WindowsAndMessaging::{
-        SendMessageW, WM_CLOSE, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED,
+        MSG, PM_REMOVE, PeekMessageW, PostThreadMessageW, SendMessageW, WM_APP, WM_CLOSE,
+        WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED,
     };
-    use windows::core::GUID;
+    use windows::core::{GUID, PCWSTR};
 
     use crate::host::winit::input::wheel_steps::WheelSteps;
     use crate::host::winit::platform::{
-        GUID_ENERGY_SAVER_STATUS, SaverSetting, SaverStatuses, SystemWatch, WHEEL_PAGESCROLL,
-        WindowHandle, scheme_of, steps_of,
+        GUID_ENERGY_SAVER_STATUS, LowMemory, OwnedHandle, SaverSetting, SaverStatuses, SystemWatch,
+        WHEEL_PAGESCROLL, WindowHandle, Woke, scheme_of, steps_of,
     };
     use crate::primitives::reduction::Reduction;
     use crate::theme::color_scheme::ColorScheme;
@@ -586,7 +578,8 @@ mod tests {
     #[test]
     fn the_watch_reports_at_each_message_of_a_change() {
         let (sent, reports) = mpsc::channel();
-        let watch = SystemWatch::follow(move |settings| sent.send(settings).unwrap(), |_| {});
+        let watch =
+            SystemWatch::follow(move |settings| sent.send(settings).unwrap(), |_| {}, || {});
         let wait = Duration::from_secs(5);
         let first = reports.recv_timeout(wait).unwrap();
         let double_click_ms = unsafe { GetDoubleClickTime() };
@@ -607,6 +600,41 @@ mod tests {
         }
         drop(watch);
         assert!(reports.recv().is_err(), "no report but the four");
+    }
+
+    /// A notification that stays signaled, as an event set for good does, warns at once and then
+    /// once a cooldown; a message ends a wait in the cooldown, whose rest still passes before the
+    /// next warning. With no notification, messages alone end a wait.
+    #[test]
+    fn low_memory_warns_once_a_cooldown_beside_the_messages() {
+        let cooldown = Duration::from_millis(100);
+        let set = unsafe { CreateEventW(None, true, true, PCWSTR::null()) }.unwrap();
+        let mut memory = LowMemory {
+            notification: Some(OwnedHandle(set)),
+            cooldown,
+            quiet_until: None,
+        };
+        let mut message = MSG::default();
+        let mut take =
+            || unsafe { PeekMessageW(&raw mut message, None, 0, 0, PM_REMOVE) }.as_bool();
+        // Makes the thread's queue, which a post needs.
+        assert!(!take());
+
+        let start = Instant::now();
+        assert_eq!(memory.wait(), Ok(Woke::LowMemory));
+        unsafe { PostThreadMessageW(GetCurrentThreadId(), WM_APP, WPARAM(0), LPARAM(0)) }.unwrap();
+        assert_eq!(memory.wait(), Ok(Woke::Message));
+        assert!(take());
+        assert_eq!(memory.wait(), Ok(Woke::LowMemory));
+        assert!(start.elapsed() >= cooldown);
+
+        memory.notification = None;
+        unsafe { PostThreadMessageW(GetCurrentThreadId(), WM_APP, WPARAM(0), LPARAM(0)) }.unwrap();
+        assert_eq!(
+            memory.wait(),
+            Ok(Woke::Message),
+            "no notification warns of nothing"
+        );
     }
 
     /// A light text is the dark scheme's: white and black, and the two grays on either side of the

@@ -22,6 +22,8 @@ pub(crate) mod non_max;
 pub(crate) mod platform;
 pub(crate) mod span;
 pub(crate) mod sync;
+#[cfg(any(feature = "winit", test))]
+pub(crate) mod thread;
 pub(crate) mod time;
 pub(crate) mod tracy;
 pub(crate) mod typed_stores;

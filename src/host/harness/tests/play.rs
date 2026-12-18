@@ -1,3 +1,4 @@
+use crate::common::thread as threads;
 use crate::display::system_scale::SystemScale;
 use crate::driver::action::Action;
 use crate::driver::agent_window::AgentWindow;
@@ -463,7 +464,7 @@ fn a_settle_waits_for_a_busy_apps_wake() {
     };
     h.frame_app(&mut app);
     let waker = h.ui().waker();
-    let work = thread::spawn(move || {
+    let work = threads::spawn("test-work", move || {
         thread::sleep(Duration::from_millis(20));
         busy.store(false, Ordering::Release);
         waker.wake();

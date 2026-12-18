@@ -2,6 +2,7 @@ allow-print-in-tests = true
 allowed-wildcard-imports = ["x86_64", "aarch64", "arch"]
 absolute-paths-allowed-crates = ["std", "core", "alloc"]
 disallowed-types = [
+    { path = "std::thread::Builder", reason = "spawn a named thread through `crate::common::thread`" },
     { path = "std::thread::LocalKey", reason = "state lives on an owner and travels by parameter" },
     { path = "rustc_hash::FxHasher", reason = "hash through crate::common::hash::Hasher, the one wrapper of it" },
     # wgpu belongs to `crate::gpu`, whose `mod.rs` expects `clippy::disallowed_types` for every file
@@ -134,6 +135,8 @@ disallowed-types = [
 # A group's sampling is set through `Scale` (`src/bench/fixture.rs`), the one
 # policy every case shares; `Scale::apply` alone calls these.
 disallowed-methods = [
+    { path = "std::thread::spawn", reason = "spawn a named thread through `crate::common::thread`" },
+    { path = "std::thread::scope", reason = "spawn a named thread through `crate::common::thread`" },
     # glam's own float paths call std. Its `libm` feature is off, as it also sends `floor`, `round`
     # and `sqrt` through `libm`, on the hot paths of a scalar `Vec2`.
     { path = "glam::Vec2::from_angle", reason = "call `LibmVec2::libm_from_angle`, the same bits on every system" },

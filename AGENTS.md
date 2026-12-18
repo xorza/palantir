@@ -62,11 +62,15 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 ## Dependencies
 
 - **A crate stays for what palantir should not write**: the GPU, windows, text shaping, SVG and
-  the clipboard. The system's settings are read here, one `SystemWatch` a platform, as the
-  power-saver mode already needed a file for each. What palantir needs a small part of is written
-  here, as `common::executor`, `common::bit_set`, the `Soa` derive and the glyph rasterizer over
-  skrifa's outlines are, where a crate costs more of the tree than its code saves. Refused: a git
-  dependency, which `cargo publish` refuses.
+  the clipboard. The system's settings and its memory pressure are read here, one `SystemWatch` a
+  platform, as the power-saver mode already needed a file for each. What palantir needs a small
+  part of is written here, as `common::executor`, `common::bit_set`, the `Soa` derive and the glyph
+  rasterizer over skrifa's outlines are, where a crate costs more of the tree than its code saves.
+  Refused: a git dependency, which `cargo publish` refuses.
+- **A thread starts through `common::thread`**, which names it; `clippy.toml` refuses the direct
+  calls. One thread waits for everything a platform's `SystemWatch` follows, and none where the
+  system calls back by itself, as macOS does. Refused: a thread for each source, which sleeps
+  beside the others.
 - **Logs go through `log`**, the facade wgpu and winit already log through, so an app's logger,
   or `tracing` through its `log` bridge, gets palantir's records beside theirs. Refused: `tracing`
   itself, three crates more for events alone, as palantir opens no span.

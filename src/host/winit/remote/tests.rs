@@ -3,6 +3,7 @@
 //! a read between two frames with none, sent input before a frame, a shot handed back in the frame
 //! it lands in, a frame summary after each frame.
 
+use crate::common::thread as threads;
 use crate::driver::agent_window::AgentWindow;
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -211,7 +212,7 @@ fn serve_at(depth: HarnessDepth) -> (HostHandle<Counter>, JoinHandle<()>) {
         sender: EventSender::Channel(sender),
         frame_log: Arc::clone(&frame_log),
     };
-    let thread = thread::spawn(move || {
+    let thread = threads::spawn("test-loop", move || {
         let window = Loop {
             h: Harness::builder(SIZE).depth(depth).build(),
             app: Counter::default(),
@@ -395,7 +396,7 @@ fn a_settle_waits_through_a_windows_first_frame() {
         false
     });
     let log = Arc::clone(&handle.frame_log);
-    let first_frame = thread::spawn(move || {
+    let first_frame = threads::spawn("test-frame", move || {
         settle_began.recv().unwrap();
         log.record(
             WINDOW,
@@ -555,7 +556,7 @@ fn a_remote_answers_a_hidden_window_and_settles_a_busy_app() {
             false
         });
     let worker = handle.clone();
-    let work = thread::spawn(move || {
+    let work = threads::spawn("test-work", move || {
         settle_began.recv().unwrap();
         worker.run_on_main(|app| app.busy = false).unwrap();
     });

@@ -12,7 +12,6 @@ use crate::gpu::surface::surface_manager::{FirstWindow, SurfaceManager, SurfaceS
 use crate::host::host_core::HostCore;
 use crate::host::winit::error::WinitHostError;
 use crate::host::winit::handle::HostHandle;
-use crate::host::winit::platform::MemoryPressureWatch;
 use crate::host::winit::recovery_backoff::RecoveryBackoff;
 use crate::host::winit::system_preferences::{SystemFollow, SystemReport};
 use crate::host::winit::user_event::UserEvent;
@@ -45,11 +44,9 @@ pub(super) struct WinitRuntime<T: 'static> {
     /// The handle each window's [`Waker`] asks for its frames through, and whose frame log holds
     /// each window's last frame for the handles to read.
     handle: HostHandle<T>,
-    /// Follows the system's settings while the host runs; dropping it ends the following.
+    /// Follows the system's settings and its memory pressure while the host runs, a warning of
+    /// which is a [`UserEvent::MemoryPressure`]; dropping it ends the following.
     system: SystemFollow,
-    /// Follows the system's memory pressure while the host runs, reporting a warning as a
-    /// [`UserEvent::MemoryPressure`]; dropping it ends the following.
-    _memory: MemoryPressureWatch,
 }
 
 impl<T: 'static> fmt::Debug for WinitRuntime<T> {
@@ -79,11 +76,16 @@ impl<T: App + 'static> WinitRuntime<T> {
         // Read while the font scan runs, so the first window opens in the system's scheme; the
         // first frame moves the decorations if the app's factory picks another.
         let system = {
-            let handle = handle.clone();
+            let (reports, warnings) = (handle.clone(), handle.clone());
             // A host gone quiet drops the report, as it has no window left to show it in.
-            SystemFollow::start(move |report| {
-                handle.send(UserEvent::System(report)).ok();
-            })
+            SystemFollow::start(
+                move |report| {
+                    reports.send(UserEvent::System(report)).ok();
+                },
+                move || {
+                    warnings.send(UserEvent::MemoryPressure).ok();
+                },
+            )
         };
         let decorations = system.held().color_scheme.unwrap_or(ColorScheme::FALLBACK);
         let window = native::create_window(event_loop, token, &config.window, decorations)?;
@@ -117,12 +119,6 @@ impl<T: App + 'static> WinitRuntime<T> {
         let pending_tasks = mem::take(&mut bootstrap.pending_tasks);
 
         let own_handle = handle.clone();
-        let memory = {
-            let handle = handle.clone();
-            MemoryPressureWatch::follow(move || {
-                handle.send(UserEvent::MemoryPressure).ok();
-            })
-        };
         let mut app = create_app(frames.ui_mut(), handle);
         for task in pending_tasks {
             task(&mut app);
@@ -145,7 +141,6 @@ impl<T: App + 'static> WinitRuntime<T> {
             recovery: RecoveryBackoff::default(),
             handle: own_handle,
             system,
-            _memory: memory,
         };
         Ok(runtime)
     }

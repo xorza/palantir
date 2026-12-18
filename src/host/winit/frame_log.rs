@@ -141,6 +141,7 @@ impl FrameLog {
 
 #[cfg(test)]
 mod tests {
+    use crate::common::thread as threads;
     use crate::host::winit::frame_log::{FrameLog, LoggedFrame};
     use crate::host::winit::frame_summary::FrameSummary;
     use crate::window::window_token::WindowToken;
@@ -254,7 +255,7 @@ mod tests {
         assert!(began.elapsed() < LONG, "another opening ends the wait");
         let seen = log.get(window).unwrap();
         let writer = Arc::clone(&log);
-        let write = thread::spawn(move || {
+        let write = threads::spawn("test-writer", move || {
             thread::sleep(Duration::from_millis(5));
             writer.record(window, summary(3, false));
         });

@@ -297,6 +297,7 @@ pub(crate) mod internals {
 
 #[cfg(test)]
 mod tests {
+    use crate::common::thread as threads;
     use crate::gpu::device::gpu::FilledBuffer;
     use crate::gpu::device::gpu_wait::GpuWait;
     use crate::gpu::resource::map_state::MapState;
@@ -357,7 +358,7 @@ mod tests {
             .map(|_| {
                 let gpu = gpu.handles();
                 let polling = Arc::clone(&polling);
-                thread::spawn(move || {
+                threads::spawn("test-poller", move || {
                     while polling.load(Ordering::Acquire) {
                         gpu.poll();
                         thread::yield_now();

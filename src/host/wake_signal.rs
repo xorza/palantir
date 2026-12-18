@@ -52,9 +52,9 @@ impl WakeSignal {
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
-    use std::thread;
     use std::time::Duration;
 
+    use crate::common::thread as threads;
     use crate::host::wake_signal::WakeSignal;
 
     /// A wake from another thread ends a wait at once and waits to be taken; with none, the wait
@@ -64,7 +64,7 @@ mod tests {
         let signal = Arc::new(WakeSignal::default());
         assert!(!signal.wait(Duration::from_millis(5)));
         let waker = signal.waker();
-        let woke = thread::spawn(move || waker.wake());
+        let woke = threads::spawn("test-waker", move || waker.wake());
         assert!(signal.wait(Duration::from_secs(10)));
         woke.join().unwrap();
         assert!(signal.is_pending());

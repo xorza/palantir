@@ -28,27 +28,17 @@ pub(super) fn wheel_steps() -> WheelSteps {
     WheelSteps::default()
 }
 
-/// No system setting is read here: the watch reports none and holds nothing.
+/// No system setting or memory pressure is read here: the watch reports none and holds nothing.
 #[derive(Debug)]
 pub(super) struct SystemWatch;
 
 impl SystemWatch {
-    /// Follow nothing: the fallback shows, and power stays full.
+    /// Follow nothing: the fallback shows, power stays full, and no warning comes.
     pub(super) fn follow(
         _on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
         _on_power: impl Fn(Reduction) + Send + Sync + 'static,
+        _on_low_memory: impl Fn() + Send + Sync + 'static,
     ) -> Self {
-        Self
-    }
-}
-
-/// No memory pressure is read here: the watch reports none and holds nothing.
-#[derive(Debug)]
-pub(super) struct MemoryPressureWatch;
-
-impl MemoryPressureWatch {
-    /// Follow nothing: no warning comes.
-    pub(super) fn follow(_on_warning: impl Fn() + Send + Sync + 'static) -> Self {
         Self
     }
 }

@@ -1,7 +1,6 @@
 //! [`block_on`]: one future run to its end on the calling thread, which parks between polls and
 //! wakes on the future's waker, as std's [`Wake`] documents a minimal executor and as `pollster`
-//! runs it. For wgpu's adapter and device requests and a portal thread's watch, each a thread with
-//! nothing else to run meanwhile.
+//! runs it. For wgpu's adapter and device requests, on a thread with nothing else to run meanwhile.
 
 use std::pin::pin;
 use std::sync::Arc;
@@ -38,11 +37,11 @@ pub(crate) fn block_on<F: IntoFuture>(future: F) -> F::Output {
 #[cfg(test)]
 mod tests {
     use crate::common::executor;
+    use crate::common::thread as threads;
     use std::future;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::task::{Poll, Waker};
-    use std::thread;
 
     /// A ready future gives its output; one that waits gives it once another thread sets its flag
     /// and wakes it, having been polled exactly twice: before the wake and after it.
@@ -63,7 +62,7 @@ mod tests {
                 let wake = cx.waker().clone();
                 waker = Some(wake.clone());
                 let done = Arc::clone(&done);
-                waking = Some(thread::spawn(move || {
+                waking = Some(threads::spawn("test-waker", move || {
                     done.store(true, Ordering::Release);
                     wake.wake();
                 }));

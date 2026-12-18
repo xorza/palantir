@@ -30,17 +30,18 @@ pub(crate) struct DesktopSettings {
     pub(crate) transparency: Reduction,
 }
 
-/// What the platform's watch reports, from a thread of its own.
+/// What the platform's watch reports, on the thread a change comes on.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum SystemReport {
     Desktop(DesktopSettings),
     PowerSaver(Reduction),
 }
 
-/// The winit host's following of the system's settings: the platform's watch, which stops when
-/// this drops, and the settings as its last reports left them, which each report updates in its
-/// own part. Refused: the watch sending a whole [`SystemPreferences`], as the two parts come from
-/// separate threads and each would undo the other's last report.
+/// The winit host's following of the system's settings, and of its memory pressure, which the same
+/// watch tells of: the platform's watch, which stops when this drops, and the settings as its last
+/// reports left them, which each report updates in its own part. Refused: the watch sending a whole
+/// [`SystemPreferences`], as the two parts come apart, on macOS from two threads, and each would
+/// undo the other's last report.
 #[derive(Debug)]
 pub(super) struct SystemFollow {
     held: SystemPreferences,
@@ -56,14 +57,19 @@ struct Started<W> {
 
 impl SystemFollow {
     /// Follow the settings; `send` runs with each report, the first included, on the thread it
-    /// comes on. It waits at most [`FIRST_READ_TIMEOUT`] for the desktop's first. On the main
-    /// thread, as AppKit asks.
-    pub(super) fn start(send: impl Fn(SystemReport) + Clone + Send + Sync + 'static) -> Self {
+    /// comes on, and `on_low_memory` at each warning of low memory. It waits at most
+    /// [`FIRST_READ_TIMEOUT`] for the desktop's first report. On the main thread, as AppKit asks.
+    pub(super) fn start(
+        send: impl Fn(SystemReport) + Clone + Send + Sync + 'static,
+        on_low_memory: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
         let power = send.clone();
         let Started { held, watch } = started(FIRST_READ_TIMEOUT, send, |on_desktop| {
-            SystemWatch::follow(on_desktop, move |mode| {
-                power(SystemReport::PowerSaver(mode));
-            })
+            SystemWatch::follow(
+                on_desktop,
+                move |mode| power(SystemReport::PowerSaver(mode)),
+                on_low_memory,
+            )
         });
         Self {
             held,

@@ -1,10 +1,10 @@
 //! [`FontScan`] — a font database being built on another thread.
 
+use crate::common::thread;
 use crate::text::cosmic::CosmicMeasure;
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use cosmic_text::FontSystem;
-use std::thread;
 use std::thread::JoinHandle;
 
 /// A [`FontScope::build`] running off the main thread, joined for the [`TextShaper`] it produces.
@@ -17,10 +17,7 @@ pub(crate) struct FontScan {
 
 impl FontScan {
     pub(crate) fn spawn(scope: FontScope) -> Self {
-        let handle = thread::Builder::new()
-            .name("palantir-font-scan".to_owned())
-            .spawn(move || scope.build())
-            .expect("cannot spawn the font scan thread");
+        let handle = thread::spawn("palantir-fonts", move || scope.build());
         Self { handle }
     }
 

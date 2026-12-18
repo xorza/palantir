@@ -2,7 +2,7 @@
 
 use std::ffi::c_void;
 use std::fmt;
-use std::thread::{self, JoinHandle};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use objc2::rc::Retained;
@@ -14,6 +14,7 @@ use winit::event_loop::EventLoopBuilder;
 use winit::platform::macos::EventLoopBuilderExtMacOS;
 use winit::window::WindowAttributes;
 
+use crate::common::thread;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::desktop_watch::DesktopWatch;
 use crate::host::winit::system_preferences::DesktopSettings;
@@ -43,25 +44,30 @@ pub(super) fn wheel_steps() -> WheelSteps {
     WheelSteps::default()
 }
 
-/// Follows the system's settings: the desktop's through AppKit and Low Power Mode through
-/// Foundation, each with an observer of its own, as they join on different threads.
+/// Follows the system's settings and its memory pressure: the desktop's settings through AppKit and
+/// Low Power Mode through Foundation, each with an observer of its own, as they join on different
+/// threads, and the pressure through libdispatch. No thread of the watch's outlives its start.
 #[derive(Debug)]
 pub(super) struct SystemWatch {
     _desktop: DesktopWatch,
     _power_saver: PowerSaverWatch,
+    _memory: MemoryPressureWatch,
 }
 
 impl SystemWatch {
     /// Follow the settings, on the main thread: `on_desktop` runs with the desktop's before this
     /// returns, and `on_power` with the mode once its observer has joined; then each with every
-    /// change, on the thread that posts it.
+    /// change, on the thread that posts it. `on_low_memory` runs on a libdispatch queue at each
+    /// warning.
     pub(super) fn follow(
         on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
         on_power: impl Fn(Reduction) + Send + Sync + 'static,
+        on_low_memory: impl Fn() + Send + Sync + 'static,
     ) -> Self {
         Self {
             _desktop: DesktopWatch::follow(on_desktop),
             _power_saver: PowerSaverWatch::follow(on_power),
+            _memory: MemoryPressureWatch::follow(on_low_memory),
         }
     }
 }
@@ -75,8 +81,7 @@ impl SystemWatch {
 #[derive(Debug)]
 struct PowerSaverWatch {
     observer: Retained<PowerSaverObserver>,
-    /// The thread that adds the observer and reads the first mode; `None` where no thread
-    /// started, which leaves power full.
+    /// The thread that adds the observer and reads the first mode, until the drop joins it.
     joining: Option<JoinHandle<()>>,
 }
 
@@ -91,24 +96,23 @@ impl PowerSaverWatch {
         // SAFETY: the instance is allocated and its ivars are set.
         let observer: Retained<PowerSaverObserver> = unsafe { msg_send![super(observer), init] };
         let joining = Retained::clone(&observer);
-        let joining = thread::Builder::new()
-            .name("palantir-power-saver".to_owned())
-            .spawn(move || {
-                // SAFETY: the observer answers the selector, and leaves the center before the
-                // watch drops its share (`Drop`).
-                unsafe {
-                    NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
-                        &joining,
-                        sel!(powerStateDidChange),
-                        Some(NSProcessInfoPowerStateDidChangeNotification),
-                        None,
-                    );
-                }
-                joining.report();
-            })
-            .inspect_err(|error| log::warn!("no thread follows Low Power Mode: {error}"))
-            .ok();
-        Self { observer, joining }
+        let joining = thread::spawn("palantir-power", move || {
+            // SAFETY: the observer answers the selector, and leaves the center before the
+            // watch drops its share (`Drop`).
+            unsafe {
+                NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                    &joining,
+                    sel!(powerStateDidChange),
+                    Some(NSProcessInfoPowerStateDidChangeNotification),
+                    None,
+                );
+            }
+            joining.report();
+        });
+        Self {
+            observer,
+            joining: Some(joining),
+        }
     }
 }
 
@@ -173,7 +177,7 @@ impl PowerSaverObserver {
 /// the system's; the watch's drop cancels the source, whose cancel handler frees the context once
 /// no handler runs.
 #[derive(Debug)]
-pub(super) struct MemoryPressureWatch {
+struct MemoryPressureWatch {
     source: DispatchSource,
 }
 
@@ -239,7 +243,7 @@ unsafe extern "C" fn on_cancel(context: *mut c_void) {
 
 impl MemoryPressureWatch {
     /// Follow the pressure: `on_warning` runs on a libdispatch queue at each warning.
-    pub(super) fn follow(on_warning: impl Fn() + Send + Sync + 'static) -> Self {
+    fn follow(on_warning: impl Fn() + Send + Sync + 'static) -> Self {
         let context: Box<OnWarning> = Box::new(Box::new(on_warning));
         // SAFETY: each call follows `<dispatch/source.h>`: a global queue, which is never
         // released; a source of the memory-pressure type over it, its context and both handlers
