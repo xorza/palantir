@@ -50,6 +50,22 @@ impl<T> Handoff<T> {
 }
 
 #[cfg(test)]
+pub(super) mod internals {
+    use crate::common::sync::MutexExt as _;
+    use crate::host::winit::platform::handoff::{Handoff, State};
+
+    impl<T: Copy> Handoff<T> {
+        /// The value filed, still open.
+        pub(crate) fn filed(&self) -> Option<T> {
+            match *self.0.lock_unpoisoned() {
+                State::Open(value) => Some(value),
+                State::Opening | State::Closed => None,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use crate::host::winit::platform::handoff::Handoff;
 

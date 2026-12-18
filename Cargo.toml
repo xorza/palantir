@@ -49,7 +49,6 @@ half = { workspace = true }
 hashbrown = { workspace = true }
 libm = { workspace = true }
 log = { workspace = true }
-mundy = { workspace = true, optional = true }
 naga = { workspace = true }
 palantir-derive = { workspace = true }
 png = { workspace = true }
@@ -72,9 +71,10 @@ static_assertions = { workspace = true }
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, optional = true }
 
-# The power-saver mode, which `mundy` does not read (`host/winit/platform/`).
+# The system's settings (`host/winit/platform/`).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { workspace = true, optional = true }
+objc2-app-kit = { workspace = true, optional = true }
 objc2-foundation = { workspace = true, optional = true }
 
 [target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
@@ -91,9 +91,9 @@ system-clipboard = ["dep:arboard"]
 winit = [
     "dep:winit",
     "system-clipboard",
-    "dep:mundy",
     "dep:windows",
     "dep:objc2",
+    "dep:objc2-app-kit",
     "dep:objc2-foundation",
     "dep:zbus",
 ]
@@ -163,7 +163,6 @@ tinyvec = { version = "1.13", default-features = false, features = ["serde"] }
 tracy-client = { version = "0.19", default-features = false, features = ["enable"] }
 unicode-linebreak = { version = "0.1", default-features = false }
 unicode-segmentation = { version = "1.14", default-features = false }
-# The version mundy 0.2 follows the portal with, so one D-Bus stack builds.
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 
 [workspace.dependencies.arboard]
@@ -181,21 +180,32 @@ default-features = false
 features = ["std", "i16", "i32", "u16", "u32", "bytemuck", "serde"]
 version = "0.34"
 
-[workspace.dependencies.mundy]
+# The version arboard 3 builds.
+[workspace.dependencies.objc2-app-kit]
 default-features = false
 features = [
-    "async-io",
-    "callback",
-    "color-scheme",
-    "double-click-interval",
-    "reduced-motion",
-    "reduced-transparency",
+    "std",
+    "NSAccessibility",
+    "NSAppearance",
+    "NSApplication",
+    "NSEvent",
+    "NSResponder",
+    "NSWorkspace",
 ]
-version = "0.2"
+version = "0.3.2"
 
 [workspace.dependencies.objc2-foundation]
 default-features = false
-features = ["std", "NSNotification", "NSObject", "NSProcessInfo", "NSString"]
+features = [
+    "std",
+    "NSArray",
+    "NSDictionary",
+    "NSKeyValueObserving",
+    "NSNotification",
+    "NSObject",
+    "NSProcessInfo",
+    "NSString",
+]
 version = "0.3.2"
 
 [workspace.dependencies.syn]
@@ -216,6 +226,9 @@ version = "31.0"
 [workspace.dependencies.windows]
 default-features = false
 features = [
+    "Foundation",
+    "UI",
+    "UI_ViewManagement",
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Security",
@@ -224,6 +237,7 @@ features = [
     "Win32_System_Power",
     "Win32_System_SystemServices",
     "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ]
 version = "0.62"

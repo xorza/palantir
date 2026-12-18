@@ -1,6 +1,7 @@
 # System preferences: color scheme and double-click time (2026-10-31)
 
-Facts behind `host/winit/system_preferences.rs`, which reads them through `mundy`.
+Facts behind `host/winit/system_preferences.rs`, which read them through `mundy` until
+2026-12-18, when palantir's own watches took its place.
 
 ## winit 0.30.13
 
@@ -178,3 +179,15 @@ Facts behind `host/winit/system_preferences.rs`, which reads them through `mundy
   `level` and the times to charge and discharge, not a mode
   (<https://drafts.csswg.org/mediaqueries-5/>,
   <https://developer.mozilla.org/docs/Web/API/Battery_Status_API>).
+
+## palantir's own watches for the desktop's settings (measured 2026-12-18)
+
+- **Linux** (a KDE desktop): the first report comes 5.4 ms after the watch starts. The GNOME
+  double-click key, set through `gsettings`, arrives about 2 ms after the set. With no session bus
+  the watch ends and reports nothing. `enable-animations` set to false changes nothing while the
+  portal answers `reduced-motion` 0.
+- **Windows**: the first report comes 3.4 ms after the watch starts. `AppsUseLightTheme` changed
+  in the registry, with a `WM_SETTINGCHANGE` broadcast, reads the new scheme at the broadcast, and
+  the drop joins the thread within 1 ms.
+- **macOS**: the first report comes before `follow` returns. Each change of the application's
+  appearance and each accessibility notification reports on the main thread.

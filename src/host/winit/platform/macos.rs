@@ -15,7 +15,11 @@ use winit::platform::macos::EventLoopBuilderExtMacOS;
 use winit::window::WindowAttributes;
 
 use crate::host::winit::input::wheel_steps::WheelSteps;
+use crate::host::winit::platform::desktop_watch::DesktopWatch;
+use crate::host::winit::system_preferences::DesktopSettings;
 use crate::primitives::reduction::Reduction;
+
+mod desktop_watch;
 
 /// Drops winit's default menu, which binds ⌘Q to `terminate:` and kills the process before the app
 /// can veto `CloseRequested`; ⌘Q then arrives as an ordinary key event.
@@ -39,6 +43,29 @@ pub(super) fn wheel_steps() -> WheelSteps {
     WheelSteps::default()
 }
 
+/// Follows the system's settings: the desktop's through AppKit and Low Power Mode through
+/// Foundation, each with an observer of its own, as they join on different threads.
+#[derive(Debug)]
+pub(super) struct SystemWatch {
+    _desktop: DesktopWatch,
+    _power_saver: PowerSaverWatch,
+}
+
+impl SystemWatch {
+    /// Follow the settings, on the main thread: `on_desktop` runs with the desktop's before this
+    /// returns, and `on_power` with the mode once its observer has joined; then each with every
+    /// change, on the thread that posts it.
+    pub(super) fn follow(
+        on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
+        on_power: impl Fn(Reduction) + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            _desktop: DesktopWatch::follow(on_desktop),
+            _power_saver: PowerSaverWatch::follow(on_power),
+        }
+    }
+}
+
 /// Follows Low Power Mode: `NSProcessInfo.isLowPowerModeEnabled`, read again at each
 /// `NSProcessInfoPowerStateDidChangeNotification`, as Apple's documentation of the property asks
 /// (<https://developer.apple.com/documentation/foundation/processinfo/islowpowermodeenabled>).
@@ -46,7 +73,7 @@ pub(super) fn wheel_steps() -> WheelSteps {
 /// that notification took 218 ms on an Apple laptop, a delay the window's first frame would wait
 /// out. It leaves the center when the watch drops.
 #[derive(Debug)]
-pub(super) struct PowerSaverWatch {
+struct PowerSaverWatch {
     observer: Retained<PowerSaverObserver>,
     /// The thread that adds the observer and reads the first mode; `None` where no thread
     /// started, which leaves power full.
@@ -57,7 +84,7 @@ impl PowerSaverWatch {
     /// Follow the mode: `on_change` runs with it once the observer has joined the center, then on
     /// the thread that posts each change. The observer joins before the first read, so no change
     /// falls between the two.
-    pub(super) fn follow(on_change: impl Fn(Reduction) + Send + Sync + 'static) -> Self {
+    fn follow(on_change: impl Fn(Reduction) + Send + Sync + 'static) -> Self {
         let observer = PowerSaverObserver::alloc().set_ivars(ObserverIvars {
             on_change: Box::new(on_change),
         });

@@ -18,8 +18,10 @@ use zbus::{Connection, Proxy};
 use crate::common::executor;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::stop::Stop;
+use crate::host::winit::system_preferences::DesktopSettings;
 use crate::primitives::reduction::Reduction;
 
+mod desktop_portal;
 mod stop;
 
 /// Nothing to configure.
@@ -46,34 +48,43 @@ pub(super) fn wheel_steps() -> WheelSteps {
     WheelSteps::default()
 }
 
-/// The portal that reports the power-saver profile, as GLib's `GPowerProfileMonitor` reads it
-/// (<https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.PowerProfileMonitor.html>).
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
+
+/// The portal that reports the power-saver profile, as GLib's `GPowerProfileMonitor` reads it
+/// (<https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.PowerProfileMonitor.html>).
 const POWER_PROFILE_MONITOR: &str = "org.freedesktop.portal.PowerProfileMonitor";
 const POWER_SAVER_ENABLED: &str = "power-saver-enabled";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
-/// Follows the power-saver profile through the portal's `power-saver-enabled`, on a
-/// [`PortalThread`]. The thread reads the first value itself, as GLib's portal monitor once did not
-/// and missed a mode set before the app started (<https://gitlab.gnome.org/GNOME/glib/-/issues/2481>).
-/// A desktop with no session bus or no such portal reports nothing, and power stays full. Refused:
-/// `ashpd`, a package for one boolean; GLib's split, power-profiles-daemon's `ActiveProfile` on
-/// the system bus outside a sandbox and the portal inside one
-/// (<https://gitlab.gnome.org/GNOME/glib/-/blob/main/gio/gpowerprofilemonitordbus.c>), two routes
-/// where `mundy` reads every other setting through the portal alone.
+/// Follows the system's settings through two portals, each on a [`PortalThread`] of its own, so
+/// one that is missing or slow holds up nothing of the other: the desktop's through
+/// [`desktop_portal`], and the power-saver profile through `power-saver-enabled`. Each thread reads
+/// the first value itself, as GLib's portal monitor once did not and missed a mode set before the
+/// app started (<https://gitlab.gnome.org/GNOME/glib/-/issues/2481>). A desktop with no session bus
+/// or no such portal reports nothing. Refused: `ashpd`, a package for a few reads; GLib's split,
+/// power-profiles-daemon's `ActiveProfile` on the system bus outside a sandbox and the portal
+/// inside one (<https://gitlab.gnome.org/GNOME/glib/-/blob/main/gio/gpowerprofilemonitordbus.c>),
+/// two routes to one value.
 #[derive(Debug)]
-pub(super) struct PowerSaverWatch {
-    _thread: PortalThread,
+pub(super) struct SystemWatch {
+    _desktop: PortalThread,
+    _power_saver: PortalThread,
 }
 
-impl PowerSaverWatch {
-    /// Follow the profile: `on_change` runs on the watch's thread with it once the portal answers,
-    /// then with each change.
-    pub(super) fn follow(on_change: impl Fn(Reduction) + Send + Sync + 'static) -> Self {
+impl SystemWatch {
+    /// Follow the settings: each closure runs on a thread of the watch's with its value once the
+    /// portal answers, then with each change.
+    pub(super) fn follow(
+        on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
+        on_power: impl Fn(Reduction) + Send + Sync + 'static,
+    ) -> Self {
         Self {
-            _thread: PortalThread::spawn("palantir-power-saver", async move |connection| {
-                follow_power_profile(connection, &on_change).await
+            _desktop: PortalThread::spawn("palantir-desktop-settings", async move |connection| {
+                desktop_portal::follow(connection, &on_desktop).await
+            }),
+            _power_saver: PortalThread::spawn("palantir-power-saver", async move |connection| {
+                follow_power_profile(connection, &on_power).await
             }),
         }
     }

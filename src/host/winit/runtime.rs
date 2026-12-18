@@ -14,7 +14,7 @@ use crate::host::winit::error::WinitHostError;
 use crate::host::winit::handle::HostHandle;
 use crate::host::winit::platform::MemoryPressureWatch;
 use crate::host::winit::recovery_backoff::RecoveryBackoff;
-use crate::host::winit::system_preferences::{self, SystemFollow, SystemReport};
+use crate::host::winit::system_preferences::{SystemFollow, SystemReport};
 use crate::host::winit::user_event::UserEvent;
 use crate::host::winit::user_event::{LoseTask, QueryTask, ReadTask};
 use crate::host::winit::wake_latch::WakeLatch;
@@ -78,8 +78,14 @@ impl<T: App + 'static> WinitRuntime<T> {
             .then(|| FontScan::spawn(options.fonts));
         // Read while the font scan runs, so the first window opens in the system's scheme; the
         // first frame moves the decorations if the app's factory picks another.
-        let system = system_preferences::read();
-        let decorations = system.color_scheme.unwrap_or(ColorScheme::FALLBACK);
+        let system = {
+            let handle = handle.clone();
+            // A host gone quiet drops the report, as it has no window left to show it in.
+            SystemFollow::start(move |report| {
+                handle.send(UserEvent::System(report)).ok();
+            })
+        };
+        let decorations = system.held().color_scheme.unwrap_or(ColorScheme::FALLBACK);
         let window = native::create_window(event_loop, token, &config.window, decorations)?;
         let SurfaceStartup {
             surfaces,
@@ -101,7 +107,7 @@ impl<T: App + 'static> WinitRuntime<T> {
             options.shaper_or_else(|| scan.expect("a scan runs when no shaper is set").join());
         let mut core = HostCore::new(gpu, options, shaper);
         // Before the first `Ui`, so it starts in the system's scheme.
-        let _ = system.apply(&core.cpu.resources);
+        let _ = system.held().apply(&core.cpu.resources);
         // Ahead of the app's factory, which can hand a handle to a thread that reads the window.
         let mut frames = Self::open_frames(&mut core, &handle, token);
         let create_app = bootstrap
@@ -111,13 +117,6 @@ impl<T: App + 'static> WinitRuntime<T> {
         let pending_tasks = mem::take(&mut bootstrap.pending_tasks);
 
         let own_handle = handle.clone();
-        let system = {
-            let handle = handle.clone();
-            // A host gone quiet drops the report, as it has no window left to show it in.
-            SystemFollow::start(system, move |report| {
-                handle.send(UserEvent::System(report)).ok();
-            })
-        };
         let memory = {
             let handle = handle.clone();
             MemoryPressureWatch::follow(move || {
