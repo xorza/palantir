@@ -60,7 +60,7 @@ impl SystemFollow {
     /// thread, as AppKit asks.
     pub(super) fn start(send: impl Fn(SystemReport) + Clone + Send + Sync + 'static) -> Self {
         let power = send.clone();
-        let Started { held, watch } = started(send, |on_desktop| {
+        let Started { held, watch } = started(FIRST_READ_TIMEOUT, send, |on_desktop| {
             SystemWatch::follow(on_desktop, move |mode| {
                 power(SystemReport::PowerSaver(mode));
             })
@@ -83,9 +83,11 @@ impl SystemFollow {
     }
 }
 
-/// Start a watch through `follow`, whose desktop reports go to `send`, and wait for the first. A
-/// watch that drops its closure without one, as with no session bus, ends the wait at once.
+/// Start a watch through `follow`, whose desktop reports go to `send`, and wait at most `timeout`
+/// for the first. A watch that drops its closure without one, as with no session bus, ends the
+/// wait at once.
 fn started<W>(
+    timeout: Duration,
     send: impl Fn(SystemReport) + Send + Sync + 'static,
     follow: impl FnOnce(Box<dyn Fn(DesktopSettings) + Send + Sync>) -> W,
 ) -> Started<W> {
@@ -95,7 +97,7 @@ fn started<W>(
         first.try_send(settings).ok();
         send(SystemReport::Desktop(settings));
     }));
-    let settings = read.recv_timeout(FIRST_READ_TIMEOUT).unwrap_or_default();
+    let settings = read.recv_timeout(timeout).unwrap_or_default();
     Started {
         held: folded(SystemPreferences::NONE, SystemReport::Desktop(settings)),
         watch,
@@ -137,9 +139,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use crate::host::system_preferences::SystemPreferences;
-    use crate::host::winit::system_preferences::{
-        DesktopSettings, FIRST_READ_TIMEOUT, Started, SystemReport,
-    };
+    use crate::host::winit::system_preferences::{DesktopSettings, Started, SystemReport};
     use crate::host::winit::{platform, system_preferences};
     use crate::primitives::reduction::{Reduction, Reductions};
     use crate::theme::color_scheme::ColorScheme;
@@ -222,6 +222,9 @@ mod tests {
     /// silent holds it once the timeout passes.
     #[test]
     fn a_start_waits_for_the_first_report() {
+        // Far over any stall of the machine, so an end before it is no timeout.
+        let long = Duration::from_secs(60);
+        let short = Duration::from_millis(10);
         let unread = SystemPreferences {
             double_click: platform::DOUBLE_CLICK_FALLBACK,
             ..SystemPreferences::NONE
@@ -232,6 +235,7 @@ mod tests {
             ..LIGHT
         };
         let Started { held, watch } = system_preferences::started(
+            long,
             move |report| sent.send(report).unwrap(),
             |on_desktop| {
                 on_desktop(LIGHT);
@@ -252,13 +256,13 @@ mod tests {
         }
 
         let before = Instant::now();
-        let ended = system_preferences::started(|_| {}, drop);
+        let ended = system_preferences::started(long, |_| {}, drop);
         assert_eq!(ended.held, unread);
-        assert!(before.elapsed() < FIRST_READ_TIMEOUT);
+        assert!(before.elapsed() < long);
 
         let before = Instant::now();
-        let silent = system_preferences::started(|_| {}, |on_desktop| on_desktop);
+        let silent = system_preferences::started(short, |_| {}, |on_desktop| on_desktop);
         assert_eq!(silent.held, unread);
-        assert!(before.elapsed() >= FIRST_READ_TIMEOUT);
+        assert!(before.elapsed() >= short);
     }
 }

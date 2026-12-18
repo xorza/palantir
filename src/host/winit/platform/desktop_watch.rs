@@ -67,14 +67,13 @@ impl DesktopWatch {
                     None,
                 );
         }
-        let color_scheme = scheme_of(&application.effectiveAppearance());
-        let DisplayReductions {
-            motion,
-            transparency,
-        } = DisplayReductions::read();
         observer.update(|held| {
+            let DisplayReductions {
+                motion,
+                transparency,
+            } = DisplayReductions::read();
             *held = DesktopSettings {
-                color_scheme,
+                color_scheme: scheme_of(&application.effectiveAppearance()),
                 double_click: Duration::try_from_secs_f64(NSEvent::doubleClickInterval()).ok(),
                 motion,
                 transparency,
@@ -126,8 +125,8 @@ define_class! {
     impl DesktopObserver {
         #[unsafe(method(accessibilityDisplayOptionsDidChange))]
         fn accessibility_display_options_did_change(&self) {
-            let DisplayReductions { motion, transparency } = DisplayReductions::read();
             self.update(|held| {
+                let DisplayReductions { motion, transparency } = DisplayReductions::read();
                 held.motion = motion;
                 held.transparency = transparency;
             });
@@ -155,7 +154,8 @@ define_class! {
 }
 
 impl DesktopObserver {
-    /// Change the settings held, and report them.
+    /// Change the settings held, and report them. `change` reads the system under the lock, so an
+    /// older read never replaces a newer one.
     fn update(&self, change: impl FnOnce(&mut DesktopSettings)) {
         let ObserverIvars { held, on_change } = self.ivars();
         let mut held = held.lock_unpoisoned();

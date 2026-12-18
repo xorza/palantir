@@ -145,8 +145,8 @@ const WINDOW_CLASS: PCWSTR = w!("PalantirSystemWatch");
 /// Both are registered to the window, as Microsoft asks of an interactive app and as Chromium's
 /// power monitor does, and the thread's message loop holds the settings' values
 /// (<https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-registerpowersettingnotification>).
-/// The watch's drop closes the window, whose thread unregisters both before it ends, so no
-/// notification outlives what it reads. Refused: `PowerSettingRegisterNotification`'s callback,
+/// The watch's drop stops the thread, which unregisters both and closes the window before it ends,
+/// so no notification outlives what it reads. Refused: `PowerSettingRegisterNotification`'s callback,
 /// whose context no documented rule keeps from a callback still running after the unregister;
 /// `PowerRegisterForEffectivePowerModeNotifications`, whose modes mix the saver with the
 /// performance slider.
