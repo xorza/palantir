@@ -281,7 +281,7 @@ impl Ui {
 
     /// Whether a change of the shown theme may now animate. Not before the window's second frame:
     /// a change before the first or during it lands on a window that showed nothing, and one
-    /// right after it is the system's first answer (`SystemPreferences::read`'s timeout).
+    /// right after it is the system's first answer (`SystemFollow::start`'s timeout).
     const fn theme_motion(&self) -> Motion {
         if !self.motion_snaps(MotionRole::Decorative) && self.frame_runtime.render_frame_idx > 1 {
             Motion::Animate

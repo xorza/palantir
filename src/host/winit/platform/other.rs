@@ -6,6 +6,7 @@ use winit::event_loop::EventLoopBuilder;
 use winit::window::WindowAttributes;
 
 use crate::host::winit::input::wheel_steps::WheelSteps;
+use crate::host::winit::system_preferences::DesktopSettings;
 use crate::primitives::reduction::Reduction;
 
 /// Nothing to configure.
@@ -27,13 +28,16 @@ pub(super) fn wheel_steps() -> WheelSteps {
     WheelSteps::default()
 }
 
-/// No power-saver mode is read here: the watch reports none and holds nothing.
+/// No system setting is read here: the watch reports none and holds nothing.
 #[derive(Debug)]
-pub(super) struct PowerSaverWatch;
+pub(super) struct SystemWatch;
 
-impl PowerSaverWatch {
-    /// Follow nothing: power stays full.
-    pub(super) fn follow(_on_change: impl Fn(Reduction) + Send + Sync + 'static) -> Self {
+impl SystemWatch {
+    /// Follow nothing: the fallback shows, and power stays full.
+    pub(super) fn follow(
+        _on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
+        _on_power: impl Fn(Reduction) + Send + Sync + 'static,
+    ) -> Self {
         Self
     }
 }

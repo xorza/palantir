@@ -61,10 +61,11 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 
 ## Dependencies
 
-- **A crate stays for what palantir should not write**: the GPU, windows, text shaping, SVG, the
-  clipboard and the system's settings. What palantir needs a small part of is written here, as
-  `common::executor`, `common::bit_set`, the `Soa` derive and the glyph rasterizer over skrifa's
-  outlines are, where a crate costs more of the tree than its code saves. Refused: a git
+- **A crate stays for what palantir should not write**: the GPU, windows, text shaping, SVG and
+  the clipboard. The system's settings are read here, one `SystemWatch` a platform, as the
+  power-saver mode already needed a file for each. What palantir needs a small part of is written
+  here, as `common::executor`, `common::bit_set`, the `Soa` derive and the glyph rasterizer over
+  skrifa's outlines are, where a crate costs more of the tree than its code saves. Refused: a git
   dependency, which `cargo publish` refuses.
 - **Logs go through `log`**, the facade wgpu and winit already log through, so an app's logger,
   or `tracing` through its `log` bridge, gets palantir's records beside theirs. Refused: `tracing`
