@@ -137,7 +137,7 @@ members = ["palantir-derive", "palantir-showcase"]
 
 [workspace.dependencies]
 backtrace = { version = "0.3", default-features = false, features = ["std"] }
-bytemuck = { version = "1.25", default-features = false, features = ["derive"] }
+bytemuck = { version = "1.25", default-features = false, features = ["derive", "must_cast"] }
 criterion = { version = "0.8", default-features = false }
 foldhash = { version = "0.2", default-features = false, features = ["std"] }
 half = { version = "2.7", default-features = false, features = ["std", "bytemuck"] }

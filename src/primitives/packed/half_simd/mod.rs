@@ -50,9 +50,9 @@ impl F16x4 {
     const EPS_BITS: u16 = half::f16::from_f32_const(EPS).to_bits();
     const ONE_MINUS_EPS_BITS: u16 = half::f16::from_f32_const(1.0 - EPS).to_bits();
     const ABS_MASK: u16 = 0x7FFF;
-    /// [`Self::ABS_MASK`] in each lane of [`Self::packed`].
+    /// [`Self::ABS_MASK`] in each lane of [`Self::as_u64`].
     const ABS_LANES: u64 = 0x7FFF_7FFF_7FFF_7FFF;
-    /// The sign bit of each lane of [`Self::packed`].
+    /// The sign bit of each lane of [`Self::as_u64`].
     const SIGN_LANES: u64 = 0x8000_8000_8000_8000;
     const NAN_EXP: u16 = 0x7C00;
 
@@ -102,20 +102,13 @@ impl F16x4 {
 
     /// True if any lane's magnitude exceeds the f16 bit pattern `bits` (sign ignored). `bits` must be `<= 0x7FFF`.
     ///
-    /// SWAR: with the sign masked every lane is at most `0x7FFF`, so adding `0x7FFF - bits` can set a lane's top bit but never carries out of it, and all four compares run as one masked add. Packing by shift keeps it `const` and endian-independent.
+    /// SWAR: with the sign masked every lane is at most `0x7FFF`, so adding `0x7FFF - bits` can set a lane's top bit but never carries out of it, and all four compares run as one masked add. Every lane gets the same mask and bias, so their order in the word does not matter.
     #[inline]
     pub(crate) const fn any_lane_above(self, bits: u16) -> bool {
         debug_assert!(bits <= 0x7FFF, "threshold must be a magnitude pattern");
         let bias = (0x7FFF - bits) as u64;
         let bias = bias | (bias << 16) | (bias << 32) | (bias << 48);
-        ((self.packed() & Self::ABS_LANES) + bias) & Self::SIGN_LANES != 0
-    }
-
-    /// The four lanes as one word, lane 0 lowest. By shift, so `const` and endian-independent.
-    #[inline]
-    const fn packed(self) -> u64 {
-        let [a, b, c, d] = self.0;
-        (a as u64) | ((b as u64) << 16) | ((c as u64) << 32) | ((d as u64) << 48)
+        ((self.as_u64() & Self::ABS_LANES) + bias) & Self::SIGN_LANES != 0
     }
 
     #[inline]
@@ -129,7 +122,7 @@ impl F16x4 {
     /// when its magnitude is not zero, without a carry out of it.
     #[inline]
     pub(crate) const fn any_lane_negative(self) -> bool {
-        let packed = self.packed();
+        let packed = self.as_u64();
         packed & ((packed & Self::ABS_LANES) + Self::ABS_LANES) & Self::SIGN_LANES != 0
     }
 
@@ -177,18 +170,13 @@ impl F16x4 {
         Self(arch::scaled(self.0, k, Self::MAX_LANE))
     }
 
-    /// The 8 storage bytes as one `u64`, for a single hasher write.
+    /// The 8 storage bytes as one `u64`, in lane order.
+    ///
+    /// A cast, not shifts or byte arrays: one load in every backend, where Forge assembles the
+    /// others piece by piece.
     #[inline]
     pub(crate) const fn as_u64(self) -> u64 {
-        // Native bytes in lane order, as a `bytemuck` cast would read them, but `const`.
-        let [a, b, c, d] = self.0;
-        let [a, b, c, d] = [
-            a.to_ne_bytes(),
-            b.to_ne_bytes(),
-            c.to_ne_bytes(),
-            d.to_ne_bytes(),
-        ];
-        u64::from_ne_bytes([a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]])
+        bytemuck::must_cast(self.0)
     }
 }
 
