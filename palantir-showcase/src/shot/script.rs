@@ -83,7 +83,6 @@ struct Press {
     mods: ShortcutMods,
 }
 
-/// A parsed script.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Script {
     pub(crate) header: Header,

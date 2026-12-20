@@ -257,7 +257,6 @@ fn scroll_records_content_extent() {
     }
 }
 
-/// A measure-cache hit restores the scroll content column.
 #[test]
 fn scroll_content_is_restored_on_measure_cache_hit() {
     let surface = UVec2::new(400, 600);

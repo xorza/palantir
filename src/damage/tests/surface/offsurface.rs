@@ -63,7 +63,6 @@ fn full_when_visible_portion_covers_surface_even_if_rect_overflows() {
     );
 }
 
-/// A rect entirely off the surface is dropped from the region.
 #[test]
 fn fully_off_surface_rect_is_dropped_from_region() {
     let surface = Rect::new(0.0, 0.0, 100.0, 100.0);

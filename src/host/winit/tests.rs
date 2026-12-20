@@ -29,7 +29,6 @@ impl App for Inert {
     fn record(&mut self, _win: WindowToken, _ui: &mut Ui) {}
 }
 
-/// Each setter overrides its default.
 #[test]
 fn builder_setters_override_the_defaults() {
     let builder = WinitHost::<Inert>::builder(WindowToken(9))

@@ -632,7 +632,6 @@ fn an_overflowing_strip_pans_sideways_and_chains_a_vertical_wheel() {
     }
 }
 
-/// Travel is scoped to focus.
 #[test]
 fn travel_needs_focus_inside_the_strip() {
     let mut h = Harness::mono(SURFACE);

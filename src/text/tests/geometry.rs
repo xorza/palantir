@@ -119,7 +119,6 @@ fn byte_at_xy_cosmic_path_hits_each_caret_and_clamps() {
     );
 }
 
-/// An empty range emits nothing, and rewrites the caller's buffer to nothing.
 #[test]
 fn selection_rects_empty_range_rewrites_the_buffer_empty() {
     let m = TextShaper::new();

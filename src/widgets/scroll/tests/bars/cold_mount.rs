@@ -59,7 +59,6 @@ fn cold_mount_places_the_thumb_in_one_record_pass() {
     assert_eq!(thumbs[0].size.w, theme.thickness);
 }
 
-/// Cold-mount overflow paints with the gutter reserved on frame 1.
 #[test]
 fn cold_mount_overflow_paints_with_gutter_on_first_frame() {
     let surface = UVec2::new(400, 600);

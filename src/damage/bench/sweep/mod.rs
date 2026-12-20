@@ -101,7 +101,6 @@ struct Measure<'a> {
 }
 
 impl Measure<'_> {
-    /// Time `scenarios` on `stage`.
     fn stage<S: Scene>(&self, stage: Stage, scenarios: &[&Scenario]) -> StageResults {
         let facts = stage.facts::<S>();
         let mut player = Player::<S>::new(self.gpu, stage);

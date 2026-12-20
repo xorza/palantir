@@ -173,7 +173,6 @@ mod tests {
     use crate::primitives::input::keyboard::key_press::KeyPress;
     use crate::primitives::input::keyboard::modifiers::Modifiers;
 
-    /// A filter takes a press by its [`KeyPress::class`].
     #[test]
     fn a_filter_takes_a_press_by_its_class() {
         let field = KeyFilter::TEXT_FIELD;

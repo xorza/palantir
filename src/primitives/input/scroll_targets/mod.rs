@@ -16,7 +16,6 @@ pub(crate) struct ScrollTargets {
     pub(crate) y: Option<WidgetId>,
 }
 
-/// `f` of each lane of `delta`.
 fn each_lane(delta: WheelDelta, f: impl Fn(Vec2) -> Vec2) -> WheelDelta {
     WheelDelta {
         pixels: f(delta.pixels),

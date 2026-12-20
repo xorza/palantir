@@ -39,7 +39,8 @@ impl CubicBezier {
     #[inline(always)]
     pub(crate) fn bbox(self) -> Rect {
         let Self { p0, p1, p2, p3 } = self;
-        // One up-front NaN screen: `min`/`max` would drop a NaN endpoint and the `t` filter rejects NaN roots, so an interior control point would go unseen; folding it into the bounds would loosen the box to the control hull.
+        // Screen NaNs first: `min`/`max` drops them, and the `t` filter rejects NaN roots.
+        // Including control points in the bounds would loosen the box to the control hull.
         if p0.is_nan() || p1.is_nan() || p2.is_nan() || p3.is_nan() {
             return Rect::NAN;
         }

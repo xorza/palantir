@@ -142,7 +142,6 @@ fn blur_with(
     blur_on(gpu, &mut engine, pixels, jobs, dest_size)
 }
 
-/// [`blur`] on `engine`.
 fn blur_on(
     gpu: &TestGpu,
     engine: &mut BackdropBlur,

@@ -78,7 +78,6 @@ impl Axis {
     pub(crate) fn spacing(self, s: Spacing) -> f32 {
         self.main(s.sums())
     }
-    /// Build a `SizeSpec` from main- and cross-axis sizings; the [`Axis::compose_size`] of a sizing.
     pub(crate) const fn compose_sizing(self, main: Sizing, cross: Sizing) -> SizeSpec {
         match self {
             Self::X => SizeSpec::new(main, cross),
@@ -113,7 +112,6 @@ impl Axis {
             Self::Y => Vec2::new(cross, main),
         }
     }
-    /// Build a `Rect` from its main- and cross-axis extents.
     pub(crate) const fn compose_rect(self, main: AxisExtent, cross: AxisExtent) -> Rect {
         match self {
             Self::X => Rect::new(main.start, cross.start, main.len, cross.len),

@@ -170,7 +170,6 @@ pub(crate) struct RowCopy<'a> {
 }
 
 impl RowCopy<'_> {
-    /// Bytes of one packed row.
     fn row_bytes(self) -> usize {
         debug_assert!(self.size.y > 0, "a copy covers a row");
         debug_assert!(

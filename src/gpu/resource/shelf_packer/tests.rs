@@ -65,7 +65,6 @@ fn a_freed_rectangle_is_room_at_once() {
     );
 }
 
-/// A grow keeps every placement and widens every shelf.
 #[test]
 fn a_grow_widens_each_shelf_and_keeps_placements() {
     let mut packer = ShelfPacker::new(32);

@@ -82,7 +82,6 @@ fn keyed(font: GlyphFont) -> ShapingFont {
     ShapingFont::new(font, &FamilyKeys::default())
 }
 
-/// `text` in `font`, unbounded.
 fn unbounded(text: &str, font: ShapingFont) -> TextShapeRequest<'_> {
     TextShapeRequest::unbounded(text, font).expect("a bench run has text and a usable face")
 }

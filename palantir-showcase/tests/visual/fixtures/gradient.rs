@@ -101,7 +101,6 @@ fn a_gradient_samples_its_lut_at_texel_centers() {
     );
 }
 
-/// The showcase's gradients page as one golden.
 #[test]
 fn showcase_gradients_page_matches_golden() {
     let mut page = PageScene::new("Gradients", ColorScheme::Dark, FIXTURE_PALETTE);

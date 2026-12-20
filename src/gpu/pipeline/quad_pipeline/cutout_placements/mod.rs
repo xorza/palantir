@@ -45,7 +45,6 @@ struct BakedSpan {
 }
 
 impl BakedSpan {
-    /// The span `table` bakes.
     const fn of(table: BakeTable) -> Self {
         Self {
             lo: table.lo,

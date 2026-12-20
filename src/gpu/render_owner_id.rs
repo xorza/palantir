@@ -11,7 +11,6 @@ pub(crate) struct RenderOwners {
 }
 
 impl RenderOwners {
-    /// The next unused id.
     pub(crate) const fn reserve(&mut self) -> RenderOwnerId {
         let id = self.next;
         self.next += 1;

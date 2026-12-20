@@ -367,7 +367,6 @@ fn delay_gates_visibility() {
         });
     };
 
-    // First frame: pointer not yet over the button; no state row is written.
     record_at_secs(&mut h, 0.0, &mut captured);
     let trigger_id = captured.expect("button id");
 

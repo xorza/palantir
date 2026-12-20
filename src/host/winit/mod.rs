@@ -420,10 +420,8 @@ where
             event_loop.set_control_flow(ControlFlow::Wait);
             return;
         };
-        // On Wayland a dropped window goes only when winit next tends its windows, ahead of this
-        // callback, and the roundtrip that ends winit's `run_on_demand` sends that to the
-        // compositor. So the loop exits the iteration after the last window closed, and the
-        // windows are gone from the screen before the app drops, however long its drop takes.
+        // Wait one iteration so winit processes dropped Wayland windows before this callback.
+        // The final `run_on_demand` round trip then clears them from the screen before app teardown.
         if runtime.has_no_windows() {
             event_loop.exit();
             return;

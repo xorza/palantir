@@ -38,7 +38,6 @@ impl TriggerState {
         }
     }
 
-    /// Whether the popup is open.
     pub(crate) const fn is_open(self) -> bool {
         self.open.is_some()
     }

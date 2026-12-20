@@ -464,7 +464,6 @@ impl<T: DockTab> DockState<T> {
             }
             DockNode::Split(s) => match (self.is_alive(s.first), self.is_alive(s.second)) {
                 (true, true) => {
-                    // Reserve the parent's slot; the children land right after.
                     let slot = out.len();
                     out.push(DockNode::Split(*s));
                     let first = self.copy_live(s.first, out);

@@ -155,7 +155,6 @@ pub(crate) mod internals {
         ser::to_string(value).expect("serialize")
     }
 
-    /// `text` read as RON into a `T`.
     pub(crate) fn from_ron<T: DeserializeOwned>(text: &str) -> T {
         ron::from_str(text).expect("parse")
     }

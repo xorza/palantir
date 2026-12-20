@@ -162,7 +162,6 @@ pub(crate) struct PassPipelines<'a> {
 }
 
 impl<'a> PassPipelines<'a> {
-    /// The pipeline a quad of `draw` draws through.
     pub(crate) const fn quad(self, draw: QuadDraw) -> &'a Pipeline {
         self.fmt
             .quad
@@ -173,7 +172,6 @@ impl<'a> PassPipelines<'a> {
         self.fmt.mesh.get(self.variant.clipping)
     }
 
-    /// The pipeline an image of `form` draws through.
     pub(crate) const fn image(self, form: ShapeForm) -> &'a Pipeline {
         self.fmt.image[form as usize].get(self.variant.clipping)
     }

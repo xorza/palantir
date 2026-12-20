@@ -22,7 +22,6 @@ pub(crate) struct DamageCanvas {
 }
 
 impl DamageCanvas {
-    /// A canvas of `size` in `format`.
     pub(crate) fn new(gpu: &Gpu, format: wgpu::TextureFormat, size: UVec2) -> Self {
         let texture = TargetSpec {
             label: "palantir.renderer.damage_canvas",
@@ -83,7 +82,6 @@ impl DamageCanvas {
         );
     }
 
-    /// Whether this canvas is `size` in `format`.
     pub(crate) fn fits(&self, size: UVec2, format: wgpu::TextureFormat) -> bool {
         texel::size(&self.texture) == size && self.texture.format() == format
     }

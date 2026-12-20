@@ -197,7 +197,6 @@ impl GridAxis<'_> {
     }
 }
 
-/// Whether one of `tracks` Fills.
 fn any_fill(tracks: &[Track]) -> bool {
     tracks.iter().any(|t| t.sizing().fill_weight().is_some())
 }

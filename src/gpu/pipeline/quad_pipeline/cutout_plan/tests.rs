@@ -143,7 +143,6 @@ fn plan_rows(quads: &QuadDrawRows, viewport: UVec2) -> Planner {
     plan_rows_over(quads, viewport, AtlasPool::of_edge(DEVICE_EDGE))
 }
 
-/// [`plan_rows`] over `pool`.
 fn plan_rows_over(quads: &QuadDrawRows, viewport: UVec2, pool: AtlasPool) -> Planner {
     let mut plan = Planner {
         plan: CutoutPlan::new(),

@@ -233,7 +233,6 @@ fn arrow_target(ui: &mut Ui, group: WidgetId, memory: &GroupMemory) -> Option<u3
         .map(|idx| idx as u32)
 }
 
-/// Option `idx` of `group`.
 pub(crate) fn option_id(group: WidgetId, idx: u32) -> WidgetId {
     group.with(("option", idx))
 }

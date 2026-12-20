@@ -551,7 +551,6 @@ fn zoomed_padding_keeps_both_content_ends_reachable() {
     }
 }
 
-/// `zoom_config` carries its range to the zoom.
 #[test]
 fn zoom_config_clamps_to_its_own_range() {
     let id = WidgetId::from_hash("ranged");

@@ -97,9 +97,8 @@ impl<T: Animatable> AnimationMapTyped<T> {
             row.key = key;
             return true;
         }
-        // Past the steady path, which a finite target takes and NaN, never equal to itself,
-        // never does: such a target would retarget and repaint every frame. Through `sub`, so
-        // `inf - inf` is caught too.
+        // Past the steady path, reject NaN to avoid retargeting and repainting every frame.
+        // Check through `sub` to catch `inf - inf` too.
         assert!(
             target.sub(target).magnitude_squared().is_finite(),
             "animation target of {id:?} {slot:?} is not finite",

@@ -64,7 +64,6 @@ impl Metric {
 /// What a sampled arm holds until its cost is read.
 #[derive(Debug)]
 pub(super) struct ArmSamples {
-    /// The frames a round holds.
     round_frames: u32,
     /// Per metric, each frame position's samples.
     positions: [Vec<Vec<i64>>; Metric::ALL.len()],
@@ -236,7 +235,6 @@ pub(super) struct ScenarioCosts {
     pub(super) costs: Vec<ArmCost>,
     /// The arm of each policy of the grid.
     pub(super) of_policy: Vec<usize>,
-    /// Each metric's standing.
     pub(super) standings: [Standing; Metric::ALL.len()],
 }
 
@@ -298,7 +296,6 @@ pub(super) struct PolicyScore {
     pub(super) mean_longer_pct: f64,
 }
 
-/// `part` as a percent of `whole`.
 fn pct(part: Duration, whole: Duration) -> f64 {
     part.as_secs_f64() / whole.as_secs_f64() * 100.0
 }

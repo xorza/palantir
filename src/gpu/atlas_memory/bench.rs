@@ -42,7 +42,6 @@ pub(crate) fn study<S: Scene>(args: &[String]) -> ExitCode {
     }
 }
 
-/// Print `error` where a person reads it.
 #[expect(
     clippy::print_stderr,
     reason = "a study that cannot write its report says why where a person reads it"
@@ -110,7 +109,6 @@ impl<W: Write> Report<W> {
         run.last = memory;
     }
 
-    /// Print the open run, if any.
     fn flush(&mut self) {
         let Some(run) = self.run.take() else {
             return;
@@ -122,7 +120,6 @@ impl<W: Write> Report<W> {
         }
     }
 
-    /// Print the last run, then report the first write that failed.
     fn finish(&mut self) -> io::Result<()> {
         self.flush();
         self.error.take().map_or(Ok(()), Err)
@@ -140,10 +137,8 @@ fn total(uses: &[AtlasUse]) -> AtlasUse {
     }
 }
 
-/// The heading of the names' column.
 const NAME_HEADING: &str = "atlas";
 
-/// One run's table: an atlas a row, then the total, the names' column as wide as its widest.
 fn write_run(out: &mut impl Write, run: &Run) -> io::Result<()> {
     writeln!(
         out,
@@ -153,8 +148,6 @@ fn write_run(out: &mut impl Write, run: &Run) -> io::Result<()> {
     write_table(out, &run.last.uses, &run.peak, run.peak_total)
 }
 
-/// The rows of `uses`, each after the most it held in `peak`, then their total after
-/// `peak_total`, under a heading.
 fn write_table(
     out: &mut impl Write,
     uses: &[AtlasUse],

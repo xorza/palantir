@@ -23,7 +23,6 @@ use crate::primitives::reduction::Reduction;
 mod desktop_portal;
 mod stop;
 
-/// Nothing to configure.
 pub(super) const fn configure_event_loop<T: 'static>(_builder: &mut EventLoopBuilder<T>) {}
 
 /// Applies [`WindowConfig::with_app_id`](crate::WindowConfig::with_app_id). Wayland's `app_id` and

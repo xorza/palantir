@@ -138,7 +138,6 @@ fn cold_start_routes_held_pointer_against_warmup_cascade() {
     );
 }
 
-/// First frame, no input: `Damage::Full`.
 #[test]
 fn cold_start_first_frame_damage_is_full() {
     let mut h = support::cold_ui();

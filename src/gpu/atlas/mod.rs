@@ -82,7 +82,6 @@ pub(crate) struct AtlasPool {
 }
 
 impl AtlasPool {
-    /// The pool `config` sets.
     pub(crate) fn new(config: PoolConfig) -> Self {
         Self {
             lists: PerFormat::from_fn(|format| {
@@ -96,12 +95,10 @@ impl AtlasPool {
         }
     }
 
-    /// The list of `format`.
     pub(crate) fn list(&self, format: AtlasFormat) -> &PageList {
         &self.lists[format]
     }
 
-    /// The gradient row table.
     pub(crate) const fn rows(&self) -> &RowTable {
         &self.rows
     }

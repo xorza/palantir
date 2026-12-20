@@ -69,7 +69,6 @@ struct PageTexture {
     epoch: u32,
 }
 
-/// One list's textures.
 #[derive(Debug)]
 struct ListTextures {
     format: AtlasFormat,

@@ -7,11 +7,10 @@
 //! `gates::on_gpu::scale_ramp_rasterizes_at_a_flat_cost_per_frame`, since it
 //! needs a device.
 //!
-//! Budgets are not all zero: reshaping new content costs roughly ten
-//! allocations per run inside `cosmic_text`, while Palantir's own scratch
-//! stays quiet. A budget pins flatness: all 64 frames are checked, so a cost
-//! growing with gesture length blows the ceiling. Tighten a number when a
-//! change lowers it; one that must rise is the regression to catch.
+//! Reshaping new content costs roughly ten allocations per run in `cosmic_text`;
+//! Palantir's scratch stays quiet. Each budget checks all 64 frames, catching
+//! costs that grow with gesture length. Tighten it when a change lowers it; a
+//! required increase is a regression.
 
 use crate::harness::Audit;
 use palantir::{Configure, Panel, SizeSpec, Sizing, Text, TextWrap, Ui};

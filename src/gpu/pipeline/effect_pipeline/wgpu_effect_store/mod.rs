@@ -165,12 +165,10 @@ impl WgpuEffectStore {
         }
     }
 
-    /// Every pipeline `format` draws effects with; `None` where the format is not built.
     pub(crate) fn for_format(&self, format: wgpu::TextureFormat) -> Option<&FormatEffects> {
         self.formats.iter().find(|built| built.format == format)
     }
 
-    /// Each loaded effect's kind, at its id.
     pub(crate) fn kinds(&self) -> &[KindId] {
         &self.kinds
     }

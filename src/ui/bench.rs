@@ -283,13 +283,11 @@ impl Arm {
         }
     }
 
-    /// Set the frame to frame `n`'s state.
     fn advance<S>(self, state: &mut SceneFrame<S>, n: u32) {
         match self {
             Self::Cached | Self::Hovering | Self::Resizing | Self::Theming | Self::Typing => {}
             Self::Partial => state.tick = state.tick.wrapping_add(1),
             Self::Scrolling => scroll(state),
-            // A scroll step on even frames (full repaint), a counter tick on odd ones (small rect).
             Self::Alternating if n.is_multiple_of(2) => scroll(state),
             Self::Alternating => state.tick = state.tick.wrapping_add(1),
         }

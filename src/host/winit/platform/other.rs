@@ -9,7 +9,6 @@ use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::system_preferences::DesktopSettings;
 use crate::primitives::reduction::Reduction;
 
-/// Nothing to configure.
 pub(super) const fn configure_event_loop<T: 'static>(_builder: &mut EventLoopBuilder<T>) {}
 
 /// Nothing to apply.

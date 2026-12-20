@@ -116,7 +116,6 @@ impl<'a, S: PassState> PassRecorder<'a, S> {
         }
     }
 
-    /// The calls recorded so far, after the elision.
     pub(crate) const fn counts(&self) -> PassCounts {
         self.counts
     }
@@ -136,7 +135,6 @@ impl<'a, S: PassState> PassRecorder<'a, S> {
         }
     }
 
-    /// Bind `group` at `index`, unless it is bound there.
     pub(crate) fn group(&mut self, index: u32, group: &'a S::Group) {
         let slot = &mut self.groups[index as usize];
         if !same(*slot, group) {
@@ -154,7 +152,6 @@ impl<'a, S: PassState> PassRecorder<'a, S> {
         self.counts.groups += 1;
     }
 
-    /// Bind the whole of `buffer` at vertex slot `slot`, unless it is bound there.
     pub(crate) fn vertex(&mut self, slot: u32, buffer: &'a S::Buffer) {
         let bound = &mut self.buffers[slot as usize];
         if !same(*bound, buffer) {
@@ -164,7 +161,6 @@ impl<'a, S: PassState> PassRecorder<'a, S> {
         }
     }
 
-    /// Bind the whole of `buffer` as indices of `format`, unless it is bound so.
     pub(crate) fn index(&mut self, buffer: &'a S::Buffer, format: wgpu::IndexFormat) {
         let bound = self
             .index

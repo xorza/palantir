@@ -72,7 +72,6 @@ impl QuadDraw {
 pub(crate) struct QuadDraws(u16);
 
 impl QuadDraws {
-    /// This set and `draw`.
     #[must_use]
     pub(crate) const fn with(self, draw: QuadDraw) -> Self {
         Self(self.0 | draw.bit())

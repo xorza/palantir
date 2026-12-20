@@ -294,7 +294,6 @@ impl<T: 'static> Remote<T> {
             .map_or(0, |last| last.summary.record_frame_idx)
     }
 
-    /// The frames recorded since `first`.
     fn frames_since(&self, first: u64) -> u32 {
         play::frames_recorded(first, self.record_frame_idx())
     }

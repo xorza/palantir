@@ -38,7 +38,6 @@ impl ShaderBody {
         specialize_source(&body, self.constants)
     }
 
-    /// The shader module for this body.
     pub(crate) fn module(self, gpu: &Gpu) -> wgpu::ShaderModule {
         gpu.device
             .create_shader_module(wgpu::ShaderModuleDescriptor {

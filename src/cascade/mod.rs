@@ -295,7 +295,6 @@ impl Cascade {
             .map(|(pos, row)| ((row.idx, pos), row.id))
     }
 
-    /// Whether `row` is one of `domain`'s stops.
     fn in_domain(&self, domain: TabDomain, row: &TabStopRow) -> bool {
         match domain {
             TabDomain::Root(root) => row.root == root,

@@ -20,7 +20,6 @@ impl AtlasFormat {
     /// How many formats there are.
     pub(crate) const COUNT: usize = Self::ALL.len();
 
-    /// The bytes of one texel.
     pub(crate) const fn texel_bytes(self) -> u32 {
         match self {
             Self::R8 => 1,

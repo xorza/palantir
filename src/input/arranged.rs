@@ -19,7 +19,6 @@ impl Arranged {
     /// for a non-viewport or a widget not yet laid out.
     #[inline]
     pub(crate) fn scroll_content(&self, id: WidgetId) -> Size {
-        // Bridge: `Layout` keys by `(layer, node)`, callers hold a `WidgetId`.
         self.cascade
             .endpoint(id)
             .map_or(Size::ZERO, |endpoint| self.layout.scroll_content(endpoint))

@@ -7,7 +7,6 @@ use palantir_showcase::{MAIN_WINDOW, Shell};
 
 use crate::gates::audit_compose_frames;
 
-/// The look of the backdrops.
 #[derive(Clone, Copy, Debug)]
 enum Look {
     Plain,

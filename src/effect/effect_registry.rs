@@ -84,7 +84,6 @@ pub(crate) enum ChangesSince {
 pub(crate) struct LoadedModules<'a>(Ref<'a, Effects>);
 
 impl LoadedModules<'_> {
-    /// The module `id` holds.
     pub(crate) fn get(&self, id: EffectId) -> &EffectModule {
         &self.0.loaded[id.idx()].module
     }
@@ -678,7 +677,6 @@ pub(crate) mod internals {
     use crate::primitives::identity::effect_id::EffectId;
 
     impl EffectRegistry {
-        /// The id `name` holds.
         pub(crate) fn id_of_name<U: EffectParams, K: EffectKind>(
             &self,
             name: EffectName<U, K>,

@@ -148,7 +148,6 @@ mod tests {
         assert!(clone.iter().take(503).eq(want.iter().take(503).copied()));
     }
 
-    /// An insert past the last row is refused.
     #[test]
     #[should_panic(expected = "insert at 2 past 1 rows")]
     fn an_insert_past_the_last_row_is_refused() {

@@ -8,14 +8,8 @@ use crate::shape::paint_animation::PaintAnimation;
 use crate::shape::record::ShapeRecord;
 use std::hash::Hash as _;
 
-/// Per-frame shape-record buffer for one [`crate::scene::tree::Tree`].
-///
-/// Each node owns a sub-range of `records` via `NodeRecord.shape_span`; the
-/// gaps between its children's spans hold its direct shapes in record order
-/// ([`crate::scene::tree::iter::TreeItems`] interleaves them). Variable-length
-/// payloads live on the `RecordStore` that recorded each; `ShapeRecord`
-/// variants reference them by span or id. Cleared per record pass, capacity
-/// retained.
+/// Per-frame shape records; each node owns a span interleaved with its children's spans.
+/// Variable-length payloads live in the record store.
 #[derive(Debug, Default)]
 pub(crate) struct Shapes {
     pub(crate) records: Vec<ShapeRecord>,

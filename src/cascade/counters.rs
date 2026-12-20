@@ -9,7 +9,6 @@ use crate::common::counters::TestOnly;
 /// What the cascade did, for tests. Every path ends in the same cascade, so these are what tell a rebuild, a repack the key foresaw and a patch that gave up halfway apart.
 #[derive(Debug, Default)]
 pub(crate) struct CascadeCounters {
-    /// Full rebuilds performed.
     full_rebuilds: TestOnly<u32>,
     /// Incremental walks that gave up partway, so their plane was repacked after them.
     abandoned_incrementals: TestOnly<u32>,

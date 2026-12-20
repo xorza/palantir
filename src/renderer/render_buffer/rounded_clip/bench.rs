@@ -57,7 +57,6 @@ const GAP: f32 = 8.0;
 /// its rect grown by a pixel crosses the outer arc and neither clip holds the other.
 const RADIUS: f32 = 16.0;
 const NEST_STEP: f32 = 2.0;
-/// Rows a card lists.
 const LIST_ROWS: usize = 4;
 const LABELS: [&str; LIST_ROWS] = ["Exposure", "Contrast", "Highlights", "Shadows"];
 /// The thumbnail's texels a side.

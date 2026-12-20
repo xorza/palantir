@@ -54,7 +54,6 @@ impl Layer {
     }
 }
 
-// Entry `i` has discriminant `i`.
 const _: () = {
     let mut i = 0;
     while i < Layer::COUNT {

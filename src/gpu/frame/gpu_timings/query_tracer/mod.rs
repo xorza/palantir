@@ -111,7 +111,6 @@ struct FrameRecord {
     /// empty in basic mode.
     segment_kinds: Vec<Option<BatchKind>>,
     copied_out: bool,
-    /// The backdrop breaks timed.
     backdrop_breaks: u32,
     /// The passes that opened a pipeline-statistics query, counting those past
     /// [`MAX_STATS_PASSES`].

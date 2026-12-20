@@ -241,7 +241,6 @@ fn probationary_entries_age_out_on_schedule_regardless_of_cache_size() {
     assert_eq!(big.cache_len(), 0);
 }
 
-/// A lookup promotes an entry out of probation onto the long window.
 #[test]
 fn a_lookup_promotes_an_entry_to_the_protected_window() {
     let mut c = CosmicMeasure::default();

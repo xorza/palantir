@@ -32,17 +32,8 @@ pub(crate) struct QuantizedFace {
 /// Absence is `Option<Self>`; the non-zero [`FaceBits`] keep that free at 24 bytes.
 #[derive(Clone, Copy, Hash, Eq, PartialEq, Debug)]
 pub(crate) struct TextShapeKey {
-    /// Source hash.
-    ///
-    /// **No layer serves a collision.** Two texts can share a hash, so every layer that answers
-    /// from a `TextShapeKey` compares the bytes: the shaped-buffer cache on each hit, a reuse row
-    /// against the text it holds, a probe through the verified lookup, and the encoded-run cache
-    /// against the text it stores. Decided as cosmic-text's
-    /// `ShapeRunCache` keys by the text and Chromium's `ShapeCache` by the characters. Refused:
-    /// the hash alone, as egui's `GalleyCache` keys, which shows another string's layout with no
-    /// error; an exact hasher in its place (none is exact); the source itself here (the key would
-    /// be neither `Copy` nor small). Cost: an O(len) compare per reused run per frame, and a copy
-    /// of each reused run's text in its row.
+    /// Every cache verifies source bytes on a hit: a hash collision must not serve another
+    /// string's layout. Keeping the source here would make the key larger and non-`Copy`.
     pub(crate) text_hash: ContentHash,
     /// `font_size * 64`, rounded.
     size_q: u32,
@@ -168,7 +159,6 @@ impl TextShapeKey {
         self.max_w_q.map(|max_w_q| dequantize(max_w_q.get()))
     }
 
-    /// The key of the family this key shapes in.
     pub(super) const fn family(self) -> FamilyKey {
         FamilyKey::from_raw(self.family_q)
     }

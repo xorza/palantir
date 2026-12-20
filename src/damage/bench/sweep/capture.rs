@@ -42,7 +42,6 @@ pub(super) struct Seen {
 /// other frame.
 pub(super) type SeenFrames = BTreeMap<RectBits, Seen>;
 
-/// Count a frame of `rects`.
 pub(super) fn note(seen: &mut SeenFrames, rects: RectBits) {
     let mut sorted = rects.clone();
     sorted.sort_unstable();

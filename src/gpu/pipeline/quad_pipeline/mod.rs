@@ -106,7 +106,6 @@ impl QuadVariants {
     }
 }
 
-/// A run of quads of one [`QuadDraw`].
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct QuadRun {
     pub(crate) draw: QuadDraw,

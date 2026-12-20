@@ -19,7 +19,6 @@ struct Probe {
     mode: u8,
 }
 
-/// Every field snaps.
 #[derive(Clone, Copy, Debug, PartialEq, Lerp, Animatable)]
 struct AllSnap {
     #[animate(snap)]

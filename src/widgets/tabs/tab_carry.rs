@@ -15,7 +15,6 @@ impl<K: Copy + PartialEq> TabCarry<K> {
         Self(carried)
     }
 
-    /// The tab carried.
     pub(crate) const fn carried(self) -> Option<K> {
         self.0
     }

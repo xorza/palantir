@@ -699,7 +699,6 @@ impl Input {
         let buttons_watched = self.push_pointer_event(PointerWake::BUTTONS, pointer_pos, |pos| {
             PointerEvent::Pressed { pos, button: btn }
         });
-        // Any press breaks every other button's multi-click run.
         for (idx, cap) in self.pointer.captures.iter_mut().enumerate() {
             if idx != btn.idx() {
                 cap.break_run();
@@ -964,7 +963,6 @@ impl Input {
 
         state.pointer_over = self.pointer.hovered() == Some(id);
 
-        // One slice per button, each with its own drag.
         for btn in PointerButton::ALL {
             *state.button_mut(btn) = self.pointer.capture(btn).button_state(id, transform);
         }

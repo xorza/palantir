@@ -141,15 +141,10 @@ pub mod golden;
 
 pub use diagnostics::gpu_pass_stats::{BatchKind, GpuPassStats, PipelineStats};
 
-// Re-exported because the surface is not wgpu-free: `GpuPaint` hands out a `Device` and
-// `CommandEncoder`, `Gpu` is built from and hands out a `Device` and `Queue`, and `RenderTarget`
-// borrows a `Texture`. A consumer's own `wgpu` must match this version exactly or these types go
-// foreign.
+// Re-exported so consumers can name the exact `wgpu` types in the public API.
 pub use wgpu;
 
-// Re-exported whole for the same reason: points, sizes and screen coordinates are `glam` vectors
-// (`Configure::at`, `Display::physical_size`, polyline points), so a consumer names them from the
-// version palantir is built against.
+// Re-exported so consumers can name the exact `glam` vectors in the public API.
 pub use glam;
 
 // Re-exported whole: `EffectParams` is a `bytemuck::Pod`, which a consumer derives from the

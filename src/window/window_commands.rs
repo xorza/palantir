@@ -135,7 +135,6 @@ mod tests {
     use crate::window::window_config::WindowConfig;
     use crate::window::window_token::WindowToken;
 
-    /// One recorded call.
     #[derive(Clone, Copy, Debug)]
     enum Call {
         Open(u64, &'static str),

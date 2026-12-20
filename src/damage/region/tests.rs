@@ -40,7 +40,6 @@ fn add_empty_is_noop() {
     assert!(region.rects().is_empty());
 }
 
-/// A rect already covered by an existing slot adds nothing.
 #[test]
 fn add_already_covered_is_noop() {
     let mut region = Fold::default_budget();
@@ -49,7 +48,6 @@ fn add_already_covered_is_noop() {
     assert_eq!(region.rects(), vec![Rect::new(0.0, 0.0, 100.0, 100.0)]);
 }
 
-/// A rect containing an existing slot replaces it.
 #[test]
 fn add_swallows_contained_existing() {
     let mut region = Fold::default_budget();
@@ -58,7 +56,6 @@ fn add_swallows_contained_existing() {
     assert_eq!(region.rects(), vec![Rect::new(0.0, 0.0, 100.0, 100.0)]);
 }
 
-/// Pairs the SAH cost accepts under the default budget merge into one rect.
 #[test]
 fn add_merges_pair_under_budget() {
     let a = Rect::new(0.0, 0.0, 10.0, 10.0);
@@ -96,7 +93,6 @@ fn add_merges_pair_under_budget() {
     }
 }
 
-/// A pair whose merge cost exceeds a tight budget stays split.
 #[test]
 fn add_keeps_pair_above_budget_split() {
     let mut region = Fold::new(100.0);
@@ -105,7 +101,6 @@ fn add_keeps_pair_above_budget_split() {
     assert_eq!(region.rects().len(), 2);
 }
 
-/// Distant disjoint rects stay split at any reasonable budget.
 #[test]
 fn add_keeps_far_corners_split() {
     let mut region = Fold::default_budget();
@@ -118,7 +113,6 @@ fn add_keeps_far_corners_split() {
     assert!(rects.contains(&a) && rects.contains(&b));
 }
 
-/// Cluster-grow: a "bridge" rect containing two disjoint slots collapses the region.
 #[test]
 fn add_cascade_absorbs_through_bridge() {
     let mut region = Fold::new(50.0);

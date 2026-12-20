@@ -76,7 +76,6 @@ const LINES: [&[(&str, Kind)]; 6] = [
     &[("}", Plain)],
 ];
 
-/// The line a click runs.
 const CLICK_LINE: usize = 3;
 
 /// The listing, its click line lit by `flash`, 1 at a click fading to 0.

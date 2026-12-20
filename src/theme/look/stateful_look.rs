@@ -5,7 +5,6 @@ use crate::theme::look::WidgetLook;
 use crate::theme::look::engagement::Engagement;
 
 /// The four-state look pack of state-styled widget themes. `active` is the widget's *engaged* state (pressed for Button / Toggle / MenuItem, focused for TextEdit), named to [`Self::pick`] as an [`Engagement`] so precedence is uniform. A theme with one look per state holds one, as [`crate::TextEditTheme`] does; one with a look per selection or check state holds one for each, as [`crate::ButtonTheme`] and [`crate::ToggleTheme`] do.
-// Not `Copy` because `WidgetLook` isn't.
 #[derive(
     Clone,
     Debug,

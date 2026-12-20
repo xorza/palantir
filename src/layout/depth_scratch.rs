@@ -27,7 +27,6 @@ impl<T> DepthScratch<T> {
         self.pool.push(item);
     }
 
-    /// Push `count` copies of `item`.
     #[inline]
     pub(super) fn push_n(&mut self, count: usize, item: T)
     where

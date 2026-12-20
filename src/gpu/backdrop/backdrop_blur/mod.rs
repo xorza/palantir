@@ -410,7 +410,6 @@ impl Levels {
     }
 }
 
-/// The capture of `format` at `size`, fetched by `filtering`.
 const fn capture_spec(format: TargetFormat, size: UVec2, filtering: Filtering) -> SampledSpec {
     SampledSpec {
         label: "palantir.backdrop.capture",
@@ -420,7 +419,6 @@ const fn capture_spec(format: TargetFormat, size: UVec2, filtering: Filtering) -
     }
 }
 
-/// The scratch at `size`.
 const fn scratch_spec(size: UVec2) -> SampledSpec {
     SampledSpec {
         label: "palantir.backdrop.scratch",
@@ -1109,7 +1107,6 @@ impl BackdropBlur {
         self.draw(&mut rp, draws);
     }
 
-    /// Draw each of `draws` in `rp`.
     fn draw<'a>(&'a self, rp: &mut wgpu::RenderPass<'_>, draws: impl Iterator<Item = Draw<'a>>) {
         for draw in draws {
             let Draw {

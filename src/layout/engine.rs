@@ -17,19 +17,7 @@ use crate::scene::tree::node_id::NodeId;
 use crate::text::shaper::TextShaper;
 use crate::text::system::TextSystem;
 
-/// Persistent layout engine. Field groups by lifetime:
-///
-/// - `scratch`: per-frame state (see [`LayoutScratch`]), reset per plane by
-///   `LayoutScratch::resize_for`.
-/// - `text`: per-window text shaping and reuse slots.
-/// - `cache`: cross-frame measure cache, see [`crate::layout::cache`].
-/// - `last_roots`: how the last run laid each root out, which decides whether
-///   the snapshot still describes the forest and whether the last output is
-///   this run's.
-///
-/// Per-frame output is not held here: `run` threads it through an
-/// `out: &mut Layout` owned by the caller. Recursive work receives only the
-/// current [`PlaneLayout`](crate::layout::plane_layout::PlaneLayout) slot.
+/// Persistent layout engine with per-frame scratch and a cross-frame measure cache.
 #[derive(Debug)]
 pub(crate) struct LayoutEngine {
     pub(super) scratch: LayoutScratch,

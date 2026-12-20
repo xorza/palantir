@@ -167,7 +167,6 @@ fn each_instruction_reads_its_words() {
     );
 }
 
-/// Each refusal names its line and the case.
 #[test]
 fn each_refusal_names_its_line() {
     for (script, line, kind) in [

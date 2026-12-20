@@ -242,7 +242,6 @@ fn a_run_that_stops_binding_demotes_the_buffer_its_bound_named() {
     }
 }
 
-/// A widget that leaves the tree loses every row it holds, and no other widget loses any.
 #[test]
 fn a_removed_widget_loses_all_its_rows_and_no_others() {
     let mut text = TextSystem::cosmic();
@@ -376,7 +375,6 @@ fn superseded_key_still_hits_inside_the_probation_window() {
     );
 }
 
-/// Steady state is untouched: redrawing the same runs at the same widths supersedes and shapes nothing.
 #[test]
 fn steady_state_frames_neither_shape_nor_supersede() {
     let mut text = TextSystem::cosmic();

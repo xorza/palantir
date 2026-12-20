@@ -1204,7 +1204,6 @@ mod screenshot_tests {
             self.window.ui().screenshot_taken(self.asked?)
         }
 
-        /// One frame.
         fn frame(&mut self, frame: Frame) -> FrameRun {
             let asked = Cell::new(self.asked);
             let seen = Cell::new(None);

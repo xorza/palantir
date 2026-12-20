@@ -287,7 +287,6 @@ no_theme_walk!(
     Option<Chrome>,
 );
 
-/// A whole style.
 impl ThemeWalk for TextStyle {
     fn each_text<F>(&self, f: &mut F)
     where

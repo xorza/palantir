@@ -50,7 +50,6 @@ const WHEEL_PAGESCROLL: u32 = u32::MAX;
 /// sample keeps it (<https://devblogs.microsoft.com/oldnewthing/20030807-00/?p=42963>).
 const STOCK_WHEEL_SETTING: u32 = 3;
 
-/// Nothing to configure.
 pub(super) const fn configure_event_loop<T: 'static>(_builder: &mut EventLoopBuilder<T>) {}
 
 /// Nothing to apply: on Windows the application's identity comes from its executable.

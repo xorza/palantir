@@ -268,7 +268,6 @@ pub(super) fn arms_table(out: &mut impl Write, results: &StageResults) -> io::Re
     )
 }
 
-/// One row of a policy table.
 fn policy_row(policy: &Policy, score: &PolicyScore, results: &StageResults) -> Vec<String> {
     vec![
         budget_text(policy.merge.budget_px),

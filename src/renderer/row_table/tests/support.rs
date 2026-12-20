@@ -33,7 +33,6 @@ pub(crate) fn baked(ramp: &ColorRamp) -> LutRowTexels {
     row
 }
 
-/// A table of `first`, `soft` and `max` rows.
 pub(crate) fn table(first: u32, soft: u32, max: u32) -> RowTable {
     RowTable::new(RowTableConfig {
         first_rows: first,

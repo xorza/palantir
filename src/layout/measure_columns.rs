@@ -99,7 +99,6 @@ impl MeasureColumns {
         available.clear();
     }
 
-    /// Append every row of `rows`.
     pub(super) fn extend_from(&mut self, rows: &Self) {
         let Self {
             desired,

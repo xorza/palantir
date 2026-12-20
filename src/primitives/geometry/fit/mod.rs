@@ -44,13 +44,11 @@ impl FitMap {
         scale: Vec2::ONE,
     };
 
-    /// `p` mapped.
     #[inline]
     pub(crate) fn apply(self, p: Vec2) -> Vec2 {
         self.offset + p * self.scale
     }
 
-    /// `rect` mapped.
     #[inline]
     pub(crate) fn apply_rect(self, rect: Rect) -> Rect {
         let size = Vec2::new(rect.size.w, rect.size.h) * self.scale;

@@ -19,9 +19,8 @@ use crate::primitives::packed::serde::{LaneCodec, TwoNode};
 #[must_use]
 pub struct Corners(F16x4);
 
-// Wire format: see `LaneCodec`. No 2-node array: CSS reads one as the two diagonals and
-// `Spacing` as horizontal and vertical, so a file names all four corners, or the ones it rounds in
-// a table, as WPF's `CornerRadius` takes one value or four.
+// Two values mean diagonals in CSS and opposite sides in `Spacing`. Use one or four
+// like WPF `CornerRadius`, or name individual corners in a table. See `LaneCodec`.
 f16x4_lanes!(
     Corners,
     [tl, tr, br, bl],

@@ -58,7 +58,6 @@ impl<U: EffectParams, K: EffectKind> EffectName<U, K> {
         self.name.as_str()
     }
 
-    /// This name with its types erased.
     pub(crate) const fn erased(self) -> ErasedEffectName {
         self.name
     }

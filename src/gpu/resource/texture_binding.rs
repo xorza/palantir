@@ -99,7 +99,6 @@ impl TextureBinding {
         }
     }
 
-    /// The layout of the frame group.
     pub(crate) const fn frame_layout(&self) -> &wgpu::BindGroupLayout {
         &self.frame
     }

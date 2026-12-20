@@ -317,7 +317,6 @@ impl PagePair {
     }
 }
 
-/// The bytes of one texel of `format`.
 fn texel_bytes(format: wgpu::TextureFormat) -> u32 {
     format
         .block_copy_size(None)

@@ -31,7 +31,6 @@ impl<T> PerPlane<T> {
         self.layers.iter().flatten()
     }
 
-    /// [`Self::iter`], mutably.
     pub(crate) fn iter_mut(&mut self) -> iter::Flatten<slice::IterMut<'_, Vec<T>>> {
         self.layers.iter_mut().flatten()
     }

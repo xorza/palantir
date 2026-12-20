@@ -49,7 +49,6 @@ pub(crate) mod internals {
             (1..=Self::COUNT as u8).map(Self::new)
         }
 
-        /// Whether it holds slot `page`.
         pub(crate) const fn holds(self, page: u8) -> bool {
             self.0 & (1 << page) != 0
         }

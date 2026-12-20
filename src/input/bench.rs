@@ -40,7 +40,6 @@ fn build_ui(ui: &mut Ui) {
         .auto_id()
         .size(SizeSpec::FILL)
         .show(ui, |ui| {
-            // Bottom layer: a dense grid of Buttons (`Sense::CLICK` + focusable) before any overlap stack.
             Panel::vstack()
                 .auto_id()
                 .gap(0.0)
@@ -63,7 +62,7 @@ fn build_ui(ui: &mut Ui) {
                     }
                 });
 
-            // Overlap stack: OVERLAP_LAYERS full-rect frames piled in a ZStack, so every pointer position is the worst case for the reverse hit scan; Sense rotates HOVER/CLICK/DRAG/SCROLL so all hit-test filters walk a populated path.
+            // Every pointer position hits the worst-case reverse scan, with each filter populated.
             Panel::zstack()
                 .auto_id()
                 .size(SizeSpec::FILL)
@@ -83,7 +82,6 @@ fn build_ui(ui: &mut Ui) {
                     }
                 });
 
-            // Scrollable region over the viewport center so `hit_test_targets` finds a scroll target.
             Scroll::both()
                 .auto_id()
                 .size(SizeSpec::FILL)
@@ -170,7 +168,6 @@ pub(crate) fn atomic(c: &mut Criterion) {
         let mut ui = warmed_ui();
         let mut i: u32 = 0;
         b.iter(|| {
-            // A realistic burst between redraws: several moves, a scroll, an occasional click.
             ui.hover(pointer_at(i));
             ui.hover(pointer_at(i.wrapping_add(1)));
             ui.scroll_pixels(pointer_at(i.wrapping_add(2)), Vec2::new(0.0, 3.0));

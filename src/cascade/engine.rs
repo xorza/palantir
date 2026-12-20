@@ -391,9 +391,8 @@ impl CascadeEngine {
             );
         }
 
-        // `SeenIds::pre_record` clears `cur` before a relayout pass can query the preceding pass's responses.
-        //
-        // Refilled, not `clone_from`: `cur` and `prev` swap every frame and hashbrown's `clone_from` reallocates when bucket counts differ.
+        // `pre_record` clears `cur` before relayout can query the preceding responses.
+        // The buffers swap every frame; hashbrown `clone_from` reallocates when bucket counts differ.
         cascade.resolved.clear();
         cascade.resolved.extend(forest.ids.resolved());
         cascade.by_id.clear();
@@ -439,7 +438,6 @@ fn debug_assert_retained_fits(forest: &Forest, cascade: &Cascade) {
     }
 }
 
-/// Finalizes one stack frame: writes the rolled-up `subtree_paint_rect` and unions upward into the new top.
 #[inline]
 const fn finalize_frame(stack: &mut [Frame], subtree_paint_rects: &mut [Rect], popped: &Frame) {
     subtree_paint_rects[popped.node_idx] = popped.subtree_paint_rect;

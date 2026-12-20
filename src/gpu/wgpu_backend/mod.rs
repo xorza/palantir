@@ -1433,7 +1433,6 @@ pub(crate) mod internals {
             self.atlas.rows_mut()
         }
 
-        /// Every atlas's memory.
         pub(crate) fn atlas_memory(&self) -> AtlasMemory {
             let masks = self
                 .atlas_textures
@@ -1515,7 +1514,6 @@ pub(crate) mod internals {
             &self.effect_store
         }
 
-        /// The pipelines built for `format`.
         #[cfg(test)]
         pub(crate) fn format_pipelines(&self, format: TargetFormat) -> &FormatPipelines {
             &self.pipelines[&format]

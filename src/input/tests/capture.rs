@@ -124,7 +124,6 @@ fn a_press_chains_inside_the_window_and_radius_on_the_same_target() {
     }
 }
 
-/// With no run, the first press is the first of a run.
 #[test]
 fn a_first_press_starts_a_run_at_one() {
     let mut cap = Capture::default();

@@ -12,7 +12,6 @@ use crate::widgets::splitter::split_size::SplitSize;
 pub(crate) struct NodeIdx(pub(super) u32);
 
 impl NodeIdx {
-    /// The index of slot `slot`.
     pub(super) fn at(slot: usize) -> Self {
         Self(
             u32::try_from(slot).expect("a dock tree's depth cap keeps it far below u32::MAX nodes"),
@@ -57,7 +56,6 @@ impl DockSplit {
         self.size
     }
 
-    /// The child on `half`.
     pub(super) const fn child(self, half: SplitHalf) -> NodeIdx {
         match half {
             SplitHalf::First => self.first,

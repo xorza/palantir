@@ -4,11 +4,10 @@
 //! scale ramp spends 396 blocks a frame on a high-end NVIDIA laptop GPU, 1059 on Mesa's
 //! lavapipe and 1759 on Apple's Metal. Validation accounts for none of it.
 //!
-//! So neither gate reads a strict zero. The still-tree gate measures the
-//! adapter's floor on an empty scene through the same target and pins the tree
-//! to it, so CI runs it on every adapter. The ramp's ceiling was measured on
-//! one adapter and does not transfer, so it is `#[ignore]`d and runs by hand on
-//! that adapter.
+//! Neither gate reads a strict zero. The still-tree gate pins the tree to the
+//! adapter's empty-scene floor through the same target, so CI runs it everywhere.
+//! The ramp's ceiling is adapter-specific, so it is `#[ignore]`d and run by hand
+//! on the measured adapter.
 
 use palantir::bench::scene::BENCH_DPR;
 use palantir::glam::UVec2;
@@ -119,9 +118,8 @@ const RAMP_FRAMES: usize = 64;
 /// on this adapter, 398 to 404 over repeated runs.
 ///
 /// It pins the per-miss cost: one more allocation per glyph lifts it by the
-/// glyph count, and the audit checks each frame with backtraces. Both
-/// rasterizers render into retained scratch, so neither contributes a block
-/// per raster.
+/// glyph count. Each frame is audited with backtraces. Both rasterizers use
+/// retained scratch, so neither contributes a block per raster.
 ///
 /// It does not reach atlas pressure: eviction needs the mask side full, and a
 /// zoom that fills it has carried most of the tree off the surface, so this

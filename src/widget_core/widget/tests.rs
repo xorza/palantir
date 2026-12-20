@@ -32,7 +32,6 @@ fn default_setters_fill_only_where_the_caller_stayed_silent() {
     let fallback_padding = Spacing::all(4.0);
     let caller_padding = Spacing::all(9.0);
 
-    // Untouched but for its auto id: every default lands.
     let filled = Widget::leaf()
         .default_id(fallback_id)
         .default_padding(fallback_padding)
@@ -109,7 +108,6 @@ fn builder_setters_cover_the_complete_external_node_surface() {
         .clip(ClipMode::None);
     widget.node.transform = transform;
 
-    // Read back through the `authored_*` surface, the only one an outside widget has.
     assert!(matches!(widget.ident, Ident::Recipe(IdRecipe::Verbatim(value)) if value == id));
     assert_eq!(widget.authored().size(), Some(size));
     assert_eq!(widget.authored().min_size(), Some(min_size));

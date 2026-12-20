@@ -123,9 +123,8 @@ impl Translator {
                 return PointerTrace::Gone;
             }
             WindowEvent::MouseInput { state, button, .. } => {
-                // Three buttons on purpose: [`PointerButton`] indexes per-widget
-                // `PointerButtonState` and an `Input` capture slot, so a fourth costs every app.
-                // Named, not wildcarded, so adding one is a decision.
+                // A fourth [`PointerButton`] costs every app per-widget state and a capture slot.
+                // Name each button so adding one is a decision.
                 let button = match button {
                     MouseButton::Left => PointerButton::Left,
                     MouseButton::Right => PointerButton::Right,

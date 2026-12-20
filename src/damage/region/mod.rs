@@ -205,7 +205,6 @@ pub(crate) mod internals {
     }
 
     impl MergePolicy {
-        /// The default with a budget of `budget_px`.
         #[cfg(test)]
         pub(crate) const fn with_budget(budget_px: f32) -> Self {
             Self {

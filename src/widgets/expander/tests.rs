@@ -164,7 +164,6 @@ fn a_click_toggles_and_reveals_on_the_same_frame() {
     assert!(h.rect(body()).is_none(), "a second click closed it again");
 }
 
-/// An Expander disabled on the frame a click lands does not toggle.
 #[test]
 fn a_click_on_the_frame_it_is_disabled_does_not_toggle() {
     let mut h = Harness::mono(SURFACE);

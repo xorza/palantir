@@ -95,7 +95,6 @@ impl BitSet {
     }
 }
 
-/// The bit of `idx` in its block.
 const fn bit(idx: usize) -> u64 {
     1 << (idx % BITS)
 }
@@ -185,7 +184,6 @@ mod tests {
         assert_eq!(set.ones().collect::<Vec<_>>(), [199, 255]);
     }
 
-    /// An insert past the length is refused.
     #[test]
     #[should_panic(expected = "index 8 past a set of 8")]
     fn an_insert_past_the_length_is_refused() {

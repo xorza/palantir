@@ -100,7 +100,6 @@ fn grid_hug_column_takes_max_span1_child_intrinsic() {
     assert_eq!(rig.rect("long").min.x, 0.0);
 }
 
-/// A `Hug` column of `FILL`-width cells hugs to the widest cell's content and every cell stretches to it.
 #[test]
 fn hug_column_stretches_fill_cells_to_widest_content() {
     let mut rig = LayoutRig::new();
