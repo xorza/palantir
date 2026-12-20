@@ -18,6 +18,7 @@ pub(crate) struct ExtrasIdx {
     pub(crate) chrome: Option<NonMaxU32>,
 }
 
+// SAFETY: every field is plain data with no padding, as the size assertion below holds.
 unsafe impl bytemuck::NoUninit for ExtrasIdx {}
 
 const _: () = assert!(size_of::<ExtrasIdx>() == 3 * size_of::<u32>());

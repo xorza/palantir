@@ -8,11 +8,15 @@ use std::mem::transmute;
 
 #[inline]
 pub(super) fn to_f32x4(bits: [u16; 4]) -> [f32; 4] {
+    // SAFETY: `[u16; 4]` and `uint16x4_t`, and `float32x4_t` and `[f32; 4]`, have the same size,
+    // and every bit pattern is valid in each.
     unsafe { transmute::<float32x4_t, [f32; 4]>(widen(transmute::<[u16; 4], uint16x4_t>(bits))) }
 }
 
 #[inline]
 pub(super) fn from_f32x4(src: [f32; 4]) -> [u16; 4] {
+    // SAFETY: `[f32; 4]` and `float32x4_t`, and `uint16x4_t` and `[u16; 4]`, have the same size,
+    // and every bit pattern is valid in each.
     unsafe { transmute::<uint16x4_t, [u16; 4]>(narrow(transmute::<[f32; 4], float32x4_t>(src))) }
 }
 
@@ -20,6 +24,8 @@ pub(super) fn from_f32x4(src: [f32; 4]) -> [u16; 4] {
 /// [`F16x4::scaled_saturating`](crate::primitives::packed::half_simd::F16x4::scaled_saturating).
 #[inline]
 pub(super) fn scaled(bits: [u16; 4], k: f32, limit: f32) -> [u16; 4] {
+    // SAFETY: the transmutes are between types of one size whose every bit pattern is valid, and
+    // the NEON calls need only NEON, which aarch64 guarantees.
     unsafe {
         let product = vmulq_n_f32(widen(transmute::<[u16; 4], uint16x4_t>(bits)), k);
         // `fmax` and `fmin` return NaN when either operand is, so a NaN lane passes through as
@@ -32,6 +38,8 @@ pub(super) fn scaled(bits: [u16; 4], k: f32, limit: f32) -> [u16; 4] {
 #[inline]
 fn widen(half: uint16x4_t) -> float32x4_t {
     let wide: float32x4_t;
+    // SAFETY: `fcvtl` reads and writes only its two registers, and AArch64 guarantees the FP16
+    // conversion it needs.
     unsafe {
         asm!(
             "fcvtl {wide:v}.4s, {half:v}.4h",
@@ -47,6 +55,8 @@ fn widen(half: uint16x4_t) -> float32x4_t {
 #[inline]
 fn narrow(wide: float32x4_t) -> uint16x4_t {
     let half: uint16x4_t;
+    // SAFETY: `fcvtn` reads and writes only its two registers, and AArch64 guarantees the FP16
+    // conversion it needs.
     unsafe {
         asm!(
             "fcvtn {half:v}.4h, {wide:v}.4s",

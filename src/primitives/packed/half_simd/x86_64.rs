@@ -11,11 +11,13 @@ use std::arch::x86_64::{
 pub(super) fn to_f32x4(bits: [u16; 4]) -> [f32; 4] {
     #[cfg(target_feature = "f16c")]
     {
+        // SAFETY: the build enables F16C, as the `cfg` above states.
         unsafe { to_f32x4_f16c(bits) }
     }
     #[cfg(not(target_feature = "f16c"))]
     {
         if std::arch::is_x86_feature_detected!("f16c") {
+            // SAFETY: F16C was detected just above.
             return unsafe { to_f32x4_f16c(bits) };
         }
         to_f32x4_scalar(bits)
@@ -26,11 +28,13 @@ pub(super) fn to_f32x4(bits: [u16; 4]) -> [f32; 4] {
 pub(super) fn from_f32x4(src: [f32; 4]) -> [u16; 4] {
     #[cfg(target_feature = "f16c")]
     {
+        // SAFETY: the build enables F16C, as the `cfg` above states.
         unsafe { from_f32x4_f16c(src) }
     }
     #[cfg(not(target_feature = "f16c"))]
     {
         if std::arch::is_x86_feature_detected!("f16c") {
+            // SAFETY: F16C was detected just above.
             return unsafe { from_f32x4_f16c(src) };
         }
         from_f32x4_scalar(src)
@@ -43,11 +47,13 @@ pub(super) fn from_f32x4(src: [f32; 4]) -> [u16; 4] {
 pub(super) fn scaled(bits: [u16; 4], k: f32, limit: f32) -> [u16; 4] {
     #[cfg(target_feature = "f16c")]
     {
+        // SAFETY: the build enables F16C, as the `cfg` above states.
         unsafe { scaled_f16c(bits, k, limit) }
     }
     #[cfg(not(target_feature = "f16c"))]
     {
         if std::arch::is_x86_feature_detected!("f16c") {
+            // SAFETY: F16C was detected just above.
             return unsafe { scaled_f16c(bits, k, limit) };
         }
         // One detect covers both conversions, so the fallback goes straight to the scalar pair.
@@ -72,6 +78,8 @@ fn to_f32x4_scalar(bits: [u16; 4]) -> [f32; 4] {
 #[inline]
 #[target_feature(enable = "f16c")]
 unsafe fn scaled_f16c(bits: [u16; 4], k: f32, limit: f32) -> [u16; 4] {
+    // SAFETY: the caller enables F16C, as `#[target_feature]` requires, and the loads and stores
+    // read and write the arrays here.
     unsafe {
         let lanes = _mm_cvtph_ps(_mm_loadl_epi64(bits.as_ptr().cast()));
         let product = _mm_mul_ps(lanes, _mm_set1_ps(k));
@@ -88,6 +96,8 @@ unsafe fn scaled_f16c(bits: [u16; 4], k: f32, limit: f32) -> [u16; 4] {
 #[inline]
 #[target_feature(enable = "f16c")]
 unsafe fn to_f32x4_f16c(bits: [u16; 4]) -> [f32; 4] {
+    // SAFETY: the caller enables F16C, as `#[target_feature]` requires, and the loads and stores
+    // read and write the arrays here.
     unsafe {
         let v = _mm_loadl_epi64(bits.as_ptr().cast());
         let f = _mm_cvtph_ps(v);
@@ -98,6 +108,8 @@ unsafe fn to_f32x4_f16c(bits: [u16; 4]) -> [f32; 4] {
 #[inline]
 #[target_feature(enable = "f16c")]
 unsafe fn from_f32x4_f16c(src: [f32; 4]) -> [u16; 4] {
+    // SAFETY: the caller enables F16C, as `#[target_feature]` requires, and the loads and stores
+    // read and write the arrays here.
     unsafe {
         let v = _mm_loadu_ps(src.as_ptr());
         let h = _mm_cvtps_ph::<{ _MM_FROUND_TO_NEAREST_INT }>(v);

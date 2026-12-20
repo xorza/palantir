@@ -17,6 +17,7 @@ pub(crate) struct LayoutCore {
     pub(crate) meta: PackedLayoutMeta,
 }
 
+// SAFETY: every field is plain data with no padding, as the size assertion below holds.
 unsafe impl bytemuck::NoUninit for LayoutCore {}
 
 const _: () = assert!(

@@ -124,13 +124,13 @@ split-debuginfo = "off"
 
 [profile.bench]
 debug = "line-tables-only"
-strip = "none"
 
 [profile.release-dev]
 codegen-units = 16
 debug = "line-tables-only"
 incremental = true
 inherits = "release"
+lto = false
 
 [workspace]
 members = ["palantir-derive", "palantir-showcase"]
@@ -337,6 +337,7 @@ trait_duplication_in_bounds = "warn"
 try_err = "warn"
 type_repetition_in_bounds = "warn"
 unchecked_time_subtraction = "allow"
+undocumented_unsafe_blocks = "warn"
 unimplemented = "warn"
 unnecessary_safety_comment = "warn"
 unnecessary_safety_doc = "warn"
@@ -350,9 +351,6 @@ wildcard_dependencies = "warn"
 wildcard_imports = "allow"
 
 [workspace.lints.rustdoc]
-broken_intra_doc_links = "warn"
-private_intra_doc_links = "warn"
-redundant_explicit_links = "warn"
 unescaped_backticks = "warn"
 
 # The driver serves `cargo drive surface` alone, which writes `.notes/API_SURFACE.md` for CI to

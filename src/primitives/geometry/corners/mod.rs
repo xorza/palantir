@@ -186,8 +186,12 @@ impl Corners {
         fit(self.to_array().map(|r| r * scale), size)
     }
 
-    /// True when every corner is within UI epsilon of zero; `&self` for serde's `skip_serializing_if`.
+    /// True when every corner is within UI epsilon of zero.
     #[inline]
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde's `skip_serializing_if` passes the field by reference"
+    )]
     pub const fn is_approx_zero(&self) -> bool {
         self.0.all_lanes_noop()
     }

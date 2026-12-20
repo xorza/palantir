@@ -1306,9 +1306,12 @@ impl Ui {
     }
 
     /// Shape `run` and return its geometry (caret positions, click-to-offset, selection rects).
-    /// `&mut self` so an overlapping second probe is a compile error (the probe holds the shaper's
-    /// exclusive lease) rather than a runtime panic.
     #[inline]
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "an overlapping second probe is a compile error, not a runtime panic: the probe \
+                  holds the shaper's exclusive lease"
+    )]
     pub fn probe_text<'a>(&'a mut self, run: TextRun<'a>) -> TextProbe<'a> {
         self.resources.text().layout(&run)
     }

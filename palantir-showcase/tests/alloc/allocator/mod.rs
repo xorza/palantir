@@ -54,23 +54,29 @@ fn track(size: usize) {
     CAPTURING.with(|f| f.set(false));
 }
 
+// SAFETY: every method returns what `System` returns for the same arguments, so `System`'s contract
+// holds.
 unsafe impl GlobalAlloc for CountingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         track(layout.size());
+        // SAFETY: the caller upholds this method's `GlobalAlloc` contract, which is `System`'s.
         unsafe { System.alloc(layout) }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: the caller upholds this method's `GlobalAlloc` contract, which is `System`'s.
         unsafe { System.dealloc(ptr, layout) }
     }
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         track(layout.size());
+        // SAFETY: the caller upholds this method's `GlobalAlloc` contract, which is `System`'s.
         unsafe { System.alloc_zeroed(layout) }
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         track(new_size);
+        // SAFETY: the caller upholds this method's `GlobalAlloc` contract, which is `System`'s.
         unsafe { System.realloc(ptr, layout, new_size) }
     }
 }

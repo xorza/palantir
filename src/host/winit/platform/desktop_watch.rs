@@ -212,6 +212,7 @@ mod tests {
     /// vibrant one.
     #[test]
     fn an_appearance_is_its_nearest_scheme() {
+        // SAFETY: the appearance names are immutable AppKit constants.
         let names: [(&NSAppearanceName, ColorScheme); 4] = unsafe {
             [
                 (NSAppearanceNameAqua, ColorScheme::Light),

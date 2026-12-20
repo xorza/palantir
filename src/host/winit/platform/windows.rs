@@ -76,6 +76,7 @@ pub(super) fn wheel_steps() -> WheelSteps {
 
 fn wheel_setting(setting: SYSTEM_PARAMETERS_INFO_ACTION) -> u32 {
     let mut value = STOCK_WHEEL_SETTING;
+    // SAFETY: `value` is a local of the `u32` the setting is read as.
     let read = unsafe {
         SystemParametersInfoW(
             setting,
@@ -570,6 +571,7 @@ mod tests {
             SystemWatch::follow(move |settings| sent.send(settings).unwrap(), |_| {}, || {});
         let wait = Duration::from_secs(5);
         let first = reports.recv_timeout(wait).unwrap();
+        // SAFETY: `GetDoubleClickTime` takes no argument.
         let double_click_ms = unsafe { GetDoubleClickTime() };
         assert_eq!(
             first.double_click,
@@ -578,6 +580,7 @@ mod tests {
         let Some(WindowHandle(window)) = watch.window.filed() else {
             panic!("the window is open before the first report");
         };
+        // SAFETY: `window` is the watch's live window, and the messages carry no pointer.
         let send = |message| unsafe {
             SendMessageW(window, message, Some(WPARAM(0)), Some(LPARAM(0)));
         };
@@ -596,6 +599,7 @@ mod tests {
     #[test]
     fn low_memory_warns_once_a_cooldown_beside_the_messages() {
         let cooldown = Duration::from_millis(100);
+        // SAFETY: every argument is null or plain data.
         let set = unsafe { CreateEventW(None, true, true, PCWSTR::null()) }.unwrap();
         let mut memory = LowMemory {
             notification: Some(OwnedHandle(set)),
@@ -604,12 +608,14 @@ mod tests {
         };
         let mut message = MSG::default();
         let mut take =
+            // SAFETY: `message` is a local the call writes.
             || unsafe { PeekMessageW(&raw mut message, None, 0, 0, PM_REMOVE) }.as_bool();
         // Makes the thread's queue, which a post needs.
         assert!(!take());
 
         let start = Instant::now();
         assert_eq!(memory.wait(), Ok(Woke::LowMemory));
+        // SAFETY: the message carries no pointer.
         unsafe { PostThreadMessageW(GetCurrentThreadId(), WM_APP, WPARAM(0), LPARAM(0)) }.unwrap();
         assert_eq!(memory.wait(), Ok(Woke::Message));
         assert!(take());
@@ -617,6 +623,7 @@ mod tests {
         assert!(start.elapsed() >= cooldown);
 
         memory.notification = None;
+        // SAFETY: the message carries no pointer.
         unsafe { PostThreadMessageW(GetCurrentThreadId(), WM_APP, WPARAM(0), LPARAM(0)) }.unwrap();
         assert_eq!(
             memory.wait(),

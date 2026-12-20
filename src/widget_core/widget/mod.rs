@@ -475,133 +475,133 @@ pub struct Authored<'a> {
 impl Authored<'_> {
     /// The size the caller set, or `None`.
     #[inline]
-    pub const fn size(&self) -> Option<SizeSpec> {
+    pub const fn size(self) -> Option<SizeSpec> {
         self.node.size
     }
 
     /// The lower size bound the caller set, or `None`.
     #[inline]
-    pub const fn min_size(&self) -> Option<Size> {
+    pub const fn min_size(self) -> Option<Size> {
         self.node.min_size
     }
 
     /// The upper size bound the caller set, or `None`.
     #[inline]
-    pub const fn max_size(&self) -> Option<Size> {
+    pub const fn max_size(self) -> Option<Size> {
         self.node.max_size
     }
 
     /// The padding the caller set, or `None`.
     #[inline]
-    pub const fn padding(&self) -> Option<Spacing> {
+    pub const fn padding(self) -> Option<Spacing> {
         self.node.padding
     }
 
     /// The margin the caller set, or `None`.
     #[inline]
-    pub const fn margin(&self) -> Option<Spacing> {
+    pub const fn margin(self) -> Option<Spacing> {
         self.node.margin
     }
 
     /// The paint transform the caller authored; identity if none.
     #[inline]
-    pub const fn transform(&self) -> TranslateScale {
+    pub const fn transform(self) -> TranslateScale {
         self.node.transform
     }
 
     /// The `Canvas`-parent position the caller authored; `Vec2::ZERO` if none.
     #[inline]
-    pub const fn pos(&self) -> Vec2 {
+    pub const fn pos(self) -> Vec2 {
         self.node.pos
     }
 
     /// The grid slot the caller named; a default [`GridCell`] means none.
     #[inline]
-    pub const fn grid_cell(&self) -> GridCell {
+    pub const fn grid_cell(self) -> GridCell {
         self.node.grid
     }
 
     /// The sibling gap the caller set, or `None`.
     #[inline]
-    pub const fn gap(&self) -> Option<f32> {
+    pub const fn gap(self) -> Option<f32> {
         self.node.gaps.gap()
     }
 
     /// The line gap the caller set, or `None`.
     #[inline]
-    pub const fn line_gap(&self) -> Option<f32> {
+    pub const fn line_gap(self) -> Option<f32> {
         self.node.gaps.line_gap()
     }
 
     /// The main-axis distribution the caller set, or `None`.
     #[inline]
-    pub const fn justify(&self) -> Option<Justify> {
+    pub const fn justify(self) -> Option<Justify> {
         self.node.justify
     }
 
     /// How the caller aligned this widget in its parent; `Auto` per axis if silent.
     #[inline]
-    pub const fn align(&self) -> Align {
+    pub const fn align(self) -> Align {
         self.node.align
     }
 
     /// The child alignment the caller authored; `Auto` per axis if silent.
     #[inline]
-    pub const fn child_align(&self) -> Align {
+    pub const fn child_align(self) -> Align {
         self.node.child_align
     }
 
     /// What the caller made this widget sense.
     #[inline]
-    pub const fn sense(&self) -> Sense {
+    pub const fn sense(self) -> Sense {
         self.node.flags.sense()
     }
 
     /// Whether the caller disabled this widget.
     #[inline]
-    pub const fn disabled(&self) -> bool {
+    pub const fn disabled(self) -> bool {
         self.node.flags.is_disabled()
     }
 
     /// Whether the caller made this widget focusable.
     #[inline]
-    pub const fn focusable(&self) -> bool {
+    pub const fn focusable(self) -> bool {
         self.node.flags.is_focusable()
     }
 
     /// Whether the caller kept this widget a Tab stop ([`Configure::tab_stop`]).
     #[inline]
-    pub const fn tab_stop(&self) -> bool {
+    pub const fn tab_stop(self) -> bool {
         self.node.flags.is_tab_stop()
     }
 
     /// The arrow-group axis the caller set, or `None`.
     #[inline]
-    pub const fn arrow_focus(&self) -> Option<Axis> {
+    pub const fn arrow_focus(self) -> Option<Axis> {
         self.node.flags.arrow_focus()
     }
 
     /// The caller's Tab order key. See [`Configure::tab_idx`].
     #[inline]
-    pub const fn tab_idx(&self) -> i16 {
+    pub const fn tab_idx(self) -> i16 {
         self.node.tab_idx
     }
 
     /// The input scope the caller declared; empty if none.
     #[inline]
-    pub const fn input_scope(&self) -> KeyFilter {
+    pub const fn input_scope(self) -> KeyFilter {
         self.node.flags.key_filter()
     }
 
     /// The visibility the caller set; [`Visibility::Visible`] if silent.
     #[inline]
-    pub const fn visibility(&self) -> Visibility {
+    pub const fn visibility(self) -> Visibility {
         self.node.visibility
     }
 
     /// The clip mode the caller set, or `None`.
     #[inline]
-    pub const fn clip(&self) -> Option<ClipMode> {
+    pub const fn clip(self) -> Option<ClipMode> {
         self.node.clip
     }
 }
