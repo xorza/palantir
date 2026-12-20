@@ -1,6 +1,7 @@
 //! [`LoweredStroke`]: a stroke, lowered, the paint of every stroke record.
 
 use crate::common::hash::Hasher;
+use crate::common::hash::word::Word;
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::primitives::paint::line_style::{Dash, LineCap, LineJoin};
@@ -39,23 +40,25 @@ impl LoweredStroke {
 
     pub(crate) fn hash_into(self, h: &mut Hasher) {
         h.write_u64(self.color.as_u64());
-        h.write_u32(self.width.to_bits());
-        h.write_u8(self.cap as u8);
-        h.write_u8(self.join as u8);
-        match self.ramp {
-            CurveRamp::None => h.write_u8(0),
-            CurveRamp::Interned { id: _, hash } => {
-                h.write_u8(1);
-                hash.hash(h);
-            }
+        // The presence bits lead what follows, so no stream reads as another's.
+        let ramp_hash = match self.ramp {
+            CurveRamp::None => None,
+            CurveRamp::Interned { id: _, hash } => Some(hash),
+        };
+        h.write_u64(
+            Word::new()
+                .u32(self.width.to_bits())
+                .u8(self.cap as u8)
+                .u8(self.join as u8)
+                .bit(ramp_hash.is_some())
+                .bit(self.dash.is_some())
+                .get(),
+        );
+        if let Some(hash) = ramp_hash {
+            hash.hash(h);
         }
-        match self.dash {
-            None => h.write_u8(0),
-            Some(Dash { on, off }) => {
-                h.write_u8(1);
-                h.write_u32(on.to_bits());
-                h.write_u32(off.to_bits());
-            }
+        if let Some(Dash { on, off }) = self.dash {
+            h.write_u64(Word::new().u32(on.to_bits()).u32(off.to_bits()).get());
         }
     }
 }

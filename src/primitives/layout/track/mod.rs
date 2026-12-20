@@ -1,5 +1,6 @@
 //! One row or column of a grid.
 
+use crate::common::hash::word::Word;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::primitives::math::float_hash::{self, FloatHash};
@@ -124,7 +125,7 @@ impl Track {
     #[inline]
     fn hash_bits<H: hash::Hasher, F: Fn(f32) -> u32 + Copy>(&self, h: &mut H, bits: F) {
         self.sizing.hash_bits(h, bits);
-        h.write_u64((u64::from(bits(self.min)) << 32) | u64::from(bits(self.max)));
+        h.write_u64(Word::new().u32(bits(self.min)).u32(bits(self.max)).get());
     }
 }
 

@@ -2,6 +2,7 @@
 //!
 //! Comparison is public in [`domain`]; this half is cache identity.
 
+use crate::common::hash::word::Word;
 use crate::primitives::math::domain;
 use glam::Vec2;
 use std::hash::Hasher;
@@ -53,12 +54,17 @@ impl FloatHash for f32 {
 impl FloatHash for Vec2 {
     #[inline]
     fn hash_eq<H: Hasher>(&self, state: &mut H) {
-        state.write_u64((u64::from(eq_bits(self.x)) << 32) | u64::from(eq_bits(self.y)));
+        state.write_u64(Word::new().u32(eq_bits(self.x)).u32(eq_bits(self.y)).get());
     }
 
     #[inline]
     fn hash_visual<H: Hasher>(&self, state: &mut H) {
-        state.write_u64((u64::from(canon_bits(self.x)) << 32) | u64::from(canon_bits(self.y)));
+        state.write_u64(
+            Word::new()
+                .u32(canon_bits(self.x))
+                .u32(canon_bits(self.y))
+                .get(),
+        );
     }
 }
 

@@ -1,6 +1,7 @@
 //! How one axis of a node resolves: a fixed extent, a share of what is
 //! left, or whatever its content needs.
 
+use crate::common::hash::word::Word;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::domain;
 use crate::primitives::math::float_hash::{self, FloatHash};
@@ -119,7 +120,7 @@ impl Sizing {
             SizingValue::Hug => (1, 0.0),
             SizingValue::Fill(value) => (2, value),
         };
-        h.write_u64(u64::from(tag) | (u64::from(bits(value)) << 8));
+        h.write_u64(Word::new().u8(tag).u32(bits(value)).get());
     }
 }
 
@@ -219,7 +220,7 @@ impl SizeSpec {
     /// Packed 8-byte form: `w_packed` low, `h_packed` high.
     #[inline]
     pub(crate) const fn as_u64(self) -> u64 {
-        ((self.h_packed as u64) << 32) | self.w_packed as u64
+        Word::new().u32(self.w_packed).u32(self.h_packed).get()
     }
     /// The horizontal axis.
     #[inline]

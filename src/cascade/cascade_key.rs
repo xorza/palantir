@@ -3,6 +3,7 @@
 use crate::cascade::cascade_source::CascadeSource;
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
+use crate::common::hash::word::Word;
 use crate::scene::tree::root_slot::RootSlot;
 use std::hash::{Hash as _, Hasher as _};
 
@@ -40,8 +41,12 @@ impl CascadeKey {
         let mut rects = Hasher::new();
         let mut paint = Hasher::new();
         for (plane, tree) in forest.trees.iter_paint_order() {
-            structure.write_u8(plane.layer.idx() as u8);
-            structure.write_u8(plane.depth);
+            structure.write_u64(
+                Word::new()
+                    .u8(plane.layer.idx() as u8)
+                    .u8(plane.depth)
+                    .get(),
+            );
             tree.fingerprint.cascade_static.hash(&mut structure);
             layout[plane].rect_hash().hash(&mut rects);
             // Destructured, so a new root input fails to compile until the key names it.

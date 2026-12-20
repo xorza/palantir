@@ -17,6 +17,7 @@ use crate::cascade::rows::scope_row::ScopeRow;
 use crate::cascade::rows::tab_stop_row::TabStopRow;
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
+use crate::common::hash::word::Word;
 use crate::common::non_max::NonMaxU32;
 use crate::common::tracy;
 use crate::layout::drivers;
@@ -216,21 +217,24 @@ impl CascadeCtx {
             Some(rect) => (rect.canon_lanes(), true),
             None => ([0; 4], false),
         };
-        let flags = u32::from(clip_present)
-            | (u32::from(self.inherited.disabled) << 1)
-            | (u32::from(self.inherited.invisible) << 2);
-        let word = |lo: u32, hi: u32| u64::from(lo) | (u64::from(hi) << 32);
+        let translation = self.transform.translation();
         let mut h = Hasher::new();
-        h.write_u64(word(
-            float_hash::canon_bits(self.transform.translation().x),
-            float_hash::canon_bits(self.transform.translation().y),
-        ));
-        h.write_u64(word(
-            float_hash::canon_bits(self.transform.scale() - 1.0),
-            flags,
-        ));
-        h.write_u64(word(clip[0], clip[1]));
-        h.write_u64(word(clip[2], clip[3]));
+        h.write_u64(
+            Word::new()
+                .u32(float_hash::canon_bits(translation.x))
+                .u32(float_hash::canon_bits(translation.y))
+                .get(),
+        );
+        h.write_u64(
+            Word::new()
+                .u32(float_hash::canon_bits(self.transform.scale() - 1.0))
+                .bit(clip_present)
+                .bit(self.inherited.disabled)
+                .bit(self.inherited.invisible)
+                .get(),
+        );
+        h.write_u64(Word::new().u32(clip[0]).u32(clip[1]).get());
+        h.write_u64(Word::new().u32(clip[2]).u32(clip[3]).get());
         h.write_u64(self.rounded.as_u64());
         h
     }
@@ -241,8 +245,8 @@ impl CascadeCtx {
         let mut h = Hasher::new();
         h.write_u64(self.rounded.as_u64());
         let lanes = mask.canon_lanes();
-        h.write_u64(u64::from(lanes[0]) | (u64::from(lanes[1]) << 32));
-        h.write_u64(u64::from(lanes[2]) | (u64::from(lanes[3]) << 32));
+        h.write_u64(Word::new().u32(lanes[0]).u32(lanes[1]).get());
+        h.write_u64(Word::new().u32(lanes[2]).u32(lanes[3]).get());
         ContentHash::finish(&h)
     }
 }

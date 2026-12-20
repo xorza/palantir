@@ -1,5 +1,6 @@
 //! A 2D extent in logical pixels: a magnitude, not a position.
 
+use crate::common::hash::word::Word;
 use crate::primitives::math::animatable::{Animatable, PX_SETTLE_EPS};
 use crate::primitives::math::domain;
 use crate::primitives::math::float_hash::{self, FloatHash};
@@ -33,15 +34,20 @@ impl FloatHash for Size {
     #[inline]
     fn hash_eq<H: hash::Hasher>(&self, state: &mut H) {
         state.write_u64(
-            (u64::from(float_hash::eq_bits(self.w)) << 32) | u64::from(float_hash::eq_bits(self.h)),
+            Word::new()
+                .u32(float_hash::eq_bits(self.w))
+                .u32(float_hash::eq_bits(self.h))
+                .get(),
         );
     }
 
     #[inline]
     fn hash_visual<H: hash::Hasher>(&self, state: &mut H) {
         state.write_u64(
-            (u64::from(float_hash::canon_bits(self.w)) << 32)
-                | u64::from(float_hash::canon_bits(self.h)),
+            Word::new()
+                .u32(float_hash::canon_bits(self.w))
+                .u32(float_hash::canon_bits(self.h))
+                .get(),
         );
     }
 }

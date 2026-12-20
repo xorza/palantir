@@ -1,5 +1,6 @@
 //! The per-node sizing column every measure and arrange pass reads.
 
+use crate::common::hash::word::Word;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::layout::packed_layout_meta::PackedLayoutMeta;
@@ -61,10 +62,12 @@ impl LayoutCore {
         h.write_u64(size.as_u64());
         h.write_u64(padding.as_u64());
         h.write_u64(margin.as_u64());
-        // Shifted, not byte-cast, like `Gaps::as_u32`: no layout-dependent hash.
-        let tail = u64::from(meta.metadata())
-            | (u64::from(meta.tag()) << 8)
-            | (u64::from(flags.bits()) << 16);
-        h.write_u64(tail);
+        h.write_u64(
+            Word::new()
+                .u8(meta.metadata())
+                .u8(meta.tag())
+                .u32(flags.bits())
+                .get(),
+        );
     }
 }

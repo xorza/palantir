@@ -4,6 +4,7 @@
 use std::hash::{self, Hasher as _};
 
 use crate::common::hash::Hasher;
+use crate::common::hash::word::Word;
 use crate::common::span::Span;
 use crate::effect::effect_registry::ResolvedMaterial;
 use crate::primitives::identity::effect_id::EffectId;
@@ -123,11 +124,15 @@ impl LoweredMaterial {
 /// Everything but the frame-local `params`, whose bytes `input_hash` stands for.
 impl hash::Hash for LoweredMaterial {
     fn hash<H: hash::Hasher>(&self, state: &mut H) {
-        state.write_u32(self.effect.0);
+        state.write_u64(
+            Word::new()
+                .u32(self.effect.0)
+                .u16(self.max_luminance)
+                .u16(self.min_luminance)
+                .get(),
+        );
         self.capture.hash(state);
         state.write_u64(self.input_hash);
-        state.write_u16(self.max_luminance);
-        state.write_u16(self.min_luminance);
     }
 }
 

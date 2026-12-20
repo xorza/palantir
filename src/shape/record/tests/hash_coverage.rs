@@ -3,6 +3,9 @@
 
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::fit::Fit;
+use crate::primitives::identity::icon_handle::IconHandle;
+use crate::primitives::identity::icon_ref::IconRef;
+use crate::primitives::identity::icon_set_id::IconSetId;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::line_style::{Dash, LineCap, LineJoin};
@@ -312,6 +315,26 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
         stroke,
     };
     let base = poly(polyline, line);
+    // A dash moves the hash by each of its lengths, not by its presence alone.
+    let dashed = |on, off| {
+        poly(
+            polyline,
+            LoweredStroke {
+                dash: Some(Dash::new(on, off)),
+                ..line
+            },
+        )
+    };
+    moves(
+        "Polyline.stroke.dash on",
+        &dashed(6.0, 4.0),
+        &dashed(7.0, 4.0),
+    );
+    moves(
+        "Polyline.stroke.dash off",
+        &dashed(6.0, 4.0),
+        &dashed(6.0, 5.0),
+    );
     moves(
         "Polyline.content_hash",
         &base,
@@ -514,6 +537,21 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
             white,
             ShapingFont {
                 weight: FontWeight::BOLD,
+                ..face
+            },
+            TextWrap::SingleLine,
+            Align::CENTER,
+        ),
+    );
+    moves(
+        "Text.font.slant",
+        &base,
+        &text(
+            None,
+            recorded(1),
+            white,
+            ShapingFont {
+                slant: FontSlant::Italic,
                 ..face
             },
             TextWrap::SingleLine,
@@ -853,6 +891,60 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
             ImageDownsample::Peak,
         ),
     );
+    moves(
+        "ImagePaint.placement tile",
+        &base,
+        &image(
+            rect(0.0),
+            white,
+            texture,
+            ImagePlacement::Tile {
+                offset: Vec2::ZERO,
+                scale: Vec2::ONE,
+            },
+            ImageFilter::Linear,
+            ImageFilter::Linear,
+            ImageDownsample::Single,
+        ),
+    );
+
+    let icon = |icon, fit, tint, desaturate| ShapeRecord::Closed {
+        geometry: ClosedGeometry::Box(BoxGeometry {
+            local_rect: rect(0.0),
+            outline: BoxOutline::Rect(Corners::ZERO),
+        }),
+        paint: ClosedPaint::Icon {
+            handle: IconHandle::new(icon, Size::new(24.0, 24.0)),
+            fit,
+            tint,
+            desaturate,
+        },
+    };
+    let glyph = IconRef::fixture(0, 0);
+    let base = icon(glyph, Fit::Contain, white, false);
+    let reused_slot = IconRef {
+        set: IconSetId::new(0, 1),
+        ..glyph
+    };
+    for (label, changed) in [
+        (
+            "set",
+            icon(IconRef::fixture(1, 0), Fit::Contain, white, false),
+        ),
+        (
+            "set generation",
+            icon(reused_slot, Fit::Contain, white, false),
+        ),
+        (
+            "icon",
+            icon(IconRef::fixture(0, 1), Fit::Contain, white, false),
+        ),
+        ("fit", icon(glyph, Fit::Cover, white, false)),
+        ("tint", icon(glyph, Fit::Contain, red, false)),
+        ("desaturate", icon(glyph, Fit::Contain, white, true)),
+    ] {
+        moves(&format!("Icon.{label}"), &base, &changed);
+    }
 
     let curve = |bezier, stroke| ShapeRecord::Stroke {
         geometry: StrokeGeometry::Bezier(BezierGeometry {

@@ -1,5 +1,6 @@
 //! Where a child sits in a grid parent.
 
+use crate::common::hash::word::Word;
 use crate::common::span::Span;
 use crate::primitives::layout::axis::Axis;
 use std::hash;
@@ -21,10 +22,12 @@ impl hash::Hash for GridCell {
     #[inline]
     fn hash<H: hash::Hasher>(&self, state: &mut H) {
         state.write_u64(
-            u64::from(self.row)
-                | (u64::from(self.col) << 16)
-                | (u64::from(self.row_span.get()) << 32)
-                | (u64::from(self.col_span.get()) << 48),
+            Word::new()
+                .u16(self.row)
+                .u16(self.col)
+                .u16(self.row_span.get())
+                .u16(self.col_span.get())
+                .get(),
         );
     }
 }

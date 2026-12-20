@@ -2,6 +2,7 @@
 
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
+use crate::common::hash::word::Word;
 use crate::common::span::Span;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
@@ -223,12 +224,15 @@ impl ShapeRecord {
         text.hash(h);
         font.font_size.hash_visual(h);
         font.line_height.hash_visual(h);
-        let face = (u64::from(font.family.get()) << 40)
-            | (u64::from(font.weight.get()) << 24)
-            | ((font.slant as u64) << 16)
-            | (u64::from(align.raw()) << 8)
-            | (*wrap as u64);
-        h.write_u64(face);
+        h.write_u64(
+            Word::new()
+                .u8(*wrap as u8)
+                .u8(align.raw())
+                .u8(font.slant as u8)
+                .u16(font.weight.get())
+                .u16(font.family.get())
+                .get(),
+        );
         true
     }
 }
@@ -268,7 +272,7 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
                     generation,
                 } => {
                     h.write_u64(id.0);
-                    h.write_u64(u64::from(size.x) | (u64::from(size.y) << 32));
+                    h.write_u64(Word::new().u32(size.x).u32(size.y).get());
                     h.write_u32(*generation);
                 }
                 // `epoch` is the view's damage version: `Ui::gpu_view` bumps it to the frame id on
@@ -295,9 +299,14 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
             desaturate,
         } => {
             tint.hash(h);
-            h.write_u32(handle.icon.set.bits());
-            h.write_u16(handle.icon.icon.idx());
-            h.write_u8((*fit as u8) | (u8::from(*desaturate) << 2));
+            h.write_u64(
+                Word::new()
+                    .u32(handle.icon.set.bits())
+                    .u16(handle.icon.icon.idx())
+                    .u8(*fit as u8)
+                    .bit(*desaturate)
+                    .get(),
+            );
         }
         // `content_hash` folds the effect and its parameter words; the spans are frame-local.
         ClosedPaint::Effect {
@@ -319,10 +328,7 @@ fn hash_brush(fill: LoweredBrush, h: &mut Hasher) {
 
 fn hash_placement(placement: &ImagePlacement, h: &mut Hasher) {
     match placement {
-        ImagePlacement::Fit(fit) => {
-            h.write_u8(0);
-            h.write_u8(*fit as u8);
-        }
+        ImagePlacement::Fit(fit) => h.write_u64(Word::new().u8(0).u8(*fit as u8).get()),
         ImagePlacement::Tile { offset, scale } => {
             h.write_u8(1);
             offset.hash_visual(h);

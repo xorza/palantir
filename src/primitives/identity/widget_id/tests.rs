@@ -22,8 +22,7 @@ fn auto_hashes_location_via_fx() {
     // The raw `FxHasher`, not the crate wrapper: rebuilding with the type under test asserts nothing.
     let mut hasher = FxHasher::default();
     hasher.write(l.file().as_bytes());
-    hasher.write_u32(l.line());
-    hasher.write_u32(l.column());
+    hasher.write_u64(u64::from(l.line()) | (u64::from(l.column()) << 32));
     // `finalize` goes through the function under test, so this cross-checks only the hashing half.
     assert_eq!(id, WidgetId::finalize(hasher.finish()));
     assert_eq!(WidgetId::from_location(l), id);

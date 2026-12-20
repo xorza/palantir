@@ -1,6 +1,7 @@
 //! Gradients: one [`Gradient`] over the [`GradientGeometry`] that tells linear, radial and conic
 //! apart; everything else is shared.
 
+use crate::common::hash::word::Word;
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::packed::fill_axis::FillAxis;
 use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
@@ -173,7 +174,12 @@ impl Gradient {
 impl hash::Hash for Gradient {
     fn hash<H: hash::Hasher>(&self, state: &mut H) {
         self.geometry.hash_visual(state);
-        state.write_u64(gradient_tag(self.spread, self.ramp.interpolation));
+        state.write_u64(
+            Word::new()
+                .u8(self.ramp.interpolation as u8)
+                .u8(self.spread as u8)
+                .get(),
+        );
         hash::Hash::hash(&self.ramp.stops, state);
     }
 }
@@ -184,9 +190,4 @@ impl NanCheck for Gradient {
     fn has_nan(&self) -> bool {
         self.geometry.has_nan()
     }
-}
-
-#[inline]
-const fn gradient_tag(spread: Spread, interpolation: Interpolation) -> u64 {
-    ((spread as u64) << 8) | interpolation as u64
 }

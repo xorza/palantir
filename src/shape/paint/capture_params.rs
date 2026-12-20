@@ -2,6 +2,7 @@
 
 use std::hash;
 
+use crate::common::hash::word::Word;
 use crate::primitives::math::domain;
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::packed::half_simd::F16x4;
@@ -78,16 +79,14 @@ impl CaptureReach {
 
 impl hash::Hash for CaptureParams {
     fn hash<H: hash::Hasher>(&self, state: &mut H) {
-        state.write_u32(self.sigma.to_bits());
+        let lens = match self.reach {
+            CaptureReach::Px(_) => false,
+            CaptureReach::Lens(_) => true,
+        };
+        state.write_u64(Word::new().u32(self.sigma.to_bits()).bit(lens).get());
         match self.reach {
-            CaptureReach::Px(px) => {
-                state.write_u8(0);
-                state.write_u32(px.to_bits());
-            }
-            CaptureReach::Lens(lens) => {
-                state.write_u8(1);
-                state.write_u64(lens.as_u64());
-            }
+            CaptureReach::Px(px) => state.write_u32(px.to_bits()),
+            CaptureReach::Lens(lens) => state.write_u64(lens.as_u64()),
         }
     }
 }

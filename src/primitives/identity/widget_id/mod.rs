@@ -2,6 +2,7 @@
 
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
+use crate::common::hash::word::Word;
 use std::collections::{HashMap, HashSet};
 use std::hash;
 use std::hash::BuildHasherDefault;
@@ -133,8 +134,7 @@ impl WidgetId {
     pub(crate) fn from_location(site: &Location<'_>) -> Self {
         let mut hasher = Hasher::new();
         hasher.write(site.file().as_bytes());
-        hasher.write_u32(site.line());
-        hasher.write_u32(site.column());
+        hasher.write_u64(Word::new().u32(site.line()).u32(site.column()).get());
         Self::finalize(hasher.finish())
     }
 }

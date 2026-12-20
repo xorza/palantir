@@ -2,6 +2,7 @@
 
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
+use crate::common::hash::word::Word;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::layout::align::{Align, HAlign, VAlign};
 use crate::primitives::layout::justify::Justify;
@@ -29,11 +30,13 @@ impl PanelExtras {
     /// moves no rect, so it is left out; see [`Self::hash_transform`].
     #[inline]
     pub(crate) fn hash_layout<H: hash::Hasher>(&self, h: &mut H) {
-        let gaps_u32 = self.gaps.as_u32();
-        let packed = u64::from(gaps_u32)
-            | (u64::from(self.child_align.raw()) << 32)
-            | ((self.justify as u64) << 40);
-        h.write_u64(packed);
+        h.write_u64(
+            Word::new()
+                .u32(self.gaps.as_u32())
+                .u8(self.child_align.raw())
+                .u8(self.justify as u8)
+                .get(),
+        );
     }
 
     /// Feed the transform under visual canonicalization. Callers feed nothing for an identity

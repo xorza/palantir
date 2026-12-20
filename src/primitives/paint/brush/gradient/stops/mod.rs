@@ -1,5 +1,6 @@
 //! A gradient's color stops: the quantized stop, the inline run, and its builder.
 
+use crate::common::hash::word::Word;
 use crate::primitives::math::domain;
 use crate::primitives::math::num;
 use crate::primitives::paint::color::RgbaF32;
@@ -193,7 +194,12 @@ impl hash::Hash for GradientStops {
     fn hash<H: hash::Hasher>(&self, state: &mut H) {
         state.write_u8(self.len);
         for stop in self {
-            state.write_u64((u64::from(stop.offset_u8) << 32) | u64::from(stop.color.to_u32()));
+            state.write_u64(
+                Word::new()
+                    .u32(stop.color.to_u32())
+                    .u8(stop.offset_u8)
+                    .get(),
+            );
         }
     }
 }

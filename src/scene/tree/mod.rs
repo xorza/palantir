@@ -22,6 +22,7 @@ pub(crate) mod tree_fingerprint;
 use crate::common::bit_set::BitSet;
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
+use crate::common::hash::word::Word;
 use crate::common::non_max::NonMaxU32;
 use crate::common::span::Span;
 use crate::primitives::geometry::rect::Rect;
@@ -60,9 +61,6 @@ use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::RecordStore;
 use crate::shape::shapes::Shapes;
 use std::hash::{Hash, Hasher as _};
-
-/// The lane the cascade's static hash gives a node's [`Visibility`], above its flag word.
-const VISIBILITY_BITS: u32 = 2;
 
 /// A single plane's arena. Planes share no storage, so `Ui::layer` records straight into its
 /// destination tree. `records` is in pre-order paint order; reverse iteration is topmost-first.
@@ -305,23 +303,25 @@ impl Tree {
             }
             let transformed = panel.filter(|p| !p.transform.is_identity());
             // What the cascade's structural tables are built from: identity, nesting, flag word,
-            // visibility and Tab key. The top bit of the end word says whether a Tab key follows.
+            // visibility and Tab key. The word's last bit says whether a Tab key follows.
             const {
                 assert!(
-                    (Visibility::Collapsed as u32) < 1 << VISIBILITY_BITS,
-                    "visibility outgrows its lane",
+                    (Visibility::Collapsed as u8) < 4,
+                    "visibility outgrows its 2-bit field",
                 );
                 assert!(
-                    32 + NodeFlags::WIDTH + VISIBILITY_BITS <= 63,
-                    "the flag word and visibility overrun the Tab bit",
+                    NodeFlags::WIDTH <= 24,
+                    "the flag word outgrows its 24-bit field"
                 );
             }
             widget_ids[i].hash(&mut cascade_static_hasher);
             cascade_static_hasher.write_u64(
-                u64::from(subtree_ends[i].end())
-                    | (u64::from(attrs[i].bits()) << 32)
-                    | (u64::from(layouts[i].meta.visibility() as u8) << (32 + NodeFlags::WIDTH))
-                    | (u64::from(tab_idx != 0) << 63),
+                Word::new()
+                    .u32(subtree_ends[i].end())
+                    .u24(attrs[i].bits())
+                    .u2(layouts[i].meta.visibility() as u8)
+                    .bit(tab_idx != 0)
+                    .get(),
             );
             if tab_idx != 0 {
                 cascade_static_hasher.write_u16(tab_idx.cast_unsigned());
