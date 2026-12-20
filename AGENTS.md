@@ -238,7 +238,9 @@ another copy of the crates.
 
 ## Non-shipping code
 
-`internals` is the one feature for tests and benches, on through the self dev-dependency.
+`internals` is the one feature for tests and benches, on through every alias that builds a test,
+a bench or an example, by `--all-features` or `--features internals`. No crate dev-depends on
+itself: the edge made cargo build each crate's unit tests after its library.
 
 - **A reach-in to private items** sits at the end of its file, gated `#[cfg(test)]` or
   `#[cfg(feature = "internals")]` by its callers, never `any(…)`.

@@ -42,7 +42,6 @@ tracing-subscriber = { workspace = true }
 backtrace = { workspace = true }
 half = { workspace = true }
 palantir = { workspace = true, features = ["internals"] }
-palantir-showcase = { workspace = true, features = ["internals"] }
 
 [features]
 internals = ["palantir/internals"]
