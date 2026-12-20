@@ -5,7 +5,6 @@ use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::brush::gradient::conic_geometry::ConicGeometry;
 use crate::primitives::paint::brush::gradient::linear_geometry::LinearGeometry;
 use crate::primitives::paint::brush::gradient::radial_geometry::RadialGeometry;
-use std::hash;
 
 /// Which kind a [`Gradient`](crate::Gradient) is, with the geometry of that kind: the renderer
 /// draws exactly these three.
@@ -26,25 +25,6 @@ impl GradientGeometry {
             Self::Linear(g) => g.axis_lanes(),
             Self::Radial(g) => g.axis_lanes(),
             Self::Conic(g) => g.axis_lanes(),
-        }
-    }
-
-    /// Folds the kind and the geometry into a cache key; f32 fields hash through
-    /// `float_hash::canon_bits` so `-0.0`/`+0.0` and NaN patterns don't fragment dedup.
-    pub(crate) fn hash_visual<H: hash::Hasher>(&self, state: &mut H) {
-        match self {
-            Self::Linear(g) => {
-                state.write_u8(0);
-                g.hash_visual(state);
-            }
-            Self::Radial(g) => {
-                state.write_u8(1);
-                g.hash_visual(state);
-            }
-            Self::Conic(g) => {
-                state.write_u8(2);
-                g.hash_visual(state);
-            }
         }
     }
 

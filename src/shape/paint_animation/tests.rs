@@ -371,6 +371,27 @@ fn hash_static_covers_channel_timing_and_curve() {
         ),
         ("started_at", base.with_started_at(START + HP)),
         ("period", base.with_period(HP)),
+        (
+            "both channels",
+            PaintAnimation {
+                channels: PaintChannels {
+                    alpha: base.channels.alpha,
+                    turn: Some(PaintRange { from: 0.0, to: 1.0 }),
+                },
+                ..base
+            },
+        ),
+        (
+            "alpha from",
+            PaintAnimation {
+                channels: PaintChannels {
+                    alpha: Some(PaintRange { from: 0.5, to: 1.0 }),
+                    turn: None,
+                },
+                ..base
+            },
+        ),
+        ("settle time", base.with_repeat(PaintRepeat::Settle(HP))),
         ("repeat", base.with_repeat(PaintRepeat::Forever)),
         ("held", base.with_repeat(PaintRepeat::Held)),
         ("steps", base.with_steps(NonZeroU32::new(3).unwrap())),

@@ -23,8 +23,6 @@ use crate::shape::geometry::stroke_geometry::StrokeGeometry;
 use crate::shape::paint::capture_params::CaptureParams;
 use crate::shape::paint::closed_paint::ClosedPaint;
 use crate::shape::paint::image_source::ImageSource;
-use crate::shape::paint::lowered_brush::{BrushHash, LoweredBrush};
-use crate::shape::paint::lowered_paint::LoweredPaint;
 use crate::shape::paint::lowered_stroke::LoweredStroke;
 use crate::text::shaping_font::ShapingFont;
 use crate::text::wrap::TextWrap;
@@ -241,19 +239,9 @@ impl ShapeRecord {
 fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
     mem::discriminant(paint).hash(h);
     match paint {
-        ClosedPaint::Fill(LoweredPaint {
-            fill,
-            border,
-            shadow,
-            material,
-        }) => {
-            hash_brush(*fill, h);
-            border.hash_into(h);
-            shadow.hash(h);
-            material.hash(h);
-        }
-        // `ImageSource`'s discriminant goes in first to keep a texture draw and a view composite
-        // apart.
+        ClosedPaint::Fill(paint) => paint.hash_into(h),
+        // The source's kind and the placement's lead the first word, so a texture draw and a view
+        // composite, or a fit and a tile, stay apart.
         ClosedPaint::Image {
             tint,
             source,
@@ -263,31 +251,44 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
             downsample,
         } => {
             tint.hash(h);
-            mem::discriminant(source).hash(h);
-            match source {
-                // The write count moves the hash when texels change under an unchanged id.
+            // The write count moves the hash when texels change under an unchanged id.
+            let (gpu_view, generation, id, payload) = match source {
                 ImageSource::Texture {
                     id,
                     size,
                     generation,
-                } => {
-                    h.write_u64(id.0);
-                    h.write_u64(Word::new().u32(size.x).u32(size.y).get());
-                    h.write_u32(*generation);
-                }
+                } => (
+                    false,
+                    *generation,
+                    id,
+                    Word::new().u32(size.x).u32(size.y).get(),
+                ),
                 // `epoch` is the view's damage version: `Ui::gpu_view` bumps it to the frame id on
                 // `repaint(true)` and holds it on `repaint(false)`. The view's paint lives in
                 // `Ui::gpu_views`, which the hash cannot see; a new paint takes a new target `id`.
-                ImageSource::GpuView { id, epoch } => {
-                    h.write_u64(id.0);
-                    h.write_u64(*epoch);
-                }
-            }
-            // Two 1-bit filters in the low bits, then the 3-variant `downsample`.
-            hash_placement(placement, h);
-            h.write_u8(
-                (*min_filter as u8) | ((*mag_filter as u8) << 1) | ((*downsample as u8) << 2),
+                ImageSource::GpuView { id, epoch } => (true, 0, id, *epoch),
+            };
+            let (tile, fit) = match placement {
+                ImagePlacement::Fit(fit) => (None, *fit as u8),
+                ImagePlacement::Tile { offset, scale } => (Some((offset, scale)), 0),
+            };
+            h.write_u64(
+                Word::new()
+                    .bit(gpu_view)
+                    .bit(tile.is_some())
+                    .u2(*min_filter as u8)
+                    .u2(*mag_filter as u8)
+                    .u2(*downsample as u8)
+                    .u8(fit)
+                    .u32(generation)
+                    .get(),
             );
+            h.write_u64(id.0);
+            h.write_u64(payload);
+            if let Some((offset, scale)) = tile {
+                offset.hash_visual(h);
+                scale.hash_visual(h);
+            }
         }
         // The handle's `view_box` is constant per `(set, icon)`, and `IconSetId` carries a
         // generation, so a reused slot never names two artworks. The raster size is not hashed: it
@@ -316,24 +317,6 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
             params: _,
             images: _,
         } => content_hash.hash(h),
-    }
-}
-
-/// Folds a lowered fill into the shape hash via [`LoweredBrush::hash_parts`], as chrome does.
-fn hash_brush(fill: LoweredBrush, h: &mut Hasher) {
-    let BrushHash { tag, payload } = fill.hash_parts();
-    h.write_u8(tag);
-    h.write_u64(payload);
-}
-
-fn hash_placement(placement: &ImagePlacement, h: &mut Hasher) {
-    match placement {
-        ImagePlacement::Fit(fit) => h.write_u64(Word::new().u8(0).u8(*fit as u8).get()),
-        ImagePlacement::Tile { offset, scale } => {
-            h.write_u8(1);
-            offset.hash_visual(h);
-            scale.hash_visual(h);
-        }
     }
 }
 

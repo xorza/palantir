@@ -18,7 +18,9 @@ use crate::shape::geometry::stroke_geometry::{PolylineColorSpan, PolylineGeometr
 use crate::shape::geometry::triangle_geometry::TriangleGeometry;
 use crate::shape::paint::curve_ramp::CurveRamp;
 use crate::shape::paint::lowered_border::LoweredBorder;
+use crate::shape::paint::lowered_brush::LoweredBrush;
 use crate::shape::paint::lowered_material::LoweredMaterial;
+use crate::shape::paint::lowered_paint::LoweredPaint;
 use crate::shape::paint::lowered_shadow::LoweredShadow;
 use crate::shape::record::*;
 use crate::shape::record_store::recorded_gradients::GradientId;
@@ -906,6 +908,58 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
             ImageFilter::Linear,
             ImageDownsample::Single,
         ),
+    );
+    let with_source = |source| {
+        image(
+            rect(0.0),
+            white,
+            source,
+            ImagePlacement::Fit(Fit::Fill),
+            ImageFilter::Linear,
+            ImageFilter::Linear,
+            ImageDownsample::Single,
+        )
+    };
+    // The view's epoch is the texture's size word, `2 | 3 << 32`, and both generations read 0: only
+    // the source's kind keeps them apart.
+    moves(
+        "ImagePaint.source kind",
+        &base,
+        &with_source(ImageSource::GpuView {
+            id: TextureId(1),
+            epoch: 2 | (3 << 32),
+        }),
+    );
+    moves(
+        "ImagePaint.source.size",
+        &base,
+        &with_source(ImageSource::Texture {
+            id: TextureId(1),
+            size: glam::UVec2::new(3, 2),
+            generation: 0,
+        }),
+    );
+    let tile = |offset, scale| {
+        image(
+            rect(0.0),
+            white,
+            texture,
+            ImagePlacement::Tile { offset, scale },
+            ImageFilter::Linear,
+            ImageFilter::Linear,
+            ImageDownsample::Single,
+        )
+    };
+    let tiled = tile(Vec2::ZERO, Vec2::ONE);
+    moves(
+        "ImagePaint.placement tile offset",
+        &tiled,
+        &tile(Vec2::X, Vec2::ONE),
+    );
+    moves(
+        "ImagePaint.placement tile scale",
+        &tiled,
+        &tile(Vec2::ZERO, Vec2::splat(2.0)),
     );
 
     let icon = |icon, fit, tint, desaturate| ShapeRecord::Closed {

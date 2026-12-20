@@ -25,8 +25,9 @@ pub(crate) mod paint_mod;
 
 use crate::animation::motion_role::MotionRole;
 use crate::animation::paint_curve::PaintCurve;
+use crate::common::hash::word::Word;
 use crate::primitives::math::domain;
-use crate::primitives::math::float_hash::FloatHash;
+use crate::primitives::math::float_hash;
 use crate::primitives::math::lerp::Lerp;
 use crate::shape::paint_animation::paint_mod::PaintMod;
 use std::f32::consts::TAU;
@@ -149,36 +150,44 @@ impl PaintAnimation {
     /// a spare repaint.
     pub(crate) fn hash_static(&self, h: &mut impl hash::Hasher) {
         let PaintChannels { alpha, turn } = self.channels;
-        for range in [alpha, turn] {
-            match range {
-                Some(PaintRange { from, to }) => {
-                    h.write_u8(1);
-                    from.hash_eq(h);
-                    to.hash_eq(h);
-                }
-                None => h.write_u8(0),
-            }
-        }
         let PaintTiming {
             started_at,
             period,
             repeat,
             steps,
         } = self.timing;
+        let (repeat, settle) = match repeat {
+            PaintRepeat::Once => (0, None),
+            PaintRepeat::Forever => (1, None),
+            PaintRepeat::Settle(after) => (2, Some(after)),
+            PaintRepeat::Held => (3, None),
+        };
+        let steps = match steps {
+            PaintSteps::Continuous => 0,
+            PaintSteps::Steps(n) => n.get(),
+        };
+        // What follows is told by the leading word: which channels animate and whether a settle
+        // time comes.
+        h.write_u64(
+            Word::new()
+                .bit(alpha.is_some())
+                .bit(turn.is_some())
+                .u2(repeat)
+                .u32(steps)
+                .get(),
+        );
+        for PaintRange { from, to } in [alpha, turn].into_iter().flatten() {
+            h.write_u64(
+                Word::new()
+                    .u32(float_hash::eq_bits(from))
+                    .u32(float_hash::eq_bits(to))
+                    .get(),
+            );
+        }
         h.write_u128(started_at.as_nanos());
         h.write_u128(period.as_nanos());
-        match repeat {
-            PaintRepeat::Once => h.write_u8(0),
-            PaintRepeat::Forever => h.write_u8(1),
-            PaintRepeat::Settle(after) => {
-                h.write_u8(2);
-                h.write_u128(after.as_nanos());
-            }
-            PaintRepeat::Held => h.write_u8(3),
-        }
-        match steps {
-            PaintSteps::Continuous => h.write_u32(0),
-            PaintSteps::Steps(n) => h.write_u32(n.get()),
+        if let Some(after) = settle {
+            h.write_u128(after.as_nanos());
         }
         hash::Hash::hash(&self.curve, h);
     }

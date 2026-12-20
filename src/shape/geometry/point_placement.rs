@@ -1,6 +1,7 @@
 //! [`PointPlacement`]: the rect a point shape lays out in, and how its points fill it.
 
 use crate::common::hash::Hasher;
+use crate::common::hash::word::Word;
 use crate::primitives::geometry::fit::{Fit, FitMap};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -32,12 +33,14 @@ impl PointPlacement {
     }
 
     pub(crate) fn hash_into(self, h: &mut Hasher) {
-        match self.local_rect {
-            None => h.write_u8(self.fit as u8),
-            Some(rect) => {
-                h.write_u8(0x80 | self.fit as u8);
-                rect.hash_visual(h);
-            }
+        h.write_u64(
+            Word::new()
+                .u8(self.fit as u8)
+                .bit(self.local_rect.is_some())
+                .get(),
+        );
+        if let Some(rect) = self.local_rect {
+            rect.hash_visual(h);
         }
     }
 }

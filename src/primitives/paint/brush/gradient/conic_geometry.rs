@@ -1,9 +1,7 @@
 //! The conic gradient's axis: color sweeps around a center by angle.
 
-use crate::primitives::math::float_hash::FloatHash;
 use glam::Vec2;
 use std::f32::consts::TAU;
-use std::hash;
 
 /// Geometry of a conic (sweep) gradient: the 0..1 axis sweeps around `center` from `start_angle`
 /// radians, clockwise on screen (angles grow from +x toward +y, which points down). `center` is
@@ -31,10 +29,5 @@ impl ConicGeometry {
             self.start_angle.rem_euclid(TAU),
             0.0,
         ]
-    }
-
-    pub(super) fn hash_visual<H: hash::Hasher>(&self, state: &mut H) {
-        self.center.hash_visual(state);
-        self.start_angle.hash_visual(state);
     }
 }

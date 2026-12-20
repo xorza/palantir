@@ -1,8 +1,6 @@
 //! The radial gradient's axis: color runs outward from a center, with a radius per axis.
 
-use crate::primitives::math::float_hash::FloatHash;
 use glam::Vec2;
-use std::hash;
 
 /// Geometry of a radial gradient: color runs outward from `center` along the elliptical `radius`,
 /// both in object-space 0..1 (origin top-left). The shader projects to
@@ -24,10 +22,5 @@ impl RadialGeometry {
     /// The shader reads these as `(cx, cy, rx, ry)` on the radial branch.
     pub(crate) const fn axis_lanes(&self) -> [f32; 4] {
         [self.center.x, self.center.y, self.radius.x, self.radius.y]
-    }
-
-    pub(super) fn hash_visual<H: hash::Hasher>(&self, state: &mut H) {
-        self.center.hash_visual(state);
-        self.radius.hash_visual(state);
     }
 }

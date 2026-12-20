@@ -7,7 +7,6 @@ use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::primitives::paint::shadow::Shadow;
 use crate::primitives::paint::shadow::ShadowKind;
 use glam::Vec2;
-use std::hash;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct LoweredShadow {
@@ -98,16 +97,6 @@ impl LoweredShadow {
             ]),
             inset_flag: u16::from(shadow.kind == ShadowKind::Inset),
         }
-    }
-}
-
-/// Fed as words straight from registers, not as struct bytes.
-impl hash::Hash for LoweredShadow {
-    #[inline]
-    fn hash<H: hash::Hasher>(&self, state: &mut H) {
-        state.write_u64(self.color.as_u64());
-        state.write_u64(self.geometry_f16.as_u64());
-        state.write_u16(self.inset_flag);
     }
 }
 

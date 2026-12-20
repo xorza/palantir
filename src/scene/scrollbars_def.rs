@@ -1,13 +1,14 @@
 //! A bar overlay's definition, and the thumb arithmetic shared by the layout driver and the
 //! widget's pointer mapping.
 
+use crate::common::hash::word::Word;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::math::domain;
-use crate::primitives::math::float_hash::FloatHash;
+use crate::primitives::math::float_hash::{self, FloatHash};
 use crate::primitives::math::num::F32Px;
 use crate::scene::bar_geometry::BarGeometry;
 use glam::Vec2;
@@ -83,11 +84,116 @@ impl ScrollbarsDef {
     pub(crate) fn hash_visual<H: Hasher>(&self, h: &mut H) {
         self.content.hash(h);
         self.offset.hash_visual(h);
-        self.zoom.hash_visual(h);
-        h.write_u16(self.axes.pan_bits());
+        h.write_u64(
+            Word::new()
+                .u32(float_hash::canon_bits(self.zoom))
+                .u16(self.axes.pan_bits())
+                .get(),
+        );
         self.reserve.hash(h);
         self.padding.hash(h);
-        self.bar_thickness.hash_visual(h);
-        self.min_thumb.hash_visual(h);
+        h.write_u64(
+            Word::new()
+                .u32(float_hash::canon_bits(self.bar_thickness))
+                .u32(float_hash::canon_bits(self.min_thumb))
+                .get(),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::common::hash::Hasher;
+    use crate::primitives::geometry::spacing::Spacing;
+    use crate::primitives::identity::widget_id::WidgetId;
+    use crate::primitives::layout::scroll_axes::ScrollAxes;
+    use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+    use crate::scene::scrollbars_def::ScrollbarsDef;
+    use glam::Vec2;
+    use std::hash::Hasher as _;
+
+    /// Each field the bars are drawn from moves the visual hash; the axes' fit flags, which size
+    /// the viewport, do not.
+    #[test]
+    fn hash_visual_moves_with_each_drawn_field() {
+        let hash = |def: ScrollbarsDef| {
+            let mut h = Hasher::new();
+            def.hash_visual(&mut h);
+            h.finish()
+        };
+        let base = ScrollbarsDef {
+            content: WidgetId::from_hash("view"),
+            offset: Vec2::new(0.0, 120.0),
+            zoom: 1.0,
+            axes: ScrollAxes::VERTICAL,
+            reserve: Spacing::new(0.0, 0.0, 8.0, 0.0),
+            padding: Spacing::ZERO,
+            bar_thickness: 8.0,
+            min_thumb: 20.0,
+        };
+        for (label, other) in [
+            (
+                "content",
+                ScrollbarsDef {
+                    content: WidgetId::from_hash("other"),
+                    ..base
+                },
+            ),
+            (
+                "offset",
+                ScrollbarsDef {
+                    offset: Vec2::new(0.0, 121.0),
+                    ..base
+                },
+            ),
+            ("zoom", ScrollbarsDef { zoom: 2.0, ..base }),
+            (
+                "pan axes",
+                ScrollbarsDef {
+                    axes: ScrollAxes::BOTH,
+                    ..base
+                },
+            ),
+            (
+                "reserve",
+                ScrollbarsDef {
+                    reserve: Spacing::new(0.0, 0.0, 9.0, 0.0),
+                    ..base
+                },
+            ),
+            (
+                "padding",
+                ScrollbarsDef {
+                    padding: Spacing::new(1.0, 1.0, 1.0, 1.0),
+                    ..base
+                },
+            ),
+            (
+                "bar_thickness",
+                ScrollbarsDef {
+                    bar_thickness: 9.0,
+                    ..base
+                },
+            ),
+            (
+                "min_thumb",
+                ScrollbarsDef {
+                    min_thumb: 21.0,
+                    ..base
+                },
+            ),
+        ] {
+            assert_ne!(hash(base), hash(other), "{label}");
+        }
+        let fitted = ScrollbarsDef {
+            axes: ScrollAxes::VERTICAL.fit_content(SizeSpec::new(Sizing::HUG, Sizing::HUG)),
+            ..base
+        };
+        assert_ne!(
+            fitted.axes.to_bits(),
+            base.axes.to_bits(),
+            "the fit flag is set"
+        );
+        assert_eq!(hash(base), hash(fitted), "the fit flags stay out");
     }
 }

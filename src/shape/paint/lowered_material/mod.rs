@@ -1,7 +1,7 @@
 //! A material lowered: the effect it paints through and what it captures, its parameters' words in
 //! the record store and its luminance ceiling and floor; and what a material reads each record.
 
-use std::hash::{self, Hasher as _};
+use std::hash::Hasher as _;
 
 use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
@@ -119,20 +119,19 @@ impl LoweredMaterial {
     pub(crate) fn min_luminance(self) -> f32 {
         half::f16::from_bits(self.min_luminance).to_f32()
     }
-}
 
-/// Everything but the frame-local `params`, whose bytes `input_hash` stands for.
-impl hash::Hash for LoweredMaterial {
-    fn hash<H: hash::Hasher>(&self, state: &mut H) {
-        state.write_u64(
+    /// Folds the material into a record hash: everything but the frame-local `params`, whose bytes
+    /// `input_hash` stands for.
+    pub(crate) fn hash_into(&self, h: &mut Hasher) {
+        h.write_u64(
             Word::new()
                 .u32(self.effect.0)
                 .u16(self.max_luminance)
                 .u16(self.min_luminance)
                 .get(),
         );
-        self.capture.hash(state);
-        state.write_u64(self.input_hash);
+        self.capture.hash_into(h);
+        h.write_u64(self.input_hash);
     }
 }
 

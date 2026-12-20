@@ -2,6 +2,7 @@
 //! apart; everything else is shared.
 
 use crate::common::hash::word::Word;
+use crate::primitives::math::float_hash::{self, FloatHash};
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::packed::fill_axis::FillAxis;
 use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
@@ -167,20 +168,54 @@ impl Gradient {
             GradientGeometry::Conic(_) => FillKind::conic(self.spread),
         }
     }
+
+    /// The kind, interpolation, spread and a lone angle in one word, each point in one more, then
+    /// the stops; `bits` encodes every float.
+    fn hash_bits<H: hash::Hasher>(&self, state: &mut H, bits: impl Fn(f32) -> u32) {
+        let point = |p: Vec2| Word::new().u32(bits(p.x)).u32(bits(p.y)).get();
+        let head = Word::new()
+            .u8(self.ramp.interpolation as u8)
+            .u8(self.spread as u8);
+        match self.geometry {
+            GradientGeometry::Linear(LinearGeometry { angle }) => {
+                state.write_u64(head.u2(0).u32(bits(angle)).get());
+            }
+            GradientGeometry::Radial(RadialGeometry { center, radius }) => {
+                state.write_u64(head.u2(1).get());
+                state.write_u64(point(center));
+                state.write_u64(point(radius));
+            }
+            GradientGeometry::Conic(ConicGeometry {
+                center,
+                start_angle,
+            }) => {
+                state.write_u64(head.u2(2).u32(bits(start_angle)).get());
+                state.write_u64(point(center));
+            }
+        }
+        hash::Hash::hash(&self.ramp.stops, state);
+    }
 }
 
-/// Hand-written: the geometry needs canonical f32 bit encoding and the stops hash through their
-/// packed form. For command-buffer dedup; the atlas keys on the kind-agnostic [`ColorRamp`] alone.
+/// The `hash_eq` half of `PartialEq`, as [`Rect`](crate::Rect)'s is.
 impl hash::Hash for Gradient {
+    #[inline]
     fn hash<H: hash::Hasher>(&self, state: &mut H) {
-        self.geometry.hash_visual(state);
-        state.write_u64(
-            Word::new()
-                .u8(self.ramp.interpolation as u8)
-                .u8(self.spread as u8)
-                .get(),
-        );
-        hash::Hash::hash(&self.ramp.stops, state);
+        self.hash_eq(state);
+    }
+}
+
+/// A record folds in [`FloatHash::hash_visual`]; the atlas keys on the kind-agnostic
+/// [`ColorRamp`] alone.
+impl FloatHash for Gradient {
+    #[inline]
+    fn hash_eq<H: hash::Hasher>(&self, state: &mut H) {
+        self.hash_bits(state, float_hash::eq_bits);
+    }
+
+    #[inline]
+    fn hash_visual<H: hash::Hasher>(&self, state: &mut H) {
+        self.hash_bits(state, float_hash::canon_bits);
     }
 }
 

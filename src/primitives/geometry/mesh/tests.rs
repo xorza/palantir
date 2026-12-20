@@ -140,6 +140,31 @@ fn content_hash_stable_for_identical_input() {
     );
 }
 
+/// A mesh hashes the same however it was built: a triangle appended from a mesh of its own, its
+/// indices rebased past the first mesh's vertices, or pushed in place.
+#[test]
+fn content_hash_is_the_same_built_or_appended() {
+    let tri = |corners: [Vec2; 3]| {
+        let mut m = Mesh::new();
+        for pos in corners {
+            m.add_vertex(pos, RgbaF32::WHITE);
+        }
+        m.add_triangle(0, 1, 2);
+        m
+    };
+    let first = tri([Vec2::ZERO, Vec2::X, Vec2::Y]);
+    let second = [Vec2::X, Vec2::ONE, Vec2::Y];
+    let mut appended = first.clone();
+    appended.append(&tri(second));
+    assert_eq!(appended.idxs(), [0, 1, 2, 3, 4, 5]);
+    let mut in_place = first;
+    for pos in second {
+        in_place.add_vertex(pos, RgbaF32::WHITE);
+    }
+    in_place.add_triangle(3, 4, 5);
+    assert_eq!(appended.content_hash(), in_place.content_hash());
+}
+
 #[test]
 fn content_hash_changes_on_reordered_indices() {
     let wound = |[a, b, c]: [u32; 3]| {

@@ -1,6 +1,7 @@
 use crate::internals::panic_probe;
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::math::domain;
+use crate::primitives::math::float_hash::FloatHash;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::paint::brush::Brush;
 use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
@@ -19,9 +20,16 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 use std::fmt::Write as _;
 use std::hash::{Hash, Hasher};
 
-/// `Gradient::hash` is what `RecordStore::lower_brush` folds into a record's gradient content
-/// hash.
+/// `Gradient::hash_visual` is what `RecordStore::lower_brush` folds into a record's gradient
+/// content hash.
 fn h(g: &Gradient) -> u64 {
+    let mut s = DefaultHasher::new();
+    g.hash_visual(&mut s);
+    s.finish()
+}
+
+/// `Gradient`'s `Hash`, the `hash_eq` half of its `PartialEq`.
+fn h_eq(g: &Gradient) -> u64 {
     let mut s = DefaultHasher::new();
     g.hash(&mut s);
     s.finish()
@@ -60,6 +68,22 @@ fn linear_gradient_hash_tracks_canonical_content() {
         assert_eq!(h(x), h(y), "case: {label}");
     }
 
+    // `Hash` folds only the signed zeros, as `==` does: a sub-`EPS` angle and a NaN's payload
+    // stay apart there, while the record's hash collapses them.
+    let stops = [RgbaF32::BLACK, RgbaF32::WHITE];
+    let (zero, neg_zero) = (Gradient::linear(0.0, stops), Gradient::linear(-0.0, stops));
+    assert_eq!(zero, neg_zero);
+    assert_eq!(h_eq(&zero), h_eq(&neg_zero));
+    let tiny = Gradient::linear(domain::EPS * 0.5, stops);
+    assert_eq!(h(&zero), h(&tiny));
+    assert_ne!(h_eq(&zero), h_eq(&tiny));
+    let (nan_a, nan_b) = (
+        Gradient::linear(nan_a, stops),
+        Gradient::linear(nan_b, stops),
+    );
+    assert_eq!(h(&nan_a), h(&nan_b));
+    assert_ne!(h_eq(&nan_a), h_eq(&nan_b));
+
     let two_stops = Gradient::horizontal([RgbaF32::BLACK, RgbaF32::WHITE]);
     let three_stops = Gradient::horizontal([
         RgbaF32::BLACK,
@@ -69,6 +93,84 @@ fn linear_gradient_hash_tracks_canonical_content() {
     let recolored = Gradient::horizontal([RgbaF32::BLACK, RgbaF32::new(1.0, 0.0, 0.0, 1.0)]);
     assert_ne!(h(&two_stops), h(&three_stops));
     assert_ne!(h(&two_stops), h(&recolored));
+}
+
+/// Each part of a gradient moves its hash: the kind, each kind's geometry, the interpolation and
+/// the spread. The three kinds share their first word's layout, so the kind's own lane is what
+/// keeps a linear gradient at angle 0 apart from the others.
+#[test]
+fn gradient_hash_moves_with_each_field() {
+    let stops = [RgbaF32::BLACK, RgbaF32::WHITE];
+    let linear = Gradient::linear(0.0, stops);
+    let radial = Gradient::centered_radial(stops);
+    let conic = Gradient::centered_conic(stops);
+    let with_geometry = |base: &Gradient, geometry| Gradient {
+        geometry,
+        ..base.clone()
+    };
+    let cases = [
+        ("linear vs radial", &linear, radial.clone()),
+        ("linear vs conic", &linear, conic.clone()),
+        ("radial vs conic", &radial, conic.clone()),
+        ("linear angle", &linear, Gradient::linear(0.5, stops)),
+        (
+            "radial center",
+            &radial,
+            with_geometry(
+                &radial,
+                GradientGeometry::Radial(RadialGeometry {
+                    center: Vec2::new(0.25, 0.5),
+                    radius: Vec2::splat(0.5),
+                }),
+            ),
+        ),
+        (
+            "radial radius",
+            &radial,
+            with_geometry(
+                &radial,
+                GradientGeometry::Radial(RadialGeometry {
+                    center: Vec2::splat(0.5),
+                    radius: Vec2::new(0.5, 0.25),
+                }),
+            ),
+        ),
+        (
+            "conic center",
+            &conic,
+            with_geometry(
+                &conic,
+                GradientGeometry::Conic(ConicGeometry {
+                    center: Vec2::new(0.25, 0.5),
+                    start_angle: 0.0,
+                }),
+            ),
+        ),
+        (
+            "conic start angle",
+            &conic,
+            with_geometry(
+                &conic,
+                GradientGeometry::Conic(ConicGeometry {
+                    center: Vec2::splat(0.5),
+                    start_angle: 0.5,
+                }),
+            ),
+        ),
+        (
+            "interpolation",
+            &linear,
+            linear.clone().with_interpolation(Interpolation::Linear),
+        ),
+        (
+            "spread",
+            &linear,
+            linear.clone().with_spread(Spread::Reflect),
+        ),
+    ];
+    for (label, base, other) in cases {
+        assert_ne!(h(base), h(&other), "case: {label}");
+    }
 }
 
 #[test]

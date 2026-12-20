@@ -3,6 +3,7 @@
 
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
+use crate::common::hash::word::Word;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::rect::aabb::Aabb;
 use crate::primitives::math::domain::vec2;
@@ -51,8 +52,8 @@ pub struct Mesh {
     vertices: Vec<MeshVertex>,
     idxs: Vec<u32>,
     /// The vertices hashed as they are pushed, and the indices beside them: each mutator only
-    /// appends, so a retained mesh hashes nothing per frame. Path-independent: one write per
-    /// vertex and per index, however they came in.
+    /// appends, so a retained mesh hashes nothing per frame. Path-independent: one vertex at a
+    /// time and one triangle at a time, two writes each, however they came in.
     vertex_hash: Hasher,
     idx_hash: Hasher,
     /// The owner-local AABB of the vertices, grown as each is pushed; `None` while empty.
@@ -133,10 +134,12 @@ impl Mesh {
         self.vertex_hash.write_u32(vertex.color.to_u32());
     }
 
+    /// Push a triangle's indices, hashing them in two writes.
     #[inline]
-    fn push_idx(&mut self, idx: u32) {
-        self.idx_hash.write_u32(idx);
-        self.idxs.push(idx);
+    fn push_triangle(&mut self, [a, b, c]: [u32; 3]) {
+        self.idx_hash.write_u64(Word::new().u32(a).u32(b).get());
+        self.idx_hash.write_u32(c);
+        self.idxs.extend_from_slice(&[a, b, c]);
     }
 
     /// Push a vertex; returns its index for [`Self::add_triangle`].
@@ -167,9 +170,7 @@ impl Mesh {
             "mesh triangle indices [{a}, {b}, {c}] exceed vertex count {}",
             self.vertices.len(),
         );
-        self.push_idx(a);
-        self.push_idx(b);
-        self.push_idx(c);
+        self.push_triangle([a, b, c]);
     }
 
     /// Append another mesh, offsetting its indices into this mesh's vertex space.
@@ -198,8 +199,10 @@ impl Mesh {
                 .map_or(other_bounds, |bounds| bounds.union(other_bounds)),
         );
         self.idxs.reserve(other.idxs.len());
-        for &idx in &other.idxs {
-            self.push_idx(checked_rebased_idx(base, idx));
+        let (triangles, rest) = other.idxs.as_chunks::<3>();
+        debug_assert!(rest.is_empty(), "a mesh holds whole triangles");
+        for &[a, b, c] in triangles {
+            self.push_triangle([a, b, c].map(|idx| checked_rebased_idx(base, idx)));
         }
     }
 

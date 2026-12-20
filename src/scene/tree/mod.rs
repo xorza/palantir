@@ -289,7 +289,7 @@ impl Tree {
             let ex = extras[i];
             let tab_idx = if let Some(s) = ex.bounds {
                 let bounds = &bounds_tab[s.idx()];
-                bounds.hash(&mut lh);
+                bounds.hash_visual(&mut lh);
                 bounds.tab_idx
             } else {
                 0

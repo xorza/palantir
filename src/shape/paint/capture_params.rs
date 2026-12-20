@@ -1,7 +1,8 @@
 //! [`CaptureParams`]: what a backdrop effect's capture is planned from.
 
-use std::hash;
+use std::hash::Hasher as _;
 
+use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
 use crate::primitives::math::domain;
 use crate::primitives::math::nan::NanCheck;
@@ -77,16 +78,17 @@ impl CaptureReach {
     }
 }
 
-impl hash::Hash for CaptureParams {
-    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+impl CaptureParams {
+    /// Folds the capture into a record hash: sigma and the reach's kind in one word, then the reach.
+    pub(crate) fn hash_into(&self, h: &mut Hasher) {
         let lens = match self.reach {
             CaptureReach::Px(_) => false,
             CaptureReach::Lens(_) => true,
         };
-        state.write_u64(Word::new().u32(self.sigma.to_bits()).bit(lens).get());
+        h.write_u64(Word::new().u32(self.sigma.to_bits()).bit(lens).get());
         match self.reach {
-            CaptureReach::Px(px) => state.write_u32(px.to_bits()),
-            CaptureReach::Lens(lens) => state.write_u64(lens.as_u64()),
+            CaptureReach::Px(px) => h.write_u32(px.to_bits()),
+            CaptureReach::Lens(lens) => h.write_u64(lens.as_u64()),
         }
     }
 }
@@ -103,8 +105,9 @@ impl NanCheck for CaptureParams {
 
 #[cfg(test)]
 mod tests {
-    use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
+    use std::hash::Hasher as _;
 
+    use crate::common::hash::Hasher;
     use crate::internals::panic_probe;
     use crate::primitives::math::domain;
     use crate::primitives::packed::half_simd::F16x4;
@@ -171,7 +174,9 @@ mod tests {
     #[test]
     fn a_capture_hashes_by_what_it_reads() {
         let hash = |capture: CaptureParams| {
-            BuildHasherDefault::<DefaultHasher>::default().hash_one(capture)
+            let mut h = Hasher::new();
+            capture.hash_into(&mut h);
+            h.finish()
         };
         let capture = |sigma, reach| CaptureParams {
             sigma,

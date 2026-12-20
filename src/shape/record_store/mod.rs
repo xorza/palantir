@@ -69,7 +69,6 @@ use crate::shape::text::TextShape;
 use crate::text::family_keys::FamilyKeys;
 use crate::text::shaping_font::ShapingFont;
 use glam::Vec2;
-use std::hash;
 use std::hash::{Hash as _, Hasher as _};
 
 /// The payload columns and the only API that appends to them.
@@ -459,7 +458,7 @@ impl RecordStore {
             RecordedRead::Color {
                 outside: Some(reach),
             } => h.write_u32(reach.to_bits()),
-            RecordedRead::Backdrop { capture } => capture.hash(&mut h),
+            RecordedRead::Backdrop { capture } => capture.hash_into(&mut h),
         }
         Some(ClosedPaint::Effect {
             read,
@@ -483,7 +482,7 @@ impl RecordStore {
             Brush::Solid(color) => LoweredBrush::Solid(color.to_f16()),
             Brush::Gradient(gradient) => {
                 let kind = gradient.fill_kind();
-                let hash = gradient_hash(kind, gradient);
+                let hash = gradient_hash(kind, |h| gradient.hash_visual(h));
                 let id = self.gradients.intern(
                     hash,
                     RecordedGradient {
@@ -500,7 +499,7 @@ impl RecordStore {
     /// Interns a curve's color ramp into the pool [`Self::lower_brush`] fills, as a row with no
     /// axis.
     fn lower_ramp(&mut self, ramp: &ColorRamp) -> CurveRamp {
-        let hash = gradient_hash(FillKind::RAMP, ramp);
+        let hash = gradient_hash(FillKind::RAMP, |h| ramp.hash(h));
         let id = self.gradients.intern(
             hash,
             RecordedGradient {
@@ -550,27 +549,24 @@ impl RecordStore {
 
     /// Lower a node's `Chrome` to its `ChromeRow`, with the focus `ring` over it.
     pub(crate) fn lower_chrome(&mut self, chrome: &Chrome, ring: Border) -> ChromeRow {
-        let LoweredPaint {
-            fill,
-            border,
-            shadow,
-            material,
-        } = self.lower_paint(&chrome.paint, None);
-        debug_assert!(material.is_none(), "a chrome wears no material");
+        let paint = self.lower_paint(&chrome.paint, None);
+        debug_assert!(paint.material.is_none(), "a chrome wears no material");
         let corners = chrome.corners;
         let ring = LoweredBorder::lower(ring);
         let has_ring = !ring.is_noop();
         // Fed as whole words from registers: a struct packed for one `write` is stored field by
         // field and read back wider, a load the CPU can't forward.
-        let brush = fill.hash_parts();
         let mut h = Hasher::new();
-        h.write_u64(brush.payload);
+        paint.hash_into(&mut h);
         h.write_u64(corners.as_u64());
-        border.hash_into(&mut h);
         ring.hash_into(&mut h);
-        shadow.hash(&mut h);
-        h.write_u8(brush.tag);
         let hash = ContentHash::finish(&h);
+        let LoweredPaint {
+            fill,
+            border,
+            shadow,
+            material: _,
+        } = paint;
         ChromeRow {
             fill,
             border,
@@ -667,11 +663,14 @@ impl RecordStore {
     }
 }
 
-/// Content hash of a gradient kind or curve ramp: the fill kind's word, then the value's `Hash`.
+/// Content hash of a gradient kind or curve ramp: the fill kind's word, then what `feed` writes.
 /// Captured at lowering so downstream cache keys stay context-free.
 #[inline]
-fn gradient_hash<G: hash::Hash>(kind: FillKind, g: &G) -> ContentHash {
-    ContentHash::of((kind.0, g))
+fn gradient_hash(kind: FillKind, feed: impl FnOnce(&mut Hasher)) -> ContentHash {
+    let mut h = Hasher::new();
+    h.write_u32(kind.0);
+    feed(&mut h);
+    ContentHash::finish(&h)
 }
 
 #[cfg(test)]

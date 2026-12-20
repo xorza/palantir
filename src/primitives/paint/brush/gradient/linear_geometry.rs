@@ -1,8 +1,6 @@
 //! The linear gradient's axis: color runs along the direction an angle names.
 
-use crate::primitives::math::float_hash::FloatHash;
 use crate::primitives::math::libm_ext::Libm;
-use std::hash;
 
 /// Geometry of a linear gradient: color runs along `angle` radians (0 = →, π/2 = ↓), spanning the
 /// brush owner's bounding rect end to end.
@@ -28,9 +26,5 @@ impl LinearGeometry {
             cos.min(0.0) + sin.min(0.0),
             cos.max(0.0) + sin.max(0.0),
         ]
-    }
-
-    pub(super) fn hash_visual<H: hash::Hasher>(self, state: &mut H) {
-        self.angle.hash_visual(state);
     }
 }

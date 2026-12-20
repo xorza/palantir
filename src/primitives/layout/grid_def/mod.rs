@@ -1,5 +1,6 @@
 //! The interned definition a node carries a whole grid by.
 
+use crate::common::hash::word::Word;
 use crate::common::span::Span;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::track::Track;
@@ -29,11 +30,10 @@ impl GridDef {
     }
 
     pub(crate) fn hash_visual<H: hash::Hasher>(&self, tracks: &[Track], h: &mut H) {
-        h.write_u32(self.rows.len);
+        h.write_u64(Word::new().u32(self.rows.len).u32(self.cols.len).get());
         for t in &tracks[self.rows.range()] {
             t.hash_visual(h);
         }
-        h.write_u32(self.cols.len);
         for t in &tracks[self.cols.range()] {
             t.hash_visual(h);
         }

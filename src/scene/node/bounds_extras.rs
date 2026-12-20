@@ -18,18 +18,19 @@ pub(crate) struct BoundsExtras {
     pub(crate) tab_idx: i16,
 }
 
-impl Hash for BoundsExtras {
+impl BoundsExtras {
+    /// Feed the placement into a layout hash under visual canonicalization, so a sub-`EPS`
+    /// position or size bound hashes as zero. Not `Hash`, which is the `hash_eq` half of
+    /// `PartialEq`.
     #[inline]
-    fn hash<H: hash::Hasher>(&self, h: &mut H) {
+    pub(crate) fn hash_visual<H: hash::Hasher>(&self, h: &mut H) {
         self.pos.hash_visual(h);
         self.grid.hash(h);
         self.min_size.hash_visual(h);
         self.max_size.hash_visual(h);
         self.tab_idx.hash(h);
     }
-}
 
-impl BoundsExtras {
     pub(crate) const DEFAULT: Self = Self {
         pos: Vec2::ZERO,
         grid: GridCell::at(0, 0),

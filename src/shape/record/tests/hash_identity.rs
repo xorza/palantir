@@ -15,6 +15,8 @@ use crate::shape::geometry::triangle_geometry::TriangleGeometry;
 use crate::shape::paint::closed_paint::RecordedRead;
 use crate::shape::paint::curve_ramp::CurveRamp;
 use crate::shape::paint::lowered_border::LoweredBorder;
+use crate::shape::paint::lowered_brush::LoweredBrush;
+use crate::shape::paint::lowered_paint::LoweredPaint;
 use crate::shape::paint::lowered_shadow::LoweredShadow;
 use crate::shape::record::*;
 use crate::text::family_keys::FamilyKey;
