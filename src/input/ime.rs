@@ -22,19 +22,16 @@ impl Ime {
         self.owner = owner;
     }
 
-    /// End the composition its commit replaces, keeping the widget it was for.
     pub(super) fn end(&mut self) {
         self.text.clear();
         self.cursor = None;
     }
 
-    /// Drop the composition and the widget it was for.
     pub(super) fn retire(&mut self) {
         self.end();
         self.owner = None;
     }
 
-    /// The composition, while `focused` is the widget it arrived for.
     pub(super) fn shown_to(&self, focused: Option<WidgetId>) -> Option<ImePreedit<'_>> {
         (!self.text.is_empty() && self.owner.is_some() && self.owner == focused).then(|| {
             ImePreedit {

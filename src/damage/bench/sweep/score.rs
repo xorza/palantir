@@ -10,7 +10,6 @@ fn nanos(time: Duration) -> i64 {
     i64::try_from(time.as_nanos()).expect("a frame takes under 292 years")
 }
 
-/// The time of `nanos`, which a median or a regret above the noise keeps above zero.
 fn time_of(nanos: i64) -> Duration {
     Duration::from_nanos(u64::try_from(nanos).expect("a time below zero"))
 }
@@ -27,7 +26,7 @@ fn median(values: &mut [i64]) -> i64 {
     }
 }
 
-/// Half the interquartile range, each quartile of nearest rank: half the spread of the middle half.
+/// Half the interquartile range, each quartile of nearest rank.
 fn half_iqr(values: &mut [i64]) -> i64 {
     assert!(!values.is_empty(), "the spread of nothing");
     values.sort_unstable();
@@ -52,7 +51,6 @@ impl Metric {
         self as usize
     }
 
-    /// A frame of `time` under this metric.
     fn of(self, time: FrameTime) -> Duration {
         match self {
             Self::Sum => time.cpu + time.gpu,
@@ -74,7 +72,6 @@ pub(super) struct ArmSamples {
 }
 
 impl ArmSamples {
-    /// Room for `turns` over a cycle of `cycle_len`.
     pub(super) fn new(cycle_len: usize, turns: Turns) -> Self {
         let round_frames = played_frames(turns.frames, cycle_len);
         let round_count = turns.rounds as usize;
@@ -110,7 +107,6 @@ impl ArmSamples {
         self.gpu.push(nanos(time.gpu));
     }
 
-    /// The arm's cost from what it took.
     pub(super) fn cost(&mut self) -> ArmCost {
         let round_frames = self.round_frames;
         let mut read = |metric: Metric| {
@@ -132,7 +128,6 @@ impl ArmSamples {
 /// One arm's time under one metric.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct MetricCost {
-    /// The median of each frame position of the cycle.
     pub(super) positions: Vec<Duration>,
     /// The mean of [`Self::positions`]: one frame of the cycle, on average.
     pub(super) mean: Duration,
@@ -141,7 +136,6 @@ pub(super) struct MetricCost {
 }
 
 impl MetricCost {
-    /// The cost of `positions`, each frame position's samples in nanoseconds, over `rounds`.
     pub(super) fn of(positions: &mut [Vec<i64>], rounds: Vec<Duration>) -> Self {
         let positions: Vec<Duration> = positions
             .iter_mut()
@@ -160,9 +154,7 @@ impl MetricCost {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct ArmCost {
     pub(super) metrics: [MetricCost; Metric::ALL.len()],
-    /// The median frame's CPU half.
     pub(super) cpu: Duration,
-    /// The median frame's GPU half.
     pub(super) gpu: Duration,
 }
 
@@ -192,7 +184,7 @@ pub(super) struct Standing {
 impl Standing {
     /// Each arm's gap to the best is read round by round, as arms run side by side in a round: a
     /// device that changes speed between rounds, as a mobile GPU's clock does, moves both alike,
-    /// where comparing each arm's own median would read the change as a gap.
+    /// where each arm's own median would read the change as a gap.
     fn of(costs: &[ArmCost], metric: Metric) -> Self {
         let of_metric: Vec<&MetricCost> =
             costs.iter().map(|arm| &arm.metrics[metric.idx()]).collect();
@@ -233,7 +225,6 @@ pub(super) struct ScenarioCosts {
     pub(super) name: String,
     pub(super) weight: u32,
     pub(super) costs: Vec<ArmCost>,
-    /// The arm of each policy of the grid.
     pub(super) of_policy: Vec<usize>,
     pub(super) standings: [Standing; Metric::ALL.len()],
 }
@@ -268,7 +259,6 @@ impl ScenarioCosts {
 #[derive(Debug)]
 pub(super) struct StageResults {
     pub(super) stage: Stage,
-    /// Where production stands in the grid.
     pub(super) production: usize,
     pub(super) costs: Vec<ScenarioCosts>,
     /// Each scenario's arms, whose costs [`Self::costs`] holds in the same order.

@@ -1,21 +1,16 @@
 struct VsIn {
     @location(0) pos: vec2<f32>,
-    // `color` is sRGB-encoded bytes that the `Unorm8x4` fetch normalizes
-    // to `0..1`, decoded below per vertex with the exact transfer function
-    // rather than a fit, so the rasterizer interpolates linear light.
+    // `color` is sRGB-encoded bytes that the `Unorm8x4` fetch normalizes to `0..1`, decoded per
+    // vertex with the exact transfer function, so the rasterizer interpolates linear light.
     // `tint` is linear f16 already.
     //
-    // **Straight alpha in, premultiplied alpha out.** `color` and
-    // `tint` carry straight-alpha values; `vs` premultiplies their
-    // product, so the rasterizer interpolates premultiplied color across
-    // the face — white to transparent black is half-white at half alpha
-    // midway, not a dark fringe — and `fs` writes it as is, matching the
-    // pipeline's `PREMULTIPLIED_ALPHA_BLENDING` blend state, the contract
-    // `premultiply` in `prelude.wgsl` states.
+    // **Straight alpha in, premultiplied alpha out.** `vs` premultiplies `color * tint`, so the
+    // rasterizer interpolates premultiplied color (white to transparent black is half-white at
+    // half alpha midway, not a dark fringe) and `fs` writes it as is, matching the pipeline's
+    // `PREMULTIPLIED_ALPHA_BLENDING` blend state.
     @location(1) color: vec4<f32>,
-    // Per-instance transform + tint.
-    // `physical = x_axis * pos.x + y_axis * pos.y + translate`, a linear map that fits, turns and
-    // scales at once; `out_color = premultiply(color * tint)`.
+    // Per-instance transform + tint: `physical = x_axis * pos.x + y_axis * pos.y + translate`, a
+    // linear map that fits, turns and scales at once.
     @location(2) translate: vec2<f32>,
     @location(3) x_axis: vec2<f32>,
     @location(4) y_axis: vec2<f32>,

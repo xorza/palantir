@@ -5,8 +5,7 @@ use crate::primitives::geometry::spacing::Spacing;
 use crate::theme::look::press_effect::PressEffect;
 
 /// What a themed widget contributes to the node rather than its look: default spacing, the
-/// transition spec and the press effect, a theme file's `defaults` of each themed widget.
-/// Named fields because `padding` and `margin` share a type.
+/// transition spec and the press effect. Named fields because `padding` and `margin` share a type.
 #[derive(
     Clone,
     Copy,

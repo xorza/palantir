@@ -7,11 +7,10 @@ use std::hash;
 
 /// One row or column definition for a `Grid`: a `Sizing` with `[min, max]` clamps.
 ///
-/// A [`Self::fixed`] track asks for its size, and its `min` starts at that size, so it stays
-/// exact. Lowered with [`Self::with_min`], the `min` is how far it gives way when its line is
-/// short of room for the other tracks' floors, as a [`Self::HUG`] track gives way toward its
-/// content floor: a sidebar of a set width shrinks only when the window cannot also hold the
-/// pane beside it at its least, as CSS's `flex: 0 1 <width>` beside a `min-width`
+/// A [`Self::fixed`] track's `min` starts at its size, so it stays exact. Lowered with
+/// [`Self::with_min`], `min` is how far it gives way when its line is short of room for the other
+/// tracks' floors, as a [`Self::HUG`] track gives way toward its content floor. As CSS's
+/// `flex: 0 1 <width>` beside a `min-width`
 /// (<https://developer.mozilla.org/en-US/docs/Web/CSS/flex-shrink>).
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[must_use]
@@ -22,13 +21,14 @@ pub struct Track {
 }
 
 impl Track {
-    /// This track's Hug floor: min-content raised to `min` and capped at `max`; one place so measure, arrange and intrinsic agree.
+    /// The Hug floor: min-content raised to `min` and capped at `max`, shared by measure, arrange
+    /// and intrinsic.
     #[inline]
     pub(crate) const fn content_floor(&self, min_content: f32) -> f32 {
         min_content.max(self.min).min(self.max)
     }
 
-    /// A track with the given sizing: unclamped, or for a fixed size pinned at it from below.
+    /// Unclamped, or for a fixed size pinned at it from below.
     pub const fn new(sizing: Sizing) -> Self {
         let min = match sizing.fixed_value() {
             Some(value) => value,
@@ -41,28 +41,19 @@ impl Track {
         }
     }
 
-    /// [`Sizing::HUG`] as a track; the four constructors mirror [`Sizing`]'s name for name.
+    /// [`Sizing::HUG`] as a track; the constructors mirror [`Sizing`]'s.
     pub const HUG: Self = Self::new(Sizing::HUG);
 
-    /// A track taking an equal share of the leftover; [`Self::fill`]
-    /// weights it.
+    /// An equal share of the leftover; [`Self::fill`] weights it.
     pub const FILL: Self = Self::new(Sizing::FILL);
 
     /// [`Sizing::fixed`] as a track.
-    ///
-    /// # Panics
-    ///
-    /// As [`Sizing::fixed`].
     #[track_caller]
     pub const fn fixed(v: f32) -> Self {
         Self::new(Sizing::fixed(v))
     }
 
     /// [`Sizing::fill`] as a track.
-    ///
-    /// # Panics
-    ///
-    /// As [`Sizing::fill`].
     #[track_caller]
     pub const fn fill(weight: f32) -> Self {
         Self::new(Sizing::fill(weight))
@@ -80,7 +71,8 @@ impl Track {
         self
     }
 
-    /// Set the upper size clamp (an *extent*; `+inf` is unbounded); raised to the minimum if below it.
+    /// Set the upper size clamp (an *extent*; `+inf` is unbounded); raised to the minimum if
+    /// below it.
     ///
     /// # Panics
     ///
@@ -106,7 +98,7 @@ impl Track {
         self.max
     }
 
-    /// A fixed track's size, its value within its clamps, and `None` for another sizing.
+    /// A fixed track's size within its clamps, `None` for another sizing.
     #[inline]
     pub(crate) fn fixed_size(self) -> Option<f32> {
         self.sizing
@@ -114,16 +106,15 @@ impl Track {
             .map(|value| value.clamp(self.min, self.max))
     }
 
-    /// What the track holds at its most before any cell: a fixed track's size, another's `min`.
-    /// At its least it holds its `min`, toward which a fixed one that [yields](Self::yields)
-    /// gives way. A grid seeds both content ranges from them, at measure and at intrinsic.
+    /// The most the track holds before any cell: a fixed track's size, another's `min`. At its
+    /// least it holds `min`, toward which a fixed one that [yields](Self::yields) gives way. A
+    /// grid seeds both content ranges from them.
     #[inline]
     pub(crate) fn bare_max(self) -> f32 {
         self.fixed_size().unwrap_or(self.min)
     }
 
-    /// Whether this is a fixed track that gives way toward its `min`: one whose `min` sits below
-    /// its size.
+    /// Whether this is a fixed track whose `min` sits below its size.
     #[inline]
     pub(crate) fn yields(self) -> bool {
         self.fixed_size().is_some_and(|size| self.min < size)

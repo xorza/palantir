@@ -12,11 +12,10 @@ use crate::renderer::render_buffer::gpu_fill::GpuFill;
 use crate::shape::geometry::closed_geometry::PlacedClosed;
 use crate::shape::paint::lowered_border::LoweredBorder;
 
-/// A fill and a border over a closed shape, all lowered to a single `QuadInstance`.
-///
-/// `fill.kind` names the brush; the side a box covers and a triangle are the shape's, which the
-/// composer writes into the instance. `fill_axis` is the gradient geometry in the shape's 0..1
-/// frame. `fill.color` is the solid color; for a gradient it multiplies the atlas row's color.
+/// A fill and a border over a closed shape, lowered to a single `QuadInstance`. `fill.kind` names
+/// the brush; the composer writes the shape's own sides into the instance. `fill_axis` is the
+/// gradient geometry in the shape's 0..1 frame. `fill.color` is the solid color; for a gradient it
+/// multiplies the atlas row's color.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ClosedFill {
     pub(crate) fill: GpuFill,
@@ -28,8 +27,7 @@ pub(crate) struct ClosedFill {
 }
 
 impl ClosedFill {
-    /// `fill` under `border`. The brush is lowered here because the GPU lanes it fills are this
-    /// type's.
+    /// `fill` under `border`. The brush is lowered here because the GPU lanes are this type's.
     pub(crate) const fn new(fill: BrushSource, border: LoweredBorder) -> Self {
         Self {
             fill: fill.gpu_fill(),
@@ -40,7 +38,6 @@ impl ClosedFill {
 }
 
 impl ClosedPaintPayload for ClosedFill {
-    /// This fill with its alpha and its border's scaled by `by`.
     #[inline]
     fn faded(self, by: f32) -> Self {
         Self {
@@ -51,8 +48,8 @@ impl ClosedPaintPayload for ClosedFill {
     }
 
     /// Paints nothing over a box of no extent, or where neither fill nor border can put down a
-    /// texel. A triangle's covering rect exists only after transform, and its record and its
-    /// placement drop one of no area.
+    /// texel. A triangle's covering rect exists only after transform, and its record and placement
+    /// drop one of no area.
     ///
     /// A gradient fill is never a no-op here: [`BrushSource::gpu_fill`] sets its color lane to
     /// white (the atlas row supplies the color), and `Brush::is_noop` filters all-transparent

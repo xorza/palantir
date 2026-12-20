@@ -13,7 +13,8 @@ use crate::widgets::block::Block;
 use crate::widgets::text::Text;
 use glam::{UVec2, Vec2};
 
-/// An unchanged frame skips the cascade; any input change (authoring, or a surface change moving an arranged rect) re-runs it.
+/// An unchanged frame skips the cascade; any input change (authoring, or a surface change moving
+/// an arranged rect) re-runs it.
 #[test]
 fn cascade_skip_fires_on_unchanged_reruns_on_change() {
     use crate::primitives::layout::sizing::Sizing;
@@ -59,8 +60,8 @@ fn cascade_skip_fires_on_unchanged_reruns_on_change() {
 }
 
 /// Key completeness for authoring inputs: the key trusts tree hashes to capture everything the
-/// cascade reads. One arm per attribute class toggles one attribute and asserts the skip is busted.
-/// Scroll offset and zoom are pinned by
+/// cascade reads. One arm per attribute class toggles one attribute and asserts the skip is
+/// busted. Scroll offset and zoom are pinned by
 /// `widgets::scroll::tests::lifecycle::cascade_skip_busts_on_scroll_offset_change`.
 #[test]
 fn the_key_covers_authoring_input_classes() {
@@ -123,7 +124,8 @@ fn the_key_covers_authoring_input_classes() {
     );
 }
 
-/// Key completeness for the one input that is not hashed: a font load can change a run's ink in a rect that doesn't move, so the epoch is folded in directly.
+/// Key completeness for the one input that is not hashed: a font load can change a run's ink in a
+/// rect that doesn't move, so the epoch is folded in directly.
 #[test]
 fn the_key_covers_the_font_database() {
     let mut h = Harness::new(SURFACE);
@@ -147,7 +149,9 @@ fn the_key_covers_the_font_database() {
     );
 }
 
-/// Key completeness for identity inputs: the root's layer and `WidgetId` reach no subtree hash. A wrongly matching key would reuse per-layer columns sized for the old layer assignment (index OOB) or a `by_id` map keyed by a dead root id.
+/// Key completeness for identity inputs: the root's layer and `WidgetId` reach no subtree hash. A
+/// wrongly matching key would reuse per-layer columns sized for the old layer assignment (index
+/// OOB) or a `by_id` map keyed by a dead root id.
 #[test]
 fn the_key_covers_layer_and_root_identity() {
     fn float(ui: &mut Ui, layer: Layer, key: &str) {

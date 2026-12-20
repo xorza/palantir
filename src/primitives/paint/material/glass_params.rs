@@ -60,7 +60,6 @@ impl EffectParams for GlassParams {
     ];
 }
 
-/// The offset in [`GlassParams`] of the lens field at `offset` in [`Lens`].
 const fn lens_field(offset: usize) -> usize {
     offset_of!(GlassParams, lens) + offset
 }

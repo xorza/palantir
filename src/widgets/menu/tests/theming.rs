@@ -29,7 +29,8 @@ use crate::widgets::menu::tests::support::{MenuRow, SURFACE, menu_body, menu_row
 use glam::Vec2;
 use std::time::Duration;
 
-/// Both menu gutters are theme knobs: `menu.gap` is the row pitch, `menu.item.gap` the label-to-shortcut floor; each moves only its own axis.
+/// `menu.gap` is the row pitch, `menu.item.gap` the label-to-shortcut floor; each moves only its
+/// own axis.
 #[test]
 fn theme_gaps_drive_row_pitch_and_shortcut_gutter() {
     fn menu(ui: &mut Ui) {
@@ -82,7 +83,8 @@ fn theme_gaps_drive_row_pitch_and_shortcut_gutter() {
     );
 }
 
-/// An explicit `.gap(0.0)` differs from never setting one: flush rows at `0.0`, the theme gap otherwise.
+/// An explicit `.gap(0.0)` differs from never setting one: flush rows at `0.0`, the theme gap
+/// otherwise.
 #[test]
 fn an_explicit_zero_gap_beats_the_theme_default() {
     fn rows(h: &mut Harness, gap: Option<f32>) -> Vec<MenuRow> {
@@ -173,8 +175,7 @@ fn menu_separator_theme_drives_rule_geometry_and_color() {
 }
 
 /// A live row's hint takes the theme's shortcut ink; a disabled row's dims with its label, and a
-/// hovered row's lights with its label. The shortcut's face holds in every state, apart from the
-/// label's.
+/// hovered row's lights with its label.
 #[test]
 fn a_disabled_rows_hint_dims_with_its_label() {
     let rows = [WidgetId::from_hash("live"), WidgetId::from_hash("dead")];
@@ -249,8 +250,8 @@ fn a_disabled_rows_hint_dims_with_its_label() {
     h.hover(live);
     h.frame(menu);
     h.frame(menu);
-    // Two frames a 100 ms step apart, the most one frame steps an animation, pass the row's
-    // 120 ms hover ease, so the hint reads the settled look.
+    // Two frames a 100 ms step apart pass the row's 120 ms hover ease, so the hint reads the
+    // settled look.
     for _ in 0..2 {
         h.advance(Duration::from_millis(100));
         h.frame(menu);
@@ -262,9 +263,8 @@ fn a_disabled_rows_hint_dims_with_its_label() {
     );
 }
 
-/// `.style(...)` beats the global slot on every menu widget and writes nothing back; rows resolve
-/// through `ThemeSlot::plan`, so theme `padding`/`margin` fill where the builder was silent and an
-/// explicit value wins.
+/// `.style(...)` beats the global slot on every menu widget and writes nothing back; theme
+/// `padding`/`margin` fill where the builder was silent and an explicit value wins.
 #[test]
 fn per_instance_style_overrides_global_menu_theme() {
     let custom = MenuTheme {
@@ -365,7 +365,8 @@ fn per_instance_style_overrides_global_menu_theme() {
     assert_eq!(global.separator.thickness, default.separator.thickness);
 }
 
-/// The menu body takes its box from [`Configure`] (including `margin`); the id derives from the trigger, but an explicit `.id(...)` must win.
+/// The menu body takes its box from [`Configure`] (including `margin`); an explicit `.id(...)`
+/// beats the id derived from the trigger.
 #[test]
 fn explicit_zero_padding_and_minimum_override_menu_theme() {
     let mut h = Harness::mono(SURFACE);
@@ -406,7 +407,7 @@ fn explicit_zero_padding_and_minimum_override_menu_theme() {
     );
 }
 
-/// Every widget constructor is `#[track_caller]`, the separator included: two separators on two lines take two call-site ids.
+/// Every widget constructor is `#[track_caller]`: two separators on two lines take two ids.
 #[test]
 fn separators_take_their_call_site_ids() {
     use crate::widgets::panel::Panel;
@@ -467,10 +468,10 @@ fn the_picked_row_wears_the_selected_look() {
     assert_eq!(label_color(&h, rows[1]), RgbaF32::hex(0xff00ff).to_f16());
 }
 
-/// Every row keeps the check gutter left of its label, so labels align whichever rows tick; a
-/// checked row ticks it in its label's ink at the theme's points scaled by `check_size`, a picked
-/// row ticks it in the picked ink, a plain one paints nothing there. `check_size` and `check_gap`
-/// each move the label by their own delta, and `check_width` is the tick's stroke.
+/// Every row keeps the check gutter left of its label; a checked row ticks it in its label's ink
+/// at the theme's points scaled by `check_size`, a picked row in the picked ink, a plain one
+/// paints nothing. `check_size` and `check_gap` each move the label by their own delta, and
+/// `check_width` is the tick's stroke.
 #[test]
 fn checked_and_picked_rows_tick_the_gutter_every_row_keeps() {
     use crate::shape::geometry::stroke_geometry::StrokeGeometry;

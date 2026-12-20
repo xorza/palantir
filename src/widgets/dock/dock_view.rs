@@ -83,7 +83,6 @@ pub struct DockView<'a, T, M = Applying<'a, T>> {
     /// The id the scan reads, which `show` holds the recorded id to.
     dock: WidgetId,
     widget: Widget,
-    /// The tree and who applies what the view decides.
     mode: M,
     /// The tab type, which `mode` holds; named here so the default mode can name it.
     tab: PhantomData<fn(T)>,
@@ -112,9 +111,8 @@ pub struct Emitting<'a, T> {
 const DEFAULT_EDGE_FRACTION: f32 = 0.25;
 
 impl<'a, T: DockTab> DockView<'a, T, Applying<'a, T>> {
-    /// A view over `state` under the id `dock` that applies every operation it decides to
-    /// `state`: it scans, applies, records and applies again in its `show`, over a buffer it
-    /// keeps between frames. `dock` is the id every part's id derives from.
+    /// A view over `state` under the id `dock` that applies every operation it decides to `state`,
+    /// over a buffer it keeps between frames. `dock` is the id every part's id derives from.
     pub fn new(dock: WidgetId, state: &'a mut DockState<T>) -> Self {
         Self::with_mode(dock, Applying(state))
     }
@@ -254,7 +252,8 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
         response
     }
 
-    /// Navigation-phase scan: focus follows a press into a pane, then chip responses (close beats activation, then drag arming), then the drag lifecycle.
+    /// Navigation-phase scan: focus follows a press into a pane, then chip responses (close beats
+    /// activation, then drag arming), then the drag lifecycle.
     ///
     /// **Run before [`Self::show`], and apply what it emits.**
     pub fn scan(
@@ -332,7 +331,8 @@ impl<'a, T, M> DockView<'a, T, M> {
             menu_style: None,
         }
     }
-    /// Floor either pane's extent on the split axis at `px`, a *length*, while a divider is dragged. Default `0.0`.
+    /// Floor either pane's extent on the split axis at `px`, a *length*, while a divider is
+    /// dragged. Default `0.0`.
     ///
     /// # Panics
     ///
@@ -392,12 +392,10 @@ impl<'a, T, M> DockView<'a, T, M> {
     }
 }
 
-/// The tab a drag carries, if one is under way.
 fn carried<T: DockTab>(ui: &Ui, dock: WidgetId) -> Option<T> {
     ui.state::<TabDrag<T>>(dock).map(|drag| drag.tab)
 }
 
-/// End the drag and forget its drop.
 fn end_drag<T: DockTab>(ui: &mut Ui, dock: WidgetId) {
     ui.remove_state::<TabDrag<T>>(dock);
 }
@@ -447,8 +445,7 @@ impl<T, M> Configure for DockView<'_, T, M> {
     }
 }
 
-/// Scratch an applying [`DockView`] keeps between frames, so it allocates once rather than per
-/// frame.
+/// Scratch an applying [`DockView`] keeps between frames, so it allocates once.
 #[derive(Debug)]
 struct DockOpBuf<T> {
     operations: Vec<DockOperation<T>>,
@@ -470,7 +467,6 @@ struct TabMenuTarget<T> {
 }
 
 impl<T: DockTab> TabMenuTarget<T> {
-    /// The chip the menu opened from, which keys its open state.
     fn chip(&self, dock: WidgetId) -> WidgetId {
         TabStrip::chip_id(self.group.strip_id(dock), TabKey::of(self.tab))
     }
@@ -480,7 +476,6 @@ impl<T: DockTab> TabMenuTarget<T> {
 #[derive(Clone, Copy, Debug)]
 struct SplitRules {
     allowed: AllowedSplits,
-    /// Reach of the split wedges in from each edge.
     edge_fraction: f32,
 }
 
@@ -582,7 +577,8 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                 });
             hit.unscanned
         });
-        // The scan sees only chip and close-button ids; keyboard moves and popup entries have none, so they land a frame later.
+        // The scan sees only chip and close-button ids; keyboard moves and popup entries have none,
+        // so they land a frame later.
         if let Some(slot) = activated
             && let Some(&tab) = group.tabs.get(slot)
         {
@@ -643,7 +639,8 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
         }
     }
 
-    /// The drag's tooltip-layer feedback: a wash over the drop region and a ghost chip; a strip drop's caret is the strip's own. Both sense nothing, so hit-testing is unaffected.
+    /// The drag's tooltip-layer feedback: a wash over the drop region and a ghost chip; a strip
+    /// drop's caret is the strip's own. Both sense nothing, so hit-testing is unaffected.
     fn drag_feedback(&mut self, ui: &mut Ui, tab: T) {
         let dock = self.dock;
         if let Some(DropTarget::Region { wash: r, .. }) = self.drop {

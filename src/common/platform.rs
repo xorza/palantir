@@ -17,8 +17,8 @@ pub enum Platform {
 /// Each input convention that differs between platforms, named for what it does, so a caller
 /// reads why it branches.
 impl Platform {
-    /// Whether Super (Cmd) is the command modifier, which a host reports as `Modifiers::CTRL`, leaving
-    /// Control a key of its own: macOS.
+    /// Whether Super (Cmd) is the command modifier, which a host reports as `Modifiers::CTRL`,
+    /// leaving Control a key of its own: macOS.
     pub(crate) const fn commands_with_super(self) -> bool {
         matches!(self, Self::Mac)
     }

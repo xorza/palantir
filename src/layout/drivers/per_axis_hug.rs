@@ -8,13 +8,11 @@ use crate::scene::tree::Tree;
 use crate::scene::tree::node_id::NodeId;
 use glam::Vec2;
 
-/// Measure the children of a per-axis-hug panel (ZStack / Canvas) and return the
-/// extent that covers them. `offset` is where the panel places a child (zero for
-/// a ZStack, the declared position for a Canvas). Every axis offers the child the
-/// room left past the offset (what `arrange` will hand it, or on a Hug axis the
-/// most the panel can grow to), since offering more makes a wrapping child report
-/// a height for a width it won't get. A bounded axis reports the child's own
-/// extent; a Hug axis folds the offset back in.
+/// Measure the children of a per-axis-hug panel (ZStack / Canvas) and return the extent that
+/// covers them. `offset` is where the panel places a child (zero for a ZStack, the declared
+/// position for a Canvas). Each child is offered the room left past its offset, since offering
+/// more makes a wrapping child report a height for a width it won't get. A bounded axis reports
+/// the child's own extent; a Hug axis folds the offset back in.
 pub(super) fn measure(
     pass: &mut LayoutPass<'_>,
     node: NodeId,
@@ -28,8 +26,8 @@ pub(super) fn measure(
     let mut max = ContentMeasure::ZERO;
     for c in tree.active_children(node) {
         let at = offset(tree, c);
-        // A hug axis grows to cover where the child was put; a bounded one reports the
-        // child's extent alone. The floor follows the extent.
+        // A hug axis grows to cover where the child was put; a bounded one reports the child's
+        // extent alone. The floor follows the extent.
         let child = pass.measure(c, inner_avail.room_past(at));
         let covered = |d: Size| Size::new(at.x + d.w, at.y + d.h).select(hug, d);
         max = ContentMeasure {

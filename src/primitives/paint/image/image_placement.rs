@@ -7,25 +7,22 @@ use crate::primitives::math::nan::NanCheck;
 use glam::Vec2;
 
 /// How an image lies in its paint rect: fit by its intrinsic size, as CSS `object-fit`, or tiled
-/// across it, as CSS `background-repeat` and Flutter's `ImageRepeat` sit beside the fit.
-/// [`ImagePaint::fit`](crate::ImagePaint::fit) and
-/// [`ImagePaint::tile`](crate::ImagePaint::tile) set it.
+/// across it, as CSS `background-repeat` and Flutter's `ImageRepeat` sit beside the fit. Set by
+/// [`ImagePaint::fit`](crate::ImagePaint::fit) and [`ImagePaint::tile`](crate::ImagePaint::tile).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ImagePlacement {
     /// Fit by its intrinsic size; [`Fit::Natural`] centers it, as `object-fit: none` does.
     Fit(Fit),
     /// Repeat across the paint rect. The UV is taken raw from `offset` and `scale` (intrinsic size
-    /// ignored) and wrapped with `fract()` in the shader: `scale` is the repeat count
-    /// (`uv_size`), `offset` the scroll phase (`uv_min`).
+    /// ignored) and wrapped with `fract()` in the shader: `scale` is the repeat count (`uv_size`),
+    /// `offset` the scroll phase (`uv_min`).
     Tile { offset: Vec2, scale: Vec2 },
 }
 
 impl ImagePlacement {
-    /// Stretched to the rect, as an image paints by default.
     pub(crate) const FILL: Self = Self::Fit(Fit::Fill);
 }
 
-/// Where a fitted image paints, and which part of the texture shows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct FitRect {
     pub(crate) rect: Rect,
@@ -44,9 +41,9 @@ impl FitRect {
 }
 
 impl ImagePlacement {
-    /// Place an image of `intrinsic` logical px in `base`. The one resolver: the encoder draws
-    /// with it and the cascade bounds damage by its `rect`. `Cover` crops by UV, as an image has
-    /// texels to drop, where a shape's overflows.
+    /// Place an image of `intrinsic` logical px in `base`. The one resolver: the encoder draws with
+    /// it and the cascade bounds damage by its `rect`. `Cover` crops by UV, as an image has texels
+    /// to drop, where a shape's overflows.
     ///
     /// An empty `intrinsic` or `base` paints `base` at full UV.
     pub(crate) const fn resolve(self, base: Rect, intrinsic: Size) -> FitRect {
@@ -83,7 +80,6 @@ impl ImagePlacement {
     }
 }
 
-/// A box of `size` centered inside `base`.
 const fn centered_in(base: Rect, size: Size) -> Rect {
     Rect {
         min: Vec2::new(

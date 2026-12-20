@@ -10,7 +10,6 @@ use std::fmt::Write;
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Arm {
     pub(super) label: String,
-    /// What each frame of the cycle repaints.
     pub(super) frames: Vec<Decision>,
 }
 
@@ -18,7 +17,6 @@ pub(super) struct Arm {
 #[derive(Debug)]
 pub(super) struct Arms {
     pub(super) arms: Vec<Arm>,
-    /// The arm of each policy of the grid, in the grid's order.
     pub(super) of_policy: Vec<usize>,
 }
 

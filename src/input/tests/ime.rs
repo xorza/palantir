@@ -1,4 +1,5 @@
-//! IME text: commits typed in place among key presses, split between characters, and the preedit a focused widget reads.
+//! IME text: commits typed in place among key presses, split between characters, and the preedit a
+//! focused widget reads.
 
 use crate::common::span::Span;
 use crate::host::harness::Harness;
@@ -39,7 +40,8 @@ fn record(ui: &mut Ui, buf: &mut String) {
     TextEdit::new(buf).id(field()).show(ui);
 }
 
-/// While IME is on, typing arrives as commits, so a commit, Backspace and commit in one frame apply in that order: `a`, erased, then `b`.
+/// While IME is on, typing arrives as commits, so a commit, Backspace and commit in one frame apply
+/// in that order: `a`, erased, then `b`.
 #[test]
 fn commits_and_keys_type_in_arrival_order() {
     let FocusedField { mut h, mut buf } = focused_field();
@@ -50,7 +52,9 @@ fn commits_and_keys_type_in_arrival_order() {
     assert_eq!(buf, "b");
 }
 
-/// A commit longer than one press holds splits between characters (3 bytes each, four to a 14-byte press) and arrives whole, control characters dropped and held modifiers ignored: Ctrl held while an input method commits `z` types `z`.
+/// A commit longer than one press holds splits between characters (3 bytes each, four to a 14-byte
+/// press) and arrives whole, control characters dropped and held modifiers ignored: Ctrl held while
+/// an input method commits `z` types `z`.
 #[test]
 fn a_commit_splits_between_characters_and_types_whole() {
     let FocusedField { mut h, mut buf } = focused_field();
@@ -66,12 +70,13 @@ fn a_commit_splits_between_characters_and_types_whole() {
         record(ui, &mut buf);
         pieces
     });
-    // 11 three-byte characters and `z`: 4 + 4 + 3 characters, the third piece taking `z` (9 + 1 bytes).
+    // 11 three-byte characters and `z`: 4 + 4 + 3 characters, the third piece taking `z`.
     assert_eq!(pieces, ["日本語の", "文章を入", "力するz"]);
     assert_eq!(buf, format!("{text}z"));
 }
 
-/// The preedit belongs to the focused widget: read as the last event left it, its cursor a byte range, gone once committed or when focus is lost, and for good once focus settles elsewhere.
+/// The preedit belongs to the focused widget: read as the last event left it, its cursor a byte
+/// range, gone once committed or when focus is lost, and for good once focus settles elsewhere.
 #[test]
 fn the_preedit_is_a_level_for_the_focused_widget() {
     let FocusedField { mut h, mut buf } = focused_field();
@@ -110,7 +115,8 @@ fn the_preedit_is_a_level_for_the_focused_widget() {
     assert_eq!(h.ui().ime_preedit(), None, "focus that left retired it");
 }
 
-/// A commit behind a held key waits with it, keeping its text (the queue copied it, the host's string being gone), and types after the key.
+/// A commit behind a held key waits with it, keeping its text (the queue copied it, the host's
+/// string being gone), and types after the key.
 #[test]
 fn a_held_commit_keeps_its_text() {
     let FocusedField { mut h, mut buf } = focused_field();

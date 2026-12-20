@@ -37,7 +37,6 @@ pub(crate) mod internals {
     use crate::gpu::pipeline::raster_pipeline::RasterPipeline;
     use crate::gpu::resource::shader_body::ShaderBody;
 
-    /// Every shader body the backend compiles, which the shader tests walk.
     pub(crate) const SHADERS: [ShaderBody; 7] = [
         QuadPipeline::SHADER,
         MeshPipeline::SHADER,

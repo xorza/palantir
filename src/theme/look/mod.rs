@@ -1,12 +1,11 @@
 //! The per-state look a themed widget paints with:
 //!
 //! - [`WidgetLook`]: one state, as authored in a theme file.
-//! - [`stateful_look::StatefulLook`]: the four-state pack a theme bundle stores,
-//!   with [`engagement::Engagement`] naming the state that wears `active`.
-//! - [`animated_look::AnimatedLook`]: one state with text overrides folded onto
-//!   the ambient style, which `Ui::animate` interpolates.
-//! - [`look_plan::LookPlan`]: that target plus box defaults, owned so the theme
-//!   borrow can end.
+//! - [`stateful_look::StatefulLook`]: the four-state pack a theme bundle stores, with
+//!   [`engagement::Engagement`] naming the state that wears `active`.
+//! - [`animated_look::AnimatedLook`]: one state with text overrides folded onto the ambient
+//!   style, which `Ui::animate` interpolates.
+//! - [`look_plan::LookPlan`]: that target plus box defaults, owned so the theme borrow can end.
 //!
 //! [`theme_slot::ThemeSlot`] names a bundle's pick and defaults once.
 
@@ -24,11 +23,9 @@ use crate::theme::look::animated_look::AnimatedLook;
 use crate::theme::text_style::TextStyle;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 
-/// Paint settings for one widget state, four to a
-/// [`StatefulLook`](stateful_look::StatefulLook); the engaged state is `active`
-/// on all (pressed for Button, focused for TextEdit). `text` overrides
-/// [`crate::Theme::text`] axis by axis. [`Self::to_animated`] folds them into
-/// the [`AnimatedLook`] target `Ui::animate` interpolates toward.
+/// Paint settings for one widget state, four to a [`StatefulLook`](stateful_look::StatefulLook);
+/// the engaged state is `active` on all (pressed for Button, focused for TextEdit). `text`
+/// overrides [`crate::Theme::text`] axis by axis.
 #[derive(
     Clone,
     Debug,
@@ -43,7 +40,8 @@ use crate::theme::text_style_overrides::TextStyleOverrides;
 pub struct WidgetLook {
     /// Fill, stroke, corners and shadow.
     pub chrome: Chrome,
-    /// Text axes this look sets over [`Theme::text`](crate::Theme); [`TextStyleOverrides::NONE`] inherits all.
+    /// Text axes this look sets over [`Theme::text`](crate::Theme); [`TextStyleOverrides::NONE`]
+    /// inherits all.
     #[serde(default, skip_serializing_if = "TextStyleOverrides::is_empty")]
     pub text: TextStyleOverrides,
 }
@@ -56,8 +54,7 @@ impl From<Chrome> for WidgetLook {
 }
 
 impl WidgetLook {
-    /// A look of `chrome` that inherits every text axis from
-    /// [`Theme::text`](crate::Theme).
+    /// A look of `chrome` that inherits every text axis from [`Theme::text`](crate::Theme).
     pub const fn new(chrome: Chrome) -> Self {
         Self {
             chrome,
@@ -72,10 +69,9 @@ impl WidgetLook {
         self
     }
 
-    /// Resolves the look into the target `Ui::animate` interpolates toward,
-    /// folding overrides onto `ambient_text` first so a color-only look
-    /// cross-fades against the ambient color. Separate from `Ui::animate`
-    /// because the `ui.theme` borrow must end before `ui` is reborrowed.
+    /// Resolves the look into the target `Ui::animate` interpolates toward, folding overrides onto
+    /// `ambient_text` first so a color-only look cross-fades against the ambient color. Separate
+    /// from `Ui::animate` because the `ui.theme` borrow must end before `ui` is reborrowed.
     #[inline(always)]
     pub fn to_animated(&self, ambient_text: TextStyle) -> AnimatedLook {
         AnimatedLook {

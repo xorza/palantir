@@ -3,25 +3,23 @@
 use crate::gpu::error::DeviceRequirementsError;
 
 /// Size of the immediate (push-constant) region every shader declares in `prelude.wgsl`: the
-/// viewport `pipeline::viewport_push` pushes after every pipeline bind, which a compile-time
-/// assert there holds to this. A device granting fewer bytes cannot run Palantir.
+/// viewport `pipeline::viewport_push` pushes after every pipeline bind. A device granting fewer
+/// bytes cannot run Palantir.
 pub(crate) const IMMEDIATES_BYTES: u32 = 16;
 
-/// The features and limits to ask an adapter for so the returned device can run
-/// Palantir's pipelines.
+/// The features and limits to ask an adapter for so the returned device can run Palantir's
+/// pipelines.
 ///
-/// Published because an embedding application owns its device and Palantir's
-/// needs are one contributor to its request. [`negotiate`](Self::negotiate)
-/// returns what to fold into a `DeviceDescriptor`; every shipped host uses it,
-/// so the requirement is stated once.
+/// Published because an embedding application owns its device and Palantir's needs are one
+/// contributor to its request. [`negotiate`](Self::negotiate) returns what to fold into a
+/// `DeviceDescriptor`; every shipped host uses it.
 #[derive(Clone, Debug)]
 pub struct DeviceRequirements {
-    /// Palantir's own, required and preferred, plus the optional ones the adapter has.
-    /// Union with the caller's before requesting.
+    /// Palantir's own, required and preferred, plus the optional ones the adapter has. Union with
+    /// the caller's before requesting.
     pub features: wgpu::Features,
-    /// Resolved against the adapter, so requestable as they stand. Only what
-    /// Palantir's pipelines consume; a caller drawing its own work raises them with
-    /// `or_better_values_from`.
+    /// Resolved against the adapter, so requestable as they stand. Only what Palantir's pipelines
+    /// consume; a caller drawing its own work raises them with `or_better_values_from`.
     pub limits: wgpu::Limits,
 }
 
@@ -30,39 +28,33 @@ impl DeviceRequirements {
     /// dual-source blending, through which an app's effect weighs what is under it
     /// (`src·One + dst·Src1`), so one pipeline gives over, add, multiply and screen. Lavapipe,
     /// NVIDIA's and V3D's Vulkan drivers, Metal from MSL 1.2 and GL with
-    /// `ARB_blend_func_extended` all offer it (`.notes/research/2026-11-08-custom-shaders.md`).
+    /// `ARB_blend_func_extended` offer it (`.notes/research/2026-11-08-custom-shaders.md`).
     pub const REQUIRED_FEATURES: wgpu::Features =
         wgpu::Features::IMMEDIATES.union(wgpu::Features::DUAL_SOURCE_BLENDING);
 
-    /// Features Palantir takes where the adapter has them and does without elsewhere: rows packed
-    /// in a copy between a buffer and a texture, which spares the staging the 256-byte row pitch
-    /// pads a glyph's few bytes to (`CopyPitch`).
+    /// Features taken where the adapter has them: rows packed in a copy between a buffer and a
+    /// texture, which spares the staging the 256-byte row pitch (`CopyPitch`).
     pub(crate) const PREFERRED_FEATURES: wgpu::Features =
         wgpu::Features::UNRESTRICTED_BYTES_PER_ROW;
 
     /// Backend capabilities no configuration runs without: compute shaders, which Palantir's
-    /// compute pipelines and wgpu's own indirect-draw validation run, and which OpenGL ES 3.0
-    /// and a plain OpenGL 3.3 lack. An adapter whose backend lacks one opens no device that runs
-    /// Palantir. A driver can claim one its device then refuses, so a host's device request still
-    /// tries the next adapter when a device fails.
+    /// compute pipelines and wgpu's indirect-draw validation run, and which OpenGL ES 3.0 and a
+    /// plain OpenGL 3.3 lack. A driver can claim one its device then refuses, so a host's device
+    /// request still tries the next adapter when a device fails.
     pub const REQUIRED_DOWNLEVEL: wgpu::DownlevelFlags = wgpu::DownlevelFlags::COMPUTE_SHADERS;
 
-    /// The four features `collect_gpu_stats` asks for, as the one set that
-    /// instruments the GPU timeline.
-    ///
-    /// Each degrades on its own: [`Self::negotiate`] intersects them with the
-    /// adapter, and `WgpuBackend::new` tests each bit the device granted
-    /// (`Device::features`) to decide how much attribution to offer, so a bit
-    /// no caller asked for reads as absent.
+    /// The four features `collect_gpu_stats` asks for, the one set that instruments the GPU
+    /// timeline. Each degrades on its own: [`Self::negotiate`] intersects them with the adapter,
+    /// and `WgpuBackend::new` tests each granted bit to decide how much attribution to offer.
     pub const GPU_STATS_FEATURES: wgpu::Features = wgpu::Features::TIMESTAMP_QUERY
         .union(wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES)
         .union(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS)
         .union(wgpu::Features::PIPELINE_STATISTICS_QUERY);
 
     /// What to request from `adapter`, given `optional` features the caller would take if
-    /// available. Optional features, and those Palantir prefers, are intersected with the
-    /// adapter's, so each degrades alone; those in [`REQUIRED_FEATURES`](Self::REQUIRED_FEATURES)
-    /// are mandatory and their absence is an error.
+    /// available. Optional and preferred features are intersected with the adapter's, so each
+    /// degrades alone; those in [`REQUIRED_FEATURES`](Self::REQUIRED_FEATURES) are mandatory and
+    /// their absence is an error.
     pub fn negotiate(
         adapter: &wgpu::Adapter,
         optional: wgpu::Features,
@@ -71,8 +63,9 @@ impl DeviceRequirements {
         Self::against(adapter.features(), &adapter.limits(), optional)
     }
 
-    /// Whether a backend with `available` capabilities runs Palantir ([`Self::REQUIRED_DOWNLEVEL`]).
-    /// Apart from [`Self::against`], as a device made elsewhere reports no capabilities.
+    /// Whether a backend with `available` capabilities runs Palantir
+    /// ([`Self::REQUIRED_DOWNLEVEL`]). Apart from [`Self::against`], as a device made elsewhere
+    /// reports no capabilities.
     pub(crate) const fn downlevel_against(
         available: wgpu::DownlevelFlags,
     ) -> Result<(), DeviceRequirementsError> {
@@ -84,10 +77,9 @@ impl DeviceRequirements {
         }
     }
 
-    /// The negotiation itself, against a capability pair rather than an adapter,
-    /// so it is answerable without a GPU, and the one statement of what Palantir needs:
-    /// its mandatory features, then every limit its pipelines consume, the immediate-region
-    /// bytes the viewport rides in among them.
+    /// The negotiation against a capability pair rather than an adapter, so it is answerable
+    /// without a GPU: the one statement of what Palantir needs, its mandatory features and every
+    /// limit its pipelines consume.
     pub(crate) fn against(
         available: wgpu::Features,
         ceiling: &wgpu::Limits,
@@ -98,14 +90,12 @@ impl DeviceRequirements {
             return Err(DeviceRequirementsError::Features { missing });
         }
 
-        // The GLES-3 baseline rather than `Limits::default()`, which demands 16
-        // inter-stage variables where `curve_pipeline/shader.wgsl`, the busiest shader,
-        // declares 10; a Raspberry Pi's V3D reports 15. The pipelines clear the rest of
-        // the baseline with room to spare.
+        // The GLES-3 baseline rather than `Limits::default()`, which demands 16 inter-stage
+        // variables where `curve_pipeline/shader.wgsl`, the busiest shader, declares 10; a
+        // Raspberry Pi's V3D reports 15.
         //
-        // Resolution comes from the adapter: the swapchain, `GpuView` targets and
-        // atlases are capped by `max_texture_dimension_2d`, and the baseline's 2048
-        // would cap the window.
+        // Resolution comes from the adapter: the swapchain, `GpuView` targets and atlases are
+        // capped by `max_texture_dimension_2d`, and the baseline's 2048 would cap the window.
         let limits = wgpu::Limits {
             max_immediate_size: IMMEDIATES_BYTES,
             ..wgpu::Limits::downlevel_defaults().using_resolution(ceiling.clone())
@@ -129,9 +119,8 @@ impl DeviceRequirements {
         })
     }
 
-    /// Whether a device already in hand can run Palantir, for hosts built on a
-    /// caller-supplied device: the negotiation against what the device was made with, so a
-    /// device requested with lower limits than Palantir's pipelines consume fails here, not in
+    /// Whether a device already in hand can run Palantir, for hosts built on a caller-supplied
+    /// device: a device requested with lower limits than the pipelines consume fails here, not in
     /// wgpu's validation of the first pipeline.
     pub(crate) fn met_by(device: &wgpu::Device) -> Result<(), DeviceRequirementsError> {
         Self::against(device.features(), &device.limits(), wgpu::Features::empty()).map(drop)
@@ -155,14 +144,12 @@ mod tests {
         let available = DeviceRequirements::REQUIRED_FEATURES | Features::TIMESTAMP_QUERY;
         let optional = Features::TIMESTAMP_QUERY | Features::PIPELINE_STATISTICS_QUERY;
 
-        // Only the optional features the adapter has come along.
         let requirements = DeviceRequirements::against(available, &ceiling, optional).unwrap();
         assert_eq!(
             requirements.features,
             DeviceRequirements::REQUIRED_FEATURES | Features::TIMESTAMP_QUERY
         );
         assert_eq!(requirements.limits.max_immediate_size, IMMEDIATES_BYTES);
-        // A preferred feature comes along where the adapter has it, asked for or not.
         let packing = DeviceRequirements::against(
             available | Features::UNRESTRICTED_BYTES_PER_ROW,
             &ceiling,
@@ -228,8 +215,7 @@ mod tests {
 
     /// A device made with WebGL2's limits has the features but no storage buffers, where the
     /// backdrop composite binds two: the negotiation refuses it by the first limit the sweep
-    /// misses, the GLES-3 baseline's 4 dynamic storage buffers, so a host built on such a device
-    /// fails before wgpu validates a pipeline.
+    /// misses, the GLES-3 baseline's 4 dynamic storage buffers.
     #[test]
     fn a_device_under_the_pipelines_limits_is_refused() {
         let ceiling = Limits {
@@ -284,7 +270,7 @@ mod tests {
     }
 
     /// A backend runs Palantir only with compute shaders: one without them is refused, naming
-    /// what it lacks, and one with them and more passes.
+    /// what it lacks, and one with them passes.
     #[test]
     fn a_backend_without_compute_shaders_is_refused() {
         use wgpu::DownlevelFlags;

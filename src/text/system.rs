@@ -1,25 +1,23 @@
-//! Per-window text coordinator: `(WidgetId, ordinal)` reuse slots and
-//! width-bounded fit resolution over the shared [`TextShaper`].
+//! Per-window text coordinator: `(WidgetId, ordinal)` reuse slots and width-bounded fit
+//! resolution over the shared [`TextShaper`].
 //!
-//! [`TextSystem::root`] answers "what does this run want" ([`TextRoot`], from
-//! which `TextWrap`'s min/max-content demands follow); [`TextSystem::measure`]
-//! answers "how big is it here" ([`RunMeasure`] holding a [`ShapedText`]).
-//! Neither carries the other's fields, so a bounded resolve can't pass for a
-//! wrapping floor it never scanned for.
+//! [`TextSystem::root`] answers "what does this run want" ([`TextRoot`], from which `TextWrap`'s
+//! min/max-content demands follow); [`TextSystem::measure`] answers "how big is it here"
+//! ([`RunMeasure`] holding a [`ShapedText`]). Neither carries the other's fields, so a bounded
+//! resolve can't pass for a wrapping floor it never scanned for.
 //!
-//! The slots are a measurement cache in front of the shaper's content-keyed one, with two
-//! roles. A row answers its run's root and its last bounded extent without the shaper, also
-//! once the shaped buffer behind them is evicted, which is why it holds its own copy of the
-//! text to verify a request against. And it holds the last bounded key its run answered, the
-//! only record of which buffer to [demote](TextShaper::supersede) when the row stops answering
-//! through it. Supersession makes the shaped-buffer cache's probation window reachable
-//! (`PROBATION_KEEP_FRAMES`) and so bounds a resize drag.
+//! The slots are a measurement cache in front of the shaper's content-keyed one. A row answers
+//! its run's root and last bounded extent without the shaper, even once the shaped buffer is
+//! evicted, which is why it holds its own copy of the text to verify a request against. It also
+//! holds the last bounded key its run answered, the only record of which buffer to
+//! [demote](TextShaper::supersede) when the row stops answering through it; supersession makes
+//! the shaped-buffer cache's probation window reachable (`PROBATION_KEEP_FRAMES`) and so bounds
+//! a resize drag.
 //!
 //! A row is verified once per layout run ([`TextSystem::begin_run`]): a run asks each slot for
 //! one text, its intrinsic query first and its measure after, so the second ask compares the key
-//! alone. In steady state rows go unconsulted (the layout measure cache skips whole subtrees);
-//! the `text_shape/reuse_layer/*` bench (`src/text/bench.rs`) replays runs every frame, so read
-//! it as an upper bound.
+//! alone. In steady state rows go unconsulted (the layout measure cache skips whole subtrees),
+//! so the `text_shape/reuse_layer/*` bench (`src/text/bench.rs`) is an upper bound.
 
 use crate::primitives::layout::offer;
 
@@ -34,41 +32,36 @@ use crate::text::shaper::TextShaper;
 use crate::text::wrap::{TextWrap, WrapCommit, WrapFloor};
 use rustc_hash::FxHashMap;
 
-/// Both entry points take the run's unbounded request and derive every bounded key
-/// from it; a pre-bounded one would key a row off the wrong identity, so it is
-/// asserted. Empty text never reaches these slots ([`TextShapeRequest`] can't hold it).
+/// Both entry points take the run's unbounded request and derive every bounded key from it; a
+/// pre-bounded one would key a row off the wrong identity, so it is asserted.
 const UNBOUND_REQUEST: &str = "TextSystem entry points take an unbounded request";
 
-/// Per-window text coordinator. Reuse slots belong to the window; shaped buffers
-/// and the font system are shared through [`TextShaper`].
+/// Per-window text coordinator; shaped buffers and the font system are shared through
+/// [`TextShaper`].
 #[derive(Debug)]
 pub(crate) struct TextSystem {
     shaper: TextShaper,
     /// One widget's rows always hold ordinals `0..k` (created in record order, removed
     /// only as a suffix or whole), so probing from 0 to the first miss finds them.
     entries: FxHashMap<TextRunSlot, TextReuseEntry>,
-    /// Whether this window's shaper mints shaped buffers; false only under mono.
     shapes_buffers: bool,
     font_epoch: u32,
-    /// The layout run now going, which a row verified in it is stamped with
-    /// ([`TextReuseEntry::verified_in`]). Counts runs from 1, so a row stamped 0 is verified in
-    /// none; a `u64` that a run a microsecond would take half a million years to wrap.
+    /// The layout run now going, stamped on rows verified in it
+    /// ([`TextReuseEntry::verified_in`]). Counts from 1, so a row stamped 0 is verified in none;
+    /// a `u64` takes half a million years to wrap at a run a microsecond.
     run: u64,
 }
 
-/// How a run binds to the width layout offers it: what [`TextSystem::measure`] reads
-/// beyond the run itself.
+/// How a run binds to the width layout offers it, read by [`TextSystem::measure`].
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RunBinding {
     pub(crate) wrap: TextWrap,
     pub(crate) halign: HAlign,
-    /// The offered width, finite, or `None` for unbounded.
     pub(crate) available_width: Option<f32>,
 }
 
 /// Per-window reuse-slot address of one text run. A hint, not an identity:
-/// [`TextSystem::measure`] validates the stored key, so a stale slot costs one
-/// refresh.
+/// [`TextSystem::measure`] validates the stored key, so a stale slot costs one refresh.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct TextRunSlot {
     pub(crate) widget_id: WidgetId,
@@ -86,17 +79,15 @@ impl TextSystem {
         }
     }
 
-    /// Start a layout run: every row is verified against its text again on its first ask.
     pub(crate) const fn begin_run(&mut self) {
         self.run += 1;
     }
 
-    /// Drop every reuse row when the font database has moved, reporting whether it
-    /// did; the caller owes the layout measure cache the same. A font load changes a
-    /// row's answer without changing its key (see [`TextShaper::font_epoch`]), so
-    /// freshness checks would pass on a root measured in the wrong face. Pulled once
-    /// per layout run so `Ui::load_font` stays `&self`. Rows are dropped, not
-    /// [superseded](TextShaper::supersede): their buffers are gone.
+    /// Drops every reuse row when the font database has moved, reporting whether it did; the
+    /// caller owes the layout measure cache the same. A font load changes a row's answer without
+    /// changing its key (see [`TextShaper::font_epoch`]). Pulled once per layout run so
+    /// `Ui::load_font` stays `&self`. Rows are dropped, not
+    /// [superseded](TextShaper::supersede), as their buffers are gone.
     pub(crate) fn sync_fonts(&mut self) -> bool {
         let epoch = self.shaper.font_epoch();
         if self.font_epoch == epoch {
@@ -107,18 +98,17 @@ impl TextSystem {
         true
     }
 
-    /// Drop every row belonging to a widget that vanished.
+    /// Drops every row belonging to a widget that vanished.
     ///
-    /// Keyed on the widget alone, never a per-frame `hot` bit: the wrap slot is the
-    /// only record of which bounded key the row last answered, which [`Self::measure`]
-    /// needs to [`supersede`](TextShaper::supersede) it. Rows go cold constantly
-    /// (the measure cache skips steady subtrees), so a use-keyed sweep would leave
-    /// the first frame of a drag nothing to demote.
+    /// Keyed on the widget alone, never a per-frame `hot` bit: the wrap slot is the only record
+    /// of which bounded key the row last answered, which [`Self::measure`] needs to
+    /// [`supersede`](TextShaper::supersede) it. Rows go cold constantly (the measure cache skips
+    /// steady subtrees), so a use-keyed sweep would leave the first frame of a drag nothing to
+    /// demote.
     ///
-    /// Closes the `FramePlan::FullRecord` frame, the only kind with a `removed` set.
-    /// Does not advance the shared text clock (`FrameRuntime::tick_text_clock` does).
-    /// Probes per removed widget instead of walking the table, whose cost is the
-    /// session's peak and never shrinks.
+    /// Closes the `FramePlan::FullRecord` frame, the only kind with a `removed` set. Does not
+    /// advance the shared text clock (`FrameRuntime::tick_text_clock` does). Probes per removed
+    /// widget instead of walking the table, whose cost is the session's peak.
     pub(crate) fn end_frame(&mut self, removed: &WidgetIdSet) {
         #[expect(
             clippy::iter_over_hash_type,
@@ -129,11 +119,10 @@ impl TextSystem {
         }
     }
 
-    /// Drop the rows `widget_id` no longer records: ordinals `count` and up. Called
-    /// only by the pass that just measured the widget; one the measure cache
-    /// short-circuited keeps every row. Dropped, not [retired](TextReuseEntry::retire):
-    /// a list that shrank may grow back, and demoting its buffers would cost a reshape.
-    /// Supersession is for a slot that moved to another key.
+    /// Drops the rows `widget_id` no longer records: ordinals `count` and up. Called only by
+    /// the pass that just measured the widget; one the measure cache short-circuited keeps every
+    /// row. Dropped, not [retired](TextReuseEntry::retire): a list that shrank may grow back, and
+    /// demoting its buffers would cost a reshape.
     pub(crate) fn trim_rows(&mut self, widget_id: WidgetId, count: u16) {
         for ordinal in count..=u16::MAX {
             if self
@@ -162,10 +151,9 @@ impl TextSystem {
         Self::refresh(&mut self.entries, &self.shaper, row, self.run).root
     }
 
-    /// The run's extent at a committed width plus the key of the shaped buffer the
-    /// renderer replays. A width-bounded policy resolves its
-    /// [`LineFit`](crate::text::wrap::LineFit) against the reuse root and caches the
-    /// result; otherwise the root's shape stands in.
+    /// The run's extent at a committed width plus the key of the shaped buffer the renderer
+    /// replays. A width-bounded policy resolves its [`LineFit`](crate::text::wrap::LineFit)
+    /// against the reuse root and caches the result; otherwise the root's shape stands in.
     #[inline]
     pub(crate) fn measure(
         &mut self,
@@ -182,7 +170,6 @@ impl TextSystem {
         if let Some(width) = available_width {
             debug_assert!(width.is_finite());
         }
-        // Split the fields so the row stays borrowed across the shaping calls.
         let Self {
             shaper,
             entries,
@@ -286,9 +273,8 @@ impl TextSystem {
     }
 }
 
-/// Pair an extent with the buffer key the renderer resolves it through. The key
-/// is derived from the request so it can't drift; mono shapes no buffer, so it
-/// carries `None`.
+/// Pairs an extent with the buffer key the renderer resolves it through, derived from the
+/// request so it can't drift; mono shapes no buffer, so it carries `None`.
 #[inline]
 fn shaped(shapes_buffers: bool, key: TextShapeKey, extent: TextExtent) -> ShapedText {
     ShapedText {
@@ -297,10 +283,9 @@ fn shaped(shapes_buffers: bool, key: TextShapeKey, extent: TextExtent) -> Shaped
     }
 }
 
-/// The reuse row [`TextSystem::refresh`] brings up to date. `floor` is a freshness
-/// axis beyond the key: a row filled by a policy that skipped the floor scan would
-/// return a `None` floor, so the shaper is asked again (backfilling from the
-/// resident buffer, no reshape).
+/// The reuse row [`TextSystem::refresh`] brings up to date. `floor` is a freshness axis beyond
+/// the key: a row filled by a policy that skipped the floor scan would return a `None` floor, so
+/// the shaper is asked again (backfilling from the resident buffer, no reshape).
 #[derive(Clone, Copy, Debug)]
 struct ReuseRow<'a> {
     slot: TextRunSlot,
@@ -308,8 +293,7 @@ struct ReuseRow<'a> {
     floor: WrapFloor,
 }
 
-/// What [`TextSystem::measure`] answers: the run and the widths it answers the
-/// same under.
+/// What [`TextSystem::measure`] answers: the run and the widths it answers the same under.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RunMeasure {
     pub(crate) shaped: ShapedText,
@@ -322,25 +306,22 @@ pub(crate) struct RunMeasure {
 #[derive(Debug)]
 struct TextReuseEntry {
     key: TextShapeKey,
-    /// The text the row answers, which a request under the same key must match: a key carries a
-    /// hash of its text, and two texts can share one. Refilled in place, so a row allocates only
-    /// for a longer text than it held.
+    /// The text the row answers, which a request under the same key must match, as two texts can
+    /// share a hash. Refilled in place, so a row allocates only for a longer text than it held.
     text: String,
     root: TextRoot,
-    /// `None` until the row has answered a bounded width. An `Option`, not a reserved
-    /// bound: an "empty" bound re-attached via [`TextShapeKey::with_bound`] becomes the
-    /// row's root key, and `supersede` would demote the unbounded probe a drag re-reads
-    /// every frame.
+    /// `None` until the row has answered a bounded width. An `Option`, not a reserved bound: an
+    /// "empty" bound re-attached via [`TextShapeKey::with_bound`] becomes the row's root key, and
+    /// `supersede` would demote the unbounded probe a drag re-reads every frame.
     wrap: Option<WrapSlot>,
-    /// The layout run this row was last verified against its request's text in
-    /// ([`TextSystem::begin_run`]).
+    /// The layout run this row was last verified in ([`TextSystem::begin_run`]).
     verified_in: u64,
 }
 
 impl TextReuseEntry {
-    /// Give the bounded slot up, demoting its buffer. The one demotion path: that
-    /// buffer has no other reference, so every way a row stops answering through the
-    /// slot owes the same `supersede`, or it is stranded on the protected window.
+    /// Gives the bounded slot up, demoting its buffer. The one demotion path: that buffer has no
+    /// other reference, so every way a row stops answering through the slot owes the same
+    /// `supersede`, or it is stranded on the protected window.
     fn release_bound(&mut self, shaper: &TextShaper) {
         if let Some(slot) = self.wrap.take() {
             shaper.supersede(self.key.with_bound(slot.bound));
@@ -353,7 +334,6 @@ impl TextReuseEntry {
         shaper.supersede(self.key);
     }
 
-    /// Whether the row answers `request`: its key and its bytes.
     fn answers(&self, request: TextShapeRequest<'_>) -> bool {
         self.key == request.key && self.text == request.text
     }
@@ -375,13 +355,11 @@ pub(crate) mod internals {
     use crate::text::wrap::TextWrap;
 
     impl TextSystem {
-        /// A system over the mono-fallback shaper. Named, not `Default`, because mono is
-        /// a choice.
+        /// Over the mono-fallback shaper; named, not `Default`, because mono is a choice.
         pub(crate) fn mono() -> Self {
             Self::new(TextShaper::test_mono())
         }
 
-        /// A system over the real cosmic shaper, twin of [`Self::mono`].
         pub(crate) fn cosmic() -> Self {
             Self::new(TextShaper::new())
         }

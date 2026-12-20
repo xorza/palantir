@@ -56,8 +56,7 @@ fn caret_blinks_on_and_off_while_focused() {
     let mut h = Harness::mono(NARROW);
     let mut buf = String::new();
 
-    // Frame 1: record the editor unfocused. The editor's node is the same on
-    // each frame; a paint-only frame records none.
+    // The editor's node is the same on each frame; a paint-only frame records none.
     let leaf = h
         .at(Duration::from_secs_f32(0.0))
         .frame_value(|ui| body(ui, &mut buf));
@@ -66,8 +65,7 @@ fn caret_blinks_on_and_off_while_focused() {
         "unfocused editor paints no caret",
     );
 
-    // Click focuses; caret at byte 0. A fresh frame at t=0 drains the click:
-    // last_caret_change = 0, phase 0, visible.
+    // Click focuses; caret at byte 0. A fresh frame at t=0 drains the click: phase 0, visible.
     h.click(Vec2::new(20.0, 20.0));
     h.at(Duration::from_secs_f32(0.0)).frame(|ui| {
         body(ui, &mut buf);
@@ -77,7 +75,6 @@ fn caret_blinks_on_and_off_while_focused() {
         "freshly focused: caret visible"
     );
 
-    // Still inside the first half-period.
     h.at(Duration::from_secs_f32(0.3)).frame(|ui| {
         body(ui, &mut buf);
     });
@@ -86,7 +83,6 @@ fn caret_blinks_on_and_off_while_focused() {
         "first half of blink cycle: caret visible",
     );
 
-    // Crossed into the hidden half.
     h.at(Duration::from_secs_f32(0.7)).frame(|ui| {
         body(ui, &mut buf);
     });
@@ -95,7 +91,6 @@ fn caret_blinks_on_and_off_while_focused() {
         "second half of blink cycle: caret hidden",
     );
 
-    // One full period later: visible again.
     h.at(Duration::from_secs_f32(1.2)).frame(|ui| {
         body(ui, &mut buf);
     });
@@ -121,10 +116,9 @@ fn caret_blinks_on_and_off_while_focused() {
         "keystroke resets blink: caret immediately visible",
     );
 
-    // Long idle: blink stops scheduling and the caret stays visible so an
-    // unattended editor doesn't repaint at 2 Hz forever. t=100s is far past
-    // `BLINK_STOP_AFTER_IDLE` on an odd half-period, so parity says hidden and the
-    // settle overrides it.
+    // Long idle: blink stops scheduling and the caret stays visible, so an unattended editor
+    // doesn't repaint at 2 Hz forever. t=100s is past `BLINK_STOP_AFTER_IDLE` on an odd
+    // half-period, so parity says hidden and the settle overrides it.
     let report = h.at(Duration::from_secs_f32(100.0)).frame(|ui| {
         body(ui, &mut buf);
     });
@@ -173,10 +167,8 @@ fn caret_blinks_under_reduced_motion_and_power() {
     }
 }
 
-/// Caret motion alone resets the blink: `End` moves the caret, leaving text
-/// alone, so the reset rides on `caret_moved` with `edited` and `focus_gained`
-/// false. Separate from the sweep above because it moves that test's
-/// last-change timestamp.
+/// Caret motion alone resets the blink: `End` leaves the text alone, so the reset rides on
+/// `caret_moved` with `edited` and `focus_gained` false.
 #[test]
 fn caret_motion_alone_resets_blink() {
     fn body(ui: &mut Ui, buf: &mut String) -> NodeId {
@@ -240,13 +232,12 @@ fn caret_motion_alone_resets_blink() {
     );
 }
 
-/// Between quantum boundaries the caret anim must not add damage, or an
-/// unrelated 60 Hz wake would repaint the caret every frame. `DamageEngine`
-/// gates it on `entry.animation.next_wake(prev_now) <= now`.
+/// Between quantum boundaries the caret anim must not add damage, or an unrelated 60 Hz wake
+/// would repaint the caret every frame. `DamageEngine` gates it on
+/// `entry.animation.next_wake(prev_now) <= now`.
 #[test]
 fn caret_anim_does_not_damage_between_quantum_boundaries() {
-    // A single recording site keeps the Panel's auto-id stable, so structural
-    // damage stays empty unless something changed.
+    // A single recording site keeps the Panel's auto-id stable.
     fn record(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
             TextEdit::new(buf)
@@ -291,10 +282,9 @@ fn caret_anim_does_not_damage_between_quantum_boundaries() {
     );
 }
 
-/// Focusing at any wall-clock time must restart the blink even if caret,
-/// selection and text are unchanged; otherwise a focus past
-/// `BLINK_STOP_AFTER_IDLE` registers an anim already past its stop and the
-/// caret stays solid.
+/// Focusing at any wall-clock time must restart the blink even if caret, selection and text are
+/// unchanged; otherwise a focus past `BLINK_STOP_AFTER_IDLE` registers an anim already past its
+/// stop and the caret stays solid.
 #[test]
 fn focus_gain_resets_blink_even_without_caret_change() {
     fn body(ui: &mut Ui, buf: &mut String) {
@@ -328,8 +318,8 @@ fn focus_gain_resets_blink_even_without_caret_change() {
     );
 }
 
-/// A focused TextEdit keeps the host's repaint loop alive via the wake
-/// schedule; without it the blink freezes on the last phase.
+/// A focused TextEdit keeps the host's repaint loop alive via the wake schedule; without it the
+/// blink freezes on the last phase.
 #[test]
 fn focused_text_edit_schedules_blink_wake() {
     let mut h = Harness::mono(NARROW);

@@ -5,9 +5,10 @@ use crate::primitives::paint::color::color_coords::ColorCoords;
 use crate::primitives::paint::color::color_model::ColorModel;
 use tinyvec::ArrayVec;
 
-/// Recently committed colors, most recent first, seeded with a preset row so it keeps its length; the newest
-/// goes to the front and the oldest preset falls off. Seeded on first use, not at construction: picker state is
-/// taken out and put back every frame, so a default that built the presets would pay sixteen conversions a frame.
+/// Recently committed colors, most recent first, seeded with a preset row so it keeps its length;
+/// the newest goes to the front and the oldest preset falls off. Seeded on first use, not at
+/// construction: picker state is taken out and put back every frame, so a default that built the
+/// presets would pay sixteen conversions a frame.
 #[derive(Debug, Default)]
 pub(crate) struct History {
     colors: ArrayVec<[RgbaF32; Self::CAP]>,
@@ -21,7 +22,8 @@ impl History {
 
     const NEUTRALS: [f32; 4] = [0.0, 0.35, 0.7, 1.0];
 
-    /// The preset row, computed when a picker first opens its history (`ColorCoords::to_color` is not `const`).
+    /// The preset row, computed when a picker first opens its history (`ColorCoords::to_color` is
+    /// not `const`).
     fn presets() -> Self {
         let mut colors = ArrayVec::new();
         for step in 0..Self::HUES {

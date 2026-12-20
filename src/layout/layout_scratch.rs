@@ -62,7 +62,7 @@ pub(crate) struct LayoutScratch {
 }
 
 impl LayoutScratch {
-    /// Destructured so a new field cannot be left un-reset. The driver stacks reset themselves and are ignored by name.
+    /// Destructured so a new field cannot be left un-reset; the driver stacks reset themselves.
     pub(super) fn resize_for(&mut self, tree: &Tree) {
         let n = tree.records.len();
         let Self {
@@ -85,7 +85,9 @@ impl LayoutScratch {
         grid.track_state.reset_for(tree);
     }
 
-    /// Splat a cache hit's per-subtree columns (desired sizes, scroll content, text shapes, grid hug arrays) back into the live pools, and point each node's arrange at its snapshot row. Here, not on `LayoutEngine`, to keep borrows of `engine.cache` disjoint.
+    /// Splat a cache hit's per-subtree columns back into the live pools and point each node's
+    /// arrange at its snapshot row. Here, not on `LayoutEngine`, to keep borrows of `engine.cache`
+    /// disjoint.
     #[inline]
     pub(super) fn restore_after_cache_hit(
         &mut self,

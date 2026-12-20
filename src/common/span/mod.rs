@@ -1,13 +1,17 @@
-//! A `(start, len)` range into a flat arena in eight bytes; how every table points at a run of another.
+//! A `(start, len)` range into a flat arena in eight bytes; how every table points at a run of
+//! another.
 
 use crate::common::span::error::SpanRangeError;
 use std::ops::Range;
 
 pub(crate) mod error;
 
-/// `(start, len)` index range over a flat arena, 8 bytes because measure-cache snapshots and grid hug slots store many. Public as the cursor in [`ImePreedit`](crate::ImePreedit) and the byte range of an icon's SVG in its set's blob.
+/// `(start, len)` index range over a flat arena, 8 bytes because measure-cache snapshots and grid
+/// hug slots store many. Public as the cursor in [`ImePreedit`](crate::ImePreedit) and the byte
+/// range of an icon's SVG in its set's blob.
 ///
-/// Plain data: [`Span::new`] checks nothing. `TryFrom` takes a `Range<u32>` or a `Range<usize>`, and [`Span::range`] gives the `Range<usize>` that slices.
+/// Plain data: [`Span::new`] checks nothing. `TryFrom` takes a `Range<u32>` or a `Range<usize>`,
+/// and [`Span::range`] gives the `Range<usize>` that slices.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Span {
@@ -18,7 +22,9 @@ pub struct Span {
 }
 
 impl Span {
-    /// A span of `len` entries starting at `start`. `const` and public because the baked icon format is a flat blob with spans beside it, written by generated sets into a `const` (see [`IconDefinition::svg`](crate::IconDefinition::svg)).
+    /// A span of `len` entries starting at `start`. `const` and public because the baked icon
+    /// format is a flat blob with spans beside it, written by generated sets into a `const` (see
+    /// [`IconDefinition::svg`](crate::IconDefinition::svg)).
     #[inline]
     pub const fn new(start: u32, len: u32) -> Self {
         Self { start, len }

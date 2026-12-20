@@ -30,10 +30,9 @@ use crate::shape::record_store::RecordStore;
 use glam::{UVec2, Vec2};
 use std::f32::consts::FRAC_PI_2;
 
-/// A higher-kind stroke (a polyline, riding the curve tier) recorded between two
-/// text runs splits the batch where it covers the first run, and only there:
-/// strokes paint over text by kind order and an open batch emits at the end of a
-/// later group, so merged text would paint over its stroke.
+/// A higher-kind stroke (a polyline, riding the curve tier) recorded between two text runs splits
+/// the batch where it covers the first run, and only there: strokes paint over text by kind order
+/// and an open batch emits at the end of a later group, so merged text would paint over its stroke.
 #[test]
 fn compose_polyline_over_prior_text_splits_text_batch() {
     #[derive(Debug)]
@@ -78,9 +77,8 @@ fn compose_polyline_over_prior_text_splits_text_batch() {
     }
 }
 
-/// Polyline lowering: N points emit N−1 segment instances (user caps only on the
-/// true ends, neighbor points on the joint lanes) plus N−2 join instances,
-/// all in the curve stream.
+/// Polyline lowering: N points emit N−1 segment instances (user caps only on the true ends,
+/// neighbor points on the joint lanes) plus N−2 join instances, all in the curve stream.
 #[test]
 fn compose_polyline_emits_segments_and_join_chrome() {
     use crate::renderer::render_buffer::curve_caps::{CapEnds, CurveCaps};
@@ -194,8 +192,8 @@ fn a_join_between_colors_averages_them_premultiplied() {
     assert_eq!(joins, [half_red, half_red]);
 }
 
-/// Miter joins downgrade to bevel past MITER_LIMIT and keep miter on
-/// gentle bends (the SVG convention).
+/// Miter joins downgrade to bevel past MITER_LIMIT and keep miter on gentle bends (the SVG
+/// convention).
 #[test]
 fn compose_polyline_miter_downgrades_to_bevel_when_sharp() {
     use crate::renderer::render_buffer::curve_kind::CurveKind;
@@ -236,10 +234,9 @@ fn compose_polyline_miter_downgrades_to_bevel_when_sharp() {
     );
 }
 
-/// PerPoint colors land on the segment's color/color1 lanes (the GPU lerps along
-/// t); PerSegment paints each segment solid with the join at its neighbors'
-/// midpoint. Coincident points are skipped and their colors dropped, as in the CPU
-/// walker.
+/// PerPoint colors land on the segment's color/color1 lanes (the GPU lerps along t); PerSegment
+/// paints each segment solid with the join at its neighbors' midpoint. Coincident points are
+/// skipped and their colors dropped, as in the CPU walker.
 #[test]
 fn compose_polyline_color_modes_and_coincident_skip() {
     use crate::renderer::render_buffer::curve_kind::CurveKind;
@@ -419,9 +416,8 @@ fn compose_splits_curve_batches_across_scissor_groups() {
     );
 }
 
-/// A ramp curve's fill reaches every sub-instance whole: ramp tag, atlas row, and
-/// the stroke color in both color lanes. A solid curve carries the solid tag and
-/// the fallback row.
+/// A ramp curve's fill reaches every sub-instance whole: ramp tag, atlas row, and the stroke color
+/// in both color lanes. A solid curve carries the solid tag and the fallback row.
 #[test]
 fn compose_threads_curve_fill_kind_and_lut_row_into_instances() {
     use crate::primitives::paint::fill_kind::FillKind;
@@ -856,8 +852,8 @@ fn compose_spins_polyline_about_bbox_center() {
 }
 
 /// `PaintPayload::check` only debug-asserts a polyline's geometry, which is safe because a
-/// degenerate polyline slipping through in release emits nothing. This test holds that. It calls
-/// the sink directly, below the assert, as `PaintCapture::replay` does.
+/// degenerate polyline slipping through in release emits nothing. This test calls the sink
+/// directly, below the assert, as `PaintCapture::replay` does.
 #[test]
 fn degenerate_polyline_emits_nothing_rather_than_panicking() {
     for points_len in [0u32, 1] {

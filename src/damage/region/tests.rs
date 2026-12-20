@@ -123,7 +123,8 @@ fn add_cascade_absorbs_through_bridge() {
     assert_eq!(region.rects(), vec![Rect::new(0.0, 0.0, 110.0, 10.0)]);
 }
 
-/// At the cap, the ninth rect triggers the min-growth fallback, which must respect the cap. A slot the forced merge grows over stays its own while merging it wastes past the budget.
+/// At the cap, the ninth rect triggers the min-growth fallback, which must respect the cap. A slot
+/// the forced merge grows over stays its own while merging it wastes past the budget.
 #[test]
 fn min_growth_at_cap_holds_the_cap() {
     let mut region = Fold::new(0.0);
@@ -217,8 +218,8 @@ fn compact_cluster_of_four_merges_by_rows_at_default_budget() {
     assert_eq!(fold(8_000.0), vec![Rect::new(100.0, 100.0, 150.0, 150.0)]);
 }
 
-/// Four rects approximating the "popup tab" overlay, swept across the budget:
-/// all stay split at the default and 7 000 px²; 60 000 collapses them.
+/// Four rects approximating the "popup tab" overlay: all stay split at the default and 7 000 px²;
+/// 60 000 collapses them.
 #[test]
 fn screenshot_cluster_budget_sweep() {
     let rs = [

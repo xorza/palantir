@@ -30,7 +30,8 @@ pub(super) struct BodyPass {
     pub(super) main_clicked: bool,
 }
 
-/// A clickable `Main` panel with a popup over it; read inside the record pass, where one-frame edges are live.
+/// A clickable `Main` panel with a popup over it; read inside the record pass, where one-frame
+/// edges are live.
 pub(super) fn record_body(ui: &mut Ui, config: Option<ClickOutside>) -> BodyPass {
     let main_id = WidgetId::from_hash("main-bg");
     let mut dismissed = false;

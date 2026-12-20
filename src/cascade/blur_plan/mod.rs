@@ -11,16 +11,15 @@
 //!   (Marsden's identity for the B-spline), so the residual's taps are solved to the exact
 //!   remainder, cut at `ShadowGeometry::REACH_SIGMAS`; the whole stays within 0.31 % of a
 //!   Gaussian's peak. Refused: a half-resolution capture, whose box moves an impulse's mean with
-//!   its phase, so a blurred edge jumps as content scrolls a pixel (15.7 % of the peak at σ 2);
-//!   dual Kawase, whose strength steps by iteration count; a full-resolution Gaussian at every σ;
+//!   its phase (15.7 % of the peak at σ 2); dual Kawase, whose strength steps by iteration count;
 //!   bilinear upscaling, which shows the lattice.
 //! - **A residual reads by whole texel; a tent by bilinear fetch.** Residual taps are
 //!   `textureLoad`s with the weights in the shader. A tent inside its level is four bilinear
 //!   fetches at quarter phases, `[1 3 3 1] / 8` being half `[1 3] / 4` and half `[3 1] / 4` on
 //!   each axis, whose quarter weights the coarsest sub-texel precision Vulkan allows (1/16)
-//!   holds exactly; it took 59 % off a σ 48 blur on the Apple laptop, whose passes wait on texture reads.
-//!   A capture whose format does not filter loads all sixteen. Refused: linear-sampled pairs of
-//!   residual taps, whose split weight rounds to that precision.
+//!   holds exactly; it took 59 % off a σ 48 blur on the Apple laptop. A capture whose format does
+//!   not filter loads all sixteen. Refused: linear-sampled pairs of residual taps, whose split
+//!   weight rounds to that precision.
 //! - **The reach is the plan's exact support.** [`BlurPlan::reach`] sums every stage's support in
 //!   physical px, so a capture of any larger region gives a backdrop's pixels bit for bit. Refused:
 //!   3σ of the whole kernel.
@@ -36,16 +35,12 @@ use glam::UVec2;
 /// A backdrop blur's stages, each of whose variances is fixed, and the residual Gaussian that takes
 /// what they leave of σ², so the whole blur has variance σ² at every phase of its lattice.
 ///
-/// The capture holds the pixels behind a backdrop at full resolution, level 0. A `[1 3 3 1]` tent
-/// halves it while σ in the current level's texels exceeds [`Self::MAX_LEVEL_SIGMA`], the residual
-/// runs at the last level, and the composite reads that level through a cubic B-spline, or texel
-/// for texel at level 0. Every stage keeps an impulse's mean at every phase, so a backdrop's blur
-/// does not shift as content scrolls under it by a pixel. Lengths are physical px, and a level's
-/// texel is `2^level` of them.
+/// Every stage keeps an impulse's mean at every phase, so a backdrop's blur does not shift as
+/// content scrolls under it by a pixel. Lengths are physical px, and a level's texel is `2^level`
+/// of them.
 ///
-/// A plan holds what decides a frame — its levels, radius and reach — and the residual's variance;
-/// [`Self::taps`] solves the weights only for a blur that runs, as a backdrop that keeps its result
-/// and the cascade's footprint read none.
+/// A plan holds what decides a frame (its levels, radius and reach) and the residual's variance;
+/// [`Self::taps`] solves the weights only for a blur that runs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct BlurPlan {
     levels: u8,
@@ -61,7 +56,6 @@ impl BlurPlan {
     /// The widest residual: σ of `MAX_LEVEL_SIGMA` texels, cut at `REACH_SIGMAS` of them.
     pub(crate) const MAX_RADIUS: usize = 16;
     pub(crate) const MAX_TAPS: usize = Self::MAX_RADIUS + 1;
-    /// The most halvings a plan takes, which bounds σ.
     pub(crate) const MAX_LEVELS: u8 = 12;
     /// The widest σ a plan blurs by, in physical px: `MAX_LEVEL_SIGMA` texels of the last level.
     pub(crate) const MAX_SIGMA: f32 = Self::MAX_LEVEL_SIGMA * (1u32 << Self::MAX_LEVELS) as f32;
@@ -135,7 +129,6 @@ impl BlurPlan {
         self.levels
     }
 
-    /// The physical px of one texel of the last level.
     pub(crate) const fn lattice(self) -> u32 {
         1 << self.levels
     }
@@ -330,7 +323,6 @@ pub(crate) mod internals {
         }
     }
 
-    /// One `[1 3 3 1] / 8` tent halving, mirrored at the edge.
     pub(crate) fn reference_tent(level: &[f64]) -> Vec<f64> {
         const WEIGHTS: [f64; 4] = [0.125, 0.375, 0.375, 0.125];
         (0..level.len().div_ceil(2) as i64)
@@ -352,7 +344,6 @@ pub(crate) mod internals {
         usize::try_from(if m < n { m } else { 2 * n - 1 - m }).unwrap()
     }
 
-    /// The centered cubic B-spline.
     pub(crate) fn cubic_bspline(t: f64) -> f64 {
         let t = t.abs();
         if t < 1.0 {

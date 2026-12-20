@@ -39,18 +39,23 @@ pub(super) struct RowPlaces<'a> {
 /// Result of [`RowMatcher::diff_changed_leg`].
 #[derive(Debug)]
 pub(super) struct ChangedLeg {
-    /// Span covering this frame's paints: `prev_span` reused when the row count is stable, a fresh block otherwise.
+    /// Span covering this frame's paints: `prev_span` reused when the row count is stable, a fresh
+    /// block otherwise.
     pub(super) span: Span,
-    /// True when some pair of matched rows swapped relative order. Answered here because [`RowMatcher::matched_poss`] is retained scratch and on the fast path still holds an earlier node's answer.
+    /// True when some pair of matched rows swapped relative order. Answered here because
+    /// [`RowMatcher::matched_poss`] is retained scratch and on the fast path still holds an earlier
+    /// node's answer.
     pub(super) order_inverted: bool,
 }
 
-/// Scratch for the content-keyed row matcher, and the phases that fill it. Phase order reads as a call sequence; every column keeps its capacity across frames.
+/// Scratch for the content-keyed row matcher, and the phases that fill it; every column keeps its
+/// capacity across frames.
 #[derive(Debug, Default)]
 pub(super) struct RowMatcher {
     /// Prev rows claimed by some phase.
     prev_matched: Vec<bool>,
-    /// For each curr row, the prev row it paired with, `None` with no exact match in the prev span. Survives the call for the caller's order-inversion work.
+    /// For each curr row, the prev row it paired with, `None` with no exact match in the prev span.
+    /// Survives the call for the caller's order-inversion work.
     matched_pos: Vec<Option<NonMaxU32>>,
     /// `(key, row)` for each side's unclaimed rows, sorted: sort-and-merge keeps the all-rows-shifted case at O(n log n).
     prev_keyed: Vec<(PaintKey, u32)>,
@@ -60,8 +65,8 @@ pub(super) struct RowMatcher {
     last_matched_before: Vec<Option<NonMaxU32>>,
 }
 
-/// One node's paint rows across the frame boundary: the arena block holding last
-/// frame's, and this frame's.
+/// One node's paint rows across the frame boundary: the arena block holding last frame's, and this
+/// frame's.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct PaintsChange<'a> {
     pub(super) prev: Span,
@@ -69,19 +74,24 @@ pub(super) struct PaintsChange<'a> {
 }
 
 impl RowMatcher {
-    /// Prev row each curr row paired with on the last [`Self::diff_changed_leg`], `None` where none. Only read under [`ChangedLeg::order_inverted`], which no fast-path call sets.
+    /// Prev row each curr row paired with on the last [`Self::diff_changed_leg`], else `None`.
+    /// Only read under [`ChangedLeg::order_inverted`], which no fast-path call sets.
     #[inline]
     pub(super) fn matched_poss(&self) -> &[Option<NonMaxU32>] {
         &self.matched_pos
     }
 
-    /// Per-paint diff leg for the changed-paints arm, from the block `change.prev` names to `change.cur`.
+    /// Per-paint diff leg for the changed-paints arm, from the block `change.prev` names to
+    /// `change.cur`.
     ///
     /// Fast path: a bit-identical positional match emits no damage and reuses the span.
     ///
-    /// Slow path: exact `(screen, hash)` pairs first (no damage), then a same-`hash` unclaimed prev row means a move (both rects damaged), else an add. Unclaimed prev rows are removals. Hash-only matching exists because sub-pixel wobble on `Paint.screen` breaks strict `==`.
+    /// Slow path: exact `(screen, hash)` pairs first (no damage), then a same-`hash` unclaimed prev
+    /// row means a move (both rects damaged), else an add. Unclaimed prev rows are removals.
+    /// Hash-only matching exists because sub-pixel wobble on `Paint.screen` breaks strict `==`.
     ///
-    /// Order check: swapped exact pairs still flip their overlap. This leg only reports it; the caller emits the overlap, which needs tree context.
+    /// Order check: swapped exact pairs still flip their overlap. This leg only reports it; the
+    /// caller emits the overlap, which needs tree context.
     pub(super) fn diff_changed_leg(
         &mut self,
         paints: &mut PaintBlocks,
@@ -115,7 +125,9 @@ impl RowMatcher {
             paints.slots[prev_span.range()].copy_from_slice(cur_paints);
             prev_span
         } else {
-            // Release before take so a count that moved within its size class reclaims its own block and a toggling shape never grows the arena. `cur_paints` is the cascade's buffer, so no aliasing.
+            // Release before take so a count that moved within its size class reclaims its own
+            // block and a toggling shape never grows the arena. `cur_paints` is the cascade's
+            // buffer, so no aliasing.
             paints.release(prev_span);
             paints.store(cur_paints)
         };
@@ -127,7 +139,8 @@ impl RowMatcher {
 
     /// Phase 1: reset, claim every same-index bit-identical pair, and key the rest.
     ///
-    /// Leaves both keyed lists sorted by `(key, row)`: ascending rows claim ascending indices, and hash-major `PaintKey` lets [`Self::emit_moves_and_adds`] re-merge on hash alone.
+    /// Leaves both keyed lists sorted by `(key, row)`: ascending rows claim ascending indices, and
+    /// hash-major `PaintKey` lets [`Self::emit_moves_and_adds`] re-merge on hash alone.
     fn reset_for(&mut self, prev: &[Paint], cur: &[Paint]) {
         self.prev_matched.clear();
         self.prev_matched.resize(prev.len(), false);
@@ -159,7 +172,8 @@ impl RowMatcher {
         self.cur_keyed.sort_unstable();
     }
 
-    /// Phase 2: exact `(screen, hash)` pairs anywhere in the span. Emits no damage. Needs the sorted lists from [`Self::reset_for`].
+    /// Phase 2: exact `(screen, hash)` pairs anywhere in the span. Emits no damage. Needs the
+    /// sorted lists from [`Self::reset_for`].
     fn claim_exact(&mut self, prev: &[Paint], cur: &[Paint]) {
         let (mut pi, mut ci) = (0, 0);
         while pi < self.prev_keyed.len() && ci < self.cur_keyed.len() {
@@ -181,11 +195,13 @@ impl RowMatcher {
         }
     }
 
-    /// Phase 3: a curr row sharing a prev row's `hash` is the same shape moved, so both rects are damaged; one with no partner is an add and damages only its own rect.
+    /// Phase 3: a curr row sharing a prev row's `hash` is the same shape moved, so both rects are
+    /// damaged; one with no partner is an add and damages only its own rect.
     ///
-    /// Requires `cur_keyed` sorted hash-major, so one never-reset forward cursor over `prev_keyed` serves every curr row. Child markers have zero screens and are dropped by [`damage::push_screen`].
-    /// Each rect is marked with its place for the backdrops' walk: a current row at its own, a prev
-    /// row before every current one.
+    /// Requires `cur_keyed` sorted hash-major, so one never-reset forward cursor over `prev_keyed`
+    /// serves every curr row. Child markers have zero screens and are dropped by
+    /// [`damage::push_screen`]. Each rect is marked with its place for the backdrops' walk: a
+    /// current row at its own, a prev row before every current one.
     fn emit_moves_and_adds(
         &mut self,
         out: &mut Vec<Rect>,
@@ -227,7 +243,6 @@ impl RowMatcher {
         }
     }
 
-    /// Phase 4: prev rows no phase claimed are gone; damage them.
     fn emit_removals(&self, out: &mut Vec<Rect>, prev: &[Paint], places: &mut RowPlaces<'_>) {
         for (row, p) in prev.iter().enumerate() {
             if !self.prev_matched[row] {
@@ -240,8 +255,8 @@ impl RowMatcher {
         }
     }
 
-    /// Fill [`Self::last_matched_before`] from the exact matches: each prev row claimed once, its
-    /// curr row lands one slot past it, and a running max carries it to every later slot.
+    /// Fill [`Self::last_matched_before`] from the exact matches: each prev row is claimed once, so
+    /// its curr row lands one slot past it, and a running max carries it to every later slot.
     fn index_exact_matches(&mut self, prev_len: usize) {
         let before = &mut self.last_matched_before;
         before.clear();
@@ -264,9 +279,7 @@ impl RowMatcher {
     /// before every current row. A backdrop it could have been under counts it as before.
     ///
     /// A backdrop now at `prow` is the exception: it takes the gone row's own place, so a backdrop
-    /// that changed in place is not under itself. Were the gone row not that backdrop, the
-    /// backdrop's key, its owner and row, named no backdrop last frame, and it has no capture to
-    /// keep.
+    /// that changed in place is not under itself.
     fn gone_place(&self, prow: u32, places: &RowPlaces<'_>) -> u64 {
         let of = places.of;
         let row = of.span.start + prow;
@@ -277,7 +290,8 @@ impl RowMatcher {
             .map_or_else(|| of.gone(), |crow| of.row(crow.get()) + 1)
     }
 
-    /// True when matched prev positions are not non-decreasing in curr order. Equal neighbors cannot occur (each prev row is claimed once), so `is_sorted` is exact.
+    /// True when matched prev positions are not non-decreasing in curr order. Each prev row is
+    /// claimed once, so equal neighbors cannot occur and `is_sorted` is exact.
     fn has_order_inversion(&self) -> bool {
         !self
             .matched_pos
@@ -288,7 +302,9 @@ impl RowMatcher {
     }
 }
 
-/// Sort key: hash-major (one order serves both the exact and move passes), then the screen rect's bits with `-0.0` normalized. Key-equal rows are confirmed with `Paint ==` so NaN screens cannot false-pair.
+/// Sort key: hash-major (one order serves both the exact and move passes), then the screen rect's
+/// bits with `-0.0` normalized. Key-equal rows are confirmed with `Paint ==` so NaN screens cannot
+/// false-pair.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct PaintKey {
     hash: ContentHash,
@@ -341,8 +357,7 @@ mod tests {
 
     /// Curr rows 0..6 matched to prev rows 3, none, 0, 5, none and 6 of 7. Slot `t` holds the last
     /// curr row matched below prev row `t`: none at 0; curr 2 (prev 0) from 1, which curr 0 (prev 3)
-    /// does not lower at 4; curr 3 (prev 5) at 6; curr 5 (prev 6) at 7. A scan of every match from
-    /// the back gives each slot alike.
+    /// does not lower at 4; curr 3 (prev 5) at 6; curr 5 (prev 6) at 7.
     #[test]
     fn the_gone_index_holds_the_last_match_below_each_row() {
         let mut matcher = RowMatcher {

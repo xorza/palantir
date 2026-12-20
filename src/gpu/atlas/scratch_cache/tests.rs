@@ -6,14 +6,12 @@ use crate::gpu::atlas::scratch_cache::{EvictedScratch, ScratchCache, approx_side
 use crate::gpu::atlas::tenant::{ItemOwner, Tenant};
 use glam::UVec2;
 
-/// A half-float cache on a device of 16384.
 fn cache() -> ScratchCache {
     ScratchCache::new(AtlasFormat::Rgba16F, 16384)
 }
 
 /// The ladder: at least 16, powers of two through 1024, then the midpoint where it holds the
-/// side: 1025 and 1536 take 1536, 1537 and 2048 take 2048, and 1936 × 1088, a full-window glass
-/// with its apron, takes 2048 × 1536.
+/// side: 1025 and 1536 take 1536, 1537 and 2048 take 2048; 1936 × 1088 takes 2048 × 1536.
 #[test]
 fn a_side_rounds_up_the_ladder() {
     let rungs = [
@@ -35,10 +33,9 @@ fn a_side_rounds_up_the_ladder() {
     assert_eq!((approx_side(1936), approx_side(1088)), (2048, 1536));
 }
 
-/// A request rounds, then reuses an idle texture that covers it within twice the area, the
-/// most recently idled first: 1300 × 900 rounds to 1536 × 1024 and takes an idle
-/// 2048 × 1536, exactly twice its area, but not an idle 2048², past twice, which stays idle; a
-/// held texture serves no one. A released id reads as stale.
+/// A request rounds, then reuses the most recently idled texture that covers it within twice the
+/// area: 1300 × 900 rounds to 1536 × 1024 and takes an idle 2048 × 1536 (exactly twice), but not
+/// an idle 2048² (past twice). A held texture serves no one; a released id reads as stale.
 #[test]
 fn a_request_reuses_what_covers_it_within_twice_its_area() {
     let mut cache = cache();
@@ -73,9 +70,8 @@ fn a_request_reuses_what_covers_it_within_twice_its_area() {
     assert_eq!(cache.texels(), 2048 * 2048 + 2 * 2048 * 1536 + 1536 * 1024);
 }
 
-/// An idle texture goes an expiry window after it idled, `since + EXPIRY_FRAMES`, and not a
-/// frame before; its slot serves the next new texture. A purge drops every idle texture at
-/// once and keeps a held one its frame drew.
+/// An idle texture goes at `since + EXPIRY_FRAMES`, not a frame before, and its slot serves the
+/// next new texture. A purge drops every idle texture and keeps a held one its frame drew.
 #[test]
 fn an_idle_texture_expires_after_a_window() {
     let mut cache = cache();
@@ -103,10 +99,9 @@ fn an_idle_texture_expires_after_a_window() {
     assert!(evictions.evicted_scratch(Tenant::Backdrops).is_empty());
 }
 
-/// A purge takes a held texture no item drew in its display frame, as it takes an item of a
-/// page, and queues its id for its tenant with the tag it was acquired under; the id reads as
-/// stale. Of two held at frame 3, the one drawn at 5 stays through a purge at 5, and the other,
-/// tagged 7, goes.
+/// A purge takes a held texture no item drew in its display frame and queues its id for its
+/// tenant with the tag it was acquired under; the id reads as stale. Of two held at frame 3, the
+/// one drawn at 5 stays through a purge at 5, and the other, tagged 7, goes.
 #[test]
 fn a_purge_takes_a_held_texture_its_frame_did_not_draw() {
     let mut cache = cache();
@@ -151,8 +146,8 @@ fn a_scratch_id_goes_back_to_its_own_list() {
     ScratchCache::new(AtlasFormat::R8, 16384).release(id, 1);
 }
 
-/// No side passes the device's edge: a request wider than it is refused, and one within it
-/// whose rung passes it takes the edge itself.
+/// No side passes the device's edge: a wider request is refused, and one whose rung passes it
+/// takes the edge itself.
 #[test]
 fn no_side_passes_the_device_edge() {
     let mut cache = ScratchCache::new(AtlasFormat::Rgba16F, 4096);

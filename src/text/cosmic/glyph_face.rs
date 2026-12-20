@@ -11,26 +11,24 @@ use skrifa::raw::TableProvider as _;
 use skrifa::{FontRef, GlyphId, MetadataProvider as _, Tag};
 use std::fmt;
 
-/// The OpenType weight axis, for variable faces: the one axis set. Every other axis, Inter's
-/// `opsz` among them, stays at the face's default, as cosmic-text 0.19 instances a face for
-/// shaping and advances on `wght` alone (`font/mod.rs`); a raster at another optical size would
-/// draw glyphs the shaper did not measure. Refused: a fork of cosmic-text for `opsz`.
+/// The one axis set. Every other axis, Inter's `opsz` among them, stays at the face's default, as
+/// cosmic-text 0.19 shapes and advances on `wght` alone (`font/mod.rs`); a raster at another
+/// optical size would draw glyphs the shaper did not measure. Refused: a cosmic-text fork for
+/// `opsz`.
 pub(super) const WGHT_AXIS: Tag = Tag::new(b"wght");
 
-/// The color a layer of palette index `0xFFFF` takes, which COLR reserves for the text's own
-/// color: a color glyph's raster is shared by every run that draws it, whatever its color, so
-/// the layer takes swash's neutral gray, as it did before.
+/// The color of a layer with palette index `0xFFFF`, which COLR reserves for the text's own
+/// color. A color glyph's raster is shared by every run whatever its color, so it takes swash's
+/// neutral gray.
 const FOREGROUND: [u8; 4] = [128, 128, 128, 255];
 
-/// One layer of a COLR v0 glyph: the glyph whose outline it fills and the straight sRGB color it
-/// fills it with.
+/// One layer of a COLR v0 glyph: the glyph it fills and its straight sRGB color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct ColorLayer {
     pub(super) glyph: GlyphId,
     pub(super) rgba: [u8; 4],
 }
 
-/// A face's tables and its place on the weight axis.
 #[derive(Clone)]
 pub(super) struct GlyphFace<'a> {
     font: FontRef<'a>,
@@ -47,8 +45,8 @@ impl fmt::Debug for GlyphFace<'_> {
 }
 
 impl<'a> GlyphFace<'a> {
-    /// Face `index` of `data` at `weight`, on [`WGHT_AXIS`] where the face varies on it and its
-    /// axis is in order, else at its default instance; `None` where the bytes hold no such face.
+    /// Face `index` of `data` at `weight` on [`WGHT_AXIS`] where the face varies on it and its
+    /// axis is in order, else its default instance; `None` where the bytes hold no such face.
     pub(super) fn new(data: &'a [u8], index: u32, weight: Weight) -> Option<Self> {
         let font = FontRef::from_index(data, index).ok()?;
         let axes = font.axes();
@@ -66,13 +64,13 @@ impl<'a> GlyphFace<'a> {
         Some(Self { font, location })
     }
 
-    /// Units per em, zero where the `head` table is missing.
+    /// Zero where the `head` table is missing.
     pub(super) fn units_per_em(&self) -> u16 {
         self.font.head().map_or(0, |head| head.units_per_em())
     }
 
-    /// Draw `glyph`'s outline at `size`, unhinted, into `outline`, which it clears first; `false`
-    /// where the face has no outline for it or the outline does not parse.
+    /// Draws `glyph`'s outline at `size`, unhinted, into `outline` (cleared first); `false` where
+    /// the face has no outline for it or it does not parse.
     pub(super) fn outline_into(
         &self,
         glyph: GlyphId,
@@ -88,9 +86,9 @@ impl<'a> GlyphFace<'a> {
             .is_ok()
     }
 
-    /// The layers of `glyph`'s COLR v0 color glyph, bottom first, colored from palette 0, into
-    /// `layers`, which it clears first; `false` where the face has no such glyph or its tables do
-    /// not read. COLR v1 is left to the plain outline, as swash left it.
+    /// Fills `layers` (cleared first) with `glyph`'s COLR v0 layers, bottom first, from palette
+    /// 0; `false` where the face has no such glyph or its tables do not read. COLR v1 is left to
+    /// the plain outline, as swash left it.
     pub(super) fn color_layers_into(&self, glyph: GlyphId, layers: &mut Vec<ColorLayer>) -> bool {
         layers.clear();
         let Ok(colr) = self.font.colr() else {
@@ -99,7 +97,6 @@ impl<'a> GlyphFace<'a> {
         let Ok(Some(range)) = colr.v0_base_glyph(glyph) else {
             return false;
         };
-        // Palette 0: the color records from the first palette's start.
         let cpal = self.font.cpal().ok();
         let palette = cpal.as_ref().and_then(|cpal| {
             let first = usize::from(cpal.color_record_indices().first()?.get());
@@ -124,13 +121,12 @@ impl<'a> GlyphFace<'a> {
         !layers.is_empty()
     }
 
-    /// The color strike's bitmap of `glyph` best for `ppem`: an `sbix` strike, else a `CBDT` one,
-    /// of that size, the nearest larger, else the nearest smaller.
+    /// The color strike's bitmap of `glyph` best for `ppem`: `sbix`, else `CBDT`; that size, else
+    /// the nearest larger, else the nearest smaller.
     pub(super) fn color_bitmap(&self, glyph: GlyphId, ppem: f32) -> Option<BitmapGlyph<'a>> {
         self.color_strikes()?.glyph_for_size(Size::new(ppem), glyph)
     }
 
-    /// Whether the face holds color bitmap strikes.
     pub(super) fn has_color_bitmaps(&self) -> bool {
         self.color_strikes()
             .is_some_and(|strikes| !strikes.is_empty())
@@ -144,7 +140,7 @@ impl<'a> GlyphFace<'a> {
 
 #[cfg(test)]
 impl GlyphFace<'_> {
-    /// The glyph `ch` maps to, `.notdef` where the face has none.
+    /// `.notdef` where the face has no glyph for `ch`.
     pub(super) fn glyph_of(&self, ch: char) -> GlyphId {
         self.font.charmap().map(ch).unwrap_or(GlyphId::NOTDEF)
     }

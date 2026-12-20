@@ -1,5 +1,5 @@
 // The stock glass: what the material reads, bent through a lens across a rounded bezel at its
-// edge, every wavelength at its own index where the lens disperses, glinting, then saturated and
+// edge, each wavelength at its own index where the lens disperses, glinting, then saturated and
 // grained as frosted glass is. Lengths are the material's own logical px; a displacement is
 // equivariant in scale, so the bend lands where the physical one would.
 
@@ -24,12 +24,12 @@ const GLASS_LINE_C: f32 = /*{LINE_C}*/;
 const GLASS_SPECTRUM_RED: f32 = /*{SPECTRUM_RED}*/;
 const GLASS_SPECTRUM_VIOLET: f32 = /*{SPECTRUM_VIOLET}*/;
 
-// The cells of `palantir_spectrum`, the spectrum's weight in XYZ over the share `t` of the way
-// along it, red end first, held flat across each cell (`spectrum_tables::SpectrumTables`).
+// The cells of `palantir_spectrum`: the spectrum's weight in XYZ over the share `t` of the way
+// along it, red end first, flat across each cell (`spectrum_tables::SpectrumTables`).
 const GLASS_SPECTRUM_SAMPLES: u32 = /*{SPECTRUM_SAMPLES}*/;
 
-// The most whole steps a bezel pixel reads across the spectrum: it bounds a pixel's cost at 33
-// reads, 22–27 % over the default dispersion's frame on an Apple laptop
+// The most whole steps a bezel pixel reads across the spectrum, bounding a pixel's cost at 33
+// reads: 22–27 % over the default dispersion's frame on an Apple laptop
 // (`.notes/research/2026-10-28-backdrops.md`, "Measured: dispersion").
 const GLASS_SPECTRUM_STEPS: f32 = 32.0;
 
@@ -45,14 +45,13 @@ const GLASS_XYZ_TO_RGB: mat3x3<f32> = mat3x3<f32>(
     vec3<f32>(-0.4985314, 0.0415560, 1.0572252),
 );
 
-// The lens as one vector: `(bezel, thickness, refractive_index, dispersion)`.
 fn glass_lens(params: Params) -> vec4<f32> {
     return vec4<f32>(params.bezel, params.thickness, params.refractive_index, params.dispersion);
 }
 
 // The rounded rect's signed distance at `p` from its top-left, and its outward unit normal there,
-// both in its own frame: the gradient of the distance in closed form, along the axis nearer the
-// edge inside the straight sides and from the corner's center within a rounded corner.
+// in its own frame. The distance gradient is in closed form: along the axis nearer the edge inside
+// the straight sides, from the corner's center within a rounded corner.
 struct GlassEdge {
     distance: f32,
     outward: vec2<f32>,
@@ -99,7 +98,7 @@ fn glass_displacement(lens: vec4<f32>, inward: f32, index: f32) -> f32 {
 // The index of a lens for light the share `t` of the way from the spectrum's red end to its violet
 // end: Cauchy's `n(λ) = A + B / λ²` through the index at D with `n_F − n_C` its dispersion, affine
 // in `u = 1 / λ²`, along which `t` runs. At least 1: the red end of a weak, dispersive lens falls
-// below it, where Snell's law has no ray at a steep bezel and a ray would bend outward.
+// below it, where Snell's law has no ray at a steep bezel.
 fn glass_index(lens: vec4<f32>, t: f32) -> f32 {
     let u = mix(
         1.0 / (GLASS_SPECTRUM_RED * GLASS_SPECTRUM_RED),
@@ -127,8 +126,7 @@ fn glass_integrals(t: f32) -> GlassIntegrals {
     );
 }
 
-// What the material reads in XYZ where light the share `t` along the spectrum lands, refracted at
-// its own index.
+// What the material reads in XYZ where light the share `t` along the spectrum lands.
 fn glass_ray(pos: vec2<f32>, outward: vec2<f32>, inward: f32, lens: vec4<f32>, t: f32) -> vec3<f32> {
     let shift = glass_displacement(lens, inward, glass_index(lens, t));
     return GLASS_RGB_TO_XYZ * effect_backdrop(pos - outward * shift).rgb;
@@ -140,8 +138,8 @@ fn glass_ray(pos: vec2<f32>, outward: vec2<f32>, inward: f32, lens: vec4<f32>, t
 //
 // The reads step a texel of the capture apart, the finest it holds, so no read shows as a ghost of
 // the next; past `GLASS_SPECTRUM_STEPS` steps they spread further. Between two reads the result is
-// linear, as the bilinear read is, and each stretch's integral against the weight comes in closed
-// form from the running integrals. Its integral against `(t − a) / (b − a)` divides a difference
+// linear, as the bilinear read is, so each stretch's integral against the weight comes in closed
+// form from the running integrals. The integral against `(t − a) / (b − a)` divides a difference
 // of moments by the stretch's length, which `f32` cannot hold below a thousandth; there the weight
 // is flat enough to take half the stretch's area. The last stretch is a part one, so no contour
 // marks where the step count grows with the spread. A spread under a thousandth of a physical px

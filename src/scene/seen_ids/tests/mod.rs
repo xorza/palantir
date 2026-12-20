@@ -128,7 +128,8 @@ fn record_endpoint_rejects_duplicate_without_overwriting() {
     assert!(ids.record_endpoint(fresh, ep(2)).is_none());
 }
 
-/// Two widgets resolve the same raw auto id before either records (`.state(ui)` then `.show()`); both open in either order.
+/// Two widgets resolve the same raw auto id before either records (`.state(ui)` then `.show()`);
+/// both open in either order.
 #[test]
 fn resolving_twice_before_recording_disambiguates() {
     let mut ids = SeenIds::default();
@@ -241,9 +242,8 @@ enum Resolve {
     Raw { raw: WidgetId, kind: IdKind },
 }
 
-/// The tracker against plain per-pass hash tables ([`reference`]) over random
-/// frames with collisions, out-of-order or unrecorded ids and discarded passes;
-/// every observable must agree.
+/// The tracker against plain per-pass hash tables ([`reference`]) over random frames with
+/// collisions, out-of-order or unrecorded ids and discarded passes; every observable must agree.
 #[test]
 fn matches_the_per_pass_tables_over_random_frames() {
     let (mut in_step, mut out_of_step) = (0, 0);

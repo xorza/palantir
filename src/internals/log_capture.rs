@@ -1,7 +1,7 @@
-//! [`captured`]: the log records one test's thread writes while a closure runs. `log` routes every
-//! record of the process through one logger set once, so the logger is a process-wide static, as
-//! the outside world forces; it keeps only the records of a thread that is capturing, so tests on
-//! other threads neither see each other's records nor pay more than an atomic load while no thread
+//! [`captured`]: the log records one test's thread writes while a closure runs. `log` routes
+//! every record through one logger set once, so the logger is a process-wide static, as the
+//! outside world forces; it keeps only the records of a capturing thread, so tests on other
+//! threads neither see each other's records nor pay more than an atomic load while no thread
 //! captures. A record is formatted outside the lock, as its arguments may log in turn.
 
 use crate::common::sync::MutexExt;
@@ -104,8 +104,7 @@ mod tests {
     }
 
     /// A capture holds this thread's records in order, at their levels, and none of another
-    /// thread's, which logs at the same time outside any capture; a record whose argument logs
-    /// while it is formatted holds the inner record first.
+    /// thread's; a record whose argument logs while it is formatted holds the inner record first.
     #[test]
     fn a_capture_holds_this_threads_records_alone() {
         let ((), records) = captured(|| {

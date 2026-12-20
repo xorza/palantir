@@ -23,7 +23,7 @@ fn value_persists_across_frames() {
 
 /// Lending moves the value out, with no copy and no default left behind; while it is out, a read
 /// and a second lend of the row panic, and another id of the same type stays readable. A first
-/// lend makes the row, lent, so a second lend of a new row panics too.
+/// lend makes the row, so a second lend of a new row panics too.
 #[test]
 fn a_lent_row_refuses_a_read_and_a_second_lend_until_returned() {
     let mut map = StateMap::default();
@@ -89,8 +89,7 @@ fn sweep_patches_swapped_index() {
 }
 
 /// `set` replaces a row's value or makes the row, and `remove` hands the value back and drops the
-/// row, patching the neighbour it swaps in, as a sweep does; a removed row reads `None`, and a
-/// remove of no row is `None`. Both refuse a lent row, as its lend's `put` would undo them.
+/// row, patching the neighbour it swaps in; a remove of no row is `None`. Both refuse a lent row.
 #[test]
 fn set_and_remove_replace_and_drop_a_row() {
     let mut map = StateMap::default();

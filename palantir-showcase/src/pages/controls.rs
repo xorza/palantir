@@ -1,6 +1,5 @@
-//! Form controls in one composition. The left column is a settings form (switches, checkboxes,
-//! radios, combo box, slider, DragValue, themed buttons): "Airplane mode" cascade-disables the
-//! network group, and Apply drives a fake sync through `Ui::animate` (ProgressBar + Spinner). The
+//! Form controls in one composition. The left column is a settings form: "Airplane mode"
+//! cascade-disables the network group, and Apply drives a fake sync through `Ui::animate`. The
 //! right column demos ButtonTheme styling and a progress bar; below, `Expander` disclosure.
 
 use crate::appearance::Appearance;
@@ -26,8 +25,7 @@ static REGIONS: [&str; 5] = [
     "Oceania",
 ];
 
-/// The form's radio group: when updates download. Page state, as the tour's own preferences sit
-/// in the rail.
+/// The form's radio group: when updates download.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Updates {
     Automatic,
@@ -65,7 +63,6 @@ struct State {
     volume: f64,
     fps: i64,
     syncing: bool,
-    /// The progress bar's share, which the knob sets.
     progress: f32,
     /// Each disclosure demo holds one, so the state a collapsed body keeps or loses is visible.
     skipped_note: String,
@@ -120,7 +117,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, look: &Appearance) {
 
 /// The three things an [`Expander`] decides: whether it starts open, whether its reveal animates,
 /// and whether its body keeps recording while closed. A closed body that is not recorded loses
-/// its widgets' state, as palantir sweeps the state of unrecorded widgets; `keep_body` keeps it.
+/// its widgets' state, as palantir sweeps unrecorded state.
 fn disclosure(ui: &mut Ui, k: Kit, s: &mut State) {
     let animated = animated_expander(&ui.theme().expander);
     scaffold::cols(ui, |ui, col| match col {
@@ -173,7 +170,6 @@ fn disclosure(ui: &mut Ui, k: Kit, s: &mut State) {
     });
 }
 
-/// `base` with an animation on its reveal, and nothing else changed.
 fn animated_expander(base: &ExpanderTheme) -> ExpanderTheme {
     ExpanderTheme {
         defaults: SlotDefaults {
@@ -184,7 +180,6 @@ fn animated_expander(base: &ExpanderTheme) -> ExpanderTheme {
     }
 }
 
-/// The button themes the page shows beside the default: palantir's accent, and two of its own.
 #[derive(Debug)]
 struct Themes {
     accent: ButtonTheme,
@@ -397,9 +392,8 @@ fn group(ui: &mut Ui, k: Kit, label: &'static str) {
         .show(ui);
 }
 
-/// Transparent fill, accent border: reads as a "selectable surface". The border is the stock
-/// button's hairline, as a border pads the button by its width, so every theme of the page sizes
-/// a label alike.
+/// Transparent fill, accent border. The border is the stock button's hairline, so every theme of
+/// the page sizes a label alike.
 fn outlined_style(k: Kit, base: &ButtonTheme) -> ButtonTheme {
     let accent = k.t.accent;
     let border = Border::new(accent, M.stroke.hairline);
@@ -424,9 +418,8 @@ fn outlined_style(k: Kit, base: &ButtonTheme) -> ButtonTheme {
 }
 
 /// The red swatch under the swatch ink, which it holds 4.5:1 against; hovered and pressed it
-/// moves toward white, which only raises that contrast; disabled, it is the theme's button. A
-/// hairline of its own fill borders it, as palantir's accent button does, so it sizes a label as
-/// the stock button does.
+/// moves toward white, which only raises that contrast. A hairline of its own fill borders it, as
+/// palantir's accent button does, so it sizes a label as the stock button does.
 fn danger_style(k: Kit, base: &ButtonTheme) -> ButtonTheme {
     let red = k.swatch.red;
     let ink = scaffold::on_swatch_style().color;
@@ -460,8 +453,7 @@ mod tests {
 
     use crate::pages::controls::animated_expander;
 
-    /// The theme the page shows sets every lane but the reveal's transition, so the expander
-    /// follows a scheme change as its neighbors do.
+    /// The theme the page shows sets every lane but the reveal's transition.
     #[test]
     fn the_animated_expander_changes_its_transition_alone() {
         let dark = Theme::stock(ColorScheme::Dark).expander;

@@ -1,13 +1,10 @@
 //! Icon render pass: a [`RasterPass`] filled from resvg instead of the glyph rasterizer.
 //!
-//! The atlas-to-draw machinery lives on `RasterPass`, shared with text. Here:
-//! the loaded sets and the SVG rasterizer.
-//!
-//! Rasterization is here because it is the first point where the icon's true
-//! device size is known (display scale and ancestor transforms folded in).
-//! Misses rasterize inline, like a glyph miss: a raster warmed before its draw
-//! would have to guess that size, and one deferred past it would leave the
-//! frame without the icon.
+//! The atlas-to-draw machinery lives on `RasterPass`, shared with text. Here: the loaded sets and
+//! the SVG rasterizer. Misses rasterize inline, like a glyph miss, because this is the first point
+//! where the icon's true device size is known (display scale and ancestor transforms folded in): a
+//! raster warmed earlier would have to guess it, and one deferred would leave the frame without the
+//! icon.
 
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_textures::AtlasTextures;
@@ -27,8 +24,7 @@ use crate::renderer::render_buffer::icon_draw_row::IconDrawRow;
 pub(crate) struct IconBackend {
     pass: RasterPass<IconRasterKey>,
     rasterizer: IconRasterizer,
-    /// The sets the `Ui` side has loaded; shared so a set loaded on frame N
-    /// rasterizes on frame N.
+    /// The sets the `Ui` side has loaded; shared so a set loaded on frame N rasterizes on frame N.
     icons: IconRegistry,
 }
 
@@ -41,7 +37,6 @@ impl IconBackend {
         }
     }
 
-    /// Encode one batch of icon rows into instances, rasterizing atlas misses.
     pub(crate) fn prepare_batch(
         &mut self,
         pool: &mut AtlasPool,
@@ -95,17 +90,15 @@ impl IconBackend {
     /// drain.
     pub(crate) fn end_frame(&mut self, pool: &mut AtlasPool) {
         {
-            // Destructured so the drain closure can borrow the two caches mutably while
-            // the registry is borrowed.
+            // Destructured so the drain closure can borrow the caches mutably.
             let Self {
                 icons,
                 rasterizer,
                 pass,
                 ..
             } = self;
-            // Both stores key on `IconSetId`, and the registry is about to reuse the
-            // slot, so this must precede any later frame minting a colliding id. One pass
-            // per store however many sets were released.
+            // Both stores key on `IconSetId`, and the registry is about to reuse the slot, so this
+            // must precede any frame minting a colliding id. One pass per store.
             icons.drain_released(|sets| {
                 rasterizer.forget_sets(sets);
                 pass.atlas.forget(pool, |key| !sets.contains(&key.icon.set));
@@ -124,7 +117,6 @@ impl IconBackend {
         self.pass.flush(ctx, textures);
     }
 
-    /// Draw the quads `batch_idx` prepared.
     pub(crate) fn render_batch<'a>(
         &'a self,
         rec: &mut PassRecorder<'a>,

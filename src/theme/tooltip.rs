@@ -12,7 +12,8 @@ use crate::theme::text_style::TextStyle;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 use std::time::Duration;
 
-/// Visuals and timing for [`crate::widgets::tooltip::Tooltip`]. Bubbles paint into `Layer::Tooltip` after `delay` of hover; the `warmup` window keeps later tooltips instant after one is dismissed.
+/// Visuals and timing for [`crate::widgets::tooltip::Tooltip`]. Bubbles paint into
+/// `Layer::Tooltip` after `delay` of hover; the `warmup` window keeps later tooltips instant.
 #[derive(
     Clone,
     Debug,
@@ -24,11 +25,10 @@ use std::time::Duration;
 )]
 #[serde(deny_unknown_fields)]
 pub struct TooltipTheme {
-    /// Bubble chrome (fill + stroke + radius + optional shadow).
+    /// Bubble chrome.
     pub panel: Chrome,
-    /// The material the bubble wears under its fill, drawn as a shape under it
-    /// ([`MaterialPaint`](crate::MaterialPaint)); `None` keeps the bubble opaque, which a file that
-    /// leaves it out reads.
+    /// Material drawn under the bubble's fill ([`MaterialPaint`](crate::MaterialPaint)); `None`
+    /// keeps the bubble opaque.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<Material>,
     /// Text axes the bubble sets over [`Theme::text`](crate::Theme).
@@ -37,13 +37,14 @@ pub struct TooltipTheme {
     /// Padding between chrome and the text.
     #[serde(deserialize_with = "crate::primitives::file::padding")]
     pub padding: Spacing,
-    /// Cap on the bubble's outer size. Width gates wrap; height is usually `INF`. Override via `.max_size(...)`. Infinite axes round-trip because `Size`'s serde maps non-finite to `None`.
+    /// Cap on the bubble's outer size. Width gates wrap; height is usually `INF`, which
+    /// round-trips because `Size`'s serde maps non-finite to `None`.
     pub max_size: Size,
-    /// How long the pointer must rest on the trigger before the bubble shows (cold start); seconds in a file.
+    /// How long the pointer rests on the trigger before the bubble shows; seconds in a file.
     #[serde(with = "crate::theme::duration_codec::seconds")]
     #[animate(snap)]
     pub delay: Duration,
-    /// How long after a dismissal the next tooltip shows at once; zero disables it. Seconds in a file.
+    /// How long after a dismissal the next tooltip shows at once; zero disables. Seconds in a file.
     #[serde(with = "crate::theme::duration_codec::seconds")]
     #[animate(snap)]
     pub warmup: Duration,
@@ -53,8 +54,7 @@ pub struct TooltipTheme {
 }
 
 impl TooltipTheme {
-    /// A small control-rounded bubble that floats as a menu does, in [`Metrics::float_material`]
-    /// held for its text's ink.
+    /// A small control-rounded bubble that floats as a menu does.
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let mut theme = Self {
             panel: Chrome::rounded(p.element, Corners::all(m.radius.control))

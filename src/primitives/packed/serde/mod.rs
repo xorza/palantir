@@ -11,9 +11,11 @@ use ::serde::de::{self, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use ::serde::ser::SerializeSeq;
 use ::serde::{Deserializer, Serializer};
 
-/// Per-type policy for the shared lane serde, for `[u16; 4]`-backed primitives with four meaningful lanes.
+/// Per-type policy for the shared lane serde, for `[u16; 4]`-backed primitives with four
+/// meaningful lanes.
 ///
-/// **An omitted table lane reads as `0.0`**, the identity every type here shares. A type with another neutral (`Size`: unbounded) writes its own serde. The table must still name a lane.
+/// **An omitted table lane reads as `0.0`**, the identity every type here shares. A type with
+/// another neutral (`Size`: unbounded) writes its own serde. The table must still name a lane.
 pub(crate) trait LaneCodec: Sized {
     /// Struct-form field names, in lane order. Must be length 4.
     const FIELDS: &'static [&'static str];
@@ -24,7 +26,8 @@ pub(crate) trait LaneCodec: Sized {
 
     const TWO_NODE: TwoNode;
 
-    /// Whether a parsed lane is holdable; failures are deserialization errors, not later NaN or f16 overflow.
+    /// Whether a parsed lane is holdable; failures are deserialization errors, not later NaN or
+    /// f16 overflow.
     fn lane_is_valid(lane: f32) -> bool;
 
     /// What [`Self::lane_is_valid`] demands, for the error message.

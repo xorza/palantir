@@ -42,7 +42,6 @@ fn run_frame(h: &mut Harness, text: &mut String, case: &Case) {
     }));
 }
 
-/// A settled editor over `text`, selected as `case` says.
 fn settled(text: &mut String, case: &Case) -> Harness {
     let mut h = Harness::new(UVec2::new(800, 300));
     for _ in 0..3 {

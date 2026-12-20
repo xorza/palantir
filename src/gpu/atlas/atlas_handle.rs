@@ -32,13 +32,11 @@ pub(crate) struct Placement {
 }
 
 impl Placement {
-    /// The texels the rectangle holds.
     pub(crate) fn texels(self) -> u64 {
         u64::from(self.size.x) * u64::from(self.size.y)
     }
 }
 
-/// A new item: its handle, and where it sits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Allocation {
     pub(crate) handle: AtlasHandle,

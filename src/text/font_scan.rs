@@ -9,7 +9,8 @@ use std::thread::JoinHandle;
 
 /// A [`FontScope::build`] running off the main thread, joined for the [`TextShaper`] it produces.
 ///
-/// [`FontScope::System`] walks every OS font directory (14.8 ms for 774 faces warm, ~860 ms cold per fontdb), overlapping GPU init; the window waits only on a cold cache.
+/// [`FontScope::System`] walks every OS font directory (14.8 ms for 774 faces warm, ~860 ms cold
+/// per fontdb), overlapping GPU init; the window waits only on a cold cache.
 #[derive(Debug)]
 pub(crate) struct FontScan {
     handle: JoinHandle<FontSystem>,
@@ -21,7 +22,8 @@ impl FontScan {
         Self { handle }
     }
 
-    /// Block until the scan finishes. A scan-thread panic is re-raised, not swallowed into a bundled fallback, which would render non-Latin as tofu.
+    /// Blocks until the scan finishes. A scan-thread panic is re-raised, not swallowed into a
+    /// bundled fallback, which would render non-Latin as tofu.
     pub(crate) fn join(self) -> TextShaper {
         let font_system = self.handle.join().expect("the font scan thread panicked");
         TextShaper::over(CosmicMeasure::over(font_system))
@@ -34,7 +36,9 @@ mod tests {
     use crate::text::font_scan::FontScan;
     use crate::text::font_scope::FontScope;
 
-    /// The scan thread hands back a usable shaper with bundled families resolvable (the contract `WinitRuntime::new` depends on): a database built on one thread survives the move to another. `Bundled`, so the case reads no disk and holds on every machine; what `System` adds is the directory walk, which is fontdb's.
+    /// The scan thread hands back a usable shaper with bundled families resolvable (the contract
+    /// `WinitRuntime::new` depends on). `Bundled`, so the case reads no disk and holds on every
+    /// machine; `System` only adds fontdb's directory walk.
     #[test]
     fn a_scanned_shaper_arrives_usable() {
         let shaper = FontScan::spawn(FontScope::Bundled).join();

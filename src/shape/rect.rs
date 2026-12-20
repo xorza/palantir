@@ -28,7 +28,7 @@ impl RectShape {
         }
     }
 
-    /// Lay out in `rect`, in owner-relative coords, instead of the owner's arranged rect.
+    /// Lays out in `rect`, owner-relative, instead of the owner's arranged rect.
     ///
     /// # Panics
     ///
@@ -54,7 +54,6 @@ impl RectShape {
         self
     }
 
-    /// The box this rect lays out: its rect and its corners.
     pub(crate) const fn geometry(&self) -> BoxGeometry {
         BoxGeometry {
             local_rect: self.local_rect,

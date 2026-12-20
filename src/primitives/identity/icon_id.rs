@@ -8,7 +8,6 @@
 pub(crate) struct IconId(u16);
 
 impl IconId {
-    /// Icon `idx` of a set: minted by its table, and by tests that name one without a table.
     pub(crate) const fn new(idx: u16) -> Self {
         Self(idx)
     }

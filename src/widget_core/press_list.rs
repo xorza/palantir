@@ -11,9 +11,8 @@ use crate::theme::look::press_effect::PressEffect;
 /// One widget's live presses, at most [`PressEffect::MAX_PRESSES`], oldest first, and the effect
 /// that draws them. A press past the bound starts none, as Android's `RippleDrawable` drops a
 /// ripple past `MAX_RIPPLES`. A press goes once its fade has run ([`Press::ends_at`]), at the next
-/// record. The widget's state row holds a list only while a press is live, as
-/// [`Ui::set_state`](crate::Ui::set_state) keeps state that something under way holds, so a widget
-/// no one presses costs one lookup a frame.
+/// record. The widget's state row holds a list only while a press is live, so a widget no one
+/// presses costs one lookup a frame.
 #[derive(Debug)]
 pub(crate) struct PressList {
     /// The effect the widget wore at its last [`Self::note`], which draws every press.

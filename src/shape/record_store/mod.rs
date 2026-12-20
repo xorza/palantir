@@ -1,13 +1,9 @@
-//! Per-window store for retained record payloads, owned by [`Forest`]. Cleared
-//! at record-pass start and retained across `PaintOnly` frames.
+//! Per-window store for retained record payloads, owned by [`Forest`]. Cleared at record-pass
+//! start and retained across `PaintOnly` frames.
 //!
-//! One store rather than a copy chain: shape records, the encoder's paint
-//! payloads and `MeshDraw` entries all carry spans into it directly.
-//!
-//! A shape's draw becomes its record here ([`RecordStore::record`]): each kind's `record_*`
-//! method decides what to stage and stages it. A node's chrome lowers here too
-//! ([`RecordStore::lower_chrome`]), through the paint and brush lowering every box shares, so
-//! chrome and shapes intern into one gradient pool.
+//! One store rather than a copy chain: shape records, paint payloads and `MeshDraw` entries all
+//! carry spans into it. A draw becomes its record in [`RecordStore::record`] and a node's chrome
+//! lowers in [`RecordStore::lower_chrome`], sharing one gradient pool.
 //!
 //! [`Forest`]: crate::scene::forest::Forest
 
@@ -76,35 +72,28 @@ use glam::Vec2;
 use std::hash;
 use std::hash::{Hash as _, Hasher as _};
 
-/// The payload columns and the only API that appends to them. Every writer
-/// holds `&mut Forest`, so the borrow checker excludes concurrent writes.
+/// The payload columns and the only API that appends to them.
 #[derive(Default, Debug)]
 pub(crate) struct RecordStore {
-    /// Vertex storage for `ShapeRecord::Mesh`, indexed by the record's `vertices`. Two columns,
-    /// as the polyline payloads are kept, not an authoring `Mesh`, whose running hash and bounds
-    /// the arena would leave stale.
+    /// Vertex storage for `ShapeRecord::Mesh`, indexed by the record's `vertices`. Not an
+    /// authoring `Mesh`, whose running hash and bounds the arena would leave stale.
     pub(crate) mesh_vertices: Vec<MeshVertex>,
-    /// Index storage for `ShapeRecord::Mesh`, indexed by the record's `idxs`.
     pub(crate) mesh_idxs: Vec<u32>,
-    /// Point storage for a polyline's `PolylineGeometry`, indexed by its `points`.
     pub(crate) polyline_points: Vec<Vec2>,
-    /// Color storage for a polyline's `PolylineGeometry`, indexed by its `colors`: `points.len()`
-    /// or `points.len() - 1` a polyline, stored as `RgbaF16` (the `CurveInstance` lane form) so
-    /// packing happens once at lowering.
+    /// Color storage for a polyline's `PolylineGeometry`: `points.len()` or `points.len() - 1`
+    /// entries, packed once at lowering as `RgbaF16` (the `CurveInstance` lane form).
     pub(crate) polyline_colors: Vec<RgbaF16>,
-    /// Interned record-scoped gradient payloads, indexed by `LoweredBrush::Gradient`
-    /// (set by [`RecordStore::lower_brush`]). Cross-tree, so chrome and shape lowering
-    /// share one pool and the encoder needs only this store.
+    /// Interned gradient payloads, indexed by `LoweredBrush::Gradient`. Cross-tree, so chrome and
+    /// shape lowering share one pool and the encoder needs only this store.
     pub(crate) gradients: RecordedGradients,
     pub(crate) text: TextStore,
-    /// The families of the shaper that shapes what this store records, keyed as a text shape
-    /// lowers. `Default` gives a table of its own, for a store no shaper reads.
+    /// The families of the shaper that shapes what this store records. `Default` gives a table
+    /// of its own, for a store no shaper reads.
     families: FamilyKeys,
-    /// Parameter words for `ClosedPaint::Effect`, indexed by the record's `params`: each
-    /// instance's `EffectParams` bytes, as the backend's storage buffer holds them.
+    /// Parameter words for `ClosedPaint::Effect`: each instance's `EffectParams` bytes, as the
+    /// backend's storage buffer holds them.
     pub(crate) effect_params: Vec<u32>,
-    /// Image storage for `ClosedPaint::Effect`, indexed by the record's `images`: each
-    /// instance's bound images, in slot order.
+    /// Bound images for `ClosedPaint::Effect`, each instance's in slot order.
     pub(crate) effect_images: Vec<TextureId>,
 }
 
@@ -122,20 +111,17 @@ pub(crate) struct PolylineSpans {
     pub(crate) colors: PolylineColorSpan,
 }
 
-/// Where a draw's effect names resolve, what is reduced, and the theme's material fallback, as
-/// [`RecordStore::record`] records it: they travel together down to each effect and material the
-/// draw names.
+/// Where a draw's effect names resolve, what is reduced, and the theme's material fallback.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Resolve<'a> {
     pub(crate) effects: &'a EffectRegistry,
     pub(crate) reductions: Reductions,
-    /// What a material or a backdrop effect that names no fallback paints while transparency is
-    /// reduced ([`Theme::material_fallback`](crate::Theme::material_fallback)).
+    /// What a material or backdrop effect with no fallback paints while transparency is reduced
+    /// ([`Theme::material_fallback`](crate::Theme::material_fallback)).
     pub(crate) material_fallback: RgbaF32,
 }
 
 impl RecordStore {
-    /// A store that records text for the shaper keying families in `families`.
     pub(crate) fn new(families: FamilyKeys) -> Self {
         Self {
             families,
@@ -143,10 +129,8 @@ impl RecordStore {
         }
     }
 
-    /// The record of `draw`, its names resolved in `resolve` and its variable-length payloads
-    /// copied into this store; `None` where it paints nothing. The one place a draw becomes a
-    /// record: the record is a fixed-size row of indexes into this store, so a draw cannot become
-    /// one before its payloads land here.
+    /// The record of `draw`, its payloads copied into this store; `None` where it paints
+    /// nothing. The record is a fixed-size row of indexes, so the payloads land here first.
     ///
     /// # Panics
     ///
@@ -163,8 +147,6 @@ impl RecordStore {
         }
     }
 
-    /// The record of `paint` over `geometry`, its names resolved in `resolve`; `None` where it
-    /// paints nothing.
     #[track_caller]
     fn record_closed(
         &mut self,
@@ -183,13 +165,12 @@ impl RecordStore {
         Some(ShapeRecord::Closed { geometry, paint })
     }
 
-    /// The fill of a box or a triangle at `geometry` in `paint` over `material`, which `resolve`
-    /// resolves; `None` where it paints nothing.
+    /// The fill of a box or triangle; `None` where it paints nothing.
     ///
-    /// A triangle's corners keep their placement, which resolves where the triangle is drawn
-    /// ([`TriangleGeometry::place`](crate::shape::geometry::triangle_geometry::TriangleGeometry::place)); a triangle of no
-    /// area drops here, as no fit gives it one. A rect of no size keeps it: `Natural` only moves
-    /// the corners by the rect's corner, and a scaling fit collapses it where it is placed.
+    /// A triangle's corners keep their placement, resolved where it is drawn
+    /// ([`TriangleGeometry::place`](crate::shape::geometry::triangle_geometry::TriangleGeometry::place)),
+    /// so a triangle of no area drops here, as no fit gives it one. A rect of no size is kept:
+    /// `Natural` only moves the corners, and a scaling fit collapses it where it is placed.
     #[track_caller]
     fn record_fill(
         &mut self,
@@ -224,12 +205,8 @@ impl RecordStore {
         Some(ClosedPaint::Fill(self.lower_paint(paint, worn)))
     }
 
-    /// The record of `shape` drawn with `stroke`, its ramp interned here; `None` where it paints
-    /// nothing.
-    ///
-    /// The points keep their placement, which resolves where the curve is drawn
-    /// ([`BezierGeometry::place`]): a curve of no length paints its cap there, as a fit can move
-    /// its point. A butt cap on no length has no extent, so it drops here.
+    /// The points keep their placement ([`BezierGeometry::place`]): a curve of no length paints
+    /// its cap, as a fit can move its point. A butt cap on no length has no extent, so it drops.
     fn record_curve(&mut self, shape: &CurveShape, stroke: &Stroke) -> Option<ShapeRecord> {
         let CurveShape { path, placement } = *shape;
         if stroke.is_noop() || (stroke.cap == LineCap::Butt && path.point().is_some()) {
@@ -244,10 +221,8 @@ impl RecordStore {
         })
     }
 
-    /// The record of `arc` drawn with `stroke`; `None` where it paints nothing: an invisible
-    /// stroke, or no sweep under a butt cap, which has no extent. An arc in a rect of no size keeps
-    /// its record, which paints its cap as a dot where a round or square cap gives it one
-    /// ([`ArcGeometry::place`]).
+    /// `None` for an invisible stroke, or no sweep under a butt cap, which has no extent. An arc
+    /// in a rect of no size is kept and paints its cap as a dot ([`ArcGeometry::place`]).
     fn record_arc(&mut self, arc: ArcGeometry, stroke: &Stroke) -> Option<ShapeRecord> {
         if stroke.is_noop() || (stroke.cap == LineCap::Butt && is_invisible(arc.sweep.abs())) {
             return None;
@@ -258,8 +233,6 @@ impl RecordStore {
         })
     }
 
-    /// The record of `shape` drawn with `stroke`, its points and colors copied here; `None` where
-    /// it paints nothing.
     fn record_polyline(
         &mut self,
         shape: &PolylineShape<'_>,
@@ -309,7 +282,6 @@ impl RecordStore {
         })
     }
 
-    /// `stroke` lowered, its ramp interned here.
     fn lower_stroke(&mut self, stroke: &Stroke) -> LoweredStroke {
         let ramp = stroke
             .ramp
@@ -317,12 +289,9 @@ impl RecordStore {
         LoweredStroke::lower(*stroke, ramp)
     }
 
-    /// The record of `shape` inked in `color`, its text interned and recorded here; `None` where
-    /// it shapes nothing.
-    ///
-    /// Empty text or an unusable face shapes nothing, as the two public text queries answer too.
-    /// A transparent color does not drop the run: text is the one shape layout reads, so the run
-    /// still sizes its node, and the emit gate drops its ink.
+    /// `None` for empty text or an unusable face, as the two public text queries answer too. A
+    /// transparent color keeps the run: layout reads text, so it still sizes its node, and the
+    /// emit gate drops its ink.
     fn record_text(&mut self, shape: &TextShape<'_>, color: RgbaF32) -> Option<ShapeRecord> {
         let TextShape {
             local_origin,
@@ -345,8 +314,6 @@ impl RecordStore {
         })
     }
 
-    /// The record of `shape` under `tint`, its vertices and indices copied here, its bbox and
-    /// content hash frozen; `None` where it paints nothing.
     fn record_mesh(&mut self, shape: &MeshShape<'_>, tint: RgbaF32) -> Option<ShapeRecord> {
         let MeshShape { mesh, placement } = *shape;
         if tint.is_noop() || mesh.is_noop() {
@@ -363,8 +330,6 @@ impl RecordStore {
         })
     }
 
-    /// The record of `paint` over `geometry`; `None` where it paints nothing: a box of no size, a
-    /// triangle of no area, which no fit gives one, or an invisible tint.
     fn record_image(&self, geometry: ClosedGeometry, paint: &ImagePaint) -> Option<ClosedPaint> {
         let ImagePaint {
             handle,
@@ -393,7 +358,6 @@ impl RecordStore {
         })
     }
 
-    /// The icon `paint` over `geometry`, a square-cornered box; `None` where it paints nothing.
     fn record_icon(&self, geometry: ClosedGeometry, paint: &IconPaint) -> Option<ClosedPaint> {
         let IconPaint {
             handle,
@@ -509,7 +473,8 @@ impl RecordStore {
     /// Lower a `Brush`: `Solid` stays inline; a gradient interns here and lowers to a
     /// `LoweredBrush::Gradient` of its id and content hash.
     fn lower_brush(&mut self, b: &Brush) -> LoweredBrush {
-        // A gradient's geometry vanishes behind a `GradientId`, so the no-op decision is made before interning, by both callers.
+        // A gradient's geometry vanishes behind a `GradientId`, so both callers decide no-op
+        // before interning.
         debug_assert!(
             !b.has_nan(),
             "NaN gradient geometry reached lowering: {b:?}"
@@ -532,8 +497,8 @@ impl RecordStore {
         }
     }
 
-    /// Intern a curve's color ramp into the gradient pool [`Self::lower_brush`] fills, as a row
-    /// with no axis.
+    /// Interns a curve's color ramp into the pool [`Self::lower_brush`] fills, as a row with no
+    /// axis.
     fn lower_ramp(&mut self, ramp: &ColorRamp) -> CurveRamp {
         let hash = gradient_hash(FillKind::RAMP, ramp);
         let id = self.gradients.intern(
@@ -547,11 +512,8 @@ impl RecordStore {
         CurveRamp::Interned { id, hash }
     }
 
-    /// Lower `paint` over `worn`, the material a shape wears and what it reads this record
-    /// (`None` where it wears none or its alternative paints none): the one lowering every box
-    /// shares, sharing gradient lowering with every shape, so all share one pool. A material
-    /// reading its fallback leaves a plain box: the fallback in place of the fill, and no
-    /// material.
+    /// Lowers `paint` over `worn`, the one lowering every box shares. A material reading its
+    /// fallback leaves a plain box: the fallback in place of the fill, and no material.
     fn lower_paint(&mut self, paint: &Paint, worn: Option<WornMaterial<'_>>) -> LoweredPaint {
         debug_assert!(
             !paint.has_nan(),
@@ -598,7 +560,8 @@ impl RecordStore {
         let corners = chrome.corners;
         let ring = LoweredBorder::lower(ring);
         let has_ring = !ring.is_noop();
-        // Fed as whole words from registers: a struct packed for one `write` is stored field by field and read back wider, a load the CPU can't forward.
+        // Fed as whole words from registers: a struct packed for one `write` is stored field by
+        // field and read back wider, a load the CPU can't forward.
         let brush = fill.hash_parts();
         let mut h = Hasher::new();
         h.write_u64(brush.payload);
@@ -618,8 +581,8 @@ impl RecordStore {
         }
     }
 
-    /// Stage one effect instance's parameter bytes as words. A loaded effect's parameters span a
-    /// whole number of words, as its WGSL struct does.
+    /// Stages one effect instance's parameter bytes as words; a loaded effect's parameters span
+    /// whole words, as its WGSL struct does.
     pub(crate) fn stage_effect_params(&mut self, bytes: &[u8]) -> Span {
         let (words, rest) = bytes.as_chunks::<4>();
         debug_assert!(rest.is_empty(), "effect parameters span whole words");
@@ -629,7 +592,6 @@ impl RecordStore {
         Span::new(start as u32, (self.effect_params.len() - start) as u32)
     }
 
-    /// Stage one effect instance's images, in slot order.
     pub(crate) fn stage_effect_images<'a>(
         &mut self,
         images: impl IntoIterator<Item = &'a ImageHandle>,
@@ -644,8 +606,8 @@ impl RecordStore {
         &self.families
     }
 
-    /// Drop every payload the last record pass appended, keeping capacity.
-    /// PaintOnly skips this so the retained tree and storage stay valid together.
+    /// Drops every payload, keeping capacity. `PaintOnly` skips this so the retained tree and
+    /// storage stay valid together.
     pub(crate) fn clear(&mut self) {
         let Self {
             mesh_vertices,
@@ -668,8 +630,6 @@ impl RecordStore {
         text.clear();
     }
 
-    /// Copy one mesh's vertices and indices in, returning the spans a
-    /// `ShapeRecord::Mesh` carries.
     pub(crate) fn stage_mesh(&mut self, mesh: &Mesh) -> MeshSpans {
         let vertices = Span::new(
             self.mesh_vertices.len() as u32,
@@ -681,8 +641,7 @@ impl RecordStore {
         MeshSpans { vertices, idxs }
     }
 
-    /// Copy one polyline's points and colors in, each color packed once here. Returns the spans
-    /// a polyline's `PolylineGeometry` carries.
+    /// Copies one polyline's points and colors in, each color packed once.
     pub(crate) fn stage_polyline(
         &mut self,
         points: &[Vec2],
@@ -708,7 +667,8 @@ impl RecordStore {
     }
 }
 
-/// Stable content hash for a gradient kind or curve ramp: the fill kind's word, which tells the kinds apart, then the value's `Hash`, captured at lowering so downstream cache keys stay context-free.
+/// Content hash of a gradient kind or curve ramp: the fill kind's word, then the value's `Hash`.
+/// Captured at lowering so downstream cache keys stay context-free.
 #[inline]
 fn gradient_hash<G: hash::Hash>(kind: FillKind, g: &G) -> ContentHash {
     ContentHash::of((kind.0, g))

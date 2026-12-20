@@ -21,10 +21,9 @@ use crate::widgets::block::Block;
 use glam::Vec2;
 use std::time::Duration;
 
-/// `add_shape` hands back the shape where the pair paints and `None` where it paints nothing, so
-/// no animation reaches a shape that was never recorded: a white rect and a text run paint; the
-/// same rect in a transparent fill, a rect of no width and empty text do not. With no node open,
-/// either kind panics.
+/// `add_shape` hands back the shape where the pair paints and `None` where it paints nothing: a
+/// white rect and a text run paint; the same rect in a transparent fill, a rect of no width and
+/// empty text do not. With no node open, either kind panics.
 #[test]
 fn add_shape_returns_none_where_the_pair_paints_nothing() {
     let mut h = Harness::new(SURFACE);

@@ -1,5 +1,5 @@
-//! App-supplied triangle geometry: the GPU vertex, the indexed mesh an app
-//! builds, and the screens that keep a malformed one from the renderer.
+//! App-supplied triangle geometry: the GPU vertex, the indexed mesh an app builds, and the screens
+//! that keep a malformed one from the renderer.
 
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
@@ -13,28 +13,24 @@ use bytemuck::{Pod, Zeroable};
 use glam::Vec2;
 use std::hash::Hasher as _;
 
-/// One vertex of a user-supplied mesh: 12 B (pos 8 + color 4), no padding,
-/// castable straight into a wgpu vertex buffer.
+/// One vertex of a user-supplied mesh: 12 B (pos 8 + color 4), no padding, castable straight into
+/// a wgpu vertex buffer.
 ///
-/// `pos` is in owner-local logical px (origin at the owner-rect top-left,
-/// after `local_rect.min`); the composer bakes in the transform and DPI scale.
+/// `pos` is in owner-local logical px (origin at the owner-rect top-left, after `local_rect.min`);
+/// the composer bakes in the transform and DPI scale.
 ///
-/// `color` is sRGB-encoded bytes with straight alpha: a hex color survives
-/// exactly, any other lands within half a display step. The shader decodes it
-/// per vertex, so the rasterizer interpolates linear light, and premultiplies
-/// at output.
+/// `color` is sRGB-encoded bytes with straight alpha: a hex color survives exactly, any other
+/// lands within half a display step. The shader decodes it per vertex, so the rasterizer
+/// interpolates linear light, and premultiplies at output.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, Pod, Zeroable)]
 pub(crate) struct MeshVertex {
-    /// Position in the owner's local logical pixels.
     pub(crate) pos: Vec2,
-    /// Vertex color, sRGB-encoded.
     pub(crate) color: SrgbaU8,
 }
 
 impl MeshVertex {
-    /// Construct at `pos`, `color` encoded to sRGB bytes, as a gradient stop stores its
-    /// color. An `SrgbaU8` decodes and encodes back to itself exactly.
+    /// Construct at `pos`, `color` encoded to sRGB bytes, as a gradient stop stores its color.
     pub(crate) fn new(pos: Vec2, color: impl Into<RgbaF32>) -> Self {
         Self {
             pos,
@@ -43,11 +39,11 @@ impl MeshVertex {
     }
 }
 
-/// User-side mesh builder. The framework copies the slices into the active
-/// `Tree`'s arena at `add_shape`, so the `Mesh` need only outlive that call.
+/// User-side mesh builder. The framework copies the slices into the active `Tree`'s arena at
+/// `add_shape`, so the `Mesh` need only outlive that call.
 ///
-/// Indices are `u32` (`wgpu::IndexFormat::Uint32`). Winding is conventionally
-/// CCW but the pipeline does not cull.
+/// Indices are `u32` (`wgpu::IndexFormat::Uint32`). Winding is conventionally CCW but the pipeline
+/// does not cull.
 #[derive(Default, Clone, Debug)]
 pub struct Mesh {
     /// Private, as the hashes and the bounds follow every push: a write past the mutators would
@@ -55,8 +51,8 @@ pub struct Mesh {
     vertices: Vec<MeshVertex>,
     idxs: Vec<u32>,
     /// The vertices hashed as they are pushed, and the indices beside them: each mutator only
-    /// appends, so [`Self::content_hash`] reads two states and a retained mesh hashes nothing
-    /// per frame. Path-independent: one write per vertex and per index, however they came in.
+    /// appends, so a retained mesh hashes nothing per frame. Path-independent: one write per
+    /// vertex and per index, however they came in.
     vertex_hash: Hasher,
     idx_hash: Hasher,
     /// The owner-local AABB of the vertices, grown as each is pushed; `None` while empty.
@@ -131,14 +127,12 @@ impl Mesh {
         self.vertices.push(vertex);
     }
 
-    /// Fold `vertex` into the vertex hash: the one write per vertex, whichever way it comes in.
     #[inline]
     fn hash_vertex(&mut self, vertex: MeshVertex) {
         vertex.pos.hash_visual(&mut self.vertex_hash);
         self.vertex_hash.write_u32(vertex.color.to_u32());
     }
 
-    /// Push index `idx`, hashing it: the one way an index comes in.
     #[inline]
     fn push_idx(&mut self, idx: u32) {
         self.idx_hash.write_u32(idx);
@@ -178,9 +172,7 @@ impl Mesh {
         self.push_idx(c);
     }
 
-    /// Append another mesh, offsetting its indices into this mesh's vertex
-    /// space. Public because `vertices` and `idxs` are private, so a
-    /// consumer cannot compose meshes otherwise.
+    /// Append another mesh, offsetting its indices into this mesh's vertex space.
     ///
     /// # Panics
     ///

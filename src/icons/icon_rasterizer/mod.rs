@@ -14,40 +14,33 @@ use resvg::usvg;
 use rustc_hash::FxHashMap;
 use std::fmt;
 
-/// Resident parsed documents. Past this, a parse that would be the
-/// `MAX_PARSED_TREES + 1`th retires the one longest unused. A ceiling rather than a
-/// frame window: the atlas caches the *pixels*, so this map is consulted only when
-/// both caches miss, and the cost lands on the miss already parsing an SVG.
+/// Resident parsed documents. Past this, a parse retires the one longest unused. A ceiling rather
+/// than a frame window: the atlas caches the pixels, so the map is consulted only when both
+/// caches miss.
 const MAX_PARSED_TREES: usize = 128;
 
-/// One icon's parse, with the stamp that picks which leaves when the cache is full.
 #[derive(Debug)]
 struct ParsedIcon {
-    /// `None` marks an icon whose SVG failed to parse, so it is skipped, not
-    /// retried every frame.
+    /// `None` marks an icon whose SVG failed to parse, so it is not retried every frame.
     tree: Option<usvg::Tree>,
-    /// [`IconRasterizer::uses`] at the last rasterize; use order, so two icons
-    /// drawn on one frame still rank.
+    /// [`IconRasterizer::uses`] at the last rasterize; use order, so two icons drawn on one frame
+    /// still rank.
     last_use: u64,
 }
 
-/// Turns a baked icon into pixels at an exact physical size, driven on atlas
-/// misses. Behind it sit parsed [`usvg::Tree`]s (built on first rasterize at any
-/// size, reused at every other, keyed by [`IconRef`], dropped by
-/// [`Self::forget_sets`], capped at [`MAX_PARSED_TREES`]) and two scratch buffers
-/// every raster renders through, so re-rasterizing allocates nothing after the
-/// first frame at its largest size.
+/// Turns a baked icon into pixels at an exact physical size, driven on atlas misses. Behind it sit
+/// parsed [`usvg::Tree`]s (built on first rasterize, keyed by [`IconRef`], dropped by
+/// [`Self::forget_sets`], capped at [`MAX_PARSED_TREES`]) and two scratch buffers every raster
+/// renders through, so re-rasterizing allocates nothing after the first frame at its largest size.
 #[derive(Default)]
 pub(crate) struct IconRasterizer {
     trees: FxHashMap<IconRef, ParsedIcon>,
     uses: u64,
     rgba: Vec<u8>,
-    /// Atlas-ready bytes: coverage for a tintable icon, straight RGBA otherwise;
-    /// lent out by [`Self::rasterize`].
+    /// Atlas-ready bytes: coverage for a tintable icon, straight RGBA otherwise.
     out: Vec<u8>,
 }
 
-/// The caches are summarized by size.
 impl fmt::Debug for IconRasterizer {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("IconRasterizer")
@@ -61,23 +54,22 @@ impl fmt::Debug for IconRasterizer {
 }
 
 impl IconRasterizer {
-    /// Rasterize `key`, handing back the image over this rasterizer's retained
-    /// buffer (the shape `CosmicMeasure::rasterize_glyph` answers in); the pixels
-    /// live until the next rasterize. `None` means the SVG could not be parsed or
-    /// the size was unrepresentable, and the failure is not retried.
+    /// Rasterize `key`, handing back the image over this rasterizer's retained buffer (the shape
+    /// `CosmicMeasure::rasterize_glyph` answers in); the pixels live until the next rasterize.
+    /// `None` means the SVG could not be parsed or the size was unrepresentable; the failure is
+    /// not retried.
     pub(crate) fn rasterize(
         &mut self,
         table: &IconTable,
         key: IconRasterKey,
     ) -> Option<RasterImage<'_>> {
         self.uses += 1;
-        // Room is made before the probe so the ceiling counts the entry about to
-        // land.
+        // Room is made before the probe so the ceiling counts the entry about to land.
         if self.trees.len() >= MAX_PARSED_TREES && !self.trees.contains_key(&key.icon) {
             self.retire_least_used();
         }
-        // Destructured so the parsed tree (borrowed from `trees`) and the scratch
-        // buffers are held at once.
+        // Destructured so the parsed tree (borrowed from `trees`) and the scratch buffers are held
+        // at once.
         let Self {
             trees,
             uses,
@@ -96,8 +88,8 @@ impl IconRasterizer {
         let bytes = usize::from(px.x)
             .checked_mul(usize::from(px.y))?
             .checked_mul(4)?;
-        // `clear` then `resize`: resvg composites over what it is given, and
-        // `resize` zeroes only the new tail.
+        // `clear` then `resize`: resvg composites over what it is given, and `resize` zeroes only
+        // the new tail.
         rgba.clear();
         rgba.resize(bytes, 0);
         let mut pixmap = tiny_skia::PixmapMut::from_bytes(
@@ -106,8 +98,7 @@ impl IconRasterizer {
             u32::from(px.y),
         )?;
 
-        // The tree's own size, not the def's viewBox: it is the space resvg renders
-        // in.
+        // The tree's own size, not the def's viewBox: resvg renders in it.
         let tree_size = tree.size();
         let transform = tiny_skia::Transform::from_scale(
             f32::from(px.x) / tree_size.width(),
@@ -119,8 +110,7 @@ impl IconRasterizer {
         let rendered = pixmap.as_ref();
         let pixels = rendered.pixels();
         let content = if def.tintable {
-            // Coverage only: a tintable icon has a single paint color, which the
-            // draw supplies.
+            // Coverage only: a tintable icon has one paint color, which the draw supplies.
             out.reserve_exact(pixels.len());
             out.extend(pixels.iter().map(|texel| texel.alpha()));
             ContentType::Mask
@@ -145,8 +135,8 @@ impl IconRasterizer {
         })
     }
 
-    /// Drop the parse that has gone longest without a rasterize. Linear in the map,
-    /// but reached only by a call about to parse an SVG.
+    /// Drop the parse that has gone longest without a rasterize. Linear, but reached only by a
+    /// call about to parse an SVG.
     fn retire_least_used(&mut self) {
         let Some(&coldest) = self
             .trees
@@ -159,10 +149,9 @@ impl IconRasterizer {
         self.trees.remove(&coldest);
     }
 
-    /// Drop the parses held for every set in `sets`, whose last
-    /// [`IconSet`](crate::IconSet) has gone; the scratch buffer stays. Takes every
-    /// doomed set at once because `retain` walks the map's raw table, which never
-    /// shrinks, so the walk is the cost.
+    /// Drop the parses held for every set in `sets`, whose last [`IconSet`](crate::IconSet) has
+    /// gone; the scratch buffer stays. Takes every doomed set at once because `retain` walks the
+    /// map's raw table, which never shrinks, so the walk is the cost.
     pub(crate) fn forget_sets(&mut self, sets: &[IconSetId]) {
         self.trees.retain(|icon, _| !sets.contains(&icon.set));
     }

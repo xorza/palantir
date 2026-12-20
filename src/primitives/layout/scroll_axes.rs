@@ -7,9 +7,7 @@ use glam::BVec2;
 /// Which driver lays out a scroll viewport's children, derived from the pan axes so measure, arrange and intrinsics agree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ScrollChildLayout {
-    /// Both axes pan: children stack at the origin.
     Layered,
-    /// One axis pans: children flow along it.
     Flow(Axis),
 }
 
@@ -26,11 +24,8 @@ impl ScrollAxes {
     const FIT_X: u16 = 0b0100;
     const FIT_Y: u16 = 0b1000;
 
-    /// Pans left and right; children flow along X.
     pub(crate) const HORIZONTAL: Self = Self(Self::PAN_X);
-    /// Pans up and down; children flow along Y.
     pub(crate) const VERTICAL: Self = Self(Self::PAN_Y);
-    /// Pans on both axes; children stack at the origin.
     pub(crate) const BOTH: Self = Self(Self::PAN_X | Self::PAN_Y);
 
     /// Sizes to content on each panned axis `size` hugs, as a `Hug`
@@ -50,7 +45,6 @@ impl ScrollAxes {
         Self(self.pan_bits() | fit_x | fit_y)
     }
 
-    /// Whether the viewport pans along `axis`.
     pub(crate) const fn pans(self, axis: Axis) -> bool {
         let bit = match axis {
             Axis::X => Self::PAN_X,

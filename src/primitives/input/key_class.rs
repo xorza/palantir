@@ -1,7 +1,7 @@
 //! Key classification: the axis input scopes arbitrate on.
 //!
-//! A scope declares which [`KeyClass`]es it takes via [`KeyFilter`], so a
-//! focused editor can own `Ctrl+Z` while `Ctrl+S` reaches the app.
+//! A scope declares which [`KeyClass`]es it takes via [`KeyFilter`], so a focused editor can own
+//! `Ctrl+Z` while `Ctrl+S` reaches the app.
 
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
@@ -39,10 +39,9 @@ const EDIT_CHORDS: [char; 5] = ['z', 'x', 'c', 'v', 'a'];
 
 /// Whether `press` is one of [`EDIT_CHORDS`].
 ///
-/// Physical key is only the non-Latin fallback ([`KeyPress::layout_retry`]);
-/// a backend leaving it unidentified must not turn edit chords into
-/// accelerators. Callers have already excluded presses without a command
-/// modifier.
+/// Physical key is only the non-Latin fallback ([`KeyPress::layout_retry`]); a backend leaving it
+/// unidentified must not turn edit chords into accelerators. Callers have already excluded
+/// presses without a command modifier.
 fn is_edit_chord(press: KeyPress) -> bool {
     edit_char(press.key) || press.layout_retry().is_some_and(edit_char)
 }
@@ -129,11 +128,8 @@ flag_set! {
 }
 
 impl KeyFilter {
-    /// A focused text field.
-    ///
-    /// `ACCEL` is absent so application chords fall through while typing.
-    /// `PAGE`, `FOCUS` and `CYCLE` are absent because a field acts on none
-    /// of them.
+    /// A focused text field. `ACCEL` is absent so application chords fall through while typing;
+    /// `PAGE`, `FOCUS` and `CYCLE` because a field acts on none of them.
     pub const TEXT_FIELD: Self = Self::TEXT
         .union(Self::SPACE)
         .union(Self::ENTER)

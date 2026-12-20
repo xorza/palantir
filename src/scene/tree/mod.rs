@@ -1,10 +1,9 @@
-//! Per-plane arena tree: SoA `records` column, sparse side tables, flat shape
-//! buffer, and subtree-rollup hashes for cross-frame caches.
+//! Per-plane arena tree: SoA `records` column, sparse side tables, flat shape buffer, and
+//! subtree-rollup hashes for cross-frame caches.
 //!
-//! Noop filtering at this storage tier: `RecordStore::record` drops a draw that paints nothing,
+//! Noop filtering happens at this tier: `RecordStore::record` drops a draw that paints nothing,
 //! and `Tree::open_node` drops `Chrome::is_noop` chrome rows (policy in
-//! [`paint_sink`](crate::renderer::frontend::paint_sink)). Partial-noop chrome is
-//! dropped per emit downstream.
+//! [`paint_sink`](crate::renderer::frontend::paint_sink)).
 
 pub(crate) mod backdrop_entry;
 pub(crate) mod extras_idx;
@@ -65,17 +64,16 @@ use std::hash::{Hash, Hasher as _};
 /// The lane the cascade's static hash gives a node's [`Visibility`], above its flag word.
 const VISIBILITY_BITS: u32 = 2;
 
-/// A single plane's arena. Planes share no storage, so `Ui::layer` records
-/// straight into its destination tree. `records` is in pre-order paint order;
-/// reverse iteration is topmost-first.
+/// A single plane's arena. Planes share no storage, so `Ui::layer` records straight into its
+/// destination tree. `records` is in pre-order paint order; reverse iteration is topmost-first.
 #[derive(Debug, Default)]
 pub(crate) struct Tree {
     pub(crate) records: NodeRecords,
 
     pub(crate) bounds_table: Vec<BoundsExtras>,
     pub(crate) panel_table: Vec<PanelExtras>,
-    /// One row per node with chrome or `ClipMode::Rounded`; a rounded clip keeps its
-    /// row even for a noop paint so the encoder can read `chrome.radius`.
+    /// One row per node with chrome or `ClipMode::Rounded`; a rounded clip keeps its row even for
+    /// a noop paint so the encoder can read `chrome.radius`.
     pub(crate) chrome_table: Vec<ChromeRow>,
     /// The focus ring's stroke for the one chrome row that flags it ([`ChromeRow::ring`]).
     pub(crate) focus_ring: LoweredBorder,
@@ -89,26 +87,25 @@ pub(crate) struct Tree {
 
     pub(crate) roots: Vec<RootSlot>,
 
-    /// Sparse shape-keyed paint animations, cleared in `pre_record`. Sampling is a
-    /// pure function of `now`, so no timestamps are stored.
+    /// Sparse shape-keyed paint animations, cleared in `pre_record`; sampling is a pure function
+    /// of `now`, so no timestamps are stored.
     pub(crate) paint_animations: PaintAnimations,
     /// The backdrops recorded this frame, in shape order; cleared in `pre_record`.
     pub(crate) backdrops: Vec<BackdropEntry>,
 
     pub(crate) rollups: SubtreeRollups,
     pub(crate) fingerprint: TreeFingerprint,
-    /// Non-leaf owners of direct text shapes that paint. Layout shapes their text
-    /// after arrange. Visibility is folded in at build time.
+    /// Non-leaf owners of direct text shapes that paint; layout shapes their text after arrange.
     pub(crate) container_text: BitSet,
     last_inputs: RollupInputs,
     #[cfg(debug_assertions)]
     rollup_check: RollupCheck,
 }
 
-/// What paints behind a node [`Forest::open_node`](crate::scene::forest::Forest::open_node) opens: its chrome, borrowed so a chromed widget doesn't re-copy it down the record chain, and the focus ring over it.
+/// What paints behind a node [`Forest::open_node`](crate::scene::forest::Forest::open_node)
+/// opens: its chrome, borrowed so a widget doesn't re-copy it, and the focus ring over it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct NodeChrome<'a> {
-    /// `None` for a chrome-less node.
     pub(crate) chrome: Option<&'a Chrome>,
     /// `Border::NONE` unless the node shows keyboard focus.
     pub(crate) ring: Border,
@@ -116,7 +113,7 @@ pub(crate) struct NodeChrome<'a> {
 
 impl Tree {
     /// Push `record`, recorded in `frame`, into the shape buffer, and list it among the backdrop
-    /// readers when it reads one and its node paints, returning its index.
+    /// readers when it reads one and its node paints. Returns its index.
     pub(crate) fn push_shape(&mut self, record: ShapeRecord, frame: &OpenFrame) -> u32 {
         let reads_backdrop = record.reads_backdrop();
         let shape_idx = self.shapes.push(record);
@@ -130,8 +127,7 @@ impl Tree {
         shape_idx
     }
 
-    /// Exclusive pre-order end for node `i`, grid flag stripped. This and
-    /// [`Self::has_children`], [`Self::parent_of`] and [`Self::subtree_has_grid`] take
+    /// Exclusive pre-order end for node `i`, grid flag stripped. This and the next three take
     /// flat indices, not [`NodeId`]s, since callers walk the pre-order array.
     #[inline]
     pub(crate) const fn subtree_end_of(&self, i: usize) -> usize {
@@ -154,10 +150,8 @@ impl Tree {
         self.records.subtree_end()[i].has_grid()
     }
 
-    /// Ready the tree for a record pass. Destructured, so every field states what a pass does
-    /// with it: the columns the rollups read are swapped out as the last pass's, the per-pass
-    /// rows cleared, and the rollups kept for `post_record`, which holds them or computes them
-    /// again.
+    /// Ready the tree for a record pass: the columns the rollups read are swapped out as the last
+    /// pass's, the per-pass rows cleared, and the rollups kept for `post_record`.
     pub(crate) fn pre_record(&mut self) {
         let Self {
             records,
@@ -257,14 +251,13 @@ impl Tree {
         self.rollup_check = check;
     }
 
-    /// Fused reverse-pre-order pass: computes the hash columns and discovers
-    /// non-leaf direct-text owners.
+    /// Fused reverse-pre-order pass: computes the hash columns and discovers non-leaf
+    /// direct-text owners.
     ///
-    /// The full hash is derived from the layout half (what measure and arrange
-    /// read) plus chrome and shape paint hashes, so the measure cache (keyed on the
-    /// layout half) and cascade/damage (keyed on the full one) cannot drift. If
-    /// layout might read an input it goes in the layout half: an extra input costs
-    /// a cache miss, a missing one is a stale layout.
+    /// The full hash derives from the layout half (what measure and arrange read) plus chrome and
+    /// shape paint hashes, so the measure cache (keyed on the layout half) and cascade/damage
+    /// (keyed on the full one) cannot drift. An input layout might read goes in the layout half:
+    /// an extra one costs a cache miss, a missing one is a stale layout.
     fn compute_rollups(&mut self) {
         let n = self.records.len();
         let layouts = self.records.layout();
@@ -303,17 +296,16 @@ impl Tree {
             } else {
                 0
             };
-            // The transform moves no rect, so it rides the paint half: the measure cache
-            // keeps hitting under a pan. It still dirties `node_hash` (pinned by
+            // The transform moves no rect, so it rides the paint half and the measure cache keeps
+            // hitting under a pan; it still dirties `node_hash` (pinned by
             // `self_transform_change_flips_node_hash`).
             let panel = ex.panel.map(|s| &panel_tab[s.idx()]);
             if let Some(panel) = panel {
                 panel.hash_layout(&mut lh);
             }
             let transformed = panel.filter(|p| !p.transform.is_identity());
-            // What the cascade's structural tables are built from: identity, nesting,
-            // flag word, visibility and Tab key. Nesting makes this describe the tree's
-            // shape. The top bit of the end word says whether a Tab key follows.
+            // What the cascade's structural tables are built from: identity, nesting, flag word,
+            // visibility and Tab key. The top bit of the end word says whether a Tab key follows.
             const {
                 assert!(
                     (Visibility::Collapsed as u32) < 1 << VISIBILITY_BITS,
@@ -334,8 +326,7 @@ impl Tree {
             if tab_idx != 0 {
                 cascade_static_hasher.write_u16(tab_idx.cast_unsigned());
             }
-            // A leading byte says which optional payloads follow (chrome, transform), so
-            // no stream reads as another's.
+            // A leading byte says which optional payloads follow, so no stream reads as another's.
             let chrome = ex.chrome.map(|s| chrome_tab[s.idx()].hash);
             ph.write_u8(u8::from(chrome.is_some()) | (u8::from(transformed.is_some()) << 1));
             if let Some(hash) = chrome {
@@ -346,14 +337,10 @@ impl Tree {
             }
 
             // Walk direct shapes and child markers in record order via `TreeItems`, as the
-            // encoder does. Child markers carry the child's `WidgetId` behind a `0xFF`
-            // separator, so a reorder flips the hash and the damage diff emits the
-            // order-inversion damage. Re-keying a child also flips the parent chain: a
-            // one-frame cache miss, accepted as rare.
-            //
-            // Children's finalized subtree rollups fold in as they are yielded (children
-            // are visited earlier in reverse pre-order); node hashes are appended after
-            // `finish`.
+            // encoder does. A child marker carries the child's `WidgetId` behind a `0xFF`
+            // separator, so a reorder flips the hash. Re-keying a child also flips the parent
+            // chain, a one-frame cache miss accepted as rare. Children's finalized subtree
+            // rollups fold in as they are yielded (visited earlier in reverse pre-order).
             let mut sh = Hasher::new();
             let mut lsh = Hasher::new();
             let mut has_children = false;
@@ -382,10 +369,10 @@ impl Tree {
             if has_direct_text && mode != LayoutMode::Leaf {
                 container_text.insert(i);
             }
-            // A container run is paint-only, so a node that paints nothing, and every
-            // node under it, has no run to shape. A hidden leaf still shapes because the
-            // run gives its slot extent (`LayoutPass::measure` tests `is_collapsed`).
-            // Descendants' bits are already set in reverse pre-order.
+            // A container run is paint-only, so a node that paints nothing, and every node under
+            // it, has no run to shape. A hidden leaf still shapes, as the run gives its slot
+            // extent (`LayoutPass::measure` tests `is_collapsed`). Descendants' bits are already
+            // set in reverse pre-order.
             if !meta.visibility().is_visible() {
                 container_text.remove_range(i..subtree_ends[i].end() as usize);
             }
@@ -444,12 +431,11 @@ impl Tree {
         id
     }
 
-    /// Push a node's columns under the open node (or as a new root if none is open)
-    /// and make it the tip. Roots stamp `scratch.pending` onto the new `RootSlot`.
+    /// Push a node's columns under the open node (or as a new root if none is open) and make it
+    /// the tip. Roots stamp `scratch.pending` onto the new `RootSlot`.
     ///
-    /// A node with no chrome and no ring downgrades `ClipMode::Rounded` to `Rect`. With
-    /// chrome, `Rounded` keeps the row even if `Chrome::is_noop`, so the encoder can read
-    /// `chrome.radius`; the chrome's payloads land in `store`.
+    /// A node with no chrome and no ring downgrades `ClipMode::Rounded` to `Rect`. With chrome,
+    /// `Rounded` keeps the row even if `Chrome::is_noop`, so the encoder can read `chrome.radius`.
     #[inline]
     pub(super) fn open_node(
         &mut self,
@@ -473,14 +459,13 @@ impl Tree {
                 placement: pending.map(|pending| pending.placement),
                 layer: pending.map_or(Layer::Main, |pending| pending.layer),
             });
-            // A root raised from a disabled scope is disabled, so the cascade disables the
-            // whole overlay.
+            // A root raised from a disabled scope disables the whole overlay.
             if pending.is_some_and(|pending| pending.owner_disabled) {
                 cols.attrs.set_disabled(true);
             }
         }
-        // A rounded clip with no radius is a plain scissor. Applied to the recorded
-        // flags: only here are the request and the chrome both visible.
+        // A rounded clip with no radius is a plain scissor; only here are the request and the
+        // chrome both visible.
         if cols.attrs.clip_mode() == ClipMode::Rounded
             && chrome.is_none_or(|chrome| chrome.corners.is_approx_zero())
         {
@@ -517,11 +502,10 @@ impl Tree {
             self.panel_table.push(cols.panel);
         }
         if let Some(chrome) = chrome {
-            // A border paints inside the arranged rect, so `padding` grows by it. Done
-            // here so layout columns carry the effective padding and the `LayoutCore`
-            // hash invalidates `MeasureCache` when it shifts.
+            // A border paints inside the arranged rect, so `padding` grows by it here, and the
+            // `LayoutCore` hash invalidates `MeasureCache` when it shifts.
             cols.layout.padding = chrome.fold_padding(cols.layout.padding);
-            // Storage noop gate for chrome; mirrors `RecordStore::record`.
+            // Mirrors the noop gate of `RecordStore::record`.
             let needs_chrome_row = !chrome.is_noop()
                 || !ring.is_noop()
                 || matches!(cols.attrs.clip_mode(), ClipMode::Rounded);
@@ -548,8 +532,7 @@ impl Tree {
         let inherited = parent_frame
             .map_or(Inherited::ROOT, |f| f.inherited)
             .child(cols.attrs, cols.layout.meta.visibility());
-        // The child adds one marker row to the parent's paint span; its own counter
-        // starts past its chrome row.
+        // The child adds one marker row to the parent's paint span.
         if let Some(parent) = scratch.open_frames.last_mut() {
             parent.paint_rows += 1;
         }
@@ -577,10 +560,8 @@ impl Tree {
         let shapes = &mut self.records.columns_mut().shape_span[i];
         shapes.len = shapes_len - shapes.start;
 
-        // The paint-row stream is counted at record time (`OpenFrame::paint_rows`) and
-        // re-derived at cascade time by `compute_paint_rect` walking `TreeItems`.
-        // Nothing ties the two, so compare them here, debug-only, for every node (not
-        // only those with a paint anim).
+        // The paint-row stream is counted at record time (`OpenFrame::paint_rows`) and re-derived
+        // at cascade time by `compute_paint_rect`; nothing ties the two, so compare them here.
         debug_assert_eq!(
             popped.paint_rows,
             u32::from(self.chrome(closing).is_some())
@@ -588,8 +569,8 @@ impl Tree {
             "paint-row count drifted from the cascade's row stream at node {i}",
         );
 
-        // `subtree_end[i]` already answers "subtree contains Grid": self-Grid was
-        // stamped at open and descendants merged up at close.
+        // `subtree_end[i]` already says whether the subtree contains a Grid: self-Grid stamped at
+        // open, descendants merged up at close.
         let child_end = self.records.subtree_end()[i];
 
         if let Some(parent) = scratch.open_frames.last().map(|f| f.node) {
@@ -598,7 +579,6 @@ impl Tree {
         }
     }
 
-    /// Children of `parent` in declaration order, with collapse state.
     pub(crate) const fn children(&self, parent: NodeId) -> ChildIter<'_> {
         ChildIter::new(&self.records, parent)
     }
@@ -607,15 +587,14 @@ impl Tree {
         self.children(parent).filter_map(Child::active)
     }
 
-    /// This node's direct shapes interleaved with its immediate children, in record
-    /// order. `compute_rollups` and `close_node` use [`TreeItems::new`] instead,
-    /// as they hold a `&mut` on a `Tree` field while walking.
+    /// This node's direct shapes interleaved with its immediate children, in record order.
+    /// `compute_rollups` and `close_node` use [`TreeItems::new`], holding a `&mut` on a field.
     pub(crate) fn tree_items(&self, node: NodeId) -> TreeItems<'_> {
         TreeItems::new(&self.records, &self.shapes.records, node)
     }
 
-    /// This node's raw transform: `None` for non-panel nodes and identity
-    /// transforms. Private; use [`Self::anchored_transform`].
+    /// This node's raw transform: `None` for non-panel nodes and identity. Use
+    /// [`Self::anchored_transform`].
     #[inline]
     fn transform_of(&self, id: NodeId) -> Option<TranslateScale> {
         self.records.extras()[id.idx()]
@@ -624,10 +603,9 @@ impl Tree {
             .filter(|t| !t.is_identity())
     }
 
-    /// This node's transform, anchored so its scale pivots about the panel's own
-    /// origin instead of the plane's `(0, 0)`. `rect` is the arranged rect. Cascade
-    /// and encoder must both use this, or a scaled panel's body drifts from its
-    /// damage rect.
+    /// This node's transform, anchored so its scale pivots about the panel's own origin instead of
+    /// the plane's `(0, 0)`; `rect` is the arranged rect. Cascade and encoder must both use this,
+    /// or a scaled panel's body drifts from its damage rect.
     #[inline]
     pub(crate) fn anchored_transform(&self, id: NodeId, rect: Rect) -> Option<TranslateScale> {
         self.transform_of(id).map(|t| t.anchored_at(rect.min))
@@ -663,7 +641,7 @@ pub(crate) mod internals {
     use crate::scene::tree::*;
 
     impl Tree {
-        /// Direct shapes of `node`, including parent-pushed sub-rects interleaved between children.
+        /// Direct shapes of `node`, including parent-pushed sub-rects between children.
         pub(crate) fn shapes_of(&self, node: NodeId) -> impl Iterator<Item = &ShapeRecord> + '_ {
             self.tree_items(node).filter_map(|item| match item {
                 TreeItem::ShapeRecord(_, s) => Some(s),

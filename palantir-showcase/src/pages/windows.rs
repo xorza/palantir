@@ -1,7 +1,7 @@
-//! The app and its windows. The carrier-only state model: the host threads `&mut AppState` into
-//! the builder closure beside `&mut Ui`, and the second window records a separate tree from the
-//! same `AppState`, so both counters are one value. A close request the app can veto
-//! (`Ui::close_requested` / `Ui::keep_open`) behind an unsaved-changes toggle.
+//! The app and its windows. The host threads `&mut AppState` into the builder closure beside
+//! `&mut Ui`, and the second window records a separate tree from the same `AppState`, so both
+//! counters are one value. A close request the app can veto (`Ui::close_requested` /
+//! `Ui::keep_open`) sits behind an unsaved-changes toggle.
 
 use crate::app_state::AppState;
 use crate::appearance::Appearance;
@@ -17,7 +17,6 @@ use palantir::{
     TextEdit, Ui, Waker, WidgetId, fmt,
 };
 
-/// The close interception's state, in a row the page and [`intercept`] both reach.
 #[derive(Clone, Copy, Debug, Default)]
 struct ExitState {
     pretend_dirty: bool,
@@ -169,7 +168,6 @@ pub(crate) fn intercept(ui: &mut Ui, k: Kit, look: &Appearance) {
     });
 }
 
-/// The shared values, recorded by this page and the inspector window.
 pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &mut AppState) {
     counter(ui, k, app);
     scaffold::row(ui, |ui| {

@@ -28,11 +28,9 @@ pub(super) struct CurveRun {
     proto: CurveInstance,
     n: u32,
     cap: LineCap,
-    /// Where the dashes fall, for a curve that breaks into them.
     dash: Option<DashCut>,
 }
 
-/// A dash pattern in physical px and the arc length of the curve it breaks.
 #[derive(Clone, Copy, Debug)]
 struct DashCut {
     dash: Dash,
@@ -47,7 +45,6 @@ const MAX_DASHES: u32 = 4096;
 /// ends are found on the polyline through this many equal steps of `t`.
 const ARC_SAMPLES: usize = 64;
 
-/// A curve's arc length against its parameter.
 #[derive(Clone, Copy, Debug)]
 #[expect(
     clippy::large_enum_variant,
@@ -86,7 +83,6 @@ impl ArcLength {
         }
     }
 
-    /// The parameter at length `s` along the curve, `s` held within it.
     fn t_at(&self, s: f32) -> f32 {
         let s = s.clamp(0.0, self.total());
         match self {
@@ -111,8 +107,7 @@ impl ArcLength {
 impl CurveRun {
     /// `basis` turned by `spin`, its pivot relative to the payload's origin: a cubic's control
     /// points turned, as a Bézier is affine-invariant, an arc's center turned and its angles
-    /// shifted, as a circle stays one. The composer culls the turned basis by its bounds at this
-    /// frame's angle.
+    /// shifted, as a circle stays one.
     pub(super) fn turned(basis: CurveBasis, spin: Spin) -> CurveBasis {
         let rotor = spin.rotor();
         match basis {
@@ -129,8 +124,7 @@ impl CurveRun {
     }
 
     /// Lower `basis`, `p`'s curve turned already ([`Self::turned`]), under `lowering`: its control
-    /// points or arc in physical px, as many sub-instances as its length needs, and where its
-    /// dashes fall in physical px.
+    /// points or arc, its sub-instances, and its dashes, in physical px.
     pub(super) fn lower(basis: CurveBasis, p: &DrawStrokePayload, lowering: &Lowering<'_>) -> Self {
         let cap = p.cap;
         let scale = lowering.transform.physical_scale();
@@ -156,8 +150,7 @@ impl CurveRun {
                 let ctrl = [p0, p1, p2, p3].map(|q| to_physical.point(q));
                 let [p0, p1, p2, p3] = ctrl;
                 // Adaptive sub-instance count from the control-polygon length, which bounds arc
-                // length from above (no faceting). Near-straight cubics use one instance: every
-                // chord of a flat curve lies on the segment.
+                // length from above (no faceting). Near-straight cubics use one instance.
                 let n = if geometry::cubic_is_flat(ctrl) {
                     1
                 } else {
@@ -220,8 +213,8 @@ impl CurveRun {
         }
     }
 
-    /// Push the curve's sub-instances, each cut by the rounded clips of `clip`: the whole curve
-    /// as `n` contiguous ranges of `t`, or one run for each dash of its pattern.
+    /// Push the curve's sub-instances: the whole curve as `n` contiguous ranges of `t`, or one run
+    /// for each dash.
     pub(super) fn push_into(self, curves: &mut Vec<CurveInstance>, clip: ClipChain) {
         let Self {
             proto,
@@ -269,8 +262,8 @@ impl Stroked {
         }
     }
 
-    /// Break the curve into `dash`'s pattern from its start: each dash a run of its own over
-    /// the parameter range its arc length covers. A pattern of more than [`MAX_DASHES`] dashes
+    /// Break the curve into `cut`'s pattern from its start: each dash a run of its own over the
+    /// parameter range its arc length covers. A pattern of more than [`MAX_DASHES`] dashes
     /// stretches to that many.
     fn push_dashes(self, cut: &DashCut, curves: &mut Vec<CurveInstance>) {
         let DashCut { dash, length: arc } = cut;

@@ -10,15 +10,15 @@ use crate::text::cosmic::glyph_outline::{GlyphOutline, Verb};
 use glam::Vec2;
 use std::ops::Range;
 
-/// The most a chord of a flattened curve strays from the curve, in pixels. A curve whose second
-/// derivative is at most `B''` over its parameter strays by at most `B'' h² / 8` over a chord of
-/// parameter length `h`, so `n = ⌈√(B'' / 8 TOL)⌉` uniform chords hold to it. A thirty-second of
-/// a pixel draws a quarter circle of radius 8 in ten chords, which lose about a fifth of a pixel
-/// of its area; font-rs's count of `1 + ⌊(3 |Δ²|²)^¼⌋` drew it in three and lost 2.2 px.
+/// The most a chord of a flattened curve strays from the curve, in pixels. A second derivative
+/// at most `B''` strays by at most `B'' h² / 8` over a chord of parameter length `h`, so
+/// `n = ⌈√(B'' / 8 TOL)⌉` uniform chords hold to it. A thirty-second of a pixel draws a quarter
+/// circle of radius 8 in ten chords, losing about a fifth of a pixel of area; font-rs's count of
+/// `1 + ⌊(3 |Δ²|²)^¼⌋` drew it in three and lost 2.2 px.
 const FLATTEN_TOL: f32 = 1.0 / 32.0;
 
-/// The most segments one curve flattens to, so a curve of absurd size from a malformed font stays
-/// bounded; a curve that wants more draws coarser.
+/// The most segments one curve flattens to, bounding a malformed font's absurd curve; one that
+/// wants more draws coarser.
 const MAX_SEGMENTS: usize = 256;
 
 /// The longest edge of a mask in pixels; a glyph past it draws nothing, as no atlas page holds it.
@@ -47,27 +47,25 @@ impl Placement {
     }
 }
 
-/// One straight edge of a flattened outline.
 #[derive(Clone, Copy, Debug)]
 struct Line {
     from: Vec2,
     to: Vec2,
 }
 
-/// The flattened edges of the outlines added since [`Self::begin`] and the area buffer they fill,
-/// kept between glyphs so a glyph allocates nothing once both have grown.
+/// The flattened edges added since [`Self::begin`] and the area buffer they fill, kept between
+/// glyphs so a glyph allocates nothing once both have grown.
 #[derive(Debug, Default)]
 pub(super) struct CoverageRaster {
     lines: Vec<Line>,
     min: Vec2,
     max: Vec2,
-    /// Whether every point added was finite; a malformed font can draw one that is not.
+    /// Whether every point added was finite; a malformed font may not be.
     finite: bool,
     acc: Vec<f32>,
 }
 
 impl CoverageRaster {
-    /// Start a glyph: no edges, no bounds.
     pub(super) fn begin(&mut self) {
         self.lines.clear();
         self.min = Vec2::INFINITY;
@@ -115,9 +113,8 @@ impl CoverageRaster {
         first..self.lines.len()
     }
 
-    /// The pixel grid that holds every edge added since [`Self::begin`]: from the floor of their
-    /// least corner to the ceiling of their greatest. [`Placement::EMPTY`] for none; `None` for
-    /// edges past [`MAX_MASK_EDGE`] or at no finite place, which draw nothing.
+    /// The pixel grid holding every edge added since [`Self::begin`]. [`Placement::EMPTY`] for
+    /// none; `None` for edges past [`MAX_MASK_EDGE`] or at no finite place, which draw nothing.
     #[expect(
         clippy::cast_sign_loss,
         reason = "a size is the greatest corner's ceiling less the least corner's floor"
@@ -143,8 +140,8 @@ impl CoverageRaster {
         })
     }
 
-    /// Fill the edges `lines` into `mask` over `placement`'s grid, a byte a pixel, rows top
-    /// down: each pixel's covered area, its winding counted as nonzero and capped at full.
+    /// Fills the edges `lines` into `mask` over `placement`'s grid, a byte a pixel, rows top
+    /// down: each pixel's covered area, winding nonzero, capped at full.
     pub(super) fn fill(&mut self, lines: Range<usize>, placement: Placement, mask: &mut Vec<u8>) {
         let width = placement.width as usize;
         let height = placement.height as usize;
@@ -153,9 +150,8 @@ impl CoverageRaster {
         if width == 0 || height == 0 {
             return;
         }
-        // Two spare cells: an edge on the right border spills its remainder past the row's last
-        // cell, into the next row's first or two, which the running sum then carries back to
-        // zero; the last row spills past the grid.
+        // Two spare cells: an edge on the right border spills past the row's last cell into the
+        // next row's first, and the running sum carries it back to zero.
         self.acc.clear();
         self.acc.resize(width * height + 2, 0.0);
         let origin = Vec2::new(placement.left as f32, placement.top as f32);
@@ -227,9 +223,9 @@ fn segments(second_derivative: f32) -> usize {
     }
 }
 
-/// Add the signed area the edge `p0 → p1` covers to each cell of a `width × height` grid, y down,
+/// Adds the signed area the edge `p0 → p1` covers to each cell of a `width × height` grid, y down,
 /// as font-rs's `draw_line` does: each row the edge crosses splits its height `dy` between the
-/// cells under it by how much of each it leaves to its right; the sign is the edge's direction.
+/// cells under it by how much of each it leaves to its right.
 #[expect(
     clippy::cast_sign_loss,
     reason = "every coordinate is clamped into the grid, at zero or more, before the cast"
@@ -296,7 +292,6 @@ mod tests {
     use glam::Vec2;
     use skrifa::outline::OutlinePen as _;
 
-    /// A closed polygon through `points`, y up.
     fn polygon(points: &[[f32; 2]]) -> GlyphOutline {
         let mut outline = GlyphOutline::default();
         let [x, y] = points[0];
@@ -308,7 +303,6 @@ mod tests {
         outline
     }
 
-    /// The mask of `outline` moved by `offset`, with its placement.
     fn fill(outline: &GlyphOutline, offset: Vec2) -> (Placement, Vec<u8>) {
         let mut raster = CoverageRaster::default();
         raster.begin();

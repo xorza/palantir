@@ -1,4 +1,5 @@
-//! Side-layer widgets: popups (above the main tree, escaping clip), a modal dialog, tooltips (delay with warmup), context menus (secondary-click) and a menu bar.
+//! Side-layer widgets: popups (above the main tree, escaping clip), a modal dialog, tooltips
+//! (delay with warmup), context menus (secondary-click) and a menu bar.
 
 use std::time::Duration;
 
@@ -31,11 +32,9 @@ struct State {
     anchored: bool,
     asking: bool,
     answer: Option<&'static str>,
-    /// The tooltip knobs: its delay in milliseconds and the width it wraps at.
     tip_delay_ms: f64,
     tip_width: f32,
     action: Option<&'static str>,
-    /// The roomy menu's theme, built once on the first frame.
     roomy: Option<MenuTheme>,
 }
 
@@ -376,7 +375,6 @@ fn menu_bar_section(ui: &mut Ui, k: Kit, s: &mut State) {
         });
 }
 
-/// The live context menu theme with looser spacing.
 fn roomy_menu_theme(ui: &Ui) -> MenuTheme {
     let mut t = ui.theme().menu.clone();
     t.padding = Spacing::all(10.0);
@@ -388,11 +386,11 @@ fn roomy_menu_theme(ui: &Ui) -> MenuTheme {
     t
 }
 
-/// The demo's context menu on `trigger`.
 #[derive(Debug)]
 struct DemoMenu<'a> {
     trigger: &'a Response,
-    /// Restyles through the theme bundle every menu widget reads; every `style` setter takes an `Option`, so "styled or default" is a threaded value, not a branch.
+    /// Restyles through the theme bundle every menu widget reads; every `style` setter takes an
+    /// `Option`, so "styled or default" is a threaded value, not a branch.
     style: Option<&'a MenuTheme>,
 }
 

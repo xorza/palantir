@@ -26,23 +26,23 @@ use palantir_derive::{Animatable, Lerp};
 /// shape check it where it enters and panic unless every color is a
 /// [color](crate::widget::domain::is_color), gradient angles are
 /// [angles](crate::widget::domain::is_angle), centers and the shadow's offset and spread
-/// [offsets](crate::widget::domain::is_offset), the border width, radial radii and the shadow's blur
-/// [lengths](crate::widget::domain::is_length). Every value but the border width packs into an f16 lane, so it is a [lane](crate::widget::domain::is_lane) too.
+/// [offsets](crate::widget::domain::is_offset), the border width, radial radii and the shadow's
+/// blur [lengths](crate::widget::domain::is_length). Every value but the border width packs into
+/// an f16 lane, so it is a [lane](crate::widget::domain::is_lane) too.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, Lerp, Animatable)]
 #[serde(deny_unknown_fields)]
 #[must_use]
 pub struct Paint {
     /// The interior's brush. [`Brush::TRANSPARENT`] fills nothing.
     pub fill: Brush,
-    /// The edge band, painted inside the box. Layout adds a node's border width to its padding,
-    /// so children sit inside the border. `Border::NONE` (the `Default`) is omitted from
-    /// serialized output.
+    /// The edge band, painted inside the box. Layout adds a node's border width to its padding.
+    /// `Border::NONE` (the `Default`) is omitted from serialized output.
     #[serde(default, skip_serializing_if = "Border::is_noop")]
     pub border: Border,
     /// One drop or inset shadow; `Shadow::NONE` (the `Default`) means none and is omitted from
-    /// serialized output. As in CSS `box-shadow`, a drop shadow paints under the fill and an
-    /// inset one over it, inside the border; a stack of shadows is one shape added again with a
-    /// paint of a shadow alone.
+    /// serialized output. As in CSS `box-shadow`, a drop shadow paints under the fill and an inset
+    /// one over it, inside the border; a stack of shadows is one shape added again with a paint of
+    /// a shadow alone.
     #[serde(default, skip_serializing_if = "Shadow::is_noop")]
     pub shadow: Shadow,
 }
@@ -73,7 +73,7 @@ impl Paint {
         self
     }
 
-    /// This paint over `material`, which its fill covers: a shape's paint that wears a material.
+    /// This paint over `material`, which its fill covers.
     pub const fn with_material(self, material: Material) -> MaterialPaint {
         MaterialPaint {
             paint: self,
@@ -99,14 +99,13 @@ impl Paint {
         }
     }
 
-    /// Whether every part holds its kinds: the test [`Self::validate`] makes, without naming the
-    /// rule a part breaks.
+    /// The test [`Self::validate`] makes, without naming the rule a part breaks.
     pub(crate) const fn is_valid(&self) -> bool {
         self.fill.is_valid() & self.border.is_valid() & self.shadow.is_valid()
     }
 
-    /// Panics unless its fill, border and shadow each pass their own check: one
-    /// branch-free test, the checks that name the broken rule only on the cold path.
+    /// Panics unless its fill, border and shadow each pass their own check: one branch-free test,
+    /// the checks that name the broken rule only on the cold path.
     #[inline]
     #[track_caller]
     pub(crate) const fn validate(&self) {
@@ -115,7 +114,6 @@ impl Paint {
         }
     }
 
-    /// [`Self::validate`]'s cold half: panics with the rule a part breaks.
     #[cold]
     #[inline(never)]
     #[track_caller]
@@ -140,7 +138,6 @@ impl Default for Paint {
     }
 }
 
-/// A plain fill of `brush`: no border or shadow.
 impl From<Brush> for Paint {
     fn from(brush: Brush) -> Self {
         Self {
@@ -150,35 +147,30 @@ impl From<Brush> for Paint {
     }
 }
 
-/// A plain fill of `color`.
 impl From<RgbaF32> for Paint {
     fn from(color: RgbaF32) -> Self {
         Self::from(Brush::from(color))
     }
 }
 
-/// A plain fill of `color`, decoded from sRGB bytes.
 impl From<SrgbaU8> for Paint {
     fn from(color: SrgbaU8) -> Self {
         Self::from(Brush::from(color))
     }
 }
 
-/// A plain fill of `gradient`.
 impl From<Gradient> for Paint {
     fn from(gradient: Gradient) -> Self {
         Self::from(Brush::from(gradient))
     }
 }
 
-/// A box of `border` alone: no fill or shadow.
 impl From<Border> for Paint {
     fn from(border: Border) -> Self {
         Self::NONE.with_border(border)
     }
 }
 
-/// A box of `shadow` alone: no fill or border.
 impl From<Shadow> for Paint {
     fn from(shadow: Shadow) -> Self {
         Self::NONE.with_shadow(shadow)

@@ -1,15 +1,13 @@
-//! Per-thread counting allocator wrapping `System`. While a thread is in audit
-//! ([`with_audit`]) every `alloc` / `alloc_zeroed` / `realloc` bumps thread-local counters
-//! and captures an unresolved backtrace; `dealloc` is delegated unchanged (heap
-//! *operations*, not residency).
+//! Per-thread counting allocator wrapping `System`. While a thread is in audit ([`with_audit`])
+//! every `alloc` / `alloc_zeroed` / `realloc` bumps thread-local counters and captures an
+//! unresolved backtrace; `dealloc` is delegated unchanged (heap *operations*, not residency).
 //!
-//! Counters are per-thread because cargo runs tests in parallel; the blind spot is
-//! allocation on other threads, which holds while the frame path spawns none.
-//! `CAPTURING` is a re-entry guard so bookkeeping allocs neither recurse nor count.
+//! Counters are per-thread because cargo runs tests in parallel; the blind spot is allocation on
+//! other threads, which holds while the frame path spawns none. `CAPTURING` is a re-entry guard
+//! so bookkeeping allocs neither recurse nor count.
 //!
-//! Nothing is counted while panicking: on Windows a panic hook printing a backtrace
-//! re-enters this allocator inside single-threaded `dbghelp`, and two panicking
-//! threads deadlock the `alloc` binary.
+//! Nothing is counted while panicking: on Windows a panic hook printing a backtrace re-enters this
+//! allocator inside single-threaded `dbghelp`, and two panicking threads deadlock the binary.
 
 #![expect(
     clippy::disallowed_types,
@@ -34,10 +32,9 @@ thread_local! {
     static TRACES: RefCell<Vec<Backtrace>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Allocation traces one audit window keeps. Counters stay exact; this bounds only
-/// the diagnostic, and failure cost: on Windows an unbounded window ran four
-/// harness tests past a minute each (captures and symbol resolution share
-/// `dbghelp`'s process-wide mutex).
+/// Allocation traces one audit window keeps. Counters stay exact; this bounds only the
+/// diagnostic: on Windows an unbounded window ran four harness tests past a minute each (captures
+/// and symbol resolution share `dbghelp`'s process-wide mutex).
 pub(crate) const TRACE_CAP: usize = 8;
 
 #[inline]
@@ -82,8 +79,7 @@ unsafe impl GlobalAlloc for CountingAllocator {
 pub(crate) struct AuditResult {
     pub(crate) allocs: u64,
     pub(crate) bytes: u64,
-    /// The window's first [`TRACE_CAP`] allocation sites; `allocs` keeps counting
-    /// past the cap.
+    /// The window's first [`TRACE_CAP`] allocation sites.
     pub(crate) traces: Vec<Backtrace>,
 }
 

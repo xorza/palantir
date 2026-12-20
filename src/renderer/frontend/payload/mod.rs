@@ -1,6 +1,9 @@
-//! Lowered paint payloads: the values the encoder hands a [`PaintSink`](crate::renderer::frontend::paint_sink::PaintSink), one per paint operation.
+//! Lowered paint payloads: the values the encoder hands a
+//! [`PaintSink`](crate::renderer::frontend::paint_sink::PaintSink), one per paint operation.
 //!
-//! Plain value types, consumed inline and never serialized, so layout is the compiler's and fields are ordinary enums, not `u8` newtypes with `#[repr(C)]` and padding a `bytemuck::Pod` arena would need.
+//! Plain value types, consumed inline and never serialized, so layout is the compiler's and fields
+//! are ordinary enums, not `u8` newtypes with `#[repr(C)]` and padding a `bytemuck::Pod` arena
+//! would need.
 
 pub(crate) mod brush_source;
 pub(crate) mod draw_closed_payload;

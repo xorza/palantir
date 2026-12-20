@@ -13,10 +13,10 @@ use crate::widgets::menu::menu_landing::MenuLanding;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::trigger_state::{Opening, TriggerFrame, TriggerRow};
 
-/// A [`Popup`] dropped below a trigger: a click opens it; a second click, an
-/// outside press, Escape or a [`Ui::close_overlay`] in the body closes it. The whole protocol of a
-/// dropdown control ([`ComboBox`](crate::ComboBox),
-/// [`ColorButton`](crate::ColorButton), or an app's own panel):
+/// A [`Popup`] dropped below a trigger: a click opens it; a second click, an outside press,
+/// Escape or a [`Ui::close_overlay`] in the body closes it. The whole protocol of a dropdown
+/// control ([`ComboBox`](crate::ComboBox), [`ColorButton`](crate::ColorButton), or an app's own
+/// panel):
 ///
 /// ```
 /// # use palantir::{Button, Configure, PopupTrigger, Text, Ui};
@@ -28,20 +28,18 @@ use crate::widgets::popup::trigger_state::{Opening, TriggerFrame, TriggerRow};
 /// # }
 /// ```
 ///
-/// Open state lives in the state map keyed off the trigger's id, as
-/// [`Menu`](crate::Menu)'s does, and is written only on the frame
-/// it flips. A disabled trigger closes its popup, since the popup is a tree of
-/// its own and would keep taking input.
+/// Open state lives in the state map keyed off the trigger's id, as [`Menu`](crate::Menu)'s
+/// does, and is written only on the frame it flips. A disabled trigger closes its popup, since
+/// the popup is a tree of its own and would keep taking input.
 ///
-/// Implements [`Configure`], forwarding to the popup; its id defaults to
-/// [`Self::popup_id`] of the trigger's.
+/// Implements [`Configure`], forwarding to the popup; its id defaults to [`Self::popup_id`] of
+/// the trigger's.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct PopupTrigger<'a> {
     /// What the trigger did as it showed: its click toggles the popup, its rect anchors it, its
     /// disabled flag closes it.
     frame: TriggerFrame,
-    /// The popup this trigger drops; anchored below the trigger at `show`.
     popup: Popup<'a>,
 }
 
@@ -71,16 +69,15 @@ impl<'a> PopupTrigger<'a> {
         self
     }
 
-    /// Toggle the open flag on a trigger click, close it on a disabled trigger, and
-    /// record the popup below the trigger while open.
+    /// Toggle the open flag on a trigger click, close it on a disabled trigger, and record the
+    /// popup below the trigger while open.
     ///
     /// Returns the popup's [`OverlayResponse`] as [`Menu::show`](crate::Menu::show) does, `None`
     /// while closed.
     ///
     /// A popup opened from the keyboard (Space or Enter on the focused trigger, or
-    /// [`Self::open`] with keyboard focus) takes focus on its first stop, as
-    /// WAI-ARIA's menu button does; a click leaves focus on the trigger. Focus returns to the
-    /// trigger on close.
+    /// [`Self::open`] with keyboard focus) takes focus on its first stop, as WAI-ARIA's menu
+    /// button does; a click leaves focus on the trigger. Focus returns to the trigger on close.
     pub fn show<R>(
         self,
         ui: &mut Ui,
@@ -90,7 +87,7 @@ impl<'a> PopupTrigger<'a> {
     }
 
     /// [`Self::show`] with the open state in the row of `K`, the widget that wraps the trigger,
-    /// so the row is reached through that widget's own `open`, `close` and `is_open` alone.
+    /// reached through that widget's own `open`, `close` and `is_open` alone.
     pub(crate) fn show_as<K: 'static, R>(
         self,
         ui: &mut Ui,
@@ -102,15 +99,15 @@ impl<'a> PopupTrigger<'a> {
     }
 }
 
-/// Driving a trigger's popup from outside, by the trigger's id, and the id of the popup.
+/// Driving a trigger's popup from outside, by the trigger's id.
 impl PopupTrigger<'_> {
     /// The popup of the trigger `trigger`, unless its `Configure` names another.
     pub fn popup_id(trigger: WidgetId) -> WidgetId {
         trigger.with("popup")
     }
 
-    /// Open the popup of the trigger `trigger`, e.g. from a keyboard shortcut; it
-    /// records on that trigger's next `show`.
+    /// Open the popup of the trigger `trigger`, e.g. from a keyboard shortcut; it records on that
+    /// trigger's next `show`.
     pub fn open(ui: &mut Ui, trigger: WidgetId) {
         TriggerRow::<PopupTrigger<'static>>::open(ui, trigger, Opening::Below);
     }
@@ -121,8 +118,7 @@ impl PopupTrigger<'_> {
         TriggerRow::<PopupTrigger<'static>>::close(ui, trigger);
     }
 
-    /// `true` while the popup of the trigger `trigger` is open. No row is allocated
-    /// for a never-opened trigger.
+    /// `true` while the popup of the trigger `trigger` is open; allocates no row.
     pub fn is_open(ui: &Ui, trigger: WidgetId) -> bool {
         TriggerRow::<PopupTrigger<'static>>::is_open(ui, trigger)
     }

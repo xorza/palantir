@@ -18,7 +18,6 @@ macro_rules! non_max {
         pub(crate) struct $name($nonzero);
 
         impl $name {
-            /// The highest value held, one below the integer's maximum.
             pub(crate) const LAST: $int = <$int>::MAX - 1;
 
             #[inline]
@@ -66,12 +65,7 @@ non_max!(
     NonZeroU16
 );
 
-non_max!(
-    /// A four-byte index below `u32::MAX`.
-    NonMaxU32,
-    u32,
-    NonZeroU32
-);
+non_max!(NonMaxU32, u32, NonZeroU32);
 
 impl NonMaxU16 {
     /// The encoding a foreign field of the integer holds, which [`Self::from_raw`] reads back: the
@@ -84,7 +78,6 @@ impl NonMaxU16 {
         }
     }
 
-    /// Reads back [`Self::to_raw`]; `None` for zero.
     #[inline]
     pub(crate) const fn from_raw(raw: u16) -> Option<Self> {
         match NonZeroU16::new(raw) {
@@ -95,7 +88,6 @@ impl NonMaxU16 {
 }
 
 impl NonMaxU32 {
-    /// `value`, or [`Self::LAST`] for `u32::MAX`.
     #[inline]
     pub(crate) const fn saturating(value: u32) -> Self {
         match Self::new(value) {

@@ -14,16 +14,17 @@ use crate::shape::geometry::closed_geometry::PlacedClosed;
 use glam::Vec2;
 
 /// An image over a closed shape: `rect` is where the image lies, logical px, its fit and
-/// intrinsic size folded in, past which it shows nothing, as CSS's `background-repeat:
-/// no-repeat` lays an image in its box; `uv_min`/`uv_size` crop the texture (non-trivial only for
-/// Cover), `tint` multiplies the texel.
+/// intrinsic size folded in, past which it shows nothing, as CSS's `background-repeat: no-repeat`
+/// lays an image in its box; `uv_min`/`uv_size` crop the texture (non-trivial only for Cover),
+/// `tint` multiplies the texel.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ClosedImage {
     pub(crate) rect: Rect,
     pub(crate) uv_min: Vec2,
     pub(crate) uv_size: Vec2,
     pub(crate) tint: RgbaF16,
-    /// Registration id keying the backend's texture cache; `TextureId(0)` means no texture and skips the draw.
+    /// Registration id keying the backend's texture cache; `TextureId(0)` means no texture and
+    /// skips the draw.
     pub(crate) handle: TextureId,
     /// Tile wrap, nearest sampling and minification tap mode, forwarded to
     /// [`ImageInstance::flags`](crate::renderer::render_buffer::image_draw_row::ImageInstance).

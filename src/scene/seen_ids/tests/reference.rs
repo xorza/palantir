@@ -1,4 +1,5 @@
-//! The id tracker before its in-step path: one hash table per pass, cleared and refilled every frame; the differential test holds [`SeenIds`](crate::scene::seen_ids::SeenIds) to it.
+//! The id tracker before its in-step path: one hash table per pass, cleared and refilled every
+//! frame; the differential test holds [`SeenIds`](crate::scene::seen_ids::SeenIds) to it.
 
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap, WidgetIdSet};
 use crate::scene::endpoint::Endpoint;

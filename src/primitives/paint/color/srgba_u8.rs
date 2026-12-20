@@ -51,7 +51,8 @@ impl SrgbaU8 {
         Self { r, g, b, a }
     }
 
-    /// The four bytes as one `0xRRGGBBAA` word, inverse of [`Self::hexa`]; one hasher write. See `GradientStops`'s `Hash`.
+    /// The four bytes as one `0xRRGGBBAA` word, inverse of [`Self::hexa`]; one hasher write. See
+    /// `GradientStops`'s `Hash`.
     #[inline]
     pub(crate) const fn to_u32(self) -> u32 {
         u32::from_be_bytes([self.r, self.g, self.b, self.a])

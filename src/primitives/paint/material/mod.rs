@@ -4,52 +4,47 @@
 //!
 //! - **A material is a backdrop effect with its own parameters.** [`Material::new`] takes any
 //!   backdrop effect's name and a value of its own parameter type, laid out inline as
-//!   [`MaterialEffect`], so an app's backdrop effect dresses a chrome as a stock one does, as
-//!   Flutter's `BackdropFilter` takes `ImageFilter.blur` or `ImageFilter.shader`, Android's
-//!   `RenderEffect` a blur or a runtime shader, and Skia's `SkImageFilters` `Blur` or
-//!   `RuntimeShader`. Frosted and glass are palantir's stock effects
-//!   ([`EffectName::FROSTED`](crate::EffectName::FROSTED), `GLASS`), each with its own parameter
-//!   type. Refused: one input type every material effect reads, which fit the stock effects alone;
-//!   a shared allocation of the parameters, which every material built in a frame would pay; a
-//!   built-in filter type beside app effects; a closed enum of looks, whose looks are no effects.
+//!   [`MaterialEffect`], as Flutter's `BackdropFilter` takes `ImageFilter.blur` or
+//!   `ImageFilter.shader`, Android's `RenderEffect` a blur or a runtime shader, and Skia's
+//!   `SkImageFilters` `Blur` or `RuntimeShader`. Frosted and glass are the stock effects
+//!   ([`EffectName::FROSTED`](crate::EffectName::FROSTED), `GLASS`). Refused: one input type every
+//!   effect reads; a shared allocation of the parameters, which every material built in a frame
+//!   would pay; a closed enum of looks, whose looks are no effects.
 //! - **It is named `Material`**, the platform term: Apple's materials, Fluent's Acrylic and Mica
 //!   materials. Refused: `BackdropFilter`, as it names an effect and no filter; `Pane`, a dock's
 //!   region; `Backdrop`, the pixels under a shape.
 //! - **A material is a shape's.** A [`MaterialPaint`](crate::MaterialPaint) makes a rect, a
 //!   circle or a triangle show the pixels painted before it in paint order, through the effect,
 //!   under its own fill, its border over both, as CSS pairs `backdrop-filter` with
-//!   `background-color` over the border box; a node wears one as a shape of its own. Every
-//!   earlier layer and material is behind it, so glass over glass is exact. Refused: a material as a `Brush` (WinUI's `AcrylicBrush`, SwiftUI's `Material`),
-//!   which every text and stroke taking a brush would have to refuse; "glass cannot sample
-//!   glass", as SwiftUI rules.
+//!   `background-color` over the border box. Refused: a material as a `Brush` (WinUI's
+//!   `AcrylicBrush`, SwiftUI's `Material`), which every text and stroke taking a brush would have
+//!   to refuse; "glass cannot sample glass", as SwiftUI rules.
 //! - **The capture blurs, the effect looks.** `backdrop_blur` is the σ of the capture's one
 //!   downsampled blur, a Gaussian σ in logical px as [`Shadow::blur`](crate::Shadow) and CSS
-//!   `blur()` take it, of the pixels under the box before the effect reads them, whatever the
-//!   effect; [`Material::blur`] is then the frost at saturation 1 and no grain, which shows what
-//!   it reads as it is, each channel floored at 0. One effect is worn at many σ, so σ is the material's, as Android chains a
-//!   blur `RenderEffect` into a runtime shader's and Flutter composes `ImageFilter.blur` inside
-//!   `ImageFilter.shader`. Refused: a blur inside each effect, a full-resolution loop per pixel; σ
-//!   among the effect's parameters, which palantir must read to plan the capture before any effect
-//!   runs; a stock effect for the blur alone, a program and its pipelines for what the frost at
-//!   those parameters paints, and which a tween to a frost could not blend.
+//!   `blur()` take it, whatever the effect; [`Material::blur`] is the frost at saturation 1 and no
+//!   grain. One effect is worn at many σ, so σ is the material's, as Android chains a blur
+//!   `RenderEffect` into a runtime shader's and Flutter composes `ImageFilter.blur` inside
+//!   `ImageFilter.shader`. Refused: a blur inside each effect; σ among the effect's parameters,
+//!   which palantir must read to plan the capture before any effect runs; a stock effect for the
+//!   blur alone, which a tween to a frost could not blend.
 //! - **A material reads past its edge.** The blur is the exact convolution of what is painted
 //!   around the box, so content glows in before it slides under a bar, and the effect reads as
 //!   far past the box as its source declares ([`EffectSource::reach`](crate::EffectSource::reach)),
-//!   the stock glass as far as its lens bends a ray. Refused: CSS's in-bounds
-//!   read with mirrored edges and Android's clamped edges, which paint invented content there.
+//!   the stock glass as far as its lens bends a ray. Refused: CSS's in-bounds read with mirrored
+//!   edges and Android's clamped edges, which paint invented content there.
 //! - **Palantir holds the ink legible, around any effect.** `max_luminance` caps the relative
 //!   luminance of what the effect shows, before the fill, by scaling the color, so its hue and
 //!   chroma hold. The ground under a box's text is then at most
 //!   `(1 − α)·max_luminance + α·fill` whatever is painted behind it, and an author derives the
 //!   ceiling from the contrast its inks need, as WCAG 1.4.3 measures it, or has
-//!   [`Material::with_max_luminance_for`] derive it from the ink and the fill. Fluent's acrylic
-//!   serves the same need with a luminosity layer (`AcrylicBrush::TintLuminosityOpacity`,
+//!   [`Material::with_max_luminance_for`] derive it. Fluent's acrylic serves the same need with a
+//!   luminosity layer (`AcrylicBrush::TintLuminosityOpacity`,
 //!   <https://learn.microsoft.com/windows/winui/api/microsoft.ui.xaml.media.acrylicbrush>).
 //!   `min_luminance` is its mirror for dark ink over light glass: it lifts what the effect shows
-//!   by a neutral, so a black backdrop reaches it too. The bounds, the fill, the dither and the
-//!   border are palantir's stage around the effect, so an app's effect keeps them too. Refused:
-//!   the luminosity blend and CSS `brightness()`, which compress or scale the dark range too; a
-//!   fill alone, opaque enough to hold the bound over white; the bounds in each effect.
+//!   by a neutral. The bounds, the fill, the dither and the border are palantir's stage around the
+//!   effect, so an app's effect keeps them too. Refused: the luminosity blend and CSS
+//!   `brightness()`, which compress or scale the dark range too; a fill alone, opaque enough to
+//!   hold the bound over white.
 //! - **Linear light.** The capture, the blur and the composite run in linear light, as the rest
 //!   of the pipeline blends, so a blur keeps the energy of bright detail. Refused: blurring
 //!   sRGB-encoded values to imitate a browser's look.
@@ -60,21 +55,17 @@
 //!   reduced, by the system's setting or `UiPreferences::transparency`, no capture, blur or effect
 //!   runs: the box's fill and material give way to [`Material::fallback`], its border and shadow
 //!   as they are, one draw of the plain box pipeline, as WinUI's acrylic turns into its
-//!   `FallbackColor`, tint included
+//!   `FallbackColor`
 //!   (<https://learn.microsoft.com/windows/apps/design/style/acrylic>), and a CSS author restyles
 //!   `background` under `prefers-reduced-transparency`. By default the fallback is the theme's
 //!   surface, `Theme::material_fallback`, its float surface translucent at the least alpha that
-//!   holds its text at 4.5:1 over any page ([`fallback_alpha`](ink_bound::fallback_alpha)), so a
-//!   material reads as the theme with no color to pick per scheme and stays readable where its
-//!   luminance bounds, which hold ink
-//!   over a capture alone, no longer apply; a float's is its own panel at the least alpha that
-//!   holds its own ink; a scrim names its own dim. A brush, so a gradient look keeps one. Refused:
-//!   the fallback under the fill in the material's own draw, a stage branch, slot lanes and a stock
-//!   no-op effect for what one plain box draws; two draws, whose antialiased edges composite
-//!   twice; the effect over the window's ground, which drifted from the theme's colors and ran the
-//!   effect each frame; a choice of the ground or nothing, which named no color; a transparent
-//!   default, which leaves a box's ink unheld; a switch in the theme, as the choice is the
-//!   person's or the system's, as CSS's `prefers-reduced-transparency` is.
+//!   holds its text at 4.5:1 over any page ([`fallback_alpha`](ink_bound::fallback_alpha)); a
+//!   float's is its own panel at the least alpha that holds its own ink; a scrim names its own
+//!   dim. Refused: the fallback under the fill in the material's own draw, a stage branch, slot
+//!   lanes and a stock no-op effect; two draws, whose antialiased edges composite twice; the effect
+//!   over the window's ground, which drifted from the theme's colors; a transparent default, which
+//!   leaves a box's ink unheld; a switch in the theme, as the choice is the person's or the
+//!   system's, as CSS's `prefers-reduced-transparency` is.
 //! - **A tween snaps the effect and blends the rest**, as a theme transition snaps a
 //!   [`PressEffect`](crate::PressEffect): two materials over one effect blend their parameters
 //!   lane by lane. An absent material blends through the target at rest ([`Material::at_rest`]),
@@ -111,29 +102,24 @@ use crate::primitives::paint::material::material_effect::MaterialEffect;
 /// the box's fill, as CSS pairs `backdrop-filter` with `background-color`.
 ///
 /// The theme form of a backdrop effect, plain data a theme file saves and a transition blends; an
-/// [`EffectPaint`](crate::EffectPaint) draws any effect at run time, with parameters of its
-/// own type, images and a clock, and a material draws as one does, under palantir's stage.
+/// [`EffectPaint`](crate::EffectPaint) draws any effect at run time. A material reads past its
+/// edge, so glass over glass is exact. It costs a capture and a blur on each frame where something
+/// painted before it changes under it, and nothing on a frame where nothing does.
 ///
-/// A material reads past its edge: what is painted around it glows in as the blur reaches, and
-/// materials painted before it show through it, so glass over glass is exact. It costs a capture
-/// and a blur on each frame where something painted before it changes under it, and nothing on a
-/// frame where nothing does.
-///
-/// Plain data, checked where it enters a shape or a theme: `backdrop_blur` is a
+/// Checked where it enters a shape or a theme: `backdrop_blur` is a
 /// [length](crate::widget::domain::is_length), each luminance bound a
-/// [factor](crate::widget::domain::is_factor), each a [lane](crate::widget::domain::is_lane) as it
-/// packs into one, each parameter finite, and the fallback holds its own checks. The effect must
-/// be loaded where the box records, a backdrop effect that binds no image and takes as many lanes
-/// as the material holds, as an [`EffectPaint`](crate::EffectPaint)'s effect must be
-/// loaded.
+/// [factor](crate::widget::domain::is_factor) and a [lane](crate::widget::domain::is_lane), each
+/// parameter finite, and the fallback holds its own checks. The effect must be loaded where the
+/// box records: a backdrop effect that binds no image and takes as many lanes as the material
+/// holds.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[must_use]
 pub struct Material {
     /// The backdrop effect that shows what the material reads, with its parameters.
     pub effect: MaterialEffect,
-    /// The σ in logical px the pixels under the box are blurred by before the effect reads them,
-    /// as CSS `blur()` takes it; 0 reads them sharp.
+    /// The σ in logical px the pixels under the box are blurred by before the effect reads them;
+    /// 0 reads them sharp.
     #[serde(
         default,
         deserialize_with = "crate::primitives::file::lane_length",
@@ -160,16 +146,14 @@ pub struct Material {
         deserialize_with = "crate::primitives::file::optional_lane_factor"
     )]
     pub min_luminance: Option<f32>,
-    /// What the box paints in place of its fill while transparency is reduced, a plain box with
-    /// no material then: the theme's surface by default.
+    /// What the box paints in place of its fill while transparency is reduced.
     #[serde(default, skip_serializing_if = "BackdropFallback::is_theme_surface")]
     pub fallback: BackdropFallback,
 }
 
 impl Material {
-    /// `effect` reading `params`, of its own parameter type, laid out as [`MaterialEffect`]:
-    /// sharp, with no luminance bound, falling back to the theme's surface while transparency is
-    /// reduced.
+    /// `effect` reading `params`, laid out as [`MaterialEffect`]: sharp, with no luminance bound,
+    /// falling back to the theme's surface while transparency is reduced.
     ///
     /// # Panics
     ///
@@ -185,8 +169,8 @@ impl Material {
         }
     }
 
-    /// The pixels behind blurred by σ `sigma` logical px, as they are, each channel floored at 0,
-    /// as CSS `backdrop-filter: blur()`: [`EffectName::FROSTED`] at saturation 1 and no grain.
+    /// The pixels behind blurred by σ `sigma` logical px, as CSS `backdrop-filter: blur()`:
+    /// [`EffectName::FROSTED`] at saturation 1 and no grain.
     pub const fn blur(sigma: f32) -> Self {
         Self::new(
             EffectName::FROSTED,
@@ -199,8 +183,7 @@ impl Material {
     }
 
     /// Frosted glass: the pixels behind blurred by σ `sigma` logical px, read through
-    /// [`FrostedParams::DEFAULT`], so a fill over it reads as a material:
-    /// [`EffectName::FROSTED`].
+    /// [`FrostedParams::DEFAULT`]: [`EffectName::FROSTED`].
     pub const fn frosted(sigma: f32) -> Self {
         Self::new(EffectName::FROSTED, FrostedParams::DEFAULT).with_backdrop_blur(sigma)
     }
@@ -211,8 +194,7 @@ impl Material {
         Self::new(EffectName::GLASS, GlassParams::new(lens))
     }
 
-    /// This material with the pixels under the box blurred by σ `sigma` logical px before its
-    /// effect reads them.
+    /// This material with the pixels under the box blurred by σ `sigma` logical px.
     pub const fn with_backdrop_blur(mut self, sigma: f32) -> Self {
         self.backdrop_blur = sigma;
         self
@@ -233,19 +215,19 @@ impl Material {
 
     /// This material with the [`max_luminance`](Self::max_luminance) that holds `ink`, the
     /// dimmest ink painted on the box, at WCAG's 4.5:1 over any backdrop under `fill`, the box's
-    /// fill with its alpha, as an 8-bit target stores the composite. palantir derives it, as the
-    /// bound depends on the dither its composite adds.
+    /// fill with its alpha, as an 8-bit target stores the composite. Palantir derives it, as the
+    /// bound depends on the dither the composite adds.
     ///
     /// The brightest ground `ink` holds 4.5:1 on is `g = (Y(ink) + 0.05) / 4.5 − 0.05`; a step of
     /// the 8-bit target lowers it to `g'`, what the composite may reach before the target stores
     /// it higher. The ground over a backdrop at the ceiling `c` is `(1 − α)·c + α·Y(fill)`, both
-    /// in the linear light the composite runs in; so `c = (g' − α·Y(fill)) / (1 − α)`.
+    /// in linear light; so `c = (g' − α·Y(fill)) / (1 − α)`.
     ///
     /// # Panics
     ///
     /// Unless `fill`'s alpha is a fraction under 1, `ink` holds its contrast on `fill` made
-    /// opaque, and `ink` is light enough that the ground it holds 4.5:1 on stores where the bound
-    /// is exact: a luminance of about 0.237 or more, a grey of `#868686` or lighter.
+    /// opaque, and `ink` is light enough that the bound is exact: a luminance of about 0.237 or
+    /// more, a grey of `#868686` or lighter.
     #[track_caller]
     pub fn with_max_luminance_for(self, ink: RgbaF32, fill: RgbaF32) -> Self {
         self.max_luminance_for(ink, fill)
@@ -265,17 +247,15 @@ impl Material {
 
     /// This material with the [`min_luminance`](Self::min_luminance) that holds `ink`, the
     /// brightest ink painted on the box, at WCAG's 4.5:1 over any backdrop under `fill`, as an
-    /// 8-bit target stores the composite: the floor dark ink on light glass needs, as
-    /// [`Self::with_max_luminance_for`] is the ceiling light ink on dark glass needs.
+    /// 8-bit target stores the composite. The mirror of [`Self::with_max_luminance_for`].
     ///
     /// The darkest ground `ink` holds 4.5:1 on is `g = 4.5 · (Y(ink) + 0.05) − 0.05`; a step of
     /// the 8-bit target raises it to `g'`, what the composite must reach for the target to store
     /// it no lower. The ground over a backdrop at the floor `f` is `(1 − α)·f + α·Y(fill)`, so
     /// `f = (g' − α·Y(fill)) / (1 − α)`, and 0 where the fill alone clears it.
     ///
-    /// Any ink and any fill, saturated or not, take a floor: the darkest ground an ink holds 4.5:1
-    /// on is at least `4.5 · 0.05 − 0.05 = 0.175`, past where the bound stops being exact.
-    ///
+    /// Any ink takes a floor: the darkest ground an ink holds 4.5:1 on is at least
+    /// `4.5 · 0.05 − 0.05 = 0.175`, past where the bound stops being exact.
     /// # Panics
     ///
     /// Unless `fill`'s alpha is a fraction under 1, and `ink` holds its contrast on `fill` made
@@ -291,8 +271,8 @@ impl Material {
         Ok(self.clone().with_min_luminance(floor_for(ink, fill)?))
     }
 
-    /// The bound that holds `ink` at 4.5:1 over any backdrop under `fill`: a ceiling for ink
-    /// lighter than the fill, a floor for ink darker, or why neither can.
+    /// The bound that holds `ink` at 4.5:1 over any backdrop under `fill`: a ceiling for lighter
+    /// ink, a floor for darker, or why neither can.
     pub(crate) fn holding(&self, ink: RgbaF32, fill: RgbaF32) -> Result<Self, InkBound> {
         if ink.luminance() > fill.luminance() {
             self.max_luminance_for(ink, fill)
@@ -301,9 +281,8 @@ impl Material {
         }
     }
 
-    /// This material with no blur and no bound: what an absent material blends through toward
-    /// it, as an absent chrome blends through `Chrome::NONE`. Its effect, its parameters and its
-    /// fallback stay, as no effect names a neutral for its parameters.
+    /// This material with no blur and no bound, which an absent material blends through. Its
+    /// effect, parameters and fallback stay, as no effect names a neutral for its parameters.
     pub const fn at_rest(self) -> Self {
         Self {
             backdrop_blur: 0.0,
@@ -313,8 +292,8 @@ impl Material {
         }
     }
 
-    /// Whether `backdrop_blur` is a length, each luminance bound a factor, each a lane, each
-    /// parameter finite and the fallback valid: [`Self::validate`]'s test.
+    /// Whether `backdrop_blur` is a length, each luminance bound a factor and a lane, each
+    /// parameter finite and the fallback valid.
     #[inline]
     pub(crate) const fn is_valid(&self) -> bool {
         // An absent bound checks as 0, a factor; by hand, as `Option::unwrap_or` is not `const`.
@@ -332,8 +311,7 @@ impl Material {
             & self.fallback.is_valid()
     }
 
-    /// Panics unless `backdrop_blur` is a length, each luminance bound a factor, each a lane, each
-    /// parameter finite and the fallback valid.
+    /// Panics unless [`Self::is_valid`].
     #[inline]
     #[track_caller]
     pub(crate) const fn validate(&self) {
@@ -351,9 +329,8 @@ impl Material {
         self.fallback.validate();
     }
 
-    /// Coerce each blended value into its kind, as a curve overshooting below a floor leaves
-    /// it: the blur a length and the floor a factor. The parameters' kinds are their effect's,
-    /// which it reads as it reads any.
+    /// Coerces a blend overshooting below a floor back into its kind: the blur a length, the floor
+    /// a factor.
     pub(crate) const fn coerce(&mut self) {
         self.backdrop_blur = domain::raised_to(self.backdrop_blur, 0.0);
         if let Some(luminance) = &mut self.min_luminance {
@@ -362,12 +339,10 @@ impl Material {
     }
 }
 
-/// The blur and the fallback blend, the fallback as a [`BackdropFallback`] does, and the
-/// parameters lane by lane where both ends name one effect; the effect switches at `t = 0.5`, its
-/// parameters with it where the ends name two, as two effects do not blend. An absent floor
-/// blends through 0, which lifts nothing; the ceiling switches at `t = 0.5`, as its neutral, no
-/// bound, is no lane value. A blend is coerced into the material's domain, as its coercion where
-/// it paints.
+/// The blur, the fallback and, where both ends name one effect, the parameters blend; otherwise
+/// the effect and its parameters switch at `t = 0.5`. An absent floor blends through 0, which lifts
+/// nothing; the ceiling switches at `t = 0.5`, as no bound is no lane value. The blend is coerced
+/// into the material's domain.
 impl Lerp for Material {
     #[inline]
     fn lerp(a: &Self, b: &Self, t: f32) -> Self {
@@ -398,8 +373,7 @@ impl Lerp for Material {
     }
 }
 
-/// An absent material blends through the other end at rest ([`Material::at_rest`]), as an absent
-/// chrome blends through `Chrome::NONE`: a material that appears grows its blur from 0.
+/// An absent material blends through the other end at rest ([`Material::at_rest`]).
 impl Lerp for Option<Material> {
     #[inline]
     fn lerp(a: &Self, b: &Self, t: f32) -> Self {
@@ -418,8 +392,7 @@ impl Lerp for Option<Material> {
     }
 }
 
-/// The blur and each parameter lane spring; the rest takes the target at once, as a `lerp_only`
-/// field does. An absent material springs through the other end at rest.
+/// The blur and each parameter lane spring; the rest takes the target at once.
 impl Animatable for Option<Material> {
     #[inline]
     fn sub(&self, other: &Self) -> Self {
@@ -477,8 +450,7 @@ impl Animatable for Option<Material> {
             m
         })
     }
-    /// A retarget onto a material over another effect snaps the effect, as a tween does: the
-    /// lanes of two effects mean different things, so the value takes the target's, and the
+    /// A retarget onto a material over another effect snaps the effect, as a tween does, and the
     /// velocity's lanes start from rest. The blur keeps springing.
     #[inline]
     fn normalize_for_spring(&mut self, target: &Self, velocity: &mut Self) {
@@ -495,7 +467,6 @@ impl Animatable for Option<Material> {
     }
 }
 
-/// Whether a blur is 0, which a file leaves out.
 #[expect(
     clippy::trivially_copy_pass_by_ref,
     reason = "serde's `skip_serializing_if` hands the field by reference"

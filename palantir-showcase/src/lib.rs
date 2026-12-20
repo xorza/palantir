@@ -4,8 +4,7 @@
 //! look in `scaffold`.
 //!
 //! A library, as egui's `egui_demo_lib`: it reaches palantir's public API alone, so the tour shows
-//! what an application can write, and the benches and integration tests here run its pages. The
-//! binary is `main.rs`.
+//! what an application can write.
 
 mod app_state;
 mod appearance;
@@ -31,7 +30,6 @@ use crate::error::RunError;
 pub use crate::shell::{MAIN_WINDOW, Shell};
 use crate::shot::Mode;
 
-/// The tour as the command line asks.
 pub fn run() -> ExitCode {
     // Logs go to stderr, so a shot's report on stdout holds nothing else.
     tracing_subscriber::fmt()
@@ -65,7 +63,6 @@ pub fn run() -> ExitCode {
     }
 }
 
-/// The window, open on the page at `page`.
 fn window(page: usize) -> Result<(), RunError> {
     Ok(WinitHost::builder(MAIN_WINDOW)
         .window(WindowConfig::new("palantir showcase").with_inner_size(Size::new(1600.0, 1000.0)))
@@ -84,8 +81,7 @@ pub mod internals {
     use crate::scaffold::kit::Kits;
     use crate::shell::Shell;
 
-    /// One page of the tour, its body recorded as [`Shell`]'s card records it, in `scheme` over
-    /// `palette`, with no rail or header around it.
+    /// One page of the tour, its body recorded as [`Shell`]'s card records it.
     #[derive(Debug)]
     pub struct PageScene {
         page: usize,
@@ -111,7 +107,6 @@ pub mod internals {
             }
         }
 
-        /// Record the page's body.
         pub fn record(&mut self, ui: &mut Ui) {
             let k = self.kits.kit(self.scheme, &self.palette);
             Panel::vstack()
@@ -121,7 +116,6 @@ pub mod internals {
         }
     }
 
-    /// The button the materials page opens its frosted popup from.
     pub fn materials_popup_button() -> WidgetId {
         materials::popup_button()
     }

@@ -19,7 +19,11 @@ use crate::widget_core::widget::Widget;
 use crate::widgets::toggle_row::{Settled, ToggleBox, ToggleFace, ToggleRow};
 use glam::Vec2;
 
-/// Boolean toggle drawn as a pill track with a sliding knob; takes a `&mut bool` and a click flips it. Visuals come from `theme.switch` ([`crate::ToggleTheme`]). Layout and parts mirror [`crate::Checkbox`] (`HStack [track, label]`, one `Sense::CLICK` target), and the knob is `id.with("knob")`; the track is a `Canvas`, and one [`Ui::animate`] row from off to on places the knob and blends its ink.
+/// Boolean toggle drawn as a pill track with a sliding knob; takes a `&mut bool` and a click flips
+/// it. Visuals come from `theme.switch` ([`crate::ToggleTheme`]). Layout and parts mirror
+/// [`crate::Checkbox`] (`HStack [track, label]`, one `Sense::CLICK` target), and the knob is
+/// `id.with("knob")`; the track is a `Canvas`, and one [`Ui::animate`] row from off to on
+/// places the knob and blends its ink.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Switch<'a> {
@@ -62,7 +66,6 @@ impl Configure for Switch<'_> {
     }
 }
 
-/// A pill track with a knob that slides to the end while set.
 #[derive(Debug)]
 struct Knob<'a>(&'a mut bool);
 
@@ -99,9 +102,8 @@ impl ToggleFace for Knob<'_> {
         let [border, ..] = chrome.fold_padding(Spacing::ZERO).to_array();
         let geometry = SwitchTrack::from_slot(slot).knob(border);
         let knob_id = id.with("knob");
-        // One row from off to on, as Flutter's `Switch` runs one position: the ends are read each
-        // frame, so a theme that moves the track or changes an ink carries the knob with it, and
-        // the row settles on a share of the travel, not on pixels.
+        // One row from off to on, as Flutter's `Switch` runs one position. The ends are read each
+        // frame, so a theme that moves the track or changes an ink carries the knob with it.
         let on = ui
             .animate(
                 AnimationRequest::new(knob_id, "on", f32::from(checked)),
@@ -124,7 +126,6 @@ impl ToggleFace for Knob<'_> {
     }
 }
 
-/// The pill the knob slides in, as the theme sizes it.
 #[derive(Clone, Copy, Debug)]
 struct SwitchTrack {
     height: f32,
@@ -157,8 +158,9 @@ impl SwitchTrack {
         self.height * self.aspect
     }
 
-    /// The knob is `height - 2 * inset`, floored at 2 px. The track's `border` insets the Canvas content box on
-    /// every side (`Tree::open_node`), so it is subtracted back out to keep the knob `inset` from the pill's edge.
+    /// The knob is `height - 2 * inset`, floored at 2 px. The track's `border` insets the Canvas
+    /// content box on every side (`Tree::open_node`), so it is subtracted back out to keep the knob
+    /// `inset` from the pill's edge.
     fn knob(self, border: f32) -> KnobGeometry {
         let knob = (self.height - 2.0 * self.inset).max(2.0);
         KnobGeometry {

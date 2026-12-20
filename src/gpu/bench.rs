@@ -1,19 +1,24 @@
-//! Command-recording benchmark: the host CPU cost of translating one frame's `RenderStep` stream into wgpu commands inside the main pass of `WgpuBackend::submit`.
+//! Command-recording benchmark: the host CPU cost of translating one frame's `RenderStep` stream
+//! into wgpu commands inside the main pass of `WgpuBackend::submit`.
 //!
-//! This cost scales with draw-step count, not pixels, and no other benchmark sees it.
+//! This cost scales with draw-step count, not pixels, and no other benchmark sees it. Every arm is
+//! a pair painting the same content, one paying per item and one paying once; the difference is
+//! the headroom for a change that collapses bind / draw / state-set count.
 //!
-//! Every arm is a pair painting the same content, one paying per item and one paying once; the difference is the headroom for a change that collapses bind / draw / state-set count.
-//!
-//! - `groups/per_item` vs `groups/single`: N clipped cells (a group and a quad run each) against N unclipped rects folded into one group and draw.
-//! - `rounded/per_item` vs `groups/per_item`: the same cells under rounded clips, whose rect fills the cell past its arcs; what a rounded clip adds to a rect clip's group.
-//! - `images/distinct` vs `images/shared`: N textures against one. `distinct` is the control that must not regress.
-//! - `text/per_group` vs `text/single`: N clipped text cells, each run cut by its cell's clip on the CPU so all join one batch, against N unclipped runs in one batch: what the cut costs the pass.
+//! - `groups/per_item` vs `groups/single`: N clipped cells (a group and a quad run each) against N
+//!   unclipped rects folded into one group and draw.
+//! - `rounded/per_item` vs `groups/per_item`: the same cells under rounded clips, whose rect fills
+//!   the cell past its arcs; what a rounded clip adds to a rect clip's group.
+//! - `images/distinct` vs `images/shared`: N textures against one. `distinct` is the control that
+//!   must not regress.
+//! - `text/per_group` vs `text/single`: N clipped text cells, each run cut by its cell's clip on
+//!   the CPU so all join one batch, against N unclipped runs in one batch: what the cut costs the
+//!   pass.
 //!
 //! Method: GPU instrumentation stays off so no timestamp writes land in the measured pass. Each arm
 //! renders `WARMUP_FRAMES`, then criterion times `last_main_pass_cpu` per frame through
-//! `iter_custom`.
-//!
-//! Whole-frame wall time is never reported: it moves the opposite way across the `groups` pair.
+//! `iter_custom`. Whole-frame wall time is never reported: it moves the opposite way across the
+//! `groups` pair.
 
 use crate::bench::backends::Backends;
 use crate::bench::fixture;
@@ -47,16 +52,19 @@ use std::hint::black_box;
 use std::time::Duration;
 
 const PHYSICAL: UVec2 = UVec2::new(512, 512);
-/// Cells per axis. `GRID * GRID` items tile the viewport with no gaps, so dirty rects merge past `FULL_REPAINT_THRESHOLD` and every frame stays a single `Full` walk; `Fixture::frame` asserts it.
+/// Cells per axis. `GRID * GRID` items tile the viewport with no gaps, so dirty rects merge past
+/// `FULL_REPAINT_THRESHOLD` and every frame stays a single `Full` walk; `Fixture::frame` asserts
+/// it.
 const GRID: usize = 16;
 const ITEMS: usize = GRID * GRID;
 const CELL: f32 = PHYSICAL.x as f32 / GRID as f32;
-/// A cell's radius, which a rounded clip takes from its chrome.
 const CELL_RADIUS: f32 = 8.0;
 const TEXEL: u32 = 8;
-/// Text-arm run content. Must shape wider than `CELL` so a clipped cell cuts it in X, which the run's glyphs take on the CPU. The default `SingleLine` overflows rather than wraps.
+/// Text-arm run content. Must shape wider than `CELL` so a clipped cell cuts it in X on the CPU.
+/// The default `SingleLine` overflows rather than wraps.
 const LABEL: &str = "Palantir record pass";
-/// Frames rendered before sampling, enough to settle the glyph atlas, image bind-group cache and buffer growth.
+/// Frames rendered before sampling, enough to settle the glyph atlas, image bind-group cache and
+/// buffer growth.
 const WARMUP_FRAMES: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,7 +101,9 @@ impl Workload {
         }
     }
 
-    /// How each cell clips. Only the per-item arms do: a clip gives each its own scissor (a group) and cuts `LABEL` in X, which the run's glyphs take on the CPU. The image pair is unclipped so it differs only in `TextureId` repeats.
+    /// How each cell clips. Only the per-item arms do: a clip gives each its own scissor (a group)
+    /// and cuts `LABEL` in X on the CPU. The image pair is unclipped so it differs only in
+    /// `TextureId` repeats.
     const fn clip(self) -> ClipMode {
         match self {
             Self::GroupPerItem | Self::TextPerGroup => ClipMode::Rect,
@@ -105,9 +115,8 @@ impl Workload {
         }
     }
 
-    /// The runs and text runs the arm's frame composes: a clipped cell of a rect is a quad run,
-    /// an unclipped frame folds into one run, every text run joins one batch, and no text means
-    /// no text run.
+    /// The runs and text runs the arm's frame composes: a clipped rect cell is a quad run, an
+    /// unclipped frame folds into one run, every text run joins one batch.
     const fn expected(self) -> Counts {
         let (runs, text_runs) = match self {
             Self::GroupPerItem | Self::RoundedPerItem => (ITEMS, 0),
@@ -117,7 +126,8 @@ impl Workload {
         Counts { runs, text_runs }
     }
 
-    /// Textures the image arms register: `ImagesDistinct` one per item, `ImagesShared` one for all. Zero for the other arms.
+    /// Textures the image arms register: `ImagesDistinct` one per item, `ImagesShared` one for
+    /// all.
     const fn textures(self) -> usize {
         match self {
             Self::ImagesDistinct => ITEMS,
@@ -127,7 +137,8 @@ impl Workload {
     }
 }
 
-/// Device without `TIMESTAMP_QUERY`, so a future default cannot write timestamps into the timed pass.
+/// Device without `TIMESTAMP_QUERY`, so a future default cannot write timestamps into the timed
+/// pass.
 const TIMING: Timing = Timing::Bare;
 
 fn texels(seed: usize) -> Vec<u8> {
@@ -143,7 +154,6 @@ fn cell_origin(i: usize) -> Vec2 {
     Vec2::new((i % GRID) as f32 * CELL, (i / GRID) as f32 * CELL)
 }
 
-/// Per-frame paint toggle: every color flips so the frame stays `Full`, while geometry stays cached.
 const fn tint(phase: bool) -> RgbaF32 {
     if phase {
         RgbaF32::WHITE
@@ -152,7 +162,6 @@ const fn tint(phase: bool) -> RgbaF32 {
     }
 }
 
-/// One frame's scene: `workload`'s items in `color`, drawing `handles` where it shows images.
 #[derive(Debug)]
 struct Scene<'a> {
     handles: &'a [ImageHandle],
@@ -178,7 +187,6 @@ impl Scene<'_> {
                         .at(cell_origin(i))
                         .size((Sizing::fixed(CELL), Sizing::fixed(CELL)))
                         .clip(workload.clip());
-                    // A rounded clip takes its radii from the chrome.
                     let cell = if workload.clip() == ClipMode::Rounded {
                         cell.chrome(Chrome::rounded(
                             RgbaF32::TRANSPARENT,
@@ -210,7 +218,6 @@ impl Scene<'_> {
     }
 }
 
-/// The draw-list shape behind one arm's timing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Counts {
     runs: usize,
@@ -261,18 +268,19 @@ impl Fixture {
         };
         let mut app = |ui: &mut Ui| scene.record(ui);
         let report = window.frame(&mut app);
-        // A `Partial` frame walks the schedule once per damage rect, which would make the numbers incomparable.
+        // A `Partial` frame walks the schedule once per damage rect, so the numbers would not
+        // compare.
         assert_eq!(
             report.paint,
             FramePaint::Full,
             "{} must repaint fully every frame",
             workload.label()
         );
-        // Drain so the staging belt recalls chunks (its map callback fires only on a poll). `Wait` not `Poll`: frames in flight bias recording.
+        // Drain so the staging belt recalls chunks (its map callback fires only on a poll). `Wait`
+        // not `Poll`: frames in flight bias recording.
         assert_eq!(window.wait_for_gpu(), GpuWait::Done, "the frame drains");
     }
 
-    /// The composed frame's draw-list shape.
     fn counts(&self) -> Counts {
         let buffer = self.window.render_buffer();
         Counts {

@@ -1,4 +1,5 @@
-//! The press-run rule on its own: whether a press chains onto the last one, at the interval's and the radius's edges.
+//! The press-run rule on its own: whether a press chains onto the last one, at the interval's and
+//! the radius's edges.
 
 use crate::input::capture::{Capture, DOUBLE_CLICK_INTERVAL, DOUBLE_CLICK_RADIUS, PressRun};
 use crate::primitives::identity::widget_id::WidgetId;

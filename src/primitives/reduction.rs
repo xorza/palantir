@@ -37,23 +37,21 @@ impl Reduction {
 
 /// Whether transparency, motion and power use run whole or reduced, the three reductions palantir
 /// follows, in the order an effect's alternative for one wins over the next. The one form of the
-/// three: the system's reports ([`Ui::system_reductions`](crate::Ui::system_reductions)), the
-/// resolved settings and each frame's ([`Ui::reductions`](crate::Ui::reductions)). Plain data.
+/// system's reports ([`Ui::system_reductions`](crate::Ui::system_reductions)), the resolved
+/// settings and each frame's ([`Ui::reductions`](crate::Ui::reductions)).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Reductions {
     /// Reduced, no capture, blur or effect runs, as CSS `prefers-reduced-transparency` asks, and
     /// every [`Material`](crate::Material)'s box draws as a plain box of its
-    /// [`fallback`](crate::Material::fallback) in place of its fill: by default
-    /// [`Theme::material_fallback`](crate::Theme::material_fallback), the theme's float surface,
-    /// translucent and readable. Under reduced power the system's answer reads as reduced, as
-    /// Windows' Energy saver turns transparency effects off, so only a pick by hand keeps
-    /// transparency whole.
+    /// [`fallback`](crate::Material::fallback) in place of its fill. Under reduced power the
+    /// system's answer reads as reduced, as Windows' Energy saver turns transparency effects off,
+    /// so only a pick by hand keeps transparency whole.
     pub transparency: Reduction,
     /// Reduced, every [`Ui::animate`](crate::Ui::animate) and theme transition snaps to its
     /// target, as CSS `prefers-reduced-motion` asks of transitions, and a
     /// [decorative](crate::MotionRole::Decorative) paint animation holds still; an
-    /// [essential](crate::MotionRole::Essential) one, as a spinner's turn or a caret's
-    /// blink, still runs, as WCAG 2.3.3 lets essential motion stay
+    /// [essential](crate::MotionRole::Essential) one, as a spinner's turn or a caret's blink,
+    /// still runs, as WCAG 2.3.3 lets essential motion stay
     /// (<https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions>). Under reduced
     /// power with motion that follows the system, the transitions snap too, and paint loops run
     /// on.
@@ -61,8 +59,8 @@ pub struct Reductions {
     /// Reduced, as macOS Low Power Mode, Windows' Energy saver or battery saver, or Linux's
     /// power-saver profile reports it: the [frame rate](crate::Ui::is_frame_rate_reduced) and
     /// transparency reduce, every [`Ui::animate`](crate::Ui::animate) and theme transition snaps
-    /// where its preference follows the system, paint loops run on, a move records every window
-    /// again, and an app reads it to swap to cheaper paint, as Apple asks an app to reduce its
+    /// where its preference follows the system, paint loops run on, and a move records every
+    /// window again. An app reads it to swap to cheaper paint, as Apple asks an app to reduce its
     /// activity in Low Power Mode
     /// (<https://developer.apple.com/documentation/foundation/processinfo/islowpowermodeenabled>).
     pub power: Reduction,

@@ -63,10 +63,10 @@ pub(super) const fn with_app_id(
 /// Windows always holds a double-click time, so none is kept here.
 pub(super) const DOUBLE_CLICK_FALLBACK: Option<Duration> = None;
 
-/// The person's scroll settings, read at each wheel event, as Microsoft's sample reads them, since
-/// winit reports no change of them. `SPI_GETWHEELSCROLLCHARS` is the horizontal wheel's setting, in
-/// characters, which a lane counts as lines, as no character width is known here. Cost: a sideways
-/// step is wider than the setting's characters.
+/// The person's scroll settings, read at each wheel event as Microsoft's sample reads them, since
+/// winit reports no change of them. `SPI_GETWHEELSCROLLCHARS`, the horizontal wheel's setting in
+/// characters, counts as lines here, as no character width is known. Cost: a sideways step is
+/// wider than the setting's characters.
 pub(super) fn wheel_steps() -> WheelSteps {
     steps_of(
         wheel_setting(SPI_GETWHEELSCROLLLINES),
@@ -127,14 +127,13 @@ const WM_STOP_WATCH: u32 = WM_APP + 2;
 const WINDOW_CLASS: PCWSTR = w!("PalantirSystemWatch");
 
 /// Follows the system's settings and its memory pressure on one thread of its own, which waits on
-/// the low-memory notification ([`LowMemory`]) beside its messages. The settings come through the
-/// messages Windows sends one window: the desktop's, which [`read_desktop`] reads at first and
-/// again at each message that tells of a change, and the saver mode's. The window is a hidden
-/// top-level one, as a message-only window "does not receive broadcast messages"
+/// the low-memory notification ([`LowMemory`]) beside its messages. The desktop's settings
+/// ([`read_desktop`]) are read at first and at each message that tells of a change. The window is
+/// a hidden top-level one, as a message-only window "does not receive broadcast messages"
 /// (<https://learn.microsoft.com/windows/win32/winmsg/window-features#message-only-windows>).
-/// Refused: `UISettings`' own events, of which `AnimationsEnabledChanged` needs Windows 10 2004 and
-/// none covers the double-click time; a hook on the app's windows, which sees each message sent to
-/// them.
+/// Refused: `UISettings`' own events, of which `AnimationsEnabledChanged` needs Windows 10 2004
+/// and none covers the double-click time; a hook on the app's windows, which sees each message
+/// sent to them.
 ///
 /// The saver mode comes through two power settings: `GUID_ENERGY_SAVER_STATUS`, Energy saver on
 /// Windows 11 24H2 and later, and `GUID_POWER_SAVING_STATUS`, battery saver before it, the route
@@ -143,17 +142,16 @@ const WINDOW_CLASS: PCWSTR = w!("PalantirSystemWatch");
 /// reduced while either says so, so one watch serves every version with no version check.
 ///
 /// Both are registered to the window, as Microsoft asks of an interactive app and as Chromium's
-/// power monitor does, and the thread's message loop holds the settings' values
+/// power monitor does
 /// (<https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-registerpowersettingnotification>).
-/// The watch's drop stops the thread, which unregisters both and closes the window before it ends,
-/// so no notification outlives what it reads. Refused: `PowerSettingRegisterNotification`'s callback,
-/// whose context no documented rule keeps from a callback still running after the unregister;
+/// The watch's drop stops the thread, which unregisters both and closes the window before it ends.
+/// Refused: `PowerSettingRegisterNotification`'s callback, whose context no documented rule keeps
+/// from a callback still running after the unregister;
 /// `PowerRegisterForEffectivePowerModeNotifications`, whose modes mix the saver with the
 /// performance slider.
 #[derive(Debug)]
 pub(super) struct SystemWatch {
     window: Arc<Handoff<WindowHandle>>,
-    /// The window's thread, until the drop joins it.
     thread: Option<JoinHandle<()>>,
 }
 
@@ -165,7 +163,6 @@ struct WindowHandle(HWND);
 // to it, which Windows allows from any thread.
 unsafe impl Send for WindowHandle {}
 
-/// Which saver setting a power setting notification names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SaverSetting {
     EnergySaver,
@@ -190,14 +187,12 @@ impl SaverSetting {
 /// The last value of each saver setting; 0, off, until its first notification.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct SaverStatuses {
-    /// An `ENERGY_SAVER_STATUS`.
     energy_saver: u32,
     /// 0 for battery saver off, 1 for on.
     battery_saver: u32,
 }
 
 impl SaverStatuses {
-    /// These statuses with `setting` at `value`.
     const fn with(self, setting: SaverSetting, value: u32) -> Self {
         match setting {
             SaverSetting::EnergySaver => Self {
@@ -211,8 +206,7 @@ impl SaverStatuses {
         }
     }
 
-    /// Reduced while either saver is on, at any level: Energy saver's standard and high-savings
-    /// levels both reduce, as palantir has one reduced level.
+    /// Reduced while either saver is on, at any level, as palantir has one reduced level.
     const fn power(self) -> Reduction {
         Reduction::of(self.energy_saver != ENERGY_SAVER_OFF || self.battery_saver != 0)
     }
@@ -220,9 +214,8 @@ impl SaverStatuses {
 
 impl SystemWatch {
     /// Follow the settings: `on_desktop` runs on the watch's thread with the desktop's, and
-    /// `on_power` with the mode as the registrations answer, which Windows does at once; then each
-    /// with every change. `on_low_memory` runs there too while memory is low, at most once a
-    /// [`LOW_MEMORY_COOLDOWN`].
+    /// `on_power` with the mode as the registrations answer at once; then each with every change.
+    /// `on_low_memory` runs there too while memory is low, at most once a [`LOW_MEMORY_COOLDOWN`].
     pub(super) fn follow(
         on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
         on_power: impl Fn(Reduction) + Send + Sync + 'static,
@@ -255,7 +248,7 @@ impl Drop for SystemWatch {
 }
 
 /// Open the window, report the desktop's settings, register both saver settings, and report each
-/// change and each warning of low memory until the watch stops. The window opens before the first
+/// change and each low-memory warning until the watch stops. The window opens before the first
 /// read, so no change falls between the two.
 fn follow_system(
     held: &Handoff<WindowHandle>,
@@ -326,8 +319,8 @@ fn follow_system(
     unsafe { DestroyWindow(window) }
 }
 
-/// The desktop's settings now: the scheme, the motion and the transparency through `ui`, where it
-/// started, as Microsoft has a Win32 app learn them, with each failed read stating nothing.
+/// The desktop's settings now: the scheme, the motion and the transparency through `ui`, as
+/// Microsoft has a Win32 app learn them, with each failed read stating nothing.
 fn read_desktop(ui: Option<&UISettings>) -> DesktopSettings {
     fn answer<T>(read: Option<Result<T, Error>>) -> Option<T> {
         read?
@@ -396,8 +389,8 @@ fn open_window() -> Result<HWND, Error> {
 
 /// The window's procedure: a saver setting's notification and a broadcast that a desktop setting
 /// may have changed are posted back to the window, whose message loop holds the values, as a
-/// broadcast is sent past the loop, to a sender that waits. A request to close is not the watch's
-/// to answer. Every other message is the default's.
+/// broadcast is sent past the loop to a sender that waits. A request to close is not the watch's
+/// to answer.
 unsafe extern "system" fn window_proc(
     window: HWND,
     message: u32,
@@ -448,13 +441,11 @@ unsafe extern "system" fn window_proc(
 
 /// How long the watch leaves the low-memory notification alone after a warning: it stays signaled
 /// while memory stays low, so each wait would return at once, and a purge a frame would starve the
-/// app it means to save. One every ten seconds while the system stays low.
+/// app. One warning every ten seconds.
 const LOW_MEMORY_COOLDOWN: Duration = Duration::from_secs(10);
 
-/// What ended a wait of [`LowMemory`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Woke {
-    /// A message may be in the thread's queue.
     Message,
     LowMemory,
 }
@@ -465,11 +456,9 @@ struct LowMemory {
     /// `None` where Windows gives none, which warns of nothing.
     notification: Option<OwnedHandle>,
     cooldown: Duration,
-    /// The end of the cooldown after the last warning.
     quiet_until: Option<Instant>,
 }
 
-/// A kernel handle, closed on drop.
 #[derive(Debug)]
 struct OwnedHandle(HANDLE);
 
@@ -571,9 +560,9 @@ mod tests {
     use crate::primitives::reduction::Reduction;
     use crate::theme::color_scheme::ColorScheme;
 
-    /// The watch reports the desktop's settings as it starts, and again at each message that tells
-    /// of a change; a request to close neither reports nor ends it, and its drop does, within the
-    /// join. The double-click time is the system's.
+    /// The watch reports the desktop's settings as it starts and at each message that tells of a
+    /// change; a request to close neither reports nor ends it, and its drop does. The double-click
+    /// time is the system's.
     #[test]
     fn the_watch_reports_at_each_message_of_a_change() {
         let (sent, reports) = mpsc::channel();
@@ -601,9 +590,9 @@ mod tests {
         assert!(reports.recv().is_err(), "no report but the four");
     }
 
-    /// A notification that stays signaled, as an event set for good does, warns at once and then
-    /// once a cooldown; a message ends a wait in the cooldown, whose rest still passes before the
-    /// next warning. With no notification, messages alone end a wait.
+    /// A notification that stays signaled warns at once and then once a cooldown; a message ends
+    /// a wait in the cooldown, whose rest still passes before the next warning. With no
+    /// notification, messages alone end a wait.
     #[test]
     fn low_memory_warns_once_a_cooldown_beside_the_messages() {
         let cooldown = Duration::from_millis(100);
@@ -659,9 +648,8 @@ mod tests {
         }
     }
 
-    /// Each setting's notification sets its own status and keeps the other's: Energy saver off,
-    /// standard (1) and high savings (2), with battery saver off and on. Power is full only while
-    /// both are off. A GUID that is neither names no setting.
+    /// Each setting's notification sets its own status and keeps the other's. Power is full only
+    /// while both are off. A GUID that is neither names no setting.
     #[test]
     fn either_saver_on_at_any_level_reduces_power() {
         assert_eq!(

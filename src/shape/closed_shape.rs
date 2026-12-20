@@ -12,7 +12,6 @@ use crate::shape::sealed::DrawWith;
 /// A rect, a circle or a triangle: the geometry its record holds, and what of a paint it cannot
 /// draw.
 pub(crate) trait ClosedShape {
-    /// The geometry this shape records.
     fn closed_geometry(&self) -> ClosedGeometry;
 
     /// Panic unless this shape draws `paint`, a box's paint or the one over a material, whose

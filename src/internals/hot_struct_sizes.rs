@@ -126,20 +126,19 @@ const fn pin<T>(name: &'static str, want_size: usize, want_align: usize) -> Pin 
     }
 }
 
-/// Expected `size_of::<Ui>()` under `cfg(test)`. One value for both profiles: the scene's
-/// `cfg(debug_assertions)` check fields sit on each plane's `Tree`, which `Forest` keeps on the
-/// heap.
+/// Expected `size_of::<Ui>()` under `cfg(test)`, one value for both profiles: the scene's
+/// `cfg(debug_assertions)` check fields sit on each plane's `Tree`, which `Forest` heap-allocates.
 const UI_SIZE: usize = 3000;
 
-/// Expected `size_of::<WindowFrames>()` under `cfg(test)`, the only build this
-/// module compiles in. Test-only and bench-only cells are zero-sized in
-/// release, so read this as a drift tripwire, not the shipped footprint.
+/// Expected `size_of::<WindowFrames>()` under `cfg(test)`, the only build this module compiles
+/// in. Test-only and bench-only cells are zero-sized in release, so read it as a drift tripwire,
+/// not the shipped footprint.
 const WINDOW_FRAMES_SIZE: usize = 6208;
 
-/// The per-frame hot-struct inventory, one `pin::<Type>(name, size, align)` per
-/// row, driving [`print_hot_struct_sizes`] (`#[ignore]`; prints the live table)
-/// and [`hot_struct_sizes_are_pinned`] (asserts each row). Update the number
-/// when a change is intentional. Sizes are for 64-bit targets.
+/// The per-frame hot-struct inventory, one `pin::<Type>(name, size, align)` per row, driving
+/// [`print_hot_struct_sizes`] (`#[ignore]`; prints the live table) and
+/// [`hot_struct_sizes_are_pinned`] (asserts each row). Update a number when a change is
+/// intentional. Sizes are for 64-bit targets.
 const PINS: &[Pin] = &[
     // Pinned for locality: every pass walks `&mut Ui`, so inline blobs between
     // its fields cost on all of them. `Theme` inline made `Ui` 15656 B; behind

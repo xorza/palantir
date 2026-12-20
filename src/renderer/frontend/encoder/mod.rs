@@ -27,9 +27,8 @@ pub(crate) struct Encoder {
 impl Encoder {
     /// Walks every tree in paint order, emitting logical-px paint commands into `out`.
     /// `Damage::Partial` culls subtrees whose paint rect intersects no damage rect or captured
-    /// backdrop footprint; callers skip the call when nothing is damaged.
-    ///
-    /// No profiling span: [`Frontend::build`]'s covers it, as the sink composes inline.
+    /// backdrop footprint; callers skip the call when nothing is damaged. No profiling span:
+    /// [`Frontend::build`]'s covers it.
     ///
     /// [`Frontend::build`]: crate::renderer::frontend::Frontend::build
     pub(crate) fn encode(

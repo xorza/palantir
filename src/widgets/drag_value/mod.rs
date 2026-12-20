@@ -79,7 +79,9 @@ struct EditClose {
     canceled: bool,
 }
 
-/// A live scrub: starting value (a [`Num`]), speed and travel. Travel is retained, not the produced value: the stop edge carries no distance, and a deferred caller may have re-seeded the stored value.
+/// A live scrub: starting value (a [`Num`]), speed and travel. Travel is retained, not the
+/// produced value: the stop edge carries no distance, and a deferred caller may have re-seeded the
+/// stored value.
 #[derive(Clone, Copy, Debug)]
 struct Scrub {
     anchor: Num,
@@ -93,11 +95,18 @@ impl Scrub {
     }
 }
 
-/// A numeric field you scrub by dragging horizontally: each pixel of left-button travel changes the value by `speed`, optionally clamped. Binds any [`BoundNum`]: an integer moves by whole steps, a float snaps to `decimals`. Theme slot `drag_value`.
+/// A numeric field you scrub by dragging horizontally: each pixel of left-button travel changes
+/// the value by `speed`, optionally clamped. Binds any [`BoundNum`]: an integer moves by whole
+/// steps, a float snaps to `decimals`. Theme slot `drag_value`.
 ///
-/// Unless [`Self::editable`] is off, a plain click swaps in an inline `TextEdit` ([`DragValueTheme::editor`], same looks and box) for exact entry; Enter or click-away commits, Escape restores the opening value. The editor holds the chip's width and scrolls longer values.
+/// Unless [`Self::editable`] is off, a plain click swaps in an inline `TextEdit`
+/// ([`DragValueTheme::editor`]) for exact entry; Enter or click-away commits, Escape restores the
+/// opening value. The editor holds the chip's width and scrolls longer values.
 ///
-/// The value is written live; [`ValueResponse`] reports `changed` per differing write and `committed` once per gesture (release, Enter, blur). An undo-aware caller can re-seed every frame and apply on `committed`; the widget re-writes the final value on that frame. A gesture ending while disabled is dropped.
+/// The value is written live; [`ValueResponse`] reports `changed` per differing write and
+/// `committed` once per gesture (release, Enter, blur). An undo-aware caller can re-seed every
+/// frame and apply on `committed`; the widget re-writes the final value on that frame. A gesture
+/// ending while disabled is dropped.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct DragValue<'a> {
@@ -185,7 +194,9 @@ impl<'a> DragValue<'a> {
         self
     }
 
-    /// Digits after the decimal point, for display and the precision a float drag snaps to; keyboard entry stays exact unless a [step](Self::step) is set. Ignored by the integer target. Default `2`. `n` is coerced to at most 15, the digits an `f64` holds.
+    /// Digits after the decimal point, for display and the precision a float drag snaps to;
+    /// keyboard entry stays exact unless a [step](Self::step) is set. Ignored by the integer
+    /// target. Default `2`. `n` is coerced to at most 15, the digits an `f64` holds.
     pub const fn decimals(mut self, n: usize) -> Self {
         self.decimals = if n < MAX_DECIMALS { n } else { MAX_DECIMALS };
         self
@@ -197,24 +208,28 @@ impl<'a> DragValue<'a> {
         self
     }
 
-    /// Enables keyboard entry: a click that latches no drag, Enter on the focused chip, or a typed character swaps in an inline `TextEdit`. Enter and click-away commit, Escape reverts. Default on, as `EditableLabel::editable`.
+    /// Enables keyboard entry: a click that latches no drag, Enter on the focused chip, or a typed
+    /// character opens the inline `TextEdit`; Enter and click-away commit, Escape reverts. Default
+    /// on, as `EditableLabel::editable`.
     pub const fn editable(mut self, editable: bool) -> Self {
         self.editable = editable;
         self
     }
 
     /// Shows how far along its [range](Self::range) the value sits, as a fill from the chip's left
-    /// edge under its figures and its border, in [`DragValueTheme::range_fill`]: the number
-    /// slider Blender draws for a property shown as a slider
+    /// edge under its figures and its border, in [`DragValueTheme::range_fill`]: the number slider
+    /// Blender draws for a property shown as a slider
     /// ([`UILayout.prop`](https://docs.blender.org/api/current/bpy.types.UILayout.html#bpy.types.UILayout.prop)'s
-    /// `slider`), scrubbed and typed into as any drag value. Inert while either end of the range
-    /// is infinite, and while the editor is open. Default off.
+    /// `slider`). Inert while either end of the range is infinite, and while the editor is open.
+    /// Default off.
     pub const fn range_fill(mut self, range_fill: bool) -> Self {
         self.range_fill = range_fill;
         self
     }
 
-    /// What the widget needs: the scrub drag, plus the click that opens the editor once [`Self::editable`] is on. Folded at [`Self::show`] rather than written by the setter, which would make `editable` depend on chain order.
+    /// What the widget needs: the scrub drag, plus the click that opens the editor once
+    /// [`Self::editable`] is on. Folded at [`Self::show`], as a setter writing it would make
+    /// `editable` depend on chain order.
     fn required_sense(&self) -> Sense {
         if self.editable {
             Sense::CLICK | Sense::DRAG
@@ -223,14 +238,13 @@ impl<'a> DragValue<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::drag_value`](crate::Theme::drag_value), covering the chip and the editor.
+    /// Per-instance override of [`Theme::drag_value`](crate::Theme::drag_value), covering the chip
+    /// and the editor.
     pub fn style(mut self, s: impl Into<Option<&'a DragValueTheme>>) -> Self {
         self.style = s.into();
         self
     }
 
-    /// Records the chip, or its inline editor while open.
-    ///
     /// A focused chip is a spin button: Up/Down step by the [step](Self::step), else one unit of
     /// the last decimal (one for integers), ten with Shift; Page Up/Down step ten; Home/End jump
     /// to a bounded end of the range. Each is a committed edit.
@@ -261,7 +275,8 @@ impl<'a> DragValue<'a> {
         let mut changed = false;
         let mut committed = false;
 
-        // Left-button scrub only: other buttons' drags (context menu, canvas pan) must neither write nor commit.
+        // Left-button scrub only: other buttons' drags (context menu, canvas pan) must neither
+        // write nor commit.
         let drag_started = response.left.drag.started();
         let drag_delta = response.left.drag.delta();
         let drag_stopped = response.left.drag.stopped();
@@ -294,7 +309,8 @@ impl<'a> DragValue<'a> {
                         stopped = Some(*scrub);
                     }
                 }
-                // The stop edge is the commit: the scrub's own travel carries the final value. Released while disabled, the gesture is dropped.
+                // The stop edge is the commit: the scrub's own travel carries the final value.
+                // Released while disabled, the gesture is dropped.
                 if let Some(scrub) = stopped {
                     *state = DragValueState::Idle;
                     if !response.disabled {
@@ -466,7 +482,6 @@ impl<'a> DragValue<'a> {
 }
 
 impl DragValue<'_> {
-    /// How every write of this drag value stores the number.
     const fn rule(&self) -> StoreRule {
         StoreRule::new(self.min, self.max, self.decimals).step(self.step)
     }
@@ -492,12 +507,10 @@ impl DragValue<'_> {
     }
 
     /// Record the chip over its range `fill`, as two nodes, the way [`Scroll`](crate::Scroll)
-    /// splits: a layered box takes the chip's placement and wears its chrome's fill and shadow;
-    /// a row of two weighted leaves lays the fill out over that box, clipped to its corners,
-    /// `id.with("fill")` beside `id.with("rest")` as a [`Slider`](crate::Slider)'s are, so the
-    /// fill tracks the resolved width; and the chip fills the box over them, wearing the border,
-    /// which so draws over the fill's edge, with its `figures`, its id, input and padding
-    /// unchanged. Cost: an inset shadow lies under the fill, not over it.
+    /// splits: a layered box takes the chip's placement and wears its chrome's fill and shadow; a
+    /// row of two weighted leaves lays the fill out over that box, clipped to its corners, as a
+    /// [`Slider`](crate::Slider)'s are; and the chip fills the box over them, wearing the border,
+    /// which so draws over the fill's edge. Cost: an inset shadow lies under the fill, not over it.
     fn record_range_fill(
         mut self,
         ui: &mut Ui,

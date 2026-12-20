@@ -1,4 +1,7 @@
-//! Text measurement and wrapping. The left column is single-text wrapping in a box the knobs size (`TextWrap::WrapWithOverflow` and the intrinsic-min overflow rule); the right is composition: Grid Auto under constraint, a property grid, and a chat row whose Fill message column reflows live.
+//! Text measurement and wrapping. The left column is single-text wrapping in a box the knobs size
+//! (`TextWrap::WrapWithOverflow` and the intrinsic-min overflow rule); the right is composition:
+//! Grid Auto under constraint, a property grid, and a chat row whose Fill message column reflows
+//! live.
 
 use crate::scaffold;
 use crate::scaffold::Col;
@@ -16,7 +19,6 @@ const PARAGRAPH: &str = "The quick brown fox jumps over the lazy dog. \
     Pack my box with five dozen liquor jugs. \
     How vexingly quick daft zebras jump!";
 
-/// The wrapping demo's knobs.
 #[derive(Debug)]
 struct State {
     width: f32,
@@ -130,7 +132,6 @@ fn wrapping(ui: &mut Ui, k: Kit, s: &mut State) {
         });
 }
 
-/// `text` at `font_size` wrapping in a well `width` wide.
 #[derive(Debug)]
 struct WrapPanel {
     id: &'static str,
@@ -257,7 +258,6 @@ fn compositions(ui: &mut Ui, k: Kit) {
     });
 }
 
-/// One chat row: avatar (Fixed circle) + Fill wrapping message.
 #[derive(Debug)]
 struct ChatRow {
     key: &'static str,

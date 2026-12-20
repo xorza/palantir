@@ -3,10 +3,9 @@
 /// Follow what the system reports for a setting, or hold one value by hand, as egui's
 /// `ThemePreference` and Zed's `theme.mode` offer the scheme
 /// (<https://docs.rs/egui/latest/egui/enum.ThemePreference.html>,
-/// <https://zed.dev/docs/appearance>) and an app's own "Reduce motion" setting overrides the
-/// OS's. One shape for every setting palantir follows from the system, gathered in
-/// [`UiPreferences`](crate::UiPreferences). Refused: an enum of its own for each setting, the same
-/// three states spelled twice.
+/// <https://zed.dev/docs/appearance>). One shape for every setting palantir follows from the
+/// system, gathered in [`UiPreferences`](crate::UiPreferences). Refused: an enum of its own for
+/// each setting, the same three states spelled twice.
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
 )]
@@ -20,7 +19,7 @@ pub enum Preference<T> {
 }
 
 impl<T: Copy> Preference<T> {
-    /// The value this preference shows when the system reports `system`: a pick by hand wins.
+    /// The value this preference shows when the system reports `system`.
     pub(crate) const fn resolve(self, system: T) -> T {
         match self {
             Self::System => system,
@@ -33,7 +32,6 @@ impl<T: Copy> Preference<T> {
 mod tests {
     use crate::primitives::preference::Preference;
 
-    /// Every preference against two system answers: a pick by hand wins, `System` follows.
     #[test]
     fn a_pick_wins_and_system_follows() {
         for (preference, system, want) in [

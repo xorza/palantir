@@ -1,8 +1,11 @@
 //! The scalar rules every public input is read through.
 //!
-//! *Validation* is about the value alone (finite, not negative); *coercion* is about the value against its context (inside a range, an index that exists).
+//! *Validation* is about the value alone (finite, not negative); *coercion* is about the value
+//! against its context (inside a range, an index that exists).
 //!
-//! - A **validating kind** is an `is_*` predicate plus a same-named checker that returns its argument or panics, in release too. Run-time values go through the predicate or a coercing kind first.
+//! - A **validating kind** is an `is_*` predicate plus a same-named checker that returns its
+//!   argument or panics, in release too. Run-time values go through the predicate or a coercing
+//!   kind first.
 //! - A **coercing kind** is one total `const fn` that never panics.
 //!
 //! | Kind | Rule | Outside it |
@@ -26,7 +29,9 @@
 //!
 //! Theme files are checked on load by the same predicates, and a file's lengths and offsets also
 //! by [`MAX_FILE_LENGTH`]. A font size and a line height are a crate-private kind of their own,
-//! finite and above [`EPS`], which the shaper and a theme file check alike. [`EPS`] is the one epsilon for "can the eye resolve this". Everything is `const fn` because the setters that call it are. [`vec2`] and [`f64`](mod@f64) hold the per-axis and `f64` twins.
+//! finite and above [`EPS`], which the shaper and a theme file check alike. [`EPS`] is the one
+//! epsilon for "can the eye resolve this". Everything is `const fn` because the setters that call
+//! it are. [`vec2`] and [`f64`](mod@f64) hold the per-axis and `f64` twins.
 
 use crate::primitives::packed::half_simd::F16x4;
 use crate::primitives::paint::color::RgbaF32;
@@ -38,10 +43,9 @@ pub(crate) mod vec2;
 pub const EPS: f32 = 1.0e-4;
 
 /// The largest magnitude of a length or offset a file holds, in logical px. wgpu's default
-/// `max_texture_dimension_2d` is 8192, so no window is larger and no part past it can show; and
-/// seven such values sum below the largest [`length_lane`], the largest finite f16, so a sum that
-/// code packs into an f16 lane stays finite. A length lane at that bound would not: two of them
-/// overflow when code adds them.
+/// `max_texture_dimension_2d` is 8192, so no window is larger and no part past it can show. Seven
+/// such values sum below the largest [`length_lane`], the largest finite f16, so a sum packed into
+/// an f16 lane stays finite; two lengths at the lane bound would overflow.
 pub(crate) const MAX_FILE_LENGTH: f32 = 8192.0;
 
 pub(crate) const OFFSET_RULE: &str = "an offset must be finite";
@@ -66,7 +70,6 @@ pub(crate) const POWER_OF_TWO_RULE: &str =
 pub(crate) const RANGE_RULE: &str = "a range must have finite ends";
 pub(crate) const BOUNDS_RULE: &str = "bounds must not be NaN";
 
-/// True if `v` is within [`EPS`] of zero.
 #[inline]
 pub(crate) const fn is_approx_zero(v: f32) -> bool {
     v.abs() <= EPS
@@ -78,13 +81,15 @@ pub const fn is_invisible(v: f32) -> bool {
     v.is_nan() || v <= EPS
 }
 
-/// `n / d`, or zero when `d` carries no paintable magnitude (a negative `d` included, being a distance that came out backwards).
+/// `n / d`, or zero when `d` carries no paintable magnitude (a negative `d` included, being a
+/// distance that came out backwards).
 #[inline]
 pub(crate) const fn share_of(n: f32, d: f32) -> f32 {
     if is_invisible(d) { 0.0 } else { n / d }
 }
 
-/// Where `pos` sits along a track of `extent` as a 0..1 share, for a centered object of width `band`. Usable travel is `extent - band`; none left yields zero. Unclamped.
+/// Where `pos` sits along a track of `extent` as a 0..1 share, for a centered object of width
+/// `band`. Usable travel is `extent - band`; none left yields zero. Unclamped.
 #[inline]
 pub const fn band_fraction(pos: f32, extent: f32, band: f32) -> f32 {
     share_of(pos - band * 0.5, extent - band)
@@ -97,10 +102,6 @@ pub const fn is_offset(v: f32) -> bool {
 }
 
 /// `v`, which must be an *offset*: a signed distance, finite.
-///
-/// # Panics
-///
-/// Panics unless [`is_offset`]`(v)`.
 #[inline]
 #[track_caller]
 pub(crate) const fn offset(v: f32) -> f32 {
@@ -119,10 +120,6 @@ pub const fn is_length(v: f32) -> bool {
 }
 
 /// `v`, which must be a *length*: a distance, finite and not negative. Zero is a length.
-///
-/// # Panics
-///
-/// Panics unless [`is_length`]`(v)`.
 #[inline]
 #[track_caller]
 pub(crate) const fn length(v: f32) -> f32 {
@@ -137,10 +134,6 @@ pub const fn is_extent(v: f32) -> bool {
 }
 
 /// `v`, which must be an *extent*: a length or `+inf`.
-///
-/// # Panics
-///
-/// Panics unless [`is_extent`]`(v)`.
 #[inline]
 #[track_caller]
 pub(crate) const fn extent(v: f32) -> f32 {
@@ -148,7 +141,6 @@ pub(crate) const fn extent(v: f32) -> f32 {
     v
 }
 
-/// True if `v` is a length a file may hold: at most [`MAX_FILE_LENGTH`].
 #[inline]
 pub(crate) const fn is_file_length(v: f32) -> bool {
     is_length(v) && v <= MAX_FILE_LENGTH
@@ -161,7 +153,6 @@ pub(crate) const fn is_font_length(v: f32) -> bool {
     v.is_finite() && v > EPS
 }
 
-/// True if `v` is an offset a file may hold: within ±[`MAX_FILE_LENGTH`].
 #[inline]
 pub(crate) const fn is_file_offset(v: f32) -> bool {
     is_offset(v) && v.abs() <= MAX_FILE_LENGTH
@@ -175,10 +166,6 @@ pub const fn is_length_lane(v: f32) -> bool {
 }
 
 /// `v`, which must be a *length lane*: a length and a [lane].
-///
-/// # Panics
-///
-/// Panics unless [`is_length_lane`]`(v)`.
 #[inline]
 #[track_caller]
 pub(crate) const fn length_lane(v: f32) -> f32 {
@@ -221,10 +208,6 @@ pub(crate) const fn are_length_lanes<const N: usize>(vs: [f32; N]) -> bool {
 /// `v`, which must be a *lane*: a value that packs into one f16 lane, rounding to within ±65504
 /// rather than to infinity. Checked on top of the value's own kind, wherever a value packs into a
 /// lane: `lane(length(blur))`.
-///
-/// # Panics
-///
-/// Panics unless [`is_lane`]`(v)`.
 #[inline]
 #[track_caller]
 pub(crate) const fn lane(v: f32) -> f32 {
@@ -239,10 +222,6 @@ pub const fn is_positive(v: f32) -> bool {
 }
 
 /// `v`, which must be *positive*: finite and above zero.
-///
-/// # Panics
-///
-/// Panics unless [`is_positive`]`(v)`.
 #[inline]
 #[track_caller]
 pub(crate) const fn positive(v: f32) -> f32 {
@@ -259,10 +238,6 @@ pub const fn is_factor(v: f32) -> bool {
 
 /// `v`, which must be a *factor*: a multiplier, finite and not negative, where zero takes the
 /// whole effect away (a saturation of 0 is gray).
-///
-/// # Panics
-///
-/// Panics unless [`is_factor`]`(v)`.
 #[inline]
 #[track_caller]
 pub(crate) const fn factor(v: f32) -> f32 {
@@ -283,10 +258,6 @@ pub const fn is_angle(v: f32) -> bool {
 }
 
 /// `v`, which must be an *angle*: finite, in radians.
-///
-/// # Panics
-///
-/// Panics unless [`is_angle`]`(v)`.
 #[inline]
 #[track_caller]
 pub(crate) const fn angle(v: f32) -> f32 {
@@ -304,10 +275,6 @@ pub const fn is_color(c: RgbaF32) -> bool {
 /// `c`, which must be a *color*: every channel a [lane], as a color lowers to
 /// f16 lanes. Above `1` is valid (HDR, tween overshoot), and so is below `0`, which the lowering
 /// clamps.
-///
-/// # Panics
-///
-/// Panics unless [`is_color`]`(c)`.
 #[inline]
 #[track_caller]
 pub(crate) const fn color(c: RgbaF32) -> RgbaF32 {
@@ -315,17 +282,12 @@ pub(crate) const fn color(c: RgbaF32) -> RgbaF32 {
     c
 }
 
-/// True if `n` is a power of two in `1..=max`.
 #[inline]
 pub(crate) const fn is_power_of_two_in(n: u32, max: u32) -> bool {
     n.is_power_of_two() && n <= max
 }
 
 /// `n`, which must be a power of two in `1..=max`.
-///
-/// # Panics
-///
-/// Panics unless [`is_power_of_two_in`]`(n, max)`.
 #[inline]
 #[track_caller]
 pub(crate) const fn power_of_two_in(n: u32, max: u32) -> u32 {
@@ -345,7 +307,9 @@ pub(crate) const fn fraction(v: f32) -> f32 {
     fraction_or(v, 0.0)
 }
 
-/// `v` clamped into `0..=1`, or `fallback` where it is not finite (NaN survives `f32::clamp`, an infinity would clamp to an unmeant end). The fallback is the caller's: unknown progress is empty, an unknown split is centered.
+/// `v` clamped into `0..=1`, or `fallback` where it is not finite (NaN survives `f32::clamp`, an
+/// infinity would clamp to an unmeant end). The fallback is the caller's: unknown progress is
+/// empty, an unknown split is centered.
 ///
 /// # Panics
 ///
@@ -372,7 +336,8 @@ pub(crate) const fn turn(v: f32) -> f32 {
     if t.is_nan() || t >= 1.0 { 0.0 } else { t }
 }
 
-/// `i` as an *index* into `len` items: clamped to the last, `None` when empty. Display only; the caller's index is untouched.
+/// `i` as an *index* into `len` items: clamped to the last, `None` when empty. Display only; the
+/// caller's index is untouched.
 #[inline]
 pub(crate) const fn idx(i: usize, len: usize) -> Option<usize> {
     if len == 0 {

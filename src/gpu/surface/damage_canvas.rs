@@ -12,9 +12,10 @@ use glam::UVec2;
 /// rect's tiles are whole on either.
 const TILE: u32 = 64;
 
-/// A color target of the [size class](Self::class) of the damage a partial frame repaints. The frame paints into it from a clear, as a whole frame paints the backbuffer, then
-/// copies each damage rect into the backbuffer: such a device's pass then loads nothing and stores
-/// the canvas alone, where a pass on the backbuffer loads and stores the whole surface.
+/// A color target of the [size class](Self::class) of the damage a partial frame repaints. The
+/// frame paints into it from a clear, as a whole frame paints the backbuffer, then copies each
+/// damage rect into the backbuffer: such a device's pass then loads nothing and stores the canvas
+/// alone, where a pass on the backbuffer loads and stores the whole surface.
 #[derive(Debug)]
 pub(crate) struct DamageCanvas {
     texture: wgpu::Texture,
@@ -36,8 +37,8 @@ impl DamageCanvas {
 
     /// The surface rect a partial frame of `damage` paints through a canvas on `surface`: the
     /// damage's bounds out to whole [`TILE`]s, inside the surface. `None` where the canvas would
-    /// hold more than half the surface: its store and the rects' copies then cost about what a
-    /// pass on the backbuffer loads and stores.
+    /// hold more than half the surface, as its store and copies then cost about what a backbuffer
+    /// pass does.
     pub(crate) fn rect(damage: URect, surface: UVec2) -> Option<URect> {
         let min = damage.min / TILE * TILE;
         let max = damage.max().map(|side| side.div_ceil(TILE) * TILE);

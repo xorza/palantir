@@ -21,7 +21,6 @@ pub enum GradientGeometry {
 }
 
 impl GradientGeometry {
-    /// The four axis lanes the shader reads, before `FillAxis` packs them to f16.
     pub(crate) fn axis_lanes(&self) -> [f32; 4] {
         match self {
             Self::Linear(g) => g.axis_lanes(),
@@ -49,7 +48,6 @@ impl GradientGeometry {
         }
     }
 
-    /// Whether the geometry holds its kinds: [`Self::validate`]'s test.
     #[inline]
     pub(crate) const fn is_valid(&self) -> bool {
         match self {

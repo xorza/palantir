@@ -1,4 +1,5 @@
-//! The encoded-glyph cache: rows aging out past the keep window, and a re-encoded row reclaiming its own block.
+//! The encoded-glyph cache: rows aging out past the keep window, and a re-encoded row reclaiming
+//! its own block.
 
 use super::*;
 use crate::common::counters::CounterSet;
@@ -6,7 +7,8 @@ use crate::common::gen_slab::SlabKey;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::text::key::TextShapeKey;
 
-/// The scale rung is this fixture's only axis, so one run identity stands for the text across every row.
+/// The scale rung is this fixture's only axis, so one run identity stands for the text across every
+/// row.
 fn key(scale_q: u32) -> EncodedKey {
     EncodedKey {
         text: TextShapeKey::fixture(),
@@ -15,7 +17,8 @@ fn key(scale_q: u32) -> EncodedKey {
     }
 }
 
-/// Distinguishable glyph payload: `tag` reaches every field, so a misrouted or over-read block can't pass.
+/// Distinguishable glyph payload: `tag` reaches every field, so a misrouted or over-read block
+/// can't pass.
 fn glyph(tag: u32) -> EncodedGlyph {
     EncodedGlyph {
         offset: IVec2::new(tag as i32, -(tag as i32)),
@@ -44,7 +47,8 @@ impl EncodedCache {
     }
 }
 
-/// Sweeping every frame makes retention exact: a row last used on frame `L` dies at `L + KEEP + 1`, whenever it was touched. Two offsets pin that the death frame tracks `L` rather than a grid.
+/// Sweeping every frame makes retention exact: a row last used on frame `L` dies at `L + KEEP + 1`,
+/// whenever it was touched. Two offsets pin that the death frame tracks `L` rather than a grid.
 #[test]
 fn unused_rows_die_one_frame_past_the_keep_window() {
     for last_use in [0u64, 9] {
@@ -66,7 +70,10 @@ fn unused_rows_die_one_frame_past_the_keep_window() {
     }
 }
 
-/// A re-encoded row hands its old block straight back and the next row of that size takes it, so the arena stops growing once every size class has been seen. Hand-traced: a 10-glyph row (12-slot block, `GRANULE` is 4) plus a 4-glyph run re-encoded every frame reach 16 slots on frame 1 and never grow again.
+/// A re-encoded row hands its old block straight back and the next row of that size takes it, so
+/// the arena stops growing once every size class has been seen. Hand-traced: a 10-glyph row
+/// (12-slot block, `GRANULE` is 4) plus a 4-glyph run re-encoded every frame reach 16 slots on
+/// frame 1 and never grow again.
 #[test]
 fn a_reencoded_row_reclaims_its_own_block_and_the_arena_stops_growing() {
     let mut cache = EncodedCache::default();
@@ -112,7 +119,8 @@ fn a_reencoded_row_reclaims_its_own_block_and_the_arena_stops_growing() {
     }
 }
 
-/// Recycling is per size class; a block goes only to a row that fits it. Three lengths across three classes are freed and re-taken in a different order.
+/// Recycling is per size class; a block goes only to a row that fits it. Three lengths across
+/// three classes are freed and re-taken in a different order.
 #[test]
 fn blocks_recycle_only_within_their_size_class() {
     let mut cache = EncodedCache::default();
@@ -122,7 +130,6 @@ fn blocks_recycle_only_within_their_size_class() {
     assert_eq!(cache.arena.slots.len(), 4 + 8 + 12);
     let spans: Vec<Span> = (0..3).map(|i| cache.map[&key(i)].span).collect();
 
-    // Expire all three.
     for frame in 1..=ENCODED_CACHE_KEEP_FRAMES + 1 {
         cache.sweep(frame);
     }
@@ -156,7 +163,8 @@ fn blocks_recycle_only_within_their_size_class() {
     );
 }
 
-/// A shorter row reusing a longer row's block must not read the slack past `span.len`, which belongs to nobody.
+/// A shorter row reusing a longer row's block must not read the slack past `span.len`, which
+/// belongs to nobody.
 #[test]
 fn a_shorter_row_reusing_a_block_exposes_only_its_own_glyphs() {
     let mut cache = EncodedCache::default();
@@ -172,7 +180,8 @@ fn a_shorter_row_reusing_a_block_exposes_only_its_own_glyphs() {
     assert!(same(&cache.arena.slots[span.range()][0], &glyph(900)));
 }
 
-/// An incomplete encode (y-culled line, atlas full; both settle as `EncodeCoverage::Partial`) leaves no map row and no dead glyphs. Caching a short run would replay its hole forever, since the key records neither bounds nor atlas occupancy.
+/// An incomplete encode (y-culled line, atlas full; both settle as `EncodeCoverage::Partial`)
+/// leaves no map row and no dead glyphs. Caching a short run would replay its hole forever.
 #[test]
 fn only_complete_encodes_become_templates() {
     for (coverage, expect_rows) in [(EncodeCoverage::Complete, 1), (EncodeCoverage::Partial, 0)] {
@@ -217,7 +226,9 @@ fn only_complete_encodes_become_templates() {
     }
 }
 
-/// A sweep costs what expires, not what is resident. A steadily-drawn row files nothing; its one ticket fires once a window, finds it live, and re-files. Filing on every touch would hold `rows × KEEP` tickets.
+/// A sweep costs what expires, not what is resident. A steadily-drawn row files nothing; its one
+/// ticket fires once a window, finds it live, and re-files. Filing on every touch would hold
+/// `rows × KEEP` tickets.
 #[test]
 fn a_steadily_drawn_row_holds_one_ticket_not_one_per_frame() {
     const ROWS: u32 = 50;
@@ -262,7 +273,10 @@ fn a_steadily_drawn_row_holds_one_ticket_not_one_per_frame() {
     );
 }
 
-/// A row dropped as stale and encoded again holds one ticket, whatever the cycles: the dropped row's ticket fires on the row in its place, which its own ticket keeps, and goes. Five cycles file six tickets; one window of steady redraw later one is left, and the row dies a window after its last use.
+/// A row dropped as stale and encoded again holds one ticket, whatever the cycles: the dropped
+/// row's ticket fires on the row in its place, which its own ticket keeps, and goes. Five cycles
+/// file six tickets; one window of steady redraw later one is left, and the row dies a window
+/// after its last use.
 #[test]
 fn a_row_dropped_as_stale_and_encoded_again_holds_one_ticket() {
     const CYCLES: u64 = 5;
@@ -291,7 +305,9 @@ fn a_row_dropped_as_stale_and_encoded_again_holds_one_ticket() {
     assert_eq!(cache.expiry.pending(), 0);
 }
 
-/// Quantifies the problem a probation tier would solve: a drag asks for each re-keyed run once, yet each lives the full `ENCODED_CACHE_KEEP_FRAMES`, settling the population at `runs × (KEEP + 1)`. A retention question, not a per-frame cost.
+/// Quantifies the problem a probation tier would solve: a drag asks for each re-keyed run once,
+/// yet each lives the full `ENCODED_CACHE_KEEP_FRAMES`, settling the population at
+/// `runs × (KEEP + 1)`. A retention question, not a per-frame cost.
 #[test]
 fn a_gesture_frame_retains_a_full_keep_window_of_single_use_rows() {
     const FRAMES: u64 = ENCODED_CACHE_KEEP_FRAMES * 2;
@@ -329,7 +345,9 @@ fn a_gesture_frame_retains_a_full_keep_window_of_single_use_rows() {
     );
 }
 
-/// **The property the block allocator exists for.** Under a sustained gesture each frame mints and expires `RUNS` rows, so once saturated it takes `RUNS` blocks off the free list and returns `RUNS`. Asserted as absolutes: `allocs == 0` and a constant arena length.
+/// **The property the block allocator exists for.** Under a sustained gesture each frame mints and
+/// expires `RUNS` rows, so once saturated it takes `RUNS` blocks off the free list and returns
+/// `RUNS`. Asserted as absolutes: `allocs == 0` and a constant arena length.
 #[test]
 fn a_saturated_gesture_reaches_a_steady_state_where_no_frame_allocates() {
     const MEASURED: u64 = ENCODED_CACHE_KEEP_FRAMES;
@@ -367,7 +385,8 @@ fn a_saturated_gesture_reaches_a_steady_state_where_no_frame_allocates() {
         churn.rows(),
         RUNS as usize * (ENCODED_CACHE_KEEP_FRAMES as usize + 1),
     );
-    // Sized by peak concurrent blocks, one frame ahead of resident rows: a frame encodes before `end_frame` sweeps. 12 glyphs is three granules, so nothing is wasted.
+    // Sized by peak concurrent blocks, one frame ahead of resident rows: a frame encodes before
+    // `end_frame` sweeps. 12 glyphs is three granules, so nothing is wasted.
     let window = ENCODED_CACHE_KEEP_FRAMES as usize + 1;
     assert_eq!(
         saturated_arena,
@@ -376,9 +395,14 @@ fn a_saturated_gesture_reaches_a_steady_state_where_no_frame_allocates() {
     );
 }
 
-/// The arena is bounded not by the working set but by the sum over size classes of each one's peak concurrent block count: a block returns only to a row of its own class, so run lengths drifting upward strand every class left behind.
+/// The arena is bounded not by the working set but by the sum over size classes of each one's peak
+/// concurrent block count: a block returns only to a row of its own class, so run lengths drifting
+/// upward strand every class left behind.
 ///
-/// Traced with one fresh key per frame carrying `16 × frame` glyphs (a long line being typed): each frame lands in a class of its own, never revisited. The arena is `8·F·(F + 1)`, quadratic in the longest run, while live slots are linear. So keep the longest run ever encoded small; wrapped text bounds it, and at 12 glyphs a row there is one class and nothing strands.
+/// Traced with one fresh key per frame carrying `16 × frame` glyphs (a long line being typed): each
+/// frame lands in a class of its own, never revisited. The arena is `8·F·(F + 1)`, quadratic in the
+/// longest run, while live slots are linear. So keep the longest run ever encoded small; wrapped
+/// text bounds it, and at 12 glyphs a row there is one class and nothing strands.
 #[test]
 fn drifting_run_lengths_strand_a_block_in_every_class_they_leave() {
     let mut cache = EncodedCache::default();
@@ -397,14 +421,15 @@ fn drifting_run_lengths_strand_a_block_in_every_class_they_leave() {
         "one block per frame, of 16·frame slots, never reclaimed",
     );
 
-    // Live 42 160 slots against an arena of 80 800 (1.9x) after a hundred frames, and the ratio climbs.
+    // Live 42 160 slots against an arena of 80 800 (1.9x) after a hundred frames; the ratio climbs.
     let window = ENCODED_CACHE_KEEP_FRAMES + 1;
     assert_eq!(cache.map.len(), window as usize);
     let live: usize = cache.map.values().map(|e| e.span.len as usize).sum();
     assert_eq!(live, 16 * (70..=100).sum::<usize>());
     assert_eq!((live, cache.arena.slots.len()), (42_160, 80_800));
 
-    // Bounded: a length returning to a class it left takes the parked block (frame 5's, free since frame 36).
+    // Bounded: a length returning to a class it left takes the parked block (frame 5's, free since
+    // frame 36).
     let before = cache.arena.counters.counts();
     for frame in 101u64..=110 {
         cache.insert(key(9999), 0..80, frame);

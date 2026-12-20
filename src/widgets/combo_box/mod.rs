@@ -29,13 +29,12 @@ use crate::widgets::popup::trigger_state::{Opening, TriggerRow};
 use crate::widgets::text::Text;
 use std::rc::Rc;
 
-/// A dropdown selector: a button-styled trigger showing the current choice,
-/// opening a [`Menu`] list on click. Picking a row moves that row's value into the bound
-/// `selected` and closes; clicking outside or Esc dismisses. A pick binds a value, as egui's
-/// `selectable_value` hands each row its value, so the caller keeps its own type rather than an
-/// index; `T` may be a reference, so a caller holding a `&S` into a table binds it and clones
-/// nothing. Open state lives in the state map keyed off the combo's id; [`ComboBoxList::open`],
-/// [`ComboBoxList::close`] and [`ComboBoxList::is_open`] drive it from outside.
+/// A dropdown selector: a button-styled trigger showing the current choice, opening a [`Menu`]
+/// list on click. Picking a row moves that row's value into the bound `selected` and closes;
+/// clicking outside or Esc dismisses. A pick binds a value, as egui's `selectable_value` does, so
+/// the caller keeps its own type rather than an index; `T` may be a reference. Open state lives in
+/// the state map keyed off the combo's id; [`ComboBoxList::open`], [`ComboBoxList::close`] and
+/// [`ComboBoxList::is_open`] drive it from outside.
 ///
 /// A `*selected` no option equals shows its own label and marks no row; it is rewritten only
 /// when the user picks an option it does not equal.
@@ -78,9 +77,8 @@ where
     I: IntoIterator<Item = T> + Clone,
     L: Fn(&T) -> &str,
 {
-    /// A dropdown over options that *carry* a label: `label` reads each one's text.
-    /// For option types no `AsRef<str>` could serve, e.g. an enum or a record with an id beside
-    /// a display name. `label` is any `Fn`, so it may capture a table.
+    /// A dropdown over options that *carry* a label: `label` reads each one's text, for option
+    /// types no `AsRef<str>` could serve. `label` is any `Fn`, so it may capture a table.
     #[track_caller]
     pub fn labeled(selected: &'a mut T, options: I, label: L) -> Self {
         Self {
@@ -100,29 +98,24 @@ where
     }
 
     /// Per-instance override of [`Theme::combo_box`](crate::Theme::combo_box), the widget's own
-    /// geometry: the label and chevron gutter, and the chevron. [`Self::button_style`] restyles
-    /// the trigger chrome, and [`Self::menu_style`] the list.
+    /// geometry. [`Self::button_style`] restyles the trigger chrome, [`Self::menu_style`] the list.
     pub fn style(mut self, s: impl Into<Option<&'a ComboBoxTheme>>) -> Self {
         self.style = s.into();
         self
     }
 
-    /// Per-instance override of [`Theme::button`](crate::Theme::button), which the trigger
-    /// paints as. Separate from [`Self::style`] because the combo is a button plus a menu.
+    /// Per-instance override of [`Theme::button`](crate::Theme::button), which the trigger paints as.
     pub fn button_style(mut self, s: impl Into<Option<&'a ButtonTheme>>) -> Self {
         self.button_style = s.into();
         self
     }
 
-    /// Per-instance override of [`Theme::menu`](crate::Theme::menu), which the list is a menu
-    /// in.
+    /// Per-instance override of [`Theme::menu`](crate::Theme::menu), which the list is a menu in.
     pub fn menu_style(mut self, s: impl Into<Option<&'a MenuTheme>>) -> Self {
         self.menu_style = s.into();
         self
     }
 
-    /// Record the trigger, and the dropdown when open.
-    ///
     /// The [`ValueResponse`]'s own `response` is the trigger's; read `changed` for
     /// the pick, which commits at once. The list marks the pick. Focused, it takes the keys of
     /// the WAI-ARIA APG's select-only combobox: Space, Enter, Alt+Down and Down open the list on
@@ -167,8 +160,7 @@ where
             }
         }
 
-        // Trigger chrome from the button theme, as in `Button`. One handle covers both
-        // reads; the `record` closure below owns `ui` mutably.
+        // Trigger chrome from the button theme, as in `Button`; one handle, as `record` owns `ui`.
         let theme = Rc::clone(ui.theme());
         let slot = self.button_style.unwrap_or(&theme.button);
         let plan = slot.plan(&response, Selection::Unselected, theme.text);
@@ -236,10 +228,9 @@ where
     }
 }
 
-/// The list of a [`ComboBox`], driven from outside by the combo's id: the row its open state
-/// keeps, and the functions that open and close it. A type of its own, not generic over the
-/// combo's options, so a call names no option type. The list records under
-/// [`Self::menu_id`] of the combo's.
+/// The list of a [`ComboBox`], driven from outside by the combo's id. Not generic over the
+/// combo's options, so a call names no option type. The list records under [`Self::menu_id`] of
+/// the combo's.
 #[derive(Debug)]
 pub struct ComboBoxList;
 
@@ -251,14 +242,12 @@ impl ComboBoxList {
         combo.with("combo-list")
     }
 
-    /// Open the list of the combo box `id`, e.g. from a keyboard shortcut; it records on the
-    /// combo's next `show`.
+    /// Open the list of the combo box `id`; it records on the combo's next `show`.
     pub fn open(ui: &mut Ui, id: WidgetId) {
         TriggerRow::<Self>::open(ui, id, Opening::Below);
     }
 
-    /// Close the list of the combo box `id`, giving back the input it held at once. No-op if
-    /// closed.
+    /// Close the list of the combo box `id`, giving back the input it held at once.
     pub fn close(ui: &mut Ui, id: WidgetId) {
         TriggerRow::<Self>::close(ui, id);
     }

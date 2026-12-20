@@ -23,7 +23,6 @@ const LOOK_FRAMES: u32 = 4;
 /// first scenario of a run read 639 µs against the next one's 324, and 253 once settled.
 const WARM: Duration = Duration::from_secs(1);
 
-/// One frame of an arm, ready to paint.
 #[derive(Clone, Debug)]
 pub(crate) struct PlayedFrame {
     damage: Damage,
@@ -40,7 +39,6 @@ impl PlayedFrame {
         }
     }
 
-    /// The frames of `arm` over a cycle of `raw` rects.
     pub(super) fn of(arm: &Arm, raw: &[Vec<Rect>]) -> Vec<Self> {
         arm.frames
             .iter()
@@ -66,8 +64,9 @@ pub(super) struct Turns {
     pub(super) frames: u32,
 }
 
-/// The arm that takes turn `turn` of `round`: every second round runs backward, so a slow drift, as
-/// a chip warming up, charges each arm alike, where one run per arm would charge it to the last.
+/// The arm that takes turn `turn` of `round`: every second round runs backward, so a slow drift,
+/// as a chip warming up, charges each arm alike, where one run per arm would charge it to the
+/// last.
 pub(super) const fn arm_of_turn(round: u32, turn: usize, arm_count: usize) -> usize {
     if round.is_multiple_of(2) {
         turn
@@ -93,7 +92,6 @@ pub(crate) struct Player<'a, S> {
 }
 
 impl<'a, S: Scene> Player<'a, S> {
-    /// A warm host of `stage` on `gpu`.
     pub(crate) fn new(gpu: &'a BenchGpu, stage: Stage) -> Self {
         let target = gpu.target("palantir.damage_sweep", stage.physical);
         let mut player = Self {

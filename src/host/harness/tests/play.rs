@@ -91,10 +91,8 @@ fn each_depth_builds_what_it_names() {
 }
 
 /// A window that composes and paints nothing counts a display frame a compose, so its row table
-/// evicts the ramps no frame drew in the grace rather than grow past its soft rows: 300 frames of a
-/// new ramp each leave the table at its 256 soft rows and on frame 300. Counted by flushes, as
-/// before, its ramps stayed in one epoch and the 256th grew the table, on to the fallback at its
-/// ceiling.
+/// evicts the ramps no frame drew in the grace rather than grow past its soft rows: 300 frames of
+/// a new ramp each leave the table at its 256 soft rows and on frame 300.
 #[test]
 fn a_composing_window_evicts_its_idle_rows() {
     let mut h = Harness::builder(UVec2::new(64, 32))
@@ -526,10 +524,10 @@ fn a_settle_waits_for_a_busy_apps_wake() {
     }
 }
 
-/// A session loses the harness's device, which a harness below `HarnessDepth::Gpu` has none of. On a lost
-/// device a shot, and a settle that waits on a screenshot, report the loss: no copy comes back,
-/// where both ran out their frames and read as an animation that runs on. A new device recovers
-/// the harness, whose next shot is the window at its size again.
+/// A session loses the harness's device, which a harness below `HarnessDepth::Gpu` has none of. On
+/// a lost device a shot, and a settle that waits on a screenshot, report the loss: no copy comes
+/// back, where both ran out their frames and read as an animation that runs on. A new device
+/// recovers the harness, whose next shot is the window at its size again.
 #[test]
 fn a_lost_device_fails_a_shot_and_a_settle_on_one() {
     let mut app = tile;

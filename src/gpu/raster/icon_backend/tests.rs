@@ -1,4 +1,5 @@
-//! The unload path: what dropping an [`IconSet`] costs the backend to forget, and when. Needs a device.
+//! The unload path: what dropping an [`IconSet`] costs the backend to forget, and when. Needs a
+//! device.
 
 mod gpu {
     use crate::common::counters::CounterSet;
@@ -19,7 +20,7 @@ mod gpu {
     use crate::renderer::render_buffer::icon_draw_row::IconDrawRow;
     use glam::{IVec2, UVec2, Vec2};
 
-    /// A backend over `icons`; see the text suite's peer.
+    /// A backend over `icons`.
     fn icon_backend(gpu: &Gpu, icons: &IconRegistry) -> IconBackend {
         IconBackend::new(gpu, icons.clone())
     }
@@ -27,8 +28,7 @@ mod gpu {
     /// One tintable icon, so the raster lands on the mask side.
     const SOLID: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="#000"/></svg>"##;
 
-    /// One frame boundary as `WgpuBackend::submit` drives it: the decay, the drain, the icon
-    /// side's end, and the pool's display frame moves on, counted in `frame`.
+    /// One frame boundary as `WgpuBackend::submit` drives it, counted in `frame`.
     fn tick(backend: &mut IconBackend, pool: &mut AtlasPool, frame: &mut u64) {
         pool.end_submit();
         backend.drop_evicted(pool);
@@ -41,7 +41,7 @@ mod gpu {
         icons.register(IconTable::from_svgs([("solid", SOLID)]).unwrap())
     }
 
-    /// Draw `set`'s only icon at 16², putting a parse in the rasterizer and a raster in the atlas.
+    /// Draw `set`'s only icon at 16², parsing it and rasterizing it into the atlas.
     fn draw(backend: &mut IconBackend, pool: &mut AtlasPool, set: &IconSet) {
         let icon = set.handle(IconId::new(0)).icon;
         let key = IconRasterKey::for_box(icon, Vec2::splat(16.0));
@@ -71,7 +71,7 @@ mod gpu {
         assert_eq!(backend.rasterizer.parsed_count(), 1);
         assert_eq!(backend.pass.atlas.cached_len(), 1);
 
-        // Dropped: queued now, forgotten at the next submit, the backend's only point to touch caches.
+        // Dropped: queued now, forgotten at the next submit.
         drop(set);
         assert_eq!(
             backend.rasterizer.parsed_count(),
@@ -133,7 +133,8 @@ mod gpu {
         );
     }
 
-    /// A set loaded into a released slot must not inherit its rasters: the generation separates them, and the drain unloads before freeing the slot.
+    /// A set loaded into a released slot must not inherit its rasters: the generation separates
+    /// them, and the drain unloads before freeing the slot.
     #[test]
     fn a_set_reusing_a_freed_slot_rasterizes_from_scratch() {
         let gpu = headless_test_gpu();
@@ -165,7 +166,8 @@ mod gpu {
         );
     }
 
-    /// A fresh atlas per frame loads a set per frame; each is released as the previous drops, so the per-set caches stay at one set.
+    /// A fresh atlas per frame loads a set per frame; each is released as the previous drops, so
+    /// the per-set caches stay at one set.
     #[test]
     fn loading_a_fresh_set_every_frame_holds_the_backend_caches_flat() {
         let gpu = headless_test_gpu();
@@ -181,7 +183,7 @@ mod gpu {
             // Assigning drops the previous frame's set.
             held = Some(next);
             tick(&mut backend, &mut pool, &mut frame);
-            // One live set's worth: the previous frame's parse and raster were reclaimed by this submit.
+            // One live set's worth: the previous frame's parse and raster were reclaimed.
             assert_eq!(
                 (
                     backend.rasterizer.parsed_count(),

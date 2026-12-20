@@ -7,11 +7,14 @@ use crate::primitives::packed::half_simd::F16x4;
 use crate::primitives::packed::serde::TwoNode;
 use std::ops;
 
-/// Per-side spacing (padding / margin) as four f16 lanes in `[u16; 4]`, order `left | top | right | bottom`.
+/// Per-side spacing (padding / margin) as four f16 lanes in `[u16; 4]`, order
+/// `left | top | right | bottom`.
 ///
-/// Lossless for integers up to 2048; above that an f16 step is 2 px below 4096 and 4 px below 8192, rounding by up to ±1 px and ±2 px.
+/// Lossless for integers up to 2048; above that an f16 step is 2 px below 4096 and 4 px below
+/// 8192, rounding by up to ±1 px and ±2 px.
 ///
-/// Hash is one `u64` write of the packed form; `LayoutCore::hash_with_flags` folds this twice per node every frame.
+/// Hash is one `u64` write of the packed form; `LayoutCore::hash_with_flags` folds this twice per
+/// node every frame.
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Spacing(F16x4);
@@ -89,9 +92,8 @@ impl Spacing {
 
     /// A spacing the crate derives from valid lengths (a padding grown by a border, ink past a
     /// glyph run), whose lanes [saturate](F16x4::saturate_lane) at ±65504 rather than pack to
-    /// infinity: the lengths have no upper bound, and a spacing that wide reaches past every window
-    /// a texture can fill, so the clamp changes nothing drawn. Authored spacings go through
-    /// [`Self::new`], which refuses.
+    /// infinity. Such a spacing reaches past every window a texture can fill, so the clamp changes
+    /// nothing drawn. Authored spacings go through [`Self::new`], which refuses.
     ///
     /// # Panics
     ///

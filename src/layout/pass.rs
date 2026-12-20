@@ -1,11 +1,10 @@
-//! [`LayoutPass`]: the borrows one plane's measure/arrange walk holds, and the
-//! recursion that rides them. Driver scratch is reached through the accessors
-//! below, so one driver can't grow a dependency on another's.
+//! [`LayoutPass`]: the borrows one plane's measure/arrange walk holds, and the recursion that
+//! rides them. Driver scratch is reached through the accessors below, so one driver can't depend
+//! on another's.
 //!
-//! The intrinsic query deliberately does not live here: it is pure and must not
-//! write the frame's text shapes, which [`IntrinsicPass`] (no `PlaneLayout` in
-//! reach) enforces by construction. [`LayoutPass::intrinsic`] and
-//! [`LayoutPass::intrinsic_range`] just forward.
+//! The intrinsic query lives in [`IntrinsicPass`], which has no `PlaneLayout` in reach, so it
+//! cannot write the frame's text shapes. [`LayoutPass::intrinsic`] and
+//! [`LayoutPass::intrinsic_range`] forward.
 
 use crate::common::span::Span;
 use crate::layout::axis_slot::NodeSlot;
@@ -39,23 +38,20 @@ use crate::text::system::{RunBinding, RunMeasure, TextRunSlot};
 use glam::Vec2;
 use std::mem;
 
-/// One layer's measure/arrange walk: the engine it mutates, the tree it reads, the
-/// text arena and the column block it fills. Built per plane by
-/// [`LayoutEngine::run`]. `input` is the plane's frozen input; `engine` and `out` stay private
-/// behind the accessors.
+/// One layer's measure/arrange walk, built per plane by [`LayoutEngine::run`]. `engine` and `out`
+/// stay private behind the accessors.
 #[derive(Debug)]
 pub(crate) struct LayoutPass<'a> {
     engine: &'a mut LayoutEngine,
     input: PlaneInput<'a>,
     out: &'a mut PlaneLayout,
-    /// The page position of the inner box whose children are being placed. Drivers
-    /// place in local coordinates; [`Self::arrange`] adds this once.
+    /// Page position of the inner box whose children are placed. Drivers place in local
+    /// coordinates; [`Self::arrange`] adds this once.
     origin: Vec2,
 }
 
-/// Where a node arranged into `slot`, in the inner box at page position `origin`,
-/// renders. [`LayoutPass::arrange`] and a translated replay both go through here,
-/// which is why the replay is bit-exact.
+/// Where a node arranged into `slot`, in the inner box at page position `origin`, renders. Shared
+/// by [`LayoutPass::arrange`] and a translated replay, which keeps the replay bit-exact.
 #[inline]
 fn place(origin: Vec2, slot: Rect, margin: Spacing) -> Rect {
     Rect {
@@ -66,11 +62,10 @@ fn place(origin: Vec2, slot: Rect, margin: Spacing) -> Rect {
 }
 
 impl<'a> LayoutPass<'a> {
-    /// Min-content intrinsic on one axis: the smallest this node can shrink to
-    /// without breaking a rigid descendant (Fixed widget, explicit `min_size`, longest
-    /// unbreakable word). The lower bound `AxisSlot::resolve` clamps Hug/Fill down to,
-    /// cached per (node, axis, slot). Zero on a Fixed axis, which ignores it; skipping
-    /// the query keeps a Fixed leaf from triggering a subtree walk each frame.
+    /// Min-content intrinsic on one axis: the smallest this node can shrink to without breaking a
+    /// rigid descendant (Fixed widget, explicit `min_size`, longest unbreakable word). The lower
+    /// bound `AxisSlot::resolve` clamps Hug/Fill to, cached per (node, axis, slot). Zero on a
+    /// Fixed axis, which skips the query so a Fixed leaf triggers no subtree walk.
     fn intrinsic_min(&mut self, node: NodeId, layout: &LayoutCore, axis: Axis) -> f32 {
         if axis.main_sizing(layout.size).fixed_value().is_some() {
             return 0.0;
@@ -91,7 +86,6 @@ impl<'a> LayoutPass<'a> {
         }
     }
 
-    /// The plane's tree, which the walk reads and never writes.
     #[inline]
     pub(super) const fn tree(&self) -> &'a Tree {
         self.input.tree
@@ -112,20 +106,18 @@ impl<'a> LayoutPass<'a> {
     }
 }
 
-/// Scratch and column access: one method per thing a driver legitimately touches.
+/// Scratch and column access, one method per thing a driver legitimately touches.
 impl LayoutPass<'_> {
     #[inline]
     pub(super) fn desired(&self, node: NodeId) -> Size {
         self.engine.scratch.measure.desired[node.idx()]
     }
 
-    /// The floor `node`'s last measure this pass reported.
     #[inline]
     pub(super) fn floor(&self, node: NodeId) -> Size {
         self.engine.scratch.measure.floor[node.idx()]
     }
 
-    /// The grids' track state for the pass.
     #[inline]
     pub(super) const fn grid_tracks_mut(&mut self) -> &mut GridTrackStore {
         &mut self.engine.scratch.grid.track_state
@@ -141,8 +133,8 @@ impl LayoutPass<'_> {
         &mut self.engine.scratch.wrap
     }
 
-    /// Measured content extent of a scroll viewport, written by `Scroll::measure` and
-    /// read by `Scrollbars::arrange` to size its thumbs.
+    /// Content extent of a scroll viewport, written by `Scroll::measure` and read by
+    /// `Scrollbars::arrange` to size its thumbs.
     #[inline]
     pub(super) fn scroll_content(&self, node: NodeId) -> Size {
         self.out.scroll_content[node.idx()]
@@ -153,8 +145,8 @@ impl LayoutPass<'_> {
         self.out.scroll_content[node.idx()] = content;
     }
 
-    /// Anchor this node and every descendant at a zero-size rect at `anchor`, what a
-    /// collapsed subtree gets. Walks the contiguous pre-order span, no recursion.
+    /// Anchor this node and every descendant at a zero-size rect at `anchor`, what a collapsed
+    /// subtree gets.
     #[inline]
     pub(super) fn zero_subtree(&mut self, node: NodeId, anchor: Vec2) {
         let start = node.idx();
@@ -163,20 +155,18 @@ impl LayoutPass<'_> {
         collapse(&mut self.out.rect[start..end], self.origin + anchor);
     }
 
-    /// This node's arranged rect, as `arrange` left it.
     #[inline]
     pub(super) fn rect(&self, node: NodeId) -> Rect {
         self.out.rect[node.idx()]
     }
 
-    /// Outer intrinsic on `axis` under content-sizing `req`; forwards to
-    /// [`IntrinsicPass::single`].
+    /// Outer intrinsic on `axis` under content-sizing `req`.
     #[inline]
     pub(super) fn intrinsic(&mut self, node: NodeId, axis: Axis, req: LenReq) -> f32 {
         self.intrinsic_pass().single(node, axis, req)
     }
 
-    /// Both content sizes on `axis`; forwards to [`IntrinsicPass::range`].
+    /// Both content sizes on `axis`.
     #[inline]
     pub(super) fn intrinsic_range(&mut self, node: NodeId, axis: Axis) -> IntrinsicRange {
         self.intrinsic_pass().range(node, axis)
@@ -189,8 +179,8 @@ impl LayoutPass<'_> {
 }
 
 impl LayoutPass<'_> {
-    /// Bottom-up measure dispatcher; drivers call back here to recurse. Stores each
-    /// node's resolved size and its floor (kept by the cache for the subtree's next hit).
+    /// Bottom-up measure dispatcher; drivers call back here to recurse. Stores each node's
+    /// resolved size and floor.
     pub(super) fn measure(&mut self, node: NodeId, available: Size) -> Measured {
         let tree = self.input.tree;
         let layout = tree.records.layout()[node.idx()];
@@ -199,9 +189,9 @@ impl LayoutPass<'_> {
             "negative available: {available:?}"
         );
         self.engine.scratch.measure.available[node.idx()] = available;
-        // `is_collapsed`, not `!is_visible`: a `Hidden` node keeps its slot, so its extent
-        // is still measured (a text leaf shapes its run). The container-text pass in
-        // `LayoutEngine::run` is the opposite: its runs are paint-only.
+        // `is_collapsed`, not `!is_visible`: a `Hidden` node keeps its slot, so its extent is still
+        // measured. The container-text pass in `LayoutEngine::run` is the opposite: its runs are
+        // paint-only.
         if layout.meta.visibility().is_collapsed() {
             self.engine
                 .scratch
@@ -210,10 +200,9 @@ impl LayoutPass<'_> {
             return Measured::ZERO;
         }
 
-        // Measure-cache short-circuit for any non-leaf node: same `WidgetId`, same rolled
-        // subtree hash and an `available` the last measure holds under restore the whole
-        // subtree's `desired` and text shapes from last frame's snapshot. The offer check
-        // guards a parent resize, since `Hug` and `Fill` can read their offer.
+        // Measure-cache short-circuit for any non-leaf node: the same `WidgetId`, subtree hash and
+        // an `available` the last measure holds under restore the subtree's `desired` and text
+        // shapes. The offer check guards a parent resize, since `Hug` and `Fill` read their offer.
         if LayoutMode::from(layout.meta) != LayoutMode::Leaf {
             let key = SubtreeKey {
                 widget_id: tree.records.widget_id()[node.idx()],
@@ -224,8 +213,7 @@ impl LayoutPass<'_> {
                 self.engine.scratch.counters.cache_hit(key.widget_id);
                 let cur_start = node.idx();
                 let cur_end = cur_start + hit.rows.len();
-                // The subtree hash includes child count, so a length mismatch means the rollup
-                // is broken.
+                // The subtree hash includes child count, so a mismatch means a broken rollup.
                 debug_assert_eq!(cur_end, tree.subtree_end_of(cur_start));
                 self.engine.scratch.restore_after_cache_hit(
                     &hit,
@@ -235,8 +223,8 @@ impl LayoutPass<'_> {
                         plane: self.out,
                     },
                 );
-                // The root is recorded under this offer, not the one restored with its subtree:
-                // a subtree captured under a stale offer misses every later lookup.
+                // Recorded under this offer, not the one restored with the subtree: one captured
+                // under a stale offer would miss every later lookup.
                 self.engine.scratch.measure.available[cur_start] = available;
                 return hit.root;
             }
@@ -247,8 +235,7 @@ impl LayoutPass<'_> {
             self.intrinsic_min(node, &layout, Axis::Y),
         );
 
-        // Derive `inner_avail`, dispatch to the driver, and fold content and floor into a
-        // margin-inclusive `desired`; see `NodeSlot::resolve`.
+        // Fold content and floor into a margin-inclusive `desired`; see `NodeSlot::resolve`.
         let measured = NodeSlot {
             layout,
             bounds: tree.bounds(node),
@@ -265,10 +252,9 @@ impl LayoutPass<'_> {
         measured
     }
 
-    /// Dispatch one driver measure against the derived `inner_avail`, returning raw
-    /// content size and floor. Called once per `measure` (`NodeSlot::resolve` says
-    /// why a Fill axis growing past `available` needs no re-measure). The match is
-    /// `DriverOp::dispatch`, shared with [`Self::arrange`] and `IntrinsicPass::walk`.
+    /// Dispatch one driver measure against the derived `inner_avail`, returning raw content size
+    /// and floor. Called once per `measure`; `NodeSlot::resolve` says why a Fill axis growing past
+    /// `available` needs no re-measure.
     fn measure_dispatch(
         &mut self,
         node: NodeId,
@@ -282,10 +268,9 @@ impl LayoutPass<'_> {
         .dispatch(node, LayoutMode::from(layout.meta))
     }
 
-    /// Top-down arrange dispatcher. `slot` is the rect the parent reserved
-    /// (margin-inclusive); stores `rect` for each visited node. A collapsed subtree is
-    /// zeroed here at its slot, so drivers needn't mention it; only the two stacks,
-    /// whose main-axis cursor a collapsed child must not advance, test for it.
+    /// Top-down arrange dispatcher. `slot` is the margin-inclusive rect the parent reserved. A
+    /// collapsed subtree is zeroed here at its slot, so drivers needn't mention it; only the two
+    /// stacks, whose main-axis cursor a collapsed child must not advance, test for it.
     pub(super) fn arrange(&mut self, node: NodeId, slot: Rect) {
         let tree = self.input.tree;
         let layout = tree.records.layout()[node.idx()];
@@ -311,23 +296,20 @@ impl LayoutPass<'_> {
         self.origin = parent;
     }
 
-    /// Replay a measure-cache-hit subtree's arranged rects instead of re-running the
-    /// drivers; `false` means arrange normally. Sound because arrange's only output is
-    /// `out.rect` and the slot origins, and the measure hit proves authoring and
-    /// `desired` identical, so arrange is a pure function of the slot. That holds for
-    /// drivers whose arrange stays inside their subtree; the caller gates on
-    /// [`LayoutDriver::outside_input`].
+    /// Replay a measure-cache-hit subtree's arranged rects instead of re-running the drivers;
+    /// `false` means arrange normally. Sound because arrange's only output is `out.rect` and the
+    /// slot origins, and the measure hit proves authoring and `desired` identical, so arrange is a
+    /// pure function of the slot. That holds for drivers whose arrange stays inside their subtree;
+    /// the caller gates on [`LayoutDriver::outside_input`].
     ///
     /// Two of three slot outcomes replay:
     ///
     /// - **Unchanged** rendered rect: a straight `copy_from_slice`.
-    /// - **Translated** (same size, moved origin): each rect is rebuilt from its slot
-    ///   origin with the same adds [`Self::arrange`] makes, landing bit for bit where
-    ///   a cold arrange puts it.
+    /// - **Translated** (same size, moved origin): each rect is rebuilt from its slot origin with
+    ///   the same adds [`Self::arrange`] makes, so it lands bit for bit where a cold arrange does.
     /// - **Resized**: bails, since a new size redistributes `Fill` children.
     ///
-    /// Indexing is safe: the destination range comes from the current tree and the
-    /// source is keyed by `WidgetId`, so a subtree that moved still replays.
+    /// The source is keyed by `WidgetId`, so a subtree that moved still replays.
     #[inline]
     fn replay_arranged(&mut self, node: NodeId, rendered: Rect) -> bool {
         let Some(base) = self.engine.scratch.arrange_src[node.idx()] else {
@@ -377,8 +359,7 @@ impl LayoutPass<'_> {
                 i = sub_end;
                 continue;
             }
-            // The size is last frame's, which a translation leaves as it was; `place`
-            // contributes the corner alone.
+            // The size is last frame's, unchanged by a translation; `place` gives the corner.
             let size = rects[i - start].size;
             let placed = Rect {
                 min: place(parent, Rect { min: local, size }, layout.margin).min,
@@ -396,10 +377,10 @@ impl LayoutPass<'_> {
         true
     }
 
-    /// Copy last frame's container runs of `node` forward instead of shaping them again;
-    /// `false` means shape them. Sound for a node of a measure-hit subtree arranged at the width
-    /// they were shaped against: the hit proves its runs' text and style unchanged, which the
-    /// layout hash holds, and the width is the one other input.
+    /// Copy last frame's container runs of `node` forward instead of shaping them again; `false`
+    /// means shape them. Sound for a node of a measure-hit subtree arranged at the width the runs
+    /// were shaped against: the hit proves their text and style unchanged, and width is the one
+    /// other input.
     pub(super) fn replay_container_text(&mut self, node: NodeId) -> bool {
         let Some(row) = self.engine.scratch.arrange_src[node.idx()] else {
             return false;
@@ -417,9 +398,9 @@ impl LayoutPass<'_> {
         true
     }
 
-    /// Shape every text run `runs` yields for `node`, append them to the frame's flat
-    /// buffer, and stamp the covering span. Returns the largest run's content size, its
-    /// height as the floor, and the widths every run answers the same under.
+    /// Shape every text run `runs` yields for `node`, append them to the frame's flat buffer and
+    /// stamp the covering span. Returns the largest run's content size, its height as the floor,
+    /// and the widths every run answers the same under.
     pub(super) fn shape_text_runs<'t>(
         &mut self,
         node: NodeId,
@@ -440,8 +421,7 @@ impl LayoutPass<'_> {
             start: span_start,
             len: span_len,
         };
-        // Only this node knows the count it just recorded, so reuse rows above it are
-        // dropped here; a node that filled every ordinal has none above.
+        // Only this node knows the count it just recorded, so it drops the reuse rows above it.
         if let Ok(count) = u16::try_from(span_len) {
             self.engine.text.trim_rows(widget_id, count);
         }
@@ -490,7 +470,6 @@ impl DriverOp for MeasureOp<'_, '_> {
         driver.measure(self.pass, self.inner_avail)
     }
 
-    /// A leaf's content is its shaped text, wrapped against the offered width.
     fn leaf(self, node: NodeId) -> ContentMeasure {
         let Self { pass, inner_avail } = self;
         let (tree, interned_text) = (pass.tree(), pass.input.interned_text);
@@ -515,7 +494,7 @@ impl DriverOp for ArrangeOp<'_, '_> {
     fn leaf(self, _node: NodeId) {}
 }
 
-/// The rects of a collapsed subtree, `rects`: each of no size, at its slot's corner `min`.
+/// Zeroes `rects`, each placed at `min`.
 fn collapse(rects: &mut [Rect], min: Vec2) {
     rects.fill(Rect {
         min,

@@ -43,7 +43,8 @@ use crate::shape::geometry::closed_geometry::PlacedClosed;
 use glam::{UVec2, Vec2};
 use std::f32::consts::FRAC_PI_2;
 
-/// A solid `Brush::Solid` panel emits a QuadInstance with `fill_kind = FillKind::SOLID`, `fill_lut_row = 0` (no gradient) and the fill color passed through.
+/// A solid `Brush::Solid` panel emits a `QuadInstance` with `FillKind::SOLID`, `fill_lut_row = 0`
+/// and the fill color passed through.
 #[test]
 fn compose_solid_brush_emits_kind_zero_quad() {
     let mut buffer = PaintCapture::default();
@@ -69,8 +70,7 @@ fn compose_solid_brush_emits_kind_zero_quad() {
     assert_eq!(q.fill_axis, FillAxis::ZERO, "solid quad axis is zeroed");
 }
 
-/// A resolved linear gradient packs row, axis and kind into the paint payload,
-/// which the composer pipes to the QuadInstance.
+/// A resolved linear gradient packs row, axis and kind into the paint payload.
 #[test]
 fn compose_linear_brush_emits_kind_one_with_table_row() {
     use crate::primitives::paint::brush::gradient::Gradient;
@@ -102,8 +102,7 @@ fn compose_linear_brush_emits_kind_one_with_table_row() {
     assert_eq!(q.fill_axis, expected_axis);
 }
 
-/// Two quads referencing the same gradient share a table row (content-hash
-/// addressing).
+/// Two quads referencing the same gradient share a table row (content-hash addressing).
 #[test]
 fn compose_repeated_linear_brush_shares_table_row() {
     use crate::primitives::paint::brush::gradient::Gradient;
@@ -134,8 +133,7 @@ fn compose_repeated_linear_brush_shares_table_row() {
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[0], rows[1]);
     assert_eq!(rows[1], rows[2]);
-    // Row 0 is `LutRow::FALLBACK`, the magenta row, so the first real gradient
-    // gets row 1.
+    // Row 0 is `LutRow::FALLBACK`, the magenta row.
     assert_eq!(rows[0], LutRow(1));
 }
 
@@ -175,8 +173,7 @@ fn compose_emits_image_batch_for_drawimage() {
         buf.images.instance()[0].header.rect,
         Rect::new(20.0, 40.0, 60.0, 80.0)
     );
-    // The composer must forward the encoder's UV crop verbatim: a zero UV size
-    // samples one texel forever and paints every image a uniform color.
+    // A zero UV size would sample one texel forever and paint every image a uniform color.
     assert_eq!(buf.images.instance()[0].uv_min, Vec2::ZERO);
     assert_eq!(buf.images.instance()[0].uv_size, Vec2::ONE);
 }
@@ -231,15 +228,10 @@ fn compose_gpu_view_carries_nested_transform_and_dpr_to_raster_target() {
     }
 }
 
-/// A view reaching past the surface is allocated for what is on screen and
-/// composited over that much of itself.
-///
-/// Layout may hand back a rect larger than the window (overflow, not clip), so
-/// the composer must expect it; following the rect would allocate pixels the
-/// window can never show.
-///
-/// Both halves are asked: a target sized to the visible part with a composite
-/// still stretched across the whole rect would squash the view.
+/// A view reaching past the surface is allocated for what is on screen and composited over that
+/// much of itself. Layout may hand back a rect larger than the window (overflow, not clip).
+/// Both halves are asked: a target sized to the visible part with a composite still stretched
+/// across the whole rect would squash the view.
 #[test]
 fn compose_gpu_view_sized_to_what_the_surface_can_show() {
     let buf = run(
@@ -256,15 +248,13 @@ fn compose_gpu_view_sized_to_what_the_surface_can_show() {
         UVec2::new(100, 90),
         "allocated past the window"
     );
-    // The whole view is still reported: a projection from the visible part alone
-    // would have a different aspect.
+    // The whole view is still reported: the visible part alone would have a different aspect.
     assert_eq!(target.full, UVec2::new(200, 120));
     assert_eq!(
         target.offset,
         UVec2::ZERO,
         "cut off the far side, not the near"
     );
-    // And the composite covers exactly what the target holds.
     let instance = buf.images.instance()[0];
     assert_eq!(
         instance.header.rect,
@@ -282,9 +272,8 @@ fn compose_gpu_view_sized_to_what_the_surface_can_show() {
     assert_eq!(instance.flags, ImageFlags::CLAMP_TO_UV);
 }
 
-/// A view a clip cuts on its near side reports where the target begins, as in
-/// a scroll. The offset is the half only this case pins: an overflowing view is
-/// cut on its far side, so its offset stays zero and a sign error wouldn't show.
+/// A view a clip cuts on its near side reports where the target begins, as in a scroll. Only this
+/// case pins the offset: an overflowing view is cut on its far side, so a sign error wouldn't show.
 #[test]
 fn compose_gpu_view_sized_to_what_a_clip_leaves() {
     let buf = run(
@@ -310,8 +299,6 @@ fn compose_gpu_view_sized_to_what_a_clip_leaves() {
     assert_eq!(instance.uv_size, Vec2::new(40.0 / 64.0, 25.0 / 32.0));
 }
 
-/// A view nothing cuts is left as it was: the target is the whole view, begins
-/// at its own corner, and the composite covers the rect.
 #[test]
 fn compose_gpu_view_whole_when_nothing_clips_it() {
     let buf = run(
@@ -389,11 +376,9 @@ fn compose_gpu_view_caps_wide_and_tall_targets_uniformly() {
         assert_eq!(target.offset, UVec2::ZERO, "{case:?}");
     }
 
-    // Capped *and* clipped: at a downsample the window's origin rounds down and
-    // size rounds up, so the pair might exceed the rounded-up whole. The two
-    // roundings cannot sum past it, and nothing clamps it, so this holds it.
-    // The clip is off a whole target pixel (45 logical is 22.5 at half) so both
-    // roundings happen.
+    // Capped *and* clipped: at a downsample the window's origin rounds down and size rounds up, and
+    // the two roundings cannot sum past the rounded-up whole. The clip is off a whole target pixel
+    // (45 logical is 22.5 at half) so both roundings happen.
     let buf = run_with_texture_cap(
         |b, _arena| {
             b.push_clip(PushClipPayload::rect(Rect::new(45.0, 45.0, 155.0, 155.0)));
@@ -440,12 +425,10 @@ fn compose_image_forwards_uv_crop_for_cover_fit() {
     assert_eq!(buf.images.instance()[0].uv_size, Vec2::new(0.5, 1.0));
 }
 
-/// The composer forwards `flags` verbatim and keeps each draw's UV as-is.
 #[test]
 fn compose_forwards_flags_and_repeat_uv() {
     let buf = run(
         |b, _arena| {
-            // Plain draw: no flags.
             b.draw(
                 DrawClosedPayload {
                     geometry: PlacedClosed::Box(PlacedBox {
@@ -464,7 +447,6 @@ fn compose_forwards_flags_and_repeat_uv() {
                 },
                 DrawAnimation::STILL,
             );
-            // Tiled draw: UV size > 1 (3×2 repeats) + tiled bit.
             b.draw(
                 DrawClosedPayload {
                     geometry: PlacedClosed::Box(PlacedBox {
@@ -483,7 +465,6 @@ fn compose_forwards_flags_and_repeat_uv() {
                 },
                 DrawAnimation::STILL,
             );
-            // The two nearest-filter bits ride through together.
             b.draw(
                 DrawClosedPayload {
                     geometry: PlacedClosed::Box(PlacedBox {
@@ -588,10 +569,9 @@ fn a_turned_image_moves_its_center_and_keeps_its_uv() {
 
 /// A halo at scale 2 lands as a rim's row, its shape its own and its reach in physical px, and is
 /// culled by what it covers. Over `(5, 6, 10, 8)` reaching 3, the row draws the rim of the box at
-/// `(10, 12, 20, 16)` out to 6. A box whose right edge lies 2 logical px left of the view, at
-/// `(−12, 20, 10, 8)`, reaches 1 px into it with a 3 px halo and lands; with a 1 px one it covers
-/// nothing on the view and is culled. A reach of 0.1, 0.2 physical, lands at the antialiasing
-/// reach, 0.5, so the outer half of the shape's edge draws whole.
+/// `(10, 12, 20, 16)` out to 6. A box ending 2 logical px left of the view, at `(−12, 20, 10, 8)`,
+/// reaches 1 px into it with a 3 px halo and lands; with a 1 px one it is culled. A reach of 0.1
+/// (0.2 physical) lands at the antialiasing reach, 0.5, so the outer half of the edge draws whole.
 #[test]
 fn a_halo_lands_as_a_rim_culled_by_its_reach() {
     let halo = |rect: Rect, outside: f32| DrawClosedPayload {
@@ -653,12 +633,11 @@ fn a_halo_lands_as_a_rim_culled_by_its_reach() {
     );
 }
 
-/// An effect at scale 2 lands as one row: its rect in physical px, `(5, 6, 10, 8)` doubled to
-/// `(10, 12, 20, 16)`; its corners `(4, 6, 6, 4)` doubled to `(8, 12, 12, 8)`, then fitted as CSS
-/// fits them: the right side's two 12s sum 24 against its 16 px, so every radius scales by
-/// `16 / 24`, to `(5.33, 8, 8, 5.33)`, 5.33 as the f16 lane holds it, 5.3320313; its parameters'
-/// first word; its images' span; the fade a paint animation gave it, 0.5; the scale; and its time,
-/// 1.25 s.
+/// An effect at scale 2 lands as one row: its rect `(5, 6, 10, 8)` doubled to `(10, 12, 20, 16)`;
+/// its corners `(4, 6, 6, 4)` doubled to `(8, 12, 12, 8)`, then fitted as CSS fits them: the right
+/// side's two 12s sum 24 against its 16 px, so every radius scales by `16 / 24`, to `(5.33, 8, 8,
+/// 5.33)`, 5.33 as the f16 lane holds it, 5.3320313; its parameters' first word; its images' span;
+/// the fade a paint animation gave it, 0.5; the scale; and its time, 1.25 s.
 #[test]
 fn an_effect_lands_as_one_physical_row() {
     let buf = run(

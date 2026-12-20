@@ -1,10 +1,9 @@
 //! A key's identity, logical or physical.
 
-/// A key identity: the **logical** key ([`KeyPress::key`](crate::KeyPress::key),
-/// after layout; Shift+'a' is `Char('A')`) or the layout-independent
-/// **physical** key ([`KeyPress::physical`](crate::KeyPress::physical), the
-/// unshifted US-QWERTY identity). Named variants exist for keys with no
-/// printable character or a platform-noisy one; anything else is
+/// A key identity: the **logical** key ([`KeyPress::key`](crate::KeyPress::key), after layout;
+/// Shift+'a' is `Char('A')`) or the layout-independent **physical** key
+/// ([`KeyPress::physical`](crate::KeyPress::physical), the unshifted US-QWERTY identity). Named
+/// variants exist for keys with no printable character or a platform-noisy one; anything else is
 /// [`Key::Other`]. A press's routing meaning is [`KeyClass`](crate::KeyClass).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
@@ -30,8 +29,8 @@ pub enum Key {
     PageDown,
     /// Return or Enter, main block or numeric pad; named because `Char('\r')` differs by platform.
     Enter,
-    /// Tab, with or without Shift. Moves focus between Tab stops unless a scope
-    /// takes [`KeyFilter::FOCUS`](crate::KeyFilter), which reads it as an ordinary press.
+    /// Tab, with or without Shift. Moves focus between Tab stops unless a scope takes
+    /// [`KeyFilter::FOCUS`](crate::KeyFilter), which reads it as an ordinary press.
     Tab,
     /// Escape: the conventional cancel, and what dismisses an overlay.
     Escape,

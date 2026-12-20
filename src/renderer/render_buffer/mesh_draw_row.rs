@@ -6,14 +6,16 @@ use crate::renderer::render_buffer::clip_chain::ClipChain;
 use glam::Vec2;
 use palantir_derive::Soa;
 
-/// One mesh draw within a group; vertex/index slices live in the recording's [`RecordStore::mesh_vertices`](crate::shape::record_store::RecordStore::mesh_vertices) and `mesh_idxs`, transform and tint in [`MeshDrawRow::instance`].
+/// One mesh draw within a group; vertex and index slices live in the recording's
+/// [`RecordStore::mesh_vertices`](crate::shape::record_store::RecordStore::mesh_vertices) and
+/// `mesh_idxs`, transform and tint in [`MeshDrawRow::instance`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct MeshDraw {
     pub(crate) vertices: Span,
     pub(crate) idxs: Span,
 }
 
-/// One mesh draw row; the SoA split lets the backend upload `rows.instance()` in one `write_buffer`.
+/// One mesh draw row; SoA lets the backend upload `rows.instance()` in one write.
 #[derive(Soa, Clone, Copy, Debug, PartialEq)]
 #[soa(MeshDrawRows)]
 pub(crate) struct MeshDrawRow {
@@ -60,9 +62,8 @@ mod tests {
         }
     }
 
-    /// The columns hold each row a field a column, in order, through every way in and out: built
-    /// from an array, pushed, inserted, extended and truncated, read back by iterator in both
-    /// directions and a column at a time, written through every column at once, and cloned.
+    /// The columns hold each row a field a column, in order, through every way in and out: built,
+    /// pushed, inserted, extended, truncated, iterated both ways, written and cloned.
     #[test]
     fn the_columns_hold_each_row_a_field_a_column() {
         let mut rows = MeshDrawRows::from([row(0), row(1)]);

@@ -10,13 +10,11 @@ use crate::primitives::paint::color::srgb_transfer;
 use crate::primitives::paint::color::srgba_u8::SrgbaU8;
 use std::f32::consts::TAU;
 
-/// Chroma below which a color has no hue and the caller's fallback answers: `f32`
-/// rounding leaves an exact gray up to ~`3e-7`, one byte from gray is at least
-/// ~`1e-3`.
+/// Chroma below which a color has no hue and the caller's fallback answers: `f32` rounding leaves
+/// an exact gray up to ~`3e-7`, one byte from gray is at least ~`1e-3`.
 const GRAY_CHROMA: f32 = 1e-5;
 
-/// The saturation the gamut triangle is anchored at in Ottosson's fit; the inverse
-/// undoes this constant.
+/// The saturation the gamut triangle is anchored at in Ottosson's fit; the inverse undoes it.
 const ANCHOR_S: f32 = 0.5;
 
 /// The toe's shape, from the reference; `TOE_K3` makes `toe(1) == 1`.
@@ -27,7 +25,6 @@ const TOE_K3: f32 = (1.0 + TOE_K1) / (1.0 + TOE_K2);
 /// Halley steps to land the cusp; see [`max_saturation`].
 const HALLEY_STEPS: usize = 3;
 
-/// The slice of hue `hue`, which wraps, with its gamut solved.
 pub(crate) fn slice(hue: f32) -> OkhsvSlice {
     let (sin, cos) = (TAU * domain::turn(hue)).libm_sin_cos();
     OkhsvSlice::from_direction(cos, sin)
@@ -88,7 +85,6 @@ impl OkhsvSlice {
         })
     }
 
-    /// The opaque color at `s` and `v` on this hue; both clamp to `0..1`.
     pub(crate) fn color(self, s: f32, v: f32) -> RgbaF32 {
         self.column(s).color(v)
     }
@@ -132,8 +128,9 @@ impl OkhsvSlice {
     }
 }
 
-/// One hue and saturation of [`ColorModel::Okhsv`], ready to answer a run of values: the triangle's top and
-/// the gamut scale depend on the saturation alone. Take one from [`OkhsvSlice::column`].
+/// One hue and saturation of [`ColorModel::Okhsv`], ready to answer a run of values: the
+/// triangle's top and the gamut scale depend on the saturation alone. Take one from
+/// [`OkhsvSlice::column`].
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct OkhsvColumn {
     cos: f32,
@@ -144,7 +141,6 @@ pub(crate) struct OkhsvColumn {
 }
 
 impl OkhsvColumn {
-    /// The opaque color at value `v`, which clamps.
     #[inline]
     pub(crate) fn color(self, v: f32) -> RgbaF32 {
         let [r, g, b] = self.rgb_at(domain::fraction(v));
@@ -193,8 +189,7 @@ pub(crate) struct OkhsvBlock<const N: usize> {
 }
 
 impl<const N: usize> OkhsvBlock<N> {
-    /// Each lane's `OkhsvColumn::color(v).to_srgba8()`, into `out`, a texel a lane from the
-    /// first.
+    /// Each lane's `OkhsvColumn::color(v).to_srgba8()`, into `out`, a texel a lane from the first.
     pub(crate) fn row(&self, v: f32, out: &mut [SrgbaU8]) {
         let [r, g, b] = self.rgb(domain::fraction(v));
         for (lane, texel) in out.iter_mut().enumerate() {
@@ -207,7 +202,6 @@ impl<const N: usize> OkhsvBlock<N> {
         }
     }
 
-    /// Every lane's channels at the clamped value `val`, as `[r, g, b]` lanes.
     fn rgb(&self, val: f32) -> [[f32; N]; 3] {
         let mut rgb = [[0.0; N]; 3];
         let lanes = self.l_v.iter().zip(&self.c_v).zip(&self.scale);
@@ -259,9 +253,9 @@ struct CuspSlopes {
     t: f32,
 }
 
-/// Greatest `C/L` this hue direction reaches inside sRGB: a polynomial fit per cube
-/// face, then Halley steps. Worst chroma error over 3600 hues: one step `3.2e-3`,
-/// two `2.3e-5`, three `1.1e-11`, so three is exact in `f32`.
+/// Greatest `C/L` this hue direction reaches inside sRGB: a polynomial fit per cube face, then
+/// Halley steps. Worst chroma error over 3600 hues: one step `3.2e-3`, two `2.3e-5`, three
+/// `1.1e-11`, so three is exact in `f32`.
 fn max_saturation(a: f32, b: f32) -> f32 {
     // The first channel to go negative picks the fit and the matrix row the Halley
     // step differentiates.
@@ -327,8 +321,8 @@ fn max_saturation(a: f32, b: f32) -> f32 {
     s
 }
 
-/// Cube-root scale bringing `lab`'s brightest linear channel to one, pinning the
-/// cusp and curved top onto the gamut.
+/// Cube-root scale bringing `lab`'s brightest linear channel to one, pinning the cusp and curved
+/// top onto the gamut.
 fn peak_scale(lab: Oklab) -> f32 {
     let rgb = lab.to_color();
     let peak = rgb.r.max(rgb.g).max(rgb.b);

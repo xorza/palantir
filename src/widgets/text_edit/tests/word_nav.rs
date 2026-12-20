@@ -4,7 +4,6 @@ use std::ops;
 #[test]
 fn word_boundary_helpers_step_word_then_skip_whitespace() {
     let cases: &[(&str, &str, usize, usize, usize)] = &[
-        // label, text, from, want_next, want_prev
         ("ascii_word_then_space", "hello world", 0, 5, 0),
         ("from_inside_word", "hello world", 2, 5, 0),
         ("at_word_end_skips_to_next", "hello world", 5, 11, 0),

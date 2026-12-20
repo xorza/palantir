@@ -2,10 +2,9 @@
 
 use crate::primitives::math::libm_ext::Libm;
 
-/// A view zoom as a factor. [`Self::ONE`] is identity and factors compose by
-/// multiplication; every product is clamped to stay invertible, as a naive
-/// `f32` running product underflows or overflows and never recovers. An
-/// **unbounded** view zoom should fold each frame's
+/// A view zoom as a factor. [`Self::ONE`] is identity and factors compose by multiplication;
+/// every product is clamped to stay invertible, as a naive `f32` running product underflows or
+/// overflows and never recovers. An **unbounded** view zoom should fold each frame's
 /// [`ScrollDelta::zoom`](crate::ScrollDelta) in with [`Self::combine`].
 ///
 /// ```
@@ -15,8 +14,8 @@ use crate::primitives::math::libm_ext::Libm;
 /// # }
 /// ```
 ///
-/// A zoom **bounded** by an authored range needs none of this; the bundled
-/// [`Scroll`](crate::Scroll) clamps into its [`ZoomConfig`](crate::ZoomConfig).
+/// A zoom **bounded** by an authored range needs none of this; the bundled [`Scroll`](crate::Scroll)
+/// clamps into its [`ZoomConfig`](crate::ZoomConfig).
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 #[must_use]
 pub struct ZoomFactor(f32);
@@ -42,7 +41,8 @@ impl ZoomFactor {
         }
     }
 
-    /// The factor `notches` of wheel travel represents at a per-notch `step`; negated, as wheel-up zooms in.
+    /// The factor `notches` of wheel travel represents at a per-notch `step`; negated, as wheel-up
+    /// zooms in.
     ///
     /// # Panics
     ///

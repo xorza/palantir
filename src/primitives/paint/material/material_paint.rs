@@ -9,15 +9,12 @@ use crate::primitives::paint::paint::Paint;
 /// one, and a [`Material`] alone paints as one with [`Paint::NONE`].
 ///
 /// Bottom to top: a drop shadow; the material over the whole box, the border band included, as
-/// CSS's backdrop filter covers the border box; the fill over the whole box too, as CSS's
-/// background covers the border box, which the material shows through by the fill's alpha; an
-/// inset shadow inside the border; the border inside the edge, over the fill.
+/// CSS's backdrop filter covers the border box; the fill over the whole box too, which the
+/// material shows through by the fill's alpha; an inset shadow inside the border; the border
+/// inside the edge, over the fill.
 ///
 /// A node wears a material as a shape of its own: a box that pads or clips draws it in a node
 /// around the one that does, as a node's shapes paint inside its padding's clip.
-///
-/// Plain data, checked where it enters a shape: the paint as [`Paint`] lists, the material as
-/// [`Material`] does.
 #[derive(Clone, Debug, PartialEq)]
 #[must_use]
 pub struct MaterialPaint {
@@ -49,7 +46,6 @@ impl MaterialPaint {
     }
 }
 
-/// A box of `material` alone: no fill, border or shadow.
 impl From<Material> for MaterialPaint {
     fn from(material: Material) -> Self {
         Paint::NONE.with_material(material)

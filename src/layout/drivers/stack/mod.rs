@@ -1,13 +1,12 @@
-//! Single-axis stack layout (measure, arrange, intrinsic) for a panel whose
-//! children run along one [`Axis`]. The main axis is shared through `axis_share`,
-//! as in the grid: `Fill` floors are set aside, the others give way from what they
-//! want toward their floors, and the `Fill` children divide the rest.
+//! Single-axis stack layout (measure, arrange, intrinsic) for a panel whose children run along one
+//! [`Axis`]. The main axis is shared through `axis_share`, as in the grid: `Fill` floors are set
+//! aside, the others give way from what they want toward their floors, and the `Fill` children
+//! divide the rest.
 //!
-//! **Width in, height out.** Text wraps to the width it is given, so on a
-//! horizontal main axis widths are shared before the children measure and each
-//! measures at its share. A height is what a child measures *to*, so on a vertical
-//! axis children measure against the whole extent and heights are shared at
-//! arrange.
+//! **Width in, height out.** Text wraps to the width it is given, so on a horizontal main axis
+//! widths are shared before the children measure and each measures at its share. A height is what
+//! a child measures *to*, so on a vertical axis children measure against the whole extent and
+//! heights are shared at arrange.
 
 use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::layout::offer;
@@ -54,8 +53,8 @@ struct WidthShare {
 pub(super) struct Stack {
     node: NodeId,
     axis: Axis,
-    /// The axes with no give: a scroll's panned axes, where content takes what
-    /// it measured to and a Fill child only grows.
+    /// The axes with no give: a scroll's panned axes, where content takes what it measured to and
+    /// a Fill child only grows.
     rigid: BVec2,
 }
 
@@ -73,9 +72,8 @@ impl Stack {
         Self { rigid, ..self }
     }
 
-    /// Walk the active children once: push a [`FillItem`] per `Fill` child and hand
-    /// every other to `non_fill`, which pushes its [`HugItem`] and returns what it
-    /// wants.
+    /// Walk the active children once: push a [`FillItem`] per `Fill` child and hand every other to
+    /// `non_fill`, which pushes its [`HugItem`] and returns what it wants.
     fn plan(
         self,
         pass: &mut LayoutPass<'_>,
@@ -113,9 +111,8 @@ impl Stack {
         }
     }
 
-    /// Share a horizontal main axis before the children measure, from each child's
-    /// intrinsic range (wants = max-content, floor = min-content). Leaves the pools as
-    /// found.
+    /// Share a horizontal main axis before the children measure, from each child's intrinsic range
+    /// (wants = max-content, floor = min-content). Leaves the pools as found.
     fn share_widths(self, pass: &mut LayoutPass<'_>, main_avail: f32) -> WidthShare {
         debug_assert_eq!(self.axis, Axis::X, "only a width is shared before measure");
         let StackPlan {
@@ -164,21 +161,19 @@ impl LayoutDriver for Stack {
         let axis = self.axis;
         let cross_avail = axis.cross(inner_avail);
 
-        // Non-Fill children measure at the stack's committed cross and main
-        // extent. `main_avail` is `INF` when unbounded (Hug-in-Hug); a bound flows
-        // down, so an ancestor's `max_size` constrains descendants (CSS
-        // `max-height`).
+        // Non-Fill children measure at the stack's committed cross and main extent. `main_avail`
+        // is `INF` when unbounded (Hug-in-Hug); a bound flows down, so an ancestor's `max_size`
+        // constrains descendants (CSS `max-height`).
         let main_avail = axis.main(inner_avail);
         let main_finite = main_avail.is_finite();
-        // Width in: a squeezing width share hands each child its share; otherwise
-        // every child measures at the whole width.
+        // Width in: a squeezing share hands each child its share; else the whole width.
         let widths = (axis == Axis::X && main_finite).then(|| self.share_widths(pass, main_avail));
         let mut width_cursor = widths.as_ref().map_or(0, |w| w.start);
         let mut max_cross = 0.0f32;
         let mut floor_main = 0.0f32;
         let mut floor_cross = 0.0f32;
-        // Each child is offered the stack's main and cross, so it holds while those
-        // stay past its range.
+        // Each child is offered the stack's main and cross, so it holds while those stay past its
+        // range.
         let mut stable_main = 0.0f32;
         let mut stable_cross = 0.0f32;
         let StackPlan {
@@ -222,11 +217,10 @@ impl LayoutDriver for Stack {
             },
         );
 
-        // Share the main axis as arrange will, so each Fill child measures at its
-        // arranged share (floors first, so a rigid or wrapping sibling never
-        // squeezes it below content). Soundness: `axis.main(inner_avail)` must
-        // equal the `axis.main(inner)` arrange sees, or wrapped Fill text shapes at
-        // the wrong width; it does, as the outer main size is a deterministic
+        // Share the main axis as arrange will, so each Fill child measures at its arranged share
+        // (floors first, so a rigid or wrapping sibling never squeezes it below content).
+        // `axis.main(inner_avail)` must equal the `axis.main(inner)` arrange sees, or wrapped Fill
+        // text shapes at the wrong width; it does, as the outer main size is a deterministic
         // function of `Sizing` and the parent's `available`.
         let fill_end = pass.stack_scratch_mut().fill.mark();
         if main_finite && fill_end > fill_start {
@@ -281,8 +275,8 @@ impl LayoutDriver for Stack {
         let (gap, justify, parent_child_align) =
             (panel.gaps.gap(), panel.justify, panel.child_align);
 
-        // WPF Stretch: `Fill` reports content size at measure (so a Hug ancestor
-        // does not balloon), then expands at *arrange*.
+        // WPF Stretch: `Fill` reports content size at measure (so a Hug ancestor does not
+        // balloon), then expands at *arrange*.
         let measured = |pass: &LayoutPass<'_>, c: NodeId| pass.placed(c).measured.rigid_on(rigid);
         let StackPlan {
             count,

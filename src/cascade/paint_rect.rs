@@ -22,7 +22,8 @@ use crate::shape::stroke_bounds::{StrokeJoints, StrokeReach};
 use crate::text;
 use glam::Vec2;
 
-/// How an owner-local rect reaches screen space: translate by the owner's arranged `origin`, then apply `transform`, the parent's for chrome and the shape transform for shapes.
+/// How an owner-local rect reaches screen space: translate by the owner's arranged `origin`, then
+/// apply `transform`, the parent's for chrome and the shape transform for shapes.
 #[derive(Clone, Copy, Debug)]
 struct Lift {
     origin: Vec2,
@@ -30,7 +31,6 @@ struct Lift {
 }
 
 impl Lift {
-    /// `local` lifted into screen space, then clipped to `clip`.
     #[inline]
     fn to_screen(self, local: Rect, clip: Option<Rect>) -> Rect {
         let r = self.transform.apply_rect(Rect {
@@ -41,7 +41,8 @@ impl Lift {
     }
 }
 
-/// A screen rect held inside an optional clip. `None` means "no clip on this branch", not "clip to nothing".
+/// A screen rect held inside an optional clip. `None` means "no clip on this branch", not "clip
+/// to nothing".
 #[inline]
 pub(super) fn clip_screen(screen: Rect, clip: Option<Rect>) -> Rect {
     clip.map_or(screen, |c| screen.clamp_to(c))
@@ -52,7 +53,9 @@ pub(super) fn clip_screen(screen: Rect, clip: Option<Rect>) -> Rect {
 /// each glyph on the pixel grid, the cascade lifts at the unsnapped scale and the exact ink.
 #[inline]
 fn inflate_text_damage(screen: Rect, inked: Size, display_scale: f32, clip: Option<Rect>) -> Rect {
-    // `screen` is already clipped, so a fully-off-clip run has collapsed to zero on an axis. Padding it would re-grow it across the clip edge and fabricate a damage sliver for offscreen text. Leave a non-paintable box empty; `is_paint_empty` also covers NaN and near-zero.
+    // `screen` is already clipped, so a fully-off-clip run has collapsed to zero on an axis.
+    // Padding it would re-grow it across the clip edge and fabricate a damage sliver for offscreen
+    // text. Leave a non-paintable box empty; `is_paint_empty` also covers NaN and near-zero.
     if screen.is_paint_empty() {
         return screen;
     }
@@ -71,19 +74,23 @@ fn inflate_text_damage(screen: Rect, inked: Size, display_scale: f32, clip: Opti
 #[derive(Debug)]
 struct PaintSpan<'a> {
     rows: &'a mut Vec<Paint>,
-    /// Seeded at `Rect::ZERO`, `Rect::union`'s identity: a node painting nothing folds to zero and a fully-clipped shape cannot drag the extent to the clip edge.
+    /// Seeded at `Rect::ZERO`, `Rect::union`'s identity: a node painting nothing folds to zero and
+    /// a fully-clipped shape cannot drag the extent to the clip edge.
     union: Rect,
 }
 
 impl PaintSpan<'_> {
-    /// Push one paint row and fold its screen rect into the union in one step, so [`PaintRectCtx::compute_paint_rect`]'s invariant cannot desync. A paint-empty screen still pushes its row (damage matches by identity) but drops out of the union through [`Rect::union`]'s identity.
+    /// Push one paint row and fold its screen rect into the union in one step, so
+    /// [`PaintRectCtx::compute_paint_rect`]'s invariant cannot desync. A paint-empty screen still
+    /// pushes its row (damage matches by identity) but drops out of the union.
     #[inline]
     fn push(&mut self, screen: Rect, hash: ContentHash) {
         self.union = self.union.union(screen);
         self.rows.push(Paint { screen, hash });
     }
 
-    /// Push a row that produces no pixels of its own (an invisible chrome, a child marker) without touching the union.
+    /// Push a row that produces no pixels of its own (an invisible chrome, a child marker) without
+    /// touching the union.
     #[inline]
     fn push_unpainted(&mut self, hash: ContentHash) {
         self.rows.push(Paint {
@@ -95,7 +102,10 @@ impl PaintSpan<'_> {
 
 /// Inputs to [`Self::compute_paint_rect`], threaded from `run_tree`.
 ///
-/// Everything here the walk already holds: `shape_transform` (`parent ∘ self_anchored`) and `clips` are computed once to avoid re-probing columns, and `visible_rect` is pushed into `hits` and `entries` anyway. Cheap indexed loads (`layout_rect`, `padding`, `has_shapes`) are derived below; [`Self::has_children`] is here because the walk decides a leaf's rollup on it.
+/// Everything here the walk already holds: `shape_transform` (`parent ∘ self_anchored`) and
+/// `clips` are computed once to avoid re-probing columns, and `visible_rect` is pushed into `hits`
+/// and `entries` anyway. [`Self::has_children`] is here because the walk decides a leaf's rollup
+/// on it.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct PaintRectCtx<'a> {
     pub(super) tree: &'a Tree,
@@ -109,29 +119,35 @@ pub(super) struct PaintRectCtx<'a> {
     pub(super) display_scale: f32,
     pub(super) clips: bool,
     pub(super) has_children: bool,
-    /// The cascaded reading: a subtree under a non-`Visible` ancestor paints nothing.
     pub(super) invisible: bool,
 }
 
-/// What [`PaintRectCtx::compute_paint_rect`] appended for one node.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct NodePaint {
-    /// The node's rows within the `rows` the call appended to.
     pub(super) span: Span,
-    /// The screen union of the pixel-producing rows, the `subtree_paint_rects` seed for the encoder's cull.
+    /// The screen union of the pixel-producing rows, the `subtree_paint_rects` seed for the
+    /// encoder's cull.
     pub(super) rect: Rect,
 }
 
 impl PaintRectCtx<'_> {
-    /// Append every paint row for `node` to `rows`: chrome at row 0 when present, then direct shapes and child markers in record order.
+    /// Append every paint row for `node` to `rows`: chrome at row 0 when present, then direct
+    /// shapes and child markers in record order.
     ///
-    /// Chrome rides `parent_transform`; shapes ride `shape_transform`. Child markers are pushed raw (zero screen, child `WidgetId` as hash) so damage sees paint-order interleave.
+    /// Chrome rides `parent_transform`; shapes ride `shape_transform`. Child markers are pushed raw
+    /// (zero screen, child `WidgetId` as hash) so damage sees paint-order interleave.
     ///
-    /// An invisible node gets an empty span and `Rect::ZERO`. Damage reads the emptied span as a rows-to-rowless transition. `Tree::container_text` uses the same reading, which [`TextRuns`]' text-record pairing depends on.
+    /// An invisible node gets an empty span and `Rect::ZERO`. Damage reads the emptied span as a
+    /// rows-to-rowless transition. `Tree::container_text` uses the same reading, which [`TextRuns`]'
+    /// text-record pairing depends on.
     ///
     /// # Invariant
     ///
-    /// [`NodePaint::rect`] is the union of the non-paint-empty rows in `rows[span.range()]` plus the clip-only fold, so it equals `PaintRows::union_screens` except for a chromeless clip-only container, where it adds that container's visible rect: the encoder culls on it, while damage must not invent pixels. [`PaintSpan::push`] keeps union and rows in lockstep; child markers bypass it, and the clip-only branch is the one fold-without-push.
+    /// [`NodePaint::rect`] is the union of the non-paint-empty rows in `rows[span.range()]` plus
+    /// the clip-only fold, so it equals `PaintRows::union_screens` except for a chromeless
+    /// clip-only container, where it adds that container's visible rect: the encoder culls on it,
+    /// while damage must not invent pixels. [`PaintSpan::push`] keeps union and rows in lockstep;
+    /// child markers bypass it, and the clip-only branch is the one fold-without-push.
     pub(super) fn compute_paint_rect(self, rows: &mut Vec<Paint>) -> NodePaint {
         let Self {
             tree,
@@ -191,15 +207,16 @@ impl PaintRectCtx<'_> {
                 span.push(screen, row.hash);
             }
             None if clips => {
-                // Chromeless clip-only container: union the owner rect into the cull rollup so the encoder emits the PushClip/PopClip pair even when the subtree paints nothing. No Paint row.
+                // Chromeless clip-only container: union the owner rect into the cull rollup so the
+                // encoder emits the PushClip/PopClip pair even when the subtree paints nothing.
                 span.union = visible_rect;
             }
             None => {}
         }
 
         // The owner-local bound a shape is damaged against: its own bound, or the square that
-        // bound sweeps under a rotating paint anim, which holds at every angle; the composer culls
-        // by the bound at this frame's. No angle is read.
+        // bound sweeps under a rotating paint anim; the composer culls by the bound at this
+        // frame's angle.
         let spun_if_animated = |bbox: Rect, shape_idx: u32| {
             if tree.paint_animations.rotates(shape_idx) {
                 bbox.spun_cover(layout_rect.spin_pivot())
@@ -211,7 +228,9 @@ impl PaintRectCtx<'_> {
         if has_shapes || has_children {
             let mut text_runs = TextRuns::new(layout.text_spans[node.idx()]);
             let shape_hashes = tree.shapes.hashes.as_slice();
-            // A shape wider than the clip keeps its hash and its clipped screen rect while its panel's own transform moves it, so only its row's hash can tell the row diff that its pixels moved. Chrome paints under the parent's transform, so its row stays out.
+            // A shape wider than the clip keeps its hash and clipped screen rect while its panel's
+            // own transform moves it, so only its row's hash can tell the row diff that its pixels
+            // moved. Chrome paints under the parent's transform, so its row stays out.
             let own_transform = tree.panel(node).transform_hash();
             let widget_ids = tree.records.widget_id();
             for item in tree.tree_items(node) {
@@ -222,10 +241,11 @@ impl PaintRectCtx<'_> {
                         continue;
                     }
                 };
-                // Every direct text shape has one layout-derived entry, from measure (leaf) or post-arrange shaping (container), handed out by the cursor the encoder walks the column with.
+                // Every direct text shape has one layout-derived entry, handed out by the cursor
+                // the encoder walks the column with.
                 let shaped = text_runs.shaped(s, layout);
-                // A native stroke's reach: its centerline grown by its width, cap and the physical
-                // AA fringe once in screen space, or its cap's dot.
+                // A native stroke's reach: its centerline grown by its width, cap and the AA
+                // fringe, or its cap's dot.
                 let native_screen = |place: PlacedStroke, cap: LineCap, width: f32| match place {
                     PlacedStroke::Curve(basis) => {
                         let centerline = shape.to_screen(spun_if_animated(basis.bbox(), idx), None);
@@ -259,8 +279,8 @@ impl PaintRectCtx<'_> {
                         let inked = anchor
                             .bbox_local(layout_rect.size, padding, shaped.extent.size)
                             .inflated_by(shaped.extent.ink);
-                        // A turned run's slack turns with it, so it pads the swept square by the
-                        // slack of that square: no slack vector reaches past it.
+                        // A turned run's slack turns with it, so it pads the swept square by that
+                        // square's slack.
                         let swept = spun_if_animated(inked, idx);
                         inflate_text_damage(
                             shape.to_screen(swept, None),
@@ -289,7 +309,6 @@ impl PaintRectCtx<'_> {
                             .bbox(centerline);
                             clip_screen(screen, shape_clip)
                         }
-                        // Placed against the owner as the encoder places them.
                         StrokeGeometry::Bezier(geometry) => native_screen(
                             geometry.place(layout_rect.size, stroke.cap, stroke.width),
                             stroke.cap,
@@ -302,7 +321,7 @@ impl PaintRectCtx<'_> {
                         ),
                     },
                     // A triangle's bbox carries its corner radius but not the physical AA fringe,
-                    // added here like the stroked kinds above, whatever paints it.
+                    // added here like the stroked kinds above.
                     ShapeRecord::Closed {
                         geometry: ClosedGeometry::Triangle(geometry),
                         ..

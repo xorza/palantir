@@ -44,8 +44,7 @@ use crate::shape::triangle::TriangleShape;
 use crate::text::glyph_font::GlyphFont;
 use glam::Vec2;
 
-/// A shape that `P` covers, as [`Ui::add_shape`](crate::Ui::add_shape) joins them: each pair a
-/// shape's pipeline draws, listed as this trait's implementors. Sealed.
+/// A shape that `P` covers, as [`Ui::add_shape`](crate::Ui::add_shape) joins them. Sealed.
 ///
 /// - A rect takes anything `Into<`[`Paint`](crate::Paint)`>`: the paint, or a color, a brush, a
 ///   gradient, a border or a shadow as that part alone; a
@@ -54,9 +53,8 @@ use glam::Vec2;
 ///   an [`IconPaint`](crate::IconPaint). An image's rect clips it by its corners; an icon
 ///   takes a square-cornered rect, as its pipeline clips to no corners.
 /// - A circle takes anything `Into<Paint>`, a `MaterialPaint` or a `Material` as a round box, a
-///   [`Stroke`](crate::Stroke) as a
-///   closed arc, an `ImagePaint` fit to its square, and an `EffectPaint`, which reads its square
-///   and its corners.
+///   [`Stroke`](crate::Stroke) as a closed arc, an `ImagePaint` fit to its square, and an
+///   `EffectPaint`, which reads its square and its corners.
 /// - A triangle takes anything `Into<Paint>` of a fill and a border, a `MaterialPaint` or a
 ///   `Material` of those, an `ImagePaint`, and an `EffectPaint`, which reads the triangle's
 ///   covering rect and no corners.
@@ -73,20 +71,16 @@ pub(crate) mod sealed {
         reason = "nothing outside the crate can name the sealed trait, so the crate-private types in its signature cannot leak"
     )]
     pub trait DrawWith<P> {
-        /// What `P` becomes before the draw borrows it: a box's [`Paint`](crate::Paint), or `P`
-        /// itself.
+        /// What `P` becomes before the draw borrows it: a box's [`Paint`](crate::Paint), or `P`.
         type Prepared;
 
-        /// `paint` as this shape draws it, moved, so a box converts its paint once and copies
-        /// none.
         fn prepare(paint: P) -> Self::Prepared;
 
-        /// Panic unless `paint` holds its kinds and is one this shape's pipeline draws, at the
-        /// caller's `add_shape`; the shape checked its own values where it was built.
+        /// Panics unless `paint` holds its kinds and is one this shape's pipeline draws; the shape
+        /// checked its own values where it was built.
         #[track_caller]
         fn check(&self, paint: &Self::Prepared);
 
-        /// This shape covered by `paint`, as the one [`Draw`] the record store records.
         fn draw<'a>(&'a self, paint: &'a Self::Prepared) -> Draw<'a>;
     }
 }
@@ -206,9 +200,8 @@ pub(crate) mod internals {
     use crate::shape::sealed::DrawWith;
     use glam::UVec2;
 
-    /// The record `shape` and `paint` lower to in `store` as [`Ui::add_shape`](crate::Ui::add_shape)
-    /// records them, under no reductions, no effects and a clear theme fallback; `None` where
-    /// they paint nothing.
+    /// The record `shape` and `paint` lower to in `store`, under no reductions, no effects and a
+    /// clear theme fallback; `None` where they paint nothing.
     pub(crate) fn record<S: DrawWith<P>, P>(
         store: &mut RecordStore,
         (shape, paint): (S, P),
@@ -223,7 +216,6 @@ pub(crate) mod internals {
         store.record(shape.draw(&paint), resolve)
     }
 
-    /// A handle to a blank `width` × 1 image, in a registry of its own.
     pub(crate) fn image_handle(width: u32) -> ImageHandle {
         ImageHandle::new(
             TextureId(1),
@@ -232,8 +224,7 @@ pub(crate) mod internals {
         )
     }
 
-    /// `paint` prepared and checked against `shape` as `Ui::add_shape` does, handed back
-    /// prepared.
+    /// `paint` prepared and checked against `shape` as `Ui::add_shape` does.
     #[track_caller]
     pub(crate) fn check<S: DrawWith<P>, P>(shape: &S, paint: P) -> S::Prepared {
         let paint = S::prepare(paint);

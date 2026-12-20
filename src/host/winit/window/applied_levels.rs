@@ -27,7 +27,6 @@ pub(super) enum ImeChange {
 }
 
 impl AppliedLevels {
-    /// The levels of a window that opened with its decorations in `color_scheme`.
     pub(super) fn new(color_scheme: ColorScheme) -> Self {
         Self {
             cursor: CursorIcon::default(),
@@ -36,21 +35,21 @@ impl AppliedLevels {
         }
     }
 
-    /// Adopt the decorations' `color_scheme` and answer whether the platform must be told.
+    /// Adopt `color_scheme`; whether the platform must be told.
     pub(super) fn set_color_scheme(&mut self, color_scheme: ColorScheme) -> bool {
         let changed = self.color_scheme != color_scheme;
         self.color_scheme = color_scheme;
         changed
     }
 
-    /// Adopt `cursor` and answer whether the platform must be told.
+    /// Adopt `cursor`; whether the platform must be told.
     pub(super) fn set_cursor(&mut self, cursor: CursorIcon) -> bool {
         let changed = self.cursor != cursor;
         self.cursor = cursor;
         changed
     }
 
-    /// Adopt the physical IME `area` and answer what the platform must do, if anything.
+    /// Adopt the physical IME `area`; what the platform must do, if anything.
     pub(super) fn set_ime_area(&mut self, area: Option<Rect>) -> Option<ImeChange> {
         if self.ime_area == area {
             return None;

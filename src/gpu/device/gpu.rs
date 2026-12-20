@@ -11,16 +11,15 @@ use std::num::NonZeroU32;
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// How long [`Gpu::wait_until`] waits for the device before it gives up, as Zed's headless readback
-/// does. It bounds only a hang no system resets: Windows (TDR) and amdgpu reset a GPU job that runs
-/// past 2 s, which ends a hang as a loss long before. A wait that returns early tells its caller
-/// the work is done when it is not, so the bound sits far above a slow drain, such as a test's on
+/// How long [`Gpu::wait_until`] waits for the device before it gives up, as Zed's headless
+/// readback does. It bounds only a hang no system resets: Windows (TDR) and amdgpu reset a GPU job
+/// that runs past 2 s, which ends a hang as a loss long before. A wait that returns early reports
+/// work done when it is not, so the bound sits far above a slow drain, such as a test's on
 /// software Vulkan.
 const WAIT_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// What [`Gpu::create_filled_buffer`] makes: `size` bytes, a multiple of
-/// [`wgpu::COPY_BUFFER_ALIGNMENT`], for `usage`. Mapped at creation by the call, so the flag is
-/// not the caller's.
+/// [`wgpu::COPY_BUFFER_ALIGNMENT`], for `usage`. Mapped at creation by the call.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FilledBuffer<'a> {
     pub(crate) label: &'a str,
@@ -33,8 +32,7 @@ pub(crate) struct FilledBuffer<'a> {
 /// An application that opened its own wraps the pair here for
 /// [`OffscreenHost::builder`](crate::OffscreenHost::builder); one that used
 /// [`RequestedGpu`](crate::RequestedGpu) finds it in [`gpu`](crate::RequestedGpu::gpu).
-/// Either makes the textures the host renders into through [`Self::device`]. Cloning
-/// clones the handles, not the device, and every clone sees the device's loss.
+/// Cloning clones the handles, not the device, and every clone sees the device's loss.
 #[derive(Clone, Debug)]
 pub struct Gpu {
     pub(crate) device: wgpu::Device,
@@ -49,9 +47,8 @@ impl Gpu {
     /// Draw through a device the caller owns. It must have been requested with
     /// [`DeviceRequirements`](crate::DeviceRequirements); the host builders check that.
     ///
-    /// Takes over the device's lost callback and its uncaptured-error handler, which Palantir
-    /// needs to know of a loss, so a callback or a handler set on `device` before is replaced.
-    /// The handler still panics on an error while the device is healthy, as wgpu's default
+    /// Takes over the device's lost callback and its uncaptured-error handler, replacing any set
+    /// before. The handler still panics on an error while the device is healthy, as wgpu's default
     /// does. Wrap a device once and clone the `Gpu`: a second `new` on the same device takes the
     /// callback from the first.
     pub fn new(device: wgpu::Device, queue: wgpu::Queue) -> Self {
@@ -77,8 +74,7 @@ impl Gpu {
     }
 
     /// Lose the device, as a GPU hang does, to see an app recover: every clone reads it lost, and
-    /// every host and window that paints with the device paints nothing until it is given a new
-    /// one.
+    /// every host and window that paints with it paints nothing until given a new one.
     ///
     /// `Device::destroy` makes every later call a no-op, as wgpu's own device-loss tests use it,
     /// and the wait runs the lost callback, as a real loss runs it inside the call that finds the
@@ -89,9 +85,8 @@ impl Gpu {
         debug_assert!(self.is_lost(), "the lost callback ran");
     }
 
-    /// The layout a pipeline recipe's [`PipelineRecipe::layout`] takes, over `bind_group_layouts`.
-    /// Every pipeline declares the same immediate-region size, [`IMMEDIATES_BYTES`], taken by
-    /// `PalantirImmediates`.
+    /// The layout a pipeline recipe's [`PipelineRecipe::layout`] takes, over `bind_group_layouts`,
+    /// with the immediate-region size every pipeline declares, [`IMMEDIATES_BYTES`].
     ///
     /// [`PipelineRecipe::layout`]: crate::gpu::resource::pipeline_recipe::PipelineRecipe::layout
     pub(crate) fn pipeline_layout(
@@ -108,10 +103,8 @@ impl Gpu {
     }
 
     /// The device's `max_texture_dimension_2d`: the ceiling on surfaces, registered images,
-    /// `GpuView` targets, the atlases and the backdrop blur's textures. Every texture made on the
-    /// device reads it here; the CPU side reads the copy a host attaches to its `SharedDevice`.
-    ///
-    /// A zero limit panics: no adapter reports one.
+    /// `GpuView` targets, the atlases and the backdrop blur's textures. A zero limit panics: no
+    /// adapter reports one.
     pub fn max_texture_dimension(&self) -> NonZeroU32 {
         NonZeroU32::new(self.device.limits().max_texture_dimension_2d)
             .expect("device texture dimension limit is zero")
@@ -119,9 +112,8 @@ impl Gpu {
 
     /// A buffer as `spec` describes, created holding `parts` one after another at its start. On a
     /// device lost before or inside the call, wgpu hands back an invalid buffer whose range does
-    /// not map: it comes back unfilled, as every call on a lost device is dropped. Refused:
-    /// `create_buffer_init` and an `expect` on the mapped range, which end the process on a loss
-    /// no call has reported yet.
+    /// not map: it comes back unfilled. Refused: `create_buffer_init` and an `expect` on the
+    /// mapped range, which end the process on a loss no call has reported yet.
     pub(crate) fn create_filled_buffer(
         &self,
         spec: FilledBuffer<'_>,
@@ -158,17 +150,14 @@ impl Gpu {
         buffer
     }
 
-    /// What a render pass on the device moves, which decides where a partial frame paints.
     pub(crate) const fn pass_traffic(&self) -> PassTraffic {
         self.pass_traffic
     }
 
-    /// How a frame painted in the backbuffer reaches a target that takes a copy.
     pub(crate) const fn backbuffer_out(&self) -> BackbufferOut {
         self.backbuffer_out
     }
 
-    /// The stride a copy between a buffer and a texture lays rows at in the buffer.
     pub(crate) const fn copy_pitch(&self) -> CopyPitch {
         self.copy_pitch
     }
@@ -192,22 +181,22 @@ impl Gpu {
 
     /// Block until the device has finished every submission made before the call, for at most
     /// [`WAIT_TIMEOUT`]; at once on a lost device. A map callback can still be on its way when it
-    /// returns, as [`Self::wait_until`] says; wait for one there.
+    /// returns; see [`Self::wait_until`].
     #[cfg(feature = "internals")]
     pub(crate) fn wait(&self) {
         let _ = self.drain(WAIT_TIMEOUT);
     }
 
     /// Block until the device has finished every submission made before the call, then until
-    /// `landed` holds: the wait for a map callback, whose result `landed` reads. The two waits
-    /// share one bound, [`WAIT_TIMEOUT`] from the call, so a `landed` that never holds, a map no
-    /// one started, times out rather than spinning a core for ever. Returns how the wait ended.
+    /// `landed` holds: the wait for a map callback. The two waits share one bound,
+    /// [`WAIT_TIMEOUT`] from the call, so a `landed` that never holds, a map no one started, times
+    /// out rather than spinning a core for ever. Returns how the wait ended.
     ///
     /// Once the device's wait returns, every map of a finished submission is collected, by the
     /// wait's own poll or an earlier one on another thread, which runs the callback outside
-    /// wgpu's lock, as soon as it can, so the spin for it is short. A wait that took the device's
-    /// finished work for the callbacks run missed one map in 20,000 with four threads polling
-    /// (a high-end NVIDIA laptop GPU, Vulkan), and two in three when a callback slept 1 ms.
+    /// wgpu's lock as soon as it can, so the spin for it is short. A wait that took the device's
+    /// finished work for the callbacks run missed one map in 20,000 with four threads polling (a
+    /// high-end NVIDIA laptop GPU, Vulkan), and two in three when a callback slept 1 ms.
     pub(crate) fn wait_until(&self, landed: &dyn Fn() -> bool) -> GpuWait {
         self.wait_until_within(landed, WAIT_TIMEOUT)
     }
@@ -236,9 +225,9 @@ impl Gpu {
     /// The blocking wait behind [`Self::wait_until`]: wgpu's `PollType::Wait`, as wgpu's examples
     /// and Zed's readback wait.
     ///
-    /// The wait is fatal on a device it finds lost, so only a caller that asks to block reaches it:
-    /// an offscreen host's `wait_for_gpu`, a read-back, [`Self::lose`], a bench, a test. A device
-    /// its owner destroyed is not lost to the driver, so the wait returns and runs its lost
+    /// The wait is fatal on a device it finds lost, so only a caller that asks to block reaches
+    /// it: an offscreen host's `wait_for_gpu`, a read-back, [`Self::lose`], a bench, a test. A
+    /// device its owner destroyed is not lost to the driver, so the wait returns and runs its lost
     /// callback.
     #[expect(
         clippy::disallowed_methods,
@@ -273,22 +262,20 @@ pub(crate) mod internals {
     use crate::gpu::device::pass_traffic::PassTraffic;
 
     impl Gpu {
-        /// This handle reads as a device whose passes move `traffic`, whatever the device is;
-        /// other clones keep the device's own.
+        /// This handle reads as a device whose passes move `traffic`; other clones keep their own.
         #[cfg(test)]
         pub(crate) const fn paint_as(&mut self, traffic: PassTraffic) {
             self.pass_traffic = traffic;
         }
 
-        /// This handle puts the backbuffer out by `out`, whatever the device is; other clones
-        /// keep the device's own.
+        /// This handle puts the backbuffer out by `out`; other clones keep their own.
         #[cfg(test)]
         pub(crate) const fn put_backbuffer_by(&mut self, out: BackbufferOut) {
             self.backbuffer_out = out;
         }
 
-        /// This handle copies rows at `pitch`, whatever the device is; other clones keep the
-        /// device's own. Only [`CopyPitch::Aligned`] runs on every device.
+        /// This handle copies rows at `pitch`; other clones keep their own. Only
+        /// [`CopyPitch::Aligned`] runs on every device.
         pub(crate) const fn copy_at(&mut self, pitch: CopyPitch) {
             self.copy_pitch = pitch;
         }
@@ -308,7 +295,6 @@ mod tests {
     use std::thread;
     use std::time::Duration;
 
-    /// A buffer of a size no copy may map, which wgpu reports as a validation error.
     fn invalid_buffer(device: &wgpu::Device) {
         let _ = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("palantir.test.invalid"),
@@ -318,10 +304,10 @@ mod tests {
         });
     }
 
-    /// A compute pipeline with an empty entry point, for a build that compiles a shader.
-    /// A healthy device reads healthy and still panics on a validation error, as wgpu's default
-    /// handler does. Once lost, it reads lost, the same error goes unreported, and `wait` and
-    /// `poll` return at once.
+    /// A compute pipeline with an empty entry point, for a build that compiles a shader. A healthy
+    /// device reads healthy and still panics on a validation error, as wgpu's default handler
+    /// does. Once lost, it reads lost, the same error goes unreported, and `wait` and `poll`
+    /// return at once.
     #[test]
     fn a_lost_device_reads_lost_and_reports_nothing() {
         let gpu = isolated_headless_test_gpu();
@@ -334,8 +320,8 @@ mod tests {
         gpu.poll();
     }
 
-    /// A predicate that never holds, a map no one started, ends the wait at its bound, 20 ms
-    /// here, as timed out; one that holds ends it done.
+    /// A predicate that never holds, a map no one started, ends the wait at its bound (20 ms here)
+    /// as timed out; one that holds ends it done.
     #[test]
     fn a_wait_for_what_never_lands_times_out() {
         let gpu = isolated_headless_test_gpu();
@@ -399,8 +385,8 @@ mod tests {
     }
 
     /// A healthy device's filled buffer holds its parts one after another at its start, an empty
-    /// one adding nothing, padded to whole `COPY_BUFFER_ALIGNMENT` units; a lost device's comes back unfilled and the call returns,
-    /// where an `expect` on the mapped range panics.
+    /// one adding nothing, padded to whole `COPY_BUFFER_ALIGNMENT` units; a lost device's comes
+    /// back unfilled and the call returns, where an `expect` on the mapped range panics.
     #[test]
     fn a_filled_buffer_holds_its_bytes_and_a_lost_device_returns_one_unfilled() {
         let spec = FilledBuffer {

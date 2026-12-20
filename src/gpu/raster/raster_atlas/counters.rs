@@ -1,5 +1,6 @@
-//! Observability for a [`RasterAtlas`](super::RasterAtlas), on [`BenchOnly`](crate::common::counters::BenchOnly) cells:
-//! whether a real workload drives eviction is only reachable from the `text_atlas` benchmark, which alone gates the reads.
+//! Observability for a [`RasterAtlas`](super::RasterAtlas), on
+//! [`BenchOnly`](crate::common::counters::BenchOnly) cells: whether a real workload drives eviction
+//! is only reachable from the `text_atlas` benchmark, which alone gates the reads.
 
 use crate::common::counters::counter_snapshot;
 

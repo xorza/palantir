@@ -18,7 +18,9 @@ fn prev_frame_empty_before_first_frame() {
     assert!(h.frames().damage().prev().is_empty());
 }
 
-/// After the first frame, painting widgets land in `prev` with their arranged rect and hash, chromeless parents via child-marker rows (union of paint-empty screens); a rowless node stays out.
+/// After the first frame, painting widgets land in `prev` with their arranged rect and hash,
+/// chromeless parents via child-marker rows (union of paint-empty screens); a rowless node stays
+/// out.
 #[test]
 fn prev_frame_captures_nodes_with_rows() {
     let mut h = Harness::mono(SURFACE);
@@ -111,7 +113,8 @@ fn prev_frame_updates_on_authoring_change() {
     assert_ne!(h1, h2);
 }
 
-/// A host divides event positions by the scale the current cascade was laid out at: a user-scale write moves it only once a frame lays out at the new scale.
+/// A host divides event positions by the scale the current cascade was laid out at: a user-scale
+/// write moves it only once a frame lays out at the new scale.
 #[test]
 fn the_laid_out_scale_moves_with_the_frame_not_the_write() {
     use crate::display::user_scale::UserScale;

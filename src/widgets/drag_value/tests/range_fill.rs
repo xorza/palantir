@@ -15,8 +15,7 @@ use crate::widgets::drag_value::{DragValue, DragValueState};
 use crate::widgets::panel::Panel;
 use glam::{UVec2, Vec2};
 
-/// A chip 100 px wide in the stock theme, 3 px of margin around it, its value `value` over
-/// `range`, with a range fill.
+/// A chip 100 px wide in the stock theme with 3 px of margin, with a range fill.
 fn chip(ui: &mut Ui, id: WidgetId, value: &mut f64, range: std::ops::RangeInclusive<f64>) {
     Panel::hstack()
         .id(WidgetId::from_hash("range-fill-row"))
@@ -32,10 +31,9 @@ fn chip(ui: &mut Ui, id: WidgetId, value: &mut f64, range: std::ops::RangeInclus
         });
 }
 
-/// 0.25 of [0, 1] fills a quarter of the chip, 25 px of its 100 from the left edge, under the
-/// border that draws over its edge, the rest 75 px; the chip, which takes the input and wears
-/// the border, keeps the whole box the caller sized and placed, its margin outside it. Opening
-/// the editor keeps that box.
+/// 0.25 of [0, 1] fills a quarter of the chip, 25 px of its 100 from the left edge, the rest 75
+/// px; the chip keeps the whole box the caller sized and placed, its margin outside it, also while
+/// the editor is open.
 #[test]
 fn a_range_fill_covers_the_values_share() {
     let id = WidgetId::from_hash("range-fill");

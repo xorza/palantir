@@ -12,8 +12,8 @@ use std::hash;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Default, bytemuck::Pod, bytemuck::Zeroable)]
-/// A 2D extent in logical pixels. Negative components are meaningless, and
-/// [`Self::INF`] is the "no upper bound" sentinel measure passes down.
+/// A 2D extent in logical pixels. Negative components are meaningless, and [`Self::INF`] is the
+/// "no upper bound" sentinel measure passes down.
 #[must_use]
 pub struct Size {
     /// Width.

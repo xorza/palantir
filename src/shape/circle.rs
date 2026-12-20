@@ -31,7 +31,6 @@ impl CircleShape {
         Self { local_rect: None }
     }
 
-    /// The round box this circle lays out.
     pub(crate) const fn geometry(&self) -> BoxGeometry {
         BoxGeometry {
             local_rect: self.local_rect,
@@ -39,7 +38,7 @@ impl CircleShape {
         }
     }
 
-    /// Lay out in `rect`, in owner-relative coords, instead of the owner's arranged rect.
+    /// Lays out in `rect`, owner-relative, instead of the owner's arranged rect.
     ///
     /// # Panics
     ///

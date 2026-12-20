@@ -1,53 +1,46 @@
 //! The encoder's output surface.
 //!
-//! [`PaintSink`] is the one interface the [`Encoder`] paints through. In
-//! production the only sink is `ComposeSession`, which composes each call
-//! straight into a `RenderBuffer`; tests and benches add a capturing sink
-//! (`capture`).
+//! [`PaintSink`] is the one interface the [`Encoder`] paints through. In production the only sink
+//! is `ComposeSession`, which composes each call straight into a `RenderBuffer`; tests and
+//! benches add a capturing sink (`capture`).
 //!
-//! A sink implements the raw half, one method per payload kind. The encoder
-//! calls the provided [`PaintSink::draw`] gate, which fades a [`PaintPayload`],
-//! tests `is_noop` and forwards it with its turn or does nothing, so there is one
-//! gate for every kind. A payload is what the shape lowers to and holds no turn:
-//! the turn is the paint animation's, which the gate alone hands the sink.
+//! A sink implements the raw half, one method per payload kind. The encoder calls the provided
+//! [`PaintSink::draw`] gate, which fades a [`PaintPayload`], tests `is_noop` and forwards it with
+//! its turn or does nothing, so there is one gate for every kind. A payload holds no turn: the
+//! turn is the paint animation's, which the gate alone hands the sink.
 //!
-//! The encoder is generic over the sink, not `&mut dyn PaintSink`, so the
-//! gates inline.
+//! The encoder is generic over the sink, not `&mut dyn PaintSink`, so the gates inline.
 //!
 //! ## The payloads are a seam
 //!
-//! The encoder lowers each shape to a `Draw*Payload` and paints it through
-//! [`PaintSink`], not straight into the `RenderBuffer`, so the composer can be
-//! driven alone: `PaintCapture` records one frame's stream once, and the
-//! composer's tests and benches replay it against the composer with no scene,
-//! layout or encoder in front. Refused: lowering into the rows directly, as
-//! egui's tessellator writes its meshes and vello's encoding its scene, which
-//! makes every composer test build a scene and every composer bench time the
-//! encoder too. Cost: the payload types, and the sink the encoder is generic
-//! over, which production monomorphizes once.
+//! The encoder lowers each shape to a `Draw*Payload` and paints it through [`PaintSink`], not
+//! straight into the `RenderBuffer`, so the composer can be driven alone: `PaintCapture` records
+//! one frame's stream once, and the composer's tests and benches replay it with no scene, layout
+//! or encoder in front. Refused: lowering into the rows directly, as egui's tessellator writes
+//! its meshes and vello's encoding its scene, which makes every composer test build a scene and
+//! every composer bench time the encoder too. Cost: the payload types, and the sink the encoder
+//! is generic over, which production monomorphizes once.
 //!
 //! ## Noop policy
 //!
-//! The canonical statement of the pipeline's tier policy; other tiers point
-//! here and document only which values they consider invisible.
+//! The canonical statement of the pipeline's tier policy; other tiers point here and document
+//! only which values they consider invisible.
 //!
-//! 1. **Primitives** (`RgbaF32`, `Border`, `Shadow`, `Brush`, ...) answer
-//!    whether a value is invisible.
+//! 1. **Primitives** (`RgbaF32`, `Border`, `Shadow`, `Brush`, ...) answer whether a value is
+//!    invisible.
 //! 2. **Authoring shapes** (a draw that paints nothing at `RecordStore::record`;
-//!    `Chrome::is_noop` at `Tree::open_node`) skip lowering work, which a
-//!    payload-level gate cannot, since the work has already happened.
-//! 3. **Lowered payloads** ([`PaintPayload::is_noop`], called from the
-//!    [`PaintSink::draw`] gate) are the single correctness gate; callers do not
-//!    pre-check.
+//!    `Chrome::is_noop` at `Tree::open_node`) skip lowering work, which a payload-level gate
+//!    cannot, since the work has already happened.
+//! 3. **Lowered payloads** ([`PaintPayload::is_noop`], called from the [`PaintSink::draw`] gate)
+//!    are the single correctness gate; callers do not pre-check.
 //!
-//! Tier 2 is an optimization, tier 3 correctness. The gate is bypassable
-//! (`sink.fill(payload, spin)` compiles anywhere); `PaintCapture::replay` does so
-//! because its input already passed.
+//! Tier 2 is an optimization, tier 3 correctness. The gate is bypassable (`sink.fill(payload,
+//! spin)` compiles anywhere); `PaintCapture::replay` does so because its input already passed.
 //!
-//! Exception: a polyline asserts its geometry before gating
-//! ([`PaintPayload::check`]). `RecordStore::record` drops those conditions at tier 2 and
-//! nothing between the tiers can invalidate them, so a degenerate polyline
-//! here is a broken contract. The gate still drops the payload's own no-ops.
+//! Exception: a polyline asserts its geometry before gating ([`PaintPayload::check`]).
+//! `RecordStore::record` drops those conditions at tier 2 and nothing between the tiers can
+//! invalidate them, so a degenerate polyline here is a broken contract. The gate still drops the
+//! payload's own no-ops.
 //!
 //! [`Encoder`]: crate::renderer::frontend::encoder::Encoder
 
@@ -64,10 +57,9 @@ use crate::renderer::frontend::payload::draw_text_payload::DrawTextPayload;
 use crate::renderer::frontend::payload::push_clip_payload::PushClipPayload;
 use crate::renderer::frontend::payload::spin::Spin;
 
-/// Sink for one frame's lowered paint operations, in authoring order. The
-/// required methods are what a sink implements, each draw with its paint
-/// animation's turn, `None` when still; the provided [`Self::draw`] gate is what
-/// the encoder paints through, and no sink overrides it.
+/// Sink for one frame's lowered paint operations, in authoring order. The required methods are
+/// what a sink implements, each draw with its paint animation's turn, `None` when still; the
+/// provided [`Self::draw`] gate is what the encoder paints through, and no sink overrides it.
 pub(crate) trait PaintSink {
     /// Push a clip region. `payload.corners` is zero for a rect clip.
     fn push_clip(&mut self, payload: PushClipPayload);
@@ -91,24 +83,23 @@ pub(crate) trait PaintSink {
     fn mesh(&mut self, payload: DrawMeshPayload, spin: Option<Spin>);
 
     /// Paint a stroke along a cubic, an arc or a polyline; a polyline's points and colors are
-    /// already staged, their counts checked upstream by `PolylineShape::point_colors` and
-    /// `PolylineShape::segment_colors`.
+    /// already staged, their counts checked upstream.
     fn stroke(&mut self, payload: DrawStrokePayload, spin: Option<Spin>);
 
     /// Paint an image over a box or a triangle, and the `GpuView` it composites, if any.
     fn image(&mut self, payload: DrawClosedPayload<ClosedImage>, spin: Option<Spin>);
 
-    /// Paint a baked icon: the sink records which icon at which logical rect,
-    /// and the backend rasterizes it once the physical size is known.
+    /// Paint a baked icon: the sink records which icon at which logical rect; the backend
+    /// rasterizes it once the physical size is known.
     fn icon(&mut self, payload: DrawIconPayload, spin: Option<Spin>);
 
     /// Paint an effect over a box or a triangle: an app's paint, or a box's material.
     fn effect(&mut self, payload: DrawClosedPayload<ClosedEffect>, spin: Option<Spin>);
 
-    /// The gate the encoder paints through: fade and turn `payload` by `animation`, a paint
-    /// animation's opacity and turn this frame, drop it where it paints nothing, else hand it to
-    /// the method of its kind. A parameter, so an encoder arm cannot forget to fade or to turn.
-    /// A draw at full opacity takes no fade, the one test of it for every kind.
+    /// The gate the encoder paints through: fade and turn `payload` by `animation`, drop it where
+    /// it paints nothing, else hand it to the method of its kind. A parameter, so an encoder arm
+    /// cannot forget to fade or to turn. A draw at full opacity takes no fade, the one test of it
+    /// for every kind.
     #[inline]
     fn draw(&mut self, payload: impl PaintPayload, animation: DrawAnimation)
     where
@@ -129,8 +120,9 @@ pub(crate) trait PaintSink {
 }
 
 /// What a paint animation does to one draw this frame, as the gate ([`PaintSink::draw`]) applies
-/// it: its opacity, `1.0` when still, and its turn, so no encoder arm can forget either. Refused: a turn passed by hand in each arm; `PaintMod`, the cursor's sample,
-/// which holds the rotation and the time, not the pivot a draw turns about.
+/// it: its opacity, `1.0` when still, and its turn. Refused: a turn passed by hand in each arm;
+/// `PaintMod`, the cursor's sample, which holds the rotation and the time, not the pivot a draw
+/// turns about.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct DrawAnimation {
     pub(crate) alpha: f32,
@@ -148,7 +140,6 @@ impl DrawAnimation {
 /// A lowered draw: it fades, says whether it paints, and names the [`PaintSink`] method that
 /// takes it, so one gate ([`PaintSink::draw`]) serves every kind.
 pub(crate) trait PaintPayload: Sized {
-    /// This draw with its alpha scaled by `by`.
     fn faded(self, by: f32) -> Self;
 
     /// Whether it paints nothing, the one correctness gate (module docs, tier 3).

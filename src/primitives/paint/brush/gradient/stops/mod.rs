@@ -12,13 +12,11 @@ use std::ops;
 use std::slice;
 use tinyvec::ArrayVec;
 
-/// Hard cap on stops in a single gradient.
 pub(crate) const MAX_STOPS: usize = 8;
 
-/// One color stop: a 0..1 offset quantized to 8 bits and an 8-bit **sRGB-encoded**
-/// color, so a hex-authored stop keeps its exact bytes. 5 B per stop;
-/// storage-only, never animated. The quantization is private; serde carries the
-/// decoded forms (`offset: 0.5`, `color: "#22ccdd"`).
+/// One color stop: a 0..1 offset quantized to 8 bits and an 8-bit **sRGB-encoded** color, so a
+/// hex-authored stop keeps its exact bytes. 5 B per stop; storage-only, never animated. serde
+/// carries the decoded forms (`offset: 0.5`, `color: "#22ccdd"`).
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Stop {
     offset_u8: u8,
@@ -26,10 +24,10 @@ pub struct Stop {
 }
 
 impl Stop {
-    /// Construct a stop. `offset` is a *fraction*, coerced (clamped to 0..=1,
-    /// non-finite read as 0). `color` is a *color*, coerced into 8-bit sRGB as the stop stores
-    /// it: a channel above 1 or below 0, which a color admits, clamps there, as an 8-bit target
-    /// stores a solid brush of it. A file's stop reads the same.
+    /// `offset` is a *fraction*, coerced (clamped to 0..=1, non-finite read as 0). `color` is a
+    /// *color*, coerced into 8-bit sRGB as the stop stores it: a channel above 1 or below 0, which
+    /// a color admits, clamps there, as an 8-bit target stores a solid brush of it. A file's stop
+    /// reads the same.
     ///
     /// # Panics
     ///
@@ -89,16 +87,14 @@ impl<'de> Deserialize<'de> for Stop {
     }
 }
 
-/// Inline gradient-stop sequence of two to eight stops, **held in ascending offset
-/// order**.
+/// Inline gradient-stop sequence of two to eight stops, **held in ascending offset order**.
 ///
-/// The order is an invariant because this value is the gradient's cache identity:
-/// `Eq`/`Hash` run over the raw array, so unsorted duplicates would hash apart yet
-/// bake one LUT row. Hence no `DerefMut`.
+/// The order is an invariant because this value is the gradient's cache identity: `Eq`/`Hash` run
+/// over the raw array, so unsorted duplicates would hash apart yet bake one LUT row. Hence no
+/// `DerefMut`.
 ///
-/// A `u8` count beside a fixed array (not `ArrayVec`'s `u16`) keeps
-/// `Gradient` at 64 B. Slots past `len` hold `Stop::default()` so `Eq` agrees
-/// with the live-stops-only `Hash`.
+/// A `u8` count beside a fixed array (not `ArrayVec`'s `u16`) keeps `Gradient` at 64 B. Slots past
+/// `len` hold `Stop::default()` so `Eq` agrees with the live-stops-only `Hash`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GradientStops {
     len: u8,
@@ -106,8 +102,8 @@ pub struct GradientStops {
 }
 
 impl GradientStops {
-    /// Collect stops into inline storage, sorted on the way in, equal offsets
-    /// keeping written order.
+    /// Collect stops into inline storage, sorted on the way in, equal offsets keeping written
+    /// order.
     ///
     /// # Panics
     ///
@@ -125,10 +121,9 @@ impl GradientStops {
         self.windows(2).all(|w| w[0].offset_u8 <= w[1].offset_u8)
     }
 
-    /// The one place a `GradientStops` is built, so the ascending invariant is
-    /// established here for both [`Self::new`] and `Deserialize`.
-    /// Stable insertion sort: input is nearly ordered and the strict `>` keeps
-    /// equal offsets in written order.
+    /// The one place a `GradientStops` is built, so the ascending invariant is established here
+    /// for both [`Self::new`] and `Deserialize`. Stable insertion sort: input is nearly ordered
+    /// and the strict `>` keeps equal offsets in written order.
     fn sorted(mut values: ArrayVec<[Stop; MAX_STOPS]>) -> Self {
         for idx in 1..values.len() {
             let mut cur = idx;
@@ -190,10 +185,9 @@ impl<'a> IntoIterator for &'a GradientStops {
 }
 
 impl hash::Hash for GradientStops {
-    /// **Color goes in the low half.** `SrgbaU8::to_u32` puts red on top and
-    /// `FxHasher` spreads entropy upward only, so red in the high half never
-    /// reaches the bucket-selecting low bits (200 gradients once collapsed to one
-    /// bucket). Pinned by
+    /// **Color goes in the low half.** `SrgbaU8::to_u32` puts red on top and `FxHasher` spreads
+    /// entropy upward only, so red in the high half never reaches the bucket-selecting low bits
+    /// (200 gradients once collapsed to one bucket). Pinned by
     /// `tests::hash_spreads_across_buckets_for_structured_palettes`.
     #[inline]
     fn hash<H: hash::Hasher>(&self, state: &mut H) {

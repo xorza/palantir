@@ -1,4 +1,6 @@
-//! [`RasterImage`]: pixels on their way into an atlas. In primitives because it is the seam between `text` and `icons` (producers) and `renderer` (consumer); any one of them as home would make the others depend upward.
+//! [`RasterImage`]: pixels on their way into an atlas. In primitives because it is the seam
+//! between `text` and `icons` (producers) and `renderer` (consumer); any one of them as home would
+//! make the others depend upward.
 
 use crate::primitives::paint::content_type::ContentType;
 use glam::{IVec2, UVec2};

@@ -25,13 +25,13 @@ pub struct Border {
 }
 
 impl Border {
-    /// Whether the width is a length and the color a color: [`Self::validate`]'s test.
     #[inline]
     pub(crate) const fn is_valid(&self) -> bool {
         domain::is_length(self.width) & domain::is_color(self.color)
     }
 
-    /// Panics unless the width is a [length](domain::length) and the color a [color](domain::color).
+    /// Panics unless the width is a [length](domain::length) and the color a
+    /// [color](domain::color).
     #[inline]
     #[track_caller]
     pub(crate) const fn validate(&self) {
@@ -39,8 +39,7 @@ impl Border {
         let _ = domain::color(self.color);
     }
 
-    /// Coerce the width to a length, as a curve overshooting below zero leaves it, as
-    /// [`Shadow`](crate::Shadow)'s blur is.
+    /// Coerce the width to a length, as a curve overshooting below zero leaves it.
     const fn coerce(&mut self) {
         self.width = domain::raised_to(self.width, 0.0);
     }
@@ -53,8 +52,8 @@ impl Border {
 
     /// True when this border paints nothing: width within tolerance of zero (negative counts as
     /// zero) or fully transparent color. Animation lerps through `Border::NONE`, so a
-    /// bordered-to-borderless transition settles here. Takes `&self` because `Paint`'s
-    /// `skip_serializing_if` needs `fn(&T) -> bool`.
+    /// bordered-to-borderless transition settles here. Takes `&self` for `Paint`'s
+    /// `skip_serializing_if`.
     #[inline]
     pub const fn is_noop(&self) -> bool {
         is_invisible(self.width) || self.color.is_noop()

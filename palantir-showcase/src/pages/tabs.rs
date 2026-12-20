@@ -1,5 +1,5 @@
-//! The two tab widgets: a page view bound to an index, and the strip on
-//! its own with content of the app's, close buttons and overflow.
+//! The two tab widgets: a page view bound to an index, and the strip on its own with content of
+//! the app's, close buttons and overflow.
 
 use crate::scaffold;
 use crate::scaffold::api;
@@ -20,7 +20,6 @@ const MANY: [&str; 9] = [
     "curves", "levels", "sharpen", "denoise", "rotate", "crop", "vignette", "grain", "export",
 ];
 
-/// The last change the view asked of its pages.
 #[derive(Clone, Copy, Debug)]
 enum Edit {
     Added(&'static str),
@@ -38,7 +37,8 @@ struct State {
     overflowing: usize,
     /// Chips the strip demo has closed, so a close reads as a real removal.
     open: Vec<u64>,
-    /// The frame's chips, rebuilt every frame since labels are interned per frame, into this buffer to keep its capacity.
+    /// The frame's chips, rebuilt every frame since labels are interned per frame, into this
+    /// buffer to keep its capacity.
     items: Vec<TabItem>,
 }
 
@@ -188,7 +188,6 @@ fn strip_demo(ui: &mut Ui, k: Kit, s: &mut State) {
     scaffold::readout(ui, k, "chips", line);
 }
 
-/// The chip of `layer`: its label, and a dot on the even layers in the chip's ink.
 fn layer_chip(ui: &mut Ui, chip: &TabChip, layer: u64) {
     chip.show_label(ui);
     if layer.is_multiple_of(2) {
@@ -226,8 +225,8 @@ mod tests {
 
     use crate::pages::tabs::State;
 
-    /// A move addresses the list before it: "Color" from 0 to 2 passes "Geometry" and lands at
-    /// 1; "Metadata" from 2 to 0 lands first; a close removes its page; the last page stays.
+    /// A move addresses the list before it: "Color" from 0 to 2 passes "Geometry" and lands at 1;
+    /// "Metadata" from 2 to 0 lands first.
     #[test]
     fn the_view_s_edits_apply_to_the_page_list() {
         let mut s = State::default();

@@ -4,20 +4,19 @@
 //! - **A policy is scored, not rerun.** A scenario's arms are the decisions a grid of policies
 //!   ends in, plus the whole repaint and each partition of a few rects; each is timed once, on a
 //!   host told to paint it. Every policy of the grid then looks its arm up, so one run scores all
-//!   of them, and the best arm can be one no policy reaches. Refused: rebuilding per knob value, a
-//!   fat link and a run each.
-//! - **Arms take turns.** A cost is read against the other arms of its scenario, so a drift
-//!   between two arms reads as a difference between them: every second round runs them backward,
-//!   the ABBA order `palantir-showcase/benches/AGENTS.md` asks of two builds. Refused: a criterion
-//!   case per arm, one run after another; WebRender keeps a command of its own too,
+//!   of them. Refused: rebuilding per knob value, a fat link and a run each.
+//! - **Arms take turns.** A cost is read against the other arms of its scenario, so every second
+//!   round runs them backward, the ABBA order `palantir-showcase/benches/AGENTS.md` asks of two
+//!   builds. Refused: a criterion case per arm, one run after another; WebRender keeps a command
+//!   of its own too,
 //!   [`wrench bench`](https://searchfox.org/firefox-main/source/gfx/wr/wrench/src/bench.rs).
 //! - **Regret is the score.** It is an arm's cost past the scenario's best, the median of the gaps
 //!   of its rounds, as a GPU's clock moves arms alike between rounds and only a paired gap cancels
 //!   it. A policy reads as its worst regret first, as a frame is judged by its worst case, then as
-//!   its mean per frame, and as a percent of each best frame, which compares across hosts.
+//!   its mean per frame and as a percent of each best frame, which compares across hosts.
 //! - **Scenarios weigh what happens.** A made scenario counts as one frame, and a scripted session
-//!   over the screen adds its frequent frames by count, so a mean reflects use and the catalog
-//!   keeps the rare frames a mean would hide.
+//!   adds its frequent frames by count, so a mean reflects use and the catalog keeps the rare
+//!   frames a mean would hide.
 //! - **Measured on a still screen, through the real frame.** The host keeps its own record, build
 //!   and submit, and the decision replaces only the frame's plan
 //!   (`WindowFrames::force_next_frame`), so an arm's own cost is all that differs. Refused: widgets
@@ -57,7 +56,6 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 use std::time::Instant;
 
-/// `stage`'s scenarios among `all` that `filter` selects.
 fn selected<'a>(stage: Stage, all: &'a [Scenario], filter: Option<&str>) -> Vec<&'a Scenario> {
     all.iter()
         .filter(|scenario| stage.runs(scenario.scope))
@@ -67,7 +65,6 @@ fn selected<'a>(stage: Stage, all: &'a [Scenario], filter: Option<&str>) -> Vec<
         .collect()
 }
 
-/// Print each case and how many arms it has.
 fn list<S: Scene>(
     out: &mut impl Write,
     filter: Option<&str>,

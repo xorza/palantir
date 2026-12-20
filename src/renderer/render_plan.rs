@@ -7,7 +7,9 @@ use crate::primitives::paint::color::RgbaF32;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct RenderPlan {
     pub(crate) clear: RgbaF32,
-    /// Whole surface or a damage region. `Partial` loads the backbuffer and paints inside the rects after a clear-colored pre-fill per scissor; coverage rides along for the present-path promote decision (`ui::window_frames::present::promote_share`).
+    /// Whole surface or a damage region. `Partial` loads the backbuffer and paints inside the rects
+    /// after a clear-colored pre-fill per scissor; coverage rides along for the present-path
+    /// promote decision (`ui::window_frames::present::promote_share`).
     pub(crate) damage: Damage,
 }
 

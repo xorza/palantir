@@ -15,10 +15,11 @@ pub(crate) struct RgbaF16(F16x4);
 impl RgbaF16 {
     pub(crate) const TRANSPARENT: Self = Self(F16x4::ZERO);
 
-    /// Opaque white: the identity of the channel-wise multiply a color lane applies to a ramp sample.
+    /// Opaque white: the identity of the channel-wise multiply a color lane applies to a ramp
+    /// sample.
     pub(crate) const WHITE: Self = Self(F16x4::ONE);
 
-    /// Linear channels and a straight alpha packed to f16 lanes; the peer of [`RgbaF32::new`].
+    /// Linear channels and a straight alpha packed to f16 lanes.
     ///
     /// The one place a color is lowered, so the one clamp: a tween that overshoots (`OutBack`, a
     /// bouncy spring) may carry alpha past `0..=1` or a channel below zero, which the blend would
@@ -37,27 +38,28 @@ impl RgbaF16 {
         ]))
     }
 
-    /// Scale the alpha lane by `by`, leaving the color lanes alone (storage is straight-alpha, so no premultiply). `by == 1.0` is the common case, so callers skip this.
+    /// Scale the alpha lane by `by`, leaving the color lanes alone (storage is straight-alpha, so
+    /// no premultiply).
     #[inline]
     pub(crate) fn faded(self, by: f32) -> Self {
         let [r, g, b, a] = self.0.lanes();
         Self::new(r, g, b, a * by)
     }
 
-    /// True when alpha is at most `EPS`, via [`F16x4::lane_is_noop`]'s bit-trick (no f16→f32 conversion).
     #[inline]
     pub(crate) const fn is_noop(self) -> bool {
-        // A NaN in any lane, not just alpha, reaches the shader as garbage; covering all four costs one masked add.
+        // A NaN in any lane, not just alpha, reaches the shader as garbage; covering all four
+        // costs one masked add.
         self.0.lane_is_noop(3) || self.0.has_nan()
     }
 
-    /// True when alpha is within `EPS` of 1.0 (the mirror of `is_noop`, same bit-trick). On this tier alone: occlusion pruning asks, in the composer, which sees lowered color.
+    /// True when alpha is within `EPS` of 1.0 (the mirror of `is_noop`). On this tier alone:
+    /// occlusion pruning asks, in the composer, which sees lowered color.
     #[inline]
     pub(crate) const fn is_opaque(self) -> bool {
         self.0.lane_is_opaque(3)
     }
 
-    /// The 8 storage bytes as one `u64`, for the record store's solid-fill payload slot.
     #[inline]
     pub(crate) const fn as_u64(self) -> u64 {
         self.0.as_u64()
@@ -71,7 +73,6 @@ fn at_least_zero(v: f32) -> f32 {
 }
 
 impl From<RgbaF16> for RgbaF32 {
-    /// All four lanes unpacked to f32 at once; every f16 is an f32.
     #[inline]
     fn from(c: RgbaF16) -> Self {
         let [r, g, b, a] = c.0.lanes();

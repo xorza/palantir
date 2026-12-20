@@ -13,10 +13,8 @@ pub(crate) enum Lane {
 }
 
 impl Lane {
-    /// The lanes: quads, text and each tier.
     pub(crate) const COUNT: usize = 2 + PaintTier::COUNT;
 
-    /// The lane's index below [`Self::COUNT`].
     pub(crate) const fn idx(self) -> usize {
         match self {
             Self::Quad => 0,

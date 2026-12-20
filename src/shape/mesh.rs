@@ -28,7 +28,7 @@ impl<'a> MeshShape<'a> {
         }
     }
 
-    /// Lay out in `rect`, in owner-relative coords, instead of the owner's arranged rect.
+    /// Lays out in `rect`, owner-relative, instead of the owner's arranged rect.
     ///
     /// # Panics
     ///
@@ -40,7 +40,7 @@ impl<'a> MeshShape<'a> {
         self
     }
 
-    /// Fit the vertices into the rect by `fit`; [`Fit::Natural`], as given, by default.
+    /// Fits the vertices into the rect by `fit`; [`Fit::Natural`], as given, by default.
     pub const fn fit(mut self, fit: Fit) -> Self {
         self.placement.fit = fit;
         self

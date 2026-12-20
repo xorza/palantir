@@ -12,7 +12,8 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use glam::{UVec2, Vec2};
 
-/// Tab stop rows: a focusable node that kept its stop and is neither disabled nor hidden, in record order with its root and index; plus one root row per tree root, the popup's included.
+/// Tab stop rows: a focusable node that kept its stop and is neither disabled nor hidden, in
+/// record order with its root and index; plus one root row per tree root, the popup's included.
 #[test]
 fn tab_stops_are_live_focusable_stops_in_record_order() {
     use crate::cascade::rows::tab_stop_row::TabStopRow;
@@ -48,7 +49,8 @@ fn tab_stops_are_live_focusable_stops_in_record_order() {
         });
     });
 
-    // The frame records under the host's own `Main` root, so root ids are read back: one root per tree in record order, stops naming their own.
+    // The frame records under the host's own `Main` root, so root ids are read back: one root per
+    // tree in record order, stops naming their own.
     let cascade = h.ui().cascade();
     let layers: Vec<Layer> = cascade.roots.iter().map(|row| row.plane.layer).collect();
     assert_eq!(layers, [Layer::Main, Layer::Popup]);
@@ -122,7 +124,8 @@ fn hits_track_only_sensing_or_focusable_rows_in_paint_order() {
         });
     });
 
-    // `hits` is interactive rows only, in paint order, with its own geometry. The disabled row is in it: disabling removes what a widget may do, not that the pointer rests on it.
+    // `hits` is interactive rows only, in paint order, with its own geometry. The disabled row is
+    // in it: disabling removes what a widget may do, not that the pointer rests on it.
     assert_eq!(
         h.ui()
             .cascade()
@@ -133,7 +136,8 @@ fn hits_track_only_sensing_or_focusable_rows_in_paint_order() {
         [hover, focus, disabled, popup_scroll],
     );
     let pos = Vec2::splat(50.0);
-    // Painted last of the four in `Main`, the disabled one takes the hover and press, keeps its declared sense and answers neither.
+    // Painted last of the four in `Main`, the disabled one takes the hover and press, keeps its
+    // declared sense and answers neither.
     assert_eq!(
         h.ui().cascade().hit_test(pos, Sense::hovers),
         Some(disabled)
@@ -142,7 +146,8 @@ fn hits_track_only_sensing_or_focusable_rows_in_paint_order() {
         h.ui().cascade().hit_test(pos, Sense::clicks),
         Some(disabled)
     );
-    // The row says what its id does not, and the filter picks it: a scroll passes the disabled row to the popup's. A filter nothing passes, or a point over no row, finds none.
+    // The row says what its id does not, and the filter picks it: a scroll passes the disabled row
+    // to the popup's. A filter nothing passes, or a point over no row, finds none.
     let row = |pos, filter: fn(Sense) -> bool| h.ui().cascade().hit_row(pos, filter).copied();
     let clicked = row(pos, Sense::clicks).unwrap();
     assert_eq!(clicked.widget_id, disabled);
@@ -152,7 +157,8 @@ fn hits_track_only_sensing_or_focusable_rows_in_paint_order() {
     assert!(!scrolled.disabled);
     assert_eq!(row(pos, |_| false), None);
     assert_eq!(row(Vec2::splat(500.0), |_| true), None);
-    // One walk must agree with the two separate filters (the press path resolves both from one scan). `focus` is empty: the press stopped at the disabled row.
+    // One walk must agree with the two separate filters (the press path resolves both from one
+    // scan). `focus` is empty: the press stopped at the disabled row.
     let press = h.ui().cascade().hit_test_press(pos);
     assert_eq!(press.click, Some(disabled));
     assert_eq!(
@@ -175,7 +181,9 @@ fn hits_track_only_sensing_or_focusable_rows_in_paint_order() {
     );
 }
 
-/// The interactive table is self-sufficient: every `HitRow` carries the same `rect` as the node's `EntryRow`, so the hit scan never reaches into `entries`; disagreement would use stale geometry.
+/// The interactive table is self-sufficient: every `HitRow` carries the same `rect` as the node's
+/// `EntryRow`, so the hit scan never reaches into `entries`; disagreement would use stale
+/// geometry.
 #[test]
 fn hit_rows_carry_the_entry_rect() {
     let mut h = Harness::mono(UVec2::splat(300));

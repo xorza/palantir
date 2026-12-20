@@ -23,7 +23,10 @@ use crate::text::family_keys::FamilyKey;
 use crate::text::font_slant::FontSlant;
 use crate::text::font_weight::FontWeight;
 
-/// Every field of every record moves the hash, or is listed as deliberately excluded and must not. The compiler catches only new fields, not one bound and never hashed. Exclusions: `bbox` is derived, spans are frame-local, a polyline's geometry and `Mesh` fold bulk inputs into `content_hash`.
+/// Every field of every record moves the hash, or is listed as deliberately excluded and must not.
+/// The compiler catches only new fields, not one bound and never hashed. Exclusions: `bbox` is
+/// derived, spans are frame-local, a polyline's geometry and `Mesh` fold bulk inputs into
+/// `content_hash`.
 #[test]
 fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
     #[track_caller]
@@ -801,7 +804,8 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
             ImageDownsample::Single,
         ),
     );
-    // Both tap modes share the field's bit range in the hash byte; folding them would let one reuse the other's pixels.
+    // Both tap modes share the field's bit range in the hash byte; folding them would let one
+    // reuse the other's pixels.
     moves(
         "ImagePaint.downsample=Mean",
         &base,

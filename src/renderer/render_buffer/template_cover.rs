@@ -15,6 +15,5 @@ pub(crate) enum TemplateCover {
 }
 
 impl TemplateCover {
-    /// Every cover, in discriminant order.
     pub(crate) const ALL: [Self; 2] = [Self::Whole, Self::Rim];
 }

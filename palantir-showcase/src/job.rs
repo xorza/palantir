@@ -41,7 +41,6 @@ impl Job {
         }
     }
 
-    /// The steps the worker finished.
     pub(crate) fn done(&self) -> u16 {
         self.done.load(Ordering::Acquire)
     }
@@ -73,7 +72,6 @@ mod tests {
 
     use crate::job::Job;
 
-    /// The worker counts every step, and the job reads done once the last step lands.
     #[test]
     fn the_worker_counts_every_step() {
         let h = Harness::builder(UVec2::new(16, 16)).mono().build();

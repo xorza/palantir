@@ -44,7 +44,6 @@ use crate::window::window_token::WindowToken;
 
 const WINDOW: WindowToken = WindowToken(0);
 const SIZE: UVec2 = UVec2::new(320, 200);
-/// The wait tick the remotes here check at, short so a test that outlasts one stays fast.
 const TICK: Duration = Duration::from_millis(5);
 
 /// One button that counts its clicks, a pad that sums the gestures it takes, a chord it
@@ -629,7 +628,6 @@ fn a_settle_that_outlasts_its_wait_says_why() {
     thread.join().unwrap();
 }
 
-/// What the pad took, read the one way on either host.
 fn gestures_of(window: &mut impl AgentWindow<Counter>) -> Gestures {
     window.read(|app, _| app.gestures.clone()).unwrap()
 }

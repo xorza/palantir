@@ -28,7 +28,10 @@ enum Side {
     Inner,
 }
 
-/// Every `Configure` setter that writes the node lands on exactly one wrapper, with its exact value: sizing, placement and interaction on the outer box the caller sees; padding, clip and panel knobs on the inner viewport, where the children are. Each row's expectation is the bare split with only that field changed, so a field routed to both sides, the wrong side, or neither fails.
+/// Every `Configure` setter that writes the node lands on exactly one wrapper with its exact
+/// value: sizing, placement and interaction on the outer box the caller sees; padding, clip and
+/// panel knobs on the inner viewport. Each row's expectation is the bare split with only that
+/// field changed, so a field routed to both sides, the wrong side, or neither fails.
 #[test]
 fn split_routes_every_setter_to_one_wrapper() {
     type Row = (

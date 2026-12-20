@@ -13,11 +13,11 @@ use palantir::{
 use crate::scaffold::tokens::M;
 use crate::scaffold::tokens::Tokens;
 
-/// The rail's width: room for a preference row's name beside its [`Segmented`] track, as the
-/// longest name, "Transparency", takes 78 px at the caption size. The track takes the rest,
-/// 312 − 3 × [`INSET`] − 78 − [`NAME_GAP`] = 190 px: three segments of 62 px inside its
-/// 2 px padding, which leave the widest choice, the Theme row's "Light" at 32 px after its
-/// 14.4 px icon and the 4 px gap, 5.8 px each side.
+/// The rail's width: room for a preference row's name beside its [`Segmented`] track. The longest
+/// name, "Transparency", takes 78 px at the caption size; the track takes the rest,
+/// 312 − 3 × [`INSET`] − 78 − [`NAME_GAP`] = 190 px: three segments of 62 px inside 2 px padding,
+/// leaving 5.8 px each side of the Theme row's "Light" (32 px, after its 14.4 px icon and 4 px
+/// gap).
 pub(crate) const WIDTH: f32 = 312.0;
 /// The inset of the rail's blocks from its edges, and of an item's text from its pill.
 pub(crate) const INSET: f32 = M.space.md;
@@ -78,9 +78,8 @@ pub(crate) fn brand(ui: &mut Ui, t: Tokens, title: &'static str, subtitle: &'sta
         });
 }
 
-/// The scrolling list of items under `id`, an arrow group so one Tab lands in it, to show with
-/// the items as its body. Its right padding is the gutter the overlay scrollbar paints in,
-/// outside the pills.
+/// The scrolling list of items under `id`, an arrow group so one Tab lands in it. Its right
+/// padding is the gutter the overlay scrollbar paints in, outside the pills.
 pub(crate) fn list(id: WidgetId) -> Scroll<'static> {
     Scroll::vertical()
         .id(id)
@@ -137,9 +136,9 @@ impl Nav {
     }
 }
 
-/// The tour's five preferences, each a grid row of its name beside a [`Segmented`] track: the
-/// scheme, motion, transparency, power and frame rate. The names' column hugs the longest, so the tracks share
-/// both edges. A press sets one for every window. Here alone, apart from the pages, so no demo
+/// The tour's five preferences (scheme, motion, transparency, power, frame rate), each a grid row
+/// of its name beside a [`Segmented`] track. The names' column hugs the longest, so the tracks
+/// share both edges. A press sets one for every window. Kept apart from the pages, so no demo
 /// reads as one of them.
 pub(crate) fn preferences(ui: &mut Ui, t: Tokens) {
     Grid::new()
@@ -263,9 +262,8 @@ const NAME_GAP: f32 = M.space.sm;
 /// A segment's height, inside the track's padding.
 const SEGMENT: f32 = 20.0;
 
-/// One preference's row on the rail's track: its grid row and label, the three choices with the
-/// text of each and an icon before it where the row has them, the one held now, and the tooltip
-/// on the first, which follows the system.
+/// One preference's row: its label, three choices with their text and optional icons, the one
+/// held now, and the tooltip on the first, which follows the system.
 #[derive(Clone, Copy, Debug)]
 struct PreferenceRow<T> {
     row: u16,
@@ -297,10 +295,10 @@ impl Segmented {
         Self { style, t }
     }
 
-    /// `spec`'s row: its label beside a segment per choice, its current one checked; the choice
-    /// picked this frame, else the current one. The track is a radio group, so one Tab lands in
-    /// it and an arrow picks (WAI-ARIA APG, Radio Group). The first segment follows the system,
-    /// and its tooltip says what that shows now, as the segment alone cannot.
+    /// `spec`'s row: its label beside a segment per choice, its current one checked. Returns the
+    /// choice picked this frame, else the current one. The track is a radio group, so one Tab lands
+    /// in it and an arrow picks (WAI-ARIA APG, Radio Group). The first segment follows the system,
+    /// and its tooltip says what that shows now.
     fn row<T: Copy + PartialEq>(&self, ui: &mut Ui, spec: PreferenceRow<T>) -> T {
         let PreferenceRow {
             row,
@@ -383,19 +381,16 @@ impl SchemeIcons {
     }
 }
 
-/// A screen on a stand.
 const MONITOR_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
 <rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="#fff" stroke-width="2"/>
 <path d="M8 20h8M12 16v4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
 </svg>"##;
 
-/// A disc with eight rays.
 const SUN_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
 <circle cx="12" cy="12" r="4" fill="none" stroke="#fff" stroke-width="2"/>
 <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
 </svg>"##;
 
-/// A crescent.
 const MOON_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
 <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
 </svg>"##;

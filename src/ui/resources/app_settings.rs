@@ -11,33 +11,28 @@ use std::time::Duration;
 
 /// Settings every window of a host shares, held once in
 /// [`UiResources`](crate::ui::resources::UiResources), and whether any moved since the host last
-/// asked: windows that did not record are asleep, so a write raises the signal and the host's
-/// [`Self::take_change`] repaints them all. Writing the held value is not a change, so a
-/// per-frame assign repaints nothing. Each setter returns whether its value moved, so the
-/// writing window asks for its own frame on every host, a winit one or a headless one. Refused: a signal per setting, which the host must take
-/// one by one and OR, and a new setting's could be missed.
+/// asked: a write raises the signal and the host's [`Self::take_change`] repaints the windows
+/// that did not record. Writing the held value is not a change, so a per-frame assign repaints
+/// nothing. Each setter returns whether its value moved, so the writing window asks for its own
+/// frame on every host. Refused: a signal per setting, which the host must take one by one and
+/// OR, and a new setting's could be missed.
 #[derive(Debug)]
 pub(crate) struct AppSettings {
-    /// The debug overlays every window paints.
     debug_overlay: Cell<DebugOverlayConfig>,
     /// The one scale every window's `Display` is minted from; app-global because per-monitor
-    /// scale is already `Display::system_scale`, leaving a preference windows should not disagree
-    /// about.
+    /// scale is already `Display::system_scale`.
     user_scale: Cell<UserScale>,
-    /// The person's picks over the system's answers; a pick in one window turns every window.
     preferences: Cell<UiPreferences>,
-    /// The scheme the system reports, which the winit host writes; `None` where nothing reports
-    /// one.
+    /// The scheme the system reports, which the winit host writes.
     system_color_scheme: Cell<Option<ColorScheme>>,
-    /// Whether the system asks for less transparency and motion and its power-saver mode is on,
-    /// as every host reports them; full where nothing reports one.
+    /// Whether the system asks for less transparency and motion and its power-saver mode is on;
+    /// full where nothing reports one.
     system_reductions: Cell<Reductions>,
-    /// How soon a second press on the same target makes a double click: the platform's, where
-    /// the winit host reads one, else [`DOUBLE_CLICK_INTERVAL`]. Its change shows nothing, and
-    /// repaints the windows only as every setting's does.
+    /// How soon a second press on the same target makes a double click: the platform's, where the
+    /// winit host reads one, else [`DOUBLE_CLICK_INTERVAL`].
     double_click_interval: Cell<Duration>,
-    /// Whether axis-aligned paint edges snap to physical pixels in every window: the host's,
-    /// which its builder sets.
+    /// Whether axis-aligned paint edges snap to physical pixels in every window; the host's
+    /// builder sets it.
     pixel_snap: Cell<bool>,
     changed: Cell<bool>,
 }
@@ -57,22 +52,19 @@ impl Default for AppSettings {
     }
 }
 
-/// The person's preferences resolved against the system's report, as [`AppSettings::resolve`]
-/// hands them over.
+/// The person's preferences resolved against the system's report, by [`AppSettings::resolve`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ResolvedPreferences {
-    /// The scheme every window shows, or [`ColorScheme::FALLBACK`] where nothing reports one.
     pub(crate) scheme: ColorScheme,
     /// Reduced power also reduces transparency where its preference follows the system, as
-    /// Windows' Energy saver turns transparency effects off; a pick by hand wins.
+    /// Windows' Energy saver does; a pick by hand wins.
     pub(crate) reductions: Reductions,
     /// Whether value transitions run whole or snap: reduced with motion, and under reduced power
-    /// where the motion preference follows the system, so a state change costs one frame; a pick
-    /// of full motion by hand wins. Paint loops follow motion alone, and run on at the reduced
-    /// frame rate.
+    /// where the motion preference follows the system; a pick of full motion by hand wins. Paint
+    /// loops follow motion alone, and run on at the reduced frame rate.
     pub(crate) transitions: Reduction,
-    /// Whether every window starts a frame at most at 30 Hz: the frame-rate preference resolved
-    /// against the power use, so `System` caps it under reduced power and a pick by hand wins.
+    /// Whether every window starts a frame at most at 30 Hz: `System` caps it under reduced power
+    /// and a pick by hand wins.
     pub(crate) frame_rate: Reduction,
 }
 
@@ -131,9 +123,8 @@ impl AppSettings {
         self.write(&self.system_reductions, reductions)
     }
 
-    /// The preferences every window runs under now, each resolved against the system's report,
-    /// the one place they are resolved. A frame fixes them at its start
-    /// (`FrameRuntime::preferences`), so it never mixes two.
+    /// The preferences every window runs under now, each resolved against the system's report, the
+    /// one place they are resolved. A frame fixes them at its start (`FrameRuntime::preferences`).
     pub(crate) const fn resolve(&self) -> ResolvedPreferences {
         let preferences = self.preferences();
         let system = self.system_reductions();
@@ -166,14 +157,12 @@ impl AppSettings {
         self.write(&self.double_click_interval, interval)
     }
 
-    /// Whether a setting moved since the last ask, which lowers the signal.
     #[cfg(any(test, feature = "winit"))]
     pub(crate) const fn take_change(&self) -> bool {
         self.changed.replace(false)
     }
 
-    /// Hold `value`; returns whether it moved, so the window that wrote it asks for a frame, as
-    /// [`Self::take_change`] asks the host for every other window.
+    /// Hold `value`; returns whether it moved, so the writing window asks for its own frame.
     fn write<T: Copy + PartialEq>(&self, setting: &Cell<T>, value: T) -> bool {
         let moved = setting.replace(value) != value;
         if moved {
@@ -193,8 +182,8 @@ mod tests {
     use crate::ui::resources::app_settings::AppSettings;
     use crate::ui::ui_preferences::UiPreferences;
 
-    /// A real move of any setting raises the one signal, which an ask lowers, and the write
-    /// returns it moved; writing the held value raises nothing and returns no move.
+    /// A real move of any setting raises the one signal, which an ask lowers; writing the held
+    /// value raises nothing.
     #[test]
     fn a_move_of_any_setting_signals_once_and_a_repeat_not_at_all() {
         let settings = AppSettings::default();
@@ -305,10 +294,9 @@ mod tests {
 
     /// Reduced power reduces transparency and the frame rate, and snaps transitions, where their
     /// preference follows the system, whichever side reduced the power; a pick by hand of any wins,
-    /// full power leaves motion and transparency to the system, and paint motion never follows
-    /// power. Each row: the system's power, the power, motion, transparency and frame-rate picks,
-    /// then the transitions, motion, transparency and frame rate that run, the system asking for
-    /// neither motion nor transparency.
+    /// and paint motion never follows power. Each row: the system's power, the power, motion,
+    /// transparency and frame-rate picks, then the transitions, motion, transparency and frame rate
+    /// that run, the system asking for neither motion nor transparency.
     #[test]
     fn reduced_power_reduces_what_follows_the_system() {
         use Preference::{Fixed, System};

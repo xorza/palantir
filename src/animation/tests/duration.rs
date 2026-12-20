@@ -18,7 +18,8 @@ use crate::widgets::block::Block;
 use glam::Vec2;
 use std::time::Duration;
 
-/// A zero-second `Duration` spec behaves like `SNAP` through `Ui::animate`: it snaps, drops any in-flight row.
+/// A zero-second `Duration` spec behaves like `SNAP` through `Ui::animate`: it snaps and drops any
+/// in-flight row.
 #[test]
 fn instant_duration_is_noop_and_drops_row() {
     let instant = AnimationSpec::duration(Duration::ZERO, Easing::Linear);

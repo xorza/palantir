@@ -31,8 +31,7 @@ fn compose_with_no_clip_emits_one_unscissored_group() {
     assert_eq!(quad_runs(&buf), [(Span::new(0, 2), None)]);
 }
 
-/// Finishing a session lists the trailing group's runs, its quads then its text batch, which its
-/// rows wait on until then.
+/// Finishing a session lists the trailing group's runs, quads then text batch.
 #[test]
 fn finishing_a_session_emits_the_trailing_group_and_batch() {
     let mut rig = ComposeRig::new(params(1.0, UVec2::new(200, 200)));
@@ -46,7 +45,6 @@ fn finishing_a_session_emits_the_trailing_group_and_batch() {
         draw(&mut recorded, Rect::new(0.0, 0.0, 10.0, 10.0));
         text(&mut recorded, Rect::new(0.0, 20.0, 10.0, 10.0));
         recorded.replay(&mut session);
-        // Rows are buffered; only the runs that schedule them are pending.
         assert_eq!(session.out.quads.len(), 1);
         assert_eq!(session.out.texts.len(), 1);
         assert!(session.out.runs.is_empty());
@@ -80,9 +78,9 @@ fn finishing_a_session_emits_the_trailing_group_and_batch() {
 }
 
 /// A clip closes no group, and costs a scissor only where it cuts a quad: under (50, 50, 100 ×
-/// 100), the quad at (140, 140) crosses its corner and draws under it, and so does the one inside
-/// it, as one scissor draws them anyway; the quads outside the clip, before and after it, join
-/// one run under none, the last moving back past the clipped ones it does not overlap.
+/// 100), the quad at (140, 140) crosses its corner and the one inside it draws under it too, as
+/// one scissor draws them anyway; the quads outside, before and after, join one run under none,
+/// the last moving back past the clipped ones it does not overlap.
 #[test]
 fn a_clip_scissors_the_quads_it_cuts() {
     let buf = run(
@@ -115,13 +113,12 @@ fn a_clip_scissors_the_quads_it_cuts() {
     );
 }
 
-/// A tier draw joins its open run while that run's scissor cuts it as its own clip does: under
-/// (50, 50, 100 × 100) the image across the clip's corner opens a run under it, the one inside it
-/// joins, as the clip holds it, and the one past the clip, which the clip would cut away, opens a
-/// run under none; one across the corner again, under the clip pushed again, opens a third. Each
-/// run's bounds are the images' union in the group, (60, 10)..(220, 150), cut to its scissor:
-/// wider than its own draws, which costs a damage walk a skip, never a pixel. The group lists its
-/// two closed runs, then its open one.
+/// A tier draw joins its open run while that run's scissor cuts it as its own clip does. Under
+/// (50, 50, 100 × 100) the image across the clip's corner opens a run under it, the one inside
+/// joins, the one past the clip opens a run under none, and one across the corner again, under
+/// the clip pushed again, opens a third. Each run's bounds are the images' union in the group,
+/// (60, 10)..(220, 150), cut to its scissor: wider than its own draws, which costs a damage walk
+/// a skip, never a pixel. The group lists its two closed runs, then its open one.
 #[test]
 fn a_tier_draw_joins_its_open_run_while_its_scissor_cuts_it_as_its_clip_does() {
     let clip_rect = URect::new(50, 50, 100, 100);
@@ -195,7 +192,9 @@ fn compose_intersects_nested_clips() {
     );
 }
 
-/// Every draw kind culls against the active clip alike: wholly outside is dropped, any overlap kept. Under a 100 px clip each kind draws one rect inside, one at (200, 200), and one straddling the corner, so two rows survive.
+/// Every draw kind culls against the active clip alike: wholly outside is dropped, any overlap
+/// kept. Under a 100 px clip each kind draws one rect inside, one at (200, 200), and one straddling
+/// the corner, so two rows survive.
 #[test]
 fn cull_drops_only_draws_wholly_outside_the_active_clip() {
     #[derive(Debug)]
@@ -249,7 +248,8 @@ fn cull_without_active_clip_keeps_nonzero_viewport_bounds() {
 
 #[test]
 fn cull_handles_culled_text_then_quad_split() {
-    // A culled text run must not flag `last_was_text`, or the next quad forces a spurious group flush: [text-out, rect-in, rect-in] share one group.
+    // A culled text run must not flag `last_was_text`, or the next quad forces a spurious group
+    // flush: [text-out, rect-in, rect-in] share one group.
     let buf = run(
         |b, _arena| {
             clip(b, Rect::new(0.0, 0.0, 100.0, 100.0));
@@ -283,16 +283,13 @@ fn compose_skips_groups_with_no_quads() {
 }
 
 /// A rounded clip rides on each draw under it that reaches its edge as a one-entry chain, scaled
-/// by DPR; a nested `Rect` clip inherits the chain, which still cuts what it holds. Both draws
-/// cross the rounded clip's left edge at x = 10.
+/// by DPR; a nested `Rect` clip inherits the chain. Both draws cross the left edge at x = 10.
 #[test]
 fn push_clip_rounded_lands_radius_on_group_and_inherits_through_rect() {
     let buf = run(
         |b, _arena| {
             clip_rounded(b, Rect::new(10.0, 20.0, 100.0, 80.0), Corners::all(8.0));
-            // Tier 1: direct draw under the rounded clip.
             draw(b, Rect::new(5.0, 30.0, 40.0, 40.0));
-            // Tier 2: a nested plain rect clip must still inherit the rounded info.
             clip(b, Rect::new(5.0, 25.0, 40.0, 30.0));
             draw(b, Rect::new(5.0, 30.0, 10.0, 10.0));
             b.pop_clip();
@@ -325,12 +322,12 @@ fn push_clip_rounded_lands_radius_on_group_and_inherits_through_rect() {
     assert_eq!(inner, Some(URect::new(20, 50, 70, 60)));
 }
 
-/// Nested rounded clips stack where neither holds the next, outer→inner; an ancestor that holds the
-/// inner clip's reach leaves the chain. DPR 1: outer (10,10,200,200) r8 and inner
-/// (20,20,100,100) r4: the inner's rect grown by 0.5 reaches (19.5, 19.5), whose distance to the
-/// outer's arc about (18, 18) is `√(1.5² + 1.5²) − 8 ≈ −5.88`, past the 0.52 the outer needs to
-/// cover it whole, so the inner's chain is the inner alone; a nested rect clip inherits it. A third
-/// clip (5, 20, 100, 100) r4 crosses the outer's left edge, so it keeps the outer: depth 2.
+/// Nested rounded clips stack where neither holds the next, outer→inner. DPR 1: outer
+/// (10,10,200,200) r8 and inner (20,20,100,100) r4: the inner's rect grown by 0.5 reaches
+/// (19.5, 19.5), whose distance to the outer's arc about (18, 18) is `√(1.5² + 1.5²) − 8 ≈ −5.88`,
+/// past the 0.52 the outer needs to cover it whole, so the inner's chain is the inner alone; a
+/// nested rect clip inherits it. A third clip (5, 20, 100, 100) r4 crosses the outer's left edge,
+/// so it keeps the outer: depth 2.
 #[test]
 fn push_clip_rounded_nested_builds_outer_inner_chain() {
     let buf = run(
@@ -372,7 +369,6 @@ fn push_clip_rounded_nested_builds_outer_inner_chain() {
     assert_eq!(nested[0].mask_rect, Rect::new(20.0, 20.0, 100.0, 100.0));
     assert_eq!(nested[0].corners.top_left(), 4.0);
 
-    // Rect clip under both: inherits the inner's chain verbatim.
     assert_eq!(
         buf.quads.instance()[2].header.clip,
         buf.quads.instance()[1].header.clip,
@@ -438,7 +434,6 @@ fn rounded_clip_chain_accepts_depth_255() {
     let buf = run(
         |buffer, _payloads| {
             push_distinct_rounded_clips(buffer, 255);
-            // Across every clip's left edge, so it takes the whole chain.
             draw(buffer, Rect::new(-5.0, 100.0, 20.0, 20.0));
         },
         &params(1.0, UVec2::new(400, 400)),
@@ -457,7 +452,8 @@ fn rounded_clip_chain_rejects_depth_256() {
     );
 }
 
-/// Re-pushing the innermost rounded clip verbatim adds no chain depth and is a full no-op: no batch split, no group flush.
+/// Re-pushing the innermost rounded clip verbatim adds no chain depth: no batch split, no group
+/// flush.
 #[test]
 fn push_clip_rounded_redundant_identical_push_adds_no_depth() {
     let buf = run(
@@ -489,7 +485,8 @@ fn push_clip_rounded_redundant_identical_push_adds_no_depth() {
     assert_eq!(buf.rounded_clips.len(), 1, "the pool holds the one clip");
 }
 
-/// Regression: when a rounded clip partly leaves the viewport the scissor clamps, but the mask SDF must keep the rect's true edges, or corners slide inward.
+/// Regression: when a rounded clip partly leaves the viewport the scissor clamps, but the mask
+/// SDF must keep the rect's true edges, or corners slide inward.
 #[test]
 fn push_clip_rounded_mask_rect_is_unclamped_to_viewport() {
     let buf = run(
@@ -500,13 +497,13 @@ fn push_clip_rounded_mask_rect_is_unclamped_to_viewport() {
         },
         &params(1.0, UVec2::new(120, 60)),
     );
-    // Every pixel on screen lies far inside the clip, so the draw takes no chain; the pool holds it.
+    // Every pixel on screen lies far inside the clip, so the draw takes no chain; the pool holds
+    // it.
     assert_eq!(buf.quads.instance()[0].header.clip, ClipChain::NONE);
     let r = buf.rounded_clips[0];
     // Mask rect keeps the off-screen origin (-50,-20) and full size (200,100).
     assert_eq!(r.mask_rect.min, Vec2::new(-50.0, -20.0));
     assert_eq!(r.mask_rect.size, Size::new(200.0, 100.0));
-    // Scissor clamps to the viewport.
     assert_eq!(
         quad_runs(&buf),
         [(Span::new(0, 1), Some(URect::new(0, 0, 120, 60)))]
@@ -533,10 +530,10 @@ fn push_clip_rect_emits_no_rounded_data() {
 }
 
 /// Every draw that reaches a rounded clip's edge names the chain in force, a quad, a text run, a
-/// mesh, an image and a curve alike, and one past the clip names none: each crosses the clip's
-/// left edge at x = 0, so its first pixel center, 0.5, lies within the edge band, and takes a
-/// depth-1 chain at the pool's start, `ClipChain::new(Span::new(0, 1))`. A draw that names one
-/// marks the frame as one whose draws name rounded clips.
+/// mesh, an image and a curve alike, and one past the clip names none: each crosses the left edge
+/// at x = 0, so its first pixel center, 0.5, lies within the edge band, and takes a depth-1 chain
+/// at the pool's start, `ClipChain::new(Span::new(0, 1))`. A draw that names one marks the frame
+/// as one whose draws name rounded clips.
 #[test]
 fn every_draw_names_the_chain_in_force() {
     let buf = run(

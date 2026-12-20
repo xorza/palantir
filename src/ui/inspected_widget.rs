@@ -1,5 +1,4 @@
-//! [`InspectedWidget`]: the last frame's interactive widgets, as a test or an agent driving the UI
-//! from outside reads them.
+//! [`InspectedWidget`]: the last frame's interactive widgets, as a test or an agent reads them.
 
 use crate::cascade::Cascade;
 use crate::primitives::geometry::rect::Rect;
@@ -11,8 +10,7 @@ use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::RecordStore;
 use crate::ui::Ui;
 
-/// One widget of the last frame that senses the pointer or takes focus: where it is, what it
-/// reacts to, and the text it shows.
+/// One widget of the last frame that senses the pointer or takes focus.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InspectedWidget {
     /// The widget, as its `Response` names it.
@@ -27,17 +25,15 @@ pub struct InspectedWidget {
     pub disabled: bool,
     /// The ancestors' clips hide all of it, so no pointer reaches it.
     pub clipped: bool,
-    /// The text its subtree paints, in record order and joined by a space, clipped or not: a
-    /// hidden or collapsed descendant's text is left out, as CSS's `visibility: hidden` leaves an
-    /// element out of the accessibility tree and `innerText` leaves out its text. The text of a
-    /// nested widget that is listed itself is that widget's, so a button's label is the button's
-    /// alone.
+    /// The text its subtree paints, in record order joined by a space, clipped or not. Hidden or
+    /// collapsed descendants are left out, as CSS's `visibility: hidden` leaves an element out of
+    /// `innerText`; a nested listed widget's text is its own.
     pub text: String,
 }
 
 impl InspectedWidget {
     /// The visible interactive widgets of `ui`'s last frame whose text holds `filter`, ignoring
-    /// case, in paint order: what a person or an agent picks a locator from.
+    /// case, in paint order.
     pub(crate) fn visible(ui: &Ui, filter: Option<&str>) -> Vec<Self> {
         let mut widgets = Vec::new();
         ui.inspect(&mut widgets);
@@ -78,7 +74,7 @@ impl InspectedWidget {
 }
 
 /// The text shapes under node `root`, leaving out the subtrees of the listed widgets inside it and
-/// of the descendants that do not paint. `root` paints: a hit row is visible.
+/// of the descendants that do not paint. `root` paints.
 fn own_text(tree: &Tree, store: &RecordStore, root: usize, listed: &WidgetIdSet) -> String {
     let ids = tree.records.widget_id();
     let spans = tree.records.shape_span();
@@ -130,12 +126,11 @@ mod tests {
     use crate::widgets::text_edit::TextEdit;
     use glam::UVec2;
 
-    /// A button labelled "Save", a disabled button "Off", a clickable row holding the text "Open",
-    /// a nested button "Inner", a hidden text, a hidden panel of text and a collapsed text, a text
-    /// field holding "draft", and a button scrolled out of a 40-unit-tall scroll area. Each is
-    /// listed once with the rect the pointer hits; the row keeps "Open", leaves "Inner" to the
-    /// inner button and reads none of the text that does not paint; only "Off" is disabled; the
-    /// scrolled-out button is clipped and keeps its text.
+    /// A button "Save", a disabled button "Off", a clickable row "Open" holding a nested button
+    /// "Inner", hidden, collapsed and unpainted text, a text field "draft", and a button scrolled
+    /// out of a 40-unit-tall scroll area. Each is listed once; the row keeps "Open" and leaves
+    /// "Inner" to the inner button; only "Off" is disabled; the scrolled-out button is clipped
+    /// and keeps its text.
     #[test]
     fn interactive_widgets_are_listed_with_their_own_text() {
         let save = WidgetId::from_hash("inspect.save");

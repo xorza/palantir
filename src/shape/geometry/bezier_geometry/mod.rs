@@ -33,7 +33,6 @@ impl BezierGeometry {
         PlacedStroke::Curve(CurveBasis::Cubic(CubicBezier { p0, p1, p2, p3 }))
     }
 
-    /// Feed the geometry into a record's hash.
     pub(crate) fn hash_into(self, h: &mut Hasher) {
         let CubicBezier { p0, p1, p2, p3 } = self.bezier;
         for point in [p0, p1, p2, p3] {

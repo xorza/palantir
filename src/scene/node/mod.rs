@@ -34,14 +34,16 @@ use crate::scene::node::node_mode::NodeMode;
 use crate::scene::node::panel_extras::PanelExtras;
 use glam::Vec2;
 
-/// Per-node config: layout, interaction and paint flags. Every [`Widget`] owns one; identity is the widget's, never the node's.
+/// Per-node config: layout, interaction and paint flags. Every [`Widget`] owns one; identity is
+/// the widget's, never the node's.
 ///
 /// [`Widget`]: crate::widget_core::widget::Widget
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Node {
     pub(crate) mode: NodeMode,
 
-    /// Themable fields are `None` until set, so widgets layer theme defaults under user intent; [`Self::cols`] resolves `None` to layout defaults.
+    /// Themable fields are `None` until set, so widgets layer theme defaults under user intent;
+    /// [`Self::cols`] resolves `None` to layout defaults.
     pub(crate) size: Option<SizeSpec>,
     pub(crate) min_size: Option<Size>,
     pub(crate) max_size: Option<Size>,
@@ -50,7 +52,8 @@ pub(crate) struct Node {
     /// Clip mode, `None` until set; folded into the recorded flags by [`Self::cols`].
     pub(crate) clip: Option<ClipMode>,
 
-    /// Within-line and between-line gap as two f16 lanes: `gap()` for siblings (and Grid columns), `line_gap()` for lines (and Grid rows). Ignored by Leaf/ZStack/Canvas.
+    /// Within-line and between-line gap as two f16 lanes: `gap()` for siblings (and Grid columns),
+    /// `line_gap()` for lines (and Grid rows). Ignored by Leaf/ZStack/Canvas.
     pub(crate) gaps: AuthoredGaps,
 
     /// `None` until set; [`Self::cols`] resolves it to [`Justify::Start`].
@@ -63,9 +66,11 @@ pub(crate) struct Node {
 
     pub(crate) flags: NodeFlags,
 
-    /// Three-state visibility: `Hidden` keeps the slot but suppresses paint and input; `Collapsed` zeros the slot and skips the subtree.
+    /// Three-state: `Hidden` keeps the slot but suppresses paint and input; `Collapsed` zeros the
+    /// slot and skips the subtree.
     pub(crate) visibility: Visibility,
-    /// Pan/zoom applied to descendants post-layout, like WPF's `RenderTransform`; origin is the panel's top-left.
+    /// Pan/zoom applied to descendants post-layout, like WPF's `RenderTransform`; origin is the
+    /// panel's top-left.
     pub(crate) transform: TranslateScale,
     pub(crate) tab_idx: i16,
 }
@@ -73,7 +78,8 @@ pub(crate) struct Node {
 impl Node {
     /// Sets the lower size bound. A smaller maximum is raised to it, as in CSS and WPF.
     ///
-    /// The four `set_*` writers own every check an authored field owes; the consuming setter, the theme fallback and widgets holding `&mut Node` all go through them.
+    /// The four `set_*` writers own every check an authored field owes; the setter, theme
+    /// fallback and `&mut Node` holders all go through them.
     ///
     /// # Panics
     ///
@@ -104,7 +110,7 @@ impl Node {
         self.max_size = Some(Size::new(value.w.max(min.w), value.h.max(min.h)));
     }
 
-    /// Sets the padding: every edge a *length*. Checked in release because a NaN edge poisons derived extents.
+    /// Sets the padding: every edge a *length*. Checked in release: a NaN edge poisons extents.
     ///
     /// # Panics
     ///
@@ -128,10 +134,11 @@ impl Node {
         self.margin = Some(value);
     }
 
-    /// Fills a field only where the caller stayed silent, through the checked writer above. Named `fill_`, not `default_`, which [`ConfigureDefaults`](crate::widget_core::configure::ConfigureDefaults) owns. A default also yields to the *other* bound the caller set: a themed minimum above an authored maximum is clamped down.
-    ///
-    /// Every `fill_` checks its value first, so a bad default panics at its call site whether
-    /// or not the caller set the field.
+    /// Fills a field only where the caller stayed silent, through the checked writer above. Named
+    /// `fill_`, not `default_`, which [`ConfigureDefaults`](crate::widget_core::configure::ConfigureDefaults)
+    /// owns. A default also yields to the *other* bound the caller set: a themed minimum above an
+    /// authored maximum is clamped down. A bad default panics at its call site whether or not the
+    /// caller set the field.
     ///
     /// # Panics
     ///
@@ -149,7 +156,7 @@ impl Node {
         }
     }
 
-    /// Mirror of [`Self::fill_min_size`]: a themed maximum below an authored minimum is raised to it.
+    /// Mirror of [`Self::fill_min_size`]: a themed maximum below an authored minimum is raised.
     ///
     /// # Panics
     ///
@@ -226,8 +233,7 @@ impl Node {
     /// Takes over `from`'s placement (position in the parent and Tab order) and whether the slot
     /// is disabled, nothing else ([`NodeFlags::adopt`]); for a widget handing its slot to a second
     /// node ([`crate::DragValue`]'s chip to [`crate::TextEdit`]) or recording as two nodes
-    /// ([`crate::Scroll`]). Margin is the one `Option`: `None` keeps the adopting node's themed
-    /// default.
+    /// ([`crate::Scroll`]). Margin is the one `Option`: `None` keeps the adopting node's default.
     ///
     /// The destructure is exhaustive so a new field must be given a side.
     pub(crate) fn adopt_placement(&mut self, from: Self) {
@@ -263,7 +269,8 @@ impl Node {
         self.tab_idx = tab_idx;
     }
 
-    /// Installs this node's layout mode once the payload a builder chain couldn't carry exists; see [`NodeMode::accepts`].
+    /// Installs this node's layout mode once the payload a builder chain couldn't carry exists;
+    /// see [`NodeMode::accepts`].
     ///
     /// # Panics
     ///
@@ -307,11 +314,10 @@ impl Node {
         }
     }
 
-    /// Split off a frame around this node that places and sizes it: its size bounds, margin,
-    /// alignment, position, grid cell and visibility, as a z-stack this node fills. This node keeps
-    /// what lays out and senses its children: its mode, padding, clip, gaps, justification, child
-    /// alignment, transform, flags and tab index. A node's shapes paint inside its padding's clip,
-    /// so a box whose shape covers it whole draws in the frame and pads and clips here.
+    /// Split off a frame around this node that places and sizes it (size bounds, margin,
+    /// alignment, position, grid cell, visibility), as a z-stack this node fills. This node keeps
+    /// what lays out and senses its children. A node's shapes paint inside its padding's clip, so
+    /// a box whose shape covers it whole draws in the frame and pads and clips here.
     pub(crate) fn split_frame(&mut self) -> Self {
         let frame = Self {
             size: self.size.replace(SizeSpec::from(Sizing::FILL)),
@@ -331,7 +337,8 @@ impl Node {
         frame
     }
 
-    /// Fans this `Node` out into the per-`NodeId` columns `Tree` stores, resolving `None` themable fields to layout defaults. Takes `&self` so the opener chain moves no 100-byte `Node` per hop; named without `to_`/`into_`, which would read as by-value.
+    /// Fans this `Node` out into the per-`NodeId` columns `Tree` stores, resolving `None` fields to
+    /// layout defaults. Takes `&self` so the opener chain moves no 100-byte `Node` per hop.
     #[inline(always)]
     pub(super) fn cols(&self, widget_id: WidgetId) -> NodeCols {
         let mut attrs = self.flags;
@@ -360,7 +367,7 @@ impl Node {
     }
 }
 
-/// `value` capped at `cap`, keeping a NaN `value` for the bound check that follows (`f32::min` would drop it).
+/// `value` capped at `cap`, keeping a NaN `value` for the bound check (`f32::min` would drop it).
 const fn at_most(value: f32, cap: f32) -> f32 {
     if value > cap { cap } else { value }
 }

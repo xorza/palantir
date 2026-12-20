@@ -29,7 +29,6 @@ use criterion::{Criterion, Throughput};
 use glam::UVec2;
 use std::ops::Range;
 
-/// The cases of this file.
 pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
     let Some(backend) = backends.gpu() else {
         return;
@@ -167,7 +166,6 @@ const MOVE_SIDES: [u32; 2] = [24, 128];
 /// moves, which 16 rectangles of 128² reach, and past it for the glyphs.
 const MOVE_COUNTS: [u32; 3] = [16, 64, 256];
 
-/// What moves the rectangles.
 #[derive(Clone, Copy, Debug)]
 enum Mover {
     /// A `copy_texture_to_texture` a rectangle.
@@ -218,10 +216,10 @@ impl PagePair {
         let source = page("palantir.bench.atlas_move.source");
         let dest = page("palantir.bench.atlas_move.dest");
         let bytes = (MOVE_PAGE * MOVE_PAGE * format.texel_bytes()) as usize;
-        // Every byte apart from its neighbors, and no f16 a NaN, whose bits a draw may not keep:
-        // a byte below 0x7c in each half's high byte keeps the exponent off its all-ones. Some
-        // halves are subnormal, so a GPU that flushes them in a draw fails the check, which then
-        // says the draw does not move results exactly there.
+        // Every byte apart from its neighbors, and no f16 a NaN, whose bits a draw may not keep: a
+        // byte below 0x7c in each half's high byte keeps the exponent off its all-ones. Some halves
+        // are subnormal, so a GPU that flushes them in a draw fails the check, which then says the
+        // draw does not move results exactly there.
         let pattern: Vec<u8> = (0..bytes).map(|i| (i % 0x7b) as u8).collect();
         write_page(gpu, &source, &pattern);
         let view =
@@ -323,7 +321,6 @@ fn texel_bytes(format: wgpu::TextureFormat) -> u32 {
         .expect("a page holds a color format")
 }
 
-/// Write `bytes`, a whole page, into `page`.
 fn write_page(gpu: &Gpu, page: &wgpu::Texture, bytes: &[u8]) {
     gpu.queue.write_texture(
         page.as_image_copy(),

@@ -22,7 +22,8 @@ pub(super) const DISPLAY: Display = Display {
     refresh_millihertz: None,
 };
 
-/// Run one frame of `f` and return its damage, or `None` when it skips; the previous output is told valid, so damage is incremental.
+/// Run one frame of `f` and return its damage, or `None` when it skips; the previous output is
+/// told valid, so damage is incremental.
 pub(super) fn frame(h: &mut Harness, f: impl FnMut(&mut Ui)) -> Option<Damage> {
     h.frame_recorded(f).plan.map(|plan| plan.damage)
 }

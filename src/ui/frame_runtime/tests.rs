@@ -27,12 +27,10 @@ struct Case {
     input_policy: InputPolicy,
     input_signal: InputSignal,
     close_requested: bool,
-    /// What the retained tree was recorded under, against `BASELINE` this frame.
     recorded: Option<RecordBaseline>,
     expected: FramePlan,
 }
 
-/// The baseline every case's frame runs under.
 const BASELINE: RecordBaseline = RecordBaseline {
     theme_epoch: 3,
     font_epoch: 7,
@@ -285,8 +283,8 @@ fn a_frame_spends_its_wall_delta_inside_the_animation_bound() {
 }
 
 /// Wakes past the cap fold into a neighbour that fires no later than asked: at 64 distinct
-/// deadlines a 65th, between two, pulls the later one forward to it, and one past them all
-/// rides the last. None fires late, and the count stays at the cap.
+/// deadlines a 65th, between two, pulls the later one forward to it, and one past them all rides
+/// the last. None fires late, and the count stays at the cap.
 #[test]
 fn wakes_past_the_cap_fold_without_firing_late() {
     use crate::ui::frame_runtime::MAX_WAKES;
@@ -308,10 +306,11 @@ fn wakes_past_the_cap_fold_without_firing_late() {
     );
 }
 
-/// The reduced frame-rate grid at 60 Hz, interval 33_333_333 ns and slack 8_333_333 ns: a first frame
-/// at 10 ms holds the next slot an interval on. A frame at the slot, or a slack before it, takes
-/// it, so the next slot is two intervals from the first frame. A frame 1 ns sooner than that, or
-/// one past the slot, starts the grid again at its own time. A full frame rate holds no slot.
+/// The reduced frame-rate grid at 60 Hz, interval 33_333_333 ns and slack 8_333_333 ns: a first
+/// frame at 10 ms holds the next slot an interval on. A frame at the slot, or a slack before it,
+/// takes it, so the next slot is two intervals from the first frame. A frame 1 ns sooner than
+/// that, or one past the slot, starts the grid again at its own time. A full frame rate holds no
+/// slot.
 #[test]
 fn a_frame_takes_its_reduced_frame_rate_slot_within_the_slack() {
     let ns = Duration::from_nanos;

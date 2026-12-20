@@ -17,7 +17,8 @@ fn round_to_decimals_snaps_and_formats_short() {
     assert_eq!(round_to_decimals(-1.6789, 1), -1.7);
 }
 
-/// Past 2^53 an `f64` has no fractional digits and the rounding shift overflows (`1e308` at 2 decimals): those magnitudes pass through unchanged.
+/// Past 2^53 an `f64` has no fractional digits and the rounding shift overflows (`1e308` at 2
+/// decimals): those magnitudes pass through unchanged.
 #[test]
 fn round_to_decimals_leaves_an_unshiftable_magnitude_alone() {
     for v in [1e308, -1e308, f64::MAX, 1e17, -1e17] {
@@ -78,7 +79,8 @@ fn commit_drag_snaps_rounds_clamps_and_reports_change() {
     assert_eq!(i, 1);
 }
 
-/// A float drag at a magnitude with no room for `decimals` keeps the value it reached: the snap is skipped, not overflowed.
+/// A float drag at a magnitude with no room for `decimals` keeps the value it reached: the snap
+/// is skipped, not overflowed.
 #[test]
 fn a_float_scrub_never_stores_an_infinite_value() {
     let mut f = 1e308_f64;
@@ -97,7 +99,8 @@ fn a_float_scrub_never_stores_an_infinite_value() {
     assert_eq!(f, 1e308 + 1e307);
 }
 
-/// An integer scrub moves the exact anchor, so the whole `i64` domain survives; widening to `f64` first would round values past 2^53.
+/// An integer scrub moves the exact anchor, so the whole `i64` domain survives; widening to `f64`
+/// first would round values past 2^53.
 #[test]
 fn an_integer_scrub_moves_the_exact_anchor() {
     let mut i = 9_007_199_254_740_993_i64;

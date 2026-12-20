@@ -5,7 +5,6 @@ use crate::primitives::geometry::urect::URect;
 use glam::Vec2;
 use std::ops::Range;
 
-/// A state call as the pass would take it, by handle value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Call {
     Pipeline(u8),
@@ -56,8 +55,8 @@ impl PassState for Recorder {
     }
 }
 
-/// A quad's form switch sets the pipeline alone; a shadow's switches the layout, so pushes
-/// the viewport, and adds its pair; another buffer at slot 0 replaces the instance buffer; a second
+/// A quad's form switch sets the pipeline alone; a shadow's switches the layout, so pushes the
+/// viewport, and adds its pair; another buffer at slot 0 replaces the instance buffer; a second
 /// handle on a bound layout pushes nothing; a group bound for one draw is bound again after it;
 /// the same binding twice is one call.
 #[test]
@@ -115,8 +114,7 @@ fn a_switch_sets_only_what_changed() {
         [Call::Pipeline(4), Call::Viewport, Call::Vertex(0, 32)]
     );
 
-    // Another handle on the quad layout, as a second pipeline over it holds: one layout, so the
-    // viewport stays.
+    // Another handle on the quad layout: one layout, so the viewport stays.
     let quad_layout_again = quad_layout;
     rec.bind(&solid, &quad_layout_again);
     assert_eq!(

@@ -1,5 +1,5 @@
-//! Paint-snapshot storage under churn: blocks recycle in place, live spans
-//! never move, and no frame pays for another's shape churn.
+//! Paint-snapshot storage under churn: blocks recycle in place, live spans never move, and no
+//! frame pays for another's shape churn.
 //!
 //! Row counts are `1 + shapes` (chrome at row 0, then one row per shape).
 //! [`PaintBlocks`](crate::cascade::paint::PaintBlocks)'s granule is one, so a block is exactly its
@@ -57,9 +57,8 @@ fn rows_of<'h>(h: &'h Harness, id: &'static str) -> &'h [Paint] {
     h.frames().damage().prev_paint_rows(WidgetId::from_hash(id))
 }
 
-/// A node whose paint-row count changes every frame reaches a steady state
-/// where storage stops growing: once both size classes were seen, the same two
-/// blocks trade back and forth.
+/// A node whose paint-row count changes every frame reaches a steady state where storage stops
+/// growing: once both size classes were seen, the same two blocks trade back and forth.
 #[test]
 fn a_toggling_shape_count_trades_two_blocks_forever() {
     const FRAMES: u32 = 200;
@@ -105,9 +104,8 @@ fn a_toggling_shape_count_trades_two_blocks_forever() {
     );
 }
 
-/// Blocks are exactly their span's length: the arena holds the live row count
-/// and no slack. The granule of one is measured: coarser slack costs cache
-/// density in the diff's per-frame span reads.
+/// Blocks are exactly their span's length: the arena holds the live row count and no slack. The
+/// granule of one is measured: coarser slack costs cache density in the diff's span reads.
 #[test]
 fn a_span_occupies_exactly_its_row_count() {
     let mut h = Harness::mono(DISPLAY.physical);
@@ -136,9 +134,8 @@ fn a_span_occupies_exactly_its_row_count() {
     );
 }
 
-/// A live span is stable for the snapshot's whole life, whatever a neighbor
-/// does. That is what lets reclamation happen when a widget leaves, with no
-/// walking pass or ordering constraint.
+/// A live span is stable for the snapshot's whole life, whatever a neighbor does, so reclamation
+/// happens when a widget leaves with no walking pass or ordering constraint.
 #[test]
 fn a_quiet_node_keeps_its_span_while_a_neighbor_churns() {
     let mut h = Harness::mono(DISPLAY.physical);
@@ -155,7 +152,6 @@ fn a_quiet_node_keeps_its_span_while_a_neighbor_churns() {
     let quiet_rows = rows_of(&h, "quiet").to_vec();
     assert_eq!(quiet_span.len, 4, "chrome plus three shapes");
 
-    // Walk the churner across four size classes several times.
     for round in 0..40 {
         frame(&mut h, build(4 + round % 16));
         assert_eq!(
@@ -171,12 +167,11 @@ fn a_quiet_node_keeps_its_span_while_a_neighbor_churns() {
     );
 }
 
-/// A leaving widget hands its block back and the next arrival of the same
-/// class takes it, so a list swapping rows settles at one spare block.
+/// A leaving widget hands its block back and the next arrival of the same class takes it, so a
+/// list swapping rows settles at one spare block.
 ///
-/// It takes one swap to settle because departures are reclaimed at the end of
-/// the diff, after this frame's arrivals. The high-water mark is the live set
-/// plus one frame's departures.
+/// It takes one swap to settle because departures are reclaimed at the end of the diff, after this
+/// frame's arrivals. The high-water mark is the live set plus one frame's departures.
 #[test]
 fn swapping_one_widget_for_another_settles_at_a_single_spare_block() {
     let mut h = Harness::mono(DISPLAY.physical);
@@ -216,9 +211,8 @@ fn swapping_one_widget_for_another_settles_at_a_single_spare_block() {
     }
 }
 
-/// A forced-full frame drops the snapshot map wholesale, so the arena drops
-/// its free lists too; stale class heads would hand out indices into
-/// someone else's rows.
+/// A forced-full frame drops the snapshot map wholesale, so the arena drops its free lists too;
+/// stale class heads would hand out indices into someone else's rows.
 #[test]
 fn a_forced_full_frame_resets_the_arena_without_stale_free_heads() {
     let mut h = Harness::mono(DISPLAY.physical);
@@ -229,8 +223,8 @@ fn a_forced_full_frame_resets_the_arena_without_stale_free_heads() {
     frame(&mut h, build(4));
     assert_eq!(free_classes(&h), 1, "the fixture must leave a block parked");
 
-    // A frame whose prior output was never presented forces a full repaint,
-    // invalidating the whole snapshot map and swapping in a different tree.
+    // A frame whose prior output was never presented forces a full repaint, swapping in a
+    // different tree.
     h.frame_without_baseline(|ui| one_frame(ui, RED));
     assert_eq!(free_classes(&h), 0, "the free lists went with the storage");
     assert_eq!(
@@ -240,7 +234,6 @@ fn a_forced_full_frame_resets_the_arena_without_stale_free_heads() {
          nothing else is allocated",
     );
 
-    // The rebuilt snapshot addresses its own rows.
     let span = span_of(&h, "a");
     assert_eq!(span.len, 1, "the 50x50 frame contributes its chrome row");
     assert_eq!(rows_of(&h, "a")[0].screen, Rect::new(0.0, 0.0, 50.0, 50.0),);

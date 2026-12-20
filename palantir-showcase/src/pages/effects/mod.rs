@@ -21,10 +21,8 @@ type LoadSky = fn(&Ui, EffectName<Sky>, EffectSource<Sky>) -> Result<(), EffectE
 type WaterReach = fn(WaterSource, fn(&Water) -> BackdropReach) -> WaterSource;
 type WaterSource = EffectSource<Water, BackdropEffect>;
 
-/// The size of a demo cell.
 const CELL: f32 = 260.0;
 
-/// The colors a background blends.
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable, EffectParams)]
 #[repr(C)]
 struct Sky {
@@ -32,7 +30,6 @@ struct Sky {
     high: RgbaF32,
 }
 
-/// A ring's colors and how far its glow runs.
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable, EffectParams)]
 #[repr(C)]
 struct Ring {
@@ -46,7 +43,6 @@ struct Ring {
     pad1: f32,
 }
 
-/// Water's tint and its rings.
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable, EffectParams)]
 #[repr(C)]
 struct Water {
@@ -199,7 +195,6 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
         });
 }
 
-/// Load the page's effects, once for the app.
 fn load(ui: &Ui) {
     if ui.has_effect(AURORA) {
         return;
@@ -224,13 +219,12 @@ fn load(ui: &Ui) {
     }
 }
 
-/// Each loop's length, seconds, which its WGSL's `LOOP_S` holds too, so its waves join with no
-/// seam where the clock wraps.
+/// Each loop's length, seconds, which its WGSL's `LOOP_S` holds too, so the waves join at the
+/// clock's wrap.
 const AURORA_LOOP_S: u64 = 20;
 const RING_LOOP_S: u64 = 6;
 const WATER_LOOP_S: u64 = 4;
 
-/// A clock that loops every `period_s` seconds, for an effect that reads only its time.
 const fn looping(period_s: u64) -> PaintAnimation {
     PaintAnimation::clock()
         .with_period(Duration::from_secs(period_s))
@@ -245,14 +239,12 @@ const fn sky(k: Kit) -> Sky {
     }
 }
 
-/// The theme's button, its presses drawn in `press`, in each one's Material or Android times.
 fn pressing(ui: &Ui, press: PressEffect) -> ButtonTheme {
     let mut theme = ui.theme().button.clone();
     theme.defaults.press = Some(press);
     theme
 }
 
-/// A card in the cell's middle, ringed by a halo that glows around it.
 fn ring(ui: &mut Ui, k: Kit) {
     let inner = CELL - 2.0 * CELL_PADDING;
     let side = inner - 2.0 * (RING_REACH + 16.0);
@@ -283,7 +275,6 @@ fn ring(ui: &mut Ui, k: Kit) {
     );
 }
 
-/// Colored bars and a word under a backdrop of water.
 fn water(ui: &mut Ui, k: Kit) {
     let size = CELL - 2.0 * CELL_PADDING;
     for (i, color) in (0..10).zip(k.swatch.all().iter().cycle()) {
@@ -319,7 +310,7 @@ fn water(ui: &mut Ui, k: Kit) {
 mod tests {
     use crate::pages::effects::{AURORA_LOOP_S, RING_LOOP_S, WATER_LOOP_S};
 
-    /// Each effect's WGSL loops over the clock's period, so its waves join where the clock wraps.
+    /// Each effect's WGSL loops over the clock's period.
     #[test]
     fn each_wgsl_loops_over_its_clock() {
         for (wgsl, loop_s) in [

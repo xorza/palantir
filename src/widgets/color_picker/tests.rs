@@ -158,12 +158,10 @@ fn the_channel_boxes_are_one_fixed_width() {
 struct Measured {
     field: f32,
     swatch: f32,
-    /// The panel's gap, read between the field and the bars row under it.
     gap: f32,
 }
 
-/// `.style(..)` reaches the arranged field, swatches and panel gap: each equals its styled value,
-/// not stock, and a caller's `.gap(..)` wins over either.
+/// `.style(..)` reaches the arranged field, swatches and panel gap, and a caller's `.gap(..)` wins.
 #[test]
 fn the_style_reaches_the_panel_and_a_caller_gap_wins() {
     let stock = Theme::stock(ColorScheme::Dark).color_picker;

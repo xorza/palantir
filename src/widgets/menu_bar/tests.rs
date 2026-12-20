@@ -64,7 +64,6 @@ fn open(h: &Harness) -> Option<u16> {
     (0..MENUS.len() as u16).find(|&idx| title(idx) == open.title)
 }
 
-/// Whether menu `idx` recorded this frame.
 fn recorded(h: &Harness, idx: u16) -> bool {
     h.ui()
         .tree(Layer::Menu)
@@ -73,8 +72,8 @@ fn recorded(h: &Harness, idx: u16) -> bool {
         .contains(&Menu::menu_id(title(idx)))
 }
 
-/// One click opens a title's menu, one on another title moves to its menu without a click to close
-/// the first, and one on the open title closes it.
+/// One click opens a title's menu, one on another title moves to its menu, and one on the open
+/// title closes it.
 #[test]
 fn a_click_opens_switches_and_closes() {
     let mut h = Harness::mono(SURFACE);
@@ -102,8 +101,8 @@ fn a_click_opens_switches_and_closes() {
     assert_eq!(open(&h), None, "a click on the open title closes it");
 }
 
-/// While a menu is open, moving onto another title opens that one's menu in the same frame; with
-/// none open, a move opens nothing.
+/// While a menu is open, moving onto another title opens that menu in the same frame; with none
+/// open, a move opens nothing.
 #[test]
 fn a_move_onto_a_title_switches_only_while_a_menu_is_open() {
     let mut h = Harness::mono(SURFACE);
@@ -149,8 +148,8 @@ fn a_resting_pointer_over_another_title_does_not_switch() {
 }
 
 /// Right and Left move to the neighboring menu, wrapping: from File, Left reaches View. They do
-/// from a title holding focus, as a click leaves it, and from a row the keyboard focused in the
-/// open menu, which the next menu's first row then takes.
+/// from a focused title and from a row the keyboard focused in the open menu, which the next
+/// menu's first row then takes.
 #[test]
 fn the_arrows_move_between_menus_and_wrap() {
     for opened_by in ["click", "keyboard"] {
@@ -161,7 +160,7 @@ fn the_arrows_move_between_menus_and_wrap() {
         if opened_by == "click" {
             h.click(title(0));
         } else {
-            // Tab reaches the first title and shows the ring, so the menu takes focus.
+            // Tab reaches the first title, so the menu takes focus.
             h.key(Key::Tab);
             frame(&mut h);
             assert_eq!(h.ui().focus(), Some(title(0)));
@@ -182,7 +181,7 @@ fn the_arrows_move_between_menus_and_wrap() {
             (Key::ArrowRight, 0),
             (Key::ArrowLeft, 2),
         ] {
-            // One frame: its second pass records the next menu, with no later frame asked for it.
+            // One frame: its second pass records the next menu without a later frame.
             h.key(key);
             frame(&mut h);
             assert_eq!(open(&h), Some(want), "{opened_by} {key:?}");
@@ -262,8 +261,7 @@ fn a_pick_escape_or_an_outside_click_closes_the_menu() {
     }
 }
 
-/// A menu whose title the bar stops recording closes with it, rather than keep the open slot
-/// with no title to hang from.
+/// A menu whose title the bar stops recording closes with it.
 #[test]
 fn a_menu_the_bar_drops_closes() {
     let mut h = Harness::mono(SURFACE);
@@ -280,7 +278,7 @@ fn a_menu_the_bar_drops_closes() {
 }
 
 /// A title is keyed by its label, not its place: with File dropped before it, View keeps its open
-/// menu, and the arrows walk the titles the bar shows now.
+/// menu.
 #[test]
 fn a_menu_dropped_before_the_open_one_leaves_it_open() {
     let mut h = Harness::mono(SURFACE);
@@ -306,8 +304,8 @@ fn a_menu_dropped_before_the_open_one_leaves_it_open() {
     );
 }
 
-/// The open title wears the hovered look of a closed one whatever the pointer does, a pressed or a
-/// disabled one alike; a closed title picks from its unselected pack by state.
+/// The open title wears the hovered look of a closed one whatever the pointer does; a closed
+/// title picks from its unselected pack by state.
 #[test]
 fn the_open_title_wears_the_open_look() {
     let theme = Theme::stock(ColorScheme::Dark).menu_bar.title;
@@ -341,7 +339,7 @@ fn the_open_title_wears_the_open_look() {
 }
 
 /// Unset, the bar spans its parent on the theme's band, its first title inset by the band's
-/// padding: on the 600 px surface, from x = 0 to 600, the first title at `bar_padding.left`.
+/// padding: on the 600 px surface, x = 0 to 600, the first title at `bar_padding.left`.
 #[test]
 fn the_bar_spans_its_parent_on_the_band() {
     let mut h = Harness::mono(SURFACE);
@@ -393,9 +391,9 @@ fn menu_style_restyles_the_menus() {
     assert_eq!(height(true) - height(false), 2.0 * 9.0);
 }
 
-/// `open`, `close` and `is_open` act on the bar as it stands when a menu's own body calls them,
-/// while the bar records: `is_open` reads the open menu, `close` closes it, and `open` moves the
-/// bar's one slot to a title recorded after it in the same frame.
+/// `open`, `close` and `is_open` act on the bar as it stands when a menu's own body calls them:
+/// `is_open` reads the open menu, `close` closes it, and `open` moves the bar's one slot to a
+/// title recorded after it in the same frame.
 #[test]
 fn open_close_and_is_open_act_from_inside_a_menu_body() {
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -404,8 +402,7 @@ fn open_close_and_is_open_act_from_inside_a_menu_body() {
         Close,
         OpenView,
     }
-    /// The bar with `drive` run in the first row of whichever menu is open; what `is_open`
-    /// read there.
+    /// The bar with `drive` run in the first row of whichever menu is open.
     fn build_driving(ui: &mut Ui, drive: Drive) -> Option<bool> {
         let mut read = None;
         MenuBar::new().id(bar()).show(ui, |menus| {
@@ -470,9 +467,8 @@ fn open_close_and_is_open_act_from_inside_a_menu_body() {
     assert!(!recorded(&h, 1) && recorded(&h, 2));
 }
 
-/// `open`, `close` and `is_open` drive the bar from outside: `open` names the menu by its label
-/// and moves the bar's one open menu, a label the bar does not show opens nothing, and `close`
-/// closes it.
+/// `open`, `close` and `is_open` drive the bar from outside: `open` moves the bar's one open menu
+/// by label, a label the bar does not show opens nothing, and `close` closes it.
 #[test]
 fn open_close_and_is_open_drive_the_bar_from_outside() {
     let mut h = Harness::mono(SURFACE);
@@ -497,11 +493,9 @@ fn open_close_and_is_open_drive_the_bar_from_outside() {
     assert_eq!(open(&h), None, "a label the bar does not show");
 }
 
-/// A modal that opens with no press, as on a close the window manager asks for, closes the open
-/// menu in its own frame, before the title records: the menu does not record in the frame's last
-/// pass, the bar holds no open menu, and the title paints the closed look it had before the menu
-/// opened, not the open one. A modal recorded after the bar takes two passes for it, one recorded
-/// ahead of the bar takes one.
+/// A modal that opens with no press closes the open menu in its own frame, before the title
+/// records: the bar holds no open menu, and the title paints the closed look. A modal recorded
+/// after the bar takes two passes for it, one recorded ahead of the bar takes one.
 #[test]
 fn an_opening_modal_closes_the_menu_and_its_open_look_in_its_frame() {
     use crate::widgets::modal::Modal;

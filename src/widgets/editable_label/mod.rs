@@ -26,7 +26,6 @@ use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::edit_end::EditEnd;
 use crate::widgets::text_edit::text_layout;
 
-/// Whether a label shows its editor, kept under its id.
 #[derive(Clone, Copy, Debug, Default)]
 struct EditableLabelState {
     editing: bool,
@@ -40,8 +39,7 @@ struct EditableLabelState {
 /// [`TextEdit`] the first Escape drops a selection and the next one the edit.
 /// The label wears the editor theme's resting look and reserves the editor's caret room, so the
 /// glyphs hold their place across the swap. Both halves record under one id, which must be
-/// stable across frames, as the editor's draft is kept under it; the idle label's text is
-/// `id.with("label")`.
+/// stable across frames; the idle label's text is `id.with("label")`.
 ///
 /// The label senses a click and a drag, so a drag that starts on it reports, for a caller that
 /// moves what the label names.
@@ -73,7 +71,8 @@ impl<'a> EditableLabel<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::text_edit`](crate::Theme::text_edit), for the label and its editor.
+    /// Per-instance override of [`Theme::text_edit`](crate::Theme::text_edit), for the label and
+    /// its editor.
     pub fn style(mut self, s: impl Into<Option<&'a TextEditTheme>>) -> Self {
         self.style = s.into();
         self
@@ -177,11 +176,10 @@ impl<'a> EditableLabel<'a> {
         self.show_label(ui, response, editable)
     }
 
-    /// The label: the text in the editor's resting look, with the editor's padding and caret
-    /// room, its text floored at one line's block as the editor's is, so an empty one keeps a
-    /// target and the label takes the editor's rect whatever it holds. A double click, or Enter
-    /// or F2 while the label holds focus, opens the editor and gives it the focus. F2 is read as
-    /// the enclosing node reads it, as the label takes no accelerators from the app.
+    /// The label: the text in the editor's resting look, with the editor's padding and caret room,
+    /// floored at one line's block so an empty one keeps a target and the label takes the editor's
+    /// rect whatever it holds. A double click, or Enter or F2 while the label holds focus, opens
+    /// the editor and gives it the focus. F2 is read as the enclosing node reads it.
     fn show_label(
         mut self,
         ui: &mut Ui,
@@ -230,7 +228,6 @@ impl<'a> EditableLabel<'a> {
         }
     }
 
-    /// The editor, closed on the frame it commits or Escape cancels it.
     fn show_editor(self, ui: &mut Ui, id: WidgetId) -> EditableLabelResponse {
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.text_edit);
@@ -275,7 +272,6 @@ impl<'a> EditableLabel<'a> {
         }
     }
 
-    /// The caller's size, else a hug on both axes.
     fn extent(&self) -> (Sizing, Sizing) {
         let size = self.widget.authored().size().unwrap_or_default();
         (size.w(), size.h())

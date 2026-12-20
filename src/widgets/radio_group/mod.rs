@@ -34,8 +34,7 @@ use std::rc::Rc;
 /// How a [`RadioGroup`]'s options draw, each with the theme slot it reads: `None` for the
 /// theme's own, `Some` for a per-instance override. The keys work alike in each, so the look
 /// changes what the group shows and never how it answers, as SwiftUI's `pickerStyle` restyles one
-/// `Picker` (<https://developer.apple.com/documentation/swiftui/pickerstyle>). The slot rides in
-/// the variant, so no look takes the other's slot.
+/// `Picker` (<https://developer.apple.com/documentation/swiftui/pickerstyle>).
 #[derive(Clone, Copy, Debug)]
 pub enum RadioLook<'a> {
     /// A round pip beside each label, in [`Theme::radio`](crate::Theme::radio) unless overridden.
@@ -43,7 +42,7 @@ pub enum RadioLook<'a> {
     /// The labels as equal segments of one track, a pill sliding under the checked one, in
     /// [`Theme::segmented`](crate::Theme::segmented) unless overridden, as Ark UI's segment group
     /// and Mantine's segmented control are radio groups. The options record straight into the
-    /// track, each an equal share of it along [`RadioGroup::axis`], which is what places the pill.
+    /// track, each an equal share along [`RadioGroup::axis`], which places the pill.
     Segment(Option<&'a SegmentedTheme>),
 }
 
@@ -56,9 +55,7 @@ pub enum RadioLook<'a> {
 ///
 /// The group is a stack along [`Self::axis`], vertical by default, as WinUI's `RadioButtons`
 /// stacks; the body records its options through [`RadioOptions::option`], in any panels it
-/// opens, so the options may sit in a grid or beside other widgets. Arrows step in record order.
-/// Each option's id is the group's with its index; a test or an agent finds an option by its
-/// label.
+/// opens. Arrows step in record order. Each option's id is the group's with its index.
 ///
 /// Refused: a free-standing radio button, a second route to a group that answers no arrow; a
 /// group over a slice of options, which leaves no option's response to hang a tooltip on.
@@ -214,8 +211,8 @@ impl<T> Configure for RadioGroup<'_, T> {
 
 /// The option an arrow pressed this frame moves to, from last frame's options: the next enabled
 /// one after the focused one for Right or Down, the previous for Left or Up, wrapping, as APG's
-/// radio group skips a disabled radio. `None` without an arrow, while focus sits on no option, as
-/// on a widget the body recorded beside them, or with no other option enabled.
+/// radio group skips a disabled radio. `None` without an arrow, while focus sits on no option, or
+/// with no other option enabled.
 fn arrow_target(ui: &mut Ui, group: WidgetId, memory: &GroupMemory) -> Option<u32> {
     // Every key is read, not short-circuited, so each stays watched for the wake gate.
     let next = [Key::ArrowRight, Key::ArrowDown].map(|key| ui.shortcut_pressed(key));
@@ -239,9 +236,8 @@ pub(crate) fn option_id(group: WidgetId, idx: u32) -> WidgetId {
 
 /// What a group keeps from its last frame: which of the options its body recorded were disabled,
 /// in record order, and the one that showed checked. An arrow steps among last frame's options,
-/// and while no enabled one is checked the first enabled one is the Tab stop. The mask is cleared and
-/// filled each frame, so it allocates only when the group grows. A segment track keeps its pill's
-/// and its grid's too.
+/// and while no enabled one is checked the first enabled one is the Tab stop. The mask is
+/// cleared and filled each frame, so it allocates only when the group grows.
 #[derive(Debug, Default)]
 struct GroupMemory {
     disabled: Vec<bool>,
@@ -251,8 +247,8 @@ struct GroupMemory {
     tracks: Vec<Track>,
 }
 
-/// What a segment track's pill keeps between frames: the segment it last headed for, and how many
-/// times it has moved, which its fade while motion is reduced heads for.
+/// What a segment track's pill keeps between frames: the segment it last headed for, and how
+/// many times it has moved, which its fade while motion is reduced heads for.
 #[derive(Debug, Default)]
 struct PillMemory {
     at: Option<u32>,
@@ -260,7 +256,6 @@ struct PillMemory {
 }
 
 impl GroupMemory {
-    /// The first option last frame left enabled.
     fn first_enabled(&self) -> Option<u32> {
         self.disabled
             .iter()
@@ -269,7 +264,6 @@ impl GroupMemory {
     }
 }
 
-/// A group's slot, resolved once for every option, and for a segment track where its pill is.
 #[derive(Clone, Copy, Debug)]
 enum OptionLook<'s> {
     Pip(&'s ToggleTheme),
@@ -278,7 +272,6 @@ enum OptionLook<'s> {
         /// The pill's place along the track this frame, in segments from the first; `None` while
         /// it draws none.
         pill_at: Option<f32>,
-        /// The axis the track runs along.
         axis: Axis,
     },
 }
@@ -296,7 +289,7 @@ pub struct RadioOptions<'g, T> {
     entry: Option<u32>,
     checked: Option<u32>,
     changed: bool,
-    /// Each recorded option's own disabled flag, in record order; its length is the next index.
+    /// Each recorded option's own disabled flag, in record order.
     disabled: &'g mut Vec<bool>,
 }
 
@@ -331,18 +324,16 @@ impl<'g, T: PartialEq> RadioOptions<'g, T> {
 }
 
 /// One option of a [`RadioGroup`], from [`RadioOptions::option`]. Its id is the group's with its
-/// index, which arrows step by, so it takes none of its own, and the group sets its Tab stop.
+/// index, so it takes none of its own.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct RadioOption<'o, 'g, T> {
     options: &'o mut RadioOptions<'g, T>,
     value: T,
     widget: OptionWidget<'o>,
-    /// The icon [`Self::show`] paints before the label.
     icon: Option<IconHandle>,
 }
 
-/// An option's widget in its group's look.
 #[derive(Debug)]
 enum OptionWidget<'o> {
     Pip(ToggleRow<'o>),
@@ -385,9 +376,9 @@ impl<'o, T: PartialEq> RadioOption<'o, '_, T> {
 
     /// Records the option, as [`Self::show`] does, with a glyph `paint` draws before the label:
     /// in the glyph's own space, a square of the label's line height from the origin, handed the
-    /// style the label resolved, so the glyph takes the label's ink in each state and as the pill
-    /// covers it, as [`Button::show_with`](crate::Button::show_with) hands its body the style. For
-    /// an app that draws its icons with shapes rather than registering them.
+    /// style the label resolved, so the glyph takes the label's ink in each state, as
+    /// [`Button::show_with`](crate::Button::show_with) hands its body the style. For an app that
+    /// draws its icons with shapes rather than registering them.
     ///
     /// # Panics
     ///
@@ -401,7 +392,6 @@ impl<'o, T: PartialEq> RadioOption<'o, '_, T> {
         self.record(ui, Painted(paint))
     }
 
-    /// Records the option with `glyph` before its label.
     fn record(mut self, ui: &mut Ui, glyph: impl Glyph) -> ValueResponse {
         let node = self.configure();
         let auto_id = node.has_auto_id();
@@ -452,12 +442,11 @@ impl<T> Configure for RadioOption<'_, '_, T> {
 }
 
 /// What one option does with this frame's activation: under an arrow, the arrow's target is
-/// picked and no click counts, so one option shows checked; else a click or Space picks.
+/// picked and no click counts; else a click or Space picks.
 #[derive(Debug)]
 struct Pick<'c, T> {
     selected: &'c mut T,
     value: T,
-    /// Whether this option is the arrow's target, while an arrow moves the pick.
     arrow: Option<bool>,
 }
 
@@ -492,7 +481,6 @@ impl<T: PartialEq> ToggleFace for Pick<'_, T> {
         Some(slot.box_side() * 0.5)
     }
 
-    /// A dot inside the round box while checked.
     fn paint(ui: &mut Ui, ToggleBox { slot, checked, .. }: ToggleBox<'_>) {
         if checked {
             let pip = slot.box_side();

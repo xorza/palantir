@@ -1,6 +1,6 @@
 //! The atlas pool: every page list's bookkeeping and the gradient row table, its CPU half, with no
-//! device, so each rule is testable without one, and [`atlas_textures`] and [`row_texture`], its
-//! GPU half, the textures that follow it. The decisions are `src/gpu/AGENTS.md`, Atlases.
+//! device, so each rule is testable without one; [`atlas_textures`] and [`row_texture`], its GPU
+//! half, hold the textures that follow it. The decisions are `src/gpu/AGENTS.md`, Atlases.
 
 pub(crate) mod atlas_format;
 pub(crate) mod atlas_handle;
@@ -48,8 +48,8 @@ impl PoolConfig {
     }
 }
 
-/// The items and scratch textures evicted since each tenant last drained its queues. Each holds an
-/// item at most once a generation, so a queue is bounded by its list's slab or scratch slots.
+/// The items and scratch textures evicted since each tenant last drained its queues; each item at
+/// most once a generation, so a queue is bounded by its list's slab or scratch slots.
 #[derive(Debug, Default)]
 pub(crate) struct Evictions {
     queues: [Vec<Evicted>; Tenant::COUNT],
@@ -66,16 +66,16 @@ impl Evictions {
     }
 }
 
-/// Every page list of one device, by [`AtlasFormat`], and its gradient row table; the display frame
-/// they age on, what a frame's moves may take, and the evictions their tenants have yet to drop.
+/// Every page list of one device, by [`AtlasFormat`], and its gradient row table, with the display
+/// frame they age on, what a frame's moves may take, and the evictions their tenants have yet to
+/// drop.
 #[derive(Debug)]
 pub(crate) struct AtlasPool {
     lists: PerFormat<PageList>,
-    /// The table every window's build registers its gradients in, which the submit that paints them
-    /// flushes into the row texture.
+    /// The table every window's build registers its gradients in; the submit that paints them
+    /// flushes it into the row texture.
     rows: RowTable,
     frame: u64,
-    /// The display frame the lists last decayed in, `None` before the first.
     decayed: Option<u64>,
     move_budget: MoveBudget,
     evictions: Evictions,
@@ -103,7 +103,6 @@ impl AtlasPool {
         &self.rows
     }
 
-    /// The gradient row table, for a build to register its ramps in and a submit to flush.
     pub(crate) const fn rows_mut(&mut self) -> &mut RowTable {
         &mut self.rows
     }
@@ -113,17 +112,17 @@ impl AtlasPool {
         self.frame
     }
 
-    /// Move the lists and the rows to display frame `frame`, or stay where a build moved them
+    /// Moves the lists and the rows to display frame `frame`, or stays where a build moved them
     /// ahead: a build takes the frame its submit will belong to, and one whose submit was dropped
-    /// leaves the pool a frame ahead of the next window's, which only holds what that window draws
-    /// a frame longer.
+    /// leaves the pool a frame ahead of the next window's, which holds what that window draws a
+    /// frame longer.
     pub(crate) fn advance_to(&mut self, frame: u64) {
         self.frame = self.frame.max(frame);
         self.rows.advance_to(self.frame);
     }
 
-    /// Room for `owner`'s item of `size` of `format`, drawn this frame, and where it sits; the
-    /// items evicted for it wait in their tenants' queues.
+    /// Room for `owner`'s item of `size` of `format`, drawn this frame, and where it sits; items
+    /// evicted for it wait in their tenants' queues.
     pub(crate) fn allocate(
         &mut self,
         format: AtlasFormat,
@@ -133,8 +132,8 @@ impl AtlasPool {
         self.lists[format].allocate(owner, size, self.frame, &mut self.evictions)
     }
 
-    /// Return what the lists and the rows hold past their need, at the end of the first submit of
-    /// each display frame, after every draw of it: the evictions wait in their tenants' queues, and
+    /// Returns what the lists and the rows hold past their need, at the end of the first submit of
+    /// each display frame, after every draw of it. The evictions wait in their tenants' queues and
     /// the moves in their lists for the GPU half's next commit, ahead of every upload, bake and
     /// draw, so the next build of any window reads the new placements (`src/gpu/AGENTS.md`,
     /// Atlases). As WebRender runs its compaction once a frame. The moves spend the device's budget
@@ -145,8 +144,9 @@ impl AtlasPool {
         }
         self.decayed = Some(self.frame);
         let mut budget = self.move_budget;
-        // A frame's first list a frame later each frame, as WebRender's compaction takes one list a
-        // call round robin, so on a copy device's 16 moves a draining mask list holds no other's.
+        // A frame's first list moves a list later each frame, as WebRender's compaction takes one
+        // list per call round robin, so on a copy device's 16 moves a draining mask list holds no
+        // other's.
         let first = (self.frame % AtlasFormat::COUNT as u64) as usize;
         for at in 0..AtlasFormat::COUNT {
             let format = AtlasFormat::ALL[(first + at) % AtlasFormat::COUNT];
@@ -155,13 +155,13 @@ impl AtlasPool {
         self.rows.decay();
     }
 
-    /// Give back all the lists and the rows can at once, as the system runs short of memory: every
+    /// Gives back all the lists and the rows can at once, as the system runs short of memory: every
     /// item no one pins and this display frame did not draw, idle scratch, pages a drain empties
-    /// with no budget, and every row this frame did not draw. Between frames alone, as the moves and
-    /// the closed pages wait for the GPU half's next commit, which the caller records at once.
-    /// Whether moves wait, after which the caller commits and purges again, as a drain that follows
-    /// them could take the page they land on; at most [`MAX_PAGES`](page_list::MAX_PAGES) and one
-    /// more rounds.
+    /// with no budget, and every row this frame did not draw. Between frames alone, as the moves
+    /// and the closed pages wait for the GPU half's next commit, which the caller records at once.
+    /// Returns whether moves wait, after which the caller commits and purges again, as a drain
+    /// that follows them could take the page they land on; at most
+    /// [`MAX_PAGES`](page_list::MAX_PAGES) and one more rounds.
     pub(crate) fn purge(&mut self) -> bool {
         let mut more = false;
         for (_, list) in self.lists.iter_mut() {
@@ -171,24 +171,21 @@ impl AtlasPool {
         more
     }
 
-    /// Forget every list's moves, which the GPU half's commit recorded.
     pub(crate) fn forget_moves(&mut self) {
         for (_, list) in self.lists.iter_mut() {
             list.forget_moves();
         }
     }
 
-    /// Give `handle`'s item back; nothing where it went already.
     pub(crate) fn release(&mut self, handle: AtlasHandle) {
         self.lists[handle.format].release(handle);
     }
 
-    /// Where `handle`'s item sits, `None` once it went.
     pub(crate) fn placement(&self, handle: AtlasHandle) -> Option<Placement> {
         self.lists[handle.format].placement(handle)
     }
 
-    /// Mark `handle`'s item drawn this frame and say where it sits, `None` once it went.
+    /// Marks `handle`'s item drawn this frame and says where it sits, `None` once it went.
     pub(crate) fn stamp(&mut self, handle: AtlasHandle) -> Option<Placement> {
         self.lists[handle.format].stamp(handle, self.frame)
     }
@@ -199,7 +196,6 @@ impl AtlasPool {
         self.lists[handle.format].pin(handle)
     }
 
-    /// Take back one pin of `handle`'s item, which counts as drawn this frame.
     pub(crate) fn unpin(&mut self, handle: AtlasHandle) {
         self.lists[handle.format].unpin(handle, self.frame);
     }
@@ -214,7 +210,6 @@ impl AtlasPool {
         self.evictions.queues[tenant as usize].drain(..)
     }
 
-    /// `tenant`'s scratch textures a purge took since its last drain, each id stale now.
     #[expect(
         clippy::iter_with_drain,
         reason = "the queue keeps its buffer for the next evictions, which `into_iter` would drop"
@@ -234,18 +229,15 @@ impl AtlasPool {
         self.lists[format].scratch_mut().acquire(size, owner, frame)
     }
 
-    /// The size of the texture `id` holds, `None` once a purge took it or it was released.
     pub(crate) fn scratch_size(&self, id: ScratchId) -> Option<UVec2> {
         self.lists[id.format].scratch().size(id)
     }
 
-    /// Mark the texture `id` holds drawn this frame and give its size, `None` once a purge took it.
     pub(crate) fn stamp_scratch(&mut self, id: ScratchId) -> Option<UVec2> {
         let frame = self.frame;
         self.lists[id.format].scratch_mut().stamp(id, frame)
     }
 
-    /// Give back the texture `id` holds; it idles until it serves again or expires.
     pub(crate) fn release_scratch(&mut self, id: ScratchId) {
         let frame = self.frame;
         self.lists[id.format].scratch_mut().release(id, frame);
@@ -266,7 +258,6 @@ pub(crate) mod internals {
     use crate::renderer::row_table::RowTableConfig;
 
     impl Evictions {
-        /// The handles of `tenant`'s queued evictions, in order.
         pub(crate) fn handles(&self, tenant: Tenant) -> Vec<AtlasHandle> {
             self.queues[tenant as usize]
                 .iter()
@@ -274,19 +265,17 @@ pub(crate) mod internals {
                 .collect()
         }
 
-        /// `tenant`'s queued evictions, with their tags, in order.
         pub(crate) fn evicted(&self, tenant: Tenant) -> &[Evicted] {
             &self.queues[tenant as usize]
         }
 
-        /// `tenant`'s queued scratch evictions, with their tags, in order.
         pub(crate) fn evicted_scratch(&self, tenant: Tenant) -> &[EvictedScratch] {
             &self.scratch[tenant as usize]
         }
     }
 
     impl AtlasPool {
-        /// The pool of a device whose largest texture edge is `device_edge` at the starting
+        /// The pool of a device whose largest texture edge is `device_edge`, at the starting
         /// constants, moving by copy commands.
         pub(crate) fn of_edge(device_edge: u32) -> Self {
             Self::new(PoolConfig::of_device(device_edge, PassTraffic::WholeTarget))
@@ -307,12 +296,10 @@ pub(crate) mod internals {
             })
         }
 
-        /// Close `format`'s page `idx`, which holds no item.
         pub(crate) fn close_page(&mut self, format: AtlasFormat, idx: usize) {
             self.lists[format].close_page(idx);
         }
 
-        /// Whether the lists decayed in the current display frame.
         pub(crate) const fn has_decayed(&self) -> bool {
             matches!(self.decayed, Some(frame) if frame == self.frame)
         }

@@ -121,9 +121,11 @@ fn polyline_payload_predicate_uses_the_canonical_scalar_noop_policy() {
     }
 }
 
-/// A collapsed `GpuView` emits nothing: no image draw, no view, so no off-screen target is scheduled. A live one records its payload with its view.
+/// A collapsed `GpuView` emits nothing: no image draw, no view, so no off-screen target is
+/// scheduled. A live one records its payload with its view.
 ///
-/// The null-handle rows pin that the two callers of that arm differ by `view` alone: `TextureId(0)` means "no texture" for an image (dropped) but nothing for a `GpuView`.
+/// The null-handle rows pin that the two callers of that arm differ by `view` alone:
+/// `TextureId(0)` means "no texture" for an image (dropped) but nothing for a `GpuView`.
 #[test]
 fn gpu_view_gate_drops_zero_extent_and_keeps_the_view() {
     let view = GpuViewDraw {
@@ -196,7 +198,8 @@ fn gpu_view_gate_drops_zero_extent_and_keeps_the_view() {
     }
 }
 
-/// The gate sees the faded payload. A draw faded to nothing is dropped by the existing no-op gate; a half fade halves the tint alpha and leaves color lanes untouched.
+/// The gate sees the faded payload. A draw faded to nothing is dropped by the no-op gate; a half
+/// fade halves the tint alpha and leaves color lanes untouched.
 #[test]
 fn the_gate_sees_the_faded_payload() {
     let draw = || DrawClosedPayload {

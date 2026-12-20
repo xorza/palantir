@@ -55,14 +55,13 @@ fn host() -> (OffscreenHost, OwnedTarget) {
     (host, target)
 }
 
-/// An effect builds where a use first wants it, and stays built: the stock ripples (ids 0
-/// and 1), the glass (3) and `OnUse` blue (4) build nothing over a frame that draws none of
-/// them, `Now` red (5) builds at that frame, and so does the frost (2), which the stock themes'
-/// floats wear; blue builds at the frame that draws it, red staying built. A reload of blue as
-/// green builds again, so the next frame paints green. A material builds at the frame that
-/// draws it, through the one stage its effect draws every use with: the glass for a glass box,
-/// while a blurred box draws through the frost, built already. A triangle of blue builds
-/// blue's triangle form alone, at the frame that draws it, beside its box.
+/// An effect builds where a use first wants it, and stays built: the stock ripples (ids 0 and
+/// 1), the glass (3) and `OnUse` blue (4) build nothing over a frame that draws none of them,
+/// `Now` red (5) builds at that frame, and so does the frost (2), which the stock themes' floats
+/// wear; blue builds at the frame that draws it. A reload of blue as green builds again, so the
+/// next frame paints green. A material builds at the frame that draws it, through the one stage
+/// its effect draws every use with: the glass for a glass box, the built frost for a blurred
+/// box. A triangle of blue builds blue's triangle form alone, beside its box.
 #[test]
 fn an_effect_builds_where_a_use_wants_it() {
     let (mut host, target) = host();
@@ -133,10 +132,9 @@ fn an_effect_builds_where_a_use_wants_it() {
     );
 }
 
-/// A want builds a form's clipless half alone; the clipped half waits for the first frame
-/// whose draws name a rounded clip, then builds for every wanted form at once: blue (id 4),
-/// which that frame draws inside the clip and paints, and the frost (2) and `Now` red (5), which
-/// a theme and a load wanted and no frame draws.
+/// A want builds a form's clipless half alone; the clipped half waits for the first frame whose
+/// draws name a rounded clip, then builds for every wanted form: blue (id 4), which that frame
+/// draws inside the clip, and the frost (2) and `Now` red (5), which no frame draws.
 #[test]
 fn the_clipped_half_waits_for_a_frame_with_a_rounded_clip() {
     let (mut host, target) = host();
@@ -176,10 +174,10 @@ fn the_clipped_half_waits_for_a_frame_with_a_rounded_clip() {
     );
 }
 
-/// The press effects of a window's themes build at the next frame that draws, for both
-/// schemes, each with the alternative it names: a sparkle theme for the scheme not shown
-/// builds nothing before that frame, then the sparkle (id 1) and the flat ripple it saves
-/// power with (0). A theme another set replaced before the frame builds nothing.
+/// The press effects of a window's themes build at the next frame that draws, for both schemes,
+/// each with the alternative it names: a sparkle theme for the scheme not shown builds nothing
+/// before that frame, then the sparkle (id 1) and the flat ripple it saves power with (0). A
+/// theme another set replaced before the frame builds nothing.
 #[test]
 fn a_window_theme_builds_its_press_effects_at_the_next_record() {
     let sparkle = || {
@@ -225,10 +223,10 @@ fn a_window_theme_builds_its_press_effects_at_the_next_record() {
     assert_eq!(ripples(&host), [true, true]);
 }
 
-/// A store lives as long as its device: a load, a loss and a recovery onto another device, in
-/// that order, build again what the registry wants before the recovered host's first frame
-/// draws, the frost (2) its theme names and `Now` red (5), with blue (4), which that frame
-/// draws; a reload of blue after the recovery paints its new module.
+/// A store lives as long as its device: a load, a loss and a recovery onto another device build
+/// again what the registry wants before the recovered host's first frame, the frost (2) its theme
+/// names and `Now` red (5), with blue (4), which that frame draws; a reload of blue after the
+/// recovery paints its new module.
 #[test]
 fn a_recovery_builds_again_what_the_registry_wants() {
     let lost = isolated_headless_test_gpu();
@@ -283,8 +281,8 @@ fn a_recovery_builds_again_what_the_registry_wants() {
     );
 }
 
-/// A target of a new format builds every loaded effect for it before its frame: the same
-/// effect paints opaque blue into an RGBA target, then into a BGRA one, each read back as RGBA.
+/// A target of a new format builds every loaded effect for it: the same effect paints opaque
+/// blue into an RGBA target, then a BGRA one, each read back as RGBA.
 #[test]
 fn a_new_format_builds_the_loaded_effects() {
     let gpu = headless_test_gpu();

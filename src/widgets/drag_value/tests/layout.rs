@@ -86,10 +86,9 @@ fn editing_under_a_scaled_canvas_does_not_panic() {
     h.frame(|ui| draw(ui, &mut v));
 }
 
-/// Entering edit mode must not move, resize or re-place the widget. Chip and
-/// editor share one `WidgetId`, so every positioning field of the caller's
-/// `Node` must carry across. Records the same `DragValue` as chip and editor
-/// and compares the layout, so later fields are covered.
+/// Entering edit mode must not move, resize or re-place the widget. Chip and editor share one
+/// `WidgetId`, so every positioning field of the caller's `Node` must carry across; the layouts
+/// of both modes are compared.
 #[test]
 fn entering_edit_mode_preserves_the_callers_node_placement() {
     fn placement(ui: &Ui, id: WidgetId) -> Placement {

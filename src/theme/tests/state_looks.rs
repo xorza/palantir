@@ -160,7 +160,10 @@ fn a_flat_text_edit_keeps_only_its_text_and_caret() {
     );
 }
 
-/// [`ToggleTheme`]'s pick needs an input the response can't supply: `Pick = CheckState` chooses the look pack, then the four-state precedence runs inside it. Asserts the pack switching on the check state, the precedence within each, and that the packs never resolve to the same slot (so `Pick` is load-bearing).
+/// [`ToggleTheme`]'s pick needs an input the response can't supply: `Pick = CheckState` chooses the
+/// look pack, then the four-state precedence runs inside it. Asserts the pack switching on the
+/// check state, the precedence within each, and that the packs never resolve to the same slot (so
+/// `Pick` is load-bearing).
 #[test]
 fn toggle_theme_pick_selects_pack_then_state() {
     let theme = Theme::stock(ColorScheme::Dark).checkbox;
@@ -337,7 +340,10 @@ fn a_drag_value_editor_wears_its_chips_looks() {
     );
 }
 
-/// Every bundled text slot past `Theme::text` names at most the color, so size, face and leading follow `Theme::text` even when set after `from_parts`. By-design exceptions, in walk order, which is field order: the picker's mono 12 px values on the value chip and the hex field (four states each) and its mono 12 px captions; the tooltip's 12 px.
+/// Every bundled text slot past `Theme::text` names at most the color, so size, face and leading
+/// follow `Theme::text` even when set after `from_parts`. By-design exceptions, in walk order: the
+/// picker's mono 12 px values on the value chip and the hex field (four states each) and its mono
+/// 12 px captions; the tooltip's 12 px.
 #[test]
 fn bundled_text_inherits_every_axis_but_color() {
     use crate::theme::{Theme, ThemeText, ThemeTextRef, ThemeWalk};
@@ -372,7 +378,8 @@ fn bundled_text_inherits_every_axis_but_color() {
     });
     assert_eq!(read, expected);
 
-    // The reported case: an app at 13 px. An inactive tab names a muted color at rest and none when pressed; both shape at 13 px.
+    // An app at 13 px: an inactive tab names a muted color at rest and none when pressed; both
+    // shape at 13 px.
     theme.text = theme.text.with_font_size(13.0);
     let p = Palette::DARK;
     let rest = theme.tabs.unselected.normal.to_animated(theme.text).text;

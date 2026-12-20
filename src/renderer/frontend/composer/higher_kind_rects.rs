@@ -1,4 +1,6 @@
-//! Per-group overlap tracking for the replay tiers above text (every [`PaintTier`]), one [`RectGrid`] each. A query that finds nothing does not flush, so sets are never cleared between queries.
+//! Per-group overlap tracking for the replay tiers above text (every [`PaintTier`]), one
+//! [`RectGrid`] each. A query that finds nothing does not flush, so sets are never cleared between
+//! queries.
 
 use crate::primitives::geometry::urect::URect;
 use crate::renderer::frontend::composer::rect_grid::RectGrid;
@@ -7,13 +9,15 @@ use glam::UVec2;
 
 #[derive(Debug, Default)]
 pub(super) struct HigherKindRects {
-    /// One set per [`PaintTier`], indexed by `PaintTier::idx`; an array because every operation folds over the tiers in `Ord` order.
+    /// One set per [`PaintTier`], indexed by `PaintTier::idx`; an array because every operation
+    /// folds over the tiers in `Ord` order.
     tiers: [RectGrid; PaintTier::COUNT],
     union: URect,
 }
 
 impl HigherKindRects {
-    /// Drop what every tier holds, and give each the `viewport` its tiles take on its first index; called before new scene output: at compose start and after a clear-fold discard.
+    /// Drops what every tier holds, and gives each the `viewport` its tiles take on its first
+    /// index.
     pub(super) fn start_frame(&mut self, viewport: UVec2) {
         for tier in &mut self.tiers {
             tier.start_frame(viewport);
@@ -29,7 +33,9 @@ impl HigherKindRects {
         }
     }
 
-    /// Whether painting `incoming` over `rect` would land under something already recorded (the group-flush test): a draw conflicts with the tiers that sort above it, since the backend replays in `PaintTier::ALL` order.
+    /// Whether painting `incoming` over `rect` would land under something already recorded (the
+    /// group-flush test): a draw conflicts with the tiers that sort above it, since the backend
+    /// replays in `PaintTier::ALL` order.
     pub(super) fn conflicts(&mut self, incoming: PaintTier, rect: URect) -> bool {
         PaintTier::ALL
             .iter()
@@ -41,7 +47,6 @@ impl HigherKindRects {
         self.union.intersects(rect) && self.tiers.iter_mut().any(|t| t.any_overlap(rect))
     }
 
-    /// The union of what `tier` drew in the group, zero-sized where it drew nothing.
     pub(super) const fn tier_union(&self, tier: PaintTier) -> URect {
         self.tiers[tier.idx()].union()
     }
@@ -113,7 +118,9 @@ mod tests {
         }
     }
 
-    /// A query tests only the rects in its own tiles. 2000 wires, 4 px square on a 16 px lattice in 800 × 640: a 64 px tile holds 16, so 500 labels in the gaps cost 8000 tests, not `500 × 2000 = 10⁶`.
+    /// A query tests only the rects in its own tiles. 2000 wires, 4 px square on a 16 px lattice
+    /// in 800 × 640: a 64 px tile holds 16, so 500 labels in the gaps cost 8000 tests, not
+    /// `500 × 2000 = 10⁶`.
     #[test]
     fn labels_between_wires_test_only_their_tile() {
         let mut rects = HigherKindRects::default();
@@ -137,7 +144,9 @@ mod tests {
             assert_eq!(rects.tiers[tier.idx()].tile_bytes(), 0, "{tier:?}");
         }
 
-        // The next frame's first index reshapes the tiles, dropping last frame's wires. 33 rects pass the linear scan, and the corner pixel stretches the union over the first wire, so only the tiles can answer.
+        // The next frame's first index reshapes the tiles, dropping last frame's wires. 33 rects
+        // pass the linear scan, and the corner pixel stretches the union over the first wire, so
+        // only the tiles can answer.
         rects.start_frame(glam::UVec2::new(800, 640));
         rects.push(PaintTier::Curve, URect::new(0, 0, 1, 1));
         for _ in 0..32 {

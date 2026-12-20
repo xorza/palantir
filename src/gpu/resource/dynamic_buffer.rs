@@ -1,10 +1,9 @@
-//! `DynamicBuffer`: a `wgpu::Buffer` plus power-of-two growth and decay. `upload_parts` grows
-//! the buffer when the parts exceed capacity and writes them from offset 0: through the staging belt, or
-//! into the new buffer as it is created on a grow frame. At the end of each expiry window it
-//! steps down to the window's peak, as `src/gpu/AGENTS.md`'s "Scratch decays" asks of per-frame scratch:
-//! one frame of a million glyph quads leaves no 32 MiB buffer for the window's life. No
-//! content-hash dedup: a belt memcpy is cheaper than FxHash of the same bytes, so gating by hash
-//! is net-negative.
+//! `DynamicBuffer`: a `wgpu::Buffer` plus power-of-two growth and decay. `upload_parts` grows the
+//! buffer when the parts exceed capacity and writes them from offset 0: through the staging belt,
+//! or into the new buffer as it is created on a grow frame. At the end of each expiry window it
+//! steps down to the window's peak, as `src/gpu/AGENTS.md`'s "Scratch decays" asks of per-frame
+//! scratch: one frame of a million glyph quads leaves no 32 MiB buffer for the window's life. No
+//! content-hash dedup: a belt memcpy is cheaper than FxHash of the same bytes.
 //!
 //! Used by every pipeline (`quad`, `mesh`, `image`, `curve`), the `text` backend's vbuf, the blur's
 //! params and the backdrop slot table.
@@ -55,8 +54,7 @@ impl<T: bytemuck::Pod> DynamicBuffer<T> {
         size
     };
 
-    /// A vertex/instance buffer for items of type `T`: `VERTEX | COPY_DST`, the common case for the
-    /// four pipelines and the debug overlay.
+    /// A vertex/instance buffer for items of type `T`: `VERTEX | COPY_DST`.
     pub(crate) fn vertex(gpu: &Gpu, label: &'static str, initial_capacity: usize) -> Self {
         Self::new(
             gpu,
@@ -136,9 +134,9 @@ impl<T: bytemuck::Pod> DynamicBuffer<T> {
     }
 
     /// Writes `parts` one after another from offset 0 of a buffer of `wanted` items: a new one
-    /// where `wanted` moved, created holding the bytes, with no belt staging copy or
-    /// `copy_buffer_to_buffer`
-    /// ([`Gpu::create_filled_buffer`](crate::gpu::device::gpu::Gpu::create_filled_buffer)).
+    /// where `wanted` moved, created holding the bytes
+    /// ([`Gpu::create_filled_buffer`](crate::gpu::device::gpu::Gpu::create_filled_buffer)), with no
+    /// belt staging copy or `copy_buffer_to_buffer`.
     fn upload(&mut self, ctx: &mut GpuCtx<'_>, parts: &[&[T]], wanted: usize) {
         if wanted != self.capacity {
             self.capacity = wanted;
@@ -170,11 +168,9 @@ impl<T: bytemuck::Pod> DynamicBuffer<T> {
         self.upload_parts(ctx, &[items]);
     }
 
-    /// Uploads `parts`, at most [`PARTS_MAX`], one after another from offset 0, so one
-    /// buffer holds a stream and what follows it. An empty upload writes nothing, and still
-    /// counts toward the window's peak, so a buffer a feature stopped using steps down. The
-    /// guard, `cast_slice` and count are identical across every instanced pipeline, so they live
-    /// here.
+    /// Uploads `parts`, at most [`PARTS_MAX`], one after another from offset 0, so one buffer holds
+    /// a stream and what follows it. An empty upload writes nothing, and still counts toward the
+    /// window's peak, so a buffer a feature stopped using steps down.
     pub(crate) fn upload_parts(&mut self, ctx: &mut GpuCtx<'_>, parts: &[&[T]]) {
         debug_assert!(
             parts.len() <= PARTS_MAX,

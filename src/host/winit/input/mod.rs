@@ -128,7 +128,6 @@ fn shift_turns(delta: Vec2, modifiers: ModifiersState, platform: Platform) -> bo
     !platform.turns_shift_wheel() && modifiers.shift_key() && delta.x == 0.0
 }
 
-/// `delta` as the wheel scrolls it; see [`shift_turns`].
 fn shift_wheel(delta: Vec2, modifiers: ModifiersState, platform: Platform) -> Vec2 {
     if shift_turns(delta, modifiers, platform) {
         Vec2::new(delta.y, 0.0)

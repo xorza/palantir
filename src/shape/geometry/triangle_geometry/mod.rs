@@ -61,8 +61,6 @@ impl PlacedTriangle {
         Aabb::of(&self.centers).inflated(self.radius)
     }
 
-    /// The triangle with its corner centers moved by `by`, as an owner's position places an
-    /// owner-local triangle.
     pub(crate) fn translated(self, by: Vec2) -> Self {
         Self {
             centers: self.centers.map(|q| q + by),
@@ -83,7 +81,6 @@ impl TriangleGeometry {
         Some(PlacedTriangle::rounded(corners, self.radius))
     }
 
-    /// Feed the geometry into a record's hash.
     pub(crate) fn hash_into(self, h: &mut Hasher) {
         for corner in self.corners {
             corner.hash_visual(h);

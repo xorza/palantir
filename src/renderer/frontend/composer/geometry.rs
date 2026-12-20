@@ -22,8 +22,8 @@ const MAX_SUB_INSTANCES: u32 = 256;
 /// cubic (control-polygon bound) and arc (`r*|sweep|`) paths.
 const TARGET_CHORD_PX: f32 = 1.5;
 
-/// Sub-instance count for a GPU stroke of on-screen length `len_px`, so each
-/// chord lands near [`TARGET_CHORD_PX`]; clamped to [`MAX_SUB_INSTANCES`].
+/// Sub-instance count for a GPU stroke of on-screen length `len_px`, each chord near
+/// [`TARGET_CHORD_PX`]; clamped to [`MAX_SUB_INSTANCES`].
 #[inline]
 #[expect(
     clippy::cast_sign_loss,
@@ -86,9 +86,8 @@ pub(super) fn cubic_is_flat([p0, p1, p2, p3]: [Vec2; 4]) -> bool {
     d1.max(d2) <= FLAT_EPS_PX * len
 }
 
-/// Snap the ancestor-transform component of a text run's scale to the
-/// additive 0.5% ladder; identity is exact so non-zoom UIs stay on the trivial
-/// path.
+/// Snap the ancestor-transform component of a text run's scale to the additive 0.5% ladder;
+/// identity is exact so non-zoom UIs stay on the trivial path.
 pub(super) fn snap_text_scale(s: f32) -> f32 {
     if (s - 1.0).abs() < EPS {
         return 1.0;
@@ -96,8 +95,6 @@ pub(super) fn snap_text_scale(s: f32) -> f32 {
     (s / TEXT_SCALE_STEP).fast_round() * TEXT_SCALE_STEP
 }
 
-/// The pixels a physical-px AABB covers, held inside the viewport: the `URect`
-/// the GPU consumes. Pairs [`URect::covering`] with [`URect::clamp_to`].
 pub(super) fn urect_from_physical(min: Vec2, max: Vec2, viewport: UVec2) -> URect {
     URect::covering(Rect::from_min_max(min, max)).clamp_to(URect::new(0, 0, viewport.x, viewport.y))
 }

@@ -14,65 +14,52 @@ use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::render_buffer::template_cover::TemplateCover;
 
 /// The pipelines a backend draws effects with, on its device. It reads the host's
-/// [`EffectRegistry`], which holds each effect's module, and builds the pipelines some use wants
-/// at one place, the start of a frame's GPU phase ([`Self::prepare`]), before any pass: the box
-/// form of an effect a load wants built at once and of each effect a window's themes name, and the
-/// form of each draw a frame holds. A theme's effects so build together before a press can reach
-/// them, and nothing builds that no use wants, as a pipeline-state cache with a warm-up does
-/// (Unity's `ShaderVariantCollection.WarmUp`, Unreal's PSO precaching). Refused: building at the
-/// load or the theme set, which a later one replaces for nothing; at the first press, which
-/// stutters, the reason Flutter wrote Impeller; on a worker, which shows an effect late; every
-/// form at a want, two pipelines where a press and a material draw a box. Cost: an effect's first
-/// triangle builds at the frame that draws it.
+/// [`EffectRegistry`] and builds the pipelines some use wants at one place, the start of a
+/// frame's GPU phase ([`Self::prepare`]), before any pass: the box form of an effect a load wants
+/// and of each effect a window's themes name, and the form of each draw a frame holds. A theme's
+/// effects so build before a press can reach them, and nothing builds that no use wants, as a
+/// pipeline-state cache with a warm-up does (Unity's `ShaderVariantCollection.WarmUp`, Unreal's
+/// PSO precaching). Refused: building at the load or the theme set, which a later one replaces
+/// for nothing; at the first press, which stutters, the reason Flutter wrote Impeller; on a
+/// worker, which shows an effect late; every form at a want, two pipelines where a press and a
+/// material draw a box. Cost: an effect's first triangle builds at the frame that draws it.
 ///
-/// Each wanted form builds the half of its [`ClipVariant`] a frame with no rounded clip binds, and
-/// the half that takes them from the first frame that draws one, every wanted form at once, as
-/// every other family builds a half on the first frame whose census asks for it. Refused: both
-/// halves at the want, which compiles a program an app with no rounded clip never binds, at its
-/// load and at each device recovery. Cost: that first frame builds the clipped half of every
-/// wanted form.
+/// Each wanted form builds the half of its [`ClipVariant`] a frame with no rounded clip binds,
+/// and the clipped half for every wanted form at once from the first frame that draws a rounded
+/// clip. Refused: both halves at the want, which compiles a program an app with no rounded clip
+/// never binds. Cost: that first frame builds the clipped half of every wanted form.
 ///
-/// A wanted form stays built for every format. The store lives as long as its device: one on a
-/// new device reads every effect and every want the registry holds, and builds the forms a frame
-/// draws as frames draw them. Refused: a store the registry pushes into, shared through an `Rc`,
-/// which held a second copy of every module.
+/// A wanted form stays built for every format. The store lives as long as its device; one on a
+/// new device reads every effect and want the registry holds. Refused: a store the registry
+/// pushes into, shared through an `Rc`, which held a second copy of every module.
 #[derive(Debug)]
 pub(crate) struct WgpuEffectStore {
     device: EffectDevice,
-    /// One for each format, a few in all, in the order each was first drawn to: a frame reads
-    /// one format's pipelines whole, and a build adds one to each. Refused: a table of each
-    /// effect's pipelines for each format, which a frame reads one entry a row of; one flat table,
-    /// which a new format reshapes.
+    /// One per format, in the order each was first drawn to: a frame reads one format's
+    /// pipelines whole. Refused: a table per effect over formats, which a frame reads one entry a
+    /// row of; one flat table, which a new format reshapes.
     formats: Vec<FormatEffects>,
-    /// Each loaded effect's kind, at its id, which a draw binds by.
     kinds: Vec<KindId>,
-    /// Each loaded effect's compiled text, at its id, once a form of it builds: one parse and
-    /// validation an effect for every form and format, which costs about what a pipeline does,
-    /// dropped at a reload.
+    /// Each loaded effect's compiled text, at its id, once a form builds: one parse and
+    /// validation per effect, which costs about what a pipeline does; dropped at a reload.
     shaders: Vec<Option<wgpu::ShaderModule>>,
-    /// The forms some use wanted, at each key's [`EffectKey::slot`]: built for every format.
+    /// The forms some use wanted, at each key's [`EffectKey::slot`].
     wanted: BitSet,
-    /// The wanted forms the next [`Self::prepare`] builds: a new want, a want reloaded with a new
-    /// module, or every want when the clipped half is first asked for.
+    /// The wanted forms the next [`Self::prepare`] builds.
     pending: Vec<EffectKey>,
-    /// Whether a frame drew rounded clips, from which on every wanted form builds the clipped half
-    /// too.
+    /// Whether a frame drew rounded clips; from then every wanted form builds the clipped half.
     clipped: bool,
-    /// What the next read of the registry hands over: everything, for a store on a new device.
     since: ChangesSince,
 }
 
-/// Every pipeline one format draws effects with: each form of each loaded effect,
-/// [`ClipVariant::NONE`] where none is built.
+/// Every pipeline one format draws effects with: [`ClipVariant::NONE`] where none is built.
 #[derive(Debug)]
 pub(crate) struct FormatEffects {
     format: wgpu::TextureFormat,
-    /// At each key's [`EffectKey::slot`].
     pub(crate) effects: Vec<ClipVariant>,
 }
 
 impl WgpuEffectStore {
-    /// A store on `gpu`, binding images through `binding`, the device's.
     pub(crate) fn new(gpu: &Gpu, binding: &TextureBinding) -> Self {
         Self {
             device: EffectDevice::new(gpu, binding),
@@ -86,8 +73,7 @@ impl WgpuEffectStore {
         }
     }
 
-    /// Build every wanted form for `format` on `gpu`, this store's device, where it is new: before
-    /// the frame that paints it.
+    /// Builds every wanted form for a new `format` before the frame that paints it.
     pub(crate) fn ensure_format(
         &mut self,
         gpu: &Gpu,
@@ -121,10 +107,9 @@ impl WgpuEffectStore {
         self.formats.push(built);
     }
 
-    /// The start of a frame's GPU phase on `gpu`, this store's device: read what `effects`
-    /// changed, want each key of `keys`, the frame's draws, and build every wanted form's halves
-    /// not built yet for each format, before any pass; a frame of `clipping` [`Clipping::On`]
-    /// first asks for the clipped half of every wanted form.
+    /// The start of a frame's GPU phase: reads what `effects` changed, wants each key of `keys`,
+    /// the frame's draws, and builds every wanted form's missing halves for each format. A frame
+    /// of `clipping` [`Clipping::On`] first asks for the clipped half of every wanted form.
     pub(crate) fn prepare(
         &mut self,
         gpu: &Gpu,
@@ -173,14 +158,12 @@ impl WgpuEffectStore {
         &self.kinds
     }
 
-    /// The layouts every effect's pipeline builds over.
     pub(crate) const fn device(&self) -> &EffectDevice {
         &self.device
     }
 
-    /// Take what `effects` changed since this store last read it: a new effect grows every
-    /// format's table, a reloaded one drops its pipelines and builds its wanted forms again, and a
-    /// want of a box builds at the next prepare.
+    /// Takes what `effects` changed since the last read: a new effect grows every format's table
+    /// and a reloaded one drops its pipelines and builds its wanted forms again.
     fn read(&mut self, effects: &EffectRegistry) {
         let since = self.since;
         effects.drain_changes(since, |change| match change {
@@ -194,7 +177,6 @@ impl WgpuEffectStore {
         self.since = ChangesSince::LastRead;
     }
 
-    /// Hold `id`, of `kind`, new or in place of the one before.
     fn load(&mut self, id: EffectId, kind: KindId) {
         debug_assert!(
             id.idx() <= self.kinds.len(),
@@ -212,8 +194,8 @@ impl WgpuEffectStore {
         }
         self.kinds[id.idx()] = kind;
         self.shaders[id.idx()] = None;
-        // Each wanted form of an effect reloaded drops its pipelines, and builds its new module
-        // at the next prepare.
+        // A reloaded effect's wanted forms drop their pipelines and build the new module at the
+        // next prepare.
         let first = EffectKey::FORMS * id.idx();
         for key in (first..first + EffectKey::FORMS).map(EffectKey::of_slot) {
             for built in &mut self.formats {
@@ -225,7 +207,6 @@ impl WgpuEffectStore {
         }
     }
 
-    /// Want the form `key` names: the next prepare builds it, where no use wanted it before.
     fn want(&mut self, key: EffectKey) {
         if !self.wanted.put(key.slot()) {
             self.pending.push(key);
@@ -233,7 +214,6 @@ impl WgpuEffectStore {
     }
 }
 
-/// The compiled text of `effect`, `module`, from `shaders`, compiling it on `gpu` at its first use.
 fn shader<'s>(
     shaders: &'s mut [Option<wgpu::ShaderModule>],
     gpu: &Gpu,
@@ -243,8 +223,6 @@ fn shader<'s>(
     shaders[effect.idx()].get_or_insert_with(|| EffectDevice::shader(gpu, effect, module))
 }
 
-/// The halves every wanted form builds: the clipless one, and the clipped one once a frame drew
-/// rounded clips.
 const fn halves(clipped: bool) -> &'static [Clipping] {
     if clipped {
         &[Clipping::Off, Clipping::On]
@@ -265,8 +243,7 @@ pub(crate) mod internals {
     use crate::renderer::render_buffer::template_cover::TemplateCover;
 
     impl WgpuEffectStore {
-        /// Whether each loaded effect's pipeline of `form`, at its id, has the half `clipping`
-        /// binds built, the same for every format drawn to.
+        /// Whether each loaded effect's pipeline of `form` has the half `clipping` binds built.
         pub(crate) fn built_effects(&self, form: ShapeForm, clipping: Clipping) -> Vec<bool> {
             (0..self.kinds.len())
                 .map(|idx| {
@@ -280,8 +257,7 @@ pub(crate) mod internals {
                 .collect()
         }
 
-        /// Whether the half `clipping` binds of the pipeline `of` picks is built, which every
-        /// format drawn to agrees on.
+        /// Whether the half `clipping` binds of the pipeline `of` picks is built in every format.
         fn built_alike(
             &self,
             of: impl Fn(&FormatEffects) -> &ClipVariant,

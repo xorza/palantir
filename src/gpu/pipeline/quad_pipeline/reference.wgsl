@@ -5,9 +5,9 @@
 fn vs(@builtin(vertex_index) vi: u32, shape: PalantirShapeIn, quad: QuadIn) -> VertexOut {
     var out = quad_vertex(vi, shape, quad);
     if (form_is_triangle()) {
-        // The triangle's points are its corners' arc centers, which the instance's grown points
-        // and radius give (`palantir_shape_corner`); `fs` takes them in `radius` and `core`, which
-        // a triangle does not read, the radius in `core.z`.
+        // The triangle's points are its corners' arc centers, given by the instance's grown points
+        // and radius (`palantir_shape_corner`); `fs` takes them in `radius` and `core` (the radius
+        // in `core.z`), which a triangle does not otherwise read.
         let s = palantir_shape_of(shape, 3u);
         let a = palantir_shape_corner(s, 0u);
         out.radius = vec4<f32>(a.c, palantir_shape_corner(s, 1u).c);
@@ -16,19 +16,16 @@ fn vs(@builtin(vertex_index) vi: u32, shape: PalantirShapeIn, quad: QuadIn) -> V
     return out;
 }
 
-// Signed distance to the triangle (a, b, c) — negative inside, positive
-// outside (Inigo Quilez's `sdTriangle`). `s` folds in the winding sign so
-// the result is correctly signed for either orientation; subtracting a
-// radius from the caller rounds all three corners uniformly.
+// Signed distance to the triangle (a, b, c), negative inside (Inigo Quilez's `sdTriangle`). `s`
+// folds in the winding sign so either orientation is signed correctly; subtracting a radius
+// rounds all three corners uniformly.
 //
-// A degenerate triangle — collinear corners, or coincident ones — has no
-// inside. Its winding sign is 0, so `d.y` is 0 everywhere; a sign taken
-// from `d.y` would make the distance 0 everywhere, and a radius would
-// then fill the whole quad. So `d.y == 0` reads as outside, which on a
-// proper triangle happens only on an edge, where the distance is 0
-// either way. A zero-length edge divides 0 by 0 in its projection; the
-// floor keeps that finite, and the edge's zero vector then makes the
-// projection's value irrelevant.
+// A degenerate triangle (collinear or coincident corners) has no inside. Its winding sign is 0,
+// so `d.y` is 0 everywhere; a sign taken from `d.y` would make the distance 0 everywhere and a
+// radius would fill the whole quad. So `d.y == 0` reads as outside, which on a proper triangle
+// happens only on an edge, where the distance is 0 either way. A zero-length edge divides 0 by
+// 0 in its projection; the floor keeps that finite and the zero edge vector makes the value
+// irrelevant.
 fn sdf_triangle(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, c: vec2<f32>) -> f32 {
     let e0 = b - a; let e1 = c - b; let e2 = a - c;
     let v0 = p - a; let v1 = p - b; let v2 = p - c;
@@ -54,9 +51,9 @@ fn fs(in: VertexOut) -> @location(0) vec4<f32> {
 fn reference_color(in: VertexOut) -> vec4<f32> {
     let fill = quad_paint(in.fill, in.local * in.inv_size, in.fill_kind, in.fill_axis, in.fill_lut_row);
     if (form_is_triangle()) {
-        // The three corner centers, in `local` 0..size coords, and the corner radius, as `vs`
-        // put them. `sdf_triangle - radius` gives the rounded shape, whose edges lie on the
-        // sharp triangle's; `palantir_composite` applies the coverage and the border a rect takes.
+        // The three corner centers in `local` 0..size coords and the corner radius, as `vs` put
+        // them. `sdf_triangle - radius` gives the rounded shape, whose edges lie on the sharp
+        // triangle's; `palantir_composite` applies the coverage and border a rect takes.
         let td = sdf_triangle(in.local, in.radius.xy, in.radius.zw, in.core.xy) - in.core.z;
         return palantir_composite(td, fill, in.border_color, in.border_width);
     }
@@ -64,8 +61,7 @@ fn reference_color(in: VertexOut) -> vec4<f32> {
 }
 
 // A rounded rect of `fill` under the instance's border. A point past
-// `border_width + PALANTIR_AA_HALF_WIDTH` inside the shape is the fill, without the
-// distance: both coverages are 1 and the border's share 0.
+// `border_width + PALANTIR_AA_HALF_WIDTH` inside the shape is the fill, without the distance.
 fn shade_rect(in: VertexOut, fill: vec4<f32>) -> vec4<f32> {
     if (all(in.local > in.core.xy) && all(in.local < in.core.zw)) {
         return premultiply(fill.rgb, fill.a);

@@ -1,5 +1,5 @@
-//! GPU side of quads: wgpu pipeline and instance buffer over `&[QuadInstance]`; its shader is `quad.wgsl`
-//! and the files `QuadPipeline::SHADER` lists, one a concern.
+//! GPU side of quads: wgpu pipeline and instance buffer over `&[QuadInstance]`; its shader is
+//! `quad.wgsl` and the files `QuadPipeline::SHADER` lists, one a concern.
 
 pub(crate) mod cutout_placements;
 pub(crate) mod cutout_plan;
@@ -41,7 +41,6 @@ use glam::Vec2;
 use std::mem::offset_of;
 use std::ops::Range;
 
-/// The label of `draw`'s pipeline.
 const fn draw_label(draw: QuadDraw) -> &'static str {
     match draw {
         QuadDraw::Fill(form) => FILL_LABELS[form.idx() as usize],
@@ -51,7 +50,6 @@ const fn draw_label(draw: QuadDraw) -> &'static str {
     }
 }
 
-/// Each fill form's pipeline label, in [`FillForm::ALL`] order.
 const FILL_LABELS: [&str; FillForm::ALL.len()] = [
     "palantir.quad.pipeline.box_solid",
     "palantir.quad.pipeline.box_gradient",
@@ -59,27 +57,23 @@ const FILL_LABELS: [&str; FillForm::ALL.len()] = [
     "palantir.quad.pipeline.triangle_gradient",
 ];
 
-/// Every quad pipeline one swapchain format needs: one a fill's form, which reads no page, and
-/// one a shadow's entry for each set of open slots of the mask pages its cutout tables lie on.
+/// Every quad pipeline one swapchain format needs: one per fill form, which reads no page, and
+/// one per shadow entry and set of open mask-page slots its cutout tables lie on.
 #[derive(Debug)]
 pub(crate) struct QuadVariants {
-    /// Each fill's pipeline, by [`FillForm::idx`].
     fills: [ClipVariant; FillForm::ALL.len()],
-    /// Each shadow entry's pipelines, by [`ShadowEntry`], then by the open mask slots'
-    /// [`PageSlots::idx`]. Every entry reads the baked cutouts ([`CutoutTables`]), the general one
-    /// for the corners of a shadow that hold a table beside one that holds none; apart from `fs`
-    /// to keep the blur integral out of other quads.
+    /// By [`ShadowEntry`], then the open mask slots' [`PageSlots::idx`]. Every entry reads the
+    /// baked cutouts ([`CutoutTables`]), the general one for a shadow whose corners mix tabled
+    /// and untabled; apart from `fs` to keep the blur integral out of other quads.
     shadows: [[ClipVariant; PageSlots::COUNT]; ShadowEntry::COUNT],
 }
 
 impl QuadVariants {
-    /// No pipeline built.
     pub(crate) const NONE: Self = Self {
         fills: [const { ClipVariant::NONE }; FillForm::ALL.len()],
         shadows: [const { [const { ClipVariant::NONE }; PageSlots::COUNT] }; ShadowEntry::COUNT],
     };
 
-    /// `draw`'s pipelines over the open mask `slots`.
     const fn variant(&self, draw: QuadDraw, slots: PageSlots) -> &ClipVariant {
         match draw {
             QuadDraw::Fill(form) => &self.fills[form.idx() as usize],
@@ -94,8 +88,7 @@ impl QuadVariants {
         }
     }
 
-    /// The pipeline a quad of `draw` draws through in a frame of `clipping` over the open mask
-    /// `slots`, which the frame's census built.
+    /// The pipeline a quad of `draw` draws through, which the frame's census built.
     pub(crate) const fn get(
         &self,
         draw: QuadDraw,
@@ -112,22 +105,18 @@ pub(crate) struct QuadRun {
     pub(crate) instances: Span,
 }
 
-/// What a frame draws through the quad pipeline besides its quads, laid out after them in the
-/// one instance stream, as each draws in a pass or step of its own. Refused: a buffer per kind,
-/// four in all, and a one-quad buffer that kept its quad across frames, so a frame that forgot
-/// its pre-clear drew the last one's.
+/// What a frame draws through the quad pipeline besides its quads, laid out after them in the one
+/// instance stream. Refused: a buffer per kind, four in all, and a one-quad buffer that kept its
+/// quad across frames, so a frame that forgot its pre-clear drew the last one's.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct QuadExtras<'a> {
     /// The partial repaint's pre-clear, drawn first inside each damage scissor so `LoadOp::Load`
     /// leaks no last-frame AA fringe.
     pub(crate) clear: Option<QuadInstance>,
-    /// The debug overlay's dim over what the frame keeps.
     pub(crate) dim: Option<QuadInstance>,
-    /// The debug overlay's damage outlines.
     pub(crate) outlines: &'a [QuadInstance],
 }
 
-/// Where the last upload put each of its [`QuadExtras`] in the instance stream.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct ExtraSpans {
     clear: Option<u32>,
@@ -136,8 +125,8 @@ struct ExtraSpans {
 }
 
 impl ExtraSpans {
-    /// Lay `extras` into `tail`, which follows `base` quads in the stream, in a fixed order:
-    /// clear, dim, outlines. An absent extra takes no instance and reads `None`.
+    /// Lays `extras` into `tail`, which follows `base` quads, as clear, dim, outlines. An absent
+    /// extra takes no instance.
     fn lay(base: u32, extras: QuadExtras<'_>, tail: &mut Vec<QuadInstance>) -> Self {
         let QuadExtras {
             clear,
@@ -158,8 +147,7 @@ impl ExtraSpans {
     }
 }
 
-/// The partial repaint's pre-clear: full-viewport, opaque `color`, no border or rounding, so AA
-/// fringes blend over the clear color.
+/// The partial repaint's pre-clear: full-viewport, opaque `color`, no border or rounding.
 pub(crate) fn pre_clear(viewport: Vec2, color: RgbaF16) -> QuadInstance {
     debug_assert!(
         color.is_opaque(),
@@ -171,35 +159,25 @@ pub(crate) fn pre_clear(viewport: Vec2, color: RgbaF16) -> QuadInstance {
     }
 }
 
-/// Format-independent quad resources; per-format pipelines are [`QuadVariants`].
 #[derive(Debug)]
 pub(crate) struct QuadPipeline {
     instance_buffer: DynamicBuffer<QuadInstance>,
-    /// Each uploaded quad's draw, parallel to the instance buffer.
     draws: Vec<QuadDraw>,
-    /// The draws in [`Self::draws`].
     taken: QuadDraws,
-    /// The frame's [`QuadExtras`], laid out after its quads in the instance buffer.
     tail: Vec<QuadInstance>,
-    /// Where the last upload put each extra.
     extras: ExtraSpans,
     shader: wgpu::ShaderModule,
-    /// Format-independent, so built once here rather than per format.
-    /// The main pass's shared layout, which fills and shadows alike build over
+    /// The main pass's shared layout, which fills and shadows build over
     /// ([`AtlasGroup::pipeline_layout`](crate::gpu::pipeline::atlas_binding::AtlasGroup::pipeline_layout)).
     layout: wgpu::PipelineLayout,
-    /// The shadows' baked corner cutouts.
     cutouts: CutoutTables,
-    /// How shadows draw (`vs_shadow`): [`ShapeCells::OneQuad`] only in internals, which build
-    /// the one-quad reference.
+    /// How shadows draw (`vs_shadow`): [`ShapeCells::OneQuad`] only in internals.
     shadow_cells: ShapeCells,
-    /// How the forms draw (`vs_template`): [`ShapeCells::OneQuad`] only in internals, which build
-    /// the one-quad reference.
+    /// How the forms draw (`vs_template`): [`ShapeCells::OneQuad`] only in internals.
     shape_cells: ShapeCells,
 }
 
 impl QuadPipeline {
-    /// This family's shader body.
     pub(crate) const SHADER: ShaderBody = ShaderBody {
         label: "palantir.quad.shader",
         wgsl: include_str!("quad.wgsl"),
@@ -218,8 +196,6 @@ impl QuadPipeline {
         constants: SHADER_CONSTANTS,
     };
 
-    /// Bind `pipeline` over the instance stream and draw the frame's pre-clear quad through
-    /// `indices`.
     pub(crate) fn draw_clear<'a>(
         &'a self,
         rec: &mut PassRecorder<'a>,
@@ -233,8 +209,6 @@ impl QuadPipeline {
         self.draw_boxes(rec, pipeline, indices, at..at + 1);
     }
 
-    /// Bind `pipeline`, a solid box's, over the instance stream and draw `instances` of it
-    /// through `indices`.
     pub(crate) fn draw_boxes<'a>(
         &'a self,
         rec: &mut PassRecorder<'a>,
@@ -252,8 +226,6 @@ impl QuadPipeline {
         );
     }
 
-    /// Draw `instances` of `form` as `cells` says: its whole template through `indices`, or one
-    /// quad.
     fn draw_shapes<'a>(
         &'a self,
         rec: &mut PassRecorder<'a>,
@@ -271,13 +243,11 @@ impl QuadPipeline {
         }
     }
 
-    /// Bind `pipeline` over the instance stream in the main pass, which holds the frame group.
     fn bind<'a>(&'a self, rec: &mut PassRecorder<'a>, pipeline: &'a Pipeline) {
         rec.pipeline(pipeline);
         rec.vertex(0, &self.instance_buffer.buffer);
     }
 
-    /// The instances of the frame's dim quad, which a frame that dims uploads.
     pub(crate) const fn dim(&self) -> Range<u32> {
         let at = self
             .extras
@@ -286,14 +256,10 @@ impl QuadPipeline {
         at..at + 1
     }
 
-    /// The instances of the frame's damage outlines.
     pub(crate) const fn outlines(&self) -> Range<u32> {
         self.extras.outlines.u32_range()
     }
 
-    /// Build the format-independent quad resources over `layout`, the main pass's shared one,
-    /// whose atlas group the shadows read their cutout tables through; per-format pipelines come
-    /// from [`Self::ensure_draw`].
     pub(crate) fn new(gpu: &Gpu, layout: &wgpu::PipelineLayout) -> Self {
         let shader = Self::SHADER.module(gpu);
         let cutouts = CutoutTables::new(gpu, &shader);
@@ -315,8 +281,6 @@ impl QuadPipeline {
         }
     }
 
-    /// Build the half of `draw`'s pipelines `target` binds, where it is not built: the only
-    /// format-dependent quad objects; the atlas and buffers are reused.
     pub(super) fn ensure_draw(
         &self,
         variants: &mut QuadVariants,
@@ -389,8 +353,6 @@ impl QuadPipeline {
         }
     }
 
-    /// Upload the frame's quads and, after them, its `extras`, and work out the draw each quad
-    /// takes under `cutouts`.
     pub(crate) fn upload(
         &mut self,
         ctx: &mut GpuCtx<'_>,
@@ -421,14 +383,13 @@ impl QuadPipeline {
         );
     }
 
-    /// The draws the last uploaded frame's quads take.
     pub(crate) const fn taken(&self) -> QuadDraws {
         self.taken
     }
 
-    /// Upload the shadows' corner stream and bake the tables `cutouts` plans into `atlas`'s mask
-    /// pages where `placements` notes them unbaked, a pass a page on `ctx`'s encoder, after the
-    /// pool's commit and before the main pass reads them.
+    /// Uploads the shadows' corner stream and bakes the tables `cutouts` plans into `atlas`'s mask
+    /// pages where `placements` notes them unbaked, after the pool's commit and before the main
+    /// pass reads them.
     pub(crate) fn prepare_cutouts(
         &mut self,
         ctx: &mut GpuCtx<'_>,
@@ -439,15 +400,13 @@ impl QuadPipeline {
         self.cutouts.prepare(ctx, cutouts, placements, atlas);
     }
 
-    /// The runs of `instances`, a group's quads, that each draw through one [`QuadDraw`], in
-    /// paint order.
     pub(crate) fn runs(&self, instances: Span) -> Runs<impl Fn(u32) -> QuadDraw + '_> {
         Runs::new(instances, |i| self.draws[i as usize])
     }
 
-    /// Bind the pipeline `run`'s draw picks of `pipelines` over the instance buffer, with the
-    /// groups the draw reads past the frame group, and draw it through `indices`: a shadow reads
-    /// the cutout tables and draws a box's template, its rim around its hole (`vs_shadow`).
+    /// Binds the pipeline `run`'s draw picks and the groups it reads past the frame group, and
+    /// draws it through `indices`; a shadow reads the cutout tables and draws its rim around the
+    /// hole (`vs_shadow`).
     pub(crate) fn draw_run<'a>(
         &'a self,
         rec: &mut PassRecorder<'a>,
@@ -473,7 +432,6 @@ impl QuadPipeline {
     }
 }
 
-/// The quad's header, then its fill's and its border's lanes.
 const QUAD_INSTANCE_ATTRS: [wgpu::VertexAttribute; 12] = {
     let h = shape_template::HEADER_ATTRS;
     let at = shape_template::HEADER_LOCATIONS;
@@ -561,7 +519,6 @@ const SHADOW_INSTANCE_LAYOUT: wgpu::VertexBufferLayout<'static> = pipeline_recip
     &SHADOW_INSTANCE_ATTRS,
 );
 
-/// The numbers [`QuadPipeline::SHADER`] takes from the Rust types that own them.
 const SHADER_CONSTANTS: &[ShaderConstant] = &[
     ShaderConstant::uint("ATLAS_GROUP", ATLAS_GROUP),
     ShaderConstant::uint("FILL_TAG_MASK", FillKind::TAG_MASK),
@@ -605,8 +562,6 @@ pub(crate) mod internals {
 
     #[cfg(test)]
     impl QuadVariants {
-        /// Whether the half of `draw`'s pipelines over the open mask `slots` `clipping` binds is
-        /// built.
         pub(crate) const fn is_built(
             &self,
             draw: QuadDraw,
@@ -618,18 +573,17 @@ pub(crate) mod internals {
     }
 
     impl QuadPipeline {
-        /// The target a device whose passes move their whole target bakes the cutout tables into.
         pub(crate) const fn cutout_staging(&self) -> &StagingTarget {
             self.cutouts.staging()
         }
 
-        /// Draw every shadow as one quad of the full form, the reference the template is compared
+        /// Draws every shadow as one quad of the full form, the reference the template is compared
         /// with. Affects variants built afterwards.
         pub(crate) const fn disable_shadow_template(&mut self) {
             self.shadow_cells = ShapeCells::OneQuad;
         }
 
-        /// Draw every box, circle and triangle as one quad that measures its distance at each
+        /// Draws every box, circle and triangle as one quad that measures its distance at each
         /// pixel, the reference the template is compared with. Affects variants built afterwards.
         pub(crate) const fn disable_shape_template(&mut self) {
             self.shape_cells = ShapeCells::OneQuad;

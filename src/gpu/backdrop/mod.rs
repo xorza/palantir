@@ -2,9 +2,9 @@
 //! shaded.
 //!
 //! [`backdrop_blur`] runs the blur a [`BlurPlan`](crate::cascade::blur_plan::BlurPlan)
-//! describes, from a full-resolution capture of the pixels behind a backdrop, copied out of the
-//! target where the main pass breaks at the backdrop; [`backdrops`] keeps each backdrop's result in
-//! an atlas across frames, and blurs again the backdrops
+//! describes, from a full-resolution capture copied out of the target where the main pass breaks
+//! at the backdrop; [`backdrops`] keeps each backdrop's result in an atlas across frames, and
+//! blurs again the backdrops
 //! [`BackdropCaptures`](crate::renderer::backdrop_captures::BackdropCaptures) marks to capture.
 //! Facts and measurements: `.notes/research/2026-10-28-backdrops.md`.
 //!
@@ -20,13 +20,11 @@
 //!   scene; a split for whole frames beside a replay for partial ones; last frame's pixels, which
 //!   lag and hold the backdrop itself. A frame that paints the backbuffer, which a pass can sample,
 //!   copies nothing: its blurs read the backbuffer as their level 0, between the passes that write
-//!   it (fanless: −8 % on `*/under`, −6 % on `*/moving`). A swapchain image is sampled by no pass,
-//!   as a group for it would be made each frame.
+//!   it (fanless: −8 % on `*/under`, −6 % on `*/moving`). A swapchain image is sampled by no pass.
 //! - **A result is cached across frames.** It is kept per render owner and backdrop key (the
 //!   owner's `WidgetId` and its row in the owner's paint span) in the shared atlas pool
 //!   (`backdrops`), and dropped with the owner; the window's backdrop ledger holds its plan and
-//!   region. A hover or a caret inside a frosted menu repaints its rect and reads the cache: no
-//!   capture, no blur.
+//!   region. A hover or a caret inside a frosted menu repaints its rect and reads the cache.
 //! - **The pool evicts the results no frame reads, and tells their window.** Past its soft
 //!   budget the pool evicts results no backdrop of this display frame or the last reads, oldest
 //!   first and from any window, as WebRender's texture cache evicts at a failed allocation
@@ -35,41 +33,38 @@
 //!   the clear for the frame. Refused: a release panic on data-driven content.
 //! - **The composer infers sharing.** A backdrop whose footprint misses every draw since the last
 //!   break captures at that break, as it would see the same pixels at its own place; else it opens
-//!   a barrier, where a group and the text batch end, so nothing prunes or coalesces across it. The
-//!   backdrops of one break blur in one set of passes, each pass drawing every backdrop under its
-//!   own scissor, their first-axis rows apart in the scratch: a pass costs the Apple laptop about
-//!   48 µs whatever it draws (`.notes/research/2026-10-28-backdrops.md`, "Measured: a blur pass has
-//!   a fixed cost"), and on the Apple laptop the shared break took 8 % off two backdrops apart and
-//!   6 % off the three-backdrop frames. Refused: an explicit group, as Flutter's `BackdropGroup`
-//!   and SwiftUI's `GlassEffectContainer` ask for, which lets a backdrop miss what another painted
-//!   under it; one capture for the union of the footprints, which copies and blurs the gap between
-//!   them.
+//!   a barrier, where a group and the text batch end. The backdrops of one break blur in one set
+//!   of passes, each pass drawing every backdrop under its own scissor: a pass costs the Apple
+//!   laptop about 48 µs whatever it draws (`.notes/research/2026-10-28-backdrops.md`, "Measured:
+//!   a blur pass has a fixed cost"), and the shared break took 8 % off two backdrops apart and 6 %
+//!   off the three-backdrop frames. Refused: an explicit group, as Flutter's `BackdropGroup` and
+//!   SwiftUI's `GlassEffectContainer` ask for, which lets a backdrop miss what another painted
+//!   under it; one capture for the union of the footprints, which blurs the gap between them.
 //! - **A material draws through its effect's material branch.** A box's material and an app's
-//!   backdrop effect draw through the effect pipeline, on one capture, ledger and atlas: one
-//!   backdrop path. A backdrop effect's one fragment stage branches on `PALANTIR_MATERIAL`
+//!   backdrop effect draw through the effect pipeline, on one capture, ledger and atlas. A
+//!   backdrop effect's one fragment stage branches on `PALANTIR_MATERIAL`
 //!   (`effect/contract.rs`, `MATERIAL_BRANCH`) to `effect/material.wgsl` for a material's draw: it
-//!   calls the effect, holds what it shows within the luminance bounds, lays the box's fill, a
-//!   color or a gradient, and its border over it in the same draw, dithers, and shades the shape a
-//!   quad of the box would, so the corners, border, AA, turn, window, rounded clips and scissors
-//!   hold as for any quad. A per-frame slot table carries each backdrop's atlas origin, lattice,
-//!   the bounds, the fill and the border (`MaterialLook`). Refused: a stage of palantir's own per
-//!   look, a second form of one thing; and, as `src/shape/AGENTS.md` ("A box's fill reaches under
-//!   its border, a material under both, in one draw") holds, the gradient as a quad above and a
-//!   material stage compiled apart. Cost: an opaque quad over a material does not prune it, as the
-//!   occlusion pruner reads quads, so a covered material captures and blurs.
+//!   calls the effect, holds what it shows within the luminance bounds, lays the box's fill and
+//!   border over it in the same draw, dithers, and shades the shape a quad of the box would. A
+//!   per-frame slot table carries each backdrop's atlas origin, lattice, the bounds, the fill and
+//!   the border (`MaterialLook`). Refused: a stage of palantir's own per look, a second form of
+//!   one thing; and, as `src/shape/AGENTS.md` ("A box's fill reaches under its border, a material
+//!   under both, in one draw") holds, the gradient as a quad above and a material stage compiled
+//!   apart. Cost: an opaque quad over a material does not prune it, as the occlusion pruner reads
+//!   quads, so a covered material captures and blurs.
 //! - **One glass, with its spectrum behind a branch.** The stock glass reads the spectrum only
 //!   where its lens disperses. Cost, not yet measured: one shader for every look held the lens's
 //!   registers for every backdrop and V3D spilled it, a blurred backdrop's composite 2.2 times as
 //!   long on the Pi, so glass of one index and glass that spreads the spectrum drew through
-//!   pipelines of their own; the frost is its own effect, and glass of one index may still spill
-//!   there. If it does, the spectrum becomes a stock effect of its own.
+//!   pipelines of their own; glass of one index may still spill there, and if it does the spectrum
+//!   becomes a stock effect of its own.
 //! - **Glass refracts by a closed form.** The bezel's height is a squircle `(1 − (1 − x)⁴)^¼` of
 //!   the inward distance; its slope along the SDF gradient is the normal, Snell's law gives the
 //!   bent ray, and thickness times its tangent the displacement (kube.io bakes the same into a
 //!   map). The bent sample's reach is the closed bound `thickness · √(n² − 1)` at the densest
-//!   index, so no frame samples the bezel to find it, and a backdrop wider than its bezel, that
-//!   reach and a pixel together reads only itself (`LensOptics::margin`), so its footprint grows by
-//!   a pixel, not the reach: glass frames 7 to 10 % faster on a handheld and the Apple laptop. A
+//!   index, so no frame samples the bezel to find it, and a backdrop wider than its bezel reads
+//!   only itself past that reach and a pixel (`LensOptics::margin`), so its footprint grows by a
+//!   pixel, not the reach: glass frames 7 to 10 % faster on a handheld and the Apple laptop. A
 //!   backdrop a clip cuts or a paint animation turns, and glass chrome, keep the reach, as the
 //!   cascade knows only their screen rect.
 //! - **The glint fades into the flat top.** Schlick's Fresnel at the bezel's tilt, times the 3D
@@ -89,15 +84,13 @@
 //!   every entry, 2.6 times the glass composite's time at 512².
 //! - **No banding.** The levels are `Rgba16Float`; before an 8-bit target writes, the composite
 //!   adds interleaved gradient noise of one encoded step, scaled to linear by the sRGB curve's
-//!   slope. Grain (the frost's `noise`) is separate and fixed to the box, so it moves and turns
-//!   with it.
+//!   slope. Grain (the frost's `noise`) is separate and fixed to the box.
 //! - **A still backdrop costs nothing, and an app with none pays for nothing.** The slot table is
-//!   made on the first frame with a backdrop, and the blur's pipelines on the first that blurs, so
-//!   a frame of held results compiles no blur. The capture and the levels hold one break's
-//!   footprints from the first texel the break reads, and grow by 256-texel steps to the largest
-//!   break seen, so a resize drag makes them again only now and then. No allocation after
-//!   warmup. Refused: a capture and levels of the
-//!   whole surface, 55 MB at 4K for a menu of a few hundred px.
+//!   made on the first frame with a backdrop, and the blur's pipelines on the first that blurs.
+//!   The capture and the levels hold one break's footprints from the first texel the break
+//!   reads, and grow by 256-texel steps to the largest break seen, so a resize drag makes them
+//!   again only now and then. Refused: a capture and levels of the whole surface, 55 MB at 4K for
+//!   a menu of a few hundred px.
 //!
 //! Out of scope: a filter on a subtree's own pixels (CSS `filter: blur`), which needs isolated
 //! offscreen groups and has no workload; a progressive blur; OS window materials (Mica,

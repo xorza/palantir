@@ -36,15 +36,18 @@ struct ScratchTexture {
     generation: u32,
 }
 
-/// What a texture of the cache is doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ScratchState {
     /// `owner`'s item holds it, last drawn in display frame `last_use`.
-    Held { owner: ItemOwner, last_use: u64 },
+    Held {
+        owner: ItemOwner,
+        last_use: u64,
+    },
     /// No item holds it since display frame `since`; it serves a request that fits until it
     /// expires.
-    Idle { since: u64 },
-    /// No texture: the slot waits for the next one made.
+    Idle {
+        since: u64,
+    },
     Gone,
 }
 
@@ -59,7 +62,7 @@ pub(crate) struct ScratchId {
 }
 
 /// A scratch texture a purge took, as its tenant drains it: its id, stale now, and the tag the
-/// tenant acquired it under, as [`Evicted`](crate::gpu::atlas::atlas_handle::Evicted) names an
+/// tenant acquired it under, as [`Evicted`](crate::gpu::atlas::atlas_handle::Evicted) does for an
 /// item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct EvictedScratch {
@@ -73,22 +76,19 @@ pub(crate) struct EvictedScratch {
 /// after they idle. The GPU half makes and drops a texture where a slot's size or state changes.
 ///
 /// Its bound is its items': a held texture is an item a tenant draws, and an idle one goes after a
-/// window, so the bytes are those of the large items a window draws, each under a side of
-/// `edge`, on top of the list's soft budget. A full-window backdrop of 1936 × 1088 takes about
-/// 24 MiB of `Rgba16F`; the app's frame, not the cache, sets how many it draws.
+/// window, so the bytes are those of the large items a window draws, each under a side of `edge`,
+/// on top of the list's soft budget. A full-window backdrop of 1936 × 1088 takes about 24 MiB of
+/// `Rgba16F`; the app's frame, not the cache, sets how many it draws.
 #[derive(Debug)]
 pub(crate) struct ScratchCache {
     format: AtlasFormat,
-    /// The device's largest texture edge.
     edge: u32,
     textures: Vec<ScratchTexture>,
 }
 
 impl ScratchCache {
-    /// The most a reused texture's area may pass the rounded request's, Chromium's.
     const REUSE_AREA_FACTOR: u64 = 2;
 
-    /// An empty cache of `format` on a device whose largest texture edge is `edge`.
     pub(crate) const fn new(format: AtlasFormat, edge: u32) -> Self {
         Self {
             format,
@@ -155,7 +155,7 @@ impl ScratchCache {
         })
     }
 
-    /// Give back the texture `id` holds at display frame `frame`; it idles until it serves again
+    /// Gives back the texture `id` holds at display frame `frame`; it idles until it serves again
     /// or expires.
     ///
     /// # Panics
@@ -181,7 +181,7 @@ impl ScratchCache {
         texture.state = ScratchState::Idle { since: frame };
     }
 
-    /// Drop the textures idle for an expiry window at display frame `frame`
+    /// Drops the textures idle for an expiry window at display frame `frame`
     /// ([`EXPIRY_FRAMES`]).
     pub(crate) fn expire(&mut self, frame: u64) {
         for texture in &mut self.textures {
@@ -210,7 +210,6 @@ impl ScratchCache {
         Some(texture.size)
     }
 
-    /// The slot of the texture `id` names, where its item still holds it.
     fn live_idx(&self, id: ScratchId) -> Option<usize> {
         debug_assert_eq!(id.format, self.format, "a scratch id of another list");
         let idx = id.idx as usize;
@@ -223,12 +222,10 @@ impl ScratchCache {
             .map(|_| idx)
     }
 
-    /// The texture of [`Self::live_idx`].
     fn live(&self, id: ScratchId) -> Option<&ScratchTexture> {
         self.live_idx(id).map(|idx| &self.textures[idx])
     }
 
-    /// The texture of [`Self::live_idx`], to change.
     fn live_mut(&mut self, id: ScratchId) -> Option<&mut ScratchTexture> {
         let idx = self.live_idx(id)?;
         Some(&mut self.textures[idx])
@@ -272,7 +269,6 @@ impl ScratchCache {
             .map(|texture| (texture.state != ScratchState::Gone).then_some(texture.size))
     }
 
-    /// The texels the cache's textures hold, held and idle.
     pub(crate) fn texels(&self) -> u64 {
         self.textures
             .iter()
@@ -287,7 +283,6 @@ pub(crate) mod internals {
     use crate::gpu::atlas::scratch_cache::{ScratchCache, ScratchState};
 
     impl ScratchCache {
-        /// The texels of the textures an item holds, the live part of [`Self::texels`].
         pub(crate) fn held_texels(&self) -> u64 {
             self.textures
                 .iter()

@@ -85,7 +85,8 @@ fn nan_chromes() -> [(&'static str, Chrome, &'static str); 4] {
     ]
 }
 
-/// The three gradient kinds and a curve ramp hash apart on identical stops: each content hash starts with its fill kind's word.
+/// The three gradient kinds and a curve ramp hash apart on identical stops: each content hash
+/// starts with its fill kind's word.
 #[test]
 fn the_three_gradient_kinds_and_a_ramp_hash_apart_on_identical_stops() {
     let mut store = RecordStore::default();
@@ -116,12 +117,11 @@ fn the_three_gradient_kinds_and_a_ramp_hash_apart_on_identical_stops() {
     assert_eq!(distinct.len(), 4, "{hashes:?}");
 }
 
-/// A shape's material lowers as it reads this record: through its effect over what is under it,
-/// a backdrop, its fill as authored; as a plain box, its fallback in place of its fill and no
-/// material, while transparency is reduced, the theme's surface for one that names none; or not
-/// at all, where its effect's alternative paints nothing, its fill as authored. A rect shape
-/// lowers the same way, its read resolved in the registry, where the stock frost is effect 2. A
-/// fallback of nothing leaves a box nothing to paint but its border.
+/// A shape's material lowers as it reads this record: through its effect over what is under it
+/// (a backdrop, its fill as authored); as a plain box, its fallback in place of its fill and no
+/// material, while transparency is reduced, the theme's surface for one that names none; or not at
+/// all, where its effect's alternative paints nothing. A rect shape lowers the same way, where the
+/// stock frost is effect 2. A fallback of nothing leaves a box nothing to paint but its border.
 #[test]
 fn a_material_lowers_as_it_reads() {
     let panel = RgbaF32::hex(0x204060);
@@ -231,7 +231,8 @@ fn chrome_lowering_keeps_an_authored_field() {
         ringed.hash, kept.hash,
         "the ring must reach the chrome hash"
     );
-    // A transparent border paints nothing, but its width is the inset shadow's padding edge, so it is kept.
+    // A transparent border paints nothing, but its width is the inset shadow's padding edge, so it
+    // is kept.
     let clear_border = with_corners(sane).with_border(Border::new(RgbaF32::TRANSPARENT, 4.0));
     let clear = store.lower_chrome(&clear_border, Border::NONE);
     assert_eq!(clear.border.width, 4.0);

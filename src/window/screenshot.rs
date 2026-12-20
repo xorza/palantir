@@ -5,9 +5,8 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::paint::image::Image;
 use glam::UVec2;
 
-/// An image of a frame the app asked for with
-/// [`Ui::request_screenshot`](crate::Ui::request_screenshot): the window or a region of it, as
-/// the frame painted it.
+/// The window or a region of it as the frame painted it, asked for with
+/// [`Ui::request_screenshot`](crate::Ui::request_screenshot).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Screenshot {
     image: Image,
@@ -16,13 +15,11 @@ pub struct Screenshot {
     id: ScreenshotId,
 }
 
-/// One [`Ui::request_screenshot`](crate::Ui::request_screenshot) of a window, which
-/// [`Ui::screenshot_taken`](crate::Ui::screenshot_taken) reads its image by, so two asks in one
-/// window cannot take each other's image.
+/// Names one [`Ui::request_screenshot`](crate::Ui::request_screenshot), so two asks in one window
+/// cannot take each other's image through [`Ui::screenshot_taken`](crate::Ui::screenshot_taken).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ScreenshotId(u64);
 
-/// One ask for an image: the logical region, clamped to the window, and its id.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ScreenshotRequest {
     pub(crate) region: Rect,
@@ -30,17 +27,14 @@ pub(crate) struct ScreenshotRequest {
 }
 
 impl ScreenshotId {
-    /// The first id a window hands out.
     pub(crate) const FIRST: Self = Self(1);
 
-    /// The id after this one, which a window's next ask takes.
     pub(crate) const fn next(self) -> Self {
         Self(self.0 + 1)
     }
 }
 
 impl Screenshot {
-    /// `image` of the logical `region`, taken at `scale`, answering the ask `id`.
     pub(crate) const fn new(image: Image, scale: f32, region: Rect, id: ScreenshotId) -> Self {
         Self {
             image,
@@ -50,12 +44,11 @@ impl Screenshot {
         }
     }
 
-    /// The ask this image answers.
     pub(crate) const fn id(&self) -> ScreenshotId {
         self.id
     }
 
-    /// The pixels as the frame painted them, one texel per physical pixel.
+    /// One texel per physical pixel.
     pub const fn image(&self) -> &Image {
         &self.image
     }
@@ -65,15 +58,14 @@ impl Screenshot {
         self.scale
     }
 
-    /// The logical rect the image covers, after the request was clamped to the window. Its
-    /// edges, scaled, round out to the whole physical pixels the image holds.
+    /// The logical rect the image covers, clamped to the window. Scaled, its edges round out to
+    /// the image's whole physical pixels.
     pub const fn region(&self) -> Rect {
         self.region
     }
 
-    /// The part of the logical `rect` that a picture `picture` texels in size shows, in the
-    /// picture's texels, when the picture is this image scaled to that size, as
-    /// [`Image::fitted`] scales it; `None` when it shows none of it.
+    /// The part of the logical `rect` shown by a `picture`-texel-sized picture of this image
+    /// (scaled as [`Image::fitted`] does), in the picture's texels; `None` when none of it shows.
     pub fn place(&self, rect: Rect, picture: UVec2) -> Option<Rect> {
         let origin = (self.region.min * self.scale).floor();
         let factor = picture.as_vec2() / self.image.size().as_vec2();

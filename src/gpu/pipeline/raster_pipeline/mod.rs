@@ -73,8 +73,6 @@ pub(crate) enum RasterDraws {
 }
 
 impl RasterDraws {
-    /// What a frame of `rasters`, its text and icons, draws, `turned` where an animation turns
-    /// one.
     pub(crate) const fn of(rasters: bool, turned: bool) -> Self {
         match (rasters, turned) {
             (false, _) => Self::None,
@@ -119,11 +117,10 @@ impl RasterPipeline {
         }
     }
 
-    /// Build the halves of `variants` `target` binds that `draws` names, where they are not built:
-    /// the only format-dependent part here, for unturned quads, and for the [`SpunRasterQuad`]s a
-    /// paint animation turns, each pinned to the target's open mask and color slots. Refused: the
-    /// spun half built with the flat one, for every pair of slot sets a session meets, whether or
-    /// not a frame turns a raster.
+    /// Builds the halves of `variants` that `draws` names for `target` and are not built yet: the
+    /// unturned quads, and the [`SpunRasterQuad`]s a paint animation turns, each pinned to the
+    /// target's open mask and color slots. Refused: building the spun half with the flat one,
+    /// for every pair of slot sets a session meets.
     pub(crate) fn ensure(
         &self,
         variants: &mut RasterVariants,

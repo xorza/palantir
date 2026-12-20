@@ -1,7 +1,7 @@
 //! [`RowTexture`]: the texture of the pool's gradient rows, owned by
 //! [`WgpuBackend`](crate::gpu::wgpu_backend::WgpuBackend), whose group is the frame group every
 //! color pipeline reads at [`FRAME_GROUP`](crate::primitives::wgsl::FRAME_GROUP): rows, not atlas
-//! items, as every color pipeline reads them branch-free (`src/gpu/AGENTS.md`, Atlases). Its CPU
+//! items, so every color pipeline reads them branch-free (`src/gpu/AGENTS.md`, Atlases). Its CPU
 //! half is the pool's [`RowTable`](crate::renderer::row_table::RowTable).
 
 use crate::gpu::device::gpu::Gpu;
@@ -13,7 +13,6 @@ use crate::renderer::row_table::FlushedRows;
 use crate::renderer::row_table::bake::LUT_ROW_TEXELS;
 use glam::UVec2;
 
-/// Bytes per uploaded LUT row, derived from the CPU `RgbaF16` row store.
 const ROW_PITCH: u32 = (LUT_ROW_TEXELS * size_of::<RgbaF16>()) as u32;
 // A buffer-to-texture copy reads rows at a 256-byte pitch, so packed rows stage in one run.
 const _: () = assert!(
@@ -22,20 +21,17 @@ const _: () = assert!(
 );
 
 /// The texture the pool's row table uploads into, which the frame group binds.
-/// Format-independent.
 #[derive(Debug)]
 pub(crate) struct RowTexture {
-    /// 256 cols × N rows of `Rgba16Float` linear values (8-bit would band dark stops).
+    /// 256 cols × N rows of `Rgba16Float` linear values (8-bit would band dark stops);
     /// [`Self::upload`] fills it and replaces it when the table grew or shrank.
     texture: wgpu::Texture,
-    /// The view the frame group binds, made again with the texture.
     view: wgpu::TextureView,
-    /// Counts the textures made, so the frame group sees a replaced one.
     generation: u64,
 }
 
-/// Allocates the row texture at `rows` rows; shaders read the height via `textureDimensions`.
-/// It gives copies, so the texture that replaces it takes the rows it holds by a copy.
+/// Allocates the row texture at `rows` rows; shaders read the height via `textureDimensions`. It
+/// gives copies, so the texture that replaces it takes the rows it holds by a copy.
 fn create_texture(gpu: &Gpu, rows: u32) -> wgpu::Texture {
     TargetSpec {
         label: "palantir.atlas.rows",
@@ -49,7 +45,6 @@ fn create_texture(gpu: &Gpu, rows: u32) -> wgpu::Texture {
 }
 
 impl RowTexture {
-    /// The texture at `rows` rows, the table's height.
     pub(crate) fn new(gpu: &Gpu, rows: u32) -> Self {
         let texture = create_texture(gpu, rows);
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -60,8 +55,8 @@ impl RowTexture {
         }
     }
 
-    /// The view the frame group binds, and which texture it views, which changes where the table
-    /// grows or shrinks.
+    /// The view the frame group binds and the texture it views, which change where the table grows
+    /// or shrinks.
     pub(crate) const fn row_view(&self) -> RowView<'_> {
         RowView {
             view: &self.view,
@@ -69,13 +64,13 @@ impl RowTexture {
         }
     }
 
-    /// Follow the table to the GPU, on the frame's encoder ahead of every pass: a table of another
+    /// Follows the table to the GPU, on the frame's encoder ahead of every pass: a table of another
     /// height replaces the texture and its view first, the new one taking the rows both hold by a
     /// copy on the GPU, as the held rows keep their ids; then each dirty run's rows, baked into a
-    /// row on the stack and written once into the belt, copy in one copy a run. A grow and a shrink
-    /// take the one path, also on a frame with no dirty row. Called from `WgpuBackend::submit`
-    /// before the frame group binds the view, and after a purge. A lost device declines the
-    /// staging, and then nothing is copied.
+    /// row on the stack and written once into the belt, copy in one copy per run. A grow and a
+    /// shrink take the one path, also on a frame with no dirty row. Called from
+    /// `WgpuBackend::submit` before the frame group binds the view, and after a purge. A lost
+    /// device declines the staging, and then nothing is copied.
     pub(crate) fn upload(&mut self, ctx: &mut GpuCtx<'_>, rows: FlushedRows<'_>) {
         let height = self.texture.height();
         if height != rows.capacity {
@@ -151,7 +146,6 @@ pub(crate) mod internals {
     use crate::gpu::atlas_memory::{self, AtlasUse};
 
     impl RowTexture {
-        /// The texture's memory against `live_rows`, the rows the table holds a ramp in.
         pub(crate) fn memory(&self, live_rows: u32) -> AtlasUse {
             AtlasUse {
                 name: "gradient rows",
@@ -173,8 +167,8 @@ mod tests {
     use crate::renderer::row_table::bake::LutRowTexels;
     use crate::renderer::row_table::tests::support::{baked, magenta, ramp, table};
 
-    /// Upload what `table` owes into `texture` on a frame's encoder of its own, wait for it, and
-    /// read back each row.
+    /// Uploads what `table` owes into `texture` on a frame's encoder of its own, waits for it, and
+    /// reads back each row.
     fn upload_and_read(
         gpu: &TestGpu,
         table: &mut RowTable,

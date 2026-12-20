@@ -12,15 +12,15 @@ use crate::widgets::{button::Button, panel::Panel};
 use glam::{UVec2, Vec2};
 use std::time::Duration;
 
-/// A gap inside [`DOUBLE_CLICK_INTERVAL`], explicit because the harness clock
-/// stands still until moved.
+/// A gap inside [`DOUBLE_CLICK_INTERVAL`], explicit because the harness clock stands still until
+/// moved.
 const IN_WINDOW: Duration = Duration::from_millis(100);
 const _: () = assert!(IN_WINDOW.as_millis() < DOUBLE_CLICK_INTERVAL.as_millis());
 
 #[test]
 fn a_press_and_release_on_a_widget_emits_a_click() {
-    // Frame 1 lays out the button; frame 2 reads .left.clicked() after a press +
-    // release inside its rect; frame 3 confirms the click is one-shot.
+    // Frame 1 lays out the button; frame 2 reads .left.clicked() after a press + release inside
+    // its rect; frame 3 confirms the click is one-shot.
     let mut h = Harness::mono(BUTTON_SURFACE);
     let build = build_button(WidgetId::from_hash("target"));
     h.frame(build);
@@ -123,12 +123,10 @@ fn stack_sense_routing() {
     }
 }
 
-/// A disabled widget covers what it is painted over: it keeps its declared
-/// sense, so the press still routes to it, but it answers nothing; the widget
-/// beneath neither clicks nor takes focus.
-///
-/// The `Sense::NONE` case is the control: an inert cover is a hole, so only
-/// the disabling stops the press in the other case.
+/// A disabled widget covers what it is painted over: it keeps its declared sense, so the press
+/// still routes to it, but it answers nothing; the widget beneath neither clicks nor takes
+/// focus. The `Sense::NONE` case is the control: an inert cover is a hole, so only the disabling
+/// stops the press in the other case.
 #[test]
 fn a_disabled_cover_absorbs_the_press_it_is_painted_over() {
     use crate::widgets::block::Block;
@@ -357,10 +355,10 @@ fn secondary_click_press_release_emits_secondary_clicked() {
     assert_eq!(h.frame_value(build), [false, false], "a click is one-shot");
 }
 
-/// A run of clicks reaches the button's response: each click reports the count its press
-/// chained to, and `double_clicked` exactly on the second. The press-run rule's edges are the
-/// unit table's (`capture` tests); these rows hold what only a frame shows. A press carries its
-/// own arrival time, so ten idle seconds before a pair, when an event-driven host runs no frame,
+/// A run of clicks reaches the button's response: each click reports the count its press chained
+/// to, and `double_clicked` exactly on the second. The press-run rule's edges are the unit
+/// table's (`capture` tests); these rows hold what only a frame shows. A press carries its own
+/// arrival time, so ten idle seconds before a pair, when an event-driven host runs no frame,
 /// leave it a double click.
 #[test]
 fn a_run_of_clicks_reaches_the_response() {
@@ -450,10 +448,9 @@ fn left_and_right_click_are_independent() {
     assert!(rc, "right click should still fire alongside left");
 }
 
-/// An action absorbed by a frame that never records (inert click under
-/// `OnDelta`, then a PaintOnly wake) must not stay latched, or the next record
-/// pass sees `take_action_flag() == true` with empty queues and runs a spurious
-/// second layout pass.
+/// An action absorbed by a frame that never records (inert click under `OnDelta`, then a
+/// PaintOnly wake) must not stay latched, or the next record pass sees `take_action_flag() ==
+/// true` with empty queues and runs a spurious second layout pass.
 #[test]
 fn clearing_edges_clears_the_action_latch() {
     use crate::input::Input;
@@ -465,10 +462,9 @@ fn clearing_edges_clears_the_action_latch() {
     assert!(!input.take_action_flag());
 }
 
-/// `press_count` numbers the multi-press run on the press edge (unlike
-/// `clicked`, on release): same-target presses within the window and radius
-/// chain 1, 2, 3; one past the radius restarts at 1. Only the processing frame
-/// carries it; others read 0.
+/// `press_count` numbers the multi-press run on the press edge (unlike `clicked`, on release):
+/// same-target presses within the window and radius chain 1, 2, 3; one past the radius restarts
+/// at 1. Only the processing frame carries it; others read 0.
 #[test]
 fn press_started_counts_multi_press_runs() {
     fn probe(h: &mut Harness) -> u8 {
@@ -509,15 +505,14 @@ fn press_started_counts_multi_press_runs() {
 
 /// **The collation and the poll never disagree about what happened.**
 ///
-/// [`Ui::pointer_actions`] and [`Ui::response_for`] read the same capture
-/// state from opposite ends, so every edge below is checked against the
-/// `Response` the same frame returns.
+/// [`Ui::pointer_actions`] and [`Ui::response_for`] read the same capture state from opposite
+/// ends, so every edge below is checked against the `Response` the same frame returns.
 ///
-/// Read per pass: a frame that settles input records twice and the second pass
-/// gets none, so pass B is `false` for the poll and empty for the collation.
+/// Read per pass: a frame that settles input records twice and the second pass gets none, so
+/// pass B is `false` for the poll and empty for the collation.
 ///
-/// A disabled button reports no edge on either end, whether it was disabled before the
-/// press or between the press and the release.
+/// A disabled button reports no edge on either end, whether it was disabled before the press or
+/// between the press and the release.
 #[test]
 fn pointer_actions_report_the_edges_the_response_reports() {
     use crate::primitives::input::interaction::pointer_action::PointerAction;
@@ -535,8 +530,7 @@ fn pointer_actions_report_the_edges_the_response_reports() {
         edge,
     };
 
-    // The press frame. The capture latches on press and is destroyed by release,
-    // so no frame carries both edges.
+    // The capture latches on press and is destroyed by release, so no frame carries both edges.
     h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
     let pressed = h.frame_passes(|ui| {
         let edges = ui.pointer_actions().collect::<Vec<_>>();

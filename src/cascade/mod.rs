@@ -1,6 +1,8 @@
 //! Per-frame post-arrange state.
 //!
-//! [`CascadeEngine`](engine::CascadeEngine) updates a retained [`Cascade`]: while structure holds, geometry and paint changes refresh moved rows in place; a structural change rebuilds all rows. Downstream phases take `&Cascade` as their frozen-state handle.
+//! [`CascadeEngine`](engine::CascadeEngine) updates a retained [`Cascade`]: while structure holds,
+//! geometry and paint changes refresh moved rows in place; a structural change rebuilds all rows.
+//! Downstream phases take `&Cascade` as their frozen-state handle.
 
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
@@ -39,11 +41,14 @@ use crate::scene::seen_ids::ResolvedRow;
 use glam::Vec2;
 use std::time::Duration;
 
-/// Read-only artifact of `CascadeEngine::run`: per-plane state ([`PlaneCascade`]) plus the [`Self::by_id`] snapshot.
+/// Read-only artifact of `CascadeEngine::run`: per-plane state ([`PlaneCascade`]) plus the
+/// [`Self::by_id`] snapshot.
 #[derive(Debug, Default)]
 pub(crate) struct Cascade {
     pub(crate) planes: PerPlane<PlaneCascade>,
-    /// One row per recorded node, node-aligned within each plane's block (`planes[p].entries_base + node.0`); planes append in paint order. See [`EntryRow`]; read through [`Self::entry`].
+    /// One row per recorded node, node-aligned within each plane's block
+    /// (`planes[p].entries_base + node.0`); planes append in paint order. Read through
+    /// [`Self::entry`].
     entries: Vec<EntryRow>,
     /// Interactive rows only, in paint order, reverse-scanned by hit tests; see [`HitRow`].
     hits: Vec<HitRow>,
@@ -58,10 +63,9 @@ pub(crate) struct Cascade {
     /// The key of every plane's backdrops, listed after each run.
     pub(crate) backdrop_keys: BackdropKeys,
     /// The ids of the pass this cascade was built from, in resolve order: [`Self::endpoint_at`]
-    /// reads a reading pass's id at its own position here first, as passes mostly resolve
-    /// alike. A snapshot because `response_for` runs mid-record, after `SeenIds::pre_record`
-    /// cleared `cur`, and a relayout's second pass must still see pass A's entries;
-    /// `SeenIds`' `prev` holds the previous frame, not pass. Refused: a positional read of
+    /// reads a reading pass's id at its own position here first. A snapshot because
+    /// `response_for` runs mid-record, after `SeenIds::pre_record` cleared `cur`, and a
+    /// relayout's second pass must still see pass A's entries. Refused: a positional read of
     /// `SeenIds`' `prev`, a second owner that agreed with this one only while a flag said the
     /// cascade was last frame's.
     resolved: Vec<ResolvedRow>,
@@ -82,19 +86,16 @@ pub(crate) enum TabDirection {
 /// [`Cascade::next_tab_stop`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TabDomain {
-    /// The stops recorded under one overlay root.
     Root(WidgetId),
-    /// Every stop of ordinary content.
     Main,
     /// The stops recorded under one widget: an arrow group, or an overlay focus enters.
     Within(WidgetId),
 }
 
-/// What a press lands on: the topmost clickable row under the point and the
-/// topmost focusable one, from a single reverse scan. The answers are
-/// independent (clicking a `Button` must not steal focus from a `TextEdit`)
-/// except that a disabled row absorbs the press, so `focus` is whatever sat
-/// above it, `None` if nothing did.
+/// What a press lands on: the topmost clickable row under the point and the topmost focusable
+/// one, from a single reverse scan. The answers are independent (clicking a `Button` must not
+/// steal focus from a `TextEdit`) except that a disabled row absorbs the press, so `focus` is
+/// whatever sat above it, `None` if nothing did.
 #[derive(Default, Clone, Copy, Debug)]
 pub(crate) struct PressTargets {
     pub(crate) click: Option<WidgetId>,
@@ -111,9 +112,9 @@ pub(crate) struct HitTargets {
 }
 
 impl Cascade {
-    /// The earliest `next_wake` of a paint animation that shows on `surface`, or `None` when
-    /// none wants a wake. One a clip or the surface edge hides paints nothing, so its phase
-    /// flips owe no frame; a scroll or a resize that shows it records, which asks again.
+    /// The earliest `next_wake` of a paint animation that shows on `surface`, or `None` when none
+    /// wants a wake. One a clip or the surface edge hides paints nothing, so its phase flips owe
+    /// no frame.
     pub(crate) fn min_paint_animation_wake(
         &self,
         forest: &Forest,
@@ -134,18 +135,17 @@ impl Cascade {
             .min()
     }
 
-    /// Every interactive row in paint order, for the widget inspection.
     pub(crate) fn hit_rows(&self) -> &[HitRow] {
         &self.hits
     }
 
-    /// Where `id` was recorded in the latest run, as the `(plane, node)` pair layout columns are indexed by, or `None`.
+    /// Where `id` was recorded in the latest run, as the `(plane, node)` pair layout columns are
+    /// indexed by, or `None`.
     #[inline]
     pub(crate) fn endpoint(&self, id: WidgetId) -> Option<Endpoint> {
         self.by_id.get(&id).copied()
     }
 
-    /// Whether `id` was recorded in the latest run.
     #[inline]
     pub(crate) fn contains(&self, id: WidgetId) -> bool {
         self.by_id.contains_key(&id)
@@ -168,7 +168,8 @@ impl Cascade {
         }
     }
 
-    /// True when `descendant` sits inside `ancestor`'s subtree: same plane, within `[node, subtree_end)`. Self-inclusive; `false` if either id is missing from the latest run.
+    /// True when `descendant` sits inside `ancestor`'s subtree: same plane, within
+    /// `[node, subtree_end)`. Self-inclusive; `false` if either id is missing from the latest run.
     pub(crate) fn is_within(&self, descendant: WidgetId, ancestor: WidgetId) -> bool {
         let (Some(d), Some(a)) = (self.by_id.get(&descendant), self.by_id.get(&ancestor)) else {
             return false;
@@ -192,12 +193,12 @@ impl Cascade {
         self.hits_under(pos).find(|row| filter(row.sense))
     }
 
-    /// Topmost entry under `pos` whose `Sense` passes `filter`.
     pub(crate) fn hit_test(&self, pos: Vec2, filter: impl Fn(Sense) -> bool) -> Option<WidgetId> {
         self.hit_row(pos, filter).map(|row| row.widget_id)
     }
 
-    /// One reverse walk finding the topmost hover, scroll and pinch targets; [`Self::hit_test_press`] is the press twin. Slots are independent, and the walk stops once all are filled.
+    /// One reverse walk finding the topmost hover, scroll and pinch targets;
+    /// [`Self::hit_test_press`] is the press twin. The walk stops once all slots are filled.
     pub(crate) fn hit_test_targets(&self, pos: Vec2) -> HitTargets {
         let mut targets = HitTargets::default();
         for row in self.hits_under(pos) {
@@ -224,7 +225,9 @@ impl Cascade {
         targets
     }
 
-    /// The press and focus targets in one reverse walk; see [`PressTargets`]. The predicates differ (`Sense::clicks` vs `HitRow::focusable`). Focus passes through the press target to a focusable ancestor, but a disabled target ends both.
+    /// The press and focus targets in one reverse walk; see [`PressTargets`]. The predicates
+    /// differ (`Sense::clicks` vs `HitRow::focusable`). Focus passes through the press target to
+    /// a focusable ancestor, but a disabled target ends both.
     pub(crate) fn hit_test_press(&self, pos: Vec2) -> PressTargets {
         let mut targets = PressTargets::default();
         for row in self.hits_under(pos) {
@@ -244,7 +247,9 @@ impl Cascade {
         targets
     }
 
-    /// The stop a Tab press moves focus to from `focused`, or `None` when `domain` holds no stop. Order is ascending `idx`, ties in record order; `Next`/`Prev` wrap. A `focused` outside the domain enters at the first stop, or the last going back.
+    /// The stop a Tab press moves focus to from `focused`, or `None` when `domain` holds no stop.
+    /// Order is ascending `idx`, ties in record order; `Next`/`Prev` wrap. A `focused` outside the
+    /// domain enters at the first stop, or the last going back.
     pub(crate) fn next_tab_stop(
         &self,
         domain: TabDomain,
@@ -275,7 +280,6 @@ impl Cascade {
         })
     }
 
-    /// The stop at `end` of `domain`'s Tab order, or `None` when it holds no stop.
     pub(crate) fn tab_stop_at(&self, domain: TabDomain, end: TabEnd) -> Option<WidgetId> {
         let stops = self.stops_in(domain);
         match end {
@@ -319,7 +323,6 @@ impl Cascade {
             .map(|row| row.id)
     }
 
-    /// The topmost open dialog's root.
     pub(crate) fn modal_root(&self) -> Option<&RootRow> {
         self.roots
             .iter()
@@ -394,7 +397,6 @@ pub(crate) mod internals {
         pub(crate) owner: WidgetId,
         pub(crate) screen: Rect,
         pub(crate) hash: ContentHash,
-        /// Position in the frame's paint order.
         pub(crate) rank: u32,
     }
 

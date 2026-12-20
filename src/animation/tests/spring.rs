@@ -230,8 +230,8 @@ fn spring_step_at_max_dt_stays_bounded() {
     domain::internals::assert_close(r.value, expected, 1e-4, "a few f32 ulps at 280");
 }
 
-/// A frame may run `build` twice; the guard on `render_frame_idx` advances the
-/// integrator once. A pass B retarget still takes effect without another `dt`.
+/// A frame may run `build` twice; the guard on `render_frame_idx` advances the integrator once.
+/// A pass B retarget still takes effect without another `dt`.
 #[test]
 fn second_tick_in_same_frame_does_not_double_advance() {
     let mut map = AnimationMapTyped::<f32>::default();

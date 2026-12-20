@@ -53,12 +53,10 @@ pub(super) fn add_blink_shape(ui: &mut Ui, half: Duration) {
     }
 }
 
-/// A harness whose first frame runs the warmup pass, on [`SURFACE`].
 pub(super) fn cold_ui() -> Harness {
     Harness::cold(SURFACE)
 }
 
-/// `scheme`'s stock theme, which any change to it lands on at once.
 pub(super) fn still_theme(scheme: ColorScheme) -> Theme {
     Theme {
         transition: AnimationSpec::SNAP,

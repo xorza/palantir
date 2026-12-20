@@ -3,10 +3,10 @@
 //! A NaN reaching paint poisons bboxes, cull and damage, and the frame comes out missing rather
 //! than broken. [`NanCheck`] stops it where the inputs are still in hand:
 //!
-//! - **Shapes.** `Ui::add_shape` and the shape setters check their inputs and panic on a NaN;
-//!   `Shapes::push` debug-asserts none got past.
-//! - **Paints.** `RecordStore::lower_paint`, which every box and chrome lowers through, debug-asserts the
-//!   `Paint` it receives holds none.
+//! - **Shapes.** `Ui::add_shape` and the shape setters panic on a NaN; `Shapes::push`
+//!   debug-asserts none got past.
+//! - **Paints.** `RecordStore::lower_paint`, which every box and chrome lowers through,
+//!   debug-asserts the `Paint` it receives holds none.
 //!
 //! Impls are `O(1)`, so the setter checks run in release too. Bulk inputs (polyline points, mesh
 //! vertices) are covered by their `bbox` under the AABB NaN contract
@@ -19,7 +19,8 @@ pub(crate) trait NanCheck {
     fn has_nan(&self) -> bool;
 }
 
-/// [`NanCheck`] for a `Vec2`, callable from a `const fn` (`NanCheck` cannot be a const trait on stable).
+/// [`NanCheck`] for a `Vec2`, callable from a `const fn` (`NanCheck` cannot be a const trait on
+/// stable).
 #[inline]
 pub(crate) const fn vec2_has_nan(v: Vec2) -> bool {
     v.x.is_nan() || v.y.is_nan()

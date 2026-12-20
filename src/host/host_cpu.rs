@@ -16,9 +16,8 @@ use crate::window::window_token::WindowToken;
 /// composes through. A host that paints pairs it with a
 /// [`HostDevice`](crate::host::host_device::HostDevice) in a
 /// [`HostCore`](crate::host::host_core::HostCore); a harness below
-/// [`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu) holds it alone. Refused: one core with an optional device
-/// half, which every host that always paints unwrapped, and which a harness stored beside its own
-/// fact of whether it paints.
+/// [`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu) holds it alone. Refused: one core with an
+/// optional device half, which every host that always paints would unwrap.
 #[derive(Debug)]
 pub(super) struct HostCpu {
     pub(super) resources: UiResources,

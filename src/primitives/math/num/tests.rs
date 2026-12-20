@@ -42,8 +42,7 @@ fn fast_round_matches_std_round() {
     assert_eq!(v.x.to_bits(), 3.0f32.to_bits());
     assert_eq!(v.y.to_bits(), (-1.0f32).to_bits());
 
-    // Dense sweep: bit-identical to `f32::round` across mixed
-    // magnitudes and signs (0.0173 step avoids hitting only halves).
+    // Dense sweep, bit-identical to `f32::round` (0.0173 step avoids hitting only halves).
     for i in -60_000..60_000i32 {
         let x = i as f32 * 0.0173;
         assert_eq!(x.fast_round().to_bits(), x.round().to_bits(), "x = {x}");
@@ -60,8 +59,9 @@ fn fast_round_matches_std_round() {
 
 #[test]
 fn ceil_px_matches_std_ceil() {
-    // The whole pixel covering a coordinate: integral values stay, anything fractional goes up. `0.0` is
-    // the domain's floor and `2^24 - 1` its top, where a `u32` still round-trips through `f32` exactly.
+    // The whole pixel covering a coordinate: integral values stay, anything fractional goes up.
+    // `0.0` is the domain's floor and `2^24 - 1` its top, where a `u32` still round-trips through
+    // `f32` exactly.
     let cases: &[(f32, u32)] = &[
         (0.0, 0),
         (0.000_000_1, 1),
@@ -76,8 +76,8 @@ fn ceil_px_matches_std_ceil() {
         assert_eq!(x.ceil_px(), want, "x = {x}");
         assert_eq!(want, x.ceil() as u32, "case out of sync with std: {x}");
     }
-    // Dense sweep against `f32::ceil` over the pixel range a viewport and its AA fringe can reach, at a
-    // step landing on and between whole pixels.
+    // Dense sweep against `f32::ceil` over the pixel range a viewport and its AA fringe can reach,
+    // at a step landing on and between whole pixels.
     for i in 0..200_000u32 {
         let x = i as f32 * 0.173;
         assert_eq!(x.ceil_px(), x.ceil() as u32, "x = {x}");
@@ -99,8 +99,7 @@ fn is_integral_matches_round_equality() {
             "case out of sync with std: {x}"
         );
     }
-    // Beyond i64 range the check conservatively reports false (the
-    // equality it replaces said true); only forgoes a fast path.
+    // Beyond i64 range the check conservatively reports false; only forgoes a fast path.
     assert!(!1e30.is_integral());
     assert!(!f32::INFINITY.is_integral());
 }
@@ -153,8 +152,8 @@ fn unit_to_u8_rounds_half_up() {
     }
 }
 
-/// The three cases the branch-free form leans on the saturating cast
-/// for. Rust guarantees NaN → 0 and out-of-range → the nearest bound.
+/// The three cases the branch-free form leans the saturating cast for: NaN → 0 and out-of-range →
+/// the nearest bound.
 #[test]
 fn unit_to_u8_saturates_instead_of_wrapping() {
     let cases: &[(f32, u8)] = &[
@@ -170,8 +169,7 @@ fn unit_to_u8_saturates_instead_of_wrapping() {
     }
 }
 
-/// Every byte survives a decode/encode round trip, which is what makes
-/// the quantizer safe to apply to an already-quantized value.
+/// Every byte survives a decode/encode round trip, so the quantizer is safe on a quantized value.
 #[test]
 fn unit_to_u8_round_trips_every_byte() {
     for b in 0..=u8::MAX {

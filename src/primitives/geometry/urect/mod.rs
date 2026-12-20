@@ -1,5 +1,5 @@
-//! The physical-pixel rectangle the backend works in (scissors, damage regions,
-//! atlas slots), where a fraction of a pixel has no meaning.
+//! The physical-pixel rectangle the backend works in (scissors, damage regions, atlas slots),
+//! where a fraction of a pixel has no meaning.
 
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::math::num::F32Px;
@@ -7,22 +7,16 @@ use glam::UVec2;
 use std::hash;
 use tinyvec::ArrayVec;
 
-/// Axis-aligned rectangle in physical pixels (`u32`), for scissors, glyph clip
-/// bounds and viewport extents. Logical-px rects use [`Rect`], whose shape and
-/// names this mirrors.
+/// Axis-aligned rectangle in physical pixels (`u32`), for scissors, glyph clip bounds and viewport
+/// extents. Origin + extent, like [`Rect`], which it mirrors for logical px and which round-trips
+/// with wgpu's `set_scissor_rect(x, y, w, h)` without arithmetic.
 ///
-/// Origin + extent, like [`Rect`], which round-trips with wgpu's
-/// `set_scissor_rect(x, y, w, h)` without arithmetic.
-///
-/// The extent is a [`UVec2`], not the float
-/// [`Size`](crate::primitives::geometry::size::Size) (approximate zero,
-/// infinity, NaN), so a width is `size.x`, not `size.w`.
+/// The extent is a [`UVec2`], not the float [`Size`](crate::primitives::geometry::size::Size), so
+/// a width is `size.x`, not `size.w`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct URect {
-    /// Top-left corner.
     pub(crate) min: UVec2,
-    /// Extent from [`Self::min`]. The bottom-right corner is [`Self::max`].
     pub(crate) size: UVec2,
 }
 
@@ -34,8 +28,7 @@ impl hash::Hash for URect {
 }
 
 impl URect {
-    /// Origin at `(0, 0)` with zero extent: [`Rect::ZERO`]'s counterpart, equal to
-    /// [`Default`].
+    /// Origin at `(0, 0)` with zero extent; equal to [`Default`].
     pub(crate) const ZERO: Self = Self::new(0, 0, 0, 0);
 
     /// A rect from its top-left corner and extent.
@@ -47,9 +40,8 @@ impl URect {
         }
     }
 
-    /// A rect from two corners, the max exclusive: [`Rect::from_min_max`]'s
-    /// counterpart. Saturating where the float rect debug-asserts: an inverted pair
-    /// has a plain answer, the empty rect at `min`.
+    /// A rect from two corners, the max exclusive. Saturating where the float rect
+    /// debug-asserts: an inverted pair is the empty rect at `min`.
     #[inline]
     pub(crate) const fn from_min_max(min: UVec2, max: UVec2) -> Self {
         Self {
@@ -58,15 +50,13 @@ impl URect {
         }
     }
 
-    /// The pixels `rect` touches: floor on the min, ceil on the max, so an
-    /// unsnapped float rect expands outward to cover its source.
+    /// The pixels `rect` touches: floor on the min, ceil on the max, so an unsnapped float rect
+    /// expands outward to cover its source. Outward because callers are bounds: under-bounding
+    /// gives false negatives to overlap tracking and culling, over-bounding costs a comparison. A
+    /// non-finite rect covers nothing.
     ///
-    /// Outward because callers are bounds: under-bounding gives false negatives to
-    /// overlap tracking and culling, over-bounding costs a comparison. A non-finite
-    /// rect covers nothing.
-    ///
-    /// Not a [`From`]: rounding is a policy. The widening direction has nothing to
-    /// pick and *is* a `From`.
+    /// Not a [`From`]: rounding is a policy. The widening direction has nothing to pick and *is*
+    /// a `From`.
     #[inline]
     #[expect(
         clippy::cast_sign_loss,
@@ -83,7 +73,6 @@ impl URect {
         )
     }
 
-    /// Bottom-right corner, exclusive (half-open, as [`Rect::max`]).
     #[inline]
     pub(crate) const fn max(self) -> UVec2 {
         UVec2::new(self.min.x + self.size.x, self.min.y + self.size.y)
@@ -95,16 +84,14 @@ impl URect {
         self.size.x as u64 * self.size.y as u64
     }
 
-    /// True when this rect paints no pixels: an empty axis ([`Rect::is_paint_empty`]'s
-    /// counterpart, which also has NaN and a tolerance).
+    /// True when this rect paints no pixels: an empty axis.
     #[inline]
     pub(crate) const fn is_paint_empty(self) -> bool {
         self.size.x == 0 || self.size.y == 0
     }
 
     /// True if `self` and `other` share an area: the larger min is below the smaller max on both
-    /// axes, so touching edges and an empty operand don't count; the predicate
-    /// [`Self::intersect`] answers `Some` for.
+    /// axes, so touching edges and an empty operand don't count.
     #[inline]
     pub(crate) const fn intersects(self, other: Self) -> bool {
         let (a, b) = (self.max(), other.max());
@@ -112,8 +99,8 @@ impl URect {
             && larger(self.min.y, other.min.y) < smaller(a.y, b.y)
     }
 
-    /// Strict intersection; `None` when the inputs don't overlap, touching edges
-    /// included. [`Self::clamp_to`] is the saturating one.
+    /// Strict intersection; `None` when the inputs don't overlap, touching included.
+    /// [`Self::clamp_to`] is the saturating one.
     #[inline]
     pub(crate) const fn intersect(self, other: Self) -> Option<Self> {
         let clamped = self.clamp_to(other);
@@ -124,8 +111,8 @@ impl URect {
         }
     }
 
-    /// Saturating intersection: clamps `self` inside `bounds`, possibly to a
-    /// zero-sized rect (the composer's clip stack reads that as "skip this group").
+    /// Saturating intersection: clamps `self` inside `bounds`, possibly to a zero-sized rect (the
+    /// composer's clip stack reads that as "skip this group").
     #[inline]
     pub(crate) const fn clamp_to(self, bounds: Self) -> Self {
         let (a, b) = (self.max(), bounds.max());
@@ -138,9 +125,7 @@ impl URect {
         )
     }
 
-    /// Smallest axis-aligned rect enclosing both. A rect that paints nothing is the
-    /// identity, so a [`Self::ZERO`]-seeded fold needs no first-node branch (as
-    /// [`Rect::union`]).
+    /// Smallest axis-aligned rect enclosing both. A rect that paints nothing is the identity.
     #[inline]
     pub(crate) const fn union(self, other: Self) -> Self {
         if self.is_paint_empty() {
@@ -204,8 +189,7 @@ impl From<URect> for Rect {
     }
 }
 
-/// `Ord::min` and `Ord::max` aren't callable from a `const fn`, so the branch
-/// is written once here.
+/// `Ord::min` and `Ord::max` aren't callable from a `const fn`.
 const fn smaller(a: u32, b: u32) -> u32 {
     if a < b { a } else { b }
 }

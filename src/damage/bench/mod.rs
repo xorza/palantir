@@ -1,4 +1,7 @@
-//! DamageEngine regression bench: whole CPU frames (record through damage, no encode or GPU) over a ~1056-node grid on each `Damage` path, shape-count churn, a raised sibling's paint-order inversion, and the three `DamageRegion::add` branches, with text measured by the mono fallback; and whole GPU frames of production's decision on the damage sweep's scenarios.
+//! DamageEngine regression bench: whole CPU frames (record through damage, no encode or GPU) over
+//! a ~1056-node grid on each `Damage` path, shape-count churn, a raised sibling's paint-order
+//! inversion, and the three `DamageRegion::add` branches, with text measured by the mono
+//! fallback; and whole GPU frames of production's decision on the damage sweep's scenarios.
 
 pub(crate) mod sweep;
 
@@ -35,12 +38,13 @@ use criterion::Criterion;
 use std::hint::black_box;
 
 const SURFACE: glam::UVec2 = glam::UVec2::new(1280, 800);
-/// The row chrome of the painted-rows arm.
 const ROW_BG: RgbaF32 = RgbaF32::srgb(0.1, 0.1, 0.12);
 const COLS: usize = 32;
 const ROWS: usize = 32;
 
-/// 32x32 grid of small frames in a vstack (a dashboard workload), cell `i` filled `fill(i)`. Id salts keep identity stable so damage diffs against the right `prev`. With `row_bg`, every row paints, so on a stable frame the subtree-skip fires at each row.
+/// 32x32 grid of small frames in a vstack (a dashboard workload), cell `i` filled `fill(i)`. Id
+/// salts keep identity stable so damage diffs against the right `prev`. With `row_bg`, every row
+/// paints, so on a stable frame the subtree-skip fires at each row.
 fn build_grid(ui: &mut Ui, row_bg: Option<RgbaF32>, fill: impl Fn(usize) -> RgbaF32) {
     Panel::vstack()
         .id_salt("root")
@@ -88,7 +92,8 @@ fn damage_kind(h: &Harness) -> &'static str {
     }
 }
 
-/// Warms two frames so iterations land on the intended `Damage` path (the same closure twice for `skip`, two variants for `partial`/`full`); otherwise the first iter is always `Full`.
+/// Warms two frames so iterations land on the intended `Damage` path (the same closure twice for
+/// `skip`, two variants for `partial`/`full`); otherwise the first iter is always `Full`.
 fn warm_and_assert(
     h: &mut Harness,
     frame1: impl Fn(&mut Ui),
@@ -101,7 +106,9 @@ fn warm_and_assert(
     assert_eq!(kind, expect_kind, "warmup did not settle on {expect_kind}");
 }
 
-/// Runs frames until the paint-snapshot arena stops growing and returns the size it settled at. A churn workload recycles blocks, so storage is flat after warm-up; warming on that makes the arms measure a settled arena, and the post-bench assertion guards against tail-appending returning.
+/// Runs frames until the paint-snapshot arena stops growing and returns the size it settled at. A
+/// churn workload recycles blocks, so storage is flat after warm-up; the post-bench assertion
+/// guards against tail-appending returning.
 fn warm_until_arena_settles<B: FnMut(&mut Ui)>(
     h: &mut Harness,
     build: impl Fn(u32) -> B,
@@ -159,7 +166,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
         });
     });
 
-    // Skip path with painting rows: the subtree-skip fires at every row; compare against `skip` to isolate its win.
+    // Skip path with painting rows: the subtree-skip fires at every row; compare against `skip`.
     group.bench_function(Backend::Cpu.case("skip_painted_rows"), |b| {
         let mut h = Harness::builder(SURFACE)
             .mono()
@@ -202,7 +209,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
         });
     });
 
-    // Partial multi-rect: two distant cells flip; the merge budget rejects (huge bbox waste), driving the multi-pass path.
+    // Partial multi-rect: two distant cells flip; the merge budget rejects (huge bbox waste).
     group.bench_function(Backend::Cpu.case("two_corner_change"), |b| {
         let mut h = Harness::builder(SURFACE)
             .mono()
@@ -253,9 +260,13 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
         });
     });
 
-    // Shape-count churn benches exercise the per-shape diff's grow/shrink/orphan path: `shape_churn_partial` mutates one canvas per frame (like a graph canvas where ~1 connection changes), `shape_churn_full` all of them. The arena settling is asserted during warmup so all-Skip degeneration doesn't pass.
+    // Shape-count churn exercises the per-shape diff's grow/shrink/orphan path: `shape_churn_partial`
+    // mutates one canvas per frame (like a graph canvas where ~1 connection changes),
+    // `shape_churn_full` all of them. The arena settling is asserted during warmup so all-Skip
+    // degeneration doesn't pass.
 
-    // Logical surface 640x400: a 16x16 grid of 40x25 px canvases fits; a vstack would push most off-surface.
+    // Logical surface 640x400: a 16x16 grid of 40x25 px canvases fits; a vstack would push most
+    // off-surface.
     let canvas_body = |c: usize, count: u32, ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash(("canvas", c)))
@@ -294,7 +305,8 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
             });
     };
 
-    // Case A: 256 canvases in a 16x16 grid, one mutates per frame (rotating), flipping between 7 and 8 shapes: the common grow/shrink-by-one pattern.
+    // Case A: 256 canvases in a 16x16 grid, one mutates per frame (rotating), flipping between 7
+    // and 8 shapes: the common grow/shrink-by-one pattern.
     group.bench_function(Backend::Cpu.case("shape_churn_partial"), |b| {
         const CANVASES: usize = 256;
         const STABLE_COUNT: u32 = 8;
@@ -340,7 +352,8 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
         );
     });
 
-    // Case B: full churn, measuring the per-shape diff merge cost (Pass 1); damage likely escalates to `Full`, which is fine.
+    // Case B: full churn, measuring the per-shape diff merge cost; damage likely escalates to
+    // `Full`, which is fine.
     group.bench_function(Backend::Cpu.case("shape_churn_full"), |b| {
         const CANVASES: usize = 256;
         const BASE_SHAPES: u32 = 4;
@@ -387,7 +400,9 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
 pub(crate) fn atomic(c: &mut Criterion) {
     let mut group = Kind::Atomic.group(c, "damage", Scale::Sample);
 
-    // One scenario per `DamageRegion::add` branch: **append** (8 disjoint rects, exactly under the cap), **min_growth** (16 disjoint, min-growth from the 9th; the cliff vs `append` is the cap-overflow cost), **cascade** (8 overlapping rects collapsing to 1).
+    // One scenario per `DamageRegion::add` branch: **append** (8 disjoint rects, exactly under the
+    // cap), **min_growth** (16 disjoint, min-growth from the 9th; the cliff vs `append` is the
+    // cap-overflow cost), **cascade** (8 overlapping rects collapsing to 1).
     let cases: &[(&str, usize, Vec<Rect>)] = &[
         (
             "append",
@@ -424,12 +439,16 @@ pub(crate) fn atomic(c: &mut Criterion) {
     group.finish();
 }
 
-/// Sibling counts for the paint-order arms: a quadratic pair walk reads ~16x from one to the other.
+/// Sibling counts for the paint-order arms: a quadratic pair walk reads ~16x from one to the
+/// other.
 const ORDER_FANOUT: [usize; 2] = [128, 512];
 
 /// `count` overlapping sibling frames under one parent, painted in `order`.
 ///
-/// A `ZStack`, because stacking is the only case where raising one means anything and every extent overlaps every other (the worst case); a list would overflow the viewport and tip damage to `full`. Ids follow the content, not the slot, so reordering leaves rows exact-matched and only their relative positions change.
+/// A `ZStack`, because stacking is the only case where raising one means anything and every
+/// extent overlaps every other (the worst case); a list would overflow the viewport and tip
+/// damage to `full`. Ids follow the content, not the slot, so reordering leaves rows
+/// exact-matched and only their relative positions change.
 fn build_ordered_siblings(ui: &mut Ui, order: &[usize]) {
     Panel::zstack()
         .id_salt("order-root")
@@ -447,7 +466,9 @@ fn build_ordered_siblings(ui: &mut Ui, order: &[usize]) {
 
 /// Raises one child to the front, as clicking a node on a graph canvas does.
 ///
-/// Once `has_order_inversion` fires, `emit_inverted_overlaps` damages through `InvertedOverlaps` in `O(n log n)`; these arms catch a return to enumerating every `(j1, j2)` pair, which reads ~16x from one fanout to the other. Each iteration alternates orders so every frame trips the inversion.
+/// Once `has_order_inversion` fires, `emit_inverted_overlaps` damages in `O(n log n)`; these arms
+/// catch a return to enumerating every `(j1, j2)` pair, which reads ~16x from one fanout to the
+/// other. Each iteration alternates orders so every frame trips the inversion.
 fn bench_paint_order_inversion(group: &mut CaseGroup<'_>) {
     for count in ORDER_FANOUT {
         group.bench_function(Backend::Cpu.case(&format!("paint_order_{count}")), |b| {

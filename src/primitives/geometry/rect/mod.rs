@@ -19,13 +19,13 @@ use std::hash;
 #[derive(Clone, Copy, Debug, PartialEq, Default, bytemuck::Pod, bytemuck::Zeroable)]
 /// An axis-aligned rectangle in logical pixels, stored as origin + extent.
 ///
-/// Half-open on both axes: [`Self::contains`] accepts the min edge and rejects the max, so adjacent rects tile without double-hitting. `Hash` agrees with `==`, signed zeros aside.
+/// Half-open on both axes: [`Self::contains`] accepts the min edge and rejects the max, so adjacent
+/// rects tile without double-hitting. `Hash` agrees with `==`, signed zeros aside.
 #[must_use]
 pub struct Rect {
     /// Top-left corner.
     pub min: Vec2,
-    /// Extent from [`Self::min`]. The bottom-right corner is
-    /// [`Self::max`].
+    /// Extent from [`Self::min`].
     pub size: Size,
 }
 
@@ -52,7 +52,8 @@ impl FloatHash for Rect {
 }
 
 impl Rect {
-    /// Panics unless every component is an [offset](crate::widget::domain::is_offset) (finite). A negative size is not refused: it paints nothing.
+    /// Panics unless every component is an [offset](crate::widget::domain::is_offset) (finite). A
+    /// negative size is not refused: it paints nothing.
     #[inline]
     #[track_caller]
     pub(crate) const fn validate(self) {
@@ -67,7 +68,8 @@ impl Rect {
         size: Size::ZERO,
     };
 
-    /// The poisoned rect an [`Aabb`](aabb::Aabb) folds to after a NaN. [`Self::is_paint_empty`] reports it invisible.
+    /// The poisoned rect an [`Aabb`](aabb::Aabb) folds to after a NaN; [`Self::is_paint_empty`]
+    /// reports it invisible.
     pub(crate) const NAN: Self = Self {
         min: Vec2::NAN,
         size: Size::new(f32::NAN, f32::NAN),
@@ -83,8 +85,7 @@ impl Rect {
     }
 
     /// A rect from two corners. Total: a `max` below `min` on an axis gives a negative extent
-    /// there, which paints nothing, and a NaN corner is carried into the size, so a bound folded
-    /// from a NaN point reports it.
+    /// there, which paints nothing, and a NaN corner is carried into the size.
     #[inline]
     pub const fn from_min_max(min: Vec2, max: Vec2) -> Self {
         Self {
@@ -93,7 +94,8 @@ impl Rect {
         }
     }
 
-    /// The four canonical lanes [`FloatHash::hash_visual`] writes, as data, for callers that hash them in one POD write.
+    /// The four canonical lanes [`FloatHash::hash_visual`] writes, for callers that hash them in
+    /// one POD write.
     #[inline]
     pub(crate) const fn canon_lanes(self) -> [u32; 4] {
         [
@@ -123,7 +125,7 @@ impl Rect {
         self.size.w * self.size.h
     }
 
-    /// True when this rect paints no pixels: an axis is `<= EPS`, NaN or negative. Defers to [`Size::is_paint_empty`].
+    /// True when this rect paints no pixels: an axis is `<= EPS`, NaN or negative.
     #[inline]
     pub const fn is_paint_empty(self) -> bool {
         self.size.is_paint_empty() || nan::vec2_has_nan(self.min)
@@ -155,7 +157,7 @@ impl Rect {
             && other_max.y <= self_max.y
     }
 
-    /// Outset by `amount` on each side. Counterpart to [`Self::deflated`], which clamps where this does not.
+    /// Outset by `amount` on each side; unlike [`Self::deflated`], does not clamp.
     #[inline]
     pub const fn inflated(self, amount: f32) -> Self {
         Self {
@@ -177,7 +179,8 @@ impl Rect {
         }
     }
 
-    /// Inset by `amount` on each side, clamping the size at zero. Counterpart to [`Self::inflated`]; the uniform case of [`Self::deflated_by`].
+    /// Inset by `amount` on each side, clamping the size at zero; the uniform case of
+    /// [`Self::deflated_by`].
     #[inline]
     pub const fn deflated(self, amount: f32) -> Self {
         Self {
@@ -234,7 +237,8 @@ impl Rect {
         Self::square_about(pivot, self.spun_radius(pivot))
     }
 
-    /// Largest axis-aligned rect inside `self` when it bounds a rounded-rect paint with the given radii; each side is inset by `max(adjacent_radii) * (1 - 1/√2)`.
+    /// Largest axis-aligned rect inside `self` when it bounds a rounded-rect paint with the given
+    /// radii; each side is inset by `max(adjacent_radii) * (1 - 1/√2)`.
     #[inline]
     pub fn inscribed_for_corners(self, corners: Corners) -> Self {
         // `1 - 1/√2 ≈ 0.2929`: inward offset to a quarter arc's 45° point per unit radius.
@@ -280,9 +284,9 @@ impl Rect {
         }
     }
 
-    /// True if `self` and `other` share an area: the larger min is below the smaller max on both
-    /// axes, as Skia's `SkRect::Intersects` reads it. Touching edges, an empty operand and a NaN
-    /// don't count; the predicate [`Self::intersect`] answers `Some` for.
+    /// True if `self` and `other` share an area, as Skia's `SkRect::Intersects` reads it: the
+    /// larger min is below the smaller max on both axes. Touching edges, an empty operand and a
+    /// NaN don't count.
     #[inline]
     pub const fn intersects(self, other: Self) -> bool {
         const fn overlaps(a_min: f32, a_max: f32, b_min: f32, b_max: f32) -> bool {
@@ -292,9 +296,8 @@ impl Rect {
         overlaps(self.min.x, a.x, other.min.x, b.x) && overlaps(self.min.y, a.y, other.min.y, b.y)
     }
 
-    /// Strict intersection: `Some` exactly where [`Self::intersects`] is true, so `None` when the
-    /// inputs don't overlap, touching included, and for an empty operand or a NaN, in every
-    /// build. [`Self::clamp_to`] is the saturating one.
+    /// Strict intersection: `Some` exactly where [`Self::intersects`] is true, in every build.
+    /// [`Self::clamp_to`] is the saturating one.
     #[inline]
     pub const fn intersect(self, other: Self) -> Option<Self> {
         // Asked first, by comparisons a NaN fails: `clamp_to`'s `f32::max` and `min` drop a NaN
@@ -306,7 +309,8 @@ impl Rect {
         }
     }
 
-    /// Saturating intersection: clamps `self` into `bounds`, possibly to zero size. Neither operand may hold a NaN, or the clip silently stops clipping.
+    /// Saturating intersection: clamps `self` into `bounds`, possibly to zero size. A NaN in
+    /// either operand silently stops the clip clipping.
     #[inline]
     pub const fn clamp_to(self, bounds: Self) -> Self {
         debug_assert!(
@@ -322,7 +326,8 @@ impl Rect {
         }
     }
 
-    /// Smallest rect enclosing both. A paint-empty operand (NaN included) is the identity, so a `Rect::ZERO`-seeded fold needs no first-node branch.
+    /// Smallest rect enclosing both. A paint-empty operand (NaN included) is the identity, so a
+    /// `Rect::ZERO`-seeded fold needs no first-node branch.
     #[inline]
     pub const fn union(self, other: Self) -> Self {
         if self.is_paint_empty() {
@@ -340,7 +345,8 @@ impl Rect {
         }
     }
 
-    /// Scale by `scale` and land the edges per `edges`; a rounded size is derived from the rounded edges to avoid width drift.
+    /// Scale by `scale` and land the edges per `edges`; a rounded size is derived from the rounded
+    /// edges to avoid width drift.
     #[inline]
     pub(crate) fn scaled_by(self, scale: f32, edges: EdgeRounding) -> Self {
         let m = self.max();
@@ -361,7 +367,6 @@ impl Rect {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum EdgeRounding {
     Exact,
-    /// Rounded to the nearest integer pixel.
     WholePixels,
 }
 

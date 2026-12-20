@@ -5,9 +5,9 @@ use crate::primitives::paint::color::RgbaF32;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 
-/// Visuals for [`crate::Separator`]. Builder overrides (`.color`, `.thickness`, `.margin`) win; these fill in otherwise.
+/// Visuals for [`crate::Separator`]. Builder overrides (`.color`, `.thickness`, `.margin`) win.
 ///
-/// Also the bundle for [`crate::MenuSeparator`] via [`crate::MenuTheme::separator`]: the same rule with different values.
+/// Also the bundle for [`crate::MenuSeparator`] via [`crate::MenuTheme::separator`].
 #[derive(
     Clone,
     Debug,
@@ -24,7 +24,8 @@ pub struct SeparatorTheme {
     /// Rule breadth in logical px.
     #[serde(deserialize_with = "crate::primitives::file::length")]
     pub thickness: f32,
-    /// Breathing room when the builder left margin unset. `ZERO` in flow; the menu slot uses a vertical gutter, since a horizontal inset would leave the rule short of the labels.
+    /// Margin when the builder left it unset. `ZERO` in flow; the menu slot uses a vertical gutter,
+    /// since a horizontal inset would leave the rule short of the labels.
     #[serde(deserialize_with = "crate::primitives::file::margin")]
     pub margin: Spacing,
 }

@@ -3,7 +3,6 @@ use crate::image_registry::texture_limit::TextureLimit;
 use glam::UVec2;
 use std::num::NonZeroU32;
 
-/// The accessor reports exactly what the check enforces.
 #[test]
 fn the_reported_ceiling_is_the_one_enforced() {
     let limit = TextureLimit::from_device(NonZeroU32::new(4).unwrap());
@@ -20,7 +19,6 @@ fn the_reported_ceiling_is_the_one_enforced() {
     }
 }
 
-/// A deviceless recorder reports none.
 #[test]
 fn a_deviceless_limit_accepts_any_size() {
     let limit = TextureLimit::default();

@@ -68,7 +68,8 @@ impl AnchorAlign {
 /// Where a side layer lands next to the thing it belongs to, for
 /// [`LayerScope::anchor`](crate::LayerScope::anchor). The body measures against the room the
 /// roomier side leaves, and the origin resolves after measure: the requested side if the body
-/// fits, else the opposite, else shifted inside the surface. [`LayerScope::at`](crate::LayerScope::at) never moves.
+/// fits, else the opposite, else shifted inside the surface.
+/// [`LayerScope::at`](crate::LayerScope::at) never moves.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[must_use]
 pub struct Anchor {
@@ -107,8 +108,7 @@ impl Anchor {
         }
     }
 
-    /// Whether [`Self::at_point`] made the anchor. A rect that collapsed to no size stays a rect,
-    /// so a list under a button that shrank still places each frame.
+    /// Whether [`Self::at_point`] made the anchor. A rect that collapsed to no size stays a rect.
     pub(crate) const fn is_point(self) -> bool {
         matches!(self.target, AnchorTarget::Point)
     }
@@ -172,10 +172,9 @@ impl Anchor {
 
     /// The extent a body may measure to inside `bounds`: across its side, the whole of `bounds`;
     /// along it, the room the roomier of its two sides leaves. As Floating UI's `flip` and `size`
-    /// bound a floating element to the side it picks, a body too long for either side measures
-    /// to the roomier one, which [`Self::resolve`] then places it on, and scrolls there rather
-    /// than covering the rect it belongs to. A body that fits a side measures as it would against
-    /// all of `bounds`, so the side it lands on is the same.
+    /// do, a body too long for either side measures to the roomier one, where [`Self::resolve`]
+    /// places it, and scrolls there rather than covering the rect it belongs to. A body that fits
+    /// a side measures as against all of `bounds`.
     pub(crate) fn available(self, bounds: Rect) -> Size {
         let axis = self.side.axis();
         let room = self

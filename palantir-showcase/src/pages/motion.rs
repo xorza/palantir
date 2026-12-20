@@ -1,4 +1,5 @@
-//! Motion over time: `Ui::animate` value interpolation (easing bars), the drag lifecycle driving position (cards), and a paint animation's turn on every shape kind.
+//! Motion over time: `Ui::animate` value interpolation (easing bars), the drag lifecycle driving
+//! position (cards), and a paint animation's turn on every shape kind.
 
 use crate::made_image::MadeImage;
 use crate::scaffold;
@@ -22,14 +23,12 @@ use std::time::Duration;
 #[derive(Debug)]
 struct Bars {
     wide: bool,
-    /// The timed bars' duration in milliseconds, which the knob sets.
     duration_ms: f32,
     /// The last toggle's run, which the plots' dots ride.
     run: Option<Run>,
 }
 
-/// One toggle's run: when it started and the length it started under. A knob move reaches the next
-/// run, as it reaches the bars, which keep the spec each run started under.
+/// One toggle's run: when it started and the length it started under.
 #[derive(Clone, Copy, Debug)]
 struct Run {
     started: Duration,
@@ -46,8 +45,8 @@ impl Default for Bars {
     }
 }
 
-/// Spinners, for work whose share is not known. Here and not on the Controls page, which a bench
-/// holds still: a spinner wakes the host every frame.
+/// Spinners, for work whose share is not known. Not on the Controls page, which a bench holds
+/// still: a spinner wakes the host every frame.
 fn spinner(ui: &mut Ui, k: Kit) {
     Section::new("Spinner")
         .apis(&[api!(Spinner::new)])
@@ -113,8 +112,7 @@ fn turn_image() -> Image {
     Image::from_srgba8(UVec2::new(2, 2), texels.concat()).expect("a 2x2 image is four RGBA8 texels")
 }
 
-/// What the turn demo draws from: an icon set and an image, loaded once and parked in a state row
-/// so they stay loaded across frames.
+/// What the turn demo draws from, parked in a state row so it stays loaded across frames.
 #[derive(Clone, Debug)]
 struct TurnSources {
     #[expect(dead_code, reason = "held so its icon stays loaded")]
@@ -292,7 +290,6 @@ fn easing(ui: &mut Ui, k: Kit) {
                 });
                 let target = if s.wide { 420.0 } else { 80.0 };
                 let duration = Duration::from_secs_f32(s.duration_ms / 1000.0);
-                // The share of the run's length since the toggle, which each plot's dot sits at.
                 let t = s.run.map_or(1.0, |run| {
                     (ui.now().saturating_sub(run.started).as_secs_f32() / run.length.as_secs_f32())
                         .min(1.0)
@@ -341,10 +338,9 @@ fn easing(ui: &mut Ui, k: Kit) {
         });
 }
 
-/// The length of a bar's track: the 420 a bar heads for, and room for OutBack's overshoot.
+/// A bar's track: the 420 a bar heads for, and room for OutBack's overshoot.
 const BAR_TRACK_W: f32 = 480.0;
 
-/// One easing bar: its length tweens to the target under its own spec.
 #[derive(Debug)]
 struct Bar {
     key: &'static str,
@@ -368,8 +364,7 @@ impl Bar {
             .gap(M.space.md)
             .show(ui, |ui| {
                 // A full bar slides out of a clip by a transform: a width is layout, which lands
-                // on whole pixels and steps through a slow tail, where a transform moves the
-                // snapped bar by sub-pixel steps.
+                // on whole pixels, where a transform moves the snapped bar by sub-pixel steps.
                 Panel::zstack()
                     .id(id.with("track"))
                     .size(bar)
@@ -394,7 +389,7 @@ impl Bar {
     }
 }
 
-/// Three draggable cards on a Canvas; `drag.delta()` applies to the position latched at drag start, and the dragged card records last to paint on top.
+/// Three draggable cards on a Canvas; the dragged card records last to paint on top.
 fn drag(ui: &mut Ui, k: Kit) {
     let dragging = CARDS.iter().position(|card| {
         ui.state::<CardState>(WidgetId::from_hash(card.key))
@@ -434,12 +429,10 @@ struct CardState {
     dragging: bool,
 }
 
-/// A draggable card, keyed by `key` and placed at `initial` until first dragged.
 #[derive(Debug)]
 struct Card {
     key: &'static str,
     initial: Vec2,
-    /// The card's fill, of the shown scheme's swatches.
     accent: fn(&Swatches) -> RgbaF32,
 }
 
@@ -471,12 +464,10 @@ impl Card {
     }
 }
 
-/// The plot's frame inside its cell: room above the top for out-back's overshoot.
+/// Room above the top for out-back's overshoot.
 const PLOT: Rect = Rect::new(8.0, 24.0, 128.0, 72.0);
-/// Points along a plotted curve, enough that a curve's polyline reads smooth at the plot's size.
 const PLOT_POINTS: usize = 33;
 
-/// `easing` as a curve, time across and value up, and a dot at `t` riding it.
 fn plot(ui: &mut Ui, k: Kit, easing: Easing, t: f32) {
     let at = |t: f32| {
         Vec2::new(

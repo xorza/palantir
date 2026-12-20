@@ -1,9 +1,8 @@
 // A gradient fill at a point of a shape's own 0..1 frame: the kind's parameter, spread, and the
 // LUT's color times the fill. The includer includes `gradient_lut.wgsl`.
 
-// Divide-by-zero guard on object-local axes (a quad's size, a gradient's span, a radial
-// radius). Anything smaller rounds to "no meaningful direction", and the gradient collapses to a
-// fallback.
+// Divide-by-zero guard on object-local axes (a quad's size, a gradient's span, a radial radius).
+// Anything smaller collapses the gradient to a fallback.
 const PALANTIR_ZERO_EPS: f32 = 1e-6;
 
 // `fill_kind`'s tag field.
@@ -20,15 +19,13 @@ const PALANTIR_FILL_RADIAL:       u32 = /*{FILL_RADIAL}*/;
 const PALANTIR_SPREAD_SHIFT: u32 = /*{SPREAD_SHIFT}*/;
 const PALANTIR_SPREAD_MASK: u32 = /*{SPREAD_MASK}*/;
 
-// Spread mode, only meaningful for gradients.
-// `Pad` is the fallback below rather than a constant of its own.
+// Spread mode, only meaningful for gradients; `Pad` is the fallback below.
 const PALANTIR_SPREAD_REPEAT:  u32 = /*{SPREAD_REPEAT}*/;
 const PALANTIR_SPREAD_REFLECT: u32 = /*{SPREAD_REFLECT}*/;
 const PALANTIR_TAU: f32 = 6.2831853;
 
-// Apply the user-selected spread mode to a parametric `t`. The `Pad`
-// clamp is kept here rather than left to the sampler's clamp
-// addressing, so the contract holds whatever the sampler is set to.
+// Apply the spread mode to a parametric `t`. The `Pad` clamp is kept here rather than left to the
+// sampler's clamp addressing, so the contract holds whatever the sampler is set to.
 fn palantir_apply_spread(t: f32, mode: u32) -> f32 {
     if (mode == PALANTIR_SPREAD_REPEAT) {
         return fract(t);
@@ -71,8 +68,7 @@ fn palantir_gradient_fill(local01: vec2<f32>, fill_kind: u32, fill_axis: vec4<f3
         t01 = fract((theta - start_angle) / PALANTIR_TAU + 1.0);
     }
     let t = palantir_apply_spread(t01, spread);
-    // `fill` multiplies the straight sample, channel by channel. It is
-    // white for every gradient, with its alpha scaled by a paint
-    // animation's fade. See `BrushSource::gpu_fill`.
+    // `fill` multiplies the straight sample, channel by channel. It is white for every gradient,
+    // with its alpha scaled by a paint animation's fade. See `BrushSource::gpu_fill`.
     return palantir_gradient_lut(t, lut_row) * fill;
 }

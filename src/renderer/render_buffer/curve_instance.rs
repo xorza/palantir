@@ -11,19 +11,19 @@ use glam::Vec2;
 /// Chord subdivisions per curve sub-instance; the composer and backend both derive from it.
 pub(crate) const SEGMENTS_PER_INSTANCE: u32 = 16;
 
-/// Per-curve-sub-instance GPU state. The shader evaluates the basis picked by
-/// `kind` at `t = mix(t0, t1, segment / SEGMENTS_PER_INSTANCE)` and offsets by
-/// ±(width/2 + AA fringe). Geometry and `width` are physical px.
+/// Per-curve-sub-instance GPU state. The shader evaluates the basis picked by `kind` at
+/// `t = mix(t0, t1, segment / SEGMENTS_PER_INSTANCE)` and offsets by ±(width/2 + AA fringe).
+/// Geometry and `width` are physical px.
 ///
 /// Lanes by `kind`:
 /// - [`CurveKind::CUBIC`]: `p0..p3` are the control points.
-/// - [`CurveKind::ARC`]: `p0` = center, `p1.x` = radius, `p2 = (a0, a1)`
-///   start/end radians (0 = +x, y-down).
-/// - [`CurveKind::SEGMENT`]: `p0`/`p3` are the endpoints; `p1`/`p2` are
-///   pre-oriented bisector clip normals (zero = cap end). Adjacent segments
-///   get exact negations so strips partition their overlap with no double blend.
-/// - `CurveKind::JOIN_*`: `p0` = joint, `p1 = -d_a`, `p2 = d_b` (unit
-///   directions); one billboard quad filling the wedge.
+/// - [`CurveKind::ARC`]: `p0` = center, `p1.x` = radius, `p2 = (a0, a1)` start/end radians
+///   (0 = +x, y-down).
+/// - [`CurveKind::SEGMENT`]: `p0`/`p3` are the endpoints; `p1`/`p2` are pre-oriented bisector clip
+///   normals (zero = cap end). Adjacent segments get exact negations so strips partition their
+///   overlap with no double blend.
+/// - `CurveKind::JOIN_*`: `p0` = joint, `p1 = -d_a`, `p2 = d_b` (unit directions); one billboard
+///   quad filling the wedge.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct CurveInstance {
@@ -45,8 +45,6 @@ pub(crate) struct CurveInstance {
     pub(crate) fill_kind: FillKind,
     /// Atlas row when `fill_kind` is a gradient, else ignored.
     pub(crate) fill_lut_row: LutRow,
-    /// How the vertex shader reads the geometry lanes.
     pub(crate) kind: CurveKind,
-    /// The rounded clips that cut the stroke.
     pub(crate) clip: ClipChain,
 }

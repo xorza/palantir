@@ -20,8 +20,7 @@ use std::num::NonZeroU16;
 /// A bare cell: its id, its cell and its size.
 type Cell = (&'static str, (u16, u16), (Sizing, Sizing));
 
-/// A Fill grid on a surface of `surface`, over `tracks`, with one bare cell per entry of
-/// `cells`: its id, its cell and its size.
+/// A Fill grid on `surface` over `tracks`, one bare cell per entry of `cells`.
 fn fill_grid(surface: Size, tracks: GridTracks<'_>, cells: &[Cell]) -> LayoutRig {
     let mut rig = LayoutRig::new();
     rig.run(surface, |rec| {

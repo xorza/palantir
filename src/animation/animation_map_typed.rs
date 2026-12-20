@@ -37,30 +37,25 @@ impl<T: Animatable> AnimationMapTyped<T> {
     /// Insert-or-advance. First touch snaps to the target and returns settled: no animation on
     /// appearance. Later calls advance by `clock.dt` seconds.
     ///
-    /// **A new target under the request's key is followed, not animated toward**: the row's
-    /// offset from it and the clock running it carry on, so a look rides a theme transition with
-    /// no delay while its own state fade runs. A new key, or no key, retargets.
+    /// **A new target under the request's key is followed, not animated toward**: the row's offset
+    /// and clock carry on, so a look rides a theme transition with no delay while its own state
+    /// fade runs. A new key, or no key, retargets.
     ///
-    /// **`spec` is read only at a retarget**: a run in flight keeps the spec it started under
-    /// (`MotionRow`'s decision), and a row at rest has nothing to run.
+    /// **`spec` is read only at a retarget**: a run in flight keeps the spec it started under.
     ///
-    /// **A motion starting from rest spends nothing on its first frame**, as a CSS
-    /// transition shows its start value: the `dt` before it passed while the row
-    /// was at rest, and after an idle window spending it would use up most of
-    /// `AnimationSpec::FAST` before anything painted. A row in flight spends `dt`
-    /// as usual.
+    /// **A motion starting from rest spends nothing on its first frame**, as a CSS transition
+    /// shows its start value: after an idle window, spending `dt` would use up most of
+    /// `AnimationSpec::FAST` before anything painted.
     ///
-    /// `AnimationMap::animate` filters instant specs (`AnimationSpec::is_instant()`) first;
-    /// this assumes a real motion spec.
+    /// Assumes a real motion spec; `AnimationMap::animate` filters instant ones first.
     ///
-    /// The value to show this frame lands in `request.target`, which a settled row leaves as the
-    /// caller passed it; returns whether the row is settled. In place, so a row at rest copies no
-    /// look (`.notes/PERF.md`, "A look animates in place").
+    /// The value to show lands in `request.target`, left as passed for a settled row so a row at
+    /// rest copies no look (`.notes/PERF.md`, "A look animates in place"). Returns whether the
+    /// row is settled.
     ///
     /// # Panics
     ///
-    /// For a target that is not finite, checked past the steady path, so a settled row pays
-    /// nothing.
+    /// For a target that is not finite, checked past the steady path.
     #[track_caller]
     pub(crate) fn tick(
         &mut self,
@@ -162,7 +157,6 @@ impl<T: Animatable> AnimationMapTyped<T> {
 }
 
 impl<T: Animatable> TypedStore<u64> for AnimationMapTyped<T> {
-    /// Keep the rows render frame `render_frame_idx` ticked. A read of each row, no write.
     fn sweep(&mut self, render_frame_idx: &u64) {
         self.rows
             .retain(|_, row| row.ticked_at == *render_frame_idx);
@@ -172,10 +166,8 @@ impl<T: Animatable> TypedStore<u64> for AnimationMapTyped<T> {
     }
 }
 
-/// Reach-ins for the animation tests: the resident row count the eviction tests
-/// assert reaches zero, and a tick on a fresh render frame. `cfg(test)` alone,
-/// since benches compile under `internals` without the harness rung that reads
-/// the count.
+/// Reach-ins for the animation tests. `cfg(test)` alone, since benches compile under `internals`
+/// without the harness that reads the row count.
 #[cfg(test)]
 pub(crate) mod internals {
     use crate::animation::animated::Animated;
@@ -189,8 +181,7 @@ pub(crate) mod internals {
             self.rows.len()
         }
 
-        /// [`Self::tick`] on a render frame after every row's last tick, for tests that don't
-        /// care about pass A/B.
+        /// [`Self::tick`] on a render frame after every row's last tick.
         pub(crate) fn step(
             &mut self,
             request: AnimationRequest<T>,
@@ -214,7 +205,6 @@ pub(crate) mod internals {
             )
         }
 
-        /// [`Self::tick`] of `request`, its value and whether it settled, on `clock`.
         pub(crate) fn ticked(
             &mut self,
             mut request: AnimationRequest<T>,

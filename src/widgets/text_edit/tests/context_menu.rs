@@ -3,7 +3,8 @@ use crate::widgets::text_edit::tests::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// Default context menu wires Cut / Copy / Paste / Clear against the host buffer, end to end; the menu auto-closes.
+/// The default context menu wires Cut / Copy / Paste / Clear against the host buffer, end to end,
+/// and auto-closes.
 #[test]
 fn context_menu_cut_copy_paste_clear() {
     use crate::widgets::menu::Menu;
@@ -25,7 +26,8 @@ fn context_menu_cut_copy_paste_clear() {
         h.frame(|ui| body(ui, buf));
     }
 
-    /// Click the center of the open menu's `row_idx`-th row (separators included) and run a frame; rects are read off the tree, not a fixed pitch.
+    /// Click the center of the open menu's `row_idx`-th row (separators included) and run a
+    /// frame; rects are read off the tree.
     fn click_menu_row(h: &mut Harness, buf: &mut String, row_idx: usize) {
         let menu = h
             .node_of(Menu::menu_id(editor_id()))
@@ -40,7 +42,7 @@ fn context_menu_cut_copy_paste_clear() {
         h.frame(|ui| body(ui, buf));
     }
 
-    // Seed: buffer with text, select "ell" (caret=4, anchor=1).
+    // Select "ell" (caret=4, anchor=1).
     let mut h = Harness::mono(SMALL);
     h.set_clipboard_text("");
     let mut buf = String::from("hello");
@@ -111,15 +113,13 @@ fn context_menu_cut_copy_paste_clear() {
     );
 }
 
-/// Only the platform-primary command modifier triggers clipboard shortcuts (Cmd on macOS, Ctrl elsewhere).
+/// Only the command modifier triggers clipboard shortcuts (Cmd on macOS, Ctrl elsewhere).
 #[test]
 fn clipboard_shortcuts_apply_keypresses() {
-    // Primary command modifier (`Modifiers::CTRL` is platform-normalized).
     fn primary(c: char) -> KeyPress {
         KeyPress::with(Key::Char(c), Modifiers::CTRL)
     }
 
-    // A non-command modifier — must NOT trigger clipboard shortcuts.
     fn non_primary(c: char) -> KeyPress {
         KeyPress::with(Key::Char(c), Modifiers::ALT)
     }
@@ -212,7 +212,8 @@ fn clipboard_shortcuts_apply_keypresses() {
     assert_eq!(rejected_state.history.undo_len(), 0);
 }
 
-/// Multi-line clipboard content collapses every newline run into one space, for both menu Paste and the Cmd/Ctrl+V shortcut.
+/// Multi-line clipboard content collapses every newline run into one space, for both menu Paste
+/// and Cmd/Ctrl+V.
 #[test]
 fn paste_strips_newlines() {
     use crate::widgets::text_edit::unicode::sanitize_single_line;
@@ -232,7 +233,6 @@ fn paste_strips_newlines() {
         );
     }
 
-    // End-to-end via Cmd/Ctrl+V: a multi-line clipboard lands as one space-separated line.
     let keys = FieldKeys::new(Clipboard::memory());
     keys.clipboard.set_text("first\r\nsecond\nthird");
     let mut text = String::new();

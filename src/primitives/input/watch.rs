@@ -1,8 +1,7 @@
-//! Off-target wake gates, re-asserted by widgets each frame they are active
-//! and cleared before each record. The set persists across silent frames, so
-//! a dormant popup keeps `BUTTONS` for the next outside click. Events are
-//! queued in [`Input`](crate::input::Input) only while
-//! a relevant watch is active.
+//! Off-target wake gates, re-asserted by widgets each frame they are active and cleared before
+//! each record. The set persists across silent frames, so a dormant popup keeps `BUTTONS` for the
+//! next outside click. Events are queued in [`Input`](crate::input::Input) only while a relevant
+//! watch is active.
 
 flag_set! {
     /// Wake-gate categories, granular so a click watcher doesn't wake on every move.

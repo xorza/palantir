@@ -19,7 +19,6 @@ pub(crate) mod internals {
     use crate::primitives::identity::icon_set_id::IconSetId;
 
     impl IconRef {
-        /// Icon `icon` of the first generation of set slot `set`.
         pub(crate) const fn fixture(set: u16, icon: u16) -> Self {
             Self {
                 set: IconSetId::new(set, 0),

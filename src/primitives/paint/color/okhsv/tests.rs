@@ -52,14 +52,16 @@ fn cube_corners_are_the_gamut_edge() {
     }
 }
 
-/// Pure blue is the one color the cube cannot name: Okhsv's gamut edge is the first crossing of the
-/// chroma sweep, and pure blue sits in a later in-gamut island. The space is built this way; the port is not wrong.
+/// Pure blue is the one color the cube cannot name: Okhsv's gamut edge is the first crossing of
+/// the chroma sweep, and pure blue sits in a later in-gamut island. The space is built this way;
+/// the port is not wrong.
 #[test]
 fn pure_blue_lies_outside_the_cube() {
     let edge = okhsv(CORNER_HUES[BLUE], 1.0, 1.0).to_color();
     assert_eq!(edge.to_srgba8(), SrgbaU8::hex(0x0037ff));
-    // Reading pure blue back saturates both axes to within `f32` resolution (the side is platform-specific).
-    // Eight ULPs of slack covers it and stays well inside a thousandth of an 8-bit step.
+    // Reading pure blue back saturates both axes to within `f32` resolution (the side is
+    // platform-specific). Eight ULPs of slack covers it and stays well inside a thousandth of an
+    // 8-bit step.
     let top = 1.0 - 4.0 * f32::EPSILON..=1.0;
     let coords = ColorCoords::from_color(RgbaF32::hex(0x0000ff), ColorModel::Okhsv, 0.0);
     assert!(
@@ -79,7 +81,8 @@ fn hue_gap(a: f32, b: f32) -> f32 {
     raw.min(1.0 - raw)
 }
 
-/// The forward map lands a hair outside the gamut at the red corner (-1/255); the clamp stops it reaching `RgbaF32`.
+/// The forward map lands a hair outside the gamut at the red corner (-1/255); the clamp stops it
+/// reaching `RgbaF32`.
 #[test]
 fn the_gamut_edge_never_goes_negative() {
     for step in 0..360 {
@@ -124,7 +127,6 @@ fn the_axes_are_orthogonal_in_hue() {
     }
 }
 
-/// Okhsv coordinates at `(h, s, v)`.
 const fn okhsv(h: f32, s: f32, v: f32) -> ColorCoords {
     ColorCoords::new(ColorModel::Okhsv, h, s, v)
 }

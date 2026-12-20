@@ -94,7 +94,8 @@ fn vertical_bar_overlay_rect_lands_in_right_padding_strip() {
     }
 }
 
-/// The reservation is constant across the overflow toggle, so Hug ancestors (e.g. a `Popup` body) don't shift; only bar visibility toggles.
+/// The reservation is constant across the overflow toggle, so Hug ancestors (e.g. a `Popup`
+/// body) don't shift; only bar visibility toggles.
 #[test]
 fn bar_reservation_stays_constant_across_overflow_toggle() {
     let surface = UVec2::new(400, 600);

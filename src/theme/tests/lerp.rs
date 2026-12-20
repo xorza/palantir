@@ -40,8 +40,7 @@ fn resolved_text(theme: &Theme) -> Vec<TextStyle> {
 }
 
 /// The stock themes come back exactly at either end, the light one's every color included. Each
-/// step between makes valid faces, between the stock pair and toward a light theme at half and
-/// at twice the text size.
+/// step between makes valid faces, also at twice the text size.
 #[test]
 fn a_lerp_ends_on_either_theme() {
     let (dark, light) = (
@@ -180,9 +179,8 @@ fn an_appearing_panel_chrome_is_half_there_halfway() {
 }
 
 /// An override axis one end names and the other leaves to its ambient style blends from what
-/// each end shows: the absent side's ambient value. Halfway a slot shows the blend of what the
-/// ends show; a face, with no blend, switches from the ambient one. On its own a set of overrides
-/// has no ambient, so the axis switches halfway.
+/// each end shows: the absent side's ambient value. A face, with no blend, switches from the
+/// ambient one. On its own a set of overrides has no ambient, so the axis switches halfway.
 #[test]
 fn a_text_axis_one_end_leaves_to_the_ambient_blends_from_it() {
     let mut a = Theme::stock(ColorScheme::Dark);
@@ -254,9 +252,8 @@ fn sharing_text_axes_keeps_what_each_end_shows() {
 }
 
 /// A blend in place is the blend, bit for bit: `Lerp::lerp_into` of borrowed ends, and
-/// `Theme::lerp_ends_into` of ends whose text axes were shared once, as a theme transition blends
-/// them, match `Theme::lerp` at every phase, between the stock pair and between ends whose
-/// overrides name different text axes. `out` starts as a third theme, so nothing it held stays.
+/// `Theme::lerp_ends_into` of ends whose text axes were shared once, match `Theme::lerp` at every
+/// phase. `out` starts as a third theme, so nothing it held stays.
 #[test]
 fn a_blend_in_place_is_the_blend() {
     let mut a = Theme::stock(ColorScheme::Dark);

@@ -1,4 +1,5 @@
-//! A scene driven through one mutation per frame, each retained result checked against a cold one ([`Oracle`](crate::internals::oracle::Oracle)); one test per mutation.
+//! A scene driven through one mutation per frame, each retained result checked against a cold
+//! one ([`Oracle`](crate::internals::oracle::Oracle)); one test per mutation.
 
 use crate::host::harness::Harness;
 use crate::image_registry::image_handle::ImageHandle;
@@ -32,11 +33,8 @@ struct Knobs {
     nudge: f32,
     extra: bool,
     hidden: bool,
-    /// `front` opens inside `back`'s body, one plane up, rather than beside it.
     nest_front: bool,
-    /// Moves `front` right of `back`, so the two overlap less.
     front_shift: f32,
-    /// A dialog holding a popup of its own, which records above the dialog.
     dialog: bool,
 }
 
@@ -182,7 +180,8 @@ fn overlay(ui: &mut Ui, name: &'static str, shift: f32, body: impl FnOnce(&mut U
         });
 }
 
-/// Run `script`, one knob set per frame, with every oracle after each; two primed frames warm the baselines.
+/// Run `script`, one knob set per frame, with every oracle after each; two primed frames warm the
+/// baselines.
 fn run(script: &[Knobs]) {
     let mut h = Harness::mono(SURFACE);
     let picture = h
@@ -259,7 +258,8 @@ fn shape_becomes_animated() {
     ]);
 }
 
-/// A 100 px image in a 40 px node switches to `Fit::Natural` and back: damage covers the overflow both ways.
+/// A 100 px image in a 40 px node switches to `Fit::Natural` and back: damage covers the overflow
+/// both ways.
 #[test]
 fn image_fit_overflows_its_node() {
     run(&[
@@ -314,7 +314,6 @@ fn an_overlay_nests_inside_another_and_back() {
     run(&[nested, Knobs::BASE, nested]);
 }
 
-/// A nested overlay moves and stays nested: the move is confined to its plane.
 #[test]
 fn a_nested_overlay_moves() {
     let nested = Knobs {

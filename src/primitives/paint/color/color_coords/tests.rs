@@ -30,7 +30,8 @@ fn switching_model_keeps_grays_hue() {
     assert_eq!(round_trip.hue(), 0.42, "{}", round_trip.hue());
 }
 
-/// Switching to the model in use is the identity, axes included; re-deriving would move a gray's hue.
+/// Switching to the model in use is the identity, axes included; re-deriving would move a gray's
+/// hue.
 #[test]
 fn switching_to_the_same_model_changes_nothing() {
     let coords = ColorCoords::from_color(RgbaF32::BLACK, ColorModel::Okhsv, 0.0).with_hue(0.3);
@@ -65,7 +66,10 @@ fn setters_clamp() {
     );
 }
 
-/// Both models read raw axes alike on conversion (hue as a turn, rest as fractions), so out-of-range or non-finite axes paint their coerced value, never NaN: `1.25` wraps to `0.25`, `1.7` clamps to `1`, NaN or infinity reads `0`. Getters read alike, so fields and bars match the swatch.
+/// Both models read raw axes alike on conversion (hue as a turn, rest as fractions), so
+/// out-of-range or non-finite axes paint their coerced value, never NaN: `1.25` wraps to `0.25`,
+/// `1.7` clamps to `1`, NaN or infinity reads `0`. Getters read alike, so fields and bars match
+/// the swatch.
 #[test]
 fn raw_axes_coerce_on_conversion() {
     let cases = [
@@ -90,7 +94,8 @@ fn raw_axes_coerce_on_conversion() {
     }
 }
 
-/// `model`'s coordinates at raw axes `(h, s, v)` through the constructor (wraps and clamps), not the setters.
+/// `model`'s coordinates at raw axes `(h, s, v)` through the constructor (wraps and clamps), not
+/// the setters.
 const fn axes(model: ColorModel, h: f32, s: f32, v: f32) -> ColorCoords {
     ColorCoords::new(model, h, s, v)
 }
@@ -101,7 +106,9 @@ fn hue_gap(a: f32, b: f32) -> f32 {
     raw.min(1.0 - raw)
 }
 
-/// What both models promise: every unit-cube triple is inside sRGB, so the round trip holds (9 × 8 × 8 samples, gray excluded, which keeps the fallback hue), and axes past their ends take what a drag gives them (hue wraps, the rest clamp).
+/// What both models promise: every unit-cube triple is inside sRGB, so the round trip holds
+/// (9 × 8 × 8 samples, gray excluded, which keeps the fallback hue), and axes past their ends take
+/// what a drag gives them (hue wraps, the rest clamp).
 #[test]
 fn both_models_round_trip_keep_grays_hue_and_wrap_or_clamp() {
     for model in ColorModel::ALL {

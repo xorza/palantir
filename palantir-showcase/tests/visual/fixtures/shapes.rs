@@ -378,10 +378,8 @@ fn an_unsnapped_rect_covers_the_pixels_across_each_edge() {
     }
 }
 
-/// The cases of [`a_template_matches_the_one_quad_form`], one to a cell: rounded and sharp rects
-/// with and without borders, a border wider than its radius and one wider than half the box,
-/// thin bars, mixed radii, capsules, circles, triangles, gradients and turned shapes,
-/// all off the pixel grid and translucent, so a pixel shaded twice or missed moves its value.
+/// The cases of [`a_template_matches_the_one_quad_form`], one to a cell, all off the pixel grid
+/// and translucent, so a pixel shaded twice or missed moves its value.
 fn template_sweep(ui: &mut Ui) {
     use palantir::{PaintAnimation, PaintRepeat};
     use std::time::Duration;
@@ -490,14 +488,12 @@ fn template_sweep(ui: &mut Ui) {
 }
 
 /// Every box, circle and triangle drawn as its template equals the one quad that measures its
-/// distance at each pixel, to three 8-bit levels per channel: the template interpolates in each
-/// region the closed form the one quad evaluates from its interpolated position, so the two
-/// differ by the rounding of an f32 varying across a triangle, about 0.002 px of distance on a
-/// 28 px arc, which the sRGB curve near black, 12.92 levels a linear level, turns into two levels
-/// at a faint edge, and a turned shape's rotation of its vertices rounds once more: the turned
-/// rounded rect reads three at one pixel near black. A pixel shaded by two triangles, or by none,
-/// would move its translucent value by tens of levels, so the tolerance also proves the regions
-/// tile the shape.
+/// distance at each pixel, to three 8-bit levels per channel. The two differ by the rounding of an
+/// f32 varying across a triangle, about 0.002 px of distance on a 28 px arc, which the sRGB curve
+/// near black (12.92 levels a linear level) turns into two levels at a faint edge; a turned
+/// shape's rotation rounds once more, so the turned rounded rect reads three at one pixel near
+/// black. A pixel shaded by two triangles, or by none, would move its translucent value by tens of
+/// levels, so the tolerance also proves the regions tile the shape.
 #[test]
 fn a_template_matches_the_one_quad_form() {
     let size = UVec2::new(8 * 72, 5 * 72);

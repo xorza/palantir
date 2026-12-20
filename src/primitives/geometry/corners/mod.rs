@@ -52,24 +52,22 @@ impl Corners {
     }
 
     /// Panics unless every radius is a [length](crate::widget::domain::is_length) and a
-    /// [lane](crate::widget::domain::is_lane). Checked on the packed lanes, where a radius that is no
-    /// lane is infinite: the same check as one of the f32 radii.
+    /// [lane](crate::widget::domain::is_lane), checked on the packed lanes where a radius that is
+    /// no lane is infinite.
     #[inline]
     #[track_caller]
     pub(crate) const fn validate(self) {
         assert!(self.is_valid(), "{}", <Self as LaneCodec>::LANE_RULE);
     }
 
-    /// Whether every radius is a length and a lane: [`Self::validate`]'s test.
     #[inline]
     pub(crate) const fn is_valid(self) -> bool {
         !self.0.any_lane_non_finite() & !self.0.any_lane_negative()
     }
 
     /// Radii the crate derives from valid lengths (half a stroke's width), whose lanes
-    /// [saturate](F16x4::saturate_lane) at 65504 rather than pack to infinity: the lengths have no
-    /// upper bound, and a radius that large rounds past every box a texture can fill, so the clamp
-    /// changes nothing drawn. Authored radii go through [`Self::new`], which refuses.
+    /// [saturate](F16x4::saturate_lane) at 65504 rather than pack to infinity. A radius that
+    /// large rounds past every box a texture can fill, so the clamp changes nothing drawn.
     ///
     /// # Panics
     ///
@@ -161,10 +159,9 @@ impl Corners {
         Self(self.0.scaled_saturating(domain::factor(factor)))
     }
 
-    /// The radii of the box inset from one of `size` by `padding`, as a border insets the
-    /// padding edge (CSS Backgrounds 3 §5.2): fitted to the outer box first (§5.5), then each
-    /// loses the larger of its two adjacent insets, floored at zero, so the inner curve stays
-    /// inside both edges.
+    /// The radii of the box inset from one of `size` by `padding` (CSS Backgrounds 3 §5.2): fitted
+    /// to the outer box first (§5.5), then each loses the larger of its two adjacent insets,
+    /// floored at zero.
     #[inline]
     pub(crate) fn inner(self, size: Size, padding: Spacing) -> Self {
         let [tl, tr, br, bl] = self.fitted_radii(size, 1.0);
@@ -177,15 +174,14 @@ impl Corners {
         ]))
     }
 
-    /// The radii a box of `size` physical px is drawn with: scaled, then
-    /// reduced so adjacent corners don't overlap (CSS Backgrounds 3 §5.5), and
-    /// [saturated](F16x4::from_lanes_saturating) where a box past 131008 px still leaves one past
-    /// the lanes. `fit_radii` in `quad_pipeline/shadow.wgsl` is the shader's copy.
+    /// The radii a box of `size` physical px is drawn with: scaled, reduced so adjacent corners
+    /// don't overlap (CSS Backgrounds 3 §5.5), and [saturated](F16x4::from_lanes_saturating) where
+    /// a box past 131008 px leaves one past the lanes. `fit_radii` in `quad_pipeline/shadow.wgsl`
+    /// is the shader's copy.
     pub(crate) fn fit_to(self, size: Size, scale: f32) -> Self {
         Self(F16x4::from_lanes_saturating(self.fitted_radii(size, scale)))
     }
 
-    /// [`Self::fit_to`] before packing.
     fn fitted_radii(self, size: Size, scale: f32) -> [f32; 4] {
         fit(self.to_array().map(|r| r * scale), size)
     }

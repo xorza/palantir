@@ -25,8 +25,8 @@ use crate::shape::paint::lowered_shadow::LoweredShadow;
 use glam::UVec2;
 use std::f32::consts::FRAC_PI_4;
 
-/// The quad bytes `quads` compose to alone, on the 200 × 200 viewport every row of
-/// [`a_later_opaque_cover_drops_what_it_holds`] draws on.
+/// The quad bytes `quads` compose to alone, on the 200 × 200 viewport of
+/// [`a_later_opaque_cover_drops_what_it_holds`].
 fn alone(quads: &[QuadBuilder]) -> Vec<u8> {
     let buf = run(
         |b, _| {
@@ -40,11 +40,11 @@ fn alone(quads: &[QuadBuilder]) -> Vec<u8> {
 }
 
 /// An under quad goes when a later quad of its group covers it with opaque paint, and only then.
-/// A cover is the over quad's rect, inset by its corners' cutout and its anti-aliased edge:
-/// radius 10 and the 0.5 px edge inset ≈ 3.43 px a side, radius 20 ≈ 5.86 px. A border insets
-/// nothing, as an opaque fill reaches under it, translucent or 60 px wide, so a snapped sharp box
-/// covers its rect whole. A pruned under leaves the over quad as it composes alone,
-/// and a kept one leaves both; neither folds into the clear.
+/// A cover is the over quad's rect, inset by its corners' cutout and its anti-aliased edge: radius
+/// 10 and the 0.5 px edge inset ≈ 3.43 px a side, radius 20 ≈ 5.86 px. A border insets nothing,
+/// as an opaque fill reaches under it, translucent or 60 px wide, so a snapped sharp box covers
+/// its rect whole. A pruned under leaves the over quad as it composes alone, a kept one leaves
+/// both; neither folds into the clear.
 #[test]
 fn a_later_opaque_cover_drops_what_it_holds() {
     let full = Rect::new(0.0, 0.0, 100.0, 100.0);
@@ -53,9 +53,7 @@ fn a_later_opaque_cover_drops_what_it_holds() {
     let translucent = |width| Border::new(RgbaF32::srgba(0.0, 1.0, 0.0, 0.5), width);
     let quad = QuadBuilder::new;
     let cases = [
-        // `contains_rect` is inclusive, so a cover of the under's own extent drops it.
         ("the same rect", quad(full), quad(full), true),
-        // Only a later quad covers: the big one painted first is beneath the small one.
         ("a smaller later quad", quad(full), quad(inner), false),
         (
             "a border paints inside its rect",
@@ -145,9 +143,12 @@ fn a_later_opaque_cover_drops_what_it_holds() {
     }
 }
 
-/// The unsnapped occluder (10.25, 10.25)..(110.25, 110.25) covers only (10.75, 10.75)..(109.75, 109.75), its half-pixel ramp inset. An under quad goes only if every pixel it shades is inside that, and its own ramp reaches past its rect:
+/// The unsnapped occluder (10.25, 10.25)..(110.25, 110.25) covers only (10.75, 10.75)..(109.75,
+/// 109.75), its half-pixel ramp inset. An under quad goes only if every pixel it shades is inside
+/// that, and its own ramp reaches past its rect:
 /// - the same rect shades 10..111, past the cover on every side;
-/// - the cover itself shades 10..110 (its ramp covers column 10 a quarter, the occluder three quarters) and stays;
+/// - the cover itself shades 10..110 (its ramp covers column 10 a quarter, the occluder three
+///   quarters) and stays;
 /// - (11.25, 11.25)..(108.75, 108.75) shades 11..109, inside the cover;
 /// - (11.25, 11.25)..(109.85, 108.75) shades out to 110, past it.
 #[test]
@@ -308,7 +309,9 @@ fn prune_steady_state_across_repeated_compose_calls() {
     }
 }
 
-/// Clear fold: an opaque solid sharp unclipped quad covering the viewport becomes `RenderBuffer::clear_override` and discards everything before it; any disqualifier leaves an ordinary quad.
+/// Clear fold: an opaque solid sharp unclipped quad covering the viewport becomes
+/// `RenderBuffer::clear_override` and discards everything before it; any disqualifier leaves an
+/// ordinary quad.
 #[test]
 fn clear_fold_absorbs_covers_and_rejects_non_qualifying() {
     type Build = fn(&mut PaintCapture);
@@ -445,7 +448,8 @@ fn clear_fold_absorbs_covers_and_rejects_non_qualifying() {
     assert_eq!(buf.clear_override, Some(folded), "DPR-2 override color");
 }
 
-/// A mid-stream cover discards the whole hidden underlay (text, clipped groups, batches), not just quads; a transform in flight survives.
+/// A mid-stream cover discards the whole hidden underlay (text, clipped groups, batches), not just
+/// quads; a transform in flight survives.
 #[test]
 fn clear_fold_discards_hidden_underlay_mid_stream() {
     let vp = UVec2::new(200, 200);
@@ -456,7 +460,8 @@ fn clear_fold_discards_hidden_underlay_mid_stream() {
             clip(b, Rect::new(0.0, 0.0, 150.0, 150.0));
             draw(b, Rect::new(10.0, 10.0, 20.0, 20.0));
             b.pop_clip();
-            // The cover lands under an active 2x transform: its world rect (0,0)-(200,200) covers the viewport and folds, and the transform must keep applying to the survivor below.
+            // The cover lands under an active 2x transform: its world rect (0,0)-(200,200) covers
+            // the viewport and folds, and the transform must keep applying to the survivor below.
             b.push_transform(TranslateScale::from_scale(2.0));
             draw(b, Rect::new(0.0, 0.0, 100.0, 100.0));
             draw(b, Rect::new(5.0, 5.0, 10.0, 10.0));
@@ -483,7 +488,8 @@ fn clear_fold_discards_hidden_underlay_mid_stream() {
     assert_eq!(quad_runs(&buf), [(Span::new(0, 1), None)]);
 }
 
-/// `clear_override` is per-frame: a fold must not leak into the next frame, and a steady cover re-folds each frame.
+/// `clear_override` is per-frame: a fold must not leak into the next frame, and a steady cover
+/// re-folds each frame.
 #[test]
 fn clear_fold_resets_across_frames() {
     let mut rig = ComposeRig::new(params(1.0, UVec2::new(200, 200)));
@@ -517,7 +523,9 @@ fn brute_force_survivors(rects: &[Rect]) -> Vec<Rect> {
         .collect()
 }
 
-/// The indexed prune drops exactly what a scan of every later cover drops: 400 pseudo-random pixel-aligned rects over a 1280 × 1280 viewport of 20 × 20 tiles, including ones past [`LARGE_COVER_TILES`] (256), past the viewport, and repeats.
+/// The indexed prune drops exactly what a scan of every later cover drops: 400 pseudo-random
+/// pixel-aligned rects over a 1280 × 1280 viewport of 20 × 20 tiles, including ones past
+/// [`LARGE_COVER_TILES`] (256), past the viewport, and repeats.
 #[test]
 fn indexed_prune_matches_a_full_scan() {
     let mut seed = 0x2545_f491_u32;
@@ -575,7 +583,9 @@ fn indexed_prune_matches_a_full_scan() {
     assert_eq!(survivors, expected);
 }
 
-/// The prune's cost is local. A 96 × 96 grid of 8 px cells fills 12 × 12 tiles with 64 cells each, none covering another. A cell is tested against the later cells of its tile: a tile costs `0 + 1 + … + 63 = 2016` tests, against `9216 × 9215 / 2 = 42 462 720` for a full scan.
+/// The prune's cost is local. A 96 × 96 grid of 8 px cells fills 12 × 12 tiles with 64 cells each,
+/// none covering another. A cell is tested against the later cells of its tile: a tile costs
+/// `0 + 1 + … + 63 = 2016` tests, against `9216 × 9215 / 2 = 42 462 720` for a full scan.
 #[test]
 fn equal_cells_cost_one_tile_each() {
     let mut recorded = PaintCapture::default();

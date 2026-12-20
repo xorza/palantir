@@ -1,4 +1,5 @@
-//! Closed-form easing curves: input `t` is 0..1 progress, output the eased value (overshoots for `OutBack`).
+//! Closed-form easing curves: input `t` is 0..1 progress, output the eased value (overshoots for
+//! `OutBack`).
 
 use crate::primitives::math::domain;
 
@@ -20,7 +21,8 @@ pub enum Easing {
 }
 
 impl Easing {
-    /// Ease progress `t`, a *fraction*: clamped to `0..=1`, `0` if not finite. The output is in `0..=1` except for [`Self::OutBack`].
+    /// Ease progress `t`, a *fraction*: clamped to `0..=1`, `0` if not finite. The output is in
+    /// `0..=1` except for [`Self::OutBack`].
     pub const fn apply(self, t: f32) -> f32 {
         let t = domain::fraction(t);
         match self {

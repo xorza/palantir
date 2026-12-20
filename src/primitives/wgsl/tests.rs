@@ -78,10 +78,10 @@ fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
 ";
 
 /// A template fragment's fill and coverage read its region, on the GPU, each value hand-computed
-/// from the coverage `0.5 − d`, clamped, at the distance `d` its region reads: none in the interior,
-/// a band's `geo.x`, a ring's `|geo| − ring_r`. The interior takes the premultiplied fill
-/// `(0.1, 0.2, 0.3, 0.5)` and full coverage at a `geo` a band would read as 5 px out, nothing. A
-/// band reads `geo.x` alone: at `(0, 9)` the box at `d = 0`, as
+/// from the coverage `0.5 − d`, clamped, at the distance `d` its region reads: none in the
+/// interior, a band's `geo.x`, a ring's `|geo| − ring_r`. The interior takes the premultiplied
+/// fill `(0.1, 0.2, 0.3, 0.5)` and full coverage at a `geo` a band would read as 5 px out,
+/// nothing. A band reads `geo.x` alone: at `(0, 9)` the box at `d = 0`, as
 /// [`a_boxs_fill_and_border_weigh_by_area`] has it, `(0.275, 0.05, 0.075, 0.375)` and coverage
 /// 0.5, and at `(−0.25, 0)` `(0.3, 0.1, 0.15, 0.5)` and 0.75. A ring at `(3, 4)` of radius 5 is at
 /// `d = 0` too, where a band would read 3 px out; of radius 4.75 at `d = 0.25`: `o = 0.25`,

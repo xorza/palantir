@@ -5,19 +5,18 @@ use crate::renderer::repaint_scissors::{RepaintScissors, SCISSOR_CAP};
 use tinyvec::ArrayVec;
 
 /// What a painted frame changed on its target since the frame before it, which a swapchain's
-/// present hands the compositor as a hint, as GTK hands it the region it painted: Vulkan's
-/// `VkPresentRegionKHR` and EGL's `eglSwapBuffersWithDamageKHR`, which Mesa passes on as a Wayland
-/// buffer damage or an X11 Present update area. The target still holds the whole frame, as both
-/// specs ask, so a rect too many costs the compositor work and one too few leaves stale pixels on
-/// screen. Refused: the frame's damage rects, which miss the backdrop footprints a partial frame
-/// also repaints; no hint, which makes the compositor take every pixel of every frame.
+/// present hands the compositor as a hint, as GTK does: Vulkan's `VkPresentRegionKHR` and EGL's
+/// `eglSwapBuffersWithDamageKHR`, which Mesa passes on as a Wayland buffer damage or an X11
+/// Present update area. The target still holds the whole frame, so a rect too many costs the
+/// compositor work and one too few leaves stale pixels. Refused: the frame's damage rects, which
+/// miss the backdrop footprints a partial frame also repaints; no hint, which makes the
+/// compositor take every pixel of every frame.
 #[derive(Debug, PartialEq, Eq)]
 #[expect(
     clippy::large_enum_variant,
     reason = "made once a frame on the stack; boxing it would allocate per frame"
 )]
 pub(crate) enum PresentDamage {
-    /// Any pixel may have changed.
     Whole,
     /// Only pixels inside these rects changed: the frame's repaint scissors, in physical pixels
     /// from the top left, disjoint and inside the target, as `present_with_damage` takes them.
@@ -63,7 +62,6 @@ pub(crate) mod internals {
     use crate::renderer::repaint_scissors::RepaintScissors;
 
     impl PresentDamage {
-        /// The damage of a partial frame that repaints inside `rects` and draws no overlay.
         pub(crate) fn within(rects: &[URect]) -> Self {
             let bare = FrameOverlay {
                 dim_undamaged: false,

@@ -31,8 +31,9 @@ pub(crate) const LEVEL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16
 
 /// The shape of the residual's loop, which only speed tells apart: one loop that mirrors each
 /// read where the window crosses the level's edge, or one loop for a window inside the level and
-/// one that mirrors every read. At σ 4 over 2048² (`atomic/backdrop_blur/gpu/4/2048`) a VideoCore GPU takes 153 ms on one loop and 189 ms on two, the Apple laptop 14.3 ms and 5.0 ms, and a mobile AMD iGPU 3.24 ms
-/// either way.
+/// one that mirrors every read. At σ 4 over 2048² (`atomic/backdrop_blur/gpu/4/2048`) a
+/// VideoCore GPU takes 153 ms on one loop and 189 ms on two, the Apple laptop 14.3 ms and 5.0 ms,
+/// and a mobile AMD iGPU 3.24 ms either way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ResidualLoop {
     One,
@@ -50,10 +51,9 @@ impl ResidualLoop {
     }
 }
 
-/// Vectors of four the residual's taps fill in [`BlurParams`].
 const TAP_VEC4S: usize = BlurPlan::MAX_TAPS.div_ceil(4);
 
-/// One pass's parameters, as `blur.wgsl` declares `BlurParams`.
+/// One pass's parameters, as `blur.wgsl` declares them.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 struct BlurParams {
@@ -81,48 +81,39 @@ const _: () = assert!(size_of::<ParamsSlot>() == PARAMS_SLOT_BYTES);
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct BlurJob {
     pub(crate) plan: BlurPlan,
-    /// The surface the capture belongs to, in physical px.
     pub(crate) surface: UVec2,
-    /// The capture's format, the surface's.
     pub(crate) format: TargetFormat,
-    /// The physical px of the surface the capture copies, which the blur reads.
+    /// The physical px of the surface the capture copies.
     pub(crate) footprint: URect,
-    /// The footprint in texels of the plan's last level ([`BlurPlan::region`]).
     pub(crate) region: URect,
-    /// The texture the result lands in.
     pub(crate) dest: ResultTexture,
     /// Where the result's first texel lands in [`Self::dest`]: the region grown by the plan's
-    /// apron on every side.
+    /// apron.
     pub(crate) dest_origin: UVec2,
 }
 
-/// A prepared job and where [`BackdropBlur::prepare`] laid it out, which the blur keeps for the
-/// frame's copies and passes, so a job a caller hands in is input alone.
+/// A prepared job and where [`BackdropBlur::prepare`] laid it out.
 #[derive(Clone, Copy, Debug)]
 struct LaidJob {
     job: BlurJob,
     layout: JobLayout,
 }
 
-/// Where [`BackdropBlur::prepare`] lays a job out: its parameters, the origins of the capture
-/// and the levels the jobs of its batch share, each just large enough for what they read, and its
-/// place in the scratch.
+/// Where [`BackdropBlur::prepare`] lays a job out: its parameters, the capture and levels origins
+/// its batch shares, and its place in the scratch.
 #[derive(Clone, Copy, Debug, Default)]
 struct JobLayout {
-    /// The parameter slot of the job's first pass.
     first_slot: usize,
-    /// The surface px the capture's first texel holds.
     capture_origin: UVec2,
-    /// The level-1 texel the levels' first texel holds: a multiple of `2^(deepest − 1)`, of the
+    /// The level-1 texel the levels' first texel holds: a multiple of `2^(deepest − 1)` of the
     /// batch's deepest level, so each mip's first texel holds a whole texel of its level.
     levels_origin: UVec2,
-    /// The round of its batch's residual the job runs in: each round packs the scratch from
-    /// empty, so a batch whose regions overflow one scratch takes more rounds, never a larger
-    /// scratch.
+    /// The round of its batch's residual the job runs in. Each round packs the scratch from empty,
+    /// so a batch that overflows one scratch takes more rounds, never a larger scratch.
     scratch_round: u32,
     /// Where the residual's first axis writes the region's first texel in the scratch, apart from
-    /// every job of its round, in a place as large as its region, or a staged job's as its
-    /// [`BlurJob::dest_rect`], which its second axis takes in the staging target.
+    /// every job of its round, in a place as large as its region, or a staged job's
+    /// [`BlurJob::dest_rect`] (its second axis takes it in the staging target).
     scratch_origin: UVec2,
     /// Whether the job's second axis draws into the staging target, copied onto its page after:
     /// a result on a page, on a device whose passes move their whole target.
@@ -130,7 +121,6 @@ struct JobLayout {
 }
 
 impl JobLayout {
-    /// The texel of level `level` the source a pass reads at that level starts at.
     const fn origin(self, level: u8) -> UVec2 {
         match level {
             0 => self.capture_origin,
@@ -143,7 +133,6 @@ impl JobLayout {
 }
 
 impl BlurJob {
-    /// The texels the job writes in the destination.
     pub(crate) const fn dest_rect(self) -> URect {
         let apron = self.plan.apron();
         URect {
@@ -156,15 +145,14 @@ impl BlurJob {
     }
 }
 
-/// A texture a job's result lands in: its view, which a pass draws into, and the texture, which a
-/// staged job's copy lands in.
+/// A job's result texture: the view a pass draws into, and the texture a staged job's copy lands
+/// in.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ResultTarget<'v> {
     pub(crate) texture: &'v wgpu::Texture,
     pub(crate) view: &'v wgpu::TextureView,
 }
 
-/// A retained texture, its view, and the group binding the view as a pass's source.
 #[derive(Debug)]
 struct Sampled {
     texture: wgpu::Texture,
@@ -172,20 +160,18 @@ struct Sampled {
     group: wgpu::BindGroup,
 }
 
-/// The surface's pixels behind a batch's backdrops, the blur's level 0, in the surface's format,
-/// from the batch's capture origin; grown to the largest batch seen, so every window shares one.
+/// The surface's pixels behind a batch's backdrops (level 0) from the batch's capture origin,
+/// grown to the largest batch seen so every window shares one.
 #[derive(Debug)]
 struct CaptureTarget {
     format: TargetFormat,
-    /// How the passes that read the capture fetch it: bilinearly where the format filters.
     filtering: Filtering,
-    /// Held while a frame of the current expiry window read it; the step-down drops a capture
-    /// whose texture went.
+    /// Held while a frame of the current expiry window read it; the step-down drops it with its
+    /// texture.
     texture: DecayingTexture<Sampled>,
 }
 
 impl CaptureTarget {
-    /// The capture's texture, which a kept capture holds.
     fn target(&self) -> &Sampled {
         self.texture
             .get()
@@ -193,7 +179,6 @@ impl CaptureTarget {
     }
 }
 
-/// What the levels are sized by: the texels of level 1, and the count of levels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct LevelsExtent {
     first: UVec2,
@@ -217,7 +202,6 @@ impl Extent for LevelsExtent {
         self.first.holds(want.first) && self.mips >= want.mips
     }
 
-    /// [`levels_size`] at the larger count of levels.
     fn grown(self, want: Self, ceiling: u32) -> Self {
         let mips = self.mips.max(want.mips);
         Self {
@@ -227,19 +211,17 @@ impl Extent for LevelsExtent {
     }
 }
 
-/// What a frame's batches read of the textures they share, each at its largest: the capture of
-/// the frame's format, the first level's texels and the levels' count, and the scratch.
+/// What a frame's batches read of the textures they share, each at its largest.
 #[derive(Clone, Copy, Debug, Default)]
 struct BlurNeeds {
     capture: Option<(TargetFormat, UVec2)>,
     levels: LevelsExtent,
     scratch: UVec2,
-    /// The staging target's, the scratch's where a job is staged, else none.
+    /// The staging target's: the scratch's where a job is staged, else none.
     staging: UVec2,
 }
 
 impl BlurNeeds {
-    /// The larger of `self` and `other`, texture by texture.
     fn max(self, other: Self) -> Self {
         let capture = match (self.capture, other.capture) {
             (Some((format, a)), Some((other_format, b))) => {
@@ -257,8 +239,7 @@ impl BlurNeeds {
     }
 }
 
-/// A target the frame's blurs read their level 0 from where it is sampled, in place of a capture:
-/// the group a pass reads it through, its extent, and how its format fetches.
+/// A target the frame's blurs read as level 0 where it is sampled, in place of a capture.
 #[derive(Clone, Debug)]
 pub(crate) struct TargetSource {
     group: wgpu::BindGroup,
@@ -266,36 +247,32 @@ pub(crate) struct TargetSource {
     filtering: Filtering,
 }
 
-/// What a pass reads as level 0: its group, and how it fetches.
 #[derive(Clone, Copy, Debug)]
 struct LevelZero<'a> {
     group: &'a wgpu::BindGroup,
     filtering: Filtering,
 }
 
-/// The passes that read their source through one bind layout: a filtering one for the levels
-/// and every capture whose format filters, a loading one for a capture whose format does not
-/// (`Rgba32Float` without `FLOAT32_FILTERABLE`).
+/// The passes that read their source through one bind layout: filtering for the levels and
+/// captures whose format filters, loading for one that does not (`Rgba32Float` without
+/// `FLOAT32_FILTERABLE`).
 #[derive(Debug)]
 struct SourcePasses {
     tent: wgpu::RenderPipeline,
     horizontal: wgpu::RenderPipeline,
 }
 
-/// The bind layouts a pass reads its source through, one for each [`Filtering`], and the sampler
-/// the filtered one binds.
+/// The bind layouts a pass reads its source through, one per [`Filtering`], and the sampler the
+/// filtered one binds.
 #[derive(Debug)]
 struct SourceLayouts {
     filtered: wgpu::BindGroupLayout,
     loaded: wgpu::BindGroupLayout,
-    /// The backend's one sampler ([`TextureBinding::sampler`]).
-    ///
-    /// [`TextureBinding::sampler`]: crate::gpu::resource::texture_binding::TextureBinding::sampler
+    /// The backend's one sampler.
     sampler: wgpu::Sampler,
 }
 
 impl SourceLayouts {
-    /// The group a pass reads `view` through, with the sampler where it is `Filtered`.
     fn group(&self, gpu: &Gpu, view: &wgpu::TextureView, filtering: Filtering) -> wgpu::BindGroup {
         let texture = wgpu::BindGroupEntry {
             binding: 0,
@@ -316,7 +293,6 @@ impl SourceLayouts {
         })
     }
 
-    /// A texture a blur pass renders and another samples, as `spec` describes it.
     fn sampled(&self, gpu: &Gpu, spec: SampledSpec) -> Sampled {
         let SampledSpec {
             label,
@@ -344,7 +320,6 @@ impl SourceLayouts {
     }
 }
 
-/// How `format`'s texels are fetched on `gpu`: bilinearly where it filters, else one by one.
 fn filtering_of(gpu: &Gpu, format: TargetFormat) -> Filtering {
     if format
         .get()
@@ -359,7 +334,7 @@ fn filtering_of(gpu: &Gpu, format: TargetFormat) -> Filtering {
 }
 
 /// Levels `1..` in one texture, mip `k − 1` holding level `k` of a batch's backdrops from the
-/// batch's levels origin, grown to the largest batch seen; with a view and a source group per mip.
+/// batch's levels origin, grown to the largest batch seen.
 #[derive(Debug)]
 struct Levels {
     texture: wgpu::Texture,
@@ -368,7 +343,6 @@ struct Levels {
 }
 
 impl Levels {
-    /// Levels at `extent`, a grown one, with a view and a source group per mip.
     fn new(gpu: &Gpu, sources: &SourceLayouts, extent: LevelsExtent, ceiling: u32) -> Self {
         let LevelsExtent { first: size, mips } = extent;
         debug_assert!(
@@ -429,14 +403,14 @@ const fn scratch_spec(size: UVec2) -> SampledSpec {
 }
 
 /// The device side of the backdrop blur: its pipelines, the capture, the levels and the scratch
-/// the passes write, all grown to the largest batch seen, with slack, so a steady frame allocates
-/// nothing and a resize drag makes them again only now and then. Each texture steps down to what
-/// the last [`EXPIRY_FRAMES`](crate::common::expiry_window::EXPIRY_FRAMES) display frames read, and goes where none read it, so one full-screen backdrop
-/// does not hold its textures for the session.
+/// the passes write. Textures grow to the largest batch seen, with slack, so a steady frame
+/// allocates nothing. Each steps down to what the last
+/// [`EXPIRY_FRAMES`](crate::common::expiry_window::EXPIRY_FRAMES) display frames read and goes
+/// where none read it, so one full-screen backdrop does not hold its textures for the session.
 ///
-/// None of them passes the device's edge. The capture and the levels hold what lies on one
-/// surface, which a target's edge bounds; the scratch holds regions packed side by side, which a
-/// batch can have more of than one edge holds, so its residual runs in rounds.
+/// None passes the device's edge. The capture and levels hold one surface; the scratch packs
+/// regions side by side, which a batch can have more of than one edge holds, so its residual runs
+/// in rounds.
 #[derive(Debug)]
 pub(crate) struct BackdropBlur {
     filtered: SourcePasses,
@@ -446,45 +420,32 @@ pub(crate) struct BackdropBlur {
     params_layout: wgpu::BindGroupLayout,
     params: DynamicBuffer<ParamsSlot>,
     params_group: wgpu::BindGroup,
-    /// The `params` capacity `params_group` binds, which a grow or a step down replaces.
     params_bound: usize,
-    /// This run's slots, one per pass, in pass order.
     slots: Vec<ParamsSlot>,
-    /// The jobs the last prepare laid out, in its order, which the copies and the passes name by
-    /// index.
     laid: Vec<LaidJob>,
     captures: Vec<CaptureTarget>,
     levels: DecayingTexture<Levels, LevelsExtent>,
-    /// The residual's first axis, sized to the largest round seen.
     scratch: DecayingTexture<Sampled>,
-    /// What the device's passes move: where a pass moves its whole target, the second axis of a
-    /// result on a page draws into [`Self::staging`], copied onto the page after.
+    /// Where a pass moves its whole target, the second axis of a result on a page draws into
+    /// [`Self::staging`], copied onto the page after.
     traffic: PassTraffic,
-    /// The second axis of a frame's staged jobs, at their places in the scratch.
     staging: StagingTarget,
-    /// The current expiry window over the display frames, which every texture of the blur steps
-    /// down at the end of.
+    /// The current expiry window, which every texture of the blur steps down at the end of.
     window: ExpiryWindow,
-    /// Places a round's regions in the scratch, an edge of `ceiling` square.
     scratch_packer: ShelfPacker,
-    /// The device's largest texture edge, which no texture of the blur passes.
     ceiling: u32,
-    /// The target the prepared jobs read as level 0, or `None` for their captures.
     target: Option<TargetSource>,
 }
 
-/// A texture a blur pass renders and another samples, as [`SourceLayouts::sampled`] makes it.
 #[derive(Clone, Copy, Debug)]
 struct SampledSpec {
     label: &'static str,
     format: wgpu::TextureFormat,
     size: UVec2,
-    /// How its format is fetched, which picks the group's layout.
     filtering: Filtering,
 }
 
 impl BackdropBlur {
-    /// This family's shader body.
     pub(crate) const SHADER: ShaderBody = ShaderBody {
         label: "palantir.backdrop.blur.shader",
         wgsl: include_str!("blur.wgsl"),
@@ -492,12 +453,10 @@ impl BackdropBlur {
         constants: SHADER_CONSTANTS,
     };
 
-    /// The blur on `gpu`, its filtered passes binding `sampler`, the backend's one.
     pub(crate) fn new(gpu: &Gpu, sampler: &wgpu::Sampler) -> Self {
         Self::with_loop(gpu, sampler, ResidualLoop::of(&gpu.device.adapter_info()))
     }
 
-    /// The blur on `gpu`, its residual's loop shaped `residual`.
     pub(crate) fn with_loop(gpu: &Gpu, sampler: &wgpu::Sampler, residual: ResidualLoop) -> Self {
         let one_loop = [(
             "ONE_LOOP",
@@ -606,7 +565,6 @@ impl BackdropBlur {
         }
     }
 
-    /// The capture of `format`, made where none is and grown to hold `size`.
     fn ensure_capture(&mut self, gpu: &Gpu, format: TargetFormat, size: UVec2) -> usize {
         let at = self
             .captures
@@ -629,10 +587,10 @@ impl BackdropBlur {
         at
     }
 
-    /// Lay out `jobs` in `batches`, each the jobs [`Self::encode`] records together, make room for
-    /// them once, at the most a batch reads, end an expiry window every
+    /// Lay out `jobs` in `batches` (the jobs [`Self::encode`] records together), make room for
+    /// them once at the most a batch reads, end an expiry window every
     /// [`EXPIRY_FRAMES`](crate::common::expiry_window::EXPIRY_FRAMES) display frames, and write
-    /// their parameters, ahead of the copies that fill their captures and the passes.
+    /// their parameters, ahead of the copies and passes.
     pub(crate) fn prepare(
         &mut self,
         ctx: &mut GpuCtx<'_>,
@@ -657,13 +615,11 @@ impl BackdropBlur {
         self.make_room(ctx.gpu, needs);
         self.staging.decay(ctx.gpu, ctx.frame);
         self.expire(ctx);
-        // After the step-down, which may remake a texture smaller, at the window's peak, which
-        // holds this frame's needs: each pass's `source_max` is then the bound of the texture it
-        // binds.
+        // After the step-down, at the window's peak, so each pass's `source_max` bounds the
+        // texture it binds.
         self.write_params(ctx);
     }
 
-    /// Grow the capture, the levels and the scratch to hold `needs`.
     fn make_room(&mut self, gpu: &Gpu, needs: BlurNeeds) {
         if let Some((format, size)) = needs.capture {
             self.ensure_capture(gpu, format, size);
@@ -684,9 +640,8 @@ impl BackdropBlur {
         }
     }
 
-    /// At the end of an expiry window, make each shared texture again at what the window's frames
-    /// read at most, or drop it where none read it; the reserves of [`Self::make_room`] note each
-    /// frame's needs.
+    /// At the end of an expiry window, remake each shared texture at what the window's frames read
+    /// at most, or drop it where none read it; [`Self::make_room`] notes each frame's needs.
     fn expire(&mut self, ctx: &GpuCtx<'_>) {
         if !self.window.ends(ctx.frame) {
             return;
@@ -707,9 +662,8 @@ impl BackdropBlur {
             .step_down(ceiling, |size| sources.sampled(gpu, scratch_spec(size)));
     }
 
-    /// Give the jobs of `batch`, laid out in order, their capture and levels origins, at the first
-    /// texel the batch reads of each, and each job its round and place in the scratch, and report
-    /// what of the capture, the levels and the scratch it reads.
+    /// Give the jobs of `batch` their capture and levels origins at the first texel the batch
+    /// reads of each, and each its round and place in the scratch; report what the batch reads.
     fn lay_out(&mut self, batch: Range<usize>) -> BlurNeeds {
         let Self {
             laid,
@@ -759,9 +713,9 @@ impl BackdropBlur {
             layout.levels_origin = levels_origin;
             layout.staged =
                 *traffic == PassTraffic::WholeTarget && matches!(job.dest, ResultTexture::Page(_));
-            // A staged job's place holds its result, which a page holds, so within the device's
-            // edge; every other job's only its region, as a larger scratch costs a device whose
-            // passes move their whole target each pass into it.
+            // A staged job's place holds its result, so stays within the device's edge; any other
+            // job's only its region, as a larger scratch costs a device whose passes move their
+            // whole target.
             let place = if layout.staged {
                 job.dest_rect().size
             } else {
@@ -786,7 +740,6 @@ impl BackdropBlur {
         needs
     }
 
-    /// Write the parameters of the laid out jobs, and each one's first slot.
     fn write_params(&mut self, ctx: &mut GpuCtx<'_>) {
         self.slots.clear();
         for at in 0..self.laid.len() {
@@ -800,9 +753,8 @@ impl BackdropBlur {
         }
     }
 
-    /// Copy the footprint of prepared job `at`, by its place in the jobs the last prepare took, of
-    /// `color`, the target the main pass paints, into its capture, past the batch's capture
-    /// origin. Nothing where the jobs read the target itself.
+    /// Copy the footprint of prepared job `at` of `color`, the target the main pass paints, into
+    /// its capture past the batch's capture origin. Nothing where the job reads the target itself.
     pub(crate) fn copy_capture(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -842,8 +794,7 @@ impl BackdropBlur {
         );
     }
 
-    /// What prepared job `job` reads as level 0: the target where the frame samples it, else
-    /// the capture of its format.
+    /// What prepared job `job` reads as level 0: the target where sampled, else its capture.
     fn level_zero(&self, job: &BlurJob) -> LevelZero<'_> {
         if let Some(target) = &self.target {
             return LevelZero {
@@ -858,8 +809,7 @@ impl BackdropBlur {
         }
     }
 
-    /// The group `view`, a target of `format` the frame paints, is read through as level 0, in
-    /// place of a capture.
+    /// The group `view`, a painted target of `format`, is read through as level 0.
     pub(crate) fn target_source(
         &self,
         gpu: &Gpu,
@@ -875,7 +825,6 @@ impl BackdropBlur {
         }
     }
 
-    /// The capture of `format`, which a prepared job of it has.
     fn capture_of(&self, format: TargetFormat) -> &CaptureTarget {
         self.captures
             .iter()
@@ -883,13 +832,11 @@ impl BackdropBlur {
             .expect("a prepared job has its capture")
     }
 
-    /// Record the passes of prepared jobs `batch`, by their places in the jobs the last prepare
-    /// took, which read one capture: their tents a level to a pass,
-    /// then for each round of the scratch the residual across into it and down into each job's
-    /// texels of its [`BlurJob::dest`], which `dests` gives, a pass a destination; a staged job's
-    /// down into its place of the staging target, one pass for the round, and a copy onto its
-    /// destination. Every pass draws each job under its own scissor, so the jobs pay one pass a
-    /// stage and destination.
+    /// Record the passes of prepared jobs `batch`, which read one capture: their tents a level to
+    /// a pass, then per scratch round the residual across into it and down into each job's
+    /// texels of its [`BlurJob::dest`], which `dests` gives, a pass a destination. A staged job's
+    /// down goes into its place of the staging target, one pass for the round, then a copy onto
+    /// its destination. Every pass draws each job under its own scissor.
     pub(crate) fn encode<'v>(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -908,7 +855,6 @@ impl BackdropBlur {
         let zero = self.level_zero(&first.job);
         let level_groups = self.levels.get().map(|l| &*l.groups);
         let level_views = self.levels.get().map(|l| &*l.views);
-        // Level `k` reads from the capture at `k = 1`, and from mip `k − 2` above it.
         let source_of = |level: u8| match level {
             0 => zero.group,
             k => &level_groups.expect("a blurred level has its levels")[usize::from(k) - 1],
@@ -985,8 +931,7 @@ impl BackdropBlur {
                     );
                 }
             }
-            // A pass for each destination the round writes unstaged, at its first job: rounds
-            // are few jobs, so the scan beats a sort that would reorder the slots.
+            // Rounds are few jobs, so a scan beats a sort that would reorder the slots.
             for (at, laid) in round.iter().enumerate() {
                 let dest = laid.job.dest;
                 if laid.layout.staged || round[..at].iter().any(|before| before.job.dest == dest) {
@@ -1006,7 +951,6 @@ impl BackdropBlur {
         }
     }
 
-    /// The parameters of `job`'s passes, in the order [`Self::encode`] records them.
     fn push_params(&mut self, laid: LaidJob) {
         let LaidJob {
             job:
@@ -1063,8 +1007,8 @@ impl BackdropBlur {
             ..BlurParams::EMPTY
         });
         let apron = plan.apron() as i32;
-        // A read past the region lands on another job's texels of the scratch, or on none,
-        // outside the support of every texel the backdrop shows.
+        // A read past the region lands on another job's scratch texels or none, outside the
+        // support of every texel the backdrop shows.
         let lands = if layout.staged {
             scratch_origin
         } else {
@@ -1081,7 +1025,6 @@ impl BackdropBlur {
         });
     }
 
-    /// One pass into `target` drawing each of `draws`.
     fn pass<'a>(
         &'a self,
         encoder: &mut wgpu::CommandEncoder,
@@ -1128,7 +1071,6 @@ impl BackdropBlur {
     }
 }
 
-/// One job's draw in a pass.
 #[derive(Clone, Copy, Debug)]
 struct Draw<'a> {
     pipeline: &'a wgpu::RenderPipeline,
@@ -1161,13 +1103,11 @@ const fn last_texel(size: UVec2) -> IVec2 {
     IVec2::new(size.x as i32 - 1, size.y as i32 - 1)
 }
 
-/// The extent of level `level` over a surface of `surface` physical px.
 const fn level_extent(surface: UVec2, level: u8) -> UVec2 {
     let lattice = 1u32 << level;
     UVec2::new(surface.x.div_ceil(lattice), surface.y.div_ceil(lattice))
 }
 
-/// `region`, in texels of level `levels`, at level `level` below it, inside that level.
 fn level_region(region: URect, levels: u8, level: u8, surface: UVec2) -> URect {
     let up = u32::from(levels - level);
     URect::from_min_max(region.min << up, region.max() << up).clamp_to(URect::from_min_max(
@@ -1197,7 +1137,7 @@ fn params_group(
 
 /// The first mip of levels that hold `have` and must hold `want` texels of level 1 across `mips`
 /// levels: [`Extent::grown`], each edge a whole number of the last mip's texels, as a mip floors
-/// its halving where a level's extent rounds up, so every mip stays as wide as its level.
+/// its halving where a level's extent rounds up.
 fn levels_size(have: UVec2, want: UVec2, mips: u8, ceiling: u32) -> UVec2 {
     let last = 1 << (mips - 1);
     have.grown(want, ceiling)
@@ -1224,7 +1164,6 @@ pub(crate) mod internals {
     use std::iter;
 
     impl BackdropBlur {
-        /// The memory of the blur's captures, levels and scratch, named `name`.
         pub(crate) fn memory(&self, name: &'static str) -> AtlasUse {
             let captures = self
                 .captures
@@ -1235,21 +1174,18 @@ pub(crate) mod internals {
             AtlasUse::scratch(name, captures.chain(levels).chain(scratch))
         }
 
-        /// The target the blur's staged jobs draw their second axis into.
         pub(crate) const fn staging(&self) -> &StagingTarget {
             &self.staging
         }
 
-        /// Hold every texture of the blur to an edge of `ceiling` texels, as a device of that
-        /// limit does.
+        /// Hold every texture to an edge of `ceiling` texels, as a device of that limit does.
         #[cfg(test)]
         pub(crate) fn cap(&mut self, ceiling: u32) {
             self.ceiling = ceiling;
             self.scratch_packer = ShelfPacker::within(ceiling);
         }
 
-        /// The capture a surface of `size` and `format` renders the pixels behind its backdrops
-        /// into, grown to fit.
+        /// The capture a surface of `size` and `format` renders into, grown to fit.
         pub(crate) fn capture_view(
             &mut self,
             gpu: &Gpu,
@@ -1261,8 +1197,8 @@ pub(crate) mod internals {
         }
 
         /// Blur each of `jobs` from its capture into its slot of `dest`, a `LEVEL_FORMAT` target
-        /// every job's destination names. The capture must hold the pixels of each job's region,
-        /// grown by its plan's reach.
+        /// every job's destination names. The capture must hold each job's region grown by its
+        /// plan's reach.
         pub(crate) fn run(
             &mut self,
             ctx: &mut GpuCtx<'_>,

@@ -9,25 +9,31 @@ use crate::window::window_output::WindowOutput;
 use crate::window::window_token::WindowToken;
 
 /// How many screenshots a window owes at once, asked and not painted or on their way back from
-/// the device, so asks faster than the one a frame that lands cannot grow its readbacks without
-/// bound: each holds up to a whole window's pixels, 31.6 MiB at 4K. Eight leave room for a burst of
-/// regions in one frame over the frames a readback takes.
+/// the device. Each holds up to a whole window's pixels, 31.6 MiB at 4K, so the count is bounded;
+/// eight leave room for a burst of regions in one frame over the frames a readback takes.
 pub(crate) const MAX_PENDING_SCREENSHOTS: usize = 8;
 
-/// Deferred recorder output consumed by the window host after a frame, split by what a host can do about it: `commands` are one-shot edges a host that cannot service must say so rather than swallow; `levels` are retained settings, so a host with nothing to apply them leaves the app's view intact. Only `vsync` reads back through `Ui`.
+/// Deferred recorder output consumed by the window host after a frame. `commands` are one-shot
+/// edges a host that cannot service must say so rather than swallow; `levels` are retained
+/// settings, so a host with nothing to apply them leaves the app's view intact. Only `vsync`
+/// reads back through `Ui`.
 #[derive(Debug, Default)]
 pub(crate) struct WindowRequests {
     pub(crate) commands: WindowCommands,
     /// Whether app code vetoed the current close request.
     pub(crate) close_vetoed: bool,
-    /// The cursor and presentation pacing this window is set to; levels, retained for opposite reasons. `cursor` is re-asserted each record pass and kept only so a `PaintOnly` frame does not flicker it to default (hence no `Ui` reader). `vsync` is seeded from the opened swapchain, so [`Ui::set_vsync`](crate::Ui::set_vsync) answers truthfully from frame one. The host acts only on a real flip, since reconfiguring a swapchain is expensive.
+    /// The cursor and presentation pacing this window is set to: levels, retained for opposite
+    /// reasons. `cursor` is re-asserted each record pass and kept only so a `PaintOnly` frame does
+    /// not flicker it to default (hence no `Ui` reader). `vsync` is seeded from the opened
+    /// swapchain, so [`Ui::set_vsync`](crate::Ui::set_vsync) answers truthfully from frame one.
+    /// The host acts only on a real flip, since reconfiguring a swapchain is expensive.
     pub(crate) levels: WindowOutput,
-    /// The images this frame asked for, one per distinct region; `WindowFrames` takes them once the
-    /// frame is recorded.
+    /// The images this frame asked for, one per distinct region; `WindowFrames` takes them once
+    /// the frame is recorded.
     pub(crate) screenshots: Vec<ScreenshotRequest>,
     /// The asks of earlier frames the window still owes an image: asked and not painted, or on
-    /// their way back from the device. `WindowFrames` states it each time it takes this frame's
-    /// asks; an image that lands or an ask dropped since leaves it high until then, never low.
+    /// their way back from the device. An image that lands or an ask dropped since leaves it high
+    /// until `WindowFrames` states it again, never low.
     pub(crate) screenshots_owed: usize,
     /// The id the next new ask takes; `None` before the first.
     next_screenshot: Option<ScreenshotId>,
@@ -61,13 +67,16 @@ impl WindowRequests {
         self.levels.ime_area = None;
     }
 
-    /// Move this frame's commands onto `out` and return the levels the host applies afterwards. Settles the pending close first: a `close_requested` that app code did not veto becomes `token`'s close command, for every host alike.
+    /// Move this frame's commands onto `out` and return the levels the host applies afterwards.
+    /// Settles the pending close first: a `close_requested` that app code did not veto becomes
+    /// `token`'s close command, for every host alike.
     ///
-    /// The levels are copied, not taken: the recorder keeps them and reads `vsync` back through [`Ui::vsync`](crate::Ui::vsync).
+    /// The levels are copied, not taken: the recorder keeps them and reads `vsync` back through
+    /// [`Ui::vsync`](crate::Ui::vsync). Uses [`WindowCommands::append`] so the recorder keeps its
+    /// buffer's capacity.
     ///
-    /// Uses [`WindowCommands::append`] so the recorder keeps its buffer's capacity.
-    ///
-    /// **The veto's one-frame life is enforced here** for every host (the offscreen one drains through this too), so no caller clears it and `WindowFrames::set_window_facts` can assert.
+    /// **The veto's one-frame life is enforced here** for every host (the offscreen one drains
+    /// through this too), so no caller clears it and `WindowFrames::set_window_facts` can assert.
     pub(crate) fn drain(
         &mut self,
         token: WindowToken,

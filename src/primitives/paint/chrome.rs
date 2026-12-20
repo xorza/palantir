@@ -16,20 +16,18 @@ use palantir_derive::{Animatable, Lerp};
 
 /// A node's box: its corner radii and its [`Paint`], the one value a node's box (`Block`,
 /// `Panel`, `Grid`, per-state widget visuals) and a modal's scrim take, as Compose's
-/// `Modifier.background(brush, shape)` takes the shape beside the brush. The node's arranged rect
-/// is the rest of its geometry. [`Self::NONE`] paints nothing. Pure data; paint emission goes
-/// through `Tree::chrome_table` and the encoder.
+/// `Modifier.background(brush, shape)` takes the shape beside the brush. [`Self::NONE`] paints
+/// nothing.
 ///
 /// `Animatable` is derived: the paint interpolates as [`Paint`] does, and `corners` is
 /// `#[animate(lerp_only)]`, so a look's fade takes its radii at once and a theme's lerp blends
 /// them.
 ///
 /// Plain data, checked where it enters a widget: each corner radius a
-/// [length](crate::widget::domain::is_length) and a [lane](crate::widget::domain::is_lane), and the
-/// paint as [`Paint`] lists.
+/// [length](crate::widget::domain::is_length) and a [lane](crate::widget::domain::is_lane), and
+/// the paint as [`Paint`] lists.
 // Intentionally **not `Copy`**: it is the largest of the three types
-// `primitives::math::animatable::Animatable` discusses, and the recording chain takes it
-// by reference.
+// `primitives::math::animatable::Animatable` discusses.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, Lerp, Animatable)]
 #[serde(deny_unknown_fields)]
 #[must_use]
@@ -68,7 +66,7 @@ impl Chrome {
         self.paint.reject();
     }
 
-    /// Canonical chrome that paints nothing; an explicit override to suppress theme chrome.
+    /// An explicit override to suppress theme chrome.
     pub const NONE: Self = Self {
         corners: Corners::ZERO,
         paint: Paint::NONE,
@@ -82,9 +80,8 @@ impl Chrome {
 
     /// `padding` grown by the border on every edge, as a node wearing this chrome lays out: **the
     /// one definition of the fold** `Tree::open_node` applies, for widgets that need the inner
-    /// rect before the tree has it (`TextEdit`, `TextEditTheme::corner_centering`, the switch's
-    /// knob). Through the f16 lanes [`Spacing`] stores, so a fractional border, as one a look
-    /// animates, rounds here as it does in the layout.
+    /// rect before the tree has it. Goes through the f16 lanes [`Spacing`] stores, so a
+    /// fractional border, as one a look animates, rounds here as it does in the layout.
     #[inline]
     pub(crate) fn fold_padding(&self, padding: Spacing) -> Spacing {
         let ring = self.paint.border_inset();
@@ -138,8 +135,8 @@ impl Chrome {
     }
 }
 
-/// Either part can carry a NaN; `RecordStore::lower_chrome` screens it, as a `Chrome` never passes through
-/// `Shapes::push`.
+/// Either part can carry a NaN; `RecordStore::lower_chrome` screens it, as a `Chrome` never
+/// passes through `Shapes::push`.
 impl NanCheck for Chrome {
     fn has_nan(&self) -> bool {
         self.corners.has_nan() || self.paint.has_nan()
@@ -152,49 +149,42 @@ impl Default for Chrome {
     }
 }
 
-/// A square box of `brush`, as [`Chrome::new`]: sugar for a box that only fills.
 impl From<Brush> for Chrome {
     fn from(brush: Brush) -> Self {
         Self::new(brush)
     }
 }
 
-/// A square box of `color`, as [`Chrome::new`].
 impl From<RgbaF32> for Chrome {
     fn from(color: RgbaF32) -> Self {
         Self::new(color)
     }
 }
 
-/// A square box of `color`, decoded from sRGB bytes, as [`Chrome::new`].
 impl From<SrgbaU8> for Chrome {
     fn from(color: SrgbaU8) -> Self {
         Self::new(color)
     }
 }
 
-/// A square box of `border` alone, as [`Chrome::new`].
 impl From<Border> for Chrome {
     fn from(border: Border) -> Self {
         Self::new(border)
     }
 }
 
-/// A square box of `shadow` alone, as [`Chrome::new`].
 impl From<Shadow> for Chrome {
     fn from(shadow: Shadow) -> Self {
         Self::new(shadow)
     }
 }
 
-/// A square box of `gradient`, as [`Chrome::new`].
 impl From<Gradient> for Chrome {
     fn from(gradient: Gradient) -> Self {
         Self::new(gradient)
     }
 }
 
-/// A square box of `paint`, as [`Chrome::new`].
 impl From<Paint> for Chrome {
     fn from(paint: Paint) -> Self {
         Self::new(paint)
@@ -203,10 +193,9 @@ impl From<Paint> for Chrome {
 
 /// An absent chrome paints as [`Chrome::NONE`], so a lerp between `None` and a chrome blends
 /// through it, as Flutter's `BoxDecoration.lerp` scales a decoration up from nothing
-/// (<https://api.flutter.dev/flutter/painting/BoxDecoration/lerp.html>): a panel chrome that
-/// appears fades in, its radii and shadow growing from zero. Motion reads a `None` value as
-/// `NONE` too, a fixed point of [`Animatable::to_motion`], and a `None` offset or velocity as
-/// zero.
+/// (<https://api.flutter.dev/flutter/painting/BoxDecoration/lerp.html>). Motion reads a `None`
+/// value as `NONE` too, a fixed point of [`Animatable::to_motion`], and a `None` offset or
+/// velocity as zero.
 impl Lerp for Option<Chrome> {
     #[inline]
     fn lerp(a: &Self, b: &Self, t: f32) -> Self {
@@ -293,8 +282,7 @@ mod tests {
         .with_shadow(Shadow::NONE);
 
     /// Every value a `Paint` converts from converts to a `Chrome` too, as a square box of that
-    /// paint, so the ladders hold one set at each level: a color in bytes or floats, a brush, a
-    /// gradient, a border alone and a shadow alone.
+    /// paint.
     #[test]
     fn a_chrome_converts_from_what_its_paint_does() {
         use crate::primitives::paint::color::srgba_u8::SrgbaU8;
@@ -344,12 +332,10 @@ mod tests {
 
     /// `validate`'s one branch-free test refuses exactly what the part checks one by one refuse,
     /// and panics with the same rule at the caller: each scalar of each part swept over the
-    /// special values of its kinds, around a chrome that holds every part, refusing as many of
-    /// them as its kind does.
+    /// special values of its kinds, around a chrome that holds every part.
     #[test]
     fn validate_refuses_what_the_part_checks_refuse() {
         type Set = fn(&mut Chrome, f32);
-        /// The fill's scalar `idx` of two, whatever its kind: one of each kind of value it holds.
         fn fill(chrome: &mut Chrome, idx: usize) -> &mut f32 {
             match (&mut chrome.paint.fill, idx) {
                 (Brush::Solid(c), 0) => &mut c.r,
@@ -453,8 +439,7 @@ mod tests {
         assert!(Chrome::NONE.is_noop());
     }
 
-    /// `rounded` is a fill with corners, a radius converting as a shape's does; `with_fill` and
-    /// `with_corners` replace their field alone, whatever brush the fill holds.
+    /// `rounded` is a fill with corners; `with_fill` and `with_corners` replace their field alone.
     #[test]
     fn rounded_and_the_with_setters_set_their_field_alone() {
         let ink = RgbaF32::new(0.2, 0.4, 0.6, 1.0);
@@ -480,8 +465,8 @@ mod tests {
 
     /// A chrome that appears blends from `NONE`: halfway its fill, border and shadow are at half
     /// their alpha, and its radii, border width and shadow geometry at half their size. Leaving
-    /// reads the same backwards, the ends are exact, and in motion an absent value is `NONE`
-    /// while an absent offset adds nothing.
+    /// reads the same backwards, and in motion an absent value is `NONE` while an absent offset
+    /// adds nothing.
     #[test]
     fn an_absent_chrome_blends_through_none() {
         let ink = RgbaF32::new(0.2, 0.4, 0.6, 1.0);

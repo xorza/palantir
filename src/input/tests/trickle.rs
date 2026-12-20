@@ -458,8 +458,8 @@ fn an_evicted_drag_asks_for_the_frame_that_reports_its_stop() {
 }
 
 /// A full queue flushes: the event past [`MAX_HELD`] held ones applies with all of them at once,
-/// in order, so the queue stays bounded and loses none. Each press of a command key waits for a
-/// frame of its own, so presses fed with no frame between them fill the queue.
+/// in order, so the queue stays bounded and loses none. Each command-key press waits a frame of
+/// its own, so presses fed with no frame between them fill the queue.
 #[test]
 fn a_full_queue_applies_every_held_event_at_once() {
     let scene = |ui: &mut Ui| {

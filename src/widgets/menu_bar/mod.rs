@@ -29,16 +29,14 @@ use glam::Vec2;
 use std::mem;
 use std::rc::Rc;
 
-/// A row of menu titles, each opening its [`MenuItem`](crate::MenuItem) rows below it, and one
-/// menu open at a time, as a desktop application's menu bar.
+/// A row of menu titles, each opening its [`MenuItem`](crate::MenuItem) rows below it, one menu
+/// open at a time, as a desktop application's menu bar.
 ///
-/// A click on a title opens its menu, and on the open title closes it. While a menu is
-/// open the bar tracks the pointer over its titles, as Qt's `QMenuBar` maps a move to a title
-/// with `actionAt`: moving onto another title opens that one's menu. Left and Right move to the
-/// neighboring menu, wrapping, and
-/// walk the titles while one holds focus, as the
-/// [WAI-ARIA menubar](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/) asks. A menu closes
-/// as a [`Menu`] does: on Esc, a click outside, or a picked row.
+/// While a menu is open the bar tracks the pointer over its titles, as Qt's `QMenuBar` maps a
+/// move to a title with `actionAt`: moving onto another title opens that one's menu. Left and
+/// Right walk the titles, wrapping, as the
+/// [WAI-ARIA menubar](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/) asks. A menu closes as
+/// a [`Menu`] does: on Esc, a click outside, or a picked row.
 ///
 /// ```
 /// # use palantir::{MenuBar, MenuItem, Ui};
@@ -57,7 +55,7 @@ use std::rc::Rc;
 /// ```
 ///
 /// Implements [`Configure`]: the bar is a horizontal stack of its titles, as wide as its parent
-/// and on [`MenuBarTheme::bar`] unless set otherwise, as a window's menu bar spans it.
+/// and on [`MenuBarTheme::bar`] unless set otherwise.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct MenuBar<'a> {
@@ -66,13 +64,12 @@ pub struct MenuBar<'a> {
     menu_style: Option<&'a MenuTheme>,
 }
 
-/// What a [`MenuBar`] keeps between frames: the titles it recorded, in order, the one menu open,
-/// and where the pointer was at the end of a frame with one open, so only a move onto another
-/// title switches it. One slot for the open menu, so two cannot be open.
+/// What a [`MenuBar`] keeps between frames: the titles recorded, the one menu open, and where
+/// the pointer was at the end of a frame with one open, so only a move onto another title
+/// switches it.
 #[derive(Debug, Default)]
 struct MenuBarRow {
-    /// The arrows walk them and the pointer is found over them. Refilled each frame, so its
-    /// buffer is reused.
+    /// Refilled each frame, so its buffer is reused.
     titles: Vec<WidgetId>,
     open: Option<OpenMenu>,
     pointer: Option<Vec2>,
@@ -141,9 +138,9 @@ impl<'a> MenuBar<'a> {
         body: impl FnOnce(&mut MenuBarMenus<'_>) -> R,
     ) -> InnerResponse<R> {
         let bar = self.widget.resolve(ui);
-        // The titles leave the row, for their buffer; the open menu stays in it through the body,
-        // so `MenuBar::open`, `close` and `is_open` called from a menu's body act on the bar as
-        // it stands.
+        // The titles leave the row for their buffer; the open menu stays through the body, so
+        // `MenuBar::open`, `close` and `is_open` called from a menu's body act on the bar as it
+        // stands.
         let mut row = ui.with_state::<MenuBarRow, _>(bar, |_, row| MenuBarRow {
             titles: mem::take(&mut row.titles),
             open: row.open,
@@ -160,7 +157,7 @@ impl<'a> MenuBar<'a> {
                 Switch::Open(next) => {
                     menu.trigger.release(ui);
                     open = Some(OpenMenu::below(next));
-                    // A title holding focus follows the open menu, which follows a focused title.
+                    // A title holding focus follows the open menu, and the reverse.
                     if focused_title(ui, &row.titles).is_some() {
                         ui.set_focus(next);
                     }
@@ -194,7 +191,7 @@ impl<'a> MenuBar<'a> {
             (inner, menus.step)
         });
         let mut open = MenuBarRow::open_menu(ui, bar);
-        // A menu whose title this frame did not record, as the bar lost it, closes.
+        // A menu whose title this frame did not record closes.
         let at = open.and_then(|menu| titles.iter().position(|&title| title == menu.title));
         if let Some(menu) = open
             && at.is_none()
@@ -210,7 +207,7 @@ impl<'a> MenuBar<'a> {
             let to = (if step > 0 { at + 1 } else { at + len - 1 }) % len;
             open = Some(OpenMenu::below(titles[to]));
         }
-        // Read only while a menu is open, as the read wakes a frame on every pointer move.
+        // Read only while a menu is open: the read wakes a frame on every pointer move.
         let pointer = open.and_then(|_| ui.pointer_pos());
         ui.with_state::<MenuBarRow, _>(bar, |_, row| {
             *row = MenuBarRow {
@@ -232,14 +229,13 @@ fn focused_title(ui: &Ui, titles: &[WidgetId]) -> Option<WidgetId> {
     titles.iter().copied().find(|&title| title == focus)
 }
 
-/// Where the open menu `open` goes. Focus moved to another title, as the arrows walk the titles,
-/// opens that one's menu. Then the pointer over the titles: a click on the open title closes it
-/// and one on another title opens that one, both landing on the open menu's barrier; a move
-/// onto another title opens it. A pointer that rests where it was when the menu opened, as one
-/// the keyboard opened under it, moves nothing.
+/// Where the open menu `open` goes. Focus moved to another title opens that one's menu. Then
+/// the pointer: a click on the open title closes it and one on another title opens that one,
+/// both landing on the open menu's barrier; a move onto another title opens it. A pointer
+/// resting where it was when the menu opened moves nothing.
 fn switch(ui: &mut Ui, row: &MenuBarRow, open: WidgetId) -> Switch {
-    // A modal that opened after the menu closes it before its title records, so the title
-    // drops its open look in the same pass.
+    // A modal opened after the menu closes it before its title records, so the title drops its
+    // open look in the same pass.
     if OverlayScope::cancelled(ui, Menu::menu_id(open)) {
         return Switch::Close;
     }
@@ -273,7 +269,7 @@ fn switch(ui: &mut Ui, row: &MenuBarRow, open: WidgetId) -> Switch {
     }
 }
 
-/// What [`MenuBar::show`] hands its body: the bar's titles, added in order by [`Self::menu`].
+/// What [`MenuBar::show`] hands its body: the bar's titles, added by [`Self::menu`].
 #[derive(Debug)]
 pub struct MenuBarMenus<'u> {
     ui: &'u mut Ui,
@@ -289,9 +285,8 @@ pub struct MenuBarMenus<'u> {
 impl MenuBarMenus<'_> {
     /// Add a title reading `label`, and while its menu is open record `body` in it, where
     /// [`Ui::close_overlay`] closes the menu, as an activated [`MenuItem`](crate::MenuItem) does.
-    /// Returns the menu's [`OverlayResponse`], `None` while the menu
-    /// is closed. The label names the menu, so it is one of a kind
-    /// in its bar.
+    /// Returns the menu's [`OverlayResponse`], `None` while closed. The label names the menu, so
+    /// it is one of a kind in its bar.
     pub fn menu<'l, R>(
         &mut self,
         label: impl Into<TextInput<'l>>,
@@ -307,7 +302,7 @@ impl MenuBarMenus<'_> {
         let here = before.filter(|open| open.title == title);
         // The APG menubar's title keys: Down opens the menu on its first item, Up on its last
         // (https://www.w3.org/WAI/ARIA/apg/patterns/menubar/). Read as the bar, whose arrow scope
-        // takes the arrows and walks the titles with Left and Right.
+        // takes the arrows.
         let mut landing = MenuLanding::First;
         if !response.disabled && here.is_none() && ui.is_focus_within(title) {
             let down = ui.shortcut_pressed(Shortcut::key(Key::ArrowDown));
@@ -347,10 +342,10 @@ impl MenuBarMenus<'_> {
                 },
             );
         // The menu's body may have driven the bar through `MenuBar::open` or `close`: what it
-        // left stands, and this title's own outcome lands only on a slot the body left alone.
+        // left stands; this title's outcome lands only on a slot the body left alone.
         if MenuBarRow::open_menu(ui, self.bar) == before {
             let after = if settled.state.is_open() {
-                // A title opening while another menu is open takes the bar's one slot from it.
+                // A title opening while another menu is open takes the bar's one slot.
                 if let Some(other) = before.filter(|open| open.title != title) {
                     other.trigger.release(ui);
                 }
@@ -373,7 +368,7 @@ impl MenuBarMenus<'_> {
     }
 }
 
-/// Driving a menu bar from outside, by the bar's id, and the ids of its parts.
+/// Driving a menu bar from outside, by the bar's id.
 impl MenuBar<'static> {
     /// Open the menu of the bar `bar` whose title reads `label`, closing the one open; it
     /// records on the bar's next `show`. A label the bar does not show opens nothing.
@@ -408,7 +403,7 @@ impl MenuBar<'static> {
     }
 
     /// The title of the bar `bar`'s menu reading `label`. Keyed by its text, so a menu added or
-    /// dropped before it leaves its hover, its look's animation and its open menu in place.
+    /// dropped before it leaves its hover, animation and open menu in place.
     pub fn title_id(bar: WidgetId, label: &str) -> WidgetId {
         bar.with(("menu-title", label))
     }

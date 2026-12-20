@@ -1,4 +1,5 @@
-//! One module per nav entry. A page exposes the `build` the shell's page table calls and emits `scaffold::Section`s into the vstack it is handed.
+//! One module per nav entry. A page exposes the `build` the shell's page table calls and emits
+//! `scaffold::Section`s into the vstack it is handed.
 
 pub(crate) mod clip;
 pub(crate) mod colors;

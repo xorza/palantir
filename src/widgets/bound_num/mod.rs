@@ -16,9 +16,7 @@ pub struct BoundNum<'a>(Repr<'a>);
 /// The four targets a [`BoundNum`] binds.
 #[derive(Debug)]
 enum Repr<'a> {
-    /// A 32-bit integer target.
     I32(&'a mut i32),
-    /// A 64-bit integer target.
     I64(&'a mut i64),
     /// A 32-bit float target, the crate's own scalar: a value snaps to its decimals in `f64`,
     /// then rounds to the nearest `f32`. A NaN or infinite value shows as it is, as an `F64`'s.
@@ -214,8 +212,7 @@ impl BoundNum<'_> {
         }
     }
 
-    /// Commit an absolute `value` named by a track position; the integer target
-    /// rounds it whole.
+    /// Commit an absolute `value` named by a track position; an integer target rounds it whole.
     pub(crate) fn commit_value(&mut self, value: f64, rule: StoreRule) -> bool {
         self.commit_drag(Num::F64(value), 0.0, rule)
     }
@@ -229,8 +226,7 @@ impl BoundNum<'_> {
         }
     }
 
-    /// Write back `value` exactly, undoing a canceled edit. Returns whether it
-    /// changed.
+    /// Write back `value` exactly, undoing a canceled edit; returns whether it changed.
     pub(crate) fn restore(&mut self, value: Num) -> bool {
         let changed = !self.stored().same_bits(value);
         match (&mut self.0, value) {
@@ -316,10 +312,8 @@ where
     changed
 }
 
-/// The values an `i32` slot holds, widened.
 const I32_RANGE: RangeInclusive<i64> = i32::MIN as i64..=i32::MAX as i64;
 
-/// The values an `i64` slot holds.
 const I64_RANGE: RangeInclusive<i64> = i64::MIN..=i64::MAX;
 
 /// The float half of [`store_int`]. `+ 0.0` turns `-0.0` into `+0.0`, which the clamp may

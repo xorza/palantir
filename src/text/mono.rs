@@ -1,4 +1,6 @@
-//! Deterministic placeholder shaping for the mono fallback: every glyph is `font_size * 0.5` wide, so layout tests state widths as arithmetic. Reached only through [`TextShaper::test_mono`](crate::text::shaper::TextShaper), so the module is test-gated.
+//! Deterministic placeholder shaping for the mono fallback: every glyph is `font_size * 0.5` wide,
+//! so layout tests state widths as arithmetic. Reached only through
+//! [`TextShaper::test_mono`](crate::text::shaper::TextShaper), so the module is test-gated.
 
 use crate::primitives::geometry::size::Size;
 use crate::text::extent::{self, TextExtent};
@@ -7,18 +9,17 @@ use crate::text::root::TextRoot;
 use crate::text::wrap::{self, LineFit, WrapFloor};
 use std::iter;
 
-/// Width of one `char` at `font_size`, whatever its UTF-8 length.
 fn glyph_width(font_size: f32) -> f32 {
     font_size * 0.5
 }
 
-/// Caret-x along a single-line mono layout: one glyph width per `char` before `byte_offset`.
 pub(super) fn single_line_caret_x(text: &str, byte_offset: usize, font_size: f32) -> f32 {
     let clamped = text.floor_char_boundary(byte_offset.min(text.len()));
     text[..clamped].chars().count() as f32 * glyph_width(font_size)
 }
 
-/// Inverse of [`single_line_caret_x`]: the char boundary whose prefix-x is closest to `target_x`; the earliest on a tie.
+/// Inverse of [`single_line_caret_x`]: the char boundary whose prefix-x is closest to `target_x`,
+/// the earliest on a tie.
 pub(super) fn nearest_byte(text: &str, target_x: f32, font_size: f32) -> usize {
     let glyph_w = glyph_width(font_size);
     let mut best_off = 0usize;
@@ -35,7 +36,8 @@ pub(super) fn nearest_byte(text: &str, target_x: f32, font_size: f32) -> usize {
     best_off
 }
 
-/// The run's unbounded shape under the mono metric (twin of [`CosmicMeasure::root`](crate::text::cosmic::CosmicMeasure)); mints no shaped buffer, so the renderer drops these runs.
+/// The run's unbounded shape under the mono metric (twin of
+/// [`CosmicMeasure::root`](crate::text::cosmic::CosmicMeasure)); mints no shaped buffer.
 pub(super) fn root(request: TextShapeRequest<'_>, floor: WrapFloor) -> TextRoot {
     let glyph_w = glyph_width(request.key.font_size());
     let lines = Lines::of(request.text, None);
@@ -51,7 +53,8 @@ pub(super) fn root(request: TextShapeRequest<'_>, floor: WrapFloor) -> TextRoot 
     }
 }
 
-/// The extent this run resolves to at its key's committed width; twin of [`CosmicMeasure::resolve`](crate::text::cosmic::CosmicMeasure), routed by [`LineFit`].
+/// The extent this run resolves to at its key's committed width, routed by [`LineFit`]; twin of
+/// [`CosmicMeasure::resolve`](crate::text::cosmic::CosmicMeasure).
 pub(super) fn resolve(request: TextShapeRequest<'_>) -> TextExtent {
     let key = request.key;
     let text = request.text;
@@ -85,7 +88,6 @@ pub(super) fn resolve(request: TextShapeRequest<'_>) -> TextExtent {
     })
 }
 
-/// A run's lines and the widest one, in glyphs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Lines {
     count: usize,
@@ -161,7 +163,10 @@ fn hard_lines(text: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-/// Widest unbreakable segment of `text` under a uniform `glyph_w`; twin of `cosmic::geometry::SegmentScratch::intrinsic_min_width`. Segments come from [`wrap::break_offsets`] with trailing whitespace dropped (the break sits after a space). Ceil'd like its twin: `WrapWithOverflow` floors a committed width at this.
+/// Widest unbreakable segment of `text` under a uniform `glyph_w`; twin of
+/// `cosmic::geometry::SegmentScratch::intrinsic_min_width`. Segments come from
+/// [`wrap::break_offsets`] with trailing whitespace dropped (the break sits after a space).
+/// Ceil'd like its twin, as `WrapWithOverflow` floors a committed width at this.
 fn intrinsic_min_width(text: &str, glyph_w: f32) -> f32 {
     let mut widest = 0usize;
     let mut start = 0usize;
@@ -177,7 +182,6 @@ fn intrinsic_min_width(text: &str, glyph_w: f32) -> f32 {
 mod tests {
     use crate::text::mono::{Lines, hard_lines};
 
-    /// Every ending cosmic splits at, and the empty line after a final one.
     #[test]
     fn hard_lines_split_as_cosmic_does() {
         let cases: [(&str, &[&str]); 5] = [

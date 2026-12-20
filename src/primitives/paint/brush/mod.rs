@@ -27,7 +27,6 @@ pub enum Brush {
 }
 
 impl Brush {
-    /// Whether the color or gradient geometry holds its kinds: [`Self::validate`]'s test.
     #[inline]
     pub(crate) const fn is_valid(&self) -> bool {
         match self {

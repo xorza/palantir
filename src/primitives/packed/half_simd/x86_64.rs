@@ -1,4 +1,6 @@
-//! The F16C conversions, under a `#[target_feature]` unsafe inner. With static F16C each wrapper is one instruction; otherwise it branches on the cached detection, and a pre-F16C CPU takes `half`'s scalar kernel (`from_f32_const`, since the detection is already settled).
+//! The F16C conversions, under a `#[target_feature]` unsafe inner. With static F16C each wrapper
+//! is one instruction; otherwise it branches on the cached detection, and a pre-F16C CPU takes
+//! `half`'s scalar kernel (`from_f32_const`, since the detection is already settled).
 
 use std::arch::x86_64::{
     _MM_FROUND_TO_NEAREST_INT, _mm_cvtph_ps, _mm_cvtps_ph, _mm_loadl_epi64, _mm_loadu_ps,
@@ -53,7 +55,8 @@ pub(super) fn scaled(bits: [u16; 4], k: f32, limit: f32) -> [u16; 4] {
     }
 }
 
-/// The scalar encode every pre-F16C path shares. `from_f32_const`, not `from_f32`: the public converter re-runs F16C detection per lane, which callers have already settled.
+/// The scalar encode every pre-F16C path shares. `from_f32_const`, not `from_f32`: the public
+/// converter re-runs F16C detection per lane, which callers have already settled.
 #[cfg(not(target_feature = "f16c"))]
 #[inline]
 fn from_f32x4_scalar(src: [f32; 4]) -> [u16; 4] {
@@ -104,7 +107,9 @@ unsafe fn from_f32x4_f16c(src: [f32; 4]) -> [u16; 4] {
     }
 }
 
-/// The pre-F16C scalar fallbacks, called directly: on an F16C machine the runtime detect in [`from_f32x4`] takes the intrinsic branch, so the conversion sweeps never reach them. Checked against the intrinsic: both must encode identically.
+/// The pre-F16C scalar fallbacks, called directly: on an F16C machine the runtime detect in
+/// [`from_f32x4`] takes the intrinsic branch, so the conversion sweeps never reach them. Checked
+/// against the intrinsic: both must encode identically.
 #[cfg(all(test, not(target_feature = "f16c")))]
 mod tests {
     use crate::primitives::math::libm_ext::Libm;

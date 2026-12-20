@@ -73,7 +73,7 @@ impl CurveShape {
         }
     }
 
-    /// Lay out in `rect`, in owner-relative coords, instead of the owner's arranged rect.
+    /// Lays out in `rect`, owner-relative, instead of the owner's arranged rect.
     ///
     /// # Panics
     ///

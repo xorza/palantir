@@ -5,9 +5,8 @@ use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::renderer::frontend::composer::physical_map::PhysicalMap;
 use glam::Vec2;
 
-/// The walk transform: the live product every draw is placed by, plus the ancestors a `PopTransform` restores.
-///
-/// The `Vec` is kept across frames for capacity; [`Self::clear`] opens each pass.
+/// The walk transform: the live product every draw is placed by, plus the ancestors a
+/// `PopTransform` restores. The `Vec` is kept across frames for capacity.
 #[derive(Debug, Default)]
 pub(super) struct TransformStack {
     /// Ancestor products, innermost last.
@@ -21,7 +20,6 @@ pub(super) struct TransformStack {
 }
 
 impl TransformStack {
-    /// Open a pass at the identity under `display_scale`, keeping the stack's capacity.
     pub(super) fn clear(&mut self, display_scale: f32) {
         self.saved.clear();
         self.display_scale = display_scale;
@@ -39,11 +37,10 @@ impl TransformStack {
     }
 
     /// `rect`, in logical px under the live product, in physical px: scaled by the display and
-    /// landed per `edges` in its own frame, then placed by the live product exactly. Blink snaps
-    /// layout to pixels and applies the transform to the drawing context after, so a translation
-    /// moves snapped geometry by sub-pixel steps and lands it back on its pixels at the identity.
-    /// Refused: snapping after the transform, which moved every animated translation by whole
-    /// pixels and held slow motion still for frames.
+    /// landed per `edges` in its own frame, then placed by the live product exactly. As Blink
+    /// snaps layout and applies the transform after, a translation moves snapped geometry by
+    /// sub-pixel steps. Refused: snapping after the transform, which moved every animated
+    /// translation by whole pixels and held slow motion still for frames.
     pub(super) fn physical_rect(&self, rect: Rect, edges: EdgeRounding) -> Rect {
         self.physical
             .apply_rect(rect.scaled_by(self.display_scale, edges))

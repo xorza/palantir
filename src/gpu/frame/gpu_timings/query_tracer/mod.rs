@@ -1,14 +1,21 @@
-//! The tracer of a device that writes timestamps: `wgpu` timestamp and pipeline-statistics queries (see `DeviceRequirements::GPU_STATS_FEATURES`).
+//! The tracer of a device that writes timestamps: `wgpu` timestamp and pipeline-statistics
+//! queries (see `DeviceRequirements::GPU_STATS_FEATURES`).
 //!
-//! - `TIMESTAMP_QUERY_INSIDE_PASSES` writes a timestamp at every category transition in `render_runs`, attributed per [`BatchKind`]; off, only pass begin/end are timed. Where the main pass breaks at a backdrop, the break's start and end are timestamped, and the captures and blurs between count in no category.
-//! - `PIPELINE_STATISTICS_QUERY` brackets each pass of the main pass, and the frame publishes their sum.
-//! - `TIMESTAMP_QUERY_INSIDE_ENCODERS` brackets the backbuffer copy-out at [`COPY_OUT_IDX`], published as [`GpuPassStats::last_copy_out`], and each backdrop break's captures and blurs at [`BACKDROP_IDX`], published as their sums.
+//! - `TIMESTAMP_QUERY_INSIDE_PASSES` writes a timestamp at every category transition in
+//!   `render_runs`, attributed per [`BatchKind`]; off, only pass begin/end are timed. Where the
+//!   main pass breaks at a backdrop, the break's start and end are timestamped, and the captures
+//!   and blurs between count in no category.
+//! - `PIPELINE_STATISTICS_QUERY` brackets each pass of the main pass, and the frame publishes
+//!   their sum.
+//! - `TIMESTAMP_QUERY_INSIDE_ENCODERS` brackets the backbuffer copy-out at [`COPY_OUT_IDX`],
+//!   published as [`GpuPassStats::last_copy_out`], and each backdrop break's captures and blurs
+//!   at [`BACKDROP_IDX`], published as their sums.
 //!
 //! A frame's queries resolve in a later frame, once the queue said the frame's work is done, and
-//! read back after that frame completes: publishing lags [`LAG_FRAMES`] frames. A Metal device on a recent macOS
-//! reads a timestamp resolved in the command buffer that wrote it, or in one submitted
-//! before the CPU learned it completed, as the value written before it (wgpu #9414); resolving
-//! after the work-done callback reads right on every backend.
+//! read back after that frame completes: publishing lags [`LAG_FRAMES`] frames. A Metal device on
+//! a recent macOS reads a timestamp resolved in the command buffer that wrote it, or in one
+//! submitted before the CPU learned it completed, as the value written before it (wgpu #9414);
+//! resolving after the work-done callback reads right on every backend.
 
 use crate::diagnostics::gpu_pass_stats::{BackdropTimes, BatchKind, GpuPassStats, PipelineStats};
 use crate::gpu::device::gpu::Gpu;
@@ -25,16 +32,17 @@ use std::time::Duration;
 
 const BYTES_PER_U64: u64 = 8;
 
-/// Max timestamps per frame: two reserved for pass begin/end, the rest for per-batch transitions; excess transitions fold into the surrounding category.
+/// Max timestamps per frame: two reserved for pass begin/end, the rest for per-batch transitions;
+/// excess transitions fold into the surrounding category.
 const MAX_TIMESTAMPS: u32 = 32;
 
-/// Where the copy-out's timestamps sit, past every main-pass slot; a query resolve must land on a `QUERY_RESOLVE_BUFFER_ALIGNMENT` offset, which the main pass's slots fill exactly.
+/// Where the copy-out's timestamps sit, past every main-pass slot: a query resolve must land on a
+/// `QUERY_RESOLVE_BUFFER_ALIGNMENT` offset, which the main pass's slots fill exactly.
 const COPY_OUT_IDX: u32 = MAX_TIMESTAMPS;
 const COPY_OUT_OFFSET: u64 = COPY_OUT_IDX as u64 * BYTES_PER_U64;
-/// The backdrop breaks whose captures and blurs are timed; a frame's later breaks go untimed.
 const MAX_TIMED_BREAKS: u32 = 8;
-/// Where the breaks' timestamps start, at the resolve alignment past the copy-out's: three each,
-/// the captures' start, their end, which starts the blurs, and the blurs' end.
+/// Where the breaks' timestamps start, at the resolve alignment past the copy-out's: three each
+/// (the captures' start, their end which starts the blurs, and the blurs' end).
 const BACKDROP_IDX: u32 = 2 * MAX_TIMESTAMPS;
 const BACKDROP_OFFSET: u64 = BACKDROP_IDX as u64 * BYTES_PER_U64;
 const QUERY_COUNT: u32 = BACKDROP_IDX + 3 * MAX_TIMED_BREAKS;
@@ -46,8 +54,6 @@ const _: () = assert!(COPY_OUT_IDX + 2 <= BACKDROP_IDX);
 
 const STATS_FIELD_COUNT: usize = 4;
 const STATS_QUERY_BYTES: u64 = STATS_FIELD_COUNT as u64 * BYTES_PER_U64;
-/// The passes of a main pass whose pipeline statistics a frame sums; a frame broken into more
-/// publishes none.
 const MAX_STATS_PASSES: u32 = 16;
 const STATS_BUFFER_BYTES: u64 = MAX_STATS_PASSES as u64 * STATS_QUERY_BYTES;
 
@@ -57,9 +63,9 @@ const STATS_BUFFER_BYTES: u64 = MAX_STATS_PASSES as u64 * STATS_QUERY_BYTES;
 /// `f + 3`, and `after_submit(f + 3)` publishes and frees the slot.
 const LAG_FRAMES: usize = 3;
 
-/// Slots in rotation: a slot is busy from its frame's write to its publish, so the frame after the
-/// publish finds it free. A GPU slower than a frame finds every slot busy, and that frame goes
-/// unmeasured: the newest is dropped, as wgpu-profiler drops it, so the older ones still publish.
+/// Slots in rotation: a slot is busy from its frame's write to its publish. A GPU slower than a
+/// frame finds every slot busy, and that frame goes unmeasured: the newest is dropped, as
+/// wgpu-profiler drops it, so the older ones still publish.
 const SLOTS: usize = LAG_FRAMES + 1;
 
 const PIPELINE_STATS_FLAGS: wgpu::PipelineStatisticsTypes =
@@ -68,12 +74,9 @@ const PIPELINE_STATS_FLAGS: wgpu::PipelineStatisticsTypes =
         .union(wgpu::PipelineStatisticsTypes::CLIPPER_PRIMITIVES_OUT)
         .union(wgpu::PipelineStatisticsTypes::FRAGMENT_SHADER_INVOCATIONS);
 
-/// Where a slot's frame stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SlotState {
-    /// Holds nothing; the next frame may write into it.
     Free,
-    /// The frame being recorded writes into its query sets.
     Writing,
     /// Its frame was submitted; it resolves once the queue said the frame's work is done.
     Submitted,
@@ -81,22 +84,17 @@ enum SlotState {
     Resolving,
 }
 
-/// One frame's queries, from the frame that writes them to the readback that publishes them.
 #[derive(Debug)]
 struct Slot {
     query_set: wgpu::QuerySet,
     timestamps: ReadBuffer,
     timestamps_count: u32,
-    /// The pipeline-statistics queries, on a device with `PIPELINE_STATISTICS_QUERY`.
     stats: Option<SlotStats>,
-    /// What the frame recorded beside its timestamps, swapped in at `finish()`.
     record: FrameRecord,
-    /// Set by the queue's work-done callback once the frame that wrote the slot completed.
     done: Arc<AtomicBool>,
     state: SlotState,
 }
 
-/// A slot's pipeline-statistics query set and the buffer its sums read back through.
 #[derive(Debug)]
 struct SlotStats {
     query_set: wgpu::QuerySet,
@@ -104,7 +102,7 @@ struct SlotStats {
 }
 
 /// What a frame records beside its timestamps: the cursor fills one, and `finish()` swaps it into
-/// the frame's slot, so neither copies it nor allocates.
+/// the frame's slot, so neither copies nor allocates.
 #[derive(Debug)]
 struct FrameRecord {
     /// Kind of the segment between timestamps `i` and `i+1`, `None` for a break between passes;
@@ -127,7 +125,6 @@ impl FrameRecord {
         }
     }
 
-    /// Empty for the next frame, its capacity kept.
     fn reset(&mut self) {
         self.segment_kinds.clear();
         self.copied_out = false;
@@ -146,21 +143,18 @@ impl FrameRecord {
     }
 }
 
-/// Where the frame being recorded stands in its queries.
 #[derive(Debug)]
 struct Cursor {
     next_idx: u32,
-    /// Kind in flight since the last timestamp; `None` before the first `mark()` (recorded as [`BatchKind::Setup`]).
+    /// Kind in flight since the last timestamp; `None` before the first `mark()` (recorded as
+    /// [`BatchKind::Setup`]).
     cur_kind: Option<BatchKind>,
-    /// The last pass ended at a break, whose end the next pass's start timestamps.
     broken: bool,
-    /// A break found no room for its timestamps, so the frame attributes no time by kind.
     kinds_void: bool,
     record: FrameRecord,
 }
 
 impl Cursor {
-    /// Timestamp the end of the segment since the last timestamp, of `kind`, into `set`.
     fn write_segment_end(
         &mut self,
         pass: &mut wgpu::RenderPass<'_>,
@@ -172,7 +166,6 @@ impl Cursor {
         self.next_idx += 1;
     }
 
-    /// Open this pass's pipeline-statistics query in `set`, while the frame has one left.
     fn begin_pipeline_stats(
         &mut self,
         pass: &mut wgpu::RenderPass<'_>,
@@ -185,7 +178,6 @@ impl Cursor {
         }
     }
 
-    /// Close the query [`Self::begin_pipeline_stats`] opened, if it opened one.
     fn end_pipeline_stats(&self, pass: &mut wgpu::RenderPass<'_>, set: Option<&wgpu::QuerySet>) {
         if set.is_some() && self.record.stats_passes <= MAX_STATS_PASSES {
             pass.end_pipeline_statistics_query();
@@ -195,9 +187,9 @@ impl Cursor {
 
 #[derive(Debug)]
 pub(crate) struct QueryTracer {
-    /// Whether `TIMESTAMP_QUERY_INSIDE_PASSES` is available; off, [`Self::segment_begin`], [`Self::mark`] and [`Self::segment_end`] write no timestamps.
+    /// Whether `TIMESTAMP_QUERY_INSIDE_PASSES` is available; off, [`Self::segment_begin`],
+    /// [`Self::mark`] and [`Self::segment_end`] write no timestamps.
     inside_passes: bool,
-    /// Whether `TIMESTAMP_QUERY_INSIDE_ENCODERS` is available; off, the copy-out is not timed.
     inside_encoders: bool,
     timestamps_resolve: wgpu::Buffer,
     stats_resolve: Option<wgpu::Buffer>,
@@ -205,14 +197,12 @@ pub(crate) struct QueryTracer {
     /// The slot the frame being recorded writes into; `None` while every slot is busy, which
     /// leaves the frame unmeasured.
     writing: Option<usize>,
-    /// The slot [`Self::finish`] closed, which `after_submit` hands the queue's work-done callback.
     submitted: Option<usize>,
     period_ns: f32,
     cursor: Cursor,
 }
 
 impl QueryTracer {
-    /// Timings at `period_ns` per tick, attributed as finely as `features` allow.
     pub(super) fn new(gpu: &Gpu, period_ns: f32, features: wgpu::Features) -> Self {
         let inside_passes = features.contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES);
         let inside_encoders = features.contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS);
@@ -280,7 +270,6 @@ impl QueryTracer {
         }
     }
 
-    /// The query set the frame being recorded writes into, `None` while it goes unmeasured.
     fn query_set(&self) -> Option<&wgpu::QuerySet> {
         writing_set(&self.slots, self.writing)
     }
@@ -326,7 +315,9 @@ impl QueryTracer {
         }
     }
 
-    /// Marks a category boundary: no-op if `kind` is active, else writes a timestamp and records the closed segment. Once the set is full minus the pass-end slot, transitions fold into the current kind.
+    /// Marks a category boundary: no-op if `kind` is active, else writes a timestamp and records
+    /// the closed segment. Once the set is full minus the pass-end slot, transitions fold into the
+    /// current kind.
     pub(super) fn mark(&mut self, pass: &mut wgpu::RenderPass<'_>, kind: BatchKind) {
         let Some(set) = writing_set(&self.slots, self.writing).filter(|_| self.inside_passes)
         else {
@@ -361,14 +352,12 @@ impl QueryTracer {
         }
     }
 
-    /// Write `mark`'s timestamp between passes; nothing on a device that writes none there.
     pub(super) fn encoder_mark(&mut self, encoder: &mut wgpu::CommandEncoder, mark: Mark) {
         let Some(set) = writing_set(&self.slots, self.writing).filter(|_| self.inside_encoders)
         else {
             return;
         };
         let idx = match mark {
-            // A run's span publishes as the pass time, from the pass's two slots.
             #[cfg(feature = "internals")]
             Mark::RunStart => 0,
             #[cfg(feature = "internals")]
@@ -394,14 +383,14 @@ impl QueryTracer {
     /// Close the frame `encoder` recorded: its slot waits for the queue to say the frame is done,
     /// and every slot whose frame the queue already said is done resolves in this encoder. A
     /// Metal device reads a timestamp resolved before the CPU learned its frame completed as the
-    /// value before it, so no slot resolves in the frame that wrote it. The next frame writes into
-    /// a free slot, or goes unmeasured while every slot is busy.
+    /// value before it, so no slot resolves in the frame that wrote it.
     pub(super) fn finish(&mut self, encoder: &mut wgpu::CommandEncoder) {
         if self.cursor.kinds_void {
             self.cursor.record.segment_kinds.fill(None);
         }
         if let Some(at) = self.writing.take() {
-            // Basic mode is 2 (the descriptor wrote 0/1); per-batch is what the segments and `mark()` accumulated.
+            // Basic mode is 2 (the descriptor wrote 0/1); per-batch is what the segments and
+            // `mark()` accumulated.
             let count = if self.inside_passes {
                 self.cursor.next_idx.clamp(2, MAX_TIMESTAMPS)
             } else {
@@ -419,7 +408,6 @@ impl QueryTracer {
         self.writing = self.free_slot();
     }
 
-    /// Record the resolve of every slot whose frame the queue said is done into `encoder`.
     pub(super) fn resolve_done(&mut self, encoder: &mut wgpu::CommandEncoder) {
         for slot in &mut self.slots {
             if slot.state != SlotState::Submitted || !slot.done.load(Acquire) {
@@ -434,7 +422,6 @@ impl QueryTracer {
         }
     }
 
-    /// Mark a free slot as the next frame's, `None` while every slot is busy.
     fn free_slot(&mut self) -> Option<usize> {
         let at = self
             .slots
@@ -496,14 +483,13 @@ fn maps_landed(timestamps: &MapState, stats: Option<&MapState>) -> bool {
         && stats.is_none_or(|stats| !stats.is_pending())
 }
 
-/// The pipeline-statistics query set of the slot the frame being recorded writes into, if any.
 fn stats_set(slots: &[Slot; SLOTS], writing: Option<usize>) -> Option<&wgpu::QuerySet> {
     slots[writing?].stats.as_ref().map(|stats| &stats.query_set)
 }
 
 impl Slot {
-    /// Record this slot's resolve into `encoder`: its timestamps through `timestamps_resolve`
-    /// and its statistics through `stats_resolve`, onto its staging buffers.
+    /// Record this slot's resolve into `encoder`: its timestamps through `timestamps_resolve` and
+    /// its statistics through `stats_resolve`, onto its staging buffers.
     fn resolve(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -556,7 +542,6 @@ impl Slot {
         }
     }
 
-    /// Whether the slot's maps have landed ([`maps_landed`]).
     fn maps_landed(&self) -> bool {
         maps_landed(
             self.timestamps.map(),
@@ -564,7 +549,6 @@ impl Slot {
         )
     }
 
-    /// Whether either landed map failed, which only a lost device does.
     fn map_failed(&self) -> bool {
         self.timestamps.map().has_failed()
             || self
@@ -573,7 +557,6 @@ impl Slot {
                 .is_some_and(|stats| stats.read.map().has_failed())
     }
 
-    /// Drop the slot's landed maps, after either failed.
     fn discard(&self) {
         self.timestamps.discard();
         if let Some(stats) = &self.stats {
@@ -581,7 +564,6 @@ impl Slot {
         }
     }
 
-    /// Publish this slot's landed readback and unmap it.
     fn consume(&self, publisher: &mut Publisher<'_>) {
         let record = &self.record;
         self.timestamps.read(|ts| {
@@ -609,7 +591,8 @@ impl Publisher<'_> {
     /// Parses `count` resolved timestamps and publishes pass and per-kind durations; a segment of
     /// no kind counts in none.
     fn timestamps(&mut self, ts: &[u8], segment_kinds: &[Option<BatchKind>], count: usize) {
-        // Pass duration = last - first. The per-kind table clears on every measured frame, so a begin/end-only frame doesn't keep stale values.
+        // Pass duration = last - first. The per-kind table clears on every measured frame, so a
+        // begin/end-only frame doesn't keep stale values.
         if count >= 2 {
             self.sink.pass = Some(self.span(ts, 0, count - 1));
             self.sink.kinds = [None; BatchKind::COUNT];
@@ -687,7 +670,9 @@ impl Publisher<'_> {
     }
 }
 
-/// The `idx`th 64-bit word of a resolved query buffer. `pod_read_unaligned` rather than `bytemuck::cast_slice`: a mapped range's alignment is the driver's to promise, and a panicking cast would take the frame down over a debug counter.
+/// The `idx`th 64-bit word of a resolved query buffer. `pod_read_unaligned` rather than
+/// `bytemuck::cast_slice`: a mapped range's alignment is the driver's to promise, and a
+/// panicking cast would take the frame down over a debug counter.
 #[inline]
 fn tick(bytes: &[u8], idx: usize) -> u64 {
     let off = idx * 8;
@@ -700,11 +685,10 @@ mod internals {
     use std::sync::atomic::Ordering::Acquire;
 
     impl QueryTracer {
-        /// Whether every callback the slots wait on has run: each submitted frame's work-done,
-        /// and each resolving slot's maps. Another thread's poll can run them after a wait on the
-        /// device returns, so a test waits for this through `Gpu::wait_until`.
-        /// Whether every callback the tracer asked the queue for has landed. A slot `finish`
-        /// closed and no submit sent yet asked for none.
+        /// Whether every callback the tracer asked the queue for has landed: each submitted
+        /// frame's work-done and each resolving slot's maps. A slot `finish` closed and no submit
+        /// sent yet asked for none. Another thread's poll can run them after a wait on the device
+        /// returns, so a test waits for this through `Gpu::wait_until`.
         pub(super) fn callbacks_landed(&self) -> bool {
             self.slots
                 .iter()

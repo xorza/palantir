@@ -7,9 +7,9 @@ use crate::window::window_geometry::WindowGeometry;
 use crate::window::window_placement::WindowPlacement;
 use glam::IVec2;
 
-/// Per-window options for [`Ui::open_window`](crate::Ui::open_window) and the
-/// first window of [`WinitHostBuilder`](crate::WinitHostBuilder). Backend-agnostic; sizes are
-/// [`Size`] in logical pixels, as every logical length is, and a position is physical.
+/// Per-window options for [`Ui::open_window`](crate::Ui::open_window) and the first window of
+/// [`WinitHostBuilder`](crate::WinitHostBuilder). Sizes are [`Size`] in logical pixels; a
+/// position is physical.
 #[derive(Clone, Debug, Default)]
 #[must_use]
 pub struct WindowConfig {
@@ -25,10 +25,10 @@ pub struct WindowConfig {
     /// Title-bar and taskbar icon; `None` = platform default. Ignored on macOS,
     /// whose Dock icon comes from the bundle.
     pub icon: Option<Image>,
-    /// Application identity the desktop shell ties to the window's `.desktop`
-    /// entry: Wayland `app_id`, X11 `WM_CLASS`. Set it to the desktop file's
-    /// basename (`org.example.App`); Wayland has no fallback and shows a generic
-    /// icon otherwise. `None` keeps the platform default; ignored on macOS and Windows.
+    /// Application identity the desktop shell ties to the window's `.desktop` entry (Wayland
+    /// `app_id`, X11 `WM_CLASS`): the desktop file's basename (`org.example.App`). Wayland has no
+    /// fallback and shows a generic icon otherwise. `None` keeps the platform default; ignored on
+    /// macOS and Windows.
     pub app_id: Option<String>,
 }
 
@@ -65,8 +65,8 @@ impl WindowConfig {
         self
     }
 
-    /// Every size this config holds, checked where the config enters a host, as its fields are
-    /// plain data: [`Ui::open_window`](crate::Ui::open_window) and the bootstrap window's builder.
+    /// Every size this config holds, checked where the config enters a host: the fields are plain
+    /// data. [`Ui::open_window`](crate::Ui::open_window) and the bootstrap window's builder.
     ///
     /// # Panics
     ///
@@ -87,8 +87,7 @@ impl WindowConfig {
         self
     }
 
-    /// The size, position and maximized state a persisted [`WindowGeometry`] holds, to open the
-    /// window where it was.
+    /// The size, position and maximized state a persisted [`WindowGeometry`] holds.
     ///
     /// # Panics
     ///
@@ -120,8 +119,8 @@ impl WindowConfig {
     }
 }
 
-/// A window's size: both axes positive, as a window of no extent the platform refuses and a
-/// boundless one it cannot make.
+/// A window's size: both axes positive, as the platform refuses a window of no extent and cannot
+/// make a boundless one.
 #[track_caller]
 const fn assert_window_size(size: Size) {
     assert!(

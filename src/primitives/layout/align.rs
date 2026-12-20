@@ -1,20 +1,18 @@
-//! Where a child sits inside the slot its parent gives it, per axis, and the
-//! axis-agnostic form the layout math resolves both into.
+//! Where a child sits inside the slot its parent gives it, per axis, and the axis-agnostic form
+//! the layout math resolves both into.
 
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
 
-/// Horizontal alignment of a child inside its parent's inner rect. `Auto` defers to
-/// the parent's `child_align`, then to the child's cross-axis `Sizing` (Fill
-/// stretches, otherwise start); any other variant overrides both. The explicit
-/// discriminants are pinned because [`Align`] packs this into three bits and
-/// [`Align::halign`] unpacks it positionally.
+/// Horizontal alignment of a child inside its parent's inner rect. `Auto` defers to the parent's
+/// `child_align`, then to the child's cross-axis `Sizing` (Fill stretches, otherwise start); any
+/// other variant overrides both. The explicit discriminants are pinned because [`Align`] packs
+/// this into three bits and [`Align::halign`] unpacks it positionally.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum HAlign {
-    /// Inherit: parent's `child_align`, then the child's cross-axis
-    /// [`Sizing`](crate::Sizing).
+    /// Inherit: parent's `child_align`, then the child's cross-axis [`Sizing`](crate::Sizing).
     #[default]
     Auto = 0,
     /// Pin to the inner rect's left edge.
@@ -45,10 +43,9 @@ pub enum VAlign {
     Stretch = 4,
 }
 
-/// Both enums' discriminants, which [`Align::new`] packs and [`Align::halign`] /
-/// [`Align::valign`] unpack positionally. A reordered variant would decode silently
-/// wrong, since the bits stay inside the mask and the `unreachable!` arms never
-/// fire.
+/// Both enums' discriminants, which [`Align::new`] packs and [`Align::halign`] / [`Align::valign`]
+/// unpack positionally. A reordered variant would decode silently wrong, since the bits stay
+/// inside the mask and the `unreachable!` arms never fire.
 const _: () = {
     assert!(
         HAlign::Auto as u8 == 0
@@ -165,7 +162,6 @@ impl Align {
         Self::new(h, v)
     }
 
-    /// The alignment along `axis`.
     pub(crate) const fn axis(self, axis: Axis) -> AxisAlign {
         match axis {
             Axis::X => self.halign().to_axis(),
@@ -173,11 +169,10 @@ impl Align {
         }
     }
 
-    /// Position a `content` box of fixed size inside `outer` per `self`: `min`
-    /// shifted by the alignment offset, `size` unchanged. `Auto`/`Stretch` collapse
-    /// to start and overflow clamps the offset to zero, pinning oversized content
-    /// to the leading edge. Coordinate-system agnostic: callers read `.min` back as
-    /// the bare offset, so glyphs, caret and selection wash shift together.
+    /// Position a `content` box of fixed size inside `outer` per `self`: `min` shifted by the
+    /// alignment offset, `size` unchanged. `Auto`/`Stretch` collapse to start and overflow clamps
+    /// the offset to zero, pinning oversized content to the leading edge. Callers read `.min` back
+    /// as the bare offset, so glyphs, caret and selection wash shift together.
     pub(crate) fn place_in(self, outer: Rect, content: Size) -> Rect {
         let dx = self.axis(Axis::X).offset_in(outer.size.w, content.w);
         let dy = self.axis(Axis::Y).offset_in(outer.size.h, content.h);

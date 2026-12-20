@@ -1,6 +1,6 @@
-//! The paint-animation cursor's walk over a frame's shapes when only the last
-//! one animates: the scan every shape pays to learn it is still, at a count
-//! far past a real frame's so a per-shape regression shows.
+//! The paint-animation cursor's walk over a frame's shapes when only the last one animates: the
+//! scan every shape pays to learn it is still, at a count far past a real frame's so a per-shape
+//! regression shows.
 
 use crate::animation::paint_curve::PaintCurve;
 use crate::bench::backends::Backend;

@@ -1,4 +1,6 @@
-//! Image drawing: fit modes on a 64×64 checkerboard, tint and alpha on a gradient source, tiled repeat (`fract` in-shader), linear vs nearest under magnification and minification, and the minification tap modes on a starfield.
+//! Image drawing: fit modes on a 64×64 checkerboard, tint and alpha on a gradient source, tiled
+//! repeat (`fract` in-shader), linear vs nearest under magnification and minification, and the
+//! minification tap modes on a starfield.
 
 #![expect(
     clippy::cast_sign_loss,
@@ -31,7 +33,7 @@ fn checker() -> Image {
     Image::from_srgba8(UVec2::new(N, N), pixels).expect("the demo pixels match their size")
 }
 
-/// 64×64 vertical magenta-to-cyan gradient; exercises tint and gives a distinct second image.
+/// 64×64 vertical magenta-to-cyan gradient, for tint.
 fn gradient() -> Image {
     const W: u32 = 64;
     const H: u32 = 64;
@@ -47,7 +49,7 @@ fn gradient() -> Image {
     Image::from_srgba8(UVec2::new(W, H), pixels).expect("the demo pixels match their size")
 }
 
-/// 4×4 primary-color sprite: any tile-sized draw is a heavy upscale, making linear vs nearest obvious.
+/// 4×4 primary-color sprite: any tile-sized draw is a heavy upscale, so linear vs nearest shows.
 fn sprite() -> Image {
     let px: [[u8; 4]; 16] = [
         [230, 60, 60, 255],
@@ -71,7 +73,9 @@ fn sprite() -> Image {
         .expect("the demo pixels match their size")
 }
 
-/// 512×512 near-black with one-pixel stars: the worst case for minification and what [`ImageDownsample`] is for. In a demo cell it shrinks ~5×, so one bilinear tap reads ~4 of each pixel's 27 source texels and most stars miss it. Deterministic (xorshift, fixed seed).
+/// 512×512 near-black with one-pixel stars (xorshift, fixed seed): the worst case for minification
+/// and what [`ImageDownsample`] is for. In a demo cell it shrinks ~5×, so one bilinear tap reads
+/// ~4 of each pixel's 27 source texels and most stars miss it.
 fn starfield() -> Image {
     const N: u32 = 512;
     const STARS: usize = 900;
@@ -90,7 +94,7 @@ fn starfield() -> Image {
         let r = next();
         let x = (r % u64::from(N)) as u32;
         let y = ((r >> 20) % u64::from(N)) as u32;
-        // Varied magnitudes and a warm/cool split, so `Peak` picking a whole tap (not a per-channel max) shows as kept color.
+        // Varied magnitudes and a warm/cool split, so `Peak` picking a whole tap shows as kept color.
         let mag = 90 + ((r >> 40) % 166) as u8;
         let warm = (r >> 48) & 1 == 0;
         let (rr, gg, bb) = if warm {
@@ -108,7 +112,8 @@ fn sources_id() -> WidgetId {
     WidgetId::from_hash("showcase::images::sources")
 }
 
-/// The four demo images, registered once and parked in a state row; their GPU textures live as long as these handles, and dropping the row frees the VRAM.
+/// The four demo images, registered once and parked in a state row; dropping the row frees the
+/// VRAM.
 #[derive(Clone, Debug)]
 struct Sources {
     checker: MadeImage,
@@ -282,7 +287,6 @@ fn minified(ui: &mut Ui, handle: &ImageHandle, filter: ImageFilter) {
     );
 }
 
-/// What the live image's picker offers: each fit, and a 3 × 3 tile.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 enum Placement {
     #[default]
@@ -324,14 +328,12 @@ impl Placement {
     }
 }
 
-/// The live image's knobs: its placement, and whether a magnified texel shows as a block.
 #[derive(Debug, Default)]
 struct LiveImage {
     placement: Placement,
     nearest: bool,
 }
 
-/// The 4×4 sprite in a wide rect, its fit and its sampling from the knobs.
 fn live(ui: &mut Ui, k: Kit, src: &Sources) {
     Section::new("Live image")
         .apis(&[api!(type Fit), api!(type ImageFilter)])
@@ -380,8 +382,7 @@ mod tests {
     use crate::pages::images::{Sources, build, sources_id};
     use crate::scaffold::kit::Kits;
 
-    /// A new device holds none of the demo images, and the page's next frame fills each one
-    /// again: the window paints as it did on the old device.
+    /// A new device holds none of the demo images, and the next frame fills each one again.
     #[test]
     fn a_new_device_gets_every_image_again() {
         let gpu = headless_test_gpu();

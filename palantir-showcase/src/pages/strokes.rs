@@ -1,4 +1,6 @@
-//! Stroked geometry: sub-pixel hairlines to wide widths, joins, caps, per-point / per-segment polyline colors, cubic and quadratic béziers, and circular arcs in solid and ramped colors. Every tile pushes raw `Shape`s through `ui.add_shape` onto the GPU curve pipeline, with no CPU tessellation.
+//! Stroked geometry: sub-pixel hairlines to wide widths, joins, caps, per-point and per-segment
+//! polyline colors, béziers and circular arcs in solid and ramped colors. Every tile pushes raw
+//! `Shape`s through `ui.add_shape` onto the GPU curve pipeline, with no CPU tessellation.
 
 use crate::scaffold;
 use crate::scaffold::api;
@@ -112,7 +114,8 @@ fn joins(ui: &mut Ui, k: Kit) {
     }
 }
 
-/// Three lines, one per cap style, sharing endpoints; thin marker rules show Butt stopping at the marker, Square a half width past, Round a half-disc.
+/// Three lines, one per cap style, sharing endpoints; thin marker rules show Butt stopping at the
+/// marker, Square a half width past, Round a half-disc.
 fn caps(ui: &mut Ui, k: Kit) {
     for y in [32.0_f32, 80.0, 128.0] {
         for x in [40.0_f32, 128.0] {
@@ -269,7 +272,8 @@ fn arcs(ui: &mut Ui, k: Kit) {
         Shape::circle().at(around(Vec2::new(44.0, 40.0), 28.0)),
         Stroke::new(k.swatch.teal, 3.0),
     );
-    // 3/4 sweep with a ramp along the arc (the spinner's comet): transparent tail to full head, round caps; white ramp, stroke color sets the hue.
+    // 3/4 sweep with a ramp along the arc (the spinner's comet): transparent tail to full head,
+    // round caps; white ramp, so the stroke color sets the hue.
     let comet = ColorRamp::from([RgbaF32::WHITE.with_alpha(0.0), RgbaF32::WHITE]);
     ui.add_shape(
         Shape::arc(-FRAC_PI_2, 1.5 * PI).at(around(Vec2::new(120.0, 40.0), 28.0)),
@@ -300,7 +304,6 @@ static CAPS: [(&str, LineCap); 3] = [
     ("Round", LineCap::Round),
 ];
 
-/// The live stroke's knobs.
 #[derive(Debug)]
 struct LiveStroke {
     width: f32,
@@ -318,7 +321,6 @@ impl Default for LiveStroke {
     }
 }
 
-/// One polyline with sharp turns, its width, join and cap from the knobs.
 fn live(ui: &mut Ui, k: Kit) {
     Section::new("Live stroke")
         .apis(&[api!(type LineJoin), api!(type LineCap)])

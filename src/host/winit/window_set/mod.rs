@@ -8,9 +8,9 @@ use winit::window::WindowId;
 
 /// What a window set's pacing reads and moves of each window: its next frame, the instant before
 /// which it starts none, and the redraw a frame due now asks the platform for. A trait so the
-/// pacing runs on a test's windows and clock, with no winit window or event loop. Refused: the next
-/// frames moved into a column of the set, which every window method that asks for a frame would
-/// have had to hand back.
+/// pacing runs on a test's windows and clock, with no winit window or event loop. Refused: the
+/// next frames moved into a column of the set, which every window method that asks for a frame
+/// would have had to hand back.
 pub(super) trait Paced {
     fn next(&self) -> FramePresent;
     fn set_next(&mut self, next: FramePresent);
@@ -18,9 +18,9 @@ pub(super) trait Paced {
     fn earliest_redraw_at(&self) -> Option<Instant>;
 }
 
-/// The host's live windows, in registration order, addressed by winit [`WindowId`] on the event path and by
-/// [`WindowToken`] on the app path (linear scans; counts are tiny). Resolution hands back a [`WindowSlot`]
-/// rather than a borrow where the caller needs `&mut` on the rest of the host too.
+/// The host's live windows, in registration order, addressed by winit [`WindowId`] on the event
+/// path and by [`WindowToken`] on the app path (linear scans; counts are tiny). Resolution hands
+/// back a [`WindowSlot`] where the caller needs `&mut` on the rest of the host too.
 #[derive(Debug)]
 pub(super) struct WindowSet<W = Window> {
     windows: Vec<W>,
@@ -57,8 +57,8 @@ impl WindowSet {
         Some(self.at(slot))
     }
 
-    /// Registers `window`; its winit [`WindowId`] must not already be in the set (a reused live id would misroute
-    /// events). A release assert: it checks what the platform handed back, and window creation is cold.
+    /// Registers `window`; its winit [`WindowId`] must not already be in the set (a reused live
+    /// id would misroute events). A release assert: window creation is cold.
     pub(super) fn push(&mut self, window: Window) {
         assert!(
             self.slot_of_id(window.window.id()).is_none(),
@@ -79,9 +79,9 @@ impl<W: Paced> WindowSet<W> {
     }
 
     /// Run `frame` on the window at `slot`, which sets that window's next frame and answers
-    /// whether it ran the app, or `None` for a frame it skipped. When the frame was the window's
-    /// own, by the next frame it was due as at `started`, read before `frame` moves it, and ran the
-    /// app, every other window follows it ([`FramePresent::leads`]) as of `clock` after it.
+    /// whether it ran the app, or `None` for a skipped frame. When the frame was the window's own
+    /// (by the next frame it was due as at `started`) and ran the app, every other window follows
+    /// it ([`FramePresent::leads`]) as of `clock` after it.
     pub(super) fn run(
         &mut self,
         slot: WindowSlot,
@@ -104,15 +104,13 @@ impl<W: Paced> WindowSet<W> {
         }
     }
 
-    /// Every window follows a change made outside the windows' frames.
     pub(super) fn follow_all(&mut self, now: Instant) {
         for win in &mut self.windows {
             win.set_next(win.next().followed(now));
         }
     }
 
-    /// Every window's next frame at `at`, as a device recovery waits out its backoff: no wake of
-    /// a window's own replaces it.
+    /// Every window's next frame at `at`, as a device recovery waits out its backoff.
     pub(super) fn hold_until(&mut self, at: Instant) {
         for win in &mut self.windows {
             win.set_next(FramePresent::At(at));
@@ -120,7 +118,7 @@ impl<W: Paced> WindowSet<W> {
     }
 
     /// Ask a redraw of every window due at `now`, and return the nearest deadline ahead. A
-    /// window's next frame waits out its reduced-power interval first, whatever made it due.
+    /// window's next frame waits out its reduced-power interval first.
     pub(super) fn wake(&self, now: Instant) -> Option<Instant> {
         earliest_wake(
             self.windows.iter().map(|win| {

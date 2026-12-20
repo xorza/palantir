@@ -1,4 +1,5 @@
-//! The node setters and ids as each bundled widget hands them to its `Widget`, which `widget_core`'s own tests cannot name.
+//! The node setters and ids as each bundled widget hands them to its `Widget`, which
+//! `widget_core`'s own tests cannot name.
 
 use crate::host::harness::Harness;
 use crate::internals::panic_probe;
@@ -61,7 +62,8 @@ fn widget_specific_node_setters_reach_the_inner_node() {
     );
 }
 
-/// Pin: [`Configure::auto_id`] is `#[track_caller]` and resolves a stable id at the call site: two calls on different lines give distinct `WidgetId`s. The cases cover every public widget constructor.
+/// [`Configure::auto_id`] is `#[track_caller]` and resolves a stable id at the call site: two calls
+/// on different lines give distinct `WidgetId`s. The cases cover every public widget constructor.
 #[test]
 fn auto_id_propagates_track_caller_through_every_widget() {
     type Case = (&'static str, fn() -> (WidgetId, WidgetId));
@@ -150,7 +152,9 @@ fn auto_id_redirects_to_call_site() {
     assert_distinct("auto_id() at call site", a, b);
 }
 
-/// A themed fallback faces the same check as an authored value, in every build: padding edges are lengths, margin edges offsets. A non-finite edge never gets that far: `Spacing` refuses it where it is built.
+/// A themed fallback faces the same check as an authored value, in every build: padding edges are
+/// lengths, margin edges offsets. A non-finite edge never gets that far: `Spacing` refuses it where
+/// it is built.
 #[test]
 fn spacings_validate_their_kinds_authored_or_themed() {
     type Case = (&'static str, fn() -> Panel);

@@ -4,7 +4,8 @@ use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::color::srgba_u8::SrgbaU8;
 use std::hash::{Hash, Hasher as _};
 
-/// Two-stop gradient built from the bytes a stop stores, which decode and re-encode return exactly.
+/// Two-stop gradient built from the bytes a stop stores, which decode and re-encode return
+/// exactly.
 fn ramp(a: SrgbaU8, b: SrgbaU8) -> GradientStops {
     GradientStops::new([
         Stop::new(0.0, RgbaF32::from_srgba8(a)),
@@ -12,7 +13,8 @@ fn ramp(a: SrgbaU8, b: SrgbaU8) -> GradientStops {
     ])
 }
 
-/// Entries landing on the most crowded bucket index, hashing `keys` as `FxHashMap` does: `hash & (buckets - 1)`.
+/// Entries landing on the most crowded bucket index, hashing `keys` as `FxHashMap` does:
+/// `hash & (buckets - 1)`.
 fn worst_bucket(keys: &[GradientStops], buckets: usize) -> usize {
     let mut counts = vec![0usize; buckets];
     for key in keys {
@@ -67,7 +69,8 @@ fn hash_spreads_across_buckets_for_structured_palettes() {
     }
 }
 
-/// A stop keeps the bytes of the hex code it was written as and returns the color that names. Every gray byte, since linear bytes collapsed sRGB 8, 10 and 16 onto one value.
+/// A stop keeps the bytes of the hex code it was written as and returns the color that names.
+/// Every gray byte, since linear bytes collapsed sRGB 8, 10 and 16 onto one value.
 #[test]
 fn a_hex_stop_keeps_its_bytes() {
     for v in 0u8..=255 {
@@ -82,7 +85,8 @@ fn a_hex_stop_keeps_its_bytes() {
     }
 }
 
-/// Distinct content still hashes distinctly; offset and color occupy disjoint halves of one word, so a color never aliases an offset.
+/// Distinct content still hashes distinctly; offset and color occupy disjoint halves of one word,
+/// so a color never aliases an offset.
 #[test]
 fn offset_and_color_stay_independent() {
     let base = ramp(SrgbaU8::rgb(1, 2, 3), SrgbaU8::rgb(4, 5, 6));

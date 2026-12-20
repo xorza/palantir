@@ -1,4 +1,8 @@
-//! What a hue drag costs: one field texture, filled. Texels rebuild on every hue-moving frame; answers whether the default divisor of 4 fits a frame (see [`ColorField::texel_size`](crate::ColorField::texel_size)). Both models run: Okhsv solves the gamut cusp once per field, HSV is six comparisons and three multiplies. A 208 × 160 field at scale 1.5 is 312 × 240 physical, reduced by the divisor.
+//! What a hue drag costs: one field texture, filled on every hue-moving frame. Answers whether
+//! the default divisor of 4 fits a frame (see
+//! [`ColorField::texel_size`](crate::ColorField::texel_size)). Okhsv solves the gamut cusp once
+//! per field; HSV is six comparisons and three multiplies. A 208 × 160 field at scale 1.5 is
+//! 312 × 240 physical, reduced by the divisor.
 
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};

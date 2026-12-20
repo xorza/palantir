@@ -19,7 +19,6 @@ pub(crate) struct ShadowInstance {
     /// its offset and grown by its halo, an inset shadow's source itself. The shader recovers
     /// the source from the quad's center.
     pub(crate) header: ShapeHeader,
-    /// Linear-RGB straight-alpha color.
     pub(crate) color: RgbaF16,
     pub(crate) kind: ShadowKind,
     /// `(offset.x, offset.y, σ, spread)` in physical px.
@@ -41,9 +40,7 @@ impl ShadowInstance {
 pub(crate) struct ShadowKind(u32);
 
 impl ShadowKind {
-    /// A drop shadow, read as `SHADOW_DROP`.
     pub(crate) const DROP: Self = Self(0);
-    /// An inset shadow, read as `SHADOW_INSET`.
     pub(crate) const INSET: Self = Self(1);
 
     /// The kind as the shader compares it.
@@ -60,7 +57,6 @@ impl From<ShadowInstance> for QuadInstance {
 }
 
 impl From<QuadInstance> for ShadowInstance {
-    /// A shadow row's instance read back as the shadow it holds.
     fn from(quad: QuadInstance) -> Self {
         bytemuck::cast(quad)
     }

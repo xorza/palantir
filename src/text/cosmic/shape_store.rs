@@ -26,7 +26,6 @@ pub(super) struct ShapeStore {
 /// buffers keep their allocations for a reshape.
 #[derive(Debug)]
 struct KeptShape {
-    /// The key the buffer was filed under.
     key: TextShapeKey,
     recycled: Recycled,
     dies_at: u64,
@@ -101,12 +100,10 @@ impl ShapeStore {
         None
     }
 
-    /// Room for `leaving` more kept buffers.
     pub(super) fn reserve_kept(&mut self, leaving: usize) {
         self.kept.reserve(leaving);
     }
 
-    /// How many buffers are kept.
     pub(super) fn kept_len(&self) -> usize {
         self.kept.len()
     }
@@ -115,8 +112,8 @@ impl ShapeStore {
     pub(super) fn tick(&mut self, frame: u64, mut release: impl FnMut(Recycled)) {
         let kept = &mut self.kept;
         self.expiry.retire(frame, |identity, _| {
-            // `get`, not `entry`, which reserves on a vacant key and could rehash the map on a frame
-            // that shapes nothing.
+            // `get`, not `entry`, which reserves on a vacant key and could rehash the map on a
+            // frame that shapes nothing.
             let shape = kept.get(&identity)?;
             if shape.dies_at > frame {
                 return Some(shape.dies_at);
@@ -126,7 +123,6 @@ impl ShapeStore {
         });
     }
 
-    /// Forget every donor and hand `release` every kept buffer.
     pub(super) fn drain(&mut self, mut release: impl FnMut(Recycled)) {
         self.donors.clear();
         #[expect(

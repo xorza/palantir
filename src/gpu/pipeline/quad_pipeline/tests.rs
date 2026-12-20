@@ -4,9 +4,8 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::paint::color::RgbaF32;
 use crate::renderer::render_buffer::quad_draw_row::QuadInstance;
 
-/// The extras follow the frame's 3 quads in order: the clear at 3, the outline at 4; no dim
-/// takes no instance. A frame with none lays nothing and its clear reads
-/// `None`, so a pre-clear it forgot cannot draw the last frame's.
+/// Extras follow the frame's 3 quads in order: the clear at 3, the outline at 4; no dim takes no
+/// instance. A frame with none lays nothing and its clear reads `None`.
 #[test]
 fn extras_follow_the_quads_in_order() {
     let quad = |x: f32| QuadInstance::of_rect(Rect::new(x, 0.0, 1.0, 1.0));
@@ -38,11 +37,9 @@ fn extras_follow_the_quads_in_order() {
     assert_eq!(spans.outlines.len, 0);
 }
 
-/// A shadow builds a pipeline for each set of open mask slots, the set it is asked for alone,
-/// and every set compiles: after the sets up to one, those and no later ones are built. So do
-/// the wide entry and the general one, which reads the tables its shadow's other corners hold:
-/// built over slot 0, neither is built over slot 1 until asked. A fill reads no page, so its
-/// one pipeline serves every set.
+/// A shadow builds a pipeline for each set of open mask slots it is asked for, and no others. So do
+/// the wide entry and the general one: built over slot 0, neither is built over slot 1 until
+/// asked. A fill reads no page, so its one pipeline serves every set.
 #[test]
 fn a_table_shadow_builds_one_pipeline_a_set_of_mask_slots() {
     use crate::gpu::atlas::atlas_textures::AtlasTextures;
@@ -103,8 +100,7 @@ fn a_table_shadow_builds_one_pipeline_a_set_of_mask_slots() {
     }
 }
 
-/// Each fill form's pipeline is labeled by its own shape and brush, so a capture names the
-/// form it shows.
+/// Each fill form's pipeline is labeled by its own shape and brush.
 #[test]
 fn each_fill_form_labels_its_shape_and_brush() {
     use crate::gpu::pipeline::quad_pipeline::draw_label;
@@ -129,9 +125,9 @@ fn each_fill_form_labels_its_shape_and_brush() {
     }
 }
 
-/// A fill is transparent, and its template's interior collapses, at an alpha of zero of
-/// either sign whatever its color; the smallest f16 above zero, `2⁻²⁴ ≈ 5.96e-8`, and an opaque fill
-/// paint. On the GPU, over the packing the instance carries.
+/// A fill is transparent, and its template's interior collapses, at an alpha of zero of either
+/// sign whatever its color; the smallest f16 above zero, `2⁻²⁴ ≈ 5.96e-8`, and an opaque fill
+/// paint. Run on the GPU over the instance's packing.
 #[test]
 fn a_transparent_fill_is_its_alpha_at_zero() {
     const PROBE: &str = "

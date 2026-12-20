@@ -3,11 +3,13 @@
 use crate::text::extent::TextExtent;
 use crate::text::key::TextShapeKey;
 
-/// Result of shaping one `ShapeRecord::Text` in the measure pass; `Tree` records only the authoring inputs.
+/// Result of shaping one `ShapeRecord::Text` in the measure pass; `Tree` records only the
+/// authoring inputs.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ShapedText {
     pub(crate) extent: TextExtent,
-    /// The buffer the renderer replays, or `None` where the run shaped none (never in production; every run under the gated mono metric).
+    /// The buffer the renderer replays; `None` where the run shaped none (never in production,
+    /// every run under the gated mono metric).
     pub(crate) key: Option<TextShapeKey>,
 }
 

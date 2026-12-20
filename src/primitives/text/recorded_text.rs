@@ -4,11 +4,13 @@ use crate::common::content_hash::ContentHash;
 use crate::common::span::Span;
 use std::hash::{Hash, Hasher};
 
-/// Text stored on a [`ShapeRecord`](crate::shape::record::ShapeRecord); its span addresses the active record store because lowering rebases handles from other arenas first.
+/// Text stored on a [`ShapeRecord`](crate::shape::record::ShapeRecord); its span addresses the
+/// active record store because lowering rebases handles from other arenas first.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RecordedText {
     pub(crate) span: Span,
-    /// `hash::str` of the recorded bytes, computed once at record time and reused by scene identity and [`crate::text::key::TextShapeKey`].
+    /// `hash::str` of the recorded bytes, computed once at record time and reused by scene
+    /// identity and [`crate::text::key::TextShapeKey`].
     pub(crate) hash: ContentHash,
 }
 

@@ -1,8 +1,7 @@
-//! Capturing [`PaintSink`] for tests and benches: [`PaintCapture`] holds the
-//! call sequence as owned values, and [`PaintCapture::replay`] feeds it to
-//! another sink so the compose bench can time compose alone. "Capture", not
-//! "record", which the crate spends on authoring. It sits below the `draw`
-//! no-op gate, so equal captures mean equal painted operations.
+//! Capturing [`PaintSink`] for tests and benches: [`PaintCapture`] holds the call sequence as
+//! owned values, and [`PaintCapture::replay`] feeds it to another sink so the compose bench can
+//! time compose alone. "Capture", not "record", which the crate spends on authoring. It sits below
+//! the `draw` no-op gate, so equal captures mean equal painted operations.
 
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::renderer::frontend::paint_sink::PaintSink;
@@ -18,9 +17,8 @@ use crate::renderer::frontend::payload::draw_text_payload::DrawTextPayload;
 use crate::renderer::frontend::payload::push_clip_payload::PushClipPayload;
 use crate::renderer::frontend::payload::spin::Spin;
 
-/// Declares [`PaintCall`] with its three lockstep transcriptions (variant
-/// name, replay dispatch, [`PaintSink`] impl) from one table: the stack calls
-/// with their argument, the draws with their payload and turn, and the pops.
+/// Declares [`PaintCall`] with its three lockstep transcriptions (variant name, replay dispatch,
+/// [`PaintSink`] impl) from one table.
 macro_rules! paint_calls {
     (
         $( $stack:ident($arg:ty) => $stack_method:ident, )*

@@ -4,10 +4,10 @@
 use crate::primitives::identity::widget_id::WidgetId;
 use std::panic::Location;
 
-/// What a widget's id is derived from, which [`Forest::widget_id`](crate::scene::forest::Forest::widget_id)
-/// resolves against the open parent. The resolved id is the widget's to keep, never a recipe, so
-/// no resolved id reaches the forest twice. Refused: one enum of the recipes and the result,
-/// whose result arm the forest could only refuse with a panic.
+/// What a widget's id is derived from, which
+/// [`Forest::widget_id`](crate::scene::forest::Forest::widget_id) resolves against the open
+/// parent. The resolved id is the widget's to keep, never a recipe. Refused: one enum of the
+/// recipes and the result, whose result arm the forest could only refuse with a panic.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum IdRecipe {
     /// Mixed with the open parent's resolved id ([`ScopedRecipe`]).
@@ -48,9 +48,9 @@ impl ScopedRecipe {
     }
 }
 
-/// Where a raw id came from, which decides what its collision means: two call sites
-/// sharing one id is a loop or helper and is disambiguated quietly, two ids the caller
-/// named alike is a caller bug `SeenIds::resolve` reports.
+/// Where a raw id came from, which decides what its collision means: two call sites sharing one id
+/// is a loop or helper and is disambiguated quietly; two ids the caller named alike is a caller
+/// bug `SeenIds::resolve` reports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum IdKind {
     /// A `#[track_caller]` call site.
@@ -66,7 +66,7 @@ pub(crate) mod internals {
 
     impl IdRecipe {
         /// The raw id `SeenIds` disambiguates: `self` mixed with `parent`'s resolved id, or the
-        /// verbatim id as it is.
+        /// verbatim id.
         pub(crate) fn raw_id(self, parent: Option<WidgetId>) -> WidgetId {
             match self {
                 Self::Scoped(scoped) => scoped.raw_id(parent),

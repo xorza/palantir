@@ -1,8 +1,7 @@
-//! Real text shaping via [`cosmic_text`]. Caches one shaped `Buffer` per
-//! [`TextShapeKey`], so steady-state measurement is a lookup with no reshape or
-//! allocation; residency belongs to [`shaped_buffer_cache`]. Render code never sees
-//! cosmic types: `TextShaper::glyphs` lends a `RefMut<CosmicMeasure>` whose
-//! [`CosmicMeasure::extract_glyphs`] / [`CosmicMeasure::rasterize_glyph`] return
+//! Real text shaping via [`cosmic_text`]. Caches one shaped `Buffer` per [`TextShapeKey`], so
+//! steady-state measurement is a lookup with no reshape or allocation; residency belongs to
+//! [`shaped_buffer_cache`]. Render code never sees cosmic types:
+//! [`CosmicMeasure::extract_glyphs`] and [`CosmicMeasure::rasterize_glyph`] return
 //! palantir-native placements and bitmaps.
 
 use crate::primitives::math::libm_ext::Libm as _;
@@ -65,10 +64,9 @@ const fn metrics_of(key: TextShapeKey) -> Metrics {
     Metrics::new(key.font_size(), key.line_height())
 }
 
-/// The attributes a resolved family shapes under. Takes the resolved name so
-/// startup warm-up and the per-shape path share it. Fake italic is cosmic's
-/// (`override_fake_italic` sets `CacheKeyFlags::FAKE_ITALIC`, part of the glyph
-/// cache key, so the atlas keeps slanted rasters apart).
+/// The attributes a resolved family shapes under, shared by startup warm-up and the per-shape
+/// path. Fake italic is cosmic's (`override_fake_italic` sets `CacheKeyFlags::FAKE_ITALIC`,
+/// part of the glyph cache key, so the atlas keeps slanted rasters apart).
 const fn attrs_named(name: &str, weight: FontWeight, style: FontSlant) -> Attrs<'_> {
     // Skip TrueType hinting: skrifa's hint VM dominated zoom-frame CPU time and the difference is
     // imperceptible.
@@ -89,10 +87,9 @@ fn family_present(db: &fontdb::Database, name: &str) -> bool {
         .any(|face| face.families.iter().any(|(known, _)| known == name))
 }
 
-/// Build the match keys for `families` at the weights and styles themes ask for;
-/// cosmic otherwise pays O(faces) on whichever frame first draws a face (see
-/// [`FontScope::build`]). Takes families, not the interned table, which holds every
-/// name on the machine.
+/// Builds the match keys for `families` at the weights and styles themes ask for; cosmic
+/// otherwise pays O(faces) on the frame that first draws a face (see [`FontScope::build`]).
+/// Takes families, not the interned table, which holds every name on the machine.
 pub(crate) fn warm_matches(font_system: &mut FontSystem, families: &[FontFamily]) {
     for &family in families {
         let present = family_present(font_system.db(), family.name());
@@ -115,9 +112,8 @@ enum FamilyResolution {
     Missing,
 }
 
-/// The family a request shapes in: itself if a face answers, else
-/// [`FontFamily::SANS`]. Never cosmic's platform fallback, which would make a
-/// missing family look like whatever the machine has installed.
+/// The family a request shapes in: itself if a face answers, else [`FontFamily::SANS`]. Never
+/// cosmic's platform fallback, which would make a missing family look like whatever is installed.
 const fn shaping_family(family: FontFamily, present: bool) -> FontFamily {
     if present { family } else { FontFamily::SANS }
 }
@@ -150,28 +146,24 @@ const fn subpixel_offset(key: CacheKey) -> Vec2 {
 /// Real-shaping text measurer: owns a [`FontSystem`] per [`FontScope`] and the shaped-buffer cache.
 pub(super) struct CosmicMeasure {
     font_system: FontSystem,
-    /// The families this measurer's keys name, shared with every record store that records
-    /// text for it.
+    /// The families this measurer's keys name, shared with every record store.
     families: FamilyKeys,
-    /// Whether a face answers to each family, by [`FamilyKey`], filled on demand (see
-    /// [`Self::has_key`]). The shaping face derives from it via [`shaping_family`] so they
-    /// cannot disagree.
+    /// Whether a face answers to each family, filled on demand (see [`Self::has_key`]).
+    /// [`shaping_family`] derives the shaping face from it so they cannot disagree.
     resolved: Vec<FamilyResolution>,
-    /// The scratch every glyph rasterizes through and the last glyph's pixels.
     glyph_raster: GlyphRaster,
     /// Which buffers are resident and for how long; also owns the shared frame clock.
     cache: ShapedBufferCache,
-    /// Trailing advance of "…" for the last few faces asked about. Fixed slots, not a
-    /// map: one slot misses on every truncation when record order interleaves two faces
-    /// (`text_shape/ellipsis_width_churn`). Newest first: a miss pushes to the front and
-    /// drops the back.
+    /// Trailing advance of "…" for the last few faces, newest first. Fixed slots, not a map: one
+    /// slot misses on every truncation when record order interleaves two faces
+    /// (`text_shape/ellipsis_width_churn`).
     ellipsis: ArrayVec<[EllipsisMemo; ELLIPSIS_MEMO_SLOTS]>,
     /// Scratch for the truncated string built on a miss; misses are hot during a width drag.
     truncate_scratch: String,
     break_scratch: SegmentScratch,
     glyph_ink: GlyphInk,
-    /// Snapshot of the truncation probe's first layout run in visual order, copied
-    /// once per miss so back-off rounds hold no cache borrow.
+    /// The truncation probe's first layout run in visual order, copied once per miss so back-off
+    /// rounds hold no cache borrow.
     cut_glyphs: Vec<ClusterGlyph>,
 }
 
@@ -180,9 +172,8 @@ impl CosmicMeasure {
         Self::over(scope.build())
     }
 
-    /// The measurer around a database someone else built: the seam
-    /// [`FontScan`](crate::text::font_scan::FontScan) needs, since [`FontScope::build`] ran on
-    /// another thread.
+    /// The measurer around a database built elsewhere, as [`FontScope::build`] ran on another
+    /// thread ([`FontScan`](crate::text::font_scan::FontScan)).
     pub(super) fn over(font_system: FontSystem) -> Self {
         Self {
             font_system,
@@ -198,8 +189,8 @@ impl CosmicMeasure {
         }
     }
 
-    /// Register every face in `source` and return the family of the first. No unload:
-    /// the atlas keys on cosmic's `font_id`, which fontdb never reuses.
+    /// Registers every face in `source` and returns the family of the first. No unload: the
+    /// atlas keys on cosmic's `font_id`, which fontdb never reuses.
     ///
     /// # Errors
     ///
@@ -255,14 +246,13 @@ impl CosmicMeasure {
         Ok(loaded)
     }
 
-    /// Whether a face answers to `family`.
     pub(super) fn has_font(&mut self, family: FontFamily) -> bool {
         let key = self.families.key(family);
         self.has_key(key)
     }
 
-    /// Whether a face answers to the family `key` names. Memoized, and the shaping path reads
-    /// the same memo so the answer and the shaped face cannot disagree.
+    /// Whether a face answers to the family `key` names; memoized, and shared with the shaping
+    /// path.
     fn has_key(&mut self, key: FamilyKey) -> bool {
         let idx = usize::from(key.get());
         match self.resolved.get(idx).copied().unwrap_or_default() {
@@ -415,9 +405,8 @@ impl CosmicMeasure {
         extent
     }
 
-    /// Restore a missing shaped buffer from the retained source text and `key`'s
-    /// parameters. Truncated runs restore their unbounded probe first. A
-    /// [`TextShapeRequest`] cannot hold a run with no shaped buffer.
+    /// Restores a missing shaped buffer from the retained source text and `key`'s parameters;
+    /// truncated runs restore their unbounded probe first.
     pub(super) fn ensure_buffer(&mut self, request: TextShapeRequest<'_>) -> ShapedRun<'_> {
         match request.key.max_width() {
             Some(_) => {
@@ -431,8 +420,7 @@ impl CosmicMeasure {
             .expect("restored text buffer did not land under its own TextShapeKey")
     }
 
-    /// A buffer at `metrics` and `width`, with an empty source string, recycled where the pool
-    /// holds one.
+    /// A buffer at `metrics` and `width` with an empty source string, recycled from the pool.
     fn acquire(&mut self, metrics: Metrics, width: Option<f32>) -> Recycled {
         let mut recycled = self.cache.take_recycled().unwrap_or_else(|| Recycled {
             buffer: Buffer::new(&mut self.font_system, metrics),
@@ -454,10 +442,10 @@ impl CosmicMeasure {
         self.cache.tick_frame();
     }
 
-    /// Resolve `request` to palantir-native glyph placements, restoring an evicted
-    /// buffer and y-culling whole lines against `placement.bounds`. Returns whether any
-    /// line was culled; such partial extractions must not become renderer cache
-    /// templates, since the encoded key carries no bounds.
+    /// Resolves `request` to palantir-native glyph placements, restoring an evicted buffer and
+    /// y-culling whole lines against `placement.bounds`. Returns whether any line was culled;
+    /// such partial extractions must not become renderer cache templates, since the encoded key
+    /// carries no bounds.
     pub(super) fn extract_glyphs(
         &mut self,
         request: TextShapeRequest<'_>,
@@ -506,9 +494,9 @@ impl CosmicMeasure {
         culled
     }
 
-    /// Rasterize one glyph, uncached here; the renderer's atlas is the cache. `None` when its
-    /// face draws nothing for it. The pixels stay in [`Self::glyph_raster`]; copy before the
-    /// next call. Unhinted, as every run shapes with `DISABLE_HINTING` (`attrs_named`).
+    /// Rasterizes one glyph, uncached here (the renderer's atlas is the cache); `None` when its
+    /// face draws nothing. The pixels stay in [`Self::glyph_raster`] until the next call.
+    /// Unhinted, as every run shapes with `DISABLE_HINTING` (`attrs_named`).
     pub(super) fn rasterize_glyph(&mut self, key: GlyphRasterKey) -> Option<RasterImage<'_>> {
         let cache_key = key.0;
         debug_assert!(
@@ -543,27 +531,22 @@ impl CosmicMeasure {
         )
     }
 
-    /// Shape `text` as a single line truncated to fit `w`. The cached unbounded shape
-    /// gives per-glyph advances, [`cluster_glyph::fitting_prefix`] cuts after the last
-    /// fully paid-for cluster, and the prefix is shaped on one natural line with no
-    /// per-line align (the encoder positions it, so the extent is the glyph width, not
-    /// `w`). `LineFit::Ellipsis` reserves room for a trailing `…`; `LineFit::Clip` cuts
-    /// flush. `LineFit::EllipsisMiddle` gives the prefix half the budget and
-    /// [`cluster_glyph::fitting_suffix`] the rest, then shapes `prefix…suffix`, the
-    /// ellipsis at the center as Pango's `ELLIPSIZE_MIDDLE` places it. `intrinsic_min` is 0.
+    /// Shapes `text` as a single line truncated to fit `w`. The cached unbounded shape gives
+    /// per-glyph advances, [`cluster_glyph::fitting_prefix`] cuts after the last fully paid-for
+    /// cluster, and the prefix is shaped on one natural line with no per-line align (the encoder
+    /// positions it, so the extent is the glyph width, not `w`). `LineFit::Ellipsis` reserves
+    /// room for a trailing `…`; `LineFit::Clip` cuts flush. `LineFit::EllipsisMiddle` gives the
+    /// prefix half the budget and [`cluster_glyph::fitting_suffix`] the rest, then shapes
+    /// `prefix…suffix` as Pango's `ELLIPSIZE_MIDDLE` places the ellipsis. `intrinsic_min` is 0.
     ///
-    /// The shaped cut is verified against `w` and retires a further cluster, from the
-    /// wider end of a middle cut, until it fits: reshaping changes the shaping context, so
-    /// the cut alone cannot guarantee it.
+    /// The shaped cut is verified against `w` and retires a further cluster until it fits, since
+    /// reshaping changes the shaping context.
     ///
     /// # Why not `Buffer::set_ellipsize`
     ///
-    /// Cosmic can truncate itself, but that was measured and reverted: about 4.9x slower
-    /// on `text_shape/resize_drag/frame`. Cosmic must see the whole string to cut, so
-    /// every new width reshapes all of it. The dependency on the cached unbounded probe
-    /// is the point: a drag pays the full-string shape once and reshapes only the short
-    /// prefix. Revisiting needs the full shape cached across widths, i.e. a different
-    /// buffer/key model.
+    /// Measured and reverted: about 4.9x slower on `text_shape/resize_drag/frame`, since cosmic
+    /// must see the whole string to cut and reshapes all of it at every new width. Here a drag
+    /// pays the full-string shape once and reshapes only the short prefix.
     fn shape_truncated(&mut self, request: TextShapeRequest<'_>) -> TextExtent {
         let key = request.key;
         let fit = key.fit();
@@ -693,9 +676,8 @@ impl CosmicMeasure {
         extent
     }
 
-    /// Trailing advance of "…" at `metrics`/`family`/`weight`, memoized. Only the
-    /// opening budget: [`Self::shape_truncated`] verifies the result, so an imprecise
-    /// value costs retries, never correctness.
+    /// Memoized trailing advance of "…". Only the opening budget: [`Self::shape_truncated`]
+    /// verifies the result, so an imprecise value costs retries, never correctness.
     fn ellipsis_advance(&mut self, key: TextShapeKey) -> f32 {
         let face = key.face();
         if let Some(advance) = self.ellipsis.iter().find_map(|memo| memo.advance_for(face)) {
@@ -731,9 +713,9 @@ impl fmt::Debug for CosmicMeasure {
     }
 }
 
-/// The first of a loaded file's family `names` that `named` admits; a name that
-/// does not fit is skipped. No names means [`FontLoadError::NoFaces`]; names of which
-/// none fits is [`FontLoadError::FamilyNameTooLong`].
+/// The first of a loaded file's family `names` that `named` admits, skipping names that do not
+/// fit. No names is [`FontLoadError::NoFaces`]; none fitting is
+/// [`FontLoadError::FamilyNameTooLong`].
 pub(super) fn first_family(
     names: &[String],
     named: impl Fn(&str) -> Option<FontFamily>,
@@ -763,7 +745,6 @@ pub(crate) mod internals {
     #[cfg(test)]
     use crate::text::wrap::{TextWrap, WrapCommit};
 
-    /// A truncating measure and the unbounded probe it cuts from.
     #[cfg(test)]
     #[derive(Debug)]
     pub(crate) struct Truncated {
@@ -786,7 +767,6 @@ pub(crate) mod internals {
                 .expect_err("no name is admitted")
         }
 
-        /// How many faces the database holds.
         #[cfg(test)]
         pub(crate) fn face_count(&self) -> usize {
             self.font_system.db().len()

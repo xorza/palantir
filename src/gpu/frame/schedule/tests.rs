@@ -10,7 +10,6 @@ use glam::UVec2;
 
 const VIEWPORT: URect = URect::new(0, 0, 100, 100);
 
-/// A run of `lane` over row `at` under `scissor`, painting `bounds`.
 const fn run(lane: Lane, at: u32, scissor: Option<URect>, bounds: URect) -> DrawRun {
     DrawRun {
         lane,
@@ -21,7 +20,6 @@ const fn run(lane: Lane, at: u32, scissor: Option<URect>, bounds: URect) -> Draw
     }
 }
 
-/// A 100 × 100 frame of `runs`.
 fn frame(runs: &[DrawRun]) -> RenderBuffer {
     let mut buffer = RenderBuffer::new();
     buffer.display = Display::from_physical(UVec2::splat(100), 1.0);
@@ -29,7 +27,6 @@ fn frame(runs: &[DrawRun]) -> RenderBuffer {
     buffer
 }
 
-/// The steps a walk of `runs` of `buffer` under `damage` emits on a pass of `load`.
 fn walk(
     buffer: &RenderBuffer,
     damage: Option<URect>,
@@ -47,9 +44,9 @@ fn walk(
     steps
 }
 
-/// Runs draw in the order listed. A scissored run draws under its scissor; an unscissored one
-/// keeps the scissor in force where that holds what it paints, and else takes the viewport: the
-/// text inside `a` draws under it, set already, and the image past it under the viewport.
+/// Runs draw in listed order. A scissored run draws under its scissor; an unscissored one keeps
+/// the scissor in force where that holds what it paints, else takes the viewport: the text inside
+/// `a` draws under it, and the image past it under the viewport.
 #[test]
 fn runs_draw_as_listed_each_under_a_scissor_that_holds_it() {
     let a = URect::new(10, 10, 50, 50);
@@ -77,10 +74,9 @@ fn runs_draw_as_listed_each_under_a_scissor_that_holds_it() {
     );
 }
 
-/// A partial walk opens with the damage and the clear, skips each run whose pixels miss the
-/// damage, and cuts each scissor by it: a scissored run inside it keeps its own, one across it
-/// takes the overlap, an unscissored one whose pixels the scissor in force does not hold takes
-/// the damage, and a scissored and an unscissored run past it draw nothing.
+/// A partial walk opens with the damage and the clear and cuts each scissor by the damage: a
+/// scissored run inside keeps its own, one across takes the overlap, an unscissored one the
+/// scissor in force does not hold takes the damage, and runs past it draw nothing.
 #[test]
 fn the_damage_skips_what_it_misses_and_cuts_each_scissor() {
     let damage = URect::new(0, 0, 40, 40);
@@ -139,9 +135,9 @@ fn only_a_loading_partial_walk_from_the_first_run_clears() {
     assert!(!clears(damage, resumed, ColorLoad::Load));
 }
 
-/// A main pass broken at a backdrop's barrier walks the runs before it, then resumes there: the
-/// two walks draw what the whole walk draws, in its order. A barrier at 0 leaves the first walk
-/// only the clear; one past the last run leaves the second nothing.
+/// A walk broken at a barrier draws in two walks what the whole walk draws, in its order. A
+/// barrier at 0 leaves the first walk only the clear; one past the last run leaves the second
+/// nothing.
 #[test]
 fn a_walk_broken_at_a_barrier_draws_the_whole_walk_once() {
     let runs = [

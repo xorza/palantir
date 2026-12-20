@@ -38,14 +38,13 @@ fn key(i: u32) -> BackdropKey {
     }
 }
 
-/// Backdrop `i` over x `10 + 40 i ..`, at σ 2, taking its result from `source`: a 30² result whose
-/// slot rounds up to 32².
+/// Backdrop `i` over x `10 + 40 i ..`, at σ 2, taking its result from `source`: a 30² result in a
+/// 32² slot.
 fn row(i: u32, source: BackdropSource) -> BackdropRow {
     BackdropRow::fixture(i, URect::new(10 + 40 * i, 10, 30, 30), BlurPlan::new(2.0))
         .with_source(source)
 }
 
-/// [`row`] capturing after `i + 1` groups.
 fn captured(i: u32) -> BackdropRow {
     row(i, BackdropSource::Capture { barrier: i + 1 })
 }
@@ -57,8 +56,7 @@ fn pool(first_edge: u32, page_edge: u32, soft_bytes: u64) -> AtlasPool {
 }
 
 /// Backdrops over a pool and its textures, one display frame a prepare, as the backend runs them:
-/// the prepare, the pool's commit, the follow, and the drain of the pool's evictions that ends a
-/// submit.
+/// prepare, the pool's commit, follow, and the drain of evictions that ends a submit.
 #[derive(Debug)]
 struct Rig {
     gpu: TestGpu,
@@ -80,8 +78,7 @@ impl Rig {
         }
     }
 
-    /// Prepare the next display frame of `owner` holding `rows`, then commit the pool and follow
-    /// it.
+    /// Prepare the next display frame of `owner` holding `rows`, then commit the pool and follow.
     fn prepare(&mut self, owner: RenderOwnerId, rows: &[BackdropRow]) {
         self.frame += 1;
         self.pool.advance_to(self.frame);
@@ -116,12 +113,10 @@ impl Rig {
         backdrops.drop_evicted(pool);
     }
 
-    /// Skip `frames` display frames no frame of these backdrops prepares in.
     const fn skip(&mut self, frames: u64) {
         self.frame += frames;
     }
 
-    /// Where `owner`'s backdrop `i`'s result lies, if it holds one: its texture and its texels.
     fn slot(&self, owner: RenderOwnerId, i: u32) -> Option<(ResultTexture, URect)> {
         let kept = self.backdrops.kept(ResultKey { owner, key: key(i) })?;
         let placed = kept.placed(&self.pool)?;
@@ -139,15 +134,14 @@ impl Rig {
         ))
     }
 
-    /// The edge of the half-float list's page `idx`.
     fn page_edge(&self, idx: usize) -> u32 {
         self.pool.list(RESULTS).page(idx).unwrap().edge()
     }
 }
 
 /// Two windows' backdrops under one key keep a result each, in slots apart: a frame of one leaves
-/// the other's, its backdrops leaving drops only its own, and retiring a window drops the rest of
-/// its, its texels back in the page. A frame with no backdrop makes no resources; the first that
+/// the other's, its backdrops leaving drops only its own, and retiring a window drops the rest,
+/// its texels back in the page. A frame with no backdrop makes no resources; the first that
 /// captures makes the composite's groups and the blur, and both stay.
 #[test]
 fn each_window_keeps_its_own_results() {
@@ -194,8 +188,8 @@ fn each_window_keeps_its_own_results() {
     );
 }
 
-/// A backdrop that shows the clear holds the clear as the target holds it and frees its slot, which
-/// the next capture of the same size takes; a held backdrop of the clear keeps it without a blur.
+/// A backdrop that shows the clear holds it as the target does and frees its slot, which the next
+/// capture of the same size takes; a held backdrop of the clear keeps it without a blur.
 #[test]
 fn a_backdrop_of_the_clear_frees_its_slot() {
     let owner = RenderOwners::default().reserve();
@@ -220,8 +214,8 @@ fn a_backdrop_of_the_clear_frees_its_slot() {
     assert_eq!(rig.slot(owner, 1), Some(first));
 }
 
-/// An 8-bit sRGB target holds the clear as its byte decoded, and a float one as the `f16` clear:
-/// each rounded to `f16`, as the blur stores its levels.
+/// An 8-bit sRGB target holds the clear as its byte decoded, a float one as the `f16` clear, each
+/// rounded to `f16` as the blur stores its levels.
 #[test]
 fn the_clear_a_backdrop_shows_is_the_one_the_target_holds() {
     let byte = RgbaF32::from(RgbaF32::from(SrgbaU8::rgb(51, 115, 178)).to_f16());
@@ -238,10 +232,9 @@ fn the_clear_a_backdrop_shows_is_the_one_the_target_holds() {
 }
 
 /// `BackdropSlot` lies as the backdrop effect contract declares `PalantirBackdrop`, and
-/// `SpectrumCell` as it declares `PalantirSpectrumCell`, which storage bindings read unchecked: the
-/// slot's clear, a `vec3` the shader aligns to 16 bytes, starts at 16 after the lattice and the
-/// ceiling, and `reads` at 32 after the floor; each of a cell's three `vec3`s takes 16 bytes, 48 in
-/// all.
+/// `SpectrumCell` as it declares `PalantirSpectrumCell`, which storage bindings read unchecked:
+/// the slot's clear, a `vec3` aligned to 16 bytes, starts at 16 after the lattice and the
+/// ceiling, and `reads` at 32 after the floor; a cell's three `vec3`s take 16 bytes each, 48.
 #[test]
 fn the_backdrop_buffers_lie_as_the_shader_reads_them() {
     let contract = ShaderBody {
@@ -282,7 +275,7 @@ fn the_backdrop_buffers_lie_as_the_shader_reads_them() {
 
 /// Past its soft budget the pool evicts a result no frame read this display frame or the last,
 /// from any window, and lists it for that window's ledger; with none such it grows. Pages of 32²
-/// that double to 64, under a budget of one 32² page of `Rgba16Float`: window a's result takes the
+/// that double to 64, under a budget of one 32² `Rgba16Float` page: window a's result takes the
 /// first page whole. Two frames on, window b's evicts it and takes its texels, the page still 32
 /// wide. b's second backdrop the frame after finds only b's own result, read this frame, so the
 /// page doubles to 64 and both stay.
@@ -330,12 +323,12 @@ fn a_held_result_the_pool_evicted_shows_the_clear() {
     assert_eq!(rig.backdrops.evicted(a).collect::<Vec<_>>(), [key(0)]);
 }
 
-/// A result within half a page lands on a page, and one past it takes a scratch texture of its
-/// own on the ladder. Under the starting constants, pages of 1024: a 400 × 300 result takes page 0;
-/// a 1936 × 1088 one a scratch texture of `2048 × 1536`, as 1936 rounds to 2048 and 1088 to the
-/// midpoint 1536; once its backdrop goes, a 1900 × 1000 result, `2048 × 1024` on the ladder, reuses
-/// the idle texture within twice its area; and once that one goes, the texture frees at the decay
-/// an expiry window later.
+/// A result within half a page lands on a page, one past it takes a scratch texture on the
+/// ladder. Under the starting constants, pages of 1024: a 400 × 300 result takes page 0; a
+/// 1936 × 1088 one a scratch texture of `2048 × 1536` (1936 rounds to 2048, 1088 to the midpoint
+/// 1536); once its backdrop goes, a 1900 × 1000 result, `2048 × 1024` on the ladder, reuses the
+/// idle texture within twice its area; once that one goes, the texture frees at the decay an
+/// expiry window later.
 #[test]
 fn a_large_result_takes_a_scratch_texture_of_its_own() {
     let owner = RenderOwners::default().reserve();
@@ -384,10 +377,10 @@ fn a_large_result_takes_a_scratch_texture_of_its_own() {
 
 /// A frame with a result on a page and one in a scratch texture reads each through a group over
 /// its own texture: page 0's, and the scratch slot's, two groups apart. A 40² surface region at
-/// σ 2 on pages of 64 takes a slot of 48², past half a page. A backdrop that shows its clear reads
-/// none, through the stand-in's group. The large backdrop showing the clear and capturing again,
-/// three times over, takes its idle texture back each time under a new id, and its composite
-/// keeps the one group of that slot.
+/// σ 2 on pages of 64 takes a slot of 48², past half a page. A backdrop that shows its clear
+/// reads none, through the stand-in's group. The large backdrop showing the clear and capturing
+/// again, three times over, takes its idle texture back each time under a new id, and its
+/// composite keeps the one group of that slot.
 #[test]
 fn a_scratch_result_reads_through_a_group_of_its_own() {
     let owner = RenderOwners::default().reserve();
@@ -505,11 +498,11 @@ fn a_result_past_the_device_edge_shows_its_clear() {
     assert_eq!(rig.backdrops.blurs(), 0);
 }
 
-/// A drain leaves the result filed where an evicted one lay: `a`'s 32² result is evicted for `b`'s
-/// two display frames on, over a soft budget of nothing, and forgotten as a held frame forgets it;
-/// `c`'s result then takes `a`'s freed slot, the page doubling as `b` was drawn this frame. The
-/// eviction's tag names that slot, whose result is `c`'s now, so the drain keeps it and lists
-/// nothing.
+/// A drain leaves the result filed where an evicted one lay: `a`'s 32² result is evicted for
+/// `b`'s two display frames on, over a soft budget of nothing, and forgotten as a held frame
+/// forgets it; `c`'s result then takes `a`'s freed slot, the page doubling as `b` was drawn this
+/// frame. The eviction's tag names that slot, whose result is `c`'s now, so the drain keeps it
+/// and lists nothing.
 #[test]
 fn a_drain_keeps_the_result_filed_where_an_evicted_one_lay() {
     let mut owners = RenderOwners::default();

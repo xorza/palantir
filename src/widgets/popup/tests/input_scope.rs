@@ -20,8 +20,8 @@ use crate::widgets::popup::Popup;
 use crate::widgets::popup::tests::support::{ANCHOR, BODY_H, BODY_W, SURFACE, frame_body};
 use glam::Vec2;
 
-/// Pointer gestures outside the popup body must be absorbed by the barrier, not
-/// leak to a `Main` widget. `None` is the control: the burst reaches `Main` there.
+/// Pointer gestures outside the popup body must be absorbed by the barrier, not leak to a `Main`
+/// widget. `None` is the control: the burst reaches `Main` there.
 #[test]
 fn outside_pointer_gestures_do_not_leak_to_main() {
     for (mode, leaks) in [(Some(ClickOutside::Block), false), (None, true)] {
@@ -86,7 +86,8 @@ fn click_outside_blocks_main_without_signaling_with_block_mode() {
     );
 }
 
-/// The whole outside-press contract in one table; `signals` is `dismissed`, which only `Dismiss` reports.
+/// The whole outside-press contract in one table; `signals` is `dismissed`, which only `Dismiss`
+/// reports.
 #[test]
 fn each_click_outside_mode_decides_whether_main_sees_the_press() {
     for (mode, reaches_main, signals) in [
@@ -110,9 +111,9 @@ fn each_click_outside_mode_decides_whether_main_sees_the_press() {
     }
 }
 
-/// The key-scope claim is the other capture, and `None` drops it too:
-/// a host that can be clicked but not typed into is just as dead. The body holds a button, as a
-/// toast's Undo, whose own Space and Enter scope claims no layer.
+/// The key-scope claim is the other capture, and `None` drops it too: a host that can be clicked
+/// but not typed into is just as dead. The body holds a button, as a toast's Undo, whose own
+/// Space and Enter scope claims no layer.
 #[test]
 fn only_pass_through_leaves_the_keyboard_to_the_layers_below() {
     for (mode, main_reads_key) in [
@@ -160,10 +161,9 @@ fn only_pass_through_leaves_the_keyboard_to_the_layers_below() {
     }
 }
 
-/// A text field inside a popup must be typeable. The `KeyFilter::ALL` scope is
-/// recorded on `Layer::Popup`, the body's layer, and `Scopes::silences` cuts
-/// off only strictly lower layers; `>=`, or hoisting the scope above the body,
-/// breaks typing.
+/// A text field inside a popup must be typeable. The `KeyFilter::ALL` scope is recorded on
+/// `Layer::Popup`, the body's layer, and `Scopes::silences` cuts off only strictly lower layers;
+/// `>=`, or hoisting the scope above the body, breaks typing.
 #[test]
 fn text_edit_inside_a_popup_receives_typing() {
     use crate::widgets::text_edit::TextEdit;
@@ -194,12 +194,11 @@ fn text_edit_inside_a_popup_receives_typing() {
     );
 }
 
-/// Escape resolves to the innermost scope that claims it, so a focused field
-/// in a popup decides whether one press closes the popup or only blurs the
-/// field. Both directions are pinned since the failure is a swap.
+/// Escape resolves to the innermost scope that claims it, so a focused field in a popup decides
+/// whether one press closes the popup or only blurs the field. Both directions are pinned since
+/// the failure is a swap.
 #[test]
 fn a_field_decides_whether_escape_closes_the_popup_around_it() {
-    /// What one Escape did to the popup and the field.
     #[derive(Debug)]
     struct Escaped {
         dismissed: bool,

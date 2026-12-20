@@ -1,18 +1,13 @@
-// Palantir's material path, for a backdrop effect drawn as a `Material`'s box: what the effect
-// shows over what it reads, held within the material's luminance bounds, under the box's fill,
-// dithered where an 8-bit sRGB target stores it, over the whole box with the box's border laid
-// over it, as CSS's background and `backdrop-filter` cover the border box; over the rounded rect
-// a quad of the box would shade, turned as one. The backdrop's slot holds the bounds,
-// the fill and the border, faded by a paint animation.
+// Palantir's material path, for a backdrop effect drawn as a `Material`'s box: the effect's result
+// held within the luminance bounds, under the box's fill, dithered for an 8-bit sRGB target, with
+// the box's border over it, as CSS's `backdrop-filter` covers the border box.
 
-// Whether the target stores 8 bits a channel through the sRGB curve, which a material dithers its
-// smooth result for.
+// Whether the target stores 8 bits a channel through the sRGB curve, which a material dithers for.
 override PALANTIR_DITHER_SRGB8: bool = false;
 
-// The solid fill's tag (`FillKind`), the one that reads no gradient.
+// The solid fill's tag (`FillKind`), which reads no gradient.
 const PALANTIR_FILL_SOLID: u32 = /*{FILL_SOLID}*/;
 
-// The material's box at `local`, around `out`, what the effect shows there.
 fn palantir_material(v: PalantirVarying, local: vec2<f32>, input: EffectInput, out: EffectOutput) -> PalantirOut {
     let backdrop = palantir_backdrops[v.backdrop_idx];
     var c = out.color.rgb;
@@ -30,7 +25,7 @@ fn palantir_material(v: PalantirVarying, local: vec2<f32>, input: EffectInput, o
     if (lifted < backdrop.min_luminance) {
         c += vec3<f32>(backdrop.min_luminance - lifted);
     }
-    // A paint animation's fade scaled the opacity and the fill's alpha alike, so the fill's own
+    // A paint animation's fade scales the opacity and the fill's alpha alike, so the fill's own
     // share is its alpha over the opacity.
     let opacity = v.clock.y;
     var fill = backdrop.fill;
@@ -53,8 +48,8 @@ fn palantir_material(v: PalantirVarying, local: vec2<f32>, input: EffectInput, o
         let ign = fract(52.9829189 * fract(dot(floor(p), vec2<f32>(0.06711056, 0.00583715))));
         c = palantir_srgb_to_linear(max(palantir_linear_to_srgb(c) + (ign - 0.5) / 255.0, vec3<f32>(0.0)));
     }
-    // The box's shape under the slot's border, as a quad's `fs_template` shades it; premultiplied,
-    // so the clip scales the shade and leaves what is under as over composites it.
+    // The box's shape under the slot's border, as `fs_template` shades a quad; premultiplied, so
+    // the clip scales the shade and leaves what is under as over composites it.
     let shaded = palantir_template_fill(
         v.region,
         v.geo,

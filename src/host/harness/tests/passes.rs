@@ -7,7 +7,8 @@ use std::mem;
 
 #[test]
 fn warm_constructors_run_one_pass_and_cold_runs_two() {
-    // Rule 1. `cold` leaves `prev_stamp` unseeded so frame 1 adds the blackout warmup pass; `FrameProcessing` can't report it, so a wrong count would silently read the input-blind pass.
+    // Rule 1. `cold` leaves `prev_stamp` unseeded so frame 1 adds the blackout warmup pass;
+    // `FrameProcessing` can't report it, so a wrong count would silently read the input-blind pass.
     let mut passes = PassCounter::default();
 
     let mut warm = Harness::mono(SURFACE);
@@ -25,7 +26,6 @@ fn warm_constructors_run_one_pass_and_cold_runs_two() {
     });
     assert_eq!(passes.take(), 2, "a cold frame 1 records warmup + pass A");
 
-    // Frame 2 is single either way; warmup is frame 1 only.
     cold.frame(|ui| {
         passes.0 += 1;
         support::button(ui);
@@ -47,7 +47,8 @@ fn warm_constructors_run_one_pass_and_cold_runs_two() {
 
 #[test]
 fn frame_value_returns_pass_a_not_the_drained_second_pass() {
-    // Rules 4 and 5. A click double-records; pass B runs after `Input::clear_edges` and sees `clicked() == false`, so reading the last pass loses the edge.
+    // Rules 4 and 5. A click double-records; pass B runs after `Input::clear_edges` and sees
+    // `clicked() == false`, so reading the last pass loses the edge.
     let mut harness = Harness::mono(SURFACE);
     harness.prime(2, support::button);
     harness.click(INSIDE);

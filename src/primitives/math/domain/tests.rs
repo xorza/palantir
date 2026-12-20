@@ -5,10 +5,9 @@ use crate::primitives::math::domain::{self, EPS, is_approx_zero, is_invisible, s
 use crate::primitives::paint::color::RgbaF32;
 use glam::Vec2;
 
-/// **The NaN audit.** Every paint no-op predicate must answer `true` for a NaN,
-/// or it poisons a bbox, damage rect or shader lane. `is_approx_zero` and
-/// `TranslateScale::is_identity` are excluded: they gate fast paths, where
-/// `true` would route a NaN into the shortcut.
+/// **The NaN audit.** Every paint no-op predicate must answer `true` for a NaN, or it poisons a
+/// bbox, damage rect or shader lane. `is_approx_zero` and `TranslateScale::is_identity` are
+/// excluded: they gate fast paths, where `true` would route a NaN into the shortcut.
 #[test]
 fn every_paint_noop_predicate_treats_nan_as_invisible() {
     use crate::primitives::geometry::size::Size;
@@ -175,7 +174,8 @@ fn vec2_approx_eq_is_euclidean_and_inclusive() {
     }
 }
 
-/// A 20 px band on a 120 px track leaves 100 px of travel offset 10 px: 10 → 0.0, 60 → 0.5, 110 → 1.0.
+/// A 20 px band on a 120 px track leaves 100 px of travel offset 10 px: 10 → 0.0, 60 → 0.5,
+/// 110 → 1.0.
 #[test]
 fn band_fraction_offsets_by_half_the_band() {
     let cases: &[(f32, f32)] = &[
@@ -201,7 +201,8 @@ fn band_fraction_offsets_by_half_the_band() {
     assert_eq!(point, Vec2::splat(0.5), "{point}");
 }
 
-/// Every validating kind at its ends: accepted values come back bit for bit, refused ones panic with the rule.
+/// Every validating kind at its ends: accepted values come back bit for bit, refused ones panic
+/// with the rule.
 #[test]
 fn each_validating_kind_takes_its_domain_and_refuses_the_rest() {
     type Kind = (&'static str, fn(f32) -> bool, fn(f32) -> f32);
@@ -438,8 +439,8 @@ fn coercing_kinds_are_total() {
     }
 }
 
-/// The screen for caller-supplied shares: out-of-range clamps to the end
-/// overshot, and a value naming no share (NaN, infinities) takes the caller's neutral.
+/// The screen for caller-supplied shares: out-of-range clamps to the end overshot, and a value
+/// naming no share (NaN, infinities) takes the caller's neutral.
 #[test]
 fn fraction_or_clamps_in_range_and_falls_back_outside_the_finite() {
     let cases: &[(f32, f32, f32)] = &[

@@ -28,8 +28,7 @@ use crate::ui::Ui;
 use crate::window::screenshot::Screenshot;
 use crate::window::window_token::WindowToken;
 
-/// The longest real time a remote waits for the window by default: for an answer, a frame, or a
-/// settle.
+/// The longest real time a remote waits for the window by default.
 const WAIT: Duration = Duration::from_secs(30);
 
 /// How often a wait checks whether the window's thread is held, between the frames and answers
@@ -91,8 +90,8 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
     }
 
     /// Play `actions` in order as a person at the window would, in real time, settling after
-    /// each, as a [`HarnessSession`](crate::HarnessSession) plays them. Returns the frames the window
-    /// recorded meanwhile.
+    /// each, as a [`HarnessSession`](crate::HarnessSession) does. Returns the frames recorded
+    /// meanwhile.
     ///
     /// # Errors
     ///
@@ -120,9 +119,9 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
     }
 
     /// Run `f` between two frames of the window, with the app and the window's `Ui`, which holds
-    /// the last frame. No frame follows and no event counts, so a hidden window answers, and its
-    /// next settle ends as it would have. Returns what `f` returns. A read given up on never runs
-    /// later, unless it had begun. A panic in `f` is the window's, as for [`Self::query`].
+    /// the last frame. No frame follows and no event counts, so a hidden window answers. A read
+    /// given up on never runs later, unless it had begun. A panic in `f` is the window's, as for
+    /// [`Self::query`].
     ///
     /// # Errors
     ///
@@ -138,13 +137,11 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
         })
     }
 
-    /// Run `f` between two frames of the window with `&mut` the app and the window's `Ui`, which
-    /// holds the last frame; a frame that records follows, which the next [settle](Self::settle)
-    /// waits for, so a read after it sees what `f` changed; a hidden window runs that frame when
-    /// it shows, so a settle meanwhile ends with [`PlayError::Hidden`]. Returns what `f`
-    /// returns. A query given up on never runs later, unless it had begun. A panic in `f` is the
-    /// window's: it ends the process under `panic = "abort"`, as any panic on the window's thread
-    /// does.
+    /// Run `f` between two frames of the window with `&mut` the app and the window's `Ui`. A frame
+    /// that records follows, which the next [settle](Self::settle) waits for; a hidden window runs
+    /// it when it shows, so a settle meanwhile ends with [`PlayError::Hidden`]. A query given up
+    /// on never runs later, unless it had begun. A panic in `f` is the window's: it ends the
+    /// process under `panic = "abort"`, as any panic on the window's thread does.
     ///
     /// # Errors
     ///
@@ -163,8 +160,8 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
     }
 
     /// Lose the host's device between two frames of the window; the host opens a new one before
-    /// the window's next frame, which counts the loss as a sent event, so a settle after it waits
-    /// for that frame. Every window of the host loses the device and paints whole on the new one.
+    /// the window's next frame, which counts the loss as a sent event. Every window of the host
+    /// loses the device and paints whole on the new one.
     ///
     /// # Errors
     ///
@@ -194,8 +191,8 @@ impl<T: 'static> Remote<T> {
     }
 
     /// Give up every wait at once with [`PlayError::Blocked`] while `blocked` says something
-    /// outside the host holds the window's thread, as a native file dialog does until the person
-    /// answers it: no event and no frame runs then. Each wait asks it as it polls.
+    /// outside the host, such as a native file dialog, holds the window's thread: no event and no
+    /// frame runs then. Each wait asks it as it polls.
     #[must_use]
     pub fn with_blocked(mut self, blocked: impl Fn() -> bool + Send + 'static) -> Self {
         self.blocked = Some(Box::new(blocked));
@@ -270,8 +267,8 @@ impl<T: 'static> Remote<T> {
     }
 
     /// Count `counted` events about to go to the window as it is open now, before they are sent,
-    /// as a window that ran them already counts them in its summary. A window closed and opened
-    /// again under the token counts from its own start, so the count restarts at that opening's.
+    /// as a window that ran them already counts them in its summary. A window opened again counts
+    /// from its own start.
     fn count_sent(&mut self, counted: u64) {
         if let Some(last) = self.handle.last_frame(self.window)
             && self.opening != Some(last.opening)
@@ -298,8 +295,8 @@ impl<T: 'static> Remote<T> {
         play::frames_recorded(first, self.record_frame_idx())
     }
 
-    /// Wait for a frame `until` names. A busy app's wait for its next frame starts again at each,
-    /// as its work goes on.
+    /// Wait for a frame `until` names. A busy app's wait restarts at each frame, as its work goes
+    /// on.
     fn wait_frame(&self, until: Until) -> Result<(), PlayError> {
         let settled = until == Until::Settled;
         let start = Instant::now();
@@ -344,7 +341,6 @@ impl<T: 'static> Remote<T> {
     }
 }
 
-/// Which frame a remote waits for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Until {
     /// One that saw every event sent.

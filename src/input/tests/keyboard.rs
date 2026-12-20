@@ -62,10 +62,10 @@ fn keydown_pushes_onto_frame_keys_with_current_modifiers() {
     assert!(presses[1].repeat);
 }
 
-/// An app that declares **no scope at all** reads every chord: routing a chord to
-/// "the scope the reader speaks for" would silence `shortcut_pressed` for every consumer
-/// that never calls `input_scope`. A read outside every scope gets each press no scope
-/// claims, and with no scope none is claimed.
+/// An app that declares **no scope at all** reads every chord: routing a chord to "the scope the
+/// reader speaks for" would silence `shortcut_pressed` for every consumer that never calls
+/// `input_scope`. A read outside every scope gets each press no scope claims, and with no scope
+/// none is claimed.
 #[test]
 fn a_tree_with_no_scopes_still_reads_every_chord() {
     let mut h = Harness::mono(glam::UVec2::new(200, 200));
@@ -97,8 +97,7 @@ fn a_claim_silences_the_layers_strictly_below_it() {
         };
         let main_reads = usize::from(!claims);
         let mut h = Harness::mono(glam::UVec2::new(200, 200));
-        // The scope is declared during the first record; its path resolves from the
-        // cascade at the start of the next.
+        // The scope is declared during the first record; its path resolves at the next.
         h.frame(scene);
         press_escape(&mut h);
         let seen = sample_layers(&mut h, Stream::Keyboard, scene).layers;
@@ -138,7 +137,7 @@ fn a_nested_overlays_scope_silences_its_opener() {
 }
 
 /// The raw key stream holds a press with nothing focused only for a reader that watches
-/// `KeyboardWake::KEY`, which reading with it does; a read with no wake gets none.
+/// `KeyboardWake::KEY`; a read with no wake gets none.
 #[test]
 fn reading_the_key_stream_with_a_key_wake_keeps_unfocused_presses() {
     for (wake, want) in [(KeyboardWake::KEY, 1), (KeyboardWake::NONE, 0)] {
@@ -150,7 +149,6 @@ fn reading_the_key_stream_with_a_key_wake_keeps_unfocused_presses() {
     }
 }
 
-/// A scope that stops being recorded stops owning input, with no release call.
 #[test]
 fn a_scope_that_stops_recording_reopens_the_stream() {
     let mut h = Harness::mono(glam::UVec2::new(200, 200));
@@ -169,9 +167,9 @@ fn a_scope_that_stops_recording_reopens_the_stream() {
     );
 }
 
-/// A layer's fallback grant is its **outermost** scope, not its last-recorded one:
-/// scopes record in pre-order, so granting the nested one would hand an app root's
-/// accelerators to a text field inside it and kill them mid-edit.
+/// A layer's fallback grant is its **outermost** scope, not its last-recorded one: scopes record
+/// in pre-order, so granting the nested one would hand an app root's accelerators to a text
+/// field inside it and kill them mid-edit.
 #[test]
 fn the_layer_fallback_grant_is_the_outermost_scope() {
     let mut h = Harness::mono(glam::UVec2::new(200, 200));
@@ -206,7 +204,6 @@ fn the_layer_fallback_grant_is_the_outermost_scope() {
     press_escape(&mut h);
     let [at_root, at_inner] = h.frame_value(nested);
 
-    // A key and its chord route alike.
     assert_eq!(
         at_root, [true; 2],
         "the outermost scope owns the layer's fallback grant"
@@ -217,11 +214,10 @@ fn the_layer_fallback_grant_is_the_outermost_scope() {
     );
 }
 
-/// One overlay closing must not unblock a layer another still holds, and the
-/// survivor must keep *reading*. Both orders run, since only one catches a scan
-/// reading the stale cascade raw: closing `first` leaves the grant on `second`,
-/// which passes by luck; closing `second` leaves the grant on the gone scope and
-/// `first` reads nothing.
+/// One overlay closing must not unblock a layer another still holds, and the survivor must keep
+/// *reading*. Both orders run, since only one catches a scan reading the stale cascade raw:
+/// closing `first` leaves the grant on `second`, which passes by luck; closing `second` leaves
+/// the grant on the gone scope and `first` reads nothing.
 #[test]
 fn closing_one_of_two_scopes_on_a_layer_leaves_it_blocked() {
     for closed in ["first", "second"] {
@@ -264,12 +260,11 @@ fn closing_one_of_two_scopes_on_a_layer_leaves_it_blocked() {
     }
 }
 
-/// A `withdraw_input_scope` takes effect at the next resolution, like a focus move:
-/// reads after it in the same pass get the answer reads before it got. Nested
-/// scopes `root` around `inner`, with a read at `root` and two inside `inner`
-/// either side of the release. With no focus anchor the grant falls to `root`; with
-/// focus inside `inner` it is `inner`. After the release `inner` is withdrawn,
-/// `root` holds the grant and every read lands.
+/// A `withdraw_input_scope` takes effect at the next resolution, like a focus move: reads after
+/// it in the same pass get the answer reads before it got. Nested scopes `root` around `inner`,
+/// with a read at `root` and two inside `inner` either side of the release. With no focus anchor
+/// the grant falls to `root`; with focus inside `inner` it is `inner`. After the release `inner`
+/// is withdrawn, `root` holds the grant and every read lands.
 #[test]
 fn a_close_takes_effect_at_the_next_resolution() {
     #[derive(Debug, Default)]
@@ -308,7 +303,6 @@ fn a_close_takes_effect_at_the_next_resolution() {
     };
     for focus_inside in [false, true] {
         let mut h = Harness::mono(glam::UVec2::new(200, 200));
-        // `closes` is false on the setup frame: a close outlives its frame.
         h.frame(|ui| {
             nested(ui, focus_inside, false);
         });
@@ -334,8 +328,8 @@ fn a_close_takes_effect_at_the_next_resolution() {
     }
 }
 
-/// A steady frame keeps last frame's routing; a focus move, a new scope or a
-/// withdrawal each resolve again once, a frame that only moves rects does not.
+/// A steady frame keeps last frame's routing; a focus move, a new scope or a withdrawal each
+/// resolve again once, a frame that only moves rects does not.
 #[test]
 fn scopes_resolve_again_only_when_their_inputs_change() {
     let scene = |ui: &mut Ui, extra: bool, width: f32, closes: bool| {
@@ -388,15 +382,14 @@ fn scopes_resolve_again_only_when_their_inputs_change() {
     step(&mut h, "the withdrawal resolved", 1, true, false);
 }
 
-/// Feed an Escape the keyboard wake-gate will deliver, focused on the fixture's
-/// `editor` block: the gate drops an unsubscribed chord with nothing focused and
-/// `settle` evicts focus on unrecorded widgets.
+/// Feed an Escape the keyboard wake-gate will deliver, focused on the fixture's `editor` block:
+/// the gate drops an unsubscribed chord with nothing focused and `settle` evicts focus on
+/// unrecorded widgets.
 fn press_escape(h: &mut Harness) {
     h.ui_mut().set_focus(WidgetId::from_hash("editor"));
     h.key(Key::Escape);
 }
 
-/// An overlay on `Layer::Popup` claiming its layer with an all-taking scope; `body` records inside.
 fn popup_claim(ui: &mut Ui, id: &'static str, body: impl FnOnce(&mut Ui)) {
     ui.layer(Layer::Popup).show(|ui| {
         claiming(
@@ -412,7 +405,6 @@ fn popup_with_claim(ui: &mut Ui) {
     popup_claim(ui, "overlay", |_| {});
 }
 
-/// Reads one key at the root of the first record pass.
 #[derive(Debug)]
 struct RootReads {
     overlay: bool,
@@ -429,7 +421,7 @@ impl App for RootReads {
     }
 }
 
-/// A key read at a record's root sees a press with no scope in the way, and an overlay's claim
+/// A key read at a record's root sees a press with no scope in the way; an overlay's claim
 /// silences it.
 #[test]
 fn a_key_read_at_the_records_root_yields_to_an_overlays_claim() {
@@ -450,7 +442,6 @@ fn a_key_read_at_the_records_root_yields_to_an_overlays_claim() {
     }
 }
 
-/// A widget's own scope on `Layer::Popup`, taking the keys a button acts on and claiming nothing.
 fn popup_with_widget_scope(ui: &mut Ui) {
     ui.layer(Layer::Popup).show(|ui| {
         Panel::vstack()
@@ -559,8 +550,8 @@ fn set_focus_bypasses_policy() {
 
 #[test]
 fn invisible_or_disabled_focusable_refuses_focus() {
-    // Cascade combines `disabled` or `invisible`; pin both axes so a split cannot
-    // keep one alive.
+    // `disabled` or `invisible` combine in the cascade; pin both axes so a split cannot keep one
+    // alive.
 
     #[derive(Debug)]
     enum Mode {
@@ -590,7 +581,6 @@ fn invisible_or_disabled_focusable_refuses_focus() {
         h.click(glam::Vec2::new(50.0, 20.0));
         assert_eq!(h.ui().focus(), *expected, "case {label}");
 
-        // A holder that turns hidden or disabled drops focus, so keys stop routing to it.
         let mut h = Harness::mono(BUTTON_SURFACE);
         h.frame(|ui| record(ui, &Mode::Shown));
         h.click(glam::Vec2::new(50.0, 20.0));

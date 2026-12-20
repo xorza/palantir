@@ -1,8 +1,7 @@
-//! Observability for the gradient row table, built on [`BenchOnly`]. A row id
-//! does not say how [`RowTable::register`] reached it (index hit,
-//! free-row bake, eviction bake, doubling, magenta fallback), which cost very
-//! differently. Counters accumulate rather than reset, as the table is shared
-//! across windows with no single pass to scope a reset to.
+//! Observability for the gradient row table, built on [`BenchOnly`]. A row id does not say how
+//! [`RowTable::register`] reached it (index hit, free-row bake, eviction bake, doubling, magenta
+//! fallback), which cost very differently. Counters accumulate rather than reset, as the table is
+//! shared across windows with no single pass to scope a reset to.
 //!
 //! [`BenchOnly`]: crate::common::counters::BenchOnly
 //! [`RowTable::register`]:
@@ -15,7 +14,6 @@ counter_snapshot! {
 
     pub(super) struct RowTableCounters;
 
-    /// One reading; subtract two for a span's activity.
     pub(super) struct RowTableCounts;
 
     /// `register` calls, however they resolved.

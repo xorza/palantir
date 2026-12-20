@@ -91,9 +91,8 @@ pub(crate) struct MeasureCache {
     cur: MeasureSnapshot,
     hug_offsets: Vec<u32>,
     text_bounds: Vec<Span>,
-    /// Snapshot-map rebuilds so far, letting a test prove the reuse gate in
-    /// [`Self::end_frame`] fires and busts. Accumulates, so readers take a
-    /// delta, as with [`CascadeCounters`](crate::cascade::counters::CascadeCounters).
+    /// Snapshot-map rebuilds so far, so a test can prove the reuse gate in [`Self::end_frame`]
+    /// fires and busts. Accumulates; readers take a delta.
     pub(crate) snapshot_rebuilds: BenchOnly<u32>,
 }
 
@@ -103,14 +102,12 @@ impl MeasureCache {
     }
 
     /// Whether last frame's capture holds a node for each of `nodes`, the forest's: a capture
-    /// that a font load or no frame emptied holds none. The roots' keys, which the engine keeps
-    /// with each run, say the rest.
+    /// that a font load or no frame emptied holds none.
     pub(super) fn holds_nodes(&self, nodes: usize) -> bool {
         self.prev.nodes.measure.len() == nodes
     }
 
-    /// Last frame's arrange of a subtree of `len` nodes whose capture starts
-    /// at `base`.
+    /// Last frame's arrange of a subtree of `len` nodes whose capture starts at `base`.
     pub(super) fn arranged(&self, base: usize, len: usize) -> ArrangedRows<'_> {
         let nodes = base..base + len;
         ArrangedRows {
@@ -332,9 +329,8 @@ impl MeasureCache {
         mem::swap(&mut self.prev, &mut self.cur);
     }
 
-    /// Force a cold start: both buffers forget everything. The other
-    /// invalidations ask whether inputs moved, which a font load does not
-    /// change (see `TextSystem::sync_fonts`).
+    /// Force a cold start: both buffers forget everything. A font load changes none of the
+    /// inputs the other invalidations check (see `TextSystem::sync_fonts`).
     pub(super) fn forget_all(&mut self) {
         self.prev.forget_all();
         self.cur.forget_all();

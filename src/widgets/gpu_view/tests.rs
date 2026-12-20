@@ -21,7 +21,8 @@ use crate::widgets::panel::Panel;
 use glam::{UVec2, Vec2};
 use std::num::NonZeroU32;
 
-/// The renderer an application keeps and lends back each frame, one handle since a fresh one is a fresh view with its own target (see `GpuViews::record`).
+/// The renderer an application keeps and lends back each frame, one handle since a fresh one is a
+/// fresh view with its own target (see `GpuViews::record`).
 fn scene() -> Rc<RefCell<NoopPaint>> {
     Rc::new(RefCell::new(NoopPaint))
 }
@@ -61,7 +62,8 @@ fn records_one_gpu_view_shape_at_committed_size() {
     assert_eq!((r.size.w, r.size.h), (150.0, 90.0));
 }
 
-/// `repaint(false)` keeps the epoch the view last painted at so the backend skips it; the default re-stamps it every frame. The first frame paints either way (new target).
+/// `repaint(false)` keeps the epoch the view last painted at so the backend skips it; the default
+/// re-stamps it every frame. The first frame paints either way (new target).
 #[test]
 fn repaint_false_holds_the_epoch_of_the_last_paint() {
     let paint = scene();
@@ -131,7 +133,10 @@ fn an_attach_moves_the_view_ceiling_in_the_next_build() {
     assert_eq!(target_size(&mut frontend), UVec2::splat(50));
 }
 
-/// Retention keys on what the frame recorded, painting on what it damaged: a view culled from a partial repaint keeps its target and `GpuPaint::init` doesn't re-run. One recorded frame composed twice (a `Full` plan draws it, a distant `Partial` doesn't) must give the same live roster, which the backend reads off the window's views.
+/// Retention keys on what the frame recorded, painting on what it damaged: a view culled from a
+/// partial repaint keeps its target and `GpuPaint::init` doesn't re-run. One recorded frame
+/// composed twice (a `Full` plan draws it, a distant `Partial` doesn't) must give the same live
+/// roster, which the backend reads off the window's views.
 #[test]
 fn the_live_roster_lists_a_view_the_damage_plan_culls() {
     let mut h = Harness::mono(UVec2::new(200, 200));
@@ -184,7 +189,8 @@ fn the_live_roster_lists_a_view_the_damage_plan_culls() {
     );
 }
 
-/// Senses nothing by default; a caller can opt in via `Configure::sense` and read clicks off the `Response`.
+/// Senses nothing by default; a caller can opt in via `Configure::sense` and read clicks off the
+/// `Response`.
 #[test]
 fn senses_click_when_opted_in() {
     let id = WidgetId::from_hash("gpu_view_hitbox");

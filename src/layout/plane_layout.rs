@@ -10,9 +10,9 @@ use crate::scene::tree::Tree;
 use crate::text::shaped_text::ShapedText;
 use std::hash::Hasher as _;
 
-/// Per-layer layout output: the SoA columns, indexed by `NodeId.0`, the encoder and hit-index read
-/// after the layout pass. Intermediate scratch (desired sizes, grid track state) lives on
-/// `LayoutScratch`. Capacity is reused across frames via `resize_for`.
+/// Per-layer layout output: the SoA columns, indexed by `NodeId.0`, that the encoder and hit index
+/// read after layout. Intermediate scratch lives on `LayoutScratch`; capacity is reused across
+/// frames via `resize_for`.
 #[derive(Debug, Default)]
 pub(crate) struct PlaneLayout {
     pub(crate) rect: Vec<Rect>,
@@ -29,8 +29,7 @@ pub(crate) struct PlaneLayout {
 }
 
 impl PlaneLayout {
-    /// Destructured so a column added to `PlaneLayout` cannot be left un-resized: the per-node columns
-    /// are indexed by `NodeId` with no bounds story of their own.
+    /// Destructured so a column added to `PlaneLayout` cannot be left un-resized.
     pub(super) fn resize_for(&mut self, tree: &Tree) {
         let n = tree.records.len();
         let Self {

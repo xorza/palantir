@@ -44,7 +44,6 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
     })
 }
 
-/// Whether the struct carries `#[repr(C)]`, alone or beside an alignment.
 fn is_repr_c(input: &DeriveInput) -> syn::Result<bool> {
     let mut repr_c = false;
     for attr in input
@@ -57,9 +56,8 @@ fn is_repr_c(input: &DeriveInput) -> syn::Result<bool> {
                 if meta.path.is_ident("C") {
                     repr_c = true;
                 } else if meta.input.peek(Paren) {
-                    // `align(N)` and `packed(N)` carry an argument this check does not read. The
-                    // group alone: a `TokenStream` parsed off the list takes the rest of it, a
-                    // `C` after the argument included.
+                    // `align(N)` and `packed(N)` carry an argument this check does not read. Take the
+                    // group alone: a `TokenStream` parsed off the list takes the rest of it.
                     let argument;
                     syn::parenthesized!(argument in meta.input);
                     let _skipped: TokenStream2 = argument.parse()?;
@@ -76,7 +74,6 @@ mod tests {
     use crate::effect_params::expand;
     use syn::{DeriveInput, parse_quote};
 
-    /// `repr(C)` is found wherever it stands in the list, and a struct without it is refused.
     #[test]
     fn repr_c_is_read_beside_an_alignment_in_either_order() {
         let needs_repr_c = "EffectParams needs `#[repr(C)]`, so its field offsets are the ones \
@@ -124,7 +121,6 @@ mod tests {
         }
     }
 
-    /// The shape is named before the layout: a tuple struct is not told to add `repr(C)` first.
     #[test]
     fn a_struct_without_named_fields_is_refused_for_its_shape() {
         let shape = "EffectParams can only be derived on structs with named fields";

@@ -14,8 +14,8 @@ use crate::theme::Theme;
 #[derive(Debug, Default)]
 pub(crate) struct ThemeTransition {
     run: Option<ThemeRun>,
-    /// A finished run's buffers, its blend and the start a third theme gave it, which later runs
-    /// write into, so only a window's first runs allocate, also when the app holds its themes.
+    /// A finished run's buffers, which later runs write into, so only a window's first runs
+    /// allocate, also when the app holds its themes.
     spares: [Option<Rc<Theme>>; 2],
     /// A finished run's shared ends, which the next run writes into.
     spare_ends: Option<Box<SharedEnds>>,
@@ -127,7 +127,7 @@ impl ThemeTransition {
         }
     }
 
-    /// End a run where it heads. Returns whether one ran.
+    /// End a run where it heads; returns whether one ran.
     pub(crate) fn snap(&mut self) -> bool {
         match self.run.take() {
             Some(run) => {
@@ -141,9 +141,8 @@ impl ThemeTransition {
     }
 
     /// Move a run `dt` seconds on toward `target`, the theme the window shows at rest. Returns
-    /// whether the shown theme changed: a new blend, or the run's end, where the window shows
-    /// `target`. A spring's swing past an end shows the end: a theme past one could hold a
-    /// negative length, which a widget refuses.
+    /// whether the shown theme changed. A spring's swing past an end shows the end, as a theme
+    /// past one could hold a negative length, which a widget refuses.
     pub(crate) fn advance(&mut self, dt: f32, target: &Rc<Theme>) -> bool {
         let Some(run) = &mut self.run else {
             return false;
@@ -186,7 +185,6 @@ impl ThemeTransition {
     }
 }
 
-/// A spare buffer, if one is kept.
 fn take_spare(spares: &mut [Option<Rc<Theme>>; 2]) -> Option<Rc<Theme>> {
     spares.iter_mut().find_map(Option::take)
 }

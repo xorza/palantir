@@ -28,8 +28,8 @@ fn a_trace_records_a_position_and_a_departure_clears_one() {
     );
 }
 
-/// The pointer sits at physical (300, 120). At scale 2 the recorder
-/// holds (150, 60); after a move to 2.5 it must hold (120, 48).
+/// The pointer sits at physical (300, 120). At scale 2 the recorder holds (150, 60); after a move
+/// to 2.5 it must hold (120, 48).
 #[test]
 fn a_scale_move_restates_the_position_once() {
     let mut held = anchor(2.0).unwrap();
@@ -113,10 +113,10 @@ fn a_frame_of_another_window_is_followed_and_a_follow_leads_none() {
     }
 }
 
-/// How many frames each window runs from `nexts` until all are idle, as `WinitRuntime::draw`
-/// runs them: in order, each frame asking for none of its own, and one that leads making the
-/// others follow it. A window `ran_app` says no for runs paint-only frames, a blinking caret's.
-/// Bounded, so a policy that ping-pongs fails rather than hangs.
+/// How many frames each window runs from `nexts` until all are idle, as `WinitRuntime::draw` runs
+/// them: in order, each frame asking for none of its own, and one that leads making the others
+/// follow it. A window `ran_app` says no for runs paint-only frames. Bounded, so a policy that
+/// ping-pongs fails rather than hangs.
 fn frames_until_idle(mut nexts: Vec<FramePresent>, ran_app: &[bool], now: Instant) -> Vec<u32> {
     let mut frames = vec![0; nexts.len()];
     for _ in 0..16 {
@@ -137,10 +137,10 @@ fn frames_until_idle(mut nexts: Vec<FramePresent>, ran_app: &[bool], now: Instan
     panic!("the windows never settled: {frames:?}");
 }
 
-/// A frame of one window costs each other window one frame, and nothing more: input to one of
-/// two or three windows; input to both, where the first runs again for the second's frame; and a
-/// change every window follows, as `follow_all` sets, which leads none. A paint-only frame, a
-/// caret's blink, costs the others none.
+/// A frame of one window costs each other window one frame, and nothing more: input to one of two
+/// or three windows; input to both, where the first runs again for the second's frame; and a
+/// change every window follows, as `follow_all` sets, which leads none. A paint-only frame costs
+/// the others none.
 #[test]
 fn windows_settle_after_one_follow_each() {
     let now = Instant::now();
@@ -180,7 +180,8 @@ fn windows_settle_after_one_follow_each() {
     }
 }
 
-/// The IME caret goes to the platform in physical px: every component times the scale (10, 20, 2, 16 at 1.5 → 15, 30, 3, 24).
+/// The IME caret goes to the platform in physical px: every component times the scale (10, 20, 2,
+/// 16 at 1.5 → 15, 30, 3, 24).
 #[test]
 fn the_ime_caret_scales_to_physical_px() {
     use crate::host::winit::window::physical_rect;
@@ -195,8 +196,8 @@ fn the_ime_caret_scales_to_physical_px() {
 /// Hidden by occlusion at 0 s and shown at 3 s, the clock skips 3 s. A minimize during an
 /// occlusion keeps the window hidden past the un-occlude, so the span ends only when both clear
 /// (at 10 s, after 4 s). A frame run while hidden at 12 s restarts the span, so showing at 14 s
-/// skips 2 s, not 4 s; a second occlusion report does not move the start. Each span's end
-/// marks the next frame as shown again, once.
+/// skips 2 s, not 4 s; a second occlusion report does not move the start. Each span's end marks
+/// the next frame as shown again, once.
 #[test]
 fn a_hidden_span_ends_when_every_reason_clears() {
     use crate::host::winit::window::visibility::Visibility;
@@ -233,9 +234,9 @@ fn a_hidden_span_ends_when_every_reason_clears() {
     assert!(!v.is_hidden(), "a restart while shown hides nothing");
 }
 
-/// Each level reaches the platform only on a change: the IME turns on with its first area,
-/// moves with a new one, stays for a repeat, and turns off once; the decorations' scheme moves
-/// only away from the one the window opened in.
+/// Each level reaches the platform only on a change: the IME turns on with its first area, moves
+/// with a new one, stays for a repeat, and turns off once; the decorations' scheme moves only away
+/// from the one the window opened in.
 #[test]
 fn applied_levels_report_only_changes() {
     use crate::host::winit::window::applied_levels::{AppliedLevels, ImeChange};

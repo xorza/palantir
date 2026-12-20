@@ -1,6 +1,6 @@
 //! Per-frame render schedule: the ordered GPU steps painting the runs of a `RenderBuffer`.
-//! Production and tests share this step stream via [`Schedule::for_each_step`], so asserted order
-//! can't drift from issued order.
+//! Production and tests share [`Schedule::for_each_step`], so asserted order can't drift from
+//! issued order.
 
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
@@ -13,29 +13,24 @@ use std::fmt;
 /// What a main pass does with the color target's pixels before it paints.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ColorLoad {
-    /// Clear to the frame's clear color: the first pass of a whole frame.
+    /// The first pass of a whole frame.
     Clear,
-    /// Keep them: a partial frame, or a pass after a break.
+    /// A partial frame, or a pass after a break.
     Load,
 }
 
-/// One step of the schedule: what to do, not how.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RenderStep {
-    /// Pre-clear quad inside the damage scissor so AA fringes don't compound across
-    /// frames. Only when `damage_scissor` is `Some` and the pass loads what the frame
-    /// before left.
+    /// Pre-clear quad inside the damage scissor so AA fringes don't compound across frames.
+    /// Only when `damage_scissor` is `Some` and the pass loads.
     PreClear,
     SetScissor(URect),
-    /// Draw a run's rows, as its lane draws them: quads split where the pipeline changes; text
-    /// and icons one draw per stretch of unturned or turned rasters; a mesh one `draw_indexed` a
-    /// row; images one `draw` per stretch of one form and texture; curves one instanced
-    /// `draw_indexed`; effects one draw per stretch of one key.
+    /// Draw a run's rows, as its lane draws them.
     Draw(DrawRun),
 }
 
-/// The runs one pass of the main pass paints, `runs[from..barrier]`: a main pass breaks at a
-/// capturing backdrop's barrier to copy what the runs before it painted, and resumes there.
+/// The runs one pass of the main pass paints, `runs[from..barrier]`; a capturing backdrop's
+/// barrier breaks the main pass to copy what was painted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RunSpan {
     pub(crate) from: u32,
@@ -43,21 +38,17 @@ pub(crate) struct RunSpan {
     pub(crate) barrier: Option<u32>,
 }
 
-/// One walk of a frame's schedule: what [`Self::for_each_step`] reads.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Schedule<'a> {
     pub(crate) buffer: &'a RenderBuffer,
-    /// The damage rect this walk repaints; `None` on a full repaint.
     pub(crate) damage_scissor: Option<URect>,
     pub(crate) runs: RunSpan,
-    /// What the pass does with the target before it paints: one that clears needs no
-    /// [`RenderStep::PreClear`].
+    /// A pass that clears needs no [`RenderStep::PreClear`].
     pub(crate) load: ColorLoad,
 }
 
 impl Schedule<'_> {
-    /// Walk `buffer.runs[from..barrier]` in order and emit one [`RenderStep`] at a time via
-    /// `emit`.
+    /// Walks `buffer.runs[from..barrier]` in order, emitting each [`RenderStep`] via `emit`.
     ///
     /// Ordering invariants:
     ///
@@ -74,8 +65,8 @@ impl Schedule<'_> {
     /// [`PreClear`]: RenderStep::PreClear
     pub(crate) fn for_each_step(
         self,
-        // `&mut dyn`: [`PassState`] holds the callback for the whole walk, so a generic
-        // would be erased there anyway.
+        // `&mut dyn`: `PassState` holds the callback for the whole walk, so a generic is erased
+        // anyway.
         emit: &mut dyn FnMut(RenderStep),
     ) {
         let runs = &self.buffer.runs;
@@ -89,9 +80,8 @@ impl Schedule<'_> {
             emit,
             cur_scissor: None,
         };
-        // Only the walk that starts at the first run clears: one resuming after a barrier paints
-        // over what the walk before it left, and a pass that clears its target has nothing to
-        // clear again.
+        // Only a walk from the first run clears; one after a barrier paints over the walk before
+        // it, and a pass that clears has nothing to clear again.
         if let Some(damage) = self.damage_scissor {
             state.scissor(damage);
             if from == 0 && self.load == ColorLoad::Load {
@@ -131,10 +121,9 @@ impl Schedule<'_> {
     }
 }
 
-/// The render-pass state one walk has set, and the single point steps are emitted from. A
-/// request for the scissor in force emits nothing, since wgpu records every scissor set as a real
-/// command. Sound only because `SetScissor` is the only step touching it; tracked per walk (one
-/// pass runs a walk per damage rect).
+/// The render-pass state one walk has set, and the single point steps are emitted from. A request
+/// for the scissor in force emits nothing, as wgpu records every set as a real command. Sound only
+/// because `SetScissor` is the only step touching it; tracked per walk.
 struct PassState<'a> {
     emit: &'a mut dyn FnMut(RenderStep),
     cur_scissor: Option<URect>,
@@ -177,7 +166,6 @@ pub(crate) mod internals {
     }
 
     impl RunSpan {
-        /// Every run: a main pass no backdrop breaks.
         pub(crate) const ALL: Self = Self {
             from: 0,
             barrier: None,
@@ -185,8 +173,6 @@ pub(crate) mod internals {
     }
 
     impl WalkCounts {
-        /// What a walk of `buffer`'s `runs` under `damage` emits, as one pass of a main pass
-        /// broken at a backdrop's barrier walks them.
         pub(crate) fn of(buffer: &RenderBuffer, damage: Option<URect>, runs: RunSpan) -> Self {
             let mut counts = Self::default();
             let schedule = Schedule {

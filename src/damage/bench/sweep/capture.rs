@@ -1,5 +1,5 @@
-//! What a screen damages when a person uses it: a scripted session, each frame's raw rects kept, the
-//! frequent ones run as scenarios, so a mean regret weighs what happens by how often it happens.
+//! What a screen damages when a person uses it: a scripted session, each frame's raw rects kept,
+//! the frequent ones run as scenarios, so a mean regret weighs what happens by how often.
 
 use crate::bench::scene::{BENCH_DPR, BENCH_SURFACE, Scene};
 use crate::damage::bench::sweep::scenario::{Scenario, Scope};
@@ -20,9 +20,7 @@ const KEPT_MAX: usize = 16;
 #[derive(Debug)]
 pub(super) struct Captured {
     pub(super) scenarios: Vec<Scenario>,
-    /// Painted frames of the session.
     pub(super) frame_count: u32,
-    /// Distinct rect lists among them.
     pub(super) distinct_count: usize,
     /// Painted frames [`Self::scenarios`] stand for.
     pub(super) kept_frame_count: u32,

@@ -9,8 +9,8 @@ use crate::widgets::dock::split_side::SplitSide;
 use crate::widgets::dock::tab_group::TabGroupId;
 use crate::widgets::splitter::split_size::SplitSize;
 
-/// One pane's last-frame geometry for drop classification; a struct because `pane` and `strip` are both
-/// `Rect`, so transposed arguments would type-check. Panes hold still during a tab drag.
+/// One pane's last-frame geometry for drop classification; a struct because `pane` and `strip`
+/// are both `Rect`, so transposed arguments would type-check. Panes hold still during a drag.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct PaneGeometry {
     pub(super) group: TabGroupId,
@@ -54,8 +54,8 @@ impl DropTarget {
 }
 
 impl PaneGeometry {
-    /// Classifies pointer `p` (known to be over this pane): strip band inserts, inner box joins, outer band
-    /// splits toward the nearest offered edge; at the nesting cap or without an offered edge it joins.
+    /// Classifies pointer `p` (known to be over this pane): strip band inserts, inner box joins,
+    /// outer band splits toward the nearest offered edge; at the nesting cap or without one it joins.
     pub(super) fn classify(&self, p: Vec2) -> DropTarget {
         let Self {
             group,
@@ -88,7 +88,8 @@ impl PaneGeometry {
             return join;
         }
 
-        // Outer band: nearest offered edge by normalized distance, so a wide pane does not bias top/bottom.
+        // Outer band: nearest offered edge by normalized distance, so a wide pane does not bias
+        // top/bottom.
         let w = content.size.w.max(1.0);
         let h = content.size.h.max(1.0);
         let edges = [

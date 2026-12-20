@@ -3,7 +3,9 @@ use crate::primitives::layout::offer;
 
 #[test]
 fn mono_measure_cases() {
-    // Mono lays every `char` out `font_size * 0.5` wide on a `line_height` band, so expected sizes are arithmetic; heights pin the wrap. A block rounds up to whole pixels on both axes, as the cosmic twin's does. No empty case; see `an_empty_run_is_answered_at_the_boundary_and_shapes_nothing`.
+    // Mono lays every `char` out `font_size * 0.5` wide on a `line_height` band, so expected sizes
+    // are arithmetic; heights pin the wrap. A block rounds up to whole pixels on both axes, as the
+    // cosmic twin's does. No empty case; see `an_empty_run_is_answered_at_the_boundary_and_shapes_nothing`.
     let base = shape(16.0);
     let tall = base.leading(24.0);
     // 19.2 snaps to 19.203125 on the 1/64 grid.
@@ -77,14 +79,17 @@ fn mono_measure_cases() {
     }
 }
 
-/// The mono root reports what only an unbounded shape has, as the cosmic root does: one visual line and a UAX #14 wrap floor. `single_line` gates `TextSystem::measure`'s fitting-truncate skip; losing it would reshape every fitting label.
+/// The mono root reports what only an unbounded shape has, as the cosmic root does: one visual
+/// line and a UAX #14 wrap floor. `single_line` gates `TextSystem::measure`'s fitting-truncate
+/// skip; losing it would reshape every fitting label.
 #[test]
 fn the_mono_root_reports_one_line_and_a_segment_floor() {
     let params = shape(16.0);
     let root = mono_root("hello world", params);
     assert!(root.single_line, "an unbounded mono run is one line");
     assert_eq!(root.extent.size, Size::new(88.0, 16.0), "11 bytes × 8 px");
-    // "hello " and "world" are the two unbreakable segments; the space hangs off the first, so both measure five 8 px cells.
+    // "hello " and "world" are the two unbreakable segments; the space hangs off the first, so
+    // both measure five 8 px cells.
     assert_eq!(root.wrap_floor(), 40.0);
 
     assert_eq!(mono_root("abcdefg ", params).wrap_floor(), 56.0);
@@ -93,7 +98,9 @@ fn the_mono_root_reports_one_line_and_a_segment_floor() {
 
 #[test]
 fn bundled_faces_resolve_and_their_metrics_differ() {
-    // Each `FontFamily` / `FontWeight` pair must reach its intended face, asserted on the resolved family and advances, not the cache key (which can discriminate while every request falls back to one face).
+    // Each `FontFamily` / `FontWeight` pair must reach its intended face, asserted on the resolved
+    // family and advances, not the cache key (which can discriminate while every request falls
+    // back to one face).
     let mut c = CosmicMeasure::default();
 
     assert_eq!(
@@ -119,7 +126,8 @@ fn bundled_faces_resolve_and_their_metrics_differ() {
     let mono = width(&mut c, FontFamily::MONO, FontWeight::REGULAR);
     let mono_bold = width(&mut c, FontFamily::MONO, FontWeight::BOLD);
 
-    // Widths round up to whole pixels. JetBrains Mono's cell is 600/1000 em, 9.6 px at 16 px: four is 38.4 → 39. Inter is proportional; 58.0 is four 'M' advances.
+    // Widths round up to whole pixels. JetBrains Mono's cell is 600/1000 em, 9.6 px at 16 px: four
+    // is 38.4 → 39. Inter is proportional; 58.0 is four 'M' advances.
     assert_eq!(
         (sans, mono),
         (58.0, 39.0),
@@ -148,7 +156,9 @@ fn text_wrap_policy_resolves_shape_and_layout_sizes_together() {
         stable_from_w: [f32; 3],
     }
 
-    // "aa bbbb" is 7 cells of 8 px: 56 wide on one line. A never-binding policy holds anywhere; a truncating fit holds from 56 up and only at its offer where it cuts; a wrapping one binds to every width.
+    // "aa bbbb" is 7 cells of 8 px: 56 wide on one line. A never-binding policy holds anywhere; a
+    // truncating fit holds from 56 up and only at its offer where it cuts; a wrapping one binds to
+    // every width.
     const AT: f32 = offer::AT_OFFER_ONLY;
     let mut text = TextSystem::mono();
     let widget_id = WidgetId::from_hash("wrap policy");
@@ -239,14 +249,15 @@ fn text_wrap_policy_resolves_shape_and_layout_sizes_together() {
 
 #[test]
 fn an_empty_run_is_answered_at_the_boundary_and_shapes_nothing() {
-    // **The one empty-text boundary.** A `TextShapeRequest` cannot hold a run with no bytes, so no layer below guards; the crate edge answers it itself.
+    // **The one empty-text boundary.** A `TextShapeRequest` cannot hold a run with no bytes, so no
+    // layer below guards; the crate edge answers it itself.
     let params = ui_shape(16.0);
     assert!(
         TextShapeRequest::unbounded("", keyed(params.font)).is_none(),
         "an empty run has no request to make of the shaper",
     );
 
-    // A usable face still names a key; what no bytes mint is the buffer, so the encoder drops the run.
+    // A usable face still names a key; no bytes mint no buffer, so the encoder drops the run.
     assert!(
         TextRun {
             text: "",
@@ -269,13 +280,14 @@ fn an_empty_run_is_answered_at_the_boundary_and_shapes_nothing() {
         assert_eq!(shaper.measure_calls(), calls, "no dispatch for no bytes");
         assert_eq!(shaper.cosmic_cache_len(), 0, "and no cached buffer");
 
-        // What an empty block still answers: one position, at its origin, on a band of the requested height.
+        // What an empty block still answers: one position, at its origin, on a band of the
+        // requested height.
         shaper.probe_layout("", params, |probe| {
             assert_eq!(probe.size(), Size::ZERO);
             let caret = probe.caret_at(0);
             assert_eq!(caret.x, 0.0);
             assert_eq!(caret.y_top, 0.0);
-            // `TextShapeKey` quantizes leading to 1/64 px, so the empty block's band is round(19.2 × 64) / 64.
+            // `TextShapeKey` quantizes leading to 1/64 px: the band is round(19.2 × 64) / 64.
             assert_eq!(caret.line_height, 19.203125);
             assert_eq!(
                 probe.byte_at(Vec2::new(37.0, 5.0)),
@@ -288,14 +300,17 @@ fn an_empty_run_is_answered_at_the_boundary_and_shapes_nothing() {
 
 #[test]
 fn cosmic_intrinsic_min_tracks_the_widest_unbreakable_segment() {
-    // `intrinsic_min` is the wrap floor: the widest segment no UAX #14 break can split (matching cosmic-text's shape words), so it tracks punctuation and script boundaries, not just whitespace.
+    // `intrinsic_min` is the wrap floor: the widest segment no UAX #14 break can split (matching
+    // cosmic-text's shape words), so it tracks punctuation and script boundaries, not just
+    // whitespace.
     let mut c = CosmicMeasure::default();
     c.load_font(HEBREW.into())
         .expect("the Hebrew test face loads");
     let shape = ui_shape(16.0);
 
     for (text, widest) in [
-        // Right to left: segments are read in logical order; read visually, resets came a glyph late and merged two words.
+        // Right to left: segments are read in logical order; read visually, resets came a glyph
+        // late and merged two words.
         (
             "\u{5d0}\u{5d1}\u{5d2}\u{5d3}\u{5d4} \u{5d5}\u{5d6}",
             "\u{5d0}\u{5d1}\u{5d2}\u{5d3}\u{5d4}",
@@ -307,7 +322,8 @@ fn cosmic_intrinsic_min_tracks_the_widest_unbreakable_segment() {
         ("hello world hi", "world"),
         ("aaa-bbb", "aaa-"),
         ("aaa, bbb", "aaa,"),
-        // No whitespace: every ideograph is its own segment, so a CJK paragraph floors at one glyph, not one line.
+        // No whitespace: every ideograph is its own segment, so a CJK paragraph floors at one
+        // glyph, not one line.
         (
             "\u{65e5}\u{672c}\u{8a9e}\u{306e}\u{30c6}\u{30ad}\u{30b9}\u{30c8}",
             "\u{65e5}",
@@ -323,7 +339,8 @@ fn cosmic_intrinsic_min_tracks_the_widest_unbreakable_segment() {
         );
     }
 
-    // A no-break space opens no break: it neither splits nor hangs, and its advance counts. Floors equal the run width, integral on the whole-pixel grid the wrap width snaps to.
+    // A no-break space opens no break: it neither splits nor hangs, and its advance counts. Floors
+    // equal the run width, integral on the whole-pixel grid the wrap width snaps to.
     for (text, width) in [("aaa\u{a0}bbb", 61.0), ("hello", 37.0)] {
         let measured = c.measure(text, shape);
         assert_eq!(measured.size.w, width, "{text:?}");
@@ -337,7 +354,8 @@ fn cosmic_intrinsic_min_tracks_the_widest_unbreakable_segment() {
 
     let full = c.measure("hello world hi", shape);
     let bounded = c.measure("hello world hi", shape.width(60.0));
-    // One line is 19.203125, ceiled to 20. At 60 px the run breaks into "hello", "world", "hi": 3 × 19.203125 = 57.609375, ceiled to 58, as wide as its widest line, "world".
+    // One line is 19.203125, ceiled to 20. At 60 px the run breaks into "hello", "world", "hi":
+    // 3 × 19.203125 = 57.609375, ceiled to 58, as wide as its widest line, "world".
     assert_eq!(full.size, Size::new(101.0, 20.0));
     assert_eq!(bounded.size, Size::new(43.0, 58.0), "60 px forces a wrap");
     assert_eq!(
@@ -346,7 +364,9 @@ fn cosmic_intrinsic_min_tracks_the_widest_unbreakable_segment() {
     );
 }
 
-/// The wrap floor is scanned only for the policy that reads it, and backfilled when a cheaper policy reached the shared buffer first: the unbounded key carries no policy, and storing "not scanned" as `0.0` would let a `WrapWithOverflow` run break a long word instead of overflowing.
+/// The wrap floor is scanned only for the policy that reads it, and backfilled when a cheaper
+/// policy reached the shared buffer first: the unbounded key carries no policy, and storing "not
+/// scanned" as `0.0` would let a `WrapWithOverflow` run break a long word instead of overflowing.
 #[test]
 fn the_wrap_floor_is_scanned_on_demand_and_backfilled_for_a_later_policy() {
     let mut text = TextSystem::cosmic();
@@ -374,11 +394,13 @@ fn the_wrap_floor_is_scanned_on_demand_and_backfilled_for_a_later_policy() {
         .wrap_floor();
     assert_eq!(floor, fresh, "backfilled floor must equal a fresh scan");
 
-    // A policy change on the same slot is picked up too: the row's key is unchanged, so only the floor's absence triggers the refill.
+    // A policy change on the same slot is picked up too: the row's key is unchanged, so only the
+    // floor's absence triggers the refill.
     let same_slot = text.root(slot_at(widget_id, 0), request, TextWrap::WrapWithOverflow);
     assert_eq!(same_slot.wrap_floor(), fresh, "same-slot policy change");
 
-    // WrapWithOverflow floors its shaping width at the floor, so a committed width below it must be raised; a zero floor would lose that.
+    // WrapWithOverflow floors its shaping width at the floor, so a committed width below it must
+    // be raised; a zero floor would lose that.
     assert_eq!(
         TextWrap::WrapWithOverflow.target_width(1.0, &overflow),
         floor,
@@ -386,7 +408,9 @@ fn the_wrap_floor_is_scanned_on_demand_and_backfilled_for_a_later_policy() {
     assert_eq!(TextWrap::Wrap.target_width(1.0, &overflow), 1.0);
 }
 
-/// A probe and the paint must shape under the same key for every policy whose committed width isn't the width offered. `TextShaper::layout` resolves those beside the shaping call; otherwise a probe gets a different buffer than paint and the caret sits in the wrong place.
+/// A probe and the paint must shape under the same key for every policy whose committed width
+/// isn't the width offered. `TextShaper::layout` resolves those beside the shaping call;
+/// otherwise the caret sits in the wrong place.
 #[test]
 fn a_probe_shapes_under_the_key_the_paint_committed() {
     let content = "a extraordinarily b";
@@ -435,7 +459,9 @@ fn a_probe_shapes_under_the_key_the_paint_committed() {
             "{wrap:?}: probe and paint must share one shaped buffer",
         );
 
-        // Prove the case is live: for the two resolving policies the committed key is not the raw bind of `width`, so agreement is the resolution working, not both sides binding the same number.
+        // Prove the case is live: for the two resolving policies the committed key is not the raw
+        // bind of `width`, so agreement is the resolution working, not both sides binding the same
+        // number.
         let raw = TextShapeRequest::unbounded(text, keyed(params.font))
             .expect("the fixture has text")
             .with_bound(WrapBound::new(
@@ -457,7 +483,9 @@ fn a_probe_shapes_under_the_key_the_paint_committed() {
     }
 }
 
-/// A probe answers in the alignment the run asked for, not the one its cache key carries: an unbounded key stores `LineAlign::Auto` whatever the run said, which would put a right-aligned run's caret at the block's left edge.
+/// A probe answers in the alignment the run asked for, not the one its cache key carries: an
+/// unbounded key stores `LineAlign::Auto` whatever the run said, which would put a right-aligned
+/// run's caret at the block's left edge.
 #[test]
 fn a_glyphless_line_takes_its_caret_from_the_run_not_the_key() {
     let text = "wide enough\n\ntail";

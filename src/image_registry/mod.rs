@@ -1,19 +1,14 @@
 //! Registered image lifetimes shared by the host, its recorders and the backend.
 //!
-//! [`ImageHandle`](image_handle::ImageHandle) is the RAII owner of one registered image; the registry
-//! is what every handle reaches. Texels go straight to the [`ImageStore`] the host builds the
-//! registry over, the one its backend draws from (the trait carries the immediacy contract), so the
-//! registry keeps no CPU copy and waits for no frame. A registry with no store is a deviceless
-//! recorder: it keeps ids, sizes and generations and discards the texels.
+//! [`ImageHandle`](image_handle::ImageHandle) is the RAII owner of one registered image; the
+//! registry is what every handle reaches. Texels go straight to the [`ImageStore`] the host builds
+//! the registry over, the one its backend draws from (the trait carries the immediacy contract),
+//! so the registry keeps no CPU copy and waits for no frame. A registry with no store is a
+//! deviceless recorder: it keeps ids, sizes and generations and discards the texels.
 //!
-//! The pure data types live elsewhere —
-//! [`Image`] / [`Fit`](crate::Fit) in
-//! `primitives`, [`TextureId`] and the counter it is minted from in
-//! `primitives::identity::texture_id`, and the device ceiling a source is
-//! measured against in
-//! [`TextureLimit`](crate::image_registry::texture_limit::TextureLimit) — so this
-//! module owns only the lifecycle. `UiResources` mints the id and applies
-//! the ceiling before a handle is built, so building one cannot fail.
+//! `UiResources` mints the id and applies the
+//! [`TextureLimit`](crate::image_registry::texture_limit::TextureLimit) ceiling before a handle is
+//! built, so building one cannot fail.
 
 pub(crate) mod error;
 pub(crate) mod image_handle;
@@ -35,7 +30,6 @@ pub(crate) struct ImageRegistry {
 }
 
 impl ImageRegistry {
-    /// A registry whose texels go to `store`, the one the host's backend draws from.
     pub(crate) fn new<S: ImageStore + 'static>(store: Rc<S>) -> Self {
         Self { store: Some(store) }
     }

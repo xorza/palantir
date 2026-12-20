@@ -12,11 +12,14 @@ use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
 
-/// Determinate progress bar: a rounded `track` with an accent fill spanning `fraction` (clamped to `0..=1`) of its width.
+/// Determinate progress bar: a rounded `track` with an accent fill spanning `fraction` (clamped
+/// to `0..=1`) of its width.
 ///
-/// A fraction naming no share (`0 / 0`) reads as empty; `Sizing::split` owns that, so app code may divide unguarded.
+/// A fraction naming no share (`0 / 0`) reads as empty; `Sizing::split` owns that, so app code
+/// may divide unguarded.
 ///
-/// Fill and remainder are two weighted leaves, `id.with("fill")` and `id.with("rest")`, so the fill tracks the resolved track width. Visuals come from [`crate::ProgressBarTheme`] (slot `progress_bar`).
+/// Fill and remainder are two weighted leaves, `id.with("fill")` and `id.with("rest")`, so the
+/// fill tracks the resolved track width. Visuals come from [`crate::ProgressBarTheme`].
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct ProgressBar<'a> {
@@ -26,7 +29,8 @@ pub struct ProgressBar<'a> {
 }
 
 impl<'a> ProgressBar<'a> {
-    /// A bar filled to `fraction` of its width. Total over every `f32`: out of range reads as the nearer end, non-finite as empty. Resolved at `show` by [`Sizing::split`].
+    /// A bar filled to `fraction` of its width. Total over every `f32`: out of range reads as the
+    /// nearer end, non-finite as empty. Resolved at `show` by [`Sizing::split`].
     #[track_caller]
     pub fn new(fraction: f32) -> Self {
         Self {

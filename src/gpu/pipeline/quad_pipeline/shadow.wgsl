@@ -7,39 +7,33 @@
 // limit keeps `1/σ` out of the arithmetic.
 const BLUR_EPS: f32 = 1e-4;
 
-// How far a shadow's Gaussian is followed, in σ (`ShadowGeometry::REACH_SIGMAS`):
-// a drop shadow's quad reaches this far past its source, beside the
-// positive spread, and a blurred corner is sliced only this far past the
+// How far a shadow's Gaussian is followed, in σ (`ShadowGeometry::REACH_SIGMAS`): a drop shadow's
+// quad reaches this far past its source, and a blurred corner is sliced only this far past the
 // pixel box.
 const SHADOW_REACH_SIGMAS: f32 = /*{SHADOW_REACH_SIGMAS}*/;
 
-// Slices per half of a blurred corner arc. Midpoint slices with exact
-// weights err as 1/N²: 12 keep a blur below `CUTOUT_MIN_SIGMA`, the only
-// one sliced this way, within 0.0015 of the exact integral, under half an
-// 8-bit step.
+// Slices per half of a blurred corner arc. Midpoint slices with exact weights err as 1/N²: 12 keep
+// a blur below `CUTOUT_MIN_SIGMA`, the only one sliced this way, within 0.0015 of the exact
+// integral, under half an 8-bit step.
 const BLUR_ARC_SLICES: u32 = 12u;
 
-// σ from which a blurred box's corners are cut out of its sharp box
-// (`cutout_box_coverage`) instead of integrated along their outline
-// (`blurred_corner`). Measured against the exact integral, the cutout's
-// `CUTOUT_NODES` err at most 0.0011 from here up, where the outline's
-// slices reach 0.0023, at half the kernel evaluations. Below it the
-// cutout's density loses to the pixel box's step (0.0026 at σ = 0, against
-// the outline's 0.0015), so small blurs keep the outline.
+// σ from which a blurred box's corners are cut out of its sharp box (`cutout_box_coverage`)
+// instead of integrated along their outline (`blurred_corner`). Against the exact integral, the
+// cutout's `CUTOUT_NODES` err at most 0.0011 from here up, where the outline's slices reach 0.0023,
+// at half the kernel evaluations. Below it the cutout's density loses to the pixel box's step
+// (0.0026 at σ = 0, against the outline's 0.0015), so small blurs keep the outline.
 const CUTOUT_MIN_SIGMA: f32 = /*{CUTOUT_MIN_SIGMA}*/;
 
 // Midpoint nodes of a corner cutout's angle integral, where it is shaded
 // (`CutoutPlan::SHADED_NODES`, which prices shading against a table).
 const CUTOUT_NODES: u32 = /*{CUTOUT_NODES}*/;
 
-// A cutout table's texels per σ, both axes (`CutoutPlan`). At 10 its
-// bilinear error stays under 6e-4 of the exact cutout (measured at
-// σ = 0.25–16 against radii 4–40), under the shaded form's 0.0011.
+// A cutout table's texels per σ, both axes (`CutoutPlan`). At 10 its bilinear error stays under
+// 6e-4 of the exact cutout (σ = 0.25–16, radii 4–40), under the shaded form's 0.0011.
 const CUTOUT_TEXELS_PER_SIGMA: f32 = /*{CUTOUT_TEXELS_PER_SIGMA}*/;
 
-// A table code's fields (`CutoutPlan::code`): its origin's `x` and `y` in
-// `CUTOUT_COORD_BITS` each, `side − 1` from `CUTOUT_SIDE_SHIFT`, the page
-// from `CUTOUT_PAGE_SHIFT`.
+// A table code's fields (`CutoutPlan::code`): its origin's `x` and `y` in `CUTOUT_COORD_BITS`
+// each, `side − 1` from `CUTOUT_SIDE_SHIFT`, the page from `CUTOUT_PAGE_SHIFT`.
 const CUTOUT_COORD_BITS: u32 = /*{CUTOUT_COORD_BITS}*/;
 const CUTOUT_SIDE_SHIFT: u32 = /*{CUTOUT_SIDE_SHIFT}*/;
 const CUTOUT_PAGE_SHIFT: u32 = /*{CUTOUT_PAGE_SHIFT}*/;
@@ -47,54 +41,46 @@ const CUTOUT_PAGE_SHIFT: u32 = /*{CUTOUT_PAGE_SHIFT}*/;
 // A corner with no table: its cutout is shaded (`corner_cutout`).
 const NO_CUTOUT_TABLE: u32 = /*{NO_CUTOUT_TABLE}*/;
 
-// Baked corner cutouts, one square table per `(r, σ)` in the pool's mask
-// pages, read through the atlas group (`primitives/wgsl/atlas_pages.wgsl`)
-// and filtered by hand, as the table's texels are its nodes. Bound to the
-// shadow pipeline only.
+// Baked corner cutouts, one square table per `(r, σ)` in the pool's mask pages, read through the
+// atlas group (`primitives/wgsl/atlas_pages.wgsl`) and filtered by hand. Bound to the shadow
+// pipeline only.
 
-// Whether a shadow draws as its template, which leaves out where it paints
-// nothing, and takes the cheaper forms where the cutoff at `reach` makes
-// them exact (`vs_shadow`, `shadow_coverage`), or draws one quad of the
-// full form everywhere: the reference the two are tested against, built
-// only by the crate's internals.
+// Whether a shadow draws as its template, leaving out where it paints nothing and taking the
+// cheaper forms where the cutoff at `reach` makes them exact, or as one quad of the full form
+// everywhere: the reference the two are tested against, built only by the crate's internals.
 override SHADOW_TEMPLATE: bool = true;
 
-// Which form of `filter_cdf` a tables entry carries for its edges
-// (`tables_edge_cdf`): the series, for `ShadowEntry::TablesWide`, or the
-// difference, for `ShadowEntry::Tables`. Pinned per pipeline rather than
-// branched on, which would hold both forms' registers in one.
+// Which form of `filter_cdf` a tables entry carries for its edges (`tables_edge_cdf`): the series
+// for `ShadowEntry::TablesWide`, the difference for `ShadowEntry::Tables`. Pinned per pipeline, as
+// a branch would hold both forms' registers in one.
 override TABLES_SERIES: bool = false;
 
 // The σ from which `filter_cdf` takes its series form
 // (`CutoutPlan::SERIES_MIN_SIGMA`).
 const FILTER_SERIES_MIN_SIGMA: f32 = /*{FILTER_SERIES_MIN_SIGMA}*/;
 
-// The σ from which `filter_pdf` takes its series: the box's mean of `φ`
-// around `v = u / σ` is `(φ(v) + (h²/6)·φ″(v) + (h⁴/120)·φ⁗(v) + …) / σ`,
-// with `h = PALANTIR_AA_HALF_WIDTH / σ`, `φ″(v) = (v² − 1)·φ(v)` and `|φ⁗| ≤ 1.2`.
-// The difference of `Φ` at the box's ends errs about 3.5e-7 in f32 at every
-// σ, the dropped term `1e-2 · h⁴ / σ`; the series errs less from σ = 5
-// (2.0e-7 against 3.2e-7 there, 3e-9 against 3.8e-7 at σ = 16), and costs
-// one `exp` where the difference takes two and two reciprocals. Later than
-// `FILTER_SERIES_MIN_SIGMA`, whose difference loses more, as it grows with σ.
+// The σ from which `filter_pdf` takes its series: the box's mean of `φ` around `v = u / σ` is
+// `(φ(v) + (h²/6)·φ″(v) + (h⁴/120)·φ⁗(v) + …) / σ`, with `h = PALANTIR_AA_HALF_WIDTH / σ`,
+// `φ″(v) = (v² − 1)·φ(v)` and `|φ⁗| ≤ 1.2`. The difference of `Φ` at the box's ends errs about
+// 3.5e-7 in f32 at every σ, the dropped term `1e-2 · h⁴ / σ`; the series errs less from σ = 5
+// (2.0e-7 against 3.2e-7 there, 3e-9 against 3.8e-7 at σ = 16), and costs one `exp` where the
+// difference takes two and two reciprocals. Later than `FILTER_SERIES_MIN_SIGMA`, whose
+// difference loses more, as it grows with σ.
 const FILTER_PDF_SERIES_MIN_SIGMA: f32 = 5.0;
 
 const SQRT_HALF: f32 = 0.70710678;
 const INV_SQRT_TAU: f32 = 0.39894228;
 
-// A drop shadow clips where its source's own coverage is within this of
-// full: one 8-bit step, so what the clip takes from under an opaque fill
-// never reaches a stored value, while a pixel center that sits exactly on
-// the threshold clips the same way under the float noise that the
-// interpolated `local` carries.
+// A drop shadow clips where its source's own coverage is within this of full: one 8-bit step, so
+// what the clip takes from under an opaque fill never reaches a stored value, and a pixel center
+// exactly on the threshold clips the same way under the float noise of the interpolated `local`.
 const SHADOW_CLIP_EPS: f32 = 1.0 / 255.0;
 
-// Drop/inset shadow: closed-form Gaussian-blurred rounded rect.
-// The shape's `radius` is the source rect's corner radii, its rect the
-// paint bbox, and `geometry = (offset.x, offset.y, sigma, spread)` for both.
+// Drop/inset shadow: closed-form Gaussian-blurred rounded rect. The shape's `radius` is the source
+// rect's corner radii, its rect the paint bbox, and `geometry = (offset.x, offset.y, sigma,
+// spread)` for both.
 //   - Drop:  paint bbox = (source + offset).inflated(SHADOW_REACH_SIGMAS·σ + max(spread, 0)).
-//   - Inset: paint bbox = source. Spread shrinks the "hole" rect
-//            inside the shader.
+//   - Inset: paint bbox = source. Spread shrinks the "hole" rect inside the shader.
 const SHADOW_DROP:  u32 = /*{SHADOW_DROP}*/;
 const SHADOW_INSET: u32 = /*{SHADOW_INSET}*/;
 
@@ -107,11 +93,10 @@ struct ShadowIn {
     @location(8) geometry_packed: vec2<u32>,
 };
 
-// What a shadow's fragments read: `vs_shadow`'s geometry, worked out once
-// per vertex. Every position is in pixels, and a fragment takes its own as
-// the pixel center less one of them, which is exact and the same however
-// the template cut the shadow into triangles, where an interpolated
-// position carries the rounding of whichever triangle covered the pixel.
+// What a shadow's fragments read: `vs_shadow`'s geometry, worked out once per vertex. Every
+// position is in pixels, and a fragment takes its own as the pixel center less one of them, which
+// is exact whatever triangle covered the pixel, where an interpolated position carries that
+// triangle's rounding.
 struct ShadowOut {
     @builtin(position) clip: vec4<f32>,
     @location(0) @interpolate(flat) fill: vec4<f32>,
@@ -126,50 +111,40 @@ struct ShadowOut {
     @location(6) @interpolate(flat) source_center: vec2<f32>,
     @location(7) @interpolate(flat) source_half: vec2<f32>,
     @location(8) @interpolate(flat) source_radius: vec4<f32>,
-    // The baked cutout tables, `(tl, tr, br, bl)` like `box_radius`: each
-    // the table's code (`cutout_lookup`), or
-    // `NO_CUTOUT_TABLE`.
+    // The baked cutout tables, `(tl, tr, br, bl)` like `box_radius`: each the table's code
+    // (`cutout_lookup`), or `NO_CUTOUT_TABLE`.
     @location(9) @interpolate(flat) cutouts: vec4<u32>,
-    // The box less `r + reach` on each side, `(lo.x, lo.y, hi.x, hi.y)`
-    // relative to its center: on an axis strictly inside it, the pair of
-    // edges across that axis is constant (`shadow_coverage`).
+    // The box less `r + reach` on each side, `(lo.x, lo.y, hi.x, hi.y)` relative to its center: on
+    // an axis strictly inside it, the pair of edges across that axis is constant.
     @location(10) @interpolate(flat) core: vec4<f32>,
-    // The quad's turn: its center and `(cos, sin)`, which `shadow_pixel`
-    // undoes so every position above stays in the unturned frame.
+    // The quad's turn: its center and `(cos, sin)`, which `shadow_pixel` undoes so every position
+    // above stays in the unturned frame.
     @location(11) @interpolate(flat) turn: vec4<f32>,
     // The rounded clips that cut the shadow (`ClipChain`).
     @location(12) @interpolate(flat) chain: u32,
 };
 
-// `vs` for the shadow pipeline, which also binds the per-instance cutout
-// tables (`CutoutTables`). A shadow draws as the shape template's rings and
-// bands between two outlines (`shape_template.wgsl`), indexed
-// (`QuadPipeline::draw_run`), around a hole that paints nothing; the
-// fragment stage reads the pixel center, so the template only bounds it.
+// `vs` for the shadow pipeline, which also binds the per-instance cutout tables (`CutoutTables`).
+// A shadow draws as the shape template's rings and bands between two outlines
+// (`shape_template.wgsl`), around a hole that paints nothing; the fragment stage reads the pixel
+// center, so the template only bounds it.
 //
-// A drop shadow lies between its source `PALANTIR_AA_HALF_WIDTH` in and its
-// box grown by the pixel's square, `PALANTIR_AA_HALF_WIDTH` along each axis,
-// then by `SHADOW_REACH_SIGMAS·σ`: the Minkowski sum of the box, the pixel's
-// square and the Gaussian's disk, whose corners' centers move out
-// diagonally, as a square pixel overlaps a corner from
-// `PALANTIR_AA_HALF_WIDTH·√2` away. At every pixel center inside the inner
-// outline the source's distance is at most `−PALANTIR_AA_HALF_WIDTH`, so the
-// clip in `shadow_pixel` zeroes it, and past the outer outline the Gaussian
-// is past `reach`, which the shadow takes as zero, as the quad's own bounds
-// do. An inset shadow lies between its core (`ShadowOut::core`), where the
-// blurred box covers everything and the shadow is zero by its form, and its
-// source `PALANTIR_AA_HALF_WIDTH` out, past which its source's coverage, an
-// edge ramp of its distance, is zero.
+// A drop shadow lies between its source `PALANTIR_AA_HALF_WIDTH` in and its box grown by the
+// pixel's square, then by `SHADOW_REACH_SIGMAS·σ`: the Minkowski sum of the box, the pixel's
+// square and the Gaussian's disk, whose corners' centers move out diagonally, as a square pixel
+// overlaps a corner from `PALANTIR_AA_HALF_WIDTH·√2` away. Inside the inner outline the source's
+// distance is at most `−PALANTIR_AA_HALF_WIDTH`, so the clip in `shadow_pixel` zeroes it, and past
+// the outer outline the Gaussian is past `reach`, which the shadow takes as zero. An inset shadow
+// lies between its core (`ShadowOut::core`), where the blurred box covers everything and the
+// shadow is zero by its form, and its source `PALANTIR_AA_HALF_WIDTH` out, past which its source's
+// coverage is zero.
 //
-// Where the inner outline does not nest in the outer one
-// (`shadow_outlines_nest`), as a drop shadow whose offset passes its halo,
-// or the hole is empty, the inner outline is the outer one and the
-// template's interior is drawn too: the whole region inside the outer
-// outline. Otherwise each interior vertex collapses onto one point, so its
-// triangles have no area. A drop shadow whose box has no area blurs to
-// nothing, and an inset shadow paints nowhere in a source of none: every
-// vertex collapses. A reference build (`SHADOW_TEMPLATE` off) draws the
-// quad's bounds as a strip of four.
+// Where the inner outline does not nest in the outer one (`shadow_outlines_nest`), as a drop
+// shadow whose offset passes its halo, or the hole is empty, the inner outline is the outer one
+// and the template's interior is drawn too. Otherwise each interior vertex collapses onto one
+// point, so its triangles have no area. A drop shadow whose box has no area blurs to nothing, and
+// an inset shadow paints nowhere in a source of none: every vertex collapses. A reference build
+// (`SHADOW_TEMPLATE` off) draws the quad's bounds as a strip of four.
 @vertex
 fn vs_shadow(
     @builtin(vertex_index) vi: u32,
@@ -191,11 +166,10 @@ fn vs_shadow(
     let r = sb.radius;
     let core_lo = -sb.half + vec2<f32>(max(r.x, r.w), max(r.x, r.y)) + vec2<f32>(reach);
     let core_hi = sb.half - vec2<f32>(max(r.y, r.z), max(r.w, r.z)) - vec2<f32>(reach);
-
-    // An inset shadow's source is its quad. A drop shadow's quad is the
-    // source moved by `offset` and grown by the halo, so the source sits
-    // `offset` back from its center. The outlines lie in the quad's own
-    // frame, from its top-left.
+    // An inset shadow's source is its quad. A drop shadow's quad is the source moved by `offset`
+    // and grown by the halo, so the source sits `offset` back from its center. The outlines lie in
+    // the quad's own frame, from its top-left.
+    // quad's own frame, from its top-left.
     var source_center = center;
     var source_half = half;
     var inner: ShadowOutline;
@@ -261,9 +235,8 @@ fn vs_shadow(
     return out;
 }
 
-// One of a shadow's two outlines: a box of half-extents `half` about
-// `center`, in its quad's frame from the top-left, with the corner radii
-// `radius`, `(tl, tr, br, bl)`.
+// One of a shadow's two outlines: a box of half-extents `half` about `center`, in its quad's frame
+// from the top-left, with the corner radii `radius`, `(tl, tr, br, bl)`.
 struct ShadowOutline {
     center: vec2<f32>,
     half: vec2<f32>,
@@ -284,16 +257,13 @@ fn shadow_outline_shape(o: ShadowOutline) -> PalantirShape {
     return s;
 }
 
-// Whether the template between `inner` `depth` in and `outer` `reach` out
-// tiles the region between them. Each corner's ring joins its inner chain,
-// the arc of radius `max(r − depth, 0)` about its center, to its outer
-// chain, radius `R + reach` about its own, along the corner's two edge
-// normals. It holds where each inner center lies no farther out than its
-// outer center along both normals, and the inner arc inside the outer one
-// along both: `d · n ≤ min(0, R + reach − r')` for `d` the inner center less
-// the outer. Along every direction between the two normals, `d · n` takes its
-// largest value at one of them, as `d` points against both, so the inner arc
-// lies inside the outer one throughout.
+// Whether the template between `inner` `depth` in and `outer` `reach` out tiles the region between
+// them. Each corner's ring joins its inner chain, the arc of radius `max(r − depth, 0)` about its
+// center, to its outer chain, radius `R + reach` about its own, along the corner's two edge
+// normals. It holds where each inner center lies no farther out than its outer center along both
+// normals, and the inner arc inside the outer one along both: `d · n ≤ min(0, R + reach − r')` for
+// `d` the inner center less the outer. Between the two normals `d · n` peaks at one of them, as
+// `d` points against both, so the inner arc lies inside the outer one throughout.
 fn shadow_outlines_nest(outer: ShadowOutline, reach: f32, inner: ShadowOutline, depth: f32) -> bool {
     let sx = vec4<f32>(-1.0, 1.0, 1.0, -1.0);
     let sy = vec4<f32>(-1.0, -1.0, 1.0, 1.0);
@@ -312,12 +282,10 @@ fn unturned(p: vec2<f32>, turn: vec4<f32>) -> vec2<f32> {
     return turn.xy + vec2<f32>(turn.z * v.x + turn.w * v.y, turn.z * v.y - turn.w * v.x);
 }
 
-// CSS `box-shadow` spread on each radius: `max(r + s, 0)` for `s < 0`;
-// for `s ≥ 0`, `r + s` when `r ≥ s` and `r + s·(1 + (r/s − 1)³)` below, so
-// a sharp corner stays sharp, as CSS Backgrounds 3 §7.1 has it. The cutout
-// plan's copy (`ShadowBox`) sizes the corner tables from the same rule.
-// At `s = 0` the cubic arm divides by the floor and goes non-finite, and
-// the `r ≥ s` arm is the one selected.
+// CSS `box-shadow` spread on each radius: `max(r + s, 0)` for `s < 0`; for `s ≥ 0`, `r + s` when
+// `r ≥ s` and `r + s·(1 + (r/s − 1)³)` below, so a sharp corner stays sharp, as CSS Backgrounds 3
+// §7.1 has it. At `s = 0` the cubic arm divides by the floor and goes non-finite, and the `r ≥ s`
+// arm is the one selected.
 fn spread_radius(r: vec4<f32>, s: f32) -> vec4<f32> {
     if (s < 0.0) {
         return max(r + vec4<f32>(s), vec4<f32>(0.0));
@@ -326,10 +294,9 @@ fn spread_radius(r: vec4<f32>, s: f32) -> vec4<f32> {
     return select(r + s * (vec4<f32>(1.0) + t * t * t), r + vec4<f32>(s), r >= vec4<f32>(s));
 }
 
-// CSS "overlapping curves": scale every radius `(tl, tr, br, bl)` by the
-// least of each side's length over the sum of its two radii, when that is
-// below 1, so no radius exceeds what the box of half-extents `half` holds.
-// The shader's copy of `Corners::fit_to`'s fit.
+// CSS "overlapping curves": scale every radius `(tl, tr, br, bl)` by the least of each side's
+// length over the sum of its two radii, when that is below 1, so no radius exceeds what the box of
+// half-extents `half` holds. The shader's copy of `Corners::fit_to`.
 fn fit_radii(r: vec4<f32>, half: vec2<f32>) -> vec4<f32> {
     let size = 2.0 * half;
     let sums = vec4<f32>(r.x + r.y, r.w + r.z, r.x + r.w, r.y + r.z);
@@ -345,8 +312,7 @@ fn erf_approx(x: f32) -> f32 {
     return erf_given(x, exp(-x * x));
 }
 
-// `erf_approx` given `gauss = exp(−x²)`, the unscaled `φ(x·√2)`, which a
-// caller that also needs that density has already worked out.
+// `erf_approx` given `gauss = exp(−x²)`, for a caller that also needs that density.
 fn erf_given(x: f32, gauss: f32) -> f32 {
     let t = 1.0 / (1.0 + 0.3275911 * abs(x));
     let y = 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * gauss;
@@ -357,8 +323,7 @@ fn normal_cdf(v: f32) -> f32 {
     return 0.5 + 0.5 * erf_approx(v * SQRT_HALF);
 }
 
-// `normal_cdf` given `gauss = exp(−v²/2)`, which is both `erf`'s Gaussian at
-// `v / √2` and `φ(v)`'s, for a caller that also needs that density.
+// `normal_cdf` given `gauss = exp(−v²/2)`, for a caller that also needs that density.
 fn normal_cdf_given(v: f32, gauss: f32) -> f32 {
     return 0.5 + 0.5 * erf_given(v * SQRT_HALF, gauss);
 }
@@ -369,11 +334,10 @@ fn normal_cdf_integral(v: f32) -> f32 {
     return v * normal_cdf_given(v, gauss) + INV_SQRT_TAU * gauss;
 }
 
-// The CDF at `u` of what one pixel sees of a blurred edge: a Gaussian of
-// `sigma` convolved with the pixel box of half-width `PALANTIR_AA_HALF_WIDTH`. So
-// `filter_cdf(e - x, σ)` is the coverage, at a pixel centered on `x`, of
-// the blurred half-line below `e`. At σ = 0 it is the box alone, the same
-// ramp the unblurred shapes are drawn with.
+// The CDF at `u` of what one pixel sees of a blurred edge: a Gaussian of `sigma` convolved with
+// the pixel box of half-width `PALANTIR_AA_HALF_WIDTH`. So `filter_cdf(e - x, σ)` is the coverage,
+// at a pixel centered on `x`, of the blurred half-line below `e`. At σ = 0 it is the box alone,
+// the same ramp the unblurred shapes are drawn with.
 fn filter_cdf(u: f32, sigma: f32) -> f32 {
     if (sigma <= BLUR_EPS) {
         return palantir_edge_coverage(-u);
@@ -384,23 +348,21 @@ fn filter_cdf(u: f32, sigma: f32) -> f32 {
     return filter_cdf_difference(u, sigma);
 }
 
-// `filter_cdf` as the difference of `∫Φ` at the box's two ends,
-// `(u ± PALANTIR_AA_HALF_WIDTH) / σ`. Exact, but the two ends are near `u / σ`
-// apiece and their difference is scaled by `σ`, so in f32 it loses about
-// `8e-7 · σ`: 3.5e-6 at σ = 4, 1.3e-5 at σ = 16.
+// `filter_cdf` as the difference of `∫Φ` at the box's two ends, `(u ± PALANTIR_AA_HALF_WIDTH) / σ`.
+// Exact, but the two ends are near `u / σ` apiece and their difference is scaled by `σ`, so in f32
+// it loses about `8e-7 · σ`: 3.5e-6 at σ = 4, 1.3e-5 at σ = 16.
 fn filter_cdf_difference(u: f32, sigma: f32) -> f32 {
     let inv = 1.0 / sigma;
     return sigma / (2.0 * PALANTIR_AA_HALF_WIDTH)
         * (normal_cdf_integral((u + PALANTIR_AA_HALF_WIDTH) * inv) - normal_cdf_integral((u - PALANTIR_AA_HALF_WIDTH) * inv));
 }
 
-// `filter_cdf` as a series in `h = PALANTIR_AA_HALF_WIDTH / σ`: the box's mean of
-// `Φ` around `v = u / σ` is `Φ(v) + (h²/6)·φ′(v) + (h⁴/120)·φ‴(v) + …`,
-// with `φ′(v) = −v·φ(v)` and `|φ‴| ≤ 0.55`. The term it drops is under
-// `4.6e-3 · h⁴`, 1.1e-6 at σ = 4 and falling as `σ⁻⁴`, and nothing in it
-// cancels, so it errs less in f32 than the difference from σ = 4 up: 1.2e-6
-// against 3.5e-6 there, 2.3e-7 against 1.3e-5 at σ = 16. One `exp` and
-// one reciprocal where the difference takes two of each.
+// `filter_cdf` as a series in `h = PALANTIR_AA_HALF_WIDTH / σ`: the box's mean of `Φ` around
+// `v = u / σ` is `Φ(v) + (h²/6)·φ′(v) + (h⁴/120)·φ‴(v) + …`, with `φ′(v) = −v·φ(v)` and
+// `|φ‴| ≤ 0.55`. The dropped term is under `4.6e-3 · h⁴`, 1.1e-6 at σ = 4 and falling as `σ⁻⁴`,
+// and nothing in it cancels, so it errs less in f32 than the difference from σ = 4 up: 1.2e-6
+// against 3.5e-6 there, 2.3e-7 against 1.3e-5 at σ = 16. One `exp` and one reciprocal where the
+// difference takes two of each.
 fn filter_cdf_series(u: f32, sigma: f32) -> f32 {
     let inv = 1.0 / sigma;
     let v = u * inv;
@@ -409,9 +371,8 @@ fn filter_cdf_series(u: f32, sigma: f32) -> f32 {
     return normal_cdf_given(v, gauss) - (h * h / 6.0) * v * INV_SQRT_TAU * gauss;
 }
 
-// `filter_cdf` in the one form a tables entry was built with
-// (`TABLES_SERIES`), which the plan picks by σ as `filter_cdf` does. Above
-// `BLUR_EPS` always: a table is baked from `CUTOUT_MIN_SIGMA` up.
+// `filter_cdf` in the one form a tables entry was built with (`TABLES_SERIES`). Above `BLUR_EPS`
+// always: a table is baked from `CUTOUT_MIN_SIGMA` up.
 fn tables_edge_cdf(u: f32, sigma: f32) -> f32 {
     if (TABLES_SERIES) {
         return filter_cdf_series(u, sigma);
@@ -419,9 +380,8 @@ fn tables_edge_cdf(u: f32, sigma: f32) -> f32 {
     return filter_cdf_difference(u, sigma);
 }
 
-// The density of `filter_cdf` at `u`: the pixel box's mean of the
-// Gaussian. Reached only at σ ≥ `CUTOUT_MIN_SIGMA`, so it has no σ = 0
-// limit to take. As `filter_cdf` does, it takes a series from
+// The density of `filter_cdf` at `u`: the pixel box's mean of the Gaussian. Reached only at
+// σ ≥ `CUTOUT_MIN_SIGMA`, so it has no σ = 0 limit. It takes a series from
 // `FILTER_PDF_SERIES_MIN_SIGMA` up.
 fn filter_pdf(u: f32, sigma: f32) -> f32 {
     let inv = 1.0 / sigma;
@@ -434,15 +394,13 @@ fn filter_pdf(u: f32, sigma: f32) -> f32 {
         / (2.0 * PALANTIR_AA_HALF_WIDTH);
 }
 
-// One corner's cutout: the filter's weight over the `r`×`r` square at the
-// corner minus its quarter disk, at the pixel `q` relative to the arc's
-// center, reflected so the corner points to +x and +y. Kernel and region
-// are both symmetric, so the one function serves all four corners.
+// One corner's cutout: the filter's weight over the `r`×`r` square at the corner minus its quarter
+// disk, at the pixel `q` relative to the arc's center, reflected so the corner points to +x and
+// +y. Kernel and region are both symmetric, so one function serves all four corners.
 //
-// Integrated over the arc's angle, `x = r·sin t`, which keeps the
-// integrand smooth where the arc runs steep, and only over the angles
-// whose `x` the kernel reaches: outside them the weight is zero, as it is
-// everywhere the kernel misses the square.
+// Integrated over the arc's angle, `x = r·sin t`, which keeps the integrand smooth where the arc
+// runs steep, and only over the angles whose `x` the kernel reaches: outside them the weight is
+// zero.
 fn corner_cutout(q: vec2<f32>, r: f32, sigma: f32, reach: f32, nodes: u32) -> f32 {
     if (r <= 0.0 || any(q < vec2<f32>(-reach)) || any(q > vec2<f32>(r + reach))) {
         return 0.0;
@@ -474,10 +432,9 @@ fn cutout_side(table: u32) -> u32 {
     return ((table >> CUTOUT_SIDE_SHIFT) & mask) + 1u;
 }
 
-// The cutout at `q` from a baked table, filtered bilinearly: texel `i` of
-// each axis holds the cutout at `q = i·h − reach`, `h = σ /
-// CUTOUT_TEXELS_PER_SIGMA`. Outside the table the cutout is zero, as it is
-// past `reach` from its square.
+// The cutout at `q` from a baked table, filtered bilinearly: texel `i` of each axis holds the
+// cutout at `q = i·h − reach`, `h = σ / CUTOUT_TEXELS_PER_SIGMA`. Outside the table the cutout is
+// zero, as it is past `reach` from its square.
 fn cutout_lookup(table: u32, q: vec2<f32>, sigma: f32, reach: f32) -> f32 {
     let t = (q + vec2<f32>(reach)) * (CUTOUT_TEXELS_PER_SIGMA / sigma);
     if (any(t < vec2<f32>(0.0)) || any(t >= vec2<f32>(f32(cutout_side(table) - 1u)))) {
@@ -498,9 +455,8 @@ fn corner_cutout_at(table: u32, q: vec2<f32>, r: f32, sigma: f32, reach: f32) ->
     return cutout_lookup(table, q, sigma, reach);
 }
 
-// `corner_cutout_at` for `fs_shadow_tables`: a corner with no table has
-// no cutout, since it has no radius or no pixel the frame draws is in its
-// region (`CutoutPlan`).
+// `corner_cutout_at` for `fs_shadow_tables`: a corner with no table has no cutout, since it has no
+// radius or no pixel the frame draws is in its region (`CutoutPlan`).
 fn tabled_cutout(table: u32, q: vec2<f32>, sigma: f32, reach: f32) -> f32 {
     if (table == NO_CUTOUT_TABLE) {
         return 0.0;
@@ -508,8 +464,8 @@ fn tabled_cutout(table: u32, q: vec2<f32>, sigma: f32, reach: f32) -> f32 {
     return cutout_lookup(table, q, sigma, reach);
 }
 
-// `p` relative to each corner's arc center, reflected so the corner points
-// to +x and +y as `corner_cutout` takes it, `(tl, tr, br, bl)`.
+// `p` relative to each corner's arc center, reflected so the corner points to +x and +y as
+// `corner_cutout` takes it, `(tl, tr, br, bl)`.
 fn corner_points(p: vec2<f32>, half: vec2<f32>, radius: vec4<f32>) -> array<vec2<f32>, 4> {
     return array<vec2<f32>, 4>(
         (radius.xx - half) - p,
@@ -519,10 +475,9 @@ fn corner_points(p: vec2<f32>, half: vec2<f32>, radius: vec4<f32>) -> array<vec2
     );
 }
 
-// `blurred_box_coverage` from σ = `CUTOUT_MIN_SIGMA` up: the sharp box,
-// separable and so closed form, less each corner's cutout. The same
-// integral as the outline form, split so that the four corners share one
-// symmetric term.
+// `blurred_box_coverage` from σ = `CUTOUT_MIN_SIGMA` up: the sharp box, separable and so closed
+// form, less each corner's cutout. The same integral as the outline form, split so the four
+// corners share one symmetric term.
 fn cutout_box_coverage(p: vec2<f32>, half: vec2<f32>, radius: vec4<f32>, sigma: f32, reach: f32, cutouts: vec4<u32>) -> f32 {
     let sharp = (filter_cdf(half.x - p.x, sigma) - filter_cdf(-half.x - p.x, sigma))
         * (filter_cdf(half.y - p.y, sigma) - filter_cdf(-half.y - p.y, sigma));
@@ -534,10 +489,9 @@ fn cutout_box_coverage(p: vec2<f32>, half: vec2<f32>, radius: vec4<f32>, sigma: 
     return clamp(sharp - cut, 0.0, 1.0);
 }
 
-// The blurred span `[-half, half]` at `x`, `tables_edge_cdf(half - x) -
-// tables_edge_cdf(-half - x)`, with an edge `reach` or more away taken as the
-// step it is once the Gaussian is zero past `reach`, as the core of
-// `shadow_coverage` takes it: at most 3.2e-5 of coverage.
+// The blurred span `[-half, half]` at `x`, `tables_edge_cdf(half - x) - tables_edge_cdf(-half -
+// x)`, with an edge `reach` or more away taken as the step it is once the Gaussian is zero past
+// `reach`, as the core of `shadow_coverage` takes it: at most 3.2e-5 of coverage.
 fn reached_span(x: f32, half: f32, sigma: f32, reach: f32) -> f32 {
     let hi = half - x;
     let lo = -half - x;
@@ -552,13 +506,11 @@ fn reached_span(x: f32, half: f32, sigma: f32, reach: f32) -> f32 {
     return clamp(upper - lower, 0.0, 1.0);
 }
 
-// One half of a corner arc's share of `blurred_box_coverage`, integrated
-// along one axis over `[e0, e1]` (either order): the sum of
-// `filter_cdf` across the arc, at each slice's midpoint, times the
-// slice's exact weight along. `p` and `center` are given `(along,
-// across)`; the arc is `across = center.y + side·√(r² − (along −
-// center.x)²)`. Only the part of the range the kernel reaches is sliced:
-// outside it the weight is zero.
+// One half of a corner arc's share of `blurred_box_coverage`, integrated along one axis over
+// `[e0, e1]` (either order): the sum of `filter_cdf` across the arc, at each slice's midpoint,
+// times the slice's exact weight along. `p` and `center` are given `(along, across)`; the arc is
+// `across = center.y + side·√(r² − (along − center.x)²)`. Only the part of the range the kernel
+// reaches is sliced.
 fn arc_half(p: vec2<f32>, center: vec2<f32>, side: f32, r: f32, e0: f32, e1: f32, sigma: f32, reach: f32) -> f32 {
     let lo = max(min(e0, e1), p.x - reach);
     let hi = min(max(e0, e1), p.x + reach);
@@ -579,16 +531,14 @@ fn arc_half(p: vec2<f32>, center: vec2<f32>, side: f32, r: f32, e0: f32, e1: f32
     return sum;
 }
 
-// One rounded corner's share of `blurred_box_coverage`. The arc is the
-// quarter circle of radius `r` about `center`, bulging toward `side`.
+// One rounded corner's share of `blurred_box_coverage`. The arc is the quarter circle of radius
+// `r` about `center`, bulging toward `side`.
 //
-// Green's theorem turns the coverage integral into one along the outline,
-// in either of two forms: by rows, `∮ C(x)·dC(y)`, or by columns,
-// `−∮ C(y)·dC(x)` (C being `filter_cdf` about the pixel). They differ by
-// the exact differential of `C(x)·C(y)`, so the outline may switch forms
-// at any point for the cost of that product at the switch. The steep half
-// of the arc goes by rows and the shallow half by columns, so the
-// variable sliced is always the one the arc moves along fastest.
+// Green's theorem turns the coverage integral into one along the outline, by rows, `∮ C(x)·dC(y)`,
+// or by columns, `−∮ C(y)·dC(x)` (C being `filter_cdf` about the pixel). They differ by the exact
+// differential of `C(x)·C(y)`, so the outline may switch forms at any point for the cost of that
+// product. The steep half of the arc goes by rows and the shallow half by columns, so the variable
+// sliced is the one the arc moves along fastest.
 fn blurred_corner(p: vec2<f32>, center: vec2<f32>, r: f32, side: vec2<f32>, sigma: f32, reach: f32) -> f32 {
     if (r <= 0.0) {
         return 0.0;
@@ -614,14 +564,12 @@ fn blurred_corner(p: vec2<f32>, center: vec2<f32>, r: f32, side: vec2<f32>, sigm
     return side.x * rows + side.y * columns + side.x * side.y * switch_terms;
 }
 
-// Coverage, at the pixel centered on `p`, of the rounded box of half-extents
-// `half` centered at the origin, blurred by a Gaussian of `sigma`: the
-// integral of the pixel's filter (`filter_cdf`) over the box. The kernel
-// is separable, so the straight sides are closed form; only the corner
-// arcs are sliced (`blurred_corner`). A sharp box is the exact product of
-// its two edge pairs, an empty box covers nothing, and σ = 0 is the box's
-// exact pixel coverage. `radius` is `(tl, tr, br, bl)`, fitted to the box.
-// From σ = `CUTOUT_MIN_SIGMA` up, the corners are cut out instead
+// Coverage, at the pixel centered on `p`, of the rounded box of half-extents `half` centered at
+// the origin, blurred by a Gaussian of `sigma`: the integral of the pixel's filter (`filter_cdf`)
+// over the box. The kernel is separable, so the straight sides are closed form; only the corner
+// arcs are sliced (`blurred_corner`). A sharp box is the exact product of its two edge pairs, an
+// empty box covers nothing, and σ = 0 is the box's exact pixel coverage. `radius` is `(tl, tr, br,
+// bl)`, fitted to the box. From σ = `CUTOUT_MIN_SIGMA` up, the corners are cut out instead
 // (`cutout_box_coverage`).
 fn blurred_box_coverage(p: vec2<f32>, half: vec2<f32>, radius: vec4<f32>, sigma: f32, cutouts: vec4<u32>) -> f32 {
     let reach = SHADOW_REACH_SIGMAS * sigma + PALANTIR_AA_HALF_WIDTH;
@@ -639,12 +587,10 @@ fn blurred_box_coverage(p: vec2<f32>, half: vec2<f32>, radius: vec4<f32>, sigma:
     return clamp(right + left + corners, 0.0, 1.0);
 }
 
-// The box whose blur a shadow paints, relative to its quad's center, with
-// the radii fitted to it. A drop shadow's box is its source grown by the
-// spread, centered on the quad, which is the source moved by `offset` and
-// grown by the halo. An inset shadow's is the hole: the source shrunk by
-// the spread, moved by `offset`. `vs_shadow` builds its outlines from it
-// and hands it to the fragments, so the two cannot disagree.
+// The box whose blur a shadow paints, relative to its quad's center, with the radii fitted to it.
+// A drop shadow's box is its source grown by the spread, centered on the quad. An inset shadow's
+// is the hole: the source shrunk by the spread, moved by `offset`. `vs_shadow` builds its outlines
+// from it and hands it to the fragments, so the two cannot disagree.
 struct ShadowBox {
     center: vec2<f32>,
     half: vec2<f32>,
@@ -654,15 +600,12 @@ struct ShadowBox {
 fn shadow_box(kind: u32, half: vec2<f32>, radius: vec4<f32>, geometry: vec4<f32>) -> ShadowBox {
     let spread = geometry.w;
     if (kind == SHADOW_DROP) {
-        // CSS's radius rule for a spread, fitted to the shadow's own box,
-        // as the inset hole's are.
+        // CSS's radius rule for a spread, fitted to the shadow's own box.
         let shadow_half = max(shadow_source_half(half, geometry) + vec2<f32>(spread), vec2<f32>(0.0));
         return ShadowBox(vec2<f32>(0.0), shadow_half, fit_radii(spread_radius(radius, spread), shadow_half));
     }
-    // The hole is the source shrunk by `spread`, so its radii follow the
-    // CSS spread rule with `-spread` — less by `spread`, floored at 0, or
-    // grown the way a drop shadow's are when the spread is negative — then
-    // fit the hole's own box.
+    // The hole is the source shrunk by `spread`, so its radii follow the CSS spread rule with
+    // `-spread`, then fit the hole's own box.
     let hole_half = max(half - vec2<f32>(spread), vec2<f32>(0.0));
     return ShadowBox(geometry.xy, hole_half, fit_radii(spread_radius(radius, -spread), hole_half));
 }
@@ -672,13 +615,12 @@ fn shadow_source_half(half: vec2<f32>, geometry: vec4<f32>) -> vec2<f32> {
     return half - vec2<f32>(SHADOW_REACH_SIGMAS * geometry.z + max(geometry.w, 0.0));
 }
 
-// `blurred_box_coverage` at `p`, relative to the shadow's box, taking the
-// cheaper form where it is exact. Strictly inside `core` on one axis (the
-// box less `r + reach` there, `ShadowOut::core`), the point is past
-// `reach` from both edges across that axis and from every corner's
-// cutout, so only the pair along the other axis varies; inside it on both,
-// the box covers the point fully. The Gaussian is taken as zero past
-// `reach` there, as the cutouts and the quad's own bounds take it.
+// `blurred_box_coverage` at `p`, relative to the shadow's box, taking the cheaper form where it is
+// exact. Strictly inside `core` on one axis (the box less `r + reach` there, `ShadowOut::core`),
+// the point is past `reach` from both edges across that axis and from every corner's cutout, so
+// only the pair along the other axis varies; inside it on both, the box covers the point fully.
+// The Gaussian is taken as zero past `reach` there, as the cutouts and the quad's own bounds take
+// it.
 fn shadow_coverage(p: vec2<f32>, half: vec2<f32>, radius: vec4<f32>, sigma: f32, cutouts: vec4<u32>, core: vec4<f32>) -> f32 {
     let inside = (p > core.xy) & (p < core.zw);
     if (all(inside)) {
@@ -693,12 +635,11 @@ fn shadow_coverage(p: vec2<f32>, half: vec2<f32>, radius: vec4<f32>, sigma: f32,
     return blurred_box_coverage(p, half, radius, sigma, cutouts);
 }
 
-// `shadow_coverage` for a shadow blurred from `CUTOUT_MIN_SIGMA` up whose
-// every shown corner reads a table: the sharp box less its cutouts, with
-// an edge past `reach` taken whole (`reached_span`). Inside the core on one
-// axis, that axis's span is whole and no corner reaches the point. Each
-// span is written once, so the entry carries one copy of `filter_cdf` per
-// edge rather than one per region.
+// `shadow_coverage` for a shadow blurred from `CUTOUT_MIN_SIGMA` up whose every shown corner reads
+// a table: the sharp box less its cutouts, with an edge past `reach` taken whole (`reached_span`).
+// Inside the core on one axis, that axis's span is whole and no corner reaches the point. Each
+// span is written once, so the entry carries one copy of `filter_cdf` per edge, not one per
+// region.
 fn tabled_coverage(p: vec2<f32>, half: vec2<f32>, radius: vec4<f32>, sigma: f32, cutouts: vec4<u32>, core: vec4<f32>) -> f32 {
     let inside = (p > core.xy) & (p < core.zw);
     if (all(inside)) {
@@ -723,8 +664,7 @@ fn tabled_coverage(p: vec2<f32>, half: vec2<f32>, radius: vec4<f32>, sigma: f32,
     return clamp(span.x * span.y - cut, 0.0, 1.0);
 }
 
-// Where a shadow's pixel sits and what its source lets through. Both
-// shadow entries start here and differ only in the coverage they take
+// Where a shadow's pixel sits and what its source lets through. Both shadow entries start here
 // (`shadow_paint`).
 struct ShadowPixel {
     // The pixel relative to the center of the shadow's box.
@@ -739,48 +679,41 @@ fn shadow_pixel(in: ShadowOut) -> ShadowPixel {
     var px = ShadowPixel(frag - in.box_center, 0.0);
     let s = frag - in.source_center;
     if (in.kind == SHADOW_DROP) {
-        // CSS clips an outer shadow inside the box that casts it
-        // (Backgrounds 3 §7.1.1). Only where the source's own coverage is
-        // full: the fill drawn over its edge pixels then blends with the
-        // shadow under them as CSS's geometric clip would, where a clip at
-        // the edge itself would open a seam. Outside the source's rect its
-        // distance is positive, which the clip passes, so the distance is
-        // taken only inside it.
+        // CSS clips an outer shadow inside the box that casts it (Backgrounds 3 §7.1.1). Only where
+        // the source's own coverage is full: the fill drawn over its edge pixels then blends with
+        // the shadow under them as CSS's geometric clip would, where a clip at the edge itself
+        // would open a seam. Outside the source's rect its distance is positive, which the clip
+        // passes.
         if (any(abs(s) >= in.source_half)
             || palantir_edge_coverage(palantir_sdf_rounded_box_centered(s, in.source_half, in.source_radius)) < 1.0 - SHADOW_CLIP_EPS) {
             px.source = 1.0;
         }
     }
     if (in.kind == SHADOW_INSET) {
-        // Inset shadow: the source is the paint bbox, and the box is the
-        // hole, the source deflated by `spread` per side and shifted by
-        // `offset` (the light source moves in that direction → shadow
-        // grows opposite). Coverage at a pixel inside the source is
-        // `1 - blurred_cov(p relative to hole)`: outside the hole but
-        // still inside the source is where the shadow paints; deep inside
-        // the hole is lit (cov→0).
+        // Inset shadow: the source is the paint bbox, and the box is the hole, the source deflated
+        // by `spread` per side and shifted by `offset`. Coverage at a pixel inside the source is
+        // `1 - blurred_cov(p relative to hole)`: the shadow paints outside the hole but inside the
+        // source, and deep inside the hole is lit (cov→0).
         //
-        // Inset never paints outside the source, and across the source's
-        // edge it takes the same coverage ramp the source's fill does, so
-        // the two meet without a staircase on a rounded corner.
+        // Inset never paints outside the source, and across the source's edge it takes the same
+        // coverage ramp the source's fill does, so the two meet without a staircase on a rounded
+        // corner.
         px.source = palantir_edge_coverage(palantir_sdf_rounded_box_centered(s, in.source_half, in.source_radius));
     }
     return px;
 }
 
-// A shadow pixel's color at `cov`, the coverage of its box: a drop shadow
-// paints it, an inset one its complement, both as far as the source and the
-// rounded clips let.
+// A shadow pixel's color at `cov`, the coverage of its box: a drop shadow paints it, an inset one
+// its complement, both as far as the source and the rounded clips let.
 fn shadow_paint(in: ShadowOut, px: ShadowPixel, cov: f32) -> vec4<f32> {
     let inset = in.kind == SHADOW_INSET;
     let clipped = palantir_clip_coverage(palantir_frag_px(in.clip), in.chain);
     return premultiply(in.fill.rgb, in.fill.a * px.source * clipped * select(cov, 1.0 - cov, inset));
 }
 
-// Drop and inset shadows. Its own entry, and so its own pipeline, because
-// a pipeline gets the registers and code of everything its entry reaches:
-// inside `fs`, the blurred-corner integral set every quad's. The schedule
-// routes only the two shadow kinds here.
+// Drop and inset shadows. Its own entry, and so its own pipeline, because a pipeline gets the
+// registers and code of everything its entry reaches: inside `fs`, the blurred-corner integral set
+// every quad's.
 @fragment
 fn fs_shadow(in: ShadowOut) -> @location(0) vec4<f32> {
     let px = shadow_pixel(in);
@@ -791,11 +724,9 @@ fn fs_shadow(in: ShadowOut) -> @location(0) vec4<f32> {
     return shadow_paint(in, px, cov);
 }
 
-// `fs_shadow` for a shadow whose shown corners all read tables
-// (`ShadowEntry::Tables` and `ShadowEntry::TablesWide`).
-// Its own entry for the reason `fs_shadow` is one: it reaches neither the
-// shaded cutout nor the outline integral, so a tiler runs it on more
-// threads, with no spills.
+// `fs_shadow` for a shadow whose shown corners all read tables (`ShadowEntry::Tables` and
+// `ShadowEntry::TablesWide`). Its own entry for the reason `fs_shadow` is one: it reaches neither
+// the shaded cutout nor the outline integral, so a tiler runs it on more threads, with no spills.
 @fragment
 fn fs_shadow_tables(in: ShadowOut) -> @location(0) vec4<f32> {
     let px = shadow_pixel(in);

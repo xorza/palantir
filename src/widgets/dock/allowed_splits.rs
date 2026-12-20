@@ -15,7 +15,6 @@ flag_set! {
 }
 
 impl AllowedSplits {
-    /// Whether a split onto `side` is offered.
     pub(crate) const fn allows(self, side: SplitSide) -> bool {
         self.contains(match side.axis() {
             Axis::X => Self::ROW,

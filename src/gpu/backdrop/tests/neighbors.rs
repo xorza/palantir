@@ -22,8 +22,7 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use glam::{UVec2, Vec2};
 
-/// Stripes of three colors and widths, one every 4 px, across a window `width` px wide and 48
-/// high.
+/// Stripes of three colors and widths, one every 4 px, across a window `width` px wide, 48 high.
 fn stripes(ui: &mut Ui, width: u32) {
     for i in 0..width / 4 {
         let color = match i % 3 {
@@ -38,7 +37,6 @@ fn stripes(ui: &mut Ui, width: u32) {
     }
 }
 
-/// A canvas over the window holding `body`.
 fn canvas(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     Panel::canvas()
         .id_salt("backdrop-neighbors")
@@ -50,9 +48,9 @@ const LEFT: Rect = Rect::new(4.0, 4.0, 24.0, 40.0);
 /// Two px right of [`LEFT`], well inside σ 3's 12 px reach.
 const RIGHT: Rect = Rect::new(30.0, 4.0, 30.0, 40.0);
 
-/// Of two backdrops side by side, the second's reach covers the first, which was painted before it:
-/// it shows the first's backdrop blurred, as the reference blurs a frame of the stripes and the
-/// first backdrop alone, and the first is the same as in that frame, bit for bit.
+/// Of two backdrops side by side, the second's reach covers the first, which was painted before
+/// it: it shows the first's backdrop blurred, as the reference blurs a frame of the stripes and
+/// the first backdrop alone, and the first is the same as in that frame, bit for bit.
 #[test]
 fn a_backdrop_beside_a_backdrop_shows_it_blurred() {
     let sigma = 3.0;
@@ -122,8 +120,9 @@ fn backdrops_apart_blur_together() {
 }
 
 /// A backdrop inside a rounded clip blurs what lies under it inside the clip and leaves the rest:
-/// the pass breaks at the backdrop, and the draws after the break carry the clip on. Away from the corners and their coverage, the inside matches the reference blur,
-/// and outside the clip the stripes are unchanged.
+/// the pass breaks at the backdrop, and the draws after the break carry the clip on. Away from
+/// the corners and their coverage, the inside matches the reference blur, and outside the clip
+/// the stripes are unchanged.
 #[test]
 fn a_backdrop_inside_a_rounded_clip_blurs_inside_it() {
     let sigma = 3.0;
@@ -170,8 +169,8 @@ fn a_backdrop_inside_a_rounded_clip_blurs_inside_it() {
     assert_blurred(&got, &under, BlurPlan::new(sigma), at, "rounded clip");
 }
 
-/// Nine backdrops in a 3 × 3 grid, apart past σ 1's 4 px reach, each over a square of its own on a
-/// kept window. A change under one or two captures them alone; under all nine, one more than a
+/// Nine backdrops in a 3 × 3 grid, apart past σ 1's 4 px reach, each over a square of its own on
+/// a kept window. A change under one or two captures them alone; under all nine, one more than a
 /// partial frame holds, the frame paints whole. Each frame matches a whole repaint within one
 /// 8-bit step.
 #[test]
@@ -225,9 +224,9 @@ fn more_stale_backdrops_than_a_partial_frame_holds_paint_whole() {
     }
 }
 
-/// A backdrop whose result outgrows the 1024² atlas grows it, which copies the results it holds: a
-/// small backdrop keeps its result through the frame that adds a backdrop 1060 px wide, its
-/// footprint past 1024 at σ 2, on a window tall enough that it stays a partial frame. Each frame
+/// A backdrop whose result outgrows the 1024² atlas grows it, which copies the results it holds:
+/// a small backdrop keeps its result through the frame that adds a backdrop 1060 px wide, its
+/// footprint past 1024 at σ 2, on a window tall enough to stay a partial frame. Each frame
 /// matches a whole repaint within one 8-bit step. A dot painted after the backdrops flips on the
 /// second frame, which blurs nothing.
 #[test]

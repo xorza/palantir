@@ -16,7 +16,9 @@ use crate::widgets::toggle_row::{Settled, ToggleBox, ToggleFace, ToggleRow};
 
 /// Boolean toggle over a `&mut bool` the owner controls (as egui). Clicking the row flips it.
 ///
-/// An HStack of [box, label], one `Sense::CLICK` target; the parts are `id.with("box")` and `id.with("label")`, stable across sibling insertions. Visuals come from `theme.checkbox` ([`crate::ToggleTheme`]): chrome via the slot's `plan` (`unchecked` / `checked`), glyph color from `indicator`, geometry from `box_size`.
+/// An HStack of [box, label], one `Sense::CLICK` target; the parts are `id.with("box")` and
+/// `id.with("label")`, stable across sibling insertions. Visuals come from `theme.checkbox`
+/// ([`crate::ToggleTheme`]).
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Checkbox<'a> {
@@ -46,7 +48,8 @@ impl<'a> Checkbox<'a> {
         self
     }
 
-    /// Record the row and report whether this frame flipped the bool. A flip commits at once (`committed == changed`).
+    /// Record the row and report whether this frame flipped the bool. A flip commits at once
+    /// (`committed == changed`).
     pub fn show(self, ui: &mut Ui) -> ValueResponse {
         self.row.show(ui, Check(self.value), None::<IconHandle>)
     }
@@ -59,7 +62,6 @@ impl Configure for Checkbox<'_> {
     }
 }
 
-/// A square box with a check mark while set.
 #[derive(Debug)]
 struct Check<'a>(&'a mut bool);
 

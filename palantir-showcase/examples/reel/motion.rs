@@ -2,8 +2,7 @@
 use std::ops::{Add, Div, Mul, Sub};
 
 /// Minimum jerk (Flash and Hogan 1985): the share of a reach covered at `t` of its time,
-/// `10t³ − 15t⁴ + 6t⁵`, which minimizes the integrated squared jerk and starts and ends at rest,
-/// as a human reach does.
+/// `10t³ − 15t⁴ + 6t⁵`, which starts and ends at rest as a human reach does.
 pub(crate) fn min_jerk(t: f64) -> f64 {
     let t = t.clamp(0.0, 1.0);
     t * t * t * (10.0 + t * (6.0 * t - 15.0))
@@ -71,26 +70,20 @@ pub(crate) struct View {
 }
 
 /// The optimal pan-zoom path between two views, van Wijk and Nuij's ("Smooth and efficient
-/// zooming and panning", InfoVis 2003): the camera zooms out as it pans and in as it lands,
-/// along the path a viewer reads at the least perceived speed. Its own parameter runs at a
-/// constant perceived speed, which starts and stops with a jolt, so [`Self::at`] spends it along
-/// [`min_jerk`], as Reach and North smooth the ends.
+/// zooming and panning", InfoVis 2003). Its parameter runs at a constant perceived speed, which
+/// starts and stops with a jolt, so [`Self::at`] spends it along [`min_jerk`], as Reach and North
+/// smooth the ends.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Glide {
     from: View,
-    /// The unit direction from the first center to the last, zero for a pure zoom.
     dir: Point,
-    /// The path's length in its own parameter.
     length: f64,
     shape: Shape,
 }
 
-/// How the width and the pan move along the path.
 #[derive(Clone, Copy, Debug)]
 enum Shape {
-    /// Centers apart: the cosh curve, its `r0`.
     Pan { r0: f64 },
-    /// One center: the width moves exponentially, up or down.
     Zoom { sign: f64 },
 }
 
@@ -151,9 +144,8 @@ impl Glide {
 mod tests {
     use crate::motion::{Glide, Point, View, min_jerk, min_jerk_speed};
 
-    /// A reach starts at 0 and ends at 1 at rest, and its peak speed, at the midpoint, is 15/8
-    /// of its mean: `30 · (½)² · (½)² = 30/16`, over a mean of 1, as Flash and Hogan's model
-    /// predicts.
+    /// A reach starts at 0 and ends at 1 at rest, and its peak speed at the midpoint is 15/8 of
+    /// its mean: `30 · (½)² · (½)² = 30/16`, as Flash and Hogan's model predicts.
     #[test]
     fn a_minimum_jerk_reach_ends_at_rest_with_a_peak_of_15_8() {
         assert_eq!(min_jerk(0.0), 0.0);
@@ -170,8 +162,8 @@ mod tests {
         }
     }
 
-    /// A glide starts on its first view and lands on its last; a pan between two views of one
-    /// width zooms out on the way, and a zoom at one center stays there.
+    /// A glide starts on its first view and lands on its last; a pan zooms out on the way, and a
+    /// zoom at one center stays there.
     #[test]
     fn a_glide_runs_between_its_views_and_zooms_out_to_pan() {
         let a = View {

@@ -13,8 +13,8 @@ use crate::renderer::render_buffer::gpu_fill::GpuFill;
 use crate::shape::geometry::curve_basis::CurveBasis;
 use glam::Vec2;
 
-/// A cubic or an arc of an owner at `owner`, white, 2 px wide and unturned until a setter says
-/// otherwise, at full alpha.
+/// A cubic or an arc at `owner`, white, 2 px wide, unturned and at full alpha until a setter says
+/// otherwise.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct CurveBuilder {
     owner: Rect,

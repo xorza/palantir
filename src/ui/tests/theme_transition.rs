@@ -20,14 +20,12 @@ const SURFACE: UVec2 = UVec2::new(200, 100);
 /// 125 ms, linear: a frame of 1/32 s is a quarter of it, each in exact binary fractions.
 const SPEC: AnimationSpec = AnimationSpec::duration(Duration::from_millis(125), Easing::Linear);
 
-/// A 32nd of a second.
 const QUARTER: Duration = Duration::from_micros(31_250);
 
 fn record(ui: &mut Ui) {
     Button::new().id_salt("apply").label("Apply").show(ui);
 }
 
-/// `scheme`'s stock theme under `transition`.
 fn under(scheme: ColorScheme, transition: AnimationSpec) -> Rc<Theme> {
     Rc::new(Theme {
         transition,
@@ -346,8 +344,9 @@ fn a_scheme_change_blends_from_the_next_frame() {
 }
 
 /// A change snaps before the window's second frame, to a theme under no transition, with motion
-/// reduced since the last frame, which fixes it, and on a frame after a hidden span; a change to a theme under no transition ends a
-/// running one at once, and reducing motion ends it where it heads on the next frame.
+/// reduced since the last frame, and on a frame after a hidden span. A change to a theme under no
+/// transition ends a running one at once, and reducing motion ends it where it heads on the next
+/// frame.
 #[test]
 fn a_change_snaps_where_nothing_should_move() {
     let light = under(Light, SPEC);

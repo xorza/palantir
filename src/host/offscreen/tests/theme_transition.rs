@@ -17,7 +17,6 @@ use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::text::Text;
 
-/// Forty lines of a pangram, each glyph of Latin's alphabet on screen.
 fn scene(ui: &mut Ui) {
     for row in 0..40 {
         Text::new("The quick brown fox jumps over the lazy dog")

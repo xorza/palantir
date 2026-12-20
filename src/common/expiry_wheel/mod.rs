@@ -1,46 +1,36 @@
-//! Deadline index for age-bounded caches: which keys come due on which frame, so a
-//! sweep costs what expires, not what is resident. A per-frame scan costs the
-//! working set, and gating it behind the earliest deadline fails when one key
-//! changes every frame. A wheel files tickets under their due frame, so a frame
-//! drains one bucket and touches nothing else.
+//! Deadline index for age-bounded caches: which keys come due on which frame, so a sweep costs
+//! what expires, not what is resident. A per-frame scan costs the working set, and gating it
+//! behind the earliest deadline fails when one key changes every frame.
 //!
 //! # Tickets are hints
 //!
-//! A ticket is never authority to delete. Deadlines move after filing (a hit pushes
-//! one out, a supersede pulls one in), and rewriting in place means finding the
-//! ticket, which is the scan again. When a ticket fires the caller re-reads the
-//! entry's real deadline and drops it or files a fresh ticket. Stale tickets find
-//! nothing; a clock jump wider than the ring drains all buckets and re-files what
-//! is live.
+//! A ticket is never authority to delete. Deadlines move after filing, and rewriting in place
+//! means finding the ticket, which is the scan again. When a ticket fires the caller re-reads the
+//! entry's real deadline and drops it or files a fresh ticket. A clock jump wider than the ring
+//! drains all buckets and re-files what is live.
 //!
 //! The caller owes:
 //!
 //! - **File on insert**, at the first frame the entry would be dead.
-//! - **File again when a deadline moves in.** The outstanding ticket sits at the
-//!   old, later frame.
-//! - **Nothing when a deadline moves out.** The ticket fires early, sees a live
-//!   entry and re-files.
+//! - **File again when a deadline moves in.** The outstanding ticket sits at the old, later frame.
+//! - **Nothing when a deadline moves out.** The ticket fires early, sees a live entry and re-files.
 //! - **Keep the serial of the live ticket, and let the rest die.**
-//!   [`ExpiryWheel::schedule`] returns a [`TicketSeq`] the owner stamps on its
-//!   entry; [`ExpiryWheel::retire`] reports the serial of every firing ticket. One
-//!   that isn't the entry's stamp was supplanted and must answer `None`, not re-file.
+//!   [`ExpiryWheel::schedule`] returns a [`TicketSeq`] the owner stamps on its entry;
+//!   [`ExpiryWheel::retire`] reports the serial of every firing ticket. One that isn't the entry's
+//!   stamp was supplanted and must answer `None`, not re-file.
 //!
-//! The last rule keeps the drain proportional to churn: a deadline that moves in
-//! and back out files a ticket per cycle, and re-filing the supplanted ones would
-//! grow the per-entry ticket count with uptime. A re-file inside
-//! [`ExpiryWheel::retire`] keeps its serial, so a serial names a whole chain of
-//! re-files and an owner stamps only at its own `schedule` call. Owners whose
-//! deadlines only move out may ignore the serial.
+//! The last rule keeps the drain proportional to churn: re-filing supplanted tickets would grow
+//! the per-entry ticket count with uptime. A re-file inside [`ExpiryWheel::retire`] keeps its
+//! serial, so owners stamp only at their own `schedule` call. Owners whose deadlines only move
+//! out may ignore the serial.
 
 use std::fmt::Debug;
 use std::mem;
 
-/// Names one live ticket, so an owner can tell it from ones later filings
-/// supplanted. A serial, not the due frame: the clamp can move a ticket past the
-/// ring and an aliased drain returns tickets under another bucket's frame, so a
-/// frame-stamped entry could lose its ticket and nothing would keep it alive.
-/// 32 bits cannot wrap in practice: serials compare only while both tickets are
-/// outstanding, at most one ring apart.
+/// Names one live ticket, so an owner can tell it from ones later filings supplanted. A serial,
+/// not the due frame: the clamp can move a ticket past the ring and an aliased drain returns
+/// tickets under another bucket's frame. 32 bits cannot wrap in practice: serials compare only
+/// while both tickets are outstanding, at most one ring apart.
 pub(crate) type TicketSeq = u32;
 
 #[derive(Clone, Copy, Debug)]
@@ -50,14 +40,14 @@ struct Ticket<K> {
 }
 
 /// Tickets in one chunk: 512 B of 32-byte tickets, eight cache lines, so a drain follows one
-/// link per eight lines it copies, and a partly filled chunk at the tail of each of 256 buckets
-/// keeps at most 128 KiB.
+/// link per eight lines it copies, and a partly filled tail chunk in each of 256 buckets keeps at
+/// most 128 KiB.
 const CHUNK_TICKETS: usize = 16;
 
 // A chunk's fill is a `u8`.
 const _: () = assert!(CHUNK_TICKETS <= u8::MAX as usize);
 
-/// No chunk: the end of a bucket's chain, or a bucket with none.
+/// No chunk: the end of a bucket's chain, or an empty bucket.
 const NO_CHUNK: u32 = u32::MAX;
 
 /// A chunk's fill, and its successor in its bucket's chain.
@@ -67,8 +57,8 @@ struct ChunkLink {
     next: u32,
 }
 
-/// A bucket's chain of chunks, filled at the tail and drained from the head, so a bucket hands
-/// its tickets back in the order they were filed.
+/// A bucket's chain of chunks, filled at the tail and drained from the head, so tickets come back
+/// in filing order.
 #[derive(Clone, Copy, Debug)]
 struct Chain {
     head: u32,
@@ -82,44 +72,40 @@ impl Chain {
     };
 }
 
-/// Ring of pending expiry tickets keyed by due frame, sized from the longest
-/// deadline the owner can hand out ([`Self::with_keep`]).
+/// Ring of pending expiry tickets keyed by due frame, sized from the longest deadline the owner
+/// can hand out ([`Self::with_keep`]).
 ///
-/// Every bucket draws fixed chunks from one pool the whole ring shares, so the memory it touches
-/// follows the most tickets outstanding at once: 4000 tickets take 250 chunks, 128 KiB, where a
-/// bucket of its own per frame held 256 times that for the session. A drain gives its chunks back,
-/// so once the pool reaches its peak no bucket allocates. The pool starts with capacity for a chunk
-/// per bucket: growing on the frame a first expiry filed, which the process's hash seed picks,
-/// allocated after warmup in 5 to 12 of 100 processes. Capacity alone, so a page no ticket reached
-/// stays untouched. Refused: a `Vec` per bucket grown together, which kept every bucket at the
-/// busiest bucket's load; one grown alone, which allocates in whichever later frame a bucket first
-/// meets that load.
+/// Every bucket draws fixed chunks from one pool, so memory follows the most tickets outstanding
+/// at once: 4000 tickets take 250 chunks, 128 KiB, where a bucket of its own per frame held 256
+/// times that. A drain gives its chunks back, so once the pool reaches its peak no bucket
+/// allocates. The pool starts with capacity for a chunk per bucket: growing on the frame a first
+/// expiry filed, which the process's hash seed picks, allocated after warmup in 5 to 12 of 100
+/// processes. Refused: a `Vec` per bucket grown together, which kept every bucket at the busiest
+/// bucket's load; one grown alone, which allocates in whichever later frame a bucket first meets
+/// that load.
 #[derive(Debug)]
 pub(crate) struct ExpiryWheel<K> {
-    /// Ring indexed by `due & mask`: each bucket's chain of chunks.
+    /// Ring indexed by `due & mask`; each bucket's chain of chunks.
     buckets: Box<[Chain]>,
     mask: u64,
-    /// Every chunk's tickets, [`CHUNK_TICKETS`] a chunk, in one buffer; a chunk's unfilled
-    /// slots hold whatever ticket was filed there last, never read.
+    /// Every chunk's tickets, [`CHUNK_TICKETS`] a chunk; unfilled slots hold stale tickets, never
+    /// read.
     tickets: Vec<Ticket<K>>,
-    /// Each chunk's fill and link, by chunk index.
     links: Vec<ChunkLink>,
     /// The chunks no bucket holds. Its capacity is held at the chunk count, so handing a chunk
     /// back never allocates.
     free: Vec<u32>,
-    /// Highest frame whose bucket has been drained. Tickets must be filed strictly
-    /// after it, or they wait a full ring.
+    /// Highest frame whose bucket has been drained. Tickets must be filed strictly after it, or
+    /// they wait a full ring.
     drained_through: u64,
     next_seq: TicketSeq,
 }
 
 impl<K: Copy + Debug> ExpiryWheel<K> {
-    /// A wheel for an owner that keeps an entry `keep_frames` past its last use (its
-    /// longest window, if several). The ring is sized two frames past it, since an
-    /// owner that files during a frame and sweeps at its end files against a
-    /// `drained_through` one frame behind. Too small is not a correctness bug (the
-    /// deadline clamps inward and fires early) but turns one ticket per row per window
-    /// into a re-file of every row every window.
+    /// A wheel for an owner that keeps an entry `keep_frames` past its last use (its longest
+    /// window, if several). The ring is two frames longer, since an owner that files during a
+    /// frame and sweeps at its end files against a `drained_through` one frame behind. Too small
+    /// only fires early, turning one ticket per row per window into a re-file of every row.
     pub(crate) fn with_keep(keep_frames: u64) -> Self {
         Self::with_horizon(keep_frames + 2)
     }
@@ -129,9 +115,9 @@ impl<K: Copy + Debug> ExpiryWheel<K> {
         (horizon + 1).next_power_of_two()
     }
 
-    /// A wheel holding a ticket up to `horizon` frames past the most recently drained
-    /// frame. A power of two so the bucket index is a mask; the spare slot keeps the
-    /// furthest ticket from aliasing the bucket being drained.
+    /// A wheel holding a ticket up to `horizon` frames past the most recently drained frame. A
+    /// power of two so the bucket index is a mask; the spare slot keeps the furthest ticket from
+    /// aliasing the bucket being drained.
     fn with_horizon(horizon: u64) -> Self {
         let slots = Self::slots_for_horizon(horizon) as usize;
         Self {
@@ -145,17 +131,15 @@ impl<K: Copy + Debug> ExpiryWheel<K> {
         }
     }
 
-    /// File a ticket to revisit `key` at frame `due`: the first frame on which the
-    /// entry is dead, so the caller's own `deadline < frame` test decides.
+    /// File a ticket to revisit `key` at frame `due`: the first frame on which the entry is dead.
     ///
-    /// A `due` outside the ring is clamped, not rejected: early firing costs one
-    /// re-file, but late firing is the outcome the wheel must never produce, and a
-    /// ticket more than a ring out would alias the drained bucket and do that.
+    /// A `due` outside the ring is clamped, not rejected: early firing costs one re-file, but a
+    /// ticket more than a ring out would alias the drained bucket and fire late.
     ///
-    /// **A `due` earlier than the entry's outstanding ticket supplants it**: the wheel
-    /// can't remove from a bucket, so both are live. Stamp the entry with the returned
-    /// [`TicketSeq`] and let [`Self::retire`] drop whatever fires under an older one,
-    /// or the pair re-files for the entry's life.
+    /// **A `due` earlier than the entry's outstanding ticket supplants it**: the wheel can't
+    /// remove from a bucket, so both are live. Stamp the entry with the returned [`TicketSeq`] and
+    /// let [`Self::retire`] drop whatever fires under an older one, or the pair re-files for the
+    /// entry's life.
     pub(crate) fn schedule(&mut self, key: K, due: u64) -> TicketSeq {
         debug_assert!(
             due > self.drained_through,
@@ -168,8 +152,8 @@ impl<K: Copy + Debug> ExpiryWheel<K> {
         seq
     }
 
-    /// Put a ticket in its bucket, clamped into the ring. A re-file keeps the serial it
-    /// fired under, hence separate from [`Self::schedule`].
+    /// Put a ticket in its bucket, clamped into the ring. A re-file keeps its serial, hence
+    /// separate from [`Self::schedule`].
     fn file(&mut self, ticket: Ticket<K>, due: u64) {
         let due = due.clamp(self.drained_through + 1, self.drained_through + self.mask);
         let idx = (due & self.mask) as usize;
@@ -191,13 +175,12 @@ impl<K: Copy + Debug> ExpiryWheel<K> {
         link.len += 1;
     }
 
-    /// An empty chunk: one the pool holds, else a new one.
+    /// An empty chunk: from the pool, else a new one.
     fn take_chunk(&mut self, filler: Ticket<K>) -> u32 {
         self.free.pop().unwrap_or_else(|| self.grow_chunk(filler))
     }
 
-    /// A new chunk, its slots filled with `filler`, which no read reaches: the pool grows only
-    /// past the most tickets ever outstanding at once.
+    /// A new chunk, its slots filled with `filler`, which no read reaches.
     #[cold]
     fn grow_chunk(&mut self, filler: Ticket<K>) -> u32 {
         let chunk = u32::try_from(self.links.len())
@@ -215,11 +198,10 @@ impl<K: Copy + Debug> ExpiryWheel<K> {
         chunk
     }
 
-    /// Hand every ticket due through `frame` to `settle`, re-filing each at the
-    /// deadline it returns and forgetting those it answers `None` for. `settle`
-    /// re-reads the entry's real deadline ("come back at N" or "gone"); its second
-    /// argument is the ticket's [`TicketSeq`], which a stamping owner compares with
-    /// its entry. `settle` may mutate the owner's other fields: the wheel borrows only itself.
+    /// Hand every ticket due through `frame` to `settle`, re-filing each at the deadline it
+    /// returns and forgetting those it answers `None` for. `settle` re-reads the entry's real
+    /// deadline ("come back at N" or "gone") and gets the ticket's [`TicketSeq`] to compare with
+    /// its entry. It may mutate the owner's other fields: the wheel borrows only itself.
     pub(crate) fn retire(
         &mut self,
         frame: u64,
@@ -228,8 +210,8 @@ impl<K: Copy + Debug> ExpiryWheel<K> {
         if frame <= self.drained_through {
             return;
         }
-        // A clock jump past the ring has aliased every bucket, so all are due. Draining
-        // early costs one re-file, never a wrong drop.
+        // A clock jump past the ring has aliased every bucket, so all are due. Draining early
+        // costs one re-file, never a wrong drop.
         let slots = self.buckets.len() as u64;
         let first = if frame - self.drained_through >= slots {
             frame + 1 - slots
@@ -238,8 +220,8 @@ impl<K: Copy + Debug> ExpiryWheel<K> {
         };
         // `drained_through` moves first: re-filed tickets are all past `frame`.
         self.drained_through = frame;
-        // Detach every due bucket's chain into one before the first re-file, or a re-filed
-        // ticket landing in a bucket not yet reached would fire again immediately.
+        // Detach every due chain into one before the first re-file, or a re-filed ticket landing
+        // in a bucket not yet reached would fire again immediately.
         let mut due = Chain::EMPTY;
         for f in first..=frame {
             let chain = mem::replace(&mut self.buckets[(f & self.mask) as usize], Chain::EMPTY);
@@ -272,8 +254,7 @@ impl<K: Copy + Debug> ExpiryWheel<K> {
         }
     }
 
-    /// Drop every outstanding ticket, keeping every chunk in the pool, for an owner that
-    /// cleared its whole map.
+    /// Drop every outstanding ticket, keeping the pool, for an owner that cleared its whole map.
     pub(crate) fn clear(&mut self) {
         self.buckets.fill(Chain::EMPTY);
         self.links.fill(ChunkLink {
@@ -290,15 +271,14 @@ pub(crate) mod internals {
     use super::*;
 
     impl<K: Copy + Debug> ExpiryWheel<K> {
-        /// The bucket count [`Self::with_keep`] builds for `keep_frames`: the frames one
-        /// revolution takes.
+        /// The bucket count [`Self::with_keep`] builds for `keep_frames`.
         pub(crate) const fn slots_for_keep(keep_frames: u64) -> u64 {
             Self::slots_for_horizon(keep_frames + 2)
         }
 
-        /// Outstanding tickets across the whole ring. Violating the owner protocol still
-        /// expires correctly but grows the count and per-frame drain without bound;
-        /// `EncodedCache`'s and `CosmicMeasure`'s tests assert against it.
+        /// Outstanding tickets across the ring. Violating the owner protocol still expires
+        /// correctly but grows this and the per-frame drain without bound; `EncodedCache`'s and
+        /// `CosmicMeasure`'s tests assert against it.
         #[cfg(test)]
         pub(crate) fn pending(&self) -> usize {
             self.links.iter().map(|link| usize::from(link.len)).sum()

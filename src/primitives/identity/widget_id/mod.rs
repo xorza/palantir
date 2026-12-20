@@ -37,7 +37,9 @@ pub(crate) type WidgetIdMap<V> = HashMap<WidgetId, V, BuildHasherDefault<IdHashe
 /// The set half of [`WidgetIdMap`], on the same identity hasher; per-frame id sets are probed once per retained entry.
 pub(crate) type WidgetIdSet = HashSet<WidgetId, BuildHasherDefault<IdHasher>>;
 
-/// A widget's identity across frames, derived from the call site and any [`Configure::id_salt`](crate::Configure::id_salt) above it, so the same call in the same place gives the same id. Cross-frame state, focus and animation key on it.
+/// A widget's identity across frames, derived from the call site and any
+/// [`Configure::id_salt`](crate::Configure::id_salt) above it. Cross-frame state, focus and
+/// animation key on it.
 ///
 /// Never zero, so `Option<WidgetId>` takes 8 B, as std's `ThreadId` and egui's `Id` do. Its own
 /// `NonZeroU64`, not a wrapper of [`ContentHash`], whose zero the niche
@@ -75,13 +77,20 @@ impl WidgetId {
         Self::finalize(hasher.finish())
     }
 
-    /// Avalanche a raw [`Hasher`] output into the final id, and keep it off zero, the niche `Option<Self>` takes. Every constructor funnels through here.
+    /// Avalanche a raw [`Hasher`] output into the final id, and keep it off zero, the niche
+    /// `Option<Self>` takes. Every constructor funnels through here.
     ///
-    /// A `WidgetId` is its own hash ([`IdHasher`] forwards it), so a map's bucket index is the id's low bits. `FxHasher` leaves those linear in the last word written, so sequential inputs (`parent.with(row_idx)`) stride by a constant sharing a factor of two with the table size and half the buckets go unreachable (4096 sequential ids occupied ~2000 buckets, against ~2590 for uniform).
+    /// A `WidgetId` is its own hash ([`IdHasher`] forwards it), so a map's bucket index is the
+    /// id's low bits. `FxHasher` leaves those linear in the last word written, so sequential
+    /// inputs (`parent.with(row_idx)`) stride by a constant sharing a factor of two with the table
+    /// size and half the buckets go unreachable (4096 sequential ids occupied ~2000 buckets,
+    /// against ~2590 for uniform).
     ///
-    /// The mix (splitmix64's finalizer) is a bijection, so distinctness arguments elsewhere survive and the zero check is exact. The one non-injective step is the displacement of zero to `1` (a 1-in-2^64 collision); `1` not `u64::MAX`, because [`Self::VIEWPORT`] holds that.
-    ///
-    /// The cost is five ALU ops per id, well under 1% of the record pass; a three-op variant has thinner margin against untested input patterns.
+    /// The mix (splitmix64's finalizer) is a bijection, so distinctness arguments elsewhere
+    /// survive and the zero check is exact. The one non-injective step is the displacement of zero
+    /// to `1` (a 1-in-2^64 collision); `1` not `u64::MAX`, because [`Self::VIEWPORT`] holds that.
+    /// Five ALU ops per id, well under 1% of the record pass; a three-op variant has thinner
+    /// margin against untested input patterns.
     const fn finalize(h: u64) -> Self {
         let mut x = h;
         x ^= x >> 30;
@@ -95,7 +104,10 @@ impl WidgetId {
         })
     }
 
-    /// Stable across frames while the call site is unchanged. Repeated calls from one location (a loop or closure helper) get an occurrence counter mixed in; use [`Configure::id_salt`](crate::widget_core::configure::Configure::id_salt) when call order is unstable.
+    /// Stable across frames while the call site is unchanged. Repeated calls from one location
+    /// (a loop or closure helper) get an occurrence counter mixed in; use
+    /// [`Configure::id_salt`](crate::widget_core::configure::Configure::id_salt) when call order
+    /// is unstable.
     #[track_caller]
     pub fn auto() -> Self {
         Self::from_location(Location::caller())
@@ -111,9 +123,13 @@ impl WidgetId {
         }
     }
 
-    /// The id [`Self::auto`] gives at `site`: its `(file, line, col)` through the crate's FxHash `Hasher`. It cannot alias [`Self::from_hash`]: `str`'s `Hash` appends a `0xff` terminator the raw byte write here never produces.
+    /// The id [`Self::auto`] gives at `site`: its `(file, line, col)` through the crate's FxHash
+    /// `Hasher`. It cannot alias [`Self::from_hash`]: `str`'s `Hash` appends a `0xff` terminator
+    /// the raw byte write here never produces.
     ///
-    /// Hashing the file path costs a word at a time, so widgets keep the `Location` and hash it only when the id tracker cannot match the call site to last frame's (see `SeenIds::resolve_scoped`).
+    /// Hashing the file path costs a word at a time, so widgets keep the `Location` and hash it
+    /// only when the id tracker cannot match the call site to last frame's (see
+    /// `SeenIds::resolve_scoped`).
     pub(crate) fn from_location(site: &Location<'_>) -> Self {
         let mut hasher = Hasher::new();
         hasher.write(site.file().as_bytes());

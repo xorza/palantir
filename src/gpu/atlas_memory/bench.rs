@@ -1,9 +1,8 @@
-//! `cargo atlas-memory`: what each atlas holds over the bench scenes, each arm of
-//! `integration/frame` over the scene and then the backdrops' looks and scenes, a host of its own
+//! `cargo atlas-memory`: what each atlas holds over the bench scenes: each arm of
+//! `integration/frame` over the scene, then the backdrops' looks and scenes, a host of its own
 //! each. Per run, each atlas's peak bytes over its frames, then at its last frame its bytes, the
 //! bytes its live items fill and their share, and the same for the total, whose peak is the most
-//! one frame held. Under `cargo test`, which passes no `--bench`, two frames a run, as criterion
-//! runs each case once there.
+//! one frame held. Under `cargo test`, which passes no `--bench`, a run is two frames.
 
 use crate::bench::backends::Backends;
 use crate::bench::scene::Scene;
@@ -18,10 +17,9 @@ use std::process::ExitCode;
 /// Frames of a run under `cargo atlas-memory`: four seconds at 60 Hz, past each arm's settling.
 const FRAMES: u32 = 240;
 
-/// Frames of a run under `cargo test`.
 const TEST_FRAMES: u32 = 2;
 
-/// Every run over `S`, as `args`, the command line past the study's name, asks: `--bench`, which
+/// Runs every case over `S` for `args`, the command line past the study's name: `--bench`, which
 /// `cargo bench` passes, runs [`FRAMES`] a run, else [`TEST_FRAMES`].
 pub(crate) fn study<S: Scene>(args: &[String]) -> ExitCode {
     let timed = args.iter().any(|arg| arg == "--bench");
@@ -51,24 +49,20 @@ fn report_error(error: &io::Error) -> ExitCode {
     ExitCode::FAILURE
 }
 
-/// The runs seen so far, each printed once the next begins.
 #[derive(Debug)]
 struct Report<W> {
     out: W,
     run: Option<Run>,
-    /// The first write that failed; the rest of the study writes nothing more.
+    /// The first write that failed; the study writes nothing after it.
     error: Option<io::Error>,
 }
 
-/// One run's frames.
 #[derive(Debug)]
 struct Run {
     group: &'static str,
     name: String,
     frames: u32,
-    /// The most each atlas held at the end of a frame.
     peak: [u64; AtlasMemory::LEN],
-    /// The most every atlas held together at the end of one frame.
     peak_total: u64,
     last: AtlasMemory,
 }
@@ -82,7 +76,6 @@ impl<W: Write> Report<W> {
         }
     }
 
-    /// The memory `host` holds after a frame of the run `group/name`.
     fn visit(&mut self, group: &'static str, name: &str, host: &OffscreenHost) {
         let memory = host.atlas_memory();
         let continues = self
@@ -126,8 +119,7 @@ impl<W: Write> Report<W> {
     }
 }
 
-/// The row that sums `uses`: their textures and bytes, and the live bytes of those that hold
-/// items.
+/// The row that sums `uses`: textures and bytes, and the live bytes of the rows that hold items.
 fn total(uses: &[AtlasUse]) -> AtlasUse {
     AtlasUse {
         name: "total",
@@ -171,8 +163,7 @@ fn write_table(
     write_row(out, &total, peak_total, width)
 }
 
-/// One row: `used` at the run's last frame, after the most it held, `peak`, its name in a column
-/// `width` wide.
+/// One row: `used` at the run's last frame, after the most it held, `peak`, its name `width` wide.
 fn write_row(out: &mut impl Write, used: &AtlasUse, peak: u64, width: usize) -> io::Result<()> {
     let live = used
         .live_bytes
@@ -189,8 +180,8 @@ fn write_row(out: &mut impl Write, used: &AtlasUse, peak: u64, width: usize) -> 
     )
 }
 
-/// The share of `used`'s bytes its live items fill, to a tenth of a percent; `—` where it holds
-/// no texture or no items, and `<0.1 %` where a nonzero share rounds to none.
+/// The share of `used`'s bytes its live items fill, to a tenth of a percent; `—` where it holds no
+/// texture or no items, and `<0.1 %` where a nonzero share rounds to none.
 #[expect(
     clippy::cast_precision_loss,
     reason = "a share prints to a tenth of a percent"
@@ -224,8 +215,7 @@ mod tests {
     }
 
     /// A share is live over bytes to a tenth: 1 of 4 MiB reads `25.0 %`; one byte of 4 MiB,
-    /// 2.4e-5 %, reads `<0.1 %` rather than `0.0 %`; none of it `0.0 %`; no texture, or scratch
-    /// with no items, `—`.
+    /// 2.4e-5 %, reads `<0.1 %`, not `0.0 %`; none of it `0.0 %`.
     #[test]
     fn a_share_never_reads_a_nonzero_as_zero() {
         assert_eq!(share(&used(4 << 20, Some(1 << 20))), "25.0 %");
@@ -251,8 +241,7 @@ mod tests {
     }
 
     /// Every row's numbers start where the heading's do, however long a name: "half-float pages
-    /// and scratch", 28 characters, sets the names' column, and the textures column of each of the
-    /// three lines ends at the same character.
+    /// and scratch", 28 characters, sets the names' column.
     #[test]
     fn the_rows_line_up_under_the_heading() {
         let rows = [

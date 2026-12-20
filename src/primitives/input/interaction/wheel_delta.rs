@@ -48,7 +48,6 @@ impl WheelDelta {
         }
     }
 
-    /// Whether every lane is finite.
     pub(crate) fn is_finite(self) -> bool {
         self.pixels.is_finite()
             && self.lines.is_finite()

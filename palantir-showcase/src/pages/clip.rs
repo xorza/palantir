@@ -1,4 +1,6 @@
-//! Clip modes and subtree transforms. Each card holds a child overflowing on all four sides via negative margins; the clip mode decides what survives (none spills, rect cuts square, rounded trims to the corner radius), and padding moves the boundary to the content rect. `TranslateScale` applies to whole subtrees, stroke widths included.
+//! Clip modes and subtree transforms. Each card holds a child overflowing on all four sides via
+//! negative margins; the clip mode decides what survives, and padding moves the boundary to the
+//! content rect. `TranslateScale` applies to whole subtrees, stroke widths included.
 
 use crate::scaffold;
 use crate::scaffold::api;
@@ -14,7 +16,8 @@ use palantir::{
 };
 
 const CARD: f32 = 200.0;
-/// How far the child overhangs the card on every side; the cell adds it to all four, so "no clip" spills into empty space, not the neighboring tile.
+/// How far the child overhangs the card on every side; the cell adds it to all four, so "no clip"
+/// spills into empty space, not the neighboring tile.
 const SPILL: f32 = 18.0;
 const CELL: f32 = CARD + 2.0 * SPILL;
 
@@ -133,7 +136,6 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
         });
 }
 
-/// The board each rounded-clip case draws on, a canvas its clips sit in at fixed points.
 const BOARD: f32 = 200.0;
 
 /// Rounded clips against what crosses them: curves, text, shapes, strokes and other clips, each
@@ -165,7 +167,6 @@ fn cases(ui: &mut Ui, k: Kit) {
         });
 }
 
-/// One case on its own canvas, [`BOARD`] square.
 fn board(ui: &mut Ui, k: Kit, label: &'static str, body: fn(&mut Ui, Kit)) {
     DemoCell::new(label)
         .size(BOARD, BOARD)
@@ -177,8 +178,7 @@ fn board(ui: &mut Ui, k: Kit, label: &'static str, body: fn(&mut Ui, Kit)) {
         });
 }
 
-/// A `w` × `h` rounded clip at `pos` in its parent canvas, framed so its edge shows, holding
-/// `body` in a canvas of its own.
+/// A `w` × `h` rounded clip at `pos`, framed so its edge shows, holding `body`.
 fn clip_at(
     ui: &mut Ui,
     k: Kit,
@@ -195,19 +195,16 @@ fn clip_at(
         .show(ui, body);
 }
 
-/// A canvas child that fills its clip, so shapes added in `body` are laid out in the clip's rect.
 fn layer(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     Panel::zstack().size(SizeSpec::FILL).show(ui, body);
 }
 
-/// A layer filled with `color` edge to edge, which shows the clips over it.
 fn wash(ui: &mut Ui, color: RgbaF32) {
     layer(ui, |ui| {
         ui.add_shape(Shape::rect(), color);
     });
 }
 
-/// A circle of diameter `d` at `pos`.
 fn circle_at(ui: &mut Ui, k: Kit, pos: Vec2, d: f32, body: impl FnOnce(&mut Ui)) {
     clip_at(ui, k, pos, Vec2::splat(d), Corners::all(d / 2.0), body);
 }
@@ -421,7 +418,6 @@ fn inside_border(ui: &mut Ui, k: Kit) {
         .show(ui, spiller_of(k.swatch.lime));
 }
 
-/// A block overflowing its slot on every side by [`SPILL`], in `color`.
 fn spiller_of(color: RgbaF32) -> impl FnOnce(&mut Ui) {
     move |ui| {
         Block::new()
@@ -432,7 +428,6 @@ fn spiller_of(color: RgbaF32) -> impl FnOnce(&mut Ui) {
     }
 }
 
-/// The transform demo's knobs: a move and a scale.
 #[derive(Debug)]
 struct TransformKnobs {
     dx: f32,
@@ -462,7 +457,6 @@ fn card_chrome(k: Kit) -> Chrome {
     Chrome::rounded(k.t.ground, Corners::all(28.0)).with_border(Border::new(k.t.border, 1.5))
 }
 
-/// A card under one clip mode, its child overflowing on every side.
 #[derive(Debug)]
 struct ClipCard {
     label: &'static str,
@@ -500,12 +494,13 @@ impl ClipCard {
     }
 }
 
-/// Rectangle overflowing the card on all sides: the negative margin grows its slot past the content rect and `Fill` takes it all, so the overhang stays [`SPILL`] padded or not.
+/// Overflows the card on all sides: the negative margin grows its slot past the content rect and
+/// `Fill` takes it all, so the overhang stays [`SPILL`] padded or not.
 fn spiller(ui: &mut Ui, k: Kit) {
     Block::new()
         .size(SizeSpec::FILL)
         .margin((-SPILL, -SPILL, -SPILL, -SPILL))
-        // Translucent so the card edge stays visible beneath; unclipped would otherwise be a solid block.
+        // Translucent, so the card edge stays visible beneath.
         .chrome(Chrome::new(k.swatch.orange.with_alpha(0.8)))
         .show(ui);
 }
@@ -525,7 +520,6 @@ static MODES: [(&str, Mode); 3] = [
     ("Rounded", Mode::Rounded),
 ];
 
-/// The live card's knobs: its clip mode and its padding.
 #[derive(Debug)]
 struct LiveClip {
     mode: (&'static str, Mode),
@@ -541,7 +535,6 @@ impl Default for LiveClip {
     }
 }
 
-/// One card, its clip mode and its padding from the knobs, its child overflowing on every side.
 fn live(ui: &mut Ui, k: Kit) {
     Section::new("Live clip")
         .apis(&[api!(Panel::clip_rounded)])

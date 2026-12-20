@@ -1,12 +1,11 @@
-//! Frame-loop drivers around `Ui` that measure heap allocations attributable to one
-//! scene's per-frame work. [`Audit`] is the single way in: warmup length, measured
-//! frame count and per-frame budget. [`Audit::run`] raises a `Harness`; anything
-//! rendering frames its own way (renderer fixtures, the full-tree gate, device
-//! gates through [`offscreen::OffscreenTarget`]) drives [`Audit::run_frames`].
+//! Frame-loop drivers around `Ui` that measure heap allocations attributable to one scene's
+//! per-frame work. [`Audit`] is the single way in: warmup length, measured frame count and
+//! per-frame budget. [`Audit::run`] raises a `Harness`; anything rendering frames its own way
+//! (renderer fixtures, the full-tree gate, device gates through [`offscreen::OffscreenTarget`])
+//! drives [`Audit::run_frames`].
 //!
-//! Both terminals are `#[track_caller]`, so cargo prints the failing test's own
-//! name, and both run inside [`allocator::with_audit`], whose per-thread counter
-//! parallel tests cannot pollute.
+//! Both terminals are `#[track_caller]`, so cargo prints the failing test's own name, and both run
+//! inside [`allocator::with_audit`], whose per-thread counter parallel tests cannot pollute.
 
 #![expect(
     clippy::print_stderr,
@@ -155,8 +154,6 @@ impl Audit {
         self
     }
 
-    /// Drive `scene` through a `Harness` raised from [`Self::text`], every
-    /// measured frame checked against [`Self::paint_only`].
     #[track_caller]
     pub(crate) fn run(self, mut scene: impl FnMut(&mut Ui)) -> Report {
         let mut ui = if self.text {

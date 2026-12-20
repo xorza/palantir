@@ -108,7 +108,8 @@ fn a_turned_strokes_payload_carries_its_pivot_in_the_logical_frame() {
     }
 }
 
-/// `Panel::transform` applies to the panel's body (direct shapes and child subtrees), not its chrome.
+/// `Panel::transform` applies to the panel's body (direct shapes and child subtrees), not its
+/// chrome.
 #[test]
 fn transformed_panel_applies_transform_to_direct_shapes() {
     use crate::shape::Shape;
@@ -153,7 +154,6 @@ fn transformed_panel_applies_transform_to_direct_shapes() {
     assert_eq!(child_rect, Rect::new(110.0, 140.0, 80.0, 80.0));
 }
 
-/// Chrome paints in parent space: the chrome still frames the viewport while the body pans or zooms.
 #[test]
 fn transformed_panel_chrome_stays_in_parent_space() {
     let chrome_color = RgbaF32::srgb(0.1, 0.1, 0.1);
@@ -174,7 +174,6 @@ fn transformed_panel_chrome_stays_in_parent_space() {
     let drawn = screen_rects_by_fill(&h.encode_paint());
     let chrome_rect = rect_with_fill(&drawn, chrome_color).expect("chrome must paint");
 
-    // Chrome paints at the panel's own layout rect; the transform must not scale it.
     assert_eq!(
         chrome_rect,
         Rect::new(0.0, 0.0, 150.0, 150.0),

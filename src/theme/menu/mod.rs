@@ -1,4 +1,5 @@
-//! Menu theming: [`MenuTheme`] here, its rows in [`menu_item`]. Menu rules wear a [`crate::SeparatorTheme`].
+//! Menu theming: [`MenuTheme`] here, its rows in [`menu_item`]. Menu rules wear a
+//! [`crate::SeparatorTheme`].
 
 pub(crate) mod menu_item;
 
@@ -12,17 +13,17 @@ use crate::theme::separator::SeparatorTheme;
 use crate::theme::text_style::TextStyle;
 
 /// A menu's width floor, so the menus of one bar open one width and a short menu does not read as
-/// a pill: a short label and a three-key shortcut hint fit inside it. "Save As…" (66 px) and
-/// "Ctrl+Shift+S" (81 px) in Inter at the 14 px body, the row's `xl` gutter (24), its two `md`
-/// insets (24), the panel's two `xs` insets (8) and its hairline border (2) take 205 px; 208 is
-/// the 4 px grid's next step.
+/// a pill. "Save As…" (66 px) and "Ctrl+Shift+S" (81 px) in Inter at the 14 px body, the row's `xl`
+/// gutter (24), its two `md` insets (24), the panel's two `xs` insets (8) and its hairline border
+/// (2) take 205 px; 208 is the 4 px grid's next step.
 const MIN_WIDTH: f32 = 208.0;
 
 /// Visuals for every [`crate::Menu`]: a context menu, a menu below its trigger, a combo list, a
-/// menu bar's menus and a tab strip's overflow.
-/// `panel` is the container chrome, `item` drives [`crate::MenuItem`] rows, `min_width` floors the container so short labels don't paint as a pill.
+/// menu bar's menus and a tab strip's overflow. `panel` is the container chrome, `item` drives
+/// [`crate::MenuItem`] rows.
 ///
-/// Read globally through [`crate::Theme::menu`] or per instance through the `style` of [`crate::Menu`], [`crate::MenuItem`] and [`crate::MenuSeparator`], and the `menu_style` of a widget that drops one.
+/// Read globally through [`crate::Theme::menu`] or per instance through the `style` of
+/// [`crate::Menu`], [`crate::MenuItem`] and [`crate::MenuSeparator`].
 #[derive(
     Clone,
     Debug,
@@ -38,8 +39,7 @@ pub struct MenuTheme {
     /// Panel chrome behind the items; its `padding` carves the gutter to the rows.
     pub panel: Chrome,
     /// The material the panel wears under its fill, drawn as a shape under it
-    /// ([`MaterialPaint`](crate::MaterialPaint)); `None` keeps the panel opaque, which a file that
-    /// leaves it out reads.
+    /// ([`MaterialPaint`](crate::MaterialPaint)); `None` keeps the panel opaque.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<Material>,
     /// Padding inside the container, around the items.
@@ -58,8 +58,7 @@ pub struct MenuTheme {
 }
 
 impl MenuTheme {
-    /// The popup panel in [`Metrics::float_material`], held for the rows' shortcut ink, with a
-    /// [`MenuItemTheme`] and the menu [`SeparatorTheme`].
+    /// The popup panel in [`Metrics::float_material`], held for the rows' shortcut ink.
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let item = MenuItemTheme::from_parts(p, m);
         let mut theme = Self {

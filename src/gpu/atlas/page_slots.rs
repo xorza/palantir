@@ -11,10 +11,8 @@ use crate::gpu::atlas::page_list::MAX_PAGES;
 pub(crate) struct PageSlots(u8);
 
 impl PageSlots {
-    /// Slot 0 alone.
     pub(crate) const FIRST: Self = Self(1);
 
-    /// The sets there are: every one but the empty.
     pub(crate) const COUNT: usize = (1 << MAX_PAGES) - 1;
 
     /// The slots whose bits `bits` sets.
@@ -28,7 +26,6 @@ impl PageSlots {
         Self(bits)
     }
 
-    /// Its bits, slot `i` at bit `i`.
     pub(crate) const fn bits(self) -> u32 {
         self.0 as u32
     }

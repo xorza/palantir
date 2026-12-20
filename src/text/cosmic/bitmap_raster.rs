@@ -7,19 +7,17 @@ use crate::text::cosmic::coverage_raster::{MAX_MASK_EDGE, Placement};
 use glam::UVec2;
 use skrifa::bitmap::{BitmapData, BitmapGlyph, Origin};
 
-/// The Mitchell–Netravali filter's parameters, `B = C = 1/3`, the pair its authors recommend and
-/// swash scaled strikes with.
+/// Mitchell–Netravali parameters `B = C = 1/3`, as its authors recommend and swash scales strikes.
 const MITCHELL_B: f32 = 1.0 / 3.0;
 const MITCHELL_C: f32 = 1.0 / 3.0;
 
-/// The strike's pixels as they decode and the filter's intermediate rows, kept between glyphs.
+/// Decoded strike pixels and the filter's intermediate rows, kept between glyphs.
 #[derive(Debug, Default)]
 pub(super) struct BitmapRaster {
-    /// The strike's bitmap as straight sRGB RGBA8, which a glyph at the strike's own size takes
-    /// as it is.
+    /// The strike's bitmap as straight sRGB RGBA8, used as is at the strike's own size.
     decoded: Vec<u8>,
-    /// [`Self::decoded`] premultiplied in `0..=1`, for the filter, which a straight image would
-    /// fringe with the color of its transparent pixels.
+    /// [`Self::decoded`] premultiplied in `0..=1`; a straight image would fringe the filter with
+    /// the color of its transparent pixels.
     source: Vec<f32>,
     /// The horizontal pass: the target's width by the source's height, premultiplied.
     rows: Vec<f32>,
@@ -28,7 +26,6 @@ pub(super) struct BitmapRaster {
     tap_starts: Vec<usize>,
 }
 
-/// One source pixel's weight in one target pixel.
 #[derive(Clone, Copy, Debug)]
 struct Tap {
     at: usize,
@@ -36,7 +33,7 @@ struct Tap {
 }
 
 impl BitmapRaster {
-    /// Draw `bitmap` at `ppem` into `out`, which it clears first, as straight sRGB RGBA8; its
+    /// Draws `bitmap` at `ppem` into `out` (cleared first) as straight sRGB RGBA8 and returns its
     /// placement against the pen. `units_per_em` scales an `sbix` glyph's outline bearings.
     /// `None` where the data does not decode, holds no color, or scales past the largest mask.
     #[expect(
@@ -66,9 +63,9 @@ impl BitmapRaster {
         if target_w.max(target_h) > MAX_MASK_EDGE {
             return None;
         }
-        // Skrifa's bearings in its strike's pixels: an `sbix` glyph sits by its outline's left side
-        // bearing and its box's bottom, in font units, then its own offset; a `CBDT` glyph by its
-        // top-left bearing alone, as Skia's fontations port places both.
+        // Bearings in strike pixels: `sbix` sits by its outline's left side bearing and its box's
+        // bottom (font units), then its own offset; `CBDT` by its top-left bearing alone, as
+        // Skia's fontations port places both.
         let font_to_strike = strike_ppem / f32::from(units_per_em);
         let left = bitmap.bearing_x * font_to_strike + bitmap.inner_bearing_x;
         let top = match bitmap.placement_origin {
@@ -91,8 +88,8 @@ impl BitmapRaster {
         Some(placement)
     }
 
-    /// Decode `bitmap`'s data into [`Self::decoded`]; its size, `None` for data that does not
-    /// decode, a BGRA block of another size than the glyph's, or a mask.
+    /// Decodes `bitmap` into [`Self::decoded`] and returns its size; `None` for data that does
+    /// not decode, a BGRA block of another size than the glyph's, or a mask.
     fn decode(&mut self, bitmap: &BitmapGlyph<'_>) -> Option<UVec2> {
         self.decoded.clear();
         match bitmap.data {
@@ -113,8 +110,8 @@ impl BitmapRaster {
         }
     }
 
-    /// Scale [`Self::decoded`] from `from` to `to` with the Mitchell filter, widened by the
-    /// shrink so a downscale averages every source pixel it covers, into `out`.
+    /// Scales [`Self::decoded`] from `from` to `to` into `out` with the Mitchell filter, widened
+    /// by the shrink so a downscale averages every source pixel it covers.
     fn resample(&mut self, from: [u32; 2], to: [u32; 2], out: &mut Vec<u8>) {
         let [src_w, src_h] = from.map(|n| n as usize);
         let [dst_w, dst_h] = to.map(|n| n as usize);
@@ -130,7 +127,6 @@ impl BitmapRaster {
                     [r, g, b, alpha]
                 }),
         );
-        // Horizontal: each source row to the target's width.
         taps(src_w, dst_w, &mut self.taps, &mut self.tap_starts);
         self.rows.clear();
         self.rows.resize(dst_w * src_h * 4, 0.0);
@@ -145,7 +141,6 @@ impl BitmapRaster {
                 }
             }
         }
-        // Vertical: each target column from the horizontal pass's rows.
         taps(src_h, dst_h, &mut self.taps, &mut self.tap_starts);
         out.reserve_exact(dst_w * dst_h * 4);
         for y in 0..dst_h {
@@ -163,9 +158,9 @@ impl BitmapRaster {
     }
 }
 
-/// Each of `to` target pixels' taps over `from` source pixels, into `taps`, its run starting at
-/// `starts[i]` and ending at `starts[i + 1]`: the Mitchell kernel at each source pixel's center,
-/// stretched by the shrink, normalized to sum to one.
+/// Fills `taps` with each of `to` target pixels' taps over `from` source pixels, run `i` spanning
+/// `starts[i]..starts[i + 1]`: the Mitchell kernel at each source center, stretched by the
+/// shrink, normalized to sum to one.
 #[expect(
     clippy::cast_sign_loss,
     reason = "each source index is held at zero or more before the cast"
@@ -197,7 +192,6 @@ fn taps(from: usize, to: usize, taps: &mut Vec<Tap>, starts: &mut Vec<usize>) {
     starts.push(taps.len());
 }
 
-/// The Mitchell–Netravali cubic at `x`, zero past 2.
 fn mitchell(x: f32) -> f32 {
     let (b, c) = (MITCHELL_B, MITCHELL_C);
     let x = x.abs();
@@ -240,7 +234,6 @@ mod tests {
     use crate::text::cosmic::coverage_raster::Placement;
     use skrifa::bitmap::{BitmapData, BitmapGlyph, MaskData, Origin};
 
-    /// A strike glyph of `width × height` at `ppem` over `data`, its bearings zero.
     fn glyph(
         data: BitmapData<'_>,
         width: u32,
@@ -274,10 +267,9 @@ mod tests {
         assert_eq!(mitchell(3.5), 0.0);
     }
 
-    /// A BGRA strike at the size it draws at comes back as straight RGBA, each premultiplied
-    /// channel divided by its alpha: (B 40, G 20, R 10, A 128) is (20, 40, 80, 128) straight,
-    /// rounded; a PNG strike byte for byte, a faint pixel's color included. A block of another
-    /// size than the glyph's, a mask and an empty glyph draw nothing.
+    /// A BGRA strike at its own size comes back as straight RGBA, each premultiplied channel
+    /// divided by its alpha: (B 40, G 20, R 10, A 128) is (20, 40, 80, 128), rounded; a PNG strike
+    /// byte for byte. A block of another size, a mask and an empty glyph draw nothing.
     #[test]
     fn a_strike_at_its_own_size_comes_back_straight() {
         let bgra = [40, 20, 10, 128, 0, 0, 255, 255];
@@ -331,8 +323,8 @@ mod tests {
         assert_eq!(raster.render(&empty, 1000, 20.0, &mut out), None);
     }
 
-    /// Halving a strike halves its size and filters each target pixel over the four source
-    /// columns the stretched kernel reaches, renormalized where the border cuts it. Opaque columns
+    /// Halving a strike filters each target pixel over the four source columns the stretched
+    /// kernel reaches, renormalized where the border cuts it. Opaque columns
     /// black, white, black, white: the first target pixel, centered at source 0.5, weighs them by
     /// `m(±0.25) = 0.7821`, `m(0.75) = 0.2561` and `m(1.25) = −0.0234` (each over the stretch of
     /// 2), so white holds `(0.7821 − 0.0234) / 1.7969 = 0.4222` of it, 108; the second, centered
@@ -382,8 +374,8 @@ mod tests {
         }
     }
 
-    /// A `CBDT` glyph sits by its top-left bearing; an `sbix` glyph by its outline's left side
-    /// bearing and bottom, in font units, then its own offset, its top a height above: at a
+    /// `CBDT` sits by its top-left bearing; `sbix` by its outline's left side bearing and bottom
+    /// (font units), then its own offset: at a
     /// 20-ppem strike of a 1000-unit em, a bearing of (100, -200) units is (2, -4) px, the offset
     /// (1, 3) moves it to (3, -1), and a 4-row bitmap's top is 3. Drawn at 40 ppem every bearing
     /// doubles.

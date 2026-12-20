@@ -19,20 +19,18 @@ use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::radio_group::{GroupMemory, PillMemory};
 
-/// The row the pill's place animates in, on the group's id.
 const SLOT: AnimationSlot = AnimationSlot::new("pill");
-/// The row the pill's fade animates in while motion is reduced.
 const FADE: AnimationSlot = AnimationSlot::new("pill_fade");
 /// Where the move count wraps, under 2^24 so every count is an exact `f32`; a wrap leaves one
 /// fade unseen.
 const MOVES_WRAP: u32 = 1 << 20;
 
-/// A segmented group's track: a layer of the pill under a stack of the options, the track's chrome
-/// and inset around both. The pill takes an equal share of the track at a fractional place, as
-/// [`Sizing::split`] places a progress bar's fill: a spacer of weight `x`, the pill of weight 1
-/// and a spacer of weight `count − 1 − x`, so the layout puts it in the pass that sizes the
-/// segments, and a resize or a theme change never leaves it a frame behind. Refused: placing it
-/// at last frame's option rects, a frame stale on a resize; a layout mode that places a node
+/// A segmented group's track: a layer of the pill under a stack of the options, the track's
+/// chrome and inset around both. The pill takes an equal share of the track at a fractional
+/// place, as [`Sizing::split`] places a progress bar's fill: a spacer of weight `x`, the pill of
+/// weight 1 and a spacer of weight `count − 1 − x`, so layout puts it in the pass that sizes the
+/// segments and a resize or theme change never leaves it a frame behind. Refused: placing it at
+/// last frame's option rects, a frame stale on a resize; a layout mode that places a node
 /// between two siblings' rects, for one widget.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct SegmentTrack<'s> {
@@ -48,7 +46,7 @@ impl SegmentTrack<'_> {
     /// The pill heads for the option last frame showed checked, as the options record after it,
     /// to paint over it. When this frame's options differ, by a pick or by a count, the frame
     /// records once more, the idiomatic answer for a parent that draws from what its children
-    /// report, as a click asks a second pass already.
+    /// report.
     pub(super) fn record(
         self,
         ui: &mut Ui,
@@ -85,10 +83,10 @@ impl SegmentTrack<'_> {
                             .record(ui, None, |_| {});
                     });
             }
-            // One Fill track per option, so the options take equal shares even in a track that hugs
-            // them, each the widest one's, as CSS Grid's `1fr` tracks size in an auto container.
-            // At least one, as a grid that places cells has tracks; a count that moved records
-            // the frame again below.
+            // One Fill track per option, so the options take equal shares even in a track that
+            // hugs them, each the widest one's, as CSS Grid's `1fr` tracks size in an auto
+            // container. At least one, as a grid that places cells has tracks; a count that moved
+            // records the frame again below.
             memory.tracks.clear();
             memory.tracks.resize(count.max(1), Track::FILL);
             let [rows, cols] = axis.rows_cols(memory.tracks.as_slice(), &[Track::FILL][..]);
@@ -107,8 +105,8 @@ impl SegmentTrack<'_> {
         changed
     }
 
-    /// The pill heading for segment `target` of `count`: its place, between the first segment and
-    /// the last, and its chrome, faded in after a move while motion is reduced.
+    /// The pill heading for segment `target` of `count`: its place and its chrome, faded in after
+    /// a move while motion is reduced.
     pub(super) fn pill(
         self,
         ui: &mut Ui,

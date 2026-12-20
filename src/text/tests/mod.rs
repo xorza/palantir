@@ -1,5 +1,5 @@
-//! Shared fixtures for the text suite; each submodule owns one axis: [`key`], [`wrap`], [`truncate`], [`geometry`],
-//! [`retention`], [`reuse`].
+//! Shared fixtures for the text suite; each submodule owns one axis: [`key`], [`wrap`],
+//! [`truncate`], [`geometry`], [`retention`], [`reuse`].
 
 use cosmic_text::BufferLine;
 
@@ -41,8 +41,8 @@ mod reuse;
 mod truncate;
 mod wrap;
 
-/// Measurement parameters with the defaults most cases want: bundled Inter Regular, unbounded, `HAlign::Auto`,
-/// leading equal to the font size. Override via the `TestShape` builders: `shape(16.0).width(32.0)`.
+/// Measurement parameters with the defaults most cases want: bundled Inter Regular, unbounded,
+/// `HAlign::Auto`, leading equal to the font size.
 fn shape(font_size: f32) -> TestShape {
     TestShape::new(GlyphFont {
         font_size,
@@ -80,8 +80,8 @@ fn slot_at(widget_id: WidgetId, ordinal: u16) -> TextRunSlot {
     TextRunSlot { widget_id, ordinal }
 }
 
-/// The mono metric's extent for `text`: unbounded shape where `shape` commits no width, else its bounded resolve
-/// under `fit`. The wrap floor and line count come from [`mono_root`].
+/// The mono metric's extent for `text`: unbounded where `shape` commits no width, else its bounded
+/// resolve under `fit`. The wrap floor and line count come from [`mono_root`].
 fn mono_extent(text: &str, shape: TestShape, fit: LineFit) -> Size {
     let request = shape.request(text, fit);
     match request.max_width() {

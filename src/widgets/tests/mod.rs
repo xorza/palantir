@@ -297,9 +297,9 @@ fn widget_setters_check_their_kinds() {
     }
 }
 
-/// At worst-case input (NaN/infinite fractions, stale indices and values no option equals, empty lists, reversed ranges) each
-/// coercing widget still lays out and paints, and no NaN reaches a rect or paint call (the capture's
-/// `Debug` text shows a NaN in any field).
+/// At worst-case input (NaN/infinite fractions, stale indices and values no option equals, empty
+/// lists, reversed ranges) each coercing widget still lays out and paints, and no NaN reaches a
+/// rect or paint call (the capture's `Debug` text shows a NaN in any field).
 #[test]
 fn coercing_inputs_at_their_worst_paint_no_nan() {
     use crate::primitives::layout::sizing::{SizeSpec, Sizing};
@@ -439,7 +439,8 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
                 .inner
         })
     }
-    /// Settle, focus `focus`, settle, press `key`, record two frames (a splitter's ratio lands a frame later).
+    /// Settle, focus `focus`, settle, press `key`, record two frames (a splitter's ratio lands a
+    /// frame later).
     fn press(focus: WidgetId, key: Key, mut record: impl FnMut(&mut Ui)) {
         let mut h = Harness::mono(SURFACE);
         h.frame(&mut record);

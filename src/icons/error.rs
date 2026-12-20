@@ -5,7 +5,8 @@ use std::borrow::Cow;
 use std::error;
 use std::fmt::{self, Display, Formatter};
 
-/// Why [`IconTable::from_svgs`](crate::IconTable::from_svgs) refused its sources; icon files are data, so each flaw is an error.
+/// Why [`IconTable::from_svgs`](crate::IconTable::from_svgs) refused its sources; icon files are
+/// data, so each flaw is an error.
 #[derive(Debug)]
 pub enum IconTableError {
     /// A source does not parse as an SVG.
@@ -20,7 +21,8 @@ pub enum IconTableError {
         /// How many sources there were.
         count: usize,
     },
-    /// Two sources share a name, which [`IconSet::by_name`](crate::IconSet::by_name) could resolve to either.
+    /// Two sources share a name, which [`IconSet::by_name`](crate::IconSet::by_name) could resolve
+    /// to either.
     DuplicateName {
         /// The shared name.
         name: Cow<'static, str>,

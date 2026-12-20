@@ -1,7 +1,7 @@
 //! Which of a toggle theme's two look packs applies.
 
-/// Whether a toggle is on, which picks [`ToggleTheme::checked`](crate::ToggleTheme::checked)
-/// or [`ToggleTheme::unchecked`](crate::ToggleTheme::unchecked).
+/// Whether a toggle is on, which picks [`ToggleTheme::checked`](crate::ToggleTheme::checked) or
+/// [`ToggleTheme::unchecked`](crate::ToggleTheme::unchecked).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum CheckState {
     /// Off: the checkbox empty, the radio unselected, the switch off.

@@ -52,12 +52,11 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
     );
     let assemble = quote! { |#zipped| #row { #( #idents: *#idents, )* } };
 
-    // Each column is a `Vec` used for its buffer alone: its own length stays 0 outside `grow`,
-    // the one `len` covers every column, and `cap` is the least capacity among them. So a push
-    // checks one capacity and stores one length, and every column's slice is `len` long, which
-    // lets the optimizer drop a second column's bounds check where the first's held. The `Vec`
-    // still owns, grows and frees each buffer. A column holds only `Copy` values, so no element
-    // ever needs a drop.
+    // Each column is a `Vec` used for its buffer alone: its own length stays 0 outside `grow`, the
+    // one `len` covers every column, and `cap` is the least capacity among them. So a push checks
+    // one capacity and stores one length, and every column's slice is `len` long, which lets the
+    // optimizer drop a second column's bounds check where the first's held. A column holds only
+    // `Copy` values, so no element ever needs a drop.
     Ok(quote! {
         #[doc = #doc]
         #vis struct #columns {
@@ -182,19 +181,16 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
 
         #[allow(dead_code, reason = "each row type calls only the methods it needs")]
         impl #columns {
-            /// How many rows the columns hold.
             #[inline]
             #vis const fn len(&self) -> usize {
                 self.len
             }
 
-            /// Whether the columns hold no row.
             #[inline]
             #vis const fn is_empty(&self) -> bool {
                 self.len == 0
             }
 
-            /// Append `row`, a field to each column, behind one capacity check for them all.
             #[inline]
             #vis fn push(&mut self, row: #row) {
                 if self.len == self.cap {
@@ -230,15 +226,14 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 self.len += 1;
             }
 
-            /// Make room for `additional` more rows in every column.
             #vis fn reserve(&mut self, additional: usize) {
                 if self.cap - self.len < additional {
                     self.grow(additional);
                 }
             }
 
-            /// Grow every buffer to hold `additional` more rows, at least doubling, as `Vec`
-            /// grows; out of the push's line.
+            /// Grow every buffer to hold `additional` more rows, at least doubling as `Vec` does,
+            /// out of the push's line.
             #[cold]
             #[inline(never)]
             fn grow(&mut self, additional: usize) {
@@ -259,7 +254,6 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 self.set_cap();
             }
 
-            /// `cap`, the least capacity of any buffer.
             fn set_cap(&mut self) {
                 self.cap = [#( self.buffers.#at.capacity(), )*]
                     .into_iter()
@@ -267,7 +261,6 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                     .expect("a row has a field");
             }
 
-            /// Keep the first `len` rows, as `Vec::truncate` does.
             #[inline]
             #vis const fn truncate(&mut self, len: usize) {
                 if len < self.len {
@@ -275,20 +268,18 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 }
             }
 
-            /// Drop every row, keeping each column's capacity.
             #[inline]
+            /// Drop every row, keeping each column's capacity.
             #vis const fn clear(&mut self) {
                 self.len = 0;
             }
 
-            /// Each row in order, its fields copied out of their columns.
             #[inline]
             #vis fn iter(&self) -> #columns_iter<'_> {
                 ::core::iter::IntoIterator::into_iter(self)
             }
 
-            /// Every column at once, each borrowed mutably: the one way to write rows in place, so a
-            /// pass that writes several columns borrows them all together.
+            /// Every column at once, each borrowed mutably: the one way to write rows in place.
             #[inline]
             #vis const fn columns_mut(&mut self) -> #columns_mut<'_> {
                 // SAFETY: the first `len` slots of every buffer hold rows, inside its own
@@ -337,8 +328,8 @@ mod tests {
     use crate::soa;
     use syn::parse_quote;
 
-    /// The columns type takes the attribute's name, one buffer a field, and an accessor a field;
-    /// a row with generics, a tuple struct, no field or no name is refused.
+    /// The columns type takes the attribute's name; a row with generics, a tuple struct, no field
+    /// or no name is refused.
     #[test]
     fn columns_take_their_name_and_a_buffer_a_field() {
         let expanded = soa::expand(&parse_quote! {

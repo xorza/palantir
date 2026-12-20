@@ -14,9 +14,8 @@ pub(crate) struct Oklab {
 }
 
 impl Oklab {
-    /// `color` in Oklab, ignoring alpha.
-    /// [`cbrt`] keeps the sign, so an out-of-gamut color with a negative cone response goes
-    /// there and back.
+    /// `color` in Oklab, ignoring alpha. [`cbrt`] keeps the sign, so an out-of-gamut color with a
+    /// negative cone response goes there and back.
     #[inline]
     pub(crate) fn from_color(color: RgbaF32) -> Self {
         let RgbaF32 { r, g, b, .. } = color;
@@ -33,9 +32,9 @@ impl Oklab {
         }
     }
 
-    /// This color, opaque, the inverse of [`Self::from_color`]. The intermediate cubes can go negative for an out-of-gamut color, and so can a channel. A
-    /// straight line between two in-gamut colors can leave the gamut: red to white peaks 11 %
-    /// over in red at `t = 0.55`.
+    /// This color, opaque, the inverse of [`Self::from_color`]. The intermediate cubes can go
+    /// negative for an out-of-gamut color, and so can a channel. A straight line between two
+    /// in-gamut colors can leave the gamut: red to white peaks 11 % over in red at `t = 0.55`.
     #[inline]
     pub(crate) fn to_color(self) -> RgbaF32 {
         cone_color(self.cone_roots())
@@ -54,7 +53,6 @@ impl Oklab {
         ]
     }
 
-    /// Each coordinate times `k`.
     #[inline]
     pub(crate) fn scale(self, k: f32) -> Self {
         Self {
@@ -85,9 +83,8 @@ pub(crate) fn cone_color([l_, m_, s_]: [f32; 3]) -> RgbaF32 {
 /// operations alone, which round alike everywhere; the one rounding to `f32` then gives the
 /// nearest `f32` to the true root but where that root sits within an `f64` ulp of a tie.
 /// Refused: `f32::cbrt`, the platform's libm, whose last bit differs (MSVC's against Apple's and
-/// glibc's), so a motion, a gradient and a golden would differ by platform; `f64::cbrt` rounded
-/// to `f32`, as exact on this platform and the test's oracle, but whose last `f64` bit is still
-/// libm's, so a platform that rounds it the other way flips the `f32` at a tie.
+/// glibc's); `f64::cbrt` rounded to `f32`, whose last `f64` bit is still libm's, so a platform
+/// that rounds it the other way flips the `f32` at a tie.
 #[inline]
 pub(crate) fn cbrt(x: f32) -> f32 {
     /// Adds a third of the exponent bias back after the bit pattern is divided by 3, leaving the
@@ -110,9 +107,9 @@ mod tests {
     use crate::primitives::math::libm_ext::Libm;
     use crate::primitives::paint::color::oklab;
 
-    /// Exact cubes come back exactly, the sign is kept, zero, infinities and NaN pass through,
-    /// and over a sweep of about 500,000 values of either sign, from subnormal to 1e30, each root is the `f32`
-    /// nearest the `f64` reference.
+    /// Exact cubes come back exactly, the sign is kept, zero, infinities and NaN pass through, and
+    /// over a sweep of about 500,000 values of either sign, from subnormal to 1e30, each root is
+    /// the `f32` nearest the `f64` reference.
     #[test]
     fn cbrt_is_the_nearest_f32_and_keeps_the_sign() {
         for (x, root) in [(8.0, 2.0), (-27.0, -3.0), (0.125, 0.5), (1.0, 1.0)] {

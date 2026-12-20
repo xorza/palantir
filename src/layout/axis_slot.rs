@@ -11,12 +11,8 @@ use crate::primitives::layout::sizing::Sizing;
 use crate::scene::node::bounds_extras::BoundsExtras;
 use crate::scene::node::layout_core::LayoutCore;
 
-/// What a parent grants one axis of one node: `Sizing` plus the numbers that
-/// decide the axis' extent.
-///
-/// One slot per axis, built once and read twice: [`Self::inner_avail`] gives
-/// what the driver measures against, [`Self::resolve`] folds its answer back
-/// into the node's extent. `available` and `resolve`'s result are
+/// What a parent grants one axis of one node. [`Self::inner_avail`] gives what the driver measures
+/// against and [`Self::resolve`] folds its answer back. `available` and `resolve`'s result are
 /// margin-inclusive; everything between is margin-exclusive.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct AxisSlot {
@@ -53,13 +49,11 @@ impl AxisSlot {
         }
     }
 
-    /// Wrap the raw content range a walk answered in this axis' box: padding,
-    /// the `Sizing` override, margin, and the `min_size` / `max_size` clamps, on
-    /// the halves `query` asks for.
+    /// Wrap a raw content range in this axis' box: padding, the `Sizing` override, margin and the
+    /// `min_size` / `max_size` clamps, on the halves `query` asks for.
     ///
-    /// Padding is added unconditionally: a Fixed axis arrives with a zero content
-    /// range, and [`Self::resolve`] returns the declared value without reading
-    /// either, so the add cannot reach the result.
+    /// Padding is added unconditionally: a Fixed axis arrives with a zero range and
+    /// [`Self::resolve`] returns the declared value without reading it.
     pub(super) fn outer(
         self,
         query: IntrinsicQuery,
@@ -71,10 +65,9 @@ impl AxisSlot {
         content
     }
 
-    /// The extent of this node's own box before padding (a Fixed axis' value,
-    /// else the parent's grant less margin), clamped to `[min, max]`. The clamp
-    /// matches [`Self::resolve`]'s so a `max_size`-capped parent does not grant
-    /// children more room than it can arrange.
+    /// The extent of this node's own box before padding, clamped to `[min, max]` as
+    /// [`Self::resolve`] clamps, so a `max_size`-capped parent grants children no more than it
+    /// can arrange.
     #[inline]
     const fn outer_extent(self, dispatch_avail: f32) -> f32 {
         match self.sizing.fixed_value() {
@@ -84,37 +77,28 @@ impl AxisSlot {
         .clamp(self.min, self.max)
     }
 
-    /// What the driver measures its children against on this axis: the outer
-    /// extent less padding. `available` is floored by `intrinsic_min` first,
-    /// so children measure against the parent's actual outer size (a Hug grid
-    /// in a FILL panel pinned by a long sibling would otherwise shape against
-    /// the smaller surface width). INFINITY on a Hug axis survives; a Fixed axis
-    /// reads neither input.
+    /// What the driver measures its children against: the outer extent less padding. `available`
+    /// is floored by `intrinsic_min` first, or a Hug grid in a FILL panel pinned by a long sibling
+    /// would shape against the smaller surface width. INFINITY on a Hug axis survives.
     #[inline]
     const fn inner_avail(self) -> f32 {
         (self.outer_extent(self.available.max(self.intrinsic_min)) - self.padding).max(0.0)
     }
-    /// **Contains-content rule:** Hug aims for content size, Fill for
-    /// `available`. Fill floors at `max(content, intrinsic_min)`. Hug under a
-    /// finite `available` caps content at what is available and floors at
-    /// `max(floor, intrinsic_min)`, so a Hug rect shrinks what can give way
-    /// (a scroll on its panned axis) but never below what its content takes
-    /// at the constraints it was measured under. If the floor exceeds
-    /// `available` the node overflows its parent, which downstream tolerates.
+    /// **Contains-content rule:** Hug aims for content size, Fill for `available`. Fill floors at
+    /// `max(content, intrinsic_min)`. Hug under a finite `available` caps content at what is
+    /// available and floors at `max(floor, intrinsic_min)`, so it shrinks what can give way (a
+    /// scroll on its panned axis) but never below what its content takes at the constraints it
+    /// was measured under. A floor past `available` overflows the parent, which downstream
+    /// tolerates.
     ///
-    /// `content` and `floor` are post-dispatch and margin-exclusive, already
-    /// reflecting wrapping under the constrained width (so a wrapping text
-    /// leaf's block-axis floor is the multi-line height), unlike
-    /// `intrinsic_min`, computed at `available = INFINITY`. `intrinsic_min`
-    /// still floors both sizings for what measure cannot see, such as rigid
-    /// descendants of a `Fill` track.
+    /// `content` and `floor` are post-dispatch and margin-exclusive, so they reflect wrapping
+    /// under the constrained width, unlike `intrinsic_min`, computed at `available = INFINITY`.
+    /// `intrinsic_min` still floors both sizings for what measure cannot see, such as rigid
+    /// descendants of a `Fill` track. An explicit `min_size` applies on top via the trailing
+    /// `clamp`.
     ///
-    /// Desired exceeds `available` when `max(floor, intrinsic_min) > available`
-    /// or `Sizing::fixed(v)`. An explicit `min_size` applies on top via the
-    /// trailing `clamp`.
-    ///
-    /// `Fill` on an unconstrained axis collapses to its content size, like
-    /// CSS Grid's `1fr` in an auto-context parent.
+    /// `Fill` on an unconstrained axis collapses to its content size, like CSS Grid's `1fr` in an
+    /// auto-context parent.
     pub(super) const fn resolve(self, content_plus_padding: f32, floor_plus_padding: f32) -> f32 {
         let rendered = if let Some(value) = self.sizing.fixed_value() {
             value
@@ -128,16 +112,14 @@ impl AxisSlot {
                 content_plus_padding
             }
         } else {
-            // WPF Stretch: Fill returns content at measure time; arrange
-            // redistributes leftover to Fill children. Returning `available`
-            // would balloon any Hug ancestor to its grandparent's allocation.
+            // WPF Stretch: Fill returns content at measure time and arrange hands out the
+            // leftover; returning `available` would balloon a Hug ancestor.
             content_plus_padding.max(self.intrinsic_min - self.margin)
         };
         rendered.max(0.0).clamp(self.min, self.max) + self.margin
     }
 
-    /// The node's own floor on this axis, margin-inclusive: the content floor
-    /// with padding, or the fixed value, under [`Self::resolve`]'s clamps and
+    /// The node's own floor on this axis, margin-inclusive, under [`Self::resolve`]'s clamps and
     /// never more than `resolved`.
     const fn floor(self, floor_plus_padding: f32, resolved: f32) -> f32 {
         let rendered = match self.sizing.fixed_value() {
@@ -147,20 +129,16 @@ impl AxisSlot {
         (rendered.max(0.0).clamp(self.min, self.max) + self.margin).min(resolved)
     }
 
-    /// The least finite `available` from which this axis' measure holds
-    /// unchanged (see [`Measured`]), given the driver's `inner_stable_from`
-    /// and the padding-inclusive content and floor it answered.
+    /// The least finite `available` from which this axis' measure holds unchanged (see
+    /// [`Measured`]), given the driver's `inner_stable_from` and the padding-inclusive content and
+    /// floor it answered.
     ///
-    /// A Fixed axis reads no offer. Otherwise two things must hold. The node's
-    /// fold: Fill does not read `available`; Hug reads it only through its cap,
-    /// free once the offer is past the content, while content at or below its
-    /// floors resolves to the floors under every finite offer. And the
-    /// driver's: what the node hands its children must not fall below
-    /// `inner_stable_from`, which the `intrinsic_min` and `min` floors may
-    /// already guarantee.
+    /// A Fixed axis reads no offer. Otherwise the fold must hold (Fill does not read `available`;
+    /// Hug reads it only through its cap, free once the offer is past the content) and so must
+    /// the driver's: what the node hands its children must not fall below `inner_stable_from`.
     ///
-    /// Finite offers only: an unbounded Hug axis skips its floors, so an
-    /// `INFINITY` offer is served only where it was measured.
+    /// Finite offers only: an unbounded Hug axis skips its floors, so an `INFINITY` offer is
+    /// served only where it was measured.
     const fn stable_from(
         self,
         content_plus_padding: f32,
@@ -210,15 +188,13 @@ pub(super) struct NodeSlot<'a> {
 }
 
 impl NodeSlot<'_> {
-    /// Full per-node sizing pipeline: build an [`AxisSlot`] per axis, hand the
-    /// driver what each says its children measure against, and fold its raw
-    /// content, floor and range back into a margin-inclusive `desired`, floor
-    /// and range.
+    /// Full per-node sizing pipeline: build an [`AxisSlot`] per axis, hand the driver what each
+    /// says its children measure against, and fold its raw content, floor and range back into a
+    /// margin-inclusive `desired`, floor and range.
     ///
-    /// Single dispatch: when `desired` exceeds `available` on a non-Fixed axis
-    /// a rigid descendant pinned the floor, and a re-dispatch would converge
-    /// to the same value since every driver's content size is monotone in
-    /// `available`. Pinned by `layout::tests::convergence`.
+    /// Single dispatch: when `desired` exceeds `available` on a non-Fixed axis a rigid descendant
+    /// pinned the floor, and a re-dispatch converges to the same value since every driver's
+    /// content size is monotone in `available`. Pinned by `layout::tests::convergence`.
     #[inline]
     pub(super) fn resolve(self, dispatch: impl FnOnce(Size) -> ContentMeasure) -> Measured {
         let Self {

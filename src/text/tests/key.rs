@@ -68,7 +68,9 @@ fn cache_key_discriminates_every_shaping_axis() {
     );
 }
 
-/// A run with no key costs no more than one with a key, as the face bits hold the niche: without it `ShapedText` grows by eight bytes per run. Every hash a text can have is a key's, zero included.
+/// A run with no key costs no more than one with a key, as the face bits hold the niche: without
+/// it `ShapedText` grows by eight bytes per run. Every hash a text can have is a key's, zero
+/// included.
 #[test]
 fn an_absent_key_is_free_and_a_key_holds_any_text_hash() {
     assert_eq!(size_of::<TextShapeKey>(), 24);
@@ -85,7 +87,8 @@ fn an_absent_key_is_free_and_a_key_holds_any_text_hash() {
     }
 }
 
-/// The lowest weight leaves only its bit 0 for the niche, and each slant and bound leaves it and the other fields as written. `WrapBound::new` folds the align of a truncating fit to `Auto`.
+/// The lowest weight leaves only its bit 0 for the niche, and each slant and bound leaves it and
+/// the other fields as written. `WrapBound::new` folds the align of a truncating fit to `Auto`.
 #[test]
 fn the_face_bits_keep_every_field_at_the_lowest_weight() {
     let lowest = FontWeight::new(1);
@@ -122,7 +125,8 @@ fn the_face_bits_keep_every_field_at_the_lowest_weight() {
     }
 }
 
-/// A face the shaper cannot be asked for measures to nothing and never reaches a dispatch (no buffer key, zero extent). An answer rather than a panic, since `GlyphFont` is public.
+/// A face the shaper cannot be asked for measures to nothing and never reaches a dispatch (no
+/// buffer key, zero extent). An answer rather than a panic, since `GlyphFont` is public.
 #[test]
 fn invalid_metrics_measure_to_nothing_without_a_shaping_dispatch() {
     use crate::primitives::geometry::size::Size;
@@ -211,7 +215,8 @@ fn bounded_width_canonicalizes_and_leaves_non_finite_values_unbound() {
     // Negative widths (over-constrained layouts) clamp to the zero-width key.
     let negative = shaper.measure("hi", base.width(-1.0)).buffer_key();
     assert_eq!(negative, zero);
-    // A width that names no width binds nothing: the run keeps its unbounded shape, since `TextRun::max_width` is a public field.
+    // A width that names no width binds nothing: the run keeps its unbounded shape, since
+    // `TextRun::max_width` is a public field.
     for (label, width) in [
         ("NaN", f32::NAN),
         ("positive infinity", f32::INFINITY),
@@ -241,7 +246,8 @@ fn above_epsilon_metrics_survive_cache_key_canonicalization() {
 
 #[test]
 fn cache_key_collapses_halign_when_unbounded() {
-    // Halign moves glyphs only with a wrap target, so the key folds it to Auto without one; with a target it must discriminate.
+    // Halign moves glyphs only with a wrap target, so the key folds it to Auto without one; with a
+    // target it must discriminate.
     let mut c = CosmicMeasure::default();
     let key = |c: &mut CosmicMeasure, halign, max_width: Option<f32>| {
         let base = shape(16.0).halign(halign);
@@ -350,7 +356,8 @@ fn key_for(recorded: &RecordedText) -> TextShapeKey {
     )
 }
 
-/// `ShapedTextRef` pairs a shaped-buffer key with its source bytes; `resolve_request` restores the exact request the backend replays.
+/// `ShapedTextRef` pairs a shaped-buffer key with its source bytes; `resolve_request` restores
+/// the exact request the backend replays.
 #[test]
 fn shaped_text_ref_resolves_the_recorded_pair() {
     let mut store = RecordStore::default();
@@ -366,7 +373,8 @@ fn shaped_text_ref_resolves_the_recorded_pair() {
     assert_eq!(request.key, key);
 }
 
-/// Pairing a key with another run's bytes would replay the wrong buffer. Debug-only: the encoder mints one per text run per frame.
+/// Pairing a key with another run's bytes would replay the wrong buffer. Debug-only: the encoder
+/// mints one per text run per frame.
 #[cfg(debug_assertions)]
 #[test]
 #[should_panic(expected = "shaped-text key paired with a different run's source bytes")]

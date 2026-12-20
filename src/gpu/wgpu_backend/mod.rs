@@ -150,12 +150,9 @@ pub(crate) struct WgpuBackend {
     /// The group the rasters and the shadows read the pool's mask and color pages through.
     atlas_group: AtlasGroup,
     programs: Programs,
-    /// The frame's backdrops: their captures, blurs and results.
     backdrops: Backdrops,
-    /// The registered images; host recorders create, rewrite and free them through the
-    /// `ImageRegistry` the host built over this `Rc`.
+    /// The registered images, written through the host's `ImageRegistry` over this `Rc`.
     image_store: Rc<WgpuImageStore>,
-    /// The loaded effects' pipelines on this device, built from the host's `EffectRegistry`.
     effect_store: WgpuEffectStore,
     gpu_view_targets: GpuViewTargets,
     blit: BlitPipeline,
@@ -168,7 +165,6 @@ pub(crate) struct WgpuBackend {
     /// The frame group the main pass binds once: the gradient rows and the frame's rounded
     /// clips.
     frame_group: FrameGroup,
-    /// The passes of the frame being submitted, planned before any is recorded.
     passes: FramePasses,
     /// Render pipelines keyed by swapchain color format, built by [`Self::prepare_format`] as a
     /// window notes a target. The surface texture handed to `submit` selects the set.
@@ -178,24 +174,19 @@ pub(crate) struct WgpuBackend {
     timing: Option<TimingSupport>,
 }
 
-/// The device's timestamp tick and the timing features it offers.
 #[derive(Clone, Copy, Debug)]
 struct TimingSupport {
     period_ns: f32,
     features: wgpu::Features,
 }
 
-/// What every pass of one submit draws with, fixed for the frame.
 #[derive(Clone, Copy, Debug)]
 struct FrameDraw<'a> {
     fmt: &'a FormatPipelines,
-    /// The format's effect pipelines and every effect's kind, at its id.
     effects: &'a [ClipVariant],
     effect_kinds: &'a [KindId],
-    /// The blit into the target's format, which presents the backbuffer.
     blit: &'a wgpu::RenderPipeline,
     buffer: &'a RenderBuffer,
-    /// What picks the frame's pipelines.
     variant: FrameVariant,
     /// The surface's, which every pass but a main pass on a damage canvas pushes as it is.
     viewport: ViewportPush,
@@ -210,13 +201,13 @@ struct FrameDraw<'a> {
 /// with an `expect`.
 #[derive(Clone, Copy, Debug)]
 enum FrameTarget<'a> {
-    /// Into the target, through the frame's view of it.
     Direct {
         view: &'a wgpu::TextureView,
         texture: &'a wgpu::Texture,
     },
-    /// Into the backbuffer, then onto the target.
-    Backbuffer { bb: &'a Backbuffer },
+    Backbuffer {
+        bb: &'a Backbuffer,
+    },
     /// A partial frame's damage into a canvas at surface pixel `origin`, then each of `rects` into
     /// the backbuffer, then onto the target.
     Canvas {
@@ -236,7 +227,6 @@ impl<'a> FrameTarget<'a> {
         }
     }
 
-    /// The view the main pass paints into.
     const fn color_view(self) -> &'a wgpu::TextureView {
         match self {
             Self::Direct { view, .. } => view,
@@ -254,7 +244,6 @@ impl<'a> FrameTarget<'a> {
         }
     }
 
-    /// The surface pixel the main pass's target pixel 0 is.
     const fn origin(self) -> UVec2 {
         match self {
             Self::Direct { .. } | Self::Backbuffer { .. } => UVec2::ZERO,
@@ -262,7 +251,6 @@ impl<'a> FrameTarget<'a> {
         }
     }
 
-    /// The backbuffer a frame through it puts on the target.
     const fn backbuffer(self) -> Option<&'a Backbuffer> {
         match self {
             Self::Direct { .. } => None,
@@ -271,8 +259,7 @@ impl<'a> FrameTarget<'a> {
     }
 }
 
-/// What every pass of the main pass draws into: color, the clear color and the
-/// scissors it repaints, picked together per frame.
+/// The main pass's color target, clear color and repaint scissors, picked together per frame.
 #[derive(Clone, Copy, Debug)]
 struct MainPass<'a> {
     /// What the pass paints into, whose texture a backdrop's capture copies out of; a damage
@@ -282,21 +269,18 @@ struct MainPass<'a> {
     scissors: &'a RepaintScissors,
 }
 
-/// What recording a frame's main pass cost the host, and the calls it recorded.
 #[derive(Clone, Copy, Debug)]
 struct MainPassRecord {
     cpu: Duration,
     counts: PassCounts,
 }
 
-/// One pass of the main pass, as the frame's plan sets it ([`PassStep::Main`]).
 #[derive(Debug)]
 struct SegmentPass<'a, 't> {
     main: MainPass<'a>,
     segment: MainSegment,
     runs: RunSpan,
     load: ColorLoad,
-    /// The stream's timings.
     timings: &'t mut GpuTimings,
 }
 
@@ -305,7 +289,6 @@ struct SegmentPass<'a, 't> {
 struct DrawCtx<'a, 'p> {
     draw: FrameDraw<'a>,
     rec: &'p mut PassRecorder<'a>,
-    /// The stream's timings.
     timings: &'p mut GpuTimings,
 }
 
@@ -332,9 +315,7 @@ struct FrameSteps<'a, 't> {
     draw: FrameDraw<'a>,
     main: MainPass<'a>,
     target: RenderTarget<'a>,
-    /// The target's view, where a pass writes it.
     surface_view: Option<&'a wgpu::TextureView>,
-    /// The stream's timings.
     timings: &'t mut GpuTimings,
 }
 
@@ -345,15 +326,11 @@ struct FrameUpload<'s, 'a> {
     submission: &'s Submission<'a>,
     stream: &'s mut RenderStream,
     format: TargetFormat,
-    /// The display frame the submit belongs to ([`DisplayFrames`]).
     frame: u64,
-    /// Whether the frame's draws name rounded clips.
     clipping: Clipping,
 }
 
 impl WgpuBackend {
-    /// Build the one shared GPU renderer over the host's handles. Per-format pipelines build when
-    /// a window first notes a target of the format ([`Self::prepare_format`]).
     pub(crate) fn new(gpu: Gpu, resources: BackendResources<'_>, timing: FrameTiming) -> Self {
         let image_store = Rc::clone(resources.image_store);
         let texture_binding = resources.texture_binding;
@@ -426,7 +403,6 @@ impl WgpuBackend {
         }
     }
 
-    /// A stream for `owner`'s frames, timed where the backend times frames.
     pub(crate) fn open_stream(&self, owner: RenderOwnerId) -> RenderStream {
         let timings = self.timing.map_or(GpuTimings::Off, |support| {
             GpuTimings::new(&self.gpu, support.period_ns, support.features)
@@ -434,10 +410,10 @@ impl WgpuBackend {
         RenderStream::new(owner, timings)
     }
 
-    /// Build the pipeline set for `format`, where none is built, as a window notes a target of
-    /// it: before the frame that paints it, so its first submit compiles nothing. Only
-    /// `wgpu::RenderPipeline`s carry the color-target format, so a new format costs a few
-    /// pipeline compiles and no image re-upload or glyph re-rasterization.
+    /// Build the pipeline set for `format`, where none is built, as a window notes a target of it,
+    /// so its first submit compiles nothing. Only `wgpu::RenderPipeline`s carry the color-target
+    /// format, so a new format costs a few pipeline compiles and no image re-upload or glyph
+    /// re-rasterization.
     pub(crate) fn prepare_format(&mut self, format: TargetFormat, effects: &EffectRegistry) {
         if !self.pipelines.contains_key(&format) {
             let built = FormatPipelines::new(&self.gpu, format.get(), &self.programs);
@@ -609,9 +585,9 @@ impl WgpuBackend {
         self.icon.end_frame(&mut self.atlas);
     }
 
-    /// Hand every tenant the items the pool evicted since the last drain, each dropping the keys
-    /// it held them under: at the end of each submit, after the decay, and after a purge, so no
-    /// tenant's next lookup or frame decides on an item gone.
+    /// Hand every tenant the items the pool evicted since the last drain, each dropping the keys it
+    /// held them under: at the end of each submit and after a purge, so no tenant decides on an
+    /// item gone.
     fn drop_evicted(&mut self) {
         self.text.drop_evicted(&mut self.atlas);
         self.icon.drop_evicted(&mut self.atlas);
@@ -770,7 +746,6 @@ impl WgpuBackend {
         }
     }
 
-    /// The belt-routed upload phase of one [`Self::submit`].
     fn upload_frame(&mut self, encoder: &mut wgpu::CommandEncoder, upload: FrameUpload<'_, '_>) {
         let FrameUpload {
             submission,
@@ -943,7 +918,6 @@ impl WgpuBackend {
             .quads(pass, self.programs.quad.dim());
     }
 
-    /// The solid quad binding both debug-overlay passes draw through.
     const fn overlay_draw<'a>(&'a self, draw: FrameDraw<'a>) -> OverlayDraw<'a> {
         OverlayDraw {
             quad: &self.programs.quad,
@@ -1192,7 +1166,6 @@ impl WgpuBackend {
             .quads(pass, self.programs.quad.outlines());
     }
 
-    /// The device and queue every window of this backend presents through.
     pub(crate) const fn gpu(&self) -> &Gpu {
         &self.gpu
     }
@@ -1252,10 +1225,10 @@ impl WgpuBackend {
         self.backdrops.forget_evicted(owner);
     }
 
-    /// Release what the backend keeps for `stream`'s owner, its `GpuView` targets and backdrop
-    /// results, and the pins on the cutout tables its plan holds, as its window closes; the stream
-    /// itself drops with the window. Per-submit eviction is owner-scoped, so without this survivors
-    /// would hold its textures until shutdown, and its tables would stay out of the pool's clock.
+    /// Release what the backend keeps for `stream`'s owner, its `GpuView` targets, backdrop results
+    /// and pins on the cutout tables, as its window closes; the stream itself drops with the
+    /// window. Per-submit eviction is owner-scoped, so without this survivors would hold its
+    /// textures until shutdown and its tables would stay out of the pool's clock.
     #[cfg_attr(
         all(not(feature = "winit"), not(test)),
         expect(
@@ -1272,13 +1245,12 @@ impl WgpuBackend {
     }
 
     /// Give back all the atlas pool can at once, as the system runs short of memory, between two
-    /// frames: the pool purges, and its textures follow at once on an encoder of their own, the
-    /// purge's moves first and the row texture last, so the textures it freed leave every group
-    /// that binds them and their memory returns at the device's next maintain, with no frame to
-    /// wait for. A purge whose drain moved items commits them and purges again, a submission a
-    /// round, as the move draw writes each commit's rectangles from the start of one buffer. Every
-    /// tenant drops what it took at once, as a window's next frame decides what its backdrops hold
-    /// before any submit.
+    /// frames: the pool purges and its textures follow on an encoder of their own, the purge's
+    /// moves first and the row texture last, so freed textures leave every group that binds them
+    /// and their memory returns at the device's next maintain. A purge whose drain moved items
+    /// commits them and purges again, a submission a round, as the move draw writes each commit's
+    /// rectangles from the start of one buffer. Every tenant drops what it took at once, as a
+    /// window's next frame decides what its backdrops hold before any submit.
     pub(crate) fn purge_atlases(&mut self) {
         let mut more = true;
         for _ in 0..=MAX_PAGES {
@@ -1343,7 +1315,6 @@ const fn batch_kind(tier: PaintTier) -> BatchKind {
     }
 }
 
-/// `clear` as a pass's load op takes it.
 fn wgpu_color(clear: RgbaF16) -> wgpu::Color {
     let clear = RgbaF32::from(clear);
     wgpu::Color {
@@ -1421,7 +1392,6 @@ pub(crate) mod internals {
             }
         }
 
-        /// The pool's gradient row table.
         #[cfg(test)]
         pub(crate) const fn rows(&self) -> &RowTable {
             self.atlas.rows()
@@ -1483,7 +1453,6 @@ pub(crate) mod internals {
             self.rebuild_pipelines();
         }
 
-        /// Build every format's pipelines again, after a reference switch.
         fn rebuild_pipelines(&mut self) {
             let formats: Vec<TargetFormat> = self.pipelines.keys().copied().collect();
             self.pipelines.clear();
@@ -1493,13 +1462,11 @@ pub(crate) mod internals {
             }
         }
 
-        /// The glyph atlas's eviction and refusal counts so far.
         #[cfg(test)]
         pub(crate) fn text_atlas_counts(&self) -> AtlasCounts {
             self.text.atlas_counts()
         }
 
-        /// The pages open in the pool's list of `format`.
         #[cfg(test)]
         pub(crate) fn atlas_pages(&self, format: AtlasFormat) -> usize {
             let list = self.atlas.list(format);
@@ -1508,7 +1475,6 @@ pub(crate) mod internals {
                 .count()
         }
 
-        /// The effects' pipelines on this device.
         #[cfg(test)]
         pub(crate) const fn effect_store(&self) -> &WgpuEffectStore {
             &self.effect_store
@@ -1531,7 +1497,6 @@ pub(crate) mod internals {
             self.atlas.list(format).scratch().texels()
         }
 
-        /// Whether the pool decayed in the display frame of the last submit.
         #[cfg(test)]
         pub(crate) const fn atlas_decayed(&self) -> bool {
             self.atlas.has_decayed()
@@ -1557,7 +1522,6 @@ pub(crate) mod internals {
             self.image_store.resident()
         }
 
-        /// The blurs the last frame ran, one per backdrop whose cached result went stale.
         pub(crate) const fn backdrop_blurs(&self) -> usize {
             self.backdrops.blurs()
         }

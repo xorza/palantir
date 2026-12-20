@@ -15,7 +15,8 @@ use crate::widgets::{block::Block, button::Button, panel::Panel};
 use glam::{UVec2, Vec2};
 use std::cell::Cell;
 
-/// The magenta outlines the encoder emitted for this frame's explicit-id collisions, in physical pixels. Selected by stroke width, the only 3 px stroke the encoder emits.
+/// The magenta outlines the encoder emitted for this frame's explicit-id collisions, in physical
+/// pixels, selected by stroke width, the only 3 px stroke the encoder emits.
 fn collision_outlines(frames: &WindowFrames) -> Vec<Rect> {
     use crate::damage::Damage;
     use crate::renderer::frontend::Frontend;
@@ -40,7 +41,7 @@ fn collision_outlines(frames: &WindowFrames) -> Vec<Rect> {
         .collect()
 }
 
-/// What [`record_duplicate_ids`] recorded: the id both buttons claimed, and the first button's node.
+/// What [`record_duplicate_ids`] recorded: the id both buttons claimed and the first node.
 #[derive(Debug)]
 struct DuplicateIds {
     id: WidgetId,
@@ -95,7 +96,6 @@ fn duplicate_explicit_widget_id_disambiguates_and_flags() {
     );
 }
 
-/// The overlay: one magenta rect per colliding node at its arranged rect.
 #[test]
 fn duplicate_explicit_widget_ids_are_outlined() {
     let mut h = Harness::mono(UVec2::new(100, 100));
@@ -116,8 +116,7 @@ fn duplicate_explicit_widget_ids_are_outlined() {
 }
 
 /// The outlines belong to no node, so a frame that paints them repaints whole, and the first
-/// frame after the last one clears them; then a change repaints its own rect again. Each frame
-/// moves a block's fill, so each has damage.
+/// frame after the last one clears them; then a change repaints its own rect again.
 #[test]
 fn collision_outlines_repaint_whole_until_they_clear() {
     use crate::damage::Damage;
@@ -156,7 +155,9 @@ fn collision_outlines_repaint_whole_until_they_clear() {
     ));
 }
 
-/// Under a panned and zoomed panel the outline follows where the node paints: canvas translate (30, 20), scale 0.5, 40 px blocks at (10, 10) and (60, 10) land at (35, 25) and (60, 25), 20 px square.
+/// Under a panned and zoomed panel the outline follows where the node paints: canvas translate
+/// (30, 20), scale 0.5, 40 px blocks at (10, 10) and (60, 10) land at (35, 25) and (60, 25), 20 px
+/// square.
 #[test]
 fn a_collision_under_a_transform_is_outlined_where_it_paints() {
     use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -189,7 +190,8 @@ fn a_collision_under_a_transform_is_outlined_where_it_paints() {
     );
 }
 
-/// An explicit id is per-layer: `Main` and `Popup` keep their own ids and the pair records each endpoint's layer.
+/// An explicit id is per-layer: `Main` and `Popup` keep their own and the pair records each
+/// endpoint's layer.
 #[test]
 fn cross_layer_explicit_widget_id_collision_resolves_per_layer() {
     let mut h = Harness::mono(SURFACE);
@@ -214,7 +216,6 @@ fn cross_layer_explicit_widget_id_collision_resolves_per_layer() {
     );
 }
 
-/// Each endpoint's outline comes from its own layer's `PlaneLayout`.
 #[test]
 fn cross_layer_duplicate_widget_ids_are_outlined_per_layer() {
     let mut h = Harness::mono(SURFACE);
@@ -319,7 +320,7 @@ fn layout_outputs_stay_isolated_per_layer_across_cache_hits() {
     );
 }
 
-/// Pin: the encoder-direct overlay path leaves `Layer::Debug` empty.
+/// The encoder-direct overlay path leaves `Layer::Debug` empty.
 #[test]
 fn collisions_do_not_record_into_debug_layer() {
     let mut h = Harness::mono(UVec2::new(100, 100));
@@ -344,7 +345,7 @@ fn collisions_do_not_record_into_debug_layer() {
     );
 }
 
-/// Auto ids (call-site hash) silently disambiguate when one site fires more than once per frame.
+/// Auto ids (call-site hash) disambiguate silently when one site fires more than once per frame.
 #[test]
 fn auto_id_collisions_disambiguate() {
     fn chip(ui: &mut Ui) {
@@ -390,7 +391,8 @@ fn state_map_persists_and_evicts_with_recorded_ids() {
     );
 }
 
-/// Two widgets from one call site that both resolve before either records (`.state(ui)` on each, then show) get distinct ids, instead of the second hitting the duplicate-record panic.
+/// Two widgets from one call site that both resolve before either records (`.state(ui)` on each,
+/// then show) get distinct ids, instead of the second hitting the duplicate-record panic.
 #[test]
 fn two_widgets_resolved_before_recording_get_distinct_ids() {
     use crate::widget_core::widget::Widget;

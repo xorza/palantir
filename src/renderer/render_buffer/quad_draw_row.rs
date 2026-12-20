@@ -1,5 +1,4 @@
-//! The quad stream's rows: each instance beside the key of the pipeline it draws through, and the
-//! instance the composer hands, through `RenderBuffer`, to the backend's `QuadPipeline`.
+//! The quad stream's rows: each instance beside the key of the pipeline it draws through.
 
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::urect::URect;
@@ -13,12 +12,10 @@ use crate::renderer::render_buffer::shape_header::ShapeHeader;
 use bytemuck::{Pod, Zeroable};
 use palantir_derive::Soa;
 
-/// One quad of the stream. SoA storage lets the backend upload `rows.instance()` in one
-/// `write_buffer`, and read `rows.key()` for each instance's pipeline.
+/// One quad of the stream. SoA storage lets the backend upload `rows.instance()` in one write.
 #[derive(Soa, Clone, Copy, Debug)]
 #[soa(QuadDrawRows)]
 pub(crate) struct QuadDrawRow {
-    /// The pipeline the instance draws through, set once by the composer.
     pub(crate) key: QuadKey,
     /// The clip in force where the composer drew the quad, then, once its group closes, the
     /// scissor of the run it draws in, `None` for none: what the composer joins and lists quad
@@ -29,10 +26,9 @@ pub(crate) struct QuadDrawRow {
     pub(crate) instance: QuadInstance,
 }
 
-/// What a quad of the stream draws: a fill through its form, or a shadow, whose entry the
-/// backend picks from the cutout plan it alone holds. As
-/// [`ImageDrawRow::key`](crate::renderer::render_buffer::image_draw_row::ImageDrawRow::key) keys an image.
-/// Refused: the key as bits of the instance's paint word, which the backend read back at upload.
+/// What a quad of the stream draws: a fill through its form, or a shadow, whose entry the backend
+/// picks from the cutout plan it alone holds. Refused: the key as bits of the instance's paint
+/// word, which the backend read back at upload.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum QuadKey {
     Fill(FillForm),
@@ -41,8 +37,7 @@ pub(crate) enum QuadKey {
 
 impl QuadKey {
     /// Whether a quad of `header` holds the shape its pipeline draws: a box's points and inradius
-    /// are its rect's, as the template builds a box from them; a triangle holds its own, and a
-    /// shadow draws no template.
+    /// are its rect's; a triangle holds its own, and a shadow draws no template.
     pub(crate) fn holds_shape(self, header: &ShapeHeader) -> bool {
         match self {
             Self::Fill(form) => form.shape() == ShapeForm::Triangle || header.is_box(),
@@ -51,25 +46,31 @@ impl QuadKey {
     }
 }
 
-/// Per-instance quad data, read through `QUAD_INSTANCE_ATTRS` (backend), which takes each field's offset; no tail padding, as vertex strides need only 4-byte alignment.
+/// Per-instance quad data, read through `QUAD_INSTANCE_ATTRS` (backend), which takes each field's
+/// offset; no tail padding, as vertex strides need only 4-byte alignment.
 ///
-/// **Solid fill:** `fill_kind` is [`FillKind::SOLID`], `fill` is the color, `fill_lut_row` / `fill_axis` ignored.
+/// **Solid fill:** `fill_kind` is [`FillKind::SOLID`], `fill` is the color, `fill_lut_row` and
+/// `fill_axis` are ignored.
 ///
-/// **Linear-gradient fill:** `fill_kind` is [`FillKind::linear`], `fill_lut_row` indexes the gradient row, `fill_axis = (dir_x, dir_y, t0, t1)` gives the projection axis and range; `fill` is white, the shader's multiplier on the ramp, so its alpha carries a fade.
+/// **Linear-gradient fill:** `fill_kind` is [`FillKind::linear`], `fill_lut_row` indexes the
+/// gradient row, `fill_axis = (dir_x, dir_y, t0, t1)` gives the projection axis and range; `fill`
+/// is white, the shader's multiplier on the ramp, so its alpha carries a fade.
 ///
-/// **Border** is inline `border_color` + `border_width` so the user `Border` can carry non-`Pod` sources; gradient borders are unsupported.
+/// **Border** is inline `border_color` and `border_width` so the user `Border` can carry non-`Pod`
+/// sources; gradient borders are unsupported.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Default, Pod, Zeroable)]
 pub(crate) struct QuadInstance {
     /// The shape, its turn and its rounded clips, as every template pipeline's instance opens.
     pub(crate) header: ShapeHeader,
-    /// Linear-RGB fill as four `f16` (8 B), straight-alpha; the shader premultiplies at output.
+    /// Linear-RGB fill as four `f16` (8 B), straight alpha; the shader premultiplies at output.
     pub(crate) fill: RgbaF16,
     pub(crate) border_color: RgbaF16,
     pub(crate) border_width: f32,
-    /// Packed brush metadata; see [`FillKind`] for layout.
+    /// Packed brush metadata; see [`FillKind`].
     pub(crate) fill_kind: FillKind,
-    /// Gradient row when `fill_kind` is a gradient tag; `LutRow::FALLBACK` (0) is the magenta debug fallback, written by solid quads and ignored.
+    /// Gradient row when `fill_kind` is a gradient tag; solid quads write and ignore the
+    /// magenta fallback `LutRow::FALLBACK` (0).
     pub(crate) fill_lut_row: LutRow,
     pub(crate) fill_axis: FillAxis,
 }

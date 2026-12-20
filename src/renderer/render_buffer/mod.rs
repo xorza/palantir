@@ -1,4 +1,6 @@
-//! The frontend-to-backend contract: [`RenderBuffer`], the per-kind instance rows the composer fills, and the runs that order the backend's draws over them. Every buffer is retained and refilled, so a steady-state frame allocates nothing for its output.
+//! The frontend-to-backend contract: [`RenderBuffer`], the per-kind instance rows the composer
+//! fills, and the runs that order the backend's draws over them. Every buffer is retained and
+//! refilled, so a steady-state frame allocates nothing.
 
 use crate::display::Display;
 use crate::display::frame_stamp::FrameStamp;
@@ -43,44 +45,50 @@ pub(crate) mod shape_header;
 pub(crate) mod template_cover;
 pub(crate) mod text_draw_row;
 
-/// Output of `compose`: physical-px instances and the runs that draw them in paint order, plus the wgpu callback sidecar for composited `GpuView`s. Holds no compose-time scratch; reuse one buffer across frames.
+/// Output of `compose`: physical-px instances and the runs that draw them in paint order, plus the
+/// wgpu callback sidecar for composited `GpuView`s. Reuse one buffer across frames.
 #[derive(Debug)]
 pub(crate) struct RenderBuffer {
-    /// The quad stream, SoA: each instance beside its pipeline's key.
     pub(crate) quads: QuadDrawRows,
     pub(crate) texts: Vec<TextDrawRow>,
-    /// Scene-wide mesh rows, SoA. Vertex/index bytes live in [`RecordStore::mesh_vertices`](crate::shape::record_store::RecordStore::mesh_vertices) and `mesh_idxs`; each row's `draw` carries spans into them and `instance` the Pod GPU state uploaded verbatim.
+    /// Scene-wide mesh rows, SoA. Vertex and index bytes live in
+    /// [`RecordStore::mesh_vertices`](crate::shape::record_store::RecordStore::mesh_vertices) and
+    /// `mesh_idxs`; each row's `draw` spans into them.
     pub(crate) meshes: MeshDrawRows,
     /// The frame's draws in the order they paint, each a span of one lane's rows under one
     /// scissor; a backdrop's barrier is an index into it.
     pub(crate) runs: Vec<DrawRun>,
-    /// Scene-wide image rows, SoA, mirroring [`Self::meshes`]; one quad draw per row. A `GpuView` is just an image row, its off-screen target listed in [`Self::frame_targets`].
+    /// Scene-wide image rows, SoA, mirroring [`Self::meshes`]; a `GpuView` is an image row, its
+    /// off-screen target listed in [`Self::frame_targets`].
     pub(crate) images: ImageDrawRows,
-    /// `GpuView` off-screen targets of this frame, one per composited view row, filled by the composer from each image draw's `ClosedImage::view`. The backend repaints one only when its stamp changed.
+    /// `GpuView` off-screen targets of this frame, one per composited view row; the backend
+    /// repaints one only when its stamp changed.
     pub(crate) frame_targets: Vec<RenderTargetDraw>,
     pub(crate) icons: Vec<IconDrawRow>,
     /// Effect rows, SoA, one rounded-rect draw per row; each instance's parameters are words of
     /// [`RecordStore::effect_params`](crate::shape::record_store::RecordStore::effect_params).
     pub(crate) effects: EffectDrawRows,
-    /// Native GPU stroke instances: a `[t0, t1]` sub-range of a cubic/arc, a polyline segment, or a join billboard. One indexed instanced draw per batch.
+    /// Native GPU stroke instances: a `[t0, t1]` sub-range of a cubic/arc, a polyline segment, or
+    /// a join billboard.
     pub(crate) curves: Vec<CurveInstance>,
-    /// Flat pool of rounded-clip chains (outer→inner), uploaded as it is; each draw's
+    /// Flat pool of rounded-clip chains (outer to inner), uploaded as is; each draw's
     /// [`ClipChain`](clip_chain::ClipChain) names a run of it.
     pub(crate) rounded_clips: Vec<RoundedClip>,
     /// Whether a draw names a chain of [`Self::rounded_clips`], which picks the pipelines that
-    /// read them (`ClipVariant`); a frame whose draws all lie inside their clips names none.
+    /// read them (`ClipVariant`).
     pub(crate) clips_drawn: bool,
     /// The backdrops in paint order; each one that captures breaks the main pass at its
     /// barrier and copies what the runs before it painted.
     pub(crate) backdrops: Vec<BackdropRow>,
     /// Every backdrop of the frame, drawn or not: the backend's roster, which keeps an unchanged
-    /// backdrop's cached blur while it stays out of the frame's damage.
+    /// backdrop's cached blur while it stays out of the damage.
     pub(crate) live_backdrops: BackdropKeys,
-    /// Clear fold: an unclipped opaque solid sharp quad covering the viewport discards everything composed before it and is dropped, its fill recorded here for the backend to clear to.
+    /// Clear fold: an unclipped opaque solid sharp quad covering the viewport discards everything
+    /// composed before it and is dropped; its fill is recorded here for the backend to clear to.
     pub(crate) clear_override: Option<RgbaF16>,
-    /// The display this buffer was composed for, held whole so every reader sees the viewport the compose session used.
+    /// The display this buffer was composed for, so every reader sees the compose session's viewport.
     pub(crate) display: Display,
-    /// This frame's monotonic time, stamped by `Frontend::build`; the backend diffs it for `GpuFrameCtx::dt`.
+    /// This frame's monotonic time, stamped by `Frontend::build`; the backend diffs it for `dt`.
     pub(crate) time: Duration,
 }
 
@@ -106,14 +114,13 @@ impl RenderBuffer {
         }
     }
 
-    /// The opaque clear a frame of this buffer paints: the override a root quad folded in, else
-    /// the plan's `plan_clear`, made opaque. Resolved once, where the submission is built.
+    /// The opaque clear a frame paints: the override a root quad folded in, else `plan_clear`.
     pub(crate) fn frame_clear(&self, plan_clear: RgbaF32) -> RgbaF16 {
         let clear = self.clear_override.map_or(plan_clear, RgbaF32::from);
         RgbaF32 { a: 1.0, ..clear }.to_f16()
     }
 
-    /// Reset every per-frame column (capacity retained) and stamp viewport, scale and time from `stamp`.
+    /// Reset every per-frame column (capacity retained) and stamp viewport, scale and time.
     pub(crate) fn start_frame(&mut self, stamp: FrameStamp) {
         self.discard_scene();
         self.backdrops.clear();
@@ -140,8 +147,8 @@ impl RenderBuffer {
         }
     }
 
-    /// The physical px the frame's captures copy out of the target: the footprints of the backdrops
-    /// that capture, overlaps counted twice, as each copies its own.
+    /// The physical px the frame's captures copy out of the target: the capturing backdrops'
+    /// footprints, overlaps counted twice, as each copies its own.
     pub(crate) fn captured_area(&self) -> u64 {
         self.backdrops
             .iter()
@@ -150,8 +157,8 @@ impl RenderBuffer {
             .sum()
     }
 
-    /// Drop every scene column but the backdrop rows, leaving per-frame stamps; shared with the
-    /// composer's clear fold, which keeps the rows of the backdrops it hides.
+    /// Drop every scene column but the backdrop rows; shared with the composer's clear fold, which
+    /// keeps the rows of the backdrops it hides.
     pub(crate) fn discard_scene(&mut self) {
         self.quads.clear();
         self.texts.clear();

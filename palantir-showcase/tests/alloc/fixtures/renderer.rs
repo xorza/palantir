@@ -1,14 +1,10 @@
-//! Fixtures that push shape *count* and *variety* through a whole frame; the
-//! other widget fixtures push structure.
+//! Fixtures that push shape *count* and *variety* through a whole frame; the other widget
+//! fixtures push structure.
 //!
-//! **These encode and compose.** `Audit::run` drives a `Harness`, which stops
-//! at damage; these four use a compose-depth `Harness`, running the deviceless
-//! frontend on every painting frame. They cover a shape's cost from `add_shape`
-//! to the render buffer: record-store copies, the shape arena, cascade paint
-//! rows, the encoder's command and the composer's scratch.
-//!
-//! No device, so the budget is strict zero; real-adapter cost is
-//! `gates::on_gpu`'s.
+//! **These encode and compose.** `Audit::run` drives a `Harness`, which stops at damage; these
+//! four use a compose-depth `Harness`, running the deviceless frontend on every painting frame,
+//! from `add_shape` to the render buffer. No device, so the budget is strict zero; real-adapter
+//! cost is `gates::on_gpu`'s.
 use crate::fixtures::parked_icons::ParkedIcons;
 use crate::harness;
 use crate::harness::Audit;
@@ -26,13 +22,12 @@ const NUDGE_POSS: u32 = 4;
 /// before its widest frame (see `Warmup::Probe`).
 const WARMUP_CYCLES: u32 = 4;
 
-/// Frames of `scene` through the deviceless frontend, nudged one pixel sideways
-/// each frame so every shape is re-encoded.
+/// Frames of `scene` through the deviceless frontend, nudged one pixel sideways each frame so
+/// every shape is re-encoded.
 ///
-/// **The nudge makes this an audit of the frontend:** a still tree damages
-/// nothing, so encode and compose would never run. It isn't free of the record
-/// side, though: the panel row folds the transform into its node hash, so the
-/// measure cache misses and layout re-runs. These are whole-frame numbers.
+/// **The nudge makes this an audit of the frontend:** a still tree damages nothing, so encode and
+/// compose would never run. The record side is not free: the panel row folds the transform into
+/// its node hash, so the measure cache misses and layout re-runs. These are whole-frame numbers.
 #[track_caller]
 fn frontend_audit(mut scene: impl FnMut(&mut Ui)) {
     let mut frontend = harness::new_compose();
@@ -125,8 +120,7 @@ fn mesh_static_alloc_free() {
 /// `RenderBuffer.icons` and nothing else. Rasters and atlas slots belong to the
 /// backend, which this frontend never runs (`gates::on_gpu`'s scale ramp
 /// reaches them).
-///
-/// The set is a [`ParkedIcons`], loaded at the first frame and held, so a settled frame loads none.
+/// The set is a [`ParkedIcons`], so a settled frame loads none.
 #[test]
 fn many_icons_compose_alloc_free() {
     let mut icons = ParkedIcons::new();

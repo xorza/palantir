@@ -9,7 +9,8 @@ use glam::UVec2;
 
 pub(super) const SURFACE: UVec2 = UVec2::new(200, 200);
 
-/// The hashes of one recorded frame: the returned node, its subtree and layout half, and the tree's cascade-static fingerprint.
+/// The hashes of one recorded frame: the returned node, its subtree and layout half, and the
+/// tree's cascade-static fingerprint.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Hashes {
     pub(super) node: ContentHash,
@@ -18,8 +19,7 @@ pub(super) struct Hashes {
     pub(super) cascade_static: ContentHash,
 }
 
-/// Record one frame of `f` on a fresh harness and read the hashes of the
-/// node it returns.
+/// Records one frame of `f` on a fresh harness and reads the hashes of the node it returns.
 pub(super) fn record(mut f: impl FnMut(&mut Ui) -> NodeId) -> Hashes {
     let mut h = Harness::mono(SURFACE);
     let target = h.frame_value(|ui| f(ui));

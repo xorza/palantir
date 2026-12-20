@@ -2,8 +2,8 @@
 //! weighted item gets a proportional share of a budget, clamped to `[floor, cap]`, and freed room is
 //! re-divided. Freezing follows CSS Flexbox §9.7: each pass clamps unfrozen items, sums the
 //! adjustments, and freezes only violators whose adjustment has the total's sign. Freezing all
-//! violators pins an item at its floor before a later cap frees room; freezing one per pass makes
-//! the answer depend on push order.
+//! violators would pin an item at its floor before a later cap frees room; freezing one per pass
+//! makes the answer depend on push order.
 
 /// What one item asks of a Fill distribution: its weight, and the extents its share is clamped to.
 #[derive(Clone, Copy, Debug)]

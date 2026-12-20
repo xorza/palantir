@@ -40,7 +40,6 @@ fn with_state_lends_the_row_out_and_back() {
     }
 }
 
-/// `Ui::with_state` lends the row, live alongside the `Ui`.
 #[test]
 fn with_state_lends_a_row_across_widget_calls() {
     #[derive(Default, Debug, PartialEq)]
@@ -73,7 +72,8 @@ fn with_state_lends_a_row_across_widget_calls() {
     );
 }
 
-/// Restoring re-probes the store rather than holding a pointer; other same-`T` rows can reallocate it.
+/// Restoring re-probes the store rather than holding a pointer; other same-`T` rows can
+/// reallocate it.
 #[test]
 fn with_state_survives_the_body_growing_its_own_store() {
     let outer = WidgetId::from_hash("grow-outer");
@@ -89,7 +89,6 @@ fn with_state_survives_the_body_growing_its_own_store() {
     assert_eq!(h.ui().state::<u32>(outer), Some(&7));
 }
 
-/// Rows of different types nest.
 #[test]
 fn with_state_scopes_nest_by_type() {
     #[derive(Default, Debug)]

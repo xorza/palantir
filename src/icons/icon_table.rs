@@ -9,12 +9,12 @@ use crate::primitives::identity::icon_id::IconId;
 use crate::primitives::math::domain;
 use std::borrow::Cow;
 
-/// One baked icon: its name, the size it was drawn at, where its normalized SVG
-/// sits in the set's blob, and the fact the renderer needs before parsing.
+/// One baked icon: its name, the size it was drawn at, where its normalized SVG sits in the set's
+/// blob, and the fact the renderer needs before parsing.
 #[derive(Clone, Debug)]
 pub struct IconDefinition {
-    /// Lowercase kebab-case, from the source filename; unique within a set and the
-    /// key [`IconSet::by_name`](crate::IconSet::by_name) searches.
+    /// Lowercase kebab-case, from the source filename; unique within a set and the key
+    /// [`IconSet::by_name`](crate::IconSet::by_name) searches.
     pub name: Cow<'static, str>,
     /// The SVG's viewBox extent in logical px.
     pub view_box: Size,
@@ -26,12 +26,10 @@ pub struct IconDefinition {
     pub tintable: bool,
 }
 
-/// An icon set: a name-sorted table (for
-/// [`IconSet::by_name`](crate::IconSet::by_name)'s binary search) plus every icon's
-/// SVG in one blob. [`Self::baked`] borrows data compiled into the binary and
-/// parses nothing; [`Self::from_svgs`] builds one at runtime, owns its buffers and
-/// reads each source to fill the table. Rasterization parses lazily per icon on
-/// first draw either way.
+/// An icon set: a name-sorted table (for [`IconSet::by_name`](crate::IconSet::by_name)'s binary
+/// search) plus every icon's SVG in one blob. [`Self::baked`] borrows data compiled into the
+/// binary; [`Self::from_svgs`] builds one at runtime, owning its buffers. Rasterization parses
+/// lazily per icon on first draw either way.
 #[derive(Debug)]
 pub struct IconTable {
     icons: Cow<'static, [IconDefinition]>,
@@ -39,9 +37,8 @@ pub struct IconTable {
 }
 
 impl IconTable {
-    /// A set from data compiled into the binary, as a generated `icons.rs` calls
-    /// it; borrows both halves and parses nothing, as [`Self::from_svgs`] would build
-    /// it.
+    /// A set from data compiled into the binary, as a generated `icons.rs` calls it; borrows both
+    /// halves and parses nothing.
     ///
     /// # Panics
     ///
@@ -79,12 +76,11 @@ impl IconTable {
         }
     }
 
-    /// Build a set from SVG sources at runtime, deriving each icon's viewBox and
-    /// tintability from one parse. It pays a parse per icon, so a
-    /// shipped set should use [`Self::baked`]. **That parse is paid twice for any
-    /// icon later drawn** (`IconRasterizer` parses again); retaining the tree would
-    /// put a parser type in a data type, which costs more than ~180 µs once.
-    /// Entries are sorted by name, so resolve ids by name, not input order.
+    /// Build a set from SVG sources at runtime, deriving each icon's viewBox and tintability from
+    /// one parse. A shipped set should use [`Self::baked`]. **An icon later drawn is parsed
+    /// twice** (`IconRasterizer` parses again); retaining the tree would put a parser type in a
+    /// data type, which costs more than ~180 µs once. Entries are sorted by name, so resolve ids
+    /// by name, not input order.
     ///
     /// # Errors
     ///
@@ -152,7 +148,6 @@ impl IconTable {
         &self.icons
     }
 
-    /// The icon named `name` (binary search; no allocation).
     pub(crate) fn by_name(&self, name: &str) -> Option<IconId> {
         self.icons
             .binary_search_by(|def| def.name.as_ref().cmp(name))
@@ -164,7 +159,7 @@ impl IconTable {
     ///
     /// # Panics
     ///
-    /// Panics if `icon` is not from this set: an id crossed sets.
+    /// Panics if `icon` is not from this set.
     pub(crate) fn def(&self, icon: IconId) -> &IconDefinition {
         let icons = &self.icons;
         let idx = usize::from(icon.idx());
@@ -183,8 +178,7 @@ impl IconTable {
 }
 
 /// Whether `a`'s name sorts strictly before `b`'s, by bytes as `str`'s `Ord` and
-/// [`IconTable::by_name`]'s search compare. Over the definitions, as `Cow` derefs in no
-/// `const`.
+/// [`IconTable::by_name`]'s search compare. Over the definitions, as `Cow` derefs in no `const`.
 const fn name_precedes(a: &IconDefinition, b: &IconDefinition) -> bool {
     let (a, b) = (name_bytes(a), name_bytes(b));
     let mut i = 0;
@@ -204,8 +198,8 @@ const fn name_bytes(def: &IconDefinition) -> &[u8] {
     }
 }
 
-/// The length of the blob that concatenates sources of `lens` bytes, while every
-/// span into it can end within `u32`; otherwise the exact total.
+/// The length of the blob that concatenates sources of `lens` bytes while every span into it can
+/// end within `u32`; otherwise the exact total.
 fn blob_len(lens: impl IntoIterator<Item = usize>) -> Result<usize, u128> {
     let total: u128 = lens
         .into_iter()
@@ -239,8 +233,7 @@ mod tests {
         assert!(table.icons()[0].tintable, "facts ride through to the def");
     }
 
-    /// Each icon's span must slice its own source out of the shared blob, and
-    /// the ids the table mints name the sorted slots.
+    /// Each icon's span slices its own source out of the shared blob; ids name the sorted slots.
     #[test]
     fn spans_slice_each_icon_out_of_the_shared_blob() {
         let table = IconTable::from_svgs([("b", TWO_COLORS), ("a", ONE_COLOR)]).unwrap();
@@ -296,9 +289,8 @@ mod tests {
 
     const TINY: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>"#;
 
-    /// Each flaw is its own error: an unparseable source names its icon, too many
-    /// sources report the count, a shared name names itself; an owned name is
-    /// accepted beside a borrowed one.
+    /// Each flaw is its own error: an unparseable source names its icon, too many sources report
+    /// the count, a shared name names itself. An owned name is accepted beside a borrowed one.
     #[test]
     fn flawed_sources_are_errors() {
         use crate::icons::error::IconTableError;

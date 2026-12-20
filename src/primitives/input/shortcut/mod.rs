@@ -1,15 +1,12 @@
-//! Keyboard shortcuts: one value drives both display ("Ctrl+C") and matching
-//! against [`KeyPress`] events.
+//! Keyboard shortcuts: one value drives both display ("Ctrl+C") and matching against
+//! [`KeyPress`] events.
 //!
-//! - The primary command modifier (`ShortcutMods::CTRL`) is **Cmd on macOS, Ctrl
-//!   elsewhere**, so one binding fires on ⌘S and Ctrl+S; for raw Ctrl on macOS
-//!   match a `KeyPress` directly.
-//! - The Super modifier (`ShortcutMods::META`) is the Windows / Super key, and **Cmd
-//!   on macOS**, where that key is Command: there it is the same key as the primary
-//!   modifier, as Electron's `Super` and VS Code's `meta` read it.
-//! - [`Shortcut::matches`] compares modifiers *exactly* (Ctrl+A does not match
-//!   Ctrl+Shift+A); `Char` keys compare ignore-case since [`Key::Char`] arrives
-//!   post-shift-layout.
+//! - The primary command modifier (`ShortcutMods::CTRL`) is **Cmd on macOS, Ctrl elsewhere**, so
+//!   one binding fires on ⌘S and Ctrl+S; for raw Ctrl on macOS match a `KeyPress` directly.
+//! - The Super modifier (`ShortcutMods::META`) is the Windows / Super key, and **Cmd on macOS**,
+//!   the same key as the primary modifier there, as Electron's `Super` and VS Code's `meta` read it.
+//! - [`Shortcut::matches`] compares modifiers *exactly* (Ctrl+A does not match Ctrl+Shift+A);
+//!   `Char` keys compare ignore-case since [`Key::Char`] arrives post-shift-layout.
 //!
 //! [`KeyPress`]: crate::KeyPress
 
@@ -28,8 +25,8 @@ pub(crate) mod error;
 flag_set! {
     /// Modifier set for declaring shortcuts: [`Self::CTRL`] is the primary command key (Cmd on
     /// macOS, Ctrl elsewhere), [`Self::SHIFT`] and [`Self::ALT`] are literal. Distinct from
-    /// event-state [`Modifiers`], which also carries [`Modifiers::MAC_CTRL`]: a held macOS
-    /// Control is ignored by a chord declaring a command modifier and rejects every other, as
+    /// event-state [`Modifiers`], which also carries [`Modifiers::MAC_CTRL`]: a held macOS Control
+    /// is ignored by a chord declaring a command modifier and rejects every other, as
     /// [`Modifiers::has_command`] classes it.
     pub struct ShortcutMods: u8 {
         /// The primary command key: Cmd on macOS, Ctrl on Windows and Linux.
@@ -46,9 +43,9 @@ flag_set! {
 
 impl ShortcutMods {
     /// True if this chord declares any command modifier, as
-    /// [`Modifiers::has_command`](crate::Modifiers::has_command) asks of what is
-    /// *held*. Shift alone does not count (`Shift+Z` is a capital Z). No
-    /// `MAC_CTRL`: a chord is declared once for every platform.
+    /// [`Modifiers::has_command`](crate::Modifiers::has_command) asks of what is *held*. Shift
+    /// alone does not count (`Shift+Z` is a capital Z). No `MAC_CTRL`: a chord is declared once
+    /// for every platform.
     pub const fn has_command(self) -> bool {
         self.intersects(Self::CTRL.union(Self::ALT).union(Self::META))
     }
@@ -70,15 +67,13 @@ impl ShortcutMods {
         }
     }
 
-    /// The modifiers a person holds on this platform to press this chord, as a host reports
-    /// them.
+    /// The modifiers a person holds on this platform to press this chord, as a host reports them.
     pub(crate) const fn held(self) -> Modifiers {
         Modifiers::from_bits_truncate(self.held_on(PLATFORM).0)
     }
 }
 
-/// A keyboard shortcut: modifier set + key; the `const fn` constructors let
-/// bindings live in `const` items.
+/// A keyboard shortcut: modifier set + key; `const fn` constructors let bindings be `const`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Shortcut {
     /// Modifier set, matched **exactly**.
@@ -104,14 +99,12 @@ impl Shortcut {
         Self::new(ShortcutMods::CTRL, Key::Char(c))
     }
 
-    /// True iff `press` matches. Modifiers compare exactly, `Char` keys
-    /// ignore-case, `repeat` is ignored, and a held macOS Control rejects a
-    /// shortcut with no command modifier.
+    /// True iff `press` matches. Modifiers compare exactly, `Char` keys ignore-case, `repeat` is
+    /// ignored, and a held macOS Control rejects a shortcut with no command modifier.
     ///
-    /// Non-Latin fallback: a command chord's letter arrives as the *active
-    /// layout's* character (a non-Latin letter for the physical Z), which never matches
-    /// ASCII. For a **non-ASCII** `Char` with a command modifier, retry against the
-    /// layout-independent [physical key] ([`KeyPress::physical`]); Dvorak / AZERTY
+    /// Non-Latin fallback: a command chord's letter arrives as the *active layout's* character,
+    /// which never matches ASCII. For a **non-ASCII** `Char` with a command modifier, retry
+    /// against the layout-independent [physical key] ([`KeyPress::physical`]); Dvorak / AZERTY
     /// still produce ASCII and are untouched.
     pub fn matches(self, press: KeyPress) -> bool {
         self.matches_on(press, PLATFORM)
@@ -135,8 +128,8 @@ impl Shortcut {
                 .is_some_and(|physical| chord.matches_key(physical, press.mods))
     }
 
-    /// The label `platform` shows. Takes the platform, as [`Modifiers::compose_text`]
-    /// does, so one host can check every platform's label.
+    /// The label `platform` shows. Takes the platform, as [`Modifiers::compose_text`] does, so one
+    /// host can check every platform's label.
     fn label(self, platform: Platform) -> impl fmt::Display {
         ShortcutLabel {
             shortcut: self,
@@ -167,8 +160,7 @@ impl Shortcut {
         }
     }
 
-    /// Logical-key match with **no** layout fallback; [`Self::matches`] layers that
-    /// on.
+    /// Logical-key match with **no** layout fallback; [`Self::matches`] layers that on.
     fn matches_key(self, key: Key, mods: Modifiers) -> bool {
         ShortcutMods::from_modifiers(mods) == self.mods && self.key.same_key(key)
     }

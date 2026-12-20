@@ -61,9 +61,9 @@ fn record(ui: &mut Ui, opener: Opener, selected: &mut &'static str) {
         });
 }
 
-/// Each opener holds a dropdown: a click opens its list on a plane above the opener's, the list
-/// takes the pointer where it covers the opener, and a click on its last row picks it and closes
-/// it, with the opener still open.
+/// Each opener holds a dropdown: a click opens its list above the opener's plane, the list takes
+/// the pointer where it covers the opener, and a click on its last row picks it and closes it,
+/// with the opener still open.
 #[test]
 fn a_dropdown_opens_and_picks_inside_every_overlay() {
     for opener in [

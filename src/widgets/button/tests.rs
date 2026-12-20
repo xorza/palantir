@@ -46,7 +46,9 @@ fn explicit_zero_spacing_overrides_theme_spacing() {
     assert_eq!(inherited.margin, Spacing::all(4.0));
 }
 
-/// A Button is a Tab stop a click focuses; a focused one is clicked by Space and Enter once per press via `clicked()`, while an unfocused or disabled one takes neither. It takes no other key from the app's scope around it: a letter reaches the app, and Enter does not.
+/// A Button is a Tab stop a click focuses; a focused one is clicked by Space and Enter once per
+/// press via `clicked()`, while an unfocused or disabled one takes neither. It takes no other key
+/// from the app's scope around it: a letter reaches the app, and Enter does not.
 #[test]
 fn space_and_enter_click_a_focused_button() {
     use crate::primitives::identity::widget_id::WidgetId;
@@ -97,8 +99,6 @@ fn space_and_enter_click_a_focused_button() {
         h.key(shortcut);
         assert_eq!(h.frame_value(record(false)), clicks, "{shortcut:?}");
     }
-    // The button takes Space and Enter alone from the app's scope around it: a letter reaches
-    // the app, Enter does not.
     let with_app = |ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("app"))
@@ -337,14 +337,11 @@ mod press {
         Duration::from_millis(ms)
     }
 
-    /// The stock ripples' ids: loaded first, the flat one before the sparkle that names it.
     const RIPPLE_ID: EffectId = EffectId(0);
     const SPARKLE_ID: EffectId = EffectId(1);
     const COLOR: RgbaF32 = RgbaF32::new(0.25, 0.5, 0.75, 0.125);
     const HIGHLIGHT: RgbaF32 = RgbaF32::new(0.5, 0.25, 0.125, 0.75);
 
-    /// One press effect draw: its effect, the time it reads, its rect and corners, and what it
-    /// reads of the press.
     #[derive(Debug, PartialEq)]
     struct PressDraw {
         effect: EffectId,
@@ -354,7 +351,6 @@ mod press {
         input: PressParams,
     }
 
-    /// The press effect draws of the frame `h` shows.
     fn press_draws(h: &Harness) -> Vec<PressDraw> {
         let scene = h.ui().frame_scene();
         let words = &scene.forest.record_store.effect_params;
@@ -405,8 +401,6 @@ mod press {
         (h, record)
     }
 
-    /// What the stock theme's button reads of a press at (30, 10), 1 s in, `released` s after
-    /// it.
     fn input(released: f32) -> PressParams {
         PressParams {
             color: COLOR,

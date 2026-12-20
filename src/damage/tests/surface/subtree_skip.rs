@@ -15,10 +15,9 @@ use crate::widgets::popup::Popup;
 use crate::widgets::{block::Block, panel::Panel};
 use glam::Vec2;
 
-/// When a subtree's `(paint_rect, node_hash, subtree_hash, cascade_input)` all match the prev-frame
-/// snapshot at its painting root, the damage diff jumps to `subtree_end` instead of walking every
-/// descendant. Correctness is covered by every "unchanged → no damage" test; this guards that the
-/// jump *fires*, else the path silently degrades to a per-node walk with correct damage.
+/// When a subtree's `(paint_rect, node_hash, subtree_hash, cascade_input)` all match the
+/// prev-frame snapshot at its painting root, the damage diff jumps to `subtree_end`. Correctness is
+/// covered by every "unchanged → no damage" test; this guards that the jump *fires*.
 #[test]
 fn stable_painting_subtree_triggers_skip_jump() {
     let mut h = Harness::mono(DISPLAY.physical);

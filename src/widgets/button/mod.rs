@@ -64,21 +64,23 @@ impl<'a> Button<'a> {
         self
     }
 
-    /// Label wrap policy for a width narrower than its line (default [`TextWrap::Truncate`]); a `Hug` button never narrows.
+    /// Label wrap policy for a width narrower than its line (default [`TextWrap::Truncate`]); a
+    /// `Hug` button never narrows.
     pub const fn text_wrap(mut self, wrap: TextWrap) -> Self {
         self.label_wrap = wrap;
         self
     }
 
-    /// Label position inside the button's rect (unlike [`Configure::align`], which places the button).
+    /// Label position inside the button's rect (unlike [`Configure::align`], which places the
+    /// button).
     pub fn text_align(mut self, a: impl Into<Align>) -> Self {
         self.label_align = a.into();
         self
     }
 
-    /// Whether the button shows its on state, as WAI-ARIA's `aria-pressed` reports one: it then
-    /// wears [`ButtonTheme::selected`]. A click reports as it does on any button; the caller
-    /// changes the state it shows. Default `false`.
+    /// Whether the button shows its on state, as WAI-ARIA's `aria-pressed` does: it then wears
+    /// [`ButtonTheme::selected`]. A click reports as on any button; the caller changes the state.
+    /// Default `false`.
     pub const fn selected(mut self, selected: bool) -> Self {
         self.selection = if selected {
             Selection::Selected
@@ -88,15 +90,15 @@ impl<'a> Button<'a> {
         self
     }
 
-    /// Space and Enter on a focused button report one left click (WAI-ARIA), so `clicked()` covers keyboard.
+    /// Space and Enter on a focused button report one left click (WAI-ARIA), so `clicked()`
+    /// covers keyboard.
     pub fn show(self, ui: &mut Ui) -> Response {
         self.show_with(ui, |_, _| {}).response
     }
 
     /// [`Self::show`], then `body` after the label: it adds shapes in the button's own space,
-    /// and gets the text style the button's state resolved, so an icon takes the label's ink.
-    /// The button is a leaf, so `body` adds shapes alone; a widget recorded in it is not laid
-    /// out.
+    /// with the text style the button's state resolved, so an icon takes the label's ink. The
+    /// button is a leaf, so a widget recorded in `body` is not laid out.
     pub fn show_with<R>(
         mut self,
         ui: &mut Ui,

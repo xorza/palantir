@@ -5,9 +5,9 @@ use crate::window::window_token::WindowToken;
 use std::vec::Drain;
 
 /// One window opened or closed by [`Ui::open_window`](crate::Ui::open_window) or
-/// [`Ui::close_window`](crate::Ui::close_window), which [`WinitHost`](crate::WinitHost) applies
-/// after the frame, and a [`Harness`](crate::Harness) and an
-/// [`OffscreenHost`](crate::OffscreenHost), which have one window, record.
+/// [`Ui::close_window`](crate::Ui::close_window). [`WinitHost`](crate::WinitHost) applies it after
+/// the frame; a [`Harness`](crate::Harness) and an [`OffscreenHost`](crate::OffscreenHost), with
+/// one window, record it.
 #[derive(Debug)]
 pub enum WindowCommand {
     /// Open the window `token`; a host ignores it, with a warning, where `token` is open.
@@ -22,7 +22,6 @@ pub enum WindowCommand {
 }
 
 impl WindowCommand {
-    /// The window the command is for.
     pub(crate) const fn token(&self) -> WindowToken {
         match self {
             Self::Open { token, .. } | Self::Close(token) => *token,
@@ -153,8 +152,8 @@ mod tests {
     }
 
     /// The last call per token wins, and a token holds at most a close and then an open. Each
-    /// sequence also replays twice, as record passes do, and lands on the same commands; so does a
-    /// split of it over two recorders joined by `append`.
+    /// sequence also replays twice, as record passes do, to the same commands, as does a split of
+    /// it over two recorders joined by `append`.
     #[test]
     fn the_last_call_per_token_wins_in_order() {
         use Call::{Close, Open};

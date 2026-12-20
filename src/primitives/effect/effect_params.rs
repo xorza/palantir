@@ -4,13 +4,12 @@ use glam::{IVec2, IVec3, IVec4, UVec2, UVec3, UVec4, Vec2, Vec3, Vec4};
 
 use crate::primitives::paint::color::RgbaF32;
 
-/// The parameters of one instance of an effect: a `Pod` struct whose fields match the WGSL
-/// struct the effect's `effect` function takes as its second argument, member for member, in
-/// name, offset and type, and in size. `#[derive(EffectParams)]` writes [`Self::FIELDS`] from a
-/// `#[repr(C)]` struct; [`Ui::load_effect`](crate::Ui::load_effect) checks them against the WGSL,
-/// and rustc checks each value at each shape. `()` is an effect with no parameters, whose
-/// `effect` takes its input alone. Refused: values by name (Qt, Skia), a lookup and a check per
-/// value per frame; a float array by index (Flutter), with no check.
+/// The parameters of one instance of an effect: a `Pod` struct matching, member for member in
+/// name, offset, type and size, the WGSL struct the effect's `effect` function takes as its second
+/// argument. `#[derive(EffectParams)]` writes [`Self::FIELDS`] from a `#[repr(C)]` struct, and
+/// [`Ui::load_effect`](crate::Ui::load_effect) checks them against the WGSL. `()` is an effect
+/// with no parameters. Refused: values by name (Qt, Skia), a lookup and a check per value per
+/// frame; a float array by index (Flutter), with no check.
 pub trait EffectParams: bytemuck::Pod {
     /// Each field in declaration order, with its byte offset and its WGSL type.
     const FIELDS: &'static [EffectParam];

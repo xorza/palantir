@@ -17,7 +17,6 @@ use crate::widgets::{block::Block, button::Button, panel::Panel};
 use glam::{UVec2, Vec2};
 use std::cell::RefCell;
 
-/// Pin: an empty frame draws nothing.
 #[test]
 fn empty_ui_drives_a_frame_safely() {
     let mut h = Harness::mono(SURFACE);
@@ -44,7 +43,6 @@ fn empty_ui_drives_a_frame_safely() {
     assert_eq!(Damage::new(h.collapsed_damage()), None);
 }
 
-/// Pin: an empty frame then a populated one works.
 #[test]
 fn empty_then_populated_frame() {
     let mut h = Harness::mono(UVec2::new(100, 100));
@@ -57,7 +55,6 @@ fn empty_then_populated_frame() {
     assert_eq!(h.frames().damage().prev().len(), 1);
 }
 
-/// Pin: `Display::logical_rect` divides by both scale factors.
 #[test]
 fn display_logical_rect_scales() {
     let d = Display::from_physical(UVec2::new(800, 600), 2.0);
@@ -70,7 +67,6 @@ fn display_logical_rect_scales() {
     assert_eq!(zoomed.logical_rect(), Rect::new(0.0, 0.0, 200.0, 150.0));
 }
 
-/// The first frame runs the user closure twice (warmup, real pass).
 #[test]
 fn cold_start_runs_record_closure_twice_on_first_frame() {
     let mut h = support::cold_ui();

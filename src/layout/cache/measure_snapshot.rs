@@ -60,11 +60,10 @@ pub(crate) struct MeasureSnapshot {
     pub(super) desc_by_id: WidgetIdMap<u32>,
     pub(super) descs: Vec<SubtreeDesc>,
     pub(super) desc_widget_ids: Vec<WidgetId>,
-    /// The `desc_widget_ids` [`Self::desc_by_id`] was built for. Held beside the
-    /// map so both travel through `end_frame`'s swap: the map is reusable exactly
-    /// when a capture into this struct yields the same sequence. Compared whole,
-    /// one `memcmp`. Refused: a 64-bit fold of the sequence, whose collision
-    /// handed a capture another sequence's indices.
+    /// The `desc_widget_ids` [`Self::desc_by_id`] was built for, held beside the map so both
+    /// travel through `end_frame`'s swap: the map is reusable exactly when a capture yields the
+    /// same sequence. Compared whole, one `memcmp`. Refused: a 64-bit fold of the sequence, whose
+    /// collision handed a capture another sequence's indices.
     desc_by_id_ids: Vec<WidgetId>,
 }
 
@@ -113,9 +112,8 @@ mod tests {
     use crate::primitives::identity::widget_id::WidgetId;
 
     /// The map is rebuilt exactly when the captured sequence differs from the one it was built
-    /// for: the same ids again reuse it, the same ids in another order or one fewer rebuild it,
-    /// and each id then maps to its own index. A forgotten snapshot over an empty capture keeps
-    /// the empty map.
+    /// for: the same ids reuse it, another order or one fewer rebuild it. A forgotten snapshot over
+    /// an empty capture keeps the empty map.
     #[test]
     fn the_map_follows_the_exact_id_sequence() {
         let [a, b, c] = ["a", "b", "c"].map(WidgetId::from_hash);

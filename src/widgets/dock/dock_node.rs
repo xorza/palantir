@@ -27,9 +27,7 @@ impl NodeIdx {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) enum DockNode<T> {
-    /// A division of this node's rect.
     Split(DockSplit),
-    /// A leaf pane with one tab strip.
     Group(TabGroup<T>),
 }
 
@@ -45,7 +43,6 @@ pub(crate) struct DockSplit {
 }
 
 impl DockSplit {
-    /// The axis the two children lie along.
     pub(crate) const fn axis(self) -> Axis {
         self.axis
     }

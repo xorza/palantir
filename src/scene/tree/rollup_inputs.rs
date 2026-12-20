@@ -1,4 +1,5 @@
-//! What [`Tree::compute_rollups`](crate::scene::tree::Tree) read on the previous pass, so an identical pass keeps them.
+//! What [`Tree::compute_rollups`](crate::scene::tree::Tree) read on the previous pass, so an
+//! identical pass keeps them.
 
 #[cfg(debug_assertions)]
 use crate::common::bit_set::BitSet;
@@ -15,9 +16,9 @@ use crate::scene::tree::subtree_rollups::SubtreeRollups;
 use crate::shape::paint::chrome_row::ChromeRow;
 use std::mem;
 
-/// The last pass's recorded columns, swapped out of the tree at `Tree::pre_record` (not cleared) so the buffers
-/// trade places and neither allocates once warm. Each column is compared as the rollups read it (shapes and chrome
-/// by hash, the rest field by field), so equal inputs give equal rollups.
+/// The last pass's recorded columns, swapped out of the tree at `Tree::pre_record` so the buffers
+/// trade places and neither allocates once warm. Each column is compared as the rollups read it
+/// (shapes and chrome by hash, the rest field by field).
 #[derive(Debug, Default)]
 pub(super) struct RollupInputs {
     records: NodeRecords,
@@ -29,8 +30,9 @@ pub(super) struct RollupInputs {
     grid_defs: Vec<GridDef>,
     scrollbar_defs: Vec<ResolvedScrollbarsDef>,
     rolled: bool,
-    /// Whether the tree's rollups were computed from the columns it holds now; set by `Tree::post_record` and handed
-    /// to [`Self::rolled`] by the next [`Self::take_from`], so a pass that never reached it leaves nothing to keep.
+    /// Whether the tree's rollups were computed from the columns it holds now; set by
+    /// `Tree::post_record` and handed to [`Self::rolled`] by the next [`Self::take_from`], so a
+    /// pass that never reached it leaves nothing to keep.
     cur_rolled: bool,
 }
 
@@ -49,7 +51,6 @@ pub(super) struct RecordedColumns<'a> {
 }
 
 impl RollupInputs {
-    /// Takes `tree`'s recorded columns as the last pass's, leaving it the emptied buffers of the pass before.
     pub(super) fn take_from(&mut self, tree: RecordedColumns<'_>) {
         let RecordedColumns {
             records,
@@ -89,7 +90,7 @@ impl RollupInputs {
             return false;
         }
         let (now, last) = (&tree.records, &self.records);
-        // Small columns a frame most often changes come first, so a moved pass stops before the node columns.
+        // Small columns a frame most often changes come first, so a moved pass stops early.
         now.len() == last.len()
             && same_bytes(&tree.shapes.hashes, &self.shape_hashes)
             && all_alike(&tree.panel_table, &self.panel_table, PartialEq::eq)
@@ -113,7 +114,7 @@ fn same_bytes<T: bytemuck::NoUninit>(now: &[T], last: &[T]) -> bool {
     bytemuck::cast_slice::<T, u8>(now) == bytemuck::cast_slice::<T, u8>(last)
 }
 
-/// Whether `alike` holds for every pair, folded branch-free so runs compare as vectors; stops at the first differing chunk.
+/// Whether `alike` holds for every pair, folded branch-free so runs compare as vectors.
 fn all_alike<T>(now: &[T], last: &[T], alike: impl Fn(&T, &T) -> bool) -> bool {
     const CHUNK: usize = 64;
     now.len() == last.len()

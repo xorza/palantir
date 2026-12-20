@@ -21,9 +21,12 @@ use std::rc::Rc;
 /// A chip painting one color, over a checkerboard when it is translucent.
 ///
 /// It frames the color in [`ColorPickerTheme::chip`]'s look for its state, and lays
-/// [`ColorPickerTheme::disabled_veil`] over it while disabled.
+/// [`ColorPickerTheme::disabled_veil`] over it while disabled. Sized from
+/// [`ColorPickerTheme::swatch_size`].
 ///
-/// It writes nothing. It senses a click, read through [`clicked()`](crate::Response::clicked), and takes focus, where Space and Enter click it. With the click sense removed it is display only, and `focusable(false)` takes its Tab stop away too, as for every widget: a caller's setter wins. Sized from [`ColorPickerTheme::swatch_size`] and styled with the rest of the family.
+/// It writes nothing. It senses a click, read through [`clicked()`](crate::Response::clicked), and
+/// takes focus, where Space and Enter click it. Without the click sense it is display only, and
+/// `focusable(false)` removes its Tab stop too.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct ColorSwatch<'a> {

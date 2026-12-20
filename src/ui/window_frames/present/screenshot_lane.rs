@@ -35,8 +35,7 @@ fn physical_region(region: Rect, display: Display) -> URect {
     URect::from_min_max(min, max.max(min))
 }
 
-/// A [`Capture`] with the request it answers, its region clamped to the window it was taken
-/// from.
+/// A [`Capture`] with the request it answers, its region clamped to its window.
 #[derive(Debug)]
 pub(super) struct PendingScreenshot {
     pub(super) capture: Capture,
@@ -48,9 +47,9 @@ pub(super) struct PendingScreenshot {
 /// the device.
 #[derive(Debug, Default)]
 pub(crate) struct ScreenshotLane {
-    /// The images a recorded frame asked for, until a frame paints them: ones the host did not
-    /// present (an outdated swapchain) carry to the next, and are resolved against the display of
-    /// the frame that paints them, so a resize in between cannot leave one outside.
+    /// The images a recorded frame asked for, until a frame paints them. Ones the host did not
+    /// present (an outdated swapchain) carry to the next and resolve against the display of the
+    /// frame that paints them, so a resize in between cannot leave one outside.
     pub(super) requests: Vec<ScreenshotRequest>,
     /// Screenshots on their way back from the device, oldest first; one lands per frame.
     pub(super) pending: VecDeque<PendingScreenshot>,

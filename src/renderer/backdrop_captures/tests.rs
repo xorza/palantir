@@ -38,7 +38,6 @@ fn key(i: u32) -> BackdropKey {
     }
 }
 
-/// Backdrop `i` at σ `sigma` whose footprint, at scale 1, is `footprint`.
 fn backdrop(i: u32, footprint: URect, sigma: f32) -> PlaneBackdrop {
     let rect = Rect::new(
         footprint.min.x as f32,
@@ -61,8 +60,6 @@ enum Drawn {
     Covered,
 }
 
-/// One frame of a sweep: its name, its backdrops, their damage, how the composer draws the
-/// capturing ones, and whether each should capture.
 type Step<'a> = (
     &'a str,
     &'a [PlaneBackdrop],

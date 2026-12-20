@@ -13,16 +13,16 @@ use crate::shape::sealed;
 use glam::Vec2;
 
 /// A polyline through its points, logical px from its rect's top-left: the owner's arranged rect
-/// or [`Self::at`] a rect of its own, its points fit into it by [`Self::fit`]. One color for every
-/// vertex or one per point or segment multiplies its [`Stroke`]'s color as vertex data, as a
-/// mesh's colors are. A `Stroke` draws it, centered on its points
-/// ([`Ui::add_shape`](crate::Ui::add_shape)).
+/// or [`Self::at`] a rect of its own, its points fit into it by [`Self::fit`]. Its colors multiply
+/// its [`Stroke`]'s color as vertex data, as a mesh's colors do. A `Stroke` draws it, centered on
+/// its points ([`Ui::add_shape`](crate::Ui::add_shape)).
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct PolylineShape<'a> {
     pub(crate) points: &'a [Vec2],
     pub(crate) colors: PolylineColors<'a>,
-    /// The points' AABB, folded once at construction so [`Shape::polyline`](crate::Shape::polyline) checks every point in one test.
+    /// The points' AABB, folded once at construction so [`Shape::polyline`](crate::Shape::polyline)
+    /// checks every point in one test.
     pub(crate) bbox: Rect,
     pub(crate) placement: PointPlacement,
 }
@@ -38,7 +38,7 @@ impl<'a> PolylineShape<'a> {
         }
     }
 
-    /// Lay out in `rect`, in owner-relative coords, instead of the owner's arranged rect.
+    /// Lays out in `rect`, owner-relative, instead of the owner's arranged rect.
     ///
     /// # Panics
     ///
@@ -50,7 +50,7 @@ impl<'a> PolylineShape<'a> {
         self
     }
 
-    /// Fit the points into the rect by `fit`; [`Fit::Natural`], as given, by default.
+    /// Fits the points into the rect by `fit`; [`Fit::Natural`], as given, by default.
     pub const fn fit(mut self, fit: Fit) -> Self {
         self.placement.fit = fit;
         self
@@ -106,7 +106,7 @@ pub(crate) enum PolylineColors<'a> {
 pub(crate) const COLOR_PRODUCT_RULE: &str =
     "a polyline color times its stroke color must have channels that round to within ±65504 in f16";
 
-/// Panic unless each of `colors` is a color. Its product with the stroke's color is checked apart
+/// Panics unless each of `colors` is a color. Its product with the stroke's color is checked apart
 /// ([`check_color_products`]), where `Ui::add_shape` joins the two.
 #[track_caller]
 const fn check_colors(colors: &[RgbaF32]) {

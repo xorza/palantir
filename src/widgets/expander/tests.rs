@@ -1,4 +1,5 @@
-//! What the body costs while closed, who owns the open flag, the first-reveal snap, and the keys that toggle a header.
+//! What the body costs while closed, who owns the open flag, the first-reveal snap, and the keys
+//! that toggle a header.
 
 use crate::theme::Theme;
 use glam::{UVec2, Vec2};
@@ -41,7 +42,6 @@ fn label() -> WidgetId {
     root().with("body").with("inner")
 }
 
-/// One frame of a plain expander over a single label; whether its header reports a click.
 fn frame(h: &mut Harness, start_open: bool) -> bool {
     h.frame_value(|ui| {
         Expander::new("section")
@@ -418,7 +418,8 @@ fn a_quarter_turn_points_the_arrow_at_the_label() {
     );
 }
 
-/// The reveal clips against the body's whole height even on the frame the tween settles, or the next collapse jumps.
+/// The reveal clips against the body's whole height even on the frame the tween settles, or the
+/// next collapse jumps.
 #[test]
 fn a_settling_reveal_stores_the_whole_height() {
     let base = Theme::stock(ColorScheme::Dark).expander;

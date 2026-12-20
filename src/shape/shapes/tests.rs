@@ -248,7 +248,6 @@ fn an_image_keeps_the_shape_that_clips_it() {
     assert_eq!(add(&mut shapes, (empty, paint_of(4)), &mut store), None);
 }
 
-/// Add a shape and its paint to `shapes`, as `Ui::add_shape` records it ([`internals::record`]).
 fn add<S: DrawWith<P>, P>(
     shapes: &mut Shapes,
     pair: (S, P),

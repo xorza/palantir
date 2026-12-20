@@ -17,9 +17,9 @@ pub(crate) enum Surface {
     Bare,
 }
 
-/// A paint demo captioned under its tile, as a gallery labels a plate, [`TILE`] square on a
-/// [`Surface::Well`] unless set otherwise, so tiles line up across pages. Keyed by its label, so a page can draw cells in a loop; cells in one row
-/// need distinct labels.
+/// A paint demo captioned under its tile, as a gallery labels a plate: [`TILE`] square on a
+/// [`Surface::Well`] unless set otherwise. Keyed by its label, so cells in one row need distinct
+/// labels.
 #[derive(Debug)]
 #[must_use]
 pub(crate) struct DemoCell {

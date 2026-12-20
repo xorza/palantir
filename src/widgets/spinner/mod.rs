@@ -21,10 +21,10 @@ use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
 use glam::Vec2;
 
-/// Indeterminate activity spinner: a rounded arc rotating with the frame
-/// clock, its tail fading out. The recorded [`Shape::arc`] is identical every
-/// frame (phase 0), so measure and cascade skip the subtree and the composer
-/// shifts the angles; the spin's wake keeps the host repainting only while recorded.
+/// Indeterminate activity spinner: a rounded arc rotating with the frame clock, its tail fading
+/// out. The recorded [`Shape::arc`] is identical every frame (phase 0), so measure and cascade skip
+/// the subtree and the composer shifts the angles; the spin's wake keeps the host repainting only
+/// while recorded.
 ///
 /// Sized as any leaf: a [fixed](Sizing::fixed) [`size`](Configure::size) on both axes draws the
 /// arc across its shorter side, centered; otherwise the arc takes the theme's diameter, and so
@@ -100,9 +100,8 @@ impl<'a> Spinner<'a> {
             .default_size((Sizing::fixed(diameter), Sizing::fixed(diameter)))
             .show(ui, None, |ui| {
                 let SpinnerCircle { center, radius } = SpinnerCircle::new(extent, diameter, width);
-                // An arc of no length, of no sweep or no radius, paints its cap as a dot in the
-                // comet's color at its start, the transparent tail: it would show nothing and
-                // turn forever, so it is not drawn.
+                // An arc of no sweep or no radius paints only its cap dot, in the transparent tail:
+                // nothing to see, yet it would turn forever, so it is not drawn.
                 if is_invisible(radius) || is_invisible(sweep.abs()) {
                     return;
                 }

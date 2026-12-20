@@ -27,7 +27,6 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use glam::{UVec2, Vec2};
 
-/// The surface every case paints on, black where nothing draws.
 const SURFACE: UVec2 = UVec2::new(48, 32);
 
 /// The clip: its left edge at 10.25 px and its right edge at 30.25 px, both straight from y = 4
@@ -108,7 +107,6 @@ fn harness() -> Harness {
     h
 }
 
-/// The panel at `rect`, rounded by `corners`, that clips what `body` draws.
 fn clipped(ui: &mut Ui, salt: &str, rect: Rect, corners: Corners, body: impl FnOnce(&mut Ui)) {
     Panel::canvas()
         .id_salt(salt)
@@ -119,7 +117,6 @@ fn clipped(ui: &mut Ui, salt: &str, rect: Rect, corners: Corners, body: impl FnO
         .show(ui, body);
 }
 
-/// `body` on a canvas over the whole surface, which places each panel where it says.
 fn on_canvas(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     Panel::canvas()
         .id_salt("canvas")
@@ -127,7 +124,6 @@ fn on_canvas(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
         .show(ui, body);
 }
 
-/// White at linear coverage `c` over black, as the target stores it: sRGB bytes.
 fn gray(c: f32) -> SrgbaU8 {
     RgbaF32::new(c, c, c, 1.0).to_srgba8()
 }
@@ -257,7 +253,6 @@ fn a_clip_holds_what_it_covers_whole() {
     );
 }
 
-/// The input of the SDF probe, as WGSL lays it out: a vec4 starts at 32.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 struct SdfIn {

@@ -36,7 +36,8 @@ fn click_inside_popup_does_not_dismiss() {
     );
 }
 
-/// Every pointer button dismisses, not just the primary: a right-click elsewhere must drop a context menu rather than be absorbed by the barrier.
+/// Every pointer button dismisses, not just the primary: a right-click elsewhere must drop a
+/// context menu rather than be absorbed by the barrier.
 #[test]
 fn outside_click_dismisses_on_any_button_and_blocks_main() {
     for button in PointerButton::ALL {
@@ -78,7 +79,9 @@ fn escape_dismisses_dismiss_popup_but_not_block() {
     );
 }
 
-/// `WindowFrames::frame` settles dismissal in one host call: pass 1 sees the barrier click and sets `dismissed`, the host flips `open`, pass 2 records no popup, so no stale frame reaches submit.
+/// `WindowFrames::frame` settles dismissal in one host call: pass 1 sees the barrier click and
+/// sets `dismissed`, the host flips `open`, pass 2 records no popup, so no stale frame reaches
+/// submit.
 #[test]
 fn run_frame_settles_popup_dismissal_in_one_call() {
     let mut h = Harness::mono(SURFACE);
@@ -116,7 +119,9 @@ fn run_frame_settles_popup_dismissal_in_one_call() {
     );
 }
 
-/// A dismissed popup hands input back the very next frame. A dismissal is action input, so its frame records twice; pass B must not wipe pass A's close (the edge is drained between passes), or `Main` stays cut off and swallows the next keystroke or scroll.
+/// A dismissed popup hands input back the very next frame. A dismissal is action input, so its
+/// frame records twice; pass B must not wipe pass A's close (the edge is drained between
+/// passes), or `Main` stays cut off and swallows the next keystroke or scroll.
 #[test]
 fn a_dismissed_popup_stops_owning_input_the_next_frame() {
     use crate::scene::layer::Layer;
@@ -157,7 +162,8 @@ fn a_dismissed_popup_stops_owning_input_the_next_frame() {
         "escape must dismiss a ClickOutside::Dismiss popup"
     );
 
-    // Host stops showing it. `Main` must read again at once, though the popup is still in last frame's cascade; counted inside the record, the only place the queue is live.
+    // Host stops showing it. `Main` must read again at once, though the popup is still in last
+    // frame's cascade; counted inside the record, the only place the queue is live.
     h.ui_mut()
         .input_mut()
         .set_focus(WidgetId::from_hash("main-bg"));

@@ -8,7 +8,6 @@ use palantir::{
 
 use crate::deck::{id, id_at};
 
-/// What a token is, by the color it takes.
 #[derive(Clone, Copy, Debug)]
 enum Kind {
     Keyword,
@@ -32,7 +31,6 @@ impl Kind {
 
 use Kind::{Call, Keyword, Plain, Text as Str, Type};
 
-/// The lines, each a run of tokens; the fourth is the one a click runs.
 const LINES: [&[(&str, Kind)]; 6] = [
     &[
         ("fn ", Keyword),
@@ -78,7 +76,6 @@ const LINES: [&[(&str, Kind)]; 6] = [
 
 const CLICK_LINE: usize = 3;
 
-/// The listing, its click line lit by `flash`, 1 at a click fading to 0.
 pub(crate) fn listing(ui: &mut Ui, flash: f32) {
     Panel::vstack()
         .id(id(1, "code"))

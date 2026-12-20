@@ -1,6 +1,5 @@
-//! Palantir's stock effects: the two press ripples and the two materials, which every registry
-//! holds from its start under names in palantir's reserved prefix, so a theme names them as it
-//! names an app's.
+//! Palantir's stock effects: the two press ripples and the two materials, loaded by every registry
+//! from its start under names in palantir's reserved prefix, so a theme names them as an app's.
 
 use std::sync::LazyLock;
 
@@ -17,19 +16,17 @@ use crate::primitives::paint::material::lens_optics::{
     LINE_C, LINE_D, LINE_F, SPECTRUM_RED, SPECTRUM_SAMPLES, SPECTRUM_VIOLET,
 };
 
-/// Each stock effect with its source and its module, checked once a process: the first call checks
-/// them through [`EffectSource::check`], as an app's effect is, and every registry takes the
-/// modules that check made, where each host and test rig parsed and validated their WGSL again, as
-/// the `regex` crate's documentation compiles a pattern once into a static. Refused: checking them
-/// at build time, a second load path that skips the check an app's effect takes; a cache of every
-/// checked source, which would need a bound for an app's effects that no host shares.
+/// Each stock effect with its source and module, checked once a process through
+/// [`EffectSource::check`] as an app's effect is, so every registry takes the module instead of
+/// parsing and validating the WGSL again, as the `regex` crate's documentation compiles a pattern
+/// once into a static. Refused: checking at build time, a second load path that skips the check an
+/// app's effect takes.
 pub(crate) fn effects() -> &'static StockEffects {
     static EFFECTS: LazyLock<StockEffects> = LazyLock::new(StockEffects::check);
     &EFFECTS
 }
 
-/// The stock effects by their parameter types, each checked, in load order: an alternative before
-/// what names it.
+/// The stock effects by their parameter types, in load order: an alternative before what names it.
 #[derive(Debug)]
 pub(crate) struct StockEffects {
     pub(crate) press: [StockEffect<PressParams, ColorEffect>; 2],
@@ -37,7 +34,6 @@ pub(crate) struct StockEffects {
     pub(crate) glass: StockEffect<GlassParams, BackdropEffect>,
 }
 
-/// A stock effect's name, its source and the module checking the source made.
 #[derive(Debug)]
 pub(crate) struct StockEffect<U: EffectParams, K: EffectKind> {
     pub(crate) name: EffectName<U, K>,

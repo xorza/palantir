@@ -1,11 +1,11 @@
 //! A raster tenant's side of the atlas pool, keyed by whatever it rasterizes from: glyphs (cosmic
 //! `CacheKey`) or icons ([`IconRasterKey`](crate::icons::icon_raster_key::IconRasterKey)).
 //!
-//! The pool places, grows and evicts across both tenants (`gpu::atlas`,
-//! `src/gpu/AGENTS.md`, Atlases); a tenant keeps the keys it rasterized, a slab of the rasters
-//! each names with their bearings, and the entries that draw nothing. An eviction of either
-//! tenant's raster reaches its owner through the pool's queue, drained at the end of each submit
-//! and after a purge; a lookup that finds its raster gone before then drops the key itself.
+//! The pool places, grows and evicts across both tenants (`gpu::atlas`, `src/gpu/AGENTS.md`,
+//! Atlases); a tenant keeps the keys it rasterized, a slab of their rasters' bearings, and the
+//! entries that draw nothing. An eviction reaches its owner through the pool's queue, drained at
+//! the end of each submit and after a purge; a lookup that finds its raster gone sooner drops the
+//! key itself.
 
 pub(crate) mod atlas_slot;
 pub(crate) mod counters;
@@ -165,8 +165,7 @@ impl<K: Copy + Eq + Hash + Debug> RasterAtlas<K> {
         Ok(placed.expect("a filed raster was placed"))
     }
 
-    /// File `key`, which [`Self::find`] missed, as drawing nothing, looked up at display frame
-    /// `frame`.
+    /// File `key`, which [`Self::find`] missed, as drawing nothing, looked up at `frame`.
     pub(super) fn insert_unplaced(&mut self, key: K, frame: u64) {
         self.unplaced_expiry.schedule(key, unplaced_dies_at(frame));
         let slab_key = self.entries.insert(RasterEntry {
@@ -183,15 +182,13 @@ impl<K: Copy + Eq + Hash + Debug> RasterAtlas<K> {
         debug_assert!(prev.is_none(), "raster inserted over a live cache entry");
     }
 
-    /// The keys the atlas holds a slot for.
     pub(super) fn cached_len(&self) -> usize {
         self.cache.len()
     }
 
-    /// Drop the keys of the rasters the pool evicted since the last drain: at the end of each
-    /// submit, and after a purge. An eviction's tag names its entry's slot, whose raster is still
-    /// the evicted one unless a lookup that found it gone dropped the entry, and the slot took
-    /// another since.
+    /// Drop the keys of the rasters the pool evicted since the last drain. An eviction's tag names
+    /// its entry's slot, whose raster is still the evicted one unless a lookup that found it gone
+    /// dropped the entry and the slot took another since.
     pub(super) fn drop_evicted(&mut self, pool: &mut AtlasPool) {
         let mut evicted = 0;
         for Evicted { handle, tag } in pool.drain_evicted(self.tenant) {
@@ -236,10 +233,10 @@ impl<K: Copy + Eq + Hash + Debug> RasterAtlas<K> {
         );
     }
 
-    /// Drop every entry whose key `keep` rejects, giving their rasters back to `pool`, for
-    /// retiring a family of keys at once (the icon backend, on unloading sets), which would
-    /// otherwise hold rectangles until pressure swept them. Walks [`Self::cache`], not the slab;
-    /// `keep` must answer for a set of doomed keys in one pass.
+    /// Drop every entry whose key `keep` rejects, giving their rasters back to `pool`: retires a
+    /// family of keys at once (the icon backend, on unloading sets), which would otherwise hold
+    /// rectangles until pressure swept them. Walks [`Self::cache`], not the slab; `keep` must
+    /// answer for a set of doomed keys in one pass.
     pub(super) fn forget(&mut self, pool: &mut AtlasPool, keep: impl Fn(&K) -> bool) {
         let Self { cache, entries, .. } = self;
         cache.retain(|key, &mut slab_key| {

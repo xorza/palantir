@@ -1,22 +1,18 @@
-//! The transform a node can carry: uniform scale plus translation, which
-//! layout and hit-test paths can invert exactly.
+//! The transform a node can carry: uniform scale plus translation, which layout and hit-test
+//! paths can invert exactly.
 
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::domain::{self, is_approx_zero, vec2};
 use glam::Vec2;
 
-/// A 2D transform with uniform scale and translation, like
-/// `kurbo::TranslateScale`, used for pan/zoom of `Panel` subtrees. Stricter
-/// than a full affine (no rotation, skew or non-uniform scale), which keeps
-/// axis-aligned rects axis-aligned for scissor and hit-test math, and the
-/// rounded-rect SDF shader unchanged.
+/// A 2D transform with uniform scale and translation, like `kurbo::TranslateScale`, used for
+/// pan/zoom of `Panel` subtrees. Stricter than a full affine (no rotation, skew or non-uniform
+/// scale), which keeps axis-aligned rects axis-aligned for scissor and hit-test math, and the
+/// rounded-rect SDF shader unchanged. Mirroring is excluded: it needs a full affine and min/max
+/// handling throughout layout, hit-testing and paint.
 ///
-/// Translation is finite and scale positive and finite. Mirroring is excluded:
-/// it needs a full affine and min/max handling throughout layout, hit-testing
-/// and paint.
-///
-/// `compose(p) = self(other(p))`.
+/// Translation is finite and scale positive and finite. `compose(p) = self(other(p))`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[must_use]
 pub struct TranslateScale {
@@ -33,12 +29,9 @@ impl TranslateScale {
 
     /// True when this transform won't visibly move or scale descendants.
     ///
-    /// Not a paint predicate: it asks "is this ≈ this constant" and gates a
-    /// fast path, so a NaN lane reports `false` and avoids the shortcut, where
-    /// a paint no-op reports `true` and drops the draw.
-    ///
-    /// Bitwise equality with `IDENTITY` is the fast path; the fallback treats
-    /// sub-`EPS` drift (from animation or lerping) as identity.
+    /// Gates a fast path rather than painting: a NaN lane reports `false` and avoids the shortcut,
+    /// where a paint no-op reports `true` and drops the draw. Bitwise equality with `IDENTITY` is
+    /// the fast path; the fallback treats sub-`EPS` drift (from animation or lerping) as identity.
     #[inline]
     pub const fn is_identity(self) -> bool {
         if self.translation.x.to_bits() == Self::IDENTITY.translation.x.to_bits()
@@ -52,8 +45,7 @@ impl TranslateScale {
             && is_approx_zero(self.scale - 1.0)
     }
 
-    /// Construct a validated transform. `translation`: an *offset* per axis;
-    /// `scale`: *positive*.
+    /// Construct a validated transform. `translation` is an *offset* per axis, `scale` *positive*.
     ///
     /// # Panics
     ///
@@ -68,11 +60,10 @@ impl TranslateScale {
         }
     }
 
-    /// Build from parts already known good. The invariant is closed under the
-    /// operations below, short of overflow (two finite scales multiplying to
-    /// `inf`), so the checks [`Self::new`] makes in release are debug-only here:
-    /// `compose` runs per transformed node per frame in the cascade and again
-    /// per shape in the composer, where release must pay only the arithmetic.
+    /// Build from parts already known good. The invariant is closed under the operations below,
+    /// short of overflow (two finite scales multiplying to `inf`), so the checks [`Self::new`]
+    /// makes in release are debug-only here: `compose` runs per node per frame in the cascade and
+    /// per shape in the composer.
     const fn from_parts(translation: Vec2, scale: f32) -> Self {
         debug_assert!(vec2::is_offset(translation), "{}", domain::OFFSET_RULE);
         debug_assert!(domain::is_positive(scale), "{}", domain::POSITIVE_RULE);
@@ -116,11 +107,9 @@ impl TranslateScale {
     ///   = p * scale + (origin * (1 - scale) + translation)
     /// ```
     ///
-    /// The cascade and encoder apply a node's `Panel::transform` this way:
-    /// `layout_rect.min` is in absolute parent-frame coords, so a raw `self`
-    /// would scale the node's own origin and drift at non-1.0 scale. At
-    /// `scale == 1` the translation is unchanged. It builds `from_parts` as
-    /// this is the cascade's per-transformed-node path.
+    /// The cascade and encoder apply a node's `Panel::transform` this way: `layout_rect.min` is in
+    /// absolute parent-frame coords, so a raw `self` would scale the node's own origin and drift
+    /// at non-1.0 scale. Builds `from_parts`, as the cascade's per-node path.
     pub const fn anchored_at(self, origin: Vec2) -> Self {
         Self::from_parts(
             Vec2::new(
@@ -131,9 +120,8 @@ impl TranslateScale {
         )
     }
 
-    /// Apply `self` after `other`: `result(p) == self.apply_point(other.apply_point(p))`.
-    /// Descend the tree with `parent_cumulative.compose(child_local)`. The
-    /// invariant is closed under composition, so release builds pay only the
+    /// Apply `self` after `other`: `result(p) == self.apply_point(other.apply_point(p))`. Descend
+    /// the tree with `parent_cumulative.compose(child_local)`; release builds pay only the
     /// arithmetic (see `from_parts`).
     pub const fn compose(self, other: Self) -> Self {
         Self::from_parts(

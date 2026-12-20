@@ -1,10 +1,10 @@
-//! GPU side of user images: like [`crate::gpu::pipeline::mesh_pipeline::MeshPipeline`]
-//! but draws textured quads (per-instance rect + tint, per-image bind group).
+//! GPU side of user images: like [`crate::gpu::pipeline::mesh_pipeline::MeshPipeline`] but draws
+//! textured quads (per-instance rect + tint, per-image bind group).
 //!
-//! Bind groups belong to the two stores the backend hands
-//! [`ImagePipeline::draw_batch`]: [`WgpuImageStore`](crate::gpu::resource::wgpu_image_store::WgpuImageStore)
-//! and [`GpuViewTargets`]. Both build against one binding shape, so a view
-//! composite binds like an image.
+//! Bind groups belong to the two stores the backend hands [`ImagePipeline::draw_batch`]:
+//! [`WgpuImageStore`](crate::gpu::resource::wgpu_image_store::WgpuImageStore) and
+//! [`GpuViewTargets`]. Both build against one binding shape, so a view composite binds like an
+//! image.
 
 use crate::common::span::Span;
 use crate::gpu::device::gpu::Gpu;
@@ -31,19 +31,18 @@ use rustc_hash::FxHashMap;
 use std::mem::offset_of;
 
 /// One batch of image draws: the frame's per-draw texture and pipeline-key columns and this
-/// batch's slice of them. `items` is the same [`Span`] that indexes the instance
-/// buffer, so textures and instances can't come from different batches.
+/// batch's slice. `items` is the same [`Span`] that indexes the instance buffer, so textures and
+/// instances can't come from different batches.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ImageBatch<'a> {
     pub(crate) ids: &'a [TextureId],
     pub(crate) keys: &'a [ShapeForm],
     pub(crate) items: Span,
-    /// The template's indices, which every family that draws closed shapes shares.
     pub(crate) indices: &'a TemplateIndices,
 }
 
-/// The two stores an image draw's texture id resolves in: registered images first, as the common
-/// draw, then `GpuView` targets.
+/// The two stores an image draw's texture id resolves in: registered images first, then `GpuView`
+/// targets.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ImageTextures<'a> {
     pub(crate) images: &'a FxHashMap<TextureId, ImageTexture>,
@@ -51,7 +50,6 @@ pub(crate) struct ImageTextures<'a> {
 }
 
 impl<'a> ImageTextures<'a> {
-    /// The bind group `id` samples through, or `None` once its owner dropped it.
     fn bind_group(self, id: TextureId) -> Option<&'a wgpu::BindGroup> {
         self.images
             .get(&id)
@@ -62,15 +60,12 @@ impl<'a> ImageTextures<'a> {
 
 #[derive(Debug)]
 pub(crate) struct ImagePipeline {
-    /// This frame's instances, uploaded each frame.
     instances: DynamicBuffer<ImageInstance>,
     shader: wgpu::ShaderModule,
-    /// The pipeline layout every format's pipelines build over.
     layout: wgpu::PipelineLayout,
 }
 
 impl ImagePipeline {
-    /// This family's shader body.
     pub(crate) const SHADER: ShaderBody = ShaderBody {
         label: "palantir.image.shader",
         wgsl: include_str!("shader.wgsl"),
@@ -83,14 +78,10 @@ impl ImagePipeline {
         constants: SHADER_CONSTANTS,
     };
 
-    /// Format-independent resources: shader and instance buffer. Pipelines come
-    /// from [`Self::ensure`] via
-    /// [`FormatPipelines`](crate::gpu::pipeline::format_pipelines::FormatPipelines).
     pub(crate) fn new(gpu: &Gpu, textures: &TextureBinding) -> Self {
         Self {
             instances: DynamicBuffer::vertex(gpu, "palantir.image.instances", 16),
             shader: Self::SHADER.module(gpu),
-            // The frame group, then the image's texture.
             layout: gpu.pipeline_layout(
                 "palantir.image.pl",
                 &[
@@ -101,7 +92,7 @@ impl ImagePipeline {
         }
     }
 
-    /// Build the half of `form`'s color pipeline `target` binds, the only format-dependent image object. Called by `FormatPipelines` per format.
+    /// Builds the half of `form`'s color pipeline `target` binds, per format.
     pub(super) fn ensure(
         &self,
         variant: &mut ClipVariant,
@@ -151,15 +142,12 @@ impl ImagePipeline {
         self.instances.upload_instances(ctx, instances);
     }
 
-    /// Draw one image batch, each draw through its form's pipeline of `pipelines`. `ids` is the
-    /// frame's per-draw texture column and `items` selects this batch's slice (see
-    /// [`ImageBatch`]).
-    ///
+    /// Draws one image batch (see [`ImageBatch`]), each draw through its form's pipeline.
     /// Adjacent draws sharing a form and a texture collapse into one `set_bind_group` +
     /// instanced `draw` (see [`Runs`]).
     ///
-    /// An **absent id is skipped** silently: its owning
-    /// [`ImageHandle`](crate::ImageHandle) was dropped. The check runs once per run.
+    /// An **absent id is skipped** silently: its [`ImageHandle`](crate::ImageHandle) was
+    /// dropped. The check runs once per run.
     pub(crate) fn draw_batch<'a>(
         &'a self,
         rec: &mut PassRecorder<'a>,
@@ -186,11 +174,10 @@ impl ImagePipeline {
     }
 }
 
-/// The group an image's texture binds at, past the frame group.
 const IMAGE_GROUP: u32 = 1;
 
 /// The image's header, then its uv crop `(min, size)`, its tint (linear straight-alpha, which the
-/// shader premultiplies at write), its flags and its decal `(min, max)`.
+/// shader premultiplies at write), flags and decal `(min, max)`.
 const IMAGE_INSTANCE_ATTRS: [wgpu::VertexAttribute; 10] = {
     let h = shape_template::HEADER_ATTRS;
     let at = shape_template::HEADER_LOCATIONS;
@@ -241,7 +228,6 @@ const INSTANCE_LAYOUT: wgpu::VertexBufferLayout<'static> = pipeline_recipe::vert
     &IMAGE_INSTANCE_ATTRS,
 );
 
-/// The numbers [`ImagePipeline::SHADER`] takes from the Rust types that own them.
 const SHADER_CONSTANTS: &[ShaderConstant] = &[
     ShaderConstant::uint("IMAGE_GROUP", IMAGE_GROUP),
     ShaderConstant::uint("IMG_FLAG_TILED", ImageFlags::TILED.bits()),

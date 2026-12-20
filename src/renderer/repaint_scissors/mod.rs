@@ -10,8 +10,8 @@ use crate::renderer::backdrop_captures::BackdropCaptures;
 use std::{iter, slice};
 use tinyvec::ArrayVec;
 
-/// Physical px each partial scissor is padded by, for AA fringes and glyph overhang; [`cull_margin`]
-/// is the logical slack the frontend matches.
+/// Physical px each partial scissor is padded by, for AA fringes and glyph overhang;
+/// [`cull_margin`] is the logical slack the frontend matches.
 pub(crate) const AA_PADDING_PX: u32 = 2;
 
 /// Physical px a scissor edge can land inside the exact scaled edge: a whole-pixel rounding moves
@@ -19,7 +19,7 @@ pub(crate) const AA_PADDING_PX: u32 = 2;
 const ROUNDING_SLACK_PX: u32 = 1;
 
 /// The logical slack a frontend's damage cull widens each damage rect by at `scale`, so it skips
-/// no node the backend clears: the scissor padding and the rounding slack, in logical px.
+/// no node the backend clears.
 pub(crate) const fn cull_margin(scale: f32) -> f32 {
     (AA_PADDING_PX + ROUNDING_SLACK_PX) as f32 / scale
 }
@@ -35,30 +35,28 @@ pub(crate) enum RepaintScissors {
 }
 
 impl RepaintScissors {
-    /// Whether the frame repaints inside rects, keeping the pixels around them.
     pub(crate) const fn is_partial(&self) -> bool {
         matches!(self, Self::Partial(_))
     }
 
     /// The physical-px repaint shape of `damage` on `display`: `Full`, or `Partial` with each of
-    /// `footprints`, the physical footprint of each backdrop the frame may capture, as the target
-    /// there still holds the last frame's backdrop, then the damage scissors after scaling, AA
-    /// padding and clamping. Footprints go first, as a backdrop's damage, its own rect and what
-    /// changed under it, lies inside its footprint and then adds no piece. Regions arrive
-    /// non-empty and the padding keeps scissors nonzero; an empty result means the plan and draw
-    /// list disagree and must not degrade to a full clear.
+    /// `footprints` (the physical footprint of each backdrop the frame may capture, as the target
+    /// there still holds the last frame's backdrop), then the damage scissors after scaling, AA
+    /// padding and clamping. Footprints go first, as a backdrop's damage lies inside its footprint
+    /// and then adds no piece. Regions arrive non-empty and the padding keeps scissors nonzero; an
+    /// empty result means the plan and draw list disagree and must not degrade to a full clear.
     ///
     /// Decided from the ledger's tickets before the frame builds, so a frame past the cap builds
     /// once, whole. A ticket that captures may end as a backdrop that holds, clears or hides; its
-    /// footprint then repaints what the encoder kept under it, overdraw and no more. Refused:
-    /// the footprints of the built frame's capturing rows, which a frame past the cap learned
-    /// only by building twice.
+    /// footprint then repaints what the encoder kept under it, overdraw and no more. Refused: the
+    /// footprints of the built frame's capturing rows, which a frame past the cap learned only by
+    /// building twice.
     ///
     /// The scissors are disjoint: each keeps only the pixels the ones before it left, split into at
     /// most four rects. The main pass replays the runs once per scissor, and after a backdrop's
-    /// barrier it replays them without a clear, so a pixel two scissors share would composite every
-    /// translucent draw past the barrier twice, as a padded damage rect inside a footprint did.
-    /// `None` when the pieces outgrow [`SCISSOR_CAP`]: the frame then paints whole.
+    /// barrier without a clear, so a pixel two scissors share would composite every translucent
+    /// draw past the barrier twice. `None` when the pieces outgrow [`SCISSOR_CAP`]: the frame then
+    /// paints whole.
     pub(crate) fn new(
         damage: Damage,
         display: &Display,
@@ -76,7 +74,6 @@ impl RepaintScissors {
         Self::partial_of(damage, display, &held)
     }
 
-    /// [`Self::new`]'s partial shape, over `footprints` that fit the cap.
     fn partial_of(
         damage: CollapsedDamage,
         display: &Display,
@@ -116,15 +113,16 @@ impl RepaintScissors {
     }
 }
 
-/// The non-empty, pairwise disjoint scissor list a `Partial` repaint walks. Non-emptiness is `RepaintScissors::partial_of`'s `debug_assert!`; splitting off a `first` would cost an O(n) shift to build.
+/// The non-empty, pairwise disjoint scissor list a `Partial` repaint walks. Non-emptiness is
+/// `RepaintScissors::partial_of`'s `debug_assert!`; splitting off a `first` would cost an O(n)
+/// shift to build.
 #[derive(Debug)]
 pub(crate) struct PartialScissors {
     rects: ArrayVec<[URect; SCISSOR_CAP]>,
 }
 
-/// The damage rects, and a footprint for each backdrop a partial frame captures, each footprint
-/// room for the four pieces a damage rect inside it leaves. Damage rects that overlap split each
-/// other too, and past the cap the frame paints whole.
+/// The damage rects, and a footprint for each backdrop a partial frame captures, each with room
+/// for the four pieces a damage rect inside it leaves. Past the cap the frame paints whole.
 pub(crate) const SCISSOR_CAP: usize = DAMAGE_RECT_CAP + 4 * BackdropCaptures::PARTIAL_CAP;
 
 impl PartialScissors {
@@ -132,7 +130,6 @@ impl PartialScissors {
         self.rects.iter().copied()
     }
 
-    /// The least rect that holds every scissor.
     pub(crate) fn bounds(&self) -> URect {
         self.iter().fold(URect::ZERO, URect::union)
     }
@@ -147,7 +144,8 @@ impl<'a> IntoIterator for &'a PartialScissors {
     }
 }
 
-/// Convert a logical-px damage rect to a physical-px scissor, padded by [`AA_PADDING_PX`] and clamped to the viewport; `None` if it clamps to zero area.
+/// Converts a logical-px damage rect to a physical-px scissor, padded by [`AA_PADDING_PX`] and
+/// clamped to the viewport; `None` if it clamps to zero area.
 fn logical_rect_to_physical_scissor(r: Rect, display: &Display) -> Option<URect> {
     let scaled = r.scaled_by(display.scale_factor(), EdgeRounding::WholePixels);
     let padded = scaled.inflated(AA_PADDING_PX as f32);
@@ -162,8 +160,7 @@ pub(crate) mod internals {
     use tinyvec::ArrayVec;
 
     impl RepaintScissors {
-        /// A partial repaint inside `rects`, as [`RepaintScissors::new`]
-        /// would make one: they must be disjoint, as its are.
+        /// A partial repaint inside `rects`, which must be disjoint, as [`RepaintScissors::new`]'s are.
         pub(crate) fn partial(rects: &[URect]) -> Self {
             debug_assert!(
                 rects

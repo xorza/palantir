@@ -25,7 +25,6 @@ fn fixtures() -> IconTable {
 const HALF_ID: IconId = IconId::new(0);
 const SOLID_ID: IconId = IconId::new(1);
 
-/// Rasterize and require an image.
 fn raster<'a>(r: &'a mut IconRasterizer, table: &IconTable, key: IconRasterKey) -> RasterImage<'a> {
     r.rasterize(table, key).expect("fixture icon rasterizes")
 }
@@ -34,7 +33,6 @@ fn key(icon: IconId, w: u16, h: u16) -> IconRasterKey {
     IconRasterKey::for_test(IconRef::fixture(0, icon.idx()), U16Vec2::new(w, h))
 }
 
-/// `icon` of set slot `set`, at 8 × 8.
 fn in_set(set: u16, icon: IconId) -> IconRasterKey {
     IconRasterKey::for_test(IconRef::fixture(set, icon.idx()), U16Vec2::splat(8))
 }
@@ -108,7 +106,8 @@ fn color_icon_rasterizes_to_straight_srgb_rgba() {
     assert_eq!(image.size, UVec2::new(8, 2));
     let out = image.data;
     assert_eq!(out.len(), 8 * 2 * 4);
-    // Right half is blue at 50%, stored straight (255, not premultiplied 128): the rasterizer demultiplies before the atlas.
+    // Right half is blue at 50%, stored straight (255, not premultiplied 128): the rasterizer
+    // demultiplies before the atlas.
     assert_eq!(&out[0..4], &[255, 0, 0, 255], "left half is opaque red");
     assert_eq!(&out[12..16], &[255, 0, 0, 255]);
     let right = &out[16..20];
@@ -166,7 +165,8 @@ fn forgetting_a_set_drops_its_parses_and_leaves_its_neighbors() {
     assert_eq!(r.parsed_count(), 0);
 }
 
-/// Several sets released on one frame are forgotten in one walk, since `retain` costs the map's whole raw table.
+/// Several sets released on one frame are forgotten in one walk, since `retain` costs the map's
+/// whole raw table.
 #[test]
 fn forgetting_a_batch_drops_exactly_its_members() {
     let (mut r, table) = (IconRasterizer::default(), fixtures());

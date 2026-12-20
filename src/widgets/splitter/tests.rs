@@ -1,4 +1,4 @@
-//! Splitter divider drag: pointer→ratio mapping, clamping at stops, pane re-layout, and the resize cursor.
+//! Splitter divider drag: pointer→ratio mapping, clamping at stops, pane re-layout, resize cursor.
 
 use crate::host::harness::Harness;
 use crate::host::harness::internals::Passes;
@@ -28,7 +28,8 @@ fn split_id() -> WidgetId {
     WidgetId::from_hash("split")
 }
 
-/// One frame: a 401×100 row splitter at the origin; the 1 px rule leaves a 400 span, seam center at ratio · 400 + 0.5, grab bar 6 px.
+/// One frame: a 401×100 row splitter at the origin; the 1 px rule leaves a 400 span, seam center at
+/// ratio · 400 + 0.5, grab bar 6 px.
 ///
 /// One response per record pass: action input records twice, signals fire on pass A.
 fn frame_with(h: &mut Harness, ratio: &mut SplitSize) -> Passes<ValueResponse> {
@@ -598,7 +599,9 @@ fn endpoint_ratios_collapse_exactly_one_pane() {
     }
 }
 
-/// A focused divider takes the window splitter's keys through the drag's mapping, held by `min_pane`. Seam at `400 r + 0.5`: an arrow moves `r` by 10 / 400 = 0.025, and with Shift ten of those, 0.25; End holds at 1 − 50 / 400 = 0.875; Home at 0.125. Each key commits once.
+/// A focused divider takes the window splitter's keys through the drag's mapping, held by
+/// `min_pane`. Seam at `400 r + 0.5`: an arrow moves `r` by 10 / 400 = 0.025, and with Shift ten of
+/// those, 0.25; End holds at 1 − 50 / 400 = 0.875; Home at 0.125. Each key commits once.
 #[test]
 fn a_focused_divider_moves_by_the_keys_within_the_floors() {
     use crate::primitives::input::keyboard::key::Key;

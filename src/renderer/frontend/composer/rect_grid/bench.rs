@@ -1,9 +1,12 @@
-//! Overlap-index benchmarks for the composer's rect grid: is the tiled index the right structure and are its two constants at their optima (inside a whole frame it moves only 1–3%).
+//! Overlap-index benchmarks for the composer's rect grid: is the tiled index the right structure
+//! and are its two constants at their optima (inside a whole frame it moves only 1–3%).
 //!
 //! Two workloads at opposite ends:
 //!
-//! - `realistic`: ~70–200 label-sized rects, two quad probes each, a third surviving the union pre-reject; decides `TILE_SIZE` and `TILE_CAP`.
-//! - `saturated`: tiles filled past `TILE_CAP` plus wide rects spanning all of them, so every query walks a chain.
+//! - `realistic`: ~70–200 label-sized rects, two quad probes each, a third surviving the union
+//!   pre-reject; decides `TILE_SIZE` and `TILE_CAP`.
+//! - `saturated`: tiles filled past `TILE_CAP` plus wide rects spanning all of them, so every
+//!   query walks a chain.
 
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
@@ -14,7 +17,8 @@ use criterion::{Criterion, Throughput};
 use glam::UVec2;
 use std::hint::black_box;
 
-/// The pathology the overflow chains exist for and no real frame reaches: a row of tiles each over [`TILE_CAP`], plus wide rects spanning all of them, reachable only through the chains.
+/// The pathology the overflow chains exist for and no real frame reaches: a row of tiles each over
+/// [`TILE_CAP`], plus wide rects spanning all of them, reachable only through the chains.
 #[derive(Debug)]
 struct SaturatedFixture {
     grid: RectGrid,
@@ -23,7 +27,6 @@ struct SaturatedFixture {
 }
 
 impl SaturatedFixture {
-    /// `tiles` saturated tiles across, `wide` rects spanning all of them.
     fn new(tiles: u32, wide: u32) -> Self {
         let mut fixture = Self {
             grid: RectGrid::default(),
@@ -37,7 +40,8 @@ impl SaturatedFixture {
         fixture
     }
 
-    /// Fill each tile past capacity, then lay the spanning rects in the y-band the small ones leave free.
+    /// Fill each tile past capacity, then lay the spanning rects in the y-band the small ones
+    /// leave free.
     fn register(&mut self) {
         for tx in 0..self.tiles {
             for i in 0..(TILE_CAP as u32 + 2) {
@@ -50,7 +54,8 @@ impl SaturatedFixture {
         }
     }
 
-    /// One compose-shaped round: rebuild the batch, then one overlap query per tile; returns the hit count so nothing is elided.
+    /// One compose-shaped round: rebuild the batch, then one overlap query per tile; returns the
+    /// hit count so nothing is elided.
     fn round(&mut self) -> usize {
         self.grid.clear();
         self.register();
@@ -69,7 +74,9 @@ impl SaturatedFixture {
     }
 }
 
-/// The realistic counterpart, shaped from the instrumented `integration/frame/cpu/*` cases: ~70–200 label-sized rects live at once, ~2 quad queries per rect, about a third surviving the union pre-reject.
+/// The realistic counterpart, shaped from the instrumented `integration/frame/cpu/*` cases:
+/// ~70–200 label-sized rects live at once, ~2 quad queries per rect, about a third surviving the
+/// union pre-reject.
 #[derive(Debug)]
 struct RealisticFixture {
     grid: RectGrid,
@@ -79,7 +86,8 @@ struct RealisticFixture {
 }
 
 impl RealisticFixture {
-    /// `labels` text rects in rows of columns across 1920×1080; two quad-sized probes per label, half at a label (hit path, exits early), half at row gaps (miss path).
+    /// `labels` text rects in rows of columns across 1920×1080; two quad-sized probes per label,
+    /// half at a label (hit path, exits early), half at row gaps (miss path).
     fn new(labels: u32) -> Self {
         let viewport = UVec2::new(1920, 1080);
         let cols = 6;
@@ -113,7 +121,8 @@ impl RealisticFixture {
         }
     }
 
-    /// One frame: reset, register every text rect, run every query. Returns the hit count so nothing is elided and a variant that stops finding overlaps fails loudly.
+    /// One frame: reset, register every text rect, run every query. Returns the hit count so
+    /// nothing is elided and a variant that stops finding overlaps fails loudly.
     fn round(&mut self) -> usize {
         self.grid.start_frame(self.viewport);
         for &t in &self.texts {
@@ -133,7 +142,8 @@ impl RealisticFixture {
 /// one compose-shaped round of registers and overlap queries. Per rect.
 pub(crate) fn atomic(c: &mut Criterion) {
     let mut group = Kind::Atomic.group(c, "rect_grid", Scale::Sample);
-    // Label-sized text rects and quad-sized probes in the proportions the instrumented arms showed.
+    // Label-sized text rects and quad-sized probes in the proportions the instrumented arms
+    // showed.
     for labels in [64u32, 200] {
         group.throughput(Throughput::Elements(u64::from(labels)));
         group.bench_function(Backend::Cpu.case(&format!("realistic/{labels}")), |b| {

@@ -8,12 +8,12 @@ use crate::ui::Ui;
 use crate::ui::inspected_widget::InspectedWidget;
 use crate::window::screenshot::Screenshot;
 
-/// A window of the app `A` an agent drives as a person at it would: a
-/// [`Remote`](crate::Remote) on a live window, or a [`HarnessSession`](crate::HarnessSession) on a
-/// [`Harness`](crate::Harness) and its app. One set of verbs, so a driver writes each step once for
-/// both hosts. The two differ only in who holds the app: a harness takes it for each session, as a
-/// closure is an app, and a remote's lives on the window's thread. Refused: matching inherent
-/// methods on each host, which a driver still joined through an enum of its own.
+/// A window of the app `A` an agent drives as a person at it would: a [`Remote`](crate::Remote) on
+/// a live window, or a [`HarnessSession`](crate::HarnessSession) on a [`Harness`](crate::Harness)
+/// and its app. One set of verbs, so a driver writes each step once for both hosts. They differ
+/// only in who holds the app: a harness takes it for each session, and a remote's lives on the
+/// window's thread. Refused: matching inherent methods on each host, which a driver still joined
+/// through an enum of its own.
 pub trait AgentWindow<A> {
     /// Play `actions` in order, settling after each; the first that fails stops the rest. Returns
     /// the frames recorded: a frame that only paints, as a caret's blink does, does not count.
@@ -65,8 +65,7 @@ pub trait AgentWindow<A> {
     /// [`Gpu::lose`](crate::Gpu::lose): every window on the device loses it. A
     /// [`WinitHost`](crate::WinitHost) opens a new one before the window's next frame, which the
     /// next [settle](Self::settle) waits for; a [`Harness`](crate::Harness) paints nothing until
-    /// its owner hands it one through [`Harness::recover`](crate::Harness::recover), as it opens no
-    /// device of its own.
+    /// its owner hands it one through [`Harness::recover`](crate::Harness::recover).
     ///
     /// # Errors
     ///

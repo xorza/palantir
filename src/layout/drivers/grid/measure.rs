@@ -22,8 +22,8 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
     pass.grid_tracks_mut().debug_assert_unmeasured(grid.def);
 
     if row_count == 0 || col_count == 0 {
-        // Recurse with `Size::ZERO` so leaves still push `ShapedText` entries: the
-        // cascade asserts one per text record even for a zero rect.
+        // Recurse with `Size::ZERO` so leaves still push `ShapedText` entries: the cascade asserts
+        // one per text record even for a zero rect.
         for c in tree.children(node).map(|c| c.id) {
             pass.measure(c, Size::ZERO);
         }
@@ -36,8 +36,8 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
 
     // Seed the per-track store from column intrinsics, without measuring children, so cells get a
     // committed width before they shape (else wrap text in Hug cols shapes at INF and never
-    // wraps). Skip when no column is content-floor-sensitive: Hug cols need `min` and `max`, Fill
-    // cols only `min`, Fixed neither. Intrinsics are memoized per (node, axis, req).
+    // wraps). Skipped when no column is content-floor-sensitive: Hug cols need `min` and `max`,
+    // Fill cols only `min`, Fixed neither. Intrinsics are memoized per (node, axis, req).
     let any_content_floor_col = cols
         .tracks
         .iter()
@@ -71,12 +71,10 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
         }
     }
 
-    // Resolve column widths, giving every cell a committed `available.w`. Whether
-    // cells see the resolved Fill width or `INFINITY` depends on the *grid's*
-    // sizing: a Hug grid's slot is unknown here, so cells stay unbounded on Fill
-    // columns lest row heights commit to an unrelated width; for `Fill` / `Fixed`
-    // grids measure's `inner_avail.w` matches arrange's, so cells get the width
-    // they will arrange at.
+    // Resolve column widths, giving every cell a committed `available.w`. Whether cells see the
+    // resolved Fill width or `INFINITY` depends on the grid's sizing: a Hug grid's slot is unknown
+    // here, so cells stay unbounded on Fill columns lest row heights commit to an unrelated
+    // width; for `Fill` / `Fixed` grids measure's `inner_avail.w` matches arrange's.
     let grid_sizing_w = tree.records.layout()[node.idx()].size.w();
     {
         let tracks = pass.grid_tracks_mut();
@@ -87,18 +85,17 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
         tracks.resolve_fixed(rows.id, rows.tracks);
     }
 
-    // Phase 2: measure cells at resolved col widths. Rows are unresolved except
-    // Fixed, so cells get INF on the row axis. Collapsed children are skipped:
-    // `resize_for` zeroed `desired` and arrange anchors them via `zero_subtree`.
+    // Phase 2: measure cells at resolved col widths. Rows are unresolved except Fixed, so cells
+    // get INF on the row axis. Collapsed children are skipped: `resize_for` zeroed `desired` and
+    // arrange anchors them via `zero_subtree`.
     for c in tree.active_children(node) {
         let cell = grid.cell(tree, c);
 
         let avail = {
             let tracks = &pass.grid_tracks_mut();
-            // `known_span_size` returns INFINITY if any spanned col is unresolved.
-            // Fill cols stay unresolved so their cells get INF: Fill is finalized
-            // at arrange, and a different measure width would commit row heights
-            // arrange does not honor.
+            // `known_span_size` returns INFINITY if any spanned col is unresolved. Fill cols stay
+            // unresolved so their cells get INF: a different measure width would commit row
+            // heights arrange does not honor.
             let avail_w = tracks.known_span_size(cols.id, cell.track_span(Axis::X), cols.gap);
             let avail_h = tracks.known_span_size(rows.id, cell.track_span(Axis::Y), rows.gap);
             Size::new(avail_w, avail_h)
@@ -118,12 +115,11 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
             }
         }
 
-        // A row's content range, read off the measure: min is the child's floor,
-        // max what it wants. Both are *measured*, not Y intrinsics, because the
-        // column solve already committed the width. The min is the floor, not
-        // `d.size.h`: a scrollable child's desired height is not its minimum, and
-        // unwritten (0.0) a cramped Hug row would collapse to `Track.min`.
-        // Multi-row spans wait for the loop below.
+        // A row's content range, read off the measure: min is the child's floor, max what it
+        // wants. Both are measured, not Y intrinsics, as the column solve already committed the
+        // width. The min is the floor, not `d.size.h`: a scrollable child's desired height is not
+        // its minimum, and a cramped Hug row would collapse to `Track.min`. Multi-row spans wait
+        // for the loop below.
         let row_span = cell.track_span(Axis::Y);
         if row_span.len == 1 {
             let row = row_span.start as usize;
@@ -147,9 +143,8 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
         rows.distribute_span(span, size, row_ranges.max);
     }
 
-    // Resolve row heights. Fill rows are left uncommitted: the row `resolved`
-    // marking is inert here (its reader already ran and arrange re-resolves);
-    // only the recorded `sizes` matter.
+    // Resolve row heights. Fill rows are left uncommitted: the `resolved` marking is inert here
+    // (its reader already ran); only the recorded `sizes` matter.
     pass.grid_tracks_mut().resolve_axis(rows, inner_avail.h);
 
     // What a Fill track holds: its single-track cells' extent, with the other tracks at their
@@ -172,11 +167,10 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
     }
 
     // Returned content size: non-Fill track sizes, what the Fill tracks hold
-    // ([`GridAxis::fill_extent`]), and gaps. On every path: a Fill grid offered a finite width
-    // shapes its cells at the Fill widths it commits, and a parent that hugs it must hold them,
-    // as a stack reports what its Fill children measured to. Fill still claims the leftover at
-    // arrange. `AxisSlot::resolve` floors this at the Grid intrinsic. The floor sums each track
-    // at its least: a Fixed track's `min`, a Hug track's content floor.
+    // ([`GridAxis::fill_extent`]), and gaps. A Fill grid offered a finite width shapes its cells
+    // at the Fill widths it commits, and a parent that hugs it must hold them. Fill still claims
+    // the leftover at arrange. `AxisSlot::resolve` floors this at the Grid intrinsic, which sums
+    // each track at its least: a Fixed track's `min`, a Hug track's content floor.
     let tracks = &pass.grid_tracks_mut();
     let col_gaps = cols.gap.gaps_between(col_count);
     let row_gaps = rows.gap.gaps_between(row_count);

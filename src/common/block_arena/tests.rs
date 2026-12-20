@@ -4,7 +4,6 @@ use super::*;
 use crate::common::counters::CounterSet;
 use crate::internals::panic_probe;
 
-/// The cheapest thing satisfying the trait: a test can read a slot back and say what it holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Slot(u32);
 
@@ -84,7 +83,8 @@ fn a_block_is_only_reused_within_its_own_class() {
     );
     assert_eq!(arena.slots.len(), 28);
 
-    // Their own classes reclaim them, newest-freed first (LIFO), so `large` is not what a class-1 span gets.
+    // Their own classes reclaim them, newest-freed first (LIFO), so `large` is not what a
+    // class-1 span gets.
     assert_eq!(store(&mut arena, 400..405).start, medium.start);
     assert_eq!(store(&mut arena, 500..509).start, large.start);
     assert_eq!(arena.slots.len(), 28, "both came off free lists");
@@ -94,8 +94,7 @@ fn a_block_is_only_reused_within_its_own_class() {
 }
 
 /// LIFO within a class, the reason the free list is a chain, not a queue: the block handed back is
-/// the most recently released and so the most likely still in cache. The links live beside the
-/// slots, so a release changes no slot.
+/// the most recently released and so the most likely still in cache.
 #[test]
 fn a_class_hands_back_the_most_recently_freed_block() {
     let mut arena = BlockArena::<Slot, GRANULE>::default();
@@ -133,8 +132,7 @@ fn a_double_release_panics() {
     });
 }
 
-/// A shorter span reusing a longer one's block must expose only the
-/// entries it wrote — the slack past its length belongs to nobody.
+/// A shorter span reusing a longer one's block exposes only the entries it wrote.
 #[test]
 fn a_shorter_span_sees_only_its_own_entries() {
     let mut arena = BlockArena::<Slot, GRANULE>::default();
@@ -147,8 +145,8 @@ fn a_shorter_span_sees_only_its_own_entries() {
     assert_eq!(&arena.slots[two.range()], &[Slot(90), Slot(91)]);
 }
 
-/// An empty store owns no block, so it neither reaches the allocator
-/// nor corrupts a class when it is released.
+/// An empty store owns no block, so it neither reaches the allocator nor corrupts a class when it
+/// is released.
 #[test]
 fn an_empty_span_owns_no_block() {
     let mut arena = BlockArena::<Slot, GRANULE>::default();
@@ -163,7 +161,7 @@ fn an_empty_span_owns_no_block() {
 }
 
 /// `clear` drops the free lists with the storage: kept, every head would point into a buffer that
-/// no longer holds blocks, and the next store would hand out an index into somebody else's entries.
+/// no longer holds blocks.
 #[test]
 fn clear_drops_the_free_lists_with_the_storage() {
     let mut arena = BlockArena::<Slot, GRANULE>::default();

@@ -9,9 +9,8 @@ use std::slice;
 
 /// One `T` per [`Plane`]: each [`Layer`] holds its depths, the base plane always.
 ///
-/// `Index<Plane>`/`IndexMut<Plane>` for a known plane, [`Self::iter`]/[`Self::iter_mut`] when the
-/// plane doesn't matter, [`Self::iter_paint_order`] when it does. Planes only grow, so a
-/// retained table keeps its slots and a steady frame allocates nothing.
+/// Index by a known plane, [`Self::iter`] when the plane doesn't matter, [`Self::iter_paint_order`]
+/// when it does. Planes only grow, so a steady frame allocates nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PerPlane<T> {
     layers: [Vec<T>; Layer::COUNT],
@@ -26,7 +25,6 @@ impl<T: Default> Default for PerPlane<T> {
 }
 
 impl<T> PerPlane<T> {
-    /// Every plane's slot, order unspecified.
     pub(crate) fn iter(&self) -> iter::Flatten<slice::Iter<'_, Vec<T>>> {
         self.layers.iter().flatten()
     }
@@ -45,7 +43,6 @@ impl<T> PerPlane<T> {
         })
     }
 
-    /// `(Plane, &T)` bottom-up; reverse for topmost-first hit-test.
     pub(crate) fn iter_paint_order(&self) -> impl Iterator<Item = (Plane, &T)> {
         self.planes().map(move |plane| (plane, &self[plane]))
     }
@@ -114,8 +111,7 @@ mod tests {
         Plane { layer, depth }
     }
 
-    /// A fresh table holds each layer's base plane; `ensure` grows a layer to a depth and every
-    /// depth below it, `cover` grows to another table's planes, and neither shrinks. Planes list
+    /// A fresh table holds each layer's base plane; `ensure` and `cover` only grow it. Planes list
     /// layer, then depth: paint order, which is also `Plane`'s order.
     #[test]
     fn planes_grow_per_layer_and_list_in_paint_order() {

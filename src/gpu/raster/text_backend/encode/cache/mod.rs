@@ -1,10 +1,9 @@
-//! Where an encoded run is kept between frames, the arena its glyphs are packed
-//! into, and the hit path that replays one.
+//! Where an encoded run is kept between frames, the arena its glyphs are packed into, and the hit
+//! path that replays one.
 //!
-//! A replay must re-check every glyph's recorded pool handle: eviction hands its
-//! rectangle to another raster, and a template with the old uv would draw that
-//! raster. A replay packs each `uv` from where the pool holds the raster now, so a
-//! grow or a move needs no re-encode.
+//! A replay must re-check every glyph's recorded pool handle: eviction hands its rectangle to
+//! another raster, and a template with the old uv would draw that raster. A replay packs each `uv`
+//! from where the pool holds the raster now, so a grow or a move needs no re-encode.
 
 use crate::common::block_arena::BlockArena;
 use crate::common::expiry_wheel::{ExpiryWheel, TicketSeq};
@@ -62,9 +61,8 @@ pub(crate) struct EncodedGlyph {
 /// freed; exact fit would mint a class per count.
 type GlyphBlocks = BlockArena<EncodedGlyph, 4>;
 
-/// Age-bounded cache of encoded runs over a [`BlockArena`]. Alloc-free after
-/// warmup. Why blocks rather than compaction: [the arena's
-/// question](crate::common::block_arena).
+/// Age-bounded cache of encoded runs over a [`BlockArena`]. Alloc-free after warmup. Why blocks
+/// rather than compaction: [the arena's question](crate::common::block_arena).
 #[derive(Debug)]
 pub(crate) struct EncodedCache {
     map: FxHashMap<EncodedKey, EncodedEntry>,
@@ -72,12 +70,11 @@ pub(crate) struct EncodedCache {
     texts: TextBlocks,
     /// Where [`Self::settle`] chunks a run's text before storing it.
     text_scratch: Vec<TextChunk>,
-    /// Where [`Self::stage`] accumulates a row's glyphs before its length is known.
-    /// Separate from the arena tail so the block is sized from the finished row, which
-    /// lets `block_class(span.len)` recover capacity without storing it.
+    /// Where [`Self::stage`] accumulates a row's glyphs before its length is known, apart from the
+    /// arena tail so the block is sized from the finished row (`block_class(span.len)` recovers
+    /// capacity without storing it).
     pending: Vec<EncodedGlyph>,
-    /// Which rows come due on which frame, so [`Self::sweep`] costs what expires
-    /// ([`ExpiryWheel`]).
+    /// Which rows come due on which frame, so [`Self::sweep`] costs what expires ([`ExpiryWheel`]).
     expiry: ExpiryWheel<EncodedKey>,
     counters: EncodedCounters,
 }
@@ -100,7 +97,7 @@ impl EncodedCache {
     /// Replay `run_key`'s template of `text` into `pass`, shifted to its origin, the row used at
     /// the shaper's `frame`. `false` means no live template of `text` and the caller owes a full
     /// encode, whose settle replaces a row another text left under the key. Each glyph stamps its
-    /// raster in the pool, whose grace then keeps every raster this frame draws from eviction.
+    /// raster in the pool, which keeps every raster this frame draws from eviction.
     pub(super) fn emit_cached(
         &mut self,
         pool: &mut AtlasPool,
@@ -144,8 +141,8 @@ impl EncodedCache {
         true
     }
 
-    /// Drop `key`'s row, one of whose rasters the pool evicted, so its template is dead: now, or
-    /// a y-culled run would pay the failed lookup every frame. Its ticket stays in the wheel and
+    /// Drop `key`'s row, one of whose rasters the pool evicted, so its template is dead: now, or a
+    /// y-culled run would pay the failed lookup every frame. Its ticket stays in the wheel and
     /// fires on no row, or on a row of another ticket.
     fn drop_stale(&mut self, key: &EncodedKey) {
         if let Some(dead) = self.map.remove(key) {
@@ -166,11 +163,10 @@ impl EncodedCache {
         self.pending.push(glyph);
     }
 
-    /// Drop entries untouched for [`ENCODED_CACHE_KEEP_FRAMES`] frames, returning each
-    /// block to its size class. The window is the constant, not an argument:
-    /// [`Self::settle`] files tickets against it. Runs every frame for uniform cost; a
-    /// `retain` would scale with the working set (~11 µs for 24k rows), while draining
-    /// [`Self::expiry`] pays only for what came due.
+    /// Drop entries untouched for [`ENCODED_CACHE_KEEP_FRAMES`] frames, returning each block to its
+    /// size class. The window is the constant, not an argument: [`Self::settle`] files tickets
+    /// against it. Runs every frame for uniform cost; a `retain` would scale with the working set
+    /// (~11 µs for 24k rows), while draining [`Self::expiry`] pays only for what came due.
     pub(super) fn sweep(&mut self, cur_frame: u64) {
         let map = &mut self.map;
         let arena = &mut self.arena;
@@ -178,9 +174,9 @@ impl EncodedCache {
         let probe = &mut self.counters;
         self.expiry.retire(cur_frame, |key, seq| {
             // Gone already: `emit_cached` drops a row whose slot was reused, leaving its ticket,
-            // which then fires on no row, or on the row encoded in its place, whose own ticket
-            // keeps it. `get`, not `entry`, which reserves on a vacant key and could rehash the
-            // map on a frame that encodes nothing.
+            // which fires on no row, or on the row encoded in its place, whose own ticket keeps it.
+            // `get`, not `entry`, which reserves on a vacant key and could rehash the map on a
+            // frame that encodes nothing.
             let row = map.get(&key).filter(|row| row.ticket_seq == seq)?;
             // A hit files no ticket; re-read the real `last_use` and re-file a live row.
             let dies_at = dies_at(row.last_use);
@@ -196,9 +192,9 @@ impl EncodedCache {
         });
     }
 
-    /// Drop every encoded row. Owed by a font load: templates point at slots
-    /// rasterized from the face resolved at encode time. The atlas needs no sweep; its
-    /// keys carry cosmic's `font_id`, which fontdb never reuses.
+    /// Drop every encoded row. Owed by a font load: templates point at slots rasterized from the
+    /// face resolved at encode time. The atlas needs no sweep; its keys carry cosmic's `font_id`,
+    /// which fontdb never reuses.
     pub(super) fn clear(&mut self) {
         let arena = &mut self.arena;
         let texts = &mut self.texts;
@@ -213,11 +209,11 @@ impl EncodedCache {
         self.expiry.clear();
     }
 
-    /// Publish the glyphs [`Self::stage`] accumulated as `key`'s template when the
-    /// encode was [`EncodeCoverage::Complete`], else drop them. Only complete encodes become templates:
-    /// `EncodedKey` carries neither bounds nor atlas occupancy, so a template with a
-    /// hole would replay it forever. Incomplete cases are transient (y-culled lines
-    /// return; a full atlas clears). An incomplete encode leaves any existing row intact.
+    /// Publish the glyphs [`Self::stage`] accumulated as `key`'s template when the encode was
+    /// [`EncodeCoverage::Complete`], else drop them. `EncodedKey` carries neither bounds nor atlas
+    /// occupancy, so a template with a hole would replay it forever; incomplete cases are transient
+    /// (y-culled lines return; a full atlas clears). An incomplete encode leaves any existing row
+    /// intact.
     pub(super) fn settle(
         &mut self,
         key: EncodedKey,
@@ -248,10 +244,10 @@ impl EncodedCache {
         let text_len =
             u32::try_from(text.len()).expect("a run's text spans at most u32::MAX bytes");
         match map.entry(key) {
-            // Release before allocating so a re-encode reclaims its own block (a zoom or
-            // width drag re-encodes the same glyph count), keeping a steady gesture from
-            // growing the arena. `pending` is separate, so this aliases nothing. The
-            // outstanding ticket re-files off the refreshed `last_use`.
+            // Release before allocating so a re-encode reclaims its own block, keeping a steady
+            // gesture (a zoom or width drag re-encodes the same glyph count) from growing the
+            // arena. `pending` is separate, so this aliases nothing. The outstanding ticket
+            // re-files off the refreshed `last_use`.
             Entry::Occupied(mut row) => {
                 arena.release(row.get().span);
                 texts.release(row.get().text);
@@ -302,15 +298,14 @@ pub(super) enum EncodeCoverage {
 /// # Why this is below [`crate::text::RENDERED_RUN_KEEP_FRAMES`]
 ///
 /// `EncodedKey` folds `scale_q`, and its text key the wrap width, so a zoom or width drag mints a
-/// never-reused key per run per frame, each living the full span: `runs × (KEEP +
-/// 1)` entries (~27 MB at the shaped-buffer ceiling's 120) on an arena that never
-/// shrinks. 30 frames is half a second at 60 Hz; the cost is a shaper walk (the
-/// buffer is still resident) for a run untouched 0.5–2 s that returns, the gain a
-/// 4x smaller population. A demotion signal would be better; this is the cheap lever.
+/// never-reused key per run per frame, each living the full span: `runs × (KEEP + 1)` entries
+/// (~27 MB at the shaped-buffer ceiling's 120) on an arena that never shrinks. 30 frames is half a
+/// second at 60 Hz; the cost is a shaper walk (the buffer is still resident) for a run untouched
+/// 0.5–2 s that returns, the gain a 4x smaller population. A demotion signal would be better; this
+/// is the cheap lever.
 pub(crate) const ENCODED_CACHE_KEEP_FRAMES: u64 = 30;
 
-/// The frame after `last_use` on which a row is first dead, shared by
-/// [`EncodedCache::settle`] and [`EncodedCache::sweep`].
+/// The frame after `last_use` on which a row is first dead.
 const fn dies_at(last_use: u64) -> u64 {
     last_use + ENCODED_CACHE_KEEP_FRAMES + 1
 }
@@ -335,8 +330,7 @@ pub(crate) mod internals {
     use crate::gpu::raster::text_backend::encoded_counters::EncodedCounts;
     use crate::text::key::TextShapeKey;
 
-    /// What a unit test outside this module may ask a live cache. [`EncodedKey`]'s
-    /// fields are private to `encode`, so a key only names a row across frames.
+    /// What a unit test outside this module may ask a live cache.
     #[cfg(test)]
     impl EncodedCache {
         pub(crate) fn rows(&self) -> usize {
@@ -360,9 +354,8 @@ pub(crate) mod internals {
         }
     }
 
-    /// Churn harness: `runs` rows re-keyed every frame, as a zoom (fresh `scale_q`) or
-    /// resize drag (fresh `max_w_q`) does. Not modeled on `bins`: a pan cycles its 16
-    /// values and re-hits entries.
+    /// Churn harness: `runs` rows re-keyed every frame, as a zoom (fresh `scale_q`) or resize drag
+    /// (fresh `max_w_q`) does. Not modeled on `bins`: a pan cycles its 16 values and re-hits.
     #[derive(Debug, Default)]
     pub(crate) struct ChurnBench {
         cache: EncodedCache,
@@ -381,8 +374,8 @@ pub(crate) mod internals {
             }
         }
 
-        /// One gesture frame: every run mints a never-reused key and encodes; the sweep
-        /// runs. Returns the resident row count.
+        /// One gesture frame: every run mints a never-reused key and encodes; the sweep runs.
+        /// Returns the resident row count.
         pub(crate) fn churn_frame(&mut self) -> usize {
             self.frame += 1;
             for run in 0..self.runs {
@@ -436,7 +429,7 @@ pub(crate) mod internals {
     const BENCH_TEXT: &str = "Encoded label";
 
     /// Sweep harness for the `encoded_cache_sweep` benchmark: `rows` live rows of
-    /// `glyphs_per_row`, so an iteration measures [`EncodedCache::sweep`] alone.
+    /// `glyphs_per_row`.
     #[derive(Debug, Default)]
     pub(crate) struct SweepBench {
         cache: EncodedCache,
@@ -444,8 +437,7 @@ pub(crate) mod internals {
     }
 
     impl SweepBench {
-        /// Build one row per frame so expiry tickets land on distinct buckets as in a
-        /// real scene.
+        /// Build one row per frame so expiry tickets land on distinct buckets.
         pub(crate) fn new(rows: u32, glyphs_per_row: u32) -> Self {
             let mut cache = EncodedCache::default();
             let mut frame = 0;
@@ -483,9 +475,9 @@ pub(crate) mod internals {
             Self { cache, frame }
         }
 
-        /// One steady-state `end_frame` sweep: the clock advances, a few tickets re-file,
-        /// nothing expires. The frame must advance per call; a repeat is a no-op under a
-        /// deadline wheel. Returns the surviving row count.
+        /// One steady-state `end_frame` sweep: the clock advances, a few tickets re-file, nothing
+        /// expires. The frame must advance per call; a repeat is a no-op under a deadline wheel.
+        /// Returns the surviving row count.
         pub(crate) fn sweep_steady(&mut self) -> usize {
             self.frame += 1;
             self.cache.sweep(self.frame);

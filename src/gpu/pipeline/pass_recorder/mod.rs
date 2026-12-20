@@ -8,11 +8,10 @@ use crate::primitives::geometry::urect::URect;
 use std::ops::Range;
 
 /// The calls a pass takes. wgpu records every one and drivers do not dedupe, so the
-/// [`PassRecorder`] elides repeated state before it reaches the pass. A trait so the elision is
-/// testable on a recorder without a device.
+/// [`PassRecorder`] elides repeated state. A trait so the elision is testable without a device.
 pub(crate) trait PassState {
     type Pipeline;
-    /// Compared by the object it names: two handles on one layout are one layout.
+    /// Compared by the object it names.
     type Layout: PartialEq;
     type Group;
     type Buffer;
@@ -66,20 +65,17 @@ impl PassState for wgpu::RenderPass<'_> {
     }
 }
 
-/// Bind-group slots a draw of this backend uses: group 0, 1 (a shadow's cutout tables, an effect's
-/// images), 2 (the backdrop results a backdrop effect reads) and 3 (the gradient rows a material's
-/// box reads).
+/// Bind-group slots: 0, 1 (a shadow's cutout tables, an effect's images), 2 (a backdrop effect's
+/// results) and 3 (a material's gradient rows).
 const GROUP_SLOTS: usize = 4;
 
-/// Vertex-buffer slots a draw of this backend uses: buffer 0, 1 (a mesh's instances, a shadow's
-/// corners) and 2.
+/// Vertex-buffer slots: 0, 1 (a mesh's instances, a shadow's corners) and 2.
 const BUFFER_SLOTS: usize = 3;
 
 /// A main pass and what it has bound, slot by slot, so a pipeline switch keeps the groups and
-/// buffers it shares with the last one: a quad's form switch sets the pipeline alone. It owns the
-/// pass, so every draw records through the elision and none can set state behind it. Refused:
-/// the binding state and the pass as two arguments, where a draw that set a group on the pass
-/// itself had to remember to tell the state.
+/// buffers it shares with the last one. It owns the pass, so no draw can set state behind the
+/// elision. Refused: the binding state and the pass as two arguments, where a draw that set a
+/// group on the pass itself had to remember to tell the state.
 ///
 /// The viewport rides in immediate data, which wgpu clears when the pipeline layout changes, so
 /// it is pushed again exactly then (the rule `IMMEDIATES_BYTES` states).
@@ -102,7 +98,6 @@ struct IndexBinding<'a, B> {
 }
 
 impl<'a, S: PassState> PassRecorder<'a, S> {
-    /// Record into `pass`, which has bound nothing, its draws placed by `viewport`.
     pub(crate) const fn new(pass: S, viewport: ViewportPush) -> Self {
         Self {
             pass,
@@ -120,8 +115,7 @@ impl<'a, S: PassState> PassRecorder<'a, S> {
         self.counts
     }
 
-    /// Bind `pipeline`, built over `layout`, unless it is bound, and push the viewport again when
-    /// the layout changes.
+    /// Binds `pipeline` unless bound, and pushes the viewport again when the layout changes.
     fn bind(&mut self, pipeline: &'a S::Pipeline, layout: &'a S::Layout) {
         if !same(self.pipeline, pipeline) {
             self.pass.set_pipeline(pipeline);
@@ -144,8 +138,8 @@ impl<'a, S: PassState> PassRecorder<'a, S> {
         }
     }
 
-    /// Bind `group` at `index` for the next draw alone, as an image's texture group, which lives
-    /// no longer than the draw that reads it, so the slot reads as unbound after.
+    /// Binds `group` at `index` for the next draw alone, as an image's texture group; the slot
+    /// reads as unbound after.
     pub(crate) fn group_once(&mut self, index: u32, group: &S::Group) {
         self.pass.set_bind_group(index, group);
         self.groups[index as usize] = None;
@@ -173,7 +167,6 @@ impl<'a, S: PassState> PassRecorder<'a, S> {
         }
     }
 
-    /// Clip the draws that follow to `rect`, in the pass's target pixels.
     pub(crate) fn scissor(&mut self, rect: URect) {
         self.pass.set_scissor_rect(rect);
         self.counts.scissors += 1;
@@ -194,22 +187,20 @@ impl<'a, S: PassState> PassRecorder<'a, S> {
         self.counts.draws += 1;
     }
 
-    /// The pass, for the calls that bind nothing a draw reads: timestamps and debug groups.
+    /// The pass, for calls that bind nothing a draw reads: timestamps and debug groups.
     pub(crate) const fn untracked(&mut self) -> &mut S {
         &mut self.pass
     }
 }
 
 impl<'a> PassRecorder<'a> {
-    /// Bind `pipeline` over its own layout, unless it is bound.
     pub(crate) fn pipeline(&mut self, pipeline: &'a Pipeline) {
         self.bind(&pipeline.pipeline, &pipeline.layout);
     }
 }
 
-/// A render pass's debug groups, the capture labels a frame's steps carry.
 impl PassRecorder<'_> {
-    /// Open a debug group named `label` on the pass, where the `gpu-debug-markers` feature is on.
+    /// Opens a debug group where the `gpu-debug-markers` feature is on.
     #[inline]
     pub(crate) fn push_marker(&mut self, label: &str) {
         if debug_marker::ENABLED {
@@ -217,7 +208,6 @@ impl PassRecorder<'_> {
         }
     }
 
-    /// Close the debug group [`Self::push_marker`] opened.
     #[inline]
     pub(crate) fn pop_marker(&mut self) {
         if debug_marker::ENABLED {
@@ -226,8 +216,8 @@ impl PassRecorder<'_> {
     }
 }
 
-/// Whether `bound` is `item`, by address: a clone of a handle reads as another binding, which
-/// costs a repeated call, never a missed one.
+/// Whether `bound` is `item`, by address; a clone reads as another binding, costing a repeated
+/// call, never a missed one.
 fn same<T>(bound: Option<&T>, item: &T) -> bool {
     bound.is_some_and(|bound| std::ptr::eq(bound, item))
 }

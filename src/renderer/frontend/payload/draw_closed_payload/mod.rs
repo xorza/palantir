@@ -9,10 +9,9 @@ use crate::renderer::frontend::paint_sink::{PaintPayload, PaintSink};
 use crate::renderer::frontend::payload::spin::Spin;
 use crate::shape::geometry::closed_geometry::PlacedClosed;
 
-/// `paint` over `geometry` in the logical frame. One type for every closed paint, so the shape
-/// sits where it sits for each; generic over the paint rather than an enum of them, as a fill draw
-/// would carry an effect's bytes. Refused: a payload per paint that holds its own shape, as each
-/// did, an image's shape inside its paint.
+/// `paint` over `geometry` in the logical frame. One type for every closed paint, generic over the
+/// paint rather than an enum of them, as a fill draw would carry an effect's bytes. Refused: a
+/// payload per paint that holds its own shape, as each did.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct DrawClosedPayload<P> {
     pub(crate) geometry: PlacedClosed,
@@ -22,7 +21,6 @@ pub(crate) struct DrawClosedPayload<P> {
 /// What covers a closed shape in a [`DrawClosedPayload`]: it fades, says whether it paints over
 /// its shape, and names the [`PaintSink`] method that takes its draw.
 pub(crate) trait ClosedPaintPayload: Sized {
-    /// This paint with its alpha scaled by `by`.
     fn faded(self, by: f32) -> Self;
 
     /// Whether it paints nothing over `geometry`.

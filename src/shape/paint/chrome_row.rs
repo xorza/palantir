@@ -9,12 +9,15 @@ use crate::shape::paint::lowered_shadow::LoweredShadow;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ChromeRow {
     pub(crate) fill: LoweredBrush,
-    /// Width is [`Paint::border_inset`](crate::Paint::border_inset)'s fold even when the color paints nothing; the payload normalizes it.
+    /// Width is [`Paint::border_inset`](crate::Paint::border_inset)'s fold even when the color
+    /// paints nothing; the payload normalizes it.
     pub(crate) border: LoweredBorder,
     pub(crate) corners: Corners,
     pub(crate) shadow: LoweredShadow,
     pub(crate) hash: ContentHash,
-    /// Whether the focus ring draws over this chrome: set on the one node per tree holding keyboard focus. A flag, not a stroke ([`Tree::focus_ring`](crate::scene::tree::Tree) holds it once); folded into `hash` for damage.
+    /// Whether the focus ring draws over this chrome: set on the one node per tree holding
+    /// keyboard focus. A flag, not a stroke ([`Tree::focus_ring`](crate::scene::tree::Tree) holds
+    /// it once); folded into `hash` for damage.
     pub(crate) ring: bool,
 }
 

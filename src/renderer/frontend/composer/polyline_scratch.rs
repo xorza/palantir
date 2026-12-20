@@ -30,11 +30,9 @@ pub(super) struct PolylineLook<'a> {
     pub(super) width: f32,
     pub(super) cap: LineCap,
     pub(super) join: LineJoin,
-    /// The rounded clips that cut the polyline.
     pub(super) clip: ClipChain,
 }
 
-/// A polyline's recorded colors: none, one a point, or one a segment.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum StagedColors<'a> {
     Single,
@@ -42,7 +40,6 @@ pub(super) enum StagedColors<'a> {
     PerSegment(&'a [RgbaF16]),
 }
 
-/// The two ends of one polyline segment's color ramp.
 #[derive(Clone, Copy, Debug)]
 struct SegmentColors {
     start: RgbaF16,
@@ -157,8 +154,8 @@ impl PolylineScratch {
                 ..bytemuck::Zeroable::zeroed()
             });
         }
-        // One join instance per interior joint fills the wedge between segment end
-        // faces, in the premultiplied linear average of the adjacent colors.
+        // One join instance per interior joint fills the wedge between segment end faces, in the
+        // premultiplied linear average of the adjacent colors.
         for k in 1..segment_count {
             let d_a = directions[k - 1];
             let d_b = directions[k];
@@ -211,7 +208,6 @@ pub(crate) mod internals {
     use glam::Vec2;
 
     impl PolylineScratch {
-        /// Each kept segment's unit direction, from the last polyline lowered.
         pub(crate) fn directions(&self) -> &[Vec2] {
             &self.directions
         }

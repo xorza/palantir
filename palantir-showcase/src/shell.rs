@@ -1,6 +1,4 @@
-//! The showcase's shell: a grouped nav rail and a titled page card, both
-//! driven by [`PAGES`], the single source of truth for each page's label,
-//! group, blurb, key hints, scrolling and builder.
+//! The showcase's shell: a grouped nav rail and a titled page card, both driven by [`PAGES`].
 
 use palantir::{
     Align, App, Block, Border, Button, ButtonTheme, Checkbox, Chrome, Configure, Corners, EditEnd,
@@ -96,7 +94,6 @@ impl Page {
         contains_ignoring_case(self.label, query) || contains_ignoring_case(self.blurb, query)
     }
 
-    /// The id of this page's item in the rail.
     fn item_id(&self) -> WidgetId {
         WidgetId::from_hash(("showcase::rail", self.label))
     }
@@ -410,18 +407,16 @@ pub struct Shell {
     query: String,
     /// The open page was picked from the keyboard, so the rail scrolls its item into view.
     reveal: bool,
-    /// Whether the main window's `Ui` took [`Self::PREFERENCES`] yet, which its first record
-    /// sets.
+    /// Whether the main window's `Ui` took [`Self::PREFERENCES`] yet.
     preferences_set: bool,
 }
 
 impl Shell {
-    /// How many pages the tour has.
     pub const PAGE_COUNT: usize = PAGES.len();
 
     /// The picks the tour opens with: full motion, transparency and power, so each page shows its
-    /// effects whole until a person picks less on the rail; the scheme and frame rate follow the
-    /// system. The shell sets them on its first record, as an app sets the picks it saved.
+    /// effects whole; the scheme and frame rate follow the system. Set on the shell's first
+    /// record, as an app sets the picks it saved.
     const PREFERENCES: UiPreferences = UiPreferences {
         scheme: Preference::System,
         motion: Preference::Fixed(Reduction::Unreduced),
@@ -444,14 +439,12 @@ impl Shell {
         }
     }
 
-    /// The index of the page labelled `label`, ignoring case.
     pub(crate) fn page_idx(label: &str) -> Option<usize> {
         PAGES
             .iter()
             .position(|page| page.label.eq_ignore_ascii_case(label))
     }
 
-    /// Each page's label, in the rail's order.
     pub(crate) fn page_labels() -> impl Iterator<Item = &'static str> {
         PAGES.iter().map(|page| page.label)
     }
@@ -557,7 +550,6 @@ impl Shell {
         }
     }
 
-    /// The pages the search finds, each group under its heading.
     fn items(&mut self, ui: &mut Ui, k: Kit, nav: &Nav) {
         let mut group = None;
         for (idx, page) in PAGES.iter().enumerate() {
@@ -580,9 +572,8 @@ impl Shell {
         }
     }
 
-    /// The open page's item while the keyboard's pick waits to come into view. The list's
-    /// [`Scroll::reveal`] pans to it once both laid out, so the wait ends on the frame they have;
-    /// before that, each frame asks for the next.
+    /// The open page's item while the keyboard's pick waits to come into view. [`Scroll::reveal`]
+    /// pans to it once both laid out; until then each frame asks for the next.
     fn reveal_target(&mut self, ui: &mut Ui) -> Option<WidgetId> {
         if !self.reveal {
             return None;
@@ -866,9 +857,8 @@ mod tests {
         }
     }
 
-    /// A query finds a page by its label or its blurb, ASCII case ignored and other letters as
-    /// they are: "WINDOW" finds App & windows by its label, "MESH" Shapes by "meshes" in its blurb;
-    /// "béz" finds Strokes' "béziers"; the empty query finds every page.
+    /// A query finds a page by its label or blurb, ASCII case ignored: "WINDOW" finds App &
+    /// windows, "MESH" Shapes by "meshes", "béz" Strokes' "béziers"; the empty query finds all.
     #[test]
     fn a_query_finds_pages_by_label_or_blurb() {
         let found = |query: &str| -> Vec<&str> {

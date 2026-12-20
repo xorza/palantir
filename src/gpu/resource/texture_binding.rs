@@ -6,35 +6,41 @@ use std::array;
 use crate::effect::MAX_IMAGE_SLOTS;
 use crate::gpu::device::gpu::Gpu;
 
-/// How a shader reads a texture: through a filtering sampler, or texel by texel, which a format
-/// that no filter reads needs.
+/// How a shader reads a texture: through a filtering sampler, or texel by texel for a format no
+/// filter reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Filtering {
     Filtered,
     Loaded,
 }
 
-/// The layout every sampled texture binds through, with its sampler: registered images, `GpuView` targets, and the backbuffer when drawn onto a no-copy target; and the layouts of the frame group, an effect's images and a backdrop's composite.
+/// The layout every sampled texture binds through, with its sampler: registered images, `GpuView`
+/// targets, the backbuffer drawn onto a no-copy target, and the layouts of the frame group, an
+/// effect's images and a backdrop's composite.
 ///
-/// Built once per device, by the host as it opens the backend, which hands a copy to the image store. `Clone` shares `wgpu`'s ref-counted handles, so every pipeline composes over the same layout and a group built for one binds in any.
+/// Built once per device by the host as it opens the backend, which hands a copy to the image
+/// store. `Clone` shares `wgpu`'s ref-counted handles, so every pipeline composes over one layout
+/// and a group built for one binds in any.
 #[derive(Clone, Debug)]
 pub(crate) struct TextureBinding {
     layout: wgpu::BindGroupLayout,
     /// An effect's image group for each count of slots from 1: the sampler at binding 0, then each
-    /// image at the binding after, as `effect/contract.rs` declares them. One group for all of a
-    /// draw's images, as a material's textures share one (Toji, "WebGPU Bind Group best
-    /// practices"), so a draw binds them at once and an effect needs two groups of the four the
-    /// baseline grants. Refused: a group per image, which needs five.
+    /// image, as `effect/contract.rs` declares. One group for all of a draw's images, as a
+    /// material's textures share one (Toji, "WebGPU Bind Group best practices"), leaves an effect
+    /// two of the four groups the baseline grants. Refused: a group per image, which needs five.
     images: [wgpu::BindGroupLayout; MAX_IMAGE_SLOTS as usize],
-    /// The group a backdrop's composite reads its result through, a material's and an app's
-    /// backdrop effect's alike: the texture its result lies in, a sampler, the slot table and the
-    /// spectrum a lens spreads.
+    /// The group a backdrop's composite reads its result through, for a material's and an app's
+    /// backdrop effect alike: the result texture, a sampler, the slot table and the lens spectrum.
     backdrops: wgpu::BindGroupLayout,
     /// The frame group every color pipeline reads at
     /// [`FRAME_GROUP`](crate::primitives::wgsl::FRAME_GROUP): the gradient rows, its sampler and
     /// the frame's rounded clips (`primitives/wgsl/frame.wgsl`).
     frame: wgpu::BindGroupLayout,
-    /// Linear within a mip, nearest between, clamped on all axes. Safe because no user passes a coordinate outside `0..1`: the gradient shader applies [`Spread`](crate::primitives::paint::brush::gradient::Spread) to `t` first and the image shader `fract`s uv under `FLAG_TILED`. Nearest image filtering is a shader-side snap, so all filters ride this sampler.
+    /// Linear within a mip, nearest between, clamped on all axes. Safe because no user passes a
+    /// coordinate outside `0..1`: the gradient shader applies
+    /// [`Spread`](crate::primitives::paint::brush::gradient::Spread) to `t` first and the image
+    /// shader `fract`s uv under `FLAG_TILED`. Nearest image filtering is a shader-side snap, so all
+    /// filters ride this sampler.
     sampler: wgpu::Sampler,
 }
 
@@ -103,7 +109,6 @@ impl TextureBinding {
         &self.frame
     }
 
-    /// The frame group over the gradient rows' view `rows` and the rounded clips in `clips`.
     pub(crate) fn frame_group(
         &self,
         gpu: &Gpu,
@@ -130,14 +135,11 @@ impl TextureBinding {
         })
     }
 
-    /// The layout of the group a backdrop's composite reads its result through.
     pub(crate) const fn backdrop_layout(&self) -> &wgpu::BindGroupLayout {
         &self.backdrops
     }
 
-    /// The group a backdrop's composite reads `result` through, the texture its result lies in,
-    /// with this sampler, the slot table `slots` and the spectrum a lens spreads, as
-    /// `effect/backdrop.wgsl` declares them.
+    /// The group a backdrop's composite reads `result` through, as `effect/backdrop.wgsl` declares.
     pub(crate) fn backdrop_group(
         &self,
         gpu: &Gpu,
@@ -169,18 +171,15 @@ impl TextureBinding {
         })
     }
 
-    /// The layout of one sampled texture's group.
     pub(crate) const fn texture_layout(&self) -> &wgpu::BindGroupLayout {
         &self.layout
     }
 
-    /// The backend's one sampler, which a group of a layout of its own binds too: the backdrop
-    /// blur's.
+    /// The backend's one sampler, which the backdrop blur's own layout binds too.
     pub(crate) const fn sampler(&self) -> &wgpu::Sampler {
         &self.sampler
     }
 
-    /// The layout of an effect's image group of `slots` images, from 1.
     pub(crate) fn images_layout(&self, slots: u8) -> &wgpu::BindGroupLayout {
         assert!(
             (1..=MAX_IMAGE_SLOTS).contains(&slots),
@@ -189,8 +188,6 @@ impl TextureBinding {
         &self.images[usize::from(slots) - 1]
     }
 
-    /// The group binding `views`, an effect draw's images in slot order, through its layout and
-    /// this sampler.
     pub(crate) fn images_group(&self, gpu: &Gpu, views: &[&wgpu::TextureView]) -> wgpu::BindGroup {
         let layout = self.images_layout(u8::try_from(views.len()).expect("at most 4 images"));
         let entries: Vec<wgpu::BindGroupEntry<'_>> = [wgpu::BindGroupEntry {
@@ -214,7 +211,6 @@ impl TextureBinding {
         })
     }
 
-    /// The group binding `view` through the texture layout and this sampler.
     pub(crate) fn texture_group(
         &self,
         gpu: &Gpu,
@@ -238,8 +234,6 @@ impl TextureBinding {
     }
 }
 
-/// One fragment-visible read-only storage buffer entry, as the slot tables and the clip pool
-/// declare them.
 pub(crate) const fn storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
@@ -253,9 +247,7 @@ pub(crate) const fn storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     }
 }
 
-/// One fragment-visible 2D float texture entry, the only texture shape any shader declares,
-/// read through a sampler or loaded texel by texel as `filtering` says, so every layout
-/// spells it alike.
+/// One fragment-visible 2D float texture entry, the only texture shape any shader declares.
 pub(crate) const fn texture_entry(
     binding: u32,
     filtering: Filtering,
@@ -274,7 +266,6 @@ pub(crate) const fn texture_entry(
     }
 }
 
-/// A fragment-visible filtering sampler entry, beside a [`texture_entry`].
 pub(crate) const fn sampler_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,

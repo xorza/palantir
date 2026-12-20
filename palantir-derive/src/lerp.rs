@@ -65,8 +65,8 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             Some(quote! {
                 impl #impl_generics #name #ty_generics #where_clause {
                     /// [`Lerp::lerp_into`](::palantir::widget::Lerp::lerp_into) of ends the
-                    /// `before_lerp` hook already ran on, as a caller that blends one pair at many
-                    /// phases runs it once; the exact ends are the caller's.
+                    /// `before_lerp` hook already ran on, for a caller that blends one pair at many
+                    /// phases; the exact ends are the caller's.
                     #[inline]
                     pub(crate) fn lerp_ends_into(a: &Self, b: &Self, t: f32, out: &mut Self) {
                         #(#blend_into)*
@@ -121,7 +121,6 @@ mod tests {
     use crate::lerp;
     use syn::parse_quote;
 
-    /// `Lerp` refuses what `Animatable` refuses, naming itself.
     #[test]
     fn lerp_names_itself_when_it_refuses() {
         let error = lerp::expand(&parse_quote! { enum E { A } }).expect_err("an enum");

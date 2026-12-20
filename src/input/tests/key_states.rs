@@ -9,7 +9,6 @@ use crate::primitives::input::shortcut::Shortcut;
 use crate::ui::Ui;
 use glam::UVec2;
 
-/// What a frame reads of `key`: pressed, held, released.
 fn states(h: &mut Harness, key: Key) -> [bool; 3] {
     h.frame_value(|ui: &mut Ui| [ui.key_pressed(key), ui.key_held(key), ui.key_released(key)])
 }
@@ -116,7 +115,6 @@ fn a_letter_reads_whatever_shift_does_to_it() {
     assert_eq!(states(&mut h, w), [false, false, true]);
 }
 
-/// The surface losing the keyboard ends every hold, with its release edge.
 #[test]
 fn focus_loss_releases_every_held_key() {
     let mut h = Harness::mono(UVec2::new(64, 48));

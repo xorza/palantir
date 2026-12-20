@@ -16,8 +16,8 @@ use crate::gpu::texel::TargetSpec;
 use glam::UVec2;
 
 /// The texture format of `format`'s pages: color pages are linear, the raster shader decoding
-/// their sRGB, so a move copies their bytes exactly on every backend
-/// (`src/gpu/AGENTS.md`, Atlases).
+/// their sRGB, so a move copies their bytes exactly on every backend (`src/gpu/AGENTS.md`,
+/// Atlases).
 pub(crate) const fn texture_format(format: AtlasFormat) -> wgpu::TextureFormat {
     match format {
         AtlasFormat::R8 => wgpu::TextureFormat::R8Unorm,
@@ -26,14 +26,13 @@ pub(crate) const fn texture_format(format: AtlasFormat) -> wgpu::TextureFormat {
     }
 }
 
-/// What every page and scratch texture takes: a draw reads it, a raster writes into it, a bake,
-/// a blur or a move renders into it, and a grow or a move copies out of it.
+/// What every page and scratch texture takes: draws, raster, bake, blur and move passes render
+/// into or read it, and a grow or a move copies out of it.
 const USAGE: wgpu::TextureUsages = wgpu::TextureUsages::TEXTURE_BINDING
     .union(wgpu::TextureUsages::RENDER_ATTACHMENT)
     .union(wgpu::TextureUsages::COPY_SRC)
     .union(wgpu::TextureUsages::COPY_DST);
 
-/// A texture and the view that binds it.
 #[derive(Debug)]
 struct Bound {
     texture: wgpu::Texture,
@@ -60,7 +59,7 @@ impl Bound {
     }
 }
 
-/// A page's texture and the opening of its slot it was made for ([`Page::epoch`]).
+/// A page's texture and the slot opening it was made for ([`Page::epoch`]).
 ///
 /// [`Page::epoch`]: crate::gpu::atlas::page_list::page::Page::epoch
 #[derive(Debug)]
@@ -73,12 +72,10 @@ struct PageTexture {
 struct ListTextures {
     format: AtlasFormat,
     pages: [Option<PageTexture>; MAX_PAGES],
-    /// By scratch slot.
     scratch: Vec<Option<Bound>>,
-    /// A 1 × 1 texture of the format, which a view slot of a closed page or an empty scratch
-    /// binding binds.
+    /// A 1 × 1 texture of the format, bound for a closed page or an empty scratch slot.
     absent: Bound,
-    /// Moves whenever a page's or a scratch texture's view changes, so a consumer makes its group
+    /// Moves whenever a page's or scratch texture's view changes, so a consumer makes its group
     /// again.
     generation: u64,
 }
@@ -94,13 +91,13 @@ impl ListTextures {
         }
     }
 
-    /// Make the textures follow `list`, recording on `encoder`: a page opened makes its texture, a
+    /// Makes the textures follow `list`, recording on `encoder`: a page opened makes its texture, a
     /// page grown in its slot makes a larger one and copies the old texels into its top-left; then
-    /// `mover` moves each of the list's moves from the page it left to its new one, in the order
-    /// they were made, as a later one may land where an item moved and then evicted lay; then a
-    /// page closed drops its texture, and a scratch slot makes or drops its texture as its size
-    /// comes and goes. A move's source is the texture of the page opening it left, whether its
-    /// slot still holds that opening or closed it, or took another, this commit.
+    /// `mover` moves each of the list's moves, in the order they were made, as a later one may land
+    /// where an item moved and then evicted lay; then a closed page drops its texture, and a
+    /// scratch slot makes or drops its texture as its size comes and goes. A move's source is the
+    /// texture of the page opening it left, whether its slot still holds that opening, closed it,
+    /// or took another, this commit.
     fn commit(
         &mut self,
         gpu: &Gpu,
@@ -174,7 +171,7 @@ impl ListTextures {
             }
             Mover::Draw(draw) => {
                 // One page drains at a time and no drain is planned over waiting moves, so a
-                // commit's moves leave one page: a run a destination page, in the moves' order.
+                // commit's moves leave one page: a run per destination page, in the moves' order.
                 debug_assert!(
                     moves.iter().all(|m| m.from_epoch == moves[0].from_epoch),
                     "a commit's moves leave one page"
@@ -221,10 +218,10 @@ impl ListTextures {
     }
 }
 
-/// How a device moves a drain's items between pages: by copy commands where a pass moves its
-/// whole target, as a draw onto a page would load and store all of it, and by one draw a
-/// destination page elsewhere, WebRender's two routes (`src/gpu/AGENTS.md`, Atlases), the
-/// budget's [`MoveBudget::of`](crate::gpu::atlas::page_list::move_budget::MoveBudget::of) beside it.
+/// How a device moves a drain's items between pages: by copy commands where a pass moves its whole
+/// target, as a draw onto a page would load and store all of it, and by one draw per destination
+/// page elsewhere, WebRender's two routes (`src/gpu/AGENTS.md`, Atlases); see
+/// [`MoveBudget::of`](crate::gpu::atlas::page_list::move_budget::MoveBudget::of).
 #[derive(Debug)]
 enum Mover {
     Copy,
@@ -233,7 +230,6 @@ enum Mover {
 }
 
 impl Mover {
-    /// The mover of a device whose passes move `traffic`.
     fn of(gpu: &Gpu, traffic: PassTraffic) -> Self {
         match traffic {
             PassTraffic::WholeTarget => Self::Copy,
@@ -243,8 +239,7 @@ impl Mover {
 }
 
 /// The textures behind every list of an [`AtlasPool`], made again by its constructor on a new
-/// device and filled again by the tenants, as every device object is
-/// (`src/gpu/AGENTS.md`, Device loss).
+/// device and filled again by the tenants (`src/gpu/AGENTS.md`, Device loss).
 #[derive(Debug)]
 pub(crate) struct AtlasTextures {
     lists: PerFormat<ListTextures>,
@@ -252,12 +247,10 @@ pub(crate) struct AtlasTextures {
 }
 
 impl AtlasTextures {
-    /// The textures of a device, which moves items as its passes move their targets.
     pub(crate) fn new(gpu: &Gpu) -> Self {
         Self::with_traffic(gpu, gpu.pass_traffic())
     }
 
-    /// The textures of a device, moving items as passes that move `traffic` call for.
     fn with_traffic(gpu: &Gpu, traffic: PassTraffic) -> Self {
         Self {
             lists: PerFormat::from_fn(|format| ListTextures::new(gpu, format)),
@@ -265,9 +258,8 @@ impl AtlasTextures {
         }
     }
 
-    /// Make every texture follow `pool`, a grow's and the drains' copies recorded on `ctx`'s
-    /// encoder, the moves taken from `pool`: ahead of every upload, bake and draw that writes or
-    /// reads them.
+    /// Makes every texture follow `pool`, recording a grow's and the drains' copies on `ctx`'s
+    /// encoder, ahead of every upload, bake and draw that writes or reads them.
     pub(crate) fn commit(&mut self, ctx: &mut GpuCtx<'_>, pool: &mut AtlasPool) {
         if let Mover::Draw(draw) = &mut self.mover {
             draw.stage(ctx, pool);
@@ -278,7 +270,6 @@ impl AtlasTextures {
         pool.forget_moves();
     }
 
-    /// The views of `format`'s pages by page index, a closed page's the 1 × 1 stand-in.
     pub(crate) fn views(&self, format: AtlasFormat) -> [&wgpu::TextureView; MAX_PAGES] {
         let list = &self.lists[format];
         std::array::from_fn(|idx| {
@@ -288,38 +279,35 @@ impl AtlasTextures {
         })
     }
 
-    /// Moves whenever a view of `format`'s pages or scratch textures changes: a consumer that binds
-    /// them makes its group again when it differs from the one it made the group at.
+    /// Moves whenever a view of `format`'s pages or scratch textures changes, so a consumer that
+    /// binds them makes its group again.
     pub(crate) fn generation(&self, format: AtlasFormat) -> u64 {
         self.lists[format].generation
     }
 
-    /// The view of `format`'s page `idx`, `None` where none is open.
     pub(crate) fn page_view(&self, format: AtlasFormat, idx: usize) -> Option<&wgpu::TextureView> {
         self.lists[format].pages[idx]
             .as_ref()
             .map(|page| &page.bound.view)
     }
 
-    /// The texture of `format`'s page `idx`, `None` where none is open.
     pub(crate) fn page_texture(&self, format: AtlasFormat, idx: usize) -> Option<&wgpu::Texture> {
         self.lists[format].pages[idx]
             .as_ref()
             .map(|page| &page.bound.texture)
     }
 
-    /// The 1 × 1 view of `format` a binding with no texture of its own binds.
+    /// The 1 × 1 view of `format` for a binding with no texture of its own.
     pub(crate) fn absent_view(&self, format: AtlasFormat) -> &wgpu::TextureView {
         &self.lists[format].absent.view
     }
 
-    /// The view of the texture `id` holds, as committed, `None` where its slot holds none: the GPU
+    /// The view of the texture `id` holds, as committed, `None` where its slot holds none; the GPU
     /// half keeps no generation, so a caller holds `id` live.
     pub(crate) fn scratch_view(&self, id: ScratchId) -> Option<&wgpu::TextureView> {
         self.scratch_bound(id).map(|bound| &bound.view)
     }
 
-    /// The texture `id` holds, as [`Self::scratch_view`] finds it.
     pub(crate) fn scratch_texture(&self, id: ScratchId) -> Option<&wgpu::Texture> {
         self.scratch_bound(id).map(|bound| &bound.texture)
     }
@@ -352,8 +340,8 @@ pub(crate) mod internals {
             self.lists[format].bytes()
         }
 
-        /// `format`'s textures, named `name`, against the texels its pages' items and its held
-        /// scratch textures fill in `pool`.
+        /// `format`'s textures, named `name`, against the texels its items and held scratch
+        /// textures fill in `pool`.
         pub(crate) fn memory(
             &self,
             pool: &AtlasPool,

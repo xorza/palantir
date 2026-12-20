@@ -46,7 +46,6 @@ use crate::widgets::text::Text;
 use criterion::Criterion;
 use glam::{UVec2, Vec2};
 
-/// Cards a row and rows of cards.
 const COLS: usize = 8;
 const ROWS: usize = 6;
 const CARDS: usize = COLS * ROWS;
@@ -59,14 +58,12 @@ const RADIUS: f32 = 16.0;
 const NEST_STEP: f32 = 2.0;
 const LIST_ROWS: usize = 4;
 const LABELS: [&str; LIST_ROWS] = ["Exposure", "Contrast", "Highlights", "Shadows"];
-/// The thumbnail's texels a side.
 const THUMB: u32 = 16;
 /// Where the counter of the `partial` frames sits, below every card, so its damage holds no clip.
 const COUNTER_AT: Vec2 = Vec2::new(8.0, 696.0);
 /// Frames each case runs before it checks its paint and starts timing.
 const SETTLE_FRAMES: u32 = 4;
 
-/// How the cards clip and where their rows lie.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ClipArm {
     Rect,
@@ -102,7 +99,6 @@ impl ClipArm {
         }
     }
 
-    /// Rounded clips a card nests.
     const fn depth(self) -> usize {
         match self {
             Self::Rect => 0,
@@ -119,7 +115,6 @@ impl ClipArm {
     }
 }
 
-/// What a frame changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FrameArm {
     Scrolling,
@@ -180,7 +175,6 @@ impl ClipScene {
         }
     }
 
-    /// Move the scene by a step or count a frame, as `frame` says.
     fn advance(&mut self, frame: FrameArm) {
         match frame {
             FrameArm::Scrolling => {
@@ -345,7 +339,6 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
     clip_pass_batch(c, backends);
 }
 
-/// `atomic/clip_pass/gpu/<arm>`: see the module doc.
 fn clip_pass(c: &mut Criterion, backends: &Backends) {
     let Some(backend) = backends.gpu() else {
         return;
@@ -370,7 +363,6 @@ fn clip_pass(c: &mut Criterion, backends: &Backends) {
     group.finish();
 }
 
-/// `atomic/clip_pass_batch/gpu/<kind>/<arm>`: see the module doc.
 fn clip_pass_batch(c: &mut Criterion, backends: &Backends) {
     let Some(backend) = backends.batch_timed_gpu() else {
         return;
@@ -404,7 +396,6 @@ fn clip_pass_batch(c: &mut Criterion, backends: &Backends) {
     group.finish();
 }
 
-/// `integration/clip_frame/<backend>/<arm>/<frame>`: see the module doc.
 pub(crate) fn integration(c: &mut Criterion, backends: &Backends) {
     let mut group = Kind::Integration.group(c, "clip_frame", Scale::Frame);
     for backend in backends.all() {

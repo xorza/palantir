@@ -11,8 +11,7 @@ use crate::shape::geometry::bezier_geometry::BezierGeometry;
 use crate::shape::geometry::point_placement::PointPlacement;
 use std::hash::{Hash, Hasher as _};
 
-/// The path a stroke traces, owner-relative; the stroke that paints it rides beside it in the
-/// record. All three draw on the one curve pipeline.
+/// The path a stroke traces, owner-relative. All three draw on the one curve pipeline.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum StrokeGeometry {
     Bezier(BezierGeometry),
@@ -46,7 +45,6 @@ pub(crate) enum PolylineColorSpan {
 }
 
 impl StrokeGeometry {
-    /// Feed the geometry into a record's hash.
     pub(crate) fn hash_into(self, h: &mut Hasher) {
         match self {
             Self::Bezier(geometry) => {

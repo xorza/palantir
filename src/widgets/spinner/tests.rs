@@ -149,9 +149,8 @@ fn arc_and_spin_follow_the_spinner_theme() {
     assert_ne!(width, width_b);
 }
 
-/// A spinner of no sweep, or of no radius under a stroke as wide as it, draws no arc: the dot its
-/// cap would paint takes the comet's transparent tail, so the spinner records no shape and runs no
-/// turn, and its frame schedules no other.
+/// A spinner of no sweep, or of no radius under a stroke as wide as it, draws no arc, as the dot
+/// its cap would paint is the comet's transparent tail: it records no shape and schedules no turn.
 #[test]
 fn a_spinner_of_no_length_draws_nothing() {
     let stock = Theme::stock(ColorScheme::Dark).spinner;

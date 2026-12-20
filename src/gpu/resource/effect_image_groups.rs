@@ -39,12 +39,12 @@ impl EffectImages {
     }
 }
 
-/// The most groups kept past the sets one frame draws, each for a set of images some frame drew:
-/// a new set past it takes the place of the set drawn longest ago, unless the frame draws every
-/// set kept, as a page of 300 thumbnails each under an effect does, and then the cache holds them
-/// all, as a set left out would paint nothing. A cache past its bound sheds two sets for each new
-/// one, so it returns to the bound once a frame draws fewer, as `src/gpu/AGENTS.md`'s "Scratch
-/// decays" asks of a cache.
+/// The most groups kept past the sets one frame draws, each for a set of images some frame drew: a
+/// new set past it takes the place of the set drawn longest ago, unless the frame draws every set
+/// kept, as a page of 300 thumbnails each under an effect does, and then the cache holds them all,
+/// as a set left out would paint nothing. A cache past its bound sheds two sets for each new one,
+/// so it returns to the bound once a frame draws fewer, as `src/gpu/AGENTS.md`'s "Scratch decays"
+/// asks of a cache.
 pub(crate) const MAX_GROUPS: usize = 256;
 
 /// The group for each set of images effect draws bind, made the first frame a set draws and kept

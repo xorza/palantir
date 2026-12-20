@@ -87,8 +87,8 @@ fn radii(ui: &mut Ui, k: Kit) {
     }
 }
 
-/// Builds a cell's geometry into a retained row once: a fresh `Mesh` per frame allocates and re-hashes (it
-/// memoizes its content hash), even at three vertices.
+/// Builds a cell's geometry into a retained row once: a fresh `Mesh` per frame allocates and
+/// re-hashes, even at three vertices.
 fn retained_mesh(ui: &mut Ui, key: &'static str, build: impl FnOnce(&mut Mesh)) {
     let id = WidgetId::from_hash(("showcase::shapes::mesh", key));
     ui.with_state_or_insert_with(
@@ -150,7 +150,6 @@ fn gradient_quad(ui: &mut Ui, k: Kit) {
     });
 }
 
-/// The live triangle's knobs.
 #[derive(Debug)]
 struct LiveTriangle {
     radius: f32,
@@ -166,7 +165,6 @@ impl Default for LiveTriangle {
     }
 }
 
-/// One triangle, its corner radius and its border's width from the knobs, all from one SDF.
 fn live(ui: &mut Ui, k: Kit) {
     Section::new("Live triangle")
         .apis(&[api!(Shape::triangle)])

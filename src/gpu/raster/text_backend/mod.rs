@@ -1,15 +1,14 @@
 //! Glyph atlas and text render pipeline.
 //!
-//! - Linear premultiplied end to end: the shader writes `vec4(rgb*a, a)`
-//!   with `PREMULTIPLIED_ALPHA_BLENDING`; no sRGB round-trip.
+//! - Linear premultiplied end to end: the shader writes `vec4(rgb*a, a)` with
+//!   `PREMULTIPLIED_ALPHA_BLENDING`; no sRGB round-trip.
 //! - An unturned run's quads clip to its bounds on the CPU ([`RasterPass::clip_since`]) after a
 //!   y-range pre-cull, where an edge cuts it or a rounded clip reaches it; a turned run takes its
 //!   batch's scissor.
 //! - Glyphs live in the atlas pool beside the icons (`gpu::atlas`), drawn through the one atlas
 //!   group over its mask and color pages; a grow keeps every rectangle, so no re-rasterization.
-//! - Glyph uploads are staged and flushed after the pool's commit, because
-//!   `queue.write_texture` runs before encoder commands and a grow's copy could
-//!   clobber it.
+//! - Glyph uploads are staged and flushed after the pool's commit, because `queue.write_texture`
+//!   runs before encoder commands and a grow's copy could clobber it.
 //! - The shader reads texels by index, so a grow changes only the bind group.
 
 #[cfg(feature = "internals")]
@@ -71,15 +70,13 @@ impl TextBackend {
         &self.shaper
     }
 
-    /// Drop the keys of the glyphs the pool evicted since the last drain: at the end of each submit,
-    /// and after a purge.
+    /// Drop the keys of the glyphs the pool evicted since the last drain.
     pub(crate) fn drop_evicted(&mut self, pool: &mut AtlasPool) {
         self.pass.atlas.drop_evicted(pool);
     }
 
-    /// Frame teardown for every submit, even one with no text batch, after its drain: the encoded
-    /// runs age on the shaper's clock, which their shaped buffers age on, and the glyph entries that
-    /// draw nothing on `pool`'s display frames, which the atlas ages on.
+    /// Frame teardown for every submit, even one with no text batch, after its drain: encoded runs
+    /// age on the shaper's clock, and non-drawing glyph entries on `pool`'s display frames.
     pub(crate) fn end_frame(&mut self, pool: &AtlasPool) {
         self.pass.end_frame(pool.frame());
         self.encoder.end_frame(self.shaper.frame());
@@ -95,7 +92,6 @@ impl TextBackend {
         self.pass.flush(ctx, textures);
     }
 
-    /// Draw the quads `batch_idx` prepared.
     pub(crate) fn render_batch<'a>(
         &'a self,
         rec: &mut PassRecorder<'a>,
@@ -122,10 +118,9 @@ pub(crate) mod internals {
             self.pass.atlas.counters.counts()
         }
 
-        /// One frame boundary as a window's submit and its next record pass drive it, for
-        /// harnesses with no `Ui`: the drain and this side's sweep at the clock the frame prepared
-        /// at, then the shared text clock ticks for the next frame, as the record pass ticks it in
-        /// production.
+        /// One frame boundary as a window's submit and its next record pass drive it, for harnesses
+        /// with no `Ui`: the drain and this side's sweep at the clock the frame prepared at, then
+        /// the shared text clock ticks.
         pub(crate) fn tick_frame(&mut self, pool: &mut AtlasPool) {
             self.drop_evicted(pool);
             self.end_frame(pool);

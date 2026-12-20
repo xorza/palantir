@@ -1,5 +1,4 @@
-//! [`CaptureParams`]: what a backdrop effect's capture is planned from, a material's and an
-//! `EffectPaint`'s alike.
+//! [`CaptureParams`]: what a backdrop effect's capture is planned from.
 
 use std::hash;
 
@@ -9,8 +8,8 @@ use crate::primitives::packed::half_simd::F16x4;
 use crate::primitives::paint::material::backdrop_reach::BackdropReach;
 use crate::primitives::paint::material::lens_optics::LensOptics;
 
-/// What the cascade plans a backdrop effect's capture from, in logical px, a material's and an
-/// `EffectPaint`'s alike: the σ of its blur and how far past its shape its composite reads.
+/// What the cascade plans a backdrop effect's capture from, in logical px, for a material and an
+/// `EffectPaint` alike: the σ of its blur and how far past its shape its composite reads.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct CaptureParams {
     pub(crate) sigma: f32,
@@ -30,9 +29,6 @@ pub(crate) enum CaptureReach {
 }
 
 impl CaptureReach {
-    /// What `reach`, an effect source's, plans a capture from: a lens coerced into its domain and
-    /// packed to its lanes.
-    ///
     /// # Panics
     ///
     /// Panics unless a fixed reach is a [length](crate::widget::domain::is_length): the source's
@@ -120,7 +116,7 @@ mod tests {
 
     /// A source's reach plans the capture as it gives it: a fixed one as is, a lens packed to its
     /// four lanes, `(bezel, thickness, refractive index, dispersion)`; a fixed reach that is no
-    /// length is the source's logic error and panics, whichever paint asks.
+    /// length panics, whichever paint asks.
     #[test]
     fn a_sources_reach_plans_the_capture() {
         assert_eq!(

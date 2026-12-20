@@ -57,7 +57,8 @@ fn the_pointer_maps_onto_the_axes() {
     }
 }
 
-/// Dragging past a corner clamps to it: the only way a pointer reaches an axis end (the gamut edge is `s = 1`).
+/// Dragging past a corner clamps to it: the only way a pointer reaches an axis end (the gamut
+/// edge is `s = 1`).
 #[test]
 fn a_drag_past_the_edge_clamps_to_it() {
     let id = WidgetId::from_hash("field-clamp");
@@ -301,9 +302,10 @@ fn worst_errors(model: ColorModel, hue: f32) -> [SampleError; 3] {
     worst
 }
 
-/// The default holds the field within nine 8-bit steps of the exact color, one texel per pixel is exact,
-/// and a coarse one is worse. The worst pixel is on the top edge, `v = 1`, where the gamut-boundary ramp is
-/// steepest; see [`ColorField::texel_size`](crate::ColorField::texel_size) for the table.
+/// The default holds the field within nine 8-bit steps of the exact color, one texel per pixel is
+/// exact, and a coarse one is worse. The worst pixel is on the top edge, `v = 1`, where the
+/// gamut-boundary ramp is steepest; see [`ColorField::texel_size`](crate::ColorField::texel_size)
+/// for the table.
 #[test]
 fn texel_size_four_tracks_the_exact_color() {
     let sweeps = ColorModel::ALL.map(|model| {
@@ -342,7 +344,7 @@ fn texel_size_four_tracks_the_exact_color() {
     }
 }
 
-/// The field's surface (texture and image) lives on its own id, so it leaves with the field.
+/// The field's surface lives on its own id, so it leaves with the field.
 #[test]
 fn the_surface_leaves_with_the_field() {
     use crate::primitives::paint::color::color_model::ColorModel;

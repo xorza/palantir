@@ -10,8 +10,8 @@ use crate::primitives::paint::lut_row::LutRow;
 /// and a curve's stroke only in [`Self::curve`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct GpuFill {
-    /// Linear-RGB, straight alpha. A solid's color, or the multiplier on the color sampled at [`Self::lut_row`];
-    /// either way the paint is invisible exactly when this alpha is zero.
+    /// Linear-RGB, straight alpha. A solid's color, or the multiplier on the color sampled at
+    /// [`Self::lut_row`]; either way the paint is invisible exactly when this alpha is zero.
     pub(crate) color: RgbaF16,
     /// Low byte is the kind tag; bits 8..16 carry `Spread` for gradients.
     pub(crate) kind: FillKind,
@@ -37,7 +37,7 @@ impl GpuFill {
         }
     }
 
-    /// This fill with its opacity scaled by `by`; the color lane's alpha is the paint's alpha for every kind.
+    /// This fill with its opacity scaled by `by`.
     #[inline]
     pub(crate) fn faded(self, by: f32) -> Self {
         Self {
@@ -46,7 +46,8 @@ impl GpuFill {
         }
     }
 
-    /// Whether this fill paints nothing: its alpha is zero (all-transparent ramps are caught before lowering).
+    /// Whether this fill paints nothing: its alpha is zero (all-transparent ramps are caught
+    /// before lowering).
     #[inline]
     pub(crate) const fn is_noop(self) -> bool {
         self.color.is_noop()

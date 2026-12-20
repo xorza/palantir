@@ -6,12 +6,11 @@ use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::renderer::render_buffer::rounded_clip::RoundedClip;
 
-/// The group every color pipeline reads at
-/// [`FRAME_GROUP`](crate::primitives::wgsl::FRAME_GROUP), which the main pass binds once: the
-/// gradient rows and the frame's rounded clips, the pool each draw's
-/// [`ClipChain`](crate::renderer::render_buffer::clip_chain::ClipChain) names a run of. Owned by
-/// the backend beside the instance buffers, as every window's submit uploads its own before its
-/// passes.
+/// The group every color pipeline reads at [`FRAME_GROUP`](crate::primitives::wgsl::FRAME_GROUP),
+/// which the main pass binds once: the gradient rows and the frame's rounded clips, the pool each
+/// draw's [`ClipChain`](crate::renderer::render_buffer::clip_chain::ClipChain) names a run of.
+/// Owned by the backend beside the instance buffers, as every window's submit uploads its own
+/// before its passes.
 #[derive(Debug)]
 pub(crate) struct FrameGroup {
     binding: TextureBinding,
@@ -78,7 +77,6 @@ impl FrameGroup {
         }
     }
 
-    /// The group the main pass binds.
     pub(crate) const fn group(&self) -> &wgpu::BindGroup {
         &self.group
     }

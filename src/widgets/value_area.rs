@@ -25,7 +25,7 @@ use std::rc::Rc;
 #[derive(Debug)]
 pub(crate) struct ValueArea<'a> {
     pub(crate) widget: Widget,
-    /// The edge of one texture texel in physical pixels.
+    /// Texel edge in physical pixels.
     pub(crate) texel_size: u32,
     pub(crate) style: Option<&'a ColorPickerTheme>,
 }
@@ -38,16 +38,13 @@ pub(crate) trait AreaValue {
     /// The value the area writes, compared exactly; a release that leaves it where the press
     /// found it commits nothing.
     type Value: Copy + PartialEq + 'static;
-    /// The size the theme gives the area.
     fn themed(theme: &ColorPickerTheme) -> Size;
     /// Writes the value under a press at `at`, a fraction of the area from its top left, and
     /// reports whether it moved.
     fn press(&mut self, at: Vec2) -> bool;
     /// Moves the value by this frame's keys, read through `widget`, and reports whether it moved.
     fn travel(&mut self, widget: &mut Widget, ui: &mut Ui) -> bool;
-    /// The value now.
     fn value(&self) -> Self::Value;
-    /// What the texture shows now.
     fn surface(&self) -> Self::Surface;
     /// Fills the texture for `surface`, sRGB-encoded.
     fn fill(surface: Self::Surface, image: &mut Image);
@@ -175,8 +172,7 @@ mod tests {
         assert_eq!(shapes(&h), enabled + 1, "{label}: the veil");
     }
 
-    /// Both values the color picker's areas write keep the area's protocol: the field's
-    /// saturation and the alpha bar's alpha, each from 0.5.
+    /// Both values the color picker's areas write keep the area's protocol, each from 0.5.
     #[test]
     fn a_key_commits_at_once_and_a_disabled_area_takes_no_press() {
         let mut coords = ColorCoords::default();

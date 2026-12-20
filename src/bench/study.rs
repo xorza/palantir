@@ -19,7 +19,6 @@ pub(super) enum Study {
 impl Study {
     pub(super) const ALL: [Self; 2] = [Self::DamageSweep, Self::AtlasMemory];
 
-    /// The name that runs it, which its cargo alias passes.
     const fn name(self) -> &'static str {
         match self {
             Self::DamageSweep => "damage-sweep",
@@ -79,10 +78,9 @@ mod tests {
     }
 
     /// A study's name, first past `--bench` and any `--`, selects it and leaves the rest:
-    /// `cargo damage-sweep -- scene/pair/` arrives as `damage-sweep -- scene/pair/ --bench` and runs
-    /// the sweep over `scene/pair/ --bench`; `--bench` ahead of the name selects alike. A filter, a
-    /// criterion flag and `--bench` alone run the cases; no argument, as `cargo bench-once` passes,
-    /// runs everything.
+    /// `cargo damage-sweep -- scene/pair/` arrives as `damage-sweep -- scene/pair/ --bench` and
+    /// runs the sweep over `scene/pair/ --bench`. A filter, a criterion flag and `--bench` alone
+    /// run the cases; no argument runs everything.
     #[test]
     fn the_first_argument_names_the_run() {
         let owned = |args: &[&str]| args.iter().map(|&arg| arg.to_owned()).collect();

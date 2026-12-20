@@ -83,10 +83,8 @@ for sib in $SIBLINGS; do
     [ "$sib" != "$PIN_CPU" ] && note "keep cpu$sib idle — it shares a core with cpu$PIN_CPU"
 done
 
-# The `bench` profile keeps the line tables and symbols perf reads, so this
-# builds the binary `cargo bench` builds and neither rebuilds after the other.
-# Its JSON artifact names the binary by an absolute path, on a fresh build too
-# and under any build directory; cargo's human output does neither.
+# The `bench` profile keeps the line tables perf reads, so `cargo bench` and this share one
+# build. The JSON artifact names the binary by absolute path, which cargo's human output doesn't.
 echo "==> Building (features: internals${FEATURES:+,$FEATURES})"
 BUILD_LOG=$(mktemp)
 trap 'rm -f "$BUILD_LOG"' EXIT
@@ -123,9 +121,8 @@ rm -f "$OUT"*
 # case opens no device, so the capture holds no driver threads.
 BENCH_ARGS=(--bench --profile-time "$PROFILE_TIME" "$FILTER" "$@")
 
-# `run <pass> <perf command…>`. `setarch -R` fixes the address layout, so
-# alignment does not vary between runs. The bench writes to BENCH_LOG, whose
-# end a failed pass shows.
+# `setarch -R` fixes the address layout, so alignment does not vary between runs. A failed pass
+# shows the end of BENCH_LOG.
 run() {
     echo "==> $1" >>"$BENCH_LOG"
     shift
@@ -221,7 +218,6 @@ if ! skipped mem; then
     fi
 fi
 
-# `top <file> <title> <first line> <lines>`
 top() { [ -f "$1" ] && { echo; echo "==> $2"; sed -n "/$3/,\$p" "$1" | head -"$4"; }; }
 top "$OUT-report.txt" "Self time (callgraph pass)" '^# Samples' 28
 top "$OUT-stat.txt" "Counters" 'Performance counter stats' 9999

@@ -5,12 +5,12 @@ use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap, WidgetIdSet};
 use std::collections::hash_map::Entry;
 
-/// One live `GpuView` keyed by `WidgetId`: its stable `texture_id`, the app `paint` callback and the redraw `epoch`.
 #[derive(Debug)]
 pub(crate) struct GpuViewEntry {
     pub(crate) texture_id: TextureId,
     pub(crate) paint: GpuPaintRef,
-    /// The shape `epoch`; bumped only on a repaint request so a static view's hash is stable and the encoder culls it.
+    /// Bumped only on a repaint request, so a static view's hash is stable and the encoder culls
+    /// it.
     epoch: u64,
 }
 
@@ -23,16 +23,12 @@ impl GpuViewEntry {
     }
 }
 
-/// Whether a `GpuView`'s content changed this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ViewContent {
-    /// Stamp the frame as the epoch, so the view paints.
     Changed,
-    /// Hold the epoch the view last painted at, so the encoder culls it.
     Unchanged,
 }
 
-/// One `GpuView` as a frame records it.
 #[derive(Debug)]
 pub(crate) struct RecordedView {
     pub(crate) id: WidgetId,
@@ -40,30 +36,28 @@ pub(crate) struct RecordedView {
     pub(crate) content: ViewContent,
 }
 
-/// What a recorded view's shape carries: its target and the epoch it paints at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RecordedTarget {
     pub(crate) id: TextureId,
     pub(crate) epoch: u64,
 }
 
-/// Every `GpuView` the `Ui` has seen and not yet swept. A view's callback stays here: the shape, the
-/// paint payload and the frame's target draw carry only the view's target id, owner and epoch, and
-/// the backend looks the callback up by owner as it paints, as Flutter's `Texture` layer holds a
-/// `textureId` and the engine's `TextureRegistry` holds the producer. Refused: the callback carried
-/// as data, as egui's `PaintCallback` and iced's `shader::Primitive` do, which made `renderer` and
-/// `gpu` a cycle. Cost: one hash lookup per repainted `GpuView` per frame.
+/// Every `GpuView` the `Ui` has seen and not yet swept. The callback stays here; the shape and the
+/// frame's target draw carry only the target id, owner and epoch, and the backend looks the
+/// callback up by owner as it paints, as Flutter's `Texture` layer holds a `textureId` and the
+/// engine's `TextureRegistry` holds the producer. Refused: the callback carried as data, as egui's
+/// `PaintCallback` and iced's `shader::Primitive` do, which made `renderer` and `gpu` a cycle.
+/// Cost: one hash lookup per repainted `GpuView` per frame.
 #[derive(Debug, Default)]
 pub(crate) struct GpuViews {
     entries: WidgetIdMap<GpuViewEntry>,
 }
 
 impl GpuViews {
-    /// Upserts the view's row and returns the target and `epoch` its shape carries: the
-    /// epoch bumped to `frame` on [`ViewContent::Changed`], else held so the encoder culls
-    /// the view. First sight always paints. A different callback is a different view
-    /// and takes a fresh `TextureId`, as the backend target and its
-    /// `GpuPaint::init` are keyed on the id.
+    /// Upserts the view's row and returns its target and `epoch`: bumped to `frame` on
+    /// [`ViewContent::Changed`], else held so the encoder culls the view. First sight always
+    /// paints. A different callback is a different view and takes a fresh `TextureId`, as the
+    /// backend target and its `GpuPaint::init` are keyed on the id.
     pub(crate) fn record(&mut self, view: RecordedView, frame: u64) -> RecordedTarget {
         let RecordedView { id, paint, content } = view;
         match self.entries.entry(id) {
@@ -89,15 +83,13 @@ impl GpuViews {
         }
     }
 
-    /// The row of `id`, a view recorded since the last sweep: a frame's target draws name only
-    /// views it recorded, and the sweep that follows the frame drops only views it did not.
+    /// The row of `id`, a view recorded since the last sweep.
     pub(crate) fn view(&self, id: WidgetId) -> &GpuViewEntry {
         self.entries
             .get(&id)
             .expect("a painted GpuView was recorded this frame")
     }
 
-    /// Drops the rows of widgets the frame stopped recording.
     pub(crate) fn sweep_removed(&mut self, removed: &WidgetIdSet) {
         #[expect(
             clippy::iter_over_hash_type,
@@ -108,8 +100,8 @@ impl GpuViews {
         }
     }
 
-    /// Fills `out` with the retention roster: every view *recorded*, unlike
-    /// `frame_targets`, which culls unchanged views. Sorted so the backend can search it.
+    /// Fills `out` with every view *recorded*, unlike `frame_targets`, which culls unchanged
+    /// views. Sorted so the backend can search it.
     pub(crate) fn collect_live_targets(&self, out: &mut Vec<TextureId>) {
         out.clear();
         out.reserve_exact(self.entries.len());
@@ -128,7 +120,6 @@ mod tests {
         RecordedView { id, paint, content }
     }
 
-    /// One callback keeps one target; a different one takes its own, as `GpuPaint::init` runs once per target.
     #[test]
     fn a_replaced_callback_takes_a_fresh_target() {
         let id = WidgetId::from_hash("view");

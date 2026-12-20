@@ -16,11 +16,11 @@ use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::repaint_scissors::RepaintScissors;
 use glam::UVec2;
 
-/// What one render owner's frames keep on the device: the backbuffer that holds the last frame
-/// painted through it, the shadow cutouts its frames plan,
-/// and the queries its frames are timed with. The backend opens it
-/// ([`WgpuBackend::open_stream`](crate::gpu::wgpu_backend::WgpuBackend::open_stream)), so its
-/// cutouts take the device's mode; it drops with its window, as the backend retires the owner.
+/// What one render owner's frames keep on the device: the backbuffer holding the last frame
+/// painted through it, the shadow cutouts its frames plan, and the queries its frames are timed
+/// with. The backend opens it ([`WgpuBackend::open_stream`](crate::gpu::wgpu_backend::WgpuBackend::open_stream)),
+/// so its cutouts take the device's mode; it drops with its window, as the backend retires the
+/// owner.
 #[derive(Debug)]
 pub(crate) struct RenderStream {
     owner: RenderOwnerId,
@@ -47,7 +47,6 @@ pub(crate) struct RenderStream {
 #[derive(Debug)]
 pub(super) struct StreamPasses<'a> {
     pub(super) backbuffer: Option<&'a Backbuffer>,
-    /// The canvas [`RenderStream::ensure_canvas`] made ready last.
     pub(super) canvas: Option<&'a DamageCanvas>,
     pub(super) timings: &'a mut GpuTimings,
 }
@@ -75,13 +74,10 @@ impl RenderStream {
         self.owner
     }
 
-    /// Whether the backbuffer holds what the target shows, so a partial frame can paint through
-    /// it.
     pub(crate) const fn is_backbuffer_fresh(&self) -> bool {
         self.backbuffer_fresh
     }
 
-    /// Declare the target's contents gone: the backbuffer no longer mirrors it.
     pub(crate) const fn invalidate(&mut self) {
         self.backbuffer_fresh = false;
     }
@@ -93,7 +89,6 @@ impl RenderStream {
         self.backbuffer_fresh = route == Route::ViaBackbuffer;
     }
 
-    /// The backbuffer, made by a frame through it.
     pub(super) const fn backbuffer(&self) -> Option<&Backbuffer> {
         self.backbuffer.as_ref()
     }
@@ -109,8 +104,6 @@ impl RenderStream {
         })
     }
 
-    /// The backbuffer and the damage canvas a frame's passes paint through, made
-    /// for the frame, and the timings they write.
     pub(super) const fn passes(&mut self) -> StreamPasses<'_> {
         StreamPasses {
             backbuffer: self.backbuffer.as_ref(),
@@ -193,18 +186,15 @@ pub(crate) mod internals {
     use crate::gpu::wgpu_backend::render_stream::RenderStream;
 
     impl RenderStream {
-        /// Shade every shadow corner instead of baking tables: the visual suite's reference.
         pub(crate) fn disable_cutout_tables(&mut self) {
             self.cutouts = CutoutPlan::shading();
         }
 
-        /// Whether a partial frame painted a damage canvas.
         #[cfg(test)]
         pub(crate) const fn holds_canvas(&self) -> bool {
             self.canvases[0].is_some()
         }
 
-        /// Take the backbuffer as holding what the target shows, as a frame through it leaves it.
         #[cfg(test)]
         pub(crate) const fn assume_backbuffer_fresh(&mut self) {
             self.backbuffer_fresh = true;

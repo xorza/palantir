@@ -11,11 +11,9 @@ use palantir_showcase::cube_renderer::CubeRenderer;
 #[derive(Debug)]
 pub(crate) struct Cube {
     renderer: CubeRenderer,
-    /// Radians about the vertical axis.
     pub(crate) angle: f32,
 }
 
-/// The cube as `GpuView` holds it.
 pub(crate) type CubeHandle = Rc<RefCell<Cube>>;
 
 impl Cube {

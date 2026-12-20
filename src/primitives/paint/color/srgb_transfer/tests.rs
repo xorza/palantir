@@ -10,7 +10,8 @@ fn reference(c: f64) -> f32 {
     }
 }
 
-/// Every byte decodes to the reference bit for bit, through table and float path, and encodes back to itself. The float path takes `byte / 255`, as a caller would write.
+/// Every byte decodes to the reference bit for bit, through table and float path, and encodes
+/// back to itself. The float path takes `byte / 255`, as a caller would write.
 #[test]
 fn every_byte_decodes_exactly_and_encodes_back() {
     for byte in 0u8..=255 {
@@ -27,7 +28,8 @@ fn every_byte_decodes_exactly_and_encodes_back() {
     }
 }
 
-/// A dense sweep (every 97th bit pattern from the knee to 64, ~450 000 inputs) decodes to the reference bit for bit.
+/// A dense sweep (every 97th bit pattern from the knee to 64, ~450 000 inputs) decodes to the
+/// reference bit for bit.
 #[test]
 fn a_dense_float_sweep_decodes_exactly() {
     let first = 0.040_45f32.to_bits();
@@ -46,7 +48,9 @@ fn non_finite_input_passes_through() {
     assert_eq!(decode(f64::NEG_INFINITY), f32::NEG_INFINITY);
 }
 
-/// Each byte starts exactly at its threshold: the largest `f32` below threshold `i` encodes to `i`, the smallest at or above to `i + 1`, and the threshold is where the reference reaches `i + ½` to `1e-9` of a step (an `f64` `powf` round trip loses `1e-13`).
+/// Each byte starts exactly at its threshold: the largest `f32` below threshold `i` encodes to
+/// `i`, the smallest at or above to `i + 1`, and the threshold is where the reference reaches
+/// `i + ½` to `1e-9` of a step (an `f64` `powf` round trip loses `1e-13`).
 #[test]
 fn a_byte_rises_exactly_at_its_threshold() {
     for (i, &threshold) in BYTE_THRESHOLDS.iter().enumerate() {
@@ -97,7 +101,9 @@ fn searched(y: f32) -> u8 {
     BYTE_THRESHOLDS.partition_point(|&threshold| threshold <= y) as u8
 }
 
-/// The bucket lookup matches the search for every 4099th `f32` bit pattern from 0 to `+∞` (~500 000 inputs) and at edges: NaN, zeros, negatives, subnormals, the first bucket start, either side of `1.0`.
+/// The bucket lookup matches the search for every 4099th `f32` bit pattern from 0 to `+∞`
+/// (~500 000 inputs) and at edges: NaN, zeros, negatives, subnormals, the first bucket start,
+/// either side of `1.0`.
 #[test]
 fn encode_byte_matches_the_search() {
     let last = f32::INFINITY.to_bits();

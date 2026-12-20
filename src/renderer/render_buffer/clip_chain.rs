@@ -16,13 +16,11 @@ impl ClipChain {
     /// The bits that hold the depth, which bound the fragment's loop over a chain.
     pub(crate) const DEPTH_BITS: u32 = wgsl::CLIP_DEPTH_BITS;
 
-    /// The deepest chain.
     pub(crate) const MAX_DEPTH: u32 = (1 << Self::DEPTH_BITS) - 1;
 
     /// The masks a frame's pool holds at most: a chain starts below it.
     pub(crate) const MAX_POOL: u32 = 1 << (u32::BITS - Self::DEPTH_BITS);
 
-    /// No clip.
     pub(crate) const NONE: Self = Self(0);
 
     /// The chain `span` of the pool holds; an empty span is [`Self::NONE`].

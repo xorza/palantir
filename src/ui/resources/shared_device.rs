@@ -3,9 +3,8 @@
 use crate::image_registry::texture_limit::TextureLimit;
 use std::cell::Cell;
 
-/// The device's texture ceiling, and how many devices the host attached: one value every
-/// `UiResources` clone reads, so a host that attaches a new device after a loss updates them all at
-/// once.
+/// The device's texture ceiling and attach epoch, one value every `UiResources` clone reads, so a
+/// device attached after a loss updates them all.
 #[derive(Debug, Default)]
 pub(crate) struct SharedDevice {
     texture_limit: Cell<TextureLimit>,
@@ -13,12 +12,12 @@ pub(crate) struct SharedDevice {
 }
 
 impl SharedDevice {
-    /// The ceiling for any texture palantir allocates or accepts on the device attached now.
+    /// The ceiling for any texture palantir allocates or accepts on the attached device.
     pub(super) const fn texture_limit(&self) -> TextureLimit {
         self.texture_limit.get()
     }
 
-    /// How many devices the host attached: 0 before the first, one more for each after a loss.
+    /// How many devices the host attached: 0 before the first, one more after each loss.
     pub(crate) const fn epoch(&self) -> u32 {
         self.epoch.get()
     }

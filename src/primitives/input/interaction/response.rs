@@ -13,27 +13,26 @@ use crate::primitives::math::domain::vec2;
 use glam::Vec2;
 
 /// A widget's interaction state this frame: where it arranged, and what the pointer and keyboard
-/// did to it. Probed once as the widget shows and owned: it borrows nothing, so `&mut Ui` calls
-/// interleave with its reads, an overlay anchors to it ([`Tooltip::on`](crate::Tooltip::on),
-/// [`Menu::context`](crate::Menu::context)), and a composite gathers its children's.
-/// [`Ui::response_for`](crate::Ui::response_for) probes one by id. Plain data: the docs below
-/// state what the crate produces, which a value built by hand need not keep.
+/// did to it. Owned, borrowing nothing, so `&mut Ui` calls interleave with its reads and an
+/// overlay can anchor to it ([`Tooltip::on`](crate::Tooltip::on),
+/// [`Menu::context`](crate::Menu::context)). [`Ui::response_for`](crate::Ui::response_for) probes
+/// one by id. Plain data: the docs below state what the crate produces, which a value built by
+/// hand need not keep.
 ///
 /// `disabled` is the cascaded flag (self or any ancestor), one frame stale, with the widget's own
 /// `NodeFlags::is_disabled` folded on top by `Widget::response`. `focused` is current, not stale.
 ///
-/// Owned, not a lazy probe over `&Ui`: probing every widget's state as it shows costs 9 µs a
-/// record pass of the frame bench's tree, and the borrow made an owned twin of each response
-/// (`src/widgets/AGENTS.md`, "A `Response` is owned"). One struct, its reads inherent, not an id
+/// Owned, not a lazy probe over `&Ui`: probing every widget as it shows costs 9 µs a record pass
+/// of the frame bench's tree, and the borrow made an owned twin of each response
+/// (`src/widgets/AGENTS.md`, "A `Response` is owned"). One struct with inherent reads, not an id
 /// beside a state it derefs to, which the Rust API Guidelines keep for smart pointers (C-DEREF).
 ///
 /// # Reaching one out of a richer result
 ///
 /// Wrappers ([`InnerResponse`](crate::InnerResponse), [`ValueResponse`](crate::ValueResponse),
-/// [`TextEditResponse`](crate::TextEditResponse), ...) hold a `response`
-/// field and **none derefs to it**: `r.response.clicked()`, not
-/// `r.clicked()`. A wrapper carries a body or value result beside the
-/// pointer state, and deref would blur which is read. Pinned by a test.
+/// [`TextEditResponse`](crate::TextEditResponse), ...) hold a `response` field and **none derefs
+/// to it**: `r.response.clicked()`, not `r.clicked()`, as deref would blur whether the body or
+/// value result or the pointer state is read. Pinned by a test.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Response {
     /// Widget id of the originating widget.
@@ -46,14 +45,19 @@ pub struct Response {
     pub transform: TranslateScale,
     /// Cursor position in widget-local logical coordinates relative to [`Self::layout_rect`]'s origin; `None` when off-surface or unarranged.
     pub pointer_local: Option<Vec2>,
-    /// Pointer is over this widget's visible rect and nothing above took it (previous frame's cascade).
+    /// Pointer is over this widget's visible rect and nothing above took it (previous frame's
+    /// cascade).
     ///
-    /// **The observation; [`Self::hovered`] is the reaction.** A disabled widget still covers what is behind it, which a tooltip explaining why it is disabled needs, so this survives the disabled fold and `hovered` does not.
+    /// **The observation; [`Self::hovered`] is the reaction.** A disabled widget still covers what
+    /// is behind it, which a tooltip explaining why it is disabled needs, so this survives the
+    /// disabled fold and `hovered` does not.
     pub pointer_over: bool,
     /// Disabled: this widget or any ancestor.
     ///
     /// **In a state the crate produces, `true` empties the interaction half:** `left`, `right`,
-    /// `middle` and `scroll` are default, so `clicked()`, `held()`, `is_pressed()` and drags read `false`; guarding with `!response.disabled &&` is dead code. `pointer_over`, `rect` and `pointer_local` survive as geometry.
+    /// `middle` and `scroll` are default, so `clicked()`, `held()`, `is_pressed()` and drags read
+    /// `false` and a `!response.disabled &&` guard is dead code. `pointer_over`, `rect` and
+    /// `pointer_local` survive as geometry.
     pub disabled: bool,
     /// This widget holds keyboard focus; current, not one frame stale.
     pub focused: bool,
@@ -90,9 +94,14 @@ impl Response {
 
     /// Folds one source of "disabled" in, dropping the interaction half once any says so.
     ///
-    /// Three sources arrive at different times (cascade flag, this frame's ancestor scratch, the widget's own flag, visible only to `Widget::response`); each goes through here, so a widget disabled this frame never reports `disabled` beside `hovered` or `left.clicked()`. Idempotent: a later `false` re-enables nothing.
+    /// Three sources arrive at different times (cascade flag, this frame's ancestor scratch, the
+    /// widget's own flag, visible only to `Widget::response`); each goes through here, so a widget
+    /// disabled this frame never reports `disabled` beside `hovered` or `left.clicked()`.
+    /// Idempotent: a later `false` re-enables nothing.
     ///
-    /// **This is the whole of what disabling does:** the cascade keeps a disabled widget in the hit index, so input still routes to it, and emptying what it reads makes that nothing happen. `pointer_over` stays; `hovered` goes by reading `disabled`.
+    /// **This is the whole of what disabling does:** the cascade keeps a disabled widget in the
+    /// hit index, so input still routes to it, and emptying what it reads makes that nothing
+    /// happen.
     #[inline]
     pub(crate) const fn merge_disabled(&mut self, disabled: bool) {
         self.disabled |= disabled;
@@ -115,7 +124,8 @@ impl Response {
         }
     }
 
-    /// Everything the pointer and wheel contributed this frame, back to default. Geometry stays: `rect`, `transform`, `pointer_over`, and `pointer_local`, which say where the pointer is, not what it did.
+    /// Everything the pointer and wheel contributed this frame, back to default. Geometry stays:
+    /// `rect`, `transform`, `pointer_over` and `pointer_local`.
     #[inline]
     const fn clear_interaction(&mut self) {
         self.left = PointerButtonState::IDLE;
@@ -130,21 +140,24 @@ impl Response {
         self.pointer_over && !self.disabled
     }
 
-    /// One-frame edge: a primary-button press+release landed on the widget without latching a drag.
-    ///
-    /// The activation predicate for buttons, menu rows and tabs, reading `left` like [`Self::is_pressed`] and [`Self::press_fraction`]. A disabled widget's slices are empty, so no `disabled` guard is needed.
+    /// One-frame edge: a primary-button press+release landed on the widget without latching a
+    /// drag. The activation predicate for buttons, menu rows and tabs; a disabled widget's slices
+    /// are empty, so no `disabled` guard is needed.
     #[inline]
     pub const fn clicked(&self) -> bool {
         self.left.clicked()
     }
 
-    /// One-frame edge: this primary click completed a double; [`Self::clicked`] fires too. See [`PointerButtonState::click_count`] for triple and beyond.
+    /// One-frame edge: this primary click completed a double; [`Self::clicked`] fires too. See
+    /// [`PointerButtonState::click_count`] for triple and beyond.
     #[inline]
     pub const fn double_clicked(&self) -> bool {
         self.left.double_clicked()
     }
 
-    /// One-frame edge: a press+release landed on the widget on **any** button without latching a drag; the dismissal question for overlay backdrops, where `clicked` would leave a menu opened by a secondary button un-closable by it.
+    /// One-frame edge: a press+release landed on the widget on **any** button without latching a
+    /// drag. The dismissal question for overlay backdrops, where `clicked` would leave a menu
+    /// opened by a secondary button un-closable by it.
     #[inline]
     pub const fn any_clicked(&self) -> bool {
         let mut i = 0;
@@ -157,7 +170,7 @@ impl Response {
         false
     }
 
-    /// The per-button slice for a **runtime** `button`; for a known button read the field directly (`response.left`).
+    /// The per-button slice for a **runtime** `button`; for a known button read its field.
     #[inline]
     pub const fn button(&self, button: PointerButton) -> &PointerButtonState {
         match button {
@@ -167,7 +180,8 @@ impl Response {
         }
     }
 
-    /// [`Self::button`], mutably; the one way the router writes a slot. Indexing by `PointerButton::idx()` would make the enum's declaration order a silent contract.
+    /// [`Self::button`], mutably; the one way the router writes a slot, so the enum's declaration
+    /// order is no silent contract.
     #[inline]
     pub(crate) const fn button_mut(&mut self, button: PointerButton) -> &mut PointerButtonState {
         match button {
@@ -184,9 +198,13 @@ impl Response {
         self.left.held() && self.hovered()
     }
 
-    /// Where the primary button's gesture sits across the widget, a `0..1` share per axis, on the press, every drag frame and the release; `None` otherwise, while disabled, and before arrangement.
+    /// Where the primary button's gesture sits across the widget, a `0..1` share per axis, on the
+    /// press, every drag frame and the release; `None` otherwise, while disabled, and before
+    /// arrangement.
     ///
-    /// Shared by pointer-driven axis widgets. `band` is the width of a centered knob that comes off each end (zero when the pointer is the position), see [`domain::band_fraction`](crate::widget::domain::band_fraction). Clamped.
+    /// `band` is the width of a centered knob that comes off each end (zero when the pointer is
+    /// the position), see [`domain::band_fraction`](crate::widget::domain::band_fraction).
+    /// Clamped.
     #[inline]
     pub fn press_fraction(&self, band: f32) -> Option<Vec2> {
         let in_gesture = self.is_pressed() || self.left.drag.is_live() || self.left.released();

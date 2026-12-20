@@ -5,7 +5,8 @@ use crate::layout::fill_item::FillItem;
 use crate::layout::hug_item::HugItem;
 use crate::scene::tree::node_id::NodeId;
 
-/// The two pools one stack shares its main axis through: an entry per `Fill` child and one per other child, each depth working on its own tail. Kept together so a driver borrows both.
+/// The pools one stack shares its main axis through: an entry per `Fill` child and one per other
+/// child, each depth working on its own tail.
 #[derive(Debug, Default)]
 pub(crate) struct StackScratch {
     pub(super) fill: DepthScratch<FillItem<NodeId>>,

@@ -70,9 +70,7 @@ pub(crate) enum StepKind {
 /// The part of the window a shot takes.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Region {
-    /// What a locator finds.
     At(Locator),
-    /// A logical rect.
     Rect(Rect),
 }
 
@@ -416,7 +414,6 @@ impl Words {
         Ok(word)
     }
 
-    /// Step past the word [`Self::peek`] read.
     fn skip(&mut self) {
         debug_assert!(self.next < self.words.len(), "a word was peeked");
         self.next += 1;

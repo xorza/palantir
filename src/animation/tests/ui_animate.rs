@@ -291,12 +291,11 @@ fn a_motion_from_rest_starts_on_the_frame_of_the_change() {
 }
 
 /// With motion reduced, a retarget lands on its target in the frame that asks, with no repaint to
-/// finish it; with full motion, the same retarget is in flight: its frame shows the start, 0, and
-/// asks for the next. The motion preference decides: the system's ask under `System`, and a pick
-/// by hand over it either way. Reduced power snaps it too under `System`, and a pick of full
-/// motion moves it still. An essential request moves under reduced motion and reduced power
-/// alike. A motion in flight when the window hides lands on its target on the first frame shown
-/// again, and stays there, essential or not.
+/// finish it; with full motion it is in flight: its frame shows the start, 0, and asks for the
+/// next. The motion preference decides: the system's ask under `System`, and a pick by hand over
+/// it either way. Reduced power snaps it too under `System`. An essential request moves under
+/// reduced motion and reduced power alike. A motion in flight when the window hides lands on its
+/// target on the first frame shown again, essential or not.
 #[test]
 fn reduced_motion_and_a_hidden_span_snap_every_transition() {
     let step = |h: &mut Harness, id: WidgetId, target: f32, role: MotionRole| {

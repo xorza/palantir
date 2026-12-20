@@ -6,7 +6,8 @@ use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 use glam::Vec2;
 
-/// Geometry for [`crate::ComboBox`]. Colors and chrome read `Theme::button` and `Theme::menu` (trigger as button, dropdown as context menu), so restyling either moves the combo. Left: the label-to-arrow gutter and the chevron.
+/// Geometry for [`crate::ComboBox`]. Colors and chrome read `Theme::button` and `Theme::menu`
+/// (trigger as button, dropdown as context menu), so restyling either moves the combo.
 #[derive(
     Clone,
     Debug,
@@ -18,7 +19,8 @@ use glam::Vec2;
 )]
 #[serde(deny_unknown_fields)]
 pub struct ComboBoxTheme {
-    /// Gutter between label and chevron; the trigger justifies its children apart, so this is the minimum gap.
+    /// Gutter between label and chevron; the trigger justifies its children apart, so this is the
+    /// minimum gap.
     #[serde(deserialize_with = "crate::primitives::file::length")]
     pub gap: f32,
     /// Chevron bounding box in logical px; a polyline, so font-independent.
@@ -30,7 +32,8 @@ pub struct ComboBoxTheme {
 }
 
 impl ComboBoxTheme {
-    /// Geometry only; colors come from [`ButtonTheme`](crate::ButtonTheme) and [`MenuTheme`](crate::MenuTheme), so it reads no palette.
+    /// Geometry only; colors come from [`ButtonTheme`](crate::ButtonTheme) and
+    /// [`MenuTheme`](crate::MenuTheme).
     pub const fn from_parts(_p: &Palette, m: &Metrics) -> Self {
         Self {
             gap: m.space.md,
@@ -39,7 +42,8 @@ impl ComboBoxTheme {
         }
     }
 
-    /// The chevron's three points (`v`) in a box of [`Self::arrow_size`], origin top-left; the middle point is the tip.
+    /// The chevron's three points (`v`) in a box of [`Self::arrow_size`], origin top-left; the
+    /// middle point is the tip.
     pub(crate) const fn chevron_points(&self) -> [Vec2; 3] {
         arrow::points(self.arrow_size)
     }

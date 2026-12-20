@@ -1,17 +1,16 @@
-//! f16 pack/unpack: the crate's SIMD path against `half`'s scalar one, plus
-//! the fused [`F16x4::scaled_saturating`]; each is a standing claim in [`super`]'s docs.
+//! f16 pack/unpack: the crate's SIMD path against `half`'s scalar one, plus the fused
+//! [`F16x4::scaled_saturating`]; each is a standing claim in [`super`]'s docs.
 //!
 //! ## Why there is no `const` arm
 //!
-//! LLVM does not constant-fold `_mm_cvtps_ph`, so `Corners::all(8.0)` converts
-//! a literal at runtime on an F16C build. A `const` scalar encoder was measured
-//! and rejected: the folded form gains 0.005 ns per site, and no constructor is
-//! only literal (`Spacing::all`, `Corners::all` take computed values), where a
-//! scalar encoder costs ~60 instructions (the `runtime_scalar` arms).
+//! LLVM does not constant-fold `_mm_cvtps_ph`, so `Corners::all(8.0)` converts a literal at
+//! runtime on an F16C build. A `const` scalar encoder was measured and rejected: the folded form
+//! gains 0.005 ns per site, and no constructor is only literal (`Spacing::all`, `Corners::all`
+//! take computed values), where a scalar encoder costs ~60 instructions (the `runtime_scalar`
+//! arms).
 //!
-//! A loop over a constant input has its conversion hoisted by LICM, and a
-//! per-iteration `black_box` costs more than the conversion; both made the arms
-//! read identical.
+//! A loop over a constant input has its conversion hoisted by LICM, and a per-iteration
+//! `black_box` costs more than the conversion; both made the arms read identical.
 
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
@@ -42,8 +41,8 @@ fn packed() -> Vec<F16x4> {
     inputs().into_iter().map(F16x4::from_lanes).collect()
 }
 
-/// `half`'s scalar conversion, the reference for the SIMD path. Uses
-/// `from_f32_const`, as `from_f32` runs `half`'s own F16C detection.
+/// `half`'s scalar conversion, the reference for the SIMD path. Uses `from_f32_const`, as
+/// `from_f32` runs `half`'s own F16C detection.
 #[inline]
 const fn scalar_from_f32x4(src: [f32; 4]) -> [u16; 4] {
     [
@@ -64,9 +63,9 @@ const fn scalar_to_f32x4(bits: [u16; 4]) -> [f32; 4] {
     ]
 }
 
-/// `atomic/half_simd/cpu/<conversion>/<path>`: [`BATCH`] lane quads through the crate's SIMD
-/// path and `half`'s scalar one. The inputs are a few kilobytes of arithmetic, so they are built
-/// at once. Per quad.
+/// `atomic/half_simd/cpu/<conversion>/<path>`: [`BATCH`] lane quads through the crate's SIMD path
+/// and `half`'s scalar one, per quad. The inputs are a few kilobytes of arithmetic, so they are
+/// built at once.
 pub(crate) fn atomic(c: &mut Criterion) {
     let src = inputs();
     let bits = packed();

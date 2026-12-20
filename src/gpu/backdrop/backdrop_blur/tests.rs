@@ -24,22 +24,20 @@ use std::ops::Range;
 const SURFACE: UVec2 = UVec2::new(97, 64);
 const FORMAT: TargetFormat = TargetFormat::RGBA8_SRGB;
 
-/// A capture format that filters, whose tents fetch bilinearly, and one that does not without
-/// `FLOAT32_FILTERABLE`, whose tents load.
+/// A capture format that filters (tents fetch bilinearly) and one that does not without
+/// `FLOAT32_FILTERABLE` (tents load).
 fn formats() -> [TargetFormat; 2] {
     [FORMAT, TargetFormat::new(wgpu::TextureFormat::Rgba32Float)]
 }
-/// One past each level boundary, and either side of the first: full resolution, then one, two
-/// and three halvings.
+/// One past each level boundary, and either side of the first: 0 to 3 halvings.
 const SIGMAS: [f32; 5] = [1.5, 4.0, 4.01, 10.0, 20.0];
 
 /// Bytes of a capture with every kind of detail a blur meets: a lone bright pixel, a hard edge
-/// and a thin line on a field of pseudo-random noise, each channel its own.
+/// and a thin line on pseudo-random noise, each channel its own.
 fn capture_pixels() -> Vec<[u8; 4]> {
     pixels_of(SURFACE)
 }
 
-/// [`capture_pixels`] over a surface of `surface` px.
 fn pixels_of(surface: UVec2) -> Vec<[u8; 4]> {
     let mut pixels = Vec::with_capacity((surface.x * surface.y) as usize);
     for y in 0..surface.y {
@@ -70,7 +68,6 @@ fn srgb_decode(byte: u8) -> f64 {
     srgb_reference::decode(f64::from(byte) / 255.0)
 }
 
-/// One channel of a 2D image, row-major.
 #[derive(Clone, Debug)]
 struct Plane {
     size: UVec2,
@@ -82,7 +79,6 @@ impl Plane {
         self.values[(y * self.size.x + x) as usize]
     }
 
-    /// `op` along every row, then along every column.
     fn separable(&self, op: impl Fn(&[f64]) -> Vec<f64>) -> Self {
         let rows: Vec<Vec<f64>> = self.values.chunks(self.size.x as usize).map(&op).collect();
         let width = rows[0].len();
@@ -99,7 +95,6 @@ impl Plane {
     }
 }
 
-/// The blurred last level, channel by channel, from the reference arithmetic.
 fn reference(plan: BlurPlan, pixels: &[[u8; 4]]) -> [Plane; 4] {
     [0, 1, 2, 3].map(|c| {
         let capture = Plane {
@@ -123,14 +118,13 @@ fn reference(plan: BlurPlan, pixels: &[[u8; 4]]) -> [Plane; 4] {
     })
 }
 
-/// Run `jobs` over the capture `pixels`, into a `dest_size` destination read back whole. The
+/// Run `jobs` over the capture `pixels` into a `dest_size` destination read back whole. The
 /// capture takes the jobs' format: `Rgba32Float` holds each byte's linear value.
 fn blur(gpu: &TestGpu, pixels: &[[u8; 4]], jobs: &[BlurJob], dest_size: UVec2) -> Vec<[f32; 4]> {
     let residual = ResidualLoop::of(&gpu.device.adapter_info());
     blur_with(gpu, residual, pixels, jobs, dest_size)
 }
 
-/// [`blur`] with the residual's loop shaped `residual`, whatever the device takes.
 fn blur_with(
     gpu: &TestGpu,
     residual: ResidualLoop,
@@ -224,7 +218,6 @@ fn read_f16(gpu: &TestGpu, texture: &wgpu::Texture) -> Vec<[f32; 4]> {
         .collect()
 }
 
-/// The whole surface as one job, from a capture of `format`.
 fn whole(plan: BlurPlan, dest_origin: UVec2, format: TargetFormat) -> BlurJob {
     BlurJob {
         plan,
@@ -239,7 +232,6 @@ fn whole(plan: BlurPlan, dest_origin: UVec2, format: TargetFormat) -> BlurJob {
     }
 }
 
-/// One job over the whole of a `surface` px surface.
 fn whole_of(plan: BlurPlan, surface: UVec2) -> BlurJob {
     BlurJob {
         surface,
@@ -251,7 +243,6 @@ fn whole_of(plan: BlurPlan, surface: UVec2) -> BlurJob {
     }
 }
 
-/// Lay `jobs` out on `engine` as one batch, as a frame of them does, with nothing encoded.
 fn prepare_on(gpu: &TestGpu, engine: &mut BackdropBlur, jobs: &[BlurJob]) {
     gpu.frame(|ctx| {
         let all = 0..jobs.len();
@@ -266,8 +257,8 @@ fn prepare_on(gpu: &TestGpu, engine: &mut BackdropBlur, jobs: &[BlurJob]) {
 
 /// The textures a frame's blurs share step down at the end of an expiry window to the most its
 /// frames read, and go where none read them. A 600 × 400 capture grows to whole granules, 768 ×
-/// 512; the window it fell in keeps it, the next window of 97 × 64 frames steps it down to
-/// 256 × 256, and a window of frames with no blur drops the capture, the levels and the scratch.
+/// 512; its window keeps it, the next window of 97 × 64 frames steps it down to 256 × 256, and a
+/// window with no blur drops the capture, the levels and the scratch.
 #[test]
 fn the_shared_textures_expire_after_idle() {
     let gpu = headless_test_gpu();
@@ -314,8 +305,7 @@ fn the_shared_textures_expire_after_idle() {
 /// The GPU passes match the reference arithmetic on every texel the job writes, its apron
 /// mirrored past the surface's edges included. Each stored stage rounds to `f16`, half an ulp
 /// relative, 2⁻¹¹: the levels, the scratch and the result, `levels + 2` stores of values no
-/// larger than 1. The capture's sRGB decode is exact to `f32`, far inside that. A capture that
-/// filters and one that does not run the tents' two paths.
+/// larger than 1. The capture's sRGB decode is exact to `f32`, far inside that.
 #[test]
 fn the_passes_match_the_reference_arithmetic() {
     let gpu = headless_test_gpu();
@@ -350,8 +340,7 @@ fn the_passes_match_the_reference_arithmetic() {
 }
 
 /// The residual's two loops write the same texels bit for bit, inside the level and across its
-/// mirrored edges, from a capture that filters and one that does not. Broadcom takes one loop,
-/// every other vendor two.
+/// mirrored edges, from a capture that filters and one that does not.
 #[test]
 fn the_residuals_loops_write_the_same_texels() {
     let gpu = headless_test_gpu();
@@ -384,9 +373,9 @@ fn the_residuals_loops_write_the_same_texels() {
 }
 
 /// A region inside another gives the texels of its own backdrop, the region shrunk by the reach,
-/// the same values bit for bit, wherever the two results and their places in the scratch land, the
-/// two drawn in the same passes: every read lands on the lattice's texels at a fixed phase, so the
-/// arithmetic does not depend on where a pass's target sits.
+/// bit for bit, wherever the two results and their places in the scratch land, drawn in the same
+/// passes: every read lands on the lattice's texels at a fixed phase, so the arithmetic does not
+/// depend on where a pass's target sits.
 #[test]
 fn a_larger_region_gives_a_backdrops_texels_bit_for_bit() {
     let gpu = headless_test_gpu();
@@ -421,7 +410,7 @@ fn a_larger_region_gives_a_backdrops_texels_bit_for_bit() {
     }
 }
 
-/// `BlurParams` lies as `blur.wgsl` declares it, which a uniform binding reads unchecked: its
+/// `BlurParams` lies as `blur.wgsl` declares it, which a uniform binding reads unchecked: the
 /// taps start on the 16 bytes a `vec4` array aligns to, past the radius and its pad.
 #[test]
 fn blur_params_lie_as_the_shader_reads_them() {
@@ -442,9 +431,8 @@ fn blur_params_lie_as_the_shader_reads_them() {
     );
 }
 
-/// What [`blur_batches`] gives: every texel of each destination page the jobs name, from page 0,
-/// rows of `width` texels, each page the size that holds every job's texels; and where the blur
-/// laid each job out.
+/// What [`blur_batches`] gives: every texel of each destination page the jobs name from page 0,
+/// rows of `width` texels, each page sized to hold every job's texels; and each job's layout.
 #[derive(Debug)]
 struct Blurred {
     pages: Vec<Vec<[f32; 4]>>,
@@ -515,8 +503,8 @@ fn blur_batches(
 
 /// A backdrop's job copies only its footprint, into a capture and levels that start at the first
 /// texel it reads, and gives the backdrop's texels of the whole surface's job bit for bit: the
-/// origins move every read by whole texels of its level. The capture starts at the footprint, and
-/// the levels at the region's first texel of level 1, `region.min · 2^(levels − 1)`, both inside a
+/// origins move every read by whole texels of its level. The capture starts at the footprint, the
+/// levels at the region's first texel of level 1, `region.min · 2^(levels − 1)`, both inside a
 /// surface large enough that each misses its origin. Two backdrops of 1 and 3 levels in one batch
 /// share levels that start at a multiple of 4 of level 1, so each mip starts at a whole texel of
 /// its level, and give the texels each gives alone.
@@ -565,7 +553,6 @@ fn a_backdrop_blurs_from_its_footprint_alone() {
         let footprint = URect::from_min_max(backdrop.min - reach, backdrop.max() + reach);
         job_of(plan, footprint.clamp_to(surface))
     };
-    // The texels of `backdrop` at the last level, in the result of `job` read from `got`.
     let backdrop_texels = |got: &[[f32; 4]], width: u32, job: BlurJob, backdrop: URect| {
         let (lattice, apron) = (job.plan.lattice(), job.plan.apron());
         let mut texels = Vec::new();
@@ -648,8 +635,7 @@ fn a_backdrop_blurs_from_its_footprint_alone() {
     }
 
     // The deep job of the same batch on a page of its own, at the same texels: the down pass
-    // writes each page in a pass of its own, each job's texels as one destination holds them, and
-    // the first page keeps none of the deep job's.
+    // writes each page in a pass of its own, and the first page keeps none of the deep job's.
     let paged = [
         shallow,
         BlurJob {
@@ -683,7 +669,7 @@ fn a_backdrop_blurs_from_its_footprint_alone() {
         "page 0 holds none of the deep job"
     );
 
-    // A device whose passes move their whole target draws each job's second axis into its
+    // A device whose passes move their whole target draws each job's second axis into the
     // staging target, one pass for both, and copies each onto its page: every texel of both pages
     // as the drawn pass gives it.
     #[expect(
@@ -699,9 +685,9 @@ fn a_backdrop_blurs_from_its_footprint_alone() {
         "the staged pages read back as the drawn ones"
     );
     // Drawn, a job's place in the scratch holds its region, so the deep job's shelf starts below
-    // the shallow one's 26 rows, rounded to a shelf's 4: row 28. Staged, it holds the job's result,
-    // its region and an apron of 2 a side, which its second axis takes in the staging target: 30
-    // rows, rounded to 32.
+    // the shallow one's 26 rows, rounded to a shelf's 4: row 28. Staged, it holds the job's
+    // result, its region and an apron of 2 a side, which its second axis takes in the staging
+    // target: 30 rows, rounded to 32.
     assert_eq!(shallow.region.size, UVec2::new(27, 26));
     assert_eq!(shallow.dest_rect().size, UVec2::new(31, 30));
     assert_eq!(drawn_places, [UVec2::ZERO, UVec2::new(0, 28)]);
@@ -710,10 +696,10 @@ fn a_backdrop_blurs_from_its_footprint_alone() {
 }
 
 /// A batch whose regions overflow the scratch runs its residual in rounds, each packing the
-/// scratch from empty, and gives each job the texels it gives in one round. Two whole-surface jobs
-/// of 97 × 64 texels at σ 1.5, full resolution, fit a scratch of 128 texels side by side only in
-/// height: under a 128 edge the second lands below the first, and under a 97 edge it takes a
-/// second round at the scratch's origin. The scratch then stays at the edge.
+/// scratch from empty, and gives each job the texels it gives in one round. Two whole-surface
+/// jobs of 97 × 64 texels at σ 1.5 fit a scratch of 128 texels side by side only in height:
+/// under a 128 edge the second lands below the first, and under a 97 edge it takes a second
+/// round at the scratch's origin. The scratch then stays at the edge.
 #[test]
 fn a_batch_past_the_scratch_runs_in_rounds() {
     let gpu = headless_test_gpu();

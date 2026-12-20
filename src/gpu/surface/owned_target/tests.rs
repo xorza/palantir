@@ -98,7 +98,6 @@ fn a_bad_extent_panics_with_its_rule() {
     assert_eq!(small.texture().usage(), OwnedTarget::USAGES);
 }
 
-/// The color the read-back tests clear to.
 const CLEAR: wgpu::Color = wgpu::Color {
     r: 0.2,
     g: 0.4,

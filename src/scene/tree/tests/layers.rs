@@ -86,7 +86,9 @@ fn ui_layer_records_popup_into_separate_tree() {
     );
 }
 
-/// `Ui::layer`'s size cap sets the overlay's `available`: `None` fills from the anchor (50, 40) to the 400×300 surface corner, (350, 260); `Some(s)` bounds that room per axis and never widens it, so a 9999 cap still stops at the corner.
+/// `Ui::layer`'s size cap sets the overlay's `available`: `None` fills from the anchor (50, 40) to
+/// the 400×300 surface corner, (350, 260); `Some(s)` bounds that room per axis and never widens
+/// it, so a 9999 cap still stops at the corner.
 #[test]
 fn ui_layer_size_caps_overlay_available() {
     use crate::primitives::geometry::size::Size;

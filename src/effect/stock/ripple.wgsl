@@ -1,7 +1,8 @@
-// Material's flat ripple, as Compose's `RippleAnimation` draws it: a disc that grows over `enter_seconds`
-// from 30 % of the rect's longer side to 10 px past the circle through its corners, along
-// FastOutSlowIn, while its center runs linearly from the press to the rect's center. It fades in
-// over the first third of `enter_seconds`, is whole from the release, and fades out over `exit_seconds`.
+// Material's flat ripple, as Compose's `RippleAnimation` draws it: a disc that grows over
+// `enter_seconds` from 30 % of the rect's longer side to 10 px past the circle through its
+// corners, along FastOutSlowIn, while its center runs linearly from the press to the rect's
+// center. It fades in over the first third of `enter_seconds`, is whole from the release, and
+// fades out over `exit_seconds`.
 
 fn effect(input: EffectInput, params: Params) -> EffectOutput {
     let grown = press_through(input.time, params.enter_seconds);

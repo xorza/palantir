@@ -88,8 +88,8 @@ fn the_pair_grid_is_the_full_product() {
     assert_eq!(names.len(), grid.len());
 }
 
-/// The rects hand-worked in logical px on a 1280 × 720 window of 921,600 px², under a 5,000 px²
-/// budget and a promote share of 0.5.
+/// Rects in logical px on a 1280 × 720 window (921,600 px²), under a 5,000 px² budget and a
+/// promote share of 0.5.
 #[test]
 fn production_decides_each_archetype_as_worked_by_hand() {
     let sidebar = Rect::new(0.0, 0.0, 240.0, 720.0);
@@ -253,8 +253,7 @@ fn partitions_are_bells_numbers() {
     assert_eq!(partitions(4).len(), 15);
 }
 
-/// A policy looks its arm up, never a new measurement: on every stage, for every scenario, the arm
-/// each policy names holds exactly what that policy decides, with no arm listed twice.
+/// Every policy's arm exists on every stage and scenario, listed once.
 #[test]
 fn every_policy_lands_on_an_arm_of_its_own_decisions() {
     let policies = Policy::grid();
@@ -335,7 +334,6 @@ fn arms_read_what_is_visible() {
     assert_eq!(labels, ["AB", "A|B", "full"]);
 }
 
-/// Past eight raw rects an arm's name is a count, the singular read as one.
 #[test]
 fn a_many_rect_arm_is_named_by_its_count() {
     let labels: Vec<String> = Arms::of(&named("many/rows_32").frames, &FACTS, &Policy::grid())
@@ -559,8 +557,7 @@ fn a_regret_pairs_rounds_and_a_gap_inside_the_noise_reads_as_none() {
     );
 }
 
-/// Beating is strict: a lower worst, or an equal worst and a lower mean. The ties of a score that
-/// did not move stand beside it, whatever order a sort left them in.
+/// Beating is strict: a lower worst, or an equal worst and a lower mean.
 #[test]
 fn only_a_strictly_better_score_beats_a_policy() {
     let of = |worst_us, mean_us| PolicyScore {
@@ -858,7 +855,6 @@ fn a_session_keeps_no_more_than_its_cap() {
     assert_eq!(captured.scenarios[0].name, "captured/0_0_10x10_1r");
 }
 
-/// Two buttons and a field, a screen small enough for a session in a test.
 #[derive(Debug, Default)]
 struct SmallScene {
     text: String,
@@ -893,8 +889,7 @@ impl Scene for SmallScene {
     }
 }
 
-/// A session on a screen with nothing of its own in real time repeats frame for frame, so what moves
-/// in a run of the showcase comes from the showcase.
+/// A session on a screen with no real-time content repeats frame for frame.
 #[test]
 fn a_session_repeats_on_a_stepped_clock() {
     let once = || {

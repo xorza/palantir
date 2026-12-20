@@ -1,5 +1,5 @@
-//! Observability for the damage diff. `subtree_skips` is the `damage` bench's headline metric ([`BenchOnly`]);
-//! `dirty` allocates and only tests read it, so it is [`TestOnly`] (else the alloc suite would measure the probe).
+//! Observability for the damage diff. `subtree_skips` is the `damage` bench's headline metric
+//! ([`BenchOnly`]); `dirty` allocates, so only tests read it ([`TestOnly`]).
 
 use crate::common::counters::{BenchOnly, TestOnly};
 use crate::scene::tree::node_id::NodeId;
@@ -7,7 +7,7 @@ use crate::scene::tree::node_id::NodeId;
 /// What the diff walk did this pass, reset by [`Self::begin_pass`] at the top of every `compute`.
 #[derive(Debug, Default)]
 pub(crate) struct DamageCounters {
-    /// Nodes whose paint rows the diff re-read (the ones that changed); only tests read it.
+    /// Nodes whose paint rows the diff re-read; only tests read it.
     dirty: TestOnly<Vec<NodeId>>,
     /// Whole-subtree skips taken: the headline steady-state metric.
     subtree_skips: BenchOnly<u32>,
@@ -25,7 +25,7 @@ impl DamageCounters {
         self.dirty.push(node);
     }
 
-    /// Records a subtree skip of `span` nodes; only more than one counts (`span == 1` would drown the metric).
+    /// Records a subtree skip of `span` nodes; a span of 1 would drown the metric and is ignored.
     #[inline]
     pub(crate) fn subtree_skipped(&mut self, span: usize) {
         if span > 1 {

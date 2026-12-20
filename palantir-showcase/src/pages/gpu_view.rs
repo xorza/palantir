@@ -1,4 +1,5 @@
-//! Raw-wgpu demo: a slowly auto-rotating colored cube rendered through a [`GpuView`]; drag to orbit. [`CubeRenderer`] holds the wgpu, and this page its turn and continuous repaint.
+//! Raw-wgpu demo: a slowly auto-rotating colored cube rendered through a [`GpuView`]; drag to orbit.
+//! [`CubeRenderer`] holds the wgpu, and this page its turn and continuous repaint.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -13,7 +14,7 @@ use palantir::{
     Configure, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuView, Sense, SizeSpec, Switch, Ui, WidgetId,
 };
 
-/// The app's persistent renderer; `'static` so it can live behind the `Rc<RefCell<…>>` the framework holds.
+/// The app's persistent renderer; `'static` so it can live behind the framework's `Rc<RefCell<…>>`.
 #[derive(Debug)]
 struct Cube {
     renderer: CubeRenderer,
@@ -56,7 +57,7 @@ impl GpuPaint for Cube {
     }
 }
 
-/// Showcase page. The cube lives in a state row under an id no node records, so it lasts as long as the `Ui`.
+/// The cube lives in a state row under an id no node records, so it lasts as long as the `Ui`.
 pub(crate) fn build(ui: &mut Ui, k: Kit) {
     let id = WidgetId::from_hash("showcase::gpu_view::cube");
     ui.with_state_or_insert_with(

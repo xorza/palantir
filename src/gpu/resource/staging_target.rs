@@ -9,15 +9,14 @@ use crate::primitives::geometry::urect::URect;
 use glam::UVec2;
 
 /// A render target a frame's small writes to large textures land in first, each copied onto its
-/// texture after, where a device's passes load and store their whole target
-/// ([`PassTraffic::WholeTarget`](crate::gpu::device::pass_traffic::PassTraffic::WholeTarget)): a
-/// pass over a page for a few of its texels loads and stores all of them, 2.2 to 5.1 ms on V3D at
-/// 2048², where a copy takes only its rectangle, as the drains' moves copy there
-/// (`src/gpu/AGENTS.md`, Atlases). Every pass over it clears it, as each write covers the texels it
-/// copies. It grows to a frame's need and steps down to the peak of an expiry window, going where
-/// none drew into it (`src/gpu/AGENTS.md`, GPU memory). Refused: a render area limited to the
-/// written texels, which wgpu does not expose; a compute pass storing the texels, a second form of
-/// each draw and storage on every page.
+/// texture after, for a device whose passes load and store their whole target
+/// ([`PassTraffic::WholeTarget`](crate::gpu::device::pass_traffic::PassTraffic::WholeTarget)). A
+/// pass over a page for a few texels loads and stores all of them, 2.2 to 5.1 ms on V3D at 2048²,
+/// where a copy takes only its rectangle (`src/gpu/AGENTS.md`, Atlases). Every pass over it
+/// clears it. It grows to a frame's need and steps down to the peak of an expiry window, going
+/// where none drew into it (`src/gpu/AGENTS.md`, GPU memory). Refused: a render area limited to
+/// the written texels, which wgpu does not expose; a compute pass storing the texels, a second
+/// form of each draw and storage on every page.
 #[derive(Debug)]
 pub(crate) struct StagingTarget {
     label: &'static str,
@@ -26,7 +25,6 @@ pub(crate) struct StagingTarget {
     window: ExpiryWindow,
 }
 
-/// The texture and the view a pass draws into.
 #[derive(Debug)]
 struct Target {
     texture: wgpu::Texture,
@@ -34,7 +32,6 @@ struct Target {
 }
 
 impl StagingTarget {
-    /// No texture yet, of `format`, named `label`.
     pub(crate) const fn new(label: &'static str, format: wgpu::TextureFormat) -> Self {
         Self {
             label,
@@ -53,12 +50,10 @@ impl StagingTarget {
             .reserve(size, ceiling, |size| Target::new(gpu, label, format, size));
     }
 
-    /// The texels it holds, none before its first [`Self::reserve`].
     pub(crate) fn size(&self) -> UVec2 {
         self.target.extent()
     }
 
-    /// Begin a pass over it on `encoder`, which clears it.
     pub(crate) fn begin_pass<'e>(
         &self,
         encoder: &'e mut wgpu::CommandEncoder,
@@ -85,7 +80,7 @@ impl StagingTarget {
         })
     }
 
-    /// Copy its texels `from` onto `to` at `at`, on `encoder`, after the pass that drew them.
+    /// Copy its texels `from` onto `to` at `at`, after the pass that drew them.
     pub(crate) fn copy_to(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -115,8 +110,7 @@ impl StagingTarget {
     }
 
     /// At the end of the expiry window display frame `frame` closes, make the texture again at the
-    /// window's peak, which each [`Self::reserve`] notes, where it holds more, or drop it where no
-    /// frame drew into it.
+    /// window's peak, which each [`Self::reserve`] notes, or drop it where no frame drew into it.
     pub(crate) fn decay(&mut self, gpu: &Gpu, frame: u64) {
         if !self.window.ends(frame) {
             return;
@@ -129,7 +123,6 @@ impl StagingTarget {
 }
 
 impl Target {
-    /// A texture of `size` in `format` a pass draws into and a copy reads, named `label`.
     fn new(gpu: &Gpu, label: &'static str, format: wgpu::TextureFormat, size: UVec2) -> Self {
         let texture = TargetSpec {
             label,
@@ -148,7 +141,7 @@ pub(crate) mod internals {
     use crate::gpu::resource::staging_target::StagingTarget;
 
     impl StagingTarget {
-        /// Its texture, `None` before its first reserve or after a window that drew into it not.
+        /// `None` before its first reserve or after a window that drew nothing.
         pub(crate) fn texture(&self) -> Option<&wgpu::Texture> {
             self.target.get().map(|target| &target.texture)
         }
@@ -162,11 +155,10 @@ mod tests {
     use crate::gpu::test_gpu::headless_test_gpu;
     use glam::UVec2;
 
-    /// A staging grows in granules to what a frame draws into, keeps its texture through a window
-    /// whose peak it holds already, steps down at the end of one whose peak it holds more than,
-    /// and goes after one that drew nothing: 300 × 40 takes 512 × 256; a window of 600 × 40 grows
-    /// it to 768 × 256 at once; a window whose peak is 300 × 40 again makes it 512 × 256 at its
-    /// end, and the next, of the same peak, keeps that texture; a window of none drops it.
+    /// A staging grows in granules to a frame's need, keeps its texture through a window whose
+    /// peak it holds, steps down after one with a smaller peak, and goes after one that drew
+    /// nothing: 300 × 40 takes 512 × 256; a window of 600 × 40 grows it to 768 × 256 at once; a
+    /// window of peak 300 × 40 makes it 512 × 256 at its end, the next of that peak keeps it.
     #[test]
     fn a_staging_grows_to_need_and_steps_down_to_a_window_s_peak() {
         let gpu = headless_test_gpu();

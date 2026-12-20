@@ -3,8 +3,8 @@
 
 use crate::effect::tests::*;
 
-/// The pixel at `(x, y)` of a 160 × 40 window whose ground is linear `(0.2, 0.4, 0.6)` and which
-/// `paint` draws over, at scale 1.
+/// The pixel at `(x, y)` of a 160 × 40 window of ground linear `(0.2, 0.4, 0.6)`, which `paint`
+/// draws over, at scale 1.
 fn painted(paint: impl Fn(&mut Ui), at: &[(u32, u32)]) -> Vec<SrgbaU8> {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(160, 40))
@@ -244,9 +244,9 @@ fn a_shape_clips_its_effect() {
 /// (103.5, 7.5), 17.68 px from the center, is over, and the one at (107.5, 11.5), 12.02 px from
 /// it, is inside the circle, the ground. The one at (104.5, 8.5), `11.5 · √2 = 16.263` px from
 /// it, 0.263 outside, takes the coverage 0.763: `0.763 · c + g · (1 − 0.763 · 0.5)`, `(0.4289,
-/// 0.4, 0.4474)`. A box of 20 × 20 at (130, 10) with a 6 px halo reads its
-/// own frame: the probe paints `(20 / 80, 20 / 80, 0)` at column 127, 3 px outside its left edge,
-/// where the grown rect would read 32 / 80.
+/// 0.4, 0.4474)`. A box of 20 × 20 at (130, 10) with a 6 px halo reads its own frame: the probe
+/// paints `(20 / 80, 20 / 80, 0)` at column 127, 3 px outside its left edge, where the grown rect
+/// would read 32 / 80.
 #[test]
 fn a_halo_paints_outside_its_shape_alone() {
     let over = Blend {
@@ -417,8 +417,8 @@ fn the_ripples_paint_their_exact_values() {
 }
 
 /// The sparkle ripple draws its sparkles in the press's highlight: 0.18 s into a held press of
-/// Android's 0.45 s enter, its ring of sparkles shows, and a highlight of opaque black darkens
-/// some pixels against a transparent one, which draws none, and lightens none.
+/// Android's 0.45 s enter, a highlight of opaque black darkens some pixels against a transparent
+/// one, which draws none, and lightens none.
 #[test]
 fn the_sparkles_take_the_highlight() {
     let sparkle = |highlight: RgbaF32| {
@@ -472,8 +472,8 @@ fn the_sparkles_take_the_highlight() {
 /// window, an 80 × 40 panel clips; inside it, a 20 × 20 node paints an opaque blue effect over
 /// `(-30, -10, 140, 40)` of its own frame, so `(-30, -10)..(110, 30)` on screen. Inside the clip
 /// and past the node, `(50, 10)` shows blue; past the clip, `(100, 10)`, and below the rect,
-/// `(50, 35)`, show the ground. Under a rounded clip of radius 12 the rounded-clip twin draws: the
-/// middle shows blue and the corner pixel `(1, 1)` the ground.
+/// `(50, 35)`, show the ground. Under a rounded clip of radius 12 the middle shows blue and the
+/// corner pixel `(1, 1)` the ground.
 #[test]
 fn an_effect_past_its_node_meets_its_ancestors_clip() {
     let ring = |clip: ClipMode| {
@@ -530,8 +530,8 @@ fn an_effect_past_its_node_meets_its_ancestors_clip() {
     );
 }
 
-/// A new device builds every loaded effect again: after a loss and a recovery onto a fresh
-/// device, the same frame paints the effect's blue, as before the loss.
+/// A new device builds every loaded effect again: after a loss and recovery onto a fresh device,
+/// the same frame paints the effect's blue.
 #[test]
 fn a_recovered_device_paints_the_loaded_effects() {
     let gpu = isolated_headless_test_gpu();
@@ -574,8 +574,8 @@ fn a_recovered_device_paints_the_loaded_effects() {
 }
 
 /// A reload under the same name repaints whole, though no shape's hash moves: an opaque blue
-/// effect over a 16 × 16 window, then a reload that paints red, and the next frame of the same
-/// record is a full repaint whose pixels are red.
+/// effect over a 16 × 16 window, then a reload that paints red, makes the next frame of the same
+/// record a full repaint of red pixels.
 #[test]
 fn a_reload_repaints_the_unchanged_shapes() {
     let gpu = headless_test_gpu();
@@ -629,7 +629,6 @@ const BLUE: Blend = Blend {
     pad2: 0,
 };
 
-/// A 16 × 16 deviceless window with [`BLEND`] loaded.
 fn blend_window() -> Harness {
     let h = Harness::mono(UVec2::new(16, 16));
     h.ui()
@@ -653,7 +652,7 @@ fn effect_draws(h: &Harness) -> Vec<(EffectId, f32)> {
 /// Each frame encodes the time into the pass at its own instant, paint-only frames included: a 2 s
 /// loop from 1 s reads 0 at 0.5 s, before its start, and asks for a frame at the start; then
 /// 0.5 s at 1.5 s, 0 at 3 s, the wrap, and 0.75 s at 3.75 s, each frame asking for the next at
-/// once. A still effect beside it reads 0 throughout, and alone it asks for no frame.
+/// once. A still effect beside it reads 0 throughout, and alone asks for no frame.
 #[test]
 fn an_effect_reads_its_time_each_frame_and_wakes_while_it_moves() {
     let ms = Duration::from_millis;
@@ -691,10 +690,10 @@ fn an_effect_reads_its_time_each_frame_and_wakes_while_it_moves() {
 }
 
 /// Under reduced motion each effect paints as any paint animation does, with no wake: a
-/// decorative loop reads 0, as unanimated; a decorative single pass of 2 s reads its end, 2 s,
-/// from the first frame; an essential loop runs on, 0.5 s into its 2 s pass at 0.5 s. Reduced
-/// power stops no paint motion: under it alone, with motion following the system, both decorative
-/// animations run, 0.5 s into their pass, and the loop asks for its next frame.
+/// decorative loop reads 0; a decorative single pass of 2 s reads its end from the first frame; an
+/// essential loop runs on, 0.5 s into its 2 s pass at 0.5 s. Reduced power stops no paint motion:
+/// under it alone, with motion following the system, both decorative animations run, 0.5 s into
+/// their pass, and the loop asks for its next frame.
 #[test]
 fn reduced_motion_holds_a_decorative_effect() {
     let ms = Duration::from_millis;
@@ -734,9 +733,9 @@ fn reduced_motion_holds_a_decorative_effect() {
     assert_eq!(times, [0.5, 0.5]);
 }
 
-/// While power is reduced each effect paints what its source named: `blend` paints `lite`,
-/// `gone` paints nothing, and `lite` itself, `Same`, paints as itself. With full power each
-/// paints as itself: ids 1, 2 and 0 in load order `lite`, `blend`, `gone`.
+/// While power is reduced each effect paints what its source named: `blend` paints `lite`, `gone`
+/// paints nothing, and `lite`, `Same`, paints as itself. With full power each paints as itself:
+/// ids 1, 2 and 0 in load order `lite`, `blend`, `gone`.
 #[test]
 fn reduced_power_paints_each_alternative() {
     let lite: EffectName<Blend> = EffectName::named("lite").unwrap();
@@ -774,10 +773,9 @@ fn reduced_power_paints_each_alternative() {
     assert_eq!(ids(&h), [app(1), app(2), app(0)], "back at full power");
 }
 
-/// An alternative is held at the load, on every machine, not where it paints, which only one
-/// that reduces power would reach: one nothing loaded yet panics there naming the preference, and
-/// so does one loaded with other types. A clock-only animation on a shape that reads no time
-/// panics as it is added.
+/// An alternative is held at the load, on every machine, not where it paints: one nothing loaded
+/// yet panics there naming the preference, and so does one loaded with other types. A clock-only
+/// animation on a shape that reads no time panics as it is added.
 #[test]
 fn an_effect_that_cannot_paint_panics() {
     let missing: EffectName<Blend> = EffectName::named("missing").unwrap();
@@ -814,8 +812,8 @@ fn an_effect_that_cannot_paint_panics() {
     });
 }
 
-/// The time reaches the shader: an effect that paints `time / 2` in red over a 2 s loop, at
-/// 1.5 s, paints red 0.75, encoded to sRGB.
+/// The time reaches the shader: an effect that paints `time / 2` in red over a 2 s loop paints red
+/// 0.75 at 1.5 s, encoded to sRGB.
 #[test]
 fn the_time_reaches_the_effect() {
     let gpu = headless_test_gpu();
@@ -897,8 +895,8 @@ fn a_moving_halo_damages_its_reach() {
 }
 
 /// A halo's reach is part of its shape's content: a still halo over `(6, 6, 4, 4)` that grows its
-/// reach from 1 to 2 px repaints the larger rect, `(3.5, 3.5, 9, 9)`, which holds the last one;
-/// were the reach not hashed, the tree's rollups would hold and keep the last rect.
+/// reach from 1 to 2 px repaints the larger rect, `(3.5, 3.5, 9, 9)`; were the reach not hashed,
+/// the tree's rollups would hold and keep the last rect.
 #[test]
 fn a_halos_reach_is_its_content() {
     let record = |reach: f32| {
@@ -930,14 +928,12 @@ fn effect(input: EffectInput) -> EffectOutput {
 }
 ";
 
-/// A 2 × 2 opaque image of sRGB `hex`.
 fn solid(hex: u32) -> Image {
     let mut image = Image::blank(UVec2::splat(2));
     image.texels_mut().fill(SrgbaU8::hex(hex));
     image
 }
 
-/// A 32 × 16 window on a device with [`PAIR`] loaded.
 fn pair_window(gpu: &Gpu) -> Harness {
     let h = Harness::builder(UVec2::new(32, 16))
         .mono()
@@ -951,9 +947,8 @@ fn pair_window(gpu: &Gpu) -> Harness {
 
 /// Each shape binds its own images, in slot order, and neighbors that bind other images split
 /// into their own draws: `(0, 0, 16, 16)` binds red then blue, `(16, 0, 16, 16)` green then red,
-/// so the four half centers read red, blue, green and red. Two sets keep two groups, and a third
-/// shape over the first set adds none. Dropping the green image's handle drops the group that
-/// binds it.
+/// so the four half centers read red, blue, green and red. Two sets keep two groups, a third shape
+/// over the first set adds none, and dropping the green image's handle drops its group.
 #[test]
 fn each_shape_binds_its_images_in_slot_order() {
     let gpu = headless_test_gpu();
@@ -1006,9 +1001,8 @@ fn each_shape_binds_its_images_in_slot_order() {
     );
 }
 
-/// An image not on the device paints nothing and stops nothing: after a loss and a recovery onto
-/// a fresh device, the effect over the ground shows the ground until the app writes its image
-/// again, and then the image.
+/// An image not on the device paints nothing and stops nothing: after a loss and recovery onto a
+/// fresh device, the effect shows the ground until the app writes its image again.
 #[test]
 fn an_image_lost_with_its_device_paints_nothing_until_written_again() {
     let gpu = isolated_headless_test_gpu();
@@ -1044,9 +1038,9 @@ fn an_image_lost_with_its_device_paints_nothing_until_written_again() {
     );
 }
 
-/// An effect paint binds as many images as the effect it paints declares: one image for two slots
-/// panics with both counts as it is added; so does a power-saver alternative of other slots, at
-/// its namer's load, and a reload of the alternative to other slots, at that reload.
+/// An effect paint binds as many images as its effect declares: one image for two slots panics
+/// with both counts as it is added; so does a power-saver alternative of other slots, at its
+/// namer's load, and a reload of the alternative to other slots, at that reload.
 #[test]
 fn an_effect_paint_binds_as_many_images_as_its_effect_declares() {
     let mut h = Harness::mono(UVec2::new(8, 8));
@@ -1105,9 +1099,9 @@ fn an_effect_paint_binds_as_many_images_as_its_effect_declares() {
     );
 }
 
-/// An image update repaints each effect that binds it, as it repaints an image's paint: the effect
-/// over `(2, 2, 6, 6)` binds the image that changes, and the one over `(10, 10, 4, 4)` another,
-/// so the update damages `(1.5, 1.5, 7, 7)`, the first rect grown by the 0.5 px reach, alone.
+/// An image update repaints each effect that binds it: the effect over `(2, 2, 6, 6)` binds the
+/// image that changes, and the one over `(10, 10, 4, 4)` another, so the update damages
+/// `(1.5, 1.5, 7, 7)`, the first rect grown by the 0.5 px reach, alone.
 #[test]
 fn an_image_update_repaints_the_effects_that_bind_it() {
     let mut h = Harness::mono(UVec2::new(16, 16));
@@ -1140,8 +1134,7 @@ fn an_image_update_repaints_the_effects_that_bind_it() {
 /// (`convertFloatToUint`, "Conversion From Floating-Point to Normalized Fixed-Point"). Mesa's anv
 /// was seen to round down where palantir's encoding rounds to nearest: `(0.2, 0.4, 0.6)` encodes
 /// to `123.56, 169.62, 203.42`, read back `[123, 169, 203]` there and `[124, 170, 203]` elsewhere.
-/// For a color the target receives as written, its encoding clear of a whole byte; a value a
-/// shader computes, off by its arithmetic, takes a byte either side of its expected one.
+/// A value a shader computes, off by its arithmetic, takes a byte either side of its expected one.
 fn stores(got: SrgbaU8, color: RgbaF32) -> bool {
     [
         (got.r, srgb_reference::encode(f64::from(color.r))),
@@ -1302,12 +1295,11 @@ fn a_backdrop_effect_paints_its_fallback_while_transparency_is_reduced() {
     });
 }
 
-/// A backdrop effect blurs what it reads by its σ through the capture and blur a material
-/// takes, and reads the result as `Material::blur` does: over a black and white edge at x 16 in a
-/// 32 × 16 half-float window, with a strip at x 4 to 12 a color effect paints red −0.25, an effect
-/// that shows what it reads, blurred by σ 3, paints row 8 to the bit as a rect of
-/// `Material::blur(3.0)` over the same ground, but for the strip's negative red, which the
-/// material floors at +0, and unlike the sharp ground.
+/// A backdrop effect blurs what it reads by its σ through the capture and blur a material takes,
+/// and reads the result as `Material::blur` does: over a black and white edge at x 16 in a 32 × 16
+/// half-float window, with a strip at x 4 to 12 a color effect paints red −0.25, an effect that
+/// shows what it reads, blurred by σ 3, paints row 8 to the bit as a rect of `Material::blur(3.0)`
+/// over the same ground, but for the strip's negative red, which the material floors at +0.
 #[test]
 fn a_backdrop_effect_blurs_as_a_material() {
     const NEGATIVE: EffectName<()> = EffectName::named("negative").expect("the name fits");
@@ -1383,8 +1375,8 @@ fn a_backdrop_effect_blurs_as_a_material() {
 
 /// Each preference picks its own alternative, motion's over power's: an effect whose source names
 /// one for each paints itself with nothing reduced, power's with power reduced, and motion's with
-/// motion and power. Transparency names none: a color effect paints itself while it is reduced. An
-/// alternative nothing loaded panics at the load with the preference that named it.
+/// motion and power. Transparency names none: a color effect paints itself while it is reduced.
+/// An alternative nothing loaded panics at the load with the preference that named it.
 #[test]
 fn each_reduction_paints_its_alternative_in_order() {
     let names = ["base", "still", "saver"]

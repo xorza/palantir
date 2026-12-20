@@ -2,13 +2,10 @@
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-/// Which layer a widget records in, and what an overlay is. Layers paint bottom-up
-/// in declaration order and hit-test top-down; there is no per-node z-index. An
-/// overlay opened inside another one records above it, in the higher of the two
-/// layers (see [`Ui::layer`](crate::Ui::layer)).
-///
-/// Switch with [`Ui::layer`](crate::Ui::layer); `Popup`, `Modal` and
-/// `Tooltip` do it for you.
+/// Which layer a widget records in, and what an overlay is. Layers paint bottom-up in declaration
+/// order and hit-test top-down; there is no per-node z-index. An overlay opened inside another
+/// records above it, in the higher of the two layers. Switch with
+/// [`Ui::layer`](crate::Ui::layer); `Popup`, `Modal` and `Tooltip` do it for you.
 pub enum Layer {
     /// Ordinary content; the default.
     #[default]
@@ -24,9 +21,9 @@ pub enum Layer {
     /// Diagnostics overlays. Painted over every layer but [`Self::Pointer`], hit-tested first.
     Debug = 5,
     /// A cursor the app draws itself, as a recording of the app shows one. Painted last and never
-    /// hit: nothing recorded here senses input or takes focus, so a click under the cursor
-    /// reaches what it points at. Refused: a cursor drawn over the frame after its readback, a
-    /// second renderer with its own anti-aliasing; [`Self::Debug`], which is hit first.
+    /// hit: nothing here senses input or takes focus, so a click reaches what is under it.
+    /// Refused: a cursor drawn over the frame after its readback, a second renderer with its own
+    /// anti-aliasing; [`Self::Debug`], which is hit first.
     Pointer = 6,
 }
 
@@ -37,7 +34,8 @@ impl Layer {
     pub(crate) const MAIN_IS_NO_OVERLAY: &str =
         "an overlay records above `Layer::Main`, which is ordinary content";
 
-    /// Every layer, back to front. Hit order is reversed. Held to the discriminants by the assertion below.
+    /// Every layer, back to front; hit order is reversed. The assertion below holds it to the
+    /// discriminants.
     pub(crate) const PAINT_ORDER: [Self; Self::COUNT] = [
         Self::Main,
         Self::Popup,

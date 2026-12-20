@@ -1,5 +1,4 @@
-//! The font, size, weight, color and leading a run of text is shaped and
-//! painted with.
+//! The font, size, weight, color and leading a run of text is shaped and painted with.
 
 use crate::primitives::math::domain;
 use crate::primitives::paint::color::RgbaF32;
@@ -14,17 +13,16 @@ use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 use serde::de::Error as _;
 
-/// Default [`TextStyle::line_height_factor`]. A widget convention; the shaper
-/// takes resolved pixels and never sees a multiplier.
+/// Default [`TextStyle::line_height_factor`]. A widget convention; the shaper takes resolved
+/// pixels.
 pub(crate) const LINE_HEIGHT_FACTOR: f32 = 1.2;
 
-/// Default text-rendering inputs, grouped so an app can swap the whole text
-/// look with one assignment.
+/// Default text-rendering inputs, grouped so an app can swap the whole text look with one
+/// assignment.
 ///
-/// `color` interpolates. `font_size` and `line_height_factor` are `#[animate(lerp_only)]`: a look's
-/// fade takes them at once, as each step of a size reshapes the text and a hover would pay that
-/// on every frame of it, while a theme's lerp blends them, its layout moving with it. The face
-/// is `#[animate(snap)]`, with no blend.
+/// `color` interpolates. `font_size` and `line_height_factor` are `#[animate(lerp_only)]`: a
+/// look's fade takes them at once, as each step of a size reshapes the text, while a theme's lerp
+/// blends them. The face is `#[animate(snap)]`.
 #[derive(
     Clone,
     Copy,
@@ -36,18 +34,15 @@ pub(crate) const LINE_HEIGHT_FACTOR: f32 = 1.2;
 )]
 #[must_use]
 pub struct TextStyle {
-    /// Default font size in logical px; [`crate::Text`] and
-    /// [`crate::TextEdit`] fall back to it. Default 14, the body size of the
-    /// Fluent 2 type ramp (<https://fluent2.microsoft.design/typography>): a
-    /// desktop control's label, where the web's 16 reads large beside a 4 px
+    /// Default font size in logical px. Default 14, the body size of the Fluent 2 type ramp
+    /// (<https://fluent2.microsoft.design/typography>): the web's 16 reads large beside a 4 px
     /// grid's insets.
     #[animate(lerp_only)]
     pub font_size: f32,
-    /// Default ink for [`crate::Text`] and for every widget look state that
-    /// leaves `color` unset.
+    /// Default ink for [`crate::Text`] and every look state that leaves `color` unset.
     pub color: RgbaF32,
-    /// Line-height-to-font-size ratio, driving shaper leading and caret
-    /// height. Default is cosmic-text's natural 1.2.
+    /// Line-height-to-font-size ratio, driving shaper leading and caret height. Default is
+    /// cosmic-text's natural 1.2.
     #[animate(lerp_only)]
     pub line_height_factor: f32,
     /// Font family. Default [`FontFamily::SANS`] is bundled Inter.
@@ -56,15 +51,14 @@ pub struct TextStyle {
     /// Font weight on the CSS 1–1000 scale. Default [`FontWeight::REGULAR`].
     #[animate(snap)]
     pub weight: FontWeight,
-    /// Upright or italic; a slant is synthesized where the family has no
-    /// italic face. Default [`FontSlant::Normal`].
+    /// Upright or italic; a slant is synthesized where the family has no italic face.
     #[animate(snap)]
     pub slant: FontSlant,
 }
 
 impl TextStyle {
-    /// A theme's body text over `p` and `m`: [`Metrics`]' body size in the palette's ink, in the
-    /// bundled sans at its regular weight, upright.
+    /// A theme's body text over `p` and `m`: [`Metrics`]' body size in the palette's ink, in
+    /// bundled sans, regular, upright.
     pub const fn from_parts(p: &Palette, m: &Metrics) -> Self {
         Self {
             font_size: m.text.body,
@@ -76,9 +70,8 @@ impl TextStyle {
         }
     }
 
-    /// The built-in body text of `scheme`: its built-in palette over [`Metrics::DEFAULT`], as
-    /// [`Theme::stock`](crate::Theme::stock) holds it in `text`. The one slot with a `stock` of its
-    /// own: a `const` base an app's styles build on, where the theme's is built whole at run time.
+    /// The built-in body text of `scheme`: its built-in palette over [`Metrics::DEFAULT`]. A
+    /// `const` base an app's styles build on, where the theme's is built whole at run time.
     pub const fn stock(scheme: ColorScheme) -> Self {
         Self::from_parts(Palette::for_scheme(scheme), &Metrics::DEFAULT)
     }
@@ -87,9 +80,7 @@ impl TextStyle {
         GlyphFont::metrics_are_valid(self.font_size, self.line_height())
     }
 
-    /// This style as the face the shaper is asked for. Widgets go through
-    /// here rather than pairing `font_size` with a separately computed line
-    /// height, so the two cannot disagree.
+    /// This style as the face the shaper is asked for, so size and line height cannot disagree.
     #[inline]
     pub fn font(&self) -> GlyphFont {
         GlyphFont {
@@ -101,28 +92,23 @@ impl TextStyle {
         }
     }
 
-    /// Absolute line height in px of this style's text: the one owner of the
-    /// `line_height_factor` formula. Another size's reads through
-    /// [`Self::with_font_size`].
-    ///
-    /// Answers on the 1/64-px grid the shaper's cache keys hold: 16 px at 1.2
-    /// leads at 19.203125, not 19.2.
+    /// Absolute line height in px: the one owner of the `line_height_factor` formula. Answers on
+    /// the 1/64-px grid the shaper's cache keys hold: 16 px at 1.2 leads at 19.203125, not 19.2.
     #[inline]
     pub fn line_height(&self) -> f32 {
         TextShapeKey::leading_on_grid(self.font_size * self.line_height_factor)
     }
 
-    /// The height `line_count` lines of this style take as palantir lays out a block of text:
-    /// [`Self::line_height`] times the count, rounded up to whole pixels once for the block. What
-    /// a `Text` of that many lines measures, and what a `TextEdit` floors an empty line at, so a
-    /// custom widget sized by it sits flush with them: 16 px at 1.2 takes 20 px a line and 39 for
-    /// two, not 40. [`Self::line_height`] stays the step from one line to the next.
+    /// The height `line_count` lines take as palantir lays out a block of text:
+    /// [`Self::line_height`] times the count, rounded up to whole pixels once for the block, so a
+    /// custom widget sized by it sits flush with `Text`: 16 px at 1.2 takes 20 px a line and 39
+    /// for two, not 40.
     #[inline]
     pub fn block_height(&self, line_count: usize) -> f32 {
         extent::block_height(self.line_height(), line_count)
     }
 
-    /// Chainable single-axis tweak: `theme.text.with_font_size(14.0)`.
+    /// Single-axis tweak: `theme.text.with_font_size(14.0)`.
     #[inline]
     pub const fn with_font_size(mut self, px: f32) -> Self {
         self.font_size = px;
@@ -177,10 +163,9 @@ impl TextStyle {
     }
 }
 
-/// [`TextStyle`] as it arrives off the wire, read straight into a `TextStyle` by serde's remote
-/// derive before the metrics check, as [`Theme`](crate::Theme) reads its own. A theme file is
-/// untrusted: a non-finite or non-positive size would reach the shaper as a face it cannot
-/// resolve.
+/// [`TextStyle`] as it arrives off the wire, read by serde's remote derive before the metrics
+/// check, as [`Theme`](crate::Theme) reads its own. A theme file is untrusted: a non-finite or
+/// non-positive size would reach the shaper as a face it cannot resolve.
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[serde(remote = "TextStyle")]

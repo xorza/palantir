@@ -41,7 +41,10 @@ impl LayoutDriver for ZStack {
         None
     }
 
-    /// Children all sit at the inner rect's top-left and are offered the inner extent on both axes, Hug ones included, so grids and wrapping text get a finite constraint whenever the ZStack has one. A Hug ZStack resolves to `min(content, available)`; a Fill child reports its content at measure (`AxisSlot::resolve`), so hugging it doesn't feed back (as Stack does on its cross axis).
+    /// Children all sit at the inner rect's top-left and are offered the inner extent on both
+    /// axes, Hug ones included, so grids and wrapping text get a finite constraint whenever the
+    /// ZStack has one. A Hug ZStack resolves to `min(content, available)`; a Fill child reports
+    /// its content at measure (`AxisSlot::resolve`), so hugging it doesn't feed back.
     ///
     /// Content size is `max(child desired)` per axis.
     fn measure(self, pass: &mut LayoutPass<'_>, inner_avail: Size) -> ContentMeasure {

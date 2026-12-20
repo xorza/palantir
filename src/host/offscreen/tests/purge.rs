@@ -23,7 +23,6 @@ use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
 
-/// `text` at the top left of the window.
 fn scene(ui: &mut Ui, text: &str) {
     Text::new(text).id_salt("purged").at((4.0, 4.0)).show(ui);
 }
@@ -57,7 +56,6 @@ fn a_purge_keeps_the_last_frames_glyphs_and_paints_as_before() {
     );
 }
 
-/// `count` gradients in a row, the first `count` of one sequence.
 fn gradients(ui: &mut Ui, count: u32) {
     for i in 0..count {
         let [r, g, _, _] = (40 * i).to_le_bytes();

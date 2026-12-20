@@ -18,13 +18,11 @@ use crate::scene::tree::Tree;
 use crate::scene::tree::node_id::NodeId;
 use crate::text::system::TextRunSlot;
 
-/// One intrinsic query over a subtree: the engine it memoizes into, the tree it
-/// reads and the text arena its leaves shape from.
-///
-/// The query is a pure function of the subtree and must not write the frame's
-/// text shapes; holding no [`PlaneLayout`](crate::layout::plane_layout::PlaneLayout)
-/// enforces that by construction, where a
-/// [`LayoutPass`](crate::layout::pass::LayoutPass) would hold one.
+/// One intrinsic query over a subtree: the engine it memoizes into, the tree it reads and the text
+/// arena its leaves shape from. It is a pure function of the subtree and holds no
+/// [`PlaneLayout`](crate::layout::plane_layout::PlaneLayout), as a
+/// [`LayoutPass`](crate::layout::pass::LayoutPass) would, so it cannot write the frame's text
+/// shapes.
 #[derive(Debug)]
 pub(crate) struct IntrinsicPass<'a> {
     engine: &'a mut LayoutEngine,
@@ -48,18 +46,14 @@ impl<'a> IntrinsicPass<'a> {
         &mut self.engine.scratch.grid.track_aggregator
     }
 
-    /// Outer (margin-inclusive) size of `node` for the halves `query` asks for.
+    /// Outer (margin-inclusive) size of `node` for the halves `query` asks for. A pure function
+    /// of the subtree at `node`, independent of the parent's available width and the arranged
+    /// rect. Answered by the intra-frame slot array, last frame's snapshot, then a real subtree
+    /// walk, cheapest first. Only missing halves reach the walk; halves not asked for come back
+    /// `0.0`, harmless inside an [`IntrinsicRange::requested`] loop.
     ///
-    /// A pure function of the subtree at `node`, independent of the parent's
-    /// available width and the arranged rect. Three layers answer, cheapest
-    /// first: the intra-frame slot array, last frame's snapshot, then a real
-    /// subtree walk. Only halves still missing reach the walk; halves not
-    /// asked for come back `0.0`, harmless inside an
-    /// [`IntrinsicRange::requested`] loop.
-    ///
-    /// A walk that also covered the other axis (see [`IntrinsicWalk`]) is
-    /// recorded there too, keeping `measure`'s pair of min-content queries to
-    /// one pass over a leaf's text runs.
+    /// A walk that also covered the other axis (see [`IntrinsicWalk`]) is recorded there too,
+    /// keeping `measure`'s pair of min-content queries to one pass over a leaf's text runs.
     pub(crate) fn query(&mut self, node: NodeId, query: IntrinsicQuery) -> IntrinsicRange {
         let idx = node.idx();
         let mut range = IntrinsicRange::ZERO;
@@ -122,12 +116,10 @@ impl<'a> IntrinsicPass<'a> {
         self.children_max(node, query, |_, _| 0.0)
     }
 
-    /// A memoized value for one `(node, axis, req)` slot: this frame's slot
-    /// array, else last frame's snapshot, which hits even on a resize frame.
-    /// The snapshot is read here, at the query site, because a parent
-    /// computes `intrinsic_min` before measuring its children, so their own
-    /// cache-hit restore comes too late to stop the ancestor recursing through
-    /// every unchanged sibling subtree.
+    /// A memoized value for one `(node, axis, req)` slot: this frame's slot array, else last
+    /// frame's snapshot, which hits even on a resize frame. The snapshot is read here because a
+    /// parent computes `intrinsic_min` before measuring its children, so their cache-hit restore
+    /// comes too late to stop the ancestor recursing through every unchanged sibling subtree.
     #[inline]
     fn memo(&mut self, idx: usize, axis: Axis, req: LenReq) -> Option<f32> {
         let slot = req.slot(axis);
@@ -140,11 +132,10 @@ impl<'a> IntrinsicPass<'a> {
         Some(snapshot)
     }
 
-    /// Cross-frame intrinsic for one slot, or `None` when the node is
-    /// ineligible or the snapshot has no value. Only non-leaf nodes are
-    /// cacheable (a leaf's is cheap and owns no descriptor). Intrinsics are
-    /// independent of `available`, so this checks `subtree_hash` alone and
-    /// hits even on a resize frame where `try_lookup` misses.
+    /// Cross-frame intrinsic for one slot, or `None` when the node is ineligible or the snapshot
+    /// has no value. Only non-leaf nodes are cacheable. Intrinsics are independent of `available`,
+    /// so this checks `subtree_hash` alone and hits even on a resize frame where `try_lookup`
+    /// misses.
     #[inline]
     fn snapshot(&self, idx: usize, slot: usize) -> Option<f32> {
         let tree = self.input.tree;
@@ -174,7 +165,8 @@ impl<'a> IntrinsicPass<'a> {
             return IntrinsicWalk::one_axis(IntrinsicRange::ZERO);
         }
 
-        // Hug and Fill both report content-driven intrinsic (`AxisSlot::unbounded` offers `INFINITY`, so Fill falls back to content); Fixed short-circuits and never reads it, so skip the query.
+        // Hug and Fill both report a content-driven intrinsic (`AxisSlot::unbounded` offers
+        // `INFINITY`, so Fill falls back to content); Fixed never reads it, so skip the query.
         let content = if query
             .axis()
             .main_sizing(layout.size)
@@ -196,12 +188,12 @@ impl<'a> IntrinsicPass<'a> {
         }
     }
 
-    /// Leaf: walks shapes and aggregates. Only `ShapeRecord::Text` contributes non-zero intrinsics;
-    /// other shapes are owner-relative paint and don't drive size. Lives here because leaves have no
-    /// driver module.
+    /// Leaf: walks shapes and aggregates. Only `ShapeRecord::Text` contributes non-zero
+    /// intrinsics; other shapes are owner-relative paint. Lives here because leaves have no driver
+    /// module.
     ///
-    /// A run's content demands are `Size`s, so the accumulators are too and both axes fall out of one
-    /// pass; see [`IntrinsicWalk`] for what the other buys.
+    /// A run's content demands are `Size`s, so both axes fall out of one pass; see
+    /// [`IntrinsicWalk`] for what the other buys.
     fn leaf(&mut self, node: NodeId, query: IntrinsicQuery) -> IntrinsicWalk {
         let (tree, interned_text) = (self.input.tree, self.input.interned_text);
         let widget_id = tree.records.widget_id()[node.idx()];

@@ -13,10 +13,15 @@ use crate::primitives::effect::effect_params::EffectParams;
 use crate::primitives::paint::material::backdrop_reach::BackdropReach;
 
 /// An effect's WGSL, the image slots its shapes bind, and what paints while motion or power use is
-/// reduced. What a backdrop effect paints while transparency is reduced is each use's
-/// ([`BackdropFallback`](crate::BackdropFallback)).
-/// Consumed by [`Ui::load_effect`](crate::Ui::load_effect).
+/// reduced; what a backdrop effect paints while transparency is reduced is each use's
+/// ([`BackdropFallback`](crate::BackdropFallback)). Consumed by
+/// [`Ui::load_effect`](crate::Ui::load_effect).
 ///
+/// The WGSL declares `fn effect(input: EffectInput, params: Params) -> EffectOutput`, where
+/// `Params` is the struct `U` describes, or `fn effect(input: EffectInput) -> EffectOutput` for an
+/// effect with no parameters (`U` of no bytes, as `()`). `effect` is a plain function, with no
+/// stage attribute. Palantir declares, after the app's text so a parse error's position reads in
+/// the app's own text:
 /// The WGSL declares `fn effect(input: EffectInput, params: Params) -> EffectOutput`, where
 /// `Params` is the struct `U` describes, or `fn effect(input: EffectInput) -> EffectOutput` for an
 /// effect with no parameters (`U` of no bytes, as `()`). `effect` is a plain function, with no
@@ -25,8 +30,8 @@ use crate::primitives::paint::material::backdrop_reach::BackdropReach;
 ///
 /// - `EffectInput { pos, size, corners, time, scale }`: the pixel's center from the rect's
 ///   top-left, the rect's size and its corner radii in logical px, the seconds into the pass of
-///   the shape's [`PaintAnimation`](crate::PaintAnimation), 0 without one, and physical px
-///   per logical px;
+///   the shape's [`PaintAnimation`](crate::PaintAnimation), 0 without one, and physical px per
+///   logical px;
 /// - `EffectOutput { color, under }`: `color + under · dst` per channel, linear and
 ///   premultiplied, with the shape's coverage applied exactly, as the blend is linear in it;
 /// - `effect_over`, `effect_add`, `effect_multiply` and `effect_screen`, each an
@@ -38,26 +43,26 @@ use crate::primitives::paint::material::backdrop_reach::BackdropReach;
 /// - for a [`BackdropEffect`](crate::BackdropEffect), `effect_backdrop(pos)`: what is painted
 ///   under the shape at `pos`, logical px from its rect's top-left, linear and opaque, blurred by
 ///   its paint's [σ](crate::EffectPaint::backdrop_blur), and read within the
-///   [reach](Self::reach) its parameters give, a read past it reading its edge. A sample that needs no uniform control flow, so a loop or a branch may
-///   read it.
+///   [reach](Self::reach) its parameters give, a read past it reading its edge. A sample needs no
+///   uniform control flow, so a loop or a branch may read it.
 ///
-/// The WGSL declares no binding of its own, as palantir binds every resource an effect reads;
-/// one is [`EffectError::Binding`].
+/// The WGSL declares no binding of its own: palantir binds every resource an effect reads, and a
+/// binding is [`EffectError::Binding`].
 ///
 /// Palantir builds the real stages around `effect`, as SwiftUI's stitchable functions and Skia's
 /// SkSL `main` are wrapped, so an effect stays correct under partial repaint and clips. Names that
 /// start with `palantir_` are palantir's. A blend that is not linear in what is under it is a
 /// backdrop effect. Refused: a whole vertex and fragment module (Qt's `ShaderEffect`, Godot),
-/// which leaves each app's shader to keep palantir's coverage, clip and output rules.
-/// Plain WGSL: an app that wants modules runs WESL or naga_oil itself, as both emit WGSL. Refused:
-/// either inside palantir, a public dependency every app pays for.
+/// which leaves each app's shader to keep palantir's coverage, clip and output rules. The WGSL is
+/// plain: an app that wants modules runs WESL or naga_oil itself, as both emit WGSL; neither goes
+/// inside palantir, a public dependency every app pays for.
 #[must_use]
 pub struct EffectSource<U: EffectParams, K: EffectKind = ColorEffect> {
     pub(crate) wgsl: Cow<'static, str>,
     pub(crate) image_slots: u8,
     pub(crate) reduced_motion: ReducedEffect<U, K>,
     pub(crate) power_saver: ReducedEffect<U, K>,
-    /// Whether the pipelines build at the next frame, whether anything draws the effect yet.
+    /// Whether the pipelines build at the next frame, before anything draws the effect.
     pub(crate) prebuild: bool,
     pub(crate) reach: fn(&U) -> BackdropReach,
 }
@@ -81,20 +86,19 @@ impl<U: EffectParams, K: EffectKind> EffectSource<U, K> {
         }
     }
 
-    /// How far past its shape a backdrop effect reads, from its parameters:
-    /// [`BackdropReach::NONE`] by default, its shape alone. How far a ray bends is the effect's, so
-    /// each [`Material`](crate::Material) and [`EffectPaint`](crate::EffectPaint) over it
-    /// reads as far as its parameters bend, as the stock glass reads as far as its lens. A color
-    /// effect reads nothing under it, so its reach goes unread.
+    /// How far past its shape a backdrop effect reads, from its parameters: [`BackdropReach::NONE`]
+    /// by default, its shape alone. How far a ray bends is the effect's, so each
+    /// [`Material`](crate::Material) and [`EffectPaint`](crate::EffectPaint) over it reads as far
+    /// as its parameters bend. A color effect reads nothing under it, so its reach goes unread.
     pub const fn reach(mut self, reach: fn(&U) -> BackdropReach) -> Self {
         self.reach = reach;
         self
     }
 
-    /// Build the effect's pipelines at the next frame, whether anything draws it yet: for an
-    /// effect a shape draws at a moment where a build would show as a stutter. `false`, the
-    /// default, builds them at the first frame that draws the effect, or after a theme that names
-    /// it is set ([`Ui::set_scheme_theme`](crate::Ui::set_scheme_theme)), so an effect no use reaches builds
+    /// Builds the effect's pipelines at the next frame, before anything draws it: for an effect a
+    /// shape draws at a moment where a build would show as a stutter. `false`, the default, builds
+    /// them at the first frame that draws the effect, or after a theme that names it is set
+    /// ([`Ui::set_scheme_theme`](crate::Ui::set_scheme_theme)), so an effect no use reaches builds
     /// nothing. Every build runs at the start of a frame's GPU phase, before any pass.
     pub const fn prebuild(mut self, prebuild: bool) -> Self {
         self.prebuild = prebuild;
@@ -102,34 +106,31 @@ impl<U: EffectParams, K: EffectKind> EffectSource<U, K> {
     }
 
     /// How many images each paint of the effect binds, at most [`Self::MAX_IMAGE_SLOTS`]; a load
-    /// past it returns [`EffectError::TooManyImageSlots`].
-    /// Each paint binds exactly this many, so a draw binds one group of them, which splits a run
-    /// of draws only where neighbors bind other images.
+    /// past it returns [`EffectError::TooManyImageSlots`]. Each paint binds exactly this many, so a
+    /// draw binds one group, which splits a run of draws only where neighbors bind other images.
     pub const fn image_slots(mut self, slots: u8) -> Self {
         self.image_slots = slots;
         self
     }
 
     /// What paints in place of the effect while motion is reduced
-    /// ([`Ui::reductions`](crate::Reductions::motion)); [`ReducedEffect::Same`] by
-    /// default, where the effect's paint animation alone holds still, as
-    /// [`MotionRole`](crate::MotionRole) says. It wins over [`Self::power_saver`], as what
-    /// a person needs to bear comes before what a device saves.
+    /// ([`Ui::reductions`](crate::Reductions::motion)); [`ReducedEffect::Same`] by default, where
+    /// the effect's paint animation alone holds still, as [`MotionRole`](crate::MotionRole) says.
+    /// It wins over [`Self::power_saver`].
     pub const fn reduced_motion(mut self, paint: ReducedEffect<U, K>) -> Self {
         self.reduced_motion = paint;
         self
     }
 
     /// What paints in place of the effect while power is reduced
-    /// ([`Ui::reductions`](crate::Reductions::power)); [`ReducedEffect::Same`] by
-    /// default.
+    /// ([`Ui::reductions`](crate::Reductions::power)); [`ReducedEffect::Same`] by default.
     pub const fn power_saver(mut self, paint: ReducedEffect<U, K>) -> Self {
         self.power_saver = paint;
         self
     }
 
-    /// The module palantir compiles for this source, an effect over `U` of kind `K`, once its WGSL
-    /// meets the contract ([`contract::check`]).
+    /// The module palantir compiles for this source, once its WGSL meets the contract
+    /// ([`contract::check`]).
     pub(crate) fn check(&self) -> Result<EffectModule, EffectError> {
         contract::check(
             &self.wgsl,
@@ -144,16 +145,15 @@ impl<U: EffectParams, K: EffectKind> EffectSource<U, K> {
         )
     }
 
-    /// Each alternative, in the order one wins over the next: motion, power.
+    /// Each alternative, in winning order: motion, power.
     pub(crate) const fn alternatives(&self) -> [ReducedEffect<U, K>; 2] {
         [self.reduced_motion, self.power_saver]
     }
 }
 
-/// What paints in place of an effect while the system asks to reduce motion or power use, carried
-/// by its source ([`EffectSource::reduced_motion`], [`EffectSource::power_saver`]): each swaps the
-/// effect for a cheaper or stiller one, which the effect itself knows of. A paint resolves it as it
-/// is added, and a move of either preference records every window again. An alternative paints as
+/// What paints in place of an effect while the system asks to reduce motion or power use
+/// ([`EffectSource::reduced_motion`], [`EffectSource::power_saver`]). A paint resolves it as it is
+/// added, and a move of either preference records every window again. An alternative paints as
 /// itself: its own alternatives do not apply. Refused: a theme slot for each mode, which doubles
 /// every slot; a branch at each call site; transparency among them, as what a backdrop shows while
 /// it is reduced depends on each use's role ([`BackdropFallback`](crate::BackdropFallback)).

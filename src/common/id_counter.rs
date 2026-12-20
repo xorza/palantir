@@ -13,8 +13,6 @@ impl IdCounter {
         Self(AtomicU64::new(1))
     }
 
-    /// The next unused number.
-    ///
     /// `Relaxed`: `fetch_add` alone makes reads distinct; nothing is published through it.
     pub(crate) fn reserve(&self) -> u64 {
         self.0.fetch_add(1, Ordering::Relaxed)

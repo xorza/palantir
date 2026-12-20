@@ -7,8 +7,8 @@ use crate::theme::look::slot_defaults::SlotDefaults;
 
 /// Everything a themed widget takes from its theme slot, owned so the
 /// [`Ui::theme`](crate::Ui::theme) borrow ends before
-/// [`Widget::wear`](crate::widget::Widget::wear) animates (a `&mut Ui` use). Built by
-/// [`ThemeSlot::plan`], never by hand.
+/// [`Widget::wear`](crate::widget::Widget::wear) animates. Built by [`ThemeSlot::plan`], never by
+/// hand.
 ///
 /// [`ThemeSlot::plan`]: crate::widget::ThemeSlot::plan
 #[derive(Debug)]

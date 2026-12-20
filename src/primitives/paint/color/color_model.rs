@@ -49,14 +49,11 @@ impl ColorModel {
 /// [`ColorModel::slice`].
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum HueSlice {
-    /// One hue of [`ColorModel::Okhsv`], gamut already solved.
     Okhsv(OkhsvSlice),
-    /// One hue of [`ColorModel::Hsv`], which needs no solve.
     Hsv(f32),
 }
 
 impl HueSlice {
-    /// The opaque color at `s` and `v` on this hue. Both clamp to `0..1`.
     pub(crate) fn color(self, s: f32, v: f32) -> RgbaF32 {
         match self {
             Self::Okhsv(slice) => slice.color(s, v),

@@ -1,12 +1,12 @@
 //! The per-widget tag that lets one widget animate several things at once.
 
 use std::hash;
-/// Slot tag for stacking animations on one widget; widgets declare their own consts (`AnimationSlot::new("hover")`). Identity is per widget: the row key is `(WidgetId, AnimationSlot)`.
+/// Slot tag for stacking animations on one widget; widgets declare their own consts
+/// (`AnimationSlot::new("hover")`). The row key is `(WidgetId, AnimationSlot)`.
 ///
 /// Hashed in the `const` constructor by FNV-1a of its name, so a map op hashes one `u64`. Equality
-/// compares the names, so two names that share a hash stay two slots in every build. Refused: the
-/// hash alone, 8 bytes, as FNV-64 is deterministic and colliding names would alias on every run; an
-/// assert on a collision, which panics on a name an app chose.
+/// compares the names, so two names that share a hash stay two slots. Refused: the hash alone,
+/// which would alias colliding names; an assert on a collision, which panics on an app's name.
 #[derive(Clone, Copy, Debug)]
 pub struct AnimationSlot {
     hash: u64,
@@ -55,7 +55,8 @@ impl From<&'static str> for AnimationSlot {
 mod tests {
     use crate::animation::animation_slot::AnimationSlot;
 
-    /// Pins the identity contract: the hash is FNV-1a of the name bytes (published 64-bit test vectors), both construction routes agree, equality is by contents, distinct names give distinct slots.
+    /// Pins the identity contract: the hash is FNV-1a of the name bytes (published 64-bit test
+    /// vectors), equality is by contents, distinct names give distinct slots.
     #[test]
     fn anim_slot_hash_is_const_fnv1a_of_name() {
         const A: AnimationSlot = AnimationSlot::new("a");

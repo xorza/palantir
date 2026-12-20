@@ -21,14 +21,12 @@ override PALANTIR_COLOR_SLOTS: u32 = 15u;
 
 // Whether a read of atlas page `page`, among the open page slots `slots` (slot `i` at bit `i`),
 // takes slot `slot`: an open slot, and the page's own or the last open one, which needs no test.
-// Called with `slot` 0, 1 and 2 in turn before a read of slot 3, under a `slots` the pipeline pins,
-// the compiler drops every branch it can decide: over one open page the read loads it and never
-// branches, wherever the page sits (`PageSlots`).
+// Called with `slot` 0, 1 and 2 in turn before a read of slot 3, under a `slots` the pipeline
+// pins, so over one open page the read loads it and never branches (`PageSlots`).
 fn palantir_reads_slot(slots: u32, slot: u32, page: u32) -> bool {
     return (slots & (1u << slot)) != 0u && (page == slot || (slots >> (slot + 1u)) == 0u);
 }
 
-// The coverage at `at` of mask page `page`.
 fn palantir_mask_texel(page: u32, at: vec2<i32>) -> f32 {
     if (palantir_reads_slot(PALANTIR_MASK_SLOTS, 0u, page)) { return textureLoad(palantir_mask_page0, at, 0).x; }
     if (palantir_reads_slot(PALANTIR_MASK_SLOTS, 1u, page)) { return textureLoad(palantir_mask_page1, at, 0).x; }
@@ -54,7 +52,6 @@ fn palantir_mask_quad(page: texture_2d<f32>, lo: vec2<i32>, hi: vec2<i32>) -> ve
     );
 }
 
-// The texel at `at` of color page `page`, as stored.
 fn palantir_color_texel(page: u32, at: vec2<i32>) -> vec4<f32> {
     if (palantir_reads_slot(PALANTIR_COLOR_SLOTS, 0u, page)) { return textureLoad(palantir_color_page0, at, 0); }
     if (palantir_reads_slot(PALANTIR_COLOR_SLOTS, 1u, page)) { return textureLoad(palantir_color_page1, at, 0); }
@@ -62,7 +59,7 @@ fn palantir_color_texel(page: u32, at: vec2<i32>) -> vec4<f32> {
     return textureLoad(palantir_color_page3, at, 0);
 }
 
-// The texels of color page `page` at the four taps of `lo` and `hi`, as stored, one a column in
+// The texels of color page `page` at the four taps, as stored, one a column in
 // `palantir_mask_taps`' order, the page picked once.
 fn palantir_color_taps(page: u32, lo: vec2<i32>, hi: vec2<i32>) -> mat4x4<f32> {
     if (palantir_reads_slot(PALANTIR_COLOR_SLOTS, 0u, page)) { return palantir_color_quad(palantir_color_page0, lo, hi); }

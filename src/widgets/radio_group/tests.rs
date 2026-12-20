@@ -85,7 +85,6 @@ fn record(ui: &mut Ui, look: RadioLook<'_>, disabled: bool, cur: &mut Option<Pic
     rows
 }
 
-/// A harness two frames into the scene, so last frame's options are known.
 fn settled(look: RadioLook<'_>, cur: &mut Option<Pick>) -> Harness {
     let mut h = Harness::mono(UVec2::new(400, 200));
     for _ in 0..2 {
@@ -129,8 +128,8 @@ fn a_click_checks_its_option_in_each_look() {
     }
 }
 
-/// The group is one Tab stop: Tab from the stop before lands on the checked option, or on the
-/// first while none is checked, and the next Tab leaves the group, as APG's radio group has it.
+/// The group is one Tab stop: Tab from the stop before lands on the checked option, or the first
+/// while none is checked, and the next Tab leaves the group, as APG's radio group has it.
 #[test]
 fn the_group_is_one_tab_stop_on_its_checked_option() {
     for look in LOOKS {
@@ -322,7 +321,7 @@ fn an_option_refuses_an_id_of_its_own() {
 
 /// Each look reads the slot its variant carries, and the theme's while that is `None`: the pip's
 /// gap between box and label, the segment track's inset before the first segment. The theme and
-/// each override hold distinct values, so no look reads the other's slot or the wrong source.
+/// each override hold distinct values, so no look reads the wrong slot.
 #[test]
 fn each_look_reads_its_own_slot_over_the_themes() {
     let mut h = Harness::mono(UVec2::new(400, 200));
@@ -429,8 +428,8 @@ fn a_pick_slides_the_pill_to_the_new_segment() {
     assert_eq!(h.rect(pill()), Some(c), "it lands on C");
 }
 
-/// A group that appears with a checked option draws its pill on that first frame, as the frame
-/// records again once the options have reported, and draws none while nothing is checked.
+/// A group that appears with a checked option draws its pill on that first frame, and none while
+/// nothing is checked.
 #[test]
 fn a_track_draws_its_pill_on_its_first_frame() {
     let mut h = Harness::mono(UVec2::new(600, 200));
@@ -448,7 +447,7 @@ fn a_track_draws_its_pill_on_its_first_frame() {
 }
 
 /// An option added under a checked one moves the pill onto the new shares in the frame the count
-/// changes, as the frame records again once the options report three where the pill drew for two.
+/// changes.
 #[test]
 fn a_track_that_gains_an_option_moves_its_pill_that_frame() {
     let mut h = Harness::mono(UVec2::new(600, 200));

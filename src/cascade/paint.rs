@@ -1,6 +1,6 @@
-//! The per-paint-row arena: one [`Paint`] per pixel-producing contribution,
-//! plus the per-node index into it. Split from the rest of the cascade
-//! because only damage's per-shape legs and the paint-animation wake read it.
+//! The per-paint-row arena: one [`Paint`] per pixel-producing contribution, plus the per-node
+//! index into it. Split from the rest of the cascade because only damage's per-shape legs and
+//! the paint-animation wake read it.
 
 use crate::common::block_arena::BlockArena;
 use crate::common::content_hash::ContentHash;
@@ -8,16 +8,16 @@ use crate::common::span::Span;
 use crate::primitives::geometry::rect::Rect;
 use crate::scene::tree::paint_animations::PaintAnimationEntry;
 
-/// One row of a node's paint span: chrome (row 0), one direct shape, or a
-/// child marker, in record order. Child markers put shape/child interleave
-/// into the span so damage sees z-order changes as row reorders.
+/// One row of a node's paint span: chrome (row 0), one direct shape, or a child marker, in record
+/// order. Child markers put shape/child interleave into the span so damage sees z-order changes
+/// as row reorders.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Paint {
     /// Screen-space rect after the transform the row paints under and its clip.
     /// Child markers carry `Rect::ZERO`.
     pub(crate) screen: Rect,
-    /// Authoring hash: the chrome row hash, the shape hash with its panel's
-    /// own transform, or for a child marker the child's `WidgetId` bits.
+    /// Authoring hash: the chrome row hash, the shape hash with its panel's own transform, or for
+    /// a child marker the child's `WidgetId` bits.
     pub(crate) hash: ContentHash,
 }
 
@@ -28,17 +28,15 @@ pub(crate) type PaintBlocks = BlockArena<Paint, 1>;
 /// Per-plane paint state: the [`Paint`] arena plus a per-node index into it.
 #[derive(Debug, Default)]
 pub(crate) struct PaintArena {
-    /// One row per chrome contribution, direct shape, or child marker, in
-    /// pre-order paint order.
+    /// One row per chrome contribution, direct shape, or child marker, in pre-order paint order.
     pub(crate) rows: Vec<Paint>,
-    /// Per-node [`Span`] into [`Self::rows`]; an empty span means the node
-    /// paints nothing.
+    /// Per-node [`Span`] into [`Self::rows`]; an empty span means the node paints nothing.
     pub(crate) node_spans: Vec<Span>,
 }
 
 impl PaintArena {
-    /// The rows node `i` painted. On the arena so the damage walk can hold the
-    /// slice without borrowing itself.
+    /// The rows node `i` painted. On the arena so the damage walk can hold the slice without
+    /// borrowing itself.
     #[inline]
     pub(crate) fn rows_of(&self, i: usize) -> &[Paint] {
         &self.rows[self.node_spans[i].range()]
@@ -53,7 +51,8 @@ impl PaintArena {
         surface: Rect,
     ) -> Option<u32> {
         let span = self.node_spans[entry.node.idx()];
-        // `entry.row` came from the recording counter and `compute_paint_rect` emits rows in the same order, so a miss means they drifted.
+        // `entry.row` came from the recording counter and `compute_paint_rect` emits rows in the
+        // same order, so a miss means they drifted.
         debug_assert!(
             entry.row < span.len,
             "paint-anim row {} out of the owner's {} paint rows",
@@ -68,8 +67,8 @@ impl PaintArena {
         shown.then_some(row)
     }
 
-    /// Resets both columns for a new frame; `rows` is only seeded with
-    /// `node_count`, as capacity converges after warmup.
+    /// Resets both columns for a new frame; `rows` is only seeded with `node_count`, as capacity
+    /// converges after warmup.
     pub(super) fn reset_for(&mut self, node_count: usize) {
         self.rows.clear();
         self.rows.reserve(node_count);
@@ -77,8 +76,8 @@ impl PaintArena {
     }
 }
 
-/// Slice-level reads over a run of paint rows, shared by the cascade's
-/// [`PaintArena::rows`] and the damage diff's retained paints.
+/// Slice-level reads over a run of paint rows, shared by the cascade's [`PaintArena::rows`] and
+/// the damage diff's retained paints.
 pub(crate) trait PaintRows {
     /// Rows that produce pixels, in row order.
     fn screens(&self) -> impl Iterator<Item = Rect>;

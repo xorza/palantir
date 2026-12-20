@@ -26,10 +26,9 @@ use std::time::Duration;
 /// Per-trigger state; times are Ui-time, immune to the `MAX_ANIMATION_DT` clamp on idle wakes.
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
 enum TooltipState {
-    /// The pointer is off the trigger.
     #[default]
     Idle,
-    /// The pointer rests on the trigger, since then, and the delay is not over.
+    /// The pointer rests on the trigger since `since`, and the delay is not over.
     Hovering {
         since: Duration,
     },
@@ -40,16 +39,14 @@ enum TooltipState {
     Dismissed,
 }
 
-/// Singleton holding when any tooltip was last visible; a cold tooltip within
-/// `theme.warmup` of it skips its delay.
+/// When any tooltip was last visible; a cold tooltip within `theme.warmup` of it skips its delay.
 #[derive(Default, Clone, Copy, Debug)]
 struct TooltipGlobal {
     last_visible_at: Option<Duration>,
 }
 
-/// Hover-driven text bubble attached to a trigger widget, recorded into
-/// [`Layer::Tooltip`] after the pointer rests
-/// for the theme's delay; the theme's warmup keeps later tooltips instant.
+/// Hover-driven text bubble attached to a trigger widget, recorded into [`Layer::Tooltip`] after
+/// the pointer rests for the theme's delay; the theme's warmup keeps later tooltips instant.
 ///
 /// ```
 /// # use palantir::{Button, Tooltip, Ui};
@@ -59,9 +56,8 @@ struct TooltipGlobal {
 /// # }
 /// ```
 ///
-/// Pointer-driven only, and skipped on disabled triggers unless
-/// `.when_disabled(true)`. Implements [`Configure`]; the bubble's id defaults to
-/// [`Self::bubble_id`] of the trigger's.
+/// Pointer-driven only, and skipped on disabled triggers unless `.when_disabled(true)`.
+/// Implements [`Configure`]; the bubble's id defaults to [`Self::bubble_id`] of the trigger's.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Tooltip<'a> {
@@ -75,8 +71,7 @@ pub struct Tooltip<'a> {
 }
 
 impl<'a> Tooltip<'a> {
-    /// Attach a tooltip showing `text` to the trigger whose response is `trigger`. An empty `text`
-    /// records no bubble.
+    /// Attach a tooltip showing `text` to `trigger`. An empty `text` records no bubble.
     #[track_caller]
     pub fn on(trigger: &Response, text: impl Into<TextInput<'a>>) -> Self {
         // The bubble must never claim hover, or it would shadow its trigger.
@@ -110,8 +105,7 @@ impl<'a> Tooltip<'a> {
         self
     }
 
-    /// Tick the hover timer and, when visible, record the bubble next to the
-    /// trigger.
+    /// Tick the hover timer and, when visible, record the bubble next to the trigger.
     pub fn show(self, ui: &mut Ui) -> TooltipResponse {
         // A handle, not a borrow: recording below reborrows `ui` mutably.
         let ui_theme = Rc::clone(ui.theme());
@@ -123,8 +117,7 @@ impl<'a> Tooltip<'a> {
         let trigger_id = self.trigger.id;
         let bubble_id = Tooltip::bubble_id(trigger_id);
 
-        // The observation, not the reaction: a disabled trigger is never hovered,
-        // which `when_disabled` is for.
+        // The observation, not the reaction: a disabled trigger is never hovered.
         let pointer_over = self.trigger.pointer_over;
         let trigger_disabled = self.trigger.disabled;
         let trigger_rect = self.trigger.rect;
@@ -133,8 +126,7 @@ impl<'a> Tooltip<'a> {
 
         let now = ui.now();
 
-        // Idle on almost every frame, so nothing here touches the state map
-        // unconditionally: reads probe without creating a row, writes are gated on
+        // Idle on almost every frame: reads probe without creating a row, writes are gated on
         // change.
         let prev: TooltipState = ui
             .state::<TooltipState>(trigger_id)
@@ -254,8 +246,7 @@ impl Configure for Tooltip<'_> {
     }
 }
 
-/// What one pass over a [`Tooltip`] produced. No [`Response`]: the
-/// bubble senses nothing and records nothing while down.
+/// What one pass over a [`Tooltip`] produced. No [`Response`]: the bubble senses nothing.
 #[derive(Debug, Clone, Copy)]
 pub struct TooltipResponse {
     /// The bubble recorded this frame.
@@ -272,7 +263,6 @@ pub(crate) mod internals {
             matches!(self, Self::Visible)
         }
 
-        /// When the pointer came to rest, while the delay runs.
         pub(crate) const fn hover_started_at(&self) -> Option<Duration> {
             match self {
                 Self::Hovering { since } => Some(*since),

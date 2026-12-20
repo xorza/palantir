@@ -1,21 +1,19 @@
-//! The benches of an effect that paints around a box, over a made scene: 28 cards a 1440p window
-//! holds, each with a glow its color effect paints around it, as the showcase's ring does. Its
-//! arms:
+//! The benches of an effect that paints around a box: 28 cards a 1440p window holds, each with a
+//! glow its color effect paints around it, as the showcase's ring does. Its arms:
 //!
 //! - `none`: the cards alone, the floor;
-//! - `rect`: each card's glow an effect over the card grown by [`REACH`], so its fragment stage
-//!   runs under the card too, which is drawn over it;
+//! - `rect`: each glow an effect over the card grown by [`REACH`], so its fragment stage runs
+//!   under the card too;
 //! - `halo`: the same glow as the card's halo (`EffectPaint::outside`), which runs it outside the
 //!   card alone and reads the card's own frame;
-//! - `shadow`: each card's drop shadow reaching as far, the quad pipeline's grid around a hole,
-//!   for reference.
+//! - `shadow`: each card's drop shadow reaching as far, for reference.
 //!
 //! The cases:
 //!
 //! - `atomic/effect_pass/gpu/<arm>`: the device time of the main pass, a whole repaint a frame.
-//! - `atomic/effect_pass_batch/gpu/<kind>/<arm>`: the glows' share of it, the effect batches or the
-//!   shadow batches, from in-pass timestamps; only where the adapter writes them, and on a tiler
-//!   each timestamp splits the pass, so these do not sum to `effect_pass`.
+//! - `atomic/effect_pass_batch/gpu/<kind>/<arm>`: the glows' share of it, from in-pass
+//!   timestamps; only where the adapter writes them, and on a tiler each timestamp splits the
+//!   pass, so these do not sum to `effect_pass`.
 
 use crate::bench::backends::Backends;
 use crate::bench::fixture;
@@ -43,11 +41,9 @@ use crate::widgets::panel::Panel;
 use criterion::Criterion;
 use glam::Vec2;
 
-/// Cards a row and rows of cards.
 const COLS: usize = 7;
 const ROWS: usize = 4;
 const CARDS: usize = COLS * ROWS;
-/// A card's logical size and radius.
 const CARD: Vec2 = Vec2::new(120.0, 90.0);
 const RADIUS: f32 = 16.0;
 /// How far a glow paints past its card, logical px, and the gap between two glows.
@@ -56,8 +52,7 @@ const GAP: f32 = 8.0;
 /// Frames each case runs before it checks its paint and starts timing.
 const SETTLE_FRAMES: u32 = 4;
 
-/// The glow's parameters, as the showcase's ring takes them: its two colors, how far its card
-/// sits inside the effect's rect, the card's radius and the glow's falloff.
+/// The glow's parameters, as the showcase's ring takes them.
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable, palantir_derive::EffectParams)]
 #[repr(C)]
 struct Glow {
@@ -71,8 +66,8 @@ struct Glow {
 
 const GLOW: EffectName<Glow> = EffectName::named("bench glow").expect("the name fits");
 
-/// The showcase's ring (`palantir-showcase/src/pages/effects/ring.wgsl`) at rest: a glow that fades
-/// from the card's edge to nothing at the rect's, its color turning around the card.
+/// The showcase's ring (`palantir-showcase/src/pages/effects/ring.wgsl`) at rest: a glow that
+/// fades from the card's edge to nothing at the rect's.
 const GLOW_WGSL: &str = "
 struct Params {
     color_a: vec4<f32>,
@@ -102,8 +97,8 @@ fn effect(input: EffectInput, params: Params) -> EffectOutput {
 }
 ";
 
-/// The glow as a halo's: the same light measured from the card's own frame, which its input
-/// holds, its fade by the halo's reach, so it paints what [`GLOW`] does outside the card.
+/// The glow as a halo's: the same light measured from the card's own frame, so it paints what
+/// [`GLOW`] does outside the card.
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable, palantir_derive::EffectParams)]
 #[repr(C)]
 struct HaloGlow {
@@ -147,7 +142,6 @@ fn effect(input: EffectInput, params: Params) -> EffectOutput {
 }
 ";
 
-/// How a card's glow is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum GlowArm {
     None,
@@ -168,7 +162,6 @@ impl GlowArm {
         }
     }
 
-    /// The effect draws a frame of the arm makes.
     const fn effects(self) -> usize {
         match self {
             Self::Rect | Self::Halo => CARDS,
@@ -177,7 +170,6 @@ impl GlowArm {
     }
 }
 
-/// The card at `i`, in the scene's logical px.
 fn card(i: usize) -> Rect {
     let pitch = CARD + Vec2::splat(2.0 * REACH + GAP);
     let at = Vec2::splat(REACH + GAP)
@@ -185,7 +177,6 @@ fn card(i: usize) -> Rect {
     Rect::new(at.x, at.y, CARD.x, CARD.y)
 }
 
-/// The scene's frame under `arm`: every card, with its glow drawn as the arm says.
 fn record(ui: &mut Ui, arm: GlowArm) {
     let fill = RgbaF32::srgb(0.2, 0.22, 0.26);
     let (color_a, color_b, falloff) = ([0.2, 0.5, 1.0, 1.0], [0.95, 0.35, 0.55, 1.0], 8.0);
@@ -240,8 +231,8 @@ fn record(ui: &mut Ui, arm: GlowArm) {
         });
 }
 
-/// A window of the bench's surface and scale on `gpu`, the glow loaded, whose panels paint no
-/// theme chrome and whose every frame paints whole: its clear alternates, as the clip benches' does.
+/// A window with the glow loaded whose panels paint no theme chrome and whose every frame paints
+/// whole: its clear alternates, as the clip benches' does.
 #[derive(Debug)]
 struct WholeFrames {
     window: Harness,
@@ -294,7 +285,6 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
     effect_pass_batch(c, backends);
 }
 
-/// `atomic/effect_pass/gpu/<arm>`: see the module doc.
 fn effect_pass(c: &mut Criterion, backends: &Backends) {
     let Some(backend) = backends.gpu() else {
         return;
@@ -318,7 +308,6 @@ fn effect_pass(c: &mut Criterion, backends: &Backends) {
     group.finish();
 }
 
-/// `atomic/effect_pass_batch/gpu/<kind>/<arm>`: see the module doc.
 fn effect_pass_batch(c: &mut Criterion, backends: &Backends) {
     let Some(backend) = backends.batch_timed_gpu() else {
         return;

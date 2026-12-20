@@ -17,9 +17,9 @@ use crate::widgets::scroll::tests::support::{fixed_block, scroll_content, scroll
 use glam::UVec2;
 use std::time::Duration;
 
-/// A never-recorded scroll has no arranged viewport or measured content (the thumb ratio's terms);
-/// `layout::drivers::scrollbars` resolves them after measure, so the thumb is placed on the first
-/// frame in one pass, with no `Ui::request_relayout`.
+/// A never-recorded scroll has no arranged viewport or measured content (the thumb ratio's
+/// terms); `layout::drivers::scrollbars` resolves them after measure, so the thumb is placed on
+/// the first frame in one pass, with no `Ui::request_relayout`.
 #[test]
 fn cold_mount_places_the_thumb_in_one_record_pass() {
     let build = |ui: &mut Ui| {
@@ -43,7 +43,8 @@ fn cold_mount_places_the_thumb_in_one_record_pass() {
         "a cold-mounted scroll must not re-record"
     );
 
-    // The vertical bar's gutter comes out of the cross axis (width), so its main extent stays 200; thumb = `viewport/content * track` = 200/800*200.
+    // The vertical bar's gutter comes out of the cross axis (width), so its main extent stays
+    // 200; thumb = `viewport/content * track` = 200/800*200.
     let theme = theme();
     let track: f32 = 200.0;
     let expected = (track / 800.0 * track).max(theme.min_thumb);
@@ -137,7 +138,8 @@ fn cold_mount_bar_geometry_matches_frame_two() {
     );
 }
 
-/// Cold-mount with content that fits: the gutter is still reserved, no thumb is drawn, overflow stays `false`.
+/// Cold-mount with content that fits: the gutter is still reserved, no thumb is drawn, overflow
+/// stays `false`.
 #[test]
 fn cold_mount_fits_reserves_gutter_but_paints_no_thumb() {
     let surface = UVec2::new(400, 600);
@@ -168,7 +170,8 @@ fn cold_mount_fits_reserves_gutter_but_paints_no_thumb() {
     );
 }
 
-/// Repro for the "PopClip without matching PushClip" panic: encode + compose twice (cold, warm caches) with a Scroll emitting bar shapes.
+/// Repro for the "PopClip without matching PushClip" panic: encode + compose twice (cold, warm
+/// caches) with a Scroll emitting bar shapes.
 #[test]
 fn scroll_with_bars_composes_through_warm_cache() {
     let surface = UVec2::new(400, 300);
@@ -193,7 +196,8 @@ fn scroll_with_bars_composes_through_warm_cache() {
     h.prime(2, build);
 }
 
-/// Showcase-style nested scroll cards: the deeper clip-stack walk with warm caches keeps the paint stream balanced.
+/// Showcase-style nested scroll cards: the deeper clip-stack walk with warm caches keeps the
+/// paint stream balanced.
 #[test]
 fn nested_clipped_scrolls_compose_through_warm_cache() {
     let surface = UVec2::new(800, 600);

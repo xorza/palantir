@@ -6,9 +6,9 @@ use glam::UVec2;
 use std::cell::Cell;
 use std::rc::Rc;
 
-/// RAII owner of a registered image's GPU texture, from [`Ui::load_image`](crate::Ui::load_image); the
-/// texture lives until the last clone drops. Reference it from [`ImagePaint`](crate::ImagePaint)
-/// each frame; "no image" is `Option<ImageHandle>`. Not `Copy`: sharing is an explicit `clone`.
+/// RAII owner of a registered image's GPU texture, from
+/// [`Ui::load_image`](crate::Ui::load_image); the texture lives until the last clone drops.
+/// Reference it from [`ImagePaint`](crate::ImagePaint) each frame. Not `Copy`.
 #[must_use = "hold the ImageHandle to keep its GPU texture alive — \
               discarding it (e.g. ignoring load_image's return) frees \
               the texture, so the image never renders"]
@@ -21,7 +21,8 @@ pub struct ImageHandle {
 struct ImageToken {
     id: TextureId,
     size: UVec2,
-    /// Counts updates, so the shape hash and damage move when a texture is rewritten under the same id.
+    /// Counts updates, so the shape hash and damage move when a texture is rewritten under the
+    /// same id.
     generation: Cell<u32>,
     registry: ImageRegistry,
 }
@@ -33,7 +34,6 @@ impl Drop for ImageToken {
 }
 
 impl ImageHandle {
-    /// The registration of `image`, which the caller measured against the device's limit.
     pub(crate) fn new(id: TextureId, image: &Image, registry: ImageRegistry) -> Self {
         registry
             .write(id, image)
@@ -48,7 +48,8 @@ impl ImageHandle {
         }
     }
 
-    /// Stable per-registration id (never `TextureId(0)`), keying the GPU texture store and damage hash.
+    /// Stable per-registration id (never `TextureId(0)`), keying the GPU texture store and damage
+    /// hash.
     #[inline]
     pub(crate) fn id(&self) -> TextureId {
         self.inner.id
@@ -65,8 +66,8 @@ impl ImageHandle {
         self.inner.generation.get()
     }
 
-    /// Overwrites the texture with `image`'s texels and repaints every shape drawing it, keeping the id;
-    /// call before recording the shape, in the frame the change must show.
+    /// Overwrites the texture with `image`'s texels and repaints every shape drawing it, keeping
+    /// the id; call before recording the shape, in the frame the change must show.
     ///
     /// # Errors
     ///
@@ -76,8 +77,8 @@ impl ImageHandle {
     ///
     /// # Panics
     ///
-    /// Panics unless `image` is the registered size (a 2×3 and 3×2 image have equal byte counts, so wgpu would
-    /// accept the write and scramble the rows).
+    /// Panics unless `image` is the registered size (a 2×3 and 3×2 image have equal byte counts,
+    /// so wgpu would accept the write and scramble the rows).
     pub fn update(&self, image: &Image) -> Result<(), ImageSizeError> {
         assert_eq!(
             image.size, self.inner.size,
@@ -90,10 +91,10 @@ impl ImageHandle {
         Ok(())
     }
 
-    /// Whether the device attached now holds the image's texture. A device lost takes every
+    /// Whether the device attached now holds the image's texture. A lost device takes every
     /// texture with it, and the image paints nothing until [`Self::update`] fills it again, so an
-    /// app that keeps the texels of an image it shows calls `update` when this is `false`.
-    /// Always `true` for a recorder with no device.
+    /// app that keeps the texels calls `update` when this is `false`. Always `true` for a
+    /// recorder with no device.
     pub fn is_resident(&self) -> bool {
         self.inner.registry.holds(self.inner.id)
     }

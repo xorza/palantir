@@ -1,11 +1,9 @@
-//! Color in the forms one value takes on its way to the GPU: straight-alpha
-//! linear f32 for authoring and blending, four f16 lanes for lowered records,
-//! and four sRGB-encoded bytes for hex codes, gradient stops, mesh vertices and
-//! image texels.
+//! Color in the forms one value takes on its way to the GPU: straight-alpha linear f32 for
+//! authoring and blending, four f16 lanes for lowered records, and four sRGB-encoded bytes for
+//! hex codes, gradient stops, mesh vertices and image texels.
 //!
-//! Naming: channels, then width. A bare `Rgba` is linear light (the crate's CPU
-//! convention); `Srgba` is encoded. Every conversion lives here, so the two
-//! quantize policies cannot drift.
+//! Naming: channels, then width. A bare `Rgba` is linear light (the crate's CPU convention);
+//! `Srgba` is encoded. Every conversion lives here, so the two quantize policies cannot drift.
 
 pub(crate) mod color_coords;
 pub(crate) mod color_model;
@@ -36,18 +34,16 @@ use std::str;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Default, bytemuck::Pod, bytemuck::Zeroable)]
-/// An RGBA color in straight-alpha linear RGB, the space every blend,
-/// anti-aliasing step and tween operates in. The sRGB encode happens on the
-/// GPU at swapchain write.
+/// An RGBA color in straight-alpha linear RGB, the space every blend, anti-aliasing step and
+/// tween operates in. The sRGB encode happens on the GPU at swapchain write.
 ///
-/// - [`Self::srgb`] / [`Self::srgba`] / [`Self::hex`] / [`Self::from_srgba8`]
-///   read their argument as sRGB-encoded (the numbers CSS and Figma show) and
-///   linearize it. Use these for colors a human picked.
+/// - [`Self::srgb`] / [`Self::srgba`] / [`Self::hex`] / [`Self::from_srgba8`] read their argument
+///   as sRGB-encoded (the numbers CSS and Figma show) and linearize it.
 /// - [`Self::new`] takes already-linear values.
 ///
-/// Writing an sRGB value straight into the fields renders too bright.
-/// Components may exceed `1.0` for HDR-shaped tween outputs. `Hash` is exact
-/// but for signed zeros; `FloatHash::hash_visual` is the tolerant one.
+/// Writing an sRGB value straight into the fields renders too bright. Components may exceed `1.0`
+/// for HDR-shaped tween outputs. `Hash` is exact but for signed zeros;
+/// `FloatHash::hash_visual` is the tolerant one.
 ///
 /// [`Lerp::lerp`] and springs blend in Oklab, premultiplied, unclamped, as CSS Color 4
 /// interpolates by default (§12): a dark-to-light change is even to the eye, and a fade to
@@ -139,11 +135,11 @@ impl Animatable for RgbaF32 {
     }
 
     /// Divided by alpha, or by the largest cone root when that is larger, so no recovered cone
-    /// root passes white's 1, the hue kept. Oklab's inverse cubes, so a division by an alpha near 0
-    /// would paint as `1/α²` and flash far past white on an overshoot toward a nearly transparent
-    /// color. A tween within its in-gamut ends stays under the cap but for rounding, as its roots
-    /// are a weighted mean of theirs; an HDR color is capped at white while it moves. With no
-    /// alpha there is no color to recover, so the channels are zero.
+    /// root passes white's 1, the hue kept. Oklab's inverse cubes, so a division by an alpha near
+    /// 0 would paint as `1/α²` and flash far past white on an overshoot toward a nearly
+    /// transparent color. A tween within its in-gamut ends stays under the cap but for rounding;
+    /// an HDR color is capped at white while it moves. With no alpha there is no color to
+    /// recover, so the channels are zero.
     #[inline]
     fn from_motion(motion: Self) -> Self {
         let Self { r, g, b, a } = motion;
@@ -163,10 +159,9 @@ impl hash::Hash for RgbaF32 {
     }
 }
 
-/// A color under both of the crate's float tolerances. [`Hash`](std::hash::Hash)
-/// is the equality-compatible half; the visual half is what a content cache
-/// keys on. They must not meet in one key, or a difference the eye cannot see
-/// would split it on one field and not another.
+/// A color under both of the crate's float tolerances. [`Hash`](std::hash::Hash) is the
+/// equality-compatible half; the visual half is what a content cache keys on. They must not meet
+/// in one key, or a difference the eye cannot see would split it on one field and not another.
 impl FloatHash for RgbaF32 {
     #[inline]
     fn hash_eq<H: hash::Hasher>(&self, state: &mut H) {
@@ -215,13 +210,13 @@ impl RgbaF32 {
     /// Alpha is non-positive, NaN, or within `EPS` of zero: paints nothing.
     #[inline]
     pub const fn is_noop(self) -> bool {
-        // Alpha decides visibility; color channels are screened for NaN only
-        // (see `RgbaF16::is_noop`).
+        // Alpha decides visibility; color channels are screened for NaN only (see
+        // `RgbaF16::is_noop`).
         domain::is_invisible(self.a) || self.has_nan()
     }
 
-    /// True if any channel is NaN. `const`, so [`Self::is_noop`] and the
-    /// [`NanCheck`] impl share it.
+    /// True if any channel is NaN. `const`, so [`Self::is_noop`] and the [`NanCheck`] impl share
+    /// it.
     ///
     /// [`NanCheck`]: crate::primitives::math::nan::NanCheck
     #[inline]
@@ -229,9 +224,8 @@ impl RgbaF32 {
         self.r.is_nan() || self.g.is_nan() || self.b.is_nan() || self.a.is_nan()
     }
 
-    /// Linear channels and a straight alpha, stored as given, with no
-    /// encoding. A color a human picked arrives through [`Self::srgb`] or
-    /// [`Self::hex`].
+    /// Linear channels and a straight alpha, stored as given. A color a human picked arrives
+    /// through [`Self::srgb`] or [`Self::hex`].
     pub const fn new(r: f32, g: f32, b: f32, a: f32) -> Self {
         Self { r, g, b, a }
     }
@@ -250,9 +244,8 @@ impl RgbaF32 {
         }
     }
 
-    /// The color channels multiplied by alpha, the form color blends
-    /// interpolate in (see `primitives::paint::brush`). Still an `RgbaF32`;
-    /// dividing alpha back out is the caller's.
+    /// The color channels multiplied by alpha, the form color blends interpolate in. Still an
+    /// `RgbaF32`; dividing alpha back out is the caller's.
     #[inline]
     pub(crate) const fn premultiplied(self) -> Self {
         Self {
@@ -306,8 +299,8 @@ impl RgbaF32 {
         }
     }
 
-    /// This color times `tint`, channel by channel with alpha: the rule for
-    /// mesh, image and stroke tints.
+    /// This color times `tint`, channel by channel with alpha: the rule for mesh, image and stroke
+    /// tints.
     #[inline]
     pub(crate) const fn tinted(self, tint: Self) -> Self {
         Self {
@@ -318,9 +311,8 @@ impl RgbaF32 {
         }
     }
 
-    /// Decode sRGB-encoded bytes; alpha is `a / 255`. `const`, so a hex literal
-    /// can be a constant. Exact: a compile-time table lookup, so
-    /// [`Self::to_srgba8`] returns every byte.
+    /// Decode sRGB-encoded bytes; alpha is `a / 255`. `const`, so a hex literal can be a
+    /// constant. Exact: a compile-time table lookup, so [`Self::to_srgba8`] returns every byte.
     pub const fn from_srgba8(bytes: SrgbaU8) -> Self {
         Self {
             r: srgb_transfer::DECODED_BYTES[bytes.r as usize],
@@ -331,10 +323,6 @@ impl RgbaF32 {
     }
 
     /// Packed `0xRRGGBB` sRGB literal, opaque: `#3366CC` is `hex(0x3366CC)`.
-    ///
-    /// # Panics
-    ///
-    /// As [`SrgbaU8::hex`].
     #[track_caller]
     pub const fn hex(rgb: u32) -> Self {
         Self::from_srgba8(SrgbaU8::hex(rgb))
@@ -346,13 +334,12 @@ impl RgbaF32 {
         Self::from_srgba8(SrgbaU8::hexa(rgba))
     }
 
-    /// Pack to four f16 lanes, rounding each channel to f16: what a draw lane carries.
     #[inline]
     pub(crate) fn to_f16(self) -> RgbaF16 {
         RgbaF16::new(self.r, self.g, self.b, self.a)
     }
 
-    /// Encode to sRGB 8-bit bytes. Inverts [`Self::from_srgba8`] exactly.
+    /// Inverts [`Self::from_srgba8`] exactly.
     pub const fn to_srgba8(self) -> SrgbaU8 {
         SrgbaU8 {
             r: srgb_transfer::encode_byte(self.r),
@@ -409,8 +396,8 @@ impl<'de> Deserialize<'de> for RgbaF32 {
     }
 }
 
-/// The forms the wire format reads, so `parse` and deserialize agree. Not
-/// trimmed: the caller decides what whitespace means.
+/// The forms the wire format reads, so `parse` and deserialize agree. Not trimmed: the caller
+/// decides what whitespace means.
 impl str::FromStr for RgbaF32 {
     type Err = ParseColorError;
 
@@ -475,11 +462,10 @@ fn linear_numbers<const N: usize>(text: &str) -> Result<[f32; N], ParseColorErro
     }
 }
 
-/// Parse `#rrggbb` / `#rrggbbaa` (the `#` optional) into an sRGB [`RgbaF32`].
-/// Input is untrusted, so every rejection is an `Err`. Lengths select on
-/// bytes and digits are decoded by hand: indexing the `str` would panic on a
-/// char boundary for 6- or 8-byte non-ASCII input (`"日本"`), and
-/// `u8::from_str_radix` would accept a leading `+`.
+/// Parse `#rrggbb` / `#rrggbbaa` (the `#` optional) into an sRGB [`RgbaF32`]. Input is untrusted,
+/// so every rejection is an `Err`. Lengths select on bytes and digits are decoded by hand:
+/// indexing the `str` would panic on a char boundary for 6- or 8-byte non-ASCII input (`"日本"`),
+/// and `u8::from_str_radix` would accept a leading `+`.
 fn parse_hex(value: &str) -> Result<RgbaF32, ParseColorError> {
     let body = value.strip_prefix('#').unwrap_or(value).as_bytes();
     let parse_byte = |idx: usize| -> Result<u8, ParseColorError> {

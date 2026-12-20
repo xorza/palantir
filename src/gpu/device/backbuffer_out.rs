@@ -19,10 +19,9 @@ pub(crate) enum BackbufferOut {
 }
 
 impl BackbufferOut {
-    /// How the backbuffer reaches a target on the adapter `info` describes: the draw on an Apple
-    /// GPU, which Metal reports by memoryless storage, the copy elsewhere. Refused: the draw on
-    /// every device whose transient attachments save memory, the other tilers among them, which
-    /// nobody measured.
+    /// The draw on an Apple GPU, which Metal reports by memoryless storage, the copy elsewhere.
+    /// Refused: the draw on every device whose transient attachments save memory, the other tilers
+    /// among them, which nobody measured.
     pub(crate) fn of(info: &wgpu::AdapterInfo) -> Self {
         if info.backend == wgpu::Backend::Metal && info.transient_saves_memory == Some(true) {
             Self::Draw
@@ -36,9 +35,9 @@ impl BackbufferOut {
 mod tests {
     use crate::gpu::device::backbuffer_out::BackbufferOut;
 
-    /// Metal with memoryless storage, an Apple GPU, draws; Metal without it, an Intel or AMD GPU
-    /// in a Mac, copies, as does every other backend, a Vulkan device whose transient attachments
-    /// save memory included.
+    /// Metal with memoryless storage (an Apple GPU) draws; Metal without it (an Intel or AMD GPU
+    /// in a Mac) copies, as does every other backend, a Vulkan device with transient attachments
+    /// included.
     #[test]
     fn an_apple_gpu_draws_the_backbuffer_out() {
         let info = |backend, transient| wgpu::AdapterInfo {

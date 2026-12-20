@@ -19,15 +19,12 @@ pub(crate) struct RootSlot {
 }
 
 impl RootSlot {
-    /// Size offered to this root.
-    ///
-    /// `LayoutEngine::run` measures at it and keys the root's run by it, so the two agree.
+    /// Size offered to this root; `LayoutEngine::run` measures at it and keys the root's run by it.
     pub(crate) fn available(&self, surface: Rect) -> Size {
         self.placement
             .map_or(surface.size, |placement| placement.available(surface))
     }
 
-    /// Where this root's slot of `size` starts.
     pub(crate) fn origin(&self, size: Size, surface: Rect) -> Vec2 {
         self.placement
             .map_or(surface.min, |placement| placement.origin(size, surface))

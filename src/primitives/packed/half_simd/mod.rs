@@ -1,21 +1,24 @@
-//! Direct 4-lane f16 ↔ f32 pack/unpack, plus the [`F16x4`] newtype that `Spacing`, `Corners`, `RgbaF16`, `FillAxis` and `LoweredShadow` wrap.
+//! Direct 4-lane f16 ↔ f32 pack/unpack, plus the [`F16x4`] newtype that `Spacing`, `Corners`,
+//! `RgbaF16`, `FillAxis` and `LoweredShadow` wrap.
 //!
-//! Bypasses `half`'s slice converters, which pay a runtime `is_x86_feature_detected!("f16c")` and an out-of-line call per use. Each architecture's conversions are a file of their own, picked here and nowhere else: `x86_64` runs the F16C intrinsics, `aarch64` the base Advanced SIMD conversions inline, `portable` takes `half`'s slice path.
+//! Bypasses `half`'s slice converters, which pay a runtime `is_x86_feature_detected!("f16c")` and
+//! an out-of-line call per use. Each architecture's conversions are a file of their own, picked
+//! here and nowhere else: `x86_64` runs the F16C intrinsics, `aarch64` the base Advanced SIMD
+//! conversions inline, `portable` takes `half`'s slice path.
 //!
 //! # Decisions
 //!
 //! - **A lane holds ±65504, and nothing packs past it.** A value someone authors is refused where
 //!   it enters unless it rounds to a finite f16 ([`F16x4::fits_lane`]): [`domain::lane`] on top
 //!   of its own kind, [`domain::length_lane`], [`domain::color`], `Spacing`'s constructors and
-//!   `Corners::validate`. The rule is the rounding, not `<= 65504`, so a check of a packed lane,
-//!   as `Corners` makes where a widget takes plain chrome data, agrees with one of the f32 before
-//!   it. A value the crate derives from valid ones (a tween's overshoot, a sum, a scale to
-//!   physical px) saturates where it packs ([`F16x4::from_lanes_saturating`],
-//!   [`F16x4::scaled_saturating`]), which moves only a length past every texture a device allows
-//!   (32768 px at most) or a channel past 5 million nits (65504 × the 80-nit white of scRGB).
-//!   Packed as is, an out-of-range value is infinite and becomes a NaN rect or a dropped draw. As
-//!   `Spacing::new` and `Spacing::saturating` split authored from derived. Refused: one rule for
-//!   both, which would either panic on a tween or quietly clamp what a caller typed.
+//!   `Corners::validate`. The rule is the rounding, not `<= 65504`, so a check of a packed lane
+//!   agrees with one of the f32 before it. A value the crate derives from valid ones (a tween's
+//!   overshoot, a sum, a scale to physical px) saturates where it packs
+//!   ([`F16x4::from_lanes_saturating`], [`F16x4::scaled_saturating`]), which moves only a length
+//!   past every texture a device allows (32768 px at most) or a channel past 5 million nits
+//!   (65504 × the 80-nit white of scRGB). Packed as is, an out-of-range value is infinite and
+//!   becomes a NaN rect or a dropped draw. Refused: one rule for both, which would either panic
+//!   on a tween or quietly clamp what a caller typed.
 //!
 //! [`domain::lane`]: crate::primitives::math::domain::lane
 //! [`domain::length_lane`]: crate::primitives::math::domain::length_lane
@@ -38,21 +41,23 @@ use crate::primitives::packed::half_simd::x86_64 as arch;
 use crate::primitives::math::domain::EPS;
 use std::hash;
 
-/// Four f16 lanes packed in 8 B (`[u16; 4]`, align 2): the shared storage core behind `Corners`, `Spacing`, `FillAxis`, `RgbaF16` and `LoweredShadow`'s geometry. It owns the pack/unpack/hash/NaN idioms; lane meaning is the wrapper's business.
+/// Four f16 lanes packed in 8 B (`[u16; 4]`, align 2): the shared storage core behind `Corners`,
+/// `Spacing`, `FillAxis`, `RgbaF16` and `LoweredShadow`'s geometry. Lane meaning is the wrapper's
+/// business.
 ///
-/// `Pod` with `repr(transparent)`, so wrappers keep the `[u16; 4]` GPU-wire layout. A wrapper forwards only what it has a caller for.
+/// `Pod` with `repr(transparent)`, so wrappers keep the `[u16; 4]` GPU-wire layout. A wrapper
+/// forwards only what it has a caller for.
 #[repr(transparent)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct F16x4([u16; 4]);
 
 impl F16x4 {
-    /// The crate's visual tolerance as f16 bits, and the mask and exponent the lane predicates classify against. Lives here because a lane pattern is not an f32 question.
+    /// The crate's visual tolerance as f16 bits, and the mask and exponent the lane predicates
+    /// classify against.
     const EPS_BITS: u16 = half::f16::from_f32_const(EPS).to_bits();
     const ONE_MINUS_EPS_BITS: u16 = half::f16::from_f32_const(1.0 - EPS).to_bits();
     const ABS_MASK: u16 = 0x7FFF;
-    /// [`Self::ABS_MASK`] in each lane of [`Self::as_u64`].
     const ABS_LANES: u64 = 0x7FFF_7FFF_7FFF_7FFF;
-    /// The sign bit of each lane of [`Self::as_u64`].
     const SIGN_LANES: u64 = 0x8000_8000_8000_8000;
     const NAN_EXP: u16 = 0x7C00;
 
@@ -100,9 +105,12 @@ impl F16x4 {
         Self(arch::from_f32x4(lanes.map(Self::saturate_lane)))
     }
 
-    /// True if any lane's magnitude exceeds the f16 bit pattern `bits` (sign ignored). `bits` must be `<= 0x7FFF`.
+    /// True if any lane's magnitude exceeds the f16 bit pattern `bits` (sign ignored). `bits` must
+    /// be `<= 0x7FFF`.
     ///
-    /// SWAR: with the sign masked every lane is at most `0x7FFF`, so adding `0x7FFF - bits` can set a lane's top bit but never carries out of it, and all four compares run as one masked add. Every lane gets the same mask and bias, so their order in the word does not matter.
+    /// SWAR: with the sign masked every lane is at most `0x7FFF`, so adding `0x7FFF - bits` can
+    /// set a lane's top bit but never carries out of it, and all four compares run as one masked
+    /// add. Every lane gets the same mask and bias, so their order in the word does not matter.
     #[inline]
     pub(crate) const fn any_lane_above(self, bits: u16) -> bool {
         debug_assert!(bits <= 0x7FFF, "threshold must be a magnitude pattern");
@@ -132,7 +140,8 @@ impl F16x4 {
         self.any_lane_above(Self::NAN_EXP)
     }
 
-    /// True when every lane is within [`EPS`] of zero. NaN reports non-zero, so a fast path gated on this is never taken on an undefined lane.
+    /// True when every lane is within [`EPS`] of zero. NaN reports non-zero, so a fast path gated
+    /// on this is never taken on an undefined lane.
     #[inline]
     pub(crate) const fn all_lanes_noop(self) -> bool {
         !self.any_lane_above(Self::EPS_BITS)
@@ -149,7 +158,8 @@ impl F16x4 {
         bits <= Self::EPS_BITS || negative
     }
 
-    /// True when `lane` is within [`EPS`] of 1.0. The upper bound rejects NaN, and a negative lane's sign bit puts it above `NAN_EXP`, rejecting it too.
+    /// True when `lane` is within [`EPS`] of 1.0. The upper bound rejects NaN, and a negative
+    /// lane's sign bit puts it above `NAN_EXP`, rejecting it too.
     #[inline]
     pub(crate) const fn lane_is_opaque(self, lane: usize) -> bool {
         let bits = self.lane_bits(lane);
@@ -164,16 +174,15 @@ impl F16x4 {
     /// Per-lane f32 multiply, each product [saturated](Self::saturate_lane) and re-quantized
     /// through f16, as [`Self::from_lanes_saturating`] packs.
     ///
-    /// Fused because `from_lanes_saturating(lanes().map(*k))` bounces through two `[f32; 4]` arrays that LLVM does not fold back into one register chain.
+    /// Fused because `from_lanes_saturating(lanes().map(*k))` bounces through two `[f32; 4]`
+    /// arrays that LLVM does not fold back into one register chain.
     #[inline]
     pub(crate) fn scaled_saturating(self, k: f32) -> Self {
         Self(arch::scaled(self.0, k, Self::MAX_LANE))
     }
 
-    /// The 8 storage bytes as one `u64`, in lane order.
-    ///
-    /// A cast, not shifts or byte arrays: one load in every backend, where Forge assembles the
-    /// others piece by piece.
+    /// The 8 storage bytes as one `u64`, in lane order. A cast, not shifts or byte arrays: one
+    /// load in every backend, where Forge assembles the others piece by piece.
     #[inline]
     pub(crate) const fn as_u64(self) -> u64 {
         bytemuck::must_cast(self.0)
@@ -192,7 +201,6 @@ pub(crate) mod internals {
     use crate::primitives::packed::half_simd::F16x4;
 
     impl F16x4 {
-        /// Wrap four raw lane words, to test the lane predicates at chosen bit patterns.
         pub(crate) const fn from_bits(bits: [u16; 4]) -> Self {
             Self(bits)
         }

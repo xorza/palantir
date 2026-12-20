@@ -1,6 +1,5 @@
-//! Text-backend tests: GPU regression coverage for the encoded-glyph cache
-//! (liveness, clipping) and the atlas empty-entry sweep. GPU-wire layout pins live
-//! in `raster_atlas::raster_quad`.
+//! Text-backend tests: GPU regression coverage for the encoded-glyph cache (liveness, clipping) and
+//! the atlas empty-entry sweep. GPU-wire layout pins live in `raster_atlas::raster_quad`.
 
 use crate::common::span::Span;
 use crate::gpu::atlas::AtlasPool;
@@ -39,8 +38,7 @@ fn cached_run_keeps_its_rasters_live() {
         "fixture must start with an evicted shaped buffer",
     );
 
-    // Frame 1: both caches miss, so the backend rebuilds the shaped buffer before
-    // rasterizing and caching the encoded glyphs.
+    // Frame 1: both caches miss, so the backend rebuilds the shaped buffer, rasterizes and caches.
     rig.frame(2.0, &[&runs]);
     assert!(
         rig.shaper.has_cosmic_buffer(runs[0].text.key),
@@ -53,9 +51,8 @@ fn cached_run_keeps_its_rasters_live() {
         "warmup should have rasterized at least one glyph",
     );
 
-    // Frame 2: same run, encoded-cache hit (no cosmic walk or rasterization) that
-    // must still stamp every glyph in the pool. A clone shares the shaper's cache, so
-    // holding a borrow makes any cosmic walk on the hit path panic.
+    // Frame 2: same run, encoded-cache hit that must still stamp every glyph in the pool. A clone
+    // shares the shaper's cache, so holding a borrow makes any cosmic walk on the hit path panic.
     let shaper = rig.shaper.clone();
     let shaper_borrow = shaper.hold_borrow();
     rig.frame(2.0, &[&runs]);
@@ -95,9 +92,8 @@ fn an_evicted_raster_invalidates_only_its_runs() {
     rig.tick();
 
     let entries: Vec<_> = rig.backend.encoder.cache().resident_rows().collect();
-    // Invalidate the "AB" run through its *second* glyph: the replay emits "A"
-    // before the mismatch, pinning the partial-output rollback rather than a
-    // first-glyph bail.
+    // Invalidate the "AB" run through its *second* glyph: the replay emits "A" before the
+    // mismatch, pinning the partial-output rollback rather than a first-glyph bail.
     let (invalidated_key, invalidated_span) = entries
         .iter()
         .copied()
@@ -132,9 +128,8 @@ fn an_evicted_raster_invalidates_only_its_runs() {
         Some(stable_span),
         "a disjoint run must retain its encoded span",
     );
-    // The rebuild is proven by the handle below, not the row's landing: the
-    // same-length re-encode reclaims the dropped row's block, so invalidation costs
-    // no arena growth.
+    // The rebuild is proven by the handle below, not the row's landing: the same-length re-encode
+    // reclaims the dropped row's block, so invalidation costs no arena growth.
     let replacement = rig
         .backend
         .encoder
@@ -242,12 +237,11 @@ fn a_replayed_run_draws_the_quads_its_miss_drew() {
     );
 }
 
-/// Two batches prepared in one frame ride a single deferred vbuf write
-/// (`TextBackend::flush` after all `prepare_batch` calls). The per-batch `ranges`
-/// must partition the shared instance vec and each batch's glyphs keep their own
-/// color/placement: same atlas uv + dim and x, y shifted by the 40 px origin delta
-/// (an integer so subpixel bins match), distinct colors, and each run's own clip chain, which the
-/// cached template of the first run does not carry into the second.
+/// Two batches prepared in one frame ride a single deferred vbuf write (`TextBackend::flush` after
+/// all `prepare_batch` calls). The per-batch `ranges` must partition the shared instance vec and
+/// each batch's glyphs keep their own color/placement: same atlas uv + dim and x, y shifted by the
+/// 40 px origin delta (an integer so subpixel bins match), distinct colors, and each run's own clip
+/// chain, which the cached template of the first run does not carry into the second.
 #[test]
 fn deferred_upload_keeps_batches_distinct() {
     let mut rig = TextRig::new();
@@ -370,16 +364,16 @@ fn a_turned_run_emits_its_unturned_quads_into_the_turned_buffer() {
     rig.tick();
 }
 
-/// A run whose lines are partially y-culled by its bounds must not populate the
-/// encoded cache: `EncodedKey` omits bounds, so after integer-pixel scrolling the
-/// key would replay the truncated template and revealed lines would stay blank.
+/// A run whose lines are partially y-culled by its bounds must not populate the encoded cache:
+/// `EncodedKey` omits bounds, so after integer-pixel scrolling the key would replay the truncated
+/// template and revealed lines would stay blank.
 #[test]
 fn partially_culled_run_is_not_cached() {
     let mut rig = TextRig::new();
 
     let mut run = rig.row("abc\ndef\nxyz", 16.0, Vec2::ZERO);
-    // Clip to the first line: the pre-cull keeps lines with line_top <= bounds_bot,
-    // so h = 10 keeps line 0.
+    // Clip to the first line: the pre-cull keeps lines with line_top <= bounds_bot, so h = 10 keeps
+    // line 0.
     run.bounds = URect::new(0, 0, PHYSICAL.x, 10);
     run.reach = TextClip::Cut;
 
@@ -402,8 +396,7 @@ fn partially_culled_run_is_not_cached() {
     assert_eq!(rig.backend.encoder.cache().rows(), 0);
     rig.tick();
 
-    // Frame 3, unclipped: 9 instances, cached under the same key as the clipped
-    // frames (why those must not insert).
+    // Frame 3, unclipped: 9 instances, cached under the same key as the clipped frames.
     run.bounds = URect::new(0, 0, PHYSICAL.x, PHYSICAL.y);
     run.reach = TextClip::Whole;
     rig.frame(1.0, &[slice::from_ref(&run)]);
@@ -463,12 +456,10 @@ fn a_cut_run_clips_its_quads_to_its_bounds() {
     rig.tick();
 }
 
-/// Both text caches age on one clock, so a frame drawing no text ages neither and
-/// one drawing text ages both by the same step. A counter of this side's own,
-/// bumped in `end_frame`, would miss every frame that prepared no text batch and
-/// leave `RENDERED_RUN_KEEP_FRAMES` (one constant so a buffer outlives the encoded
-/// entry that asks for it) spanning two windows in different units. Only this
-/// cross-check catches it.
+/// Both text caches age on one clock, so a frame drawing no text ages neither and one drawing text
+/// ages both by the same step. A counter of this side's own, bumped in `end_frame`, would miss
+/// every frame that prepared no text batch and leave `RENDERED_RUN_KEEP_FRAMES` spanning two
+/// windows in different units. Only this cross-check catches it.
 #[test]
 fn both_caches_age_on_one_clock_including_text_free_frames() {
     let mut rig = TextRig::new();
@@ -478,9 +469,8 @@ fn both_caches_age_on_one_clock_including_text_free_frames() {
     assert_eq!(rig.backend.encoder.cache().rows(), 1, "the run is cached");
     rig.tick();
 
-    // Text-free frames never call `prepare_batch`, so `ranges` stays empty (where a
-    // counter of this side's own would freeze); both clocks must still move in
-    // lockstep.
+    // Text-free frames never call `prepare_batch`, so `ranges` stays empty; both clocks must still
+    // move in lockstep.
     for _ in 0..8 {
         let before = rig.shaper.frame();
         rig.tick();
@@ -491,8 +481,8 @@ fn both_caches_age_on_one_clock_including_text_free_frames() {
         );
     }
 
-    // The encoded entry expires on the same clock: last used at frame 0, it dies
-    // one frame past its window.
+    // The encoded entry expires on the same clock: last used at frame 0, it dies one frame past
+    // its window.
     assert_eq!(
         rig.backend.encoder.cache().rows(),
         1,
@@ -513,8 +503,8 @@ fn both_caches_age_on_one_clock_including_text_free_frames() {
     );
 }
 
-/// A zero-area glyph entry (whitespace) swept by the empty-entry sweep must
-/// re-insert cleanly through `insert_unallocated` on next use.
+/// A zero-area glyph entry (whitespace) swept by the empty-entry sweep must re-insert cleanly
+/// through `insert_unallocated` on next use.
 #[test]
 fn swept_empty_glyph_reinserts() {
     let mut rig = TextRig::new();
@@ -535,8 +525,8 @@ fn swept_empty_glyph_reinserts() {
     rig.tick();
 
     // The space was rasterized on display frame 0, so its ticket falls due at
-    // `unplaced_dies_at(0)`; advance one frame past it with text frames that
-    // never touch the space.
+    // `unplaced_dies_at(0)`; advance one frame past it with text frames that never touch the
+    // space.
     while rig.pool.frame() < unplaced_dies_at(0) + 1 {
         rig.frame(1.0, &[&[]]);
         rig.tick();

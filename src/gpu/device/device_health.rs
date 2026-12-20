@@ -3,17 +3,17 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Set once, by the device's lost callback, for any reason; shared by every clone of a `Gpu`. A
-/// `Destroyed` loss counts too: only an app or a test destroys a device, and either way it no
-/// longer draws. `Relaxed`: the flag publishes no other data, and a store that happens before a
-/// load is seen by it under any ordering (*Rust Atomics and Locks*, ch. 3).
+/// Set once, by the device's lost callback, for any reason (a `Destroyed` loss too: only an app or
+/// a test destroys a device, and it no longer draws); shared by every clone of a `Gpu`.
+/// `Relaxed`: the flag publishes no other data, and a store that happens before a load is seen by
+/// it under any ordering (*Rust Atomics and Locks*, ch. 3).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DeviceHealth(Arc<AtomicBool>);
 
 impl DeviceHealth {
     /// The health of `device`. Installs its lost callback, and an uncaptured-error handler that
     /// panics as wgpu's default does while the device is healthy and drops the error once it is
-    /// lost: the error of a call on an object made after the loss is no bug of the caller's.
+    /// lost: a call on an object made after the loss is no bug of the caller's.
     #[expect(
         clippy::disallowed_methods,
         reason = "the one place a device's lost callback and error handler are set"

@@ -80,11 +80,11 @@ fn a_material_out_of_its_kinds_panics_where_it_enters() {
 }
 
 /// What a material reads follows the reductions: its effect over what is under it while
-/// transparency runs whole, its effect resolved through the registry, where the frost a blur wears
-/// is effect 2, past the two ripples, and the glass effect 3, reading as far as its lens bends; and
-/// its fallback while transparency is reduced, with the theme's surface at hand for one that names
-/// none. A material that cannot paint panics in every mode: over a name nothing loaded, over a
-/// color effect, and with another count of lanes than its effect takes.
+/// transparency runs whole, where the frost a blur wears is effect 2, past the two ripples, and
+/// the glass effect 3, reading as far as its lens bends; and its fallback while transparency is
+/// reduced, with the theme's surface for one that names none. A material that cannot paint panics
+/// in every mode: over a name nothing loaded, over a color effect, and with another count of lanes
+/// than its effect takes.
 #[test]
 fn a_material_reads_its_fallback_while_transparency_is_reduced() {
     let effects = EffectRegistry::default();

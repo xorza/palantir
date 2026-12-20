@@ -12,8 +12,7 @@ use crate::shape::paint::lowered_shadow::ShadowGeometry;
 use glam::U16Vec2;
 use std::iter;
 
-/// What the bake's `CUTOUT_BAKE_NODES` midpoint nodes may err from the cutout's integral
-/// (`cutout_bake.wgsl`).
+/// What the bake's `CUTOUT_BAKE_NODES` midpoint nodes may err from the integral (`cutout_bake.wgsl`).
 const NODES_ERROR: f64 = 3e-4;
 
 /// What storing a texel in 8 bits may add: D3D's float-to-UNORM rule allows 0.6 of a step, past
@@ -24,7 +23,6 @@ const STORE_ERROR: f64 = 0.6 / 255.0;
 /// from the bake's 3e-4 at 24 to under 1e-6 here.
 const REFERENCE_NODES: u32 = 512;
 
-/// `Φ`, the standard normal CDF.
 fn normal_cdf(v: f64) -> f64 {
     f64::midpoint(1.0, libm::erf(v * std::f64::consts::FRAC_1_SQRT_2))
 }
@@ -47,15 +45,13 @@ fn filter_pdf(u: f64, sigma: f64) -> f64 {
     (normal_cdf((u + a) / sigma) - normal_cdf((u - a) / sigma)) / (2.0 * a)
 }
 
-/// A point of a table's square, as `corner_cutout` reflects it.
 #[derive(Clone, Copy, Debug)]
 struct Q {
     x: f64,
     y: f64,
 }
 
-/// `corner_cutout` of `shadow.wgsl` in f64, at [`REFERENCE_NODES`]: the cutout a table's texel
-/// at `q` holds, to its integral.
+/// `corner_cutout` of `shadow.wgsl` in f64, at [`REFERENCE_NODES`].
 fn corner_cutout(q: Q, r: f64, sigma: f64, reach: f64) -> f64 {
     let outside = |v: f64| v < -reach || v > r + reach;
     if outside(q.x) || outside(q.y) {
@@ -76,14 +72,14 @@ fn corner_cutout(q: Q, r: f64, sigma: f64, reach: f64) -> f64 {
 }
 
 /// Two tables baked whole, each on a page of its own, hold the cutout at the `q` each texel
-/// stands for, at every third texel each way and the last row and column, `i · σ / 10 − reach`, within the nodes' error and an 8-bit store's, and
-/// the bake writes nothing outside them. At radius 8 a σ of 16 makes `floor((8 + 2 · 64.5) · 10 /
-/// 16) + 2 = 87` texels and takes the series forms; a σ of 2 makes `(8 + 2 · 8.5) · 5 + 2 = 127`
-/// and takes the difference forms. On pages of 128², a 16² glyph takes the first page's top shelf,
-/// so the 87 lands below it at `(0, 16)`, and the 127 finds no room left there and opens the second
-/// page. The deepest cutout of each lies past the bound, so a table left at zero fails it. A device
-/// whose passes move their whole target bakes into its staging target and copies each table onto
-/// its page, and the pages read back the same to the byte.
+/// stands for (`i · σ / 10 − reach`), at every third texel each way and the last row and column,
+/// within the nodes' error and an 8-bit store's, and the bake writes nothing outside them. At
+/// radius 8 a σ of 16 makes `floor((8 + 2 · 64.5) · 10 / 16) + 2 = 87` texels and takes the
+/// series forms; a σ of 2 makes `(8 + 2 · 8.5) · 5 + 2 = 127` and takes the difference forms. On
+/// pages of 128², a 16² glyph takes the first page's top shelf, so the 87 lands below it at
+/// `(0, 16)`, and the 127 finds no room left there and opens the second page. The deepest cutout
+/// of each lies past the bound, so a table left at zero fails it. A staging device reads back
+/// the same pages to the byte.
 #[test]
 fn a_baked_table_holds_the_cutout_it_tabulates() {
     let gpu = headless_test_gpu();
@@ -110,9 +106,8 @@ fn a_baked_table_holds_the_cutout_it_tabulates() {
         let h = sigma / f64::from(CutoutPlan::TEXELS_PER_SIGMA);
         let mut worst = 0.0_f64;
         let mut deepest = 0.0_f64;
-        // Every third texel each way, and the last row and column: the cutout is smooth over a
-        // table, so a texel that strays strays with its neighbours, and each sample takes the
-        // cutout's integral, which over every texel ran the test past its second.
+        // Every third texel each way and the last row and column: the cutout is smooth, so a
+        // stray texel strays with its neighbours, and every texel ran the test past its second.
         let samples = || (0..side).step_by(3).chain(iter::once(side - 1));
         for y in samples() {
             for x in samples() {
@@ -146,15 +141,13 @@ fn a_baked_table_holds_the_cutout_it_tabulates() {
     );
 }
 
-/// What [`bake_two_tables`] baked, and its two pages as they read back.
 #[derive(Debug)]
 struct Baked {
     bakes: Vec<BakeTable>,
     pages: [Vec<u8>; 2],
 }
 
-/// [`a_baked_table_holds_the_cutout_it_tabulates`]'s two tables, baked on a device whose passes
-/// move `traffic`.
+/// [`a_baked_table_holds_the_cutout_it_tabulates`]'s two tables, baked on a device moving `traffic`.
 fn bake_two_tables(gpu: &TestGpu, shader: &wgpu::ShaderModule, traffic: PassTraffic) -> Baked {
     let mut pool = AtlasPool::uniform(128, 128, 0);
     pool.allocate(AtlasFormat::R8, Tenant::Glyphs.owner(), UVec2::splat(16))
@@ -187,8 +180,8 @@ fn bake_two_tables(gpu: &TestGpu, shader: &wgpu::ShaderModule, traffic: PassTraf
     Baked { bakes, pages }
 }
 
-/// A bake of part of a table, its texels from `lo` up to `hi`, writes those texels and no other, on
-/// a device that draws onto its page and on one that stages, to the same bytes: of the 87 texels
+/// A bake of part of a table, its texels from `lo` up to `hi`, writes those texels and no other,
+/// to the same bytes on a device that draws onto its page and one that stages: of the 87 texels
 /// of `(8, 16)`'s table at `(0, 16)` of a 128² page, texels `(8, 4)` up to `(40, 30)`.
 #[test]
 fn a_partial_bake_writes_its_span_alone() {

@@ -1,4 +1,7 @@
-//! Traversal iterators over a [`Tree`](crate::scene::tree::Tree): [`ChildIter`]/[`Child`] (direct children) and [`TreeItems`]/[`TreeItem`] (a node's shapes interleaved with its children in record order), the single source of the shape-cursor logic for encoder, cascade and hash walks.
+//! Traversal iterators over a [`Tree`](crate::scene::tree::Tree): [`ChildIter`] and [`Child`]
+//! (direct children), and [`TreeItems`] and [`TreeItem`] (a node's shapes interleaved with its
+//! children in record order), the one source of the shape-cursor logic for encoder, cascade and
+//! hash walks.
 
 use crate::common::span::Span;
 use crate::primitives::layout::visibility::Visibility;
@@ -30,7 +33,8 @@ impl<'a> ChildIter<'a> {
 
 #[derive(Copy, Clone, Debug)]
 pub(crate) enum TreeItem<'a> {
-    /// The `u32` is the shape's index into `Tree::shapes.records`, used by the encoder's paint-animation cursor.
+    /// The `u32` is the shape's index into `Tree::shapes.records`, used by the encoder's
+    /// paint-animation cursor.
     ShapeRecord(u32, &'a ShapeRecord),
     Child(Child),
 }

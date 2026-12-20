@@ -8,7 +8,9 @@ use std::hash::{Hash as _, Hasher as _};
 
 /// What [`CascadeEngine::run`](crate::cascade::engine::CascadeEngine::run) reads. Equal keys skip the run; how much else two keys share picks what the run keeps ([`CascadeReuse`]).
 ///
-/// Folds every plane in paint order, so a key stays a fixed size however deep overlays nest; each plane's own rect hash, which the incremental walk compares plane by plane, is kept on its [`PlaneCascade`](crate::cascade::plane_cascade::PlaneCascade).
+/// Folds every plane in paint order, so a key stays a fixed size however deep overlays nest. Each
+/// plane's own rect hash is kept on its
+/// [`PlaneCascade`](crate::cascade::plane_cascade::PlaneCascade).
 ///
 /// Sound only while this names every input the walk reads: add new inputs here.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -89,9 +91,8 @@ impl CascadeKey {
 pub(crate) enum CascadeReuse {
     /// A structural table moved: every table is built again.
     Nothing,
-    /// The structural tables hold, but the scale or the fonts moved, which reach rows a node's
-    /// own inputs do not name: every node is walked again and each plane's paint arena laid out
-    /// afresh.
+    /// The structural tables hold, but the scale or the fonts moved: every node is walked again
+    /// and each plane's paint arena laid out afresh.
     Structure,
     /// The structural tables hold, and each node's rows follow from its own inputs: a plane whose
     /// row counts held is patched in place, skipping each node whose inputs held, and the rest

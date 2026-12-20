@@ -20,7 +20,6 @@ use crate::widgets::scroll::tests::support::fixed_block;
 use glam::UVec2;
 use glam::Vec2;
 
-/// A bare vertical def — no gutter, no padding, no zoom — offset by `offset`.
 fn vertical_def(offset: f32) -> ScrollbarsDef {
     ScrollbarsDef {
         content: WidgetId::from_hash("geometry"),
@@ -34,7 +33,10 @@ fn vertical_def(offset: f32) -> ScrollbarsDef {
     }
 }
 
-/// `ScrollbarsDef::thumb` is `None` when content fits or the viewport is zero; sizes quantize against the integer track `max(floor(viewport), 1)`: `thumb_size = clamp(round(max(viewport² / content, min_thumb)), 1, track)`, `thumb_offset = round(clamp(offset / (content - viewport), 0, 1) * (track - thumb_size))`.
+/// `ScrollbarsDef::thumb` is `None` when content fits or the viewport is zero; sizes quantize
+/// against the integer track `max(floor(viewport), 1)`:
+/// `thumb_size = clamp(round(max(viewport² / content, min_thumb)), 1, track)`,
+/// `thumb_offset = round(clamp(offset / (content - viewport), 0, 1) * (track - thumb_size))`.
 #[test]
 fn thumb_size_and_offset_cases() {
     #[derive(Debug)]
@@ -185,7 +187,8 @@ fn the_def_deflates_scales_and_skips_axes_it_does_not_pan() {
     assert_eq!((zoomed.thumb_size, zoomed.max_offset), (90.0, 180.0));
     assert_ne!(zoomed, thumb);
 
-    // 1000 overflows the 278 across, but a vertical viewport has no horizontal bar; panning both: 278² / 1000 = 77.28 → 77.
+    // 1000 overflows the 278 across, but a vertical viewport has no horizontal bar; panning
+    // both: 278² / 1000 = 77.28 → 77.
     assert_eq!(def.thumb(Axis::X, outer, content), None);
     let both = ScrollbarsDef {
         axes: ScrollAxes::BOTH,
@@ -197,7 +200,8 @@ fn the_def_deflates_scales_and_skips_axes_it_does_not_pan() {
     assert_eq!((across.track, across.thumb_size), (278.0, 77.0));
 }
 
-/// A traveling thumb must not change length on screen: physical snapping rounds min and max independently. This asserts the snapped extent.
+/// A traveling thumb must not change length on screen: physical snapping rounds min and max
+/// independently. This asserts the snapped extent.
 #[test]
 fn a_traveling_thumb_keeps_its_snapped_length() {
     let build = |ui: &mut Ui| {

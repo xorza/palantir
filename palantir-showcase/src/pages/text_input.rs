@@ -1,4 +1,5 @@
-//! TextEdit: single-line fields and focus-session edges, a multi-line editor, alignment, and IME composition.
+//! TextEdit: single-line fields and focus-session edges, a multi-line editor, alignment, and IME
+//! composition.
 //!
 //! Buffers live in one [`Page`] row lent by `Ui::with_state`, so they survive page switches.
 
@@ -15,7 +16,6 @@ use palantir::{
 struct Page {
     a: String,
     live: LiveField,
-    /// The name the editable label shows and edits.
     layer: String,
     b: String,
     events_field: String,
@@ -73,7 +73,6 @@ impl Edge {
     }
 }
 
-/// The last [`EventLog::LEN`] edges in a fixed ring.
 #[derive(Debug, Default)]
 struct EventLog {
     entries: [Option<(u32, Edge)>; Self::LEN],
@@ -270,7 +269,6 @@ static ALIGNS: [(&str, HAlign); 3] = [
     ("right", HAlign::Right),
 ];
 
-/// The live field's text and the knobs that set it up.
 #[derive(Debug)]
 struct LiveField {
     text: String,
@@ -292,8 +290,7 @@ impl Default for LiveField {
     }
 }
 
-/// One field whose limits and modes the knobs set: its length cap, multi-line, alignment, and
-/// whether focus selects all.
+/// One field whose limits and modes the knobs set.
 fn live(ui: &mut Ui, k: Kit, l: &mut LiveField) {
     Section::new("Live field")
         .apis(&[

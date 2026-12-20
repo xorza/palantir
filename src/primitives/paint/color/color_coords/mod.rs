@@ -8,8 +8,7 @@ use crate::primitives::paint::color::{hsv, okhsv};
 /// Hue, saturation and value in a [`ColorModel`], each `0..=1`: a picker's three axes, retained
 /// between frames, since black has no hue and gray no saturation, so re-deriving from the bound
 /// color would lose the hue. One triple for both models, which dispatch once per conversion.
-/// Refused: a struct per model with the same three fields, and an enum of them whose every accessor
-/// matched both arms to reach one field.
+/// Refused: a struct per model, and an enum of them whose every accessor matched both arms.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[must_use]
 pub struct ColorCoords {

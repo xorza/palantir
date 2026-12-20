@@ -13,7 +13,8 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
 use glam::UVec2;
 
-/// A clip-only Surface (no painted chrome) still emits a PushClip/PopClip pair so children are clipped, with zero rect quads of its own.
+/// A clip-only Surface (no painted chrome) still emits a PushClip/PopClip pair so children are
+/// clipped, with zero rect quads of its own.
 #[test]
 fn clip_only_surface_emits_clip_but_no_draw() {
     let mut h = Harness::mono(UVec2::new(200, 200));
@@ -81,7 +82,8 @@ fn clip_rounded_emits_push_clip_rounded_when_chrome_has_radius() {
     let payload = cmds.calls[1].as_push_clip().unwrap();
 
     let panel_rect = h.layout_rect(WidgetId::from_hash("rounded"));
-    // Border=2 folds into padding, so the mask insets by 2 and its radius drops by 2 to stay concentric with the stroke's inner edge.
+    // Border=2 folds into padding, so the mask insets by 2 and its radius drops by 2 to stay
+    // concentric with the stroke's inner edge.
     assert_eq!(
         payload.rect,
         panel_rect.unwrap().deflated_by(Spacing::all(2.0))

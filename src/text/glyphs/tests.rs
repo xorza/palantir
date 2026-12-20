@@ -8,7 +8,8 @@ fn shaper() -> TextShaper {
     TextShaper::new()
 }
 
-/// A run lays out one glyph per character, left to right, identically on repeat (an atlas keys by raster key).
+/// A run lays out one glyph per character, left to right, identically on repeat (an atlas keys
+/// by raster key).
 #[test]
 fn a_line_lays_out_left_to_right_and_repeats_itself() {
     let shaper = shaper();
@@ -53,7 +54,6 @@ fn a_line_lays_out_left_to_right_and_repeats_itself() {
     assert_ne!(first, other);
 }
 
-/// Nothing to lay out lays out nothing, and reaches nowhere.
 #[test]
 fn an_empty_line_has_no_glyphs_and_no_extent() {
     let shaper = shaper();
@@ -83,7 +83,8 @@ fn an_empty_line_has_no_glyphs_and_no_extent() {
     assert_eq!(glyphs.measure("", font), Size::ZERO);
 }
 
-/// The raster scale changes what is rasterized, not what is laid out; the keys differ so an atlas keeps sizes apart.
+/// The raster scale changes what is rasterized, not what is laid out; the keys differ so an atlas
+/// keeps sizes apart.
 #[test]
 fn scale_changes_the_raster_and_not_the_run() {
     let shaper = shaper();
@@ -118,7 +119,8 @@ fn scale_changes_the_raster_and_not_the_run() {
     }
     let xs: Vec<_> = single.iter().map(|glyph| glyph.physical_pos.x).collect();
     assert_eq!(xs, [0, 9, 18], "{single:?}");
-    // Doubled advances: the 1× subpixel bins put the pen at 9 + ~0 and 18 + ~3/4, so 18 and 37 + ~1/2 at 2×.
+    // Doubled advances: the 1× subpixel bins put the pen at 9 + ~0 and 18 + ~3/4, so 18 and
+    // 37 + ~1/2 at 2×.
     let xs: Vec<_> = double.iter().map(|glyph| glyph.physical_pos.x).collect();
     assert_eq!(xs, [0, 18, 37], "{double:?}");
 
@@ -131,7 +133,7 @@ fn scale_changes_the_raster_and_not_the_run() {
     );
 }
 
-/// A laid-out glyph rasterizes to a bitmap of exactly the size it claims (layout key in, ink out).
+/// A laid-out glyph rasterizes to a bitmap of exactly the size it claims.
 #[test]
 fn a_placed_glyph_rasterizes_to_the_bitmap_it_describes() {
     let shaper = shaper();

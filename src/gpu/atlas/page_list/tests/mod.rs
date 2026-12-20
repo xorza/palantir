@@ -7,7 +7,6 @@ use super::*;
 use crate::gpu::atlas::tenant::Tenant;
 use crate::gpu::device::pass_traffic::PassTraffic;
 
-/// An `R8` list of `first` and `page` edges and `soft` bytes on a device of 16384.
 fn list(first: u32, page: u32, soft: u64) -> PageList {
     PageList::new(
         AtlasFormat::R8,
@@ -24,7 +23,6 @@ fn square(side: u32) -> UVec2 {
     UVec2::splat(side)
 }
 
-/// The placement of `handle`, which is live.
 fn at(list: &PageList, handle: AtlasHandle) -> (u8, U16Vec2) {
     let placement = list.placement(handle).expect("a live item");
     (placement.page, placement.origin)
@@ -85,11 +83,11 @@ fn a_list_packs_doubles_its_first_page_then_opens_pages() {
 }
 
 /// Over the soft budget of two 64 pages, `8192` bytes, the list evicts before it grows, and takes
-/// neither an item drawn this frame or the last nor a pinned one: at frame 2, `a`, stamped at 1, and
-/// pinned `b` stay, and the clock takes `c` for `i` and `d`, an icon, for `j`, each new item in its
-/// victim's place, each victim queued for its own tenant with the tag it was filed under, its
-/// index, and stale. With every item kept, the
-/// list grows past the budget, to a third page, rather than refuse.
+/// neither an item drawn this frame or the last nor a pinned one: at frame 2, `a`, stamped at 1,
+/// and pinned `b` stay, and the clock takes `c` for `i` and `d`, an icon, for `j`, each new item
+/// in its victim's place, each victim queued for its own tenant with the tag it was filed under,
+/// its index, and stale. With every item kept, the list grows past the budget, to a third page,
+/// rather than refuse.
 #[test]
 fn over_budget_a_list_evicts_what_no_frame_holds() {
     let mut list = list(64, 64, 2 * 64 * 64);
@@ -265,10 +263,9 @@ fn a_draining_page_takes_no_allocation_until_an_insert_needs_it() {
 }
 
 /// A released item's handle reads as stale and its slot takes the next insert at a new
-/// generation; a pinned item may not be released, nor an item unpinned past its pins. An
-/// allocation says where its item sits. A stale handle frees, pins and stamps nothing, though its
-/// slot holds the next item; a pin says where a live item sits, and an unpin at frame 3 counts as
-/// a draw at 3.
+/// generation; a pinned item may not be released, nor an item unpinned past its pins. A stale
+/// handle frees, pins and stamps nothing, though its slot holds the next item; a pin says where a
+/// live item sits, and an unpin at frame 3 counts as a draw at 3.
 #[test]
 fn a_released_slot_serves_the_next_insert_at_a_new_generation() {
     let mut list = list(32, 32, 1 << 20);

@@ -28,7 +28,8 @@ use crate::gpu::surface::texel_readback::TexelReadback;
 use crate::gpu::texel::TargetFormat;
 use crate::gpu::texel::TargetSpec;
 
-/// HighPerformance, as the benches use: with several adapters, goldens must record the one users see.
+/// HighPerformance, as the benches use: with several adapters, goldens must record the one users
+/// see.
 const TEST_POWER: PowerPreference = PowerPreference::HighPerformance;
 
 /// A headless device and its queue. It lends its [`Gpu`], as a guard does, and dropping it closes
@@ -90,7 +91,6 @@ impl TestGpu {
         self.gpu.wait();
     }
 
-    /// Clear `texture`, a render attachment, to `color`, and submit the clear.
     #[cfg(test)]
     pub(crate) fn clear(&self, texture: &wgpu::Texture, color: wgpu::Color) {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -132,8 +132,8 @@ impl TestGpu {
             .collect()
     }
 
-    /// Run `encode` on an encoder and a staging belt of its own, then finish, submit and wait for
-    /// them: one frame of GPU work a test sets up alone. Returns what `encode` returns.
+    /// Run `encode` on an encoder and a staging belt of its own, then finish, submit and wait: one
+    /// frame of GPU work a test sets up alone. Returns what `encode` returns.
     #[cfg(test)]
     pub(crate) fn frame<R>(&self, encode: impl FnOnce(&mut GpuCtx<'_>) -> R) -> R {
         let mut belt = UploadStaging::new(&self.gpu.device, 1 << 16);
@@ -167,12 +167,12 @@ impl TestGpu {
 
 /// The process's test GPU, opened by the first test that asks. One instance for the whole process:
 /// a second one opened while another thread named objects on the first crashed the Vulkan loader
-/// under lavapipe, and a test can then hold a handle or a resource in any order. A static, as
-/// libtest offers no hook after its last test. A static is never dropped (RFC 1440), and a device
-/// still alive in `exit()` raced the driver's shader-compiler thread and corrupted the heap, so
-/// [`close_at_exit`] closes it. Refused: a lease count that closes the instance with the last
-/// holder, whose handles outlived it in a dozen places; a process per test as wgpu's nextest runs
-/// them, 8 s against 2 s for this suite on an Apple laptop, with a tool every machine must install.
+/// under lavapipe. A static, as libtest offers no hook after its last test; a static is never
+/// dropped (RFC 1440), and a device alive in `exit()` raced the driver's shader-compiler thread
+/// and corrupted the heap, so [`close_at_exit`] closes it. Refused: a lease count that closes the
+/// instance with the last holder, whose handles outlived it in a dozen places; a process per test
+/// as wgpu's nextest runs them, 8 s against 2 s for this suite on an Apple laptop, with a tool
+/// every machine must install.
 static PROCESS: Mutex<ProcessGpu> = Mutex::new(ProcessGpu::Unopened);
 
 unsafe extern "C" {
@@ -197,19 +197,16 @@ extern "C" fn close_at_exit() {
     }
 }
 
-/// How far the process's test GPU has come.
 #[derive(Debug)]
 enum ProcessGpu {
     Unopened,
     Open(OpenGpu),
     /// Why it did not open, which every ask after the first panics with at once.
     NoAdapter(String),
-    /// The process is exiting.
     Closed,
 }
 
 impl ProcessGpu {
-    /// The open GPU, opened now if none asked yet, or what stops it opening.
     fn open(&mut self) -> Result<&OpenGpu, String> {
         if matches!(self, Self::Unopened) {
             *self = match OpenGpu::open() {
@@ -246,7 +243,6 @@ fn on_open<R>(f: impl FnOnce(&OpenGpu) -> R) -> R {
 #[derive(Debug)]
 struct OpenGpu {
     shared: Gpu,
-    /// Keeps the instance alive.
     adapter: wgpu::Adapter,
     /// Held so no other Palantir test binary uses the GPU at once.
     _process_lock: File,
@@ -341,7 +337,8 @@ fn adapter_identity(info: &wgpu::AdapterInfo) -> String {
 }
 
 fn lock_gpu_process() -> File {
-    // One scope per working copy: two checkouts test in parallel, two binaries of one checkout take turns; the hashed manifest path carries that scope into a shared directory and keeps users off each other's file.
+    // One scope per working copy: two checkouts test in parallel, two binaries of one checkout take
+    // turns; the hashed manifest path carries that scope into a shared directory.
     let mut hasher = DefaultHasher::new();
     env!("CARGO_MANIFEST_DIR").hash(&mut hasher);
     let path = env::temp_dir().join(format!("palantir-gpu-test-{:016x}.lock", hasher.finish()));

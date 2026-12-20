@@ -37,14 +37,14 @@ mod fill;
 mod neighbors;
 
 const SIZE: UVec2 = UVec2::new(64, 48);
-/// A clear three tenths of a step past the sRGB bytes 51, 115 and 178, so a backdrop that showed it
-/// unrounded could miss the clear around it by a step, and far enough from the midpoints that
+/// A clear three tenths of a step past the sRGB bytes 51, 115 and 178, so a backdrop that showed
+/// it unrounded could miss the clear around it by a step, and far enough from the midpoints that
 /// the target rounds it as the CPU does.
 pub(super) const CLEAR: RgbaF32 = RgbaF32::srgb(51.3 / 255.0, 115.3 / 255.0, 178.3 / 255.0);
 const BACKDROP: Rect = Rect::new(16.0, 8.0, 32.0, 32.0);
 
-/// Stripes of three colors and widths under where the backdrop sits, and the backdrop when `sigma`
-/// is some.
+/// Stripes of three colors and widths under where the backdrop sits, and the backdrop when
+/// `sigma` is some.
 fn scene(ui: &mut Ui, sigma: Option<f32>) {
     Panel::canvas()
         .id_salt("backdrop-scene")
@@ -87,17 +87,14 @@ fn encode(linear: f64) -> f64 {
         }
 }
 
-/// One channel of a texel.
 type ChannelOf = fn(SrgbaU8) -> u8;
 
-/// The channels a blur filters, each with its name, as a test reads them off a texel.
 const COLOR_CHANNELS: [(&str, ChannelOf); 3] = [
     ("red", |texel| texel.r),
     ("green", |texel| texel.g),
     ("blue", |texel| texel.b),
 ];
 
-/// One channel of `image` blurred by `plan` as the GPU's stages run, read at every pixel.
 fn reference(plan: BlurPlan, image: &Image, channel: ChannelOf) -> Vec<f64> {
     let (w, h) = (image.size().x as usize, image.size().y as usize);
     let rows: Vec<Vec<f64>> = (0..h)
@@ -129,15 +126,12 @@ fn reference(plan: BlurPlan, image: &Image, channel: ChannelOf) -> Vec<f64> {
     out
 }
 
-/// What a pixel of a frame with a backdrop holds against the same frame without it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Expect {
     /// The pixels under it blurred, within one 8-bit step: the dither's half step and the `f16`
     /// stages' rounding.
     Blurred,
-    /// The pixel under it, bit for bit.
     Same,
-    /// Neither: an edge's coverage.
     Either,
 }
 
@@ -173,9 +167,9 @@ fn assert_blurred(
 }
 
 /// A backdrop shows the pixels painted before it blurred, as the reference arithmetic blurs the
-/// same frame without it: every channel within one 8-bit step, the dither's half step and the `f16`
-/// stages' rounding. Outside the backdrop the frame is unchanged, bit for bit. σ 3 blurs at full
-/// resolution and σ 6 one level down.
+/// same frame without it: every channel within one 8-bit step (the dither's half step and the
+/// `f16` stages' rounding). Outside the backdrop the frame is unchanged, bit for bit. σ 3 blurs
+/// at full resolution and σ 6 one level down.
 #[test]
 fn a_backdrop_shows_the_pixels_before_it_blurred() {
     let gpu = headless_test_gpu();
@@ -200,12 +194,12 @@ fn a_backdrop_shows_the_pixels_before_it_blurred() {
     }
 }
 
-/// A backdrop wider than half a page shows the pixels before it blurred through a scratch texture
-/// of its own, beside one on a page in the same draw batch: each as the reference arithmetic
-/// blurs the frame without them, every channel within one 8-bit step, and the frame unchanged
-/// outside them. At σ 3 the wide one's 600 px, grown by its reach and apron, pass the 512 a page of
-/// 1024 takes; the narrow one's 40 do not. Each frame's submit decays the pool, and once the
-/// glasses go, their scratch texture idles an expiry window of frames and frees.
+/// A backdrop wider than half a page shows the pixels before it blurred through a scratch
+/// texture of its own, beside one on a page in the same draw batch: each as the reference blurs
+/// the frame without them within one 8-bit step, the frame unchanged outside. At σ 3 the wide
+/// one's 600 px, grown by its reach and apron, pass the 512 a page of 1024 takes; the narrow
+/// one's 40 do not. Each submit decays the pool, and once the glasses go, their scratch texture
+/// idles an expiry window of frames and frees.
 #[test]
 fn a_wide_backdrop_shows_its_pixels_through_a_scratch_texture() {
     const WIDE: UVec2 = UVec2::new(720, 64);
@@ -258,8 +252,7 @@ fn a_wide_backdrop_shows_its_pixels_through_a_scratch_texture() {
         "each frame's submit decays the pool"
     );
 
-    // The glasses gone, the scratch texture idles from the first frame without them, and frees an
-    // expiry window of display frames later.
+    // The glasses gone, the scratch texture idles, and frees an expiry window of frames later.
     let held = reference.0.backdrop_scratch_texels();
     for frame in 1..=EXPIRY_FRAMES {
         reference.paint(|ui| stripes(ui, None));
@@ -269,12 +262,12 @@ fn a_wide_backdrop_shows_its_pixels_through_a_scratch_texture() {
     assert_eq!(reference.0.backdrop_scratch_texels(), 0, "expired");
 }
 
-/// A luminance ceiling scales what a backdrop shows down to it before the fill, and leaves what is
-/// darker alone. White on the left, the black clear on the right, under a backdrop of σ 1 filled
-/// gray 0.2 at alpha 0.5 and capped at 0.1, which lowers to the f16 0.0999755859375: away from the
-/// seam, the white side composites to `0.5 · 0.0999755859375 + 0.5 · 0.2 = 0.14998779296875` and
-/// the black side to `0.5 · 0 + 0.5 · 0.2 = 0.1`, each channel within one 8-bit step. Without the
-/// ceiling the white side is `0.5 · 1 + 0.5 · 0.2 = 0.6`.
+/// A luminance ceiling scales what a backdrop shows down to it before the fill, and leaves what
+/// is darker alone. White on the left, the black clear on the right, under a backdrop of σ 1
+/// filled gray 0.2 at alpha 0.5 and capped at 0.1, which lowers to the f16 0.0999755859375: away
+/// from the seam, the white side composites to `0.5 · 0.0999755859375 + 0.5 · 0.2 =
+/// 0.14998779296875` and the black side to `0.5 · 0 + 0.5 · 0.2 = 0.1`, each channel within one
+/// 8-bit step. Without the ceiling the white side is `0.5 · 1 + 0.5 · 0.2 = 0.6`.
 #[test]
 fn a_luminance_ceiling_holds_a_bright_backdrop_under_it() {
     let gpu = headless_test_gpu();
@@ -320,10 +313,10 @@ fn a_luminance_ceiling_holds_a_bright_backdrop_under_it() {
     }
 }
 
-/// A luminance floor lifts what a backdrop shows up to it by a neutral before the fill, black too,
-/// and leaves what is brighter alone. White on the left, the black clear on the right, under a
-/// backdrop of σ 1 filled gray 0.2 at alpha 0.5 with a floor of 0.3, which lowers to the f16 at or
-/// above it, 0.300048828125: away from the seam, the black side composites to
+/// A luminance floor lifts what a backdrop shows up to it by a neutral before the fill, black
+/// too, and leaves what is brighter alone. White on the left, the black clear on the right, under
+/// a backdrop of σ 1 filled gray 0.2 at alpha 0.5 with a floor of 0.3, which lowers to the f16 at
+/// or above it, 0.300048828125: away from the seam, the black side composites to
 /// `0.5 · 0.300048828125 + 0.5 · 0.2 = 0.2500244140625` and the white side stays
 /// `0.5 · 1 + 0.5 · 0.2 = 0.6`. Without the floor the black side is `0.1`.
 #[test]
@@ -391,29 +384,25 @@ fn layered(ui: &mut Ui, under: RgbaF32, backdrop: Rect, sigma: f32, over: RgbaF3
 }
 
 /// A window that paints each scene it is given whole, as a fresh window's first frame does: the
-/// reference a frame is held to, built once per test, its target repainted whole each time.
+/// reference a frame is held to, its target repainted whole each time.
 #[derive(Debug)]
 struct Reference(Harness);
 
 impl Reference {
-    /// A reference window on `gpu` of `size` that clears to `clear`.
     fn new(gpu: &TestGpu, size: UVec2, clear: RgbaF32) -> Self {
         Self(window(gpu, size, clear))
     }
 
-    /// What a fresh window paints of `scene` on its first, whole frame.
     fn paint(&mut self, scene: impl FnMut(&mut Ui)) -> Image {
         self.0.frame_without_baseline(scene);
         self.0.read_back()
     }
 
-    /// The blurs the last [`Self::paint`] ran.
     fn blurs(&self) -> usize {
         self.0.backdrop_blurs()
     }
 }
 
-/// A fresh window on `gpu` of `size` at scale 1 that clears to `clear`.
 fn window(gpu: &TestGpu, size: UVec2, clear: RgbaF32) -> Harness {
     let mut window = Harness::builder(size)
         .mono()
@@ -423,7 +412,6 @@ fn window(gpu: &TestGpu, size: UVec2, clear: RgbaF32) -> Harness {
     window
 }
 
-/// Every channel of `got` within one 8-bit step of `want`, the dither's half step either way.
 fn assert_within_a_step(got: &Image, want: &Image, what: &str) {
     for (UVec2 { x, y }, pixel) in got.enumerate_texels() {
         let other = want.texel(UVec2::new(x, y));
@@ -434,9 +422,9 @@ fn assert_within_a_step(got: &Image, want: &Image, what: &str) {
     }
 }
 
-/// On a window kept across frames, a change under a backdrop captures it again, one above it inside
-/// it does not, and a backdrop sliding inside the region it captured keeps the capture; each
-/// partial frame matches a whole repaint of its scene within one 8-bit step.
+/// On a window kept across frames, a change under a backdrop captures it again, one above it
+/// inside it does not, and a backdrop sliding inside the region it captured keeps the capture;
+/// each partial frame matches a whole repaint of its scene within one 8-bit step.
 #[test]
 fn a_partial_frame_recaptures_only_a_stale_backdrop() {
     let gpu = headless_test_gpu();
@@ -444,13 +432,12 @@ fn a_partial_frame_recaptures_only_a_stale_backdrop() {
     let mut reference = Reference::new(&gpu, SIZE, RgbaF32::BLACK);
     let blue = RgbaF32::srgb(0.1, 0.3, 1.0);
     let red = RgbaF32::srgb(1.0, 0.2, 0.1);
-    // Two levels down at σ 10: an 4 px lattice, which a one-pixel slide can stay inside.
+    // Two levels down at σ 10: a 4 px lattice, which a one-pixel slide can stay inside.
     let sigma = 10.0;
     let plan = BlurPlan::new(sigma);
     assert_eq!(plan.lattice(), 4);
     let backdrop = Rect::new(16.0, 8.0, 30.0, 30.0);
     let slid = Rect::new(17.0, 8.0, 30.0, 30.0);
-    // The slide keeps the footprint inside the captured, lattice-snapped region on every side.
     let region = |rect: Rect| {
         let reach = UVec2::splat(plan.reach());
         let px = URect::covering(rect);
@@ -538,9 +525,9 @@ fn a_backdrop_over_a_backdrop_repaints_as_a_whole_frame() {
 
 /// A frosted popup with a translucent border and a shadow that shrinks, then grows back, as a
 /// palette does while a search narrows and clears, on a kept window: each frame matches a whole
-/// repaint within one 8-bit step. Growing back captures the backdrop again, and its footprint holds
-/// the damage rect; were the two scissors to overlap, the walk past the backdrop's barrier would
-/// composite the border, and everything translucent after it, twice there.
+/// repaint within one 8-bit step. Growing back captures the backdrop again, and its footprint
+/// holds the damage rect; were the two scissors to overlap, the walk past the backdrop's barrier
+/// would composite the border, and everything translucent after it, twice there.
 #[test]
 fn a_backdrop_growing_back_paints_once_under_overlapping_repaints() {
     let size = UVec2::new(1000, 700);

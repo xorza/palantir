@@ -161,7 +161,9 @@ fn shape_mesh_hash_excludes_span_offsets() {
     );
 }
 
-/// A view composite and a texture draw share `Image`'s discriminant, so [`ImageSource`]'s must separate them and the view's `epoch` must reach the hasher, or a bumped epoch keeps a stale texture.
+/// A view composite and a texture draw share `Image`'s discriminant, so [`ImageSource`]'s must
+/// separate them and the view's `epoch` must reach the hasher, or a bumped epoch keeps a stale
+/// texture.
 #[test]
 fn image_source_hashes_apart_by_source() {
     let image = |source| ShapeRecord::Closed {
@@ -352,8 +354,8 @@ fn hash_shape(s: &ShapeRecord) -> ContentHash {
     s.content_hash()
 }
 
-/// Pin: every authoring-relevant `ShapeRecord::Text` field participates in the
-/// hash so caches invalidate on a change. New fields go in the table.
+/// Every authoring-relevant `ShapeRecord::Text` field participates in the hash. New fields go in
+/// the table.
 #[test]
 fn text_shape_hash_distinguishes_each_authoring_field() {
     let (regular, bold) = (FontWeight::REGULAR, FontWeight::BOLD);
@@ -419,7 +421,6 @@ fn text_shape_hash_distinguishes_each_authoring_field() {
     }
 }
 
-/// Identical shapes hash identically (no `RandomState`).
 #[test]
 fn text_shape_hash_matches_when_inputs_match() {
     assert_eq!(

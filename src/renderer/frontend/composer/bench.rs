@@ -60,8 +60,8 @@ use criterion::{Criterion, Throughput};
 use glam::{UVec2, Vec2};
 use std::hint::black_box;
 
-/// A typical frame's draw count and a heavy one; per-draw cost is flat, so two
-/// points show the slope.
+/// A typical frame's draw count and a heavy one; per-draw cost is flat, so two points show the
+/// slope.
 const DRAW_COUNTS: [usize; 2] = [256, 4096];
 
 #[derive(Debug)]
@@ -118,9 +118,11 @@ enum HigherKindCase {
     SameTierImage,
     MixedOverlap,
     MixedNonOverlap,
-    /// One mesh per label, clear of it (the toolbar shape): every mesh pays the open batch's overlap query and none closes it, so the run is one text batch.
+    /// One mesh per label, clear of it (the toolbar shape): every mesh pays the open batch's
+    /// overlap query and none closes it, so the run is one text batch.
     TextBetweenMeshClear,
-    /// Each mesh on its own label, so every query hits and every mesh closes the batch; the pair separates query cost from close cost.
+    /// Each mesh on its own label, so every query hits and every mesh closes the batch; the pair
+    /// separates query cost from close cost.
     TextBetweenMeshOver,
 }
 
@@ -145,16 +147,14 @@ impl HigherKindCase {
         }
     }
 
-    /// Columns of the label grid the two text arms lay out.
     const TEXT_COLS: u32 = 16;
 
-    /// The cell per label-plus-mesh pair; a 64 px text-grid tile holds about three labels, the occupancy the index targets.
+    /// The cell per label-plus-mesh pair; a 64 px text-grid tile holds about three labels, the
+    /// occupancy the index targets.
     const TEXT_CELL: Vec2 = Vec2::new(64.0, 24.0);
 
-    /// Where the label sits in its cell.
     const TEXT_LABEL: Rect = Rect::new(2.0, 4.0, 40.0, 16.0);
 
-    /// Where the mesh sits: beside the label, or on it.
     const MESH_CLEAR: Rect = Rect::new(46.0, 4.0, 16.0, 16.0);
     const MESH_OVER: Rect = Rect::new(6.0, 6.0, 16.0, 12.0);
 
@@ -205,7 +205,8 @@ impl HigherKindCase {
         ComposeBench::new(cmds, self.viewport(draw_count))
     }
 
-    /// The display each arm composes against: 128 square for the stacked arms, the label grid (rounded up to whole rows) for the two text arms.
+    /// The display each arm composes against: 128 square for the stacked arms, the label grid
+    /// (rounded up to whole rows) for the two text arms.
     const fn viewport(self, draw_count: usize) -> UVec2 {
         match self {
             Self::TextBetweenMeshClear | Self::TextBetweenMeshOver => {
@@ -236,7 +237,8 @@ impl HigherKindCase {
         }
     }
 
-    /// What the text arms separate: one batch for the grid when no mesh covers a label, one per label when all do.
+    /// What the text arms separate: one batch for the grid when no mesh covers a label, one per
+    /// label when all do.
     const fn expected_text_runs(self, draw_count: usize) -> usize {
         match self {
             Self::TextBetweenMeshClear => 1,
@@ -252,7 +254,6 @@ impl HigherKindCase {
 /// The quad lane's shapes: what it costs to order, clip, prune and list a run of quads.
 #[derive(Clone, Copy, Debug)]
 enum QuadCase {
-    /// A grid of quads apart: one group, nothing to close.
     Plain,
     /// Each quad inside a rect clip of its own, which cuts nothing: one run.
     Clipped,
@@ -287,7 +288,6 @@ impl QuadCase {
         }
     }
 
-    /// Columns of the grid the quads lay out in, a cell each.
     const COLS: u32 = 64;
     const CELL: f32 = 16.0;
 
@@ -473,7 +473,6 @@ fn push_quad(cmds: &mut PaintCapture, rect: Rect) {
     );
 }
 
-/// A backdrop at `rect` that holds its result, so it lists without breaking the main pass.
 fn push_backdrop(cmds: &mut PaintCapture, rect: Rect, i: u32) {
     let plan = BlurPlan::new(4.0);
     let footprint = URect::covering(rect.inflated(PlaneBackdrop::reach(plan, 0)));
@@ -526,7 +525,6 @@ fn push_mesh(cmds: &mut PaintCapture, bbox: Rect) {
     );
 }
 
-/// `within` placed relative to a grid cell whose origin is `at`.
 fn cell_rect(at: Vec2, within: Rect) -> Rect {
     Rect::new(
         at.x + within.min.x,
@@ -574,8 +572,8 @@ fn push_image(cmds: &mut PaintCapture, rect: Rect) {
 
 /// `atomic/composer/cpu/curves/alone/<count>`,
 /// `atomic/composer/cpu/higher_kind_overlap/<case>/<count>`,
-/// `atomic/composer/cpu/quads/<case>/<count>` and `atomic/composer/cpu/clips/<case>/<count>`: one replay of recorded paint into draw groups and
-/// batches, what it leaves checked first. Per draw.
+/// `atomic/composer/cpu/quads/<case>/<count>` and `atomic/composer/cpu/clips/<case>/<count>`: one
+/// replay of recorded paint into draw groups and batches, what it leaves checked first. Per draw.
 pub(crate) fn atomic(c: &mut Criterion) {
     let mut group = Kind::Atomic.group(c, "composer", Scale::Sample);
     for curve_count in DRAW_COUNTS {

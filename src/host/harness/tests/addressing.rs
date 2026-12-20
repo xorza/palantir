@@ -48,7 +48,6 @@ fn center_of_matches_the_arranged_rect() {
     let rect = harness
         .rect(support::target())
         .expect("the button arranged");
-    // A 100×40 button, first child of an origin-anchored hstack.
     assert_eq!(rect.size.w, 100.0);
     assert_eq!(rect.size.h, 40.0);
     assert_eq!(harness.center_of(support::target()), rect.center());
@@ -110,7 +109,8 @@ fn addressing_a_widget_refuses_to_click_through_something_on_top() {
 
 #[test]
 fn layout_rect_is_pre_transform_and_rect_is_what_the_pointer_hits() {
-    // The two accessors agree until an ancestor transforms or clips; pinning both sides keeps a wrong pick from passing everywhere but scroll and canvas.
+    // The two accessors agree until an ancestor transforms or clips; pinning both sides keeps a
+    // wrong pick from passing everywhere but scroll and canvas.
     use crate::primitives::geometry::translate_scale::TranslateScale;
 
     let inner = WidgetId::from_hash("scaled-inner");

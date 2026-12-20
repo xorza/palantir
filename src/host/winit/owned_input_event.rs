@@ -12,7 +12,6 @@ pub(crate) struct OwnedInputEvent {
 }
 
 impl OwnedInputEvent {
-    /// The event, its text lent from `self`.
     pub(crate) fn as_event(&self) -> InputEvent<'_> {
         self.event.with_text(&self.text)
     }

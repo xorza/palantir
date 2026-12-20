@@ -1,9 +1,13 @@
 //! [`IconSetId`] — a loaded icon set's identity. Lives in `primitives` because `shape` records it
 //! through an [`IconHandle`](crate::primitives::identity::icon_handle::IconHandle).
 
-/// Identity of a loaded icon set: a slot of the `IconRegistry` table plus the occupant's generation. Half of an [`IconHandle`](crate::IconHandle) and of the atlas cache key, hence four bytes.
+/// Identity of a loaded icon set: a slot of the `IconRegistry` table plus the occupant's
+/// generation. Half of an [`IconHandle`](crate::IconHandle) and of the atlas cache key, hence four
+/// bytes.
 ///
-/// The generation makes a slot reusable: without it a `Copy` handle minted before a release would silently name the next set. Sixteen bits wrap after 65 536 cycles of one slot, giving a wrong icon, not unsoundness.
+/// The generation makes a slot reusable: without it a `Copy` handle minted before a release would
+/// silently name the next set. Sixteen bits wrap after 65 536 cycles of one slot, giving a wrong
+/// icon, not unsoundness.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct IconSetId {
     slot: u16,

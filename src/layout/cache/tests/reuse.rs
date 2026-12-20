@@ -595,11 +595,10 @@ fn offers_match_bit_for_bit() {
 }
 
 /// A frame whose layout inputs all match the last run keeps that run's output whole: a recolor
-/// keeps it, and so does the frame after a change once it has run. A resize offers the root another
-/// extent and a moved overlay another origin, so each runs again, and the kept output is the one a
-/// run would have written. The popup's margin of 5 puts its rect at `(20, 30) + 5 = (25, 35)`, so
-/// a move to `(25, 35)` lands the new origin where the old rect sat and must still run, to
-/// `(25, 35) + 5 = (30, 40)`.
+/// keeps it, as does the frame after a change once it has run. A resize or a moved overlay runs
+/// again, and the kept output is the one a run would have written. The popup's margin of 5 puts
+/// its rect at `(20, 30) + 5 = (25, 35)`, so a move to `(25, 35)` lands the new origin where the
+/// old rect sat and must still run, to `(25, 35) + 5 = (30, 40)`.
 #[test]
 fn a_run_keeps_the_last_output_only_while_its_inputs_hold() {
     let mut h = Harness::mono(UVec2::new(200, 200));

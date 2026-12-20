@@ -10,21 +10,20 @@
 //! ```
 //!
 //! - **Slides on one canvas.** Each slide is a live subtree on one pan-zoom canvas, and the
-//!   camera glides between them through the canvas scroll, mostly as a pan. Refused:
-//!   shared-element morphs between every pair (Keynote's Magic Move), a design per pair;
-//!   crossfades; cuts.
+//!   camera glides between them, mostly as a pan. Refused: shared-element morphs between every
+//!   pair (Keynote's Magic Move), a design per pair; crossfades; cuts.
 //! - **Choreography is Rust**, a list of steps a slide. Refused: the showcase's shot script,
 //!   whose timing, easing and overlap would grow a language (Motion Canvas times in code too).
 //! - **The cursor feeds real input**, so widgets animate their own states. Refused: a cursor
-//!   composited on the frames afterwards.
+//!   composited afterwards.
 //! - **Frames stream to ffmpeg**, raw on its stdin. Refused: a PNG of every frame, tens of GB
-//!   written and read again; PNGs stay for a look at a frame or a range.
+//!   written and read again.
 //! - **The track cuts on its bars**: slides round up to whole 3 s bars, 4/4 at 80 BPM, and the
 //!   reel tells its story muted, as muted autoplay is the common case. Refused: the YouTube
 //!   Audio Library, whose standard tracks are for YouTube alone.
 //! - **The claim is "every frame drawn by palantir, in Rust"**: ffmpeg encodes and the music comes
-//!   from outside, so "made only with palantir" would be false. Slide 9 credits the MCP server
-//!   to Darkroom, which serves its window on palantir's `Harness` and `Remote`.
+//!   from outside, so "made only with palantir" would be false. Slide 9 credits the MCP server to
+//!   Darkroom, which serves its window on palantir's `Harness` and `Remote`.
 
 mod code;
 mod cube;
@@ -54,7 +53,6 @@ use crate::motion::View;
 use crate::script::{Click, Runner};
 use crate::timeline::{frame_time, whole_bars};
 
-/// What a run renders.
 #[derive(Clone, Debug)]
 enum Mode {
     Preview { out: PathBuf },
@@ -117,7 +115,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// How the window renders: its physical size, scale and format, and the sub-frames a second.
+/// How the window renders: its scale, format and sub-frames a second.
 #[derive(Clone, Copy, Debug)]
 struct Render {
     scale: f32,
@@ -131,11 +129,10 @@ impl Render {
         fps: 60,
         float: false,
     };
-    /// 4K, the logical canvas at an integer scale of 3, so no edge lands between two pixels; 120
-    /// sub-frames a second, a pair blended in linear light into each 60 fps frame, a 180°
-    /// shutter. Refused: a 120 fps delivery, whose 4K H.264 needs level 6, which few players
-    /// decode, and which YouTube does not show past 60 fps
-    /// (<https://support.google.com/youtube/answer/1722171>).
+    /// 4K at an integer logical scale of 3, so no edge lands between two pixels; 120 sub-frames
+    /// a second, a pair blended in linear light into each 60 fps frame (a 180° shutter). Refused:
+    /// 120 fps delivery, whose 4K H.264 needs level 6, which few players decode and YouTube does
+    /// not show past 60 fps (<https://support.google.com/youtube/answer/1722171>).
     const FINAL: Self = Self {
         scale: 3.0,
         fps: 120,
@@ -188,18 +185,18 @@ fn run(args: &Args) -> Result<(), String> {
     sink.finish(frame_time(frames, render.fps))
 }
 
-/// What [`play`] asks of its caller.
 #[derive(Clone, Copy, Debug)]
 enum Beat {
-    /// Draw a frame no one shows, so a step that reaches for a widget finds it laid out.
+    /// Draw a frame no one shows, so a step reaching for a widget finds it laid out.
     Settle,
-    /// Draw frame `n` of the reel.
     Frame(u64),
-    /// Slide `k` ended, after `length`.
-    SlideEnd { k: usize, length: Duration },
+    SlideEnd {
+        k: usize,
+        length: Duration,
+    },
 }
 
-/// Play `slides` at `fps`, scripted input and camera included, and answer how many frames it took.
+/// Play `slides` at `fps` with scripted input and camera, and answer how many frames it took.
 fn play(
     h: &mut Harness,
     deck: &mut Deck,
@@ -249,7 +246,6 @@ fn play(
     Ok(n)
 }
 
-/// Point the canvas scroll at `view`, from the next frame.
 fn place_camera(h: &mut Harness, view: View) {
     let zoom = (f64::from(SLIDE.x) / view.width) as f32;
     let size = Vec2::new(view.width as f32, view.width as f32 * SLIDE.y / SLIDE.x);
@@ -259,7 +255,6 @@ fn place_camera(h: &mut Harness, view: View) {
     Scroll::set_offset(h.ui_mut(), id, corner * zoom);
 }
 
-/// Where frames go.
 #[derive(Debug)]
 enum Sink {
     Preview(Encoder),
@@ -274,7 +269,7 @@ enum Sink {
     },
 }
 
-/// One size the final render delivers: its area filter, its encoder, and the bytes it encodes.
+/// One size the final render delivers.
 #[derive(Debug)]
 struct Delivery {
     shrink: Shrink,
@@ -373,26 +368,22 @@ impl Sink {
     }
 }
 
-/// One ffmpeg encoding raw RGBA from its stdin as BT.709 H.264.
 #[derive(Debug)]
 struct Encoder {
     child: Child,
-    /// What the encode writes: the delivery itself, or with a track, the picture alone, which
-    /// [`Self::finish`] muxes once the length is known.
+    /// The delivery itself, or with a track the picture alone, which [`Self::finish`] muxes.
     video: PathBuf,
     out: PathBuf,
     audio: Option<PathBuf>,
 }
 
-/// The track's fade out at the end of the picture.
 const FADE: Duration = Duration::from_secs(3);
 
 impl Encoder {
-    /// Each frame raw 8-bit RGBA of `size`, at 60 fps. The conversion tags BT.709 and converts
-    /// with its matrix, as ffmpeg would take BT.601 and shift every color a browser shows; the
-    /// level is named for the size and rate. `setparams` tags the frames themselves, as the
-    /// output's `-color_primaries` and `-color_trc` alone left both unknown in the file
-    /// (ffprobe).
+    /// Each frame raw 8-bit RGBA of `size`, at 60 fps. The conversion tags BT.709 and uses its
+    /// matrix, as ffmpeg would assume BT.601 and shift every color a browser shows. `setparams`
+    /// tags the frames themselves, as the output's `-color_primaries` and `-color_trc` alone left
+    /// both unknown in the file (ffprobe).
     fn spawn(out: &Path, size: UVec2, level: &str, audio: Option<&Path>) -> Result<Self, String> {
         let mut command = Command::new("ffmpeg");
         command.args(["-hide_banner", "-loglevel", "error", "-y"]);
@@ -449,9 +440,9 @@ impl Encoder {
             .map_err(|e| format!("{}: {e}", self.out.display()))
     }
 
-    /// Close the encode, then, with a track, lay it under the picture, cut at the picture's
-    /// `length` and faded out over its last [`FADE`]. The cut is the picture's length, not the
-    /// shorter stream's (`-shortest`), so a track that ends early leaves the picture whole.
+    /// Close the encode, then, with a track, lay it under the picture, faded out over its last
+    /// [`FADE`]. The cut is the picture's length, not `-shortest`, so a short track leaves the
+    /// picture whole.
     fn finish(mut self, length: Duration) -> Result<(), String> {
         drop(self.child.stdin.take());
         let status = self.child.wait().map_err(|e| ErrorChain(&e).to_string())?;
@@ -504,8 +495,7 @@ mod tests {
     use crate::timeline::frame_time;
 
     /// No two widgets of the board share an explicit id, which paints a magenta outline over a
-    /// render: the whole reel plays, its scripted input opening what it opens, at 10 frames a
-    /// second, as the board records every slide on every frame.
+    /// render. Plays the whole reel at 10 frames a second.
     #[test]
     fn no_slide_collides_an_explicit_id() {
         let mut h = Harness::builder(UVec2::new(320, 180))
@@ -526,7 +516,7 @@ mod tests {
     }
 
     /// A slide rendered twice gives the same bytes: nothing reads the wall clock or a thread's
-    /// timing. Slide 3 drives a switch, a slider, a combo box and typed text.
+    /// timing.
     #[test]
     fn a_slide_rendered_twice_gives_the_same_bytes() {
         let gpu = headless_test_gpu();

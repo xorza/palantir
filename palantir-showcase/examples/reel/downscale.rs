@@ -8,7 +8,6 @@ use half::f16;
 use palantir::glam::UVec2;
 use palantir::{RgbaF32, SrgbaU8};
 
-/// A frame of linear RGBA in `f32`, rows top down.
 #[derive(Debug, Default)]
 pub(crate) struct Linear {
     pub(crate) width: usize,
@@ -17,7 +16,6 @@ pub(crate) struct Linear {
 }
 
 impl Linear {
-    /// `bytes`, an `Rgba16Float` capture of `width × height`, into this frame.
     pub(crate) fn load(&mut self, bytes: &[u8], width: usize, height: usize) {
         assert_eq!(bytes.len(), width * height * 8, "an Rgba16Float frame");
         self.width = width;
@@ -90,7 +88,6 @@ impl Shrink {
         }
     }
 
-    /// `frame` shrunk and encoded into `rgba`, 8-bit sRGB RGBA rows top down.
     pub(crate) fn encode(&mut self, frame: &Linear, rgba: &mut Vec<u8>) {
         self.across.clear();
         self.across.reserve_exact(self.width * frame.height);

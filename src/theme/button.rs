@@ -36,16 +36,18 @@ pub(crate) const ACCENT_PRESS: f32 = 0.24;
 )]
 #[serde(deny_unknown_fields)]
 pub struct ButtonTheme {
-    /// The four per-state looks of a button that is not selected (`[button.unselected.normal]`).
+    /// The four per-state looks of a button that is not selected.
     pub unselected: StatefulLook,
-    /// The four per-state looks of a button that shows its on state (`[button.selected.normal]`).
+    /// The four per-state looks of a button that shows its on state.
     pub selected: StatefulLook,
-    /// Spacing and transition spec — see [`SlotDefaults`].
+    /// Spacing and transition spec.
     pub defaults: SlotDefaults,
 }
 
 impl ButtonTheme {
-    /// The standard button recipe over `p` and `m`, resting at `element_mid`; disabled keeps `element` with `text_disabled`. A look whose text overrides name nothing shows `Theme::text`. Selected, it wears the pressed look in every live state, as a held button reads. A state change runs under the metrics' `transition`.
+    /// The standard button recipe over `p` and `m`, resting at `element_mid`; disabled keeps
+    /// `element` with `text_disabled`. Selected, it wears the pressed look in every live state, as
+    /// a held button reads. A state change runs under the metrics' `transition`.
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let corners = Corners::all(m.radius.control);
         let chrome = |fill: RgbaF32| {
@@ -89,9 +91,8 @@ impl ButtonTheme {
     /// Material's state layer of `on_accent` would lower it, under 4.5:1 on the light palette's
     /// accent
     /// (<https://m3.material.io/foundations/interaction/states/state-layers>). Disabled and
-    /// selected, it is [`Self::from_parts`]'s, as a disabled call to action no longer stands out.
-    /// Refused: a danger button and a danger role on [`Palette`], which Fluent 2's appearances,
-    /// Material 3 and Apple's HIG do not ship; an app builds its own on [`Self::from_parts`].
+    /// selected, it is [`Self::from_parts`]'s. Refused: a danger button and a danger role on
+    /// [`Palette`], which Fluent 2's appearances, Material 3 and Apple's HIG do not ship.
     pub fn accent(p: &Palette, m: &Metrics) -> Self {
         let stock = Self::from_parts(p, m);
         let corners = Corners::all(m.radius.control);
@@ -117,7 +118,11 @@ impl ButtonTheme {
         }
     }
 
-    /// The subtle button, as Fluent 2's subtle appearance: transparent at rest, hover-only fill, no border or shadow, inset as a menu row; disabled, its label takes `text_disabled`. Selected, it rests at the hovered fill, as an open menu's title does. [`MenuBarTheme`](crate::MenuBarTheme)'s titles start from it; hand it to [`Button::style`] for a flat button anywhere (<https://fluent2.microsoft.design/components/web/react/core/button/usage>).
+    /// The subtle button, as Fluent 2's subtle appearance: transparent at rest, hover-only fill, no
+    /// border or shadow, inset as a menu row. Selected, it rests at the hovered fill, as an open
+    /// menu's title does. [`MenuBarTheme`](crate::MenuBarTheme)'s titles start from it; hand it to
+    /// [`Button::style`] for a flat button anywhere
+    /// (<https://fluent2.microsoft.design/components/web/react/core/button/usage>).
     ///
     /// [`Button::style`]: crate::Button::style
     pub fn subtle(p: &Palette, m: &Metrics) -> Self {
@@ -153,7 +158,8 @@ impl ButtonTheme {
 impl ThemeSlot for ButtonTheme {
     type Pick = Selection;
 
-    /// The resting or the selected pack, then its state: `active` = pressed. Disabled wins over hover and press, pressed over hover; `response.disabled` already carries the node's own flag.
+    /// The resting or the selected pack, then its state: `active` = pressed. Disabled wins over
+    /// hover and press, pressed over hover.
     #[inline(always)]
     fn look(&self, response: &Response, selection: Selection) -> &WidgetLook {
         selection

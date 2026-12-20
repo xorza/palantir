@@ -4,7 +4,9 @@ use crate::primitives::paint::color::RgbaF32;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 
-/// Visuals for [`crate::Splitter`]: layout reserves the `rule_thickness` seam (painted in `rule`); the `grab_thickness` drag target is an invisible overlay straddling it, filled `rule_hovered` or `rule_active`.
+/// Visuals for [`crate::Splitter`]: layout reserves the `rule_thickness` seam (painted in `rule`);
+/// the `grab_thickness` drag target is an invisible overlay straddling it, filled `rule_hovered`
+/// or `rule_active`.
 #[derive(
     Clone,
     Debug,

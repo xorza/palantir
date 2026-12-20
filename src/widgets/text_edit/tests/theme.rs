@@ -256,7 +256,8 @@ fn invalid_runtime_metrics_record_no_text_or_shaping_state() {
             calls,
             "{label}: invalid text reached the shaper",
         );
-        // `show` moves the state row out and back; bailing here is its only early return, and must hand the row back, not `Default`.
+        // `show` moves the state row out and back; this is its only early return and must hand
+        // the row back, not `Default`.
         let st = h.state::<TextEditState>(editor_id);
         assert_eq!(
             st.unwrap().edit.caret,

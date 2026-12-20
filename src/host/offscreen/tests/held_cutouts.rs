@@ -23,7 +23,6 @@ fn scene(ui: &mut Ui, x: f32) {
     blocks_at(ui, x, blocks);
 }
 
-/// Each `(salt, radius, blur, x, y)` of `blocks` a shadowed block, shifted `x` px right.
 fn blocks_at(ui: &mut Ui, x: f32, blocks: impl IntoIterator<Item = (u32, f32, f32, f32, f32)>) {
     for (i, r, sigma, at_x, at_y) in blocks {
         Block::new()

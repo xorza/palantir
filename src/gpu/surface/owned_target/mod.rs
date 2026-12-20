@@ -15,7 +15,6 @@ pub struct OwnedTarget {
     /// The texture's default view, made once, so a frame into this target makes none.
     view: wgpu::TextureView,
     gpu: Gpu,
-    /// The staging buffer of [`Self::copy_texels`], made by its first call.
     readback: Option<TexelReadback>,
 }
 
@@ -29,8 +28,8 @@ impl OwnedTarget {
     ///
     /// # Panics
     ///
-    /// Panics unless each side of `spec.size` is in `1..=` the device's largest 2D texture, as
-    /// wgpu would panic deep inside on a bad extent.
+    /// Unless each side of `spec.size` is in `1..=` the device's largest 2D texture, which wgpu
+    /// would panic on deep inside.
     pub fn new(gpu: &Gpu, spec: TargetSpec<'_>) -> Self {
         let size = spec.size;
         let max = gpu.max_texture_dimension().get();
@@ -97,8 +96,8 @@ impl OwnedTarget {
     }
 
     /// Every texel as the texture holds it, in its own format, copied back and waited for:
-    /// `texels` takes the rows top down with no padding between them. Returns how the wait ended,
-    /// as [`TexelReadback::read`] says. The staging buffer stays for the next copy, also after a
+    /// `texels` takes the rows top down, unpadded. Returns how the wait ended, as
+    /// [`TexelReadback::read`] says. The staging buffer stays for the next copy, also after a
     /// failed one, whose pending map the read aborts.
     ///
     /// # Panics
@@ -120,9 +119,8 @@ pub(crate) mod internals {
     use crate::primitives::paint::image::Image;
 
     impl OwnedTarget {
-        /// The pixels, copied back from the device and waited for, in RGBA order: a BGRA texture is
-        /// swizzled, so every caller reads one channel order. An sRGB texture's bytes are its encoded
-        /// values, as an image file holds them.
+        /// The pixels in RGBA order, copied back from the device and waited for: a BGRA texture is
+        /// swizzled. An sRGB texture's bytes are its encoded values, as an image file holds them.
         ///
         /// # Panics
         ///

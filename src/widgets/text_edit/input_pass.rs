@@ -17,33 +17,29 @@ use crate::widgets::text_edit::text_layout::TextLayout;
 use crate::widgets::text_edit::view_state::ViewState;
 use glam::Vec2;
 
-/// Result of one frame's input pass: edge signals `show()` folds into
-/// [`crate::widgets::text_edit::TextEditResponse`].
+/// Edge signals `show()` folds into [`crate::widgets::text_edit::TextEditResponse`].
 #[derive(Debug)]
 pub(super) struct InputResult {
     /// How the frame ended the edit, if it did; a cancel blurs before view recording.
     pub(super) ended: Option<EditEnd>,
-    /// The buffer was mutated this frame. Set by the mutation choke points, so
-    /// a same-length overwrite counts.
+    /// Set by the mutation choke points, so a same-length overwrite counts.
     pub(super) edited: bool,
 }
 
-/// What the builder configured about accepting input, as opposed to
-/// rendering it. Unrelated to [`crate::InputPolicy`], which gates re-recording.
+/// What the builder configured about accepting input. Unrelated to [`crate::InputPolicy`],
+/// which gates re-recording.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct AcceptPolicy {
     pub(super) rules: EditRules,
     /// Select everything when focus lands; a focusing press defers it to its release.
     pub(super) select_all_on_focus: bool,
-    /// The key classes this field consumes: the value its scope declares, so
-    /// the two cannot drift.
+    /// The key classes this field consumes: the value its scope declares, so the two cannot
+    /// drift.
     pub(super) filter: KeyFilter,
 }
 
-/// Everything one frame's input pass reads or writes: it edits the buffer and its
-/// semantic state, and reads the view only for last frame's scroll and focus.
-///
-/// The edit state is a plain `&mut` because `Editor` holds it across the
+/// Everything one frame's input pass reads or writes. It reads the view only for last frame's
+/// scroll and focus. The edit state is a plain `&mut` because `Editor` holds it across the
 /// keyboard drain, which hands `&mut Ui` to each handler.
 #[derive(Debug)]
 pub(super) struct InputPass<'a> {
@@ -57,8 +53,8 @@ pub(super) struct InputPass<'a> {
 }
 
 impl InputPass<'_> {
-    /// Process this frame's pointer and keyboard input; returns the edge
-    /// signals. Touches input streams and text probes, never shape/tree storage.
+    /// Process this frame's pointer and keyboard input. Touches input streams and text probes,
+    /// never shape/tree storage.
     pub(super) fn run(self, ui: &mut Ui) -> InputResult {
         let InputPass {
             resp_state,
@@ -77,8 +73,7 @@ impl InputPass<'_> {
         let mut ended = None;
 
         let was_focused = view.was_focused(ui.record_frame_idx());
-        // Repair persisted byte offsets: application code may have replaced
-        // `*text` with a string whose UTF-8 boundaries differ.
+        // Repair persisted byte offsets: the caller may have replaced `*text`.
         edit.normalize(text);
         let mut ed = Editor::new(text, edit, rules, ui.now());
         ed.enforce_single_line();
@@ -96,19 +91,17 @@ impl InputPass<'_> {
             ed.disarm_select_all_on_release();
         }
 
-        // Click and drag-to-select. Gated on `held`, not `pressed`: a drag must
-        // keep its anchor while the pointer is outside the rect or off the
-        // surface. With no `pointer_local` the anchor is kept, not cleared.
+        // Gated on `held`, not `pressed`: a drag keeps its anchor while the pointer is outside
+        // the rect or off the surface, and with no `pointer_local` the anchor is kept.
         if resp_state.left.held()
             && let Some(pointer_offset) = resp_state.pointer_local
         {
-            // Hit-testing runs against the unscrolled layout, so add back last
-            // frame's scroll and block offset: the user clicked on what they saw.
+            // Hit-testing runs against the unscrolled layout, so add back last frame's scroll
+            // and block offset.
             let [pad_l, pad_t, _, _] = layout.padding.to_array();
             let block = layout.prev_block_offset;
             let local_x = pointer_offset.x - pad_l - block.x + view.scroll.offset().x;
             let local_y = pointer_offset.y - pad_t - block.y + view.scroll.offset().y;
-            // Single-line probes at `y=0`.
             let hit = ui.probe_text(layout.run(ed.text())).byte_at(Vec2::new(
                 local_x,
                 if layout.multiline { local_y } else { 0.0 },
@@ -132,8 +125,7 @@ impl InputPass<'_> {
         }
 
         let before = ed.selection_state();
-        // Drain presses in arrival order, by index so probes can borrow `ui`:
-        // shared edit actions first, then `apply_key`.
+        // By index so probes can borrow `ui`.
         for i in 0..ui.keyboard_events(KeyboardWake::NONE).len() {
             let kp = ui.keyboard_events(KeyboardWake::NONE)[i];
             if !filter.takes(kp.class()) {
@@ -142,14 +134,13 @@ impl InputPass<'_> {
             // A key taken mid-press acts on the caret the press placed; selecting all on the
             // release would discard it.
             ed.disarm_select_all_on_release();
-            // Single-line Enter submits without editing the buffer.
             if !ed.multiline() && kp.key == Key::Enter && !kp.mods.has_command() {
                 ended = Some(EditEnd::Submitted);
                 assert_only_repeats_after(ui.keyboard_events(KeyboardWake::NONE), i);
                 break;
             }
             if let Some(action) = EditAction::from_keypress(kp) {
-                // Taken on an action alone, so a frame of plain typing takes no handle.
+                // Only an action takes the clipboard handle, not plain typing.
                 action.execute(&mut ed, &ui.clipboard());
                 continue;
             }
@@ -178,9 +169,8 @@ impl InputPass<'_> {
     }
 }
 
-/// Assert that only repeats of the key at `terminal` follow it. `InputQueue`
-/// holds every press after a command key for the next frame, so only repeats
-/// can follow; the assert catches a change to that rule.
+/// Assert that only repeats of the key at `terminal` follow it: `InputQueue` holds every press
+/// after a command key for the next frame.
 fn assert_only_repeats_after(events: &[KeyPress], terminal: usize) {
     let key = events[terminal].key;
     debug_assert!(
@@ -230,10 +220,8 @@ pub(super) fn apply_key(editor: &mut Editor<'_>, keypress: KeyPress) -> KeyOutco
                 return KeyOutcome::Blur;
             }
         }
-        // The press's text is what gets typed (the platform resolved layout,
-        // dead keys and modifiers). Named keys above answer first. Command
-        // chords type nothing even if the platform reports text, as macOS
-        // does for Cmd+A (`KeyPress::types_text`).
+        // Named keys above answer first. Command chords type nothing even if the platform
+        // reports text, as macOS does for Cmd+A (`KeyPress::types_text`).
         _ if keypress.types_text() => {
             editor.insert_str(keypress.text.as_str());
         }
@@ -246,8 +234,7 @@ pub(super) fn apply_key(editor: &mut Editor<'_>, keypress: KeyPress) -> KeyOutco
 pub(super) enum KeyOutcome {
     None,
     Blur,
-    /// A caret move only the shaped layout can answer, run once the press loop
-    /// can hand it `ui`.
+    /// A caret move only the shaped layout can answer, run once the press loop can hand it `ui`.
     Probe(ProbeMotion),
 }
 
@@ -271,9 +258,8 @@ pub(super) enum ProbeTarget {
 }
 
 impl ProbeMotion {
-    /// Move the caret to the byte [`ProbeTarget::byte`] picks from its current
-    /// position. Both queries share one `probe_text` borrow and cache dispatch. A vertical
-    /// move aims at the goal column of the run it continues, or starts one at the caret's x.
+    /// Move the caret to the byte [`ProbeTarget::byte`] picks. A vertical move aims at the goal
+    /// column of the run it continues, or starts one at the caret's x.
     fn apply(self, editor: &mut Editor<'_>, ui: &mut Ui, layout: &TextLayout) {
         let goal = editor.goal_x();
         let (byte, x) = {
@@ -292,7 +278,6 @@ impl ProbeMotion {
 }
 
 impl ProbeTarget {
-    /// The byte this target lands on from `pos`, a vertical move at the goal `x`.
     fn byte(self, probe: &TextProbe<'_>, pos: Caret, x: f32) -> usize {
         match self {
             Self::Above if pos.y_top <= 0.5 => 0,

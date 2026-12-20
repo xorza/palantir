@@ -31,8 +31,7 @@ pub(crate) enum Content {
     Plain,
     /// [`Self::Dense`] under two frosted backdrops, whose captures a change under them repeats.
     Glass,
-    /// The bench's screen under a toolbar, a sidebar and a popup of frosted glass: few rows, and
-    /// much of a whole frame's cost in its backdrops.
+    /// The bench's screen under a toolbar, a sidebar and a popup of frosted glass.
     SceneGlass,
 }
 
@@ -83,7 +82,6 @@ fn dense(ui: &mut Ui) {
         });
 }
 
-/// `rect` of the reference window on `surface`.
 fn scaled(rect: Rect, surface: Rect) -> Rect {
     let scale = Vec2::new(surface.size.w, surface.size.h) / REFERENCE;
     Rect::new(
@@ -112,9 +110,7 @@ impl Stage {
         scale: BENCH_DPR,
     };
 
-    /// Every stage: the two whole screens, then one change at a time from the dense one: no
-    /// content, a quarter of the pixels of the same window, more pixels of the same aspect, and
-    /// backdrops; and backdrops over the bench's own screen.
+    /// Every stage: the two whole screens, then one change at a time from the dense one.
     pub(crate) const ALL: [Self; 7] = [
         Self::SCENE,
         Self {
@@ -151,7 +147,6 @@ impl Stage {
         },
     ];
 
-    /// This stage's backdrops on the reference window.
     const fn backdrops(&self) -> &'static [Rect] {
         match self.content {
             Content::Scene | Content::Dense | Content::Plain => &[],
@@ -160,7 +155,6 @@ impl Stage {
         }
     }
 
-    /// The logical window of this stage's surface.
     pub(crate) fn surface(&self) -> Rect {
         let scale = self.scale.get();
         Rect::new(
@@ -171,8 +165,7 @@ impl Stage {
         )
     }
 
-    /// What a frame's decision reads on this stage, from a record of its content under the look
-    /// its frames are timed in.
+    /// What a frame's decision reads on this stage, from its content recorded under the timed look.
     pub(crate) fn facts<S: Scene>(&self) -> FrameFacts {
         let mut h = Harness::builder(self.physical)
             .system_scale(self.scale)
@@ -189,7 +182,6 @@ impl Stage {
         }
     }
 
-    /// Whether this stage measures scenarios of `scope`.
     pub(crate) const fn runs(&self, scope: Scope) -> bool {
         match scope {
             Scope::Core => true,
@@ -223,7 +215,6 @@ impl Stage {
             .collect()
     }
 
-    /// Record this stage's content, the bench's screen being `scene`.
     pub(crate) fn record<S: Scene>(&self, scene: &mut SceneFrame<S>, ui: &mut Ui) {
         match self.content {
             Content::Scene => scene.record(ui),

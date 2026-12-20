@@ -155,7 +155,8 @@ fn widget_id_only_affects_cascade_static_hash() {
 fn changing_layout_property_changes_hash() {
     use crate::primitives::layout::visibility::Visibility;
     type Build = fn(&mut Ui) -> NodeId;
-    // `structural` cases change the cascade's structural tables so they reach `cascade_static`; the rest only move rects, refreshed in place.
+    // `structural` cases change the cascade's structural tables so they reach `cascade_static`;
+    // the rest only move rects, refreshed in place.
     let cases: &[(&str, bool, Build, Build)] = &[
         (
             "size",
@@ -361,7 +362,7 @@ fn child_hash_does_not_affect_parent_hash() {
     assert_eq!(h1, h2, "parent hash captures only its own fields");
 }
 
-/// `Tree.shapes.hashes` is parallel to `Tree.shapes.records` after `post_record`, filled by the `compute_rollups` walk.
+/// `Tree.shapes.hashes` is parallel to `Tree.shapes.records` after `post_record`.
 #[test]
 fn shape_hashes_column_sized_to_shape_records() {
     let mut h = Harness::mono(SURFACE);
@@ -402,7 +403,8 @@ fn shape_hashes_column_sized_to_shape_records() {
     }
 }
 
-/// Per-shape hashes are deterministic across identical-authoring frames: the damage diff depends on it.
+/// Per-shape hashes are deterministic across identical-authoring frames; the damage diff depends
+/// on it.
 #[test]
 fn shape_hash_stable_across_frames() {
     let build = |ui: &mut Ui| {
@@ -428,7 +430,8 @@ fn shape_hash_stable_across_frames() {
     );
 }
 
-/// Changing one shape's authoring inputs flips that shape's hash alone, the per-shape damage diff's precondition.
+/// Changing one shape's authoring inputs flips that shape's hash alone, the per-shape damage
+/// diff's precondition.
 #[test]
 fn one_shape_change_only_flips_its_own_hash() {
     let build = |b_endpoint: Vec2, ui: &mut Ui| {
@@ -458,7 +461,10 @@ fn one_shape_change_only_flips_its_own_hash() {
     assert_ne!(h0_b, h1_b, "changed shape 1 must flip its hash");
 }
 
-/// Nesting reaches `cascade_static`, so re-parenting alone invalidates a retained cascade: same ids, per-node configuration and node count, only two siblings versus one nested, so nothing but `subtree_end` differs. The fold spares `CascadeKey::reuse` an O(nodes) `subtree_ends` comparison; dropping it would let a re-parent keep the stale cascade.
+/// Nesting reaches `cascade_static`, so re-parenting alone invalidates a retained cascade: same
+/// ids, per-node configuration and node count, only two siblings versus one nested, so nothing but
+/// `subtree_end` differs. The fold spares `CascadeKey::reuse` an O(nodes) `subtree_ends`
+/// comparison.
 #[test]
 fn nesting_alone_changes_cascade_static() {
     let leaf = |ui: &mut Ui, name: &'static str| {
@@ -500,7 +506,8 @@ fn nesting_alone_changes_cascade_static() {
     );
 }
 
-/// A paint animation is part of what a shape paints, so it moves the node hash: adding, dropping or changing it reads as a change, the same animation twice does not.
+/// A paint animation is part of what a shape paints, so it moves the node hash: adding, dropping
+/// or changing it reads as a change, the same animation twice does not.
 #[test]
 fn a_paint_animation_moves_the_node_hash() {
     use crate::shape::paint_animation::PaintAnimation;
@@ -539,7 +546,9 @@ fn a_paint_animation_moves_the_node_hash() {
     assert_ne!(spun, fading, "a different channel");
 }
 
-/// Which half of the rollup each edit moves: paint-only edits move the full subtree hash and leave the layout half the measure cache keys on; layout edits move both. A child's text reaches both of the parent's rollups.
+/// Which half of the rollup each edit moves: paint-only edits move the full subtree hash and leave
+/// the layout half the measure cache keys on; layout edits move both. A child's text reaches both
+/// of the parent's rollups.
 #[test]
 fn each_edit_moves_the_half_it_belongs_to() {
     use crate::widgets::text::Text;

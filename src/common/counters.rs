@@ -1,17 +1,26 @@
-//! Build-gated observability primitives behind the per-pass probes ([`LayoutCounters`], [`DamageCounters`], [`CascadeCounters`]).
+//! Build-gated observability primitives behind the per-pass probes ([`LayoutCounters`],
+//! [`DamageCounters`], [`CascadeCounters`]).
 //!
-//! One cell type owns the gate: it holds its value only when the gate is on, and its mutators are **unconditional** methods with gated bodies, so call sites are plain method calls and the type is zero-sized when off. Only read accessors carry a `#[cfg]`.
+//! One cell type owns the gate: it holds its value only when the gate is on, and its mutators are
+//! **unconditional** methods with gated bodies, so call sites are plain method calls and the type
+//! is zero-sized when off. Only read accessors carry a `#[cfg]`.
 //!
-//! - [`TestOnly`] (`cfg(test)`): for counters nothing benches and for anything that allocates, which the allocation suite (`palantir-showcase/tests/alloc`) would otherwise measure instead of the frame.
-//! - [`BenchOnly`] (`cfg(feature = "internals")`): for counters a benchmark reads; they never allocate, so the allocation suite, which builds with `internals`, measures the frame alone.
+//! - [`TestOnly`] (`cfg(test)`): for counters nothing benches and for anything that allocates,
+//!   which the allocation suite (`palantir-showcase/tests/alloc`) would otherwise measure instead
+//!   of the frame. The default unless a benchmark reads the counter.
+//! - [`BenchOnly`] (`cfg(feature = "internals")`): for counters a benchmark reads; they never
+//!   allocate, so the allocation suite, which builds with `internals`, measures the frame alone.
 //!
-//! `TestOnly` unless a benchmark reads the counter; a counter module documents what it measures, not which gate it picked.
+//! **A probe accumulates for the life of its owner and readers subtract two readings**, which
+//! survives a pass that may not run. A reading meaningless outside one pass (a `Vec` log) clears
+//! at the top of it via **`begin_pass`**, as the layout and damage probes do.
 //!
-//! **A probe accumulates for the life of its owner and readers subtract two readings**, which survives a pass that may not run. A reading meaningless outside one pass (a `Vec` log) clears at the top of it via **`begin_pass`**, as the layout and damage probes do.
+//! [`counter_snapshot!`] generates the cells, snapshot and subtraction from one field list.
 //!
-//! [`counter_snapshot!`] generates the cells, snapshot and subtraction from one field list, so a new counter can't miss one of them.
-//!
-//! A store that can *refuse* work at its ceiling reports it under its own name (`AtlasCounters::oversized`, `RowTableCounters::fallbacks`, `BlockArenaCounters::allocs`); a workload test should assert these stay zero, since waiting won't clear them. They are gated out of shipping builds.
+//! A store that can *refuse* work at its ceiling reports it under its own name
+//! (`AtlasCounters::oversized`, `RowTableCounters::fallbacks`, `BlockArenaCounters::allocs`); a
+//! workload test should assert these stay zero, since waiting won't clear them. They are gated out
+//! of shipping builds.
 //!
 //! [`LayoutCounters`]: crate::layout::counters::LayoutCounters
 //! [`DamageCounters`]: crate::damage::counters::DamageCounters
@@ -19,7 +28,8 @@
 
 use std::cell::Cell;
 
-/// Declares a gated cell type: `T` when `$gate` holds, zero-sized otherwise, with unconditional mutators.
+/// Declares a gated cell type: `T` when `$gate` holds, zero-sized otherwise, with unconditional
+/// mutators.
 macro_rules! gated_cell {
     ($(#[$meta:meta])* $name:ident, $gate:meta) => {
         $(#[$meta])*
@@ -81,7 +91,8 @@ gated_cell! {
     BenchOnly, feature = "internals"
 }
 
-/// Log conveniences for [`TestOnly`] alone: a cell that allocates must not be live in a non-test build.
+/// Log conveniences for [`TestOnly`] alone: a cell that allocates must not be live in a non-test
+/// build.
 impl<T> TestOnly<Vec<T>> {
     #[inline]
     pub(crate) fn push(&mut self, item: T) {
@@ -121,7 +132,8 @@ impl TestOnly<Cell<u32>> {
     }
 }
 
-/// A counter set and the reading its readers subtract; [`counter_snapshot!`] generates the snapshot beside the cells. Gated with the union of the sets' `reads` gates.
+/// A counter set and the reading its readers subtract; [`counter_snapshot!`] generates the
+/// snapshot beside the cells. Gated with the union of the sets' `reads` gates.
 #[cfg(feature = "internals")]
 pub(crate) trait CounterSet {
     type Counts: Copy + std::fmt::Debug + PartialEq + std::ops::Sub<Output = Self::Counts>;
@@ -134,7 +146,9 @@ pub(crate) trait CounterSet {
 /// The header names both gates:
 ///
 /// - `cells` picks [`TestOnly`] or [`BenchOnly`], which builds retain values.
-/// - `reads` is the `cfg` the snapshot and `CounterSet` impl compile under; it must name **exactly** the builds that call `CounterSet::counts` (wider leaves dead code, narrower fails to compile) and imply `cells`.
+/// - `reads` is the `cfg` the snapshot and `CounterSet` impl compile under; it must name
+///   **exactly** the builds that call `CounterSet::counts` (wider leaves dead code, narrower
+///   fails to compile) and imply `cells`.
 ///
 /// Field types are spelled out since a scan total wants a `u64`.
 macro_rules! counter_snapshot {

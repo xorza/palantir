@@ -4,7 +4,8 @@ use rustc_hash::FxHashMap;
 use std::any::{Any, TypeId};
 use std::fmt;
 
-/// Spelled once rather than at each downcast site (here): the `TypeId` key means nothing but an `S` can be behind it.
+/// Spelled once rather than at each downcast site (here): the `TypeId` key means nothing but an
+/// `S` can be behind it.
 pub(crate) const DOWNCAST_ERROR: &str = "TypeId keys the entry, so the stored type is S";
 
 /// What a typed store owes its container: the end-of-frame sweep against what the frame left in
@@ -14,7 +15,9 @@ pub(crate) trait TypedStore<F: ?Sized>: Any {
     fn is_empty(&self) -> bool;
 }
 
-/// One boxed store per distinct payload type; the shared half of `StateMap` and `AnimationMap`, whose stores differ in shape and in what their sweep reads (`F`) but share the `TypeId` probe, downcast and end-of-frame sweep.
+/// One boxed store per distinct payload type; the shared half of `StateMap` and `AnimationMap`,
+/// whose stores differ in shape and in what their sweep reads (`F`) but share the `TypeId` probe,
+/// downcast and end-of-frame sweep.
 pub(crate) struct TypedStores<F: ?Sized + 'static> {
     by_type: FxHashMap<TypeId, Box<dyn TypedStore<F>>>,
 }
@@ -37,7 +40,6 @@ impl<F: ?Sized> fmt::Debug for TypedStores<F> {
 }
 
 impl<F: ?Sized> TypedStores<F> {
-    /// The store for `S`, created empty on first use.
     pub(crate) fn get_or_default<S: TypedStore<F> + Default>(&mut self) -> &mut S {
         (self
             .by_type
@@ -66,7 +68,8 @@ impl<F: ?Sized> TypedStores<F> {
         })
     }
 
-    /// Sweep every store against `frame`, keeping or dropping drained ones per `drained`; one walk with the policy as an argument, so the difference stays visible at the call site.
+    /// Sweep every store against `frame`, keeping or dropping drained ones per `drained`; one walk
+    /// with the policy as an argument, so the difference stays visible at the call site.
     pub(crate) fn sweep(&mut self, frame: &F, drained: Drained) {
         self.by_type.retain(|_, store| {
             store.sweep(frame);
@@ -75,10 +78,10 @@ impl<F: ?Sized> TypedStores<F> {
     }
 }
 
-/// What a sweep does with a store that drained to empty.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Drained {
-    /// Keep it: an empty per-`T` store costs one slot and is reused, which suits a few long-lived types.
+    /// Keep it: an empty per-`T` store costs one slot and is reused, which suits a few long-lived
+    /// types.
     Keep,
     /// Drop it, so an idle table holds no store; otherwise one ever-used type keeps one.
     Drop,

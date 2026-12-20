@@ -1,31 +1,27 @@
 //! Per-frame `WidgetId` tracker for "which widgets were recorded this frame":
 //!
-//! 1. **Eager disambiguation.** [`SeenIds::resolve`] runs at `Widget::resolve`
-//!    time, before `record`, mixing an occurrence counter into a raw id already
-//!    handed out, so the id matches what the tree, cascade and `response_for` see.
-//!    Explicit-key collisions (`.id(X)`, `.id_salt(X)`) are caller bugs: `resolve`
-//!    queues a [`PendingExplicitCollision`] and [`SeenIds::record_endpoint`]
-//!    finalizes the [`CollisionRecord`] once both opens report. An id is taken from
-//!    the moment `resolve` hands it out ([`IdSlot::Reserved`]), so widgets that all
-//!    resolve before recording still get distinct ids. The [`ResolvedId`] carries
-//!    the entry's index, saving a second probe.
-//! 2. **Endpoint tracking.** [`SeenIds::record_endpoint`] (at `Forest::open_node`)
-//!    turns the slot into [`IdSlot::Recorded`].
-//! 3. **Removed-widget diff and rollover.** [`SeenIds::rollover`] puts ids present
-//!    in the last painted frame but absent now into `removed` (for damage, text,
-//!    measure cache, state, animation), then swaps `cur` and `prev`, once per
-//!    frame from `WindowFrames::finalize_frame`. Ids seen only in a discarded pass go
-//!    to `discarded` at the next `pre_record` and fold into `removed`, or their rows
-//!    would leak and resume stale.
+//! 1. **Eager disambiguation.** [`SeenIds::resolve`] runs at `Widget::resolve` time, before
+//!    `record`, mixing an occurrence counter into a raw id already handed out, so the id matches
+//!    what the tree, cascade and `response_for` see. Explicit-key collisions (`.id(X)`,
+//!    `.id_salt(X)`) are caller bugs: `resolve` queues a [`PendingExplicitCollision`] and
+//!    [`SeenIds::record_endpoint`] finalizes the [`CollisionRecord`] once both opens report. An id
+//!    is taken from the moment `resolve` hands it out ([`IdSlot::Reserved`]), so widgets that all
+//!    resolve before recording still get distinct ids. The [`ResolvedId`] carries the entry's
+//!    index, saving a second probe.
+//! 2. **Endpoint tracking.** [`SeenIds::record_endpoint`] (at `Forest::open_node`) turns the slot
+//!    into [`IdSlot::Recorded`].
+//! 3. **Removed-widget diff and rollover.** [`SeenIds::rollover`] puts ids present in the last
+//!    painted frame but absent now into `removed` (for damage, text, measure cache, state,
+//!    animation), then swaps `cur` and `prev`, once per frame from `WindowFrames::finalize_frame`.
+//!    Ids seen only in a discarded pass go to `discarded` at the next `pre_record` and fold into
+//!    `removed`, or their rows would leak and resume stale.
 //!
-//! **In step with the last frame.** A frame usually resolves the same raw ids in
-//! the same order. While it does, each id is known without a probe (last frame's
-//! ids are distinct and this pass holds only earlier ones), so `cur` builds no
-//! hash index until the first differing resolve, then indexes the entries so far
-//! and sets the counters. The rollover diff compares by position over the matching
-//! prefix. A steady frame hashes no id. The mode is a second path beside the hashed one, kept
-//! because `widget_id` is 3.8 % of the CPU frame (`.notes/PERF.md` "The CPU frame"), and
-//! `tests/reference.rs` holds it to the hashed path.
+//! **In step with the last frame.** A frame usually resolves the same raw ids in the same order.
+//! While it does, each id is known without a probe, so `cur` builds no hash index until the first
+//! differing resolve, then indexes the entries so far and sets the counters. The rollover diff
+//! compares by position over the matching prefix. The mode is a second path beside the hashed
+//! one, kept because `widget_id` is 3.8 % of the CPU frame (`.notes/PERF.md` "The CPU frame"),
+//! and `tests/reference.rs` holds it to the hashed path.
 
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap, WidgetIdSet};
 use crate::scene::endpoint::Endpoint;
@@ -34,21 +30,20 @@ use std::collections::hash_map::Entry;
 use std::mem;
 use std::ptr;
 
-/// Both nodes of one explicit-id collision, returned by
-/// [`SeenIds::record_endpoint`] when an endpoint completes a pair.
+/// Both nodes of one explicit-id collision, returned by [`SeenIds::record_endpoint`] when an
+/// endpoint completes a pair.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CollisionRecord {
     pub(crate) first: Endpoint,
     pub(crate) second: Endpoint,
 }
 
-/// What one id holds in [`SeenIds::cur`] this pass. One table, so resolve pays
-/// one probe and record none.
+/// What one id holds in [`SeenIds::cur`] this pass. One table, so resolve pays one probe.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum IdSlot {
-    /// Handed out by [`SeenIds::resolve`], not yet recorded. Another widget may
-    /// resolve the same raw id in between (`.state(ui)` on two same-site buttons, then
-    /// `.show()`), so it counts as taken. Lasts one pass.
+    /// Handed out by [`SeenIds::resolve`], not yet recorded. Another widget may resolve the same
+    /// raw id in between (`.state(ui)` on two same-site buttons, then `.show()`), so it counts as
+    /// taken. Lasts one pass.
     Reserved,
     Recorded(Endpoint),
 }
@@ -71,8 +66,8 @@ pub(crate) struct ResolvedRow {
 }
 
 /// An id [`SeenIds::resolve`] handed out this pass, with its entry's index.
-/// [`SeenIds::record_endpoint`] still checks the id against it: a stale value from
-/// an earlier pass would write another widget's entry.
+/// [`SeenIds::record_endpoint`] still checks the id against it: a stale value from an earlier
+/// pass would write another widget's entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ResolvedId {
     id: WidgetId,
@@ -93,8 +88,8 @@ pub(crate) struct IdEntry {
     origin: Origin,
 }
 
-/// How a pass came to an entry's id: what the next frame's resolve at the same
-/// position must repeat to stay in step.
+/// How a pass came to an entry's id: what the next frame's resolve at the same position must
+/// repeat to stay in step.
 #[derive(Clone, Copy, Debug)]
 struct Origin {
     raw: WidgetId,
@@ -110,8 +105,8 @@ struct Recipe {
 }
 
 impl Recipe {
-    /// Whether `other` names the same raw id by the same inputs. A `Location` is
-    /// compared by address; a duplicated call site just fails to match.
+    /// Whether `other` names the same raw id by the same inputs. A `Location` is compared by
+    /// address; a duplicated call site just fails to match.
     #[inline]
     fn is(self, other: Self) -> bool {
         let same = match (self.scoped, other.scoped) {
@@ -161,8 +156,8 @@ impl IdTable {
     }
 }
 
-/// One side of a queued explicit-collision pair; the second endpoint is filled in
-/// at [`SeenIds::record_endpoint`].
+/// One side of a queued explicit-collision pair; the second endpoint is filled in at
+/// [`SeenIds::record_endpoint`].
 #[derive(Clone, Copy, Debug)]
 struct PendingExplicitCollision {
     first_raw_id: WidgetId,
@@ -171,23 +166,22 @@ struct PendingExplicitCollision {
 
 #[derive(Debug, Default)]
 pub(crate) struct SeenIds {
-    /// Per-raw-id occurrence counter, bumped in [`Self::resolve`] on collision. Cleared
-    /// in [`Self::pre_record`], untouched while in step, set from the entries when the
-    /// pass leaves step.
+    /// Per-raw-id occurrence counter, bumped in [`Self::resolve`] on collision. Untouched while
+    /// in step; set from the entries when the pass leaves step.
     counters: WidgetIdMap<u32>,
     /// Every id this pass handed out, with the endpoint of each that has opened.
     /// Reserved entries feed neither the [`Self::rollover`] diff nor the cascade's
     /// [`by_id`](crate::cascade::Cascade::by_id) index.
     cur: IdTable,
-    /// How many of `cur`'s entries match `prev`'s once the pass leaves step; `None`
-    /// while all match.
+    /// How many of `cur`'s entries match `prev`'s once the pass leaves step; `None` while all
+    /// match.
     split: Option<usize>,
     /// Last painted frame's `cur`; same type so the swap is alloc-free.
-    /// [`Cascade::by_id`](crate::cascade::Cascade) can't serve this diff: it refreshes
-    /// every cascade run, so a two-pass frame would compare pass A with pass B.
+    /// [`Cascade::by_id`](crate::cascade::Cascade) can't serve this diff: it refreshes every
+    /// cascade run, so a two-pass frame would compare pass A with pass B.
     prev: IdTable,
-    /// Widgets in `prev` but not `cur`. A public field so callers can hold
-    /// `&seen.removed` across other `&forest` reads.
+    /// Widgets in `prev` but not `cur`; public so callers can hold `&seen.removed` across
+    /// `&forest` reads.
     pub(crate) removed: WidgetIdSet,
     /// Explicit collisions awaiting [`Self::record_endpoint`]. Cleared each frame.
     pending: Vec<PendingExplicitCollision>,
@@ -199,9 +193,9 @@ pub(crate) struct SeenIds {
 }
 
 impl SeenIds {
-    /// Reset per-frame state at the top of a record pass. `prev` is untouched, since a
-    /// discarded pass never reaches `rollover`. A non-empty `cur` here is a discarded
-    /// pass: ids `prev` has never seen move to `discarded`.
+    /// Reset per-frame state at the top of a record pass. `prev` is untouched, since a discarded
+    /// pass never reaches `rollover`; a non-empty `cur` here is a discarded pass, and ids `prev`
+    /// has never seen move to `discarded`.
     pub(crate) fn pre_record(&mut self) {
         self.counters.clear();
         let matched = self.split.unwrap_or(self.cur.entries.len());
@@ -235,7 +229,7 @@ impl SeenIds {
         entry.slot.endpoint()
     }
 
-    /// Every id this pass handed out, in resolve order, with the endpoint of each that opened.
+    /// Every id this pass handed out, in resolve order, with its endpoint if opened.
     #[inline]
     pub(crate) fn resolved(&self) -> impl ExactSizeIterator<Item = ResolvedRow> + '_ {
         self.cur.entries.iter().map(|entry| ResolvedRow {
@@ -244,7 +238,7 @@ impl SeenIds {
         })
     }
 
-    /// How many ids this pass handed out: the newest's position in resolve order plus one.
+    /// How many ids this pass handed out.
     #[inline]
     pub(crate) const fn resolved_count(&self) -> usize {
         self.cur.entries.len()
@@ -261,8 +255,8 @@ impl SeenIds {
         ResolvedId { id, entry }
     }
 
-    /// Index the entries so far and set the counters, for the probing resolve the pass
-    /// continues with. Pays one insert per colliding raw id, once.
+    /// Index the entries so far and set the counters, for the probing resolve the pass continues
+    /// with.
     #[cold]
     fn leave_step(&mut self) {
         self.split = Some(self.cur.entries.len());
@@ -275,10 +269,10 @@ impl SeenIds {
         }
     }
 
-    /// What `raw` resolves to while in step, when no probe could differ; `None` leaves
-    /// step. An explicit id held by a reservation of this pass is its owner claiming it
-    /// and pushes no entry. Otherwise the id is last frame's next entry, if it came
-    /// from the same raw id and kind and was no explicit collision.
+    /// What `raw` resolves to while in step, when no probe could differ; `None` leaves step. An
+    /// explicit id held by a reservation of this pass is its owner claiming it and pushes no
+    /// entry. Otherwise it is last frame's next entry, if from the same raw id and kind and no
+    /// explicit collision.
     #[inline]
     fn in_step(
         &mut self,
@@ -335,18 +329,17 @@ impl SeenIds {
         })
     }
 
-    /// Eagerly resolve a raw id to its final id and reserve it until
-    /// [`Self::record_endpoint`]. A collision advances the counter until
-    /// `raw_id.with(count)` is neither recorded nor reserved. Explicit collisions queue
-    /// a [`PendingExplicitCollision`], whichever order the two record.
+    /// Eagerly resolve a raw id to its final id and reserve it until [`Self::record_endpoint`].
+    /// A collision advances the counter until `raw_id.with(count)` is neither recorded nor
+    /// reserved. Explicit collisions queue a [`PendingExplicitCollision`].
     #[inline]
     pub(crate) fn resolve(&mut self, raw_id: WidgetId, kind: IdKind) -> ResolvedId {
         self.resolve_raw(raw_id, kind, None)
     }
 
-    /// [`Self::resolve`] for a parent-scoped recipe. In step, last frame's entry at this
-    /// position supplies the id when it came from the same inputs, so the raw id is
-    /// never hashed. An explicit salt takes it only when last frame's did not collide.
+    /// [`Self::resolve`] for a parent-scoped recipe. In step, last frame's entry at this position
+    /// supplies the id when it came from the same inputs, so the raw id is never hashed. An
+    /// explicit salt takes it only when last frame's did not collide.
     #[inline]
     pub(crate) fn resolve_scoped(
         &mut self,
@@ -387,7 +380,7 @@ impl SeenIds {
         }
         let next = self.cur.entries.len() as u32;
         match self.cur.index.entry(raw_id) {
-            // First occurrence. `counters` tracks only collided raw ids.
+            // First occurrence; `counters` tracks only collided raw ids.
             Entry::Vacant(slot) => {
                 slot.insert(next);
                 return self.reserve(
@@ -400,9 +393,8 @@ impl SeenIds {
                     },
                 );
             }
-            // An explicit id that is only reserved is its owner claiming it (resolve, then a
-            // wrapper under `.id(resolved)`). Only an auto id, which call-site twins share,
-            // disambiguates against a reservation.
+            // An explicit id only reserved is its owner claiming it (resolve, then a wrapper
+            // under `.id(resolved)`); only an auto id, which call-site twins share, disambiguates.
             Entry::Occupied(slot)
                 if kind == IdKind::Explicit
                     && self.cur.entries[*slot.get() as usize].slot == IdSlot::Reserved =>
@@ -444,8 +436,8 @@ impl SeenIds {
     }
 
     /// Record the endpoint where `resolved` opens. `Some` when it completed a
-    /// [`PendingExplicitCollision`]; `None` otherwise, the common case. Panics if
-    /// `resolved` was already recorded this pass or resolved in an earlier one.
+    /// [`PendingExplicitCollision`]. Panics if `resolved` was already recorded this pass or
+    /// resolved in an earlier one.
     #[inline]
     pub(crate) fn record_endpoint(
         &mut self,
@@ -464,8 +456,8 @@ impl SeenIds {
             "record_endpoint called twice for {final_id:?}"
         );
         entry.slot = IdSlot::Recorded(endpoint);
-        // Scanned, not mapped: explicit collisions are caller bugs, so `pending` is
-        // usually empty and a probe would cost every node. Either side may record last.
+        // Scanned, not mapped: explicit collisions are caller bugs, so `pending` is usually
+        // empty and a probe would cost every node.
         let (idx, record) = self.pending.iter().enumerate().find_map(|(idx, p)| {
             if p.second_final_id != final_id && p.first_raw_id != final_id {
                 return None;
@@ -482,8 +474,8 @@ impl SeenIds {
         Some(record)
     }
 
-    /// Populate `self.removed` with widgets in `prev` but not `cur`, then swap. Returns
-    /// a borrow of `self.removed`, which stays populated until the next `rollover`.
+    /// Populate `self.removed` with widgets in `prev` but not `cur`, then swap. The returned
+    /// borrow stays populated until the next `rollover`.
     pub(crate) fn rollover(&mut self) -> &WidgetIdSet {
         self.removed.clear();
         let matched = self.split.unwrap_or(self.cur.entries.len());
@@ -500,8 +492,8 @@ impl SeenIds {
                 self.removed.insert(last.id);
             }
         }
-        // Ids seen only in a discarded pass are in neither `prev` nor `cur`, but the rows
-        // they created must be swept.
+        // Ids seen only in a discarded pass are in neither `prev` nor `cur`, but their rows must
+        // be swept.
         #[expect(
             clippy::iter_over_hash_type,
             reason = "the ids go into a set, so the order changes nothing"
@@ -516,8 +508,8 @@ impl SeenIds {
             mem::swap(&mut self.cur, &mut self.prev);
             self.cur.clear();
         } else {
-            // In step `cur` is a prefix of `prev`, so `prev`'s index already holds every
-            // position needed; it only loses ids, so never rehashes.
+            // In step `cur` is a prefix of `prev`, so `prev`'s index holds every position needed
+            // and only loses ids, so never rehashes.
             for last in &self.prev.entries[matched..] {
                 self.prev.index.remove(&last.id);
             }
@@ -553,8 +545,8 @@ pub(crate) mod internals {
                 .collect()
         }
 
-        /// [`Self::resolve`] then [`Self::record_endpoint`], as a widget's resolve and open
-        /// pair them; the in-step fast path needs `cur` filled between resolves.
+        /// [`Self::resolve`] then [`Self::record_endpoint`], as a widget pairs them; the in-step
+        /// fast path needs `cur` filled between resolves.
         pub(crate) fn open(
             &mut self,
             raw_id: WidgetId,

@@ -31,8 +31,7 @@ use std::rc::Rc;
 /// (<https://docs.rs/egui/latest/egui/containers/struct.Popup.html>):
 ///
 /// - [`Self::context`] opens it at the pointer on a right-click of its trigger;
-/// - [`Self::below`] drops it below its trigger, which a click toggles, as a menu button's menu:
-///   the frame a [`PopupTrigger`](crate::PopupTrigger) runs, in the menu look on [`Layer::Menu`].
+/// - [`Self::below`] drops it below its trigger, which a click toggles, as a menu button's menu.
 ///
 /// A trigger has one menu, so the two placements on one trigger share its open state and its id.
 ///
@@ -46,12 +45,12 @@ use std::rc::Rc;
 /// # }
 /// ```
 ///
-/// The open state lives in the state map keyed off the trigger's id, so a gesture raises it
-/// rather than application state; [`Self::open`], [`Self::open_at`], [`Self::close`] and
-/// [`Self::is_open`] drive it from outside, and [`Self::for_id`] shows a menu only they open.
-/// [`Menu::at`] is a menu whose open state the caller keeps, as a [`Popup`]'s is, for a menu no
-/// one widget raises. Who keeps it is in the type, [`TriggerOwned`] or [`CallerOwned`], so a
-/// trigger's menu answers `None` while closed and a caller's answers its response outright.
+/// The open state lives in the state map keyed off the trigger's id; [`Self::open`],
+/// [`Self::open_at`], [`Self::close`] and [`Self::is_open`] drive it from outside, and
+/// [`Self::for_id`] shows a menu only they open. [`Menu::at`] is a menu whose open state the
+/// caller keeps, as a [`Popup`]'s is. Who keeps it is in the type, [`TriggerOwned`] or
+/// [`CallerOwned`], so a trigger's menu answers `None` while closed and a caller's answers its
+/// response outright.
 ///
 /// Closes on outside-click, Esc, a clicked row, or a row's matching
 /// [`Shortcut`](crate::Shortcut). A disabled trigger closes it.
@@ -60,8 +59,8 @@ use std::rc::Rc;
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Menu<'a, O = TriggerOwned> {
-    /// Who keeps the open state, and what opened the menu this frame: in the type, so each
-    /// `show` returns what its owner can answer.
+    /// Who keeps the open state, and what opened the menu this frame, so each `show` returns
+    /// what its owner can answer.
     opener: O,
     landing: MenuLanding,
     /// The popup this menu is. Its anchor is set at `show`; a closed menu returns before
@@ -72,7 +71,7 @@ pub struct Menu<'a, O = TriggerOwned> {
 }
 
 /// A [`Menu`] whose open state its trigger's row keeps, as [`Menu::context`], [`Menu::below`]
-/// and [`Menu::for_id`] build one: its `show` answers `None` while it is closed.
+/// and [`Menu::for_id`] build one: its `show` answers `None` while closed.
 #[derive(Clone, Copy, Debug)]
 pub struct TriggerOwned {
     frame: TriggerFrame,
@@ -81,8 +80,7 @@ pub struct TriggerOwned {
 }
 
 impl TriggerOwned {
-    /// The trigger's frame with what it opened this frame: a right-click opens the menu at the
-    /// pointer.
+    /// The trigger's frame with what it opened this frame.
     fn opened(self, ui: &mut Ui) -> TriggerFrame {
         let Self {
             mut frame,
@@ -101,10 +99,9 @@ impl TriggerOwned {
 pub struct CallerOwned(Vec2);
 
 impl Menu<'_, TriggerOwned> {
-    /// A menu on the trigger `trigger` that only [`Self::open`] or [`Self::open_at`] opens. A
-    /// menu on a trigger has the id [`Self::menu_id`] of the trigger's unless its `Configure`
-    /// names another, settled here because the popup's `#[track_caller]` id would resolve to this
-    /// line for every menu.
+    /// A menu on the trigger `trigger` that only [`Self::open`] or [`Self::open_at`] opens. Its id
+    /// is [`Self::menu_id`] of the trigger's unless its `Configure` names another, settled here
+    /// because the popup's `#[track_caller]` id would resolve to this line for every menu.
     pub fn for_id(trigger: WidgetId) -> Self {
         Self::on_trigger(
             TriggerFrame {
@@ -133,9 +130,9 @@ impl Menu<'_, TriggerOwned> {
         )
     }
 
-    /// A menu dropped below the trigger whose response is `trigger`: a click on the trigger opens
-    /// it and a second closes it. It hangs from the trigger's rect each frame and flips above it
-    /// when it does not fit below.
+    /// A menu dropped below the trigger whose response is `trigger`: a click opens it and a
+    /// second closes it. It hangs from the trigger's rect each frame and flips above when it does
+    /// not fit below.
     pub fn below(trigger: &Response) -> Self {
         Self::on_trigger(TriggerFrame::below(trigger), false)
     }
@@ -149,10 +146,9 @@ impl Menu<'_, TriggerOwned> {
         }
     }
 
-    /// Record the menu and return the popup's outcome: `None` while the menu is closed, as the
-    /// body did not run. A menu opened while focus shows the ring (from the keyboard) takes
-    /// focus on its [landing](Self::landing) row, as WAI-ARIA's menu button does, and focus
-    /// returns to where it was on close.
+    /// Record the menu and return the popup's outcome: `None` while closed, as the body did not
+    /// run. A menu opened while focus shows the ring (from the keyboard) takes focus on its
+    /// [landing](Self::landing) row, as WAI-ARIA's menu button does, and focus returns on close.
     pub fn show<R>(
         self,
         ui: &mut Ui,
@@ -162,7 +158,7 @@ impl Menu<'_, TriggerOwned> {
     }
 
     /// [`Self::show`] with a trigger's open state in the row of `K`, the widget that wraps the
-    /// menu, so the row is reached through that widget's own `open`, `close` and `is_open` alone.
+    /// menu, reached through that widget's own `open`, `close` and `is_open` alone.
     pub(crate) fn show_as<K: 'static, R>(
         self,
         ui: &mut Ui,
@@ -178,7 +174,7 @@ impl Menu<'_, TriggerOwned> {
     }
 
     /// [`Self::show`] over a `state` its owner keeps rather than the trigger's row, as a menu bar
-    /// keeps one for the one menu it has open; the state to keep comes back.
+    /// does; the state to keep comes back.
     pub(crate) fn settle<R>(
         self,
         ui: &mut Ui,
@@ -194,8 +190,7 @@ impl Menu<'_, TriggerOwned> {
         settled
     }
 
-    /// Open the menu of the trigger `trigger` below it, as a click on a menu button does.
-    /// Idempotent.
+    /// Open the menu of the trigger `trigger` below it, as a click does. Idempotent.
     pub fn open(ui: &mut Ui, trigger: WidgetId) {
         TriggerRow::<Menu<'static>>::open(ui, trigger, Opening::Below);
     }
@@ -216,7 +211,8 @@ impl Menu<'_, TriggerOwned> {
         trigger.with("menu")
     }
 
-    /// Close the menu of the trigger `trigger`, giving back the input it held at once. No-op if closed.
+    /// Close the menu of the trigger `trigger`, giving back the input it held at once. No-op if
+    /// closed.
     pub fn close(ui: &mut Ui, trigger: WidgetId) {
         TriggerRow::<Menu<'static>>::close(ui, trigger);
     }
@@ -230,8 +226,7 @@ impl Menu<'_, TriggerOwned> {
 impl Menu<'_, CallerOwned> {
     /// A menu at surface-space `point` whose open state the caller keeps: it shows on every
     /// `show`, as a [`Popup`] does, and the caller stops showing it on the frame its response
-    /// reads [`closed`](OverlayResponse::closed). Held where its first frame landed it, so a body
-    /// that grows or shrinks does not move it under the pointer.
+    /// reads [`closed`](OverlayResponse::closed). Held where its first frame landed it.
     ///
     /// # Panics
     ///
@@ -246,8 +241,7 @@ impl Menu<'_, CallerOwned> {
         }
     }
 
-    /// Record the menu at its point and return the popup's outcome, as [`Popup::show`] does. Its
-    /// [landing](Self::landing) row takes focus as a trigger's menu's does.
+    /// Record the menu at its point and return the popup's outcome, as [`Popup::show`] does.
     pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> OverlayResponse<R> {
         let landing = self.landing;
         let CallerOwned(point) = self.opener;
@@ -261,22 +255,20 @@ impl Menu<'_, CallerOwned> {
 }
 
 impl<'a, O> Menu<'a, O> {
-    /// Per-instance override of [`Theme::menu`](crate::Theme::menu). Restyles the panel only;
-    /// rows take their own sub-themes.
+    /// Per-instance override of [`Theme::menu`](crate::Theme::menu). Restyles the panel only.
     pub fn style(mut self, s: impl Into<Option<&'a MenuTheme>>) -> Self {
         self.style = s.into();
         self
     }
 
-    /// The row focus lands on when the keyboard opens the menu; [`MenuLanding::First`] by
-    /// default.
+    /// The row focus lands on when the keyboard opens the menu; [`MenuLanding::First`] by default.
     pub const fn landing(mut self, landing: MenuLanding) -> Self {
         self.landing = landing;
         self
     }
 
     /// The popup on [`Layer::Menu`] in the menu look; the caller's `Configure` calls already
-    /// landed on it, and the theme fills the rest.
+    /// landed on it.
     fn dressed(self, ui: &Ui) -> Popup<'a> {
         let theme = Rc::clone(ui.theme());
         let menu = self.style.unwrap_or(&theme.menu);
@@ -284,7 +276,7 @@ impl<'a, O> Menu<'a, O> {
     }
 
     /// Paint `chrome` as the menu panel's chrome, which wears no material; the theme's `panel`
-    /// over its `material` fills it when unset. [`Chrome::NONE`] suppresses the chrome.
+    /// over its `material` fills it when unset. [`Chrome::NONE`] suppresses it.
     ///
     /// # Panics
     ///

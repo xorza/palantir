@@ -1,46 +1,38 @@
 // The template a closed shape's vertex stage builds, the same for every pipeline that draws one:
 // per corner a ring, per edge a band, and an interior fan (`palantir_template_vertex`), drawn
 // indexed (`shape_template::TemplateIndices`). Every includer's instance opens with the shape
-// (`ShapeHeader`), which `palantir_shape_of` reads, and its fragment stage takes the shape's
-// coverage or a box's fill from the regions; it reads `ANTIALIAS` and `COMPOSITE`.
+// (`ShapeHeader`); its fragment stage reads `ANTIALIAS` and `COMPOSITE`.
 
-// The regions of a shape's template (`palantir_template_vertex`).
 const PALANTIR_REGION_INTERIOR: u32 = 0u;
 const PALANTIR_REGION_BAND: u32 = 1u;
 const PALANTIR_REGION_RING: u32 = 2u;
 
-// Segments of each corner's arc in the template (`wgsl::ARC_SEGMENTS`).
 const PALANTIR_ARC_SEGMENTS: u32 = /*{ARC_SEGMENTS}*/;
 
-// A template point's kinds (`palantir_template_point`).
 const PALANTIR_POINT_OUTER: u32 = 0u;
 const PALANTIR_POINT_INNER: u32 = 1u;
 const PALANTIR_POINT_DEEP: u32 = 2u;
 
 // A shape as its template reads it: a convex polygon of `n` corners, 3 or 4, in the quad's own
-// frame, as the CPU describes it (`ShapeHeader::points`): sharp points clockwise on screen, a radius at
-// each, and its inradius, the deepest any point lies inside every edge. Corner `i` is an arc of radius `r` about `c`, swept from
-// `na`, the outward normal of the edge before it, to `nb`, the normal of the edge from corner `i` to
-// corner `i + 1`; a sharp corner has radius 0. Every kind of shape takes the one path: each corner
-// is worked out on its own from the instance, with no array a vertex indexes, which the Apple
-// compiler spilled to memory.
+// frame, as the CPU describes it (`ShapeHeader::points`): sharp points clockwise on screen, a
+// radius at each, and its inradius, the deepest any point lies inside every edge. Corner `i` is an
+// arc of radius `r` about `c`, swept from `na`, the outward normal of the edge before it, to `nb`,
+// the normal of the edge from corner `i` to corner `i + 1`; a sharp corner has radius 0. Every
+// kind of shape takes the one path: each corner is worked out on its own from the instance, with
+// no array a vertex indexes, which the Apple compiler spilled to memory.
 struct PalantirShape {
     n: u32,
     p0: vec2<f32>,
     p1: vec2<f32>,
     p2: vec2<f32>,
     p3: vec2<f32>,
-    // The radius at each point, `(tl, tr, br, bl)` for a box.
     radius: vec4<f32>,
-    // The radius of the largest circle inside the sharp polygon: no point lies deeper inside
-    // every edge.
     inradius: f32,
 };
 
 // The shape every template instance opens with (`ShapeHeader`, `shape_template::HEADER_ATTRS`): its
-// rect `(min, size)`, its sharp points from `min` two to a lane, a radius at each point, its
-// inradius beside its turn about the rect's center in radians, and the rounded clips that cut it
-// (`ClipChain`).
+// rect `(min, size)`, sharp points from `min` two to a lane, a radius at each, the inradius beside
+// the turn about the rect's center in radians, and the rounded clips that cut it (`ClipChain`).
 struct PalantirShapeIn {
     @location(0) rect: vec4<f32>,
     @location(1) points01: vec4<f32>,
@@ -50,7 +42,6 @@ struct PalantirShapeIn {
     @location(5) chain: u32,
 };
 
-// The shape of `n` corners `shape` describes.
 fn palantir_shape_of(shape: PalantirShapeIn, n: u32) -> PalantirShape {
     var s: PalantirShape;
     s.n = n;
@@ -70,7 +61,6 @@ struct PalantirCorner {
     nb: vec2<f32>,
 };
 
-// Point `i` of `s`.
 fn palantir_shape_point(s: PalantirShape, i: u32) -> vec2<f32> {
     return select(select(s.p3, s.p2, i == 2u), select(s.p1, s.p0, i == 0u), i < 2u);
 }
@@ -94,8 +84,7 @@ fn palantir_shape_corner(s: PalantirShape, i: u32) -> PalantirCorner {
 }
 
 // A point of the template, in the quad's own frame. Every point is one vertex of the indexed
-// template, so the triangles that share it share its arithmetic, and the rasterizer shades each
-// pixel along their shared edge once.
+// template, so triangles that share it share its arithmetic.
 //   - `PALANTIR_POINT_OUTER`, `j` in `0..=PALANTIR_ARC_SEGMENTS + 1`: the outer chain of corner
 //     `outer`, `reach` past its arc. The ends lie on the two normals; between them the vertices of
 //     the polygon that circumscribes the arc.
@@ -142,11 +131,9 @@ fn palantir_template_point(
 }
 
 // The two outlines a template lies between: its inner chain `depth` inside `inner`, its outer
-// chain `reach` outside `outer`. `inner`'s corner count is both's, and the two share their
-// corners' normals, so the strip between the chains tiles the region. A region's distance is
-// measured from `inner`'s corners, the shape's own where the two share their corners' centers, as
-// a fill's and a halo's do; outlines that do not, a shadow's, leave it unread. A shape's fill is
-// `palantir_fill_outlines`.
+// chain `reach` outside `outer`. The two share their corners' normals, so the strip between the
+// chains tiles the region. A region's distance is measured from `inner`'s corners; outlines that
+// do not share their corners' centers, a shadow's, leave it unread.
 struct PalantirTemplateOutlines {
     inner: PalantirShape,
     depth: f32,
@@ -155,15 +142,13 @@ struct PalantirTemplateOutlines {
 };
 
 // The outlines of `s`'s fill under a border `border_width` wide: the inner chain past the border
-// and the antialiasing reach, where the interior returns the fill alone, the outer chain the
-// antialiasing reach past the edge.
+// and the antialiasing reach, the outer chain the antialiasing reach past the edge.
 fn palantir_fill_outlines(s: PalantirShape, border_width: f32) -> PalantirTemplateOutlines {
     return PalantirTemplateOutlines(s, border_width + PALANTIR_AA_HALF_WIDTH, s, PALANTIR_AA_HALF_WIDTH);
 }
 
-// The template's triangles, each corner's ring, each edge's band and the interior fan, draw
-// indexed over its points, each point of a region one vertex (`shape_template::indices` holds the
-// triangles):
+// The template's triangles, drawn indexed over its points, each point of a region one vertex
+// (`shape_template::indices` holds the triangles):
 //   - per corner, its ring's outer chain, `PALANTIR_ARC_SEGMENTS + 2` points, then its inner
 //     chain, `PALANTIR_ARC_SEGMENTS + 1`;
 //   - per edge, its band's hexagon `[O_e, O_next, I_next, D_next, D_e, I_e]`: `O` an outer end,
@@ -174,8 +159,6 @@ fn palantir_fill_outlines(s: PalantirShape, border_width: f32) -> PalantirTempla
 const PALANTIR_RING_POINTS: u32 = 2u * PALANTIR_ARC_SEGMENTS + 3u;
 const PALANTIR_BAND_POINTS: u32 = 6u;
 
-// One vertex of the template: its region, its point, and for a ring the arc it reads, for a band
-// the edge's distance at the point.
 struct PalantirTemplateVertex {
     region: u32,
     pos: vec2<f32>,
@@ -183,7 +166,6 @@ struct PalantirTemplateVertex {
     ring_r: f32,
 };
 
-// Point `u` of the template between `o`'s outlines.
 fn palantir_template_vertex(o: PalantirTemplateOutlines, u: u32) -> PalantirTemplateVertex {
     let s = o.inner;
     let depth = o.depth;
@@ -193,7 +175,6 @@ fn palantir_template_vertex(o: PalantirTemplateOutlines, u: u32) -> PalantirTemp
     var kind = PALANTIR_POINT_OUTER;
     var i = 0u;
     var j = 0u;
-    // The edge a band vertex measures its distance to.
     var edge = 0u;
     if (u < rings) {
         out.region = PALANTIR_REGION_RING;
@@ -247,8 +228,8 @@ fn palantir_template_vertex(o: PalantirTemplateOutlines, u: u32) -> PalantirTemp
     return out;
 }
 
-// The shape's signed distance at a fragment of a band or a ring, from what `palantir_template_vertex`
-// handed it: a band's interpolated distance, a ring's length to its arc.
+// The shape's signed distance at a fragment of a band or a ring: a band's interpolated distance,
+// a ring's length to its arc.
 fn palantir_template_distance(region: u32, geo: vec2<f32>, ring_r: f32) -> f32 {
     if (region == PALANTIR_REGION_RING) {
         return length(geo) - ring_r;
@@ -256,8 +237,8 @@ fn palantir_template_distance(region: u32, geo: vec2<f32>, ring_r: f32) -> f32 {
     return geo.x;
 }
 
-// The shape's coverage at a fragment of its template: full in the interior, which lies inside past
-// every edge's reach, and the edge's ramp at the shape's distance elsewhere.
+// The shape's coverage at a fragment: full in the interior, the edge's ramp at the shape's
+// distance elsewhere.
 fn palantir_template_coverage(region: u32, geo: vec2<f32>, ring_r: f32) -> f32 {
     if (region == PALANTIR_REGION_INTERIOR) {
         return 1.0;
@@ -265,15 +246,14 @@ fn palantir_template_coverage(region: u32, geo: vec2<f32>, ring_r: f32) -> f32 {
     return palantir_edge_coverage(palantir_template_distance(region, geo, ring_r));
 }
 
-// The coverage of what lies outside the shape at a fragment of its template's rings and bands,
-// the complement of `palantir_template_coverage` there: a halo's, which draws no interior.
+// The coverage of what lies outside the shape, the complement of `palantir_template_coverage` on
+// rings and bands: a halo's, which draws no interior.
 fn palantir_template_outside_coverage(region: u32, geo: vec2<f32>, ring_r: f32) -> f32 {
     return palantir_edge_coverage(-palantir_template_distance(region, geo, ring_r));
 }
 
-// A box's straight `fill` under its border at a fragment of its template, premultiplied: the fill
-// alone in the interior, which lies inside past the border and every edge's reach, and
-// `palantir_composite` at the shape's distance elsewhere.
+// A box's straight `fill` under its border at a fragment, premultiplied: the fill alone in the
+// interior, `palantir_composite` at the shape's distance elsewhere.
 fn palantir_template_fill(
     region: u32,
     geo: vec2<f32>,

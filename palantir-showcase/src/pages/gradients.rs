@@ -1,4 +1,5 @@
-//! Gradient brushes. Each tile paints a `Block` whose `Chrome.fill` carries one gradient variant, exercising composer, atlas bake, shader sample and premultiplied blend every frame. Vivid stops make spread and interpolation differences read at a glance.
+//! Gradient brushes. Each tile paints a `Block` whose `Chrome.fill` carries one gradient variant.
+//! Vivid stops make spread and interpolation differences read at a glance.
 
 use crate::scaffold;
 use crate::scaffold::TILE;
@@ -93,7 +94,6 @@ static SPACES: [(&str, Interpolation); 2] = [
     ("Oklab", Interpolation::Oklab),
 ];
 
-/// The live gradient's knobs: two stops, the angle and the space they blend in.
 #[derive(Debug)]
 struct LiveGradient {
     from: RgbaF32,
@@ -113,7 +113,6 @@ impl Default for LiveGradient {
     }
 }
 
-/// One linear brush from two picked stops, turned by the angle knob, blended in the picked space.
 fn live(ui: &mut Ui, k: Kit) {
     Section::new("Live gradient")
         .apis(&[api!(Gradient::with_interpolation)])
@@ -176,12 +175,11 @@ fn diagonal(ui: &mut Ui) {
     gradient_frame(ui, filled(Gradient::linear(FRAC_PI_4, [ORANGE, YELLOW])));
 }
 
-/// Radial centered at (0.5, 0.5), radius 0.5 (touches the square's mid-edges); bright core, dark rim.
+/// Radial centered at (0.5, 0.5), radius 0.5 (touches the square's mid-edges).
 fn radial_centered(ui: &mut Ui) {
     gradient_frame(ui, filled(Gradient::centered_radial([YELLOW, NAVY])));
 }
 
-/// Off-center radial: the core hugs the top-left, the rim reaches further along the diagonal.
 fn radial_offset(ui: &mut Ui) {
     let g = Gradient::radial(
         Vec2::new(0.25, 0.3),
@@ -195,13 +193,13 @@ fn radial_offset(ui: &mut Ui) {
     gradient_frame(ui, filled(g));
 }
 
-/// Elliptical radius, wider than tall; stretches the core into an oval.
 fn radial_ellipse(ui: &mut Ui) {
     let g = Gradient::radial(Vec2::splat(0.5), Vec2::new(0.55, 0.25), [GREEN, NAVY]);
     gradient_frame(ui, filled(g));
 }
 
-/// Conic color wheel: six saturated stops sweep clockwise from +x, stop 0 == stop 1 so the seam hides at angle 0.
+/// Conic color wheel: six saturated stops sweep clockwise from +x, stop 0 == stop 1 so the seam
+/// hides at angle 0.
 fn conic_wheel(ui: &mut Ui) {
     let g = Gradient::centered_conic([
         RED,
@@ -215,7 +213,7 @@ fn conic_wheel(ui: &mut Ui) {
     gradient_frame(ui, filled(g));
 }
 
-/// Conic with non-zero `start_angle`: the same sweep rotated; pins the `(theta - start_angle) / TAU` shader math.
+/// Conic with non-zero `start_angle`: pins the `(theta - start_angle) / TAU` shader math.
 fn conic_rotated(ui: &mut Ui) {
     let g = Gradient::conic(Vec2::splat(0.5), FRAC_PI_2, [NAVY, YELLOW, NAVY]);
     gradient_frame(ui, filled(g));
@@ -228,7 +226,8 @@ fn reflect(ui: &mut Ui) {
     gradient_frame(ui, filled(g));
 }
 
-/// Radial whose stops end at r = 0.125; past it the ramp starts over, giving rings. A linear axis spans the box exactly, so `t` never leaves 0..1 and no spread mode shows.
+/// Radial whose stops end at r = 0.125; past it the ramp starts over, giving rings. A linear axis
+/// spans the box exactly, so `t` never leaves 0..1 and no spread mode shows.
 fn repeat(ui: &mut Ui) {
     let g = Gradient::radial(Vec2::splat(0.5), Vec2::splat(0.125), [NAVY, BLUE])
         .with_spread(Spread::Repeat);

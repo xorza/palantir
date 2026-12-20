@@ -9,7 +9,8 @@ use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 use glam::Vec2;
 
-/// Visuals for [`crate::DockView`], dock-specific only: dividers read [`Theme::splitter`](crate::Theme::splitter) and pane strips [`Theme::tabs`](crate::Theme::tabs), leaving the drag feedback.
+/// Visuals for [`crate::DockView`], dock-specific only: dividers read
+/// [`Theme::splitter`](crate::Theme::splitter) and pane strips [`Theme::tabs`](crate::Theme::tabs).
 #[derive(
     Clone,
     Debug,
@@ -34,7 +35,8 @@ pub struct DockTheme {
 }
 
 impl DockTheme {
-    /// Drop previews and the drag ghost, both drawn in the palette's accent. The ghost reads as a tab lifted off its strip: a tab's corners and inset, on the strip's `surround` band.
+    /// Drop previews and the drag ghost, both drawn in the palette's accent. The ghost reads as a
+    /// tab lifted off its strip: a tab's corners and inset, on the strip's `surround` band.
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         Self {
             preview: Chrome::rounded(p.accent.with_alpha8(46), m.radius.mark)

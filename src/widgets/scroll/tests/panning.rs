@@ -23,8 +23,8 @@ use crate::widgets::scroll::tests::support::{
 };
 use glam::{UVec2, Vec2};
 
-/// Wheel delta accumulates into the offset, clamped to `[0, content - viewport]`;
-/// content that fits stays at zero.
+/// Wheel delta accumulates into the offset, clamped to `[0, content - viewport]`; content that
+/// fits stays at zero.
 #[test]
 fn wheel_delta_advances_offset_with_clamp() {
     let cases: &[(&str, f32, f32, &[f32], f32)] = &[
@@ -67,9 +67,8 @@ fn wheel_delta_advances_offset_with_clamp() {
     }
 }
 
-/// `content_margin` shifts the offset range off `[0, slack]`: a left/top margin
-/// `m` opens a `[-m, 0)` band to pan past the origin, and the right/bottom
-/// margin extends the upper bound by the same amount.
+/// `content_margin` shifts the offset range: a left/top margin `m` opens a `[-m, 0)` band to pan
+/// past the origin, and the right/bottom margin raises the upper bound by `m`.
 #[test]
 fn content_margin_allows_negative_pan_into_left_top_band() {
     let mut h = Harness::mono(SURFACE);
@@ -104,10 +103,10 @@ fn content_margin_allows_negative_pan_into_left_top_band() {
     );
 }
 
-/// A wheel pans the axes a scroll pans and no other, and a scroll disabled on the wheel's frame
-/// pans nothing, though its response read the wheel a frame before the cascade knew. A panned
-/// axis loses the Reserved gutter's `theme.thickness + theme.gap = 12` px across it, overflow or
-/// not, so `both`'s 200 px box shows 188.
+/// A wheel pans only the axes a scroll pans, and a scroll disabled on the wheel's frame pans
+/// nothing, though its response read the wheel a frame before the cascade knew. A panned axis
+/// loses the Reserved gutter's `theme.thickness + theme.gap = 12` px, so `both`'s 200 px box
+/// shows 188.
 #[test]
 fn a_wheel_pans_only_the_scrolled_axes() {
     #[derive(Debug)]
@@ -175,8 +174,7 @@ fn a_wheel_pans_only_the_scrolled_axes() {
 }
 
 /// Press on the V thumb and drag down: `ScrollState.offset().y` moves
-/// `delta * (content - viewport) / (track - thumb)`, clamped to
-/// `[0, content - viewport]`.
+/// `delta * (content - viewport) / (track - thumb)`, clamped to `[0, content - viewport]`.
 #[test]
 fn drag_thumb_pans_proportionally() {
     for scale in [0.5, 1.0, 2.0] {
@@ -227,8 +225,7 @@ fn drag_thumb_pans_proportionally() {
 #[test]
 fn click_on_track_before_thumb_pages_back_after_pages_forward() {
     // Both axes share a code path; pin both so the symmetric helper can't drift.
-    // Click the far end of the track to page forward one viewport; the near end to
-    // page back to 0.
+    // Click the far end of the track to page forward one viewport, the near end to page back.
     #[derive(Debug)]
     enum AxisCase {
         V,
@@ -309,10 +306,9 @@ fn click_on_track_before_thumb_pages_back_after_pages_forward() {
     }
 }
 
-/// A non-zoomable scroll pulls its offset back into range when content *shrinks* with no
-/// wheel/drag input, else the viewport is stranded in the empty tail. The record-time clamp
-/// reads the previous frame's arranged content, so the correction lands a frame after the
-/// shrink's arrange.
+/// A non-zoomable scroll pulls its offset back into range when content *shrinks* with no input,
+/// else the viewport is stranded in the empty tail. The record-time clamp reads the previous
+/// frame's arranged content, so the correction lands a frame after the shrink.
 #[test]
 fn shrinking_content_unstrands_offset_without_input() {
     let mut h = Harness::mono(SURFACE);
@@ -325,9 +321,8 @@ fn shrinking_content_unstrands_offset_without_input() {
         "precondition: scrolled to max (800 - 200)",
     );
 
-    // Content shrinks to 300px (new max = 100), NO input. Frame 1 records against
-    // the stale 800px content (offset stays 600) and arranges the new content;
-    // frame 2 records against it and clamps the stranded offset.
+    // Content shrinks to 300px (new max = 100), NO input. Frame 1 records against the stale 800px
+    // content (offset stays 600); frame 2 clamps the stranded offset.
     h.prime(2, |ui| build(ui, 200.0, 300.0));
     assert_eq!(
         read_state(&h).offset().y,
@@ -336,11 +331,9 @@ fn shrinking_content_unstrands_offset_without_input() {
     );
 }
 
-/// Content that fits its viewport rests at offset zero even when a leading
-/// `content_margin` opens a band below it. The margin is invisible overscroll
-/// that leaves layout alone, so it may only widen the pannable range, never
-/// move content at rest, and it does not fold into the recorded content size, so
-/// bars track real content.
+/// Content that fits its viewport rests at offset zero even when a leading `content_margin` opens
+/// a band below it. The margin only widens the pannable range, never moves content at rest, and
+/// stays out of the recorded content size so bars track real content.
 #[test]
 fn content_margin_does_not_shift_content_that_fits() {
     let mut h = Harness::mono(SURFACE);
@@ -372,8 +365,7 @@ fn content_margin_does_not_shift_content_that_fits() {
         "the margin stays out of the content size",
     );
 
-    // The margin still opens its band: the user can pan into it and back out to
-    // rest.
+    // The margin still opens its band: the user can pan into it and back out to rest.
     h.hover(Vec2::new(50.0, 50.0));
     h.on_input(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(
         -9_999.0, -9_999.0,
@@ -395,9 +387,9 @@ fn content_margin_does_not_shift_content_that_fits() {
     );
 }
 
-/// [`Scroll::pan_by`] takes the step a wheel of that distance takes, through the
-/// same clamp, with no pointer over the viewport, so authoring code can drive a
-/// view. 200 of viewport over 800 of content: offset reaches 600 and no more.
+/// [`Scroll::pan_by`] takes the step a wheel of that distance takes, through the same clamp, with
+/// no pointer over the viewport. 200 of viewport over 800 of content: offset reaches 600, no
+/// more.
 #[test]
 fn pan_by_pans_without_a_pointer_and_clamps() {
     let drive = |ui: &mut Ui, delta: f32| driven(ui, 200.0, 800.0, Vec2::new(0.0, delta));
@@ -427,8 +419,8 @@ fn pan_by_pans_without_a_pointer_and_clamps() {
     );
 }
 
-/// Everything asking to pan one frame contributes to one step: two builder
-/// requests plus a wheel; none replaces another.
+/// Everything asking to pan one frame contributes to one step: two builder requests plus a
+/// wheel; none replaces another.
 #[test]
 fn pan_by_composes_with_a_wheel_and_with_itself() {
     let mut h = Harness::mono(SURFACE);
@@ -457,9 +449,9 @@ fn pan_by_composes_with_a_wheel_and_with_itself() {
     );
 }
 
-/// A viewport senses the wheel only on axes it can pan, so the other axis
-/// reaches the container behind. Before its first arrange it claims every axis
-/// it declares; a zoomable one always claims both (its wheel zooms).
+/// A viewport senses the wheel only on axes it can pan, so the other axis reaches the container
+/// behind. Before its first arrange it claims every axis it declares; a zoomable one always
+/// claims both (its wheel zooms).
 #[test]
 fn a_viewport_senses_the_wheel_only_on_the_axes_it_can_pan() {
     type Case = (

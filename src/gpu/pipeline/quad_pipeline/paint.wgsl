@@ -1,6 +1,6 @@
 // A quad's paint: what covers its shape at a fragment, apart from where the shape lies. The
-// geometry, the template or the one-quad reference form, hands it the fragment's point of the
-// quad's own 0..1 frame, and composites the coverage and the border around what it returns.
+// geometry hands it the fragment's point of the quad's own 0..1 frame and composites the
+// coverage and the border around what it returns.
 
 // The paint the pipeline's brush applies at `local01`: the fill as it is, or its gradient there.
 // `FILL_BRUSH` is a pipeline constant, so a solid form compiles no gradient's registers.

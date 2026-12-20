@@ -39,14 +39,12 @@ pub(super) enum EditKind {
     Other,
 }
 
-/// Which way a history step replays a delta.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum HistoryStep {
     Undo,
     Redo,
 }
 
-/// Cap on retained undo entries; the oldest is dropped past it.
 const UNDO_LIMIT: usize = 128;
 
 /// The pause that closes a group, so a typed paragraph undoes in runs, not whole: Zed's
@@ -67,7 +65,7 @@ pub(super) struct History {
     last: Option<LastEdit>,
 }
 
-/// The kind of the last recorded edit and when it came.
+/// The kind and time of the last recorded edit.
 #[derive(Clone, Copy, Debug)]
 struct LastEdit {
     kind: EditKind,
@@ -75,7 +73,6 @@ struct LastEdit {
 }
 
 impl EditDelta {
-    /// Own the strings of `parts`.
     fn from_parts(parts: EditParts<'_>) -> Self {
         Self {
             start: parts.start,
@@ -133,8 +130,8 @@ fn starts_word(typed: &str, next: &str) -> bool {
 }
 
 impl History {
-    /// Fold one edit, made `at`, in, coalescing into the open group when it abuts one of the
-    /// same kind within [`GROUP_PAUSE`]. Redo is cleared either way.
+    /// Record an edit made `at`, coalescing into the open group when it abuts one of the same
+    /// kind within [`GROUP_PAUSE`]. Clears redo.
     pub(super) fn record(&mut self, parts: EditParts<'_>, kind: EditKind, at: Duration) {
         let open = self
             .last
@@ -154,21 +151,18 @@ impl History {
         self.last = Some(LastEdit { kind, at });
     }
 
-    /// Close the open group, so the next edit starts its own: caret motion, a selection,
-    /// a no-op replace, a history step.
+    /// Close the open group, so the next edit starts its own.
     pub(super) const fn break_group(&mut self) {
         self.last = None;
     }
 
-    /// Forget every edit: the buffer they describe is gone.
     pub(super) fn clear(&mut self) {
         self.undo.clear();
         self.redo.clear();
         self.last = None;
     }
 
-    /// Take the delta `step` replays: the newest edit for an undo, the newest undone one
-    /// for a redo. The caller applies it, then hands it to [`Self::stepped`].
+    /// Take the delta `step` replays. The caller applies it, then hands it to [`Self::stepped`].
     pub(super) fn take(&mut self, step: HistoryStep) -> Option<EditDelta> {
         match step {
             HistoryStep::Undo => self.undo.pop_back(),
@@ -176,8 +170,7 @@ impl History {
         }
     }
 
-    /// File a delta [`Self::take`] gave out after it was applied: an undone edit can be
-    /// redone, a redone one undone.
+    /// File an applied delta [`Self::take`] gave out on the opposite stack.
     pub(super) fn stepped(&mut self, step: HistoryStep, delta: EditDelta) {
         match step {
             HistoryStep::Undo => self.redo.push(delta),

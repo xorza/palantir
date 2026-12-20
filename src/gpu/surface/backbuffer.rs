@@ -47,8 +47,7 @@ impl Backbuffer {
         }
     }
 
-    /// A backbuffer [`fitting`](Self::fits) `target`. `binding` is what
-    /// targets without copy support draw through.
+    /// `binding` is what targets without copy support draw through.
     pub(crate) fn new(gpu: &Gpu, binding: &TextureBinding, target: RenderTarget<'_>) -> Self {
         let texture = TargetSpec {
             label: "palantir.renderer.backbuffer",
@@ -78,12 +77,10 @@ impl Backbuffer {
         &self.texture
     }
 
-    /// Width and height in physical pixels.
     pub(crate) fn size(&self) -> UVec2 {
         texel::size(&self.texture)
     }
 
-    /// Whether this backbuffer matches `target`'s size and format.
     pub(crate) fn fits(&self, target: RenderTarget<'_>) -> bool {
         let texture = target.texture();
         self.texture.size() == texture.size() && self.texture.format() == texture.format()

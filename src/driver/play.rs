@@ -17,8 +17,7 @@ use std::time::Duration;
 
 /// How many of its waits for a wake a settle gives a busy app that keeps waking the window, past
 /// which it ends with [`PlayError::StillBusy`]: ten minutes at a remote's default 30 s wait, as
-/// long as one agent step should hold. Work longer than that is the agent's to wait for with
-/// [`Action::Wait`] and settle again. Refused: no bound, a step that hangs while the app reports
+/// long as one agent step should hold. Refused: no bound, a step that hangs while the app reports
 /// progress forever.
 pub(crate) const BUSY_SETTLE_WAITS: u32 = 20;
 
@@ -58,16 +57,15 @@ pub(crate) fn play_all<X: Debug>(
     Ok(())
 }
 
-/// The frames recorded between the record frame ids `first` and `last`, as a player returns them.
-/// A frame that only paints moves no id.
+/// The frames recorded between the record frame ids `first` and `last`; a paint-only frame moves
+/// no id.
 pub(crate) fn frames_recorded(first: u64, last: u64) -> u32 {
     u32::try_from(last.saturating_sub(first)).unwrap_or(u32::MAX)
 }
 
 /// Play `action` on `stage` and settle. Every locator resolves before any input goes in, and a
 /// frame that fails while a step holds a press, a key or a modifier still lets the step release
-/// them, as a remote's frame fails while a native dialog that step opened holds the window's
-/// thread, so an error leaves nothing held for the next step. A [`Action::KeyDown`] step that
+/// them, so an error leaves nothing held for the next step. A [`Action::KeyDown`] step that
 /// succeeds leaves its key held by intent. A step with no modifiers sends no change of them, so a
 /// key a person holds at a live window stays held.
 pub(crate) fn play<X: Debug>(
@@ -171,7 +169,6 @@ pub(crate) fn play<X: Debug>(
     stage.settle()
 }
 
-/// Press `shortcut`'s key and run the frame that reads it held.
 fn key_down<X>(stage: &mut impl Stage<X>, shortcut: Shortcut) -> Result<(), PlayError> {
     stage.input(shortcut.key_down());
     stage.frame()
@@ -194,7 +191,7 @@ fn under_mods<X, S: Stage<X>, R>(
 }
 
 /// A held drag's way from `start` to `end`: a frame after the press, then `steps` even moves, a
-/// frame each, as a hand moves. The first frame that fails ends it, and no later frame runs.
+/// frame each. The first frame that fails ends it.
 fn drag_moves<X>(
     stage: &mut impl Stage<X>,
     start: Vec2,
@@ -211,7 +208,6 @@ fn drag_moves<X>(
     Ok(())
 }
 
-/// Move the pointer to `point` and settle, so the next press hits what it hovers.
 fn hover<X>(stage: &mut impl Stage<X>, point: Vec2) -> Result<(), PlayError> {
     stage.input(InputEvent::PointerMoved(point));
     stage.settle()

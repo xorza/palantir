@@ -6,7 +6,7 @@ use crate::primitives::input::interaction::response::Response;
 /// take one (`Panel`/`Grid`/`Scroll`).
 #[derive(Clone, Copy, Debug)]
 pub struct InnerResponse<R> {
-    /// The container's own pointer/click/hover [`Response`].
+    /// The container's own [`Response`].
     pub response: Response,
     /// What the body returned.
     pub inner: R,

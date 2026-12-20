@@ -37,15 +37,15 @@ use std::rc::Rc;
 /// ```
 ///
 /// **The body does not record while closed**, so cross-frame rows inside it (a
-/// [`TextEdit`](crate::TextEdit)'s unsent edit, a [`Scroll`](crate::Scroll)'s
-/// offset) are swept; a section holding any wants [`Self::keep_body`], at the price
-/// of a full record every frame. The open flag lives in the state map on the header's id and
-/// is `false` until [`Self::start_open`] says otherwise, so an untouched closed section keeps no
-/// state row; [`Self::open`], [`Self::close`] and [`Self::is_open`] drive it from outside.
+/// [`TextEdit`](crate::TextEdit)'s unsent edit, a [`Scroll`](crate::Scroll)'s offset) are swept; a
+/// section holding any wants [`Self::keep_body`], at the price of a full record every frame. The
+/// open flag lives in the state map on the header's id and is `false` until [`Self::start_open`]
+/// says otherwise, so an untouched closed section keeps no state row; [`Self::open`],
+/// [`Self::close`] and [`Self::is_open`] drive it from outside.
 ///
 /// Its parts are the header, `id.with("header")`, the focusable click target that reports
-/// [`ExpanderResponse::response`], with `arrow` and `label` under it, and the
-/// body, `id.with("body")`, inside `id.with("body").with("reveal")`.
+/// [`ExpanderResponse::response`], with `arrow` and `label` under it, and the body,
+/// `id.with("body")`, inside `id.with("body").with("reveal")`.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Expander<'a> {
@@ -59,8 +59,7 @@ pub struct Expander<'a> {
 const SLOT_OPEN: AnimationSlot = AnimationSlot::new("open");
 
 impl<'a> Expander<'a> {
-    /// A header labeled `label`, closed on its first frame unless [`Self::start_open`] says
-    /// otherwise.
+    /// A header labeled `label`, closed on its first frame unless [`Self::start_open`] says so.
     #[track_caller]
     pub fn new(label: impl Into<TextInput<'a>>) -> Self {
         Self {
@@ -79,10 +78,9 @@ impl<'a> Expander<'a> {
         self
     }
 
-    /// Record the body even while closed, under
-    /// [`Visibility::Collapsed`](crate::Visibility::Collapsed). Palantir sweeps the
-    /// cross-frame row of any widget no longer recorded, so this keeps the body's
-    /// state; default `false`, since costing nothing while closed is the point.
+    /// Record the body even while closed, under [`Visibility::Collapsed`](crate::Visibility::Collapsed),
+    /// which keeps its cross-frame state from being swept. Default `false`, since costing nothing
+    /// while closed is the point.
     pub const fn keep_body(mut self, keep_body: bool) -> Self {
         self.keep_body = keep_body;
         self
@@ -129,8 +127,7 @@ impl<'a> Expander<'a> {
 
             let activated = state.clicked();
             let now_open = was_open != activated;
-            // With no measured height there is nothing to clip against: snap, then
-            // animate every later reveal.
+            // With no measured height there is nothing to clip against: snap, then animate.
             let spec = if now_open && height.is_none() {
                 AnimationSpec::SNAP
             } else {
@@ -161,10 +158,9 @@ impl<'a> Expander<'a> {
             });
 
             let inner = (showing || keep_body).then(|| {
-                // The body records whole inside a wrapper whose clip reveals it;
-                // laying it out at a fraction of its height would reflow its text
-                // each tween frame and clip its own rect, so no frame could measure
-                // the height the next clips against.
+                // The body records whole inside a wrapper whose clip reveals it; laying it out
+                // at a fraction of its height would reflow its text each tween frame, so no frame
+                // could measure the height the next clips against.
                 let mut reveal = Widget::vstack()
                     .id(body_id.with("reveal"))
                     .size(SizeSpec::FILL_W)
@@ -192,8 +188,7 @@ impl<'a> Expander<'a> {
         });
 
         let now_open = was_open != pass.toggled;
-        // The body lays out whole whenever it shows, so last frame's rect is its
-        // height; a collapsed or unrecorded one has none.
+        // The body lays out whole whenever it shows, so last frame's rect is its height.
         let measured = stored
             .is_some_and(|s| s.shown)
             .then(|| ui.response_for(body_id).layout_rect.map(|r| r.size.h))
@@ -260,9 +255,9 @@ struct Pass<R> {
     inner: Option<R>,
 }
 
-/// The open flag and the body height the reveal clips against. The height lives on
-/// the *header*, recorded every frame, because a skipped body has no response;
-/// `shown` is whether the body laid out expanded, so its last rect is its height.
+/// The open flag and the body height the reveal clips against. The height lives on the
+/// *header*, recorded every frame, because a skipped body has no response; `shown` is whether the
+/// body laid out expanded.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct ExpanderState {
     open: bool,

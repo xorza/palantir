@@ -3,7 +3,6 @@
 use crate::damage::bench::sweep::error::SweepError;
 use std::path::PathBuf;
 
-/// What a run measures and where it writes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct SweepArgs {
     /// Only cases whose `<stage>/<scenario>` holds this.

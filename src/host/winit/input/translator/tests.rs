@@ -211,7 +211,6 @@ fn mouse(state: ElementState, button: MouseButton) -> WindowEvent {
     }
 }
 
-/// Translates `event` at scale 2 into `emitted`, cleared first.
 fn feed<'e>(
     translator: &mut Translator,
     event: &'e WindowEvent,

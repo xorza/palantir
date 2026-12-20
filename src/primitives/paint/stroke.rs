@@ -13,9 +13,9 @@ use crate::primitives::paint::line_style::{Dash, LineCap, LineJoin};
 /// [`Border`](crate::Border).
 ///
 /// Plain data, checked where it enters a shape: the width a
-/// [length](crate::widget::domain::is_length) and the color a [color](crate::widget::domain::is_color).
-/// A polyline's colors per point or per segment are its vertices', set on the geometry, and it
-/// draws no ramp and no dash.
+/// [length](crate::widget::domain::is_length) and the color a
+/// [color](crate::widget::domain::is_color). A polyline's colors per point or per segment are its
+/// vertices', set on the geometry, and it draws no ramp and no dash.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[must_use]
@@ -87,8 +87,8 @@ impl Stroke {
             }
     }
 
-    /// Panics unless the width is a [length](domain::length), the color a
-    /// [color](domain::color), and a dash's two lengths lengths.
+    /// Panics unless the width is a [length](domain::length), the color a [color](domain::color),
+    /// and a dash's two lengths lengths.
     #[inline]
     #[track_caller]
     pub(crate) const fn validate(&self) {

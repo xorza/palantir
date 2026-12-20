@@ -1,6 +1,5 @@
-//! Paint-time animation a widget registers per shape, and its vocabulary: the per-shape contract
-//! ([`PaintAnimation`] in, [`paint_mod::PaintMod`] out) that `scene::tree::paint_animations`
-//! stores per tree.
+//! Paint-time animation a widget registers per shape: [`PaintAnimation`] in,
+//! [`paint_mod::PaintMod`] out, stored per tree by `scene::tree::paint_animations`.
 //!
 //! It does not affect layout, hit-test or structure. Unlike `crate::animation`, sampling is a pure
 //! function of `now` at encode time, so irregular `dt` does not drift.
@@ -9,20 +8,18 @@
 //! current pass, so it keeps its precision however long the run. Translation and scale would need
 //! a swept union the cascade can't bound without sampling; a rotation's cover is the same square at
 //! every angle. Refused for an effect's time: one global clock (Godot `TIME`, Shadertoy), which
-//! wraps and loses precision; time the app passes (SwiftUI `TimelineView`), which damage cannot see;
-//! a motion type of its own, a second clock beside this one.
+//! wraps and loses precision; time the app passes (SwiftUI `TimelineView`), which damage cannot
+//! see.
 //!
 //! A turn rotates any shape kind about its owner box's center, at paint time only; it is not a
 //! rotation in `TranslateScale`, whose axis-aligned rects the scissor and hit-test math rely on.
 //! Damage takes the square the shape's bound sweeps, so no angle reaches the cascade. Each kind
-//! turns where its geometry is cheapest to turn: a polyline's and a curve's points in the
-//! composer, a triangle's in the encoder, a mesh through a complex scale in its instance, a quad
-//! and an image through an angle about their own center in the vertex shader (the fragment works
-//! in their unturned frame, where a rotation keeps the AA width), and text and icons through a
-//! turned instance buffer of their own, so an unturned glyph keeps its size, and an effect as a
-//! quad, its stages working in its unturned frame. Refused:
-//! tessellating quads and text into meshes, which loses the SDF's AA and the instanced batching;
-//! drawing a turned shape offscreen and compositing it, a pass and a texture per shape.
+//! turns where its geometry is cheapest to turn: points in the composer (polyline, curve) or the
+//! encoder (triangle), a complex scale in the instance (mesh), the vertex shader (quad, image,
+//! where the fragment works in the unturned frame and keeps the AA width), a turned instance
+//! buffer (text, icons, so an unturned glyph keeps its size). Refused: tessellating quads and
+//! text into meshes, which loses the SDF's AA and the instanced batching; drawing a turned shape
+//! offscreen and compositing it, a pass and a texture per shape.
 
 pub(crate) mod paint_mod;
 
@@ -39,13 +36,15 @@ use std::time::Duration;
 
 const NANOS_PER_SEC: u128 = 1_000_000_000;
 
-/// What an animation's unit value drives. Both channels ride one curve, and a shape carries one
-/// animation. With neither, the animation only gives an effect its time ([`PaintAnimation::clock`]).
+/// What an animation's unit value drives. Both channels ride one curve. With neither, the
+/// animation only gives an effect its time ([`PaintAnimation::clock`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PaintChannels {
-    /// Alpha multiplier over its range. `None` leaves opacity alone. The sample is a *fraction*: clamped to `0..=1`, `0` if not finite.
+    /// Alpha multiplier over its range. `None` leaves opacity alone. The sample is clamped to
+    /// `0..=1`, `0` if not finite.
     pub alpha: Option<PaintRange>,
-    /// Full turns about the owner box's center over its range. `None` leaves orientation alone; non-finite reads as no turn.
+    /// Full turns about the owner box's center. `None` leaves orientation alone; non-finite reads
+    /// as no turn.
     pub turn: Option<PaintRange>,
 }
 
@@ -70,7 +69,8 @@ impl PaintRange {
 pub enum PaintSteps {
     /// Read at every frame's exact phase.
     Continuous,
-    /// Hold one value per `1/n` of the period and wake only on boundaries, so a blinking caret asks for no identical frames. Non-zero by type.
+    /// Hold one value per `1/n` of the period and wake only on boundaries, so a blinking caret
+    /// asks for no identical frames. Non-zero by type.
     Steps(NonZeroU32),
 }
 
@@ -83,7 +83,8 @@ pub enum PaintRepeat {
     Forever,
     /// Repeat until this much has elapsed, then paint as if unanimated.
     ///
-    /// Evaluated here because a paint-only wake runs no widget code: a record-time cutoff would never fire and the blink would run forever.
+    /// Evaluated here because a paint-only wake runs no widget code, so a record-time cutoff
+    /// would never fire.
     Settle(Duration),
     /// No pass runs: the end of one pass holds at every time, and an effect reads the period as
     /// its time. What reduced motion makes of a decorative `Once`, as Android's animator duration
@@ -97,7 +98,8 @@ pub enum PaintRepeat {
 pub struct PaintTiming {
     /// Absolute time the first pass begins, in the frame clock's epoch.
     pub started_at: Duration,
-    /// One pass of the curve. A zero period finishes each pass instantly: `Once` holds the end value, a repeat the start value.
+    /// One pass of the curve. A zero period finishes each pass instantly: `Once` holds the end
+    /// value, a repeat the start value.
     pub period: Duration,
     /// How many passes run, and whether they settle.
     pub repeat: PaintRepeat,
@@ -107,7 +109,9 @@ pub struct PaintTiming {
 
 /// A paint-time animation: what it drives, when it runs, and the curve between.
 ///
-/// Sampled by the encoder, so the recorded subtree is byte-identical every frame and its layout cache entry survives, unlike [`Ui::animate`](crate::Ui::animate) with [`Ui::request_repaint`](crate::Ui::request_repaint).
+/// Sampled by the encoder, so the recorded subtree is byte-identical every frame and its layout
+/// cache entry survives, unlike [`Ui::animate`](crate::Ui::animate) with
+/// [`Ui::request_repaint`](crate::Ui::request_repaint).
 ///
 /// Hand one to [`AddedShape::animate`](crate::AddedShape::animate).
 /// ```
@@ -141,7 +145,8 @@ pub struct PaintAnimation {
 }
 
 impl PaintAnimation {
-    /// Feed everything the sampled modifier depends on into `h`. The curve goes in by address: folded addresses mean identical code, and a split costs only a spare repaint.
+    /// The curve hashes by address: folded addresses mean identical code, and a split costs only
+    /// a spare repaint.
     pub(crate) fn hash_static(&self, h: &mut impl hash::Hasher) {
         let PaintChannels { alpha, turn } = self.channels;
         for range in [alpha, turn] {
@@ -192,7 +197,8 @@ impl PaintAnimation {
         }
     }
 
-    /// Animate opacity from `from` to `to`. [`Self::with_alpha`] adds the channel to an existing animation; `turn` and [`Self::with_turn`] pair the same way.
+    /// Animate opacity from `from` to `to`. [`Self::with_alpha`] adds the channel to an existing
+    /// animation; `turn` and [`Self::with_turn`] pair the same way.
     pub const fn alpha(from: f32, to: f32) -> Self {
         Self::new(PaintChannels {
             alpha: Some(PaintRange { from, to }),
@@ -200,7 +206,7 @@ impl PaintAnimation {
         })
     }
 
-    /// Animate rotation from `from` to `to`, in full turns about the owner box's center.
+    /// Animate rotation from `from` to `to`, in full turns.
     pub const fn turn(from: f32, to: f32) -> Self {
         Self::new(PaintChannels {
             alpha: None,
@@ -253,7 +259,7 @@ impl PaintAnimation {
         self
     }
 
-    /// Set the curve, a [`PaintCurve`] or an [`Easing`](crate::Easing) it converts from; linear by default.
+    /// Set the curve, a [`PaintCurve`] or an [`Easing`](crate::Easing); linear by default.
     pub fn with_curve(mut self, curve: impl Into<PaintCurve>) -> Self {
         self.curve = curve.into();
         self
@@ -284,7 +290,6 @@ impl PaintAnimation {
         }
     }
 
-    /// Whether this drives a channel; one that drives none only gives an effect its time.
     pub(crate) const fn drives_channel(self) -> bool {
         self.channels.alpha.is_some() || self.channels.turn.is_some()
     }
@@ -309,7 +314,8 @@ impl PaintAnimation {
         }
     }
 
-    /// Whether this turns the shape, so damage is the swept square rather than the recorded bbox. A constant turn counts.
+    /// Whether this turns the shape, so damage is the swept square rather than the recorded bbox.
+    /// A constant turn counts.
     #[inline]
     pub(crate) const fn rotates(self) -> bool {
         self.channels.turn.is_some()
@@ -323,8 +329,8 @@ impl PaintAnimation {
 }
 
 impl PaintTiming {
-    /// Where in the curve `now` falls, or `None` once settled. Counted in exact nanoseconds up
-    /// to the one division, so a long run reads its pass as precisely as the first.
+    /// Where in the curve `now` falls, or `None` once settled. Exact nanoseconds up to the one
+    /// division, so a long run reads as precisely as the first pass.
     #[inline]
     fn phase(self, now: Duration) -> Option<f64> {
         let elapsed = now.saturating_sub(self.started_at);
@@ -334,7 +340,7 @@ impl PaintTiming {
             PaintRepeat::Once | PaintRepeat::Forever | PaintRepeat::Settle(_) => {}
         }
         if self.period.is_zero() {
-            // Every pass ends at once: a single pass holds its end from the start, a repeat its start.
+            // A single pass holds its end from the start, a repeat its start.
             let ended = self.repeat == PaintRepeat::Once && now >= self.started_at;
             return Some(if ended { 1.0 } else { 0.0 });
         }
@@ -373,7 +379,6 @@ impl PaintTiming {
         if now < self.started_at {
             return Some(self.started_at);
         }
-        // A window that is not a whole number of steps ends between boundaries, so the settle caps the wake.
         if self.period.is_zero() {
             // Every pass ends instantly; only the settle is left.
             return settles_at;
@@ -390,13 +395,15 @@ impl PaintTiming {
                 ))
             }
         };
+        // A window that is not a whole number of steps ends between boundaries, so the settle caps
+        // the wake.
         Some(settles_at.map_or(wake, |at| wake.min(at)))
     }
 }
 
-/// Which of the `n` steps of which pass a time `elapsed` past the start falls in, counted in exact
-/// nanoseconds, so the sample and the wake agree on every boundary however long the run. Step
-/// `idx` of a pass starts at the first nanosecond whose share of the pass reaches `idx / n`.
+/// Which of the `n` steps of which pass a time `elapsed` past the start falls in, in exact
+/// nanoseconds so the sample and the wake agree on every boundary. Step `idx` of a pass starts at
+/// the first nanosecond whose share of the pass reaches `idx / n`.
 #[derive(Clone, Copy, Debug)]
 struct Step {
     pass: u128,

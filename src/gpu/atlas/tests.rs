@@ -13,8 +13,7 @@ use crate::internals::seeded_rng::SeededRng;
 use glam::UVec2;
 use std::collections::BTreeMap;
 
-/// What the model knows of a live item: its handle, where the pool put it, its pins and the
-/// frame it was last drawn in.
+/// What the model knows of a live item: handle, position, pins and last drawn frame.
 #[derive(Clone, Copy, Debug)]
 struct Held {
     handle: AtlasHandle,
@@ -24,10 +23,10 @@ struct Held {
 }
 
 /// Over four thousand random steps on `R8` lists small enough to grow, evict, fill and decay, the
-/// pool agrees with a model after each: every live item sits where it was put or its last move
-/// took it, inside its page, apart from every other on that page; each page's live texels are its
-/// items'; the bytes are the open pages'; every evicted item was neither pinned nor drawn this
-/// frame or the last, and reads as stale; and no frame's moves land on a page they leave.
+/// pool agrees with a model after each: every live item sits where it was put or last moved,
+/// inside its page and apart from the others; each page's live texels are its items'; the bytes
+/// are the open pages'; every evicted item was neither pinned nor drawn this frame or the last
+/// and reads as stale; and no frame's moves land on a page they leave.
 #[test]
 fn the_pool_agrees_with_a_model_over_a_seeded_run() {
     let mut pool = AtlasPool::uniform(32, 64, 2 * 64 * 64);
@@ -140,12 +139,10 @@ fn the_pool_agrees_with_a_model_over_a_seeded_run() {
     assert!(refused > 0, "the run reaches the hard cap");
 }
 
-/// The model's key of `handle`.
 const fn key(handle: AtlasHandle) -> (u32, u32) {
     (handle.key.idx, handle.key.generation)
 }
 
-/// Every invariant the model holds the pool to after `step`.
 fn check(pool: &AtlasPool, model: &BTreeMap<(u32, u32), Held>, step: usize) {
     let list = pool.list(AtlasFormat::R8);
     let mut by_page: [Vec<Placement>; MAX_PAGES] = Default::default();
@@ -183,9 +180,9 @@ fn check(pool: &AtlasPool, model: &BTreeMap<(u32, u32), Held>, step: usize) {
     assert_eq!(list.bytes(), bytes, "step {step}");
 }
 
-/// A device's pool takes the starting constants by format: `R8` from 256 to 2048 pages under
-/// 8 MiB, `Rgba8` from 256 to 1024 under 8 MiB, `Rgba16F` from 256 to 1024 under 32 MiB; a device
-/// of 1024 holds the `R8` page edge to 1024.
+/// The starting constants by format: `R8` from 256 to 2048 pages under 8 MiB, `Rgba8` from 256 to
+/// 1024 under 8 MiB, `Rgba16F` from 256 to 1024 under 32 MiB; a device of 1024 holds the `R8` page
+/// edge to 1024.
 #[test]
 fn the_pool_takes_the_starting_constants() {
     let pool = AtlasPool::of_edge(16384);
@@ -207,9 +204,9 @@ fn the_pool_takes_the_starting_constants() {
     );
 }
 
-/// A full-window glass result takes a texture of its own on the ladder, 1936 × 1088 to
-/// 2048 × 1536, `2048 · 1536 · 8 = 25165824` bytes of `Rgba16F`; released at frame 3, it idles
-/// through frame `3 + EXPIRY_FRAMES - 1` and goes at the decay of `3 + EXPIRY_FRAMES`.
+/// A full-window glass result (1936 × 1088) takes a 2048 × 1536 texture of its own,
+/// `2048 · 1536 · 8 = 25165824` bytes of `Rgba16F`; released at frame 3, it idles through frame
+/// `3 + EXPIRY_FRAMES - 1` and goes at `3 + EXPIRY_FRAMES`.
 #[test]
 fn a_scratch_texture_idles_then_expires_with_the_frames() {
     let mut pool = AtlasPool::of_edge(16384);
@@ -238,14 +235,13 @@ fn a_scratch_texture_idles_then_expires_with_the_frames() {
     assert_eq!(pool.list(AtlasFormat::Rgba16F).bytes(), 0);
 }
 
-/// A burst of glyphs that opens a second mask page ages out within the bounds until the list is
-/// back on one page under its budget, and then ages nothing out. Under the starting constants 5000
-/// items of 32² at frame 1 fill the first page at the 2048 page edge, 4096 items, and open a second
-/// for the other 904: two pages, their items 5 000 KiB, under the 8 MiB budget, a pressure of 0
-/// and an age of 400, so the first go at frame 402, at most 32 a frame. Every eviction falls while two pages are open; once the drain
-/// closes the second, the one page of 4 MiB is under the budget and keeps what it holds through
-/// frame 1500. The ten a frame draws stay throughout, and no frame moves past a copy device's
-/// budget, 16 copies and 512² texels.
+/// A burst of glyphs that opens a second mask page ages out until the list is back on one page
+/// under its budget, then ages nothing out. Under the starting constants 5000 items of 32² at
+/// frame 1 fill the first page (2048 edge, 4096 items) and open a second for the other 904: items
+/// 5 000 KiB, under the 8 MiB budget, so pressure 0 and age 400; the first go at frame 402, at
+/// most 32 a frame. Every eviction falls while two pages are open; once the drain closes the
+/// second, the one page of 4 MiB is under the budget and keeps what it holds through frame 1500.
+/// The ten a frame draws stay throughout, and no frame moves past 16 copies and 512² texels.
 #[test]
 fn a_burst_past_one_page_decays_within_the_bounds() {
     let mut pool = AtlasPool::of_edge(16384);
@@ -301,12 +297,11 @@ fn a_burst_past_one_page_decays_within_the_bounds() {
     assert!(live > kept.len(), "idle items stay once on one page");
 }
 
-/// A purge, as the system warns of low memory, leaves exactly the items this frame drew and the
-/// pinned ones, drops the idle scratch, and drains with no budget. On pages of 32², 16² items fill
-/// the first and open a second: at frame 5, one drawn at 5 and one pinned stay of six, one drawn
-/// at 4, in the grace a decay keeps, among the rest that go. The second page, its last item gone,
-/// closes; the first keeps the two. An idle scratch texture goes; of two held, the one drawn at 5
-/// stays, and the other goes to its tenant's queue.
+/// A purge, as on a low-memory warning, leaves exactly the items this frame drew and the pinned
+/// ones, drops the idle scratch, and drains with no budget. On pages of 32², 16² items fill the
+/// first and open a second: at frame 5, one drawn at 5 and one pinned stay of six, one drawn at
+/// 4 (in the decay's grace) goes with the rest. The emptied second page closes. An idle scratch
+/// texture goes; of two held, the one drawn at 5 stays, and the other goes to its tenant's queue.
 #[test]
 fn a_purge_keeps_what_this_frame_drew_and_what_is_pinned() {
     let mut pool = AtlasPool::uniform(32, 32, 1 << 20);
@@ -361,9 +356,9 @@ fn a_purge_keeps_what_this_frame_drew_and_what_is_pinned() {
 /// A purge whose drain moved items goes on once they are committed, round after round, until the
 /// list is on one page at the smallest edge that packs what it keeps. Forty 32² items grow the
 /// first page from 32 to 128, fill it, fill a second 128² page and open a third; at frame 5 the
-/// first item of each of the first two is drawn, and the purge takes the other 38. The first round
-/// closes the emptied third page and drains the first into the second; the second round shrinks the
-/// second, its two items an eighth of it, into a 64² page in the first slot; the third finds
+/// first item of each of the first two is drawn, and the purge takes the other 38. Round one
+/// closes the emptied third page and drains the first into the second; round two shrinks the
+/// second, its two items an eighth of it, into a 64² page in the first slot; round three finds
 /// nothing to do.
 #[test]
 fn a_purge_goes_on_round_by_round_to_one_page() {
@@ -395,10 +390,10 @@ fn a_purge_goes_on_round_by_round_to_one_page() {
 }
 
 /// The frame's budget goes to the lists round robin, starting a list later each frame, so a
-/// draining mask list holds no other's moves. In the mask and the color lists 256 8² items fill a
-/// 128² page and 40 open a second; 128 of the first go, so each second page drains, 40 moves. Under
-/// a copy device's 16 moves a frame, frame 3 starts at the mask list, which takes all 16; frame 4
-/// at the color list; frame 5 at the half-float list, which drains nothing, then the mask list.
+/// draining mask list holds no other's moves. In the mask and color lists 256 8² items fill a
+/// 128² page and 40 open a second; 128 of the first go, so each second page drains, 40 moves.
+/// With 16 moves a frame, frame 3 starts at the mask list, which takes all 16; frame 4 at the
+/// color list; frame 5 at the half-float list, which drains nothing, then the mask list.
 #[test]
 fn the_move_budget_goes_round_the_lists() {
     let mut pool = AtlasPool::uniform(128, 128, 1 << 30);
@@ -425,8 +420,8 @@ fn the_move_budget_goes_round_the_lists() {
     assert_eq!(taken, [(16, 0), (0, 16), (16, 0)]);
 }
 
-/// A pool a build moved ahead stays there, its rows with it: frame 2, then a submit of frame 1,
-/// leaves both on 2; frame 3 moves both.
+/// A pool a build moved ahead stays there: frame 2, then a submit of frame 1, leaves both on 2;
+/// frame 3 moves both.
 #[test]
 fn a_pool_moved_ahead_stays_ahead() {
     let mut pool = AtlasPool::of_edge(16384);

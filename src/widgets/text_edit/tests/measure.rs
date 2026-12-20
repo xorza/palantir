@@ -57,7 +57,8 @@ fn empty_editor_width_is_stable_across_focus() {
 
 const LONG: &str = "the quick brown fox jumps over the lazy dog";
 
-/// A `container_w`-wide `Fixed` hstack holding a single-line editor sized `editor_w`, primed two frames.
+/// A `container_w`-wide `Fixed` hstack holding a single-line editor sized `editor_w`, primed two
+/// frames.
 fn sized_editor(h: &mut Harness, buf: &mut String, container_w: f32, editor_w: Sizing) -> NodeId {
     let mut node: Option<NodeId> = None;
     let mut record = |ui: &mut Ui| {
@@ -79,9 +80,9 @@ fn sized_editor(h: &mut Harness, buf: &mut String, container_w: f32, editor_w: S
     node.unwrap()
 }
 
-/// A `Fill`-width single-line editor shrinks below its text in a narrow container and fills a wide one: it
-/// clips and scrolls, so its text uses `TextWrap::Scroll` (zero min-content) and the Fill floor is its padding.
-/// A `Hug` editor still hugs its buffer, the natural-width baseline.
+/// A `Fill`-width single-line editor shrinks below its text in a narrow container and fills a
+/// wide one: its text uses `TextWrap::Scroll` (zero min-content), so the Fill floor is its
+/// padding. A `Hug` editor still hugs its buffer.
 #[test]
 fn fill_width_editor_shrinks_below_text_content() {
     const NARROW_W: f32 = 120.0;
@@ -186,8 +187,6 @@ fn every_text_form_measures_the_same_placeholder() {
     }
 }
 
-/// A field over `text`, `height` its height and `max_h` its largest, and the height it takes,
-/// inside the stock 5 + 5 padding.
 #[derive(Debug)]
 struct HeightCase {
     text: &'static str,

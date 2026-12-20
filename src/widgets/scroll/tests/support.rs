@@ -16,7 +16,6 @@ use glam::{UVec2, Vec2};
 
 pub(super) const SURFACE: UVec2 = UVec2::new(400, 600);
 
-/// A `w × h` block of scroll content.
 pub(super) fn fixed_block(ui: &mut Ui, id: WidgetId, w: f32, h: f32) {
     Block::new()
         .id(id)
@@ -43,7 +42,8 @@ pub(super) fn driven(ui: &mut Ui, viewport_h: f32, content_h: f32, pan: Vec2) {
         });
 }
 
-/// A zoomable viewport taking one [`Scroll::zoom_by`] per entry of `factors`; read back through [`read_state`].
+/// A zoomable viewport taking one [`Scroll::zoom_by`] per entry of `factors`; read with
+/// [`read_state`].
 pub(super) fn zoom_driven(ui: &mut Ui, factors: &[f32]) {
     let mut scroll = Scroll::both()
         .id(WidgetId::from_hash("scroll"))

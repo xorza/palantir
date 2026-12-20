@@ -13,11 +13,10 @@ use crate::host::winit::platform::{self, SystemWatch};
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::color_scheme::ColorScheme;
 
-/// How long the host waits at startup for the first read, before it opens a window in the
+/// How long the host waits at startup for the first read before it opens a window in the
 /// fallback and lets a later report correct it. A read measured 20 ms cold and 1 ms warm on a
-/// Linux desktop through the Settings portal
-/// (`.notes/research/2026-10-31-system-preferences.md`); five cold reads bound a portal that is
-/// still starting, so a launch waits no longer.
+/// Linux desktop through the Settings portal (`.notes/research/2026-10-31-system-preferences.md`);
+/// five cold reads bound a portal that is still starting.
 const FIRST_READ_TIMEOUT: Duration = Duration::from_millis(100);
 
 /// The settings a platform's desktop holds, every one palantir follows but the power-saver mode.
@@ -37,9 +36,9 @@ pub(crate) enum SystemReport {
     PowerSaver(Reduction),
 }
 
-/// The winit host's following of the system's settings, and of its memory pressure, which the same
-/// watch tells of: the platform's watch, which stops when this drops, and the settings as its last
-/// reports left them, which each report updates in its own part. Refused: the watch sending a whole
+/// The winit host's following of the system's settings and memory pressure, which the same watch
+/// tells of: the platform's watch, which stops when this drops, and the settings as its last
+/// reports left them, each report updating its own part. Refused: the watch sending a whole
 /// [`SystemPreferences`], as the two parts come apart, on macOS from two threads, and each would
 /// undo the other's last report.
 #[derive(Debug)]
@@ -57,8 +56,8 @@ struct Started<W> {
 
 impl SystemFollow {
     /// Follow the settings; `send` runs with each report, the first included, on the thread it
-    /// comes on, and `on_low_memory` at each warning of low memory. It waits at most
-    /// [`FIRST_READ_TIMEOUT`] for the desktop's first report. On the main thread, as AppKit asks.
+    /// comes on, and `on_low_memory` at each warning of low memory. Waits at most
+    /// [`FIRST_READ_TIMEOUT`] for the first report. On the main thread, as AppKit asks.
     pub(super) fn start(
         send: impl Fn(SystemReport) + Clone + Send + Sync + 'static,
         on_low_memory: impl Fn() + Send + Sync + 'static,
@@ -77,7 +76,6 @@ impl SystemFollow {
         }
     }
 
-    /// The settings the last report left.
     pub(super) const fn held(&self) -> SystemPreferences {
         self.held
     }
@@ -90,8 +88,7 @@ impl SystemFollow {
 }
 
 /// Start a watch through `follow`, whose desktop reports go to `send`, and wait at most `timeout`
-/// for the first. A watch that drops its closure without one, as with no session bus, ends the
-/// wait at once.
+/// for the first. A watch that drops its closure without one ends the wait at once.
 fn started<W>(
     timeout: Duration,
     send: impl Fn(SystemReport) + Send + Sync + 'static,
@@ -111,10 +108,10 @@ fn started<W>(
 }
 
 /// `held` with `report`'s part replaced and the other part kept. No scheme reports none, so
-/// `System` shows the dark fallback: a failed read gives none too, as for a Linux portal that fails
-/// while the host runs, which must not turn the app light. Cost: GNOME states no preference for its
-/// own Light setting, so GNOME's light users see dark until they pick Light. A double-click time of
-/// zero, or none, is the platform's fallback.
+/// `System` shows the dark fallback; a failed read gives none too, as for a Linux portal that
+/// fails while the host runs, which must not turn the app light. Cost: GNOME states no preference
+/// for its own Light setting, so its light users see dark until they pick Light. A double-click
+/// time of zero, or none, is the platform's fallback.
 fn folded(held: SystemPreferences, report: SystemReport) -> SystemPreferences {
     match report {
         SystemReport::Desktop(settings) => SystemPreferences {
@@ -157,9 +154,9 @@ mod tests {
         transparency: Reduction::Unreduced,
     };
 
-    /// Each report replaces its own part and keeps the other's: the desktop's settings, light and
-    /// less motion, leave the power-saver mode on, and the mode's report then leaves them as they
-    /// were. Less transparency alone is its own part of the reductions.
+    /// Each report replaces its own part and keeps the other's: the desktop's settings leave the
+    /// power-saver mode on, and the mode's report leaves them as they were. Less transparency
+    /// alone is its own part of the reductions.
     #[test]
     fn each_report_replaces_its_own_part() {
         let saving = SystemPreferences {
@@ -223,9 +220,9 @@ mod tests {
         }
     }
 
-    /// A start holds the first report, though more came since, and passes every one on. One whose
-    /// watch ends without a report holds the fallback with no wait, and one whose watch stays
-    /// silent holds it once the timeout passes.
+    /// A start holds the first report, though more came since, and passes every one on. A watch
+    /// that ends without a report holds the fallback with no wait; one that stays silent holds it
+    /// once the timeout passes.
     #[test]
     fn a_start_waits_for_the_first_report() {
         // Far over any stall of the machine, so an end before it is no timeout.

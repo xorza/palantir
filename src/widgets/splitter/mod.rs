@@ -34,12 +34,11 @@ use crate::window::cursor_icon::CursorIcon;
 /// recenters it, a ratio to `0.5` and a fixed pane to half the split. Visuals come from
 /// [`crate::SplitterTheme`] (slot `splitter`).
 ///
-/// One Grid owns the pane tracks and the visible `rule_thickness` seam; the wide
-/// grab target is a late-recorded overlay in the rule's cell, so layout places it
-/// at the content-constrained boundary without a second pass. [`Splitter::show`]
-/// records both panes through one `FnMut` body called with [`SplitHalf::First`]
-/// then [`SplitHalf::Second`], so a recursive pane tree can capture its response
-/// mutably once.
+/// One Grid owns the pane tracks and the visible `rule_thickness` seam; the wide grab target is a
+/// late-recorded overlay in the rule's cell, so layout places it at the content-constrained
+/// boundary without a second pass. [`Splitter::show`] records both panes through one `FnMut` body,
+/// called with [`SplitHalf::First`] then [`SplitHalf::Second`], so a recursive pane tree can
+/// capture its response mutably once.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Splitter<'a> {
@@ -129,10 +128,9 @@ impl<'a> Splitter<'a> {
     /// [`Slider`](crate::Slider), `changed` is set on every frame the size moves
     /// and `committed` on the frame a drag releases or a double-click reset lands.
     ///
-    /// **The binding trails the drawn divider by one frame while it moves**: layout
-    /// follows the pointer at once, but the size written back is the one the
-    /// panes were arranged at, which only layout knows, so a content floor is never
-    /// overridden.
+    /// **The binding trails the drawn divider by one frame while it moves**: layout follows the
+    /// pointer at once, but the size written back is the one the panes were arranged at, so a
+    /// content floor is never overridden.
     pub fn show(mut self, ui: &mut Ui, mut body: impl FnMut(&mut Ui, SplitHalf)) -> ValueResponse {
         self.widget
             .configure()
@@ -150,8 +148,8 @@ impl<'a> Splitter<'a> {
         let active_color = theme.rule_active;
 
         let divider_id = id.with("divider");
-        // The splitter's own `disabled` reaches its divider through the cascade only next
-        // frame; folded here, a splitter disabled mid-drag stops painting and steering at once.
+        // The cascade carries `disabled` to the divider a frame late; folded here, a splitter
+        // disabled mid-drag stops painting and steering at once.
         let mut divider = ui.response_for(divider_id);
         divider.merge_disabled(response.disabled);
         // A Tab stop taking the `CARET` keys as WAI-ARIA's window splitter does;
@@ -311,7 +309,6 @@ impl Configure for Splitter<'_> {
     }
 }
 
-/// The two panes and the axis they split along.
 #[derive(Clone, Copy, Debug)]
 struct Panes {
     first: WidgetId,
@@ -373,7 +370,6 @@ struct Seam {
 }
 
 impl Seam {
-    /// The space past the rule.
     fn span(self) -> f32 {
         self.extent - self.reserved
     }

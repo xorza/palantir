@@ -1,7 +1,6 @@
 //! One row's contribution to a pixel diff, and the scan that produces it.
 
-/// A row's `(max delta, differing count)`. Rows are independent, so the
-/// image's totals are a fold of these.
+/// A row's `(max delta, differing count)`; the image's totals are a fold of these.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct RowStats {
     pub(super) max_delta: u8,
@@ -9,7 +8,8 @@ pub(super) struct RowStats {
 }
 
 impl RowStats {
-    /// Scan one row: writes each diff pixel into `d_row` (red where any channel differs, dimmed actual where none) and returns the tallies.
+    /// Scans one row, writing each diff pixel into `d_row`: red where any channel differs, the
+    /// dimmed actual where none.
     pub(super) fn scan_row(a_row: &[u8], e_row: &[u8], d_row: &mut [u8]) -> Self {
         let mut stats = Self::default();
         for ((a, e), d) in a_row

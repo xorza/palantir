@@ -8,9 +8,13 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::scene::per_plane::PerPlane;
 use crate::scene::tree::Tree;
 
-/// Each plane's roots from last frame in paint order: the child list of a virtual parent the plane would be as a node.
+/// Each plane's roots from last frame in paint order: the child list of a virtual parent the plane
+/// would be as a node.
 ///
-/// A node's children are paint rows, so swapped children flip the row order and the walk damages their overlap. A root has no parent row and no hash includes its position, so two overlapping roots raised past each other with the same content and rects would read as unchanged. Matched by id, so adding or removing a root shifts no other; only the order of roots both frames hold is compared.
+/// A node's children are paint rows, so swapped children flip the row order and the walk damages
+/// their overlap. A root has no parent row and no hash includes its position, so two overlapping
+/// roots raised past each other with the same content and rects would read as unchanged. Matched
+/// by id, so adding or removing a root shifts no other.
 #[derive(Debug, Default)]
 pub(super) struct RootOrder {
     prev: PerPlane<Vec<WidgetId>>,

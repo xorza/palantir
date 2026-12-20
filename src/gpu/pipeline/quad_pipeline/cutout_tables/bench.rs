@@ -69,7 +69,6 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
             let mut timer = PassTimer::new(gpu);
             let mut belt = UploadStaging::new(&gpu.gpu.device, 1 << 16);
             let handles = gpu.handles();
-            // The pool's page, made once: the bake alone is timed.
             timer.time(gpu, |encoder| {
                 let mut ctx = GpuCtx::new(&handles, &mut belt, encoder, 0);
                 textures.commit(&mut ctx, &mut pool);

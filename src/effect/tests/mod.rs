@@ -1,5 +1,5 @@
-//! The effects' tests and the fixtures they share: [`loading`] holds what a load checks and what a
-//! name resolves to, [`painting`] what an effect paints on a device.
+//! The effects' tests and shared fixtures: [`loading`] covers what a load checks and what a name
+//! resolves to, [`painting`] what an effect paints on a device.
 
 use crate::shape::effect_paint::EffectPaint;
 use std::error;
@@ -62,7 +62,6 @@ use crate::ui::ui_preferences::UiPreferences;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 
-/// The contract an effect of `kind` over `params` with `image_slots` images is checked against.
 const fn spec(kind: KindId, params: ParamsLayout, image_slots: u8) -> ContractSpec {
     ContractSpec {
         kind,
@@ -71,7 +70,7 @@ const fn spec(kind: KindId, params: ParamsLayout, image_slots: u8) -> ContractSp
     }
 }
 
-/// The id of the app's load `n`, from 0, past the stock effects every registry holds first.
+/// The id of the app's load `n`, from 0, past the stock effects.
 fn app(n: u32) -> EffectId {
     let count = stock::effects().press.len() + 2;
     EffectId(u32::try_from(count).unwrap() + n)
@@ -95,7 +94,6 @@ const RING_PARAMS: &str = "
 struct Params { tint: vec4<f32>, radius: f32, width: f32, edge: f32, speed: f32 }
 ";
 
-/// A ring's WGSL with `params` as its parameter struct and `entry` as its function.
 fn ring_wgsl(params: &str, entry: &str) -> String {
     format!("{params}\n{entry}")
 }
@@ -114,7 +112,7 @@ fn load(wgsl: &str) -> Result<(), EffectError> {
     EffectRegistry::default().load(RING, &ring(wgsl.to_owned()))
 }
 
-/// A blend picker's parameters: a premultiplied linear color, and which blend `effect` returns.
+/// A blend picker's parameters: a premultiplied linear color and the blend `effect` returns.
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable, palantir_derive::EffectParams)]
 #[repr(C)]
 struct Blend {
@@ -151,7 +149,7 @@ struct Shift {
 
 const SHIFT: EffectName<Shift, BackdropEffect> = EffectName::named("shift").expect("the name fits");
 
-/// [`SHIFT`]'s source, which reads 8 px past its shape, as its `dx` reaches.
+/// [`SHIFT`]'s source, which reads 8 px past its shape.
 fn reaching_shift() -> EffectSource<Shift, BackdropEffect> {
     EffectSource::new(SHIFT_WGSL).reach(|_| BackdropReach::Px(8.0))
 }

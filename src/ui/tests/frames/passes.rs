@@ -53,7 +53,8 @@ fn a_relayout_ask_counts_in_its_own_pass() {
     }
 }
 
-/// Cascade runs in `post_record`, not `finalize_frame`, so a `request_relayout` re-record can read pass A's rect via `response_for(id).rect` (`Menu::show` clamps its anchor with it).
+/// Cascade runs in `post_record`, not `finalize_frame`, so a `request_relayout` re-record can read
+/// pass A's rect via `response_for(id).rect` (`Menu::show` clamps its anchor with it).
 #[test]
 fn cascade_visible_to_relayout_pass() {
     let pass = Cell::new(0u32);
@@ -98,7 +99,8 @@ fn cascade_visible_to_relayout_pass() {
     assert_eq!(b.size.h, 40.0);
 }
 
-/// `WindowFrames::frame` re-records when the frame had routed input that could drive a state mutation, else runs the closure once.
+/// `WindowFrames::frame` re-records when the frame had routed input that could drive a state
+/// mutation, else runs the closure once.
 #[test]
 fn frame_pass_count_matches_action_trigger() {
     use crate::primitives::input::input_event::InputEvent;
@@ -233,7 +235,6 @@ fn action_effect_runs_once_across_record_replay() {
     );
 }
 
-/// Records one button, and notes what each pass read of its click.
 #[derive(Debug, Default)]
 struct ClickProbe {
     reads: Vec<(RecordPass, bool)>,
@@ -338,7 +339,8 @@ fn a_relayout_in_the_last_pass_takes_the_next_frame_and_a_loop_is_an_error() {
     assert!(h.step(asking).repaint_requested, "the count starts again");
 }
 
-/// A relayout request forces a second record pass; `frame_value` returns pass A's value, which observes one-frame edges.
+/// A relayout request forces a second record pass; `frame_value` returns pass A's value, which
+/// observes one-frame edges.
 #[test]
 fn frame_value_records_both_relayout_passes_and_returns_the_first() {
     let mut h = Harness::mono(SURFACE);

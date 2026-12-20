@@ -61,11 +61,11 @@ impl<T> TabGroup<T> {
         self.tabs.remove(idx);
     }
 
-    /// [`Self::remove_tab`]'s rule over a whole filter: drops every tab `keep` rejects, and keeps showing
-    /// the one that was showing.
+    /// [`Self::remove_tab`]'s rule over a whole filter: drops every tab `keep` rejects, and keeps
+    /// showing the one that was showing.
     ///
-    /// Counted rather than searched (the active tab moves down one slot per rejected tab ahead of it), so
-    /// no tab comparison is needed and one pass covers any number of removals.
+    /// Counted rather than searched (the active tab moves down one slot per rejected tab ahead of
+    /// it), so no tab comparison is needed and one pass covers any number of removals.
     pub(super) fn retain(&mut self, mut keep: impl FnMut(&T) -> bool) {
         let mut idx = 0;
         let mut active = self.active;

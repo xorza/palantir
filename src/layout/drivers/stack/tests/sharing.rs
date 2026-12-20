@@ -12,7 +12,6 @@ use crate::widget_core::widget::Widget;
 
 const SURFACE: Size = Size::new(800.0, 600.0);
 
-/// One cell of a Hug column and a Hug row.
 const ONE_HUG_CELL: GridTracks<'static> = GridTracks {
     rows: &[Track::HUG],
     cols: &[Track::HUG],
@@ -38,7 +37,6 @@ fn scroll_rows(rec: &mut NodeRecorder<'_>, name: &str, pan: Sizing, rows: u32) {
     });
 }
 
-/// A fixed 200 × 100 vstack around `body`.
 fn bounded(rec: &mut NodeRecorder<'_>, body: impl FnOnce(&mut NodeRecorder<'_>)) {
     let column = Widget::vstack().size((Sizing::fixed(200.0), Sizing::fixed(100.0)));
     rec.node("bounded", column, body);

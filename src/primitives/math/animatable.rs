@@ -1,8 +1,7 @@
-//! Vocabulary for "things that can animate." An `Animatable` type blends through its
-//! [`Lerp`] and adds spring displacement arithmetic, and a squared distance in its
-//! own settle tolerance; value-dependent snap-only fields normalize first.
-//! Built-in impls cover `f32`, `Vec2`, arrays and `RgbaF32`; domain types opt in via
-//! `#[derive(Lerp, Animatable)]` (`palantir-derive`, type-erased `AnimationMap`).
+//! Vocabulary for things that can animate. An `Animatable` blends through its [`Lerp`] and adds
+//! spring displacement arithmetic and a squared distance in its own settle tolerance. Built-in
+//! impls cover `f32`, `Vec2`, arrays and `RgbaF32`; domain types opt in via
+//! `#[derive(Lerp, Animatable)]` (`palantir-derive`).
 
 use crate::primitives::math::domain::EPS;
 
@@ -22,16 +21,12 @@ use glam::Vec2;
 /// painted value is `from_motion(target.to_motion().add(&offset))`. Motion space is the value
 /// itself unless a type blends in another one, as `RgbaF32` does in premultiplied Oklab.
 ///
-/// `PartialEq` lets `tick` skip the sub + magnitude pair when the target is
-/// unchanged.
+/// `PartialEq` lets `tick` skip the sub + magnitude pair when the target is unchanged.
 ///
-/// `Clone`, not `Copy`: heavy types (`Chrome`, `Brush`, `Border`) ride the
-/// recording chain once per chromed widget per frame, where auto-`Copy` was
-/// measurably costly. A `Copy` supertrait would bring that back, so copies
-/// spell `.clone()`; small `Copy` types still cost nothing. Sizes are pinned
-/// by `hot_struct_sizes_are_pinned`. Every operand is borrowed, as Bevy's
-/// `Animatable::interpolate` and Flutter's static `lerp` read theirs, so reading a heavy value
-/// clones nothing.
+/// `Clone`, not `Copy`: heavy types (`Chrome`, `Brush`, `Border`) ride the recording chain once
+/// per chromed widget per frame, where auto-`Copy` was measurably costly. Sizes are pinned by
+/// `hot_struct_sizes_are_pinned`. Every operand is borrowed, as Bevy's `Animatable::interpolate`
+/// and Flutter's static `lerp` read theirs, so reading a heavy value clones nothing.
 pub trait Animatable: Lerp + Clone + PartialEq + 'static {
     #[must_use]
     /// Difference `self - other`.
@@ -45,18 +40,17 @@ pub trait Animatable: Lerp + Clone + PartialEq + 'static {
     /// Squared Euclidean length in the type's own unit (`self * self` for
     /// scalars, `dot(self, self)` for vectors, summed components for derives).
     fn magnitude_squared(&self) -> f32;
-    /// Squared length in units of this type's settle tolerance: under `1.0` a
-    /// displacement is too small to see and motion may end on its target.
+    /// Squared length in units of this type's settle tolerance: under `1.0` a displacement is too
+    /// small to see and motion may end on its target.
     ///
-    /// **Unit-free by default:** an `f32` may be pixels or a 0..1 fraction, so the
-    /// default divides [`Self::magnitude_squared`] by `EPS²` (`EPS = 1e-4`). A type
-    /// that knows its unit says so: `RgbaF32` settles at `2^-14` in motion space, under
-    /// the shortest step one 8-bit sRGB code makes there, and a length in logical pixels at
-    /// 1/1024 px, under the shift one step of 8-bit coverage shows at a device scale of 4.
+    /// Unit-free by default: an `f32` may be pixels or a 0..1 fraction, so the default divides
+    /// [`Self::magnitude_squared`] by `EPS²` (`EPS = 1e-4`). `RgbaF32` settles at `2^-14` in
+    /// motion space, under the shortest step one 8-bit sRGB code makes there, and a length in
+    /// logical pixels at 1/1024 px, under the shift one step of 8-bit coverage shows at a device
+    /// scale of 4.
     ///
-    /// The derive sums its fields' own distances, so pixel and color fields keep
-    /// their own tolerances. A derive with one unit of its own uses
-    /// `#[animate(settle_eps = ...)]`.
+    /// The derive sums its fields' own distances; `#[animate(settle_eps = ...)]` sets a derive's
+    /// own unit.
     #[inline]
     fn settle_distance_squared(&self) -> f32 {
         self.magnitude_squared() / (EPS * EPS)
@@ -83,12 +77,11 @@ pub trait Animatable: Lerp + Clone + PartialEq + 'static {
 
     /// Normalize fields that cannot participate in spring arithmetic.
     ///
-    /// Runs when a spring takes a new target or a row becomes a spring. Between
-    /// those the value is `from_motion(target.to_motion().add(&offset))`, so an
-    /// [`Self::add`] that keeps `self` for such a field keeps it compatible.
-    /// Compound derives forward this fieldwise; implementations may install the
-    /// target and clear only their matching velocity. `self` is a value and
-    /// `velocity` is in motion space.
+    /// Runs when a spring takes a new target or a row becomes a spring. Between those the value
+    /// is `from_motion(target.to_motion().add(&offset))`, so an [`Self::add`] that keeps `self`
+    /// for such a field keeps it compatible. Compound derives forward this fieldwise;
+    /// implementations may install the target and clear only their matching velocity. `self` is
+    /// a value and `velocity` is in motion space.
     #[inline]
     fn normalize_for_spring(&mut self, _target: &Self, _velocity: &mut Self) {}
 }
@@ -219,8 +212,7 @@ impl<T: Animatable, const N: usize> Animatable for [T; N] {
 //
 // No `Option<T>` blanket: what an absent value blends through is each type's own answer. A
 // chrome that is absent paints as `Chrome::NONE`, so `Option<Chrome>` blends through it; an
-// absent text override is the ambient style, which only the theme holds. Elsewhere "absent or
-// value" is a sentinel (`Border::NONE`) that the paint-time `is_noop` filter drops.
+// absent text override is the ambient style, which only the theme holds.
 
 #[cfg(test)]
 mod tests {

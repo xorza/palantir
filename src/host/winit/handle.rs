@@ -1,4 +1,5 @@
-//! [`HostHandle`]: the cross-thread channel into a running [`WinitHost`](super::WinitHost), which sends it [`UserEvent`]s.
+//! [`HostHandle`]: the cross-thread channel into a running [`WinitHost`](super::WinitHost), which
+//! sends it [`UserEvent`]s.
 
 use std::fmt;
 use std::sync::Arc;
@@ -15,9 +16,8 @@ use crate::host::winit::user_event::UserEvent;
 use crate::host::winit::wake_latch::WakeLatch;
 use crate::window::window_token::WindowToken;
 
-/// Thread-safe, cheaply `Clone` handle to a running
-/// [`WinitHost<T>`](super::WinitHost); obtain one via
-/// [`WinitHost::handle`](super::WinitHost::handle) before `run`.
+/// Thread-safe, cheaply `Clone` handle to a running [`WinitHost<T>`](super::WinitHost); obtain
+/// one via [`WinitHost::handle`](super::WinitHost::handle) before `run`.
 pub struct HostHandle<T: 'static> {
     pub(super) sender: EventSender<T>,
     pub(super) frame_log: Arc<FrameLog>,
@@ -63,9 +63,8 @@ impl<T: 'static> fmt::Debug for HostHandle<T> {
 }
 
 impl<T: 'static> HostHandle<T> {
-    /// Requests one frame of `window`, behind the window's [`Waker`](crate::Waker), the one
-    /// cross-thread wake an app holds, unless `latch` holds one in flight. Lock-free; dropped
-    /// silently if the loop or window is gone.
+    /// Requests one frame of `window`, behind the window's [`Waker`](crate::Waker), unless
+    /// `latch` holds one in flight. Lock-free; dropped silently if the loop or window is gone.
     pub(crate) fn request_repaint(&self, window: WindowToken, latch: &WakeLatch) {
         if latch.raise() {
             self.send(UserEvent::Repaint(window, latch.clone())).ok();
@@ -75,18 +74,16 @@ impl<T: 'static> HostHandle<T> {
     /// Delivers `event` to `window` before its next frame, as the window's OS input is, stamped
     /// with the window's input clock, then runs a frame; the summary's
     /// [`sent_events`](crate::host::winit::frame_summary::FrameSummary::sent_events) counts the
-    /// event. Events reach the window in the order they are sent. Dropped silently unless the
-    /// window is open. Crate-private, so a [`Remote`], which counts what it sends, is the one
-    /// sender: input from another made its settle end early.
+    /// event. Events reach the window in send order. Dropped silently unless the window is open.
+    /// Crate-private, so a [`Remote`], which counts what it sends, is the one sender.
     pub(crate) fn send_input(&self, window: WindowToken, event: OwnedInputEvent) {
         self.send(UserEvent::Input(window, event)).ok();
     }
 
     /// The last frame `window` ran,
     /// [`FrameSummary::AT_OPEN`](crate::host::winit::frame_summary::FrameSummary::AT_OPEN) until it
-    /// runs one, with the opening that ran it, or `None` when it is not open: before it opens,
-    /// after it closes, and once the loop ends. A window skips its frames while hidden, so its
-    /// summary holds still.
+    /// runs one, with the opening that ran it; `None` when it is not open. A window skips its
+    /// frames while hidden, so its summary holds still.
     pub(crate) fn last_frame(&self, window: WindowToken) -> Option<LoggedFrame> {
         self.frame_log.get(window)
     }
@@ -103,14 +100,13 @@ impl<T: 'static> HostHandle<T> {
         self.frame_log.is_hidden(window)
     }
 
-    /// Schedules `f` on the main thread with `&mut` the app before the next
-    /// frame, and repaints every window after it, so what `f` changed shows.
+    /// Schedules `f` on the main thread with `&mut` the app before the next frame, and repaints
+    /// every window after it.
     ///
     /// # Errors
     ///
-    /// [`HostHandleError`] when the event loop has exited; `f` is dropped
-    /// unrun. This is the only method that reports delivery, as the only one
-    /// whose loss discards a state mutation.
+    /// [`HostHandleError`] when the event loop has exited; `f` is dropped unrun. This is the only
+    /// method that reports delivery, as the only one whose loss discards a state mutation.
     pub fn run_on_main(
         &self,
         f: impl FnOnce(&mut T) + Send + 'static,

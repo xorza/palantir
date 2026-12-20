@@ -1,6 +1,6 @@
 //! [`EffectPipeline`]: the frame's effect instances and parameter words, and the draw of each run
-//! of one effect and form through that pair's pipeline. The pipelines live in the
-//! [`WgpuEffectStore`], which builds them where a use wants them.
+//! of one effect and form through its pipeline. The pipelines live in the [`WgpuEffectStore`],
+//! which builds them on use.
 
 pub(crate) mod backdrop_groups;
 pub(crate) mod wgpu_effect_store;
@@ -34,17 +34,15 @@ use crate::renderer::render_buffer::effect_draw_row::{EffectInstance, EffectKey}
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::render_buffer::template_cover::TemplateCover;
 
-/// The layouts every effect's pipeline builds over: the frame group, which holds the gradient rows
-/// a material's box reads, the images at [`IMAGES_GROUP`]
-/// for an effect that binds any, a backdrop effect's backdrop results at [`BACKDROPS_GROUP`], the
-/// parameter words at [`WORDS_GROUP`], and the immediates every pipeline declares.
+/// The layouts every effect's pipeline builds over: the frame group (with the gradient rows a
+/// material's box reads), the images at [`IMAGES_GROUP`], a backdrop effect's results at
+/// [`BACKDROPS_GROUP`], the parameter words at [`WORDS_GROUP`], and the immediates.
 #[derive(Debug)]
 pub(crate) struct EffectDevice {
-    /// The parameter words' group layout.
     pub(crate) group: wgpu::BindGroupLayout,
-    /// A color effect's, at each count of image slots from 0.
+    /// A color effect's layout, at each count of image slots from 0.
     color: [wgpu::PipelineLayout; MAX_IMAGE_SLOTS as usize + 1],
-    /// A backdrop effect's, at each count of image slots from 0.
+    /// A backdrop effect's layout, at each count of image slots from 0.
     backdrop: [wgpu::PipelineLayout; MAX_IMAGE_SLOTS as usize + 1],
 }
 
@@ -89,7 +87,6 @@ impl EffectDevice {
         }
     }
 
-    /// The pipeline layout of an effect of `module`'s kind and image slots.
     fn pipeline(&self, module: &EffectModule) -> &wgpu::PipelineLayout {
         let layouts = match module.kind {
             KindId::Color => &self.color,
@@ -100,8 +97,8 @@ impl EffectDevice {
 }
 
 /// `src·One + dst·Src1` on every channel: the effect's `color` plus what is under it weighted by
-/// its `under`, which gives over, add, multiply and screen through one pipeline, with the coverage
-/// applied exactly, as the blend is linear in it. Refused: a pipeline per blend mode (Godot's
+/// its `under`, giving over, add, multiply and screen through one pipeline, with the coverage
+/// applied exactly as the blend is linear in it. Refused: a pipeline per blend mode (Godot's
 /// render modes); source-over alone, which sends multiply and screen through a copy, as wgpu 30
 /// has no framebuffer fetch (wgpu#10148).
 const BLEND: wgpu::BlendState = wgpu::BlendState {
@@ -117,8 +114,6 @@ const BLEND: wgpu::BlendState = wgpu::BlendState {
     },
 };
 
-/// The effect's header, then its clock `(time, opacity, scale)`, its parameters' first word, its
-/// backdrop's row, its flags, a material's border width and a halo's reach.
 const INSTANCE_ATTRS: [wgpu::VertexAttribute; 12] = {
     let h = shape_template::HEADER_ATTRS;
     let at = shape_template::HEADER_LOCATIONS;
@@ -179,8 +174,8 @@ const INSTANCE_LAYOUT: wgpu::VertexBufferLayout<'static> = pipeline_recipe::vert
 );
 
 /// What one of an effect's pipelines is built for: the effect and form `key` names, from `module`
-/// through `shader`, its compiled text, against `format`, the halves of its [`ClipVariant`]
-/// `halves` names.
+/// through its compiled `shader`, against `format`, the halves of its [`ClipVariant`] `halves`
+/// names.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct EffectTarget<'a> {
     pub(crate) module: &'a EffectModule,
@@ -191,8 +186,7 @@ pub(crate) struct EffectTarget<'a> {
 }
 
 impl EffectDevice {
-    /// `module`'s text compiled, which every form, format and half of effect `effect` builds from:
-    /// one parse and validation an effect, as the forms differ only in override constants.
+    /// `module`'s text compiled once per effect, as the forms differ only in override constants.
     pub(crate) fn shader(gpu: &Gpu, effect: EffectId, module: &EffectModule) -> wgpu::ShaderModule {
         gpu.device
             .create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -201,10 +195,9 @@ impl EffectDevice {
             })
     }
 
-    /// Build the halves of `variant` that `target` names and it lacks, from its shader module,
-    /// over the layout of its kind and image slots: its one stage pinned to its form, which for a
-    /// backdrop effect also draws a material's box and dithers that result before an 8-bit sRGB
-    /// target stores it.
+    /// Builds the halves of `variant` that `target` names and it lacks, its one stage pinned to
+    /// its form. A backdrop effect also draws a material's box and dithers the result before an
+    /// 8-bit sRGB target stores it.
     ///
     /// # Panics
     ///
@@ -267,25 +260,21 @@ impl EffectDevice {
     }
 }
 
-/// One frame's effects: their instances, their parameter words, the group the words bind
-/// through, and each draw's images; their pipelines are the store's, which a frame reaches
-/// through `PassPipelines`.
+/// One frame's effects: instances, parameter words, the group the words bind through, and each
+/// draw's images. The pipelines are the store's, reached through `PassPipelines`.
 #[derive(Debug)]
 pub(crate) struct EffectPipeline {
     instances: DynamicBuffer<EffectInstance>,
     words: DynamicBuffer<u32>,
-    /// Each draw's images this frame, at its index; scratch kept across frames.
+    /// Each draw's images this frame, at its index; scratch.
     images: Vec<EffectImages>,
-    /// Bound over `words`; made again when the buffer grows or shrinks.
     group: Option<wgpu::BindGroup>,
-    /// The `words` capacity `group` binds.
     bound: usize,
 }
 
-/// One batch of effect draws: the frame's per-draw key and instance columns, this batch's slice of
-/// them, each effect's kind at its id, the groups the draws bind their images through, and the
-/// groups a backdrop effect reads its backdrop's result through, `None` before the first frame
-/// with a backdrop.
+/// One batch of effect draws: the frame's per-draw key and instance columns, this batch's slice,
+/// each effect's kind at its id, and the groups for the images and for a backdrop's result
+/// (`None` before the first frame with a backdrop).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct EffectBatch<'f, 'a> {
     pub(crate) keys: &'f [EffectKey],
@@ -294,12 +283,9 @@ pub(crate) struct EffectBatch<'f, 'a> {
     pub(crate) items: Span,
     pub(crate) groups: &'f EffectImageGroups,
     pub(crate) backdrops: Option<BackdropGroups<'f>>,
-    /// The template's indices, which every family that draws closed shapes shares.
     pub(crate) indices: &'a TemplateIndices,
 }
 
-/// What one frame uploads: each draw's instance and the span of its images in `textures`, the
-/// record store's image column, and the parameter words.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct EffectUpload<'a> {
     pub(crate) instances: &'a [EffectInstance],
@@ -319,8 +305,7 @@ impl EffectPipeline {
         }
     }
 
-    /// Upload the frame's instances and words, and note each draw's images with the image store,
-    /// which makes the group of a set first drawn.
+    /// Uploads the frame's instances and words and notes each draw's images with the image store.
     pub(crate) fn upload(
         &mut self,
         ctx: &mut GpuCtx<'_>,
@@ -336,7 +321,7 @@ impl EffectPipeline {
                 .iter()
                 .map(|span| EffectImages::new(&upload.textures[span.range()])),
         );
-        // Neighbors share a set as a run of draws does, so each run notes its set once.
+        // Neighbors share a set, so each run notes it once.
         stores.images.ensure_effect_groups(
             self.images
                 .chunk_by(|a, b| a == b)
@@ -361,9 +346,9 @@ impl EffectPipeline {
         }
     }
 
-    /// Draw one batch, one `draw` per run of instances of one key over one set of images, each
-    /// through its key's pipeline with its form's vertices, a halo's rim alone. A run whose image
-    /// is not on the device is skipped, as an image draw is.
+    /// Draws one batch, one `draw` per run of one key over one set of images, through its key's
+    /// pipeline with its form's vertices (a halo's rim alone). A run whose image is not on the
+    /// device is skipped, as an image draw is.
     pub(crate) fn draw_batch<'a>(
         &'a self,
         rec: &mut PassRecorder<'a>,
@@ -383,8 +368,8 @@ impl EffectPipeline {
             .as_ref()
             .expect("a frame uploads before it draws");
         rec.vertex(0, &self.instances.buffer);
-        // A backdrop's composite reads the texture its result lies in through a group over it
-        // alone, so a draw splits where that texture changes.
+        // A composite reads its result's texture through a group over it alone, so a draw splits
+        // where that changes.
         let key = |i: u32| {
             let key = keys[i as usize];
             let read = (kinds[key.effect.idx()] == KindId::Backdrop)
@@ -418,7 +403,6 @@ impl EffectPipeline {
     }
 }
 
-/// The two stores an effect upload reads: the effects' pipelines and the images' textures.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct EffectStores<'a> {
     pub(crate) effects: &'a WgpuEffectStore,
@@ -443,8 +427,7 @@ mod tests {
     use crate::renderer::render_buffer::template_cover::TemplateCover;
 
     /// A color and a backdrop effect each build the halves of a box and of a triangle a target
-    /// names, the clipless half first and the clipped one after it; a rect's one quad is refused.
-    /// A color effect builds a box's halo; a backdrop effect's halo is refused.
+    /// names, clipless first; a rect's one quad is refused. A backdrop effect's halo is refused.
     #[test]
     fn an_effect_builds_the_half_its_target_names() {
         let gpu = headless_test_gpu();

@@ -1,12 +1,12 @@
-//! Cross-frame widget state: dense `Vec<Option<T>>` stores indexed by `WidgetId` in a [`TypedStores`], one boxed store per distinct `T`. Allocation-free after warmup; no `Any` downcast on the hot path.
+//! Cross-frame widget state: dense `Vec<Option<T>>` stores indexed by `WidgetId` in a
+//! [`TypedStores`], one boxed store per distinct `T`. Allocation-free after warmup; no `Any`
+//! downcast on the hot path.
 //!
-//! A row is lent out by [`StateMap::lend`] and returned by [`StateMap::put`], so a lend leaves no value behind: no `T::default()` is built per lend, as one whose default allocates would per frame.
+//! A row is lent out by [`StateMap::lend`] and returned by [`StateMap::put`], so no `T::default()`
+//! is built per lend. A row is keyed by `(WidgetId, T)`: one id holds one row of each `T`.
 //!
-//! A row is keyed by `(WidgetId, T)`: one id holds one row of each `T`, each in its own store, as an `EditableLabel` keeps its own row beside the `TextEditState` of the editor it records under the same id.
-//!
-//! When a widget stops being recorded, `WindowFrames::finalize_frame` reaches `sweep_removed`
-//! through `Memory::sweep` once per frame; each store `swap_remove`s the row and patches the
-//! swapped neighbor via the `owners` vec in O(1).
+//! When a widget stops being recorded, `Memory::sweep` reaches `sweep_removed` once per frame;
+//! each store `swap_remove`s the row and patches the swapped neighbor via `owners` in O(1).
 
 use crate::common::typed_stores::{Drained, TypedStore, TypedStores};
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap, WidgetIdSet};
@@ -22,7 +22,7 @@ pub(crate) struct StateMap {
 
 impl StateMap {
     /// Lend `id`'s value out, leaving its row empty until [`Self::put`]; `None` for a new row,
-    /// which the lend makes, so a first lend refuses a second as a later one does.
+    /// which the lend makes.
     ///
     /// # Panics
     ///
@@ -32,12 +32,11 @@ impl StateMap {
         self.stores.get_or_default::<Store<T>>().lend(id)
     }
 
-    /// Store `value` as `id`'s, in its row or a new one.
     pub(super) fn put<T: 'static>(&mut self, id: WidgetId, value: T) {
         self.stores.get_or_default::<Store<T>>().put(id, value);
     }
 
-    /// Store `value` as `id`'s, in place of the value its row holds or in a new row.
+    /// Store `value` as `id`'s, in its row or a new one.
     ///
     /// # Panics
     ///
@@ -47,7 +46,7 @@ impl StateMap {
         self.stores.get_or_default::<Store<T>>().set(id, value);
     }
 
-    /// Drop `id`'s row of `T`, if it has one, returning its value.
+    /// Drop `id`'s row of `T`, returning its value if it had one.
     ///
     /// # Panics
     ///
@@ -65,7 +64,6 @@ impl StateMap {
         self.stores.get::<Store<T>>()?.try_get(id)
     }
 
-    /// Drop the rows of the widgets in `removed`, one probe each.
     pub(super) fn sweep_removed(&mut self, removed: &WidgetIdSet) {
         self.stores.sweep(removed, Drained::Keep);
     }
@@ -90,7 +88,7 @@ impl<T> Default for Store<T> {
 }
 
 impl<T> Store<T> {
-    /// The row `id` occupies, if any. The map column is `u32` to stay narrow; readers index with `usize`.
+    /// The row `id` occupies, if any. The map column is `u32` to stay narrow.
     fn idx_of(&self, id: WidgetId) -> Option<usize> {
         self.map.get(&id).map(|&idx| idx as usize)
     }
@@ -136,8 +134,7 @@ impl<T> Store<T> {
         Some(value)
     }
 
-    /// Drop `id`'s row, if it has one: `swap_remove` it, then patch the swapped neighbor's index
-    /// off `owners`.
+    /// Drop `id`'s row, if it has one: `swap_remove` it, then patch the swapped neighbor's index.
     fn drop_row(&mut self, id: WidgetId) {
         let Some(idx) = self.map.remove(&id) else {
             return;
@@ -162,8 +159,8 @@ impl<T> Store<T> {
 }
 
 impl<T: 'static> TypedStore<WidgetIdSet> for Store<T> {
-    /// Drop the row of each removed widget. A row lent out is dropped as it is: a sweep runs at
-    /// the end of a frame, when no body holds one.
+    /// Drop the row of each removed widget; a lent row is dropped as it is, as a sweep runs when
+    /// no body holds one.
     fn sweep(&mut self, removed: &WidgetIdSet) {
         #[expect(
             clippy::iter_over_hash_type,
@@ -174,7 +171,8 @@ impl<T: 'static> TypedStore<WidgetIdSet> for Store<T> {
         }
     }
 
-    /// Read only by the drop-drained sweep, which state doesn't use; an empty per-`T` store costs one hashmap slot and is reused.
+    /// Read only by the drop-drained sweep, which state doesn't use; an empty per-`T` store costs
+    /// one hashmap slot.
     fn is_empty(&self) -> bool {
         self.data.is_empty()
     }

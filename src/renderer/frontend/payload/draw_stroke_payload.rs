@@ -12,9 +12,9 @@ use crate::shape::geometry::curve_basis::CurveBasis;
 use crate::shape::geometry::stroke_geometry::PolylineColorSpan;
 use glam::Vec2;
 
-/// A stroke along `path`, owner-local; `width` is logical px. The composer turns the path by
-/// the draw's turn, culls it by its turned bounds grown by the stroke, cap, joins and AA, adds `origin` and
-/// the push-transform stack, scales to physical px and pushes `CurveInstance`s onto
+/// A stroke along `path`, owner-local; `width` is logical px. The composer turns the path by the
+/// draw's turn, culls it by its turned bounds grown by the stroke, cap, joins and AA, adds
+/// `origin` and the push-transform stack, scales to physical px and pushes `CurveInstance`s onto
 /// `RenderBuffer.curves`. Refused: a payload for each kind of path, as the three draw on one
 /// pipeline with one paint.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -63,10 +63,10 @@ impl PaintPayload for DrawStrokePayload {
         }
     }
 
-    /// Paints nothing for a non-positive stroke width, a degenerate arc radius, a polyline of
-    /// fewer than two points, or a transparent stroke color. An all-transparent ramp is caught
-    /// earlier by `CurveShape`'s no-op test, and all-transparent polyline colors by the polyline's
-    /// lowering; the polyline's colors are not read here, an O(n) span read.
+    /// Paints nothing for a non-positive stroke width, a degenerate arc radius, a polyline of fewer
+    /// than two points, or a transparent stroke color. An all-transparent ramp is caught earlier by
+    /// `CurveShape`'s no-op test, and all-transparent polyline colors by the polyline's lowering;
+    /// the polyline's colors are not read here, an O(n) span read.
     #[inline]
     fn is_noop(&self) -> bool {
         let degenerate = match self.path {
@@ -105,8 +105,8 @@ pub(crate) mod internals {
     use glam::Vec2;
 
     impl DrawStrokePayload {
-        /// A degenerate cubic at the origin, of no width and no color, still: the base of a test's
-        /// or a bench's literal, which sets what it draws.
+        /// A degenerate cubic at the origin, of no width and no color: the base of a test's or a
+        /// bench's literal.
         pub(crate) fn fixture() -> Self {
             Self {
                 path: StrokePath::Curve(CurveBasis::Cubic(CubicBezier {

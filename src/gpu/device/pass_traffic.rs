@@ -3,13 +3,13 @@
 
 use crate::gpu::device::tiler_family::TilerFamily;
 
-/// What a render pass moves between memory and the device for its attachments. No API reports
-/// it, so it is read off the device's family, as ANGLE classifies Vulkan devices.
+/// What a render pass moves between memory and the device for its attachments. No API reports it,
+/// so it is read off the device's family, as ANGLE classifies Vulkan devices.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PassTraffic {
-    /// What the pass's draws touch: an immediate-mode GPU, and Apple's tile-based ones, on which
-    /// a pass that keeps all of a 2560 × 1440 target but a small damage takes 32 µs on the Apple laptop
-    /// (`atomic/main_pass/gpu/partial`).
+    /// What the pass's draws touch: an immediate-mode GPU, and Apple's tile-based ones, on which a
+    /// pass that keeps all of a 2560 × 1440 target but a small damage takes 32 µs on the Apple
+    /// laptop (`atomic/main_pass/gpu/partial`).
     Drawn,
     /// Every tile of the attachments, loaded before the pass and stored after it: the tile-based
     /// GPUs ANGLE lists, Apple's aside. The same pass takes a VideoCore GPU 3.8 ms.
@@ -17,8 +17,7 @@ pub(crate) enum PassTraffic {
 }
 
 impl PassTraffic {
-    /// What a pass on the adapter `info` describes moves: the whole target on a
-    /// [`TilerFamily`].
+    /// What a pass on the adapter `info` describes moves.
     pub(crate) fn of(info: &wgpu::AdapterInfo) -> Self {
         match TilerFamily::of(info) {
             Some(_) => Self::WholeTarget,

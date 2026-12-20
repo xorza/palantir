@@ -18,26 +18,23 @@ use crate::shape::record_store::Resolve;
 /// What a box's material reads this record, as the reductions decide it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum MaterialRead {
-    /// Its effect, the one the registry resolved its name to, over what is painted under the box,
-    /// captured and blurred, read as far past the box as the effect declares from the
-    /// material's parameters.
+    /// Its effect over what is painted under the box, captured and blurred, read as far past the
+    /// box as the effect declares from the material's parameters.
     Capture(ResolvedMaterial),
-    /// Its fallback in place of the box's fill, the box a plain one with no capture, blur or
-    /// effect; `theme` where it names the theme's surface.
+    /// Its fallback in place of the box's fill, a plain box with no capture; `theme` where it
+    /// names the theme's surface.
     Fallback { theme: RgbaF32 },
 }
 
 impl MaterialRead {
-    /// What `material` reads under `resolve`'s reductions, its effect resolved in its registry:
-    /// its fallback in place of its fill while transparency is reduced, the theme's surface being
-    /// `resolve`'s, else its effect; `None` where its effect's alternative for reduced motion or
-    /// power is nothing, where the box's fill paints as it is.
+    /// What `material` reads under `resolve`'s reductions: its fallback while transparency is
+    /// reduced, else its effect; `None` where its effect's alternative for reduced motion or power
+    /// is nothing, so the box's fill paints as it is.
     ///
     /// # Panics
     ///
     /// When no effect is loaded under the material's name, or one no material wears, or one of
-    /// another lane count, whatever is reduced: a material that cannot paint is a logic error in
-    /// every mode.
+    /// another lane count, whatever is reduced.
     #[track_caller]
     pub(crate) fn resolve(material: &Material, resolve: Resolve<'_>) -> Option<Self> {
         let Resolve {
@@ -55,37 +52,32 @@ impl MaterialRead {
     }
 }
 
-/// A material a box wears and what it reads this record: the one a paint lowers with.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct WornMaterial<'a> {
     pub(crate) material: &'a Material,
     pub(crate) read: MaterialRead,
 }
 
-/// A capturing [`Material`] as a record keeps it, packed: its effect, a capture whose reach the
-/// effect declared, the first of its parameters' words in the record store with their hash, and
-/// the luminance bounds. `max_luminance` is the ceiling's f16 bits, rounded down so the material
-/// never shows brighter than its author allowed, and 65504 for none; `min_luminance` the floor's,
-/// rounded up so it never shows darker, and 0 for none.
+/// A capturing [`Material`] as a record keeps it, packed. `max_luminance` is the ceiling's f16
+/// bits, rounded down so the material never shows brighter than its author allowed, and 65504 for
+/// none; `min_luminance` the floor's, rounded up so it never shows darker, and 0 for none.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct LoweredMaterial {
     effect: EffectId,
     pub(crate) capture: CaptureParams,
     /// The hash of the parameters' bytes, as their words are frame-local.
     input_hash: u64,
-    /// The parameters' words in the record store, which the record pass that staged them keeps.
+    /// The parameters' words in the record store.
     pub(crate) params: Span,
     max_luminance: u16,
     min_luminance: u16,
 }
 
 impl LoweredMaterial {
-    /// `material` through the effect `resolved` names, reading its reach past the box, its
-    /// parameters' words staged at `params`. [`Material::validate`] holds an authored material
-    /// within its kinds, and a theme transition's blend may carry it past them, as
-    /// [`Easing::OutBack`](crate::Easing::OutBack) does past an end: here, where it starts to
-    /// paint, its blur and floor coerce into their kinds and saturate at the lanes, as the lens of
-    /// a reach does.
+    /// `material` through the effect `resolved` names, its parameters' words staged at `params`.
+    /// [`Material::validate`] holds an authored material within its kinds, but a theme
+    /// transition's blend may carry it past them, as [`Easing::OutBack`](crate::Easing::OutBack)
+    /// does; here its blur and floor coerce into their kinds and saturate at the lanes.
     pub(crate) fn lower(material: &Material, resolved: ResolvedMaterial, params: Span) -> Self {
         let ResolvedMaterial { id: effect, reach } = resolved;
         let bytes = material.effect.bytes();
@@ -113,7 +105,6 @@ impl LoweredMaterial {
         }
     }
 
-    /// The effect it paints through.
     pub(crate) const fn effect(self) -> EffectId {
         self.effect
     }

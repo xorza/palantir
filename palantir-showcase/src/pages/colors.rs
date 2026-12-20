@@ -1,6 +1,8 @@
-//! The color family in one composition: the whole panel, the parts alone, and the chip that opens its own panel.
+//! The color family in one composition: the whole panel, the parts alone, and the chip that opens
+//! its own panel.
 //!
-//! The field and both bars are exact per texel, so the Okhsv square keeps one brightness across the hue circle where HSV does not; switch the model under the panel to compare.
+//! The field and both bars are exact per texel, so the Okhsv square keeps one brightness across
+//! the hue circle where HSV does not; switch the model under the panel to compare.
 
 use crate::appearance::Appearance;
 use crate::scaffold;
@@ -35,7 +37,6 @@ impl State {
     }
 }
 
-/// How many colors the app-owned swatch row keeps.
 const RECENT: usize = 12;
 
 pub(crate) fn build(ui: &mut Ui, k: Kit, look: &mut Appearance) {
@@ -130,7 +131,6 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, look: &mut Appearance) {
     });
 }
 
-/// A row of [`panel`]s, top-aligned, so panels of different heights start on one line.
 #[track_caller]
 fn panels(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     Panel::hstack()
@@ -141,9 +141,8 @@ fn panels(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
 }
 
 /// The surface a picker sits on: the tour's raised card, padded as the chip's popup pads the
-/// panel. Refused: the popup's own chrome, whose float material would capture and blur the page
-/// under a panel that does not float. Without a surface a field's and a bar's colors run into the
-/// page's.
+/// panel. Refused: the popup's own chrome, whose float material would blur the page under a panel
+/// that does not float.
 #[track_caller]
 fn panel(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
     let padding = ui.theme().color_picker.popup.padding;

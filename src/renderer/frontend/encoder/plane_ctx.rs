@@ -1,4 +1,5 @@
-//! [`PlaneCtx`]: one plane's encode walk, built per tree by [`Encoder::encode`](crate::renderer::frontend::encoder::Encoder::encode).
+//! [`PlaneCtx`]: one plane's encode walk, built per tree by
+//! [`Encoder::encode`](crate::renderer::frontend::encoder::Encoder::encode).
 
 use crate::cascade::plane_cascade::PlaneCascade;
 use crate::layout::plane_layout::PlaneLayout;
@@ -61,8 +62,7 @@ use crate::text::shaped_ref::ShapedTextRef;
 use glam::Vec2;
 use std::time::Duration;
 
-/// One shape of a node's paint stream: its owner, its index in the owner's
-/// shapes, and the record.
+/// One shape of a node's paint stream: its owner, its index in the owner's shapes, and the record.
 #[derive(Clone, Copy, Debug)]
 struct ShapeItem<'s> {
     owner: NodeId,
@@ -84,7 +84,6 @@ pub(super) struct PlaneCtx<'a, 'g> {
     pub(super) paint_animation_cursor: PaintAnimationCursor<'a>,
     /// The ticket of each of the plane's backdrops.
     pub(super) tickets: &'a [Option<BackdropTicket>],
-    /// The first of the backdrops not yet painted: backdrops paint in their order.
     pub(super) next_backdrop: usize,
 }
 
@@ -153,9 +152,9 @@ impl PlaneCtx<'_, '_> {
     }
 
     /// Paint a closed fill, a node's chrome or a shape's: a box's drop shadow under its fill, its
-    /// fill or its material, and its inset shadow over the fill inside its border, as CSS
-    /// Backgrounds 3 §7.1 orders them. A material draws its fill and its border over the whole
-    /// shape, in one draw.
+    /// fill or its material, and its inset shadow over the fill inside its border, in the order of
+    /// CSS Backgrounds 3 §7.1. A material draws its fill and border over the whole shape, in one
+    /// draw.
     fn paint_fill(&mut self, item: FillItem, out: &mut impl PaintSink) {
         let FillItem {
             geometry,
@@ -185,7 +184,6 @@ impl PlaneCtx<'_, '_> {
                 };
                 Some(DrawShadowPayload { source, shadow })
             }
-            // The box's rect, as `compute_paint_rect` and `LoweredPaint::bbox_local` mirror.
             PlacedClosed::Box(placed) => Some(DrawShadowPayload {
                 source: placed,
                 shadow,
@@ -219,11 +217,11 @@ impl PlaneCtx<'_, '_> {
         }
     }
 
-    /// Draw `item` in `owner_rect`, faded and turned by its animation. A polyline crosses with
-    /// its staged points and colors, fitted to the owner. A cubic or an arc places in the owner: its
+    /// Draw `item` in `owner_rect`, faded and turned by its animation. A polyline crosses with its
+    /// staged points and colors, fitted to the owner. A cubic or an arc places in the owner: its
     /// curve on the curve pipeline, owner-local, the basis crossing verbatim so cull, spin and
-    /// sub-instance sizing stay one code path; or its cap's dot as a box, in the stroke color times
-    /// the ramp at its start.
+    /// sub-instance sizing stay one code path; or its cap's dot as a box, in the stroke color
+    /// times the ramp at its start.
     fn paint_stroke(&mut self, item: StrokeItem, owner_rect: Rect, out: &mut impl PaintSink) {
         let StrokeItem {
             geometry,
@@ -350,14 +348,13 @@ impl PlaneCtx<'_, '_> {
             idx: shape_idx,
             record: shape,
         } = item;
-        // Shape setters check every input, so nothing non-finite reaches here; later non-finite checks guard the transform stack only.
-        // No "not a no-op" assert: that needs resolved geometry, which first exists in `Draw*Payload::is_noop`.
+        // Shape setters check every input, so nothing non-finite reaches here. No "not a no-op"
+        // assert: that needs resolved geometry, which first exists in `Draw*Payload::is_noop`.
         debug_assert!(
             !shape.has_nan(),
             "a NaN reached the encoder past the shape setters' checks: {shape:?}",
         );
         let shaped = runs.shaped(shape, self.layout);
-        // Early-out so a shape animated to nothing doesn't pay for its geometry.
         let paint_mod = self
             .paint_animation_cursor
             .sample(shape_idx, self.frame.now);
@@ -365,7 +362,6 @@ impl PlaneCtx<'_, '_> {
             return;
         }
         let owner_rect = self.layout.rect[id.idx()];
-        // The gate fades and turns every draw of the shape by it, about the owner's center.
         let animation = DrawAnimation {
             alpha: paint_mod.alpha,
             spin: Spin::about_owner(owner_rect, paint_mod.rotation),
@@ -409,8 +405,8 @@ impl PlaneCtx<'_, '_> {
                         downsample,
                     } => {
                         // Either source carries its texture id; a `GpuView` also names its owner,
-                        // whose callback the backend finds in the window's `GpuViews`, and the
-                        // epoch telling the backend whether the target is current.
+                        // whose callback the backend finds in `GpuViews`, and the epoch saying
+                        // whether the target is current.
                         let (handle, view) = match source {
                             ImageSource::Texture { id, .. } => (*id, None),
                             ImageSource::GpuView { id: target, epoch } => {
@@ -424,7 +420,6 @@ impl PlaneCtx<'_, '_> {
                                 )
                             }
                         };
-                        // The image fits the shape's covering rect.
                         let FitRect {
                             rect,
                             uv_min,
@@ -526,9 +521,9 @@ impl PlaneCtx<'_, '_> {
                 let Some(key) = shaped.key else {
                     return;
                 };
-                // `local_origin: None`: the bbox is placed in the owner's padded inner rect via
-                // `Align::place_in`; `Some(origin)`: at `owner.min + origin`. One placement
-                // (`TextAnchor::bbox_local`) shared with the cascade, so damage agrees with paint.
+                // `None`: the bbox is placed in the owner's padded inner rect via
+                // `Align::place_in`; `Some(origin)`: at `owner.min + origin`. Shared with the
+                // cascade (`TextAnchor::bbox_local`), so damage agrees with paint.
                 let anchor = TextAnchor {
                     local_origin: *local_origin,
                     align: *align,
@@ -582,7 +577,7 @@ impl PlaneCtx<'_, '_> {
         }
     }
 
-    /// Paints `id` and its subtree in paint order: the whole recursive walk, called once per root.
+    /// Paints `id` and its subtree in paint order; called once per root.
     pub(super) fn encode_node(&mut self, id: NodeId, out: &mut impl PaintSink) {
         if self.cascade.cascade_inputs[id.idx()].invisible() {
             return;
@@ -603,7 +598,10 @@ impl PlaneCtx<'_, '_> {
 
         let rect = self.layout.rect[id.idx()];
 
-        // Clip is in parent space (pre-transform); the transform applies inside it, to children only. Chrome paints before the clip is pushed: `Tree::open_node` folds its border into the padding that deflates the clip, and chrome self-clips via its SDF. Chrome is `None` only when every part is no-op.
+        // Clip is in parent space (pre-transform); the transform applies inside it, to children
+        // only. Chrome paints before the clip is pushed: `Tree::open_node` folds its border into
+        // the padding that deflates the clip, and chrome self-clips via its SDF. Chrome is `None`
+        // only when every part is no-op.
         let mode = self.tree.records.attrs()[id.idx()].clip_mode();
         let clip = mode.is_clip();
         let chrome = self.tree.chrome(id);
@@ -613,7 +611,6 @@ impl PlaneCtx<'_, '_> {
                 rect,
                 corners: chrome.corners,
             });
-            // Chrome isn't a shape, so no paint animation.
             self.paint_fill(
                 FillItem {
                     geometry,
@@ -660,7 +657,8 @@ impl PlaneCtx<'_, '_> {
 
         let transform = self.tree.anchored_transform(id, rect);
 
-        // The body paints inside the node's transform; chrome stays in parent space, so a transform pans/zooms content while the chrome stays anchored.
+        // The body paints inside the node's transform; chrome stays in parent space, so a transform
+        // pans/zooms content while the chrome stays anchored.
         if let Some(t) = transform {
             out.push_transform(t);
         }

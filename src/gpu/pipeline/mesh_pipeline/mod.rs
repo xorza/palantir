@@ -1,8 +1,7 @@
 //! GPU side of user-supplied colored triangle meshes: like
-//! [`crate::gpu::pipeline::quad_pipeline::QuadPipeline`] but indexed triangle
-//! lists with per-vertex pos+color and per-instance transform+tint. The vertex
-//! stream uploads each frame beside a parallel instance buffer of per-draw
-//! state.
+//! [`crate::gpu::pipeline::quad_pipeline::QuadPipeline`] but indexed triangle lists with
+//! per-vertex pos+color and per-instance transform+tint. The vertex stream uploads each frame
+//! beside a parallel instance buffer of per-draw state.
 
 use crate::common::span::Span;
 use crate::gpu::device::gpu::Gpu;
@@ -18,8 +17,8 @@ use crate::primitives::wgsl;
 use crate::renderer::render_buffer::mesh_draw_row::{MeshDraw, MeshInstance};
 use std::mem::offset_of;
 
-/// One frame's mesh geometry and per-draw state, uploaded together because an
-/// instance indexes a draw's vertex and index spans.
+/// One frame's mesh geometry and per-draw state, uploaded together because an instance indexes a
+/// draw's vertex and index spans.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct MeshUpload<'a> {
     pub(crate) vertices: &'a [MeshVertex],
@@ -27,8 +26,8 @@ pub(crate) struct MeshUpload<'a> {
     pub(crate) instances: &'a [MeshInstance],
 }
 
-/// One batch of mesh draws: the frame's per-draw column and this batch's slice
-/// of it. `items` is the same [`Span`] that indexes the instance buffer.
+/// One batch of mesh draws: the frame's per-draw column and this batch's slice. `items` is the
+/// same [`Span`] that indexes the instance buffer.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct MeshBatch<'a> {
     pub(crate) draws: &'a [MeshDraw],
@@ -37,17 +36,14 @@ pub(crate) struct MeshBatch<'a> {
 
 #[derive(Debug)]
 pub(crate) struct MeshPipeline {
-    /// This frame's instances, uploaded each frame.
     instances: DynamicBuffer<MeshInstance>,
     shader: wgpu::ShaderModule,
-    /// The pipeline layout every format's pipelines build over.
     layout: wgpu::PipelineLayout,
     vertex_buffer: DynamicBuffer<MeshVertex>,
     idx_buffer: DynamicBuffer<u32>,
 }
 
 impl MeshPipeline {
-    /// This family's shader body.
     pub(crate) const SHADER: ShaderBody = ShaderBody {
         label: "palantir.mesh.shader",
         wgsl: include_str!("shader.wgsl"),
@@ -55,10 +51,6 @@ impl MeshPipeline {
         constants: &[],
     };
 
-    /// Format-independent mesh resources; pipelines come from
-    /// [`Self::ensure`] via
-    /// [`FormatPipelines`](crate::gpu::pipeline::format_pipelines::FormatPipelines). Over `layout`,
-    /// the main pass's shared one.
     pub(crate) fn new(gpu: &Gpu, layout: &wgpu::PipelineLayout) -> Self {
         Self {
             instances: DynamicBuffer::vertex(gpu, "palantir.mesh.instances", 64),
@@ -69,7 +61,7 @@ impl MeshPipeline {
         }
     }
 
-    /// Build the half of the color pipeline `target` binds, the only format-dependent mesh object. Called by `FormatPipelines` per format.
+    /// Builds the half of the color pipeline `target` binds, per format.
     pub(super) fn ensure(&self, variant: &mut ClipVariant, gpu: &Gpu, target: VariantTarget) {
         variant.ensure(
             gpu,
@@ -103,13 +95,10 @@ impl MeshPipeline {
         self.idx_buffer.upload_instances(ctx, idxs);
     }
 
-    /// Draw one mesh batch through `pipeline`. `draws` is the frame's per-draw span column and
-    /// `items` selects this batch's slice (the same `Span` that indexes the instance buffer).
-    ///
-    /// One `draw_indexed` per mesh, with no run to coalesce unlike `ImagePipeline`:
-    /// `MeshShape`'s lowering appends each mesh's vertices and indices to the record
-    /// payloads without interning, so no two `MeshDraw`s are equal. Interning by
-    /// `content_hash` would be the prerequisite for batching.
+    /// Draws one mesh batch through `pipeline`: one `draw_indexed` per mesh, with no run to
+    /// coalesce unlike `ImagePipeline`, as `MeshShape`'s lowering appends vertices and indices
+    /// without interning, so no two `MeshDraw`s are equal. Interning by `content_hash` would be
+    /// the prerequisite for batching.
     pub(crate) fn draw_batch<'a>(
         &'a self,
         rec: &mut PassRecorder<'a>,
@@ -139,8 +128,7 @@ fn mesh_upload_required(vertices: usize, idxs: usize, instances: usize) -> bool 
     if instances == 0 {
         return false;
     }
-    // Debug: these counts come from the composer a pass ago, so this checks the
-    // crate at frame rate rather than screening caller input.
+    // Debug only: the counts come from the composer, so this checks the crate, not caller input.
     debug_assert!(vertices != 0, "mesh instances require vertices");
     debug_assert!(idxs != 0, "mesh instances require indices");
     true
@@ -152,8 +140,7 @@ const MESH_VERTEX_ATTRS: [wgpu::VertexAttribute; 2] = [
         wgpu::VertexFormat::Float32x2,
         offset_of!(MeshVertex, pos),
     ),
-    // `Unorm8x4` normalizes `u8/255` to 0..1. `MeshVertex::color` holds sRGB-encoded
-    // bytes, decoded per vertex in the shader.
+    // `MeshVertex::color` holds sRGB-encoded bytes, decoded per vertex in the shader.
     vertex_attr(
         1,
         wgpu::VertexFormat::Unorm8x4,
@@ -167,8 +154,7 @@ const VERTEX_LAYOUT: wgpu::VertexBufferLayout<'static> = pipeline_recipe::vertex
     &MESH_VERTEX_ATTRS,
 );
 
-// Tint is straight-alpha linear; the shader multiplies it by the decoded
-// vertex color.
+// Tint is straight-alpha linear.
 const MESH_INSTANCE_ATTRS: [wgpu::VertexAttribute; 5] = [
     vertex_attr(
         2,
@@ -215,8 +201,7 @@ mod tests {
         assert!(mesh_upload_required(3, 3, 1));
     }
 
-    /// The two geometry screens are `debug_assert!`s: the composer produced these
-    /// counts a pass ago and the upload path runs them at frame rate.
+    /// The two geometry screens are `debug_assert!`s: the composer produced these counts.
     #[test]
     #[cfg_attr(
         not(debug_assertions),

@@ -10,17 +10,14 @@ fn key(r: f32) -> CutoutKey {
     CutoutKey::new(r, 2.0)
 }
 
-/// A pool whose mask list holds one 64² page and evicts past nothing.
 fn pool() -> AtlasPool {
     AtlasPool::uniform(64, 64, 0)
 }
 
-/// The code of a table of `side` at `(x, y)` of page 0.
 fn at(x: u16, y: u16, side: u32) -> u32 {
     on(0, x, y, side)
 }
 
-/// The code of a table of `side` at `(x, y)` of page `page`.
 fn on(page: u8, x: u16, y: u16, side: u32) -> u32 {
     CutoutPlan::code(Placement {
         page,
@@ -29,12 +26,11 @@ fn on(page: u8, x: u16, y: u16, side: u32) -> u32 {
     })
 }
 
-/// A key keeps its table while a plan uses it, pinned, and its uses count per plan: two uses
-/// of `a` share one table at the origin, a second key lands beside it. Released, a key keeps
-/// its table until the clock takes it for another tenant's insert: past the grace, a glyph
-/// that needs the room evicts `b`, released earlier, and the drain drops its entry, so its
-/// next use places it again, on a page the list opens, as nothing on the first is evictable;
-/// `a`, still in use, keeps its place.
+/// A key keeps its table, pinned, while a plan uses it, and its uses count per plan: two uses of
+/// `a` share one table at the origin, a second key lands beside it. Released, a key keeps its
+/// table until the clock takes it for another tenant's insert: past the grace, a glyph that
+/// needs the room evicts `b`, released earlier, and the drain drops its entry, so its next use
+/// places it again on a new page; `a`, still in use, keeps its place.
 #[test]
 fn a_table_stays_while_pinned_and_goes_to_the_clock_once_released() {
     let mut pool = pool();
@@ -108,7 +104,6 @@ fn an_acquire_after_an_eviction_places_the_table_again() {
     assert_eq!(placing.users(key(1.0)), 1, "the drain kept the new table");
 }
 
-/// The table of `key(r)` at its place, of side `side`, baked whole.
 fn table(placing: &CutoutPlacing<'_>, r: f32, side: u32) -> BakeTable {
     BakeTable {
         table: placing.code(key(r)),
@@ -119,10 +114,9 @@ fn table(placing: &CutoutPlacing<'_>, r: f32, side: u32) -> BakeTable {
     }
 }
 
-/// Frame by frame: the first bakes both its tables; the second needs nothing new and bakes
-/// nothing; the third widens `a`, which bakes the span that holds both; the fourth needs `b`
-/// in part, already baked, and bakes nothing; and `b` moved by a drain, a new code at its new
-/// place, bakes nothing either, as the commit carried its texels.
+/// Frame by frame: the first bakes both its tables; the second bakes nothing; the third widens
+/// `a`, which bakes the span that holds both; the fourth needs `b` in part, already baked, and
+/// bakes nothing; and `b` moved by a drain, a new code at its new place, bakes nothing either.
 #[test]
 fn a_table_bakes_only_what_it_lacks() {
     let mut pool = pool();

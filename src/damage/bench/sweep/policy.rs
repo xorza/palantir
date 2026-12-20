@@ -9,7 +9,6 @@ use crate::ui::window_frames::present::present_facts::{
 use std::cmp::Ordering;
 use std::fmt;
 
-/// What one frame repaints.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Decision {
     /// A direct whole repaint, which leaves the backbuffer stale.
@@ -30,7 +29,6 @@ fn rect_order(a: &Rect, b: &Rect) -> Ordering {
 }
 
 impl Decision {
-    /// A partial repaint of `rects`, none of them lost.
     pub(crate) fn partial(mut rects: Vec<Rect>) -> Self {
         assert!(!rects.is_empty(), "a partial repaint with no rect");
         rects.sort_by(rect_order);
@@ -52,7 +50,6 @@ impl Decision {
 /// What a frame's decision reads beside its rects: how much screen, and how much on it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct FrameFacts {
-    /// The logical window.
     pub(crate) surface: Rect,
     /// The scene's density: the rows that draw on the surface per million physical pixels.
     pub(crate) rows_per_mpx: f32,
@@ -63,7 +60,6 @@ pub(crate) struct FrameFacts {
 /// The coverage past which a frame repaints whole.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Promote {
-    /// One share, whatever the screen holds.
     Coverage(f32),
     /// `d / (d + half)` of the density `d`: the rows that draw per million physical pixels, and
     /// `backdrop_rows_per_mpx` for all the surface held by backdrop footprints, as a whole frame
@@ -135,7 +131,6 @@ impl Policy {
     /// The caps a grid sweeps: one rect, as WebRender; and up to the shipped storage.
     const RECT_CAPS: [usize; 4] = [1, 2, 4, DAMAGE_RECT_CAP];
 
-    /// The one shares a grid sweeps.
     const SHARES: [f32; 9] = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
 
     /// The densities a promote reads one half at, the shipped one among them.
@@ -152,7 +147,8 @@ impl Policy {
         1400.0,
     ];
 
-    /// What all of the surface under backdrops counts for, in rows per Mpx, the shipped value among them.
+    /// What all of the surface under backdrops counts for, in rows per Mpx, the shipped value
+    /// among them.
     const BACKDROP_ROWS: [f32; 7] = [
         0.0,
         100.0,
@@ -196,7 +192,6 @@ impl Policy {
         grid
     }
 
-    /// Where [`Self::PRODUCTION`] stands in `grid`.
     pub(super) fn production_idx(grid: &[Self]) -> usize {
         grid.iter()
             .position(|policy| *policy == Self::PRODUCTION)

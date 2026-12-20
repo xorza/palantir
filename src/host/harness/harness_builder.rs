@@ -64,7 +64,6 @@ impl HarnessDepth {
 /// the frames.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct SettlePace {
-    /// The clock's step before each frame.
     pub(super) frame_dt: Duration,
     /// The frames that ask for another before the window reads as unsettled.
     pub(super) settle_frames: NonZeroU32,
@@ -102,49 +101,41 @@ impl HarnessBuilder {
     /// Physical pixels per logical pixel, as the platform would report it; [`SystemScale::ONE`] by
     /// default. The window stays `size` physical pixels, so at 2 a 600 × 200 window is 300 × 100
     /// logical. The app's own scale goes on top through
-    /// [`Ui::set_user_scale`](crate::Ui::set_user_scale); the harness's
-    /// [`set_system_scale`](Harness::set_system_scale) changes this one later.
+    /// [`Ui::set_user_scale`](crate::Ui::set_user_scale).
     pub const fn system_scale(mut self, scale: SystemScale) -> Self {
         self.settings.system_scale = scale;
         self
     }
 
-    /// The monitor's refresh rate, which repaint wakes coalesce to; none by default. The
-    /// harness's [`set_refresh_millihertz`](Harness::set_refresh_millihertz) changes it later.
+    /// The monitor's refresh rate, which repaint wakes coalesce to; none by default.
     pub const fn refresh_millihertz(mut self, millihertz: NonZeroU32) -> Self {
         self.settings.refresh_millihertz = Some(millihertz);
         self
     }
 
     /// The color scheme the system reports, as the winit host reports the desktop's; none by
-    /// default, so [`Preference::System`](crate::Preference::System) shows the
-    /// fallback. The harness's [`set_system_color_scheme`](Harness::set_system_color_scheme) changes
-    /// it later.
+    /// default, so [`Preference::System`](crate::Preference::System) shows the fallback.
     pub const fn system_color_scheme(mut self, scheme: ColorScheme) -> Self {
         self.settings.preferences.color_scheme = Some(scheme);
         self
     }
 
     /// Whether the system asks for less motion, as the winit host reports the desktop's; `false`
-    /// by default. The harness's
-    /// [`set_system_motion_reduced`](Harness::set_system_motion_reduced) changes it later.
+    /// by default.
     pub const fn system_motion_reduced(mut self, reduced: bool) -> Self {
         self.settings.preferences.set_motion_reduced(reduced);
         self
     }
 
     /// Whether the system asks for less transparency, as the winit host reports the desktop's;
-    /// `false` by default. The harness's
-    /// [`set_system_transparency_reduced`](Harness::set_system_transparency_reduced) changes it
-    /// later.
+    /// `false` by default.
     pub const fn system_transparency_reduced(mut self, reduced: bool) -> Self {
         self.settings.preferences.set_transparency_reduced(reduced);
         self
     }
 
     /// Whether the system's power-saver mode is on, as the winit host reports the desktop's;
-    /// `false` by default. The harness's
-    /// [`set_system_power_reduced`](Harness::set_system_power_reduced) changes it later.
+    /// `false` by default.
     pub const fn system_power_reduced(mut self, reduced: bool) -> Self {
         self.settings.preferences.set_power_reduced(reduced);
         self
@@ -182,8 +173,8 @@ impl HarnessBuilder {
         self
     }
 
-    /// The time one frame of a session's [settle](crate::AgentWindow::settle) and [play](crate::AgentWindow::play) takes; 1/60 s by
-    /// default.
+    /// The time one frame of a session's [settle](crate::AgentWindow::settle) and
+    /// [play](crate::AgentWindow::play) takes; 1/60 s by default.
     ///
     /// # Panics
     ///
@@ -194,16 +185,17 @@ impl HarnessBuilder {
         self
     }
 
-    /// The frames that ask for another a session's [settle](crate::AgentWindow::settle) runs before the window reads as
-    /// unsettled; 600 by default, ten seconds at 60 frames a second. Frames a busy app's wakes
-    /// bring do not count.
+    /// The frames that ask for another a session's [settle](crate::AgentWindow::settle) runs
+    /// before the window reads as unsettled; 600 by default, ten seconds at 60 frames a second.
+    /// Frames a busy app's wakes bring do not count.
     pub const fn settle_frames(mut self, frames: NonZeroU32) -> Self {
         self.pace.settle_frames = frames;
         self
     }
 
-    /// How long, in real time, a session's [settle](crate::AgentWindow::settle) waits for a [wake](crate::Waker) while the app
-    /// [is busy](crate::App::is_busy) and asks no frame; 30 s by default.
+    /// How long, in real time, a session's [settle](crate::AgentWindow::settle) waits for a
+    /// [wake](crate::Waker) while the app [is busy](crate::App::is_busy) and asks no frame; 30 s by
+    /// default.
     pub const fn background_wait(mut self, wait: Duration) -> Self {
         self.pace.background_wait = wait;
         self
@@ -213,8 +205,8 @@ impl HarnessBuilder {
     ///
     /// # Panics
     ///
-    /// As each setter says; at [`HarnessDepth::Gpu`], when either side of the size is zero or past the
-    /// device's largest 2D texture, or the device cannot run Palantir's pipelines
+    /// As each setter says; at [`HarnessDepth::Gpu`], when either side of the size is zero or past
+    /// the device's largest 2D texture, or the device cannot run Palantir's pipelines
     /// ([`DeviceRequirements`](crate::DeviceRequirements)).
     pub fn build(self) -> Harness {
         let options = &self.settings.options;
@@ -295,7 +287,6 @@ pub(crate) mod internals {
 
     #[cfg(test)]
     impl HarnessBuilder {
-        /// A recording window over `resources`, as `token` among the windows that share them.
         pub(crate) fn build_over(self, resources: UiResources, token: WindowToken) -> Harness {
             let mut cpu = HostCpu::over(resources, &self.settings.options);
             let frames = cpu.open(token, self.strategy);

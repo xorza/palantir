@@ -7,13 +7,12 @@
 //!   have had, a cost of one capture at worst. One forward walk over the backdrops in paint order
 //!   is the fixed point: damage before a backdrop that touches its footprint adds the backdrop's
 //!   rect, which counts as damage at the backdrop's place for the backdrops above it. The encode
-//!   filter adds the footprint of each backdrop the damage reaches, so a capturing backdrop's
-//!   footprint has its draws. Refused: Chromium's whole-surface rule, which repaints the surface
-//!   for one backdrop.
+//!   filter adds the footprint of each backdrop the damage reaches. Refused: Chromium's
+//!   whole-surface rule, which repaints the surface for one backdrop.
 //! - **A backdrop the last frame did not hold is stale.** Its key is its row among its owner's, so
-//!   a row removed before it gives it a new key, and with it no held capture, while the row
-//!   matcher sees the same row and damages nothing. Stale, its rect joins the damage and its
-//!   footprint the encode filter, so the capture it takes reads every draw under it.
+//!   a row removed before it gives it a new key and no held capture, while the row matcher sees
+//!   the same row and damages nothing. Stale, its rect joins the damage and its footprint the
+//!   encode filter, so the capture it takes reads every draw under it.
 
 use crate::cascade::Cascade;
 use crate::cascade::plane_backdrop::PlaneBackdrop;
@@ -38,9 +37,9 @@ struct RawMark {
 /// footprint far from a run skips its rects.
 #[derive(Clone, Debug)]
 struct MarkRun {
-    /// The mark's position plus one, or `0` for the rects before every mark, which stand before
-    /// every backdrop: a run counts for a backdrop at `position` when `key <= position`. A mark at
-    /// [`BackdropWalk::BEFORE_EVERY`] keys 1, at or below every row's position.
+    /// The mark's position plus one, or `0` for the rects before every mark: a run counts for a
+    /// backdrop at `position` when `key <= position`. A mark at [`BackdropWalk::BEFORE_EVERY`]
+    /// keys 1, at or below every row's position.
     key: u64,
     rects: Range<u32>,
     bounds: Rect,
@@ -55,9 +54,7 @@ pub(super) struct BackdropWalk {
     marks: Vec<RawMark>,
     /// Walk scratch: the marks as runs, sorted by key.
     runs: Vec<MarkRun>,
-    /// The last frame's backdrop keys.
     held: BackdropKeys,
-    /// This frame's backdrop keys.
     keys: BackdropKeys,
     /// The backdrops this frame's damage left stale.
     dirty: DirtyBackdrops,
@@ -65,13 +62,12 @@ pub(super) struct BackdropWalk {
 
 impl BackdropWalk {
     /// The position of rects that stand before every backdrop, as the removed-widget tail's, whose
-    /// rows have no place this frame. Below every row's position and every one just before a row.
+    /// rows have no place this frame.
     pub(super) const BEFORE_EVERY: u64 = 0;
 
-    /// The paint-order position of row `row` of the plane `ord`th in paint order: planes in order,
-    /// rows in order within one, each row at an even position from 2, so the odd one below each is
-    /// free for the place just before it, the first row's included, and 0 for
-    /// [`Self::BEFORE_EVERY`]. `2 * row + 2` for any `u32` row stays below `1 << 34`.
+    /// The paint-order position of row `row` of the plane `ord`th in paint order. Each row sits at
+    /// an even position from 2, so the odd one below it is free for the place just before it, and
+    /// 0 is [`Self::BEFORE_EVERY`]. `2 * row + 2` for any `u32` row stays below `1 << 34`.
     pub(super) const fn position(ord: usize, row: u32) -> u64 {
         ((ord as u64) << 34) | (2 * row as u64 + 2)
     }
@@ -88,8 +84,8 @@ impl BackdropWalk {
     }
 
     /// Start a frame: hold the last frame's backdrop keys, take `cascade`'s, and drop the last
-    /// frame's marks and stale backdrops. Every frame starts here, a whole one too, so the keys
-    /// held are the last frame's whatever it painted, and a whole frame reports no stale backdrop.
+    /// frame's marks and stale backdrops. A whole frame starts here too and reports no stale
+    /// backdrop.
     pub(super) fn start_frame(&mut self, cascade: &Cascade) {
         self.next_keys(&cascade.backdrop_keys);
     }
@@ -101,18 +97,15 @@ impl BackdropWalk {
         self.keys.clone_from(keys);
     }
 
-    /// The position of a row a node no longer paints: just before its first current row, as it
-    /// stood somewhere before every row after it.
+    /// The position of a row a node no longer paints: just before its first current row.
     pub(super) const fn gone_position(ord: usize, span: Span) -> u64 {
         Self::position(ord, span.start) - 1
     }
 
-    /// Whether the frame has backdrops, so the rects pushed take marks.
     pub(super) const fn is_on(&self) -> bool {
         !self.keys.is_empty()
     }
 
-    /// The backdrops this frame's damage left stale.
     pub(super) const fn dirty(&self) -> &DirtyBackdrops {
         &self.dirty
     }
@@ -132,8 +125,8 @@ impl BackdropWalk {
 
     /// Walk the backdrops in paint order: a backdrop the last frame did not hold, or whose
     /// footprint a rect painted before it touches, has a stale capture, so its rect joins the
-    /// damage, at its own position for the backdrops above it, and its key joins [`Self::dirty`].
-    /// Returns `false` when more backdrops went stale than it holds.
+    /// damage and its key joins [`Self::dirty`]. Returns `false` when more backdrops went stale
+    /// than it holds.
     pub(super) fn walk(
         &mut self,
         cascade: &Cascade,
@@ -159,14 +152,13 @@ impl BackdropWalk {
 
     /// [`Self::walk`] over `backdrops`, each at its position, in paint order.
     ///
-    /// A position only approximates paint order: a backdrop stands past every row painted before it
-    /// ([`PlaneBackdrop::paint_row`]), but a row its node paints after it can stand below it, and
-    /// the marks come in any order. The rects before the walk are sorted into runs by position
-    /// once, with the bounds of each prefix, so the runs before a backdrop are the prefix a binary
-    /// search finds, and that prefix's bounds reject a footprint far from all of it. The backdrop
-    /// rects the walk pushes, at most [`DirtyBackdrops::CAP`], are read at their own positions.
-    /// Cost: each backdrop reads the bounds of each run before it whose prefix its footprint
-    /// touches, and the rects of a run whose own bounds it touches.
+    /// A position only approximates paint order: a row its node paints after a backdrop can stand
+    /// below it, and the marks come in any order. The rects before the walk are sorted into runs
+    /// by position once, with the bounds of each prefix, so the runs before a backdrop are the
+    /// prefix a binary search finds, and that prefix's bounds reject a footprint far from all of
+    /// it. The backdrop rects the walk pushes, at most [`DirtyBackdrops::CAP`], are read at their
+    /// own positions. Cost: each backdrop reads the bounds of each run before it whose prefix its
+    /// footprint touches, and the rects of a run whose own bounds it touches.
     fn walk_backdrops<'a>(
         &mut self,
         backdrops: impl Iterator<Item = (u64, &'a PlaneBackdrop)>,
@@ -204,8 +196,7 @@ impl BackdropWalk {
         true
     }
 
-    /// Lay the marks over `rects` as runs sorted by key, the rects before the first mark first,
-    /// each with the bounds of the runs up to it.
+    /// Lay the marks over `rects` as runs sorted by key, each with the bounds of the runs up to it.
     fn sort_runs(&mut self, rects: &[Rect]) {
         let bounds = |range: Range<usize>| {
             rects[range]
@@ -252,8 +243,7 @@ pub(crate) mod internals {
     use crate::primitives::identity::backdrop_keys::BackdropKeys;
 
     impl BackdropWalk {
-        /// Mark backdrop `key` stale in this frame, as a walk that found damage under it does.
-        ///
+        /// Mark backdrop `key` stale, as a walk that found damage under it does.
         /// # Panics
         ///
         /// Panics past
@@ -305,7 +295,7 @@ mod tests {
     use crate::primitives::identity::widget_id::WidgetId;
 
     /// Backdrops `a`, `b` and `c` at positions 10, 20 and 30, each a 10 px square 100 px from the
-    /// next, its footprint the square itself.
+    /// next.
     fn backdrops() -> Vec<(u64, PlaneBackdrop)> {
         (0..3u32)
             .map(|i| {
@@ -342,8 +332,7 @@ mod tests {
 
     /// A rect stales the backdrop under it only when painted before it, whatever order the marks
     /// came in: at 25 over `a` (at 10) it is after `a`, at 5 over `b` (at 20) before `b`, at 15
-    /// over `c` (at 30) before `c`. A rect before every mark is before every backdrop. A held
-    /// backdrop nothing touches stays clean.
+    /// over `c` (at 30) before `c`. A rect before every mark is before every backdrop.
     #[test]
     fn a_rect_stales_only_the_backdrops_painted_after_it() {
         let key = |i: usize| backdrops()[i].1.key;
@@ -364,10 +353,10 @@ mod tests {
         );
     }
 
-    /// Every place a mark takes at the first row of the lowest plane is ordered: before every
-    /// backdrop (0), a removed node's and an empty one's just before the row (1), the row (2). So
-    /// a rect marked before every backdrop stales one at that first row, as the removed-widget
-    /// tail must, and one marked at the row itself does not.
+    /// Places a mark takes at the first row of the lowest plane: before every backdrop (0), a
+    /// removed node's and an empty one's just before the row (1), the row (2). So a rect marked
+    /// before every backdrop stales one at that first row, and one marked at the row itself does
+    /// not.
     #[test]
     fn the_first_row_stands_after_every_place_before_it() {
         let empty = Span::new(0, 0);

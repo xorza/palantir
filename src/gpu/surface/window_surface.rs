@@ -10,14 +10,16 @@ use crate::gpu::surface::render_target::RenderTarget;
 use crate::gpu::texel::TargetFormat;
 use crate::window::vsync::Vsync;
 
-/// A window's swapchain, from [`SurfaceManager::make_surface`](crate::gpu::surface::surface_manager::SurfaceManager::make_surface).
+/// A window's swapchain, from
+/// [`SurfaceManager::make_surface`](crate::gpu::surface::surface_manager::SurfaceManager::make_surface).
 /// It holds the configuration the host wants beside the one the swapchain was last built with,
 /// and [`Self::prepare`] rebuilds only when they differ: `surface.configure` waits for device
 /// idle (wgpu #7447: 100 ms+ stalls), and Wayland resends identical configures.
 #[derive(Debug)]
 pub(crate) struct WindowSurface {
     /// `None` once the platform lost it or the host [released](Self::release) it: a lost surface
-    /// does not configure, so the host makes the window a new one ([`SurfaceManager::renew`](crate::gpu::surface::surface_manager::SurfaceManager::renew)),
+    /// does not configure, so the host makes the window a new one
+    /// ([`SurfaceManager::renew`](crate::gpu::surface::surface_manager::SurfaceManager::renew)),
     /// and the lost one goes first, as a platform may refuse a second surface on one window.
     surface: Option<wgpu::Surface<'static>>,
     config: wgpu::SurfaceConfiguration,
@@ -37,7 +39,6 @@ pub(crate) enum Prepared {
 }
 
 impl WindowSurface {
-    /// `surface` under `config`, its extent held inside `max_extent`.
     pub(super) const fn new(
         surface: wgpu::Surface<'static>,
         mut config: wgpu::SurfaceConfiguration,
@@ -74,7 +75,6 @@ impl WindowSurface {
         TargetFormat::held(self.config.format)
     }
 
-    /// Whether pixels can be copied out of the swapchain's images, as a backdrop's capture is.
     pub(crate) const fn gives_copy(&self) -> bool {
         self.config.usage.contains(wgpu::TextureUsages::COPY_SRC)
     }
@@ -93,8 +93,6 @@ impl WindowSurface {
         true
     }
 
-    /// Whether the platform lost the surface, or the host let go of it, so the window needs a new
-    /// one.
     pub(crate) const fn is_lost(&self) -> bool {
         self.surface.is_none()
     }
@@ -134,9 +132,9 @@ impl WindowSurface {
         self.applied = None;
     }
 
-    /// Take the next frame to render into; the tracy zone closes on the acquire, where a vsync-paced frame blocks.
-    /// A surface the platform lost is dropped here, and every acquire until the host replaces it
-    /// reports [`Acquired::Lost`].
+    /// Take the next frame to render into; the tracy zone closes on the acquire, where a
+    /// vsync-paced frame blocks. A surface the platform lost is dropped here, and every acquire
+    /// until the host replaces it reports [`Acquired::Lost`].
     pub(crate) fn acquire(&mut self) -> Acquired {
         let Some(surface) = &self.surface else {
             return Acquired::Lost;
@@ -150,7 +148,8 @@ impl WindowSurface {
         };
         match acquired {
             wgpu::CurrentSurfaceTexture::Success(frame) => Acquired::Ready(SurfaceFrame(frame)),
-            // Dropping the frame lets the caller reconfigure: `configure` panics with `PreviousOutputExists` while an acquired texture lives.
+            // Dropping the frame lets the caller reconfigure: `configure` panics with
+            // `PreviousOutputExists` while an acquired texture lives.
             wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
                 Acquired::Suboptimal(SurfaceFrame(frame))
             }
@@ -192,10 +191,9 @@ pub(super) const fn swapchain_mode(vsync: Vsync) -> wgpu::PresentMode {
     }
 }
 
-/// Which [`Vsync`] state `mode` paces like. A configuration holds only the
-/// two modes [`swapchain_mode`] writes; the match names every mode, so none
-/// reads as either through a catch-all arm. Free to keep graphics-API types out
-/// of `crate::window`.
+/// Which [`Vsync`] state `mode` paces like. A configuration holds only the two modes
+/// [`swapchain_mode`] writes; the match names every mode, so none reads as either through a
+/// catch-all arm. Free to keep graphics-API types out of `crate::window`.
 const fn vsync_of(mode: wgpu::PresentMode) -> Vsync {
     match mode {
         wgpu::PresentMode::AutoVsync | wgpu::PresentMode::Fifo | wgpu::PresentMode::FifoRelaxed => {
@@ -235,7 +233,6 @@ impl SurfaceFrame {
         RenderTarget::new(&self.0.texture)
     }
 
-    /// Show the frame, telling the compositor what `damage` says it changed.
     pub(crate) fn present(self, gpu: &Gpu, damage: &PresentDamage) {
         match damage {
             PresentDamage::Whole => gpu.queue.present(self.0),
@@ -251,7 +248,6 @@ mod tests {
     use glam::UVec2;
     use std::num::NonZeroU32;
 
-    /// Each side lands in 1 ..= the device's limit, apart.
     #[test]
     fn an_extent_holds_inside_the_device() {
         let max = NonZeroU32::new(4096).unwrap();

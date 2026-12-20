@@ -23,8 +23,8 @@ use crate::renderer::render_plan::RenderPlan;
 use crate::renderer::row_table::RowTable;
 use crate::scene::forest::Forest;
 
-/// What a frame builds: the plan it paints by, the ticket of each backdrop of its scene, planes
-/// and backdrops in paint order, and the row table its gradients take rows in.
+/// What a frame builds: the plan it paints by, each backdrop's ticket, planes and backdrops in
+/// paint order, and the row table its gradients take rows in.
 #[derive(Debug)]
 pub(crate) struct BuildPlan<'a> {
     pub(crate) render: RenderPlan,
@@ -42,8 +42,8 @@ pub(crate) struct FrameScene<'a> {
 }
 
 impl FrameScene<'_> {
-    /// How many paint rows draw on the surface, over every plane: a child marker draws nothing, and
-    /// a frame culls a row off the surface however it repaints.
+    /// How many paint rows draw on the surface, over every plane: a child marker draws nothing,
+    /// and a frame culls a row off the surface however it repaints.
     pub(crate) fn visible_row_count(&self) -> usize {
         let surface = self.stamp.display.logical_rect();
         self.forest
@@ -139,8 +139,8 @@ pub(crate) mod internals {
         TextureLimit::from_device(NonZeroU32::new(8192).unwrap());
 
     impl<'a> BuildPlan<'a> {
-        /// A build of a scene that holds no backdrop, its gradients in `rows`, as a test or a bench
-        /// drives one; the encoder asserts a ticket for each backdrop.
+        /// A build of a scene that holds no backdrop, its gradients in `rows`, as a test or a
+        /// bench drives one; the encoder asserts a ticket for each backdrop.
         pub(crate) const fn without_backdrops(render: RenderPlan, rows: &'a mut RowTable) -> Self {
             Self {
                 render,
@@ -160,7 +160,7 @@ pub(crate) mod internals {
         }
 
         /// Build `scene` by `render`, which holds no backdrop, its gradients in a row table of
-        /// their own, as a test that reads the draw list alone builds it.
+        /// their own.
         pub(crate) fn build_alone(&mut self, scene: FrameScene<'_>, render: RenderPlan) {
             self.build(
                 scene,

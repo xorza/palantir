@@ -1,6 +1,9 @@
-//! Pure-input dispatch throughput: a dense UI with overlapping clickable/focusable regions, warmed through two frames, then `on_input` events streamed without recording a frame. Overlap density dominates, since `Cascade::hit_test` is a reverse linear scan.
+//! Pure-input dispatch throughput: a dense UI with overlapping clickable and focusable regions,
+//! warmed through two frames, then `on_input` events streamed without recording a frame. Overlap
+//! density dominates, since `Cascade::hit_test` is a reverse linear scan.
 //!
-//! A press and its release never share a frame (see `InputQueue`), so a case that clicks closes the input frame between them, as a frame's end does; otherwise every later event would queue behind the release.
+//! A press and its release never share a frame (see `InputQueue`), so a case that clicks closes
+//! the input frame between them; otherwise every later event would queue behind the release.
 //!
 //! Cases, each under `atomic/input/cpu/`:
 //! - `pointer_move_stream`: one `PointerMoved` along the cursor path.

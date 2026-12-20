@@ -10,7 +10,7 @@ use crate::text::wrap::TextWrap;
 use glam::Vec2;
 
 /// The probe surface against the mono shaper's exact metric (8 px per glyph at 16 px), through
-/// `TextShaper::layout`, which `Ui::probe_text` calls and nothing more.
+/// `TextShaper::layout`, which `Ui::probe_text` calls.
 #[test]
 fn probing_a_run_maps_bytes_and_positions_both_ways() {
     fn run(text: &str, max_width: Option<f32>) -> TextRun<'_> {
@@ -78,7 +78,7 @@ fn probing_a_run_maps_bytes_and_positions_both_ways() {
         );
     }
 
-    // A `SingleLine` run keeps its unbounded shape when given a width (the `TextWrap::line_fit` mapping).
+    // A `SingleLine` run keeps its unbounded shape when given a width (`TextWrap::line_fit`).
     let bounded = shaper.layout(&run("hello", Some(16.0))).size().w;
     assert_eq!(bounded, 5.0 * EM, "a width is inert on SingleLine");
 }
@@ -128,7 +128,8 @@ fn a_wrapping_run_binds_its_width_and_a_single_line_run_does_not() {
     }
 }
 
-/// A face the shaper cannot be asked for (caller-built `GlyphFont`) measures nothing, like empty text.
+/// A face the shaper cannot be asked for (caller-built `GlyphFont`) measures nothing, like empty
+/// text.
 #[test]
 fn an_unusable_face_probes_to_nothing() {
     let shaper = TextShaper::test_mono();

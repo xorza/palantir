@@ -6,7 +6,8 @@ fn fitting_truncate_returns_the_unbounded_root_without_reshaping() {
     let widget_id = WidgetId::from_hash("fitting truncate");
     let fitting = shape(16.0).width(200.0).halign(HAlign::Center);
 
-    // `capped_w` is the run's Inter width once cut to the 20 px bound. Ellipsis is narrower than Truncate because its "…" must fit inside the same bound.
+    // `capped_w` is the run's Inter width once cut to the 20 px bound. Ellipsis is narrower than
+    // Truncate because its "…" must fit inside the same bound.
     for (ordinal, wrap, capped_w) in [
         (0u16, TextWrap::Truncate, 17.0),
         (1, TextWrap::Ellipsis, 14.0),
@@ -43,7 +44,8 @@ fn fitting_truncate_returns_the_unbounded_root_without_reshaping() {
         assert_eq!(truncated.size.w, capped_w, "{wrap:?} caps inside 20 px");
     }
 
-    // A multi-line source collapses to its first line under Clip/Ellipsis, so the unbounded root can't stand in even when its widest line fits.
+    // A multi-line source collapses to its first line under Clip/Ellipsis, so the unbounded root
+    // can't stand in even when its widest line fits.
     let multiline = text.shape_run(slot_at(widget_id, 2), "a\nb", fitting, TextWrap::Ellipsis);
     let bounded_key = fitting.request("a\nb", LineFit::Ellipsis).key();
     assert_eq!(
@@ -51,11 +53,14 @@ fn fitting_truncate_returns_the_unbounded_root_without_reshaping() {
         bounded_key,
         "multi-line text must resolve through the truncating path",
     );
-    // One line at the 16 px leading `fitting` carries; the collapse makes a two-line source measure one line tall.
+    // One line at the 16 px leading `fitting` carries; the collapse makes a two-line source
+    // measure one line tall.
     assert_eq!(multiline.size.h, one_line_h(fitting));
 }
 
-/// Both truncating fits cut an over-wide label to one line within the committed width, differing only in the marker (`Ellipsis` reserves `…`, `Clip` cuts flush). Pins "labels never overflow their box", which Button relies on.
+/// Both truncating fits cut an over-wide label to one line within the committed width, differing
+/// only in the marker (`Ellipsis` reserves `…`, `Clip` cuts flush). Pins "labels never overflow
+/// their box", which Button relies on.
 #[test]
 fn a_truncating_fit_cuts_an_overflowing_label_to_one_fitting_line() {
     let mut c = CosmicMeasure::default();
@@ -103,7 +108,7 @@ fn a_truncating_fit_cuts_an_overflowing_label_to_one_fitting_line() {
         keys.push(cut.buffer_key());
     }
 
-    // Each fit and wrap bake a different string at one width, so each must key a distinct cache slot.
+    // Each fit and wrap bake a different string at one width, so each keys a distinct cache slot.
     let wrapped = c.measure(long, params);
     assert_eq!(wrapped.buffer_key().fit(), LineFit::Wrap);
     keys.push(wrapped.buffer_key());
@@ -122,13 +127,15 @@ fn a_truncating_fit_cuts_an_overflowing_label_to_one_fitting_line() {
 
 #[test]
 fn fitting_prefix_cuts_on_logical_cluster_boundaries() {
-    // Hand-built glyph runs, so the cut is checked against arithmetic, not installed fonts; entries are (start, end, advance) in visual order.
+    // Hand-built glyph runs, so the cut is checked against arithmetic, not installed fonts;
+    // entries are (start, end, advance) in visual order.
     type Run = &'static [(usize, usize, f32)];
     const LTR: Run = &[(0, 1, 10.0), (1, 2, 10.0), (2, 3, 10.0)];
     const RTL: Run = &[(2, 3, 10.0), (1, 2, 10.0), (0, 1, 10.0)];
     const CLUSTER: Run = &[(0, 1, 10.0), (1, 9, 10.0), (1, 9, 10.0)];
     const MARK: Run = &[(0, 3, 10.0), (0, 3, 0.0), (3, 4, 10.0)];
-    // "ab<cd>e" with a middle RTL segment: visual starts 0,1,3,2,4, inverted only across the pair; other cases pass a first-pair check by luck.
+    // "ab<cd>e" with a middle RTL segment: visual starts 0,1,3,2,4, inverted only across the pair;
+    // other cases pass a first-pair check by luck.
     const BIDI: Run = &[
         (0, 1, 10.0),
         (1, 2, 10.0),
@@ -177,7 +184,8 @@ fn fitting_prefix_cuts_on_logical_cluster_boundaries() {
             "a zero-width mark rides along with its base",
         ),
         (MARK, 20.0, ANY, 4, "the following glyph is affordable too"),
-        // `max_end` drives the back-off: feeding back the previous answer must retire at least one more cluster, down to nothing.
+        // `max_end` drives the back-off: feeding back the previous answer must retire at least one
+        // more cluster, down to nothing.
         (LTR, 1000.0, 3, 2, "the bound retires the last glyph"),
         (LTR, 1000.0, 2, 1, "and the one before it"),
         (LTR, 1000.0, 1, 0, "and the last one standing"),
@@ -223,7 +231,9 @@ fn fitting_prefix_cuts_on_logical_cluster_boundaries() {
             .collect();
         let cut = cluster_glyph::fitting_prefix(&mut glyphs, avail, max_end);
         assert_eq!(cut, expected, "avail={avail} max_end={max_end}: {why}");
-        // Every bounded cut falls strictly below its bound, so feeding the answer back always progresses and the back-off terminates. Zero is the floor: production stops on an empty cut.
+        // Every bounded cut falls strictly below its bound, so feeding the answer back always
+        // progresses and the back-off terminates. Zero is the floor: production stops on an empty
+        // cut.
         assert!(
             max_end == ANY || max_end == 0 || cut < max_end,
             "a bounded cut must fall strictly below its bound",
@@ -233,7 +243,8 @@ fn fitting_prefix_cuts_on_logical_cluster_boundaries() {
 
 #[test]
 fn fitting_suffix_keeps_the_logical_tail_on_cluster_boundaries() {
-    // The prefix test's runs, sorted into logical order as `fitting_prefix` leaves them; entries are (start, end, advance).
+    // The prefix test's runs, sorted into logical order as `fitting_prefix` leaves them; entries
+    // are (start, end, advance).
     type Run = &'static [(usize, usize, f32)];
     const LTR: Run = &[(0, 1, 10.0), (1, 2, 10.0), (2, 3, 10.0)];
     const CLUSTER: Run = &[(0, 1, 10.0), (1, 9, 10.0), (1, 9, 10.0)];
@@ -309,7 +320,8 @@ fn fitting_suffix_keeps_the_logical_tail_on_cluster_boundaries() {
     }
 }
 
-/// A middle cut keeps both ends of a file name, so the kept tail holds the extension, and puts the ellipsis in the middle of the slot's budget.
+/// A middle cut keeps both ends of a file name, so the kept tail holds the extension, and puts
+/// the ellipsis in the middle of the slot's budget.
 #[test]
 fn ellipsis_middle_keeps_the_start_and_the_extension() {
     let mut c = CosmicMeasure::default();
@@ -334,9 +346,14 @@ fn ellipsis_middle_keeps_the_start_and_the_extension() {
 
 #[test]
 fn ellipsis_never_measures_wider_than_its_budget() {
-    // A cut can overrun its budget by paying for only some of a cluster's glyphs while committing all its bytes (flag, ZWJ emoji), or by reshaping a prefix whose last letter changes form at a word end (Arabic). Both use fonts this crate doesn't bundle, so only the bound holds on every machine.
+    // A cut can overrun its budget by paying for only some of a cluster's glyphs while committing
+    // all its bytes (flag, ZWJ emoji), or by reshaping a prefix whose last letter changes form at
+    // a word end (Arabic). Both use fonts this crate doesn't bundle, so only the bound holds on
+    // every machine.
     //
-    // One measurer across all combinations: the cache is keyed by everything affecting shaping, and `truncation_from_cached_unbounded_is_order_independent` pins that prior contents can't change a result. Sharing also spares 15 system-font scans.
+    // One measurer across all combinations: the cache is keyed by everything affecting shaping,
+    // and `truncation_from_cached_unbounded_is_order_independent` pins that prior contents can't
+    // change a result. Sharing also spares 15 system-font scans.
     let base = shape(16.0);
     let mut c = CosmicMeasure::default();
     for text in [
@@ -363,7 +380,9 @@ fn ellipsis_never_measures_wider_than_its_budget() {
 
 #[test]
 fn ellipsis_keeps_the_logical_prefix_in_both_reading_directions() {
-    // The cut walks glyphs in visual order; in an RTL run a cut driven by `x + w` stops at the first glyph and drops the run. Hebrew, because no bundled face covers it (every glyph would be the same tofu box); the test face is loaded, not scanned.
+    // The cut walks glyphs in visual order; in an RTL run a cut driven by `x + w` stops at the
+    // first glyph and drops the run. Hebrew, because no bundled face covers it (every glyph would
+    // be the same tofu box); the test face is loaded, not scanned.
     let mut c = CosmicMeasure::new(FontScope::Bundled);
     c.load_font(HEBREW.into())
         .expect("the Hebrew test face loads");
@@ -374,7 +393,8 @@ fn ellipsis_keeps_the_logical_prefix_in_both_reading_directions() {
             .w
     };
 
-    // Three shin (widest) then three vav (narrowest), neither positional, so a cut prefix reshapes to its measured advances. Budgets are measured off the face.
+    // Three shin (widest) then three vav (narrowest), neither positional, so a cut prefix
+    // reshapes to its measured advances. Budgets are measured off the face.
     let rtl = "\u{5e9}\u{5e9}\u{5e9}\u{5d5}\u{5d5}\u{5d5}";
     let width_of = |c: &mut CosmicMeasure, text: &str| c.measure(text, unbounded).size.w;
     let marker_only = width_of(&mut c, "\u{2026}");
@@ -416,7 +436,9 @@ fn ellipsis_keeps_the_logical_prefix_in_both_reading_directions() {
     );
 }
 
-/// A label that already fits its cap is shaped whole, with exactly the natural extent. The halign row guards that a `Center` label in a 400 px cap does not measure ~half the box, as it would if the buffer baked in the width and the encoder aligned again.
+/// A label that already fits its cap is shaped whole, with exactly the natural extent. The halign
+/// row guards that a `Center` label in a 400 px cap does not measure ~half the box, as it would if
+/// the buffer baked in the width and the encoder aligned again.
 #[test]
 fn a_fitting_label_measures_its_natural_width_whatever_the_cap_or_align() {
     let mut c = CosmicMeasure::default();
@@ -439,7 +461,8 @@ fn a_fitting_label_measures_its_natural_width_whatever_the_cap_or_align() {
 
 #[test]
 fn mono_ellipsis_caps_width_and_leaves_the_floor_to_the_root() {
-    // Mono fallback: an elided long word caps at the available width; the wrap counterpart grows height and keeps the longest-word floor, which only its unbounded root can report.
+    // Mono fallback: an elided long word caps at the available width; the wrap counterpart grows
+    // height and keeps the longest-word floor, which only its unbounded root can report.
     let long = "abcdefghijklmnop"; // 16 ASCII bytes × 8 px = 128 px natural
     let params = shape(16.0).width(40.0);
     let w = params.max_width.unwrap();
@@ -458,7 +481,8 @@ fn mono_ellipsis_caps_width_and_leaves_the_floor_to_the_root() {
     );
 }
 
-/// Truncation reads probe glyphs from the cached unbounded buffer: a fresh measurer and one holding unrelated shapes must agree on both derived key and exact measurement.
+/// Truncation reads probe glyphs from the cached unbounded buffer: a fresh measurer and one
+/// holding unrelated shapes must agree on both derived key and exact measurement.
 #[test]
 fn truncation_from_cached_unbounded_is_order_independent() {
     let long = "the quick brown fox jumps over the lazy dog";
@@ -504,9 +528,12 @@ fn truncation_from_cached_unbounded_is_order_independent() {
     );
 }
 
-/// A continuous font-size zoom over ellipsized text mints a new quantized size every frame; every size must still land inside one budget.
+/// A continuous font-size zoom over ellipsized text mints a new quantized size every frame; every
+/// size must still land inside one budget.
 ///
-/// The "…" advance is memoized per face, and one slot was not enough: interleaved faces (header above detail, bold beside regular) missed on every truncation. Driven at a fresh width each round so each call reaches the memo.
+/// The "…" advance is memoized per face, and one slot was not enough: interleaved faces (header
+/// above detail, bold beside regular) missed on every truncation. Driven at a fresh width each
+/// round so each call reaches the memo.
 #[test]
 fn the_ellipsis_memo_survives_interleaved_faces() {
     const TEXT: &str = "a label far too long for the column it sits in";
@@ -525,7 +552,8 @@ fn the_ellipsis_memo_survives_interleaved_faces() {
         "premise: first touch of each face reshapes the marker once",
     );
 
-    // Alternate with a fresh width each round (a drag over a two-style list): every round is a truncation miss and must still find its face.
+    // Alternate with a fresh width each round (a drag over a two-style list): every round is a
+    // truncation miss and must still find its face.
     for round in 0..8 {
         for face in faces {
             c.truncate(TEXT, face.width(119.0 - round as f32), LineFit::Ellipsis);
@@ -578,7 +606,8 @@ fn ellipsis_stays_within_budget_under_size_churn() {
     }
 }
 
-/// A truncating fit paints exactly one visual line even with a hard newline: the cut comes from the first layout run of the unbounded probe.
+/// A truncating fit paints exactly one visual line even with a hard newline: the cut comes from
+/// the first layout run of the unbounded probe.
 #[test]
 fn a_truncating_fit_paints_one_line_even_across_a_newline() {
     let mut c = CosmicMeasure::default();

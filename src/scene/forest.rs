@@ -1,5 +1,5 @@
-//! The recorded half of the scene: one arena per plane, plus the per-frame
-//! identity tracker and plane stack that recording needs.
+//! The recorded half of the scene: one arena per plane, plus the per-frame identity tracker and
+//! plane stack that recording needs.
 
 use crate::common::tracy;
 use crate::primitives::identity::texture_id::TextureId;
@@ -31,25 +31,22 @@ use crate::text::family_keys::FamilyKeys;
 #[derive(Debug, Default)]
 pub(crate) struct Forest {
     pub(crate) trees: PerPlane<Tree>,
-    /// Variable-sized payloads referenced by shape records; cleared on a record pass, retained across `PaintOnly` frames.
+    /// Variable-sized payloads referenced by shape records; retained across `PaintOnly` frames.
     pub(crate) record_store: RecordStore,
-    /// Per-plane recording-only state, kept off `Tree` so downstream passes can't reach it. Cleared by `pre_record`.
+    /// Per-plane recording-only state, kept off `Tree` so downstream passes can't reach it.
     scratch: PerPlane<RecordingScratch>,
-    /// Per-frame `WidgetId` tracker (collision detection, auto-id disambiguation). Lives here so every path to `open_node` gets the check.
+    /// Per-frame `WidgetId` tracker, here so every path to `open_node` gets the check.
     pub(crate) ids: SeenIds,
     /// Explicit-id collisions this frame, read by `collision_overlay::emit`.
     pub(crate) collisions: Vec<CollisionRecord>,
-    /// Planes of the active side-layer scopes; empty for the `Main` baseline.
-    ///
-    /// Each pushed plane ranks strictly above the one below it (see [`Self::push_layer`]), so a plane is on the stack at most once and its `pending` root is single-occupancy.
+    /// Planes of the active side-layer scopes; empty for the `Main` baseline. Each ranks strictly
+    /// above the one below it (see [`Self::push_layer`]), so a `pending` root is single-occupancy.
     plane_stack: Vec<Plane>,
 }
 
 impl Forest {
-    /// What a shape drawn with no node open panics with.
     pub(crate) const NO_OPEN_NODE: &str = "a shape is drawn inside an open node";
 
-    /// A forest whose text records key their families in `families`, the shaper's table.
     pub(crate) fn new(families: FamilyKeys) -> Self {
         Self {
             record_store: RecordStore::new(families),
@@ -63,21 +60,18 @@ impl Forest {
         self.plane_stack.last().copied().unwrap_or(Plane::MAIN)
     }
 
-    /// Recorded nodes across every plane.
     pub(crate) fn total_nodes(&self) -> usize {
         self.trees.iter().map(|tree| tree.records.len()).sum()
     }
 
-    /// Interns a grid's track definition into the current plane's tree, so `open_node`'s handle check holds by construction.
     #[inline]
     pub(crate) fn push_grid_def(&mut self, rows: &[Track], cols: &[Track]) -> GridDefId {
         let plane = self.cur_plane();
         self.trees[plane].push_grid_def(rows, cols)
     }
 
-    /// Interns a bar overlay's definition into the current plane's tree, with its viewport resolved to the node recorded this pass.
-    ///
-    /// Probes the id map being filled, so the viewport must already be open.
+    /// Interns a bar overlay's definition into the current plane's tree, with its viewport
+    /// resolved to the node recorded this pass, so the viewport must already be open.
     ///
     /// # Panics
     ///
@@ -91,8 +85,7 @@ impl Forest {
                 def.content,
             );
         };
-        // The driver reads the viewport's extent out of its own plane's
-        // table, so a node from another plane would index the wrong one.
+        // The driver reads the viewport's extent from its own plane's table.
         debug_assert_eq!(
             viewport.plane, plane,
             "a scrollbar overlay and its viewport must record on one plane",
@@ -103,7 +96,9 @@ impl Forest {
 
     /// Resolves `recipe` against the open parent into the id this frame records under.
     ///
-    /// Parent mixing and disambiguation must happen together: without the first the id moves with record order, without the second it collides. Parent-scoped idents pass their inputs to the tracker so an unchanged frame never hashes the raw id.
+    /// Parent mixing and disambiguation must happen together: without the first the id moves with
+    /// record order, without the second it collides. Parent-scoped idents pass their inputs to the
+    /// tracker so an unchanged frame never hashes the raw id.
     #[inline]
     pub(crate) fn widget_id(&mut self, recipe: IdRecipe) -> ResolvedId {
         let parent = self.cur_parent_id();
@@ -113,7 +108,6 @@ impl Forest {
         }
     }
 
-    /// Open a record pass.
     pub(crate) fn pre_record(&mut self) {
         self.record_store.clear();
         self.plane_stack.clear();
@@ -127,7 +121,6 @@ impl Forest {
         }
     }
 
-    /// Finalizes every tree.
     pub(crate) fn post_record(&mut self) {
         tracy::zone!();
         let active = self.cur_plane();
@@ -146,7 +139,8 @@ impl Forest {
         }
     }
 
-    /// Opens a node whose id was already resolved by [`crate::widget::Widget::resolve`], and records its endpoint (also emitting any pending explicit collision pair).
+    /// Opens a node whose id was resolved by [`crate::widget::Widget::resolve`], and records its
+    /// endpoint (also emitting any pending explicit collision pair).
     #[inline]
     pub(crate) fn open_node(
         &mut self,
@@ -168,7 +162,7 @@ impl Forest {
         }
     }
 
-    /// Outlined from [`Self::open_node`]: the `log::error!` expansion would enlarge its stack frame.
+    /// Outlined from [`Self::open_node`]: the `log::error!` expansion would enlarge its frame.
     #[cold]
     #[inline(never)]
     fn report_explicit_collision(&mut self, collision: CollisionRecord) {
@@ -192,16 +186,14 @@ impl Forest {
         tree.close_node(scratch);
     }
 
-    /// Whether a record pass is in flight, i.e. some plane has a node open.
-    ///
-    /// Not `cur_plane()`: [`Ui::layer`](crate::Ui::layer) pushes a layer without opening a node in it, which would misread as not recording.
+    /// Whether a record pass is in flight, i.e. some plane has a node open. Not `cur_plane()`:
+    /// [`Ui::layer`](crate::Ui::layer) pushes a layer without opening a node in it.
     pub(crate) fn is_recording(&self) -> bool {
         self.scratch.iter().any(|s| !s.open_frames.is_empty())
     }
 
-    /// Record `draw` into the active node, its names resolved in `resolve`: the record store
-    /// records it, and the active tree takes the record ([`Tree::push_shape`]). `None`, and nothing pushed, where it
-    /// paints nothing.
+    /// Record `draw` into the active node, its names resolved in `resolve`. `None`, and nothing
+    /// pushed, where it paints nothing.
     #[track_caller]
     pub(crate) fn add_draw(&mut self, draw: Draw<'_>, resolve: Resolve<'_>) -> Option<AddedSlot> {
         let plane = self.open_plane();
@@ -214,8 +206,7 @@ impl Forest {
     ///
     /// # Panics
     ///
-    /// With no node open: a shape is drawn inside a widget's or a node's body, and an overlay
-    /// opens its own.
+    /// With no node open.
     #[track_caller]
     fn open_plane(&self) -> Plane {
         let plane = self.cur_plane();
@@ -227,7 +218,6 @@ impl Forest {
         plane
     }
 
-    /// Push `record` into `plane`'s open node, a row of its paint order.
     fn push_record(&mut self, plane: Plane, record: ShapeRecord) -> AddedSlot {
         let tree = &mut self.trees[plane];
         let frame = self.scratch[plane]
@@ -246,8 +236,8 @@ impl Forest {
         slot
     }
 
-    /// Animate the shape in `slot` at paint time: its hash takes `animation`, so the change reads
-    /// as one, and the tree lists it unless its node is effectively invisible.
+    /// Animate the shape in `slot` at paint time: its hash takes `animation`, and the tree lists
+    /// it unless its node is effectively invisible.
     pub(crate) fn animate(&mut self, slot: AddedSlot, animation: PaintAnimation) {
         let AddedSlot {
             plane,
@@ -268,8 +258,8 @@ impl Forest {
         }
     }
 
-    /// Append a `GpuView`'s shape to the active node ([`ShapeRecord::gpu_view`]): only the view's
-    /// target `id` and redraw `epoch` ride it, and it never paints nothing.
+    /// Append a `GpuView`'s shape to the active node ([`ShapeRecord::gpu_view`]); it never paints
+    /// nothing.
     #[track_caller]
     pub(crate) fn add_gpu_view(&mut self, id: TextureId, epoch: u64) {
         let plane = self.open_plane();
@@ -277,8 +267,8 @@ impl Forest {
     }
 
     /// Open a side-layer scope for an overlay asking for `layer`. It records in the higher of
-    /// `layer` and the current plane's layer, one plane above the current one when they match, so
-    /// it paints above whatever opened it.
+    /// `layer` and the current plane's layer, one plane above when they match, so it paints above
+    /// whatever opened it.
     pub(crate) fn push_layer(&mut self, layer: Layer, placement: Placement) {
         let active = self.cur_plane();
         let plane = Self::plane_above(active, layer);
@@ -337,7 +327,8 @@ impl Forest {
         &self.scratch[self.cur_plane()]
     }
 
-    /// Whether an ancestor of the node being recorded is disabled; the cascade reports it a frame late.
+    /// Whether an ancestor of the node being recorded is disabled; the cascade reports it a frame
+    /// late.
     #[inline]
     pub(crate) fn ancestor_disabled(&self) -> bool {
         self.cur_scratch().ancestor_disabled()
@@ -354,12 +345,11 @@ impl Forest {
     }
 }
 
-/// Where [`Forest::add_draw`] put a shape: what [`Forest::animate`] needs to animate it.
+/// Where [`Forest::add_draw`] put a shape, which [`Forest::animate`] needs.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct AddedSlot {
     plane: Plane,
     shape_idx: u32,
-    /// The shape's paint row in its owner's span.
     row: u32,
     node: NodeId,
     /// Whether the owner is effectively invisible, which lists no animation.
@@ -380,7 +370,7 @@ pub(crate) mod internals {
     use crate::shape::record::ShapeRecord;
 
     impl Forest {
-        /// Record's ancestor stacks and plane stack; the trees, payloads, ids and collisions are what record hands the later phases.
+        /// Record's ancestor stacks and plane stack; the rest is what record hands later phases.
         #[cfg(test)]
         pub(crate) fn scratch_bytes(&self) -> usize {
             let Self {
@@ -424,7 +414,6 @@ pub(crate) mod internals {
                 .sum()
         }
 
-        /// The node carrying `id` on `plane`; linear scan.
         #[cfg(test)]
         pub(crate) fn node_for_widget_id(&self, plane: impl Into<Plane>, id: WidgetId) -> NodeId {
             let idx = self.trees[plane.into()]

@@ -66,7 +66,8 @@ fn rect_grid_chains_past_the_row_and_the_u16_index() {
     assert!(!g.any_overlap(URect::new(20, 20, 1, 1)));
 }
 
-/// A full tile chains overflow to itself alone: a chained rect is found from every tile it overlaps.
+/// A full tile chains overflow to itself alone: a chained rect is found from every tile it
+/// overlaps.
 #[test]
 fn rect_grid_chains_are_per_tile_and_clear() {
     let mut g = RectGrid::default();
@@ -167,7 +168,8 @@ fn rect_grid_shrinks_viewport_without_visible_stale_state() {
 
 #[test]
 fn rect_grid_start_frame_is_grow_only() {
-    // Shrinking keeps tile storage at the high-water mark so cycling viewports does not reallocate.
+    // Shrinking keeps tile storage at the high-water mark so cycling viewports does not
+    // reallocate.
     let mut g = RectGrid::default();
     g.start_frame(UVec2::new(2048, 2048));
     let big = g.tile_capacity();

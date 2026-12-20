@@ -14,8 +14,7 @@ const ALL: [TextWrap; 6] = [
     TextWrap::WrapWithOverflow,
 ];
 
-/// The policy-to-fit mapping, pinned because cache identity and the
-/// `TestShape` fixture (which takes a `LineFit` directly) depend on it.
+/// The policy-to-fit mapping, pinned because cache identity and `TestShape` depend on it.
 #[test]
 fn every_line_fit_is_some_policys_and_only_the_two_unbounded_ones_have_none() {
     for (policy, expected) in [
@@ -51,9 +50,8 @@ fn root(width_px: f32, single_line: bool, intrinsic_min: f32) -> TextRoot {
 
 #[test]
 fn only_a_fitting_single_line_truncation_reuses_the_unbounded_root() {
-    // A truncating fit whose root already fits skips the reshape. Wrap never
-    // qualifies (cosmic bakes per-line halign into the buffer), nor does a
-    // root that already broke or overflows.
+    // A truncating fit whose root already fits skips the reshape. Wrap never qualifies (cosmic
+    // bakes per-line halign into the buffer), nor does a root that already broke or overflows.
     for (fit, single_line, target_width_px, expected) in [
         (LineFit::Clip, true, 100.0, true),
         (LineFit::Ellipsis, true, 100.0, true),
@@ -78,7 +76,7 @@ fn only_a_fitting_single_line_truncation_reuses_the_unbounded_root() {
 
 #[test]
 fn only_wrap_with_overflow_floors_the_shaping_width_at_its_widest_segment() {
-    // 40 px committed against a 60 px unbreakable segment: all but WrapWithOverflow shape at 40 and break it.
+    // 40 px committed against a 60 px unbreakable segment: all but WrapWithOverflow break it.
     let narrow = root(200.0, false, 60.0);
     for policy in [
         TextWrap::SingleLine,

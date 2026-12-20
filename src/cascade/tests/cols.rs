@@ -13,7 +13,9 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use glam::UVec2;
 
-/// A chrome panel emits a Paint row at the start of its `node_spans` span; a chromeless childless panel an empty span; a chromeless parent one zero-screen marker row per child, hash = the child's `WidgetId` bits.
+/// A chrome panel emits a Paint row at the start of its `node_spans` span; a chromeless childless
+/// panel an empty span; a chromeless parent one zero-screen marker row per child, hash = the
+/// child's `WidgetId` bits.
 #[test]
 fn node_spans_rows_mirror_chrome_and_children() {
     use crate::primitives::paint::chrome::Chrome;
@@ -86,8 +88,8 @@ fn node_spans_rows_mirror_chrome_and_children() {
     );
 }
 
-/// Every per-node output column follows tree size changes exactly and every
-/// retained slot is overwritten with a valid row for the current tree.
+/// Every per-node output column follows tree size changes exactly and every retained slot is
+/// overwritten with a valid row for the current tree.
 #[test]
 fn per_node_columns_track_tree_size() {
     let mut h = Harness::mono(UVec2::new(100, 100));
@@ -122,7 +124,8 @@ fn per_node_columns_track_tree_size() {
     }
 }
 
-/// A non-painting sibling seeds `Rect::ZERO`; folding it into the parent rollup must not anchor `subtree_paint_rects` at the origin, which would defeat the encoder's subtree cull.
+/// A non-painting sibling seeds `Rect::ZERO`; folding it into the parent rollup must not anchor
+/// `subtree_paint_rects` at the origin, which would defeat the encoder's subtree cull.
 #[test]
 fn non_painting_sibling_does_not_origin_anchor_subtree_rollup() {
     use crate::primitives::paint::chrome::Chrome;
@@ -153,7 +156,9 @@ fn non_painting_sibling_does_not_origin_anchor_subtree_rollup() {
     );
 }
 
-/// `PlaneLayout::rect_hash` keys the cascade, which a held key skips whole, so it must discriminate on geometry only: identical geometry hashes equal despite paint changes, any moved rect hashes differently.
+/// `PlaneLayout::rect_hash` keys the cascade, which a held key skips whole, so it must
+/// discriminate on geometry only: identical geometry hashes equal despite paint changes, any
+/// moved rect hashes differently.
 #[test]
 fn rect_hash_tracks_geometry_and_ignores_paint() {
     fn build(size: f32, fill: RgbaF32) -> impl FnMut(&mut Ui) {

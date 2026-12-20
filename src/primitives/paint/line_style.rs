@@ -26,7 +26,8 @@ pub enum LineCap {
 )]
 #[serde(deny_unknown_fields)]
 pub enum LineJoin {
-    /// Extends both edges to their crossing point. The default; becomes [`Self::Bevel`] past the miter limit.
+    /// Extends both edges to their crossing point. The default; becomes [`Self::Bevel`] past the
+    /// miter limit.
     #[default]
     Miter = 0,
     /// Cuts the corner off square.
@@ -37,12 +38,12 @@ pub enum LineJoin {
 
 /// A [`Stroke`](crate::Stroke)'s dash pattern: `on` of line, then `off` of gap, repeated from the
 /// path's start, each a length along the path in logical px, as SVG's `stroke-dasharray` of two
-/// lengths and Skia's dash path effect. Each dash is a stroke of its own: it ends in the
-/// stroke's cap, which a round or square one extends past `on` by half the width at both ends,
-/// as SVG draws them.
+/// lengths and Skia's dash path effect. Each dash is a stroke of its own: it ends in the stroke's
+/// cap, which a round or square one extends past `on` by half the width at both ends, as SVG
+/// draws them.
 ///
-/// A line, a Bézier, an arc and a circle draw it; a polyline draws none, as it draws no ramp.
-/// A pattern whose `on` and `off` are together invisible draws the line whole.
+/// A line, a Bézier, an arc and a circle draw it; a polyline draws none, as it draws no ramp. A
+/// pattern whose `on` and `off` are together invisible draws the line whole.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[must_use]
@@ -61,17 +62,14 @@ impl Dash {
         Self { on, off }
     }
 
-    /// The length of one dash and one gap.
     pub(crate) const fn period(self) -> f32 {
         self.on + self.off
     }
 
-    /// True when the pattern breaks nothing: no gap, or a dash and a gap too short to see.
     pub(crate) const fn is_solid(self) -> bool {
         domain::is_invisible(self.off) || domain::is_invisible(self.period())
     }
 
-    /// Panics unless `on` and `off` are [lengths](domain::length).
     #[inline]
     #[track_caller]
     pub(crate) const fn validate(self) {
@@ -104,7 +102,6 @@ mod tests {
         assert_eq!(Dash::new(6.0, 4.0).period(), 10.0);
     }
 
-    /// A stroke holds its dash as given, and a file that names none reads none.
     #[test]
     fn a_stroke_holds_its_dash() {
         let plain = Stroke::new(RgbaF32::WHITE, 2.0);

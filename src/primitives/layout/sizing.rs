@@ -9,22 +9,17 @@ use glam::BVec2;
 use std::fmt;
 use std::hash;
 
-/// How one axis of a node resolves during layout.
+/// How one axis of a node resolves during layout, WPF-style: Fixed = exact px, Hug = Auto, Fill =
+/// Star (remainder shared by `weight` across Fill siblings).
 ///
-/// WPF-style: Fixed = exact px, Hug = Auto, Fill = Star (remainder shared by
-/// `weight` across Fill siblings).
+/// The floor under Hug and Fill is the node's intrinsic minimum (a fixed descendant, an explicit
+/// `min_size`, the longest unbreakable word); a Hug axis is also floored at what its content takes
+/// at the size it is laid out at. The ceiling is `max_size`. A parent never grows to fit a child.
 ///
-/// The floor under Hug and Fill is the node's intrinsic minimum (a fixed
-/// descendant, an explicit `min_size`, the longest unbreakable word); a Hug
-/// axis is also floored at what its content takes at the size it is laid out
-/// at. The ceiling is `max_size`.
-///
-/// Siblings sharing an axis split it the same way in every container: each
-/// Fill's floor is set aside first; Hug participants share what is left,
-/// giving way toward their floors in proportion to how far each can give; Fill
-/// participants divide the rest by `weight`, taking any bound their share
-/// violates while the rest re-divide. A parent never grows to fit a child.
-///
+/// Siblings split an axis the same way in every container: each Fill's floor is set aside first,
+/// Hug participants share what is left and give way toward their floors in proportion to how far
+/// each can give, and Fill participants divide the rest by `weight`, taking any bound their share
+/// violates while the rest re-divide.
 /// # Which constructors panic, and why
 ///
 /// [`Self::fixed`] and [`Self::fill`] panic on a negative or non-finite value:
@@ -43,10 +38,9 @@ enum SizingValue {
 }
 
 impl Sizing {
-    /// Shrink-wrap the content: `min(content, available)`, floored at the
-    /// smallest extent the content takes at the size it is laid out at.
-    /// Content that can give way, such as a scroll on its panned axis, still
-    /// shrinks. The default.
+    /// Shrink-wrap the content: `min(content, available)`, floored at the smallest extent the
+    /// content takes at its laid-out size. Content that can give way, such as a scroll on its
+    /// panned axis, still shrinks. The default.
     pub const HUG: Self = Self(SizingValue::Hug);
     /// Take the leftover space at weight `1.0`.
     pub const FILL: Self = Self::fill(1.0);
@@ -82,12 +76,11 @@ impl Sizing {
         }
     }
 
-    /// Split the parent's space into `[fraction, 1 - fraction]` shares, as
-    /// `Fill` weights resolved at arrange (used by `ProgressBar` and `Slider`).
+    /// Split the parent's space into `[fraction, 1 - fraction]` shares, as `Fill` weights resolved
+    /// at arrange (used by `ProgressBar` and `Slider`).
     ///
-    /// Total over every `f32`: `fraction` goes through `domain::fraction`, so
-    /// an endpoint collapses a share to a zero-extent `Fixed` and a NaN reads
-    /// as empty.
+    /// Total over every `f32`: an endpoint collapses a share to a zero-extent `Fixed` and a NaN
+    /// reads as empty.
     pub const fn split(fraction: f32) -> [Self; 2] {
         let f = domain::fraction(fraction);
         [Self::fill(f), Self::fill(1.0 - f)]
@@ -117,9 +110,8 @@ impl Sizing {
         matches!(self.0, SizingValue::Hug)
     }
 
-    /// Feed the whole value through `bits` in one `u64` write: tag in the low
-    /// byte, canonicalized payload above it. A raw `bytes_of` would hash the
-    /// padding of the inactive variant.
+    /// One `u64` write: tag in the low byte, canonicalized payload above it. A raw `bytes_of`
+    /// would hash the padding of the inactive variant.
     #[inline]
     pub(crate) fn hash_bits<H: hash::Hasher, F: Fn(f32) -> u32>(self, h: &mut H, bits: F) {
         let (tag, value) = match self.0 {
@@ -157,8 +149,8 @@ impl hash::Hash for Sizing {
     }
 }
 
-/// Per-axis `Sizing`, packed into 8 B (two `u32` slots). Each slot holds the
-/// value's `f32` bits; the tag rides in bit patterns no other variant holds:
+/// Per-axis `Sizing`, packed into 8 B (two `u32` slots). Each slot holds the value's `f32` bits;
+/// the tag rides in bit patterns no other variant holds:
 ///
 /// - `Fixed(v)` is `v` itself: non-negative, with `-0.0` folded to `+0.0`.
 /// - `Fill(w)` is `-w`: the weight is positive, so the sign bit is set.
@@ -207,7 +199,7 @@ impl SizeSpec {
     /// Fill both axes.
     pub const FILL: Self = Self::new(Sizing::FILL, Sizing::FILL);
 
-    /// Hug both axes: the content's size, the default.
+    /// Hug both axes, the default.
     pub const HUG: Self = Self::new(Sizing::HUG, Sizing::HUG);
 
     /// Fill the width and hug the height, as a row in a column does.
@@ -307,8 +299,8 @@ mod tests {
     use crate::widget_core::configure::{Configure, ConfigureDefaults};
     use crate::widget_core::widget::Widget;
 
-    /// The two shares always partition 1.0, an out-of-range input clamps, and
-    /// an endpoint is a zero-extent `Fixed`, not a zero-weight `Fill`.
+    /// The two shares partition 1.0, out-of-range input clamps, and an endpoint is a zero-extent
+    /// `Fixed`, not a zero-weight `Fill`.
     #[test]
     fn split_partitions_one_and_clamps_out_of_range() {
         let cases = [
@@ -318,7 +310,6 @@ mod tests {
             (1.0, 1.0, 0.0),
             (-0.3, 0.0, 1.0), // below range clamps to empty
             (1.7, 1.0, 0.0),  // above range clamps to full
-            // No share at all reads as empty.
             (f32::NAN, 0.0, 1.0),
             (f32::INFINITY, 0.0, 1.0),
             (f32::NEG_INFINITY, 0.0, 1.0),
@@ -335,10 +326,9 @@ mod tests {
         );
     }
 
-    /// Every `Fixed` extent and `Fill` weight round-trips bit for bit, beside a
-    /// `Hug` on the other axis. Values span zero, the smallest subnormal and
-    /// normal, fractions a lossy packing would drop (`4097.7`), and the
-    /// largest finite value. `-0.0` folds to `+0.0`.
+    /// Every `Fixed` extent and `Fill` weight round-trips bit for bit, beside a `Hug` on the other
+    /// axis. Values include the smallest subnormal and normal, fractions a lossy packing would drop
+    /// (`4097.7`) and the largest finite value; `-0.0` folds to `+0.0`.
     #[test]
     fn packing_round_trips_every_value_exactly() {
         let values = [
@@ -400,8 +390,8 @@ mod tests {
     }
 
     /// A bare number that is no length panics at the caller's line, through every conversion
-    /// `Configure::size` and `default_size` take, and `default_size` checks its fallback even
-    /// where the caller set a size.
+    /// `Configure::size` and `default_size` take; `default_size` checks its fallback even where
+    /// the caller set a size.
     #[test]
     fn a_bad_size_panics_at_the_call_site() {
         type Case = (u32, fn());
@@ -421,8 +411,6 @@ mod tests {
         }
     }
 
-    /// `FILL_W` fills the width and hugs the height, as the tuple spells it, and `Sizing::FILL`
-    /// converts to both axes filling.
     #[test]
     fn the_named_specs_are_their_tuples() {
         assert_eq!(

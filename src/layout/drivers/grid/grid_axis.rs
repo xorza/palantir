@@ -1,5 +1,4 @@
-//! [`GridAxis`]: one axis of one grid as the track solve reads it, and every predicate over its
-//! tracks.
+//! [`GridAxis`]: one axis of one grid as the track solve reads it, and every predicate over its tracks.
 
 use crate::common::span::Span;
 use crate::layout::drivers::grid::grid_track_store::{GridAxisId, GridTrackStore};
@@ -8,8 +7,7 @@ use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::track::Track;
 use crate::primitives::math::num::F32Px;
 
-/// One grid axis as the solve reads it: which grid and axis, its tracks, and the gap between
-/// them.
+/// One grid axis as the solve reads it: which grid and axis, its tracks, and the gap between them.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct GridAxis<'a> {
     pub(super) id: GridAxisId,
@@ -20,11 +18,10 @@ pub(super) struct GridAxis<'a> {
 /// What an axis's Fill tracks add to the grid's measured size, and the least offer it holds from.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct FillShare {
-    /// What holds each track's measured extent at a shared fraction ([`GridAxis::fill_extent`]), as
-    /// CSS Grid §12.7.1 sizes a flexible track in indefinite space and WPF's Grid sums a star
-    /// track's `MinSize` into its desired size. Where the grid fills a finite offer, at most what
-    /// the tracks resolved to at it, as arrange gives them no more there: a min-clamped track
-    /// would raise the shared fraction past the offer.
+    /// What holds each track's measured extent at a shared fraction ([`GridAxis::fill_extent`]),
+    /// as CSS Grid §12.7.1 sizes a flexible track in indefinite space and WPF's Grid sums a star
+    /// track's `MinSize`. Where the grid fills a finite offer, at most what the tracks resolved
+    /// to at it: a min-clamped track would raise the shared fraction past the offer.
     pub(super) extent: f32,
     /// The axis's [`ContentMeasure::stable_from`](crate::layout::measured::ContentMeasure::stable_from), the tracks' own and the cap's.
     pub(super) stable_from: f32,
@@ -32,9 +29,8 @@ pub(super) struct FillShare {
 
 impl GridAxis<'_> {
     /// The flexible fraction the Fill tracks need to hold their `extents`, each at least its
-    /// track's `min`, where no leftover exists to share, as CSS Grid finds the size of an `fr` for
-    /// indefinite free space (§12.7.1): the largest extent over its track's weight, so a track of
-    /// weight `w` takes `fraction · w` and holds its extent. `0` with no Fill track.
+    /// track's `min`, as CSS Grid finds an `fr` for indefinite free space (§12.7.1): the largest
+    /// extent over its track's weight. `0` with no Fill track.
     pub(super) fn fill_fraction(self, extents: &[f32]) -> f32 {
         self.tracks
             .iter()
@@ -94,8 +90,7 @@ impl GridAxis<'_> {
     }
 
     /// Whether `span` crosses a Fill track: such a span grows only its Fill tracks
-    /// ([`Self::distribute_span`]), and after every span that crosses none, as CSS Grid §12.5
-    /// steps 3 and 4 order them.
+    /// ([`Self::distribute_span`]), after every span that crosses none (CSS Grid §12.5 steps 3, 4).
     pub(super) fn crosses_fill(self, span: Span) -> bool {
         any_fill(&self.tracks[span.range()])
     }
@@ -106,16 +101,14 @@ impl GridAxis<'_> {
     }
 
     /// Grow the tracks `span` crosses until the span holds `need` (CSS Grid §12.5 steps 3 and 4):
-    /// the shortfall over the tracks' extents and the gaps between them splits over the tracks that
-    /// grow. A span that crosses a Fill track grows only its Fill tracks, in proportion to their
-    /// weights, and holds every other track at its extent (step 4); one that crosses none grows its
-    /// Hug tracks evenly (step 3). A track that reaches its `max` stops there, as the track solve
-    /// holds it, and what it could not take splits again over the rest; what no track can take
-    /// overflows. `extents` holds every crossed track's, a Fixed track's included, as the caller
-    /// asks: its `min` for a span's least, where one that yields gives way, its size for a span's
-    /// most, its resolved size once the line is solved. Fill weights split as WPF star ratios, so a
-    /// weight under 1 takes its ratio of the whole shortfall, where CSS splits only that fraction
-    /// of it.
+    /// the shortfall over the tracks' extents and the gaps splits over the tracks that grow. A span
+    /// that crosses a Fill track grows only its Fill tracks, by weight, and holds every other
+    /// track at its extent (step 4); one that crosses none grows its Hug tracks evenly (step 3). A
+    /// track that reaches its `max` stops there and the rest splits again over the others; what
+    /// no track can take overflows. `extents` holds every crossed track's, a Fixed track's
+    /// included: its `min` for a span's least, its size for its most, its resolved size once the
+    /// line is solved. Fill weights split as WPF star ratios, so a weight under 1 takes its ratio
+    /// of the whole shortfall, where CSS splits only that fraction of it.
     pub(super) fn distribute_span(self, span: Span, need: f32, extents: &mut [f32]) {
         let Self { tracks, gap, .. } = self;
         let range = span.range();

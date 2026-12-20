@@ -13,15 +13,14 @@ use std::hash::Hash as _;
 #[derive(Debug, Default)]
 pub(crate) struct Shapes {
     pub(crate) records: Vec<ShapeRecord>,
-    /// Per-shape authoring hash, parallel to `records`, computed once in
-    /// [`Self::push`]; `Tree::compute_rollups` only folds it. Keys the per-shape
-    /// damage diff in `DamageEngine::compute`. Cleared per frame.
+    /// Per-shape authoring hash, parallel to `records`, computed once in [`Self::push`]. Keys the
+    /// per-shape damage diff. Cleared per frame.
     pub(crate) hashes: Vec<ContentHash>,
 }
 
 impl Shapes {
-    /// Fold `animation` into shape `idx`'s stored hash, so starting, stopping or
-    /// changing an animation reads as a change to every hash-keyed gate.
+    /// Folds `animation` into shape `idx`'s hash, so starting, stopping or changing an animation
+    /// reads as a change to every hash-keyed gate.
     pub(crate) fn fold_paint_animation(&mut self, idx: u32, animation: &PaintAnimation) {
         let slot = &mut self.hashes[idx as usize];
         let mut h = Hasher::new();
@@ -30,11 +29,9 @@ impl Shapes {
         *slot = ContentHash::finish(&h);
     }
 
-    /// Append `record`, a draw the record store recorded, returning its index, which keys
-    /// `Forest::animate`'s paint-animation row.
+    /// Appends `record`, returning its index, which keys `Forest::animate`'s paint-animation row.
     ///
-    /// No NaN reaches here: every shape setter and `Ui::add_shape` check their inputs and panic
-    /// on a non-finite one.
+    /// No NaN reaches here: every shape setter and `Ui::add_shape` panic on a non-finite input.
     pub(crate) fn push(&mut self, record: ShapeRecord) -> u32 {
         debug_assert!(
             !record.has_nan(),

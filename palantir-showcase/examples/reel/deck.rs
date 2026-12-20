@@ -23,13 +23,10 @@ use crate::{code, cursor};
 /// and reads small at 1080p.
 pub(crate) const SLIDE: Vec2 = Vec2::new(1280.0, 720.0);
 
-/// The canvas between two slides.
 const GAP: f32 = 160.0;
 
-/// Slides a row of the canvas holds.
 const COLUMNS: usize = 4;
 
-/// The slides, in storyboard order.
 pub(crate) const SLIDES: usize = 13;
 
 /// A click's ring: it grows and fades over this long.
@@ -43,7 +40,6 @@ pub(crate) fn canvas_id() -> WidgetId {
     WidgetId::from_hash("reel.canvas")
 }
 
-/// Where slide `k` sits on the canvas, its top-left corner.
 pub(crate) fn slide_origin(k: usize) -> Vec2 {
     let (col, row) = (k % COLUMNS, k / COLUMNS);
     Vec2::new(col as f32, row as f32) * (SLIDE + GAP)
@@ -74,12 +70,10 @@ fn frame_id(k: usize) -> WidgetId {
     WidgetId::from_hash(("reel.frame", k))
 }
 
-/// An id inside slide `k`.
 pub(crate) fn id(k: usize, name: &str) -> WidgetId {
     WidgetId::from_hash(("reel.slide", k, name))
 }
 
-/// The id of the `i`-th of a run of `name`s inside slide `k`.
 pub(crate) fn id_at(k: usize, name: &str, i: usize) -> WidgetId {
     WidgetId::from_hash(("reel.slide", k, name, i))
 }
@@ -148,7 +142,6 @@ impl Deck {
         }
     }
 
-    /// Seconds since the slide on screen started.
     const fn local(&self) -> f32 {
         self.now.saturating_sub(self.slide_start).as_secs_f32()
     }
@@ -624,7 +617,6 @@ impl Deck {
             });
     }
 
-    /// The cursor and a click's ring, over everything and taking no input.
     fn pointer(&self, ui: &mut Ui) {
         let at = self.cursor;
         let ring = self.click.and_then(

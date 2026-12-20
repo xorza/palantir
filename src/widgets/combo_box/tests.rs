@@ -63,10 +63,10 @@ fn a_value_no_option_equals_shows_its_own_label_without_writing_back() {
     assert_eq!(alone, "Missing");
 }
 
-/// `labeled` reads the row's projected field, not the row: measured through the trigger label's width, since the two candidate fields differ in length.
+/// `labeled` reads the row's projected field, not the row: measured through the trigger label's
+/// width, since the two candidate fields differ in length.
 #[test]
 fn a_labeled_dropdown_reads_the_projected_field() {
-    /// A row that is not text, which no `AsRef<str>` could pick between.
     #[derive(Clone, Copy, Debug, PartialEq)]
     struct Row {
         name: &'static str,
@@ -118,8 +118,7 @@ fn a_labeled_dropdown_reads_the_projected_field() {
 }
 
 /// A caller holding a reference into a table binds the reference: the options yield `&Row`, a
-/// pick moves the picked row's reference in, and the row type needs no `Clone`, so nothing is
-/// cloned: the bound value is the table's row itself.
+/// pick moves the picked row's reference in, and the row type needs no `Clone`.
 #[test]
 fn a_reference_binds_and_a_pick_moves_the_rows_reference_in() {
     #[derive(Debug, PartialEq)]
@@ -201,7 +200,9 @@ fn dropdown_aligns_to_the_full_trigger_rect_when_flipped_above() {
     );
 }
 
-/// The trigger's shape comes from `Theme::combo_box`: the chevron from `arrow_size`, the gutter from `gap`, which a caller's `gap` replaces. Hug-sized so `Justify::SpaceBetween` leaves no slack hiding `gap`.
+/// The trigger's shape comes from `Theme::combo_box`: the chevron from `arrow_size`, the gutter
+/// from `gap`, which a caller's `gap` replaces. Hug-sized so `Justify::SpaceBetween` leaves no
+/// slack hiding `gap`.
 #[test]
 fn trigger_geometry_follows_the_combo_box_theme() {
     #[derive(Debug, PartialEq)]
@@ -262,7 +263,8 @@ fn trigger_geometry_follows_the_combo_box_theme() {
     assert_eq!(d.gap, 3.0, "a caller's gap wins over the theme's");
 }
 
-/// The trigger paints in `button_style`'s button theme, else `Theme::button`, read off its chrome on the first-record frame (rest state).
+/// The trigger paints in `button_style`'s button theme, else `Theme::button`, read off its chrome
+/// on the first-record frame (rest state).
 #[test]
 fn trigger_chrome_follows_button_style() {
     let options = ["One"];
@@ -323,8 +325,8 @@ fn trigger_chrome_follows_button_style() {
 }
 
 /// The list takes the menu theme's padding and row gap as well as its color, so a combo and a
-/// right-click menu from one theme read as one control; `menu_style` restyles it alike. Its
-/// height grows by the padding on two edges plus one row gap.
+/// right-click menu from one theme read as one control. Its height grows by the padding on two
+/// edges plus one row gap.
 #[test]
 fn the_dropdown_takes_the_menu_theme_it_documents() {
     let list_height = |padding: f32, gap: f32, styled: bool| {
@@ -376,7 +378,8 @@ fn the_dropdown_takes_the_menu_theme_it_documents() {
     }
 }
 
-/// Disabling an open ComboBox closes it: no list is recorded and a click where a row was picks nothing.
+/// Disabling an open ComboBox closes it: no list is recorded and a click where a row was picks
+/// nothing.
 #[test]
 fn disabling_an_open_trigger_closes_its_list() {
     static OPTIONS: [&str; 3] = ["One", "Two", "Three"];
@@ -413,9 +416,8 @@ fn disabling_an_open_trigger_closes_its_list() {
 
 /// A focused, closed combo box opens on the keys of the WAI-ARIA APG's select-only combobox and
 /// changes no pick: Enter, Space, Alt+Down and Down land on the pick, Up and Home on the first
-/// row, End on the last. A value no option equals marks no row, so those keys land on the first,
-/// and it stays as it is. `open`, `close` and `is_open`
-/// drive it from outside.
+/// row, End on the last. A value no option equals marks no row, so those keys land on the first.
+/// `open`, `close` and `is_open` drive it from outside.
 #[test]
 fn the_keys_open_a_closed_list_and_change_no_pick() {
     use crate::primitives::input::keyboard::key::Key;
@@ -491,7 +493,8 @@ fn the_keys_open_a_closed_list_and_change_no_pick() {
     assert!(h.rect(ComboBoxList::menu_id(id)).is_some());
 }
 
-/// Keyboard path: Enter on the focused combo opens it with focus on the first row; Tab and arrows walk the rows in the list it traps; Enter picks and closes; focus returns to the combo.
+/// Keyboard path: Enter on the focused combo opens it with focus on the first row; Tab and arrows
+/// walk the rows in the list it traps; Enter picks and closes; focus returns to the combo.
 #[test]
 fn the_keyboard_alone_picks_from_the_dropdown() {
     use crate::primitives::input::keyboard::key::Key;

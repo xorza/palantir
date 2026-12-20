@@ -17,16 +17,15 @@ pub(crate) const fn same_offer(a: Size, b: Size) -> bool {
 }
 
 /// One row per node of what a measure found: each column declared once, here, and held whole by
-/// the engine's scratch for one tree and by the snapshot arena for every captured tree in a row.
-/// A capture borrows the scratch's and a cache hit borrows the arena's with the range its subtree
-/// takes. Refused: the same columns declared again on the scratch, the arena, the capture input
-/// and the cache hit, where a new column had to be added four times.
+/// the engine's scratch (one tree) and the snapshot arena (every captured tree in a row). A capture
+/// borrows the scratch's and a cache hit the arena's, with its subtree's range. Refused: declaring
+/// the columns again on the scratch, the arena, the capture input and the cache hit, where a new
+/// column had to be added four times.
 #[derive(Debug, Default)]
 pub(super) struct MeasureColumns {
     pub(super) desired: Vec<Size>,
-    /// Each node's measured floor, margin-inclusive; see
-    /// [`Measured`]. Arrange places a node at it when its slot
-    /// is smaller than `desired`.
+    /// Each node's measured floor, margin-inclusive; see [`Measured`]. Arrange places a node at it
+    /// when its slot is smaller than `desired`.
     pub(super) floor: Vec<Size>,
     /// Each node's [`Measured::stable_from`].
     /// Read by no pass after measure; kept for the next capture.
@@ -83,7 +82,6 @@ impl MeasureColumns {
         available.resize(n, UNMEASURED);
     }
 
-    /// No rows, capacity kept.
     pub(super) fn clear(&mut self) {
         let Self {
             desired,

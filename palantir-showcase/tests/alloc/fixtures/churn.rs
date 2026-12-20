@@ -76,9 +76,8 @@ fn width_drag(wrap: TextWrap, label: &'static str, from: f32) {
         });
 }
 
-/// Rows entering and leaving the tree (virtualized list): the measure cache's
-/// descriptor sequence changes, reuse rows are swept against `removed`, and
-/// widget-keyed maps churn.
+/// Rows entering and leaving the tree (virtualized list): measure-cache descriptors change, reuse
+/// rows are swept against `removed`, and widget-keyed maps churn.
 #[test]
 fn scrolling_row_window_alloc_free() {
     let mut first = 0u32;
@@ -111,7 +110,6 @@ fn widget_add_remove_stays_flat() {
     });
 }
 
-/// Empty rows `height` tall, one per id, in a column `width` wide.
 #[derive(Debug)]
 struct Rows {
     width: Sizing,

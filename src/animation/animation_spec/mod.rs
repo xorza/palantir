@@ -8,10 +8,8 @@ use ::serde::de::Error as _;
 use ::serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::time::Duration;
 
-/// How a value moves toward its target. [`Self::SNAP`], also the [`Default`], is no motion: pass
-/// it to [`crate::Ui::animate`], or leave a theme slot's `transition` unset, to snap. The stock
-/// buttons, menu-bar titles, menu rows and tab chips take
-/// [`Metrics::transition`](crate::Metrics::transition), [`Self::FAST`] by default.
+/// How a value moves toward its target. [`Self::SNAP`], also the [`Default`], is no motion. Stock
+/// widgets take [`Metrics::transition`](crate::Metrics::transition), [`Self::FAST`] by default.
 ///
 /// Wire format is internally tagged on `kind` (snake_case):
 ///
@@ -31,9 +29,8 @@ pub struct AnimationSpec {
     pub(super) motion: AnimationMotion,
 }
 
-/// The motion model and parameters a spec was authored under. Module-private;
-/// also the wire shape, so [`AnimationSpec`]'s hand-written impls only add
-/// validation.
+/// The motion model and parameters a spec was authored under; also the wire shape, so
+/// [`AnimationSpec`]'s hand-written impls only add validation.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -100,8 +97,7 @@ impl AnimationSpec {
         }
     }
 
-    /// Construct a damped spring whose convergence stays within the supported
-    /// UI-animation domain.
+    /// Construct a damped spring whose convergence stays within the supported UI-animation domain.
     ///
     /// The step is closed-form, so stiffness carries no stability bound. Checked:
     /// the spring *arrives* (decay of 1/s or faster) and a 60 Hz display can show
@@ -122,9 +118,8 @@ impl AnimationSpec {
         }
     }
 
-    /// True when this spec is a single-frame snap (a `Duration` canonicalized to
-    /// zero); springs never are. `Ui::animate` short-circuits on this, and a theme file leaves a
-    /// snap out. By reference, as serde's `skip_serializing_if` calls it.
+    /// True when this spec is a single-frame snap (a `Duration` canonicalized to zero); springs
+    /// never are. By reference, as serde's `skip_serializing_if` calls it.
     #[inline(always)]
     pub const fn is_instant(&self) -> bool {
         match self.motion {

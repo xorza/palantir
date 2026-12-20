@@ -22,12 +22,9 @@ pub(crate) mod page;
 /// The pages a list binds together, Skia's `kMaxMultitexturePages`: its hard cap.
 pub(crate) const MAX_PAGES: usize = 4;
 
-/// What a caller sets of a list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PageListConfig {
-    /// The edge a list's first page opens at, a power of two.
     pub(crate) first_edge: u32,
-    /// The edge a page doubles to and every later page opens at, a power of two.
     pub(crate) page_edge: u32,
     /// The bytes of pages and scratch past which the list evicts before it grows.
     pub(crate) soft_bytes: u64,
@@ -58,7 +55,7 @@ impl PageListConfig {
     }
 }
 
-/// A drain under way, one a list at most: the page it empties, which takes no allocation and no
+/// A drain under way, one per list at most: the page it empties, which takes no allocation and no
 /// move into it, so it is never a source and a destination in one frame, and where its walk of the
 /// slab resumes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,18 +66,15 @@ struct Drain {
     hand: u32,
 }
 
-/// What [`PageList::shrink`] does with a list's one page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Shrink {
-    /// It holds no item, so it closes.
     Close,
-    /// Its items drain into a new page of at least this edge.
     To(u32),
 }
 
-/// One item a drain moved, from the page of opening `from_epoch` to another, which the GPU half
-/// moves at the next commit, ahead of every upload, bake and draw: its handle stays, and its
-/// tenant reads the new placement at its next lookup.
+/// One item a drain moved, from the page of opening `from_epoch` to another; the GPU half moves it
+/// at the next commit, ahead of every upload, bake and draw. Its handle stays, and its tenant reads
+/// the new placement at its next lookup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Move {
     pub(crate) from: Placement,
@@ -89,8 +83,8 @@ pub(crate) struct Move {
 }
 
 /// WebRender's age at which an item idle under a pressure of `ratio`, the bytes a list's items fill
-/// over its soft budget in whole multiples, goes (`TextureCache::should_continue_evicting`): 400 frames
-/// at none, halving with each multiple, 1 past six.
+/// over its soft budget in whole multiples, goes (`TextureCache::should_continue_evicting`): 400
+/// frames at none, halving with each multiple, 1 past six.
 const fn age_threshold(ratio: u64) -> u64 {
     match ratio {
         0 => 400,
@@ -104,8 +98,7 @@ const fn age_threshold(ratio: u64) -> u64 {
     }
 }
 
-/// An item of the slab: where it sits, the display frame it was last drawn in, the pins on it, and
-/// who holds it.
+/// An item of the slab: where it sits, the display frame it was last drawn in, its pins and owner.
 #[derive(Clone, Copy, Debug)]
 struct Entry {
     placement: Placement,
@@ -120,9 +113,9 @@ const _: () = assert!(size_of::<Option<Entry>>() == 32);
 
 impl Entry {
     /// Whether no one pins it and no frame drew it in the `age` frames before display frame
-    /// `frame`, nor in `frame`: what an eviction may take, the clock at an age of
-    /// [`GRACE_FRAMES`](clock_sweep::GRACE_FRAMES), the age-out at its pressure's, a purge at
-    /// none.
+    /// `frame`, nor in `frame`: what an eviction may take. The age is
+    /// [`GRACE_FRAMES`](clock_sweep::GRACE_FRAMES) for the clock, its pressure's for the age-out,
+    /// none for a purge.
     const fn is_idle(&self, frame: u64, age: u64) -> bool {
         self.pins == 0 && self.last_use + age < frame
     }
@@ -132,13 +125,10 @@ impl Entry {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ShelfUse {
     Empty,
-    /// Items, every one evictable.
     Evictable,
-    /// An item no eviction may take.
     Kept,
 }
 
-/// A shelf [`PageList::evict_shelf`] may empty: its page and its top row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ShelfAt {
     page: usize,
@@ -164,32 +154,27 @@ impl ShelfDry {
     }
 }
 
-/// Which bytes a grow may reach.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Budget {
-    /// The list's soft budget, under which it grows rather than evicts.
     Soft,
-    /// [`MAX_PAGES`] pages at the page edge, once nothing is evictable.
     Hard,
 }
 
 /// The pages of one format, at most [`MAX_PAGES`], their items in a slab, and a [`ScratchCache`].
 ///
 /// An insert places the item; failing that, under the soft budget the list grows, doubling a page
-/// below the page edge or opening a page; over it, it evicts, by a clock over the items no
-/// frame drew this frame or the last and no one pins; with nothing evictable it grows to its hard
-/// cap; at the cap it refuses. As the raster atlas inserts today, across pages
+/// below the page edge or opening a page; over it, it evicts, by a clock over the items no frame
+/// drew this frame or the last and no one pins; with nothing evictable it grows to its hard cap;
+/// at the cap it refuses. As the raster atlas inserts today, across pages
 /// (`src/gpu/AGENTS.md`, Atlases).
 #[derive(Debug)]
 pub(crate) struct PageList {
     format: AtlasFormat,
     config: PageListConfig,
-    /// By page index, which a placement and a draw name.
     pages: [Option<Page>; MAX_PAGES],
     /// Pages opened so far, the next one's [`Page::epoch`].
     opened: u32,
     entries: GenSlab<Entry>,
-    /// Where the clock resumes.
     hand: u32,
     /// The display frame a whole turn of the clock found nothing evictable in: every item stays
     /// exempt for the rest of that frame, as within a frame no item turns evictable, so no insert
@@ -203,17 +188,16 @@ pub(crate) struct PageList {
     /// move; a page grown or opened.
     shelf_dry: Option<ShelfDry>,
     scratch: ScratchCache,
-    /// Where the age-out resumes.
     age_hand: u32,
     /// The display frame since which the list's one page has had a smaller page to shrink to, or
-    /// held no item, `None` while it has neither or the list has other pages.
+    /// held no item; `None` while it has neither or the list has other pages.
     sparse_since: Option<u64>,
     draining: Option<Drain>,
     /// The packer a shrink tries its items in, kept so a trial allocates nothing once warm.
     trial: ShelfPacker,
-    /// The drains' moves the GPU half has yet to take ([`Self::forget_moves`]). No drain is
-    /// planned while one waits, so no page a move lands on drains, and closes, before its texture
-    /// took the move.
+    /// The drains' moves the GPU half has yet to take ([`Self::forget_moves`]). No drain is planned
+    /// while one waits, so no page a move lands on drains, and closes, before its texture took the
+    /// move.
     moves: Vec<Move>,
 }
 
@@ -279,7 +263,6 @@ impl PageList {
         }
     }
 
-    /// The slots a draw of the list's items reads: its open pages', slot 0 where none is open.
     pub(crate) fn slots(&self) -> PageSlots {
         let bits = self
             .pages
@@ -294,7 +277,6 @@ impl PageList {
         }
     }
 
-    /// The page at `idx`, `None` where none is open.
     pub(crate) const fn page(&self, idx: usize) -> Option<&Page> {
         self.pages[idx].as_ref()
     }
@@ -332,7 +314,8 @@ impl PageList {
         size.max_element() > self.config.page_edge / 2
     }
 
-    /// Room for `owner`'s item of `size` at display frame `frame`, evicting into `evictions` as the
+    /// Room for `owner`'s item of `size` at display frame `frame`, evicting into `evictions` as
+    /// needed.
     /// insert needs.
     pub(crate) fn allocate(
         &mut self,
@@ -398,9 +381,9 @@ impl PageList {
         self.open_pages().any(|(_, page)| page.holds(size))
     }
 
-    /// Grow within `budget`, with no page draining: double the first page below the page edge,
-    /// else open a page, at the first edge where the list has none and the page edge after; `false`
-    /// where the budget or the slots refuse.
+    /// Grows within `budget`, with no page draining: doubles the first page below the page edge,
+    /// else opens a page, at the first edge where the list has none and the page edge after.
+    /// `false` where the budget or the slots refuse.
     fn grow(&mut self, budget: Budget) -> bool {
         debug_assert!(self.draining.is_none(), "an insert cancels a drain first");
         let limit = match budget {
@@ -448,9 +431,9 @@ impl PageList {
         self.shelf_dry = None;
     }
 
-    /// Evict toward room for `size` at display frame `frame`, with no page draining: an evictable
+    /// Evicts toward room for `size` at display frame `frame`, with no page draining: an evictable
     /// item on a shelf that takes it, chosen by the clock; with none, every item on one shelf, so
-    /// its rows serve another height. How many went, `0` where none could.
+    /// its rows serve another height. Returns how many went, `0` where none could.
     fn evict_for(&mut self, size: U16Vec2, frame: u64, evictions: &mut Evictions) -> u32 {
         debug_assert!(self.draining.is_none(), "an insert cancels a drain first");
         if self.dry_frame == Some(frame) {
@@ -486,8 +469,8 @@ impl PageList {
         self.evict_shelf(size, frame, evictions)
     }
 
-    /// With no victim on a shelf that takes `size`, every item of one shelf whose items are all
-    /// evictable, on a page that holds `size`: the shortest tall enough, for the item to reuse,
+    /// With no victim on a shelf that takes `size`, evicts every item of one shelf whose items are
+    /// all evictable, on a page that holds `size`: the shortest tall enough, for the item to reuse,
     /// else a page's bottom shelf, whose rows go back to its page. `0` where no shelf qualifies, as
     /// emptying a short one in the middle frees nothing usable; the latch then spares the frame's
     /// later inserts at least as large the walk.
@@ -578,7 +561,6 @@ impl PageList {
         evicted
     }
 
-    /// Take the item at slab slot `idx` and queue it for its tenant.
     fn evict(&mut self, idx: usize, evictions: &mut Evictions) {
         let key = self
             .entries
@@ -594,7 +576,6 @@ impl PageList {
         );
     }
 
-    /// The handle of the item `key` names.
     const fn handle(&self, key: SlabKey) -> AtlasHandle {
         AtlasHandle {
             format: self.format,
@@ -602,8 +583,8 @@ impl PageList {
         }
     }
 
-    /// Give the item `key` names back: its rectangle to its page, its slot to the slab, whose key
-    /// every handle to it reads as stale now.
+    /// Gives the item `key` names back: its rectangle to its page, its slot to the slab, so every
+    /// handle to it reads as stale.
     fn free(&mut self, key: SlabKey) -> Entry {
         let entry = self.entries.remove(key).expect("a held item frees once");
         self.pages[entry.placement.page as usize]
@@ -614,25 +595,22 @@ impl PageList {
         entry
     }
 
-    /// The entry `handle` names, `None` once it went.
     fn live(&self, handle: AtlasHandle) -> Option<&Entry> {
         debug_assert_eq!(handle.format, self.format, "a handle of another list");
         self.entries.get(handle.key)
     }
 
-    /// The entry `handle` names, to change, `None` once it went.
     fn live_mut(&mut self, handle: AtlasHandle) -> Option<&mut Entry> {
         debug_assert_eq!(handle.format, self.format, "a handle of another list");
         self.entries.get_mut(handle.key)
     }
 
-    /// Where `handle`'s item sits, `None` once it went.
     pub(crate) fn placement(&self, handle: AtlasHandle) -> Option<Placement> {
         Some(self.live(handle)?.placement)
     }
 
-    /// Mark `handle`'s item drawn at display frame `frame`, so no eviction takes it this frame or
-    /// the next, and say where it sits; `None` once it went.
+    /// Marks `handle`'s item drawn at display frame `frame`, so no eviction takes it this frame or
+    /// the next, and says where it sits; `None` once it went.
     pub(crate) fn stamp(&mut self, handle: AtlasHandle, frame: u64) -> Option<Placement> {
         let entry = self.live_mut(handle)?;
         debug_assert!(entry.last_use <= frame, "the display frames ran backwards");
@@ -640,9 +618,8 @@ impl PageList {
         Some(entry.placement)
     }
 
-    /// Give `handle`'s item back; nothing where it went already, as an eviction may take an item
-    /// any frame before its tenant drains its queue, and the generation keeps a stale handle from
-    /// freeing another item.
+    /// Gives `handle`'s item back; nothing where it went already, as an eviction may take an item
+    /// any frame before its tenant drains its queue.
     ///
     /// # Panics
     ///
@@ -655,17 +632,17 @@ impl PageList {
         self.free(handle.key);
     }
 
-    /// Keep `handle`'s item from every eviction until a matching [`Self::unpin`], and say where it
-    /// sits; `None`, and no pin, once it went.
+    /// Keeps `handle`'s item from every eviction until a matching [`Self::unpin`], and says where
+    /// it sits; `None`, and no pin, once it went.
     pub(crate) fn pin(&mut self, handle: AtlasHandle) -> Option<Placement> {
         let entry = self.live_mut(handle)?;
         entry.pins += 1;
         Some(entry.placement)
     }
 
-    /// Take back one pin of `handle`'s item, which counts as drawn at display frame `frame`, so the
-    /// clock takes the items let go longest ago first. As a stamp, it leaves the latches: the item
-    /// is not evictable within the grace, so nothing turns evictable within a frame.
+    /// Takes back one pin of `handle`'s item, which counts as drawn at display frame `frame`, so
+    /// the clock takes the items let go longest ago first. As a stamp, it leaves the latches: the
+    /// item is not evictable within the grace, so nothing turns evictable within a frame.
     ///
     /// # Panics
     ///
@@ -678,7 +655,7 @@ impl PageList {
         entry.last_use = frame;
     }
 
-    /// Close page `idx`, which holds no item and is not draining, so its slot takes the next page
+    /// Closes page `idx`, which holds no item and is not draining, so its slot takes the next page
     /// opened.
     ///
     /// # Panics
@@ -699,27 +676,24 @@ impl PageList {
         &self.moves
     }
 
-    /// Forget the moves, which the GPU half recorded.
     pub(crate) fn forget_moves(&mut self) {
         self.moves.clear();
     }
 
-    /// The textures of their own the list hands items too large for a page.
     pub(crate) const fn scratch(&self) -> &ScratchCache {
         &self.scratch
     }
 
-    /// [`Self::scratch`], to acquire from and release to.
     pub(crate) const fn scratch_mut(&mut self) -> &mut ScratchCache {
         &mut self.scratch
     }
 
-    /// Return what the list holds past its need, once a display frame, at display frame `frame`
-    /// (`src/gpu/AGENTS.md`, Atlases): drop the scratch textures idle an expiry window; age out
+    /// Returns what the list holds past its need, once a display frame, at display frame `frame`
+    /// (`src/gpu/AGENTS.md`, Atlases): drops the scratch textures idle an expiry window; ages out
     /// what idled past the age the list's pressure sets into `evictions`; with one page that had a
-    /// smaller one to shrink to, or none to close to, for an expiry window, shrink or close it;
-    /// with several, drain the emptiest whose items fit the others'; move a drain's items within
-    /// `budget`, for the GPU half to take ([`Self::moves`]); and close the page it emptied. No
+    /// smaller one to shrink to, or none to close to, for an expiry window, shrinks or closes it;
+    /// with several, drains the emptiest whose items fit the others'; moves a drain's items within
+    /// `budget`, for the GPU half to take ([`Self::moves`]); and closes the page it emptied. No
     /// drain is planned while moves wait for the commit, so no page a move lands on drains before
     /// its texture takes the move.
     pub(crate) fn decay(&mut self, frame: u64, budget: &mut MoveBudget, evictions: &mut Evictions) {
@@ -744,13 +718,13 @@ impl PageList {
         self.drain(budget);
     }
 
-    /// Give back all the list can at once, as the system runs short of memory, at display frame
-    /// `frame`: evict every item no one pins and this frame did not draw into `evictions`, drop the
-    /// idle scratch and take the held scratch this frame did not draw, and drain with no budget, a
-    /// sparse page shrinking and an empty one closing at once, until a drain moved an item or none
-    /// is left to start. A stutter traded for the process not being killed (`src/gpu/AGENTS.md`,
-    /// Atlases). Whether moves wait, after which the caller commits them and purges again, as a
-    /// drain planned now could take the page they land on.
+    /// Gives back all the list can at once, as the system runs short of memory, at display frame
+    /// `frame`: evicts every item no one pins and this frame did not draw into `evictions`, drops
+    /// the idle scratch and takes the held scratch this frame did not draw, and drains with no
+    /// budget, a sparse page shrinking and an empty one closing at once, until a drain moved an
+    /// item or none is left to start. A stutter traded for the process not being killed
+    /// (`src/gpu/AGENTS.md`, Atlases). Returns whether moves wait, after which the caller commits
+    /// them and purges again, as a drain planned now could take the page they land on.
     pub(crate) fn purge(&mut self, frame: u64, evictions: &mut Evictions) -> bool {
         for idx in 0..self.entries.slot_count() {
             if self
@@ -792,14 +766,14 @@ impl PageList {
         !self.moves.is_empty()
     }
 
-    /// Evict the items no one pins and no frame drew for WebRender's age at the list's pressure,
+    /// Evicts the items no one pins and no frame drew for WebRender's age at the list's pressure,
     /// at most [`AGE_EVICTIONS_MAX`] below four times the soft budget, walking at most
     /// [`AGE_SCAN_MAX`] slots. The pressure is the bytes the pages' items fill over the soft
-    /// budget, as WebRender's `bytes_allocated` counts its entries, not its textures; and nothing
-    /// ages below the budget on one page, grown in place or not, as WebRender's
-    /// `should_continue_evicting` ages below its threshold only across several textures. Refused:
-    /// the pages' bytes as the pressure and a grown page aged under the budget, which evicted each
-    /// glyph of a zoom over 512 scales just before its scale came back, though the set fit
+    /// budget, as WebRender's `bytes_allocated` counts its entries, not its textures; nothing ages
+    /// below the budget on one page, as WebRender's `should_continue_evicting` ages below its
+    /// threshold only across several textures. Refused: the pages' bytes as the pressure and a
+    /// grown page aged under the budget, which evicted each glyph of a zoom over 512 scales just
+    /// before its scale came back, though the set fit
     /// (`.notes/research/2026-11-12-atlas-pool-measurements.md`). Cost: a burst that grew the one
     /// page keeps its items, at most a page at the page edge, until they fill the budget or a
     /// second page opens.
@@ -906,8 +880,8 @@ impl PageList {
         }
     }
 
-    /// Whether a fresh page of `edge` takes every item of the list, placed in the slab's order as
-    /// a drain into it places them.
+    /// Whether a fresh page of `edge` takes every item of the list, placed in the slab's order as a
+    /// drain into it places them.
     fn packs_into(&mut self, edge: u32) -> bool {
         let Self { entries, trial, .. } = self;
         trial.reset(edge_u16(edge));
@@ -916,20 +890,17 @@ impl PageList {
             .all(|entry| trial.allocate(entry.placement.size).is_some())
     }
 
-    /// Whether page `idx`, which is open, stalled at a drain or a shrink and nothing it counts
-    /// changed since.
+    /// Whether page `idx` stalled at a drain or a shrink and nothing it counts changed since.
     fn is_stalled(&self, idx: usize) -> bool {
         let page = self.pages[idx].as_ref().expect("an open page");
         page.stalled == Some(self.drain_count(idx))
     }
 
-    /// Mark page `idx`, which is open, stalled at what a drain of it counts now.
     fn stall(&mut self, idx: usize) {
         let count = self.drain_count(idx);
         self.pages[idx].as_mut().expect("an open page").stalled = Some(count);
     }
 
-    /// What a drain of page `idx`, which is open, counts.
     fn drain_count(&self, idx: usize) -> DrainCount {
         let free = |page: &Page| page.texels() - page.live_texels;
         let page = self.pages[idx].as_ref().expect("an open page");
@@ -939,7 +910,6 @@ impl PageList {
         }
     }
 
-    /// Begin the drain of page `idx`, which is open.
     fn begin_drain(&mut self, idx: usize) {
         debug_assert!(self.draining.is_none(), "one page drains at a time");
         self.draining = Some(Drain {
@@ -1014,14 +984,13 @@ impl PageList {
         }
     }
 
-    /// End a drain with its page kept, which takes allocations again, `true` where one was under
+    /// Ends a drain with its page kept, which takes allocations again; `true` where one was under
     /// way.
     const fn cancel_drain(&mut self) -> bool {
         self.draining.take().is_some()
     }
 }
 
-/// An edge as a packer counts it, which [`PageList::new`] holds to [`ShelfPacker::MAX_EDGE`].
 fn edge_u16(edge: u32) -> u16 {
     u16::try_from(edge).expect("a page edge fits the packer's")
 }
@@ -1041,17 +1010,14 @@ pub(crate) mod internals {
             self.config
         }
 
-        /// The page a drain empties, `None` where none is under way.
         pub(crate) fn draining(&self) -> Option<usize> {
             self.draining.map(|drain| usize::from(drain.page))
         }
 
-        /// The display frame `handle`'s item was last drawn in, `None` once it went.
         pub(crate) fn last_use(&self, handle: AtlasHandle) -> Option<u64> {
             self.live(handle).map(|entry| entry.last_use)
         }
 
-        /// The pins on `handle`'s item, `None` once it went.
         pub(crate) fn pins(&self, handle: AtlasHandle) -> Option<u32> {
             self.live(handle).map(|entry| entry.pins)
         }

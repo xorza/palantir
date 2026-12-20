@@ -45,7 +45,8 @@ fn surface_config_enforces_renderer_contract() {
     assert_ne!(synced.present_mode, config.present_mode);
 }
 
-/// A GLES swapchain advertises only the attachment usage, so the copy usage is negotiated and its absence is no error.
+/// A GLES swapchain advertises only the attachment usage, so the copy usage is negotiated and its
+/// absence is no error.
 #[test]
 fn a_surface_without_the_copy_usage_is_configured_without_it() {
     let mut draw_only = compatible_caps();

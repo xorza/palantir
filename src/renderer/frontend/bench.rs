@@ -1,4 +1,5 @@
-//! Record to compose over [`ROWS`] blocks of repeated chrome: what a gradient fill costs the frontend over a solid one.
+//! Record to compose over [`ROWS`] blocks of repeated chrome: what a gradient fill costs the
+//! frontend over a solid one.
 
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};

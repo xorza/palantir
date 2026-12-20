@@ -3,7 +3,8 @@
 use serde::de;
 use std::fmt;
 
-/// How black a face is, on the CSS 1–1000 scale (400 regular, 700 bold); the named constants are the nine CSS steps.
+/// How black a face is, on the CSS 1–1000 scale (400 regular, 700 bold); the named constants are
+/// the nine CSS steps.
 ///
 /// Ten bits of the shape-cache key hold one; [`Self::new`] checks the range.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -36,7 +37,7 @@ impl FontWeight {
     ///
     /// # Panics
     ///
-    /// Panics outside `1..=1000`, the whole CSS and `wght` range. Cold check on public-API misuse.
+    /// Panics outside `1..=1000`, the whole CSS and `wght` range.
     #[track_caller]
     pub const fn new(weight: u16) -> Self {
         assert!(Self::in_range(weight), "a font weight is 1..=1000");
@@ -53,7 +54,8 @@ impl FontWeight {
         self.0
     }
 
-    /// The key's spelling of a weight, decoded; unchecked in release, since the bits came from a checked weight and this runs per shape.
+    /// The key's spelling of a weight, decoded; unchecked in release, as the bits came from a
+    /// checked weight and this runs per shape.
     pub(crate) const fn from_raw(raw: u16) -> Self {
         debug_assert!(Self::in_range(raw));
         Self(raw)
@@ -80,7 +82,8 @@ impl serde::Serialize for FontWeight {
     }
 }
 
-/// Validated like [`Self::new`]: a theme file is untrusted and an out-of-range weight would truncate inside the shape key.
+/// Validated like [`Self::new`]: a theme file is untrusted and an out-of-range weight would
+/// truncate inside the shape key.
 impl<'de> serde::Deserialize<'de> for FontWeight {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let weight = u16::deserialize(deserializer)?;

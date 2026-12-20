@@ -5,34 +5,28 @@ use glam::Vec2;
 use std::iter;
 use std::ops::Range;
 
-/// The dilation of a glyph's outline on each side, in the outline's own units, as macOS dilates
-/// text: more at small sizes, capped, and none past a size.
+/// The dilation of a glyph's outline on each side, as macOS dilates text: more at small sizes,
+/// capped, and none past a size.
 ///
-/// Coverage blends in linear light, which is correct but thins dark text on a light ground. A
-/// dilation of the outline fixes that, as FreeType's CFF driver, macOS, Pathfinder and Linebender's
-/// renderers do; the constants are Pathfinder's, which it states match macOS 10.13
+/// Coverage blends in linear light, which thins dark text on a light ground. Dilating the outline
+/// fixes that, as FreeType's CFF driver, macOS, Pathfinder and Linebender's renderers do; the
+/// constants are Pathfinder's, which it states match macOS 10.13
 /// ([FreeType stem darkening](https://freetype.org/freetype2/docs/hinting/text-rendering-general.html),
 /// [Pathfinder `effects.rs`](https://github.com/servo/pathfinder/blob/main/content/src/effects.rs),
 /// [Linebender gamma](https://linebender.org/wiki/text/gamma/)). Refused: the DirectWrite and Skia
 /// contrast and gamma corrections, which assume coverage blends in gamma space.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct StemDarkening {
-    /// Per side, x then y.
     amount: Vec2,
 }
 
 impl StemDarkening {
-    /// The dilation per pixel per em, x then y.
     const FACTOR: Vec2 = Vec2::new(0.0121, 0.0121 * 1.25);
-    /// The most a side grows, in pixels.
     const MAX_PX: f32 = 0.3;
-    /// Above this size no outline grows.
     const MAX_PPEM: f32 = 72.0;
 
-    /// No growth, for an outline drawn as its artwork stands.
     pub(super) const NONE: Self = Self { amount: Vec2::ZERO };
 
-    /// The dilation at `ppem` pixels per em, in pixels.
     pub(super) fn at_ppem(ppem: f32) -> Self {
         let amount = if ppem > Self::MAX_PPEM {
             Vec2::ZERO
@@ -51,15 +45,14 @@ impl StemDarkening {
         }
     }
 
-    /// Grow `outline` by the amount on each side, about where it stands: FreeType's
-    /// `FT_Outline_EmboldenXY` at twice the amount, without its shift of every point by the
-    /// amount toward `+x` and `+y`, so a straight edge moves out by the amount. A layer whose
-    /// orientation reads neither way is left as it is, as FreeType leaves it.
+    /// Grows `outline` by the amount on each side, about where it stands: FreeType's
+    /// `FT_Outline_EmboldenXY` at twice the amount, without its shift of every point toward `+x`
+    /// and `+y`, so a straight edge moves out by the amount. A layer whose orientation reads
+    /// neither way is left as it is, as FreeType leaves it.
     ///
-    /// Refused: swash's `Outline::embolden`, a port of the same function that reads a layer's
-    /// orientation from all its points as one polygon. FreeType sums each contour's area; the two
-    /// overlapping clockwise contours of Inter's `f` read counterclockwise as one polygon, and
-    /// swash thinned that glyph where it should grow it.
+    /// Refused: swash's `Outline::embolden`, which reads a layer's orientation from all its
+    /// points as one polygon where FreeType sums each contour's area; Inter's `f`, two
+    /// overlapping clockwise contours, reads counterclockwise and swash thinned it.
     pub(super) fn dilate(self, outline: &mut GlyphOutline) {
         if self.amount == Vec2::ZERO {
             return;
@@ -74,13 +67,10 @@ impl StemDarkening {
     }
 }
 
-/// Which way an outline's filled contours turn, in y-up units, as FreeType's
-/// `FT_Outline_Get_Orientation` reads it.
+/// Which way an outline's filled contours turn, y up, as FreeType's `FT_Outline_Get_Orientation`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Orientation {
-    /// Clockwise, as TrueType draws a filled contour.
     Clockwise,
-    /// Counterclockwise, as PostScript and CFF draw one.
     Counterclockwise,
 }
 
@@ -202,12 +192,9 @@ fn dilate_contour(points: &mut [Vec2], orientation: Orientation, strength: Vec2)
     }
 }
 
-/// The two edges at a point of a contour, as [`bisector_shift`] reads them.
 #[derive(Clone, Copy, Debug)]
 struct Edges {
-    /// Unit direction of the edge into the point.
     dir_in: Vec2,
-    /// Unit direction of the edge out of it.
     dir_out: Vec2,
     /// The shorter edge's length, which caps the shift so a short edge does not fold.
     len_min: f32,
@@ -215,7 +202,6 @@ struct Edges {
     strength: Vec2,
 }
 
-/// How far a point moves, FreeType's shift along the lateral bisector of its two edges.
 fn bisector_shift(edges: Edges) -> Vec2 {
     let Edges {
         dir_in,

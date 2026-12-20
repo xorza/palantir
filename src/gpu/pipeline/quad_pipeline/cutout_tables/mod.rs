@@ -1,6 +1,5 @@
 //! The GPU half of the shadow cutout tables: the bake into the pool's mask pages and the
-//! per-instance stream `vs_shadow` reads; the shadows read the pages through the atlas group. The
-//! CPU half is [`CutoutPlan`], kept on each window's render stream, which places its tables
+//! per-instance stream `vs_shadow` reads. The CPU half is [`CutoutPlan`], which places its tables
 //! through the shared [`CutoutPlacements`].
 
 use crate::gpu::atlas::atlas_format::AtlasFormat;
@@ -25,29 +24,24 @@ use std::mem::offset_of;
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
 
-/// The bake pipeline and this frame's tables. Where each key's table sits is the backend's
-/// [`CutoutPlacements`], a map with no device.
+/// The bake pipeline and this frame's tables; where each key's table sits is the backend's
+/// [`CutoutPlacements`].
 #[derive(Debug)]
 pub(crate) struct CutoutTables {
     bake_pipeline: wgpu::RenderPipeline,
     tables: DynamicBuffer<BakeInstance>,
     corners: DynamicBuffer<CornerTables>,
-    /// This frame's bakes, retained.
     bakes: Vec<BakeTable>,
-    /// [`Self::bakes`] as drawn: by page, or on a staging device by round.
     instances: Vec<BakeInstance>,
-    /// What the device's passes move, which picks where a bake draws: onto its page, or, where a
-    /// pass moves its whole target, into [`Self::staging`] and copied onto its page.
+    /// What the device's passes move; picks whether a bake draws onto its page or, where a pass
+    /// moves its whole target, into [`Self::staging`] and is copied.
     traffic: PassTraffic,
     staging: StagingTarget,
-    /// Places a round's bakes in [`Self::staging`].
     staging_packer: ShelfPacker,
-    /// This frame's copies from [`Self::staging`], retained, by round.
     copies: Vec<StagedBake>,
 }
 
-/// One table a bake draws, with what turns a texel of its page into one of the target the pass
-/// renders into, and that target's size, which map its texels to clip space.
+/// One table a bake draws, with the shift and target size that map its texels to clip space.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 struct BakeInstance {
@@ -62,8 +56,8 @@ impl BakeInstance {
     }
 }
 
-/// One bake a staging device drew into its staging target: the round it was drawn in, the texels
-/// it holds there, and where they land on their page.
+/// One bake a staging device drew into its staging target: its round, its texels there, and where
+/// they land on the page.
 #[derive(Clone, Copy, Debug)]
 struct StagedBake {
     round: u32,
@@ -73,7 +67,6 @@ struct StagedBake {
 }
 
 impl CutoutTables {
-    /// The tables for the quad `shader` (`vs_cutout_bake`, `fs_cutout_bake`).
     pub(crate) fn new(gpu: &Gpu, shader: &wgpu::ShaderModule) -> Self {
         let bake_layout = gpu.pipeline_layout("palantir.quad.cutouts.pl", &[]);
         let bake_pipeline = PipelineRecipe {
@@ -108,7 +101,7 @@ impl CutoutTables {
         }
     }
 
-    /// The per-instance stream `vs_shadow` reads at location 9, parallel to the quads.
+    /// The per-instance stream `vs_shadow` reads at location 9.
     pub(crate) const CORNER_LAYOUT: wgpu::VertexBufferLayout<'static> =
         pipeline_recipe::vertex_layout(
             size_of::<CornerTables>(),
@@ -116,9 +109,8 @@ impl CutoutTables {
             &CORNER_ATTRS,
         );
 
-    /// Upload `plan`'s corner tables and bake what of its tables the mask pages lack, as
-    /// `placements` notes them baked, on `ctx`'s encoder after the pool's commit and before the
-    /// shadow pass.
+    /// Uploads `plan`'s corner tables and bakes what its tables the mask pages lack, on `ctx`'s
+    /// encoder after the pool's commit and before the shadow pass.
     pub(crate) fn prepare(
         &mut self,
         ctx: &mut GpuCtx<'_>,
@@ -131,11 +123,10 @@ impl CutoutTables {
         self.bake(ctx, textures);
     }
 
-    /// Bake [`Self::bakes`] into their pages, as the device's passes move their targets: a pass a
-    /// page, which loads what the page holds around them, as the draws cover only their spans; or,
-    /// where a pass moves its whole target, a pass over the staging target a round of them fits,
-    /// and a copy each onto its page (`StagingTarget`). The staging steps down with the frames that
-    /// bake nothing too.
+    /// Bakes [`Self::bakes`] into their pages as the device's passes move their targets: a pass
+    /// a page, loading what the page holds around the draws; or, where a pass moves its whole
+    /// target, a pass over the staging target a round fits and a copy each onto its page
+    /// (`StagingTarget`). The staging steps down with frames that bake nothing too.
     fn bake(&mut self, ctx: &mut GpuCtx<'_>, textures: &AtlasTextures) {
         if self.traffic == PassTraffic::WholeTarget {
             self.plan_staging(ctx.gpu);
@@ -150,7 +141,6 @@ impl CutoutTables {
         }
     }
 
-    /// Bake onto the pages, a pass each.
     fn bake_onto_pages(&mut self, ctx: &mut GpuCtx<'_>, textures: &AtlasTextures) {
         let page_texture = |page: usize| {
             textures
@@ -195,8 +185,8 @@ impl CutoutTables {
         }
     }
 
-    /// Place each bake in the staging target, in rounds that each fit the device's edge, into
-    /// [`Self::copies`], and reserve the staging for the largest.
+    /// Places each bake in the staging target in rounds that fit the device's edge, into
+    /// [`Self::copies`], and reserves the staging for the largest.
     fn plan_staging(&mut self, gpu: &Gpu) {
         self.copies.clear();
         if self.bakes.is_empty() {
@@ -231,8 +221,6 @@ impl CutoutTables {
         self.staging.reserve(gpu, extent);
     }
 
-    /// Bake into the staging target, a pass a round, each round's bakes copied onto their pages
-    /// after its pass.
     fn bake_staged(&mut self, ctx: &mut GpuCtx<'_>, textures: &AtlasTextures) {
         let target_size = self.staging.size().as_vec2();
         self.instances.clear();
@@ -267,7 +255,6 @@ impl CutoutTables {
         }
     }
 
-    /// Bind `atlas`, the atlas group, and the corner stream for a shadow draw.
     pub(crate) fn bind<'a>(&'a self, rec: &mut PassRecorder<'a>, atlas: &'a wgpu::BindGroup) {
         rec.group(ATLAS_GROUP, atlas);
         rec.vertex(1, &self.corners.buffer);
@@ -318,7 +305,6 @@ const BAKE_LAYOUT: wgpu::VertexBufferLayout<'static> = pipeline_recipe::vertex_l
     &BAKE_ATTRS,
 );
 
-/// The shadow pipeline's location past a shadow's own, as `vs_shadow` reads it.
 const CORNER_ATTRS: [wgpu::VertexAttribute; 1] = [vertex_attr(
     SHADOW_INSTANCE_ATTRS.len() as u32,
     wgpu::VertexFormat::Uint32x4,
@@ -331,7 +317,6 @@ pub(crate) mod internals {
     use crate::gpu::resource::staging_target::StagingTarget;
 
     impl CutoutTables {
-        /// The target a device whose passes move their whole target bakes into.
         pub(crate) const fn staging(&self) -> &StagingTarget {
             &self.staging
         }

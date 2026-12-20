@@ -10,7 +10,9 @@ use crate::text::font_scope::FontScope;
 use crate::window::vsync::Vsync;
 use crate::window::window_config::WindowConfig;
 
-/// The first window's [`WindowConfig`] plus the app-global GPU settings fixed at launch and shared by every window. Defaults and reasons are on the same-named [`WinitHostBuilder`](super::WinitHostBuilder) setters.
+/// The first window's [`WindowConfig`] plus the app-global GPU settings fixed at launch and shared
+/// by every window. Defaults and reasons are on the same-named
+/// [`WinitHostBuilder`](super::WinitHostBuilder) setters.
 #[derive(Debug)]
 pub(super) struct WinitHostConfig {
     pub(super) window: WindowConfig,

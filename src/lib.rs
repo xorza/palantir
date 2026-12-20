@@ -5,14 +5,12 @@
         reason = "the README's showcase recording is a bare GitHub attachment URL, the only form GitHub expands into an inline player"
     )
 )]
-// A published crate documents every exported item. Scoped to the library: a `[lints]` table
-// would reach the examples too.
+// Documents every exported item. Scoped to the library: a `[lints]` table would reach the
+// examples too.
 #![warn(missing_docs)]
-// The README's counter example builds a `WinitHost`, so it is a doctest only
-// with that feature.
+// The README's counter example builds a `WinitHost`, so it is a doctest only with that feature.
 #![cfg_attr(feature = "winit", doc = include_str!("../README.md"))]
-// Winit-host types stay linked from backend-agnostic docs, so those links go
-// unresolved without the feature; other broken links still show in the default build.
+// Winit-host links go unresolved without the feature; other broken links still show.
 #![cfg_attr(
     not(feature = "winit"),
     expect(
@@ -32,9 +30,8 @@
 //! - Widgets are builders ended by `show(ui)`: [`Button`], [`Text`], [`TextEdit`],
 //!   [`Slider`], [`Checkbox`], [`ComboBox`], [`Scroll`], [`Popup`], [`Modal`] and
 //!   more. Containers are [`Panel`] (h/v/z-stack and canvas) and [`Grid`].
-//! - [`Configure`] carries the settings every node shares (identity, size,
-//!   padding, margin, alignment, visibility). It is a trait, so it must be in
-//!   scope.
+//! - [`Configure`] carries the settings every node shares (identity, size, padding, margin,
+//!   alignment, visibility). It is a trait, so it must be in scope.
 //! - [`Theme`] is the one serializable style tree.
 //! - [`GpuView`] hands a widget-sized `wgpu` render target to your [`GpuPaint`].
 //! - [`widget`] is the other half of the surface: what a widget of your own is
@@ -67,11 +64,10 @@
 //! - **A per-axis setter** ([`Text::color`], [`Separator::color`],
 //!   [`Spinner::stroke_width`], [`Modal::scrim`]) overrides one field.
 //!
-//! The third door exists only where an axis has one meaning: [`Separator`] draws
-//! one rule, but [`Slider`] has a track, fill and knob and [`Button`] a color per
-//! state, so those take the bundle. [`Chrome`] follows the same rule: widgets
-//! with one panel behind them have `chrome()` ([`Panel`], [`Grid`], [`Block`],
-//! [`Scroll`], [`Popup`], [`Modal`], [`Tooltip`], [`Menu`]).
+//! The third door exists only where an axis has one meaning: [`Separator`] draws one rule, but
+//! [`Slider`] has a track, fill and knob and [`Button`] a color per state, so those take the
+//! bundle. [`Chrome`] follows the same rule: widgets with one panel behind them have `chrome()`
+//! ([`Panel`], [`Grid`], [`Block`], [`Scroll`], [`Popup`], [`Modal`], [`Tooltip`], [`Menu`]).
 //!
 //! # Feature flags
 //!
@@ -92,14 +88,13 @@
 //! and animation run in linear, and the sRGB encode happens on the GPU at swapchain
 //! write, so sRGB values put into [`RgbaF32`] directly come out wrong.
 
-// Self-alias so derive-emitted `::palantir::widget::Animatable` paths resolve
-// inside the crate.
+// Self-alias so derive-emitted `::palantir::widget::Animatable` paths resolve in the crate.
 
 extern crate self as palantir;
 
-// A macro about one subsystem is declared at the top of the `mod.rs` that owns it:
-// `macro_rules!` without `#[macro_export]` is textually scoped to that subtree.
-// `common::flag_set` is the exception: `#[macro_use]` and declared first.
+// A subsystem's macro is declared at the top of the `mod.rs` that owns it: `macro_rules!`
+// without `#[macro_export]` is textually scoped to that subtree. `common::flag_set` is the
+// exception: `#[macro_use]` and declared first.
 
 #[macro_use]
 pub(crate) mod common;
@@ -151,8 +146,8 @@ pub use glam;
 // version palantir checks against.
 pub use bytemuck;
 
-/// Format text straight into the frame's record store with no `String`:
-/// `fmt!(ui, "…", args…)` is [`Ui::fmt`] over `format_args!`.
+/// Format text into the frame's record store with no `String`: `fmt!(ui, "…", args…)` is
+/// [`Ui::fmt`] over `format_args!`.
 ///
 /// ```
 /// # use palantir::{Button, Configure, Text, Ui, fmt};
@@ -162,8 +157,8 @@ pub use bytemuck;
 /// # }
 /// ```
 ///
-/// The result is an [`InternedStr`] valid only for the pass that minted it. See
-/// [`Ui::fmt`] for retention and [`Ui::intern`] for the format-less twin.
+/// The result is an [`InternedStr`] valid only for the pass that minted it; see [`Ui::fmt`] and
+/// [`Ui::intern`].
 #[macro_export]
 macro_rules! fmt {
     ($ui:expr, $($args:tt)*) => {
@@ -172,16 +167,13 @@ macro_rules! fmt {
 }
 
 /// Authoring a widget: the node, its look and its overlays, which only a widget of your own names
-/// (see `palantir-showcase/src/pages/custom_widget.rs`). Nothing here is needed to compose shipped
-/// widgets. A type sits here only when no root-exported method takes or returns it, so what
-/// [`Ui::add_shape`], [`Ui::animate`] and [`Ui::probe_text`] take is at the root; a trait that
-/// only bounds a root method's parameter ([`Animatable`](widget::Animatable) on
-/// [`Ui::animate`]) sits here, as an app names it only to implement it.
+/// (see `palantir-showcase/src/pages/custom_widget.rs`). A type sits here only when no
+/// root-exported method takes or returns it; a trait that only bounds a root method's parameter
+/// ([`Animatable`](widget::Animatable) on [`Ui::animate`]) sits here too, as an app names it only
+/// to implement it.
 ///
-/// Shipped widgets also use some crate-private internals. A widget of your own
-/// cannot rebuild two of them from this module, so it composes them instead: the
-/// scroll viewport, through [`Scroll`], and the GPU view, through
-/// [`GpuView`].
+/// Shipped widgets also use crate-private internals that a widget of your own composes instead:
+/// the scroll viewport through [`Scroll`], and the GPU view through [`GpuView`].
 pub mod widget {
     pub use crate::input::capture::{DOUBLE_CLICK_INTERVAL, DOUBLE_CLICK_RADIUS};
     pub use crate::primitives::math::animatable::Animatable;
@@ -200,9 +192,8 @@ pub mod widget {
     pub use crate::widgets::menu::{CallerOwned, TriggerOwned};
     pub use palantir_derive::{Animatable, Lerp};
 
-    /// The kinds a numeric input meets, each a predicate a `# Panics` doc links: a setter given a
-    /// value outside its kind panics, in release too, so a value read at run time goes through the
-    /// predicate first.
+    /// The kinds a numeric input meets, each a predicate a `# Panics` doc links. A setter given a
+    /// value outside its kind panics, in release too, so check a run-time value first.
     ///
     /// | Kind | Rule |
     /// |---|---|

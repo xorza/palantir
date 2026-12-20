@@ -18,8 +18,8 @@ use crate::primitives::paint::material::material_paint::MaterialPaint;
 use crate::primitives::paint::paint::Paint;
 
 /// The constructors name their stock effects, lay out each effect's own parameters in order, and
-/// set exactly their own fields, the theme's fallback included; each `with_*` sets its own,
-/// `with_fallback` a brush of the author's in its place.
+/// set exactly their own fields; each `with_*` sets its own, `with_fallback` a brush in place of
+/// the theme's.
 #[test]
 fn the_constructors_and_setters_set_their_own_fields() {
     assert_eq!(
@@ -74,14 +74,14 @@ fn the_constructors_and_setters_set_their_own_fields() {
     );
 }
 
-/// The blur, the fallback, an absent floor and the parameters of one effect blend, the floor
-/// through 0, the parameters lane by lane, while the effect and the ceiling switch at `t = 0.5`,
-/// the parameters with the effect where the ends name two. Halfway from a floor of 0.4 to none is
-/// `0.4 · 0.5 = 0.2`; halfway from the frost at saturation 1.8 and grain 0.04 to a plain blur, the
-/// frost at 1.0 and 0, is `(1.4, 0.02)`; from frosted at σ 4 to glass at σ 2 is σ 3, the glass
-/// from `t = 0.5` with its own lanes, and from a black fallback to a white one the grey two colors
-/// blend to, while the theme's fallback and a brush switch at `t = 0.5`. An absent material blends through the other end at rest, its parameters kept: a
-/// quarter of the way to the frost at σ 8 is σ 2, at the frost's own lanes. The ends stay exact.
+/// The blur, the fallback, an absent floor and the parameters of one effect blend, while the
+/// effect and the ceiling switch at `t = 0.5`, the parameters with the effect where the ends name
+/// two. Halfway from a floor of 0.4 to none is `0.4 · 0.5 = 0.2`; halfway from the frost at
+/// saturation 1.8 and grain 0.04 to a plain blur is `(1.4, 0.02)`; from frosted at σ 4 to glass at
+/// σ 2 is σ 3, the glass from `t = 0.5` with its own lanes; from a black fallback to a white one
+/// is the grey two colors blend to, while the theme's fallback and a brush switch at `t = 0.5`. An
+/// absent material blends through the other end at rest, its parameters kept: a quarter of the way
+/// to the frost at σ 8 is σ 2, at the frost's own lanes. The ends stay exact.
 #[test]
 fn a_material_blends_its_numbers_and_snaps_its_effect() {
     let plain = Material::blur(4.0);
@@ -240,8 +240,7 @@ fn a_material_springs_its_blur_and_lanes() {
 
 /// A spring retargeted from a frost onto a glass snaps the effect, as a tween does, and springs
 /// the blur on: the value and the velocity take the glass's effect, the velocity's lanes from
-/// rest, so the spring's offset holds no frost lanes and the target plus it paints the glass's
-/// own parameters. The blur's offset, `4 − 2 = 2`, and its velocity stay.
+/// rest. The blur's offset, `4 − 2 = 2`, and its velocity stay.
 #[test]
 fn a_spring_onto_another_effect_snaps_the_effect() {
     use crate::primitives::math::animatable::Animatable;
@@ -275,8 +274,6 @@ fn a_spring_onto_another_effect_snaps_the_effect() {
     assert_eq!(velocity, frost.scale(0.5));
 }
 
-/// `Paint::with_material` keeps the paint whole over the material, and a material alone paints
-/// as one over [`Paint::NONE`].
 #[test]
 fn a_paint_with_a_material_keeps_both() {
     let base = Paint::from(RgbaF32::WHITE).with_border(Border::new(RgbaF32::BLACK, 2.0));
@@ -404,8 +401,8 @@ fn each_refused_bound_returns_its_case() {
 /// `a · 0.0395462 + (1 − a)`, so `a ≥ (1 − 0.0409152) / (1 − 0.0395462) = 0.9985747`, 254.64
 /// steps, so 255/255. Dark `#3d4248` ink grounds at byte 174, `0.42326767`; over a black page the
 /// `#e4e6e8` surface shows `a · 0.7891380`, so `a ≥ 0.5363671`, 136.77 steps, so 137/255. Where
-/// no alpha holds the ink, the surface fails it even opaque, the fallback is opaque: white ink on
-/// a white surface, and dark ink on a black one.
+/// no alpha holds the ink the fallback is opaque: white ink on a white surface, dark ink on a
+/// black one.
 #[test]
 fn a_fallback_takes_the_least_alpha_that_holds_its_ink() {
     use crate::primitives::paint::material::ink_bound::fallback_alpha;
@@ -434,10 +431,9 @@ fn a_fallback_alpha_rounds_up_to_the_grid_as_f16_reads_it() {
 }
 
 /// A saturated fill, whose zero channels sit in the sRGB curve's linear toe, takes a ceiling and
-/// a floor, and each holds the ink at 4.5:1: a backdrop of each primary, secondary and white,
-/// scaled to the bound, mixed under the fill and stored a whole encoded step off on every
-/// channel toward the ink, as the dither and the rounding may move it, still stores a ground the
-/// ink reads 4.5:1 on.
+/// a floor that each hold the ink at 4.5:1: a backdrop of each primary, secondary and white,
+/// scaled to the bound, mixed under the fill and stored a whole encoded step off toward the ink on
+/// every channel, still stores a ground the ink reads 4.5:1 on.
 #[test]
 fn a_saturated_fill_holds_the_ink_at_the_text_contrast() {
     const WEIGHTS: [f64; 3] = [0.2126, 0.7152, 0.0722];
@@ -519,8 +515,7 @@ fn a_saturated_fill_holds_the_ink_at_the_text_contrast() {
 
 /// An ink too dark for its ground to store where the bound is exact takes no ceiling: `#868686`,
 /// the darkest grey that does, takes one; `#858585`, a step under it, panics. So does every ink
-/// whose ground lies under black's first step, where no level stores a step under it: `#747474`,
-/// `Y = 0.174647`, the lightest grey under `Y = 0.175`, grounds at
+/// whose ground lies under black's first step: `#747474`, `Y = 0.174647`, grounds at
 /// `(0.174647 + 0.05) / 4.5 − 0.05 = −0.000078`, and `#000000` at `0.05 / 4.5 − 0.05 = −0.0389`.
 #[test]
 fn a_ceiling_refuses_an_ink_too_dark_for_an_exact_bound() {

@@ -32,8 +32,7 @@ fn default_theme_roundtrips_through_ron() {
     assert_eq!(pretty(&loaded), serialized);
     assert!(!serialized.contains("color("), "an off-grid default color");
     // A material costs a capture and a blur each frame what lies under it repaints, so only what
-    // floats over content wears one: the menu, popup, picker popup, tooltip and modal panels, and
-    // no slot at all without a float material. A file omits a chrome's absent material.
+    // floats over content wears one. A file omits a chrome's absent material.
     assert_eq!(serialized.matches("material:").count(), 5);
     let opaque = Metrics {
         float_material: None,
@@ -57,9 +56,8 @@ fn default_theme_roundtrips_through_ron() {
 
 /// A theme file's field no theme type names fails the load and names itself, in every struct a
 /// theme file reaches, as each derives `#[serde(deny_unknown_fields)]`: the stock dark theme with
-/// one unknown field put into one struct body at a time, each body a line that opens a struct
-/// whose next line names a field. A renamed field, `blur` for a material's `backdrop_blur`, fails
-/// the same way. Every widget theme's body is among the ones swept.
+/// one unknown field put into one struct body at a time. A renamed field, `blur` for a material's
+/// `backdrop_blur`, fails the same way.
 #[test]
 fn an_unknown_field_fails_the_load_in_every_struct() {
     let file = pretty(&Theme::stock(ColorScheme::Dark));
@@ -159,11 +157,10 @@ fn widget_look_serde_roundtrip() {
 }
 
 /// A material in a file names its effect with its parameters, the lanes its effect declares in
-/// order, and its fallback, and only what differs from its defaults; each field is checked by
-/// its kind: a blur a length, a luminance ceiling a factor, at most 8 finite parameters. An effect
-/// is a name a file cannot leave out, which the theme's set checks against the loaded effects,
-/// with the count of its lanes; a file that leaves the fallback out reads the theme's. What loads
-/// writes back to the same text.
+/// order, and its fallback, and only what differs from its defaults; each field is checked by its
+/// kind: a blur a length, a luminance ceiling a factor, at most 8 finite parameters. An effect is
+/// a name a file cannot leave out, which the theme's set checks against the loaded effects, with
+/// the count of its lanes. What loads writes back to the same text.
 #[test]
 fn materials_load_by_their_kinds() {
     let blur = |rest: &str| {
@@ -260,7 +257,9 @@ fn materials_load_by_their_kinds() {
     );
 }
 
-/// An override is checked as far as the axes it names reach: a size or leading alone, both together as the face they make. `16 × 0.000001 = 0.000016` is under EPS = 0.0001 though each half is valid alone.
+/// An override is checked as far as the axes it names reach: a size or leading alone, both
+/// together as the face they make. `16 × 0.000001 = 0.000016` is under EPS = 0.0001 though each
+/// half is valid alone.
 #[test]
 fn text_overrides_reject_invalid_metrics_on_load() {
     for (label, ron, ok) in [

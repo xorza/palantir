@@ -2,7 +2,8 @@
 
 use bytemuck::{Pod, Zeroable};
 
-/// How the curve shader reads a [`CurveInstance`]'s geometry lanes; `repr(transparent)` over the `u32` vertex attribute.
+/// How the curve shader reads a [`CurveInstance`]'s geometry lanes; `repr(transparent)` over the
+/// `u32` vertex attribute.
 ///
 /// [`CurveInstance`]: crate::renderer::render_buffer::curve_instance::CurveInstance
 #[repr(transparent)]
@@ -13,7 +14,8 @@ impl CurveKind {
     pub(crate) const CUBIC: Self = Self(0);
     pub(crate) const ARC: Self = Self(1);
     pub(crate) const SEGMENT: Self = Self(2);
-    /// Join billboards (the three `LineJoin` looks), above every basis kind: `vs` takes the billboard path on `kind >= KIND_JOIN_ROUND`.
+    /// Join billboards (the three `LineJoin` looks), above every basis kind: `vs` takes the
+    /// billboard path on `kind >= KIND_JOIN_ROUND`.
     pub(crate) const JOIN_ROUND: Self = Self(3);
     pub(crate) const JOIN_BEVEL: Self = Self(4);
     pub(crate) const JOIN_MITER: Self = Self(5);

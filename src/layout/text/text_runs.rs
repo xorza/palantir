@@ -7,11 +7,14 @@ use crate::text::shaped_text::ShapedText;
 
 /// One node's shaped-text runs, handed out in record order.
 ///
-/// Measure stamps [`PlaneLayout::text_shapes`] in the order a walk meets `ShapeRecord::Text`, so pairing is a cursor.
+/// Measure stamps [`PlaneLayout::text_shapes`] in the order a walk meets `ShapeRecord::Text`, so
+/// pairing is a cursor.
 ///
-/// **It advances on every text record, including ones the walker drops**: a dropped run still owns its slot, and skipping it would shift later runs onto the wrong shape. Callers hand over each record rather than deciding which count.
+/// **It advances on every text record, including ones the walker drops**: a dropped run still owns
+/// its slot, and skipping it would shift later runs onto the wrong shape.
 ///
-/// The encoder's paint emission and cascade's paint-rect rollup both use it; the bounds and drained checks below keep them in agreement.
+/// The encoder's paint emission and cascade's paint-rect rollup both use it; the bounds and
+/// drained checks below keep them in agreement.
 #[derive(Debug)]
 pub(crate) struct TextRuns {
     /// The node's slice of [`PlaneLayout::text_shapes`].

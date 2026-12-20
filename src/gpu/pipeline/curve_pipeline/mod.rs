@@ -1,6 +1,6 @@
-//! GPU side of native parametric strokes (cubic beziers, arcs, polyline segments, join billboards; see
-//! `CurveInstance::kind`). One `draw_indexed` per curve run covers its rows; an immutable index
-//! buffer subdivides each instance into [`SEGMENTS_PER_INSTANCE`] chords.
+//! GPU side of native parametric strokes (cubic beziers, arcs, polyline segments, join billboards;
+//! see `CurveInstance::kind`). One `draw_indexed` per curve run covers its rows; an immutable
+//! index buffer subdivides each instance into [`SEGMENTS_PER_INSTANCE`] chords.
 
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
@@ -51,16 +51,13 @@ const _: () = {
 
 #[derive(Debug)]
 pub(crate) struct CurvePipeline {
-    /// This frame's instances, uploaded each frame.
     instances: DynamicBuffer<CurveInstance>,
     shader: wgpu::ShaderModule,
-    /// The pipeline layout every format's pipelines build over.
     layout: wgpu::PipelineLayout,
     idx_buffer: wgpu::Buffer,
 }
 
 impl CurvePipeline {
-    /// This family's shader body.
     pub(crate) const SHADER: ShaderBody = ShaderBody {
         label: "palantir.curve.shader",
         wgsl: include_str!("shader.wgsl"),
@@ -68,7 +65,6 @@ impl CurvePipeline {
         constants: SHADER_CONSTANTS,
     };
 
-    /// The curve family over `layout`, the main pass's shared one.
     pub(crate) fn new(gpu: &Gpu, layout: &wgpu::PipelineLayout) -> Self {
         let idxs: &[u8] = bytemuck::cast_slice(&CURVE_IDXS);
         let idx_buffer = gpu.create_filled_buffer(
@@ -107,8 +103,6 @@ impl CurvePipeline {
         self.instances.upload_instances(ctx, instances);
     }
 
-    /// Draw one curve group batch, `instances`, through `pipeline`, its gradients read through the
-    /// frame group.
     pub(crate) fn draw_batch<'a>(
         &'a self,
         rec: &mut PassRecorder<'a>,
@@ -200,7 +194,6 @@ const INSTANCE_LAYOUT: wgpu::VertexBufferLayout<'static> = pipeline_recipe::vert
     &CURVE_INSTANCE_ATTRS,
 );
 
-/// The numbers [`CurvePipeline::SHADER`] takes from the Rust types that own them.
 const SHADER_CONSTANTS: &[ShaderConstant] = &[
     ShaderConstant::uint("SEGMENTS_PER_INSTANCE", SEGMENTS_PER_INSTANCE),
     ShaderConstant::float("MITER_LIMIT", MITER_LIMIT),
@@ -226,8 +219,7 @@ mod tests {
     use crate::renderer::render_buffer::curve_instance::SEGMENTS_PER_INSTANCE;
 
     /// Segment `s` joins cross-sections `s` and `s + 1`, vertices `2s, 2s + 1` and `2s + 2, 2s + 3`,
-    /// as two triangles of one winding: 16 segments over 34 vertices, the first two and the last
-    /// written out.
+    /// as two triangles of one winding: 16 segments over 34 vertices.
     #[test]
     fn curve_indices_tile_adjacent_cross_sections() {
         assert_eq!(SEGMENTS_PER_INSTANCE, 16);

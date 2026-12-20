@@ -64,7 +64,8 @@ pub(super) fn draw(buf: &mut PaintCapture, r: Rect) {
     QuadBuilder::new(r).draw(buf);
 }
 
-/// [`draw`] with a fill unique to the quad's capture position (n-th call: red `n / 255`), so a test can name which quads survived a prune.
+/// [`draw`] with a fill unique to the quad's capture position (n-th call: red `n / 255`), so a
+/// test can name which quads survived a prune.
 pub(super) fn draw_marked(buf: &mut PaintCapture, r: Rect) {
     let nth = buf.calls.len() as f32;
     QuadBuilder::new(r)
@@ -72,7 +73,6 @@ pub(super) fn draw_marked(buf: &mut PaintCapture, r: Rect) {
         .draw(buf);
 }
 
-/// The rows of each run of `lane`, in paint order.
 pub(super) fn rows_of(buf: &RenderBuffer, lane: Lane) -> Vec<Span> {
     buf.runs
         .iter()
@@ -81,7 +81,7 @@ pub(super) fn rows_of(buf: &RenderBuffer, lane: Lane) -> Vec<Span> {
         .collect()
 }
 
-/// Each quad run's rows and scissor, in paint order: what each group's quads became.
+/// Each quad run's rows and scissor, in paint order.
 pub(super) fn quad_runs(buf: &RenderBuffer) -> Vec<(Span, Option<URect>)> {
     buf.runs
         .iter()
@@ -90,8 +90,7 @@ pub(super) fn quad_runs(buf: &RenderBuffer) -> Vec<(Span, Option<URect>)> {
         .collect()
 }
 
-/// Each text run's rows and the pixels it paints, in paint order: its batch's bounds, which are
-/// its scissor where a run of it turns.
+/// Each text run's rows and bounds; a scissor, where a run has one, equals its bounds.
 pub(super) fn text_runs(buf: &RenderBuffer) -> Vec<(Span, URect)> {
     buf.runs
         .iter()
@@ -105,22 +104,19 @@ pub(super) fn text_runs(buf: &RenderBuffer) -> Vec<(Span, URect)> {
         .collect()
 }
 
-/// Each run's lane and rows, in paint order.
 pub(super) fn listed(buf: &RenderBuffer) -> Vec<(Lane, Span)> {
     buf.runs.iter().map(|run| (run.lane, run.rows)).collect()
 }
 
-/// Each run's lane, in paint order.
 pub(super) fn lanes(buf: &RenderBuffer) -> Vec<Lane> {
     buf.runs.iter().map(|run| run.lane).collect()
 }
 
-/// The surviving quads' rects, in buffer order.
 pub(super) fn survivors(buf: &RenderBuffer) -> Vec<Rect> {
     buf.quads.instance().iter().map(|q| q.header.rect).collect()
 }
 
-/// Surviving capture positions, read off the fill [`draw_marked`] gave; tells apart survivors over one rect.
+/// Surviving capture positions, read off the fill [`draw_marked`] gave.
 pub(super) fn survivor_calls(buf: &RenderBuffer) -> Vec<u32> {
     buf.quads
         .instance()
@@ -179,8 +175,7 @@ pub(super) fn run_with_texture_cap(
 }
 
 /// One frame of `rig`, recorded by `build` into a fresh capture and the rig's store. Every lane's
-/// runs number their batches 0, 1, 2… in paint order, and each lane's runs take its rows in order,
-/// none twice: what the raster backends key their batches by.
+/// runs number their batches 0, 1, 2… in paint order, taking the lane's rows in order, none twice.
 fn run_in(
     mut rig: ComposeRig,
     build: impl FnOnce(&mut PaintCapture, &mut RecordStore),
@@ -222,14 +217,12 @@ pub(super) fn gpu_view_payload(rect: Rect, handle: TextureId) -> DrawClosedPaylo
     }
 }
 
-/// [`gpu_view_payload`] with no view: a registered image's draw.
 pub(super) fn image_payload(rect: Rect, handle: TextureId) -> DrawClosedPayload<ClosedImage> {
     let mut image = gpu_view_payload(rect, handle);
     image.paint.view = None;
     image
 }
 
-/// Draw a `GpuView` at `rect`: [`gpu_view_payload`], full alpha.
 pub(super) fn gpu_view(buf: &mut PaintCapture, rect: Rect, handle: TextureId) {
     buf.draw(gpu_view_payload(rect, handle), DrawAnimation::STILL);
 }

@@ -12,7 +12,8 @@ use std::num::NonZeroU32;
 /// A 100×50 image in a 200×200 rect, per fit:
 /// - `Fill`: the full rect (stretched).
 /// - `Contain`: scale min(2, 4) = 2 → 200×100, centered.
-/// - `Cover`: scale max(2, 4) = 4 → 400×200, painted 200×200 over the centered half of the width: `uv_size.x = 0.5`, `uv_min.x = 0.25`.
+/// - `Cover`: scale max(2, 4) = 4 → 400×200, painted 200×200 over the centered half of the width:
+///   `uv_size.x = 0.5`, `uv_min.x = 0.25`.
 /// - `Natural`: intrinsic 100×50, centered.
 /// - `Tile`: raw UV, full rect.
 #[test]
@@ -356,7 +357,6 @@ fn a_texel_reads_by_position_and_magnifies_into_a_block() {
     panic_probe::assert_panics_with("lies outside", || image.texel(UVec2::new(2, 0)));
 }
 
-/// A PNG round-trips the bytes it was written from, and bytes that are no PNG are refused.
 #[cfg(feature = "png")]
 #[test]
 fn an_image_round_trips_through_png() {
@@ -384,8 +384,7 @@ impl std::io::Write for FailingFlush {
     }
 }
 
-/// Writing a PNG flushes its writer, so a buffered file's last block fails the write rather than
-/// a drop that drops the error.
+/// Writing a PNG flushes its writer, so a buffered file's last block fails the write.
 #[cfg(feature = "png")]
 #[test]
 fn writing_a_png_reports_the_flush_that_fails() {

@@ -11,7 +11,6 @@ pub(super) struct Composition {
     preedit: String,
     /// The buffer with the preedit spliced in at the caret: the run a composing field shapes.
     display: String,
-    /// A composition was live as of the last pass.
     active: bool,
 }
 

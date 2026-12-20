@@ -16,14 +16,16 @@ pub struct ValueResponse {
     pub response: Response,
     /// The bound value was written with something other than what the caller passed this frame.
     ///
-    /// A level, not an edge: true every frame an uncommitted draft exists; false on a drag pinned at a range end.
+    /// A level, not an edge: true every frame an uncommitted draft exists; false on a drag pinned
+    /// at a range end.
     pub changed: bool,
     /// A gesture finished with the value changed (a release that leaves it apart from where the
     /// press found it, a key that moved it, an edit ended by Enter or focus loss): one undoable
     /// edit. A commit is of a change, as HTML's `change` event is: a click that moves nothing and
     /// a key at a bound commit nothing.
     ///
-    /// The finishing frame re-writes the final value, so a caller re-seeding every frame sees it. Dropped if released while disabled.
+    /// The finishing frame re-writes the final value, so a caller re-seeding every frame sees it.
+    /// Dropped if released while disabled.
     pub committed: bool,
 }
 

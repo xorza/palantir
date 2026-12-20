@@ -8,7 +8,9 @@ use crate::primitives::paint::color::RgbaF32;
 
 /// A color for every value in `0..=1`: stops plus the interpolation space.
 ///
-/// A [`Gradient`](crate::Gradient) is a ramp plus a geometry; a stroked curve's own parameter runs 0 to 1, so it takes a bare ramp ([`Stroke::with_ramp`](crate::Stroke::with_ramp)). Also the identity of a baked atlas row: equal ramps bake equal texels.
+/// A [`Gradient`](crate::Gradient) is a ramp plus a geometry; a stroked curve's own parameter
+/// runs 0 to 1, so it takes a bare ramp ([`Stroke::with_ramp`](crate::Stroke::with_ramp)). Also
+/// the identity of a baked atlas row: equal ramps bake equal texels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[must_use]
@@ -21,10 +23,6 @@ pub struct ColorRamp {
 
 impl ColorRamp {
     /// A ramp through `stops` in [`Interpolation::Oklab`].
-    ///
-    /// # Panics
-    ///
-    /// As [`GradientStops::new`].
     #[track_caller]
     pub fn new(stops: impl IntoIterator<Item = Stop>) -> Self {
         Self {
@@ -34,7 +32,7 @@ impl ColorRamp {
     }
 
     /// A ramp through `colors` spread evenly from 0 to 1, as Flutter's, SwiftUI's and Skia's
-    /// gradients spread colors given no positions.
+    /// gradients do.
     ///
     /// # Panics
     ///
@@ -53,9 +51,8 @@ impl ColorRamp {
         Self::new(stops.into_iter().take(len))
     }
 
-    /// The straight color `t` maps to, as the ramp interpolates it, before the bake rounds it
-    /// to f16; past either end stop, that stop's color, and the first stop's for a NaN. A curve
-    /// split into pieces paints its ramp through them with the colors at its split points.
+    /// The straight color `t` maps to, before the bake rounds it to f16; past either end stop,
+    /// that stop's color, and the first stop's for a NaN.
     pub fn color_at(&self, t: f32) -> RgbaF32 {
         // A NaN passes both end tests and would blend to a NaN color.
         let t = if t.is_nan() { 0.0 } else { t };
@@ -171,8 +168,7 @@ impl<'a> RampColors<'a> {
     }
 
     /// Interpolates stops `upper - 1` and `upper` in premultiplied Oklab, as a color animates. The
-    /// cap of `from_motion` never acts beyond rounding: a stop is 8-bit sRGB, in gamut, and a ramp
-    /// does not overshoot its stops.
+    /// cap of `from_motion` never acts beyond rounding: a ramp does not overshoot its stops.
     fn lerp_oklab(&self, upper: usize, amount: f32) -> RgbaF32 {
         RgbaF32::from_motion(self.oklab[upper - 1].mix(self.oklab[upper], amount)).premultiplied()
     }
@@ -185,8 +181,7 @@ mod tests {
     use crate::primitives::paint::color::RgbaF32;
 
     /// Black to white in linear light is `0.25` grey at a quarter; opaque red to clear blue at
-    /// `0.2` is premultiplied `(0.8, 0, 0, 0.8)`, which is straight red at alpha `0.8`; and past
-    /// either end the end's color. `row_table`'s bake tests hold each texel to it.
+    /// `0.2` is premultiplied `(0.8, 0, 0, 0.8)`; past either end the end's color.
     #[test]
     fn a_ramps_color_at_t_blends_its_stops() {
         let linear = ColorRamp::from([RgbaF32::BLACK, RgbaF32::WHITE])

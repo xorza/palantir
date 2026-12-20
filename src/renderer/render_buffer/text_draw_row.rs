@@ -22,12 +22,11 @@ pub(crate) struct TextDrawRow {
     /// equals these bounds once a clip cuts the run.
     pub(crate) bounds: URect,
     pub(crate) color: RgbaF16,
-    /// Per-run scale on top of the DPI scale: the ancestor `TranslateScale.scale`
-    /// snapped to `TEXT_SCALE_STEP` rungs (`composer::geometry::snap_text_scale`).
-    /// `1.0` outside transformed subtrees. Each distinct value mints a new glyph
-    /// rasterization, so snapping keeps zoom gestures from re-rasterizing every frame.
+    /// Per-run scale on top of the DPI scale: the ancestor `TranslateScale.scale` snapped to
+    /// `TEXT_SCALE_STEP` rungs (`composer::geometry::snap_text_scale`); `1.0` outside transformed
+    /// subtrees. Each distinct value mints a new glyph rasterization, so snapping keeps zoom
+    /// gestures from re-rasterizing every frame.
     pub(crate) scale: f32,
-    /// A paint animation's turn of the whole run, about a physical pivot.
     pub(crate) spin: Option<RowSpin>,
     /// The rounded clips that cut the run, which each of its glyphs carries.
     pub(crate) clip: ClipChain,

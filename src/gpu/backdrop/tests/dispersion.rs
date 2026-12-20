@@ -23,12 +23,10 @@ use glam::UVec2;
 use half::f16;
 
 const SIZE: UVec2 = UVec2::new(96, 48);
-/// A backdrop whose left bezel spans x 16..32 on its middle row.
 const BACKDROP: Rect = Rect::new(16.0, 8.0, 64.0, 32.0);
 const ROW: u32 = 24;
 
-/// Strong glass of `refractive_index` with no glint, so a pixel holds what the lens shows and
-/// nothing more.
+/// Strong glass of `refractive_index` with no glint, so a pixel holds what the lens shows alone.
 fn lens(refractive_index: f32, dispersion: f32) -> Lens {
     Lens {
         bezel: 16.0,
@@ -74,16 +72,15 @@ fn frame(under: &[(Rect, RgbaF32)], lens: Lens, blur: f32) -> Vec<[f32; 4]> {
         .collect()
 }
 
-/// The backdrop's left bezel on its middle row, x 16..32.
 fn bezel(pixels: &[[f32; 4]]) -> &[[f32; 4]] {
     let start = (ROW * SIZE.x + 16) as usize;
     &pixels[start..start + 16]
 }
 
-/// Over a field of one color the spectrum sums back to that color, bit for bit in `f16`, as
-/// glass of one index shows it: each XYZ channel's weights sum to 1, so `M⁻¹ · M` alone stands
-/// between them. Sharp, where a sample is one bilinear read, and blurred, where it is the
-/// B-spline over a coarser lattice. `(0.25, 0.5, 0.75)` sits far from an `f16` rounding tie.
+/// Over a field of one color the spectrum sums back to that color, bit for bit in `f16`, as glass
+/// of one index shows it: each XYZ channel's weights sum to 1, so `M⁻¹ · M` alone stands between
+/// them. Sharp, where a sample is one bilinear read, and blurred, where it is the B-spline over a
+/// coarser lattice. `(0.25, 0.5, 0.75)` sits far from an `f16` rounding tie.
 #[test]
 fn a_field_of_one_color_keeps_its_color_through_the_spectrum() {
     let field = [(
@@ -99,9 +96,9 @@ fn a_field_of_one_color_keeps_its_color_through_the_spectrum() {
 }
 
 /// A white edge under the bezel: glass of one index shows it neutral, and dispersive glass
-/// fringes it, warm where white lies outward and cool where it lies inward. Violet bends most,
-/// so its sample lands furthest in: a pixel whose inner samples miss the white keeps the red end
-/// of the spectrum, and one whose outer samples miss it keeps the violet end. Each fringe is
+/// fringes it, warm where white lies outward and cool where it lies inward. Violet bends most, so
+/// its sample lands furthest in: a pixel whose inner samples miss the white keeps the red end of
+/// the spectrum, and one whose outer samples miss it keeps the violet end. Each fringe is
 /// one-sided: a part of the spectrum cut at one end has its hue on one side of white alone, to
 /// within 2e-3, two `f16` steps at 1, for each channel's rounding.
 #[test]
@@ -135,7 +132,6 @@ fn a_white_edge_fringes_warm_outward_and_cool_inward() {
     );
 }
 
-/// The stock glass's WGSL over the backdrop contract, which its functions run on as they draw.
 fn glass_shader() -> ShaderBody {
     ShaderBody {
         label: "palantir.effect.glass",
@@ -159,10 +155,9 @@ fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
 ";
 
 /// The shader's index along the spectrum, `(index, dispersion, t)` in: at the violet end it is
-/// [`LensOptics::violet_index`], which the reach is taken at; at the D line it is the lens's
-/// index; at the red end it is `n − 0.4390 · dispersion` (Cauchy's offset at 700 nm). Where that
-/// falls below 1, at index 1 and dispersion 1, it holds at 1. Within 8 ULP, through the
-/// reciprocals of squares and a `mix`.
+/// [`LensOptics::violet_index`], which the reach is taken at; at the D line the lens's index; at
+/// the red end `n − 0.4390 · dispersion` (Cauchy's offset at 700 nm), held at 1 where that falls
+/// below 1. Within 8 ULP, through the reciprocals of squares and a `mix`.
 #[test]
 fn the_index_runs_along_the_spectrum_and_never_below_one() {
     let u = |wavelength: f32| 1.0 / (wavelength * wavelength);
@@ -194,13 +189,12 @@ fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 ";
 
-/// The shader's glint, `(inward, outward)` in, on a bezel 16 px wide and 12 px high at index
-/// 1.5, against the lamp's own closed form in `f64`: Schlick's Fresnel at the surface's tilt
-/// `θ`, `f0 = ((n − 1) / (n + 1))² = 0.04`, times `sin θ · max(outward · lamp, 0)`, the 3D
-/// normal against a lamp low at the top left. It reaches 0 where the bezel meets the flat top,
-/// which takes no glint, so the backdrop shows no step there, and holds 0 on a bezel facing away.
-/// The edge itself, where the slope is vertical, takes the whole facing. Within 1e-6, through
-/// the shader's `pow`.
+/// The shader's glint, `(inward, outward)` in, on a bezel 16 px wide and 12 px high at index 1.5,
+/// against the lamp's closed form in `f64`: Schlick's Fresnel at the surface's tilt `θ`,
+/// `f0 = ((n − 1) / (n + 1))² = 0.04`, times `sin θ · max(outward · lamp, 0)`, the 3D normal
+/// against a lamp low at the top left. It reaches 0 where the bezel meets the flat top, so the
+/// backdrop shows no step there, and holds 0 on a bezel facing away. The edge itself, where the
+/// slope is vertical, takes the whole facing. Within 1e-6, through the shader's `pow`.
 #[test]
 fn the_glint_fades_to_nothing_where_the_bezel_meets_the_flat_top() {
     let (bezel, thickness, f0) = (16.0_f64, 12.0_f64, 0.04_f64);

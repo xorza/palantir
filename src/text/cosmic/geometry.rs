@@ -1,6 +1,5 @@
-//! Reading geometry back off a shaped `Buffer`: a run's measured size, glyph
-//! block origin, and wrap floor. Nothing here borrows the measurer, so shaping
-//! paths call it while holding other measurer fields mutably.
+//! Reads a shaped `Buffer`'s measured size, glyph block origin and wrap floor. Nothing here
+//! borrows the measurer, so shaping paths call it while holding its other fields mutably.
 
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
@@ -9,25 +8,22 @@ use crate::text::root::TextRoot;
 use crate::text::wrap::{self, WrapFloor};
 use cosmic_text::Buffer;
 
-/// Measured facts of a shaped `buffer`. Not a [`TextRoot`]: only an unbounded
-/// buffer is a run's root; the unbounded paths lift it through [`Self::root`].
+/// Measured facts of a shaped `buffer`. Not a [`TextRoot`]: only an unbounded buffer is a
+/// run's root, lifted through [`Self::root`].
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ShapedGeometry {
-    /// Extent of the shaped block.
     pub(super) size: Size,
-    /// Widest unbreakable segment, present exactly when `floor` asked for the
-    /// scan ([`TextRoot::intrinsic_min`]).
+    /// Widest unbreakable segment, present exactly when `floor` asked for it
+    /// ([`TextRoot::intrinsic_min`]).
     pub(super) intrinsic_min: Option<f32>,
-    /// Whether the buffer laid out as one visual line.
     pub(super) single_line: bool,
     /// See [`ShapedBuffer::left`](crate::text::cosmic::cache_entry::ShapedBuffer::left).
     pub(super) left: f32,
 }
 
 impl ShapedGeometry {
-    /// Measure a shaped `buffer`: the union of its lines' glyph spans (ceil'd)
-    /// plus, when `floor` asks, the widest unbreakable segment used as a wrap
-    /// floor. `scratch` is that scan's.
+    /// Measures a shaped `buffer`: the union of its lines' glyph spans (ceil'd) plus, when
+    /// `floor` asks, the widest unbreakable segment as a wrap floor. `scratch` is that scan's.
     ///
     /// Width is `right - left` across every line, not `right`: cosmic anchors a
     /// line by alignment and direction, so `right` alone includes the leading gap.
@@ -66,7 +62,6 @@ impl ShapedGeometry {
         }
     }
 
-    /// The shaped block with its glyphs' `ink` past it.
     pub(super) const fn extent(self, ink: Spacing) -> TextExtent {
         TextExtent {
             size: self.size,
@@ -85,8 +80,7 @@ impl ShapedGeometry {
     }
 }
 
-/// Retained scratch for [`Self::intrinsic_min_width`]: break offsets and
-/// logical-order glyph indices.
+/// Retained scratch for [`Self::intrinsic_min_width`].
 #[derive(Debug, Default)]
 pub(super) struct SegmentScratch {
     breaks: Vec<usize>,
@@ -94,9 +88,9 @@ pub(super) struct SegmentScratch {
 }
 
 impl SegmentScratch {
-    /// Width of the widest segment no line break can split (min-content).
-    /// Trailing whitespace is excluded: UAX #14 breaks *after* a space, so it hangs
-    /// rather than widening the segment; interior non-breaking whitespace counts.
+    /// Width of the widest segment no line break can split (min-content). Trailing whitespace
+    /// is excluded: UAX #14 breaks *after* a space, so it hangs; interior non-breaking
+    /// whitespace counts.
     ///
     /// **Reported on the whole-pixel grid, rounded up.** `WrapWithOverflow` floors
     /// its width here and `F32Px::canonical_px` snaps down, so a raw 57.4
@@ -137,12 +131,11 @@ impl SegmentScratch {
     }
 }
 
-/// Right edge (widest `x + w`) of a shaped buffer's first layout run, or
-/// `0.0` when empty: the width of one line.
+/// Right edge (widest `x + w`) of a shaped buffer's first layout run, or `0.0` when empty.
 ///
 /// For the one-glyph probe [`CosmicMeasure::ellipsis_advance`](crate::text::cosmic::CosmicMeasure::ellipsis_advance)
-/// shapes, whose line starts at 0. [`ShapedGeometry::of`] spans `left..right`
-/// since it also measures width-bounded buffers cosmic may anchor away from 0.
+/// shapes, whose line starts at 0; [`ShapedGeometry::of`] spans `left..right` since width-bounded
+/// buffers may be anchored away from 0.
 pub(super) fn first_line_right(buffer: &Buffer) -> f32 {
     buffer
         .layout_runs()

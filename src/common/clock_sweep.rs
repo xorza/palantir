@@ -1,10 +1,9 @@
-//! [`ClockSweep`]: one turn of an eviction clock, judged by its caller, so the walk is testable with
-//! no slab; the atlas pool's page lists and its row table both turn one.
+//! [`ClockSweep`]: one turn of an eviction clock, judged by its caller, so the walk is testable
+//! with no slab; the atlas pool's page lists and its row table both turn one.
 
-/// The display frames past the one an item was last drawn in that it stays from every eviction:
-/// nothing drawn this display frame or the last goes, which keeps a working set a little past
-/// budget from evicting what the next frame draws again, as WebRender's least age at full pressure
-/// (`src/gpu/AGENTS.md`, Atlases).
+/// The display frames past the one an item was last drawn in that it stays from every eviction,
+/// so a working set a little past budget does not evict what the next frame draws again, as
+/// WebRender's least age at full pressure (`src/gpu/AGENTS.md`, Atlases).
 pub(crate) const GRACE_FRAMES: u64 = 1;
 
 /// The items one display frame's age-out takes below four times the soft budget, WebRender's
@@ -15,15 +14,12 @@ pub(crate) const AGE_EVICTIONS_MAX: u32 = 32;
 /// holds however many items the allocator keeps; one of more takes more frames to walk.
 pub(crate) const AGE_SCAN_MAX: usize = 1024;
 
-/// What the clock makes of one slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Verdict {
-    /// Not a candidate: free or exempt.
     Skip,
     /// Evictable, but freeing it makes no room for the item, as an atlas slot on a shelf that does
     /// not take it.
     Refuse,
-    /// The victim.
     Take,
 }
 

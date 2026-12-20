@@ -21,52 +21,42 @@ use std::hint::black_box;
 
 const TEXT: &str = "A long property label used to exercise character-precise truncation across many previously unseen widths.";
 
-/// Distinct committed widths a drag frame cycles through. Well past
-/// [`crate::text::RENDERED_RUN_KEEP_FRAMES`], so a recycled width is a real
-/// miss rather than a cache hit.
+/// Distinct committed widths a drag frame cycles through; well past
+/// [`crate::text::RENDERED_RUN_KEEP_FRAMES`], so a recycled width is a real miss.
 const DRAG_WIDTHS: u32 = 512;
 
-/// Drag frames run before the measured section, so residency does not depend
-/// on criterion's iteration count. Past
-/// [`crate::text::RENDERED_RUN_KEEP_FRAMES`] (unretired widths show), under
-/// [`DRAG_WIDTHS`] (no width repeats).
+/// Drag frames run before the measured section, so residency does not depend on criterion's
+/// iteration count. Past [`crate::text::RENDERED_RUN_KEEP_FRAMES`], under [`DRAG_WIDTHS`].
 const DRAG_PRIME_FRAMES: u32 = 256;
 
-/// Shaped buffers a superseding drag may hold: the live width, the unbounded
-/// root and the probation window, with room to spare. Derived so it tracks
-/// the window; the failure guarded against retains
+/// Shaped buffers a superseding drag may hold: the live width, the unbounded root and the
+/// probation window, with room to spare. The failure guarded against retains
 /// [`crate::text::RENDERED_RUN_KEEP_FRAMES`] of them.
 const DRAG_RESIDENCY_LIMIT: usize = PROBATION_KEEP_FRAMES as usize * 2 + 4;
 
-/// Distinct labels per frame in the reuse-layer A/B benches: a mid-size UI's
-/// text runs, enough for real cache pressure.
+/// Distinct labels per frame in the reuse-layer A/B benches: a mid-size UI's text runs.
 const REUSE_LAYER_LABELS: usize = 64;
 
-/// Leading as a multiple of the font size, shared by [`UI_FACE`] and
-/// [`TruncatedRun::new`].
+/// Leading as a multiple of the font size, shared by [`UI_FACE`] and [`TruncatedRun::new`].
 const LEADING_RATIO: f32 = 1.2;
 
-/// The body text size, which every arm but `two_faces`' heading shapes at.
+/// Body text size; every arm but `two_faces`' heading shapes at it.
 const BODY_PX: f32 = 14.0;
 
-/// The width the wrapping arms bind to.
 const WRAP_W: f32 = 150.0;
 
-/// A single-line run: no width binds it.
 const SINGLE_LINE: RunBinding = RunBinding {
     wrap: TextWrap::SingleLine,
     halign: HAlign::Left,
     available_width: None,
 };
 
-/// A wrapping run bound to [`WRAP_W`].
 const WRAPPED: RunBinding = RunBinding {
     wrap: TextWrap::Wrap,
     halign: HAlign::Left,
     available_width: Some(WRAP_W),
 };
 
-/// The face every arm shapes in.
 const UI_FACE: GlyphFont = GlyphFont {
     font_size: BODY_PX,
     line_height: BODY_PX * LEADING_RATIO,
@@ -110,7 +100,6 @@ impl TruncatedRun {
         }
     }
 
-    /// The label truncated to `width`.
     fn measure(self, text_system: &mut TextSystem, width: f32) -> ShapedText {
         let binding = RunBinding {
             wrap: TextWrap::Ellipsis,
@@ -122,10 +111,9 @@ impl TruncatedRun {
             .shaped
     }
 
-    /// One drag frame end to end: layout commits a fresh width, the encoder
-    /// restores the buffer it will replay, and the frame boundary ages the cache.
-    /// Dropping the render leaves everything probationary; dropping the boundary
-    /// makes the drag an unbounded fill.
+    /// One drag frame: layout commits a fresh width, the encoder restores the buffer it
+    /// replays, the frame boundary ages the cache. Dropping the render leaves everything
+    /// probationary; dropping the boundary makes the drag an unbounded fill.
     fn drag_frame(self, text: &mut TextSystem, shaper: &TextShaper, step: u32) -> ShapedText {
         let measured = self.measure(text, drag_width(step));
         shaper.render_ensure(
@@ -142,25 +130,21 @@ fn drag_width(step: u32) -> f32 {
     40.0 + (step % DRAG_WIDTHS) as f32 * 0.25
 }
 
-/// One frame boundary as `WindowFrames::frame` drives it: the reuse-row sweep,
-/// then the clock tick. The tick is the caller's in production too; leaving it
-/// out measures a cache nothing can expire from.
+/// One frame boundary as `WindowFrames::frame` drives it: the reuse-row sweep, then the clock
+/// tick. Leaving the tick out measures a cache nothing can expire from.
 fn frame_end(text: &mut TextSystem, shaper: &TextShaper) {
     text.end_frame(&WidgetIdSet::default());
     shaper.tick_frame();
 }
 
-/// A/B for the `TextSystem` reuse-slot layer: steady-state
-/// `TextSystem::measure` hits vs the raw shaper dispatches the layer-less
-/// design would issue per frame (one unbounded probe for single-line runs;
-/// unbounded root plus bounded resolve for wrapped runs). Each iteration
-/// measures all [`REUSE_LAYER_LABELS`] once and ends the frame; request
-/// construction, including the text hash, is inside the loop on both sides.
+/// A/B for the `TextSystem` reuse-slot layer: steady-state `TextSystem::measure` hits vs the raw
+/// shaper dispatches the layer-less design would issue per frame (one unbounded probe for
+/// single-line runs; unbounded root plus bounded resolve for wrapped runs). Each iteration
+/// measures all [`REUSE_LAYER_LABELS`] once and ends the frame; request construction, including
+/// the text hash, is inside the loop on both sides.
 ///
-/// The frame boundary is measured, split as each design would pay it:
-/// `TextSystem::end_frame` retains every row, which the layer-less arms lack,
-/// so it is the layer's alone; the clock tick ages the shaped-buffer cache in
-/// both designs, so it is charged to both.
+/// The frame boundary is split as each design pays it: `TextSystem::end_frame` retains every
+/// row, so it is the layer's alone; the clock tick ages the shaped-buffer cache in both.
 fn bench_reuse_layer(group: &mut CaseGroup<'_>) {
     let face = keyed(UI_FACE);
     let request_for = |text| unbounded(text, face);
@@ -241,15 +225,13 @@ fn bench_reuse_layer(group: &mut CaseGroup<'_>) {
     });
 }
 
-/// The two workloads that separate a per-widget reuse address from a
-/// content-addressed one: the standing evidence for keying the reuse map on
-/// `(WidgetId, ordinal)` rather than `TextShapeKey`.
+/// The two workloads that separate a per-widget reuse address from a content-addressed one,
+/// the evidence for keying the reuse map on `(WidgetId, ordinal)` rather than `TextShapeKey`.
 ///
-/// `shared_content` draws one repeated label across many widgets, where
-/// content addressing would collapse 64 rows into one. `contended_width`
-/// measures that label at two widths, which per-widget rows hold in separate
-/// wrap slots and a shared row cannot. Content-keying was prototyped: it
-/// lost 46% and 170% on these and 37-43% on the plain hit paths, since a
+/// `shared_content` draws one repeated label across many widgets, where content addressing
+/// would collapse 64 rows into one. `contended_width` measures it at two widths, which
+/// per-widget rows hold in separate wrap slots and a shared row cannot. Content-keying
+/// prototyped at 46% and 170% slower on these and 37-43% on the plain hit paths, since a
 /// 24-byte `TextShapeKey` hash costs more than the dedup saves.
 fn bench_shared_content(group: &mut CaseGroup<'_>) {
     const REPEATED: &str = "Enabled";
@@ -300,22 +282,16 @@ fn bench_shared_content(group: &mut CaseGroup<'_>) {
     });
 }
 
-/// One frame of a resize drag: the workload the shaped-buffer cache's
-/// retention policy exists for, and the only arm that reaches probation,
-/// protection, supersession and expiry.
+/// One frame of a resize drag, the workload the shaped-buffer cache's retention policy exists
+/// for and the only arm that reaches probation, protection, supersession and expiry.
 ///
-/// Each frame commits a new whole-pixel width, minting a bounded key nothing
-/// asks for again while the unbounded root stays untouched, so one long-lived
-/// `TextSystem` is the honest fixture; rebuilding it per batch would measure
-/// a cold cache forever.
+/// Each frame commits a new whole-pixel width, minting a bounded key nothing asks for again, so
+/// one long-lived `TextSystem` is the honest fixture; rebuilding it per batch would measure a
+/// cold cache. Both layout's measure and the encoder's restore are modeled, since the restore
+/// promotes a buffer onto the long window; a layout-only fixture looks bounded regardless.
 ///
-/// Both halves of a frame are modeled, layout's measure and the encoder's
-/// restore, because the restore promotes a buffer onto the long window; a
-/// layout-only fixture ages everything out and looks bounded regardless.
-///
-/// The residency assertion is the standing guard: with supersession working
-/// the drag holds a handful of buffers; without it every rendered frame is
-/// promoted to the 120-frame window and residency tracks the drag's length.
+/// The residency assertion is the guard: with supersession the drag holds a handful of
+/// buffers; without it every rendered frame is promoted to the 120-frame window.
 fn bench_resize_drag(group: &mut CaseGroup<'_>) {
     group.throughput(Throughput::Elements(1));
     group.bench_function(Backend::Cpu.case("resize_drag/frame"), |b| {
@@ -346,17 +322,13 @@ fn bench_resize_drag(group: &mut CaseGroup<'_>) {
     });
 }
 
-/// The truncation miss path, where the ellipsis-advance memo is consulted:
-/// every frame commits a fresh width, so the cut and the "…" reservation are
-/// redone.
+/// The truncation miss path, where the ellipsis-advance memo is consulted: every frame commits
+/// a fresh width, so the cut and the "…" reservation are redone.
 ///
-/// `one_face` is the easy case. `two_faces` alternates a body style with a
-/// heavier heading, the order record traversal produces, which a single-slot
-/// memo misses on every call.
-///
-/// The label is long enough that the cut keeps a short prefix: the whole
-/// string is shaped once into the cached unbounded probe and only the prefix
-/// is reshaped per width.
+/// `two_faces` alternates a body style with a heavier heading, the order record traversal
+/// produces, which a single-slot memo misses on every call. The label is long enough that the
+/// cut keeps a short prefix: the string is shaped once into the cached unbounded probe and only
+/// the prefix is reshaped per width.
 fn bench_ellipsis_churn(group: &mut CaseGroup<'_>) {
     const HEADING_PX: f32 = 20.0;
     group.throughput(Throughput::Elements(1));

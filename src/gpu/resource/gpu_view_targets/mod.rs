@@ -1,6 +1,11 @@
-//! The off-screen targets a [`GpuView`](crate::widgets::gpu_view::GpuView) paints into, and the bind groups a draw samples them through.
+//! The off-screen targets a [`GpuView`](crate::widgets::gpu_view::GpuView) paints into, and the
+//! bind groups a draw samples them through.
 //!
-//! Registered images live in [`WgpuImageStore`](crate::gpu::resource::wgpu_image_store::WgpuImageStore); both build against one [`TextureBinding`], and [`TextureId::reserve`](crate::primitives::identity::texture_id::TextureId::reserve) mints both id populations, so an id is unambiguous.
+//! Registered images live in
+//! [`WgpuImageStore`](crate::gpu::resource::wgpu_image_store::WgpuImageStore); both build against
+//! one [`TextureBinding`], and
+//! [`TextureId::reserve`](crate::primitives::identity::texture_id::TextureId::reserve) mints both
+//! id populations, so an id is unambiguous.
 
 mod view_target;
 
@@ -34,7 +39,8 @@ pub(crate) struct ViewSubmitter<'a> {
 
 #[derive(Debug)]
 pub(crate) struct GpuViewTargets {
-    /// One entry per view a live render stream still records: inserted on first paint, replaced on resize, removed by per-submit eviction or [`Self::retire_owner`].
+    /// One entry per view a live render stream still records: inserted on first paint, replaced on
+    /// resize, removed by per-submit eviction or [`Self::retire_owner`].
     targets: FxHashMap<TextureId, ViewTarget>,
     binding: TextureBinding,
     /// The submitting window's retention roster: every view it recorded, painted or not, so an
@@ -82,7 +88,8 @@ impl GpuViewTargets {
         );
         for draw in draws {
             let target = self.ensure(ctx.gpu, draw, owner);
-            // A view composited again without a repaint (damage crossing a `repaint(false)` view) keeps its painted pixels.
+            // A view composited again without a repaint (damage crossing a `repaint(false)` view)
+            // keeps its painted pixels.
             let stamp = draw.stamp(display_scale);
             if target.painted == Some(stamp) {
                 continue;
@@ -126,7 +133,9 @@ impl GpuViewTargets {
         targets.retain(|id, target| target.owner != owner || live.binary_search(id).is_ok());
     }
 
-    /// Drop every target of a render stream that will never submit again, freeing textures and bind groups. A submit keeps every other owner's entries, so a closed window's targets would otherwise outlive it.
+    /// Drop every target of a render stream that will never submit again, freeing textures and bind
+    /// groups. A submit keeps every other owner's entries, so a closed window's targets would
+    /// otherwise outlive it.
     #[cfg_attr(
         all(not(feature = "winit"), not(test)),
         expect(
@@ -138,7 +147,8 @@ impl GpuViewTargets {
         self.targets.retain(|_, target| target.owner != owner);
     }
 
-    /// `draw`'s target, owned by `owner` and sized to its [`capacity`](RenderTargetDraw::capacity), allocated or resized as needed.
+    /// `draw`'s target, owned by `owner` and sized to its
+    /// [`capacity`](RenderTargetDraw::capacity), allocated or resized as needed.
     fn ensure(
         &mut self,
         gpu: &Gpu,

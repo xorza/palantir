@@ -21,8 +21,7 @@ fn build_clickable(ui: &mut Ui) {
 }
 
 fn build_draggable(ui: &mut Ui) {
-    // Wider sense so press routing accepts non-left buttons; `clicks()` is true for
-    // CLICK and DRAG.
+    // Wider sense so press routing accepts non-left buttons; `clicks()` is true for CLICK and DRAG.
     Panel::hstack()
         .id(WidgetId::from_hash("target"))
         .size((Sizing::fixed(100.0), Sizing::fixed(100.0)))
@@ -34,8 +33,7 @@ fn id() -> WidgetId {
     WidgetId::from_hash("target")
 }
 
-/// The drag target beside a second draggable the press does not land on, for
-/// isolation tests.
+/// The drag target beside a second draggable the press does not land on.
 fn build_target_and_bystander(ui: &mut Ui) {
     Panel::hstack().auto_id().show(ui, |ui| {
         for name in ["target", "other"] {
@@ -126,9 +124,8 @@ fn each_button_latches_tracks_and_isolates_a_drag() {
 
 #[test]
 fn held_is_rect_independent_unlike_pressed() {
-    // `held` is "the left press is latched on this widget" wherever the pointer has
-    // gone, unlike `pressed`; drag-select rides it to keep tracking after the
-    // pointer leaves the editor.
+    // `held` is "the left press is latched on this widget" wherever the pointer has gone, unlike
+    // `pressed`; drag-select rides it to keep tracking after the pointer leaves the editor.
     let s = UVec2::new(400, 400);
     let mut h = Harness::mono(s);
     h.frame(build_clickable);
@@ -164,11 +161,10 @@ fn held_is_rect_independent_unlike_pressed() {
     );
 }
 
-/// Leaving the surface mid-drag is the gesture working, not ending: the capture
-/// stays latched, the drag keeps reporting its travel and no stop edge fires, so a
-/// commit-on-release gesture does not split one scrub into two undo entries. The
-/// travel is read off the press, not the live pointer, so it survives a `None`
-/// pointer (and agrees with `pointer_actions`, which reads the latch).
+/// Leaving the surface mid-drag is the gesture working, not ending: the capture stays latched,
+/// the drag keeps reporting its travel and no stop edge fires, so a commit-on-release gesture
+/// does not split one scrub into two undo entries. The travel is read off the press, not the
+/// live pointer, so it survives a `None` pointer.
 #[test]
 fn a_drag_survives_the_pointer_leaving_the_surface() {
     let s = UVec2::new(200, 200);
@@ -226,8 +222,8 @@ fn each_latched_button_reports_its_own_drag() {
 
 #[test]
 fn drag_delta_none_when_press_missed_all_widgets() {
-    // The outer non-clickable wraps a small clickable so the root does not
-    // auto-fill the surface and swallow the press.
+    // The outer non-clickable wraps a small clickable so the root does not auto-fill the surface
+    // and swallow the press.
     let surface = UVec2::new(400, 400);
     let build = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
@@ -245,10 +241,9 @@ fn drag_delta_none_when_press_missed_all_widgets() {
     assert_eq!(h.response_in(id(), build).left.drag.delta(), None);
 }
 
-// Drag-on-canvas composition through the widget-facing `Response` API: callers
-// snapshot an `anchor` on `r.left.drag.started()` and compose `pos = anchor +
-// delta` from `r.left.drag.delta()`. The `Card` fixture drives threshold latch, position
-// tracking, click-suppression-after-drag and multi-widget isolation.
+// Drag-on-canvas composition through the widget-facing `Response` API: callers snapshot an
+// `anchor` on `r.left.drag.started()` and compose `pos = anchor + delta` from
+// `r.left.drag.delta()`.
 const CARD_SIZE: f32 = 60.0;
 const SURFACE: UVec2 = UVec2::new(400, 400);
 
@@ -261,8 +256,8 @@ struct Card {
     label: &'static str,
     pos: Vec2,
     anchor: Vec2,
-    /// Clicks seen across every pass of every frame, so a click reported by both
-    /// passes reads as a double fire.
+    /// Clicks seen across every pass of every frame, so a click reported by both passes reads as a
+    /// double fire.
     clicks: u32,
 }
 
@@ -286,7 +281,6 @@ impl Card {
         self.fold(&r);
     }
 
-    // Runs on every pass as an app's handler does: pass B sees the edges drained.
     fn fold(&mut self, r: &Response) {
         if r.left.drag.started() {
             self.anchor = self.pos;
@@ -477,10 +471,9 @@ fn canvas_rearranges_with_dragged_child_position() {
     assert_eq!(a.pos.x, 130.0, "pos = anchor(40) + delta(90)");
 }
 
-/// A capture evicted because its widget left the tree still ends through a release
-/// edge. Dropping the press alone would end it for the state machine only, so
-/// `Slider` and `DragValue`, which commit on `drag.stopped()`, would lose the
-/// commit when a widget skips a frame mid-drag.
+/// A capture evicted because its widget left the tree still ends through a release edge.
+/// Dropping the press alone would lose the commit of `Slider` and `DragValue`, which commit on
+/// `drag.stopped()`, when a widget skips a frame mid-drag.
 #[test]
 fn a_capture_evicted_mid_drag_still_ends_with_its_stop_edge() {
     let mut h = Harness::mono(UVec2::new(200, 200));
@@ -504,7 +497,6 @@ fn a_capture_evicted_mid_drag_still_ends_with_its_stop_edge() {
     );
 }
 
-/// A sub-threshold press evicted the same way dissolves without claiming a click.
 #[test]
 fn a_capture_evicted_before_the_drag_threshold_reports_no_click() {
     let mut h = Harness::mono(UVec2::new(200, 200));
@@ -518,8 +510,8 @@ fn a_capture_evicted_before_the_drag_threshold_reports_no_click() {
     assert!(!r.left.held(), "the capture is gone");
 }
 
-/// Losing surface focus ends every gesture and forgets the modifiers: an unfocused
-/// surface never reports the release, so the press would stay latched.
+/// Losing surface focus ends every gesture and forgets the modifiers: an unfocused surface never
+/// reports the release, so the press would stay latched.
 #[test]
 fn surface_focus_loss_ends_every_capture_and_clears_modifiers() {
     use crate::primitives::input::keyboard::modifiers::Modifiers;

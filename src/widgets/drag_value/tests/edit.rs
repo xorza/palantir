@@ -45,7 +45,8 @@ fn click_to_edit_types_and_commits_on_enter() {
     assert!(!s.a().committed, "commit is a one-frame edge");
 }
 
-/// Escape ends the edit with the opening value and commits nothing; a live binding saw the typed 42, so the revert is a change.
+/// Escape ends the edit with the opening value and commits nothing; a live binding saw the typed
+/// 42, so the revert is a change.
 #[test]
 fn escape_reverts_the_draft_without_a_commit() {
     let id = WidgetId::from_hash("dv-escape-revert");
@@ -99,7 +100,8 @@ fn escape_reverts_the_draft_without_a_commit() {
 
 #[test]
 fn a_new_edit_seeds_a_fresh_buffer() {
-    // Regression: a keyboard entry re-opened stale buffer text and committed it over an externally-changed value.
+    // Regression: a keyboard entry re-opened stale buffer text and committed it over an
+    // externally-changed value.
     let id = WidgetId::from_hash("dv-fresh-seed");
     let mut h = Harness::mono(UVec2::new(300, 100));
     let mut canonical = 5.0_f64;
@@ -253,7 +255,8 @@ fn toggling_editable_off_mid_edit_cannot_replay_the_draft() {
     assert_eq!(canonical, 5.0);
 }
 
-/// On the click frame the response already reports `focused`, though `DragValue` sets focus after its entry snapshot.
+/// On the click frame the response already reports `focused`, though `DragValue` sets focus after
+/// its entry snapshot.
 #[test]
 fn click_to_edit_reports_focus_on_the_same_frame() {
     let id = WidgetId::from_hash("dv-focus-sync");

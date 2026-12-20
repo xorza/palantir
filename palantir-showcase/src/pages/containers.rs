@@ -1,4 +1,5 @@
-//! Container drivers: stacks, Canvas, wrap stacks and Grid with fixed, fill, hug and clamped tracks plus spanning.
+//! Container drivers: stacks, Canvas, wrap stacks and Grid with fixed, fill, hug and clamped
+//! tracks plus spanning.
 
 use crate::scaffold;
 use crate::scaffold::api;
@@ -157,7 +158,8 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
                  the window to see the Fill tracks divide the room again.",
             );
             scaffold::tiles(ui, |ui| {
-                // Three-column shell: fixed sidebar, flexible content, hugging right rail; the header spans all three.
+                // Three-column shell: fixed sidebar, flexible content, hugging right rail; the
+                // header spans all three.
                 DemoCell::new("app shell — fixed | fill | hug, header spans")
                     .size(280.0, 200.0)
                     .show(ui, k, |ui| {
@@ -206,7 +208,6 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
         });
 }
 
-/// The wrapping flow's knobs.
 #[derive(Debug)]
 struct WrapKnobs {
     width: f32,
@@ -279,7 +280,6 @@ fn badge<H: Hash>(ui: &mut Ui, k: Kit, key: H, w: f32) {
         .show(ui);
 }
 
-/// A labeled swatch filling one grid cell, or a span of them.
 #[derive(Debug)]
 #[must_use]
 struct GridTile {

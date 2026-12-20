@@ -30,8 +30,7 @@ fn an_unknown_family_resolves_to_the_bundled_default() {
     );
 }
 
-/// A load makes its family resolvable and returns the family of the first face
-/// it registered.
+/// A load makes its family resolvable and returns the family of the first face it registered.
 #[test]
 fn a_late_load_makes_its_family_resolvable() {
     let mut c = CosmicMeasure::with_no_fonts();
@@ -53,7 +52,6 @@ fn a_late_load_makes_its_family_resolvable() {
     );
 }
 
-/// Bytes that parse to no face report it, rather than a family.
 #[test]
 fn bytes_with_no_face_load_no_family() {
     let mut c = CosmicMeasure::with_no_fonts();
@@ -97,9 +95,8 @@ fn a_load_refused_for_its_names_leaves_the_database_as_it_was() {
     );
 }
 
-/// The encoded-run cache holds templates rasterized from whichever face
-/// resolved, so a load must be visible to it through an epoch readable without
-/// borrowing the shaper.
+/// The encoded-run cache holds templates rasterized from whichever face resolved, so a load must
+/// be visible to it through an epoch readable without borrowing the shaper.
 #[test]
 fn a_load_bumps_the_epoch_the_renderer_watches() {
     let shaper = TextShaper::new();
@@ -119,12 +116,10 @@ fn a_load_bumps_the_epoch_the_renderer_watches() {
     );
 }
 
-/// A load changes what a run measures to **without changing its key**, so
-/// layout-side rows must be told out of band. A reuse row is validated against a
-/// [`TextShapeKey`] carrying the family *index*, not the resolved face, so a run
-/// that fell back keeps a byte-identical key when a face arrives, every
-/// freshness check passes, and the row keeps its pre-load width while the
-/// renderer paints the new face in the old box.
+/// A load changes what a run measures to **without changing its key**, so layout-side rows must
+/// be told out of band: a reuse row is validated against a [`TextShapeKey`] carrying the family
+/// *index*, so a run that fell back keeps a byte-identical key when a face arrives and the row
+/// keeps its pre-load width while the renderer paints the new face in the old box.
 #[test]
 fn a_load_retires_the_reuse_rows_measured_before_it() {
     // A database holding Inter alone, so monospace is a real fallback before the
@@ -172,8 +167,8 @@ fn a_load_retires_the_reuse_rows_measured_before_it() {
     );
 }
 
-/// Weight is an axis: Inter is one variable file, and each step must
-/// instantiate a visibly different `wght`.
+/// Weight is an axis: Inter is one variable file, and each step must instantiate a visibly
+/// different `wght`.
 #[test]
 fn the_weight_axis_is_monotonic_on_a_variable_face() {
     let mut c = CosmicMeasure::default();
@@ -197,8 +192,8 @@ fn the_weight_axis_is_monotonic_on_a_variable_face() {
     );
 }
 
-/// Italic is a separate axis from weight and reaches a different physical file,
-/// shown only by PostScript name since both answer to "Inter".
+/// Italic is a separate axis from weight and reaches a different file, shown only by PostScript
+/// name since both answer to "Inter".
 #[test]
 fn italic_reaches_the_italic_file_at_every_weight() {
     let mut c = CosmicMeasure::default();
@@ -228,9 +223,8 @@ fn italic_reaches_the_italic_file_at_every_weight() {
     }
 }
 
-/// The family key round-trips through the packed key untouched over the whole
-/// range. `u16::MAX` is past anything keyed: the key is a carrier, and
-/// resolution happens later at `has_font`.
+/// The family key round-trips through the packed key untouched over the whole range;
+/// `u16::MAX` is past anything keyed, as resolution happens later at `has_font`.
 #[test]
 fn the_key_carries_any_family_key() {
     for raw in [0, 1, 2, u16::MAX] {
@@ -248,8 +242,8 @@ fn the_key_carries_any_family_key() {
     }
 }
 
-/// Every axis in the packed face word survives being written beside the others,
-/// including the two a committed width rewrites.
+/// Every axis in the packed face word survives being written beside the others, including the
+/// two a committed width rewrites.
 #[test]
 fn the_packed_face_word_keeps_every_axis_apart() {
     let face = GlyphFont {

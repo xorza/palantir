@@ -1,9 +1,7 @@
 //! [`TextCut`]: which source bytes a truncating fit's buffer shows.
 
 /// Which bytes of its source a truncating fit's buffer shows: a prefix, then, after its `…`, a
-/// middle cut's kept end. Recorded when the cut is shaped, so a probe maps bytes through what
-/// the shaper kept rather than inferring it by comparing texts, which a `…` in the source
-/// fools.
+/// middle cut's kept end. Recorded at shaping, as comparing texts is fooled by a `…` in the source.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct TextCut {
     /// The source's bytes `..prefix_end`, which the buffer shows from its start.

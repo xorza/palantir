@@ -1,21 +1,18 @@
 //! The sRGB transfer function of IEC 61966-2-1, both ways, exact.
 //!
-//! Exact because the GPU applies the exact function at every sRGB write: near
-//! black one display step is a few thousandths in linear light, and a cubic fit
-//! read `#0a0a0a` back as `#050505`. Fast because decode sits on the per-shape
-//! `RgbaF32::srgb` path inside the record closure.
+//! Exact because the GPU applies the exact function at every sRGB write: near black one display
+//! step is a few thousandths in linear light, and a cubic fit read `#0a0a0a` back as `#050505`.
+//! Fast because decode sits on the per-shape `RgbaF32::srgb` path inside the record closure.
 
 use crate::primitives::math::libm_ext::Libm;
 
-/// sRGB to linear, rounded to `f32` once from the `f64` evaluation. `const`
-/// because [`RgbaF32::srgb`](crate::RgbaF32::srgb) builds constants and `powf`
-/// is not `const`.
+/// sRGB to linear, rounded to `f32` once from the `f64` evaluation. `const` because
+/// [`RgbaF32::srgb`](crate::RgbaF32::srgb) builds constants and `powf` is not `const`.
 pub(super) const fn decode(c: f64) -> f32 {
     decode_f64(c) as f32
 }
 
-/// [`decode`] of every sRGB byte, `byte / 255`, at compile time, so a hex color
-/// decodes by lookup.
+/// [`decode`] of every sRGB byte, `byte / 255`, at compile time, so a hex color decodes by lookup.
 pub(super) const DECODED_BYTES: [f32; 256] = {
     let mut table = [0.0; 256];
     let mut byte = 0;
@@ -26,8 +23,8 @@ pub(super) const DECODED_BYTES: [f32; 256] = {
     table
 };
 
-/// Linear to sRGB, the inverse of [`decode`], in `f64` rounded once; a byte
-/// comes from [`encode_byte`].
+/// Linear to sRGB, the inverse of [`decode`], in `f64` rounded once; a byte comes from
+/// [`encode_byte`].
 pub(super) fn encode(y: f32) -> f32 {
     let y = f64::from(y);
     let c = if y <= 0.003_130_8 {
@@ -38,18 +35,17 @@ pub(super) fn encode(y: f32) -> f32 {
     c as f32
 }
 
-/// The sRGB byte `y` encodes to: `255 * encode(y)` rounded half up and
-/// saturated, NaN at 0 (as `num::unit_to_u8`).
+/// The sRGB byte `y` encodes to: `255 * encode(y)` rounded half up and saturated, NaN at 0 (as
+/// `num::unit_to_u8`).
 ///
-/// **Counted, not evaluated.** The byte rises to `i + 1` exactly where `y`
-/// reaches the decode of `(i + 1/2) / 255`, so counting midpoints reached is
-/// exact, where evaluating [`encode`] costs a `powf` and is only as exact as it.
+/// **Counted, not evaluated.** The byte rises to `i + 1` exactly where `y` reaches the decode of
+/// `(i + 1/2) / 255`, so counting midpoints reached is exact, where evaluating [`encode`] costs a
+/// `powf` and is only as exact as it.
 ///
-/// **Looked up, not searched.** The count is the byte at the start of `y`'s
-/// bucket (exponent plus top [`BUCKET_MANTISSA_BITS`] mantissa bits), plus one
-/// when `y` has reached the bucket's threshold. No bucket holds two thresholds
-/// (checked at table build), so one compare is exact; a binary search takes
-/// eight unpredictable branches.
+/// **Looked up, not searched.** The count is the byte at the start of `y`'s bucket (exponent plus
+/// top [`BUCKET_MANTISSA_BITS`] mantissa bits), plus one when `y` has reached the bucket's
+/// threshold. No bucket holds two thresholds (checked at table build), so one compare is exact; a
+/// binary search takes eight unpredictable branches.
 #[inline]
 pub(super) const fn encode_byte(y: f32) -> u8 {
     // NaN, negatives and values below the first threshold count none.
@@ -106,21 +102,18 @@ const ENCODED_THRESHOLDS: [f32; 256] = {
     thresholds
 };
 
-/// Mantissa bits a bucket keeps beside the exponent: seven is the fewest that
-/// leave at most one threshold per bucket (at six, two share one).
+/// Mantissa bits a bucket keeps beside the exponent: seven is the fewest that leave at most one
+/// threshold per bucket (at six, two share one).
 const BUCKET_MANTISSA_BITS: u32 = 7;
 
-/// The shift that leaves an `f32`'s bucket of its bits.
 const BUCKET_SHIFT: u32 = f32::MANTISSA_DIGITS - 1 - BUCKET_MANTISSA_BITS;
 
-/// The bucket of the first threshold. Below it, nothing has been reached.
 const FIRST_BUCKET: u32 = THRESHOLDS_F32[0].to_bits() >> BUCKET_SHIFT;
 
-/// Buckets from [`FIRST_BUCKET`] up to `1.0`, where every threshold is reached.
 const BUCKET_COUNT: usize = ((1.0f32.to_bits() >> BUCKET_SHIFT) - FIRST_BUCKET) as usize;
 
-/// [`BYTE_THRESHOLDS`] as the smallest `f32` at or above each, `+inf` past the
-/// last. An `f32` reaches the `f64` threshold exactly when it reaches this one.
+/// [`BYTE_THRESHOLDS`] as the smallest `f32` at or above each, `+inf` past the last. An `f32`
+/// reaches the `f64` threshold exactly when it reaches this one.
 const THRESHOLDS_F32: [f32; 256] = {
     let mut thresholds = [f32::INFINITY; 256];
     let mut i = 0;
@@ -176,8 +169,8 @@ const BYTE_THRESHOLDS: [f64; 255] = {
     thresholds
 };
 
-/// [`decode`] before its `f32` rounding, which the thresholds need. `x^2.4` is
-/// taken as `x^4 * x^(-8/5)`, the latter via [`inverse_fifth_root`].
+/// [`decode`] before its `f32` rounding, which the thresholds need. `x^2.4` is taken as
+/// `x^4 * x^(-8/5)`, the latter via [`inverse_fifth_root`].
 const fn decode_f64(c: f64) -> f64 {
     if c <= 0.040_45 {
         return c / 12.92;
@@ -196,14 +189,12 @@ const fn decode_f64(c: f64) -> f64 {
 
 /// `x^(-1/5)` for a normal, finite, positive `x`.
 ///
-/// Range reduction: `x = 2^(b - 1023) * m`, `m` in `[1, 2)`, biased exponent
-/// `b = 5q + k`, `k` in `0..5`; `1023 / 5` is `204.6`, so the root is
-/// `2^(204 - q) * 2^(0.6 - k/5) * m^(-1/5)`. A degree-5 Chebyshev fit of
-/// `m^(-1/5)` on `[1, 2)` seeds it within `6.4e-6`.
+/// Range reduction: `x = 2^(b - 1023) * m`, `m` in `[1, 2)`, biased exponent `b = 5q + k`, `k` in
+/// `0..5`; `1023 / 5` is `204.6`, so the root is `2^(204 - q) * 2^(0.6 - k/5) * m^(-1/5)`. A
+/// degree-5 Chebyshev fit of `m^(-1/5)` on `[1, 2)` seeds it within `6.4e-6`.
 ///
-/// Then Newton on the inverse root, `y <- y * (6 - x*y^5) / 5`, which squares the
-/// relative error (about `3e^2`) and divides by nothing. Two steps reach `4e-20`,
-/// past `f64` precision.
+/// Then Newton on the inverse root, `y <- y * (6 - x*y^5) / 5`, which squares the relative error
+/// (about `3e^2`) and divides by nothing. Two steps reach `4e-20`, past `f64` precision.
 const fn inverse_fifth_root(x: f64) -> f64 {
     const MANTISSA: u64 = (1 << 52) - 1;
     const ONE_BITS: u64 = 1.0f64.to_bits();
@@ -214,7 +205,6 @@ const fn inverse_fifth_root(x: f64) -> f64 {
         1.0,
         0.870_550_563_296_124_1,
     ];
-    /// The fit of `m^(-1/5)`, lowest power first.
     const FIT: [f64; 6] = [
         1.433_378_063_170_971_6,
         -0.835_564_291_520_950_9,

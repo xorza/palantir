@@ -3,8 +3,8 @@
 use glam::Vec2;
 use skrifa::outline::OutlinePen;
 
-/// One drawing command of an outline; each takes its points in order from
-/// [`GlyphOutline::points`]: a move or a line one, a quadratic two, a cubic three, a close none.
+/// One drawing command; each takes its points in order from [`GlyphOutline::points`]: a move or
+/// a line one, a quadratic two, a cubic three, a close none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Verb {
     MoveTo,
@@ -14,23 +14,22 @@ pub(super) enum Verb {
     Close,
 }
 
-/// A glyph's contours as points and the verbs that draw through them, kept between glyphs so one
-/// outline allocates nothing once its buffers have grown.
+/// A glyph's contours as points and verbs, kept between glyphs so an outline allocates nothing
+/// once its buffers have grown.
 #[derive(Debug, Default)]
 pub(super) struct GlyphOutline {
     points: Vec<Vec2>,
     verbs: Vec<Verb>,
 }
 
-/// An outline's verbs beside its points borrowed to move, which [`GlyphOutline::contours_mut`]
-/// lends.
+/// An outline's verbs beside its points borrowed mutably, lent by [`GlyphOutline::contours_mut`].
 #[derive(Debug)]
 pub(super) struct OutlineMut<'a> {
     pub(super) verbs: &'a [Verb],
     pub(super) points: &'a mut [Vec2],
 }
 
-/// The smallest box holding every point of an outline, control points included.
+/// The smallest box holding every point, control points included.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct PointBounds {
     pub(super) min: Vec2,
@@ -51,7 +50,6 @@ impl GlyphOutline {
         &self.verbs
     }
 
-    /// The verbs to read and the points to move in place at once, as a dilation does.
     pub(super) fn contours_mut(&mut self) -> OutlineMut<'_> {
         OutlineMut {
             verbs: &self.verbs,
@@ -59,15 +57,13 @@ impl GlyphOutline {
         }
     }
 
-    /// Lean the outline right by `tan` of its angle per unit up, as a synthetic italic leans:
-    /// `x += tan * y`, the baseline fixed.
+    /// Leans the outline right as a synthetic italic does: `x += tan * y`, the baseline fixed.
     pub(super) fn skew(&mut self, tan: f32) {
         for point in &mut self.points {
             point.x += tan * point.y;
         }
     }
 
-    /// The box of every point, `None` for an outline with none.
     pub(super) fn bounds(&self) -> Option<PointBounds> {
         let (&first, rest) = self.points.split_first()?;
         let (min, max) = rest
@@ -113,9 +109,8 @@ mod tests {
     use glam::Vec2;
     use skrifa::outline::OutlinePen as _;
 
-    /// The pen records each command with its points in order; the bounds take every point, the
-    /// control points included; a skew moves each point by `tan · y`, the baseline still; a
-    /// cleared outline has no bounds.
+    /// The pen records each command with its points in order; the bounds take every point;
+    /// a skew moves each by `tan · y`; a cleared outline has no bounds.
     #[test]
     fn the_pen_records_each_command_and_the_outline_skews_about_the_baseline() {
         let mut outline = GlyphOutline::default();

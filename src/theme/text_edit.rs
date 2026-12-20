@@ -1,5 +1,5 @@
-//! What a text field wears in each of its four states, plus the caret and
-//! selection colors that have no state.
+//! What a text field wears in each of its four states, plus the caret and selection colors that
+//! have no state.
 
 use crate::animation::animation_spec::AnimationSpec;
 use crate::primitives::geometry::corners::Corners;
@@ -19,9 +19,8 @@ use crate::theme::palette::Palette;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 use glam::Vec2;
 
-/// Four-state TextEdit theme: a [`StatefulLook`] where `active` is **focused**,
-/// with disabled > active > hovered > normal precedence. The default `hovered`
-/// equals `normal`, so hover feedback is opt-in.
+/// Four-state TextEdit theme: a [`StatefulLook`] where `active` is **focused**, with disabled >
+/// active > hovered > normal precedence. The default `hovered` equals `normal`.
 ///
 /// State-independent inks and the caret width are flat on the theme; the padding and margin a
 /// builder leaves unset are its [`SlotDefaults`].
@@ -36,36 +35,31 @@ use glam::Vec2;
 )]
 #[serde(deny_unknown_fields)]
 pub struct TextEditTheme {
-    /// The four per-state looks (`active` = focused; `[text_edit.looks.active]`).
+    /// The four per-state looks (`active` = focused).
     pub looks: StatefulLook,
     /// Ink for the placeholder text an empty field shows.
     pub placeholder: RgbaF32,
     /// Ink for the caret.
     pub caret: RgbaF32,
-    /// Width of the caret rect in logical px, painted as a thin Overlay rect at the
-    /// caret's prefix-x.
+    /// Width of the caret rect in logical px.
     #[serde(deserialize_with = "crate::primitives::file::length")]
     pub caret_width: f32,
-    /// Selection highlight fill, a wash behind the selected glyphs.
+    /// Selection highlight fill.
     pub selection: RgbaF32,
-    /// Spacing and transition spec — see [`SlotDefaults`].
+    /// Spacing and transition spec.
     pub defaults: SlotDefaults,
 }
 
 impl TextEditTheme {
-    /// Where a field must put its own corner for a run measuring `text` to come out
-    /// centered on `at`.
+    /// Where a field must put its own corner for a run measuring `text` to come out centered on
+    /// `at`, so a value doesn't jump when it becomes editable: a field is a box *around* the run.
     ///
-    /// Keeps a value from jumping when it becomes editable: a field is a box
-    /// *around* the run, so placing it at the run's corner offsets the glyphs by
-    /// padding and border.
+    /// Valid for a field that **hugs its content, centers it, and holds one line**, as an in-place
+    /// edit does.
     ///
-    /// Valid for a field that **hugs its content, centers it, and holds one line**,
-    /// as an in-place edit does; wider fields spend alignment the theme can't know.
-    ///
-    /// The run's width cancels, and so does the caret's reserve, which the field hugs
-    /// with the run and splits around centered glyphs: they start one caret width past
-    /// the inner rect's leading edge.
+    /// The run's width cancels, and so does the caret's reserve, which the field hugs with the run
+    /// and splits around centered glyphs: they start one caret width past the inner rect's
+    /// leading edge.
     pub fn corner_centering(&self, text: Size, at: Vec2) -> Vec2 {
         // The inner rect sits inside the ring, as `Tree::open_node` folds it. Off `normal`: the
         // width is one number across states (see [`TextEditTheme::from_parts`]).
@@ -81,10 +75,10 @@ impl TextEditTheme {
     /// A field whose border changes color on focus but never width.
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let radius = Corners::all(m.radius.control);
-        // Constant border width across states: `Tree::open_node` folds it into
-        // padding, so a change would shift the inner rect and jitter the text on
-        // focus. The hairline a button wears, so a field and a button beside it
-        // share one height, and the edge lands on whole pixels at 1x.
+        // Constant border width across states: `Tree::open_node` folds it into padding, so a
+        // change would shift the inner rect and jitter the text on focus. It is the hairline a
+        // button wears, so a field beside a button shares its height, and the edge lands on whole
+        // pixels at 1x.
         let border_width = m.stroke.hairline;
         let normal_chrome = Chrome::rounded(p.element_mid, radius)
             .with_border(Border::new(p.border_soft(), border_width));
@@ -93,7 +87,7 @@ impl TextEditTheme {
         let disabled_chrome = Chrome::rounded(p.element, radius)
             .with_border(Border::new(p.border_soft(), border_width));
         let selection = selection_wash(p);
-        // `hovered` defaults to `normal`: no hover feedback out of the box.
+        // `hovered` defaults to `normal`.
         let normal = WidgetLook::new(normal_chrome);
         Self {
             looks: StatefulLook {
@@ -120,9 +114,7 @@ impl TextEditTheme {
 
     /// This theme with no padding, margin or chrome in any state, for a field that reads as the
     /// text it edits: a rename in place, a search field on a panel. Its `Hug` height is the text's
-    /// line, so a row keeps its height when such a field takes a label's place, as an
-    /// [`EditableLabel`](crate::EditableLabel) does. The caret, the selection and the text keep
-    /// this theme's.
+    /// line, so a row keeps its height when such a field takes a label's place.
     #[must_use]
     pub fn flat(&self) -> Self {
         let mut flat = Self {
@@ -154,8 +146,7 @@ impl ThemeSlot for TextEditTheme {
     }
 }
 
-/// The most of the accent, in 255ths, a selection wash takes, so a wash stays a tint over the
-/// field under any accent.
+/// The most of the accent, in 255ths, a selection wash takes, so it stays a tint.
 const SELECTION_MAX: u8 = 61;
 
 /// The selection wash: the accent at the most, in 255ths and at most [`SELECTION_MAX`], that keeps

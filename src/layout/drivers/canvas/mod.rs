@@ -24,23 +24,21 @@ impl Canvas {
 }
 
 impl LayoutDriver for Canvas {
-    /// Arranges from its slot and its own subtree alone.
     fn outside_input(self, _tree: &Tree, _layout: &PlaneLayout) -> Option<Size> {
         None
     }
 
-    /// Children sit at their `bounds.pos` (parent-inner coords), each measured against the room past
-    /// where it sits; see [`per_axis_hug::measure`].
+    /// Children sit at their `bounds.pos` (parent-inner coords), each measured against the room
+    /// past where it sits; see [`per_axis_hug::measure`].
     ///
-    /// A `Hug` axis reports `max(child_pos + child_desired)`; a `Fill` axis reports
-    /// `max(child_desired)`, so `.at(...)` cannot inflate the canvas past its available and flicker
-    /// `Damage::Full` while dragging. Negative positions render outside `inner` either way (the
-    /// running max starts at 0); build scrollable negative-origin canvases on
-    /// [`crate::widgets::scroll::Scroll`].
+    /// A `Hug` axis reports `max(child_pos + child_desired)`; a `Fill` axis `max(child_desired)`,
+    /// so `.at(...)` cannot inflate the canvas past its available and flicker `Damage::Full`
+    /// while dragging. Negative positions render outside `inner` (the running max starts at 0);
+    /// build scrollable negative-origin canvases on [`crate::widgets::scroll::Scroll`].
     ///
-    /// A bounded axis has no floor: a child larger than the canvas overflows it, as CSS gives a
-    /// scroll container no content-based minimum and WPF's Canvas does not size to its children. A
-    /// floor here would rise through every `Fill` parent, pushing a window's layout past the window.
+    /// A bounded axis has no floor: a child larger than the canvas overflows it, as in CSS scroll
+    /// containers and WPF's Canvas. A floor would rise through every `Fill` parent and push a
+    /// window's layout past the window.
     fn measure(self, pass: &mut LayoutPass<'_>, inner_avail: Size) -> ContentMeasure {
         let hug = pass.tree().records.layout()[self.node.idx()]
             .size

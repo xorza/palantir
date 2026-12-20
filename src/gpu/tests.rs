@@ -23,7 +23,6 @@ fn named_types(text: &str, found: &mut BTreeSet<String>) {
     }
 }
 
-/// Follow the path after `prefix::` in `rest`.
 fn walk(prefix: &str, rest: &str, found: &mut BTreeSet<String>) {
     if let Some(group) = rest.strip_prefix('{') {
         let mut depth = 1;

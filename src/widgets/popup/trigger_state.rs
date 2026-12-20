@@ -11,7 +11,6 @@ use crate::widgets::popup::Popup;
 use glam::Vec2;
 use std::marker::PhantomData;
 
-/// Where an open trigger's popup sits.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Opening {
     /// Below the trigger's rect, as it stands each frame.
@@ -20,7 +19,6 @@ pub(crate) enum Opening {
     At(Vec2),
 }
 
-/// One trigger's overlay: whether it is open, and the popup it showed last frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct TriggerState {
     open: Option<Opening>,
@@ -30,7 +28,6 @@ pub(crate) struct TriggerState {
 }
 
 impl TriggerState {
-    /// A state opened at `opening`, for an owner that keeps it rather than the trigger's row.
     pub(crate) const fn opened(opening: Opening) -> Self {
         Self {
             open: Some(opening),
@@ -42,7 +39,6 @@ impl TriggerState {
         self.open.is_some()
     }
 
-    /// Give back the input scope this state's popup held, as it closes.
     pub(crate) fn release(self, ui: &mut Ui) {
         if let Some(popup) = self.shown {
             ui.withdraw_input_scope(popup);
@@ -53,8 +49,7 @@ impl TriggerState {
 /// A trigger's [`TriggerState`] in the state map, keyed off the trigger's id. `K` is the widget
 /// that owns the row, so a trigger a [`PopupTrigger`](crate::PopupTrigger) drops a panel from and
 /// a [`Menu`](crate::Menu) raises a context menu on keeps two. A trigger has one menu row:
-/// [`Menu::context`](crate::Menu::context) and [`Menu::below`](crate::Menu::below) on one trigger
-/// share it, and [`Menu::menu_id`](crate::Menu::menu_id) with it.
+/// [`Menu::context`](crate::Menu::context) and [`Menu::below`](crate::Menu::below) share it.
 #[derive(Debug)]
 pub(crate) struct TriggerRow<K>(TriggerState, PhantomData<fn() -> K>);
 
@@ -99,23 +94,18 @@ pub(crate) struct Settled<R> {
     pub(crate) state: TriggerState,
 }
 
-/// One frame of a trigger's overlay: what the trigger did this frame, and where it stands.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct TriggerFrame {
     pub(crate) for_id: WidgetId,
-    /// A click on the trigger flips it, opening below.
     pub(crate) toggled: bool,
-    /// The trigger opened it this frame, as a right-click opens a menu at the pointer.
     pub(crate) opened: Option<Opening>,
-    /// A disabled trigger closes its popup, a tree of its own that would keep taking input.
     pub(crate) disabled: bool,
-    /// What [`Opening::Below`] hangs from.
     pub(crate) rect: Option<Rect>,
 }
 
 impl TriggerFrame {
-    /// The frame of a popup dropped below `trigger`, as a dropdown's is: the trigger's click
-    /// toggles it and its rect anchors it.
+    /// The frame of a popup dropped below `trigger`: its click toggles it and its rect anchors
+    /// it.
     pub(crate) const fn below(trigger: &Response) -> Self {
         Self {
             for_id: trigger.id,
@@ -145,8 +135,8 @@ impl TriggerFrame {
         settled.response
     }
 
-    /// [`Self::show`] over a `state` its owner keeps rather than the trigger's row, as a menu bar
-    /// keeps one for the one menu it has open; the state to keep comes back.
+    /// [`Self::show`] over a `state` its owner keeps rather than the trigger's row; the state to
+    /// keep comes back.
     pub(crate) fn settle<'p, R>(
         self,
         ui: &mut Ui,

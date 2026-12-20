@@ -2,8 +2,8 @@ use crate::primitives::packed::half_simd::{F16x4, arch};
 use half::f16;
 
 /// The SWAR sign test, checked exhaustively against the scalar form: all 65 536 patterns in each
-/// lane position, beside neighbors at `-0.0` (a sign with no magnitude) and at `0x7FFF` (the
-/// largest magnitude, positive), which a carry out of a lane or a sign read alone would flip.
+/// lane position, beside neighbors at `-0.0` and at `0x7FFF`, which a carry out of a lane or a
+/// sign read alone would flip.
 #[test]
 fn any_lane_negative_matches_the_scalar_test_for_every_pattern() {
     for neighbor in [0x8000u16, 0x7FFF, 0] {
@@ -22,7 +22,9 @@ fn any_lane_negative_matches_the_scalar_test_for_every_pattern() {
     }
 }
 
-/// The SWAR lane compare, checked exhaustively against the scalar form: all 65 536 f16 bit patterns in each of four lane positions at both thresholds. A carry escaping into a neighboring lane would show only for specific patterns.
+/// The SWAR lane compare, checked exhaustively against the scalar form: all 65 536 f16 bit
+/// patterns in each of four lane positions at both thresholds. A carry escaping into a
+/// neighboring lane would show only for specific patterns.
 #[test]
 fn any_lane_above_matches_the_scalar_compare_for_every_pattern() {
     const F16_INFINITY: u16 = 0x7C00;
@@ -33,7 +35,8 @@ fn any_lane_above_matches_the_scalar_compare_for_every_pattern() {
             for lane in 0..4 {
                 let mut lanes = [0u16; 4];
                 lanes[lane] = bits;
-                // Only `lane` is non-zero, so the answer must equal the scalar verdict (unless the threshold is 0).
+                // Only `lane` is non-zero, so the answer must equal the scalar verdict (unless
+                // the threshold is 0).
                 assert_eq!(
                     F16x4::from_bits(lanes).any_lane_above(threshold),
                     scalar,
@@ -87,8 +90,7 @@ fn any_lane_above_matches_the_scalar_compare_for_every_pattern() {
 /// and with a limit to the same with each product clamped to it, swept over every f16 pattern in
 /// a rotating lane arrangement against scale classes that could round differently (identity,
 /// zero, sign flip, halving, overflow, non-terminating fraction). The sweep holds every infinity
-/// and NaN, so the clamp's NaN handling is checked too; [`F16x4::scaled_saturating`] is the kernel
-/// at ±65504.
+/// and NaN, so the clamp's NaN handling is checked too.
 #[test]
 fn scaled_is_bit_identical_to_the_composed_round_trip() {
     let composed = |bits: [u16; 4], k: f32, limit: f32| {
@@ -147,7 +149,8 @@ fn a_lane_fits_what_rounds_to_a_finite_f16_and_saturates_past_it() {
     assert_eq!(arch::from_f32x4([65520.0; 4])[0], f16::INFINITY.to_bits());
 }
 
-/// Packing matches `half`'s scalar round-to-nearest-even bit for bit. Row one is exact in f16 so it also unpacks to itself; 1.1 in row two has no f16 form.
+/// Packing matches `half`'s scalar round-to-nearest-even bit for bit. Row one is exact in f16 so
+/// it also unpacks to itself; 1.1 in row two has no f16 form.
 #[test]
 fn packing_matches_scalar_quantization() {
     for (src, exact) in [
@@ -179,7 +182,8 @@ fn to_f32_matches_scalar_reference_exhaustively() {
 
 #[test]
 fn from_f32_matches_scalar_reference_on_sweep() {
-    // Quantization across magnitudes bracketing f16's range (subnormal, normal, overflow-to-inf, both signs), bit-exact against `half`.
+    // Quantization across magnitudes bracketing f16's range (subnormal, normal, overflow-to-inf,
+    // both signs), bit-exact against `half`.
     for i in 0..20_000u32 {
         let x = (i as f32 - 10_000.0) * 7.3;
         let tiny = (i as f32 - 10_000.0) * 1.0e-8;

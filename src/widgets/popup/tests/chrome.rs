@@ -22,7 +22,6 @@ use crate::widgets::popup::Popup;
 use crate::widgets::popup::tests::support::{ANCHOR, SURFACE};
 use glam::Vec2;
 
-/// A builder step a case applies, handed the style a case may set.
 type Step = for<'a> fn(Popup<'a>, &'a PopupTheme) -> Popup<'a>;
 
 /// The theme's popup slot is a popup's last resort: its panel paints and its padding insets the
@@ -91,8 +90,8 @@ fn the_theme_popup_slot_is_the_last_resort() {
 /// the popup's node: the frame fills the popup's rect, the popup keeps its id and holds the body,
 /// padded by the slot's padding and the border (5 + 2 = 7), clipped to the panel's corners, rows
 /// stacked at the gap of 3. Layout matches a slot without a material, whose panel paints as the
-/// node's chrome in no frame; so does a chrome the caller sets over a slot with a material, which
-/// wears none.
+/// node's chrome in no frame; so does a caller's chrome over a slot with a material, which wears
+/// none.
 #[test]
 fn a_material_draws_under_the_panel_in_a_frame_around_the_popup() {
     let id = WidgetId::from_hash("material-popup");

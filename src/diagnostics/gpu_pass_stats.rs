@@ -31,7 +31,6 @@ pub enum BatchKind {
 }
 
 impl BatchKind {
-    /// How many kinds there are.
     pub(crate) const COUNT: usize = 10;
 
     /// Every kind, in discriminant order.
@@ -82,8 +81,8 @@ const _: () = {
     assert!(BatchKind::Effect.idx() + 1 == BatchKind::COUNT);
 };
 
-/// Counters surfaced by [`GpuPassStats::last_pipeline_stats`], in
-/// `wgpu::PipelineStatisticsTypes` order.
+/// Counters surfaced by [`GpuPassStats::last_pipeline_stats`], in `wgpu::PipelineStatisticsTypes`
+/// order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PipelineStats {
     /// Vertex stage invocations.
@@ -132,7 +131,6 @@ pub struct PassCounts {
 }
 
 impl PassCounts {
-    /// No call.
     pub(crate) const ZERO: Self = Self {
         draws: 0,
         pipelines: 0,
@@ -143,7 +141,6 @@ impl PassCounts {
         index_buffers: 0,
     };
 
-    /// Add `other`'s calls to these.
     pub(crate) const fn add(&mut self, other: Self) {
         self.draws += other.draws;
         self.pipelines += other.pipelines;
@@ -176,37 +173,35 @@ pub struct GpuPassStats {
 }
 
 impl GpuPassStats {
-    /// Whole-pass duration; `None` until the first resolve or without
-    /// `TIMESTAMP_QUERY`. On a frame whose backdrops capture, the main pass
-    /// breaks at each, and the duration spans the captures and blurs between.
+    /// Whole-pass duration; `None` until the first resolve or without `TIMESTAMP_QUERY`. On a frame
+    /// whose backdrops capture, the main pass breaks at each, and the duration spans the captures
+    /// and blurs between.
     pub const fn last_pass(&self) -> Option<Duration> {
         self.pass
     }
 
-    /// Per-category duration; `None` without `TIMESTAMP_QUERY_INSIDE_PASSES` or if
-    /// the category did not run last frame. The captures and blurs between the
-    /// passes the main pass breaks into count in no category, and a frame of more
-    /// breaks than its timestamps hold publishes none.
+    /// Per-category duration; `None` without `TIMESTAMP_QUERY_INSIDE_PASSES` or if the category did
+    /// not run last frame. The captures and blurs between the passes the main pass breaks into
+    /// count in no category, and a frame of more breaks than its timestamps hold publishes none.
     pub const fn last_kind(&self, kind: BatchKind) -> Option<Duration> {
         self.kinds[kind.idx()]
     }
 
-    /// Pipeline-statistics counters around the main pass, summed over the passes
-    /// it breaks into at backdrops; `None` without `PIPELINE_STATISTICS_QUERY`,
-    /// or when the last frame broke it into more than 16 passes.
+    /// Pipeline-statistics counters around the main pass, summed over the passes it breaks into at
+    /// backdrops; `None` without `PIPELINE_STATISTICS_QUERY`, or when the last frame broke it into
+    /// more than 16 passes.
     pub const fn last_pipeline_stats(&self) -> Option<PipelineStats> {
         self.stats
     }
 
-    /// Backbuffer-to-target copy after the main pass in the last frame that
-    /// painted; `None` if it copied nothing or `TIMESTAMP_QUERY_INSIDE_ENCODERS` is
-    /// unavailable.
+    /// Backbuffer-to-target copy after the main pass in the last frame that painted; `None` if it
+    /// copied nothing or `TIMESTAMP_QUERY_INSIDE_ENCODERS` is unavailable.
     pub const fn last_copy_out(&self) -> Option<Duration> {
         self.copy_out
     }
 
-    /// Host CPU time the last frame spent recording the main render pass; no
-    /// adapter feature gates it, and it scales with draw-step count, not pixels.
+    /// Host CPU time the last frame spent recording the main render pass; no adapter feature gates
+    /// it, and it scales with draw-step count, not pixels.
     pub const fn last_main_pass_cpu(&self) -> Option<Duration> {
         self.main_pass_cpu
     }

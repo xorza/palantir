@@ -7,8 +7,8 @@ use std::f32::consts;
 /// SVG-convention miter limit shared by CPU bounds, composition and the curve shader.
 pub(crate) const MITER_LIMIT: f32 = 4.0;
 
-/// How far a stroke paints past its centerline. `width` and `fringe` use the
-/// same coordinate space as the centerline.
+/// How far a stroke paints past its centerline; `width` and `fringe` share the centerline's
+/// coordinate space.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct StrokeReach {
     pub(crate) width: f32,
@@ -17,7 +17,6 @@ pub(crate) struct StrokeReach {
     pub(crate) joints: StrokeJoints,
 }
 
-/// The corners a stroke turns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StrokeJoints {
     /// A single segment or a curve: no corner to join.

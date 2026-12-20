@@ -1,26 +1,21 @@
 //! Schedule-walk benchmark: CPU cost of turning one `RenderBuffer` into the ordered `RenderStep`
-//! stream `WgpuBackend::render_runs` dispatches, over frames of many groups, each a scope of
-//! one scissor whose runs the composer listed together.
+//! stream, over frames of many groups, each a scope of one scissor.
 //!
-//! The walk emits `SetScissor` as a transition, only where the requested rect differs from the one
-//! set. Each workload isolates one shape of that:
+//! The walk emits `SetScissor` only where the requested rect differs from the one set. Each
+//! workload isolates one shape of that:
 //!
-//! - `distinct_scissors`: every group has its own rect, so nothing can be elided; the control for
-//!   what tracking costs when it never pays off.
-//! - `shared_scissor`: every group has the same rect (an unclipped frame, or one clip split across
-//!   quad-budget flushes).
-//! - `quads_then_image`: each group draws quads and an image batch with no text between them, so
-//!   the group re-requests the scissor it already holds.
-//! - `text_then_image`: the same plus a text batch whose wider scissor really moves the rect;
-//!   every request is a genuine transition, so the stream must not shrink.
+//! - `distinct_scissors`: every group has its own rect, so nothing can be elided.
+//! - `shared_scissor`: every group has the same rect.
+//! - `quads_then_image`: each group re-requests the scissor it already holds.
+//! - `text_then_image`: a wider text batch really moves the rect, so every request is a genuine
+//!   transition and the stream must not shrink.
 //!
-//! `segments/<backdrops>/512` walks a 512-run frame in one piece more than `backdrops` backdrops,
-//! broken at their barriers spread evenly through it, as the main pass breaks at each capturing
-//! backdrop: the CPU the breaks add over one walk.
+//! `segments/<backdrops>/512` walks a 512-run frame in `backdrops + 1` pieces broken at barriers
+//! spread evenly through it: the CPU the breaks add over one walk.
 //!
-//! Walks run at full repaint (`damage = None`): the damage opener adds a fixed two steps per walk and
-//! would only dilute the per-group signal. Step and scissor counts print once per workload as the
-//! secondary metric; wall time is the decision metric.
+//! Walks run at full repaint (`damage = None`), as the damage opener's two fixed steps would only
+//! dilute the per-group signal. Wall time is the decision metric; step and scissor counts print
+//! once per workload.
 
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
@@ -39,7 +34,6 @@ use glam::UVec2;
 use std::hint::black_box;
 
 const VIEWPORT: u32 = 1024;
-/// The groups of the `segments` frame, a quad run each.
 const SEGMENT_GROUPS: usize = 512;
 
 #[derive(Clone, Copy, Debug)]
@@ -67,8 +61,8 @@ impl Workload {
         }
     }
 
-    /// One rect per group. Distinct rects walk down the viewport in 8px bands (wrapping well inside it);
-    /// the shared variants hand every group the same band so consecutive requests match.
+    /// One rect per group: distinct variants walk down the viewport in 8px bands, shared ones
+    /// hand every group the same band.
     const fn scissor(self, group: usize) -> URect {
         match self {
             Self::DistinctScissors | Self::QuadsThenImage | Self::TextThenImage => {
@@ -78,9 +72,8 @@ impl Workload {
         }
     }
 
-    /// The scissor requests a walk over `groups` groups emits: one per group where every group
-    /// has its own rect, one in all where they share it, and three per group where a wider
-    /// text batch sits between a group's quads and its image, each a genuine transition.
+    /// The scissor requests a walk over `groups` groups emits: one per group, one in all where
+    /// they share it, or three per group with a wider text batch between quads and image.
     const fn scissors(self, groups: usize) -> usize {
         match self {
             Self::DistinctScissors | Self::QuadsThenImage => groups,
@@ -112,8 +105,7 @@ impl Workload {
             };
             buffer.runs.push(run(Lane::Quad, scissor));
             if matches!(self, Self::TextThenImage) {
-                // Wider than the group's band, the way a composer text
-                // batch's bounds union exceeds a clipped owner's rect.
+                // Wider than the group's band, as a text batch's bounds exceed a clipped owner's.
                 let wide = Some(URect::new(0, 0, VIEWPORT, VIEWPORT));
                 buffer.runs.push(run(Lane::Text, wide));
             }
@@ -128,8 +120,8 @@ impl Workload {
     }
 }
 
-/// `atomic/schedule/cpu/walk/<workload>/<groups>`: one render buffer turned into its step
-/// stream, the scissor requests checked first. Per group.
+/// `atomic/schedule/cpu/walk/<workload>/<groups>`: one render buffer into its step stream, per
+/// group.
 pub(crate) fn atomic(c: &mut Criterion) {
     let mut group = Kind::Atomic.group(c, "schedule", Scale::Sample);
     for workload in Workload::ALL {

@@ -14,14 +14,14 @@ pub(super) fn theme() -> ScrollbarTheme {
     Theme::stock(ColorScheme::Dark).scrollbar
 }
 
-/// Build a scroll over two frames so the second settles `ScrollState`.
 pub(super) fn record_two_frames<F: Fn(&mut Ui) + Copy>(surface: UVec2, build: F) -> Harness {
     let mut h = Harness::mono(surface);
     h.prime(2, build);
     h
 }
 
-/// Thumb rects (outer-local) for `scroll_key`: `Sense::DRAG` leaves under an overlay Canvas; 0–2 rects, vertical then horizontal.
+/// Thumb rects (outer-local) for `scroll_key`: `Sense::DRAG` leaves under an overlay Canvas; 0–2
+/// rects, vertical then horizontal.
 pub(super) fn thumb_rects(ui: &Ui, scroll_key: &str) -> Vec<Rect> {
     let layout = ui.plane_layout(Layer::Main);
     let outer_id = WidgetId::from_hash(scroll_key);

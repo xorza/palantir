@@ -6,7 +6,6 @@ use crate::primitives::layout::sizing::SizeSpec;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 
-/// A leaf fixed at `size`, under the id `id`.
 pub(super) fn cell(rec: &mut NodeRecorder<'_>, id: &str, size: Size) {
     rec.leaf(id, Widget::leaf().size((size.w, size.h)));
 }

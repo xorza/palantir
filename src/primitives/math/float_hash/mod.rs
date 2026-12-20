@@ -12,7 +12,8 @@ pub(crate) const fn eq_bits(f: f32) -> u32 {
     if f == 0.0 { 0 } else { f.to_bits() }
 }
 
-/// Canonical bits for content caches: values within the zero tolerance share one pattern, every NaN one quiet NaN.
+/// Canonical bits for content caches: values within the zero tolerance share one pattern, every
+/// NaN one quiet NaN.
 #[inline]
 pub(crate) const fn canon_bits(f: f32) -> u32 {
     if f.is_nan() {

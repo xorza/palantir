@@ -13,7 +13,8 @@ use crate::primitives::paint::image::error::ImageDataError;
 #[cfg(feature = "system-clipboard")]
 use glam::UVec2;
 
-/// No clipboard backend could answer. Distinct from an empty clipboard, which is why [`Clipboard::text`] returns a `Result`.
+/// No clipboard backend could answer. Distinct from an empty clipboard, which is why
+/// [`Clipboard::text`] returns a `Result`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClipboardError;
 
@@ -87,8 +88,7 @@ impl Primary {
     }
 }
 
-/// What a write puts on the clipboard: text or an image, as a system clipboard holds one or the
-/// other.
+/// What a write puts on the clipboard: text or an image, as a system clipboard holds one.
 #[derive(Clone, Copy, Debug)]
 enum Content<'a> {
     Text(&'a str),
@@ -109,7 +109,8 @@ impl fmt::Debug for SystemBackend {
 
 #[cfg(feature = "system-clipboard")]
 impl SystemBackend {
-    /// arboard reports an empty clipboard and one with no text as `ContentNotAvailable`; both mean nothing to paste.
+    /// arboard reports an empty clipboard and one with no text as `ContentNotAvailable`; both mean
+    /// nothing to paste.
     fn answer(read: Result<String, arboard::Error>) -> Result<String, ClipboardError> {
         match read {
             Ok(text) => Ok(text),
@@ -156,7 +157,7 @@ impl SystemBackend {
     }
 }
 
-/// The in-process buffer: text or an image, as a system clipboard holds one or the other.
+/// The in-process buffer: text or an image, as a system clipboard holds one.
 #[derive(Debug, Default)]
 struct MemoryBackend {
     text: String,
@@ -164,8 +165,8 @@ struct MemoryBackend {
 }
 
 impl MemoryBackend {
-    /// `content` written: text replaces the image, and an image the text, a text read answering
-    /// empty after it; of an image, the buffer keeps what `keep` says.
+    /// `content` written: text replaces the image and an image the text, so a text read answers
+    /// empty after an image; of an image, the buffer keeps what `keep` says.
     fn write(&mut self, content: Content<'_>, keep: Keep) {
         self.text.clear();
         match content {
@@ -183,18 +184,15 @@ impl MemoryBackend {
     }
 }
 
-/// What the in-process buffer keeps of an image write.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Keep {
     /// A copy: no primary took the image, so a read answers from the buffer.
     Copy,
-    /// No copy: the primary took the image, and an image read goes there, so a copy would only
-    /// double the image in memory.
+    /// No copy: the primary took the image and an image read goes there.
     Nothing,
 }
 
-/// An image the system clipboard handed over, `None` for one with no texel; bytes that make no
-/// image read as no answer.
+/// An image the system clipboard handed over, `None` for one with no texel.
 #[cfg(feature = "system-clipboard")]
 fn image_or_none(image: Result<Image, ImageDataError>) -> Result<Option<Image>, ClipboardError> {
     match image {
@@ -209,7 +207,8 @@ fn image_or_none(image: Result<Image, ImageDataError>) -> Result<Option<Image>, 
 #[derive(Debug, PartialEq, Eq)]
 enum Authority {
     Primary,
-    /// The last write reached only the fallback. `primary_then` is what the primary held then; any other value on a later read means another application copied since.
+    /// The last write reached only the fallback. `primary_then` is what the primary held then; any
+    /// other value on a later read means another application copied since.
     Fallback {
         primary_then: Option<String>,
     },
@@ -218,8 +217,8 @@ enum Authority {
 impl Authority {
     /// Whether the fallback holds the clipboard: the last write reached only it, and the
     /// primary's text, `primary_text`, is what it held then. Another value means another
-    /// application copied since, and the primary holds the clipboard again. `None`, a primary
-    /// that gave no text, tells nothing, so the fallback keeps it.
+    /// application copied since. `None`, a primary that gave no text, tells nothing, so the
+    /// fallback keeps it.
     fn fallback_holds(&mut self, primary_text: Option<&str>) -> bool {
         let Self::Fallback { primary_then } = self else {
             return false;
@@ -243,11 +242,10 @@ struct ClipboardState {
     primary: Option<Primary>,
     memory: MemoryBackend,
     authority: Authority,
-    /// Whether the buffer holds what the primary last answered or was last written, so a read
-    /// the primary refuses can answer from it.
+    /// Whether the buffer holds what the primary last answered or was last written.
     mirror_cur: bool,
     /// Whether a refused write was logged; the first is, so a refusing system clipboard shows in
-    /// the log without one line a copy.
+    /// the log without a line per copy.
     refusal_logged: bool,
 }
 
@@ -300,9 +298,8 @@ impl ClipboardState {
     }
 
     /// One write through both backends: the primary first, then the buffer always, so a refused
-    /// primary leaves the copy readable in process. The buffer keeps an image only when no
-    /// primary took it. A refused primary is the system's and no caller's to handle, so the
-    /// first refusal is logged and none returned.
+    /// primary leaves the copy readable in process. A refused primary is the system's and no
+    /// caller's to handle, so the first refusal is logged and none returned.
     fn write(&mut self, content: Content<'_>) {
         let Some(primary) = self.primary.as_mut() else {
             self.memory.write(content, Keep::Copy);
@@ -325,10 +322,8 @@ impl ClipboardState {
     }
 }
 
-/// The host's clipboard, a cheap `Rc` clone a widget can hold.
-///
-/// Obtained only from [`Ui::clipboard`](crate::Ui::clipboard); a clipboard belongs to a host. It
-/// reads and writes text or an image.
+/// The host's clipboard, a cheap `Rc` clone a widget can hold. Obtained only from
+/// [`Ui::clipboard`](crate::Ui::clipboard). It reads and writes text or an image.
 #[derive(Clone, Debug)]
 pub struct Clipboard {
     state: Rc<RefCell<ClipboardState>>,
@@ -354,8 +349,7 @@ impl Clipboard {
         Self::new(primary)
     }
 
-    /// The clipboard's text, `None` when it holds none, as [`Self::image`] answers an empty
-    /// clipboard.
+    /// The clipboard's text, `None` when it holds none.
     pub fn text(&self) -> Result<Option<String>, ClipboardError> {
         self.state
             .borrow_mut()
@@ -365,8 +359,8 @@ impl Clipboard {
 
     /// Replace the clipboard's text. It always lands: a system clipboard that refuses it leaves
     /// it in this process, where a read answers it until another application copies, as egui's
-    /// `copy_text` reports nothing. Refused: arboard's `Err` for a write the system refused that
-    /// the process kept, which each caller would have to interpret.
+    /// `copy_text` reports nothing. Refused: arboard's `Err` for a write the system refused,
+    /// which each caller would have to interpret.
     pub fn set_text(&self, text: &str) {
         self.state.borrow_mut().write(Content::Text(text));
     }
@@ -377,7 +371,7 @@ impl Clipboard {
     }
 
     /// Replace the clipboard's contents with `image`, which other applications paste as a
-    /// picture; a text read answers empty after it. It always lands, as [`Self::set_text`] does.
+    /// picture. It always lands, as [`Self::set_text`] does.
     pub fn set_image(&self, image: &Image) {
         self.state.borrow_mut().write(Content::Image(image));
     }
@@ -401,7 +395,6 @@ pub(crate) mod internals {
         pub(crate) image: Option<Image>,
     }
 
-    /// A backend over a state the test keeps a handle to.
     #[derive(Clone, Debug)]
     pub(crate) struct Scripted(pub(crate) Rc<RefCell<ScriptedState>>);
 
@@ -435,7 +428,6 @@ pub(crate) mod internals {
             Ok(state.image.clone())
         }
 
-        /// As a system clipboard holding an image: no text to read.
         pub(super) fn set_image(&self, image: &Image) -> Result<(), ClipboardError> {
             let mut state = self.0.borrow_mut();
             if state.reject_writes {
@@ -448,12 +440,10 @@ pub(crate) mod internals {
     }
 
     impl Clipboard {
-        /// Whether the in-process buffer keeps a copy of an image.
         pub(crate) fn buffer_has_image(&self) -> bool {
             self.state.borrow().memory.image.is_some()
         }
 
-        /// `primary` over the in-process buffer, as a system clipboard sits.
         pub(crate) fn over_scripted(primary: Scripted) -> Self {
             Self::new(Some(Primary::Scripted(primary)))
         }

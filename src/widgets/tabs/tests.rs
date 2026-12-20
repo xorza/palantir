@@ -61,7 +61,6 @@ fn items(ui: &mut Ui) -> Vec<TabItem> {
         .collect()
 }
 
-/// One frame of a three-chip strip, with `selected` capped.
 fn strip_frame(h: &mut Harness, selected: usize) {
     h.frame(|ui| {
         let items = items(ui);
@@ -800,7 +799,6 @@ fn a_drop_slot_and_its_caret_read_uncut_chip_extents() {
 
 const PAGES: [&str; 3] = ["Color", "Geometry", "Metadata"];
 
-/// The edges a [`TabbedView`] reported on one frame.
 #[derive(Debug, Default, PartialEq)]
 struct Edges {
     changed: bool,

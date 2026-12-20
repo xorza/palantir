@@ -18,9 +18,9 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
 use glam::UVec2;
 
-/// A Display change between frames (resize, scale factor, snap flip) forces
-/// `Full` however few widgets are dirty: the backend recreates the backbuffer,
-/// and a partial paint over it would leave the rest clear color.
+/// A Display change between frames (resize, scale factor, snap flip) forces `Full` however few
+/// widgets are dirty: the backend recreates the backbuffer, and a partial paint over it would leave
+/// the rest clear color.
 #[test]
 fn display_change_forces_full_repaint() {
     type Move = fn(&mut Harness);
@@ -82,10 +82,9 @@ fn display_change_forces_full_repaint() {
     }
 }
 
-/// Reproducer of the resize flicker: the surface changed while the damage rect
-/// fell below the area threshold. Without the surface-change short-circuit a
-/// small partial paint follows a backbuffer clear. A Fixed-size root keeps
-/// descendant rects stable, so the `prev` nudge is the only damage.
+/// Reproducer of the resize flicker: the surface changed while the damage rect fell below the area
+/// threshold. Without the surface-change short-circuit a small partial paint follows a backbuffer
+/// clear. A Fixed-size root keeps descendant rects stable, so the `prev` nudge is the only damage.
 #[test]
 fn small_damage_with_surface_change_forces_full_repaint() {
     let mut h = Harness::mono(UVec2::new(2000, 2000));
@@ -112,7 +111,8 @@ fn small_damage_with_surface_change_forces_full_repaint() {
     h.prime(2, &mut scene);
     assert!(h.frames().damage().counters().dirty().is_empty());
 
-    // Change "small"'s prev `cascade_input`, its visibility kept: 3000 of 4M area, far below the full-repaint threshold.
+    // Change "small"'s prev `cascade_input`, its visibility kept: 3000 of 4M area, far below the
+    // full-repaint threshold.
     let target_widget_id = WidgetId::from_hash("small");
     let snap = h
         .frames_mut()

@@ -1,4 +1,6 @@
-//! Input-scope resolution: who owns a key this pass. Derived state is rebuilt once per pass by [`Scopes::resolve`], so grants don't depend on record position and [`Scopes::grant`] and [`Scopes::reader`] are cheap ([`ReaderMemo`] spares repeat scans).
+//! Input-scope resolution: who owns a key this pass. Derived state is rebuilt once per pass by
+//! [`Scopes::resolve`], so grants don't depend on record position and [`Scopes::grant`] and
+//! [`Scopes::reader`] are cheap ([`ReaderMemo`] spares repeat scans).
 
 use crate::cascade::Cascade;
 use crate::cascade::cascade_key::CascadeKey;
@@ -11,34 +13,38 @@ use std::mem;
 
 /// This pass's resolved scope routing.
 ///
-/// **Order is load-bearing.** The cascade appends scopes in pre-order, so ancestor chains land outermost-first: [`Self::path`] needs no sort and "innermost" is `rfind`. [`Self::resolve`] debug-asserts it.
+/// **Order is load-bearing.** The cascade appends scopes in pre-order, so ancestor chains land
+/// outermost-first: [`Self::path`] needs no sort and "innermost" is `rfind`. [`Self::resolve`]
+/// debug-asserts it.
 ///
-/// # Mid-pass changes wait for the next resolution
-///
-/// A pass routes by the state it started with. A focus move (a `TextEdit` whose Escape blurs it must not close the `Popup` around it with the same press) and a withdrawal ([`Self::close`]; an overlay closing on Escape must not hand it to scopes beneath) take effect at the next `resolve`, often in the same frame since action input records twice.
+/// A pass routes by the state it started with. A focus move (a `TextEdit` whose Escape blurs it
+/// must not close the `Popup` around it with the same press) and a withdrawal ([`Self::close`]; an
+/// overlay closing on Escape must not hand it to scopes beneath) take effect at the next
+/// `resolve`, often in the same frame since action input records twice.
 #[derive(Debug, Default)]
 pub(super) struct Scopes {
-    /// Scopes enclosing the focused widget within [`Self::active_plane`], **outermost first**; empty when nothing focused sits there.
+    /// Scopes enclosing the focused widget within [`Self::active_plane`], **outermost first**;
+    /// empty when nothing focused sits there.
     path: Vec<ScopeRow>,
-    /// [`live_scopes`] folded once per resolve (the filter costs two `Vec` scans per row); every read of the live set goes through here.
+    /// [`live_scopes`] folded once per resolve; every read of the live set goes through here.
     live: Vec<ScopeRow>,
     /// The plane keys route on: the focused widget's, unless an overlay's claim sits above it
     /// ([`Self::blocking_plane`]); with nothing focused, the claim's, else the lowest plane
-    /// declaring a scope. A widget's own scope on a higher plane, as a button's in a toast,
-    /// raises nothing.
+    /// declaring a scope. A widget's own scope on a higher plane raises nothing.
     active_plane: Option<Plane>,
     /// The topmost plane an overlay claims ([`ScopeRow::blocks_below`]); it cuts off every plane
     /// beneath, on keyboard and pointer.
     blocking_plane: Option<Plane>,
     outermost: Option<WidgetId>,
     reader_memo: Option<ReaderMemo>,
-    /// Scopes withdrawn by [`Self::close`] this frame, honored from the next resolve (the cascade is a frame stale, so a closing overlay has already recorded its scope).
+    /// Scopes withdrawn by [`Self::close`] this frame, honored from the next resolve (the cascade
+    /// is a frame stale, so a closing overlay has already recorded its scope).
     closing: Vec<WidgetId>,
-    /// The previous frame's withdrawals, still honored since the cascade is the one that frame left.
-    ///
-    /// A close must outlive its pass by exactly one frame boundary: clearing per resolve lets pass B wipe pass A's close, holding longer suppresses a popup reopened under the same id. [`Self::end_frame`] swaps.
+    /// The previous frame's withdrawals, still honored since the cascade is the one that frame
+    /// left. A close must outlive its pass by exactly one frame boundary: clearing per resolve
+    /// lets pass B wipe pass A's close, holding longer suppresses a popup reopened under the same
+    /// id. [`Self::end_frame`] swaps.
     closed: Vec<WidgetId>,
-    /// The inputs the routing was last resolved from, or `None` once a withdrawal changed since.
     resolved_for: Option<ResolvedFor>,
     rebuilds: TestOnly<u32>,
 }
@@ -49,7 +55,8 @@ struct ResolvedFor {
     cascade: CascadeKey,
 }
 
-/// The scope [`Scopes::reader`] last answered for. An app polls its chord table from one record position, so one entry makes the rest a `WidgetId` compare; [`Scopes::resolve`] clears it.
+/// The scope [`Scopes::reader`] last answered for. An app polls its chord table from one record
+/// position, so one entry makes the rest a `WidgetId` compare; [`Scopes::resolve`] clears it.
 #[derive(Copy, Clone, Debug)]
 struct ReaderMemo {
     parent: WidgetId,
@@ -57,7 +64,9 @@ struct ReaderMemo {
 }
 
 impl Scopes {
-    /// Rebuilds the pass's routing from `focused` and the cascade; a steady frame keeps the last routing if the focus is the same, no withdrawal came, and the cascade keeps its structural tables ([`CascadeKey::same_structure`]).
+    /// Rebuilds the pass's routing from `focused` and the cascade. A steady frame keeps the last
+    /// routing if the focus is the same, no withdrawal came, and the cascade keeps its structural
+    /// tables ([`CascadeKey::same_structure`]).
     pub(super) fn resolve(&mut self, focused: Option<WidgetId>, cascade: &Cascade) {
         if let (Some(last), Some(key)) = (self.resolved_for, cascade.key)
             && last.focused == focused
@@ -100,7 +109,10 @@ impl Scopes {
                         .filter(|row| row.plane == active && cascade.is_within(anchor, row.id)),
                 );
             }
-            // **Outermost, not last-recorded**, else an app root's accelerators would resolve as the nested focused text field. Subtrees are contiguous in pre-order, so a row inside the standing root is skipped and the first outside opens the next root; between sibling overlays the last recorded wins.
+            // **Outermost, not last-recorded**, else an app root's accelerators would resolve as
+            // the nested focused text field. Subtrees are contiguous in pre-order, so a row inside
+            // the standing root is skipped and the first outside opens the next root; between
+            // sibling overlays the last recorded wins.
             self.outermost = self.live.iter().filter(|row| row.plane == active).fold(
                 None,
                 |root, row| match root {
@@ -119,7 +131,8 @@ impl Scopes {
         );
     }
 
-    /// Withdraws `owner` through the end of the next frame, see [`Self::closed`]; this pass keeps its routing.
+    /// Withdraws `owner` through the end of the next frame ([`Self::closed`]); this pass keeps its
+    /// routing.
     pub(super) fn close(&mut self, owner: WidgetId) {
         if !self.closing.contains(&owner) {
             self.closing.push(owner);
@@ -133,7 +146,6 @@ impl Scopes {
         }
     }
 
-    /// Ages this frame's withdrawals into the next; once per frame after the last record pass.
     pub(super) fn end_frame(&mut self) {
         if !self.closed.is_empty() || !self.closing.is_empty() {
             self.resolved_for = None;
@@ -142,13 +154,15 @@ impl Scopes {
         mem::swap(&mut self.closed, &mut self.closing);
     }
 
-    /// Whether an overlay's claim cuts `reader`'s plane off both streams (strictly below, so its own body keeps reading).
+    /// Whether an overlay's claim cuts `reader`'s plane off both streams (strictly below, so its
+    /// own body keeps reading).
     pub(super) fn silences(&self, reader: Plane) -> bool {
         self.blocking_plane
             .is_some_and(|blocking| blocking > reader)
     }
 
-    /// Whether a scope on the focused widget's path takes `class`: a claim, rather than the outermost fallback of [`Self::grant`].
+    /// Whether a scope on the focused widget's path takes `class`: a claim, not the outermost
+    /// fallback of [`Self::grant`].
     pub(super) fn path_takes(&self, class: KeyClass) -> bool {
         self.path.iter().any(|row| row.filter.takes(class))
     }
@@ -165,7 +179,8 @@ impl Scopes {
         })
     }
 
-    /// The scope a press of `class` is granted to: the innermost on the path whose filter takes it, else the plane's outermost.
+    /// The scope a press of `class` is granted to: the innermost on the path whose filter takes
+    /// it, else the plane's outermost.
     pub(super) fn grant(&self, class: KeyClass) -> Option<WidgetId> {
         self.path
             .iter()
@@ -175,10 +190,9 @@ impl Scopes {
     }
 
     /// Whether a press of `class` reaches a read that speaks for `reader` ([`Self::reader`]): the
-    /// scope it is granted to, or, outside every scope, a press no scope on the path claims. The
-    /// outermost scope takes that press as its fallback grant, but a read outside it is not
-    /// inside it: an app with no scope of its own does not read the Enter its focused button
-    /// takes.
+    /// scope it is granted to, or, outside every scope, a press no scope on the path claims. A
+    /// read outside the outermost scope is not inside it, so an app with no scope of its own does
+    /// not read the Enter its focused button takes.
     pub(super) fn reaches(&self, class: KeyClass, reader: Option<WidgetId>) -> bool {
         match reader {
             Some(_) => self.grant(class) == reader,
@@ -210,7 +224,9 @@ impl Scopes {
     }
 }
 
-/// The scope rows still owning input: `cascade`'s minus everything [`Scopes::close`] withdrew. Every scan goes through here, as the stale cascade lists closed overlays. Takes the withdrawal columns, not `&Scopes`, so [`Scopes::resolve`] can fill [`Scopes::live`].
+/// The scope rows still owning input: `cascade`'s minus everything [`Scopes::close`] withdrew.
+/// Takes the withdrawal columns, not `&Scopes`, so [`Scopes::resolve`] can fill
+/// [`Scopes::live`].
 fn live_scopes<'a>(
     cascade: &'a Cascade,
     closing: &'a [WidgetId],

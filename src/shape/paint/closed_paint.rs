@@ -13,14 +13,13 @@ use crate::shape::paint::capture_params::CaptureParams;
 use crate::shape::paint::image_source::ImageSource;
 use crate::shape::paint::lowered_paint::LoweredPaint;
 
-/// The paint of a closed shape's record, which the shape in [`ShapeRecord::Closed`] holds beside
-/// it, as `Ui::add_shape` takes the two.
+/// The paint of a closed shape's record, held beside its shape in [`ShapeRecord::Closed`].
 ///
 /// [`ShapeRecord::Closed`]: crate::shape::record::ShapeRecord::Closed
 #[derive(Clone, Debug)]
 pub(crate) enum ClosedPaint {
-    /// A box's or a triangle's fill, border, shadow and material. A material that captures makes
-    /// the shape a backdrop over the pixels painted before it.
+    /// A box's or a triangle's fill, border, shadow and material. A capturing material makes the
+    /// shape a backdrop over the pixels painted before it.
     Fill(LoweredPaint),
     /// A registered image or a `GpuView` target, per [`ImageSource`], fit to the shape's rect and
     /// clipped to the shape. `tint` multiplies in linear-RGB premultiplied space.

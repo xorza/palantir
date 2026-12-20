@@ -96,7 +96,8 @@ fn transient_disable_does_not_swallow_the_gesture() {
         "disabled frame writes nothing"
     );
 
-    // Re-enabled, button held: one settle frame (the cascaded disabled flag is stale), then scrubbing resumes.
+    // Re-enabled, button held: one settle frame (the cascaded disabled flag is stale), then
+    // scrubbing resumes.
     deferred_frame(&mut h, id, &mut canonical, SCRUB);
     h.drag_to(Vec2::new(75.0, 20.0));
     let s = deferred_frame(&mut h, id, &mut canonical, SCRUB);
@@ -133,8 +134,8 @@ fn release_while_disabled_drops_the_gesture() {
     assert_eq!(canonical, 10.0);
 }
 
-/// The scrub anchors on the integer the target holds, so the whole `i64` domain survives; an `f64` anchor
-/// would round values past 2^53 and a sub-step drag would store the rounded number.
+/// The scrub anchors on the integer the target holds, so the whole `i64` domain survives; an `f64`
+/// anchor would round values past 2^53 and a sub-step drag would store the rounded number.
 #[test]
 fn an_exact_integer_survives_a_scrub_that_moves_it_nowhere() {
     const EXACT: i64 = 9_007_199_254_740_993;
@@ -169,7 +170,7 @@ fn an_exact_integer_survives_a_scrub_that_moves_it_nowhere() {
 
 #[test]
 fn non_left_drags_do_not_scrub() {
-    // A right-button drag is someone else's gesture: neither write nor commit; the left row is the control.
+    // A right-button drag is someone else's gesture: neither write nor commit.
     let id = WidgetId::from_hash("dv-right-drag");
     for (button, scrubs) in [(PointerButton::Left, true), (PointerButton::Right, false)] {
         let mut h = Harness::mono(UVec2::new(300, 100));
@@ -193,8 +194,8 @@ fn non_left_drags_do_not_scrub() {
     }
 }
 
-/// The widget's sense is folded over the caller's at `show`, so no chain order leaves the chip unable to
-/// scrub; `editable` only decides whether the opening click joins the drag, and `Sense::SCROLL` survives.
+/// The widget's sense is folded over the caller's at `show`, so no chain order leaves the chip
+/// unable to scrub; `editable` only decides whether the opening click joins the drag.
 #[test]
 fn the_widgets_own_sense_survives_every_builder_order() {
     let mut h = Harness::mono(UVec2::new(300, 100));

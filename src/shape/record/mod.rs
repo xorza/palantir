@@ -32,65 +32,63 @@ use std::hash;
 use std::hash::{Hash, Hasher as _};
 use std::mem;
 
-/// One draw as the frame recorded it: a geometry and the paint its family draws, geometry outside,
-/// as a payload and a draw row hold them after it, and as Skia Graphite records a draw as its
-/// geometry and its `PaintParams`
+/// One draw as the frame recorded it: a geometry and the paint its family draws, as Skia Graphite
+/// records a draw as its geometry and its `PaintParams`
 /// ([`Renderer.h`](https://skia.googlesource.com/skia/+/main/src/gpu/graphite/Renderer.h)). The
-/// record keeps the authored pair, and the encoder picks the renderer family from it: an icon of
-/// a rect lowers to the glyph atlas, a box's shadow to the blurred box. Refused: the paint owning
-/// its shape, as Impeller's `Contents::GetGeometry` does, which an image and an effect payload did;
-/// a record per renderer family, which puts the renderer's split in the authoring model.
+/// record keeps the authored pair, and the encoder picks the renderer family from it. Refused: the
+/// paint owning its shape, as Impeller's `Contents::GetGeometry` does; a record per renderer
+/// family, which puts the renderer's split in the authoring model.
 ///
-/// `#[repr(u8)]` pins the discriminant to one byte (`hot_struct_sizes`). Reorder variants freely: hashes use `mem::discriminant` and are only compared within a process run.
+/// `#[repr(u8)]` pins the discriminant to one byte (`hot_struct_sizes`). Variants reorder freely:
+/// hashes use `mem::discriminant` and are only compared within a process run.
 #[repr(u8)]
 #[derive(Clone, Debug)]
 pub(crate) enum ShapeRecord {
-    /// A closed shape, a box or a rounded triangle, and the paint that covers it.
     Closed {
         geometry: ClosedGeometry,
         paint: ClosedPaint,
     },
-    /// A stroke along a path, a cubic, an arc or a polyline, all drawn on the one curve pipeline;
-    /// damage and composition apply the stroke's reach. A cubic and an arc place against their
-    /// owner where they are drawn, and a polyline fits its points there.
+    /// A stroke along a cubic, an arc or a polyline, all on the one curve pipeline. A cubic and an
+    /// arc place against their owner where they are drawn, and a polyline fits its points there.
     Stroke {
         geometry: StrokeGeometry,
         stroke: LoweredStroke,
     },
-    /// Shaped text run, *authoring inputs only*: measured size and the shaped-buffer key are layout
-    /// outputs in `Layout.text_shapes`. `wrap` selects shape-once or reshape under a narrower
-    /// committed width; `align` positions the glyph bbox (`Auto`/`Stretch` collapse to top-left).
+    /// Shaped text run, authoring inputs only: measured size and the shaped-buffer key are layout
+    /// outputs in `Layout.text_shapes`. `align` positions the glyph bbox (`Auto`/`Stretch`
+    /// collapse to top-left).
     ///
     /// `local_origin` `None` paints into the owner's rect deflated by `padding`; `Some(origin)`
-    /// paints at `owner.min + origin` with the shaped measurement as the bbox, so a widget can
-    /// apply offsets that depend on shaped-buffer state.
+    /// paints at `owner.min + origin` with the shaped measurement as the bbox.
     Text {
         local_origin: Option<Vec2>,
-        /// Lowered text storage and its content hash; arena-backed input is normalized into the active record store first, so span and hash can't come from different passes.
+        /// Lowered text storage and its content hash, normalized into the active record store
+        /// first so span and hash can't come from different passes.
         text: RecordedText,
         color: RgbaF16,
-        /// The face and metrics to shape in, as [`TextShape`](crate::TextShape) authors them with the family keyed by the store's shaper; [`TextShapeKey`](crate::text::key::TextShapeKey) is minted from it.
+        /// The face and metrics to shape in, with the family keyed by the store's shaper;
+        /// [`TextShapeKey`](crate::text::key::TextShapeKey) is minted from it.
         ///
-        /// `line_height` is a resolved px leading fed to `Metrics::new` (authoring sets `size * line_height_factor`); carrying px keeps widget conventions out of the shaper and gives different leading distinct buffers.
+        /// `line_height` is a resolved px leading fed to `Metrics::new`; carrying px keeps widget
+        /// conventions out of the shaper and gives different leading distinct buffers.
         font: ShapingFont,
         wrap: TextWrap,
         align: Align,
     },
     /// User-supplied colored triangle mesh. Spans index the `RecordStore`'s `mesh_vertices` and
-    /// `mesh_idxs`; `content_hash` covers vertex+index bytes.
+    /// `mesh_idxs`; `content_hash` covers their bytes.
     Mesh {
         placement: PointPlacement,
         tint: RgbaF16,
         vertices: Span,
         idxs: Span,
-        /// AABB of the vertex positions as authored, the extent `placement` fits; frozen from
-        /// `Mesh::bbox()` so the encoder doesn't re-scan.
+        /// AABB of the vertex positions as authored, the extent `placement` fits.
         bbox: Rect,
         content_hash: ContentHash,
     },
 }
 
-/// Where a [`ShapeRecord::Text`] puts its run in the owner: the record's `local_origin` and `align`.
+/// Where a [`ShapeRecord::Text`] puts its run in the owner.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct TextAnchor {
     pub(crate) local_origin: Option<Vec2>,
@@ -98,9 +96,12 @@ pub(crate) struct TextAnchor {
 }
 
 impl TextAnchor {
-    /// Tight owner-local paint bbox of a run that measured `measured` (`PlaneLayout::text_shapes`), in an owner of `owner_size` padded by `padding`; the encoder uses the same [`Align::place_in`] formula in screen space, so damage and draw rects can't drift.
+    /// Tight owner-local paint bbox of a run that measured `measured`, in an owner of `owner_size`
+    /// padded by `padding`. The encoder uses the same [`Align::place_in`] formula in screen space,
+    /// so damage and draw rects can't drift.
     ///
-    /// **Damage inflation lives in cascade**, not here: the ladder-snap overshoot is `measured × STEP/2` in absolute screen pixels, so it applies after the cascade lifts the rect to screen; locally it would scale by `cascade_scale`.
+    /// Damage inflation lives in cascade: the ladder-snap overshoot is `measured * STEP/2` in
+    /// absolute screen pixels, so it applies after the cascade lifts the rect to screen.
     ///
     /// - `local_origin: Some(origin)`: rect is `origin + measured`.
     /// - `local_origin: None`: placed by [`Align::place_in`] in the owner's padded inner rect.
@@ -122,10 +123,9 @@ impl TextAnchor {
 }
 
 impl ShapeRecord {
-    /// The record of a [`GpuView`](crate::GpuView)'s target `id` at redraw `epoch`, which no
-    /// lowering makes: the view's paint lives in the `Ui`'s `GpuViews` by the owner's `WidgetId`.
-    /// Its placement is neutral: the owner's rect, untinted, a `Fill` fit, which resolves to the
-    /// rect at full UV against the encoder's zero intrinsic size.
+    /// The record of a [`GpuView`](crate::GpuView)'s target `id` at redraw `epoch`; no lowering
+    /// makes it, as the view's paint lives in the `Ui`'s `GpuViews`. Its placement is neutral: the
+    /// owner's rect, untinted, a `Fill` fit.
     pub(crate) const fn gpu_view(id: TextureId, epoch: u64) -> Self {
         Self::Closed {
             geometry: ClosedGeometry::Box(BoxGeometry {
@@ -138,15 +138,15 @@ impl ShapeRecord {
                 placement: ImagePlacement::FILL,
                 min_filter: ImageFilter::Linear,
                 mag_filter: ImageFilter::Linear,
-                // A view's target is allocated to the rect it composites into, so it is
-                // never minified and has no footprint to cover.
+                // The target is allocated to the rect it composites into, so it is never
+                // minified.
                 downsample: ImageDownsample::Single,
             },
         }
     }
 
-    /// What the record reads as a backdrop over the pixels before it: a box's or a triangle's
-    /// material or a backdrop effect's, each where it captures; `None` for every other record.
+    /// What the record reads as a backdrop over the pixels before it; `None` for a record that
+    /// captures nothing.
     pub(crate) const fn backdrop_capture(&self) -> Option<CaptureParams> {
         match self {
             Self::Closed { paint, .. } => paint.backdrop_capture(),
@@ -154,16 +154,16 @@ impl ShapeRecord {
         }
     }
 
-    /// Whether the record reads a backdrop over the pixels before it.
     pub(crate) const fn reads_backdrop(&self) -> bool {
         self.backdrop_capture().is_some()
     }
 
-    /// The record's canonical content hash, filling the parallel `Shapes::hashes` arena at `Shapes::push`; `Tree::compute_rollups` and damage diff read it, and production code never rehashes a record.
+    /// The record's canonical content hash, filled into `Shapes::hashes` at `Shapes::push`;
+    /// production code never rehashes a record.
     ///
     /// The schedule is `discriminant → per-variant fields` at every nesting level. A polyline's
     /// geometry and `Mesh` hand over a `content_hash` their lowering computed, as their payload
-    /// bytes live in the `RecordStore` this never sees.
+    /// bytes live in the `RecordStore`.
     pub(crate) fn content_hash(&self) -> ContentHash {
         let mut h = Hasher::new();
         mem::discriminant(self).hash(&mut h);
@@ -176,8 +176,7 @@ impl ShapeRecord {
                 geometry.hash_into(&mut h);
                 stroke.hash_into(&mut h);
             }
-            // The shaping inputs are layout's as well as paint's, so one method feeds
-            // both hashes.
+            // The shaping inputs are layout's as well as paint's; one method feeds both hashes.
             Self::Text {
                 local_origin,
                 color,
@@ -206,7 +205,9 @@ impl ShapeRecord {
         ContentHash::finish(&h)
     }
 
-    /// Feeds what layout reads from this record into `h`, answering whether there was anything. Only text is read by layout (text, face, wrap, alignment); color and origin are paint, so a recolored label still hits the measure cache.
+    /// Feeds what layout reads from this record into `h`, answering whether there was anything.
+    /// Only text, face, wrap and alignment are read; color and origin are paint, so a recolored
+    /// label still hits the measure cache.
     pub(crate) fn hash_layout_inputs(&self, h: &mut impl hash::Hasher) -> bool {
         let Self::Text {
             text,
@@ -232,8 +233,7 @@ impl ShapeRecord {
     }
 }
 
-/// Fold a closed shape's paint into the shape hash, its discriminant first, as the variants share
-/// none of their fields.
+/// Folds a closed shape's paint into the shape hash, its discriminant first.
 fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
     mem::discriminant(paint).hash(h);
     match paint {
@@ -249,7 +249,7 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
             material.hash(h);
         }
         // `ImageSource`'s discriminant goes in first to keep a texture draw and a view composite
-        // apart; the shared placement fields are hashed once, around the split.
+        // apart.
         ClosedPaint::Image {
             tint,
             source,
@@ -261,8 +261,7 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
             tint.hash(h);
             mem::discriminant(source).hash(h);
             match source {
-                // The registration `id`, the intrinsic `size`, and the write count that moves the
-                // hash when texels change under an unchanged id.
+                // The write count moves the hash when texels change under an unchanged id.
                 ImageSource::Texture {
                     id,
                     size,
@@ -273,27 +272,22 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
                     h.write_u32(*generation);
                 }
                 // `epoch` is the view's damage version: `Ui::gpu_view` bumps it to the frame id on
-                // `repaint(true)` (hash changes, the rect repaints) and holds it on
-                // `repaint(false)` (hash matches, the view culls). The view's paint lives in
-                // `Ui::gpu_views`, which the hash cannot see; a new paint takes a new target `id`,
-                // which it does.
+                // `repaint(true)` and holds it on `repaint(false)`. The view's paint lives in
+                // `Ui::gpu_views`, which the hash cannot see; a new paint takes a new target `id`.
                 ImageSource::GpuView { id, epoch } => {
                     h.write_u64(id.0);
                     h.write_u64(*epoch);
                 }
             }
-            // The placement (including `Tile`'s UV transform, which changes every pan/zoom
-            // placement), both sampling filters and the minification tap mode: two 1-bit filters
-            // in the low bits, the 3-variant `downsample` above.
+            // Two 1-bit filters in the low bits, then the 3-variant `downsample`.
             hash_placement(placement, h);
             h.write_u8(
                 (*min_filter as u8) | ((*mag_filter as u8) << 1) | ((*downsample as u8) << 2),
             );
         }
-        // The handle's `view_box` is baked and constant per `(set, icon)`, so identity plus rect,
-        // fit and tint is all that can change; `IconSetId` carries a generation, so a reused slot
-        // never names two artworks. The raster size is *not* hashed: it follows from the resolved
-        // screen rect and needs a display scale the record lacks.
+        // The handle's `view_box` is constant per `(set, icon)`, and `IconSetId` carries a
+        // generation, so a reused slot never names two artworks. The raster size is not hashed: it
+        // follows from the resolved screen rect and needs a display scale the record lacks.
         ClosedPaint::Icon {
             handle,
             fit,
@@ -305,8 +299,7 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
             h.write_u16(handle.icon.icon.idx());
             h.write_u8((*fit as u8) | (u8::from(*desaturate) << 2));
         }
-        // `content_hash` folds the effect and its parameter words, which live in the
-        // `RecordStore`; the span is frame-local.
+        // `content_hash` folds the effect and its parameter words; the spans are frame-local.
         ClosedPaint::Effect {
             content_hash,
             read: _,
@@ -317,16 +310,13 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
     }
 }
 
-/// Fold a lowered fill into the shape hash via [`LoweredBrush::hash_parts`], which
-/// the chrome hash reads too.
+/// Folds a lowered fill into the shape hash via [`LoweredBrush::hash_parts`], as chrome does.
 fn hash_brush(fill: LoweredBrush, h: &mut Hasher) {
     let BrushHash { tag, payload } = fill.hash_parts();
     h.write_u8(tag);
     h.write_u64(payload);
 }
 
-/// Fold an [`ImagePlacement`] into the shape hash: a tag, then the fit or `Tile`'s UV transform
-/// bits.
 fn hash_placement(placement: &ImagePlacement, h: &mut Hasher) {
     match placement {
         ImagePlacement::Fit(fit) => {
@@ -341,9 +331,10 @@ fn hash_placement(placement: &ImagePlacement, h: &mut Hasher) {
     }
 }
 
-/// **The backstop behind the shape setters' checks**: `Shapes::push` debug-asserts this on each lowered record.
-///
-/// An assertion, not a check: by here a gradient sits behind a `GradientId` and a triangle's `radius` went through its clamp to the inradius, so a clean record proves nothing. Bulk inputs arrive as a `bbox` under the AABB NaN contract.
+/// The backstop behind the shape setters' checks: `Shapes::push` debug-asserts it on each lowered
+/// record. An assertion, not a check: by here a gradient sits behind a `GradientId` and a
+/// triangle's `radius` went through its clamp, so a clean record proves nothing. Bulk inputs
+/// arrive as a `bbox` under the AABB NaN contract.
 impl NanCheck for ShapeRecord {
     fn has_nan(&self) -> bool {
         match self {

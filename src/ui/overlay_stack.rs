@@ -1,28 +1,26 @@
-//! The overlays recording now, innermost last, the close a row in each asked for, and the cancel
-//! a modal that opened asks of the light-dismiss overlays outside it.
+//! The overlays recording now, the close a row in each asked for, and the cancel a modal asks of
+//! the light-dismiss overlays outside it.
 
 use std::mem;
 
 use crate::primitives::identity::widget_id::WidgetId;
 
 /// One entry per overlay body recording now, innermost last: its owner, and whether a row in it
-/// asked to close it. A [`MenuItem`](crate::MenuItem) closes the overlay it sits in through it, so
-/// a row takes no handle.
+/// asked to close it. A [`MenuItem`](crate::MenuItem) closes its overlay through it, so a row
+/// takes no handle.
 ///
 /// A modal that opens cancels every light-dismiss overlay open before it, as Windows sends
 /// `WM_CANCELMODE` to end a menu's mode when a dialog activates, and macOS ends menu tracking
 /// before it shows a modal. A press outside closes such an overlay, but a modal can open with no
-/// press: a close the window manager asks for, a file the system hands over, the app's own code.
-/// Left open, it would sit above the modal's scrim on its own layer, and its barrier would take
-/// the first press meant for the dialog. The overlays the modal opened inside are kept, as closing
-/// one would close the modal with it, and so is every overlay that opened in the pass the modal
-/// did, which was not open before it.
+/// press (a close the window manager asks for, a file the system hands over), and left open the
+/// overlay would sit above the modal's scrim and its barrier would take the dialog's first press.
+/// The overlays the modal opened inside are kept, as is every overlay that opened in its pass.
 ///
 /// The cancel applies at once to the overlays that record after the modal. One that already
 /// recorded in the pass cannot be taken back, so it alone asks for the next pass
-/// ([`Self::needs_pass`]). An app that records its modal first takes no second pass.
+/// ([`Self::needs_pass`]).
 ///
-/// Capacity retained, so no pass allocates after the deepest nesting.
+/// Capacity is retained, so no pass allocates after the deepest nesting.
 #[derive(Debug, Default)]
 pub(crate) struct OverlayStack {
     entered: Vec<Entered>,
@@ -38,11 +36,9 @@ struct Cancel {
     opened: Vec<WidgetId>,
     /// The light-dismiss overlays open before this pass that recorded in it uncancelled.
     recorded: Vec<WidgetId>,
-    /// The overlays a cancel armed this pass keeps: the modal that opened and those it opened
-    /// inside. It applies at once, and to the next pass too when [`OverlayStack::needs_pass`],
-    /// which adds those that opened in this one.
+    /// The overlays a cancel armed this pass keeps: the modal and those it opened inside. It
+    /// applies at once, and to the next pass too when [`OverlayStack::needs_pass`].
     armed: Option<Vec<WidgetId>>,
-    /// The cancel this pass applies, and the overlays it keeps.
     active: Option<Vec<WidgetId>>,
     /// The buffer neither cancel holds, kept for its capacity.
     spare: Vec<WidgetId>,
@@ -82,7 +78,6 @@ impl OverlayStack {
         cancel.recorded.clear();
     }
 
-    /// The body of the overlay `owner` starts recording, opening this pass when `opened`.
     pub(crate) fn enter(&mut self, owner: WidgetId, opened: bool) {
         if opened {
             self.cancel.opened.push(owner);
@@ -93,12 +88,10 @@ impl OverlayStack {
         });
     }
 
-    /// The light-dismiss overlay `owner`, open before this pass, records in it uncancelled.
     pub(crate) fn note_recorded(&mut self, owner: WidgetId) {
         self.cancel.recorded.push(owner);
     }
 
-    /// The innermost overlay body ends; whether a row in it asked to close it.
     pub(crate) fn leave(&mut self) -> bool {
         self.entered
             .pop()
@@ -106,8 +99,7 @@ impl OverlayStack {
             .close
     }
 
-    /// Ask the innermost overlay recording now to close. No-op outside every overlay, as a row
-    /// recorded in the main tree has nothing to close.
+    /// Ask the innermost overlay recording now to close; no-op outside every overlay.
     pub(crate) fn close_innermost(&mut self) {
         if let Some(entered) = self.entered.last_mut() {
             entered.close = true;
@@ -115,7 +107,7 @@ impl OverlayStack {
     }
 
     /// The modal `owner` opened: arm the cancel, keeping `owner` and every overlay recording
-    /// around it now. A second modal opening in the pass keeps its own too.
+    /// around it. A second modal in the pass keeps its own too.
     pub(crate) fn arm_cancel(&mut self, owner: WidgetId) {
         let cancel = &mut *self.cancel;
         let keep = cancel
@@ -125,8 +117,7 @@ impl OverlayStack {
         keep.extend(self.entered.iter().map(|entered| entered.owner));
     }
 
-    /// Whether a cancel armed this pass closes an overlay that already recorded in it, which
-    /// only the next pass can take away.
+    /// Whether a cancel armed this pass closes an overlay that already recorded in it.
     pub(crate) fn needs_pass(&self) -> bool {
         let Cancel {
             recorded, armed, ..
@@ -165,9 +156,8 @@ mod tests {
         assert!(!stack.leave(), "the outer one stays open");
     }
 
-    /// A cancel applies at once to what records after the modal. It keeps the modal and the
-    /// overlays around it. With no overlay it closes already recorded, the next pass cancels
-    /// nothing. An overlay recorded before it asks for the next pass, which closes that overlay,
+    /// A cancel applies at once to what records after the modal, keeping the modal and the
+    /// overlays around it. An overlay recorded before it asks for the next pass, which closes it,
     /// keeps those that opened in the modal's pass, and is the last pass the cancel holds.
     #[test]
     fn a_cancel_applies_at_once_and_reaches_the_next_pass_only_for_a_stale_overlay() {

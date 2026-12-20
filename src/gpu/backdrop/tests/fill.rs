@@ -22,7 +22,6 @@ use glam::UVec2;
 
 const BOX: Rect = Rect::new(8.0, 8.0, 48.0, 32.0);
 
-/// A canvas over the window that paints `paint` over [`BOX`].
 fn boxed<P: Clone>(paint: P) -> impl FnMut(&mut Ui)
 where
     RectShape: PaintedBy<P>,
@@ -38,8 +37,8 @@ where
 }
 
 /// An opaque gradient fill hides the material under it whole, so a material's box shows the
-/// gradient a plain box of it shows, within the dither's step, and in one draw: the material's,
-/// with no quad for the fill above it.
+/// gradient a plain box shows, within the dither's step, in the material's one draw with no quad
+/// for the fill above it.
 #[test]
 fn a_gradient_fill_draws_in_the_material_draw() {
     let gpu = headless_test_gpu();
@@ -67,8 +66,8 @@ fn a_gradient_fill_draws_in_the_material_draw() {
 }
 
 /// A translucent border lies over the material's opaque fill, as CSS's border-box background
-/// lies under it: at the band's middle, half red over green is linear (0.5, 0.5, 0), which encodes
-/// to the byte 188 on each, where a fill inside the border alone would show the clear there.
+/// lies under it: at the band's middle, half red over green is linear (0.5, 0.5, 0), which
+/// encodes to the byte 188 on each, where a fill inside the border alone would show the clear.
 #[test]
 fn a_border_lies_over_the_material() {
     let gpu = headless_test_gpu();

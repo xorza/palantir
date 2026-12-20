@@ -89,9 +89,8 @@ fn item_click_dismisses_and_reports_clicked() {
     assert!(!menu_open(h.ui()), "item click auto-closes the menu");
 }
 
-/// Pressing a `MenuItem`'s shortcut while the menu is open fires the item (`Response::clicked` is
-/// `true`) and closes the menu, as native menus do. A hint shows the same chord on the row and
-/// leaves the press alone: the menu stays open and the row does not click.
+/// Pressing a `MenuItem`'s shortcut while the menu is open fires the item and closes the menu. A
+/// hint shows the same chord and leaves the press alone: the menu stays open, no click.
 #[test]
 fn shortcut_press_fires_item_and_dismisses_unless_only_hinted() {
     for hint in [false, true] {
@@ -107,8 +106,7 @@ fn shortcut_press_fires_item_and_dismisses_unless_only_hinted() {
             "hint {hint}: the chord shows on the row",
         );
 
-        // The primary command modifier + 'C' — `Modifiers::CTRL` is
-        // platform-normalized (Cmd on macOS, Ctrl elsewhere).
+        // `Modifiers::CTRL` is platform-normalized (Cmd on macOS, Ctrl elsewhere).
         h.hold_modifiers(Modifiers::CTRL);
         h.key(Key::Char('C'));
         let row = h.frame_value(|ui| build_copy(ui, hint));
@@ -136,8 +134,8 @@ fn escape_dismisses_menu() {
     assert!(!menu_open(h.ui()), "Esc closes the menu");
 }
 
-/// The menu body hugs its content width (`theme.min_width` floor) instead of spanning the surface;
-/// guards `Fill` cross-axis on inner cells leaking `INF` up through the Hug menu container.
+/// The menu body hugs its content width (`theme.min_width` floor) instead of spanning the
+/// surface; guards `Fill` cross-axis on inner cells leaking `INF` up through the Hug container.
 #[test]
 fn menu_body_width_does_not_span_surface() {
     let mut h = Harness::mono(SURFACE);
@@ -156,25 +154,22 @@ fn menu_body_width_does_not_span_surface() {
         .endpoint(body_id)
         .map(|at| h.ui().cascade().entry(at).rect)
         .expect("menu body recorded");
-    // The rows are narrower than the theme's floor, so the body sits at
-    // it: hugging, not spanning the 400 px surface.
+    // The rows are narrower than the theme's floor, so the body sits at it: hugging, not
+    // spanning the 400 px surface.
     assert_eq!(rect.size.w, h.ui().theme().menu.min_width);
     assert_eq!(rect.size.w, 208.0);
 }
 
-/// The scene, returning whether the Copy row clicked this pass.
 fn build(ui: &mut Ui) -> bool {
     build_copy(ui, false).clicked
 }
 
-/// What the Copy row reported this pass.
 #[derive(Debug)]
 struct CopyRow {
     clicked: bool,
     id: WidgetId,
 }
 
-/// The scene, with Copy's Ctrl+C bound or, under `hint`, only shown.
 fn build_copy(ui: &mut Ui, hint: bool) -> CopyRow {
     let mut copy = CopyRow {
         clicked: false,
@@ -213,14 +208,12 @@ fn menu_open(ui: &Ui) -> bool {
     Menu::is_open(ui, trigger_id())
 }
 
-/// **A menu raised from inside a popup records above it rather than panicking.**
+/// A menu raised from inside a popup records above it rather than panicking: the composition of
+/// every text field in an overlay, right-clicked. A menu sharing [`Layer::Popup`] with its popup
+/// would push a layer onto itself: a debug assertion in debug, and in release a menu recorded
+/// underneath its parent, occluded and un-hittable.
 ///
-/// The composition every text field in an overlay is: a `TextEdit` in a popup, right-clicked. A menu
-/// sharing [`Layer::Popup`] with its popup would push a layer onto itself: a debug assertion in
-/// debug, and in release a menu recorded *underneath* its parent, occluded and un-hittable.
-///
-/// Asserted on the tree the body lands in, not on the absence of a panic: a menu on the popup's own
-/// layer would still be open, and only the layer says which side of its parent it is on.
+/// Asserted on the tree the body lands in: a menu on the popup's own layer would still be open.
 #[test]
 fn a_menu_raised_inside_a_popup_lands_above_it() {
     let mut h = Harness::mono(SURFACE);
@@ -238,7 +231,6 @@ fn a_menu_raised_inside_a_popup_lands_above_it() {
     );
 }
 
-/// A popup holding the trigger a menu is attached to.
 fn nested(ui: &mut Ui) {
     Panel::vstack()
         .id(WidgetId::from_hash("root"))
@@ -260,9 +252,8 @@ fn nested(ui: &mut Ui) {
         });
 }
 
-/// A menu opened while focus shows the ring takes focus on its first row, and Escape gives it back
-/// to the trigger; a disabled trigger closes its menu without running the body, and the menu stays
-/// closed once enabled again.
+/// A menu opened while focus shows the ring takes focus on its first row, and Escape gives it
+/// back to the trigger; a disabled trigger closes its menu without running the body.
 #[test]
 fn a_keyboard_open_focuses_the_first_row_and_a_disabled_trigger_closes() {
     let copy = WidgetId::from_hash("copy");
@@ -326,7 +317,6 @@ fn a_keyboard_open_focuses_the_first_row_and_a_disabled_trigger_closes() {
     );
 }
 
-/// A trigger 120 × 40 at `(20, top)` with a menu below it; whether the menu is open.
 fn below_scene(top: f32) -> impl FnMut(&mut Ui) -> bool {
     move |ui| {
         let mut open = false;
@@ -352,7 +342,7 @@ fn below_scene(top: f32) -> impl FnMut(&mut Ui) -> bool {
 
 /// A menu below its trigger opens on a left click, on the menu layer, flush with the trigger's
 /// left edge and under its foot at y = 40 + 40; under a trigger at the window's foot it flips
-/// above, its foot on the trigger's top at y = 340. A second click closes it, and a right-click
+/// above, its foot on the trigger's top at y = 340. A second click closes it; a right-click
 /// opens nothing.
 #[test]
 fn a_menu_below_toggles_on_a_click_and_hangs_from_its_trigger() {
@@ -384,8 +374,7 @@ fn a_menu_below_toggles_on_a_click_and_hangs_from_its_trigger() {
 }
 
 /// A menu at a point shows while its caller keeps it open: on the menu layer at the point, its
-/// first row focused when the keyboard holds focus, and a clicked row closes it, which the
-/// caller reads to stop showing it.
+/// first row focused when the keyboard holds focus, and a clicked row closes it.
 #[test]
 fn a_menu_at_a_point_shows_while_its_caller_keeps_it_open() {
     let id = WidgetId::from_hash("canvas-menu");

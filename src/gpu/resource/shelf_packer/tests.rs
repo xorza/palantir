@@ -82,11 +82,10 @@ fn a_grow_widens_each_shelf_and_keeps_placements() {
     );
 }
 
-/// Two shelves emptied side by side merge into one, which a rectangle taller than either takes
-/// once no unclaimed row is left, split to its height: the rows past it stay an empty shelf.
-/// Without the merge the 16-row rectangle finds no room; the 24 merged rows are past its slack,
-/// so it takes them by the split. A shelf emptied at the bottom gives its rows back, and a clear
-/// frees every row.
+/// Two shelves emptied side by side merge into one, which a taller rectangle takes once no
+/// unclaimed row is left, split to its height. Without the merge the 16-row rectangle finds no
+/// room; the 24 merged rows are past its slack, so it takes them by the split. A bottom shelf
+/// gives its rows back, and a clear frees every row.
 #[test]
 fn emptied_shelves_merge_and_split_to_a_taller_rectangle() {
     let mut packer = ShelfPacker::new(64);
@@ -163,8 +162,7 @@ fn a_shelf_takes_a_rectangle_within_its_slack() {
 
 /// The lowest shelf that takes a rectangle and has room wins over a taller one above it, and of
 /// two shelves of one height the upper. A 12-row rectangle, which 12- to 16-row shelves take,
-/// goes on the upper 12-row shelf, then on the lower, and once both are full on the 16-row one
-/// above them.
+/// goes on the upper 12-row shelf, then the lower, then, both full, the 16-row one above them.
 #[test]
 fn the_lowest_shelf_with_room_wins_then_the_upper() {
     let mut packer = ShelfPacker::new(64);
@@ -248,10 +246,10 @@ fn a_free_merges_with_its_neighbors_and_the_widest_follows() {
     );
 }
 
-/// The edges of the side: a rectangle as large as the side fills it and nothing else goes; one a
-/// texel past it on either axis never fits; a 1² side holds one texel on a 1-row shelf; a side of
-/// no texels holds nothing. A side at the packer's 16-bit edge opens a shelf for a rectangle as
-/// tall as it, which no four-row rounding can hold, and frees back to empty.
+/// The edges of the side: a rectangle as large as the side fills it; one a texel past it on
+/// either axis never fits; a 1² side holds one texel; a side of no texels holds nothing. A side
+/// at the 16-bit edge opens a shelf as tall as it, which no four-row rounding can hold, and
+/// frees back to empty.
 #[test]
 fn rectangles_at_the_edges_of_the_side() {
     let mut packer = ShelfPacker::new(64);
@@ -282,9 +280,8 @@ fn rectangles_at_the_edges_of_the_side() {
     assert_eq!((rows(&widest), widest.top), (vec![], 0));
 }
 
-/// A grow gives a full shelf a span of the new columns and widens a shelf's last span where it
-/// reaches the old edge, and an empty shelf stays empty at the new edge: it still merges with an
-/// empty neighbor and gives its rows back.
+/// A grow gives a full shelf a span of the new columns, widens a last span that reaches the old
+/// edge, and leaves an empty shelf empty at the new edge, still merging and giving rows back.
 #[test]
 fn an_empty_shelf_stays_empty_across_a_grow() {
     let mut packer = ShelfPacker::new(32);
@@ -338,46 +335,38 @@ fn a_clear_keeps_every_span_list() {
     assert_eq!(packer.allocate(size(100, 4)), Some(U16Vec2::ZERO));
 }
 
-/// How a workload frees what it placed.
 #[derive(Clone, Copy, Debug)]
 enum Eviction {
-    /// The oldest first, as a cache that ages its entries does.
     Oldest,
-    /// One picked at random, as an atlas that evicts what was drawn least lately does.
+    /// As an atlas that evicts what was drawn least lately does, one picked at random.
     Random,
 }
 
-/// A run of placements and frees: the side it starts at and the one it grows to halfway, the
-/// sizes it places, how often a step frees, and in what order.
+/// A run of placements and frees: its side and the side it grows to halfway, the sizes it places,
+/// how often a step frees, and in what order.
 #[derive(Clone, Copy, Debug)]
 struct Workload {
     name: &'static str,
     side: u16,
     grown: Option<u16>,
     sizes: fn(&mut SeededRng) -> U16Vec2,
-    /// Out of 100 steps, how many free a rectangle.
     frees: u32,
     eviction: Eviction,
-    /// Whether some rectangle finds no row left and takes an emptied shelf.
     reuses_empty: bool,
 }
 
-/// Where the reference places a rectangle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Path {
-    /// On a shelf that takes it.
     Shelf,
-    /// On a new shelf.
     New,
-    /// On an emptied shelf, split to it.
     Empty,
 }
 
 /// Every workload's run, step by step against a reference that finds by a full scan where the
 /// packer must place each rectangle, or that it must refuse it, and against the invariants
-/// [`check`] holds. A run then frees what is left, in its own order, and the packer is empty: no
-/// shelf and no claimed row. Each workload places on shelves and on new ones and refuses, and
-/// the ones that run out of rows place on emptied shelves.
+/// [`check`] holds. A run then frees what is left in its own order, and the packer is empty.
+/// Each workload places on shelves and new ones and refuses; those that run out of rows place on
+/// emptied shelves.
 #[test]
 fn every_workload_places_as_the_reference_and_drains_to_empty() {
     const STEPS: usize = 3000;
@@ -595,7 +584,6 @@ fn check(packer: &ShelfPacker, placed: &[(U16Vec2, U16Vec2)]) {
     assert_eq!(y, packer.top);
 }
 
-/// Each shelf's row and height, top to bottom.
 fn rows(packer: &ShelfPacker) -> Vec<(u16, u16)> {
     packer
         .shelves()
@@ -604,7 +592,6 @@ fn rows(packer: &ShelfPacker) -> Vec<(u16, u16)> {
         .collect()
 }
 
-/// Shelf `i`'s free spans, as `(start, end)`.
 fn spans(packer: &ShelfPacker, i: usize) -> Vec<(u16, u16)> {
     packer.shelves[i]
         .free

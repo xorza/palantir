@@ -19,7 +19,6 @@ pub(super) struct Lowering<'a> {
     pub(super) display: &'a Display,
 }
 
-/// A rect in physical px, and the whole pixels it reaches.
 #[derive(Debug)]
 pub(super) struct ScaledRect {
     pub(super) physical: Rect,
@@ -37,8 +36,7 @@ impl ScaledRect {
 
 impl Lowering<'_> {
     /// A logical rect in physical px under the walk transform
-    /// ([`TransformStack::physical_rect`]), with integer bounds, once, for cull and instance
-    /// alike.
+    /// ([`TransformStack::physical_rect`]), with integer bounds, once, for cull and instance alike.
     pub(super) fn scaled_rect(&self, rect: Rect) -> ScaledRect {
         self.scaled_rect_with(rect, self.display.edge_rounding())
     }
@@ -57,9 +55,8 @@ impl Lowering<'_> {
     }
 
     /// `physical` moved so its center is turned by `spin` about the physical pivot, which a
-    /// rotation by `spin.angle` about that center then completes: together a turn of the whole
-    /// rect about the pivot. Its pixels are those the shader shades:
-    /// [`antialias::turned_reach`] of it, as the occlusion pruner reads them.
+    /// rotation by `spin.angle` about that center then completes. Its pixels are those the shader
+    /// shades: [`antialias::turned_reach`] of it, as the occlusion pruner reads them.
     pub(super) fn turned_rect(&self, physical: Rect, spin: Spin) -> ScaledRect {
         let pivot = self.physical_spin(spin).pivot;
         let center = physical.center();

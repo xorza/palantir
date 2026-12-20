@@ -93,7 +93,9 @@ fn vertical_overflow_emits_thumb_shape_after_settle() {
     );
 }
 
-/// Content that stops overflowing retires its bar though the overlay's hash and slot are unchanged (showcase symptom: a scrollbar surviving a page switch). Raw rects expose a stale bar; `thumb_rects` filters collapsed ones.
+/// Content that stops overflowing retires its bar though the overlay's hash and slot are
+/// unchanged (showcase symptom: a scrollbar surviving a page switch). Raw rects expose a stale
+/// bar; `thumb_rects` filters collapsed ones.
 #[test]
 fn content_that_stops_overflowing_retires_its_bar() {
     let build = |tall: bool| {

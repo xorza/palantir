@@ -63,7 +63,6 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
 
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
-/// GPU resources, built in [`CubeRenderer::init`].
 #[derive(Debug)]
 struct CubeGpu {
     pipeline: wgpu::RenderPipeline,
@@ -71,7 +70,6 @@ struct CubeGpu {
     idxs: wgpu::Buffer,
     uniform: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
-    /// Private depth attachment, made for the target's size.
     depth: Option<DepthTarget>,
 }
 
@@ -90,7 +88,6 @@ pub struct CubeRenderer {
 }
 
 impl CubeRenderer {
-    /// Build the GPU resources, from `GpuPaint::init`.
     pub fn init(&mut self, ctx: &GpuInitCtx<'_>) {
         let device = ctx.gpu.device();
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -190,11 +187,10 @@ impl CubeRenderer {
         });
     }
 
-    /// Draw the cube turned by `model`, its projection framing the whole view.
     pub fn paint(&mut self, ctx: &mut GpuFrameCtx<'_>, model: Mat4) {
         let mvp = {
-            // The projection frames the whole view, so the cube holds its shape and size while a
-            // scroll slides part of it out; `crop` then zooms clip space onto the shown part.
+            // Frame the whole view, so the cube keeps its shape while a scroll slides part of it
+            // out; `crop` then zooms clip space onto the shown part.
             let full = ctx.physical_full_size.max(UVec2::ONE).as_vec2();
             let shown = ctx.physical_size.max(UVec2::ONE).as_vec2();
             let center = ctx.physical_offset.as_vec2() + shown * 0.5;

@@ -129,7 +129,7 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
         }
     });
 
-    // `#[inline]` on each method so cross-crate callers (palantir's `tick` into user impls) can inline.
+    // `#[inline]` so cross-crate callers (palantir's `tick` into user impls) can inline.
     let expanded = quote! {
         impl #impl_generics ::palantir::widget::Animatable for #name #ty_generics #where_clause {
             #[inline]
@@ -205,7 +205,6 @@ mod tests {
     use crate::{animatable, lerp};
     use syn::{DeriveInput, parse_quote};
 
-    /// Refused inputs and their messages.
     #[test]
     fn refused_inputs_name_the_reason() {
         let shape = "Animatable can only be derived on structs with named fields";
@@ -272,8 +271,8 @@ mod tests {
         }
     }
 
-    /// `coerce` runs on the blend `lerp` returns and the one `lerp_into` writes, past their exact
-    /// ends, and on the value `from_motion` returns, and in no other method.
+    /// `coerce` runs on the blends `lerp` and `lerp_into` produce past their exact ends, and on
+    /// the value `from_motion` returns, and in no other method.
     #[test]
     fn coerce_wraps_the_blend_and_the_value_back_from_motion() {
         let input: DeriveInput = parse_quote! {
@@ -297,7 +296,6 @@ mod tests {
         );
     }
 
-    /// Every field's error reaches the compile, not the first alone.
     #[test]
     fn each_field_reports_its_own_error() {
         let input: DeriveInput = parse_quote! {

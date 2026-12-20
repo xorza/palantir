@@ -6,7 +6,8 @@ use super::pretty;
 use crate::theme::{FACES_ERROR, Theme};
 use ron::ser;
 
-/// The size a disabled button shapes its label at; the look names only color, so it is `theme.text`'s.
+/// The size a disabled button shapes its label at; the look names only color, so it is
+/// `theme.text`'s.
 fn disabled_size(theme: &Theme) -> f32 {
     theme
         .button
@@ -106,7 +107,8 @@ fn scale_text_reaches_every_font_size() {
         }
     }
 
-    /// The theme as a generic tree. `Value` can't name an enum variant, but both sides flatten alike, so differences still show.
+    /// The theme as a generic tree. `Value` can't name an enum variant, but both sides flatten
+    /// alike, so differences still show.
     fn tree(theme: &Theme) -> Value {
         ron::from_str(&ser::to_string(theme).expect("serialize")).expect("reparse")
     }
@@ -217,7 +219,10 @@ fn theme_deserialization_rejects_invalid_text_metrics() {
 fn scale_text_rejects_invalid_factors_without_partial_mutation() {
     use crate::primitives::math::domain::EPS;
     use crate::theme::{SCALED_TEXT_METRICS_ERROR as RESULT, TEXT_SCALE_ERROR as FACTOR};
-    // A look's override is checked as the face it folds into. The first overflows alone (f32::MAX / 2 × 4 is inf; ambient 14 × 4 = 56 is fine). The second is valid alone and at 1× but at 1/1000 its leading 14 × 0.001 × 0.001 = 0.000014 px is under EPS = 0.0001, while the ambient 0.014 × 1.2 is above.
+    // A look's override is checked as the face it folds into. The first overflows alone
+    // (f32::MAX / 2 × 4 is inf; ambient 14 × 4 = 56 is fine). The second is valid alone and at 1×
+    // but at 1/1000 its leading 14 × 0.001 × 0.001 = 0.000014 px is under EPS = 0.0001, while the
+    // ambient 0.014 × 1.2 is above.
     let big_override = |theme: &mut Theme| {
         theme.button.unselected.normal.text.font_size = Some(f32::MAX / 2.0);
     };
@@ -248,7 +253,8 @@ fn scale_text_rejects_invalid_factors_without_partial_mutation() {
     }
 }
 
-/// A scaled theme is just a theme with bigger fonts: a TOML round-trip reproduces it exactly and a further scale composes off the parsed sizes.
+/// A scaled theme is just a theme with bigger fonts: a TOML round-trip reproduces it exactly and a
+/// further scale composes off the parsed sizes.
 #[test]
 fn scaled_theme_survives_a_serde_roundtrip() {
     let baseline = Theme::stock(ColorScheme::Dark);

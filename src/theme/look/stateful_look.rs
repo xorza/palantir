@@ -1,10 +1,15 @@
-//! The four-state look pack (normal, hovered, active, disabled) every state-styled widget theme is built from.
+//! The four-state look pack (normal, hovered, active, disabled) every state-styled widget theme is
+//! built from.
 
 use crate::primitives::input::interaction::response::Response;
 use crate::theme::look::WidgetLook;
 use crate::theme::look::engagement::Engagement;
 
-/// The four-state look pack of state-styled widget themes. `active` is the widget's *engaged* state (pressed for Button / Toggle / MenuItem, focused for TextEdit), named to [`Self::pick`] as an [`Engagement`] so precedence is uniform. A theme with one look per state holds one, as [`crate::TextEditTheme`] does; one with a look per selection or check state holds one for each, as [`crate::ButtonTheme`] and [`crate::ToggleTheme`] do.
+/// The four-state look pack of state-styled widget themes. `active` is the widget's *engaged*
+/// state (pressed for Button / Toggle / MenuItem, focused for TextEdit), named to [`Self::pick`] as
+/// an [`Engagement`]. A theme with one look per state holds one, as [`crate::TextEditTheme`] does;
+/// one with a look per selection or check state holds one for each, as [`crate::ButtonTheme`] and
+/// [`crate::ToggleTheme`] do.
 #[derive(
     Clone,
     Debug,
@@ -28,7 +33,8 @@ pub struct StatefulLook {
 }
 
 impl StatefulLook {
-    /// Pick precedence: disabled > active > hovered > normal, all read from `response`; `engagement` names the state that counts as active.
+    /// Pick precedence: disabled > active > hovered > normal, all read from `response`;
+    /// `engagement` names the state that counts as active.
     #[inline(always)]
     pub const fn pick(&self, response: &Response, engagement: Engagement) -> &WidgetLook {
         let engaged = match engagement {

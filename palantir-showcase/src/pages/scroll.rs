@@ -12,9 +12,7 @@ use palantir::{
 };
 use std::fmt::{self as std_fmt, Display, Formatter};
 
-/// Items in the vertical list and the horizontal strip, enough to overflow either pane.
 const ITEMS: u32 = 40;
-/// The zoomable grid's side, in buttons.
 const SIDE: u32 = 24;
 
 #[derive(Debug)]
@@ -22,7 +20,6 @@ struct State {
     h: SplitSize,
     v: SplitSize,
     clicked: Option<Cell>,
-    /// The list item "Reveal" brings into view.
     reveal: i64,
 }
 
@@ -37,27 +34,22 @@ impl Default for State {
     }
 }
 
-/// The page's state row.
 fn state_id() -> WidgetId {
     WidgetId::from_hash("showcase::scroll::state")
 }
 
-/// The vertical list's id, which "Reveal" scrolls.
 fn list_id() -> WidgetId {
     WidgetId::from_hash("showcase::scroll::list")
 }
 
-/// The id of the vertical list's item `n`, which "Reveal" brings into view.
 fn item_id(n: u32) -> WidgetId {
     list_id().with(n)
 }
 
-/// The zoomable pane's id, which the zoom readout and Reset view address.
 fn grid_id() -> WidgetId {
     WidgetId::from_hash("showcase::scroll::grid")
 }
 
-/// A button's place in the zoomable grid.
 #[derive(Clone, Copy, Debug)]
 struct Cell {
     row: u32,
@@ -165,8 +157,7 @@ fn pane(ui: &mut Ui, k: Kit, label: &'static str, body: impl FnOnce(&mut Ui)) {
         });
 }
 
-/// One numbered item of the list or the strip, on the raised surface; the hairline keeps it apart
-/// from a light ground, which the raised white matches.
+/// One numbered item of the list or the strip; the hairline keeps it apart from a light ground.
 #[derive(Debug)]
 struct Item {
     id: WidgetId,
@@ -193,15 +184,14 @@ impl Item {
     }
 }
 
-/// A grid of stock buttons, wider and taller than the pane, so it pans on both axes and a zoom
-/// shows the hit test following the scale.
+/// A grid of stock buttons, wider and taller than the pane, so it pans on both axes.
 fn grid(ui: &mut Ui, clicked: &mut Option<Cell>) {
     Panel::vstack().gap(M.space.xs).show(ui, |ui| {
         for row in 0..SIDE {
             Panel::hstack().id_salt(row).gap(M.space.xs).show(ui, |ui| {
                 for col in 0..SIDE {
-                    // Formatted into the record arena, not a `String`: this runs for every button
-                    // every frame.
+                    // Formatted into the record arena, not a `String`, as this runs for every
+                    // button every frame.
                     let label = fmt!(ui, "{row},{col}");
                     if Button::new()
                         .id_salt(col)
@@ -251,7 +241,6 @@ mod tests {
     }
 }
 
-/// A split size as the readout writes it: a ratio to two places, a fixed pane in pixels.
 #[derive(Clone, Copy, Debug)]
 struct Shown(SplitSize);
 

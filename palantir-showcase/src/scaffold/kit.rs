@@ -92,10 +92,10 @@ impl Swatches {
     const HUES: [f32; 5] = [0.62, 0.18, 0.34, 0.87, 0.09];
 
     /// Each hue at the scheme's saturation, its value solved by bisection to the scheme's
-    /// luminance: one luminance gives every swatch one contrast against the ground and under
-    /// [`SWATCH_INK`](crate::scaffold::SWATCH_INK), as WCAG measures contrast in luminance, and
-    /// Okhsv keeps the hue and the gamut as the value moves. Refused: one Oklab lightness, which leaves the contrast per hue;
-    /// hand-picked hex, which a palette change leaves behind.
+    /// luminance, so every swatch has one contrast against the ground and under
+    /// [`SWATCH_INK`](crate::scaffold::SWATCH_INK), as WCAG measures it. Refused: one Oklab
+    /// lightness, which leaves the contrast per hue; hand-picked hex, which a palette change
+    /// leaves behind.
     pub(crate) fn solve(scheme: ColorScheme) -> Self {
         let target = Target::of(scheme);
         let [teal, orange, lime, violet, red] = Self::HUES.map(|hue| target.color(hue));

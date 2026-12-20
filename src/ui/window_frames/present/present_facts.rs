@@ -29,15 +29,15 @@ pub(crate) fn density_share(rows_per_mpx: f32, half_rows_per_mpx: f32) -> f32 {
 /// whole frame direct: `d / (d + 400)` of the density `d`, the rows that draw on the surface per
 /// million physical pixels, and 300 for all of the surface under backdrop footprints.
 ///
-/// A partial frame pays a copy of the whole surface, and saves the rows and the pixels outside its
+/// A partial frame pays a copy of the whole surface, and saves the rows and pixels outside its
 /// damage and the captures of the backdrops it leaves, so a denser scene makes more damage worth a
-/// partial frame, and an empty one makes none. Both sides scale with the surface, which leaves the
-/// density. The numbers are in `.notes/PERF.md`.
+/// partial frame. Both sides scale with the surface, which leaves the density. The numbers are in
+/// `.notes/PERF.md`.
 ///
-/// Refused: one share, 0.4 when this was written, whose best value ran from 0.1 on a plain screen
-/// to 0.7 on a dense one; the bounds as the measure, on a tiler too, whose partial frame moves them;
-/// a lower share on a stale backbuffer, and a first whole frame through the backbuffer, which helped
-/// one GPU and cost another.
+/// Refused: one share, whose best value ran from 0.1 on a plain screen to 0.7 on a dense one; the
+/// bounds as the measure, on a tiler too, whose partial frame moves them; a lower share on a stale
+/// backbuffer, and a first whole frame through the backbuffer, which helped one GPU and cost
+/// another.
 pub(super) fn promote_share(row_count: usize, backdrop_share: f32, physical: UVec2) -> f32 {
     density_share(
         rows_per_mpx(row_count, physical) + PROMOTE_BACKDROP_ROWS_PER_MPX * backdrop_share,
@@ -71,7 +71,6 @@ impl PaintPath {
 /// The whole path a refused partial frame takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Escalation {
-    /// The path of a whole frame under the strategy.
     ByStrategy,
     /// Through the backbuffer: a target that cannot keep its pixels paints there, and a whole frame
     /// leaves the backbuffer ready for the partial frames after it.
@@ -91,7 +90,6 @@ pub(super) struct PresentFacts {
 }
 
 impl PresentFacts {
-    /// How a frame of `plan` first means to reach its target.
     pub(super) fn path(self, plan: RenderPlan) -> PaintPath {
         if self.capturing {
             return PaintPath::through_backbuffer(plan.to_full());

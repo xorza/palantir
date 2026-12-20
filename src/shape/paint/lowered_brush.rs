@@ -5,12 +5,12 @@ use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::shape::record_store::recorded_gradients::GradientId;
 
-/// No `Hash` derive: a `Gradient`'s [`GradientId`] is a per-frame index, so a derived hash would change every
-/// frame; [`Self::hash_parts`] folds a fill into a key.
+/// No `Hash` derive: a `Gradient`'s [`GradientId`] is a per-frame index, so a derived hash would
+/// change every frame; [`Self::hash_parts`] folds a fill into a key.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum LoweredBrush {
     Solid(RgbaF16),
-    /// An interned gradient: `id` is where the content is this frame, `hash` what it is (computed at lowering).
+    /// An interned gradient: `id` is where the content is this frame, `hash` what it is.
     Gradient {
         id: GradientId,
         hash: ContentHash,
@@ -25,7 +25,7 @@ pub(crate) struct BrushHash {
 }
 
 impl LoweredBrush {
-    /// Hash identity: a `Gradient` contributes its content hash, never its frame-local id.
+    /// A `Gradient` contributes its content hash, never its frame-local id.
     #[inline]
     pub(crate) const fn hash_parts(self) -> BrushHash {
         match self {

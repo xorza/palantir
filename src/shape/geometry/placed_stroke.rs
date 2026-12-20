@@ -7,11 +7,10 @@ use crate::shape::geometry::box_geometry::{BoxOutline, PlacedBox};
 use crate::shape::geometry::curve_basis::CurveBasis;
 use glam::Vec2;
 
-/// What a native stroke draws in its owner, owner-local: one placement the cascade bounds and the
-/// encoder draws, so damage and paint agree.
+/// What a native stroke draws in its owner, owner-local; the cascade bounds and the encoder draws
+/// the one placement, so damage and paint agree.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum PlacedStroke {
-    /// The stroke, traced on the curve pipeline.
     Curve(CurveBasis),
     /// The cap of a stroke of no length: a disc under a round cap, a square under a square one,
     /// the stroke width across, as SVG paints a zero-length subpath.

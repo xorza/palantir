@@ -9,9 +9,9 @@ use std::env;
 /// The backends a case may run on: the CPU always, the GPU when the host has an adapter, and the
 /// devices the GPU cases run on.
 ///
-/// The run owns the devices (`bench::run`), so they drop when it ends, before the process
-/// exits: a device a `static` held was never dropped (RFC 1440) and met `exit()` alive, where the
-/// driver's teardown raced its own shader-compiler thread.
+/// The run owns the devices (`bench::run`), so they drop before the process exits: a device a
+/// `static` held was never dropped (RFC 1440) and met `exit()` alive, where the driver's teardown
+/// raced its own shader-compiler thread.
 #[derive(Debug)]
 pub struct Backends {
     /// The adapter the GPU cases open their device on; `None` on a host with none.
@@ -35,11 +35,10 @@ impl Backends {
 
     /// The backends of this host, from the adapter the GPU cases would open: no device is opened,
     /// so a run that filters to CPU cases opens none. Each kind of GPU case the host cannot run is
-    /// said once on stderr, as those cases are then missing from the run.
+    /// said once on stderr.
     ///
-    /// With [`NO_GPU`](Self::NO_GPU) set, nothing is probed and no GPU case registers. A probe
-    /// creates a wgpu instance, which loads the GPU driver into the process; a profile of CPU cases
-    /// that sets it holds none of the driver's work.
+    /// With [`NO_GPU`](Self::NO_GPU) set, nothing is probed and no GPU case registers, as a probe
+    /// loads the GPU driver into the process.
     #[expect(
         clippy::print_stderr,
         reason = "the notice is what keeps missing GPU cases from reading as a full run"
@@ -82,9 +81,8 @@ impl Backends {
     ///
     /// # Panics
     ///
-    /// Panics when called between the cases of `bench::run`: a group's body runs in
-    /// every run, so a device it opens opens in a filtered run too, against the rule that a case
-    /// builds its inputs in its own closure.
+    /// Panics when called between the cases of `bench::run`: a group's body runs in every run, so
+    /// a device it opens opens in a filtered run too.
     #[track_caller]
     pub fn device(&self, timing: Timing) -> &BenchGpu {
         assert!(
@@ -136,7 +134,6 @@ impl Backends {
 }
 
 impl Backend {
-    /// The backend's part of a case's id.
     pub(crate) const fn id(self) -> &'static str {
         match self {
             Self::Cpu => "cpu",

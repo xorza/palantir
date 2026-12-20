@@ -30,7 +30,9 @@ const fn track(height: f32, inset: f32, aspect: f32) -> SwitchTrack {
     }
 }
 
-/// 20 px default, 1 px track border: `track_w = 35`, `knob = 14`. The border insets the content box by 1 px, so `off_x = 2`, `on_x = 17`, `knob_y = 2`; re-adding it puts the knob `inset` (3 px) from every edge.
+/// 20 px default, 1 px track border: `track_w = 35`, `knob = 14`. The border insets the content box
+/// by 1 px, so `off_x = 2`, `on_x = 17`, `knob_y = 2`; re-adding it puts the knob `inset` (3 px)
+/// from every edge.
 #[test]
 fn knob_geometry_default_dimensions() {
     let (track_h, inset, border) = (20.0_f32, 3.0_f32, 1.0_f32);
@@ -54,7 +56,8 @@ fn knob_geometry_default_dimensions() {
     }
 }
 
-/// No track border: content box equals the rect, so `off_x = inset`, `on_x = track_w - knob - inset`. Against the default case this shows `border` moves the coordinates (off_x 3 → 2).
+/// No track border: content box equals the rect, so `off_x = inset`, `on_x = track_w - knob -
+/// inset`. Against the default case this shows `border` moves the coordinates (off_x 3 → 2).
 #[test]
 fn knob_geometry_without_a_border_is_rect_relative() {
     let g = track(20.0, 3.0, ASPECT).knob(0.0);
@@ -63,7 +66,8 @@ fn knob_geometry_without_a_border_is_rect_relative() {
     assert_eq!(g.knob_y, 3.0);
 }
 
-/// A wider aspect stretches the track and moves the on knob right; the knob (a function of height) is unchanged. 20 px at 3:1 is 60 px, so `60 - 14 - 3 = 43` vs `35 - 14 - 3 = 18`.
+/// A wider aspect stretches the track and moves the on knob right; the knob (a function of height)
+/// is unchanged. 20 px at 3:1 is 60 px, so `60 - 14 - 3 = 43` vs `35 - 14 - 3 = 18`.
 #[test]
 fn track_aspect_stretches_the_track_not_the_knob() {
     let wide = track(20.0, 3.0, 3.0).knob(0.0);
@@ -82,7 +86,8 @@ fn knob_floors_at_two() {
     assert_eq!(g.knob, 2.0);
 }
 
-/// The off knob is centered despite the border inset: `inset` (3 px) from every edge, offset (3, 3), 18 px of travel; clicked on, it rests 3 px from the right end.
+/// The off knob is centered despite the border inset: `inset` (3 px) from every edge, offset (3,
+/// 3), 18 px of travel; clicked on, it rests 3 px from the right end.
 #[test]
 fn knob_rests_inset_from_the_end_it_sits_against() {
     let mut h = Harness::builder(UVec2::new(400, 400))

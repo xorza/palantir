@@ -38,7 +38,6 @@ mod tests {
 
     use crate::made_image::MadeImage;
 
-    /// A red and a blue texel, side by side.
     fn two_texels() -> Image {
         Image::from_srgba8(
             UVec2::new(2, 1),

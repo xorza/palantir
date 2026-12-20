@@ -34,14 +34,12 @@ const fn alpha(page: u8) -> u8 {
 }
 
 /// Mask and color lists of 16² pages, one 16² item a page, so four items open pages 0 to 3; page
-/// `k` of each holds an alpha of `40 (k + 1)` in every texel. For each set of slots `s` the
-/// pipeline built for mask and color slots `s` draws a white quad over every page of `s` of each
-/// kind, a 16² cell apiece, onto a cleared target: a mask quad's alpha is its coverage, a color
-/// quad's its texel's alpha, so each cell's alpha byte reads `40 (k + 1)` back exactly, from 40 to
-/// 160, and a quad that read another page would read another multiple. The sets: slot 0, 1 and 3
-/// alone, where one page sits past slot 0 as a shrink leaves it, 0 and 2, and all four. A census
-/// that turns no raster builds the flat pipeline alone; one that turns one builds the spun twin
-/// too, which compiles for every set.
+/// `k` of each holds an alpha of `40 (k + 1)` in every texel. For each set of slots `s`, the
+/// pipeline built for `s` draws a white quad over every page of `s` of each kind onto a cleared
+/// target: a mask quad's alpha is its coverage, a color quad's its texel's alpha, so each 16² cell
+/// reads `40 (k + 1)` back exactly, and a quad that read another page would read another multiple.
+/// The sets: slot 0, 1 and 3 alone, where one page sits past slot 0 as a shrink leaves it, 0 and
+/// 2, and all four. A census that turns a raster builds the spun twin too.
 #[test]
 fn a_quad_reads_its_page_under_every_set_of_slots() {
     let gpu = headless_test_gpu();

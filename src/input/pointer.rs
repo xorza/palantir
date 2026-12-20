@@ -14,23 +14,19 @@ use glam::Vec2;
 pub(super) struct Pointer {
     pub(super) pos: Option<Vec2>,
     pub(super) under_pointer: Option<WidgetId>,
-    /// Topmost scroll-sensing widgets under the pointer.
     pub(super) scroll_targets: ScrollTargets,
     /// Topmost `Sense::PINCH` widget under the pointer; separate from scroll so a widget can pan
     /// without pinch-zooming.
     pub(super) pinch_target: Option<WidgetId>,
-    /// This frame's scroll and zoom, by the widget it reached.
     pub(super) target_deltas: Vec<TargetScrollDelta>,
-    /// Per-button press capture, indexed by [`PointerButton::idx`].
     pub(super) captures: [Capture; PointerButton::COUNT],
-    /// This frame's pointer events for the watchers that asked.
     pub(super) events: Vec<PointerEvent>,
 }
 
 impl Pointer {
     /// Move to `p`, carrying every held press's travel; a press whose travel crosses
-    /// [`DRAG_THRESHOLD`](crate::input::capture::DRAG_THRESHOLD) latches a drag, a right-drag's latch suppressing its click too, and
-    /// ends its multi-click run. Returns whether one latched.
+    /// [`DRAG_THRESHOLD`](crate::input::capture::DRAG_THRESHOLD) latches a drag, a right-drag's
+    /// latch suppressing its click too, and ends its multi-click run. Returns whether one latched.
     pub(super) fn move_to(&mut self, p: Vec2) -> bool {
         self.pos = Some(p);
         let mut latched = false;
@@ -65,7 +61,6 @@ impl Pointer {
         self.captures.iter().any(Capture::is_pressed)
     }
 
-    /// The scroll and zoom `target` took this frame.
     pub(super) fn delta(&self, target: WidgetId) -> Option<&ScrollDelta> {
         self.target_deltas
             .iter()
@@ -73,7 +68,6 @@ impl Pointer {
             .map(|deltas| &deltas.delta)
     }
 
-    /// The scroll and zoom `target` takes this frame, opened empty on its first.
     pub(super) fn delta_mut(&mut self, target: WidgetId) -> &mut ScrollDelta {
         if let Some(idx) = self
             .target_deltas
@@ -86,8 +80,7 @@ impl Pointer {
         &mut self.target_deltas.last_mut().unwrap().delta
     }
 
-    /// Re-resolve `hovered` / `scroll_targets` / `pinch_target` from `pos`; the single owner of
-    /// that assignment.
+    /// Re-resolve `hovered`, `scroll_targets` and `pinch_target` from `pos`; their one owner.
     pub(super) fn retarget(&mut self, cascade: &Cascade) {
         if let Some(p) = self.pos {
             let hits = cascade.hit_test_targets(p);
@@ -101,8 +94,7 @@ impl Pointer {
         }
     }
 
-    /// Forget this frame's edges: each capture's release and fresh press, a drag that started,
-    /// the deltas and the events.
+    /// Forget this frame's edges.
     pub(super) fn end_frame(&mut self) {
         for cap in &mut self.captures {
             cap.end_frame();

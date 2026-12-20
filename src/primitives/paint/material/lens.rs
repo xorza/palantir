@@ -9,8 +9,8 @@ use crate::primitives::math::domain;
 ///
 /// Plain data: `bezel` and `thickness` are [lengths](crate::widget::domain::is_length),
 /// `refractive_index` a [refractive index](crate::widget::domain::is_refractive_index), and
-/// `dispersion` and `highlight` [fractions](crate::widget::domain::is_fraction), each coerced into its
-/// kind where the material's reach reads it, as the glass reads its parameters as they come.
+/// `dispersion` and `highlight` [fractions](crate::widget::domain::is_fraction), each coerced into
+/// its kind where the material's reach reads it.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 #[must_use]
@@ -23,9 +23,8 @@ pub struct Lens {
     pub refractive_index: f32,
     /// The index's step from red to blue, `n_F − n_C` between Fraunhofer's C (656.3 nm) and F
     /// (486.1 nm) lines, as a glass catalog gives it; `refractive_index` is the index at the D
-    /// line (589.3 nm). It spreads the spectrum across the bezel, fringing what the glass bends
-    /// with color. Window glass (N-BK7) has 0.008, dense flint (N-SF11) 0.031; a UI's glass
-    /// takes more, so the fringe shows.
+    /// line (589.3 nm). It fringes what the glass bends with color. Window glass (N-BK7) has
+    /// 0.008, dense flint (N-SF11) 0.031; a UI's glass takes more, so the fringe shows.
     pub dispersion: f32,
     /// The strength of the lamp's glint off the bezel.
     pub highlight: f32,
@@ -51,7 +50,7 @@ impl Lens {
         highlight: 0.6,
     };
 
-    /// Coerce the bezel and thickness to lengths, the index to at least 1 and the dispersion and
+    /// Coerces the bezel and thickness to lengths, the index to at least 1, the dispersion and
     /// highlight into `0..=1`.
     pub(crate) const fn coerce(&mut self) {
         self.bezel = domain::raised_to(self.bezel, 0.0);

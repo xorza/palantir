@@ -84,7 +84,6 @@ fn theme_spacing_reaches_every_toggle_row_and_explicit_wins() {
     }
 }
 
-/// One `kind` 120 px tall under `id`; `explicit` sets every spacing the theme supplies.
 fn record_spaced(ui: &mut Ui, kind: Toggle, id: WidgetId, value: &mut bool, explicit: bool) {
     fn spaced<C: Configure>(row: C, explicit: bool) -> C {
         let row = row.size((Sizing::HUG, Sizing::fixed(120.0)));
@@ -116,7 +115,6 @@ fn record_spaced(ui: &mut Ui, kind: Toggle, id: WidgetId, value: &mut bool, expl
     }
 }
 
-/// The row of `kind` recorded under `id`: a radio's is its group's one option.
 fn row_id(kind: Toggle, id: WidgetId) -> WidgetId {
     match kind {
         Toggle::Radio => radio_group::option_id(id, 0),
@@ -131,7 +129,6 @@ enum Toggle {
     Switch,
 }
 
-/// Record one `kind` bound to `value` at the origin; report `(clicked, changed)`.
 fn record_toggle(ui: &mut Ui, kind: Toggle, value: &mut bool, disabled: bool) -> [bool; 2] {
     let id = WidgetId::from_hash("toggle");
     let before = *value;
@@ -167,7 +164,8 @@ fn record_toggle(ui: &mut Ui, kind: Toggle, value: &mut bool, disabled: bool) ->
     [clicked, changed]
 }
 
-/// Two clicks per toggle, enabled and disabled. Checkbox and switch flip every click; radio latches, so its second click is `clicked()` without `changed`. A disabled toggle moves nothing.
+/// Two clicks per toggle, enabled and disabled. Checkbox and switch flip every click; radio
+/// latches, so its second click is `clicked()` without `changed`. A disabled toggle moves nothing.
 #[test]
 fn toggles_answer_clicks_and_ignore_them_disabled() {
     let at = Vec2::new(8.0, 8.0);
@@ -226,7 +224,6 @@ fn space_activates_a_focused_toggle() {
         ] {
             let mut h = Harness::mono(UVec2::new(300, 100));
             let mut value = false;
-            // The toggle inside an app's scope, which reads the key after it.
             let mut record = |ui: &mut Ui| {
                 Panel::vstack()
                     .id(WidgetId::from_hash("app"))

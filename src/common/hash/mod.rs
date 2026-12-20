@@ -1,8 +1,7 @@
-//! Shared hashing primitive: `FxHasher` wrapped to add a whole-slice
-//! [`Hasher::pod_slice`] write beside the `Hasher` trait; `clippy.toml` refuses `FxHasher`
-//! everywhere else.
-//! FxHasher beat foldhash and ahash in the per-frame micro-shootout (~2.4-3.3x
-//! on the node+shape mix) because our writes are many and small.
+//! Shared hashing primitive: `FxHasher` wrapped to add a whole-slice [`Hasher::pod_slice`] write
+//! beside the `Hasher` trait; `clippy.toml` refuses `FxHasher` everywhere else. FxHasher beat
+//! foldhash and ahash in the per-frame micro-shootout (~2.4-3.3x on the node+shape mix) because
+//! our writes are many and small.
 //!
 //! Text is the exception, as text comes from outside the program and FxHash's fixed seed lets
 //! its author pick a collision: [`str()`] is foldhash under a seed drawn once per process.
@@ -28,7 +27,6 @@ pub(crate) fn str(s: &str) -> ContentHash {
     )
 }
 
-/// `FxHasher` plus an inherent [`Self::pod_slice`]; implements `Hasher`.
 #[derive(Clone)]
 pub(crate) struct Hasher(FxHasher);
 
@@ -45,14 +43,13 @@ impl Hasher {
         Self(FxHasher::default())
     }
 
-    /// Hashes a slice of pod values as one contiguous byte run (`NoUninit`
-    /// proves no padding). For a column written long before, not a value just
-    /// built, whose field-by-field stores the CPU cannot forward.
+    /// Hashes a slice of pod values as one contiguous byte run (`NoUninit` proves no padding). For
+    /// a column written long before, not a value just built, whose field-by-field stores the CPU
+    /// cannot forward.
     ///
-    /// Does **not** write the length: fold it in for variable-length columns.
-    /// **Not hash-equal to one `write` per element**, so fine for a hash compared
-    /// only against itself, wrong for anything persisted. Pinned by
-    /// `pod_slice_matches_write_of_bytes_and_chunks_by_word`.
+    /// Does **not** write the length: fold it in for variable-length columns. **Not hash-equal to
+    /// one `write` per element**, so fine for a hash compared only against itself, wrong for
+    /// anything persisted. Pinned by `pod_slice_matches_write_of_bytes_and_chunks_by_word`.
     #[inline]
     pub(crate) fn pod_slice<T: bytemuck::NoUninit>(&mut self, v: &[T]) {
         self.0.write(bytemuck::cast_slice(v));

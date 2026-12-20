@@ -18,7 +18,7 @@ pub(super) struct GradientResolver {
 }
 
 impl GradientResolver {
-    /// Opens the frame's pass over `gradients`, registering them in `rows`, forgetting last
+    /// Opens the frame's pass over `gradients`, registering them in `rows` and forgetting last
     /// frame's rows (another window may have evicted them).
     pub(super) fn begin<'a>(
         &'a mut self,
@@ -81,7 +81,6 @@ pub(crate) mod internals {
     }
 
     impl GradientPass<'_> {
-        /// Whether this pass has resolved `id` yet.
         pub(crate) fn is_resolved(&self, id: GradientId) -> bool {
             self.resolved[id.0 as usize].is_some()
         }

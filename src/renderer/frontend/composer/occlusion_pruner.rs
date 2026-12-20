@@ -1,5 +1,5 @@
-//! CPU occlusion pruning: drop quads in a group fully covered by a later
-//! opaque quad in the same group.
+//! CPU occlusion pruning: drop quads in a group fully covered by a later opaque quad in the same
+//! group.
 
 use crate::common::counters::TestOnly;
 use crate::primitives::geometry::rect::Rect;
@@ -15,23 +15,22 @@ struct Occluder {
     cover: Rect,
 }
 
-/// Per-group scratch: the solid-opaque occluders of the in-flight group, used
-/// to drop earlier quads they fully cover.
+/// Per-group scratch: the solid-opaque occluders of the in-flight group, used to drop earlier
+/// quads they fully cover.
 ///
-/// Each occluder carries a **cover rect**: the largest axis-aligned rect with
-/// guaranteed full opaque coverage. Only pixel-aligned fast-path quads use
-/// their full rect; others are inset for corners, translucent strokes and AA.
+/// Each occluder carries a **cover rect**: the largest axis-aligned rect with guaranteed full
+/// opaque coverage. Only pixel-aligned fast-path quads use their full rect; others are inset for
+/// corners, translucent strokes and AA.
 ///
 /// # Cost
 ///
-/// Up to [`LINEAR_OCCLUDERS`] occluders are scanned linearly. Beyond that a
-/// [`TileIndex`] is used: a cover containing a quad contains its top-left
-/// corner, so a query tests only that tile's covers and the index's large
-/// lane, skipping those drawn beneath the quad.
+/// Up to [`LINEAR_OCCLUDERS`] occluders are scanned linearly. Beyond that a [`TileIndex`] is used:
+/// a cover containing a quad contains its top-left corner, so a query tests only that tile's
+/// covers and the index's large lane, skipping those drawn beneath the quad.
 ///
-/// Covers are clamped to the viewport's tiles; the clamp is monotonic, so a
-/// clamped corner still lands in range. An index miss only keeps a quad the GPU
-/// overdraws, so the index may be conservative, never wrong.
+/// Covers are clamped to the viewport's tiles; the clamp is monotonic, so a clamped corner still
+/// lands in range. An index miss only keeps a quad the GPU overdraws, so the index may be
+/// conservative, never wrong.
 #[derive(Debug, Default)]
 pub(super) struct OcclusionPruner {
     opaque_in_group: Vec<Occluder>,
@@ -59,8 +58,8 @@ impl OcclusionPruner {
         self.opaque_in_group.push(Occluder { idx, cover });
     }
 
-    /// Drop quads in the in-flight group (`out.quads[quads_cursor..]`) fully
-    /// covered by a later opaque quad, compacting in place and keeping survivor order.
+    /// Drops quads in the in-flight group (`out.quads[quads_cursor..]`) fully covered by a later
+    /// opaque quad, compacting in place and keeping survivor order.
     pub(super) fn prune(&mut self, out: &mut RenderBuffer, quads_cursor: u32) {
         let start = quads_cursor as usize;
         if out.quads.len() - start < 2 || self.opaque_in_group.is_empty() {
@@ -135,9 +134,8 @@ impl OcclusionPruner {
         self.opaque_in_group[at].cover.contains_rect(rect)
     }
 
-    /// The tiles a quad `rect` contains can start in. A quad has area, so its
-    /// corner lies strictly before the cover's far edges: a cover edge on a tile
-    /// boundary stays out of the next tile.
+    /// The tiles a quad `rect` contains can start in. A quad has area, so its corner lies strictly
+    /// before the cover's far edges: a cover edge on a tile boundary stays out of the next tile.
     fn span_of(&self, rect: Rect) -> TileSpan {
         let last = ((rect.max() / TILE).ceil() - Vec2::ONE)
             .clamp(Vec2::ZERO, self.tiles.last_tile().as_vec2());
@@ -166,7 +164,6 @@ pub(crate) mod internals {
     use crate::renderer::frontend::composer::occlusion_pruner::OcclusionPruner;
 
     impl OcclusionPruner {
-        /// `contains_rect` tests the prune ran this frame.
         pub(crate) fn contains_tests(&self) -> u32 {
             self.contains_tests.count()
         }

@@ -106,7 +106,8 @@ fn unconfigured_and_explicit_default_values_remain_distinct() {
     assert_eq!(cols.bounds, BoundsExtras::DEFAULT);
 }
 
-/// `set_mode` refines a node, never re-kinds it: a pending grid or bar overlay takes only its own definition, a resolved mode only a fresh payload of its own kind.
+/// `set_mode` refines a node, never re-kinds it: a pending grid or bar overlay takes only its own
+/// definition, a resolved mode only a fresh payload of its own kind.
 #[test]
 fn set_mode_refines_a_node_and_never_rekinds_it() {
     let mut grid = Node::new(NodeMode::PendingGrid);
@@ -136,15 +137,12 @@ fn set_mode_refines_a_node_and_never_rekinds_it() {
         refined.mode,
         NodeMode::Resolved(LayoutMode::Scroll(ScrollAxes::BOTH))
     );
-    // A pending grid takes only a grid definition.
     panic_probe::assert_panics_with("ZStack installed on a PendingGrid node", || {
         Node::new(NodeMode::PendingGrid).set_mode(LayoutMode::ZStack);
     });
-    // A pending bar overlay takes only a bar definition.
     panic_probe::assert_panics_with("installed on a PendingScrollbars node", || {
         Node::new(NodeMode::PendingScrollbars).set_mode(LayoutMode::Grid(grid_id));
     });
-    // A resolved mode is not re-kinded.
     panic_probe::assert_panics_with("installed on a Resolved(Stack(Y)) node", || {
         Node::new(NodeMode::Resolved(LayoutMode::Stack(Axis::Y)))
             .set_mode(LayoutMode::Grid(grid_id));
@@ -157,8 +155,8 @@ fn set_mode_refines_a_node_and_never_rekinds_it() {
     });
 }
 
-/// `LayoutCore::from_node` packs the node's mode, alignment and visibility; the packing itself is
-/// tested beside `PackedLayoutMeta`.
+/// `LayoutCore::from_node` packs the node's mode, alignment and visibility; the packing is tested
+/// beside `PackedLayoutMeta`.
 #[test]
 fn layout_core_carries_mode_align_visibility() {
     use crate::primitives::layout::align::{Align, HAlign, VAlign};
@@ -174,7 +172,8 @@ fn layout_core_carries_mode_align_visibility() {
     assert_eq!(core.meta.visibility(), Visibility::Collapsed);
 }
 
-/// The theme fills in only where the caller stayed silent; an authored bound still faces its own check.
+/// The theme fills in only where the caller stayed silent; an authored bound still faces its own
+/// check.
 #[test]
 fn an_authored_value_wins_over_the_theme_default() {
     let mut node = Node::new(NodeMode::Resolved(LayoutMode::Leaf));
@@ -206,7 +205,9 @@ fn an_authored_value_wins_over_the_theme_default() {
     );
 }
 
-/// A themed default never contradicts the caller: a default min above an authored max is clamped to it, a default max below an authored min is raised to it, per axis. Conflicting authored bounds resolve as in CSS (min wins), and a NaN default still reaches the check.
+/// A themed default never contradicts the caller: a default min above an authored max is clamped
+/// to it, a default max below an authored min is raised to it, per axis. Conflicting authored
+/// bounds resolve as in CSS (min wins), and a NaN default still reaches the check.
 #[test]
 fn themed_bounds_yield_to_authored_ones() {
     let leaf = || Node::new(NodeMode::Resolved(LayoutMode::Leaf));

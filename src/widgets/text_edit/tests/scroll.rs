@@ -8,11 +8,10 @@ use crate::widgets::scroll::scroll_state::ScrollState;
 use crate::widgets::text_edit::tests::*;
 use std::fmt::Write;
 
-/// Fixed-size editor: scroll stays at zero while text fits, grows to keep the
-/// caret visible on overflow, and snaps back when the caret returns home. Mono
-/// fallback (8 px/char at 16 px font, 1.5 px caret). Inner width is
-/// `280 - 2*(8 + 1)` = 262 px: theme padding 8 px plus the 1 px stroke that
-/// `Tree::open_node` folds into padding, which TextEdit mirrors.
+/// Fixed-size editor: scroll stays at zero while text fits, grows to keep the caret visible on
+/// overflow, and snaps back when the caret returns home. Mono fallback (8 px/char at 16 px
+/// font, 1.5 px caret). Inner width is `280 - 2*(8 + 1)` = 262 px: theme padding 8 px plus the
+/// 1 px stroke that `Tree::open_node` folds into padding.
 #[test]
 fn scroll_keeps_caret_inside_visible_inner_rect() {
     fn body(ui: &mut Ui, buf: &mut String) {
@@ -70,11 +69,10 @@ fn scroll_keeps_caret_inside_visible_inner_rect() {
     assert_eq!(scroll.x, 0.0, "scroll snaps to 0 when caret moves home");
 }
 
-/// A `Hug`-width single-line editor shows its *whole* text as it grows, with no
-/// permanent left clip. Pins (1) the editor reserves the caret sliver in its
-/// desired width, and (2) `update_scroll` upper-clamps `scroll.x` to the content
-/// end so the transient scroll from the one-frame-stale rect settles to zero.
-/// Mono fallback: 8 px/char at 16 px, 1.5 px caret, 8 px padding + 1 px stroke.
+/// A `Hug`-width single-line editor shows its whole text as it grows, with no permanent left
+/// clip. Pins that the editor reserves the caret sliver in its desired width, and that
+/// `update_scroll` upper-clamps `scroll.x` to the content end so the transient scroll from the
+/// one-frame-stale rect settles to zero. Mono fallback as above.
 #[test]
 fn hug_width_editor_shows_full_text_after_growth() {
     fn body(ui: &mut Ui, buf: &mut String) {
@@ -118,9 +116,8 @@ fn hug_width_editor_shows_full_text_after_growth() {
     );
 }
 
-/// After horizontal scroll, clicking the widget's left edge must hit the byte
-/// *visibly* there, not byte 0: the input pass adds `state.scroll` back into
-/// hit-test coords.
+/// After horizontal scroll, clicking the widget's left edge must hit the byte visibly there, not
+/// byte 0: the input pass adds `state.scroll` back into hit-test coords.
 #[test]
 fn click_hit_test_compensates_for_scroll() {
     fn body(ui: &mut Ui, buf: &mut String) {
@@ -163,14 +160,11 @@ fn click_hit_test_compensates_for_scroll() {
     assert_eq!(caret, 68, "the byte visibly at the left edge");
 }
 
-/// The wheel pans a multi-line editor whose content overflows, and the caret
-/// does not immediately drag the view back. Pins that the node carries a wheel
-/// sense (else the delta never arrives) and that caret-follow is conditional
-/// (else it undoes the scroll next frame).
+/// The wheel pans a multi-line editor whose content overflows, and the caret does not drag the
+/// view back. Pins that the node carries a wheel sense and that caret-follow is conditional.
 ///
-/// Mono wraps by character count, so the fixture is sized by bytes: ~600 chars
-/// over a ~33-char line is ~18 wrapped lines at 16 px, past the ~87 px inner
-/// height of a 100 px editor.
+/// Mono wraps by character count: ~600 chars over a ~33-char line is ~18 wrapped lines at 16 px,
+/// past the ~87 px inner height of a 100 px editor.
 #[test]
 fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
     fn body(ui: &mut Ui, buf: &mut String) {
@@ -192,8 +186,7 @@ fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
         writeln!(buf, "line{i}").unwrap();
     }
 
-    // Caret at the top, so a caret-follow would pull the view to zero and the
-    // assertions couldn't pass by accident.
+    // Caret at the top, so a caret-follow would pull the view to zero.
     h.frame(|ui| body(ui, &mut buf));
     h.ui_mut()
         .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = 0);
@@ -209,7 +202,6 @@ fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
         "precondition: caret at the top holds the view at the top",
     );
 
-    // One wheel gesture over the editor.
     h.scroll_pixels(Vec2::new(140.0, 50.0), Vec2::new(0.0, 48.0));
     h.frame(|ui| body(ui, &mut buf));
     let scrolled = h
@@ -244,8 +236,7 @@ fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
     assert_eq!(paged - scrolled, 68.25);
     let scrolled = paged;
 
-    // A frame with no input and no caret movement leaves the view where the wheel
-    // put it, which a caret-follow-every-frame would break.
+    // A frame with no input leaves the view where the wheel put it.
     h.frame(|ui| body(ui, &mut buf));
     assert_eq!(
         h.state::<TextEditState>(ed_id)
@@ -276,9 +267,8 @@ fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
     );
 }
 
-/// Each wheel axis goes to the topmost row that pans it, as in browser scroll
-/// chaining. A single-line field pans only x: vertical wheel scrolls the page
-/// behind it, horizontal pans the field, even while its text overflows.
+/// Each wheel axis goes to the topmost row that pans it, as in browser scroll chaining. A
+/// single-line field pans only x: vertical wheel scrolls the page behind it.
 #[test]
 fn a_vertical_wheel_over_a_field_scrolls_the_page_behind_it() {
     let page = WidgetId::from_hash("page");

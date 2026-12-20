@@ -9,15 +9,15 @@ use std::borrow::Cow;
 pub struct RenderTarget<'a> {
     texture: &'a wgpu::Texture,
     /// The texture's whole view, where its owner keeps one, as an [`OwnedTarget`] does; else a
-    /// frame that writes the texture makes one, as it must for a swapchain image, which lives one
-    /// frame.
+    /// frame that writes the texture makes one, as for a swapchain image.
     ///
     /// [`OwnedTarget`]: crate::gpu::surface::owned_target::OwnedTarget
     view: Option<&'a wgpu::TextureView>,
 }
 
 impl<'a> RenderTarget<'a> {
-    /// Render into `texture`; the format must be sRGB or float, usage must include `RENDER_ATTACHMENT`.
+    /// Render into `texture`; the format must be sRGB or float and the usage include
+    /// `RENDER_ATTACHMENT`.
     ///
     /// # Panics
     ///
@@ -51,7 +51,6 @@ impl<'a> RenderTarget<'a> {
         }
     }
 
-    /// The texture's whole view: the one its owner keeps, else a new one.
     pub(crate) fn view(self) -> Cow<'a, wgpu::TextureView> {
         match self.view {
             Some(view) => Cow::Borrowed(view),

@@ -28,7 +28,6 @@ impl<K: Copy + PartialEq> TabCarry<K> {
         started.is_some()
     }
 
-    /// End the carry at Escape.
     pub(crate) fn cancel(&mut self, ui: &mut Ui) {
         if self.0.is_some() && ui.shortcut_pressed(Key::Escape) {
             self.0 = None;

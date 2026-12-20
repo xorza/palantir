@@ -1,8 +1,12 @@
-//! The render-pipeline descriptor recipe every pipeline module builds through, so descriptor flags can't drift.
+//! The render-pipeline descriptor recipe every pipeline module builds through, so descriptor flags
+//! can't drift.
 
 use crate::gpu::device::gpu::Gpu;
 
-/// Render-pipeline recipe. Callers supply what varies (label, shader, layout, entry points, override constants, vertex buffers, topology, color format, writes, blend); [`Self::build`] fills the project-wide defaults (single color target, no depth attachment, no MSAA, no multiview). The built [`wgpu::RenderPipeline`] outlives the recipe.
+/// Render-pipeline recipe. Callers supply what varies (label, shader, layout, entry points,
+/// override constants, vertex buffers, topology, color format, writes, blend); [`Self::build`]
+/// fills the project-wide defaults (single color target, no depth attachment, no MSAA, no
+/// multiview). The built [`wgpu::RenderPipeline`] outlives the recipe.
 #[derive(Clone, Debug)]
 pub(crate) struct PipelineRecipe<'a> {
     pub(crate) label: &'a str,

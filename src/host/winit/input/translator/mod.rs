@@ -17,9 +17,8 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::zoom_factor::ZoomFactor;
 
-/// The pointer's **physical** position, retained across events because a
-/// scale change invalidates the logical one and re-deriving needs it before
-/// the division.
+/// The pointer's **physical** position, kept across events because a scale change invalidates the
+/// logical one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum PointerTrace {
     Unchanged,
@@ -41,12 +40,10 @@ impl PointerTrace {
 
 /// What translation carries from one event to the next.
 ///
-/// A touchscreen reports no mouse events. Windows promotes a touch to mouse
-/// messages only in `DefWindowProc`, which winit does not call for pointer
-/// messages, and Wayland keeps touch apart from the pointer. So one finger
-/// drives the pointer as the left button. While it is down, other fingers and
-/// the mouse's position and left button are ignored, as either would move or
-/// end the press the finger holds.
+/// A touchscreen reports no mouse events: Windows promotes a touch to mouse messages only in
+/// `DefWindowProc`, which winit does not call, and Wayland keeps touch apart from the pointer. So
+/// one finger drives the pointer as the left button. While it is down, other fingers and the
+/// mouse's position and left button are ignored, as either would move or end its press.
 #[derive(Debug)]
 pub(crate) struct Translator {
     /// Whose conventions apply: `PLATFORM` in a build, any in a test.
@@ -54,7 +51,6 @@ pub(crate) struct Translator {
     /// The modifiers winit last reported; key events carry none, and text and
     /// wheel translation read them.
     modifiers: ModifiersState,
-    /// The finger standing in for the pointer, while one is down.
     finger: Option<u64>,
     /// The keys down, by the physical key each press came from, with the logical key it
     /// reported: a release's own logical key can differ, as Shift pressed in between turns `a`
@@ -88,7 +84,6 @@ impl Translator {
         None
     }
 
-    /// The `KeyUp` of `physical`'s press, or `None` for a key this surface never saw go down.
     fn release(&mut self, physical: PhysicalKey) -> Option<InputEvent<'static>> {
         let idx = self.held.iter().position(|(held, _)| *held == physical)?;
         Some(InputEvent::KeyUp {
@@ -96,9 +91,8 @@ impl Translator {
         })
     }
 
-    /// `scale_factor` is physical pixels per logical pixel in the current frame's
-    /// layout space. Returns the pointer's physical position the event reported,
-    /// for `Window::resync_pointer`.
+    /// `scale_factor` is physical pixels per logical pixel in the current frame's layout space.
+    /// Returns the pointer's physical position the event reported, for `Window::resync_pointer`.
     pub(crate) fn translate<'e>(
         &mut self,
         event: &'e WindowEvent,

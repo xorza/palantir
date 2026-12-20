@@ -178,7 +178,8 @@ fn selection_state_transitions() {
 
 #[test]
 fn drag_select_extends_selection() {
-    // Press at offset 1, drag to 4 selects [1..4]. Mono 8 px/char, pad-left 8: offset N is at x = 8 + 8N.
+    // Press at offset 1, drag to 4 selects [1..4]. Mono 8 px/char, pad-left 8: offset N is at
+    // x = 8 + 8N.
     let mut h = Harness::mono(NARROW);
     let mut buf = String::from("hello");
 
@@ -199,7 +200,8 @@ fn drag_select_extends_selection() {
 
 #[test]
 fn click_without_drag_clears_prior_selection() {
-    // Ctrl+A then a press elsewhere collapses the selection. The focusing click is beyond DOUBLE_CLICK_RADIUS of the later press, since every press counts toward a multi-press run.
+    // Ctrl+A then a press elsewhere collapses the selection. The focusing click is beyond
+    // DOUBLE_CLICK_RADIUS of the later press, since every press counts toward a multi-press run.
     let mut h = Harness::mono(NARROW);
     let mut buf = String::from("hello");
 

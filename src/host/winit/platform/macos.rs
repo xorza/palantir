@@ -181,13 +181,11 @@ struct MemoryPressureWatch {
     source: DispatchSource,
 }
 
-/// libdispatch's opaque object, a source here.
 #[repr(C)]
 struct DispatchObject {
     _opaque: [u8; 0],
 }
 
-/// A `dispatch_source_t`.
 #[derive(Debug)]
 struct DispatchSource(*mut DispatchObject);
 
@@ -227,7 +225,6 @@ unsafe extern "C" {
     fn dispatch_release(object: *mut DispatchObject);
 }
 
-/// The source's event handler: a warning at either level the mask lets through.
 unsafe extern "C" fn on_pressure(context: *mut c_void) {
     // SAFETY: the context is the watch's `OnWarning`, which the cancel handler frees only after
     // every event handler has returned.

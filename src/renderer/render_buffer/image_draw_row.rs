@@ -8,8 +8,8 @@ use crate::renderer::render_buffer::shape_header::ShapeHeader;
 use glam::Vec2;
 use palantir_derive::Soa;
 
-/// One image draw row. SoA storage lets the backend upload `rows.instance()`
-/// in one `write_buffer`; `id` is the registration id behind an `ImageHandle`.
+/// One image draw row. SoA storage lets the backend upload `rows.instance()` in one write; `id` is
+/// the registration id behind an `ImageHandle`.
 #[derive(Soa, Clone, Copy, Debug, PartialEq)]
 #[soa(ImageDrawRows)]
 pub(crate) struct ImageDrawRow {

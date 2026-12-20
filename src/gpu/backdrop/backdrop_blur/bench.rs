@@ -1,13 +1,11 @@
 //! The backdrop blur's device benches, in device time between passes.
 //!
 //! - `atomic/backdrop_blur/gpu/<σ>/<side>`: one blur of a whole `side`² surface at σ physical px,
-//!   from its capture into its result, a scratch texture, as a result past half a page takes.
-//!   Each σ names its levels: 1 and 4 px stay at full resolution, 16 px halves twice, 48 px four
-//!   times and 160 px six.
-//! - `atomic/backdrop_blur/gpu/jobs/<n>`: `n` blurs of 8 × 8 texels at σ 32 px, three halvings,
-//!   apart on a 2048² surface, in one set of passes, as backdrops that share a break blur, into a
-//!   page of the half-float list's edge, where small results lie: the cost a set of passes pays
-//!   whatever it blurs, the destination's whole-page pass or its staging and copies among it.
+//!   from its capture into a scratch-texture result, as a result past half a page takes. 1 and 4
+//!   px stay at full resolution, 16 px halves twice, 48 px four times and 160 px six.
+//! - `atomic/backdrop_blur/gpu/jobs/<n>`: `n` blurs of 8 × 8 texels at σ 32 px (three halvings),
+//!   apart on a 2048² surface, in one set of passes into a page of the half-float list's edge,
+//!   as backdrops that share a break blur: the cost a set of passes pays whatever it blurs.
 
 use crate::bench::backends::Backends;
 use crate::bench::kind::{Kind, Scale};
@@ -26,11 +24,9 @@ use criterion::{Bencher, Criterion, Throughput};
 use glam::UVec2;
 use std::time::Duration;
 
-/// Each σ and the halvings it takes.
 const SIGMAS: [(u32, u8); 5] = [(1, 0), (4, 0), (16, 2), (48, 4), (160, 6)];
 const SIDES: [u32; 2] = [512, 2048];
 
-/// A capture of noise over a `side`² surface, so no pass reads a constant.
 fn fill_capture(gpu: &BenchGpu, blur: &mut BackdropBlur, side: u32) {
     let surface = UVec2::splat(side);
     blur.capture_view(&gpu.gpu, TARGET_FORMAT, surface);
@@ -171,7 +167,6 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
     group.finish();
 }
 
-/// Time `blur` running `jobs` into `dest`, a frame each.
 fn time_jobs(
     bencher: &mut Bencher<'_>,
     gpu: &BenchGpu,

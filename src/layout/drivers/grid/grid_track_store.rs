@@ -1,7 +1,5 @@
-//! The per-grid track state, and the track-sizing solve that fills it. Every phase both the
-//! measure and arrange drivers run on a grid axis is a method here, and every predicate over an
-//! axis's tracks one of [`GridAxis`]'s, so both drivers depend down on these rather than on each
-//! other.
+//! The per-grid track state and the track-sizing solve that fills it. Both drivers depend down on
+//! this and on [`GridAxis`]'s predicates rather than on each other.
 
 use crate::common::span::Span;
 use crate::layout::axis_share;
@@ -23,8 +21,8 @@ pub(super) struct GridAxisId {
 }
 
 /// The per-track content range one axis solves against: `min[i]` is track `i`'s min-content
-/// floor, `max[i]` its preferred extent. Bundled because two adjacent same-typed `&[f32]`
-/// parameters swap silently, and the common path would not fail a test.
+/// floor, `max[i]` its preferred extent. A struct, as two adjacent `&[f32]` parameters swap
+/// silently.
 #[derive(Debug)]
 pub(super) struct HugRangesMut<'a> {
     pub(super) min: &'a mut [f32],
@@ -47,33 +45,29 @@ const HUG_ORDER: [(Axis, HugKind); 4] = [
     (Axis::Y, HugKind::Min),
 ];
 
-/// Flat per-track pools with one `(cols, rows)` slot per recorded `GridDef`: the content ranges
-/// (`max`/`min`), the resolved `sizes`, which of them are `resolved`, their `offsets`, and the
-/// `extents` measure found each Fill track must hold. A grid's tracks are its own for the whole
-/// pass, so a nested grid measured between its parent's measure and arrange cannot overwrite
-/// them. Refused: a per-depth scratch beside the store, whose sizes measure copied into the store
-/// and arrange copied back, with an `enter`/`exit` pairing to keep the depths apart.
+/// Flat per-track pools with one `(cols, rows)` slot per recorded `GridDef`. A grid's tracks are
+/// its own for the whole pass, so a nested grid measured between its parent's measure and arrange
+/// cannot overwrite them. Refused: a per-depth scratch beside the store, which copied sizes in and
+/// out and needed an `enter`/`exit` pairing.
 ///
-/// `reset_for` zeroes every slot each pass: accumulators merge via `slot[i].max(...)` and assume
-/// a 0.0 start, and a slot's `total` resets to `None`, which tells arrange measure never reached
-/// the grid (cache-hit ancestor).
+/// `reset_for` zeroes every slot each pass: accumulators merge via `slot[i].max(...)` from 0.0,
+/// and a slot's `total` resets to `None`, which tells arrange measure never reached the grid
+/// (cache-hit ancestor).
 #[derive(Debug, Default)]
 pub(crate) struct GridTrackStore {
     max_pool: Vec<f32>,
     min_pool: Vec<f32>,
     sizes_pool: Vec<f32>,
-    /// Whether a track's size is known at measure: Fixed and Hug ones are, Fill ones only once a
-    /// grid that does not hug commits them ([`Self::commit_fill`]).
+    /// Whether a track's size is known at measure: Fixed and Hug ones are, Fill ones only once
+    /// [`Self::commit_fill`] runs.
     resolved_pool: Vec<bool>,
     offsets_pool: Vec<f32>,
-    /// Per track, what measure found it must hold: a Fill track its single-track cells' measured
-    /// extent, grown by the spans crossing it; any other track its resolved size.
-    /// [`GridAxis::fill_fraction`] reads it.
+    /// Per track, what measure found it must hold: a Fill track its single-track cells' extent,
+    /// grown by the spans crossing it; any other track its resolved size.
     extents_pool: Vec<f32>,
     /// Per grid, its columns then its rows.
     slots: Vec<[TrackSlot; 2]>,
-    /// The solve's transient lists, kept to retain capacity across frames; one for every grid,
-    /// as a solve recurses into none.
+    /// The solve's transient lists, kept for capacity; a solve recurses into none.
     hugs: Vec<HugItem<usize>>,
     flexible: Vec<FillItem<usize>>,
 }
@@ -82,14 +76,13 @@ pub(crate) struct GridTrackStore {
 #[derive(Clone, Copy, Debug)]
 struct TrackSlot {
     tracks: Span,
-    /// The `total` the axis was last resolved against, or `None` if no solve ran this pass.
-    /// `Option` rather than a `0.0` sentinel: a zero-extent slot resolves against a legitimate
-    /// `0.0`.
+    /// The `total` the axis was last resolved against, or `None` if no solve ran this pass. Not a
+    /// `0.0` sentinel: a zero-extent slot resolves against a legitimate `0.0`.
     total: Option<f32>,
     /// The least finite `total` from which the last solve sizes its Fixed and Hug tracks the same
     /// (see [`Measured::stable_from`](crate::layout::measured::Measured)). Fixed tracks read no
-    /// total; Hug tracks read it only while they do not all fit at their preferred extent. Fill
-    /// tracks read every total, which the caller answers for.
+    /// total; Hug tracks only while they do not all fit at their preferred extent. Fill tracks
+    /// read every total, which the caller answers for.
     stable_from: f32,
 }
 
@@ -101,11 +94,10 @@ const fn axis_idx(axis: Axis) -> usize {
 }
 
 impl GridTrackStore {
-    /// Asserts measure has not already run for this grid on this layer.
-    ///
-    /// Accumulators merge with `slot[i].max(...)`, so a second measure under a wider `available`
-    /// would keep the narrower pass's row heights. A slot's `total` is the witness: set by
-    /// [`Self::resolve_axis`], cleared by [`Self::reset_for`].
+    /// Asserts measure has not already run for this grid on this layer: a second measure under a
+    /// wider `available` would keep the narrower pass's row heights, as accumulators merge with
+    /// `slot[i].max(...)`. A slot's `total` is the witness, set by [`Self::resolve_axis`] and
+    /// cleared by [`Self::reset_for`].
     pub(super) fn debug_assert_unmeasured(&self, def: GridDefId) {
         debug_assert!(
             self.slots[usize::from(def)]
@@ -189,9 +181,9 @@ impl GridTrackStore {
     }
 
     /// Start each track's content range of `id` at what it holds with no cell, its `min` and its
-    /// [`Track::bare_max`], as grid intrinsic starts its own: cells raise them, and a spanning cell
-    /// grows the tracks it crosses by what they leave short ([`GridAxis::distribute_span`]), as
-    /// CSS Grid starts each base size at the track's minimum (§12.4).
+    /// [`Track::bare_max`], as grid intrinsic does: cells raise them, and a spanning cell grows
+    /// the tracks it crosses by what they leave short ([`GridAxis::distribute_span`]), as CSS Grid
+    /// starts each base size at the track's minimum (§12.4).
     pub(super) fn seed_ranges(&mut self, id: GridAxisId, tracks: &[Track]) {
         let ranges = self.ranges_mut(id);
         for ((t, min), max) in tracks.iter().zip(ranges.min).zip(ranges.max) {
@@ -225,9 +217,9 @@ impl GridTrackStore {
         self.slot(id).stable_from
     }
 
-    /// Sum of spanned tracks' resolved sizes, or `∞` if any is not yet resolved (Hug / Fill at
-    /// measure time); gaps count only when the whole span is known. Infinity makes the child fall
-    /// back to its intrinsic size (the WPF trick).
+    /// Sum of spanned tracks' resolved sizes plus gaps, or `∞` if any is not yet resolved (Hug /
+    /// Fill at measure time), which makes the child fall back to its intrinsic size (the WPF
+    /// trick).
     pub(super) fn known_span_size(&self, id: GridAxisId, span: Span, gap: f32) -> f32 {
         let resolved = &self.resolved_pool[self.range(id)];
         if !resolved[span.range()].iter().all(|&known| known) {
@@ -236,9 +228,8 @@ impl GridTrackStore {
         self.span_size(id, span, gap)
     }
 
-    /// Sum of the spanned tracks' sizes plus gaps between them: what arrange gives a cell, and
-    /// the resolved half of [`Self::known_span_size`]. Indexes directly: the driver coerces every
-    /// cell into the tracks first (`Grid::cell`).
+    /// Sum of the spanned tracks' sizes plus gaps between them: what arrange gives a cell. Indexes
+    /// directly, as the driver coerces every cell into the tracks first (`Grid::cell`).
     pub(super) fn span_size(&self, id: GridAxisId, span: Span, gap: f32) -> f32 {
         self.sizes(id)[span.range()].iter().sum::<f32>() + gap.gaps_between(span.len as usize)
     }
@@ -264,9 +255,8 @@ impl GridTrackStore {
     /// Keep the sizes the last solve found, or solve again, whichever is sound for arrange's slot
     /// `total` on `axis`. Arrange reads only sizes and offsets, so Fill stays uncommitted.
     pub(super) fn resolve_or_reuse(&mut self, axis: GridAxis<'_>, total: f32) {
-        // `Some(total)` covers both conditions: `None` means measure never ran, any other extent
-        // means the slot moved since. An infinite measure-time total (a Hug grid) never equals
-        // arrange's finite slot, so it re-resolves.
+        // `None` means measure never ran; another extent means the slot moved since. A Hug grid's
+        // infinite measure-time total never equals arrange's finite slot, so it re-resolves.
         if self.slot(axis.id).total != Some(total) {
             self.resolve_axis(axis, total);
         }
@@ -314,9 +304,8 @@ impl GridTrackStore {
         let r = self.range(id);
         self.sizes_pool[r.clone()].fill(0.0);
         // Fixed and Hug get marked resolved as computed. Fill stays unresolved so cells in Fill
-        // columns see INF via `known_span_size`; otherwise they would measure with a finite
-        // measure-time leftover and arrange might assign a different slot to a Hug grid,
-        // disagreeing with the cell rect.
+        // columns see INF via `known_span_size`, else they would measure with a finite
+        // measure-time leftover that arrange may not assign to a Hug grid.
         self.resolved_pool[r.clone()].fill(false);
         let consumed = gap.gaps_between(tracks.len()) + self.resolve_fixed(id, tracks);
 
@@ -389,10 +378,9 @@ impl GridTrackStore {
     }
 
     /// Phase 4 of [`Self::resolve_axis`], **Commit:** Fill tracks stay unresolved by default, so
-    /// cells in Fill columns see `INF` during measure and Fill is finalized at arrange. When the
-    /// grid is non-Hug on this axis with a finite slot, measure's `total` matches arrange's, so
-    /// Fill can commit up front and wrap text shapes correctly. Hug grids keep Fill unresolved
-    /// (their arrange slot is unknown).
+    /// cells in Fill columns see `INF` during measure. A grid that is non-Hug on this axis with a
+    /// finite slot has measure's `total` matching arrange's, so Fill commits up front and wrapped
+    /// text shapes correctly. Hug grids keep Fill unresolved (their arrange slot is unknown).
     pub(super) fn commit_fill(&mut self, id: GridAxisId, tracks: &[Track]) {
         let r = self.range(id);
         for (resolved, t) in self.resolved_pool[r].iter_mut().zip(tracks) {

@@ -4,7 +4,9 @@ use crate::primitives::paint::color::RgbaF32;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 
-/// Visuals for [`crate::Scroll`] reservation-layout scrollbars. Under [`BarMode::Reserved`](crate::BarMode) the widget takes `thickness` of padding off each panned axis's far edge and paints the bar there. Track and thumb are pill-capped; the thumb fill follows hover and drag state.
+/// Visuals for [`crate::Scroll`] reservation-layout scrollbars. Under
+/// [`BarMode::Reserved`](crate::BarMode) the widget takes `thickness` of padding off each panned
+/// axis's far edge and paints the bar there. Track and thumb are pill-capped.
 #[derive(
     Clone,
     Debug,

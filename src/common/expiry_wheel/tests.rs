@@ -45,7 +45,6 @@ fn tickets_fire_on_their_due_frame_and_only_then() {
     assert!(fired(&mut wheel, 6).is_empty());
 }
 
-/// Each filing gets its own serial, returned by `schedule`.
 #[test]
 fn a_ticket_comes_back_under_the_serial_it_was_filed_with() {
     let mut wheel = ExpiryWheel::<u32>::with_horizon(8);
@@ -95,7 +94,8 @@ fn a_jumping_clock_drains_every_bucket_it_passed() {
     );
 }
 
-/// A jump wider than the ring aliases every bucket, so everything is handed back, even not-yet-due tickets (callers re-file); each keeps its own serial.
+/// A jump wider than the ring aliases every bucket, so everything is handed back, even
+/// not-yet-due tickets (callers re-file); each keeps its own serial.
 #[test]
 fn a_jump_wider_than_the_ring_hands_back_everything() {
     let mut wheel = ExpiryWheel::<u32>::with_horizon(8);
@@ -119,7 +119,8 @@ fn refiling_from_inside_a_drain_defers_without_extra_tickets() {
     let mut wheel = ExpiryWheel::<u32>::with_horizon(8);
     wheel.schedule(7, 2);
 
-    // The entry is touched every frame but files nothing until its ticket fires at 2; that ticket covers the span to 6.
+    // The entry is touched every frame but files nothing until its ticket fires at 2; that ticket
+    // covers the span to 6.
     let mut fired_at = Vec::new();
     for frame in 1..=5 {
         wheel.retire(frame, |_, _| {
@@ -141,7 +142,8 @@ fn refiling_from_inside_a_drain_defers_without_extra_tickets() {
     );
 }
 
-/// A ticket filed further out than the ring fires early instead of aliasing a drained bucket; the clamp moves the frame, not the serial.
+/// A ticket filed further out than the ring fires early instead of aliasing a drained bucket;
+/// the clamp moves the frame, not the serial.
 #[test]
 fn a_ticket_past_the_ring_fires_early_rather_than_late() {
     // Horizon 8 rounds to 16 slots, so 15 frames is the furthest safe bucket; 200 would alias frame 8.
@@ -171,7 +173,6 @@ fn clear_drops_every_outstanding_ticket() {
     assert!(fired(&mut wheel, 9).is_empty());
 }
 
-/// Horizon rounds up to a power of two.
 #[test]
 fn horizon_rounds_up_and_indexes_in_range() {
     for (horizon, slots) in [(1u64, 2usize), (3, 4), (8, 16), (120, 128), (121, 128)] {
@@ -290,7 +291,6 @@ fn the_pool_grows_no_buffer_within_a_chunk_per_bucket() {
     );
 }
 
-/// A clear drops every ticket and keeps every chunk in the pool.
 #[test]
 fn a_clear_keeps_the_pool() {
     let mut wheel = ExpiryWheel::<u32>::with_horizon(8);

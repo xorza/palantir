@@ -43,9 +43,8 @@ fn sparse_cursor_samples_boundaries_and_advances_across_skipped_animations() {
         "jumping over culled shape 10 must not strand the cursor",
     );
 
-    // A jump between two registrations: culling skipped shape 5, and shape 6 sits
-    // below the next registered index. It owns no animation; taking 10's would
-    // misparent it and leave shape 10 unanimated.
+    // A jump between two registrations: culling skipped shape 5, and shape 6 sits below the next
+    // registered index. It owns no animation; taking 10's would leave shape 10 unanimated.
     let mut cursor = animations.cursor();
     assert_eq!(cursor.sample(0, now).rotation, 1.0);
     assert_eq!(
@@ -65,8 +64,8 @@ fn sparse_cursor_samples_boundaries_and_advances_across_skipped_animations() {
     assert_eq!(animations.entries.capacity(), entry_capacity);
 }
 
-/// The reading half of the ordering contract `push_entry` asserts. Debug-only:
-/// the check needs a field the release cursor lacks.
+/// The reading half of the ordering contract `push_entry` asserts. Debug-only: the check needs a
+/// field the release cursor lacks.
 #[test]
 #[cfg(debug_assertions)]
 #[should_panic(expected = "must be monotonic")]

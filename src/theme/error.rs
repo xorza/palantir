@@ -9,7 +9,7 @@ use crate::primitives::paint::material::material_effect::MaterialEffect;
 
 /// Why a theme was not set: a press slot or a chrome's material names an effect it cannot paint.
 /// A theme file names an effect by its string and deserializes with no `Ui`, so the set checks the
-/// names, as the one door every theme passes. The theme the window held stays.
+/// names. The theme the window held stays.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ThemeEffectError {
     /// Nothing is loaded under a press slot's name.

@@ -79,7 +79,10 @@ fn identity_cache_refreshes_stale_unbounded_and_bounded_results() {
     );
 }
 
-/// A reuse row outlives the frames it is not used in and goes only with its widget. Dropping it after one unused frame would lose the wrap slot and the `supersede` that demotes the key; a measure-cache hit never touches a steady run's row, so every drag would leak a buffer onto the long window.
+/// A reuse row outlives the frames it is not used in and goes only with its widget. Dropping it
+/// after one unused frame would lose the wrap slot and the `supersede` that demotes the key; a
+/// measure-cache hit never touches a steady run's row, so every drag would leak a buffer onto the
+/// long window.
 #[test]
 fn reuse_rows_outlive_unused_frames_and_go_with_their_widget() {
     let mut text = TextSystem::mono();
@@ -93,14 +96,16 @@ fn reuse_rows_outlive_unused_frames_and_go_with_their_widget() {
     frame_end(&mut text);
     assert_eq!(text.entry_count(), 3, "rows used this frame all survive");
 
-    // Second frame touches only `a`'s first row; the rest stay (an unused frame is what a measure-cache hit looks like).
+    // Second frame touches only `a`'s first row; the rest stay (an unused frame is what a
+    // measure-cache hit looks like).
     let clock = text.shaper().frame();
     text.shape_run(slot_at(a, 0), "hi", params, TextWrap::SingleLine);
     frame_end(&mut text);
     assert_eq!(text.entry_count(), 3, "an unused frame drops nothing");
     assert!(text.has_entry(a, 1), "untouched sibling row survives");
     assert!(text.has_entry(b, 0), "untouched row of another widget too");
-    // An empty `removed` skips the retain walk but must not skip the clock, which every text cache and the glyph atlas age against.
+    // An empty `removed` skips the retain walk but must not skip the clock, which every text
+    // cache and the glyph atlas age against.
     assert_eq!(
         text.shaper().frame(),
         clock + 1,
@@ -120,10 +125,12 @@ fn reuse_rows_outlive_unused_frames_and_go_with_their_widget() {
 
 /// The reuse fixture's runs, driven through `TextSystem` as a frame does.
 trait DriveRuns {
-    /// `body` at `width`, shaped as layout shapes it; returns the bounded key the renderer would replay.
+    /// `body` at `width`, shaped as layout shapes it; returns the bounded key the renderer would
+    /// replay.
     fn drive(&mut self, slot: TextRunSlot, body: &str, width: f32) -> TextShapeKey;
 
-    /// [`Self::drive`] plus the encoder's restore on an encoded-cache miss, the only promotion onto the protected window; a layout-only fixture would report a bounded cache either way.
+    /// [`Self::drive`] plus the encoder's restore on an encoded-cache miss, the only promotion onto
+    /// the protected window.
     fn drive_visible(&mut self, slot: TextRunSlot, body: &str, width: f32) -> TextShapeKey;
 }
 
@@ -142,7 +149,8 @@ impl DriveRuns for TextSystem {
     }
 }
 
-/// One frame boundary as production drives it: sweep rows of whatever left the tree, then tick the shared clock (the caller's job, as in the window runtime).
+/// One frame boundary as production drives it: sweep rows of whatever left the tree, then tick the
+/// shared clock.
 fn frame_end_removing(text: &mut TextSystem, removed: &WidgetIdSet) {
     text.end_frame(removed);
     text.shaper().tick_frame();
@@ -158,7 +166,10 @@ fn idle(text: &mut TextSystem, frames: u64) {
     }
 }
 
-/// A resize drag mints a new bounded key every frame that nothing can ask for again. Asserted together: the cache stays bounded by the probation window (the protected one would retain all 480 buffers of 8 runs over 60 frames), and the unbounded root is shaped exactly once per run, one bounded reshape per run per frame being irreducible.
+/// A resize drag mints a new bounded key every frame that nothing can ask for again. Asserted
+/// together: the cache stays bounded by the probation window (the protected one would retain all
+/// 480 buffers of 8 runs over 60 frames), and the unbounded root is shaped exactly once per run,
+/// one bounded reshape per run per frame being irreducible.
 #[test]
 fn resize_drag_retains_only_the_probation_window() {
     const RUNS: u32 = 8;
@@ -193,7 +204,9 @@ fn resize_drag_retains_only_the_probation_window() {
     );
 }
 
-/// A run that stops answering through its bounded slot demotes the buffer it named. Three ways to stop: the width moving, a truncating run whose box grows until the text fits (`WrapCommit::Unbounded`), and a policy that stopped binding. The last two would otherwise leave the buffer on the protected window.
+/// A run that stops answering through its bounded slot demotes the buffer it named. Three ways to
+/// stop: the width moving, a truncating run whose box grows until the text fits
+/// (`WrapCommit::Unbounded`), and a policy that stopped binding.
 #[test]
 fn a_run_that_stops_binding_demotes_the_buffer_its_bound_named() {
     const BODY: &str = "a rather long label that will not fit";
@@ -262,7 +275,9 @@ fn a_removed_widget_loses_all_its_rows_and_no_others() {
     assert!(!text.has_entry(gone, 0));
 }
 
-/// A widget that records fewer runs than last time loses the rows above its new count, else rows stay at its peak ordinal count (a list that went from a hundred to three keeps ninety-seven). Their buffers are left alone; see [`scrolled_away_run_keeps_the_protected_window`].
+/// A widget that records fewer runs than last time loses the rows above its new count (a list that
+/// went from a hundred to three keeps ninety-seven otherwise). Their buffers are left alone; see
+/// [`scrolled_away_run_keeps_the_protected_window`].
 #[test]
 fn a_shrinking_widget_loses_the_rows_above_its_run_count() {
     let mut text = TextSystem::cosmic();
@@ -302,7 +317,8 @@ fn a_shrinking_widget_loses_the_rows_above_its_run_count() {
     }
 }
 
-/// The counterweight: a run that leaves the tree is not superseded, so scrolling a row out and back within the window reuses its buffer.
+/// The counterweight: a run that leaves the tree is not superseded, so scrolling a row out and
+/// back within the window reuses its buffer.
 #[test]
 fn scrolled_away_run_keeps_the_protected_window() {
     let mut text = TextSystem::cosmic();
@@ -317,7 +333,8 @@ fn scrolled_away_run_keeps_the_protected_window() {
         "a scrolled-away run must keep the protected window",
     );
 
-    // Back in view: the bounded buffer is still resident, so only the unbounded root reshapes (the reuse row caches its value, not a buffer).
+    // Back in view: the bounded buffer is still resident, so only the unbounded root reshapes (the
+    // reuse row caches its value, not a buffer).
     let before = text.shaper().cache_counts();
     let again = text.drive(slot(widget_id), "row content", 200.0);
     assert_eq!(again, key);
@@ -349,7 +366,8 @@ fn scrolled_away_run_keeps_the_protected_window() {
     );
 }
 
-/// Demotion, not eviction: a label alternating between widths, or a drag reversing, returns inside the probation window and must hit.
+/// Demotion, not eviction: a label alternating between widths, or a drag reversing, returns inside
+/// the probation window and must hit.
 #[test]
 fn superseded_key_still_hits_inside_the_probation_window() {
     let mut text = TextSystem::cosmic();
@@ -432,7 +450,9 @@ fn typing_supersedes_both_the_root_and_its_bounded_resolve() {
     );
 }
 
-/// Known cost, pinned: two slots can hold one key (repeated cell text) and supersession is per-slot, so one moving on demotes a buffer the other uses. Worst case one reshape, accepted over refcounting.
+/// Known cost, pinned: two slots can hold one key (repeated cell text) and supersession is
+/// per-slot, so one moving on demotes a buffer the other uses. Worst case one reshape, accepted
+/// over refcounting.
 #[test]
 fn shared_key_demotes_early_and_costs_at_most_one_reshape() {
     let mut text = TextSystem::cosmic();

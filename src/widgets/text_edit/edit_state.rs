@@ -5,7 +5,6 @@ use crate::widgets::text_edit::history::History;
 use std::ops;
 use unicode_segmentation::GraphemeCursor;
 
-/// Semantic state for the host-owned text buffer.
 #[derive(Clone, Default, Debug)]
 pub(super) struct EditState {
     pub(super) caret: usize,
@@ -22,11 +21,11 @@ pub(super) struct EditState {
     /// browser's `<textarea>`).
     pub(super) goal: Option<GoalColumn>,
     pub(super) history: History,
-    /// The buffer as the history last saw it, kept equal to it through every local edit by the
-    /// same splice, so a mismatch is exactly a host replacement. Refused: a hash of the buffer,
-    /// whose collision kept an undo history across a replacement with no sign; an edit
-    /// generation, which needs a buffer type of palantir's in place of the host's `String`. An
-    /// exact copy is what egui's `Undoer` compares too.
+    /// The buffer as the history last saw it, kept equal through every local edit by the same
+    /// splice, so a mismatch is exactly a host replacement. Refused: a hash of the buffer, whose
+    /// collision kept an undo history across a replacement; an edit generation, which needs a
+    /// buffer type of palantir's in place of the host's `String`. An exact copy is what egui's
+    /// `Undoer` compares too.
     pub(super) seen: String,
     /// The buffer's characters, counted once a cap asks and kept exact by each edit's
     /// delta; `None` until then and after a host replacement.

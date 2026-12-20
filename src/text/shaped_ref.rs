@@ -6,7 +6,9 @@ use crate::primitives::text::recorded_text::RecordedText;
 use crate::text::key::TextShapeKey;
 use crate::text::request::TextShapeRequest;
 
-/// One shaped run's handoff identity: the shaped-buffer cache key plus the record-store span of the source bytes it hashes. Minted once by the encoder via [`Self::new`] and carried as a unit so key and bytes can't drift; [`Self::resolve_request`] turns the pair back into a shaping request.
+/// One shaped run's handoff identity: the shaped-buffer cache key plus the record-store span of
+/// the source bytes it hashes. Minted once by the encoder via [`Self::new`] and carried as a unit
+/// so key and bytes can't drift; [`Self::resolve_request`] turns the pair back into a request.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ShapedTextRef {
     pub(crate) key: TextShapeKey,
@@ -14,7 +16,8 @@ pub(crate) struct ShapedTextRef {
 }
 
 impl ShapedTextRef {
-    /// Pair a measured cache key with its recorded source. The O(1) hash comparison catches a mis-pairing here; [`Self::resolve_request`] checks the bytes on the way out.
+    /// Pairs a measured cache key with its recorded source. The O(1) hash comparison catches a
+    /// mis-pairing here; [`Self::resolve_request`] checks the bytes on the way out.
     pub(crate) fn new(key: TextShapeKey, text: &RecordedText) -> Self {
         debug_assert_eq!(
             key.text_hash, text.hash,
@@ -26,7 +29,9 @@ impl ShapedTextRef {
         }
     }
 
-    /// Resolve the bytes and rebuild the shaping request replayed on an encoded-cache miss. [`TextShapeRequest::for_key`] checks the bytes against the key's content hash, which makes cached-buffer reuse sound. The record drops an empty run, so the `expect` is that contract.
+    /// Rebuilds the shaping request replayed on an encoded-cache miss.
+    /// [`TextShapeRequest::for_key`] checks the bytes against the key's content hash, which makes
+    /// cached-buffer reuse sound. The record drops an empty run, so the `expect` is that contract.
     pub(crate) fn resolve_request<'a>(
         self,
         interned_text: &'a InternedText<'_>,

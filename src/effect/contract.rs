@@ -21,16 +21,14 @@ use crate::primitives::wgsl::{
     GRADIENT_LUT, SDF, SHAPE_TEMPLATE, TURN, VIEWPORT,
 };
 
-/// The public contract, `EffectInput`, `EffectOutput` and the blends, which follows the app's
-/// text, as WGSL declarations hold in any order, so a position in a parse error reads in the app's
-/// text.
+/// The public contract, `EffectInput`, `EffectOutput` and the blends. It leads the app's text so a
+/// parse error's position reads in the app's text; WGSL declarations hold in any order.
 const CONTRACT: &str = include_str!("contract.wgsl");
 
-/// What a backdrop effect reads besides: `effect_backdrop` over the backdrop's result, which
-/// follows the contract for that kind alone.
+/// What a backdrop effect reads besides: `effect_backdrop` over the backdrop's result.
 const BACKDROP: &str = include_str!("backdrop.wgsl");
 
-/// The bindings the backdrop contract declares, which an app's text names not.
+/// The bindings the backdrop contract declares, which an app's text must not.
 const BACKDROP_BINDINGS: [&str; 4] = [
     "palantir_results",
     "palantir_results_sampler",
@@ -38,24 +36,24 @@ const BACKDROP_BINDINGS: [&str; 4] = [
     "palantir_spectrum",
 ];
 
-/// What palantir's fragment stage sets before it calls a backdrop effect: the backdrop it draws,
-/// its rect's top-left, its turn and the scale `effect_backdrop` maps a logical position by.
+/// What the fragment stage sets before it calls a backdrop effect: the backdrop, its rect's
+/// top-left, its turn and the scale `effect_backdrop` maps a logical position by.
 const BACKDROP_SET: &str = "palantir_backdrop_idx = v.backdrop_idx;\n    palantir_rect = v.rect;\n    \
      palantir_rotation = v.clock.w;\n    palantir_scale = scale;\n    ";
 /// Palantir's own stages around `effect`, with markers for the words' group, the material flag,
 /// the parameter read, the call and a backdrop effect's lines.
 const WRAPPER: &str = include_str!("wrapper.wgsl");
 
-/// Palantir's material path, after a backdrop effect's stages, which its fragment stage takes for a
-/// material's box; with markers for the fill kinds it reads.
+/// Palantir's material path, after a backdrop effect's stages, with markers for the fill kinds it
+/// reads.
 const MATERIAL: &str = include_str!("material.wgsl");
 
 /// What a backdrop effect's fragment stage does first for a material's box.
 const MATERIAL_BRANCH: &str = "if ((v.flags & PALANTIR_MATERIAL) != 0u) {\n        \
      return palantir_material(v, local, input, out);\n    }\n    ";
 
-/// What the module starts with: the enable for the wrapper's dual-source output, on the app's first
-/// line, so the app's line numbers hold.
+/// The module's first line, the enable for the wrapper's dual-source output; on the app's own
+/// first line, so its line numbers hold.
 const ENABLE: &str = "enable dual_source_blending; ";
 
 const ENTRY: &str = "effect";
@@ -81,16 +79,16 @@ pub(crate) struct ParamsLayout {
 /// The group an effect's images bind at, past the frame group.
 pub(crate) const IMAGES_GROUP: u32 = 1;
 
-/// An instance's flag for a material's box, which a backdrop effect's stage draws through the
+/// An instance's flag for a material's box, drawn by a backdrop effect's stage through the
 /// material path.
 pub(crate) const MATERIAL_FLAG: u32 = 1;
 
-/// The override constant that pins a pipeline to a triangle's template, three of the instance's
+/// The override constant that pins a pipeline to a triangle's template: three of the instance's
 /// points, where a box has four.
 pub(crate) const TRIANGLE_OVERRIDE: &str = "PALANTIR_TRIANGLE";
 
-/// The override constant that pins a pipeline to a halo, its template's rings and bands alone
-/// out to the instance's reach, under the shape's outside coverage.
+/// The override constant that pins a pipeline to a halo: the template's rings and bands out to the
+/// instance's reach, under the shape's outside coverage.
 pub(crate) const HALO_OVERRIDE: &str = "PALANTIR_HALO";
 
 /// The group an effect's parameter words bind at, past the backdrops.
@@ -99,10 +97,10 @@ pub(crate) const WORDS_GROUP: u32 = 3;
 /// The group a backdrop effect reads its backdrop's result through, past its images.
 pub(crate) const BACKDROPS_GROUP: u32 = 2;
 
-/// The complete module palantir compiles for `wgsl`, an effect of `spec`'s kind: the app's text,
-/// the contract with its kind's reads and its images, and palantir's stages, once the app's text
-/// parses and validates with the contract, declares no binding of its own, its `effect` takes the
-/// contract's arguments, and its parameter struct matches the spec's layout.
+/// The module palantir compiles for `wgsl`, an effect of `spec`'s kind: the app's text, the
+/// contract and palantir's stages. The app's text must parse and validate with the contract,
+/// declare no binding of its own, take the contract's arguments in `effect`, and match the spec's
+/// parameter layout.
 pub(crate) fn check(wgsl: &str, spec: ContractSpec) -> Result<EffectModule, EffectError> {
     let ContractSpec {
         kind,
@@ -173,10 +171,8 @@ fn images(slots: u8) -> String {
     out
 }
 
-/// Refuse a binding the app's text declares: palantir binds every resource an effect reads, its
-/// images through the contract's `slots`, so a binding of the app's own matches no layout. The
-/// contract's own are known by name, which no app declares again, as WGSL refuses a second
-/// declaration of one name.
+/// Refuses a binding the app's text declares: palantir binds every resource an effect reads. The
+/// contract's own bindings are known by name, which WGSL refuses to declare again.
 fn check_bindings(module: &Module, kind: KindId, slots: u8) -> Result<(), EffectError> {
     let contract = |name: &str| {
         slots > 0 && name == "effect_sampler"

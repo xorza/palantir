@@ -48,7 +48,6 @@ mod tests {
     use std::error::Error;
     use std::fmt::{self, Display, Formatter};
 
-    /// An error `depth` causes deep, each naming its level.
     #[derive(Debug)]
     struct Nested {
         level: usize,

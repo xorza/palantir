@@ -19,7 +19,6 @@ struct State {
 }
 
 impl Stop {
-    /// Raise the stop, waking the task that waits on it.
     pub(super) fn raise(&self) {
         let waker = {
             let mut state = self.0.lock_unpoisoned();

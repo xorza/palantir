@@ -6,18 +6,18 @@ use crate::gpu::resource::shelf_packer::ShelfPacker;
 use glam::U16Vec2;
 
 /// One page: its packer, whose edge is the page's, the texels its items fill, which opening of its
-/// slot it is, and what its last drain that found no room counted.
+/// slot it is, and its last drain's count where that found no room.
 #[derive(Debug)]
 pub(crate) struct Page {
     pub(super) packer: ShelfPacker,
     pub(super) live_texels: u64,
-    /// The list's count of pages opened when this one opened, so the GPU half tells a page grown
-    /// in its slot, whose texels it copies, from another opened there since, whose it does not.
+    /// The list's count of pages opened when this one opened, so the GPU half tells a page grown in
+    /// its slot, whose texels it copies, from another opened there since, whose it does not.
     pub(super) epoch: u32,
     /// What the page's last drain that found no room for an item counted, or its last shrink that
     /// no smaller page packs, so the same drain is not planned again while nothing it counts
-    /// changed: the free texels fit its items, but not their shapes. A page's own, as another
-    /// page's drain may still find room while this one's cannot.
+    /// changed: the free texels fit the items, but not their shapes. The page's own, as another
+    /// page's drain may still find room.
     pub(super) stalled: Option<DrainCount>,
 }
 
@@ -39,12 +39,10 @@ impl Page {
         u32::from(self.packer.edge())
     }
 
-    /// The texels the page holds, `edge²`.
     pub(super) fn texels(&self) -> u64 {
         u64::from(self.edge()).pow(2)
     }
 
-    /// Whether an item of `size` fits inside the page's edge at all.
     pub(super) fn holds(&self, size: U16Vec2) -> bool {
         u32::from(size.max_element()) <= self.edge()
     }
@@ -61,7 +59,6 @@ impl Page {
         Some(placement)
     }
 
-    /// Give `placement`'s rectangle back.
     pub(super) fn deallocate(&mut self, placement: Placement) {
         self.packer.deallocate(placement.origin, placement.size.x);
         self.live_texels -= placement.texels();
@@ -73,7 +70,6 @@ pub(crate) mod internals {
     use crate::gpu::atlas::page_list::page::Page;
 
     impl Page {
-        /// The texels its items fill.
         pub(crate) const fn live_texels(&self) -> u64 {
             self.live_texels
         }

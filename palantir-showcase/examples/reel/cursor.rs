@@ -3,8 +3,7 @@
 use palantir::glam::Vec2;
 use palantir::{RgbaF32, Shape, Stroke, Ui};
 
-/// The arrow's outline from its tip, in logical px: a 12 × 19 px pointer, the size of a
-/// desktop's.
+/// The arrow's outline from its tip, in logical px: a 12 × 19 px pointer, a desktop's size.
 const OUTLINE: [Vec2; 7] = [
     Vec2::new(0.0, 0.0),
     Vec2::new(0.0, 16.0),
@@ -19,7 +18,6 @@ const OUTLINE: [Vec2; 7] = [
 /// tail as two.
 const FILL: [[usize; 3]; 5] = [[0, 1, 2], [0, 2, 5], [0, 5, 6], [2, 3, 4], [2, 4, 5]];
 
-/// The arrow with its tip at `at`.
 pub(crate) fn draw(ui: &mut Ui, at: Vec2) {
     let point = |i: usize| at + OUTLINE[i];
     for [a, b, c] in FILL {

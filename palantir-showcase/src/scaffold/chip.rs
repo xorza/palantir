@@ -5,7 +5,6 @@ use palantir::{Border, Chrome, Configure, Corners, Panel, RgbaF32, Text, Ui};
 use crate::scaffold::tokens::M;
 use crate::scaffold::tokens::Tokens;
 
-/// What a chip names.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Chip {
     /// A key or gesture: a keycap, filled and edged, in the ink.
@@ -15,7 +14,6 @@ pub(crate) enum Chip {
 }
 
 impl Chip {
-    /// One chip of `text`, keyed by its text.
     pub(crate) fn show(self, ui: &mut Ui, t: Tokens, text: &'static str) {
         let corners = Corners::all(M.radius.control);
         let (chrome, ink) = match self {

@@ -10,15 +10,10 @@ use crate::shot::{ShotError, UnknownPage};
 /// Why the tour did not run, printed once through [`ErrorChain`](palantir::ErrorChain).
 #[derive(Debug)]
 pub(crate) enum RunError {
-    /// The arguments are not the tour's.
     Usage,
-    /// `--page` names a page the tour lacks.
     UnknownPage(UnknownPage),
-    /// No headless device opened for a script.
     Gpu(GpuRequestError),
-    /// The window did not open or run.
     Window(WinitHostError),
-    /// A script stopped.
     Shot(ShotError),
 }
 

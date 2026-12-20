@@ -16,8 +16,7 @@ struct Step {
     ramps: Range<u32>,
 }
 
-/// What a script ends with: the rows its last step's ramps took, the capacity, and the
-/// evictions, growths and fallbacks over it.
+/// What a script ends with: the rows its last step's ramps took, the capacity, and the counts.
 #[derive(Debug, PartialEq, Eq)]
 struct Outcome {
     last_rows: Vec<u32>,
@@ -187,9 +186,9 @@ fn a_dry_frame_turns_the_clock_once() {
     );
 }
 
-/// A table full at its soft rows, every row drawn at frame 0, takes at frame 2 the one row no later
-/// frame drew, never row 0; the evicted ramp leaves the index with its row; a survivor keeps its
-/// row; and the evicted ramp, registered again, bakes into another row.
+/// A table full at its soft rows, every row drawn at frame 0, takes at frame 2 the one row no
+/// later frame drew, never row 0; the evicted ramp leaves the index with its row, a survivor
+/// keeps its row, and the evicted ramp registered again bakes into another row.
 #[test]
 fn an_eviction_takes_the_idle_row_and_its_index_entry() {
     let mut table = RowTable::default();
@@ -238,10 +237,9 @@ fn a_hit_keeps_its_row_from_eviction() {
     assert!(!original.contains(&overflow));
 }
 
-/// A 256th ramp in the frame that drew the 255 grows the table past its soft rows: every resident
-/// row id is already in this frame's draw payloads. The flush owes the rows baked, no more: the
-/// magenta row 0, the 255 filled and the overflow at 256, `0..257`, as the backend copies the rest
-/// into its taller texture.
+/// A 256th ramp in the frame that drew the 255 grows the table past its soft rows, as every
+/// resident row id is already in this frame's draw payloads. The flush owes only the rows baked:
+/// row 0, the 255 filled and the overflow at 256, `0..257`; the backend copies the rest.
 #[test]
 fn a_full_table_grows_within_a_frame() {
     let mut table = RowTable::default();
@@ -278,8 +276,8 @@ fn growth_leaves_resident_rows_and_their_texels() {
 }
 
 /// The index holds room for two entries a row, so ten thousand registrations a frame apart, each
-/// evicting into a table of 16 rows, leave its capacity where the table set it: hashbrown
-/// rehashes in place where an eviction's tombstones fill it, as half or more of it is free.
+/// evicting into a table of 16 rows, leave its capacity where it was set: hashbrown rehashes in
+/// place when tombstones fill it, as half or more is free.
 #[test]
 fn eviction_churn_never_resizes_the_index() {
     let mut table = table(16, 16, 16);

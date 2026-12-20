@@ -16,15 +16,14 @@ use glam::Vec2;
 #[derive(Clone, Debug)]
 #[must_use]
 pub struct TextShape<'a> {
-    /// `None`: the encoder places the glyph bbox in the owner's padded inner rect via `align`. `Some(origin)`: the widget owns positioning (bbox origin is `owner.min + origin`, `align`'s placement axes ignored), as TextEdit does for scroll offsets.
+    /// `None`: the encoder places the glyph bbox in the owner's padded inner rect via `align`.
+    /// `Some(origin)`: the widget positions it at `owner.min + origin`, as TextEdit does for
+    /// scroll.
     pub(crate) local_origin: Option<Vec2>,
-    /// Copied into the record pass's arena where it records, unless a handle of that pass.
     pub(crate) text: TextInput<'a>,
-    /// The face and metrics to shape in, one named type mirrored by [`ShapeRecord::Text`](crate::shape::record::ShapeRecord::Text).
     pub(crate) font: GlyphFont,
     pub(crate) wrap: TextWrap,
-    /// Visual placement and cache-key discriminator: the encoder places the bbox by both axes
-    /// (only when `local_origin = None`), and the shaper threads `align.halign()` into cosmic's
+    /// Placement of the bbox (only when `local_origin = None`); `halign` also goes into cosmic's
     /// alignment and the text cache key.
     pub(crate) align: Align,
 }
@@ -40,7 +39,8 @@ impl<'a> TextShape<'a> {
         }
     }
 
-    /// Hand positioning to the caller: the glyph bbox origin becomes `owner.min + origin` and `align`'s placement axes go unread. Named `at_origin`, not `at`, since a run has a pen position rather than a box.
+    /// Places the glyph bbox origin at `owner.min + origin`; `align`'s placement axes go unread.
+    /// Named `at_origin`, not `at`, since a run has a pen position rather than a box.
     ///
     /// # Panics
     ///
@@ -57,8 +57,7 @@ impl<'a> TextShape<'a> {
         self
     }
 
-    /// Where the run sits inside its owner. Unread once
-    /// [`Self::at_origin`] takes placement over.
+    /// Unread once [`Self::at_origin`] takes placement over.
     pub fn align(mut self, a: impl Into<Align>) -> Self {
         self.align = a.into();
         self

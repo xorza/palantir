@@ -1,4 +1,5 @@
-//! Per-`(WidgetId, AnimationSlot)` animation rows, generic over [`Animatable`]. Storage is type-erased: [`AnimationMap`] holds one boxed [`AnimationMapTyped<T>`] per `TypeId` used, allocated by the first `Ui::animate::<T>` call.
+//! Per-`(WidgetId, AnimationSlot)` animation rows, generic over [`Animatable`]. Storage is
+//! type-erased: [`AnimationMap`] holds one boxed [`AnimationMapTyped<T>`] per `TypeId` used.
 
 pub(crate) mod animated;
 pub(crate) mod animation_key;
@@ -23,7 +24,6 @@ use crate::common::typed_stores::{Drained, TypedStores};
 use crate::primitives::math::animatable::Animatable;
 
 /// Central animation table on [`crate::Ui`]; typed maps are allocated on demand by `TypeId`.
-/// Each sweep reads the render frame id that just recorded.
 #[derive(Debug, Default)]
 pub(crate) struct AnimationMap {
     stores: TypedStores<u64>,
@@ -31,8 +31,8 @@ pub(crate) struct AnimationMap {
 
 impl AnimationMap {
     /// Resolve one call site's animated value for this frame into `request.target`, and whether
-    /// it is settled: an instant spec ([`AnimationSpec::is_instant`]) is the target, with no
-    /// probe, and leaves a stale row unticked for the end-of-frame sweep to drop; otherwise tick.
+    /// it is settled. An instant spec ([`AnimationSpec::is_instant`]) is the target, with no
+    /// probe, and leaves a stale row unticked for the end-of-frame sweep to drop.
     ///
     /// The caller owes the repaint when the result is unsettled.
     ///
@@ -52,16 +52,15 @@ impl AnimationMap {
         self.typed_mut::<T>().tick(request, spec, clock)
     }
 
-    /// Get-or-create the typed map for `T`.
     fn typed_mut<T: Animatable>(&mut self) -> &mut AnimationMapTyped<T> {
         self.stores.get_or_default::<AnimationMapTyped<T>>()
     }
 
     /// Drop every row that render frame `render_frame_idx` did not tick: a removed widget's, and a
     /// slot its caller stopped asking for. Once per recorded frame, from
-    /// `WindowFrames::finalize_frame`; a row ticked under an id no widget recorded stays.
+    /// `WindowFrames::finalize_frame`.
     ///
-    /// A typed map that drains to empty is dropped ([`Drained::Drop`]), so an app gone idle holds none.
+    /// A typed map that drains to empty is dropped ([`Drained::Drop`]).
     pub(crate) fn sweep(&mut self, render_frame_idx: u64) {
         self.stores.sweep(&render_frame_idx, Drained::Drop);
     }
@@ -74,12 +73,10 @@ pub(crate) mod internals {
     use crate::primitives::math::animatable::Animatable;
 
     impl AnimationMap {
-        /// No typed map is kept.
         pub(crate) fn is_empty(&self) -> bool {
             self.stores.is_empty()
         }
 
-        /// Rows resident in the `T` map, zero when it has none.
         pub(crate) fn row_count<T: Animatable>(&self) -> usize {
             self.stores
                 .get::<AnimationMapTyped<T>>()

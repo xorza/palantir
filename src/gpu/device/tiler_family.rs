@@ -11,11 +11,8 @@ const MESA: u32 = 0x10005;
 /// A tile-based GPU family that moves whole attachments per pass, as ANGLE lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TilerFamily {
-    /// Arm Mali and Immortalis.
     Mali,
-    /// Imagination PowerVR.
     PowerVr,
-    /// Qualcomm Adreno.
     Adreno,
     /// Broadcom VideoCore, the Raspberry Pi's V3D.
     VideoCore,
@@ -37,7 +34,6 @@ impl TilerFamily {
         }
     }
 
-    /// The family a device named `name` belongs to, by the names its drivers report.
     fn named(name: &str) -> Option<Self> {
         const NAMES: [(&str, TilerFamily); 6] = [
             ("mali", TilerFamily::Mali),

@@ -1,8 +1,6 @@
-//! Per-line halign tests with real cosmic shaping (`cosmic_ui`). They assert the
-//! *block-local* half of alignment: a shaped run is a block with its left edge at x
-//! = 0, and the owner places it with the same halign, so halign appears here only
-//! as the offset of a *narrow* line relative to the widest, never of the block
-//! (that would apply it twice).
+//! Per-line halign tests with real cosmic shaping (`cosmic_ui`). They assert the block-local half
+//! of alignment: a shaped run is a block with its left edge at x = 0 and the owner places it, so
+//! halign shows here only as the offset of a narrow line relative to the widest.
 
 use crate::primitives::layout::align::Align;
 use crate::primitives::layout::align::HAlign;
@@ -36,8 +34,7 @@ fn shape(wrap: f32, halign: HAlign) -> TestShape {
 
 const ALL: [HAlign; 3] = [HAlign::Left, HAlign::Center, HAlign::Right];
 
-/// A single-line run fills its block, so its caret is at the same block-local x
-/// under every halign.
+/// A single-line run fills its block, so its caret has the same block-local x under every halign.
 #[test]
 fn a_single_line_caret_is_halign_independent() {
     let ui = cosmic_ui();
@@ -59,8 +56,7 @@ fn a_single_line_caret_is_halign_independent() {
         );
     }
     let measured = ui.ui().shaper().measure(text, shape(300.0, HAlign::Right));
-    // The caret sits at the glyphs' own extent (h 9.4609375 + i 3.875), not the 300
-    // px wrap target.
+    // The caret sits at the glyphs' own extent (h 9.4609375 + i 3.875), not the 300 px target.
     assert_eq!(xs[0], 9.4609375 + 3.875);
     assert_eq!(measured.extent.size.w, xs[0].ceil());
 }
@@ -133,8 +129,7 @@ fn an_empty_buffer_caret_is_at_the_block_origin() {
 
 #[test]
 fn cache_key_distinguishes_halign() {
-    // Cosmic shapes a different buffer per per-line align; the key must reflect it
-    // so simultaneous lookups cannot pick up the wrong buffer.
+    // Cosmic shapes a different buffer per per-line align; the key must reflect it.
     let c = TextShaper::new();
     let l = c
         .measure(
@@ -178,8 +173,8 @@ fn cache_key_distinguishes_halign() {
 
 #[test]
 fn unbounded_halign_collapses_to_auto_in_key() {
-    // Without a wrap target cosmic cannot apply per-line align, so the key
-    // collapses every halign to `Auto` rather than splitting the cache.
+    // Without a wrap target cosmic cannot apply per-line align, so the key collapses every
+    // halign to `Auto` rather than splitting the cache.
     let c = TextShaper::new();
     let left = c
         .measure(
@@ -221,10 +216,9 @@ fn unbounded_halign_collapses_to_auto_in_key() {
     );
 }
 
-/// Regression: a multi-line editor whose content fits the wrap target must still
-/// shape through the wrap path so cosmic bakes per-line `set_align` offsets;
-/// otherwise `cursor_xy` reads an aligned entry while the encoder paints an
-/// unaligned one.
+/// Regression: a multi-line editor whose content fits the wrap target must still shape through
+/// the wrap path so cosmic bakes per-line `set_align` offsets; otherwise `cursor_xy` reads an
+/// aligned entry while the encoder paints an unaligned one.
 #[test]
 fn rendered_buffer_uses_per_line_align_even_when_content_fits() {
     use crate::scene::layer::Layer;
@@ -247,8 +241,7 @@ fn rendered_buffer_uses_per_line_align_even_when_content_fits() {
     };
     h.frame_value(&mut record);
     let node = h.frame_value(&mut record);
-    // `text_spans[node]` has one entry per `ShapeRecord::Text`: a single text
-    // shape, on the block child carrying the alignment.
+    // One `text_spans` entry per `ShapeRecord::Text`: a single shape, on the block child.
     let node = block_of(h.ui(), node);
     let main = h.ui().plane_layout(Layer::Main);
     let span = main.text_spans[node.idx()];
@@ -266,11 +259,9 @@ fn rendered_buffer_uses_per_line_align_even_when_content_fits() {
     );
 }
 
-/// Regression: `LayoutPass::shape_text` re-shapes through the bounded path for
-/// `TextWrap::Wrap`. With the slot cache keyed on width and halign, layout must hit
-/// it on every steady-state frame, or per-frame text cost grows with glyph count.
-/// `measure_calls` bumps even on a cosmic-cache hit, so compare the delta across
-/// stable frames.
+/// Regression: with the slot cache keyed on width and halign, layout must hit it on every
+/// steady-state frame, or per-frame text cost grows with glyph count. `measure_calls` bumps even
+/// on a cosmic-cache hit, so compare the delta across stable frames.
 #[test]
 fn stable_multiline_holds_constant_per_frame_cost() {
     let mut h = cosmic_ui();
@@ -304,10 +295,9 @@ fn stable_multiline_holds_constant_per_frame_cost() {
 }
 
 /// End-to-end: an empty, unfocused multi-line editor with a long placeholder and
-/// `text_align(RIGHT)` shapes the placeholder through layout. Pins (a)
-/// `TextShape` carries `TOP_RIGHT`, (b) the cached buffer key carries
-/// `LineAlign::Right`, (c) it has a finite wrap target; else the placeholder would
-/// render left-aligned.
+/// `text_align(RIGHT)` shapes the placeholder through layout. Pins that `TextShape` carries
+/// `TOP_RIGHT`, the cached buffer key `LineAlign::Right`, and a finite wrap target; else the
+/// placeholder would render left-aligned.
 #[test]
 fn placeholder_per_line_aligns_under_wrap() {
     use crate::scene::layer::Layer;
@@ -363,8 +353,7 @@ fn placeholder_per_line_aligns_under_wrap() {
     );
 }
 
-/// End-to-end: the widget right-aligns each line on screen, composing block
-/// placement and block-local offset.
+/// End-to-end: the widget right-aligns each line on screen.
 #[test]
 fn multiline_widget_right_aligns_each_line() {
     let mut h = cosmic_ui();

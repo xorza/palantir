@@ -8,9 +8,7 @@ use std::marker::PhantomData;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum LayoutMode {
     Leaf,
-    /// Children laid along `Axis` on one line.
     Stack(Axis),
-    /// Children laid along `Axis`, wrapping onto further lines.
     WrapStack(Axis),
     ZStack,
     Canvas,
@@ -25,18 +23,14 @@ pub(crate) enum LayoutMode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct TableIdx<Table>(NonMaxU16, PhantomData<Table>);
 
-/// The table of `Tree::grid_defs`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct GridDefs;
 
-/// The table of `Tree::scrollbar_defs`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct ScrollbarsDefs;
 
-/// Index into `Tree::grid_defs`.
 pub(crate) type GridDefId = TableIdx<GridDefs>;
 
-/// Index into `Tree::scrollbar_defs`.
 pub(crate) type ScrollbarsDefId = TableIdx<ScrollbarsDefs>;
 
 impl<Table: Copy> TableIdx<Table> {

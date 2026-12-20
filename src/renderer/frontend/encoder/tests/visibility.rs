@@ -17,7 +17,8 @@ use glam::{UVec2, Vec2};
 
 #[test]
 fn cascade_matches_hit_index_for_visible_disabled_and_hidden() {
-    // Visible and disabled share a screen rect; hidden is skipped by the encoder but kept in the hit index. Clicks land on visible only.
+    // Visible and disabled share a screen rect; hidden is skipped by the encoder but kept in the
+    // hit index. Clicks land on visible only.
     let v_color = RgbaF32::srgb(1.0, 0.0, 0.0);
     let d_color = RgbaF32::srgb(0.0, 1.0, 0.0);
     let h_color = RgbaF32::srgb(0.0, 0.0, 1.0);

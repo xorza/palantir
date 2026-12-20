@@ -1,4 +1,5 @@
-//! The cascade walk: [`CascadeEngine`] and its scratch. The module root holds the retained product, this file the machinery that fills it.
+//! The cascade walk: [`CascadeEngine`] and its scratch. The module root holds the retained
+//! product, this file the machinery that fills it.
 
 use crate::cascade::Cascade;
 use crate::cascade::cascade_input_hash::CascadeInputHash;
@@ -55,7 +56,8 @@ impl NodeRows {
     }
 }
 
-/// Where one tree's walk puts its per-node rows; a trait so each walk is monomorphized with the other's branches folded away.
+/// Where one tree's walk puts its per-node rows; a trait so each walk is monomorphized with the
+/// other's branches folded away.
 trait RowSink {
     /// Whether the walk repairs a retained cascade in place: only then may it skip a node whose
     /// inputs held, with its subtree (`layout`'s module doc, "A subtree's rects follow from its
@@ -74,10 +76,9 @@ struct TreeSink<'a> {
     roots: &'a mut Vec<RootRow>,
     arrow_groups: &'a mut Vec<ArrowGroupRow>,
     plane: Plane,
-    /// The root over the node the walk is on; the walk's first node is one.
     root: Option<WidgetId>,
-    /// The slot in `tree.roots` of the next root the walk meets: roots are recorded in
-    /// pre-order, as the walk visits them.
+    /// The slot in `tree.roots` of the next root the walk meets, as roots are recorded in
+    /// pre-order.
     next_root: usize,
 }
 
@@ -105,17 +106,19 @@ impl RowSink for TreeSink<'_> {
                 id,
             });
         }
-        // The pointer layer draws a cursor over the app and takes nothing from it.
         let inert = plane.layer == Layer::Pointer;
-        // Names the keyboard half alone; only `invisible` and the pointer layer remove a node from pointer routing.
+        // Only `invisible` and the pointer layer remove a node from pointer routing.
         let keyboard_off = rows.disabled || rows.invisible || inert;
-        // Disabling takes away what a widget may *do*, not what it occupies: it stays drawn and under the pointer, so it keeps its declared sense; the response it reads has its interaction half cleared.
+        // Disabling takes away what a widget may *do*, not what it occupies: it stays drawn and
+        // under the pointer, so it keeps its declared sense; its response has the interaction half
+        // cleared.
         let sense = if rows.invisible || inert {
             Sense::NONE
         } else {
             attrs.sense()
         };
-        // Focus is the exception: focusing a disabled widget would put the keyboard where no key is answered.
+        // Focus is the exception: a focused disabled widget would put the keyboard where no key is
+        // answered.
         let focusable = !keyboard_off && attrs.is_focusable();
         if !keyboard_off && let Some(axis) = attrs.arrow_focus() {
             self.arrow_groups.push(ArrowGroupRow { id, axis });
@@ -169,7 +172,6 @@ struct TreePatch<'a, const INCREMENTAL: bool> {
 enum Refresh {
     /// In place, skipping each node whose inputs held, on each plane whose row counts held.
     Patch,
-    /// Afresh, every node walked.
     Repack,
 }
 
@@ -266,7 +268,8 @@ struct Frame {
 #[derive(Debug, Default)]
 pub(crate) struct CascadeEngine {
     stack: Vec<Frame>,
-    /// One node's rows on the incremental path, cleared per node: each node's rows are copied over its retained span at once, so the buffer never holds more than one node.
+    /// One node's rows on the incremental path, cleared per node, so the buffer never holds more
+    /// than one node.
     paint_rows: Vec<Paint>,
     pub(crate) counters: CascadeCounters,
 }
@@ -391,8 +394,8 @@ impl CascadeEngine {
             );
         }
 
-        // `pre_record` clears `cur` before relayout can query the preceding responses.
-        // The buffers swap every frame; hashbrown `clone_from` reallocates when bucket counts differ.
+        // `pre_record` clears `cur` before relayout can query the preceding responses. The buffers
+        // swap every frame; hashbrown `clone_from` reallocates when bucket counts differ.
         cascade.resolved.clear();
         cascade.resolved.extend(forest.ids.resolved());
         cascade.by_id.clear();
@@ -421,7 +424,8 @@ fn seal(forest: &Forest, key: CascadeKey, cascade: &mut Cascade) {
     );
 }
 
-/// A cascade whose key keeps its structure still has one entry per node and one arena column per plane, in `forest`'s paint order.
+/// A cascade whose key keeps its structure still has one entry per node and one arena column per
+/// plane, in `forest`'s paint order.
 fn debug_assert_retained_fits(forest: &Forest, cascade: &Cascade) {
     debug_assert_eq!(cascade.entries.len(), forest.total_nodes());
     let mut entries_base = 0u32;
@@ -453,9 +457,9 @@ impl CascadeEngine {
     ///
     /// **Incremental recompute.** A node whose [`CascadeInputHash`] (inherited state and own rect)
     /// and subtree rollup both held keeps its rows; a moved transform or clip changes every child's
-    /// prefix, so the change reaches exactly its subtree. A clean node is skipped with its subtree
-    /// (`layout`'s module doc, "A subtree's rects follow from its node"). Movement within the zero
-    /// tolerance of [`float_hash::canon_bits`] reads as held.
+    /// prefix, so the change reaches exactly its subtree. A clean node is skipped with its
+    /// subtree (`layout`'s module doc, "A subtree's rects follow from its node"). Movement within
+    /// the zero tolerance of [`float_hash::canon_bits`] reads as held.
     fn run_tree<S: RowSink>(
         &mut self,
         source: TreeSource<'_>,
@@ -515,13 +519,16 @@ impl CascadeEngine {
 
             let screen_rect = parent.transform.apply_rect(layout_rect);
             let visible_rect = paint_rect::clip_screen(screen_rect, parent.clip);
-            // The transform descendants inherit and direct shapes paint under (`Panel::transform`): `parent ∘ self_anchored`. The `None` arm skips the compose; `compute_paint_rect` reuses it.
+            // The transform descendants inherit and direct shapes paint under
+            // (`Panel::transform`): `parent ∘ self_anchored`. `compute_paint_rect` reuses it.
             let desc_transform = match tree.anchored_transform(id, layout_rect) {
                 Some(t) => parent.transform.compose(t),
                 None => parent.transform,
             };
             let clips = attrs.clip_mode().is_clip();
-            // The encoder pushes this inner box as the clip mask before the body; clipping here keeps shape damage and child clips matching what paints (else a TextEdit's tall text shape damages past the editor on every scroll).
+            // The encoder pushes this inner box as the clip mask before the body; clipping here
+            // keeps shape damage and child clips matching what paints (else a TextEdit's tall text
+            // shape damages past the editor on every scroll).
             let shape_clip = if clips {
                 let mask_screen = parent
                     .transform
@@ -534,7 +541,8 @@ impl CascadeEngine {
                 (ClipMode::Rounded, Some(mask)) => parent.rounded_within(mask),
                 _ => parent.rounded,
             };
-            // Invisible nodes never paint; a `Rect::ZERO` rollup seed keeps a hidden subtree from inflating the ancestor's `subtree_paint_rect` and defeating the cull.
+            // Invisible nodes never paint; a `Rect::ZERO` rollup seed keeps a hidden subtree from
+            // inflating the ancestor's `subtree_paint_rect` and defeating the cull.
             let ctx = PaintRectCtx {
                 tree,
                 layout,
@@ -601,7 +609,8 @@ impl CascadeEngine {
                     cascade_prefix: cascade.prefix(),
                 });
             } else if let Some(parent_frame) = self.stack.last_mut() {
-                // Leaf: no frame; its slot holds the seed, folded into the parent. Skips a Frame push/pop and prefix hashing.
+                // Leaf: no frame; its slot holds the seed, folded into the parent. Skips a Frame
+                // push/pop and prefix hashing.
                 parent_frame.subtree_paint_rect =
                     parent_frame.subtree_paint_rect.union(subtree_seed);
             }

@@ -1,4 +1,4 @@
-//! Pivot-anchored zoom configuration for a `Scroll::both`, with its two axes [`ZoomModifier`] and [`ZoomPivot`].
+//! Zoom configuration of a `Scroll::both`: its [`ZoomModifier`] and [`ZoomPivot`].
 
 use crate::primitives::math::domain;
 use std::ops::RangeInclusive;

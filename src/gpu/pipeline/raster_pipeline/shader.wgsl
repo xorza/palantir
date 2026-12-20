@@ -1,15 +1,12 @@
-// Palantir raster-atlas shader — the draw program for both the glyph atlas
-// and the icon atlas. Contract:
+// Palantir raster-atlas shader: the draw program for both the glyph atlas and the icon atlas.
 // - color comes in straight-alpha linear f16 (no sRGB decode here).
 // - output is premultiplied linear: vec4(rgb*a, a).
-// - blend = PREMULTIPLIED_ALPHA_BLENDING; render target is sRGB
-//   (GPU re-encodes on write).
-// - mask pages = R8Unorm linear; color pages = Rgba8Unorm holding sRGB bytes,
-//   which `color_load` decodes to linear straight RGBA, so a move copies them
-//   exactly on every backend.
+// - blend = PREMULTIPLIED_ALPHA_BLENDING; render target is sRGB (GPU re-encodes on write).
+// - mask pages = R8Unorm linear; color pages = Rgba8Unorm holding sRGB bytes, which `color_load`
+//   decodes to linear straight RGBA, so a move copies them exactly on every backend.
 // - each kind binds up to four pages; a quad's page rides in `uv_and_kind`.
 // - `uv_and_kind` packs u, the page, two flags, and v; Rust owns the field widths and
-//   substitutes them below. Both atlases cap well under the room u gets.
+//   substitutes them below.
 
 struct VertexIn {
     @builtin(vertex_index) idx: u32,
@@ -17,8 +14,7 @@ struct VertexIn {
     @location(1) dim: vec2<u32>,     // raster texels
     @location(2) size: vec2<u32>,    // drawn physical px
     @location(3) uv_and_kind: u32,   // (u | page and flags<<U_BITS | v<<V_SHIFT)
-    // Linear straight RGBA — the `Float16x4` fetch widens in hardware,
-    // no shader unpack.
+    // Linear straight RGBA; the `Float16x4` fetch widens in hardware.
     @location(4) color: vec4<f32>,
     // The rounded clips that cut the quad (`ClipChain`).
     @location(5) chain: u32,
@@ -28,19 +24,17 @@ struct VertexOut {
     @invariant @builtin(position) position: vec4<f32>,
     @location(0) color: vec4<f32>,          // linear straight
     @location(1) @interpolate(flat) flags: u32, // FLAG_* below
-    // Atlas texel coordinate. A quad drawn at its raster's own size sits on
-    // whole pixels, so every fragment center lands on a texel center and the
-    // texel it reads is this one, truncated.
+    // Atlas texel coordinate. A quad at its raster's own size sits on whole pixels, so every
+    // fragment center lands on a texel center and the texel read is this one, truncated.
     @location(2) texel: vec2<f32>,
-    // The raster's texel rect as inclusive min/max — read only under
-    // FLAG_RESAMPLE.
+    // The raster's texel rect as inclusive min/max, read only under FLAG_RESAMPLE.
     @location(3) @interpolate(flat) texel_rect: vec4<i32>,
     @location(4) @interpolate(flat) chain: u32,
 }
 
-// The `uv_and_kind` layout: `u` in the low `U_BITS`, the page and the carried
-// flags in the `FLAG_MASK` bits above it, `v` from `V_SHIFT` up. Rust owns
-// every number and substitutes it in — see `raster_quad` and `ShaderBody`.
+// The `uv_and_kind` layout: `u` in the low `U_BITS`, the page and the carried flags in the
+// `FLAG_MASK` bits above it, `v` from `V_SHIFT` up. Rust substitutes every number
+// (`raster_quad`, `ShaderBody`).
 const U_BITS: u32 = /*{U_BITS}*/;
 const U_MASK: u32 = (1u << U_BITS) - 1u;
 const V_SHIFT: u32 = /*{V_SHIFT}*/;
@@ -49,9 +43,8 @@ const FLAG_MASK: u32 = /*{FLAG_MASK}*/;
 const FLAG_PAGE: u32 = /*{FLAG_PAGE}*/;               // the page of the quad's kind
 const FLAG_DESATURATE: u32 = /*{FLAG_DESATURATE}*/;  // color icons only; see `fs`
 const FLAG_COLOR: u32 = /*{FLAG_COLOR}*/;            // sample color, not mask
-// Set by `vs`, not carried in: the quad is drawn at a size other than its
-// raster's, so `fs` filters instead of reading texel for texel. The bit
-// just above the carried ones.
+// Set by `vs`, not carried in: the quad is drawn at a size other than its raster's, so `fs`
+// filters instead of reading texel for texel. The bit just above the carried ones.
 const FLAG_RESAMPLE: u32 = FLAG_MASK + 1u;
 
 // The straight linear RGBA at `at` of color page `page`, its sRGB bytes decoded.
@@ -77,8 +70,7 @@ fn vs(in: VertexIn) -> VertexOut {
     var out: VertexOut;
     out.position = palantir_clip_from_px(vec2<f32>(pos));
 
-    // Straight-alpha linear color. Shader premuls at output; no sRGB
-    // decode — the instance lanes are linear.
+    // Straight-alpha linear color; the shader premultiplies at output.
     out.color = in.color;
     out.flags = flags | select(0u, FLAG_RESAMPLE, any(in.size != in.dim));
     out.texel = uv_texel;
@@ -101,9 +93,8 @@ struct SpunIn {
     @location(7) rotor: vec2<f32>,
 }
 
-// `VertexOut`'s fields, then the quad's own unturned frame: the position
-// relative to its center and its half size, which `fs_spun` fades the edges
-// by.
+// `VertexOut`'s fields, then the quad's own unturned frame: the position relative to its center
+// and its half size, which `fs_spun` fades the edges by.
 struct SpunOut {
     @builtin(position) position: vec4<f32>,
     @location(0) color: vec4<f32>,
@@ -115,10 +106,9 @@ struct SpunOut {
     @location(6) @interpolate(flat) chain: u32,
 }
 
-// A turned quad. Its texels no longer sit on pixels, so it always takes the
-// filtered path; it reaches `PALANTIR_AA_HALF_WIDTH` past each drawn edge in its own
-// frame, where a rotation keeps distances, and the texel coordinate runs on
-// with it, clamped to the raster's slot by `taps`.
+// A turned quad. Its texels no longer sit on pixels, so it always takes the filtered path; it
+// reaches `PALANTIR_AA_HALF_WIDTH` past each drawn edge in its own frame, where a rotation keeps
+// distances, and the texel coordinate runs on with it, clamped to the raster's slot by `taps`.
 @vertex
 fn vs_spun(in: SpunIn) -> SpunOut {
     let u = in.uv_and_kind & U_MASK;
@@ -143,8 +133,8 @@ fn vs_spun(in: SpunIn) -> SpunOut {
     return out;
 }
 
-// Bilinear weights and the four texel addresses around `texel`, clamped to
-// the raster's own rect so a tap never reads a neighboring slot.
+// Bilinear weights and the four texel addresses around `texel`, clamped to the raster's own rect
+// so a tap never reads a neighboring slot.
 struct Taps {
     lo: vec2<i32>,
     hi: vec2<i32>,
@@ -177,14 +167,11 @@ fn texel_color(in: VertexOut) -> vec4<f32> {
         let cov = palantir_mask_texel(in.flags & FLAG_PAGE, vec2<i32>(in.texel));
         return premultiply(in.color.rgb, in.color.a * cov);
     }
-    // Color emoji or color icon: the load decodes the page's sRGB bytes to
-    // linear straight RGBA. Premultiply at output; the run alpha modulates
-    // the whole premultiplied result, so faded text fades its emoji too and a
-    // faded icon fades whole.
+    // Color emoji or color icon. Premultiply at output; the run alpha modulates the whole
+    // premultiplied result, so faded text fades its emoji too.
     let s = color_load(in.flags & FLAG_PAGE, vec2<i32>(in.texel));
-    // DESATURATE collapses the artwork to its luminance — the disabled look
-    // for an icon whose own colors the tint cannot replace. Alpha is
-    // untouched, so the shape is unchanged and only the hue goes.
+    // DESATURATE collapses the artwork to its luminance, the disabled look for an icon whose own
+    // colors the tint cannot replace. Alpha is untouched.
     let gray = vec3<f32>(dot(s.rgb, PALANTIR_LUMA));
     let rgb = select(s.rgb, gray, (in.flags & FLAG_DESATURATE) != 0u);
     return premultiply(rgb, s.a) * in.color.a;
@@ -200,9 +187,8 @@ fn fs_spun(in: SpunOut) -> @location(0) vec4<f32> {
     return resampled(VertexOut(in.position, in.color, in.flags, in.texel, in.texel_rect, in.chain)) * fade;
 }
 
-// An icon drawn at a size other than its raster's: the four nearest texels,
-// filtered by hand, clamped to the raster's own slot. Color taps are
-// premultiplied before they blend, like every color interpolation.
+// An icon drawn at a size other than its raster's: the four nearest texels, filtered by hand and
+// clamped to the raster's own slot. Color taps are premultiplied before they blend.
 fn resampled(in: VertexOut) -> vec4<f32> {
     let t = taps(in.texel, in.texel_rect);
     let page = in.flags & FLAG_PAGE;
@@ -217,8 +203,7 @@ fn resampled(in: VertexOut) -> vec4<f32> {
         mix(premultiplied(c[2]), premultiplied(c[3]), t.f.x),
         t.f.y,
     );
-    // Luminance is linear, so the premultiplied gray is the gray of the
-    // straight color times its alpha — the same look as `fs`'s.
+    // Luminance is linear, so the premultiplied gray is the straight gray times its alpha.
     let gray = vec3<f32>(dot(s.rgb, PALANTIR_LUMA));
     let rgb = select(s.rgb, gray, (in.flags & FLAG_DESATURATE) != 0u);
     return vec4<f32>(rgb, s.a) * in.color.a;

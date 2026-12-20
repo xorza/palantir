@@ -9,24 +9,22 @@ use crate::shape::geometry::box_geometry::{BoxGeometry, PlacedBox};
 use crate::shape::geometry::triangle_geometry::{self, PlacedTriangle, TriangleGeometry};
 use std::hash::Hasher as _;
 
-/// The closed shape a paint covers, owner-relative. What an image or an effect shows fits the
-/// shape's rect: a box's own, or a triangle's covering rect, as its gradient spans it.
+/// The closed shape a paint covers, owner-relative. An image or an effect fits the shape's rect:
+/// a box's own, or a triangle's covering rect.
 ///
-/// One enum per family and stage over a struct per kind that owns its math, as `std`'s `IpAddr`
-/// wraps `Ipv4Addr` and `Ipv6Addr`; [`StrokeGeometry`] is the strokes'. Refused: the variants
-/// inline, which turns each kind's methods into enum matches; one geometry enum for every family,
-/// whose pairs with paints no family draws would be representable.
+/// One enum per family over a struct per kind that owns its math, as `std`'s `IpAddr` wraps
+/// `Ipv4Addr` and `Ipv6Addr`; [`StrokeGeometry`] is the strokes'. Refused: the variants inline,
+/// which turns each kind's methods into enum matches; one geometry enum for every family, whose
+/// pairs with paints no family draws would be representable.
 ///
 /// [`StrokeGeometry`]: crate::shape::geometry::stroke_geometry::StrokeGeometry
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ClosedGeometry {
-    /// A rect's or a circle's box.
     Box(BoxGeometry),
     Triangle(TriangleGeometry),
 }
 
-/// A [`ClosedGeometry`] placed in its owner, in the owner's logical frame, which a payload packs
-/// through the shape template.
+/// A [`ClosedGeometry`] placed in its owner, in the owner's logical frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum PlacedClosed {
     Box(PlacedBox),
@@ -34,9 +32,8 @@ pub(crate) enum PlacedClosed {
 }
 
 impl ClosedGeometry {
-    /// The geometry placed in an owner at `owner_rect`: placed owner-local, then moved by the
-    /// owner's position, as a box's fill and its cull bound are; `None` for a triangle whose
-    /// fitted area paints nothing.
+    /// The geometry placed in an owner at `owner_rect`; `None` for a triangle whose fitted area
+    /// paints nothing.
     pub(crate) fn place(self, owner_rect: Rect) -> Option<PlacedClosed> {
         match self {
             Self::Box(geometry) => Some(PlacedClosed::Box(
@@ -48,9 +45,8 @@ impl ClosedGeometry {
         }
     }
 
-    /// The shape's covering rect in an owner of `owner_size`, owner-local: a box's rect, a
-    /// circle's square, a triangle's corner centers grown by its radius; [`Rect::ZERO`] for a
-    /// triangle that places nothing.
+    /// The shape's owner-local covering rect: a box's rect, a circle's square, a triangle's corner
+    /// centers grown by its radius; [`Rect::ZERO`] for a triangle that places nothing.
     pub(crate) fn local_bounds(self, owner_size: Size) -> Rect {
         match self {
             Self::Box(geometry) => geometry.place(owner_size).rect,
@@ -60,9 +56,8 @@ impl ClosedGeometry {
         }
     }
 
-    /// Whether the shape paints nothing wherever it is placed: a box's rect of its own of no
-    /// size, or a triangle of no area, which no fit gives one. The owner's rect is sized where it
-    /// is drawn.
+    /// Whether the shape paints nothing wherever it is placed: a box's own rect of no size, or a
+    /// triangle of no area, which no fit gives one.
     pub(crate) fn is_paint_empty(self) -> bool {
         match self {
             Self::Box(geometry) => geometry.local_rect.is_some_and(Rect::is_paint_empty),
@@ -70,7 +65,6 @@ impl ClosedGeometry {
         }
     }
 
-    /// Feed the geometry into a record's hash.
     pub(crate) fn hash_into(self, h: &mut Hasher) {
         match self {
             Self::Box(geometry) => {
@@ -95,8 +89,7 @@ impl NanCheck for ClosedGeometry {
 }
 
 impl PlacedClosed {
-    /// The shape's covering rect: a box's own, a circle's square, or the triangle's box, its
-    /// corners' centers grown by its radius, which its gradient, its image and its effect span.
+    /// The shape's covering rect, which its gradient, image and effect span.
     pub(crate) fn bounds(self) -> Rect {
         match self {
             Self::Box(placed) => placed.rect,
@@ -116,10 +109,9 @@ mod tests {
     use glam::Vec2;
 
     /// A placed shape moves by the owner's position: a rect of its own at (3, 4) in an owner at
-    /// (100, 200) lies at (103, 204); a circle in the
-    /// owner's 8 × 4 rect at (10.5, 20.25) is the 4 × 4 square centered in it, (12.5, 20.25),
-    /// rounded by 2; a sharp triangle's corners, its corner centers, move by (100, 200), and one
-    /// of no area places nothing.
+    /// (100, 200) lies at (103, 204); a circle in the owner's 8 × 4 rect at (10.5, 20.25) is the
+    /// 4 × 4 square centered in it, (12.5, 20.25), rounded by 2; a sharp triangle's corners move
+    /// by (100, 200), and one of no area places nothing.
     #[test]
     fn a_placed_shape_moves_by_its_owner() {
         let rect = ClosedGeometry::Box(BoxGeometry {

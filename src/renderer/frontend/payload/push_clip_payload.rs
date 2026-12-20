@@ -3,7 +3,8 @@
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 
-/// Scissor clip payload. `corners` is all-zero for plain rect clips; non-zero selects the composer's rounded-mask path.
+/// Scissor clip payload. `corners` is all-zero for plain rect clips; non-zero selects the
+/// composer's rounded-mask path.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PushClipPayload {
     pub(crate) rect: Rect,

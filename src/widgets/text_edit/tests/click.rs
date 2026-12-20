@@ -125,7 +125,6 @@ fn escape_blurs_focus() {
 
 #[test]
 fn caret_clamps_after_external_buffer_shrink() {
-    // The buffer can shrink between frames; `show()` must clamp a stale caret.
     let mut h = Harness::new(SMALL);
     let mut buf = String::from("hello");
 
@@ -312,8 +311,8 @@ fn drag_select_continues_past_editor_bounds() {
         });
     }
 
-    // While held, dragging outside the rect keeps extending the selection and
-    // the anchor; it gates on capture-based `held`, not hover-gated `pressed`.
+    // While held, dragging outside the rect keeps extending the selection: it gates on
+    // capture-based `held`, not hover-gated `pressed`.
     let ed_id = WidgetId::from_hash("drag-ed");
 
     let mut h = Harness::mono(NARROW);
@@ -624,7 +623,8 @@ fn caret_click_is_scale_invariant_under_zoom() {
     );
 }
 
-/// Focus and hover each answer "within" by the same ancestry walk; the pointer leaving ends hover but keeps focus.
+/// Focus and hover each answer "within" by the same ancestry walk; the pointer leaving ends
+/// hover but keeps focus.
 #[test]
 fn focus_and_hover_within_follow_their_targets_ancestry() {
     let mut h = Harness::new(SMALL);

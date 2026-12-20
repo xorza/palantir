@@ -1,24 +1,21 @@
-//! The shaped-buffer cache: which buffers are resident, how long each stays, and
-//! the pool an evicted one is recycled through.
+//! The shaped-buffer cache: which buffers are resident, how long each stays, and the pool an
+//! evicted one is recycled through.
 //!
-//! Bounded by age, not capacity: a count budget below the working set thrashes
-//! (redraw is cyclic, LRU's worst case) and above it fills with widths a resize
-//! drag never revisits. [`ShapedBufferCache::insert`] files a probationary ticket,
-//! [`ShapedBufferCache::hit`] promotes, [`ShapedBufferCache::supersede`] demotes,
-//! and [`ShapedBufferCache::tick_frame`] settles what came due; the
-//! [`ExpiryWheel`] contract ([`crate::common::expiry_wheel`]) holds only if all
-//! four agree.
+//! Bounded by age, not capacity: a count budget below the working set thrashes (redraw is
+//! cyclic, LRU's worst case) and above it fills with widths a resize drag never revisits.
+//! [`ShapedBufferCache::insert`] files a probationary ticket, [`ShapedBufferCache::hit`]
+//! promotes, [`ShapedBufferCache::supersede`] demotes, and [`ShapedBufferCache::tick_frame`]
+//! settles what came due; the [`ExpiryWheel`] contract ([`crate::common::expiry_wheel`]) holds
+//! only if all four agree.
 //!
-//! A shape outlives its size. Shaping runs unhinted, so cosmic-text's glyphs are in em
-//! units and a [`TextShapeKey`] of another size, leading or width shapes the same text
-//! alike: [`ShapedBufferCache::donor_lines`] hands a miss the shaped lines of a resident
-//! buffer of its identity, or of one that expired, which a [`ShapeStore`] keeps, to lay out
-//! at its own metrics, as cosmic-text's own `Buffer::set_metrics` lays out again and shapes
-//! nothing. A theme transition moves every font size on most frames, and a run the layout
-//! measures only when its size moves outlives the probation window of the buffer it shaped,
-//! so an expired buffer leaves its lines for as long as a rendered run is kept. Refused:
-//! cosmic-text's `shape-run-cache`, which builds a `String` key for every run it looks up
-//! and trims by walking its whole map each frame.
+//! A shape outlives its size. Shaping runs unhinted, so glyphs are in em units and a
+//! [`TextShapeKey`] of another size, leading or width shapes the same text alike:
+//! [`ShapedBufferCache::donor_lines`] hands a miss the shaped lines of a resident buffer of its
+//! identity, or of an expired one a [`ShapeStore`] keeps, to lay out at its own metrics, as
+//! cosmic-text's `Buffer::set_metrics` does. A theme transition moves every font size on most
+//! frames, so an expired buffer leaves its lines for as long as a rendered run is kept. Refused:
+//! cosmic-text's `shape-run-cache`, which builds a `String` key for every run it looks up and
+//! trims by walking its whole map each frame.
 
 use crate::common::expiry_wheel::ExpiryWheel;
 use crate::text::cosmic::cache_entry::{CacheEntry, ShapedBuffer};
@@ -31,19 +28,16 @@ use cosmic_text::{Buffer, BufferLine};
 use rustc_hash::FxHashMap;
 use std::collections::hash_map::Entry;
 
-/// Frames a pooled buffer must sit untouched before the pool lets it go. Long against the pauses
-/// in a resize drag, so a drag that resumes finds its buffers; short against a session, so a burst
-/// of text does not hold its peak for good.
+/// Frames a pooled buffer must sit untouched before the pool lets it go: long against the pauses
+/// in a resize drag, short against a session.
 pub(crate) const POOL_TRIM_PERIOD_FRAMES: u64 = 600;
 
 /// The longest a rendered run waits to be retired: its keep plus the stagger.
 pub(crate) const KEEP_FRAMES: u64 = RENDERED_RUN_KEEP_FRAMES + RENDERED_RUN_KEEP_SPREAD_MASK;
 
-/// An evicted entry's allocations, as the pool hands them back to be shaped into.
 #[derive(Debug)]
 pub(super) struct Recycled {
     pub(super) buffer: Buffer,
-    /// Empty, with the capacity of the source it last held.
     pub(super) source: String,
 }
 
@@ -60,12 +54,10 @@ impl Recycled {
     }
 }
 
-/// A resident shaped buffer with the x its glyph block starts at.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ShapedRun<'a> {
     pub(crate) buffer: &'a Buffer,
     pub(crate) left: f32,
-    /// The source bytes the buffer shows, when a truncating fit cut it.
     pub(crate) cut: Option<TextCut>,
 }
 
@@ -79,18 +71,16 @@ pub(super) struct ShapedBufferCache {
     /// Where a miss finds a shape of its text at other metrics.
     shapes: ShapeStore,
     /// The frame clock every text cache in the crate ages against, advanced by
-    /// [`Self::tick_frame`] and stamped on every entry. Downstream caches read it
-    /// through [`TextShaper::frame`](crate::text::shaper::TextShaper) instead of
-    /// counting, so [`RENDERED_RUN_KEEP_FRAMES`] can state an ordering against them.
+    /// [`Self::tick_frame`]. Downstream caches read it through
+    /// [`TextShaper::frame`](crate::text::shaper::TextShaper) instead of counting, so
+    /// [`RENDERED_RUN_KEEP_FRAMES`] can state an ordering against them.
     ///
-    /// It advances on record while the backend sweeps on submit, so it can jump or
-    /// stall: fine for an age comparison, never a `frame % INTERVAL == 0` gate. It
-    /// counts host frames: N windows painting together tick it once per round
-    /// (`FrameRuntime::tick_text_clock`).
+    /// It can jump or stall, as record advances it while the backend sweeps on submit: fine for
+    /// an age comparison, never a `frame % INTERVAL == 0` gate. It counts host frames: N windows
+    /// painting together tick it once per round (`FrameRuntime::tick_text_clock`).
     frame: u64,
-    /// Which keys come due on which frame. A wheel, not an earliest-`keep_until` gate:
-    /// a key changing every frame re-pins that minimum on each insert, and every frame
-    /// would walk the whole map to reclaim one entry.
+    /// Which keys come due on which frame. A wheel, not an earliest-`keep_until` gate: a key
+    /// changing every frame would re-pin that minimum and walk the whole map each frame.
     expiry: ExpiryWheel<TextShapeKey>,
     recycle_pool: RecyclePool,
     pub(super) counters: CacheCounters,
@@ -118,8 +108,8 @@ impl ShapedBufferCache {
         self.frame
     }
 
-    /// Look up the shaped run of `text` under `key`, or `None` when no buffer of it is resident.
-    /// Absence is an answer here. Does not promote, unlike [`Self::hit`].
+    /// The shaped run of `text` under `key`, `None` when none is resident. Does not promote,
+    /// unlike [`Self::hit`].
     pub(super) fn shaped_run(&self, key: TextShapeKey, text: &str) -> Option<ShapedRun<'_>> {
         self.entries
             .get(&key)
@@ -150,9 +140,7 @@ impl ShapedBufferCache {
         Some(entry)
     }
 
-    /// The cached unbounded shape a truncating fit cuts from. Read once per miss by
-    /// `CosmicMeasure::shape_truncated` (after restoring the key), which snapshots the
-    /// glyphs since shaping needs the measurer mutably. Does not promote.
+    /// The cached unbounded shape a truncating fit cuts from; does not promote.
     pub(super) fn probe(&self, key: TextShapeKey) -> &CacheEntry {
         self.entries
             .get(&key)
@@ -160,10 +148,9 @@ impl ShapedBufferCache {
     }
 
     /// The lines of a buffer that shaped `text` whole under `key`'s identity, to be laid out
-    /// again: a resident one of another size or leading, else, with none resident, the one an
-    /// expired entry left, at other metrics or under `key` itself. A shape at `key`'s metrics and
-    /// another width answers `None`, as a resize drag shapes into a recycled buffer's
-    /// allocations, where a copy of the lines allocates each of them.
+    /// again: a resident one of another size or leading, else the one an expired entry left. A
+    /// shape at `key`'s metrics and another width answers `None`, as a resize drag shapes into a
+    /// recycled buffer's allocations, where a copy of the lines allocates each of them.
     pub(super) fn donor_lines(&mut self, key: TextShapeKey, text: &str) -> Option<&[BufferLine]> {
         if let Some(donor) = self.shapes.donor(key)
             && let Some(entry) = self.entries.get(&donor)
@@ -177,8 +164,8 @@ impl ShapedBufferCache {
 
     /// File `shaped` under `key`, probationary until a [`Self::hit`] promotes it.
     pub(super) fn insert(&mut self, key: TextShapeKey, shaped: ShapedBuffer) {
-        // Counted here, not per `shape_until_scroll`: one cached run is one tally even if
-        // the truncation back-off reshapes several times. The ellipsis probe isn't counted.
+        // Counted here, not per `shape_until_scroll`: one cached run is one tally even if the
+        // truncation back-off reshapes. The ellipsis probe isn't counted.
         self.counters.shapes.bump();
         let dies_at = self.probation_dies_at();
         let ticket_seq = self.expiry.schedule(key, dies_at);
@@ -209,14 +196,13 @@ impl ShapedBufferCache {
             .reserve_for(resident + self.shapes.kept_len());
     }
 
-    /// The frame an entry filed into the probation window is first dead.
     const fn probation_dies_at(&self) -> u64 {
         self.frame + PROBATION_KEEP_FRAMES + 1
     }
 
-    /// Demote `key` to the probation window: its reuse slot now answers another key.
-    /// Only shortens a deadline, and files a second ticket for the earlier frame since
-    /// the outstanding one sits at the retracted deadline. Silent on a non-resident key.
+    /// Demotes `key` to the probation window: its reuse slot now answers another key. Only
+    /// shortens a deadline, filing a second ticket for the earlier frame. Silent on a
+    /// non-resident key.
     pub(super) fn supersede(&mut self, key: TextShapeKey) {
         let dies_at = self.probation_dies_at();
         let Some(entry) = self.entries.get_mut(&key) else {
@@ -232,10 +218,9 @@ impl ShapedBufferCache {
         }
     }
 
-    /// Advance the shared frame clock one frame and drop every buffer whose deadline
-    /// has passed. The one place the clock moves. Cost tracks what expires. A ticket is
-    /// a hint: [`Self::hit`] pushes a deadline out and files nothing, so the real
-    /// `dies_at` is re-read and a live entry re-filed.
+    /// Advances the shared frame clock one frame, the one place it moves, and drops every buffer
+    /// whose deadline has passed. A ticket is a hint: [`Self::hit`] pushes a deadline out and
+    /// files nothing, so the real `dies_at` is re-read and a live entry re-filed.
     pub(super) fn tick_frame(&mut self) {
         self.frame += 1;
         let frame = self.frame;
@@ -278,8 +263,7 @@ impl ShapedBufferCache {
         self.recycle_pool.tick(frame);
     }
 
-    /// Drop every shaped buffer now, recycling each. Owed by `CosmicMeasure::load_font`;
-    /// tests use it for a guaranteed-cold cache.
+    /// Drops every shaped buffer, recycling each; owed by `CosmicMeasure::load_font`.
     pub(super) fn drop_all(&mut self) {
         let recycle_pool = &mut self.recycle_pool;
         #[expect(
@@ -293,12 +277,11 @@ impl ShapedBufferCache {
         self.expiry.clear();
     }
 
-    /// A buffer to reshape into, or `None` when the caller must build one.
     pub(super) fn take_recycled(&mut self) -> Option<Recycled> {
         self.recycle_pool.pop()
     }
 
-    /// Hand back allocations that never became an entry (the ellipsis probe's).
+    /// Takes back allocations that never became an entry (the ellipsis probe's).
     pub(super) fn recycle(&mut self, recycled: Recycled) {
         self.recycle_pool.reserve_for(1);
         self.recycle_pool.push(recycled);
@@ -308,20 +291,18 @@ impl ShapedBufferCache {
 
 /// LIFO pool fed by eviction; `Buffer::set_text` reuses its allocations.
 ///
-/// Uncapped, so it never holds more than the cache's peak: a buffer is built only when the pool
-/// is empty, so every buffer was an entry at once. A cap below the peak would drop buffers that
-/// the next frame of a drag builds again. It trims what goes cold instead, as Go's `sync.Pool`
-/// drops a victim generation: the buffers the pool never dipped into over a
-/// [`POOL_TRIM_PERIOD_FRAMES`] period are surplus, and go one per frame over the next, so no frame
-/// frees a heap.
+/// Uncapped, as a buffer is built only when the pool is empty, so it never holds more than the
+/// cache's peak; a lower cap would drop buffers the next drag frame builds again. It trims what
+/// goes cold instead, as Go's `sync.Pool` drops a victim generation: buffers the pool never dipped
+/// into over a [`POOL_TRIM_PERIOD_FRAMES`] period are surplus and go one per frame over the next,
+/// so no frame frees a heap.
 #[derive(Debug, Default)]
 struct RecyclePool {
     buffers: Vec<Recycled>,
     /// The fewest buffers the pool held this period: that many sat untouched through it.
     low_water: usize,
-    /// Buffers the last period left untouched and not yet dropped.
+    /// Surplus from the last period, not yet dropped.
     surplus: usize,
-    /// The frame the current period ends on.
     period_ends: u64,
 }
 
@@ -335,7 +316,6 @@ impl RecyclePool {
         self.buffers.push(recycled);
     }
 
-    /// Room for `count` more buffers than the pool holds.
     fn reserve_for(&mut self, count: usize) {
         self.buffers.reserve(count);
     }
@@ -368,22 +348,18 @@ pub(crate) mod internals {
     use crate::text::extent::TextExtent;
 
     impl ShapedBufferCache {
-        /// The entries the map has room for before it grows.
         pub(crate) fn entries_capacity(&self) -> usize {
             self.entries.capacity()
         }
 
-        /// The buffers the store has room to keep.
         pub(crate) fn kept_capacity(&self) -> usize {
             self.shapes.kept_capacity()
         }
 
-        /// The buffers the pool has room to hold.
         pub(crate) fn recycle_pool_capacity(&self) -> usize {
             self.recycle_pool.buffers.capacity()
         }
 
-        /// How many buffers the store keeps.
         pub(crate) fn kept_len(&self) -> usize {
             self.shapes.kept_len()
         }

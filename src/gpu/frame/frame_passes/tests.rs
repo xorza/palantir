@@ -11,12 +11,12 @@ const fn main(segment: MainSegment, from: u32, barrier: Option<u32>, load: Color
     }
 }
 
-/// Each frame shape plans its passes in record order. A whole frame is one clearing pass;
-/// a partial one loads, after its dim pass where it dims, but on a damage canvas, which it
-/// clears and then copies into the backbuffer. Each barrier ends a pass and breaks,
-/// the next pass resuming at it and loading what the one before left. A frame through the
-/// backbuffer then puts it on the target, and the outline comes last. Only a direct main pass
-/// and the outline write the target through the frame's view of it.
+/// Each frame shape plans its passes in record order. A whole frame is one clearing pass; a
+/// partial one loads, after its dim pass where it dims, but on a damage canvas, which it clears
+/// and then copies into the backbuffer. Each barrier ends a pass and breaks, the next resuming at
+/// it and loading what the one before left. A frame through the backbuffer then puts it on the
+/// target, and the outline comes last. Only a direct main pass and the outline write the target
+/// through the frame's view of it.
 #[test]
 fn each_frame_shape_plans_its_passes_in_order() {
     use ColorLoad::{Clear, Load};

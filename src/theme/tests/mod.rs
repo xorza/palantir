@@ -52,10 +52,10 @@ assert_not_impl_any!(AnimatedLook: Copy);
 assert_not_impl_any!(StatefulLook: Copy);
 assert_not_impl_any!(WidgetLook: Copy);
 
-// The one theme type that is `Copy`; it rides per-row and per-widget paths.
+// The one `Copy` theme type; it rides per-row and per-widget paths.
 assert_impl_all!(TextStyle: Copy);
 
-/// A theme as RON text — what the tests below serialize, edit and compare.
+/// A theme as RON text.
 fn pretty<T: Serialize>(value: &T) -> String {
     ser::to_string_pretty(value, PrettyConfig::default()).expect("serialize")
 }

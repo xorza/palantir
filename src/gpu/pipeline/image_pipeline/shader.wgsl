@@ -1,13 +1,10 @@
-// User-image pipeline. Per-instance rect + tint; texture+sampler in
-// the group past the frame group, switched per draw by the backend. Four-corner quad emitted
-// implicitly via `vertex_index` (TriangleStrip).
+// User-image pipeline. Per-instance rect + tint; texture+sampler in the group past the frame
+// group, switched per draw by the backend. Four-corner quad emitted via `vertex_index`
+// (TriangleStrip).
 //
-// Color pipeline: texture is `Rgba8UnormSrgb`, so the sampler decodes
-// sRGB → linear automatically. Texels were premultiplied at upload
-// (`image_store::premultiply_into`), so the sample is premultiplied and
-// the filter between texels blends premultiplied. `tint` (linear, straight
-// alpha) is premultiplied in `image_paint` and the two multiply as premultiplied
-// values, matching the rest of the premultiplied-blend pipeline.
+// Color pipeline: the texture is `Rgba8UnormSrgb`, so the sampler decodes sRGB → linear. Texels
+// were premultiplied at upload (`image_store::premultiply_into`), so the filter blends
+// premultiplied. `tint` (linear, straight alpha) is premultiplied in `image_paint`.
 
 const IMAGE_GROUP: u32 = /*{IMAGE_GROUP}*/;
 @group(IMAGE_GROUP) @binding(0) var tex:     texture_2d<f32>;

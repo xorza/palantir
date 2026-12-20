@@ -52,14 +52,12 @@ pub(super) struct PresentDecision {
 #[derive(Debug, Default)]
 pub(super) struct PresentSchedule {
     /// How long the next frame waits before retrying an acquire that failed validation or lost
-    /// its surface; `None` while healthy. Other failures are transient and an immediate repaint
-    /// settles them, but these can repeat, so without a delay the host builds a full CPU draw list
-    /// per loop iteration for nothing. Doubles to [`ACQUIRE_RETRY_MAX`].
+    /// its surface; `None` while healthy. These can repeat, so without a delay the host builds a
+    /// full CPU draw list per loop iteration for nothing. Doubles to [`ACQUIRE_RETRY_MAX`].
     acquire_retry: Option<Duration>,
-    /// The surface size a suboptimal acquire last rebuilt for: the swapchain rebuilds once per
+    /// The surface size a suboptimal acquire last rebuilt for, so the swapchain rebuilds once per
     /// size, not every frame while a resize is pending. Cleared by an optimal present and by any
-    /// other rebuild, so a later suboptimal acquire at a size seen before, after an output or
-    /// transform change, rebuilds again.
+    /// other rebuild, so a later suboptimal acquire at a size seen before rebuilds again.
     suboptimal_handled: Option<UVec2>,
 }
 

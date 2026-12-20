@@ -14,7 +14,7 @@ pub(crate) struct BoundsExtras {
     pub(crate) grid: GridCell,
     pub(crate) min_size: Size,
     pub(crate) max_size: Size,
-    /// The Tab order key — see [`Configure::tab_idx`](crate::Configure::tab_idx).
+    /// The Tab order key; see [`Configure::tab_idx`](crate::Configure::tab_idx).
     pub(crate) tab_idx: i16,
 }
 

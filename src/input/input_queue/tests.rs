@@ -18,7 +18,6 @@ fn key(key: Key, text: KeyText) -> InputEvent<'static> {
     }
 }
 
-/// An auto-repeat of the text-less `key`.
 fn key_repeat(key: Key) -> InputEvent<'static> {
     InputEvent::KeyDown {
         key,
@@ -32,8 +31,8 @@ fn typed(c: char) -> InputEvent<'static> {
     key(Key::Char(c), KeyText::from_char(c))
 }
 
-/// Admit `event` and, as a reader receiving it, note what it changed: a press or release here
-/// always lands on a widget, and every key reaches one.
+/// Admit `event` and, as a reader receiving it, note what it changed: a press or release lands on
+/// a widget and every key reaches one.
 fn admit(queue: &mut InputQueue, event: &InputEvent<'_>) -> bool {
     if !queue.admits(event) {
         return false;
@@ -202,7 +201,6 @@ fn a_frame_admits_only_events_that_keep_its_levels() {
     }
 }
 
-/// A held event waits for `next_frame`, then pops in order, a frame's worth at a time.
 #[test]
 fn held_events_replay_in_order_one_frame_at_a_time() {
     let left = PointerButton::Left;
@@ -236,7 +234,8 @@ fn held_events_replay_in_order_one_frame_at_a_time() {
     assert_eq!(frames, [vec![1], vec![2], vec![3]], "arrival times kept");
 }
 
-/// A held IME event outlives the host's string: the queue copies its text and returns each event its own, in order.
+/// A held IME event outlives the host's string: the queue copies its text and returns each event
+/// its own, in order.
 #[test]
 fn a_held_ime_event_keeps_its_own_text() {
     use crate::common::span::Span;
@@ -345,8 +344,8 @@ fn held_moves_and_scroll_deltas_merge_into_their_neighbor() {
             [
                 (InputEvent::PointerPressed(PointerButton::Left), ms(1)),
                 (InputEvent::PointerMoved(Vec2::new(30.0, 5.0)), ms(4)),
-                // Each lane adds on its own: pixels 0 + 1 = 1 and 3 + 4 = 7, notches 1 + 2,
-                // lines 3 + 6 and pages 0 + 1.
+                // Each lane adds on its own: pixels 0 + 1 = 1 and 3 + 4 = 7, notches 1 + 2, lines 3
+                // + 6 and pages 0 + 1.
                 (
                     InputEvent::Scroll(WheelDelta {
                         pixels: Vec2::new(1.0, 7.0),

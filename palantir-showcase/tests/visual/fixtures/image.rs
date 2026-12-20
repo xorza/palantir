@@ -21,7 +21,6 @@ const GREEN: SrgbaU8 = SrgbaU8::rgb(60, 200, 90);
 const STAR: SrgbaU8 = SrgbaU8::rgb(255, 255, 255);
 const SKY: SrgbaU8 = SrgbaU8::rgb(0, 0, 0);
 
-/// An image of `size` holding `texels`, row by row.
 fn image_of(size: UVec2, texels: &[SrgbaU8]) -> Image {
     let mut image = Image::blank(size);
     image.texels_mut().copy_from_slice(texels);
@@ -37,7 +36,6 @@ fn load(h: &VisualRig, texels: &[SrgbaU8]) -> ImageHandle {
         .expect("fixture image fits every supported GPU")
 }
 
-/// `handle` stretched over its cell.
 fn filled(handle: &ImageHandle) -> ImagePaint {
     ImagePaint::new(handle.clone()).fit(Fit::Fill)
 }

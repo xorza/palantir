@@ -190,7 +190,6 @@ fn text_under_super_is_cleared() {
     assert_eq!(typed(facts, ModifiersState::SHIFT).as_str(), "l");
 }
 
-/// The text the `KeyDown` of a press of `facts` under `modifiers` carries.
 fn typed(facts: KeyDownFacts<'_>, modifiers: ModifiersState) -> KeyText {
     match key_down(facts, modifiers) {
         Some(Press {
@@ -201,7 +200,6 @@ fn typed(facts: KeyDownFacts<'_>, modifiers: ModifiersState) -> KeyText {
     }
 }
 
-/// The text a press of `facts` under `modifiers` types past its `KeyDown`.
 fn overflow(facts: KeyDownFacts<'_>, modifiers: ModifiersState) -> Option<&str> {
     key_down(facts, modifiers)
         .expect("a press is input")

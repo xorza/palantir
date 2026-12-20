@@ -9,9 +9,8 @@ use crate::window::window_token::WindowToken;
 
 /// The event loop adds a window as it opens, writes its summary after each of its frames and
 /// whether it is hidden as that changes, and removes it as it closes, so an entry means an open
-/// window; a [`HostHandle`](crate::HostHandle) reads them on any thread, and a waiter wakes on each
-/// change. A host has a few windows, so a scan of a short list under one lock is all a read or a
-/// write pays.
+/// window. A [`HostHandle`](crate::HostHandle) reads them on any thread, and a waiter wakes on
+/// each change. A host has a few windows, so a scan of a short list under one lock is enough.
 #[derive(Debug, Default)]
 pub(super) struct FrameLog {
     windows: Mutex<Windows>,
@@ -19,7 +18,6 @@ pub(super) struct FrameLog {
     changed: Condvar,
 }
 
-/// The open windows, and how many openings the log has numbered.
 #[derive(Debug, Default)]
 struct Windows {
     logged: Vec<LoggedWindow>,
@@ -132,7 +130,6 @@ impl FrameLog {
         self.changed.notify_all();
     }
 
-    /// Forget every window, as the event loop ends and closes them all.
     pub(super) fn clear(&self) {
         self.windows.lock_unpoisoned().logged.clear();
         self.changed.notify_all();
@@ -158,15 +155,13 @@ mod tests {
         }
     }
 
-    /// What the log holds for a window at `opening` whose last frame is `summary`.
     const fn logged(opening: u64, summary: FrameSummary) -> LoggedFrame {
         LoggedFrame { opening, summary }
     }
 
-    /// An entry lasts from a window's open to its close, and each window keeps its own: a record or
-    /// a hide changes only that window's, a remove forgets only that window, a closed token opens
-    /// again from the start under a new opening, and a clear forgets all. Openings number from 1:
-    /// `a` is 1, `b` 2, and `a` opened again 3.
+    /// An entry lasts from a window's open to its close, and each window keeps its own. A closed
+    /// token opens again from the start under a new opening. Openings number from 1: `a` is 1,
+    /// `b` 2, and `a` opened again 3.
     #[test]
     fn each_window_keeps_its_entry_from_open_to_close() {
         let log = FrameLog::default();
@@ -217,8 +212,8 @@ mod tests {
     }
 
     /// A waiter holds while the window shows `seen` for as long as it asked, and a change ends the
-    /// wait at once, one made before the wait began included, as it read `seen` before then.
-    /// Thirty seconds bound each wait that must not last.
+    /// wait at once, one made before the wait began included. Thirty seconds bound each wait that
+    /// must not last.
     #[test]
     fn a_wait_ends_on_any_change_past_what_it_saw() {
         const LONG: Duration = Duration::from_secs(30);

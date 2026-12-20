@@ -21,7 +21,6 @@ fn record(ui: &mut Ui) {
     Button::new().id_salt("apply").label("Apply").show(ui);
 }
 
-/// `scheme`'s stock theme on another window color, which no stock theme equals.
 fn edited(scheme: ColorScheme) -> Theme {
     let mut theme = support::still_theme(scheme);
     theme.window_bg = RgbaF32::new(0.25, 0.5, 0.75, 1.0);
@@ -84,9 +83,8 @@ fn the_system_scheme_shows_under_system_only() {
     assert_eq!(h.ui().system_color_scheme(), Some(Dark));
 }
 
-/// The preference is app-global: a pick in one window shows in another window of the host from
-/// its next frame, and a window opened after it starts in it, while each window keeps its own
-/// themes.
+/// The preference is app-global: a pick in one window shows in another from its next frame, and
+/// a window opened after it starts in it, while each window keeps its own themes.
 #[test]
 fn a_pick_in_one_window_shows_in_another() {
     let shared = UiResources::isolated_mono();
@@ -114,8 +112,7 @@ fn a_pick_in_one_window_shows_in_another() {
 }
 
 /// The theme epoch moves only when the shown theme does: a write to the hidden slot and a pick
-/// that resolves to the shown scheme leave it, a write to the shown slot moves it at once with no
-/// transition.
+/// that resolves to the shown scheme leave it, a write to the shown slot moves it at once.
 #[test]
 fn the_theme_epoch_moves_only_with_the_shown_theme() {
     let mut h = Harness::mono(SURFACE);
@@ -160,8 +157,7 @@ fn the_theme_epoch_moves_only_with_the_shown_theme() {
 
 /// A write to the shown slot during a record asks for the frame that records the rest under it;
 /// a write to the hidden slot, of the handle the slot holds, or of an equal theme in a new handle,
-/// as an app that sets its theme each frame writes, asks for nothing. With no transition, so no
-/// blend owes frames of its own.
+/// as an app that sets its theme each frame writes, asks for nothing. With no transition.
 #[test]
 fn a_shown_theme_write_asks_for_a_frame() {
     let mut h = Harness::mono(SURFACE);

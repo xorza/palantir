@@ -1,4 +1,5 @@
-//! [`OffscreenHost`]: the headless peer of [`WinitHost`](crate::WinitHost), rendering into a caller-supplied [`RenderTarget`] with no winit and no swapchain.
+//! [`OffscreenHost`]: the headless peer of [`WinitHost`](crate::WinitHost), rendering into a
+//! caller-supplied [`RenderTarget`] with no winit and no swapchain.
 //!
 //! **One window, no window lifecycle.** A frame that records [`Ui::open_window`] or
 //! [`Ui::close_window`] leaves the command in [`OffscreenHost::window_commands`] for the caller.
@@ -48,7 +49,6 @@ pub enum OffscreenTime {
     Manual,
 }
 
-/// The time source [`OffscreenTime`] chose.
 #[derive(Debug)]
 enum HostTime {
     Realtime(RealtimeClock),
@@ -87,7 +87,8 @@ pub struct OffscreenHostBuilder {
 }
 
 impl OffscreenHostBuilder {
-    /// Which faces this host shapes against. Defaults to [`FontScope::Bundled`], so measurement is machine-independent. A shaper set by [`Self::shaper`] wins over it.
+    /// Which faces this host shapes against; [`FontScope::Bundled`] by default, so measurement is
+    /// machine-independent. A shaper set by [`Self::shaper`] wins.
     pub const fn fonts(mut self, scope: FontScope) -> Self {
         self.settings.options.fonts = scope;
         self
@@ -100,38 +101,41 @@ impl OffscreenHostBuilder {
         self
     }
 
-    /// Opts into GPU timestamp and pipeline-statistics collection; the device needs the wgpu features.
+    /// Opts into GPU timestamp and pipeline-statistics collection; the device needs the wgpu
+    /// features.
     pub const fn collect_gpu_stats(mut self, collect_gpu_stats: bool) -> Self {
         self.settings.options.timing = FrameTiming::new(collect_gpu_stats);
         self
     }
 
-    /// What frames and input are stamped with. [`OffscreenTime::Realtime`] by default;
-    /// [`OffscreenTime::Manual`] makes screenshots reproducible.
+    /// What frames and input are stamped with; [`OffscreenTime::Realtime`] by default.
     pub const fn time(mut self, time: OffscreenTime) -> Self {
         self.time = time;
         self
     }
 
-    /// Promises every frame renders into the *same* texture, so the target keeps the last frame's pixels. A texture of another size or format is a new target, which the next frame paints in full.
+    /// Promises every frame renders into the *same* texture, so the target keeps the last frame's
+    /// pixels. A texture of another size or format is a new target, painted in full.
     ///
-    /// Off by default: otherwise a partial repaint would leave the rest undefined, so frames go through a retained backbuffer and are copied out. On, a frame paints straight into the target, a partial one repainting only its damage, and a still frame leaves the target as it is; a frame that takes a screenshot, outlines its damage, or captures a backdrop from a target without `COPY_SRC` goes through the backbuffer.
+    /// Off by default, where frames go through a retained backbuffer and are copied out. On, a
+    /// frame paints straight into the target, a partial one repainting only its damage; a frame
+    /// that takes a screenshot, outlines its damage, or captures a backdrop from a target without
+    /// `COPY_SRC` still goes through the backbuffer.
     ///
-    /// **Only say it if it is true:** with a fresh texture of the same size and format each call, everything outside the damage is whatever it contained.
+    /// **Only say it if it is true:** with a fresh texture each call, everything outside the
+    /// damage is whatever it contained.
     pub const fn retained_target(mut self, retained_target: bool) -> Self {
         self.strategy = if retained_target {
             PresentStrategy::Retained
         } else {
-            // The target's prior contents can't be relied on: fill it whole.
             PresentStrategy::BackbufferCopy
         };
         self
     }
 
     /// Physical pixels per logical pixel, standing in for the platform's device pixel ratio;
-    /// [`SystemScale::ONE`] by default. The app's own scale goes on top through
-    /// [`Ui::set_user_scale`](crate::Ui::set_user_scale); the host's
-    /// [`set_system_scale`](OffscreenHost::set_system_scale) changes this one later.
+    /// [`SystemScale::ONE`] by default. The app's scale goes on top through
+    /// [`Ui::set_user_scale`](crate::Ui::set_user_scale).
     pub const fn system_scale(mut self, scale: SystemScale) -> Self {
         self.settings.system_scale = scale;
         self
@@ -144,35 +148,26 @@ impl OffscreenHostBuilder {
         self
     }
 
-    /// The color scheme the system reports, as the winit host reports the desktop's; none by
-    /// default, so [`Preference::System`](crate::Preference::System) shows the
-    /// fallback. The host's [`set_system_color_scheme`](OffscreenHost::set_system_color_scheme) changes
-    /// it later.
+    /// The color scheme the system reports; none by default, so
+    /// [`Preference::System`](crate::Preference::System) shows the fallback.
     pub const fn system_color_scheme(mut self, scheme: ColorScheme) -> Self {
         self.settings.preferences.color_scheme = Some(scheme);
         self
     }
 
-    /// Whether the system asks for less motion, as the winit host reports the desktop's; `false`
-    /// by default. The host's
-    /// [`set_system_motion_reduced`](OffscreenHost::set_system_motion_reduced) changes it later.
+    /// Whether the system asks for less motion; `false` by default.
     pub const fn system_motion_reduced(mut self, reduced: bool) -> Self {
         self.settings.preferences.set_motion_reduced(reduced);
         self
     }
 
-    /// Whether the system asks for less transparency, as the winit host reports the desktop's;
-    /// `false` by default. The host's
-    /// [`set_system_transparency_reduced`](OffscreenHost::set_system_transparency_reduced)
-    /// changes it later.
+    /// Whether the system asks for less transparency; `false` by default.
     pub const fn system_transparency_reduced(mut self, reduced: bool) -> Self {
         self.settings.preferences.set_transparency_reduced(reduced);
         self
     }
 
-    /// Whether the system's power-saver mode is on, as the winit host reports the desktop's;
-    /// `false` by default. The host's
-    /// [`set_system_power_reduced`](OffscreenHost::set_system_power_reduced) changes it later.
+    /// Whether the system's power-saver mode is on; `false` by default.
     pub const fn system_power_reduced(mut self, reduced: bool) -> Self {
         self.settings.preferences.set_power_reduced(reduced);
         self
@@ -184,7 +179,9 @@ impl OffscreenHostBuilder {
         self
     }
 
-    /// Backs this host's [`Clipboard`](crate::Clipboard) with the OS clipboard instead of the in-process buffer, which stays underneath. Off by default: thumbnailers and compositors never cut text. See [`Ui::clipboard`](crate::Ui::clipboard).
+    /// Backs this host's [`Clipboard`](crate::Clipboard) with the OS clipboard instead of the
+    /// in-process buffer, which stays underneath. Off by default: thumbnailers and compositors
+    /// never cut text. See [`Ui::clipboard`](crate::Ui::clipboard).
     #[cfg(feature = "system-clipboard")]
     pub const fn system_clipboard(mut self, system_clipboard: bool) -> Self {
         self.settings.options.system_clipboard = system_clipboard;
@@ -195,7 +192,8 @@ impl OffscreenHostBuilder {
     ///
     /// # Panics
     ///
-    /// Panics if the device cannot run Palantir's pipelines, see [`DeviceRequirements`](crate::DeviceRequirements).
+    /// Panics if the device cannot run Palantir's pipelines, see
+    /// [`DeviceRequirements`](crate::DeviceRequirements).
     pub fn build(self) -> OffscreenHost {
         let options = &self.settings.options;
         let fonts = options.fonts;
@@ -220,7 +218,8 @@ impl OffscreenHost {
     /// The token of this host's one window, as handed to [`App::record`].
     pub const WINDOW: WindowToken = WindowToken(0);
 
-    /// Starts building an offscreen host: bundled fonts, no GPU timing, wall-clock time, pixel snapping on.
+    /// Starts building an offscreen host: bundled fonts, no GPU timing, wall-clock time, pixel
+    /// snapping on.
     pub const fn builder(gpu: Gpu) -> OffscreenHostBuilder {
         OffscreenHostBuilder {
             gpu,
@@ -240,7 +239,8 @@ impl OffscreenHost {
         self.window.frames.ui_mut()
     }
 
-    /// Delivers one input event to the window's `Ui` and reports whether it asks for a repaint, stamped with the time the next frame reads.
+    /// Delivers one input event to the window's `Ui` and reports whether it asks for a repaint,
+    /// stamped with the time the next frame reads.
     pub fn on_input(&mut self, event: InputEvent<'_>) -> InputDelta {
         let now = self.time.now();
         self.window.frames.on_input(event, now)
@@ -268,81 +268,70 @@ impl OffscreenHost {
         self
     }
 
-    /// Report `scheme` as the system's, as the winit host reports the desktop's; `None`, the
-    /// start, reports nothing, so [`Preference::System`](crate::Preference::System)
-    /// shows the fallback. The next frame shows the resolved scheme.
+    /// Report `scheme` as the system's; `None`, the start, reports nothing. The next frame shows
+    /// the resolved scheme.
     pub fn set_system_color_scheme(&mut self, scheme: Option<ColorScheme>) -> &mut Self {
         self.window.set_system_color_scheme(scheme);
         self
     }
 
-    /// Report the system as asking for less motion, or not, as the winit host reports the
-    /// desktop's; `false` at the start. See [`Ui::reductions`].
+    /// Report the system as asking for less motion, or not. See [`Ui::reductions`].
     pub fn set_system_motion_reduced(&mut self, reduced: bool) -> &mut Self {
         self.window.set_system_motion_reduced(reduced);
         self
     }
 
-    /// Report the system as asking for less transparency, or not, as the winit host reports the
-    /// desktop's; `false` at the start. See [`Ui::reductions`].
+    /// Report the system as asking for less transparency, or not. See [`Ui::reductions`].
     pub fn set_system_transparency_reduced(&mut self, reduced: bool) -> &mut Self {
         self.window.set_system_transparency_reduced(reduced);
         self
     }
 
-    /// Report the system's power-saver mode as on, or not, as the winit host reports the
-    /// desktop's; `false` at the start. See [`Ui::reductions`].
+    /// Report the system's power-saver mode as on, or not. See [`Ui::reductions`].
     pub fn set_system_power_reduced(&mut self, reduced: bool) -> &mut Self {
         self.window.set_system_power_reduced(reduced);
         self
     }
 
-    /// Block until the device has finished every frame submitted so far, and the copies of their
-    /// screenshots are back, also when other threads poll the same device. A screenshot asked
-    /// for in one of them then lands in the next frame, so a caller that waits once and runs one
-    /// frame reads it in [`Ui::screenshot_taken`](crate::Ui::screenshot_taken). Returns how the
-    /// wait ended: [`GpuWait::Done`], or why the copies did not come back.
+    /// Block until the device has finished every frame submitted so far and the copies of their
+    /// screenshots are back, also when other threads poll the same device. A screenshot asked for
+    /// then lands in the next frame, so one wait and one frame read it in
+    /// [`Ui::screenshot_taken`](crate::Ui::screenshot_taken). Returns how the wait ended.
     pub fn wait_for_gpu(&self) -> GpuWait {
         self.device.wait_for_gpu(&self.window.frames)
     }
 
-    /// Block until a [`Waker`](crate::Waker) of this window wakes it, or `timeout` passes, in
-    /// real time; whether a wake waits for the next frame. As
-    /// [`Harness::wait_for_wake`](crate::Harness::wait_for_wake).
+    /// Block until a [`Waker`](crate::Waker) of this window wakes it, or `timeout` passes, in real
+    /// time.
     pub fn wait_for_wake(&self, timeout: Duration) -> bool {
         self.window.wait_for_wake(timeout)
     }
 
-    /// Whether a [`Waker`](crate::Waker) of this window woke it since the last frame, which the
-    /// next frame takes. As [`Harness::has_pending_wake`](crate::Harness::has_pending_wake).
+    /// Whether a [`Waker`](crate::Waker) of this window woke it since the last frame.
     pub fn has_pending_wake(&self) -> bool {
         self.window.is_wake_pending()
     }
 
     /// The windows the last frame opened or closed with [`Ui::open_window`] and
-    /// [`Ui::close_window`], in the order called: this host has one window and opens or closes
-    /// none, so an app that drives other windows reads them here.
+    /// [`Ui::close_window`], in call order. This host has one window and opens or closes none.
     pub fn window_commands(&self) -> &[WindowCommand] {
         self.window.commands().as_slice()
     }
 
-    /// Whether the device this host draws with is lost: a GPU reset, a driver update or a removed
-    /// GPU took it. [`Self::frame`] then runs the app and paints nothing, leaving the target as it
-    /// is, until the app gives the host a new device through [`Self::recover`].
+    /// Whether the device this host draws with is lost, to a GPU reset, a driver update or a
+    /// removed GPU. [`Self::frame`] then runs the app and paints nothing until the app gives the
+    /// host a new device through [`Self::recover`].
     ///
-    /// The loss shows once a call to the device finds it. A device the app destroys reads lost
+    /// The loss shows once a call to the device finds it; a device the app destroys reads lost
     /// after the next [`Self::wait_for_gpu`].
     pub fn is_device_lost(&self) -> bool {
         self.device.gpu().is_lost()
     }
 
     /// Draw with `gpu` from now on, in place of a lost device: every GPU object the host holds is
-    /// built again on it, as [`OffscreenHostBuilder::build`] builds it, and the UI state stays. The
-    /// next frame records and paints whole. The textures of registered images went with the old
-    /// device, so the app fills each image that is not
-    /// [resident](crate::ImageHandle::is_resident) again with
-    /// [`ImageHandle::update`](crate::ImageHandle::update). Targets made on the old device are
-    /// gone too: the app makes them again on `gpu`.
+    /// built again on it, and the UI state stays. The next frame records and paints whole. The
+    /// app fills each image that is not [resident](crate::ImageHandle::is_resident) again with
+    /// [`ImageHandle::update`](crate::ImageHandle::update), and makes its targets again on `gpu`.
     ///
     /// # Panics
     ///
@@ -351,8 +340,8 @@ impl OffscreenHost {
         self.window.recover(&mut self.device, gpu);
     }
 
-    /// Report `scale` physical pixels per logical pixel from the next frame on, standing in for
-    /// the platform's device pixel ratio, as a move to a monitor of another density changes it.
+    /// Report `scale` physical pixels per logical pixel from the next frame on, as a move to a
+    /// monitor of another density changes it.
     pub const fn set_system_scale(&mut self, scale: SystemScale) -> &mut Self {
         self.window.system_scale = scale;
         self
@@ -365,13 +354,13 @@ impl OffscreenHost {
         self
     }
 
-    /// Runs one offscreen application frame against `target`, filling it even when the UI is unchanged. The target may change between calls, unless the builder promised [`OffscreenHostBuilder::retained_target`], whose one target keeps what a still frame leaves in it. [`Self::WINDOW`] goes to [`App::record`], with the semantics of [`crate::WinitHost`]. On a lost device it paints nothing ([`Self::is_device_lost`]).
+    /// Runs one offscreen application frame against `target`, filling it even when the UI is
+    /// unchanged. The target may change between calls, unless the builder promised
+    /// [`OffscreenHostBuilder::retained_target`]. [`Self::WINDOW`] goes to [`App::record`], with
+    /// the semantics of [`crate::WinitHost`]. On a lost device it paints nothing.
     ///
-    /// The frame runs at the host's [system scale](Self::set_system_scale); the app's scale
-    /// multiplies onto it (use [`Ui::set_user_scale`](crate::Ui::set_user_scale) for a 200%
-    /// render).
-    ///
-    /// The caller paces the frames, as the report asks: the next when
+    /// The app's scale multiplies onto the host's [system scale](Self::set_system_scale). The
+    /// caller paces the frames by the report: the next when
     /// [`repaint_requested`](FrameReport::repaint_requested) or
     /// [`repaint_at`](FrameReport::repaint_at) says, and no sooner than
     /// [`earliest_repaint_at`](FrameReport::earliest_repaint_at) while power is reduced.
@@ -417,8 +406,7 @@ pub(crate) mod internals {
     use crate::ui::window_frames::present::{BuiltFrame, CpuFrame, FrameSpec, TargetKey};
 
     impl OffscreenHostBuilder {
-        /// Present as the winit host does, through `PresentStrategy::DirectAdaptive`, so a bench
-        /// measures what the desktop pays.
+        /// Present as the winit host does, through `PresentStrategy::DirectAdaptive`.
         pub const fn swapchain_present(mut self) -> Self {
             self.strategy = PresentStrategy::DirectAdaptive;
             self
@@ -437,17 +425,14 @@ pub(crate) mod internals {
             self.window.spec(TargetKey::of(target), self.time.now())
         }
 
-        /// The CPU half of a frame that paints, as [`Self::frame`] runs it, for a test of a frame
-        /// that is never presented.
+        /// The CPU half of a frame that paints, for a test of a frame that is never presented.
         #[cfg(test)]
         pub(super) fn record(&mut self, spec: FrameSpec, app: &mut impl App) -> CpuFrame<'_> {
             self.device
                 .frame(&mut self.window.cpu, &mut self.window.frames, spec, app)
         }
 
-        /// Both halves of a frame onto `target`, as [`Self::frame`] runs them whatever the device
-        /// holds, with `between` run after the first: for a test that reads or holds the frame
-        /// between them.
+        /// Both halves of a frame onto `target`, with `between` run after the first.
         #[cfg(test)]
         pub(super) fn halves<R>(
             &mut self,
@@ -486,7 +471,7 @@ pub(crate) mod internals {
             self.window.cpu.frontend.group_closes()
         }
 
-        /// Draw list the most recent [`OffscreenHost::frame`] composed; the benchmark replays it for exact step counts.
+        /// Draw list the most recent [`OffscreenHost::frame`] composed; the benchmark replays it.
         pub(crate) const fn last_render_buffer(&self) -> &RenderBuffer {
             self.window.cpu.frontend.buffer()
         }

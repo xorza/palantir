@@ -24,7 +24,9 @@ use glam::UVec2;
 
 const SURFACE: UVec2 = UVec2::new(400, 200);
 
-/// A styled and an unstyled instance side by side, the override passed as data (`Some(&theme)` or `None`) through the same `.style(…)` call, which is the point of `impl Into<Option<&T>>`. Pinned on padding, which lands in layout and reads back off the rect.
+/// A styled and an unstyled instance side by side, the override passed as data (`Some(&theme)` or
+/// `None`) through the same `.style(…)` call, the point of `impl Into<Option<&T>>`. Pinned on
+/// padding, which lands in layout and reads back off the rect.
 #[test]
 fn style_takes_an_option_and_none_falls_back_to_the_slot() {
     let theme = Theme {
@@ -140,7 +142,8 @@ fn a_text_block_is_as_high_as_its_style_says() {
     }
 }
 
-/// A per-axis setter reaches the shaper and outranks the bundle beneath it, for [`Text`] and [`TextEdit`](crate::TextEdit) (which resolves its face through an animated look).
+/// A per-axis setter reaches the shaper and outranks the bundle beneath it, for [`Text`] and
+/// [`TextEdit`](crate::TextEdit) (which resolves its face through an animated look).
 #[test]
 fn per_axis_setters_outrank_the_style_bundle() {
     const AMBIENT: f32 = 20.0;
@@ -218,7 +221,6 @@ fn per_axis_setters_outrank_the_style_bundle() {
     assert_eq!(axes_face.color, axis_color.to_f16());
 }
 
-/// What one `TextShape` was recorded with.
 #[derive(Debug)]
 struct RecordedFace {
     font: ShapingFont,

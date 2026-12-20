@@ -29,7 +29,6 @@ const HALVES_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 
 const LEFT: SrgbaU8 = SrgbaU8::hex(0xe63c3c);
 const RIGHT: SrgbaU8 = SrgbaU8::hex(0x3c78e6);
 
-/// The fixture set: `halves` and `solid`.
 pub(crate) fn atlas() -> IconTable {
     IconTable::from_svgs([("halves", HALVES_SVG), ("solid", SOLID_SVG)]).unwrap()
 }
@@ -84,7 +83,6 @@ fn render(size: UVec2, scale: SystemScale, mut scene: impl FnMut(&mut Ui, &IconS
     )
 }
 
-/// Icon `name` of `icons`, filling its cell.
 fn icon(icons: &IconSet, name: &str) -> IconPaint {
     IconPaint::new(icons.by_name(name).expect("fixture icon")).fit(Fit::Fill)
 }

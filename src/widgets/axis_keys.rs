@@ -169,7 +169,6 @@ impl AxisKeys {
 }
 
 impl Travel {
-    /// Whether no key moved the axis.
     pub(crate) const fn is_still(self) -> bool {
         self.steps == 0 && self.pages == 0 && self.end.is_none()
     }

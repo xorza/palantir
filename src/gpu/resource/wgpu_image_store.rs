@@ -34,7 +34,6 @@ pub(crate) struct WgpuImageStore {
     premultiply: Box<[[u8; 256]; 256]>,
 }
 
-/// The store's side of one device: the textures it holds on it.
 #[derive(Debug)]
 struct AttachedStore {
     gpu: Gpu,
@@ -43,29 +42,26 @@ struct AttachedStore {
     textures: FxHashMap<TextureId, ImageTexture>,
     /// The groups effect draws bind these textures through.
     effect_groups: EffectImageGroups,
-    /// Staging for [`premultiply_into`], reused across updates and held to [`STAGED_BYTES`]: a
-    /// translucent image is premultiplied and written a band of rows at a time. Opaque images skip
-    /// it ([`WgpuImageStore::write`]).
+    /// Scratch for [`premultiply_into`], reused across updates and held to [`STAGED_BYTES`];
+    /// opaque images skip it ([`WgpuImageStore::write`]).
     staged: Vec<SrgbaU8>,
 }
 
 #[derive(Debug)]
 pub(crate) struct ImageTexture {
     texture: wgpu::Texture,
-    /// The whole texture, which `bind_group` and each effect's image group bind.
     view: wgpu::TextureView,
     pub(crate) bind_group: wgpu::BindGroup,
 }
 
 const ATTACHED: &str = "the host attaches a device before it draws or registers an image";
 
-/// The most [`AttachedStore::staged`] holds, a band of rows at least one high: a 64 MP
-/// translucent image staged whole would keep 256 MiB for the session, and in bands of 1 MiB it
-/// costs the same copies, one `write_texture` each. It bounds the CPU copy alone: wgpu stages each
-/// write in a buffer of its own until the submit, so the upload's staging peak is the image.
+/// The most [`AttachedStore::staged`] holds, at least one row high: a 64 MP translucent image
+/// staged whole would keep 256 MiB for the session, and in 1 MiB bands it costs the same copies.
+/// It bounds the CPU copy alone: wgpu stages each write in a buffer of its own until the submit,
+/// so the upload's staging peak is the image.
 const STAGED_BYTES: u32 = 1 << 20;
 
-/// A store with no device yet.
 impl Default for WgpuImageStore {
     fn default() -> Self {
         Self {
@@ -115,7 +111,6 @@ impl WgpuImageStore {
         }
     }
 
-    /// The groups effect draws bind their images through, one borrow per render traversal.
     pub(crate) fn read_effect_groups(&self) -> Ref<'_, EffectImageGroups> {
         Ref::map(self.attached(), |attached| &attached.effect_groups)
     }
@@ -227,7 +222,6 @@ impl ImageStore for WgpuImageStore {
     }
 }
 
-/// The rows of a `size` image, in bands of at most [`STAGED_BYTES`], each at least one row high.
 fn bands(size: UVec2) -> impl Iterator<Item = Range<u32>> {
     let band = (STAGED_BYTES / (size.x * 4)).max(1);
     (0..size.y)
@@ -235,16 +229,15 @@ fn bands(size: UVec2) -> impl Iterator<Item = Range<u32>> {
         .map(move |start| start..(start + band).min(size.y))
 }
 
-/// `texels` with every color scaled by its own alpha, still sRGB-encoded:
-/// what the texture holds and an [`Image`] does not.
+/// `texels` with every color scaled by its own alpha, still sRGB-encoded: what the texture holds.
 ///
 /// The filter runs before the shader, so texels must already carry their coverage: straight color
-/// blended halfway to transparent black leaves a dark or colored fringe once the shader multiplies
-/// by alpha. The scale is in linear light, which the sRGB texture decodes to and the filter blends.
+/// blended halfway to transparent black leaves a fringe once the shader multiplies by alpha. The
+/// scale is in linear light, which the sRGB texture decodes to and the filter blends.
 ///
-/// The caller tests the alpha, since the error needs differing neighbor alphas, a property of the
-/// image. The raster atlases keep straight alpha because their shader reads one texel per pixel and
-/// the icon path premultiplies its own taps.
+/// The caller tests the alpha, since the error needs differing neighbor alphas. The raster atlases
+/// keep straight alpha because their shader reads one texel per pixel and the icon path
+/// premultiplies its own taps.
 fn premultiply_into(table: &[[u8; 256]; 256], texels: &[SrgbaU8], out: &mut Vec<SrgbaU8>) {
     out.clear();
     out.reserve_exact(texels.len());
@@ -259,11 +252,8 @@ fn premultiply_into(table: &[[u8; 256]; 256], texels: &[SrgbaU8], out: &mut Vec<
     }));
 }
 
-/// `encode(decode(value) * alpha)` for every byte pair, indexed `[alpha][value]`.
-///
-/// The arithmetic (an sRGB decode and an iterative encode) is what costs, so
-/// it runs 65536 times once instead of per channel per texel. 64 KiB, one per
-/// store.
+/// `encode(decode(value) * alpha)` for every byte pair, indexed `[alpha][value]`, so the sRGB
+/// arithmetic runs 65536 times once, not per channel per texel. 64 KiB per store.
 fn premultiplied_bytes() -> Box<[[u8; 256]; 256]> {
     let decoded: [f32; 256] = array::from_fn(|value| {
         RgbaF32::from(SrgbaU8 {
@@ -300,8 +290,7 @@ pub(crate) mod internals {
     use crate::gpu::resource::wgpu_image_store::WgpuImageStore;
 
     impl WgpuImageStore {
-        /// Registered images resident on the GPU; surface-format-change tests assert
-        /// it survives a pipeline rebuild.
+        /// Registered images resident on the GPU.
         pub(crate) fn resident(&self) -> usize {
             self.read().len()
         }

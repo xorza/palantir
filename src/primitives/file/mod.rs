@@ -1,10 +1,9 @@
-//! Field validators for file-borne scalars: the [`domain`] kinds applied to serde. A theme file
-//! is untrusted and its scalars reach asserting sinks (`Sizing::fixed`, `set_gap`,
-//! `Duration::from_secs_f32`); each numeric field names one of these in
-//! `#[serde(deserialize_with)]`, so a bad value is a deserialization error. Each wraps the
-//! [`domain`] predicate of its kind, so file and call site agree; a length or an offset is also
-//! held to [`domain::MAX_FILE_LENGTH`], which the packed stores and their sums need, and a gap is a
-//! length here.
+//! Field validators for file-borne scalars: the [`domain`] kinds applied to serde. A theme file is
+//! untrusted and its scalars reach asserting sinks (`Sizing::fixed`, `set_gap`,
+//! `Duration::from_secs_f32`), so each numeric field names one of these in
+//! `#[serde(deserialize_with)]` and a bad value is a deserialization error. A length or an offset
+//! is also held to [`domain::MAX_FILE_LENGTH`], which the packed stores and their sums need; a gap
+//! is a length here.
 
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::size::Size;

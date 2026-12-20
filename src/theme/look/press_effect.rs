@@ -9,16 +9,14 @@ use crate::primitives::paint::color::RgbaF32;
 /// The effect a themed widget draws over its chrome and under its content for each press, as
 /// Compose's theme supplies its `Indication` to every clickable: the effect, the colors it reads,
 /// and how long a press takes to grow in and to fade out ([`PressParams`]). Each scheme's theme
-/// holds its own, so one effect serves both schemes through the colors, and a theme transition
-/// blends them. Refused: the scheme in the effect's input, which flips once where a transition
-/// blends, and which no platform hands a shader (Android's `RippleDrawable` and Compose's ripple
-/// take their colors from the theme).
+/// holds its own, so one effect serves both schemes through the colors. Refused: the scheme in
+/// the effect's input, which flips once where a transition blends, and which no platform hands a
+/// shader (Android's `RippleDrawable` and Compose's ripple take their colors from the theme).
 ///
 /// A widget keeps at most [`Self::MAX_PRESSES`] live; a press past them starts none. A theme file
-/// names the effect by its string, which [`Ui::set_scheme_theme`](crate::Ui::set_scheme_theme) checks against
-/// the loaded effects; a theme transition snaps it, as two effects do not blend. A slot with none
-/// holds `None` ([`SlotDefaults::press`](crate::SlotDefaults::press)), so no press effect lacks
-/// its effect.
+/// names the effect by its string, which [`Ui::set_scheme_theme`](crate::Ui::set_scheme_theme)
+/// checks against the loaded effects; a theme transition snaps it, as two effects do not blend. A
+/// slot with none holds `None` ([`SlotDefaults::press`](crate::SlotDefaults::press)).
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PressEffect {
@@ -29,8 +27,7 @@ pub struct PressEffect {
     /// A second color the effect reads, linear: the sparkles of
     /// [`EffectName::SPARKLE`](crate::EffectName::SPARKLE), as Android's
     /// `RippleDrawable::setEffectColor` sets them. Android's default is white at α 141/255, which
-    /// reads on a dark ground; a light theme takes a dark one. An effect may read none of it, as
-    /// the flat ripple does.
+    /// reads on a dark ground; a light theme takes a dark one. An effect may read none of it.
     pub highlight: RgbaF32,
     /// How long a press takes to grow in.
     #[serde(with = "crate::theme::duration_codec::seconds")]
@@ -56,8 +53,8 @@ mod tests {
     use crate::primitives::paint::color::RgbaF32;
     use crate::theme::look::press_effect::PressEffect;
 
-    /// A theme file names a press effect by its string and writes its times in seconds, and reads
-    /// back the same slot; a file that leaves a field out reads none.
+    /// A theme file names a press effect by its string and writes its times in seconds; a file
+    /// that leaves a field out reads none.
     #[test]
     fn a_theme_file_names_the_press_effect_by_its_string() {
         let press = PressEffect {

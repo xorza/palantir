@@ -34,7 +34,8 @@ fn img(w: u32, h: u32) -> Image {
     Image::from_srgba8(UVec2::new(w, h), vec![0u8; (w * h * 4) as usize]).unwrap()
 }
 
-/// The sequence is process-wide, so ids are only compared against each other: another thread's registration lands between two reserves here, the interleaving the one sequence must survive.
+/// The sequence is process-wide, so ids are only compared against each other: another thread's
+/// registration lands between two reserves here, the interleaving the one sequence must survive.
 #[test]
 fn no_two_texture_ids_repeat_across_hosts_or_kinds() {
     let host = UiResources::isolated_mono();
@@ -64,8 +65,8 @@ fn dimensions_above_u16_are_preserved_without_a_gpu() {
     assert_eq!(handle.size(), UVec2::new(WIDTH, 1));
 }
 
-/// One host's settings are one value: a write through a clone reads back through the other, and
-/// raises the host's one repaint signal, which the ask lowers.
+/// One host's settings are one value: a write through a clone reads back through the other and
+/// raises the host's one repaint signal.
 #[test]
 fn settings_are_shared_across_clones() {
     let host = UiResources::isolated_mono();

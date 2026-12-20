@@ -1,4 +1,4 @@
-//! The container widget: every stack, wrap and canvas layout, over the one node layout drivers dispatch on.
+//! The container widget: every stack, wrap and canvas layout.
 
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::paint::chrome::Chrome;
@@ -10,9 +10,9 @@ use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::widget::Widget;
 use std::rc::Rc;
 
-/// The container widget: an h-, v- or z-stack chosen by constructor, with
-/// optional chrome ([`Self::chrome`]) and clip. Both default to `None`;
-/// `theme.panel_chrome` and `theme.panel_clip` supply fallbacks.
+/// The container widget: an h-, v- or z-stack chosen by constructor, with optional chrome
+/// ([`Self::chrome`]) and clip. Both default to `None`; `theme.panel_chrome` and
+/// `theme.panel_clip` supply fallbacks.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Panel {
@@ -87,7 +87,8 @@ impl Panel {
 }
 
 impl Panel {
-    /// Paints `chrome`. Unset, the theme's `panel_chrome` fills in; [`Chrome::NONE`] suppresses that.
+    /// Paints `chrome`. Unset, the theme's `panel_chrome` fills in; [`Chrome::NONE`] suppresses
+    /// that.
     ///
     /// # Panics
     ///

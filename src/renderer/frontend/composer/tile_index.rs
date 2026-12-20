@@ -1,6 +1,6 @@
 //! A grid of fixed tiles over the viewport, each listing the entries registered over it: the
-//! spatial index the composer's overlap checks ([`RectGrid`], one set for the text and one per tier
-//! of [`HigherKindRects`]) and its occlusion pruning ([`OcclusionPruner`]) query.
+//! spatial index behind the composer's overlap checks ([`RectGrid`], [`HigherKindRects`]) and its
+//! occlusion pruning ([`OcclusionPruner`]).
 //!
 //! [`RectGrid`]: crate::renderer::frontend::composer::rect_grid::RectGrid
 //! [`HigherKindRects`]: crate::renderer::frontend::composer::higher_kind_rects::HigherKindRects
@@ -12,12 +12,12 @@ use glam::UVec2;
 /// measured optimum on `rect_grid/realistic`.
 pub(super) const TILE_SIZE: u32 = 64;
 
-/// Per-tile inline capacity, sized from the densest observed workload (max occupancy 3). A tile
-/// past it chains the rest, so pathological UIs pay a pointer walk only in crowded tiles.
+/// Per-tile inline capacity, from the densest observed workload (max occupancy 3). A tile past it
+/// chains the rest.
 pub(super) const TILE_CAP: usize = 8;
 
 /// The most tiles an entry is listed in: one spanning more goes in the large lane, which every
-/// query walks, so a viewport-wide entry costs one push, not a push per tile (2040 at 4K).
+/// query walks, so a viewport-wide entry costs one push, not one per tile (2040 at 4K).
 const LARGE_TILES: u32 = 256;
 
 const NO_OVERFLOW: u32 = u32::MAX;
@@ -38,37 +38,34 @@ pub(super) struct TileSpan {
 
 /// A row-major grid of tiles ([`TILE_SIZE`] physical px), each listing the ids registered over
 /// it, so a query walks only the tiles it touches. An id spanning tiles is listed in each, so a
-/// query may meet it twice; callers stop at the first hit, so that costs only a constant factor.
-/// An id spanning more than [`LARGE_TILES`] tiles is listed once, in a lane every query walks.
+/// query may meet it twice; callers stop at the first hit. An id spanning more than
+/// [`LARGE_TILES`] tiles is listed once, in a lane every query walks.
 ///
-/// Storage is flat SoA (`lens` + fixed `slots` rows), not a `Vec<TinyVec>`: registering and
-/// walking are the composer's hottest loops, and TinyVec's tag dispatch cost ~2% of the frame. For
-/// the same reason the walks are `#[inline(always)]`: as calls, `rect_grid/realistic` ran 32 %
-/// slower (`.notes/research/2026-10-27-gpu-upload-and-binder.md`, "One tile index").
+/// Storage is flat SoA (`lens` + fixed `slots` rows), not a `Vec<TinyVec>`: TinyVec's tag dispatch
+/// cost ~2% of the frame in these hottest loops. The walks are `#[inline(always)]`: as calls,
+/// `rect_grid/realistic` ran 32 % slower
+/// (`.notes/research/2026-10-27-gpu-upload-and-binder.md`, "One tile index").
 #[derive(Debug, Default)]
 pub(super) struct TileIndex {
     cols: u32,
     rows: u32,
-    /// Per-tile occupancy (`0..=TILE_CAP`), row-major `lens[ty * cols + tx]`, parallel to
-    /// `slots`. Reset via the `touched` walk.
+    /// Per-tile occupancy (`0..=TILE_CAP`), row-major `lens[ty * cols + tx]`, parallel to `slots`.
     lens: Vec<u8>,
     slots: Vec<[u16; TILE_CAP]>,
-    /// Per-tile head of the overflow chain in [`Self::overflow`], or [`NO_OVERFLOW`]. Parallel
-    /// to `lens`, reset by the same `touched` walk.
+    /// Per-tile head of the overflow chain in [`Self::overflow`], or [`NO_OVERFLOW`].
     overflow_heads: Vec<u32>,
     /// Every tile's ids past its inline row (after [`TILE_CAP`], or too big for `u16`), as
     /// singly linked chains, newest first, in one flat buffer.
     overflow: Vec<OverflowEntry>,
-    /// Tiles registered into since the last clear: what [`Self::clear`] walks instead of the
-    /// whole grid. A tile is listed when it first goes non-empty. Capacity is retained.
+    /// Tiles registered into since the last clear, listed when first non-empty: what
+    /// [`Self::clear`] walks instead of the whole grid.
     touched: Vec<u32>,
     /// The ids spanning more than [`LARGE_TILES`] tiles, in insert order.
     large: Vec<u32>,
 }
 
 impl TileIndex {
-    /// Reshape to cover `viewport` and drop every entry. No allocation when the viewport is
-    /// unchanged.
+    /// Reshape to cover `viewport` and drop every entry.
     pub(super) fn start_frame(&mut self, viewport: UVec2) {
         let cols = viewport.x.div_ceil(TILE_SIZE).max(1);
         let rows = viewport.y.div_ceil(TILE_SIZE).max(1);
@@ -97,7 +94,6 @@ impl TileIndex {
         self.large.clear();
     }
 
-    /// The last tile of the grid, the bound a span is clamped to.
     pub(super) const fn last_tile(&self) -> UVec2 {
         UVec2::new(self.cols - 1, self.rows - 1)
     }

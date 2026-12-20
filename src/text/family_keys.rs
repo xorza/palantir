@@ -5,8 +5,7 @@ use rustc_hash::FxHashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// A family's index in one shaper's [`FamilyKeys`], the form a cache key and a recorded text
-/// shape carry. Meaningless to any other shaper.
+/// A family's index in one shaper's [`FamilyKeys`]; meaningless to any other shaper.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct FamilyKey(u16);
 
@@ -20,15 +19,14 @@ impl FamilyKey {
     }
 }
 
-/// The families one shaper keys: shared by the shaper and every record store that records text
+/// The families one shaper keys, shared by the shaper and every record store that records text
 /// for it, so a key minted on either side names one family. Append-only; seeded with
 /// [`FontFamily::SANS`] and [`FontFamily::MONO`].
 ///
 /// Bounded at the 65 536 families a `u16` key names, about 13 MiB with their index. Past them a
-/// new family shapes as [`FontFamily::SANS`], and the table logs it once: an app that mints a
-/// family per keystroke of a font picker reaches the bound, and the run it shapes shows in the
-/// bundled face. Refused: a 32-bit key, which takes `TextShapeKey` from 24 to 32 bytes on every
-/// cached run for a case no app should reach; a panic, on input a person types.
+/// new family shapes as [`FontFamily::SANS`] and the table logs it once; a font picker minting a
+/// family per keystroke can reach it. Refused: a 32-bit key, which takes `TextShapeKey` from 24
+/// to 32 bytes on every cached run; a panic, on input a person types.
 #[derive(Clone, Debug)]
 pub(crate) struct FamilyKeys(Rc<RefCell<Table>>);
 
@@ -36,8 +34,8 @@ pub(crate) struct FamilyKeys(Rc<RefCell<Table>>);
 struct Table {
     families: Vec<FontFamily>,
     keys: FxHashMap<FontFamily, FamilyKey>,
-    /// The key [`FamilyKeys::key`] answered last. A frame's text runs mostly share one family,
-    /// and comparing its 64 bytes costs a fraction of hashing them.
+    /// The key [`FamilyKeys::key`] answered last; a frame's runs mostly share one family, and
+    /// comparing its 64 bytes costs a fraction of hashing them.
     last: FamilyKey,
     /// Whether a family past the bound was answered with [`FamilyKey::SANS`], logged once.
     full: bool,
@@ -94,8 +92,6 @@ impl FamilyKeys {
         key
     }
 
-    /// The family `key` names.
-    ///
     /// # Panics
     ///
     /// Panics on a key another table minted.
@@ -114,8 +110,6 @@ mod tests {
     use crate::text::family_keys::{FamilyKey, FamilyKeys};
     use crate::text::font_family::FontFamily;
 
-    /// The bundled pair holds the first two keys; a new family takes the next, once, and keeps
-    /// it after another family's lookup; a family reads back from its key; two tables mint apart.
     #[test]
     fn keys_are_minted_once_per_family_per_table() {
         let keys = FamilyKeys::default();

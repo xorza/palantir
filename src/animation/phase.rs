@@ -8,9 +8,7 @@ use crate::animation::animation_spec::AnimationSpec;
 /// Which end a [`Phase`] heads for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PhaseEnd {
-    /// 0.
     Start,
-    /// 1.
     End,
 }
 
@@ -34,7 +32,6 @@ pub(crate) struct Phase {
 }
 
 impl Phase {
-    /// At the start, heading for the end under `spec`.
     pub(crate) fn start(spec: AnimationSpec) -> Self {
         Self {
             motion: MotionRow::new(spec.motion, &0.0, &1.0),
@@ -42,7 +39,6 @@ impl Phase {
         }
     }
 
-    /// Where it is now.
     pub(crate) fn at(&self) -> f32 {
         self.motion.cur(&self.heads_for.at())
     }

@@ -23,8 +23,7 @@ use glam::Vec2;
 
 /// A one-axis bar of a color picker: the hue ramp, or one color's alpha ramp over its checker.
 ///
-/// Exact per texel, as [`ColorField`](crate::ColorField) explains; the alpha bar writes real alpha and
-/// lets the GPU composite it over the checker.
+/// Exact per texel, as [`ColorField`](crate::ColorField) explains.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct ColorStrip<'a> {

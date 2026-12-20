@@ -28,10 +28,10 @@ fn damage_filter_returns_partial_when_small() {
     );
 }
 
-/// Coverage is `sum(rect.area()) / surface_area`; strictly above `FULL_REPAINT_THRESHOLD` (0.7) is Full, else
-/// Partial (`>`, so exactly at the threshold stays Partial). Inputs go through `collapse_from`, the only
-/// constructor that seals `coverage`; `region()` builds unsealed expected values, which match as coverage is
-/// excluded from `PartialEq`.
+/// Coverage is `sum(rect.area()) / surface_area`; strictly above `FULL_REPAINT_THRESHOLD` (0.7) is
+/// Full, else Partial. Inputs go through `collapse_from`, the only constructor that seals
+/// `coverage`; `region()` builds unsealed expected values, which match as coverage is excluded from
+/// `PartialEq`.
 #[test]
 fn damage_filter_threshold_cases() {
     fn region(rects: &[Rect]) -> DamageRegion {

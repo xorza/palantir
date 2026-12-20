@@ -9,48 +9,40 @@ use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::repaint_scissors::RepaintScissors;
 use crate::shape::record_store::RecordStore;
 
-/// What [`WgpuBackend::submit`](crate::gpu::wgpu_backend::WgpuBackend::submit) draws: the
-/// frame's draw list and record store, the scissors it repaints inside, and how it reaches the
-/// target.
+/// What [`WgpuBackend::submit`](crate::gpu::wgpu_backend::WgpuBackend::submit) draws: the frame's
+/// draw list and record store, the scissors it repaints inside, and how it reaches the target.
 #[derive(Debug)]
 pub(crate) struct Submission<'a> {
-    /// Where the owner's GPU timings publish.
     pub(crate) stats: &'a mut GpuPassStats,
     pub(crate) store: &'a RecordStore,
-    /// The host's effects, whose changes the frame's pipelines take before any pass.
+    /// The host's effects; the pipelines take their changes before any pass.
     pub(crate) effects: &'a EffectRegistry,
     pub(crate) buffer: &'a RenderBuffer,
-    /// The window's `GpuView`s, whose callbacks paint the buffer's view targets.
     pub(crate) gpu_views: &'a GpuViews,
-    /// The opaque clear the frame paints ([`RenderBuffer::frame_clear`]).
+    /// The opaque clear ([`RenderBuffer::frame_clear`]).
     pub(crate) clear: RgbaF16,
-    /// What the frame repaints inside, which the CPU half fitted to the draw list: a partial
-    /// frame loads the target and repaints the rects.
+    /// What the frame repaints inside; a partial frame loads the target and repaints the rects.
     pub(crate) scissors: &'a RepaintScissors,
     pub(crate) route: Route,
     pub(crate) overlay: FrameOverlay,
 }
 
-/// How a painted frame reaches its target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Route {
-    /// Painted into the target itself.
     Direct,
-    /// Painted into the window's backbuffer, then copied onto the target.
+    /// Painted into the window's backbuffer, then copied.
     ViaBackbuffer,
 }
 
-/// The debug overlays a frame draws.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FrameOverlay {
-    /// Dim what a partial frame does not repaint.
     pub(crate) dim_undamaged: bool,
-    /// Outline this damage on the target, where the damage-rect overlay is on.
+    /// Damage to outline, where the damage-rect overlay is on.
     pub(crate) damage: Option<Damage>,
 }
 
 impl Submission<'_> {
-    /// Whether the frame dims what it does not repaint: only a partial frame keeps any.
+    /// Only a partial frame keeps anything undamaged.
     pub(crate) const fn dims_undamaged(&self) -> bool {
         self.overlay.dim_undamaged && self.scissors.is_partial()
     }

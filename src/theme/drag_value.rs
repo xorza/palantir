@@ -15,9 +15,8 @@ use crate::theme::text_edit::TextEditTheme;
 
 /// Theme for [`crate::DragValue`]: one set of `looks` the scrub chip wears and the inline editor
 /// under [`crate::DragValue::editable`] wears too, so editing neither resizes nor restyles the
-/// field; the editor's caret, selection and placeholder beside them, and the range fill. The chip's `active` look is
-/// pressed; the editor wears `hovered` while it is focused, as the pointer that clicked it is
-/// already over it ([`Self::editor`]).
+/// field. The chip's `active` look is pressed; the editor wears `hovered` while it is focused, as
+/// the pointer that clicked it is already over it ([`Self::editor`]).
 #[derive(
     Clone,
     Debug,
@@ -29,9 +28,9 @@ use crate::theme::text_edit::TextEditTheme;
 )]
 #[serde(deny_unknown_fields)]
 pub struct DragValueTheme {
-    /// The four per-state looks (`active` = pressed on the chip; `[drag_value.looks.hovered]`).
+    /// The four per-state looks (`active` = pressed on the chip).
     pub looks: StatefulLook,
-    /// Spacing and transition spec — see [`SlotDefaults`].
+    /// Spacing and transition spec.
     pub defaults: SlotDefaults,
     /// Ink for the editor's caret.
     pub caret: RgbaF32,

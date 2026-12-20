@@ -39,7 +39,10 @@ use std::collections::HashSet;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-/// Pin: enabling `frame_stats` records a Debug-layer readout, keeps damage `Partial` on a static scene, and updates `fps_ema` after two frames. The readout is a row, its chip and the text leaf, with the chip's fill as its one chrome row: a theme's panel chrome and rounded clip, which would add rows, do not reach it.
+/// Pin: enabling `frame_stats` records a Debug-layer readout, keeps damage `Partial` on a static
+/// scene, and updates `fps_ema` after two frames. The readout is a row, its chip and the text leaf,
+/// with the chip's fill as its one chrome row: a theme's panel chrome and rounded clip, which would
+/// add rows, do not reach it.
 #[test]
 fn frame_stats_overlay_records_partial_damage() {
     let mut h = Harness::mono(SURFACE);
@@ -96,7 +99,8 @@ fn frame_stats_overlay_records_partial_damage() {
     );
 }
 
-/// Distinct deadlines coexist in the queue, surface in ascending order, and each fires on a frame at or past it.
+/// Distinct deadlines coexist in the queue, surface in ascending order, and each fires on a frame
+/// at or past it.
 #[test]
 fn request_repaint_after_queues_distinct_deadlines() {
     let mut h = Harness::mono(SURFACE);
@@ -128,7 +132,9 @@ fn request_repaint_after_queues_distinct_deadlines() {
     assert!(h.ui().frame_runtime.repaint_wakes().is_empty());
 }
 
-/// Re-requesting a queued deadline in one frame is a no-op. Near-duplicates within `DEFAULT_REPAINT_COALESCE_DT` (1/120 s) collapse onto the later wake; those beyond it stay distinct.
+/// Re-requesting a queued deadline in one frame is a no-op. Near-duplicates within
+/// `DEFAULT_REPAINT_COALESCE_DT` (1/120 s) collapse onto the later wake; those beyond it stay
+/// distinct.
 #[test]
 fn request_repaint_after_dedups_within_frame() {
     let mut h = Harness::mono(SURFACE);
@@ -169,7 +175,8 @@ fn request_repaint_after_dedups_within_frame() {
     );
 }
 
-/// The coalesce floor tracks `Display::refresh_millihertz`: wakes 12 ms apart stay distinct at the 120 Hz fallback (8.33 ms) but collapse at 60 Hz (16.67 ms).
+/// The coalesce floor tracks `Display::refresh_millihertz`: wakes 12 ms apart stay distinct at the
+/// 120 Hz fallback (8.33 ms) but collapse at 60 Hz (16.67 ms).
 #[test]
 fn coalesce_floor_follows_refresh_rate() {
     let schedule_pair = |h: &mut Harness| {
@@ -220,7 +227,8 @@ fn request_repaint_after_drains_fired_entries() {
     assert_eq!(report.repaint_at, Some(Duration::from_secs_f32(2.0)));
 }
 
-/// Anim-only fast path: a lone paint-anim quantum wake skips record and post-record and emits `FrameProcessing::PaintOnly`.
+/// Anim-only fast path: a lone paint-anim quantum wake skips record and post-record and emits
+/// `FrameProcessing::PaintOnly`.
 #[test]
 fn paint_only_fast_path_fires_on_anim_quantum_boundary() {
     fn body(ui: &mut Ui, half: Duration) {
@@ -245,7 +253,8 @@ fn paint_only_fast_path_fires_on_anim_quantum_boundary() {
     let r1 = h.at(half).frame_recorded(|ui| body(ui, half));
     assert_eq!(r1.processing, FrameProcessing::PaintOnly);
 
-    // `record_frame_idx` must not count the painted frame, or retained state stamping it reads an idle blink as a skipped surface.
+    // `record_frame_idx` must not count the painted frame, or retained state stamping it reads an
+    // idle blink as a skipped surface.
     assert_eq!(h.ui().render_frame_idx(), rendered + 1);
     assert_eq!(h.ui().record_frame_idx(), recorded);
 
@@ -473,7 +482,9 @@ fn paint_only_skipped_when_widget_requested_repaint() {
     assert_eq!(r1.processing, FrameProcessing::SingleLayout);
 }
 
-/// At an anim-only wake the classifier picks `PaintOnly`. Under `InputPolicy::OnDelta` an inert pointer move doesn't disqualify it; under `Always` it upgrades to `SingleLayout`. Action input (click / key / IME) always upgrades.
+/// At an anim-only wake the classifier picks `PaintOnly`. Under `InputPolicy::OnDelta` an inert
+/// pointer move doesn't disqualify it; under `Always` it upgrades to `SingleLayout`. Action input
+/// (click / key / IME) always upgrades.
 #[test]
 fn input_policy_routes_paint_only_gate() {
     fn body(ui: &mut Ui, half: Duration) {
@@ -564,7 +575,8 @@ fn fps_ema_reads_unclamped_frame_delta() {
     assert_eq!(h.ui().frame_runtime.fps_ema, 1.0f32 * 0.9 + 0.5 * 0.1);
 }
 
-/// `Ui::request_relayout` outside a record pass is a caller error, not a silently dropped no-op; inside a record it stays legal.
+/// `Ui::request_relayout` outside a record pass is a caller error, not a silently dropped no-op;
+/// inside a record it stays legal.
 #[test]
 #[should_panic(expected = "outside a record pass")]
 fn request_relayout_between_frames_is_a_caller_error() {

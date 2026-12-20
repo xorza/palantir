@@ -1,6 +1,5 @@
-//! Driver-level tests for [`Scroll`](crate::layout::drivers::scroll::Scroll)'s
-//! measure and arrange, on bare scroll nodes, as the `Scroll` widget's viewport and a
-//! `TextEdit` record them.
+//! Driver-level tests for [`Scroll`](crate::layout::drivers::scroll::Scroll)'s measure and
+//! arrange, on bare scroll nodes as the `Scroll` widget's viewport and a `TextEdit` record them.
 
 use crate::internals::layout_rig::{GridTracks, LayoutRig, NodeRecorder};
 use crate::primitives::geometry::size::Size;
@@ -18,7 +17,6 @@ fn scroll(axes: ScrollAxes, size: (Sizing, Sizing)) -> Widget {
     Widget::scroll(axes.fit_content(SizeSpec::new(size.0, size.1))).size(size)
 }
 
-/// `count` leaves of `size`, `{prefix}{i}`.
 fn rows(rec: &mut NodeRecorder<'_>, prefix: &str, count: u32, size: (Sizing, Sizing)) {
     for i in 0..count {
         rec.leaf(&format!("{prefix}{i}"), Widget::leaf().size(size));
@@ -87,8 +85,8 @@ fn layout_output_survives_across_runs() {
     assert_eq!(first.1.h, 160.0);
 }
 
-/// A rig running a `count`-row vertical **Hug** scroll (50 px rows) with the given min and max
-/// heights, in a Hug vstack that isolates the assertion from how the root is arranged.
+/// A rig running a `count`-row vertical Hug scroll (50 px rows) with the given min and max heights,
+/// in a Hug vstack that isolates the assertion from how the root is arranged.
 fn hug_scroll(count: u32, min_h: f32, max_h: f32) -> LayoutRig {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
@@ -214,9 +212,9 @@ fn fill_scroll_does_not_grow_hug_parent() {
     );
 }
 
-/// Toggling a scroll's pan-axis `Sizing` (`Hug` ⇄ `Fill`) on the **same id** busts the
-/// `MeasureCache`: the fit bits ride the scroll specification, which is folded into the
-/// subtree hash. Without it the second run would be served the first's stale 150.
+/// Toggling a scroll's pan-axis `Sizing` (`Hug` ⇄ `Fill`) on the same id busts the `MeasureCache`:
+/// the fit bits ride the scroll specification, which the subtree hash folds in. Otherwise the
+/// second run would be served the first's stale 150.
 #[test]
 fn toggling_scroll_sizing_busts_measure_cache() {
     let mut rig = LayoutRig::new();
@@ -230,11 +228,10 @@ fn toggling_scroll_sizing_busts_measure_cache() {
     );
 }
 
-/// Pin: a `Hug` scroll reports its content extent as its **intrinsic**, not just its measured
-/// size. If the intrinsic query ignored the `fit` bit and answered zero, nothing downstream of
-/// `measure` would notice (`AxisSlot::resolve` takes `max(content, intrinsic_min)`), but a Hug
-/// grid column, resolved from the intrinsic walk, would resolve to zero and its cell
-/// would overflow.
+/// A `Hug` scroll reports its content extent as its intrinsic, not just its measured size. An
+/// intrinsic that ignored the `fit` bit and answered zero would go unnoticed in `measure`
+/// (`AxisSlot::resolve` takes `max(content, intrinsic_min)`), but a Hug grid column, resolved from
+/// the intrinsic walk, would be zero and its cell would overflow.
 #[test]
 fn hug_scroll_drives_the_hug_grid_column_it_sits_in() {
     const CONTENT_W: f32 = 120.0;

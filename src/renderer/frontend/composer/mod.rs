@@ -1,8 +1,8 @@
 //! Turning a frame of paint calls into the buffer the backend draws.
 //!
-//! [`Composer`] owns the scratch a compose pass is built in; a
-//! [`ComposeSession`] is one pass, holding that scratch together with the
-//! buffer it fills, and [`geometry`] is the arithmetic both are cut with.
+//! [`Composer`] owns the scratch a compose pass is built in; a [`ComposeSession`] is one pass,
+//! holding that scratch together with the buffer it fills, and [`geometry`] is the arithmetic both
+//! are cut with.
 //!
 //! A turned draw is culled by its bound at this frame's angle: a rect's turned bound, a curve's
 //! turned control points or arc, a polyline's points turned. The cascade keeps the square a draw
@@ -39,22 +39,16 @@ mod template_shape;
 mod tile_index;
 mod transform_stack;
 
-/// The retained half of the CPU compose engine: buffers and stacks kept across
-/// frames so steady-state rendering is alloc-free, plus the one device
-/// constant a pass needs.
+/// The retained half of the CPU compose engine: buffers and stacks kept across frames so
+/// steady-state rendering is alloc-free, plus the one device constant a pass needs.
 ///
-/// The pass itself is [`ComposeSession`], which holds this beside the
-/// `RenderBuffer` being filled; the split is by lifetime. Nothing here takes
-/// an output buffer. [`Frontend`](crate::renderer::frontend::Frontend)
-/// orchestrates encode and compose.
+/// The pass itself is [`ComposeSession`], which holds this beside the `RenderBuffer` being
+/// filled; the split is by lifetime. Nothing here takes an output buffer.
 #[derive(Debug, Default)]
 pub(crate) struct Composer {
-    /// The nested clips the walk has open: scissor plus rounded-clip chain per level.
     clip: ClipStack,
-    /// The walk transform: live product plus the ancestors a pop restores.
     transform: TransformStack,
     polyline: PolylineScratch,
-    /// Which draws may reorder within a group, and where groups and text batches close.
     order: PaintOrder,
     /// The device ceiling: the composer downsamples any composited `GpuView` whose physical rect
     /// exceeds it.
@@ -67,9 +61,8 @@ impl Composer {
         self.texture_limit = texture_limit;
     }
 
-    /// Open a compose session over `out`: stamp the display, reset scratch and
-    /// walk state, and hand back the sink. [`ComposeSession::finish`] closes the
-    /// trailing batch and group.
+    /// Opens a compose session over `out`: stamps the display, resets scratch and walk state, and
+    /// hands back the sink. [`ComposeSession::finish`] closes the trailing batch and group.
     pub(crate) fn begin<'a>(
         &'a mut self,
         stamp: FrameStamp,
@@ -102,8 +95,7 @@ pub(crate) mod internals {
     use crate::renderer::frontend::composer::paint_order::internals::GroupCloses;
 
     impl ComposeSession<'_> {
-        /// Replay a recorded paint stream into this session and finish it, so
-        /// tests and benches can drive the composer from a stream captured once.
+        /// Replays a recorded paint stream into this session and finishes it.
         pub(crate) fn replay_from(mut self, recorded: &PaintCapture) {
             recorded.replay(&mut self);
             self.finish();
@@ -112,7 +104,6 @@ pub(crate) mod internals {
 
     #[cfg(test)]
     impl Composer {
-        /// Why the groups of the last session's draw list closed.
         pub(crate) fn group_closes(&self) -> GroupCloses {
             self.order.group_closes()
         }

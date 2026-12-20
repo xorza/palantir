@@ -32,9 +32,8 @@ use crate::text::shaped_ref::ShapedTextRef;
 use glam::{UVec2, Vec2};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_6};
 
-/// Quads and text share a group until a quad lands on text before it, which lists after its
-/// group's quads: that quad starts a new group, and it closes the open batch it overlaps, so later
-/// text batches anew.
+/// Quads and text share a group until a quad lands on text recorded before it. That quad starts a
+/// new group and closes the open batch it overlaps, so later text batches anew.
 #[test]
 fn a_quad_over_earlier_text_starts_a_group() {
     /// A label, the draws, the viewport's side, and the runs listed, in paint order.
@@ -208,10 +207,9 @@ fn a_turned_quad_orders_against_its_fringe() {
     );
 }
 
-/// A quad 20 px square at x 10..30, turned a quarter about (50, 50), lands at x 40..60, which
-/// the clip x 40..60 shows: the cull reads the pixels it reaches turned, (39.5, 9.5)..(60.5, 30.5)
-/// grown by its fringe and clipped, so it is kept. Unturned, the same quad lies outside the clip
-/// and is culled.
+/// A quad 20 px square at x 10..30, turned a quarter about (50, 50), lands at x 40..60 and is kept
+/// by the clip x 40..60: the cull reads the turned pixels, (39.5, 9.5)..(60.5, 30.5) with the
+/// fringe. Unturned, it lies outside the clip and is culled.
 #[test]
 fn a_turned_quad_is_culled_by_the_pixels_it_reaches() {
     let quad = QuadBuilder::new(Rect::new(10.0, 40.0, 20.0, 20.0));
@@ -309,10 +307,9 @@ fn compose_coalesces_text_across_distinct_scissor_groups() {
     );
 }
 
-/// A clipped text run clips its own glyphs to its bounds, so it joins its wider neighbor's batch,
-/// whose scissor is the union of both runs' bounds; its row keeps its clipped bounds,
-/// (40, 40, 20 × 20). A turned run cannot clip its glyphs on the CPU, so a turned clipped one
-/// still takes a batch of its own, its scissor its clipped bounds.
+/// A clipped text run clips its own glyphs, so it joins its wider neighbor's batch, whose scissor
+/// is the union of both bounds; its row keeps its clipped bounds, (40, 40, 20 × 20). A turned
+/// run cannot clip its glyphs on the CPU, so a turned clipped one takes a batch of its own.
 #[test]
 fn a_clipped_text_run_batches_unless_it_turns() {
     let turned = |spin: Option<Spin>| {
@@ -431,13 +428,11 @@ fn compose_strict_text_with_matching_clip_coalesces() {
     );
 }
 
-/// A rounded-clip change keeps the text batch: each run carries its own chain, which each of its
-/// glyphs takes, so runs under different rounded clips draw in one batch.
+/// Each run carries its own rounded-clip chain, so a chain change needs no batch split.
 #[test]
 fn compose_rounded_clip_change_keeps_the_text_batch() {
     let buf = run(
         |b, _arena| {
-            // Each run crosses its clip's right edge, so it takes the clip's chain.
             clip_rounded(b, Rect::new(0.0, 0.0, 100.0, 30.0), Corners::all(4.0));
             text(b, Rect::new(14.0, 4.0, 90.0, 20.0));
             b.pop_clip();
@@ -483,7 +478,6 @@ fn compose_culled_mesh_over_batch_text_keeps_one_batch() {
     );
 }
 
-/// A quad overlapping prior batch text closes the batch: two groups, two text batches.
 #[test]
 fn compose_quad_overlap_with_prior_batch_text_splits_batch() {
     let buf = run(
@@ -511,7 +505,8 @@ fn tight_curve_bound_avoids_false_group_split() {
         lanes: [Lane; 2],
     }
 
-    // The curve ends at x=20; width 2 + 0.5 AA bounds it at ceil(21.5)=22. x=22 is disjoint; one pixel left overlaps.
+    // The curve ends at x=20; width 2 + 0.5 AA bounds it at ceil(21.5)=22. x=22 is disjoint; one
+    // pixel left overlaps.
     let cases = [
         Case {
             image_x: 22.0,
@@ -535,12 +530,11 @@ fn tight_curve_bound_avoids_false_group_split() {
     }
 }
 
-/// Every ordered pair of tiers, over and apart: a group lists its tiers in `PaintTier::ALL` order,
-/// so a draw that overlaps one of a later tier recorded before it starts a new group, listed
-/// after the first draw's, and any other pair shares one, listed in tier order. The first draw covers (10, 10)..(40, 40), the
-/// overlapping second (20, 20)..(50, 50) and the apart one (120, 120)..(150, 150); a mesh's bounds
-/// grow 1 px and a curve's 2 px, which keep each pair as it is. Two draws of one tier take one
-/// run.
+/// Every ordered pair of tiers, over and apart. A group lists its tiers in `PaintTier::ALL` order,
+/// so a draw overlapping one of a later tier recorded before it starts a new group, and any other
+/// pair shares one. The first draw covers (10, 10)..(40, 40), the overlapping second (20, 20)..(50,
+/// 50) and the apart one (120, 120)..(150, 150); a mesh's bounds grow 1 px and a curve's 2 px,
+/// which keeps each pair as it is. Two draws of one tier take one run.
 #[test]
 fn a_draw_under_an_earlier_tier_starts_a_group() {
     let first_rect = Rect::new(10.0, 10.0, 30.0, 30.0);
@@ -712,7 +706,8 @@ fn a_pixel_aligned_sharp_box_covers_its_own_rect() {
     }
 }
 
-/// A labeled toolbar of eight non-overlapping icon+label buttons costs one icon batch and one text batch: a higher-kind draw closes the text batch only where it covers a run already in it.
+/// A toolbar of eight non-overlapping icon+label buttons costs one icon batch and one text batch:
+/// a higher-kind draw closes the text batch only where it covers a run already in it.
 #[test]
 fn labeled_toolbar_costs_one_icon_batch_and_one_text_batch() {
     const BUTTONS: usize = 8;
@@ -743,7 +738,8 @@ fn labeled_toolbar_costs_one_icon_batch_and_one_text_batch() {
     );
 }
 
-/// Control: an *image* between the labels coalesces identically; the saving belongs to the tier boundary.
+/// Control: an *image* between the labels coalesces identically, so the saving is the tier
+/// boundary's.
 #[test]
 fn images_between_labels_coalesce_text_the_same_way() {
     const BUTTONS: usize = 8;
@@ -763,7 +759,9 @@ fn images_between_labels_coalesce_text_the_same_way() {
     assert_eq!(text_runs(&out).len(), 1);
 }
 
-/// Both halves of the ordering the coalescing rests on: an icon landing on the previous label splits the batch, a label landing on the icon flushes the group. Read twice; a composer that closed nothing fails the second arm.
+/// Both halves of the ordering the coalescing rests on: an icon landing on the previous label
+/// splits the batch, a label landing on the icon flushes the group. A composer that closed nothing
+/// fails the second arm.
 #[test]
 fn icon_over_prior_label_splits_batch_and_over_later_label_flushes_group() {
     #[derive(Debug)]
@@ -802,7 +800,8 @@ fn icon_over_prior_label_splits_batch_and_over_later_label_flushes_group() {
     }
 }
 
-/// A batch surviving a higher-kind draw lists past the group flush: one batch, two groups, the image listed in the first and the batch at the end of the second. Unobservable, since the two don't meet.
+/// A batch surviving a higher-kind draw lists past the group flush: one batch, two groups, the
+/// image in the first and the batch at the end of the second.
 #[test]
 fn text_batch_drains_past_a_non_overlapping_image() {
     let out = run(
@@ -812,7 +811,6 @@ fn text_batch_drains_past_a_non_overlapping_image() {
                 image_payload(Rect::new(100.0, 0.0, 16.0, 16.0), TextureId(1)),
                 DrawAnimation::STILL,
             );
-            // Over the image, so this run flushes the group.
             text(buf, Rect::new(110.0, 0.0, 60.0, 16.0));
         },
         &params(1.0, UVec2::new(1024, 64)),
@@ -827,9 +825,13 @@ fn text_batch_drains_past_a_non_overlapping_image() {
     );
 }
 
-/// A text batch's scissor never cuts the glyphs' extent. Pixel-snapped, a run at x 10 of width 100.4 spans 10..110.4; padded 0.25 % a side and a pixel of the raster's grid, and covered: x 8..112, y 8..32.
+/// A text batch's scissor never cuts the glyphs' extent. Pixel-snapped, a run at x 10 of width
+/// 100.4 spans 10..110.4; padded 0.25 % a side and a pixel of the raster's grid, and covered: x
+/// 8..112, y 8..32.
 ///
-/// Ink past the block (3, 2, 5, 4 px out) gives 7..115.4 by 8..34, padded 1.271 x 1.065 to 5.729..116.671 by 6.935..35.065, covered x 5..117, y 6..36. At scale 2: 216.8 x 52 from (14, 16), padded 1.542 x 1.13 physical: x 12..233, y 14..70.
+/// Ink past the block (3, 2, 5, 4 px out) gives 7..115.4 by 8..34, padded 1.271 x 1.065 to
+/// 5.729..116.671 by 6.935..35.065, covered x 5..117, y 6..36. At scale 2: 216.8 x 52 from (14,
+/// 16), padded 1.542 x 1.13 physical: x 12..233, y 14..70.
 #[test]
 fn a_text_scissor_covers_the_snapped_glyph_block() {
     let block = Rect::new(10.0, 10.0, 100.4, 20.0);

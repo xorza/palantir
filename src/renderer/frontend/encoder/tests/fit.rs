@@ -10,7 +10,9 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use glam::{UVec2, Vec2};
 
-/// Each [`ImageDownsample`] mode reaches the shader as its own flag bit, `Single` as none. The record is gone by the fragment stage, so a zero encoding would draw as the default and a shared bit as another mode; tap bits must stay clear of the filter bits in the same `flags` word.
+/// Each [`ImageDownsample`] mode reaches the shader as its own flag bit, `Single` as none. The
+/// record is gone by the fragment stage, so a zero encoding would draw as the default and a shared
+/// bit as another mode; tap bits must stay clear of the filter bits in the same `flags` word.
 #[test]
 fn downsample_modes_encode_to_distinct_tap_flags() {
     use crate::primitives::paint::image::Image;
@@ -63,10 +65,10 @@ fn downsample_modes_encode_to_distinct_tap_flags() {
 
 /// An image's payload carries the shape that clips it: a rect's, the one the image fits in, with
 /// its radii, square ones too. A contained 2×2 image in (0, 0, 100 × 50) is (25, 0, 50 × 50). A
-/// sharp triangle (0, 0), (40, 0),
-/// (0, 20) fits its image in its covering rect, (0, 0, 40 × 20), so contained at (10, 0, 20 × 20),
-/// and carries its corners. A circle in the same rect fits its image in its square, (25, 0,
-/// 50 × 50), so a filled image takes that square, and carries it rounded by 25.
+/// sharp triangle (0, 0), (40, 0), (0, 20) fits its image in its covering rect, (0, 0, 40 × 20),
+/// so contained at (10, 0, 20 × 20), and carries its corners. A circle in the same rect fits its
+/// image in its square, (25, 0, 50 × 50), so a filled image takes that square, and carries it
+/// rounded by 25.
 #[test]
 fn an_image_carries_the_shape_that_clips_it() {
     use crate::primitives::geometry::corners::Corners;
@@ -148,7 +150,9 @@ fn an_image_carries_the_shape_that_clips_it() {
     );
 }
 
-/// The cascade bounds an image by the rect the encoder draws under every fit, so an `Fit::Natural` image overflowing its node is damaged and culled where it paints. A 200×100 image in a 100×100 node at (40, 40), no transform or clip.
+/// The cascade bounds an image by the rect the encoder draws under every fit, so an `Fit::Natural`
+/// image overflowing its node is damaged and culled where it paints. A 200×100 image in a 100×100
+/// node at (40, 40), no transform or clip.
 #[test]
 fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
     use crate::primitives::geometry::fit::Fit;

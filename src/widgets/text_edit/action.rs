@@ -83,7 +83,8 @@ impl EditAction {
         }
     }
 
-    /// Every variant, so [`Self::from_keypress`] scans one list. Bound chords are [`Self::shortcut`]'s business alone: an unbound action returns `None` and never matches, keeping a second hand-curated subset out.
+    /// Every variant, so [`Self::from_keypress`] scans one list. Bound chords are
+    /// [`Self::shortcut`]'s business alone: an unbound action returns `None` and never matches.
     const ALL: [Self; 7] = [
         Self::Undo,
         Self::Redo,

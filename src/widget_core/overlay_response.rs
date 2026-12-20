@@ -8,17 +8,14 @@ use crate::primitives::identity::widget_id::WidgetId;
 /// egui's `Popup::show` returns `Option<InnerResponse<R>>`.
 ///
 /// One type for every overlay, because a dialog and an anchored panel close for the same two
-/// reasons and every host branches on the same predicate, [`Self::closed`]. `inner` is whatever the
-/// body returned, the way [`InnerResponse`](crate::InnerResponse) carries a container's.
+/// reasons and every host branches on [`Self::closed`].
 ///
 /// **No [`Response`](crate::Response) beside it**, as with [`TooltipResponse`](crate::TooltipResponse):
-/// an overlay's own node is placement and a scrim, not something anyone interacts with (the widgets
-/// *inside* the body each return their own).
+/// an overlay's own node is placement and a scrim, not something anyone interacts with.
 #[derive(Copy, Clone, Debug)]
 pub struct OverlayResponse<R> {
-    /// The overlay's own id — the node it records its body under, and what
-    /// [`Ui::focus_first_within`](crate::Ui::focus_first_within) takes to
-    /// move focus into it.
+    /// The node the overlay records its body under; what
+    /// [`Ui::focus_first_within`](crate::Ui::focus_first_within) takes to move focus into it.
     pub id: WidgetId,
     /// The overlay shows this frame and did not the frame before: the frame to give its default
     /// control the focus, as a dialog's default button takes it.
@@ -41,8 +38,7 @@ pub enum OverlayClose {
 }
 
 impl<R> OverlayResponse<R> {
-    /// `true` when the overlay closed this frame, from either side: the one close-signal
-    /// predicate overlay-trigger widgets branch on.
+    /// `true` when the overlay closed this frame, from either side.
     pub const fn closed(&self) -> bool {
         self.close.is_some()
     }

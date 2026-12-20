@@ -1,6 +1,6 @@
-//! The cascade's two costs: a run over the scene (incremental after a
-//! paint-only or transform change, and a forced full rebuild), and the hit
-//! test input runs per event against a disjoint grid of interactive rows.
+//! The cascade's two costs: a run over the scene (incremental after a paint-only or transform
+//! change, and a forced full rebuild), and the hit test input runs per event against a disjoint
+//! grid of interactive rows.
 
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
@@ -22,13 +22,15 @@ use glam::{UVec2, Vec2};
 use std::hint::black_box;
 
 const ENTRY_COUNT: usize = 8192;
-/// Tile pitch for the hit fixture's disjoint rects, and how many fit a row. `TILE` leaves a 2 px gutter.
+/// Tile pitch for the hit fixture's disjoint rects, and how many fit a row; `TILE` leaves a 2 px
+/// gutter.
 const TILE: f32 = 20.0;
 const TILES_PER_ROW: usize = 64;
 /// In a gutter: no rect contains it, so the scan runs to the end (full traversal).
 const QUERY_MISS: Vec2 = Vec2::new(TILE - 1.0, TILE - 1.0);
 
-/// Inside the last-pushed tile, top of paint order, so `hits_under`'s reverse scan matches first. Pairs with [`QUERY_MISS`] to give a scan-length curve.
+/// Inside the last-pushed tile, top of paint order, so `hits_under`'s reverse scan matches first.
+/// Pairs with [`QUERY_MISS`] to give a scan-length curve.
 fn topmost_query(interactive_count: usize) -> Vec2 {
     let idx = interactive_count.saturating_sub(1);
     let x = (idx % TILES_PER_ROW) as f32 * TILE;
@@ -59,7 +61,8 @@ const DENSITIES: [Density; 2] = [
 
 /// `density.percent` of [`ENTRY_COUNT`] rows are interactive, in a disjoint grid.
 ///
-/// Disjoint matters: identical full-screen rects let `hits_under`'s reverse scan exit on the first test at every density, measuring an early exit, not the traversal.
+/// Disjoint matters: identical full-screen rects let `hits_under`'s reverse scan exit on the first
+/// test at every density, measuring an early exit, not the traversal.
 fn fixture(density: Density) -> Cascade {
     let interactive_count = ENTRY_COUNT * density.percent / 100;
     let mut cascade = Cascade::default();

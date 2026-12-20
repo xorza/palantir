@@ -18,11 +18,10 @@ use crate::widgets::press_start;
 use std::ops::RangeInclusive;
 
 /// Horizontal value slider over a numeric range, binding the same [`BoundNum`] as
-/// [`DragValue`](crate::DragValue). The knob sits between two `Fill` leaves
-/// weighted `fraction` and `1 − fraction`, so it tracks the resolved width without
-/// knowing it at record time; pointer mapping uses last frame's width. The parts are
-/// `id.with("fill")`, `id.with("knob")` and `id.with("rest")`, the unfilled remainder, which
-/// wears the track's color, as a progress bar's remainder is its `rest`. Visuals come from
+/// [`DragValue`](crate::DragValue). The knob sits between two `Fill` leaves weighted `fraction`
+/// and `1 − fraction`, so it tracks the resolved width without knowing it at record time; pointer
+/// mapping uses last frame's width. The parts are `id.with("fill")`, `id.with("knob")` and
+/// `id.with("rest")`, the unfilled remainder, which wears the track's color. Visuals come from
 /// [`crate::SliderTheme`] (slot `slider`).
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
@@ -175,11 +174,10 @@ struct SliderRange {
 }
 
 impl SliderRange {
-    /// Fraction (0..1) of the way from `min` to `max` that `value` sits. Division and
-    /// clamp stay in `f64`, as narrowing first would pin whole classes of ranges to one
-    /// end. A non-finite share (coincident ends, unbounded range) reads as the low end,
-    /// per [`domain::fraction_or`]. A reversed range runs `min` at the left, so values
-    /// descend; this is the exact inverse of [`Self::value_at`].
+    /// Fraction (0..1) of the way from `min` to `max` that `value` sits. Division and clamp stay in
+    /// `f64`, as narrowing first would pin whole classes of ranges to one end. A non-finite share
+    /// reads as the low end, per [`domain::fraction_or`]. A reversed range runs `min` at the left;
+    /// the exact inverse of [`Self::value_at`].
     fn fraction_of(self, value: f64) -> f32 {
         let share = (value - self.min) / (self.max - self.min);
         if share.is_finite() {

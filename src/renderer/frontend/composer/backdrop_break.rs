@@ -12,7 +12,6 @@ pub(super) struct BackdropBreak {
 }
 
 impl BackdropBreak {
-    /// Count a draw at `bounds` as painted after the break.
     pub(super) const fn paint(&mut self, bounds: URect) {
         self.since = self.since.union(bounds);
     }
@@ -27,7 +26,6 @@ impl BackdropBreak {
         }
     }
 
-    /// Break at `barrier`, with nothing painted since.
     pub(super) const fn open(&mut self, barrier: u32) {
         *self = Self {
             barrier,

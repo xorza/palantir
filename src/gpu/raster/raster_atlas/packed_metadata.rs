@@ -2,7 +2,8 @@
 
 use glam::{I16Vec2, IVec2, U16Vec2, UVec2};
 
-/// A raster's extents and bearing narrowed to the atlas's widths; what doesn't fit could never have been packed.
+/// A raster's extents and bearing narrowed to the atlas's widths; what doesn't fit could never
+/// have been packed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PackedMetadata {
     pub(crate) size: U16Vec2,
@@ -19,7 +20,8 @@ impl PackedMetadata {
         })
     }
 
-    /// Whether this raster covers no pixels (whitespace); cached so the miss is paid once, but owns no rectangle.
+    /// Whether this raster covers no pixels (whitespace); cached so the miss is paid once, but
+    /// owns no rectangle.
     pub(crate) const fn is_empty(self) -> bool {
         self.size.x == 0 || self.size.y == 0
     }

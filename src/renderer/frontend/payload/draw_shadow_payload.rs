@@ -5,9 +5,9 @@ use crate::renderer::frontend::payload::spin::Spin;
 use crate::shape::geometry::box_geometry::PlacedBox;
 use crate::shape::paint::lowered_shadow::LoweredShadow;
 
-/// A drop or an inset `shadow` cast by `source`, a box in the logical frame: its corners round
-/// the shadow, as CSS's `box-shadow` follows its box's radii. Its own payload, as it draws through
-/// the blurred-box family, which no paint of a closed shape shares, and a triangle casts none.
+/// A drop or an inset `shadow` cast by `source`, a box in the logical frame: its corners round the
+/// shadow, as CSS's `box-shadow` follows its box's radii. Its own payload, as it draws through the
+/// blurred-box family, which no paint of a closed shape shares, and a triangle casts none.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct DrawShadowPayload {
     pub(crate) source: PlacedBox,

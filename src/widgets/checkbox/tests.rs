@@ -7,7 +7,9 @@ use crate::widgets::checkbox::Checkbox;
 use crate::widgets::panel::Panel;
 use glam::{UVec2, Vec2};
 
-/// The tick is themed: `ToggleTheme::check_points` holds it in unit space and `check_polyline` scales it by the box's side, `box_size` held to a pixel, so the drawn polyline tracks both and stays inside the box.
+/// The tick is themed: `ToggleTheme::check_points` holds it in unit space and `check_polyline`
+/// scales it by the box's side, `box_size` held to a pixel, so the drawn polyline tracks both and
+/// stays inside the box.
 #[test]
 fn checkmark_polyline_is_themed_and_scales_with_box_size() {
     use crate::scene::layer::Layer;

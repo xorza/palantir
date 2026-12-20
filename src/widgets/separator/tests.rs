@@ -14,7 +14,9 @@ use crate::widgets::panel::Panel;
 use crate::widgets::separator::Separator;
 use glam::UVec2;
 
-/// `Separator` takes a per-instance `.style(&SeparatorTheme)` so `MenuSeparator` can hand its slot down whole. `margin` fills in where the builder is silent and loses where it isn't: the menu slot holds the rule off the rows, the in-flow slot is zero, `.margin(...)` beats both.
+/// `Separator` takes a per-instance `.style(&SeparatorTheme)` so `MenuSeparator` can hand its slot
+/// down whole. `margin` fills in where the builder is silent and loses where it isn't: the menu
+/// slot holds the rule off the rows, the in-flow slot is zero, `.margin(...)` beats both.
 #[test]
 fn instance_style_beats_the_global_slot_and_explicit_margin_beats_both() {
     let styled = SeparatorTheme {
@@ -99,7 +101,10 @@ fn explicit_size_overrides_stretch_default() {
     );
 }
 
-/// The `Hug + Stretch` default is per-axis: in a 400x300 `ZStack` untouched, the rule stretches to 400 at thickness 1. `HAlign::Center` keeps width at `Hug`'s 0, centered at `(400 - 0) / 2`. `VAlign::Bottom` leaves the horizontal axis `Auto`, still stretched, and pins the top at `300 - 1`.
+/// The `Hug + Stretch` default is per-axis. In a 400x300 `ZStack` the untouched rule stretches to
+/// 400 at thickness 1. `HAlign::Center` keeps width at `Hug`'s 0, centered at `(400 - 0) / 2`.
+/// `VAlign::Bottom` leaves the horizontal axis `Auto`, still stretched, and pins the top at
+/// `300 - 1`.
 #[test]
 fn a_callers_alignment_survives_the_stretch_default_axis_by_axis() {
     let mut h = Harness::mono(UVec2::new(400, 300));

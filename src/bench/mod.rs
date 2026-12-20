@@ -7,14 +7,13 @@
 //! stages from record onward, over a scene.
 //!
 //! A case's id is `<kind>/<group>/<backend>/<rest…>`, with the same depth across a group: the
-//! backend, `cpu` or `gpu`, comes first in every case, so `'/cpu/'` selects every case that opens
-//! no device and `'/gpu/'` every case that does. A GPU case runs only on a host with an adapter,
-//! and a case that times one batch inside the pass only on an adapter that writes in-pass
-//! timestamps; the device opens in the first GPU case a run selects. A case builds its inputs in
-//! its own closure, so a filtered run builds only what it times, and checks what its name claims
-//! there: a fixture that stops doing what its name says fails the case rather than timing
-//! something else. Each case records one number: wall time, or, where the doc says so, the
-//! device or pass time it reads back through `iter_custom`.
+//! backend, `cpu` or `gpu`, comes first, so `'/cpu/'` selects every case that opens no device. A
+//! GPU case runs only on a host with an adapter, and a case that times one batch inside the pass
+//! only on an adapter that writes in-pass timestamps. A case builds its inputs in its own
+//! closure, so a filtered run builds only what it times, and checks what its name claims there:
+//! a fixture that stops doing what its name says fails the case. Each case records one number:
+//! wall time, or, where the doc says so, the device or pass time it reads back through
+//! `iter_custom`.
 
 pub mod backends;
 pub mod case_group;
@@ -49,8 +48,7 @@ use std::process::ExitCode;
 
 /// The bench target over `S`, as its command line says (`Invocation::of`): a study, every
 /// criterion case, or with no argument at all, as `cargo bench-once` runs it, every case and then
-/// every study once, so that run reaches all of them. Criterion reads its own arguments, as
-/// `criterion_main!` lets it.
+/// every study once. Criterion reads its own arguments.
 pub fn main<S: Scene>() -> ExitCode {
     let cases = || {
         let mut c = Criterion::default().configure_from_args();

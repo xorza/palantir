@@ -10,7 +10,6 @@ pub(crate) struct PerScheme<T> {
 }
 
 impl<T> PerScheme<T> {
-    /// Each scheme's value, as `of` makes it.
     pub(crate) fn of(mut of: impl FnMut(ColorScheme) -> T) -> Self {
         Self {
             light: of(ColorScheme::Light),

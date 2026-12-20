@@ -112,13 +112,13 @@ impl error::Error for LocateError {}
 pub enum PlayError {
     /// A locator names no one place.
     Locate(LocateError),
-    /// The window still asked for frames when the wait ran out: an animation that never ends,
-    /// or an app that asks a repaint every frame. The step that failed is the caller's to name, as
-    /// a [`StepError`] does by its index.
+    /// The window still asked for frames when the wait ran out: an animation that never ends, or
+    /// an app that asks a repaint every frame. The caller names the failed step, as a [`StepError`]
+    /// does by its index.
     Unsettled {
-        /// The frames the window recorded while it was waited on, on every host: a harness waits
-        /// [`settle_frames`](crate::HarnessBuilder::settle_frames) frames that ask for another,
-        /// a remote its real-time wait.
+        /// The frames the window recorded while waited on: a harness waits
+        /// [`settle_frames`](crate::HarnessBuilder::settle_frames) frames that ask for another, a
+        /// remote its real-time wait.
         frames_recorded: u32,
     },
     /// A [`Type`](crate::Action::Type) step's text holds `found`, a control character other than
@@ -152,8 +152,8 @@ pub enum PlayError {
     /// The window is not open: it closed, it did not open yet, or its host stopped.
     Disconnected,
     /// Something outside the host holds the window's thread, as a native dialog does until the
-    /// person answers it, so no event and no frame runs: what
-    /// [`Remote::with_blocked`](crate::Remote::with_blocked)'s probe says.
+    /// person answers it, so no event and no frame runs. See
+    /// [`Remote::with_blocked`](crate::Remote::with_blocked).
     Blocked,
     /// The window is hidden or minimized, and its host runs no frames for it until it shows.
     Hidden,
@@ -170,8 +170,8 @@ pub enum PlayError {
         waited: Duration,
     },
     /// The app stayed [busy](crate::App::is_busy) through `waited` of real time while it kept
-    /// waking the window, past twenty of the settle's waits for a wake, ten minutes at a remote's
-    /// default: its work runs on past one step, which an agent waits for itself.
+    /// waking the window, past twenty of the settle's waits for a wake: its work runs on past one
+    /// step, which an agent waits for itself.
     StillBusy {
         /// The time waited.
         waited: Duration,
@@ -287,8 +287,8 @@ mod tests {
     use std::error::Error;
     use std::time::Duration;
 
-    /// A cause shows once in a chain: a failed list names its step and hands on why, and a
-    /// locate failure, which a play error shows in its own words, is not handed on again.
+    /// A failed list names its step and hands on why; a locate failure, which a play error shows
+    /// in its own words, is not handed on again.
     #[test]
     fn each_cause_shows_once_in_the_chain() {
         let locate = LocateError::OffScreen {
@@ -309,7 +309,6 @@ mod tests {
         );
     }
 
-    /// Why a window runs no frame says what corrects it, one fix per cause.
     #[test]
     fn each_cause_of_no_frame_says_its_own_fix() {
         for (error, text) in [

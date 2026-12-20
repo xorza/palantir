@@ -26,23 +26,21 @@ use std::time::Duration;
 /// What the builder configured about the buffer an [`Editor`] edits.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct EditRules {
-    /// Newlines are kept; a single-line buffer has them scrubbed to spaces.
+    /// A single-line buffer has newlines scrubbed to spaces.
     pub(super) multiline: bool,
-    /// Cap on the buffer's characters (Unicode scalar values); `None` is unbounded.
+    /// Cap on Unicode scalar values; `None` is unbounded.
     pub(super) max_chars: Option<usize>,
 }
 
-/// Whether a caret move drags the selection anchor along or leaves it behind.
+/// Whether a caret move extends the selection from its anchor or drops it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum CaretMove {
-    /// Drop the selection; the caret lands alone.
     Collapse,
-    /// Keep (or latch, on the first move) the anchor, so the selection grows to the caret.
+    /// Keep (or latch, on the first move) the anchor.
     Extend,
 }
 
 impl From<Modifiers> for CaretMove {
-    /// Shift extends, as every platform's text fields do.
     fn from(mods: Modifiers) -> Self {
         if mods.contains(Modifiers::SHIFT) {
             Self::Extend
@@ -57,11 +55,9 @@ pub(super) struct Editor<'a> {
     text: &'a mut String,
     state: &'a mut EditState,
     rules: EditRules,
-    /// The frame clock's time, which each edit's undo group compares with the last.
     now: Duration,
     history_checked: bool,
-    /// The buffer was mutated this session, set at the mutation choke points so a
-    /// same-length overwrite still reports.
+    /// Set at the mutation choke points so a same-length overwrite still reports.
     edited: bool,
 }
 
@@ -82,16 +78,15 @@ impl<'a> Editor<'a> {
         }
     }
 
-    /// Run the default context menu against this session, returning whether it
-    /// edited the buffer. Caret motion is not reported: `TextEdit::pass` compares the caret and
-    /// selection around the input pass and this. One session serves the whole
-    /// menu so undo history is reconciled once; `filter` is the field's own, as the
-    /// menu drains the same layer-wide stream and owes the same
-    /// gate, [`KeyFilter::takes`] of each press's [`class`](crate::KeyPress::class).
+    /// Run the default context menu against this session, returning whether it edited the
+    /// buffer. Caret motion is not reported: `TextEdit::pass` compares the caret and selection
+    /// around it. `filter` is the field's own, as the menu drains the same layer-wide stream
+    /// and owes the same gate, [`KeyFilter::takes`] of each press's
+    /// [`class`](crate::KeyPress::class).
     pub(super) fn show_menu(&mut self, ui: &mut Ui, field: &Response, filter: KeyFilter) -> bool {
         let mut clicked_action = None;
         Menu::context(field).show(ui, |ui| {
-            // The body runs only while the menu is open, so a closed menu takes no handle.
+            // Runs only while the menu is open, so a closed menu takes no handle.
             let clipboard = ui.clipboard();
             let mut closes = false;
             for &keypress in ui.keyboard_events(KeyboardWake::NONE) {
@@ -149,17 +144,14 @@ impl<'a> Editor<'a> {
         self.state.caret
     }
 
-    /// The goal x of the run of vertical moves the caret is in.
     pub(super) fn goal_x(&self) -> Option<f32> {
         self.state.goal_x()
     }
 
-    /// End the run of vertical moves: the next starts at the caret's own x.
     pub(super) const fn clear_goal(&mut self) {
         self.state.goal = None;
     }
 
-    /// Keep `x` as the goal column of the vertical move that just placed the caret.
     pub(super) const fn keep_goal(&mut self, x: f32) {
         self.state.goal = Some(GoalColumn {
             x,
@@ -209,21 +201,19 @@ impl<'a> Editor<'a> {
         }
     }
 
-    /// Grow the pointer selection to `at` from the armed press's anchor; nothing
-    /// after a multi-click.
+    /// Grow the pointer selection to `at` from the armed anchor; nothing after a multi-click.
     pub(super) fn drag_to(&mut self, at: usize) {
         if self.state.drag_anchor.is_some() {
             self.move_caret(at, CaretMove::Extend);
         }
     }
 
-    /// Stop the press from selecting, though the button stays held.
     pub(super) const fn end_drag(&mut self) {
         self.state.drag_anchor = None;
     }
 
-    /// End the press: disarm the drag, and select everything if the press focused a
-    /// select-all-on-focus field and left no selection of its own.
+    /// End the press; select everything if it focused a select-all-on-focus field and left no
+    /// selection.
     pub(super) fn release(&mut self) {
         self.state.drag_anchor = None;
         if mem::take(&mut self.state.select_all_on_release) && !self.has_selection() {
@@ -243,8 +233,7 @@ impl<'a> Editor<'a> {
         }
     }
 
-    /// Reconcile the history against the buffer once per editor; `history_checked`
-    /// latches it, as several entry points open with it.
+    /// Reconcile the history against the buffer once per editor.
     fn ensure_history_matches(&mut self) {
         if self.history_checked {
             return;
@@ -257,8 +246,7 @@ impl<'a> Editor<'a> {
         self.state.goal = None;
     }
 
-    /// Splice the buffer and what the history saw of it alike: the one way a session writes the
-    /// buffer, after the history is reconciled, so the two stay equal.
+    /// The one way a session writes the buffer, keeping what the history saw of it equal.
     fn splice(&mut self, range: ops::Range<usize>, replacement: &str) {
         debug_assert!(self.history_checked, "an edit reconciles the history first");
         self.text.replace_range(range.clone(), replacement);
@@ -277,8 +265,7 @@ impl<'a> Editor<'a> {
         }
         self.ensure_history_matches();
         let before = self.selection_state();
-        // Derived, not read back after the splice: the history wants it *before*
-        // the buffer moves.
+        // Derived, not read back: the history wants it before the buffer moves.
         let after = SelectionState {
             caret: range.start + replacement.len(),
             selection: None,
@@ -287,8 +274,8 @@ impl<'a> Editor<'a> {
         let counts_chars = self.state.char_count.is_some();
         let removed_chars = counts_chars.then(|| removed.chars().count());
         let inserted_chars = counts_chars.then(|| replacement.chars().count());
-        // Recorded first, while `removed` still borrows the live buffer, so typing
-        // appends into the open undo group with no allocation.
+        // Recorded while `removed` still borrows the live buffer, so typing appends into the
+        // open undo group without allocating.
         self.state.history.record(
             EditParts {
                 start: range.start,
@@ -352,14 +339,13 @@ impl<'a> Editor<'a> {
         }
     }
 
-    /// Replace the live selection with `s` under one undo unit of `kind`: the choke
-    /// point for typing, IME text, newline insert and paste.
+    /// Replace the live selection with `s` under one undo unit of `kind`.
     pub(super) fn replace_selection(&mut self, s: &str, kind: EditKind) {
         self.ensure_history_matches();
         let fit_len = self.capped_prefix(s).len();
         let fit = &s[..fit_len];
-        // Input the cap leaves no room for is dropped whole; an empty replacement
-        // is a delete, which still clears a selection.
+        // Input the cap leaves no room for is dropped whole; an empty one is a delete, which
+        // still clears a selection.
         if fit.is_empty() && (!s.is_empty() || self.state.selection.is_none()) {
             return;
         }
@@ -441,20 +427,17 @@ impl<'a> Editor<'a> {
         self.state.history.break_group();
     }
 
-    /// Move the caret to `new_caret`, extending the selection (latching the anchor
-    /// on the first extending move) or collapsing it; ends the edit-coalesce group.
+    /// Move the caret, extending or collapsing the selection; ends the edit-coalesce group.
     pub(super) fn move_caret(&mut self, new_caret: usize, motion: CaretMove) {
         let anchor = match (motion, self.state.selection) {
             (CaretMove::Extend, Some(anchor)) => anchor,
-            // With nothing selected an extending move latches the anchor at the
-            // caret; a collapsing one anchors on the destination (empty).
+            // Nothing selected: an extending move latches the anchor at the caret.
             (CaretMove::Extend, None) => self.state.caret,
             (CaretMove::Collapse, _) => new_caret,
         };
         self.select_range(anchor, new_caret);
     }
 
-    /// Replay the newest edit `step` reaches, if any.
     pub(super) fn step_history(&mut self, step: HistoryStep) {
         self.ensure_history_matches();
         if let Some(delta) = self.state.history.take(step) {
@@ -463,15 +446,13 @@ impl<'a> Editor<'a> {
         }
     }
 
-    /// Type `text` over the selection or at the caret. A whole string: one press
-    /// can produce two characters (an uncomposed dead-key sequence) that belong in
-    /// one undo step.
+    /// Type `text` over the selection or at the caret. A whole string, as one press can
+    /// produce two characters (an uncomposed dead-key sequence) that belong in one undo step.
     pub(super) fn insert_str(&mut self, text: &str) {
         self.replace_selection(text, EditKind::Typing);
     }
 
     /// Delete the live selection, or the span between the caret and `target` when none is.
-    /// The choke point every delete key reaches.
     fn delete_toward(&mut self, target: usize) {
         let range = self.state.selection_range().unwrap_or_else(|| {
             let caret = self.state.caret;
@@ -490,12 +471,10 @@ impl<'a> Editor<'a> {
         self.delete_toward(next_grapheme_boundary(self.text, self.state.caret));
     }
 
-    /// Delete back to where a word-left motion lands.
     pub(super) fn delete_word_backward(&mut self) {
         self.delete_toward(prev_word_boundary(self.text, self.state.caret));
     }
 
-    /// Delete forward to where a word-right motion lands.
     pub(super) fn delete_word_forward(&mut self) {
         self.delete_toward(next_word_boundary(self.text, self.state.caret));
     }

@@ -66,10 +66,9 @@ use crate::text;
 use glam::{UVec2, Vec2};
 use std::num::NonZeroU32;
 
-/// One compose pass in flight: the [`Composer`]'s scratch bound to the buffer
-/// being filled, the record payloads, and the display. Paint arrives through
-/// [`PaintSink`] in authoring order: each draw is lowered here (`lowering`, `template_shape`,
-/// `curve_run`, `polyline_scratch`) and ordered through [`Ordering`].
+/// One compose pass in flight: the [`Composer`]'s scratch bound to the buffer being filled, the
+/// record payloads, and the display. Paint arrives through [`PaintSink`] in authoring order and is
+/// lowered here, then ordered through [`Ordering`].
 #[derive(Debug)]
 #[must_use = "a session leaves its last batch and group open until `finish`"]
 pub(crate) struct ComposeSession<'a> {
@@ -79,7 +78,6 @@ pub(crate) struct ComposeSession<'a> {
 }
 
 impl ComposeSession<'_> {
-    /// The walk transform and the display this session lowers draws under.
     const fn lowering(&self) -> Lowering<'_> {
         Lowering {
             transform: &self.composer.transform,
@@ -87,9 +85,9 @@ impl ComposeSession<'_> {
         }
     }
 
-    /// The part of `whole` that can be seen (inside the surface and the active clip),
-    /// or `None` where nothing was cut. `None` keeps the common unclipped view on its
-    /// exact path, since an intersection's `(min + size) - min` is not exact in general.
+    /// The part of `whole` that can be seen (inside the surface and the active clip), or `None`
+    /// where nothing was cut, which keeps the common unclipped view on its exact path: an
+    /// intersection's `(min + size) - min` is not exact in general.
     fn seen(&self, whole: Rect) -> Option<Rect> {
         let surface = self.out.display.physical;
         let mut clipped = whole.clamp_to(Rect::new(0.0, 0.0, surface.x as f32, surface.y as f32));
@@ -100,9 +98,8 @@ impl ComposeSession<'_> {
     }
 
     /// The rounded clips in force that cut a draw reaching the pixels `visible`: none where each
-    /// clip of the chain covers every pixel center there whole, as most draws inside a rounded
-    /// card lie; the chain otherwise. The chain's whole rect answers most draws; the clips' own
-    /// test, exact for a convex clip, the rest.
+    /// clip of the chain covers every pixel center there whole; the chain otherwise. The chain's
+    /// whole rect answers most draws, the clips' own test the rest.
     fn clip_chain(&mut self, visible: URect) -> ClipChain {
         let Some(frame) = self.composer.clip.top() else {
             return ClipChain::NONE;
@@ -125,7 +122,6 @@ impl ComposeSession<'_> {
         }
     }
 
-    /// Paint order over this session's buffer, under the clip in force.
     const fn ordering(&mut self) -> Ordering<'_> {
         Ordering {
             order: &mut self.composer.order,
@@ -136,10 +132,9 @@ impl ComposeSession<'_> {
 }
 
 impl ComposeSession<'_> {
-    /// End the session: close the trailing text batch and draw group, which the buffer's last
-    /// rows wait on. Explicit, as `BufWriter::flush` is beside its drop, since the frame's order
-    /// depends on when it runs. Refused: the work in `Drop`, which a `let _ =` ran at once and a
-    /// held session ran wherever its scope ended.
+    /// Ends the session: closes the trailing text batch and draw group, which the buffer's last
+    /// rows wait on. Explicit, as `BufWriter::flush` is beside its drop. Refused: the work in
+    /// `Drop`, which a `let _ =` ran at once and a held session ran wherever its scope ended.
     pub(crate) fn finish(mut self) {
         let mut ordering = self.ordering();
         ordering.close_batch();
@@ -171,11 +166,11 @@ impl PaintSink for ComposeSession<'_> {
             // A rounded push nested in rounded ancestors stacks: child chain = ancestor chain + own
             // clip, copied, as a fragment reads each chain as one contiguous run. Re-pushing the
             // innermost clip adds no depth. An ancestor that holds the new clip's reach, its rect
-            // grown by the antialiasing reach, covers it whole wherever the new clip covers any of
-            // a pixel, so a product with it changes no bit: it leaves the chain, which nested cards
-            // keep one clip deep, as Skia's `ClipStack` drops an element another contains. Refused
-            // until a profile shows deep nesting: WebRender's clip-chain nodes with parent links,
-            // which the fragment would walk through memory at each pixel.
+            // grown by the antialiasing reach, covers it whole wherever the new clip covers any
+            // of a pixel, so a product with it changes no bit and it leaves the chain, as Skia's
+            // `ClipStack` drops an element another contains. Refused until a profile shows deep
+            // nesting: WebRender's clip-chain nodes with parent links, which the fragment would
+            // walk through memory at each pixel.
             if self.out.rounded_clips[parent_chain.range()].last() == Some(&rc) {
                 parent_chain
             } else {
@@ -207,8 +202,7 @@ impl PaintSink for ComposeSession<'_> {
             .map(|clip| clip.covered())
             .reduce(Rect::clamp_to)
             .unwrap_or_default();
-        // A clip closes no group: each draw's run takes the scissor it needs
-        // ([`Ordering::run_scissor`]).
+        // A clip closes no group: each draw's run takes the scissor it needs.
         self.composer.clip.push(ClipFrame {
             scissor,
             chain,
@@ -240,8 +234,6 @@ impl PaintSink for ComposeSession<'_> {
         let Some(visible) = self.ordering().admit(Lane::Quad, shape.rect.urect) else {
             return;
         };
-        // A quad takes the clip in force, which the group's join trades for its run's scissor
-        // ([`QuadRuns::join`]).
         let scissor = self.composer.clip.scissor();
         let clip = self.clip_chain(visible);
         let form = FillForm::new(ShapeForm::of(&p.geometry), FillBrush::of(p.paint.fill.kind));
@@ -280,8 +272,6 @@ impl PaintSink for ComposeSession<'_> {
         let Some(visible) = self.ordering().admit(Lane::Quad, shape.rect.urect) else {
             return;
         };
-        // A quad takes the clip in force, which the group's join trades for its run's scissor
-        // ([`QuadRuns::join`]).
         let scissor = self.composer.clip.scissor();
         let clip = self.clip_chain(visible);
         let shadow = ShadowInstance {
@@ -300,12 +290,12 @@ impl PaintSink for ComposeSession<'_> {
 
     fn mesh(&mut self, p: DrawMeshPayload, spin: Option<Spin>) {
         let viewport_physical = self.out.display.physical;
-        // `draw_mesh` already gated empty meshes, so `vertices` is non-empty. Inflate by 0.5 phys px
-        // like polyline's AA fringe: overlap-test false negatives reorder paint. Mesh
-        // skips snapping, so it cannot use `scaled_rect`.
+        // `draw_mesh` already gated empty meshes. Inflate by 0.5 phys px like polyline's AA
+        // fringe: overlap-test false negatives reorder paint. Mesh skips snapping, so it cannot
+        // use `scaled_rect`.
         let to_physical = self.composer.transform.physical_map(p.origin);
-        // The vertices are relative to `origin`, and so the pivot they turn about; the cull takes
-        // the bound at this frame's angle.
+        // The vertices are relative to `origin`, the pivot they turn about; the cull takes the
+        // bound at this frame's angle.
         let spin = spin.map(|spin| spin.relative_to(p.origin));
         let bbox = spin.map_or(p.bbox, |spin| p.bbox.turned_cover(spin.pivot, spin.angle));
         let physical = to_physical.bbox(bbox);
@@ -315,8 +305,6 @@ impl PaintSink for ComposeSession<'_> {
             physical.max() + fringe,
             viewport_physical,
         );
-        // A surviving mesh closes the open text batch so its text emits before this above-text
-        // geometry.
         let Some(visible) = self
             .ordering()
             .admit(Lane::Tier(PaintTier::Mesh), mesh_urect)
@@ -354,8 +342,7 @@ impl PaintSink for ComposeSession<'_> {
             physical: physical_rect,
             urect,
         } = self.lowering().scaled_rect(p.rect);
-        // A turned icon is placed as an unturned one and turned whole about the pivot on the GPU,
-        // so only what it reaches changes.
+        // A turned icon is placed as an unturned one and turned whole about the pivot on the GPU.
         let spin = spin.map(|spin| self.lowering().physical_spin(spin));
         let urect = match spin {
             None => urect,
@@ -395,8 +382,8 @@ impl PaintSink for ComposeSession<'_> {
         });
     }
 
-    /// An image over a square-cornered box, which clips nothing past the image's own rect, draws
-    /// one quad over that rect; any other shape draws its template.
+    /// An image over a square-cornered box draws one quad over its rect; any other shape draws its
+    /// template.
     fn image(&mut self, p: DrawClosedPayload<ClosedImage>, spin: Option<Spin>) {
         match p.geometry {
             PlacedClosed::Box(PlacedBox { corners, .. }) if corners == Corners::ZERO => {
@@ -406,10 +393,9 @@ impl PaintSink for ComposeSession<'_> {
         }
     }
 
-    /// An effect over the shape a quad of it would shade, packed as one: snapped, or moved and
-    /// turned about its center by a paint animation's turn, whose edges snap to no pixel. A
-    /// material's box draws through its effect's material stage: it neither folds into the clear
-    /// nor covers anything opaquely, as what it reads shows through it.
+    /// An effect over the shape a quad of it would shade, snapped, or moved and turned about its
+    /// center by a paint animation's turn. A material's box neither folds into the clear nor
+    /// covers anything opaquely, as what it reads shows through it.
     fn effect(&mut self, p: DrawClosedPayload<ClosedEffect>, spin: Option<Spin>) {
         let lowering = self.lowering();
         let scale = lowering.transform.physical_scale();
@@ -520,9 +506,9 @@ impl PaintSink for ComposeSession<'_> {
             .composer
             .transform
             .physical_rect(t.rect, self.out.display.edge_rounding());
-        // What the glyphs can reach: ink from the placed origin at true size, padded by
-        // the scale-step fraction and the raster's pixel grid like the run's damage rect
-        // (`inflate_text_damage`). Covered, never rounded in, so the last AA column is not cut.
+        // What the glyphs can reach: ink from the placed origin at true size, padded by the
+        // scale-step fraction and the raster's pixel grid like `inflate_text_damage`. Covered,
+        // never rounded in, so the last AA column is not cut.
         let reach = {
             let local_inked = t.rect.inflated_by(t.ink);
             let inked = self.composer.transform.apply_rect(local_inked);
@@ -533,7 +519,7 @@ impl PaintSink for ComposeSession<'_> {
             let min = physical_rect.min - lead;
             let mut reach = Rect::from_min_max(min - pad, min + size + pad);
             // A turned run is placed as an unturned one and turned whole about the pivot on the
-            // GPU, so only what it reaches changes.
+            // GPU.
             if let Some(spin) = spin {
                 reach = reach.turned_cover(spin.pivot, spin.angle);
             }
@@ -576,15 +562,14 @@ impl PaintSink for ComposeSession<'_> {
 
 impl ComposeSession<'_> {
     /// How near its shape's edge, physical px, a shaped image's edge lies on it, so the shape
-    /// alone fades it: a decal there would fade the edge twice, down to a quarter at its middle.
-    /// The image's rect comes from the logical fit and the shape's from its own points, two f32
-    /// paths whose shared edges part by a few ulps, under 1/128 px for a coordinate below 2^16;
-    /// an image edge this far inside left open shows at most 4 of 255 levels of its clamped edge.
+    /// alone fades it: a decal there would fade the edge twice. The image's rect comes from the
+    /// logical fit and the shape's from its own points, two f32 paths whose shared edges part by a
+    /// few ulps, under 1/128 px for a coordinate below 2^16; an image edge this far inside left
+    /// open shows at most 4 of 255 levels of its clamped edge.
     const DECAL_SLACK_PX: f32 = 1.0 / 64.0;
 
-    /// An image clipped to `placed`: its quad is the shape's rect, snapped, or moved and turned
-    /// about its center as a quad's is, with the image's uv carried over the whole rect and its
-    /// own rect relative to the quad.
+    /// An image clipped to `placed`: its quad is the shape's rect, with the image's uv carried over
+    /// the whole rect and its own rect relative to the quad.
     fn shaped_image(&mut self, p: DrawClosedPayload<ClosedImage>, spin: Option<Spin>) {
         debug_assert!(
             p.paint.view.is_none(),
@@ -593,14 +578,12 @@ impl ComposeSession<'_> {
         let placed = p.geometry;
         let lowering = self.lowering();
         let unturned = TemplateShape::of(placed, spin, &lowering);
-        // The image's rect lies on the pixels its shape's does.
         let edges = TemplateShape::edges(placed, spin, &lowering);
         let form = ShapeForm::of(&placed);
         let image = lowering.scaled_rect_with(p.paint.rect, edges).physical;
         if image.is_paint_empty() {
             return;
         }
-        // The image's place in the shape, before a turn moves the two together.
         let size = Vec2::from(unturned.rect.physical.size);
         let lo = image.min - unturned.rect.physical.min;
         let shape = unturned.turned(spin, &lowering);
@@ -631,7 +614,6 @@ impl ComposeSession<'_> {
         });
     }
 
-    /// An image its own rect bounds: one quad over it.
     #[expect(
         clippy::cast_sign_loss,
         reason = "every value is clamped to a non-negative range before the cast"
@@ -678,9 +660,8 @@ impl ComposeSession<'_> {
             flags: p.paint.flags,
             ..bytemuck::Zeroable::zeroed()
         };
-        // A `GpuView` also needs its off-screen target painted. Sized to what is on
-        // screen, not the rect: layout may return a rect larger than the surface, and
-        // following it would allocate and draw discarded pixels.
+        // A `GpuView` also needs its off-screen target painted, sized to what is on screen:
+        // layout may return a rect larger than the surface.
         if let Some(view) = view {
             // A recorder with no device has no ceiling.
             let max = self
@@ -701,8 +682,8 @@ impl ComposeSession<'_> {
                 Some(seen) => (seen.size, seen.min - physical_rect.min),
                 None => (whole, Vec2::ZERO),
             };
-            // The window lands inside the view by arithmetic, not a clamp: origin rounds
-            // down and size rounds up, so `offset + used <= full`. Pinned by
+            // The window lands inside the view by arithmetic, not a clamp: origin rounds down and
+            // size rounds up, so `offset + used <= full`. Pinned by
             // `compose_gpu_view_caps_wide_and_tall_targets_uniformly`.
             let target = RenderTargetDraw {
                 id: p.paint.handle,
@@ -713,7 +694,6 @@ impl ComposeSession<'_> {
                 owner: view.owner,
                 epoch: view.epoch,
             };
-            // The target holds `used` in the top-left of its capacity; the rest is slack.
             let crop = target.used.as_vec2() / target.capacity().as_vec2();
             instance.uv_min *= crop;
             instance.uv_size *= crop;
@@ -721,15 +701,13 @@ impl ComposeSession<'_> {
             self.out.frame_targets.push(target);
         }
         self.out.images.push(ImageDrawRow {
-            // Only the registration id: the encoder already resolved fit into `rect` + UV. The
-            // view's off-screen paint is scheduled above, in `frame_targets`.
+            // Only the registration id: the encoder already resolved fit into `rect` + UV.
             id: p.paint.handle,
             key: ShapeForm::Rect,
             instance,
         });
     }
 
-    /// Push `instance`, a quad of the stream that draws through `key` in a run under `scissor`.
     fn push_quad(&mut self, key: QuadKey, scissor: Option<URect>, instance: QuadInstance) {
         self.out.quads.push(QuadDrawRow {
             key,
@@ -738,8 +716,7 @@ impl ComposeSession<'_> {
         });
     }
 
-    /// A cubic or an arc of `p`: turned, culled by its centerline's bounds grown by the stroke,
-    /// and lowered to its sub-instances.
+    /// A cubic or an arc of `p`, culled by its centerline's bounds grown by the stroke.
     fn curve(&mut self, basis: CurveBasis, p: &DrawStrokePayload, spin: Option<Spin>) {
         let basis = spin.map_or(basis, |spin| {
             CurveRun::turned(basis, spin.relative_to(p.origin))
@@ -765,15 +742,13 @@ impl ComposeSession<'_> {
         run.push_into(&mut self.out.curves, clip);
     }
 
-    /// The polyline of `p` along `path`: its points fitted, turned and taken to physical px, culled
-    /// once and ordered once it proves to emit, then lowered to segments and joints.
+    /// The polyline of `p` along `path`, culled once and ordered once it proves to emit.
     fn polyline(&mut self, path: PolylinePath, p: &DrawStrokePayload, spin: Option<Spin>) {
         let display = self.out.display;
         let width_physical = p.width * self.composer.transform.physical_scale();
 
         // Inflating by the stroke fringe means the cull never trims reachable pixels. The points
-        // are relative to `origin`, and so the pivot they turn about; the cull takes their bound
-        // at this frame's angle.
+        // are relative to `origin`, the pivot they turn about.
         let spin = spin.map(|spin| spin.relative_to(p.origin));
         let bbox = StrokeBbox {
             transform: self.composer.transform.cur(),
@@ -827,11 +802,11 @@ impl ComposeSession<'_> {
         );
     }
 
-    /// Clear fold: an opaque, solid, sharp, unclipped quad covering the viewport is
-    /// bit-identical to `LoadOp::Clear(fill)` and hides everything before it, so
-    /// discard the scene so far and record the fill as the pass clear. The clip must be
-    /// empty: a scissored cover hides only its scissor, and an empty clip guarantees no
-    /// group in flight references the `rounded_clips` state the discard wipes.
+    /// Clear fold: an opaque, solid, sharp, unclipped quad covering the viewport is bit-identical
+    /// to `LoadOp::Clear(fill)` and hides everything before it, so the scene so far is discarded
+    /// and the fill recorded as the pass clear. The clip must be empty: a scissored cover hides
+    /// only its scissor, and an empty clip guarantees no group in flight references the
+    /// `rounded_clips` state the discard wipes.
     ///
     /// Returns `true` when folded; the quad must not be emitted.
     fn fold_into_clear(
@@ -859,12 +834,11 @@ impl ComposeSession<'_> {
     }
 
     /// Opaque-cover annotation, for the occlusion pruner, of the quad just pushed. A solid box
-    /// only ([`DrawClosedPayload::is_solid_box`]), and a turned quad covers no axis-aligned rect
-    /// of its own. Its border insets nothing: an opaque fill reaches under it, so any border's
-    /// band is opaque (`primitives/wgsl/composite.wgsl`). The clip in force keeps the cover to
-    /// what it shows, as a group holds draws under other scissors: the scissor to what it passes,
-    /// and the rounded clips to what they leave whole ([`RoundedClip::covered`]), past which the
-    /// quad shows a share of what it covers, which a prune would drop.
+    /// only ([`DrawClosedPayload::is_solid_box`]); a turned quad covers no axis-aligned rect. An
+    /// opaque fill reaches under the border, so any border's band is opaque
+    /// (`primitives/wgsl/composite.wgsl`). The clip in force keeps the cover to what it shows: the
+    /// scissor to what it passes, the rounded clips to what they leave whole
+    /// ([`RoundedClip::covered`]).
     fn record_opaque_cover(&mut self, p: &DrawClosedPayload<ClosedFill>, shape: &TemplateShape) {
         if !p.is_solid_box() || !p.paint.fill.color.is_opaque() || shape.rotation != 0.0 {
             return;
@@ -890,9 +864,8 @@ impl ComposeSession<'_> {
         }
     }
 
-    /// Clear-fold discard: drop the scene output and its scratch, and hide the backdrops before the
-    /// cover. Walk state survives: the clip stack is empty by precondition and transform pops may
-    /// still be ahead.
+    /// Drops the scene output and its scratch, and hides the backdrops before the cover. Walk state
+    /// survives: the clip stack is empty by precondition.
     fn discard_composed(&mut self) {
         for row in &mut self.out.backdrops {
             row.source = BackdropSource::Hidden;

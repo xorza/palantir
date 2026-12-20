@@ -143,7 +143,11 @@ fn the_ui_reads_the_hosts_facts_and_the_shared_clipboard() {
     );
 }
 
-/// `window_geometry` answers in the window manager's logical pixels, so a persisted geometry reopens the same window whatever the user scale: a 200×200 surface at dpr 2 is 100×100 to the platform at any scale, while dividing by the product would shrink it 20% per launch at 125%. A restored size takes the same division, exact: 641 × 361 physical px at dpr 2 is 320.5 × 180.5, which reopens at the same 641 × 361.
+/// `window_geometry` answers in the window manager's logical pixels, so a persisted geometry
+/// reopens the same window whatever the user scale: a 200×200 surface at dpr 2 is 100×100 to the
+/// platform at any scale, while dividing by the product would shrink it 20% per launch at 125%. A
+/// restored size takes the same division, exact: 641 × 361 physical px at dpr 2 is 320.5 × 180.5,
+/// which reopens at the same 641 × 361.
 #[test]
 fn window_geometry_reports_the_platform_space_not_the_ui_space() {
     let mut h = Harness::builder(SURFACE)

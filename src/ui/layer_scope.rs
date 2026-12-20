@@ -1,4 +1,4 @@
-//! [`LayerScope`] — the builder [`Ui::layer`] hands out.
+//! [`LayerScope`], the builder [`Ui::layer`] hands out.
 
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::anchor::Anchor;
@@ -27,8 +27,8 @@ impl<'a> LayerScope<'a> {
         }
     }
 
-    /// Pins the body's top-left at `p`, where it stays though it overflows the surface;
-    /// [`Self::anchor`] instead flips or shifts the body to fit.
+    /// Pins the body's top-left at `p`, even if it overflows the surface; [`Self::anchor`]
+    /// instead flips or shifts the body to fit.
     ///
     /// # Panics
     ///
@@ -39,15 +39,13 @@ impl<'a> LayerScope<'a> {
         self
     }
 
-    /// Resolves the origin from the body's measured size against `anchor`, flipping or shifting to fit.
+    /// Resolves the origin from the body's measured size against `anchor`.
     pub const fn anchor(mut self, anchor: Anchor) -> Self {
         self.placement = self.placement.with_anchored(anchor);
         self
     }
 
-    /// Caps the available extent at `s`, never past the room the origin leaves: the surface from a
-    /// fixed point to its edge, or, for an anchor, the surface across its side and the room its
-    /// roomier side leaves along it.
+    /// Caps the available extent at `s`, never past the room the origin leaves.
     ///
     /// # Panics
     ///
@@ -61,7 +59,7 @@ impl<'a> LayerScope<'a> {
         self
     }
 
-    /// Records `body` into the layer and returns its value: an `input_scope` declared inside the
+    /// Records `body` into the layer and returns its value; an `input_scope` declared inside the
     /// body must be read from inside it.
     pub fn show<R>(self, body: impl FnOnce(&mut Ui) -> R) -> R {
         let Self {

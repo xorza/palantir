@@ -1,14 +1,15 @@
-//! The value vocabulary every other layer is written in (geometry, layout, paint, text, identity, math, packed
-//! encodings) plus the lane macro for four-f16 types. Below every layer but `common`, its one dependency: nothing here reaches up into animation, scene, layout or renderer.
+//! The value vocabulary every other layer is written in (geometry, layout, paint, text, identity,
+//! math, packed encodings) plus the lane macro for four-f16 types. Below every layer but
+//! `common`: nothing here reaches up into animation, scene, layout or renderer.
 
-/// The surface a four-lane [`F16x4`](crate::primitives::packed::half_simd::F16x4) newtype shares with its
-/// siblings: lane access, `Debug` naming the lanes, `Animatable` lane by lane, scalar `From`, serde
-/// forwarders. For [`Corners`](crate::Corners)
-/// and [`Spacing`](crate::Spacing); `RgbaF16` and `FillAxis` have no lane names or wire format and derive `Debug`.
+/// The surface a four-lane [`F16x4`](crate::primitives::packed::half_simd::F16x4) newtype shares
+/// with its siblings: lane access, `Debug` naming the lanes, `Animatable` lane by lane, scalar
+/// `From`, serde forwarders. For [`Corners`](crate::Corners) and [`Spacing`](crate::Spacing);
+/// `RgbaF16` and `FillAxis` have no lane names or wire format and derive `Debug`.
 /// `floor` gives the lanes a least value, which every blend and motion is coerced to, or `None`;
-/// `two_node`, `rule` and `valid` are the type's [`LaneCodec`](crate::primitives::packed::serde::LaneCodec)
-/// policy, whose lane names are the lanes', and from which the checked pack `checked` follows,
-/// so one predicate refuses a lane at a call site and in a file alike.
+/// `two_node`, `rule` and `valid` are the type's
+/// [`LaneCodec`](crate::primitives::packed::serde::LaneCodec) policy, from which the checked pack
+/// `checked` follows, so one predicate refuses a lane at a call site and in a file alike.
 macro_rules! f16x4_lanes {
     (
         $t:ident,
@@ -61,13 +62,14 @@ macro_rules! f16x4_lanes {
             /// All lanes zero.
             pub const ZERO: Self = Self($crate::primitives::packed::half_simd::F16x4::ZERO);
 
-            /// All four lanes unpacked at once (a single `vcvtph2ps` on x86-f16c), for hot sites reading 3+ lanes.
+            /// All four lanes unpacked at once (a single `vcvtph2ps` on x86-f16c), for hot sites
+            /// reading 3+ lanes.
             #[inline]
             pub fn to_array(self) -> [f32; 4] {
                 self.0.lanes()
             }
 
-            /// True if any lane is NaN. `const`, and the [`NanCheck`] impl delegates here; a NaN lane poisons every extent derived from it.
+            /// True if any lane is NaN. `const`, and the [`NanCheck`] impl delegates here.
             ///
             /// [`NanCheck`]: crate::primitives::math::nan::NanCheck
             #[inline]
@@ -132,7 +134,6 @@ macro_rules! f16x4_lanes {
             fn magnitude_squared(&self) -> f32 {
                 self.to_array().iter().map(|lane| lane * lane).sum()
             }
-            /// Each lane a length in logical pixels.
             #[inline]
             fn settle_distance_squared(&self) -> f32 {
                 let eps = $crate::primitives::math::animatable::PX_SETTLE_EPS;

@@ -17,7 +17,8 @@ fn clipboard_round_trips_through_the_harness() {
 fn arena_interns_without_ever_recording() {
     let mut harness = Harness::mono(UVec2::ONE);
     let interned = harness.ui_mut().intern("label");
-    // Lowered through the real path: `InternedStr` is a span plus an epoch and owns nothing, so only the store resolves it, which is what this harness makes reachable without a frame.
+    // Lowered through the real path: `InternedStr` is a span plus an epoch and owns nothing, so
+    // only the store resolves it, which this harness makes reachable without a frame.
     let store = &harness.ui().forest().record_store;
     let recorded = store.text.record(interned);
     assert_eq!(store.text.interned().resolve(recorded.span), "label");

@@ -86,11 +86,9 @@ fn bucket(px: u32) -> u32 {
     if px <= mid { mid } else { ceil }
 }
 
-/// The `GpuView`s a frame composited, which the backend repaints each of whose stamp changed;
-/// retention follows the window's recorded views, which the backend reads off its `GpuViews`.
+/// The `GpuView`s a frame composited, which the backend repaints where a stamp changed.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FrameViews<'a> {
-    /// The views composited this frame, each repainted only when its stamp changed.
     pub(crate) draws: &'a [RenderTargetDraw],
     /// The display scale every draw is painted at.
     pub(crate) display_scale: f32,

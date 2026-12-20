@@ -23,7 +23,6 @@ const ID: &str = "deferred-commit";
 /// A caller that keeps a canonical value, shows the widget over a draft of it each record pass,
 /// and adopts the draft only on `committed`, as an undo-aware app does.
 trait DeferredCaller {
-    /// One frame, one [`ValueResponse`] per record pass.
     fn frame(&mut self, h: &mut Harness) -> Passes<ValueResponse>;
     /// The canonical value, as the row reads it.
     fn reading(&self) -> Vec2;

@@ -10,13 +10,11 @@ use crate::gpu::atlas::page_slots::PageSlots;
 use crate::gpu::atlas::tenant::Tenant;
 use glam::{U16Vec2, UVec2};
 
-/// A frame's budget past anything these lists move.
 const ROOMY: MoveBudget = MoveBudget {
     texels: u64::MAX,
     moves: u32::MAX,
 };
 
-/// `n` items of `side`² for glyphs, at frame 0.
 fn insert(list: &mut PageList, n: usize, side: u32) -> Vec<AtlasHandle> {
     let mut evictions = Evictions::default();
     (0..n)
@@ -28,8 +26,7 @@ fn insert(list: &mut PageList, n: usize, side: u32) -> Vec<AtlasHandle> {
         .collect()
 }
 
-/// The handles one decay at `frame` evicted, and the moves it made, within `budget`, which a
-/// commit then took.
+/// The handles one decay at `frame` evicted, and the moves it made within `budget`.
 #[derive(Debug)]
 struct Decayed {
     evicted: Vec<AtlasHandle>,

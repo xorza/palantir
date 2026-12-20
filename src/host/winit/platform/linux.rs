@@ -26,8 +26,8 @@ mod stop;
 pub(super) const fn configure_event_loop<T: 'static>(_builder: &mut EventLoopBuilder<T>) {}
 
 /// Applies [`WindowConfig::with_app_id`](crate::WindowConfig::with_app_id). Wayland's `app_id` and
-/// X11's `WM_CLASS` are one winit attribute; the instance name repeats the general one. Wayland has
-/// no fallback, so an unnamed window cannot match its `.desktop` entry.
+/// X11's `WM_CLASS` are one winit attribute. Wayland has no fallback, so an unnamed window cannot
+/// match its `.desktop` entry.
 pub(super) fn with_app_id(attrs: WindowAttributes, app_id: Option<&str>) -> WindowAttributes {
     match app_id {
         Some(app_id) => attrs.with_name(app_id, app_id),
@@ -63,20 +63,19 @@ const LOW_MEMORY_WARNING: &str = "LowMemoryWarning";
 /// Follows the system's settings and its memory pressure through three portals, on one thread and
 /// one session-bus connection: the desktop's through [`desktop_portal`], the power-saver profile
 /// through `power-saver-enabled`, and the pressure through `LowMemoryWarning`. Each is a future of
-/// its own there ([`all`]), so one that is missing or slow holds up no other. The thread reads the
+/// its own ([`all`]), so one that is missing or slow holds up no other. The thread reads the
 /// first values itself, as GLib's portal monitor once did not and missed a mode set before the app
 /// started (<https://gitlab.gnome.org/GNOME/glib/-/issues/2481>). A desktop with no session bus or
-/// none of a portal reports nothing of it. Refused: a thread and a connection for each portal,
-/// which wait apart for what one can wait for together; `ashpd`, a package for a few reads; GLib's
-/// split, power-profiles-daemon's `ActiveProfile` on the system bus outside a sandbox and the
-/// portal inside one
+/// none of a portal reports nothing of it. Refused: a thread and a connection for each portal;
+/// `ashpd`, a package for a few reads; GLib's split, power-profiles-daemon's `ActiveProfile` on
+/// the system bus outside a sandbox and the portal inside one
 /// (<https://gitlab.gnome.org/GNOME/glib/-/blob/main/gio/gpowerprofilemonitordbus.c>), two routes
 /// to one value.
 ///
 /// The drop raises a [`Stop`], which drops the follows unfinished while the connection is still
-/// open: each signal stream's drop queues its `RemoveMatch` on the connection, which stays open
-/// until that is sent. Refused: closing the connection under the thread, which ends a stream but
-/// sends its `RemoveMatch` to the closed socket, a warning per subscription.
+/// open: each signal stream's drop queues its `RemoveMatch`, which the open connection sends.
+/// Refused: closing the connection under the thread, which sends each `RemoveMatch` to the closed
+/// socket, a warning per subscription.
 #[derive(Debug)]
 pub(super) struct SystemWatch {
     stop: Arc<Stop>,
@@ -131,7 +130,6 @@ impl Drop for SystemWatch {
     }
 }
 
-/// Run `follow` to its end, with a note of a failure that ends it.
 async fn noted(what: &str, follow: impl Future<Output = zbus::Result<()>>) {
     if let Err(error) = follow.await {
         log::debug!("{what} is not followed: {error}");
@@ -190,7 +188,6 @@ async fn portal_proxy<'c>(
         .await
 }
 
-/// The next item of `stream`, `None` once it ends.
 async fn next<S: Stream>(mut stream: Pin<&mut S>) -> Option<S::Item> {
     future::poll_fn(|cx| stream.as_mut().poll_next(cx)).await
 }
@@ -239,12 +236,9 @@ async fn follow_power_profile(
 /// properties with their values, and the invalidated ones by name.
 type PropertiesChanged = (String, HashMap<String, OwnedVariant>, Vec<String>);
 
-/// What one `PropertiesChanged` signal says of `power-saver-enabled`.
 #[derive(Debug, PartialEq, Eq)]
 enum PortalChange {
-    /// The signal carries the new value.
     Value(Reduction),
-    /// The signal names the property without a value, which a read gets.
     Invalidated,
     /// Another interface or another property changed.
     Unrelated,

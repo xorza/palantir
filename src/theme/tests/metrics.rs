@@ -16,8 +16,7 @@ use crate::theme::metrics::{
 use crate::theme::palette::Palette;
 use crate::theme::{FACES_ERROR, Theme};
 
-/// A text step is a font size: a file's `body: 0.0` is refused, and so is a theme built from it,
-/// as every ambient text would paint nothing.
+/// A text step is a font size: a file's `body: 0.0` is refused, and so is a theme built from it.
 #[test]
 fn a_text_step_is_a_font_size() {
     use crate::internals::panic_probe;
@@ -44,8 +43,7 @@ fn a_text_step_is_a_font_size() {
     });
 }
 
-/// Steps no two of which are equal, and none equal to a default step, so each read below names
-/// the one step its field takes.
+/// Steps no two of which are equal, and none equal to a default step, so each read names its step.
 const DISTINCT: Metrics = Metrics {
     text: TextSteps {
         caption: 25.0,
@@ -198,8 +196,7 @@ fn every_recipe_reads_its_geometry_from_the_metrics() {
     }
     assert_eq!(t.dock.ghost_offset, Vec2::new(5.0, 7.0));
     // Each float wears the material's blur, and its fill at the material's fill alpha over a
-    // fallback of that fill at the alpha that holds its ink, so it shows as its panel while
-    // transparency is reduced.
+    // fallback of that fill at the alpha that holds its ink.
     for (slot, panel, material) in [
         ("menu", &t.menu.panel, &t.menu.material),
         ("popup", &t.popup.panel, &t.popup.material),
@@ -284,8 +281,8 @@ fn every_recipe_reads_its_geometry_from_the_metrics() {
 }
 
 /// A float the material cannot hold its ink in keeps its opaque panel, as its `from_parts` falls
-/// back: a mid-grey muted ink on the light popup needs a floor past white, which the bound
-/// refuses as a case, not a panic.
+/// back: a mid-grey muted ink on the light popup needs a floor past white, which the bound refuses
+/// as a case, not a panic.
 #[test]
 fn a_float_whose_ink_no_floor_holds_keeps_its_panel() {
     use crate::theme::popup::PopupTheme;

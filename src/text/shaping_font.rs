@@ -18,7 +18,6 @@ pub(crate) struct ShapingFont {
 }
 
 impl ShapingFont {
-    /// `font` with its family keyed in `keys`.
     pub(crate) fn new(font: GlyphFont, keys: &FamilyKeys) -> Self {
         let GlyphFont {
             font_size,

@@ -1,5 +1,4 @@
-//! `Tooltip` behavior tests: multi-frame tests driving fake pointer hover and
-//! the `Ui` frame-runtime clock to assert visibility, placement and sizing.
+//! `Tooltip` tests: fake pointer hover and the `Ui` frame clock over several frames.
 
 use crate::primitives::layout::anchor::Anchor;
 use crate::ui::frame_report::FrameProcessing;
@@ -120,9 +119,9 @@ fn tooltip_breaks_long_tokens_inside_bubble() {
     );
 }
 
-/// The bubble's text names only its 12 px size, so the leading is
-/// `Theme::text`'s, set after the theme was built: "tip" at 2x leads at
-/// 12 * 2 = 24 px, not the stock 14.40625, and stays 3 * 6 wide.
+/// The bubble's text names only its 12 px size, so the leading is `Theme::text`'s, set after the
+/// theme was built: "tip" at 2x leads at 12 * 2 = 24 px, not the stock 14.40625, and stays
+/// 3 * 6 wide.
 #[test]
 fn tooltip_text_inherits_the_ambient_leading() {
     let mut h = Harness::mono(SURFACE);
@@ -144,10 +143,8 @@ fn tooltip_text_inherits_the_ambient_leading() {
     assert_eq!(shaped.extent.size, Size::new(18.0, 24.0));
 }
 
-/// The bubble takes its box from [`Configure`] like any widget (so it has
-/// `margin`). Identity: the id derives from the trigger, but an explicit
-/// `.id(...)` wins, as explicit spacing beats the theme. One test because the
-/// builder's surface is `Configure`'s, defaults included.
+/// The bubble takes its box from [`Configure`] like any widget (so it has `margin`). Its id
+/// derives from the trigger, but an explicit `.id(...)` wins, as explicit spacing beats the theme.
 #[test]
 fn configure_reaches_the_bubble_and_explicit_id_beats_the_derived_one() {
     let trigger_id = WidgetId::from_hash("unbounded-tooltip-trigger");
@@ -218,9 +215,8 @@ fn visible_tooltip_at(trigger_x: f32, text: &'static str) -> Harness {
     h
 }
 
-/// An empty label is nothing to say: hover never becomes active, no state row
-/// turns visible, and the layer stays empty. Same fixture as the visible cases,
-/// which makes the empty layer meaningful.
+/// An empty label never becomes active: no state row turns visible and the layer stays empty.
+/// The fixture is the visible cases', which makes the empty layer meaningful.
 #[test]
 fn empty_label_records_no_bubble() {
     let empty = visible_tooltip_at(20.0, "");
@@ -315,9 +311,8 @@ fn tooltip_state_is_swept_with_trigger_while_global_state_persists() {
         "nothing has been visible yet, so the singleton holds no value either",
     );
 
-    // Hover lands a frame late (the response reads the previous frame's cascade),
-    // so the timer starts on the second frame and the 500 ms delay elapses on the
-    // third.
+    // Hover lands a frame late (the response reads the previous frame's cascade), so the timer
+    // starts on the second frame and the 500 ms delay elapses on the third.
     h.hover(trigger_id);
     h.frame(record);
     h.advance(Duration::from_millis(600)).frame(record);
@@ -342,8 +337,8 @@ fn tooltip_state_is_swept_with_trigger_while_global_state_persists() {
     assert!(h.ui().singleton::<TooltipGlobal>().is_some());
 }
 
-/// Drive the timer across N frames with a fixed dt, hovering throughout: the
-/// bubble is invisible until `time >= delay`, then visible.
+/// Over N frames with a fixed dt, hovering throughout: invisible until `time >= delay`, then
+/// visible.
 #[test]
 fn delay_gates_visibility() {
     let mut h = Harness::mono(SURFACE);
@@ -433,8 +428,8 @@ fn delay_gates_visibility() {
     );
 }
 
-/// The bubble records with `Sense::NONE`, so it never becomes the hover target:
-/// moving off the trigger clears its hover and hides the bubble.
+/// The bubble records with `Sense::NONE`, so it never becomes the hover target: moving off the
+/// trigger hides it.
 #[test]
 fn hover_clears_after_tooltip_visible() {
     let mut h = Harness::mono(SURFACE);
@@ -486,9 +481,8 @@ fn hover_clears_after_tooltip_visible() {
     assert!(!state.is_visible(), "tooltip must hide after move-away");
 }
 
-/// A tooltip on a trigger *inside* a popup body must record into the `Tooltip`
-/// layer without tripping the layer-nesting assert (the bubble's overlay scope is claimed
-/// while the scope is `Popup`).
+/// A tooltip on a trigger inside a popup body must record into the `Tooltip` layer without
+/// tripping the layer-nesting assert (the overlay scope is claimed while the scope is `Popup`).
 #[test]
 fn tooltip_inside_popup_records_without_panic() {
     use crate::widget_core::click_outside::ClickOutside;
@@ -526,8 +520,7 @@ fn tooltip_inside_popup_records_without_panic() {
     record_at_secs(&mut h, 0.0, &mut captured);
     record_at_secs(&mut h, 0.01, &mut captured);
     let trigger_id = captured.expect("button id");
-    // Hover the nested trigger and tick past the delay; each frame re-hovers and
-    // advances Ui-time 0.1 s; hover lags a frame.
+    // Each frame re-hovers and advances Ui-time 0.1 s; hover lags a frame.
     let mut t = 0.01_f32;
     for _ in 0..20 {
         t += 0.1;
@@ -550,8 +543,7 @@ fn tooltip_inside_popup_records_without_panic() {
     );
 }
 
-/// A disabled trigger is when the user most wants to know *why*, so
-/// `when_disabled` must reach one, observing the pointer over a widget that can
+/// `when_disabled` must reach a disabled trigger, observing the pointer over a widget that can
 /// do nothing with it. Off by default: the same fixture without it shows nothing.
 #[test]
 fn when_disabled_reaches_a_disabled_trigger() {
@@ -603,8 +595,8 @@ fn when_disabled_reaches_a_disabled_trigger() {
     );
 }
 
-/// The stock `max_size` (280 wide) is a default, so an authored `min_size` above
-/// it raises the bound instead of panicking.
+/// The stock `max_size` (280 wide) is a default, so an authored `min_size` above it raises the
+/// bound instead of panicking.
 #[test]
 fn an_authored_min_above_the_themed_max_width_wins() {
     let mut h = Harness::mono(SURFACE);

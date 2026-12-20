@@ -4,13 +4,11 @@ use crate::cascade::cascade_input_hash::CascadeInputHash;
 use crate::common::content_hash::ContentHash;
 use crate::common::span::Span;
 
-/// Per-widget snapshot in [`crate::damage::engine::DamageEngine::prev`], keyed
-/// by [`WidgetId`](crate::primitives::identity::widget_id::WidgetId). Only
-/// widgets with paint rows get an entry, so a rowless node cannot trip the
-/// full-repaint threshold on add or remove. Per-paint snapshots live in
-/// [`DamageEngine::paints`](crate::damage::engine::DamageEngine) and this holds
-/// a stable `Span` into it. No cached paint extent: it is a pure function of
-/// `(hash, cascade_input)`.
+/// Per-widget snapshot in [`crate::damage::engine::DamageEngine::prev`], keyed by
+/// [`WidgetId`](crate::primitives::identity::widget_id::WidgetId). Only widgets with paint rows get
+/// an entry, so a rowless node cannot trip the full-repaint threshold on add or remove. Per-paint
+/// snapshots live in [`DamageEngine::paints`](crate::damage::engine::DamageEngine); this holds a
+/// stable `Span` into it. No cached paint extent: it is a pure function of `(hash, cascade_input)`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct NodeSnapshot {
     /// This widget's per-paint snapshots in record order (chrome first). Never empty.
@@ -24,10 +22,9 @@ pub(crate) struct NodeSnapshot {
     /// Fingerprint of last frame's cascade inputs at this node; see
     /// [`CascadeInputHash`]. This walk compares it and then overwrites it.
     pub(super) cascade_input: CascadeInputHash,
-    /// Paint-order position: the parent's `WidgetId` bits, or the hash of the
-    /// plane for a root. A reparented widget keeps every hash but its compositing
-    /// order flipped, so the skip tiers must not skip it. Refused: an enum of a
-    /// widget id and a plane, 16 B against this struct's pinned 40 B; a compare
-    /// of hashes makes the promise of every other hash this walk reads.
+    /// Paint-order position: the parent's `WidgetId` bits, or the hash of the plane for a root. A
+    /// reparented widget keeps every hash but its compositing order flipped, so the skip tiers must
+    /// not skip it. Refused: an enum of a widget id and a plane, 16 B against this struct's pinned
+    /// 40 B; a compare of hashes makes the promise of every other hash this walk reads.
     pub(super) parent_key: ContentHash,
 }

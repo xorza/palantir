@@ -1,12 +1,23 @@
 //! Which shadow corners get a baked cutout table this frame, and where in the atlas each goes.
 //!
-//! From `CUTOUT_MIN_SIGMA` up, a blurred shadow is its sharp box less four corner cutouts (`cutout_box_coverage` in `shadow.wgsl`), which depend only on radius `r` and blur `σ`. Each distinct `(r, σ)` can get a table baked by `fs_cutout_bake` into the pool's mask pages, where [`CutoutPlacements`](crate::gpu::pipeline::quad_pipeline::cutout_placements::CutoutPlacements) keeps it for its key across frames and windows with the texels baked, so a table a frame needs again is not baked again (`CutoutTables`).
+//! From `CUTOUT_MIN_SIGMA` up, a blurred shadow is its sharp box less four corner cutouts
+//! (`cutout_box_coverage` in `shadow.wgsl`), which depend only on radius `r` and blur `σ`. Each
+//! distinct `(r, σ)` can get a table baked by `fs_cutout_bake` into the pool's mask pages, where
+//! [`CutoutPlacements`](crate::gpu::pipeline::quad_pipeline::cutout_placements::CutoutPlacements)
+//! keeps it across frames and windows with the texels baked (`CutoutTables`).
 //!
-//! A key gets a table only when its corners' shown area costs more to shade ([`CutoutPlan::SHADED_NODES`] per pixel) than to bake ([`CutoutPlan::BAKED_NODES`] per texel, `(10 / σ)²` texels per pixel). A frame bakes only the texels its repainted pixels read ([`BakeTable`]).
+//! A key gets a table only when its corners' shown area costs more to shade
+//! ([`CutoutPlan::SHADED_NODES`] per pixel) than to bake ([`CutoutPlan::BAKED_NODES`] per texel,
+//! `(10 / σ)²` texels per pixel). A frame bakes only the texels its repainted pixels read
+//! ([`BakeTable`]).
 //!
-//! A partial repaint must pick the same forms as a full one (a table and the shaded cutout differ by an 8-bit level), but the encoder culls draws outside the damage. So the plan keeps a census of the last frame's shadows; if a key's decision moves under a shadow not redrawn whole, [`Census::Stale`] makes the frame repaint in full.
+//! A partial repaint must pick the same forms as a full one (a table and the shaded cutout differ
+//! by an 8-bit level), but the encoder culls draws outside the damage. So the plan keeps a census
+//! of the last frame's shadows; if a key's decision moves under a shadow not redrawn whole,
+//! [`Census::Stale`] makes the frame repaint in full.
 //!
-//! A shadow whose shown corners all read tables draws through the cheaper `fs_shadow_tables` ([`ShadowEntry`]), else `fs_shadow`.
+//! A shadow whose shown corners all read tables draws through the cheaper `fs_shadow_tables`
+//! ([`ShadowEntry`]), else `fs_shadow`.
 
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::atlas_handle::Placement;
@@ -38,7 +49,6 @@ pub(crate) struct BakeTable {
 }
 
 impl BakeTable {
-    /// The key whose table this is.
     pub(crate) const fn key(self) -> CutoutKey {
         CutoutKey::new(self.r, self.sigma)
     }
@@ -52,7 +62,8 @@ impl CornerTables {
     const NONE: Self = Self([CutoutPlan::NONE; 4]);
 }
 
-/// One shadow corner: cutout radius, the region where the cutout is nonzero, and the arc center with reflection signs.
+/// One shadow corner: cutout radius, the region where the cutout is nonzero, and the arc center
+/// with reflection signs.
 #[derive(Clone, Copy, Debug)]
 struct CutoutCorner {
     r: f32,
@@ -62,7 +73,7 @@ struct CutoutCorner {
 }
 
 impl CutoutCorner {
-    /// Area of the region inside its `shaded` quad and the `viewport`; zero with no radius. What a table pays for.
+    /// Area of the region inside its `shaded` quad and the `viewport`; zero with no radius.
     fn shown_area(&self, shaded: Rect, viewport: Rect) -> f32 {
         if self.r <= 0.0 {
             return 0.0;
@@ -73,7 +84,9 @@ impl CutoutCorner {
             .map_or(0.0, Rect::area)
     }
 
-    /// Texels of this corner's `side`-texel table at `σ` that pixels centered in `seen` read: `cutout_lookup` maps `p` to `t = (sign · (p − center) + reach) · TEXELS_PER_SIGMA / σ` and reads the texels either side, plus one per side for GPU last-bit differences.
+    /// Texels of this corner's `side`-texel table at `σ` that pixels centered in `seen` read:
+    /// `cutout_lookup` maps `p` to `t = (sign · (p − center) + reach) · TEXELS_PER_SIGMA / σ` and
+    /// reads the texels either side, plus one per side for GPU last-bit differences.
     #[expect(
         clippy::cast_precision_loss,
         reason = "a side is at most `MAX_SIDE`, exact in f32"
@@ -123,7 +136,6 @@ struct KeyUse {
     area: f32,
 }
 
-/// A cutout table's radius and σ, by their bits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct CutoutKey {
     r: u32,
@@ -153,19 +165,15 @@ struct CensusShadow {
     uses: [KeyUse; 4],
 }
 
-/// How shadow corners get their cutout: every build bakes; the shaded reference exists only in
-/// the builds that test against it.
+/// How shadow corners get their cutout; the shaded reference exists only in builds that test it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CutoutMode {
-    /// From tables baked where they pay, in the pool's mask pages.
     Bake,
     /// Shaded per pixel: the reference the visual suite holds the tables to.
     #[cfg(feature = "internals")]
     Shade,
 }
 
-/// The frame a [`CutoutPlan`] is built for: its quads, repainted inside `repaint` of a
-/// physical-pixel `viewport`.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CutoutFrame<'a> {
     pub(crate) quads: &'a QuadDrawRows,
@@ -189,8 +197,8 @@ pub(crate) struct CutoutPlan {
     keys: Vec<KeyUse>,
     codes: Vec<u32>,
     order: Vec<u32>,
-    /// The keys this plan holds a placement for, sorted: the tables of its last committed frame,
-    /// and any a stale frame placed since.
+    /// The keys this plan holds a placement for, sorted: its last committed frame's tables and any
+    /// a stale frame placed since.
     held: Vec<CutoutKey>,
     spans: Vec<TexelSpan>,
     repaint: Vec<Rect>,
@@ -204,13 +212,10 @@ pub(crate) struct CutoutPlan {
 impl CutoutPlan {
     pub(crate) const MIN_SIGMA: f32 = 0.25;
     pub(crate) const TEXELS_PER_SIGMA: f32 = 10.0;
-    /// A corner with no table; never a table's [`code`](Self::code).
     pub(crate) const NONE: u32 = u32::MAX;
-    /// Bits of each of a code's origin coordinates, which reach a page edge of `1 << 11`.
+    /// Bits of each origin coordinate in a code; reaches a page edge of `1 << 11`.
     pub(crate) const COORD_BITS: u32 = 11;
-    /// Where a code's `side − 1` sits.
     pub(crate) const SIDE_SHIFT: u32 = 2 * Self::COORD_BITS;
-    /// Where a code's page sits, past `side − 1`'s 8 bits.
     pub(crate) const PAGE_SHIFT: u32 = Self::SIDE_SHIFT + 8;
     /// Midpoint nodes of the shaded cutout (`CUTOUT_NODES`).
     pub(crate) const SHADED_NODES: u32 = 12;
@@ -218,7 +223,6 @@ impl CutoutPlan {
     pub(crate) const SERIES_MIN_SIGMA: f32 = 4.0;
     const MAX_SIDE: u32 = 1 << (Self::PAGE_SHIFT - Self::SIDE_SHIFT);
 
-    /// A plan that bakes its tables where they pay.
     pub(crate) const fn new() -> Self {
         Self::with_mode(CutoutMode::Bake)
     }
@@ -242,7 +246,8 @@ impl CutoutPlan {
         }
     }
 
-    /// Plans the tables of `frame`, placed through `placing`; the census supplies shadows a partial frame doesn't redraw. On [`Census::Stale`] the outputs are void.
+    /// Plans the tables of `frame`, placed through `placing`; the census supplies shadows a
+    /// partial frame doesn't redraw. On [`Census::Stale`] the outputs are void.
     pub(crate) fn build(
         &mut self,
         frame: CutoutFrame<'_>,
@@ -269,7 +274,8 @@ impl CutoutPlan {
             RepaintScissors::Full => None,
             RepaintScissors::Partial(rects) => Some(rects),
         };
-        // A shadow the scissors cover whole is redrawn. They are disjoint, so the pixels it touches lie under them all exactly when their parts inside it add up to it.
+        // A shadow the scissors cover whole is redrawn. They are disjoint, so the pixels it
+        // touches lie under them all exactly when their parts inside it add up to it.
         let reached = |shaded: Rect| match partial {
             None => true,
             Some(rects) => rects.iter().any(|rect| shaded.intersects(Rect::from(rect))),
@@ -426,8 +432,8 @@ impl CutoutPlan {
         &self.entries
     }
 
-    /// The code of the square table at `placement` in the mask pages, as `vs_shadow` carries it:
-    /// the origin's `x` and `y` in [`Self::COORD_BITS`] each, then its side less one, then the page.
+    /// The code of the square table at `placement`, as `vs_shadow` carries it: the origin's `x`
+    /// and `y` in [`Self::COORD_BITS`] each, then its side less one, then the page.
     pub(crate) fn code(placement: Placement) -> u32 {
         debug_assert_eq!(placement.size.x, placement.size.y, "a table is square");
         let side = u32::from(placement.size.x);
@@ -451,18 +457,17 @@ impl CutoutPlan {
             | (u32::from(placement.page) << Self::PAGE_SHIFT)
     }
 
-    /// The page a table [`code`](Self::code) sits on.
     pub(crate) const fn table_page(table: u32) -> usize {
         (table >> Self::PAGE_SHIFT) as usize
     }
 
-    /// The first texel of a table [`code`](Self::code) on its page.
     pub(crate) const fn table_origin(table: u32) -> UVec2 {
         let mask = (1 << Self::COORD_BITS) - 1;
         UVec2::new(table & mask, (table >> Self::COORD_BITS) & mask)
     }
 
-    /// A table's side for `(r, σ)`: a texel per `σ / TEXELS_PER_SIGMA` across the cutout square widened by `reach`, plus one for bilinear.
+    /// A table's side for `(r, σ)`: a texel per `σ / TEXELS_PER_SIGMA` across the cutout square
+    /// widened by `reach`, plus one for bilinear.
     #[expect(
         clippy::cast_sign_loss,
         reason = "a key's radius and σ are positive, so the span is too"
@@ -479,9 +484,9 @@ impl CutoutPlan {
             && used.area * Self::SHADED_NODES as f32 > (side * side * Self::BAKED_NODES) as f32
     }
 
-    /// The paying tables' places in the mask pages, tallest first, as a shelf fills best: a key
-    /// this plan holds keeps its placement, a new one takes a use of its key's. A key that does not
-    /// pay or find room keeps [`Self::NONE`].
+    /// Places the paying tables, tallest first as a shelf fills best: a held key keeps its
+    /// placement, a new one takes a use of its key's. A key that does not pay or find room keeps
+    /// [`Self::NONE`].
     fn place(&mut self, placing: &mut CutoutPlacing<'_>) {
         debug_assert_eq!(
             self.mode,
@@ -514,16 +519,14 @@ impl CutoutPlan {
         }
     }
 
-    /// Give back through `placing` every key this plan holds, as the window whose frames it
-    /// planned closes on the device that holds them.
+    /// Gives back every key this plan holds, as its window closes.
     pub(crate) fn release_all(&mut self, placing: &mut CutoutPlacing<'_>) {
         for key in self.held.drain(..) {
             placing.release(key);
         }
     }
 
-    /// Give back through `placing` the keys this plan holds and its committed frame no longer
-    /// tables.
+    /// Gives back the held keys its committed frame no longer tables.
     fn release_untabled(&mut self, placing: &mut CutoutPlacing<'_>) {
         let tabled = &self.last_tabled;
         self.held.retain(|&key| {
@@ -548,7 +551,8 @@ impl CutoutPlan {
             .then_some(CensusShadow { shaded, uses })
     }
 
-    /// A shadow's corners `(tl, tr, br, bl)` as the shader cuts them, or `None` if blurred below [`Self::MIN_SIGMA`].
+    /// A shadow's corners `(tl, tr, br, bl)` as the shader cuts them, or `None` if blurred below
+    /// [`Self::MIN_SIGMA`].
     fn cutout_corners(quad: &ShadowInstance) -> Option<[CutoutCorner; 4]> {
         let sigma = quad.sigma();
         if sigma.is_nan() || sigma < Self::MIN_SIGMA {
@@ -585,7 +589,6 @@ impl CutoutPlan {
     }
 }
 
-/// Each quad of `quads` as the shadow it holds, in stream order; `None` for a fill.
 fn shadows(quads: &QuadDrawRows) -> impl Iterator<Item = Option<ShadowInstance>> + '_ {
     quads
         .key()
@@ -594,8 +597,8 @@ fn shadows(quads: &QuadDrawRows) -> impl Iterator<Item = Option<ShadowInstance>>
         .map(|(&key, &quad)| (key == QuadKey::Shadow).then(|| ShadowInstance::from(quad)))
 }
 
-/// The box whose blur a shadow paints, relative to its quad's center, with the radii fitted to
-/// it: the shader's `shadow_box`, which `shadow_box_follows_the_shader` runs against this.
+/// The box whose blur a shadow paints, relative to its quad's center, with the radii fitted to it:
+/// the shader's `shadow_box`, held to this by `shadow_box_follows_the_shader`.
 #[derive(Clone, Copy, Debug)]
 struct ShadowBox {
     center: Vec2,
@@ -648,8 +651,8 @@ const _: () = {
         MAX_PAGES == 1 << (u32::BITS - CutoutPlan::PAGE_SHIFT),
         "a code's page bits name every page"
     );
-    // `NONE` reads as a table of the largest side at the last origin a coordinate holds, which
-    // runs past every mask page's edge, so no placed table's code is all ones.
+    // `NONE` reads as a table of the largest side at the last origin a coordinate holds, past
+    // every mask page's edge, so no placed table's code is all ones.
     assert!((1 << CutoutPlan::COORD_BITS) - 1 + CutoutPlan::MAX_SIDE > edge);
 };
 
@@ -680,12 +683,11 @@ pub(crate) mod internals {
     use crate::gpu::pipeline::quad_pipeline::cutout_plan::{CutoutMode, CutoutPlan};
 
     impl CutoutPlan {
-        /// A plan that shades every corner: the reference the visual suite holds the tables to.
+        /// A plan that shades every corner, the reference the visual suite holds the tables to.
         pub(crate) const fn shading() -> Self {
             Self::with_mode(CutoutMode::Shade)
         }
 
-        /// The side in texels of a table [`code`](Self::code).
         #[cfg(test)]
         pub(crate) const fn table_side(table: u32) -> u32 {
             ((table >> Self::SIDE_SHIFT) & (Self::MAX_SIDE - 1)) + 1

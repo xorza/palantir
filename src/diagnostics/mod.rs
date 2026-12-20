@@ -1,4 +1,5 @@
-//! The debug-overlay flags, the per-window GPU measurement handle, and the counters the frame-stats readout draws. Backend collection lives in `gpu`, the readout in `ui`.
+//! The debug-overlay flags, the per-window GPU measurement handle, and the counters the frame-stats
+//! readout draws. Backend collection lives in `gpu`, the readout in `ui`.
 
 pub(crate) mod frame_stats;
 pub(crate) mod gpu_pass_stats;
@@ -6,10 +7,15 @@ pub(crate) mod gpu_pass_stats;
 /// Per-overlay flags, all off by default.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DebugOverlayConfig {
-    /// A 2px red stroke around each frame's damage: `Skip` nothing, `Full` the surface, `Partial(rect)` the rect.
+    /// A 2px red stroke around each frame's damage: `Skip` nothing, `Full` the surface,
+    /// `Partial(rect)` the rect.
     pub damage_rect: bool,
-    /// On `Partial` frames, a full-viewport 40%-translucent black quad is painted over the backbuffer before the damage passes (`LoadOp::Load`, no scissor), so static regions decay toward black while redrawn content stays current. `Full` frames skip it.
+    /// On `Partial` frames, a full-viewport 40%-translucent black quad is painted over the
+    /// backbuffer before the damage passes (`LoadOp::Load`, no scissor), so static regions decay
+    /// toward black while redrawn content stays current. `Full` frames skip it.
     pub dim_undamaged: bool,
-    /// A frame counter and EMA FPS readout in the top-right, recorded into `Layer::Debug` after the app's record callback. It changes every frame, forcing a small `Partial` damage rect even when idle.
+    /// A frame counter and EMA FPS readout in the top-right, recorded into `Layer::Debug` after the
+    /// app's record callback. It changes every frame, forcing a small `Partial` damage rect even
+    /// when idle.
     pub frame_stats: bool,
 }

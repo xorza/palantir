@@ -19,7 +19,8 @@ use crate::theme::palette::Palette;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 use glam::Vec2;
 
-/// Visuals for [`crate::Checkbox`], the pips of [`crate::RadioGroup`] and [`crate::Switch`]: a 4-state look pack per checked branch plus geometry knobs.
+/// Visuals for [`crate::Checkbox`], the pips of [`crate::RadioGroup`] and [`crate::Switch`]: a
+/// 4-state look pack per checked branch plus geometry knobs.
 #[derive(
     Clone,
     Debug,
@@ -46,7 +47,7 @@ pub struct ToggleTheme {
     /// Stroke width of the indicator.
     #[serde(deserialize_with = "crate::primitives::file::length")]
     pub indicator_width: f32,
-    /// The check polyline's three points (Checkbox only) as fractions of [`Self::box_size`], so the tick keeps its proportions at any size.
+    /// The check polyline's three points (Checkbox only) as fractions of [`Self::box_size`].
     #[serde(deserialize_with = "crate::primitives::file::offset_points3")]
     pub check_points: [Vec2; 3],
     /// Inset of the filled dot inside a radio pip; dot side is `box_size - 2 * indicator_inset`.
@@ -55,16 +56,16 @@ pub struct ToggleTheme {
     /// Gap between box and label.
     #[serde(deserialize_with = "crate::primitives::file::length")]
     pub gap: f32,
-    /// Track width as a multiple of its height ([`crate::Switch`] only, ~7:4); `1.0` for the square checkbox and radio.
+    /// Track width as a multiple of its height (~7:4 for [`crate::Switch`]); `1.0` for the square
+    /// checkbox and radio.
     #[serde(deserialize_with = "crate::primitives::file::length")]
     pub track_aspect: f32,
-    /// Spacing and transition spec — see [`SlotDefaults`].
+    /// Spacing and transition spec, see [`SlotDefaults`].
     pub defaults: SlotDefaults,
 }
 
 impl ToggleTheme {
-    /// [`Self::box_size`] as the box paints it: a pixel at least, so a box too small to see still
-    /// takes a hit and paints its mark inside itself.
+    /// [`Self::box_size`] floored at one pixel, so a box too small to see still takes a hit.
     pub(crate) const fn box_side(&self) -> f32 {
         domain::length_at_least(self.box_size, 1.0)
     }
@@ -75,9 +76,7 @@ impl ToggleTheme {
         self.check_points.map(|p| p * side)
     }
 
-    /// [`Checkbox`](crate::Checkbox)'s recipe over `p` and `m`: a 16 px box, control-rounded. A
-    /// named constructor per toggle, as each wears its own geometry, as
-    /// [`ButtonTheme::accent`](crate::ButtonTheme::accent) names its kind.
+    /// [`Checkbox`](crate::Checkbox)'s recipe over `p` and `m`: a 16 px box, control-rounded.
     pub fn checkbox(p: &Palette, m: &Metrics) -> Self {
         ToggleGeometry {
             corner: m.radius.control,
@@ -97,9 +96,8 @@ impl ToggleTheme {
         .theme(p, m)
     }
 
-    /// [`Switch`](crate::Switch)'s recipe over `p` and `m`: a 20 px-tall pill track, its height
-    /// [`Self::box_size`], whose knob wears `on_accent` when on and `text` when off, with a
-    /// sprung slide and cross-fade.
+    /// [`Switch`](crate::Switch)'s recipe over `p` and `m`: a 20 px-tall pill track whose knob
+    /// wears `on_accent` when on and `text` when off.
     pub fn switch(p: &Palette, m: &Metrics) -> Self {
         let mut t = ToggleGeometry {
             corner: 10.0,
@@ -113,7 +111,8 @@ impl ToggleTheme {
     }
 }
 
-/// A toggle's three same-typed lengths, named, so no two swap and still compile; [`Self::theme`] builds the toggle's theme from them.
+/// A toggle's three same-typed lengths, named so no two swap; [`Self::theme`] builds the theme
+/// from them.
 #[derive(Clone, Copy, Debug)]
 struct ToggleGeometry {
     /// Corner radius of the box/pip chrome; `box_size / 2` makes the pill.

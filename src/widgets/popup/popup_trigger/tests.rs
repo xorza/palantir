@@ -13,7 +13,6 @@ fn trigger_id() -> WidgetId {
     WidgetId::from_hash("popup-trigger")
 }
 
-/// One frame: the trigger (disabled or not) and its popup, whose body returns 7.
 fn scene(ui: &mut Ui, disabled: bool) -> Option<OverlayResponse<i32>> {
     let trigger = Button::new()
         .id(trigger_id())
@@ -27,7 +26,8 @@ fn trigger_center(h: &Harness) -> Vec2 {
     h.rect(trigger_id()).expect("trigger arranged").center()
 }
 
-/// A click opens the popup; a second lands outside and is a dismissal: the body runs once more, the response reports `closed()`, the next frame records nothing.
+/// A click opens the popup; a second lands outside and is a dismissal: the body runs once more,
+/// the response reports `closed()`, the next frame records nothing.
 #[test]
 fn a_click_toggles_and_the_body_runs_only_while_open() {
     let mut h = Harness::mono(SURFACE);
@@ -56,7 +56,8 @@ fn a_click_toggles_and_the_body_runs_only_while_open() {
     assert_eq!(h.frame_value(|ui| scene(ui, false)).map(|r| r.inner), None);
 }
 
-/// A programmatic open records next frame; a disabled trigger closes an open popup without running its body.
+/// A programmatic open records next frame; a disabled trigger closes an open popup without
+/// running its body.
 #[test]
 fn open_close_and_a_disabled_trigger() {
     let mut h = Harness::mono(SURFACE);
@@ -87,7 +88,8 @@ fn open_close_and_a_disabled_trigger() {
     assert_eq!(h.frame_value(|ui| scene(ui, false)).map(|r| r.inner), None);
 }
 
-/// A keyboard-opened popup takes focus and returns it to the trigger on Escape; a click-opened one leaves focus on the trigger.
+/// A keyboard-opened popup takes focus and returns it to the trigger on Escape; a click-opened
+/// one leaves focus on the trigger.
 #[test]
 fn a_keyboard_open_moves_focus_in_and_a_click_open_does_not() {
     use crate::primitives::input::keyboard::key::Key;
@@ -135,15 +137,14 @@ fn a_keyboard_open_moves_focus_in_and_a_click_open_does_not() {
 }
 
 /// A popup and a context menu on one trigger keep a row each, and a close from outside gives the
-/// keys back at once: a key on the next frame reaches the main layer, which the open overlay
-/// silenced. A popup that merely stopped recording would hold them one frame more.
+/// keys back at once: a key on the next frame reaches the main layer. A popup that merely
+/// stopped recording would hold them one frame more.
 #[test]
 fn an_outside_close_gives_the_keys_back_and_each_kind_keeps_its_row() {
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::shortcut::Shortcut;
     use crate::widgets::menu::Menu;
 
-    /// Open, close and probe one trigger kind by the shared trigger id.
     #[derive(Clone, Copy, Debug)]
     struct Drive {
         name: &'static str,

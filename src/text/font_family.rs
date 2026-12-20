@@ -8,9 +8,9 @@ use crate::primitives::identity::inline_name::InlineName;
 /// The longest family name, in bytes: room for a system font's full name.
 const NAME_LEN: usize = 63;
 
-/// Which family to shape in, by name. `Copy`: the name sits inline, so a family needs no table
-/// to name it, and a deserialized style resolves wherever it is shaped. Each shaper keys the
-/// families it meets on its own. Serializes as its name.
+/// Which family to shape in, by name. The name sits inline, so a deserialized style resolves
+/// wherever it is shaped; each shaper keys the families it meets on its own. Serializes as its
+/// name.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FontFamily(InlineName<NAME_LEN>);
 
@@ -23,8 +23,7 @@ impl FontFamily {
     /// Bundled JetBrains Mono.
     pub const MONO: Self = Self::named("JetBrains Mono").expect("the bundled name fits");
 
-    /// The family called `name`. `None` for an empty name or one longer than
-    /// [`Self::MAX_NAME_LEN`] bytes.
+    /// `None` for an empty name or one longer than [`Self::MAX_NAME_LEN`] bytes.
     pub const fn named(name: &str) -> Option<Self> {
         match InlineName::new(name) {
             Some(name) => Some(Self(name)),

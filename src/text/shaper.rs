@@ -18,40 +18,34 @@ use crate::text::wrap::{WrapCommit, WrapFloor};
 use std::cell::{Cell, RefCell, RefMut};
 use std::rc::Rc;
 
-/// Shared, cloneable text shaper: the measurer every window shapes through.
-/// Single-threaded (`Rc` inside); the `RefCell` only guards against re-entry.
-/// Cloning bumps a refcount.
+/// Shared, cloneable text shaper: the measurer every window shapes through. Single-threaded
+/// (`Rc` inside); the `RefCell` only guards against re-entry.
 ///
-/// Construct with [`Self::new`] / `Default` (bundled fonts only) or
-/// [`Self::with_fonts`]. Test and internals builds add `Self::test_mono`.
+/// Construct with [`Self::new`] / `Default` (bundled fonts only) or [`Self::with_fonts`].
 #[derive(Clone, Debug)]
 pub struct TextShaper {
     shared: Rc<Shared>,
 }
 
-/// What every clone fronts. The font epoch sits beside the `RefCell` because the
-/// encoded-run cache checks it before every batch and an all-hit frame must never
-/// crack the borrow.
+/// What every clone fronts. The font epoch sits beside the `RefCell` because the encoded-run
+/// cache checks it before every batch and an all-hit frame must never crack the borrow.
 #[derive(Debug)]
 struct Shared {
     inner: RefCell<ShaperInner>,
     font_epoch: Cell<u32>,
 }
 
-/// Shared state behind the `Rc<RefCell<...>>` in [`TextShaper`], borrowed by
-/// [`crate::Ui`] (layout) and the wgpu backend (render).
 #[derive(Debug)]
 pub(super) struct ShaperInner {
-    /// The measurer and owner of the shared frame clock ([`CosmicMeasure::frame`]).
-    /// Held outright: a shaper always has a font system, mono included.
+    /// The measurer and owner of the shared frame clock ([`CosmicMeasure::frame`]); held
+    /// outright, as a shaper always has a font system, mono included.
     cosmic: CosmicMeasure,
     /// Measure through the deterministic mono metric ([`crate::text::mono`]); only
-    /// [`TextShaper::test_mono`] sets it. [`Self::root`] and [`Self::resolve`] mint no
-    /// buffer, so the renderer drops mono runs.
+    /// [`TextShaper::test_mono`] sets it. [`Self::root`] and [`Self::resolve`] mint no buffer.
     #[cfg(feature = "internals")]
     mono: bool,
-    /// Total dispatches: `TextSystem` reuse misses plus every bypass
-    /// [`TextShaper::layout`] call (the cosmic cache may still hit). Test builds only.
+    /// Total dispatches: `TextSystem` reuse misses plus every bypass [`TextShaper::layout`] call
+    /// (the cosmic cache may still hit). Test builds only.
     #[cfg(feature = "internals")]
     measure_calls: u64,
 }
@@ -71,7 +65,6 @@ impl ShaperInner {
         &self.cosmic
     }
 
-    /// Whether measurement takes the mono metric; a literal `false` in production.
     pub(super) const fn is_mono(&self) -> bool {
         #[cfg(feature = "internals")]
         {
@@ -83,8 +76,6 @@ impl ShaperInner {
         }
     }
 
-    /// The run's unbounded shape. `floor` opts into the segment scan behind
-    /// [`TextRoot::intrinsic_min`].
     pub(super) fn root(&mut self, request: TextShapeRequest<'_>, floor: WrapFloor) -> TextRoot {
         self.tally_dispatch();
         #[cfg(feature = "internals")]
@@ -98,7 +89,6 @@ impl ShaperInner {
         self.cosmic.root(request, floor)
     }
 
-    /// The extent at the width its key commits. The bounded half takes no `floor`.
     pub(super) fn resolve(&mut self, request: TextShapeRequest<'_>) -> TextExtent {
         self.tally_dispatch();
         #[cfg(feature = "internals")]
@@ -135,8 +125,8 @@ impl Default for TextShaper {
 }
 
 impl TextShaper {
-    /// Cosmic-backed shaper over the bundled faces alone: deterministic metrics, no
-    /// font directory walk. A window chooses otherwise through
+    /// Cosmic-backed shaper over the bundled faces alone: deterministic metrics, no font
+    /// directory walk. A window chooses otherwise through
     /// [`WinitHostBuilder::fonts`](crate::WinitHostBuilder::fonts).
     pub fn new() -> Self {
         Self::with_fonts(FontScope::Bundled)
@@ -157,7 +147,7 @@ impl TextShaper {
         }
     }
 
-    /// Register every face in `source` and return the family of the first; see
+    /// Registers every face in `source` and returns the family of the first; see
     /// [`Ui::load_font`](crate::Ui::load_font).
     ///
     /// # Errors
@@ -175,7 +165,6 @@ impl TextShaper {
         Ok(loaded)
     }
 
-    /// The families this shaper keys, for a record store that records text it shapes.
     pub(crate) fn family_keys(&self) -> FamilyKeys {
         self.shared.inner.borrow().cosmic.families().clone()
     }
@@ -190,20 +179,18 @@ impl TextShaper {
         self.shared.inner.borrow().cosmic.font_families()
     }
 
-    /// How many times [`Self::load_font`] has changed the database. Every cache keyed
-    /// on a resolved face owes this a comparison: a load changes which face a family
-    /// resolves to, but a [`TextShapeKey`] carries only the family's key. Read by the
-    /// encoded-run cache and by `TextSystem::sync_fonts`; shaped buffers are dropped by
-    /// [`CosmicMeasure::load_font`].
+    /// How many times [`Self::load_font`] has changed the database. Every cache keyed on a
+    /// resolved face owes this a comparison, as a load changes which face a family resolves to
+    /// but a [`TextShapeKey`] carries only the family's key. Read by the encoded-run cache and
+    /// `TextSystem::sync_fonts`; shaped buffers are dropped by [`CosmicMeasure::load_font`].
     pub(crate) fn font_epoch(&self) -> u32 {
         self.shared.font_epoch.get()
     }
 
-    /// Shape `run` once and lease its measurement and geometry queries; the probe
-    /// holds the exclusive borrow until dropped. The width is resolved here, as
-    /// `TextSystem::measure` does, because both steps need the unbounded root; doing
-    /// it elsewhere mints a key layout never shaped and the caret answers against a
-    /// buffer wrapped at another width.
+    /// Shapes `run` once and leases its measurement and geometry queries; the probe holds the
+    /// exclusive borrow until dropped. The width is resolved here, as `TextSystem::measure` does,
+    /// because both steps need the unbounded root; elsewhere it would mint a key layout never
+    /// shaped and the caret would answer against a buffer wrapped at another width.
     pub(crate) fn layout<'a>(&'a self, run: &TextRun<'a>) -> TextProbe<'a> {
         let mut inner = self.shared.inner.borrow_mut();
         let halign = run.align.halign();
@@ -242,35 +229,33 @@ impl TextShaper {
         TextProbe::new(run, shape, inner)
     }
 
-    /// The run's unbounded shape; `TextSystem` calls this on a reuse-slot miss. `floor`
-    /// opts into the segment scan behind [`TextRoot::intrinsic_min`] (only
-    /// `WrapWithOverflow` reads it; it dominates shape cost). [`WrapFloor::Scan`] on a
-    /// root shaped without one backfills from the resident buffer.
+    /// The run's unbounded shape; `TextSystem` calls this on a reuse-slot miss. `floor` opts
+    /// into the segment scan behind [`TextRoot::intrinsic_min`] (only `WrapWithOverflow` reads
+    /// it; it dominates shape cost). [`WrapFloor::Scan`] on a root shaped without one backfills
+    /// from the resident buffer.
     pub(super) fn root(&self, request: TextShapeRequest<'_>, floor: WrapFloor) -> TextRoot {
         self.shared.inner.borrow_mut().root(request, floor)
     }
 
-    /// The extent at the width its key commits: the bounded half of [`Self::root`].
+    /// The extent at the width its key commits, the bounded half of [`Self::root`].
     pub(super) fn resolve(&self, request: TextShapeRequest<'_>) -> TextExtent {
         self.shared.inner.borrow_mut().resolve(request)
     }
 
-    /// Report that `key` is no longer reachable through the reuse slot that owned it,
-    /// so its buffer ages on the short window. Silent for a non-resident key (every
-    /// key under mono).
+    /// Reports that `key` is no longer reachable through the reuse slot that owned it, so its
+    /// buffer ages on the short window. Silent for a non-resident key (every key under mono).
     pub(crate) fn supersede(&self, key: TextShapeKey) {
         self.shared.inner.borrow_mut().cosmic.supersede(key);
     }
 
-    /// Whether this shaper produces buffers the renderer can replay; false under mono.
     pub(crate) fn shapes_buffers(&self) -> bool {
         !self.shared.inner.borrow().is_mono()
     }
 
-    /// Advance the shared frame clock and age out the shaped-buffer cache (see
-    /// [`CosmicMeasure::tick_frame`]). Every host frame owes this exactly once, even
-    /// one that records nothing (`FrameRuntime::tick_text_clock`): a stalled clock
-    /// leaves a full glyph atlas unable to evict, so glyphs go missing.
+    /// Advances the shared frame clock and ages out the shaped-buffer cache (see
+    /// [`CosmicMeasure::tick_frame`]). Every host frame owes this exactly once, even one that
+    /// records nothing (`FrameRuntime::tick_text_clock`): a stalled clock leaves a full glyph
+    /// atlas unable to evict, so glyphs go missing.
     pub(crate) fn tick_frame(&self) {
         self.shared.inner.borrow_mut().cosmic.tick_frame();
     }
@@ -281,15 +266,14 @@ impl TextShaper {
         self.shared.inner.borrow().cosmic.frame()
     }
 
-    /// Lay glyphs out and rasterize them directly: the exclusive render-side lease,
-    /// in [`PlacedGlyph`](crate::PlacedGlyph) and
-    /// [`RasterImage`](crate::RasterImage) terms. Real glyphs under mono too.
+    /// Lays glyphs out and rasterizes them directly: the exclusive render-side lease, in
+    /// [`PlacedGlyph`](crate::PlacedGlyph) and [`RasterImage`](crate::RasterImage) terms. Real
+    /// glyphs under mono too.
     ///
     /// Palantir's text backend and a caller drawing its own text (a
-    /// [`GpuView`](crate::GpuView) labeling a 3D scene) take this one lease. Holding
-    /// it across anything on [`Ui`](crate::Ui) that measures text borrows the
-    /// `RefCell` twice and panics, so take it inside the view's paint and drop it
-    /// there. Reached through [`GpuInitCtx`](crate::GpuInitCtx).
+    /// [`GpuView`](crate::GpuView) labeling a 3D scene) take this one lease. Holding it across
+    /// anything on [`Ui`](crate::Ui) that measures text borrows the `RefCell` twice and panics,
+    /// so take it inside the view's paint and drop it there.
     pub fn glyphs(&self) -> TextGlyphs<'_> {
         TextGlyphs::new(RefMut::map(self.shared.inner.borrow_mut(), |inner| {
             &mut inner.cosmic
@@ -319,8 +303,8 @@ pub(crate) mod internals {
 
     impl TextShaper {
         /// Deterministic mono shaper for tests and headless tools: every glyph is
-        /// `font_size * 0.5` wide. Only measurement is mono; font loading, family
-        /// resolution and [`Self::glyphs`] are real.
+        /// `font_size * 0.5` wide. Only measurement is mono; font loading, family resolution and
+        /// [`Self::glyphs`] are real.
         pub(crate) fn test_mono() -> Self {
             let shaper = Self::new();
             shaper.shared.inner.borrow_mut().mono = true;
@@ -330,10 +314,9 @@ pub(crate) mod internals {
 
     #[cfg(test)]
     impl TextShaper {
-        /// Everything a layout probe can answer: the extent and the key of the buffer it
-        /// shaped under ([`ShapedText`]). Not a
-        /// [`TestMeasure`](crate::text::root::internals::TestMeasure), which would
-        /// invent two of the probe's fields.
+        /// The extent and the key of the buffer a layout probe shaped under ([`ShapedText`]); not
+        /// a [`TestMeasure`](crate::text::root::internals::TestMeasure), which would invent two
+        /// of the probe's fields.
         pub(crate) fn measure(&self, text: &str, shape: TestShape) -> ShapedText {
             let mut shaped = self.probe_layout(text, shape, |probe| ShapedText {
                 extent: TextExtent::inked_within(probe.size()),
@@ -376,8 +359,8 @@ pub(crate) mod internals {
             self.probe_layout(text, shape, |probe| probe.byte_at(Vec2::new(x, y)))
         }
 
-        /// Hold a shared borrow for the caller's scope, proving an encoded-cache hit never shapes
-        /// or rasterizes, each of which takes the exclusive one; a read of the clock passes.
+        /// Holds a shared borrow for the caller's scope, proving an encoded-cache hit never
+        /// shapes or rasterizes, each of which takes the exclusive one; a clock read passes.
         pub(crate) fn hold_borrow(&self) -> ShaperLease<'_> {
             ShaperLease {
                 _inner: self.shared.inner.borrow(),
@@ -417,9 +400,9 @@ pub(crate) mod internals {
             self.shared.inner.borrow().cosmic.cache_len()
         }
 
-        /// The lookup `TextEncoder::encode_run` performs on an encoded-cache miss:
-        /// restore an aged-out buffer, promote a resident one. Needed to model a rendered
-        /// frame; layout only inserts (`PROBATION_KEEP_FRAMES`).
+        /// The lookup `TextEncoder::encode_run` performs on an encoded-cache miss: restore an
+        /// aged-out buffer, promote a resident one. Needed to model a rendered frame; layout only
+        /// inserts (`PROBATION_KEEP_FRAMES`).
         pub(crate) fn render_ensure(&self, request: TextShapeRequest<'_>) {
             self.shared.inner.borrow_mut().cosmic.ensure_buffer(request);
         }

@@ -52,10 +52,10 @@ fn adversarial_workloads_retain_one_row_per_node() {
     );
 }
 
-/// One changed leaf re-measures the panels above it, the top one of the tree included; every
-/// sibling subtree beside the path hits (seven at each of three levels), even though a taller leaf
-/// raises each panel's minimum offer, since a Hug stack of fixed leaves holds under any larger
-/// offer. The snapshot the frame leaves holds each recorded node once.
+/// One changed leaf re-measures the panels above it, the top one included; every sibling subtree
+/// beside the path hits (seven at each of three levels), even though a taller leaf raises each
+/// panel's minimum offer, since a Hug stack of fixed leaves holds under any larger offer. The
+/// snapshot the frame leaves holds each recorded node once.
 #[test]
 fn localized_change_hits_unchanged_sibling_subtrees() {
     for change in [BroadChange::FillWeight, BroadChange::LeafHeight] {

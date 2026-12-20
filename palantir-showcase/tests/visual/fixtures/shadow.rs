@@ -42,7 +42,6 @@ fn under_ink(coverage: f64) -> u8 {
     gray(1.0 - 0.85 * coverage)
 }
 
-/// Each channel's distance between `a` and `b`.
 fn channel_deltas<'a>(a: &'a Image, b: &'a Image) -> impl Iterator<Item = u8> + 'a {
     a.as_srgba8()
         .iter()
@@ -719,7 +718,6 @@ fn baked_cutout_tables_match_the_shaded_cutout() {
     assert!(differing > 0, "no pixel read a table");
 }
 
-/// One shadow of the template sweep.
 #[derive(Clone, Copy, Debug)]
 struct TemplateCase {
     inset: bool,
@@ -822,7 +820,6 @@ fn template_case_rect(i: usize, case: TemplateCase) -> Rect {
     Rect::new(min.x, min.y, case.size.x, case.size.y)
 }
 
-/// Add `case`'s shadow alone, its box at `at`.
 fn template_case_shadow(ui: &mut Ui, case: TemplateCase, at: Rect) {
     ui.add_shape(
         Shape::rect().at(at).corners(case.corners),

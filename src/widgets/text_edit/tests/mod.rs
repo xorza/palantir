@@ -34,12 +34,10 @@ fn apply_key(text: &mut String, state: &mut EditState, kp: KeyPress) -> bool {
     FieldKeys::new(Clipboard::memory()).apply(text, state, kp)
 }
 
-/// A single-line field's key handling outside a frame: the clipboard its
-/// commands reach.
+/// A single-line field's key handling outside a frame.
 #[derive(Debug)]
 struct FieldKeys {
     clipboard: Clipboard,
-    /// The frame clock the keys land at.
     now: Duration,
 }
 
@@ -72,7 +70,8 @@ impl FieldKeys {
     }
 }
 
-/// Every shape a widget paints, descendants included: a [`Text`](crate::Text) paints on its own leaf, a [`TextEdit`] on the block child carrying its alignment ([`block_of`]).
+/// Every shape a widget paints, descendants included: a [`Text`](crate::Text) paints on its own
+/// leaf, a [`TextEdit`] on its block child ([`block_of`]).
 fn painted_shapes(ui: &Ui, node: NodeId) -> impl Iterator<Item = &ShapeRecord> + '_ {
     let tree = ui.tree(Layer::Main);
     iter::once(node)
@@ -80,7 +79,8 @@ fn painted_shapes(ui: &Ui, node: NodeId) -> impl Iterator<Item = &ShapeRecord> +
         .flat_map(move |n| tree.shapes_of(n))
 }
 
-/// The block child a field records its shapes on. The run, selection wash and caret go on a child whose placement inside the inner rect is the text alignment, so layout resolves it against the freshly arranged rect. See [`PaintInput::record`](crate::widgets::text_edit::paint_input::PaintInput::record).
+/// The block child a field records its shapes on. See
+/// [`PaintInput::record`](crate::widgets::text_edit::paint_input::PaintInput::record).
 fn block_of(ui: &Ui, field: NodeId) -> NodeId {
     ui.tree(Layer::Main)
         .children(field)
@@ -101,7 +101,7 @@ fn shift(key: Key) -> KeyPress {
     KeyPress::with(key, Modifiers::SHIFT)
 }
 
-/// Primary-modifier + key, the chord for select-all / copy / cut / paste. `Modifiers::CTRL` is the platform command bit (Cmd on macOS).
+/// Command-modifier + key; `Modifiers::CTRL` is the platform command bit (Cmd on macOS).
 fn ctrl_press(key: Key) -> KeyPress {
     KeyPress::with(key, Modifiers::CTRL)
 }
@@ -172,7 +172,7 @@ impl Field {
                 }
                 field.show(ui);
                 if self.button {
-                    // Not focusable: these tests press a widget a click doesn't focus, and `Button` is focusable by default.
+                    // Not focusable: these tests press a widget a click doesn't focus.
                     Button::new()
                         .id(WidgetId::from_hash("plain"))
                         .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))

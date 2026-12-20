@@ -3,35 +3,28 @@
 use crate::gpu::frame::main_segment::MainSegment;
 use crate::gpu::frame::schedule::{ColorLoad, RunSpan};
 
-/// One step of a frame's passes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PassStep {
-    /// Dim what a partial frame keeps, in a pass of its own over the color target, before the
-    /// main pass.
+    /// Dim what a partial frame keeps, in a pass of its own over the color target.
     Dim,
-    /// One pass of the main pass, painting `runs` into the color target.
     Main {
         segment: MainSegment,
         runs: RunSpan,
         load: ColorLoad,
     },
-    /// Copy break `at`'s backdrops out of the color target and blur them, between two main passes.
-    Break { at: usize },
-    /// Copy each damage rect of the damage canvas into the backbuffer.
+    Break {
+        at: usize,
+    },
     CanvasOut,
-    /// Put the backbuffer on the target: a copy, or a draw where the target takes none.
     BackbufferOut,
-    /// Outline the damage on the target, after the backbuffer reached it, so the outline never
-    /// lands in the backbuffer.
+    /// Outline the damage on the target after the backbuffer reached it, so it never lands in the
+    /// backbuffer.
     Overlay,
 }
 
-/// Where a frame's main pass paints.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TargetKind {
-    /// Into the target itself.
     Direct,
-    /// Into the backbuffer, then onto the target.
     Backbuffer,
     /// A partial frame's damage into a damage canvas
     /// ([`DamageCanvas`](crate::gpu::surface::damage_canvas::DamageCanvas)), from a clear, then
@@ -39,26 +32,21 @@ pub(crate) enum TargetKind {
     Canvas,
 }
 
-/// What [`FramePasses::plan`] reads of a frame.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FrameShape {
     pub(crate) target: TargetKind,
-    /// Whether the frame repaints inside rects and keeps the pixels around them.
     pub(crate) partial: bool,
     pub(crate) dims_undamaged: bool,
     pub(crate) outlines_damage: bool,
 }
 
-/// A frame's passes, planned into retained steps.
 #[derive(Debug, Default)]
 pub(crate) struct FramePasses {
     steps: Vec<PassStep>,
 }
 
 impl FramePasses {
-    /// Plan the passes of a frame of `shape` whose main pass breaks at `barriers`, in paint
-    /// order: the dim, the main pass between its breaks, the backbuffer onto the target, the
-    /// outline.
+    /// Plan the passes of a frame of `shape` whose main pass breaks at `barriers`, in paint order.
     pub(crate) fn plan(&mut self, shape: FrameShape, barriers: impl IntoIterator<Item = u32>) {
         self.steps.clear();
         let canvas = shape.target == TargetKind::Canvas;
@@ -130,8 +118,8 @@ impl FramePasses {
         &self.steps
     }
 
-    /// Whether a pass writes the target through a view the frame makes: a direct main or dim
-    /// pass, the outline. The backbuffer makes its own where it draws onto the target.
+    /// Whether a pass writes the target through a view the frame makes: a direct main or dim pass,
+    /// the outline. The backbuffer makes its own where it draws onto the target.
     pub(crate) fn writes_target(&self, target: TargetKind) -> bool {
         self.steps.iter().any(|step| match step {
             PassStep::Main { .. } | PassStep::Dim => target == TargetKind::Direct,

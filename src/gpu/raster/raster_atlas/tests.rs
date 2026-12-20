@@ -5,8 +5,7 @@ use super::*;
 use crate::gpu::atlas::atlas_handle::{AtlasHandle, Placement};
 use glam::{I16Vec2, IVec2, U16Vec2, UVec2};
 
-/// The atlas is generic over its key, so its tests use the cheapest one that
-/// satisfies the bounds; nothing depends on what a key means.
+/// The atlas is generic over its key, so its tests use the cheapest one that satisfies the bounds.
 type TestKey = u16;
 
 fn key(id: u16) -> TestKey {
@@ -125,12 +124,11 @@ fn a_raster_is_found_where_the_pool_holds_it() {
     assert_eq!(atlas.cached_len(), 3);
 }
 
-/// With every mask page full of glyphs no frame drew this frame or the last, two icons evict two
-/// of them. The glyph tenant learns of one at its lookup, which misses and drops the key, and of
-/// the other at its drain; both count, both handles read as stale in the pool, so a run that
-/// named either replays nothing, and the other two glyphs stay. A key filed in the slot the
-/// lookup freed, before the drain, stays: the eviction's tag names the slot, whose raster is no
-/// longer the evicted one.
+/// With every mask page full of glyphs no frame drew this frame or the last, two icons evict two of
+/// them. The glyph tenant learns of one at its lookup, which misses and drops the key, and of the
+/// other at its drain; both count, both handles read as stale in the pool, and the other two glyphs
+/// stay. A key filed in the slot the lookup freed, before the drain, stays: the eviction's tag
+/// names the slot, whose raster is no longer the evicted one.
 #[test]
 fn an_eviction_reaches_its_tenant() {
     let mut pool = pool();
@@ -198,9 +196,8 @@ fn forget_gives_its_rasters_back_to_the_pool() {
     assert_eq!(icons.find(&mut pool, &key(1)), Some(Found::Raster(kept)));
 }
 
-/// Each non-drawing entry retires on its own last use, not a shared tick. At display frame 1024
-/// with a 120-frame window an entry dies once `last_use + 120 + 1 <= 1024`, i.e.
-/// `last_use <= 903`.
+/// Each non-drawing entry retires on its own last use. At display frame 1024 with a 120-frame
+/// window an entry dies once `last_use + 120 + 1 <= 1024`, i.e. `last_use <= 903`.
 #[test]
 fn a_drained_ticket_retires_only_its_own_stale_empty() {
     let placed = AtlasSlot::Placed(PlacedRaster {

@@ -1,5 +1,4 @@
-//! Per-axis overrides a text widget or a theme slot folds onto a resolved
-//! [`TextStyle`].
+//! Per-axis overrides a text widget or a theme slot folds onto a resolved [`TextStyle`].
 
 use crate::primitives::math::domain;
 use crate::primitives::math::lerp::Lerp;
@@ -14,13 +13,10 @@ use serde::de::Error as _;
 /// Per-axis overrides folded onto a resolved [`TextStyle`].
 ///
 /// What a text widget collects from its one-axis setters
-/// ([`Text::color`](crate::Text::color),
-/// [`TextEdit::font_size`](crate::TextEdit::font_size)), so a caller wanting
-/// one axis need not build a whole style. A `None` field leaves the resolved
-/// value standing. Every text slot in a theme past
-/// [`Theme::text`](crate::Theme) is one, so a disabled look that dims the ink
-/// keeps following its size and face. A `None` axis is omitted from theme
-/// files.
+/// ([`Text::color`](crate::Text::color), [`TextEdit::font_size`](crate::TextEdit::font_size)).
+/// A `None` field leaves the resolved value standing and is omitted from theme files. Every text
+/// slot in a theme past [`Theme::text`](crate::Theme) is one, so a disabled look that dims the
+/// ink keeps following its size and face.
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize)]
 #[must_use]
 pub struct TextStyleOverrides {
@@ -69,8 +65,7 @@ impl TextStyleOverrides {
     }
 
     /// Give `self` each axis only `other` names, from `ambient`, and `other` each axis only `self`
-    /// names, from `other_ambient`: the values each shows over its own ambient style, so neither
-    /// shows anything new.
+    /// names, from `other_ambient`, so neither shows anything new.
     pub(crate) fn share_axes(
         &mut self,
         ambient: &TextStyle,
@@ -115,8 +110,7 @@ impl TextStyleOverrides {
         );
     }
 
-    /// Chainable single-axis override, the counterpart of
-    /// [`TextStyle::with_font_size`].
+    /// Single-axis override, the counterpart of [`TextStyle::with_font_size`].
     #[inline]
     pub const fn with_font_size(mut self, px: f32) -> Self {
         self.font_size = Some(px);
@@ -168,9 +162,8 @@ impl TextStyleOverrides {
             && self.slant.is_none()
     }
 
-    /// Whether every named axis can stand in a face the shaper accepts. With
-    /// both size and leading named the base cannot change the line height, so
-    /// the whole face is checked.
+    /// Whether every named axis can stand in a face the shaper accepts. With both size and
+    /// leading named the base cannot change the line height, so the whole face is checked.
     fn metrics_valid(&self) -> bool {
         match (self.font_size, self.line_height_factor) {
             (Some(_), Some(_)) => self
@@ -184,9 +177,9 @@ impl TextStyleOverrides {
 }
 
 /// Each axis as [`TextStyle`] blends it: the color, the size and the leading blend, and the face
-/// switches at `t = 0.5`. An axis one end names and the other leaves to the ambient style switches
-/// at `t = 0.5` as well, as the overrides alone hold no ambient to blend from; a whole theme's lerp
-/// first gives that end its ambient's value (`Theme::share_text_axes`).
+/// switches at `t = 0.5`. An axis one end names and the other leaves to the ambient style also
+/// switches at `t = 0.5`; a theme's lerp first gives that end its ambient's value
+/// (`Theme::share_text_axes`).
 impl Lerp for TextStyleOverrides {
     #[inline]
     fn lerp(a: &Self, b: &Self, t: f32) -> Self {
@@ -232,8 +225,8 @@ fn switch_axis<T>(a: Option<T>, b: Option<T>, t: f32) -> Option<T> {
     if t < 0.5 { a } else { b }
 }
 
-/// [`TextStyleOverrides`] as it arrives off the wire, read straight into a `TextStyleOverrides`
-/// by serde's remote derive before the metrics check, as [`TextStyle`] reads its own.
+/// [`TextStyleOverrides`] as it arrives off the wire, read by serde's remote derive before the
+/// metrics check, as [`TextStyle`] reads its own.
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[serde(remote = "TextStyleOverrides")]
@@ -267,7 +260,8 @@ mod tests {
     use crate::theme::text_style::TextStyle;
     use crate::theme::text_style_overrides::TextStyleOverrides;
 
-    /// The family chainers set that axis only, on a style and an override set alike: the override replaces the base's `SANS` and keeps its size.
+    /// The family chainers set that axis only: the override replaces the base's `SANS` and keeps
+    /// its size.
     #[test]
     fn with_family_sets_only_the_family_axis() {
         let base = TextStyle::stock(ColorScheme::Dark);

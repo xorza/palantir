@@ -21,7 +21,10 @@ use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::text::Text;
 
-/// One row inside a [`Menu`](crate::Menu): a check-mark gutter and the label left, optional right-aligned shortcut hint. Activating it closes the overlay it sits in, a menu or any popup, as egui's menu rows close their menu. A bound [`Self::shortcut`] synthesizes a click and closes the menu (disabled rows don't intercept).
+/// One row inside a [`Menu`](crate::Menu): a check-mark gutter and the label left, an optional
+/// right-aligned shortcut hint. Activating it closes the overlay it sits in, a menu or any popup,
+/// as egui's menu rows close their menu. A bound [`Self::shortcut`] synthesizes a click and
+/// closes the menu (disabled rows don't intercept).
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct MenuItem<'a> {
@@ -62,7 +65,7 @@ impl<'a> MenuItem<'a> {
 
     /// Whether the row is the pick, as the current choice of a combo list: it then wears
     /// [`MenuItemTheme::selected`] and ticks its check gutter, as a macOS menu ticks its picked
-    /// item. A click reports as on any row. Default `false`.
+    /// item. Default `false`.
     pub const fn selected(mut self, selected: bool) -> Self {
         self.selection = if selected {
             Selection::Selected
@@ -73,16 +76,16 @@ impl<'a> MenuItem<'a> {
     }
 
     /// Whether the row's setting is on, shown as a check mark in the gutter every row keeps left
-    /// of its label, so the labels of a menu align whichever rows tick: a row that toggles a
-    /// setting, as macOS's `NSMenuItem.state`, WPF's `MenuItem.IsChecked` and Qt's checkable
-    /// `QAction` show it. A [pick](Self::selected) ticks too and also wears the picked look. The
-    /// caller flips its value on a click. Default `false`.
+    /// of its label so labels align, as macOS's `NSMenuItem.state`, WPF's `MenuItem.IsChecked`
+    /// and Qt's checkable `QAction` show it. A [pick](Self::selected) ticks too and also wears
+    /// the picked look. The caller flips its value on a click. Default `false`.
     pub const fn checked(mut self, checked: bool) -> Self {
         self.checked = checked;
         self
     }
 
-    /// Attach a keyboard shortcut: renders the platform-native hint (`⌘C` / `Ctrl+C`) and intercepts that keypress while the menu is open.
+    /// Attach a keyboard shortcut: renders the platform-native hint (`⌘C` / `Ctrl+C`) and
+    /// intercepts that keypress while the menu is open.
     pub const fn shortcut(mut self, shortcut: Shortcut) -> Self {
         self.shortcut = MenuShortcut::Activate(shortcut);
         self
@@ -96,15 +99,16 @@ impl<'a> MenuItem<'a> {
 
     /// Record the row; activating it closes the innermost overlay recording it.
     pub fn show(mut self, ui: &mut Ui) -> Response {
-        // Single `response_for` probe: the body is decorative, so the response is identical before and after the node records.
+        // Single `response_for` probe: the body is decorative, so the response is identical
+        // before and after the node records.
         let mut response = self.widget.activation_response(ui, Activation::Button);
         let id = response.id;
         let disabled = response.disabled;
         // A lit row, under the pointer or pressed, sits on a fill its resting hint ink may not
-        // clear, so its hint takes the label's ink, as a tab's and a menu title's text lights.
+        // clear, so its hint takes the label's ink.
         let lit = response.hovered() || response.is_pressed();
 
-        // The look plan comes off one borrow of the theme that ends before `wear` reborrows `ui`; a menu row picks and animates like a Button.
+        // The look plan comes off one borrow of the theme that ends before `wear` reborrows `ui`.
         let theme = ui.theme();
         let item = self.style.unwrap_or(&theme.menu.item);
         let shortcut_text = item.shortcut;
@@ -116,10 +120,10 @@ impl<'a> MenuItem<'a> {
         let check_width = domain::length_at_least(item.check_width, 0.0);
         let plan = item.plan(&response, self.selection, theme.text);
         let look = self.widget.wear(ui, plan);
-        // Already fallen back to `theme.text` by `WidgetLook::animate`.
         let text_style = look.text;
 
-        // Hug+Stretch+SpaceBetween: the row hugs content, arrange stretches it to the widest row, the lead stack and the shortcut pin to opposite edges (Fill would leak INF).
+        // Hug+Stretch+SpaceBetween: the row hugs content, arrange stretches it to the widest row,
+        // and the lead stack and shortcut pin to opposite edges (Fill would leak INF).
         self.widget
             .configure()
             .default_align(HAlign::Stretch)
@@ -142,7 +146,6 @@ impl<'a> MenuItem<'a> {
         };
         let shortcut_label = shortcut.map(|s| ui.fmt(format_args!("{s}")));
 
-        // The gutter and label as one lead stack, so `SpaceBetween` leaves them together.
         let body = |ui: &mut Ui| {
             Widget::hstack()
                 .id(id.with("lead"))
@@ -168,8 +171,7 @@ impl<'a> MenuItem<'a> {
                         .show(ui);
                 });
             if let Some(s) = shortcut_label {
-                // A disabled row's hint dims with its label: in the hint's own ink it would be
-                // the brightest text on a row that does nothing.
+                // A disabled row's hint dims with its label, else it would be the brightest text.
                 let overrides = if disabled || lit {
                     TextStyleOverrides {
                         color: None,
@@ -189,8 +191,7 @@ impl<'a> MenuItem<'a> {
         if shortcut_fired {
             response.activate();
         }
-        // `response` folds in the synthesized shortcut click, which a probe of the id would not
-        // hold.
+        // `response` folds in the synthesized shortcut click, which a probe of the id would not.
         if response.clicked() {
             ui.close_overlay();
         }

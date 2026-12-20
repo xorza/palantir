@@ -118,7 +118,6 @@ pub(crate) fn shots(script: &Path, folders: Folders<'_>) -> Result<(), RunError>
 /// The folders a run writes into and compares against.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Folders<'a> {
-    /// Where pictures go.
     pub(crate) out: &'a Path,
     /// Where an earlier run's pictures are, each shot compared with the one of its name.
     pub(crate) against: Option<&'a Path>,
@@ -326,7 +325,6 @@ fn read_png(path: &Path) -> io::Result<Image> {
     Image::from_png(&fs::read(path)?)
 }
 
-/// `image` as a PNG at `path`, written from its bytes as they are.
 fn write_png(image: &Image, path: &Path) -> io::Result<()> {
     image.write_png(io::BufWriter::new(fs::File::create(path)?))
 }

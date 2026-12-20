@@ -21,7 +21,8 @@ fn pod_slice_matches_write_of_bytes_and_chunks_by_word() {
     bytes.write(bytemuck::cast_slice(&pairs));
     assert_eq!(bulk.finish(), bytes.finish(), "case: &[Pair]");
 
-    // `FxHasher::write` consumes `usize` chunks, so one 16-byte write differs from two 8-byte writes: bulk and per-element hashing are not interchangeable.
+    // `FxHasher::write` consumes `usize` chunks, so one 16-byte write differs from two 8-byte
+    // writes: bulk and per-element hashing are not interchangeable.
     let mut per_element = Hasher::new();
     for p in &pairs {
         per_element.write(bytemuck::bytes_of(p));
@@ -36,7 +37,8 @@ fn pod_slice_matches_write_of_bytes_and_chunks_by_word() {
 
 #[test]
 fn pod_slice_length_is_not_folded_in() {
-    // `pod_slice` hashes bytes only, so splits of one byte run collide; callers hashing a variable-length column write the length.
+    // `pod_slice` hashes bytes only, so splits of one byte run collide; callers hashing a
+    // variable-length column write the length.
     let a: [u32; 2] = [0x1111_1111, 0x2222_2222];
     let b: [u16; 4] = [0x1111, 0x1111, 0x2222, 0x2222];
     let mut ha = Hasher::new();

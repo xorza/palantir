@@ -1,6 +1,7 @@
 use super::*;
 
-/// Layout divides by the product of the scales; the window manager gets the system factor alone: at 2x and 125% a 1000-px surface is 400 logical px to the UI, 500 to the platform.
+/// Layout divides by the product of the scales; the window manager gets the system factor alone:
+/// at 2x and 125% a 1000-px surface is 400 logical px to the UI, 500 to the platform.
 #[test]
 fn the_two_spaces_divide_by_different_factors() {
     let surface = UVec2::new(1000, 600);
@@ -38,7 +39,8 @@ fn the_two_spaces_divide_by_different_factors() {
     );
 }
 
-/// Every axis that moves the raster fails `raster_eq` (surface, either scale, pixel snap); refresh rate paints nothing, so it compares equal.
+/// Every axis that moves the raster fails `raster_eq` (surface, either scale, pixel snap); refresh
+/// rate paints nothing, so it compares equal.
 #[test]
 fn raster_eq_compares_every_raster_axis_and_only_those() {
     let base = Display::from_physical(UVec2::new(800, 600), 2.0);

@@ -6,10 +6,9 @@ use crate::text::shaping_font::ShapingFont;
 
 /// Source text paired with its canonical shaping parameters.
 ///
-/// **The crate's one nothing-to-shape boundary.** A run with no bytes, or whose
-/// face names no usable size, shapes nothing: both constructors answer `None` and
-/// the fields are private, so every layer past this type holds a shapeable run and
-/// needs no guard.
+/// **The crate's one nothing-to-shape boundary.** A run with no bytes, or whose face names no
+/// usable size, shapes nothing: both constructors answer `None` and the fields are private, so
+/// every layer past this type holds a shapeable run and needs no guard.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct TextShapeRequest<'a> {
     pub(super) text: &'a str,
@@ -17,19 +16,18 @@ pub(crate) struct TextShapeRequest<'a> {
 }
 
 impl<'a> TextShapeRequest<'a> {
-    /// **Where a face is screened.** `font` can arrive straight from a public
-    /// [`TextRun`](crate::TextRun) or
-    /// [`TextGlyphs`](crate::TextGlyphs) call, so the screen sits at the
-    /// boundary both cross. Hashes `text` itself; a caller holding the hash uses
-    /// [`Self::for_key`]. `None` for empty text or an unusable face.
+    /// **Where a face is screened**, since `font` can arrive straight from a public
+    /// [`TextRun`](crate::TextRun) or [`TextGlyphs`](crate::TextGlyphs) call. Hashes `text`
+    /// itself; a caller holding the hash uses [`Self::for_key`]. `None` for empty text or an
+    /// unusable face.
     pub(crate) fn unbounded(text: &'a str, font: ShapingFont) -> Option<Self> {
         let key = TextShapeKey::for_text(text, font)?;
         (!text.is_empty()).then_some(Self { text, key })
     }
 
-    /// Pair `text` with a key already minted for it, checked in debug builds, as
-    /// re-hashing costs `O(n)` per run per frame. A cached buffer is reused only when
-    /// its bytes match, so a key that two texts share is safe. `None` for empty text.
+    /// Pairs `text` with a key already minted for it, checked in debug builds only, as
+    /// re-hashing costs `O(n)` per run per frame. A cached buffer is reused only when its bytes
+    /// match, so a key two texts share is safe. `None` for empty text.
     pub(crate) fn for_key(text: &'a str, key: TextShapeKey) -> Option<Self> {
         debug_assert_eq!(
             key.text_hash,
@@ -69,8 +67,7 @@ pub(crate) mod internals {
     use crate::text::glyph_font::GlyphFont;
     use crate::text::wrap::LineFit;
 
-    /// A shaping request's parameters without its text, so a test describes one
-    /// face once and measures many strings.
+    /// A request's parameters without its text, so a test describes a face once.
     #[derive(Clone, Copy, Debug)]
     pub(crate) struct TestShape {
         pub(crate) font: GlyphFont,
@@ -78,7 +75,6 @@ pub(crate) mod internals {
         pub(crate) halign: HAlign,
     }
 
-    /// Field reads for assertions; production forwards a request whole.
     impl TextShapeRequest<'_> {
         pub(crate) fn key(self) -> TextShapeKey {
             self.key
@@ -98,8 +94,8 @@ pub(crate) mod internals {
             }
         }
 
-        /// Fixtures always name text and a usable face, so the nothing-to-shape
-        /// boundary is a wiring bug here. `keys` is the table of the shaper that shapes it.
+        /// Fixtures always name text and a usable face, so nothing-to-shape is a wiring bug here.
+        /// `keys` is the table of the shaper that shapes it.
         pub(crate) fn unbounded_request_in<'a>(
             self,
             keys: &FamilyKeys,
@@ -124,8 +120,8 @@ pub(crate) mod internals {
         }
     }
 
-    /// Builders for the one or two overrides a case wants; named for the field each
-    /// sets. Assertion-side: only a test overrides a field or binds a width.
+    /// Builders for the one or two overrides a case wants; only tests override a field or bind a
+    /// width.
     impl TestShape {
         pub(crate) fn font_size(self, font_size: f32) -> Self {
             Self {
@@ -193,11 +189,10 @@ pub(crate) mod internals {
             }
         }
 
-        /// Bound to this shape's width under `fit`, or unbounded where it has none.
-        /// Takes the [`LineFit`] rather than a [`TextWrap`](crate::TextWrap): this
-        /// is a shaper-level fixture, so the gate is a width alone where
-        /// `TextShaper::layout` gates on `(width, wrap.line_fit())`. Both bind
-        /// through [`WrapBound::new`].
+        /// Bound to this shape's width under `fit`, or unbounded where it has none. Takes the
+        /// [`LineFit`] rather than a [`TextWrap`](crate::TextWrap), as this is a shaper-level
+        /// fixture gated on a width alone where `TextShaper::layout` gates on
+        /// `(width, wrap.line_fit())`. Both bind through [`WrapBound::new`].
         pub(crate) fn request_in<'a>(
             self,
             keys: &FamilyKeys,

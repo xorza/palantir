@@ -2,24 +2,23 @@
 // Palantir's stages around `effect`. Every name here carries the `palantir_` prefix, which an
 // effect's own text leaves to palantir.
 
-// Every instance's parameters, as 32-bit words; an instance reads from its own offset.
+// Every instance's parameters as 32-bit words; an instance reads from its own offset.
 @group(/*{WORDS_GROUP}*/) @binding(0) var<storage, read> palantir_words: array<u32>;
 
 // `EffectInstance::flags`'s bit for a material's box.
 const PALANTIR_MATERIAL: u32 = /*{MATERIAL}*/;
 
-// The shape form the pipeline draws (`ShapeForm`), pinned as a constant, so the template's vertex
+// The shape form the pipeline draws (`ShapeForm`), pinned as a constant so the template's vertex
 // decode folds its corner count: a triangle, three of the instance's points, or a box.
 override PALANTIR_TRIANGLE: bool;
 
 // Whether the pipeline draws a halo (`TemplateCover::Rim`), pinned as a constant: the template's
-// rings and bands alone, its outer chain the instance's reach out, under the shape's outside
-// coverage.
+// rings and bands alone, out to the instance's reach, under the shape's outside coverage.
 override PALANTIR_HALO: bool;
 
-// One instance past its shape (`PalantirShapeIn`): its clock (`time`, `opacity`, `scale`), the word
-// its parameters start at, a backdrop effect's backdrop, its flags, the border width a material's
-// box wears, and a halo's reach.
+// One instance past its shape (`PalantirShapeIn`): its clock (`time`, `opacity`, `scale`), the
+// word its parameters start at, a backdrop effect's backdrop, its flags, a material box's border
+// width, and a halo's reach.
 struct PalantirInstance {
     @location(6) clock: vec3<f32>,
     @location(7) params: u32,
@@ -50,7 +49,7 @@ struct PalantirOut {
     @location(0) @blend_src(1) under: vec4<f32>,
 }
 
-// The shape's template (`palantir_template_vertex`), as a quad's is drawn: a ring per corner, a
+// The shape's template (`palantir_template_vertex`) as a quad's is drawn: a ring per corner, a
 // band per edge and an interior, reaching the antialiasing reach past the shape.
 @vertex
 fn palantir_vs(@builtin(vertex_index) vi: u32, shape: PalantirShapeIn, instance: PalantirInstance) -> PalantirVarying {
@@ -82,15 +81,15 @@ fn palantir_vs(@builtin(vertex_index) vi: u32, shape: PalantirShapeIn, instance:
 
 /*{PARAMS}*/
 // The fragment's position in the shape's own frame, from its rect's top-left in physical px: the
-// surface pixel it shades turned back about the rect's center, exact where the shape is not
-// turned, so a read of `effect_backdrop` at its own position reads the pixel it covers.
+// surface pixel turned back about the rect's center, exact where the shape is not turned, so a
+// read of `effect_backdrop` at its own position reads the pixel it covers.
 fn palantir_local(clip: vec4<f32>, rect: vec4<f32>, rotation: f32) -> vec2<f32> {
     return palantir_turned(palantir_frag_px(clip), rect.xy + rect.zw * 0.5, -rotation) - rect.xy;
 }
 
 // One stage for every draw of the effect: its color and what it keeps of what is under it, over
-// its shape, by the template's distance; or, for a material's box, palantir's material around what
-// it shows.
+// its shape by the template's distance; for a material's box, palantir's material around what it
+// shows.
 @fragment
 fn palantir_fs(v: PalantirVarying) -> PalantirOut {
     let local = palantir_local(v.clip, v.rect, v.clock.w);

@@ -39,8 +39,9 @@ impl ShadowGeometry {
     /// would end a glow in a ledge. The quad shader takes it as a substituted constant.
     pub(crate) const REACH_SIGMAS: f32 = 4.0;
 
-    /// How far a drop shadow reaches past its moved source: [`Self::REACH_SIGMAS`] blur deviations plus a positive
-    /// spread; the AA ramp is not included, since the quad shader grows every quad by its own.
+    /// How far a drop shadow reaches past its moved source: [`Self::REACH_SIGMAS`] blur deviations
+    /// plus a positive spread. The AA ramp is not included, as the quad shader grows every quad by
+    /// its own.
     #[inline]
     pub(crate) const fn halo(self) -> f32 {
         Self::REACH_SIGMAS * self.blur.max(0.0) + self.spread.max(0.0)
@@ -50,8 +51,9 @@ impl ShadowGeometry {
 impl LoweredShadow {
     #[inline]
     pub(crate) const fn is_noop(self) -> bool {
-        // Geometry is screened for NaN, not magnitude: a zero-sigma zero-offset shadow still paints, so only the tint
-        // decides visibility. Mirrors `Shadow::is_noop`; chrome reaches `DrawShadowPayload` through this form with no NaN gate.
+        // Geometry is screened for NaN, not magnitude: a zero-sigma zero-offset shadow still
+        // paints, so only the tint decides visibility. Mirrors `Shadow::is_noop`; chrome reaches
+        // `DrawShadowPayload` through this form with no NaN gate.
         self.color.is_noop() || self.geometry_f16.has_nan()
     }
 
@@ -65,8 +67,8 @@ impl LoweredShadow {
         self.inset_flag != 0
     }
 
-    /// The rect it paints for a box covering `source`: a drop shadow is the offset source
-    /// inflated by its [halo](ShadowGeometry::halo), an inset one stays inside the source.
+    /// A drop shadow is the offset source inflated by its [halo](ShadowGeometry::halo), an inset
+    /// one stays inside the source.
     pub(crate) fn paint_rect(self, source: Rect) -> Rect {
         if self.inset() {
             return source;

@@ -5,7 +5,8 @@ use std::cell::{RefCell, RefMut};
 use std::fmt;
 use std::rc::Rc;
 
-/// The app's `GpuPaint` callback on its way to the backend. A wrapper so structs carrying it keep `derive(Debug)`; clone is an `Rc` bump.
+/// The app's `GpuPaint` callback on its way to the backend. A wrapper so structs carrying it keep
+/// `derive(Debug)`; clone is an `Rc` bump.
 #[derive(Clone)]
 pub(crate) struct GpuPaintRef(Rc<RefCell<dyn GpuPaint>>);
 
@@ -14,8 +15,6 @@ impl GpuPaintRef {
         Self(paint)
     }
 
-    /// The callback, for the backend to run.
-    ///
     /// # Panics
     ///
     /// While the callback is borrowed already, as it is inside its own run.
@@ -30,7 +29,6 @@ impl fmt::Debug for GpuPaintRef {
     }
 }
 
-/// Identity equality: `dyn GpuPaint` has no equality of its own.
 impl PartialEq for GpuPaintRef {
     fn eq(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.0, &other.0)
@@ -45,7 +43,6 @@ pub(crate) mod internals {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    /// A paint that draws nothing.
     #[derive(Debug)]
     pub(crate) struct NoopPaint;
 

@@ -9,9 +9,8 @@ use crate::theme::look::slot_defaults::SlotDefaults;
 use crate::theme::text_style::TextStyle;
 use std::hash::Hash;
 
-/// A theme bundle a widget wears whole: per-state looks plus box defaults.
-/// [`Self::plan`] then [`Widget::wear`](crate::widget::Widget::wear) are the two calls every
-/// themed widget makes:
+/// A theme bundle a widget wears whole: per-state looks plus box defaults. [`Self::plan`] then
+/// [`Widget::wear`](crate::widget::Widget::wear) are the two calls every themed widget makes:
 /// ```
 /// # use palantir::widget::{Selection, ThemeSlot, Widget};
 /// # use palantir::Ui;
@@ -27,24 +26,24 @@ use std::hash::Hash;
 ///
 /// A new box default goes in [`SlotDefaults`]; the compiler names every implementor.
 pub trait ThemeSlot {
-    /// What the state pick needs past the response: `()` normally, which look pack applies for toggles ([`CheckState`](crate::widget::CheckState)) and tab chips and buttons ([`Selection`](crate::widget::Selection)).
+    /// What the state pick needs past the response: `()` normally, the look pack for toggles
+    /// ([`CheckState`](crate::widget::CheckState)) and tab chips and buttons
+    /// ([`Selection`](crate::widget::Selection)).
     type Pick: Copy + Hash;
 
     /// The look for the response state and pick. It reads only the pick and the response's
     /// `disabled`, `pressed()`, `focused` and `hovered()`, which key the look's animation in
-    /// [`Self::plan`]: a look that turned on anything else would change under one key and be
-    /// followed at once instead of fading.
+    /// [`Self::plan`]: a look that turned on anything else would be followed at once instead of
+    /// fading.
     fn look(&self, response: &Response, pick: Self::Pick) -> &WidgetLook;
 
     /// Slot defaults.
     fn defaults(&self) -> SlotDefaults;
 
     /// Flattens into the owned plan [`Widget::wear`](crate::widget::Widget::wear) consumes,
-    /// folding the picked look's text overrides onto the ambient `text`; the result owns
-    /// everything, so the theme borrow ends. The plan's key is the pick and every response bit a
-    /// look can turn on, so a look that changes with the theme alone is followed, not animated
-    /// toward; a key finer than the looks only retargets toward an equal look, which is no
-    /// motion.
+    /// folding the picked look's text overrides onto the ambient `text`. The plan's key is the
+    /// pick and every response bit a look can turn on, so a look that changes with the theme
+    /// alone is followed, not animated toward.
     // Cross-codegen-unit chain like `Widget::wear`; the default inliner leaves it outlined.
     #[inline(always)]
     fn plan(&self, response: &Response, pick: Self::Pick, text: TextStyle) -> LookPlan {

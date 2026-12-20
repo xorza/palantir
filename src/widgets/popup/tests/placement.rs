@@ -18,10 +18,10 @@ use crate::widgets::popup::tests::support::SURFACE;
 use crate::widgets::scroll::Scroll;
 use glam::{UVec2, Vec2};
 
-/// Popup-body sizing and anchor placement per `Sizing` mode. `Popup::show` measures against the room
-/// its roomier side leaves before the shared edge-aware position. `Hug`/`Fixed` fit at the raw
-/// anchor; `FILL` fills the surface across and the `400 - 30 = 370` below the anchor down, the
-/// roomier side, so the clamp shifts it to `x = 0` and it starts at the anchor's `y`.
+/// Popup-body sizing and anchor placement per `Sizing` mode. `Popup::show` measures against the
+/// room its roomier side leaves before the shared edge-aware position. `Hug`/`Fixed` fit at the
+/// raw anchor; `FILL` fills the surface across and the `400 - 30 = 370` below the anchor down,
+/// so the clamp shifts it to `x = 0` and it starts at the anchor's `y`.
 #[test]
 fn popup_body_sizing_matches_sizing_mode() {
     let anchor = Vec2::new(20.0, 30.0);
@@ -116,10 +116,9 @@ fn popup_near_bottom_flips_upward() {
     );
 }
 
-/// A filling, scrolling body measures to the roomier side and lands there, clear of its anchor,
-/// rather than filling the surface and clamping over it: at y 100 of a 300 tall surface, 200 is
-/// left below and 100 above, so the body takes the 200 below, from the anchor down, and its 500 of
-/// content scrolls.
+/// A filling, scrolling body measures to the roomier side and lands there, clear of its anchor:
+/// at y 100 of a 300 tall surface, 200 is left below and 100 above, so the body takes the 200
+/// below, from the anchor down, and its 500 of content scrolls.
 #[test]
 fn popup_too_tall_for_both_sides_takes_the_roomier_one() {
     const SURF: UVec2 = UVec2::new(400, 300);
@@ -154,7 +153,8 @@ fn popup_too_tall_for_both_sides_takes_the_roomier_one() {
     assert_eq!(body_rect, Rect::new(anchor.x, anchor.y, 132.0, 200.0));
 }
 
-/// A flip moves the root's arranged rect, which the cascade key holds, so the painted position stays in sync with layout.
+/// A flip moves the root's arranged rect, which the cascade key holds, so the painted position
+/// stays in sync with layout.
 #[test]
 fn popup_flip_reaches_cascade_not_just_layout() {
     const SURF: UVec2 = UVec2::new(400, 300);
@@ -187,7 +187,7 @@ fn popup_flip_reaches_cascade_not_just_layout() {
     let layout_min = body_rect(&h, body_id).min;
     assert_eq!(layout_min, flipped_min, "layout sanity: popup flipped");
 
-    // The cascade-backed response rect is what the encoder paints; it must match layout, or the flip didn't reach paint.
+    // The cascade-backed response rect is what the encoder paints; it must match layout.
     let painted_min = h
         .rect(body_id)
         .expect("popup body has a cascade rect after the opening frame")
@@ -398,10 +398,9 @@ fn body_rect(h: &Harness, id: WidgetId) -> Rect {
 }
 
 /// An open popup stays where its first frame landed it: near the bottom edge a 200 px body in a
-/// 6 px margin flips above the anchor, its margin box at `280 − (200 + 2 × 6) = 68` and its body at
-/// `68 + 6 = 74`, and when it shrinks to 40 px it stays at 74 rather than dropping back below the
-/// anchor, where 40 px would fit. Asked to sit somewhere else, at (50, 100), it lands again, its
-/// body at (56, 106).
+/// 6 px margin flips above the anchor, its margin box at `280 − (200 + 2 × 6) = 68` and its body
+/// at `68 + 6 = 74`, and when it shrinks to 40 px it stays at 74 rather than dropping below the
+/// anchor. Asked to sit at (50, 100), it lands again, its body at (56, 106).
 #[test]
 fn an_open_popup_stays_where_it_landed() {
     const SURF: UVec2 = UVec2::new(400, 300);

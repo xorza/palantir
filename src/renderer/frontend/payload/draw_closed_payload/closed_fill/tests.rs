@@ -18,7 +18,6 @@ use crate::shape::geometry::triangle_geometry::PlacedTriangle;
 use crate::shape::paint::lowered_border::LoweredBorder;
 use glam::Vec2;
 
-/// The box (0, 0)..(10, 10), square-cornered, covering its inside.
 fn square() -> PlacedClosed {
     PlacedClosed::Box(PlacedBox {
         rect: Rect::new(0.0, 0.0, 10.0, 10.0),
@@ -26,7 +25,6 @@ fn square() -> PlacedClosed {
     })
 }
 
-/// A triangle of corners (0, 0), (10, 0), (5, 8), sharp.
 fn triangle() -> PlacedClosed {
     PlacedClosed::Triangle(PlacedTriangle {
         centers: [Vec2::ZERO, Vec2::new(10.0, 0.0), Vec2::new(5.0, 8.0)],
@@ -36,10 +34,8 @@ fn triangle() -> PlacedClosed {
 
 /// [`ClosedFill::new`], the one constructor of a fill whatever its shape, normalizes the border
 /// ([`LoweredBorder::normalized`]): a transparent, zero-width or NaN-width border becomes
-/// [`LoweredBorder::NONE`]; a live one passes verbatim.
-///
-/// NaN normalizes away like any non-painting width: catching it loudly is the `has_nan` screen's
-/// job at `Shapes::push`, so here it fails safe.
+/// [`LoweredBorder::NONE`]; a live one passes verbatim. NaN fails safe here; the `has_nan` screen
+/// catches it loudly at `Shapes::push`.
 #[test]
 fn a_fill_normalizes_its_border() {
     let fill = BrushSource::Solid(RgbaF32::srgb(1.0, 0.0, 0.0).to_f16());
@@ -122,11 +118,10 @@ fn a_fill_paints_nothing_over_an_empty_box() {
     );
 }
 
-/// A fade reaches a solid fill and a gradient fill through the one alpha
-/// lane. A solid scales its real alpha (half of `0.8` is `0.4`); a
-/// gradient's lane multiplies the sample, starting white, so a half fade
-/// gives alpha `0.5` with RGB at one. Fading to zero makes either a no-op,
-/// the border scales either way, and `faded(1.0)` changes nothing.
+/// A fade reaches a solid fill and a gradient fill through the one alpha lane. A solid scales its
+/// real alpha (half of `0.8` is `0.4`); a gradient's lane multiplies the sample, starting white, so
+/// a half fade gives alpha `0.5` with RGB at one. Fading to zero makes either a no-op, the border
+/// scales either way, and `faded(1.0)` changes nothing.
 #[test]
 fn a_fade_reaches_the_solid_alpha_and_the_gradients_multiplier() {
     let border = LoweredBorder {

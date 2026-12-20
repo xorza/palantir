@@ -138,7 +138,7 @@ fn disabled_false_when_chain_clean() {
     assert!(!h.ui().response_for(WidgetId::from_hash("child")).disabled);
 }
 
-/// A departed pointer clears every routed target, which lets `snapshot_frame_quiescent` test one field instead of four.
+/// A departed pointer clears every routed target, so `snapshot_frame_quiescent` can test one field.
 #[test]
 fn a_departed_pointer_clears_every_routed_target() {
     let id = WidgetId::from_hash("w");
@@ -159,9 +159,9 @@ fn a_departed_pointer_clears_every_routed_target() {
     );
 }
 
-/// The quiescence predicate gating `response_for`'s fast path: every pointer or
-/// capture signal flips it false, `focused` deliberately does not. Routed
-/// targets cannot be tested alone, since a departed pointer clears them.
+/// The quiescence predicate gating `response_for`'s fast path: every pointer or capture signal
+/// flips it false, `focused` deliberately does not. Routed targets cannot be tested alone, since
+/// a departed pointer clears them.
 #[test]
 fn frame_quiescent_predicate() {
     let quiescent = |mutate: &dyn Fn(&mut Input)| {
@@ -265,8 +265,7 @@ fn non_quiescent_frame_computes_interaction() {
 }
 
 /// While a press of any button belongs to one widget, the pointer hovers no other: `hovered`
-/// and `Ui::is_hover_within` read one capture-aware target, so the two agree, and the release
-/// gives the hover back.
+/// and `Ui::is_hover_within` read one capture-aware target, and the release gives the hover back.
 #[test]
 fn a_held_press_of_any_button_keeps_the_hover_off_other_widgets() {
     let (a, b) = (WidgetId::from_hash("a"), WidgetId::from_hash("b"));
@@ -434,8 +433,8 @@ fn quiescent_and_full_paths_agree_on_geometry() {
 }
 
 /// A widget probed before it ever records is `Response::idle` of its id: no rect, identity
-/// transform, nothing over it, every button idle and no scroll; and two ids' idle responses
-/// differ by the id alone.
+/// transform, nothing over it, every button idle, no scroll; two ids' idle responses differ by
+/// the id alone.
 #[test]
 fn an_unrecorded_widget_probes_as_its_idle_response() {
     let h = Harness::mono(BUTTON_SURFACE);

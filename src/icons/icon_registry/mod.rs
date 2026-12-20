@@ -1,4 +1,5 @@
-//! The table of loaded icon sets, and the generational ids that stop a released slot from aliasing the next set loaded into it.
+//! The table of loaded icon sets, and the generational ids that stop a released slot from
+//! aliasing the next set loaded into it.
 
 use crate::icons::icon_set::IconSet;
 use crate::icons::icon_table::IconTable;
@@ -7,14 +8,15 @@ use std::cell::RefCell;
 use std::fmt;
 use std::rc::Rc;
 
-/// RAII core of an [`IconSet`]: its [`Drop`] is the whole unload path. When the last clone goes the id is queued, and the next [`IconRegistry::drain_released`] frees the slot and tells the backend to forget it.
+/// RAII core of an [`IconSet`]: its [`Drop`] is the whole unload path. When the last clone goes
+/// the id is queued, and the next [`IconRegistry::drain_released`] frees the slot and tells the
+/// backend to forget it.
 pub(crate) struct IconSetToken {
     id: IconSetId,
     table: Rc<IconTable>,
     shared: Rc<RefCell<Inner>>,
 }
 
-/// Summarized: `shared` is the whole registry and `table` every icon's bytes.
 impl fmt::Debug for IconSetToken {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("IconSetToken")
@@ -41,11 +43,10 @@ impl Drop for IconSetToken {
     }
 }
 
-/// One row of the table. `table` is `None` from the drain that freed it until the next load.
+/// One row of the table; `table` is `None` from the drain that freed it until the next load.
 #[derive(Debug)]
 struct Slot {
     generation: u16,
-    /// Held for the backend, which resolves a set from an id; dropped at the drain.
     table: Option<Rc<IconTable>>,
 }
 
@@ -53,27 +54,30 @@ struct Slot {
 struct Inner {
     slots: Vec<Slot>,
     free: Vec<u16>,
-    /// Ids whose last [`IconSet`] clone dropped since the last drain.
     released: Vec<IconSetId>,
 }
 
-/// The icon sets a host has loaded, shared between the `Ui` and the backend that rasterizes from them.
+/// The icon sets a host has loaded, shared between the `Ui` and the backend that rasterizes from
+/// them. Single-threaded `Rc<RefCell<…>>`; cheap to clone.
 ///
-/// The counterpart of [`ImageRegistry`](crate::image_registry::ImageRegistry): **the caller's handle keeps the resource alive.** [`Self::register`] returns an [`IconSet`]; dropping the last clone queues the id and [`Self::drain_released`] frees the slot. There is no `unload`.
+/// The counterpart of [`ImageRegistry`](crate::image_registry::ImageRegistry): **the caller's
+/// handle keeps the resource alive.** [`Self::register`] returns an [`IconSet`]; dropping the last
+/// clone queues the id and [`Self::drain_released`] frees the slot. There is no `unload`.
 ///
-/// Unlike a never-reused `TextureId`, an `IconSetId` is a reusable table slot (it must fit beside an icon index in a cache key), so the table owns the row and stamps a generation. A set's release is also a family of keys found only by walking each backend store, so it is queued for one batched walk rather than done in `Drop`.
-///
-/// Single-threaded `Rc<RefCell<…>>`; cheap to clone.
+/// Unlike a never-reused `TextureId`, an `IconSetId` is a reusable table slot (it must fit beside
+/// an icon index in a cache key), so the table owns the row and stamps a generation. A set's
+/// release is also a family of keys found only by walking each backend store, so it is queued for
+/// one batched walk rather than done in `Drop`.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct IconRegistry {
     inner: Rc<RefCell<Inner>>,
 }
 
 impl IconRegistry {
-    /// Load `table` and return the [`IconSet`] that keeps it resident: each load is a set of its
+    /// Load `table` and return the [`IconSet`] that keeps it resident. Each load is a set of its
     /// own, as each [`Ui::load_image`](crate::Ui::load_image) is an image, so a caller loads once
-    /// and holds the set. Refused: a scan for a set already loaded from one allocation, a second
-    /// owner of a slot that a caller holding the set makes needless.
+    /// and holds the set. Refused: a scan for a set already loaded, a second owner of a slot that
+    /// a caller holding the set makes needless.
     ///
     /// # Panics
     ///
@@ -105,7 +109,8 @@ impl IconRegistry {
     ///
     /// # Panics
     ///
-    /// Panics on an id never minted or whose set was released: caller logic errors a silent skip would hide.
+    /// Panics on an id never minted or whose set was released: caller logic errors a silent skip
+    /// would hide.
     pub(crate) fn get(&self, id: IconSetId) -> Rc<IconTable> {
         let inner = self.inner.borrow();
         let table = inner
@@ -123,7 +128,9 @@ impl IconRegistry {
         }))
     }
 
-    /// Free released sets' slots, then hand `forget` all their ids at once (the backend walks each store in full). Not called when nothing was released. `forget` must not re-enter the registry, whose borrow is held.
+    /// Free released sets' slots, then hand `forget` all their ids at once (the backend walks each
+    /// store in full). Not called when nothing was released. `forget` must not re-enter the
+    /// registry, whose borrow is held.
     pub(crate) fn drain_released(&self, forget: impl FnOnce(&[IconSetId])) {
         let mut inner = self.inner.borrow_mut();
         let Inner {
@@ -152,8 +159,7 @@ pub(crate) mod internals {
     use crate::primitives::identity::icon_set_id::IconSetId;
 
     impl IconRegistry {
-        /// The id of every set an [`IconSet`](crate::IconSet) still holds, by slot: loaded, and
-        /// not released since.
+        /// The id of every set an [`IconSet`](crate::IconSet) still holds, by slot.
         pub(crate) fn resident_ids(&self) -> Vec<IconSetId> {
             let inner = self.inner.borrow();
             (0u16..)

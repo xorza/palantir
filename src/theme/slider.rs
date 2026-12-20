@@ -51,9 +51,8 @@ pub struct SliderColors {
 
 impl SliderTheme {
     /// A muted track, an accent fill and a text-color knob; disabled, the fill and knob take
-    /// `text_disabled` over the `element` track, as a disabled button keeps `element` with
-    /// `text_disabled`, so no accent marks a control that takes no input. Its sizes are the
-    /// widget's own, so it reads no metric.
+    /// `text_disabled` over the `element` track, so no accent marks a control that takes no input.
+    /// Its sizes are the widget's own, so it reads no metric.
     pub const fn from_parts(p: &Palette, _m: &Metrics) -> Self {
         Self {
             enabled: SliderColors {

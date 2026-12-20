@@ -45,13 +45,15 @@
 //!     press frame then a release frame. [`Harness::frame`] runs the frames held input owes first
 //!     and answers from the last; [`Harness::step`] runs one.
 //! 13. **A reduced frame rate spaces the frames.** While
-//!     [`Ui::is_frame_rate_reduced`](crate::Ui::is_frame_rate_reduced) holds, a frame starts no sooner than the last one's
-//!     [`earliest_repaint_at`](crate::FrameReport::earliest_repaint_at): the clock moves to it, so
-//!     input fed inside the interval paints at its end, as on the desktop.
+//!     [`Ui::is_frame_rate_reduced`](crate::Ui::is_frame_rate_reduced) holds, a frame starts no
+//!     sooner than the last one's [`earliest_repaint_at`](crate::FrameReport::earliest_repaint_at):
+//!     the clock moves to it, so input fed inside the interval paints at its end, as on the
+//!     desktop.
 //!
 //! The input methods are a test's: each queues input, which the next frame plays, and a locator
-//! that names no one place panics. [`AgentWindow::play`](crate::AgentWindow::play), through [`Harness::session`], is a person's: it settles the window after
-//! each step and returns an error an agent can read.
+//! that names no one place panics. [`AgentWindow::play`](crate::AgentWindow::play), through
+//! [`Harness::session`], is a person's: it settles the window after each step and returns an
+//! error an agent can read.
 
 pub(crate) mod harness_builder;
 pub(crate) mod harness_session;
@@ -119,10 +121,9 @@ pub struct Harness {
     window: HeadlessWindow,
     /// How far frames run, and the window's size, held by its texture where it paints.
     paint: HarnessPaint,
-    /// Moves only on [`Self::advance`] and [`Self::at`], the frames a [session](Self::session)'s settle and
-    /// play run, and a frame the reduced-power interval holds (rule 13).
+    /// Moves only on [`Self::advance`] and [`Self::at`], the frames a [session](Self::session)'s
+    /// settle and play run, and a frame the reduced-power interval holds (rule 13).
     time: Duration,
-    /// The last frame's [`FrameReport::earliest_repaint_at`]: the next frame starts no sooner.
     earliest_repaint_at: Option<Duration>,
     /// Each button pressed and not released, with the press position; written only in
     /// [`Self::on_input`].
@@ -131,14 +132,11 @@ pub struct Harness {
     /// the double-click interval from.
     last_press: Option<Duration>,
     pace: SettlePace,
-    /// The changes the last frame made to a window, in the order filed
-    /// ([`WindowLog::file`]).
     windows: WindowLog,
 }
 
-/// What a harness keeps of the windows its frames open and close: the last frame's commands, and
-/// the windows they hold open, which an open of one already open leaves out, as a host ignores
-/// it. Bounded by the windows an app opens, each held once.
+/// The last frame's window commands, and the windows they hold open, an open of one already open
+/// left out, as a host ignores it. Bounded by the windows an app opens, each held once.
 #[derive(Debug, Default)]
 struct WindowLog {
     commands: Vec<WindowCommand>,
@@ -194,8 +192,6 @@ impl HarnessPaint {
         matches!(self, Self::Gpu { .. })
     }
 
-    /// The target the window's frames are laid out for: its texture where it paints, else an
-    /// 8-bit sRGB one of its size that copies.
     fn target_key(&self) -> TargetKey {
         match self {
             Self::Record { size } | Self::Compose { size, .. } => Self::unpainted(*size),
@@ -352,8 +348,7 @@ impl Harness {
     }
 
     /// Give the window `size` physical pixels from the next frame on, which reads the change as a
-    /// resize. At [`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu) a new texture holds it, and the frame paints
-    /// whole.
+    /// resize. At [`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu) a new texture holds it.
     ///
     /// # Panics
     ///
@@ -374,47 +369,42 @@ impl Harness {
         self
     }
 
-    /// Report `scale` physical pixels per logical pixel from the next frame on, as a move to a
-    /// monitor of another density does; the window keeps its physical size, which
-    /// [`Self::resize`] moves. The app's own scale stays on top.
+    /// Report `scale` physical pixels per logical pixel from the next frame on; the window keeps
+    /// its physical size, which [`Self::resize`] moves.
     pub fn set_system_scale(&mut self, scale: SystemScale) -> &mut Self {
         self.window.system_scale = scale;
         self.sync_display();
         self
     }
 
-    /// Report the monitor's refresh rate, which repaint wakes coalesce to, from the next frame
-    /// on; `None` reports none.
+    /// Report the monitor's refresh rate, which repaint wakes coalesce to; `None` reports none.
     pub fn set_refresh_millihertz(&mut self, millihertz: Option<NonZeroU32>) -> &mut Self {
         self.window.refresh_millihertz = millihertz;
         self.sync_display();
         self
     }
 
-    /// Report `scheme` as the system's, as the winit host reports the desktop's; `None`, the
-    /// start, reports nothing, so [`Preference::System`](crate::Preference::System)
-    /// shows the fallback. The next frame shows the resolved scheme.
+    /// Report `scheme` as the system's; `None`, the start, reports nothing, so
+    /// [`Preference::System`](crate::Preference::System) shows the fallback.
     pub fn set_system_color_scheme(&mut self, scheme: Option<ColorScheme>) -> &mut Self {
         self.window.set_system_color_scheme(scheme);
         self
     }
 
-    /// Report the system as asking for less motion, or not, as the winit host reports the
-    /// desktop's; `false` at the start. See [`Ui::reductions`].
+    /// Report the system as asking for less motion; `false` at the start. See [`Ui::reductions`].
     pub fn set_system_motion_reduced(&mut self, reduced: bool) -> &mut Self {
         self.window.set_system_motion_reduced(reduced);
         self
     }
 
-    /// Report the system as asking for less transparency, or not, as the winit host reports the
-    /// desktop's; `false` at the start. See [`Ui::reductions`].
+    /// Report the system as asking for less transparency; `false` at the start. See
+    /// [`Ui::reductions`].
     pub fn set_system_transparency_reduced(&mut self, reduced: bool) -> &mut Self {
         self.window.set_system_transparency_reduced(reduced);
         self
     }
 
-    /// Report the system's power-saver mode as on, or not, as the winit host reports the
-    /// desktop's; `false` at the start. See [`Ui::reductions`].
+    /// Report the system's power-saver mode as on; `false` at the start. See [`Ui::reductions`].
     pub fn set_system_power_reduced(&mut self, reduced: bool) -> &mut Self {
         self.window.set_system_power_reduced(reduced);
         self
@@ -645,8 +635,8 @@ impl Harness {
     }
 
     /// The visible interactive widgets of the last frame whose text holds `filter`, ignoring
-    /// case, in paint order: what an agent reads to pick a locator. Needs no app, so a test with a
-    /// closure app reads it here; a [session](Self::session) lists the same through
+    /// case, in paint order: what an agent reads to pick a locator. Needs no app; a
+    /// [session](Self::session) lists the same through
     /// [`AgentWindow::widgets`](crate::AgentWindow::widgets).
     pub fn widgets(&self, filter: Option<&str>) -> Vec<InspectedWidget> {
         InspectedWidget::visible(self.ui(), filter)
@@ -709,10 +699,9 @@ impl Harness {
     }
 
     /// The windows the last frame opened or closed, in the order called, as
-    /// [`OffscreenHost::window_commands`](crate::OffscreenHost::window_commands) reads them: a
-    /// harness has one window, and records the rest. An open of a window an earlier frame opened
-    /// and none closed is left out, as a host ignores it: an app that opens a window each frame
-    /// shows one open, on the first.
+    /// [`OffscreenHost::window_commands`](crate::OffscreenHost::window_commands) reads them. A
+    /// harness has one window and records the rest; an open of a window already open is left out,
+    /// as a host ignores it.
     pub fn window_commands(&self) -> &[WindowCommand] {
         &self.windows.commands
     }
@@ -761,8 +750,8 @@ impl Harness {
 
     /// Whether the device this harness paints with is lost, as
     /// [`OffscreenHost::is_device_lost`](crate::OffscreenHost::is_device_lost) reads it; never
-    /// below [`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu). A frame then runs the app and paints nothing
-    /// until [`Self::recover`] hands the harness a new device.
+    /// below [`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu). A frame then runs the app and
+    /// paints nothing until [`Self::recover`] hands the harness a new device.
     pub fn is_device_lost(&self) -> bool {
         self.gpu().is_some_and(Gpu::is_lost)
     }
@@ -777,16 +766,14 @@ impl Harness {
 
     /// Paint with `gpu` from now on, in place of a lost device, as
     /// [`OffscreenHost::recover`](crate::OffscreenHost::recover) does: every GPU object the
-    /// harness holds is built again on it, the window's target included at its size and format,
-    /// and the UI state stays.
+    /// harness holds is built again on it, the window's target included, and the UI state stays.
     ///
     /// # Panics
     ///
-    /// Below [`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu), which paints with no device; when either side of
-    /// the window's physical size, [`Display::physical_size`](crate::Display::physical_size) of
-    /// [`Self::ui`]'s display, is past `gpu`'s largest 2D texture, which a smaller GPU can hold,
-    /// as [`HarnessBuilder::build`] and [`Self::resize`] panic past it; and if `gpu` cannot run
-    /// Palantir's pipelines, as [`HarnessBuilder::build`] says.
+    /// Below [`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu), which paints with no device; when
+    /// either side of the window's physical size is past `gpu`'s largest 2D texture, which a
+    /// smaller GPU can hold, as [`HarnessBuilder::build`] and [`Self::resize`] panic past it; and
+    /// if `gpu` cannot run Palantir's pipelines, as [`HarnessBuilder::build`] says.
     pub fn recover(&mut self, gpu: Gpu) {
         let HarnessPaint::Gpu { target, device } = &mut self.paint else {
             panic!("a harness below HarnessDepth::Gpu paints with no device to recover");
@@ -802,11 +789,11 @@ impl Harness {
 
     /// Render one frame of `app` at the clock as it stands, where [`Self::at`] parks it, and write
     /// the window's pixels into `pixels` in the target's format
-    /// ([`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu)'s `format`): rows top down with no
-    /// padding, 4 bytes a pixel of 8-bit sRGB RGBA by default, 8 of `Rgba16Float`. That frame
-    /// alone: no held input is delivered, the clock does not move, and no frame waits for the
-    /// picture to land, as [a session's shot](crate::AgentWindow::shot) does. For a recording,
-    /// which sets each frame's time.
+    /// ([`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu)'s `format`): rows top down, unpadded, 4
+    /// bytes a pixel of 8-bit sRGB RGBA by default, 8 of `Rgba16Float`. That frame alone: no held
+    /// input is delivered, the clock does not move, and no frame waits for the picture to land, as
+    /// [a session's shot](crate::AgentWindow::shot) does. For a recording, which sets each
+    /// frame's time.
     ///
     /// # Errors
     ///
@@ -937,8 +924,7 @@ impl Harness {
         self.window.spec(self.paint.target_key(), self.time)
     }
 
-    /// Show the display the next frame lays out at before it runs, so a point read off it is
-    /// right.
+    /// Show the display the next frame lays out at before it runs, so a point read off it is right.
     fn sync_display(&mut self) {
         let stamp = self.window.frames.stamp(&self.spec());
         self.window.frames.set_display(stamp.display);
@@ -949,7 +935,6 @@ impl Harness {
         self.window.frames.set_prev_stamp(Some(stamp));
     }
 
-    /// The point `at` names, for an input method.
     #[track_caller]
     fn aim(&self, at: &Locator) -> Vec2 {
         at.find(&(), self.ui())
@@ -978,7 +963,6 @@ const fn device_answered(wait: GpuWait) -> Result<(), PlayError> {
     }
 }
 
-/// Whether either of two inputs asked a repaint.
 const fn either(a: InputDelta, b: InputDelta) -> InputDelta {
     InputDelta {
         repaint_requested: a.repaint_requested || b.repaint_requested,
@@ -1049,13 +1033,10 @@ pub(crate) mod internals {
     }
 
     impl Harness {
-        /// [`Self::frame`] with the render plan and the passes behind its report.
         pub(crate) fn frame_recorded(&mut self, mut record: impl FnMut(&mut Ui)) -> RecordedFrame {
             self.frame_app_recorded(&mut record)
         }
 
-        /// Snap paint edges to physical pixels from the next frame on, or not, as a host's
-        /// options flip it.
         #[cfg(test)]
         pub(crate) fn set_pixel_snap(&mut self, pixel_snap: bool) -> &mut Self {
             self.window
@@ -1067,7 +1048,6 @@ pub(crate) mod internals {
             self
         }
 
-        /// The draw list the last composed or painted frame built.
         pub(crate) const fn render_buffer(&self) -> &RenderBuffer {
             self.window.cpu.frontend.buffer()
         }
@@ -1115,7 +1095,6 @@ pub(crate) mod internals {
             target.read_back()
         }
 
-        /// The window's `Ui` and the engines its frames run on.
         pub(crate) const fn frames(&self) -> &WindowFrames {
             &self.window.frames
         }
@@ -1124,7 +1103,6 @@ pub(crate) mod internals {
             &mut self.window.frames
         }
 
-        /// This frame's raw damage rects, collapsed as the damage engine collapses them.
         pub(crate) fn collapsed_damage(&self) -> CollapsedDamage {
             DamageRegion::collapse_from(
                 self.frames().damage().raw_rects(),
@@ -1150,22 +1128,18 @@ pub(crate) mod internals {
 
     #[cfg(test)]
     impl<R> Passes<R> {
-        /// The frame as its host saw it.
         pub(crate) const fn recorded(&self) -> &RecordedFrame {
             &self.recorded
         }
 
-        /// Pass A's value.
         pub(crate) fn a(&self) -> &R {
             self.values.first().expect("the frame ran no record pass")
         }
 
-        /// Pass B's value, `None` on a frame of one pass.
         pub(crate) fn b(&self) -> Option<&R> {
             self.values.get(1)
         }
 
-        /// How many record passes ran, warmup left out: 0, 1 or 2.
         pub(crate) const fn len(&self) -> usize {
             self.values.len()
         }
@@ -1179,12 +1153,10 @@ pub(crate) mod internals {
 
     #[cfg(test)]
     impl Harness {
-        /// The CPU frontend every frame builds its draw list with.
         pub(crate) const fn frontend(&self) -> &Frontend {
             &self.window.cpu.frontend
         }
 
-        /// The blurs the last frame ran, one per backdrop whose cached result went stale.
         pub(crate) const fn backdrop_blurs(&self) -> usize {
             match &self.paint {
                 HarnessPaint::Gpu { device, .. } => device.backend().backdrop_blurs(),
@@ -1194,7 +1166,6 @@ pub(crate) mod internals {
             }
         }
 
-        /// The texels of the backdrop results' scratch textures, held or idle.
         pub(crate) fn backdrop_scratch_texels(&self) -> u64 {
             match &self.paint {
                 HarnessPaint::Gpu { device, .. } => {
@@ -1206,7 +1177,6 @@ pub(crate) mod internals {
             }
         }
 
-        /// Whether the atlas pool decayed in the last frame's display frame.
         pub(crate) const fn atlas_decayed(&self) -> bool {
             match &self.paint {
                 HarnessPaint::Gpu { device, .. } => device.backend().atlas_decayed(),
@@ -1216,7 +1186,6 @@ pub(crate) mod internals {
             }
         }
 
-        /// The groups effect draws bind their images through, one per set of images kept.
         pub(crate) fn effect_image_groups(&self) -> usize {
             match &self.paint {
                 HarnessPaint::Gpu { device, .. } => {
@@ -1258,8 +1227,6 @@ pub(crate) mod internals {
             Self::builder(size).build_over(resources, token)
         }
 
-        /// One frame of `record`, keeping each record pass's value, after the frames held input
-        /// owes.
         pub(crate) fn frame_passes<R>(
             &mut self,
             mut record: impl FnMut(&mut Ui) -> R,
@@ -1270,7 +1237,6 @@ pub(crate) mod internals {
             self.step_passes(record)
         }
 
-        /// [`Self::frame_passes`] over exactly one frame, as [`Self::step`].
         pub(crate) fn step_passes<R>(&mut self, mut record: impl FnMut(&mut Ui) -> R) -> Passes<R> {
             let mut values = Vec::new();
             let recorded = self.drive(&mut |ui: &mut Ui| {
@@ -1303,7 +1269,6 @@ pub(crate) mod internals {
                 .unwrap_or_else(|error| panic!("{error}"))
         }
 
-        /// A `FILL` × `FILL` hstack around `f`, returning `f`'s value from pass A.
         pub(crate) fn under_outer<R>(&mut self, mut f: impl FnMut(&mut Ui) -> R) -> R {
             self.frame_value(|ui| {
                 Panel::hstack()
@@ -1314,7 +1279,6 @@ pub(crate) mod internals {
             })
         }
 
-        /// The pointer leaves the window.
         pub(crate) fn pointer_left(&mut self) -> InputDelta {
             self.on_input(InputEvent::PointerLeft)
         }
@@ -1324,7 +1288,6 @@ pub(crate) mod internals {
             self.ui().response_for(id).transform
         }
 
-        /// The center of `id`'s visible rect, unchecked.
         pub(crate) fn center_of(&self, id: WidgetId) -> Vec2 {
             self.rect(id)
                 .unwrap_or_else(|| panic!("{id:?} has no visible rect"))

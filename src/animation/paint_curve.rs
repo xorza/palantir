@@ -9,8 +9,6 @@ use crate::primitives::math::libm_ext::Libm;
 /// `to`. A value may leave `[0, 1]`, as [`Easing::OutBack`]'s overshoot does: a turn then swings
 /// past its range, and an alpha clamps.
 ///
-/// The shipped curves are its constants, a one-way ease converts from an [`Easing`], and any
-/// other is [`Self::new`] over a plain `fn`, as Flutter's `Curves` holds the curves it ships.
 /// A plain `fn`, so it cannot capture: the encoder samples with no accumulator, so a dropped
 /// frame or irregular `dt` must not make it drift. No `PartialEq`: a `fn` compares by address.
 #[derive(Clone, Copy, Debug, Hash)]

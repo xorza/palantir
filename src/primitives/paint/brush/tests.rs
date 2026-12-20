@@ -19,7 +19,8 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 use std::fmt::Write as _;
 use std::hash::{Hash, Hasher};
 
-/// `Gradient::hash` is what `RecordStore::lower_brush` folds into a record's gradient content hash.
+/// `Gradient::hash` is what `RecordStore::lower_brush` folds into a record's gradient content
+/// hash.
 fn h(g: &Gradient) -> u64 {
     let mut s = DefaultHasher::new();
     g.hash(&mut s);
@@ -102,7 +103,8 @@ fn solid_is_noop_iff_color_is_noop() {
     assert!(!Brush::Solid(RgbaF32::BLACK).is_noop());
 }
 
-/// Two through `MAX_STOPS` stops hold at every door: `GradientStops::new`, a gradient's `new`, and deserialization.
+/// Two through `MAX_STOPS` stops hold at every door: `GradientStops::new`, a gradient's `new`, and
+/// deserialization.
 #[test]
 fn gradient_stop_count_is_enforced_by_construction_and_deserialization() {
     let offset = |idx: usize, count: usize| idx as f32 / count.max(1) as f32;
@@ -195,7 +197,9 @@ fn a_bad_gradient_panics_at_the_call_site() {
     }
 }
 
-/// Each kind's two-color gradient runs 0 → 1 with `Spread::Pad`; Oklab for every kind, as CSS Color 4 interpolates every gradient. It paints unless both stops are transparent, is never solid, and setters change only what they name.
+/// Each kind's two-color gradient runs 0 → 1 with `Spread::Pad`; Oklab for every kind, as CSS
+/// Color 4 interpolates every gradient. It paints unless both stops are transparent, is never
+/// solid, and setters change only what they name.
 #[test]
 fn a_two_color_gradient_takes_its_kind_defaults() {
     fn check(
@@ -279,7 +283,8 @@ fn a_two_color_gradient_takes_its_kind_defaults() {
     );
 }
 
-/// In code a stop offset is coerced (out of range clamps, non-finite reads 0) and a non-finite color channel panics. A file refuses any offset outside `0..=1`.
+/// In code a stop offset is coerced (out of range clamps, non-finite reads 0) and a non-finite
+/// color channel panics. A file refuses any offset outside `0..=1`.
 #[test]
 fn stop_offsets_coerce_in_code_and_are_refused_in_files() {
     for (offset, want) in [
@@ -311,7 +316,8 @@ fn stop_offsets_coerce_in_code_and_are_refused_in_files() {
     }
 }
 
-/// Every kind round-trips; a file whose geometry breaks its kind is a deserialization error: angles are angles, centers offsets, radial radius a length per axis.
+/// Every kind round-trips; a file whose geometry breaks its kind is a deserialization error:
+/// angles are angles, centers offsets, radial radius a length per axis.
 #[test]
 fn every_gradient_variant_round_trips_and_files_refuse_bad_geometry() {
     #[derive(Debug, PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -469,7 +475,8 @@ fn conic_axis_packs_start_angle() {
         FRAC_PI_4,
         [RgbaF32::srgb(1.0, 0.0, 0.0), RgbaF32::srgb(0.0, 0.0, 1.0)],
     );
-    // The axis packs to f16 (10 mantissa bits): 0.4 is 1638.4 steps of 2^-12 → 1638, 0.6 is 1228.8 of 2^-11 → 1229, π/4 is 1608.5 of 2^-11 → 1608.
+    // The axis packs to f16 (10 mantissa bits): 0.4 is 1638.4 steps of 2^-12 → 1638, 0.6 is
+    // 1228.8 of 2^-11 → 1229, π/4 is 1608.5 of 2^-11 → 1608.
     assert_eq!(
         g.axis().lanes(),
         [1638.0 / 4096.0, 1229.0 / 2048.0, 1608.0 / 2048.0, 0.0],
@@ -544,8 +551,8 @@ fn conic_start_angle_wraps_before_the_pack() {
     }
 }
 
-/// Colors spread evenly: three land at 0, ½ and 1, eight at k/7, each as the `Stop` that names its
-/// offset, and an array of stops is the ramp through them. Either array is what `new` takes.
+/// Colors spread evenly: three land at 0, ½ and 1, eight at k/7, each as the `Stop` that names
+/// its offset, and an array of stops is the ramp through them. Either array is what `new` takes.
 #[test]
 fn a_ramp_spreads_its_colors_evenly() {
     let [a, b, c] = [RgbaF32::BLACK, RgbaF32::WHITE, RgbaF32::hex(0x3366cc)];

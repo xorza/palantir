@@ -14,19 +14,17 @@ use skrifa::GlyphId;
 use skrifa::instance::Size;
 use std::fmt;
 
-/// Ink bounds of every glyph a run has shaped, read once per glyph and face. Ink can reach past the measured
-/// advance block (italic overhang, negative bearing); [`Self::ink`] answers by how much. Stored in ems from
-/// the unhinted outline (`attrs_named` sets `DISABLE_HINTING`), so one entry serves every size, and
-/// grown by [`StemDarkening::bound`], the most the rasterizer grows it at any size and scale.
+/// Ink bounds of every glyph a run has shaped, read once per glyph and face. Ink can reach past
+/// the measured advance block (italic overhang, negative bearing); [`Self::ink`] answers by how
+/// much. Stored in ems from the unhinted outline (`attrs_named` sets `DISABLE_HINTING`), so one
+/// entry serves every size, grown by [`StemDarkening::bound`], the most the rasterizer grows it.
 ///
-/// Bounded at [`MAX_INKED_GLYPHS`]: past it the table starts over, and each glyph's ink is read again
-/// from its outline as shaping meets it. A glyph's bounds follow from its face alone, so the
-/// table is a cache, and starting over answers the same.
+/// Bounded at [`MAX_INKED_GLYPHS`]: past it the table starts over, which answers the same since
+/// a glyph's bounds follow from its face alone.
 #[derive(Default)]
 pub(super) struct GlyphInk {
     bounds: FxHashMap<GlyphInkKey, EmBox>,
-    /// The outline and color layers a glyph reads through, apart from the rasterizer's so shaping
-    /// can read ink while holding the measurer.
+    /// Apart from the rasterizer's so shaping can read ink while holding the measurer.
     outline: GlyphOutline,
     layers: Vec<ColorLayer>,
 }
@@ -39,11 +37,9 @@ impl fmt::Debug for GlyphInk {
     }
 }
 
-/// The glyphs [`GlyphInk`] holds the ink of: a CJK face's twenty thousand at three weights, about
-/// 4 MiB.
+/// A CJK face's twenty thousand glyphs at three weights, about 4 MiB.
 const MAX_INKED_GLYPHS: usize = 1 << 16;
 
-/// What a glyph's ink depends on beyond size: face, glyph, variable weight, synthetic skew.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct GlyphInkKey {
     font_id: fontdb::ID,
@@ -52,7 +48,7 @@ struct GlyphInkKey {
     fake_italic: bool,
 }
 
-/// A glyph's ink in ems, relative to its baseline pen position, y down.
+/// A glyph's ink in ems from its baseline pen position, y down.
 #[derive(Clone, Copy, Debug, Default)]
 struct EmBox {
     min: Vec2,
@@ -60,7 +56,8 @@ struct EmBox {
 }
 
 impl GlyphInk {
-    /// How far glyph ink reaches past `buffer`'s measured block, per side, rounded out to whole pixels.
+    /// How far glyph ink reaches past `buffer`'s measured block per side, rounded out to whole
+    /// pixels.
     pub(super) fn ink(
         &mut self,
         buffer: &Buffer,
@@ -111,8 +108,8 @@ impl GlyphInk {
         em
     }
 
-    /// Hold `em` for `key`, starting the table over at [`MAX_INKED_GLYPHS`]; `clear` keeps the
-    /// allocation, so the table never grows past it.
+    /// Holds `em` for `key`, starting the table over at [`MAX_INKED_GLYPHS`]; `clear` keeps the
+    /// allocation.
     fn remember(&mut self, key: GlyphInkKey, em: EmBox) {
         if self.bounds.len() >= MAX_INKED_GLYPHS {
             self.bounds.clear();
@@ -120,9 +117,9 @@ impl GlyphInk {
         self.bounds.insert(key, em);
     }
 
-    /// The glyph's bounds from each source the rasterizer can draw it from: its color outline, else
-    /// its plain outline grown as the raster darkens it and, for a face with bitmap strikes, the
-    /// face's box. Skewed as it skews a synthetic italic, from y-up font units.
+    /// The glyph's bounds from each source the rasterizer can draw it from: its color outline,
+    /// else its plain outline grown as the raster darkens it and, for a face with bitmap strikes,
+    /// the face's box. Skewed as a synthetic italic is, from y-up font units.
     fn read_em_box(&mut self, font_system: &mut FontSystem, key: GlyphInkKey) -> EmBox {
         let weight = fontdb::Weight(key.weight);
         let Some(font) = font_system.get_font(key.font_id, weight) else {
@@ -220,8 +217,7 @@ mod tests {
         assert!(near(plain.max, Vec2::new(0.5121, 0.015_125)), "{plain:?}");
     }
 
-    /// The table holds [`MAX_INKED_GLYPHS`] glyphs; the next starts it over, holding that glyph
-    /// alone.
+    /// The next glyph past [`MAX_INKED_GLYPHS`] starts the table over, holding it alone.
     #[test]
     fn the_ink_table_starts_over_at_its_bound() {
         let mut ink = GlyphInk::default();

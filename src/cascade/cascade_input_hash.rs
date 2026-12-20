@@ -6,9 +6,14 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::float_hash::FloatHash;
 
-/// Per-node fingerprint of cascade inputs from ancestors (transform, clip and its rounded masks, disabled, invisible) plus the node's arranged rect and what its layout read from outside its subtree, packed with the resolved `invisible` bit: a 63-bit `FxHash` with `invisible` in the high bit, read in one 8-byte load by encoder and damage.
+/// Per-node fingerprint of the cascade inputs from ancestors (transform, clip and its rounded
+/// masks, disabled, invisible), the node's arranged rect and what its layout read from outside its
+/// subtree: a 63-bit `FxHash` with the resolved `invisible` bit on top, read in one 8-byte load by
+/// encoder and damage.
 ///
-/// `DamageEngine::compute` skips a subtree when this and `subtree[i]` both match, jumping to `subtree_end[i]`. Packing is sound because `subtree[i]` covers every descendant's `node_hash` (own visibility) and parent invisibility is a hash input.
+/// `DamageEngine::compute` skips a subtree when this and `subtree[i]` both match, jumping to
+/// `subtree_end[i]`. Packing is sound because `subtree[i]` covers every descendant's `node_hash`
+/// (own visibility) and parent invisibility is a hash input.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct CascadeInputHash(u64);
@@ -17,7 +22,8 @@ const INVISIBLE_BIT: u64 = 1u64 << 63;
 const HASH_MASK: u64 = !INVISIBLE_BIT;
 
 impl CascadeInputHash {
-    /// Combine a hash with the resolved `invisible` flag. The top hash bit is masked off first; 63 bits suffice, and branchless avoids a per-node conditional move.
+    /// Packs `invisible` into the top bit after masking it off the hash: 63 bits suffice, and
+    /// branchless avoids a per-node conditional move.
     #[inline]
     const fn pack(hash: ContentHash, invisible: bool) -> Self {
         Self((hash.as_u64() & HASH_MASK) | ((invisible as u64) << 63))

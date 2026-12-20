@@ -1,10 +1,8 @@
-//! Baked SVG icons. Each is rasterized at the exact physical pixel size it lands on and cached in
-//! the icon atlas, so this page exercises the whole path (parse, resvg raster, atlas insert, glyph
-//! shader), and the size ladder reruns on every window scale change.
+//! Baked SVG icons, each rasterized at the exact physical pixel size it lands on and cached in
+//! the icon atlas, so the size ladder reruns on every window scale change.
 //!
-//! The set is built at startup from the sources below, not compiled in as a generated `const`:
-//! `IconTable::from_svgs` derives each icon's viewBox and tintability from the artwork, so a demo
-//! page states only its SVGs.
+//! The set is built at startup from the sources below: `IconTable::from_svgs` derives each icon's
+//! viewBox and tintability from the artwork, so a demo page states only its SVGs.
 
 use crate::scaffold;
 use crate::scaffold::api;
@@ -17,8 +15,7 @@ use palantir::{
     IconTable, Panel, RgbaF32, Sense, Shape, Sizing, Text, Ui, WidgetId,
 };
 
-/// A diskette: several flat fills over a vertical gradient, inside a clip
-/// path. The "real toolbar icon" case.
+/// A diskette: flat fills over a vertical gradient, inside a clip path.
 const SAVE_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
 <defs>
 <linearGradient id="b" x1="0" y1="0" x2="0" y2="1">
@@ -52,24 +49,21 @@ const FOLDER_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 
 <path d="M3 18.2 6.2 11H22l-3.2 7.2Z" fill="#ffefcb"/>
 </g></svg>"##;
 
-/// A single-color outline. Every paint resolves to one color, so it is
-/// marked tintable and takes a shape's full tint rather than only its alpha.
+/// A single-color outline: marked tintable, so it takes a shape's full tint, not only its alpha.
 const NEW_FILE_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
 <path d="M6 2h8l5 5v15H6Z" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>
 <path d="M14 2v5h5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>
 <path d="M12 11v7M8.5 14.5h7" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
 </svg>"##;
 
-/// A 2:1 artwork, so `Contain` has an aspect ratio to preserve and the size
-/// ladder has a short axis to carry along with the long one.
+/// A 2:1 artwork, so `Contain` has an aspect ratio to preserve.
 const WIDE_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 16">
 <rect width="32" height="16" rx="3" fill="#2b3c5e"/>
 <circle cx="8" cy="8" r="4" fill="#6ee7c8"/><circle cx="20" cy="8" r="4" fill="#f0a5d0"/>
 <rect x="26" y="4" width="3" height="8" rx="1.5" fill="#facc15"/>
 </svg>"##;
 
-/// The set, plus the handles resolved once by name. The set stays held: a handle owns nothing, so
-/// the icons draw only while the set is loaded.
+/// The set, plus the handles resolved once by name. A handle owns nothing, so the set stays held.
 #[derive(Clone, Debug)]
 struct Icons {
     #[expect(dead_code, reason = "held so its icons stay loaded")]
@@ -81,9 +75,8 @@ struct Icons {
 }
 
 impl Icons {
-    /// The loaded set, parked in a state row across frames: an `IconSet` owns the host's parsed SVGs and
-    /// atlas rasters, so letting one drop at the end of every frame would unload and re-rasterize the
-    /// set each frame. The row is scoped to the `Ui` that minted the handles, not to the thread.
+    /// The loaded set, parked in a state row across frames, as dropping an `IconSet` unloads and
+    /// re-rasterizes it. The row is scoped to the `Ui` that minted the handles.
     fn load(ui: &mut Ui) -> Self {
         ui.with_state_or_insert_with(
             WidgetId::from_hash("showcase::icons::set"),
@@ -194,7 +187,6 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
                     Icons::draw(ui, icons.new_file, tint);
                 });
             }
-            // A color icon takes only the tint's alpha: fading, not recoloring.
             DemoCell::new("color icon at 40% alpha")
                 .size(96.0, 96.0)
                 .show(ui, k, |ui| {
@@ -220,7 +212,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
     });
 }
 
-/// Cell captions need a `&'static str` and the sizes are a fixed list, so the label rides alongside the number.
+/// Cell captions need a `&'static str`, so the label rides alongside the number.
 const SIZES: [(f32, &str); 5] = [
     (16.0, "16 px"),
     (24.0, "24 px"),
@@ -283,7 +275,6 @@ fn live(ui: &mut Ui, k: Kit, icons: &Icons) {
         });
 }
 
-/// Each pointer shape palantir asks the platform for, by name.
 const CURSORS: [(CursorIcon, &str); 10] = [
     (CursorIcon::Default, "Default"),
     (CursorIcon::Pointer, "Pointer"),
@@ -297,7 +288,6 @@ const CURSORS: [(CursorIcon, &str); 10] = [
     (CursorIcon::NotAllowed, "NotAllowed"),
 ];
 
-/// A cell per pointer shape, each setting it while the pointer is over the cell.
 fn cursors(ui: &mut Ui, k: Kit) {
     Section::new("Cursors")
         .apis(&[api!(Ui::request_cursor), api!(type CursorIcon)])

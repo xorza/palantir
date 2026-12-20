@@ -14,7 +14,6 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::button::Button;
 
-/// A block of `color` over the window's top-left 8 × 8 px in `layer`.
 fn block(ui: &mut Ui, layer: Layer, color: RgbaF32) {
     ui.layer(layer).show(|ui| {
         Block::new()

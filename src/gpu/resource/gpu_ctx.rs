@@ -33,7 +33,8 @@ impl<'a> GpuCtx<'a> {
         }
     }
 
-    /// Schedule a belt-backed copy from staging to `dst@offset`. Empty `bytes` is a no-op; `offset` and length must be multiples of `COPY_BUFFER_ALIGNMENT` (4).
+    /// Schedule a belt-backed copy from staging to `dst@offset`. Empty `bytes` is a no-op; `offset`
+    /// and length must be multiples of `COPY_BUFFER_ALIGNMENT` (4).
     pub(crate) fn write(&mut self, dst: &wgpu::Buffer, offset: u64, bytes: &[u8]) {
         let Some(mut view) = self.write_view(dst, offset, bytes.len() as u64) else {
             return;
@@ -131,7 +132,9 @@ impl<'a> GpuCtx<'a> {
         }
     }
 
-    /// [`Self::write`] without the source slice: the mapped staging bytes, for a caller composing in place (one memcpy, not two). Unwritten bytes keep the belt chunk's old contents and must never be read. `None` as [`Self::stage`] gives it.
+    /// [`Self::write`] without the source slice: the mapped staging bytes, for a caller composing
+    /// in place (one memcpy, not two). Unwritten bytes keep the belt chunk's old contents and must
+    /// never be read. `None` as [`Self::stage`] gives it.
     ///
     /// Not `StagingBelt::write_buffer`, which panics where an allocation does not map.
     pub(crate) fn write_view(
@@ -220,11 +223,10 @@ mod tests {
     use glam::UVec2;
 
     /// Three copies, under the aligned pitch and under the device's own, packed where it has the
-    /// feature. Into a 4 × 3 `R8Unorm` texture, 3 × 2 at the origin, rows of 3 bytes, then 2 × 1
-    /// at (1, 2); and between them 1 × 2 into a 2 × 2 `Rgba8Unorm` texture at (1, 0), which a
-    /// packed staging starts at byte 8, the first multiple of its 4-byte texel past the R8 copy's
-    /// 6 bytes. Each texel lands as packed, and a texel no copy covers keeps the zero the texture
-    /// starts at.
+    /// feature. Into a 4 × 3 `R8Unorm` texture, 3 × 2 at the origin, rows of 3 bytes, then 2 × 1 at
+    /// (1, 2); and between them 1 × 2 into a 2 × 2 `Rgba8Unorm` texture at (1, 0), which a packed
+    /// staging starts at byte 8, the first multiple of its 4-byte texel past the R8 copy's 6 bytes.
+    /// Each texel lands as packed, and a texel no copy covers keeps the zero the texture starts at.
     #[test]
     fn copied_rows_land_at_their_rect_at_either_pitch() {
         let device = headless_test_gpu();

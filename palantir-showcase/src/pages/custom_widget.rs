@@ -1,7 +1,8 @@
-//! Authoring a widget from the published API only: `Stepper` (`[ − ] value [ + ]` over a caller-owned `&mut i32`) is built as an outside crate would be.
+//! Authoring a widget from the published API only: `Stepper` (`[ − ] value [ + ]` over a
+//! caller-owned `&mut i32`) is built as an outside crate would be.
 //!
-//! The showcase is a crate of its own, so the stepper names only what `palantir` exports; its
-//! tests turn on `internals`, so the listing beside the demo is what shows it reaches no further.
+//! The showcase names only what `palantir` exports; its tests turn on `internals`, so the listing
+//! beside the demo is what shows it reaches no further.
 
 use crate::scaffold;
 use crate::scaffold::api;
@@ -32,7 +33,6 @@ const GLYPH_INSET: f32 = 8.0;
 struct State {
     volume: i32,
     count: i32,
-    /// The volume stepper's range and step, which the knobs set and the call site prints.
     lo: i64,
     hi: i64,
     step: i64,
@@ -125,7 +125,6 @@ fn demo(ui: &mut Ui, k: Kit, s: &mut State) {
     });
 }
 
-/// A record body, named so the check can spell `Widget::record`'s signature.
 type Body = fn(&mut Ui);
 
 /// What an outside crate needs to write the same widget, each name checked by [`api!`].
@@ -217,7 +216,7 @@ struct Stepper<'a> {
 }
 
 impl<'a> Stepper<'a> {
-    /// `#[track_caller]` so two `Stepper::new(...)`s on different lines get distinct ids and state.
+    /// `#[track_caller]`, so two `Stepper::new(...)`s on different lines get distinct ids.
     #[track_caller]
     fn new(value: &'a mut i32) -> Self {
         Self {
@@ -318,10 +317,8 @@ enum Glyph {
     Plus,
 }
 
-/// One of the stepper's two buttons.
 #[derive(Debug)]
 struct StepButton {
-    /// What [`Stepper::show`] read for the button, whose id the node resolves to.
     response: Response,
     glyph: Glyph,
 }

@@ -16,12 +16,10 @@
 //!   composer's break and the capture read
 //!   [`PlaneBackdrop::footprint`](crate::cascade::plane_backdrop::PlaneBackdrop::footprint), so the
 //!   region a capture covers is the region the next frame's "serves" test reads. It holds the
-//!   backdrop at every turn of a paint animation, so a turning backdrop keeps its capture. Refused:
-//!   a composer footprint from the quad's turned, snapped rect, a pixel smaller, which the ledger
-//!   cannot know before the frame encodes.
+//!   backdrop at every turn of a paint animation. Refused: a composer footprint from the quad's
+//!   turned, snapped rect, a pixel smaller, which the ledger cannot know before the frame encodes.
 //! - **A backdrop the ledger holds nothing for captures.** That covers a new backdrop and one whose
-//!   key moved, as a row removed before it gives it a new key; the damage walk marks such a
-//!   backdrop stale too, so its rect repaints and the backdrops above it see it.
+//!   key moved; the damage walk marks such a backdrop stale too, so the backdrops above it see it.
 //! - **A backdrop that should take a new result and does not drops what it held.** A capturing
 //!   backdrop that a fade or the clear fold leaves undrawn keeps nothing, as damage under it went
 //!   to no capture; it captures once it draws. A hidden backdrop that should not capture keeps its
@@ -29,15 +27,15 @@
 //!   for a backdrop nobody sees.
 //! - **A capturing frame that would copy more than the surface paints through the backbuffer.**
 //!   The blurs then read the backbuffer in place, and the copy onto the target moves the surface
-//!   once, where the captures move each footprint: on an Apple laptop `cards/scrolling` took 4.8 % off,
-//!   `cards_apart` 6.1 %. Every capturing frame through the backbuffer cost a mobile AMD iGPU 12 % on
-//!   `pair_near/scrolling`, two small footprints. A target that gives no copy, a GLES swapchain
-//!   image, paints every capturing frame through it.
+//!   once, where the captures move each footprint: on an Apple laptop `cards/scrolling` took 4.8 %
+//!   off, `cards_apart` 6.1 %. Every capturing frame through the backbuffer cost a mobile AMD iGPU
+//!   12 % on `pair_near/scrolling`, two small footprints. A target that gives no copy, a GLES
+//!   swapchain image, paints every capturing frame through it.
 //! - **A backdrop with nothing painted under it shows the clear.** The composer gives a capturing
 //!   backdrop whose footprint no draw before it touches barrier 0, so its backdrop is the clear,
-//!   which a blur leaves unchanged: it neither breaks the pass nor blurs, and its footprint joins
-//!   no scissor. A partial frame keeps every draw under a capturing backdrop's footprint, so a
-//!   barrier of 0 there means nothing lies under it.
+//!   which a blur leaves unchanged: it neither breaks the pass nor blurs. A partial frame keeps
+//!   every draw under a capturing backdrop's footprint, so a barrier of 0 there means nothing lies
+//!   under it.
 
 use crate::cascade::blur_plan::BlurPlan;
 use crate::cascade::plane_backdrop::PlaneBackdrop;
@@ -63,8 +61,8 @@ struct Held {
 
 impl Held {
     /// Whether this capture serves a backdrop of `plan` at `region` on `surface`: blurred alike
-    /// over a region that holds it. The backdrop's texels then depend only on texels inside the
-    /// held one.
+    /// over a region that holds it, so the backdrop's texels depend only on texels inside the held
+    /// one.
     fn serves(&self, plan: BlurPlan, region: URect, surface: UVec2) -> bool {
         self.plan == plan && self.surface == surface && self.region.union(region) == self.region
     }
@@ -80,14 +78,11 @@ pub(crate) struct BackdropTicket {
 /// Where a backdrop's result comes from this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TicketResult {
-    /// The result it holds serves it.
     Held,
-    /// A new result, from a capture or the clear.
     New,
 }
 
 impl BackdropTicket {
-    /// Whether the backdrop takes a new result this frame.
     pub(crate) const fn is_new(self) -> bool {
         matches!(self.result, TicketResult::New)
     }
@@ -96,14 +91,12 @@ impl BackdropTicket {
 /// What a frame's damage left of its backdrops' captures.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum BackdropDamage<'a> {
-    /// A whole frame: every backdrop captures.
     Whole,
     /// A partial frame: the backdrops `dirty` holds are stale.
     Stale(&'a DirtyBackdrops),
 }
 
 impl<'a> BackdropDamage<'a> {
-    /// The backdrops a frame painted by `plan` left stale, `dirty` where it is partial.
     pub(crate) const fn of(plan: RenderPlan, dirty: &'a DirtyBackdrops) -> Self {
         match plan.damage {
             Damage::Full => Self::Whole,
@@ -111,7 +104,6 @@ impl<'a> BackdropDamage<'a> {
         }
     }
 
-    /// Whether a backdrop keyed `key` may keep what it holds.
     fn keeps(self, key: BackdropKey) -> bool {
         match self {
             Self::Whole => false,
@@ -123,7 +115,6 @@ impl<'a> BackdropDamage<'a> {
 /// Whether a frame's captures fit a partial repaint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Settled {
-    /// Every capturing backdrop's footprint joins the repaint scissors.
     Fits,
     /// More backdrops capture than a partial repaint holds scissors for: the frame paints whole,
     /// and these tickets do not serve it.
@@ -131,8 +122,7 @@ pub(crate) enum Settled {
 }
 
 /// One window's backdrop ledger: the captures its backdrops hold, and this frame's
-/// [`BackdropTicket`]s. The backend keeps the results and follows each row's
-/// [`source`](crate::renderer::render_buffer::backdrop_row::BackdropRow::source).
+/// [`BackdropTicket`]s.
 #[derive(Debug, Default)]
 pub(crate) struct BackdropCaptures {
     held: FxHashMap<BackdropKey, Held>,
@@ -145,7 +135,7 @@ impl BackdropCaptures {
     /// The most backdrops a partial frame captures; past it the frame paints whole.
     pub(crate) const PARTIAL_CAP: usize = DirtyBackdrops::CAP;
 
-    /// Write a ticket for each of `backdrops`, a frame's in paint order on `display`. Every
+    /// Writes a ticket for each of `backdrops`, a frame's in paint order on `display`. Every
     /// backdrop captures on a whole frame, else each one `damage` left stale or whose held capture
     /// does not serve. When more capture than a partial repaint holds, [`Settled::Overflow`] says
     /// the frame paints whole, and the caller decides again for it. Holds nothing new:
@@ -196,18 +186,15 @@ impl BackdropCaptures {
         self.held.remove(&key);
     }
 
-    /// The tickets [`Self::decide`] wrote last.
     pub(crate) fn tickets(&self) -> &[Option<BackdropTicket>] {
         &self.tickets
     }
 
-    /// Whether a backdrop of the last tickets may capture: the frame built from them captures at
-    /// most these.
+    /// Whether a backdrop of the last tickets may capture.
     pub(crate) fn may_capture(&self) -> bool {
         self.capturing().next().is_some()
     }
 
-    /// The physical footprint of each backdrop the last tickets may capture.
     pub(crate) fn capture_footprints(&self) -> impl Iterator<Item = URect> + '_ {
         self.capturing().map(|ticket| ticket.capture.footprint)
     }
@@ -219,10 +206,9 @@ impl BackdropCaptures {
             .filter(|ticket| ticket.is_new())
     }
 
-    /// Record what the frame `buffer` holds, built from the last tickets, took: each backdrop that
-    /// took a new result holds it, each capturing backdrop that took none holds nothing, and a
-    /// backdrop the frame no longer has, which its [`live_backdrops`](RenderBuffer::live_backdrops)
-    /// leave out, drops its own.
+    /// Records what the frame `buffer` holds, built from the last tickets, took: each backdrop
+    /// that took a new result holds it, each capturing backdrop that took none holds nothing, and
+    /// a backdrop the frame no longer has drops its own.
     pub(crate) fn settle(&mut self, buffer: &RenderBuffer) {
         let live = &buffer.live_backdrops;
         self.held.retain(|&key, _| live.contains(key));

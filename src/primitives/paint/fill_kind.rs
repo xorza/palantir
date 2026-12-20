@@ -1,6 +1,6 @@
-//! Packed fill-brush marker: the `u32` a `Brush` lowers into for the shader. It
-//! lives at the primitives layer so the shape store, record store and renderer all
-//! depend *down* on one definition.
+//! Packed fill-brush marker: the `u32` a `Brush` lowers into for the shader. It lives at the
+//! primitives layer so the shape store, record store and renderer all depend *down* on one
+//! definition.
 
 use crate::primitives::paint::brush::gradient::Spread;
 use bytemuck::{Pod, Zeroable};
@@ -24,8 +24,8 @@ impl FillKind {
     pub(crate) const SPREAD_SHIFT: u32 = 8;
     pub(crate) const SPREAD_MASK: u32 = 0xFF;
 
-    /// The family tags, each substituted into the shader as a `PALANTIR_FILL_*`; the
-    /// only place any is written.
+    /// The family tags, each substituted into the shader as a `PALANTIR_FILL_*`; the only place
+    /// any is written.
     pub(crate) const TAG_SOLID: u32 = 0;
     pub(crate) const TAG_LINEAR: u32 = 1;
     pub(crate) const TAG_RADIAL: u32 = 2;
@@ -37,35 +37,31 @@ impl FillKind {
         self.0 & Self::TAG_MASK
     }
 
-    /// Solid-fill marker; `QuadInstance.fill` carries the color.
     pub(crate) const SOLID: Self = Self(Self::TAG_SOLID);
 
-    /// Linear-gradient marker with the spread in bits 8..16; the atlas row and axis
-    /// ride in `QuadInstance.fill_lut_row` / `fill_axis`.
+    /// Linear-gradient marker with the spread in bits 8..16; the atlas row and axis ride in
+    /// `QuadInstance.fill_lut_row` / `fill_axis`.
     pub(crate) const fn linear(spread: Spread) -> Self {
         Self::gradient(Self::TAG_LINEAR, spread)
     }
 
-    /// Radial-gradient marker: `fill_axis` is `(cx, cy, rx, ry)` in object-space
-    /// 0..1.
+    /// Radial-gradient marker: `fill_axis` is `(cx, cy, rx, ry)` in object-space 0..1.
     pub(crate) const fn radial(spread: Spread) -> Self {
         Self::gradient(Self::TAG_RADIAL, spread)
     }
 
-    /// Conic-gradient marker: `fill_axis` is `(cx, cy, start_angle, _)`.
     pub(crate) const fn conic(spread: Spread) -> Self {
         Self::gradient(Self::TAG_CONIC, spread)
     }
 
-    /// A gradient tag with its spread packed in; the one place the halves are
-    /// combined.
+    /// A gradient tag with its spread packed in; the one place the halves are combined.
     #[inline]
     const fn gradient(tag: u32, spread: Spread) -> Self {
         Self(tag | ((spread as u32) << Self::SPREAD_SHIFT))
     }
 
-    /// Curve-ramp marker, read by the curve pipeline only; the atlas row rides in
-    /// `fill_lut_row`, so there is no axis or spread.
+    /// Curve-ramp marker, read by the curve pipeline only; the atlas row rides in `fill_lut_row`,
+    /// so there is no axis or spread.
     pub(crate) const RAMP: Self = Self(Self::TAG_RAMP);
 }
 

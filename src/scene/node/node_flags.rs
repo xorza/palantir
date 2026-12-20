@@ -47,7 +47,6 @@ impl NodeFlags {
         | Self::ARROW_MASK
         | Self::BLOCKS_BELOW;
 
-    /// The whole bitset, for folding into a hash.
     #[inline]
     pub(crate) const fn bits(self) -> u32 {
         self.bits
@@ -83,13 +82,13 @@ impl NodeFlags {
         self.bits & Self::NOT_TAB_STOP == 0
     }
 
-    /// The key classes this node's input scope takes; [`KeyFilter::NONE`] doubles as "not a scope", saving a presence flag.
+    /// The key classes this node's input scope takes; [`KeyFilter::NONE`] doubles as "not a
+    /// scope", saving a presence flag.
     #[inline]
     pub(crate) const fn key_filter(self) -> KeyFilter {
         KeyFilter::from_bits_truncate(((self.bits & Self::SCOPE_MASK) >> Self::SCOPE_SHIFT) as u16)
     }
 
-    /// Whether the node's key scope cuts the planes below it off, as an overlay's claim does.
     #[inline]
     pub(crate) const fn blocks_below(self) -> bool {
         self.bits & Self::BLOCKS_BELOW != 0
@@ -144,7 +143,6 @@ impl NodeFlags {
         self.bits = (self.bits & !Self::NOT_TAB_STOP) | (if v { 0 } else { Self::NOT_TAB_STOP });
     }
 
-    /// Take `from`'s [`Self::ADOPTED`] flags, for a node recording in `from`'s slot.
     #[inline]
     pub(crate) const fn adopt(&mut self, from: Self) {
         self.bits = (self.bits & !Self::ADOPTED) | (from.bits & Self::ADOPTED);

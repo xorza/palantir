@@ -41,8 +41,7 @@ impl RasterQuad {
     }
 
     /// The instance drawing the raster of `content` that `placement` puts, at `pos`, a texel a
-    /// pixel, uncut: a glyph's, filed or replayed from its run's template where its raster sits
-    /// now.
+    /// pixel, uncut.
     pub(crate) fn placed(
         pos: IVec2,
         placement: Placement,
@@ -65,8 +64,7 @@ impl RasterQuad {
     }
 
     /// This quad's part inside the physical px from `min` to `max`, its atlas origin moved by the
-    /// texels cut off; `None` where none of it lies inside. A quad drawn at its raster's own size,
-    /// a texel a pixel, as a glyph is, so the cut is exact.
+    /// texels cut off; `None` where none of it lies inside. Exact, as the quad is a texel a pixel.
     pub(crate) fn clipped(self, min: IVec2, max: IVec2) -> Option<Self> {
         debug_assert_eq!(
             self.size,

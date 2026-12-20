@@ -1,8 +1,14 @@
-//! Spatial index over paint-rect AABBs for the composer's paint-order overlap checks: the text batches' rects and each higher-kind tier's. A flat `Vec<URect>` scan costs every query the whole set, which dominates compose time in text-dense UIs.
+//! Spatial index over paint-rect AABBs for the composer's paint-order overlap checks: the text
+//! batches' rects and each higher-kind tier's. A flat `Vec<URect>` scan costs every query the
+//! whole set, which dominates compose time in text-dense UIs.
 //!
-//! Real workloads keep dozens to ~200 rects live; most queries die at the union pre-reject and a survivor walks a few tiles.
+//! Real workloads keep dozens to ~200 rects live; most queries die at the union pre-reject and a
+//! survivor walks a few tiles.
 //!
-//! A union pre-reject plus linear scan still scans too much on surviving queries; a conservative coverage bitmap needs small cells to avoid false-positive flushes and then loses; sorted sweeps, interval trees and BVHs need an O(n log n) rebuild per frame. Exactness is what the grid pays for.
+//! Refused: a union pre-reject plus linear scan, which still scans too much on surviving queries;
+//! a conservative coverage bitmap, which needs small cells to avoid false-positive flushes and
+//! then loses; sorted sweeps, interval trees and BVHs, which need an O(n log n) rebuild per frame.
+//! Exactness is what the grid pays for.
 
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
@@ -40,15 +46,13 @@ pub(super) struct RectGrid {
 }
 
 impl RectGrid {
-    /// Drop every rect, and give the tiles the `viewport` they take on their first index; called
-    /// before new scene output.
+    /// Drops every rect, and gives the tiles the `viewport` they take on their first index.
     pub(super) fn start_frame(&mut self, viewport: UVec2) {
         self.clear();
         self.unshaped = Some(viewport);
         self.intersect_tests.reset();
     }
 
-    /// Drop every rect, walking only the tiles indexed this frame.
     pub(super) fn clear(&mut self) {
         self.rects.clear();
         self.union = URect::ZERO;
@@ -58,7 +62,6 @@ impl RectGrid {
         }
     }
 
-    /// Add `r`; a rect that paints nothing overlaps nothing, so it is not kept.
     pub(super) fn push(&mut self, r: URect) {
         if r.is_paint_empty() {
             return;
@@ -67,7 +70,6 @@ impl RectGrid {
         self.union = self.union.union(r);
     }
 
-    /// The union of every rect; zero-sized while the set is empty.
     pub(super) const fn union(&self) -> URect {
         self.union
     }
@@ -91,7 +93,6 @@ impl RectGrid {
         })
     }
 
-    /// List every rect pushed since the last index in the tiles, shaping them first in a frame.
     fn index_pending(&mut self) {
         if let Some(viewport) = self.unshaped.take() {
             self.tiles.start_frame(viewport);
@@ -122,12 +123,10 @@ pub(crate) mod internals {
             tiles.scratch_bytes() + scratch_report::vec_bytes(rects)
         }
 
-        /// The bytes the tiles hold: zero for a set never indexed.
         pub(crate) fn tile_bytes(&self) -> usize {
             self.tiles.scratch_bytes()
         }
 
-        /// The rect tests the indexed queries ran this frame.
         pub(crate) fn intersect_tests(&self) -> u32 {
             self.intersect_tests.count()
         }
@@ -142,7 +141,6 @@ pub(crate) mod internals {
             self.tiles.tile_load(tile)
         }
 
-        /// The tile storage, once the tiles are shaped.
         pub(crate) fn tile_capacity(&mut self) -> usize {
             self.index_pending();
             self.tiles.tile_capacity()

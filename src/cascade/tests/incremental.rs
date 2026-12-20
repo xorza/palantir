@@ -283,10 +283,10 @@ fn incremental_scroll_matches_full() {
     assert_cascades_match_full(h.ui(), "scroll");
 }
 
-/// A widget that adds a shape without moving goes straight to a repack of its
-/// plane's paint arena: the incremental walk only discovers a changed row
-/// count mid-tree, after duplicating work, and the structural tables hold, so
-/// nothing is rebuilt. Only the counters tell the paths apart.
+/// A widget that adds a shape without moving goes straight to a repack of its plane's paint
+/// arena: the incremental walk only discovers a changed row count mid-tree, after duplicating
+/// work, and the structural tables hold, so nothing is rebuilt. Only the counters tell the paths
+/// apart.
 #[test]
 fn adding_a_shape_skips_the_doomed_incremental_walk() {
     fn build(ui: &mut Ui, extra_shape: bool) {
@@ -336,9 +336,9 @@ fn adding_a_shape_skips_the_doomed_incremental_walk() {
     assert_eq!(rows, 2, "the rebuilt cascade must carry both shape rows");
 }
 
-/// Every cascade input moves the key and takes the path its kind calls for. An
-/// equal key keeps last frame's `Cascade`; a key equal in structure refreshes in
-/// place. Both fail silently. The control case keeps this from passing vacuously.
+/// Every cascade input moves the key and takes the path its kind calls for. An equal key keeps
+/// last frame's `Cascade`; a key equal in structure refreshes in place. Both fail silently. The
+/// control case keeps this from passing vacuously.
 #[test]
 fn every_cascade_input_moves_the_key_and_takes_its_path() {
     #[derive(Clone, Copy, Debug)]

@@ -130,10 +130,9 @@ fn off_surface_first_seen_node_skips_prev_insert() {
 
 // Damage rects are in screen space.
 
-/// A node skipped by the first-seen off-surface filter that scrolls into view
-/// is covered by the curr-extent push and snapshotted in the same pass. A still
-/// frame then Skips, a move clears its old position, a content change lands its
-/// rect, and removal clears its pixels. The last two regress without the insert.
+/// A node skipped by the first-seen off-surface filter that scrolls into view is covered by the
+/// curr-extent push and snapshotted in the same pass. A still frame then Skips, a move clears its
+/// old position, a content change lands its rect, and removal clears its pixels.
 #[test]
 fn offscreen_node_scrolling_into_view_is_covered_and_stays_sound() {
     let mut h = Harness::mono(DISPLAY.physical);

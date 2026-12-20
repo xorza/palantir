@@ -27,26 +27,23 @@ use crate::widgets::text::Text;
 use crate::widgets::toggle_row::{Settled, ToggleFace};
 use std::rc::Rc;
 
-/// The row a segment's resting ink animates in, so a hover moves its ink as it moves its fill.
 const REST_INK: AnimationSlot = AnimationSlot::new("rest_ink");
 
 /// One option of a segmented group: its cell of the track's grid, an equal share along its axis,
 /// and a focusable click target over its glyph and label, centered. It wears
-/// [`SegmentedTheme::segment`] over the pill, `selected` while checked, and its label's ink is its
-/// resting ink blended toward its checked ink by the share of it the pill covers,
+/// [`SegmentedTheme::segment`] over the pill, `selected` while checked, and its label's ink is
+/// its resting ink blended toward its checked ink by the share the pill covers,
 /// `1 − |pill − index|` clamped to `[0, 1]`.
 #[derive(Debug)]
 pub(super) struct SegmentOption<'o> {
     pub(super) widget: Widget,
-    /// The text after the glyph; empty records no text child.
     pub(super) label: TextInput<'o>,
     slot: &'o SegmentedTheme,
     place: SegmentPlace,
 }
 
-/// Where a segment sits on its track: the track's axis, which its grid's cells are counted on,
-/// the segment's index along it, and where the pill is, in segments from the first, `None` while
-/// it draws none.
+/// Where a segment sits on its track: the track's axis, the segment's index along it, and where
+/// the pill is, in segments from the first, `None` while it draws none.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct SegmentPlace {
     pub(super) axis: Axis,
@@ -55,7 +52,6 @@ pub(super) struct SegmentPlace {
 }
 
 impl<'o> SegmentOption<'o> {
-    /// An option at `place` on a track in `slot`.
     #[track_caller]
     pub(super) fn new(slot: &'o SegmentedTheme, place: SegmentPlace) -> Self {
         let mut widget = Widget::hstack().sense(Sense::CLICK).focusable(true);
@@ -70,7 +66,6 @@ impl<'o> SegmentOption<'o> {
         }
     }
 
-    /// Records the option with `glyph` before its label, settling `pick` on a click or Space.
     pub(super) fn show<T: PartialEq>(
         self,
         ui: &mut Ui,
@@ -124,8 +119,8 @@ impl<'o> SegmentOption<'o> {
 }
 
 /// The share of segment `idx` the pill covers, the pill at `pill_at` segments from the first:
-/// `1 − |pill_at − idx|`, clamped to `[0, 1]`, as the pill and the segment are one share wide.
-/// With no pill, the checked segment is whole and the rest bare.
+/// `1 − |pill_at − idx|` clamped to `[0, 1]`. With no pill, the checked segment is whole and the
+/// rest bare.
 pub(super) fn coverage(pill_at: Option<f32>, idx: u32, checked: bool) -> f32 {
     match pill_at {
         Some(at) => (1.0 - (at - idx as f32).abs()).clamp(0.0, 1.0),

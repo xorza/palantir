@@ -6,16 +6,15 @@ use crate::primitives::paint::brush::Brush;
 use crate::primitives::paint::color::RgbaF32;
 
 /// What a backdrop effect paints in its place while transparency is reduced
-/// ([`Ui::reductions`](crate::Reductions::transparency)), a property of any
-/// backdrop effect: a [`Material`](crate::Material)'s box draws as a plain one, this its fill, its
-/// border and shadow as they are, with no capture, blur or effect, and a backdrop
-/// [`EffectPaint`](crate::EffectPaint) paints it over its shape alike.
+/// ([`Ui::reductions`](crate::Reductions::transparency)): a [`Material`](crate::Material)'s box
+/// draws as a plain one, this its fill, with its border and shadow as they are and no capture,
+/// blur or effect; a backdrop [`EffectPaint`](crate::EffectPaint) paints it over its shape alike.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum BackdropFallback {
     /// The theme's surface, [`Theme::material_fallback`](crate::Theme::material_fallback): its
     /// float surface, translucent at the least alpha that keeps its text readable over any page.
-    /// Resolved where the box records, so it follows the theme and its scheme.
+    /// Resolved where the box records.
     #[default]
     ThemeSurface,
     /// A brush of the author's: a scrim's own dim, a float's own panel, or a gradient look.
@@ -23,13 +22,12 @@ pub enum BackdropFallback {
 }
 
 impl BackdropFallback {
-    /// Whether this is [`Self::ThemeSurface`], the default a file leaves out. Takes `&self`
-    /// because serde names it in a `skip_serializing_if`.
+    /// Whether this is [`Self::ThemeSurface`], the default a file leaves out; `&self` because
+    /// serde names it in a `skip_serializing_if`.
     pub(crate) const fn is_theme_surface(&self) -> bool {
         matches!(self, Self::ThemeSurface)
     }
 
-    /// The brush it paints, the theme's surface being `theme`.
     pub(crate) fn brush(&self, theme: RgbaF32) -> Brush {
         match self {
             Self::ThemeSurface => Brush::Solid(theme),
@@ -37,7 +35,6 @@ impl BackdropFallback {
         }
     }
 
-    /// Whether it paints nothing, the theme's surface being `theme`.
     pub(crate) const fn is_noop(&self, theme: RgbaF32) -> bool {
         match self {
             Self::ThemeSurface => theme.is_noop(),
@@ -53,7 +50,6 @@ impl BackdropFallback {
         }
     }
 
-    /// Panics unless its brush holds its kinds.
     #[track_caller]
     pub(crate) const fn validate(&self) {
         if let Self::Brush(brush) = self {

@@ -4,7 +4,8 @@ use crate::primitives::paint::color::RgbaF32;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 
-/// Visuals for [`crate::ProgressBar`]: a rounded `track` with an accent `fill` spanning the value; the pill radius is `thickness / 2`.
+/// Visuals for [`crate::ProgressBar`]: a rounded `track` with an accent `fill` spanning the value;
+/// the pill radius is `thickness / 2`.
 #[derive(
     Clone,
     Debug,

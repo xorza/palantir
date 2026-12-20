@@ -1,9 +1,12 @@
-//! Text-backend microbench: `prepare`, `flush` and `render_batch` driven directly against `TextBackend`, bypassing `WindowFrames`.
+//! Text-backend microbench: `prepare`, `flush` and `render_batch` driven directly against
+//! `TextBackend`, bypassing `WindowFrames`.
 //!
 //! - `steady_warm`: fixed scale, atlas primed; every glyph is an `atlas.touch` hit.
 //! - `zoom_smooth`: five resident scale rungs, stepped in turn; every run hits the encoded cache.
-//! - `cache_churn`: [`CHURN_SCALE_CYCLE`] rungs in permuted order, past the retention window, so each revisit misses.
-//! - `mixed_stable_churn`: half the runs stay at one hot scale while the rest cycle the cold rungs, to see whether atlas pressure rebuilds unrelated stable runs.
+//! - `cache_churn`: [`CHURN_SCALE_CYCLE`] rungs in permuted order, past the retention window, so
+//!   each revisit misses.
+//! - `mixed_stable_churn`: half the runs stay at one hot scale while the rest cycle the cold
+//!   rungs, to see whether atlas pressure rebuilds unrelated stable runs.
 //! - `stable_keys`: one row per run, every run a hit.
 //!
 //! Each runs as a whole `frame`, and some as `prepare` alone, for the CPU cost a GPU submit would
@@ -56,13 +59,17 @@ const PHYSICAL: UVec2 = UVec2::new(1280, 800);
 const BASE_SCALE: f32 = 2.0;
 const WARM_SCALE_CYCLE: u32 = 5;
 
-/// Rungs the churn arms cycle through, enough to put the mask list past its soft budget, where the pool evicts to recycle rectangles; eviction begins at rung 142, and a measured frame evicts about 26 glyphs. The only arm coverage of that regime, which `Fixture::assert_evicting` checks.
+/// Rungs the churn arms cycle through, enough to put the mask list past its soft budget, where the
+/// pool evicts to recycle rectangles; eviction begins at rung 142, and a measured frame evicts
+/// about 26 glyphs. The only arm coverage of that regime, which `Fixture::assert_evicting` checks.
 const CHURN_SCALE_CYCLE: u32 = 512;
 const CHURN_IDX_STRIDE: u32 = 37;
 
 const ROWS: u32 = 32;
 
-/// Distinct-text run count for the large-stable-key-set workload: the steady scene's runs collapse onto few cache rows (`EncodedKey` folds in only text key, quantized scale and subpixel bins), and maintenance scales with rows.
+/// Distinct-text run count for the large-stable-key-set workload: the steady scene's runs collapse
+/// onto few cache rows (`EncodedKey` folds in only text key, quantized scale and subpixel bins),
+/// and maintenance scales with rows.
 const DISTINCT_RUNS: usize = 512;
 
 /// Gray of a run's color: a label is brighter than a value.
@@ -102,7 +109,8 @@ impl BenchRun<'_> {
         } = self;
         let interned = store.text.intern(text);
         let recorded = store.text.record(interned);
-        // Warm through the run so the stamped key is the one the shaped buffer landed under (no width, non-binding policy: the unbounded root).
+        // Warm through the run so the stamped key is the one the shaped buffer landed under (no
+        // width, non-binding policy: the unbounded root).
         let run = TextRun {
             text,
             font: GlyphFont {
@@ -154,7 +162,8 @@ fn node_rows(store: &mut RecordStore, shaper: &TextShaper) -> Vec<TextDrawRow> {
     runs
 }
 
-/// [`DISTINCT_RUNS`] runs with distinct texts, each in its own encoded-cache row, at integral origins with y inside the viewport (a y-culled run isn't cached).
+/// [`DISTINCT_RUNS`] runs with distinct texts, each in its own encoded-cache row, at integral
+/// origins with y inside the viewport (a y-culled run isn't cached).
 fn distinct_runs(store: &mut RecordStore, shaper: &TextShaper) -> Vec<TextDrawRow> {
     (0..DISTINCT_RUNS)
         .map(|i| {
@@ -478,12 +487,19 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
     group.finish();
 }
 
-/// The encoded cache's per-frame maintenance in two steady states, CPU-only (the `text_atlas` arms can't resolve it under drift).
+/// The encoded cache's per-frame maintenance in two steady states, CPU-only (the `text_atlas` arms
+/// can't resolve it under drift).
 ///
-/// - **`steady`**: nothing expires, so every fired ticket re-files; this drain path runs every frame by design (a cadence gate would trade uniform cost for a spike), so it must stay small. 12 glyphs per row matches the 512-row scene (~11.8).
-/// - **`churn`**: a zoom or width drag re-keys every run; the only arm running `settle`'s allocate-and-copy.
+/// - **`steady`**: nothing expires, so every fired ticket re-files; this drain path runs every
+///   frame by design (a cadence gate would trade uniform cost for a spike), so it must stay small.
+///   12 glyphs per row matches the 512-row scene (~11.8).
+/// - **`churn`**: a zoom or width drag re-keys every run; the only arm running `settle`'s
+///   allocate-and-copy.
 ///
-/// **Neither guards uniformity:** the replaced compaction was amortized free (one frame in 122 paying 122x), so the defect lived in the tail. `a_saturated_gesture_reaches_a_steady_state_where_no_frame_allocates` guards the shape; these guard the constant.
+/// **Neither guards uniformity:** the replaced compaction was amortized free (one frame in 122
+/// paying 122x), so the defect lived in the tail.
+/// `a_saturated_gesture_reaches_a_steady_state_where_no_frame_allocates` guards the shape; these
+/// guard the constant.
 ///
 /// `atomic/encoded_cache/cpu/steady/<rows>` and `atomic/encoded_cache/cpu/churn/<runs>x<glyphs>`.
 fn bench_encoded_cache(c: &mut Criterion) {
@@ -497,9 +513,12 @@ fn bench_encoded_cache(c: &mut Criterion) {
         });
     }
 
-    // Two sizes: per-glyph cost is flat once fixed overhead stops dominating (413 Melem/s at 50x25 against 431 at 200x40); the large one is the 6.8 MB-arena shape where cache pressure could show.
+    // Two sizes: per-glyph cost is flat once fixed overhead stops dominating (413 Melem/s at 50x25
+    // against 431 at 200x40); the large one is the 6.8 MB-arena shape where cache pressure could
+    // show.
     //
-    // Warmed past the retention window (against `RENDERED_RUN_KEEP_FRAMES`, the documented ceiling), since the arena is still growing before saturation.
+    // Warmed past the retention window (against `RENDERED_RUN_KEEP_FRAMES`, the documented
+    // ceiling), since the arena is still growing before saturation.
     for (runs, glyphs) in [(8u32, 12u32), (200, 40)] {
         group.throughput(Throughput::Elements(u64::from(runs * glyphs)));
         group.bench_function(Backend::Cpu.case(&format!("churn/{runs}x{glyphs}")), |b| {

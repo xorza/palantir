@@ -15,14 +15,12 @@ pub(super) struct HeldKey {
 /// What the keyboard leaves behind between events, and this frame's edges.
 #[derive(Debug, Default)]
 pub(super) struct Keyboard {
-    /// This frame's presses, in arrival order.
     pub(super) presses: Vec<KeyPress>,
     /// The keys down now, as the logical and physical keys of each press: two physical keys can
     /// share one logical key, as both Enter keys do, so each holds its own entry. A second press
     /// of one pair is a lost release and holds nothing more, so a host that drops releases
     /// cannot grow the list past its keyboard. Persists across frames.
     pub(super) held: Vec<HeldKey>,
-    /// This frame's releases, a focus loss's included.
     pub(super) released: Vec<Key>,
     /// Persists across frames; updated only on `ModifiersChanged` and a focus loss.
     pub(super) modifiers: Modifiers,
@@ -36,7 +34,6 @@ impl Keyboard {
         }
     }
 
-    /// Release the press of `key`; `false` when none holds it.
     pub(super) fn release(&mut self, key: Key) -> bool {
         let Some(idx) = self.held.iter().position(|held| held.key == key) else {
             return false;
@@ -70,17 +67,14 @@ impl Keyboard {
         }
     }
 
-    /// Whether `key` is down now, whatever the modifiers.
     pub(super) fn is_held(&self, key: Key) -> bool {
         self.held.iter().any(|held| held.key.same_key(key))
     }
 
-    /// Whether `key` came up this frame.
     pub(super) fn was_released(&self, key: Key) -> bool {
         self.released.iter().any(|released| released.same_key(key))
     }
 
-    /// Forget this frame's edges.
     pub(super) fn end_frame(&mut self) {
         self.presses.clear();
         self.released.clear();

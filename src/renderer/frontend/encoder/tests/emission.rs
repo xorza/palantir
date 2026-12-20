@@ -68,8 +68,8 @@ fn gradient_resolution_runs_once_per_id_and_restarts_each_encode() {
     assert_eq!(pass.registrations(), registered + 1);
 }
 
-/// Baseline counts: an empty tree emits no draws, a filled Frame one rect quad; invisible Frames, degenerate
-/// Chrome and clip-only Surfaces emit none.
+/// Baseline counts: an empty tree emits no draws, a filled Frame one rect quad; invisible Frames,
+/// degenerate Chrome and clip-only Surfaces emit none.
 #[test]
 fn baseline_draw_rect_count_cases() {
     #[derive(Debug)]
@@ -278,10 +278,11 @@ fn shadows_lower_to_their_source_and_geometry_lanes() {
     assert_eq!(inset.shadow.geometry_f16.lanes(), [2.0, 4.0, 8.0, -2.0]);
 }
 
-/// Chrome paints shadows in CSS Backgrounds 3 §7.1 order: drop under the fill, inset over it. An inset
-/// shadow's source is the padding box on the padding edge's radii: fitted to the rect (§5.5), then each
-/// `max(r − w, 0)` (§5.2); the width is the layout fold's, so a transparent border still moves it in.
-/// A rect shape of the same chrome over the same rect paints the same two quads in the same order.
+/// Chrome paints shadows in CSS Backgrounds 3 §7.1 order: drop under the fill, inset over it. An
+/// inset shadow's source is the padding box on the padding edge's radii: fitted to the rect (§5.5),
+/// then each `max(r − w, 0)` (§5.2); the width is the layout fold's, so a transparent border still
+/// moves it in. A rect shape of the same chrome over the same rect paints the same two quads in
+/// the same order.
 #[test]
 fn chrome_shadow_paints_drop_under_and_inset_over_the_fill() {
     use crate::primitives::geometry::corners::Corners;
@@ -321,7 +322,8 @@ fn chrome_shadow_paints_drop_under_and_inset_over_the_fill() {
             label: "inset under radii that overlap",
             kind: ShadowKind::Inset,
             border: Border::new(red, 2.0),
-            // The left side's 100 + 100 fit its 60 px at f = 0.3 before the border comes off: 30 − 2 = 28, 20·0.3 − 2 = 4.
+            // The left side's 100 + 100 fit its 60 px at f = 0.3 before the border comes off:
+            // 30 − 2 = 28, 20·0.3 − 2 = 4.
             corners: Corners::new(100.0, 20.0, 20.0, 100.0),
             shadow_rect: Rect::new(2.0, 2.0, 96.0, 56.0),
             shadow_corners: Corners::new(28.0, 4.0, 4.0, 28.0),

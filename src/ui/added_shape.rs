@@ -9,9 +9,8 @@ use crate::ui::Ui;
 #[derive(Debug)]
 pub struct AddedShape<'u> {
     ui: &'u mut Ui,
-    /// Where the shape went.
     slot: AddedSlot,
-    /// Whether the paint reads an animation's time: an effect's does.
+    /// Whether the paint reads an animation's time, as an effect's does.
     reads_time: bool,
 }
 
@@ -24,11 +23,9 @@ impl<'u> AddedShape<'u> {
         }
     }
 
-    /// Animate the shape at paint time. The recorded shape is identical every frame, so the widget
-    /// never records it again. With motion reduced ([`Ui::reductions`]), a decorative
-    /// animation lands at once, as
-    /// [`MotionRole::Decorative`](crate::MotionRole::Decorative) says. An [`EffectPaint`](crate::EffectPaint) reads the animation's time. A shape
-    /// that paints nothing takes no animation.
+    /// Animate the shape at paint time; the recorded shape is identical every frame, so the widget
+    /// never records it again. With motion reduced ([`Ui::reductions`]), a decorative animation
+    /// lands at once ([`MotionRole::Decorative`](crate::MotionRole::Decorative)).
     ///
     /// # Panics
     ///

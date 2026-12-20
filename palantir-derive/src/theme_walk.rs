@@ -73,7 +73,7 @@ mod tests {
     use crate::theme_walk;
     use syn::parse_quote;
 
-    /// The walk visits every field, in field order, and refuses what is not a struct with named
+    /// The walk visits every field in field order and refuses what is not a struct with named
     /// fields.
     #[test]
     fn text_slots_walks_every_field_in_order() {

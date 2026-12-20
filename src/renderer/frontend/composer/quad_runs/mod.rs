@@ -9,22 +9,17 @@ type RunKey = (QuadKey, Option<URect>);
 
 /// Reorders a group's quads so each joins the last run of its key and scissor that lies within
 /// [`Self::LOOKBACK`] quads of the end, where no quad after that run overlaps it: a quad keeps its
-/// paint order against every quad it overlaps, and the group draws one run per key where it can.
-/// As WebRender joins a primitive to an earlier batch past ones it does not overlap
-/// (`batch_lookback_count`). The runs link their quads, so a quad joins one in constant time
-/// however large the group. The scratch is retained, so a frame allocates nothing past warmup.
+/// paint order against every quad it overlaps. As WebRender joins a primitive to an earlier batch
+/// past ones it does not overlap (`batch_lookback_count`). The runs link their quads, so a quad
+/// joins one in constant time however large the group. The scratch is retained.
 #[derive(Debug, Default)]
 pub(super) struct QuadRuns {
-    /// The runs in order, each a chain of the group's quads.
     runs: Vec<Run>,
-    /// Each quad's predecessor in its run, by source position, [`NONE`] for a run's first.
     prev: Vec<u32>,
-    /// Each quad's successor in its run, by source position, [`NONE`] for a run's last.
     next: Vec<u32>,
     keys: Vec<QuadKey>,
     scissors: Vec<Option<URect>>,
     moved: Vec<QuadInstance>,
-    /// What each quad of the group shades, by source position, read once a join.
     shaded: Vec<Rect>,
     /// The clips that cut a quad of the group, whose every quad draws under them, sorted.
     cutting: Vec<URect>,
@@ -33,7 +28,6 @@ pub(super) struct QuadRuns {
     cutting_opened: Vec<bool>,
 }
 
-/// One run of a group: what joins it, and its first and last quad by source position.
 #[derive(Clone, Copy, Debug)]
 struct Run {
     key: RunKey,
@@ -41,7 +35,6 @@ struct Run {
     last: u32,
 }
 
-/// The end of a run's chain.
 const NONE: u32 = u32::MAX;
 
 /// Whether `scissor` holds all a quad `shaded`, so it cuts none of it; no scissor holds all.
@@ -49,7 +42,6 @@ fn holds(scissor: Option<URect>, shaded: Rect) -> bool {
     scissor.is_none_or(|scissor| Rect::from(scissor).contains_rect(shaded))
 }
 
-/// How [`URect`]s sort in [`QuadRuns::cutting`].
 const fn order_key(rect: &URect) -> (u32, u32, u32, u32) {
     (rect.min.x, rect.min.y, rect.size.x, rect.size.y)
 }
@@ -64,12 +56,10 @@ impl QuadRuns {
     /// run of its key takes it where the run's scissor is that clip, or, for a quad under a clip
     /// that cuts no quad of the group, where the run's scissor holds what the quad shades; a quad
     /// no run takes opens one under its clip where that cuts a quad of the group, and under none
-    /// otherwise. So the quads inside a scroll whose edge cuts some join one run of each form, as
-    /// one scissor must draw them anyway, and a field's, which its clip cuts none of, join the
-    /// runs around it under no clip. A group of one key and scissor, the common one, is left as
-    /// it is after one read of each, and one of one key whose clips cut none of its quads takes
-    /// no scissor after one read of what each shades; a quad the last run takes appends without a
-    /// look back, so only a change scans.
+    /// otherwise. So the quads inside a scroll whose edge cuts some join one run of each form, and
+    /// a field's, which its clip cuts none of, join the runs around it under no clip. A group of
+    /// one key and scissor, the common one, is left as it is after one read of each; a quad the
+    /// last run takes appends without a look back, so only a change scans.
     pub(super) fn join(
         &mut self,
         keys: &mut [QuadKey],
@@ -179,7 +169,7 @@ impl QuadRuns {
     }
 
     /// The run a quad shading `shaded` joins, as `takes` says, looking back [`Self::LOOKBACK`]
-    /// quads from the end of the runs and no further, and not past one it overlaps.
+    /// quads from the end of the runs and not past one it overlaps.
     fn joining(&self, shaded: Rect, takes: impl Fn(&RunKey) -> bool) -> Option<usize> {
         let last = self.runs.len().checked_sub(1)?;
         if takes(&self.runs[last].key) {

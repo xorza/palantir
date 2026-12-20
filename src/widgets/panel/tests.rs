@@ -39,7 +39,8 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
                 .node(ui);
             cases.push(("paint-only", n, ClipMode::None, true));
 
-            // Chrome is dropped at install (`Tree::open_node` filters invisible paint); only the clip flag survives.
+            // Chrome is dropped at install (`Tree::open_node` filters invisible paint); only the
+            // clip flag survives.
             let n = Panel::zstack()
                 .id(WidgetId::from_hash("scissor"))
                 .size(50.0)
@@ -217,7 +218,9 @@ fn panel_with_fill_child_grows_to_panel_inner() {
     assert_eq!(child.size.h, 80.0);
 }
 
-/// Regression: a child in a `.disabled(true)` panel must see `state.disabled = true` while recording on its first frame. Cascade lags a frame, so without `Forest::ancestor_disabled` the animation cache snapped to the alive look and flashed it.
+/// Regression: a child in a `.disabled(true)` panel must see `state.disabled = true` while
+/// recording on its first frame. Cascade lags a frame, so without `Forest::ancestor_disabled` the
+/// animation cache snapped to the alive look and flashed it.
 #[test]
 fn child_inside_disabled_panel_sees_disabled_at_record_time() {
     use crate::primitives::identity::widget_id::WidgetId;
@@ -240,7 +243,8 @@ fn child_inside_disabled_panel_sees_disabled_at_record_time() {
     );
 }
 
-/// The enabled row is the control: the same click lands there, so the disabled row can't pass by missing.
+/// The enabled row is the control: the same click lands there, so the disabled row can't pass by
+/// missing.
 #[test]
 fn disabled_panel_suppresses_clicks_on_descendants() {
     use glam::Vec2;
@@ -361,7 +365,8 @@ fn zstack_layers_children_without_painting_chrome() {
     assert_eq!((fg.size.w, fg.size.h), (60.0, 30.0));
 }
 
-/// ZStack inner = 200×100, child = 40×20. `align` resolves per axis: Center → (100-40)/2 leading; End → inner - child; Start → 0.
+/// ZStack inner = 200×100, child = 40×20. `align` resolves per axis: Center → (100-40)/2 leading;
+/// End → inner - child; Start → 0.
 #[test]
 fn zstack_aligns_child_per_axis() {
     let cases: &[(&str, Align, (f32, f32))] = &[

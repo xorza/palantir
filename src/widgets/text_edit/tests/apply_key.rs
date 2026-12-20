@@ -127,7 +127,8 @@ fn external_buffer_replacement_repairs_offsets_before_edit_and_navigation() {
     }
 
     let cases = [
-        // Old buffer "a" left caret byte 1; the longer "é" keeps 1 in bounds but makes it an interior UTF-8 byte.
+        // Old buffer "a" left caret byte 1; the longer "é" keeps 1 in bounds but makes it an
+        // interior UTF-8 byte.
         ExternalReplacementCase {
             label: "backspace_after_longer_multibyte_replacement",
             replacement: "é",
@@ -156,7 +157,8 @@ fn external_buffer_replacement_repairs_offsets_before_edit_and_navigation() {
             expected_caret: 0,
             expected_selection: None,
         },
-        // "abc" and "éx" are both three bytes; both persisted anchors at byte 1 must repair before deletion.
+        // "abc" and "éx" are both three bytes; both persisted anchors at byte 1 must repair
+        // before deletion.
         ExternalReplacementCase {
             label: "selection_and_drag_anchor_after_same_length_replacement",
             replacement: "éx",
@@ -289,7 +291,8 @@ fn type_char(s: &mut String, state: &mut EditState, c: char, max: Option<usize>)
     );
 }
 
-/// The cap reaches the widget through `show`: typed keys stop at `max_chars` and a paste truncates to what fits ("ab" capped at 5 takes "cd" typed, then one char of "xyz").
+/// The cap reaches the widget through `show`: typed keys stop at `max_chars` and a paste
+/// truncates to what fits ("ab" capped at 5 takes "cd" typed, then one char of "xyz").
 #[test]
 fn max_chars_caps_typing_and_paste_through_show() {
     let id = WidgetId::from_hash("capped");
@@ -338,7 +341,7 @@ fn max_chars_caps_typed_input() {
     assert_eq!(state.caret, 3);
     assert_eq!(state.char_count, Some(3));
 
-    // At the cap, inserting in the middle is rejected outright, not stealing a slot by dropping another char.
+    // At the cap, inserting in the middle is rejected outright, not by dropping another char.
     state.caret = 0;
     type_char(&mut s, &mut state, 'X', Some(3));
     assert_eq!(s, "abc", "insertion at the cap is dropped, not shifted");
@@ -364,7 +367,8 @@ fn max_chars_caps_typed_input() {
     assert_eq!((state.caret, state.selection), (2, Some(0)));
 }
 
-/// The command modifier with Home / End or Up / Down jumps to the document ends in a multi-line editor, where plain Home / End mean the visual line's.
+/// The command modifier with Home / End or Up / Down jumps to the document ends in a multi-line
+/// editor, where plain Home / End mean the visual line's.
 #[test]
 fn the_command_modifier_reaches_the_document_ends() {
     let mut s = String::from("one\ntwo\nthree");

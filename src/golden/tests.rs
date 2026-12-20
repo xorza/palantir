@@ -1,5 +1,5 @@
-//! Pixel-diff coverage: what counts as differing, and what decides the
-//! verdict — and the golden directory's bookkeeping around it.
+//! Pixel-diff coverage: what counts as differing, what decides the verdict, and the golden
+//! directory's bookkeeping.
 
 use std::path::PathBuf;
 
@@ -14,14 +14,12 @@ use std::process;
 use std::sync::Barrier;
 use std::thread;
 
-/// A `w`×`h` image of one texel.
 fn solid(w: u32, h: u32, texel: SrgbaU8) -> Image {
     let mut image = Image::blank(UVec2::new(w, h));
     image.texels_mut().fill(texel);
     image
 }
 
-/// `image` with the texel at column `x`, row `y` set to `texel`.
 fn with_texel(mut image: Image, x: u32, y: u32, texel: SrgbaU8) -> Image {
     image.row_mut(y)[x as usize] = texel;
     image
@@ -37,7 +35,8 @@ fn identical_images_pass_exactly() {
     assert_eq!(Tolerance::default(), Tolerance::EXACT);
 }
 
-/// A pixel differs on any channel difference; the verdict bounds the differing count and the worst delta.
+/// A pixel differs on any channel difference; the verdict bounds the differing count and the worst
+/// delta.
 #[test]
 fn the_verdict_bounds_both_the_count_and_the_delta() {
     let e = solid(10, 10, SrgbaU8::rgb(100, 100, 100));
@@ -97,7 +96,9 @@ impl Drop for Scratch {
     }
 }
 
-/// An update run rewrites missing or failing goldens and leaves passing ones; a pass clears earlier failure output; without the flag a failure panics with artifacts and a missing golden is written then failed. `assert_same` behaves alike and writes no golden.
+/// An update run rewrites missing or failing goldens and leaves passing ones, and a pass clears
+/// earlier failure output; without the flag a failure panics with artifacts and a missing golden
+/// is written then failed. `assert_same` behaves alike and writes no golden.
 #[test]
 fn failures_leave_artifacts_updates_rewrite_and_passes_clear() {
     let dir = Scratch::new("update");
@@ -158,7 +159,8 @@ fn failures_leave_artifacts_updates_rewrite_and_passes_clear() {
     );
 }
 
-/// Adapter sidecar: first run records it, the same adapter compares normally, another adapter fails before any pixel diff, an update run adopts it.
+/// Adapter sidecar: the first run records it, the same adapter compares normally, another adapter
+/// fails before any pixel diff, and an update run adopts it.
 #[test]
 fn goldens_record_and_hold_their_adapter() {
     let dir = Scratch::new("adapter");

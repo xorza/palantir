@@ -29,7 +29,7 @@ impl CircularArc {
         }
     }
 
-    /// Where the arc ends: `start_angle + sweep`, the one place the sum is taken, so the bbox and the drawn arc agree.
+    /// `start_angle + sweep`, the one place the sum is taken, so the bbox and the drawn arc agree.
     #[inline]
     pub(crate) const fn end_angle(self) -> f32 {
         self.start_angle + self.sweep

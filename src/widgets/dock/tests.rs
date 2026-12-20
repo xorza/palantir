@@ -51,7 +51,6 @@ fn viewer(n: u32) -> Tab {
     Tab::Viewer(n)
 }
 
-/// The id every dock view in this suite records under.
 fn dock() -> WidgetId {
     WidgetId::from_hash("test.dock")
 }
@@ -65,7 +64,6 @@ fn seeded() -> DockState<Tab> {
     d
 }
 
-/// The root as a split, with its two children resolved.
 #[derive(Debug)]
 struct RootSplit<'a> {
     split: DockSplit,
@@ -229,7 +227,6 @@ fn split_move_and_collapse_roundtrip() {
     assert_eq!(second.tabs, [viewer(1)]);
     assert_eq!(d.focused(), second.id, "the new pane takes focus");
 
-    // Moving back into the primary strip collapses the split.
     d.apply(DockOperation::MoveTab {
         tab: viewer(1),
         to: DockDrop::Join {
@@ -290,7 +287,6 @@ fn degenerate_and_forbidden_moves_change_nothing() {
     split_off(&mut d, viewer(1), lone, SplitSide::Bottom);
     assert_eq!(d, before, "a lone-tab self-split is a no-op");
 
-    // A vanished target group is a no-op.
     let gone = d.absent_group();
     d.apply(DockOperation::MoveTab {
         tab: Tab::Prefs,
@@ -433,7 +429,6 @@ fn a_same_group_reorder_uses_pre_move_indices() {
         reordered(viewer(2), 1),
         [Tab::Main, viewer(2), Tab::Prefs, viewer(1)]
     );
-    // Past the end clamps to an append.
     assert_eq!(
         reordered(Tab::Prefs, 99),
         [Tab::Main, viewer(1), viewer(2), Tab::Prefs]
@@ -664,7 +659,6 @@ fn nested_splits_stay_canonical() {
         "pane order is left to right, top to bottom"
     );
 
-    // Collapse the inner split; the outer survives.
     d.apply(DockOperation::MoveTab {
         tab: viewer(2),
         to: DockDrop::Join {
@@ -846,7 +840,6 @@ fn loading_rejects_each_corruption() {
     }
 }
 
-/// Save `layout` and read it back, expecting the load to fail.
 fn load_err(layout: &DockLayout<Tab>) -> String {
     let text = ser::to_string(layout).expect("a corrupt tree still serializes");
     let layout: DockLayout<Tab> = ron::from_str(&text).expect("a corrupt tree still parses");
@@ -949,7 +942,6 @@ fn a_drop_classifies_into_strip_slots_join_and_wedges() {
     assert_eq!(none.drop(), DockDrop::Join { group, idx: 2 });
 }
 
-/// The minimal viewer: every tab is a label and an empty body.
 #[derive(Debug, Default)]
 struct Labels;
 

@@ -1,9 +1,7 @@
-//! The GPU half both raster tenants own, in one type. An icon quad and a glyph quad
-//! are the same at the GPU level (a tinted, atlas-sourced rectangle at the raster's
-//! pixel size), differing only in what fills the instance buffer. Each tenant gets
-//! its own instance and its own keys, over the one atlas pool both share, and both
-//! draw through the one atlas group (`src/gpu/AGENTS.md`, Atlases): an
-//! eviction takes only what no frame drew this frame or the last, of either.
+//! The GPU half both raster tenants own, in one type. An icon quad and a glyph quad are the same at
+//! the GPU level (a tinted, atlas-sourced rectangle at the raster's pixel size), differing only in
+//! what fills the instance buffer. Each tenant has its own instance and keys over the one atlas
+//! pool, and both draw through the one atlas group (`src/gpu/AGENTS.md`, Atlases).
 
 use crate::common::span::Span;
 use crate::gpu::atlas::AtlasPool;
@@ -33,8 +31,7 @@ use std::hash::Hash;
 use std::ops::Range;
 
 /// The tenants that raster into the pool, each with the names and the first capacity its pass
-/// takes; the pipeline and shader belong to the
-/// [`RasterPipeline`](crate::gpu::pipeline::raster_pipeline::RasterPipeline).
+/// takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum RasterTenant {
     Glyphs,
@@ -74,8 +71,8 @@ impl RasterTenant {
     }
 }
 
-/// What [`RasterPass::file`] made of a rasterized image: an entry, or the one failure a later
-/// frame clears.
+/// What [`RasterPass::file`] made of a rasterized image: an entry, or the failure a later frame
+/// clears.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Filed {
     Found(Found),
@@ -155,10 +152,9 @@ impl RasterUploads {
     }
 }
 
-/// The life of one atlas-starvation episode. Starvation is not corruption (the
-/// image re-encodes next frame) but it is silent slowness with a visible hole, so
-/// it is edge-triggered: it recurs per raster per frame. Three named states rather
-/// than two bools, which admit a meaningless fourth combination.
+/// The life of one atlas-starvation episode. Starvation is silent slowness with a visible hole, so
+/// it is edge-triggered: it recurs per raster per frame. Three named states rather than two bools,
+/// which admit a meaningless fourth combination.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Starvation {
     #[default]
@@ -301,8 +297,7 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
         }
     }
 
-    /// Report the first starved raster of an episode, so a full atlas shows in a
-    /// log.
+    /// Report the first starved raster of an episode, so a full atlas shows in a log.
     #[cold]
     fn note_atlas_starved(&mut self, pool: &AtlasPool) {
         if !self.starvation.note() {
@@ -319,7 +314,6 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
         );
     }
 
-    /// Add `quad` to the batch open.
     pub(super) fn push(&mut self, quad: RasterQuad) {
         self.instances.push(quad);
     }
@@ -450,10 +444,9 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
         Span::new(start, end - start)
     }
 
-    /// Upload this frame's quads in one belt write, then drain the atlas's queued
-    /// uploads onto the renderer's encoder. Called once per frame after every batch
-    /// is prepared and before any pass draws, so pixels land in the same submit as
-    /// the draws reading them.
+    /// Upload this frame's quads in one belt write, then drain the atlas's queued uploads onto the
+    /// renderer's encoder. Once per frame, after every batch is prepared and before any pass
+    /// draws, so pixels land in the same submit as the draws reading them.
     pub(super) fn flush(&mut self, ctx: &mut GpuCtx<'_>, textures: &AtlasTextures) {
         self.vbuf.upload_instances(ctx, &self.instances);
         self.spun_vbuf.upload_instances(ctx, &self.spun);
@@ -465,8 +458,7 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
         !self.spun.is_empty()
     }
 
-    /// Draw batch `batch_idx`'s quads through `pipelines`, reading the pool's pages through the
-    /// atlas group in `pipelines`.
+    /// Draw batch `batch_idx`'s quads through `pipelines`.
     pub(super) fn render_batch<'a>(
         &'a self,
         rec: &mut PassRecorder<'a>,
@@ -536,9 +528,8 @@ mod tests {
     use glam::{I16Vec2, IVec2, U16Vec2, UVec2};
 
     /// An image files on a page of its content's list, its pixels queued for that list, or as
-    /// drawing nothing where no frame could place it, so its key is a hit: no image, one of no
-    /// pixels, one past what a slot carries, one past a page, which counts. A pool full of what
-    /// this frame drew files nothing, and queues nothing. On pages of 32², four at most.
+    /// drawing nothing where no frame could place it, so its key is a hit. A pool full of what this
+    /// frame drew files nothing, and queues nothing. On pages of 32², four at most.
     #[test]
     fn an_image_files_on_a_page_or_as_drawing_nothing() {
         let gpu = headless_test_gpu();
@@ -626,8 +617,7 @@ mod tests {
 
     /// The episode's life: reported once on the first starved raster, held open while starvation
     /// continues, closed by the first frame after the last starved one that starves nothing.
-    /// Closing as the starved frame ends would re-report a raster that starved again next frame,
-    /// the per-frame noise the edge trigger avoids.
+    /// Closing as the starved frame ends would re-report a raster that starved again next frame.
     #[test]
     fn a_starvation_episode_reports_once_and_closes_one_clean_frame_later() {
         let mut s = Starvation::default();

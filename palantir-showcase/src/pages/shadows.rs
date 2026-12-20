@@ -104,7 +104,6 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
         });
 }
 
-/// The card's shadow `s` alone, as one shape of a stack.
 fn card_shadow(ui: &mut Ui, s: Shadow) {
     ui.add_shape(Shape::rect().at(CARD).corners(card_corners()), s);
 }
@@ -113,7 +112,7 @@ fn card_fill(ui: &mut Ui) {
     ui.add_shape(Shape::rect().at(CARD).corners(card_corners()), CARD_INK);
 }
 
-/// Shadows painted more than once, so the shape and chrome routes use identical parameters.
+/// Painted more than once, so the shape and chrome routes use identical parameters.
 const fn soft_shadow() -> Shadow {
     Shadow::drop(
         RgbaF32::srgba(0.0, 0.0, 0.0, 0.20),
@@ -202,7 +201,8 @@ fn stacked(ui: &mut Ui) {
     card_fill(ui);
 }
 
-/// The card via `Chrome`: drop shadow emitted before the chrome rect, inset after. Placed on [`CARD`] exactly, so it lines up with its shape twin.
+/// The card via `Chrome`: drop shadow emitted before the chrome rect, inset after. Placed on
+/// [`CARD`] exactly, so it lines up with its shape twin.
 fn chrome_card(ui: &mut Ui, chrome: Chrome) {
     Panel::canvas().size(SizeSpec::FILL).show(ui, |ui| {
         Block::new()
@@ -217,7 +217,7 @@ fn chrome(shadow: Shadow) -> Chrome {
     Chrome::rounded(CARD_INK, card_corners()).with_shadow(shadow)
 }
 
-/// Semi-transparent fill: the drop shadow is clipped inside the casting box (as CSS does), so the halo shows around, not through.
+/// Semi-transparent fill: the drop shadow is clipped inside the casting box (as CSS does).
 fn chrome_translucent() -> Chrome {
     Chrome::rounded(CARD_INK.with_alpha(0.4), card_corners()).with_shadow(Shadow::drop(
         RgbaF32::srgba(0.0, 0.0, 0.0, 0.5),
@@ -226,7 +226,6 @@ fn chrome_translucent() -> Chrome {
     ))
 }
 
-/// The live shadow's knobs.
 #[derive(Debug)]
 struct LiveShadow {
     offset: f32,
@@ -246,7 +245,6 @@ impl Default for LiveShadow {
     }
 }
 
-/// One card's drop shadow, each of its parameters from a knob.
 fn live(ui: &mut Ui, k: Kit) {
     Section::new("Live shadow")
         .apis(&[api!(Shadow::drop), api!(Shadow::with_spread)])

@@ -7,7 +7,6 @@ use crate::renderer::row_table::tests::support::{
 use crate::renderer::row_table::*;
 use std::collections::HashSet;
 
-/// An idle table flushes once for the magenta init, one row, then stays clean.
 #[test]
 fn a_new_table_flushes_magenta_once() {
     let mut table = RowTable::default();
@@ -31,9 +30,8 @@ fn flush_runs_cover_exactly_the_dirty_rows() {
 }
 
 /// Rows dirtied around clean ones: a gap up to `MERGE_GAP_ROWS` rides along in one run, a wider
-/// one splits it. `rows_uploaded` counts what went up, gaps included. With no CPU mirror, the flush
-/// bakes every row of a run from its ramp, the clean one between included: the run's rows are the
-/// three ramps' bakes, as a mirror held them.
+/// one splits it. `rows_uploaded` counts what went up, gaps included. The flush bakes every row of
+/// a run from its ramp, the clean one between included.
 #[test]
 fn a_small_gap_rides_in_the_run_and_a_wide_one_splits_it() {
     let mut table = RowTable::default();

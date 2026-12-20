@@ -14,28 +14,23 @@ use skrifa::GlyphId;
 use skrifa::instance::Size;
 use std::ops::Range;
 
-/// The glyph [`GlyphRaster::render`] draws, as its cache key holds it.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct GlyphRequest {
     pub(super) glyph: GlyphId,
     pub(super) ppem: f32,
-    /// How far a plain outline grows; a color glyph's layers are artwork, not stems, and do not.
+    /// How far a plain outline grows; color layers are artwork, not stems, and do not.
     pub(super) darkening: StemDarkening,
-    /// A synthetic italic's lean, the tangent of its angle, after the dilation, as cosmic-text
-    /// leans it.
+    /// A synthetic italic's lean (tangent), applied after the dilation as cosmic-text does.
     pub(super) skew: Option<f32>,
-    /// The fractional pen offset the glyph was binned at.
     pub(super) offset: Vec2,
 }
 
-/// The scratch every glyph draws through, kept between glyphs so a glyph allocates nothing once
-/// its buffers have grown, and the pixels of the last glyph drawn.
+/// Scratch every glyph draws through, kept between glyphs, and the pixels of the last one drawn.
 #[derive(Debug, Default)]
 pub(super) struct GlyphRaster {
     outline: GlyphOutline,
     coverage: CoverageRaster,
     layers: Vec<ColorLayer>,
-    /// Each color layer's run of the coverage raster's edges.
     layer_lines: Vec<Range<usize>>,
     mask: Vec<u8>,
     bitmap: BitmapRaster,
@@ -43,8 +38,8 @@ pub(super) struct GlyphRaster {
 }
 
 impl GlyphRaster {
-    /// Draw `request` from `face`: its COLR v0 glyph, else its color bitmap, else its outline;
-    /// `None` where the face draws none of them. The pixels stay here until the next glyph.
+    /// Draws `request` from `face`: its COLR v0 glyph, else its color bitmap, else its outline;
+    /// `None` where the face draws none. The pixels stay here until the next glyph.
     pub(super) fn render(
         &mut self,
         face: &GlyphFace<'_>,
@@ -65,8 +60,8 @@ impl GlyphRaster {
         })
     }
 
-    /// The glyph's COLR v0 layers, each filled over one grid that holds them all and laid over
-    /// the last in its color, straight alpha over straight alpha.
+    /// The glyph's COLR v0 layers, each filled over one grid holding them all and laid over the
+    /// last in its color, straight alpha over straight alpha.
     fn color_outline(&mut self, face: &GlyphFace<'_>, request: GlyphRequest) -> Option<Placement> {
         if !face.color_layers_into(request.glyph, &mut self.layers) {
             return None;
@@ -99,7 +94,6 @@ impl GlyphRaster {
             .render(&bitmap, face.units_per_em(), request.ppem, &mut self.pixels)
     }
 
-    /// The glyph's outline, grown by its darkening and leaned by its skew, as a coverage mask.
     fn outline(&mut self, face: &GlyphFace<'_>, request: GlyphRequest) -> Option<Placement> {
         if !face.outline_into(request.glyph, Size::new(request.ppem), &mut self.outline) {
             return None;
@@ -149,7 +143,6 @@ mod tests {
     use glam::{IVec2, UVec2};
     use skrifa::GlyphId;
 
-    /// The coverage of JetBrains Mono's `n` at `ppem`, darkened as text at that size or not.
     fn coverage(ppem: f32, darken: bool) -> Vec<u8> {
         let font = mono();
         let face = mono_face(&font, Weight::NORMAL);

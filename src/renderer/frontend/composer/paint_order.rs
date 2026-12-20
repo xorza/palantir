@@ -32,22 +32,18 @@ impl GroupClose {
     const COUNT: usize = 3;
 }
 
-/// A draw's extent and the part of it the clip in force leaves.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Seen {
     pub(super) bounds: URect,
     pub(super) visible: URect,
 }
 
-/// Where a tier's run of the open group starts among its rows, and the scissor it draws under.
 #[derive(Clone, Copy, Debug)]
 struct TierRun {
     start: u32,
     scissor: Option<URect>,
 }
 
-/// A run to list: its lane's rows, the scissor it draws under and the pixels it paints, as a
-/// [`DrawRun`] takes them.
 #[derive(Clone, Copy, Debug)]
 struct Listing {
     lane: Lane,
@@ -59,61 +55,45 @@ struct Listing {
 /// A frame's closed groups by cause, and the draws each cause's closes had after them.
 #[derive(Clone, Copy, Debug, Default)]
 struct CloseTally {
-    /// The draws ordered so far in the frame.
     draws: u32,
-    /// The groups closed, by [`GroupClose`].
     groups: [u32; GroupClose::COUNT],
     /// The draws ordered before each close, summed by its cause: a cause's draws after its closes
     /// are its groups times the frame's draws, less these.
     draws_before: [u32; GroupClose::COUNT],
 }
 
-/// The retained state of paint order: the open text batch, the higher-kind rects, where the open
-/// group's slices begin, the occluders the group prunes with, and the backdrop break.
+/// The retained state of paint order.
 ///
 /// A group lists its runs as it closes, by [`Lane`], not in record order: its quads, the text
-/// batches that end in it, then each [`PaintTier`] in `PaintTier::ALL` order; a text batch that
-/// closes after its last group lists as it closes. That is safe iff no overlapping pair of draws
-/// swaps record order, which [`Ordering::order`] enforces by closing the group, or the text batch,
-/// where a draw follows an overlapping one of a lane that replays after it.
+/// batches that end in it, then each [`PaintTier`] in `PaintTier::ALL` order. That is safe iff no
+/// overlapping pair of draws swaps record order, which [`Ordering::order`] enforces by closing the
+/// group, or the text batch, where a draw follows an overlapping one of a lane that replays after
+/// it.
 #[derive(Debug, Default)]
 pub(super) struct PaintOrder {
     batch: BatchState,
     /// Per-group AABBs partitioned by above-text replay tier. A lower-tier draw checks only tiers
-    /// that replay after it; text and quads use the aggregate union first. Cleared per flush: the
-    /// group just closed has drained, so it can no longer reorder against a still-open batch.
+    /// that replay after it. Cleared per flush: the group just closed has drained.
     higher_kinds: HigherKindRects,
-    /// Where the open group's per-kind slices begin; [`Ordering::flush`] closes each and advances
-    /// it.
     cursors: GroupCursors,
-    /// Solid-opaque occluders in the open group, and the sweep dropping earlier quads they cover.
     occlusion: OcclusionPruner,
-    /// The reorder that joins the closing group's quads into one run per draw where it can.
     runs: QuadRuns,
-    /// The last break the main pass takes for a backdrop, and what is painted after it.
     backdrop_break: BackdropBreak,
-    /// The open group's index: the groups closed with a draw before it.
     group: u32,
     /// Each tier's open run in the open group, by [`PaintTier::idx`], `None` where it has drawn
     /// none: what the tier's next draw joins.
     open_runs: [Option<TierRun>; PaintTier::COUNT],
-    /// Each tier's runs in the open group before its open one, by [`PaintTier::idx`], in record
-    /// order.
     tier_runs: [Vec<TierRun>; PaintTier::COUNT],
-    /// The union of what the open group's quads paint, `None` before its first: each quad run's
-    /// bounds, cut to its scissor, as each tier run's are its tier's union cut to its scissor.
-    /// Wider than a run's own where a group's quads take several runs, which costs a damage walk
-    /// a run it could have skipped, never a pixel.
+    /// The union of what the open group's quads paint, `None` before its first. Wider than a
+    /// run's own where a group's quads take several runs, which costs a damage walk a run it could
+    /// have skipped, never a pixel.
     quad_bounds: Option<URect>,
-    /// The runs listed of each lane, by [`Lane::idx`]: the next one's [`DrawRun::batch`].
     lane_runs: [u32; Lane::COUNT],
-    /// Why this frame's groups closed, which the batching census reads.
     closes: TestOnly<CloseTally>,
 }
 
 /// Allocation-owning state for text batching. The open grid may span groups; the closed grid and
-/// the batches waiting on the open group reset at each group boundary. `open` and `open_grid`
-/// change together: the grid holds runs only while a batch is open.
+/// the batches waiting on the open group reset at each group boundary.
 #[derive(Debug, Default)]
 struct BatchState {
     open: Option<OpenBatch>,
@@ -121,35 +101,28 @@ struct BatchState {
     closed_grid: RectGrid,
     /// Batches closed in the open group that end in it, which list after its quads at its close.
     waiting: Vec<ClosedText>,
-    /// The first of [`Self::waiting`] not yet indexed in `closed_grid`.
     waiting_indexed: usize,
     /// The union of the bounds of the waiting batches not yet indexed, which a probe tests before
     /// it indexes them; `None` where every one is.
     unindexed: Option<URect>,
-    /// Where the next text run listed starts in `out.texts`: the runs list text in order.
     texts_listed: u32,
 }
 
-/// A text batch mid-accumulation, listed as a run by [`Ordering::close_batch`].
 #[derive(Clone, Copy, Debug)]
 struct OpenBatch {
-    /// Cursor into `out.texts` where this batch's run span begins. Recorded, not derived from the
-    /// previous span end (which it always equals), so the listing can assert they agree and catch a
-    /// run pushed outside any batch.
+    /// Where this batch's run span begins in `out.texts`. Recorded, not derived from the previous
+    /// span end, so the listing can assert they agree and catch a run pushed outside any batch.
     texts_start: u32,
-    /// The last group whose text joined it, refreshed on every text push: a batch that ends in the
-    /// open group lists after its quads, at its close.
+    /// The last group whose text joined it, refreshed on every text push.
     last_group: u32,
-    /// Whether a run of it turns: its glyphs' quads fade half a pixel past each turned edge, so
-    /// the batch draws under its runs' bounds, cut or not.
+    /// Whether a run of it turns: its glyphs' quads fade half a pixel past each turned edge.
     turned: bool,
     /// [`TextClip::Cut`] once a cut turned run has joined, as only its batch's scissor clips it:
-    /// the batch's bounds (`open_grid.union()`) must then equal that run's, so later runs join
-    /// only with matching bounds. An unturned run clips its own glyphs.
+    /// the batch's bounds must then equal that run's, so later runs join only with matching
+    /// bounds.
     clip: TextClip,
 }
 
-/// A text batch [`BatchState::close`] took, and the union of its runs' bounds.
 #[derive(Clone, Copy, Debug)]
 struct ClosedBatch {
     batch: OpenBatch,
@@ -166,13 +139,11 @@ struct ClosedText {
 }
 
 /// Per-kind slice cursors for the open group: where its slice begins in each output buffer.
-/// `texts` feeds only the did-anything-emit check, so a text-only group still counts and its
-/// batch's `last_group` resolves.
+/// `texts` feeds only the did-anything-emit check.
 #[derive(Default, Clone, Copy, Debug)]
 struct GroupCursors {
     quads: u32,
     texts: u32,
-    /// One per [`PaintTier`], indexed by `PaintTier::idx`.
     higher: [u32; PaintTier::COUNT],
 }
 
@@ -187,7 +158,6 @@ impl BatchState {
         self.texts_listed = 0;
     }
 
-    /// Take the open batch and empty its grid, the two together.
     fn close(&mut self) -> Option<ClosedBatch> {
         let batch = self.open.take()?;
         let bounds = self.open_grid.union();
@@ -197,8 +167,8 @@ impl BatchState {
 }
 
 impl PaintOrder {
-    /// Drop every piece of state describing composed output, before the first draw of new scene
-    /// output: at compose start and after a clear-fold discard.
+    /// Drops every piece of state describing composed output: at compose start and after a
+    /// clear-fold discard.
     pub(super) fn start_frame(&mut self, viewport: UVec2) {
         self.batch.start_frame(viewport);
         self.higher_kinds.start_frame(viewport);
@@ -215,7 +185,6 @@ impl PaintOrder {
         self.closes.reset();
     }
 
-    /// List `run` in `out`, after every run before it.
     fn list(&mut self, out: &mut RenderBuffer, run: Listing) {
         let Listing {
             lane,
@@ -239,7 +208,6 @@ impl PaintOrder {
         *batch += 1;
     }
 
-    /// List the text batch `text` in `out`, whose runs follow the last batch listed.
     fn list_text(&mut self, out: &mut RenderBuffer, text: ClosedText) {
         debug_assert_eq!(
             text.rows.start, self.batch.texts_listed,
@@ -268,7 +236,7 @@ pub(super) struct Ordering<'s> {
 
 impl Ordering<'_> {
     /// [`Self::cull`] `bounds`, then [`Self::order`] a draw of `lane` there: the pixels it paints,
-    /// or `None` when it paints none, which then neither splits a batch nor registers a rect.
+    /// or `None` when it paints none, which neither splits a batch nor registers a rect.
     #[inline(always)]
     pub(super) fn admit(&mut self, lane: Lane, bounds: URect) -> Option<URect> {
         let seen = self.cull(bounds)?;
@@ -283,22 +251,20 @@ impl Ordering<'_> {
         (!visible.is_paint_empty()).then_some(Seen { bounds, visible })
     }
 
-    /// Close what a draw of `lane` at `visible` would reorder against, register it, and count it
-    /// as painted since the backdrop break.
+    /// Closes what a draw of `lane` at `visible` would reorder against, registers it, and counts
+    /// it as painted since the backdrop break.
     ///
     /// A quad closes the group where it overlaps anything in it that replays above it: text of the
-    /// open batch that renders at the group's end, text of a batch closed in the group, a
-    /// higher-kind draw. Text closes it where it overlaps a higher-kind draw. A higher-kind draw
-    /// closes the open text batch where it covers text already in it, as a batch renders at the
-    /// end of its last group and text recorded before this draw would paint over it; and the
-    /// group where it overlaps a tier that replays after it. A close on every draw would cost one
-    /// text batch per draw (one per toolbar button); either half alone is unsound.
+    /// open batch, text of a batch closed in the group, a higher-kind draw. Text closes it where it
+    /// overlaps a higher-kind draw. A higher-kind draw closes the open text batch where it covers
+    /// text already in it, as a batch renders at the end of its last group; and the group where it
+    /// overlaps a tier that replays after it. A close on every draw would cost one text batch per
+    /// draw; either half alone is unsound.
     ///
     /// A tier draw joins its run ([`Self::run_scissor`]); a quad takes the clip in force, which
     /// the group's join trades for its run's; a text run's batch takes its own.
     // Always inlined: each caller's `lane` is a constant, so one arm remains and `visible` stays
-    // in registers. As a call it took `visible` through memory, and `same_tier_image` ran 5 %
-    // slower.
+    // in registers. As a call, `same_tier_image` ran 5 % slower.
     #[inline(always)]
     pub(super) fn order(&mut self, lane: Lane, seen: Seen) {
         let visible = seen.visible;
@@ -334,8 +300,8 @@ impl Ordering<'_> {
     /// The scissor of the run of `tier` a draw `seen` joins: the open run's while that cuts the
     /// draw as its clip does, `bounds ∩ scissor = visible`, else a new run's, the clip in force
     /// where it cuts the draw and none where it does not. A scope whose clip cuts nothing thus
-    /// costs no run, and one that cuts costs the runs of its cut draws. As Skia sets a scissor
-    /// only for a draw its clip does not hold (`GrClip::IsInsideClip`).
+    /// costs no run. As Skia sets a scissor only for a draw its clip does not hold
+    /// (`GrClip::IsInsideClip`).
     #[inline(always)]
     fn run_scissor(&mut self, tier: PaintTier, seen: Seen) {
         let Seen { bounds, visible } = seen;
@@ -351,8 +317,6 @@ impl Ordering<'_> {
         self.open_tier_run(tier, seen);
     }
 
-    /// Open a run of `tier` for a draw `seen` its open run cannot take, under the clip in force
-    /// where that cuts the draw and none where it does not.
     fn open_tier_run(&mut self, tier: PaintTier, seen: Seen) {
         let cut = seen.bounds != seen.visible;
         debug_assert!(
@@ -369,12 +333,11 @@ impl Ordering<'_> {
         }
     }
 
-    /// Where a backdrop of `ticket` reads: its cached result where it holds one, else a
-    /// capture at a break of the main pass. A capturing backdrop whose footprint misses everything
-    /// painted since the last break shares it, and shows the clear when that is `0`, before any;
-    /// else the text batch and the group close at a new barrier, so nothing before it coalesces,
-    /// reorders or prunes against what follows: the main pass can break there and read the
-    /// pixels the runs before it painted.
+    /// Where a backdrop of `ticket` reads: its cached result where it holds one, else a capture at
+    /// a break of the main pass. A capturing backdrop whose footprint misses everything painted
+    /// since the last break shares it, and shows the clear when that is `0`; else the text batch
+    /// and the group close at a new barrier, so nothing before it coalesces, reorders or prunes
+    /// against what follows.
     pub(super) fn backdrop_source(&mut self, ticket: BackdropTicket) -> BackdropSource {
         if !ticket.is_new() {
             return BackdropSource::Held;
@@ -397,11 +360,10 @@ impl Ordering<'_> {
         }
     }
 
-    /// Push the text run `row` into the open batch, opening one where none is or where its scissor
-    /// cannot hold the run: a run `clip` cuts batches only with peers of identical bounds, as the
-    /// text shader has no per-instance clip. `clip` is [`TextClip::Cut`] for a turned run a clip
-    /// cuts alone, as an unturned run clips its own glyphs. The batch spans groups, the one draw
-    /// whose order is not group-scoped.
+    /// Pushes the text run `row` into the open batch, opening one where none is or where its
+    /// scissor cannot hold the run: a run `clip` cuts batches only with peers of identical bounds,
+    /// as the text shader has no per-instance clip. `clip` is [`TextClip::Cut`] for a turned run a
+    /// clip cuts alone. The batch spans groups, the one draw whose order is not group-scoped.
     pub(super) fn push_text(&mut self, row: TextDrawRow, clip: TextClip) {
         let bounds = row.bounds;
         if let Some(b) = self.order.batch.open.as_ref()
@@ -420,14 +382,13 @@ impl Ordering<'_> {
         self.order.batch.open_grid.push(bounds);
     }
 
-    /// Note the quad just pushed as an occluder covering `cover`, for the group's prune.
     pub(super) fn record_opaque(&mut self, cover: Rect) {
         let idx = self.out.quads.len() as u32 - 1 - self.order.cursors.quads;
         self.order.occlusion.record_opaque(idx, cover);
     }
 
-    /// Close the open group for `cause`: list its runs if it drew anything, advance the per-kind
-    /// cursors and clear the overlap scratches. Scissor and rounded clip carry over.
+    /// Closes the open group for `cause`: lists its runs if it drew anything, advances the
+    /// per-kind cursors and clears the overlap scratches. Scissor and rounded clip carry over.
     pub(super) fn flush(&mut self, cause: GroupClose) {
         let order = &mut *self.order;
         order.occlusion.prune(self.out, order.cursors.quads);
@@ -481,7 +442,6 @@ impl Ordering<'_> {
                 order.list_text(self.out, text);
             }
             for tier in PaintTier::ALL {
-                // A tier that drew in the group has an open run, its last.
                 let Some(open) = order.open_runs[tier.idx()].take() else {
                     debug_assert!(order.tier_runs[tier.idx()].is_empty());
                     continue;
@@ -540,11 +500,10 @@ impl Ordering<'_> {
         order.batch.unindexed = None;
     }
 
-    /// Finalize the open text batch, if any. Called at batch-split events (quad or higher-kind
-    /// overlap, strict-bounds mismatch, a backdrop's barrier). A batch that ends in the open group
-    /// waits to list after its quads, at its close; one that ends in a group already closed lists
-    /// now, as nothing since overlaps it ([`Self::order`] closed it at the first that did). The
-    /// grid fill is deferred to [`Self::closed_hit`].
+    /// Finalizes the open text batch, if any, at a batch-split event. A batch that ends in the
+    /// open group waits to list after its quads, at its close; one that ends in a group already
+    /// closed lists now, as nothing since overlaps it ([`Self::order`] closed it at the first that
+    /// did). The grid fill is deferred to [`Self::closed_hit`].
     pub(super) fn close_batch(&mut self) {
         let Some(ClosedBatch { batch: b, bounds }) = self.order.batch.close() else {
             return;
@@ -569,8 +528,7 @@ impl Ordering<'_> {
         }
     }
 
-    /// Return the open batch, opening one if none exists; refreshes `last_group` to the open
-    /// group's eventual index.
+    /// The open batch, opening one if none exists; refreshes `last_group`.
     fn open_batch(&mut self) -> &mut OpenBatch {
         let last_group = self.order.group;
         let texts_start = self.out.texts.len() as u32;
@@ -585,11 +543,10 @@ impl Ordering<'_> {
     }
 
     /// Flush if a quad at `overlap` overlaps something in the group that would be reordered above
-    /// it (quad is the lowest lane). Text is checked against the open batch's grid and batches
-    /// closed in this group ([`Self::closed_hit`]); an open-batch hit also closes the batch so its
-    /// text cannot coalesce forward and re-cover the quad. A batch renders at the end of its last
-    /// group, so one whose last group is already closed paints below the quad and needs no flush of
-    /// its own; a higher-kind draw in the group still does.
+    /// it. Text is checked against the open batch's grid and batches closed in this group
+    /// ([`Self::closed_hit`]); an open-batch hit also closes the batch so its text cannot coalesce
+    /// forward and re-cover the quad. A batch whose last group is already closed paints below the
+    /// quad and needs no flush of its own; a higher-kind draw in the group still does.
     #[inline]
     fn quad_forces_flush(&mut self, overlap: URect) {
         let mut renders_after = false;
@@ -608,16 +565,14 @@ impl Ordering<'_> {
         }
     }
 
-    /// Whether a text batch whose last group is `last_group` renders at the end of the open group,
-    /// after its draws, and not at the end of a group already closed.
+    /// Whether a text batch whose last group is `last_group` renders after the open group's draws.
     const fn renders_after_in_flight(&self, last_group: u32) -> bool {
         last_group == self.order.group
     }
 
     /// `true` if `q` overlaps text of a batch closed in the open group that renders at its end.
     /// The first query hitting the union of the waiting batches not yet indexed drains them into
-    /// the closed grid, so a group of many disjoint batches tests each query once against the union
-    /// and once against the grid; groups nothing probes never pay the fill.
+    /// the closed grid, so groups nothing probes never pay the fill.
     fn closed_hit(&mut self, q: URect) -> bool {
         let BatchState {
             closed_grid,
@@ -652,7 +607,6 @@ pub(crate) mod internals {
         pub(crate) draws_after: u32,
     }
 
-    /// A frame's closed groups, by cause.
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
     pub(crate) struct GroupCloses {
         pub(crate) paint_order: Closes,
@@ -707,12 +661,10 @@ pub(crate) mod internals {
                 + runs.scratch_bytes()
         }
 
-        /// The cover-containment tests the occlusion pruner ran.
         pub(crate) fn contains_tests(&self) -> u32 {
             self.occlusion.contains_tests()
         }
 
-        /// Why the last frame's groups closed.
         pub(crate) fn group_closes(&self) -> GroupCloses {
             let tally = self.closes.get();
             GroupCloses {

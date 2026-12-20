@@ -104,13 +104,12 @@ pub(crate) enum PresentStrategy {
 }
 
 /// What a frame's GPU half does, sealed in [`WindowFrames::build_paint`]. A frame that paints holds
-/// the one frontend its draw list sits in, and `submit` consumes it, as `Widget::record` takes
-/// `self`, so no other window can build until this one is submitted or dropped, and no stale path
-/// survives. A frame that draws, dropped on a failed acquire or a lost device, leaves the base
-/// discarded, and the next frame paints whole. Refused: the path, the scissors and the draw list in
-/// three owners, held together by convention; typestate markers on `WindowFrames`
-/// ([typestate](https://cliffle.com/blog/rust-typestate/)), as a window lives in a `Vec` across
-/// frames.
+/// the one frontend its draw list sits in, and `submit` consumes it, so no other window can build
+/// until this one is submitted or dropped, and no stale path survives. A frame dropped on a failed
+/// acquire or a lost device leaves the base discarded, and the next frame paints whole. Refused:
+/// the path, the scissors and the draw list in three owners, held together by convention;
+/// typestate markers on `WindowFrames` ([typestate](https://cliffle.com/blog/rust-typestate/)), as
+/// a window lives in a `Vec` across frames.
 #[derive(Debug)]
 #[expect(
     clippy::large_enum_variant,
@@ -151,9 +150,7 @@ impl Fitted {
 /// through, the backend's pool with the placements its shadow cutouts plan in, whose row table its
 /// gradients take rows in, and the display frame its submit will belong to, which a build that
 /// paints moves the pool to first. Refused: the pool moved before every build, which a still frame
-/// left a frame ahead of the last it drew, so a purge took what that frame drew; the pool left on
-/// the last submit's frame, where an insert met that frame's dry latch and a release stamped a
-/// frame early.
+/// left a frame ahead of the last it drew, so a purge took what that frame drew.
 #[derive(Debug)]
 pub(crate) struct BuildCtx<'f, 'p> {
     pub(crate) frontend: &'f mut Frontend,
@@ -176,9 +173,8 @@ impl WindowFrames {
 
     /// Draw through `stream`, the window's on a device the host attached, at startup and after a
     /// loss alike. What the window kept on an earlier device is gone with it: the backdrop ledger
-    /// starts over, the target's contents read invalid, and each screenshot on its way back from
-    /// that device goes back to the requests, ahead of the asks queued since. On a new window
-    /// these hold nothing.
+    /// starts over, the target's contents read invalid, and each screenshot on its way back goes
+    /// back to the requests, ahead of the asks queued since.
     pub(crate) fn attach(&mut self, stream: RenderStream) {
         debug_assert_eq!(
             stream.owner(),
@@ -193,8 +189,8 @@ impl WindowFrames {
 
     /// The stamp of the frame `spec` describes, as [`Self::record`] runs it.
     ///
-    /// The one place the user scale and the host's pixel snapping reach a frame: both are read
-    /// here, as either can move mid-frame, so a copy held by the host would paint a stale frame.
+    /// The one place the user scale and the host's pixel snapping reach a frame; either can move
+    /// mid-frame, so a copy held by the host would paint a stale frame.
     pub(crate) fn stamp(&self, spec: &FrameSpec) -> FrameStamp {
         let display = Display {
             physical: spec.target.physical,
@@ -206,7 +202,6 @@ impl WindowFrames {
         FrameStamp::new(display, spec.now)
     }
 
-    /// Whether a screenshot is on its way back from the device, which a later frame lands.
     pub(crate) fn has_pending_screenshots(&self) -> bool {
         self.screenshots.has_pending()
     }
@@ -228,8 +223,8 @@ impl WindowFrames {
     }
 
     /// Declare the target's contents gone. Every swapchain rebuild owes this:
-    /// [`Self::note_target`] makes it when the key moves, and the winit host when its
-    /// swapchain rebuilds at the same key (new images: a lost, stale or repaced one).
+    /// [`Self::note_target`] makes it when the key moves, the winit host when its swapchain
+    /// rebuilds at the same key.
     pub(crate) const fn invalidate_target_contents(&mut self) {
         self.damage_base = DamageBase::Discarded;
         self.stream.invalidate();
@@ -241,8 +236,7 @@ impl WindowFrames {
     /// [branches gather at the top](https://matklad.github.io/2023/11/15/push-ifs-up-and-fors-down.html).
     /// Refused: a depth parameter, which rode the frontend and the cutout placements through calls
     /// that read neither; a `Frame<'a>` context over the whole stack, which hides what each stage
-    /// reads; a `HostCore` method per step, as a headless host holds its device beside its
-    /// `HeadlessWindow`.
+    /// reads.
     pub(crate) fn record<T: App>(&mut self, spec: FrameSpec, app: &mut T) -> RecordedFrame {
         tracy::zone!();
         self.note_target(&spec);
@@ -253,8 +247,8 @@ impl WindowFrames {
     }
 
     /// Close a frame that paints nothing, as a host with no device runs. It keeps the damage
-    /// baseline, as no target exists to lose it, and drops the screenshots asked in it, as no
-    /// device takes them: no image lands for them, as for an empty ask.
+    /// baseline, as no target exists to lose it, and drops the screenshots asked in it; no image
+    /// lands for them.
     pub(crate) fn finish_unpainted(&mut self) {
         self.ui.host.window_requests.screenshots.clear();
         self.screenshots.requests.clear();
@@ -263,8 +257,8 @@ impl WindowFrames {
     }
 
     /// Build the draw list of `plan` under the backdrops it captures, its gradients in `rows`, as a
-    /// painted frame builds it, for no target: a partial frame whose captures overflow its scissors
-    /// builds whole.
+    /// painted frame builds it, for no target. A partial frame whose captures overflow its
+    /// scissors builds whole.
     pub(crate) fn compose(
         &mut self,
         frontend: &mut Frontend,
@@ -287,7 +281,7 @@ impl WindowFrames {
         backend.drain_evicted_backdrops(self.stream.owner(), |key| ledger.forget(key));
     }
 
-    /// Hand the next frame the oldest screenshot the device has finished, or none: the image is
+    /// Hand the next frame the oldest screenshot the device has finished, or none; the image is
     /// an edge of exactly that frame.
     pub(crate) fn deliver_screenshot(&mut self, gpu: &Gpu) {
         let landed = self.screenshots.take_landed(gpu);
@@ -481,9 +475,9 @@ impl WindowFrames {
 
     /// Whether a partial frame on `route` cannot paint in the target it keeps its pixels in: only a
     /// retained target paints a partial frame direct, and it cannot when it holds the last frame's
-    /// damage outline, or a backdrop may capture from a target that gives no copy. Decided before
-    /// the frame builds, from the tickets, as the partial draw list culls what a whole frame would
-    /// paint.
+    /// damage outline, or a backdrop may capture from a target that gives no copy. Decided from
+    /// the tickets before the frame builds, as the partial draw list culls what a whole frame
+    /// would paint.
     fn loses_kept_pixels(&self, route: Route) -> bool {
         let gives_copy = self.target.is_some_and(|target| target.gives_copy);
         route == Route::Direct
@@ -491,11 +485,10 @@ impl WindowFrames {
     }
 
     /// `path` for a frame whose backdrops capture as `buffer` says: a direct whole frame paints
-    /// through the backbuffer when its captures cannot copy out of the target, which gives no
-    /// copy, or would copy more than the surface holds, where its blurs read the backbuffer and
-    /// the copy onto the target moves the surface once; the backbuffer may be new, as the frame
-    /// is whole. A direct partial frame keeps its pixels in the target alone, so its captures copy
-    /// out of it ([`Self::loses_kept_pixels`]).
+    /// through the backbuffer when its captures cannot copy out of the target, or would copy more
+    /// than the surface holds, where its blurs read the backbuffer and the copy onto the target
+    /// moves the surface once. A direct partial frame keeps its pixels in the target alone, so its
+    /// captures copy out of it ([`Self::loses_kept_pixels`]).
     fn capture_path(&self, path: PaintPath, buffer: &RenderBuffer) -> PaintPath {
         let captured = buffer.captured_area();
         if path.route != Route::Direct || captured == 0 {
@@ -574,7 +567,7 @@ impl WindowFrames {
     }
 
     /// Paint `job` into `target`, take each screenshot the frame owes from it, and answer what it
-    /// changed there.
+    /// changed.
     fn submit_paint(
         &mut self,
         backend: &mut WgpuBackend,
@@ -680,15 +673,14 @@ pub(crate) mod internals {
     pub(crate) struct ForcedFrame {
         damage: Option<Damage>,
         /// What the frame's content changed, which leaves each backdrop whose footprint it touches
-        /// stale. Kept apart from `damage`, whose rects may have merged past a backdrop no change
-        /// reached.
+        /// stale. Apart from `damage`, whose rects may have merged past an untouched backdrop.
         changed: Vec<Rect>,
     }
 
     impl WindowFrames {
         /// Have the next frame that paints paint `damage` over a change of `changed`, past the
         /// damage engine's answer and the present path's promotion, so a bench can time a decision
-        /// production would not make, on a scene that holds still.
+        /// production would not make.
         pub(crate) fn force_next_frame(&mut self, damage: Damage, changed: &[Rect]) {
             self.forced.damage = Some(damage);
             self.forced.changed.clear();

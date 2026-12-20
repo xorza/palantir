@@ -1,6 +1,5 @@
-//! Golden-image regression testing: render, compare against a stored PNG, and
-//! report how they differ. Feature-gated so nothing pays for the PNG codec
-//! unless it asks.
+//! Golden-image regression testing: render, compare against a stored PNG, and report how they
+//! differ. Feature-gated so nothing pays for the PNG codec unless it asks.
 
 mod row_stats;
 
@@ -14,9 +13,8 @@ use std::io;
 use std::process;
 use std::thread;
 
-/// How far an image may stray from its comparison, as a WPT fuzzy match: at most
-/// `max_pixels` pixels may differ, none by more than `max_delta` per channel.
-/// [`Self::EXACT`], the default, lets nothing through.
+/// How far an image may stray from its comparison, as a WPT fuzzy match: at most `max_pixels`
+/// pixels may differ, none by more than `max_delta` per channel. [`Self::EXACT`] is the default.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tolerance {
     /// The largest channel deviation any pixel may carry.
@@ -26,18 +24,18 @@ pub struct Tolerance {
 }
 
 impl Tolerance {
-    /// No pixel may differ. Goldens written by the comparing adapter diff at zero
-    /// on an unchanged tree, so anything looser hides a change.
+    /// No pixel may differ. Goldens written by the comparing adapter diff at zero on an unchanged
+    /// tree, so anything looser hides a change.
     pub const EXACT: Self = Self {
         max_delta: 0,
         max_pixels: 0,
     };
 
-    /// Compare two equal-sized images under these thresholds.
+    /// Compares two equal-sized images under these thresholds.
     ///
     /// # Panics
     ///
-    /// Panics when the two differ in size.
+    /// When the two differ in size.
     pub fn diff(self, actual: &Image, expected: &Image) -> DiffReport {
         assert_eq!(
             actual.size(),
@@ -78,8 +76,7 @@ pub struct DiffReport {
 }
 
 impl DiffReport {
-    /// Whether no pixel strays past `max_delta` and no more than `max_pixels`
-    /// differ.
+    /// Whether no pixel strays past `max_delta` and no more than `max_pixels` differ.
     pub const fn passes(&self) -> bool {
         self.max_channel_delta <= self.tolerance.max_delta
             && self.differing_pixels <= self.tolerance.max_pixels
@@ -89,8 +86,7 @@ impl DiffReport {
 /// Set to anything non-empty to rewrite every golden the run touches.
 const UPDATE: &str = "UPDATE_GOLDEN";
 
-/// What a comparison does with a golden that is missing, fails, or was written on another
-/// adapter.
+/// What a comparison does with a golden that is missing, fails, or was written on another adapter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OnMismatch {
     /// Write a missing golden, then fail; fail anything else.
@@ -111,7 +107,7 @@ pub struct Goldens {
 
 const ADAPTER_FILE: &str = "adapter.txt";
 
-/// A comparison that failed: the two images and what [`Tolerance::diff`] measured between them.
+/// A comparison that failed: the two images and what [`Tolerance::diff`] measured.
 #[derive(Clone, Copy, Debug)]
 struct Failure<'a> {
     actual: &'a Image,
@@ -129,17 +125,16 @@ impl Goldens {
         }
     }
 
-    /// Name the adapter this run draws on, as the suite's GPU reports it. It is
-    /// recorded in an `adapter.txt` sidecar on first compare; a later run on
-    /// another adapter fails with that reason rather than a pixel diff. An
-    /// `UPDATE_GOLDEN` run adopts the new adapter.
+    /// Names the adapter this run draws on, as the suite's GPU reports it. It is recorded in an
+    /// `adapter.txt` sidecar on first compare; a later run on another adapter fails with that
+    /// reason rather than a pixel diff. An `UPDATE_GOLDEN` run adopts the new adapter.
     pub fn with_adapter(mut self, adapter: impl Into<String>) -> Self {
         self.adapter = Some(adapter.into());
         self
     }
 
-    /// The golden files no name in `names` claims, sorted. A suite asserts this
-    /// empty. A missing golden directory holds none.
+    /// The golden files no name in `names` claims, sorted; a suite asserts this empty. A missing
+    /// golden directory holds none.
     ///
     /// # Panics
     ///
@@ -166,8 +161,7 @@ impl Goldens {
         orphans
     }
 
-    /// How far apart two images may drift and still pass; [`Tolerance::EXACT`] by
-    /// default.
+    /// How far apart two images may drift and still pass; [`Tolerance::EXACT`] by default.
     pub const fn with_tolerance(mut self, tolerance: Tolerance) -> Self {
         self.tolerance = tolerance;
         self
@@ -181,12 +175,12 @@ impl Goldens {
         self.root.join("output").join(name)
     }
 
-    /// Compare `actual` against the golden called `name`, panicking with the
-    /// measured difference if it exceeds the tolerance.
+    /// Compares `actual` against the golden called `name`, panicking with the measured difference
+    /// if it exceeds the tolerance.
     ///
-    /// A missing golden is written and then *failed*, so a checkout with no goldens
-    /// cannot report success. With `UPDATE_GOLDEN` set, a missing or failing golden
-    /// is rewritten and passes. A pass clears an earlier failure's output.
+    /// A missing golden is written and then *failed*, so a checkout with no goldens cannot report
+    /// success. With `UPDATE_GOLDEN` set, a missing or failing golden is rewritten and passes. A
+    /// pass clears an earlier failure's output.
     #[track_caller]
     pub fn assert_matches(&self, name: &str, actual: &Image) {
         let on_mismatch = if env::var_os(UPDATE).is_some_and(|value| !value.is_empty()) {
@@ -197,9 +191,8 @@ impl Goldens {
         self.check(name, actual, on_mismatch);
     }
 
-    /// Compare `actual` against `expected`, two images the caller holds, under the
-    /// same tolerance; failure writes both and a difference map to
-    /// `output/<name>/`.
+    /// Compares `actual` against `expected`, two images the caller holds, under the same
+    /// tolerance; failure writes both and a difference map to `output/<name>/`.
     ///
     /// # Panics
     ///
@@ -294,8 +287,8 @@ impl Goldens {
         }
     }
 
-    // Written beside and renamed into place: tests compare in parallel, and a plain
-    // write truncates first.
+    // Written beside and renamed into place: tests compare in parallel, and a plain write
+    // truncates first.
     fn write_sidecar(sidecar: &Path, adapter: &str) {
         let dir = sidecar.parent().expect("sidecar has a directory");
         fs::create_dir_all(dir).expect("create golden directory");
@@ -346,14 +339,12 @@ impl Goldens {
     }
 }
 
-/// Read the PNG at `path` as RGBA8.
 fn load(path: &Path) -> Image {
     fs::read(path)
         .and_then(|bytes| Image::from_png(&bytes))
         .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }
 
-/// Write `image` as an RGBA8 PNG at `path`.
 fn save(image: &Image, path: &Path) {
     fs::File::create(path)
         .and_then(|file| image.write_png(io::BufWriter::new(file)))

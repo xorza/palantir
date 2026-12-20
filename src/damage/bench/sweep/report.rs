@@ -13,14 +13,12 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::time::Duration;
 
-/// How a column of a table lines up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Align {
     Left,
     Right,
 }
 
-/// Print `rows` under `heads`, each column as wide as its widest cell.
 fn table(out: &mut dyn Write, heads: &[(&str, Align)], rows: &[Vec<String>]) -> io::Result<()> {
     let mut widths: Vec<usize> = heads.iter().map(|(head, _)| head.chars().count()).collect();
     for row in rows {
@@ -321,8 +319,8 @@ pub(super) fn beating(scores: &[PolicyScore], idx: usize) -> usize {
     scores.iter().map(key).filter(|other| *other < own).count()
 }
 
-/// Print the best policies of `policies`, how many beat production, and each knob swept alone with the
-/// others at production's values.
+/// Print the best policies of `policies`, how many beat production, and each knob swept alone
+/// with the others at production's values.
 pub(super) fn policies_table(
     out: &mut impl Write,
     policies: &[Policy],
@@ -378,7 +376,6 @@ pub(super) struct Csv {
 }
 
 impl Csv {
-    /// Add a stage's measurements.
     pub(super) fn add(&mut self, policies: &[Policy], results: &StageResults) {
         let stage = results.stage;
         for (costs, arms) in results.costs.iter().zip(&results.arms) {

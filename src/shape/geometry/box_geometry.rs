@@ -11,8 +11,8 @@ use glam::Vec2;
 use std::hash::{Hash as _, Hasher as _};
 
 /// Where a box lies: `local_rect = None` lays it out in the owner's arranged rect, `Some(r)` in
-/// owner-relative coords, in the slot it was pushed in, under the owner's clip but outside its pan
-/// transform; and its outline in that rect.
+/// owner-relative coords, under the owner's clip but outside its pan transform; and its outline in
+/// that rect.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct BoxGeometry {
     pub(crate) local_rect: Option<Rect>,
@@ -20,13 +20,11 @@ pub(crate) struct BoxGeometry {
 }
 
 impl BoxGeometry {
-    /// The box in an owner of `owner_size`, owner-local.
     pub(crate) fn place(self, owner_size: Size) -> PlacedBox {
         self.outline
             .place(geometry::layout_rect(self.local_rect, owner_size))
     }
 
-    /// Feed the geometry into a record's hash.
     pub(crate) fn hash_into(self, h: &mut Hasher) {
         let Self {
             local_rect,
@@ -43,8 +41,7 @@ impl NanCheck for BoxGeometry {
     }
 }
 
-/// The boundary of a box in the rect it lays out in: a rounded rect, or the largest circle
-/// centered in it.
+/// A box's boundary: a rounded rect, or the largest circle centered in its rect.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum BoxOutline {
     Rect(Corners),
@@ -59,7 +56,6 @@ pub(crate) struct PlacedBox {
 }
 
 impl PlacedBox {
-    /// The box moved by `by`, as an owner's position places an owner-local box.
     pub(crate) fn translated(self, by: Vec2) -> Self {
         Self {
             rect: Rect {
@@ -72,7 +68,6 @@ impl PlacedBox {
 }
 
 impl BoxOutline {
-    /// Feed the outline into a record's hash.
     pub(crate) fn hash_into(self, h: &mut Hasher) {
         match self {
             Self::Rect(corners) => {

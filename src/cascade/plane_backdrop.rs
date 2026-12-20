@@ -11,22 +11,18 @@ use crate::primitives::identity::backdrop_key::BackdropKey;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PlaneBackdrop {
     pub(crate) key: BackdropKey,
-    /// The backdrop's row in the plane's `paint_arena.rows`.
     pub(crate) row: u32,
-    /// Where the backdrop stands in paint order, as a row of `paint_arena.rows`: every row below it
-    /// paints before the backdrop. Its own `row` for a chrome or a shape before its node's
-    /// children; for a shape after a child, the first row past that child's subtree, as the rows
-    /// lie in preorder, a node's before its children's, so the child's rows sit above the
-    /// backdrop's own. A row its node paints after the backdrop, lower than its children's, still
-    /// reads as before it, which costs a recapture at worst.
+    /// Where the backdrop stands in paint order, as a row of `paint_arena.rows`: every row below
+    /// it paints before the backdrop. Its own `row` for a chrome or a shape before its node's
+    /// children; for a shape after a child, the first row past that child's subtree. A row its
+    /// node paints after the backdrop, lower than its children's, still reads as before it, which
+    /// costs a recapture at worst.
     pub(crate) paint_row: u32,
-    /// The backdrop's screen rect, its paint row's.
     pub(crate) rect: Rect,
     /// The blur of the backdrop's σ in physical px, taken in f32.
     pub(crate) plan: BlurPlan,
-    /// The screen a capture of the backdrop reads: `rect` grown by [`Self::reach`]. The one
-    /// footprint of the backdrop: damage reads it, the encoder keeps the draws under it, and the
-    /// capture copies it.
+    /// The screen a capture of the backdrop reads: `rect` grown by [`Self::reach`]. Damage reads
+    /// it, the encoder keeps the draws under it, and the capture copies it.
     pub(crate) footprint: Rect,
 }
 

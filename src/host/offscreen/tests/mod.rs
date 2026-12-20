@@ -29,7 +29,8 @@ use crate::window::window_commands::WindowCommands;
 use crate::window::window_config::WindowConfig;
 use glam::UVec2;
 
-/// The frames of this host's one window as it opens them, over `shared`, on a stream with no device.
+/// The frames of this host's one window as it opens them, over `shared`, on a stream with no
+/// device.
 fn frames(token: WindowToken, shared: &UiResources) -> WindowFrames {
     let spec = WindowSpec {
         token,

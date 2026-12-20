@@ -23,7 +23,8 @@ fn stores_are_isolated() {
     assert!(second.polyline_points.is_empty());
 }
 
-/// A hit is confirmed by equality, so distinct gradients on one hash never share an id; dedup is by hash, so a colliding pair each mint a fresh record (wasted rows, never a wrong one).
+/// A hit is confirmed by equality, so distinct gradients on one hash never share an id; a
+/// colliding pair each mint a fresh record (wasted rows, never a wrong one).
 #[test]
 fn gradient_interner_confirms_equality_across_hash_collisions_and_clears() {
     let ramp = ColorRamp::from([RgbaF32::BLACK, RgbaF32::WHITE]);
@@ -57,7 +58,8 @@ fn gradient_interner_confirms_equality_across_hash_collisions_and_clears() {
     );
     assert_eq!(gradients.records.len(), 4);
 
-    // The reset does not write the index: a slot left under hash 7 must read as absent on its serial alone.
+    // The reset does not write the index: a slot left under hash 7 must read as absent on its
+    // serial alone.
     gradients.clear();
     let after_clear = RecordedGradient {
         axis: FillAxis::ZERO,
@@ -113,7 +115,9 @@ fn gradient_interner_dedups_at_every_table_width() {
     assert_eq!(gradients.records.len() as u64, COUNT);
 }
 
-/// A handle from an earlier pass is rejected by both paths that take one, in every build: the arena is cleared per pass, so a stale span would record another widget's text (hence the release panic `InternedStr` and `Ui::fmt` document). Re-interning a handle copies nothing, so the epoch alone guards it.
+/// A handle from an earlier pass is rejected by both paths that take one, in every build: the
+/// arena is cleared per pass, so a stale span would record another widget's text. Re-interning a
+/// handle copies nothing, so the epoch alone guards it.
 #[test]
 fn a_stale_handle_is_rejected_by_both_paths_in_every_build() {
     let mut store = RecordStore::default();

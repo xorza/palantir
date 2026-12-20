@@ -9,13 +9,12 @@ use crate::ui::Ui;
 use crate::ui::frame_report::FrameReport;
 use crate::window::screenshot::{Screenshot, ScreenshotId};
 
-/// What one window answers its remotes with: the screenshots they asked that have not landed,
-/// one at most for each remote that still waits, as one a remote gave up on goes at the next
-/// frame, and how many sent events it applied, which each frame's summary counts. Each screenshot
-/// answers in the frame its image lands in, which reads it before a later frame replaces it; a
-/// window that closes drops the asks, which its remotes read as [`PlayError::Disconnected`].
-/// Refused: the shots in one type and the count and summary in each player of the window, where
-/// a test's loop wrote its own copy of the window's side.
+/// What one window answers its remotes with: the screenshots they asked that have not landed, one
+/// at most for each remote that still waits, and how many sent events it applied, which each
+/// frame's summary counts. Each screenshot answers in the frame its image lands in; a window that
+/// closes drops the asks, which its remotes read as [`PlayError::Disconnected`]. Refused: the
+/// shots in one type and the count and summary in each player of the window, where a test's loop
+/// wrote its own copy of the window's side.
 #[derive(Debug, Default)]
 pub(crate) struct RemoteEnd {
     pending: Vec<PendingShot>,

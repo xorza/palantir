@@ -24,7 +24,8 @@ pub(crate) struct Scenario {
     pub(crate) name: String,
     /// Each frame's raw rects, unmerged, in the order a fold takes them.
     pub(crate) frames: Vec<Vec<Rect>>,
-    /// Frames this stands for in a weighted mean: one for a made case, the count for a recorded one.
+    /// Frames this stands for in a weighted mean: one for a made case, the count for a recorded
+    /// one.
     pub(crate) weight: u32,
     pub(crate) scope: Scope,
 }
@@ -525,7 +526,6 @@ pub(crate) fn catalog() -> Vec<Scenario> {
     out
 }
 
-/// The scenario called `name`, for a case that names one.
 pub(crate) fn named(name: &str) -> Scenario {
     catalog()
         .into_iter()

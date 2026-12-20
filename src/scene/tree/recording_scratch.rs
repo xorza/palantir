@@ -1,4 +1,5 @@
-//! Per-plane recording-only state, kept off [`Tree`](crate::scene::tree::Tree) so downstream passes holding `&Tree` cannot reach transient state. Cleared by `Forest::pre_record`.
+//! Per-plane recording-only state, kept off [`Tree`](crate::scene::tree::Tree) so downstream
+//! passes holding `&Tree` cannot reach it. Cleared by `Forest::pre_record`.
 
 use crate::primitives::layout::layout_mode::GridDefId;
 use crate::primitives::layout::placement::Placement;
@@ -13,7 +14,9 @@ pub(crate) struct OpenFrame {
     /// The node's grid, when it is one, which its children's cells mark as spanning.
     pub(crate) grid: Option<GridDefId>,
     pub(crate) inherited: Inherited,
-    /// Paint-arena rows this node's span holds so far: the chrome row (seeded to 1 at open) plus one per direct shape or child, mirroring `cascade::compute_paint_rect` so an animated shape records its row at add time.
+    /// Paint-arena rows this node's span holds so far: the chrome row (seeded to 1 at open) plus
+    /// one per direct shape or child, mirroring `cascade::compute_paint_rect`, so an animated
+    /// shape records its row at add time.
     pub(crate) paint_rows: u32,
 }
 
@@ -23,18 +26,19 @@ pub(crate) struct OpenFrame {
 pub(crate) struct PendingRoot {
     /// Where its roots sit on the surface.
     pub(crate) placement: Placement,
-    /// The layer the scope asked for, which its roots keep: an overlay nested in a higher layer
-    /// records there but stays what it asked to be.
+    /// The layer the scope asked for, which its roots keep, though one nested in a higher layer
+    /// records there.
     pub(crate) layer: Layer,
     /// Whether the scope it was raised from is disabled. A side plane is a tree of its own, so a
     /// popup raised in a disabled panel would otherwise be live.
     pub(crate) owner_disabled: bool,
 }
 
-/// Per-plane recording-only state: the ancestor stack and the pending overlay root. Drained at every top-level `close_node`.
+/// The ancestor stack and the pending overlay root; drained at every top-level `close_node`.
 #[derive(Debug, Default)]
 pub(crate) struct RecordingScratch {
-    /// Ancestor stack for the open scope; empty outside the `pre_record` ↔ root `close_node` window, capacity retained.
+    /// Ancestor stack for the open scope; empty outside the `pre_record` to root `close_node`
+    /// window.
     pub(crate) open_frames: Vec<OpenFrame>,
 
     /// The active `Forest::push_layer` scope's roots; `None` outside every scope, where a root is
@@ -48,7 +52,8 @@ impl RecordingScratch {
         self.pending = None;
     }
 
-    /// True when any open ancestor in the active scope is `disabled=true`; `cascade.disabled` is one frame stale, so without this an inherited-disabled child paints alive on first appearance.
+    /// True when any open ancestor in the active scope is disabled; `cascade.disabled` is one
+    /// frame stale, so without this an inherited-disabled child paints alive on first appearance.
     #[inline]
     pub(crate) fn ancestor_disabled(&self) -> bool {
         self.open_frames.last().map_or_else(

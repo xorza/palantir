@@ -1,6 +1,5 @@
-//! The theme bundle every widget styles from: one submodule per widget theme, over the shared [`palette`], [`text_style`], [`text_style_overrides`] and [`look`] vocabulary.
-//!
-//! [`Theme`] aggregates them; a widget reads only its own slice, so a bundle grows a field without changing existing widgets.
+//! The theme bundle every widget styles from: one submodule per widget theme, over the shared
+//! [`palette`], [`text_style`], [`text_style_overrides`] and [`look`] vocabulary.
 //!
 //! Plain look data: it knows no `Widget` or `Ui`, and `Widget::wear` applies a look.
 
@@ -89,9 +88,12 @@ use std::time::Duration;
 ///
 /// # Overriding a widget's look
 ///
-/// Every themed widget takes `.style(&XTheme)`, which replaces its whole bundle for that call. To move one axis, build from the theme: `SpinnerTheme { color: red, ..ui.theme().spinner.clone() }`.
+/// Every themed widget takes `.style(&XTheme)`, which replaces its whole bundle for that call. To
+/// move one axis, build from the theme: `SpinnerTheme { color: red, ..ui.theme().spinner.clone() }`.
 ///
-/// Some widgets expose one-axis hatches (e.g. [`Separator::color`](crate::Separator::color), [`Text::bold`](crate::Text::bold)): an `Option<T>` merged over the resolved bundle at `show()`, for per-call properties of one occurrence. An axis set the same way everywhere belongs in the bundle.
+/// Some widgets expose one-axis hatches (e.g. [`Separator::color`](crate::Separator::color),
+/// [`Text::bold`](crate::Text::bold)): an `Option<T>` merged over the resolved bundle at `show()`,
+/// for per-call properties of one occurrence.
 ///
 /// # Disabled state
 ///
@@ -99,18 +101,16 @@ use std::time::Duration;
 ///
 /// # Blending
 ///
-/// [`Lerp::lerp`](crate::widget::Lerp::lerp) blends two themes as Flutter's
-/// `ThemeData.lerp` does: colors, lengths, spacings, radii and font sizes blend, and a value with
-/// no blend switches at `t = 0.5`. A [`Self::panel_chrome`] one end lacks blends through
-/// [`Chrome::NONE`](crate::Chrome::NONE), and a text axis one end's overrides leave to
-/// [`Self::text`] blends from that end's ambient value, so each step shows a blend of what the
-/// ends show.
+/// [`Lerp::lerp`](crate::widget::Lerp::lerp) blends two themes as Flutter's `ThemeData.lerp` does:
+/// colors, lengths, spacings, radii and font sizes blend, and a value with no blend switches at
+/// `t = 0.5`. A [`Self::panel_chrome`] or text axis one end lacks blends from what that end shows.
 #[derive(
     Clone, Debug, PartialEq, ::serde::Serialize, palantir_derive::Lerp, palantir_derive::ThemeWalk,
 )]
 #[animate(before_lerp = Self::share_text_axes)]
 pub struct Theme {
-    /// What every [`crate::Button`] wears; [`crate::ComboBox`] and [`crate::DragValue`] derive from it.
+    /// What every [`crate::Button`] wears; [`crate::ComboBox`] and [`crate::DragValue`] derive
+    /// from it.
     pub button: ButtonTheme,
     /// Toggle widgets share a theme type, not a slot.
     pub checkbox: ToggleTheme,
@@ -154,40 +154,42 @@ pub struct Theme {
     pub splitter: SplitterTheme,
     /// What every [`crate::TabStrip`], [`crate::TabbedView`] and [`crate::DockView`] pane wears.
     pub tabs: TabsTheme,
-    /// [`crate::DockView`]'s drop preview and trailing chip; dividers read [`Self::splitter`], panes [`Self::tabs`].
+    /// [`crate::DockView`]'s drop preview and trailing chip; dividers read [`Self::splitter`],
+    /// panes [`Self::tabs`].
     pub dock: DockTheme,
     /// [`crate::Expander`] header and body inset.
     pub expander: ExpanderTheme,
     /// Ring around the keyboard-focused widget.
     pub focus_ring: FocusRingTheme,
-    /// Ambient text style every [`Text`](crate::Text) falls back to; other text slots are [`TextStyleOverrides`] over this.
+    /// Ambient text style every [`Text`](crate::Text) falls back to; other text slots are
+    /// [`TextStyleOverrides`] over this.
     pub text: TextStyle,
-    /// The window's background, which each frame clears to; [`Palette::window_bg`] in a stock
-    /// theme.
+    /// The window's background, which each frame clears to.
     pub window_bg: RgbaF32,
-    /// What the box of a [`Material`] that names no fallback of its own paints in place of its
-    /// fill while transparency is reduced
-    /// ([`BackdropFallback::ThemeSurface`](crate::BackdropFallback::ThemeSurface)): in a theme from
-    /// parts the popup panel's fill at the least alpha that holds [`Palette::text`] at 4.5:1 over
-    /// any page, opaque where none does, so the box reads as the theme's float surface,
-    /// translucent and readable.
+    /// What a [`Material`] that names no fallback paints in place of its fill while transparency
+    /// is reduced ([`BackdropFallback::ThemeSurface`](crate::BackdropFallback::ThemeSurface)).
+    /// From parts: the popup panel's fill at the least alpha that holds [`Palette::text`] at 4.5:1
+    /// over any page, opaque where none does.
     pub material_fallback: RgbaF32,
     /// The spec a change to this theme runs under, whether [`Ui::set_scheme_theme`](crate::Ui::set_scheme_theme)
-    /// or a turn of the scheme brought it, as CSS reads the new values of `transition-*`
-    /// (<https://www.w3.org/TR/css-transitions-1/>). [`AnimationSpec::THEME`] in a stock theme. A
-    /// blend holds one end's, so read it from [`Ui::scheme_theme`](crate::Ui::scheme_theme).
+    /// or a scheme turn brought it, as CSS reads the new values of `transition-*`
+    /// (<https://www.w3.org/TR/css-transitions-1/>). A blend holds one end's, so read it from
+    /// [`Ui::scheme_theme`](crate::Ui::scheme_theme).
     #[animate(snap)]
     pub transition: AnimationSpec,
-    /// Default chrome for in-tree containers (`Panel`, `Grid`) without chrome of their own. `None` leaves them unpainted; a popup reads [`Self::popup`].
+    /// Default chrome for in-tree containers (`Panel`, `Grid`) without chrome of their own. `None`
+    /// leaves them unpainted; a popup reads [`Self::popup`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub panel_chrome: Option<Chrome>,
-    /// Default clip mode for containers that set none; the rounded mask uses [`Self::panel_chrome`]'s `radius`.
+    /// Default clip mode for containers that set none; the rounded mask uses
+    /// [`Self::panel_chrome`]'s `radius`.
     #[serde(skip_serializing_if = "is_clip_none")]
     #[animate(snap)]
     pub panel_clip: ClipMode,
 }
 
-/// One text-bearing slot of a theme, as [`ThemeWalk::each_text_mut`] hands it over: a whole style, or a look's overrides folded onto [`Theme::text`].
+/// One text-bearing slot of a theme, as [`ThemeWalk::each_text_mut`] hands it over: a whole
+/// style, or a look's overrides folded onto [`Theme::text`].
 #[derive(Debug)]
 pub(crate) enum ThemeText<'a> {
     Style(&'a mut TextStyle),
@@ -201,14 +203,11 @@ pub(crate) enum ThemeTextRef<'a> {
     Overrides(&'a TextStyleOverrides),
 }
 
-/// A theme part's text, press and material slots: [`Self::each_text`] reads each text slot,
-/// [`Self::each_text_mut`] writes it, [`Self::zip_text_mut`] writes it beside the same slot of
-/// another value, and [`Self::each_press`] and [`Self::each_material`] read each press and
-/// material slot, in field order.
-/// [`Theme::faces_valid`], [`Theme::scale_text`], [`Theme::share_text_axes`],
-/// [`Theme::press_effects`] and [`Theme::materials`] drive it. A part derives it and walks every
-/// field, so each field's type implements it, a value that holds none of the slots through
-/// `no_theme_walk!`, and a field of a new type fails to compile until its type says what it holds.
+/// A theme part's text, press and material slots, each visited in field order: text by
+/// [`Self::each_text`], [`Self::each_text_mut`] and [`Self::zip_text_mut`], press slots by
+/// [`Self::each_press`], materials by [`Self::each_material`]. A part derives it, so each field's
+/// type implements it, a value that holds none of the slots through `no_theme_walk!`, and a field
+/// of a new type fails to compile until its type says what it holds.
 pub(crate) trait ThemeWalk {
     /// Each text slot, in field order, to read.
     fn each_text<F>(&self, f: &mut F)
@@ -225,8 +224,7 @@ pub(crate) trait ThemeWalk {
     where
         F: FnMut(ThemeText<'_>, ThemeText<'_>);
 
-    /// Each press slot, in field order, to read ([`Theme::press_effects`]); a value that holds
-    /// none visits nothing.
+    /// Each press slot, in field order, to read ([`Theme::press_effects`]).
     #[inline]
     fn each_press<F>(&self, _: &mut F)
     where
@@ -234,8 +232,7 @@ pub(crate) trait ThemeWalk {
     {
     }
 
-    /// Each material a slot holds, in field order, to read ([`Theme::materials`]); a value that
-    /// holds none visits nothing.
+    /// Each material a slot holds, in field order, to read ([`Theme::materials`]).
     #[inline]
     fn each_material<F>(&self, _: &mut F)
     where
@@ -421,11 +418,13 @@ fn text_scale_is_valid(scale: f32) -> bool {
 }
 
 impl Theme {
-    /// Multiply every font size in the theme by `factor`. Relative and composing (`1.25` then `1.6` lands at 2.0×); colors, spacing and chrome are untouched.
+    /// Multiply every font size in the theme by `factor`. Relative and composing; colors, spacing
+    /// and chrome are untouched.
     ///
     /// # Panics
     ///
-    /// Panics if `factor` is not finite and positive, or would push a font size or line height outside what the shaper accepts. Checked before the first write, so a rejection leaves the theme untouched.
+    /// Panics if `factor` is not finite and positive, or would push a font size or line height
+    /// outside what the shaper accepts. Checked before the first write.
     pub fn scale_text(&mut self, factor: f32) {
         assert!(text_scale_is_valid(factor), "{TEXT_SCALE_ERROR}");
         assert!(self.faces_valid(factor), "{SCALED_TEXT_METRICS_ERROR}");
@@ -438,21 +437,19 @@ impl Theme {
 
     /// Dress every floating surface in `material`: the panels of menus and combo lists, the color
     /// picker's popup, a bare popup's panel, tooltips and the modal's panel. Each keeps its
-    /// fill's color at the material's fill alpha over its material, blurred, frosted or glass, held so the
-    /// weakest ink its recipe paints reads at WCAG 4.5:1 over any backdrop, read from this theme:
-    /// a menu row's shortcut ink on a menu and on a bare popup, which an app fills with rows like
-    /// a menu's, the picker's channel-name ink, the tooltip's text, and the ambient text on the
-    /// modal, whose content is the app's.
-    /// The stock themes dress them already in [`Metrics::float_material`]; an app dresses them in
-    /// its own here, as WinUI's flyouts, menus and tooltips wear acrylic
+    /// fill's color at the material's fill alpha, held so the weakest ink its recipe paints reads
+    /// at WCAG 4.5:1 over any backdrop, read from this theme: a menu row's shortcut ink on a menu
+    /// and on a bare popup, the picker's channel-name ink, the tooltip's text, and the ambient text
+    /// on the modal.
+    /// The stock themes dress them already in [`Metrics::float_material`]. One material for every
+    /// float, as WinUI's flyouts, menus and tooltips wear acrylic
     /// (<https://learn.microsoft.com/windows/apps/design/style/acrylic>) and macOS's menus and
-    /// popovers vibrancy, one material for every float. Refused: a helper in each app, which a new
-    /// floating slot would miss with no error.
+    /// popovers vibrancy. Refused: a helper in each app, which a new floating slot would miss.
     ///
     /// # Panics
     ///
-    /// Unless the material holds its kinds, as a [`Material`] checks where it
-    /// enters, and each float takes the material, as [`FloatMaterial::dress`] requires.
+    /// Unless the material holds its kinds, as a [`Material`] checks where it enters, and each
+    /// float takes the material, as [`FloatMaterial::dress`] requires.
     #[track_caller]
     pub fn dress_floats(&mut self, material: &FloatMaterial) {
         material.validate();
@@ -463,7 +460,7 @@ impl Theme {
             modal,
             popup,
             text,
-            // Not floating: drawn in the tree, or a scalar.
+            // Not floating.
             button: _,
             checkbox: _,
             radio: _,
@@ -489,7 +486,7 @@ impl Theme {
             panel_chrome: _,
             panel_clip: _,
         } = self;
-        // A bare popup holds a menu row's shortcut ink, as an app fills it with rows like a menu's.
+        // A bare popup is filled with rows like a menu's.
         let shortcut = menu.item.shortcut_ink(text);
         for dressed in [
             menu.try_dress(material, text),
@@ -502,7 +499,7 @@ impl Theme {
         }
     }
 
-    /// The effect each press slot names, in field order, a name once for each slot that names it.
+    /// The effect each press slot names, in field order, once per slot that names it.
     pub(crate) fn press_effects(&self, mut f: impl FnMut(EffectName<PressParams>)) {
         self.each_press(&mut |press: &PressEffect| f(press.effect));
     }
@@ -512,9 +509,8 @@ impl Theme {
         self.each_material(&mut f);
     }
 
-    /// Whether `effects` paints every effect the theme names: each press slot's a color effect
-    /// over [`PressParams`], and each material's one over the lanes the material holds. The first
-    /// slot in field order that fails names the error.
+    /// Whether `effects` paints every effect the theme names. The first slot in field order that
+    /// fails names the error.
     pub(crate) fn check_effects(&self, effects: &EffectRegistry) -> Result<(), ThemeEffectError> {
         let press = EffectTypes::of::<PressParams, ColorEffect>();
         let mut checked = Ok(());
@@ -544,9 +540,8 @@ impl Theme {
         checked
     }
 
-    /// Whether every text slot, its font sizes scaled by `factor`, makes a face the shaper accepts:
-    /// a whole style alone, an override as the face it makes over the scaled [`Self::text`]. An
-    /// override valid alone can make an invalid face, as a leading factor of 1e-6 over a 14 px
+    /// Whether every text slot, its font sizes scaled by `factor`, makes a face the shaper accepts.
+    /// An override valid alone can make an invalid face, as a leading factor of 1e-6 over a 14 px
     /// ambient makes a 1.4e-5 px line.
     pub(crate) fn faces_valid(&self, factor: f32) -> bool {
         let scale = |px: f32| px * factor;
@@ -569,8 +564,7 @@ impl Theme {
     }
 
     /// Give each end of a lerp the text axes only the other end's overrides name, from its own
-    /// [`Self::text`]: an absent axis shows the ambient value, so the lerp blends from what each
-    /// end shows, as an absent value blends through its neutral. What either end shows is
+    /// [`Self::text`], so the lerp blends from what each end shows. What either end shows is
     /// unchanged. The derived `lerp` runs it.
     pub(crate) fn share_text_axes(a: &mut Self, b: &mut Self) {
         let (ambient_a, ambient_b) = (a.text, b.text);
@@ -581,7 +575,9 @@ impl Theme {
         });
     }
 
-    /// Assemble a full theme from a [`Palette`]'s colors and a [`Metrics`]' steps. The single source of the recipes: [`Self::stock`] is `from_parts` over a built-in palette and `Metrics::DEFAULT`.
+    /// Assemble a full theme from a [`Palette`]'s colors and a [`Metrics`]' steps. The single
+    /// source of the recipes: [`Self::stock`] is `from_parts` over a built-in palette and
+    /// `Metrics::DEFAULT`.
     ///
     /// # Panics
     ///
@@ -642,13 +638,11 @@ fn material_fallback(p: &Palette, m: &Metrics) -> RgbaF32 {
     surface.with_alpha(fallback_alpha(p.text, surface))
 }
 
-/// [`Theme`] as a file holds it, read straight into a `Theme` by serde's remote derive
-/// (<https://serde.rs/remote-derive.html>), so the fields are listed once more and the compiler
-/// holds the list whole. Each slot checks itself as it reads, and [`Theme`]'s `Deserialize` then
-/// checks each override as the face it makes over [`Theme::text`] ([`Theme::faces_valid`]),
-/// which no slot alone can see. Refused: `#[serde(remote = "Self")]` on `Theme`, whose derive adds
-/// a public inherent `Theme::deserialize` that skips the check, and that the call
-/// `Theme::deserialize(d)` picks over the trait's.
+/// [`Theme`] as a file holds it, read into a `Theme` by serde's remote derive
+/// (<https://serde.rs/remote-derive.html>), so the compiler holds the field list whole. Each slot
+/// checks itself as it reads, and [`Theme`]'s `Deserialize` then checks each override as the face
+/// it makes over [`Theme::text`] ([`Theme::faces_valid`]). Refused: `#[serde(remote = "Self")]` on
+/// `Theme`, whose derive adds a public `Theme::deserialize` that skips the check.
 #[derive(Debug, ::serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[serde(remote = "Theme")]
@@ -681,7 +675,7 @@ struct UncheckedTheme {
     window_bg: RgbaF32,
     material_fallback: RgbaF32,
     transition: AnimationSpec,
-    // This and the next are left out of a file when absent, as `Theme` writes them.
+    // Left out of a file when absent, as `Theme` writes them.
     #[serde(default)]
     panel_chrome: Option<Chrome>,
     #[serde(default)]

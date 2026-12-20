@@ -20,9 +20,8 @@ use std::fmt;
 /// The compositor renders into the surface texture.
 const REQUIRED_SURFACE_USAGES: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMENT;
 
-/// Taken when offered. A GLES surface is the default framebuffer and
-/// advertises only `RENDER_ATTACHMENT`, so requiring these made it unusable;
-/// without `COPY_DST` the backbuffer is drawn onto the surface
+/// Taken when offered. A GLES surface advertises only `RENDER_ATTACHMENT`, so requiring these made
+/// it unusable; without `COPY_DST` the backbuffer is drawn onto the surface
 /// ([`Backbuffer::present_onto`](crate::gpu::surface::backbuffer::Backbuffer::present_onto)), and
 /// without `COPY_SRC` a frame whose backdrops capture paints through the backbuffer.
 const OPTIONAL_SURFACE_USAGES: wgpu::TextureUsages =
@@ -41,14 +40,11 @@ trait InstanceDisplay: HasDisplayHandle + fmt::Debug + Send + Sync {}
 
 impl<D: HasDisplayHandle + fmt::Debug + Send + Sync> InstanceDisplay for D {}
 
-/// Native-surface authority retained after startup.
 #[derive(Debug)]
 pub(crate) struct SurfaceManager {
     /// What every instance opens on: a handle to the display alone, as [`FirstWindow::display`].
     display: Arc<dyn InstanceDisplay>,
-    /// The instance the windows' surfaces are made on, opened again by each recovery.
     instance: wgpu::Instance,
-    /// The adapter of the device the windows draw with now, which a recovery picks again.
     adapter: wgpu::Adapter,
     /// Sealed at startup, and asked for again by a recovery. Its pacing is app-global; both
     /// states map to automatic policies every surface accepts.
@@ -66,7 +62,6 @@ pub(crate) struct FirstWindow<'a, D, W> {
     /// the display alone, so the window's native resources go when the window closes.
     pub(crate) display: D,
     pub(crate) window: &'a Arc<W>,
-    /// The window's physical extent.
     pub(crate) size: UVec2,
 }
 
@@ -80,7 +75,6 @@ pub(crate) struct SurfaceStartup {
 }
 
 impl SurfaceManager {
-    /// Pick the shared adapter and device, and create the first native surface.
     pub(crate) fn start<D, W>(
         first: FirstWindow<'_, D, W>,
         cfg: HostGpuConfig,
@@ -114,10 +108,10 @@ impl SurfaceManager {
     }
 
     /// Open a new device in place of a lost one, as [`Self::start`] opened the first: on a new
-    /// instance, on an adapter picked again, which presents to `window`, whose `surface` is made
-    /// again on it. The old surface goes first, as it unconfigures on the device it was built for
-    /// and a platform may refuse a second surface on one window; configured on the new device, it
-    /// would release its old swapchain through that device (wgpu-hal `vulkan::Surface::configure`).
+    /// instance and a re-picked adapter, presenting to `window`, whose `surface` is made again on
+    /// it. The old surface goes first, as it unconfigures on the device it was built for and a
+    /// platform may refuse a second surface on one window; configured on the new device, it would
+    /// release its old swapchain through that device (wgpu-hal `vulkan::Surface::configure`).
     ///
     /// A new instance, so nothing the lost device's instance read of its adapters outlives a
     /// driver update or a removed GPU. Every other window's surface is made again on it

@@ -5,8 +5,8 @@ use std::error;
 use std::fmt;
 use std::fmt::{Display, Formatter};
 
-/// An [`Image`](crate::primitives::paint::image::Image) with an axis past
-/// the device's largest 2D texture, refused for GPU upload.
+/// An [`Image`](crate::primitives::paint::image::Image) with an axis past the device's largest 2D
+/// texture, refused for GPU upload.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ImageSizeError {
     /// Rejected intrinsic pixel dimensions.

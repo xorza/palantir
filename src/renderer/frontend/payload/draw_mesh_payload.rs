@@ -35,7 +35,8 @@ impl PaintPayload for DrawMeshPayload {
         }
     }
 
-    /// Paints nothing with empty vertices, under one triangle, a non-multiple-of-3 index count, or a transparent tint.
+    /// Paints nothing with empty vertices, under one triangle, a non-multiple-of-3 index count, or
+    /// a transparent tint.
     #[inline]
     fn is_noop(&self) -> bool {
         self.vertices.len == 0

@@ -19,25 +19,24 @@ use std::rc::Rc;
 
 /// A centered dialog over a dimming, input-blocking barrier in [`Layer::Modal`].
 /// The barrier or Esc closes it as [`OverlayClose::Dismissed`](crate::OverlayClose::Dismissed)
-/// unless [`Self::click_outside`] blocks them; a [`Ui::close_overlay`] in the body closes it from inside.
+/// unless [`Self::click_outside`] blocks them; a [`Ui::close_overlay`] in the body closes it
+/// from inside.
 ///
 /// On the frame it opens, focus moves to its first Tab stop, however it was opened, as
 /// WAI-ARIA's dialog pattern asks (<https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/>),
-/// and returns to the widget that held it when the modal closes. A popup moves focus only when
-/// opened from the keyboard, as a native menu opened by a click highlights no row.
+/// and returns to the widget that held it when the modal closes.
 ///
 /// In the frame it opens, every light-dismiss overlay open before it closes as
-/// [`OverlayClose::Dismissed`](crate::OverlayClose::Dismissed), but those it records inside: such
-/// an overlay records collapsed, so the frame paints it gone. A menu on [`Layer::Menu`] would
-/// otherwise sit above the scrim and take the first press; Windows ends a menu's mode as a dialog
-/// activates. Record a modal before the overlays it may open over: one that already recorded in
-/// the pass costs the frame a second pass.
+/// [`OverlayClose::Dismissed`](crate::OverlayClose::Dismissed), except those it records inside:
+/// such an overlay records collapsed, so the frame paints it gone. A menu on [`Layer::Menu`]
+/// would otherwise sit above the scrim and take the first press; Windows ends a menu's mode as
+/// a dialog activates. Record a modal before the overlays it may open over: one that already
+/// recorded in the pass costs the frame a second pass.
 ///
 /// A modal is open while it records. Stop recording it only on the frame its response reads
 /// [`closed`](OverlayResponse::closed), or after
-/// [`Ui::withdraw_input_scope`](crate::Ui::withdraw_input_scope) of its id, as a caller does when
-/// a choice in its body ends it: a modal that merely stops recording keeps every key and press one
-/// more frame, so the next key goes nowhere.
+/// [`Ui::withdraw_input_scope`](crate::Ui::withdraw_input_scope) of its id: a modal that merely
+/// stops recording keeps every key and press one more frame, so the next key goes nowhere.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Modal<'a> {
@@ -61,7 +60,8 @@ impl<'a> Modal<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::modal`](crate::Theme::modal); [`Self::chrome`] and [`Self::scrim`] still win.
+    /// Per-instance override of [`Theme::modal`](crate::Theme::modal); [`Self::chrome`] and
+    /// [`Self::scrim`] still win.
     pub fn style(mut self, s: impl Into<Option<&'a ModalTheme>>) -> Self {
         self.style = s.into();
         self
@@ -83,9 +83,8 @@ impl<'a> Modal<'a> {
 
     /// What a press on the barrier and Esc do: [`ClickOutside::Dismiss`], the default, closes it
     /// as [`OverlayClose::Dismissed`](crate::OverlayClose::Dismissed); [`ClickOutside::Block`]
-    /// swallows both and stays open, for a dialog the user must answer, as a confirmation of
-    /// unsaved work is. A modal always blocks the layers below it; a [`Popup`](crate::Popup) is
-    /// the overlay presses pass through.
+    /// swallows both and stays open, for a dialog the user must answer. A modal always blocks the
+    /// layers below it; a [`Popup`](crate::Popup) is the overlay presses pass through.
     pub const fn click_outside(mut self, click_outside: ClickOutside) -> Self {
         self.click_outside = click_outside;
         self

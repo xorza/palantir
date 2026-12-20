@@ -5,13 +5,13 @@ use crate::window::window_requests::MAX_PENDING_SCREENSHOTS;
 use std::error;
 use std::fmt;
 
-/// Why a window took no screenshot ask; no image lands for it.
+/// Why a window took no screenshot ask.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScreenshotRefusal {
     /// The region holds no pixel of the window.
     EmptyRegion,
-    /// The window owes as many images as it holds at once: asked and not painted, or on their way
-    /// back from the device. One lands a frame, so an ask in a later frame finds room.
+    /// The window already owes as many images as it holds at once (asked and not painted, or on
+    /// their way back). One lands a frame, so a later ask finds room.
     Full,
 }
 

@@ -6,9 +6,8 @@ use crate::text::probe::Caret;
 use crate::text::render::RunPlacement;
 use std::ops;
 
-/// `cursor_xy(...).x` on the mono fallback: each ASCII byte is
-/// `font_size * 0.5` wide, independent of `line_height`. Empty text and zero
-/// offset give zero.
+/// `cursor_xy(...).x` on the mono fallback: each ASCII byte is `font_size * 0.5` wide, independent
+/// of `line_height`. Empty text and zero offset give zero.
 #[test]
 fn cursor_xy_x_cases() {
     let cases: &[(&str, &str, usize, f32, f32, f32)] = &[
@@ -32,16 +31,15 @@ fn cursor_xy_x_cases() {
     }
 }
 
-/// Caret x at each byte boundary advances with the run's reading direction,
-/// from the edge the direction starts on.
+/// Caret x at each byte boundary advances with the run's reading direction, from the edge the
+/// direction starts on.
 ///
-/// LTR, bundled Inter at 16 px: advances h 9.4609375, e 9.328125, l 3.875,
-/// o 9.59375; the carets are their running sums.
+/// LTR, bundled Inter at 16 px: advances h 9.4609375, e 9.328125, l 3.875, o 9.59375; the carets
+/// are their running sums.
 ///
-/// RTL: no bundled face covers Hebrew, so each letter is the 10.5 px
-/// missing-glyph box. Byte 0 sits at the right edge, 4 × 10.5 = 42, and the
-/// caret walks left. Letters are two bytes, so odd offsets resolve to the
-/// caret after the letter; a glyph-start scan would be a letter off.
+/// RTL: no bundled face covers Hebrew, so each letter is the 10.5 px missing-glyph box. Byte 0
+/// sits at the right edge, 4 × 10.5 = 42, and the caret walks left. Letters are two bytes, so odd
+/// offsets resolve to the caret after the letter.
 #[test]
 fn cursor_xy_walks_with_the_paragraph_direction() {
     let shaper = TextShaper::new();
@@ -71,17 +69,16 @@ fn cursor_xy_walks_with_the_paragraph_direction() {
         carets(rtl_text),
         [42.0, 31.5, 31.5, 21.0, 21.0, 10.5, 10.5, 0.0, 0.0],
     );
-    // The extent spans every glyph, not just the last in the array (leftmost
-    // in RTL), or the run would measure one letter wide. One letter alone
-    // rounds 10.5 up to 11.
+    // The extent spans every glyph, not just the last in the array (leftmost in RTL). One letter
+    // alone rounds 10.5 up to 11.
     assert_eq!(shaper.measure(rtl_text, shape).extent.size.w, 42.0);
     assert_eq!(shaper.measure("\u{5e9}", shape).extent.size.w, 11.0);
 }
 
 #[test]
 fn byte_at_xy_mono_fallback() {
-    // Mono shaper: glyph_w = 8 px at 16 px font; `byte_at_xy` ignores y and
-    // picks the boundary whose prefix-x is closest to `target_x`.
+    // Mono shaper: glyph_w = 8 px at 16 px font; `byte_at_xy` ignores y and picks the boundary
+    // whose prefix-x is closest to `target_x`.
     let m = TextShaper::test_mono();
     let cases: &[(&str, f32, usize)] = &[
         ("origin", 0.0, 0),
@@ -98,9 +95,9 @@ fn byte_at_xy_mono_fallback() {
     assert_eq!(m.byte_at_xy("ééé", 16.0, 0.0, shape(16.0)), 4);
 }
 
-/// Real shaping: each caret x of "hello" hits back to its own offset, and
-/// either side of a glyph's midpoint picks the nearer edge (`h` spans
-/// 0 to 9.4609375, midpoint 4.73046875). An x past the end clamps.
+/// Real shaping: each caret x of "hello" hits back to its own offset, and either side of a
+/// glyph's midpoint picks the nearer edge (`h` spans 0 to 9.4609375, midpoint 4.73046875). An x
+/// past the end clamps.
 #[test]
 fn byte_at_xy_cosmic_path_hits_each_caret_and_clamps() {
     let m = TextShaper::new();
@@ -201,9 +198,8 @@ fn selection_rects_match_cosmic_highlight_spans() {
             let start = probe::cursor_from_byte(buffer, case.text, case.range.start);
             let end = probe::cursor_from_byte(buffer, case.text, case.range.end);
             for run in buffer.layout_runs() {
-                // Raw `highlight` marks a run whose line differs from both
-                // cursors as fully selected; cosmic's editor guards with this
-                // line-range check, so the oracle must too.
+                // Raw `highlight` marks a run whose line differs from both cursors as fully
+                // selected; cosmic's editor guards with this line-range check, so the oracle must too.
                 if run.line_i < start.line || run.line_i > end.line {
                     continue;
                 }
@@ -224,9 +220,9 @@ fn selection_rects_match_cosmic_highlight_spans() {
             "case: {}",
             case.label
         );
-        // Independent of the oracle: hand-computed placement for partial
-        // ranges. A line is 16 × 1.2 = 19.2 px, snapped to
-        // round(19.2 × 64) / 64 = 19.203125; the lines sit at y = 0, lh, 2 · lh.
+        // Independent of the oracle: hand-computed placement for partial ranges. A line is
+        // 16 × 1.2 = 19.2 px, snapped to round(19.2 × 64) / 64 = 19.203125; the lines sit at
+        // y = 0, lh, 2 · lh.
         let lh = 19.203125;
         assert_eq!(
             16.0 * UI_LEADING,
@@ -252,8 +248,8 @@ fn selection_rects_match_cosmic_highlight_spans() {
 /// RTL ligature, so the glyph is lam-alef's two Arabic glyphs merged into one over both
 /// graphemes at x 0, w 5.808 + 3.504 = 9.312: the lam, bytes 0..2, is the right half,
 /// `4.656..9.312`, and the alef, bytes 2..4, the left, `0..4.656`. cosmic-text's own
-/// `LayoutRun::highlight` walks a glyph left to right and mirrors the two, so the oracle above
-/// holds only for left-to-right clusters.
+/// `LayoutRun::highlight` mirrors the two, so the oracle above holds only for left-to-right
+/// clusters.
 #[test]
 fn a_selection_inside_an_rtl_ligature_follows_its_carets() {
     let m = TextShaper::new();
@@ -294,11 +290,10 @@ fn a_selection_inside_an_rtl_ligature_follows_its_carets() {
     });
 }
 
-/// Byte offsets map to cosmic cursors through the shaped buffer's own lines,
-/// so every ending cosmic splits at (`\n`, `\r`, `\r\n`, `\n\r`) starts a
-/// line there. Rows are `(offset, line, idx, back)`: the cursor an offset
-/// maps to and the offset it maps back to. An offset inside a two-byte ending
-/// sits at its line's end; one past the text clamps to the end.
+/// Byte offsets map to cosmic cursors through the shaped buffer's own lines, so every ending
+/// cosmic splits at (`\n`, `\r`, `\r\n`, `\n\r`) starts a line there. Rows are
+/// `(offset, line, idx, back)`: the cursor an offset maps to and the offset it maps back to. An
+/// offset inside a two-byte ending sits at its line's end; one past the text clamps to the end.
 #[test]
 fn byte_offsets_map_through_cosmic_lines() {
     // (offset, line, index, back)
@@ -351,9 +346,8 @@ fn byte_offsets_map_through_cosmic_lines() {
     }
 }
 
-/// A truncated run shapes its kept prefix and the ellipsis, so a hit
-/// answers a source byte no later than the cut, on a char boundary:
-/// `"ééééé"` cut to `"é…"` answers 0 or 2, never 3 (inside the second `é`).
+/// A truncated run shapes its kept prefix and the ellipsis, so a hit answers a source byte no later
+/// than the cut, on a char boundary: `"ééééé"` cut to `"é…"` answers 0 or 2, never 3.
 #[test]
 fn a_truncated_run_hits_inside_its_kept_prefix() {
     let m = TextShaper::new();
@@ -393,9 +387,8 @@ fn a_truncated_run_hits_inside_its_kept_prefix() {
     );
 }
 
-/// A middle cut shapes `prefix…suffix`, and a probe maps both kept ends to their source bytes:
-/// a caret on a suffix byte lands on the shaped suffix and a hit there answers that byte, while
-/// a byte the cut dropped sits at the end of the prefix, as one past a trailing cut does.
+/// A middle cut shapes `prefix…suffix`, and a probe maps both kept ends to their source bytes: a
+/// byte the cut dropped sits at the end of the prefix, as one past a trailing cut does.
 #[test]
 fn a_middle_cut_run_maps_its_kept_suffix_to_the_source() {
     let m = TextShaper::new();
@@ -460,9 +453,9 @@ fn a_middle_cut_run_maps_its_kept_suffix_to_the_source() {
     );
 }
 
-/// The probe maps through the cut the shaper recorded, not through a comparison of the two
-/// texts: a source made of `…` matches the marker wherever the cut falls, and its kept
-/// `.onnx` still maps back to the source's last bytes.
+/// The probe maps through the cut the shaper recorded, not by comparing the two texts: a source
+/// made of `…` matches the marker wherever the cut falls, and its kept `.onnx` still maps back to
+/// the source's last bytes.
 #[test]
 fn a_middle_cut_of_ellipses_maps_by_the_recorded_cut() {
     let m = TextShaper::new();
@@ -510,9 +503,8 @@ fn a_middle_cut_of_ellipses_maps_by_the_recorded_cut() {
     }
 }
 
-/// Two-line buffer: the line-1 caret sits one line (16 × 1.2 = 19.2 px,
-/// snapped to round(19.2 × 64) / 64) below line 0, pinning multi-line routing
-/// through cosmic's layout_runs.
+/// Two-line buffer: the line-1 caret sits one line (16 × 1.2 = 19.2 px, snapped to
+/// round(19.2 × 64) / 64) below line 0.
 #[test]
 fn cursor_xy_multiline_y_top_advances_per_line() {
     let m = TextShaper::new();
@@ -530,11 +522,10 @@ fn cursor_xy_multiline_y_top_advances_per_line() {
     }
 }
 
-/// Right-aligned multi-line buffer: the caret at byte 4 ("abc\n|") lands on
-/// the empty second line. Cosmic reports `x = 0` there whatever the
-/// alignment, so the empty-line branch uses `empty_line_x`. That edge is the
-/// block's, not the wrap target's: measuring against the wrap target would
-/// align twice.
+/// Right-aligned multi-line buffer: the caret at byte 4 ("abc\n|") lands on the empty second
+/// line. Cosmic reports `x = 0` there whatever the alignment, so the empty-line branch uses
+/// `empty_line_x`. That edge is the block's, not the wrap target's: measuring against the wrap
+/// target would align twice.
 #[test]
 fn cursor_xy_on_empty_line_respects_right_align() {
     let m = TextShaper::new();
@@ -561,13 +552,11 @@ fn cursor_xy_on_empty_line_respects_right_align() {
     );
 }
 
-/// A width-bounded run measures its glyphs, not the distance from the wrap
-/// target's left edge. Cosmic anchors a line where alignment and direction
-/// put it, so the gap before a non-left-aligned run would count as width
-/// (200 px for 43 px of glyphs), inflating a hugging container to the whole
-/// offer. The RTL row is reachable without `text_align`: cosmic lays RTL runs
-/// out leftward from `line_width` (`shape.rs`'s `start_x`), so `HAlign::Auto`
-/// hit it too.
+/// A width-bounded run measures its glyphs, not the distance from the wrap target's left edge.
+/// Cosmic anchors a line where alignment and direction put it, so the gap before a
+/// non-left-aligned run would count as width (200 px for 43 px of glyphs). The RTL row is
+/// reachable without `text_align`: cosmic lays RTL runs out leftward from `line_width`
+/// (`shape.rs`'s `start_x`), so `HAlign::Auto` hit it too.
 #[test]
 fn a_bounded_run_measures_its_glyphs_not_the_gap_before_them() {
     // The RTL row is Arabic, which no bundled face covers; load the Arabic test face.
@@ -576,14 +565,13 @@ fn a_bounded_run_measures_its_glyphs_not_the_gap_before_them() {
         .expect("the Arabic test face loads");
     let wrap = 200.0;
     let bounded = |halign| ui_shape(16.0).width(wrap).halign(halign);
-    // Natural widths far under the 200 px target, or a measurement that ran
-    // to the target would pass by accident.
+    // Natural widths far under the 200 px target, or a measurement that ran to the target would
+    // pass by accident.
     for (label, text, natural) in [("LTR", "ab cd", 43.0), ("RTL", "مرحبا بالعالم", 78.0)]
     {
         let unbounded = m.measure(text, ui_shape(16.0)).size.w;
         assert_eq!(unbounded, natural, "{label}");
-        // The run fits on one line, so binding a width changes only where
-        // cosmic puts the glyphs: every alignment reports the natural width.
+        // The run fits on one line, so binding a width changes only where cosmic puts the glyphs.
         for halign in [
             HAlign::Auto,
             HAlign::Left,
@@ -600,9 +588,8 @@ fn a_bounded_run_measures_its_glyphs_not_the_gap_before_them() {
     }
 }
 
-/// Caret and hit-test must stay exact inverses: `cursor_xy` subtracts the
-/// block origin and `byte_at_xy` adds it back, and a sign slip in either
-/// would break the round trip in our coordinates, not cosmic's.
+/// Caret and hit-test must stay exact inverses: `cursor_xy` subtracts the block origin and
+/// `byte_at_xy` adds it back, so a sign slip in either breaks the round trip.
 #[test]
 fn caret_and_hit_test_round_trip_in_block_local_space() {
     let m = TextShaper::new();
@@ -627,19 +614,16 @@ fn caret_and_hit_test_round_trip_in_block_local_space() {
     }
 }
 
-/// A run's ink outsets, cross-checked against the rasterizer: glyphs drawn as
-/// the backend draws them, from the block origin, at scale 1 and at 1/4. The
-/// pixels drawn must lie inside the block grown by the outset, scaled and
-/// rounded out to physical pixels, as the backend rounds out what text reaches,
-/// and at scale 1 the outset no more than one whole pixel past the coverage
-/// (the rounding up). At 1/4 the 64 px run draws at 16 ppem, where stem darkening grows a side
-/// by 0.0121 and 0.015125 of the size, its bound.
+/// A run's ink outsets, cross-checked against the rasterizer: glyphs drawn as the backend draws
+/// them, from the block origin, at scale 1 and at 1/4. The pixels drawn must lie inside the block
+/// grown by the outset, scaled and rounded out to physical pixels, and at scale 1 the outset no
+/// more than one whole pixel past the coverage (the rounding up). At 1/4 the 64 px run draws at
+/// 16 ppem, where stem darkening grows a side by 0.0121 and 0.015125 of the size, its bound.
 ///
-/// Cases: an italic `f` hangs top right and tail left, at a variable face's
-/// regular and bold; a synthetic italic leans right via skew, and its stem
-/// lies near enough the pen for the darkening bound to reach left; a ring
-/// above a capital and a descender below leave the line box; a negative left
-/// bearing starts left of the pen. A plain `x` stays inside on every side.
+/// Cases: an italic `f` hangs top right and tail left, at a variable face's regular and bold; a
+/// synthetic italic leans right via skew, and its stem lies near enough the pen for the darkening
+/// bound to reach left; a ring above a capital and a descender below leave the line box; a
+/// negative left bearing starts left of the pen. A plain `x` stays inside on every side.
 #[test]
 fn ink_outsets_cover_what_the_rasterizer_draws() {
     let inter_regular_only = || {

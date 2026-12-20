@@ -117,7 +117,7 @@ pub(crate) struct FieldOptions {
 }
 
 impl FieldOptions {
-    /// Each field's options, in field order; every field's error, combined, where any errs.
+    /// Each field's options, in field order; any field's errors are combined.
     pub(crate) fn of_each(fields: &Punctuated<Field, Comma>) -> syn::Result<Vec<Self>> {
         let mut errors = Errors::default();
         let options = fields
@@ -127,7 +127,6 @@ impl FieldOptions {
         errors.or(options)
     }
 
-    /// Unknown idents and a second option error, so typos fail to compile.
     fn of(f: &Field) -> syn::Result<Self> {
         let mut kind = FieldKind::Animated;
         let mut settle_eps = None;
@@ -169,12 +168,10 @@ impl FieldOptions {
 pub(crate) struct Errors(Option<syn::Error>);
 
 impl Errors {
-    /// `result`'s value, or `None` with its error kept.
     pub(crate) fn keep<T>(&mut self, result: syn::Result<T>) -> Option<T> {
         result.map_err(|error| self.push(error)).ok()
     }
 
-    /// Keep `error` beside those kept before.
     pub(crate) fn push(&mut self, error: syn::Error) {
         match &mut self.0 {
             Some(errors) => errors.combine(error),
@@ -182,7 +179,6 @@ impl Errors {
         }
     }
 
-    /// `value` where no error was kept, else every error kept.
     pub(crate) fn or<T>(self, value: T) -> syn::Result<T> {
         self.0.map_or(Ok(value), Err)
     }

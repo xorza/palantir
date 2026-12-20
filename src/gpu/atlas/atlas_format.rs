@@ -14,10 +14,8 @@ pub(crate) enum AtlasFormat {
 }
 
 impl AtlasFormat {
-    /// Every format, in discriminant order.
     pub(crate) const ALL: [Self; 3] = [Self::R8, Self::Rgba8, Self::Rgba16F];
 
-    /// How many formats there are.
     pub(crate) const COUNT: usize = Self::ALL.len();
 
     pub(crate) const fn texel_bytes(self) -> u32 {
@@ -36,12 +34,10 @@ impl AtlasFormat {
 pub(crate) struct PerFormat<T>([T; AtlasFormat::COUNT]);
 
 impl<T> PerFormat<T> {
-    /// Each format's value, as `f` makes it.
     pub(crate) fn from_fn(f: impl FnMut(AtlasFormat) -> T) -> Self {
         Self(AtlasFormat::ALL.map(f))
     }
 
-    /// Each format and its value to change, in [`AtlasFormat::ALL`] order.
     pub(crate) fn iter_mut(&mut self) -> impl ExactSizeIterator<Item = (AtlasFormat, &mut T)> {
         AtlasFormat::ALL.into_iter().zip(&mut self.0)
     }

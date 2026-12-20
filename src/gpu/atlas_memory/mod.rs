@@ -1,6 +1,5 @@
 //! What each GPU atlas holds: the bytes of its textures against the bytes its live items fill,
-//! which the pool's budgets read over the bench scenes
-//! (`cargo atlas-memory`).
+//! which the pool's budgets read over the bench scenes (`cargo atlas-memory`).
 
 pub(crate) mod bench;
 
@@ -10,16 +9,14 @@ use std::fmt::{self, Display};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct AtlasUse {
     pub(crate) name: &'static str,
-    /// The textures it holds.
     pub(crate) textures: u32,
-    /// Their bytes, every mip level counted.
+    /// Its bytes, every mip level counted.
     pub(crate) bytes: u64,
-    /// The bytes its live items fill, `None` for scratch that holds no items.
+    /// The bytes its live items fill; `None` for scratch, which holds no items.
     pub(crate) live_bytes: Option<u64>,
 }
 
 impl AtlasUse {
-    /// The memory `textures` hold, every one a texture of `name` with no live items.
     pub(crate) fn scratch<'a>(
         name: &'static str,
         textures: impl IntoIterator<Item = &'a wgpu::Texture>,
@@ -38,17 +35,16 @@ impl AtlasUse {
     }
 }
 
-/// Every atlas of one device, in a fixed order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct AtlasMemory {
     pub(crate) uses: [AtlasUse; Self::LEN],
 }
 
 impl AtlasMemory {
-    /// The rows a report holds: the pool's mask pages, which glyphs, icons and shadow cutouts
-    /// share, its color pages, which glyphs and icons share, its half-float pages and scratch,
-    /// which backdrop results take, the blur's textures, the gradient rows, and the staging
-    /// targets a device whose passes move their whole target draws page writes into.
+    /// The rows a report holds: the pool's mask pages (glyphs, icons, shadow cutouts), its color
+    /// pages (glyphs, icons), its half-float pages and scratch (backdrop results), the blur's
+    /// textures, the gradient rows, and the staging targets of a device whose passes move their
+    /// whole target draws page writes into.
     pub(crate) const LEN: usize = 6;
 }
 

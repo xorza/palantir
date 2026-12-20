@@ -11,8 +11,7 @@ use crate::primitives::paint::lut_row::LutRow;
 use crate::renderer::render_buffer::gpu_fill::GpuFill;
 
 /// What a backdrop's result is: the backdrop, the screen its capture reads, its blur, and the
-/// texels the result covers. The backdrop ledger decides it before a frame encodes, and the
-/// composer's row carries it to the backend.
+/// texels the result covers. The backdrop ledger decides it before a frame encodes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct BackdropCapture {
     /// The backdrop across frames, which its cached blur keys on.
@@ -20,13 +19,13 @@ pub(crate) struct BackdropCapture {
     /// The physical px the backdrop's capture reads, inside the surface.
     pub(crate) footprint: URect,
     pub(crate) plan: BlurPlan,
-    /// The texels of the plan's last level the backdrop's result covers: its held capture's, or
-    /// this frame's where it takes a new one.
+    /// The texels of the plan's last level the result covers: its held capture's, or this
+    /// frame's where it takes a new one.
     pub(crate) region: URect,
 }
 
 /// A backdrop the composer met: its captured result, by the capture the backdrop ledger decided
-/// and where it comes from this frame. Its effect instance's `backdrop` is its index in
+/// and where it comes from this frame. Its effect instance's `backdrop` indexes
 /// [`RenderBuffer::backdrops`](crate::renderer::render_buffer::RenderBuffer::backdrops).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct BackdropRow {
@@ -34,15 +33,14 @@ pub(crate) struct BackdropRow {
     /// effect's rect grown by its reach, or a material's footprint.
     pub(crate) reads: Rect,
     /// What a material's stage holds its result to and lays over it; `None` for an app's backdrop
-    /// effect's paint, which reads it as it likes.
+    /// effect, which reads it as it likes.
     pub(crate) look: Option<MaterialLook>,
     pub(crate) capture: BackdropCapture,
     pub(crate) source: BackdropSource,
 }
 
-/// What a material's stage does to what its effect shows, as the composer hands it on, lengths in
-/// physical px: the luminance it holds it within, and the solid fill and the border over it, each
-/// faded by a paint animation.
+/// What a material's stage does to what its effect shows, lengths in physical px: the luminance
+/// bound, and the solid fill and the border over it, each faded by a paint animation.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct MaterialLook {
     /// The highest relative luminance the material shows under its fill.
@@ -59,7 +57,6 @@ pub(crate) struct MaterialLook {
 }
 
 impl MaterialLook {
-    /// A look that leaves the result as it is: no bound, no fill or border.
     pub(crate) const PLAIN: Self = Self {
         max_luminance: 65504.0,
         min_luminance: 0.0,
@@ -74,26 +71,24 @@ impl MaterialLook {
     };
 }
 
-/// Where a backdrop's result comes from on one frame, as the composer sets it from the backdrop's
+/// Where a backdrop's result comes from on one frame, as the composer sets it from its
 /// [`BackdropTicket`](crate::renderer::backdrop_captures::BackdropTicket).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BackdropSource {
     /// Its held result serves.
     Held,
-    /// It captures the pixels painted before it out of the target and blurs them, which repaints
-    /// its footprint on a partial frame. The main pass breaks after `runs[..barrier]` to copy
-    /// the capture.
+    /// It captures the pixels painted before it out of the target and blurs them, repainting its
+    /// footprint on a partial frame. The main pass breaks after `runs[..barrier]` to copy it.
     Capture { barrier: u32 },
     /// Nothing is painted before it, so its backdrop is the clear, which a blur leaves as it is:
-    /// it shows the clear and neither captures nor blurs.
+    /// it neither captures nor blurs.
     Clear,
-    /// A later opaque quad over the whole surface folded into the clear and dropped the backdrop's
-    /// draw. It shows nothing and neither captures nor blurs.
+    /// A later opaque quad over the whole surface folded into the clear and dropped the draw. It
+    /// shows nothing and neither captures nor blurs.
     Hidden,
 }
 
 impl BackdropSource {
-    /// Whether the backdrop takes a new result this frame, from a capture or the clear.
     pub(crate) const fn is_new(self) -> bool {
         matches!(self, Self::Capture { .. } | Self::Clear)
     }
@@ -110,9 +105,8 @@ pub(crate) mod internals {
     };
 
     impl BackdropRow {
-        /// Backdrop `i` of the owner `"backdrop"`, reading `footprint` blurred by `plan`, which
-        /// holds its result: no luminance bound, fill or border. Its region is `footprint` on the
-        /// lattice.
+        /// Backdrop `i` of the owner `"backdrop"`, reading `footprint` blurred by `plan`: no
+        /// luminance bound, fill or border; its region is `footprint` on the lattice.
         pub(crate) fn fixture(i: u32, footprint: URect, plan: BlurPlan) -> Self {
             Self {
                 reads: footprint.into(),
@@ -132,7 +126,6 @@ pub(crate) mod internals {
             }
         }
 
-        /// This backdrop taking its result from `source`.
         pub(crate) const fn with_source(mut self, source: BackdropSource) -> Self {
             self.source = source;
             self

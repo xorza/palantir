@@ -11,7 +11,7 @@ pub(crate) const fn frame_time(n: u64, fps: u32) -> Duration {
     Duration::from_nanos(n * 1_000_000_000 / fps as u64)
 }
 
-/// `length` rounded up to whole bars, so a slide ends on a cut of the track.
+/// `length` rounded up to whole bars.
 pub(crate) const fn whole_bars(length: Duration) -> Duration {
     let bars = length.as_nanos().div_ceil(BAR.as_nanos()) as u32;
     Duration::from_secs(BAR.as_secs() * bars as u64)
@@ -24,7 +24,7 @@ mod tests {
     use crate::timeline::{BAR, frame_time, whole_bars};
 
     /// 1/120 s is 8,333,333.3 ns, so frame 1 truncates to 8,333,333 ns, frame 120 lands on 1 s
-    /// with no drift, and frame 121 on 1,008,333,333 ns. At 60 fps, frame 3 is 50 ms exactly.
+    /// and frame 121 on 1,008,333,333 ns. At 60 fps, frame 3 is 50 ms exactly.
     #[test]
     fn frame_times_are_integer_and_do_not_drift() {
         assert_eq!(frame_time(0, 120), Duration::ZERO);

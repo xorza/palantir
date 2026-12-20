@@ -1,4 +1,4 @@
-//! [`MoveDraw`]: a list's moves drawn onto their destination page, one instanced draw a run of a
+//! [`MoveDraw`]: a list's moves drawn onto their destination page, one instanced draw per run of a
 //! source and a destination, as WebRender's `ps_copy` moves texture-cache items.
 
 use crate::gpu::atlas::AtlasPool;
@@ -14,8 +14,8 @@ use crate::gpu::resource::texture_binding::{self, Filtering};
 use std::mem::offset_of;
 use std::ops::Range;
 
-/// One move as the draw reads it: its origin on the source page, its origin on the destination
-/// page, its size, in texels, and the destination page's edge, which places it in clip space.
+/// One move as the draw reads it: its origin on the source page and on the destination page, its
+/// size in texels, and the destination page's edge, which places it in clip space.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct MoveRect {
@@ -26,7 +26,6 @@ pub(crate) struct MoveRect {
 }
 
 impl MoveRect {
-    /// `m` onto a destination page of `dest_edge`.
     pub(crate) fn of(m: Move, dest_edge: u32) -> Self {
         debug_assert_eq!(m.from.size, m.to.size, "a move keeps its item's size");
         Self {
@@ -89,17 +88,15 @@ fn fs(in: MoveOut) -> @location(0) vec4<f32> {
     constants: &[],
 };
 
-/// The draw that moves a list's items: its shader, the source's layout, a pipeline for each list's
-/// format, built on the first move of that list, and a commit's rectangles, every run's one after
-/// another in a buffer that decays as per-frame scratch does (`src/gpu/AGENTS.md`, GPU memory).
+/// The draw that moves a list's items: its shader, the source's layout, a pipeline per list format
+/// built on the first move of that list, and a commit's rectangles in one buffer that decays as
+/// per-frame scratch does (`src/gpu/AGENTS.md`, GPU memory).
 #[derive(Debug)]
 pub(crate) struct MoveDraw {
     shader: wgpu::ShaderModule,
     layout: wgpu::BindGroupLayout,
     pipeline_layout: wgpu::PipelineLayout,
-    /// By [`AtlasFormat`].
     pipelines: PerFormat<Option<wgpu::RenderPipeline>>,
-    /// The commit's rectangles, written once ahead of its runs.
     rects: DynamicBuffer<MoveRect>,
     /// The commit's rectangles as [`Self::stage`] gathers them, kept across commits.
     staged: Vec<MoveRect>,
@@ -136,9 +133,9 @@ impl MoveDraw {
         }
     }
 
-    /// Gather the rectangles of every move `pool`'s lists wait to commit, a run a destination
-    /// page, in the moves' order, and write them through `ctx` ahead of the runs that read them; a
-    /// commit with no move writes nothing, and the buffer steps down with the window.
+    /// Gathers the rectangles of every move `pool`'s lists wait to commit, a run per destination
+    /// page, in the moves' order, and writes them through `ctx` ahead of the runs that read them.
+    /// A commit with no move writes nothing, and the buffer steps down with the window.
     pub(crate) fn stage(&mut self, ctx: &mut GpuCtx<'_>, pool: &AtlasPool) {
         self.staged.clear();
         for format in AtlasFormat::ALL {
@@ -166,9 +163,9 @@ impl MoveDraw {
         self.rects.upload_instances(ctx, &self.staged);
     }
 
-    /// Record `run`, which [`Self::stage`] gathered, on `encoder`: one pass over its destination,
-    /// which keeps the page's other texels, and one instanced draw. The source's group is made for
-    /// the run, as moves come only on the frames a drain runs.
+    /// Records `run`, which [`Self::stage`] gathered, on `encoder`: one pass over its destination,
+    /// which keeps the page's other texels, and one instanced draw. The source's group is made per
+    /// run, as moves come only on the frames a drain runs.
     pub(crate) fn record(
         &mut self,
         gpu: &Gpu,
@@ -229,8 +226,8 @@ impl MoveDraw {
         });
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &group, &[]);
-        // The run's place in the buffer is its slice, not a first instance, which OpenGL ES has
-        // no draw call for.
+        // The run's place in the buffer is its slice, not a first instance, which OpenGL ES has no
+        // draw call for.
         let bytes = |at: u32| u64::from(at) * size_of::<MoveRect>() as u64;
         pass.set_vertex_buffer(
             0,

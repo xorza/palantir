@@ -1,7 +1,6 @@
-//! The public text-geometry surface: read-only caret placement, hit-testing and
-//! selection rects over one shaped layout, reached through
-//! [`Ui::probe_text`](crate::Ui::probe_text). Nothing shaped escapes `src/text/`;
-//! the cosmic-text buffer stays private to this file.
+//! The public text-geometry surface: read-only caret placement, hit-testing and selection rects
+//! over one shaped layout, reached through [`Ui::probe_text`](crate::Ui::probe_text). The
+//! cosmic-text buffer stays private to this file.
 
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -16,23 +15,21 @@ use std::cell::RefMut;
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
-/// Geometry queries over one shaped run, minted by
-/// [`Ui::probe_text`](crate::Ui::probe_text).
+/// Geometry queries over one shaped run, minted by [`Ui::probe_text`](crate::Ui::probe_text).
 ///
-/// **A live probe holds the shaper's exclusive borrow**, so it borrows the `Ui`
-/// mutably: overlapping probes are E0499 at compile time, not a `RefCell` panic.
-/// Sequential probes are fine.
+/// **A live probe holds the shaper's exclusive borrow**, so it borrows the `Ui` mutably:
+/// overlapping probes are E0499 at compile time, not a `RefCell` panic.
 #[derive(Debug)]
 pub struct TextProbe<'a> {
     size: Size,
     text: &'a str,
-    /// Key of the buffer this probe answers against; carried even where nothing was
-    /// shaped, since the metrics live on it. `None` only for a face the shaper can't
-    /// be asked for, which gives a zero-height band ([`Self::line_height`]).
+    /// Key of the buffer this probe answers against, kept even where nothing was shaped, since
+    /// the metrics live on it. `None` only for a face the shaper can't be asked for, which gives
+    /// a zero-height band ([`Self::line_height`]).
     key: Option<TextShapeKey>,
-    /// The run's authored horizontal alignment. Not read off `key`: an unbounded key
-    /// stores `Auto` for every alignment, which would put a right-aligned glyphless
-    /// line's caret at the block's left edge.
+    /// The run's authored horizontal alignment. Not read off `key`: an unbounded key stores
+    /// `Auto` for every alignment, which would put a right-aligned glyphless line's caret at the
+    /// block's left edge.
     halign: HAlign,
     inner: RefMut<'a, ShaperInner>,
 }
@@ -62,7 +59,7 @@ impl<'a> TextProbe<'a> {
         }
     }
 
-    /// Extent of the shaped run; `Size::ZERO` for empty text.
+    /// `Size::ZERO` for empty text.
     pub const fn size(&self) -> Size {
         self.size
     }
@@ -71,11 +68,11 @@ impl<'a> TextProbe<'a> {
         self.key.map_or(0.0, TextShapeKey::line_height)
     }
 
-    /// Shaped run behind this layout; `None` on the mono metric, for empty text, and
-    /// for a face the shaper can't be asked for. Mono is refused rather than missed:
-    /// its key is real, so a buffer another caller shaped under it would give cosmic
-    /// geometry against a mono extent. Every query reports in block-local coordinates,
-    /// so each subtracts [`Shaped::left`] from the buffer's x, or adds it back.
+    /// Shaped run behind this layout; `None` on the mono metric, for empty text, and for a face
+    /// the shaper can't be asked for. Mono is refused rather than missed: its key is real, so a
+    /// buffer another caller shaped under it would give cosmic geometry against a mono extent.
+    /// Every query reports in block-local coordinates, so each subtracts [`Shaped::left`] from
+    /// the buffer's x, or adds it back.
     fn shaped(&self) -> Option<Shaped<'_>> {
         if self.text.is_empty() || self.inner.is_mono() {
             return None;
@@ -88,19 +85,16 @@ impl<'a> TextProbe<'a> {
         })
     }
 
-    /// True where this run had nothing to shape (no bytes, or a face with no usable
-    /// size).
+    /// True where this run had nothing to shape (no bytes, or a face with no usable size).
     const fn shapes_nothing(&self) -> bool {
         self.text.is_empty() || self.key.is_none()
     }
 
-    /// Caret-x for a layout with no shaped buffer. Production reaches this for runs
-    /// that shape nothing: the block is zero-width and the only position is its
-    /// origin. The mono metric also lands here, answered by `mono` (named by full
-    /// path; its module is gated out of production). Anything else is a wiring bug.
-    /// The gate asks which metric measured the run, not whether the text is empty, so
-    /// a cosmic run that lost its buffer trips the assertion instead of taking a mono
-    /// estimate.
+    /// Caret-x for a layout with no shaped buffer. Production reaches this for runs that shape
+    /// nothing: the block is zero-width and the only position is its origin. The mono metric
+    /// also lands here, answered by `mono` (named by full path; its module is gated out of
+    /// production). Anything else is a wiring bug: the gate asks which metric measured the run,
+    /// not whether the text is empty, so a cosmic run that lost its buffer trips the assertion.
     fn unshaped_caret_x(&self, byte_offset: usize) -> f32 {
         #[cfg(feature = "internals")]
         #[expect(
@@ -136,11 +130,10 @@ impl<'a> TextProbe<'a> {
         0
     }
 
-    /// Where the caret sits at `byte_offset`. Multi-line aware; the mono and
-    /// empty-text path is 1D (`y_top = 0`, flat per-byte `x`). Horizontal placement
-    /// uses `LayoutRun::cursor_position`, the geometry `Buffer::hit` inverts, so
-    /// hit-test then caret round-trips; it handles RTL glyphs and offsets inside
-    /// ligature or Indic clusters. `byte_offset` is clamped to the run.
+    /// Where the caret sits at `byte_offset`, clamped to the run. The mono and empty-text path
+    /// is 1D (`y_top = 0`, flat per-byte `x`). Horizontal placement uses
+    /// `LayoutRun::cursor_position`, the geometry `Buffer::hit` inverts, so hit-test then caret
+    /// round-trips, including RTL glyphs and offsets inside ligature or Indic clusters.
     pub fn caret_at(&self, byte_offset: usize) -> Caret {
         let line_height = self.line_height();
         let halign = self.halign;
@@ -189,9 +182,9 @@ impl<'a> TextProbe<'a> {
         })
     }
 
-    /// The byte offset `pos` lands on, in run-local coordinates (click-to-caret),
-    /// clamped to the run. Multi-line via `Buffer::hit`; the mono and empty-text path
-    /// scans one dimension by `x ÷ 0.5·font_size` and ignores `y`.
+    /// The byte offset `pos` lands on, in run-local coordinates (click-to-caret), clamped to the
+    /// run. Uses `Buffer::hit`; the mono and empty-text path scans one dimension by
+    /// `x ÷ 0.5·font_size` and ignores `y`.
     pub fn byte_at(&self, pos: Vec2) -> usize {
         match self.shaped() {
             // `x` is block-local; add it back to buffer space (inverse of [`Self::caret_at`]).
@@ -203,9 +196,9 @@ impl<'a> TextProbe<'a> {
         }
     }
 
-    /// Every rect covering `range`, one per visual line, in run-local coordinates,
-    /// rewriting `out`; `range` is clamped. The caller keeps `out`, so nothing allocates
-    /// per frame (`long_multiline_selection_alloc_free` pins it).
+    /// Rewrites `out` with every rect covering `range`, one per visual line, in run-local
+    /// coordinates; `range` is clamped. The caller keeps `out`, so nothing allocates per frame
+    /// (`long_multiline_selection_alloc_free` pins it).
     pub fn selection_rects(&self, range: Range<usize>, out: &mut Vec<Rect>) {
         out.clear();
         if range.is_empty() {
@@ -231,9 +224,8 @@ impl<'a> TextProbe<'a> {
     }
 }
 
-/// Where a caret sits inside a run: top-left in run-local pixels plus its visual
-/// line's height as laid out (font fallback shifts ascent and descent), so it
-/// matches the glyphs beside it.
+/// Where a caret sits inside a run: top-left in run-local pixels plus its visual line's height
+/// as laid out (font fallback shifts ascent and descent), so it matches the glyphs beside it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Caret {
     /// Horizontal position in the block's local logical pixels.
@@ -244,9 +236,8 @@ pub struct Caret {
     pub line_height: f32,
 }
 
-/// Where the caret on a zero-glyph line sits in a block `block_w` wide (cosmic
-/// reports `x = 0`). Measured against the block, not the wrap width, or the
-/// owner's alignment would apply twice.
+/// Where the caret on a zero-glyph line sits in a block `block_w` wide (cosmic reports `x = 0`).
+/// Measured against the block, not the wrap width, or the owner's alignment would apply twice.
 fn empty_line_x(block_w: f32, halign: HAlign) -> f32 {
     match halign {
         HAlign::Center => block_w * 0.5,
@@ -255,7 +246,6 @@ fn empty_line_x(block_w: f32, halign: HAlign) -> f32 {
     }
 }
 
-/// The rects `selection` covers on `run`, in buffer space.
 fn push_run_selection_rects(
     run: &cosmic_text::LayoutRun<'_>,
     selection: &Range<cosmic_text::Cursor>,
@@ -321,7 +311,6 @@ fn push_run_selection_rects(
     flush(&mut selected);
 }
 
-/// A probe's shaped run: where its block starts in buffer space, and its line map.
 #[derive(Clone, Copy, Debug)]
 struct Shaped<'a> {
     left: f32,
@@ -336,7 +325,7 @@ struct Shaped<'a> {
 #[derive(Clone, Copy, Debug)]
 struct LineMap<'a> {
     buffer: &'a cosmic_text::Buffer,
-    /// Source bytes the buffer shows from the start; always a char boundary.
+    /// Source bytes the buffer shows from the start, on a char boundary.
     shown: usize,
     /// The source's first line kept after a middle cut's `…`.
     suffix: Option<CutSuffix>,
@@ -354,7 +343,6 @@ impl<'a> LineMap<'a> {
         }
     }
 
-    /// The cursor at `byte_offset`, clamped to what the buffer shows.
     fn cursor(&self, byte_offset: usize) -> cosmic_text::Cursor {
         let byte_offset = match self.suffix {
             Some(suffix) if byte_offset >= suffix.src_start => {

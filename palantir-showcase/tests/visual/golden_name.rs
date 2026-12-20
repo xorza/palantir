@@ -12,14 +12,14 @@ use crate::visual_rig::VisualRig;
 /// Declares [`GoldenName`] from one `Variant => "file_stem"` list, so the variants, [`GoldenName::ALL`] and [`GoldenName::name`] cannot drift apart.
 macro_rules! golden_names {
     ($($variant:ident => $file:literal,)*) => {
-        /// One golden the suite draws. A golden file no variant names is an orphan ([`every_golden_file_belongs_to_a_fixture`]); a variant whose fixture is gone still claims its file, so remove it with the fixture.
+        /// One golden the suite draws. A golden file no variant names is an orphan
+        /// ([`every_golden_file_belongs_to_a_fixture`]); remove a variant with its fixture.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub(crate) enum GoldenName {
             $($variant,)*
         }
 
         impl GoldenName {
-            /// Every golden.
             pub(crate) const ALL: &[Self] = &[$(Self::$variant,)*];
 
             /// The golden's file stem under `golden/`.

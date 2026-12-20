@@ -16,20 +16,17 @@ use glam::UVec2;
 use std::iter;
 use std::time::Duration;
 
-/// The render target format every bench uses, sRGB like the swapchain.
 pub(crate) const TARGET_FORMAT: TargetFormat = TargetFormat::RGBA8_SRGB;
 
 /// The adapter policy every bench device opens with, and [`BenchGpu::probe`] picks by.
 const BENCH_POWER: PowerPreference = PowerPreference::HighPerformance;
 
-/// What the adapter the bench devices open on offers, read without opening a device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct BenchAdapter {
     /// Whether it writes timestamps inside a render pass, which a batch's own GPU time needs.
     pub(crate) pass_timestamps: bool,
-    /// Whether it writes timestamps between passes, which the frame's own backdrop timings read.
+    /// Whether it writes timestamps between passes, which the frame's backdrop timings read.
     pub(crate) encoder_timestamps: bool,
-    /// The pitch a device on it copies rows at.
     pub(crate) copy_pitch: CopyPitch,
 }
 
@@ -38,7 +35,8 @@ pub(crate) struct BenchAdapter {
 pub enum Timing {
     /// Requests whichever timestamp and pipeline-statistics features the adapter has.
     Instrumented,
-    /// [`Self::Instrumented`] without in-pass timestamps: a tiler splits the pass at each (a VideoCore GPU reloads the target).
+    /// [`Self::Instrumented`] without in-pass timestamps: a tiler splits the pass at each (a
+    /// VideoCore GPU reloads the target).
     PassOnly,
     /// Requests none, for a driver timing a pass the queries would write into.
     Bare,
@@ -49,7 +47,6 @@ pub enum Timing {
 pub struct BenchGpu {
     pub(crate) gpu: Gpu,
     pub(crate) info: wgpu::AdapterInfo,
-    /// What was granted: empty under [`Timing::Bare`], else a subset of what the flavor asks for.
     pub(crate) timing_features: wgpu::Features,
 }
 
@@ -80,8 +77,8 @@ impl BenchGpu {
         gpu
     }
 
-    /// The adapter the bench devices open on, picked as [`Self::open`] picks it but with no
-    /// device opened; `None` when the host has none.
+    /// The adapter the bench devices open on, picked as [`Self::open`] does without opening a
+    /// device; `None` when the host has none.
     pub(crate) fn probe() -> Option<BenchAdapter> {
         let instance = GpuRequest::instance().ok()?;
         let request = GpuRequest {
@@ -107,7 +104,6 @@ impl BenchGpu {
         OwnedTarget::window(&self.gpu, label, size, TARGET_FORMAT)
     }
 
-    /// Drains completed submissions without blocking; timing readback publishes on a poll.
     pub(crate) fn poll(&self) {
         self.gpu.poll();
     }
@@ -122,7 +118,6 @@ impl BenchGpu {
         self.gpu.clone()
     }
 
-    /// The adapter and the instrumentation granted.
     fn summary(&self) -> String {
         format!(
             "adapter={} backend={:?} TIMESTAMP_QUERY={} INSIDE_PASSES={} INSIDE_ENCODERS={} \
@@ -142,7 +137,7 @@ impl BenchGpu {
 }
 
 /// The device time of a run of whole passes, read through the device's [`GpuTimings`]: from
-/// timestamps written between passes, which split nothing on a tiler, or on the CPU clock from its
+/// timestamps written between passes, which split nothing on a tiler, or on the CPU clock from
 /// submit to the queue's work-done callback where the device writes none there (Metal).
 #[derive(Debug)]
 pub(crate) struct PassTimer {
@@ -159,7 +154,6 @@ impl PassTimer {
         Self { timings }
     }
 
-    /// The device time of the passes `record` encodes, submitted and waited for.
     ///
     /// # Panics
     ///
@@ -173,7 +167,6 @@ impl PassTimer {
         let encoder = |label| {
             device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(label) })
         };
-        // A sink of its own, so no earlier run's time can stand in for this one's.
         let mut sink = GpuPassStats::default();
         let mut run = encoder("palantir.bench.pass_timer");
         self.timings.encoder_mark(&mut run, Mark::RunStart);
@@ -183,7 +176,6 @@ impl PassTimer {
         queue.submit(iter::once(run.finish()));
         self.timings.after_submit(&gpu.gpu, &mut sink);
         gpu.wait();
-        // The run's queries resolve once the queue said it is done, in a submission of their own.
         let mut readback = encoder("palantir.bench.pass_timer.readback");
         self.timings.resolve_done(&mut readback);
         queue.submit(iter::once(readback.finish()));

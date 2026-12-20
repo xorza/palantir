@@ -73,11 +73,10 @@ fn expander_alloc_free() {
     }
 }
 
-/// Mid-tween, the one path that reads a remembered height and clips the body.
-/// Driven frame by frame, not through [`Audit::run`], whose loop holds the clock
-/// still; one 60 Hz step per frame (a smaller step carries below the animation
-/// substep). The long warmup is the reveal settling: a moving `max_size`
-/// invalidates the measure cache each frame until its arenas have grown once.
+/// Mid-tween, the one path that reads a remembered height and clips the body. Driven frame by
+/// frame, not through [`Audit::run`], whose loop holds the clock still; one 60 Hz step per frame (a
+/// smaller step carries below the animation substep). The long warmup is the reveal settling: a
+/// moving `max_size` invalidates the measure cache each frame until its arenas have grown once.
 #[test]
 fn expander_mid_reveal_alloc_free() {
     let base = Theme::stock(ColorScheme::Dark).expander;

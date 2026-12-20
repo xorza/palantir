@@ -1,7 +1,6 @@
 //! [`LayoutRig`]: layout alone. Nodes go into a forest with no widget, so no widget's default
 //! moves an expectation, and the engine lays them out on the mono shaper or the cosmic one. A bare
-//! [`Widget`](crate::widget::Widget) builds a node, as it carries no widget's defaults: its
-//! `Configure` setters are the whole node.
+//! [`Widget`](crate::widget::Widget) carries no defaults: its `Configure` setters are the node.
 
 use crate::effect::effect_registry::EffectRegistry;
 use crate::layout::Layout;
@@ -36,9 +35,9 @@ use crate::text::wrap::TextWrap;
 use crate::widget_core::widget::Widget;
 use glam::Vec2;
 
-/// A forest, the layout engine and the layout it writes, kept across runs as a window keeps them,
-/// so a second run meets the first's measure cache; and the effect registry a text draw resolves
-/// in, built once, as loading the stock effects parses their WGSL.
+/// A forest, the layout engine and the layout it writes, kept across runs as a window keeps them
+/// so a second run meets the first's measure cache, plus the effect registry a text draw resolves
+/// in, built once because loading the stock effects parses their WGSL.
 #[derive(Debug)]
 pub(crate) struct LayoutRig {
     forest: Forest,

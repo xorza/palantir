@@ -26,12 +26,10 @@ impl WakeSignal {
         self.wakes.notify_all();
     }
 
-    /// Whether a wake waits for a frame.
     pub(crate) fn is_pending(&self) -> bool {
         *self.woken()
     }
 
-    /// Take the waiting wake, if one waits.
     pub(crate) fn take(&self) -> bool {
         std::mem::take(&mut *self.woken())
     }

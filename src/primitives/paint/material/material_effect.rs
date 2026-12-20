@@ -10,19 +10,19 @@ use crate::primitives::effect::effect_kind::BackdropEffect;
 use crate::primitives::effect::effect_name::{EffectName, ErasedEffectName};
 use crate::primitives::effect::effect_params::EffectParams;
 
-/// The backdrop effect a [`Material`](crate::Material) wears, by name, with the parameters it
-/// hands it: up to [`Self::MAX_LANES`] f32 lanes, in the order the effect's `Params` struct
-/// declares its members, held inline, so a material stays a plain value a theme saves and a tween
-/// blends. [`Self::new`] lays out the effect's own parameter type, which must be f32 lanes alone,
-/// so the name and its parameters agree by construction; a theme file names the effect and lists
-/// its lanes in order, as Flutter's `FragmentShader.setFloat` and Skia's runtime-effect uniforms
-/// take them, and [`Ui::set_scheme_theme`](crate::Ui::set_scheme_theme) holds their count to the loaded effect's.
+/// The backdrop effect a [`Material`](crate::Material) wears, by name, with its parameters: up to
+/// [`Self::MAX_LANES`] f32 lanes, in the order the effect's `Params` struct declares its members,
+/// held inline, so a material stays a plain value a theme saves and a tween blends.
+/// [`Self::new`] lays out the effect's own parameter type, which must be f32 lanes alone, so the
+/// name and its parameters agree by construction; a theme file names the effect and lists its
+/// lanes in order, as Flutter's `FragmentShader.setFloat` and Skia's runtime-effect uniforms take
+/// them, and [`Ui::set_scheme_theme`](crate::Ui::set_scheme_theme) holds their count to the loaded
+/// effect's.
 ///
 /// Refused: the name and the parameters as two fields, which a caller could set apart; an
 /// allocation of the bytes, which every material built in a frame would pay; any parameter type,
-/// which a blend could not read and a theme file could not hold; more lanes, which every paint
-/// would carry. A larger or integer parameter struct paints through an
-/// [`EffectPaint`](crate::EffectPaint).
+/// which a blend could not read; more lanes, which every paint would carry. A larger or integer
+/// parameter struct paints through an [`EffectPaint`](crate::EffectPaint).
 #[derive(Clone, Copy, PartialEq)]
 #[must_use]
 pub struct MaterialEffect {
@@ -78,8 +78,8 @@ impl MaterialEffect {
         }
     }
 
-    /// How many f32 lanes `U` lays out; `None` unless its fields are f32 lanes alone, which span
-    /// it whole, so every byte is a listed lane, and fit [`Self::MAX_LANES`].
+    /// How many f32 lanes `U` lays out; `None` unless its fields are f32 lanes alone that span it
+    /// whole and fit [`Self::MAX_LANES`].
     pub(crate) const fn lanes_for<U: EffectParams>() -> Option<usize> {
         let size = size_of::<U>();
         let mut listed = 0;
@@ -109,12 +109,10 @@ impl MaterialEffect {
         &self.lanes[..usize::from(self.count)]
     }
 
-    /// The effect's name, as the registry keys it.
     pub(crate) const fn erased_name(&self) -> ErasedEffectName {
         self.name
     }
 
-    /// How many lanes the parameters hold.
     pub(crate) const fn count(&self) -> u8 {
         self.count
     }
@@ -124,7 +122,6 @@ impl MaterialEffect {
         self.name == other.name && self.count == other.count
     }
 
-    /// The lanes as the bytes the effect reads.
     pub(crate) fn bytes(&self) -> &[u8] {
         bytemuck::cast_slice(self.params())
     }
@@ -148,7 +145,6 @@ impl MaterialEffect {
         Self { lanes, ..self }
     }
 
-    /// Whether every lane is finite.
     pub(crate) const fn is_valid(&self) -> bool {
         let mut lane = 0;
         while lane < self.count as usize {

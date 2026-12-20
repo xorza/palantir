@@ -81,7 +81,7 @@ impl Workload {
         }
     }
 
-    /// Source edge: a small texture magnifies for the filter pair; the tap workloads share a large one.
+    /// A small texture magnifies for the filter pair; the tap workloads share a large one.
     const fn texel(self) -> u32 {
         match self {
             Self::Bilinear | Self::Nearest => TEXEL,
@@ -90,7 +90,6 @@ impl Workload {
     }
 }
 
-/// The device timing every GPU case here opens.
 const TIMING: Timing = Timing::Instrumented;
 
 fn texels(edge: u32) -> Vec<u8> {
@@ -113,7 +112,6 @@ fn texels(edge: u32) -> Vec<u8> {
     pixels
 }
 
-/// One frame's scene: `workload`'s image, loaded into `handle` on first use, tinted `tint`.
 #[derive(Debug)]
 struct Scene<'a> {
     handle: &'a mut Option<ImageHandle>,
@@ -200,8 +198,7 @@ impl Fixture {
     }
 }
 
-/// `atomic/image_pipeline/gpu/<workload>`: the image batch of one frame on the device, from its
-/// timestamps. Per fragment.
+/// `atomic/image_pipeline/gpu/<workload>`: the image batch of one frame, per fragment.
 pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
     let Some(backend) = backends.batch_timed_gpu() else {
         return;

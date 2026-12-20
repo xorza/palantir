@@ -10,17 +10,13 @@ use crate::primitives::math::animatable::Animatable;
 
 /// State carried only by the active motion model; the variant is also the mode tag. Both models
 /// hold an offset from the target in motion space, never the value: feeding a rounded value back
-/// would stall a decay short of it, and a target that moves under one key carries the value with
-/// it while the offset keeps its own clock.
+/// would stall a decay short of it.
 ///
 /// A retarget follows the canonical models: a spring keeps its velocity (SwiftUI), a duration
-/// turning back uses CSS Transitions' reversing-adjusted start and shortening. Refused: zeroing
-/// an opposing velocity, a C¹ break; a full restart on reversal.
-///
-/// A run keeps the spec it started under until the next retarget, as CSS Transitions §2.3 keeps
-/// a started transition's duration and timing function. Refused: taking a new spec mid-way from
-/// the value shown, which stretched a run each frame the spec moved and broke C¹ on a change of
-/// model with no change of target.
+/// turning back uses CSS Transitions' reversing-adjusted start and shortening. A run keeps the
+/// spec it started under until the next retarget, as CSS Transitions §2.3 keeps a started
+/// transition's duration and timing function. Refused: zeroing an opposing velocity, a C¹ break;
+/// taking a new spec mid-way, which stretched a run each frame the spec moved.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum MotionRow<T: Animatable> {
     Duration {
@@ -63,7 +59,6 @@ pub(super) struct Retarget<'a, T> {
     pub(super) target: &'a T,
     pub(super) old_key: Option<AnimationKey>,
     pub(super) key: Option<AnimationKey>,
-    /// Whether the row rested on `old_target`.
     pub(super) at_rest: bool,
 }
 
@@ -108,15 +103,13 @@ impl<T: Animatable> MotionRow<T> {
 
     /// Restarts from `cur` toward `target` under `motion`, the spec in force at the change. A run
     /// takes a spec only here, as CSS Transitions §2.3 runs a started transition "based on the
-    /// original timing function, duration, and delay" whatever they become, so a spec that
-    /// changes mid-way neither jumps the value nor stretches the run.
+    /// original timing function, duration, and delay".
     ///
     /// A spring keeps its velocity, so the value moves on without a kink (C¹), as SwiftUI's
     /// springs do. A duration that turns back to its reversing-adjusted start runs from `cur`
-    /// over the share of its length the interrupted segment covered, by CSS Transitions'
-    /// faster reversing, so a toggle undone mid-way takes as long as it ran, not the whole
-    /// length again; the share is measured under the old length and applied to the new one, as
-    /// CSS scales the new `transition-duration`. A change of model starts the new one from rest.
+    /// over the share of its length the interrupted segment covered (CSS Transitions' faster
+    /// reversing), measured under the old length and applied to the new one. A change of model
+    /// starts the new one from rest.
     pub(super) fn retarget(&mut self, change: &mut Retarget<'_, T>, motion: AnimationMotion) {
         match (self, motion) {
             (
@@ -186,7 +179,6 @@ impl<T: Animatable> MotionRow<T> {
         }
     }
 
-    /// Whether `displacement` (and a spring's velocity) is too small to animate.
     pub(super) fn close_enough(&self, displacement: &T) -> bool {
         match self {
             Self::Duration { .. } => duration::within_snap_eps(displacement),
@@ -241,15 +233,13 @@ impl<T: Animatable> MotionRow<T> {
     }
 }
 
-/// The offset from `target` to `cur`, in motion space.
 pub(super) fn offset<T: Animatable>(cur: &T, target: &T) -> T {
     cur.to_motion().sub(&target.to_motion())
 }
 
 /// The value `offset` from `target`. An offset of no length is the target itself, exactly: the
-/// round trip through motion space would change its low bits, and a settled row must rest on its
-/// target. Its length, not `== zero()`: a derived offset keeps its snap and
-/// lerp-only fields.
+/// round trip through motion space would change its low bits. Checked by length, not
+/// `== zero()`, as a derived offset keeps its snap and lerp-only fields.
 fn placed<T: Animatable>(target: &T, offset: &T) -> T {
     if offset.magnitude_squared() == 0.0 {
         return target.clone();
@@ -257,7 +247,6 @@ fn placed<T: Animatable>(target: &T, offset: &T) -> T {
     T::from_motion(target.to_motion().add(offset))
 }
 
-/// How far through a segment of `length` seconds `elapsed` is; a segment of no length is done.
 #[inline]
 fn progress(elapsed: f32, length: f32) -> f32 {
     if length > 0.0 { elapsed / length } else { 1.0 }
@@ -269,13 +258,12 @@ pub(crate) struct AnimationRow<T: Animatable> {
     /// The target's cause; see [`AnimationKey`].
     pub(super) key: Option<AnimationKey>,
     /// The run in flight; `None` rests on `target`. Boxed, as a motion holds `T` twice: 576 B for
-    /// a look, on a row of 312 B, while a stock theme's rows nearly all rest. A tree of 285 looks
-    /// fell from 448 KiB to 164 KiB. Refused: a pool, which keeps the
-    /// 160 KiB a theme transition asks for after it ends.
+    /// a look on a row of 312 B, while a stock theme's rows nearly all rest. A tree of 285 looks
+    /// fell from 448 KiB to 164 KiB. Refused: a pool, which keeps the 160 KiB a theme transition
+    /// asks for after it ends.
     pub(super) motion: Option<Box<MotionRow<T>>>,
     /// Render-frame id of the last `tick`. A second `tick` in the same frame (multi-pass record)
-    /// skips the advance but still retargets, and the end-of-frame sweep drops a row whose frame
-    /// is not the one that just recorded.
+    /// skips the advance but still retargets.
     pub(super) ticked_at: u64,
 }
 
@@ -286,9 +274,8 @@ impl<T: Animatable> AnimationRow<T> {
             .map_or_else(|| self.target.clone(), |motion| motion.cur(&self.target))
     }
 
-    /// One `dt` toward the target from `cur`, its value now, unless pass A of this frame already
-    /// spent it: pass B only updates the target, the offset or the velocity, and another `dt`
-    /// would double the speed on any input frame.
+    /// One `dt` toward the target from `cur`, unless pass A of this frame already spent it: pass B
+    /// only updates the target, the offset or the velocity.
     pub(super) fn advance_once(&mut self, cur: T, already_advanced: bool, dt: f32) -> Animated<T> {
         if already_advanced {
             return Animated {

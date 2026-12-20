@@ -56,9 +56,8 @@ use std::panic::Location;
 pub(crate) enum Ident {
     Recipe(IdRecipe),
     Resolved(ResolvedId),
-    /// Resolved by a [`Widget::wear`] that took a press effect from its slot, which
-    /// [`Widget::record`] draws from the widget's [`PressList`]: a wear resolves the id first, so
-    /// only a resolved widget wears one, and the flag costs the builder no byte.
+    /// Resolved by a [`Widget::wear`] that took a press effect, which [`Widget::record`] draws
+    /// from the widget's [`PressList`]. A variant rather than a flag, so the builder costs no byte.
     Pressed(ResolvedId),
 }
 
@@ -87,20 +86,16 @@ impl<'a> MaterialBox<'a> {
     }
 }
 
-/// What a widget records: its identity, and the node the tree reads. Every widget
-/// builder owns one, chains the [`Configure`] setters on it, and hands it to
-/// [`Self::record`] in its `show`.
+/// What a widget records: its identity, and the node the tree reads. Every widget builder owns
+/// one, chains the [`Configure`] setters on it, and hands it to [`Self::record`] in its `show`.
 ///
-/// 1. **Create and configure.** The constructor's `#[track_caller]` gives the
-///    default identity.
-/// 2. **Read** (optional). [`Self::resolve`] fixes the id this frame records
-///    under; [`Self::response`] is the usual read.
-/// 3. **Record.** [`Self::record`] opens the node, runs the body and closes it. It
-///    takes `self`, so a second record is a compile error, not a duplicate-endpoint
-///    panic; hence no `Copy` or `Clone`.
+/// 1. **Create and configure.** The constructor's `#[track_caller]` gives the default identity.
+/// 2. **Read** (optional). [`Self::resolve`] fixes the id; [`Self::response`] is the usual read.
+/// 3. **Record.** [`Self::record`] takes `self`, so a second record is a compile error, not a
+///    duplicate-endpoint panic; hence no `Copy` or `Clone`.
 ///
-/// Identity resolves against the most recently opened node in the current layer,
-/// so resolve and record in the same body.
+/// Identity resolves against the most recently opened node in the current layer, so resolve and
+/// record in the same body.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show` or `record`"]
 pub struct Widget {
@@ -174,10 +169,9 @@ impl Widget {
     }
 
     /// Scroll viewport. Children measure unbounded on the axes `axes` pans, and
-    /// [`Ui::scroll_content`] reads their extent back next frame. It moves nothing
-    /// itself: pan with a [`transform`](Configurator::transform) of the negated
-    /// offset and clip with [`clip_rect`](Configurator::clip_rect), as
-    /// [`crate::Scroll`] does. [`Self::scrollbars`] records bars for it.
+    /// [`Ui::scroll_content`] reads their extent back next frame. It moves nothing itself: pan
+    /// with a [`transform`](Configurator::transform) of the negated offset and clip with
+    /// [`clip_rect`](Configurator::clip_rect), as [`crate::Scroll`] does.
     #[track_caller]
     pub(crate) fn scroll(axes: ScrollAxes) -> Self {
         Self::new(NodeMode::Resolved(LayoutMode::Scroll(axes)))
@@ -186,11 +180,10 @@ impl Widget {
     /// Bar-overlay container for a [`Self::scroll`] viewport. Its bars arrive through
     /// [`Self::scrollbar_def`]; recording without them panics.
     ///
-    /// Record it after the viewport on the same layer, typically as its z-stack
-    /// sibling. It places its children after measure, when the content extent exists,
-    /// and reports no size. It takes exactly four leaves: vertical track, vertical
-    /// thumb, horizontal track, horizontal thumb, recorded every frame; an axis with no
-    /// bar arranges its two at zero size so leaf state survives.
+    /// Record it after the viewport on the same layer, typically as its z-stack sibling. It
+    /// reports no size and takes exactly four leaves every frame: vertical track, vertical
+    /// thumb, horizontal track, horizontal thumb. An axis with no bar arranges its two at zero
+    /// size so leaf state survives.
     #[track_caller]
     pub(crate) fn scrollbars() -> Self {
         Self::new(NodeMode::PendingScrollbars)
@@ -204,15 +197,13 @@ impl Widget {
         }
     }
 
-    /// The id this widget records under, resolved on the first call and kept. Call it
-    /// before `record` when you need the id first: to read last frame's state
-    /// ([`Ui::response_for`], [`Ui::with_state`]), key an animation slot, or derive
-    /// child ids ([`WidgetId::with`]).
+    /// The id this widget records under, resolved on the first call and kept because a bump
+    /// of a raw id a sibling already opened isn't repeatable. Call it before `record` to read
+    /// last frame's state ([`Ui::response_for`], [`Ui::with_state`]), key an animation slot, or
+    /// derive child ids ([`WidgetId::with`]).
     ///
-    /// An auto call-site id and an `id_salt` hash resolve to `parent.with(id)`, so
-    /// identity tracks tree position; an explicit `.id(id)` resolves verbatim. A raw id
-    /// a sibling already opened is bumped to a fresh occurrence; the result is kept
-    /// because that bump isn't repeatable.
+    /// An auto call-site id and an `id_salt` hash resolve to `parent.with(id)`, so identity
+    /// tracks tree position; an explicit `.id(id)` resolves verbatim.
     pub fn resolve(&mut self, ui: &mut Ui) -> WidgetId {
         self.resolved(ui).id()
     }
@@ -229,10 +220,8 @@ impl Widget {
         }
     }
 
-    /// This frame's interaction state, folding in the widget's own `disabled` bit so a
-    /// widget disabled this frame paints as disabled before the cascade catches up.
-    /// Resolves the identity if needed, and probes the widget's [`Response`] with its own
-    /// `disabled` folded in.
+    /// This frame's [`Response`], resolving the identity if needed, with the widget's own
+    /// `disabled` bit folded in so it reads disabled before the cascade catches up.
     pub fn response(&mut self, ui: &mut Ui) -> Response {
         let id = self.resolve(ui);
         let mut response = ui.response_for(id);
@@ -241,11 +230,10 @@ impl Widget {
     }
 
     /// [`Self::response`] with `activation`'s keys on a focused widget folded in as one left
-    /// click, so `clicked()` reads the same from the pointer and the keyboard. Folds the classes
-    /// of those keys alone, [`KeyFilter::SPACE`] and for a button [`KeyFilter::ENTER`], into the
-    /// [`input_scope`](Configure::input_scope), so an enclosing scope cannot take them while
-    /// every other key, a letter shortcut, reaches it, as a Qt or GTK button accepts only the keys
-    /// it acts on.
+    /// click, so `clicked()` reads the same from the pointer and the keyboard. Only those keys'
+    /// classes ([`KeyFilter::SPACE`], and [`KeyFilter::ENTER`] for a button) join the
+    /// [`input_scope`](Configure::input_scope), so letter shortcuts still reach an enclosing
+    /// scope, as a Qt or GTK button accepts only the keys it acts on.
     pub fn activation_response(&mut self, ui: &mut Ui, activation: Activation) -> Response {
         let keys = match activation {
             Activation::Button => KeyFilter::SPACE.union(KeyFilter::ENTER),
@@ -267,11 +255,10 @@ impl Widget {
         response
     }
 
-    /// Fills the padding and margin the builder left unset from `plan`, follows the presses its
-    /// slot's [`PressEffect`](crate::PressEffect) draws, which [`Self::record`] draws over the
-    /// chrome, then animates toward its look. The look is not stashed on the widget: a widget that
-    /// wears it whole passes `Some(&look.chrome)` to [`Self::record`], and one that paints a part
-    /// in it, as a checkbox paints its box, records that part with the chrome.
+    /// Fills the padding and margin the builder left unset from `plan`, tracks the slot's
+    /// [`PressEffect`](crate::PressEffect) presses for [`Self::record`] to draw, then animates
+    /// toward the look. The look is returned, not stashed: a widget that wears it whole passes
+    /// `Some(&look.chrome)` to [`Self::record`]; one that paints a part in it records that part.
     // Forced inline across the theme/widget codegen-unit boundary: left outlined, the resolver cost
     // 3.9% self-time in the frame bench.
     #[inline(always)]
@@ -313,11 +300,10 @@ impl Widget {
         request.target
     }
 
-    /// Whether `shortcut` was pressed and granted to this widget, for a widget that
-    /// reads keys before opening its node. Unlike [`Ui::shortcut_pressed`], which reads as
-    /// the enclosing node, it sees keys granted by the widget's own
-    /// [`input_scope`](Configure::input_scope) even when another scope (a popup)
-    /// encloses it. Keeps the chord subscribed for the wake gate.
+    /// Whether `shortcut` was pressed and granted to this widget, for reading keys before
+    /// opening its node. Unlike [`Ui::shortcut_pressed`], which reads as the enclosing node, it
+    /// sees keys granted by the widget's own [`input_scope`](Configure::input_scope) even inside
+    /// another scope (a popup). Keeps the chord subscribed for the wake gate.
     pub fn shortcut_pressed(&mut self, ui: &mut Ui, shortcut: impl Into<Shortcut>) -> bool {
         let id = self.resolve(ui);
         ui.shortcut_pressed_as(id, shortcut)
@@ -331,13 +317,12 @@ impl Widget {
     }
 
     /// Open this widget's node, run its body, and close it; the crate's one opener.
-    /// `chrome` is `None` for chrome-less widgets, `Some(chrome)` for a painted one; both it
-    /// and the node pass by reference down to `Node::cols`.
+    /// `chrome` is `None` for chrome-less widgets.
     ///
     /// # Panics
     ///
-    /// Panics unless `chrome` is valid, as [`Chrome`]'s setters check it: the door every chrome
-    /// passes, so a widget built outside the crate draws none quietly wrong.
+    /// Panics unless `chrome` is valid, as [`Chrome`]'s setters check it; this is the door every
+    /// chrome passes.
     #[track_caller]
     pub fn record<R>(
         mut self,
@@ -358,11 +343,10 @@ impl Widget {
         r
     }
 
-    /// [`Self::record`] in `panel`'s chrome, over its material where it wears one: a frame around
-    /// the node ([`Node::split_frame`]) places it and draws its chrome's paint over the material as
-    /// one shape, and the node, under its own id, fills the frame, padded by the chrome's border as
-    /// a chrome pads its node, and holds the body, as a node's shapes paint inside its padding's
-    /// clip. The body's ids scope to the node as they do without a material.
+    /// [`Self::record`] in `panel`'s chrome, over its material where it wears one: a frame
+    /// ([`Node::split_frame`]) places the node and draws the chrome's paint over the material as
+    /// one shape, and the node, padded by the chrome's border, fills it and holds the body. The
+    /// body's ids scope to the node as they do without a material.
     ///
     /// # Panics
     ///
@@ -399,9 +383,8 @@ impl Widget {
         })
     }
 
-    /// [`Self::response`], then [`Self::record`], for decorative widgets: the response is the one
-    /// a widget that acts on input opens with, its own `disabled` folded in, read before the body
-    /// resolves ids of its own.
+    /// [`Self::response`], then [`Self::record`], for decorative widgets; the response is read
+    /// before the body resolves ids of its own.
     ///
     /// # Panics
     ///
@@ -418,17 +401,15 @@ impl Widget {
         InnerResponse { response, inner }
     }
 
-    /// What the caller authored on this widget: each setting as the caller left it, for a widget
-    /// whose default depends on whether the caller spoke. A view of its own, so its getters
-    /// shadow no [`Configure`] setter of the same name.
+    /// What the caller authored on this widget, for a widget whose default depends on whether
+    /// the caller spoke. A view of its own, so its getters shadow no [`Configure`] setter.
     #[inline]
     pub const fn authored(&self) -> Authored<'_> {
         Authored { node: &self.node }
     }
 
-    /// Install this grid's tracks, interned into the tree this widget records in. They live
-    /// there because a layout mode packs into 16 bits, so this needs the `Ui` and
-    /// can't be a [`Configure`] setter.
+    /// Install this grid's tracks, interned into the tree this widget records in. A layout mode
+    /// packs into 16 bits, so this needs the `Ui` and can't be a [`Configure`] setter.
     ///
     /// # Panics
     ///
@@ -438,9 +419,7 @@ impl Widget {
         self.node.set_mode(LayoutMode::Grid(id));
     }
 
-    /// Install this bar overlay's definition, interned into the current plane's tree;
-    /// the overlay places its bars from it once the viewport `def.content` names has
-    /// measured.
+    /// Install this bar overlay's definition, interned into the current plane's tree.
     ///
     /// # Panics
     ///
@@ -451,10 +430,8 @@ impl Widget {
         self.node.set_mode(LayoutMode::Scrollbars(id));
     }
 
-    /// Size this viewport's `Hug` panned axes to their content, as a `Hug`
-    /// [`Scroll`](crate::Scroll) does ([`ScrollAxes::fit_content`]): an authored `Fixed`,
-    /// `Fill` or max size still wins, and the content past it scrolls. Call it once the size is
-    /// authored.
+    /// Size this viewport's `Hug` panned axes to their content ([`ScrollAxes::fit_content`]); an
+    /// authored `Fixed`, `Fill` or max size still wins. Call it once the size is authored.
     ///
     /// # Panics
     ///
@@ -468,9 +445,8 @@ impl Widget {
             .set_mode(LayoutMode::Scroll(axes.fit_content(size)));
     }
 
-    /// Identity's half of "explicit wins, the theme fills in the rest". Silence is an auto
-    /// recipe ([`ScopedRecipe::Auto`]), not an `Option`: every widget carries one from
-    /// construction.
+    /// Identity's half of "explicit wins, the theme fills in the rest"; silence is an auto
+    /// recipe ([`ScopedRecipe::Auto`]).
     #[inline]
     pub(crate) const fn fill_id(&mut self, id: WidgetId) {
         if matches!(
@@ -497,31 +473,31 @@ pub struct Authored<'a> {
 }
 
 impl Authored<'_> {
-    /// The size the caller authored, or `None` where they stayed silent.
+    /// The size the caller set, or `None`.
     #[inline]
     pub const fn size(&self) -> Option<SizeSpec> {
         self.node.size
     }
 
-    /// The lower size bound the caller authored, or `None`.
+    /// The lower size bound the caller set, or `None`.
     #[inline]
     pub const fn min_size(&self) -> Option<Size> {
         self.node.min_size
     }
 
-    /// The upper size bound the caller authored, or `None`.
+    /// The upper size bound the caller set, or `None`.
     #[inline]
     pub const fn max_size(&self) -> Option<Size> {
         self.node.max_size
     }
 
-    /// The padding the caller authored, or `None`.
+    /// The padding the caller set, or `None`.
     #[inline]
     pub const fn padding(&self) -> Option<Spacing> {
         self.node.padding
     }
 
-    /// The margin the caller authored, or `None`.
+    /// The margin the caller set, or `None`.
     #[inline]
     pub const fn margin(&self) -> Option<Spacing> {
         self.node.margin
@@ -545,19 +521,19 @@ impl Authored<'_> {
         self.node.grid
     }
 
-    /// The sibling gap the caller authored, or `None`.
+    /// The sibling gap the caller set, or `None`.
     #[inline]
     pub const fn gap(&self) -> Option<f32> {
         self.node.gaps.gap()
     }
 
-    /// The line gap the caller authored, or `None`.
+    /// The line gap the caller set, or `None`.
     #[inline]
     pub const fn line_gap(&self) -> Option<f32> {
         self.node.gaps.line_gap()
     }
 
-    /// The main-axis distribution the caller authored, or `None`.
+    /// The main-axis distribution the caller set, or `None`.
     #[inline]
     pub const fn justify(&self) -> Option<Justify> {
         self.node.justify
@@ -599,7 +575,7 @@ impl Authored<'_> {
         self.node.flags.is_tab_stop()
     }
 
-    /// The axis the caller made this widget an arrow group along, or `None`.
+    /// The arrow-group axis the caller set, or `None`.
     #[inline]
     pub const fn arrow_focus(&self) -> Option<Axis> {
         self.node.flags.arrow_focus()
@@ -623,7 +599,7 @@ impl Authored<'_> {
         self.node.visibility
     }
 
-    /// The clip mode the caller authored, or `None`.
+    /// The clip mode the caller set, or `None`.
     #[inline]
     pub const fn clip(&self) -> Option<ClipMode> {
         self.node.clip
@@ -634,8 +610,7 @@ impl Authored<'_> {
 /// in ms, which an f32 then holds to 1/128 ms.
 const SEED_PERIOD_S: f64 = 64.0;
 
-/// Draw each live press of the widget `id` opened, in the effect its [`PressList`] holds, over
-/// `chrome` and under the content, inside the chrome's corners, each timed as [`PressParams`] says.
+/// Draw each live press of widget `id` over `chrome` and under the content, inside its corners.
 fn draw_presses(ui: &mut Ui, id: WidgetId, chrome: Option<&Chrome>) {
     let corners = chrome.map_or(Corners::ZERO, |chrome| chrome.corners);
     let presses = ui
@@ -680,7 +655,6 @@ pub(crate) mod internals {
     use crate::widget_core::widget::Ident;
 
     impl Ident {
-        /// The recipe a widget not yet resolved holds.
         pub(crate) fn recipe(self) -> IdRecipe {
             match self {
                 Self::Recipe(recipe) => recipe,

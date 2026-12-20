@@ -3,11 +3,15 @@
 /// Declare a flag set over the unsigned integer it names with exactly the operations this crate
 /// asks of one.
 ///
-/// Every set gets `NONE`, `ALL`, its named flags, the set operations and `|`. `struct Name: u8, packed` also gets crate-private `bits` and `from_bits_truncate`; the bit layout is never public.
+/// Every set gets `NONE`, `ALL`, its named flags, the set operations and `|`. `struct Name: u8,
+/// packed` also gets crate-private `bits` and `from_bits_truncate`; the bit layout is never
+/// public.
 ///
-/// Replaces `bitflags`, whose public `from_bits_retain`, `iter` and `Flags` impl leaked its types into palantir's surface. Every value is a union of declared bits by construction.
+/// Replaces `bitflags`, whose public `from_bits_retain`, `iter` and `Flags` impl leaked its types
+/// into palantir's surface. Every value is a union of declared bits by construction.
 ///
-/// The one crate-wide macro: `#[macro_use]` on `common` and on this module carries it, so it is declared before the modules that use it.
+/// `#[macro_use]` on `common` and on this module carries it, so it is declared before the
+/// modules that use it.
 macro_rules! flag_set {
     (@packed $name:ident, $repr:ty, packed) => {
         impl $name {
@@ -16,7 +20,8 @@ macro_rules! flag_set {
                 self.0
             }
 
-            /// Rebuild from packed bits, dropping any that name no flag (a word unpacked from a node's flag field carries neighboring fields).
+            /// Rebuild from packed bits, dropping any that name no flag (a word unpacked from a
+            /// node's flag field carries neighboring fields).
             #[inline]
             pub(crate) const fn from_bits_truncate(bits: $repr) -> Self {
                 Self(bits & Self::ALL.0)
@@ -147,7 +152,6 @@ mod tests {
         }
     }
 
-    /// Set algebra is pinned against hand-worked values.
     #[test]
     fn set_algebra_matches_the_bits_it_claims() {
         let ab = Fixture::A.union(Fixture::B);
@@ -204,7 +208,6 @@ mod tests {
         assert_eq!(f, Fixture::C);
     }
 
-    /// Debug prints names, which a failing mask assertion needs.
     #[test]
     fn debug_names_the_flags_that_are_set() {
         assert_eq!(format!("{:?}", Fixture::NONE), "Fixture(empty)");

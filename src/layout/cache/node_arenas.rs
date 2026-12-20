@@ -20,10 +20,9 @@ pub(super) struct NodeArenas {
     pub(super) scroll_content: Vec<Size>,
     pub(super) text_spans: Vec<Span>,
     /// Each container's paint-only runs in the snapshot's text shapes, shaped after arrange at
-    /// its arranged width; `None` for a node whose runs were not shaped, as one under a hidden
-    /// ancestor, which a hit below a now visible one would otherwise replay as none. Apart from
-    /// `text_spans`, which a hit restores whole: these are replayed one container at a time, by
-    /// width.
+    /// its arranged width; `None` where the runs were not shaped, as under a hidden ancestor.
+    /// Apart from `text_spans`, which a hit restores whole: these replay one container at a
+    /// time, by width.
     pub(super) container_spans: Vec<Option<Span>>,
 }
 

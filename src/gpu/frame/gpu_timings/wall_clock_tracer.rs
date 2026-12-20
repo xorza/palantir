@@ -1,5 +1,5 @@
-//! The tracer of a device that writes no timestamps where a timing needs them: each frame timed on
-//! the CPU clock, from its submit to the queue telling the CPU its work is done.
+//! The tracer of a device without usable timestamps: each frame timed on the CPU clock, from its
+//! submit to the queue's work-done callback.
 
 use crate::diagnostics::gpu_pass_stats::{BackdropTimes, BatchKind, GpuPassStats};
 use crate::gpu::device::gpu::Gpu;
@@ -8,14 +8,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Acquire, Ordering::Release};
 use std::time::{Duration, Instant};
 
-/// Frames timed at once; a frame submitted while every slot waits goes unmeasured, as a query
-/// tracer drops one while every slot is busy.
+/// Frames timed at once; a frame submitted while every slot waits goes unmeasured.
 const SLOTS: usize = 2;
 
-/// Not done yet: a done time is a nanosecond count past the tracer's origin, so never this.
+/// Not done yet; no done time, a nanosecond count past the tracer's origin, equals it.
 const PENDING: u64 = u64::MAX;
 
-/// One timed frame: when it was submitted, and when the queue said it was done.
 #[derive(Debug)]
 struct Slot {
     submitted: u64,
@@ -24,14 +22,12 @@ struct Slot {
     in_flight: bool,
 }
 
-/// Times each frame from its submit to the queue's work-done callback, on the CPU clock, so the
-/// span also holds the submit's and the wake-up's latency: no marks inside or between passes,
-/// and no pipeline statistics.
+/// Times each frame from its submit to the queue's work-done callback, so the span also holds the
+/// submit's and the wake-up's latency. No marks inside or between passes, no pipeline statistics.
 #[derive(Debug)]
 pub(crate) struct WallClockTracer {
     origin: Instant,
     slots: [Slot; SLOTS],
-    /// The slot [`Self::finish`] took for the frame it closed, which `after_submit` starts timing.
     pending: Option<usize>,
 }
 
@@ -48,15 +44,12 @@ impl WallClockTracer {
         }
     }
 
-    /// Take an idle slot for the frame `encoder` closes; with every slot waiting, the frame goes
-    /// unmeasured.
     pub(super) fn finish(&mut self, _encoder: &mut wgpu::CommandEncoder) {
         self.pending = self.slots.iter().position(|slot| !slot.in_flight);
     }
 
-    /// Start timing the frame [`Self::finish`] closed, just submitted, and publish into `sink`
-    /// each timed frame the queue said is done: its span as the pass time, every finer time
-    /// absent. A call with no frame closed since only publishes.
+    /// Starts timing the frame [`Self::finish`] closed and publishes each done frame into `sink`:
+    /// its span as the pass time, every finer time absent.
     #[expect(
         clippy::cast_possible_truncation,
         reason = "nanoseconds since the tracer opened fit a u64 for 584 years"
@@ -96,9 +89,8 @@ mod tests {
     use std::sync::atomic::Ordering::Acquire;
     use std::time::Duration;
 
-    /// A frame `finish` closed is timed from its submit to the queue's callback and publishes as
-    /// the pass time, every finer time absent; a call with no frame closed since starts nothing,
-    /// so a second collect after the wait publishes that frame and no other.
+    /// A closed frame publishes as the pass time, every finer time absent; a call with no frame
+    /// closed since starts nothing, so a second collect publishes that frame and no other.
     #[test]
     fn a_closed_frame_publishes_its_wall_time_once() {
         let test_gpu = headless_test_gpu();

@@ -22,7 +22,6 @@ use std::hash::{self, Hash};
 pub struct ContentHash(u64);
 
 impl ContentHash {
-    /// The hash of `value`: equal values give equal hashes.
     #[inline]
     pub(crate) fn of(value: impl Hash) -> Self {
         let mut hasher = Hasher::new();
@@ -30,7 +29,6 @@ impl ContentHash {
         Self::finish(&hasher)
     }
 
-    /// What `hasher` holds.
     #[inline]
     pub(crate) fn finish(hasher: &impl hash::Hasher) -> Self {
         Self(hasher.finish())

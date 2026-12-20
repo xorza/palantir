@@ -39,8 +39,9 @@ impl LoweredBorder {
         is_invisible(self.width) || self.color.is_noop()
     }
 
-    /// Collapses a no-op border to [`Self::NONE`], so `ClosedFill::is_noop` can test the border by color alone.
-    /// A NaN width normalizes away like any non-painting width; the shape setters and `Ui::add_shape` catch it loudly.
+    /// Collapses a no-op border to [`Self::NONE`], so `ClosedFill::is_noop` can test the border by
+    /// color alone. A NaN width normalizes away like any non-painting width; the shape setters and
+    /// `Ui::add_shape` catch it loudly.
     #[inline]
     pub(crate) const fn normalized(self) -> Self {
         if self.is_noop() { Self::NONE } else { self }
@@ -74,7 +75,8 @@ mod tests {
     use crate::primitives::paint::color::RgbaF32;
     use crate::shape::paint::lowered_border::LoweredBorder;
 
-    /// Every border that paints nothing (`-0.0` width, a hair below `EPS`, transparent ink) lowers to one value.
+    /// Every border that paints nothing (`-0.0` width, a hair below `EPS`, transparent ink) lowers
+    /// to one value.
     #[test]
     fn every_invisible_border_lowers_to_one_value() {
         let cases = [

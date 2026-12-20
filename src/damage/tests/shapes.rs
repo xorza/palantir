@@ -23,7 +23,8 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, button::Button, panel::Panel};
 use glam::{UVec2, Vec2};
 
-/// The first frame has no `prev_frame`, so every painting node is added; the non-painting root stays out of `dirty`/`region`.
+/// The first frame has no `prev_frame`, so every painting node is added; the non-painting root
+/// stays out of `dirty`/`region`.
 #[test]
 fn first_frame_marks_every_painting_node_dirty() {
     let mut h = Harness::cold(DISPLAY.physical);
@@ -179,9 +180,8 @@ fn added_widget_contributes_curr_rect_to_damage() {
 
 /// Hovering a button dirties exactly the button, and so does leaving it: in each direction the
 /// pointer settles where it starts, moves, and the one frame after the move damages the hovered
-/// button's rect alone, small enough to stay a partial repaint, and the next frame nothing.
-/// Hit-test lags a frame, so frames settle before the move is asserted; the button's look snaps,
-/// so the change lands in one frame.
+/// button's rect alone, small enough to stay a partial repaint, and the next frame nothing. Frames
+/// settle before the move is asserted, as hit-test lags a frame.
 #[test]
 fn button_hover_and_unhover_damage_cover_only_the_button() {
     let build = |h: &mut Harness| {
@@ -259,7 +259,8 @@ fn button_hover_and_unhover_damage_cover_only_the_button() {
 /// square: the line's half-width plus its fringe, 0.5 + 0.5 = 1 (butt cap, no join); the
 /// triangle's AA fringe, 0.5 at scale 1; none for the mesh and the rect; the text's snap slack,
 /// which turns with it, so that of the square: 2r x 0.0025 = 0.158 on every side, where the
-/// unturned run's (60 x 0.0025, 20 x 0.0025) = (0.15, 0.05) would leave a turned corner out. Time zero, so the cascade covers the sweep from the registration alone.
+/// unturned run's (60 x 0.0025, 20 x 0.0025) = (0.15, 0.05) would leave a turned corner out. Time
+/// zero, so the cascade covers the sweep from the registration alone.
 #[test]
 fn a_turning_shape_is_damaged_against_the_square_it_sweeps() {
     use crate::primitives::geometry::mesh::Mesh;
@@ -373,7 +374,8 @@ fn a_turning_shape_is_damaged_against_the_square_it_sweeps() {
     }
 }
 
-/// `NodeSnapshot.paint_span` covers one entry per Paint row (chrome at row 0, then direct shapes), mirroring the plane's `paint_arena`.
+/// `NodeSnapshot.paint_span` covers one entry per Paint row (chrome at row 0, then direct shapes),
+/// mirroring the plane's `paint_arena`.
 #[test]
 fn node_snapshot_decomposition_matches_cascade() {
     use crate::shape::Shape;
@@ -466,7 +468,7 @@ fn node_snapshot_decomposition_matches_cascade() {
     assert_eq!(h.frames().damage().raw_rects()[2], snap2_paints[2].screen);
 }
 
-/// A multi-shape owner with disjoint shapes pushes only the moved shape's rect pair (the darkroom graph pattern).
+/// A multi-shape owner with disjoint shapes pushes only the moved shape's rect pair.
 #[test]
 fn per_shape_damage_only_pushes_changed_shapes() {
     use crate::shape::Shape;
@@ -616,7 +618,8 @@ fn a_focus_ring_damages_only_its_node() {
     );
 }
 
-/// Every `DamageEngine.prev` entry covers at least one Paint row (chrome is row 0), else `DamageEngine::compute`'s removal tail leaves pixels unrepainted.
+/// Every `DamageEngine.prev` entry covers at least one Paint row (chrome is row 0), else
+/// `DamageEngine::compute`'s removal tail leaves pixels unrepainted.
 #[test]
 fn chrome_only_owner_has_nonzero_paint_span() {
     let mut h = Harness::mono(DISPLAY.physical);
@@ -646,7 +649,8 @@ fn chrome_only_owner_has_nonzero_paint_span() {
     }
 }
 
-/// Changing a `TextShape` with `local_origin: Some(_)` damages the shaped-text bbox, not just the origin point: prev and curr extents come from `PlaneLayout::text_shapes`.
+/// Changing a `TextShape` with `local_origin: Some(_)` damages the shaped-text bbox, not just the
+/// origin point: prev and curr extents come from `PlaneLayout::text_shapes`.
 #[test]
 fn text_content_change_damages_shaped_extent_not_just_origin() {
     use crate::shape::Shape;
@@ -728,7 +732,9 @@ fn text_content_change_damages_shaped_extent_not_just_origin() {
     );
 }
 
-/// A run's damage covers its glyphs' ink (an italic `f` reaches past its advance): the block grown by the measured ink, then padded by the scale-step fraction and a pixel of the raster's grid at scale 1, as `inflate_text_damage` does.
+/// A run's damage covers its glyphs' ink (an italic `f` reaches past its advance): the block grown
+/// by the measured ink, then padded by the scale-step fraction and a pixel of the raster's grid at
+/// scale 1, as `inflate_text_damage` does.
 #[test]
 fn a_text_run_damages_its_ink_past_the_block() {
     const ORIGIN: Vec2 = Vec2::new(20.0, 10.0);

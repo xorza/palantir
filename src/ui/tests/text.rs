@@ -41,15 +41,15 @@ use glam::UVec2;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-/// An unchanged Text hits the per-`WidgetId` reuse cache and skips shaping
-/// (single-line, wrapped, grid-intrinsic paths).
+/// An unchanged Text hits the per-`WidgetId` reuse cache and skips shaping (single-line, wrapped,
+/// grid-intrinsic paths).
 #[test]
 fn text_reshape_skipped_when_unchanged() {
     type Build = fn(&mut Ui);
 
-    // A run fitting its slot resolves once, unbounded; a wider one resolves
-    // again, bounded at its wrap width. The grid label fits (1); its fill-column
-    // sentence is wider than what the label leaves of 200 px (2).
+    // A run fitting its slot resolves once, unbounded; a wider one resolves again, bounded at its
+    // wrap width. The grid label fits (1); its fill-column sentence is wider than what the label
+    // leaves of 200 px (2).
 
     let single: Build = |ui| {
         Panel::vstack().auto_id().show(ui, |ui| {
@@ -109,7 +109,6 @@ fn text_reshape_skipped_when_unchanged() {
     }
 }
 
-/// Changing the Text's content invalidates the reuse entry and re-measures.
 #[test]
 fn text_reshape_runs_when_content_changes() {
     let render = |content: &'static str| {
@@ -133,7 +132,6 @@ fn text_reshape_runs_when_content_changes() {
     );
 }
 
-/// A Text that leaves the tree has its text reuse rows evicted that frame.
 #[test]
 fn text_reuse_evicts_disappeared_widgets() {
     let mut h = Harness::mono(UVec2::new(400, 200));
@@ -159,10 +157,9 @@ fn text_reuse_evicts_disappeared_widgets() {
     );
 }
 
-/// A widget that records fewer runs than last frame loses the rows above its
-/// new count on that measure pass; `end_frame` only sweeps whole widgets.
-/// Driven through the harness because the count comes from
-/// `LayoutPass::shape_text_runs`.
+/// A widget that records fewer runs than last frame loses the rows above its new count on that
+/// measure pass; `end_frame` only sweeps whole widgets. Driven through the harness because the
+/// count comes from `LayoutPass::shape_text_runs`.
 #[test]
 fn a_widget_recording_fewer_runs_loses_the_rows_above_its_count() {
     let widget_id = WidgetId::from_hash("multi-run");
@@ -267,8 +264,8 @@ fn text_reuse_is_window_local_while_cosmic_buffers_are_shared() {
 
 const HALF: Duration = Duration::from_millis(500);
 
-/// A leaf of `text` that blinks on a square wave, one step per [`HALF`]; its
-/// timer repaint yields paint-only frames.
+/// A leaf of `text` that blinks on a square wave, one step per [`HALF`]; its timer repaint yields
+/// paint-only frames.
 fn blinking_text(ui: &mut Ui, text: &str) {
     let widget = Widget::leaf().size((Sizing::fixed(160.0), Sizing::fixed(30.0)));
     widget.record(ui, None, |ui| {
@@ -297,13 +294,10 @@ fn blinking_text(ui: &mut Ui, text: &str) {
     });
 }
 
-/// Every frame that reaches the screen advances the shared text clock,
-/// `PaintOnly` ones included.
+/// Every frame that reaches the screen advances the shared text clock, `PaintOnly` ones included.
 ///
-/// A stalled clock makes nothing atlas-evictable (`last_use < cur_frame`),
-/// so a full atlas starves inserts and can't recover. The clock normally
-/// ticks in `FrameRuntime::tick_text_clock` at each frame's start, whatever its plan; this pins
-/// that `PaintOnly` ones tick too.
+/// A stalled clock makes nothing atlas-evictable (`last_use < cur_frame`), so a full atlas
+/// starves inserts and can't recover.
 #[test]
 fn paint_only_frames_advance_the_shared_text_clock() {
     let shared = UiResources::isolated_text();
@@ -314,7 +308,6 @@ fn paint_only_frames_advance_the_shared_text_clock() {
     assert_eq!(first.repaint_at, Some(HALF));
     let recorded = shaper.frame();
 
-    // Several paint-only frames in a row.
     let mut at = HALF;
     for step in 1..=3u32 {
         let report = ui
@@ -333,8 +326,7 @@ fn paint_only_frames_advance_the_shared_text_clock() {
         at += HALF;
     }
 
-    // Ageing too: entries no longer asked for must expire on paint-only frames
-    // alone; a stalled clock ticks nothing out.
+    // Ageing too: entries no longer asked for must expire on paint-only frames alone.
     let before = shaper.cache_counts();
     for step in 0..=RENDERED_RUN_KEEP_FRAMES {
         let report = ui
@@ -413,8 +405,7 @@ fn shared_cache_eviction_preserves_idle_windows_paint_only_text_source() {
     );
 }
 
-/// Changing only the wrap target keeps the cached unbounded shape; only the
-/// wrap reshape reruns.
+/// Changing only the wrap target keeps the cached unbounded shape; only the wrap reshape reruns.
 #[test]
 fn wrap_target_change_preserves_unbounded_cache() {
     let render = |slot_w: f32| {
@@ -540,9 +531,8 @@ fn widget_text_inputs_lower_exact_bytes() {
     }
 }
 
-/// `InternedStr` is valid only for the record pass that minted it; the store
-/// clears with a fresh epoch each pass. Three cases: a later frame, the
-/// second pass of a double-layout frame, and another window.
+/// `InternedStr` is valid only for the record pass that minted it. Three cases: a later frame,
+/// the second pass of a double-layout frame, and another window.
 #[test]
 fn interned_handles_do_not_outlive_their_record_pass() {
     fn intern_in_own_pass(h: &mut Harness) -> InternedStr {
@@ -595,8 +585,8 @@ fn interned_handles_do_not_outlive_their_record_pass() {
     );
 }
 
-/// Interning in the recording pass is the contract, including the second pass
-/// of a double-layout frame, where each run mints its own handle.
+/// Interning in the recording pass is the contract, including the second pass of a double-layout
+/// frame, where each run mints its own handle.
 #[test]
 fn interning_per_pass_records_the_expected_bytes() {
     let mut h = Harness::cold(SURFACE);
@@ -627,12 +617,10 @@ fn interning_per_pass_records_the_expected_bytes() {
     );
 }
 
-/// The shared text clock counts host frames, not window frames.
-///
-/// A window's first frame opens a round and ticks nothing. Two windows
-/// painting in rounds tick once per round (3 rounds, 3 ticks, not 6). A
-/// window repainting alone ticks on each repeat (2 ticks), none for the
-/// sibling after.
+/// The shared text clock counts host frames, not window frames: a window's first frame opens a
+/// round and ticks nothing; two windows painting in rounds tick once per round (3 rounds, 3
+/// ticks, not 6); a window repainting alone ticks on each repeat (2 ticks), none for the sibling
+/// after.
 #[test]
 fn the_text_clock_ticks_once_per_host_frame() {
     let shared = UiResources::isolated_mono();

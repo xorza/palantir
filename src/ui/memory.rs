@@ -5,10 +5,8 @@ use crate::gpu::gpu_paint::gpu_views::GpuViews;
 use crate::primitives::identity::widget_id::WidgetIdSet;
 use crate::ui::state::StateMap;
 
-/// What a `Ui` keeps for its widgets between frames: their state rows, their animation rows and
-/// their live `GpuView`s, each keyed by the widget's id. One [`Self::sweep`] drops what the widgets
-/// that left the tree kept, so no store is missed, as egui's `Memory` is one owner of a frame's
-/// retained state.
+/// What a `Ui` keeps for its widgets between frames, each keyed by widget id: state rows,
+/// animation rows and live `GpuView`s. One [`Self::sweep`] drops what departed widgets kept.
 #[derive(Debug, Default)]
 pub(super) struct Memory {
     pub(super) state: StateMap,

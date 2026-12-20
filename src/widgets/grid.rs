@@ -9,7 +9,9 @@ use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::widget::Widget;
 use std::rc::Rc;
 
-/// WPF-style grid: row + column tracks with `Pixel`/`Auto`/`Star` sizing (`Fixed`/`Hug`/`Fill(weight)`) and optional `[min, max]` clamps, children placed by `(row, col)` with optional spans. The layout driver documents the solver and its non-goals.
+/// WPF-style grid: row + column tracks with `Pixel`/`Auto`/`Star` sizing
+/// (`Fixed`/`Hug`/`Fill(weight)`) and optional `[min, max]` clamps, children placed by `(row, col)`
+/// with optional spans. The layout driver documents the solver and its non-goals.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Grid<Rows = [Track; 0], Cols = [Track; 0]> {

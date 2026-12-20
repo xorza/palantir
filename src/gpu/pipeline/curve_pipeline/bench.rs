@@ -1,6 +1,8 @@
-//! GPU curve-pipeline benchmark: `cubic_strips` (one short cubic per cell, one instance) and `join_chrome` (a three-point polyline per cell, two segments and one join).
+//! GPU curve-pipeline benchmark: `cubic_strips` (one short cubic per cell, one instance) and
+//! `join_chrome` (a three-point polyline per cell, two segments and one join).
 //!
-//! Each iteration toggles a control point so damage streams every curve to the backend, then waits for the GPU. Criterion records the curve batch's GPU timestamp, not the frame's wall time.
+//! Each iteration toggles a control point so damage streams every curve to the backend, then
+//! waits for the GPU. Criterion records the curve batch's GPU timestamp, not the frame's wall time.
 
 use crate::bench::backends::Backends;
 use crate::bench::fixture;
@@ -48,7 +50,6 @@ impl Workload {
     }
 }
 
-/// The device timing every GPU case here opens.
 const TIMING: Timing = Timing::Instrumented;
 
 fn record(ui: &mut Ui, workload: Workload, phase: bool) {
@@ -99,7 +100,6 @@ fn record_joins(ui: &mut Ui, phase: bool) {
     }
 }
 
-/// A window and the toggle that keeps each frame repainting.
 #[derive(Debug)]
 struct Fixture {
     window: Harness,
@@ -123,8 +123,7 @@ impl Fixture {
     }
 }
 
-/// `atomic/curve_pipeline/gpu/<workload>`: the curve batch of one frame on the device, from its
-/// timestamps. Per curve instance.
+/// `atomic/curve_pipeline/gpu/<workload>`: the curve batch of one frame, per curve instance.
 pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
     let Some(backend) = backends.batch_timed_gpu() else {
         return;

@@ -6,10 +6,10 @@
 //! - [`WallClockTracer`]: each frame from its submit to the queue's work-done callback, on the CPU
 //!   clock, on a device that does not.
 //!
-//! A step a tracer cannot take does nothing, and what it cannot measure publishes as absent.
-//! A frame publishes late: the query tracer's three frames after it, the wall clock's once the
-//! queue said it is done. Both ask the queue to call back once a frame's work is done, which
-//! wgpu boxes, an allocation per frame a frame pays only while it collects GPU statistics.
+//! A step a tracer cannot take does nothing, and what it cannot measure publishes as absent. A
+//! frame publishes late: the query tracer's three frames after it, the wall clock's once the queue
+//! said it is done. Both ask the queue to call back once a frame's work is done, which wgpu
+//! boxes, an allocation per frame a frame pays only while it collects GPU statistics.
 //!
 //! # Decisions
 //!
@@ -18,16 +18,15 @@
 //!   of passes a bench times takes it with `TIMESTAMP_QUERY_INSIDE_ENCODERS`, as it times them
 //!   between passes. Otherwise both take the wall clock. As Flutter's Impeller keeps one GPU
 //!   tracer per backend behind one role. An enum, as the set is closed. Refused: a branch on the
-//!   platform; a trait object, for a closed set.
-//! - **A frame's queries resolve after the queue said it is done.** On an Apple laptop a
-//!   render pass's end timestamp, resolved in the command buffer that wrote it or in one
-//!   submitted at once after, reads as zero or as the frame before's; resolved after the
-//!   work-done callback, it reads the pass's 22 ms against 22.6 ms of wall time (wgpu #9414
-//!   reports the same race). So every backend resolves a frame in a later one, two
-//!   frames late. Refused: the wall clock for Metal frames, whose latency reads tens of µs too
-//!   long; Metal's command buffer times, which wgpu 30 cannot hand out, as its `as_hal` encoder
-//!   refuses to mix with wgpu encoding; empty passes bracketing the work, which Metal drops
-//!   with their samples (Tracy PR 793).
+//!   platform; a trait object.
+//! - **A frame's queries resolve after the queue said it is done.** On an Apple laptop a render
+//!   pass's end timestamp, resolved in the command buffer that wrote it or in one submitted at
+//!   once after, reads as zero or as the frame before's; resolved after the work-done callback,
+//!   it reads the pass's 22 ms against 22.6 ms of wall time (wgpu #9414 reports the same race).
+//!   So every backend resolves a frame in a later one, two frames late. Refused: the wall clock
+//!   for Metal frames, whose latency reads tens of µs too long; Metal's command buffer times,
+//!   which wgpu 30 cannot hand out, as its `as_hal` encoder refuses to mix with wgpu encoding;
+//!   empty passes bracketing the work, which Metal drops with their samples (Tracy PR 793).
 
 mod query_tracer;
 mod wall_clock_tracer;
@@ -58,27 +57,21 @@ impl FrameTiming {
     }
 }
 
-/// Where a backdrop break's timestamp sits among its three.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BackdropPhase {
     CaptureStart = 0,
-    /// The captures' end and the blurs' start.
     BlurStart = 1,
     BlurEnd = 2,
 }
 
-/// A point between passes a frame timestamps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mark {
-    /// The start of a run of passes whose span publishes as the pass time, as a bench times one.
     #[cfg(feature = "internals")]
     RunStart,
     #[cfg(feature = "internals")]
     RunEnd,
-    /// The backbuffer's copy onto the surface.
     CopyOutStart,
     CopyOutEnd,
-    /// The captures and blurs of the frame's backdrop break `at`, at `phase`.
     Backdrop {
         at: usize,
         phase: BackdropPhase,
@@ -87,20 +80,16 @@ pub(crate) enum Mark {
 
 /// A render owner's GPU timings: the calls a frame records, the same on every device and with
 /// timing off, through the tracer the device takes. Held by value, so no call site asks whether
-/// timing is on: a step a tracer cannot take, or an untimed frame, does nothing. The query tracer
-/// is boxed, as it holds its query sets and staging slots inline; one box per render owner, made
-/// with it.
+/// timing is on. The query tracer is boxed, as it holds its query sets and staging slots inline.
 #[derive(Debug)]
 pub(crate) enum GpuTimings {
-    /// The host did not opt into timing, or no device is attached.
     Off,
     Queries(Box<QueryTracer>),
     WallClock(WallClockTracer),
 }
 
 impl GpuTimings {
-    /// A frame's timings for `gpu`, at `period_ns` per timestamp tick, as finely as `features`
-    /// allow.
+    /// A frame's timings for `gpu`, at `period_ns` per timestamp tick, as `features` allow.
     pub(crate) fn new(gpu: &Gpu, period_ns: f32, features: wgpu::Features) -> Self {
         Self::with_tracer(
             gpu,
@@ -110,8 +99,8 @@ impl GpuTimings {
         )
     }
 
-    /// The query tracer when `queries` says the device writes what the timing needs, else the
-    /// wall clock.
+    /// The query tracer when `queries` says the device writes what the timing needs, else the wall
+    /// clock.
     fn with_tracer(gpu: &Gpu, period_ns: f32, features: wgpu::Features, queries: bool) -> Self {
         if queries {
             Self::Queries(Box::new(QueryTracer::new(gpu, period_ns, features)))
@@ -120,7 +109,6 @@ impl GpuTimings {
         }
     }
 
-    /// The `timestamp_writes` of the main pass's `segment`, if this tracer writes them there.
     pub(crate) fn pass_writes(
         &self,
         segment: MainSegment,
@@ -131,36 +119,31 @@ impl GpuTimings {
         }
     }
 
-    /// Open the timing of the main pass's `segment` inside it. Call right after
-    /// `begin_render_pass`.
+    /// Open the timing of the main pass's `segment` inside it, right after `begin_render_pass`.
     pub(crate) fn segment_begin(&mut self, pass: &mut wgpu::RenderPass<'_>, segment: MainSegment) {
         if let Self::Queries(t) = self {
             t.segment_begin(pass, segment);
         }
     }
 
-    /// Mark the start of a `kind` of batch inside the main pass.
     pub(crate) fn mark(&mut self, rec: &mut PassRecorder<'_>, kind: BatchKind) {
         if let Self::Queries(t) = self {
             t.mark(rec.untracked(), kind);
         }
     }
 
-    /// Close the timing of the main pass's `segment` inside it.
     pub(crate) fn segment_end(&mut self, rec: &mut PassRecorder<'_>, segment: MainSegment) {
         if let Self::Queries(t) = self {
             t.segment_end(rec.untracked(), segment);
         }
     }
 
-    /// Timestamp `mark` between passes.
     pub(crate) fn encoder_mark(&mut self, encoder: &mut wgpu::CommandEncoder, mark: Mark) {
         if let Self::Queries(t) = self {
             t.encoder_mark(encoder, mark);
         }
     }
 
-    /// Close the frame `encoder` recorded, just before `encoder.finish()`.
     pub(crate) fn finish(&mut self, encoder: &mut wgpu::CommandEncoder) {
         match self {
             Self::Off => {}
@@ -189,6 +172,9 @@ pub(crate) mod internals {
         /// The timings of a run of passes a bench times between [`Mark::RunStart`] and
         /// [`Mark::RunEnd`]: the query tracer where the device writes timestamps between passes,
         /// else the wall clock.
+        ///
+        /// [`Mark::RunStart`]: crate::gpu::frame::gpu_timings::Mark::RunStart
+        /// [`Mark::RunEnd`]: crate::gpu::frame::gpu_timings::Mark::RunEnd
         ///
         /// [`Mark::RunStart`]: crate::gpu::frame::gpu_timings::Mark::RunStart
         /// [`Mark::RunEnd`]: crate::gpu::frame::gpu_timings::Mark::RunEnd

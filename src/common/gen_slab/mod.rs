@@ -9,12 +9,10 @@ pub(crate) struct SlabKey {
 }
 
 /// Values in slots a removal frees for the next insert, with slotmap's names and its guarantee
-/// (`SlotMap`): a key names its slot and the generation its value took it at, and a removal moves
-/// the generation, so a removed key never resolves again, even once its slot holds another value.
-/// A vacant slot holds no value, so nothing of a removed one lingers. The generations are a column
-/// of their own, so a value packs alone, as a walk over the values reads no generation. Refused:
-/// the `slotmap` dependency, whose key leaves no room for what a caller's handle adds to it, as an
-/// atlas handle's format.
+/// (`SlotMap`): a removal moves the slot's generation, so a removed key never resolves again, even
+/// once its slot holds another value. The generations are a column of their own, so a walk over
+/// the values reads none. Refused: the `slotmap` dependency, whose key leaves no room for what a
+/// caller's handle adds to it, as an atlas handle's format.
 ///
 /// Its bound is its caller's: the slots are the most values held at once.
 #[derive(Debug)]
@@ -34,7 +32,6 @@ impl<T> Default for GenSlab<T> {
 }
 
 impl<T> GenSlab<T> {
-    /// An empty slab.
     pub(crate) const fn new() -> Self {
         Self {
             values: Vec::new(),
@@ -109,12 +106,10 @@ impl<T> GenSlab<T> {
         (self.generations.get(idx) == Some(&key.generation)).then_some(idx)
     }
 
-    /// `key`'s value, `None` where it was removed.
     pub(crate) fn get(&self, key: SlabKey) -> Option<&T> {
         self.values[self.live_idx(key)?].as_ref()
     }
 
-    /// `key`'s value, to change, `None` where it was removed.
     pub(crate) fn get_mut(&mut self, key: SlabKey) -> Option<&mut T> {
         let idx = self.live_idx(key)?;
         self.values[idx].as_mut()
@@ -144,14 +139,12 @@ impl<T> GenSlab<T> {
         self.values.get_mut(idx)?.as_mut()
     }
 
-    /// Each value with its key, by slot.
     pub(crate) fn iter(&self) -> Iter<'_, T> {
         Iter {
             values: self.values.iter().zip(&self.generations).enumerate(),
         }
     }
 
-    /// Each value, by slot.
     pub(crate) fn values(&self) -> impl Iterator<Item = &T> {
         self.values.iter().flatten()
     }

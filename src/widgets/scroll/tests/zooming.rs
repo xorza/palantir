@@ -511,7 +511,8 @@ fn zoomable_needs_both_axes() {
     }
 }
 
-/// Offset band reaches both ends of zoomed content inside padding (200×200 viewport, padding 10, content 400×400, zoom 2).
+/// The offset band reaches both ends of zoomed content inside padding (200×200 viewport, padding
+/// 10, content 400×400, zoom 2).
 #[test]
 fn zoomed_padding_keeps_both_content_ends_reachable() {
     let scroll_id = WidgetId::from_hash("scroll");

@@ -77,7 +77,6 @@ fn material(
     }
 }
 
-/// The box at `rect`, square-cornered, covering its inside.
 const fn sharp(rect: Rect) -> PlacedClosed {
     PlacedClosed::Box(PlacedBox {
         rect,
@@ -85,8 +84,7 @@ const fn sharp(rect: Rect) -> PlacedClosed {
     })
 }
 
-/// A backdrop at `rect` under `ticket`, faded by `alpha`; the ticket holds its plan, so its own σ
-/// is any.
+/// A backdrop at `rect` under `ticket`, faded by `alpha`; the ticket holds its plan.
 fn ticketed(buf: &mut PaintCapture, rect: Rect, ticket: BackdropTicket, alpha: f32) {
     let read = EffectCaptureDraw {
         ticket,
@@ -98,13 +96,11 @@ fn ticketed(buf: &mut PaintCapture, rect: Rect, ticket: BackdropTicket, alpha: f
     );
 }
 
-/// A capturing backdrop at `rect` and σ `sigma`, faded by `alpha`.
 fn backdrop(buf: &mut PaintCapture, rect: Rect, sigma: f32, alpha: f32) {
     let i = buf.calls.len() as u32;
     ticketed(buf, rect, ticket(i, rect, sigma, TicketResult::New), alpha);
 }
 
-/// Each capturing row's barrier, `0` for one of the clear.
 fn barriers(buf: &RenderBuffer) -> Vec<u32> {
     buf.backdrops
         .iter()
@@ -118,9 +114,9 @@ fn barriers(buf: &RenderBuffer) -> Vec<u32> {
 
 /// A capturing backdrop closes the group and the text batch before it, so its barrier is the first
 /// run after the group's quad and text runs and its effect row opens the next group, and the quad
-/// over it after it closes that group in turn, as it paints over a draw that replays after quads; its row takes its ticket's
-/// footprint, plan and region, and its effect row reads that row through its material's effect,
-/// at its whole opacity, with no luminance bound.
+/// over it after it closes that group in turn, as it paints over a draw that replays after quads;
+/// its row takes its ticket's footprint, plan and region, and its effect row reads that row
+/// through its material's effect, at its whole opacity, with no luminance bound.
 #[test]
 fn a_backdrop_cuts_the_frame_at_its_barrier() {
     let rect = Rect::new(20.0, 20.0, 40.0, 20.0);

@@ -22,8 +22,8 @@ use crate::widgets::panel::Panel;
 use glam::UVec2;
 use glam::Vec2;
 
-/// A direct shape on a panel with `.transform(...)` lands in
-/// `PlaneCascade::paint_arena` at the composed transform (parent ∘ self).
+/// A direct shape on a panel with `.transform(...)` lands in `PlaneCascade::paint_arena` at the
+/// composed transform (parent ∘ self).
 #[test]
 fn shape_rect_composes_self_transform() {
     let scale = 3.0;
@@ -131,8 +131,8 @@ fn stroke_bbox_inflates_after_transform_with_physical_fringe() {
     }
 }
 
-/// `.transform(zoom=S)` on an off-origin panel anchors at the panel's own
-/// `layout_rect.min`; unanchored a child would slide by `panel.min * (S - 1)`.
+/// `.transform(zoom=S)` on an off-origin panel anchors at the panel's own `layout_rect.min`;
+/// unanchored a child would slide by `panel.min * (S - 1)`.
 #[test]
 fn self_transform_anchors_scale_at_panel_origin() {
     let zoom = 2.0;
@@ -168,9 +168,9 @@ fn self_transform_anchors_scale_at_panel_origin() {
     );
 }
 
-/// The cascade's transform/clip composition (read by hit-test) must agree with
-/// the independent recomputation the encoder and composer use to place pixels:
-/// a transformed child's composed quad rect equals the cascade's screen rect.
+/// The cascade's transform/clip composition (read by hit-test) must agree with the independent
+/// recomputation the encoder and composer use to place pixels: a transformed child's composed
+/// quad rect equals the cascade's screen rect.
 #[test]
 fn cascade_screen_rect_matches_composed_quad_under_transform() {
     let transform = TranslateScale::new(Vec2::new(15.0, 25.0), 2.0);

@@ -18,8 +18,7 @@ use crate::ui::window_frames::present::{
 use crate::window::window_token::WindowToken;
 use glam::UVec2;
 
-/// What a host sets on a window it opens: its strategy, and the host's pixel snapping, which
-/// the shared settings hold.
+/// What a host sets on a window it opens: its strategy, and the host's pixel snapping.
 #[derive(Clone, Copy, Debug)]
 struct FramesConfig {
     strategy: PresentStrategy,
@@ -33,7 +32,6 @@ const fn config(strategy: PresentStrategy, pixel_snap: bool) -> FramesConfig {
     }
 }
 
-/// The largest texture edge of the device a CPU-only frame plans its cutouts for.
 const DEVICE_EDGE: u32 = 8192;
 
 /// The frames of `token` over `shared`, set by `config`, on a stream with no device behind it that
@@ -68,7 +66,6 @@ impl WindowFrames {
         self.build_paint(ctx, recorded)
     }
 
-    /// A painted frame's CPU half under `stamp`, with no target noted and no device.
     fn paint_at<'f, T: App>(
         &mut self,
         frontend: &'f mut Frontend,
@@ -80,7 +77,6 @@ impl WindowFrames {
     }
 }
 
-/// A texture frame of `physical` at `system_scale`, at time zero.
 const fn spec(physical: UVec2, system_scale: f32) -> FrameSpec {
     FrameSpec {
         system_scale: SystemScale::new(system_scale).unwrap(),
@@ -121,8 +117,7 @@ mod present_mode_tests {
             damage: Damage::Full,
         }
     }
-    /// One `Rect` of `w·h` px² built through `collapse_from` against [`SURFACE`],
-    /// as the damage engine seals it.
+    /// One `Rect` of `w·h` px² built through `collapse_from` against [`SURFACE`].
     fn partial(w: f32, h: f32) -> RenderPlan {
         let damage = DamageRegion::collapse_from(
             &[Rect::new(0.0, 0.0, w, h)],
@@ -134,7 +129,6 @@ mod present_mode_tests {
             damage: Damage::Partial(damage),
         }
     }
-    /// The path of `plan` on a scene whose promote share is 0.4.
     fn path(plan: RenderPlan, strategy: PresentStrategy, fresh: bool) -> PaintPath {
         PresentFacts {
             strategy,
@@ -167,7 +161,7 @@ mod present_mode_tests {
     });
 
     /// A frame that takes a screenshot paints all of the backbuffer, whatever its damage, the
-    /// strategy or the backbuffer's freshness, as the capture reads it.
+    /// strategy or the backbuffer's freshness.
     #[test]
     fn a_capturing_frame_paints_the_whole_backbuffer() {
         for strategy in [DirectAdaptive, BackbufferCopy, Retained] {
@@ -187,9 +181,8 @@ mod present_mode_tests {
         }
     }
 
-    /// A sweep's production policy decides each scenario as the frame path does: the damage's
-    /// classification, then the desktop's present path, on a backbuffer that holds the last frame,
-    /// on a thin screen and on one so dense its share passes the full-repaint threshold.
+    /// A sweep's production policy decides each scenario as the frame path does, on a thin screen
+    /// and on one so dense its share passes the full-repaint threshold.
     #[test]
     fn the_sweeps_production_policy_is_the_frame_paths() {
         let stage = Stage::SCENE;
@@ -346,8 +339,6 @@ mod output_validity_tests {
         new_frames(token, shared, config(PresentStrategy::DirectAdaptive, true))
     }
 
-    /// A close request reaches the recorder only from the winit host, so the veto
-    /// half needs its write door.
     #[cfg(feature = "winit")]
     #[test]
     fn frame_drain_collects_commands_and_applies_close_veto() {
@@ -401,9 +392,8 @@ mod output_validity_tests {
         );
     }
 
-    /// Vsync is a level like the cursor, not a one-shot: it survives the drain and
-    /// reads back through `Ui::vsync`. Collapsing a repeated level into no
-    /// swapchain work is the host's job (`Window::set_vsync`).
+    /// Vsync is a level like the cursor, not a one-shot: it survives the drain and reads back
+    /// through `Ui::vsync`.
     #[test]
     fn vsync_is_a_level_the_drain_copies_and_the_recorder_keeps() {
         let shared = UiResources::isolated_mono();
@@ -476,7 +466,6 @@ mod output_validity_tests {
             now: Duration::from_secs(1),
             ..uncopyable
         };
-        // Whether noting `spec` cleared what a kept target holds.
         let mut clears = |spec: &FrameSpec| {
             frames.damage_base = DamageBase::Prev;
             frames.stream.assume_backbuffer_fresh();
@@ -550,8 +539,6 @@ mod output_validity_tests {
         assert!(third.iter().all(Result::is_ok), "{third:?}");
     }
 
-    /// One frame whose first pass asks for the regions `asks` names, then the first again, and
-    /// what each ask got.
     fn ask_regions(
         frames: &mut WindowFrames,
         asks: Range<usize>,
@@ -682,9 +669,8 @@ mod lifecycle_tests {
     use crate::ui::window_frames::present::tests::new_frames;
     use crate::window::window_token::WindowToken;
 
-    /// The directory entry belongs to the frames, not whoever opened or closed it:
-    /// `new` mints it and `Drop` retires it, as a retirement left to the host would
-    /// need remembering on two close paths.
+    /// The directory entry belongs to the frames: `new` mints it and `Drop` retires it, as a
+    /// retirement left to the host would need remembering on two close paths.
     #[test]
     fn a_window_owns_its_directory_entry_from_build_to_drop() {
         let shared = UiResources::isolated_mono();
@@ -768,7 +754,6 @@ mod record_store_tests {
         }
     }
 
-    /// One window's content: a mesh, a per-point polyline, a `label` and a spinner, under `id`.
     #[derive(Debug)]
     struct Scene<'a> {
         mesh: &'a Mesh,
@@ -934,7 +919,6 @@ mod record_store_tests {
     }
 }
 
-/// The one place both host-owned display settings reach a frame.
 mod display_tests {
     use crate::display::system_scale::SystemScale;
     use crate::ui::window_frames::present::tests::new_frames;
@@ -948,8 +932,8 @@ mod display_tests {
     use crate::ui::resources::UiResources;
     use crate::window::window_token::WindowToken;
 
-    /// A window mints its stamp from what it owns, so a scale the app wrote
-    /// during a frame is in the very next one. `pixel_snap` rides the same call.
+    /// A window mints its stamp from what it owns, so a scale the app wrote during a frame is in
+    /// the very next one.
     #[test]
     fn the_mint_folds_in_the_app_scale_and_the_hosts_snap() {
         let shared = UiResources::isolated_mono();
@@ -978,8 +962,7 @@ mod display_tests {
         assert_eq!(zoomed.system_logical_size(), Size::new(400.0, 300.0));
     }
 
-    /// The scale is app-global, so two windows over one `UiResources` mint the same
-    /// one.
+    /// The scale is app-global, so two windows over one `UiResources` mint the same one.
     #[test]
     fn two_windows_mint_the_one_scale() {
         let shared = UiResources::isolated_mono();
@@ -1158,19 +1141,15 @@ mod screenshot_tests {
     /// 64 × 48 physical pixels: logical 64 × 48 at scale 1, 32 × 24 at scale 2.
     const PHYSICAL: UVec2 = UVec2::new(64, 48);
 
-    /// What one [`Scene::frame`] did: whether it asks the host for another, and the screenshot
-    /// its record pass saw, if one landed.
     #[derive(Clone, Debug)]
     struct FrameRun {
         repaint: bool,
         recorded: Option<Screenshot>,
     }
 
-    /// What one frame of [`Scene`] records beside its blocks.
     #[derive(Clone, Copy, Debug)]
     enum Frame {
         Still,
-        /// It asks for a screenshot of the region, or of the window for `None`.
         Asking(Option<Rect>),
     }
 
@@ -1178,7 +1157,6 @@ mod screenshot_tests {
     /// channel shows.
     struct Scene {
         window: Harness,
-        /// The id of the last ask, whose image a frame looks for.
         asked: Option<ScreenshotId>,
     }
 
@@ -1199,7 +1177,6 @@ mod screenshot_tests {
             }
         }
 
-        /// The image of the last ask, in the frame it lands in.
         fn landed(&self) -> Option<&Screenshot> {
             self.window.ui().screenshot_taken(self.asked?)
         }
@@ -1235,7 +1212,6 @@ mod screenshot_tests {
             }
         }
 
-        /// The target's pixels; the scene is still, so every frame leaves the same ones.
         fn target(&self) -> Image {
             self.window.read_back()
         }
@@ -1459,7 +1435,6 @@ mod escalation_tests {
         whole: false,
     };
 
-    /// `count` backdrops, each a bar as [`Row`] says.
     fn bars(ui: &mut Ui, count: u32) {
         Panel::canvas()
             .id_salt("backdrops")
@@ -1474,7 +1449,6 @@ mod escalation_tests {
             });
     }
 
-    /// A partial plan of `count` bands, each as [`Row`] says.
     fn bands(count: u32) -> RenderPlan {
         let bands: Vec<Rect> = (0..count)
             .map(|i| Rect::new(0.0, 40.0 + 80.0 * i as f32, SIDE, 10.0))

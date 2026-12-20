@@ -17,10 +17,10 @@ use crate::theme::palette::Palette;
 use crate::theme::selection::Selection;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 
-/// Visuals for [`crate::TabStrip`], [`crate::TabbedView`] and every
-/// [`crate::DockView`] pane. One four-state look pack per selected state,
-/// picked by [`StatefulLook::pick`]. The selected chip wears a top cap:
-/// [`Self::cap_focused`] while the strip holds focus, else [`Self::cap_unfocused`].
+/// Visuals for [`crate::TabStrip`], [`crate::TabbedView`] and every [`crate::DockView`] pane. One
+/// four-state look pack per selected state, picked by [`StatefulLook::pick`]. The selected chip
+/// wears a top cap: [`Self::cap_focused`] while the strip holds focus, else
+/// [`Self::cap_unfocused`].
 #[derive(
     Clone,
     Debug,
@@ -75,8 +75,7 @@ pub struct TabsTheme {
     #[serde(deserialize_with = "crate::primitives::file::length")]
     pub close_size: f32,
     /// The close cross's extent in logical px, centered in the button, which also spaces the
-    /// overflow button's dots; its arms are drawn strokes, not a font's "×", so the cross sits on
-    /// the button's center at a weight the theme sets.
+    /// overflow button's dots; its arms are drawn strokes, not a font's "×".
     #[serde(deserialize_with = "crate::primitives::file::length")]
     pub close_glyph_span: f32,
     /// The width of the close cross's stroke in logical px, and half the overflow button's dot
@@ -94,16 +93,16 @@ pub struct TabsTheme {
     /// Gutter between the parts of a chip's content, and before its close button.
     #[serde(deserialize_with = "crate::primitives::file::length")]
     pub label_gap: f32,
-    /// Spacing and transition spec — see [`SlotDefaults`].
+    /// Spacing and transition spec.
     pub defaults: SlotDefaults,
 }
 
 impl TabsTheme {
     /// Chips card-rounded at the top only, inset as a menu row, on the `surround` band a menu bar
     /// rides. The selected chip wears `window_bg`, so it joins the content under the strip. An
-    /// unselected chip is a ghost in the muted ink that fills under the pointer as a menu-bar title
-    /// does, and a close button shows on the selected chip and the one under the pointer, as VS
-    /// Code's and Zed's strips show theirs: only the chip in use carries a fill and a control.
+    /// unselected chip is a ghost in the muted ink that fills under the pointer, and a close
+    /// button shows on the selected chip and the one under the pointer, as VS Code's and Zed's
+    /// strips show theirs.
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let radius = m.radius.card;
         let top = Corners::top(radius);

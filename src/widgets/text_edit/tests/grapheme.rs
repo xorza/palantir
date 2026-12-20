@@ -2,7 +2,8 @@ use crate::widgets::text_edit::tests::*;
 
 #[test]
 fn backspace_deletes_whole_grapheme_cluster() {
-    // 'a', e + combining-acute (one grapheme, two codepoints, 3 bytes), 'b', caret at end: one backspace deletes 'b', a second both bytes of the grapheme.
+    // 'a', e + combining-acute (one grapheme, two codepoints, 3 bytes), 'b', caret at end: one
+    // backspace deletes 'b', a second both bytes of the grapheme.
     let mut s = String::from("ae\u{0301}b");
     let mut state = EditState {
         caret: s.len(),
@@ -28,7 +29,8 @@ fn grapheme_boundary_helpers_step_whole_clusters() {
     assert_eq!(next_grapheme_boundary(s, s.len()), s.len());
     assert_eq!(prev_grapheme_boundary(s, 0), 0);
 
-    // 'e' + U+0301 is one grapheme, two codepoints, 3 bytes; walks must step over both or backspace splits off the accent.
+    // 'e' + U+0301 is one grapheme; walks must step over both codepoints or backspace splits
+    // off the accent.
     let s = "ae\u{0301}b";
     assert_eq!(next_grapheme_boundary(s, 0), 1, "past 'a'");
     assert_eq!(

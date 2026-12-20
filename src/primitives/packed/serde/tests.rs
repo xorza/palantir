@@ -5,7 +5,8 @@ use crate::primitives::packed::serde::{LaneCodec, TwoNode, deserialize_lanes, se
 use ::serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::iter;
 
-/// A codec with neutral lane names, pinning the shared machinery; per-type lane names are pinned beside those types.
+/// A codec with neutral lane names, pinning the shared machinery; per-type lane names are pinned
+/// beside those types.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct TestLanes([f32; 4]);
 
@@ -66,7 +67,8 @@ fn each_form_writes_and_reads_back() {
     }
 }
 
-/// Every form runs its lanes through the type's rule: one bad lane in a scalar, pair, quad or table names the rule.
+/// Every form runs its lanes through the type's rule: one bad lane in a scalar, pair, quad or
+/// table names the rule.
 #[test]
 fn every_form_rejects_a_lane_the_type_cannot_hold() {
     for values in [&[-1.0][..], &[1.0, -1.0], &[1.0, 2.0, 3.0, -4.0]] {
@@ -114,7 +116,9 @@ fn sequence_lengths_preserve_supported_forms_and_reject_others() {
     }
 }
 
-/// The four map outcomes: an absent lane reads as `0.0`, a repeated one is a duplicate, a name outside `FIELDS` is rejected (so a theme typo can't read as zero), an empty table is rejected like an empty array.
+/// The four map outcomes: an absent lane reads as `0.0`, a repeated one is a duplicate, a name
+/// outside `FIELDS` is rejected (so a theme typo can't read as zero), an empty table is rejected
+/// like an empty array.
 #[test]
 fn map_defaults_missing_lanes_and_rejects_duplicate_or_unknown_fields() {
     let missing = MapDeserializer::<_, Error>::new([("a", 1.0), ("c", 3.0)].into_iter());

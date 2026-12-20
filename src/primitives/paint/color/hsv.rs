@@ -11,7 +11,8 @@ use crate::primitives::paint::color::srgba_u8::SrgbaU8;
 /// Channel spread below which a color has no hue of its own.
 const GRAY_SPREAD: f32 = 1e-6;
 
-/// The opaque color at `h`, `s` and `v`, axes read sRGB-encoded; the hue wraps and the others clamp.
+/// The opaque color at `h`, `s` and `v`, axes read sRGB-encoded; the hue wraps and the others
+/// clamp.
 pub(crate) fn color(h: f32, s: f32, v: f32) -> RgbaF32 {
     let [r, g, b] = HsvColumn::new(h, s).encoded(v);
     RgbaF32::srgb(r, g, b)
@@ -45,8 +46,8 @@ pub(crate) fn from_color(color: RgbaF32, fallback_hue: f32) -> ColorCoords {
     )
 }
 
-/// One hue and saturation of [`ColorModel::Hsv`], ready to answer a run of values: each channel is the
-/// value times a factor fixed here.
+/// One hue and saturation of [`ColorModel::Hsv`], ready to answer a run of values: each channel
+/// is the value times a factor fixed here.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HsvColumn {
     sector: u32,
@@ -75,13 +76,11 @@ impl HsvColumn {
         }
     }
 
-    /// The sRGB-encoded channels at value `v`, which clamps.
     #[inline]
     fn encoded(self, v: f32) -> [f32; 3] {
         self.encoded_at(domain::fraction(v))
     }
 
-    /// [`Self::encoded`] at the clamped value `val`.
     #[inline(always)]
     fn encoded_at(self, val: f32) -> [f32; 3] {
         let down = val * self.down;

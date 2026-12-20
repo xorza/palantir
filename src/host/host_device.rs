@@ -136,8 +136,8 @@ impl HostDevice {
 
     /// Close a window: the backend drops what it keeps for its render owner, `GpuView` targets
     /// that owner-scoped eviction would otherwise hold until shutdown and the pins on the cutout
-    /// tables its plan holds, its render stream drops with it, and its
-    /// [`WindowFrames`]'s `Drop` retires its directory entry.
+    /// tables its plan holds, its render stream drops with it, and its [`WindowFrames`]'s `Drop`
+    /// retires its directory entry.
     #[cfg_attr(
         all(not(feature = "winit"), not(test)),
         expect(
@@ -154,15 +154,13 @@ impl HostDevice {
 impl BackendSpec {
     /// The backend on `gpu`, at startup and after a loss alike: the group-0 texture binding is
     /// made with the device, the image store holds textures on it, the CPU core takes its limit,
-    /// and the backend is built over it. Refused: the binding made by the image store,
-    /// which pipelines took from it only because the store attached first. On a first attach the
-    /// store holds nothing yet, so the same steps do nothing extra.
+    /// and the backend is built over it. Refused: the binding made by the image store, which
+    /// pipelines took from it only because the store attached first.
     ///
     /// # Panics
     ///
-    /// If `gpu` cannot run Palantir's pipelines, see
-    /// [`DeviceRequirements`]: a caller's mistake every painting host
-    /// meets here, at startup and at a recovery alike.
+    /// If `gpu` cannot run Palantir's pipelines, see [`DeviceRequirements`]: a caller's mistake
+    /// every painting host meets here, at startup and at a recovery alike.
     fn open(&self, gpu: Gpu, cpu: &mut HostCpu) -> WgpuBackend {
         if let Err(unmet) = DeviceRequirements::met_by(&gpu.device) {
             panic!("a host's device cannot run Palantir: {unmet}");
@@ -190,8 +188,7 @@ pub(crate) mod internals {
     use crate::renderer::row_table::RowTable;
 
     impl HostDevice {
-        /// The backend every window of the host draws through, for a test or a bench that reads
-        /// it.
+        /// The backend every window of the host draws through, for a test or a bench that reads it.
         pub(crate) const fn backend(&self) -> &WgpuBackend {
             &self.backend
         }

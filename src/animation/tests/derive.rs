@@ -72,7 +72,10 @@ impl Hooked {
     }
 }
 
-/// Each generated method against its hand-computed result. Animated fields use their own `Animatable`; a lerp-only field blends in `lerp` and keeps `self` in `sub`, `add` and `scale`; a snap field takes `a` below `t = 0.5` and `b` from it in `lerp`, keeps `self` in the arithmetic, and is `Default` in `zero`. Neither adds to the magnitude.
+/// Each generated method against its hand-computed result. A lerp-only field blends in `lerp` and
+/// keeps `self` in `sub`, `add` and `scale`; a snap field takes `a` below `t = 0.5` and `b` from
+/// it in `lerp`, keeps `self` in the arithmetic, and is `Default` in `zero`. Neither adds to the
+/// magnitude.
 #[test]
 fn derived_methods_split_animated_from_snapped_fields() {
     let a = Probe {
@@ -177,7 +180,11 @@ fn derived_methods_split_animated_from_snapped_fields() {
     );
 }
 
-/// The settle distance, compared against `1.0` by spring and duration snap. A struct naming a tolerance divides its magnitude by it: `(3² + 4²) / 0.5² = 100`. Otherwise it sums its fields' in their own units: a lane of `2^-14` is one `RgbaF32` tolerance (`2^-28 / 2^-28 = 1`), so 100 + 1 = 101; at the `f32` tolerance it would weigh `(6.10e-5 / 1e-4)² ≈ 0.373`. Snap fields weigh nothing.
+/// The settle distance, compared against `1.0` by spring and duration snap. A struct naming a
+/// tolerance divides its magnitude by it: `(3² + 4²) / 0.5² = 100`. Otherwise it sums its fields'
+/// in their own units: a lane of `2^-14` is one `RgbaF32` tolerance (`2^-28 / 2^-28 = 1`), so
+/// 100 + 1 = 101; at the `f32` tolerance it would weigh `(6.10e-5 / 1e-4)² ≈ 0.373`. Snap fields
+/// weigh nothing.
 #[test]
 fn derived_settle_distance_measures_each_field_in_its_own_unit() {
     let scaled = Scaled { a: 3.0, b: 4.0 };

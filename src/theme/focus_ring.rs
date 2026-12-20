@@ -4,9 +4,11 @@ use crate::primitives::paint::color::RgbaF32;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 
-/// The ring around the focused widget, drawn by the framework, only while focus came from the keyboard (CSS `:focus-visible`).
+/// The ring around the focused widget, drawn by the framework, only while focus came from the
+/// keyboard (CSS `:focus-visible`).
 ///
-/// It paints inside the widget's arranged rect with its chrome's corners, so the widget's clip never cuts it and layout never moves.
+/// It paints inside the widget's arranged rect with its chrome's corners, so the widget's clip
+/// never cuts it and layout never moves.
 #[derive(
     Clone,
     Debug,

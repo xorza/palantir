@@ -14,16 +14,14 @@ use crate::shape::geometry::point_placement::PointPlacement;
 use crate::shape::geometry::triangle_geometry::TriangleGeometry;
 use glam::Vec2;
 
-/// A triangle, its corners logical px from its rect's top-left, with optional uniform corner
-/// rounding: the owner's arranged rect or [`Self::at`] a rect of its own, its corners fit into it
-/// by [`Self::fit`]. A [`Paint`] of a fill and a border covers it, or a [`MaterialPaint`]
-/// ([`Ui::add_shape`](crate::Ui::add_shape)), or an [`ImagePaint`](crate::ImagePaint); a
-/// gradient fill spans the bounding box of the rounded triangle, as SVG's `objectBoundingBox`
-/// spans a shape's, and an image fits it.
+/// A triangle with optional uniform corner rounding, its corners in logical px from its rect's
+/// top-left. The rect is the owner's arranged rect or [`Self::at`]; [`Self::fit`] fits the corners
+/// into it. Painted by a [`Paint`], a [`MaterialPaint`]
+/// ([`Ui::add_shape`](crate::Ui::add_shape)) or an [`ImagePaint`](crate::ImagePaint); a gradient
+/// spans the rounded triangle's bounding box, as SVG's `objectBoundingBox` does.
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct TriangleShape {
-    /// The rounded triangle this shape lays out.
     pub(crate) geometry: TriangleGeometry,
 }
 
@@ -38,7 +36,7 @@ impl TriangleShape {
         }
     }
 
-    /// Lay out in `rect`, in owner-relative coords, instead of the owner's arranged rect.
+    /// Lays out in `rect`, owner-relative, instead of the owner's arranged rect.
     ///
     /// # Panics
     ///
@@ -50,14 +48,14 @@ impl TriangleShape {
         self
     }
 
-    /// Fit the corners into the rect by `fit`; [`Fit::Natural`], as given, by default.
+    /// Fits the corners into the rect; [`Fit::Natural`] by default.
     pub const fn fit(mut self, fit: Fit) -> Self {
         self.geometry.placement.fit = fit;
         self
     }
 
-    /// Round all three corners by this radius. The edges stay on the sharp triangle's, so the
-    /// shape only loses its corners; a radius past the inradius paints the incircle.
+    /// Rounds all three corners; edges stay on the sharp triangle's, and a radius past the
+    /// inradius paints the incircle.
     ///
     /// # Panics
     ///
@@ -70,8 +68,7 @@ impl TriangleShape {
     }
 }
 
-/// A triangle of `P`: its fill and its border. [`Ui::add_shape`](crate::Ui::add_shape) panics on
-/// a shadow, which a triangle casts none of.
+/// [`Ui::add_shape`](crate::Ui::add_shape) panics on a shadow, which a triangle casts none of.
 impl<P: Into<Paint>> PaintedBy<P> for TriangleShape {}
 
 impl ClosedShape for TriangleShape {
@@ -93,9 +90,8 @@ impl ClosedShape for TriangleShape {
     }
 }
 
-/// A triangle of `MaterialPaint`: its fill and its border over its material, with no shadow, as
-/// `P`'s.
+/// Fill and border over a material, no shadow.
 impl PaintedBy<MaterialPaint> for TriangleShape {}
 
-/// A triangle of a material alone, as [`MaterialPaint`] draws it.
+/// A material alone, as [`MaterialPaint`] draws it.
 impl PaintedBy<Material> for TriangleShape {}

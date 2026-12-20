@@ -47,12 +47,11 @@ fn explicit_zero_padding_and_minimum_override_card_theme() {
     assert_eq!(tree.bounds(panel.node).min_size, Size::ZERO);
 }
 
-/// A modal takes no placement, so the layer default makes its barrier cover the screen; the root
-/// paints the scrim, a chrome. The theme's dims in half-clear black with no material; a color
-/// passed in dims in that color; a theme's scrim over a blurring material paints its fill over the
-/// window seen through the material, a shape whose backdrop the root lists; and under reduced
-/// transparency that shape draws as a plain box of its fallback, with no material: the scrim's
-/// own dim, or a dimmer one it names.
+/// A modal takes no placement, so its barrier covers the screen; the root paints the scrim. The
+/// theme's dims in half-clear black with no material; a color passed in dims in that color; a
+/// theme's scrim over a blurring material paints its fill over the window seen through the
+/// material, a shape whose backdrop the root lists; under reduced transparency that shape draws
+/// as a plain box of its fallback: the scrim's own dim, or a dimmer one it names.
 #[test]
 fn the_barrier_root_covers_the_whole_surface_in_the_scrim() {
     const SURFACE: UVec2 = UVec2::new(400, 300);
@@ -66,7 +65,7 @@ fn the_barrier_root_covers_the_whole_surface_in_the_scrim() {
         scrim_material: Some(Material::blur(8.0).with_fallback(fallback)),
         ..stock.clone()
     };
-    // The scrim's fill, and whether it wears its material, which captures.
+    // The scrim's fill, and whether it wears its material.
     for (label, scrim, style, reduced, fill, reads) in [
         (
             "themed",
@@ -160,7 +159,6 @@ fn the_barrier_root_covers_the_whole_surface_in_the_scrim() {
     }
 }
 
-/// What one frame of [`a_barrier_click_or_escape_dismisses_unless_blocked`] reports.
 #[derive(Clone, Copy, Debug)]
 struct BarrierPass {
     under_clicked: bool,
@@ -168,8 +166,7 @@ struct BarrierPass {
 }
 
 /// A click on the barrier and Esc each dismiss the modal under `Dismiss`, the default, and
-/// neither does under `Block`; the button under it hears nothing either way, as the barrier
-/// covers the window and takes every pointer.
+/// neither does under `Block`; the button under it hears nothing either way.
 #[test]
 fn a_barrier_click_or_escape_dismisses_unless_blocked() {
     for (click_outside, dismisses) in [(ClickOutside::Dismiss, true), (ClickOutside::Block, false)]
@@ -204,9 +201,9 @@ fn a_barrier_click_or_escape_dismisses_unless_blocked() {
     }
 }
 
-/// A modal paints above every popup, so it must also hear Escape, which holds
-/// only while its scope outranks the popup's. The no-popup control separates
-/// "layer ordering works" from "Escape works".
+/// A modal paints above every popup, so it must also hear Escape, which holds only while its
+/// scope outranks the popup's. The no-popup control separates "layer ordering works" from
+/// "Escape works".
 #[test]
 fn modal_hears_escape_even_while_a_popup_below_holds_keyboard_claim() {
     fn escape_dismisses(with_popup: bool) -> bool {
@@ -244,10 +241,10 @@ fn modal_hears_escape_even_while_a_popup_below_holds_keyboard_claim() {
     );
 }
 
-/// A dismissed modal hands both streams back on the next frame; a dismissing
-/// frame's claim could otherwise swallow the click landing where it was.
-/// This does not pin `Ui::withdraw_input_scope` (a second record pass already
-/// drops the claim; `release` is pinned in `input::tests::keyboard`).
+/// A dismissed modal hands both streams back on the next frame; a dismissing frame's claim could
+/// otherwise swallow the click landing where it was. This does not pin
+/// `Ui::withdraw_input_scope` (a second record pass already drops the claim; `release` is pinned
+/// in `input::tests::keyboard`).
 #[test]
 fn a_dismissed_modal_stops_owning_input_on_the_very_next_frame() {
     use crate::primitives::input::watch::{KeyboardWake, PointerWake};
@@ -368,9 +365,9 @@ fn opened_marks_the_first_frame_an_overlay_shows() {
     assert_eq!(show(&mut h, true), Some([true, true]), "shown again");
 }
 
-/// A caller that ends a modal or a popup itself, as a choice in its body does, gives the input
-/// back with `close` on that frame: the key pressed on the next frame reaches the layer below. One
-/// that only stops recording keeps the keys that next frame, so the key goes nowhere.
+/// A caller that ends a modal or a popup itself gives the input back with `close` on that frame:
+/// the key on the next frame reaches the layer below. One that only stops recording keeps the
+/// keys that next frame, so the key goes nowhere.
 #[test]
 fn closing_from_outside_gives_the_input_back_at_once() {
     use crate::primitives::input::watch::KeyboardWake;
@@ -432,13 +429,12 @@ struct CancelFrame {
     clicked: bool,
 }
 
-/// A modal that opens with no press, as on a close the window manager asks for, dismisses the
-/// light-dismiss overlays open before it on the next frame, as their barriers would: a menu on
-/// [`Layer::Menu`], above the modal's scrim, closes as `Dismissed`, and the first click on the
-/// modal's button then reaches it. A popup that blocks outside presses is no light-dismiss one and
-/// stays open beside it. A popup that opens inside the modal later stays open, and so does a popup
-/// the modal is recorded inside, which would close the modal with it. A frame with no modal
-/// opening dismisses nothing.
+/// A modal that opens with no press dismisses the light-dismiss overlays open before it on the
+/// next frame, as their barriers would: a menu on [`Layer::Menu`], above the modal's scrim,
+/// closes as `Dismissed`, and the first click on the modal's button then reaches it. A popup
+/// that blocks outside presses stays open beside it. A popup that opens inside the modal later
+/// stays open, and so does a popup the modal is recorded inside. A frame with no modal opening
+/// dismisses nothing.
 #[test]
 fn an_opening_modal_dismisses_the_popups_open_before_it() {
     const SURFACE: UVec2 = UVec2::new(400, 300);
@@ -605,8 +601,8 @@ fn an_opening_modal_dismisses_the_popups_open_before_it() {
     assert_eq!(h.frame_value(|ui| nested(ui, true)).container, None);
 }
 
-/// A modal that first records in a frame's last pass arms its cancel past that pass, so the frame
-/// asks for the next one, whose first pass closes the menu; a quiet frame asks for none.
+/// A modal that first records in a frame's last pass arms its cancel past that pass, so the
+/// frame asks for the next one, whose first pass closes the menu; a quiet frame asks for none.
 #[test]
 fn a_modal_first_recorded_in_the_last_pass_asks_the_next_frame() {
     const SURFACE: UVec2 = UVec2::new(400, 300);

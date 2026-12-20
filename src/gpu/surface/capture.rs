@@ -18,7 +18,6 @@ const BYTES_PER_PIXEL: u32 = 4;
 #[derive(Debug)]
 pub(crate) struct Capture {
     staging: ReadbackStaging,
-    /// The order of the staged bytes' channels, which [`Self::take`] puts in [`Self::FORMAT`]'s.
     order: ChannelOrder,
 }
 
@@ -27,14 +26,12 @@ pub(crate) struct Capture {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ChannelOrder {
     Rgba,
-    /// Red and blue swapped.
     Bgra,
 }
 
 impl ChannelOrder {
-    /// The order of `format`'s bytes, sRGB or not; `None` for any other format, which a blit
-    /// puts in [`Capture::FORMAT`]. A frame's target is sRGB or float, so only a test's read-back
-    /// meets an 8-bit unorm one, whose bytes it takes as they are.
+    /// The order of `format`'s bytes, sRGB or not; `None` for any other format, which a blit puts
+    /// in [`Capture::FORMAT`].
     pub(crate) const fn of(format: wgpu::TextureFormat) -> Option<Self> {
         match format {
             wgpu::TextureFormat::Rgba8UnormSrgb | wgpu::TextureFormat::Rgba8Unorm => {
@@ -60,13 +57,10 @@ impl ChannelOrder {
     }
 }
 
-/// What a capture copies, and how.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CaptureSource<'a> {
-    /// A texture made with `COPY_SRC`.
     pub(crate) texture: &'a wgpu::Texture,
-    /// The blit into [`Capture::FORMAT`], where [`ChannelOrder::of`] finds the texture's format in
-    /// no order.
+    /// The blit into [`Capture::FORMAT`], where [`ChannelOrder::of`] finds no order.
     pub(crate) blit: Option<CaptureBlit<'a>>,
 }
 
@@ -78,14 +72,13 @@ pub(crate) struct CaptureBlit<'a> {
 }
 
 impl Capture {
-    /// The image a capture always lands in: what an image file holds, whatever the frame's target
-    /// format, so a BGRA or float target reads back as every other.
+    /// The image a capture always lands in: what an image file holds, whatever the target format.
     pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
     /// Start copying `region` of the source texture, which holds what was submitted before, and
     /// map the copy once the device finishes. An 8-bit texture is copied as is, BGRA swapped on
     /// the way out; any other format is first blitted into a region-sized [`Self::FORMAT`]
-    /// texture. Nothing is allocated past the region.
+    /// texture.
     ///
     /// # Panics
     ///
@@ -205,7 +198,6 @@ pub(crate) mod internals {
     use crate::gpu::surface::capture::{Capture, ChannelOrder};
 
     impl Capture {
-        /// A capture whose copy never finishes, as one the device is still running.
         pub(crate) fn never_landing(gpu: &Gpu) -> Self {
             Self {
                 staging: ReadbackStaging::never_landing(gpu),

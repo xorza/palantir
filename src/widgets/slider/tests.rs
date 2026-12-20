@@ -222,10 +222,9 @@ fn an_integer_target_lands_on_whole_values() {
     assert_eq!(value, 3);
 }
 
-/// A focused slider walks by key: arrows a hundredth of the range, Shift ten
-/// of those, page keys a tenth, Home/End to the ends. A step snaps, End to the last grid
-/// value inside the range; every key
-/// is a whole edit; unfocused or disabled, keys move nothing.
+/// A focused slider walks by key: arrows a hundredth of the range, Shift ten of those, page keys a
+/// tenth, Home/End to the ends. A step snaps, End to the last grid value inside the range; every
+/// key is a whole edit; unfocused or disabled, keys move nothing.
 #[test]
 fn a_focused_slider_walks_by_key() {
     use crate::primitives::input::keyboard::key::Key;

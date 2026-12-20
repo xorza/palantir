@@ -1,5 +1,5 @@
-//! Widget-owned scroll interaction state. Layout measurements enter each
-//! input step as ephemeral [`ScrollBounds`], not retained state.
+//! Widget-owned scroll interaction state. Layout measurements enter each input step as ephemeral
+//! [`ScrollBounds`], not retained state.
 
 use crate::display::Display;
 use crate::primitives::geometry::size::Size;
@@ -18,25 +18,23 @@ use std::ops::Range;
 
 /// Where a viewport is scrolled to, and the interaction state that moves it.
 ///
-/// Every viewport stores its offset here, `Scroll` and `TextEdit`'s text
-/// viewport alike: the offset, the band [`Self::clamp_to_natural`] holds it
-/// in, and the content transform are one implementation.
+/// Every viewport stores its offset here, `Scroll` and `TextEdit`'s text viewport alike: the
+/// offset, the band [`Self::clamp_to_natural`] holds it in, and the content transform are one
+/// implementation.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ScrollState {
     offset: Vec2,
     zoom: f32,
-    /// The live thumb drag's origin, or `None` between drags.
     drag_anchor: Option<DragAnchor>,
     /// The descendant that held focus last frame, so focus that moves to another one reveals it
     /// once and a scroll away from it stays.
     pub(super) focus_seen: Option<WidgetId>,
 }
 
-/// Where a live thumb drag started, so cumulative drag deltas compose against
-/// a stable snapshot rather than the moving offset.
+/// Where a live thumb drag started, so cumulative drag deltas compose against a stable snapshot
+/// rather than the moving offset.
 #[derive(Clone, Copy, Debug)]
 struct DragAnchor {
-    /// The one axis this drag drives.
     axis: Axis,
     /// The origin in the bar's domain (`[0, max_off]`), not the offset's.
     start: f32,
@@ -53,8 +51,8 @@ impl Default for ScrollState {
     }
 }
 
-/// The box an offset is solved in: content, viewport, and how far past either
-/// edge the offset may roam.
+/// The box an offset is solved in: content, viewport, and how far past either edge the offset may
+/// roam.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ScrollBounds {
     pub(crate) content: Size,
@@ -62,18 +60,16 @@ pub(crate) struct ScrollBounds {
     pub(crate) content_margin: Spacing,
 }
 
-/// Which band a wheel pan may roam in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PanBand {
-    /// The overflow floored at zero, widened by the content margin: the band a
-    /// settled offset is clamped into.
+    /// The overflow floored at zero, widened by the content margin: the band a settled offset is
+    /// clamped into.
     Natural,
-    /// The raw endpoints a zoomable scroll pans between, keeping the underflow a
-    /// pivot zoom leaves on content smaller than the viewport.
+    /// The raw endpoints a zoomable scroll pans between, keeping the underflow a pivot zoom leaves
+    /// on content smaller than the viewport.
     ZoomRubberBand,
 }
 
-/// One frame's wheel pan: how far, along which axes, inside which band.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct WheelPan {
     pub(crate) bounds: ScrollBounds,
@@ -90,43 +86,36 @@ struct OffsetBounds {
 
 /// The offset range a scrollbar can express: `[0, max_off]`.
 ///
-/// Narrower than the wheel's range: `content_margin` opens a band below zero
-/// that a thumb does not show
-/// ([`Scroll::content_margin`](crate::Scroll::content_margin)). Each
-/// interaction path naming the ends itself is how a drag anchored in the
-/// wheel's domain and clamped in the bar's goes unnoticed.
+/// Narrower than the wheel's range: `content_margin` opens a band below zero that a thumb does
+/// not show ([`Scroll::content_margin`](crate::Scroll::content_margin)). Each interaction path
+/// naming the ends itself is how a drag anchored in the wheel's domain and clamped in the bar's
+/// goes unnoticed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct BarDomain {
     max_off: f32,
 }
 
 impl BarDomain {
-    /// The range `[0, max_off]`.
     #[inline]
     pub(super) const fn new(max_off: f32) -> Self {
         Self { max_off }
     }
 
-    /// Pull `offset` into the range. The one place either end is named.
     #[inline]
     pub(super) const fn clamp(self, offset: f32) -> f32 {
         offset.clamp(0.0, self.max_off)
     }
 }
 
-/// What a thumb drag needs from its bar's resolved geometry.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ThumbTravel {
-    /// Content pixels per pixel of thumb travel.
     pub(super) factor: f32,
-    /// The range the thumb can express, so the drag clamps through one definition.
     pub(super) domain: BarDomain,
 }
 
 impl ThumbTravel {
-    /// The drag mapping for the bar `thumb`. The denominator is the travel of
-    /// the geometry that placed the thumb, not the raw track, which differs
-    /// by the track's floor.
+    /// The drag mapping for the bar `thumb`. The denominator is the travel of the geometry that
+    /// placed the thumb, not the raw track, which differs by the track's floor.
     pub(super) const fn of(thumb: BarGeometry) -> Self {
         Self {
             factor: domain::share_of(thumb.max_offset, thumb.travel),
@@ -139,8 +128,7 @@ impl ThumbTravel {
 /// `scrollIntoView` aligns at `nearest`
 /// (<https://drafts.csswg.org/cssom-view/#element-scrolling-members>): none while it is in view
 /// or covers the view; else the edge it crosses aligns with the view's, unless the span is
-/// longer than the view, which aligns its other edge, so the part that shows is the part nearest
-/// where the view was.
+/// longer than the view, which aligns its other edge.
 pub(crate) fn reveal_pan(span: Range<f32>, offset: f32, extent: f32) -> f32 {
     let start_out = span.start < offset;
     let end_out = span.end > offset + extent;
@@ -157,37 +145,34 @@ pub(crate) fn reveal_pan(span: Range<f32>, offset: f32, extent: f32) -> f32 {
 }
 
 impl ScrollState {
-    /// The viewport's top-left in content pixels at [`Self::zoom`].
     pub(crate) const fn offset(&self) -> Vec2 {
         self.offset
     }
 
-    /// The content's scale; `1` for a viewport that does not zoom.
     pub(crate) const fn zoom(&self) -> f32 {
         self.zoom
     }
 
-    /// Pan to `offset`, read as [`Self::offset`] reads it. Unclamped: a settled viewport
-    /// clamps it on its next input step.
+    /// Pan to `offset`, read as [`Self::offset`] reads it. Unclamped: a settled viewport clamps it
+    /// on its next input step.
     pub(crate) const fn set_offset(&mut self, offset: Vec2) {
         self.offset = offset;
     }
 
-    /// How far the content reaches past the viewport at this zoom, per axis,
-    /// before any fits-in-viewport policy. Both bands start here.
+    /// How far the content reaches past the viewport at this zoom, per axis, before any
+    /// fits-in-viewport policy. Both bands start here.
     #[inline]
     fn raw_overflow(&self, bounds: ScrollBounds) -> Vec2 {
         let content = bounds.content.scaled_by(self.zoom);
         Vec2::new(content.w - bounds.viewport.w, content.h - bounds.viewport.h)
     }
 
-    /// The offset range the wheel and settle clamp work in: the overflow,
-    /// floored at zero first, then widened by `content_margin` each side.
+    /// The offset range the wheel and settle clamp work in: the overflow, floored at zero first,
+    /// then widened by `content_margin` each side.
     ///
-    /// Flooring first keeps `lo <= 0 <= hi`, so the margin only widens the
-    /// range. Taking `trailing.max(leading)` off the raw endpoints would
-    /// collapse the band to `-left * zoom` once content fit, shoving it
-    /// sideways by the margin.
+    /// Flooring first keeps `lo <= 0 <= hi`, so the margin only widens the range. Taking
+    /// `trailing.max(leading)` off the raw endpoints would collapse the band to `-left * zoom`
+    /// once content fit, shoving it sideways by the margin.
     fn natural_bounds(&self, bounds: ScrollBounds) -> OffsetBounds {
         let [cml, cmt, cmr, cmb] = bounds.content_margin.to_array();
         let overflow = self.raw_overflow(bounds).max(Vec2::ZERO);
@@ -197,11 +182,10 @@ impl ScrollState {
         }
     }
 
-    /// The wider band a zoomable scroll pans in, off the raw endpoints rather
-    /// than [`Self::natural_bounds`]' floored ones. Pivot zoom may leave
-    /// undersized content between the two, so the trailing end is not floored
-    /// and the pair is taken as `min`/`max`: for content that fits, the band
-    /// is the inverted interval, which `natural_bounds` must not inherit.
+    /// The wider band a zoomable scroll pans in, off the raw endpoints rather than
+    /// [`Self::natural_bounds`]' floored ones. Pivot zoom may leave undersized content between the
+    /// two, so the trailing end is not floored and the pair is taken as `min`/`max`: for content
+    /// that fits, the band is the inverted interval, which `natural_bounds` must not inherit.
     fn zoom_rubber_band_bounds(&self, bounds: ScrollBounds) -> OffsetBounds {
         let [cml, cmt, cmr, cmb] = bounds.content_margin.to_array();
         let leading = Vec2::new(-cml, -cmt) * self.zoom;
@@ -212,14 +196,12 @@ impl ScrollState {
         }
     }
 
-    /// Bring the stored zoom inside what `config` allows, `1` without one, holding the
-    /// content point at the viewport's corner still. A zoom outlives the config it was
-    /// set under: the caller can narrow the range or drop it between frames.
+    /// Bring the stored zoom inside what `config` allows, `1` without one, holding the content
+    /// point at the viewport's corner still. A zoom outlives the config it was set under.
     pub(super) fn coerce_zoom(&mut self, config: Option<ZoomConfig>) {
         self.set_zoom(config.map_or(1.0, |config| config.clamp(self.zoom)));
     }
 
-    /// Scale to `zoom`, holding the content point at the viewport's corner still.
     pub(crate) fn set_zoom(&mut self, zoom: f32) {
         debug_assert!(zoom > 0.0, "a zoom is positive: {zoom}");
         if zoom != self.zoom {
@@ -228,9 +210,9 @@ impl ScrollState {
         }
     }
 
-    /// Scale by `zoom_delta`, clamped into `config`'s range, holding the content point
-    /// under `pivot` (measured from the content origin) still. The stored zoom is already
-    /// inside that range ([`Self::coerce_zoom`]), so positive.
+    /// Scale by `zoom_delta`, clamped into `config`'s range, holding the content point under
+    /// `pivot` (measured from the content origin) still. The stored zoom is already inside that
+    /// range ([`Self::coerce_zoom`]), so positive.
     pub(super) fn apply_zoom(&mut self, config: ZoomConfig, pivot: Vec2, zoom_delta: f32) {
         let new_zoom = config.clamp(self.zoom * zoom_delta);
         let dz_eff = new_zoom / self.zoom;
@@ -240,10 +222,9 @@ impl ScrollState {
         }
     }
 
-    /// The wheel axes a viewport panning `axes` can move along inside
-    /// `bounds`: where content overflows at this zoom, or a content margin
-    /// widens the range. An axis it cannot pan lets the wheel reach the
-    /// container behind.
+    /// The wheel axes a viewport panning `axes` can move along inside `bounds`: where content
+    /// overflows at this zoom, or a content margin widens the range. An axis it cannot pan lets
+    /// the wheel reach the container behind.
     pub(crate) fn wheel_sense(&self, bounds: ScrollBounds, axes: ScrollAxes) -> Sense {
         let range = self.natural_bounds(bounds);
         let mut sense = Sense::NONE;
@@ -258,9 +239,8 @@ impl ScrollState {
         sense
     }
 
-    /// Move by `pan.delta` on each panned axis, clamped into `pan.band`. An
-    /// offset already outside the band is not pulled in, only kept from going
-    /// further out.
+    /// Move by `pan.delta` on each panned axis, clamped into `pan.band`. An offset already outside
+    /// the band is not pulled in, only kept from going further out.
     pub(crate) fn apply_wheel_pan(&mut self, pan: WheelPan) {
         let bounds = match pan.band {
             PanBand::Natural => self.natural_bounds(pan.bounds),
@@ -278,8 +258,7 @@ impl ScrollState {
         }
     }
 
-    /// Pan along `axis` by [`reveal_pan`] of `span` in the `extent` the viewport shows from the
-    /// offset.
+    /// Pan along `axis` by [`reveal_pan`] of `span` in the `extent` the viewport shows.
     pub(crate) fn reveal(&mut self, axis: Axis, span: Range<f32>, extent: f32) {
         let offset = match axis {
             Axis::X => &mut self.offset.x,
@@ -294,10 +273,9 @@ impl ScrollState {
         self.offset.y = self.offset.y.clamp(bounds.lo.y, bounds.hi.y);
     }
 
-    /// The transform a viewport applies to its content: the offset negated, at
-    /// the current zoom, scaled about `content_origin`, not the node's
-    /// `layout_rect.min` where cascade anchors scale, which would grow the
-    /// padding with zoom and move offset 0 off the content's start.
+    /// The transform a viewport applies to its content: the offset negated, at the current zoom,
+    /// scaled about `content_origin`, not the node's `layout_rect.min` where cascade anchors
+    /// scale, which would grow the padding with zoom and move offset 0 off the content's start.
     ///
     /// The translation lands as `display` lands one ([`Display::land_translation`]), so unzoomed
     /// content stays on its pixels at any offset.
@@ -308,9 +286,9 @@ impl ScrollState {
 
     pub(super) fn apply_thumb_drag(&mut self, axis: Axis, drag: Drag, travel: Option<ThumbTravel>) {
         if drag.started() {
-            // Projected into the bar domain: the thumb expresses only
-            // `[0, max_off]`, so a raw offset below zero (in a `content_margin`
-            // band) would spend the gesture's start climbing back to 0.
+            // Projected into the bar domain: the thumb expresses only `[0, max_off]`, so a raw
+            // offset below zero (in a `content_margin` band) would spend the gesture's start
+            // climbing back to 0.
             let start = axis.main_v(self.offset);
             self.drag_anchor = Some(DragAnchor {
                 axis,
@@ -325,9 +303,8 @@ impl ScrollState {
             return;
         };
         let Some(travel) = travel else {
-            // The bar lost its geometry mid-drag. A drag's delta is cumulative
-            // from the press, so a resumed anchor would apply all the travel
-            // at once; drop it and re-anchor on the next press.
+            // The bar lost its geometry mid-drag. A drag's delta is cumulative from the press, so
+            // a resumed anchor would apply all the travel at once; drop it and re-anchor.
             self.drag_anchor = None;
             return;
         };

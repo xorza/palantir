@@ -226,7 +226,6 @@ fn a_locator_says_why_it_found_nothing() {
     );
 }
 
-/// The places an app names: a list of rects, by index.
 #[derive(Clone, Debug)]
 struct Slot(usize);
 
@@ -433,8 +432,7 @@ impl Stage<Infallible> for ScriptedStage {
 /// A frame that fails mid-step leaves nothing held: each press and key still comes back up and the
 /// modifiers clear, a drag takes no move past the failure, no later frame runs, the first failure
 /// is the step's error, and a press still counts for the next one's spacing. Only a `KeyDown` that
-/// succeeds keeps its key down. A step with no modifiers sends no change of them, so a key a
-/// person holds stays held.
+/// succeeds keeps its key down; a step with no modifiers leaves held ones held.
 #[test]
 fn a_failed_frame_releases_what_the_step_holds() {
     use Seen::{Frame, MoveTo, Noted, Press, Release, Settle, Space};

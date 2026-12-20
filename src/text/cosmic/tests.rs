@@ -44,13 +44,11 @@ fn with_inverted_wght(font: &[u8]) -> Vec<u8> {
     font
 }
 
-/// The bundled JetBrains Mono, from a database of its own.
 pub(super) fn mono() -> Arc<Font> {
     let [mono] = faces([MONO.to_vec()]);
     mono
 }
 
-/// `font`, its one face, at `weight`.
 pub(super) fn mono_face(font: &Font, weight: Weight) -> GlyphFace<'_> {
     GlyphFace::new(font.data(), 0, weight).expect("the face parses")
 }
@@ -60,7 +58,6 @@ fn mono_and_inverted() -> [Arc<Font>; 2] {
     faces([MONO.to_vec(), with_inverted_wght(MONO)])
 }
 
-/// Each face of `fonts`, loaded into one database.
 fn faces<const N: usize>(fonts: [Vec<u8>; N]) -> [Arc<Font>; N] {
     let mut font_system =
         FontSystem::new_with_locale_and_db(String::from("en-US"), fontdb::Database::new());

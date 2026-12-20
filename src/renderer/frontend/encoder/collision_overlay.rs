@@ -1,4 +1,6 @@
-//! The explicit-`WidgetId` collision overlay, in every build: a duplicate id shares a widget's state between two call sites, and a bug that shows beats one that only logs (`Forest::report_explicit_collision`).
+//! The explicit-`WidgetId` collision overlay, in every build: a duplicate id shares a widget's
+//! state between two call sites, and a bug that shows beats one that only logs
+//! (`Forest::report_explicit_collision`).
 
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::paint::border::Border;
@@ -16,7 +18,9 @@ use crate::shape::paint::lowered_border::LoweredBorder;
 /// Magenta, distinct from the red damage-rect overlay. Painted unclipped after every layer.
 const BORDER: Border = Border::new(RgbaF32::srgb(1.0, 0.0, 1.0), 3.0);
 
-/// Final pass: a magenta outline per explicit-id collision recorded this frame, over everything. Emitted with no scissor or transform, so each outline is the node's unclipped screen rect. `NodeId`s are precomputed at recording time (`SeenIds.cur`).
+/// Final pass: a magenta outline per explicit-id collision recorded this frame, over everything,
+/// with no scissor or transform, so each outline is the node's unclipped screen rect. `NodeId`s are
+/// precomputed at recording time (`SeenIds.cur`).
 pub(super) fn emit(scene: &FrameScene<'_>, out: &mut impl PaintSink) {
     for record in &scene.forest.collisions {
         for ep in [record.first, record.second] {

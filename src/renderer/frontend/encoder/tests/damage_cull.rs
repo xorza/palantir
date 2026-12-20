@@ -16,7 +16,6 @@ use crate::widgets::{block::Block, panel::Panel};
 use glam::{UVec2, Vec2};
 use std::num::NonZeroU32;
 
-/// A filter over the first block keeps it alone; one over both keeps both, in paint order.
 #[test]
 fn damage_filter_partitions_drawrects_by_dirty_region() {
     let red = RgbaF32::srgb(1.0, 0.0, 0.0);
@@ -56,7 +55,7 @@ fn damage_filter_partitions_drawrects_by_dirty_region() {
 }
 
 /// Cull a subtree when the filter misses it: a clipped or transformed parent's Push/Pop and
-/// descendant draws are all suppressed, trusting children stay inside the parent's screen rect.
+/// descendant draws are all suppressed, since children stay inside the parent's screen rect.
 #[test]
 fn damage_filter_culls_subtree_outside_damage() {
     #[derive(Debug)]
@@ -97,7 +96,8 @@ fn damage_filter_culls_subtree_outside_damage() {
                 };
             });
         });
-        // A region past the subtree culls push, pop and draw; one over it keeps all three, so an encoder that draws nothing fails the second row.
+        // A region past the subtree culls push, pop and draw; one over it keeps all three, so an
+        // encoder that draws nothing fails the second row.
         let past = h.encode_paint_for(DamageRegion::from(Rect::new(150.0, 150.0, 50.0, 50.0)));
         assert!(
             past.calls.is_empty(),
@@ -244,8 +244,8 @@ fn viewport_and_damage_culls_advance_the_sparse_paint_anim_cursor() {
 }
 
 /// The damage cull must test `PlaneCascade::subtree_paint_rects` (own extent rolled up with
-/// descendants'), or a descendant overflowing its parent is skipped though its pixels lie in
-/// damage (panning a node graph left stale trails). Parent Canvas Fixed 50×50, child Fixed 40×40
+/// descendants'), or a descendant overflowing its parent is skipped though its pixels lie in damage
+/// (panning a node graph left stale trails). Parent Canvas Fixed 50×50, child Fixed 40×40
 /// `.at(60, 0)`, damage = the child's rect: the child must emit a rect quad.
 #[test]
 fn damage_filter_includes_descendant_overflowing_parent_rect() {
@@ -276,11 +276,11 @@ fn damage_filter_includes_descendant_overflowing_parent_rect() {
 
 /// A static node in the backend's AA-padding ring (outside the raw damage rect, inside
 /// `repaint_scissors::AA_PADDING_PX`, 2 physical px) must still draw, since the backend clears the
-/// padded region every partial frame; testing only the raw rect left a hard cut along the damage
-/// boundary. A node beyond the ring must still be culled.
+/// padded region every partial frame. A node beyond the ring must still be culled.
 #[test]
 fn damage_filter_repaints_neighbor_in_aa_pad_ring() {
-    // At `scale_factor() == 1` the cull margin is `AA_PADDING_PX + ROUNDING_SLACK_PX = 2 + 1 = 3` logical px: a neighbor 2 px away repaints, one 10 px away stays culled.
+    // At `scale_factor() == 1` the cull margin is `AA_PADDING_PX + ROUNDING_SLACK_PX = 2 + 1 = 3`
+    // logical px: a neighbor 2 px away repaints, one 10 px away stays culled.
     let neighbor = Rect::new(100.0, 100.0, 20.0, 20.0);
     let cases: &[(&str, Rect, &[Rect])] = &[
         (
@@ -288,7 +288,8 @@ fn damage_filter_repaints_neighbor_in_aa_pad_ring() {
             Rect::new(60.0, 100.0, 38.0, 20.0),
             &[neighbor],
         ),
-        // Any gap under 3 px repaints; at 3 the pad's 2 px of clear stops a pixel short, so it stays culled.
+        // Any gap under 3 px repaints; at 3 the pad's 2 px of clear stops a pixel short, so it
+        // stays culled.
         (
             "at_the_margin_gap_3",
             Rect::new(60.0, 100.0, 37.0, 20.0),
@@ -308,7 +309,6 @@ fn damage_filter_repaints_neighbor_in_aa_pad_ring() {
                 .auto_id()
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
-                    // Static neighbor at (100..120, 100..120), standing in for a node border the wire swept past.
                     Block::new()
                         .id(WidgetId::from_hash("neighbor"))
                         .at(Vec2::new(100.0, 100.0))

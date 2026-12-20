@@ -17,7 +17,6 @@ pub struct Waker {
 }
 
 impl Waker {
-    /// A waker that calls `wake`.
     pub(crate) fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
         Self {
             wake: Arc::new(wake),

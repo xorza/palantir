@@ -33,9 +33,7 @@ pub(crate) struct CurveCaps(u32);
 impl CurveCaps {
     /// The bits holding the [`LineCap`] discriminant.
     pub(crate) const CAP_MASK: u32 = 0xFF;
-    /// Set when the instance starts the stroke.
     pub(crate) const AT_START: u32 = (CapEnds::Start as u32) << 8;
-    /// Set when the instance ends the stroke.
     pub(crate) const AT_END: u32 = (CapEnds::End as u32) << 8;
 
     pub(crate) const fn new(cap: LineCap, ends: CapEnds) -> Self {

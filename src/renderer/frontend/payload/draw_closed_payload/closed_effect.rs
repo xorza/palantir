@@ -1,5 +1,4 @@
-//! [`ClosedEffect`]: an effect over a closed shape, an app's `EffectPaint` or a box's material,
-//! which palantir's stage wraps.
+//! [`ClosedEffect`]: an effect over a closed shape, an app's `EffectPaint` or a box's material.
 
 use crate::common::span::Span;
 use crate::primitives::identity::effect_id::EffectId;
@@ -17,20 +16,18 @@ use crate::shape::paint::capture_params::CaptureReach;
 use crate::shape::paint::lowered_border::LoweredBorder;
 use crate::shape::paint::lowered_material::LoweredMaterial;
 
-/// An effect over a closed shape: an app's paint, or a material, which carries its stage.
-/// `params` indexes the window's [`RecordStore`](crate::shape::record_store::RecordStore)
-/// parameter words.
+/// An effect over a closed shape: an app's paint, or a material, which carries its stage. `params`
+/// indexes the window's [`RecordStore`](crate::shape::record_store::RecordStore) parameter words.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ClosedEffect {
     pub(crate) effect: EffectId,
     pub(crate) params: Span,
-    /// Its images, indexed into the record store's image column.
     pub(crate) images: Span,
     /// What it reads besides its own inputs, by its kind.
     pub(crate) read: EffectRead,
     /// A paint animation's fade, which scales the coverage, a material's stage alike.
     pub(crate) opacity: f32,
-    /// Seconds into the paint animation's pass, which the effect reads; 0 when unanimated.
+    /// Seconds into the paint animation's pass; 0 when unanimated.
     pub(crate) time: f32,
 }
 
@@ -58,9 +55,9 @@ pub(crate) struct EffectCaptureDraw {
 }
 
 /// What palantir lays around a material's effect: the luminance bounds it holds what the effect
-/// shows to, then the box's fill and border over the whole shape, which the material draws in its
-/// own draw (`src/shape/AGENTS.md`, "A box's fill reaches under its border, a material under
-/// both, in one draw"); the two routes share one composite.
+/// shows to, then the box's fill and border over the whole shape, in the material's own draw
+/// (`src/shape/AGENTS.md`, "A box's fill reaches under its border, a material under both, in one
+/// draw"); the two routes share one composite.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct MaterialStage {
     pub(crate) paint: ClosedFill,
@@ -104,7 +101,6 @@ impl ClosedEffect {
 }
 
 impl ClosedPaintPayload for ClosedEffect {
-    /// This effect faded by `by`: its opacity, and a material's fill and border with it.
     #[inline]
     fn faded(self, by: f32) -> Self {
         let read = match self.read {
@@ -124,9 +120,9 @@ impl ClosedPaintPayload for ClosedEffect {
         }
     }
 
-    /// Paints nothing over a box of no extent or at no opacity. A triangle is never empty here:
-    /// its covering rect exists only after transform, and its record and its placement drop a
-    /// triangle of no area.
+    /// Paints nothing over a box of no extent or at no opacity. A triangle is never empty here: its
+    /// covering rect exists only after transform, and its record and placement drop one of no
+    /// area.
     #[inline]
     fn is_noop(&self, geometry: PlacedClosed) -> bool {
         let empty = match geometry {

@@ -11,7 +11,7 @@ use crate::text::font_weight::FontWeight;
 pub struct GlyphFont {
     /// Font size in logical px.
     pub font_size: f32,
-    /// Leading is the caller's choice; defaults to the size itself.
+    /// Defaults to the size itself.
     pub line_height: f32,
     /// Font family.
     pub family: FontFamily,

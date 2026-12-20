@@ -16,14 +16,11 @@ use palantir::{
 };
 use std::time::Duration;
 
-/// The size of a look's cell.
 const CELL: f32 = 220.0;
-/// The id of the button that opens the frosted popup.
 pub(crate) fn popup_button() -> WidgetId {
     WidgetId::from_hash("materials-popup-button")
 }
 
-/// The backdrop inside a look's cell.
 const LIVE_BOX: Rect = Rect::new(30.0, 50.0, 160.0, 100.0);
 
 pub(crate) fn build(ui: &mut Ui, k: Kit) {
@@ -141,7 +138,6 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
     live(ui, k);
 }
 
-/// The live backdrop's knobs: the blur, and how much of the fill covers it.
 #[derive(Debug)]
 struct LiveBackdrop {
     blur: f32,
@@ -160,8 +156,7 @@ impl Default for LiveBackdrop {
     }
 }
 
-/// One frosted backdrop over the turning page, its blur and its fill from the knobs, its text held
-/// to 4.5:1 by the floor its ink and fill call for.
+/// One frosted backdrop over the turning page, its text held to 4.5:1 by the floor.
 fn live(ui: &mut Ui, k: Kit) {
     Section::new("Live material")
         .apis(&[api!(Material::with_min_luminance_for)])
@@ -227,7 +222,6 @@ fn live(ui: &mut Ui, k: Kit) {
         });
 }
 
-/// A cell of `label` holding the turning page and one backdrop of `material` and `fill` over it.
 fn look(ui: &mut Ui, k: Kit, label: &'static str, material: Material, fill: RgbaF32) {
     DemoCell::new(label).size(CELL, CELL).show(ui, k, |ui| {
         Panel::canvas()
@@ -250,8 +244,7 @@ fn look(ui: &mut Ui, k: Kit, label: &'static str, material: Material, fill: Rgba
     });
 }
 
-/// Colored bars and a turning cross filling `size`, so a backdrop over it has detail to blur and a
-/// reason to blur again each frame.
+/// Colored bars and a turning cross, so a backdrop over it has detail to blur each frame.
 fn page(ui: &mut Ui, k: Kit, size: Vec2) {
     for (i, color) in (0..12).zip(k.swatch.all().iter().cycle()) {
         let x = i as f32 * size.x / 12.0;
@@ -260,8 +253,7 @@ fn page(ui: &mut Ui, k: Kit, size: Vec2) {
             *color,
         );
     }
-    // Essential: the turning page is what each backdrop shows, so it turns under reduced motion
-    // too.
+    // Essential: the page turns under reduced motion too, as each backdrop shows it.
     let spin = PaintAnimation::turn(0.0, 1.0)
         .with_period(Duration::from_secs(8))
         .with_repeat(PaintRepeat::Forever)
@@ -276,17 +268,14 @@ fn page(ui: &mut Ui, k: Kit, size: Vec2) {
     }
 }
 
-/// The panel the popup and the menu share, over [`FROST`]: a dark fill, rounded, with a hairline.
 fn frosted_panel() -> Chrome {
     Chrome::rounded(RgbaF32::new(0.08, 0.09, 0.11, 0.45), Corners::all(10.0))
         .with_border(Border::new(RgbaF32::new(1.0, 1.0, 1.0, 0.12), 1.0))
 }
 
-/// The material the popup and the menu wear under [`frosted_panel`].
 const FROST: Material = Material::frosted(18.0);
 
-/// A wide turning page with a button that opens a frosted popup, and a frosted context menu on
-/// the page.
+/// A wide turning page with a button that opens a frosted popup, and a frosted context menu.
 fn chrome_demo(ui: &mut Ui, k: Kit) {
     let size = Vec2::new(360.0, 220.0);
     let page = Panel::zstack()

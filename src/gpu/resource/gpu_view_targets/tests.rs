@@ -25,7 +25,9 @@ impl GpuPaint for CountingPaint {
     }
 }
 
-/// A target painted for a draw's stamp is composited again without a paint; a moved epoch, size, offset or scale paints. A clip that scrolls inside one capacity bucket keeps the texture. Each row is one submit, whether it ran the callback, and whether it reallocated.
+/// A target painted for a draw's stamp is composited again without a paint; a moved epoch, size,
+/// offset or scale paints. A clip that scrolls inside one capacity bucket keeps the texture. Each
+/// row is one submit, whether it ran the callback, and whether it reallocated.
 #[test]
 fn an_unchanged_stamp_skips_the_paint_and_a_bucket_keeps_the_texture() {
     let gpu = headless_test_gpu();

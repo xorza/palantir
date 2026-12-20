@@ -4,9 +4,9 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::math::libm_ext::LibmVec2;
 use glam::Vec2;
 
-/// Logical px, as the encoder places a payload: the composer maps it to a draw row's
-/// [`RowSpin`](crate::renderer::render_buffer::row_spin::RowSpin). One frame for every payload:
-/// one with an `origin` of its own turns its points about [`Self::relative_to`] that origin.
+/// Logical px, as the encoder places a payload; the composer maps it to a draw row's
+/// [`RowSpin`](crate::renderer::render_buffer::row_spin::RowSpin). One frame for every payload: one
+/// with an `origin` of its own turns its points about [`Self::relative_to`] that origin.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Spin {
     /// The owner box's center, in the encoder's logical frame.

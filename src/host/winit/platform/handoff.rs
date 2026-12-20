@@ -19,7 +19,6 @@ enum State<T> {
 }
 
 impl<T> Handoff<T> {
-    /// A handoff whose value the thread has not opened yet.
     pub(super) const fn new() -> Self {
         Self(Mutex::new(State::Opening))
     }
@@ -55,7 +54,6 @@ pub(super) mod internals {
     use crate::host::winit::platform::handoff::{Handoff, State};
 
     impl<T: Copy> Handoff<T> {
-        /// The value filed, still open.
         pub(crate) fn filed(&self) -> Option<T> {
             match *self.0.lock_unpoisoned() {
                 State::Open(value) => Some(value),

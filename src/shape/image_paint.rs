@@ -81,7 +81,8 @@ impl ImagePaint {
         self
     }
 
-    /// Extra taps where the image minifies instead of one bilinear tap; see [`ImageDownsample`]. Off by default, worth it only for shrinking images with fine detail.
+    /// Extra taps where the image minifies instead of one bilinear tap; see [`ImageDownsample`].
+    /// Off by default, worth it only for shrinking images with fine detail.
     pub const fn downsample(mut self, downsample: ImageDownsample) -> Self {
         self.downsample = downsample;
         self

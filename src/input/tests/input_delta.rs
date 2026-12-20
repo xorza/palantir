@@ -174,14 +174,14 @@ fn keydown_wakes_only_when_focus_or_watch_exists() {
     h.frame(|ui| {
         build_hover_target(ui);
         ui.watch_shortcut(Key::Escape);
-        // Keeps the `PointerWake` import used.
         let _ = PointerWake::BUTTONS;
     });
     let delta = h.key_down(Key::Escape);
     assert!(delta.repaint_requested);
 }
 
-/// Press and release on an inert surface with no focus or popup is a true no-op: the host can skip the frame.
+/// Press and release on an inert surface with no focus or popup is a true no-op: the host can skip
+/// the frame.
 #[test]
 fn press_release_on_inert_with_no_focus_does_not_request_repaint() {
     let mut h = Harness::mono(UVec2::new(400, 400));
@@ -202,7 +202,8 @@ fn press_release_on_inert_with_no_focus_does_not_request_repaint() {
     );
 }
 
-/// A click outside any focusable widget clears focus under `FocusPolicy::ClearOnMiss`: a visual change.
+/// A click outside any focusable widget clears focus under `FocusPolicy::ClearOnMiss`: a visual
+/// change.
 #[test]
 fn press_on_inert_clears_focus_and_requests_repaint() {
     let mut h = Harness::mono(UVec2::new(400, 400));
@@ -217,8 +218,8 @@ fn press_on_inert_clears_focus_and_requests_repaint() {
     assert_eq!(h.ui().focus(), None, "focus must be cleared");
 }
 
-/// A bare modifier press (`Key::Other`, no text) is nothing a focused widget acts on: it neither wakes nor
-/// settles a frame; a typed key does both.
+/// A bare modifier press (`Key::Other`, no text) is nothing a focused widget acts on: it neither
+/// wakes nor settles a frame; a typed key does both.
 #[test]
 fn a_bare_modifier_press_wakes_nothing_while_a_widget_is_focused() {
     use crate::primitives::input::keyboard::key::Key;

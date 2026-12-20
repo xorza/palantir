@@ -6,7 +6,9 @@ use crate::primitives::paint::shadow::{Shadow, ShadowKind};
 use crate::shape::paint::lowered_shadow::LoweredShadow;
 use crate::shape::record::*;
 
-/// A drop shadow is its source moved by the offset and grown by the halo `4σ + max(spread, 0)`. Source (10, 20, 30, 40): offset (12, 7) grown 18 gives (4, 9, 66, 76); (−9, −11) grown 17 gives (−16, −8, 64, 74); (4, −3) grown 8 (negative spread adds nothing) gives (6, 9, 46, 56).
+/// A drop shadow is its source moved by the offset and grown by the halo `4σ + max(spread, 0)`.
+/// Source (10, 20, 30, 40): offset (12, 7) grown 18 gives (4, 9, 66, 76); (−9, −11) grown 17 gives
+/// (−16, −8, 64, 74); (4, −3) grown 8 (negative spread adds nothing) gives (6, 9, 46, 56).
 #[test]
 fn shadow_paint_bbox_tracks_shifted_drop_and_source_bounded_inset() {
     #[derive(Debug)]

@@ -2,7 +2,8 @@
 
 /// WPF-style three-state visibility.
 ///
-/// Encoder and input early-return at a non-`Visible` node, so descendants are never visited whatever their own `Visibility`.
+/// Encoder and input early-return at a non-`Visible` node, so descendants are never visited
+/// whatever their own `Visibility`.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Visibility {

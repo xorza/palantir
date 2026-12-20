@@ -39,10 +39,9 @@ const ORDER: [&[&str]; 17] = [
 /// measures. Refused: a `src/bench/` away from that code.
 const OUTSIDE: [&str; 3] = ["golden", "internals", "bench"];
 
-/// `gpu`'s submodules in order, as `src/gpu/AGENTS.md` draws it: the leaves; the device; the
-/// texel geometry and the app's paint callbacks; the resources the pipelines draw from; the atlas
-/// pool; the pipelines; the tenants that draw through them; a frame's passes; the surfaces it
-/// paints; and the backend over them all.
+/// `gpu`'s submodules in order, as `src/gpu/AGENTS.md` draws it: leaves; device; texel geometry
+/// and the app's paint callbacks; resources the pipelines draw from; atlas pool; pipelines;
+/// tenants that draw through them; a frame's passes; the surfaces it paints; the backend.
 const GPU_ORDER: [&[&str]; 11] = [
     &[
         "debug_marker",

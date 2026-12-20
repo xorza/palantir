@@ -44,7 +44,7 @@ use std::ptr;
 
 mod builders;
 
-/// The record a shape and its paint lower to in a store of its own.
+/// The record a shape and its paint lower to, in a store of its own.
 fn lower<S: DrawWith<P>, P>(pair: (S, P)) -> Option<ShapeRecord> {
     internals::record(&mut RecordStore::default(), pair)
 }
@@ -171,8 +171,7 @@ fn triangle_noop_rejects_scale_relative_zero_area_without_winding_bias() {
     }
 }
 
-/// A triangle takes a gradient: `check` lets it through, and its record interns it as a rect's
-/// does, so the two share one gradient.
+/// A triangle takes a gradient and interns it as a rect's does, so the two share one.
 #[test]
 fn a_triangle_records_its_gradient_as_a_rect_does() {
     let gradient = Gradient::linear(0.5, [RgbaF32::WHITE, RgbaF32::BLACK]);
@@ -209,8 +208,8 @@ fn a_triangle_records_its_gradient_as_a_rect_does() {
     assert_eq!(hash, rect_hash);
 }
 
-/// A triangle casts no shadow, over a material or alone, where a rect takes the same paints: the
-/// one rule the triangle adds to a box's paint, checked through both paths a fill takes.
+/// A triangle casts no shadow, over a material or alone, unlike a rect: the one rule it adds
+/// to a box's paint, checked through both paths a fill takes.
 #[test]
 fn a_triangle_refuses_the_shadow_a_rect_casts() {
     let shadowed = Paint::from(RgbaF32::WHITE).with_shadow(Shadow::drop(
@@ -234,9 +233,8 @@ fn a_triangle_refuses_the_shadow_a_rect_casts() {
     });
 }
 
-/// A triangle wears a material as a rect does: `check` lets it through, its record holds the
-/// material a rect's lowers to in a store of its own, and a capturing one makes the record read a backdrop. A material
-/// alone paints, with no fill or border.
+/// A triangle wears a material as a rect does; a capturing one makes the record read a backdrop.
+/// A material alone paints, with no fill or border.
 #[test]
 fn a_triangle_wears_a_material_as_a_rect_does() {
     use crate::primitives::paint::material::Material;
@@ -428,7 +426,8 @@ fn text_noop_rejects_invalid_metrics() {
         ("infinite line height", 16.0, f32::INFINITY, true),
     ];
 
-    // `local_origin` is the one Text scalar `GlyphFont::metrics_valid` doesn't cover; `at_origin` refuses a non-finite one, a finite one doesn't stop a visible run painting.
+    // `local_origin` is the one Text scalar `GlyphFont::metrics_valid` doesn't cover; `at_origin`
+    // refuses a non-finite one.
     for (label, local_origin) in [
         ("no origin", None),
         ("finite origin", Some(Vec2::new(1.0, 2.0))),
@@ -487,8 +486,8 @@ fn text_noop_rejects_invalid_metrics() {
     }
 }
 
-/// Borrowed, owned and interned text record the one run: the record copies the first two into
-/// the pass's arena and passes a handle of that pass through, its bytes not copied again.
+/// Borrowed, owned and interned text record the one run; the first two are copied into the
+/// pass's arena, a handle passes through.
 #[test]
 fn text_records_each_input_form_as_one_run() {
     let mut store = RecordStore::default();
@@ -516,7 +515,7 @@ fn text_records_each_input_form_as_one_run() {
     }
 }
 
-/// A curve paints nothing when its stroke does or the ramp its color multiplies is transparent everywhere.
+/// A curve paints nothing when its stroke does or its color ramp is transparent everywhere.
 #[test]
 fn curve_noop_follows_the_stroke_and_the_ramp() {
     let visible = ColorRamp::from([RgbaF32::TRANSPARENT, RgbaF32::WHITE]);
@@ -725,8 +724,8 @@ fn a_curve_of_no_length_paints_its_cap_alone() {
     assert!(lower((dot, wide)).is_none(), "nor on a cubic");
 }
 
-/// A rect shape's paint bbox takes in its drop shadow's halo, as a node's chrome's does, and stays
-/// its rect under an inset one or none: a blur of 4 reaches `4 · 4 = 16` px past its source, moved
+/// A rect shape's paint bbox takes in its drop shadow's halo and stays its rect under an inset
+/// one or none: a blur of 4 reaches `4 · 4 = 16` px past its source, moved
 /// 2 px down, so over a 100 × 60 owner the bbox runs from (−16, −14) to (116, 78).
 #[test]
 fn a_rect_shapes_bbox_takes_in_its_drop_shadow() {
@@ -751,9 +750,8 @@ fn a_rect_shapes_bbox_takes_in_its_drop_shadow() {
     assert_eq!(bbox(Shadow::NONE), Rect::new(0.0, 0.0, 100.0, 60.0));
 }
 
-/// A border, a shadow or a material paints a box as that part alone: `add_shape` takes each where
-/// a paint goes, and it records what the paint of that part alone records. An inset shadow is a
-/// drop shadow's values turned inward.
+/// A border, a shadow or a material paints a box as that part alone, recording what that part's
+/// paint records. An inset shadow is a drop shadow's values turned inward.
 #[test]
 fn a_box_takes_each_paint_part_alone() {
     use crate::primitives::paint::border::Border;

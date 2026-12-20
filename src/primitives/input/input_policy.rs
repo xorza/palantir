@@ -1,23 +1,19 @@
 //! What counts as input arriving, and which of it re-records a frame.
 
-/// Which signal the per-frame gate consults to decide whether input requires
-/// re-recording.
+/// Which signal the per-frame gate consults to decide whether input requires re-recording.
 ///
-/// `Always`: any input event, even a pointer move over inert surface, forces a
-/// full record pass. `OnDelta`: only `InputDelta::repaint_requested` does, i.e.
-/// a hover/scroll-target change or active capture, a press hitting a sense
-/// target, changing focus, or with a `BUTTONS` watcher live; keys route through
-/// focus and record.
+/// `Always`: any input event, even a pointer move over inert surface, forces a full record pass.
+/// `OnDelta`: only `InputDelta::repaint_requested` does, i.e. a hover/scroll-target change or
+/// active capture, a press hitting a sense target, changing focus, or with a `BUTTONS` watcher
+/// live; keys route through focus and record.
 ///
-/// Default is [`OnDelta`](Self::OnDelta). Use [`Always`](Self::Always) for
-/// telemetry, hosts observing raw input, or build closures reading state that
-/// bypasses the hit index.
+/// Default is [`OnDelta`](Self::OnDelta). Use [`Always`](Self::Always) for telemetry, hosts
+/// observing raw input, or build closures reading state that bypasses the hit index.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum InputPolicy {
     /// Re-record on any input event.
     Always,
-    /// Re-record only when `InputDelta::repaint_requested` fired on an event since
-    /// the last frame.
+    /// Re-record only when `InputDelta::repaint_requested` fired on an event since the last frame.
     #[default]
     OnDelta,
 }
@@ -34,29 +30,25 @@ impl InputPolicy {
     }
 }
 
-/// The strongest input signal seen since the last frame, which
-/// [`InputPolicy`] thresholds against.
+/// The strongest input signal seen since the last frame, which [`InputPolicy`] thresholds against.
 ///
-/// **Ordered:** each level implies the one below it (an event that could change
-/// the screen also arrived), which one monotone level guarantees by
-/// construction. Reset to [`None`](Self::None) once per frame.
+/// **Ordered:** each level implies the one below it (an event that could change the screen also
+/// arrived), which one monotone level guarantees by construction. Reset to [`None`](Self::None)
+/// once per frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum InputSignal {
-    /// The host pushed nothing since the last frame. A frame may still run for
-    /// animation wakes or repaint requests.
+    /// The host pushed nothing since the last frame. A frame may still run for animation wakes.
     #[default]
     None,
-    /// Events arrived, none able to change the screen: a pointer move over inert
-    /// surface, scroll with no target, a press that hit nothing. Records only
-    /// under [`InputPolicy::Always`].
+    /// Events arrived, none able to change the screen: a pointer move over inert surface, scroll
+    /// with no target, a press that hit nothing. Records only under [`InputPolicy::Always`].
     Inert,
-    /// An event could change the screen: a hover or scroll-target change, a
-    /// capture-active move, a click, a key, a modifier change.
+    /// An event could change the screen: a hover or scroll-target change, a capture-active move, a
+    /// click, a key, a modifier change.
     Repaint,
 }
 
 impl InputSignal {
-    /// Raise to at least `level`; monotone within a frame.
     #[inline]
     pub(crate) fn raise(&mut self, level: Self) {
         *self = (*self).max(level);

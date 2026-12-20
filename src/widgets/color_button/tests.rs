@@ -29,7 +29,6 @@ fn harness() -> Harness {
     Harness::new(UVec2::new(420, 560))
 }
 
-/// Nodes the popup layer holds; zero while closed.
 fn panel_nodes(h: &Harness) -> usize {
     h.ui().plane_layout(Layer::Popup).rect.len()
 }
@@ -84,7 +83,9 @@ fn the_chip_toggles_its_panel() {
     assert_eq!(panel_nodes(&h), 0, "close hides it");
 }
 
-/// The popup shows the picker as configured, under `id.with("picker")` unless the picker names an id. The swatch row is off by default; `SwatchRow::History` and `SwatchRow::Fixed` add rows. `texel_size` is one texel per `n` px, rounded up.
+/// The popup shows the picker as configured, under `id.with("picker")` unless the picker names
+/// an id. The swatch row is off by default; `SwatchRow::History` and `SwatchRow::Fixed` add rows.
+/// `texel_size` is one texel per `n` px, rounded up.
 #[test]
 fn panel_settings_reach_the_picker() {
     use crate::primitives::paint::color::color_model::ColorModel;
@@ -183,7 +184,6 @@ fn opening_the_panel_is_not_an_edit() {
     assert_eq!(color, before);
 }
 
-/// One open popup's panel corners, body height and preview chip side.
 #[derive(Debug)]
 struct Opened {
     corners: Corners,
@@ -286,7 +286,8 @@ fn the_button_styles_the_popup_and_the_picker_keeps_its_own() {
     assert_eq!(picker.height - plain.height, 30.0);
 }
 
-/// The constructor mints its id at the caller's line, so two chips keep two open states; one minted inside the constructor would make every chip a twin of the others.
+/// The constructor mints its id at the caller's line, so two chips keep two open states; one
+/// minted inside the constructor would make every chip a twin of the others.
 #[test]
 fn each_call_site_mints_its_own_id() {
     fn id_of(mut chip: ColorButton<'_>) -> WidgetId {

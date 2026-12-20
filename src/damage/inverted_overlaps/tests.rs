@@ -30,7 +30,8 @@ struct Flip<'a> {
 /// - Kept order or an added item: nothing.
 /// - Two swapped: `b` damages its overlap with `a`, `[5, 10]²`.
 /// - Reversed deck of three equal cards: each later card whole, once.
-/// - `c` moves last to first: `a` damages its overlap with `c`, `[8, 10] × [0, 4]`; `b` (y = 5, below `c`) nothing.
+/// - `c` moves last to first: `a` damages its overlap with `c`, `[8, 10] × [0, 4]`; `b` (y = 5,
+///   below `c`) nothing.
 ///
 /// One scratch serves every diff of a frame, so each case also runs on the scratch the cases
 /// before it filled, and answers as on a fresh one.
@@ -84,7 +85,9 @@ fn one_rect_per_item_over_the_flipped_items() {
     }
 }
 
-/// The one rect may exceed the exact damage, never fall short: a wide item painting after a tall one it overlaps at its left end has exact damage `[0, 10] × [0, 10]`, but the union spans the whole wide item.
+/// The one rect may exceed the exact damage, never fall short: a wide item painting after a tall
+/// one it overlaps at its left end has exact damage `[0, 10] × [0, 10]`, but the union spans the
+/// whole wide item.
 #[test]
 fn the_union_damages_a_superset() {
     let tall = Rect::new(0.0, 0.0, 10.0, 100.0);

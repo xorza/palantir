@@ -1,4 +1,5 @@
-//! Layout mechanics: Sizing, child alignment with per-child override, Justify, padding/margin, gap, Visibility. The chips are demo content.
+//! Layout mechanics: Sizing, child alignment with per-child override, Justify, padding/margin,
+//! gap, Visibility. The chips are demo content.
 
 #![expect(
     clippy::cast_sign_loss,
@@ -287,7 +288,6 @@ fn aligned_chip(c: RgbaF32, align: Align) -> Block {
         .align(align)
 }
 
-/// The sizings a playground child picks among.
 static SIZINGS: [(&str, Sizing); 3] = [
     ("Fixed 80", Sizing::fixed(80.0)),
     ("Hug", Sizing::HUG),
@@ -301,7 +301,6 @@ static JUSTIFIES: [(&str, Justify); 5] = [
     ("SpaceAround", Justify::SpaceAround),
 ];
 
-/// The playground's knobs: each child's sizing, and the row's padding, gap and justification.
 #[derive(Debug)]
 struct Playground {
     sizing: [(&'static str, Sizing); 3],
@@ -321,8 +320,8 @@ impl Default for Playground {
     }
 }
 
-/// Three children in one row, each with a sizing of its own, under the row's padding, gap and
-/// justification: every knob of the sections below on one stage.
+/// Three children in one row, each with its own sizing, under the row's padding, gap and
+/// justification.
 fn playground(ui: &mut Ui, k: Kit) {
     Section::new("Playground")
         .apis(&[api!(type Sizing), api!(Panel::justify)])

@@ -1,5 +1,4 @@
-//! One frame on the device: the pass plan, the step schedule, the submission, the timestamp
-//! queries, the debug overlay, and the capture labels.
+//! One frame on the device: pass plan, step schedule, submission, timestamps, debug overlay.
 
 pub(crate) mod debug_overlay;
 pub(crate) mod frame_passes;

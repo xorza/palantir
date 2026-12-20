@@ -10,7 +10,6 @@ pub(crate) struct RealtimeClock {
 }
 
 impl RealtimeClock {
-    /// A clock that starts now.
     pub(crate) fn new() -> Self {
         Self {
             origin: Instant::now(),

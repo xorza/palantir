@@ -33,19 +33,17 @@ use std::fmt;
 use std::mem;
 
 pub(super) struct WinitRuntime<T: 'static> {
-    /// The caller's app, created once the first window's `Ui` existed.
     pub(super) app: T,
     pub(super) surfaces: SurfaceManager,
     pub(super) core: HostCore,
     windows: WindowSet,
     pending_commands: WindowCommands,
-    /// The failed attempts of a device recovery under way.
     recovery: RecoveryBackoff,
-    /// The handle each window's [`Waker`] asks for its frames through, and whose frame log holds
-    /// each window's last frame for the handles to read.
+    /// The handle each window's [`Waker`] asks for its frames through; its frame log holds each
+    /// window's last frame.
     handle: HostHandle<T>,
-    /// Follows the system's settings and its memory pressure while the host runs, a warning of
-    /// which is a [`UserEvent::MemoryPressure`]; dropping it ends the following.
+    /// Follows the system's settings and memory pressure while the host runs; dropping it ends
+    /// the following.
     system: SystemFollow,
 }
 
@@ -68,16 +66,13 @@ impl<T: App + 'static> WinitRuntime<T> {
         let token = bootstrap.token;
         let config = &bootstrap.config;
         let options = &config.options;
-        // Started before the window exists so the font scan overlaps window creation.
         let scan = options
             .shaper
             .is_none()
             .then(|| FontScan::spawn(options.fonts));
-        // Read while the font scan runs, so the first window opens in the system's scheme; the
-        // first frame moves the decorations if the app's factory picks another.
+        // Read while the font scan runs, so the first window opens in the system's scheme.
         let system = {
             let (reports, warnings) = (handle.clone(), handle.clone());
-            // A host gone quiet drops the report, as it has no window left to show it in.
             SystemFollow::start(
                 move |report| {
                     reports.send(UserEvent::System(report)).ok();
@@ -108,7 +103,6 @@ impl<T: App + 'static> WinitRuntime<T> {
         let shaper =
             options.shaper_or_else(|| scan.expect("a scan runs when no shaper is set").join());
         let mut core = HostCore::new(gpu, options, shaper);
-        // Before the first `Ui`, so it starts in the system's scheme.
         let _ = system.held().apply(&core.cpu.resources);
         // Ahead of the app's factory, which can hand a handle to a thread that reads the window.
         let mut frames = Self::open_frames(&mut core, &handle, token);
@@ -145,8 +139,8 @@ impl<T: App + 'static> WinitRuntime<T> {
         Ok(runtime)
     }
 
-    /// The frames of the window `token`, which opens now: its waker set, and the handles told, so
-    /// each path that opens a window opens it for them too. [`Self::retire`] is the other end.
+    /// The frames of the window `token`, which opens now: its waker set, and the handles told.
+    /// [`Self::retire`] is the other end.
     fn open_frames(
         core: &mut HostCore,
         handle: &HostHandle<T>,
@@ -158,7 +152,6 @@ impl<T: App + 'static> WinitRuntime<T> {
         frames
     }
 
-    /// The waker of the window `token`: a frame of it, through `handle`, one event in flight.
     fn waker(handle: &HostHandle<T>, token: WindowToken) -> Waker {
         let handle = handle.clone();
         let latch = WakeLatch::default();
@@ -166,18 +159,16 @@ impl<T: App + 'static> WinitRuntime<T> {
     }
 
     /// Adopt the system's settings as one of their sources reports a change;
-    /// [`Self::repaint_on_shared_change`] then repaints every window if one moved.
+    /// [`Self::repaint_on_shared_change`] repaints every window if one moved.
     pub(super) fn apply_system_report(&mut self, report: SystemReport) {
         let _ = self.system.fold(report).apply(&self.core.cpu.resources);
     }
 
-    /// Give back what the device's caches can, as the system warns of low memory: between two
-    /// frames, where the event loop handles events.
+    /// Give back what the device's caches can, as the system warns of low memory.
     pub(super) fn purge(&mut self) {
         self.core.device.purge_atlases();
     }
 
-    /// Resolve the window winit reports events for as `id`, once per event.
     pub(super) fn slot_of_id(&self, id: WindowId) -> Option<WindowSlot> {
         self.windows.slot_of_id(id)
     }
@@ -190,10 +181,9 @@ impl<T: App + 'static> WinitRuntime<T> {
         self.windows.by_token(token)
     }
 
-    /// Run `task` with `&mut` the app and the `Ui` of `token`'s window, between two of its frames,
-    /// and ask that window for a frame that records, as `task` may have changed the app; the
-    /// frame counts the query as a sent event, so a settle after it waits for it. A window that is
-    /// gone drops the task unrun.
+    /// Run `task` with `&mut` the app and the `Ui` of `token`'s window between two of its frames,
+    /// and ask that window for a frame that records. The frame counts the query as a sent event,
+    /// so a settle after it waits for it. A gone window drops the task unrun.
     pub(super) fn query(&mut self, token: WindowToken, task: QueryTask<T>) {
         if let Some(win) = self.windows.by_token(token) {
             win.on_query(&mut self.app, task);
@@ -201,23 +191,22 @@ impl<T: App + 'static> WinitRuntime<T> {
     }
 
     /// Run `task` with the host's device between two frames of `token`'s window, which loses it,
-    /// and ask that window for a frame, whose draw opens a new device ([`Self::draw`]); the frame
-    /// counts the loss as a sent event. A window that is gone drops the task unrun.
+    /// and ask that window for a frame, whose draw opens a new device ([`Self::draw`]). The frame
+    /// counts the loss as a sent event. A gone window drops the task unrun.
     pub(super) fn lose_device(&mut self, token: WindowToken, task: LoseTask) {
         if let Some(win) = self.windows.by_token(token) {
             win.on_lose_device(self.core.device.gpu(), task);
         }
     }
 
-    /// Run `task` with the app and the `Ui` of `token`'s window, between two of its frames, asking
-    /// no frame and counting no event. A window that is gone drops the task unrun.
+    /// Run `task` with the app and the `Ui` of `token`'s window between two of its frames, asking
+    /// no frame and counting no event. A gone window drops the task unrun.
     pub(super) fn read(&mut self, token: WindowToken, task: ReadTask<T>) {
         if let Some(win) = self.windows.by_token(token) {
             task(&self.app, win.frames.ui());
         }
     }
 
-    /// Publish whether the window at `slot` is hidden, for the handles to read.
     pub(super) fn log_visibility(&mut self, slot: WindowSlot) {
         let win = self.windows.at(slot);
         self.handle
@@ -225,9 +214,9 @@ impl<T: App + 'static> WinitRuntime<T> {
             .set_hidden(win.frames.token(), win.is_hidden());
     }
 
-    /// Paint one window; it drains its commands into the pending queue. A lost device is replaced
-    /// first ([`Self::recover`]). While none holds, the frame runs the app and paints nothing, as
-    /// an offscreen host's does, so a close request and its veto still run.
+    /// Paint one window, draining its commands into the pending queue. A lost device is replaced
+    /// first ([`Self::recover`]). While none holds, the frame runs the app and paints nothing, so
+    /// a close request and its veto still run.
     ///
     /// # Errors
     ///
@@ -265,7 +254,7 @@ impl<T: App + 'static> WinitRuntime<T> {
         Ok(())
     }
 
-    /// Attach a new device, unless a failed attempt still backs off; on a success every window
+    /// Attach a new device, unless a failed attempt still backs off; on success every window
     /// paints whole. A device lost again as it was attached counts as a failed attempt.
     fn recover(&mut self) -> Result<(), WinitHostError> {
         let now = Instant::now();
@@ -290,8 +279,7 @@ impl<T: App + 'static> WinitRuntime<T> {
         Ok(())
     }
 
-    /// Wake every window when the next recovery attempt may run: at once, or once a failed one
-    /// backed off.
+    /// Wake every window when the next recovery attempt may run.
     fn wake_for_recovery(&mut self) {
         let now = Instant::now();
         self.windows
@@ -299,9 +287,8 @@ impl<T: App + 'static> WinitRuntime<T> {
     }
 
     /// Attach a new device in place of the lost one, through the steps startup took: the first
-    /// window's new surface picks the adapter ([`SurfaceManager::reopen`]), the host core builds its
-    /// device half on it and gives every window its stream there, and every other window gets a
-    /// new surface.
+    /// window's new surface picks the adapter ([`SurfaceManager::reopen`]), the host core builds
+    /// its device half on it, and every other window gets a new surface.
     fn attach_new_device(&mut self) -> Result<(), WinitHostError> {
         let first = self.windows.iter_mut().next().expect("a window draws");
         let token = first.frames.token();
@@ -323,15 +310,14 @@ impl<T: App + 'static> WinitRuntime<T> {
         Ok(())
     }
 
-    /// Every window shows a change made outside the windows' frames: the app's, on the main
-    /// thread; a setting; a new device. Each follows it, so no window's frame for it asks the
-    /// others for another.
+    /// Every window shows a change made outside the windows' frames: the app's, a setting, a new
+    /// device. Each follows it, so no window's frame for it asks the others for another.
     pub(super) fn follow_all(&mut self) {
         self.windows.follow_all(Instant::now());
     }
 
-    /// Apply every window's queued opens and closes in order, in `about_to_wait`. A window that
-    /// fails to open is logged and left closed: one failed secondary window does not stop the app.
+    /// Apply every window's queued opens and closes in order. A window that fails to open is
+    /// logged and left closed.
     pub(super) fn drain_window_requests(&mut self, event_loop: &ActiveEventLoop) {
         // Taken out so the creates below can borrow `self`; put back to keep the buffer.
         let mut commands = mem::take(&mut self.pending_commands);
@@ -348,7 +334,6 @@ impl<T: App + 'static> WinitRuntime<T> {
         self.pending_commands = commands;
     }
 
-    /// Close every window for a quit: the loop exits once winit has destroyed them.
     pub(super) fn close_all_windows(&mut self) {
         while let Some(win) = self.windows.pop() {
             self.retire(win);
@@ -359,7 +344,6 @@ impl<T: App + 'static> WinitRuntime<T> {
         self.windows.is_empty()
     }
 
-    /// Repaint everything when an app-global setting changed.
     pub(super) fn repaint_on_shared_change(&mut self) {
         if self.core.cpu.resources.settings().take_change() {
             self.follow_all();
@@ -401,7 +385,6 @@ impl<T: App + 'static> WinitRuntime<T> {
         Ok(())
     }
 
-    /// Tear down the window holding `token`, if any.
     fn close_window(&mut self, token: WindowToken) {
         if let Some(win) = self.windows.take(token) {
             self.retire(win);
@@ -409,8 +392,8 @@ impl<T: App + 'static> WinitRuntime<T> {
     }
 
     /// Tear down `win`: its render stream retires before its frames drop, and its surface goes
-    /// before the native window, whose last share this must hold. A share held anywhere else keeps
-    /// the window on screen past its close: on Wayland its toplevel goes only with the last one.
+    /// before the native window, whose last share this must hold. A share held elsewhere keeps the
+    /// window on screen past its close; on Wayland its toplevel goes only with the last one.
     fn retire(&mut self, win: Window) {
         let Window {
             window,
@@ -429,8 +412,7 @@ impl<T: App + 'static> WinitRuntime<T> {
     }
 }
 
-/// Make `win` a new surface. On a failure the window keeps a lost one, and its next frame tries
-/// again after a pause.
+/// Make `win` a new surface. On a failure the window keeps a lost one and retries after a pause.
 fn renew_surface(surfaces: &SurfaceManager, win: &mut Window) {
     if let Err(error) = surfaces.renew(&win.window, &mut win.surface) {
         log::error!(

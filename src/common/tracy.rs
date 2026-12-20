@@ -1,8 +1,8 @@
-//! Tracy instrumentation (zones and per-window frame sets) gated on `profile-with-tracy`; the only place that
-//! names `tracy_client`.
+//! Tracy instrumentation (zones and per-window frame sets) gated on `profile-with-tracy`; the only
+//! place that names `tracy_client`.
 
-/// Opens a zone for the rest of the enclosing block, named after the function or by `zone!("name")`; a
-/// `value =`/`text =` payload is evaluated only in a profiling build.
+/// Opens a zone for the rest of the enclosing block, named after the function or by
+/// `zone!("name")`; a `value =`/`text =` payload is evaluated only in a profiling build.
 macro_rules! zone {
     () => {
         #[cfg(feature = "profile-with-tracy")]
@@ -32,8 +32,8 @@ macro_rules! zone {
 
 pub(crate) use zone;
 
-/// Names for the per-window frame sets: a fixed table, as `FrameName` must be `'static`; windows past it share
-/// the last entry.
+/// Names for the per-window frame sets: a fixed table, as `FrameName` must be `'static`; windows
+/// past it share the last entry.
 #[cfg(all(feature = "profile-with-tracy", feature = "winit"))]
 const NAMES: &[tracy_client::FrameName] = &[
     tracy_client::frame_name!("window 0"),
@@ -47,8 +47,8 @@ const NAMES: &[tracy_client::FrameName] = &[
     tracy_client::frame_name!("window 8+"),
 ];
 
-/// One window's Tracy frame set: windows paint on independent schedules, so one shared set would report
-/// per-window slices as whole frames. Zero-sized without the profiler.
+/// One window's Tracy frame set: windows paint on independent schedules, so one shared set would
+/// report per-window slices as whole frames. Zero-sized without the profiler.
 #[cfg(feature = "winit")]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FrameSet {
@@ -58,7 +58,8 @@ pub(crate) struct FrameSet {
 
 #[cfg(feature = "winit")]
 impl FrameSet {
-    /// Claims the next set in window creation order; never reused, so a closed window's history stays its own.
+    /// Claims the next set in window creation order; never reused, so a closed window's history
+    /// stays its own.
     #[cfg_attr(
         not(feature = "profile-with-tracy"),
         expect(
@@ -94,8 +95,8 @@ impl FrameSet {
     }
 }
 
-/// Ends one frame in Tracy's *main* set (the FPS readout), a global timeline meaningful only while one window
-/// owns the cadence; the winit host marks it in `WinitRuntime::draw`.
+/// Ends one frame in Tracy's *main* set (the FPS readout), a global timeline meaningful only while
+/// one window owns the cadence; the winit host marks it in `WinitRuntime::draw`.
 #[cfg(feature = "winit")]
 #[cfg_attr(
     not(feature = "profile-with-tracy"),

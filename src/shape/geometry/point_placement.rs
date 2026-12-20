@@ -31,7 +31,6 @@ impl PointPlacement {
         self.fit.map(extent, rect)
     }
 
-    /// Feed the placement into a record's hash.
     pub(crate) fn hash_into(self, h: &mut Hasher) {
         match self.local_rect {
             None => h.write_u8(self.fit as u8),

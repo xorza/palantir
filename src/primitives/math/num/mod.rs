@@ -4,8 +4,7 @@ use glam::Vec2;
 
 /// A 0..1 value as a byte: rounded half up, saturating, zero for NaN.
 ///
-/// Rust's saturating float-to-int `as` is the clamp; range checks would
-/// only repeat what the cast does.
+/// Rust's saturating float-to-int `as` is the clamp.
 #[inline]
 #[expect(
     clippy::cast_sign_loss,
@@ -19,42 +18,33 @@ pub(crate) const fn unit_to_u8(x: f32) -> u8 {
 ///
 /// Crate-private: the snap grids are cache identities, not API.
 pub(crate) trait F32Px {
-    /// This gap laid *between* `count` items: `count - 1` of them, none for
-    /// one item or none.
+    /// This gap laid *between* `count` items: `count - 1` of them, none for one item or none.
     fn gaps_between(self, count: usize) -> f32;
 
-    /// Exact `f32::round` (half away from zero) without the libm call:
-    /// baseline x86-64 has no `roundss`, so `.round()` is an out-of-line
-    /// `roundf`. Bit-identical to `f32::round` for every bit pattern.
+    /// Exact `f32::round` (half away from zero) without the libm call: baseline x86-64 has no
+    /// `roundss`, so `.round()` is an out-of-line `roundf`. Bit-identical for every bit pattern.
     fn fast_round(self) -> f32;
 
-    /// `ceil` as a `u32`, without the out-of-line `ceilf` (same reason as
-    /// [`Self::fast_round`]).
-    ///
-    /// Exact for non-negative values, saturating at `u32::MAX`.
+    /// `ceil` as a `u32`, without the out-of-line `ceilf` (as [`Self::fast_round`]). Exact for
+    /// non-negative values, saturating at `u32::MAX`.
     fn ceil_px(self) -> u32;
 
-    /// `self` has no fractional part, like `x == x.round()` minus the libm
-    /// call. NaN and magnitudes beyond `i64` report `false`.
+    /// `self` has no fractional part, like `x == x.round()` minus the libm call. NaN and
+    /// magnitudes beyond `i64` report `false`.
     fn is_integral(&self) -> bool;
 
-    /// Snap down to the whole-pixel grid that cache keys use, as an integer so it
-    /// compares and hashes exactly: the whole pixels that fit, as a maximum width
-    /// promises, so text wrapped at the snap is never wider than its box. Float noise
-    /// under a whole pixel, up to [`PX_SNAP_TOLERANCE`], keeps that pixel.
-    ///
-    /// One definition so the measure cache and text wrap widths share a grid.
-    /// Non-finite saturates to `i32::MAX`.
+    /// Snap down to the whole-pixel grid that cache keys use, as an integer so it compares and
+    /// hashes exactly: the whole pixels that fit, as a maximum width promises, so text wrapped at
+    /// the snap is never wider than its box. Float noise under a whole pixel, up to
+    /// [`PX_SNAP_TOLERANCE`], keeps that pixel. Non-finite saturates to `i32::MAX`.
     fn quantize_px(self) -> i32;
 
-    /// [`Self::quantize_px`]'s grid in `f32`, for extents *compared against*
-    /// a cache key rather than hashed into one.
+    /// [`Self::quantize_px`]'s grid in `f32`, for extents *compared against* a cache key rather
+    /// than hashed into one.
     ///
-    /// Discontinuous decisions (line break, truncation, fit test) owe this:
-    /// a decision on the raw fraction can land on the other side of the
-    /// boundary the key stands for. Continuous outputs read the raw extent.
-    ///
-    /// A negative extent answers zero.
+    /// Discontinuous decisions (line break, truncation, fit test) owe this: a decision on the raw
+    /// fraction can land on the other side of the boundary the key stands for. A negative extent
+    /// answers zero.
     fn canonical_px(self) -> f32;
 }
 
@@ -144,15 +134,12 @@ impl Vec2Ext for Vec2 {
 /// [`Spacing`](crate::Spacing), [`Corners`](crate::Corners), [`Sizing`](crate::Sizing) and
 /// [`SizeSpec`](crate::SizeSpec) take: `f32`, so a length reads as written, and the integers up
 /// to 32 bits, so a literal `4` needs no `.0`. An `i32` or `u32` past `2^24` rounds to the nearest
-/// `f32`.
-///
-/// Sealed: the conversion lives on a crate-private supertrait.
+/// `f32`. Sealed: the conversion lives on a crate-private supertrait.
 pub trait Number: sealed::Scalar {}
 
 impl<T: sealed::Scalar> Number for T {}
 
 pub(crate) mod sealed {
-    /// The conversion behind [`Number`](crate::Number).
     #[expect(
         unnameable_types,
         reason = "sealed: code outside the crate may use it, never name or implement it"

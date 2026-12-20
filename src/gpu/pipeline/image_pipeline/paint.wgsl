@@ -1,9 +1,7 @@
 // The image paint: the texel an image shows at a fragment's uv, filtered as its flags ask, times
 // its tint. The includer binds the image as `tex` and its sampler as `tex_smp`.
 
-// Bits of `flags`, substituted from `ImageFlags` by `ShaderBody`. Rust owns
-// the values, so there is no second definition here to drift out of step
-// with them.
+// Bits of `flags`, substituted from `ImageFlags` by `ShaderBody`.
 const FLAG_TILED:       u32 = /*{IMG_FLAG_TILED}*/;
 const FLAG_MIN_NEAREST: u32 = /*{IMG_FLAG_MIN_NEAREST}*/;
 const FLAG_MAG_NEAREST: u32 = /*{IMG_FLAG_MAG_NEAREST}*/;
@@ -11,47 +9,37 @@ const FLAG_TAPS_MEAN:   u32 = /*{IMG_FLAG_TAPS_MEAN}*/;
 const FLAG_TAPS_PEAK:   u32 = /*{IMG_FLAG_TAPS_PEAK}*/;
 const FLAG_CLAMP_TO_UV: u32 = /*{IMG_FLAG_CLAMP_TO_UV}*/;
 
-// Taps per axis at the widest footprint. Each tap is itself a bilinear 2×2,
-// so this many of them read about `2 * MAX_TAPS_PER_AXIS` texels per axis:
-// coverage is complete out to an 8-texel footprint (8× minification) and an
-// evenly spread sample of it past that. The cap is what bounds the cost —
-// covering *every* footprint would mean reading the whole texture per frame,
-// which is a mip build done the expensive way.
+// Taps per axis at the widest footprint. Each tap is a bilinear 2×2, so coverage is complete out
+// to an 8-texel footprint (8× minification) and an evenly spread sample past that. The cap
+// bounds the cost: covering every footprint would read the whole texture per frame, a mip build
+// done the expensive way.
 //
-// Cheaper than the fetch count suggests: at 9 taps (5× minification) the image
-// batch runs 1.8× the same draw with taps off, not 9×, because neighboring
-// taps overlap in the texture cache (`image_pipeline` bench, `minified_*`,
-// a high-end NVIDIA laptop GPU, Vulkan). Both reductions measure the same, which is what
-// the branchless accumulate below is for.
+// Cheaper than the fetch count suggests: at 9 taps (5× minification) the image batch runs 1.8×
+// the same draw with taps off, not 9×, as neighboring taps overlap in the texture cache
+// (`image_pipeline` bench, `minified_*`, a high-end NVIDIA laptop GPU, Vulkan). Both reductions
+// measure the same, which is what the branchless accumulate below is for.
 const MAX_TAPS_PER_AXIS: i32 = 4;
 
-// Squared footprint below which the tap grid collapses to `n = 1` — a single
-// tap at the fragment's own UV, which is exactly what the plain path does. Two
-// texels squared, since each tap already spans two. Gating here keeps a barely
-// minified image off the loop.
+// Squared footprint below which the tap grid collapses to `n = 1`, a single tap at the
+// fragment's own UV, as the plain path does. Two texels squared, as each tap spans two.
 const MIN_TAPPED_FOOTPRINT_SQUARED: f32 = 4.0;
 
-// One bilinear tap. Every sampling path goes through here rather than
-// `textureSample`: the texture has exactly one mip level, so the LOD
-// `textureSample` derives is always 0 anyway, and taking it explicitly frees
-// the tap loop below from WGSL's uniform-control-flow rule — `flags` is
-// flat-interpolated per instance, so *nothing* downstream of it is uniform.
+// One bilinear tap. Every sampling path goes through here rather than `textureSample`: the
+// texture has one mip level, so the LOD is always 0, and taking it explicitly frees the tap loop
+// from WGSL's uniform-control-flow rule, as `flags` is flat-interpolated and nothing downstream
+// of it is uniform.
 //
-// A tiled draw filters itself, because `ClampToEdge` cannot express a
-// repeat and the sampler is shared with the gradient LUT. Wrapping the
-// coordinate is not enough: the filter reads the *neighbor* too, and at
-// a seam that neighbor clamps to the edge texel instead of continuing
-// into the next repeat — so the last half-texel of every tile blends
-// with itself. The wrap has to reach each fetched texel, which only a
-// hand-written filter can do. Four point fetches instead of one bilinear,
-// on the tiled path alone.
+// A tiled draw filters itself, because `ClampToEdge` cannot express a repeat and the sampler is
+// shared with the gradient LUT. Wrapping the coordinate is not enough: at a seam the filter's
+// neighbor texel clamps to the edge instead of continuing into the next repeat, so the last
+// half-texel of every tile blends with itself. The wrap has to reach each fetched texel, which
+// only a hand-written filter can do: four point fetches, on the tiled path alone.
 fn tap(uv: vec2<f32>, tiled: bool) -> vec4<f32> {
     if (!tiled) {
         return textureSampleLevel(tex, tex_smp, uv, 0.0);
     }
     let dims = vec2<i32>(textureDimensions(tex));
-    // Texel space as the sampler sees it: uv `(i + 0.5) / n` is the center
-    // of texel `i`, so the half-texel comes off before the floor.
+    // Texel space as the sampler sees it: uv `(i + 0.5) / n` is the center of texel `i`.
     let t = fract(uv) * vec2<f32>(dims) - 0.5;
     let base = floor(t);
     let f = t - base;
@@ -62,18 +50,14 @@ fn tap(uv: vec2<f32>, tiled: bool) -> vec4<f32> {
     let c10 = textureLoad(tex, vec2<i32>(hi.x, lo.y), 0);
     let c01 = textureLoad(tex, vec2<i32>(lo.x, hi.y), 0);
     let c11 = textureLoad(tex, hi, 0);
-    // The weights are `f32` here rather than the fixed-point the sampler
-    // interpolates with, which is the one thing this path gains for its
-    // extra fetches.
+    // `f32` weights, not the sampler's fixed point: the one thing this path gains for its fetches.
     return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
 }
 
-// The texel at `texel`, a floored texel-space coordinate, unfiltered: what a
-// nearest filter promises. Not the sampler at the texel's center, which
-// computes `uv · n − 0.5` in fixed point with as few as four bits below the
-// texel, and so blends in a neighbor (V3D reads 2 steps of it at a seam).
-// Wrapped on a tiled draw and clamped otherwise, as `tap` and the sampler's
-// `ClampToEdge` treat the same edge.
+// The texel at `texel`, a floored texel-space coordinate, unfiltered: what a nearest filter
+// promises. Not the sampler at the texel's center, which computes `uv · n − 0.5` in fixed point
+// with as few as four bits below the texel and so blends in a neighbor (V3D reads 2 steps of it
+// at a seam). Wrapped on a tiled draw and clamped otherwise, as `tap` and `ClampToEdge` do.
 fn nearest_texel(texel: vec2<f32>, tiled: bool) -> vec4<f32> {
     let dims = vec2<i32>(textureDimensions(tex));
     let i = vec2<i32>(texel);
@@ -84,19 +68,16 @@ fn nearest_texel(texel: vec2<f32>, tiled: bool) -> vec4<f32> {
     return textureLoad(tex, at, 0);
 }
 
-// `i` brought into `[0, n)`. WGSL's `%` keeps the sign of the dividend,
-// so a texel one to the left of the tile needs the extra turn.
+// `i` brought into `[0, n)`; WGSL's `%` keeps the sign of the dividend.
 fn wrap_texel(i: i32, n: i32) -> i32 {
     return ((i % n) + n) % n;
 }
 
-// A grid of taps tiling the fragment's source footprint — the parallelogram
-// spanned by the UV derivatives — combined by average or by brightest.
+// A grid of taps tiling the fragment's source footprint, the parallelogram spanned by the UV
+// derivatives, combined by average or by brightest.
 //
-// This is what stops fine detail scintillating under a pan. One bilinear tap
-// reads 2×2 texels wherever the fractional UV lands, so a minified image shows
-// a shifting sample of each pixel's footprint and its contents blink in and
-// out; enough taps to cover the footprint have nothing left to shift between.
+// This stops fine detail scintillating under a pan: one bilinear tap reads a shifting sample of
+// each pixel's footprint, while enough taps to cover it have nothing left to shift between.
 fn footprint_taps(
     uv: vec2<f32>,
     uv_dx: vec2<f32>,
@@ -105,11 +86,8 @@ fn footprint_taps(
     flags: u32,
 ) -> vec4<f32> {
     let peak = (flags & FLAG_TAPS_PEAK) != 0u;
-    // The taps step *off* the base UV by up to half the footprint, so a
-    // tiled draw's leave [0,1) on their own and land in a neighboring
-    // repeat. `tap` wraps each fetch, so that is where they read — and
-    // the flag has to reach it, since a Cover crop must not have its far
-    // edge taken round to its near one.
+    // The taps step off the base UV by up to half the footprint, so a tiled draw's leave [0,1)
+    // and `tap` wraps each fetch; the flag has to reach it, as a Cover crop must not wrap.
     let tiled = (flags & FLAG_TILED) != 0u;
     // Each tap spans 2 texels, so a footprint that wide needs half as many.
     let n = clamp(i32(ceil(footprint * 0.5)), 1, MAX_TAPS_PER_AXIS);
@@ -119,65 +97,50 @@ fn footprint_taps(
     var best_luma = -1.0;
     for (var j = 0; j < n; j++) {
         for (var i = 0; i < n; i++) {
-            // (k + 0.5)/n - 0.5 walks tap centers across -0.5..0.5 of the
-            // derivative span, so the grid tiles the footprint symmetrically
-            // about the fragment's own UV.
+            // (k + 0.5)/n - 0.5 walks tap centers across -0.5..0.5 of the derivative span.
             let t = (vec2<f32>(f32(i), f32(j)) + 0.5) * step - 0.5;
             let p = uv + uv_dx * t.x + uv_dy * t.y;
-            // Premultiplied, as every tap is, which is what makes both
-            // modes correct over alpha: averaging straight color lets a
-            // transparent texel drag an opaque one's rgb toward black,
-            // and ranking by straight luma lets a near-invisible bright
-            // texel outrank a solid one. Each tap already carries its own
-            // coverage as its weight.
+            // Premultiplied, which makes both modes correct over alpha: averaging straight color
+            // lets a transparent texel drag an opaque one's rgb toward black, and ranking by
+            // straight luma lets a near-invisible bright texel outrank a solid one.
             let s = tap(p, tiled);
             sum += s;
-            // Branchless so both modes cost the same walk; the mode picks a
-            // result at the end rather than a path here. The whole tap wins
-            // rather than a per-channel `max`, so a colored point source
-            // keeps its hue instead of being pushed toward white.
+            // Branchless so both modes cost the same walk. The whole tap wins, not a per-channel
+            // `max`, so a colored point source keeps its hue.
             let luma = dot(s.rgb, PALANTIR_LUMA);
             let brighter = luma > best_luma;
             best = select(best, s, brighter);
             best_luma = select(best_luma, luma, brighter);
         }
     }
-    // Premultiplied out, as it came in — what `tap` returns, so the
-    // caller cannot tell the two paths apart.
     return select(sum / f32(n * n), best, peak);
 }
 
 // The paint at `uv_in`, inside `uv_rect`, `(min, max)`, filtered as `flags` ask, times `tint`, all
 // premultiplied. Called in uniform control flow, as it takes the uv's derivatives.
 fn image_paint(uv_in: vec2<f32>, uv_rect: vec4<f32>, flags: u32, tint: vec4<f32>) -> vec4<f32> {
-    // `flags` is flat-interpolated per instance, so it is non-uniform
-    // across a draw: the derivatives must be taken here, in uniform
-    // control flow, even though only the filtered paths consume them.
+    // `flags` is non-uniform across a draw, so the derivatives are taken here, in uniform control
+    // flow, though only the filtered paths consume them.
     let uv_dx = dpdx(uv_in);
     let uv_dy = dpdy(uv_in);
 
-    // `ImagePaint::tile` ships UVs spanning [0, repeats]; `tap` wraps into
-    // the [0,1) tile per fetched texel, so each repeat samples the full
-    // tile and a seam blends across it. Other fits keep UVs in [0,1] and
-    // sample directly — a wrap would take a Cover crop's far edge round
-    // to its near one, so it must stay gated.
+    // `ImagePaint::tile` ships UVs spanning [0, repeats]; `tap` wraps per fetched texel. Other
+    // fits keep UVs in [0,1], and a wrap would take a Cover crop's far edge round to its near
+    // one, so it stays gated.
     //
-    // Wrapped here as well, though `tap` would: the nearest snap below
-    // works in texel space, and a UV twenty repeats along has that many
-    // fewer bits left for the half-texel it adds.
+    // Wrapped here as well, as the nearest snap below works in texel space, where a UV twenty
+    // repeats along has that many fewer bits left for the half-texel it adds.
     let tiled = (flags & FLAG_TILED) != 0u;
     var uv = uv_in;
     if (tiled) {
         uv = fract(uv_in);
     }
 
-    // Deliberately outside the branch below: gating the descriptor read
-    // as well costs the nearest path more than it saves the bilinear one
-    // (`image_pipeline` bench, 24-layer overdraw).
+    // Outside the branch below on purpose: gating the descriptor read costs the nearest path more
+    // than it saves the bilinear one (`image_pipeline` bench, 24-layer overdraw).
     let dims = vec2<f32>(textureDimensions(tex));
-    // Zero filter bits is the common case (every plain image and GpuView);
-    // the footprint measurement feeds the texel-center snap and the tap
-    // count, so keep *that* out of the bilinear path entirely.
+    // Zero filter bits is the common case (plain images and GpuView); the footprint measurement
+    // stays out of the bilinear path.
     var s: vec4<f32>;
     let filtered = flags
         & (FLAG_MIN_NEAREST | FLAG_MAG_NEAREST | FLAG_TAPS_MEAN | FLAG_TAPS_PEAK);
@@ -194,11 +157,8 @@ fn image_paint(uv_in: vec2<f32>, uv_rect: vec4<f32>, flags: u32, tint: vec4<f32>
         let footprint_squared = max(dot(texel_dx, texel_dx), dot(texel_dy, texel_dy));
         let minifying = footprint_squared > 1.0;
 
-        // Snap the UV to the texel center for the active scale direction.
-        // Single mip, so the snapped UV's derivatives cannot select a
-        // different level. No outer `nearest != 0u` guard: with neither bit
-        // set the mask below is already zero, and the branch cost more than
-        // the one `select` it skipped.
+        // Snap the UV to the texel center for the active scale direction. No outer
+        // `nearest != 0u` guard: the branch cost more than the `select` it skipped.
         let nearest = filtered & (FLAG_MIN_NEAREST | FLAG_MAG_NEAREST);
         let filter_flag = select(FLAG_MAG_NEAREST, FLAG_MIN_NEAREST, minifying);
         let snapped = (nearest & filter_flag) != 0u;
@@ -208,9 +168,8 @@ fn image_paint(uv_in: vec2<f32>, uv_rect: vec4<f32>, flags: u32, tint: vec4<f32>
             uv = (texel + vec2<f32>(0.5)) / dims;
         }
 
-        // Only a footprint worth covering earns the loop: magnified and 1:1
-        // draws have none, and under two texels the grid is one tap at this
-        // same UV — which the arms below take without the machinery.
+        // Only a footprint worth covering earns the loop; under two texels the grid is one tap at
+        // this UV.
         let taps = filtered & (FLAG_TAPS_MEAN | FLAG_TAPS_PEAK);
         if (taps != 0u && footprint_squared > MIN_TAPPED_FOOTPRINT_SQUARED) {
             s = footprint_taps(uv, uv_dx, uv_dy, sqrt(footprint_squared), flags);
@@ -221,7 +180,6 @@ fn image_paint(uv_in: vec2<f32>, uv_rect: vec4<f32>, flags: u32, tint: vec4<f32>
         }
     }
 
-    // `s` is premultiplied already; the tint is not, so it is premultiplied
-    // here and the two multiply as the premultiplied values they both are.
+    // `s` is premultiplied already; the tint is premultiplied here.
     return s * premultiply(tint.rgb, tint.a);
 }

@@ -5,7 +5,8 @@ use crate::text::font_family::FontFamily;
 use cosmic_text::{FontSystem, fontdb};
 use std::sync::Arc;
 
-/// Bundled faces: Inter (UI/proportional) and JetBrains Mono, each upright and italic variable-weight (`wght`); all OFL 1.1.
+/// Bundled faces: Inter and JetBrains Mono, each upright and italic variable-weight (`wght`); all
+/// OFL 1.1.
 const BUNDLED: [&[u8]; 4] = [
     include_bytes!("../../assets/fonts/Inter-VariableFont_opsz,wght.ttf"),
     include_bytes!("../../assets/fonts/Inter-Italic-VariableFont_opsz,wght.ttf"),
@@ -13,20 +14,28 @@ const BUNDLED: [&[u8]; 4] = [
     include_bytes!("../../assets/fonts/JetBrainsMono-Italic[wght].ttf"),
 ];
 
-/// The locale [`FontScope::Bundled`] shapes in; fixed so widths are identical on every host (the locale steers script fallback).
+/// The locale [`FontScope::Bundled`] shapes in; fixed so widths are identical on every host, as
+/// the locale steers script fallback.
 const BUNDLED_LOCALE: &str = "en-US";
 
-/// Whether a shaper sees the machine's installed fonts. The scan is the one startup cost that scales with the user's fonts (14.8 ms for 774 faces; fontdb reports ~860 ms cold), so each host decides who pays.
+/// Whether a shaper sees the machine's installed fonts. The scan is the one startup cost that
+/// scales with the user's fonts (14.8 ms for 774 faces; fontdb reports ~860 ms cold), so each host
+/// decides who pays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FontScope {
-    /// The four bundled faces only: deterministic metrics, ~6 µs to build. What [`TextShaper::new`](crate::TextShaper::new) uses.
+    /// The four bundled faces only: deterministic metrics, ~6 µs to build. Used by
+    /// [`TextShaper::new`](crate::TextShaper::new).
     Bundled,
-    /// Bundled faces plus every other installed font as glyph fallback, so the metrics of a glyph the bundled faces lack differ across machines. What [`WinitHostBuilder`](crate::WinitHostBuilder) defaults to.
+    /// Bundled faces plus every installed font as glyph fallback, so metrics of a glyph the
+    /// bundled faces lack differ across machines. The default of
+    /// [`WinitHostBuilder`](crate::WinitHostBuilder).
     System,
 }
 
 impl FontScope {
-    /// Build the font database this scope names, then warm the match keys for the bundled families: cosmic builds a `FontMatchKey` per face on first use, O(faces), which this moves to startup (or the `FontScan` thread).
+    /// Builds the font database this scope names, then warms the match keys for the bundled
+    /// families: cosmic builds a `FontMatchKey` per face on first use, O(faces), which this moves
+    /// to startup (or the `FontScan` thread).
     pub(crate) fn build(self) -> FontSystem {
         let sources = BUNDLED
             .into_iter()
@@ -42,7 +51,7 @@ impl FontScope {
                 for source in sources {
                     db.load_font_source(source);
                 }
-                // Generic families resolve to what is loaded, not to platform names this scope did not load.
+                // Generic families resolve to what is loaded, not to platform names it did not.
                 db.set_sans_serif_family(FontFamily::SANS.name());
                 db.set_serif_family(FontFamily::SANS.name());
                 db.set_monospace_family(FontFamily::MONO.name());
@@ -55,7 +64,12 @@ impl FontScope {
     }
 }
 
-/// Remove each installed face that answers to a bundled family, so a bundled family reaches the bundled files on every machine, as an `@font-face` family hides the installed font of its name ([CSS Fonts](https://www.w3.org/TR/css-fonts-3/)). `fontdb` keeps the faces in load order, the system's first, and answers with the first best match, so an installed Inter of another version would win. Refused: loading the bundled faces first, as an installed static Bold is still the better match at weight 700. Cost: an install cannot replace the UI font.
+/// Removes each installed face that answers to a bundled family, so a bundled family reaches the
+/// bundled files on every machine, as an `@font-face` family hides the installed font of its name
+/// ([CSS Fonts](https://www.w3.org/TR/css-fonts-3/)). `fontdb` answers with the first best match
+/// in load order, the system's first, so an installed Inter of another version would win.
+/// Refused: loading the bundled faces first, as an installed static Bold still matches weight 700
+/// better. Cost: an install cannot replace the UI font.
 fn hide_installed_bundled(db: &mut fontdb::Database) {
     let installed: Vec<fontdb::ID> = db
         .faces()
@@ -76,17 +90,18 @@ fn hide_installed_bundled(db: &mut fontdb::Database) {
 pub(crate) mod internals {
     use crate::text::font_scope::BUNDLED;
 
-    /// The bundled Inter as shipped, so a load case registers those bytes rather than a second `include_bytes!`.
+    /// The bundled Inter as shipped, so a load case reuses its bytes.
     pub(crate) const INTER: &[u8] = BUNDLED[0];
 
-    /// The bundled JetBrains Mono, beside [`INTER`]: a family that resolves to the fallback and then to itself needs one registered face and one still missing.
+    /// The bundled JetBrains Mono, beside [`INTER`]: a family that resolves to the fallback and
+    /// then to itself needs one registered face and one still missing.
     pub(crate) const MONO: &[u8] = BUNDLED[2];
 
-    /// Noto Sans Hebrew for right-to-left cases; a test asset, so cases shape the same glyphs on any host.
+    /// Noto Sans Hebrew, a test asset so cases shape the same glyphs on any host.
     pub(crate) const HEBREW: &[u8] =
         include_bytes!("../../assets/fonts/test/NotoSansHebrew-Regular.ttf");
 
-    /// Noto Sans Arabic, beside [`HEBREW`] for the same reason.
+    /// Noto Sans Arabic, as [`HEBREW`].
     pub(crate) const ARABIC: &[u8] =
         include_bytes!("../../assets/fonts/test/NotoSansArabic-Regular.ttf");
 }

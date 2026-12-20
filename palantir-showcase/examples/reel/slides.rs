@@ -23,7 +23,6 @@ const fn ms(ms: u64) -> Duration {
     Duration::from_millis(ms)
 }
 
-/// Slide `k`'s steps, the camera's glide onto it first.
 pub(crate) fn steps(k: usize) -> Vec<Step> {
     let mut steps = Vec::new();
     if k > 0 && k != 11 {
@@ -93,7 +92,6 @@ pub(crate) fn steps(k: usize) -> Vec<Step> {
     steps
 }
 
-/// Blend the window's theme to `theme` under [`MORPH`].
 fn morph(ui: &mut Ui, theme: Theme) {
     ui.set_scheme_theme(
         ColorScheme::Dark,

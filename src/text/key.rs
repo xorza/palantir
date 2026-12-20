@@ -1,5 +1,5 @@
-//! Canonical shaped-run identity: shaping parameters quantized into a
-//! stable, purely integral cache key.
+//! Canonical shaped-run identity: shaping parameters quantized into a stable, purely integral
+//! cache key.
 
 use crate::common::content_hash::ContentHash;
 use crate::common::hash;
@@ -16,7 +16,8 @@ use crate::text::shaping_font::ShapingFont;
 use crate::text::wrap::LineFit;
 use std::num::NonZeroU16;
 
-/// The face a [`TextShapeKey`] is measured at: size, family, weight and slant, without text or width.
+/// The face a [`TextShapeKey`] is measured at: size, family, weight and slant, without text or
+/// width.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct QuantizedFace {
     size_q: u32,
@@ -25,32 +26,29 @@ pub(crate) struct QuantizedFace {
     face_q: u16,
 }
 
-/// Canonical shaping parameters and stable shaped-buffer identity.
-///
-/// Lossless, not a digest: the restore path rebuilds cosmic's `Metrics` and `Attrs` from the key alone.
+/// Canonical shaping parameters and stable shaped-buffer identity. Lossless, not a digest: the
+/// restore path rebuilds cosmic's `Metrics` and `Attrs` from the key alone.
 ///
 /// Absence is `Option<Self>`; the non-zero [`FaceBits`] keep that free at 24 bytes.
 #[derive(Clone, Copy, Hash, Eq, PartialEq, Debug)]
 pub(crate) struct TextShapeKey {
-    /// Every cache verifies source bytes on a hit: a hash collision must not serve another
-    /// string's layout. Keeping the source here would make the key larger and non-`Copy`.
+    /// Every cache verifies source bytes on a hit, so a hash collision cannot serve another
+    /// string's layout; keeping the source here would make the key larger and non-`Copy`.
     pub(crate) text_hash: ContentHash,
-    /// `font_size * 64`, rounded.
     size_q: u32,
-    /// `max_width * 64`, rounded; `None` is unbounded. Always a multiple of 64: [`WrapBound::new`] snaps to whole px first.
+    /// `max_width * 64`, rounded; `None` is unbounded. Always a multiple of 64, as
+    /// [`WrapBound::new`] snaps to whole px first.
     max_w_q: Option<NonMaxU32>,
-    /// `line_height * 64`, rounded.
     lh_q: u32,
-    /// [`FamilyKey`]; meaningless outside the shaper that keyed it, so keys are never persisted.
+    /// Meaningless outside the shaper that keyed it, so keys are never persisted.
     family_q: u16,
-    /// Weight, slant, line align and line fit; see [`FaceBits`].
     face_q: FaceBits,
 }
 
 impl TextShapeKey {
     /// Share of the shaped-buffer cache's retention spread, see [`RENDERED_RUN_KEEP_SPREAD_MASK`].
-    ///
-    /// Mixes width and size in: identical labels at different widths are one text but many keys. `max_w_q`'s low six bits are always zero, so it is shifted down.
+    /// Mixes width and size in, as identical labels at different widths are many keys; `max_w_q`'s
+    /// low six bits are always zero, so it is shifted down.
     pub(crate) const fn keep_spread(self) -> u64 {
         let width = match self.max_w_q {
             Some(max_w_q) => max_w_q.get() as u64 >> 6,
@@ -59,17 +57,17 @@ impl TextShapeKey {
         (self.text_hash.as_u64() ^ width ^ self.size_q as u64) & RENDERED_RUN_KEEP_SPREAD_MASK
     }
 
-    /// The unbounded key for `text` at `font`, or `None` where the face has no valid metrics.
-    ///
-    /// Unlike [`TextShapeRequest::unbounded`](crate::text::request::TextShapeRequest::unbounded), keeps empty text.
+    /// The unbounded key for `text` at `font`, `None` where the face has no valid metrics. Unlike
+    /// [`TextShapeRequest::unbounded`](crate::text::request::TextShapeRequest::unbounded), keeps
+    /// empty text.
     pub(crate) fn for_text(text: &str, font: ShapingFont) -> Option<Self> {
         font.metrics_valid()
             .then(|| Self::unbounded(hash::str(text), font))
     }
 
-    /// The key `text_hash` shapes under at `font`, before any width.
-    ///
-    /// Callers screen the face first, so an invalid one is a logic error (debug-asserted); unscreened, a NaN size would quantize silently.
+    /// The key `text_hash` shapes under at `font`, before any width. Callers screen the face
+    /// first, so an invalid one is a logic error (debug-asserted); a NaN size would quantize
+    /// silently.
     pub(crate) fn unbounded(text_hash: ContentHash, font: ShapingFont) -> Self {
         let ShapingFont {
             font_size,
@@ -93,7 +91,8 @@ impl TextShapeKey {
         }
     }
 
-    /// Binds this root to a committed width; also rebuilds a bounded key from a retained [`WrapBound`].
+    /// Binds this root to a committed width, or rebuilds a bounded key from a retained
+    /// [`WrapBound`].
     pub(super) const fn with_bound(self, bound: WrapBound) -> Self {
         Self {
             max_w_q: Some(bound.max_w_q),
@@ -112,10 +111,10 @@ impl TextShapeKey {
         }
     }
 
-    /// What the run's shape depends on: its text and face, not its size, leading, width or
-    /// fit. Shaping runs unhinted, so cosmic-text's glyphs are in em units, and two keys of
-    /// one identity shape alike. Holds while shaping sets no font axis that follows the size,
-    /// as an optical size (`opsz`) would: one that does must join the identity.
+    /// What the run's shape depends on: its text and face, not its size, leading, width or fit.
+    /// Shaping runs unhinted, so glyphs are in em units and two keys of one identity shape alike.
+    /// Holds while no font axis follows the size, as an optical size (`opsz`) would; one that
+    /// does must join the identity.
     pub(super) const fn shape_identity(self) -> ShapeIdentity {
         ShapeIdentity {
             text_hash: self.text_hash,
@@ -124,12 +123,11 @@ impl TextShapeKey {
         }
     }
 
-    /// Whether `other` lays out at this key's font size and leading.
     pub(super) const fn shares_metrics(self, other: Self) -> bool {
         self.size_q == other.size_q && self.lh_q == other.lh_q
     }
 
-    /// The face without text or width. Narrow, so an ellipsis memo survives width changes.
+    /// The face without text or width, so an ellipsis memo survives width changes.
     pub(super) const fn face(self) -> QuantizedFace {
         QuantizedFace {
             size_q: self.size_q,
@@ -146,7 +144,7 @@ impl TextShapeKey {
         dequantize(self.lh_q)
     }
 
-    /// `line_height` snapped to the key's 1/64 px grid; values no key accepts come back unchanged.
+    /// `line_height` snapped to the key's 1/64 px grid; values no key accepts are unchanged.
     pub(crate) fn leading_on_grid(line_height: f32) -> f32 {
         if line_height.is_finite() && line_height > EPS {
             dequantize(quantize_metric(line_height))
@@ -191,9 +189,13 @@ pub(super) struct ShapeIdentity {
 
 /// Weight, slant, line align and line fit in one 16-bit field.
 ///
-/// Packing keeps the key at 24 bytes given the 10-bit weight. The bound half (align, fit) sits in bits 11..15, contiguous, as [`WrapBound`] rewrites exactly those; bit 15 is spare.
+/// Packing keeps the key at 24 bytes given the 10-bit weight. The bound half (align, fit) sits in
+/// bits 11..15, contiguous, as [`WrapBound`] rewrites exactly those; bit 15 is spare.
 ///
-/// Never zero, as [`FontWeight`] is `1..=1000`, so this field holds the niche of `Option<TextShapeKey>` and a text keeps its true hash. Refused: a text hash kept off zero, a mapping that four sites had to share; `NonZeroU16::new_unchecked`, `unsafe` to save one comparison. Cost: one zero check when a key is made or takes a new bound.
+/// Never zero, as [`FontWeight`] is `1..=1000`, so this field holds the niche of
+/// `Option<TextShapeKey>` and a text keeps its true hash. Refused: a text hash kept off zero, a
+/// mapping four sites had to share; `NonZeroU16::new_unchecked`, `unsafe` to save one comparison.
+/// Cost: one zero check when a key is made or takes a new bound.
 #[derive(Clone, Copy, Hash, Eq, PartialEq, Debug)]
 struct FaceBits(NonZeroU16);
 
@@ -207,7 +209,8 @@ const FIT_MASK: u16 = 0b11 << FIT_SHIFT;
 const BOUND_MASK: u16 = ALIGN_MASK | FIT_MASK;
 
 impl FaceBits {
-    /// No range check past the zero check of [`Self::from_bits`]: [`FontWeight`] is `1..=1000`, pinned inside [`WEIGHT_MASK`] below.
+    /// No range check past [`Self::from_bits`]'s zero check: [`FontWeight`] is `1..=1000`, pinned
+    /// inside [`WEIGHT_MASK`] below.
     const fn new(weight: FontWeight, slant: FontSlant, align: LineAlign, fit: LineFit) -> Self {
         Self::from_bits(
             weight.get() | ((slant as u16) << SLANT_SHIFT) | Self::bound_bits(align, fit),
@@ -218,7 +221,6 @@ impl FaceBits {
         Self(NonZeroU16::new(bits).expect("the weight bits are 1..=1000"))
     }
 
-    /// Align and fit as bits; the one place their positions are spelled.
     const fn bound_bits(align: LineAlign, fit: LineFit) -> u16 {
         ((align as u16) << ALIGN_SHIFT) | ((fit as u16) << FIT_SHIFT)
     }
@@ -228,12 +230,12 @@ impl FaceBits {
         Self::from_bits((self.0.get() & !BOUND_MASK) | bound)
     }
 
-    /// Weight and slant alone, what [`QuantizedFace`] compares.
     const fn face_only(self) -> u16 {
         self.0.get() & !BOUND_MASK
     }
 
-    /// The decoders make the last arm total so release has no panic path; the bits were written by this crate, so a bad tag is a logic error.
+    /// The decoders make the last arm total so release has no panic path; the bits were written
+    /// here, so a bad tag is a logic error.
     const fn weight(self) -> FontWeight {
         FontWeight::from_raw(self.0.get() & WEIGHT_MASK)
     }
@@ -264,7 +266,8 @@ impl FaceBits {
     }
 }
 
-/// The per-line alignment a key stores. [`HAlign::Stretch`] folds into `Auto`, as cosmic treats them alike; keeping them apart would reshape identical buffers.
+/// The per-line alignment a key stores. [`HAlign::Stretch`] folds into `Auto`, as cosmic treats
+/// them alike; keeping them apart would reshape identical buffers.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LineAlign {
@@ -307,13 +310,13 @@ const _: () = {
     assert!(FontWeight::MAX <= WEIGHT_MASK);
 };
 
-/// What a committed width varies on a [`TextShapeKey`]; what [`TextShapeKey::with_bound`] writes.
+/// What a committed width varies on a [`TextShapeKey`], written by [`TextShapeKey::with_bound`].
 ///
-/// Owns width normalization: canonicalized to the whole-px grid, negatives clamp to zero. Non-finite widths must be screened first. Separate from the key so reuse rows keep eight bytes, not 24.
+/// Owns width normalization: whole-px grid, negatives clamp to zero; non-finite widths must be
+/// screened first. Separate from the key so reuse rows keep eight bytes, not 24.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct WrapBound {
     max_w_q: NonMaxU32,
-    /// Align and fit pre-packed as [`FaceBits`] holds them.
     bound_q: u16,
 }
 
@@ -332,7 +335,6 @@ impl WrapBound {
     }
 }
 
-/// Length onto the 1/64-px grid; inverse of [`dequantize`].
 #[expect(
     clippy::cast_sign_loss,
     reason = "the value is held at zero or above before the cast"

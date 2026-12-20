@@ -11,13 +11,11 @@ use crate::renderer::frontend::composer::physical_map::PhysicalMap;
 use crate::shape::stroke_bounds::{StrokeJoints, StrokeReach};
 use glam::Vec2;
 
-/// One stroked shape's owner-local centerline and the style laid over it.
-/// Named fields because the curve and polyline paths differ in two and agree
-/// on the rest.
+/// One stroked shape's owner-local centerline and the style laid over it. Named fields because the
+/// curve and polyline paths differ in two and agree on the rest.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct StrokeBbox {
     pub(super) transform: TranslateScale,
-    /// Owner-local centerline bounds, before `origin` and `transform`.
     pub(super) bbox: Rect,
     pub(super) origin: Vec2,
     pub(super) width_physical: f32,
@@ -27,9 +25,9 @@ pub(super) struct StrokeBbox {
 }
 
 impl StrokeBbox {
-    /// Physical-px painted bounds: folds in `origin` and the active transform,
-    /// applies the shared stroke/cap/join/AA bound, clamps to the viewport. Shared
-    /// by curve and polyline paths so their cull and overlap bounds agree.
+    /// Physical-px painted bounds: folds in `origin` and the active transform, applies the shared
+    /// stroke/cap/join/AA bound, clamps to the viewport. Shared by curve and polyline paths so
+    /// their cull and overlap bounds agree.
     // Inlined so `self` stays in registers: out of line, the caller wrote it field by field and
     // this fn read it back in wider loads, which store-to-load forwarding refuses.
     #[inline(always)]

@@ -1,10 +1,9 @@
-//! The per-button press-capture state machine: what a press latched onto,
-//! whether it became a drag, how it ended, and how presses chain into
-//! double- and triple-click runs.
+//! The per-button press-capture state machine: what a press latched onto, whether it became a
+//! drag, how it ended, and how presses chain into double- and triple-click runs.
 //!
-//! Kept together because the invariants hold across the set: a capture always
-//! has a press origin, a drag latch always has a capture, click and drag-stop
-//! never coexist, and the run tracker never half-exists.
+//! Kept together because the invariants hold across the set: a capture always has a press origin,
+//! a drag latch always has a capture, click and drag-stop never coexist, and the run tracker never
+//! half-exists.
 
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -17,8 +16,8 @@ use crate::primitives::input::pointer::PointerButton;
 use glam::Vec2;
 use std::time::Duration;
 
-/// Pointer travel (logical px) from the press origin before a gesture latches
-/// as a drag. The latch holds for the press and the release emits no click.
+/// Pointer travel (logical px) from the press origin before a gesture latches as a drag; the
+/// release then emits no click.
 pub(crate) const DRAG_THRESHOLD: f32 = 4.0;
 
 /// Maximum interval between two clicks on the same widget for a double-click when no platform
@@ -28,31 +27,25 @@ pub const DOUBLE_CLICK_INTERVAL: Duration = Duration::from_millis(500);
 
 /// Maximum pointer travel (logical px) between two clicks for a double-click. Held fixed: macOS and
 /// Wayland have no setting for it, Windows a rectangle in physical pixels (`SM_CXDOUBLECLK`), and
-/// X11's XSETTINGS `Net/DoubleClickDistance`.
-/// [`TextEdit`](crate::TextEdit)'s word and all-selection read the run it
-/// bounds rather than keeping a radius of their own.
+/// X11's XSETTINGS `Net/DoubleClickDistance`. [`TextEdit`](crate::TextEdit)'s word and
+/// all-selection read the run it bounds rather than keeping a radius of their own.
 pub const DOUBLE_CLICK_RADIUS: f32 = 5.0;
 
-/// Per-button capture, one slot per
-/// [`PointerButton`]. Three
-/// all-or-nothing pieces make the invariants in the module doc
-/// unrepresentable to break.
+/// Per-button capture, one slot per [`PointerButton`]. Three all-or-nothing pieces make the
+/// invariants in the module doc unrepresentable to break.
 #[derive(Default, Clone, Copy, Debug)]
 pub(super) struct Capture {
-    /// The in-flight press; `Some` means the capture is latched.
     press: Option<Press>,
     /// One-frame edge: how a capture ended this frame. Cleared by [`Self::end_frame`].
     release: Option<Release>,
-    /// Multi-press run tracker. Persists across presses; only replaced by the
-    /// next press.
+    /// Multi-press run tracker; persists across presses, replaced by the next press.
     run: Option<PressRun>,
 }
 
 impl Capture {
-    /// Latch a press on `target` at `pos`, chaining the run when it lands on
-    /// the same target within `interval` and [`DOUBLE_CLICK_RADIUS`] of the
-    /// previous press; any break restarts at 1. `count` saturates instead of
-    /// wrapping.
+    /// Latch a press on `target` at `pos`, chaining the run when it lands on the same target
+    /// within `interval` and [`DOUBLE_CLICK_RADIUS`] of the previous press; any break restarts at
+    /// 1. `count` saturates.
     pub(super) fn begin_press(
         &mut self,
         target: WidgetId,
@@ -86,13 +79,9 @@ impl Capture {
         });
     }
 
-    /// End the in-flight press and record how.
-    ///
-    /// The only way a press leaves a capture. Every end writes a [`Release`],
-    /// which both downstream collations read (a widget's `PointerButtonPhase` /
-    /// [`Drag`] and `pointer_actions`'s
-    /// [`PointerEdge`]); without one, a widget committing
-    /// on `drag.stopped()` never commits.
+    /// End the in-flight press and record how: the only way a press leaves a capture. Every end
+    /// writes a [`Release`], which both downstream collations read; without one, a widget
+    /// committing on `drag.stopped()` never commits.
     fn end_press(&mut self, kind: impl FnOnce(&Press) -> ReleaseKind) {
         let Some(press) = self.press.take() else {
             return;
@@ -103,9 +92,9 @@ impl Capture {
         });
     }
 
-    /// End the press as `pointer` lands its release, where the hit test `hit` finds the
-    /// clickable widget under it: a latched drag's stop, else a click back on the widget,
-    /// carrying its press's run number, else a miss. `None` when no press was held.
+    /// End the press as `pointer` lands its release, where `hit` finds the clickable widget under
+    /// it: a latched drag's stop, else a click back on the widget with its press's run number,
+    /// else a miss. `None` when no press was held.
     pub(super) fn release_on(
         &mut self,
         hit: impl FnOnce() -> Option<WidgetId>,
@@ -123,8 +112,8 @@ impl Capture {
         self.release.map(|release| release.kind)
     }
 
-    /// Carry a held press's travel to `pos`; a press whose travel crosses [`DRAG_THRESHOLD`]
-    /// latches a drag and ends its multi-click run. Returns whether it latched now.
+    /// Carry a held press's travel to `pos`; crossing [`DRAG_THRESHOLD`] latches a drag and ends
+    /// the multi-click run. Returns whether it latched now.
     pub(super) fn travel_to(&mut self, pos: Vec2) -> bool {
         let Some(press) = &mut self.press else {
             return false;
@@ -140,12 +129,10 @@ impl Capture {
         true
     }
 
-    /// End the multi-click run, so the next press starts one at 1.
     pub(super) const fn break_run(&mut self) {
         self.run = None;
     }
 
-    /// Forget this frame's edges: the release, a fresh press, a drag that started.
     pub(super) const fn end_frame(&mut self) {
         self.release = None;
         if let Some(press) = &mut self.press {
@@ -156,24 +143,21 @@ impl Capture {
         }
     }
 
-    /// Whether a press is held.
     pub(super) const fn is_pressed(&self) -> bool {
         self.press.is_some()
     }
 
-    /// The widget a held press latched onto.
     pub(super) fn pressed_on(&self) -> Option<WidgetId> {
         self.press.map(|press| press.target)
     }
 
-    /// Whether the capture ended this frame, an edge the frame still owes.
     pub(super) const fn has_edge(&self) -> bool {
         self.release.is_some()
     }
 
-    /// This frame's edges of `button`'s capture, each on the widget it lands on: a fresh press,
-    /// a drag that started, and how the capture ended. A release destroys the press and
-    /// `InputQueue` holds a new press for the next frame, so never a press and an end both.
+    /// This frame's edges of `button`'s capture, each on the widget it lands on: a fresh press, a
+    /// drag that started, and how the capture ended. Never a press and an end both: a release
+    /// destroys the press and `InputQueue` holds a new press for the next frame.
     pub(super) fn edges(&self, button: PointerButton) -> impl Iterator<Item = PointerAction> {
         let of = move |id, edge| PointerAction { id, button, edge };
         let pressed = self
@@ -198,8 +182,7 @@ impl Capture {
     /// What `id` reads of this button: a live press is `Down` while fresh, `Held` after, else a
     /// release edge is `Up`; a latched drag carries its travel in `id`'s frame through
     /// `transform`, else a release that ended one is its stop. Read off the press, not the live
-    /// pointer, so it agrees with [`Self::edges`]: leaving the window mid-drag does not end the
-    /// gesture.
+    /// pointer, so leaving the window mid-drag does not end the gesture.
     pub(super) fn button_state(
         &self,
         id: WidgetId,
@@ -231,9 +214,9 @@ impl Capture {
         PointerButtonState::new(phase, drag)
     }
 
-    /// End the press because the gesture was cut off (the widget left the
-    /// tree, or the surface lost focus). A latched drag still owes its commit
-    /// edge; an unlatched press dissolves as [`ReleaseKind::Miss`].
+    /// End the press because the gesture was cut off (the widget left the tree, or the surface
+    /// lost focus). A latched drag still owes its commit edge; an unlatched press is a
+    /// [`ReleaseKind::Miss`].
     pub(super) fn abandon_press(&mut self) {
         self.end_press(|press| {
             if press.drag == PressDrag::None {
@@ -245,35 +228,24 @@ impl Capture {
     }
 }
 
-/// One in-flight press: capture target, drag anchor and run position.
+/// One in-flight press.
 #[derive(Clone, Copy, Debug)]
 struct Press {
-    /// Widget the press latched onto.
     target: WidgetId,
-    /// Pointer position at the press; the anchor for [`Self::travel`].
     origin: Vec2,
-    /// Surface-space travel since [`Self::origin`], refreshed on every
-    /// pointer move.
-    ///
-    /// Retained rather than read from the live pointer: a drag survives the
-    /// pointer leaving the window, where the live pointer is `None` and would
-    /// stop the drag being reported while the latch (read by
-    /// `pointer_actions`) is still set. The reader applies its own widget's
-    /// transform.
+    /// Surface-space travel since [`Self::origin`], refreshed on every pointer move. Retained
+    /// rather than read from the live pointer: a drag survives the pointer leaving the window,
+    /// where the live pointer is `None`. The reader applies its own widget's transform.
     travel: Vec2,
-    /// Position in the multi-press run (1 = single, 2 = double, ...), stamped
-    /// at press time so the release does not depend on later run state.
+    /// Position in the multi-press run (1 = single, 2 = double, ...), stamped at press time.
     count: u8,
     /// One-frame edge: the press landed this frame (`PointerButtonPhase::Down`).
-    /// Lowered by `Input::clear_edges`.
     fresh: bool,
-    /// Drag latch, sticky for the press; also suppresses click on release.
     drag: PressDrag,
 }
 
-/// Drag latch of a [`Press`]: `None` until travel exceeds [`DRAG_THRESHOLD`],
-/// `Started` on that frame, `Active` after (`Input::clear_edges` lowers
-/// the edge).
+/// Drag latch of a [`Press`]: `None` until travel exceeds [`DRAG_THRESHOLD`], `Started` on that
+/// frame, `Active` after.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum PressDrag {
     #[default]
@@ -282,19 +254,18 @@ enum PressDrag {
     Active,
 }
 
-/// One-frame edge: how this button's capture ended. One value, so a click and
-/// a drag-stop cannot coexist.
+/// One-frame edge: how this button's capture ended. One value, so a click and a drag-stop cannot
+/// coexist.
 #[derive(Clone, Copy, Debug)]
 struct Release {
-    /// The widget whose capture ended.
     target: WidgetId,
     kind: ReleaseKind,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ReleaseKind {
-    /// Released back on the captured widget with no drag latched. `count` is
-    /// the press run's number, stamped from [`Press::count`].
+    /// Released back on the captured widget with no drag latched; `count` is the press run's
+    /// number, from [`Press::count`].
     Click { count: u8 },
     /// A latched drag ended: the commit edge.
     DragStopped,
@@ -303,9 +274,8 @@ pub(super) enum ReleaseKind {
 }
 
 impl ReleaseKind {
-    /// The click this release completed and its place in the press run;
-    /// `None` when a drag ate it or it landed off the widget. Both collations
-    /// read it so they cannot disagree about what a click was.
+    /// The click this release completed and its place in the press run; `None` when a drag ate it
+    /// or it landed off the widget.
     pub(super) const fn click(self) -> Option<u8> {
         match self {
             Self::Click { count } => Some(count),
@@ -313,15 +283,14 @@ impl ReleaseKind {
         }
     }
 
-    /// Whether this release ended a latched drag, read by both collations.
     pub(super) const fn ended_drag(self) -> bool {
         matches!(self, Self::DragStopped)
     }
 }
 
-/// Multi-press run state: where, when and on what the last press landed. The
-/// next press chains (`count + 1`) on the same `target` within
-/// the double-click interval and [`DOUBLE_CLICK_RADIUS`]; any break restarts at 1.
+/// Multi-press run state: where, when and on what the last press landed. The next press chains
+/// (`count + 1`) on the same `target` within the double-click interval and
+/// [`DOUBLE_CLICK_RADIUS`]; any break restarts at 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct PressRun {
     at: Duration,
@@ -349,7 +318,6 @@ pub(crate) mod internals {
     }
 
     impl Capture {
-        /// A capture after `run`, no press held.
         pub(crate) fn after(run: PressRun) -> Self {
             Self {
                 run: Some(run),
@@ -357,12 +325,10 @@ pub(crate) mod internals {
             }
         }
 
-        /// The held press's place in its run.
         pub(crate) fn press_count(&self) -> Option<u8> {
             self.press.map(|press| press.count)
         }
 
-        /// The run the last press left.
         pub(crate) const fn run(&self) -> Option<PressRun> {
             self.run
         }

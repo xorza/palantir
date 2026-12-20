@@ -1,4 +1,5 @@
-//! The chip row on its own: geometry, selection cap, close button, overflow, keyboard travel, drag sensing.
+//! The chip row on its own: geometry, selection cap, close button, overflow, keyboard travel and
+//! drag sensing.
 
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -83,7 +84,9 @@ enum ChipDrag {
     Dock { caret: Option<usize> },
 }
 
-/// A row of tab chips, the shared half of [`TabbedView`](crate::TabbedView) and [`DockView`](crate::DockView) (same [`TabsTheme`], chip ids and overflow). Alone it is a plain segmented selector.
+/// A row of tab chips, the shared half of [`TabbedView`](crate::TabbedView) and
+/// [`DockView`](crate::DockView), with the same [`TabsTheme`], chip ids and overflow. Alone it is a
+/// plain segmented selector.
 ///
 /// ```
 /// # use palantir::{TabItem, TabStrip, Ui};
@@ -95,7 +98,8 @@ enum ChipDrag {
 /// # }
 /// ```
 ///
-/// **Chip ids come from [`TabItem::key`], never the slot.** Derive them outside `show` with [`Self::chip_id`] and [`Self::close_id`].
+/// **Chip ids come from [`TabItem::key`], never the slot.** Derive them outside `show` with
+/// [`Self::chip_id`] and [`Self::close_id`].
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct TabStrip<'a> {
@@ -114,7 +118,8 @@ impl<'a> TabStrip<'a> {
     #[track_caller]
     pub fn new(items: &'a [TabItem]) -> Self {
         Self {
-            // Focusable so a press lands the keyboard here; the scope takes only what `keyboard_travel` acts on, so bare Tab reaches the app's traversal.
+            // Focusable so a press lands the keyboard here; the scope takes only what
+            // `keyboard_travel` acts on, so bare Tab reaches the app's traversal.
             widget: Widget::vstack()
                 .focusable(true)
                 .input_scope(KeyFilter::CARET | KeyFilter::CYCLE),
@@ -128,7 +133,8 @@ impl<'a> TabStrip<'a> {
         }
     }
 
-    /// Which chip wears the selection cap; unset caps nothing. An index past the end is coerced to the last chip.
+    /// Which chip wears the selection cap; unset caps nothing. An index past the end is coerced to
+    /// the last chip.
     pub fn selected_idx(mut self, idx: impl Into<Option<usize>>) -> Self {
         self.selected = idx.into();
         self
@@ -176,7 +182,8 @@ impl<'a> TabStrip<'a> {
         strip.with(("tab_close", key))
     }
 
-    /// The scrolling band the chips pan inside: the clipped viewport the overflow chevron measures against.
+    /// The scrolling band the chips pan inside: the clipped viewport the overflow chevron measures
+    /// against.
     fn band_id(strip: WidgetId) -> WidgetId {
         strip.with("band")
     }
@@ -403,13 +410,9 @@ fn insertion_slot(chips: impl IntoIterator<Item = Rect>, x: f32) -> usize {
 /// report an edge keeps it.
 #[derive(Debug, Default)]
 pub(crate) struct ChipHits {
-    /// The chip a click activated.
     pub(crate) clicked: Option<usize>,
-    /// The chip whose close button was clicked.
     pub(crate) closed: Option<usize>,
-    /// The chip whose drag latched.
     pub(crate) drag_started: Option<usize>,
-    /// The chip whose drag released.
     pub(crate) drag_stopped: Option<usize>,
 }
 
@@ -441,16 +444,14 @@ struct StripPass<'a> {
     selected: Option<usize>,
     /// The selection cap's color, as the strip's focus picks it.
     cap: RgbaF32,
-    /// What the chips did.
     chips: ChipHits,
-    /// The chip a key moved the selection to.
     keyed: Option<usize>,
-    /// The chip the overflow menu picked.
     menu_picked: Option<usize>,
 }
 
 impl StripPass<'_> {
-    /// The part of the band a chip can be seen in: its rect clipped by ancestors and deflated by the band's padding.
+    /// The part of the band a chip can be seen in: its rect clipped by ancestors and deflated by
+    /// the band's padding.
     fn band_clip(&self, ui: &Ui) -> Option<Rect> {
         let band = ui.response_for(TabStrip::band_id(self.strip)).rect?;
         Some(band.deflated_by(self.theme.strip_padding))
@@ -471,9 +472,8 @@ impl StripPass<'_> {
     /// the box's corners, and the content and close button below the cap.
     ///
     /// The cap is a node of its own, the width of the box by layout, so it covers the top band
-    /// whatever the chip's width floor and fill. Refused: a cap-colored box under an inner fill
-    /// inset by the cap, which shows the cap down a side wherever the fill hugs narrower than the
-    /// chip's floor, and through a translucent fill.
+    /// whatever the width floor and fill. Refused: a cap-colored box under an inner fill inset by
+    /// the cap, which shows the cap down a side and through a translucent fill.
     fn chip(&mut self, ui: &mut Ui, slot: usize, content: &mut impl FnMut(&mut Ui, &TabChip)) {
         let t = self.theme;
         let item = self.items[slot];
@@ -499,7 +499,8 @@ impl StripPass<'_> {
         let plan = t.plan(&state, Selection::from(selected), self.ambient);
         let look = widget.wear(ui, plan);
         let chip_chrome = look.chrome;
-        // The selected chip lifts its inner top inset by the cap, so height is unchanged; a close button trades the right inset for its box (`TabsTheme::trailing_inset`).
+        // The selected chip lifts its inner top inset by the cap, so height is unchanged; a close
+        // button trades the right inset for its box (`TabsTheme::trailing_inset`).
         let [pad_l, pad_t, pad_r, pad_b] = t.chip_padding.to_array();
         let trailing = if item.closable {
             t.trailing_inset
@@ -606,7 +607,9 @@ impl StripPass<'_> {
             });
     }
 
-    /// The trailing chevron and its menu, recorded only while a chip is scrolled out of the band. The menu lists every chip: visibility comes from last frame's rects, so listing only hidden ones would add and drop rows under the open menu.
+    /// The trailing chevron and its menu, recorded only while a chip is scrolled out of the band.
+    /// The menu lists every chip: visibility comes from last frame's rects, so listing only hidden
+    /// ones would add and drop rows under the open menu.
     fn overflow_menu(&mut self, ui: &mut Ui) {
         let strip = self.strip;
         let items = self.items;
@@ -666,7 +669,9 @@ impl StripPass<'_> {
         }
     }
 
-    /// Keyboard travel on the WAI-ARIA tab pattern: arrows step, `Home`/`End` jump, `Ctrl+Tab` cycles; each activates what it lands on. Only while focus is in the strip, read in its own record so its scope grants the press.
+    /// Keyboard travel on the WAI-ARIA tab pattern: arrows step, `Home`/`End` jump, `Ctrl+Tab`
+    /// cycles; each activates what it lands on. Only while focus is in the strip, read in its own
+    /// record so its scope grants the press.
     fn keyboard_travel(&mut self, ui: &mut Ui) {
         let len = self.items.len();
         let selected = self.selected;
@@ -679,7 +684,9 @@ impl StripPass<'_> {
             None if forward => 0,
             None => len - 1,
         };
-        // Every chord is sampled, not short-circuited, so `shortcut_pressed` keeps each subscribed for the wake gate. Modifier sets match exactly: `Ctrl+Tab` never fires on `Ctrl+Shift+Tab`.
+        // Every chord is sampled, not short-circuited, so `shortcut_pressed` keeps each subscribed
+        // for the wake gate. Modifier sets match exactly: `Ctrl+Tab` never fires on
+        // `Ctrl+Shift+Tab`.
         let back = ui.shortcut_pressed(Key::ArrowLeft);
         let forward = ui.shortcut_pressed(Key::ArrowRight);
         let first = ui.shortcut_pressed(Key::Home);

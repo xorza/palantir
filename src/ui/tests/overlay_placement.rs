@@ -24,7 +24,6 @@ fn body(ui: &mut Ui) {
         .show(ui, |_| {});
 }
 
-/// Record `place` under a full-surface main panel and report where the popup layer's root landed.
 fn placed(mut place: impl FnMut(&mut Ui)) -> Rect {
     let mut h = Harness::mono(SURFACE);
     h.frame(|ui| {
@@ -41,7 +40,8 @@ fn placed(mut place: impl FnMut(&mut Ui)) -> Rect {
 ///
 /// - Anchor `(20, 30, 100, 20)`, no gap: fits below, top = `30 + 20 = 50`, cross axis starts at `20`.
 /// - Same with gap 8: `58`; the gap is the only difference, so it reaches the resolver.
-/// - Anchor `(20, 250, 100, 20)`: below would end at `370`, past the surface, so it flips above: `250 - 100 = 150`.
+/// - Anchor `(20, 250, 100, 20)`: below would end at `370`, past the surface, so it flips above:
+///   `250 - 100 = 150`.
 #[test]
 fn an_anchored_layer_takes_the_gap_and_flips_to_fit() {
     let cases: &[(Rect, f32, Vec2)] = &[
@@ -73,8 +73,8 @@ fn an_anchored_layer_takes_the_gap_and_flips_to_fit() {
     }
 }
 
-/// `at` doesn't flip: the near-bottom point that made `anchor` flip leaves a fixed layer
-/// hanging off the surface, so the two are distinct answers.
+/// `at` doesn't flip: the near-bottom point that made `anchor` flip leaves a fixed layer hanging
+/// off the surface.
 #[test]
 fn a_fixed_layer_stays_where_it_was_put() {
     let rect = placed(|ui| {
@@ -83,7 +83,9 @@ fn a_fixed_layer_stays_where_it_was_put() {
     assert_eq!(rect.min, Vec2::new(20.0, 250.0));
 }
 
-/// A side layer raised in a disabled scope is disabled with it: a popup button from a disabled panel reads disabled on frame 1 and its cascade row is disabled, so a click does nothing. One from an enabled panel stays live.
+/// A side layer raised in a disabled scope is disabled with it: a popup button from a disabled
+/// panel reads disabled on frame 1 and its cascade row is disabled, so a click does nothing. One
+/// from an enabled panel stays live.
 #[test]
 fn a_layer_raised_from_a_disabled_scope_is_disabled() {
     use crate::widgets::button::Button;

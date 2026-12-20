@@ -11,21 +11,20 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 /// The most events the queue holds. With moves and scroll deltas merged, at most one of each sits
-/// between two discrete events a person made, so the queue fills only while frames stall: 1024
-/// is about five seconds of typing at 100 keys a second, a move between each. A full queue
-/// flushes ([`InputQueue::is_full`]).
+/// between two discrete events a person made, so the queue fills only while frames stall: 1024 is
+/// about five seconds of typing at 100 keys a second, a move between each. A full queue flushes
+/// ([`InputQueue::is_full`]).
 pub(super) const MAX_HELD: usize = 1024;
 
 /// Events held back for a later frame, and what the current frame already changed.
 ///
-/// Widgets read keys, pointer edges and scroll deltas once a frame, at record, against the
-/// focus owner, the modifiers and each button's capture as they stand after every admitted
-/// event. An event that would change one of those levels under an earlier event of the frame
-/// waits, and so does everything behind it. A modifier change waits rather than each pointer
-/// event carrying its own set, because a frame's summed scroll delta has no single set.
+/// Widgets read keys, pointer edges and scroll deltas once a frame, against the focus owner, the
+/// modifiers and each button's capture as they stand after every admitted event. An event that
+/// would change one of those levels under an earlier event of the frame waits, and so does
+/// everything behind it. A modifier change waits rather than each pointer event carrying its own
+/// set, because a frame's summed scroll delta has no single set.
 #[derive(Debug, Default)]
 pub(crate) struct InputQueue {
-    /// Held events, oldest first, at most [`MAX_HELD`]; capacity retained.
     pending: VecDeque<HeldEvent>,
     /// Buttons whose capture began or ended this frame.
     buttons: [bool; PointerButton::COUNT],
@@ -36,13 +35,12 @@ pub(crate) struct InputQueue {
     /// The frame holds a pointer edge or a scroll or pinch delta, read under the modifiers held
     /// at record: a modifier change waits.
     pointer_edge: bool,
-    /// Text of every held IME event, end to end; each holds its span. The text before the oldest
-    /// held span was read and is reclaimed once it is half the buffer, so the buffer holds at
-    /// most about twice the held text, however long a stream keeps the queue from emptying.
+    /// Text of every held IME event, end to end; each holds its span. Text before the oldest held
+    /// span is reclaimed once it is half the buffer, so the buffer holds at most about twice the
+    /// held text.
     text: String,
 }
 
-/// An event held for a later frame, with its arrival time.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct HeldEvent {
     pub(super) event: InputEvent<'static>,
@@ -50,7 +48,6 @@ pub(super) struct HeldEvent {
     pub(super) at: Duration,
 }
 
-/// A key press that names no key and types nothing: a modifier alone.
 pub(super) fn is_bare_modifier(key: Key, text: KeyText) -> bool {
     key == Key::Other && text.is_empty()
 }
@@ -62,9 +59,8 @@ impl InputQueue {
 
     /// Whether the queue holds [`MAX_HELD`] events, so the next one flushes it: every held event
     /// applies at once, as Win32 refuses a post past its queue's limit
-    /// (<https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-postmessagew>) but here
-    /// with no event lost. Only the frame that flushes reads a key against a later focus or
-    /// modifier set.
+    /// (<https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-postmessagew>) but with
+    /// no event lost. Only the flushing frame reads a key against a later focus or modifier set.
     pub(super) fn is_full(&self) -> bool {
         debug_assert!(
             self.pending.len() <= MAX_HELD,
@@ -74,8 +70,8 @@ impl InputQueue {
     }
 
     /// Whether `event` may apply this frame: it changes no level an earlier event of the frame was
-    /// read against. Records nothing; the caller checks the queue is empty first, so held events
-    /// keep their order, and notes what the event changed once it applies.
+    /// read against. Records nothing; the caller checks the queue is empty first, and notes what
+    /// the event changed once it applies.
     pub(super) fn admits(&self, event: &InputEvent<'_>) -> bool {
         match *event {
             // A left press moves focus, so keys already read this frame would reach the new owner.
@@ -105,14 +101,13 @@ impl InputQueue {
         }
     }
 
-    /// `button`'s capture began or ended this frame; presses that hit nothing are not noted, so a
+    /// `button`'s capture began or ended this frame. Presses that hit nothing are not noted, so a
     /// click on inert surface asks for no frame.
     pub(super) const fn note_capture(&mut self, button: PointerButton) {
         self.buttons[button.idx()] = true;
         self.pointer_edge = true;
     }
 
-    /// A scroll or pinch delta reached a reader.
     pub(super) const fn note_delta(&mut self) {
         self.pointer_edge = true;
     }
@@ -129,7 +124,6 @@ impl InputQueue {
         }
     }
 
-    /// A reader received committed IME text.
     pub(super) const fn note_text(&mut self) {
         self.key_pressed = true;
     }
@@ -140,8 +134,7 @@ impl InputQueue {
     /// (<https://doc.qt.io/qt-6/qt.html#ApplicationAttribute-enum>): adjacent held events apply in
     /// one frame at one pointer position, so every level and the frame's summed deltas read the
     /// same. A reader of [`Ui::pointer_events`](crate::Ui::pointer_events) sees one move or scroll
-    /// where several arrived, as a browser coalesces them; only events held behind a discrete one
-    /// merge, which a stroke drawn while frames run rarely is.
+    /// where several arrived; only events held behind a discrete one merge.
     pub(super) fn defer(&mut self, event: InputEvent<'_>, now: Duration) {
         debug_assert!(!self.is_full(), "a full queue flushes before it holds more");
         if let Some(last) = self.pending.back_mut() {
@@ -172,8 +165,8 @@ impl InputQueue {
         });
     }
 
-    /// Drop the text before the oldest held span once it is half the buffer, every span rebased.
-    /// Here rather than at a pop, as the popped event's text is read right after it.
+    /// Drop the text before the oldest held span once it is half the buffer, rebasing every span.
+    /// Not at a pop, as the popped event's text is read right after it.
     fn reclaim_read_text(&mut self) {
         let read = self
             .pending
@@ -200,7 +193,6 @@ impl InputQueue {
         self.pointer_edge = false;
     }
 
-    /// The oldest held event.
     pub(super) fn front(&self) -> Option<HeldEvent> {
         self.pending.front().copied()
     }
@@ -211,7 +203,6 @@ impl InputQueue {
 }
 
 impl InputQueue {
-    /// The modifier set of the last held `ModifiersChanged`, if any.
     pub(crate) fn last_held_modifiers(&self) -> Option<Modifiers> {
         self.pending.iter().rev().find_map(|held| match held.event {
             InputEvent::ModifiersChanged(mods) => Some(mods),

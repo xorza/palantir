@@ -6,8 +6,8 @@ use crate::widgets::text_edit::tests::*;
 
 const EDITOR: &str = "response-editor";
 
-/// Drives one frame and keeps each record pass's edges: `WindowFrames::frame` re-records on relayout, so a per-frame edge
-/// shows only in pass A.
+/// Drives one frame and keeps each record pass's edges: `WindowFrames::frame` re-records on
+/// relayout, so a per-frame edge shows only in pass A.
 fn frame(h: &mut Harness, buf: &mut String) -> Passes<TextEditResponse> {
     h.frame_passes(|ui| {
         Panel::hstack()
@@ -79,7 +79,7 @@ fn reports_submitted_on_single_line_enter() {
     assert_eq!(buf, "hi", "buffer untouched by the submit");
 }
 
-/// `committed` fires once per finished edit, against hand-written sequences; each step is one frame.
+/// `committed` fires once per finished edit; each step is one frame.
 #[test]
 fn committed_fires_once_per_finished_edit() {
     #[derive(Clone, Copy, Debug)]
@@ -176,7 +176,8 @@ fn escape_reports_focus_lost_on_the_blur_frame() {
     );
 }
 
-/// A same-length overwrite must still report `changed`: the signal comes from the mutation choke points, not a length delta.
+/// A same-length overwrite must still report `changed`: the signal comes from the mutation
+/// choke points, not a length delta.
 #[test]
 fn reports_changed_on_same_length_overwrite() {
     let mut h = Harness::new(SMALL);
@@ -268,8 +269,9 @@ fn every_edit_action_chord_is_edit_class() {
     assert_eq!(checked, 6, "six of the seven actions carry a chord");
 }
 
-/// A focused field takes only the keys it acts on: arrows and Home/End move its caret, so an app root misses them;
-/// Tab, Shift+Tab, page keys and Ctrl+Tab reach the root's own scope (which must declare one and take `FOCUS`).
+/// A focused field takes only the keys it acts on: arrows and Home/End move its caret, so an app
+/// root misses them; Tab, Shift+Tab, page keys and Ctrl+Tab reach the root's own scope (which
+/// must declare one and take `FOCUS`).
 #[test]
 fn a_focused_field_yields_the_keys_it_does_not_act_on() {
     use crate::primitives::input::key_class::KeyFilter;
@@ -325,10 +327,9 @@ fn a_focused_field_yields_the_keys_it_does_not_act_on() {
 
 /// A buffered field fills its draft from the current value while idle, keeps it through an edit
 /// and the blur that ends it, hands it over when a commit changes it, and takes the current value
-/// back on Escape. Each case starts at the current value `a`; `Value` changes the current value
-/// before the frame. The first focus puts the caret at the start, so a typed key goes before the
-/// value; the caret keeps its place across sessions, as for a field over a bound `String`.
-/// The want is the frame's `committed_text`, from pass A.
+/// back on Escape. Each case starts at the current value `a`; `Value` changes it before the
+/// frame. The first focus puts the caret at the start, so a typed key goes before the value. The
+/// want is the frame's `committed_text`, from pass A.
 #[test]
 fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
     #[derive(Clone, Copy, Debug)]
@@ -340,7 +341,6 @@ fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
         Value(&'static str),
     }
     use Step::{Blur, Focus, Press, Type, Value};
-    /// A case's label, its steps, and the `committed_text` each step's frame wants.
     type Case = (
         &'static str,
         &'static [Step],

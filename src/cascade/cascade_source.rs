@@ -11,6 +11,7 @@ pub(crate) struct CascadeSource<'a> {
     pub(crate) forest: &'a Forest,
     pub(crate) layout: &'a Layout,
     pub(crate) display: Display,
-    /// `TextShaper::font_epoch`: a later font load can move ink extent without moving any rect or authoring.
+    /// `TextShaper::font_epoch`: a later font load can move ink extent without moving any rect or
+    /// authoring.
     pub(crate) font_epoch: u32,
 }

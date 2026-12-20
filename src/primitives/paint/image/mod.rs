@@ -14,13 +14,12 @@ use glam::UVec2;
 use std::io;
 use std::num::NonZeroU32;
 
-/// A CPU pixel buffer: straight (non-premultiplied) sRGB RGBA8. The backend
-/// premultiplies on upload to a `Rgba8UnormSrgb` texture, since filtering
-/// straight color across a soft edge darkens it. Window icons use the same
-/// storage.
+/// A CPU pixel buffer: straight (non-premultiplied) sRGB RGBA8. The backend premultiplies on
+/// upload to a `Rgba8UnormSrgb` texture, since filtering straight color across a soft edge darkens
+/// it. Window icons use the same storage.
 ///
-/// Registration stages the borrowed pixels without keeping a CPU copy; keep
-/// the buffer to refill it for [`ImageHandle::update`](crate::ImageHandle::update).
+/// Registration stages the borrowed pixels without keeping a CPU copy; keep the buffer to refill
+/// it for [`ImageHandle::update`](crate::ImageHandle::update).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Image {
     pub(crate) size: UVec2,
@@ -46,12 +45,8 @@ impl Image {
         Ok(Self { size, pixels })
     }
 
-    /// Transparent black at `size`, for a surface to fill before registering
-    /// and before each [`ImageHandle::update`](crate::ImageHandle::update).
-    ///
-    /// # Panics
-    ///
-    /// Panics on the size errors [`Self::from_srgba8`] returns.
+    /// Transparent black at `size`, for a surface to fill before registering and before each
+    /// [`ImageHandle::update`](crate::ImageHandle::update).
     pub fn blank(size: UVec2) -> Self {
         Self {
             size,
@@ -149,7 +144,7 @@ impl Image {
         }
     }
 
-    /// One row, `size().x` texels wide.
+    /// One row, `size().x` texels wide, for writing.
     ///
     /// # Panics
     ///
@@ -160,8 +155,7 @@ impl Image {
         &mut self.texels_mut()[start..start + width]
     }
 
-    /// Copy `row` into every other row, so a texture varying along one axis is
-    /// built as one row.
+    /// Copy `row` into every other row, so a texture varying along one axis is built as one row.
     ///
     /// # Panics
     ///
@@ -177,11 +171,11 @@ impl Image {
         }
     }
 
-    /// The image scaled down so that its longer side is `max_side` texels, each side rounded to
-    /// the nearest texel and at least one; a copy when it fits already. A tent filter widened by
-    /// the ratio weighs every source texel and adds no ringing at the hard edges a UI is made of;
-    /// it averages premultiplied linear light, as the frame blends, since an average of encoded
-    /// bytes darkens every edge between light and dark. Rows go through one at a time, decoded and
+    /// The image scaled down so that its longer side is `max_side` texels, each side rounded to the
+    /// nearest texel and at least one; a copy when it fits already. A tent filter widened by the
+    /// ratio weighs every source texel and adds no ringing at the hard edges a UI is made of; it
+    /// averages premultiplied linear light, as the frame blends, since an average of encoded bytes
+    /// darkens every edge between light and dark. Rows go through one at a time, decoded and
     /// filtered across as the tent first reads them, so the scratch is a few rows, not the image.
     #[must_use]
     pub fn fitted(&self, max_side: NonZeroU32) -> Self {
@@ -191,7 +185,7 @@ impl Image {
         }
         let (from_w, from_h) = (self.size.x as usize, self.size.y as usize);
         let (to_w, to_h) = (size.x as usize, size.y as usize);
-        // Every output column's taps, flat: column `x` reads `x_taps[x_starts[x]..x_starts[x + 1]]`.
+        // Every output column's taps, flat: column `x` reads `x_taps[x_starts[x]..x_starts[x+1]]`.
         let mut taps = Vec::new();
         let mut x_taps = Vec::new();
         let mut x_starts = Vec::with_capacity(to_w + 1);
@@ -275,7 +269,6 @@ fn tent_taps(at: usize, from: usize, to: usize, taps: &mut Vec<(usize, f32)>) {
     }
 }
 
-/// The sum of `texel(i)` over `taps`, each by its weight.
 fn weighed(taps: &[(usize, f32)], texel: impl Fn(usize) -> [f32; 4]) -> [f32; 4] {
     taps.iter().fold([0.0; 4], |mut sum, &(i, weight)| {
         for (out, channel) in sum.iter_mut().zip(texel(i)) {

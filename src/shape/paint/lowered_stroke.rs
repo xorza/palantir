@@ -8,11 +8,10 @@ use crate::primitives::paint::stroke::Stroke;
 use crate::shape::paint::curve_ramp::CurveRamp;
 use std::hash::{Hash, Hasher as _};
 
-/// A lowered [`Stroke`]: a straight-alpha color and a logical-px width, centered on the path, its
-/// cap and join, the ramp its color multiplies, interned, and its dash pattern. A polyline's ramp
-/// is [`CurveRamp::None`], as a polyline draws none, nor a dash, and a curve's join turns no
-/// joint. A pattern that breaks nothing is lowered to `None`, so two strokes that draw one line
-/// hash alike.
+/// A lowered [`Stroke`]: a straight-alpha color, a logical-px width centered on the path, cap and
+/// join, the interned ramp its color multiplies, and its dash pattern. A polyline's ramp is
+/// [`CurveRamp::None`], as it draws no ramp and no dash. A pattern that breaks nothing lowers to
+/// `None`, so two strokes that draw one line hash alike.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct LoweredStroke {
     pub(crate) width: f32,
@@ -38,8 +37,6 @@ impl LoweredStroke {
         }
     }
 
-    /// Feed the stroke into a record's hash: its width and color, its cap and join, its ramp by
-    /// content hash, and its dash.
     pub(crate) fn hash_into(self, h: &mut Hasher) {
         h.write_u64(self.color.as_u64());
         h.write_u32(self.width.to_bits());

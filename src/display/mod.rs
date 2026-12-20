@@ -21,13 +21,12 @@ use crate::primitives::math::num::Vec2Ext;
 use glam::{UVec2, Vec2};
 use std::num::NonZeroU32;
 
-/// Display state for the current output, read by the renderer at submit, by
-/// hosts computing the logical surface rect, and by the repaint scheduler.
+/// Display state for the current output, read by the renderer at submit, by hosts computing the
+/// logical surface rect, and by the repaint scheduler.
 ///
-/// A host's window driver mints it each frame from the frame's target, scale and refresh rate,
-/// and the host-wide user scale and pixel snapping. Changes to rasterized output are detected by
-/// `raster_eq`; the refresh rate is pacing-only and never forces a repaint. Handed out read-only,
-/// so its state is read through getters.
+/// A host's window driver mints it each frame from the frame's target, scale and refresh rate, and
+/// the host-wide user scale and pixel snapping. Changes to rasterized output are detected by
+/// `raster_eq`; the refresh rate is pacing-only and never forces a repaint. Handed out read-only.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Display {
     pub(crate) physical: UVec2,
@@ -70,18 +69,17 @@ impl Display {
         self.user_scale
     }
 
-    /// Whether the composer snaps painted geometry edges (quads, shadows, images, text bounds,
-    /// clip scissors) to integer physical pixels, each in its own frame before its transform, and
-    /// a scroll lands its pan on them. Mesh, curve and polyline vertices and corner radii never
-    /// snap. Damage scissors always snap, as `set_scissor_rect` takes `u32`.
+    /// Whether the composer snaps painted geometry edges (quads, shadows, images, text bounds, clip
+    /// scissors) to integer physical pixels, each in its own frame before its transform, and a
+    /// scroll lands its pan on them. Mesh, curve and polyline vertices and corner radii never snap.
+    /// Damage scissors always snap, as `set_scissor_rect` takes `u32`.
     #[inline]
     pub const fn pixel_snap(&self) -> bool {
         self.pixel_snap
     }
 
-    /// Monitor refresh rate in millihertz, or `None` when unknown (headless, unmapped window,
-    /// VRR). Read only by wake pacing (repaint coalescing, reduced frame rate); it never forces a
-    /// relayout.
+    /// Monitor refresh rate in millihertz, or `None` when unknown (headless, unmapped window, VRR).
+    /// Read only by wake pacing; it never forces a relayout.
     #[inline]
     pub const fn refresh_millihertz(&self) -> Option<NonZeroU32> {
         self.refresh_millihertz
@@ -98,8 +96,7 @@ impl Display {
 
     /// `translation`, in logical px, landed where an edge lands: on whole physical px where
     /// [`Self::pixel_snap`] holds, else as it is. For a pan or a scroll offset kept exact and drawn
-    /// landed, as Blink keeps a scroll offset on whole pixels: the composer places content by its
-    /// transform exactly, so unzoomed content then stays on its pixels at any offset.
+    /// landed, as Blink keeps a scroll offset on whole pixels.
     pub fn land_translation(&self, translation: Vec2) -> Vec2 {
         match self.edge_rounding() {
             EdgeRounding::WholePixels => {
@@ -110,24 +107,22 @@ impl Display {
         }
     }
 
-    /// Logical to physical for everything the application draws: the system
-    /// factor times the user's. The one number the render path multiplies by.
+    /// Logical to physical for everything the application draws: the system factor times the
+    /// user's.
     #[inline]
     pub const fn scale_factor(&self) -> f32 {
         self.user_scale.applied_to(self.system_scale)
     }
 
-    /// Logical surface size the UI is laid out in: physical /
-    /// [`Self::scale_factor`].
+    /// Logical surface size the UI is laid out in: physical / [`Self::scale_factor`].
     pub fn logical_size(&self) -> Size {
         self.divided_by(self.scale_factor())
     }
 
-    /// Surface size in the window manager's logical pixels: physical /
-    /// [`Self::system_scale`]. What winit's `LogicalSize` and
-    /// [`WindowConfig::with_inner_size`](crate::WindowConfig::with_inner_size)
-    /// read; round-tripping through [`Self::logical_size`] would shrink the
-    /// window by the user scale each launch.
+    /// Surface size in the window manager's logical pixels: physical / [`Self::system_scale`]. What
+    /// winit's `LogicalSize` and
+    /// [`WindowConfig::with_inner_size`](crate::WindowConfig::with_inner_size) read; round-tripping
+    /// through [`Self::logical_size`] would shrink the window by the user scale each launch.
     pub fn system_logical_size(&self) -> Size {
         self.divided_by(self.system_scale.get())
     }
@@ -147,12 +142,10 @@ impl Display {
         }
     }
 
-    /// True when `other` rasterizes identically: same physical size, scales
-    /// and pixel snapping. `logical_rect` equality is not enough, since a
-    /// DPI-monitor move leaves it bit-identical while the swapchain resizes.
-    /// `refresh_millihertz` is excluded. The scales are compared as
-    /// themselves, as the product cannot tell a 2× monitor from a 1× one at
-    /// 200%.
+    /// True when `other` rasterizes identically: same physical size, scales and pixel snapping.
+    /// `logical_rect` equality is not enough, since a DPI-monitor move leaves it bit-identical
+    /// while the swapchain resizes. `refresh_millihertz` is excluded. The scales are compared as
+    /// themselves, as the product cannot tell a 2× monitor from a 1× one at 200%.
     pub(crate) fn raster_eq(&self, other: &Self) -> bool {
         self.physical == other.physical
             && self.system_scale == other.system_scale

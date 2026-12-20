@@ -5,7 +5,6 @@ fn multiline_enter_inserts_newline() {
     let mut h = Harness::new(UVec2::new(300, 160));
     let mut buf = String::from("abc");
     let ed_id = WidgetId::from_hash("ml-ed");
-    // Focus + caret after "abc".
     h.ui_mut().set_focus(ed_id);
     h.ui_mut().with_state::<TextEditState, _>(ed_id, |_, st| {
         st.edit.caret = 3;
@@ -17,7 +16,6 @@ fn multiline_enter_inserts_newline() {
     let st = h.state::<TextEditState>(ed_id).unwrap().clone();
     assert_eq!(st.edit.caret, 4);
 
-    // A subsequent printable char goes on the new visual line.
     h.key(Key::Char('d'));
     h.frame(Field::MULTILINE.scene(&mut buf));
     assert_eq!(buf, "abc\nd");
@@ -50,7 +48,7 @@ fn single_line_widget_normalizes_host_newlines() {
     assert!(changed, "normalizing host content is an observable edit");
 }
 
-/// Paste in multi-line mode preserves clipboard newlines (sanitizing is single-line only).
+/// Paste in multi-line mode preserves clipboard newlines.
 #[test]
 fn multiline_paste_keeps_newlines() {
     let mut h = Harness::new(UVec2::new(300, 200));
@@ -67,14 +65,13 @@ fn multiline_paste_keeps_newlines() {
     assert_eq!(st.edit.caret, buf.len());
 }
 
-/// Shift+Down across hard breaks: anchor at start, caret to the next line at the same x; the selection straddles the newline.
+/// Shift+Down across hard breaks: anchor at start, caret to the next line at the same x.
 #[test]
 fn multiline_selection_crosses_newline() {
     let mut h = Harness::new(UVec2::new(300, 200));
     let mut buf = String::from("first\nsecond");
     let ed_id = WidgetId::from_hash("ml-ed");
     h.ui_mut().set_focus(ed_id);
-    // Caret on line 1, column 3.
     h.ui_mut().with_state::<TextEditState, _>(ed_id, |_, st| {
         st.edit.caret = 3;
     });
@@ -87,7 +84,7 @@ fn multiline_selection_crosses_newline() {
         st.edit.selection.is_some(),
         "shift+down across newline establishes a selection",
     );
-    // Anchor stays at 3, caret past the newline (byte 6) on the second line.
+    // Anchor stays at 3; caret lands past the newline (byte 6).
     assert_eq!(st.edit.selection, Some(3));
     assert_eq!(
         st.edit.caret, 8,
@@ -134,7 +131,6 @@ fn soft_wrapped_motions_move_by_visual_row() {
     let word = "a".repeat(15);
     let text = format!("{word} {word} {word}");
     let ed_id = WidgetId::from_hash("ml-ed");
-    // (key, caret before, caret after)
     let cases = [
         (Key::Home, 20, 16),
         (Key::End, 20, 31),

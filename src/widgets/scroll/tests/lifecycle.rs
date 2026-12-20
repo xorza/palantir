@@ -92,7 +92,9 @@ fn state_is_swept_when_scroll_disappears() {
     assert!(state.drag_anchor_is_none());
 }
 
-/// A thumb drag composes cumulative delta against the offset the press captured; `ScrollbarsDef::thumb` goes `None` if content fits or the track collapses mid-press, and the anchor must not outlive it.
+/// A thumb drag composes cumulative delta against the offset the press captured;
+/// `ScrollbarsDef::thumb` goes `None` if content fits or the track collapses mid-press, and the
+/// anchor must not outlive it.
 #[test]
 fn thumb_drag_anchor_dies_with_its_geometry() {
     let geometry = Some(ThumbTravel {
@@ -148,7 +150,8 @@ fn thumb_drag_anchor_dies_with_its_geometry() {
     assert_eq!(state.offset().y, 26.0);
 }
 
-/// `PlaneLayout::scroll_content`: V/H scrolls sum along the panned axis and max across, XY maxes per axis; an empty scroll records zero.
+/// `PlaneLayout::scroll_content`: V/H scrolls sum along the panned axis and max across, XY maxes
+/// per axis; an empty scroll records zero.
 #[test]
 fn scroll_records_content_extent() {
     #[derive(Debug)]
@@ -280,7 +283,8 @@ fn scroll_content_is_restored_on_measure_cache_hit() {
     };
 
     let mut h = Harness::mono(surface);
-    // Two frames: the first has no box to read overflow from so the viewport claims its wheel axis; the second drops it, which misses the measure cache.
+    // Two frames: the first has no box to read overflow from so the viewport claims its wheel
+    // axis; the second drops it, which misses the measure cache.
     h.frame(build);
     h.frame(build);
     let scroll_id = WidgetId::from_hash("scroll");
@@ -330,7 +334,9 @@ fn cascade_skip_busts_on_scroll_offset_change() {
     );
 }
 
-/// A thumb drag starting inside a `content_margin` leading band must move the thumb on the first tracked pixel: the bar domain is `[0, max_off]` but the offset runs negative there, so anchor in the bar domain.
+/// A thumb drag starting inside a `content_margin` leading band must move the thumb on the first
+/// tracked pixel: the bar domain is `[0, max_off]` but the offset runs negative there, so anchor
+/// in the bar domain.
 #[test]
 fn thumb_drag_anchors_in_the_bar_domain_not_the_offset_domain() {
     let geometry = Some(ThumbTravel {

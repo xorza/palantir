@@ -5,16 +5,14 @@ use crate::renderer::render_buffer::fill_form::FillForm;
 use crate::renderer::render_buffer::quad_draw_row::QuadKey;
 
 /// The pipeline a quad instance draws through, and so what it binds: a fill's form, or a
-/// shadow's entry, which also reads the cutout tables on the mask pages, whose open slots its
-/// pipeline is built for.
+/// shadow's entry, which also reads the cutout tables on the mask pages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum QuadDraw {
     Fill(FillForm),
     Shadow(ShadowEntry),
 }
 
-/// The shadow pipeline's entry a shadow draws through, in [`Self::ALL`] order, which its
-/// discriminant follows.
+/// The shadow pipeline's entry a shadow draws through; its discriminant follows [`Self::ALL`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ShadowEntry {
     General,
@@ -23,13 +21,12 @@ pub(crate) enum ShadowEntry {
 }
 
 impl ShadowEntry {
-    /// Every entry, in discriminant order.
     pub(crate) const ALL: [Self; 3] = [Self::General, Self::Tables, Self::TablesWide];
     pub(crate) const COUNT: usize = Self::ALL.len();
 }
 
 impl QuadDraw {
-    /// Every draw, in [`Self::idx`] order: the fills, then the shadows.
+    /// Every draw in [`Self::idx`] order: fills, then shadows.
     pub(crate) const ALL: [Self; FillForm::ALL.len() + ShadowEntry::COUNT] = {
         let mut all =
             [Self::Shadow(ShadowEntry::General); FillForm::ALL.len() + ShadowEntry::COUNT];
@@ -46,7 +43,6 @@ impl QuadDraw {
         all
     };
 
-    /// This draw's place in [`Self::ALL`], its bit in a [`QuadDraws`].
     pub(crate) const fn idx(self) -> u32 {
         match self {
             Self::Fill(form) => form.idx(),
@@ -58,7 +54,6 @@ impl QuadDraw {
         1 << self.idx()
     }
 
-    /// The timing bucket a run of this draw lands in.
     pub(crate) const fn batch_kind(self) -> BatchKind {
         match self {
             Self::Fill(_) => BatchKind::Quads,
@@ -67,7 +62,7 @@ impl QuadDraw {
     }
 }
 
-/// A set of [`QuadDraw`]s: the ones a frame's quads take, which its pipelines are built for.
+/// A set of [`QuadDraw`]s, the ones a frame's quads take.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct QuadDraws(u16);
 
@@ -77,7 +72,6 @@ impl QuadDraws {
         Self(self.0 | draw.bit())
     }
 
-    /// The draws in the set, in [`QuadDraw::ALL`] order.
     pub(crate) const fn iter(self) -> QuadDrawsIter {
         QuadDrawsIter { left: self.0 }
     }
@@ -104,7 +98,6 @@ impl IntoIterator for &QuadDraws {
     }
 }
 
-/// The draws of a [`QuadDraws`], lowest bit first.
 #[derive(Clone, Debug)]
 pub(crate) struct QuadDrawsIter {
     left: u16,
@@ -130,10 +123,9 @@ impl Iterator for QuadDrawsIter {
 
 impl ExactSizeIterator for QuadDrawsIter {}
 
-/// How a box, a circle or a triangle, or a shadow, draws: as its template, the regions where a
-/// fill's distance has a closed form (`vs_template`) or a shadow's rim around the hole where it
-/// paints nothing (`vs_shadow`), or as one quad over its bounds that measures each pixel in full,
-/// the reference the template is compared with, which only internals pick.
+/// How a box, a circle, a triangle or a shadow draws: as its template (`vs_template`,
+/// `vs_shadow`) or as one quad over its bounds that measures each pixel in full, the reference
+/// the template is compared with, which only internals pick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ShapeCells {
     Template,
@@ -142,8 +134,6 @@ pub(crate) enum ShapeCells {
 }
 
 impl ShapeCells {
-    /// The primitives a draw of these cells assembles: the template's indexed triangles, or the
-    /// quad's strip of four.
     pub(crate) const fn topology(self) -> wgpu::PrimitiveTopology {
         match self {
             Self::Template => wgpu::PrimitiveTopology::TriangleList,
@@ -153,9 +143,8 @@ impl ShapeCells {
     }
 }
 
-/// Write the draw of each quad of `keys` into `draws`: a shadow through its `entries` row, every
-/// one through the general entry where the shadows draw [`ShapeCells::OneQuad`], a fill through
-/// its form. Returns the draws taken.
+/// Writes the draw of each quad of `keys` into `draws`: a shadow through its `entries` row (the
+/// general entry for [`ShapeCells::OneQuad`]), a fill through its form. Returns the draws taken.
 pub(crate) fn fill(
     draws: &mut Vec<QuadDraw>,
     keys: &[QuadKey],

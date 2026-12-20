@@ -8,7 +8,8 @@ use crate::theme::metrics::{FloatMaterial, MaterialRefusal, Metrics};
 use crate::theme::palette::Palette;
 use crate::theme::text_style::TextStyle;
 
-/// Visuals for [`crate::widgets::modal::Modal`]. Builder overrides (`.chrome(...)` / `.scrim(...)`) win; these defaults fill in.
+/// Visuals for [`crate::widgets::modal::Modal`]. Builder overrides (`.chrome(...)` /
+/// `.scrim(...)`) win.
 #[derive(
     Clone,
     Debug,
@@ -23,22 +24,19 @@ pub struct ModalTheme {
     /// Dialog panel chrome.
     pub panel: Chrome,
     /// The material the panel wears under its fill, drawn as a shape under it
-    /// ([`MaterialPaint`](crate::MaterialPaint)); `None` keeps the panel opaque, which a file that
-    /// leaves it out reads.
+    /// ([`MaterialPaint`](crate::MaterialPaint)); `None` keeps the panel opaque.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel_material: Option<Material>,
     /// The box the modal lays over the window behind its panel: a fill that dims it, as Fluent's
-    /// ContentDialog smoke layer, Material 3's scrim, Apple's alerts and libadwaita's `AdwDialog`
-    /// do.
+    /// ContentDialog smoke layer, Material 3's scrim and libadwaita's `AdwDialog` do.
     pub scrim: Chrome,
     /// The material the scrim wears under its fill, which blurs the window too, as CSS's
-    /// `::backdrop` takes a `backdrop-filter`; `None`, which a file that leaves it out reads, only
-    /// dims. A material costs a capture and a blur of the whole window on each frame where
-    /// something under the scrim changes: 394 µs and 732 µs of device time at 3840 × 2160 on a
-    /// mobile AMD iGPU (`integration/backdrop_frame/gpu/modal`,
-    /// `.notes/research/2026-10-28-backdrops.md`), and nothing on a frame where nothing does. A scrim's material names the scrim's own dim as its
-    /// fallback, so it keeps dimming while transparency is reduced, as iOS keeps it, where the
-    /// theme's surface would hide the window.
+    /// `::backdrop` takes a `backdrop-filter`; `None` only dims. A material costs a capture and a
+    /// blur of the whole window on each frame where something under the scrim changes: 394 µs and
+    /// 732 µs of device time at 3840 × 2160 on a mobile AMD iGPU
+    /// (`integration/backdrop_frame/gpu/modal`, `.notes/research/2026-10-28-backdrops.md`). A
+    /// scrim's material names the scrim's own dim as its fallback, so it keeps dimming while
+    /// transparency is reduced, as iOS keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scrim_material: Option<Material>,
     /// Padding inside the panel, applied when the builder leaves it unset.
@@ -51,10 +49,10 @@ pub struct ModalTheme {
 
 impl ModalTheme {
     /// [`Palette::popup_panel`] over a half-opaque black scrim that only dims, as every native
-    /// toolkit's does, in [`Metrics::float_material`]
-    /// held for the ambient ink, as the modal's content is the app's. The panel sits a rung under
-    /// the controls it holds, as every surface does, so a button shows by its fill. Refused:
-    /// `element_mid`, a button's own fill, which left a button its hairline alone.
+    /// toolkit's does, in [`Metrics::float_material`] held for the ambient ink, as the modal's
+    /// content is the app's. The panel sits a rung under the controls it holds, so a button shows
+    /// by its fill. Refused: `element_mid`, a button's own fill, which left a button its hairline
+    /// alone.
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let mut theme = Self {
             panel: p.popup_panel(m),

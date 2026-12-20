@@ -68,7 +68,7 @@ fn focused_at(text: &str, back: usize) -> (Harness, String) {
     (h, buf)
 }
 
-/// A composition shows spliced in and underlined without touching the buffer; commit types it.
+/// A composition shows spliced in and underlined; the buffer changes only on commit.
 #[test]
 fn a_composition_shows_in_place_and_types_on_commit() {
     let caret_width = Theme::stock(ColorScheme::Dark).text_edit.caret_width;
@@ -87,7 +87,7 @@ fn a_composition_shows_in_place_and_types_on_commit() {
     assert_eq!(painted(&h, caret_width), ("ab仮名cd".to_owned(), 0));
 }
 
-/// A composition starting over a selection deletes it once, as it starts; later preedits delete nothing.
+/// A composition starting over a selection deletes it once; later preedits delete nothing.
 #[test]
 fn a_composition_starting_over_a_selection_deletes_it() {
     let (mut h, mut buf) = focused_at("hello", 0);
@@ -102,7 +102,8 @@ fn a_composition_starting_over_a_selection_deletes_it() {
     }
 }
 
-/// While focused the field asks for IME text with its caret in screen space, and stops when focus leaves.
+/// While focused the field asks for IME text with its caret in screen space; it stops when focus
+/// leaves.
 #[test]
 fn a_focused_field_asks_for_ime_at_its_caret() {
     let caret_width = Theme::stock(ColorScheme::Dark).text_edit.caret_width;
@@ -116,9 +117,8 @@ fn a_focused_field_asks_for_ime_at_its_caret() {
     );
     assert_eq!(area.size.w, caret_width);
 
-    // A narrow field typed past its right edge pans to its caret. A caller that shortens the
-    // buffer then moves the caret with no input, so one record pass both follows it back and asks
-    // for the area: at where the caret paints after the follow, inside the field.
+    // A caller that shortens the buffer moves the caret with no input, so one record pass both
+    // follows it back and asks for the area where the caret paints after the follow.
     let narrow = |ui: &mut Ui, buf: &mut String| {
         TextEdit::new(buf)
             .id(field())

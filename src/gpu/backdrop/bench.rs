@@ -2,16 +2,15 @@
 //! clear, so each paints whole and captures once.
 //!
 //! - `atomic/backdrop_capture/gpu/<size>`: the capture of a backdrop over the left half of the
-//!   scene, scrolled a pixel a frame: the copy of its footprint out of the target. A backdrop over
-//!   the whole surface would paint through the backbuffer and copy nothing.
-//! - `atomic/backdrop_composite/gpu/<look>/<side>`: the main pass of a `side`² surface holding one
-//!   rect and a backdrop over all of it, less the backdrop's capture and blur between its two
-//!   passes: the backdrop's composite, with the clear, the rect and the pass break beside it.
+//!   scene, scrolled a pixel a frame: the copy of its footprint out of the target. A backdrop
+//!   over the whole surface would paint through the backbuffer and copy nothing.
+//! - `atomic/backdrop_composite/gpu/<look>/<side>`: the main pass of a `side`² surface holding
+//!   one rect and a backdrop over all of it, less the backdrop's capture and blur between its
+//!   two passes: the composite, with the clear, the rect and the pass break beside it.
 //! - `integration/backdrop_frame/<backend>/<look>/<arm>`: whole frames under three backdrops; see
 //!   [`integration`].
 //! - `integration/backdrop_frame/gpu/<scene>/<arm>`: whole frames of the backdrops' other
-//!   arrangements: a modal, cards, a first backdrop, a stacked pair, near and apart pairs, and more
-//!   stale backdrops than a partial frame holds; see [`scenes`].
+//!   arrangements; see [`scenes`].
 
 use crate::bench::backends::{Backend, Backends};
 use crate::bench::case_group::CaseGroup;
@@ -42,11 +41,9 @@ use glam::{UVec2, Vec2};
 use std::time::Instant;
 
 const SIZES: [UVec2; 2] = [UVec2::new(1920, 1080), UVec2::new(3840, 2160)];
-/// The backdrop's σ in physical px: two levels down, so the blur after the capture stays small.
 const SIGMA: f32 = 10.0;
 
-/// What a frame records: the scene, shifted by `scroll`, under a backdrop over the left half
-/// of the surface.
+/// What a frame records: the scene, shifted by `scroll`, under a backdrop over the left half.
 #[derive(Debug, Default)]
 struct State<S> {
     frame: SceneFrame<S>,
@@ -88,7 +85,6 @@ pub(crate) fn atomic<S: Scene>(c: &mut Criterion, backends: &Backends) {
     composite(c, backends, backend);
 }
 
-/// A host on the pass-timed device whose every frame paints whole.
 #[derive(Debug)]
 struct WholeFrames {
     host: OffscreenHost,
@@ -106,7 +102,6 @@ impl WholeFrames {
         }
     }
 
-    /// One frame of `record` on `target`, under a clear unlike the last one's, waited for.
     fn frame(&mut self, gpu: &BenchGpu, target: &OwnedTarget, record: impl FnMut(&mut Ui)) {
         self.odd = !self.odd;
         self.host.ui_mut().theme_mut().window_bg = if self.odd {
@@ -153,15 +148,12 @@ fn capture<S: Scene>(c: &mut Criterion, backends: &Backends, backend: Backend) {
 enum Look {
     Blur,
     Frosted,
-    /// Glass that spreads the spectrum at its rim.
     Glass,
-    /// Glass of one index for every color.
     GlassPlain,
 }
 
 impl Look {
     const ALL: [Self; 4] = [Self::Blur, Self::Frosted, Self::Glass, Self::GlassPlain];
-    /// The looks the frame bench runs: one each.
     const FRAME: [Self; 3] = [Self::Blur, Self::Frosted, Self::Glass];
 
     const fn label(self) -> &'static str {
@@ -173,7 +165,6 @@ impl Look {
         }
     }
 
-    /// The look's material at σ `sigma` logical px.
     fn material(self, sigma: f32) -> Material {
         let lens = |dispersion| Lens {
             bezel: 24.0,
@@ -190,7 +181,6 @@ impl Look {
         }
     }
 
-    /// The look's paint: its fill over its material, blurred by `sigma` logical px.
     fn paint(self, sigma: f32) -> MaterialPaint {
         let fill = match self {
             Self::Frosted => RgbaF32::new(1.0, 1.0, 1.0, 0.2),
@@ -225,8 +215,8 @@ fn composite(c: &mut Criterion, backends: &Backends, backend: Backend) {
                     });
                     let host = &frames.host;
                     assert_eq!(host.last_render_buffer().backdrops.len(), 1, "one backdrop");
-                    // The main pass spans the backdrop's capture and blur, which `backdrop_capture`
-                    // and `backdrop_blur` time.
+                    // The main pass spans the backdrop's capture and blur, timed by
+                    // `backdrop_capture` and `backdrop_blur`.
                     let stats = host.ui().gpu_pass_stats();
                     let backdrop = stats.backdrops;
                     let between = backdrop.captures? + backdrop.blurs?;
@@ -240,22 +230,16 @@ fn composite(c: &mut Criterion, backends: &Backends, backend: Backend) {
     group.finish();
 }
 
-/// What changes between two frames of one arm of `integration/backdrop_frame`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Arm {
-    /// Nothing: every frame skips.
     Cached,
-    /// A square above the toolbar's backdrop, inside it, flips color: no backdrop goes stale.
     Hover,
     /// A square under the toolbar's backdrop flips color: that backdrop captures again, and the
     /// sidebar's, whose footprint the toolbar's rect reaches.
     Under,
-    /// The popup's backdrop steps a pixel and back inside the region it captured.
     Sliding,
-    /// The popup's backdrop moves 4 logical px a frame, out of the region it captured, as an
-    /// animated popup does.
+    /// The popup's backdrop moves 4 logical px a frame, out of the region it captured.
     Moving,
-    /// The page scrolls under every backdrop: each captures again.
     Scrolling,
 }
 
@@ -280,7 +264,7 @@ impl Arm {
         }
     }
 
-    /// The paint a settled frame of `look` plans, and on the device the blurs it runs. A slide
+    /// The paint a settled frame of `look` plans, and the blurs it runs on the device. A slide
     /// keeps its capture only on a lattice coarser than a pixel, which glass's light blur is not.
     fn expected(self, look: Look) -> (FramePaint, usize) {
         let sigma = look.material(FRAME_SIGMA).backdrop_blur * FRAME_DPR.get();
@@ -296,17 +280,15 @@ impl Arm {
     }
 }
 
-/// The surface of `integration/backdrop_frame`, a 1280 × 720 window at 2×.
 const FRAME_SURFACE: UVec2 = UVec2::new(2560, 1440);
 const FRAME_DPR: SystemScale = SystemScale::new(2.0).unwrap();
-/// The frame bench's σ in logical px, where a look blurs at its own.
 const FRAME_SIGMA: f32 = 16.0;
 const TOOLBAR: Rect = Rect::new(0.0, 0.0, 1280.0, 48.0);
 const SIDEBAR: Rect = Rect::new(0.0, 48.0, 240.0, 672.0);
 const POPUP: Rect = Rect::new(500.0, 200.0, 320.0, 220.0);
 
-/// The scene with a toolbar, a sidebar and a popup as backdrops over it, in `look`, at frame
-/// `n` of `arm`.
+/// The scene with a toolbar, a sidebar and a popup as backdrops over it, in `look`, at frame `n`
+/// of `arm`.
 #[derive(Debug, Default)]
 struct MaterialFrame<S> {
     frame: SceneFrame<S>,
@@ -362,10 +344,10 @@ impl<S: Scene> MaterialFrame<S> {
     }
 }
 
-/// `integration/backdrop_frame/<backend>/<look>/<arm>`: one whole frame of the scene under
-/// three backdrops, wall time. `cpu` records through compose with no device; `gpu` runs the host's
-/// frame on the desktop's present strategy and waits for it. Each case checks its arm's paint, and
-/// on the device the blurs its frames run.
+/// `integration/backdrop_frame/<backend>/<look>/<arm>`: one whole frame of the scene under three
+/// backdrops, wall time. `cpu` records through compose with no device; `gpu` runs the host's
+/// frame on the desktop's present strategy and waits for it. Each case checks its arm's paint,
+/// and on the device the blurs its frames run.
 pub(crate) fn integration<S: Scene>(c: &mut Criterion, backends: &Backends) {
     let mut group = Kind::Integration.group(c, "backdrop_frame", Scale::Frame);
     for backend in backends.all() {
@@ -402,7 +384,6 @@ pub(crate) fn integration<S: Scene>(c: &mut Criterion, backends: &Backends) {
     group.finish();
 }
 
-/// A host on the desktop's present strategy and the target its frames draw into, at [`FRAME_DPR`].
 #[derive(Debug)]
 struct BackdropHost {
     host: OffscreenHost,
@@ -420,7 +401,6 @@ impl BackdropHost {
         }
     }
 
-    /// One frame of `record`, waited for: what it paints and the blurs it runs.
     fn frame(&mut self, gpu: &BenchGpu, mut record: impl FnMut(&mut Ui)) -> (FramePaint, usize) {
         let paint = self
             .host
@@ -432,7 +412,6 @@ impl BackdropHost {
     }
 }
 
-/// The device half of `integration/backdrop_frame`.
 fn backdrop_frames<S: Scene>(bencher: &mut Bencher<'_>, backends: &Backends, look: Look, arm: Arm) {
     let gpu = backends.device(Timing::PassOnly);
     let mut host = BackdropHost::new(gpu, "palantir.bench.backdrop_frame", FRAME_SURFACE);
@@ -453,22 +432,18 @@ fn backdrop_frames<S: Scene>(bencher: &mut Bencher<'_>, backends: &Backends, loo
     bencher.iter(&mut frame);
 }
 
-/// The 4K surface of the modal arms, a 1920 × 1080 window at 2×.
 const MODAL_SURFACE: UVec2 = UVec2::new(3840, 2160);
 
-/// One case of `integration/backdrop_frame/gpu` past the three backdrops: what its frames record,
-/// and what a settled frame paints and blurs.
+/// One case of `integration/backdrop_frame/gpu` past the three backdrops.
 #[derive(Debug)]
 struct SceneCase<S> {
     name: &'static str,
     surface: UVec2,
     want: (FramePaint, usize),
-    /// Frame `n` over the scene.
     record: fn(&mut SceneFrame<S>, u32, &mut Ui),
 }
 
 impl<S: Scene> SceneCase<S> {
-    /// Every scene case, in the order the bench runs them.
     const ALL: [Self; 9] = [
         Self {
             name: "modal/cached",
@@ -593,12 +568,10 @@ impl<S: Scene> SceneCase<S> {
     ];
 }
 
-/// Scroll the page of `fixture` to frame `n`'s place.
 const fn scroll<S>(frame: &mut SceneFrame<S>, n: u32) {
     frame.scroll = Vec2::new(0.0, (n % 64) as f32);
 }
 
-/// The scene, and `backdrops` on a canvas over it.
 fn over<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui, backdrops: impl FnOnce(&mut Ui)) {
     Panel::zstack()
         .id_salt("backdrop-scene")
@@ -612,7 +585,6 @@ fn over<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui, backdrops: impl FnOn
         });
 }
 
-/// A frosted backdrop over the whole window, as a modal dialog's page sits.
 fn modal<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui) {
     over(fixture, ui, |ui| {
         ui.add_shape(Shape::rect(), Look::Frosted.paint(SIGMA));
@@ -633,8 +605,8 @@ fn pair<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui, gap: f32) {
     });
 }
 
-/// A window background, which folds into the clear, then a frosted sidebar over it with nothing
-/// painted before it, then the page beside the sidebar.
+/// A window background, which folds into the clear, then a frosted sidebar with nothing painted
+/// before it, then the page beside it.
 fn first<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui) {
     Panel::zstack()
         .id_salt("backdrop-first")
@@ -666,9 +638,8 @@ fn first<S: Scene>(fixture: &mut SceneFrame<S>, ui: &mut Ui) {
 ///
 /// - `modal`: the scene at 4K under a frosted backdrop over the window; `cached` keeps every
 ///   frame still, `scrolling` scrolls the page under the backdrop, which captures every frame.
-/// - `cards`: eight frosted cards in a 4 × 2 grid, 60 logical px apart, as a dashboard of glass
-///   tiles sits: inside the 77.5 logical px a σ of 16 reaches, so each card's footprint takes in
-///   its neighbors'.
+/// - `cards`: eight frosted cards in a 4 × 2 grid, 60 logical px apart: inside the 77.5 logical
+///   px a σ of 16 reaches, so each card's footprint takes in its neighbors'.
 /// - `cards_apart`: six frosted cards in a 3 × 2 grid, 100 logical px apart, past that reach.
 /// - `first`: a frosted sidebar with nothing painted before it, which shows the clear, beside the
 ///   scrolling page.

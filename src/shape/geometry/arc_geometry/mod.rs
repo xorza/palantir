@@ -39,7 +39,6 @@ impl ArcGeometry {
         PlacedStroke::dot(point, cap, width)
     }
 
-    /// Feed the geometry into a record's hash.
     pub(crate) fn hash_into(self, h: &mut Hasher) {
         self.local_rect.hash_visual(h);
         self.start_angle.hash_visual(h);

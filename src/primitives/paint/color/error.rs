@@ -12,7 +12,8 @@ pub enum ParseColorError {
     Length,
     /// A hex color with a character that is not a hex digit.
     Digit,
-    /// A `color(` form that is not `color(srgb-linear r g b)` or `color(srgb-linear r g b / a)`.
+    /// A `color(` form that is not `color(srgb-linear r g b)` or
+    /// `color(srgb-linear r g b / a)`.
     LinearForm,
     /// A `color(srgb-linear …)` channel that does not round to a finite f16, within ±65504.
     Channel,

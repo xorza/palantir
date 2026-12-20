@@ -15,16 +15,13 @@ use crate::widget_core::widget::Widget;
 
 /// What stands between an overlay's body and the layers below it, and what a press on it and
 /// Escape do. Pointer and keys are one decision: an overlay takes both or neither, and one that
-/// takes them says what a press outside does, so no barrier passes a press through and no
-/// overlay without one blocks it.
+/// takes them says what a press outside does.
 #[derive(Clone, Copy, Debug)]
 pub enum Barrier {
-    /// Nothing. The overlay annotates rather than interrupts: it wants the layer
-    /// for paint order and flip-to-fit placement; the host underneath stays live, and a press
-    /// outside or Escape reaches it.
+    /// Nothing. The layer is for paint order and flip-to-fit placement; the host underneath
+    /// stays live, and a press outside or Escape reaches it.
     None,
-    /// The overlay's own root, recorded by the caller (a modal dims the surface and
-    /// absorbs stray pointer events here).
+    /// The overlay's own root, recorded by the caller (a modal dims the surface here).
     Root(ClickOutside),
     /// A barrier over the whole surface that [`OverlayScope::record`] lays down under this id
     /// ahead of the body, as Flutter's `ModalBarrier`; a *placed* overlay cannot nest its body in
@@ -55,11 +52,10 @@ pub struct OverlaySpec {
     pub barrier: Barrier,
 }
 
-/// One overlay's turn on a layer, from stamping its root until it closes.
-/// [`Popup`](crate::Popup), [`Modal`](crate::Modal) and [`Tooltip`](crate::Tooltip)
-/// share this lifecycle; [`Self::record`] has the ordering constraints. A claim silences the
-/// layers strictly *below* its own, never its own body, so a `TextEdit` in a popup keeps the
-/// keyboard.
+/// One overlay's turn on a layer, from stamping its root until it closes, shared by
+/// [`Popup`](crate::Popup), [`Modal`](crate::Modal) and [`Tooltip`](crate::Tooltip). A claim
+/// silences the layers strictly *below* its own, never its own body, so a `TextEdit` in a popup
+/// keeps the keyboard.
 ///
 /// A custom overlay follows the same order: [`Self::claim`] with the root before recording,
 /// then [`Self::record`] the body, which withdraws the scope on the frame it closes.
@@ -74,16 +70,14 @@ pub struct OverlayScope {
 }
 
 impl OverlayScope {
-    /// Claim `spec.layer` for `root`, stamping it as the node taking its layer's key
-    /// scope when there is a barrier, which cuts every plane below off the keyboard and the
-    /// pointer streams; the owner is the root's resolved id. Every
-    /// class but [`KeyFilter::FOCUS`] is taken, so a popup under a modal does not
-    /// dismiss on the same Escape; `FOCUS` stays out so Tab walks the overlay's own
-    /// stops.
+    /// Claim `spec.layer` for `root`, stamping it as the node taking its layer's key scope when
+    /// there is a barrier, which cuts every plane below off the keyboard and the pointer
+    /// streams; the owner is the root's resolved id. Every class but [`KeyFilter::FOCUS`] is
+    /// taken, so a popup under a modal does not dismiss on the same Escape; `FOCUS` stays out so
+    /// Tab walks the overlay's own stops.
     ///
-    /// A light-dismiss overlay a modal cancels this pass records collapsed, with no barrier
-    /// and no claim, so its last pass paints nothing and takes no input, and it reports
-    /// [`OverlayClose::Dismissed`].
+    /// A light-dismiss overlay a modal cancels this pass records collapsed, with no barrier and
+    /// no claim, and reports [`OverlayClose::Dismissed`].
     ///
     /// # Panics
     ///
@@ -119,31 +113,29 @@ impl OverlayScope {
         ui.response_for(owner).rect.is_some() && ui.overlays().cancels(owner)
     }
 
-    /// Whether the overlay opens this frame: its owner recorded no rect last frame.
+    /// Whether the overlay opens this frame.
     pub(crate) const fn opened(&self) -> bool {
         self.opened
     }
 
-    /// Lay the barrier down, record `body` into the claimed layer, and report the overlay's
-    /// frame: whether it opened, and how it closed. A [`Ui::close_overlay`] in the body closes it
-    /// as [`OverlayClose::Requested`], which wins; else a press on the barrier or Escape under
+    /// Lay the barrier down, record `body` into the claimed layer, and report whether the
+    /// overlay opened and how it closed. A [`Ui::close_overlay`] in the body closes it as
+    /// [`OverlayClose::Requested`], which wins; else a press on the barrier or Escape under
     /// [`ClickOutside::Dismiss`] closes it as [`OverlayClose::Dismissed`], and so does a
     /// [`Modal`](crate::Modal) that opened after a light-dismiss overlay and not inside it
     /// (`OverlayStack`).
     ///
-    /// Escape is read in here as the overlay's own scope, before the layer closes:
-    /// afterwards the ambient scope sits below this overlay's and would silence it. Only a
-    /// [`ClickOutside::Dismiss`] turn asks, as a read that closes nothing would re-arm a wake every
-    /// frame. A barrier goes down first so it paints *under* the body (hit-testing
-    /// runs in reverse, so the body still wins); it senses all four pointer
-    /// interactions so pan, scroll and pinch cannot leak to the host, and only
-    /// `Sense::CLICK` dismisses.
+    /// Escape is read here as the overlay's own scope, before the layer closes: afterwards the
+    /// ambient scope sits below this overlay's and would silence it. Only a
+    /// [`ClickOutside::Dismiss`] turn asks, as a read that closes nothing would re-arm a wake
+    /// every frame. The barrier goes down first so it paints *under* the body (hit-testing runs
+    /// in reverse, so the body still wins); it senses all four pointer interactions so pan,
+    /// scroll and pinch cannot leak to the host, and only `Sense::CLICK` dismisses.
     ///
-    /// An overlay that closed gives its scope back here, so no close path keeps owning input.
-    /// **The current pass is unaffected**: scope paths resolve against a cascade a frame old, so
-    /// merely ceasing to record would keep owning input one more frame and swallow the click
-    /// where it was. Takes `self`, so the claim is spent. Refused: a `finish` call after it, which
-    /// a caller that forgets keeps the scope a frame.
+    /// An overlay that closed gives its scope back here. **The current pass is unaffected**:
+    /// scope paths resolve against a cascade a frame old, so merely ceasing to record would keep
+    /// owning input one more frame and swallow the click where it was. Takes `self`, so the
+    /// claim is spent. Refused: a separate `finish` call, which a caller could forget.
     pub fn record<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> OverlayResponse<R> {
         let OverlaySpec {
             layer,
@@ -189,9 +181,8 @@ impl OverlayScope {
         }
     }
 
-    /// Whether a press landed on the barrier rather than the body; all four
-    /// pointer interactions are absorbed, so a secondary press counts (see
-    /// `Response::any_clicked`).
+    /// Whether a press landed on the barrier; all four pointer interactions are absorbed, so a
+    /// secondary press counts (see `Response::any_clicked`).
     fn barrier_clicked(&self, ui: &Ui) -> bool {
         let id = match self.spec.barrier {
             Barrier::None => return false,
@@ -217,8 +208,6 @@ mod tests {
     use crate::widget_core::widget::Widget;
     use glam::UVec2;
 
-    /// A custom overlay over a root barrier, its body closing through `Ui::close_overlay` when
-    /// `close`.
     fn overlay(ui: &mut Ui, click_outside: ClickOutside, close: bool) -> OverlayResponse<()> {
         let mut root = Widget::zstack()
             .id(WidgetId::from_hash("test.overlay"))

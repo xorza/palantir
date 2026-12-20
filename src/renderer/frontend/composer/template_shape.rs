@@ -16,21 +16,17 @@ use crate::shape::geometry::closed_geometry::PlacedClosed;
 use crate::shape::paint::lowered_shadow::ShadowGeometry;
 use glam::Vec2;
 
-/// A closed shape in physical px as the shape template takes it: its covering rect and the whole
-/// pixels it reaches, its sharp points relative to that rect, a radius at each, its inradius, and
-/// a paint animation's turn about the rect's center (`ShapeHeader`).
+/// A closed shape in physical px as the shape template takes it (`ShapeHeader`): its covering rect
+/// and the whole pixels it reaches, sharp points relative to that rect, a radius at each, its
+/// inradius, and a paint animation's turn about the rect's center.
 #[derive(Debug)]
 pub(super) struct TemplateShape {
     /// The shape's own rect, unturned, moved by a turn about its pivot, and the whole pixels it
     /// reaches turned.
     pub(super) rect: ScaledRect,
-    /// The shape's sharp points from the rect's top-left, clockwise on screen.
     pub(super) points: [Vec2; 4],
-    /// A radius at each point, `(tl, tr, br, bl)` for a box.
     pub(super) corners: Corners,
-    /// The shape's inradius (`ShapeHeader::inradius`).
     pub(super) inradius: f32,
-    /// A paint animation's turn about the rect's center, in radians; 0 for none.
     pub(super) rotation: f32,
 }
 
@@ -57,7 +53,7 @@ impl TemplateShape {
     /// The box a drop shadow of `geometry` covers, cast from this unturned box: moved by its offset
     /// and grown by its halo, its lanes in physical px, and not snapped again, so the source inside
     /// it lies on the same pixels as the fill. A shadow draws through the blurred-box family, not
-    /// the template, which reads the rect and the corners alone.
+    /// the template.
     pub(super) fn drop_shadow(self, geometry: ShadowGeometry, lowering: &Lowering<'_>) -> Self {
         let grown = Rect {
             min: self.rect.physical.min + geometry.offset,
@@ -70,9 +66,9 @@ impl TemplateShape {
         )
     }
 
-    /// The rect a halo reaching `reach` physical px past this unturned shape covers, turned as
-    /// the shape is by `spin`: what its draw is culled, ordered and clipped by. A box's outer
-    /// chain, at its corners' radii grown by the reach, stays inside its rect grown by the reach.
+    /// The rect a halo reaching `reach` physical px past this unturned shape covers, turned as the
+    /// shape is by `spin`: what its draw is culled, ordered and clipped by. A box's outer chain
+    /// stays inside its rect grown by the reach.
     pub(super) fn halo(
         &self,
         reach: f32,
@@ -101,7 +97,7 @@ impl TemplateShape {
     }
 
     /// This shape turned by `spin`: its rect moved and turned about its center as
-    /// [`Lowering::turned_rect`] does, which keeps its size and so its points.
+    /// [`Lowering::turned_rect`] does, which keeps its size and points.
     pub(super) fn turned(self, spin: Option<Spin>, lowering: &Lowering<'_>) -> Self {
         match spin {
             None => self,
@@ -113,7 +109,6 @@ impl TemplateShape {
         }
     }
 
-    /// The shape as an instance opens with it, cut by the rounded clips of `clip`.
     pub(super) const fn header(&self, clip: ClipChain) -> ShapeHeader {
         ShapeHeader {
             rect: self.rect.physical,
@@ -132,8 +127,7 @@ impl TemplateShape {
     }
 
     /// Unturned, with no rounded corner, and physical edges on whole pixels: the template's outer
-    /// coverage is then whole at every pixel it shades, with no antialiased edge, whatever border
-    /// lies inside it.
+    /// coverage is then whole at every pixel it shades, whatever border lies inside it.
     pub(super) fn is_pixel_aligned(&self) -> bool {
         let physical = self.rect.physical;
         let max = physical.max();
@@ -145,7 +139,6 @@ impl TemplateShape {
             && max.y.is_integral()
     }
 
-    /// An unturned box over `rect`, rounded by `corners`, already fit to it.
     const fn of_box(rect: ScaledRect, corners: Corners) -> Self {
         let size = rect.physical.size;
         Self {
@@ -158,7 +151,7 @@ impl TemplateShape {
     }
 
     /// The triangle of logical corner centers `points` dilated by `radius`, its rect unsnapped,
-    /// as the shape places itself to the sub-pixel, its fourth point repeating the third.
+    /// its fourth point repeating the third.
     fn triangle(points: [Vec2; 3], radius: f32, lowering: &Lowering<'_>) -> Self {
         let to_physical = lowering.transform.physical_map(Vec2::ZERO);
         let [a, b, c] = points.map(|q| to_physical.point(q));
@@ -185,7 +178,6 @@ impl TemplateShape {
 /// corner's bisector, and the template rounds them back about the points.
 #[derive(Debug)]
 struct GrownTriangle {
-    /// The grown polygon's corners, clockwise on screen.
     points: [Vec2; 3],
     /// The grown polygon's inradius: the triangle's own plus the growth.
     inradius: f32,
@@ -197,7 +189,6 @@ impl GrownTriangle {
         let cross = (b - a).perp_dot(c - a);
         let [a, b, c] = if cross > 0.0 { [a, b, c] } else { [a, c, b] };
         let sharp = [a, b, c];
-        // The outward normal of the edge from `p` to `q`, as the template takes it.
         let normal = |p: Vec2, q: Vec2| {
             let d = q - p;
             Vec2::new(d.y, -d.x) / d.length()

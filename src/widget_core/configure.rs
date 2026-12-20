@@ -27,14 +27,11 @@ pub trait Configure: Sized {
 
     /// Override this widget's id with a hash of `key`, scoped to the parent.
     ///
-    /// `*::new()` is `#[track_caller]`, so the default id is the widget's own call site.
-    /// Use `id_salt(key)` when the call site repeats (a loop, a helper drawing many
-    /// widgets), keyed on the instance's own id rather than an unstable index or label.
-    /// For a `#[track_caller]` helper that should take its caller's site, chain
-    /// [`Self::auto_id`]. [`Self::id`] is for an id computed elsewhere.
+    /// The default id is the widget's own call site (`*::new()` is `#[track_caller]`), so use
+    /// this where the site repeats, keyed on the instance's own id rather than an unstable
+    /// index or label. A `#[track_caller]` helper chains [`Self::auto_id`] instead.
     ///
-    /// Same-parent sibling collisions are disambiguated but flagged with a magenta
-    /// outline, since they are caller bugs.
+    /// Same-parent sibling collisions are disambiguated but flagged with a magenta outline.
     #[inline]
     #[must_use]
     fn id_salt(mut self, key: impl Hash) -> Self {
@@ -45,8 +42,6 @@ pub trait Configure: Sized {
     /// Override this widget's id with a precomputed [`WidgetId`], used verbatim and
     /// not mixed with the parent. Otherwise prefer [`Self::id_salt`].
     ///
-    /// Set after [`Widget::resolve`], it replaces the resolved identity; [`crate::Modal`]
-    /// uses this to move its configuration under a child of its barrier's id.
     #[inline]
     #[must_use]
     fn id(mut self, id: WidgetId) -> Self {
@@ -54,8 +49,8 @@ pub trait Configure: Sized {
         self
     }
 
-    /// Re-derive this widget's auto id at the current call site. Only useful inside
-    /// a `#[track_caller]` helper, where that site is the helper's caller:
+    /// Re-derive this widget's auto id at the current call site; useful inside a
+    /// `#[track_caller]` helper, where that site is the helper's caller:
     ///
     /// ```
     /// # use palantir::{Configure, Panel, SizeSpec, Text, Ui};
@@ -152,9 +147,8 @@ pub trait Configure: Sized {
     /// on it); layout runs untransformed. Scale anchors at the node's own origin; see
     /// [`TranslateScale::anchored_at`].
     ///
-    /// Widget chrome ([`Panel::chrome`](crate::Panel::chrome) and siblings)
-    /// paints in the parent's space, so the chrome frames the viewport; to pan it
-    /// with the body, nest a container with the chrome on the child.
+    /// Widget chrome paints in the parent's space, so it frames the viewport; to pan it with
+    /// the body, nest a container with the chrome on the child.
     #[inline]
     #[must_use]
     #[track_caller]
@@ -190,11 +184,10 @@ pub trait Configure: Sized {
         self
     }
 
-    /// Take over `from`'s placement (where it sits in its parent), not its contents or
-    /// behavior. For a widget handing its slot to another mid-gesture
-    /// ([`DragValue`](crate::DragValue) to [`TextEdit`](crate::TextEdit)) or recorded as
-    /// two nodes ([`Scroll`](crate::Scroll)). Size, padding and transform stay the
-    /// adopter's; a `None` margin keeps its themed default.
+    /// Take over `from`'s placement in its parent, not its contents or behavior, for a widget
+    /// handing its slot to another mid-gesture ([`DragValue`](crate::DragValue) to
+    /// [`TextEdit`](crate::TextEdit)) or recorded as two nodes ([`Scroll`](crate::Scroll)).
+    /// Size, padding and transform stay the adopter's; a `None` margin keeps its themed default.
     #[inline]
     #[must_use]
     #[track_caller]
@@ -323,14 +316,12 @@ pub trait Configure: Sized {
         self
     }
 
-    /// Make this node an input scope taking `takes` while active. A key press walks
-    /// the active path deepest-first and goes to the first scope whose filter contains
-    /// its [`KeyClass`](crate::KeyClass), so a focused text field owns `Ctrl+Z` while
-    /// `Ctrl+S` passes on ([`KeyFilter::TEXT_FIELD`] omits `ACCEL`). A scope says which keys
-    /// the node takes and cuts no layer off, so a button in a toast leaves `Main` its keys; an
-    /// overlay cuts the layers below off through
-    /// [`OverlayScope::claim`](crate::widget::OverlayScope::claim). Not focus: a scope is where
-    /// input belongs, focus is where typing goes. [`KeyFilter::NONE`] clears it.
+    /// Make this node an input scope taking `takes` while active. A key press walks the active
+    /// path deepest-first to the first scope whose filter contains its
+    /// [`KeyClass`](crate::KeyClass), so a focused text field owns `Ctrl+Z` while `Ctrl+S`
+    /// passes on ([`KeyFilter::TEXT_FIELD`] omits `ACCEL`). A scope cuts no layer off; an
+    /// overlay does, through [`OverlayScope::claim`](crate::widget::OverlayScope::claim). Not
+    /// focus. [`KeyFilter::NONE`] clears it.
     #[inline]
     #[must_use]
     fn input_scope(mut self, takes: KeyFilter) -> Self {
@@ -389,11 +380,10 @@ pub trait Configure: Sized {
 }
 
 /// The theme half of [`Configure`]: fill a field only where the caller stayed silent, for a
-/// wrapper that themes a builder it holds after its own caller's setters ran, as
-/// [`ColorButton`](crate::ColorButton) dresses the picker it is handed. Exported only through
-/// [`widget`](crate::widget), beside [`Widget`], for widget authors: an app sets a field with
-/// [`Configure`], as on a builder an app's `default_*` fills the field before the widget's own
-/// does, and so reads as the plain setter. Blanket-implemented for every `Configure`.
+/// wrapper that themes a builder it holds after its caller's setters ran, as
+/// [`ColorButton`](crate::ColorButton) dresses the picker it is handed. For widget authors,
+/// exported through [`widget`](crate::widget); an app's `default_*` would read as the plain
+/// setter. Blanket-implemented for every `Configure`.
 pub trait ConfigureDefaults: Configure {
     /// Identity to fall back on when the caller set none; an auto id doesn't count.
     #[inline]

@@ -17,7 +17,8 @@ impl From<&'static [u8]> for FontSource {
     }
 }
 
-/// What `include_bytes!` produces; an array reference doesn't coerce to a slice through a generic bound.
+/// What `include_bytes!` produces; an array reference doesn't coerce to a slice through a generic
+/// bound.
 impl<const N: usize> From<&'static [u8; N]> for FontSource {
     fn from(bytes: &'static [u8; N]) -> Self {
         Self::from(Cow::Borrowed(bytes.as_slice()))

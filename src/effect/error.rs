@@ -35,7 +35,7 @@ pub enum EffectError {
         /// The slots asked for.
         slots: u8,
     },
-    /// The WGSL declares a binding of its own: palantir binds every resource an effect reads, an
+    /// The WGSL declares a binding of its own; palantir binds every resource an effect reads, an
     /// image through a slot ([`EffectSource::image_slots`](crate::EffectSource::image_slots)).
     Binding {
         /// The bound variable's name.
@@ -46,9 +46,9 @@ pub enum EffectError {
     ReservedName,
 }
 
-/// Why the WGSL naga read does not parse or validate: naga's error over the text it read, the
-/// app's WGSL with palantir's prelude around it. Opaque, so no parser type reaches the surface,
-/// as an icon's error keeps `usvg`'s inside; its `Display` is naga's message.
+/// Why the WGSL does not parse or validate: naga's error over the text it read, the app's WGSL
+/// with palantir's prelude around it. Opaque, so no parser type reaches the surface; its `Display`
+/// is naga's message.
 pub struct WgslError {
     failure: WgslFailure,
     /// The text naga read.
@@ -84,9 +84,8 @@ impl WgslError {
         }
     }
 
-    /// naga's report over the text it read, its message with the lines it points at, as a
-    /// compiler prints one. An error at the end of the app's text, as an unclosed `fn`, points at
-    /// the prelude's first line after it.
+    /// naga's report over the text it read, its message with the lines it points at. An error at
+    /// the end of the app's text, as an unclosed `fn`, points at the prelude's first line after it.
     pub fn diagnostic(&self) -> String {
         match &self.failure {
             WgslFailure::Parse(error) => error.emit_to_string(&self.text),
@@ -94,8 +93,8 @@ impl WgslError {
         }
     }
 
-    /// The byte range in the app's WGSL of the first place naga points at there, `None` where it
-    /// points only into palantir's prelude or nowhere: a name the app redefines points at both.
+    /// The byte range in the app's WGSL of the first place naga points at there; `None` where it
+    /// points only into palantir's prelude or nowhere, as for a name the app redefines.
     pub fn span(&self) -> Option<Range<usize>> {
         let in_app = |span: Span| {
             let range = span.to_range()?;
@@ -109,7 +108,6 @@ impl WgslError {
     }
 }
 
-/// Summarized: the text is the whole prelude.
 impl fmt::Debug for WgslError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("WgslError")
@@ -119,7 +117,6 @@ impl fmt::Debug for WgslError {
     }
 }
 
-/// naga's message alone; [`WgslError::diagnostic`] prints it with its lines.
 impl fmt::Display for WgslError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.failure {
@@ -129,7 +126,7 @@ impl fmt::Display for WgslError {
     }
 }
 
-/// Transparent over naga's error, whose message the `Display` already is.
+/// Transparent over naga's error.
 impl error::Error for WgslError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match &self.failure {

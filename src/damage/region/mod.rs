@@ -1,10 +1,22 @@
-//! Bounded set of screen-space damage rects produced by [`crate::damage::engine::DamageEngine::compute`] and consumed by the encoder filter and backend scissors.
+//! Bounded set of screen-space damage rects produced by
+//! [`crate::damage::engine::DamageEngine::compute`] and consumed by the encoder filter and backend
+//! scissors.
 //!
-//! Merge policy: agglomerative clustering by the Surface Area Heuristic. A pair merges when `bbox(A,B).area() − A.area() − B.area() + shared` (the extra pixels redrawn) is below [`MergePolicy::budget_px`], the per-pass setup cost, passed to each fold; the shipped values are [`MergePolicy::DEFAULT`].
+//! Merge policy: agglomerative clustering by the Surface Area Heuristic. A pair merges when
+//! `bbox(A,B).area() − A.area() − B.area() + shared` (the extra pixels redrawn) is below
+//! [`MergePolicy::budget_px`], the per-pass setup cost, passed to each fold; the shipped values are
+//! [`MergePolicy::DEFAULT`].
 //!
-//! `add(r)` grows a candidate by absorbing the cheapest slot until none meets the budget, then appends or, at [`MergePolicy::rect_cap`], forces the cheapest merge and resumes absorbing. A rect inside another goes at any budget.
+//! `add(r)` grows a candidate by absorbing the cheapest slot until none meets the budget, then
+//! appends or, at [`MergePolicy::rect_cap`], forces the cheapest merge and resumes absorbing. A
+//! rect inside another goes at any budget.
 //!
-//! Overlapping pairs are no special case: merged when their bounds waste little, and kept apart otherwise, as a crosshair's strips are, whose bounds are the whole surface. The repaint's scissors take the pixels they share once ([`RepaintScissors`](crate::renderer::repaint_scissors::RepaintScissors)). Refused: always merging them, which repainted a 4 % crosshair whole, 19 to 105 % past the cheapest frame on four GPUs (`cargo damage-sweep`).
+//! Overlapping pairs are no special case: merged when their bounds waste little, and kept apart
+//! otherwise, as a crosshair's strips are, whose bounds are the whole surface. The repaint's
+//! scissors take the pixels they share once
+//! ([`RepaintScissors`](crate::renderer::repaint_scissors::RepaintScissors)). Refused: always
+//! merging them, which repainted a 4 % crosshair whole, 19 to 105 % past the cheapest frame on four
+//! GPUs (`cargo damage-sweep`).
 //!
 //! Unrelated tiny corners stay distinct (huge excess); nearby clusters collapse gradually.
 
@@ -12,48 +24,57 @@ use crate::primitives::geometry::rect::{self, Rect};
 use crate::primitives::math::domain::EPS;
 use tinyvec::ArrayVec;
 
-/// Maximum damage rects retained per frame; the merge policy guarantees `len ≤ DAMAGE_RECT_CAP`, so inline storage never spills.
+/// Maximum damage rects retained per frame; the merge policy guarantees `len ≤ DAMAGE_RECT_CAP`,
+/// so inline storage never spills.
 pub(crate) const DAMAGE_RECT_CAP: usize = 8;
 
-/// Default per-pass setup cost, in extra-overdraw pixels. 5 000 px² collapses near pairs (axis-adjacent, animation-frame) without merging unrelated tiny corners; the mean regret lies flat from 1 000 to 5 000 and rises past it on four GPUs (`cargo damage-sweep`).
+/// Default per-pass setup cost, in extra-overdraw pixels. 5 000 px² collapses near pairs
+/// (axis-adjacent, animation-frame) without merging unrelated tiny corners; the mean regret lies
+/// flat from 1 000 to 5 000 and rises past it on four GPUs (`cargo damage-sweep`).
 const DEFAULT_PASS_BUDGET_PX: f32 = 5_000.0;
 
 /// What a fold trades: the extra pixels one merge may redraw, and how many rects it keeps.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct MergePolicy {
-    /// Per-pass setup cost, in extra-overdraw pixels: a pair whose merge redraws fewer merges.
     pub(crate) budget_px: f32,
     /// The most rects the fold keeps, from 1 to [`DAMAGE_RECT_CAP`].
     pub(crate) rect_cap: usize,
 }
 
 impl MergePolicy {
-    /// What every frame folds by.
     pub(crate) const DEFAULT: Self = Self {
         budget_px: DEFAULT_PASS_BUDGET_PX,
         rect_cap: DAMAGE_RECT_CAP,
     };
 }
 
-/// Set of damage rects in screen space, which may overlap. `Copy`, so [`crate::damage::Damage`] threads through `FrameOutput` and the encoder by value.
+/// Set of damage rects in screen space, which may overlap. `Copy`, so [`crate::damage::Damage`]
+/// threads through `FrameOutput` and the encoder by value.
 ///
-/// The rects and nothing else: the merge budget describes the fold, not the result, and the damaged fraction ([`CollapsedDamage`]) needs its surface.
+/// The rects and nothing else: the merge budget describes the fold, not the result, and the
+/// damaged fraction ([`CollapsedDamage`]) needs its surface.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct DamageRegion {
-    /// Private so [`Self::add`] is the only way in: it owns the merge policy and the `len ≤ DAMAGE_RECT_CAP` invariant.
+    /// Private so [`Self::add`] is the only way in: it owns the merge policy and the
+    /// `len ≤ DAMAGE_RECT_CAP` invariant.
     rects: ArrayVec<[Rect; DAMAGE_RECT_CAP]>,
 }
 
-/// One frame's damage after the merge: the bounded rect set and the surface fraction it covers, produced and consumed together ([`Damage::new`](crate::damage::Damage::new), `PresentStrategy::DirectAdaptive`) since nothing downstream can re-derive the ratio.
+/// One frame's damage after the merge: the bounded rect set and the surface fraction it covers,
+/// produced and consumed together ([`Damage::new`](crate::damage::Damage::new),
+/// `PresentStrategy::DirectAdaptive`) since nothing downstream can re-derive the ratio.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct CollapsedDamage {
     pub(crate) region: DamageRegion,
-    /// Damaged fraction of the surface (`total_area / surface_area`), each pixel once, in logical space on both sides so it is DPI-independent.
+    /// Damaged fraction of the surface (`total_area / surface_area`), each pixel once, in logical
+    /// space on both sides so it is DPI-independent.
     pub(crate) coverage: f32,
 }
 
 impl DamageRegion {
-    /// Fold `rects` into a region and measure its coverage of `surface`, clipping each to it first: off-surface pixels bias `FULL_REPAINT_THRESHOLD`, the encoder's `any_intersects` and the scissor, and source rects routinely overflow at high zoom.
+    /// Fold `rects` into a region and measure its coverage of `surface`, clipping each to it first:
+    /// off-surface pixels bias `FULL_REPAINT_THRESHOLD`, the encoder's `any_intersects` and the
+    /// scissor, and source rects routinely overflow at high zoom.
     pub(crate) fn collapse_from(
         rects: &[Rect],
         policy: MergePolicy,
@@ -102,19 +123,21 @@ impl DamageRegion {
         )
     }
 
-    /// Fold `r` into the region per the module policy, which is an argument because it describes this fold, not the result.
+    /// Fold `r` into the region per the module policy, an argument because it describes this fold.
     pub(crate) fn add(&mut self, r: Rect, policy: MergePolicy) {
         debug_assert!(
             (1..=DAMAGE_RECT_CAP).contains(&policy.rect_cap),
             "a rect cap of {} outside the storage",
             policy.rect_cap
         );
-        // `is_paint_empty`, not `area() <= 0.0`: it also rejects NaN (which would poison every comparison) and sub-EPS slivers.
+        // `is_paint_empty`, not `area() <= 0.0`: it also rejects NaN and sub-EPS slivers.
         if r.is_paint_empty() {
             return;
         }
         let mut candidate = r;
-        // Fused scan: early-out if a rect contains the candidate, note the first rect it contains for an unconditional merge, and track the cheapest rect for the budget grow. A merge restarts the loop.
+        // Fused scan: early-out if a rect contains the candidate, note the first rect it contains
+        // for an unconditional merge, and track the cheapest rect for the budget grow. A merge
+        // restarts the loop.
         loop {
             let mut swallowed_idx: Option<usize> = None;
             let mut best_idx: Option<usize> = None;
@@ -187,8 +210,7 @@ pub(crate) mod internals {
             region
         }
 
-        /// A region of exactly `rects`, with no fold, so a damage sweep can measure a split no fold
-        /// keeps.
+        /// A region of exactly `rects`, with no fold.
         pub(crate) fn from_unmerged(rects: &[Rect]) -> Self {
             Self {
                 rects: rects.iter().copied().collect::<ArrayVec<_>>(),
@@ -214,7 +236,7 @@ pub(crate) mod internals {
         }
     }
 
-    /// Wrap a single rect with the default budget; production folds through [`DamageRegion::add`].
+    /// Wrap a single rect with the default budget.
     #[cfg(test)]
     impl From<Rect> for DamageRegion {
         fn from(r: Rect) -> Self {

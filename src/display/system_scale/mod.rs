@@ -3,16 +3,15 @@
 use crate::display::user_scale::UserScale;
 use crate::primitives::math::domain::EPS;
 
-/// The device pixel ratio the platform reports for a window's output: physical pixels per
-/// logical pixel, `2.0` on a 2× display. [`UserScale`] multiplies onto it, and
+/// The device pixel ratio the platform reports for a window's output: physical pixels per logical
+/// pixel, `2.0` on a 2× display. [`UserScale`] multiplies onto it, and
 /// [`Display::scale_factor`](crate::Display::scale_factor) is the product.
 ///
-/// **A fact, not a preference:** it changes when the window moves to a monitor of another
-/// density, so it is checked and kept as the platform gives it, never clamped into a range as
-/// the user's scale is. Its range is the product's divided by the user's, so any
-/// [`UserScale`] on top keeps the product finite and at least `1e-4`: a
-/// division by a product outside it corrupts every pointer coordinate and logical size
-/// downstream.
+/// **A fact, not a preference:** it changes when the window moves to a monitor of another density,
+/// so it is checked and kept as the platform gives it, never clamped as the user's scale is. Its
+/// range is the product's divided by the user's, so any [`UserScale`] on top keeps the product
+/// finite and at least `1e-4`; a division by a product outside it corrupts every pointer
+/// coordinate and logical size downstream.
 ///
 /// Built through [`Self::new`], which answers `None` for the one rule it checks, as palantir takes
 /// data from outside the program.

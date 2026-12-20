@@ -20,34 +20,31 @@ use crate::shape::sealed;
 use crate::shape::triangle::TriangleShape;
 
 /// An app-written effect over a [`RectShape`], a [`CircleShape`] or a [`TriangleShape`]
-/// ([`Ui::add_shape`](crate::Ui::add_shape)), with one instance of its parameters: a color
-/// effect ([`Self::new`] of a color effect's name), or a backdrop effect, which also reads what is
-/// painted under it. Paints in record order, as any paint does, over its shape, or around it alone
-/// as its halo ([`Self::outside`]); clipping ancestors clip it. A [`Material`](crate::Material) is the theme form of
-/// a backdrop effect, which a box wears under its fill and border, and draws as an `EffectPaint`
-/// does. Refused: a `Brush` variant, which every brush family would have to draw, and which a
-/// theme file saves where no parameters fit.
+/// ([`Ui::add_shape`](crate::Ui::add_shape)), with one instance of its parameters: a color effect
+/// ([`Self::new`] of a color effect's name), or a backdrop effect, which also reads what is
+/// painted under it. Paints in record order over its shape, or around it alone as its halo
+/// ([`Self::outside`]); clipping ancestors clip it. A [`Material`](crate::Material) is the theme
+/// form of a backdrop effect. Refused: a `Brush` variant, which every brush family would have to
+/// draw, and which a theme file saves where no parameters fit.
 ///
-/// A backdrop effect is a backdrop capture: what is painted under it is copied out of the frame at
-/// its place in paint order, blurred by its [σ](Self::backdrop_blur), and kept across frames until
-/// something under its reads changes, as a material's is; how far past its shape it reads is its
-/// source's [reach](crate::EffectSource::reach) over these parameters.
+/// A backdrop effect copies what is painted under it out of the frame at its place in paint order,
+/// blurred by its [σ](Self::backdrop_blur), and keeps it across frames until something under its
+/// reads changes, as a material's is; how far past its shape it reads is its source's
+/// [reach](crate::EffectSource::reach) over these parameters.
 ///
 /// Its time comes from a [`PaintAnimation`](crate::PaintAnimation) through
-/// [`AddedShape::animate`](crate::AddedShape::animate), [`PaintAnimation::clock`] when only
-/// the time moves; a turn turns it about its owner's center, as a quad turns. While motion or
-/// power use is reduced it paints the alternative its source names for it
-/// ([`ReducedEffect`](crate::ReducedEffect)); while transparency is reduced, a backdrop effect paints
-/// its [fallback](Self::fallback) over its shape in its place, the theme's by default, as a
-/// [`Material`](crate::Material) does.
+/// [`AddedShape::animate`](crate::AddedShape::animate), [`PaintAnimation::clock`] when only the
+/// time moves; a turn turns it about its owner's center. While motion or power use is reduced it
+/// paints the alternative its source names ([`ReducedEffect`](crate::ReducedEffect)); while
+/// transparency is reduced, a backdrop effect paints its [fallback](Self::fallback) in its place,
+/// the theme's by default, as a [`Material`](crate::Material) does.
 ///
 /// [`PaintAnimation::clock`]: crate::PaintAnimation::clock
 #[must_use]
 pub struct EffectPaint<U: EffectParams, K: EffectKind = ColorEffect> {
     name: EffectName<U, K>,
     params: U,
-    /// What it reads besides its inputs, by its kind: a color effect's halo, a backdrop effect's
-    /// blur and fallback.
+    /// What it reads besides its inputs, by its kind.
     read: K::Read,
     /// The images bound, in slot order, each slot past the last `None`.
     images: [Option<ImageHandle>; MAX_IMAGE_SLOTS as usize],
@@ -64,11 +61,11 @@ impl<U: EffectParams, K: EffectKind> EffectPaint<U, K> {
         }
     }
 
-    /// Bind `images` to the effect's slots, in order: as many as its source declares
+    /// Binds `images` to the effect's slots, in order: as many as its source declares
     /// ([`EffectSource::image_slots`](crate::EffectSource::image_slots)), at most
-    /// [`EffectSource::MAX_IMAGE_SLOTS`](crate::EffectSource::MAX_IMAGE_SLOTS), which the build
-    /// holds. The effect reads them as `effect_image0` and on. An image not on the device, as
-    /// after a loss before the app uploads it again, paints nothing, as an [`ImagePaint`](crate::ImagePaint) does.
+    /// [`EffectSource::MAX_IMAGE_SLOTS`](crate::EffectSource::MAX_IMAGE_SLOTS). The effect reads
+    /// them as `effect_image0` and on. An image not on the device paints nothing, as an
+    /// [`ImagePaint`](crate::ImagePaint) does.
     pub fn images<const N: usize>(mut self, images: [ImageHandle; N]) -> Self {
         const {
             assert!(
@@ -85,13 +82,12 @@ impl<U: EffectParams, K: EffectKind> EffectPaint<U, K> {
 }
 
 impl<U: EffectParams> EffectPaint<U, ColorEffect> {
-    /// Paint outside the shape alone, out to `reach` past its edge: a halo, as a glow or a ring
-    /// around a card, which runs the effect nowhere under the shape. The effect still reads the
-    /// shape's own rect and corners, so `EffectInput::pos` lies outside `0..size`, and its
-    /// distance from the shape is the rounded rect's of `size` and `corners`; it should fade to
-    /// nothing by `reach`, past which the halo stops. Palantir cuts the shape's edge, antialiased,
-    /// whatever the effect returns there, as CSS draws an outset `box-shadow` outside the border
-    /// box alone. A rect or a circle; a triangle's halo panics, as its effect reads no corners.
+    /// Paints outside the shape alone, out to `reach` past its edge: a halo, as a glow around a
+    /// card. The effect still reads the shape's own rect and corners, so `EffectInput::pos` lies
+    /// outside `0..size`; it should fade to nothing by `reach`, past which the halo stops.
+    /// Palantir cuts the shape's edge, antialiased, whatever the effect returns there, as CSS draws
+    /// an outset `box-shadow`. A rect or a circle; a triangle's halo panics, as its effect reads no
+    /// corners.
     ///
     /// # Panics
     ///
@@ -104,8 +100,7 @@ impl<U: EffectParams> EffectPaint<U, ColorEffect> {
 }
 
 impl<U: EffectParams> EffectPaint<U, BackdropEffect> {
-    /// Blur what the effect reads by a Gaussian of σ `sigma`; 0, the default, reads it sharp. As
-    /// [`Material::with_backdrop_blur`](crate::Material::with_backdrop_blur) names it.
+    /// Blurs what the effect reads by a Gaussian of σ `sigma`; 0, the default, reads it sharp.
     ///
     /// # Panics
     ///
@@ -116,8 +111,8 @@ impl<U: EffectParams> EffectPaint<U, BackdropEffect> {
         self
     }
 
-    /// Paint `fallback` over the shape in the effect's place while transparency is reduced, in
-    /// place of the theme's, as [`Material::with_fallback`](crate::Material::with_fallback) does;
+    /// Paints `fallback` in the effect's place while transparency is reduced, instead of the
+    /// theme's, as [`Material::with_fallback`](crate::Material::with_fallback) does;
     /// [`Brush::TRANSPARENT`] paints nothing then.
     pub fn fallback(mut self, fallback: impl Into<Brush>) -> Self {
         self.read.fallback = BackdropFallback::Brush(fallback.into());
@@ -180,7 +175,6 @@ impl<U: EffectParams, K: EffectKind> PaintedBy<EffectPaint<U, K>> for CircleShap
 impl<U: EffectParams, K: EffectKind> PaintedBy<EffectPaint<U, K>> for TriangleShape {}
 
 impl<U: EffectParams, K: EffectKind> EffectPaint<U, K> {
-    /// This paint with its types erased: its name typed at run time, its parameters as bytes.
     fn erased(&self) -> ErasedEffectPaint<'_> {
         let Self {
             name,

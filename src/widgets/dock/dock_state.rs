@@ -70,7 +70,6 @@ pub struct DockState<T> {
 }
 
 impl<T: DockTab> DockState<T> {
-    /// The root node's index: always slot 0.
     pub(crate) const ROOT: NodeIdx = NodeIdx(0);
 
     /// A dock holding one pane, showing `pinned`. `pinned` refuses to close, so the root always
@@ -217,7 +216,6 @@ impl<T: DockTab> DockState<T> {
         }
     }
 
-    /// Add `tab` to the focused group unless already open somewhere, then activate it.
     fn open_tab(&mut self, tab: T) {
         self.find_or_insert(tab, self.layout.focused);
         self.activate(tab);
@@ -236,8 +234,7 @@ impl<T: DockTab> DockState<T> {
     }
 
     /// Append `tab` to `group`'s strip unless already open: the tree half of
-    /// [`DockOperation::OpenTab`]. Callers hold a live group, so a dead id is a logic
-    /// error.
+    /// [`DockOperation::OpenTab`]. A dead id is a logic error.
     fn find_or_insert(&mut self, tab: T, group: TabGroupId) {
         if self.find_tab(tab).is_none() {
             self.group_mut(group)
@@ -305,8 +302,7 @@ impl<T: DockTab> DockState<T> {
         self.normalize();
     }
 
-    /// Set the size of the split at `path`, as [`Self::admitted`] takes it. A path that no longer
-    /// lands on a split is ignored.
+    /// Set the size of the split at `path`, as [`Self::admitted`] takes it; a stale path is ignored.
     fn set_size(&mut self, path: DockPath, size: SplitSize) {
         // A sentinel-less byte is a corrupt address; ignore it like a stale path.
         if path.is_corrupt() {
@@ -352,8 +348,7 @@ impl<T: DockTab> DockState<T> {
 
     /// Whether moving `tab` to `drop` changes the tree: the tab and the target are held, a lone
     /// tab neither splits off nor moves within its own group, and a split stays under the
-    /// [`Self::with_max_depth`] cap. The one rule [`Self::apply`] moves by and a dock's drag
-    /// shows its drop by, so no wash promises a move the release refuses.
+    /// [`Self::with_max_depth`] cap. [`Self::apply`] and a dock's drop preview share this rule.
     pub(crate) fn accepts_move(&self, tab: T, drop: DockDrop) -> bool {
         let Some(source) = self.find_tab(tab) else {
             return false;
@@ -378,7 +373,6 @@ impl<T: DockTab> DockState<T> {
         self.group_depth(group).is_some_and(|d| d < self.max_depth)
     }
 
-    /// Number of split ancestors above `id`'s group.
     fn group_depth(&self, id: TabGroupId) -> Option<u32> {
         self.depth_below(Self::ROOT, id)
     }
@@ -446,7 +440,6 @@ impl<T: DockTab> DockState<T> {
         }
     }
 
-    /// Whether any tab survives under `idx`.
     fn is_alive(&self, idx: NodeIdx) -> bool {
         match self.node(idx) {
             DockNode::Group(g) => !g.tabs.is_empty(),
@@ -482,8 +475,8 @@ impl<T: DockTab> DockState<T> {
         }
     }
 
-    /// Structural validation in every build. A deserialized tree is untrusted, so a
-    /// violation is a returned error and indices are bounds-checked first.
+    /// Structural validation in every build: a deserialized tree is untrusted, so a violation is a
+    /// returned error and indices are bounds-checked first.
     pub(super) fn validate(&self) -> Result<(), DockError<T>> {
         let mut expect = 0;
         self.check_canonical(Self::ROOT, 0, &mut expect)?;
@@ -533,13 +526,11 @@ impl<T: DockTab> DockState<T> {
         Ok(())
     }
 
-    /// Walk the subtree at `idx`, which must sit in slot `*expect`, at `depth`
-    /// splits below the root. Walking must visit exactly slots `0..len` in order:
-    /// reachability, dead slots and acyclicity in one sweep. Indices are
-    /// bounds-checked before they are read, since the tree is untrusted.
+    /// Walk the subtree at `idx`, which must sit in slot `*expect`, at `depth` splits below the
+    /// root. Walking must visit exactly slots `0..len` in order: reachability, dead slots and
+    /// acyclicity in one sweep, with indices bounds-checked before they are read.
     ///
-    /// Structure, not policy: depth is checked against what a [`DockPath`]
-    /// addresses; `max_depth` governs later splits only.
+    /// Structure, not policy: depth is checked against what a [`DockPath`] addresses.
     fn check_canonical(
         &self,
         idx: NodeIdx,

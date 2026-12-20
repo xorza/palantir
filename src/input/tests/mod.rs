@@ -40,7 +40,6 @@ fn claiming<W: Configure>(mut widget: W) -> W {
 }
 
 impl Input {
-    /// Feed `event` at time zero against this input's arranged frame.
     fn feed(&mut self, event: InputEvent<'_>) -> InputDelta {
         self.on_input(event, DOUBLE_CLICK_INTERVAL, Duration::ZERO)
     }
@@ -74,7 +73,8 @@ struct Sample<R> {
     value: R,
 }
 
-/// Per-layer event counts of `stream`, read inside pass A's record, the only place they are live (`Input::settle` clears the edges).
+/// Per-layer event counts of `stream`, read inside pass A's record, the only place they are live
+/// (`Input::settle` clears the edges).
 fn sample_layers<R>(
     h: &mut Harness,
     stream: Stream,
@@ -93,7 +93,8 @@ fn sample_layers<R>(
     })
 }
 
-/// A focus holder no widget records, standing in for a prior grant such as a text editor clicked last frame.
+/// A focus holder no widget records, standing in for a prior grant such as a text editor clicked
+/// last frame.
 fn forged_focus() -> WidgetId {
     WidgetId::from_hash("forged-focus")
 }

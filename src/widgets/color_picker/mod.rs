@@ -37,24 +37,23 @@ use std::rc::Rc;
 mod history;
 pub(crate) mod swatch_row;
 
-/// A color picker: the saturation/value field, a hue bar, an optional alpha
-/// bar, a preview chip, the channel values, the model switch and a swatch row.
+/// A color picker: the saturation/value field, a hue bar, an optional alpha bar, a preview chip,
+/// the channel values, the model switch and a swatch row.
 ///
-/// Arranges the family's other widgets; an app wanting a different layout
-/// builds it from [`ColorField`], [`ColorStrip`] and [`ColorSwatch`].
+/// An app wanting another layout builds it from [`ColorField`], [`ColorStrip`] and
+/// [`ColorSwatch`].
 ///
 /// # What writes what
 ///
-/// Each control writes only the part of the color it owns; the picker never
-/// rebuilds the rest from its axes. A wedge of sRGB around pure blue lies
-/// outside the Okhsv cube (see [`ColorModel::Okhsv`]), so rebuilding on an
-/// opacity change would shift `#0000ff` to `#0037ff`.
+/// Each control writes only the part of the color it owns; the picker never rebuilds the rest from
+/// its axes. A wedge of sRGB around pure blue lies outside the Okhsv cube (see
+/// [`ColorModel::Okhsv`]), so rebuilding on an opacity change would shift `#0000ff` to `#0037ff`.
 ///
 /// # Retained state
 ///
-/// The axes and history live in the response map, and the hex field's draft in the field's own row, keyed off this
-/// widget's id. The axes are retained because black has no hue and gray no
-/// saturation; they are re-derived when the bound color changes from outside.
+/// The axes, history and the hex field's draft are keyed off this widget's id. The axes are
+/// retained because black has no hue and gray no saturation; they are re-derived when the bound
+/// color changes from outside.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct ColorPicker<'a> {
@@ -63,7 +62,6 @@ pub struct ColorPicker<'a> {
     style: Option<&'a ColorPickerTheme>,
 }
 
-/// What the panel's rows record from, besides the retained state.
 #[derive(Debug)]
 struct PickerBody<'a> {
     color: &'a mut RgbaF32,
@@ -73,7 +71,6 @@ struct PickerBody<'a> {
     texel_size: u32,
 }
 
-/// What one picker keeps between frames.
 #[derive(Debug, Default)]
 struct PickerState {
     coords: ColorCoords,
@@ -176,7 +173,6 @@ impl Configure for ColorPicker<'_> {
     }
 }
 
-/// What the panel's rows did to the bound color this frame.
 #[derive(Clone, Copy, Debug)]
 struct PanelEdits {
     changed: bool,
@@ -194,10 +190,8 @@ struct PanelLook<'a> {
 /// every channel box matches the one above it.
 const VALUE_COLS: usize = 4;
 
-/// Space between a channel's caption and its value.
 const LABEL_GAP: f32 = 2.0;
 
-/// Which control wrote, and so which part of the color to rebuild.
 #[derive(Clone, Copy, Debug, Default)]
 struct Writes {
     /// The field, the hue bar, or the H / S / V values moved.
@@ -208,9 +202,8 @@ struct Writes {
     /// The hex field, an RGB value or a swatch named a color outright.
     exact: Option<RgbaF32>,
     committed: bool,
-    /// A pick the history keeps: a released pointer gesture, a committed typed
-    /// value, a swatch click. Not a keyboard nudge, as sixteen arrow presses
-    /// would evict the row with near-identical shades.
+    /// A pick the history keeps: a released pointer gesture, a committed typed value, a swatch
+    /// click. Not a keyboard nudge, which would fill the row with near-identical shades.
     remember: bool,
 }
 
@@ -221,7 +214,6 @@ impl Writes {
         self.remember |= edit.committed && edit.response.left.released();
     }
 
-    /// A channel value's commit; the history keeps it only as a pick.
     const fn typed(&mut self, cell: &CellWrite) {
         self.committed |= cell.edit.committed;
         self.remember |= cell.edit.committed && cell.pick;
@@ -300,14 +292,11 @@ fn shown(state: &PickerState, bound: RgbaF32, writes: &Writes) -> RgbaF32 {
     color.with_alpha(writes.alpha)
 }
 
-/// Whether two colors have the same sRGB channels, alpha aside.
 fn same_rgb(a: SrgbaU8, b: SrgbaU8) -> bool {
     (a.r, a.g, a.b) == (b.r, b.g, b.b)
 }
 
 impl PickerBody<'_> {
-    /// Record the panel's rows over `state`, the picker `id`'s, and answer what they did to the
-    /// bound color.
     fn record(
         self,
         ui: &mut Ui,
@@ -415,7 +404,6 @@ impl PickerBody<'_> {
     }
 }
 
-/// The rows under the bars, sharing the retained state and this frame's writes.
 #[derive(Debug)]
 struct Rows<'a> {
     state: &'a mut PickerState,
@@ -426,9 +414,8 @@ struct Rows<'a> {
 }
 
 impl Rows<'_> {
-    /// The hex field and six channel values, in one grid of four equal columns, so
-    /// columns agree between rows: a value box changing width under a drag would
-    /// read as the row rearranging. The theme's mono face finishes the job.
+    /// The hex field and six channel values, in one grid of four equal columns, so a value box
+    /// changing width under a drag does not read as the row rearranging.
     #[expect(
         clippy::cast_sign_loss,
         reason = "the channel is clamped to 0..=255 before the cast"
@@ -542,8 +529,6 @@ impl Rows<'_> {
             });
     }
 
-    /// One grid cell: the channel's caption over its value, a drag from zero to the
-    /// cell's top.
     fn value_cell(&self, ui: &mut Ui, cell: ValueCell, value: &mut i64) -> CellWrite {
         let theme = self.theme;
         // Keyed on the channel letter alone: an id that moved with the unit would
@@ -576,7 +561,6 @@ impl Rows<'_> {
         }
     }
 
-    /// The two models, as one either-or choice.
     fn model_switch(&mut self, ui: &mut Ui) {
         let id = self.id;
         let gap = self.gap;
@@ -630,8 +614,8 @@ impl Rows<'_> {
     }
 }
 
-/// Fold this frame's writes into the bound color, rebuilding only the part
-/// the moved control owns; whether the color moved.
+/// Fold this frame's writes into the bound color, rebuilding only the part the moved control
+/// owns; whether the color moved.
 fn apply(state: &mut PickerState, color: &mut RgbaF32, writes: Writes) -> bool {
     let next = if let Some(exact) = writes.exact {
         exact

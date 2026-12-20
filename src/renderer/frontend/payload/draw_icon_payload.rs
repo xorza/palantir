@@ -6,10 +6,10 @@ use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::renderer::frontend::paint_sink::{PaintPayload, PaintSink};
 use crate::renderer::frontend::payload::spin::Spin;
 
-/// One baked-icon draw, in logical px; physical box, raster size and atlas slot are decided downstream.
+/// One baked-icon draw, in logical px; physical box, raster size and atlas slot are decided
+/// downstream.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct DrawIconPayload {
-    /// Fit-resolved paint rect.
     pub(crate) rect: Rect,
     pub(crate) icon: IconRef,
     /// Whole tint for a tintable icon, alpha only for a color one.

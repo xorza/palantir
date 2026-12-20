@@ -12,7 +12,6 @@ pub(crate) struct WheelSteps {
     pub(crate) horizontal_lines: f32,
 }
 
-/// What a wheel turn scrolls, in each unit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct WheelTravel {
     pub(crate) lines: Vec2,
@@ -30,7 +29,6 @@ impl Default for WheelSteps {
 }
 
 impl WheelSteps {
-    /// What a turn of `notches` scrolls under these settings.
     pub(crate) const fn travel(self, notches: Vec2) -> WheelTravel {
         let lines_x = notches.x * self.horizontal_lines;
         match self.vertical_lines {

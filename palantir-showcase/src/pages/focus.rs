@@ -40,7 +40,6 @@ struct State {
     filters: [bool; 3],
     target: String,
     policy: FocusPolicy,
-    /// The control that held focus last frame, by name.
     focused: Option<&'static str>,
 }
 
@@ -78,7 +77,6 @@ impl Seen {
     }
 }
 
-/// The form whose first field "Focus the form" focuses.
 fn form_id() -> WidgetId {
     WidgetId::from_hash("showcase::focus::form")
 }
@@ -443,7 +441,6 @@ fn policy(ui: &mut Ui, k: Kit, s: &mut State) {
     ui.set_focus_policy(s.policy);
 }
 
-/// Edits the live theme's ring, one slot for every widget.
 fn ring(ui: &mut Ui, k: Kit, look: &mut Appearance) {
     Section::new("Ring theme")
         .apis(&[api!(Ui::theme), api!(type FocusRingTheme)])

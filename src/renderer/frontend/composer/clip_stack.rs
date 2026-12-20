@@ -4,8 +4,8 @@ use crate::common::span::Span;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::urect::URect;
 
-/// One clip level: the resolved scissor plus the rounded-clip chain that
-/// travels with it, so a `PopClip` restores both as a unit.
+/// One clip level: the resolved scissor plus the rounded-clip chain that travels with it, so a
+/// `PopClip` restores both.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ClipFrame {
     pub(super) scissor: URect,
@@ -20,10 +20,9 @@ pub(super) struct ClipFrame {
     pub(super) whole: Rect,
 }
 
-/// The nested clips a compose walk has open, innermost last.
-///
-/// Compose-time scratch, bounded by tree depth (typically <8) and kept across frames for its
-/// capacity. A clip closes no group: each draw takes the scissor its run needs.
+/// The nested clips a compose walk has open, innermost last. Scratch bounded by tree depth
+/// (typically <8) and kept across frames for its capacity. A clip closes no group: each draw takes
+/// the scissor its run needs.
 #[derive(Debug, Default)]
 pub(super) struct ClipStack {
     frames: Vec<ClipFrame>,
@@ -32,9 +31,8 @@ pub(super) struct ClipStack {
 impl ClipStack {
     /// The clip in force: the stack top, or none at the root.
     ///
-    /// **Derived, not cached.** A mirror of the top would need reassigning in lockstep with every push
-    /// and pop, and readers would split across it. The stack is the only owner, so there is nothing for
-    /// them to disagree about.
+    /// **Derived, not cached.** A mirror of the top would need reassigning in lockstep with every
+    /// push and pop, and readers would split across it; the stack is the only owner.
     pub(super) fn top(&self) -> Option<ClipFrame> {
         self.frames.last().copied()
     }
@@ -51,7 +49,7 @@ impl ClipStack {
         self.frames.push(frame);
     }
 
-    /// Panics on a `PopClip` with no matching push, a malformed paint stream the composer cannot answer for.
+    /// Panics on a `PopClip` with no matching push, a malformed paint stream.
     pub(super) fn pop(&mut self) {
         self.frames
             .pop()
@@ -62,12 +60,11 @@ impl ClipStack {
         self.frames.clear();
     }
 
-    /// `bounds` held inside the clip in force: the pixels a draw of that extent can reach, paint-empty
-    /// exactly when the draw is culled.
-    ///
-    /// The same reject shape serves every shape-draw site, and the rect each then registers as occupied:
-    /// text's batch bounds are the union of its runs' clipped bounds, and the quad and higher tiers order
-    /// against what they paint, not what they would have painted unclipped.
+    /// `bounds` held inside the clip in force: the pixels a draw of that extent can reach,
+    /// paint-empty exactly when the draw is culled. Every shape-draw site shares this reject and
+    /// registers the rect it returns as occupied: text's batch bounds are the union of its runs'
+    /// clipped bounds, and the quad and higher tiers order against what they paint, not what they
+    /// would have painted unclipped.
     pub(super) fn clamped(&self, bounds: URect) -> URect {
         match self.scissor() {
             Some(scissor) => bounds.clamp_to(scissor),

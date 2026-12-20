@@ -17,7 +17,6 @@ fn joined(rows: &[(f32, QuadKey)]) -> Vec<f32> {
     joined_under(&scissored)
 }
 
-/// [`joined`] with each quad's run scissor, which moves with its quad.
 fn joined_under(rows: &[(f32, QuadKey, Option<URect>)]) -> Vec<f32> {
     let mut keys: Vec<QuadKey> = rows.iter().map(|&(_, key, _)| key).collect();
     let mut scissors: Vec<Option<URect>> = rows.iter().map(|&(_, _, scissor)| scissor).collect();

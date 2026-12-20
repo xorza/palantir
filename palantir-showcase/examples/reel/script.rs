@@ -1,5 +1,4 @@
-//! A slide's choreography: the steps a person and the camera take, run one after another on the
-//! frame clock.
+//! A slide's choreography: the steps a person and the camera take on the frame clock.
 use std::time::Duration;
 
 use palantir::glam::Vec2;
@@ -12,50 +11,42 @@ use crate::motion::{self, Glide, View};
 /// One thing that happens, in order: each step starts when the one before ends.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Step {
-    /// The camera glides to `to` over `length`.
-    Glide { to: View, length: Duration },
+    Glide {
+        to: View,
+        length: Duration,
+    },
     /// The cursor reaches for `target`, in the time Fitts' law gives its distance and size.
     Move(Target),
-    /// A press and a release where the cursor is.
     Click,
     /// A press where the cursor is, a reach to `target`, and a release there.
     Drag(Target),
-    /// Text typed a character every [`TYPE_STEP`].
     Type(&'static str),
     /// A change the slide makes to itself or the window, as a person's setting would.
     Act(fn(&mut Deck, &mut Ui)),
-    /// Nothing for this long.
     Hold(Duration),
 }
 
-/// Where a reach ends.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Target {
-    /// The center of a widget, where the last frame laid it out.
     Widget(WidgetId),
-    /// A point of a widget at a share of its width and height.
     WidgetAt(WidgetId, Vec2),
 }
 
 /// A typist's calm pace: 70 ms a character, about 170 words a minute.
 pub(crate) const TYPE_STEP: Duration = Duration::from_millis(70);
 
-/// A click's press, held as a finger holds it.
 const PRESS: Duration = Duration::from_millis(90);
 
-/// The pause after a click before the next step, so its ring is seen.
 const AFTER_CLICK: Duration = Duration::from_millis(350);
 
 /// Fitts' law, `a + b · log2(D / W + 1)`, with MacKenzie's mouse constants (a ≈ 0.2 s,
-/// b ≈ 0.1 s a bit; "Fitts' law as a research and design tool", 1992), slowed by [`CALM`] so a
-/// viewer follows the reach.
+/// b ≈ 0.1 s a bit; "Fitts' law as a research and design tool", 1992), slowed by [`CALM`].
 fn reach_time(distance: f32, width: f32) -> Duration {
     const CALM: f64 = 1.8;
     let bits = (f64::from(distance) / f64::from(width.max(8.0)) + 1.0).log2();
     Duration::from_secs_f64((0.2 + 0.1 * bits) * CALM)
 }
 
-/// The cursor's reach in flight.
 #[derive(Clone, Copy, Debug)]
 struct Reach {
     from: Vec2,
@@ -76,7 +67,6 @@ impl Reach {
     }
 }
 
-/// The camera's glide in flight.
 #[derive(Clone, Copy, Debug)]
 struct CameraRun {
     glide: Glide,
@@ -84,13 +74,12 @@ struct CameraRun {
     length: Duration,
 }
 
-/// Runs a list of steps on a harness, frame by frame. Everything it does is a function of the
-/// frame times it is given, so two runs feed the same input.
+/// Runs a list of steps on a harness, frame by frame, as a function of the frame times it is
+/// given, so two runs feed the same input.
 #[derive(Debug)]
 pub(crate) struct Runner {
     steps: Vec<Step>,
     next: usize,
-    /// When the step running now ends; the next starts there.
     step_end: Duration,
     cursor: Vec2,
     reach: Option<Reach>,
@@ -98,19 +87,16 @@ pub(crate) struct Runner {
     camera: View,
     camera_run: Option<CameraRun>,
     typing: Option<Typing>,
-    /// When a click's press is released.
     release_at: Option<Duration>,
     last_press: Option<Click>,
 }
 
-/// A press, when and where, for the click's ring.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Click {
     pub(crate) at: Duration,
     pub(crate) pos: Vec2,
 }
 
-/// Text being typed, a character a step, and how many of its characters are done.
 #[derive(Clone, Copy, Debug)]
 struct Typing {
     text: &'static str,
@@ -134,7 +120,6 @@ impl Runner {
         }
     }
 
-    /// When the last step ended, once every step has run.
     pub(crate) fn finished(&self) -> Option<Duration> {
         (self.next == self.steps.len() && self.idle()).then_some(self.step_end)
     }
@@ -143,7 +128,6 @@ impl Runner {
         self.cursor
     }
 
-    /// The last press, when and where, for the click's ring.
     pub(crate) const fn last_click(&self) -> Option<Click> {
         self.last_press
     }
@@ -152,8 +136,7 @@ impl Runner {
         self.camera
     }
 
-    /// Feed `h` what happens up to `now`: steps that start by then, the cursor's place and the
-    /// camera's view at `now`.
+    /// Feed `h` what happens up to `now`.
     pub(crate) fn feed(&mut self, now: Duration, h: &mut Harness, deck: &mut Deck) {
         loop {
             if let Some(at) = self.release_at
@@ -214,7 +197,6 @@ impl Runner {
         h.hover(self.cursor);
     }
 
-    /// No step still runs: the next may start.
     const fn idle(&self) -> bool {
         self.release_at.is_none()
             && self.typing.is_none()
@@ -277,8 +259,7 @@ impl Runner {
     }
 
     /// Press where the cursor is, refusing a second press near the last one inside the
-    /// double-click interval: a reel that reads as a double click where it means two clicks would
-    /// show a selection it never meant.
+    /// double-click interval, which would show a selection the reel never meant.
     fn press(&mut self, at: Duration, h: &mut Harness) {
         if let Some(Click {
             at: last,
@@ -308,7 +289,7 @@ mod tests {
     use crate::script::reach_time;
 
     /// A reach of 600 px to a 40 px target carries log2(16) = 4 bits: (0.2 + 0.1 · 4) · 1.8 =
-    /// 1.08 s; one twice as far adds about a bit.
+    /// 1.08 s.
     #[test]
     fn a_reach_takes_the_time_fitts_law_gives() {
         assert_eq!(

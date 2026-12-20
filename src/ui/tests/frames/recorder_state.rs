@@ -11,7 +11,9 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::{button::Button, panel::Panel};
 use glam::Vec2;
 
-/// `response_for`'s interaction half routes against the one-frame-stale cascade, so on the frame a subtree becomes disabled a widget could see `hovered`/`clicked` with `disabled == true`, which steady state never produces (disabled entries carry `Sense::NONE`).
+/// `response_for`'s interaction half routes against the one-frame-stale cascade, so on the frame a
+/// subtree becomes disabled a widget could see `hovered`/`clicked` with `disabled == true`, which
+/// steady state never produces (disabled entries carry `Sense::NONE`).
 #[test]
 fn freshly_disabled_subtree_masks_stale_interactions() {
     use crate::shape::paint::lowered_brush::LoweredBrush;

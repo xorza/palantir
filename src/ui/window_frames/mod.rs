@@ -1,8 +1,11 @@
-//! [`WindowFrames`]: what owns one window's frames, the [`Ui`] an app records through and the engines
-//! only a frame runs, and what the window keeps to reach its target. A host holds it, and a widget,
-//! which holds a `&mut Ui`, cannot reach it.
+//! [`WindowFrames`]: what owns one window's frames, the [`Ui`] an app records through and the
+//! engines only a frame runs, and what the window keeps to reach its target. A host holds it; a
+//! widget, which holds a `&mut Ui`, cannot reach it.
 //!
-//! [`WindowFrames::frame`] classifies the frame ([`FramePlan`]), then either paints from the retained tree (`PaintOnly`) or runs one to three [`WindowFrames::record_pass`]es (`pre_record`, user closure, `post_record`) and `finalize_frame`; damage runs last, in `close_frame`. Per-pass resets live in [`WindowFrames::pre_record`], the once-per-frame sweep in `finalize_frame`: the question is whether the user closure re-asserts the state.
+//! [`WindowFrames::frame`] classifies the frame ([`FramePlan`]), then either paints from the
+//! retained tree (`PaintOnly`) or runs one to three [`WindowFrames::record_pass`]es and
+//! `finalize_frame`; damage runs last, in `close_frame`. State the user closure re-asserts resets
+//! per pass in [`WindowFrames::pre_record`]; the rest is swept once per frame in `finalize_frame`.
 
 pub(crate) mod present;
 
@@ -42,13 +45,12 @@ use crate::window::window_token::WindowToken;
 use std::mem;
 use std::time::Duration;
 
-/// One window's frames: its [`Ui`], the engines that run over it with the retained caches each needs
-/// to run incrementally (measure cache, previous cascade, last paint snapshot), and what the window
-/// keeps to reach its target. The engines sit beside the `Ui`, so a pass can hold `&ui.forest` while
-/// it writes `&mut layout`, and so a widget cannot reach them. This is the shape of Masonry's
-/// `RenderRoot`, the composition root a host gives events and asks to redraw. Its methods here run a
-/// frame through damage, and those in [`present`] take it to a target. Refused: a frame type under a
-/// driver type, always built together, which a dozen forwarding methods joined.
+/// One window's frames: its [`Ui`], the engines that run over it with the retained caches each
+/// needs to run incrementally, and what the window keeps to reach its target. The engines sit
+/// beside the `Ui`, so a pass can hold `&ui.forest` while it writes `&mut layout`, and a widget
+/// cannot reach them. This is the shape of Masonry's `RenderRoot`. Its methods here run a frame
+/// through damage; those in [`present`] take it to a target. Refused: a frame type under a driver
+/// type, always built together, which a dozen forwarding methods joined.
 /// [`FrameRuntime`](crate::ui::frame_runtime::FrameRuntime) stays on `Ui`, as a record reads its
 /// clock and writes its requests and wakes.
 ///
@@ -62,7 +64,6 @@ pub(crate) struct WindowFrames {
     cascade: CascadeEngine,
     /// Retains the previous frame's paint snapshot, making the damage diff incremental.
     damage: DamageEngine,
-    /// The window the app records for.
     token: WindowToken,
     /// What the window's frames keep on the device.
     stream: RenderStream,
@@ -118,12 +119,10 @@ impl WindowFrames {
         }
     }
 
-    /// The window's `Ui`.
     pub(crate) const fn ui(&self) -> &Ui {
         &self.ui
     }
 
-    /// The window's `Ui`, mutably.
     pub(crate) const fn ui_mut(&mut self) -> &mut Ui {
         &mut self.ui
     }
@@ -133,24 +132,21 @@ impl WindowFrames {
         self.ui.frame_runtime.is_first_frame()
     }
 
-    /// The window the app records for.
     #[cfg(feature = "winit")]
     pub(crate) const fn token(&self) -> WindowToken {
         self.token
     }
 
-    /// Feed an event that arrived at `now`. The winit host stamps it on an input clock
-    /// of its own, which runs on while a hidden window's frame clock skips the span,
-    /// so two presses either side never read as a double click; the offscreen host
-    /// stamps it from the source its frames read. The [`InputDelta`] says whether
-    /// to redraw.
+    /// Feed an event that arrived at `now`. The winit host stamps it on an input clock of its
+    /// own, which runs on while a hidden window's frame clock skips the span, so two presses
+    /// either side never read as a double click; the offscreen host stamps it from the source its
+    /// frames read. The [`InputDelta`] says whether to redraw.
     #[inline]
     pub(crate) fn on_input(&mut self, event: InputEvent<'_>, now: Duration) -> InputDelta {
         let double_click = self.ui.double_click_interval();
         self.ui.input.on_input(event, double_click, now)
     }
 
-    /// The window's host sets the waker [`Ui::waker`] hands out.
     pub(crate) fn set_waker(&mut self, waker: Waker) {
         self.ui.host.waker = waker;
     }
@@ -209,7 +205,8 @@ impl WindowFrames {
         self.ui.frame_runtime.set_display(display);
     }
 
-    /// Drives one application frame: runs [`App::record`], and replays it for cold-start warmup, action input, or `request_relayout`. Paint-only frames skip it.
+    /// Drives one application frame: runs [`App::record`], and replays it for cold-start warmup,
+    /// action input, or `request_relayout`. Paint-only frames skip it.
     fn frame<T: App>(&mut self, stamp: FrameStamp, app: &mut T) -> RecordedFrame {
         tracy::zone!("WindowFrames::frame");
 
@@ -218,7 +215,9 @@ impl WindowFrames {
         let processing = match plan {
             FramePlan::PaintOnly => {
                 tracy::zone!("WindowFrames::frame.paint_only");
-                // Record payloads are not cleared: the live `tree.shapes` still index into them. PaintOnly skips `post_record`'s input cleanup, so under `OnDelta` an unrouted event can land here with the sticky arrival flag set.
+                // Record payloads are not cleared: the live `tree.shapes` still index into them.
+                // PaintOnly skips `post_record`'s input cleanup, so under `OnDelta` an unrouted
+                // event can land here with the sticky arrival flag set.
                 self.ui.input.clear_edges();
                 FrameProcessing::PaintOnly
             }
@@ -357,7 +356,8 @@ impl WindowFrames {
             }
         };
 
-        // Re-queue the next paint-anim boundary on every path, else PaintOnly drains the ANIM wake and the caret freezes.
+        // Re-queue the next paint-anim boundary on every path, else PaintOnly drains the ANIM
+        // wake and the caret freezes.
         if let Some(min_wake) = self.ui.input.arranged.cascade.min_paint_animation_wake(
             &self.ui.forest,
             surface,
@@ -391,15 +391,22 @@ impl WindowFrames {
         }
     }
 
-    /// Cold-start record pass, run once before frame 1 and discarded: the cascade is empty until something records, so early events hit-test against nothing.
+    /// Cold-start record pass, run once before frame 1 and discarded: the cascade is empty until
+    /// something records, so early events hit-test against nothing.
     ///
     /// It runs against a **scratch [`Input`]** so that:
     ///
-    /// - nothing consumes the real queues (pass B's `Input::clear_edges` would discard a pre-frame click),
+    /// - nothing consumes the real queues (pass B's `Input::clear_edges` would discard a
+    ///   pre-frame click),
     /// - no watcher fires (`watch_*` bypasses hit-testing and would see pre-frame events twice),
-    /// - no press resolves focus against an empty hit index ([`FocusPolicy`](crate::primitives::input::focus_policy::FocusPolicy) would read it as a press on nothing).
+    /// - no press resolves focus against an empty hit index
+    ///   ([`FocusPolicy`](crate::primitives::input::focus_policy::FocusPolicy) would read it as a
+    ///   press on nothing).
     ///
-    /// The scratch starts with the real focus, and the real input keeps what the pass asked of it (`set_focus`, `clear_focus`, `withdraw_input_scope`). Afterwards the real input is restored and `pointer_pos` re-routed against the new cascade. Relayout/repaint requests are withdrawn, else frame 1 runs three record passes instead of two.
+    /// The scratch starts with the real focus, and the real input keeps what the pass asked of it
+    /// (`set_focus`, `clear_focus`, `withdraw_input_scope`). Afterwards the real input is restored
+    /// and `pointer_pos` re-routed against the new cascade. Relayout/repaint requests are
+    /// withdrawn, else frame 1 runs three record passes instead of two.
     ///
     /// [`Input`]: crate::input::Input
     fn warmup<T: App>(&mut self, app: &mut T) {
@@ -413,19 +420,18 @@ impl WindowFrames {
         self.ui.frame_runtime.withdraw_requests();
     }
 
-    /// One `pre_record`, user record, `post_record` cycle; returns whether it saw action input
-    /// (which triggers a second pass).
+    /// One `pre_record`, user record, `post_record` cycle; returns whether it saw action input,
+    /// which triggers a second pass.
     fn record_pass<T: App>(&mut self, app: &mut T, pass: RecordPass) -> bool {
         let action_flag = self.record_user(app, pass);
         self.post_record();
         action_flag
     }
 
-    /// `pre_record`, then the user closure under the viewport root; returns whether it saw action
-    /// input.
     fn record_user<T: App>(&mut self, app: &mut T, pass: RecordPass) -> bool {
         self.pre_record(pass);
-        // Synthetic viewport root for Layer::Main; else the first user node becomes the root and layout forces its rect to the surface, overriding its `Sizing` / `Sense`.
+        // Synthetic viewport root for Layer::Main; else the first user node becomes the root and
+        // layout forces its rect to the surface, overriding its `Sizing` / `Sense`.
         let viewport_id = self
             .ui
             .resolve_ident(IdRecipe::Verbatim(WidgetId::VIEWPORT));
@@ -446,9 +452,7 @@ impl WindowFrames {
     ///
     /// Each reset is per *pass* because the closure re-asserts it; a `PaintOnly` frame runs no
     /// closure and must keep the previous values. State the closure does not re-assert belongs in
-    /// `finalize_frame`'s sweep. The overlay stack steps a modal's cancel on by one pass, so a
-    /// `PaintOnly` frame leaves it for the next pass that records. A further per-pass reset goes
-    /// here.
+    /// `finalize_frame`'s sweep.
     fn pre_record(&mut self, pass: RecordPass) {
         tracy::zone!("WindowFrames::pre_record");
         self.ui.frame_runtime.begin_pass(pass);
@@ -464,7 +468,9 @@ impl WindowFrames {
         self.ui.overlays.begin_pass();
     }
 
-    /// Record half of a pass: finalize hashes, measure, arrange, cascade. Cascade runs here so pass B of a `request_relayout` frame reads pass A's rects via [`Ui::response_for`]. Stale cache entries can't match live keys and are reaped in `finalize_frame`.
+    /// Record half of a pass: finalize hashes, measure, arrange, cascade. Cascade runs here so
+    /// pass B of a `request_relayout` frame reads pass A's rects via [`Ui::response_for`]. Stale
+    /// cache entries can't match live keys and are reaped in `finalize_frame`.
     fn post_record(&mut self) {
         tracy::zone!("WindowFrames::post_record");
         self.ui.forest.post_record();

@@ -5,7 +5,6 @@ use palantir::{
     Text, Ui,
 };
 
-/// The dock's tabs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Tab {
     Scene,
@@ -33,7 +32,6 @@ pub(crate) fn state() -> DockState<Tab> {
     dock
 }
 
-/// What the panes show: each tab's name, large.
 #[derive(Debug)]
 pub(crate) struct Panes;
 

@@ -1,9 +1,9 @@
 // Android's sparkle ripple, ported from AOSP `RippleShader.java` and the timing of
 // `RippleAnimationSession.java` (Copyright (C) 2021 The Android Open Source Project, Apache License
 // 2.0): a soft disc of the theme's color under a ring of sparkles of its highlight, both from the
-// press toward the rect's center. Its progress runs to 0.5 over `enter_seconds` along FastOutSlowIn, then
-// linearly to 1 over `exit_seconds`. It works in physical px, as Android does, and the sparkles' noise
-// starts at the press's `seed` in place of Android's clock.
+// press toward the rect's center. Its progress runs to 0.5 over `enter_seconds` along
+// FastOutSlowIn, then linearly to 1 over `exit_seconds`. It works in physical px, as Android
+// does, and the sparkles' noise starts at the press's `seed` in place of Android's clock.
 
 const SPARKLE_PI: f32 = 3.1415926535897932384626;
 

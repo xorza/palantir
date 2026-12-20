@@ -1,5 +1,5 @@
-//! Loading effects: the derive's layout, each refusal, a replacing load, a refused reload, and a
-//! name used with other types.
+//! Loading effects: the derive's layout, each refusal, replacing and refused loads, and a name used
+//! with other types.
 
 use crate::effect::tests::*;
 
@@ -54,8 +54,7 @@ fn a_matching_effect_loads() {
     assert!(h.ui().has_effect(RING));
 }
 
-/// Each refusal its own case: text that does not parse, a module that does not validate, no
-/// `effect`, each signature departure, too many image slots, a binding of the app's own.
+/// Each refusal is its own case.
 #[test]
 fn each_refusal_is_its_own_case() {
     let parse = load("fn effect(").unwrap_err();
@@ -186,8 +185,8 @@ fn each_refusal_is_its_own_case() {
         binding.to_string(),
         "the effect's WGSL binds `other` itself, where palantir binds every resource"
     );
-    // A name like a slot's binds of its own past the slots declared: no slot here, so neither
-    // the sampler nor `effect_image0` is the contract's.
+    // A name like a slot's binds of its own past the slots declared: neither the sampler nor
+    // `effect_image0` is the contract's when no slot is declared.
     for name in ["effect_image0", "effect_sampler"] {
         let ty = if name == "effect_sampler" {
             "sampler"
@@ -207,8 +206,7 @@ fn each_refusal_is_its_own_case() {
 }
 
 /// A source of `n` image slots declares the sampler at binding 0 of group 1 and `effect_image0` to
-/// `effect_image{n-1}` at bindings 1 to `n`: two slots read `effect_image1`, and the module
-/// carries both declarations and the slot count; `effect_image2` is no name with two slots, and
+/// `effect_image{n-1}` at bindings 1 to `n`; `effect_image2` is no name with two slots, and
 /// `effect_sampler` none with no slot.
 #[test]
 fn image_slots_declare_their_images() {
@@ -247,9 +245,8 @@ fn image_slots_declare_their_images() {
     ));
 }
 
-/// The parameter struct against `Ring`, one departure each: a member short, a member renamed, a
-/// member moved by `@align(32)`, a member retyped, and a span grown by `@size(16)` on the last,
-/// from 32 B to 48 B.
+/// The parameter struct against `Ring`, one departure each: a member short, renamed, moved by
+/// `@align(32)`, retyped, and a span grown by `@size(16)` on the last, from 32 B to 48 B.
 #[test]
 fn each_parameter_departure_names_itself() {
     let layout = |params: &str| match load(&ring_wgsl(params, RING_ENTRY)) {
@@ -305,8 +302,7 @@ fn each_parameter_departure_names_itself() {
 
 /// 260 B of parameters, past the 256 B an instance holds, is refused before the WGSL is read.
 /// Whether `effect` takes parameters follows `U`'s bytes, not its field list: 16 B listed as no
-/// fields want a second argument. The source's `Debug` and the alternative's equality need
-/// nothing of `U`.
+/// fields want a second argument.
 #[test]
 fn parameters_past_the_limit_are_refused() {
     #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -360,8 +356,8 @@ fn parameters_past_the_limit_are_refused() {
     assert_ne!(ReducedEffect::<Huge>::Same, ReducedEffect::Nothing);
 }
 
-/// A backdrop effect's reach is its source's, over each paint's own parameters, so two paints of
-/// one effect read as far as theirs give: `|dx|` here, 3 and 7. A color effect keeps none.
+/// A backdrop effect's reach is its source's over each paint's own parameters: `|dx|` here, 3 and
+/// 7. A color effect keeps none.
 #[test]
 fn a_backdrop_effects_reach_is_its_sources_over_each_paints_parameters() {
     let registry = EffectRegistry::default();
@@ -384,8 +380,8 @@ fn a_backdrop_effects_reach_is_its_sources_over_each_paints_parameters() {
     });
 }
 
-/// A second load under a name replaces the first, its power-saver alternative with it; a reload
-/// that fails returns its error and leaves the effect loaded before.
+/// A second load under a name replaces the first, its power-saver alternative with it; a failed
+/// reload leaves the effect loaded before.
 #[test]
 fn a_load_replaces_and_a_refused_reload_keeps_the_last() {
     let registry = EffectRegistry::default();
@@ -415,8 +411,8 @@ fn a_load_replaces_and_a_refused_reload_keeps_the_last() {
     );
 }
 
-/// Every registry holds the stock ripples from its start, the sparkle saving power with the flat
-/// one, and no app load takes a name in their prefix, valid source or not, so none replaces them.
+/// Every registry holds the stock ripples, the sparkle saving power with the flat one, and no app
+/// load takes a name in their prefix, valid source or not.
 #[test]
 fn the_stock_ripples_hold_their_reserved_names() {
     let registry = EffectRegistry::default();
@@ -448,8 +444,7 @@ fn the_stock_ripples_hold_their_reserved_names() {
     assert_eq!(registry.epoch(), 4, "the four stock loads alone");
 }
 
-/// The stock effects are checked once a process: every call hands back the same effects, and each
-/// holds the module checking its source makes, which a registry registers as it would an app's.
+/// The stock effects are checked once a process, each holding the module its source's check makes.
 #[test]
 fn the_stock_effects_are_checked_once_as_an_apps_are() {
     let effects = stock::effects();
@@ -464,7 +459,6 @@ fn the_stock_effects_are_checked_once_as_an_apps_are() {
     check(&effects.glass.module, effects.glass.source.check());
 }
 
-/// An app's press effect: its press color, over.
 const RIPPLE_WGSL: &str = concat!(
     include_str!("../stock/press.wgsl"),
     "fn effect(input: EffectInput, params: Params) -> EffectOutput {
@@ -472,10 +466,9 @@ const RIPPLE_WGSL: &str = concat!(
     }"
 );
 
-/// A theme's press slots name only effects over `PressParams` that are loaded, and its chromes'
-/// materials only backdrop effects over `MaterialInput`: one nothing loaded and one of other
-/// parameters are each refused with the name, and the theme held before stays; a stock ripple, a
-/// stock material and an app's press effect are taken.
+/// A theme's press slots name only loaded effects over `PressParams`, and its chromes' materials
+/// only backdrop effects over `MaterialInput`; a refusal names the theme's name and keeps the
+/// theme held before.
 #[test]
 fn a_theme_names_only_loaded_effects() {
     let mut h = Harness::mono(UVec2::new(16, 16));
@@ -513,9 +506,9 @@ fn a_theme_names_only_loaded_effects() {
         ThemeEffectError::NotPress(blend).to_string(),
         "the theme's press effect `blend` is not a color effect over `PressParams`"
     );
-    // A slot's material is checked as a press slot is: a name nothing loaded, one loaded as a
-    // color effect, and parameters of another lane count are refused, in the tooltip's slot and
-    // in the modal's scrim alike; the stock glass is a material.
+    // A slot's material is checked as a press slot is: a name nothing loaded, a color effect, and
+    // parameters of another lane count are refused, in the tooltip's slot and the modal's scrim
+    // alike; the stock glass is a material.
     let wearing = |name: &str| {
         let mut theme = Theme::stock(scheme);
         let material = EffectName::<(), BackdropEffect>::named(name).unwrap();
@@ -608,8 +601,7 @@ fn a_theme_names_only_loaded_effects() {
 }
 
 /// A name keeps the parameter type and kind it loaded with: naming it with others, to load or to
-/// ask, panics with both, and so does a power-saver alternative loaded with other types. A shape
-/// that names an effect nothing loaded panics with the name as it is added.
+/// ask, panics, and so does a power-saver alternative loaded with other types.
 #[test]
 fn a_name_used_with_other_types_panics() {
     let registry = EffectRegistry::default();
@@ -653,8 +645,7 @@ fn a_name_used_with_other_types_panics() {
 }
 
 /// A material's effect is a backdrop effect that binds no image, over f32 lanes that fit a
-/// material: one that binds an image loads, as an `EffectPaint` may paint it, and no material
-/// wears it; the stock ones and an app's over two lanes take materials of their lane counts.
+/// material; one that binds an image loads but no material wears it.
 #[test]
 fn a_material_effect_is_a_backdrop_effect_over_lanes() {
     let registry = EffectRegistry::default();
@@ -706,8 +697,7 @@ fn a_material_effect_is_a_backdrop_effect_over_lanes() {
     }
 }
 
-/// `effect_backdrop` is a backdrop effect's alone: the same text loads as a backdrop effect and
-/// fails to parse as a color effect, where the name is not declared.
+/// `effect_backdrop` is a backdrop effect's alone: the same text fails to parse as a color effect.
 #[test]
 fn only_a_backdrop_effect_reads_what_is_under_it() {
     let params = ParamsLayout {

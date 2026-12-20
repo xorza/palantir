@@ -32,11 +32,9 @@ pub(crate) const TEXEL_SIZE: u32 = 4;
 
 pub(crate) const MAX_TEXEL_SIZE: u32 = 16;
 
-/// Texel dimensions for a surface of `size` logical px at one texel per `texel_size` physical px, no
-/// finer than the window shows it and under the device cap. A surface larger than the window
-/// stretches a window-sized texture over the part no one can see, so its memory follows the
-/// window, never a length. Total over every input (NaN, negative, absurd): it lands on the floor
-/// or the cap.
+/// Texel dimensions for a surface of `size` logical px at one texel per `texel_size` physical px,
+/// no finer than the window shows it and under the device cap. Total over every input (NaN,
+/// negative, absurd): it lands on the floor or the cap.
 #[expect(
     clippy::cast_sign_loss,
     reason = "the saturating cast is the clamp: a negative or NaN size lands on zero, then on the floor"

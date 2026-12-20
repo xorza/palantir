@@ -59,21 +59,17 @@ use std::mem;
 struct TextEditState {
     edit: EditState,
     view: ViewState,
-    /// Selection wash for the painter, retained so a held drag allocates once
-    /// (`long_multiline_selection_alloc_free`). On the row, not in [`ViewState`], so its
-    /// borrow stays disjoint from `ViewState::update`.
+    /// Selection wash, retained so a held drag allocates once. Kept here, not in [`ViewState`],
+    /// so its borrow stays disjoint from `ViewState::update`.
     selection_rects: Vec<Rect>,
-    /// An interned placeholder's characters, copied out of the arena so the pass can measure them
-    /// while holding `&mut Ui`.
+    /// An interned placeholder copied out of the arena, so the pass can measure it under `&mut Ui`.
     placeholder: String,
     /// The focus session has an uncommitted result; stops a blur after Enter committing twice.
     commit_pending: bool,
     composition: Composition,
-    /// A [buffered](TextEdit::buffered) field's text, which the field edits in place of a bound
-    /// `String`.
+    /// A [buffered](TextEdit::buffered) field's text.
     draft: String,
-    /// A buffered field's current value, copied out so an interned one is read while the pass
-    /// holds `&mut Ui`.
+    /// A buffered field's current value, copied out like `placeholder`.
     current: String,
 }
 
@@ -103,40 +99,35 @@ impl TextEditState {
     }
 }
 
-/// Editable text leaf: typing (see [`KeyText`](crate::KeyText)), caret motion,
-/// drag-select, multi-line, cut/copy/paste, undo/redo, escape-to-blur and
-/// click-to-place-caret. [`Self::new`] borrows `&'a mut String`, the host's storage, and edits it
+/// Editable text leaf: typing (see [`KeyText`](crate::KeyText)), caret motion, drag-select,
+/// multi-line, cut/copy/paste, undo/redo and escape-to-blur. [`Self::new`] borrows `&'a mut String`, the host's storage, and edits it
 /// live; [`Self::buffered`] edits a draft of its own and hands the result back on commit.
 ///
-/// While focused it asks for IME text ([`Ui::request_ime_area`]): the composition shows
-/// at the caret and the bound `String` changes only on commit. Commits type as keys
-/// do, so control characters (newlines included) are dropped.
+/// While focused it asks for IME text ([`Ui::request_ime_area`]); the bound `String` changes only
+/// on commit. Commits type as keys do, so control characters (newlines included) are dropped.
 ///
 /// The wheel pans only along the axis the text overflows (x single-line, y for
 /// [`Self::multiline`]) and reaches the container behind on the other.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct TextEdit<'a> {
-    /// The text the field edits.
     text: Bound<'a>,
     field: EditField<'a>,
 }
 
-/// Everything a [`TextEdit`] is but its text, which a pass runs on beside the text it edits.
+/// Everything a [`TextEdit`] is but its text.
 #[derive(Debug)]
 struct EditField<'a> {
     widget: Widget,
     style: Option<&'a TextEditTheme>,
     overrides: TextStyleOverrides,
     placeholder: TextInput<'a>,
-    /// Enter inserts `\n`, paste keeps newlines, and text soft-wraps. Set via [`Self::multiline`].
+    /// Set via [`Self::multiline`].
     multiline: bool,
     /// Caller alignment of the text in the inner rect; `None` picks by mode.
     text_align: Option<Align>,
-    /// Max characters (Unicode scalar values); `None` is unbounded. Overflowing input is dropped.
+    /// Max Unicode scalar values; `None` is unbounded.
     max_chars: Option<usize>,
-    /// Select the whole buffer when focus arrives without a same-frame press, so the first
-    /// keystroke replaces it.
     select_all_on_focus: bool,
     escape_falls_through: bool,
 }
@@ -144,7 +135,6 @@ struct EditField<'a> {
 /// What a [`TextEdit`] edits.
 #[derive(Debug)]
 enum Bound<'a> {
-    /// The caller's `String`, edited in place.
     Live(&'a mut String),
     /// A draft the field keeps, filled from this value while the field is idle.
     Buffered(TextInput<'a>),
@@ -158,13 +148,10 @@ impl<'a> TextEdit<'a> {
     }
 
     /// A single-line editor of a draft the field keeps under its id, for a value the caller
-    /// stores in another form or changes only on a whole edit. A frame after one the field was
-    /// not focused in starts with the draft at `current`: an idle field shows the value, and a
-    /// session starts from it. Escape puts `current` back, and the frame that commits, on Enter
-    /// or on the blur that ends the session, hands the draft over as
-    /// [`TextEditResponse::committed_text`] when it differs from `current`. The frame focus
-    /// leaves follows a focused one, so the draft lives to commit. The id must be stable across
-    /// frames, as the draft is kept under it.
+    /// stores in another form or changes only on a whole edit. The draft resets to `current`
+    /// while the field is idle and on Escape; on commit it comes back as
+    /// [`TextEditResponse::committed_text`] when it differs from `current`. The id must be stable
+    /// across frames.
     #[track_caller]
     pub fn buffered(current: impl Into<TextInput<'a>>) -> Self {
         Self::over(Bound::Buffered(current.into()))
@@ -172,11 +159,10 @@ impl<'a> TextEdit<'a> {
 
     #[track_caller]
     fn over(text: Bound<'a>) -> Self {
-        // A scrolling viewport over one child. A child, because text placement is an
-        // alignment and needs the arranged rect. Scrolling, because a panned axis reports no
-        // min-content, so a `Fill` field in a narrower container scrolls instead of
-        // refusing to fit. `SCROLL` as well as `CLICK` so an overflowing editor has
-        // somewhere to go; `pass` narrows it to the overflow axis before the node records.
+        // A scrolling viewport over one child: text placement is an alignment and needs the
+        // arranged rect, and a panned axis reports no min-content, so a `Fill` field in a
+        // narrower container scrolls instead of refusing to fit. `pass` narrows `SCROLL` to the
+        // overflow axis before the node records.
         let widget = Widget::scroll(ScrollAxes::BOTH)
             .sense(Sense::CLICK | Sense::SCROLL)
             .focusable(true);
@@ -198,8 +184,7 @@ impl<'a> TextEdit<'a> {
 
     /// Per-instance override of [`Theme::text_edit`](crate::Theme::text_edit); all-or-nothing. To
     /// tweak one axis, share a bundle with `..ui.theme().text_edit.clone()`. Buffer
-    /// font/leading/color live on the per-state `text` overrides
-    /// ([`crate::TextStyleOverrides`]); unset axes inherit [`crate::Theme::text`].
+    /// font/leading/color live on the per-state `text` overrides ([`crate::TextStyleOverrides`]).
     pub fn style(mut self, s: impl Into<Option<&'a TextEditTheme>>) -> Self {
         self.field.style = s.into();
         self
@@ -216,10 +201,8 @@ impl<'a> TextEdit<'a> {
         self
     }
 
-    /// Font size in logical px, a *length*, overriding the resolved look's.
-    ///
-    /// Named apart from [`Configure::size`], which is the widget's layout
-    /// extent.
+    /// Font size in logical px, overriding the resolved look's. Named apart from
+    /// [`Configure::size`], the widget's layout extent.
     ///
     /// # Panics
     ///
@@ -230,9 +213,8 @@ impl<'a> TextEdit<'a> {
         self
     }
 
-    /// Line height as a multiple of the font size, overriding the resolved
-    /// look's `line_height_factor`. Sets the caret's height with it. `factor`:
-    /// *positive*, as a theme file's is.
+    /// Line height as a multiple of the font size, overriding the resolved look's
+    /// `line_height_factor`. Sets the caret's height with it.
     ///
     /// # Panics
     ///
@@ -261,59 +243,56 @@ impl<'a> TextEdit<'a> {
         self
     }
 
-    /// Every text axis at once, in place of what the setters above set: for a wrapper handing on
-    /// the overrides its own setters checked.
+    /// Every text axis at once, for a wrapper handing on overrides its own setters checked.
     pub(crate) const fn overrides(mut self, overrides: TextStyleOverrides) -> Self {
         self.field.overrides = overrides;
         self
     }
 
-    /// Shape the buffer bold — [`Self::weight`] with [`FontWeight::BOLD`].
+    /// [`Self::weight`] with [`FontWeight::BOLD`].
     pub const fn bold(mut self) -> Self {
         self.field.overrides.weight = Some(FontWeight::BOLD);
         self
     }
 
-    /// Shape the buffer italic via [`Self::slant`]; `.bold().italic()` is bold italic.
+    /// Italic via [`Self::slant`]; `.bold().italic()` is bold italic.
     pub const fn italic(mut self) -> Self {
         self.field.overrides.slant = Some(FontSlant::Italic);
         self
     }
 
-    /// Select the whole buffer when the field gains focus. Focus from a click selects on
-    /// the release, unless the press dragged a selection or double-clicked a word.
-    /// Default off.
+    /// Select the whole buffer when the field gains focus, so the first keystroke replaces it.
+    /// Focus from a click selects on the release, unless the press dragged a selection or
+    /// double-clicked a word. Default off.
     pub const fn select_all_on_focus(mut self, select_all_on_focus: bool) -> Self {
         self.field.select_all_on_focus = select_all_on_focus;
         self
     }
 
-    /// Drop `ESCAPE` from the field's scope so Escape resolves to the enclosing
-    /// overlay. For a field that filters its container (a palette's search box); off by
-    /// default because for a rename or value editor Escape is the cancel and must not
-    /// reach past the field.
+    /// Drop `ESCAPE` from the field's scope so Escape resolves to the enclosing overlay, for a
+    /// field that filters its container (a palette's search box). Off by default: in a rename or
+    /// value editor Escape cancels and must not reach past the field.
     pub const fn escape_falls_through(mut self, escape_falls_through: bool) -> Self {
         self.field.escape_falls_through = escape_falls_through;
         self
     }
 
-    /// Cap the buffer at `n` characters. Insertions are truncated; longer existing content is left
-    /// alone. `n == 0` rejects every insertion.
+    /// Cap the buffer at `n` characters. Insertions are truncated; longer existing content is
+    /// left alone. `n == 0` rejects every insertion.
     pub const fn max_chars(mut self, n: usize) -> Self {
         self.field.max_chars = Some(n);
         self
     }
 
-    /// Position of the text inside the inner rect. Defaults: `Align::LEFT`
-    /// single-line, `Align::TOP_LEFT` multi-line. Distinct from [`Configure::align`],
-    /// which positions the widget in its parent's slot.
+    /// Position of the text inside the inner rect. Defaults: `Align::LEFT` single-line,
+    /// `Align::TOP_LEFT` multi-line. Distinct from [`Configure::align`], which positions the
+    /// widget in its parent's slot.
     pub fn text_align(mut self, a: impl Into<Align>) -> Self {
         self.field.text_align = Some(a.into());
         self
     }
 
-    /// Switch to multi-line: Enter inserts `\n`, paste keeps newlines, text soft-wraps, and
-    /// click/caret/selection use cosmic-text's 2D layout.
+    /// Switch to multi-line: Enter inserts `\n`, paste keeps newlines and text soft-wraps.
     pub const fn multiline(mut self, multiline: bool) -> Self {
         self.field.multiline = multiline;
         self
@@ -330,8 +309,7 @@ impl<'a> TextEdit<'a> {
         let Self { text, mut field } = self;
         field.widget.configure().default_clip(ClipMode::Rect);
         let id = field.widget.resolve(ui);
-        // The state row is held for the whole pass because its stages are separated by
-        // `&mut Ui` calls; `with_state` moves it out and back without allocating.
+        // The row is held for the whole pass because its stages are separated by `&mut Ui` calls.
         ui.with_state::<TextEditState, _>(id, |ui, state| match text {
             Bound::Live(text) => field.pass(ui, state, id, text),
             Bound::Buffered(current) => field.buffered_pass(ui, state, id, &current),
@@ -340,8 +318,7 @@ impl<'a> TextEdit<'a> {
 }
 
 impl EditField<'_> {
-    /// [`Self::pass`] over the draft of a [buffered](TextEdit::buffered) field: filled from `current`
-    /// while idle and on Escape, and handed back on a commit that changed it.
+    /// [`Self::pass`] over the draft of a [buffered](TextEdit::buffered) field.
     fn buffered_pass(
         self,
         ui: &mut Ui,
@@ -378,27 +355,23 @@ impl EditField<'_> {
         text: &mut String,
     ) -> TextEditResponse {
         let mut is_focused = ui.focus() == Some(id);
-        // The pass's one probe, handed back by `show`. Through `Widget::response`, so
-        // `disabled` is folded in; a copy taken before the fold would report a freshly
-        // disabled field as live.
+        // Through `Widget::response` so `disabled` is folded in; an earlier copy would report a
+        // freshly disabled field as live.
         let mut response = self.widget.response(ui);
-        // A disabled editor must not keep focus or it would route typing / paste / undo into the
-        // host's buffer. Kick it out and run this frame unfocused.
+        // A disabled editor must not keep focus, or typing, paste and undo reach the host's buffer.
         if is_focused && response.disabled {
             ui.clear_focus();
             is_focused = false;
             response.focused = false;
         }
-        // A focused editor takes the classes it edits with, so an app-level Ctrl+Z undoes
-        // this buffer. `ACCEL` stays out (see `KeyFilter::TEXT_FIELD`) so Ctrl+S still
-        // saves mid-edit. The same value gates the drain in the input pass.
+        // `ACCEL` stays out (see `KeyFilter::TEXT_FIELD`) so Ctrl+S still saves mid-edit. The
+        // same value gates the drain in the input pass.
         let mut filter = KeyFilter::TEXT_FIELD;
         filter.set(KeyFilter::ESCAPE, !self.escape_falls_through);
         if is_focused {
             self.widget.configure().input_scope(filter);
         }
-        // `wear` substitutes theme padding/margin where unconfigured; the renderer and caret
-        // hit-test both read `node.padding`.
+        // `wear` substitutes theme padding/margin where unconfigured.
         let theme = ui.theme();
         let slot = self.style.unwrap_or(&theme.text_edit);
         let caret_color = slot.caret;
@@ -409,8 +382,8 @@ impl EditField<'_> {
         let mut look = self.widget.wear(ui, plan);
         // After the look animates, so a per-axis override outranks the theme in every state.
         look.text = self.overrides.apply(&look.text);
-        // A face the shaper cannot be asked for shapes nothing, as a text shape's record drops it;
-        // caret and selection derive from the face, so the layout below must not run.
+        // A face the shaper cannot be asked for shapes nothing, and caret and selection derive
+        // from the face, so the layout below must not run.
         if !look.text.metrics_valid() {
             let focus = state.view.roll_focus(is_focused, ui.record_frame_idx());
             let committed = state.roll_commit(CommitPass {
@@ -435,9 +408,9 @@ impl EditField<'_> {
             };
         }
         let font = look.text.font();
-        // `Tree::open_node` folds chrome stroke width into the stored padding, and the
-        // encoder's clip mask is `rect.deflated_by(post-inflate padding)`, so glyph and
-        // caret coordinates must use that value or the top glyph row is scissored away.
+        // `Tree::open_node` folds chrome stroke width into the stored padding and the encoder's
+        // clip mask deflates by it, so glyph and caret coordinates must use that value or the
+        // top glyph row is scissored away.
         let padding = look
             .chrome
             .fold_padding(self.widget.authored().padding().unwrap());
@@ -480,9 +453,8 @@ impl EditField<'_> {
         }
         let focus = state.view.roll_focus(is_focused, ui.record_frame_idx());
 
-        // One editing session for the whole menu pass, so one session reconciles undo
-        // history once. A disabled editor offers no menu; not recording it closes any open
-        // one, else Cut / Paste / Clear would keep executing.
+        // One session for the whole menu pass reconciles undo history once. A disabled editor
+        // records no menu, which closes any open one, else Cut / Paste / Clear would keep running.
         let menu_edited = !response.disabled && {
             let mut editor = Editor::new(text, &mut state.edit, rules, ui.now());
             editor.show_menu(ui, &response, filter)
@@ -572,8 +544,8 @@ impl EditField<'_> {
             && !response.disabled
             && let Some(layout_rect) = response.layout_rect
         {
-            // The caret in screen space for the platform's candidate list, using last arrange's box
-            // and block offset, and the scroll the caret follow just settled.
+            // Caret in screen space for the IME candidate list: last arrange's box and block
+            // offset, and the scroll the caret follow just settled.
             let caret = geometry.caret_pos;
             let local = Rect::new(caret.x, caret.y_top, caret_width, caret.line_height);
             let scrolled = state
@@ -588,7 +560,6 @@ impl EditField<'_> {
                 size: scrolled.size,
             }));
         }
-        // The wheel senses only the overflow axis; the other reaches the container behind.
         let sense = self.widget.authored().sense();
         self.widget
             .configure()
@@ -633,8 +604,7 @@ impl Configure for TextEdit<'_> {
     }
 }
 
-/// What [`TextEdit::show`] returns: the widget's [`Response`] plus the edit signals computed inside
-/// `show()`.
+/// What [`TextEdit::show`] returns: the widget's [`Response`] plus the edit signals.
 #[derive(Clone, Debug)]
 pub struct TextEditResponse {
     /// The widget's pointer/click/hover [`Response`].
@@ -650,9 +620,9 @@ pub struct TextEditResponse {
     /// differs from the field's current value; `None` on every other frame, and always for a
     /// field over a bound `String`, whose buffer already holds the result.
     pub committed_text: Option<String>,
-    /// How the frame ended the edit, if it did: [`EditEnd::Submitted`] never in multi-line
-    /// mode, and [`EditEnd::Canceled`] blurs, so [`Self::focus_lost`] fires and
-    /// [`Self::committed`] does not.
+    /// How the frame ended the edit, if it did. [`EditEnd::Submitted`] never occurs in multi-line
+    /// mode; [`EditEnd::Canceled`] blurs, so [`Self::focus_lost`] fires and [`Self::committed`]
+    /// does not.
     pub ended: Option<EditEnd>,
     /// The editor took focus this frame.
     pub focus_gained: bool,

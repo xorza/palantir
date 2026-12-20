@@ -13,7 +13,8 @@ pub(crate) enum PaintTier {
 }
 
 impl PaintTier {
-    /// Every tier in paint order (`Ord` order): the single source of the order a group lists its tiers in, which `HigherKindRects::conflicts` relies on.
+    /// Every tier in paint order (`Ord` order): the one source of the order a group lists its
+    /// tiers in, which `HigherKindRects::conflicts` relies on.
     pub(crate) const ALL: [Self; Self::COUNT] = [
         Self::Mesh,
         Self::Image,

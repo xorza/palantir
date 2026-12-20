@@ -10,7 +10,8 @@ use std::cell;
 
 #[test]
 fn one_clock_stamps_both_frames_and_input() {
-    // Time is frozen unless advanced, so two clicks at one point are a double-click until `advance` separates them.
+    // Time is frozen unless advanced, so two clicks at one point are a double-click until
+    // `advance` separates them.
     let mut harness = Harness::mono(SURFACE);
     harness.prime(2, support::button);
 
@@ -85,7 +86,8 @@ fn settle_counts_the_frames_a_motion_takes() {
     use crate::animation::animation_spec::AnimationSpec;
     use crate::animation::easing::Easing;
 
-    // 50 ms linear tween: the retarget frame spends nothing, 16/32/48 ms are in flight, 64 ms passes the end.
+    // 50 ms linear tween: the retarget frame spends nothing, 16/32/48 ms are in flight, 64 ms
+    // passes the end.
     let slot = AnimationSlot::new("idle-count");
     let tween = AnimationSpec::duration(Duration::from_millis(50), Easing::Linear);
     let tick = Duration::from_millis(16);

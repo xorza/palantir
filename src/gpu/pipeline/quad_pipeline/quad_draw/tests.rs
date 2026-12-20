@@ -6,9 +6,9 @@ use crate::renderer::render_buffer::fill_form::{FillBrush, FillForm};
 use crate::renderer::render_buffer::quad_draw_row::QuadKey;
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 
-/// One draw per quad: a shadow takes its entry, or the general one drawn whole, a fill its
-/// form. A group's span splits into one run per draw, so two shadows of one entry share a run,
-/// and two entries do not; `Solid Shadow Solid` stays three.
+/// One draw per quad: a shadow takes its entry, or the general one drawn whole, a fill its form.
+/// A group's span splits into one run per draw, so two shadows of one entry share a run and two
+/// entries do not; `Solid Shadow Solid` stays three.
 #[test]
 fn each_quad_draws_through_its_form_or_its_shadow_entry() {
     let fill = QuadKey::Fill(FillForm::BOX_SOLID);

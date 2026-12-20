@@ -4,9 +4,10 @@ use crate::primitives::geometry::circular_arc::CircularArc;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::rect::Rect;
 
-/// Which parametric basis a stroke traces: the half that differs between a Bézier and an arc. Both lower to a `CurveInstance` on the one curve pipeline, selected by its `kind` lane.
+/// Which parametric basis a stroke traces: the half that differs between a Bézier and an arc. Both
+/// lower to a `CurveInstance` on the one curve pipeline, selected by its `kind` lane.
 ///
-/// The encoder builds it from a stroke record's fitted Bézier or placed circle and carries it through `DrawStrokePayload` to the composer. Owner-local: the composer folds in origin and transform before scaling to physical px.
+/// Owner-local: the composer folds in origin and transform before scaling to physical px.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum CurveBasis {
     /// Cubic Bézier control points. Quadratics promote and lines degenerate to this at lowering.

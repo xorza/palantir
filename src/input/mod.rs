@@ -1,6 +1,7 @@
 //! [`Input`], the live input state machine: what survives across input events and the latest
-//! arranged frame they meet. The types it reads and hands out are in `primitives::input`. Refused: one
-//! merged module, a cycle through `scene`, which imports `Sense`, and `cascade`, which this imports.
+//! arranged frame they meet. The types it reads and hands out are in `primitives::input`. Refused:
+//! one merged module, a cycle through `scene`, which imports `Sense`, and `cascade`, which this
+//! imports.
 
 pub(crate) mod arranged;
 #[cfg(feature = "internals")]
@@ -61,27 +62,24 @@ fn pointer_in_widget_space(pointer: Vec2, layout_origin: Vec2, transform: Transl
 }
 
 /// What input leaves behind between events: the pointer and what it routes to, each button's
-/// capture, focus, the modifiers and the IME composition, plus this frame's edges for the record
-/// passes to read. [`Ui`](crate::Ui) is its public face.
+/// capture, focus, modifiers and IME composition, plus this frame's edges for the record passes.
+/// [`Ui`](crate::Ui) is its public face.
 ///
-/// It owns the latest arranged frame, the one thing an event means anything against, so no read
-/// takes it as a parameter. Refused: the cascade and layout on `Ui`, which threaded them through 27
-/// signatures here.
+/// It owns the latest arranged frame, so no read takes it as a parameter. Refused: the cascade and
+/// layout on `Ui`, which threaded them through 27 signatures here.
 #[derive(Debug)]
 pub(crate) struct Input {
-    /// The latest arranged frame. The engines write it, and the encoder and damage read it too.
+    /// Written by the engines; the encoder and damage read it too.
     pub(crate) arranged: Arranged,
     pointer: Pointer,
     keyboard: Keyboard,
     ime: Ime,
     focus: Focus,
-    /// Snapshot of "no widget can hold non-default interaction state this frame".
-    /// Taken per record pass so [`Ui::response_for`](crate::Ui::response_for) can
-    /// skip the interaction half; `false` before the first fill. `focused` is excluded.
+    /// No widget can hold non-default interaction state this frame (`focused` excluded), so
+    /// [`Ui::response_for`](crate::Ui::response_for) can skip the interaction half. Taken per
+    /// record pass; `false` before the first fill.
     frame_quiescent: bool,
-    /// The text of a held event being replayed, kept for the next.
     held_text: String,
-    /// This pass's scope routing, resolved once per record pass; see [`Scopes`].
     scopes: Scopes,
     focus_policy: FocusPolicy,
     input_policy: InputPolicy,
@@ -102,7 +100,6 @@ struct Traversal {
 }
 
 impl Input {
-    /// An input with nothing arranged. No public constructor: a `Ui` owns its one.
     pub(crate) fn new() -> Self {
         Self {
             arranged: Arranged::default(),
@@ -122,13 +119,11 @@ impl Input {
         }
     }
 
-    /// Drop last frame's watches.
     pub(crate) fn clear_watches(&mut self) {
         self.watches.clear();
     }
 
-    /// Start a record pass: resolve this pass's scope path once, take focus keys, and note whether
-    /// any widget can hold state.
+    /// Start a record pass: resolve the scope path, take focus keys, snapshot quiescence.
     pub(crate) fn pre_record(&mut self) {
         self.scopes
             .resolve(self.focus.focused(), &self.arranged.cascade);
@@ -136,11 +131,10 @@ impl Input {
         self.snapshot_frame_quiescent();
     }
 
-    /// Move focus for each unclaimed Tab and Shift+Tab ([`KeyClass::Focus`]),
-    /// removing those presses from the key stream; scopes resolve again after each
-    /// move. Arrows do the same inside an arrow group
-    /// ([`Configure::arrow_focus`](crate::Configure::arrow_focus)) when no scope inside
-    /// the group takes them.
+    /// Move focus for each unclaimed Tab and Shift+Tab ([`KeyClass::Focus`]), removing those
+    /// presses from the key stream, and for arrows inside an arrow group
+    /// ([`Configure::arrow_focus`](crate::Configure::arrow_focus)) no scope takes. Scopes resolve
+    /// again after each move.
     fn traverse_focus(&mut self) {
         let mut i = 0;
         while i < self.keyboard.presses.len() {
@@ -162,7 +156,6 @@ impl Input {
         }
     }
 
-    /// Where `press` moves focus, if the framework owns it.
     fn traversal(&self, press: KeyPress) -> Option<Traversal> {
         let cascade = &self.arranged.cascade;
         match press.class() {
@@ -351,9 +344,9 @@ impl Input {
         self.scopes.silences(reader)
     }
 
-    /// The pointer watch stream as seen from `reader`'s plane, gated like
-    /// `keyboard_events`. Watches bypass hit-testing, so without this a
-    /// `Main`-layer `SCROLL` watcher would keep receiving events under a modal.
+    /// The pointer watch stream as seen from `reader`'s plane, gated like `keyboard_events`.
+    /// Watches bypass hit-testing, so a `Main`-layer `SCROLL` watcher would otherwise keep
+    /// receiving events under a modal.
     pub(crate) fn pointer_events_at(&self, reader: Plane) -> &[PointerEvent] {
         if self.silenced(reader) {
             return &[];
@@ -375,13 +368,11 @@ impl Input {
     }
 
     /// Whether a press of `class` came this frame, whatever its key and modifiers, and is granted
-    /// to the scope `reader`'s parent sits in: what a scope that takes `class` acts on, as Shift
-    /// and Space are still [`KeyClass::Space`]. Watches nothing, as its reader is focused.
+    /// to the scope `reader`'s parent sits in. Watches nothing, as its reader is focused.
     pub(crate) fn class_pressed_at(&mut self, reader: KeyReader, class: KeyClass) -> bool {
         self.granted_press(reader, |press| press.class() == class)
     }
 
-    /// Whether a press this frame passes `matches` and is granted to `reader`'s scope.
     fn granted_press(&mut self, reader: KeyReader, matches: impl Fn(KeyPress) -> bool) -> bool {
         if self.keyboard.presses.is_empty() || self.silenced(reader.plane) {
             return false;
@@ -406,11 +397,10 @@ impl Input {
         self.keyboard.was_released(key)
     }
 
-    /// Every edge the pointer produced this frame, widget by widget, from the same
-    /// capture state as [`Ui::response_for`](crate::Ui::response_for). Three slots per button, at most two
-    /// filled (`InputQueue` admits one press-or-release per button per frame). A widget
-    /// the arranged frame holds disabled, itself or by an ancestor, has none, as its response is
-    /// empty: the press still latched on it, so nothing behind it takes the input.
+    /// Every edge the pointer produced this frame, widget by widget, from the same capture state
+    /// as [`Ui::response_for`](crate::Ui::response_for). Three slots per button, at most two
+    /// filled. A widget the arranged frame holds disabled has none: the press still latched on
+    /// it, so nothing behind it takes the input.
     #[inline]
     pub(crate) fn pointer_actions(&self) -> impl Iterator<Item = PointerAction> + '_ {
         let cascade = &self.arranged.cascade;
@@ -427,9 +417,8 @@ impl Input {
         })
     }
 
-    /// Push a pointer event to the frame's pointer events; returns whether it
-    /// should wake the next frame, even with no `pos` (an off-surface press still
-    /// wakes). The event is only pushed when there is a position.
+    /// Push a pointer event; returns whether it should wake the next frame. An off-surface press
+    /// wakes even with no `pos`, but the event is pushed only when there is a position.
     fn push_pointer_event(
         &mut self,
         sense: PointerWake,
@@ -454,8 +443,7 @@ impl Input {
         true
     }
 
-    /// Accumulate one scroll delta on the current targets and wake watchers. Each unit
-    /// travels in its own lane (see [`ScrollDelta`]).
+    /// Accumulate one scroll delta on the current targets and wake watchers.
     fn on_scroll(&mut self, wheel: WheelDelta) -> EventOutcome {
         let mut delivered = false;
         for share in self
@@ -489,11 +477,10 @@ impl Input {
         self.pointer.pos.is_some() && self.push_pointer_event(wake, self.pointer.pos, make)
     }
 
-    /// Feed a palantir-native input event, hit-tested against this frame's latest cascade;
-    /// `double_click` is how soon a second press on the same target chains a run, which the host
-    /// shares among its windows. Refused: a field on `Input`, which cannot read the settings, so
-    /// each entry would copy the value first, state synced by hand. `now` is the arrival time on
-    /// the host's clock (see [`WindowFrames::on_input`](crate::ui::window_frames::WindowFrames::on_input)).
+    /// Feed a palantir-native input event, hit-tested against this frame's latest cascade.
+    /// `double_click` is how soon a second press on the same target chains a run; the host shares
+    /// it among its windows. Refused: a field on `Input`, which cannot read the settings. `now` is
+    /// the arrival time on the host's clock.
     pub(crate) fn on_input(
         &mut self,
         event: InputEvent<'_>,
@@ -562,7 +549,6 @@ impl Input {
         }
     }
 
-    /// Apply `held`, its text read back from the queue.
     fn apply_held(&mut self, held: HeldEvent, double_click: Duration) {
         if held.event.text().is_none() {
             self.apply(held.event, double_click, held.at);
@@ -603,16 +589,15 @@ impl Input {
         self.signal_since_last_frame != InputSignal::None || !self.queue.is_empty()
     }
 
-    /// Apply `event`, which the queue admitted, and say whether it asks for a frame; each kind of
-    /// event goes to its handler.
+    /// Apply `event`, which the queue admitted, and say whether it asks for a frame.
     fn apply(
         &mut self,
         event: InputEvent<'_>,
         double_click: Duration,
         now: Duration,
     ) -> InputDelta {
-        // A host event that passed the screen above is at least `Inert`, enough to force
-        // a record under `InputPolicy::Always`; a refused event mutates nothing.
+        // Past the screen above the event is at least `Inert`, enough to force a record under
+        // `InputPolicy::Always`.
         self.signal_since_last_frame.raise(InputSignal::Inert);
         let outcome = match event {
             InputEvent::PointerMoved(p) => self.on_pointer_moved(p),
@@ -783,9 +768,9 @@ impl Input {
         } = kp;
         // Held whether or not anyone reads the press: a later frame may ask.
         self.keyboard.hold(HeldKey { key, physical }, repeat);
-        // Wake when a focused widget would consume the key, a chord watcher asked for
-        // it, or a `KeyboardWake::KEY` watcher records raw keys. A bare modifier wakes only
-        // a watcher that asked, since widgets get modifier state via `ModifiersChanged`.
+        // Wake when a focused widget would consume the key, a chord watcher asked for it, or a
+        // `KeyboardWake::KEY` watcher records raw keys. A bare modifier wakes only a watcher that
+        // asked, as widgets get modifier state via `ModifiersChanged`.
         let bare_modifier = input_queue::is_bare_modifier(key, text);
         let traverses =
             kp.class() == KeyClass::Focus && !self.arranged.cascade.tab_stops.is_empty();
@@ -833,8 +818,8 @@ impl Input {
         EventOutcome::repaint(observable)
     }
 
-    /// Read and reset [`Self::frame_had_action`]; [`WindowFrames::frame`](crate::ui::window_frames::WindowFrames::frame) uses it to decide on a
-    /// discarded pre-pass.
+    /// Read and reset [`Self::frame_had_action`]; the frame loop uses it to decide on a discarded
+    /// pre-pass.
     pub(crate) fn take_action_flag(&mut self) -> bool {
         mem::take(&mut self.frame_had_action)
     }
@@ -848,9 +833,9 @@ impl Input {
         self.frame_had_action = false;
     }
 
-    /// Re-resolve `hovered` / `scroll_targets` / `pinch_target` from `pointer_pos`;
-    /// the single owner of that assignment. Also routes the held pointer after
-    /// cold-start warmup, whose pre-frame events hit an empty cascade.
+    /// Re-resolve `hovered`, `scroll_targets` and `pinch_target` from `pointer_pos`; their one
+    /// owner. Also routes the held pointer after cold-start warmup, whose events hit an empty
+    /// cascade.
     pub(crate) fn refresh_pointer_targets(&mut self) {
         self.pointer.retarget(&self.arranged.cascade);
     }
@@ -908,11 +893,10 @@ impl Input {
         self.pointer.delta(id).copied().unwrap_or_default()
     }
 
-    /// Snapshot into [`Self::frame_quiescent`] whether any widget can hold
-    /// non-default interaction state. `focused` is excluded because
-    /// [`crate::Ui::set_focus`] can set it mid-record. The pointer test covers the
-    /// routed targets ([`Self::refresh_pointer_targets`] clears them when `pointer_pos`
-    /// is `None`), so the fast path opens only while the pointer is off the surface.
+    /// Snapshot into [`Self::frame_quiescent`] whether any widget can hold non-default interaction
+    /// state. `focused` is excluded because [`crate::Ui::set_focus`] can set it mid-record. The
+    /// pointer test covers the routed targets, so the fast path opens only while the pointer is
+    /// off the surface.
     fn snapshot_frame_quiescent(&mut self) {
         debug_assert!(
             self.pointer.pos.is_some()

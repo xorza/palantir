@@ -1,7 +1,8 @@
 //! Every number a theme file can carry is rejected on load or safe for the bundled widgets to
 //! render.
 //!
-//! Each numeric literal in the serialized default theme is replaced in turn with hostile values, and a document that still loads is rendered.
+//! Each numeric literal in the serialized default theme is replaced in turn with hostile values,
+//! and a document that still loads is rendered.
 
 use crate::theme::color_scheme::ColorScheme;
 use crate::widgets::splitter::split_size::SplitSize;
@@ -109,7 +110,6 @@ fn numbers(ron: &str) -> Vec<Range<usize>> {
 
 static QUALITIES: [&str; 2] = ["Draft", "Final"];
 
-/// What the form widgets bind.
 #[derive(Debug)]
 struct Forms {
     name: String,

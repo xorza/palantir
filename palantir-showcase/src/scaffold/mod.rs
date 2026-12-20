@@ -5,11 +5,8 @@
 //! [`Kit`]: kit::Kit
 //!
 //! Every scaffold color is a role of the palette the shown scheme wears, so the tour shows the
-//! stock look in either scheme: the nav rail rides the surround band, pages sit on the window's
-//! ground, demos in edged wells of the same ground (`LIGHT_WELL` when bright).
-//!
-//! Pages never paint their own root or header; they emit `Section`s, with fixed `TILE`-square
-//! `DemoCell`s for paint demos.
+//! stock look in either scheme. Pages never paint their own root or header; they emit `Section`s,
+//! with fixed `TILE`-square `DemoCell`s for paint demos.
 
 pub(crate) mod chip;
 pub(crate) mod demo_cell;
@@ -200,9 +197,8 @@ pub(crate) fn readout<'a>(
 
 const READOUT_LABEL_W: f32 = 96.0;
 
-/// The checks a page leaves to a person, as they need what no harness drives: folded under one
-/// "Check by hand (n)" disclosure, so they stay out of the demos' way. The ticks are keyed by call
-/// site and kept for the `Ui`'s life, folded or not. At most 32 items (one bit each).
+/// The checks a page leaves to a person, folded under one "Check by hand (n)" disclosure. The
+/// ticks are keyed by call site and kept for the `Ui`'s life. At most 32 items (one bit each).
 #[track_caller]
 pub(crate) fn checklist(ui: &mut Ui, items: &[&'static str]) {
     debug_assert!(items.len() <= 32, "a checklist holds at most 32 items");

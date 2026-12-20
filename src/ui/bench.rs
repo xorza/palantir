@@ -1,9 +1,9 @@
 //! The frame: palantir's whole pipeline over the scene, on each backend.
 //!
 //! - **`cpu`**: the CPU pipeline on a bare `Ui` and standalone `Frontend` with no wgpu device,
-//!   from record through encode and compose. Going through the offscreen driver plus a poll
-//!   charges every iteration driver time (~20% on `cached`, ~50% on `resizing`) that swamps the
-//!   cost measured, and a `'/cpu/'` run opens no device, so a `perf` capture is clean.
+//!   from record through encode and compose. The offscreen driver plus a poll would charge every
+//!   iteration driver time (~20% on `cached`, ~50% on `resizing`) that swamps the cost measured,
+//!   and a `'/cpu/'` run opens no device, so a `perf` capture is clean.
 //! - **`gpu`**: `OffscreenHost::frame` against an offscreen texture, waited for, on the desktop's
 //!   present strategy (see `bench_host`).
 //!
@@ -27,8 +27,7 @@
 //!
 //! The surface is 2560 × 1440 at 2×, a 1280 × 720 window. The scene comes from the caller
 //! ([`Scene`]). Motion, transparency and power are pinned full, so no default that moves can
-//! change a number.
-//! The bench theme still snaps its state transitions, as [`bench_theme`] says why.
+//! change a number. The bench theme still snaps its state transitions, as [`bench_theme`] says.
 
 use crate::theme::color_scheme::ColorScheme;
 
@@ -62,13 +61,12 @@ use std::rc::Rc;
 use std::slice;
 use std::time::{Duration, Instant};
 
-/// The window clear both backends render over.
 const WINDOW_CLEAR: RgbaF32 = RgbaF32::BLACK;
 
 /// The stock look over [`WINDOW_CLEAR`], its own arrival and its state transitions snapped: an arm
-/// that changes a look each frame measures the repaint the change plans, where a transition starts each change
-/// from rest and paints nothing in its first frame, and the hovering arm, which moves every
-/// frame, would plan none.
+/// that changes a look each frame measures the repaint the change plans, where a transition would
+/// start each change from rest and paint nothing in its first frame, and the hovering arm, which
+/// moves every frame, would plan none.
 fn bench_theme() -> Theme {
     Theme {
         window_bg: WINDOW_CLEAR,
@@ -94,7 +92,7 @@ fn force_full_effects(ui: &mut Ui) {
 }
 
 /// Frame `n`'s look: the scene builds its theme on the first frame, so the bench's goes on the
-/// second, at once.
+/// second.
 pub(crate) fn settle_look(ui: &mut Ui, n: u32) {
     if n == 1 {
         ui.set_scheme_theme(ColorScheme::Dark, bench_theme())
@@ -107,12 +105,10 @@ pub(crate) fn settle_look(ui: &mut Ui, n: u32) {
 const THEMING: AnimationSpec = AnimationSpec::duration(Duration::from_secs(60), Easing::Linear);
 
 /// The theming arm's frame: a 60 Hz step of a clock the arm moves itself, so each measured frame
-/// moves the transition by the same phase however long the frame took, and two runs blend the
-/// same themes.
+/// moves the transition by the same phase however long it took.
 const THEMING_FRAME: Duration = Duration::from_nanos(16_666_667);
 
-/// The theming arm's other end: the light palette, text 4 px larger and spacing a third wider,
-/// as a density preset moves both.
+/// The theming arm's other end: the light palette, text 4 px larger and spacing a third wider.
 fn roomy_theme() -> Theme {
     let d = Metrics::DEFAULT;
     Theme {
@@ -149,13 +145,11 @@ const RESIZE_POOL: [UVec2; 4] = [
     UVec2::new(2768, 1488),
 ];
 
-/// The device timing every GPU case here opens.
 pub(crate) const TIMING: Timing = Timing::PassOnly;
 
-/// A host on the desktop's present strategy (`DirectAdaptive`, as the winit host
-/// runs). The default would measure the screenshot path, which copies the
-/// backbuffer out on skip and full frames, and a retained target paints a
-/// partial frame where the desktop cannot.
+/// A host on the desktop's present strategy (`DirectAdaptive`, as the winit host runs). The
+/// default would measure the screenshot path, which copies the backbuffer out on skip and full
+/// frames, and a retained target paints a partial frame where the desktop cannot.
 pub(crate) fn bench_host(g: &BenchGpu, time: OffscreenTime) -> OffscreenHost {
     let mut host = OffscreenHost::builder(g.handles())
         .collect_gpu_stats(false)
@@ -166,20 +160,17 @@ pub(crate) fn bench_host(g: &BenchGpu, time: OffscreenTime) -> OffscreenHost {
     host
 }
 
-/// Deviceless CPU-pipeline harness: a bare `Ui` plus a standalone `Frontend`,
-/// stopping before any GPU submit. Time comes from [`CpuClock`]: a real `Instant` unless the arm
-/// steps its own, since a frozen clock could classify frames `PaintOnly` and skip the record
-/// closure.
+/// Deviceless CPU-pipeline harness: a bare `Ui` plus a standalone `Frontend`, stopping before any
+/// GPU submit. Time comes from [`CpuClock`]: a real `Instant` unless the arm steps its own, since
+/// a frozen clock could classify frames `PaintOnly` and skip the record closure.
 #[derive(Debug)]
 struct CpuHarness {
     h: Harness,
     clock: CpuClock,
 }
 
-/// The time a [`CpuHarness`] frame carries.
 #[derive(Debug)]
 enum CpuClock {
-    /// Since this `Instant`.
     Realtime(Instant),
     /// [`THEMING_FRAME`] a frame, this many frames run.
     Stepped(u32),
@@ -201,7 +192,6 @@ impl CpuHarness {
         }
     }
 
-    /// Drive one full CPU frame and ack the present, so `cached` settles into `Skip`.
     fn frame(&mut self, record: impl FnMut(&mut Ui)) -> FramePaint {
         let time = match &mut self.clock {
             CpuClock::Realtime(start) => start.elapsed(),
@@ -215,8 +205,8 @@ impl CpuHarness {
     }
 }
 
-/// What changes between two frames of one arm. One list for both halves, so a
-/// CPU arm and its GPU twin always measure the same frames.
+/// What changes between two frames of one arm, for both halves so a CPU arm and its GPU twin
+/// measure the same frames.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Arm {
     Alternating,
@@ -230,7 +220,6 @@ enum Arm {
 }
 
 impl Arm {
-    /// Sorted by label, the order criterion lists them.
     const ALL: [Self; 8] = [
         Self::Alternating,
         Self::Cached,
@@ -255,8 +244,8 @@ impl Arm {
         }
     }
 
-    /// The paint a settled frame `n` plans, cycling by `n`: pinned before the arm
-    /// is measured, since a regression to another plan still prints a number.
+    /// The paint a settled frame `n` plans, cycling by `n`: pinned before the arm is measured,
+    /// since a regression to another plan still prints a number.
     const fn paints(self) -> &'static [FramePaint] {
         match self {
             Self::Alternating => &[FramePaint::Full, FramePaint::Partial],
@@ -269,7 +258,6 @@ impl Arm {
         }
     }
 
-    /// The surfaces the arm renders at, frame `n` at `[n % len]`.
     const fn sizes(self) -> &'static [UVec2] {
         match self {
             Self::Resizing => &RESIZE_POOL,
@@ -349,7 +337,6 @@ impl Arm {
         .unwrap();
     }
 
-    /// The clock its frames read: the wall clock, or one the arm steps itself.
     const fn clock(self) -> OffscreenTime {
         match self {
             Self::Theming => OffscreenTime::Manual,
@@ -363,7 +350,6 @@ impl Arm {
         }
     }
 
-    /// One target per surface the arm renders at.
     fn targets(self, gpu: &BenchGpu) -> Vec<OwnedTarget> {
         self.sizes()
             .iter()
@@ -374,7 +360,7 @@ impl Arm {
             .collect()
     }
 
-    /// Measure this arm on `backend`: build its frame with `build` in the case, run it through
+    /// Measure this arm on `backend`: build its frame with `build`, run it through
     /// [`SETTLE_FRAMES`], pin one cycle of [`Self::paints`], then time frames.
     fn measure<S, F>(self, group: &mut CaseGroup<'_>, backend: Backend, build: impl Fn() -> F)
     where
@@ -415,10 +401,9 @@ impl Arm {
 }
 
 /// `atomic/main_pass_batch/gpu/<kind>`: the device time of one batch kind of a whole repaint of
-/// the scene (the `scrolling` arm), from its in-pass timestamps: the quads and the text, each
-/// pipeline's share of [`main_pass`]. No shadow case: the page paints no shadow, and a case with
-/// no batch reads no timestamp. Only where the adapter writes in-pass
-/// timestamps; a tiler splits its pass at each, so these cases do not sum to `main_pass`.
+/// the scene (the `scrolling` arm), from its in-pass timestamps: the quads and the text. No shadow
+/// case: the page paints no shadow. Only where the adapter writes in-pass timestamps; a tiler
+/// splits its pass at each, so these cases do not sum to `main_pass`.
 fn main_pass_batch<S: Scene>(c: &mut Criterion, backends: &Backends) {
     let Some(backend) = backends.batch_timed_gpu() else {
         return;
@@ -474,11 +459,10 @@ fn scroll<S>(state: &mut SceneFrame<S>) {
     state.scroll.y = (state.scroll.y + 0.7) % 256.0;
 }
 
-/// Frames each arm runs before its paint is pinned: even, so the alternating arm
-/// starts its check on a scroll step.
+/// Frames each arm runs before its paint is pinned: even, so the alternating arm starts its check
+/// on a scroll step.
 const SETTLE_FRAMES: u32 = 4;
 
-/// One frame of the scene on `target`, at the bench's device pixel ratio.
 fn gpu_frame<S: Scene>(
     host: &mut OffscreenHost,
     target: &OwnedTarget,
@@ -490,7 +474,6 @@ fn gpu_frame<S: Scene>(
         .paint
 }
 
-/// One arm's frames on the device: its host and the targets it renders at.
 #[derive(Debug)]
 struct GpuArm {
     arm: Arm,
@@ -507,7 +490,6 @@ impl GpuArm {
         }
     }
 
-    /// Frame `n` of the arm over `state`, waited for.
     fn frame<S: Scene>(&mut self, g: &BenchGpu, state: &mut SceneFrame<S>, n: u32) -> FramePaint {
         let Self { arm, host, targets } = self;
         let target = &targets[n as usize % targets.len()];
@@ -527,8 +509,8 @@ impl GpuArm {
     }
 }
 
-/// Run each arm of `integration/frame` on the device for `frames` frames, a host of its own each,
-/// and hand `visit` the arm's label and its host after every frame.
+/// Run each arm of `integration/frame` on the device for `frames` frames, a host of its own
+/// each, and hand `visit` the arm's label and its host after every frame.
 pub(crate) fn drive_arms<S: Scene>(
     g: &BenchGpu,
     frames: u32,
@@ -545,7 +527,6 @@ pub(crate) fn drive_arms<S: Scene>(
     }
 }
 
-/// `integration/frame/<backend>/<scenario>`: one whole frame of the scene.
 pub(crate) fn integration<S: Scene>(c: &mut Criterion, backends: &Backends) {
     let mut group = Kind::Integration.group(c, "frame", Scale::Frame);
     for backend in backends.all() {
@@ -588,8 +569,8 @@ pub(crate) fn atomic<S: Scene>(c: &mut Criterion, backends: &Backends) {
     main_pass_batch::<S>(c, backends);
 }
 
-/// `atomic/record/cpu/frame`: one record pass of the scene alone, its hashes finalized:
-/// the widgets' code, node and shape recording and lowering, without layout or what follows.
+/// `atomic/record/cpu/frame`: one record pass of the scene alone, its hashes finalized, without
+/// layout or what follows.
 fn record<S: Scene>(c: &mut Criterion) {
     let mut group = Kind::Atomic.group(c, "record", Scale::Sample);
     group.bench_function(Backend::Cpu.case("frame"), |b| {
@@ -608,10 +589,9 @@ fn record<S: Scene>(c: &mut Criterion) {
     group.finish();
 }
 
-/// `atomic/main_pass/gpu/<arm>`: the device time of the main pass alone over the scene,
-/// read back from its timestamps: `scrolling`, a whole repaint each frame, and `partial`, the
-/// counter's small rect. What the GPU pays to paint the frame, without the CPU half
-/// [`integration`] adds. On Metal the pass time is the frame's wall time from submit to done
+/// `atomic/main_pass/gpu/<arm>`: the device time of the main pass alone over the scene, read back
+/// from its timestamps: `scrolling`, a whole repaint each frame, and `partial`, the counter's
+/// small rect. On Metal the pass time is the frame's wall time from submit to done
 /// ([`GpuTimings`](crate::gpu::frame::gpu_timings::GpuTimings)), so it also holds the frame's
 /// uploads, copies and the wake-up's latency.
 fn main_pass<S: Scene>(c: &mut Criterion, backends: &Backends) {

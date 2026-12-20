@@ -123,7 +123,8 @@ fn a_handle_outliving_its_set_panics_instead_of_naming_the_slot_s_new_owner() {
     reg.get(stale.icon.set);
 }
 
-/// A fresh atlas per frame cycles two slots instead of growing: the new set registers before the old one drops.
+/// A fresh atlas per frame cycles two slots instead of growing: the new set registers before the
+/// old one drops.
 #[test]
 fn loading_a_fresh_atlas_every_frame_cycles_a_fixed_pair_of_slots() {
     let reg = IconRegistry::default();

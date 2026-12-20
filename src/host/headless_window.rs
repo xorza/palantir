@@ -37,9 +37,7 @@ pub(super) struct HeadlessWindow {
     wake: Arc<WakeSignal>,
     pub(super) system_scale: SystemScale,
     pub(super) refresh_millihertz: Option<NonZeroU32>,
-    /// What the host reports of the system's settings, which the `set_system_*` setters write.
     preferences: SystemPreferences,
-    /// The window commands the last frame recorded.
     commands: WindowCommands,
 }
 
@@ -54,7 +52,6 @@ pub(super) struct HeadlessSettings {
 }
 
 impl HeadlessSettings {
-    /// Shaping against `fonts`, at scale 1, with no refresh rate and no system preference.
     pub(super) const fn new(fonts: FontScope) -> Self {
         Self {
             options: HostOptions::new(fonts),
@@ -82,8 +79,6 @@ pub(super) struct HeadlessCanvas<'a> {
 }
 
 impl HeadlessWindow {
-    /// The window `frames` opened on `cpu`, under `settings`' display facts and system
-    /// preferences.
     pub(super) fn open(
         cpu: HostCpu,
         mut frames: WindowFrames,
@@ -135,7 +130,6 @@ impl HeadlessWindow {
         recorded
     }
 
-    /// One frame of `app` at `now` that paints on `canvas` while its device lives.
     pub(super) fn paint_frame(
         &mut self,
         app: &mut impl App,
@@ -153,14 +147,12 @@ impl HeadlessWindow {
         recorded
     }
 
-    /// A frame opens by taking the waker's wake.
     fn take_wake(&mut self) {
         if self.wake.take() {
             self.frames.ui_mut().request_repaint();
         }
     }
 
-    /// The frame `target` describes at `now`, at the scale and refresh rate the host reports.
     pub(super) const fn spec(&self, target: TargetKey, now: Duration) -> FrameSpec {
         FrameSpec {
             target,
@@ -188,7 +180,6 @@ impl HeadlessWindow {
         &self.commands
     }
 
-    /// Take the window commands the last frame recorded, for a host that keeps every frame's.
     pub(super) fn drain_commands(&mut self) -> Drain<'_, WindowCommand> {
         self.commands.drain()
     }
@@ -199,19 +190,16 @@ impl HeadlessWindow {
         self.apply_preferences();
     }
 
-    /// Report the system as asking for less motion, or not.
     pub(super) fn set_system_motion_reduced(&mut self, reduced: bool) {
         self.preferences.set_motion_reduced(reduced);
         self.apply_preferences();
     }
 
-    /// Report the system as asking for less transparency, or not.
     pub(super) fn set_system_transparency_reduced(&mut self, reduced: bool) {
         self.preferences.set_transparency_reduced(reduced);
         self.apply_preferences();
     }
 
-    /// Report the system's power-saver mode as on, or not.
     pub(super) fn set_system_power_reduced(&mut self, reduced: bool) {
         self.preferences.set_power_reduced(reduced);
         self.apply_preferences();

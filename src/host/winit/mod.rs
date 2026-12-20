@@ -1,8 +1,14 @@
-//! `WinitHost` — the winit [`ApplicationHandler`] glue around a [`WinitRuntime`], with its lifecycle encoded by [`HostPhase`].
+//! `WinitHost`: the winit [`ApplicationHandler`] glue around a [`WinitRuntime`], with its
+//! lifecycle encoded by [`HostPhase`].
 //!
-//! This file owns only what winit's lifecycle dictates: deferred construction (winit hands out `&ActiveEventLoop` only inside callbacks) and event dispatch. Shared host work lives in [`runtime`]; winit types are converted in [`native`] and [`input`].
+//! This file owns only what winit's lifecycle dictates: deferred construction (winit hands out
+//! `&ActiveEventLoop` only inside callbacks) and event dispatch. Shared host work lives in
+//! [`runtime`]; winit types are converted in [`native`] and [`input`].
 //!
-//! The app implements [`App`]: [`App::record`] may replay for warmup or relayout, and [`Ui::record_pass`](crate::Ui::record_pass) tells the passes apart. The closure given to [`WinitHostBuilder::build`] makes the app once the first window's `Ui` and [`HostHandle`] are ready.
+//! The app implements [`App`]: [`App::record`] may replay for warmup or relayout, and
+//! [`Ui::record_pass`](crate::Ui::record_pass) tells the passes apart. The closure given to
+//! [`WinitHostBuilder::build`] makes the app once the first window's `Ui` and [`HostHandle`] are
+//! ready.
 //!
 //! Usage:
 //!
@@ -101,7 +107,8 @@ use winit::error::EventLoopError;
 
 type AppFactory<T> = Box<dyn FnOnce(&mut Ui, HostHandle<T>) -> T>;
 
-/// What [`WinitHostBuilder::build`] stashes for the first `resumed`: the bootstrap window's token and config, and the app factory. Window, GPU and app construction wait for winit's event loop.
+/// What [`WinitHostBuilder::build`] stashes for the first `resumed`: the bootstrap window's token
+/// and config, and the app factory. Window, GPU and app construction wait for winit's event loop.
 struct Bootstrap<T: 'static> {
     token: WindowToken,
     config: WinitHostConfig,
@@ -136,11 +143,12 @@ impl<T: 'static> fmt::Debug for HostPhase<T> {
     }
 }
 
-/// Top-level winit-driven runtime. Owns the app `T: App` and calls its update/record lifecycle once per redraw, per window. `HostPhase` makes bootstrap and running ownership mutually exclusive.
+/// Top-level winit-driven runtime. Owns the app `T: App` and calls its update/record lifecycle
+/// once per redraw, per window. `HostPhase` makes bootstrap and running ownership mutually
+/// exclusive.
 pub struct WinitHost<T: 'static> {
     phase: HostPhase<T>,
     event_loop: Option<EventLoop<UserEvent<T>>>,
-    /// The handle every [`Self::handle`] clones, holding the loop's proxy and the frame log.
     handle: HostHandle<T>,
 }
 
@@ -194,7 +202,8 @@ where
         self
     }
 
-    /// Which faces every window shapes against. Defaults to [`FontScope::System`] for OS glyph fallback, scanned while the first window opens. A shaper set by [`Self::shaper`] wins over it.
+    /// Which faces every window shapes against; [`FontScope::System`] by default for OS glyph
+    /// fallback, scanned while the first window opens. A shaper set by [`Self::shaper`] wins.
     pub const fn fonts(mut self, scope: FontScope) -> Self {
         self.config.options.fonts = scope;
         self
@@ -219,13 +228,15 @@ where
         self
     }
 
-    /// Opt into GPU timestamp and pipeline-statistics collection; off by default for its per-frame readback.
+    /// Opt into GPU timestamp and pipeline-statistics collection; off by default for its
+    /// per-frame readback.
     pub const fn collect_gpu_stats(mut self, collect_gpu_stats: bool) -> Self {
         self.config.options.timing = FrameTiming::new(collect_gpu_stats);
         self
     }
 
-    /// Whether axis-aligned paint edges snap to physical pixels. On by default; turn off for continuous position animation.
+    /// Whether axis-aligned paint edges snap to physical pixels; on by default. Turn off for
+    /// continuous position animation.
     pub const fn pixel_snap(mut self, pixel_snap: bool) -> Self {
         self.config.options.pixel_snap = pixel_snap;
         self
@@ -284,7 +295,8 @@ where
         }
     }
 
-    /// A cheap-to-clone, `Send` handle for cross-thread repaint requests and run-on-main scheduling.
+    /// A cheap-to-clone, `Send` handle for cross-thread repaint requests and run-on-main
+    /// scheduling.
     pub fn handle(&self) -> HostHandle<T> {
         self.handle.clone()
     }
@@ -420,8 +432,8 @@ where
             event_loop.set_control_flow(ControlFlow::Wait);
             return;
         };
-        // Wait one iteration so winit processes dropped Wayland windows before this callback.
-        // The final `run_on_demand` round trip then clears them from the screen before app teardown.
+        // Wait one iteration so winit processes dropped Wayland windows before this callback;
+        // the final `run_on_demand` round trip then clears them before app teardown.
         if runtime.has_no_windows() {
             event_loop.exit();
             return;
@@ -458,7 +470,8 @@ where
             }
 
             WindowEvent::CloseRequested => {
-                // Flag it and force a frame instead of removing the window: `Window::frame` surfaces `Ui::close_requested` so the app can veto with `Ui::keep_open`.
+                // Flag it and force a frame instead of removing the window, so `Window::frame`
+                // surfaces `Ui::close_requested` and the app can veto with `Ui::keep_open`.
                 win.close_requested = true;
                 win.next = FramePresent::Immediate;
             }
@@ -469,7 +482,7 @@ where
                 win.next = FramePresent::Immediate;
             }
             WindowEvent::Moved(_) => win.invalidate_system_facts(),
-            // Windows reports a minimize as a zero-size resize and sends no `Occluded`; treat it as hidden.
+            // Windows reports a minimize as a zero-size resize and sends no `Occluded`.
             WindowEvent::Resized(new) if new.width == 0 || new.height == 0 => {
                 win.set_minimized(true);
             }
@@ -479,7 +492,8 @@ where
                 }
                 let size = UVec2::new(new.width, new.height);
                 win.note_resized(size);
-                // Stash the new size only; `Window::frame` reconfigures the surface before the next acquire. Painting inline here lags on Wayland (it blocks on FIFO vsync), so defer to one `RedrawRequested` per loop tick.
+                // Stash the new size only; `Window::frame` reconfigures the surface before the
+                // next acquire. Painting inline lags on Wayland (blocks on FIFO vsync).
                 if win.surface.resize(size) {
                     win.next = FramePresent::Immediate;
                 }

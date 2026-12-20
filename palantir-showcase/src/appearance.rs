@@ -10,9 +10,8 @@ use crate::scaffold;
 use crate::scaffold::per_scheme::PerScheme;
 use crate::scaffold::tokens::M;
 
-/// The accent seeds the rail offers beside the stock accent: Tailwind's 500 step of blue, teal,
-/// green, orange, pink and violet (<https://tailwindcss.com/docs/colors>), each solved per scheme
-/// as any seed is.
+/// The accent seeds the rail offers: Tailwind's 500 step of blue, teal, green, orange, pink and
+/// violet (<https://tailwindcss.com/docs/colors>).
 pub(crate) const SEEDS: [RgbaF32; 6] = [
     RgbaF32::hex(0x3b82f6),
     RgbaF32::hex(0x14b8a6),
@@ -34,8 +33,7 @@ pub(crate) struct Appearance {
     palettes: PerScheme<Palette>,
     /// Each seed of [`SEEDS`] solved for each scheme, once, for the rail to show.
     seed_accents: PerScheme<[RgbaF32; SEEDS.len()]>,
-    /// Moved by every edit; each window builds its themes once a generation, as each window's
-    /// `Ui` holds its own.
+    /// Moved by every edit; each window builds its themes once a generation.
     generation: u64,
 }
 
@@ -60,13 +58,11 @@ impl Appearance {
         self.seed
     }
 
-    /// Each seed of [`SEEDS`] as `scheme` solves it.
     pub(crate) const fn seed_accents(&self, scheme: ColorScheme) -> &[RgbaF32; SEEDS.len()] {
         self.seed_accents.get(scheme)
     }
 
-    /// Accent the tour with `seed`, or with each palette's own for `None`; a seed is solved per
-    /// scheme by [`accent_for`].
+    /// Accent the tour with `seed`, or with each palette's own for `None`.
     pub(crate) fn set_seed(&mut self, seed: Option<RgbaF32>) {
         if seed == self.seed {
             return;
@@ -82,7 +78,6 @@ impl Appearance {
         self.edited();
     }
 
-    /// The ring the shown scheme draws: its color, set or the accent's, and its width.
     pub(crate) fn ring(&self, scheme: ColorScheme) -> FocusRingTheme {
         FocusRingTheme {
             color: self
@@ -92,7 +87,6 @@ impl Appearance {
         }
     }
 
-    /// Draw the ring in `color` in either scheme, whatever the accent.
     pub(crate) fn set_ring_color(&mut self, color: RgbaF32) {
         if self.ring_color != Some(color) {
             self.ring_color = Some(color);
@@ -107,7 +101,6 @@ impl Appearance {
         }
     }
 
-    /// The ring back to the accent's color at the line step.
     pub(crate) fn reset_ring(&mut self) {
         let width = self.ring_width != M.stroke.line;
         self.ring_width = M.stroke.line;
@@ -116,19 +109,16 @@ impl Appearance {
         }
     }
 
-    /// A new generation of edits.
     const fn edited(&mut self) {
         self.generation += 1;
     }
 
-    /// The filled call to action of `scheme`, over the palette its theme is built from.
     pub(crate) fn accent_button(&self, scheme: ColorScheme) -> ButtonTheme {
         ButtonTheme::accent(self.palette(scheme), &M)
     }
 
-    /// Build both themes into `ui` when it has not seen this generation of edits; nothing on a
-    /// frame with no edit, so a theme is never built per frame. Each window applies its own, as
-    /// the main window and the inspector each hold their themes.
+    /// Build both themes into `ui` when it has not seen this generation of edits, so a theme is
+    /// never built per frame.
     pub(crate) fn apply(&self, ui: &mut Ui) {
         let id = WidgetId::from_hash("showcase::appearance::applied");
         ui.with_state::<u64, _>(id, |ui, applied| {
@@ -147,10 +137,9 @@ impl Appearance {
     }
 }
 
-/// The floors an accent holds on `scheme`'s stock palette, as palantir's floors test pairs it,
-/// read as an 8-bit target stores it: WCAG 1.4.3's 4.5:1 under `on_accent`, which a check mark
-/// and a switch knob paint on it, and WCAG 1.4.11's 3:1 as the focus ring on the ground, the band
-/// and a field's fill.
+/// The floors an accent holds on `scheme`'s stock palette, read as an 8-bit target stores it:
+/// WCAG 1.4.3's 4.5:1 under `on_accent` (a check mark, a switch knob) and WCAG 1.4.11's 3:1 as the
+/// focus ring on the ground, the band and a field's fill.
 fn holds_floors(accent: RgbaF32, p: &Palette) -> bool {
     let stored = RgbaF32::from_srgba8(accent.to_srgba8());
     stored.contrast_ratio(p.on_accent) >= 4.5
@@ -159,15 +148,14 @@ fn holds_floors(accent: RgbaF32, p: &Palette) -> bool {
             .all(|ground| stored.contrast_ratio(ground) >= 3.0)
 }
 
-/// `seed` as `scheme`'s accent: the seed itself when it holds the floors, else the nearest color
-/// at its Okhsv hue and saturation that does, so a vivid seed stays vivid. Under the dark
-/// palette's dark ink the floors bound the luminance from below, so the value rises to the
-/// first that holds; a hue too dark to hold them at full value gives up saturation instead,
-/// toward white. Under the light palette's white ink they bound it from above, and the value
-/// falls. Material 3 derives its tones from one seed in the same way. Refused: one luminance per
-/// scheme, the stock accent's, which paled every seed under the dark palette's lime; presets
-/// alone, as GNOME and macOS offer, which drop "Use as accent"; a failing seed as given, as
-/// Windows' custom accent, which can leave the tour unreadable.
+/// `seed` as `scheme`'s accent: itself when it holds the floors, else the nearest color at its
+/// Okhsv hue and saturation that does, so a vivid seed stays vivid. Under the dark palette's dark
+/// ink the floors bound the luminance from below and the value rises; a hue too dark at full
+/// value gives up saturation instead, toward white. Under the light palette's white ink they
+/// bound it from above and the value falls. Material 3 derives its tones from one seed alike.
+/// Refused: one luminance per scheme, which paled every seed under the dark palette's lime;
+/// presets alone, as GNOME and macOS offer, which drop "Use as accent"; a failing seed as given,
+/// as Windows' custom accent, which can leave the tour unreadable.
 pub(crate) fn accent_for(seed: RgbaF32, scheme: ColorScheme) -> RgbaF32 {
     // An accent paints opaque, whatever alpha the picker gave the seed.
     let seed = seed.with_alpha(1.0);
@@ -203,9 +191,9 @@ mod tests {
     use crate::appearance::{Appearance, SEEDS, accent_for, holds_floors};
 
     /// Any seed, solved for a scheme, holds the floors and keeps its hue; one that holds them
-    /// already stays as given, and one that does not moves no further than the floors ask: a
-    /// thousandth of the value back toward the seed misses them. Pure blue cannot hold the dark
-    /// floors at its saturation, so it gives up saturation and keeps its hue.
+    /// stays as given, and one that does not moves no further than the floors ask (a thousandth
+    /// of the value back toward the seed misses them). Pure blue cannot hold the dark floors at
+    /// its saturation, so it gives up saturation.
     #[test]
     fn any_seed_holds_the_floors_nearest_to_itself() {
         let extra = [0x0000ff, 0xffff00, 0x808080, 0x000000, 0xffffff].map(RgbaF32::hex);
@@ -251,9 +239,8 @@ mod tests {
         assert!(blue.saturation() < okhsv(RgbaF32::hex(0x0000ff)).saturation());
     }
 
-    /// A seed or a ring edit moves the generation, so each window builds both themes once from
-    /// the solved palettes: the ring follows the accent until a color of its own is set, and a
-    /// reset gives it back. The floats wear the stock frost.
+    /// A seed or a ring edit moves the generation, so each window builds both themes once; the
+    /// ring follows the accent until a color of its own is set.
     #[test]
     fn an_edit_builds_the_themes_once() {
         let mut h = Harness::builder(UVec2::new(64, 64)).mono().build();

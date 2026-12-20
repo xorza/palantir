@@ -21,12 +21,10 @@ pub(super) enum FocusCause {
 #[derive(Debug, Default)]
 pub(super) struct Focus {
     focused: Option<WidgetId>,
-    /// Whether [`Self::focused`] came from the keyboard and so shows the focus ring.
     visible: bool,
     /// Where the last [`Self::reconcile`] left focus: what an entry into an overlay this frame
     /// returns to, whichever path moved it there.
     settled: Option<WidgetId>,
-    /// One row per overlay focus is inside.
     returns: Vec<FocusReturn>,
     /// The topmost dialog root the last cascade held, to notice a new dialog.
     modal_root: Option<WidgetId>,
@@ -71,7 +69,6 @@ impl Focus {
         self.entry = Some(entry);
     }
 
-    /// The focus a warmup pass records against: this holder, and nothing owed.
     pub(super) const fn warmup_scratch(&self) -> Self {
         Self {
             focused: self.focused,
@@ -83,7 +80,6 @@ impl Focus {
         }
     }
 
-    /// Keep the moves a warmup pass made.
     pub(super) fn adopt_warmup(&mut self, warmup: &Self) {
         self.focused = warmup.focused;
         self.entry = warmup.entry.or(self.entry);
@@ -120,7 +116,7 @@ impl Focus {
             self.focused = Some(stop);
         }
         // Tab, a press or the app moved focus into an overlay this frame: it returns to where the
-        // frame found it, as WAI-ARIA asks of a dialog or menu whatever opened it.
+        // frame found it, as WAI-ARIA asks of a dialog or menu.
         if let Some(now) = self.focused
             && let Some(overlay) = cascade.overlay_root_of(now)
             && !self
@@ -134,7 +130,6 @@ impl Focus {
         self.focused != before
     }
 
-    /// Record that focus entering `overlay` from `from` returns there, unless it is already inside.
     fn enter(&mut self, overlay: WidgetId, from: Option<WidgetId>, cascade: &Cascade) {
         let Some(from) = from else {
             return;

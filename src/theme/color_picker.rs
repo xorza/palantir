@@ -1,5 +1,4 @@
-//! What a color picker wears: its surfaces, the handle, and the checker
-//! behind translucent colors.
+//! What a color picker wears: its surfaces, the handle, and the checker behind translucent colors.
 
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::paint::border::Border;
@@ -18,12 +17,12 @@ use crate::theme::text_edit::TextEditTheme;
 use crate::theme::text_style::TextStyle;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 
-/// Visuals and geometry for [`crate::ColorPicker`] and its parts
-/// ([`crate::ColorField`], [`crate::ColorStrip`], [`crate::ColorSwatch`],
-/// [`crate::ColorButton`]); one bundle because they are one control.
+/// Visuals and geometry for [`crate::ColorPicker`] and its parts ([`crate::ColorField`],
+/// [`crate::ColorStrip`], [`crate::ColorSwatch`], [`crate::ColorButton`]); one bundle because they
+/// are one control.
 ///
-/// The field and bars are sized here, not by layout: they paint a CPU-built
-/// texture whose size must be known at record time.
+/// The field and bars are sized here, not by layout: they paint a CPU-built texture whose size
+/// must be known at record time.
 #[derive(
     Clone,
     Debug,
@@ -56,8 +55,8 @@ pub struct ColorPickerTheme {
     /// Stroke width of each of the handle's two rings, in logical px.
     #[serde(deserialize_with = "crate::primitives::file::length")]
     pub handle_width: f32,
-    /// Outer ring of every handle. Dark and not a palette color: a handle sits
-    /// over every color the field shows.
+    /// Outer ring of every handle. Dark and not a palette color: a handle sits over every color
+    /// the field shows.
     pub handle_outer: RgbaF32,
     /// Inner ring of every handle.
     pub handle_inner: RgbaF32,
@@ -69,35 +68,29 @@ pub struct ColorPickerTheme {
     #[serde(deserialize_with = "crate::primitives::file::positive")]
     pub checker_cell: f32,
     /// What a [`crate::ColorButton`], a [`crate::ColorSwatch`] and the preview chip wear in each
-    /// state, as a button does: the look's chrome frames the color, which fills the chip inside
-    /// the chrome's border, so the hairline lets white read against a light panel.
+    /// state, as a button does: the chip's color fills inside the chrome's border.
     pub chip: ButtonTheme,
-    /// Laid over the colors of a disabled field, bar, chip or swatch, whose colors are data no
-    /// look can dim: the panel's color at half alpha, 128/255 on the grid a saved color keeps,
-    /// reads as libadwaita's `filter: opacity(0.5)` does over that panel
+    /// Laid over the colors of a disabled field, bar, chip or swatch, whose colors no look can
+    /// dim: the panel's color at half alpha, 128/255 on the grid a saved color keeps, reads as
+    /// libadwaita's `filter: opacity(0.5)` does over that panel
     /// (<https://gitlab.gnome.org/GNOME/libadwaita/-/merge_requests/307>).
     pub disabled_veil: RgbaF32,
     /// Gap between the panel's rows and between swatches, in logical px.
     #[serde(deserialize_with = "crate::primitives::file::length")]
     pub gap: f32,
-    /// The popup a [`crate::ColorButton`] drops its panel in: [`Palette::popup_panel`], as for
-    /// menus and combo lists, padded wider than [`Self::gap`] so the panel reads as set in a
-    /// card.
+    /// The popup a [`crate::ColorButton`] drops its panel in: [`Palette::popup_panel`], padded
+    /// wider than [`Self::gap`] so the panel reads as set in a card.
     pub popup: PopupTheme,
-    /// What the channel values wear: [`Theme::drag_value`](crate::Theme) in the
-    /// bundled monospace face, so digits don't shuffle as a number changes length
-    /// (the panel also pins their boxes to one width).
+    /// What the channel values wear: [`Theme::drag_value`](crate::Theme) in the bundled monospace
+    /// face, so digits don't shuffle as a number changes length.
     ///
     /// Built from the stock bundle at [`Self::from_parts`], so restyling
-    /// [`Theme::drag_value`](crate::Theme) doesn't move these. Only face and size
-    /// are named; other axes follow [`Theme::text`](crate::Theme).
+    /// [`Theme::drag_value`](crate::Theme) doesn't move these. Only face and size are named.
     pub value: DragValueTheme,
     /// What the hex field wears: [`Theme::text_edit`](crate::Theme) in the same face.
     pub hex: TextEditTheme,
-    /// The caption over each channel value. Over rather than beside: a
-    /// four-column row of a 208 px panel leaves about 35 px beside a label.
-    ///
-    /// Text axes set over [`Theme::text`](crate::Theme).
+    /// The caption over each channel value. Over rather than beside: a four-column row of a
+    /// 208 px panel leaves about 35 px beside a label.
     #[serde(default, skip_serializing_if = "TextStyleOverrides::is_empty")]
     pub label: TextStyleOverrides,
 }
@@ -117,8 +110,7 @@ fn value_padding(m: &Metrics) -> Spacing {
 }
 
 /// A chip's frame: a hairline on no fill, `element_strong` at rest, brighter under the pointer,
-/// the focus color pressed, and back to `element` disabled. It shows no selected state, so both
-/// packs are one.
+/// the focus color pressed, `element` disabled. It shows no selected state.
 fn chip(p: &Palette, m: &Metrics) -> ButtonTheme {
     let ring = |color: RgbaF32| {
         WidgetLook::new(Chrome::NONE.with_border(Border::new(color, m.stroke.hairline)))
@@ -149,7 +141,8 @@ fn mono_edit(p: &Palette, m: &Metrics) -> TextEditTheme {
 }
 
 impl ColorPickerTheme {
-    /// The control's own sizes and the handle's ink are fixed; its lines and popup geometry come from `m`, its checker, border, popup fill and text from `p`.
+    /// The control's own sizes and the handle's ink are fixed; its lines and popup geometry come
+    /// from `m`, its checker, border, popup fill and text from `p`.
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let mut theme = Self {
             field_width: 208.0,

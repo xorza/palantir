@@ -113,10 +113,9 @@ fn stroke_bbox_urect_applies_transform_dpi_and_style_once() {
     }
 }
 
-/// A NaN border width normalizes away like any non-painting width, uniformly
-/// for every quad shape. `Shapes::push` catches it loudly at authoring; this
-/// pins the release-side fallback end to end: no NaN reaches the GPU, on
-/// either geometry.
+/// A NaN border width normalizes away like any non-painting width, for every quad shape.
+/// `Shapes::push` catches it loudly at authoring; this pins the release-side fallback: no NaN
+/// reaches the GPU, on either geometry.
 #[test]
 fn nan_border_width_normalizes_away_on_every_quad_geometry() {
     let nan_border = Border::new(RgbaF32::srgb(0.0, 1.0, 0.0), f32::NAN);
@@ -167,7 +166,6 @@ fn nan_border_width_normalizes_away_on_every_quad_geometry() {
         "the triangle arm must agree with the rect arm",
     );
 
-    // A NaN border on an otherwise unpainted shape is dropped.
     let buf = run(
         |b, _arena| {
             QuadBuilder::new(Rect::new(10.0, 20.0, 30.0, 40.0))
@@ -227,11 +225,10 @@ fn compose_scales_radius_and_border_under_transform() {
     assert_eq!(q.border_width, 3.0);
 }
 
-/// Text-run scale snaps to the additive 0.5% ladder so continuous zoom gives
-/// stable glyph cache keys. Quads (next test) do not snap.
+/// Text-run scale snaps to the additive 0.5% ladder so continuous zoom gives stable glyph cache
+/// keys. Quads (next test) do not snap.
 #[test]
 fn compose_snaps_text_scale_to_discrete_steps() {
-    // 1.013 is between 1.010 and 1.015; rounds to 1.015.
     let buf = run(
         |b, _arena| {
             b.push_transform(TranslateScale::from_scale(1.013));
@@ -249,8 +246,7 @@ fn compose_snaps_text_scale_to_discrete_steps() {
     );
 }
 
-/// A quad under the same fractional transform keeps its continuous scale;
-/// only text snaps.
+/// A quad under the same fractional transform keeps its continuous scale; only text snaps.
 #[test]
 fn compose_keeps_quad_scale_continuous_under_zoom() {
     let buf = run(
@@ -263,7 +259,6 @@ fn compose_keeps_quad_scale_continuous_under_zoom() {
         &params_unsnapped(1.0, UVec2::new(400, 400)),
     );
     assert_eq!(buf.quads.len(), 1);
-    // 100 × 1.013 and 50 × 1.013 — preserved, not snapped.
     assert_eq!(
         buf.quads.instance()[0].header.rect.size,
         Size::new(100.0 * 1.013, 50.0 * 1.013)
@@ -321,9 +316,8 @@ fn compose_transforms_clip_rects_to_screen_space() {
     );
 }
 
-/// The composer applies the display scale, runs the icon size ladder, and
-/// lands the quad on whole pixels. Hand-computed at 1.5, where a 24 px icon is
-/// 36 physical and nothing divides evenly.
+/// The composer applies the display scale, runs the icon size ladder, and lands the quad on whole
+/// pixels. Hand-computed at 1.5, where a 24 px icon is 36 physical and nothing divides evenly.
 #[test]
 fn icon_resolves_to_a_whole_pixel_raster_at_the_display_scale() {
     use crate::renderer::frontend::composer::tests::support::icon;
@@ -406,8 +400,7 @@ fn icon_resolves_to_a_whole_pixel_raster_at_the_display_scale() {
     assert_eq!(out.icons[0].size, UVec2::new(100000, 100));
 }
 
-/// Two icons in one group share a batch; an overlapping curve above them
-/// splits it.
+/// Two icons in one group share a batch; an overlapping curve above them splits it.
 #[test]
 fn icons_batch_together_and_respect_tier_order() {
     use crate::renderer::frontend::composer::tests::support::icon;
@@ -431,15 +424,15 @@ fn icons_batch_together_and_respect_tier_order() {
     );
 }
 
-/// A triangle reaches the GPU as its points grown by its radius, from the covering quad's
-/// top-left in f32, clockwise on screen, a radius at each, and its inradius: the template takes each
+/// A triangle reaches the GPU as its points grown by its radius, from the covering quad's top-left
+/// in f32, clockwise on screen, a radius at each, and its inradius. The template takes each
 /// corner's arc center back as the grown point less the radius along the corner's bisector, so the
 /// centers come back to the points within f32 rounding of a 3000 px quad.
 ///
-/// The points are given counterclockwise on screen, `(b − a) × (c − a) < 0`, so the quad swaps the
-/// last two. The covering quad is the points' bounds grown by the corner radius alone, since the
-/// shader grows every quad by its AA ramp: (13.3, 7.1) to (3013.7, 2950.6), less and plus 2. The
-/// inradius is the triangle's own, `|cross| / perimeter`, plus the radius 2.
+/// The points are given counterclockwise, `(b − a) × (c − a) < 0`, so the quad swaps the last two.
+/// The covering quad is the points' bounds grown by the corner radius alone, since the shader
+/// grows every quad by its AA ramp: (13.3, 7.1) to (3013.7, 2950.6), less and plus 2. The inradius
+/// is the triangle's own, `|cross| / perimeter`, plus the radius 2.
 #[test]
 fn a_wide_triangle_keeps_its_corners_to_a_fraction_of_a_pixel() {
     let points = [
@@ -501,12 +494,11 @@ fn a_wide_triangle_keeps_its_corners_to_a_fraction_of_a_pixel() {
 }
 
 /// A triangle turns as a rect does: its quad moves so its center turns about the pivot, and the
-/// shader turns it about that center, so its points stay in the quad's own frame and its gradient
-/// turns with it. At scale 2 and radius 1 the quad of (4, 4), (14, 4), (4, 14) is (6, 6) to
-/// (30, 30), its center (18, 18); a quarter turn about the pivot (14, 14), physical (28, 28),
-/// `(x, y) ↦ (28 − (y − 28), 28 + (x − 28))`, takes the center to (38, 18), so the quad is
-/// (26, 6) to (50, 30), turned by π/2. The tolerance is the f32 cosine of a quarter turn, −4.4e-8,
-/// not 0, times the lengths involved.
+/// shader turns it about that center, so its gradient turns with it. At scale 2 and radius 1 the
+/// quad of (4, 4), (14, 4), (4, 14) is (6, 6) to (30, 30), its center (18, 18); a quarter turn
+/// about the pivot (14, 14), physical (28, 28), `(x, y) ↦ (28 − (y − 28), 28 + (x − 28))`, takes
+/// the center to (38, 18), so the quad is (26, 6) to (50, 30), turned by π/2. The tolerance is
+/// the f32 cosine of a quarter turn, −4.4e-8, not 0, times the lengths involved.
 #[test]
 fn a_turned_triangle_turns_its_quad_about_its_pivot() {
     const EPS: f32 = 1e-4;
@@ -564,8 +556,8 @@ fn a_turned_triangle_turns_its_quad_about_its_pivot() {
     assert_eq!(turned.header.inradius, still.header.inradius);
 }
 
-/// A triangle's gradient reaches its quad as a rect's does: the kind with the triangle bit, the
-/// atlas row, and the axis as given at scale 2, as it is a fraction of the quad.
+/// A triangle's gradient reaches its quad as a rect's does: the triangle-bit kind, the atlas row,
+/// and the axis as given at scale 2.
 #[test]
 fn a_triangle_carries_its_gradient_lanes() {
     let axis = FillAxis::from_lanes([0.25, 0.5, 0.75, 1.0]);
@@ -609,14 +601,13 @@ fn a_triangle_carries_its_gradient_lanes() {
     assert_eq!(quad.fill, RgbaF16::WHITE);
 }
 
-/// The display's pixel snap reaches the composed quad: a fractional rect at
-/// DPR 1.5 lands on whole pixels with snap on and keeps quarter-pixel edges
-/// with it off (see `Rect::scaled_by`).
+/// The display's pixel snap reaches the composed quad: a fractional rect at DPR 1.5 lands on whole
+/// pixels with snap on and keeps quarter-pixel edges with it off (see `Rect::scaled_by`).
 ///
 /// A transform places the snapped rect exactly, as Blink applies a transform after it snaps
 /// layout: under a (0.25, 0.5) translation, (15, 16, 31, 8) moves by (0.375, 0.75) physical px to
-/// (15.375, 16.75, 31, 8); under a 2× scale it grows to (30, 32, 62, 16). Snapped after the
-/// transform it read (16, 17, 31, 8) and (31, 32, 61, 16), and a slow translation stood still.
+/// (15.375, 16.75, 31, 8); under a 2× scale it grows to (30, 32, 62, 16). Snapping after the
+/// transform read (16, 17, 31, 8) and (31, 32, 61, 16), and a slow translation stood still.
 #[test]
 fn compose_snaps_quad_edges_only_under_pixel_snap() {
     let snapped = params(1.5, UVec2::new(400, 400));
@@ -657,25 +648,21 @@ fn compose_snaps_quad_edges_only_under_pixel_snap() {
     }
 }
 
-/// A drop shadow's quad is its source snapped as a fill is, then moved by
-/// the offset and grown by the halo, both in physical px. At 1.5× the
-/// source (10.25, 10.75, 20.5, 5.25) snaps to (15, 16, 31, 8), as in
-/// `compose_snaps_quad_edges_only_under_pixel_snap`. The lanes scale to
-/// offset (3, −1.5), σ 3, spread 1.5, so the halo is 4·3 + 1.5 = 13.5:
-/// min (15 + 3 − 13.5, 16 − 1.5 − 13.5) = (4.5, 1), size (31 + 27, 8 + 27).
-/// The radii fit the source: 4 × 1.5 = 6 per corner, 12 over its 8 px
-/// sides, so f = 8 / 12 and each is 4.
+/// A drop shadow's quad is its source snapped as a fill is, then moved by the offset and grown
+/// by the halo, both in physical px. At 1.5× the source (10.25, 10.75, 20.5, 5.25) snaps to (15,
+/// 16, 31, 8), as in `compose_snaps_quad_edges_only_under_pixel_snap`. The lanes scale to offset
+/// (3, −1.5), σ 3, spread 1.5, so the halo is 4·3 + 1.5 = 13.5: min (15 + 3 − 13.5, 16 − 1.5 −
+/// 13.5) = (4.5, 1), size (31 + 27, 8 + 27). The radii fit the source: 4 × 1.5 = 6 per corner,
+/// 12 over its 8 px sides, so f = 8 / 12 and each is 4.
 ///
-/// An inset shadow of the same source paints over the snapped source itself, its kind and its
-/// scaled lanes in the shadow's own fields.
+/// An inset shadow of the same source paints over the snapped source itself.
 ///
-/// A source with no size still casts its spread: (50, 50) grown by 2 is
-/// (48, 48, 4, 4). With no blur and no spread it casts nothing.
+/// A source with no size still casts its spread: (50, 50) grown by 2 is (48, 48, 4, 4). With no
+/// blur and no spread it casts nothing.
 ///
-/// A σ of 40000 at 2× is 80000 physical px, past the largest f16: the lane
-/// saturates at 65504 and the quad grows by 4 · 65504 = 262016 from the
-/// source (20, 20, 40, 40), to (−261996, −261996, 524072, 524072), where an
-/// infinite lane would have dropped it.
+/// A σ of 40000 at 2× is 80000 physical px, past the largest f16: the lane saturates at 65504 and
+/// the quad grows by 4 · 65504 = 262016 from the source (20, 20, 40, 40), to (−261996, −261996,
+/// 524072, 524072), where an infinite lane would have dropped it.
 #[test]
 fn drop_shadow_quad_grows_from_the_snapped_source() {
     use crate::primitives::paint::shadow::Shadow;
@@ -780,7 +767,8 @@ fn drop_shadow_quad_grows_from_the_snapped_source() {
 
 /// A mesh at origin (4, 4), at display scale 2, its instance `x_axis`, `y_axis` and `translate`.
 /// Unturned and unfit: `(2, 0)`, `(0, 2)` and `2·(4, 4) = (8, 8)`. A quarter turn about the pivot
-/// (10, 10) of the logical frame, `c = (6, 6)` from the origin, maps `p` to `R(p − c) + c`, `R c = (−6, 6)`: the axes `2·(cos, sin) = (0, 2)` and
+/// (10, 10) of the logical frame, `c = (6, 6)` from the origin, maps `p` to `R(p − c) + c`,
+/// `R c = (−6, 6)`: the axes `2·(cos, sin) = (0, 2)` and
 /// `2·(−sin, cos) = (−2, 0)`, the translate `2·((4, 4) + c − R c) = 2·(16, 4) = (32, 8)`. The fit
 /// `p ↦ (1, 2) + (3, 0.5)·p` scales each axis, `(6, 0)` and `(0, 1)`, and moves the translate to
 /// `2·((4, 4) + (1, 2)) = (10, 12)`; turned as well, `R((1, 2) − c) + c = R(−5, −4) + c =
@@ -861,8 +849,8 @@ fn a_mesh_instance_fits_turns_and_scales_at_once() {
 /// An opaque rect turned a quarter about the logical pivot (50, 50), at display scale 2: its
 /// physical rect (80, 80)..(120, 100) has its center (100, 90) turned about the physical pivot
 /// (100, 100) to (110, 100), so the instance is (90, 90) 40×20 at the angle, unsnapped. A turned
-/// quad occludes nothing: a quad under its own rect but outside the turned shape, at physical
-/// (124, 94)..(126, 96), survives the group.
+/// quad occludes nothing: a quad under it, outside the turned shape at physical (124, 94)..(126,
+/// 96), survives the group.
 #[test]
 fn a_turned_rect_moves_its_center_and_keeps_its_own_frame() {
     const EPS: f32 = 1e-4;
@@ -896,8 +884,8 @@ fn a_turned_rect_moves_its_center_and_keeps_its_own_frame() {
 /// contained image (17.5, 5, 25 × 25) is (35, 10, 50 × 50), 25 px in: one uv per 50 px, so the
 /// rect's uv starts 25 / 50 = 0.5 before the image's and spans 100 / 50 = 2 by 1. The decal is
 /// x 25 to 75, and y open, as the image's top and bottom lie on the shape's. Corners of 4 scale
-/// to 8, the inradius is half the short side, 25. A turn moves no field but the rotation. An image
-/// the shape's own size keeps its uv and an open decal.
+/// to 8, the inradius is half the short side, 25. An image the shape's own size keeps its uv and
+/// an open decal.
 #[test]
 fn a_shaped_image_carries_its_uv_and_decal_over_its_shape() {
     let shaped = |image: Rect, spin: Option<Spin>| {
@@ -982,7 +970,7 @@ fn a_shaped_image_carries_its_uv_and_decal_over_its_shape() {
 
 /// A triangle's image packs its shape as a triangle quad does, unsnapped: at scale 2 the corners
 /// (5, 5), (25, 5), (5, 15) with radius 1 cover (8, 8) to (52, 32), and the image fills that
-/// rect, so its uv stays and its decal is open. It draws through the triangle form.
+/// rect, so its uv stays and its decal is open.
 #[test]
 fn a_triangle_image_packs_its_shape_as_a_triangle_quad_does() {
     let points = [
@@ -1044,11 +1032,11 @@ fn a_triangle_image_packs_its_shape_as_a_triangle_quad_does() {
 }
 
 /// An image edge on its shape's edge leaves the shape to fade it, and one inside it fades on its
-/// own. A triangle's image filling its bounds keeps an open decal at a scale of 1.25, where its
-/// rect, fit in logical px, and its shape's, from the scaled points, part by f32 rounding. A
-/// turned rect at scale 2, edges exact: an image 1/64 in on the left is 1/32 physical px in, past
-/// the slack, so its decal starts at 0.03125; 1/256 in on the right is 1/128 in, within it, so
-/// that side stays open, as do the top and bottom on the shape's.
+/// own. A triangle's image filling its bounds keeps an open decal at scale 1.25, where its rect,
+/// fit in logical px, and its shape's, from the scaled points, part by f32 rounding. A turned rect
+/// at scale 2, edges exact: an image 1/64 in on the left is 1/32 physical px in, past the slack,
+/// so its decal starts at 0.03125; 1/256 in on the right is 1/128 in, within it, so that side
+/// stays open, as do the top and bottom on the shape's.
 #[test]
 fn an_image_edge_on_its_shape_leaves_the_fade_to_the_shape() {
     let draw = |rect: Rect, shape: PlacedClosed, spin: Option<Spin>, scale: f32| {

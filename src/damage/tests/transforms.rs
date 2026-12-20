@@ -17,9 +17,8 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
 use glam::{UVec2, Vec2};
 
-/// When a transformed parent's child changes authoring, the damage rect covers
-/// the child's screen rect (post-transform), not its layout rect, or the
-/// scissor would clip the real paint position.
+/// When a transformed parent's child changes authoring, the damage rect covers the child's screen
+/// rect (post-transform), not its layout rect, or the scissor would clip the real paint position.
 #[test]
 fn child_under_transformed_parent_damage_in_screen_space() {
     let translate = Vec2::new(100.0, 0.0);
@@ -46,8 +45,6 @@ fn child_under_transformed_parent_damage_in_screen_space() {
     build(RgbaF32::srgb(0.2, 0.4, 0.8), &mut h, &mut child_node);
     build(RgbaF32::srgb(0.9, 0.4, 0.8), &mut h, &mut child_node);
 
-    // The child's layout rect is at (0, 0); its screen rect after the parent's
-    // translate is (100, 0), where the GPU paints. Damage must cover that.
     let child_layout_rect = h.ui().arranged_rect(Layer::Main, child_node.unwrap());
     let expected_screen_rect = Rect {
         min: child_layout_rect.min + translate,
@@ -65,9 +62,8 @@ fn child_under_transformed_parent_damage_in_screen_space() {
     assert_eq!(damage_rect, expected_screen_rect);
 }
 
-/// Animating a parent's transform shifts every child's screen rect with no
-/// authoring change. Damage must cover both prev and curr rects, or old pixels
-/// streak through `LoadOp::Load`.
+/// Animating a parent's transform shifts every child's screen rect with no authoring change.
+/// Damage must cover both prev and curr rects, or old pixels streak through `LoadOp::Load`.
 #[test]
 fn animated_parent_transform_unions_old_and_new_positions() {
     let mut h = Harness::mono(UVec2::new(400, 400));
@@ -93,10 +89,10 @@ fn animated_parent_transform_unions_old_and_new_positions() {
     build(0.0, &mut h, &mut child_node);
     build(50.0, &mut h, &mut child_node);
 
-    // Layout unchanged; the transform shifted by (50, 0). Prev (0,0,40,40),
-    // curr (50,0,40,40), gap 10 px: bbox 90×40 = 3600, sum = 3200, waste
-    // 400 is under the budget, so the merge collapses to one bbox (a far larger
-    // distance stays split; see `transform_animation_keeps_far_positions_split`).
+    // Layout unchanged; the transform shifted by (50, 0). Prev (0,0,40,40), curr (50,0,40,40), gap
+    // 10 px: bbox 90×40 = 3600, sum = 3200, waste 400 is under the budget, so the merge collapses
+    // to one bbox (a far larger distance stays split; see
+    // `transform_animation_keeps_far_positions_split`).
     let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
     let prev = Rect::new(0.0, 0.0, 40.0, 40.0);
     let cur = Rect::new(50.0, 0.0, 40.0, 40.0);
@@ -105,10 +101,8 @@ fn animated_parent_transform_unions_old_and_new_positions() {
         vec![prev.union(cur)],
         "near transform animation → one merged bbox",
     );
-    // The child is dirty: its screen rect moved. The parent is on the dirty
-    // list too (its transform is in `node_hash`), but its changed-paints arm
-    // emits nothing: its only row (the child marker) and `cascade_input` are
-    // unchanged, so all damage comes from the child.
+    // The child is dirty: its screen rect moved. The parent's changed-paints arm emits nothing, so
+    // all damage comes from the child.
     let dirty_widget_ids: Vec<WidgetId> = h
         .frames()
         .damage()
@@ -123,9 +117,8 @@ fn animated_parent_transform_unions_old_and_new_positions() {
     );
 }
 
-/// Under a tight pass-budget a far-apart transform animation keeps prev and
-/// curr screen rects split; pinning both ends of the merge rule stops a budget
-/// tweak flipping behavior silently.
+/// Under a tight pass-budget a far-apart transform animation keeps prev and curr screen rects
+/// split.
 #[test]
 fn transform_animation_keeps_far_positions_split() {
     let mut h = Harness::mono(UVec2::new(400, 400));
@@ -167,23 +160,19 @@ fn transform_animation_keeps_far_positions_split() {
     assert!(rects.contains(&prev) && rects.contains(&cur), "{rects:?}");
 }
 
-/// Soundness pin: when an ancestor's transform changes, a node whose own
-/// `paint_rect` is clipped invariant (its direct shapes extend past the
-/// viewport on every frame, so `clip_to(...)` saturates to the same rect)
-/// must still contribute its `paint_rect` to damage, or the moved pixels'
-/// old positions are never cleared.
+/// Soundness pin: when an ancestor's transform changes, a node whose own `paint_rect` is clipped
+/// invariant (its direct shapes extend past the viewport on every frame, so `clip_to(...)`
+/// saturates to the same rect) must still contribute its `paint_rect` to damage, or the moved
+/// pixels' old positions are never cleared.
 ///
-/// Reproduces darkroom's "panning Scroll over a node-graph Canvas leaves
-/// bezier trails": the canvas's beziers are direct shapes, its clipped paint
-/// rect saturates, its `node_hash` is stable but `cascade_input` shifts each
-/// pan frame.
+/// Reproduces darkroom's "panning Scroll over a node-graph Canvas leaves bezier trails": the
+/// canvas's beziers are direct shapes, its clipped paint rect saturates, its `node_hash` is stable
+/// but `cascade_input` shifts each pan frame.
 #[test]
 fn transform_shifted_direct_shape_with_invariant_clipped_paint_rect_contributes_damage() {
     let mut h = Harness::mono(UVec2::new(100, 100));
     let build = |dx: f32, h: &mut Harness| {
         h.frame(|ui| {
-            // The outermost clip pins descendants to the surface; without it
-            // `parent_clip = None` and the inner rect translates freely.
             Panel::hstack()
                 .id(WidgetId::from_hash("clip"))
                 .clip_rect()
@@ -198,9 +187,8 @@ fn transform_shifted_direct_shape_with_invariant_clipped_paint_rect_contributes_
                                 .id(WidgetId::from_hash("inner"))
                                 .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
                                 .show(ui, |ui| {
-                                    // Wider than the surface so the clipped
-                                    // paint rect saturates and stays invariant
-                                    // under small `dx`.
+                                    // Wider than the surface so the clipped paint rect saturates
+                                    // and stays invariant under small `dx`.
                                     ui.add_shape(
                                         Shape::rect().at(Rect::new(-200.0, 0.0, 500.0, 50.0)),
                                         RgbaF32::srgb(1.0, 0.0, 0.0),
@@ -214,8 +202,6 @@ fn transform_shifted_direct_shape_with_invariant_clipped_paint_rect_contributes_
     build(5.0, &mut h);
     let region = h.damage_region();
     let covered = region.iter_rects().any(|r| {
-        // Damage must cover the inner node's clipped paint area (0..100 ×
-        // 0..50), where the shape's pixels live before and after the pan.
         r.min.x <= 0.5 && r.min.y <= 0.5 && r.max().x >= 50.0 - 0.5 && r.max().y >= 50.0 - 0.5
     });
     assert!(
@@ -226,10 +212,8 @@ fn transform_shifted_direct_shape_with_invariant_clipped_paint_rect_contributes_
     );
 }
 
-/// Sister test: the "cascade_input shift on a direct-paint node → push
-/// `cur_rect`" branch must not trip `FULL_REPAINT_THRESHOLD` for a pan of a
-/// modestly sized clip-saturated node. Same setup, several pan ticks; each
-/// step's damage stays `Partial` and bounded to the inner clipped area.
+/// Sister test: the "cascade_input shift on a direct-paint node → push `cur_rect`" branch must not
+/// trip `FULL_REPAINT_THRESHOLD` for a pan of a modestly sized clip-saturated node.
 #[test]
 fn pan_with_invariant_clipped_paint_rect_stays_partial() {
     let mut h = Harness::mono(UVec2::new(100, 100));
@@ -274,9 +258,8 @@ fn pan_with_invariant_clipped_paint_rect_stays_partial() {
     }
 }
 
-/// Reproduces the darkroom graph-canvas regression: a panel with
-/// `Panel::transform` and direct shapes shifts its own transform every pan
-/// frame. Those shapes paint inside the self-transform so their pixels move.
+/// Reproduces the darkroom graph-canvas regression: a panel with `Panel::transform` and direct
+/// shapes shifts its own transform every pan frame.
 #[test]
 fn self_transform_shift_damages_direct_shapes() {
     let mut h = Harness::mono(UVec2::new(200, 200));
@@ -291,7 +274,6 @@ fn self_transform_shift_damages_direct_shapes() {
                         .size(SizeSpec::FILL)
                         .transform(TranslateScale::from_translation(Vec2::new(dx, 0.0)))
                         .show(ui, |ui| {
-                            // Direct shape on the transformed panel, as darkroom's beziers.
                             ui.add_shape(
                                 Shape::rect().at(Rect::new(40.0, 40.0, 30.0, 30.0)),
                                 RgbaF32::srgb(0.2, 0.6, 0.9),
@@ -388,14 +370,14 @@ fn self_transform_shift_leaves_the_panels_own_chrome_alone() {
     assert_eq!(rects, [Rect::new(10.0, 10.0, 6.0, 5.0)]);
 }
 
-/// Pin the moved-subtree tier: a transformed parent over an
-/// authoring-identical subtree damages exactly `prev extent ∪ cur extent`,
-/// and the bulk snapshot refresh leaves next frame's baseline intact:
+/// Pin the moved-subtree tier: a transformed parent over an authoring-identical subtree damages
+/// exactly `prev extent ∪ cur extent`, and the bulk snapshot refresh leaves next frame's baseline
+/// intact:
 ///
-/// - a second tick's damage is anchored at the refreshed positions (a refresh
-///   that forgot the rows' screens would still cover the original position);
-/// - a still frame after the motion is a clean `Skip` (refreshed
-///   `cascade_input` lets tier 1 skip at the subtree root).
+/// - a second tick's damage is anchored at the refreshed positions (a refresh that forgot the
+///   rows' screens would still cover the original position);
+/// - a still frame after the motion is a clean `Skip` (refreshed `cascade_input` lets tier 1 skip
+///   at the subtree root).
 #[test]
 fn moved_subtree_damages_extents_and_refreshes_snapshots() {
     let mut h = Harness::mono(UVec2::new(400, 400));
@@ -422,11 +404,10 @@ fn moved_subtree_damages_extents_and_refreshes_snapshots() {
 
     build(0.0, &mut h);
 
-    // Tick 1: dx 0 → 30. "outer"'s transform rides its node_hash, so it takes
-    // the changed-paints arm (child marker matches, no damage); "inner"'s
-    // authoring is untouched but its cascade prefix moved, so it takes the
-    // moved-subtree tier. Extent = prev (0,0,80,40) and curr (30,0,80,40),
-    // intersecting, merged into one bbox.
+    // Tick 1: dx 0 → 30. "outer"'s transform rides its node_hash, so it takes the changed-paints
+    // arm (child marker matches, no damage); "inner"'s authoring is untouched but its cascade
+    // prefix moved, so it takes the moved-subtree tier. Extent = prev (0,0,80,40) and curr
+    // (30,0,80,40), intersecting, merged into one bbox.
     build(30.0, &mut h);
     let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
     assert_eq!(
@@ -445,8 +426,7 @@ fn moved_subtree_damages_extents_and_refreshes_snapshots() {
         "tick 2: damage anchored at the refreshed (tick-1) extent",
     );
 
-    // Still frame: identical dx, tier 1 skips at the root: no dirty nodes,
-    // clean Skip. Fails if the bulk refresh corrupted a snapshot field.
+    // Still frame: identical dx, tier 1 skips at the root: no dirty nodes, clean Skip.
     build(60.0, &mut h);
     assert!(
         h.frames().damage().counters().dirty().is_empty(),
@@ -459,8 +439,8 @@ fn moved_subtree_damages_extents_and_refreshes_snapshots() {
     );
 }
 
-/// A content change under a constant transform must not take the moved-subtree
-/// tier (`subtree_hash` differs): the per-row diff gives leaf-tight damage.
+/// A content change under a constant transform must not take the moved-subtree tier
+/// (`subtree_hash` differs): the per-row diff gives leaf-tight damage.
 #[test]
 fn content_change_under_constant_transform_stays_row_tight() {
     let mut h = Harness::mono(UVec2::new(400, 400));
@@ -489,8 +469,8 @@ fn content_change_under_constant_transform_stays_row_tight() {
     };
     build(BLUE, &mut h);
     build(RED, &mut h);
-    // Only "a" changed: damage is its screen rect (layout 0..40 plus the 30 px
-    // transform), not the inner extent, which would reach x = 110 and cover "b".
+    // Only "a" changed: damage is its screen rect (layout 0..40 plus the 30 px transform), not the
+    // inner extent, which would reach x = 110 and cover "b".
     let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
     assert_eq!(
         rects,

@@ -48,7 +48,6 @@ pub(crate) fn decode(bytes: &[u8], out: &mut Vec<u8>) -> Result<UVec2, png::Deco
     Ok(size)
 }
 
-/// Write `pixels`, straight RGBA8 of `size`, to `out` as an 8-bit RGBA PNG.
 #[cfg(feature = "png")]
 pub(crate) fn encode(
     pixels: &[u8],
@@ -69,7 +68,6 @@ mod tests {
     use glam::UVec2;
     use png::{BitDepth, ColorType, Encoder};
 
-    /// `pixels` of `color` and `depth`, 2×1, as a PNG.
     fn png_of(color: ColorType, depth: BitDepth, pixels: &[u8]) -> Vec<u8> {
         let mut bytes = Vec::new();
         let mut encoder = Encoder::new(&mut bytes, 2, 1);

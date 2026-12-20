@@ -2,7 +2,8 @@ use crate::internals::panic_probe;
 use crate::primitives::paint::color::*;
 use ron::ser;
 
-/// Every sRGB byte survives `RgbaF32` exactly and `RgbaF16` (within half a display step), alpha included.
+/// Every sRGB byte survives `RgbaF32` exactly and `RgbaF16` (within half a display step), alpha
+/// included.
 #[test]
 fn srgb_bytes_survive_the_trip_through_every_wider_form() {
     for byte in 0u8..=255 {
@@ -235,7 +236,8 @@ fn color_parse_rejects_malformed_input() {
     assert_eq!(ParseColorError::Channel.to_string(), domain::COLOR_RULE);
 }
 
-/// Each lane of `got` within `tol` of `want`, which comes from a double-precision Oklab reference.
+/// Each lane of `got` within `tol` of `want`, which comes from a double-precision Oklab
+/// reference.
 #[track_caller]
 fn assert_color_close(got: RgbaF32, want: [f64; 4], tol: f64, why: &str) {
     for (lane, (g, w)) in [got.r, got.g, got.b, got.a]

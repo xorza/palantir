@@ -24,7 +24,6 @@ use crate::widgets::text_edit::TextEdit;
 use glam::{UVec2, Vec2};
 use std::cell::Cell;
 
-/// What a scene's settled frame recorded.
 #[derive(Debug)]
 struct Census {
     counts: PassCounts,
@@ -47,7 +46,6 @@ fn census_of(mut scene: impl FnMut(&mut Ui)) -> Census {
     }
 }
 
-/// A card's chrome: a rounded fill and a border.
 fn card() -> Chrome {
     Chrome::rounded(RgbaF32::hex(0x30364a), Corners::all(6.0))
         .with_border(Border::new(RgbaF32::hex(0x5a6378), 1.0))

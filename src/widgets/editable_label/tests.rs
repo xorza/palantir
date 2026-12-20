@@ -15,7 +15,6 @@ use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::edit_end::EditEnd;
 
-/// What one frame of a label reported, from its last pass.
 #[derive(Debug, Default, PartialEq)]
 struct Shown {
     editing: bool,
@@ -51,7 +50,6 @@ fn harness() -> Harness {
         .with_fixture_font_size()
 }
 
-/// Double-click the label `id` and run the frame its editor opens in.
 fn open(h: &mut Harness, id: WidgetId, editable: bool) {
     let hit = h.rect(id).expect("label arranged").center();
     h.double_click(hit);

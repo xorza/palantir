@@ -1,6 +1,7 @@
 //! The per-plane structural diff: [`PlaneWalk`] and the [`Tier`] it sorts each node into.
 //!
-//! [`NodeSnapshot`] is `Copy`, so [`PlaneWalk::classify`] decides on a copy and returns a plain [`Tier`]; deciding on a live map `Entry` would cost each arm its `&mut self`.
+//! [`NodeSnapshot`] is `Copy`, so [`PlaneWalk::classify`] decides on a copy and returns a plain
+//! [`Tier`]; deciding on a live map `Entry` would cost each arm its `&mut self`.
 
 use crate::cascade::paint::{PaintBlocks, PaintRows};
 use crate::common::content_hash::ContentHash;
@@ -20,13 +21,18 @@ use crate::scene::tree::node_id::NodeId;
 /// What the diff decided about one node, cheapest and most common first.
 #[derive(Clone, Copy, Debug)]
 enum Tier {
-    /// New and out of the map: no paint rows (the row invariant), or childless with every row off-surface, which keeps a zoomed-out canvas from filling the map. [`Tier::SubtreeMoved`]'s insert leg repays the latter when a move brings rows on-surface.
+    /// New and out of the map: no paint rows (the row invariant), or childless with every row
+    /// off-surface, which keeps a zoomed-out canvas from filling the map. [`Tier::SubtreeMoved`]'s
+    /// insert leg repays the latter when a move brings rows on-surface.
     Untracked,
     /// No snapshot; everything this node paints is new.
     Added,
-    /// Authoring, cascade state and parent all match, so every descendant is bit-identical (`layout`'s module doc, "A subtree's rects follow from its node") and the walk jumps the subtree. An idle frame takes this at the root.
+    /// Authoring, cascade state and parent all match, so every descendant is bit-identical
+    /// (`layout`'s module doc, "A subtree's rects follow from its node") and the walk jumps the
+    /// subtree. An idle frame takes this at the root.
     SubtreeUnchanged,
-    /// Authoring and parent match but `cascade_input` moved (scroll, pan, sibling shift). Rows are unchanged, so damage is the subtree's prior extent ∪ current one, not the per-row flood.
+    /// Authoring and parent match but `cascade_input` moved (scroll, pan, sibling shift). Rows are
+    /// unchanged, so damage is the subtree's prior extent ∪ current one, not the per-row flood.
     SubtreeMoved,
     /// This node is unchanged; a descendant is not. Only the rollup refreshes.
     DescendantChanged,
@@ -36,7 +42,6 @@ enum Tier {
     Evicted(NodeSnapshot),
 }
 
-/// The node the walk is at: its index, its id, and the `parent_key` it sits under.
 #[derive(Clone, Copy, Debug)]
 struct Visit {
     i: usize,
@@ -44,14 +49,14 @@ struct Visit {
     parent_key: ContentHash,
 }
 
-/// One plane's structural diff, built per plane so mutable diff state is reborrowed from `DamageEngine`.
+/// One plane's structural diff, built per plane so mutable diff state is reborrowed from
+/// `DamageEngine`.
 #[derive(Debug)]
 pub(super) struct PlaneWalk<'a> {
     pub(super) prev: &'a mut WidgetIdMap<NodeSnapshot>,
     pub(super) paints: &'a mut PaintBlocks,
     pub(super) matcher: &'a mut RowMatcher,
     pub(super) raw_rects: &'a mut Vec<Rect>,
-    /// Marks each node's rects with its first paint row, for the backdrops' forward walk.
     pub(super) backdrops: &'a mut BackdropWalk,
     /// The plane's place in paint order.
     pub(super) ord: usize,
@@ -75,7 +80,6 @@ impl PlaneWalk<'_> {
                 widget_id: self.frame.tree.records.widget_id()[i],
                 parent_key: self.parent_key(i),
             };
-            // A node's rects, and its subtree's, come from its first row or later.
             let span = self.frame.cascade.paint_arena.node_spans[i];
             self.backdrops.mark(
                 self.raw_rects.len(),
@@ -104,7 +108,8 @@ impl PlaneWalk<'_> {
         }
     }
 
-    /// The `parent_key` node `i` sits under: its parent's `WidgetId` bits, or the plane's hash for a root, so a subtree changing planes cannot read as unchanged.
+    /// The `parent_key` node `i` sits under: its parent's `WidgetId` bits, or the plane's hash for
+    /// a root, so a subtree changing planes cannot read as unchanged.
     fn parent_key(&self, i: usize) -> ContentHash {
         match self.frame.tree.parent_of(i) {
             Some(parent) => self.frame.tree.records.widget_id()[parent.idx()].as_hash(),
@@ -112,7 +117,8 @@ impl PlaneWalk<'_> {
         }
     }
 
-    /// The map read is the classification; writing arms re-probe the bucket. Deliberate and cheap: `prev` hashes by identity.
+    /// The map read is the classification; writing arms re-probe the bucket. Deliberate and cheap:
+    /// `prev` hashes by identity.
     fn classify(&self, node: Visit) -> Tier {
         let Visit {
             i,
@@ -130,7 +136,8 @@ impl PlaneWalk<'_> {
                 Tier::Added
             };
         };
-        // A reparent or plane move keeps every hash but flips compositing order, so it disqualifies every skip tier.
+        // A reparent or plane move keeps every hash but flips compositing order, so it disqualifies
+        // every skip tier.
         let same_parent = prev.parent_key == parent_key;
         let same_subtree = prev.subtree_hash == self.frame.tree.rollups.subtree[i];
         let same_cascade = prev.cascade_input == self.frame.cascade.cascade_inputs[i];
@@ -169,7 +176,8 @@ impl PlaneWalk<'_> {
     }
 
     fn on_descendant_changed(&mut self, node: Visit) -> usize {
-        // `classify` read this snapshot first, so the bucket exists; a miss would leave a stale subtree hash forever.
+        // `classify` read this snapshot first, so the bucket exists; a miss would leave a stale
+        // subtree hash forever.
         let snap = self
             .prev
             .get_mut(&node.widget_id)
@@ -214,24 +222,26 @@ impl PlaneWalk<'_> {
                 backdrop_rows: &self.frame.cascade.backdrop_rows,
             },
         );
-        // The node's own rects from here on: the whole of it, from its first row.
         self.backdrops.mark(
             self.raw_rects.len(),
             BackdropWalk::node_position(self.ord, span),
         );
 
-        // Exact-matched rows emit no content damage, but a pair whose paint order inverted still flips its overlap. Only exact pairs participate; moved and added rows already cover theirs.
+        // Exact-matched rows emit no content damage, but a pair whose paint order inverted still
+        // flips its overlap; moved and added rows already cover theirs.
         if leg.order_inverted {
             self.emit_inverted_overlaps(node);
         }
 
-        // Any `cascade_input` change alters pixels of exact-matched rows, so the union repaints on every flip. A pure `node_hash` flip (a child added or removed) is covered by the subtree diff; the union there would re-damage every direct shape.
+        // Any `cascade_input` change alters pixels of exact-matched rows, so the union repaints on
+        // every flip. A pure `node_hash` flip (a child added or removed) is covered by the subtree
+        // diff; the union there would re-damage every direct shape.
         if prev.cascade_input != self.frame.cascade.cascade_inputs[i] {
             let union = self.frame.cascade.paint_arena.rows_of(i).union_screens();
             damage::push_screen(self.raw_rects, union);
         }
 
-        // Reparent / plane move at identical content: damage the subtree's current extent; descendants keep their skip.
+        // Reparent / plane move at identical content: damage the subtree's current extent.
         if prev.parent_key != parent_key {
             let extent = self.frame.cascade.subtree_paint_rects[i];
             damage::push_screen(self.raw_rects, extent);
@@ -243,9 +253,13 @@ impl PlaneWalk<'_> {
         1
     }
 
-    /// Tier [`Tier::SubtreeMoved`]: damage the union of what the subtree painted and paints now, then re-baseline every node in it.
+    /// Tier [`Tier::SubtreeMoved`]: damage the union of what the subtree painted and paints now,
+    /// then re-baseline every node in it.
     ///
-    /// Equal `subtree_hash` pins each painting node's row count, so the in-place `copy_from_slice` is sound and only `cascade_input` refreshes. A node the cascade made invisible has no rows and is evicted here. A node with no snapshot is inserted when a move brings its rows on-surface.
+    /// Equal `subtree_hash` pins each painting node's row count, so the in-place `copy_from_slice`
+    /// is sound and only `cascade_input` refreshes. A node the cascade made invisible has no rows
+    /// and is evicted here. A node with no snapshot is inserted when a move brings its rows
+    /// on-surface.
     fn on_subtree_moved(&mut self, i: usize) -> usize {
         let end = self.frame.tree.subtree_end_of(i);
         let mut prev_extent = Rect::ZERO;
@@ -278,20 +292,24 @@ impl PlaneWalk<'_> {
             self.counters.mark_dirty(NodeId(j as u32));
         }
         damage::push_screen(self.raw_rects, prev_extent);
-        // Rolled-up curr extent from the cascade; `Rect::ZERO` for an invisible subtree. The prev half cannot use the column, since last frame's is gone.
+        // Rolled-up curr extent from the cascade; `Rect::ZERO` for an invisible subtree. The prev
+        // half cannot use the column, since last frame's is gone.
         let cur_extent = self.frame.cascade.subtree_paint_rects[i];
         damage::push_screen(self.raw_rects, cur_extent);
         end - i
     }
 
-    /// Damage the overlap of every exact-matched row pair whose paint order inverted. Reached only behind [`RowMatcher::has_order_inversion`](crate::damage::row_matcher::RowMatcher::has_order_inversion).
+    /// Damage the overlap of every exact-matched row pair whose paint order inverted. Reached only
+    /// behind [`RowMatcher::has_order_inversion`](crate::damage::row_matcher::RowMatcher::has_order_inversion).
     fn emit_inverted_overlaps(&mut self, node: NodeId) {
         self.build_row_extents(node);
         self.inversions
             .push(self.raw_rects, self.matcher.matched_poss());
     }
 
-    /// Screen extent per row of `node`'s paint span: chrome and shapes keep their `Paint.screen`; a child marker's zero rect becomes its subtree's painted extent. One cursor advances across rows and the `TreeItems` stream.
+    /// Screen extent per row of `node`'s paint span: chrome and shapes keep their `Paint.screen`; a
+    /// child marker's zero rect becomes its subtree's painted extent. One cursor advances across
+    /// rows and the `TreeItems` stream.
     fn build_row_extents(&mut self, node: NodeId) {
         let arena = &self.frame.cascade.paint_arena;
         let node_span = arena.node_spans[node.idx()];

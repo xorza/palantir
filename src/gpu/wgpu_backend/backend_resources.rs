@@ -6,7 +6,9 @@ use crate::icons::icon_registry::IconRegistry;
 use crate::text::shaper::TextShaper;
 use std::rc::Rc;
 
-/// The subset of the host's resources the backend connects to, as a view: the backend sits below the recorder and must not name its bundle. It clones what it keeps. The image store is here because the host builds it first, for the registry its recorders write through.
+/// The subset of the host's resources the backend connects to, as a view: the backend sits below
+/// the recorder and must not name its bundle. It clones what it keeps. The image store is here
+/// because the host builds it first, for the registry its recorders write through.
 #[derive(Clone, Debug)]
 pub(crate) struct BackendResources<'a> {
     pub(crate) text: &'a TextShaper,

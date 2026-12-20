@@ -1,4 +1,6 @@
-//! Tests for `TextEdit::text_align` and per-mode default alignment. Mono fallback: 8 px/char at 16 px font, line height 19.203125 (`round(19.2 × 64) / 64`). Editor 280×40, padding (8, 4) plus 1 px stroke folded in: effective (9, 5), inner rect 262×30.
+//! Tests for `TextEdit::text_align` and per-mode default alignment. Mono fallback: 8 px/char at
+//! 16 px font, line height 19.203125 (`round(19.2 × 64) / 64`). Editor 280×40, padding (8, 4) plus
+//! 1 px stroke folded in: effective (9, 5), inner rect 262×30.
 
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::sizing::SizeSpec;
@@ -29,7 +31,8 @@ const ALIGN_W: f32 = INNER_W - 2.0 * CARET_W; // 259
 const BLOCK_H: f32 = 20.0;
 const TEXT_W_4CH: f32 = 32.0; // mono "abcd" width
 
-/// Drive one frame of a single-line editor, returning the field's `NodeId`. One frame suffices for alignment; tests of hit-test or scroll use [`warmup_then`].
+/// One frame of a single-line editor, enough for alignment; hit-test or scroll tests use
+/// [`warmup_then`].
 fn frame(
     h: &mut Harness,
     buf: &mut String,
@@ -71,7 +74,8 @@ fn ed_id() -> WidgetId {
     WidgetId::from_hash("align-ed")
 }
 
-/// Where the block child (run, wash, caret; see [`PaintInput::record`](crate::widgets::text_edit::paint_input::PaintInput::record)) was arranged, relative to its field's corner.
+/// Where the block child (see [`PaintInput::record`](crate::widgets::text_edit::paint_input::PaintInput::record))
+/// was arranged, relative to its field's corner.
 fn block_at(ui: &Ui, field: NodeId) -> Vec2 {
     let tree = ui.tree(Layer::Main);
     let of = |node: NodeId| {
@@ -255,8 +259,8 @@ fn caret_tracks_aligned_text() {
 
 #[test]
 fn empty_focused_caret_vcenters_against_one_line() {
-    // Pin: an empty buffer measures height 0; the widget floors it at one line's block, the line
-    // height rounded up to whole pixels, as "abcd" measures.
+    // An empty buffer measures height 0; the widget floors it at one line's block, as "abcd"
+    // measures.
     let mut h = Harness::mono(NARROW);
     let mut buf = String::new();
     frame(&mut h, &mut buf, None, None);
@@ -456,13 +460,12 @@ fn text_origin_invariant_under_ancestor_transform_zoom() {
     }
 }
 
-/// **A field placed by [`TextEditTheme::corner_centering`](crate::TextEditTheme::corner_centering) lands its glyphs on the requested point.**
-///
-/// The offset combines theme padding, the folded chrome stroke and the caret reserve's lead; checked against a laid-out field.
+/// A field placed by [`TextEditTheme::corner_centering`](crate::TextEditTheme::corner_centering)
+/// lands its glyphs on the requested point: the offset combines theme padding, the folded chrome
+/// stroke and the caret reserve's lead.
 #[test]
 fn a_field_placed_by_its_own_text_centers_that_text_where_it_was_asked() {
     let mut h = Harness::mono(WIDE);
-    // The line box height.
     let text = Size::new(TEXT_W_4CH, BLOCK_H);
     let at = Vec2::new(200.0, 40.0);
     let corner = h.ui().theme().text_edit.corner_centering(text, at);

@@ -36,14 +36,12 @@ fn swatch_color(i: u32) -> RgbaF32 {
     )
 }
 
-/// 320 gradients in one frame force the atlas to grow, the backend to resize
-/// its LUT, and the shaders to read the new height via `textureDimensions`.
+/// 320 gradients in one frame force the atlas to grow, the backend to resize its LUT, and the
+/// shaders to read the new height via `textureDimensions`.
 ///
-/// Each swatch's two stops share one color, so its LUT row is flat and a
-/// wrong row shows as a neighboring swatch's color. Every pixel of every
-/// swatch is asserted: a permuted row assignment would still satisfy mutual
-/// distinctness, and the swatches sit on whole pixels, so none is partly
-/// covered.
+/// Each swatch's two stops share one color, so a wrong LUT row shows as a neighboring swatch's
+/// color. Every pixel of every swatch is asserted (a permuted row assignment would still satisfy
+/// mutual distinctness), and the swatches sit on whole pixels, so none is partly covered.
 #[test]
 fn overflowing_gradient_atlas_paints_every_swatch() {
     let img = VisualRig::new(VIEWPORT)

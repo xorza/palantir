@@ -245,7 +245,6 @@ fn fixed_tracks(case: KnownSpanCase) -> Vec<Track> {
     (0..case.span).map(|_| Track::fixed(case.track)).collect()
 }
 
-/// A fixed-size leaf named `id` in `cell`.
 fn block(rec: &mut NodeRecorder<'_>, id: &str, cell: impl Into<GridCell>, size: (f32, f32)) {
     rec.leaf(id, Widget::leaf().grid_cell(cell).size(size));
 }

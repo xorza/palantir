@@ -24,12 +24,9 @@ use std::cell::Cell;
 /// 0.08 Mpx, on a logical window of 80,000 px² at scale 1.
 const SIZE: UVec2 = UVec2::new(400, 200);
 
-/// A scene of the screen a frame reads the density of.
 #[derive(Clone, Copy, Debug)]
 struct Screen {
-    /// Small blocks in the corner away from what changes.
     filler_count: u32,
-    /// A backdrop over the window's right half.
     backdrop: bool,
 }
 

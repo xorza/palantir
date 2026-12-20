@@ -17,10 +17,9 @@ use std::rc::Rc;
 
 /// A color chip that opens a [`ColorPicker`] popup when clicked.
 ///
-/// The picker is configured as usual and handed over whole. Open state lives
-/// in the response map keyed off the trigger. Click outside or Esc closes it;
-/// there is no revert, since every gesture inside already committed. The popup is the
-/// trigger's [`PopupTrigger::popup_id`], and the picker defaults to `id.with("picker")`.
+/// The picker is configured as usual and handed over whole. Click outside or Esc closes it;
+/// there is no revert, since every gesture inside already committed. The popup is the trigger's
+/// [`PopupTrigger::popup_id`], and the picker defaults to `id.with("picker")`.
 ///
 /// ```
 /// # use palantir::{ColorButton, ColorPicker, RgbaF32, SwatchRow, Ui};
@@ -38,7 +37,8 @@ pub struct ColorButton<'a> {
 }
 
 impl<'a> ColorButton<'a> {
-    /// A chip that opens `picker`. The picker's id defaults to `id.with("picker")`; one set on the picker wins.
+    /// A chip that opens `picker`. The picker's id defaults to `id.with("picker")`; one set on
+    /// the picker wins.
     #[track_caller]
     pub fn new(picker: ColorPicker<'a>) -> Self {
         Self {
@@ -88,8 +88,8 @@ impl ColorButton<'static> {
         TriggerRow::<Self>::open(ui, id, Opening::Below);
     }
 
-    /// Close the panel of the color button `id`, giving back the input it held at once. No-op if
-    /// closed.
+    /// Close the panel of the color button `id`, giving back the input it held at once; a no-op
+    /// if closed.
     pub fn close(ui: &mut Ui, id: WidgetId) {
         TriggerRow::<Self>::close(ui, id);
     }

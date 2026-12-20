@@ -6,18 +6,24 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 
-/// One entry of the per-frame keyboard queue. `mods` is captured when the event was pushed: key and modifier events arrive interleaved, so snapshotting at drain time mis-attributes mods on rapid chords.
+/// One entry of the per-frame keyboard queue. `mods` is captured when the event was pushed: key
+/// and modifier events arrive interleaved, so snapshotting at drain time mis-attributes mods on
+/// rapid chords.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeyPress {
-    /// The **logical** key, after layout and Shift (Shift+'a' arrives as `Char('A')`); for layout-independent matching use [`Self::physical`].
+    /// The **logical** key, after layout and Shift (Shift+'a' arrives as `Char('A')`); for
+    /// layout-independent matching use [`Self::physical`].
     pub key: Key,
     /// Modifiers when the event was pushed, not drained.
     pub mods: Modifiers,
     /// `true` for OS key-repeat re-emissions; a command that must fire once per press checks it.
     pub repeat: bool,
-    /// The key at this physical position, independent of layout (`Char('z')` for the physical Z key whatever the layout maps it to); lets [`crate::Shortcut`] match a chord whose logical [`key`](Self::key) is non-Latin (`'ζ'`, see [`crate::Shortcut::matches`]).
+    /// The key at this physical position, independent of layout (`Char('z')` for the physical Z
+    /// key whatever the layout maps it to); lets [`crate::Shortcut`] match a chord whose logical
+    /// [`key`](Self::key) is non-Latin (`'ζ'`, see [`crate::Shortcut::matches`]).
     pub physical: Key,
-    /// What this press produced to type, where `key` is what it produced to match, see [`KeyText`]; empty for a named key, a chord, or a pending dead key.
+    /// What this press produced to type, where `key` is what it produced to match, see
+    /// [`KeyText`]; empty for a named key, a chord, or a pending dead key.
     pub text: KeyText,
 }
 
@@ -38,7 +44,9 @@ impl KeyPress {
         }
     }
 
-    /// The layout-independent key to retry a chord against when the logical key is not Latin. Dvorak and AZERTY already produce ASCII, so retrying there would fire the wrong chord. Shared by [`Shortcut::matches`](crate::Shortcut::matches) and `KeyClass`'s edit chords.
+    /// The layout-independent key to retry a chord against when the logical key is not Latin.
+    /// Dvorak and AZERTY already produce ASCII, so retrying there would fire the wrong chord.
+    /// Shared by [`Shortcut::matches`](crate::Shortcut::matches) and `KeyClass`'s edit chords.
     pub(crate) fn layout_retry(self) -> Option<Key> {
         matches!(self.key, Key::Char(c) if !c.is_ascii()).then_some(self.physical)
     }
@@ -57,7 +65,9 @@ pub(crate) mod internals {
     use crate::primitives::input::keyboard::modifiers::Modifiers;
 
     impl KeyPress {
-        /// A first press of `key` under `mods`, typing what the key types on a plain layout; `physical` is [`Key::Other`] (only a non-ASCII `Char` under a command modifier consults it).
+        /// A first press of `key` under `mods`, typing what the key types on a plain layout;
+        /// `physical` is [`Key::Other`] (only a non-ASCII `Char` under a command modifier
+        /// consults it).
         pub(crate) fn with(key: Key, mods: Modifiers) -> Self {
             Self {
                 key,

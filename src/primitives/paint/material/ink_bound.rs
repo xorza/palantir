@@ -8,7 +8,7 @@ use crate::primitives::paint::color::{RgbaF32, TEXT_CONTRAST};
 
 /// The ceiling [`Material::with_max_luminance_for`](crate::Material::with_max_luminance_for)
 /// derives: the highest relative luminance what shows under `fill` may reach for `ink` to hold
-/// 4.5:1 on the composite, as an 8-bit target stores it; or why none can.
+/// 4.5:1 on the composite; or why none can.
 pub(super) fn ceiling_for(ink: RgbaF32, fill: RgbaF32) -> Result<f32, InkBound> {
     let alpha = fill.a;
     if !(0.0..1.0).contains(&alpha) {
@@ -25,8 +25,7 @@ pub(super) fn ceiling_for(ink: RgbaF32, fill: RgbaF32) -> Result<f32, InkBound> 
 
 /// The floor [`Material::with_min_luminance_for`](crate::Material::with_min_luminance_for)
 /// derives: the lowest relative luminance what shows under `fill` may reach for `ink` to hold
-/// 4.5:1 on the composite, as an 8-bit target stores it, 0 where the fill alone clears it; or why
-/// none can.
+/// 4.5:1 on the composite, 0 where the fill alone clears it; or why none can.
 pub(super) fn floor_for(ink: RgbaF32, fill: RgbaF32) -> Result<f32, InkBound> {
     let alpha = fill.a;
     if !(0.0..1.0).contains(&alpha) {
@@ -60,10 +59,10 @@ fn darkest_ground(ink: RgbaF32) -> Result<f32, InkBound> {
 /// stores the composite: the fallback a material's box draws as while transparency is reduced.
 /// What shows is the surface at `a` over the page, so a light ink is held over a white page,
 /// `a·Y(surface) + (1 − a) ≤ c`, and a dark one over a black page, `a·Y(surface) ≥ f`, with `c`
-/// and `f` the brightest and the darkest ground the ink holds on. Opaque where no alpha holds it:
-/// the surface itself is then the most the fallback can do, as a float the material cannot hold
-/// stays its opaque panel. The alpha rounds up to the 8-bit grid a theme file keeps a color on,
-/// and up again where its f16 would read lower, so the composite never lands past the bound.
+/// and `f` the brightest and the darkest ground the ink holds on. Opaque where no alpha holds it,
+/// as the surface itself is then the most the fallback can do. The alpha rounds up to the 8-bit
+/// grid a theme file keeps a color on, and up again where its f16 would read lower, so the
+/// composite never lands past the bound.
 pub(crate) fn fallback_alpha(ink: RgbaF32, surface: RgbaF32) -> f32 {
     let surface_luminance = surface.luminance();
     let alpha = if ink.luminance() > surface_luminance {
@@ -110,7 +109,6 @@ pub(crate) enum InkBound {
 }
 
 impl InkBound {
-    /// Panic with the reason, as a caller that promised the bound holds.
     #[track_caller]
     pub(crate) fn refuse(self) -> ! {
         match self {
@@ -145,16 +143,15 @@ pub(super) fn bend_root() -> f32 {
     (1.055_f32 / 12.92).libm_powf(1.0 / 1.4)
 }
 
-/// How far an 8-bit target stores a channel from its level, in encoded sRGB: half a step of the
-/// dither the composite adds and half of the rounding to a byte.
+/// How far an 8-bit target stores a channel from its level: half a step of dither and half of
+/// the rounding to a byte, in encoded sRGB.
 const STORED_STEP: f32 = 1.0 / 255.0;
 
 /// The brightest linear level a composite may reach and still store at most `g`: an 8-bit target
 /// stores a channel within [`STORED_STEP`] of it, so the level is the one a step under `B`, the
 /// highest byte that decodes to at most `g`. A colored pixel stores no brighter than a neutral one
-/// of its luminance when that luminance is past [`ceiling_bend`]. `None` where no level lies a
-/// step under `B`: a `g` under the first step above black, the ground of every ink darker than
-/// `Y ≈ 0.175`.
+/// of its luminance past [`ceiling_bend`]. `None` where no level lies a step under `B`: a `g`
+/// under the first step above black, the ground of every ink darker than `Y ≈ 0.175`.
 fn before_storing(g: f32) -> Option<f32> {
     let level = |byte: u8| RgbaF32::from_srgba8(SrgbaU8::rgb(byte, byte, byte)).r;
     let mut top = RgbaF32::new(g, g, g, 1.0).to_srgba8().r;
@@ -166,10 +163,9 @@ fn before_storing(g: f32) -> Option<f32> {
 
 /// The darkest linear level a composite may reach and still store at least `g`: the mirror of
 /// [`before_storing`], a step above `B`, the lowest byte that decodes to at least `g`. A colored
-/// pixel stores no darker than a neutral one of its luminance when that luminance is past the
-/// floor's bend, which [`ceiling_bend`] derives. `None` where no level lies a step above `B`: a
-/// `g` past the last step under white, the ground of every ink lighter than `Y ≈ 0.18`, which no
-/// fill holds.
+/// pixel stores no darker than a neutral one of its luminance past the floor's bend, which
+/// [`ceiling_bend`] derives. `None` where no level lies a step above `B`: a `g` past the last step
+/// under white, the ground of every ink lighter than `Y ≈ 0.18`, which no fill holds.
 fn after_storing(g: f32) -> Option<f32> {
     let level = |byte: u8| RgbaF32::from_srgba8(SrgbaU8::rgb(byte, byte, byte)).r;
     let mut bottom = RgbaF32::new(g, g, g, 1.0).to_srgba8().r;

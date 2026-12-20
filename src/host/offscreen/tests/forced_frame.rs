@@ -21,10 +21,8 @@ use crate::widgets::panel::Panel;
 use glam::UVec2;
 
 const SIZE: UVec2 = UVec2::new(160, 120);
-/// A backdrop in the window's middle, past the reach of a change at its top-left corner.
 const BACKDROP: Rect = Rect::new(100.0, 70.0, 40.0, 30.0);
 
-/// Two tiles over a backdrop, with an optional material.
 fn scene(ui: &mut Ui, backdrop: bool) {
     Panel::zstack()
         .id_salt("forced-scene")

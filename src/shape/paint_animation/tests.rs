@@ -85,9 +85,9 @@ fn next_wake_aligns_with_next_boundary() {
 }
 
 /// Each wake lands on the first nanosecond of the next step: the sample there shows step `k mod n`
-/// after `k` wakes, and 1 ns before it still shows the step before. Covers every `n` below 200 at a
-/// 1 s period, where an f32 phase put 810 boundaries one step late, and periods `n` does not divide,
-/// down to steps of 1 ns.
+/// after `k` wakes, and 1 ns before it the step before. Covers every `n` below 200 at a 1 s period,
+/// where an f32 phase put 810 boundaries one step late, and periods `n` does not divide, down to
+/// steps of 1 ns.
 #[test]
 fn every_wake_samples_the_next_step() {
     let one_ns = Duration::from_nanos(1);
@@ -148,10 +148,9 @@ fn pre_start_phase_is_solid_and_wakes_at_start() {
     assert_eq!(a.next_wake(before), Some(START));
 }
 
-/// A zero period finishes each pass at once. With linear `0 -> 1` alpha the
-/// sampled alpha is the phase: `Once` jumps to its end value, a repeat stays at
-/// its start, `Settle` stops modifying the shape (alpha 1) at its settle time.
-/// Before the start every mode reads phase 0 and wakes at the start.
+/// A zero period finishes each pass at once. With linear `0 -> 1` alpha the sampled alpha is the
+/// phase: `Once` jumps to its end value, a repeat stays at its start, `Settle` stops modifying the
+/// shape (alpha 1) at its settle time. Before the start every mode reads phase 0.
 #[test]
 fn a_zero_period_settles_to_the_right_value() {
     const SETTLE: Duration = Duration::from_secs(2);
@@ -216,16 +215,15 @@ fn spin_angle_is_elapsed_times_speed_wrapped() {
 
 #[test]
 fn spin_wakes_every_frame() {
-    // `next_wake(prev)` must be <= now for any prev <= now, so `extend_predamaged`
-    // repaints the spun rect each frame.
+    // `next_wake(prev)` must be <= now for any prev <= now, so `extend_predamaged` repaints the
+    // spun rect each frame.
     let a = spinning(1.0);
     let prev = START + Duration::from_secs(3);
     let now = prev + Duration::from_millis(16);
     assert!(a.next_wake(prev).is_some_and(|wake| wake <= now));
 }
 
-/// The idle stop must hold at *sample* time: frames carrying a settled blink
-/// past its cutoff are paint-only and run no record pass.
+/// The idle stop must hold at sample time: frames past the cutoff are paint-only.
 #[test]
 fn blink_settles_solid_after_stop_and_stops_waking() {
     // Stop at 4 half-periods: boundaries at +1..+4 HP, then solid.
@@ -315,14 +313,13 @@ fn a_custom_curve_drives_both_channels_and_holds_at_the_end() {
     assert_eq!(end.rotation, TAU / 2.0);
     assert_eq!(a.next_wake(START + Duration::from_secs(1)), None);
 
-    // A turn of any range makes the damage bound the swept square; the cascade
-    // asks without a `now` or a curve call.
+    // A turn of any range makes the damage bound the swept square, asked without a `now`.
     assert!(a.rotates());
     assert!(!PaintAnimation::alpha(0.0, 1.0).rotates());
 }
 
-/// `Settle` stops modifying the shape rather than holding an end value, so a
-/// settled blink is a solid caret and a settled fade is the shape as recorded.
+/// `Settle` stops modifying the shape rather than holding an end value, so a settled blink is a
+/// solid caret and a settled fade is the shape as recorded.
 #[test]
 fn a_settled_animation_stops_modifying_the_shape() {
     let a = PaintAnimation::alpha(0.0, 0.25)
@@ -341,8 +338,7 @@ fn a_settled_animation_stops_modifying_the_shape() {
     assert_eq!(a.next_wake(START + Duration::from_millis(250)), None);
 }
 
-/// Every part of an animation reaches its hash: the range either channel
-/// drives, each timing field, and the curve. The same animation hashes the same.
+/// Every part of an animation reaches its hash: the ranges, each timing field, and the curve.
 #[test]
 fn hash_static_covers_channel_timing_and_curve() {
     let hash = |animation: PaintAnimation| {

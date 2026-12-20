@@ -1,13 +1,12 @@
 //! The gates whose cost is partly the driver's rather than palantir's.
 //!
-//! Every wgpu submission allocates, and how much is the adapter's call: the
-//! scale ramp spends 396 blocks a frame on a high-end NVIDIA laptop GPU, 1059 on Mesa's
-//! lavapipe and 1759 on Apple's Metal. Validation accounts for none of it.
+//! Every wgpu submission allocates, and how much is the adapter's call: the scale ramp spends 396
+//! blocks a frame on a high-end NVIDIA laptop GPU, 1059 on Mesa's lavapipe and 1759 on Apple's
+//! Metal. Validation accounts for none of it.
 //!
-//! Neither gate reads a strict zero. The still-tree gate pins the tree to the
-//! adapter's empty-scene floor through the same target, so CI runs it everywhere.
-//! The ramp's ceiling is adapter-specific, so it is `#[ignore]`d and run by hand
-//! on the measured adapter.
+//! Neither gate reads a strict zero. The still-tree gate pins the tree to the adapter's
+//! empty-scene floor through the same target, so CI runs it everywhere. The ramp's ceiling is
+//! adapter-specific, so it is `#[ignore]`d and run by hand on the measured adapter.
 
 use palantir::bench::scene::BENCH_DPR;
 use palantir::glam::UVec2;
@@ -22,10 +21,8 @@ use crate::gates::{MEASURE_FRAMES, WARMUP_FRAMES};
 use crate::harness::offscreen::OffscreenTarget;
 use crate::harness::{Audit, Report};
 
-/// Surface for both GPU gates, smaller than the CPU one: the first pins the
-/// driver's per-frame floor, which scales with submissions, not node count.
-/// Shared so the ramp reads against the still-tree floor; the ramp draws the
-/// same page plus a row of icons, and its excess is the miss path.
+/// Surface for both GPU gates, smaller than the CPU one: the first pins the driver's per-frame
+/// floor, which scales with submissions, not node count. Shared so the ramp reads against it.
 const RENDER_SURFACE: UVec2 = UVec2::new(1280, 800);
 
 /// Offscreen frames of `scene` on `target`, warmed and measured with no ceiling.
@@ -46,16 +43,13 @@ fn device_frames(
         )
 }
 
-/// The adapter's per-frame floor on `target`: an empty scene's modal count.
-/// Every submission allocates (command encoder and buffer Arcs, the in-flight
-/// `Vec` push, `wgpu_hal` pass scratch), and the offscreen path submits its
-/// backbuffer copy every frame.
+/// The adapter's per-frame floor on `target`: an empty scene's modal count. Every submission
+/// allocates (command encoder and buffer Arcs, the in-flight `Vec` push, `wgpu_hal` pass scratch),
+/// and the offscreen path submits its backbuffer copy every frame.
 ///
-/// The floor holds for `target` alone: the copy's texture tracker grows to
-/// each texture's index, so the count depends on where the device placed the
-/// backbuffer and target among live textures (an Apple laptop read 25 or 28 by how
-/// many unrelated textures were alive). Compare only against frames drawn
-/// through the same target.
+/// The floor holds for `target` alone: the copy's texture tracker grows to each texture's index,
+/// so the count depends on where the device placed the backbuffer and target among live textures
+/// (an Apple laptop read 25 or 28). Compare only against frames drawn through the same target.
 fn empty_floor(gpu: &TestGpu, target: &mut OffscreenTarget) -> u64 {
     let floor = device_frames(gpu, target, |_| {}).mode;
     // A floor of zero means the gate has stopped measuring.
@@ -67,17 +61,12 @@ fn empty_floor(gpu: &TestGpu, target: &mut OffscreenTarget) -> u64 {
     floor
 }
 
-/// A still tree damages nothing, so its frames must cost the device what an
-/// empty scene's do through the same target: palantir's skipped-paint path is
-/// heap-free.
+/// A still tree damages nothing, so its frames must cost the device what an empty scene's do
+/// through the same target: palantir's skipped-paint path is heap-free.
 ///
-/// Compared on the mode, not the worst frame: wgpu pools its encoders and
-/// tracking vectors, so a rare frame lands a few blocks higher inside
-/// `create_command_encoder` and `submit`. The mode omits those, so one more
-/// allocation on most frames fails the comparison.
-///
-/// The host leaves `collect_gpu_stats` off, so no timestamp or
-/// pipeline-statistics query, which allocates per frame, runs.
+/// Compared on the mode, not the worst frame: wgpu pools its encoders and tracking vectors, so a
+/// rare frame lands a few blocks higher inside `create_command_encoder` and `submit`. The host
+/// leaves `collect_gpu_stats` off, so no per-frame timestamp or pipeline-statistics query runs.
 #[test]
 fn still_tree_frame_costs_the_empty_floor() {
     let gpu = isolated_headless_test_gpu();
@@ -107,33 +96,27 @@ const RAMP_ICONS: u16 = 5;
 /// frames are the early ones that hold the whole tree.
 const RAMP_FRAMES: usize = 64;
 
-/// Per-frame ceiling for the ramp, against a measured worst frame of 400 and
-/// a mean of 350.
+/// Per-frame ceiling for the ramp, against a measured worst frame of 400 and a mean of 350.
 ///
-/// Not zero: every frame misses every glyph and icon it draws (swash scales an
-/// outline per glyph, resvg renders at an unseen size, both atlases insert).
-/// Shaping hits, since the rung is a raster scale that `TextShapeKey` does not
-/// carry. The floor belongs to the dependencies. The glyph set is fixed (the
-/// four bundled faces), so the headroom is the driver's frame-to-frame spread
-/// on this adapter, 398 to 404 over repeated runs.
+/// Not zero: every frame misses every glyph and icon it draws (swash scales an outline per glyph,
+/// resvg renders at an unseen size, both atlases insert). Shaping hits, since the rung is a raster
+/// scale that `TextShapeKey` does not carry. The glyph set is fixed (the four bundled faces), so
+/// the headroom is the driver's frame-to-frame spread on this adapter, 398 to 404 over repeated
+/// runs.
 ///
-/// It pins the per-miss cost: one more allocation per glyph lifts it by the
-/// glyph count. Each frame is audited with backtraces. Both rasterizers use
-/// retained scratch, so neither contributes a block per raster.
-///
-/// It does not reach atlas pressure: eviction needs the mask side full, and a
-/// zoom that fills it has carried most of the tree off the surface, so this
+/// It pins the per-miss cost: one more allocation per glyph lifts it by the glyph count. Both
+/// rasterizers use retained scratch. It does not reach atlas pressure: eviction needs the mask
+/// side full, and a zoom that fills it has carried most of the tree off the surface, so this
 /// exercises growth and the miss path, not `RasterAtlas::evict_one`'s cascade.
 const RAMP_BLOCKS_PER_FRAME_MAX: u64 = 510;
 
-/// A continuous zoom: the raster scale steps one [`TEXT_SCALE_STEP`] rung a
-/// frame, so every glyph and icon resolves to a key neither atlas holds.
+/// A continuous zoom: the raster scale steps one [`TEXT_SCALE_STEP`] rung a frame, so every glyph
+/// and icon resolves to a key neither atlas holds.
 ///
-/// Other audits paint at a fixed scale, hitting after warmup, which leaves
-/// glyph rasterization, the SVG rasterizer, both atlas insert paths and the
-/// encoded-run cache's miss path unmeasured. A moving scale also damages the
-/// whole surface, so this is the one audit that encodes and composes a full
-/// tree. The warmup ramps too, or the window would measure the steady state.
+/// Other audits paint at a fixed scale, which leaves glyph rasterization, the SVG rasterizer, both
+/// atlas insert paths and the encoded-run cache's miss path unmeasured. A moving scale also
+/// damages the whole surface, so this is the one audit that encodes and composes a full tree. The
+/// warmup ramps too, or the window would measure the steady state.
 #[test]
 #[ignore = "its ceiling holds on one adapter only: `cargo gate-test scale_ramp -- --ignored` on it"]
 fn scale_ramp_rasterizes_at_a_flat_cost_per_frame() {

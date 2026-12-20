@@ -14,7 +14,6 @@ fn ts_bytes(ticks: &[u64]) -> Vec<u8> {
     ticks.iter().flat_map(|t| t.to_le_bytes()).collect()
 }
 
-/// A publisher into `sink` at `period_ns` per tick.
 fn publisher(period_ns: f32, sink: &mut GpuPassStats) -> Publisher<'_> {
     Publisher { period_ns, sink }
 }
@@ -23,7 +22,8 @@ fn publisher(period_ns: f32, sink: &mut GpuPassStats) -> Publisher<'_> {
 fn per_kind_publish_distinguishes_absent_zero_and_blank() {
     let mut sink = GpuPassStats::default();
 
-    // Frame 1: timestamps [1000, 1001, 3001, 5001] at 0.5 ns/tick: pass floor(4001 * 0.5) = 2000, quads floor(1 * 0.5) = 0, shadows 1000, text 1000 ns.
+    // Frame 1: timestamps [1000, 1001, 3001, 5001] at 0.5 ns/tick: pass floor(4001 * 0.5) = 2000,
+    // quads floor(1 * 0.5) = 0, shadows 1000, text 1000 ns.
     publisher(0.5, &mut sink).timestamps(
         &ts_bytes(&[1000, 1001, 3001, 5001]),
         &[
@@ -45,7 +45,7 @@ fn per_kind_publish_distinguishes_absent_zero_and_blank() {
     );
     assert_eq!(sink.last_kind(BatchKind::Mesh), None);
 
-    // Frame 2: begin/end only (a blank window): pass 14000 - 10000 = 4000 ns; per-kind slots clear to None.
+    // Frame 2: begin/end only: pass 14000 - 10000 = 4000 ns; per-kind slots clear to None.
     publisher(1.0, &mut sink).timestamps(&ts_bytes(&[10_000, 14_000]), &[], 2);
     assert_eq!(sink.last_pass(), Some(Duration::from_micros(4)));
     for kind in BatchKind::ALL {
@@ -72,7 +72,8 @@ fn per_kind_publish_distinguishes_absent_zero_and_blank() {
     assert_eq!(sink.last_kind(BatchKind::Setup), None);
 }
 
-/// A frame that copied publishes its copy-out from the two timestamps at `COPY_OUT_IDX`; the next that copied nothing clears it. Ticks 7000 to 7600 at 0.5 ns/tick: `floor(600 * 0.5)` = 300 ns.
+/// A copying frame publishes its copy-out from the timestamps at `COPY_OUT_IDX`; a later frame
+/// that copied nothing clears it. Ticks 7000 to 7600 at 0.5 ns/tick: `floor(600 * 0.5)` = 300 ns.
 #[test]
 fn copy_out_publishes_its_two_timestamps_or_clears() {
     let mut sink = GpuPassStats::default();
@@ -144,10 +145,8 @@ fn readback_waits_for_every_mapping() {
     assert!(maps_landed(&mapped(), Some(&failed())));
 }
 
-/// A frame's pass time publishes two frames late: its queries resolve in the next frame, after
-/// the queue said the frame is done, and read back once that frame completed. The first frame
-/// alone publishes nothing; the frame after it resolves it, and its readback publishes. Skipped
-/// on an adapter without timestamps.
+/// A frame's pass time publishes two frames late: its queries resolve in the next frame and
+/// read back once that frame completed. Skipped on an adapter without timestamps.
 #[test]
 fn a_frame_publishes_after_the_next_frame_resolved_it() {
     let test_gpu = test_gpu::headless_test_gpu();
@@ -202,11 +201,10 @@ fn a_frame_publishes_after_the_next_frame_resolved_it() {
 
 /// On the frame path the queue's callbacks run inside a submit alone, so a slot is busy from its
 /// frame's write to the publish [`LAG_FRAMES`] frames later. Each frame here runs the callbacks of
-/// the work before it just ahead of its own submit, as that submit would, and every frame of a
-/// long run still finds a slot; the first publishes on frame [`LAG_FRAMES`]. On a device of its
-/// own, as another test's poll or submit on a shared one runs these callbacks too, and one that
-/// lands a frame's work-done before the next frame's resolve publishes a frame early. Skipped on
-/// an adapter without timestamps.
+/// the work before it just ahead of its own submit, and every frame of a long run still finds a
+/// slot; the first publishes on frame [`LAG_FRAMES`]. Runs on its own device, as another test's
+/// poll on a shared one runs these callbacks too and publishes a frame early. Skipped on an
+/// adapter without timestamps.
 #[test]
 fn every_frame_is_measured_when_callbacks_land_only_in_a_submit() {
     let test_gpu = test_gpu::isolated_headless_test_gpu();
@@ -245,8 +243,7 @@ fn every_frame_is_measured_when_callbacks_land_only_in_a_submit() {
             multiview_mask: None,
         }));
         tracer.finish(&mut encoder);
-        // What this frame's submit runs before it sends the frame: the callbacks of the work
-        // done before it.
+        // The callbacks of the work before this frame, as its submit runs them.
         assert_eq!(gpu.wait_until(&|| tracer.callbacks_landed()), GpuWait::Done);
         gpu.queue.submit([encoder.finish()]);
         tracer.after_submit(gpu, &mut sink);

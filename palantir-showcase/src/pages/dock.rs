@@ -1,4 +1,5 @@
-//! A live dock: drag a chip to another pane's edge to split, into its strip to join, onto a divider to resize.
+//! A live dock: drag a chip to another pane's edge to split, into its strip to join, onto a
+//! divider to resize.
 
 use crate::scaffold;
 use crate::scaffold::kit::Kit;
@@ -9,7 +10,6 @@ use palantir::{
     SplitHalf, SplitSide, SplitSize, TabChip, Text, Ui, WidgetId, fmt,
 };
 
-/// The showcase's tab key: a small `Copy` value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Tab {
     Canvas,
@@ -54,7 +54,6 @@ struct State {
 }
 
 impl State {
-    /// Run the frame's operations on the arrangement, keeping the last for the log.
     fn apply_operations(&mut self) {
         for operation in self.operations.drain(..) {
             self.last = Some(operation);
@@ -186,7 +185,8 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
     ui.with_state::<State, _>(state_id, |ui, s| {
         reopen_row(ui, k, s);
         Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
-            // The scan settles the arrangement before the record walks it, so a click draws on the frame it lands.
+            // The scan settles the arrangement before the record walks it, so a click draws on
+            // the frame it lands.
             s.operations.clear();
             let dock_id = WidgetId::from_hash("showcase::dock");
             DockView::scan(ui, dock_id, &s.dock, &mut s.operations);
@@ -238,7 +238,6 @@ fn reopen_row(ui: &mut Ui, k: Kit, s: &mut State) {
     });
 }
 
-/// `operation` in words, for the log.
 fn describe(ui: &mut Ui, operation: Option<DockOperation<Tab>>) -> InternedStr {
     match operation {
         None => ui.intern("—"),

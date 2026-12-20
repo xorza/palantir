@@ -1,6 +1,8 @@
 use super::*;
 
-/// The coalesce window is one refresh interval, integer-truncated nanos of 1e12 / mHz: 60 Hz → 16.667 ms, 120 Hz → 8.333 ms, 144 Hz → 6.944 ms. An unknown rate falls back to the default, exactly 120 Hz's window.
+/// The coalesce window is one refresh interval, integer-truncated nanos of 1e12 / mHz: 60 Hz →
+/// 16.667 ms, 120 Hz → 8.333 ms, 144 Hz → 6.944 ms. An unknown rate falls back to the default,
+/// exactly 120 Hz's window.
 #[test]
 fn coalesce_dt_is_one_refresh_interval() {
     for (millihertz, nanos) in [

@@ -125,11 +125,11 @@ fn hug_grid_fill_column_holds_its_wrapping_text() {
 
 /// A hugging grid's Fill columns each take at least their cells' width, sized by CSS Grid's
 /// flexible fraction for indefinite space (§12.7.1): `fr = max(content / weight)`, each column
-/// `fr · weight`. Cells 200 and 20 wide in weights 1 and 1 make `fr = 200` and two 200-wide
-/// columns, 400 in all; weights 1 and 3 with cells 200 and 300 make `fr = max(200, 100) = 200`,
-/// 200 and 600. A cell spanning both columns of weights 1 and 1, 300 wide, makes `fr = 150`. A
-/// column's `min` counts as its extent: a 250 floor beside a 20-wide cell makes `fr = 250`.
-/// The grid's max-content width is the same.
+/// `fr · weight`. Cells 200 and 20 in weights 1 and 1 make `fr = 200`, two 200-wide columns;
+/// weights 1 and 3 with cells 200 and 300 make `fr = max(200, 100) = 200`, so 200 and 600. A
+/// 300-wide cell spanning weights 1 and 1 makes `fr = 150`. A column's `min` counts as its
+/// extent: a 250 floor beside a 20-wide cell makes `fr = 250`. The grid's max-content width is
+/// the same.
 #[test]
 fn hug_grid_fill_columns_each_hold_their_cells() {
     /// A cell at column `col`, `span` columns wide, `w` wide itself.
@@ -196,8 +196,8 @@ fn hug_grid_fill_columns_each_hold_their_cells() {
 /// A Fill grid offered a finite width under a parent that hugs it reports what its Fill track
 /// holds, so the parent hugs the cells it shaped. 39 mono glyphs at 10 px are 390 px: at the
 /// 300 px Fill width the run wraps to "aaaa … ffff" (29 glyphs, 290 px) and "gggg hhhh", so the
-/// grid, its parent and the cell are all 290 wide. Reporting no Fill extent let the parent hug
-/// the 40 px floor, the widest word, and the text shaped for 300 overflowed it.
+/// grid, its parent and the cell are all 290 wide. Without it the parent hugged the 40 px floor
+/// and the text shaped for 300 overflowed it.
 #[test]
 fn a_fill_grid_under_a_hugging_parent_holds_the_cells_it_shaped() {
     let mut rig = LayoutRig::new();

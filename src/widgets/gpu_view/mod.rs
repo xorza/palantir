@@ -13,17 +13,16 @@ use crate::widget_core::widget::Widget;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// A widget that renders raw `wgpu` content into its rect. App code implements
-/// [`GpuPaint`] on its own renderer, keeps it in `Rc<RefCell<...>>`, and lends
-/// that handle to [`GpuView::new`] each frame. The framework owns an off-screen
-/// texture sized to the composed physical rect (uniformly downsampled at the
-/// device texture cap), runs the callback into it during submit, and composites
-/// it through the image pipeline, so the view clips, rounds and z-orders like
-/// any widget.
+/// A widget that renders raw `wgpu` content into its rect. App code implements [`GpuPaint`] on its
+/// own renderer, keeps it in `Rc<RefCell<...>>`, and lends that handle to [`GpuView::new`] each
+/// frame. The framework owns an off-screen texture sized to the composed physical rect (uniformly
+/// downsampled at the device texture cap), runs the callback into it during submit, and
+/// composites it through the image pipeline, so the view clips, rounds and z-orders like any
+/// widget.
 ///
-/// The callback and texture persist while the widget keeps being recorded, so
-/// [`GpuPaint::init`] runs once per view. Mutate your own `Rc` before
-/// constructing the widget for per-frame parameters.
+/// The callback and texture persist while the widget keeps being recorded, so [`GpuPaint::init`]
+/// runs once per view. Mutate your own `Rc` before constructing the widget for per-frame
+/// parameters.
 ///
 /// ```
 /// # use std::{cell::RefCell, rc::Rc};
@@ -57,13 +56,11 @@ pub struct GpuView {
 }
 
 impl GpuView {
-    /// New view backed by `paint` (the app's renderer). The framework calls
-    /// [`GpuPaint::init`] once when the device is first available and
-    /// [`GpuPaint::paint`] each painted frame, into an off-screen target at this
-    /// widget's effective raster resolution.
+    /// New view backed by `paint` (the app's renderer). The framework calls [`GpuPaint::init`]
+    /// once when the device is first available and [`GpuPaint::paint`] each painted frame, into an
+    /// off-screen target at this widget's effective raster resolution.
     ///
-    /// Borrowed and generic over the renderer's type, so the caller never writes
-    /// `dyn GpuPaint`: the refcount bump and type erasure happen here.
+    /// Generic over the renderer's type, so the caller never writes `dyn GpuPaint`.
     #[track_caller]
     pub fn new<T: GpuPaint + 'static>(paint: &Rc<RefCell<T>>) -> Self {
         let paint: Rc<RefCell<T>> = Rc::clone(paint);
@@ -74,15 +71,13 @@ impl GpuView {
         }
     }
 
-    /// Whether the view's content changed this frame (default `true`: repaint every
-    /// frame). With `false` the widget is **undamaged**: a frame forced by other
-    /// widgets leaves its surface pixels alone and skips `GpuPaint::paint`; damage
-    /// crossing the view recomposites its off-screen texture, still without
-    /// `paint`, unless size or scale changed.
+    /// Whether the view's content changed this frame (default `true`: repaint every frame). With
+    /// `false` the widget is **undamaged**: a frame forced by other widgets leaves its surface
+    /// pixels alone and skips `GpuPaint::paint`; damage crossing the view recomposites its
+    /// off-screen texture, still without `paint`, unless size or scale changed.
     ///
-    /// Purely a saving: the view keeps its texture (retention follows what the
-    /// frame *recorded*), so sitting a frame out doesn't re-run [`GpuPaint::init`].
-    /// Drive it from your own change tracking.
+    /// Purely a saving: the view keeps its texture, so sitting a frame out doesn't re-run
+    /// [`GpuPaint::init`]. Drive it from your own change tracking.
     pub const fn repaint(mut self, repaint: bool) -> Self {
         self.content = if repaint {
             ViewContent::Changed

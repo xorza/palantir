@@ -44,33 +44,29 @@ use crate::window::window_placement::WindowPlacement;
 use std::mem;
 use std::num::NonZeroU32;
 
-/// What only the windowing system can answer, held until an event that can change
-/// it. Each field is an X11 round trip and `current_monitor` allocates, which
-/// per-frame asking paid for readers that ask only on
-/// [`Ui::window_geometry`](crate::Ui::window_geometry) and the refresh rate.
+/// What only the windowing system can answer, held until an event that can change it. Each field
+/// is an X11 round trip and `current_monitor` allocates.
 /// [`Window::invalidate_system_facts`] names the events that clear it.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct SystemFacts {
     placement: WindowPlacement,
-    /// Whether the window fills its screen, as the macOS green button makes it; like
-    /// maximized, a size the window does not return to.
+    /// Whether the window fills its screen, as the macOS green button makes it; like maximized, a
+    /// size the window does not return to.
     fullscreen: bool,
     refresh_millihertz: Option<NonZeroU32>,
 }
 
 impl SystemFacts {
-    /// Whether the window shows at its own size: neither maximized nor full screen.
     const fn is_normal(self) -> bool {
         !self.placement.maximized && !self.fullscreen
     }
 }
 
-/// Where the pointer is, and the scale the recorder was last told it in: one fact,
-/// since staleness is noticed by comparing that scale with the current one.
+/// Where the pointer is, and the scale the recorder was last told it in: one fact, since
+/// staleness is noticed by comparing that scale with the current one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct PointerAnchor {
     physical: Vec2,
-    /// The effective scale reported when this position was last delivered.
     scale: f32,
 }
 
@@ -83,8 +79,8 @@ impl PointerAnchor {
         }
     }
 
-    /// Adopt `scale` and return the logical position to re-tell the recorder, or `None`
-    /// when the scale has not moved.
+    /// Adopt `scale`; returns the logical position to re-tell the recorder, or `None` if the
+    /// scale has not moved.
     fn restate_at(&mut self, scale: f32) -> Option<Vec2> {
         if self.scale == scale {
             return None;
@@ -94,13 +90,11 @@ impl PointerAnchor {
     }
 }
 
-/// Everything one native window owns.
 #[derive(Debug)]
 pub(super) struct Window {
     pub(super) window: Arc<WinitWindow>,
     pub(super) surface: WindowSurface,
     pub(super) frames: WindowFrames,
-    /// The device pixel ratio winit reports; the drawn scale is [`Self::effective_scale`].
     pub(super) system_scale: SystemScale,
     pub(super) next: FramePresent,
     /// The wall-clock instant before which the window starts no frame, from the last frame's
@@ -112,7 +106,6 @@ pub(super) struct Window {
     visibility: Visibility,
     schedule: PresentSchedule,
     translator: Translator,
-    /// The frame clock, which skips the spans the window is hidden.
     clock: RealtimeClock,
     /// Origin of the input clock. Not the frame clock, which skips a hidden span: two presses
     /// either side would read as a double-click.
@@ -120,22 +113,18 @@ pub(super) struct Window {
     /// A resize can change only whether the window is maximized or full screen (moves arrive as
     /// `Moved`), so only those facts are marked stale.
     maximized_stale: bool,
-    /// The content size in physical px, as the last resize reported it.
     inner: UVec2,
     /// The content size in physical px the window returns to from maximized or full screen: its
-    /// size at the last frame it was neither, or the size it opened with, as Qt's
-    /// `saveGeometry` keeps the normal geometry apart from the maximized one.
+    /// size at the last frame it was neither, or the size it opened with, as Qt's `saveGeometry`.
     restored: Option<UVec2>,
     frame_set: FrameSet,
     system_facts: Option<SystemFacts>,
     pointer: Option<PointerAnchor>,
-    /// What the window answers its remotes with.
     remote: RemoteEnd,
 }
 
 /// What a [`Window`] opens with: its native half, its surface and frames, its decorations'
-/// scheme, and the logical content size its config asked for, which it returns to from
-/// maximized until it shows unmaximized.
+/// scheme, and the logical content size its config asked for.
 #[derive(Debug)]
 pub(super) struct OpenedWindow {
     pub(super) window: Arc<WinitWindow>,
@@ -161,8 +150,7 @@ impl Window {
                 .as_uvec2()
                 .max(UVec2::ONE)
         });
-        // Seed the recorder's pacing level from the opened swapchain, so `Ui::vsync` is
-        // truthful before any frame.
+        // Seed the recorder's pacing level so `Ui::vsync` is truthful before any frame.
         frames.seed_vsync(surface.vsync());
         Self {
             inner: native::physical_size(&window),
@@ -188,13 +176,12 @@ impl Window {
         }
     }
 
-    /// Ask the window for the screenshot a remote wants, which a later frame hands back.
     pub(super) fn ask_shot(&mut self, ask: ShotAsk) {
         self.remote.ask_shot(self.frames.ui_mut(), ask);
         self.next = FramePresent::Immediate;
     }
 
-    /// Translate `event` into the recorder's input. Returns whether it asks for a repaint.
+    /// Translate `event` into the recorder's input; returns whether it asks for a repaint.
     pub(super) fn on_window_event(&mut self, event: &WindowEvent) -> bool {
         let scale = self.translation_scale();
         // Stamped where the event arrived: the frame clock stands still between frames.
@@ -208,8 +195,8 @@ impl Window {
         repaint_requested
     }
 
-    /// Deliver `event`, in logical px, as [`Self::on_window_event`] delivers what it translates,
-    /// then ask for a frame, so the sender sees one that ran after it.
+    /// Deliver `event`, in logical px, as [`Self::on_window_event`] does, then ask for a frame, so
+    /// the sender sees one that ran after it.
     pub(super) fn on_sent_input(&mut self, event: InputEvent<'_>) {
         let scale = self.translation_scale();
         let now = self.input_epoch.elapsed();
@@ -219,24 +206,20 @@ impl Window {
         self.next = FramePresent::Immediate;
     }
 
-    /// Run `task` with `&mut` `app` and this window's `Ui`, then ask for a frame that records, as
-    /// [`Self::on_sent_input`] does for an input.
+    /// Run `task` with `&mut` `app` and this window's `Ui`, then ask for a frame that records.
     pub(super) fn on_query<T>(&mut self, app: &mut T, task: QueryTask<T>) {
         self.remote.run_query(app, self.frames.ui_mut(), task);
         self.next = FramePresent::Immediate;
     }
 
-    /// Run `task` with `gpu`, the host's device, which loses it, then ask for a frame, as
-    /// [`Self::on_query`] does.
+    /// Run `task` with `gpu`, the host's device, which loses it, then ask for a frame.
     pub(super) fn on_lose_device(&mut self, gpu: &Gpu, task: LoseTask) {
         self.remote.run_lose_device(gpu, task);
         self.next = FramePresent::Immediate;
     }
 
-    /// The scale an event's position is divided by: the one the current cascade was
-    /// laid out at, which the event is hit-tested against. The live scale would
-    /// misplace a click queued before a user-scale write lands; `resync_pointer`
-    /// restates the pointer when it moves.
+    /// The scale an event's position is divided by: the one the current cascade was laid out at.
+    /// The live scale would misplace a click queued before a user-scale write lands.
     fn translation_scale(&self) -> f32 {
         self.frames
             .laid_out_scale()
@@ -247,9 +230,8 @@ impl Window {
         self.pointer = PointerAnchor::after(self.pointer, trace, scale);
     }
 
-    /// Re-tell the recorder where the pointer is when the effective scale has moved.
-    /// The pointer is the one input that outlives its event, so a scale change would
-    /// otherwise hit-test the new layout against an old point until the mouse moves.
+    /// Re-tell the recorder where the pointer is when the effective scale has moved: the pointer
+    /// outlives its event, so otherwise the new layout is hit-tested against an old point.
     fn resync_pointer(&mut self) {
         let scale = self.effective_scale();
         if let Some(anchor) = &mut self.pointer
@@ -260,15 +242,12 @@ impl Window {
         }
     }
 
-    /// Physical pixels per logical pixel as the app sees them (platform times app),
-    /// read live since the user scale is written inside a frame. Events between frames
-    /// use [`Self::translation_scale`].
+    /// Physical pixels per logical pixel as the app sees them (platform times app), read live
+    /// since the user scale is written inside a frame.
     pub(super) fn effective_scale(&self) -> f32 {
         self.frames.ui().user_scale().applied_to(self.system_scale)
     }
 
-    /// This frame's [`SystemFacts`], asking the windowing system only after an event
-    /// invalidated them.
     fn system_facts(&mut self) -> SystemFacts {
         if let Some(facts) = &mut self.system_facts {
             if mem::take(&mut self.maximized_stale) {
@@ -298,20 +277,19 @@ impl Window {
         facts
     }
 
-    /// Drop the cached [`SystemFacts`]. Called for every event that can move the window,
-    /// resize it or change its monitor; a missed event is unsafe, a superset is not.
+    /// Drop the cached [`SystemFacts`]. Called for every event that can move the window, resize it
+    /// or change its monitor; a missed event is unsafe, a superset is not.
     pub(super) const fn invalidate_system_facts(&mut self) {
         self.system_facts = None;
     }
 
-    /// The content now `inner` physical px, not zero: whether the window is maximized may have
+    /// The content is now `inner` physical px, not zero; whether the window is maximized may have
     /// changed too.
     pub(super) const fn note_resized(&mut self, inner: UVec2) {
         self.inner = inner;
         self.maximized_stale = true;
     }
 
-    /// Whether the window is minimized or occluded, and so skips its frames.
     pub(super) const fn is_hidden(&self) -> bool {
         self.visibility.is_hidden()
     }
@@ -322,8 +300,8 @@ impl Window {
         }
     }
 
-    /// The window was resized to zero (minimized on Windows) or back. Returns whether
-    /// that changed anything.
+    /// The window was resized to zero (minimized on Windows) or back; returns whether that
+    /// changed anything.
     pub(super) fn set_minimized(&mut self, minimized: bool) -> bool {
         let changed = self.visibility.is_minimized() != minimized;
         if let Some(hidden) = self.visibility.set_minimized(minimized, Instant::now()) {
@@ -332,10 +310,10 @@ impl Window {
         changed
     }
 
-    /// Run one application/UI frame, acquire the swapchain texture, present it, then
-    /// drain window-host output into `commands`. Stores the schedule on [`Self::next`].
-    /// Returns the frame's [`RanFrame`], or `None` when the hidden window skipped it or the
-    /// reduced-power interval held it.
+    /// Run one application/UI frame, acquire the swapchain texture, present it, then drain
+    /// window-host output into `commands`. Stores the schedule on [`Self::next`]. Returns the
+    /// frame's [`RanFrame`], or `None` when a hidden window or the reduced-power interval skipped
+    /// it.
     pub(super) fn frame<T: App>(
         &mut self,
         core: &mut HostCore,
@@ -345,7 +323,7 @@ impl Window {
         tracy::zone!("Window::frame");
 
         // A redraw the platform asks for inside the reduced-power interval, as an expose or a live
-        // resize does: the frame it owes runs at the slot, as every other cause's does.
+        // resize does: the frame it owes runs at the slot.
         if self
             .earliest_redraw_at
             .is_some_and(|at| Instant::now() < at)
@@ -358,7 +336,7 @@ impl Window {
         if facts.is_normal() {
             self.restored = Some(self.inner);
         }
-        // Also where the previous frame's veto is asserted spent (`WindowFrames::set_window_facts`).
+        // Also where the previous frame's veto is asserted spent.
         // `finish` is outside the occlusion branch, so every frame reaches the drain.
         self.frames.set_window_facts(WindowFacts {
             close_requested: self.close_requested,
@@ -367,18 +345,16 @@ impl Window {
             shown_again: self.visibility.take_shown_again(),
         });
 
-        // A hidden window skips its frame except the one carrying a close request:
-        // only `App::record` can veto, and skipping would close a
-        // minimized document past its "save changes?" prompt. One-shot.
+        // A hidden window skips its frame except the one carrying a close request: only
+        // `App::record` can veto, and skipping would close a minimized document past its "save
+        // changes?" prompt. One-shot.
         let ran = if self.visibility.is_hidden() && !self.close_requested {
             self.next = FramePresent::Idle;
             None
         } else {
             // The close-request frame runs while hidden, and showing again skips the hidden span
-            // assuming no frame ran in it. Restart the span here, or a vetoed close lets the
-            // skip move the origin past this frame's stamp and the frame clock goes backwards
-            // (`advance_clock` still assigns `time`), skewing repaint deadlines and multi-press
-            // timing.
+            // assuming no frame ran in it. Restart the span here, or a vetoed close lets the skip
+            // move the origin past this frame's stamp and the frame clock goes backwards.
             self.visibility.restart(Instant::now());
             // Before the display is minted, so a frame at a new scale hit-tests in the same space.
             self.resync_pointer();
@@ -413,8 +389,7 @@ impl Window {
 
         self.finish(commands);
         // This window's own frame set, not the main one (`WinitRuntime::draw` owns it), which
-        // Tracy would report slices of as whole frames. Marked past every exit so an occluded
-        // frame closes its own frame.
+        // Tracy would report slices of as whole frames. Marked past every exit.
         self.frame_set.mark();
         ran
     }
@@ -487,10 +462,9 @@ impl Window {
         frame.present(device.gpu(), &damage);
     }
 
-    /// Settle what the frame produced: drain the recorder's window commands (an
-    /// un-vetoed close request becomes this window's close command), push the cursor, the IME
-    /// area and the decorations' scheme, apply a vsync change, and consume the one-shot close
-    /// request.
+    /// Settle what the frame produced: drain the recorder's window commands (an un-vetoed close
+    /// request becomes this window's close command), push the cursor, IME area and decorations'
+    /// scheme, apply a vsync change, and consume the one-shot close request.
     fn finish(&mut self, commands: &mut WindowCommands) {
         let output = self.frames.drain_window_output(commands);
         if self.levels.set_cursor(output.cursor) {
@@ -506,8 +480,8 @@ impl Window {
         self.close_requested = false;
     }
 
-    /// Turn the platform's input method on beside `caret` (logical px, at the scale the frame
-    /// laid it out at), or off for `None`; only on a change.
+    /// Turn the platform's input method on beside `caret` (logical px), or off for `None`; only
+    /// on a change.
     fn set_ime_area(&mut self, caret: Option<Rect>) {
         let scale = self.translation_scale();
         let physical = caret.map(|rect| physical_rect(rect, scale));
@@ -529,9 +503,9 @@ impl Window {
         );
     }
 
-    /// Point the swapchain at `vsync`, if not already paced that way; the next frame's
-    /// [`WindowSurface::prepare`] rebuilds it. The forced repaint is because an idle
-    /// window schedules no next frame.
+    /// Point the swapchain at `vsync` if not already paced that way; the next frame's
+    /// [`WindowSurface::prepare`] rebuilds it. The repaint is forced as an idle window schedules
+    /// no next frame.
     fn set_vsync(&mut self, vsync: Vsync) {
         if self.surface.set_vsync(vsync) {
             self.next = FramePresent::Immediate;
@@ -557,7 +531,7 @@ impl Paced for Window {
     }
 }
 
-/// A frame a window ran: its summary, and whether it ran the app, which the other windows follow.
+/// A frame a window ran: its summary, and whether it ran the app.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RanFrame {
     pub(super) summary: FrameSummary,
@@ -570,9 +544,8 @@ pub(super) enum FramePresent {
     Immediate,
     At(Instant),
     Idle,
-    /// Due now, only to show what another window's frame changed in the app every window
-    /// records from. A frame run for this alone asks no window to follow it, so two windows
-    /// cannot keep each other running.
+    /// Due now, only to show what another window's frame changed in the app. Asks no window to
+    /// follow it, so two windows cannot keep each other running.
     Follow,
 }
 
@@ -587,13 +560,13 @@ impl FramePresent {
 
     /// This window's next frame once another window ran one of its own, which may have changed
     /// the app: due now, as a [`Self::Follow`] unless it was due for itself. A deadline still
-    /// ahead folds in, as the follow frame reports it again.
+    /// ahead folds in.
     ///
-    /// Every window follows each frame another window runs of its own, as iced rebuilds every
-    /// window's view after each update: the host cannot see what a frame changed in the app. Refused: a
-    /// repaint the app asks of each window it changes (egui's `request_repaint_of`), or a revision
-    /// it bumps (Druid's `Data` diff), which a missed call leaves stale with no sign. Cost: a
-    /// record and a layout of each other window a frame, where damage paints what changed.
+    /// Every window follows each frame another window runs, as iced rebuilds every window's view
+    /// after each update: the host cannot see what a frame changed in the app. Refused: a repaint
+    /// the app asks of each window it changes (egui's `request_repaint_of`), or a revision it
+    /// bumps (Druid's `Data` diff), which a missed call leaves stale with no sign. Cost: a record
+    /// and a layout of each other window a frame, where damage paints what changed.
     pub(super) fn followed(self, now: Instant) -> Self {
         match self.resolve(now) {
             Self::Immediate => Self::Immediate,
@@ -601,9 +574,8 @@ impl FramePresent {
         }
     }
 
-    /// This frame as the reduced-power interval holds it: due no sooner than
-    /// `earliest_redraw_at`. Held apart from the window's own next frame, which keeps whether it is
-    /// a [`Self::Follow`].
+    /// This frame as the reduced-power interval holds it: due no sooner than `earliest_redraw_at`.
+    /// Kept apart from the window's own next frame, which keeps whether it is a [`Self::Follow`].
     pub(super) fn held_until(self, earliest_redraw_at: Option<Instant>) -> Self {
         let Some(at) = earliest_redraw_at else {
             return self;
@@ -615,8 +587,7 @@ impl FramePresent {
         }
     }
 
-    /// This next frame once the platform asked for a redraw: due now, as it owes the platform a
-    /// frame, and a follow stays one, so the frame asks no other window to follow it.
+    /// This next frame once the platform asked for a redraw: due now, and a follow stays one.
     pub(super) const fn owed(self) -> Self {
         match self {
             Self::Follow => Self::Follow,
@@ -625,8 +596,7 @@ impl FramePresent {
     }
 
     /// Whether a frame due as this is the window's own, which the other windows follow when it
-    /// ran the app (`ran_app`): a paint-only frame, a caret's blink or a spinner's turn, ran none
-    /// of it, so it changed nothing another window shows.
+    /// ran the app (`ran_app`). A paint-only frame, a caret's blink or a spinner's turn, ran none.
     pub(super) fn leads(self, now: Instant, ran_app: bool) -> bool {
         ran_app && self.resolve(now) != Self::Follow
     }

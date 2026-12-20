@@ -24,12 +24,12 @@ use crate::widget_core::widget::{MaterialBox, Widget};
 use glam::Vec2;
 use std::rc::Rc;
 
-/// A side-layer container placed relative to a screen-space anchor, drawn
-/// above `Main`, escaping ancestor clip. Placement uses the body's measured
-/// size, flipped or shifted to fit the surface.
+/// A side-layer container placed relative to a screen-space anchor, drawn above `Main`, escaping
+/// ancestor clip. Placement uses the body's measured size, flipped or shifted to fit the
+/// surface.
 ///
-/// The layer is a field because this is the engine under every anchored
-/// overlay; a context menu is a popup on [`Layer::Menu`].
+/// The layer is a field because this is the engine under every anchored overlay; a context menu
+/// is a popup on [`Layer::Menu`].
 ///
 /// Outside clicks follow [`ClickOutside`], [`ClickOutside::Dismiss`] by default: a full-surface
 /// barrier sits under the body and the popup owns keyboard and pointer watches for everything
@@ -37,9 +37,8 @@ use std::rc::Rc;
 ///
 /// A popup the caller shows is open while it records. Stop recording it only on the frame its
 /// response reads [`closed`](OverlayResponse::closed), or after
-/// [`Ui::withdraw_input_scope`](crate::Ui::withdraw_input_scope) of its id, as a caller does when
-/// it stops showing it for a reason of its own: a popup that merely stops recording keeps the keys
-/// and the pointer of the layers below one more frame.
+/// [`Ui::withdraw_input_scope`](crate::Ui::withdraw_input_scope) of its id: a popup that merely
+/// stops recording keeps the keys and the pointer of the layers below one more frame.
 ///
 /// Implements [`Configure`].
 #[derive(Debug)]
@@ -63,7 +62,7 @@ struct OwnPanel {
 
 impl<'a> Popup<'a> {
     /// A popup at the surface origin, with the whole surface to fit in; [`Self::anchor`] places
-    /// it, e.g. `Popup::new().anchor(Anchor::below(rect))`.
+    /// it.
     #[track_caller]
     pub fn new() -> Self {
         Self {
@@ -83,9 +82,8 @@ impl<'a> Popup<'a> {
         self
     }
 
-    /// Record into `layer` rather than [`Layer::Popup`]; a context menu uses
-    /// [`Layer::Menu`]. Opened inside another overlay, the popup paints above it
-    /// either way ([`Ui::layer`]).
+    /// Record into `layer` rather than [`Layer::Popup`]; a context menu uses [`Layer::Menu`].
+    /// Opened inside another overlay, the popup paints above it either way ([`Ui::layer`]).
     ///
     /// # Panics
     ///
@@ -102,7 +100,8 @@ impl<'a> Popup<'a> {
     }
 
     /// What a press outside the overlay does. Default [`ClickOutside::Dismiss`]; `None` lays no
-    /// barrier and takes no keys, so presses and keys reach the layers below, as a toast lets them.
+    /// barrier and takes no keys, so presses and keys reach the layers below, as a toast lets
+    /// them.
     pub fn click_outside(mut self, click_outside: impl Into<Option<ClickOutside>>) -> Self {
         self.click_outside = click_outside.into();
         self
@@ -124,8 +123,8 @@ impl<'a> Popup<'a> {
             panel,
             style,
         } = self;
-        // Resolved before the layer switch so the body and barrier ids are scoped
-        // to the trigger's site, not the side layer's root.
+        // Resolved before the layer switch so the body and barrier ids are scoped to the
+        // trigger's site, not the side layer's root.
         let id = widget.resolve(ui);
         let margin = widget.authored().margin().unwrap_or(Spacing::ZERO);
         let anchor = anchor.map(|anchor| Self::landed(ui, id, anchor, margin));
@@ -170,13 +169,13 @@ struct Landing {
 impl Popup<'_> {
     /// The anchor the popup `id` records at. A point anchor (a context menu at the pointer) sits
     /// at `asked` on its first frame, then at the point that frame landed it: the window shifts
-    /// an anchored body to fit each frame, so a body that grows or shrinks (a list a query
-    /// filters) would move under the pointer. Held there, it moves only when it stops fitting or
-    /// is asked elsewhere. Win32's `TrackPopupMenu` places a menu at a point once
+    /// an anchored body to fit each frame, so a body that grows or shrinks would move under the
+    /// pointer. Held there, it moves only when it stops fitting or is asked elsewhere. Win32's
+    /// `TrackPopupMenu` places a menu at a point once
     /// (<https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-trackpopupmenu>). A
-    /// rect anchor (a list under its button) is placed each frame, so a body that outgrows one
-    /// side flips to the other, keeping the rect clear. The anchor places the body's `margin`
-    /// box, so the landed point is the body's rect grown by it.
+    /// rect anchor (a list under its button) is placed each frame, flipping to the other side if
+    /// the body outgrows one. The anchor places the body's `margin` box, so the landed point is
+    /// the body's rect grown by it.
     fn landed(ui: &mut Ui, id: WidgetId, asked: Anchor, margin: Spacing) -> Anchor {
         if !asked.is_point() {
             return asked;
@@ -190,7 +189,7 @@ impl Popup<'_> {
                 landed: Some(point),
                 ..
             }) => Some(point),
-            // The popup recorded at `asked` last frame, so its rect is where that frame landed it.
+            // The popup recorded at `asked` last frame, so its rect is where it landed.
             Some(Landing { landed: None, .. }) => ui
                 .response_for(id)
                 .rect
@@ -201,7 +200,6 @@ impl Popup<'_> {
         landed.map_or(asked, Anchor::at_point)
     }
 
-    /// The full-surface barrier under the popup `id`, which takes a press outside its body.
     pub(crate) fn barrier_id(id: WidgetId) -> WidgetId {
         id.with("barrier")
     }
@@ -222,8 +220,8 @@ impl Popup<'_> {
     }
 
     /// Paint `chrome` behind this widget; unset falls back to [`Theme::popup`]'s panel over its
-    /// material, as the padding does. A chrome set here wears no material: a body that wants one
-    /// draws it as a shape. [`Chrome::NONE`] suppresses the fallback.
+    /// material. A chrome set here wears no material: a body that wants one draws it as a shape.
+    /// [`Chrome::NONE`] suppresses the fallback.
     ///
     /// [`Theme::popup`]: crate::Theme::popup
     ///

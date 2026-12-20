@@ -16,7 +16,6 @@ pub(crate) struct Aabb {
 }
 
 impl Aabb {
-    /// Bounds of `points`, or [`Rect::ZERO`] when empty.
     #[inline]
     pub(crate) fn of(points: &[Vec2]) -> Rect {
         let Some((&first, rest)) = points.split_first() else {
@@ -29,7 +28,6 @@ impl Aabb {
         bounds.finish()
     }
 
-    /// The bounds of `p` alone.
     #[inline]
     pub(crate) fn at(p: Vec2) -> Self {
         Self {
@@ -49,7 +47,6 @@ impl Aabb {
         }
     }
 
-    /// Grow to hold `p`.
     #[inline]
     pub(crate) fn push(&mut self, p: Vec2) {
         self.saw_nan |= p.is_nan();

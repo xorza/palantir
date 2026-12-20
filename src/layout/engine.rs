@@ -57,11 +57,9 @@ impl LayoutEngine {
         }
     }
 
-    /// How `forest`'s roots at `surface` compare with the last run's.
-    ///
-    /// Equal subtree and offer arrange to the same slot size, so the slot holds
-    /// iff the origin placement resolves to is where the last run put it. Equal
-    /// inputs give an equal run.
+    /// How `forest`'s roots at `surface` compare with the last run's. Equal subtree and offer
+    /// arrange to the same slot size, so the slot holds iff the origin placement resolves to is
+    /// where the last run put it.
     fn compare_last_run(&self, forest: &Forest, surface: Rect) -> LastRun {
         let mut last = self.last_roots.iter();
         let mut same = LastRun::Same;
@@ -84,9 +82,8 @@ impl LayoutEngine {
         same
     }
 
-    /// Run measure and arrange for every root in every plane's tree against
-    /// `surface`, in paint order; each tree's recursive work gets a
-    /// [`LayoutPass`] bound to that plane's output slot.
+    /// Run measure and arrange for every root of every plane's tree against `surface`, in paint
+    /// order, each through a [`LayoutPass`] bound to that plane's output slot.
     pub(crate) fn run(&mut self, forest: &Forest, surface: Rect, out: &mut Layout) {
         tracy::zone!();
         // First, so a run kept whole still leaves a slot for a plane that grew empty: the
@@ -233,16 +230,15 @@ pub(crate) mod internals {
             IntrinsicPass::new(self, input).query(node, query)
         }
 
-        /// Make the next run lay the forest out again, to drive the snapshot
-        /// restore on a frame that changes nothing: every root's slot moves to a
-        /// place no origin equals, which keeps the subtrees and so the snapshot.
+        /// Make the next run lay the forest out again while keeping the subtrees, to drive the
+        /// snapshot restore on an unchanged frame: every root's slot moves to a place no origin
+        /// equals.
         pub(crate) fn forget_last_run(&mut self) {
             for run in &mut self.last_roots {
                 run.slot.min = glam::Vec2::NAN;
             }
         }
 
-        /// The bytes the per-frame scratch holds.
         #[cfg(test)]
         pub(crate) fn scratch_bytes(&self) -> usize {
             self.scratch.scratch_bytes()
@@ -260,7 +256,6 @@ pub(crate) mod internals {
             self.scratch.counters.cache_hits()
         }
 
-        /// Whether run `ordinal` of `widget_id` holds a text reuse row.
         #[cfg(test)]
         pub(crate) fn has_text_entry(&self, widget_id: WidgetId, ordinal: u16) -> bool {
             self.text.has_entry(widget_id, ordinal)

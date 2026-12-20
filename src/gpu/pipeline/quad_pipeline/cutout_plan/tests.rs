@@ -21,7 +21,6 @@ use crate::renderer::repaint_scissors::RepaintScissors;
 use bytemuck::{Pod, Zeroable};
 use glam::{U16Vec2, UVec2, Vec2};
 
-/// A drop shadow over a `size` quad, every corner `radius`, blurred by `sigma`, no spread.
 fn drop_shadow(size: Size, radius: f32, sigma: f32) -> ShadowInstance {
     ShadowInstance {
         header: ShapeHeader {
@@ -34,7 +33,6 @@ fn drop_shadow(size: Size, radius: f32, sigma: f32) -> ShadowInstance {
     }
 }
 
-/// [`drop_shadow`], cast inward.
 fn inset_shadow(size: Size, radius: f32, sigma: f32) -> ShadowInstance {
     ShadowInstance {
         kind: ShadowKind::INSET,
@@ -42,7 +40,6 @@ fn inset_shadow(size: Size, radius: f32, sigma: f32) -> ShadowInstance {
     }
 }
 
-/// The quad stream of `shadows`, in order.
 fn stream(shadows: &[ShadowInstance]) -> QuadDrawRows {
     shadows
         .iter()
@@ -54,7 +51,6 @@ fn stream(shadows: &[ShadowInstance]) -> QuadDrawRows {
         .collect()
 }
 
-/// A box fill's row, which no plan reads.
 fn fill() -> QuadDrawRow {
     QuadDrawRow {
         key: QuadKey::Fill(FillForm::BOX_SOLID),
@@ -63,13 +59,10 @@ fn fill() -> QuadDrawRow {
     }
 }
 
-/// A viewport larger than any fixture here, so it hides nothing.
 const WIDE: UVec2 = UVec2::new(8192, 8192);
 
-/// The largest texture edge of the device a plan here places for.
 const DEVICE_EDGE: u32 = 16384;
 
-/// The code of a table of `side` texels at `(x, y)` of mask page `page`.
 fn code_at(page: u8, x: u16, y: u16, side: u32) -> u32 {
     CutoutPlan::code(Placement {
         page,
@@ -78,13 +71,12 @@ fn code_at(page: u8, x: u16, y: u16, side: u32) -> u32 {
     })
 }
 
-/// A pool whose mask list holds four pages of 256², none past its soft budget, so it opens a
-/// page only once nothing on the others is evictable.
+/// A pool of four 256² mask pages, none past its soft budget, which opens a page only once
+/// nothing on the others is evictable.
 fn small_pool() -> AtlasPool {
     AtlasPool::uniform(256, 256, 0)
 }
 
-/// One window's plan, baking, over a backend's placements and pool of its own.
 #[derive(Debug)]
 struct Planner {
     plan: CutoutPlan,
@@ -133,12 +125,10 @@ impl Planner {
     }
 }
 
-/// `quads` planned as a full repaint of a `viewport`, with baking on.
 fn plan_in(quads: &[ShadowInstance], viewport: UVec2) -> Planner {
     plan_rows(&stream(quads), viewport)
 }
 
-/// The rows `quads` planned as a full repaint of a `viewport`, with baking on.
 fn plan_rows(quads: &QuadDrawRows, viewport: UVec2) -> Planner {
     plan_rows_over(quads, viewport, AtlasPool::of_edge(DEVICE_EDGE))
 }
@@ -158,14 +148,12 @@ fn plan(quads: &[ShadowInstance]) -> Planner {
     plan_in(quads, WIDE)
 }
 
-/// `plan` rebuilt as a full repaint, which is never stale.
 fn full(plan: &mut Planner, quads: &[ShadowInstance], viewport: UVec2) {
     let census = plan.build(quads, &RepaintScissors::Full, viewport);
     assert_eq!(census, Census::Cur, "a full repaint keeps no pixel");
 }
 
-/// `plan` rebuilt over the shared `placing` as a full repaint of [`WIDE`], as one of several
-/// windows on one backend.
+/// `plan` rebuilt over the shared `placing` as a full repaint of [`WIDE`], as one of several windows.
 fn full_over(plan: &mut CutoutPlan, placing: &mut CutoutPlacing<'_>, quads: &[ShadowInstance]) {
     let frame = CutoutFrame {
         quads: &stream(quads),
@@ -175,7 +163,6 @@ fn full_over(plan: &mut CutoutPlan, placing: &mut CutoutPlacing<'_>, quads: &[Sh
     assert_eq!(plan.build(frame, placing), Census::Cur);
 }
 
-/// `n` drop shadows 100 px square, radius 8, σ = 2, 120 px apart from `x`.
 fn row(n: usize, x: f32) -> Vec<ShadowInstance> {
     (0..n)
         .map(|k| {
@@ -186,11 +173,10 @@ fn row(n: usize, x: f32) -> Vec<ShadowInstance> {
         .collect()
 }
 
-/// The radius rules follow the shader. Spread 4 moves a radius at least 4 by 4
-/// (8 → 12, 4 → 8, 10 → 14) and pulls a smaller one toward the plain one by
-/// `1 + (r / s − 1)³`, so 0 stays 0; a negative spread subtracts, floored at
-/// 0. The fit scales by the least side over its radii: a 20×10 box with the
-/// left side's radii `12 + 14 = 26` against 10 gives `f = 10 / 26`.
+/// The radius rules follow the shader. Spread 4 moves a radius at least 4 by 4 (8 → 12, 4 → 8,
+/// 10 → 14) and pulls a smaller one toward the plain one by `1 + (r / s − 1)³`, so 0 stays 0; a
+/// negative spread subtracts, floored at 0. The fit scales by the least side over its radii: a
+/// 20×10 box with the left side's radii `12 + 14 = 26` against 10 gives `f = 10 / 26`.
 #[test]
 fn radius_rules_follow_the_shader() {
     assert_eq!(
@@ -213,7 +199,6 @@ fn radius_rules_follow_the_shader() {
     );
 }
 
-/// One `shadow_box` call, as `vs_shadow` makes it.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 struct ShadowBoxIn {
@@ -224,7 +209,6 @@ struct ShadowBoxIn {
     pad: u32,
 }
 
-/// What `shadow_box` returned.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 struct ShadowBoxOut {
@@ -246,11 +230,10 @@ fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 ";
 
-/// The cutout plan sizes its tables from the box the shader blurs, so the shader's
-/// `shadow_box` and [`ShadowBox`] agree on every arm of the spread rule: a radius at least
-/// the spread, one below it, a sharp corner, a zero and a negative spread, radii the fit
-/// scales, and a box the spread collapses. Within 4 ULP, as WGSL allows `/` 2.5 ULP and
-/// a fused multiply-add.
+/// The shader's `shadow_box` and [`ShadowBox`] agree on every arm of the spread rule: a radius at
+/// least the spread, one below it, a sharp corner, a zero and a negative spread, radii the fit
+/// scales, and a box the spread collapses. Within 4 ULP, as WGSL allows `/` 2.5 ULP and a fused
+/// multiply-add.
 #[test]
 fn shadow_box_follows_the_shader() {
     let shadow = |kind: ShadowKind, size: Size, radii: [f32; 4], axis: [f32; 4]| ShadowInstance {
@@ -502,15 +485,13 @@ fn tables_take_the_pages_until_the_pool_is_full() {
     }
 }
 
-/// A table keeps its place while its key is in use, across frames and across windows sharing
-/// the pool. At σ = 16 a side is `floor((r + 129) · 10 / 16) + 2`: radius 8 makes an 87-texel
-/// table, 14 a 91-texel one and 11 an 89-texel one. Planned alone, radius 8 takes the origin of
-/// the first page; a later frame that adds radius 14 leaves it there, and 14 opens the shelf
-/// below, 92 rows from row 88. A second window
-/// with radius 11 lands beside 14 on that shelf, which takes it within a quarter of its height,
-/// and the first window's next frame finds its tables where they were. Once the first window
-/// closes, it gives back each key it held, and its keys keep their places for the next window to
-/// use.
+/// A table keeps its place while its key is in use, across frames and across windows sharing the
+/// pool. At σ = 16 a side is `floor((r + 129) · 10 / 16) + 2`: radius 8 makes an 87-texel table,
+/// 14 a 91-texel one and 11 an 89-texel one. Planned alone, radius 8 takes the origin of the
+/// first page; a later frame that adds radius 14 leaves it there, and 14 opens the shelf below,
+/// 92 rows from row 88. A second window with radius 11 lands beside 14 on that shelf, which takes
+/// it within a quarter of its height, and the first window's next frame finds its tables where
+/// they were. Once the first window closes, its keys keep their places for the next window.
 #[test]
 fn a_table_keeps_its_place_across_frames_and_windows() {
     let shadow = |r: f32| drop_shadow(Size::new(400.0, 300.0), r, 16.0);
@@ -560,8 +541,8 @@ fn a_table_keeps_its_place_across_frames_and_windows() {
 /// 164, all on shelves 164 high, so a 256² page takes one, its shelf too narrow for a second, and
 /// 92 rows left below. The four 164s go first and take the four pages; the 163 finds none and is
 /// left out; radius 8 makes 87 texels, on a shelf 88 high, and lands on the first page's open
-/// rows at 164. The quads are 1000
-/// px square, so no radius is fitted down to the box `4σ` inside them.
+/// rows at 164. The quads are 1000 px square, so no radius is fitted down to the box `4σ` inside
+/// them.
 #[test]
 fn a_shorter_table_takes_the_room_a_taller_one_missed() {
     let mut quads: Vec<ShadowInstance> = (0..5)
@@ -588,17 +569,15 @@ fn a_shorter_table_takes_the_room_a_taller_one_missed() {
     );
 }
 
-/// A table is baked only where cheaper than shading the corners sharing it.
-/// At σ = 2, r = 8 a 100 px drop shadow's box is inset by `4σ = 8`, so the
-/// top-left corner's region runs from `8 − 8.5 = −0.5` to `8 + 8 + 8.5 = 24.5`
-/// per axis; the quad starts at 0, so 24.5 px show: 600.25 px² at 12 nodes,
-/// 7 203 per corner. The table is `25 · 5 + 2 = 127` texels square at 24
-/// nodes, 387 096. So 53 corners shade cheaper and 54 do not: 13 shadows keep
-/// the shaded cutout, 14 get the table. A region the viewport does not show
-/// costs nothing, so an off-screen shadow adds nothing.
+/// A table is baked only where cheaper than shading the corners sharing it. At σ = 2, r = 8 a
+/// 100 px drop shadow's box is inset by `4σ = 8`, so the top-left corner's region runs from
+/// `8 − 8.5 = −0.5` to `8 + 8 + 8.5 = 24.5` per axis; the quad starts at 0, so 24.5 px show:
+/// 600.25 px² at 12 nodes, 7 203 per corner. The table is `25 · 5 + 2 = 127` texels square at 24
+/// nodes, 387 096. So 53 corners shade cheaper and 54 do not: 13 shadows keep the shaded cutout,
+/// 14 get the table. A region the viewport does not show costs nothing.
 ///
-/// The entry follows the shown corners: shaded ones use the general entry, and
-/// a shadow whose untabled corners are not shown uses the tables one.
+/// The entry follows the shown corners: shaded ones use the general entry, and a shadow whose
+/// untabled corners are not shown uses the tables one.
 #[test]
 fn a_table_is_baked_where_it_is_cheaper_than_shading() {
     for (n, baked, entry) in [
@@ -669,15 +648,14 @@ fn a_table_is_baked_where_it_is_cheaper_than_shading() {
     assert!(plan.entries().iter().all(|e| *e == ShadowEntry::Tables));
 }
 
-/// A partial repaint plans what a full one of the same frame does, from the
-/// census of the frames before it. 14 shadows pay for the `(8, 2)` table (see
-/// `a_table_is_baked_where_it_is_cheaper_than_shading`). A repaint of the 4 px
-/// square at the first shadow's corner draws only that shadow, and alone would
-/// shade a sliver; the census still holds the other 13, so it reads the table
-/// and bakes only what the sliver reads: the top-left arc is centered at 16 per
-/// axis, so it reads `(16 − p + 8.5) · 5` from 102.5 to 122.5, texels 101 to
-/// 124 with one past and one each side for rounding, where the whole frame
-/// reads 0 to 124 of 127. A repaint far from every shadow bakes nothing.
+/// A partial repaint plans what a full one of the same frame does, from the census of the frames
+/// before it. 14 shadows pay for the `(8, 2)` table (see
+/// `a_table_is_baked_where_it_is_cheaper_than_shading`). A repaint of the 4 px square at the
+/// first shadow's corner draws only that shadow, and alone would shade a sliver; the census still
+/// holds the other 13, so it reads the table and bakes only what the sliver reads: the top-left
+/// arc is centered at 16 per axis, so it reads `(16 − p + 8.5) · 5` from 102.5 to 122.5, texels
+/// 101 to 124 with one past and one each side for rounding, where the whole frame reads 0 to 124
+/// of 127. A repaint far from every shadow bakes nothing.
 #[test]
 fn a_partial_repaint_plans_what_a_full_one_does() {
     let viewport = UVec2::new(2000, 200);
@@ -742,15 +720,13 @@ fn a_repaint_past_a_corners_region_bakes_what_it_reads() {
     );
 }
 
-/// A partial repaint is stale when a key gains or loses its table under a
-/// shadow it does not redraw whole, and only then. 13 shadows shade the
-/// `(8, 2)` key; a 14th repainted beside them makes it pay, leaving the 13
-/// showing the shaded form: stale until a full repaint. Removing it takes the
-/// table from the 13: stale again. 14 more shadows of another radius, all
-/// repainted, gain a table no shadow left alone reads: current. A repaint
-/// removing the 14th and covering every other shadow but the first, which it
-/// only reaches, leaves that one's left side showing a table it no longer
-/// reads: stale; covering the first too is current.
+/// A partial repaint is stale when a key gains or loses its table under a shadow it does not
+/// redraw whole, and only then. 13 shadows shade the `(8, 2)` key; a 14th repainted beside them
+/// makes it pay, leaving the 13 showing the shaded form: stale until a full repaint. Removing it
+/// takes the table from the 13: stale again. 14 more shadows of another radius, all repainted,
+/// gain a table no shadow left alone reads: current. A repaint removing the 14th and covering
+/// every other shadow but the first, which it only reaches, leaves that one's left side showing a
+/// table it no longer reads: stale; covering the first too is current.
 #[test]
 fn a_partial_repaint_that_moves_a_kept_table_is_stale() {
     let viewport = UVec2::new(4000, 400);
@@ -803,9 +779,8 @@ fn a_partial_repaint_that_moves_a_kept_table_is_stale() {
     }
 }
 
-/// The plan hangs on the frame's shadows as a set: the same quads in another
-/// order pack every key into the same cell. At σ = 16 the radii 8, 8.0625 and
-/// 8.125 all make 87-texel tables, a tie the packer breaks by key, not arrival.
+/// The same quads in another order pack every key into the same cell. At σ = 16 the radii 8,
+/// 8.0625 and 8.125 all make 87-texel tables, a tie the packer breaks by key, not arrival.
 #[test]
 fn the_plan_does_not_hang_on_quad_order() {
     let quads: Vec<ShadowInstance> = [8.0, 8.0625, 8.125]

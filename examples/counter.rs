@@ -17,7 +17,7 @@ impl Counter {
 impl App for Counter {
     fn record(&mut self, _win: WindowToken, ui: &mut Ui) {
         Panel::vstack().gap(8.0).size(SizeSpec::HUG).show(ui, |ui| {
-            // `fmt!` formats into the frame's text arena — no `String`.
+            // `fmt!` formats into the frame's text arena, no `String`.
             Text::new(fmt!(ui, "clicks: {}", self.clicks)).show(ui);
             if Button::new().label("click me").show(ui).clicked() {
                 self.clicks += 1;

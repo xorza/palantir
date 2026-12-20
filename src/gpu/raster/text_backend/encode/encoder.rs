@@ -14,7 +14,8 @@ use crate::text::render::{GlyphRasterKey, PlacedGlyph, RunPlacement};
 use crate::text::request::TextShapeRequest;
 use crate::text::shaper::TextShaper;
 
-/// One run that missed the cache: what to shape, where it lands, and the key its template files under.
+/// One run that missed the cache: what to shape, where it lands, and the key its template files
+/// under.
 #[derive(Clone, Copy, Debug)]
 struct MissedRun<'a> {
     request: TextShapeRequest<'a>,
@@ -36,9 +37,8 @@ impl TextEncoder {
     /// Emit `batch`'s runs into `pass`, in the batch it opened: a hit replays its template, a
     /// miss is laid out through the shaper's glyph lease, opened at the first miss, so an all-hit
     /// frame never touches cosmic. Every encoded row's age is the shaper's clock as it reads now,
-    /// ticked by the frame's record pass, the clock the sweep at the submit's end reads. Drops
-    /// every encoded row first where the shaper's font database moved, as stale templates would
-    /// paint the wrong glyphs.
+    /// the clock the sweep at the submit's end reads. Drops every encoded row first where the
+    /// shaper's font database moved, as stale templates would paint the wrong glyphs.
     pub(crate) fn encode_batch(
         &mut self,
         pool: &mut AtlasPool,
@@ -105,9 +105,8 @@ impl TextEncoder {
         self.cache.sweep(frame);
     }
 
-    /// Encodes one run that missed the cache at the shaper's `frame`: extracts placements through
-    /// the shaper's lease, finds or files each glyph's raster, emits `RasterQuad`s and fills the
-    /// cache.
+    /// Encodes one run that missed the cache at the shaper's `frame`: extracts placements, finds or
+    /// files each glyph's raster, emits `RasterQuad`s and fills the cache.
     fn encode_run(
         &mut self,
         pool: &mut AtlasPool,
@@ -130,7 +129,8 @@ impl TextEncoder {
         // The same for a glyph the atlas had no room for.
         let mut starved = false;
 
-        // Rasters drawn this frame are not eviction candidates, so a mid-walk eviction cannot invalidate a template.
+        // Rasters drawn this frame are not eviction candidates, so a mid-walk eviction cannot
+        // invalidate a template.
         for g in placed.iter() {
             let found = match pass.atlas.find(pool, &g.raster_key) {
                 Some(found) => found,

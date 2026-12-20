@@ -12,13 +12,12 @@ use crate::renderer::row_table::RowTableConfig;
 use glam::U16Vec2;
 use std::ptr;
 
-/// A pool whose lists open at 32 and double to 64.
 fn pool() -> AtlasPool {
     AtlasPool::uniform(32, 64, 1 << 20)
 }
 
-/// A pool whose lists open at `first_edge`, double to `page_edge` and evict past `soft_bytes`,
-/// moving within the budget of a device whose passes move `traffic`.
+/// A pool whose lists open at `first_edge`, double to `page_edge` and evict past `soft_bytes`, for
+/// a device whose passes move `traffic`.
 fn moving_pool(
     first_edge: u32,
     page_edge: u32,
@@ -28,7 +27,6 @@ fn moving_pool(
     budget_pool(first_edge, page_edge, soft_bytes, MoveBudget::of(traffic))
 }
 
-/// A pool as [`moving_pool`] makes it, whose display frames move within `move_budget`.
 fn budget_pool(
     first_edge: u32,
     page_edge: u32,
@@ -47,7 +45,6 @@ fn budget_pool(
     })
 }
 
-/// Commit `pool` into `textures` in a frame of its own, submitted and waited for.
 fn commit(gpu: &TestGpu, textures: &mut AtlasTextures, pool: &mut AtlasPool) {
     gpu.frame(|ctx| textures.commit(ctx, pool));
 }
@@ -68,8 +65,8 @@ fn fill(gpu: &TestGpu, texture: &wgpu::Texture, edge: u32, texels: &[u8]) {
 
 /// The first page's texture opens at 32; a grow of the page to 64 makes a 64² texture whose
 /// top-left 32² holds the old texels, byte for byte, the rest zero; each change moves the
-/// generation once, and a commit with no change moves nothing. The bytes on the GPU are the CPU
-/// half's: 32² then 64².
+/// generation once, a commit with no change moves nothing, and the GPU's bytes are the CPU half's:
+/// 32² then 64².
 #[test]
 fn a_grown_page_keeps_its_texels() {
     let gpu = headless_test_gpu();
@@ -116,9 +113,9 @@ fn a_grown_page_keeps_its_texels() {
 /// copy and by draw alike, though the page it left closed in the same decay: in each format's list
 /// four 16² items fill a 32² page and a fifth opens a second; with two of the first page's gone,
 /// the decay drains the second into the first's free (16, 0) and closes it. One commit moves each
-/// list's second page's top-left 16² there, three runs of one submission, keeps every other texel
-/// of the first page, and drops the second page's texture, one change of view a list. Every byte
-/// differs from its neighbors and no half-float is a NaN, whose bits a draw may not keep.
+/// list's second page's top-left 16² there, keeps every other texel of the first page, and drops
+/// the second page's texture, one change of view a list. Every byte differs from its neighbors and
+/// no half-float is a NaN, whose bits a draw may not keep.
 #[test]
 fn a_move_lands_its_texels_from_the_page_it_left() {
     let gpu = headless_test_gpu();
@@ -204,12 +201,12 @@ fn moves_land(gpu: &TestGpu, traffic: PassTraffic) {
     }
 }
 
-/// A commit lands its moves in the order they were made, by copy and by draw alike, as a later
-/// one may land where an earlier one's item lay. Sixteen 8² items fill a 32² page and two more, `x`
+/// A commit lands its moves in the order they were made, by copy and by draw alike, as a later one
+/// may land where an earlier one's item lay. Sixteen 8² items fill a 32² page and two more, `x`
 /// and `y`, open a second; four of the first page's go, and a decay under a budget of one move
-/// drains `x` to the first freed place, (0, 0). A purge before the commit evicts `x`, the one
-/// item no one pins, and goes on with the drain, which lands `y` on the same place. The commit
-/// holds both moves, and the place reads `y`'s texels, every other texel of the page its own.
+/// drains `x` to the first freed place, (0, 0). A purge before the commit evicts `x`, the one item
+/// no one pins, and goes on with the drain, which lands `y` on the same place. The commit holds
+/// both moves, and the place reads `y`'s texels.
 #[test]
 fn a_commit_lands_its_moves_in_the_order_they_were_made() {
     let gpu = headless_test_gpu();
@@ -418,8 +415,7 @@ fn a_move_reads_its_page_though_its_slot_opened_again() {
     }
 }
 
-/// A closed page drops its texture and its view slot binds the stand-in, where an open page binds
-/// its own; a page opened in that
+/// A closed page drops its texture and its view slot binds the stand-in; a page opened in that
 /// slot again is another page, so its texture starts empty rather than with the closed page's
 /// texels.
 #[test]
@@ -470,8 +466,7 @@ fn a_page_opened_again_in_its_slot_starts_empty() {
 }
 
 /// A scratch slot makes its texture at its rung, 100² to 128², and drops it once it expires, each
-/// a change of view that moves the generation once; the GPU's bytes follow the CPU half's
-/// throughout.
+/// a change of view that moves the generation once.
 #[test]
 fn a_scratch_texture_follows_its_slot() {
     let gpu = headless_test_gpu();

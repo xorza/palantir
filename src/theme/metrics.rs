@@ -1,4 +1,6 @@
-//! The type, geometry and motion roster every theme recipe draws from, beside the [`Palette`](crate::Palette)'s colors. [`Metrics::DEFAULT`] is a 4 px grid on the Fluent 2 type ramp.
+//! The type, geometry and motion steps every theme recipe draws from, beside the
+//! [`Palette`](crate::Palette)'s colors. [`Metrics::DEFAULT`] is a 4 px grid on the Fluent 2 type
+//! ramp.
 
 use crate::animation::animation_spec::AnimationSpec;
 use crate::primitives::geometry::spacing::Spacing;
@@ -9,12 +11,11 @@ use crate::primitives::paint::material::ink_bound::{InkBound, fallback_alpha};
 use glam::Vec2;
 
 /// The type, spacing, rounding, line, shadow, float material and transition steps of a theme, as
-/// [`Theme::from_parts`](crate::Theme::from_parts) reads them. Every font size, padding, gap,
-/// radius, border and shadow a recipe sets is one of these steps, so an app that passes its own
-/// scale moves every widget onto it; a widget's intrinsic sizes (a toggle's box, a scrollbar's
-/// thickness, a tab's width bounds) stay in its recipe.
+/// [`Theme::from_parts`](crate::Theme::from_parts) reads them. A widget's intrinsic sizes (a
+/// toggle's box, a scrollbar's thickness, a tab's width bounds) stay in its recipe.
 ///
-/// Kept beside the palette rather than in it, as egui keeps `Style::spacing` beside `Style::visuals`.
+/// Kept beside the palette rather than in it, as egui keeps `Style::spacing` beside
+/// `Style::visuals`.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Metrics {
@@ -26,25 +27,22 @@ pub struct Metrics {
     pub radius: RadiusSteps,
     /// Line widths, by what a line is.
     pub stroke: StrokeSteps,
-    /// Where the shadow a surface over the others casts falls, and how soft it is: a menu, a
-    /// popup, a tooltip, a modal. Its color is the palette's
-    /// [`shadow`](crate::Palette::shadow), as a light ground wants a fainter one.
+    /// Where the shadow of a surface over the others falls, and how soft it is. Its color is the
+    /// palette's [`shadow`](crate::Palette::shadow), as a light ground wants a fainter one.
     pub float_shadow: ShadowGeometry,
-    /// The material a surface over the others wears: a menu, a popup, the color picker's popup,
-    /// a tooltip, a modal. `None` keeps them opaque, which a file that leaves it out reads. A
-    /// float whose ink cannot hold 4.5:1 over any backdrop through the material stays opaque, as
-    /// it would read worse dressed; [`Theme::dress_floats`](crate::Theme::dress_floats) refuses
-    /// one instead.
+    /// The material a surface over the others wears (menu, popup, color picker's popup, tooltip,
+    /// modal). `None` keeps them opaque. A float whose ink cannot hold 4.5:1 over any backdrop
+    /// through the material stays opaque; [`Theme::dress_floats`](crate::Theme::dress_floats)
+    /// refuses one instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub float_material: Option<FloatMaterial>,
-    /// What a control's state change runs under: a button's, a menu-bar title's, a menu row's and
-    /// a tab chip's. A file that leaves it out reads [`AnimationSpec::SNAP`].
+    /// What a control's state change runs under: a button, a menu-bar title, a menu row, a tab
+    /// chip. A file that leaves it out reads [`AnimationSpec::SNAP`].
     #[serde(default, skip_serializing_if = "AnimationSpec::is_instant")]
     pub transition: AnimationSpec,
 }
 
-/// The font sizes, by prominence rather than by the surface that uses one, so a new surface picks
-/// a tier by how loud its text is.
+/// The font sizes, by prominence rather than by the surface that uses one.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TextSteps {
@@ -96,7 +94,7 @@ pub struct RadiusSteps {
     /// A tab chip and the ghost a dragged tab leaves.
     #[serde(deserialize_with = "crate::primitives::file::length")]
     pub card: f32,
-    /// A menu, a popup and a modal; over [`Self::control`], so a row's chip nests in the panel's corner.
+    /// A menu, a popup and a modal; over [`Self::control`], so a row's chip nests in the corner.
     #[serde(deserialize_with = "crate::primitives::file::length")]
     pub float: f32,
 }
@@ -130,15 +128,13 @@ pub struct ShadowGeometry {
 }
 
 /// A float's [`Material`] without what each float gives it: [`Self::material`] under the
-/// surface's own fill at [`Self::fill_alpha`], its luminance bound derived from the dimmest ink the
-/// surface paints and its fallback the surface's own fill at the least alpha that holds that ink
-/// over any page, so a float draws as its plain panel, translucent and readable, while
-/// transparency is reduced.
+/// surface's own fill at [`Self::fill_alpha`], with its luminance bound and fallback derived from
+/// the dimmest ink the surface paints.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FloatMaterial {
-    /// The material, a stock one as [`Material::frosted`], or one over an app's effect; its
-    /// luminance bounds and its fallback give way to each float's.
+    /// The material, a stock one as [`Material::frosted`] or one over an app's effect; its
+    /// luminance bounds and fallback give way to each float's.
     pub material: Material,
     /// The alpha of the surface's fill over the material; a fraction, and 1 shows nothing through.
     #[serde(deserialize_with = "crate::primitives::file::fraction")]
@@ -148,11 +144,9 @@ pub struct FloatMaterial {
 impl FloatMaterial {
     /// Dress `panel` and its theme slot's `material` in this material: the panel's solid fill at
     /// [`Self::fill_alpha`] over the effect, bound so `ink`, the dimmest ink the surface paints,
-    /// reads at 4.5:1 over any backdrop: a ceiling for ink lighter than the fill, a floor for ink
-    /// darker; and for the material's fallback the solid fill at the least alpha that holds `ink`
-    /// over any page, which the panel draws as its plain fill while transparency is reduced,
-    /// translucent and readable. The float draws the material under its panel as a shape
-    /// ([`MaterialPaint`](crate::MaterialPaint)).
+    /// reads at 4.5:1 over any backdrop (a ceiling for ink lighter than the fill, a floor for
+    /// darker). The fallback is the solid fill at the least alpha that holds `ink` over any page.
+    /// The float draws the material under its panel as a shape ([`MaterialPaint`](crate::MaterialPaint)).
     ///
     /// # Panics
     ///
@@ -221,15 +215,14 @@ impl MaterialRefusal {
 }
 
 impl Metrics {
-    /// The inset of a row a pointer picks from: a menu item, a menu-bar title, a tab and the ghost
-    /// a dragged tab leaves are one row.
+    /// The inset of a row a pointer picks from: a menu item, a menu-bar title, a tab and the
+    /// ghost a dragged tab leaves.
     pub(crate) fn row_padding(&self) -> Spacing {
         Spacing::xy(self.space.md, self.space.sm)
     }
 
     /// A 4 px grid with a 2 px step under it, and the Fluent 2 type ramp (Caption 12, Body 14,
-    /// Subtitle 16, <https://fluent2.microsoft.design/typography>): the values `Theme::stock`
-    /// assembles from.
+    /// Subtitle 16, <https://fluent2.microsoft.design/typography>).
     pub const DEFAULT: Self = Self {
         text: TextSteps {
             caption: 12.0,
@@ -261,9 +254,9 @@ impl Metrics {
             offset: Vec2::new(0.0, 8.0),
             blur: 16.0,
         },
-        // Frosted glass under a fill at 184/255, about 0.72 and on the 8-bit grid a saved color
-        // keeps, over a σ 20 blur: wide enough that text under a float reads as color, not as
-        // text, as Fluent puts acrylic under its flyouts
+        // Frosted glass under a fill at 184/255 (about 0.72, on the 8-bit grid a saved color keeps),
+        // over a σ 20 blur wide enough that text under a float reads as color, as Fluent puts
+        // acrylic under its flyouts
         // (https://learn.microsoft.com/windows/apps/develop/ui/in-app-acrylic).
         float_material: Some(FloatMaterial {
             material: Material::frosted(20.0),

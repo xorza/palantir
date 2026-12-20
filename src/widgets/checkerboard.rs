@@ -10,7 +10,9 @@ use crate::ui::Ui;
 
 /// The light ground with dark squares drawn over it, behind translucent color.
 ///
-/// One type so the chip, preview and alpha bar share a cell size. The painted rect arrives with each paint (from the themed size before the first arrange) and only decides how many squares are drawn.
+/// One type so the chip, preview and alpha bar share a cell size. The painted rect arrives with
+/// each paint (from the themed size before the first arrange) and only decides how many squares
+/// are drawn.
 #[derive(Debug)]
 pub(crate) struct Checkerboard {
     light: RgbaF32,

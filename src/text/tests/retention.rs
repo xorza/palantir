@@ -133,9 +133,9 @@ fn fill_distinct_widths(c: &mut CosmicMeasure, n: u32) -> Vec<TextShapeKey> {
         .collect()
 }
 
-/// An expiry moves buffers into room the shaping frames reserved. 200 distinct texts reserve room
-/// for 200 kept and 200 pooled. They expire into the store a probation window later, 5 frames, and
-/// on to the pool a kept shape's window after that, 121 frames, with no room grown on the way.
+/// An expiry moves buffers into room the shaping frames reserved: 200 distinct texts reserve room
+/// for 200 kept and 200 pooled. They expire into the store 5 frames later and on to the pool 121
+/// frames after that, with no room grown on the way.
 #[test]
 fn an_expiry_grows_no_room() {
     let mut c = CosmicMeasure::default();
@@ -160,9 +160,9 @@ fn an_expiry_grows_no_room() {
     assert_eq!(c.recycle_pool_capacity(), pool_room);
 }
 
-/// A ticket that fires for a gone entry leaves the full map as it is. `HashMap::entry` reserves on
+/// A ticket that fires for a gone entry leaves the full map as it is: `HashMap::entry` reserves on
 /// a vacant key, which would double this map on a frame that shapes nothing. A promoted entry's
-/// ticket re-files out to its protected deadline, a supersede evicts the entry before then, and the
+/// ticket re-files to its protected deadline, a supersede evicts the entry before then, and the
 /// map fills to its capacity, so that ticket finds no entry and no room.
 #[test]
 fn a_stale_ticket_grows_no_map() {
@@ -206,16 +206,16 @@ fn idle_frames(c: &mut CosmicMeasure, n: u64) {
     }
 }
 
-/// Retention is by age, not capacity: an untouched entry lives exactly
-/// `PROBATION_KEEP_FRAMES` frames past its last touch.
+/// Retention is by age, not capacity: an untouched entry lives exactly `PROBATION_KEEP_FRAMES`
+/// frames past its last touch.
 #[test]
 fn probationary_entries_age_out_on_schedule_regardless_of_cache_size() {
     let mut c = CosmicMeasure::default();
     let keys = fill_distinct_widths(&mut c, 10);
     assert_eq!(c.cache_len(), 10, "ten distinct widths, ten buffers");
 
-    // Inserted in frame 0: the first four sweeps have a saturated cutoff of 0; the
-    // fifth is the first whose cutoff passes their stamp.
+    // Inserted in frame 0: the first four sweeps have a saturated cutoff of 0; the fifth is the
+    // first whose cutoff passes their stamp.
     idle_frames(&mut c, PROBATION_KEEP_FRAMES);
     assert_eq!(
         c.cache_len(),
@@ -264,8 +264,8 @@ fn a_lookup_promotes_an_entry_to_the_protected_window() {
         "probationary key dropped"
     );
 
-    // The protected window is `RENDERED_RUN_KEEP_SPREAD_MASK` frames wide, each key
-    // at its own point: this pins floor and ceiling.
+    // The protected window is `RENDERED_RUN_KEEP_SPREAD_MASK` frames wide, each key at its own
+    // point: this pins floor and ceiling.
     idle_frames(&mut c, RENDERED_RUN_KEEP_FRAMES - PROBATION_KEEP_FRAMES - 1);
     assert_eq!(c.cache_len(), 2, "inside the window every key is promised");
     idle_frames(&mut c, RENDERED_RUN_KEEP_SPREAD_MASK + 1);
@@ -280,8 +280,8 @@ fn steady_key_churn_costs_a_bounded_cache_and_spares_the_working_set() {
 
     // Looked up every frame: promoted on first re-read, never a candidate after.
     let working_set = fill_distinct_widths(&mut c, 20);
-    // Asserting presence first makes an eviction fail here rather than be hidden by
-    // `ensure_buffer`'s reshape.
+    // Asserting presence first makes an eviction fail here, not hide behind `ensure_buffer`'s
+    // reshape.
     let touch_working_set = |c: &mut CosmicMeasure, working_set: &[TextShapeKey]| {
         for key in working_set {
             assert!(
@@ -319,9 +319,8 @@ fn steady_key_churn_costs_a_bounded_cache_and_spares_the_working_set() {
     }
 }
 
-/// A resize drag demotes and promotes runs every frame. A supplanted ticket that
-/// re-filed itself instead of dying would grow the ticket count each cycle, so
-/// sweep cost would scale with uptime.
+/// A resize drag demotes and promotes runs every frame. A supplanted ticket that re-filed itself
+/// instead of dying would grow the ticket count each cycle.
 #[test]
 fn demote_and_promote_churn_keeps_the_ticket_count_flat() {
     const RUNS: usize = 8;
@@ -352,9 +351,9 @@ fn demote_and_promote_churn_keeps_the_ticket_count_flat() {
     // Nothing is evicted, so any growth is ticket surplus.
     assert_eq!(c.cache_len(), RUNS * WIDTHS, "the working set is intact");
 
-    // A `supersede` ticket is the live one and fires PROBATION_KEEP_FRAMES + 1
-    // frames later; the supplanted one dies on its next firing. Outstanding is one
-    // live ticket per resident entry plus demotes in flight.
+    // A `supersede` ticket is the live one and fires PROBATION_KEEP_FRAMES + 1 frames later; the
+    // supplanted one dies on its next firing. Outstanding is one live ticket per resident entry
+    // plus demotes in flight.
     let ceiling = RUNS * WIDTHS + RUNS * (PROBATION_KEEP_FRAMES as usize + 2);
     let (worst_frame, worst) = *pending_at.iter().max_by_key(|&&(_, n)| n).unwrap();
     assert!(
@@ -424,9 +423,8 @@ fn a_supplanted_ticket_does_not_evict_an_entry_promoted_since() {
     assert_eq!(c.cache_len(), 0, "left alone, it still ages out");
 }
 
-/// Retention is spread across frames past the window's floor, so a burst promoted
-/// together does not expire on one frame (a page switch promotes hundreds of runs,
-/// and dropping them together would free cosmic allocations in one frame).
+/// Retention is spread across frames past the window's floor, so a burst promoted together (a
+/// page switch promotes hundreds of runs) does not free cosmic allocations in one frame.
 #[test]
 fn a_promoted_burst_expires_across_frames_rather_than_on_one() {
     const RUNS: u32 = 64;
@@ -471,9 +469,8 @@ fn a_promoted_burst_expires_across_frames_rather_than_on_one() {
 
 /// A shape outlives its size: a run measured at another size or leading, at any width or
 /// alignment, lays out the lines it was shaped into first, from a resident buffer and from one
-/// that expired, and every glyph lands where a cold shape at those metrics puts it. A run
-/// measured again at its own metrics after its buffer expired lays out the kept shape too. A
-/// kept shape goes as a rendered run does, and the run shapes again after it.
+/// that expired, and every glyph lands where a cold shape at those metrics puts it. A kept shape
+/// goes as a rendered run does, and the run shapes again after it.
 #[test]
 fn a_new_size_lays_out_the_shape_it_had() {
     let text = "Office affine fluffy ligatures wrap across lines\nand a second paragraph";

@@ -29,8 +29,8 @@ fn child_overflowing_clipped_parent_damage_clipped_to_viewport() {
     let child_size = 200.0;
     let build = |fill: RgbaF32, h: &mut Harness, child: &mut Option<NodeId>| {
         h.frame(|ui| {
-            // Root hstack so the inner zstack honors its `Fixed` size; root nodes are
-            // stretched to the surface anchor, which would defeat the clip.
+            // Root hstack so the inner zstack honors its `Fixed` size; root nodes are stretched to
+            // the surface anchor, which would defeat the clip.
             Panel::hstack()
                 .id(WidgetId::from_hash("clip-host"))
                 .show(ui, |ui| {
@@ -53,8 +53,8 @@ fn child_overflowing_clipped_parent_damage_clipped_to_viewport() {
     };
 
     build(BLUE, &mut h, &mut child_node);
-    // Authoring change on the child only (fill flips). Its layout rect is far past
-    // the clip, but the damage rect must stay inside the parent's clip.
+    // Authoring change on the child only (fill flips). Its layout rect is far past the clip, but
+    // the damage rect must stay inside the parent's clip.
     build(RED, &mut h, &mut child_node);
 
     let region = h.damage_region();
@@ -138,10 +138,9 @@ fn drop_shadow_overhang_contributes_to_damage_on_remove() {
                 .show(ui, |_| {});
         });
         let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
-        // `DamageEngine::prev` stores the raw paint_rect including the halo, which
-        // extends off the top-left of the 200x200 surface. The damage region clips each
-        // rect to the surface in `collapse_from` (off-surface pixels can't be painted
-        // and would bias the Full-repaint threshold), so the damage is the visible part.
+        // `DamageEngine::prev` stores the raw paint_rect including the halo, which extends off the
+        // top-left of the 200x200 surface. The damage region clips each rect to the surface in
+        // `collapse_from`, so the damage is the visible part.
         assert_eq!(
             rects,
             vec![prev_rect.clamp_to(DISPLAY.logical_rect())],
@@ -204,10 +203,10 @@ fn shadow_overhang_inside_clipped_parent_is_clamped() {
     }
 }
 
-/// A direct shape on a clipped node has its per-shape rect (the column the
-/// damage diff reads) clipped to the node's own clip mask, not just the ancestor
-/// clip: a `TextShape` with a scroll `local_origin` would otherwise report its full shaped
-/// extent, and a scrolling multi-line `TextEdit` damage the entire text.
+/// A direct shape on a clipped node has its per-shape rect (the column the damage diff reads)
+/// clipped to the node's own clip mask, not just the ancestor clip: a `TextShape` with a scroll
+/// `local_origin` would otherwise report its full shaped extent, and a scrolling multi-line
+/// `TextEdit` damage the entire text.
 ///
 /// Faked with a rect shape extending past the host's clip on the right; the per-shape rect must
 /// be the host's deflated mask, not the full 400 px.
@@ -235,17 +234,16 @@ fn direct_shape_on_clipped_node_clips_to_own_mask() {
     frame(&mut h, build);
     frame(&mut h, build);
 
-    // Read the host node's first shape's cascaded screen rect: it must be clamped
-    // to (host_width - padding-fold), not span 400 px.
+    // The host node's first shape's cascaded screen rect must be clamped to
+    // (host_width - padding-fold), not span 400 px.
     let cascade = h.ui().cascade();
     let host_ep = cascade.endpoint(host_id).expect("host node recorded");
     let host_rect = cascade.entry(host_ep).rect;
     let tree = h.ui().tree(Layer::Main);
     let shape_span = tree.records.shape_span()[host_ep.node.idx()];
     assert_eq!(shape_span.len, 1, "the fixture adds one shape to the host");
-    // The host paints chrome (the BLUE fill), so row 0 is the chrome `Paint`,
-    // whose screen is always the 80x40 arranged rect and would pass even with the
-    // clip regressed. The shape under test is row 1.
+    // Row 0 is the host's chrome `Paint` (the BLUE fill), whose screen is always the 80x40
+    // arranged rect and would pass even with the clip regressed. The shape under test is row 1.
     let paint_arena = &cascade.planes[Plane::MAIN].paint_arena;
     let node_span = paint_arena.node_spans[host_ep.node.idx()];
     assert_eq!(node_span.len, 2, "chrome row + shape row");
@@ -257,10 +255,9 @@ fn direct_shape_on_clipped_node_clips_to_own_mask() {
     );
 }
 
-/// A transparent container with a rounded clip keeps a chrome row only so the
-/// mask can read its corners. The row paints nothing, so adding the container
-/// damages only its child: a 100x100 container holding a 20x20 child at its
-/// top-left, added in one frame, damages exactly 20x20.
+/// A transparent container with a rounded clip keeps a chrome row only so the mask can read its
+/// corners. The row paints nothing, so adding a 100x100 container holding a 20x20 child at its
+/// top-left damages exactly 20x20.
 #[test]
 fn a_transparent_rounded_clip_damages_nothing_of_its_own() {
     use crate::primitives::geometry::corners::Corners;
