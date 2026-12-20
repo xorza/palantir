@@ -162,7 +162,7 @@ tinyvec = { version = "1.13", default-features = false, features = ["serde"] }
 tracy-client = { version = "0.19", default-features = false, features = ["enable"] }
 unicode-linebreak = { version = "0.1", default-features = false }
 unicode-segmentation = { version = "1.14", default-features = false }
-zbus = { version = "6.7", default-features = false, features = ["default-rt", "proxy"] }
+zbus = { version = "6.8", default-features = false, features = ["default-rt", "proxy"] }
 
 [workspace.dependencies.arboard]
 default-features = false
