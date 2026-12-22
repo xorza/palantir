@@ -51,23 +51,15 @@ fn the_builder_seeds_the_system_preferences() {
     let mut seeded = Harness::builder(SURFACE)
         .mono()
         .system_color_scheme(ColorScheme::Light)
-        .system_motion_reduced(true)
-        .system_transparency_reduced(true)
-        .system_power_reduced(true)
+        .system_reductions(Reductions::ALL)
         .build();
     assert_eq!(seeded.ui().system_color_scheme(), Some(ColorScheme::Light));
-    assert!(seeded.ui().system_reductions().motion.is_reduced());
-    assert!(seeded.ui().system_reductions().transparency.is_reduced());
-    assert!(seeded.ui().system_reductions().power.is_reduced());
+    assert_eq!(seeded.ui().system_reductions(), Reductions::ALL);
     seeded.frame(|_| {});
-    assert!(seeded.ui().reductions().motion.is_reduced());
-    assert!(seeded.ui().reductions().transparency.is_reduced());
-    assert!(seeded.ui().reductions().power.is_reduced());
+    assert_eq!(seeded.ui().reductions(), Reductions::ALL);
     let plain = Harness::builder(SURFACE).mono().build();
     assert_eq!(plain.ui().system_color_scheme(), None);
-    assert!(!plain.ui().system_reductions().motion.is_reduced());
-    assert!(!plain.ui().system_reductions().transparency.is_reduced());
-    assert!(!plain.ui().system_reductions().power.is_reduced());
+    assert_eq!(plain.ui().system_reductions(), Reductions::NONE);
 }
 
 #[test]

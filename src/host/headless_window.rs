@@ -12,6 +12,7 @@ use crate::host::host_device::HostDevice;
 use crate::host::host_options::HostOptions;
 use crate::host::system_preferences::SystemPreferences;
 use crate::host::wake_signal::WakeSignal;
+use crate::primitives::reduction::Reductions;
 use crate::renderer::row_table::RowTable;
 use crate::text::font_scope::FontScope;
 use crate::theme::color_scheme::ColorScheme;
@@ -190,18 +191,8 @@ impl HeadlessWindow {
         self.apply_preferences();
     }
 
-    pub(super) fn set_system_motion_reduced(&mut self, reduced: bool) {
-        self.preferences.set_motion_reduced(reduced);
-        self.apply_preferences();
-    }
-
-    pub(super) fn set_system_transparency_reduced(&mut self, reduced: bool) {
-        self.preferences.set_transparency_reduced(reduced);
-        self.apply_preferences();
-    }
-
-    pub(super) fn set_system_power_reduced(&mut self, reduced: bool) {
-        self.preferences.set_power_reduced(reduced);
+    pub(super) fn set_system_reductions(&mut self, reductions: Reductions) {
+        self.preferences.reductions = reductions;
         self.apply_preferences();
     }
 

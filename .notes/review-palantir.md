@@ -336,22 +336,7 @@ to `packed`, to `color` and to `geometry`. For `widgets`, the one edge that clos
 
 # Plan
 
-Each batch leaves the build and the tests green. Batches 1 to 4 are done; the rest stand alone.
-Batch 5 changes the public API, as approved.
-
-## 5. Reductions in one form (public API)
-
-Files: `src/host/{headless_window,system_preferences}.rs`, `src/host/harness/`,
-`src/host/offscreen/`, 36 test call sites, `.notes/API_SURFACE.md`.
-
-- [ ] `HarnessBuilder`, `OffscreenHostBuilder`: `system_reductions` in place of the three
-  `system_*_reduced` setters.
-- [ ] `Harness`, `OffscreenHost`: `set_system_reductions` in place of the three
-  `set_system_*_reduced` setters.
-- [ ] `HeadlessWindow`, `SystemPreferences`: one setter, and a plain field write.
-- [ ] Tests: each call site names its reduction over `..Reductions::NONE`; one that sets two in turn
-  on one host states both in the second call, as a write replaces all three.
-- [ ] `.notes/API_SURFACE.md`: regenerate it with `cargo drive surface`.
+Each batch leaves the build and the tests green. Batches 1 to 5 are done; the rest stand alone.
 
 ## 6. One type a file
 

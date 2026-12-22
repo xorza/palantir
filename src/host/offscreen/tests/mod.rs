@@ -448,9 +448,7 @@ fn the_system_facts_seed_at_build_and_change_by_setter() {
         .system_scale(SystemScale::new(2.0).unwrap())
         .refresh_millihertz(NonZeroU32::new(60_000).unwrap())
         .system_color_scheme(ColorScheme::Light)
-        .system_motion_reduced(true)
-        .system_transparency_reduced(true)
-        .system_power_reduced(true)
+        .system_reductions(Reductions::ALL)
         .build();
     let texture = gpu.target("palantir.offscreen.facts", UVec2::new(8, 8));
     let mut app = |_: &mut Ui| {};
@@ -461,16 +459,13 @@ fn the_system_facts_seed_at_build_and_change_by_setter() {
         (SystemScale::new(2.0).unwrap(), NonZeroU32::new(60_000))
     );
     assert_eq!(host.ui().system_color_scheme(), Some(ColorScheme::Light));
-    assert!(host.ui().reductions().motion.is_reduced());
-    assert!(host.ui().system_reductions().transparency.is_reduced());
-    assert!(host.ui().reductions().power.is_reduced());
+    assert_eq!(host.ui().system_reductions(), Reductions::ALL);
+    assert_eq!(host.ui().reductions(), Reductions::ALL);
 
     host.set_system_scale(SystemScale::new(1.5).unwrap())
         .set_refresh_millihertz(None)
         .set_system_color_scheme(None)
-        .set_system_motion_reduced(false)
-        .set_system_transparency_reduced(false)
-        .set_system_power_reduced(false);
+        .set_system_reductions(Reductions::NONE);
     host.frame(texture.as_target(), &mut app);
     let display = host.ui().display();
     assert_eq!(
@@ -478,9 +473,8 @@ fn the_system_facts_seed_at_build_and_change_by_setter() {
         (SystemScale::new(1.5).unwrap(), None)
     );
     assert_eq!(host.ui().system_color_scheme(), None);
-    assert!(!host.ui().reductions().motion.is_reduced());
-    assert!(!host.ui().system_reductions().transparency.is_reduced());
-    assert!(!host.ui().reductions().power.is_reduced());
+    assert_eq!(host.ui().system_reductions(), Reductions::NONE);
+    assert_eq!(host.ui().reductions(), Reductions::NONE);
 }
 
 /// A [`Waker`](crate::Waker) wake shows on the offscreen host as on a harness: pending until a

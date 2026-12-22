@@ -1156,9 +1156,7 @@ Harness
         pub fn set_system_scale(&mut self, scale: SystemScale) -> &mut Self
         pub fn set_refresh_millihertz(&mut self, millihertz: Option<NonZeroU32>) -> &mut Self
         pub fn set_system_color_scheme(&mut self, scheme: Option<ColorScheme>) -> &mut Self
-        pub fn set_system_motion_reduced(&mut self, reduced: bool) -> &mut Self
-        pub fn set_system_transparency_reduced(&mut self, reduced: bool) -> &mut Self
-        pub fn set_system_power_reduced(&mut self, reduced: bool) -> &mut Self
+        pub fn set_system_reductions(&mut self, reductions: Reductions) -> &mut Self
         pub fn on_input(&mut self, event: InputEvent<'_>) -> InputDelta
         pub fn hover(&mut self, at: impl Into<Locator>) -> InputDelta
         pub fn press(&mut self, at: impl Into<Locator>, button: PointerButton) -> InputDelta
@@ -1200,9 +1198,7 @@ HarnessBuilder
         pub const fn system_scale(self, scale: SystemScale) -> Self
         pub const fn refresh_millihertz(self, millihertz: NonZeroU32) -> Self
         pub const fn system_color_scheme(self, scheme: ColorScheme) -> Self
-        pub const fn system_motion_reduced(self, reduced: bool) -> Self
-        pub const fn system_transparency_reduced(self, reduced: bool) -> Self
-        pub const fn system_power_reduced(self, reduced: bool) -> Self
+        pub const fn system_reductions(self, reductions: Reductions) -> Self
         pub const fn collect_gpu_stats(self, collect_gpu_stats: bool) -> Self
         pub const fn pixel_snap(self, pixel_snap: bool) -> Self
         pub const fn fonts(self, scope: FontScope) -> Self
@@ -1789,9 +1785,7 @@ OffscreenHost
         pub fn advance(&mut self, dt: Duration) -> &mut Self
         pub fn at(&mut self, time: Duration) -> &mut Self
         pub fn set_system_color_scheme(&mut self, scheme: Option<ColorScheme>) -> &mut Self
-        pub fn set_system_motion_reduced(&mut self, reduced: bool) -> &mut Self
-        pub fn set_system_transparency_reduced(&mut self, reduced: bool) -> &mut Self
-        pub fn set_system_power_reduced(&mut self, reduced: bool) -> &mut Self
+        pub fn set_system_reductions(&mut self, reductions: Reductions) -> &mut Self
         pub fn wait_for_gpu(&self) -> GpuWait
         pub fn wait_for_wake(&self, timeout: Duration) -> bool
         pub fn has_pending_wake(&self) -> bool
@@ -1812,9 +1806,7 @@ OffscreenHostBuilder
         pub const fn system_scale(self, scale: SystemScale) -> Self
         pub const fn refresh_millihertz(self, millihertz: NonZeroU32) -> Self
         pub const fn system_color_scheme(self, scheme: ColorScheme) -> Self
-        pub const fn system_motion_reduced(self, reduced: bool) -> Self
-        pub const fn system_transparency_reduced(self, reduced: bool) -> Self
-        pub const fn system_power_reduced(self, reduced: bool) -> Self
+        pub const fn system_reductions(self, reductions: Reductions) -> Self
         pub const fn pixel_snap(self, pixel_snap: bool) -> Self
         pub const fn system_clipboard(self, system_clipboard: bool) -> Self  [features: system-clipboard or winit]
         pub fn build(self) -> OffscreenHost

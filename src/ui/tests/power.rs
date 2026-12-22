@@ -5,7 +5,7 @@ use std::time::Duration;
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::preference::Preference;
-use crate::primitives::reduction::Reduction;
+use crate::primitives::reduction::{Reduction, Reductions};
 use crate::ui::Ui;
 use crate::ui::frame_report::FrameProcessing;
 use crate::ui::tests::support::SURFACE;
@@ -50,7 +50,10 @@ fn power_moves_only_between_frames_and_follows_the_system_through_system() {
     assert_ne!(report.processing, FrameProcessing::PaintOnly);
 
     h.frame(|ui| pick(ui, Preference::Fixed(Reduction::Unreduced)));
-    h.set_system_power_reduced(true);
+    h.set_system_reductions(Reductions {
+        power: Reduction::Reduced,
+        ..Reductions::NONE
+    });
     h.frame(|_| {});
     assert!(h.ui().system_reductions().power.is_reduced());
     assert!(
@@ -70,7 +73,10 @@ fn reduced_at(millihertz: u32) -> Harness {
     Harness::builder(SURFACE)
         .mono()
         .refresh_millihertz(NonZeroU32::new(millihertz).unwrap())
-        .system_power_reduced(true)
+        .system_reductions(Reductions {
+            power: Reduction::Reduced,
+            ..Reductions::NONE
+        })
         .build()
 }
 

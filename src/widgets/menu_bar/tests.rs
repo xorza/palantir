@@ -4,6 +4,7 @@ use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
 use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
 use crate::primitives::input::interaction::response::Response;
+use crate::primitives::reduction::{Reduction, Reductions};
 use crate::scene::layer::Layer;
 use crate::shape::paint::lowered_brush::LoweredBrush;
 use crate::theme::color_scheme::ColorScheme;
@@ -512,7 +513,10 @@ fn an_opening_modal_closes_the_menu_and_its_open_look_in_its_frame() {
     for (modal_first, want_passes) in [(false, 2), (true, 1)] {
         // Reduced motion snaps the title's look, so each frame paints the look its state picks.
         let mut h = Harness::mono(SURFACE);
-        h.set_system_motion_reduced(true);
+        h.set_system_reductions(Reductions {
+            motion: Reduction::Reduced,
+            ..Reductions::NONE
+        });
         h.prime(2, |ui| {
             build(ui);
         });

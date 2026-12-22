@@ -83,6 +83,7 @@ use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::primitives::input::zoom_factor::ZoomFactor;
+use crate::primitives::reduction::Reductions;
 use crate::renderer::row_table::RowTable;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
@@ -390,22 +391,10 @@ impl Harness {
         self
     }
 
-    /// Report the system as asking for less motion; `false` at the start. See [`Ui::reductions`].
-    pub fn set_system_motion_reduced(&mut self, reduced: bool) -> &mut Self {
-        self.window.set_system_motion_reduced(reduced);
-        self
-    }
-
-    /// Report the system as asking for less transparency; `false` at the start. See
-    /// [`Ui::reductions`].
-    pub fn set_system_transparency_reduced(&mut self, reduced: bool) -> &mut Self {
-        self.window.set_system_transparency_reduced(reduced);
-        self
-    }
-
-    /// Report the system's power-saver mode as on; `false` at the start. See [`Ui::reductions`].
-    pub fn set_system_power_reduced(&mut self, reduced: bool) -> &mut Self {
-        self.window.set_system_power_reduced(reduced);
+    /// Report `reductions` as what the system asks to reduce, all three at once;
+    /// [`Reductions::NONE`] at the start. See [`Ui::reductions`].
+    pub fn set_system_reductions(&mut self, reductions: Reductions) -> &mut Self {
+        self.window.set_system_reductions(reductions);
         self
     }
 

@@ -9,6 +9,7 @@ use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::easing::Easing;
 use crate::host::harness::Harness;
 use crate::primitives::math::lerp::Lerp;
+use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme::{self, Dark, Light};
 use crate::ui::Ui;
@@ -329,7 +330,10 @@ fn a_scheme_change_blends_from_the_next_frame() {
     // epoch stays, so nothing records again, whether the change would run or snap.
     for reduced in [false, true] {
         let (mut h, dark) = running();
-        h.set_system_motion_reduced(reduced);
+        h.set_system_reductions(Reductions {
+            motion: Reduction::of(reduced),
+            ..Reductions::NONE
+        });
         h.ui_mut()
             .set_scheme_theme(Light, Rc::clone(&dark))
             .unwrap();
@@ -366,7 +370,10 @@ fn a_change_snaps_where_nothing_should_move() {
     assert!(shows(&h, &still), "no transition");
 
     let (mut h, _) = running();
-    h.set_system_motion_reduced(true);
+    h.set_system_reductions(Reductions {
+        motion: Reduction::Reduced,
+        ..Reductions::NONE
+    });
     h.frame(record);
     h.ui_mut()
         .set_scheme_theme(Dark, Rc::clone(&light))
@@ -388,7 +395,10 @@ fn a_change_snaps_where_nothing_should_move() {
         .set_scheme_theme(Dark, Rc::clone(&light))
         .unwrap();
     h.advance(QUARTER).frame(record);
-    h.set_system_motion_reduced(true);
+    h.set_system_reductions(Reductions {
+        motion: Reduction::Reduced,
+        ..Reductions::NONE
+    });
     h.advance(QUARTER).frame(record);
     assert!(shows(&h, &light), "reduced mid-way");
 

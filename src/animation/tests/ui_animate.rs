@@ -12,7 +12,7 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::paint::Paint;
 use crate::primitives::preference::Preference;
-use crate::primitives::reduction::Reduction;
+use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::look::animated_look::AnimatedLook;
@@ -314,8 +314,11 @@ fn reduced_motion_and_a_hidden_span_snap_every_transition() {
     let retarget =
         |system_reduced: bool, power: bool, preference: Preference<Reduction>, role: MotionRole| {
             let AnimationUi { mut h, id } = support::setup_animation_ui("reduced");
-            h.set_system_motion_reduced(system_reduced);
-            h.set_system_power_reduced(power);
+            h.set_system_reductions(Reductions {
+                motion: Reduction::of(system_reduced),
+                power: Reduction::of(power),
+                ..Reductions::NONE
+            });
             h.ui_mut().set_preferences(UiPreferences {
                 motion: preference,
                 ..UiPreferences::default()

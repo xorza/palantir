@@ -324,6 +324,7 @@ mod press {
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::pointer::PointerButton;
+    use crate::primitives::reduction::{Reduction, Reductions};
     use crate::shape::geometry::box_geometry::PlacedBox;
     use crate::shape::geometry::closed_geometry::PlacedClosed;
     use crate::theme::Theme;
@@ -502,7 +503,10 @@ mod press {
     #[test]
     fn reduced_motion_shows_a_press_at_its_end() {
         let (mut h, mut record) = pressing(EffectName::RIPPLE);
-        h.set_system_motion_reduced(true);
+        h.set_system_reductions(Reductions {
+            motion: Reduction::Reduced,
+            ..Reductions::NONE
+        });
         h.at(ms(1000));
         h.press(Vec2::new(30.0, 10.0), PointerButton::Left);
         h.frame(&mut record);
@@ -530,7 +534,10 @@ mod press {
             press_draws(h).iter().map(|draw| draw.effect).collect()
         };
         assert_eq!(effects(&h), [SPARKLE_ID]);
-        h.set_system_power_reduced(true);
+        h.set_system_reductions(Reductions {
+            power: Reduction::Reduced,
+            ..Reductions::NONE
+        });
         h.at(ms(1050)).frame(&mut record);
         assert_eq!(effects(&h), [RIPPLE_ID]);
     }

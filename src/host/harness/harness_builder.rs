@@ -10,6 +10,7 @@ use crate::host::harness::{Harness, HarnessPaint};
 use crate::host::headless_window::{HeadlessSettings, HeadlessWindow};
 use crate::host::host_core::HostCore;
 use crate::host::host_cpu::HostCpu;
+use crate::primitives::reduction::Reductions;
 use crate::renderer::row_table::RowTable;
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
@@ -121,24 +122,10 @@ impl HarnessBuilder {
         self
     }
 
-    /// Whether the system asks for less motion, as the winit host reports the desktop's; `false`
-    /// by default.
-    pub const fn system_motion_reduced(mut self, reduced: bool) -> Self {
-        self.settings.preferences.set_motion_reduced(reduced);
-        self
-    }
-
-    /// Whether the system asks for less transparency, as the winit host reports the desktop's;
-    /// `false` by default.
-    pub const fn system_transparency_reduced(mut self, reduced: bool) -> Self {
-        self.settings.preferences.set_transparency_reduced(reduced);
-        self
-    }
-
-    /// Whether the system's power-saver mode is on, as the winit host reports the desktop's;
-    /// `false` by default.
-    pub const fn system_power_reduced(mut self, reduced: bool) -> Self {
-        self.settings.preferences.set_power_reduced(reduced);
+    /// The motion, transparency and power the system asks to reduce, as the winit host reports the
+    /// desktop's; [`Reductions::NONE`] by default.
+    pub const fn system_reductions(mut self, reductions: Reductions) -> Self {
+        self.settings.preferences.reductions = reductions;
         self
     }
 

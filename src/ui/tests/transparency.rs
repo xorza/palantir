@@ -15,7 +15,7 @@ use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
 use crate::primitives::preference::Preference;
-use crate::primitives::reduction::Reduction;
+use crate::primitives::reduction::{Reduction, Reductions};
 use crate::scene::layer::Layer;
 use crate::shape::Shape;
 use crate::ui::Ui;
@@ -56,7 +56,10 @@ fn reduced_transparency_records_every_material_by_its_fallback() {
     assert!(filtered(&h), "full transparency");
     assert!(!h.ui().reductions().transparency.is_reduced());
 
-    h.set_system_transparency_reduced(true);
+    h.set_system_reductions(Reductions {
+        transparency: Reduction::Reduced,
+        ..Reductions::NONE
+    });
     h.frame(record);
     assert!(h.ui().reductions().transparency.is_reduced());
     assert!(h.ui().system_reductions().transparency.is_reduced());
@@ -70,7 +73,7 @@ fn reduced_transparency_records_every_material_by_its_fallback() {
     assert!(!h.ui().reductions().transparency.is_reduced());
     assert!(filtered(&h), "a pick of full over the system's ask");
 
-    h.set_system_transparency_reduced(false);
+    h.set_system_reductions(Reductions::NONE);
     h.ui_mut().set_preferences(UiPreferences {
         transparency: Preference::Fixed(Reduction::Reduced),
         ..UiPreferences::default()
@@ -98,7 +101,10 @@ fn a_material_draws_as_a_plain_box_of_its_fallback_while_transparency_is_reduced
             .mono()
             .depth(HarnessDepth::gpu(gpu.handles()))
             .build();
-        h.set_system_transparency_reduced(reduced);
+        h.set_system_reductions(Reductions {
+            transparency: Reduction::of(reduced),
+            ..Reductions::NONE
+        });
         h.prime(2, |ui| {
             if under {
                 ui.add_shape(

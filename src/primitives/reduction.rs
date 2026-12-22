@@ -76,6 +76,20 @@ impl Reductions {
 }
 
 #[cfg(test)]
+pub(crate) mod internals {
+    use crate::primitives::reduction::{Reduction, Reductions};
+
+    impl Reductions {
+        /// All three reduced.
+        pub(crate) const ALL: Self = Self {
+            transparency: Reduction::Reduced,
+            motion: Reduction::Reduced,
+            power: Reduction::Reduced,
+        };
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use crate::primitives::reduction::Reduction;
 

@@ -12,6 +12,7 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::sizing::Sizing;
+use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::segmented::SegmentedTheme;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
@@ -502,7 +503,10 @@ fn a_label_lights_by_the_share_the_pill_covers() {
 fn reduced_motion_fades_the_pill_in_at_the_new_segment() {
     for reduced in [true, false] {
         let mut h = Harness::mono(UVec2::new(600, 200));
-        h.set_system_motion_reduced(reduced);
+        h.set_system_reductions(Reductions {
+            motion: Reduction::of(reduced),
+            ..Reductions::NONE
+        });
         let mut slot = h.ui().theme().segmented.clone();
         slot.slide = AnimationSpec::duration(Duration::from_millis(100), Easing::Linear);
         let mut memory = PillMemory::default();

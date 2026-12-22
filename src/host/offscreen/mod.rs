@@ -19,6 +19,7 @@ use crate::host::host_core::HostCore;
 use crate::host::host_device::HostDevice;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::input_delta::InputDelta;
+use crate::primitives::reduction::Reductions;
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::theme::color_scheme::ColorScheme;
@@ -155,21 +156,10 @@ impl OffscreenHostBuilder {
         self
     }
 
-    /// Whether the system asks for less motion; `false` by default.
-    pub const fn system_motion_reduced(mut self, reduced: bool) -> Self {
-        self.settings.preferences.set_motion_reduced(reduced);
-        self
-    }
-
-    /// Whether the system asks for less transparency; `false` by default.
-    pub const fn system_transparency_reduced(mut self, reduced: bool) -> Self {
-        self.settings.preferences.set_transparency_reduced(reduced);
-        self
-    }
-
-    /// Whether the system's power-saver mode is on; `false` by default.
-    pub const fn system_power_reduced(mut self, reduced: bool) -> Self {
-        self.settings.preferences.set_power_reduced(reduced);
+    /// The motion, transparency and power the system asks to reduce; [`Reductions::NONE`] by
+    /// default.
+    pub const fn system_reductions(mut self, reductions: Reductions) -> Self {
+        self.settings.preferences.reductions = reductions;
         self
     }
 
@@ -275,21 +265,10 @@ impl OffscreenHost {
         self
     }
 
-    /// Report the system as asking for less motion, or not. See [`Ui::reductions`].
-    pub fn set_system_motion_reduced(&mut self, reduced: bool) -> &mut Self {
-        self.window.set_system_motion_reduced(reduced);
-        self
-    }
-
-    /// Report the system as asking for less transparency, or not. See [`Ui::reductions`].
-    pub fn set_system_transparency_reduced(&mut self, reduced: bool) -> &mut Self {
-        self.window.set_system_transparency_reduced(reduced);
-        self
-    }
-
-    /// Report the system's power-saver mode as on, or not. See [`Ui::reductions`].
-    pub fn set_system_power_reduced(&mut self, reduced: bool) -> &mut Self {
-        self.window.set_system_power_reduced(reduced);
+    /// Report `reductions` as what the system asks to reduce, all three at once;
+    /// [`Reductions::NONE`] at the start. See [`Ui::reductions`].
+    pub fn set_system_reductions(&mut self, reductions: Reductions) -> &mut Self {
+        self.window.set_system_reductions(reductions);
         self
     }
 

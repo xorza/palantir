@@ -1,6 +1,7 @@
 use crate::host::harness::Harness;
 use crate::internals::size_trio::SizeTrio;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use std::f32::consts::TAU;
@@ -421,7 +422,10 @@ fn a_spinner_out_of_view_schedules_no_frame() {
 #[test]
 fn a_spinner_turns_under_reduced_motion_and_decoration_does_not() {
     let mut h = Harness::mono(UVec2::new(200, 200));
-    h.set_system_motion_reduced(true);
+    h.set_system_reductions(Reductions {
+        motion: Reduction::Reduced,
+        ..Reductions::NONE
+    });
     h.frame(|ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
             Spinner::new().id(WidgetId::from_hash("spin")).show(ui);

@@ -9,6 +9,7 @@ use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
+use crate::primitives::reduction::{Reduction, Reductions};
 use crate::scene::layer::Layer;
 use crate::shape::paint::closed_paint::ClosedPaint;
 use crate::shape::paint::lowered_brush::LoweredBrush;
@@ -109,7 +110,10 @@ fn the_barrier_root_covers_the_whole_surface_in_the_scrim() {
         ),
     ] {
         let mut h = Harness::mono(SURFACE);
-        h.set_system_transparency_reduced(reduced);
+        h.set_system_reductions(Reductions {
+            transparency: Reduction::of(reduced),
+            ..Reductions::NONE
+        });
         assert_eq!(h.ui().theme().modal.scrim, themed, "{label}");
         assert_eq!(h.ui().theme().modal.scrim_material, None, "{label}");
         h.frame(|ui| {

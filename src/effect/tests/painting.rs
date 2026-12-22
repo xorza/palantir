@@ -703,7 +703,10 @@ fn reduced_motion_holds_a_decorative_effect() {
     let once = PaintAnimation::clock().with_period(ms(2000));
     let progress = looping.with_motion(MotionRole::Essential);
     let mut h = blend_window();
-    h.set_system_motion_reduced(true);
+    h.set_system_reductions(Reductions {
+        motion: Reduction::Reduced,
+        ..Reductions::NONE
+    });
     let record = |ui: &mut Ui| {
         if let Some(shape) = ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE)) {
             shape.animate(looping);
@@ -726,7 +729,10 @@ fn reduced_motion_holds_a_decorative_effect() {
     assert_eq!(effect_draws(&h), [(app(0), 0.5)]);
 
     let mut saver = blend_window();
-    saver.set_system_power_reduced(true);
+    saver.set_system_reductions(Reductions {
+        power: Reduction::Reduced,
+        ..Reductions::NONE
+    });
     let report = saver.at(ms(500)).frame(record);
     assert_eq!(report.repaint_at, Some(ms(500)), "the loop runs on");
     let times: Vec<f32> = effect_draws(&saver).iter().map(|&(_, time)| time).collect();
@@ -765,10 +771,13 @@ fn reduced_power_paints_each_alternative() {
     let ids =
         |h: &Harness| -> Vec<EffectId> { effect_draws(h).iter().map(|&(id, _)| id).collect() };
     assert_eq!(ids(&h), [app(1), app(2), app(0)]);
-    h.set_system_power_reduced(true);
+    h.set_system_reductions(Reductions {
+        power: Reduction::Reduced,
+        ..Reductions::NONE
+    });
     h.frame(record);
     assert_eq!(ids(&h), [app(0), app(0)]);
-    h.set_system_power_reduced(false);
+    h.set_system_reductions(Reductions::NONE);
     h.frame(record);
     assert_eq!(ids(&h), [app(1), app(2), app(0)], "back at full power");
 }
@@ -1250,7 +1259,10 @@ fn a_backdrop_effect_paints_its_fallback_while_transparency_is_reduced() {
             ..
         })]
     ));
-    h.set_system_transparency_reduced(true);
+    h.set_system_reductions(Reductions {
+        transparency: Reduction::Reduced,
+        ..Reductions::NONE
+    });
     h.frame(|ui| {
         ui.add_shape(Shape::rect(), paint(red));
     });
@@ -1409,9 +1421,16 @@ fn each_reduction_paints_its_alternative_in_order() {
     });
     assert_eq!(painted(&mut h), app(2), "transparency names none");
     h.ui_mut().set_preferences(UiPreferences::default());
-    h.set_system_power_reduced(true);
+    h.set_system_reductions(Reductions {
+        power: Reduction::Reduced,
+        ..Reductions::NONE
+    });
     assert_eq!(painted(&mut h), app(1), "power");
-    h.set_system_motion_reduced(true);
+    h.set_system_reductions(Reductions {
+        motion: Reduction::Reduced,
+        power: Reduction::Reduced,
+        ..Reductions::NONE
+    });
     assert_eq!(painted(&mut h), app(0), "motion over power");
 
     let gone: EffectName<Blend> = EffectName::named("gone").unwrap();
@@ -1438,8 +1457,11 @@ fn an_effect_that_names_itself_paints_itself() {
             .power_saver(ReducedEffect::Nothing)
     };
     h.ui().load_effect(base, source()).unwrap();
-    h.set_system_power_reduced(true);
-    h.set_system_motion_reduced(true);
+    h.set_system_reductions(Reductions {
+        motion: Reduction::Reduced,
+        power: Reduction::Reduced,
+        ..Reductions::NONE
+    });
     let painted = |h: &mut Harness| {
         h.frame(|ui| {
             ui.add_shape(Shape::rect(), EffectPaint::new(base, BLUE));

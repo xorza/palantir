@@ -46,7 +46,7 @@ use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::backdrop_reach::BackdropReach;
 use crate::primitives::paint::material::material_effect::MaterialEffect;
 use crate::primitives::preference::Preference;
-use crate::primitives::reduction::Reduction;
+use crate::primitives::reduction::{Reduction, Reductions};
 use crate::renderer::frontend::payload::draw_closed_payload::closed_effect::{
     EffectCaptureDraw, EffectRead,
 };

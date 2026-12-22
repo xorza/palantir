@@ -1,3 +1,4 @@
+use crate::primitives::reduction::{Reduction, Reductions};
 use crate::ui::frame_report::FramePaint;
 use crate::widgets::text_edit::tests::*;
 
@@ -138,8 +139,11 @@ fn caret_blinks_on_and_off_while_focused() {
 fn caret_blinks_under_reduced_motion_and_power() {
     for (motion, power) in [(true, false), (false, true)] {
         let mut h = Harness::mono(NARROW);
-        h.set_system_motion_reduced(motion);
-        h.set_system_power_reduced(power);
+        h.set_system_reductions(Reductions {
+            motion: Reduction::of(motion),
+            power: Reduction::of(power),
+            ..Reductions::NONE
+        });
         let mut buf = String::new();
         let mut body = |ui: &mut Ui| {
             TextEdit::new(&mut buf)
