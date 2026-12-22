@@ -9,8 +9,8 @@
 //! # Decisions
 //!
 //! - **A lane holds ±65504, and nothing packs past it.** A value someone authors is refused where
-//!   it enters unless it rounds to a finite f16 ([`F16x4::fits_lane`]): [`domain::lane`] on top
-//!   of its own kind, [`domain::length_lane`], [`domain::color`], `Spacing`'s constructors and
+//!   it enters unless it rounds to a finite f16 ([`domain::is_lane`]): [`domain::lane`] on top
+//!   of its own kind, [`domain::length_lane`], `RgbaF32::validate`, `Spacing`'s constructors and
 //!   `Corners::validate`. The rule is the rounding, not `<= 65504`, so a check of a packed lane
 //!   agrees with one of the f32 before it. A value the crate derives from valid ones (a tween's
 //!   overshoot, a sum, a scale to physical px) saturates where it packs
@@ -20,9 +20,9 @@
 //!   becomes a NaN rect or a dropped draw. Refused: one rule for both, which would either panic
 //!   on a tween or quietly clamp what a caller typed.
 //!
+//! [`domain::is_lane`]: crate::primitives::math::domain::is_lane
 //! [`domain::lane`]: crate::primitives::math::domain::lane
 //! [`domain::length_lane`]: crate::primitives::math::domain::length_lane
-//! [`domain::color`]: crate::primitives::math::domain::color
 
 #[cfg(target_arch = "aarch64")]
 mod aarch64;
@@ -38,7 +38,7 @@ use crate::primitives::packed::half_simd::portable as arch;
 #[cfg(target_arch = "x86_64")]
 use crate::primitives::packed::half_simd::x86_64 as arch;
 
-use crate::primitives::math::domain::EPS;
+use crate::primitives::math::domain::{EPS, MAX_LANE};
 use std::hash;
 
 /// Four f16 lanes packed in 8 B (`[u16; 4]`, align 2): the shared storage core behind `Corners`,
@@ -65,25 +65,10 @@ impl F16x4 {
 
     pub(crate) const ONE: Self = Self([half::f16::ONE.to_bits(); 4]);
 
-    pub(crate) const MAX_LANE: f32 = half::f16::MAX.to_f32_const();
-
-    /// The least magnitude that packs to infinity: half the f16 step at [`Self::MAX_LANE`] past
-    /// it, where round-to-nearest-even leaves the largest finite f16.
-    const LANE_LIMIT: f32 = Self::MAX_LANE
-        + (Self::MAX_LANE - half::f16::from_bits(half::f16::MAX.to_bits() - 1).to_f32_const())
-            / 2.0;
-
-    /// True if `v` fits one lane: it rounds to a finite f16, within ±[`Self::MAX_LANE`], so a
-    /// check before the pack and one of the packed lane agree. NaN does not fit.
-    #[inline]
-    pub(crate) const fn fits_lane(v: f32) -> bool {
-        v.abs() < Self::LANE_LIMIT
-    }
-
-    /// `v` saturated at ±[`Self::MAX_LANE`]; a NaN stays NaN.
+    /// `v` saturated at ±[`MAX_LANE`]; a NaN stays NaN.
     #[inline]
     pub(crate) const fn saturate_lane(v: f32) -> f32 {
-        v.clamp(-Self::MAX_LANE, Self::MAX_LANE)
+        v.clamp(-MAX_LANE, MAX_LANE)
     }
 
     #[inline(always)]
@@ -91,8 +76,9 @@ impl F16x4 {
         self.0[lane]
     }
 
-    /// `lanes` packed as they are: a lane that does not [fit](Self::fits_lane) packs to
-    /// infinity, for a check of the packed lanes to refuse.
+    /// `lanes` packed as they are: one that is no
+    /// [lane](crate::primitives::math::domain::is_lane) packs to infinity, for a check of the
+    /// packed lanes to refuse.
     #[inline]
     pub(crate) fn from_lanes(lanes: [f32; 4]) -> Self {
         Self(arch::from_f32x4(lanes))
@@ -178,7 +164,7 @@ impl F16x4 {
     /// arrays that LLVM does not fold back into one register chain.
     #[inline]
     pub(crate) fn scaled_saturating(self, k: f32) -> Self {
-        Self(arch::scaled(self.0, k, Self::MAX_LANE))
+        Self(arch::scaled(self.0, k, MAX_LANE))
     }
 
     /// The 8 storage bytes as one `u64`, in lane order. A cast, not shifts or byte arrays: one

@@ -7,12 +7,11 @@
 pub(crate) mod gradient;
 
 use crate::primitives::math::animatable::Animatable;
-use crate::primitives::math::domain;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::brush::gradient::Gradient;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::color::srgba_u8::SrgbaU8;
+use crate::primitives::paint::color::{self, RgbaF32};
 
 /// Paint source for gradient-capable fills; gradient morphs snap across variants.
 // Not `Copy`: the gradient variants carry inline stops and the recording chain threads a brush
@@ -30,20 +29,18 @@ impl Brush {
     #[inline]
     pub(crate) const fn is_valid(&self) -> bool {
         match self {
-            Self::Solid(c) => domain::is_color(*c),
+            Self::Solid(c) => color::is_color(*c),
             Self::Gradient(g) => g.geometry.is_valid(),
         }
     }
 
-    /// Panics unless the color or gradient geometry holds its kinds ([`domain`]); stops are
-    /// checked when made.
+    /// Panics unless the color or gradient geometry holds its [kinds](crate::widget::domain);
+    /// stops are checked when made.
     #[inline]
     #[track_caller]
     pub(crate) const fn validate(&self) {
         match self {
-            Self::Solid(c) => {
-                let _ = domain::color(*c);
-            }
+            Self::Solid(c) => c.validate(),
             Self::Gradient(g) => g.geometry.validate(),
         }
     }

@@ -60,13 +60,13 @@ impl Shadow {
         domain::are_lanes([r, g, b, a, x, y, self.blur, self.spread]) & domain::is_extent(self.blur)
     }
 
-    /// Panics unless the color is a [color](domain::color), offset and spread are
+    /// Panics unless the color is a [color](crate::widget::domain::is_color), offset and spread are
     /// [offsets](domain::offset), and blur is a [length](domain::length), each a
     /// [lane](domain::lane): the lowered shadow packs all four into f16 lanes.
     #[inline]
     #[track_caller]
     pub(crate) const fn validate(&self) {
-        let _ = domain::color(self.color);
+        self.color.validate();
         vec2::lane(vec2::offset(self.offset));
         domain::lane(domain::length(self.blur));
         domain::lane(domain::offset(self.spread));

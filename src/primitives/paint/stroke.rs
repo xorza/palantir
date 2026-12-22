@@ -87,13 +87,13 @@ impl Stroke {
             }
     }
 
-    /// Panics unless the width is a [length](domain::length), the color a [color](domain::color),
-    /// and a dash's two lengths lengths.
+    /// Panics unless the width is a [length](domain::length), the color a
+    /// [color](crate::widget::domain::is_color), and a dash's two lengths lengths.
     #[inline]
     #[track_caller]
     pub(crate) const fn validate(&self) {
         domain::length(self.width);
-        let _ = domain::color(self.color);
+        self.color.validate();
         if let Some(dash) = self.dash {
             dash.validate();
         }

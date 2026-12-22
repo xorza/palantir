@@ -184,7 +184,26 @@ impl FloatHash for RgbaF32 {
 /// measures it (<https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum>).
 pub(crate) const TEXT_CONTRAST: f32 = 4.5;
 
+pub(crate) const CHANNEL_RULE: &str =
+    "a color must have finite channels that round to within ±65504 in f16";
+
+/// True if every channel of `c` is a [lane](domain::is_lane).
+#[inline]
+pub const fn is_color(c: RgbaF32) -> bool {
+    // `&`, not `&&`: unordered, the four compares are one vector compare.
+    domain::is_lane(c.r) & domain::is_lane(c.g) & domain::is_lane(c.b) & domain::is_lane(c.a)
+}
+
 impl RgbaF32 {
+    /// Panics unless this is a [color](is_color): every channel a [lane](domain::lane), as a color
+    /// lowers to f16 lanes. Above `1` is valid (HDR, tween overshoot), and so is below `0`, which
+    /// the lowering clamps.
+    #[inline]
+    #[track_caller]
+    pub(crate) const fn validate(self) {
+        assert!(is_color(self), "{}", CHANNEL_RULE);
+    }
+
     /// Fully transparent black; [`Self::is_noop`] is `true`.
     pub const TRANSPARENT: Self = Self {
         r: 0.0,
@@ -439,7 +458,7 @@ fn parse_linear(body: &str) -> Result<RgbaF32, ParseColorError> {
         None => [1.0],
     };
     let color = RgbaF32::new(r, g, b, a);
-    if domain::is_color(color) {
+    if is_color(color) {
         Ok(color)
     } else {
         Err(ParseColorError::Channel)

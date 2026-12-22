@@ -3,8 +3,7 @@
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::rect::aabb::Aabb;
-use crate::primitives::math::domain;
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::paint::color::{self, RgbaF32};
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::PaintedBy;
 use crate::shape::draw::Draw;
@@ -112,7 +111,7 @@ pub(crate) const COLOR_PRODUCT_RULE: &str =
 const fn check_colors(colors: &[RgbaF32]) {
     let mut i = 0;
     while i < colors.len() {
-        let _ = domain::color(colors[i]);
+        colors[i].validate();
         i += 1;
     }
 }
@@ -125,7 +124,7 @@ const fn check_color_products(colors: &[RgbaF32], stroke: RgbaF32) {
     let mut i = 0;
     while i < colors.len() {
         assert!(
-            domain::is_color(colors[i].tinted(stroke)),
+            color::is_color(colors[i].tinted(stroke)),
             "{}",
             COLOR_PRODUCT_RULE
         );

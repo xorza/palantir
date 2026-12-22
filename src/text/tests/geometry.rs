@@ -1,5 +1,5 @@
 use super::*;
-use crate::primitives::packed::half_simd::F16x4;
+use crate::primitives::math::domain::MAX_LANE;
 use crate::text::font_scope::internals::INTER;
 use crate::text::font_source::FontSource;
 use crate::text::probe::Caret;
@@ -765,6 +765,6 @@ fn ink_past_an_f16_lane_saturates() {
     let root = m.root(request, WrapFloor::Skip);
     assert_eq!(
         root.extent.ink.to_array(),
-        [F16x4::MAX_LANE, 0.0, F16x4::MAX_LANE, F16x4::MAX_LANE]
+        [MAX_LANE, 0.0, MAX_LANE, MAX_LANE]
     );
 }

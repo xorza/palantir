@@ -233,7 +233,26 @@ fn color_parse_rejects_malformed_input() {
         ParseColorError::LinearForm.to_string(),
         "expected color(srgb-linear r g b) or color(srgb-linear r g b / a)"
     );
-    assert_eq!(ParseColorError::Channel.to_string(), domain::COLOR_RULE);
+    assert_eq!(ParseColorError::Channel.to_string(), CHANNEL_RULE);
+}
+
+/// A color checks every channel and lets HDR through up to 65504, the largest f16, which it packs
+/// to exactly.
+#[test]
+fn a_color_checks_every_channel() {
+    RgbaF32::new(2.0, -1.0, 0.0, 1.0).validate();
+    let brightest = RgbaF32::new(65504.0, 65504.0, 65504.0, 1.0);
+    brightest.validate();
+    assert_eq!(RgbaF32::from(brightest.to_f16()), brightest);
+    for channel in 0..4 {
+        for bad in [f32::NAN, f32::INFINITY, 65520.0, -65520.0] {
+            let mut lanes = [0.5; 4];
+            lanes[channel] = bad;
+            let c = RgbaF32::new(lanes[0], lanes[1], lanes[2], lanes[3]);
+            assert!(!is_color(c), "channel {channel} = {bad}");
+            panic_probe::assert_panics_with(CHANNEL_RULE, || c.validate());
+        }
+    }
 }
 
 /// Each lane of `got` within `tol` of `want`, which comes from a double-precision Oklab

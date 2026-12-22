@@ -987,7 +987,8 @@ impl Ui {
     pub(crate) fn open_node(&mut self, resolved: ResolvedId, node: &Node, chrome: Option<&Chrome>) {
         let ring = if self.input.focus() == Some(resolved.id()) && self.input.focus_visible() {
             let theme = &self.theme().focus_ring;
-            Border::new(domain::color(theme.color), domain::length(theme.width))
+            theme.color.validate();
+            Border::new(theme.color, domain::length(theme.width))
         } else {
             Border::NONE
         };

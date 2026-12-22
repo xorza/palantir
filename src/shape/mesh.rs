@@ -3,7 +3,6 @@
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::mesh::Mesh;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::math::domain;
 use crate::primitives::paint::color::RgbaF32;
 use crate::shape::PaintedBy;
 use crate::shape::draw::Draw;
@@ -62,7 +61,7 @@ impl sealed::DrawWith<RgbaF32> for MeshShape<'_> {
     /// Unless the tint is a [color](crate::widget::domain::is_color).
     #[track_caller]
     fn check(&self, tint: &RgbaF32) {
-        let _ = domain::color(*tint);
+        tint.validate();
     }
 
     fn draw<'a>(&'a self, tint: &'a RgbaF32) -> Draw<'a> {

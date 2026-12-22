@@ -19,7 +19,6 @@
 //! | [`factor`] | finite, `>= 0` | panic |
 //! | [`is_refractive_index`] | finite, `>= 1` | predicate alone; a lens raises it to 1 |
 //! | [`angle`] | finite | panic |
-//! | [`color`] | every channel a [`lane`] | panic |
 //! | [`power_of_two_in`] | a power of two in `1..=max` | panic |
 //! | [`f64::range`] | both ends finite | panic; the order is kept |
 //! | [`f64::bounds`] | neither end NaN, infinity allowed | panic; the ends ordered low to high |
@@ -31,10 +30,8 @@
 //! by [`MAX_FILE_LENGTH`]. A font size and a line height are a crate-private kind of their own,
 //! finite and above [`EPS`], which the shaper and a theme file check alike. [`EPS`] is the one
 //! epsilon for "can the eye resolve this". Everything is `const fn` because the setters that call
-//! it are. [`vec2`] and [`f64`](mod@f64) hold the per-axis and `f64` twins.
-
-use crate::primitives::packed::half_simd::F16x4;
-use crate::primitives::paint::color::RgbaF32;
+//! it are. [`vec2`] and [`f64`](mod@f64) hold the per-axis and `f64` twins. A type above `math`
+//! holds its own check, as a color does.
 
 pub(crate) mod f64;
 pub(crate) mod vec2;
@@ -47,6 +44,14 @@ pub const EPS: f32 = 1.0e-4;
 /// such values sum below the largest [`length_lane`], the largest finite f16, so a sum packed into
 /// an f16 lane stays finite; two lengths at the lane bound would overflow.
 pub(crate) const MAX_FILE_LENGTH: f32 = 8192.0;
+
+/// The largest finite f16, the bound of a [`lane`].
+pub(crate) const MAX_LANE: f32 = half::f16::MAX.to_f32_const();
+
+/// The least magnitude that packs to infinity: half the f16 step at [`MAX_LANE`] past it, where
+/// round-to-nearest-even leaves the largest finite f16.
+const LANE_LIMIT: f32 =
+    MAX_LANE + (MAX_LANE - half::f16::from_bits(half::f16::MAX.to_bits() - 1).to_f32_const()) / 2.0;
 
 pub(crate) const OFFSET_RULE: &str = "an offset must be finite";
 pub(crate) const FILE_LENGTH_RULE: &str =
@@ -63,8 +68,6 @@ pub(crate) const POSITIVE_RULE: &str = "a positive value must be finite and abov
 pub(crate) const FACTOR_RULE: &str = "a factor must be finite and not negative";
 pub(crate) const ANGLE_RULE: &str = "an angle must be finite";
 pub(crate) const FRACTION_RULE: &str = "a fraction must be in 0..=1";
-pub(crate) const COLOR_RULE: &str =
-    "a color must have finite channels that round to within ±65504 in f16";
 pub(crate) const POWER_OF_TWO_RULE: &str =
     "the value must be a power of two no larger than its maximum";
 pub(crate) const RANGE_RULE: &str = "a range must have finite ends";
@@ -173,10 +176,11 @@ pub(crate) const fn length_lane(v: f32) -> f32 {
     v
 }
 
-/// True if `v` is a *lane*: it rounds to a finite f16, within ±65504.
+/// True if `v` is a *lane*: it rounds to a finite f16, within ±65504. The rule is the rounding, so
+/// a check before the pack and one of the packed lane agree. NaN is no lane.
 #[inline]
 pub const fn is_lane(v: f32) -> bool {
-    F16x4::fits_lane(v)
+    v.abs() < LANE_LIMIT
 }
 
 /// True if every value of `vs` is a [`lane`], and so an offset too: the compares run unordered,
@@ -263,23 +267,6 @@ pub const fn is_angle(v: f32) -> bool {
 pub(crate) const fn angle(v: f32) -> f32 {
     assert!(is_angle(v), "{}", ANGLE_RULE);
     v
-}
-
-/// True if every channel of `c` is a [lane](is_lane).
-#[inline]
-pub const fn is_color(c: RgbaF32) -> bool {
-    // `&`, not `&&`: unordered, the four compares are one vector compare.
-    is_lane(c.r) & is_lane(c.g) & is_lane(c.b) & is_lane(c.a)
-}
-
-/// `c`, which must be a *color*: every channel a [lane], as a color lowers to
-/// f16 lanes. Above `1` is valid (HDR, tween overshoot), and so is below `0`, which the lowering
-/// clamps.
-#[inline]
-#[track_caller]
-pub(crate) const fn color(c: RgbaF32) -> RgbaF32 {
-    assert!(is_color(c), "{}", COLOR_RULE);
-    c
 }
 
 #[inline]

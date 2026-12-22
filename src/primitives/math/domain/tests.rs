@@ -1,9 +1,8 @@
 use crate::internals::panic_probe;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::geometry::size::Size;
 use crate::primitives::math::domain::{self, EPS, is_approx_zero, is_invisible, share_of, vec2};
-use crate::primitives::paint::color::RgbaF32;
 use glam::Vec2;
+use half::f16;
 
 /// **The NaN audit.** Every paint no-op predicate must answer `true` for a NaN, or it poisons a
 /// bbox, damage rect or shader lane. `is_approx_zero` and `TranslateScale::is_identity` are
@@ -195,10 +194,35 @@ fn band_fraction_offsets_by_half_the_band() {
     // Per component: 60 on 120 beside 20 on 40 with a 10 band reads (0.5, 0.5).
     let point = vec2::band_fraction(
         Vec2::new(60.0, 20.0),
-        Size::new(120.0, 40.0),
-        Size::new(20.0, 10.0),
+        Vec2::new(120.0, 40.0),
+        Vec2::new(20.0, 10.0),
     );
     assert_eq!(point, Vec2::splat(0.5), "{point}");
+}
+
+/// A lane is what rounds to a finite f16: below 65520 in magnitude, the largest f32 under it
+/// rounding down to 65504, so a check before the pack agrees with one of the packed lane at every
+/// f32 around the bound. NaN and the infinities are none.
+#[test]
+fn a_lane_is_what_rounds_to_a_finite_f16() {
+    for (v, is_lane) in [
+        (65504.0f32, true),
+        (-65520.0f32.next_down(), true),
+        (0.0, true),
+        (65520.0, false),
+        (-65520.0, false),
+        (f32::NAN, false),
+        (f32::INFINITY, false),
+    ] {
+        assert_eq!(domain::is_lane(v), is_lane, "{v}");
+    }
+    let mut v = 65000.0f32;
+    while v < 66000.0 {
+        for v in [v, -v] {
+            assert_eq!(domain::is_lane(v), f16::from_f32(v).is_finite(), "{v}");
+        }
+        v = v.next_up();
+    }
 }
 
 /// Every validating kind at its ends: accepted values come back bit for bit, refused ones panic
@@ -301,26 +325,10 @@ fn each_validating_kind_takes_its_domain_and_refuses_the_rest() {
     }
 }
 
-/// Kinds over other types: a color checks every channel and lets HDR through up to 65504, the
-/// largest f16, which it packs to exactly; a count starts at one, a power of two stays under its
-/// maximum.
+/// Kinds over other types and a kind's fallback: a count starts at one, a power of two stays under
+/// its maximum.
 #[test]
 fn compound_kinds_check_every_part() {
-    let hdr = RgbaF32::new(2.0, -1.0, 0.0, 1.0);
-    assert_eq!(domain::color(hdr), hdr);
-    let brightest = RgbaF32::new(65504.0, 65504.0, 65504.0, 1.0);
-    assert_eq!(domain::color(brightest), brightest);
-    assert_eq!(RgbaF32::from(brightest.to_f16()), brightest);
-    for channel in 0..4 {
-        for bad in [f32::NAN, f32::INFINITY, 65520.0, -65520.0] {
-            let mut lanes = [0.5; 4];
-            lanes[channel] = bad;
-            let c = RgbaF32::new(lanes[0], lanes[1], lanes[2], lanes[3]);
-            assert!(!domain::is_color(c), "channel {channel} = {bad}");
-            panic_probe::assert_panics_with(domain::COLOR_RULE, || domain::color(c));
-        }
-    }
-
     panic_probe::assert_panics_with("a fraction's fallback must itself be in 0..=1", || {
         domain::fraction_or(0.5, 2.0)
     });

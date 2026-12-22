@@ -12,7 +12,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::paint::color::{self, RgbaF32};
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
@@ -46,7 +46,7 @@ fn chrome_setters_check_the_chrome() {
 
     let bad: [(&str, Chrome); 6] = [
         (
-            domain::COLOR_RULE,
+            color::CHANNEL_RULE,
             Chrome::new(RgbaF32::new(f32::NAN, 0.0, 0.0, 1.0)),
         ),
         (
@@ -151,7 +151,7 @@ fn widget_setters_check_their_kinds() {
     ];
     for set in color_cases {
         set(RgbaF32::new(2.0, 0.0, 0.0, 1.0));
-        panic_probe::assert_panics_with(domain::COLOR_RULE, || set(NAN_RED));
+        panic_probe::assert_panics_with(color::CHANNEL_RULE, || set(NAN_RED));
     }
     let texel_cases: [fn(u32); 2] = [
         |n| {

@@ -10,7 +10,7 @@ use crate::primitives::packed::serde::LaneCodec;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::brush::gradient::Gradient;
 use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::paint::color::{self, RgbaF32};
 use crate::primitives::paint::line_style::Dash;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
@@ -39,7 +39,7 @@ fn builders_refuse_what_they_check() {
             check(&(Shape::rect().at(ok_rect).corners(radius), white));
         });
     }
-    panic_probe::assert_panics_with(domain::COLOR_RULE, || {
+    panic_probe::assert_panics_with(color::CHANNEL_RULE, || {
         check(&(
             Shape::rect().at(ok_rect),
             Border::new(RgbaF32::srgba(0.0, N, 0.0, 1.0), 2.0),
@@ -232,7 +232,7 @@ fn builders_refuse_what_they_check() {
     for build in geometry {
         panic_probe::assert_panics_with(domain::OFFSET_RULE, build);
     }
-    panic_probe::assert_panics_with(domain::COLOR_RULE, || {
+    panic_probe::assert_panics_with(color::CHANNEL_RULE, || {
         let colors = [white, RgbaF32::new(N, 0.0, 0.0, 1.0)];
         check(&(
             Shape::polyline(&[Vec2::ZERO, Vec2::X]).point_colors(&colors),

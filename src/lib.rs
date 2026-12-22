@@ -214,10 +214,10 @@ pub mod widget {
     /// [`band_fraction`](domain::band_fraction) where a centered knob sits along its track.
     pub mod domain {
         pub use crate::primitives::math::domain::{
-            EPS, band_fraction, is_angle, is_color, is_extent, is_factor, is_fraction,
-            is_invisible, is_lane, is_length, is_length_lane, is_offset, is_positive,
-            is_refractive_index,
+            EPS, band_fraction, is_angle, is_extent, is_factor, is_fraction, is_invisible, is_lane,
+            is_length, is_length_lane, is_offset, is_positive, is_refractive_index,
         };
+        pub use crate::primitives::paint::color::is_color;
     }
 }
 

@@ -4,6 +4,8 @@
 //! `#[derive(Lerp, Animatable)]` (`palantir-derive`).
 
 use crate::primitives::math::domain::EPS;
+use crate::primitives::math::lerp::Lerp;
+use glam::Vec2;
 
 /// The settle tolerance of a length in logical pixels: under the `1/1020` px an antialiased edge
 /// moves for one step of 8-bit coverage at a device scale of 4, so a motion that ends here ends
@@ -11,8 +13,6 @@ use crate::primitives::math::domain::EPS;
 /// longer at 60 Hz for change no target shows; Android's `MIN_VISIBLE_CHANGE_PIXELS`, a whole
 /// pixel, which a slow settle shows as a jump.
 pub(crate) const PX_SETTLE_EPS: f32 = 1.0 / 1024.0;
-use crate::primitives::math::lerp::Lerp;
-use glam::Vec2;
 
 /// Math-only trait; storage is the type-erased `AnimationMap` keyed on `TypeId`.
 ///
@@ -28,8 +28,8 @@ use glam::Vec2;
 /// `hot_struct_sizes_are_pinned`. Every operand is borrowed, as Bevy's `Animatable::interpolate`
 /// and Flutter's static `lerp` read theirs, so reading a heavy value clones nothing.
 pub trait Animatable: Lerp + Clone + PartialEq + 'static {
-    #[must_use]
     /// Difference `self - other`.
+    #[must_use]
     fn sub(&self, other: &Self) -> Self;
     /// Componentwise sum, the inverse of [`Self::sub`].
     #[must_use]
@@ -88,22 +88,6 @@ pub trait Animatable: Lerp + Clone + PartialEq + 'static {
 
 // Per type, not a blanket over `Add + Sub + Mul<f32>`, which would claim every
 // such type: `Animatable` is each type's decision.
-/// `a + (b − a)·t`, which can miss `b` at `t = 1` by a rounding and makes a NaN of two equal
-/// infinities, so both ends and an equal pair return an end.
-impl Lerp for f32 {
-    #[inline]
-    fn lerp(a: &Self, b: &Self, t: f32) -> Self {
-        let (a, b) = (*a, *b);
-        if t == 0.0 {
-            a
-        } else if t == 1.0 || a == b {
-            b
-        } else {
-            a + (b - a) * t
-        }
-    }
-}
-
 impl Animatable for f32 {
     #[inline]
     fn sub(&self, other: &Self) -> Self {
@@ -127,14 +111,6 @@ impl Animatable for f32 {
     }
 }
 
-impl Lerp for Vec2 {
-    /// Per axis, as `f32` blends.
-    #[inline]
-    fn lerp(a: &Self, b: &Self, t: f32) -> Self {
-        Self::new(f32::lerp(&a.x, &b.x, t), f32::lerp(&a.y, &b.y, t))
-    }
-}
-
 impl Animatable for Vec2 {
     #[inline]
     fn sub(&self, other: &Self) -> Self {
@@ -155,14 +131,6 @@ impl Animatable for Vec2 {
     #[inline]
     fn zero() -> Self {
         Self::ZERO
-    }
-}
-
-/// Element by element.
-impl<T: Lerp, const N: usize> Lerp for [T; N] {
-    #[inline]
-    fn lerp(a: &Self, b: &Self, t: f32) -> Self {
-        std::array::from_fn(|i| T::lerp(&a[i], &b[i], t))
     }
 }
 
@@ -219,32 +187,6 @@ mod tests {
     use crate::primitives::math::animatable::Animatable;
     use crate::primitives::math::lerp::Lerp;
     use glam::Vec2;
-
-    /// `0.32 + (1.32 − 0.32)·1` rounds to `1.3199999`, one ulp short of `1.32`, so the end needs
-    /// its own case; two equal infinities would make `∞ − ∞ = NaN`. Between the ends the blend is
-    /// linear.
-    #[test]
-    fn scalars_end_exactly_and_keep_an_equal_pair() {
-        assert_ne!(0.32_f32 + (1.32_f32 - 0.32) * 1.0, 1.32);
-        assert_eq!(f32::lerp(&0.32, &1.32, 1.0), 1.32);
-        assert_eq!(f32::lerp(&0.32, &1.32, 0.0), 0.32);
-        assert_eq!(
-            f32::lerp(&f32::INFINITY, &f32::INFINITY, 0.3),
-            f32::INFINITY
-        );
-        // 2 + (10 − 2)·¼ = 4.
-        assert_eq!(f32::lerp(&2.0, &10.0, 0.25), 4.0);
-        // Through the trait: `Vec2::lerp(a, b, t)` by value is glam's own, which is not exact
-        // at the end.
-        assert_eq!(
-            <Vec2 as Lerp>::lerp(&Vec2::new(0.32, 2.0), &Vec2::new(1.32, 10.0), 1.0),
-            Vec2::new(1.32, 10.0)
-        );
-        assert_eq!(
-            <Vec2 as Lerp>::lerp(&Vec2::new(0.0, 2.0), &Vec2::new(4.0, 10.0), 0.25),
-            Vec2::new(1.0, 4.0)
-        );
-    }
 
     /// An array blends, adds and scales element by element; its magnitude sums them.
     #[test]

@@ -2,7 +2,6 @@
 
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::identity::icon_handle::IconHandle;
-use crate::primitives::math::domain;
 use crate::primitives::paint::color::RgbaF32;
 use crate::shape::PaintedBy;
 use crate::shape::draw::ClosedPaintRef;
@@ -47,7 +46,8 @@ impl IconPaint {
     /// Panics unless `tint` is a [color](crate::widget::domain::is_color).
     #[track_caller]
     pub const fn tint(mut self, tint: RgbaF32) -> Self {
-        self.tint = domain::color(tint);
+        tint.validate();
+        self.tint = tint;
         self
     }
 

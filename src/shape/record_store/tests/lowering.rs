@@ -13,7 +13,7 @@ use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::paint::brush::gradient::stops::Stop;
 use crate::primitives::paint::brush::gradient::{Interpolation, Spread};
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::paint::color::{self, RgbaF32};
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::backdrop_reach::BackdropReach;
 use crate::primitives::paint::material::material_paint::MaterialPaint;
@@ -66,7 +66,7 @@ fn nan_chromes() -> [(&'static str, Chrome, &'static str); 4] {
         (
             "fill",
             Chrome::new(RgbaF32::srgba(1.0, f32::NAN, 1.0, 1.0)),
-            domain::COLOR_RULE,
+            color::CHANNEL_RULE,
         ),
         (
             "stroke",

@@ -1,6 +1,5 @@
 //! Per-axis twins of the [`domain`](super) rules for two-axis widgets.
 
-use crate::primitives::geometry::size::Size;
 use crate::primitives::math::domain;
 use glam::Vec2;
 
@@ -15,10 +14,10 @@ pub(crate) const fn approx_eq(a: Vec2, b: Vec2) -> bool {
 
 /// [`domain::band_fraction`] per axis.
 #[inline]
-pub(crate) const fn band_fraction(pos: Vec2, extent: Size, band: Size) -> Vec2 {
+pub(crate) const fn band_fraction(pos: Vec2, extent: Vec2, band: Vec2) -> Vec2 {
     Vec2::new(
-        domain::band_fraction(pos.x, extent.w, band.w),
-        domain::band_fraction(pos.y, extent.h, band.h),
+        domain::band_fraction(pos.x, extent.x, band.x),
+        domain::band_fraction(pos.y, extent.y, band.y),
     )
 }
 

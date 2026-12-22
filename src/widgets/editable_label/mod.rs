@@ -85,7 +85,8 @@ impl<'a> EditableLabel<'a> {
     /// Panics unless `color` is a [color](crate::widget::domain::is_color).
     #[track_caller]
     pub const fn color(mut self, color: RgbaF32) -> Self {
-        self.overrides.color = Some(domain::color(color));
+        color.validate();
+        self.overrides.color = Some(color);
         self
     }
 

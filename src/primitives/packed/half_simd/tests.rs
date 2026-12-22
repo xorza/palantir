@@ -1,3 +1,4 @@
+use crate::primitives::math::domain::MAX_LANE;
 use crate::primitives::packed::half_simd::{F16x4, arch};
 use half::f16;
 
@@ -100,7 +101,7 @@ fn scaled_is_bit_identical_to_the_composed_round_trip() {
         // Rotate the pattern across lanes so a lane-index mistake cannot hide.
         let bits = [hi, hi ^ 0x3C00, hi.wrapping_add(0x1234), !hi];
         for k in [1.0f32, 0.0, -3.0, 0.5, 1.0e4, 1.0 / 3.0] {
-            for limit in [f32::INFINITY, F16x4::MAX_LANE] {
+            for limit in [f32::INFINITY, MAX_LANE] {
                 assert_eq!(
                     arch::scaled(bits, k, limit),
                     composed(bits, k, limit),
@@ -109,37 +110,16 @@ fn scaled_is_bit_identical_to_the_composed_round_trip() {
             }
             assert_eq!(
                 F16x4::from_bits(bits).scaled_saturating(k).0,
-                arch::scaled(bits, k, F16x4::MAX_LANE),
+                arch::scaled(bits, k, MAX_LANE),
             );
         }
     }
 }
 
-/// A lane fits what rounds to a finite f16: below 65520 in magnitude, the largest f32 under it
-/// rounding down to 65504, so a check before the pack agrees with one of the packed lane at every
-/// f32 around the bound. NaN and the infinities do not fit. A saturating pack holds a value past
-/// the bound at ±65504, keeps one inside and lets NaN through, where the exact pack of 65520 is
-/// infinite.
+/// A saturating pack holds a value past the lane bound at ±65504, keeps one inside and lets NaN
+/// through, where the exact pack of 65520 is infinite.
 #[test]
-fn a_lane_fits_what_rounds_to_a_finite_f16_and_saturates_past_it() {
-    for (v, fits) in [
-        (65504.0f32, true),
-        (-65520.0f32.next_down(), true),
-        (0.0, true),
-        (65520.0, false),
-        (-65520.0, false),
-        (f32::NAN, false),
-        (f32::INFINITY, false),
-    ] {
-        assert_eq!(F16x4::fits_lane(v), fits, "{v}");
-    }
-    let mut v = 65000.0f32;
-    while v < 66000.0 {
-        for v in [v, -v] {
-            assert_eq!(F16x4::fits_lane(v), f16::from_f32(v).is_finite(), "{v}");
-        }
-        v = v.next_up();
-    }
+fn a_saturating_pack_holds_past_the_lane_bound() {
     let max = f16::MAX.to_bits();
     assert_eq!(
         F16x4::from_lanes_saturating([1.0e6, -65520.0, 1.5, f32::NAN]).0[..3],

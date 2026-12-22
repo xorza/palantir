@@ -1,6 +1,6 @@
 //! Why text cannot make an [`RgbaF32`](crate::RgbaF32).
 
-use crate::primitives::math::domain;
+use crate::primitives::paint::color::CHANNEL_RULE;
 use std::error;
 use std::fmt::{self, Display, Formatter};
 
@@ -25,7 +25,7 @@ impl Display for ParseColorError {
             Self::Length => "expected #rrggbb or #rrggbbaa",
             Self::Digit => "invalid hex digit",
             Self::LinearForm => "expected color(srgb-linear r g b) or color(srgb-linear r g b / a)",
-            Self::Channel => domain::COLOR_RULE,
+            Self::Channel => CHANNEL_RULE,
         })
     }
 }

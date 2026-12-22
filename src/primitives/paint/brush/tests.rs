@@ -11,8 +11,8 @@ use crate::primitives::paint::brush::gradient::linear_geometry::LinearGeometry;
 use crate::primitives::paint::brush::gradient::radial_geometry::RadialGeometry;
 use crate::primitives::paint::brush::gradient::stops::{GradientStops, MAX_STOPS, Stop};
 use crate::primitives::paint::brush::gradient::{Gradient, Interpolation, Spread};
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::color::srgba_u8::SrgbaU8;
+use crate::primitives::paint::color::{self, RgbaF32};
 use glam::Vec2;
 use ron::ser;
 use std::collections::hash_map::DefaultHasher;
@@ -290,7 +290,7 @@ fn a_bad_gradient_panics_at_the_call_site() {
     for (fragment, cases) in [
         ("gradient requires at least 2 stops", &few[..]),
         ("gradient stop count exceeds MAX_STOPS", &many[..]),
-        (domain::COLOR_RULE, &color[..]),
+        (color::CHANNEL_RULE, &color[..]),
     ] {
         for &(line, construct) in cases {
             let site = panic_probe::panic_site(fragment, construct);
@@ -399,7 +399,7 @@ fn stop_offsets_coerce_in_code_and_are_refused_in_files() {
     ] {
         assert_eq!(Stop::new(offset, RgbaF32::WHITE).offset(), want, "{offset}");
     }
-    panic_probe::assert_panics_with(domain::COLOR_RULE, || {
+    panic_probe::assert_panics_with(color::CHANNEL_RULE, || {
         Stop::new(0.5, RgbaF32::new(f32::NAN, 0.0, 0.0, 1.0))
     });
 

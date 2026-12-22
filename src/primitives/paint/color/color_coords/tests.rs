@@ -1,8 +1,7 @@
-use crate::primitives::math::domain;
 use crate::primitives::math::domain::internals::assert_close;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::color::color_coords::ColorCoords;
 use crate::primitives::paint::color::color_model::ColorModel;
+use crate::primitives::paint::color::{self, RgbaF32};
 
 /// A model switch keeps the color and moves only the axes.
 #[test]
@@ -83,7 +82,7 @@ fn raw_axes_coerce_on_conversion() {
             let got = axes(model, h, s, v).to_color();
             let want = axes(model, ch, cs, cv).to_color();
             assert_eq!(got, want, "{model:?} ({h}, {s}, {v})");
-            assert!(domain::is_color(got), "{model:?}: {got:?}");
+            assert!(color::is_color(got), "{model:?}: {got:?}");
             let read = axes(model, h, s, v);
             assert_eq!(
                 (read.hue(), read.saturation(), read.value()),

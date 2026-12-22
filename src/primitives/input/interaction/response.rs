@@ -1,7 +1,6 @@
 //! [`Response`]: a widget's interaction state this frame, with its id.
 
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag::Drag;
@@ -214,7 +213,7 @@ impl Response {
         let local = self.pointer_local?;
         let rect = self.layout_rect?;
         Some(vec2::fraction_or(
-            vec2::band_fraction(local, rect.size, Size::from(band)),
+            vec2::band_fraction(local, rect.size.into(), Vec2::splat(band)),
             Vec2::ZERO,
         ))
     }

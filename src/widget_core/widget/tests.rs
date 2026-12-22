@@ -14,7 +14,6 @@ use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::math::domain;
-use crate::primitives::packed::half_simd::F16x4;
 use crate::scene::node::id_recipe::{IdRecipe, ScopedRecipe};
 use crate::scene::node::node_mode::NodeMode;
 use crate::widget_core::configure::Configure;
@@ -234,10 +233,10 @@ fn packed_gaps_accept_f16_boundaries_and_reject_invalid_values() {
     type Case = (&'static str, fn() -> Widget);
 
     let valid = Widget::hstack()
-        .gap(F16x4::MAX_LANE)
-        .line_gap(F16x4::MAX_LANE);
-    assert_eq!(valid.authored().gap(), Some(F16x4::MAX_LANE));
-    assert_eq!(valid.authored().line_gap(), Some(F16x4::MAX_LANE));
+        .gap(domain::MAX_LANE)
+        .line_gap(domain::MAX_LANE);
+    assert_eq!(valid.authored().gap(), Some(domain::MAX_LANE));
+    assert_eq!(valid.authored().line_gap(), Some(domain::MAX_LANE));
 
     let cases: &[Case] = &[
         ("negative gap", || Widget::hstack().gap(-1.0)),

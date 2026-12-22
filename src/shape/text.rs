@@ -1,7 +1,7 @@
 //! The text-run builder; lowers to `ShapeRecord::Text`.
 
 use crate::primitives::layout::align::Align;
-use crate::primitives::math::domain::{self, vec2};
+use crate::primitives::math::domain::vec2;
 use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::text::text_input::TextInput;
 use crate::shape::PaintedBy;
@@ -79,7 +79,7 @@ impl sealed::DrawWith<RgbaF32> for TextShape<'_> {
     /// Unless the ink is a [color](crate::widget::domain::is_color).
     #[track_caller]
     fn check(&self, color: &RgbaF32) {
-        let _ = domain::color(*color);
+        color.validate();
     }
 
     fn draw<'a>(&'a self, color: &'a RgbaF32) -> Draw<'a> {

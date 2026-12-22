@@ -3,8 +3,8 @@
 use crate::common::hash::word::Word;
 use crate::primitives::math::domain;
 use crate::primitives::math::num;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::color::srgba_u8::SrgbaU8;
+use crate::primitives::paint::color::{self, RgbaF32};
 use serde::de::Error as _;
 use serde::ser::SerializeStruct;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -36,9 +36,11 @@ impl Stop {
     #[inline]
     #[track_caller]
     pub fn new(offset: f32, color: impl Into<RgbaF32>) -> Self {
+        let color = color.into();
+        color.validate();
         Self {
             offset_u8: num::unit_to_u8(domain::fraction(offset)),
-            color: domain::color(color.into()).to_srgba8(),
+            color: color.to_srgba8(),
         }
     }
 
@@ -81,8 +83,8 @@ impl<'de> Deserialize<'de> for Stop {
                 raw.offset
             )));
         }
-        if !domain::is_color(raw.color) {
-            return Err(D::Error::custom(domain::COLOR_RULE));
+        if !color::is_color(raw.color) {
+            return Err(D::Error::custom(color::CHANNEL_RULE));
         }
         Ok(Self::new(raw.offset, raw.color))
     }
