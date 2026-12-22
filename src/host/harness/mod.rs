@@ -175,10 +175,9 @@ impl WindowLog {
     reason = "one per harness, held in place: a box would cost a pointer chase and save nothing"
 )]
 enum HarnessPaint {
-    /// Record through damage, and build no draw list.
-    Record { size: UVec2 },
-    /// Build the draw list too, its gradients in `rows`, and paint nothing.
-    Compose { size: UVec2, rows: RowTable },
+    /// Record through damage and paint nothing. With `rows`, build the draw list too, its gradients
+    /// in them.
+    Cpu { size: UVec2, rows: Option<RowTable> },
     /// Paint into `target` on `device`: one target, kept between frames, so a still frame
     /// paints nothing.
     Gpu {
@@ -194,7 +193,7 @@ impl HarnessPaint {
 
     fn target_key(&self) -> TargetKey {
         match self {
-            Self::Record { size } | Self::Compose { size, .. } => Self::unpainted(*size),
+            Self::Cpu { size, .. } => Self::unpainted(*size),
             Self::Gpu { target, .. } => TargetKey::of(target.as_target()),
         }
     }
@@ -209,7 +208,7 @@ impl HarnessPaint {
 
     const fn target_mut(&mut self) -> Option<&mut OwnedTarget> {
         match self {
-            Self::Record { .. } | Self::Compose { .. } => None,
+            Self::Cpu { .. } => None,
             Self::Gpu { target, .. } => Some(target),
         }
     }
@@ -356,7 +355,7 @@ impl Harness {
     /// largest 2D texture.
     pub fn resize(&mut self, size: UVec2) -> &mut Self {
         match &mut self.paint {
-            HarnessPaint::Record { size: held } | HarnessPaint::Compose { size: held, .. } => {
+            HarnessPaint::Cpu { size: held, .. } => {
                 *held = size;
             }
             HarnessPaint::Gpu { target, .. } => {
@@ -730,7 +729,7 @@ impl Harness {
     /// [`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu) nothing paints, and it is done at once.
     pub fn wait_for_gpu(&self) -> GpuWait {
         match &self.paint {
-            HarnessPaint::Record { .. } | HarnessPaint::Compose { .. } => GpuWait::Done,
+            HarnessPaint::Cpu { .. } => GpuWait::Done,
             HarnessPaint::Gpu { device, .. } => device.wait_for_gpu(&self.window.frames),
         }
     }
@@ -759,7 +758,7 @@ impl Harness {
     /// The device this harness paints with; none below [`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu).
     pub(crate) const fn gpu(&self) -> Option<&Gpu> {
         match &self.paint {
-            HarnessPaint::Record { .. } | HarnessPaint::Compose { .. } => None,
+            HarnessPaint::Cpu { .. } => None,
             HarnessPaint::Gpu { device, .. } => Some(device.gpu()),
         }
     }
@@ -838,18 +837,16 @@ impl Harness {
         }
         let now = self.time;
         let recorded = match &mut self.paint {
-            HarnessPaint::Record { size } => {
-                self.window
-                    .record_frame(app, HarnessPaint::unpainted(*size), now)
+            HarnessPaint::Cpu { size, rows } => {
+                let target = HarnessPaint::unpainted(*size);
+                match rows {
+                    Some(rows) => {
+                        self.window
+                            .compose_frame(app, ComposeCanvas { target, rows }, now)
+                    }
+                    None => self.window.record_frame(app, target, now),
+                }
             }
-            HarnessPaint::Compose { size, rows } => self.window.compose_frame(
-                app,
-                ComposeCanvas {
-                    target: HarnessPaint::unpainted(*size),
-                    rows,
-                },
-                now,
-            ),
             HarnessPaint::Gpu { target, device } => self.window.paint_frame(
                 app,
                 HeadlessCanvas {
@@ -1021,12 +1018,11 @@ pub(crate) mod internals {
         /// # Panics
         ///
         /// At [`HarnessDepth::Record`](crate::HarnessDepth::Record), which builds no draw list.
-        pub(super) fn rows_mut(&mut self) -> &mut RowTable {
+        pub(super) const fn rows_mut(&mut self) -> &mut RowTable {
             match self {
-                Self::Record { .. } => {
-                    panic!("a harness at HarnessDepth::Record builds no draw list")
-                }
-                Self::Compose { rows, .. } => rows,
+                Self::Cpu { rows, .. } => rows
+                    .as_mut()
+                    .expect("a harness at HarnessDepth::Record builds no draw list"),
                 Self::Gpu { device, .. } => device.rows_mut(),
             }
         }
@@ -1160,7 +1156,7 @@ pub(crate) mod internals {
         pub(crate) const fn backdrop_blurs(&self) -> usize {
             match &self.paint {
                 HarnessPaint::Gpu { device, .. } => device.backend().backdrop_blurs(),
-                HarnessPaint::Record { .. } | HarnessPaint::Compose { .. } => {
+                HarnessPaint::Cpu { .. } => {
                     panic!("a harness below HarnessDepth::Gpu runs no blur")
                 }
             }
@@ -1171,7 +1167,7 @@ pub(crate) mod internals {
                 HarnessPaint::Gpu { device, .. } => {
                     device.backend().atlas_scratch_texels(AtlasFormat::Rgba16F)
                 }
-                HarnessPaint::Record { .. } | HarnessPaint::Compose { .. } => {
+                HarnessPaint::Cpu { .. } => {
                     panic!("a harness below HarnessDepth::Gpu keeps no result")
                 }
             }
@@ -1180,7 +1176,7 @@ pub(crate) mod internals {
         pub(crate) const fn atlas_decayed(&self) -> bool {
             match &self.paint {
                 HarnessPaint::Gpu { device, .. } => device.backend().atlas_decayed(),
-                HarnessPaint::Record { .. } | HarnessPaint::Compose { .. } => {
+                HarnessPaint::Cpu { .. } => {
                     panic!("a harness below HarnessDepth::Gpu holds no pool")
                 }
             }
@@ -1191,7 +1187,7 @@ pub(crate) mod internals {
                 HarnessPaint::Gpu { device, .. } => {
                     device.backend().image_store().read_effect_groups().len()
                 }
-                HarnessPaint::Record { .. } | HarnessPaint::Compose { .. } => {
+                HarnessPaint::Cpu { .. } => {
                     panic!("a harness below HarnessDepth::Gpu binds no image")
                 }
             }

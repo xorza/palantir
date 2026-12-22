@@ -120,7 +120,7 @@ enum HarnessPaint {
 
 // src/host/harness/harness_builder.rs: what `build` and `build_over` share, at Record and Compose
 impl HarnessBuilder {
-    fn open_cpu(self, cpu: HostCpu, rows: Option<RowTable>) -> Harness;
+    fn open_cpu(self, cpu: HostCpu, token: WindowToken, rows: Option<RowTable>) -> Harness;
 }
 
 // src/host/harness/harness_builder.rs, and OffscreenHostBuilder alike       PUBLIC
@@ -336,16 +336,8 @@ to `packed`, to `color` and to `geometry`. For `widgets`, the one edge that clos
 
 # Plan
 
-Each batch leaves the build and the tests green. Batches 1 to 3 are done; the rest stand alone.
+Each batch leaves the build and the tests green. Batches 1 to 4 are done; the rest stand alone.
 Batch 5 changes the public API, as approved.
-
-## 4. One headless paint without a device
-
-Files: `src/host/harness/{mod,harness_builder}.rs`.
-
-- [ ] `HarnessPaint`: merge `Record` and `Compose` into `Cpu { size, rows: Option<RowTable> }`.
-- [ ] `HarnessBuilder::build` and `build_over`: open the `Cpu` case through `open_cpu`. The panics
-  at `HarnessDepth::Record` keep their messages.
 
 ## 5. Reductions in one form (public API)
 

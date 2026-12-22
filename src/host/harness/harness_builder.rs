@@ -16,6 +16,7 @@ use crate::text::shaper::TextShaper;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::present::PresentStrategy;
+use crate::window::window_token::WindowToken;
 use glam::UVec2;
 use std::num::NonZeroU32;
 use std::time::Duration;
@@ -214,19 +215,12 @@ impl HarnessBuilder {
         let token = Harness::WINDOW;
         match &self.depth {
             HarnessDepth::Record => {
-                let mut cpu = HostCpu::new(options, shaper);
-                let frames = cpu.open(token, self.strategy);
-                let paint = HarnessPaint::Record { size: self.size };
-                self.open(cpu, frames, paint)
+                let cpu = HostCpu::new(options, shaper);
+                self.open_cpu(cpu, token, None)
             }
             HarnessDepth::Compose => {
-                let mut cpu = HostCpu::new(options, shaper);
-                let frames = cpu.open(token, self.strategy);
-                let paint = HarnessPaint::Compose {
-                    size: self.size,
-                    rows: RowTable::default(),
-                };
-                self.open(cpu, frames, paint)
+                let cpu = HostCpu::new(options, shaper);
+                self.open_cpu(cpu, token, Some(RowTable::default()))
             }
             HarnessDepth::Gpu { gpu, format } => {
                 let target = OwnedTarget::window(gpu, TARGET_LABEL, self.size, *format);
@@ -236,6 +230,14 @@ impl HarnessBuilder {
                 self.open(cpu, frames, HarnessPaint::Gpu { target, device })
             }
         }
+    }
+
+    /// Open the window with no device, whose draw list, where it builds one, takes its gradients in
+    /// `rows`.
+    fn open_cpu(self, mut cpu: HostCpu, token: WindowToken, rows: Option<RowTable>) -> Harness {
+        let frames = cpu.open(token, self.strategy);
+        let size = self.size;
+        self.open(cpu, frames, HarnessPaint::Cpu { size, rows })
     }
 
     fn open(self, cpu: HostCpu, frames: WindowFrames, paint: HarnessPaint) -> Harness {
@@ -254,11 +256,11 @@ impl HarnessBuilder {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
+    #[cfg(test)]
+    use crate::host::harness::Harness;
     use crate::host::harness::harness_builder::HarnessBuilder;
     #[cfg(test)]
     use crate::host::harness::harness_builder::HarnessDepth;
-    #[cfg(test)]
-    use crate::host::harness::{Harness, HarnessPaint};
     #[cfg(test)]
     use crate::host::host_cpu::HostCpu;
     #[cfg(test)]
@@ -288,19 +290,15 @@ pub(crate) mod internals {
     #[cfg(test)]
     impl HarnessBuilder {
         pub(crate) fn build_over(self, resources: UiResources, token: WindowToken) -> Harness {
-            let mut cpu = HostCpu::over(resources, &self.settings.options);
-            let frames = cpu.open(token, self.strategy);
-            let paint = match self.depth {
-                HarnessDepth::Record => HarnessPaint::Record { size: self.size },
-                HarnessDepth::Compose => HarnessPaint::Compose {
-                    size: self.size,
-                    rows: RowTable::default(),
-                },
+            let cpu = HostCpu::over(resources, &self.settings.options);
+            let rows = match self.depth {
+                HarnessDepth::Record => None,
+                HarnessDepth::Compose => Some(RowTable::default()),
                 HarnessDepth::Gpu { .. } => {
                     unreachable!("a window over shared resources has no device")
                 }
             };
-            self.open(cpu, frames, paint)
+            self.open_cpu(cpu, token, rows)
         }
     }
 }
