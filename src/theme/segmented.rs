@@ -1,10 +1,10 @@
 //! What a segmented radio group wears: its track and its segments.
 
 use crate::animation::animation_spec::AnimationSpec;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::theme::button::ButtonTheme;
 use crate::theme::look::WidgetLook;
 use crate::theme::look::slot_defaults::SlotDefaults;

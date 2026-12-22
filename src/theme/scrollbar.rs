@@ -1,6 +1,6 @@
 //! What a scroll's bars wear, reserved beside the content or floating over it.
 
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::color::RgbaF32;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 

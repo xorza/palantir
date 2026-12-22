@@ -6,13 +6,13 @@
 use crate::common::thread as threads;
 use crate::damage::Damage;
 use crate::host::harness::Harness;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::color_coords::ColorCoords;
+use crate::primitives::color::color_model::ColorModel;
+use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::math::lerp::Lerp;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::color_coords::ColorCoords;
-use crate::primitives::paint::color::color_model::ColorModel;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
 use crate::primitives::paint::image::Image;
 use crate::renderer::render_plan::RenderPlan;
 use crate::widget_core::configure::Configure;
@@ -347,7 +347,7 @@ fn texel_size_four_tracks_the_exact_color() {
 /// The field's surface lives on its own id, so it leaves with the field.
 #[test]
 fn the_surface_leaves_with_the_field() {
-    use crate::primitives::paint::color::color_model::ColorModel;
+    use crate::primitives::color::color_model::ColorModel;
     use crate::widgets::color_surface::ColorSurface;
 
     let id = WidgetId::from_hash("leaving-field");

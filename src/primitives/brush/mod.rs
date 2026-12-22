@@ -4,14 +4,15 @@
 //! polyline per-point colors, join averages), per CSS Color 4 §12.3: opaque white fading to
 //! transparent black is white at half alpha midway, not darkened.
 
+pub(crate) mod fill_kind;
 pub(crate) mod gradient;
 
+use crate::primitives::brush::gradient::Gradient;
+use crate::primitives::color::srgba_u8::SrgbaU8;
+use crate::primitives::color::{self, RgbaF32};
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::math::nan::NanCheck;
-use crate::primitives::paint::brush::gradient::Gradient;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
-use crate::primitives::paint::color::{self, RgbaF32};
 
 /// Paint source for gradient-capable fills; gradient morphs snap across variants.
 // Not `Copy`: the gradient variants carry inline stops and the recording chain threads a brush

@@ -232,8 +232,8 @@ fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
 #[test]
 fn a_polyline_fits_its_owner_where_it_is_drawn() {
     use crate::internals::paint_capture::PaintCall;
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::fit::{Fit, FitMap};
-    use crate::primitives::paint::color::RgbaF32;
     use crate::primitives::paint::stroke::Stroke;
     use crate::shape::Shape;
 
@@ -278,8 +278,8 @@ fn a_polyline_fits_its_owner_where_it_is_drawn() {
 /// start, 10 along +x, at (20, 10), so the 4 px dot covers (18, 8)–(22, 12).
 #[test]
 fn an_arc_of_no_sweep_paints_its_dot_in_the_ramp_start() {
-    use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
-    use crate::primitives::paint::color::RgbaF32;
+    use crate::primitives::brush::gradient::color_ramp::ColorRamp;
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::paint::line_style::LineCap;
     use crate::primitives::paint::stroke::Stroke;
     use crate::renderer::frontend::encoder::tests::support;
@@ -313,9 +313,9 @@ fn an_arc_of_no_sweep_paints_its_dot_in_the_ramp_start() {
 /// (40, 40, 40 × 20), grown by half a pixel of antialiasing at scale 1.
 #[test]
 fn the_cascade_bounds_a_triangles_image_as_its_triangle() {
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::fit::Fit;
     use crate::primitives::identity::widget_id::WidgetId;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::primitives::paint::image::Image;
     use crate::shape::Shape;
 

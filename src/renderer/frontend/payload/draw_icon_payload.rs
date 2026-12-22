@@ -1,8 +1,8 @@
 //! One baked-icon draw.
 
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::icon_ref::IconRef;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::renderer::frontend::paint_sink::{PaintPayload, PaintSink};
 use crate::renderer::frontend::payload::spin::Spin;
 

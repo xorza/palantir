@@ -1,4 +1,5 @@
 use crate::host::harness::Harness;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
@@ -7,7 +8,6 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::material::Material;
 use crate::scene::layer::Layer;
 use crate::shape::paint::closed_paint::ClosedPaint;

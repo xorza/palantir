@@ -1,7 +1,7 @@
 //! Mesh payload spans and per-draw GPU instance data.
 
 use crate::common::span::Span;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::renderer::render_buffer::clip_chain::ClipChain;
 use glam::Vec2;
 use palantir_derive::Soa;

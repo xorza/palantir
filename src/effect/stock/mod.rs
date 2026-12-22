@@ -8,10 +8,10 @@ use crate::effect::effect_source::{EffectSource, ReducedEffect};
 use crate::primitives::effect::effect_kind::{BackdropEffect, ColorEffect, EffectKind};
 use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::effect::effect_params::EffectParams;
+use crate::primitives::effect::frosted_params::FrostedParams;
+use crate::primitives::effect::glass_params::GlassParams;
 use crate::primitives::effect::press_params::PressParams;
 use crate::primitives::paint::material::backdrop_reach::BackdropReach;
-use crate::primitives::paint::material::frosted_params::FrostedParams;
-use crate::primitives::paint::material::glass_params::GlassParams;
 use crate::primitives::paint::material::lens_optics::{
     LINE_C, LINE_D, LINE_F, SPECTRUM_RED, SPECTRUM_SAMPLES, SPECTRUM_VIOLET,
 };

@@ -1,7 +1,7 @@
 //! Internal renderer work selected after scene damage classification.
 
 use crate::damage::Damage;
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::color::RgbaF32;
 
 /// A render plan; an absent plan skips the frame.
 #[derive(Clone, Copy, Debug, PartialEq)]

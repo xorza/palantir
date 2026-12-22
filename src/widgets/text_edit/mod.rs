@@ -20,6 +20,7 @@ pub(crate) mod text_layout;
 mod unicode;
 mod view_state;
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -30,7 +31,6 @@ use crate::primitives::layout::align::Align;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::math::domain;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::text::text_input::TextInput;
 use crate::text::font_family::FontFamily;
 use crate::text::font_slant::FontSlant;

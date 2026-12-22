@@ -114,7 +114,7 @@ mod tests {
     use super::*;
     use crate::display::system_scale::SystemScale;
     use crate::host::harness::Harness;
-    use crate::primitives::paint::color::srgba_u8::SrgbaU8;
+    use crate::primitives::color::srgba_u8::SrgbaU8;
 
     #[test]
     fn cached_surface_reuses_pixels_and_handle_until_resize() {

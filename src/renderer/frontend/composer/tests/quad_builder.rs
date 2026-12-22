@@ -1,10 +1,10 @@
 //! A rect quad a composer test feeds, built up from the one most cases draw.
 
 use crate::internals::paint_capture::PaintCapture;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::paint::border::Border;
-use crate::primitives::paint::color::RgbaF32;
 use crate::renderer::frontend::paint_sink::{DrawAnimation, PaintSink};
 use crate::renderer::frontend::payload::brush_source::BrushSource;
 use crate::renderer::frontend::payload::draw_closed_payload::DrawClosedPayload;

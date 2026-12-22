@@ -4,7 +4,7 @@
 use crate::gpu::atlas::atlas_handle::{AtlasHandle, Placement};
 use crate::gpu::pipeline::raster_pipeline::raster_quad::RasterQuad;
 use crate::gpu::raster::raster_atlas::content_of;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::paint::content_type::ContentType;
 use glam::{I16Vec2, IVec2, UVec2};
 

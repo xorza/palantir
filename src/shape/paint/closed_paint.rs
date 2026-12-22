@@ -2,11 +2,11 @@
 
 use crate::common::content_hash::ContentHash;
 use crate::common::span::Span;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::identity::effect_id::EffectId;
 use crate::primitives::identity::icon_handle::IconHandle;
 use crate::primitives::math::nan::NanCheck;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::primitives::paint::image::image_filter::{ImageDownsample, ImageFilter};
 use crate::primitives::paint::image::image_placement::ImagePlacement;
 use crate::shape::paint::capture_params::CaptureParams;

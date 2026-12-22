@@ -1,6 +1,6 @@
 //! The per-frame memo from a recorded gradient to its table row.
 
-use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
+use crate::primitives::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::paint::lut_row::LutRow;
 use crate::renderer::frontend::payload::brush_source::BrushSource;
 use crate::renderer::frontend::payload::resolved_gradient::ResolvedGradient;

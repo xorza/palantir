@@ -1,7 +1,7 @@
 //! What a divider rule wears. The default margin depends on use, so a menu separator names its own.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::spacing::Spacing;
-use crate::primitives::paint::color::RgbaF32;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 

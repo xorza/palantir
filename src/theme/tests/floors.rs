@@ -1,11 +1,11 @@
 use std::fmt::Write as _;
 
-use crate::primitives::paint::brush::Brush;
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::brush::Brush;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::effect::backdrop_fallback::BackdropFallback;
+use crate::primitives::effect::lens::Lens;
 use crate::primitives::paint::material::Material;
-use crate::primitives::paint::material::backdrop_fallback::BackdropFallback;
 use crate::primitives::paint::material::ink_bound::fallback_alpha;
-use crate::primitives::paint::material::lens::Lens;
 use crate::theme::Theme;
 use crate::theme::button::ButtonTheme;
 use crate::theme::color_scheme::ColorScheme;

@@ -5,11 +5,11 @@ use crate::gpu::backdrop::tests::{
 };
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::internals::paint_capture::PaintCall;
+use crate::primitives::brush::gradient::Gradient;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::border::Border;
-use crate::primitives::paint::brush::gradient::Gradient;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
 use crate::renderer::frontend::payload::draw_closed_payload::closed_effect::EffectRead;

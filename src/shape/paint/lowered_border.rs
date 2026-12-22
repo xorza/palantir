@@ -1,9 +1,9 @@
 //! [`LoweredBorder`]: a box's or a triangle's border, lowered.
 
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::math::domain::is_invisible;
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::border::Border;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use std::hash::Hasher;
 
 /// A lowered border: a straight-alpha color and a logical-px width, inside the shape's edge.
@@ -71,8 +71,8 @@ impl NanCheck for LoweredBorder {
 
 #[cfg(test)]
 mod tests {
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::paint::border::Border;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::shape::paint::lowered_border::LoweredBorder;
 
     /// Every border that paints nothing (`-0.0` width, a hair below `EPS`, transparent ink) lowers

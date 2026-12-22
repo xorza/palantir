@@ -1,8 +1,8 @@
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::color_coords::ColorCoords;
+use crate::primitives::color::color_model::ColorModel;
+use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::math::domain::internals::assert_close;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::color_coords::ColorCoords;
-use crate::primitives::paint::color::color_model::ColorModel;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
 
 /// Hue of each sRGB cube corner from the reference port; the test re-derives them.
 const CORNER_HUES: [f32; 6] = [

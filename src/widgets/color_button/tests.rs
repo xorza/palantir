@@ -4,12 +4,12 @@
 )]
 
 use crate::host::harness::Harness;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::scene::layer::Layer;
 use crate::shape::geometry::box_geometry::{BoxGeometry, BoxOutline};
 use crate::shape::geometry::closed_geometry::ClosedGeometry;
@@ -88,7 +88,7 @@ fn the_chip_toggles_its_panel() {
 /// `texel_size` is one texel per `n` px, rounded up.
 #[test]
 fn panel_settings_reach_the_picker() {
-    use crate::primitives::paint::color::color_model::ColorModel;
+    use crate::primitives::color::color_model::ColorModel;
     use crate::widgets::color_surface::ColorSurface;
 
     type Settings = fn(ColorPicker<'_>) -> ColorPicker<'_>;

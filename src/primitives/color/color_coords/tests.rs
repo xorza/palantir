@@ -1,7 +1,7 @@
+use crate::primitives::color::color_coords::ColorCoords;
+use crate::primitives::color::color_model::ColorModel;
+use crate::primitives::color::{self, RgbaF32};
 use crate::primitives::math::domain::internals::assert_close;
-use crate::primitives::paint::color::color_coords::ColorCoords;
-use crate::primitives::paint::color::color_model::ColorModel;
-use crate::primitives::paint::color::{self, RgbaF32};
 
 /// A model switch keeps the color and moves only the axes.
 #[test]

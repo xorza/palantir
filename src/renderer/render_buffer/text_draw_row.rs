@@ -1,7 +1,7 @@
 //! Shaped text records consumed by the native text backend.
 
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::urect::URect;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::renderer::render_buffer::clip_chain::ClipChain;
 use crate::renderer::render_buffer::row_spin::RowSpin;
 use crate::text::shaped_ref::ShapedTextRef;

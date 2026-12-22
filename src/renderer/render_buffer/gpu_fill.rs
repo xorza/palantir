@@ -1,7 +1,7 @@
 //! The color lanes every GPU fill writes.
 
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
-use crate::primitives::paint::fill_kind::FillKind;
+use crate::primitives::brush::fill_kind::FillKind;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::paint::lut_row::LutRow;
 
 /// The three lanes a fill is, whatever draws it (the fill, effect and stroke payloads embed it). A

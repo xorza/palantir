@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::KeyFilter;
@@ -10,7 +11,6 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::align::{Align, HAlign};
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::text::text_input::TextInput;
 use crate::text::font_family::FontFamily;
 use crate::text::font_slant::FontSlant;

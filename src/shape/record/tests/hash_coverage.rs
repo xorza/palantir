@@ -1,13 +1,13 @@
 //! The exhaustive pin: every named field on every shape either moves the
 //! hash or is listed as deliberately excluded.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::identity::icon_handle::IconHandle;
 use crate::primitives::identity::icon_ref::IconRef;
 use crate::primitives::identity::icon_set_id::IconSetId;
 use crate::primitives::paint::border::Border;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::line_style::{Dash, LineCap, LineJoin};
 use crate::primitives::paint::shadow::Shadow;
 use crate::primitives::paint::shadow::ShadowKind;

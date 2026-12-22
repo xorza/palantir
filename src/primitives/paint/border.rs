@@ -1,10 +1,10 @@
 //! [`Border`]: a box's edge, its color and width.
 
+use crate::primitives::color::{self, RgbaF32};
 use crate::primitives::math::animatable::PX_SETTLE_EPS;
 use crate::primitives::math::domain;
 use crate::primitives::math::domain::is_invisible;
 use crate::primitives::math::nan::NanCheck;
-use crate::primitives::paint::color::{self, RgbaF32};
 use palantir_derive::{Animatable, Lerp};
 
 /// A box's edge: one color and one width, painted inside the box's boundary, as CSS's `border`

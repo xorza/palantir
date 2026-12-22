@@ -2,13 +2,13 @@
 
 use crate::damage::Damage;
 use crate::display::system_scale::SystemScale;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::Sizing;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::stroke::Stroke;
 use crate::renderer::frontend::Frontend;
 use crate::renderer::render_plan::RenderPlan;

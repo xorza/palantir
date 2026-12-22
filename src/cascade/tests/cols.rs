@@ -1,11 +1,11 @@
 //! The per-node rows the walk fills, and what each covers.
 
 use crate::host::harness::Harness;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
 use crate::ui::Ui;

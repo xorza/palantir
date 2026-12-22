@@ -6,13 +6,13 @@
 )]
 
 use crate::host::harness::Harness;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::placement::{Origin, Placement};
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
 use crate::scene::tree::tests::support::SURFACE;

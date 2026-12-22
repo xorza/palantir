@@ -1,7 +1,7 @@
 //! Composited icon draw records consumed by the icon backend.
 
 use crate::icons::icon_raster_key::IconRasterKey;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::renderer::render_buffer::clip_chain::ClipChain;
 use crate::renderer::render_buffer::row_spin::RowSpin;
 use glam::{IVec2, UVec2};

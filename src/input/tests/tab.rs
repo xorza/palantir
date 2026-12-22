@@ -264,10 +264,10 @@ fn a_scope_that_takes_focus_keeps_tab() {
 /// The focus ring shows only for keyboard focus (a Tab move, not a pointer press) and never moves the layout.
 #[test]
 fn the_focus_ring_shows_only_for_keyboard_focus() {
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::input::sense::Sense;
     use crate::primitives::paint::border::Border;
     use crate::primitives::paint::chrome::Chrome;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::shape::paint::lowered_border::LoweredBorder;
 
     let mut record = |ui: &mut Ui| {

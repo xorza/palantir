@@ -1,8 +1,8 @@
 use crate::internals::panic_probe;
+use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
 use crate::primitives::paint::image::error::ImageDataError;
 use crate::primitives::paint::image::image_placement::ImagePlacement;
 use crate::primitives::paint::image::{Image, fitted_size};
@@ -279,7 +279,7 @@ fn a_fit_rounds_each_side_and_keeps_one_texel() {
 /// and at a ratio near one (12 × 9 to 11 × 8), where the ring is shallowest.
 #[test]
 fn a_fit_row_by_row_matches_the_whole_image_two_pass() {
-    use crate::primitives::paint::color::RgbaF32;
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::paint::image::{tent_taps, weighed};
 
     /// The fit as two passes over whole-image buffers: every row filtered across, then down.

@@ -1,9 +1,9 @@
 //! The `CascadeKey` that lets a frame reuse the previous cascade, and what moves it.
 
 use crate::host::harness::Harness;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::scene::layer::Layer;
 use crate::text::font_scope::internals::INTER;
 use crate::ui::Ui;

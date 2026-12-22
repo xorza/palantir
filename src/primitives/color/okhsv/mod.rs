@@ -1,13 +1,13 @@
 //! Okhsv: the picker's default axes and the sRGB gamut solve behind them.
 
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::color_coords::ColorCoords;
+use crate::primitives::color::color_model::ColorModel;
+use crate::primitives::color::oklab::{self, Oklab};
+use crate::primitives::color::srgb_transfer;
+use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::math::domain;
 use crate::primitives::math::libm_ext::Libm;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::color_coords::ColorCoords;
-use crate::primitives::paint::color::color_model::ColorModel;
-use crate::primitives::paint::color::oklab::{self, Oklab};
-use crate::primitives::paint::color::srgb_transfer;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
 use std::f32::consts::TAU;
 
 /// Chroma below which a color has no hue and the caller's fallback answers: `f32` rounding leaves

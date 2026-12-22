@@ -1,6 +1,10 @@
 //! What the display scale and a transform do to what is drawn.
 
 use crate::common::span::Span;
+use crate::primitives::brush::fill_kind::FillKind;
+use crate::primitives::brush::gradient::Spread;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::fit::FitMap;
 use crate::primitives::geometry::rect::Rect;
@@ -11,10 +15,6 @@ use crate::primitives::identity::icon_ref::IconRef;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::packed::fill_axis::FillAxis;
 use crate::primitives::paint::border::Border;
-use crate::primitives::paint::brush::gradient::Spread;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
-use crate::primitives::paint::fill_kind::FillKind;
 use crate::primitives::paint::line_style::{LineCap, LineJoin};
 use crate::primitives::paint::lut_row::LutRow;
 use crate::renderer::frontend::composer::stroke_bbox::StrokeBbox;

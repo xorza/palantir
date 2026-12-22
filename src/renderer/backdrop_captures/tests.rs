@@ -4,12 +4,12 @@ use crate::damage::dirty_backdrops::DirtyBackdrops;
 use crate::display::Display;
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::identity::backdrop_key::BackdropKey;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::SizeSpec;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::material::Material;
 use crate::renderer::backdrop_captures::{
     BackdropCaptures, BackdropDamage, BackdropTicket, Settled, TicketResult,

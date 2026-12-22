@@ -1,12 +1,12 @@
 //! [`Paint`]: what covers a box, a rect shape's, a circle's, a triangle's or a node's.
 
+use crate::primitives::brush::Brush;
+use crate::primitives::brush::gradient::Gradient;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::math::domain::is_invisible;
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::border::Border;
-use crate::primitives::paint::brush::Brush;
-use crate::primitives::paint::brush::gradient::Gradient;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::material_paint::MaterialPaint;
 use crate::primitives::paint::shadow::Shadow;

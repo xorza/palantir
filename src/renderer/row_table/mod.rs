@@ -4,7 +4,7 @@
 //!
 //! Each row is 256 [`RgbaF16`] texels (2048 bytes), **premultiplied linear-RGB**, uploaded to an
 //! `Rgba16Float` texture with no auto-decode. Premultiplied so the sampler blends the way the
-//! stops do (see [`crate::primitives::paint::brush`]); the shader makes the sample straight before
+//! stops do (see [`crate::primitives::brush`]); the shader makes the sample straight before
 //! multiplying by the fill color.
 //!
 //! f16, not u8: a dark stop linearizes tiny (`#1a1a2e`'s red ≈ 3/255), so an 8-bit linear row
@@ -12,9 +12,9 @@
 //!
 //! Stops are sRGB bytes; `bake::row` decodes each to linear once per row.
 //!
-//! - [`Interpolation::Linear`](crate::primitives::paint::brush::gradient::Interpolation::Linear):
+//! - [`Interpolation::Linear`](crate::primitives::brush::gradient::Interpolation::Linear):
 //!   physically linear blend; dips at the midpoint of saturated complementary pairs.
-//! - [`Interpolation::Oklab`](crate::primitives::paint::brush::gradient::Interpolation::Oklab):
+//! - [`Interpolation::Oklab`](crate::primitives::brush::gradient::Interpolation::Oklab):
 //!   stops converted to Oklab once. Perceptually uniform; the CSS Color 4 default.
 
 use crate::common::clock_sweep::{
@@ -22,8 +22,8 @@ use crate::common::clock_sweep::{
 };
 use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::common::hash::Hasher;
-use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
+use crate::primitives::brush::gradient::color_ramp::ColorRamp;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::paint::lut_row::LutRow;
 use crate::renderer::row_table::bake::LutRowTexels;
 use crate::renderer::row_table::counters::RowTableCounters;
@@ -447,9 +447,9 @@ pub(crate) mod internals {
     #[cfg(test)]
     use crate::common::counters::CounterSet;
     #[cfg(test)]
-    use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
+    use crate::primitives::brush::gradient::color_ramp::ColorRamp;
     #[cfg(test)]
-    use crate::primitives::paint::color::rgba_f16::RgbaF16;
+    use crate::primitives::color::rgba_f16::RgbaF16;
     #[cfg(test)]
     use crate::primitives::paint::lut_row::LutRow;
     use crate::renderer::row_table::RowTable;

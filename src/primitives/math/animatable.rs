@@ -176,7 +176,7 @@ impl<T: Animatable, const N: usize> Animatable for [T; N] {
     }
 }
 
-// `RgbaF32` blends in premultiplied Oklab (see `primitives/paint/color/mod.rs`).
+// `RgbaF32` blends in premultiplied Oklab (see `primitives/color/mod.rs`).
 //
 // No `Option<T>` blanket: what an absent value blends through is each type's own answer. A
 // chrome that is absent paints as `Chrome::NONE`, so `Option<Chrome>` blends through it; an

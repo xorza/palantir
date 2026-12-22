@@ -1,9 +1,9 @@
 //! One indexed-triangle mesh draw.
 
 use crate::common::span::Span;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::fit::FitMap;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::renderer::frontend::paint_sink::{PaintPayload, PaintSink};
 use crate::renderer::frontend::payload::spin::Spin;
 use glam::Vec2;

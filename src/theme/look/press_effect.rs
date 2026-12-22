@@ -2,9 +2,9 @@
 
 use std::time::Duration;
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::effect::press_params::PressParams;
-use crate::primitives::paint::color::RgbaF32;
 
 /// The effect a themed widget draws over its chrome and under its content for each press, as
 /// Compose's theme supplies its `Indication` to every clickable: the effect, the colors it reads,
@@ -49,8 +49,8 @@ mod tests {
 
     use ron::ser;
 
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::effect::effect_name::EffectName;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::theme::look::press_effect::PressEffect;
 
     /// A theme file names a press effect by its string and writes its times in seconds; a file

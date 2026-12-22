@@ -213,11 +213,11 @@ pub mod widget {
     /// [`is_invisible`](domain::is_invisible) a magnitude that paints nothing by it, and
     /// [`band_fraction`](domain::band_fraction) where a centered knob sits along its track.
     pub mod domain {
+        pub use crate::primitives::color::is_color;
         pub use crate::primitives::math::domain::{
             EPS, band_fraction, is_angle, is_extent, is_factor, is_fraction, is_invisible, is_lane,
             is_length, is_length_lane, is_offset, is_positive, is_refractive_index,
         };
-        pub use crate::primitives::paint::color::is_color;
     }
 }
 
@@ -275,9 +275,26 @@ pub use icons::icon_table::{IconDefinition, IconTable};
 pub use image_registry::error::ImageSizeError;
 pub use image_registry::image_handle::ImageHandle;
 pub use palantir_derive::EffectParams;
+pub use primitives::brush::Brush;
+pub use primitives::brush::gradient::color_ramp::ColorRamp;
+pub use primitives::brush::gradient::conic_geometry::ConicGeometry;
+pub use primitives::brush::gradient::gradient_geometry::GradientGeometry;
+pub use primitives::brush::gradient::linear_geometry::LinearGeometry;
+pub use primitives::brush::gradient::radial_geometry::RadialGeometry;
+pub use primitives::brush::gradient::stops::{GradientStops, Stop};
+pub use primitives::brush::gradient::{Gradient, Interpolation, Spread};
+pub use primitives::color::RgbaF32;
+pub use primitives::color::color_coords::ColorCoords;
+pub use primitives::color::color_model::ColorModel;
+pub use primitives::color::error::ParseColorError;
+pub use primitives::color::srgba_u8::SrgbaU8;
+pub use primitives::effect::backdrop_fallback::BackdropFallback;
 pub use primitives::effect::effect_kind::{BackdropEffect, ColorEffect, EffectKind};
 pub use primitives::effect::effect_name::EffectName;
 pub use primitives::effect::effect_params::{EffectParam, EffectParams, ParamType, ParamValue};
+pub use primitives::effect::frosted_params::FrostedParams;
+pub use primitives::effect::glass_params::GlassParams;
+pub use primitives::effect::lens::Lens;
 pub use primitives::effect::press_params::PressParams;
 pub use primitives::geometry::corners::Corners;
 pub use primitives::geometry::cubic_bezier::CubicBezier;
@@ -326,31 +343,14 @@ pub use primitives::layout::track::Track;
 pub use primitives::layout::visibility::Visibility;
 pub use primitives::math::num::Number;
 pub use primitives::paint::border::Border;
-pub use primitives::paint::brush::Brush;
-pub use primitives::paint::brush::gradient::color_ramp::ColorRamp;
-pub use primitives::paint::brush::gradient::conic_geometry::ConicGeometry;
-pub use primitives::paint::brush::gradient::gradient_geometry::GradientGeometry;
-pub use primitives::paint::brush::gradient::linear_geometry::LinearGeometry;
-pub use primitives::paint::brush::gradient::radial_geometry::RadialGeometry;
-pub use primitives::paint::brush::gradient::stops::{GradientStops, Stop};
-pub use primitives::paint::brush::gradient::{Gradient, Interpolation, Spread};
 pub use primitives::paint::chrome::Chrome;
-pub use primitives::paint::color::RgbaF32;
-pub use primitives::paint::color::color_coords::ColorCoords;
-pub use primitives::paint::color::color_model::ColorModel;
-pub use primitives::paint::color::error::ParseColorError;
-pub use primitives::paint::color::srgba_u8::SrgbaU8;
 pub use primitives::paint::content_type::ContentType;
 pub use primitives::paint::image::Image;
 pub use primitives::paint::image::error::ImageDataError;
 pub use primitives::paint::image::image_filter::{ImageDownsample, ImageFilter};
 pub use primitives::paint::line_style::{Dash, LineCap, LineJoin};
 pub use primitives::paint::material::Material;
-pub use primitives::paint::material::backdrop_fallback::BackdropFallback;
 pub use primitives::paint::material::backdrop_reach::BackdropReach;
-pub use primitives::paint::material::frosted_params::FrostedParams;
-pub use primitives::paint::material::glass_params::GlassParams;
-pub use primitives::paint::material::lens::Lens;
 pub use primitives::paint::material::material_effect::MaterialEffect;
 pub use primitives::paint::material::material_paint::MaterialPaint;
 pub use primitives::paint::paint::Paint;

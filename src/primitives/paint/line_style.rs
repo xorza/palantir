@@ -86,7 +86,7 @@ impl NanCheck for Dash {
 
 #[cfg(test)]
 mod tests {
-    use crate::primitives::paint::color::RgbaF32;
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::paint::line_style::Dash;
     use crate::primitives::paint::stroke::Stroke;
 

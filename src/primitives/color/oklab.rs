@@ -1,7 +1,7 @@
 //! [`Oklab`]: Björn Ottosson's perceptual color space, and its conversions to and from linear
 //! RGB.
 
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::color::RgbaF32;
 
 /// A color in Oklab: perceived lightness `l`, roughly `0..1`, and the green–red `a` and
 /// blue–yellow `b` axes, roughly `-0.5..0.5`. Matrix constants from Ottosson's reference
@@ -104,8 +104,8 @@ pub(crate) fn cbrt(x: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use crate::primitives::color::oklab;
     use crate::primitives::math::libm_ext::Libm;
-    use crate::primitives::paint::color::oklab;
 
     /// Exact cubes come back exactly, the sign is kept, zero, infinities and NaN pass through, and
     /// over a sweep of about 500,000 values of either sign, from subnormal to 1e30, each root is

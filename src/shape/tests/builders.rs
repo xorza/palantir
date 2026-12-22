@@ -1,5 +1,8 @@
 use crate::host::harness::Harness;
 use crate::internals::panic_probe;
+use crate::primitives::brush::gradient::Gradient;
+use crate::primitives::brush::gradient::color_ramp::ColorRamp;
+use crate::primitives::color::{self, RgbaF32};
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::mesh::Mesh;
@@ -8,9 +11,6 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::math::domain;
 use crate::primitives::packed::serde::LaneCodec;
 use crate::primitives::paint::border::Border;
-use crate::primitives::paint::brush::gradient::Gradient;
-use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
-use crate::primitives::paint::color::{self, RgbaF32};
 use crate::primitives::paint::line_style::Dash;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;

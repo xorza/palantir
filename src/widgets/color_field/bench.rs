@@ -6,7 +6,7 @@
 
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
-use crate::primitives::paint::color::color_model::ColorModel;
+use crate::primitives::color::color_model::ColorModel;
 use crate::primitives::paint::image::Image;
 use crate::widgets::color_field::fill;
 use criterion::Criterion;

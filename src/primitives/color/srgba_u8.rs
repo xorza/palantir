@@ -61,7 +61,7 @@ impl SrgbaU8 {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    use crate::primitives::paint::color::srgba_u8::SrgbaU8;
+    use crate::primitives::color::srgba_u8::SrgbaU8;
 
     impl SrgbaU8 {
         /// The largest difference from `other` on any one channel, alpha included, as a test

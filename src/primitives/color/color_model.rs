@@ -1,9 +1,9 @@
 //! Which set of axes a picker drives.
 
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::hsv::{self, HsvBlock};
-use crate::primitives::paint::color::okhsv::{self, OkhsvBlock, OkhsvSlice};
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::hsv::{self, HsvBlock};
+use crate::primitives::color::okhsv::{self, OkhsvBlock, OkhsvSlice};
+use crate::primitives::color::srgba_u8::SrgbaU8;
 
 /// The color model a picker's field and hue bar work in, and a [`ColorCoords`](crate::ColorCoords)
 /// reads its axes in. In both, every axis is `0..1` and the hue wraps. Serialized so a host can

@@ -8,10 +8,10 @@ use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::easing::Easing;
 use crate::animation::spring::Spring;
 use crate::animation::tests::support::{self, Release, SLOT};
+use crate::primitives::color::RgbaF32;
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::math::domain;
 use crate::primitives::math::libm_ext::Libm;
-use crate::primitives::paint::color::RgbaF32;
 
 /// Accepted springs stay finite and settle on the step the closed form names. Step
 /// 0 is the change's frame.
@@ -484,7 +484,7 @@ fn color_spring_converges_to_target() {
 
 #[test]
 fn solid_brush_spring_matches_color_trajectory() {
-    use crate::primitives::paint::brush::Brush;
+    use crate::primitives::brush::Brush;
 
     let mut color_map = AnimationMapTyped::<RgbaF32>::default();
     let mut brush_map = AnimationMapTyped::<Brush>::default();

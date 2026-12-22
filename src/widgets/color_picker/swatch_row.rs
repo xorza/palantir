@@ -1,6 +1,6 @@
 //! Where a color picker's swatch row takes its colors from.
 
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::color::RgbaF32;
 
 /// The swatch row of a [`ColorPicker`](crate::ColorPicker): one choice, so no two setters can
 /// conflict. A click on a swatch picks its color.

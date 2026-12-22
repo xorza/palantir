@@ -3,6 +3,7 @@
 use crate::host::harness::Harness;
 use crate::internals::paint_capture::PaintCall;
 use crate::layout::tests::support::PARAGRAPH;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -10,7 +11,6 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::align::Align;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::border::Border;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::paint::Paint;
 use crate::scene::layer::Layer;
 use crate::scene::tree::node_id::NodeId;

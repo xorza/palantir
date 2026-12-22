@@ -3,9 +3,9 @@
 use crate::host::harness::Harness;
 use crate::internals::paint_capture::PaintCall;
 use crate::internals::panic_probe;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::line_style::LineCap;
 use crate::primitives::paint::stroke::Stroke;
 use crate::scene::forest::Forest;

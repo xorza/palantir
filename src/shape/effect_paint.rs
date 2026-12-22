@@ -5,12 +5,12 @@ use std::fmt;
 
 use crate::effect::MAX_IMAGE_SLOTS;
 use crate::image_registry::image_handle::ImageHandle;
+use crate::primitives::brush::Brush;
+use crate::primitives::effect::backdrop_fallback::BackdropFallback;
 use crate::primitives::effect::effect_kind::{BackdropEffect, ColorEffect, EffectKind, ErasedRead};
 use crate::primitives::effect::effect_name::{CheckedEffectName, EffectName};
 use crate::primitives::effect::effect_params::EffectParams;
 use crate::primitives::math::domain;
-use crate::primitives::paint::brush::Brush;
-use crate::primitives::paint::material::backdrop_fallback::BackdropFallback;
 use crate::shape::PaintedBy;
 use crate::shape::circle::CircleShape;
 use crate::shape::closed_shape::ClosedShape;

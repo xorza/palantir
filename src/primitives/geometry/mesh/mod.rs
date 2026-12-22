@@ -4,12 +4,12 @@
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::rect::aabb::Aabb;
 use crate::primitives::math::domain::vec2;
 use crate::primitives::math::float_hash::FloatHash;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
 use bytemuck::{Pod, Zeroable};
 use glam::Vec2;
 use std::hash::Hasher as _;

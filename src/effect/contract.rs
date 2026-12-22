@@ -11,11 +11,11 @@ use naga::{Module, ScalarKind, StructMember, TypeInner, VectorSize};
 use crate::effect::effect_module::EffectModule;
 use crate::effect::error::{EffectError, EntryMismatch, ParamMismatch, WgslError};
 use crate::effect::{MAX_IMAGE_SLOTS, MAX_PARAMS_SIZE};
+use crate::primitives::brush::fill_kind::FillKind;
+use crate::primitives::brush::gradient::Spread;
 use crate::primitives::effect::effect_kind::KindId;
 use crate::primitives::effect::effect_params::{EffectParam, ParamType};
 use crate::primitives::paint::antialias::AA_HALF_WIDTH;
-use crate::primitives::paint::brush::gradient::Spread;
-use crate::primitives::paint::fill_kind::FillKind;
 use crate::primitives::wgsl::{
     ANTIALIAS, ARC_SEGMENTS, CLIP_DEPTH_BITS, COLOR, COMPOSITE, FRAME, FRAME_GROUP, GRADIENT_FILL,
     GRADIENT_LUT, SDF, SHAPE_TEMPLATE, TURN, VIEWPORT,

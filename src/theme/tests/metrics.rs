@@ -2,12 +2,12 @@ use glam::Vec2;
 
 use crate::animation::animation_spec::AnimationSpec;
 
+use crate::primitives::brush::Brush;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::effect::backdrop_fallback::BackdropFallback;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
-use crate::primitives::paint::brush::Brush;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::material::Material;
-use crate::primitives::paint::material::backdrop_fallback::BackdropFallback;
 use crate::primitives::paint::shadow::Shadow;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::metrics::{

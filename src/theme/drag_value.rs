@@ -1,8 +1,8 @@
 //! What a drag value wears: one set of looks for the scrub chip and the text field it becomes
 //! while typed into, the field's caret, selection and placeholder, and the chip's range fill.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::input::interaction::response::Response;
-use crate::primitives::paint::color::RgbaF32;
 use crate::theme::button::ButtonTheme;
 use crate::theme::look::WidgetLook;
 use crate::theme::look::engagement::Engagement;

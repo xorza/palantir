@@ -1,9 +1,9 @@
 //! The model-tagged axis triple a picker drives, so no widget branches on the model.
 
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::color_model::ColorModel;
+use crate::primitives::color::{hsv, okhsv};
 use crate::primitives::math::domain;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::color_model::ColorModel;
-use crate::primitives::paint::color::{hsv, okhsv};
 
 /// Hue, saturation and value in a [`ColorModel`], each `0..=1`: a picker's three axes, retained
 /// between frames, since black has no hue and gray no saturation, so re-deriving from the bound

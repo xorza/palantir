@@ -1,4 +1,4 @@
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::color::RgbaF32;
 use crate::widgets::color_picker::history::History;
 
 /// The row starts full so it never changes length, though a default history holds nothing until first read.
@@ -12,8 +12,8 @@ fn presets_fill_the_row() {
 /// The presets are the derived list: hue 11/12 last, then the neutrals ending at black and white.
 #[test]
 fn presets_are_the_derived_list() {
-    use crate::primitives::paint::color::color_coords::ColorCoords;
-    use crate::primitives::paint::color::color_model::ColorModel;
+    use crate::primitives::color::color_coords::ColorCoords;
+    use crate::primitives::color::color_model::ColorModel;
     let mut history = History::default();
     let colors = history.colors();
     assert_eq!(

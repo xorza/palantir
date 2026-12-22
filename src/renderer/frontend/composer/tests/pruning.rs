@@ -3,12 +3,12 @@
 use crate::common::span::Span;
 use crate::internals::compose_rig::ComposeRig;
 use crate::internals::paint_capture::PaintCapture;
+use crate::primitives::brush::fill_kind::FillKind;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::paint::border::Border;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::fill_kind::FillKind;
 use crate::primitives::paint::lut_row::LutRow;
 use crate::renderer::frontend::composer::tests::quad_builder::QuadBuilder;
 use crate::renderer::frontend::composer::tests::support::{
@@ -316,8 +316,8 @@ fn prune_steady_state_across_repeated_compose_calls() {
 fn clear_fold_absorbs_covers_and_rejects_non_qualifying() {
     type Build = fn(&mut PaintCapture);
 
+    use crate::primitives::brush::gradient::Spread;
     use crate::primitives::packed::fill_axis::FillAxis;
-    use crate::primitives::paint::brush::gradient::Spread;
 
     let vp = UVec2::new(200, 200);
     let bg = RgbaF32::srgb(0.14, 0.16, 0.22);

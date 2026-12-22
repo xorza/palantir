@@ -1,8 +1,8 @@
 //! How a lowered shape fills: a color or an interned gradient.
 
 use crate::common::content_hash::ContentHash;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::math::nan::NanCheck;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::shape::record_store::recorded_gradients::GradientId;
 
 /// No `Hash` derive: a `Gradient`'s [`GradientId`] is a per-frame index, so a derived hash would
@@ -55,7 +55,7 @@ impl NanCheck for LoweredBrush {
 #[cfg(test)]
 mod tests {
     use crate::common::content_hash::ContentHash;
-    use crate::primitives::paint::color::RgbaF32;
+    use crate::primitives::color::RgbaF32;
     use crate::shape::paint::lowered_brush::LoweredBrush;
     use crate::shape::record_store::recorded_gradients::GradientId;
 

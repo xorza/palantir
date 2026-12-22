@@ -1,9 +1,9 @@
 //! [`ClosedImage`]: an image over a closed shape.
 
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::renderer::frontend::paint_sink::PaintSink;
 use crate::renderer::frontend::payload::draw_closed_payload::{
     ClosedPaintPayload, DrawClosedPayload,

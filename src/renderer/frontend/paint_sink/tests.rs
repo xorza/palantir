@@ -2,12 +2,12 @@
 
 use crate::common::span::Span;
 use crate::internals::paint_capture::{PaintCall, PaintCapture};
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::fit::FitMap;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::line_style::LineJoin;
 use crate::renderer::frontend::paint_sink::PaintSink;
 use crate::renderer::frontend::paint_sink::{DrawAnimation, PaintPayload};

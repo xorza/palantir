@@ -3,7 +3,7 @@ use std::rc::Rc;
 use glam::UVec2;
 
 use crate::host::harness::Harness;
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::preference::Preference;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme::{self, Dark, Light};

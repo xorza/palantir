@@ -6,8 +6,8 @@ use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::spring::Spring;
 use crate::animation::tests::support::{self, AnimationUi, Release, SLOT};
 use crate::host::harness::Harness;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::paint::Paint;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
@@ -77,10 +77,10 @@ fn spring_snap_fields_carry_target_immediately() {
 
 #[test]
 fn gradient_snap_clears_only_its_chrome_velocity() {
+    use crate::primitives::brush::Brush;
+    use crate::primitives::brush::gradient::Gradient;
     use crate::primitives::geometry::corners::Corners;
     use crate::primitives::paint::border::Border;
-    use crate::primitives::paint::brush::Brush;
-    use crate::primitives::paint::brush::gradient::Gradient;
     use crate::primitives::paint::chrome::Chrome;
     use crate::primitives::paint::shadow::Shadow;
 
@@ -150,8 +150,8 @@ fn gradient_snap_clears_only_its_chrome_velocity() {
 
 #[test]
 fn gradient_snap_inside_look_repaints_only_until_numeric_fields_settle() {
-    use crate::primitives::paint::brush::Brush;
-    use crate::primitives::paint::brush::gradient::Gradient;
+    use crate::primitives::brush::Brush;
+    use crate::primitives::brush::gradient::Gradient;
     use crate::primitives::paint::chrome::Chrome;
     use crate::theme::look::animated_look::AnimatedLook;
     use crate::theme::text_style::TextStyle;

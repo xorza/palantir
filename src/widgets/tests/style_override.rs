@@ -3,10 +3,10 @@
 use crate::theme::color_scheme::ColorScheme;
 
 use crate::host::harness::Harness;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::scene::layer::Layer;
 use crate::shape::record::ShapeRecord;
 use crate::text::font_slant::FontSlant;

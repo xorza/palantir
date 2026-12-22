@@ -83,8 +83,8 @@ impl WidgetLook {
 
 #[cfg(test)]
 mod tests {
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::paint::chrome::Chrome;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::theme::look::WidgetLook;
     use crate::theme::text_style_overrides::TextStyleOverrides;
 

@@ -1,6 +1,6 @@
 //! What a spinner wears, and how fast it turns.
 
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::color::RgbaF32;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 use std::f32::consts;

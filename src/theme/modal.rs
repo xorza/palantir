@@ -1,8 +1,8 @@
 //! What a modal wears: the dialog surface and the scrim that dims what is behind it.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::material::Material;
 use crate::theme::metrics::{FloatMaterial, MaterialRefusal, Metrics};
 use crate::theme::palette::Palette;

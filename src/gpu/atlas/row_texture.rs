@@ -8,7 +8,7 @@ use crate::gpu::device::gpu::Gpu;
 use crate::gpu::resource::frame_group::RowView;
 use crate::gpu::resource::gpu_ctx::{GpuCtx, Staged};
 use crate::gpu::texel::TargetSpec;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::renderer::row_table::FlushedRows;
 use crate::renderer::row_table::bake::LUT_ROW_TEXELS;
 use glam::UVec2;
@@ -162,7 +162,7 @@ mod tests {
     use crate::common::expiry_window::EXPIRY_FRAMES;
     use crate::gpu::atlas::row_texture::{ROW_PITCH, RowTexture};
     use crate::gpu::test_gpu::{TestGpu, headless_test_gpu};
-    use crate::primitives::paint::color::rgba_f16::RgbaF16;
+    use crate::primitives::color::rgba_f16::RgbaF16;
     use crate::renderer::row_table::RowTable;
     use crate::renderer::row_table::bake::LutRowTexels;
     use crate::renderer::row_table::tests::support::{baked, magenta, ramp, table};

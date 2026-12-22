@@ -10,6 +10,7 @@ use crate::theme::color_scheme::ColorScheme;
 
 use crate::host::harness::Harness;
 use crate::internals::oracle;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
@@ -17,7 +18,6 @@ use crate::primitives::layout::track::Track;
 use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::shadow::Shadow;
 use crate::scene::layer::Layer;
 use crate::scene::tree::node_id::NodeId;

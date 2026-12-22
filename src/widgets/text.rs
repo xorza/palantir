@@ -1,9 +1,9 @@
 //! The standalone text leaf: labels, paragraphs and headings.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::layout::align::Align;
 use crate::primitives::math::domain;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
 use crate::text::font_family::FontFamily;

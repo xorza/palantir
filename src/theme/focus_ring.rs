@@ -1,6 +1,6 @@
 //! The ring drawn around the keyboard-focused widget.
 
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::color::RgbaF32;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 

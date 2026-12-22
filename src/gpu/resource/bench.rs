@@ -23,7 +23,7 @@ use crate::gpu::resource::upload_staging::UploadStaging;
 use crate::gpu::surface::texel_readback::TexelReadback;
 use crate::gpu::texel;
 use crate::gpu::texel::TargetSpec;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::renderer::row_table::bake::LUT_ROW_TEXELS;
 use criterion::{Criterion, Throughput};
 use glam::UVec2;

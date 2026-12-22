@@ -6,14 +6,14 @@ use std::time::Duration;
 use glam::Vec2;
 
 use crate::animation::animation_spec::AnimationSpec;
+use crate::primitives::brush::Brush;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::math::lerp::Lerp;
-use crate::primitives::paint::brush::Brush;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::shadow::ShadowKind;
 use crate::text::font_family::FontFamily;
 use crate::text::font_slant::FontSlant;

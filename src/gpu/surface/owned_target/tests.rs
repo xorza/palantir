@@ -3,7 +3,7 @@ use crate::gpu::surface::owned_target::OwnedTarget;
 use crate::gpu::test_gpu::{headless_test_gpu, isolated_headless_test_gpu};
 use crate::gpu::texel::TargetSpec;
 use crate::internals::panic_probe;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
+use crate::primitives::color::srgba_u8::SrgbaU8;
 use glam::UVec2;
 
 /// A 3 × 2 texture cleared to (0.2, 0.4, 0.6, 1.0) reads back as six pixels of

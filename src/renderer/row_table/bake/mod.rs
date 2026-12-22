@@ -2,8 +2,8 @@
 //! interpolation between stops are premultiplied (CSS Color 4 §12.3), as the
 //! shaders filter in the same space.
 
-use crate::primitives::paint::brush::gradient::color_ramp::{ColorRamp, RampColors};
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
+use crate::primitives::brush::gradient::color_ramp::{ColorRamp, RampColors};
+use crate::primitives::color::rgba_f16::RgbaF16;
 
 pub(crate) const LUT_ROW_TEXELS: usize = 256;
 pub(crate) type LutRowTexels = [RgbaF16; LUT_ROW_TEXELS];

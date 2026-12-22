@@ -3,9 +3,9 @@
 //! ramp.
 
 use crate::animation::animation_spec::AnimationSpec;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::ink_bound::{InkBound, fallback_alpha};
 use glam::Vec2;

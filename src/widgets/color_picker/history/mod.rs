@@ -1,8 +1,8 @@
 //! The swatch row a picker keeps for itself, and the colors it starts with.
 
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::color_coords::ColorCoords;
-use crate::primitives::paint::color::color_model::ColorModel;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::color_coords::ColorCoords;
+use crate::primitives::color::color_model::ColorModel;
 use tinyvec::ArrayVec;
 
 /// Recently committed colors, most recent first, seeded with a preset row so it keeps its length;
@@ -63,7 +63,7 @@ impl History {
 
 #[cfg(test)]
 pub(crate) mod internals {
-    use crate::primitives::paint::color::RgbaF32;
+    use crate::primitives::color::RgbaF32;
     use crate::widgets::color_picker::history::History;
 
     impl History {

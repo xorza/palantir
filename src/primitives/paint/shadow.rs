@@ -1,9 +1,9 @@
 //! One drop or inset shadow behind a chrome or shape.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::math::animatable::PX_SETTLE_EPS;
 use crate::primitives::math::domain::{self, vec2};
 use crate::primitives::math::nan::{self, NanCheck};
-use crate::primitives::paint::color::RgbaF32;
 use glam::Vec2;
 use palantir_derive::{Animatable, Lerp};
 

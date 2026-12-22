@@ -19,7 +19,7 @@ use crate::gpu::resource::frame_group::FrameGroup;
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::gpu::texel;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::paint::content_type::ContentType;
 use crate::primitives::wgsl::FRAME_GROUP;
 use crate::renderer::render_buffer::clip_chain::ClipChain;

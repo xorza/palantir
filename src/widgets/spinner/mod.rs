@@ -1,13 +1,13 @@
 //! The indeterminate activity spinner, rotating on the paint clock.
 
 use crate::animation::motion_role::MotionRole;
+use crate::primitives::brush::gradient::color_ramp::ColorRamp;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::primitives::math::domain::is_invisible;
-use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::line_style::LineCap;
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::Shape;

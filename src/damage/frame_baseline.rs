@@ -1,6 +1,6 @@
 //! The frame-wide half of the damage baseline.
 
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::color::RgbaF32;
 
 /// What a presented frame was painted under besides its widgets.
 ///

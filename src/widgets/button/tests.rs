@@ -161,8 +161,8 @@ fn space_and_enter_click_a_focused_button() {
 /// color of its own, so each case names its look; no transition, so a state change shows at once.
 #[test]
 fn show_with_hands_the_body_its_states_ink() {
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::identity::widget_id::WidgetId;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::theme::look::WidgetLook;
     use crate::theme::look::stateful_look::StatefulLook;
     use crate::theme::text_style_overrides::TextStyleOverrides;
@@ -315,6 +315,7 @@ mod press {
     use crate::animation::animation_spec::AnimationSpec;
     use crate::host::harness::Harness;
     use crate::internals::paint_capture::PaintCall;
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::effect::effect_name::EffectName;
     use crate::primitives::effect::press_params::PressParams;
     use crate::primitives::geometry::corners::Corners;
@@ -323,7 +324,6 @@ mod press {
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::pointer::PointerButton;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::shape::geometry::box_geometry::PlacedBox;
     use crate::shape::geometry::closed_geometry::PlacedClosed;
     use crate::theme::Theme;

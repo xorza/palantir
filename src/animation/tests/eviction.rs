@@ -6,8 +6,8 @@ use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_slot::AnimationSlot;
 use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::tests::support;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::math::animatable::Animatable;
-use crate::primitives::paint::color::RgbaF32;
 use glam::Vec2;
 
 /// One tick of `slot` under `id` on render frame `frame`; the value it reads.

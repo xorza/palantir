@@ -1,6 +1,10 @@
 //! The assembled color picker: the panel, its retained state, and the rule
 //! deciding which control's write reaches the bound color.
 
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::color_coords::ColorCoords;
+use crate::primitives::color::color_model::ColorModel;
+use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::axis::Axis;
@@ -8,10 +12,6 @@ use crate::primitives::layout::grid_cell::GridCell;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::primitives::math::domain;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::color_coords::ColorCoords;
-use crate::primitives::paint::color::color_model::ColorModel;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
 use crate::theme::color_picker::ColorPickerTheme;
 use crate::ui::Ui;
 use crate::widget_core::configurator::Configurator;

@@ -1,8 +1,8 @@
 //! `#[derive(Lerp, Animatable)]`, read back field by field on probe structs.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::math::lerp::Lerp;
-use crate::primitives::paint::color::RgbaF32;
 use glam::Vec2;
 use palantir_derive::{Animatable, Lerp};
 

@@ -114,11 +114,11 @@ impl ValueArea<'_> {
 #[cfg(test)]
 mod tests {
     use crate::host::harness::Harness;
+    use crate::primitives::color::RgbaF32;
+    use crate::primitives::color::color_coords::ColorCoords;
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::pointer::PointerButton;
-    use crate::primitives::paint::color::RgbaF32;
-    use crate::primitives::paint::color::color_coords::ColorCoords;
     use crate::scene::layer::Layer;
     use crate::ui::Ui;
     use crate::widget_core::configure::Configure;

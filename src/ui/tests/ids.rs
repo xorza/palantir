@@ -120,8 +120,8 @@ fn duplicate_explicit_widget_ids_are_outlined() {
 #[test]
 fn collision_outlines_repaint_whole_until_they_clear() {
     use crate::damage::Damage;
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::paint::chrome::Chrome;
-    use crate::primitives::paint::color::RgbaF32;
 
     let mut h = Harness::mono(UVec2::new(100, 100));
     let frame = |h: &mut Harness, duplicate: bool, red: f32| {

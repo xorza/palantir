@@ -1,10 +1,10 @@
 //! Row assignment: reuse, dedup, and the reserved fallback at row zero.
 
-use crate::primitives::paint::brush::gradient::Gradient;
-use crate::primitives::paint::brush::gradient::Interpolation;
-use crate::primitives::paint::brush::gradient::stops::Stop;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
+use crate::primitives::brush::gradient::Gradient;
+use crate::primitives::brush::gradient::Interpolation;
+use crate::primitives::brush::gradient::stops::Stop;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::renderer::row_table::tests::support::{
     assert_real_row, distinct_grad, fill_rows, magenta, runs,
 };

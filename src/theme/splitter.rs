@@ -1,6 +1,6 @@
 //! What a splitter's divider wears, and how wide it is to grab.
 
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::color::RgbaF32;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 

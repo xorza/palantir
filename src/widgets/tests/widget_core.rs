@@ -3,6 +3,7 @@
 
 use crate::host::harness::Harness;
 use crate::internals::panic_probe;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -15,7 +16,6 @@ use crate::primitives::math::domain;
 use crate::primitives::packed::serde::LaneCodec;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::scene::node::Node;
 use crate::ui::Ui;
 use crate::widget_core::configurator::Configurator;

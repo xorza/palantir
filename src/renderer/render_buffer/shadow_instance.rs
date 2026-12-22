@@ -1,7 +1,7 @@
 //! [`ShadowInstance`]: a shadow's instance in the quad stream.
 
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::packed::half_simd::F16x4;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::renderer::render_buffer::quad_draw_row::QuadInstance;
 use crate::renderer::render_buffer::shape_header::ShapeHeader;
 use bytemuck::{Pod, Zeroable};

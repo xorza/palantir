@@ -1,9 +1,9 @@
 //! Triangle-mesh builder; lowers to `ShapeRecord::Mesh`.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::mesh::Mesh;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::paint::color::RgbaF32;
 use crate::shape::PaintedBy;
 use crate::shape::draw::Draw;
 use crate::shape::geometry::point_placement::PointPlacement;

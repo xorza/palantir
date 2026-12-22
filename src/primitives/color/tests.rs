@@ -1,5 +1,5 @@
 use crate::internals::panic_probe;
-use crate::primitives::paint::color::*;
+use crate::primitives::color::*;
 use ron::ser;
 
 /// Every sRGB byte survives `RgbaF32` exactly and `RgbaF16` (within half a display step), alpha

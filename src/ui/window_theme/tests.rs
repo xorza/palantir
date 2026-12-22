@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use crate::animation::animation_spec::AnimationSpec;
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::color::RgbaF32;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme::{Dark, Light};
 use crate::ui::window_theme::{Motion, WindowTheme};

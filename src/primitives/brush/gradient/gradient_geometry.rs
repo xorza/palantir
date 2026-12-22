@@ -1,10 +1,10 @@
 //! The per-kind half of a gradient: the geometry the shader projects a fragment onto.
 
+use crate::primitives::brush::gradient::conic_geometry::ConicGeometry;
+use crate::primitives::brush::gradient::linear_geometry::LinearGeometry;
+use crate::primitives::brush::gradient::radial_geometry::RadialGeometry;
 use crate::primitives::math::domain::{self, vec2};
 use crate::primitives::math::nan::NanCheck;
-use crate::primitives::paint::brush::gradient::conic_geometry::ConicGeometry;
-use crate::primitives::paint::brush::gradient::linear_geometry::LinearGeometry;
-use crate::primitives::paint::brush::gradient::radial_geometry::RadialGeometry;
 
 /// Which kind a [`Gradient`](crate::Gradient) is, with the geometry of that kind: the renderer
 /// draws exactly these three.

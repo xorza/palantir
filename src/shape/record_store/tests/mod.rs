@@ -2,11 +2,11 @@ mod lowering;
 
 use crate::common::content_hash::ContentHash;
 use crate::internals::panic_probe;
+use crate::primitives::brush::fill_kind::FillKind;
+use crate::primitives::brush::gradient::color_ramp::ColorRamp;
+use crate::primitives::brush::gradient::{Interpolation, Spread};
+use crate::primitives::color::RgbaF32;
 use crate::primitives::packed::fill_axis::FillAxis;
-use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
-use crate::primitives::paint::brush::gradient::{Interpolation, Spread};
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::fill_kind::FillKind;
 use crate::shape::polyline::PolylineColors;
 use crate::shape::record_store::RecordStore;
 use crate::shape::record_store::recorded_gradient::RecordedGradient;

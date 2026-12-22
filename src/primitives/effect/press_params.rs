@@ -2,7 +2,7 @@
 
 use glam::Vec2;
 
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::color::RgbaF32;
 
 /// The parameters of a press effect, an `EffectName<PressParams>` a theme's press slot names
 /// ([`PressEffect`](crate::PressEffect)). The effect's time is the seconds since the press: it runs

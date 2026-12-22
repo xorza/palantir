@@ -6,11 +6,11 @@ use crate::theme::color_scheme::ColorScheme;
 use std::f32::consts::TAU;
 
 use crate::animation::motion_role::MotionRole;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::circular_arc::CircularArc;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::visibility::Visibility;
-use crate::primitives::paint::color::RgbaF32;
 use crate::scene::layer::Layer;
 use crate::shape::Shape;
 use crate::shape::geometry::arc_geometry::ArcGeometry;

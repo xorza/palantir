@@ -1,11 +1,11 @@
 //! The saturation/value area of a color picker, and the texture it paints itself with.
 
+use crate::primitives::color::color_coords::ColorCoords;
+use crate::primitives::color::color_model::{ColorModel, HUE_BLOCK};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::math::domain;
-use crate::primitives::paint::color::color_coords::ColorCoords;
-use crate::primitives::paint::color::color_model::{ColorModel, HUE_BLOCK};
 use crate::primitives::paint::image::Image;
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::Shape;

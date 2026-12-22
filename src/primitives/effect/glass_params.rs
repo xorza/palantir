@@ -1,7 +1,7 @@
 //! [`GlassParams`]: what the stock glass reads.
 
 use crate::primitives::effect::effect_params::{EffectParam, EffectParams, ParamType};
-use crate::primitives::paint::material::lens::Lens;
+use crate::primitives::effect::lens::Lens;
 use std::mem::offset_of;
 
 /// The parameters of [`EffectName::GLASS`](crate::EffectName::GLASS): its saturation and grain, as

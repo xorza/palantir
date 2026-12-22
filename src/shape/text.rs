@@ -1,8 +1,8 @@
 //! The text-run builder; lowers to `ShapeRecord::Text`.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::layout::align::Align;
 use crate::primitives::math::domain::vec2;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::text::text_input::TextInput;
 use crate::shape::PaintedBy;
 use crate::shape::draw::Draw;

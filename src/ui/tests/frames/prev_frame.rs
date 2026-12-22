@@ -2,10 +2,10 @@
 
 use crate::display::system_scale::SystemScale;
 use crate::host::harness::Harness;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::scene::plane::Plane;
 use crate::ui::Ui;
 use crate::ui::tests::support::{self, SURFACE};

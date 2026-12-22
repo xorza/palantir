@@ -1,6 +1,6 @@
 //! [`BackdropReach`]: how far past its shape a backdrop effect reads.
 
-use crate::primitives::paint::material::lens::Lens;
+use crate::primitives::effect::lens::Lens;
 
 /// How far past its shape a backdrop effect reads, which the effect's source derives from its
 /// parameters ([`EffectSource::reach`](crate::EffectSource::reach)), a

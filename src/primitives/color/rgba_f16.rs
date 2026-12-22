@@ -1,8 +1,8 @@
 //! Linear RGB in four f16 lanes: the lowered color every draw lane carries.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::packed::half_simd::F16x4;
-use crate::primitives::paint::color::RgbaF32;
 
 /// Linear-RGB color packed as four f16 lanes in 8 B (align 2), half of `RgbaF32` at display
 /// precision (f16 carries ~3 decimal digits and magnitudes up to 65504, the bound

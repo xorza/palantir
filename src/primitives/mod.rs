@@ -1,6 +1,6 @@
-//! The value vocabulary every other layer is written in (geometry, layout, paint, text, identity,
-//! math, packed encodings) plus the lane macro for four-f16 types. Below every layer but
-//! `common`: nothing here reaches up into animation, scene, layout or renderer.
+//! The value vocabulary every other layer is written in (math, packed encodings, color, geometry,
+//! brushes, layout, text, identity, effects, paint) plus the lane macro for four-f16 types. Below
+//! every layer but `common`: nothing here reaches up into animation, scene, layout or renderer.
 
 /// The surface a four-lane [`F16x4`](crate::primitives::packed::half_simd::F16x4) newtype shares
 /// with its siblings: lane access, `Debug` naming the lanes, `Animatable` lane by lane, scalar
@@ -200,6 +200,8 @@ macro_rules! f16x4_lanes {
     };
 }
 
+pub(crate) mod brush;
+pub(crate) mod color;
 pub(crate) mod effect;
 pub(crate) mod file;
 pub(crate) mod geometry;

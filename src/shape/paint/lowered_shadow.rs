@@ -1,9 +1,9 @@
 //! A shadow lowered to its GPU-wire form.
 
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::packed::half_simd::F16x4;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::primitives::paint::shadow::Shadow;
 use crate::primitives::paint::shadow::ShadowKind;
 use glam::Vec2;

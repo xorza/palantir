@@ -1,9 +1,9 @@
 //! [`Stroke`]: what a line, a curve, an arc or a polyline is drawn with.
 
+use crate::primitives::brush::gradient::color_ramp::ColorRamp;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::math::domain;
 use crate::primitives::math::nan::NanCheck;
-use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::line_style::{Dash, LineCap, LineJoin};
 
 /// A line's paint: its color, multiplied along the path by a ramp where it has one; its width,

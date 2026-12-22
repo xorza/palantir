@@ -4,11 +4,11 @@
 use crate::host::harness::Harness;
 use crate::image_registry::image_handle::ImageHandle;
 use crate::internals::oracle::Oracle;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::image::Image;
 use crate::primitives::paint::stroke::Stroke;
 use crate::scene::layer::Layer;

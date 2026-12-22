@@ -4,11 +4,11 @@
 use crate::host::harness::Harness;
 use crate::internals::paint_capture::PaintCall;
 use crate::layout::tests::support::PARAGRAPH;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::align::Align;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::visibility::Visibility;
-use crate::primitives::paint::color::RgbaF32;
 use crate::scene::layer::Layer;
 use crate::scene::tree::node_id::NodeId;
 use crate::shape::Shape;

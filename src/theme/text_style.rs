@@ -1,7 +1,7 @@
 //! The font, size, weight, color and leading a run of text is shaped and painted with.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::math::domain;
-use crate::primitives::paint::color::RgbaF32;
 use crate::text::extent;
 use crate::text::font_family::FontFamily;
 use crate::text::font_slant::FontSlant;

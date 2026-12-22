@@ -1,6 +1,6 @@
 use crate::internals::panic_probe;
-use crate::primitives::paint::brush::gradient::Spread;
-use crate::primitives::paint::fill_kind::FillKind;
+use crate::primitives::brush::fill_kind::FillKind;
+use crate::primitives::brush::gradient::Spread;
 use crate::renderer::render_buffer::fill_form::{FillBrush, FillForm};
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 

@@ -4,12 +4,12 @@
 use crate::common::span::Span;
 use crate::internals::compose_rig::ComposeRig;
 use crate::internals::paint_capture::PaintCapture;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::circular_arc::CircularArc;
 use crate::primitives::geometry::fit::FitMap;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::urect::URect;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::primitives::paint::line_style::{Dash, LineCap, LineJoin};
 use crate::primitives::paint::lut_row::LutRow;
 use crate::renderer::frontend::composer::tests::curve_builder::CurveBuilder;
@@ -155,7 +155,7 @@ fn compose_polyline_emits_segments_and_join_chrome() {
 /// average: opaque red beside transparent black is red at half alpha.
 #[test]
 fn a_join_between_colors_averages_them_premultiplied() {
-    use crate::primitives::paint::color::rgba_f16::RgbaF16;
+    use crate::primitives::color::rgba_f16::RgbaF16;
     use crate::renderer::render_buffer::curve_kind::CurveKind;
 
     let red = RgbaF32::new(1.0, 0.0, 0.0, 1.0);
@@ -420,7 +420,7 @@ fn compose_splits_curve_batches_across_scissor_groups() {
 /// in both color lanes. A solid curve carries the solid tag and the fallback row.
 #[test]
 fn compose_threads_curve_fill_kind_and_lut_row_into_instances() {
-    use crate::primitives::paint::fill_kind::FillKind;
+    use crate::primitives::brush::fill_kind::FillKind;
     let tint = RgbaF32::new(0.25, 0.5, 1.0, 0.75).to_f16();
     let buf = run(
         |b, _arena| {

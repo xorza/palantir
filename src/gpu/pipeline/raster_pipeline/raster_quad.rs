@@ -4,7 +4,7 @@
 use crate::gpu::atlas::atlas_handle::Placement;
 use crate::gpu::atlas::page_list::MAX_PAGES;
 use crate::gpu::resource::pipeline_recipe::{self, vertex_attr};
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::paint::content_type::ContentType;
 use crate::renderer::render_buffer::clip_chain::ClipChain;
 use glam::{IVec2, U16Vec2, UVec2, Vec2};
@@ -223,7 +223,7 @@ mod tests {
     use crate::gpu::pipeline::raster_pipeline::raster_quad::{
         FLAG_MASK, FLAG_PAGE, RasterQuad, U_BITS, U_MAX,
     };
-    use crate::primitives::paint::color::rgba_f16::RgbaF16;
+    use crate::primitives::color::rgba_f16::RgbaF16;
     use crate::primitives::paint::content_type::ContentType;
     use crate::renderer::render_buffer::clip_chain::ClipChain;
 

@@ -1,12 +1,12 @@
 //! HSV — the classic axes, kept so a number copied out of another tool still
 //! means what it says.
 
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::color_coords::ColorCoords;
+use crate::primitives::color::color_model::ColorModel;
+use crate::primitives::color::srgb_transfer;
+use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::math::domain;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::color_coords::ColorCoords;
-use crate::primitives::paint::color::color_model::ColorModel;
-use crate::primitives::paint::color::srgb_transfer;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
 
 /// Channel spread below which a color has no hue of its own.
 const GRAY_SPREAD: f32 = 1e-6;
@@ -157,8 +157,8 @@ impl<const N: usize> HsvBlock<N> {
 
 #[cfg(test)]
 mod tests {
-    use crate::primitives::paint::color::hsv;
-    use crate::primitives::paint::color::srgba_u8::SrgbaU8;
+    use crate::primitives::color::hsv;
+    use crate::primitives::color::srgba_u8::SrgbaU8;
 
     /// Axes are sRGB-encoded: half value on a pure hue is `#800000` (128), not 188.
     #[test]

@@ -1,13 +1,13 @@
 //! Everything the painter needs to record one editor's frame.
 
 use crate::display::Display;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::shape::Shape;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::text::probe::Caret;

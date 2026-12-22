@@ -1,6 +1,6 @@
 //! Why text cannot make an [`RgbaF32`](crate::RgbaF32).
 
-use crate::primitives::paint::color::CHANNEL_RULE;
+use crate::primitives::color::CHANNEL_RULE;
 use std::error;
 use std::fmt::{self, Display, Formatter};
 

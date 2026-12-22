@@ -38,7 +38,7 @@ pub(crate) struct TextureBinding {
     frame: wgpu::BindGroupLayout,
     /// Linear within a mip, nearest between, clamped on all axes. Safe because no user passes a
     /// coordinate outside `0..1`: the gradient shader applies
-    /// [`Spread`](crate::primitives::paint::brush::gradient::Spread) to `t` first and the image
+    /// [`Spread`](crate::primitives::brush::gradient::Spread) to `t` first and the image
     /// shader `fract`s uv under `FLAG_TILED`. Nearest image filtering is a shader-side snap, so all
     /// filters ride this sampler.
     sampler: wgpu::Sampler,

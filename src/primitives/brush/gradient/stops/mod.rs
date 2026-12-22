@@ -1,10 +1,10 @@
 //! A gradient's color stops: the quantized stop, the inline run, and its builder.
 
 use crate::common::hash::word::Word;
+use crate::primitives::color::srgba_u8::SrgbaU8;
+use crate::primitives::color::{self, RgbaF32};
 use crate::primitives::math::domain;
 use crate::primitives::math::num;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
-use crate::primitives::paint::color::{self, RgbaF32};
 use serde::de::Error as _;
 use serde::ser::SerializeStruct;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};

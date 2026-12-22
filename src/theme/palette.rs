@@ -1,10 +1,10 @@
 //! The color roster every theme recipe draws from. [`Palette`] is the color input to
 //! [`crate::Theme::from_parts`]; [`Palette::DARK`] and [`Palette::LIGHT`] are the built-in looks.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::shadow::Shadow;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::metrics::Metrics;

@@ -4,7 +4,7 @@ use crate::damage::Damage;
 use crate::diagnostics::gpu_pass_stats::GpuPassStats;
 use crate::effect::effect_registry::EffectRegistry;
 use crate::gpu::gpu_paint::gpu_views::GpuViews;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::repaint_scissors::RepaintScissors;
 use crate::shape::record_store::RecordStore;

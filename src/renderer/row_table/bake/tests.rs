@@ -6,16 +6,16 @@
     reason = "test fixtures cast non-negative sizes, coordinates, indices and color channels"
 )]
 
+use crate::primitives::brush::gradient::Gradient;
+use crate::primitives::brush::gradient::Interpolation;
+use crate::primitives::brush::gradient::color_ramp::ColorRamp;
+use crate::primitives::brush::gradient::stops::{GradientStops, Stop};
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::oklab::Oklab;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::math::domain;
 use crate::primitives::math::domain::internals::assert_close;
 use crate::primitives::math::libm_ext::Libm;
-use crate::primitives::paint::brush::gradient::Gradient;
-use crate::primitives::paint::brush::gradient::Interpolation;
-use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
-use crate::primitives::paint::brush::gradient::stops::{GradientStops, Stop};
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::oklab::Oklab;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::renderer::row_table::bake::{self, LUT_ROW_TEXELS, LutRowTexels};
 use std::collections::HashSet;
 
@@ -66,7 +66,7 @@ fn the_ramp_is_baked_premultiplied() {
 /// Under Oklab, the color [`ColorRamp::color_at`] gives at each texel's `t`, premultiplied, is the
 /// texel the bake writes, so a curve split at `t` paints what the whole one does.
 ///
-/// [`ColorRamp::color_at`]: crate::primitives::paint::brush::gradient::color_ramp::ColorRamp::color_at
+/// [`ColorRamp::color_at`]: crate::primitives::brush::gradient::color_ramp::ColorRamp::color_at
 #[test]
 fn a_ramps_color_at_t_is_what_its_bake_holds() {
     let oklab = ColorRamp::from([

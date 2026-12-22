@@ -1,10 +1,10 @@
 //! A curve a composer test feeds, built up from the one most cases draw.
 
 use crate::internals::paint_capture::PaintCapture;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::circular_arc::CircularArc;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::line_style::{Dash, LineCap};
 use crate::renderer::frontend::paint_sink::{DrawAnimation, PaintSink};
 use crate::renderer::frontend::payload::draw_stroke_payload::{DrawStrokePayload, StrokePath};

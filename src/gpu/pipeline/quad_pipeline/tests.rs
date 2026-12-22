@@ -1,7 +1,7 @@
 use crate::common::span::Span;
 use crate::gpu::pipeline::quad_pipeline::{ExtraSpans, QuadExtras, QuadPipeline};
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::paint::color::RgbaF32;
 use crate::renderer::render_buffer::quad_draw_row::QuadInstance;
 
 /// Extras follow the frame's 3 quads in order: the clear at 3, the outline at 4; no dim takes no

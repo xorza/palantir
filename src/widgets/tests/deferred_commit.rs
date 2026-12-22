@@ -4,11 +4,11 @@
 
 use crate::host::harness::Harness;
 use crate::host::harness::internals::Passes;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::sizing::Sizing;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::color_coords::ColorCoords;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;

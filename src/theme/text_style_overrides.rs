@@ -1,8 +1,8 @@
 //! Per-axis overrides a text widget or a theme slot folds onto a resolved [`TextStyle`].
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::math::domain;
 use crate::primitives::math::lerp::Lerp;
-use crate::primitives::paint::color::RgbaF32;
 use crate::text::font_family::FontFamily;
 use crate::text::font_slant::FontSlant;
 use crate::text::font_weight::FontWeight;

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use crate::golden::{Goldens, OnMismatch, Tolerance, load};
 use crate::internals::panic_probe;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
+use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::paint::image::Image;
 use glam::UVec2;
 use std::env;

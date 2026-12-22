@@ -9,6 +9,7 @@ use crate::widgets::splitter::split_size::SplitSize;
 
 use crate::host::harness::Harness;
 use crate::internals::dock_fixture::DockFixture;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
@@ -16,7 +17,6 @@ use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::track::Track;
-use crate::primitives::paint::color::RgbaF32;
 use crate::scene::layer::Layer;
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;

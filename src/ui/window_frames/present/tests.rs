@@ -95,8 +95,8 @@ mod present_mode_tests {
     use crate::damage::bench::sweep::stage::Stage;
     use crate::damage::region::{DamageRegion, MergePolicy};
     use crate::gpu::frame::submission::Route;
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::rect::Rect;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::renderer::render_plan::RenderPlan;
     use crate::ui::window_frames::present::PresentStrategy;
     use crate::ui::window_frames::present::PresentStrategy::{
@@ -312,8 +312,8 @@ mod output_validity_tests {
     use crate::gpu::surface::capture::Capture;
     use crate::gpu::test_gpu::headless_test_gpu;
     use crate::gpu::texel::TargetFormat;
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::rect::Rect;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::renderer::frontend::Frontend;
     use crate::renderer::render_plan::RenderPlan;
     use crate::ui::app::RecordPass;
@@ -701,10 +701,10 @@ mod record_store_tests {
     use crate::ui::app::App;
 
     use crate::display::frame_stamp::FrameStamp;
+    use crate::primitives::color::RgbaF32;
+    use crate::primitives::color::rgba_f16::RgbaF16;
     use crate::primitives::geometry::mesh::{Mesh, MeshVertex};
     use crate::primitives::identity::widget_id::WidgetId;
-    use crate::primitives::paint::color::RgbaF32;
-    use crate::primitives::paint::color::rgba_f16::RgbaF16;
     use crate::renderer::frontend::Frontend;
     use crate::ui::window_frames::WindowFrames;
     use crate::ui::window_frames::present::PresentStrategy;
@@ -1005,10 +1005,10 @@ mod cutout_census_tests {
     use crate::gpu::frame::submission::Route;
     use crate::gpu::pipeline::quad_pipeline::cutout_placements::{CutoutPlacements, CutoutPlacing};
     use crate::gpu::render_owner_id::RenderOwners;
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::layout::sizing::SizeSpec;
     use crate::primitives::paint::chrome::Chrome;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::primitives::paint::shadow::Shadow;
     use crate::renderer::frontend::Frontend;
     use crate::shape::Shape;
@@ -1128,10 +1128,10 @@ mod screenshot_tests {
     use crate::gpu::texel::TargetFormat;
     use crate::host::harness::Harness;
     use crate::host::harness::harness_builder::HarnessDepth;
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::geometry::size::Size;
     use crate::primitives::paint::chrome::Chrome;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::ui::Ui;
     use crate::widget_core::configure::Configure;
     use crate::widgets::block::Block;
@@ -1380,10 +1380,10 @@ mod escalation_tests {
     use crate::gpu::atlas::AtlasPool;
     use crate::gpu::frame::submission::Route;
     use crate::gpu::pipeline::quad_pipeline::cutout_placements::{CutoutPlacements, CutoutPlacing};
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::identity::backdrop_key::BackdropKey;
     use crate::primitives::layout::sizing::SizeSpec;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::primitives::paint::material::Material;
     use crate::renderer::frontend::Frontend;
     use crate::renderer::render_buffer::backdrop_row::BackdropSource;
@@ -1702,9 +1702,9 @@ mod escalation_tests {
 
 mod capture_path_tests {
     use crate::gpu::frame::submission::Route;
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::layout::sizing::SizeSpec;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::primitives::paint::material::Material;
     use crate::renderer::frontend::Frontend;
     use crate::shape::Shape;

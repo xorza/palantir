@@ -1,9 +1,9 @@
 //! [`BackdropFallback`]: what a backdrop effect paints in its place while transparency is reduced.
 
+use crate::primitives::brush::Brush;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::math::nan::NanCheck;
-use crate::primitives::paint::brush::Brush;
-use crate::primitives::paint::color::RgbaF32;
 
 /// What a backdrop effect paints in its place while transparency is reduced
 /// ([`Ui::reductions`](crate::Reductions::transparency)): a [`Material`](crate::Material)'s box

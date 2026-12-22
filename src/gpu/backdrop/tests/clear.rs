@@ -2,12 +2,12 @@
 
 use crate::gpu::backdrop::tests::{CLEAR, Reference, SIZE, assert_within_a_step, window};
 use crate::gpu::test_gpu::headless_test_gpu;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::effect_name::EffectName;
+use crate::primitives::effect::frosted_params::FrostedParams;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::layout::sizing::SizeSpec;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::material::Material;
-use crate::primitives::paint::material::frosted_params::FrostedParams;
 use crate::primitives::paint::paint::Paint;
 use crate::shape::Shape;
 use crate::ui::Ui;

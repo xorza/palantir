@@ -2,10 +2,10 @@
 //! state between two call sites, and a bug that shows beats one that only logs
 //! (`Forest::report_explicit_collision`).
 
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::paint::border::Border;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::renderer::frontend::FrameScene;
 use crate::renderer::frontend::paint_sink::{DrawAnimation, PaintSink};
 use crate::renderer::frontend::payload::brush_source::BrushSource;

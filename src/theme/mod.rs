@@ -39,6 +39,7 @@ pub(crate) mod tooltip;
 
 use crate::animation::animation_spec::AnimationSpec;
 use crate::effect::effect_registry::{EffectRegistry, MaterialFit};
+use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::effect_kind::ColorEffect;
 use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::effect::effect_types::EffectTypes;
@@ -47,7 +48,6 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::ink_bound::fallback_alpha;
 use crate::theme::button::ButtonTheme;

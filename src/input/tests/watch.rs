@@ -5,6 +5,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::zoom_factor::ZoomFactor;
 
 use crate::host::harness::Harness;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::input_policy::InputPolicy;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
@@ -14,7 +15,6 @@ use crate::primitives::input::pointer::{PointerButton, PointerEvent};
 use crate::primitives::input::watch::PointerWake;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::scene::layer::Layer;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;

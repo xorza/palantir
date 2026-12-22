@@ -1,5 +1,8 @@
 use crate::common::span::Span;
 use crate::internals::panic_probe;
+use crate::primitives::brush::gradient::Gradient;
+use crate::primitives::brush::gradient::color_ramp::ColorRamp;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::fit::Fit;
@@ -8,9 +11,6 @@ use crate::primitives::geometry::quadratic_bezier::QuadraticBezier;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::align::Align;
-use crate::primitives::paint::brush::gradient::Gradient;
-use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::line_style::LineCap;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;

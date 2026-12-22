@@ -9,10 +9,10 @@ use half::f16;
 /// excluded: they gate fast paths, where `true` would route a NaN into the shortcut.
 #[test]
 fn every_paint_noop_predicate_treats_nan_as_invisible() {
+    use crate::primitives::brush::Brush;
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::size::Size;
     use crate::primitives::paint::border::Border;
-    use crate::primitives::paint::brush::Brush;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::primitives::paint::shadow::Shadow;
     use crate::shape::paint::lowered_border::LoweredBorder;
     use crate::shape::paint::lowered_shadow::LoweredShadow;

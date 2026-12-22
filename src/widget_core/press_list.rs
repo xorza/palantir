@@ -101,8 +101,8 @@ mod tests {
 
     use glam::Vec2;
 
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::effect::effect_name::EffectName;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::theme::look::press_edge::PressEdge;
     use crate::theme::look::press_effect::PressEffect;
     use crate::widget_core::press_list::{Press, PressList};

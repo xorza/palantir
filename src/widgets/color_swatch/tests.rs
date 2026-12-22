@@ -1,9 +1,9 @@
 use crate::animation::animation_spec::AnimationSpec;
 use crate::host::harness::Harness;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::paint::color::RgbaF32;
 use crate::scene::layer::Layer;
 use crate::theme::Theme;
 use crate::theme::color_picker::ColorPickerTheme;

@@ -58,8 +58,8 @@ mod sealed {
 
     use std::fmt;
 
+    use crate::primitives::effect::backdrop_fallback::BackdropFallback;
     use crate::primitives::effect::effect_kind::{BackdropEffect, ColorEffect, ErasedRead, KindId};
-    use crate::primitives::paint::material::backdrop_fallback::BackdropFallback;
 
     /// What a color effect's paint reads besides its inputs: a halo `outside` its shape alone,
     /// logical px past it; `None` paints over the shape. Public in the seal, so nothing outside

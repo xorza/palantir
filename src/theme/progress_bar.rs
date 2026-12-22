@@ -1,6 +1,6 @@
 //! What a progress bar wears: its track and the fill measuring the fraction.
 
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::color::RgbaF32;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 

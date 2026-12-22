@@ -1,6 +1,7 @@
 //! The chip row on its own: geometry, selection cap, close button, overflow, keyboard travel and
 //! drag sensing.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
@@ -15,7 +16,6 @@ use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::math::domain;
 use crate::primitives::math::domain::EPS;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::line_style::LineCap;
 use crate::primitives::paint::stroke::Stroke;
 use crate::scene::layer::Layer;

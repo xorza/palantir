@@ -1,8 +1,8 @@
 //! [`IconPaint`]: a baked icon over a rect. Lowers to a `ShapeRecord::Closed` of `ClosedPaint::Icon`.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::identity::icon_handle::IconHandle;
-use crate::primitives::paint::color::RgbaF32;
 use crate::shape::PaintedBy;
 use crate::shape::draw::ClosedPaintRef;
 use crate::shape::draw::Draw;

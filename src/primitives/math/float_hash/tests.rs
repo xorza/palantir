@@ -49,10 +49,10 @@ fn visual_hash_helpers_collapse_zero_noise_and_nan_payloads() {
 /// the two foreign types, `Hash` for the crate's own.
 #[test]
 fn signed_zeros_hash_alike_for_every_float_hash_type() {
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::size::Size;
     use crate::primitives::layout::sizing::{SizeSpec, Sizing};
     use crate::primitives::layout::track::Track;
-    use crate::primitives::paint::color::RgbaF32;
     use std::fmt::Debug;
     use std::hash::Hash;
 

@@ -4,14 +4,14 @@
 use crate::cascade::plane_cascade::PlaneCascade;
 use crate::layout::plane_layout::PlaneLayout;
 use crate::layout::text::text_runs::TextRuns;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::backdrop_key::BackdropKey;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::math::domain::is_invisible;
 use crate::primitives::math::nan::NanCheck;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::primitives::paint::image::image_filter::{ImageDownsample, ImageFilter};
 use crate::primitives::paint::image::image_placement::{FitRect, ImagePlacement};
 use crate::primitives::paint::lut_row::LutRow;

@@ -3,6 +3,8 @@
 use crate::common::span::Span;
 use crate::internals::compose_rig::ComposeRig;
 use crate::internals::paint_capture::PaintCapture;
+use crate::primitives::brush::fill_kind::FillKind;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -11,8 +13,6 @@ use crate::primitives::identity::effect_id::EffectId;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::packed::fill_axis::FillAxis;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::fill_kind::FillKind;
 use crate::primitives::paint::lut_row::LutRow;
 use crate::renderer::frontend::composer::tests::quad_builder::QuadBuilder;
 use crate::renderer::frontend::composer::tests::support::{
@@ -73,9 +73,9 @@ fn compose_solid_brush_emits_kind_zero_quad() {
 /// A resolved linear gradient packs row, axis and kind into the paint payload.
 #[test]
 fn compose_linear_brush_emits_kind_one_with_table_row() {
-    use crate::primitives::paint::brush::gradient::Gradient;
-    use crate::primitives::paint::brush::gradient::Spread;
-    use crate::primitives::paint::fill_kind::FillKind;
+    use crate::primitives::brush::fill_kind::FillKind;
+    use crate::primitives::brush::gradient::Gradient;
+    use crate::primitives::brush::gradient::Spread;
     use crate::renderer::row_table::RowTable;
     let g = Gradient::horizontal([RgbaF32::WHITE, RgbaF32::BLACK]).with_spread(Spread::Reflect);
     let expected_axis = g.axis();
@@ -105,8 +105,8 @@ fn compose_linear_brush_emits_kind_one_with_table_row() {
 /// Two quads referencing the same gradient share a table row (content-hash addressing).
 #[test]
 fn compose_repeated_linear_brush_shares_table_row() {
-    use crate::primitives::paint::brush::gradient::Gradient;
-    use crate::primitives::paint::fill_kind::FillKind;
+    use crate::primitives::brush::fill_kind::FillKind;
+    use crate::primitives::brush::gradient::Gradient;
     use crate::renderer::row_table::RowTable;
     let g = Gradient::linear(0.5, [RgbaF32::hex(0x336699), RgbaF32::hex(0xddaa44)]);
     let mut table = RowTable::default();

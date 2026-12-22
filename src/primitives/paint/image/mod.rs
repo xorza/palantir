@@ -6,8 +6,8 @@ pub(crate) mod image_filter;
 pub(crate) mod image_placement;
 pub(crate) mod png_rgba;
 
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::paint::image::error::ImageDataError;
 use glam::UVec2;
 #[cfg(feature = "png")]
@@ -293,7 +293,7 @@ fn rgba8_len(size: UVec2) -> Result<usize, ImageDataError> {
 pub(crate) mod internals {
     use glam::UVec2;
 
-    use crate::primitives::paint::color::srgba_u8::SrgbaU8;
+    use crate::primitives::color::srgba_u8::SrgbaU8;
     use crate::primitives::paint::image::Image;
 
     impl Image {

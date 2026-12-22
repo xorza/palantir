@@ -2,8 +2,8 @@
 
 use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::math::nan::NanCheck;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::primitives::paint::line_style::{Dash, LineCap, LineJoin};
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::paint::curve_ramp::CurveRamp;
@@ -73,7 +73,7 @@ impl NanCheck for LoweredStroke {
 #[cfg(test)]
 mod tests {
     use crate::common::hash::Hasher;
-    use crate::primitives::paint::color::RgbaF32;
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::paint::line_style::Dash;
     use crate::primitives::paint::stroke::Stroke;
     use crate::shape::paint::curve_ramp::CurveRamp;

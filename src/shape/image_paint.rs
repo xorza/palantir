@@ -2,10 +2,10 @@
 //! a `ShapeRecord::Closed` of `ClosedPaint::Image`.
 
 use crate::image_registry::image_handle::ImageHandle;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::math::domain;
 use crate::primitives::math::domain::vec2;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::image::image_filter::{ImageDownsample, ImageFilter};
 use crate::primitives::paint::image::image_placement::ImagePlacement;
 use crate::shape::PaintedBy;

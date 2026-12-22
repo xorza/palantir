@@ -2,9 +2,9 @@
 //! as an 8-bit target stores the composite, the fallback alpha a theme's surface needs, and why a
 //! bound cannot hold.
 
+use crate::primitives::color::srgba_u8::SrgbaU8;
+use crate::primitives::color::{RgbaF32, TEXT_CONTRAST};
 use crate::primitives::math::libm_ext::Libm;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
-use crate::primitives::paint::color::{RgbaF32, TEXT_CONTRAST};
 
 /// The ceiling [`Material::with_max_luminance_for`](crate::Material::with_max_luminance_for)
 /// derives: the highest relative luminance what shows under `fill` may reach for `ink` to hold

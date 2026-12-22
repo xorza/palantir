@@ -2,7 +2,7 @@
 //! grow to its ceiling, or fall back.
 
 use crate::common::counters::CounterSet;
-use crate::primitives::paint::brush::gradient::Gradient;
+use crate::primitives::brush::gradient::Gradient;
 use crate::renderer::row_table::tests::support::{
     assert_real_row, baked, distinct_grad, fill_rows, magenta, ramp, runs, table,
 };

@@ -1,5 +1,5 @@
 //! The module orders the `AGENTS.md` files state, held against every path of the shipped code: the
-//! crate's top-level modules, and `gpu`'s submodules within it.
+//! crate's top-level modules, and the submodules of `primitives` and `gpu` within it.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -66,6 +66,18 @@ const GPU_ORDER: [&[&str]; 11] = [
 /// devices.
 const GPU_OUTSIDE: [&str; 5] = ["mod", "tests", "bench", "test_gpu", "bench_gpu"];
 
+/// `primitives`' submodules in order, as `AGENTS.md` draws it.
+const PRIMITIVES_ORDER: [&[&str]; 8] = [
+    &["math", "wgsl", "preference", "reduction"],
+    &["packed"],
+    &["color"],
+    &["geometry"],
+    &["file"],
+    &["brush", "identity", "layout", "text"],
+    &["effect"],
+    &["paint", "input"],
+];
+
 /// One order: the path its modules sit under, its tiers, and what sits outside it.
 #[derive(Clone, Copy, Debug)]
 struct Order {
@@ -84,6 +96,12 @@ const GPU: Order = Order {
     prefix: "crate::gpu::",
     tiers: &GPU_ORDER,
     outside: &GPU_OUTSIDE,
+};
+
+const PRIMITIVES: Order = Order {
+    prefix: "crate::primitives::",
+    tiers: &PRIMITIVES_ORDER,
+    outside: &["mod"],
 };
 
 impl Order {
@@ -239,11 +257,16 @@ fn a_bench_or_a_test_ships_nothing_and_a_study_folder_ships() {
 }
 
 /// Each module has a place, in its order or outside it, and no shipped line of one names a module it
-/// may not: the crate's top-level modules over `src`, and `gpu`'s submodules over `src/gpu`.
+/// may not: the crate's top-level modules over `src`, and the submodules of `primitives` and `gpu`
+/// over their folders.
 #[test]
 fn no_module_imports_against_the_order() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    for (order, root, files_min) in [(CRATE, src.clone(), 500), (GPU, src.join("gpu"), 100)] {
+    for (order, root, files_min) in [
+        (CRATE, src.clone(), 500),
+        (PRIMITIVES, src.join("primitives"), 100),
+        (GPU, src.join("gpu"), 100),
+    ] {
         let mut files = 0;
         for path in rust_files(&root) {
             let relative = path.strip_prefix(&root).unwrap();

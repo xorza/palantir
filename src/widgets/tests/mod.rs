@@ -8,11 +8,11 @@ mod theme_file_values;
 mod widget_core;
 
 use crate::host::harness::Harness;
+use crate::primitives::color::{self, RgbaF32};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::{self, RgbaF32};
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
@@ -93,11 +93,11 @@ fn chrome_setters_check_the_chrome() {
 #[test]
 fn widget_setters_check_their_kinds() {
     use crate::internals::panic_probe;
+    use crate::primitives::color::color_coords::ColorCoords;
     use crate::primitives::geometry::spacing::Spacing;
     use crate::primitives::geometry::translate_scale::TranslateScale;
     use crate::primitives::layout::anchor::Anchor;
     use crate::primitives::math::domain;
-    use crate::primitives::paint::color::color_coords::ColorCoords;
     use crate::scene::layer::Layer;
     use crate::widgets::color_field::ColorField;
     use crate::widgets::color_strip::ColorStrip;
@@ -302,12 +302,12 @@ fn widget_setters_check_their_kinds() {
 /// rect or paint call (the capture's `Debug` text shows a NaN in any field).
 #[test]
 fn coercing_inputs_at_their_worst_paint_no_nan() {
+    use crate::primitives::brush::gradient::Gradient;
+    use crate::primitives::brush::gradient::stops::Stop;
+    use crate::primitives::color::color_coords::ColorCoords;
+    use crate::primitives::color::color_model::ColorModel;
     use crate::primitives::layout::sizing::{SizeSpec, Sizing};
     use crate::primitives::layout::track::Track;
-    use crate::primitives::paint::brush::gradient::Gradient;
-    use crate::primitives::paint::brush::gradient::stops::Stop;
-    use crate::primitives::paint::color::color_coords::ColorCoords;
-    use crate::primitives::paint::color::color_model::ColorModel;
     use crate::scene::layer::Layer;
     use crate::shape::Shape;
     use crate::widgets::color_field::ColorField;
@@ -403,11 +403,11 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
 /// A widget with its own input scope takes its keys under an application root's scope.
 #[test]
 fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
+    use crate::primitives::color::color_coords::ColorCoords;
+    use crate::primitives::color::color_model::ColorModel;
     use crate::primitives::input::key_class::KeyFilter;
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::layout::axis::Axis;
-    use crate::primitives::paint::color::color_coords::ColorCoords;
-    use crate::primitives::paint::color::color_model::ColorModel;
     use crate::widgets::axis_keys::UNIT_STEP;
     use crate::widgets::button::Button;
     use crate::widgets::checkbox::Checkbox;

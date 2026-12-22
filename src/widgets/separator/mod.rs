@@ -1,12 +1,12 @@
 //! The thin divider rule, on either axis.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::layout::align::{Align, HAlign, VAlign};
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::theme::separator::SeparatorTheme;
 use crate::ui::Ui;
 use crate::widget_core::configurator::Configurator;

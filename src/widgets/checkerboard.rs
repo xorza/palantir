@@ -1,9 +1,9 @@
 //! The checkerboard a translucent color is read against.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::domain;
-use crate::primitives::paint::color::RgbaF32;
 use crate::shape::Shape;
 use crate::theme::color_picker::ColorPickerTheme;
 use crate::ui::Ui;

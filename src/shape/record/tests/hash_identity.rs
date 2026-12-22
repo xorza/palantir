@@ -1,12 +1,12 @@
 //! Shapes that must hash apart, and the spans that must not count.
 
 use crate::common::hash;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::identity::effect_id::EffectId;
 use crate::primitives::math::domain::EPS;
 use crate::primitives::paint::border::Border;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::shadow::Shadow;
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::geometry::arc_geometry::ArcGeometry;

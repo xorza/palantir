@@ -71,30 +71,26 @@
 //!   lane by lane. An absent material blends through the target at rest ([`Material::at_rest`]),
 //!   its parameters kept, as no effect names a neutral for them.
 
-pub(crate) mod backdrop_fallback;
 pub(crate) mod backdrop_reach;
-pub(crate) mod frosted_params;
-pub(crate) mod glass_params;
 pub(crate) mod ink_bound;
-pub(crate) mod lens;
 pub(crate) mod lens_optics;
 pub(crate) mod material_effect;
 pub(crate) mod material_paint;
 
+use crate::primitives::brush::Brush;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::effect::backdrop_fallback::BackdropFallback;
 use crate::primitives::effect::effect_kind::BackdropEffect;
 use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::effect::effect_params::EffectParams;
+use crate::primitives::effect::frosted_params::FrostedParams;
+use crate::primitives::effect::glass_params::GlassParams;
+use crate::primitives::effect::lens::Lens;
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::math::domain;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::math::nan::NanCheck;
-use crate::primitives::paint::brush::Brush;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::material::backdrop_fallback::BackdropFallback;
-use crate::primitives::paint::material::frosted_params::FrostedParams;
-use crate::primitives::paint::material::glass_params::GlassParams;
 use crate::primitives::paint::material::ink_bound::{InkBound, ceiling_for, floor_for};
-use crate::primitives::paint::material::lens::Lens;
 use crate::primitives::paint::material::material_effect::MaterialEffect;
 
 /// A backdrop effect a box wears under its fill: the pixels painted before it in paint order,

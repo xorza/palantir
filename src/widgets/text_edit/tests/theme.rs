@@ -65,7 +65,7 @@ fn each_text_widget_reads_its_own_theme_path_for_font_size() {
 
 #[test]
 fn theme_text_color_used_when_text_widget_does_not_override() {
-    use crate::primitives::paint::color::RgbaF32;
+    use crate::primitives::color::RgbaF32;
     use crate::shape::record::ShapeRecord;
     use crate::widgets::text::Text;
 
@@ -89,7 +89,7 @@ fn theme_text_color_used_when_text_widget_does_not_override() {
 
 #[test]
 fn text_widget_color_override_wins_over_theme() {
-    use crate::primitives::paint::color::RgbaF32;
+    use crate::primitives::color::RgbaF32;
     use crate::shape::record::ShapeRecord;
     use crate::widgets::text::Text;
 

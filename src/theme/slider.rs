@@ -1,6 +1,6 @@
 //! What a slider wears: the two-tone track, and the knob that rides it.
 
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::color::RgbaF32;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 

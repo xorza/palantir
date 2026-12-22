@@ -1,7 +1,7 @@
 //! [`ClosedFill`]: a box's or a triangle's fill and border.
 
+use crate::primitives::brush::fill_kind::FillKind;
 use crate::primitives::packed::fill_axis::FillAxis;
-use crate::primitives::paint::fill_kind::FillKind;
 use crate::renderer::frontend::paint_sink::PaintSink;
 use crate::renderer::frontend::payload::brush_source::BrushSource;
 use crate::renderer::frontend::payload::draw_closed_payload::{

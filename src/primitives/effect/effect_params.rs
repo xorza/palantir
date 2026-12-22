@@ -2,7 +2,7 @@
 
 use glam::{IVec2, IVec3, IVec4, UVec2, UVec3, UVec4, Vec2, Vec3, Vec4};
 
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::color::RgbaF32;
 
 /// The parameters of one instance of an effect: a `Pod` struct matching, member for member in
 /// name, offset, type and size, the WGSL struct the effect's `effect` function takes as its second

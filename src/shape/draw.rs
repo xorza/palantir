@@ -9,7 +9,7 @@
 //!   either owns them, an allocation per shape per frame, or borrows them and needs a second
 //!   record type for the store to patch with indexes.
 
-use crate::primitives::paint::color::RgbaF32;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
 use crate::primitives::paint::stroke::Stroke;

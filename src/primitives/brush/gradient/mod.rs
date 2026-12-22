@@ -2,15 +2,15 @@
 //! apart; everything else is shared.
 
 use crate::common::hash::word::Word;
+use crate::primitives::brush::fill_kind::FillKind;
+use crate::primitives::brush::gradient::color_ramp::ColorRamp;
+use crate::primitives::brush::gradient::conic_geometry::ConicGeometry;
+use crate::primitives::brush::gradient::gradient_geometry::GradientGeometry;
+use crate::primitives::brush::gradient::linear_geometry::LinearGeometry;
+use crate::primitives::brush::gradient::radial_geometry::RadialGeometry;
 use crate::primitives::math::float_hash::{self, FloatHash};
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::packed::fill_axis::FillAxis;
-use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
-use crate::primitives::paint::brush::gradient::conic_geometry::ConicGeometry;
-use crate::primitives::paint::brush::gradient::gradient_geometry::GradientGeometry;
-use crate::primitives::paint::brush::gradient::linear_geometry::LinearGeometry;
-use crate::primitives::paint::brush::gradient::radial_geometry::RadialGeometry;
-use crate::primitives::paint::fill_kind::FillKind;
 use glam::Vec2;
 use std::f32::consts::FRAC_PI_2;
 use std::hash;

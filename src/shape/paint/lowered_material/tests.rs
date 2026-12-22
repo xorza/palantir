@@ -1,14 +1,14 @@
 use crate::effect::effect_registry::{EffectRegistry, ResolvedMaterial};
 use crate::effect::effect_source::{EffectSource, ReducedEffect};
 use crate::internals::panic_probe::assert_panics_with;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::effect_kind::BackdropEffect;
 use crate::primitives::effect::effect_name::EffectName;
+use crate::primitives::effect::frosted_params::FrostedParams;
+use crate::primitives::effect::lens::Lens;
 use crate::primitives::identity::effect_id::EffectId;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::backdrop_reach::BackdropReach;
-use crate::primitives::paint::material::frosted_params::FrostedParams;
-use crate::primitives::paint::material::lens::Lens;
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::shape;
 use crate::shape::Shape;

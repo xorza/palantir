@@ -34,6 +34,13 @@ common → primitives → {animation, text, display, window, clipboard, image_re
        → renderer → gpu → theme → ui → widget_core → widgets → driver → host
 ```
 
+and so do the submodules of `primitives`:
+
+```text
+{math, wgsl, preference, reduction} → packed → color → geometry → file
+       → {brush, identity, layout, text} → effect → {paint, input}
+```
+
 A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing the subsystem:
 
 | file | covers |

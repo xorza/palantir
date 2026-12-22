@@ -1,13 +1,13 @@
 use crate::animation::animation_spec::AnimationSpec;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::effect_name::EffectName;
+use crate::primitives::effect::frosted_params::FrostedParams;
+use crate::primitives::effect::lens::Lens;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::math::domain;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::paint::material::Material;
-use crate::primitives::paint::material::frosted_params::FrostedParams;
-use crate::primitives::paint::material::lens::Lens;
 use crate::primitives::paint::paint::Paint;
 use crate::primitives::paint::shadow::Shadow;
 use crate::text::font_family::FontFamily;

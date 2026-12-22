@@ -14,7 +14,7 @@ use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::gpu::resource::pipeline_recipe::{self, Pipeline, PipelineRecipe, vertex_attr};
 use crate::gpu::resource::shader_body::{ShaderBody, ShaderConstant};
-use crate::primitives::paint::fill_kind::FillKind;
+use crate::primitives::brush::fill_kind::FillKind;
 use crate::primitives::paint::line_style::LineCap;
 use crate::primitives::wgsl;
 use crate::renderer::render_buffer::curve_caps::CurveCaps;

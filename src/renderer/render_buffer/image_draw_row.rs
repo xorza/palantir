@@ -1,7 +1,7 @@
 //! Composited image draw records.
 
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::identity::texture_id::TextureId;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
 use crate::renderer::render_buffer::image_flags::ImageFlags;
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::render_buffer::shape_header::ShapeHeader;

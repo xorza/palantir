@@ -2,17 +2,17 @@
 
 use crate::common::content_hash::ContentHash;
 use crate::host::harness::Harness;
+use crate::primitives::brush::fill_kind::FillKind;
+use crate::primitives::brush::gradient::Spread;
+use crate::primitives::brush::gradient::color_ramp::ColorRamp;
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::packed::fill_axis::FillAxis;
 use crate::primitives::paint::border::Border;
-use crate::primitives::paint::brush::gradient::Spread;
-use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::fill_kind::FillKind;
 use crate::primitives::paint::paint::Paint;
 use crate::primitives::paint::shadow::ShadowKind;
 use crate::primitives::paint::stroke::Stroke;

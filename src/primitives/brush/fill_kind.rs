@@ -1,8 +1,7 @@
-//! Packed fill-brush marker: the `u32` a `Brush` lowers into for the shader. It lives at the
-//! primitives layer so the shape store, record store and renderer all depend *down* on one
-//! definition.
+//! Packed fill-brush marker: the `u32` a `Brush` lowers into for the shader. It lives in
+//! `primitives` so the record store and the renderer depend *down* on one definition.
 
-use crate::primitives::paint::brush::gradient::Spread;
+use crate::primitives::brush::gradient::Spread;
 use bytemuck::{Pod, Zeroable};
 
 /// Packed fill-brush metadata for `QuadInstance.fill_kind` and the matching paint-payload

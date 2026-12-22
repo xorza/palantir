@@ -1,10 +1,10 @@
 //! The color half of a gradient: what color each value in 0..1 maps to, independent of geometry.
 
+use crate::primitives::brush::gradient::Interpolation;
+use crate::primitives::brush::gradient::stops::{self, GradientStops, MAX_STOPS, Stop};
+use crate::primitives::color::RgbaF32;
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::math::domain;
-use crate::primitives::paint::brush::gradient::Interpolation;
-use crate::primitives::paint::brush::gradient::stops::{self, GradientStops, MAX_STOPS, Stop};
-use crate::primitives::paint::color::RgbaF32;
 
 /// A color for every value in `0..=1`: stops plus the interpolation space.
 ///
@@ -176,9 +176,9 @@ impl<'a> RampColors<'a> {
 
 #[cfg(test)]
 mod tests {
-    use crate::primitives::paint::brush::gradient::Interpolation;
-    use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
-    use crate::primitives::paint::color::RgbaF32;
+    use crate::primitives::brush::gradient::Interpolation;
+    use crate::primitives::brush::gradient::color_ramp::ColorRamp;
+    use crate::primitives::color::RgbaF32;
 
     /// Black to white in linear light is `0.25` grey at a quarter; opaque red to clear blue at
     /// `0.2` is premultiplied `(0.8, 0, 0, 0.8)`; past either end the end's color.

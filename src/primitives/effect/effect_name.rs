@@ -9,10 +9,10 @@ use serde::de;
 use crate::primitives::effect::effect_kind::{BackdropEffect, ColorEffect, EffectKind};
 use crate::primitives::effect::effect_params::EffectParams;
 use crate::primitives::effect::effect_types::EffectTypes;
+use crate::primitives::effect::frosted_params::FrostedParams;
+use crate::primitives::effect::glass_params::GlassParams;
 use crate::primitives::effect::press_params::PressParams;
 use crate::primitives::identity::inline_name::InlineName;
-use crate::primitives::paint::material::frosted_params::FrostedParams;
-use crate::primitives::paint::material::glass_params::GlassParams;
 
 /// An effect's name with its parameter type and kind erased, as it sits inline: 23 bytes and its
 /// length, 24 in all, as a material holds one in every paint that wears it and each copy of that

@@ -93,8 +93,8 @@ impl RecordedFrame {
 mod tests {
     use crate::damage::Damage;
     use crate::damage::region::DamageRegion;
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::rect::Rect;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::renderer::render_plan::RenderPlan;
     use crate::ui::frame_report::{FramePaint, FrameProcessing, RecordedFrame};
 

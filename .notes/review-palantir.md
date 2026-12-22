@@ -336,20 +336,8 @@ to `packed`, to `color` and to `geometry`. For `widgets`, the one edge that clos
 
 # Plan
 
-Each batch leaves the build and the tests green. Batch 1 has landed; the rest stand alone.
+Each batch leaves the build and the tests green. Batches 1 and 2 are done; the rest stand alone.
 Batch 5 changes the public API, as approved.
-
-## 2. Layer `primitives`
-
-Files: `src/primitives/`, every importer, `src/internals/module_order.rs`,
-`AGENTS.md`.
-
-- [ ] `paint/color/` becomes `color/`.
-- [ ] `paint/brush/` becomes `brush/`, with `paint/fill_kind.rs`.
-- [ ] `paint/material/{backdrop_fallback,frosted_params,glass_params,lens}.rs` move to `effect/`,
-  beside `press_params.rs`, which already holds a stock effect's parameters there.
-- [ ] `module_order.rs`: add `PRIMITIVES` to the scan of `no_module_imports_against_the_order`.
-- [ ] `AGENTS.md`, Architecture: state that order beside the top-level one.
 
 ## 3. Untie `popup` from `menu`
 

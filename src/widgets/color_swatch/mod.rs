@@ -1,11 +1,11 @@
 //! A color chip over a checker for translucent colors.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
-use crate::primitives::paint::color::RgbaF32;
 use crate::theme::color_picker::ColorPickerTheme;
 use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::selection::Selection;

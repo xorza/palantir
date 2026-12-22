@@ -13,9 +13,9 @@ mod gpu {
     use crate::icons::icon_registry::IconRegistry;
     use crate::icons::icon_set::IconSet;
     use crate::icons::icon_table::IconTable;
+    use crate::primitives::color::rgba_f16::RgbaF16;
     use crate::primitives::identity::icon_id::IconId;
     use crate::primitives::identity::icon_set_id::IconSetId;
-    use crate::primitives::paint::color::rgba_f16::RgbaF16;
     use crate::renderer::render_buffer::clip_chain::ClipChain;
     use crate::renderer::render_buffer::icon_draw_row::IconDrawRow;
     use glam::{IVec2, UVec2, Vec2};

@@ -1,9 +1,9 @@
 //! The polyline builder and its per-vertex or per-segment color source.
 
+use crate::primitives::color::{self, RgbaF32};
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::rect::aabb::Aabb;
-use crate::primitives::paint::color::{self, RgbaF32};
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::PaintedBy;
 use crate::shape::draw::Draw;

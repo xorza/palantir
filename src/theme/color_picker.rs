@@ -1,9 +1,9 @@
 //! What a color picker wears: its surfaces, the handle, and the checker behind translucent colors.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::text::font_family::FontFamily;
 use crate::theme::button::ButtonTheme;
 use crate::theme::drag_value::DragValueTheme;

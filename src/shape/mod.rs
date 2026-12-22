@@ -191,8 +191,8 @@ pub(crate) mod internals {
     use crate::effect::effect_registry::EffectRegistry;
     use crate::image_registry::ImageRegistry;
     use crate::image_registry::image_handle::ImageHandle;
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::identity::texture_id::TextureId;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::primitives::paint::image::Image;
     use crate::primitives::reduction::Reductions;
     use crate::shape::record::ShapeRecord;

@@ -1411,8 +1411,8 @@ fn a_tabbed_view_restyles_its_overflow_menu() {
 /// chip alike, the resting unselected look given a fill so it paints.
 #[test]
 fn a_chip_wears_its_looks_corners() {
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::corners::Corners;
-    use crate::primitives::paint::color::RgbaF32;
 
     let mut h = Harness::mono(SURFACE);
     let corners = Corners::all(5.0);

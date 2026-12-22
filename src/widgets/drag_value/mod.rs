@@ -1,5 +1,6 @@
 //! The scrubbable number field: drag to change, click to type.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
@@ -17,7 +18,6 @@ use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::math::domain;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::color::RgbaF32;
 use crate::primitives::text::text_input::TextInput;
 use crate::scene::node::Node;
 use crate::shape::Shape;

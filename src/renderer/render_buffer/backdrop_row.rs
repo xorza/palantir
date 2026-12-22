@@ -1,12 +1,12 @@
 //! One backdrop of a frame: what its capture reads and where its result comes from.
 
 use crate::cascade::blur_plan::BlurPlan;
+use crate::primitives::brush::fill_kind::FillKind;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::identity::backdrop_key::BackdropKey;
 use crate::primitives::packed::fill_axis::FillAxis;
-use crate::primitives::paint::color::rgba_f16::RgbaF16;
-use crate::primitives::paint::fill_kind::FillKind;
 use crate::primitives::paint::lut_row::LutRow;
 use crate::renderer::render_buffer::gpu_fill::GpuFill;
 

@@ -46,9 +46,9 @@ impl PaintPayload for DrawShadowPayload {
 
 #[cfg(test)]
 mod tests {
+    use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::corners::Corners;
     use crate::primitives::geometry::rect::Rect;
-    use crate::primitives::paint::color::RgbaF32;
     use crate::primitives::paint::shadow::Shadow;
     use crate::renderer::frontend::paint_sink::PaintPayload;
     use crate::renderer::frontend::payload::draw_shadow_payload::DrawShadowPayload;

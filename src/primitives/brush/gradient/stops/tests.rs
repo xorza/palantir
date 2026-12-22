@@ -1,7 +1,7 @@
 use crate::common::hash::Hasher;
-use crate::primitives::paint::brush::gradient::stops::{GradientStops, Stop};
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
+use crate::primitives::brush::gradient::stops::{GradientStops, Stop};
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::srgba_u8::SrgbaU8;
 use std::hash::{Hash, Hasher as _};
 
 /// Two-stop gradient built from the bytes a stop stores, which decode and re-encode return

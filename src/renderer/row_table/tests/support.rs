@@ -1,8 +1,8 @@
 //! Tables, ramps that differ only where intended, and what a flush owes, as the tests read them.
 
-use crate::primitives::paint::brush::gradient::Gradient;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
+use crate::primitives::brush::gradient::Gradient;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::renderer::row_table::*;
 
 /// Row 0's texel: linear (1, 0, 1, 1), which the sRGB framebuffer encodes to `#ff00ff`.

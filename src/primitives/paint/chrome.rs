@@ -1,15 +1,15 @@
 //! [`Chrome`]: a node's box, its corners and its paint, as one value a theme hands over whole.
 
+use crate::primitives::brush::Brush;
+use crate::primitives::brush::gradient::Gradient;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::border::Border;
-use crate::primitives::paint::brush::Brush;
-use crate::primitives::paint::brush::gradient::Gradient;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
 use crate::primitives::paint::paint::Paint;
 use crate::primitives::paint::shadow::Shadow;
 use palantir_derive::{Animatable, Lerp};
@@ -270,7 +270,7 @@ impl Animatable for Option<Chrome> {
 #[cfg(test)]
 mod tests {
     use crate::internals::panic_probe;
-    use crate::primitives::paint::brush::gradient::gradient_geometry::GradientGeometry;
+    use crate::primitives::brush::gradient::gradient_geometry::GradientGeometry;
     use glam::Vec2;
 
     use super::*;
@@ -285,7 +285,7 @@ mod tests {
     /// paint.
     #[test]
     fn a_chrome_converts_from_what_its_paint_does() {
-        use crate::primitives::paint::color::srgba_u8::SrgbaU8;
+        use crate::primitives::color::srgba_u8::SrgbaU8;
 
         let bytes = SrgbaU8::new(255, 0, 255, 51);
         let border = Border::new(RgbaF32::BLACK, 2.0);

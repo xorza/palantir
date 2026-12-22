@@ -17,9 +17,9 @@
 use crate::bench::backends::Backend;
 use crate::bench::kind::{Kind, Scale};
 use crate::common::counters::CounterSet;
-use crate::primitives::paint::brush::gradient::color_ramp::ColorRamp;
-use crate::primitives::paint::color::RgbaF32;
-use crate::primitives::paint::color::srgba_u8::SrgbaU8;
+use crate::primitives::brush::gradient::color_ramp::ColorRamp;
+use crate::primitives::color::RgbaF32;
+use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::renderer::row_table::{RowTable, RowTableConfig};
 use criterion::{Criterion, Throughput};
 use std::hint::black_box;
