@@ -1,8 +1,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::clipboard::Clipboard;
+use crate::clipboard::error::ClipboardError;
 use crate::clipboard::internals::{Scripted, ScriptedState};
-use crate::clipboard::{Clipboard, ClipboardError};
 use crate::primitives::paint::image::Image;
 use glam::UVec2;
 use std::error;
@@ -47,25 +48,6 @@ fn primary(text: &str) -> Rc<RefCell<ScriptedState>> {
 
 fn over(primary: &Rc<RefCell<ScriptedState>>) -> Clipboard {
     Clipboard::over_scripted(Scripted(Rc::clone(primary)))
-}
-
-#[cfg(feature = "system-clipboard")]
-#[test]
-fn system_reads_without_text_answer_empty() {
-    use crate::clipboard::SystemBackend;
-
-    let cases = [
-        (Ok(String::from("text")), Ok(String::from("text"))),
-        (Err(arboard::Error::ContentNotAvailable), Ok(String::new())),
-        (Err(arboard::Error::ClipboardOccupied), Err(ClipboardError)),
-        (
-            Err(arboard::Error::ClipboardNotSupported),
-            Err(ClipboardError),
-        ),
-    ];
-    for (read, expected) in cases {
-        assert_eq!(SystemBackend::answer(read), expected);
-    }
 }
 
 /// After a fallback-only write the fallback answers until the primary shows a later copy.

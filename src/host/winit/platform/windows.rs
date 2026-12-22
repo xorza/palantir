@@ -36,7 +36,7 @@ use winit::window::WindowAttributes;
 use crate::common::thread;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::handoff::Handoff;
-use crate::host::winit::system_preferences::DesktopSettings;
+use crate::host::winit::system_follow::DesktopSettings;
 use crate::primitives::reduction::Reduction;
 use crate::theme::color_scheme::ColorScheme;
 

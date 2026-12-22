@@ -9,7 +9,8 @@ use crate::renderer::frontend::Frontend;
 use crate::text::shaper::TextShaper;
 use crate::ui::resources::UiResources;
 use crate::ui::window_frames::WindowFrames;
-use crate::ui::window_frames::present::{PresentStrategy, WindowSpec};
+use crate::ui::window_frames::present::present_strategy::PresentStrategy;
+use crate::ui::window_frames::window_spec::WindowSpec;
 use crate::window::window_token::WindowToken;
 
 /// The [`UiResources`] every window of a host shares, and the one CPU [`Frontend`] each frame

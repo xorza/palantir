@@ -3,22 +3,23 @@
 //! resources every window shares, so N windows share one renderer without sharing frame-local
 //! geometry.
 
+pub(crate) mod build_ctx;
+pub(crate) mod built_frame;
+pub(crate) mod frame_spec;
 pub(crate) mod present_facts;
+pub(crate) mod present_strategy;
 pub(crate) mod screenshot_lane;
 
 use crate::common::tracy;
 use crate::damage::{Damage, DamageBase};
 use crate::display::Display;
 use crate::display::frame_stamp::FrameStamp;
-use crate::display::system_scale::SystemScale;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::frame::submission::{FrameOverlay, Route, Submission};
-use crate::gpu::pipeline::quad_pipeline::cutout_placements::CutoutPlacing;
 use crate::gpu::pipeline::quad_pipeline::cutout_plan::Census;
 use crate::gpu::render_owner_id::RenderOwnerId;
 use crate::gpu::surface::present_damage::PresentDamage;
 use crate::gpu::surface::render_target::RenderTarget;
-use crate::gpu::texel::TargetFormat;
 use crate::gpu::wgpu_backend::WgpuBackend;
 use crate::gpu::wgpu_backend::render_stream::RenderStream;
 use crate::renderer::backdrop_captures::{BackdropCaptures, BackdropDamage, Settled};
@@ -30,140 +31,14 @@ use crate::renderer::row_table::RowTable;
 use crate::ui::app::App;
 use crate::ui::frame_report::RecordedFrame;
 use crate::ui::window_frames::WindowFrames;
+use crate::ui::window_frames::present::build_ctx::BuildCtx;
+use crate::ui::window_frames::present::built_frame::{BuiltFrame, CpuFrame, Fitted, PaintJob};
+use crate::ui::window_frames::present::frame_spec::FrameSpec;
 use crate::ui::window_frames::present::present_facts::{
     Escalation, PaintPath, PresentFacts, promote_share,
 };
-use crate::window::window_token::WindowToken;
-use glam::UVec2;
+use crate::ui::window_frames::present::present_strategy::PresentStrategy;
 use std::mem;
-use std::num::NonZeroU32;
-use std::time::Duration;
-
-/// What a window opens as: its token, the render owner its frames draw as, and how it presents.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct WindowSpec {
-    pub(crate) token: WindowToken,
-    pub(crate) owner: RenderOwnerId,
-    pub(crate) strategy: PresentStrategy,
-}
-
-/// Identity of the surface or texture a window renders into: the single gate on retained target
-/// state. A swapchain that rebuilds at the same key says so through
-/// [`WindowFrames::invalidate_target_contents`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct TargetKey {
-    pub(crate) physical: UVec2,
-    pub(crate) format: TargetFormat,
-    /// Whether pixels can be copied out of the target, as a backdrop's capture is.
-    pub(crate) gives_copy: bool,
-}
-
-impl TargetKey {
-    /// The key of the texture `target` names.
-    pub(crate) fn of(target: RenderTarget<'_>) -> Self {
-        Self {
-            physical: target.size(),
-            format: target.format(),
-            gives_copy: target.gives_copy(),
-        }
-    }
-}
-
-/// What a host knows of the frame it is about to run: the target, the platform's scale and
-/// refresh rate, and the time.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct FrameSpec {
-    pub(crate) target: TargetKey,
-    pub(crate) system_scale: SystemScale,
-    pub(crate) refresh_millihertz: Option<NonZeroU32>,
-    pub(crate) now: Duration,
-}
-
-/// How a window's frames reach its target, chosen per host at construction.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum PresentStrategy {
-    /// Prior contents can't be relied on (screenshots, visual harness): every frame
-    /// renders into the backbuffer and copies out.
-    BackbufferCopy,
-    /// A swapchain, whose images hold nothing, and the host owns skip frames: each frame takes
-    /// the cheaper of a direct whole repaint and a partial one through the backbuffer
-    /// ([`PresentFacts::path`]).
-    #[cfg_attr(
-        not(any(feature = "winit", feature = "internals")),
-        expect(
-            dead_code,
-            reason = "the winit host and the `internals` hosts that present as it build it"
-        )
-    )]
-    DirectAdaptive,
-    /// One texture that keeps its pixels between frames: a painted frame paints into it, a
-    /// partial one loading what it holds, and a still frame presents nothing. A frame that takes
-    /// a screenshot, or a partial one that cannot keep the target's pixels as they are
-    /// (`WindowFrames::loses_kept_pixels`), paints through the backbuffer.
-    Retained,
-}
-
-/// What a frame's GPU half does, sealed in [`WindowFrames::build_paint`]. A frame that paints holds
-/// the one frontend its draw list sits in, and `submit` consumes it, so no other window can build
-/// until this one is submitted or dropped, and no stale path survives. A frame dropped on a failed
-/// acquire or a lost device leaves the base discarded, and the next frame paints whole. Refused:
-/// the path, the scissors and the draw list in three owners, held together by convention;
-/// typestate markers on `WindowFrames` ([typestate](https://cliffle.com/blog/rust-typestate/)), as
-/// a window lives in a `Vec` across frames.
-#[derive(Debug)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "built once a frame on the stack; boxing it would allocate per frame"
-)]
-pub(crate) enum BuiltFrame<'f> {
-    /// Nothing to draw, and the target holds the last frame.
-    Still,
-    /// Nothing to draw, and the target takes the backbuffer's copy of the last frame.
-    CopyBackbuffer,
-    Paint(PaintJob<'f>),
-}
-
-/// A built frame that paints: its path and scissors, and its draw list.
-#[derive(Debug)]
-pub(crate) struct PaintJob<'f> {
-    fitted: Fitted,
-    frontend: &'f Frontend,
-}
-
-/// A frame's path, and the scissors fitted to its plan.
-#[derive(Debug)]
-struct Fitted {
-    path: PaintPath,
-    scissors: RepaintScissors,
-}
-
-impl Fitted {
-    const fn whole(path: PaintPath) -> Self {
-        Self {
-            path,
-            scissors: RepaintScissors::Full,
-        }
-    }
-}
-
-/// What a frame that paints builds with, past its record: the frontend every window composes
-/// through, the backend's pool with the placements its shadow cutouts plan in, whose row table its
-/// gradients take rows in, and the display frame its submit will belong to, which a build that
-/// paints moves the pool to first. Refused: the pool moved before every build, which a still frame
-/// left a frame ahead of the last it drew, so a purge took what that frame drew.
-#[derive(Debug)]
-pub(crate) struct BuildCtx<'f, 'p> {
-    pub(crate) frontend: &'f mut Frontend,
-    pub(crate) placing: CutoutPlacing<'p>,
-    pub(crate) frame: u64,
-}
-
-/// The CPU half's result: the frame recorded, and what the GPU half does.
-#[derive(Debug)]
-pub(crate) struct CpuFrame<'f> {
-    pub(crate) recorded: RecordedFrame,
-    pub(crate) built: BuiltFrame<'f>,
-}
 
 impl WindowFrames {
     /// The owner the window's frames render as.
@@ -630,43 +505,10 @@ pub(crate) mod internals {
     use crate::damage::Damage;
     #[cfg(test)]
     use crate::damage::DamageBase;
-    #[cfg(test)]
-    use crate::display::system_scale::SystemScale;
     use crate::primitives::geometry::rect::Rect;
     use crate::renderer::render_plan::RenderPlan;
     use crate::ui::frame_report::RecordedFrame;
     use crate::ui::window_frames::WindowFrames;
-    #[cfg(test)]
-    use crate::ui::window_frames::present::present_facts::PaintPath;
-    #[cfg(test)]
-    use crate::ui::window_frames::present::{BuiltFrame, FrameSpec, TargetKey};
-    #[cfg(test)]
-    use std::time::Duration;
-
-    #[cfg(test)]
-    impl BuiltFrame<'_> {
-        /// The path of a frame that paints, for a test that reads it.
-        pub(crate) const fn path(&self) -> Option<PaintPath> {
-            match self {
-                Self::Still | Self::CopyBackbuffer => None,
-                Self::Paint(job) => Some(job.fitted.path),
-            }
-        }
-    }
-
-    #[cfg(test)]
-    impl FrameSpec {
-        /// A frame laid out for `target`, at scale 1 and time zero, with no refresh rate. Test
-        /// values: a host states each field from what it knows.
-        pub(crate) const fn at_rest(target: TargetKey) -> Self {
-            Self {
-                target,
-                system_scale: SystemScale::ONE,
-                refresh_millihertz: None,
-                now: Duration::ZERO,
-            }
-        }
-    }
 
     /// What the next frame paints in place of its own damage.
     #[derive(Debug, Default)]

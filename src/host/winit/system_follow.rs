@@ -1,9 +1,9 @@
-//! The system's settings palantir follows, as a [`SystemPreferences`], from the platform's
-//! [`SystemWatch`], whose first report is the first read. Refused: winit's `ThemeChanged`, silent
-//! on X11 and Wayland and on macOS while a window's appearance is pinned; the `mundy` crate, which
-//! reads no power state, so a second watch stood beside it, and held zbus at an old version;
-//! `dark-light`, which reads the scheme alone and polls macOS. Facts and sources:
-//! `.notes/research/2026-10-31-system-preferences.md`.
+//! [`SystemFollow`]: the system's settings palantir follows, as a [`SystemPreferences`], from the
+//! platform's [`SystemWatch`], whose first report is the first read. Refused: winit's
+//! `ThemeChanged`, silent on X11 and Wayland and on macOS while a window's appearance is pinned;
+//! the `mundy` crate, which reads no power state, so a second watch stood beside it, and held zbus
+//! at an old version; `dark-light`, which reads the scheme alone and polls macOS. Facts and
+//! sources: `.notes/research/2026-10-31-system-preferences.md`.
 
 use std::sync::mpsc;
 use std::time::Duration;
@@ -142,8 +142,8 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use crate::host::system_preferences::SystemPreferences;
-    use crate::host::winit::system_preferences::{DesktopSettings, Started, SystemReport};
-    use crate::host::winit::{platform, system_preferences};
+    use crate::host::winit::system_follow::{DesktopSettings, Started, SystemReport};
+    use crate::host::winit::{platform, system_follow};
     use crate::primitives::reduction::{Reduction, Reductions};
     use crate::theme::color_scheme::ColorScheme;
 
@@ -166,7 +166,7 @@ mod tests {
             },
             ..SystemPreferences::NONE
         };
-        let light = system_preferences::folded(saving, SystemReport::Desktop(LIGHT));
+        let light = system_follow::folded(saving, SystemReport::Desktop(LIGHT));
         assert_eq!(
             light,
             SystemPreferences {
@@ -180,7 +180,7 @@ mod tests {
             }
         );
         assert_eq!(
-            system_preferences::folded(light, SystemReport::PowerSaver(Reduction::Unreduced)),
+            system_follow::folded(light, SystemReport::PowerSaver(Reduction::Unreduced)),
             SystemPreferences {
                 reductions: Reductions {
                     power: Reduction::Unreduced,
@@ -194,7 +194,7 @@ mod tests {
             ..DesktopSettings::default()
         };
         assert_eq!(
-            system_preferences::folded(light, SystemReport::Desktop(opaque)).reductions,
+            system_follow::folded(light, SystemReport::Desktop(opaque)).reductions,
             Reductions {
                 transparency: Reduction::Reduced,
                 motion: Reduction::Unreduced,
@@ -211,10 +211,8 @@ mod tests {
                 double_click,
                 ..LIGHT
             };
-            let held = system_preferences::folded(
-                SystemPreferences::NONE,
-                SystemReport::Desktop(settings),
-            );
+            let held =
+                system_follow::folded(SystemPreferences::NONE, SystemReport::Desktop(settings));
             assert_eq!(held.double_click, platform::DOUBLE_CLICK_FALLBACK);
             assert_eq!(held.color_scheme, Some(ColorScheme::Light));
         }
@@ -237,7 +235,7 @@ mod tests {
             color_scheme: Some(ColorScheme::Dark),
             ..LIGHT
         };
-        let Started { held, watch } = system_preferences::started(
+        let Started { held, watch } = system_follow::started(
             long,
             move |report| sent.send(report).unwrap(),
             |on_desktop| {
@@ -248,7 +246,7 @@ mod tests {
         );
         assert_eq!(
             held,
-            system_preferences::folded(SystemPreferences::NONE, SystemReport::Desktop(LIGHT))
+            system_follow::folded(SystemPreferences::NONE, SystemReport::Desktop(LIGHT))
         );
         watch(LIGHT);
         for want in [LIGHT, dark, LIGHT] {
@@ -259,12 +257,12 @@ mod tests {
         }
 
         let before = Instant::now();
-        let ended = system_preferences::started(long, |_| {}, drop);
+        let ended = system_follow::started(long, |_| {}, drop);
         assert_eq!(ended.held, unread);
         assert!(before.elapsed() < long);
 
         let before = Instant::now();
-        let silent = system_preferences::started(short, |_| {}, |on_desktop| on_desktop);
+        let silent = system_follow::started(short, |_| {}, |on_desktop| on_desktop);
         assert_eq!(silent.held, unread);
         assert!(before.elapsed() >= short);
     }

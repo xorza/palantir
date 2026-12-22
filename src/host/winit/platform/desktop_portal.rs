@@ -8,7 +8,7 @@ use std::time::Duration;
 use zbus::{Connection, OwnedVariant, Proxy};
 
 use crate::host::winit::platform;
-use crate::host::winit::system_preferences::DesktopSettings;
+use crate::host::winit::system_follow::DesktopSettings;
 use crate::primitives::reduction::Reduction;
 use crate::theme::color_scheme::ColorScheme;
 
@@ -94,7 +94,7 @@ mod tests {
     use crate::host::winit::platform::desktop_portal::{
         APPEARANCE, Answer, GNOME_INTERFACE, GNOME_MOUSE, settings_of,
     };
-    use crate::host::winit::system_preferences::DesktopSettings;
+    use crate::host::winit::system_follow::DesktopSettings;
     use crate::primitives::reduction::Reduction;
     use crate::theme::color_scheme::ColorScheme;
 

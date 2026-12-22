@@ -1,6 +1,6 @@
 # System preferences: color scheme and double-click time (2026-10-31)
 
-Facts behind `host/winit/system_preferences.rs`, which read them through `mundy` until
+Facts behind `host/winit/system_follow.rs`, which read them through `mundy` until
 2026-12-18, when palantir's own watches took its place.
 
 ## winit 0.30.13

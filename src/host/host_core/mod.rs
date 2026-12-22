@@ -12,7 +12,7 @@ use crate::image_registry::ImageRegistry;
 use crate::text::shaper::TextShaper;
 use crate::ui::resources::UiResources;
 use crate::ui::window_frames::WindowFrames;
-use crate::ui::window_frames::present::PresentStrategy;
+use crate::ui::window_frames::present::present_strategy::PresentStrategy;
 use crate::window::window_token::WindowToken;
 use std::rc::Rc;
 

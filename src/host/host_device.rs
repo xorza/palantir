@@ -18,7 +18,9 @@ use crate::host::host_cpu::HostCpu;
 use crate::image_registry::texture_limit::TextureLimit;
 use crate::ui::app::App;
 use crate::ui::window_frames::WindowFrames;
-use crate::ui::window_frames::present::{BuildCtx, BuiltFrame, CpuFrame, FrameSpec};
+use crate::ui::window_frames::present::build_ctx::BuildCtx;
+use crate::ui::window_frames::present::built_frame::{BuiltFrame, CpuFrame};
+use crate::ui::window_frames::present::frame_spec::FrameSpec;
 use std::rc::Rc;
 
 /// The one [`WgpuBackend`] every window of a host renders through, and what each device's backend

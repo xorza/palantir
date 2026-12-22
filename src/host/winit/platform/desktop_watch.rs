@@ -21,7 +21,7 @@ use objc2_foundation::{
 };
 
 use crate::common::sync::MutexExt as _;
-use crate::host::winit::system_preferences::DesktopSettings;
+use crate::host::winit::system_follow::DesktopSettings;
 use crate::primitives::reduction::Reduction;
 use crate::theme::color_scheme::ColorScheme;
 

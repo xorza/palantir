@@ -16,7 +16,7 @@ use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::window_frames::WindowFrames;
-use crate::ui::window_frames::present::PresentStrategy;
+use crate::ui::window_frames::present::present_strategy::PresentStrategy;
 use crate::window::window_token::WindowToken;
 use glam::UVec2;
 use std::num::NonZeroU32;
@@ -255,7 +255,7 @@ pub(crate) mod internals {
     use crate::text::shaper::TextShaper;
     #[cfg(test)]
     use crate::ui::resources::UiResources;
-    use crate::ui::window_frames::present::PresentStrategy;
+    use crate::ui::window_frames::present::present_strategy::PresentStrategy;
     #[cfg(test)]
     use crate::window::window_token::WindowToken;
 

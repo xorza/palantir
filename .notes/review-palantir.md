@@ -336,18 +336,7 @@ to `packed`, to `color` and to `geometry`. For `widgets`, the one edge that clos
 
 # Plan
 
-Each batch leaves the build and the tests green. Batches 1 to 5 are done; the rest stand alone.
-
-## 6. One type a file
-
-Files: `src/ui/window_frames/`, `src/clipboard/`, `src/host/`.
-
-- [ ] `window_frames/present/mod.rs`: split as Module layout draws it. The fields `WindowFrames`
-  reads across the new files are `pub(super)`.
-- [ ] `clipboard/mod.rs`: split as Module layout draws it, with one `impl SystemBackend` that opens
-  itself and writes `Content`. The tests of `answer` and `image_or_none` go with it.
-- [ ] `host/winit/system_preferences.rs` becomes `system_follow.rs`, and `host/clock.rs` becomes
-  `realtime_clock.rs`, each after its type.
+Each batch leaves the build and the tests green. Batches 1 to 6 are done; the last stands alone.
 
 ## 7. Values beside their users
 

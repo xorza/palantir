@@ -9,7 +9,7 @@ pub(crate) struct RenderPlan {
     pub(crate) clear: RgbaF32,
     /// Whole surface or a damage region. `Partial` loads the backbuffer and paints inside the rects
     /// after a clear-colored pre-fill per scissor; coverage rides along for the present-path
-    /// promote decision (`ui::window_frames::present::promote_share`).
+    /// promote decision (`ui::window_frames::present::present_facts::promote_share`).
     pub(crate) damage: Damage,
 }
 

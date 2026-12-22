@@ -8,6 +8,7 @@
 //! per pass in [`WindowFrames::pre_record`]; the rest is swept once per frame in `finalize_frame`.
 
 pub(crate) mod present;
+pub(crate) mod window_spec;
 
 use crate::cascade::cascade_source::CascadeSource;
 use crate::cascade::engine::CascadeEngine;
@@ -33,8 +34,10 @@ use crate::ui::frame_runtime::wake::WakeReasons;
 use crate::ui::frame_runtime::{FrameClassifyInput, FramePlan, RecordBaseline};
 use crate::ui::frame_stats_readout;
 use crate::ui::resources::UiResources;
+use crate::ui::window_frames::present::frame_spec::TargetKey;
+use crate::ui::window_frames::present::present_strategy::PresentStrategy;
 use crate::ui::window_frames::present::screenshot_lane::ScreenshotLane;
-use crate::ui::window_frames::present::{PresentStrategy, TargetKey, WindowSpec};
+use crate::ui::window_frames::window_spec::WindowSpec;
 #[cfg(feature = "winit")]
 use crate::window::vsync::Vsync;
 use crate::window::waker::Waker;

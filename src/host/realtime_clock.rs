@@ -41,7 +41,7 @@ impl RealtimeClock {
 
 #[cfg(all(test, feature = "winit"))]
 mod tests {
-    use crate::host::clock::RealtimeClock;
+    use crate::host::realtime_clock::RealtimeClock;
     use std::time::Duration;
 
     /// `skip` shifts the origin, so every deadline moves by exactly the skipped amount.

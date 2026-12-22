@@ -9,7 +9,7 @@ use std::sync::mpsc::SyncSender;
 use crate::driver::error::PlayError;
 use crate::gpu::device::gpu::Gpu;
 use crate::host::winit::owned_input_event::OwnedInputEvent;
-use crate::host::winit::system_preferences::SystemReport;
+use crate::host::winit::system_follow::SystemReport;
 use crate::host::winit::wake_latch::WakeLatch;
 use crate::primitives::geometry::rect::Rect;
 use crate::ui::Ui;

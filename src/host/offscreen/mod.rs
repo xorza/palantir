@@ -13,10 +13,10 @@ use crate::gpu::device::gpu::Gpu;
 use crate::gpu::device::gpu_wait::GpuWait;
 use crate::gpu::frame::gpu_timings::FrameTiming;
 use crate::gpu::surface::render_target::RenderTarget;
-use crate::host::clock::RealtimeClock;
 use crate::host::headless_window::{HeadlessCanvas, HeadlessSettings, HeadlessWindow};
 use crate::host::host_core::HostCore;
 use crate::host::host_device::HostDevice;
+use crate::host::realtime_clock::RealtimeClock;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::input_delta::InputDelta;
 use crate::primitives::reduction::Reductions;
@@ -26,7 +26,7 @@ use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
 use crate::ui::app::App;
 use crate::ui::frame_report::FrameReport;
-use crate::ui::window_frames::present::PresentStrategy;
+use crate::ui::window_frames::present::present_strategy::PresentStrategy;
 use crate::window::window_commands::WindowCommand;
 use crate::window::window_token::WindowToken;
 use std::num::NonZeroU32;
@@ -367,7 +367,7 @@ pub(crate) mod internals {
     use crate::host::offscreen::{OffscreenHost, OffscreenHostBuilder};
     use crate::primitives::geometry::rect::Rect;
     use crate::renderer::render_buffer::RenderBuffer;
-    use crate::ui::window_frames::present::PresentStrategy;
+    use crate::ui::window_frames::present::present_strategy::PresentStrategy;
 
     #[cfg(test)]
     use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::WgpuEffectStore;
@@ -380,9 +380,11 @@ pub(crate) mod internals {
     #[cfg(test)]
     use crate::ui::window_frames::WindowFrames;
     #[cfg(test)]
-    use crate::ui::window_frames::present::present_facts::PaintPath;
+    use crate::ui::window_frames::present::built_frame::{BuiltFrame, CpuFrame};
     #[cfg(test)]
-    use crate::ui::window_frames::present::{BuiltFrame, CpuFrame, FrameSpec, TargetKey};
+    use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
+    #[cfg(test)]
+    use crate::ui::window_frames::present::present_facts::PaintPath;
 
     impl OffscreenHostBuilder {
         /// Present as the winit host does, through `PresentStrategy::DirectAdaptive`.

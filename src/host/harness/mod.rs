@@ -90,7 +90,7 @@ use crate::ui::Ui;
 use crate::ui::app::{App, RecordPass};
 use crate::ui::frame_report::{FrameReport, RecordedFrame};
 use crate::ui::inspected_widget::InspectedWidget;
-use crate::ui::window_frames::present::{FrameSpec, TargetKey};
+use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
 use crate::window::window_commands::WindowCommand;
 use crate::window::window_token::WindowToken;
 use glam::{UVec2, Vec2};
