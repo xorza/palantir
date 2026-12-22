@@ -2,7 +2,7 @@
 
 use crate::primitives::brush::fill_kind::FillKind;
 use crate::primitives::packed::fill_axis::FillAxis;
-use crate::primitives::paint::lut_row::LutRow;
+use crate::renderer::row_table::lut_row::LutRow;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ResolvedGradient {

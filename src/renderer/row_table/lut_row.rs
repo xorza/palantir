@@ -1,7 +1,4 @@
-//! Row index into the gradient row texture. In primitives so the shape store, record store and
-//! renderer all depend *down* on one definition (as
-//! [`FillKind`](crate::primitives::brush::fill_kind::FillKind)); the table that hands rows out is
-//! [`crate::renderer::row_table`].
+//! [`LutRow`]: the row of the gradient table a fill samples.
 
 use bytemuck::{Pod, Zeroable};
 

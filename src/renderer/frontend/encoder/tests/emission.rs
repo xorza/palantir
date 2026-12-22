@@ -141,7 +141,7 @@ fn baseline_draw_rect_count_cases() {
 /// The encoder emits every shape variant, not just `Text`.
 #[test]
 fn manually_pushed_shapes_emit_expected_cmds() {
-    use crate::primitives::paint::lut_row::LutRow;
+    use crate::renderer::row_table::lut_row::LutRow;
     use crate::shape::Shape;
 
     let tint = RgbaF32::new(0.5, 0.25, 1.0, 0.5);

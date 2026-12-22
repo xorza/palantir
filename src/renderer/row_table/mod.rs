@@ -24,10 +24,10 @@ use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::common::hash::Hasher;
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::color::rgba_f16::RgbaF16;
-use crate::primitives::paint::lut_row::LutRow;
 use crate::renderer::row_table::bake::LutRowTexels;
 use crate::renderer::row_table::counters::RowTableCounters;
 use crate::renderer::row_table::dirty_rows::DirtyRows;
+use crate::renderer::row_table::lut_row::LutRow;
 use hashbrown::HashTable;
 use std::hash::{Hash as _, Hasher as _};
 use std::ops::Range;
@@ -37,6 +37,7 @@ pub(crate) mod bake;
 pub(crate) mod bench;
 mod counters;
 mod dirty_rows;
+pub(crate) mod lut_row;
 
 /// Rows a table starts with and the smallest rung a shrink lands on: 32 KiB, room for the
 /// fallback and 15 ramps.
@@ -450,11 +451,11 @@ pub(crate) mod internals {
     use crate::primitives::brush::gradient::color_ramp::ColorRamp;
     #[cfg(test)]
     use crate::primitives::color::rgba_f16::RgbaF16;
-    #[cfg(test)]
-    use crate::primitives::paint::lut_row::LutRow;
     use crate::renderer::row_table::RowTable;
     #[cfg(test)]
     use crate::renderer::row_table::bake::{LUT_ROW_TEXELS, LutRowTexels};
+    #[cfg(test)]
+    use crate::renderer::row_table::lut_row::LutRow;
     #[cfg(test)]
     use crate::renderer::row_table::{FlushedRows, ramp_hash, row_idx};
 

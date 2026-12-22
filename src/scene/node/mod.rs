@@ -11,6 +11,7 @@ pub(crate) mod layout_core;
 pub(crate) mod node_cols;
 pub(crate) mod node_flags;
 pub(crate) mod node_mode;
+pub(crate) mod packed_layout_meta;
 pub(crate) mod panel_extras;
 
 use crate::primitives::geometry::size::Size;

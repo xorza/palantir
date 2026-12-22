@@ -22,14 +22,15 @@ const _: () = assert!(
 );
 
 impl Axis {
-    /// The bit a packed field spends on the axis; inverse [`Self::from_bit`]. The encoding lives here alone.
+    /// The bit a packed field spends on the axis; inverse [`Self::from_bit`]. The encoding lives
+    /// here alone.
     #[inline]
-    pub(super) const fn bit(self) -> u16 {
+    pub(crate) const fn bit(self) -> u16 {
         self as u16
     }
 
     #[inline]
-    pub(super) fn from_bit(bit: u16) -> Self {
+    pub(crate) fn from_bit(bit: u16) -> Self {
         match bit {
             0 => Self::X,
             1 => Self::Y,
@@ -91,14 +92,16 @@ impl Axis {
             Self::Y => Size::new(cross, main),
         }
     }
-    /// A `Spacing` with `main` on main-axis sides and `cross` on cross-axis sides; inverse of [`Self::spacing`] (a `Splitter`'s grab bar overhangs along the split axis only).
+    /// A `Spacing` with `main` on main-axis sides and `cross` on cross-axis sides; inverse of
+    /// [`Self::spacing`] (a `Splitter`'s grab bar overhangs along the split axis only).
     pub(crate) fn compose_spacing(self, main: f32, cross: f32) -> Spacing {
         match self {
             Self::X => Spacing::new(main, cross, main, cross),
             Self::Y => Spacing::new(cross, main, cross, main),
         }
     }
-    /// Order a main/cross pair as grid APIs take them, `[rows, cols]`; `Axis::X` distributes along columns, so its main list is the column list.
+    /// Order a main/cross pair as grid APIs take them, `[rows, cols]`; `Axis::X` distributes along
+    /// columns, so its main list is the column list.
     pub(crate) const fn rows_cols<T>(self, main: T, cross: T) -> [T; 2] {
         match self {
             Self::X => [cross, main],

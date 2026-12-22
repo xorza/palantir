@@ -12,6 +12,12 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   for what it reads. Refused: a GPU for every test; a CPU rasterizer, a second renderer to keep
   equal to the GPU one.
 - **One set of agent verbs on both hosts**, `AgentWindow`, so a driver writes a step once.
+- **A headless host takes `Reductions` whole**, in the form `Ui::system_reductions` reads, as
+  Flutter's test dispatcher takes one
+  [`FakeAccessibilityFeatures`](https://api.flutter.dev/flutter/flutter_test/FakeAccessibilityFeatures-class.html).
+  Refused: a `bool` setter for each, which keeps what is set and what is read in two forms
+  ([C-CUSTOM-TYPE](https://rust-lang.github.io/api-guidelines/type-safety.html)). Cost: a caller
+  that moves one states the others.
 - **A harness read mirrors a `Ui` read under its name**, as test sugar: `Harness::rect` and
   `Harness::layout_rect` read a `Response`'s `rect` and `layout_rect`. Refused: a name of the
   harness's own for a read the `Ui` already names, which a reader maps back.

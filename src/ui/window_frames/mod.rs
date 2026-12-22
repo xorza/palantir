@@ -1,6 +1,7 @@
 //! [`WindowFrames`]: what owns one window's frames, the [`Ui`] an app records through and the
 //! engines only a frame runs, and what the window keeps to reach its target. A host holds it; a
-//! widget, which holds a `&mut Ui`, cannot reach it.
+//! widget, which holds a `&mut Ui`, cannot reach it. It sits under `ui` to read the private fields
+//! of `Ui`, which a place beside the hosts would open to the crate.
 //!
 //! [`WindowFrames::frame`] classifies the frame ([`FramePlan`]), then either paints from the
 //! retained tree (`PaintOnly`) or runs one to three [`WindowFrames::record_pass`]es and

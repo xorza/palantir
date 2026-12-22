@@ -41,6 +41,17 @@ and so do the submodules of `primitives`:
        → {brush, identity, layout, text} → effect → {paint, input}
 ```
 
+- **The order is stated one level down only where layers exist**, in `primitives` and `gpu`; the
+  widgets are held to no import circle. matklad asks for the absence of a dependency to be called
+  out ([ARCHITECTURE.md](https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html)). Refused:
+  tiers for the widgets, a list each new one edits; the check on every folder, as `shape`, `layout`
+  and `text` hold circles inside one concept.
+- **Color is a layer of its own, below geometry and brushes**, as a colored mesh, an effect's
+  parameters and a brush all hold one. Linebender splits its crates so: `color`, then
+  [`kurbo`](https://docs.rs/kurbo/latest/kurbo/)'s geometry, and
+  [`peniko`](https://docs.rs/peniko/latest/peniko/)'s brushes over both. Refused: color among the
+  paints, which ties geometry and effects to them in a circle.
+
 A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing the subsystem:
 
 | file | covers |

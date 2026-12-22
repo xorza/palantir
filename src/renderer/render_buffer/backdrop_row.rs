@@ -7,8 +7,8 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::identity::backdrop_key::BackdropKey;
 use crate::primitives::packed::fill_axis::FillAxis;
-use crate::primitives::paint::lut_row::LutRow;
 use crate::renderer::render_buffer::gpu_fill::GpuFill;
+use crate::renderer::row_table::lut_row::LutRow;
 
 /// What a backdrop's result is: the backdrop, the screen its capture reads, its blur, and the
 /// texels the result covers. The backdrop ledger decides it before a frame encodes.

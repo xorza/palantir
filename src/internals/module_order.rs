@@ -335,8 +335,7 @@ fn no_module_imports_against_the_order() {
     }
 }
 
-/// The widgets import each other in no circle, so each is read and changed apart. Refused: an order
-/// of them, a list each new widget would edit.
+/// The widgets import each other in no circle, so each is read and changed apart.
 #[test]
 fn no_widgets_import_each_other_in_a_circle() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/widgets");

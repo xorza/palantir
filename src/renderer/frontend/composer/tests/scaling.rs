@@ -16,7 +16,6 @@ use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::packed::fill_axis::FillAxis;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::line_style::{LineCap, LineJoin};
-use crate::primitives::paint::lut_row::LutRow;
 use crate::renderer::frontend::composer::stroke_bbox::StrokeBbox;
 use crate::renderer::frontend::composer::tests::quad_builder::QuadBuilder;
 use crate::renderer::frontend::composer::tests::support::{
@@ -38,6 +37,7 @@ use crate::renderer::render_buffer::paint_tier::PaintTier;
 use crate::renderer::render_buffer::quad_draw_row::QuadKey;
 use crate::renderer::render_buffer::shadow_instance::{ShadowInstance, ShadowKind};
 use crate::renderer::render_buffer::shape_form::ShapeForm;
+use crate::renderer::row_table::lut_row::LutRow;
 use crate::shape::geometry::box_geometry::PlacedBox;
 use crate::shape::geometry::closed_geometry::PlacedClosed;
 use crate::shape::geometry::triangle_geometry::PlacedTriangle;

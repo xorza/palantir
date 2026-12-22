@@ -24,7 +24,6 @@ use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::layout::layout_mode::LayoutMode;
-use crate::primitives::layout::packed_layout_meta::PackedLayoutMeta;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
@@ -57,6 +56,7 @@ use crate::scene::node::Node;
 use crate::scene::node::bounds_extras::BoundsExtras;
 use crate::scene::node::layout_core::LayoutCore;
 use crate::scene::node::node_flags::NodeFlags;
+use crate::scene::node::packed_layout_meta::PackedLayoutMeta;
 use crate::scene::node::panel_extras::PanelExtras;
 use crate::scene::seen_ids::IdEntry;
 use crate::scene::tree::extras_idx::ExtrasIdx;
@@ -152,7 +152,7 @@ const PINS: &[Pin] = &[
     pin::<LayoutCore>("scene::LayoutCore", 28, 4),
     pin::<NodeFlags>("scene::NodeFlags", 4, 4),
     pin::<LayoutMode>("primitives::LayoutMode", 4, 2),
-    pin::<PackedLayoutMeta>("primitives::PackedLayoutMeta", 4, 4),
+    pin::<PackedLayoutMeta>("scene::PackedLayoutMeta", 4, 4),
     pin::<ExtrasIdx>("scene::ExtrasIdx", 12, 4),
     pin::<BoundsExtras>("scene::BoundsExtras", 36, 4),
     pin::<PanelExtras>("scene::PanelExtras", 20, 4),

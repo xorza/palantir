@@ -3,9 +3,9 @@
 use crate::primitives::brush::fill_kind::FillKind;
 use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::packed::fill_axis::FillAxis;
-use crate::primitives::paint::lut_row::LutRow;
 use crate::renderer::frontend::payload::resolved_gradient::ResolvedGradient;
 use crate::renderer::render_buffer::gpu_fill::GpuFill;
+use crate::renderer::row_table::lut_row::LutRow;
 
 /// Lowered brush input: `Solid` (an `RgbaF16`) or `Gradient` (atlas row, axis, kind). An enum, so
 /// a solid holds no gradient axis. Refused: the resolver handing out the GPU lanes, `GpuFill` and

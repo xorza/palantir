@@ -5,10 +5,10 @@ use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::packed::fill_axis::FillAxis;
-use crate::primitives::paint::lut_row::LutRow;
 use crate::renderer::render_buffer::fill_form::FillForm;
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::render_buffer::shape_header::ShapeHeader;
+use crate::renderer::row_table::lut_row::LutRow;
 use bytemuck::{Pod, Zeroable};
 use palantir_derive::Soa;
 

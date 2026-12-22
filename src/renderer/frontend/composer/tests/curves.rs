@@ -11,7 +11,6 @@ use crate::primitives::geometry::fit::FitMap;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::paint::line_style::{Dash, LineCap, LineJoin};
-use crate::primitives::paint::lut_row::LutRow;
 use crate::renderer::frontend::composer::tests::curve_builder::CurveBuilder;
 use crate::renderer::frontend::composer::tests::support::{
     TestPolyline, clip, image, lanes, params, rows_of, run, text,
@@ -24,6 +23,7 @@ use crate::renderer::frontend::payload::spin::Spin;
 use crate::renderer::render_buffer::draw_run::Lane;
 use crate::renderer::render_buffer::gpu_fill::GpuFill;
 use crate::renderer::render_buffer::paint_tier::PaintTier;
+use crate::renderer::row_table::lut_row::LutRow;
 use crate::shape::geometry::stroke_geometry::PolylineColorSpan;
 use crate::shape::polyline::PolylineColors;
 use crate::shape::record_store::RecordStore;

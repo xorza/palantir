@@ -6,7 +6,6 @@ pub(crate) mod chrome;
 pub(crate) mod content_type;
 pub(crate) mod image;
 pub(crate) mod line_style;
-pub(crate) mod lut_row;
 pub(crate) mod material;
 #[expect(
     clippy::module_inception,

@@ -3,10 +3,10 @@
 use crate::common::hash::word::Word;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::spacing::Spacing;
-use crate::primitives::layout::packed_layout_meta::PackedLayoutMeta;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::scene::node::Node;
 use crate::scene::node::node_flags::NodeFlags;
+use crate::scene::node::packed_layout_meta::PackedLayoutMeta;
 use std::hash;
 
 #[repr(C)]

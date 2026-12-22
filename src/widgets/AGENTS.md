@@ -51,6 +51,10 @@ API design", hold here too.
   edit menu, undo and the input method for one caller
   ([Qt `editingFinished`](https://doc.qt.io/qt-6/qlineedit.html#editingFinished),
   [GTK4 `EditableLabel`](https://docs.gtk.org/gtk4/class.EditableLabel.html)).
+- **A menu is built on a popup, never the reverse**: the popup takes a panel and defaults, and the
+  menu brings its theme. Refused: menu constructors on the popup, as egui's
+  [`Popup`](https://docs.rs/egui/latest/egui/containers/struct.Popup.html) has, since `Menu` is a
+  widget of its own.
 - **A popup raised at a point stays where it landed** until it stops fitting; one beside a rect
   is placed each frame
   ([`TrackPopupMenu`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-trackpopupmenu)).

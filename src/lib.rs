@@ -78,7 +78,7 @@
 //! | `gpu-debug-markers` | no | GPU debug groups around every draw step for RenderDoc / Xcode captures; costs two commands and a label copy per step. |
 //! | `profile-with-tracy` | no | A Tracy zone per frame pass and a frame set per window. Needs the Tracy viewer. |
 //! | `internals` | no | The `internals` module (fixtures, the headless test GPU, the reach-ins tests and benches read), and the benchmark drivers with the facade `palantir-showcase/benches` calls. Every test and bench build of this crate turns it on. **Not a supported API.** |
-//! | `golden` | no | The `golden` module for golden-image tests of suites that draw through Palantir; costs an image codec. |
+//! | `png` | no | Reads and writes an [`Image`] as a PNG, and adds the `golden` module for golden-image tests of suites that draw through Palantir. |
 //!
 //! # Color
 //!

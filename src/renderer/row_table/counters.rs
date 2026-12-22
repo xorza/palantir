@@ -37,6 +37,6 @@ counter_snapshot! {
     /// of up to `MERGE_GAP_ROWS` folded in, so compare with [`Self::bakes`].
     rows_uploaded: u32,
     /// Registrations that resolved to
-    /// [`LutRow::FALLBACK`](crate::primitives::paint::lut_row::LutRow): table full and capped.
+    /// [`LutRow::FALLBACK`](crate::renderer::row_table::lut_row::LutRow): table full and capped.
     fallbacks: u32,
 }

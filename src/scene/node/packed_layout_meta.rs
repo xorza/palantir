@@ -28,7 +28,7 @@ impl PackedLayoutMeta {
     const TAG_SCROLLBARS: u8 = 7;
 
     #[inline(always)]
-    pub(crate) fn new(mode: LayoutMode, align: Align, visibility: Visibility) -> Self {
+    pub(super) fn new(mode: LayoutMode, align: Align, visibility: Visibility) -> Self {
         let metadata = (align.raw() & Self::ALIGN_MASK)
             | (((visibility as u8) << Self::VIS_SHIFT) & Self::VIS_MASK);
         Self::from(mode).with_metadata(metadata)
@@ -39,7 +39,9 @@ impl PackedLayoutMeta {
         Align::from_raw(self.metadata() & Self::ALIGN_MASK)
     }
 
-    /// Matched, not transmuted: the two-bit field admits a `3` that is no `Visibility` discriminant, and the `const _` below only pins that the widest valid variant fits. `NodeFlags::clip_mode` unpacks its own two-bit enum the same way.
+    /// Matched, not transmuted: the two-bit field admits a `3` that is no `Visibility`
+    /// discriminant, and the `const _` below only pins that the widest valid variant fits.
+    /// `NodeFlags::clip_mode` unpacks its own two-bit enum the same way.
     #[inline(always)]
     pub(crate) fn visibility(self) -> Visibility {
         match (self.metadata() & Self::VIS_MASK) >> Self::VIS_SHIFT {
@@ -57,17 +59,16 @@ impl PackedLayoutMeta {
     }
 
     #[inline(always)]
-    pub(crate) const fn metadata(self) -> u8 {
+    pub(super) const fn metadata(self) -> u8 {
         (self.0 >> Self::METADATA_SHIFT) as u8
     }
 
     #[inline(always)]
-    pub(crate) const fn tag(self) -> u8 {
+    pub(super) const fn tag(self) -> u8 {
         (self.0 >> Self::TAG_SHIFT) as u8
     }
 
-    /// The mode's 16-bit payload: an axis bit, scroll axes, or a
-    /// definition id.
+    /// The mode's 16-bit payload: an axis bit, scroll axes, or a definition id.
     #[inline(always)]
     const fn payload(self) -> u16 {
         (self.0 & Self::PAYLOAD_MASK) as u16
@@ -124,10 +125,10 @@ mod tests {
     use crate::primitives::layout::align::{Align, HAlign, VAlign};
     use crate::primitives::layout::axis::Axis;
     use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode, ScrollbarsDefId};
-    use crate::primitives::layout::packed_layout_meta::PackedLayoutMeta;
     use crate::primitives::layout::scroll_axes::ScrollAxes;
     use crate::primitives::layout::sizing::{SizeSpec, Sizing};
     use crate::primitives::layout::visibility::Visibility;
+    use crate::scene::node::packed_layout_meta::PackedLayoutMeta;
 
     /// Every mode, its payload included, packs and unpacks beside each alignment and visibility
     /// it shares the word with; a scroll keeps its fit flags.

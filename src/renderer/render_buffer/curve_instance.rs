@@ -2,10 +2,10 @@
 
 use crate::primitives::brush::fill_kind::FillKind;
 use crate::primitives::color::rgba_f16::RgbaF16;
-use crate::primitives::paint::lut_row::LutRow;
 use crate::renderer::render_buffer::clip_chain::ClipChain;
 use crate::renderer::render_buffer::curve_caps::CurveCaps;
 use crate::renderer::render_buffer::curve_kind::CurveKind;
+use crate::renderer::row_table::lut_row::LutRow;
 use glam::Vec2;
 
 /// Chord subdivisions per curve sub-instance; the composer and backend both derive from it.
