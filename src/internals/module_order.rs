@@ -1,6 +1,8 @@
 //! The module orders the `AGENTS.md` files state, held against every path of the shipped code: the
-//! crate's top-level modules, and the submodules of `primitives` and `gpu` within it.
+//! crate's top-level modules, and the submodules of `primitives` and `gpu` within it. The widgets
+//! keep no order, only no circle.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -132,16 +134,15 @@ fn shipped(text: &str) -> Vec<&str> {
     lines[..tail.unwrap_or(lines.len())].to_vec()
 }
 
-/// Each module of `order` that `module`'s code `text` names and may not, and `{` for a grouped
+/// Each module under the path `prefix` that the shipped code of `text` names, and `{` for a grouped
 /// path, which hides the modules it names.
-fn edges_against_order<'a>(order: Order, module: &str, text: &'a str) -> Vec<&'a str> {
-    let from = order.tier(module).expect("a module of the order");
+fn named_modules<'a>(prefix: &str, text: &'a str) -> impl Iterator<Item = &'a str> {
     shipped(text)
         .into_iter()
         .filter(|line| !line.trim_start().starts_with("//"))
-        .flat_map(|line| {
-            line.match_indices(order.prefix)
-                .map(move |(at, _)| &line[at + order.prefix.len()..])
+        .flat_map(move |line| {
+            line.match_indices(prefix)
+                .map(move |(at, _)| &line[at + prefix.len()..])
         })
         .map(|path| {
             if path.starts_with('{') {
@@ -151,10 +152,41 @@ fn edges_against_order<'a>(order: Order, module: &str, text: &'a str) -> Vec<&'a
                 .next()
                 .unwrap_or("")
         })
+}
+
+/// Each module of `order` that `module`'s code `text` names and may not, and `{` for a grouped
+/// path.
+fn edges_against_order<'a>(order: Order, module: &str, text: &'a str) -> Vec<&'a str> {
+    let from = order.tier(module).expect("a module of the order");
+    named_modules(order.prefix, text)
         .filter(|target| {
             *target == "{" || (*target != module && order.tier(target).is_some_and(|to| to >= from))
         })
         .collect()
+}
+
+/// A circle among modules, by the ones each imports, in import order; `None` where there is none.
+fn circle(mut imports: BTreeMap<String, BTreeSet<String>>) -> Option<Vec<String>> {
+    // What imports no module left is on no circle; taking those out until none goes leaves only
+    // modules that lead into one.
+    loop {
+        let left: BTreeSet<String> = imports.keys().cloned().collect();
+        imports.retain(|_, targets| !targets.is_disjoint(&left));
+        if imports.len() == left.len() {
+            break;
+        }
+    }
+    let mut path = vec![imports.keys().next()?.clone()];
+    loop {
+        let next = imports[path.last().unwrap()]
+            .iter()
+            .find(|target| imports.contains_key(*target))
+            .unwrap();
+        if let Some(at) = path.iter().position(|module| module == next) {
+            return Some(path.split_off(at));
+        }
+        path.push(next.clone());
+    }
 }
 
 /// A bench or a test sits outside the order wherever its file lies, as a file of its own or a
@@ -166,6 +198,12 @@ fn ships(path: &Path) -> bool {
             .iter()
             .any(|name| part == *name)
     })
+}
+
+/// The module a file lies in, by its path from the folder of the modules.
+fn module_of(path: &Path) -> &str {
+    let top = path.components().next().unwrap().as_os_str();
+    top.to_str().unwrap().trim_end_matches(".rs")
 }
 
 fn rust_files(root: &Path) -> Vec<PathBuf> {
@@ -270,8 +308,7 @@ fn no_module_imports_against_the_order() {
         let mut files = 0;
         for path in rust_files(&root) {
             let relative = path.strip_prefix(&root).unwrap();
-            let top = relative.components().next().unwrap().as_os_str();
-            let module = top.to_str().unwrap().trim_end_matches(".rs");
+            let module = module_of(relative);
             if module == "lib" || order.outside.contains(&module) {
                 continue;
             }
@@ -295,6 +332,74 @@ fn no_module_imports_against_the_order() {
             files > files_min,
             "the scan reads the tree, not {files} files"
         );
+    }
+}
+
+/// The widgets import each other in no circle, so each is read and changed apart. Refused: an order
+/// of them, a list each new widget would edit.
+#[test]
+fn no_widgets_import_each_other_in_a_circle() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/widgets");
+    let mut imports = BTreeMap::<String, BTreeSet<String>>::new();
+    for path in rust_files(&root) {
+        let relative = path.strip_prefix(&root).unwrap();
+        let module = module_of(relative);
+        if module == "mod" || !ships(relative) {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        let targets = imports.entry(module.to_owned()).or_default();
+        for target in named_modules("crate::widgets::", &text) {
+            assert_ne!(target, "{", "{} groups its imports", relative.display());
+            if target != module {
+                targets.insert(target.to_owned());
+            }
+        }
+    }
+    assert!(
+        imports["menu"].contains("popup"),
+        "the scan reads the widgets' imports"
+    );
+    assert_eq!(circle(imports), None);
+}
+
+/// A chain and a diamond hold no circle; a pair and a ring of three are named whole, without the
+/// module that leads into them or the one they lead to.
+#[test]
+fn a_circle_is_named_by_its_modules_alone() {
+    type Imports = &'static [(&'static str, &'static [&'static str])];
+    let cases: [(Imports, Option<&[&str]>); 5] = [
+        (&[], None),
+        (&[("a", &["b"]), ("b", &["c"]), ("c", &[])], None),
+        (
+            &[("a", &["b", "c"]), ("b", &["d"]), ("c", &["d"]), ("d", &[])],
+            None,
+        ),
+        (&[("a", &["b"]), ("b", &["a"])], Some(&["a", "b"])),
+        (
+            &[
+                ("a", &["b"]),
+                ("b", &["c"]),
+                ("c", &["d"]),
+                ("d", &["b", "e"]),
+                ("e", &[]),
+            ],
+            Some(&["b", "c", "d"]),
+        ),
+    ];
+    for (edges, want) in cases {
+        let imports = edges
+            .iter()
+            .map(|(module, targets)| {
+                let targets = targets.iter().map(|&target| target.to_owned()).collect();
+                ((*module).to_owned(), targets)
+            })
+            .collect();
+        let got = circle(imports);
+        let got: Option<Vec<&str>> = got
+            .as_ref()
+            .map(|ring| ring.iter().map(String::as_str).collect());
+        assert_eq!(got.as_deref(), want, "{edges:?}");
     }
 }
 

@@ -365,8 +365,8 @@ fn per_instance_style_overrides_global_menu_theme() {
     assert_eq!(global.separator.thickness, default.separator.thickness);
 }
 
-/// The menu body takes its box from [`Configure`] (including `margin`); an explicit `.id(...)`
-/// beats the id derived from the trigger.
+/// The menu body takes its box from [`Configure`] (including `margin`) and its panel from
+/// `chrome`; an explicit `.id(...)` beats the id derived from the trigger.
 #[test]
 fn explicit_zero_padding_and_minimum_override_menu_theme() {
     let mut h = Harness::mono(SURFACE);
@@ -388,6 +388,15 @@ fn explicit_zero_padding_and_minimum_override_menu_theme() {
     assert_eq!(tree.records.layout()[idx].padding, Spacing::ZERO);
     assert_eq!(tree.records.layout()[idx].margin, Spacing::all(5.0));
     assert_eq!(tree.bounds(menu.node).min_size, Size::ZERO);
+    assert!(
+        tree.chrome(menu.node).is_none(),
+        "the caller's empty chrome wins over the theme's panel"
+    );
+    assert_eq!(
+        h.node_of(derived.with("frame")),
+        None,
+        "and wears none of the theme's material"
+    );
 
     let explicit = WidgetId::from_hash("my-own-menu-body");
     let mut h = Harness::mono(SURFACE);

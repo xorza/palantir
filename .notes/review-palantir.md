@@ -336,21 +336,8 @@ to `packed`, to `color` and to `geometry`. For `widgets`, the one edge that clos
 
 # Plan
 
-Each batch leaves the build and the tests green. Batches 1 and 2 are done; the rest stand alone.
+Each batch leaves the build and the tests green. Batches 1 to 3 are done; the rest stand alone.
 Batch 5 changes the public API, as approved.
-
-## 3. Untie `popup` from `menu`
-
-Files: `src/widgets/{popup,menu}/`, `src/widgets/{combo_box,menu_bar,tabs}/`, `src/widget_core/`,
-`src/internals/module_order.rs`.
-
-- [ ] `menu/menu_landing.rs` moves to `widget_core/`.
-- [ ] `popup/mod.rs`: `Popup::menu_look` names `MenuTheme`. Replace it by `Popup::default_panel`,
-  and apply the menu's theme in `Menu::dressed`.
-- [ ] `module_order.rs`: add `circle` and a test that `widgets` has none, over the shipped lines the
-  order scan reads; a second test gives `circle` a chain, a pair and a ring of three.
-- [ ] `menu/tests/theming.rs`: extend `per_instance_style_overrides_global_menu_theme` so a menu's
-  own chrome wins over the theme's panel and wears no material, and a menu with none wears both.
 
 ## 4. One headless paint without a device
 

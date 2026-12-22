@@ -1,12 +1,13 @@
 //! The menu, its rows, and the rule between groups.
 
 pub(crate) mod menu_item;
-pub(crate) mod menu_landing;
 pub(crate) mod menu_separator;
 
+use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::layout::anchor::Anchor;
+use crate::primitives::layout::axis::Axis;
 use crate::primitives::math::domain::vec2;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
@@ -15,8 +16,8 @@ use crate::ui::Ui;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
+use crate::widget_core::menu_landing::MenuLanding;
 use crate::widget_core::overlay_response::OverlayResponse;
-use crate::widgets::menu::menu_landing::MenuLanding;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::trigger_state::{
     Opening, Settled, TriggerFrame, TriggerRow, TriggerState,
@@ -267,12 +268,18 @@ impl<'a, O> Menu<'a, O> {
         self
     }
 
-    /// The popup on [`Layer::Menu`] in the menu look; the caller's `Configure` calls already
-    /// landed on it.
+    /// The popup on [`Layer::Menu`] in the menu look: the menu theme's panel, padding, row gap and
+    /// minimum width, each unless the caller set it, and arrow keys walking the rows.
     fn dressed(self, ui: &Ui) -> Popup<'a> {
         let theme = Rc::clone(ui.theme());
         let menu = self.style.unwrap_or(&theme.menu);
-        self.popup.layer(Layer::Menu).menu_look(menu)
+        self.popup
+            .layer(Layer::Menu)
+            .default_panel(&menu.panel, menu.material.as_ref())
+            .default_padding(menu.padding)
+            .default_min_size(Size::new(menu.min_width, 0.0))
+            .default_gap(menu.gap)
+            .arrow_focus(Axis::Y)
     }
 
     /// Paint `chrome` as the menu panel's chrome, which wears no material; the theme's `panel`

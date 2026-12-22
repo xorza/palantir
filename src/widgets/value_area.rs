@@ -13,8 +13,9 @@ use crate::widget_core::configure::{Configure, ConfigureDefaults};
 use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::AxisKeys;
+use crate::widgets::color_surface;
 use crate::widgets::color_surface::ColorSurface;
-use crate::widgets::{color_surface, press_start};
+use crate::widgets::press_start;
 use glam::Vec2;
 use std::rc::Rc;
 

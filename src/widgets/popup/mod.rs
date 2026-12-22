@@ -3,21 +3,18 @@
 pub(crate) mod popup_trigger;
 pub(crate) mod trigger_state;
 
-use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::anchor::Anchor;
-use crate::primitives::layout::axis::Axis;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
 use crate::scene::layer::Layer;
-use crate::theme::menu::MenuTheme;
 use crate::theme::popup::PopupTheme;
 use crate::ui::Ui;
 use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configurator::Configurator;
-use crate::widget_core::configure::{Configure, ConfigureDefaults};
+use crate::widget_core::configure::Configure;
 use crate::widget_core::overlay_response::OverlayResponse;
 use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
 use crate::widget_core::widget::{MaterialBox, Widget};
@@ -52,8 +49,8 @@ pub struct Popup<'a> {
     style: Option<&'a PopupTheme>,
 }
 
-/// A panel a popup wears in place of its theme's: a caller's chrome, or a menu theme's chrome
-/// over its material.
+/// A panel a popup wears in place of its theme's: a caller's chrome, or what the widget over
+/// the popup dresses it in.
 #[derive(Debug)]
 struct OwnPanel {
     chrome: Chrome,
@@ -204,19 +201,13 @@ impl Popup<'_> {
         id.with("barrier")
     }
 
-    /// Dress the popup as a menu panel: the menu theme's chrome over its material, padding, row
-    /// gap and minimum width, each unless the caller set it, and arrow keys walking the rows.
-    pub(crate) fn menu_look(mut self, menu: &MenuTheme) -> Self {
-        if self.panel.is_none() {
-            self.panel = Some(OwnPanel {
-                chrome: menu.panel.clone(),
-                material: menu.material.clone(),
-            });
-        }
-        self.default_padding(menu.padding)
-            .default_min_size(Size::new(menu.min_width, 0.0))
-            .default_gap(menu.gap)
-            .arrow_focus(Axis::Y)
+    /// The panel this popup wears unless the caller set one.
+    pub(crate) fn default_panel(mut self, chrome: &Chrome, material: Option<&Material>) -> Self {
+        self.panel.get_or_insert_with(|| OwnPanel {
+            chrome: chrome.clone(),
+            material: material.cloned(),
+        });
+        self
     }
 
     /// Paint `chrome` behind this widget; unset falls back to [`Theme::popup`]'s panel over its
