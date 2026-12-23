@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 3 batches, 24 items
+- [Part 2: Plan](#part-2-plan): 3 batches, 23 items
 
 # Part 1: Proposal
 
@@ -328,10 +328,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 One commit an item, `git mv` first, so each reads as a move. No behavior changes, and every exported
 name stays but AP10's path. New files are declared private from the start.
-
-- [ ] **MG3: `effect_pipeline` and its store import each other over `EffectDevice`.**
-  - **Where and what:** effect_pipeline/mod.rs:41-259 before the file's own `EffectPipeline` at :266; no user of `EffectDevice` or `EffectTarget` outside this folder.
-  - **Target:** src/gpu/pipeline/effect_pipeline/effect_device.rs, `mod effect_device;`, with `EffectDevice` (its two `impl`s joined), `EffectTarget`, `BLEND`, `INSTANCE_ATTRS`, `INSTANCE_LAYOUT`, the offset asserts, and the tests mod at :416, which tests this type alone. Sites: wgpu_effect_store/mod.rs:8, effect_pipeline/mod.rs's imports.
 
 - [ ] **HW-12: `WinitHostBuilder` out of `winit/mod.rs`.**
   - **Where and what:** winit/mod.rs:164-283; the file's doc says it holds only what winit's lifecycle dictates. `WinitHost::builder` makes the builder from its fields.

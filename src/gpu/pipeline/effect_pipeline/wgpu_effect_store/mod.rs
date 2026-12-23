@@ -5,7 +5,7 @@ use crate::effect::effect_module::EffectModule;
 use crate::effect::effect_registry::{ChangesSince, EffectChange, EffectRegistry};
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
-use crate::gpu::pipeline::effect_pipeline::{EffectDevice, EffectTarget};
+use crate::gpu::pipeline::effect_pipeline::effect_device::{EffectDevice, EffectTarget};
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::primitives::effect::effect_kind::KindId;
 use crate::primitives::identity::effect_id::EffectId;
