@@ -10,7 +10,7 @@ How palantir draws, from the renderer's instance streams through wgpu: the decis
   (`internals::module_order` holds both):
 
   ```text
-  {debug_marker, flag_names, render_owner_id, spectrum_tables, atlas_memory} → error → device
+  {debug_marker, flag_names, render_owner_id, atlas_memory} → error → device
     → {texel, gpu_paint} → resource → atlas → pipeline → {raster, backdrop} → frame → surface
     → wgpu_backend
   ```

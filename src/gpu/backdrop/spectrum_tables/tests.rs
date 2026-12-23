@@ -1,4 +1,4 @@
-use crate::gpu::spectrum_tables::{SpectrumTables, cie_xyz};
+use crate::gpu::backdrop::spectrum_tables::{SpectrumTables, cie_xyz};
 use crate::primitives::paint::material::lens_optics::SPECTRUM_SAMPLES;
 
 /// Wyman's fit holds the CIE 1931 table's peaks within its stated error: ȳ at 555 nm is 1.000

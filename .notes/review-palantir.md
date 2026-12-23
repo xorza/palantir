@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 3 batches, 21 items
+- [Part 2: Plan](#part-2-plan): 3 batches, 20 items
 
 # Part 1: Proposal
 
@@ -328,10 +328,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 One commit an item, `git mv` first, so each reads as a move. No behavior changes, and every exported
 name stays but AP10's path. New files are declared private from the start.
-
-- [ ] **MG9: `gpu/spectrum_tables` serves `gpu/backdrop` alone.**
-  - **Where and what:** the one import is backdrop/backdrops/mod.rs:35. effect/backdrop.wgsl:31 and effect/stock/glass.wgsl:28 name `spectrum_tables::SpectrumTables`, which stays true.
-  - **Target:** src/gpu/backdrop/spectrum_tables/{mod.rs, tests.rs}, `mod spectrum_tables;` in gpu/backdrop/mod.rs. Sites: gpu/mod.rs:29, backdrop/backdrops/mod.rs:35, spectrum_tables/tests.rs:1, internals/module_order.rs:52 (out of `GPU_ORDER`), gpu/AGENTS.md:13.
 
 - [ ] **PC-12: `BackdropReach` sits under the material paint, which never names it.**
   - **Where and what:** it holds `effect::lens::Lens` alone.

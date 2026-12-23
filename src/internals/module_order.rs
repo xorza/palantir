@@ -49,7 +49,6 @@ const GPU_ORDER: [&[&str]; 11] = [
         "debug_marker",
         "flag_names",
         "render_owner_id",
-        "spectrum_tables",
         "atlas_memory",
     ],
     &["error"],

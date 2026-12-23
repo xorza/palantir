@@ -101,6 +101,7 @@ pub(crate) mod backdrop_blur;
 pub(crate) mod backdrops;
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
+mod spectrum_tables;
 
 #[cfg(test)]
 mod tests;

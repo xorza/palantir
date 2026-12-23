@@ -25,6 +25,7 @@ use crate::gpu::atlas::error::AtlasError;
 use crate::gpu::atlas::scratch_cache::{EvictedScratch, ScratchId};
 use crate::gpu::atlas::tenant::{ItemOwner, Tenant};
 use crate::gpu::backdrop::backdrop_blur::{BackdropBlur, BlurJob, ResultTarget, TargetSource};
+use crate::gpu::backdrop::spectrum_tables::SpectrumTables;
 use crate::gpu::device::gpu::{FilledBuffer, Gpu};
 use crate::gpu::pipeline::effect_pipeline::backdrop_groups::{
     BackdropGroups, CompositeBound, CompositeGroups, ResultTexture,
@@ -33,7 +34,6 @@ use crate::gpu::render_owner_id::RenderOwnerId;
 use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::gpu::resource::texture_binding::TextureBinding;
-use crate::gpu::spectrum_tables::SpectrumTables;
 use crate::gpu::texel::TargetFormat;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::rgba_f16::RgbaF16;
