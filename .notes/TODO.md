@@ -1,6 +1,7 @@
 - wgpu features and limits request public api
 - mesh once registrations
 - audit platform dependent behavior
+- audit redraws and releayouts and repaints
 
 - build-in colors
 - optimal resolve strategies
