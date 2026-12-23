@@ -7,6 +7,7 @@
 
 pub(crate) mod backdrop_entry;
 pub(crate) mod extras_idx;
+mod grid_def;
 pub(crate) mod iter;
 pub(crate) mod node_id;
 pub(crate) mod node_record;
@@ -29,7 +30,6 @@ use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::grid_def::GridDef;
 use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode, ScrollbarsDefId};
 use crate::primitives::layout::track::Track;
 use crate::primitives::layout::visibility::Visibility;
@@ -42,6 +42,7 @@ use crate::scene::node::node_flags::NodeFlags;
 use crate::scene::node::panel_extras::PanelExtras;
 use crate::scene::tree::backdrop_entry::BackdropEntry;
 use crate::scene::tree::extras_idx::ExtrasIdx;
+use crate::scene::tree::grid_def::GridDef;
 use crate::scene::tree::iter::{Child, ChildIter, TreeItem, TreeItems};
 use crate::scene::tree::node_id::NodeId;
 use crate::scene::tree::node_record::{NodeRecord, NodeRecords};

@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 3 batches, 19 items
+- [Part 2: Plan](#part-2-plan): 3 batches, 18 items
 
 # Part 1: Proposal
 
@@ -328,10 +328,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 One commit an item, `git mv` first, so each reads as a move. No behavior changes, and every exported
 name stays but AP10's path. New files are declared private from the start.
-
-- [ ] **MG8: `GridDef` lives in `primitives` though only `scene::tree` holds it.**
-  - **Where and what:** its doc calls it spans into a `Tree`'s arena; users are scene/tree/mod.rs:31 and scene/tree/rollup_inputs.rs:7 alone.
-  - **Target:** src/scene/tree/grid_def/{mod.rs, tests.rs}, `mod grid_def;`. Sites: primitives/layout/mod.rs:10, scene/tree/mod.rs:31, scene/tree/rollup_inputs.rs:7, grid_def/tests.rs:2, the doc link at layout/drivers/grid/mod.rs:78. `GridDefId` stays in layout_mode.rs, which holds it.
 
 - [ ] **SC-8: `id_recipe` sits under `scene::node`, whose doc says a node has no identity.**
   - **Where and what:** nothing in `scene::node` reads it.

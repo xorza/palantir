@@ -1,7 +1,7 @@
 use crate::common::span::Span;
-use crate::primitives::layout::grid_def::GridDef;
 use crate::primitives::layout::track::Track;
 use crate::primitives::math::domain::EPS;
+use crate::scene::tree::grid_def::GridDef;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::Hasher;
 

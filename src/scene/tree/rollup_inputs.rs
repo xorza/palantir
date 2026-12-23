@@ -4,11 +4,11 @@
 #[cfg(debug_assertions)]
 use crate::common::bit_set::BitSet;
 use crate::common::content_hash::ContentHash;
-use crate::primitives::layout::grid_def::GridDef;
 use crate::primitives::layout::track::Track;
 use crate::scene::node::bounds_extras::BoundsExtras;
 use crate::scene::node::panel_extras::PanelExtras;
 use crate::scene::tree::Tree;
+use crate::scene::tree::grid_def::GridDef;
 use crate::scene::tree::node_record::NodeRecords;
 use crate::scene::tree::resolved_scrollbars_def::ResolvedScrollbarsDef;
 #[cfg(debug_assertions)]
