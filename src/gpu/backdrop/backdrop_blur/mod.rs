@@ -87,10 +87,10 @@ pub(crate) struct BlurJob {
     /// The physical px of the surface the capture copies.
     pub(crate) footprint: URect,
     pub(crate) region: URect,
-    pub(crate) dest: ResultTexture,
-    /// Where the result's first texel lands in [`Self::dest`]: the region grown by the plan's
+    pub(crate) dst: ResultTexture,
+    /// Where the result's first texel lands in [`Self::dst`]: the region grown by the plan's
     /// apron.
-    pub(crate) dest_origin: UVec2,
+    pub(crate) dst_origin: UVec2,
 }
 
 /// A prepared job and where [`BackdropBlur::prepare`] laid it out.
@@ -114,7 +114,7 @@ struct JobLayout {
     scratch_round: u32,
     /// Where the residual's first axis writes the region's first texel in the scratch, apart from
     /// every job of its round, in a place as large as its region, or a staged job's
-    /// [`BlurJob::dest_rect`] (its second axis takes it in the staging target).
+    /// [`BlurJob::dst_rect`] (its second axis takes it in the staging target).
     scratch_origin: UVec2,
     /// Whether the job's second axis draws into the staging target, copied onto its page after:
     /// a result on a page, on a device whose passes move their whole target.
@@ -134,10 +134,10 @@ impl JobLayout {
 }
 
 impl BlurJob {
-    const fn dest_rect(self) -> URect {
+    const fn dst_rect(self) -> URect {
         let apron = self.plan.apron();
         URect {
-            min: self.dest_origin,
+            min: self.dst_origin,
             size: UVec2::new(
                 self.region.size.x + 2 * apron,
                 self.region.size.y + 2 * apron,
@@ -713,12 +713,12 @@ impl BackdropBlur {
             layout.capture_origin = capture_origin;
             layout.levels_origin = levels_origin;
             layout.staged =
-                *traffic == PassTraffic::WholeTarget && matches!(job.dest, ResultTexture::Page(_));
+                *traffic == PassTraffic::WholeTarget && matches!(job.dst, ResultTexture::Page(_));
             // A staged job's place holds its result, so stays within the device's edge; any other
             // job's only its region, as a larger scratch costs a device whose passes move their
             // whole target.
             let place = if layout.staged {
-                job.dest_rect().size
+                job.dst_rect().size
             } else {
                 job.region.size
             };
@@ -835,14 +835,14 @@ impl BackdropBlur {
 
     /// Record the passes of prepared jobs `batch`, which read one capture: their tents a level to
     /// a pass, then per scratch round the residual across into it and down into each job's
-    /// texels of its [`BlurJob::dest`], which `dests` gives, a pass a destination. A staged job's
+    /// texels of its [`BlurJob::dst`], which `dsts` gives, a pass a destination. A staged job's
     /// down goes into its place of the staging target, one pass for the round, then a copy onto
     /// its destination. Every pass draws each job under its own scissor.
     pub(crate) fn encode<'v>(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         batch: Range<usize>,
-        dests: impl Fn(ResultTexture) -> ResultTarget<'v>,
+        dsts: impl Fn(ResultTexture) -> ResultTarget<'v>,
     ) {
         let jobs = &self.laid[batch];
         let first = &jobs[0];
@@ -906,11 +906,11 @@ impl BackdropBlur {
             self.pass(encoder, &scratch.view, across);
             let staged_rect = |laid: &LaidJob| URect {
                 min: laid.layout.scratch_origin,
-                size: laid.job.dest_rect().size,
+                size: laid.job.dst_rect().size,
             };
             if round.iter().any(|laid| laid.layout.staged) {
                 {
-                    let mut rp = self.staging.begin_pass(encoder);
+                    let mut pass = self.staging.begin_pass(encoder);
                     let down = round
                         .iter()
                         .filter(|laid| laid.layout.staged)
@@ -920,34 +920,34 @@ impl BackdropBlur {
                             slot: residual(laid) + 1,
                             scissor: staged_rect(laid),
                         });
-                    self.draw(&mut rp, down);
+                    self.draw(&mut pass, down);
                 }
                 for laid in round.iter().filter(|laid| laid.layout.staged) {
-                    let dest = dests(laid.job.dest);
+                    let dst = dsts(laid.job.dst);
                     self.staging.copy_to(
                         encoder,
                         staged_rect(laid),
-                        dest.texture,
-                        laid.job.dest_origin,
+                        dst.texture,
+                        laid.job.dst_origin,
                     );
                 }
             }
             // Rounds are few jobs, so a scan beats a sort that would reorder the slots.
             for (at, laid) in round.iter().enumerate() {
-                let dest = laid.job.dest;
-                if laid.layout.staged || round[..at].iter().any(|before| before.job.dest == dest) {
+                let dst = laid.job.dst;
+                if laid.layout.staged || round[..at].iter().any(|before| before.job.dst == dst) {
                     continue;
                 }
                 let down = round[at..]
                     .iter()
-                    .filter(|other| other.job.dest == dest)
+                    .filter(|other| other.job.dst == dst)
                     .map(|other| Draw {
                         pipeline: &self.vertical,
                         source: &scratch.group,
                         slot: residual(other) + 1,
-                        scissor: other.job.dest_rect(),
+                        scissor: other.job.dst_rect(),
                     });
-                self.pass(encoder, dests(dest).view, down);
+                self.pass(encoder, dsts(dst).view, down);
             }
         }
     }
@@ -960,7 +960,7 @@ impl BackdropBlur {
                     surface,
                     format,
                     region,
-                    dest_origin,
+                    dst_origin,
                     ..
                 },
             layout,
@@ -1013,7 +1013,7 @@ impl BackdropBlur {
         let lands = if layout.staged {
             scratch_origin
         } else {
-            dest_origin
+            dst_origin
         };
         slot(BlurParams {
             target_to_lattice: region.min.as_ivec2() - IVec2::splat(apron) - lands.as_ivec2(),
@@ -1032,16 +1032,16 @@ impl BackdropBlur {
         target: &wgpu::TextureView,
         draws: impl Iterator<Item = Draw<'a>>,
     ) {
-        let mut rp = color_pass::begin(
+        let mut pass = color_pass::begin(
             encoder,
             "palantir.backdrop.blur",
             target,
             wgpu::LoadOp::Load,
         );
-        self.draw(&mut rp, draws);
+        self.draw(&mut pass, draws);
     }
 
-    fn draw<'a>(&'a self, rp: &mut wgpu::RenderPass<'_>, draws: impl Iterator<Item = Draw<'a>>) {
+    fn draw<'a>(&'a self, pass: &mut wgpu::RenderPass<'_>, draws: impl Iterator<Item = Draw<'a>>) {
         for draw in draws {
             let Draw {
                 pipeline,
@@ -1049,15 +1049,15 @@ impl BackdropBlur {
                 slot,
                 scissor,
             } = draw;
-            rp.set_pipeline(pipeline);
-            rp.set_bind_group(0, source, &[]);
-            rp.set_bind_group(
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, source, &[]);
+            pass.set_bind_group(
                 1,
                 &self.params_group,
                 &[(slot * PARAMS_SLOT_BYTES) as wgpu::DynamicOffset],
             );
-            rp.set_scissor_rect(scissor.min.x, scissor.min.y, scissor.size.x, scissor.size.y);
-            rp.draw(0..3, 0..1);
+            pass.set_scissor_rect(scissor.min.x, scissor.min.y, scissor.size.x, scissor.size.y);
+            pass.draw(0..3, 0..1);
         }
     }
 }
@@ -1187,18 +1187,18 @@ pub(crate) mod internals {
             &self.captures[at].target().view
         }
 
-        /// Blur each of `jobs` from its capture into its slot of `dest`, a `LEVEL_FORMAT` target
+        /// Blur each of `jobs` from its capture into its slot of `dst`, a `LEVEL_FORMAT` target
         /// every job's destination names. The capture must hold each job's region grown by its
         /// plan's reach.
         pub(crate) fn run(
             &mut self,
             ctx: &mut GpuCtx<'_>,
             jobs: &[BlurJob],
-            dest: ResultTarget<'_>,
+            dst: ResultTarget<'_>,
         ) {
             let all = 0..jobs.len();
             self.prepare(ctx, jobs, iter::once(all.clone()), None);
-            self.encode(ctx.encoder, all, |_| dest);
+            self.encode(ctx.encoder, all, |_| dst);
         }
     }
 }

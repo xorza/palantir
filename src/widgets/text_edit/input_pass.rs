@@ -140,24 +140,24 @@ impl InputPass<'_> {
         let before = editor.selection_state();
         // By index so probes can borrow `ui`.
         for i in 0..ui.keyboard_events(KeyboardWake::NONE).len() {
-            let kp = ui.keyboard_events(KeyboardWake::NONE)[i];
-            if !filter.takes(kp.class()) {
+            let press = ui.keyboard_events(KeyboardWake::NONE)[i];
+            if !filter.takes(press.class()) {
                 continue;
             }
             // A key taken mid-press acts on the caret the press placed; selecting all on the
             // release would discard it.
             editor.disarm_select_all_on_release();
-            if !editor.multiline() && kp.key == Key::Enter && !kp.mods.has_command() {
+            if !editor.multiline() && press.key == Key::Enter && !press.mods.has_command() {
                 ended = Some(EditEnd::Submitted);
                 assert_only_repeats_after(ui.keyboard_events(KeyboardWake::NONE), i);
                 break;
             }
-            if let Some(action) = EditAction::from_keypress(kp) {
+            if let Some(action) = EditAction::from_keypress(press) {
                 // Only an action takes the clipboard handle, not plain typing.
                 action.exec(&mut editor, &ui.clipboard());
                 continue;
             }
-            match apply_key(&mut editor, kp) {
+            match apply_key(&mut editor, press) {
                 KeyOutcome::Blur => {
                     ended = Some(EditEnd::Canceled);
                     assert_only_repeats_after(ui.keyboard_events(KeyboardWake::NONE), i);

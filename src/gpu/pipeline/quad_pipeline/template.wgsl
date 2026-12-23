@@ -22,7 +22,7 @@ struct TemplateOut {
     @location(7) @interpolate(flat) fill_kind: u32,
     @location(8) @interpolate(flat) fill_lut_row: u32,
     @location(9) @interpolate(flat) fill_axis: vec4<f32>,
-    @location(10) @interpolate(flat) inv_size: vec2<f32>,
+    @location(10) @interpolate(flat) inverse_size: vec2<f32>,
     @location(11) @interpolate(flat) chain: u32,
 };
 
@@ -48,7 +48,7 @@ fn vs_template(@builtin(vertex_index) vi: u32, shape: PalantirShapeIn, quad: Qua
     out.fill_kind = q.fill_kind;
     out.fill_lut_row = q.fill_lut_row;
     out.fill_axis = q.fill_axis;
-    out.inv_size = q.inv_size;
+    out.inverse_size = q.inverse_size;
     out.chain = shape.chain;
     out.clip = palantir_clip_from_px(palantir_turned(pos + v.pos, pos + size * 0.5, rotation));
     // A transparent solid fill paints nothing inside its border, so its interior collapses to
@@ -76,7 +76,7 @@ fn fs_template(in: TemplateOut) -> @location(0) vec4<f32> {
 fn template_color(in: TemplateOut) -> vec4<f32> {
     let fill = quad_paint(
         unpack_f16x4(in.fill_packed),
-        in.local * in.inv_size,
+        in.local * in.inverse_size,
         in.fill_kind,
         in.fill_axis,
         in.fill_lut_row,

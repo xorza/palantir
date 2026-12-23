@@ -59,9 +59,9 @@ fn context_menu_cut_copy_paste_clear() {
     let mut buf = String::from("hello");
     h.frame(|ui| body(ui, &mut buf));
     h.ui_mut()
-        .with_state::<TextEditState, _>(editor_id(), |_, st| {
-            st.edit.caret = TextPos::downstream(4);
-            st.edit.selection = Some(1);
+        .with_state::<TextEditState, _>(editor_id(), |_, state| {
+            state.edit.caret = TextPos::downstream(4);
+            state.edit.selection = Some(1);
         });
 
     // Copy: clipboard holds "ell", buffer unchanged, menu closes.
@@ -76,31 +76,31 @@ fn context_menu_cut_copy_paste_clear() {
 
     // Cut → buffer drops "ell", caret collapses to selection start.
     h.ui_mut()
-        .with_state::<TextEditState, _>(editor_id(), |_, st| {
-            st.edit.caret = TextPos::downstream(4);
-            st.edit.selection = Some(1);
+        .with_state::<TextEditState, _>(editor_id(), |_, state| {
+            state.edit.caret = TextPos::downstream(4);
+            state.edit.selection = Some(1);
         });
     open_menu_and_record(&mut h, &mut buf);
     click_menu_row(&mut h, &mut buf, 0); // row 0 == Cut
     assert_eq!(buf, "ho", "cut removes the selection");
     assert_eq!(h.clipboard_text().as_deref(), Some("ell"));
-    let st = h.state::<TextEditState>(editor_id()).unwrap().clone();
-    assert_eq!(st.edit.caret.byte, 1);
-    assert_eq!(st.edit.selection, None);
+    let state = h.state::<TextEditState>(editor_id()).unwrap().clone();
+    assert_eq!(state.edit.caret.byte, 1);
+    assert_eq!(state.edit.selection, None);
 
     // Paste at caret → "h" + "ell" + "o" = "hello".
     open_menu_and_record(&mut h, &mut buf);
     click_menu_row(&mut h, &mut buf, 2); // row 2 == Paste
     assert_eq!(buf, "hello", "paste inserts clipboard at caret");
-    let st = h.state::<TextEditState>(editor_id()).unwrap().clone();
-    assert_eq!(st.edit.caret.byte, 4, "caret advances past pasted text");
+    let state = h.state::<TextEditState>(editor_id()).unwrap().clone();
+    assert_eq!(state.edit.caret.byte, 4, "caret advances past pasted text");
 
     // Clear: row 5 (3 is the separator, 4 Select All).
     open_menu_and_record(&mut h, &mut buf);
     click_menu_row(&mut h, &mut buf, 5);
     assert_eq!(buf, "");
-    let st = h.state::<TextEditState>(editor_id()).unwrap().clone();
-    assert_eq!(st.edit.caret.byte, 0);
+    let state = h.state::<TextEditState>(editor_id()).unwrap().clone();
+    assert_eq!(state.edit.caret.byte, 0);
 
     // Regression: a `\n`-bearing clipboard pasted via the menu is sanitized like Cmd+V.
     h.set_clipboard_text("foo\nbar");

@@ -70,7 +70,7 @@ fn dashboard_matches_golden() {
                         .show(ui, |ui| {
                             for i in 0..5 {
                                 Block::new()
-                                    .id_salt(("nav-bg", i))
+                                    .id_salt(("navigation-bg", i))
                                     .size((Sizing::FILL, Sizing::fixed(28.0)))
                                     .padding((6.0, 8.0, 6.0, 8.0))
                                     .chrome(Chrome::rounded(

@@ -31,8 +31,8 @@ use glam::{UVec2, Vec2};
 use std::iter;
 use std::time::Duration;
 
-fn apply_key(text: &mut String, state: &mut EditState, kp: KeyPress) -> bool {
-    FieldKeys::new(Clipboard::memory()).apply(text, state, kp)
+fn apply_key(text: &mut String, state: &mut EditState, press: KeyPress) -> bool {
+    FieldKeys::new(Clipboard::memory()).apply(text, state, press)
 }
 
 /// A single-line field's key handling outside a frame.
@@ -50,8 +50,8 @@ impl FieldKeys {
         }
     }
 
-    /// Whether `kp` blurred the field.
-    fn apply(&self, text: &mut String, state: &mut EditState, kp: KeyPress) -> bool {
+    /// Whether `press` blurred the field.
+    fn apply(&self, text: &mut String, state: &mut EditState, press: KeyPress) -> bool {
         let mut editor = Editor::new(
             text,
             state,
@@ -61,12 +61,12 @@ impl FieldKeys {
             },
             self.now,
         );
-        match EditAction::from_keypress(kp) {
+        match EditAction::from_keypress(press) {
             Some(action) => {
                 action.exec(&mut editor, &self.clipboard);
                 false
             }
-            None => apply_editor_key(&mut editor, kp) == KeyOutcome::Blur,
+            None => apply_editor_key(&mut editor, press) == KeyOutcome::Blur,
         }
     }
 }
@@ -108,9 +108,9 @@ fn ctrl_press(key: Key) -> KeyPress {
 }
 
 fn ctrl_shift_press(key: Key) -> KeyPress {
-    let mut kp = ctrl_press(key);
-    kp.mods.insert(Modifiers::SHIFT);
-    kp
+    let mut press = ctrl_press(key);
+    press.mods.insert(Modifiers::SHIFT);
+    press
 }
 
 /// The field most tests record: one `TextEdit` in a row, with the knobs those tests turn.
@@ -209,4 +209,4 @@ mod scroll;
 mod selection;
 mod theme;
 mod undo;
-mod word_nav;
+mod word_navigation;

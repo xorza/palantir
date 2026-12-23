@@ -32,9 +32,9 @@ fn double_and_triple_click_select_word_and_all() {
     h.release(PointerButton::Left);
     h.set_time(Duration::from_secs_f32(0.0))
         .frame(|ui| body(ui, &mut buf));
-    let st = h.state::<TextEditState>(edit_id).unwrap().clone();
-    assert_eq!(st.edit.caret.byte, 3, "single click places the caret");
-    assert_eq!(st.edit.selection, None);
+    let state = h.state::<TextEditState>(edit_id).unwrap().clone();
+    assert_eq!(state.edit.caret.byte, 3, "single click places the caret");
+    assert_eq!(state.edit.selection, None);
 
     h.on_input(InputEvent::PointerPressed {
         button: PointerButton::Left,
@@ -42,9 +42,9 @@ fn double_and_triple_click_select_word_and_all() {
     });
     h.set_time(Duration::from_secs_f32(0.1))
         .frame(|ui| body(ui, &mut buf));
-    let st = h.state::<TextEditState>(edit_id).unwrap().clone();
+    let state = h.state::<TextEditState>(edit_id).unwrap().clone();
     assert_eq!(
-        st.edit.selection_range(),
+        state.edit.selection_range(),
         Some(0..5),
         "double click selects word"
     );
@@ -58,9 +58,9 @@ fn double_and_triple_click_select_word_and_all() {
     });
     h.set_time(Duration::from_secs_f32(0.2))
         .frame(|ui| body(ui, &mut buf));
-    let st = h.state::<TextEditState>(edit_id).unwrap().clone();
+    let state = h.state::<TextEditState>(edit_id).unwrap().clone();
     assert_eq!(
-        st.edit.selection_range(),
+        state.edit.selection_range(),
         Some(0..buf.len()),
         "triple click selects all"
     );
@@ -77,13 +77,13 @@ fn double_and_triple_click_select_word_and_all() {
     });
     h.set_time(Duration::from_secs_f32(5.0))
         .frame(|ui| body(ui, &mut buf));
-    let st = h.state::<TextEditState>(edit_id).unwrap().clone();
+    let state = h.state::<TextEditState>(edit_id).unwrap().clone();
     assert_eq!(
-        st.edit.caret.byte, 3,
+        state.edit.caret.byte, 3,
         "pause resets the run to a single click"
     );
     assert_eq!(
-        st.edit.selection, None,
+        state.edit.selection, None,
         "no selection after the reset press"
     );
 }

@@ -787,14 +787,14 @@ impl Input {
         EventOutcome::repaint(target.is_some() || watched)
     }
 
-    fn on_key_down(&mut self, kp: KeyPress) -> EventOutcome {
+    fn on_key_down(&mut self, press: KeyPress) -> EventOutcome {
         let KeyPress {
             key,
             repeat,
             physical,
             text,
             ..
-        } = kp;
+        } = press;
         // Held whether or not anyone reads the press: a later frame may ask.
         self.keyboard.hold(HeldKey { key, physical }, repeat);
         // Wake when a focused widget would consume the key, a chord watcher asked for it, or a
@@ -802,13 +802,13 @@ impl Input {
         // asked, as widgets get modifier state via `ModifiersChanged`.
         let bare_modifier = input_queue::is_bare_modifier(key, text);
         let traverses =
-            kp.class() == KeyClass::Focus && !self.arranged.cascade.tab_stops.is_empty();
+            press.class() == KeyClass::Focus && !self.arranged.cascade.tab_stops.is_empty();
         let observable = (self.focus.focused().is_some() && !bare_modifier)
             || traverses
-            || self.watches.matches_press(kp)
+            || self.watches.matches_press(press)
             || self.watches.keyboard_mask.contains(KeyboardWake::KEY);
         if observable {
-            self.keyboard.presses.push(kp);
+            self.keyboard.presses.push(press);
             self.queue.note_key(key, text);
         }
         EventOutcome::settle(observable)

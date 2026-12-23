@@ -23,9 +23,9 @@ const BORDER: Border = Border::new(RgbaF32::srgb(1.0, 0.0, 1.0), 3.0);
 /// precomputed at recording time (`SeenIds.cur`).
 pub(super) fn emit(scene: &FrameScene<'_>, out: &mut impl PaintSink) {
     for record in &scene.forest.collisions {
-        for ep in [record.first, record.second] {
-            let rect = scene.layout[ep.plane].rect[ep.node.idx()];
-            let entry = scene.cascade.entry(ep);
+        for endpoint in [record.first, record.second] {
+            let rect = scene.layout[endpoint.plane].rect[endpoint.node.idx()];
+            let entry = scene.cascade.entry(endpoint);
             let screen = entry.transform.apply_rect(rect);
             out.draw(
                 DrawClosedPayload {

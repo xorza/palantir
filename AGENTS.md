@@ -144,15 +144,21 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 
 ### Names
 
-- **Spelling**: American, whole words. Abbreviations: the fixed short forms, and `id`, `x` `y`
-  `w` `h`, `min` `max`, `dt`, `bbox`, `eps`, `inf`, `rgb` `rgba` `srgb` `hsv` `okhsv` `oklab`
-  `hex`, `ctrl` `alt` `mods`, `vsync`, `gpu` `cpu`, `svg`, `fmt`, `config`, `spec`, `stats`,
-  `params`, `attrs`, `args`, `buf`, `len`, `rec`, `avail`, `op` `ops`, `src` `dst`, `lo` `hi`,
-  `def` `defs`, `ident`, `init`, `iter`, `req`, `seq`, `num`, `ty`, `str`, `info`, `ref`, `sub`,
-  `coords`, `win`, `acc`, `dim`, `vis`, `mag`, `pre`, `dx` `dy`, `cx` `cy`, `tl` `tr` `bl` `br`,
-  `cmds`. Refused: any word std uses, which a reader must look up. A setter's one
-  argument may be a letter its type names (`padding(p)`), `px` for a length; a `bool` is named for
-  the setting (`editable(editable)`).
+- **Spelling**: American, whole words. An abbreviation stays where a web search for it finds the
+  meaning: a term of the field (`uv`, `lut`, `ime`, `sdf`, `ppem`), a format, a math function or a
+  unit. As Google's C++ guide, "probably OK if it's listed in Wikipedia"
+  ([Choosing names](https://google.github.io/styleguide/cppguide.html#choosing-names)), and
+  Swift's, "easily found by a web search"
+  ([Terminology](https://www.swift.org/documentation/api-design-guidelines/#use-terminology-well)).
+  A short form of our own is a fixed one or one of these, singular or plural: `id`, `x` `y` `w`
+  `h`, `min` `max`, `dt`, `bbox`, `eps`, `inf`, `ctrl` `alt` `mods`, `fmt`, `config`, `spec`,
+  `stats`, `params`, `attrs`, `args`, `buf`, `len`, `rec`, `avail`, `op`, `src` `dst`, `lo` `hi`,
+  `def`, `ident`, `init`, `iter`, `req`, `seq`, `num`, `ty`, `str`, `info`, `ref`, `sub`, `coord`,
+  `win`, `acc`, `dim`, `vis`, `mag`, `pre`, `diff`, `dx` `dy`, `cx` `cy`, `tl` `tr` `bl` `br`,
+  `cmds`. Refused: a closed list of every abbreviation, which each new term of the field breaks;
+  any word std uses, which a reader must look up; a local's initials (`lc` for a `PlaneCascade`),
+  which only its author can read. A setter's one argument may be a letter its type names
+  (`padding(p)`), `px` for a length; a `bool` is named for the setting (`editable(editable)`).
 - **Fixed short forms**: `idx`, `pos`, `ctx`/`Ctx`, `dir`, `bg`, `col`, `exec`, `desc`, `cur`,
   `prev`, plurals with `s`; prose, strings and test names keep whole words. A foreign name keeps
   its own.

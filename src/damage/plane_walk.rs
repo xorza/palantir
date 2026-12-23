@@ -59,7 +59,7 @@ pub(super) struct PlaneWalk<'a> {
     pub(super) raw_rects: &'a mut Vec<Rect>,
     pub(super) backdrops: &'a mut BackdropWalk,
     /// The plane's place in paint order.
-    pub(super) ord: usize,
+    pub(super) order: usize,
     /// The order-inversion scratch, filled with a node's row extents only when its row order
     /// inverted.
     pub(super) inversions: &'a mut InvertedOverlaps,
@@ -81,8 +81,10 @@ impl PlaneWalk<'_> {
                 parent_key: self.parent_key(i),
             };
             let span = self.frame.cascade.paint_arena.node_spans[i];
-            self.backdrops
-                .mark(self.raw_rects.len(), BackdropWalk::node_pos(self.ord, span));
+            self.backdrops.mark(
+                self.raw_rects.len(),
+                BackdropWalk::node_pos(self.order, span),
+            );
             let advance = match self.classify(node) {
                 Tier::Untracked => 1,
                 Tier::Added => self.on_added(node),
@@ -214,14 +216,16 @@ impl PlaneWalk<'_> {
             &mut RowPlaces {
                 backdrops: self.backdrops,
                 of: NodeRows {
-                    ord: self.ord,
+                    order: self.order,
                     span,
                 },
                 backdrop_rows: &self.frame.cascade.backdrop_rows,
             },
         );
-        self.backdrops
-            .mark(self.raw_rects.len(), BackdropWalk::node_pos(self.ord, span));
+        self.backdrops.mark(
+            self.raw_rects.len(),
+            BackdropWalk::node_pos(self.order, span),
+        );
 
         // Exact-matched rows emit no content damage, but a pair whose paint order inverted still
         // flips its overlap; moved and added rows already cover theirs.

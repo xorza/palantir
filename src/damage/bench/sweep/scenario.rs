@@ -170,7 +170,7 @@ const INSPECTOR: Rect = Rect::new(1000.0, 0.0, 280.0, 720.0);
 
 /// The coverages every one-rect shape runs at, none on a promote value of the policy grid, so a
 /// rounding cannot pick a side.
-const ONE_RECT_PCTS: [u32; 8] = [1, 5, 15, 25, 35, 45, 55, 75];
+const ONE_RECT_PERCENTS: [u32; 8] = [1, 5, 15, 25, 35, 45, 55, 75];
 
 fn single_rects(out: &mut Vec<Scenario>) {
     // A small change under the toolbar of a stage with backdrops, which stales it and what it
@@ -180,20 +180,20 @@ fn single_rects(out: &mut Vec<Scenario>) {
         Scope::Core,
         &[Rect::new(300.0, 20.0, 12.0, 12.0)],
     ));
-    for pct in ONE_RECT_PCTS {
-        let coverage = pct as f32 / 100.0;
+    for percent in ONE_RECT_PERCENTS {
+        let coverage = percent as f32 / 100.0;
         out.push(Scenario::still(
-            format!("one/block_{pct:02}"),
+            format!("one/block_{percent:02}"),
             Scope::Core,
             &[block(coverage)],
         ));
         out.push(Scenario::still(
-            format!("one/wide_{pct:02}"),
+            format!("one/wide_{percent:02}"),
             Scope::Primary,
             &[wide(coverage)],
         ));
         out.push(Scenario::still(
-            format!("one/tall_{pct:02}"),
+            format!("one/tall_{percent:02}"),
             Scope::Primary,
             &[tall(coverage)],
         ));

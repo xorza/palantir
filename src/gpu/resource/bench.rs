@@ -190,8 +190,8 @@ struct PagePair {
     format: AtlasFormat,
     source: wgpu::Texture,
     source_view: wgpu::TextureView,
-    dest: wgpu::Texture,
-    dest_view: wgpu::TextureView,
+    dst: wgpu::Texture,
+    dst_view: wgpu::TextureView,
     draw: MoveDraw,
     /// The belt the draw's rectangles go through.
     belt: UploadStaging,
@@ -214,7 +214,7 @@ impl PagePair {
             .texture(gpu)
         };
         let source = page("palantir.bench.atlas_move.source");
-        let dest = page("palantir.bench.atlas_move.dest");
+        let dst = page("palantir.bench.atlas_move.dst");
         let bytes = (MOVE_PAGE * MOVE_PAGE * format.texel_bytes()) as usize;
         // Every byte apart from its neighbors, and no f16 a NaN, whose bits a draw may not keep: a
         // byte below 0x7c in each half's high byte keeps the exponent off its all-ones. Some halves
@@ -227,9 +227,9 @@ impl PagePair {
         Self {
             format,
             source_view: view(&source),
-            dest_view: view(&dest),
+            dst_view: view(&dst),
             source,
-            dest,
+            dst,
             draw: MoveDraw::new(gpu),
             belt: UploadStaging::new(&gpu.device, 1 << 16),
             zeros: vec![0; bytes],
@@ -254,7 +254,7 @@ impl PagePair {
                         },
                         wgpu::TexelCopyTextureInfo {
                             origin: texel::origin(UVec2::from(m.dst)),
-                            ..self.dest.as_image_copy()
+                            ..self.dst.as_image_copy()
                         },
                         texel::extent(UVec2::from(m.size)),
                     );
@@ -271,7 +271,7 @@ impl PagePair {
                         format: self.format,
                         page: 0,
                         source: &self.source_view,
-                        dest: &self.dest_view,
+                        dst: &self.dst_view,
                     },
                 );
             }
@@ -286,7 +286,7 @@ impl PagePair {
     /// Panics where a destination texel differs from its source.
     fn check(&mut self, bench: &BenchGpu, mover: Mover, moves: &[MoveRect]) {
         let gpu = &bench.gpu;
-        write_page(gpu, &self.dest, &self.zeros);
+        write_page(gpu, &self.dst, &self.zeros);
         let mut encoder = gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
@@ -294,7 +294,7 @@ impl PagePair {
         gpu.queue.submit([encoder.finish()]);
         bench.wait();
         let source = read_page(gpu, &self.source);
-        let dest = read_page(gpu, &self.dest);
+        let dst = read_page(gpu, &self.dst);
         let texel = self.format.texel_bytes() as usize;
         let row = MOVE_PAGE as usize * texel;
         for m in moves {
@@ -303,7 +303,7 @@ impl PagePair {
                 let at =
                     |origin: [u32; 2]| (origin[1] as usize + y) * row + origin[0] as usize * texel;
                 assert_eq!(
-                    dest[at(m.dst)..at(m.dst) + width],
+                    dst[at(m.dst)..at(m.dst) + width],
                     source[at(m.src)..at(m.src) + width],
                     "{:?} by {}: row {y} of the move from {:?}",
                     self.format,
@@ -356,7 +356,7 @@ fn moves(side: u32, count: u32) -> Vec<MoveRect> {
             src: cell(i),
             dst: cell(count - 1 - i),
             size: [side, side],
-            dest_edge: MOVE_PAGE,
+            dst_edge: MOVE_PAGE,
         })
         .collect()
 }

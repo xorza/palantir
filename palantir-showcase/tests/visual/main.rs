@@ -32,8 +32,8 @@ use crate::visual_rig::VisualRig;
 fn readback_returns_clear_color_for_empty_scene() {
     let size = UVec2::new(16, 16);
     let mut h = VisualRig::new(size);
-    let (sr, sg, sb) = (0.5, 0.25, 0.75);
-    let clear = RgbaF32::srgb(sr, sg, sb);
+    let (red, green, blue) = (0.5, 0.25, 0.75);
+    let clear = RgbaF32::srgb(red, green, blue);
     let scene = |ui: &mut Ui| {
         // Vetoing a close the offscreen host never requests is a no-op; opening a window is not serviceable.
         ui.keep_open();
@@ -52,9 +52,9 @@ fn readback_returns_clear_color_for_empty_scene() {
 
     // sRGB → linear (`RgbaF32::srgb`) → sRGB (wgpu target) round-trips to the original 8-bit values.
     let expected = SrgbaU8::rgb(
-        (sr * 255.0).round() as u8,
-        (sg * 255.0).round() as u8,
-        (sb * 255.0).round() as u8,
+        (red * 255.0).round() as u8,
+        (green * 255.0).round() as u8,
+        (blue * 255.0).round() as u8,
     );
     for (UVec2 { x, y }, p) in image.enumerate_texels() {
         fixtures::assert_px(p, expected, format_args!("clear pixel ({x}, {y})"));

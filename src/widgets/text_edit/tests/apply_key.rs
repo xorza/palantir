@@ -372,7 +372,7 @@ fn the_command_modifier_reaches_the_document_ends() {
         caret: TextPos::downstream(5),
         ..EditState::default()
     };
-    let key = |s: &mut String, state: &mut EditState, kp: KeyPress| {
+    let key = |s: &mut String, state: &mut EditState, press: KeyPress| {
         apply_editor_key(
             &mut Editor::new(
                 s,
@@ -383,7 +383,7 @@ fn the_command_modifier_reaches_the_document_ends() {
                 },
                 Duration::ZERO,
             ),
-            kp,
+            press,
         )
     };
     assert_eq!(

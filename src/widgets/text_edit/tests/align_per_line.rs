@@ -14,7 +14,7 @@ use crate::text::shaper::TextShaper;
 use crate::widgets::text_edit::tests::*;
 
 const FS: f32 = 16.0;
-const LH: f32 = 19.2;
+const LINE_HEIGHT: f32 = 19.2;
 
 fn cosmic_ui() -> Harness {
     Harness::new(UVec2::new(800, 200))
@@ -23,7 +23,7 @@ fn cosmic_ui() -> Harness {
 fn shape(wrap: f32, halign: HAlign) -> TestShape {
     TestShape::new(GlyphFont {
         font_size: FS,
-        line_height: LH,
+        line_height: LINE_HEIGHT,
         family: FontFamily::SANS,
         weight: FontWeight::REGULAR,
         slant: FontSlant::Normal,

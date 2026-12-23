@@ -393,7 +393,7 @@ impl Bar {
 fn drag(ui: &mut Ui, k: Kit) {
     let dragging = CARDS.iter().position(|card| {
         ui.state::<CardState>(WidgetId::from_hash(card.key))
-            .is_some_and(|st| st.dragging)
+            .is_some_and(|state| state.dragging)
     });
 
     Section::new("Drag").show(ui, k, |ui| {
@@ -439,8 +439,8 @@ struct Card {
 impl Card {
     fn show(&self, ui: &mut Ui, k: Kit) {
         let id = WidgetId::from_hash(self.key);
-        ui.with_state::<CardState, _>(id, |ui, st| {
-            let pos = st.pos.get_or_insert(self.initial);
+        ui.with_state::<CardState, _>(id, |ui, state| {
+            let pos = state.pos.get_or_insert(self.initial);
             let r = Block::new()
                 .id(id)
                 .size((Sizing::fixed(CARD_W), Sizing::fixed(CARD_H)))
@@ -452,13 +452,13 @@ impl Card {
                 )
                 .show(ui);
             if r.left.drag.started() {
-                st.anchor = *pos;
-                st.dragging = true;
+                state.anchor = *pos;
+                state.dragging = true;
             }
             if let Some(delta) = r.left.drag.delta() {
-                *pos = st.anchor + delta;
-            } else if st.dragging {
-                st.dragging = false;
+                *pos = state.anchor + delta;
+            } else if state.dragging {
+                state.dragging = false;
             }
         });
     }

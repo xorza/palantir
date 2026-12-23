@@ -161,9 +161,9 @@ fn invalid_runtime_metrics_record_no_text_or_shaping_state() {
             });
         });
         h.ui_mut()
-            .with_state::<TextEditState, _>(editor_id, |_, st| {
-                st.edit.caret = TextPos::downstream(4);
-                st.edit.selection = Some(1);
+            .with_state::<TextEditState, _>(editor_id, |_, state| {
+                state.edit.caret = TextPos::downstream(4);
+                state.edit.selection = Some(1);
             });
 
         h.ui_mut().theme_mut().text_edit.looks.normal.text = TextStyleOverrides::NONE
@@ -202,14 +202,14 @@ fn invalid_runtime_metrics_record_no_text_or_shaping_state() {
         );
         // `show` moves the state row out and back; this is its only early return and must hand
         // the row back, not `Default`.
-        let st = h.state::<TextEditState>(editor_id);
+        let state = h.state::<TextEditState>(editor_id);
         assert_eq!(
-            st.unwrap().edit.caret.byte,
+            state.unwrap().edit.caret.byte,
             4,
             "{label}: caret lost on the early return"
         );
         assert_eq!(
-            st.unwrap().edit.selection,
+            state.unwrap().edit.selection,
             Some(1),
             "{label}: selection lost on the early return",
         );
@@ -234,7 +234,7 @@ fn textedit_style_override_replaces_default_theme() {
     use crate::theme::look::stateful_look::StatefulLook;
     use crate::theme::text_edit::TextEditTheme;
 
-    for (label, factor, expected_lh) in [
+    for (label, factor, expected_line_height) in [
         ("mult_3x_override", 3.0_f32, 48.0_f32),
         ("mult_2x_override", 2.0_f32, 32.0_f32),
     ] {
@@ -264,13 +264,13 @@ fn textedit_style_override_replaces_default_theme() {
                 })
                 .inner
         });
-        let lh = painted_shapes(h.ui(), leaf)
+        let line_height = painted_shapes(h.ui(), leaf)
             .find_map(|s| match s {
                 ShapeRecord::Text { font, .. } => Some(font.line_height),
                 _ => None,
             })
             .unwrap();
-        assert_eq!(lh, expected_lh, "case: {label}");
+        assert_eq!(line_height, expected_line_height, "case: {label}");
     }
 }
 
@@ -296,15 +296,16 @@ fn pushed_shape_carries_default_line_height_from_theme() {
         ShapeRecord::Text { font, .. } => Some((font.font_size, font.line_height)),
         _ => None,
     });
-    let (fs, lh) = text_shape.expect("TextEdit pushes a ShapeRecord::Text for non-empty buffer");
-    assert_eq!(fs, 16.0);
+    let (font_size, line_height) =
+        text_shape.expect("TextEdit pushes a ShapeRecord::Text for non-empty buffer");
+    assert_eq!(font_size, 16.0);
     // 16 × 1.2 = 19.2 on the shaper's 1/64-px grid: 1228.8 64ths round to 1229.
     assert_eq!(
-        lh,
+        line_height,
         (16.0 * LINE_HEIGHT_FACTOR * 64.0).round() / 64.0,
-        "default line_height is font_size * LINE_HEIGHT_FACTOR on the 1/64 grid, got {lh}"
+        "default line_height is font_size * LINE_HEIGHT_FACTOR on the 1/64 grid, got {line_height}"
     );
-    assert_eq!(lh, 19.203125);
+    assert_eq!(line_height, 19.203125);
 }
 
 #[test]

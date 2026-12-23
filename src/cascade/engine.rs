@@ -65,7 +65,7 @@ trait RowSink {
     /// node"), and it must bail on a paint span that changed length.
     const INCREMENTAL: bool;
 
-    fn emit(&mut self, tree: &Tree, lc: &mut PlaneCascade, rows: NodeRows);
+    fn emit(&mut self, tree: &Tree, plane_cascade: &mut PlaneCascade, rows: NodeRows);
 }
 
 #[derive(Debug)]
@@ -87,16 +87,16 @@ impl RowSink for TreeSink<'_> {
     const INCREMENTAL: bool = false;
 
     #[inline]
-    fn emit(&mut self, tree: &Tree, lc: &mut PlaneCascade, rows: NodeRows) {
-        let iu = rows.node;
-        let id = tree.records.widget_id()[iu];
-        let attrs = tree.records.attrs()[iu];
+    fn emit(&mut self, tree: &Tree, plane_cascade: &mut PlaneCascade, rows: NodeRows) {
+        let idx = rows.node;
+        let id = tree.records.widget_id()[idx];
+        let attrs = tree.records.attrs()[idx];
         let plane = self.plane;
         if rows.root {
             let slot = &tree.roots[self.next_root];
             debug_assert_eq!(
                 slot.first_node,
-                NodeId(iu as u32),
+                NodeId(idx as u32),
                 "roots are walked in their slots' order"
             );
             self.next_root += 1;
@@ -132,10 +132,10 @@ impl RowSink for TreeSink<'_> {
                 plane,
                 root: self.root.expect("the walk's first node is a root"),
                 id,
-                idx: tree.bounds(NodeId(iu as u32)).tab_idx,
+                idx: tree.bounds(NodeId(idx as u32)).tab_idx,
             });
         }
-        lc.hit_rows[iu] = (sense != Sense::NONE || focusable).then(|| {
+        plane_cascade.hit_rows[idx] = (sense != Sense::NONE || focusable).then(|| {
             self.hits.push(HitRow {
                 rect: rows.visible_rect,
                 widget_id: id,
@@ -187,9 +187,9 @@ impl<const I: bool> RowSink for TreePatch<'_, I> {
 
     /// Only the rect and inherited transform are rewritten.
     #[inline]
-    fn emit(&mut self, _tree: &Tree, lc: &mut PlaneCascade, rows: NodeRows) {
+    fn emit(&mut self, _tree: &Tree, plane_cascade: &mut PlaneCascade, rows: NodeRows) {
         self.entries[rows.node] = rows.entry();
-        if let Some(hit) = lc.hit_rows[rows.node] {
+        if let Some(hit) = plane_cascade.hit_rows[rows.node] {
             self.hits[hit.idx()].rect = rows.visible_rect;
         }
     }
@@ -320,17 +320,17 @@ impl CascadeEngine {
                 layout: &source.layout[plane],
                 display_scale: source.display.scale_factor(),
             };
-            let lc = &mut cascade.planes[plane];
-            let base = lc.entries_base as usize;
+            let plane_cascade = &mut cascade.planes[plane];
+            let base = plane_cascade.entries_base as usize;
             let entries = &mut cascade.entries[base..base + n];
             let counts = tree.fingerprint.paint_counts;
-            let patch = how == Refresh::Patch && lc.paint_counts == counts;
-            lc.paint_counts = counts;
+            let patch = how == Refresh::Patch && plane_cascade.paint_counts == counts;
+            plane_cascade.paint_counts = counts;
             if patch {
                 self.stack.clear();
                 let patched = self.run_tree(
                     tree_source,
-                    lc,
+                    plane_cascade,
                     &mut TreePatch::<true> {
                         entries: &mut *entries,
                         hits: &mut cascade.hits,
@@ -342,18 +342,20 @@ impl CascadeEngine {
                 self.counters.abandoned_incremental();
             }
             self.counters.repack();
-            lc.paint_arena.reset_for(n);
+            plane_cascade.paint_arena.reset_for(n);
             self.stack.clear();
             let complete = self.run_tree(
                 tree_source,
-                lc,
+                plane_cascade,
                 &mut TreePatch::<false> {
                     entries,
                     hits: &mut cascade.hits,
                 },
             );
             debug_assert!(complete, "a walk that skips nothing completes");
-            lc.arena_hashes.copy_from_slice(&tree.rollups.subtree);
+            plane_cascade
+                .arena_hashes
+                .copy_from_slice(&tree.rollups.subtree);
         }
     }
 
@@ -373,8 +375,8 @@ impl CascadeEngine {
         for (plane, tree) in forest.trees.iter_paint_order() {
             let n = tree.records.len();
             let entries_base = cascade.entries.len() as u32;
-            let lc = &mut cascade.planes[plane];
-            lc.reset_for(n, entries_base);
+            let plane_cascade = &mut cascade.planes[plane];
+            plane_cascade.reset_for(n, entries_base);
             self.stack.clear();
             let full_complete = self.run_tree(
                 TreeSource {
@@ -396,9 +398,11 @@ impl CascadeEngine {
                 },
             );
             debug_assert!(full_complete);
-            let lc = &mut cascade.planes[plane];
-            lc.arena_hashes.copy_from_slice(&tree.rollups.subtree);
-            lc.paint_counts = tree.fingerprint.paint_counts;
+            let plane_cascade = &mut cascade.planes[plane];
+            plane_cascade
+                .arena_hashes
+                .copy_from_slice(&tree.rollups.subtree);
+            plane_cascade.paint_counts = tree.fingerprint.paint_counts;
             debug_assert_eq!(
                 cascade.entries.len() as u32 - entries_base,
                 n as u32,
@@ -443,10 +447,10 @@ fn debug_assert_retained_fits(forest: &Forest, cascade: &Cascade) {
     let mut entries_base = 0u32;
     for (plane, tree) in forest.trees.iter_paint_order() {
         let n = tree.records.len();
-        let lc = &cascade.planes[plane];
-        debug_assert_eq!(lc.entries_base, entries_base);
+        let plane_cascade = &cascade.planes[plane];
+        debug_assert_eq!(plane_cascade.entries_base, entries_base);
         debug_assert_eq!(
-            lc.arena_hashes.len(),
+            plane_cascade.arena_hashes.len(),
             n,
             "retained arena column outlived its plane",
         );
@@ -475,7 +479,7 @@ impl CascadeEngine {
     fn run_tree<S: RowSink>(
         &mut self,
         source: TreeSource<'_>,
-        lc: &mut PlaneCascade,
+        plane_cascade: &mut PlaneCascade,
         sink: &mut S,
     ) -> bool {
         let TreeSource {
@@ -493,16 +497,20 @@ impl CascadeEngine {
         let mut i: u32 = 0;
         while i < n {
             while let Some(popped) = self.stack.pop_if(|top| i >= top.subtree_end) {
-                finalize_frame(&mut self.stack, &mut lc.subtree_paint_rects, &popped);
+                finalize_frame(
+                    &mut self.stack,
+                    &mut plane_cascade.subtree_paint_rects,
+                    &popped,
+                );
             }
             let top = self.stack.last();
             let parent = top.map_or(CascadeCtx::ROOT, |frame| frame.cascade);
             let parent_prefix = top.map_or(&root_prefix, |frame| &frame.cascade_prefix);
 
-            let iu = i as usize;
+            let idx = i as usize;
             let id = NodeId(i);
-            let attrs = attrs_col[iu];
-            let layout_core = layout_col[iu];
+            let attrs = attrs_col[idx];
+            let layout_core = layout_col[idx];
 
             let inherited = parent.inherited.child(attrs, layout_core.meta.visibility());
             let Inherited {
@@ -510,20 +518,20 @@ impl CascadeEngine {
                 invisible,
             } = inherited;
 
-            let layout_rect = layout.rect[iu];
-            let subtree_end = ends[iu].end();
-            let has_children = ends[iu].has_children(iu);
+            let layout_rect = layout.rect[idx];
+            let subtree_end = ends[idx].end();
+            let has_children = ends[idx].has_children(idx);
             let outside = drivers::outside_input(tree, layout, id);
             let cascade_input =
                 CascadeInputHash::finish(parent_prefix, layout_rect, outside, invisible);
             let clean = S::INCREMENTAL
-                && lc.cascade_inputs[iu] == cascade_input
-                && lc.arena_hashes[iu] == subtree_hashes[iu];
+                && plane_cascade.cascade_inputs[idx] == cascade_input
+                && plane_cascade.arena_hashes[idx] == subtree_hashes[idx];
             if clean {
                 if let Some(parent_frame) = self.stack.last_mut() {
                     parent_frame.subtree_paint_rect = parent_frame
                         .subtree_paint_rect
-                        .union(lc.subtree_paint_rects[iu]);
+                        .union(plane_cascade.subtree_paint_rects[idx]);
                 }
                 i = subtree_end;
                 continue;
@@ -573,32 +581,32 @@ impl CascadeEngine {
             };
             let paint_rect = if S::INCREMENTAL {
                 self.counters.refreshed_node();
-                let old_span = lc.paint_arena.node_spans[iu];
+                let old_span = plane_cascade.paint_arena.node_spans[idx];
                 self.paint_rows.clear();
                 let paint = ctx.compute_paint_rect(&mut self.paint_rows);
                 if old_span.len != paint.span.len {
                     return false;
                 }
-                lc.paint_arena.rows[old_span.range()].copy_from_slice(&self.paint_rows);
+                plane_cascade.paint_arena.rows[old_span.range()].copy_from_slice(&self.paint_rows);
                 paint.rect
             } else {
-                let paint = ctx.compute_paint_rect(&mut lc.paint_arena.rows);
-                lc.paint_arena.node_spans[iu] = paint.span;
+                let paint = ctx.compute_paint_rect(&mut plane_cascade.paint_arena.rows);
+                plane_cascade.paint_arena.node_spans[idx] = paint.span;
                 paint.rect
             };
             let subtree_seed = if invisible { Rect::ZERO } else { paint_rect };
             if S::INCREMENTAL {
-                lc.arena_hashes[iu] = subtree_hashes[iu];
+                plane_cascade.arena_hashes[idx] = subtree_hashes[idx];
             } else {
-                lc.subtree_ends[iu] = subtree_end;
+                plane_cascade.subtree_ends[idx] = subtree_end;
             }
-            lc.cascade_inputs[iu] = cascade_input;
-            lc.shape_scales[iu] = desc_transform.scale();
+            plane_cascade.cascade_inputs[idx] = cascade_input;
+            plane_cascade.shape_scales[idx] = desc_transform.scale();
             sink.emit(
                 tree,
-                lc,
+                plane_cascade,
                 NodeRows {
-                    node: iu,
+                    node: idx,
                     root: self.stack.is_empty(),
                     visible_rect,
                     transform: parent.transform,
@@ -606,7 +614,7 @@ impl CascadeEngine {
                     invisible,
                 },
             );
-            lc.subtree_paint_rects[iu] = subtree_seed;
+            plane_cascade.subtree_paint_rects[idx] = subtree_seed;
 
             if has_children {
                 let cascade = CascadeCtx {
@@ -618,7 +626,7 @@ impl CascadeEngine {
                 self.stack.push(Frame {
                     cascade,
                     subtree_end,
-                    node_idx: iu,
+                    node_idx: idx,
                     subtree_paint_rect: subtree_seed,
                     cascade_prefix: cascade.prefix(),
                 });
@@ -631,9 +639,13 @@ impl CascadeEngine {
             i += 1;
         }
         while let Some(popped) = self.stack.pop() {
-            finalize_frame(&mut self.stack, &mut lc.subtree_paint_rects, &popped);
+            finalize_frame(
+                &mut self.stack,
+                &mut plane_cascade.subtree_paint_rects,
+                &popped,
+            );
         }
-        lc.list_backdrops(source.tree, source.layout, source.display_scale);
+        plane_cascade.list_backdrops(source.tree, source.layout, source.display_scale);
         true
     }
 }

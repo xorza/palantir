@@ -65,17 +65,17 @@ impl BackdropWalk {
     /// rows have no place this frame.
     pub(super) const BEFORE_EVERY: u64 = 0;
 
-    /// The paint-order position of row `row` of the plane `ord`th in paint order. Each row sits at
-    /// an even position from 2, so the odd one below it is free for the place just before it, and
-    /// 0 is [`Self::BEFORE_EVERY`]. `2 * row + 2` for any `u32` row stays below `1 << 34`.
-    pub(super) const fn pos(ord: usize, row: u32) -> u64 {
-        ((ord as u64) << 34) | (2 * row as u64 + 2)
+    /// The paint-order position of row `row` of the plane at `order` in paint order. Each row sits
+    /// at an even position from 2, so the odd one below it is free for the place just before it,
+    /// and 0 is [`Self::BEFORE_EVERY`]. `2 * row + 2` for any `u32` row stays below `1 << 34`.
+    pub(super) const fn pos(order: usize, row: u32) -> u64 {
+        ((order as u64) << 34) | (2 * row as u64 + 2)
     }
 
     /// The position of a node's rects: its first row's, or, for a node painting no row, just
     /// before the row its empty span starts at, which the next node's paint takes.
-    pub(super) const fn node_pos(ord: usize, span: Span) -> u64 {
-        let pos = Self::pos(ord, span.start);
+    pub(super) const fn node_pos(order: usize, span: Span) -> u64 {
+        let pos = Self::pos(order, span.start);
         if span.len == 0 { pos - 1 } else { pos }
     }
 
@@ -94,8 +94,8 @@ impl BackdropWalk {
     }
 
     /// The position of a row a node no longer paints: just before its first current row.
-    pub(super) const fn gone_pos(ord: usize, span: Span) -> u64 {
-        Self::pos(ord, span.start) - 1
+    pub(super) const fn gone_pos(order: usize, span: Span) -> u64 {
+        Self::pos(order, span.start) - 1
     }
 
     pub(super) const fn is_on(&self) -> bool {
@@ -137,11 +137,11 @@ impl BackdropWalk {
                 .trees
                 .iter_paint_order()
                 .enumerate()
-                .flat_map(|(ord, (plane, _))| {
+                .flat_map(|(order, (plane, _))| {
                     cascade.planes[plane]
                         .backdrops
                         .iter()
-                        .map(move |backdrop| (Self::pos(ord, backdrop.paint_row), backdrop))
+                        .map(move |backdrop| (Self::pos(order, backdrop.paint_row), backdrop))
                 });
         self.walk_backdrops(backdrops, rects)
     }

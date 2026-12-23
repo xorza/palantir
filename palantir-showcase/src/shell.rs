@@ -1,4 +1,5 @@
-//! The showcase's shell: a grouped nav rail and a titled page card, both driven by [`PAGES`].
+//! The showcase's shell: a grouped navigation rail and a titled page card, both driven by
+//! [`PAGES`].
 
 use palantir::{
     Align, App, Block, Border, Button, ButtonTheme, Checkbox, Chrome, Configure, Corners, EditEnd,
@@ -15,7 +16,7 @@ use crate::scaffold::PAGE_GAP;
 use crate::scaffold::chip::Chip;
 use crate::scaffold::kit::{Kit, Kits};
 use crate::scaffold::rail;
-use crate::scaffold::rail::Nav;
+use crate::scaffold::rail::Navigation;
 use crate::scaffold::tokens::M;
 use crate::scaffold::tokens::{MEASURE, Tokens};
 
@@ -42,7 +43,7 @@ const COL: f32 = 1040.0;
 /// The edge of an accent swatch in the rail's footer.
 const SWATCH: f32 = 20.0;
 
-/// A nav rail heading; pages of one group are adjacent in [`PAGES`].
+/// A navigation rail heading; pages of one group are adjacent in [`PAGES`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Group {
     Widgets,
@@ -514,9 +515,9 @@ impl Shell {
         self.reveal = true;
     }
 
-    /// The nav rail: brand, search, the grouped pages it finds, and the appearance footer.
+    /// The navigation rail: brand, search, the grouped pages it finds, and the appearance footer.
     fn rail(&mut self, ui: &mut Ui, k: Kit) {
-        let nav = Nav::new(ui.theme(), k.t);
+        let navigation = Navigation::new(ui.theme(), k.t);
         let mut list = rail::list(WidgetId::from_hash(LIST));
         if let Some(item) = self.reveal_target(ui) {
             list = list.reveal(item);
@@ -524,7 +525,7 @@ impl Shell {
         rail::show(ui, k.t, |ui| {
             rail::brand(ui, k.t, "palantir", "widget tour");
             rail::block(ui, |ui| self.search(ui));
-            list.show(ui, |ui| self.items(ui, k, &nav));
+            list.show(ui, |ui| self.items(ui, k, &navigation));
             rail::block(ui, |ui| self.footer(ui, k));
         });
     }
@@ -550,7 +551,7 @@ impl Shell {
         }
     }
 
-    fn items(&mut self, ui: &mut Ui, k: Kit, nav: &Nav) {
+    fn items(&mut self, ui: &mut Ui, k: Kit, navigation: &Navigation) {
         let mut group = None;
         for (idx, page) in PAGES.iter().enumerate() {
             if !page.matches(&self.query) {
@@ -560,7 +561,7 @@ impl Shell {
                 group_heading(ui, k, page.group, group.is_none());
                 group = Some(page.group);
             }
-            if nav.item(ui, page.item_id(), page.label, idx == self.active) {
+            if navigation.item(ui, page.item_id(), page.label, idx == self.active) {
                 self.active = idx;
             }
         }
@@ -942,9 +943,9 @@ mod tests {
         let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
         let mut shell = Shell::open(0);
         h.session(&mut shell).settle().expect("the frames settle");
-        let prefs = |h: &Harness| h.ui().preferences();
+        let preferences = |h: &Harness| h.ui().preferences();
         assert_eq!(
-            prefs(&h),
+            preferences(&h),
             Shell::PREFERENCES,
             "the tour's picks, set on its first record"
         );
@@ -955,7 +956,7 @@ mod tests {
         h.click(Locator::from("Less").nth(1));
         h.session(&mut shell).settle().expect("the frames settle");
         assert_eq!(
-            prefs(&h),
+            preferences(&h),
             UiPreferences {
                 scheme: Preference::Fixed(ColorScheme::Dark),
                 transparency: Preference::Fixed(Reduction::Reduced),
@@ -973,7 +974,7 @@ mod tests {
         h.key(Key::ArrowRight);
         h.session(&mut shell).settle().expect("the frames settle");
         assert_eq!(
-            prefs(&h),
+            preferences(&h),
             UiPreferences {
                 scheme: Preference::Fixed(ColorScheme::Dark),
                 motion: Preference::Fixed(Reduction::Reduced),

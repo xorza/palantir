@@ -39,7 +39,7 @@ pub(crate) struct TextShapeKey {
     /// `max_width * 64`, rounded; `None` is unbounded. Always a multiple of 64, as
     /// [`WrapBound::new`] snaps to whole px first.
     max_w_q: Option<NonMaxU32>,
-    lh_q: u32,
+    line_height_q: u32,
     /// Meaningless outside the shaper that keyed it, so keys are never persisted.
     family_q: u16,
     face_q: FaceBits,
@@ -85,7 +85,7 @@ impl TextShapeKey {
             text_hash,
             size_q: quantize_metric(font_size),
             max_w_q: None,
-            lh_q: quantize_metric(line_height),
+            line_height_q: quantize_metric(line_height),
             family_q: family.get(),
             face_q: FaceBits::new(weight, slant, LineAlign::Auto, LineFit::Wrap),
         }
@@ -124,7 +124,7 @@ impl TextShapeKey {
     }
 
     pub(super) const fn shares_metrics(self, other: Self) -> bool {
-        self.size_q == other.size_q && self.lh_q == other.lh_q
+        self.size_q == other.size_q && self.line_height_q == other.line_height_q
     }
 
     /// The face without text or width, so an ellipsis memo survives width changes.
@@ -141,7 +141,7 @@ impl TextShapeKey {
     }
 
     pub(super) const fn line_height(self) -> f32 {
-        dequantize(self.lh_q)
+        dequantize(self.line_height_q)
     }
 
     /// `line_height` snapped to the key's 1/64 px grid; values no key accepts are unchanged.

@@ -23,17 +23,17 @@ pub(crate) struct MoveRect {
     pub(crate) src: [u32; 2],
     pub(crate) dst: [u32; 2],
     pub(crate) size: [u32; 2],
-    pub(crate) dest_edge: u32,
+    pub(crate) dst_edge: u32,
 }
 
 impl MoveRect {
-    pub(crate) fn of(m: Move, dest_edge: u32) -> Self {
+    pub(crate) fn of(m: Move, dst_edge: u32) -> Self {
         debug_assert_eq!(m.from.size, m.to.size, "a move keeps its item's size");
         Self {
             src: m.from.origin.as_uvec2().to_array(),
             dst: m.to.origin.as_uvec2().to_array(),
             size: m.from.size.as_uvec2().to_array(),
-            dest_edge,
+            dst_edge,
         }
     }
 }
@@ -45,7 +45,7 @@ const ATTRS: [wgpu::VertexAttribute; 4] = [
     vertex_attr(
         3,
         wgpu::VertexFormat::Uint32,
-        offset_of!(MoveRect, dest_edge),
+        offset_of!(MoveRect, dst_edge),
     ),
 ];
 
@@ -62,7 +62,7 @@ struct MoveIn {
     @location(0) src: vec2<u32>,
     @location(1) dst: vec2<u32>,
     @location(2) size: vec2<u32>,
-    @location(3) dest_edge: u32,
+    @location(3) dst_edge: u32,
 }
 
 struct MoveOut {
@@ -73,7 +73,7 @@ struct MoveOut {
 @vertex
 fn vs(in: MoveIn) -> MoveOut {
     let corner = vec2<u32>(in.idx & 1u, (in.idx >> 1u) & 1u);
-    let at = vec2<f32>(in.dst + in.size * corner) / f32(in.dest_edge);
+    let at = vec2<f32>(in.dst + in.size * corner) / f32(in.dst_edge);
     var out: MoveOut;
     out.position = vec4<f32>(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0);
     out.offset = vec2<i32>(in.src) - vec2<i32>(in.dst);
@@ -106,13 +106,13 @@ pub(crate) struct MoveDraw {
     runs: PerFormat<[Option<Range<u32>>; MAX_PAGES]>,
 }
 
-/// One run of moves a draw records: from `source` onto `dest`, page `page` of `format`'s list.
+/// One run of moves a draw records: from `source` onto `dst`, page `page` of `format`'s list.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct MoveRun<'a> {
     pub(crate) format: AtlasFormat,
     pub(crate) page: usize,
     pub(crate) source: &'a wgpu::TextureView,
-    pub(crate) dest: &'a wgpu::TextureView,
+    pub(crate) dst: &'a wgpu::TextureView,
 }
 
 impl MoveDraw {
@@ -177,7 +177,7 @@ impl MoveDraw {
             format,
             page,
             source,
-            dest,
+            dst,
         } = run;
         let rects = self.runs[format][page]
             .clone()
@@ -209,12 +209,8 @@ impl MoveDraw {
                 resource: wgpu::BindingResource::TextureView(source),
             }],
         });
-        let mut pass = color_pass::begin(
-            encoder,
-            "palantir.atlas.move.pass",
-            dest,
-            wgpu::LoadOp::Load,
-        );
+        let mut pass =
+            color_pass::begin(encoder, "palantir.atlas.move.pass", dst, wgpu::LoadOp::Load);
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &group, &[]);
         // The run's place in the buffer is its slice, not a first instance, which OpenGL ES has no

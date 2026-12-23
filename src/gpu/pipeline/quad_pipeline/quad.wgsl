@@ -29,7 +29,7 @@ struct VertexOut {
     @location(7) @interpolate(flat) fill_lut_row: u32,
     @location(8) @interpolate(flat) fill_axis:    vec4<f32>,
     // `1.0 / max(size, PALANTIR_ZERO_EPS)`, so `quad_paint`'s gradient path multiplies, not divides.
-    @location(9) @interpolate(flat) inv_size:     vec2<f32>,
+    @location(9) @interpolate(flat) inverse_size: vec2<f32>,
     // `(lo.x, lo.y, hi.x, hi.y)` in `local`: the rounded rect's interior, past every corner's arc
     // and the border's inner edge by `PALANTIR_AA_HALF_WIDTH`, where `palantir_composite` is the
     // fill (`fs`). Empty where the shape has none.
@@ -100,7 +100,7 @@ fn quad_vertex(vi: u32, shape: PalantirShapeIn, quad: QuadIn) -> VertexOut {
     out.fill_kind    = fill_kind;
     out.fill_lut_row = quad.fill_lut_row;
     out.fill_axis    = fill_axis;
-    out.inv_size     = 1.0 / max(size, vec2<f32>(PALANTIR_ZERO_EPS));
+    out.inverse_size = 1.0 / max(size, vec2<f32>(PALANTIR_ZERO_EPS));
     out.core         = vec4<f32>(NO_SPAN, NO_SPAN, -NO_SPAN, -NO_SPAN);
     out.chain        = shape.chain;
     // Inside the quad by the largest radius, no corner's arc reaches; by the border and

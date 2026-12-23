@@ -93,11 +93,11 @@ pub(crate) fn list(id: WidgetId) -> Scroll<'static> {
 /// The looks of the list's items: the menu bar's flat titles at rest, and the open one on a
 /// pill the accent tints, in the ink.
 #[derive(Debug)]
-pub(crate) struct Nav {
+pub(crate) struct Navigation {
     theme: ButtonTheme,
 }
 
-impl Nav {
+impl Navigation {
     pub(crate) fn new(theme: &Theme, t: Tokens) -> Self {
         let pill = |tint: f32| WidgetLook {
             chrome: Chrome::rounded(t.accent.with_alpha(tint), Corners::all(M.radius.control)),

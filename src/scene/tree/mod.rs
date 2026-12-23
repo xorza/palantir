@@ -284,13 +284,13 @@ impl Tree {
         let mut cascade_static_hasher = Hasher::new();
 
         for i in (0..n).rev() {
-            let mut lh = Hasher::new();
-            let mut ph = Hasher::new();
-            layouts[i].hash_with_flags(attrs[i], &mut lh);
-            let ex = extras[i];
-            let tab_idx = if let Some(s) = ex.bounds {
+            let mut layout_hasher = Hasher::new();
+            let mut paint_hasher = Hasher::new();
+            layouts[i].hash_with_flags(attrs[i], &mut layout_hasher);
+            let node_extras = extras[i];
+            let tab_idx = if let Some(s) = node_extras.bounds {
                 let bounds = &bounds_tab[s.idx()];
-                bounds.hash_visual(&mut lh);
+                bounds.hash_visual(&mut layout_hasher);
                 bounds.tab_idx
             } else {
                 0
@@ -298,9 +298,9 @@ impl Tree {
             // The transform moves no rect, so it rides the paint half and the measure cache keeps
             // hitting under a pan; it still dirties `node_hash` (pinned by
             // `self_transform_change_flips_node_hash`).
-            let panel = ex.panel.map(|s| &panel_tab[s.idx()]);
+            let panel = node_extras.panel.map(|s| &panel_tab[s.idx()]);
             if let Some(panel) = panel {
-                panel.hash_layout(&mut lh);
+                panel.hash_layout(&mut layout_hasher);
             }
             let transformed = panel.filter(|p| !p.transform.is_identity());
             // What the cascade's structural tables are built from: identity, nesting, flag word,
@@ -328,13 +328,14 @@ impl Tree {
                 cascade_static_hasher.write_u16(tab_idx.cast_unsigned());
             }
             // A leading byte says which optional payloads follow, so no stream reads as another's.
-            let chrome = ex.chrome.map(|s| chrome_tab[s.idx()].hash);
-            ph.write_u8(u8::from(chrome.is_some()) | (u8::from(transformed.is_some()) << 1));
+            let chrome = node_extras.chrome.map(|s| chrome_tab[s.idx()].hash);
+            paint_hasher
+                .write_u8(u8::from(chrome.is_some()) | (u8::from(transformed.is_some()) << 1));
             if let Some(hash) = chrome {
-                hash.hash(&mut ph);
+                hash.hash(&mut paint_hasher);
             }
             if let Some(panel) = transformed {
-                panel.hash_transform(&mut ph);
+                panel.hash_transform(&mut paint_hasher);
             }
 
             // Walk direct shapes and child markers in record order via `TreeItems`, as the
@@ -342,25 +343,25 @@ impl Tree {
             // separator, so a reorder flips the hash. Re-keying a child also flips the parent
             // chain, a one-frame cache miss accepted as rare. Children's finalized subtree
             // rollups fold in as they are yielded (visited earlier in reverse pre-order).
-            let mut sh = Hasher::new();
-            let mut lsh = Hasher::new();
+            let mut subtree_hasher = Hasher::new();
+            let mut layout_subtree_hasher = Hasher::new();
             let mut has_children = false;
             let mut has_direct_text = false;
             for item in TreeItems::new(&self.records, &self.shapes.records, NodeId(i as u32)) {
                 match item {
                     TreeItem::ShapeRecord(idx, shape) => {
-                        shape_hashes[idx as usize].hash(&mut ph);
-                        if shape.hash_layout_inputs(&mut lh) {
+                        shape_hashes[idx as usize].hash(&mut paint_hasher);
+                        if shape.hash_layout_inputs(&mut layout_hasher) {
                             has_direct_text = true;
                         }
                     }
                     TreeItem::Child(c) => {
-                        for hasher in [&mut lh, &mut ph] {
+                        for hasher in [&mut layout_hasher, &mut paint_hasher] {
                             hasher.write_u8(0xFF);
                             widget_ids[c.id.idx()].hash(hasher);
                         }
-                        subtree_out[c.id.idx()].hash(&mut sh);
-                        layout_subtree_out[c.id.idx()].hash(&mut lsh);
+                        subtree_out[c.id.idx()].hash(&mut subtree_hasher);
+                        layout_subtree_out[c.id.idx()].hash(&mut layout_subtree_hasher);
                         has_children = true;
                     }
                 }
@@ -382,26 +383,30 @@ impl Tree {
             // definition is hashed, not the id.
             match mode {
                 LayoutMode::Leaf | LayoutMode::ZStack | LayoutMode::Canvas => {}
-                LayoutMode::Stack(axis) | LayoutMode::WrapStack(axis) => axis.hash(&mut lh),
-                LayoutMode::Scroll(axes) => axes.hash(&mut lh),
+                LayoutMode::Stack(axis) | LayoutMode::WrapStack(axis) => {
+                    axis.hash(&mut layout_hasher);
+                }
+                LayoutMode::Scroll(axes) => axes.hash(&mut layout_hasher),
                 LayoutMode::Grid(id) => {
-                    grid_defs[usize::from(id)].hash_visual(grid_tracks, &mut lh);
+                    grid_defs[usize::from(id)].hash_visual(grid_tracks, &mut layout_hasher);
                 }
                 LayoutMode::Scrollbars(id) => {
-                    scrollbar_defs[usize::from(id)].def.hash_visual(&mut lh);
+                    scrollbar_defs[usize::from(id)]
+                        .def
+                        .hash_visual(&mut layout_hasher);
                 }
             }
-            let layout_hash = ContentHash::finish(&lh);
-            layout_hash.hash(&mut ph);
-            let node_hash = ContentHash::finish(&ph);
+            let layout_hash = ContentHash::finish(&layout_hasher);
+            layout_hash.hash(&mut paint_hasher);
+            let node_hash = ContentHash::finish(&paint_hasher);
             node_out[i] = node_hash;
 
             // A childless subtree is the node alone: its hash is the rollup.
             if has_children {
-                node_hash.hash(&mut sh);
-                layout_hash.hash(&mut lsh);
-                subtree_out[i] = ContentHash::finish(&sh);
-                layout_subtree_out[i] = ContentHash::finish(&lsh);
+                node_hash.hash(&mut subtree_hasher);
+                layout_hash.hash(&mut layout_subtree_hasher);
+                subtree_out[i] = ContentHash::finish(&subtree_hasher);
+                layout_subtree_out[i] = ContentHash::finish(&layout_subtree_hasher);
             } else {
                 subtree_out[i] = node_hash;
                 layout_subtree_out[i] = layout_hash;
@@ -491,9 +496,9 @@ impl Tree {
             _ => {}
         }
 
-        let mut ex = ExtrasIdx::default();
+        let mut node_extras = ExtrasIdx::default();
         if !cols.bounds.is_default() {
-            ex.bounds = Some(NonMaxU32::from_idx(self.bounds_table.len()));
+            node_extras.bounds = Some(NonMaxU32::from_idx(self.bounds_table.len()));
             self.bounds_table.push(cols.bounds);
             // A spanning cell is never the default one, so a node of default bounds skips this.
             if let Some(def) = parent_frame.and_then(|f| f.grid) {
@@ -504,7 +509,7 @@ impl Tree {
             }
         }
         if !cols.panel.is_default() {
-            ex.panel = Some(NonMaxU32::from_idx(self.panel_table.len()));
+            node_extras.panel = Some(NonMaxU32::from_idx(self.panel_table.len()));
             self.panel_table.push(cols.panel);
         }
         if let Some(chrome) = chrome {
@@ -520,7 +525,7 @@ impl Tree {
                 if row.ring {
                     self.focus_ring = ring;
                 }
-                ex.chrome = Some(NonMaxU32::from_idx(self.chrome_table.len()));
+                node_extras.chrome = Some(NonMaxU32::from_idx(self.chrome_table.len()));
                 self.chrome_table.push(row);
             }
         }
@@ -533,7 +538,7 @@ impl Tree {
             parent: parent_frame.map_or(NodeId::NONE, |f| f.node),
             layout: cols.layout,
             attrs: cols.attrs,
-            extras: ex,
+            extras: node_extras,
         });
         let inherited = parent_frame
             .map_or(Inherited::ROOT, |f| f.inherited)
@@ -549,7 +554,7 @@ impl Tree {
                 _ => None,
             },
             inherited,
-            paint_rows: u32::from(ex.chrome.is_some()),
+            paint_rows: u32::from(node_extras.chrome.is_some()),
         });
         new_id
     }

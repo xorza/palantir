@@ -1,5 +1,5 @@
 // The image paint: the texel an image shows at a fragment's uv, filtered as its flags ask, times
-// its tint. The includer binds the image as `tex` and its sampler as `tex_smp`.
+// its tint. The includer binds the image as `texture` and its sampler as `texture_sampler`.
 
 // Bits of `flags`, substituted from `ImageFlags` by `ShaderBody`.
 const FLAG_TILED:       u32 = /*{IMG_FLAG_TILED}*/;
@@ -36,9 +36,9 @@ const MIN_TAPPED_FOOTPRINT_SQUARED: f32 = 4.0;
 // only a hand-written filter can do: four point fetches, on the tiled path alone.
 fn tap(uv: vec2<f32>, tiled: bool) -> vec4<f32> {
     if (!tiled) {
-        return textureSampleLevel(tex, tex_smp, uv, 0.0);
+        return textureSampleLevel(texture, texture_sampler, uv, 0.0);
     }
-    let dims = vec2<i32>(textureDimensions(tex));
+    let dims = vec2<i32>(textureDimensions(texture));
     // Texel space as the sampler sees it: uv `(i + 0.5) / n` is the center of texel `i`.
     let t = fract(uv) * vec2<f32>(dims) - 0.5;
     let base = floor(t);
@@ -46,10 +46,10 @@ fn tap(uv: vec2<f32>, tiled: bool) -> vec4<f32> {
     let i0 = vec2<i32>(base);
     let lo = vec2<i32>(wrap_texel(i0.x, dims.x), wrap_texel(i0.y, dims.y));
     let hi = vec2<i32>(wrap_texel(i0.x + 1, dims.x), wrap_texel(i0.y + 1, dims.y));
-    let c00 = textureLoad(tex, lo, 0);
-    let c10 = textureLoad(tex, vec2<i32>(hi.x, lo.y), 0);
-    let c01 = textureLoad(tex, vec2<i32>(lo.x, hi.y), 0);
-    let c11 = textureLoad(tex, hi, 0);
+    let c00 = textureLoad(texture, lo, 0);
+    let c10 = textureLoad(texture, vec2<i32>(hi.x, lo.y), 0);
+    let c01 = textureLoad(texture, vec2<i32>(lo.x, hi.y), 0);
+    let c11 = textureLoad(texture, hi, 0);
     // `f32` weights, not the sampler's fixed point: the one thing this path gains for its fetches.
     return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
 }
@@ -59,13 +59,13 @@ fn tap(uv: vec2<f32>, tiled: bool) -> vec4<f32> {
 // with as few as four bits below the texel and so blends in a neighbor (V3D reads 2 steps of it
 // at a seam). Wrapped on a tiled draw and clamped otherwise, as `tap` and `ClampToEdge` do.
 fn nearest_texel(texel: vec2<f32>, tiled: bool) -> vec4<f32> {
-    let dims = vec2<i32>(textureDimensions(tex));
+    let dims = vec2<i32>(textureDimensions(texture));
     let i = vec2<i32>(texel);
     var at = clamp(i, vec2<i32>(0), dims - 1);
     if (tiled) {
         at = vec2<i32>(wrap_texel(i.x, dims.x), wrap_texel(i.y, dims.y));
     }
-    return textureLoad(tex, at, 0);
+    return textureLoad(texture, at, 0);
 }
 
 // `i` brought into `[0, n)`; WGSL's `%` keeps the sign of the dividend.
@@ -138,7 +138,7 @@ fn image_paint(uv_in: vec2<f32>, uv_rect: vec4<f32>, flags: u32, tint: vec4<f32>
 
     // Outside the branch below on purpose: gating the descriptor read costs the nearest path more
     // than it saves the bilinear one (`image_pipeline` bench, 24-layer overdraw).
-    let dims = vec2<f32>(textureDimensions(tex));
+    let dims = vec2<f32>(textureDimensions(texture));
     // Zero filter bits is the common case (plain images and GpuView); the footprint measurement
     // stays out of the bilinear path.
     var s: vec4<f32>;

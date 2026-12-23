@@ -147,7 +147,7 @@ impl ListTextures {
                 .find(|texture| texture.epoch == m.from_epoch)
                 .expect("a move's source page was committed")
         };
-        let dest = |m: &Move| {
+        let dst = |m: &Move| {
             self.pages[usize::from(m.to.page)]
                 .as_ref()
                 .expect("a move lands on an open page")
@@ -163,7 +163,7 @@ impl ListTextures {
                         },
                         wgpu::TexelCopyTextureInfo {
                             origin: texel::origin(m.to.origin.as_uvec2()),
-                            ..dest(m).bound.texture.as_image_copy()
+                            ..dst(m).bound.texture.as_image_copy()
                         },
                         texel::extent(m.from.size.as_uvec2()),
                     );
@@ -180,7 +180,7 @@ impl ListTextures {
                     let Some(first) = moves.iter().find(|m| usize::from(m.to.page) == page) else {
                         continue;
                     };
-                    let to = dest(first);
+                    let to = dst(first);
                     debug_assert_eq!(
                         to.bound.size().x,
                         list.page(page)
@@ -195,7 +195,7 @@ impl ListTextures {
                             format: self.format,
                             page,
                             source: &source(first).bound.view,
-                            dest: &to.bound.view,
+                            dst: &to.bound.view,
                         },
                     );
                 }

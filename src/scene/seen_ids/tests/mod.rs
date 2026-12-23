@@ -8,7 +8,7 @@ use std::panic::Location;
 
 mod reference;
 
-fn ep(node: u32) -> Endpoint {
+fn endpoint(node: u32) -> Endpoint {
     Endpoint {
         plane: Plane::from(Layer::Main),
         node: NodeId(node),
@@ -19,7 +19,7 @@ fn ep(node: u32) -> Endpoint {
 fn resolve_returns_raw_id_on_first_call() {
     let mut ids = SeenIds::default();
     let x = WidgetId::from_hash("x");
-    assert_eq!(ids.open(x, IdKind::Auto, ep(1)), x);
+    assert_eq!(ids.open(x, IdKind::Auto, endpoint(1)), x);
     assert!(ids.counters.is_empty());
 }
 
@@ -27,9 +27,9 @@ fn resolve_returns_raw_id_on_first_call() {
 fn resolve_disambiguates_collisions_by_occurrence() {
     let mut ids = SeenIds::default();
     let x = WidgetId::from_hash("x");
-    assert_eq!(ids.open(x, IdKind::Auto, ep(1)), x);
-    assert_eq!(ids.open(x, IdKind::Auto, ep(2)), x.with(1));
-    assert_eq!(ids.open(x, IdKind::Auto, ep(3)), x.with(2));
+    assert_eq!(ids.open(x, IdKind::Auto, endpoint(1)), x);
+    assert_eq!(ids.open(x, IdKind::Auto, endpoint(2)), x.with(1));
+    assert_eq!(ids.open(x, IdKind::Auto, endpoint(3)), x.with(2));
 }
 
 #[test]
@@ -38,22 +38,25 @@ fn resolve_skips_occupied_occurrence_ids() {
 
     for occupied_slots in [1_u32, 2] {
         let mut ids = SeenIds::default();
-        assert_eq!(ids.open(x, IdKind::Verbatim, ep(0)), x);
+        assert_eq!(ids.open(x, IdKind::Verbatim, endpoint(0)), x);
 
         for slot in 1..=occupied_slots {
             let occupied = x.with(slot);
-            assert_eq!(ids.open(occupied, IdKind::Verbatim, ep(slot)), occupied);
+            assert_eq!(
+                ids.open(occupied, IdKind::Verbatim, endpoint(slot)),
+                occupied
+            );
         }
 
         let node = occupied_slots + 1;
-        let final_id = ids.open(x, IdKind::Verbatim, ep(node));
+        let final_id = ids.open(x, IdKind::Verbatim, endpoint(node));
         assert_eq!(final_id, x.with(occupied_slots + 1));
         assert_eq!(ids.cur.entries.len(), (occupied_slots + 2) as usize);
-        assert_eq!(ids.endpoint(x), Some(ep(0)));
+        assert_eq!(ids.endpoint(x), Some(endpoint(0)));
         for slot in 1..=occupied_slots {
-            assert_eq!(ids.endpoint(x.with(slot)), Some(ep(slot)));
+            assert_eq!(ids.endpoint(x.with(slot)), Some(endpoint(slot)));
         }
-        assert_eq!(ids.endpoint(final_id), Some(ep(node)));
+        assert_eq!(ids.endpoint(final_id), Some(endpoint(node)));
         assert!(ids.pending.is_empty());
     }
 }
@@ -62,13 +65,13 @@ fn resolve_skips_occupied_occurrence_ids() {
 fn resolve_queues_pending_only_for_explicit_collisions() {
     let mut ids = SeenIds::default();
     let x = WidgetId::from_hash("x");
-    ids.open(x, IdKind::Auto, ep(1));
-    ids.open(x, IdKind::Auto, ep(2)); // auto collision — silent
+    ids.open(x, IdKind::Auto, endpoint(1));
+    ids.open(x, IdKind::Auto, endpoint(2)); // auto collision — silent
     assert!(ids.pending.is_empty());
 
     let y = WidgetId::from_hash("y");
     let first = ids.resolve(y, IdKind::Verbatim);
-    ids.record_endpoint(first, ep(3));
+    ids.record_endpoint(first, endpoint(3));
     let second = ids.resolve(y, IdKind::Verbatim);
     assert_eq!(ids.pending.len(), 1);
     assert_eq!(ids.pending[0].first_raw_id, y);
@@ -80,13 +83,13 @@ fn record_endpoint_emits_collision_pair_for_explicit_only() {
     let mut ids = SeenIds::default();
     let x = WidgetId::from_hash("x");
     let first = ids.resolve(x, IdKind::Verbatim);
-    assert!(ids.record_endpoint(first, ep(1)).is_none());
+    assert!(ids.record_endpoint(first, endpoint(1)).is_none());
     let second = ids.resolve(x, IdKind::Verbatim);
     let pair = ids
-        .record_endpoint(second, ep(2))
+        .record_endpoint(second, endpoint(2))
         .expect("expected collision pair");
-    assert_eq!(pair.first, ep(1));
-    assert_eq!(pair.second, ep(2));
+    assert_eq!(pair.first, endpoint(1));
+    assert_eq!(pair.second, endpoint(2));
     assert!(ids.pending.is_empty());
 }
 
@@ -95,9 +98,9 @@ fn record_endpoint_no_pair_for_auto_collisions() {
     let mut ids = SeenIds::default();
     let x = WidgetId::from_hash("x");
     let first = ids.resolve(x, IdKind::Auto);
-    ids.record_endpoint(first, ep(1));
+    ids.record_endpoint(first, endpoint(1));
     let second = ids.resolve(x, IdKind::Auto);
-    assert!(ids.record_endpoint(second, ep(2)).is_none());
+    assert!(ids.record_endpoint(second, endpoint(2)).is_none());
 }
 
 #[test]
@@ -105,12 +108,12 @@ fn record_endpoint_rejects_duplicate_without_overwriting() {
     let mut ids = SeenIds::default();
     let x = WidgetId::from_hash("x");
     let resolved = ids.resolve(x, IdKind::Auto);
-    ids.record_endpoint(resolved, ep(1));
+    ids.record_endpoint(resolved, endpoint(1));
 
     panic_probe::assert_panics_with("record_endpoint called twice", || {
-        ids.record_endpoint(resolved, ep(2))
+        ids.record_endpoint(resolved, endpoint(2))
     });
-    assert_eq!(ids.endpoint(x), Some(ep(1)));
+    assert_eq!(ids.endpoint(x), Some(endpoint(1)));
 
     // An earlier pass's id may name an entry this pass gave away: recording is refused.
     let mut ids = SeenIds::default();
@@ -119,14 +122,14 @@ fn record_endpoint_rejects_duplicate_without_overwriting() {
     let y = WidgetId::from_hash("y");
     let fresh = ids.resolve(y, IdKind::Auto);
     panic_probe::assert_panics_with("which was not resolved this pass", || {
-        ids.record_endpoint(stale, ep(1))
+        ids.record_endpoint(stale, endpoint(1))
     });
     assert_eq!(
         ids.endpoint(y),
         None,
         "the entry the stale id named is untouched"
     );
-    assert!(ids.record_endpoint(fresh, ep(2)).is_none());
+    assert!(ids.record_endpoint(fresh, endpoint(2)).is_none());
 }
 
 /// Two widgets resolve the same raw auto id before either records (`.state(ui)` then `.show()`);
@@ -139,19 +142,23 @@ fn resolving_twice_before_recording_disambiguates() {
     let second = ids.resolve(x, IdKind::Auto);
     assert_eq!(first.id(), x);
     assert_eq!(second.id(), x.with(1));
-    assert!(ids.record_endpoint(second, ep(2)).is_none());
-    assert!(ids.record_endpoint(first, ep(1)).is_none());
+    assert!(ids.record_endpoint(second, endpoint(2)).is_none());
+    assert!(ids.record_endpoint(first, endpoint(1)).is_none());
 
     // Two of one salt do as well, in and out of step, and report their pair once both record.
     let mut ids = SeenIds::default();
     for frame in 0..3 {
         let [first, second] = [(); 2].map(|()| ids.resolve(x, IdKind::Salt));
         assert_eq!([first.id(), second.id()], [x, x.with(1)], "frame {frame}");
-        assert!(ids.record_endpoint(second, ep(2)).is_none());
+        assert!(ids.record_endpoint(second, endpoint(2)).is_none());
         let pair = ids
-            .record_endpoint(first, ep(1))
+            .record_endpoint(first, endpoint(1))
             .expect("the pair completes");
-        assert_eq!([pair.first, pair.second], [ep(1), ep(2)], "frame {frame}");
+        assert_eq!(
+            [pair.first, pair.second],
+            [endpoint(1), endpoint(2)],
+            "frame {frame}"
+        );
         ids.rollover();
         ids.pre_record();
     }
@@ -164,7 +171,7 @@ fn resolving_twice_before_recording_disambiguates() {
         owner,
         "the reservation's owner claims it, entry and all"
     );
-    assert!(ids.record_endpoint(owner, ep(1)).is_none());
+    assert!(ids.record_endpoint(owner, endpoint(1)).is_none());
     assert_eq!(ids.resolve(x, IdKind::Verbatim).id(), x.with(1));
 
     ids.pre_record();
@@ -172,13 +179,13 @@ fn resolving_twice_before_recording_disambiguates() {
 
     let mut ids = SeenIds::default();
     let y = WidgetId::from_hash("y");
-    ids.open(x, IdKind::Auto, ep(1));
+    ids.open(x, IdKind::Auto, endpoint(1));
     assert_eq!(ids.resolve(y, IdKind::Auto).id(), y);
     assert_eq!(ids.endpoint(y), None);
     assert!(ids.rollover().is_empty());
     assert_eq!(ids.last_frame().keys().copied().collect::<Vec<_>>(), [x]);
     ids.pre_record();
-    ids.open(x, IdKind::Auto, ep(1));
+    ids.open(x, IdKind::Auto, endpoint(1));
     assert!(ids.rollover().is_empty(), "y was never recorded");
 }
 
@@ -188,10 +195,10 @@ fn rollover_sweeps_ids_seen_only_in_a_discarded_pass() {
     let a = WidgetId::from_hash("a");
     let b = WidgetId::from_hash("b");
     // Pass A records a + b, then is discarded (double-layout/warmup).
-    ids.open(a, IdKind::Auto, ep(1));
-    ids.open(b, IdKind::Auto, ep(2));
+    ids.open(a, IdKind::Auto, endpoint(1));
+    ids.open(b, IdKind::Auto, endpoint(2));
     ids.pre_record();
-    ids.open(a, IdKind::Auto, ep(1));
+    ids.open(a, IdKind::Auto, endpoint(1));
     let removed = ids.rollover();
     assert!(
         removed.contains(&b),
@@ -202,24 +209,24 @@ fn rollover_sweeps_ids_seen_only_in_a_discarded_pass() {
         "id re-recorded in the final pass survives"
     );
     ids.pre_record();
-    ids.open(a, IdKind::Auto, ep(1));
+    ids.open(a, IdKind::Auto, endpoint(1));
     let removed = ids.rollover();
     assert!(removed.is_empty(), "got {removed:?}");
 
     // An id dropped by the settling pass is reported by the prev-minus-curr diff.
     let c = WidgetId::from_hash("c");
-    ids.open(a, IdKind::Auto, ep(1));
-    ids.open(c, IdKind::Auto, ep(2));
+    ids.open(a, IdKind::Auto, endpoint(1));
+    ids.open(c, IdKind::Auto, endpoint(2));
     ids.rollover();
-    ids.open(a, IdKind::Auto, ep(1));
-    ids.open(c, IdKind::Auto, ep(2));
+    ids.open(a, IdKind::Auto, endpoint(1));
+    ids.open(c, IdKind::Auto, endpoint(2));
     ids.pre_record();
     assert!(
         ids.discarded.is_empty(),
         "ids `prev` already holds must cost no entry, got {:?}",
         ids.discarded
     );
-    ids.open(a, IdKind::Auto, ep(1));
+    ids.open(a, IdKind::Auto, endpoint(1));
     let removed = ids.rollover();
     assert!(
         removed.contains(&c) && !removed.contains(&a),
@@ -231,8 +238,8 @@ fn rollover_sweeps_ids_seen_only_in_a_discarded_pass() {
 fn pre_record_clears_per_frame_state_but_keeps_prev() {
     let mut ids = SeenIds::default();
     let x = WidgetId::from_hash("x");
-    ids.open(x, IdKind::Auto, ep(1));
-    ids.open(x, IdKind::Auto, ep(2));
+    ids.open(x, IdKind::Auto, endpoint(1));
+    ids.open(x, IdKind::Auto, endpoint(2));
     assert!(!ids.counters.is_empty());
 
     ids.rollover();
@@ -353,8 +360,8 @@ fn matches_the_per_pass_tables_over_random_frames() {
                     if !open.is_empty() && next(5) != 0 {
                         let resolved = open.swap_remove(next(open.len()));
                         node += 1;
-                        let got = ids.record_endpoint(resolved, ep(node));
-                        let want = model.record_endpoint(resolved, ep(node));
+                        let got = ids.record_endpoint(resolved, endpoint(node));
+                        let want = model.record_endpoint(resolved, endpoint(node));
                         assert_eq!(
                             got.map(|pair| [pair.first, pair.second]),
                             want.map(|pair| [pair.first, pair.second]),

@@ -91,7 +91,7 @@ impl Release {
         } = self;
         let stiffness = f64::from(spring.stiffness);
         let h = f64::from(spring.damping) / 2.0;
-        let psi_sq = h * h - stiffness;
+        let psi_squared = h * h - stiffness;
         let mut t = 0.0;
         #[expect(
             clippy::maybe_infinite_iter,
@@ -100,13 +100,13 @@ impl Release {
         (1..)
             .find(|&n| {
                 t += f64::from(dt_of(n));
-                let (c, s) = if psi_sq < 0.0 {
-                    let omega = (-psi_sq).sqrt();
+                let (c, s) = if psi_squared < 0.0 {
+                    let omega = (-psi_squared).sqrt();
                     ((omega * t).libm_cos(), (omega * t).libm_sin() / omega)
-                } else if psi_sq == 0.0 {
+                } else if psi_squared == 0.0 {
                     (1.0, t)
                 } else {
-                    let psi = psi_sq.sqrt();
+                    let psi = psi_squared.sqrt();
                     ((psi * t).libm_cosh(), (psi * t).libm_sinh() / psi)
                 };
                 let decay = (-h * t).libm_exp();

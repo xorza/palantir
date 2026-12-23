@@ -136,8 +136,8 @@ impl WgpuImageStore {
 /// An empty texture at `size` and its bind group; the write that follows fills it.
 fn create(gpu: &Gpu, binding: &TextureBinding, id: TextureId, size: UVec2) -> ImageTexture {
     let raw_id = id.0;
-    let texture_label = format!("palantir.image.tex.{raw_id:016x}");
-    let bind_group_label = format!("palantir.image.tex.bg.{raw_id:016x}");
+    let texture_label = format!("palantir.image.texture.{raw_id:016x}");
+    let bind_group_label = format!("palantir.image.texture.bg.{raw_id:016x}");
     let texture = TargetSpec {
         label: &texture_label,
         size,

@@ -69,7 +69,7 @@ const FILTER_SERIES_MIN_SIGMA: f32 = /*{FILTER_SERIES_MIN_SIGMA}*/;
 const FILTER_PDF_SERIES_MIN_SIGMA: f32 = 5.0;
 
 const SQRT_HALF: f32 = 0.70710678;
-const INV_SQRT_TAU: f32 = 0.39894228;
+const INVERSE_SQRT_TAU: f32 = 0.39894228;
 
 // A drop shadow clips where its source's own coverage is within this of full: one 8-bit step, so
 // what the clip takes from under an opaque fill never reaches a stored value, and a pixel center
@@ -160,12 +160,12 @@ fn vs_shadow(
     let half = size * 0.5;
     let center = pos + half;
     let kind = shadow.kind;
-    let sb = shadow_box(kind, half, radius, geometry);
+    let shadow_box = shadow_box(kind, half, radius, geometry);
     let sigma = geometry.z;
     let reach = SHADOW_REACH_SIGMAS * sigma + PALANTIR_AA_HALF_WIDTH;
-    let r = sb.radius;
-    let core_lo = -sb.half + vec2<f32>(max(r.x, r.w), max(r.x, r.y)) + vec2<f32>(reach);
-    let core_hi = sb.half - vec2<f32>(max(r.y, r.z), max(r.w, r.z)) - vec2<f32>(reach);
+    let r = shadow_box.radius;
+    let core_lo = -shadow_box.half + vec2<f32>(max(r.x, r.w), max(r.x, r.y)) + vec2<f32>(reach);
+    let core_hi = shadow_box.half - vec2<f32>(max(r.y, r.z), max(r.w, r.z)) - vec2<f32>(reach);
     // An inset shadow's source is its quad. A drop shadow's quad is the source moved by `offset`
     // and grown by the halo, so the source sits `offset` back from its center. The outlines lie in
     // the quad's own frame, from its top-left.
@@ -183,11 +183,11 @@ fn vs_shadow(
         source_center = center - geometry.xy;
         inner = ShadowOutline(half - geometry.xy, source_half, radius);
         depth = PALANTIR_AA_HALF_WIDTH;
-        outer = ShadowOutline(half + sb.center, sb.half + vec2<f32>(PALANTIR_AA_HALF_WIDTH), sb.radius);
+        outer = ShadowOutline(half + shadow_box.center, shadow_box.half + vec2<f32>(PALANTIR_AA_HALF_WIDTH), shadow_box.radius);
         outer_reach = SHADOW_REACH_SIGMAS * sigma;
-        empty = any(sb.half <= vec2<f32>(0.0));
+        empty = any(shadow_box.half <= vec2<f32>(0.0));
     } else {
-        inner = ShadowOutline(half + sb.center + (core_lo + core_hi) * 0.5, (core_hi - core_lo) * 0.5, vec4<f32>(0.0));
+        inner = ShadowOutline(half + shadow_box.center + (core_lo + core_hi) * 0.5, (core_hi - core_lo) * 0.5, vec4<f32>(0.0));
         depth = 0.0;
         outer = ShadowOutline(half, half, radius);
         outer_reach = PALANTIR_AA_HALF_WIDTH;
@@ -219,9 +219,9 @@ fn vs_shadow(
     out.fill = unpack_f16x4(shadow.color_packed);
     out.kind = kind;
     out.sigma = sigma;
-    out.box_center = center + sb.center;
-    out.box_half = sb.half;
-    out.box_radius = sb.radius;
+    out.box_center = center + shadow_box.center;
+    out.box_half = shadow_box.half;
+    out.box_radius = shadow_box.radius;
     out.source_center = source_center;
     out.source_half = source_half;
     out.source_radius = radius;
@@ -330,7 +330,7 @@ fn normal_cdf_given(v: f32, gauss: f32) -> f32 {
 // ∫ Φ from −∞ to `v`: `v·Φ(v) + φ(v)`.
 fn normal_cdf_integral(v: f32) -> f32 {
     let gauss = exp(-0.5 * v * v);
-    return v * normal_cdf_given(v, gauss) + INV_SQRT_TAU * gauss;
+    return v * normal_cdf_given(v, gauss) + INVERSE_SQRT_TAU * gauss;
 }
 
 // The CDF at `u` of what one pixel sees of a blurred edge: a Gaussian of `sigma` convolved with
@@ -351,9 +351,9 @@ fn filter_cdf(u: f32, sigma: f32) -> f32 {
 // Exact, but the two ends are near `u / σ` apiece and their difference is scaled by `σ`, so in f32
 // it loses about `8e-7 · σ`: 3.5e-6 at σ = 4, 1.3e-5 at σ = 16.
 fn filter_cdf_difference(u: f32, sigma: f32) -> f32 {
-    let inv = 1.0 / sigma;
+    let inverse_sigma = 1.0 / sigma;
     return sigma / (2.0 * PALANTIR_AA_HALF_WIDTH)
-        * (normal_cdf_integral((u + PALANTIR_AA_HALF_WIDTH) * inv) - normal_cdf_integral((u - PALANTIR_AA_HALF_WIDTH) * inv));
+        * (normal_cdf_integral((u + PALANTIR_AA_HALF_WIDTH) * inverse_sigma) - normal_cdf_integral((u - PALANTIR_AA_HALF_WIDTH) * inverse_sigma));
 }
 
 // `filter_cdf` as a series in `h = PALANTIR_AA_HALF_WIDTH / σ`: the box's mean of `Φ` around
@@ -363,11 +363,11 @@ fn filter_cdf_difference(u: f32, sigma: f32) -> f32 {
 // against 3.5e-6 there, 2.3e-7 against 1.3e-5 at σ = 16. One `exp` and one reciprocal where the
 // difference takes two of each.
 fn filter_cdf_series(u: f32, sigma: f32) -> f32 {
-    let inv = 1.0 / sigma;
-    let v = u * inv;
-    let h = PALANTIR_AA_HALF_WIDTH * inv;
+    let inverse_sigma = 1.0 / sigma;
+    let v = u * inverse_sigma;
+    let h = PALANTIR_AA_HALF_WIDTH * inverse_sigma;
     let gauss = exp(-0.5 * v * v);
-    return normal_cdf_given(v, gauss) - (h * h / 6.0) * v * INV_SQRT_TAU * gauss;
+    return normal_cdf_given(v, gauss) - (h * h / 6.0) * v * INVERSE_SQRT_TAU * gauss;
 }
 
 // `filter_cdf` in the one form a tables entry was built with (`TABLES_SERIES`). Above `BLUR_EPS`
@@ -383,13 +383,13 @@ fn tables_edge_cdf(u: f32, sigma: f32) -> f32 {
 // σ ≥ `CUTOUT_MIN_SIGMA`, so it has no σ = 0 limit. It takes a series from
 // `FILTER_PDF_SERIES_MIN_SIGMA` up.
 fn filter_pdf(u: f32, sigma: f32) -> f32 {
-    let inv = 1.0 / sigma;
+    let inverse_sigma = 1.0 / sigma;
     if (sigma >= FILTER_PDF_SERIES_MIN_SIGMA) {
-        let v = u * inv;
-        let h = PALANTIR_AA_HALF_WIDTH * inv;
-        return INV_SQRT_TAU * exp(-0.5 * v * v) * (1.0 + (h * h / 6.0) * (v * v - 1.0)) * inv;
+        let v = u * inverse_sigma;
+        let h = PALANTIR_AA_HALF_WIDTH * inverse_sigma;
+        return INVERSE_SQRT_TAU * exp(-0.5 * v * v) * (1.0 + (h * h / 6.0) * (v * v - 1.0)) * inverse_sigma;
     }
-    return (normal_cdf((u + PALANTIR_AA_HALF_WIDTH) * inv) - normal_cdf((u - PALANTIR_AA_HALF_WIDTH) * inv))
+    return (normal_cdf((u + PALANTIR_AA_HALF_WIDTH) * inverse_sigma) - normal_cdf((u - PALANTIR_AA_HALF_WIDTH) * inverse_sigma))
         / (2.0 * PALANTIR_AA_HALF_WIDTH);
 }
 
@@ -692,7 +692,7 @@ fn shadow_pixel(in: ShadowOut) -> ShadowPixel {
         // Inset shadow: the source is the paint bbox, and the box is the hole, the source deflated
         // by `spread` per side and shifted by `offset`. Coverage at a pixel inside the source is
         // `1 - blurred_cov(p relative to hole)`: the shadow paints outside the hole but inside the
-        // source, and deep inside the hole is lit (cov→0).
+        // source, and deep inside the hole is lit (coverage → 0).
         //
         // Inset never paints outside the source, and across the source's edge it takes the same
         // coverage ramp the source's fill does, so the two meet without a staircase on a rounded
@@ -702,12 +702,12 @@ fn shadow_pixel(in: ShadowOut) -> ShadowPixel {
     return px;
 }
 
-// A shadow pixel's color at `cov`, the coverage of its box: a drop shadow paints it, an inset one
-// its complement, both as far as the source and the rounded clips let.
-fn shadow_paint(in: ShadowOut, px: ShadowPixel, cov: f32) -> vec4<f32> {
+// A shadow pixel's color at `coverage`, the coverage of its box: a drop shadow paints it, an inset
+// one its complement, both as far as the source and the rounded clips let.
+fn shadow_paint(in: ShadowOut, px: ShadowPixel, coverage: f32) -> vec4<f32> {
     let inset = in.kind == SHADOW_INSET;
     let clipped = palantir_clip_coverage(palantir_frag_px(in.clip), in.chain);
-    return premultiply(in.fill.rgb, in.fill.a * px.source * clipped * select(cov, 1.0 - cov, inset));
+    return premultiply(in.fill.rgb, in.fill.a * px.source * clipped * select(coverage, 1.0 - coverage, inset));
 }
 
 // Drop and inset shadows. Its own entry, and so its own pipeline, because a pipeline gets the
@@ -719,8 +719,8 @@ fn fs_shadow(in: ShadowOut) -> @location(0) vec4<f32> {
     if (px.source <= 0.0) {
         return vec4<f32>(0.0);
     }
-    let cov = shadow_coverage(px.p, in.box_half, in.box_radius, in.sigma, in.cutouts, in.core);
-    return shadow_paint(in, px, cov);
+    let coverage = shadow_coverage(px.p, in.box_half, in.box_radius, in.sigma, in.cutouts, in.core);
+    return shadow_paint(in, px, coverage);
 }
 
 // `fs_shadow` for a shadow whose shown corners all read tables (`ShadowEntry::Tables` and
@@ -732,6 +732,6 @@ fn fs_shadow_tables(in: ShadowOut) -> @location(0) vec4<f32> {
     if (px.source <= 0.0) {
         return vec4<f32>(0.0);
     }
-    let cov = tabled_coverage(px.p, in.box_half, in.box_radius, in.sigma, in.cutouts, in.core);
-    return shadow_paint(in, px, cov);
+    let coverage = tabled_coverage(px.p, in.box_half, in.box_radius, in.sigma, in.cutouts, in.core);
+    return shadow_paint(in, px, coverage);
 }

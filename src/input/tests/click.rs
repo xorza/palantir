@@ -446,9 +446,9 @@ fn left_and_right_click_are_independent() {
     h.release(PointerButton::Right);
     h.release(PointerButton::Left);
 
-    let [lc, rc] = h.frame_value(build);
-    assert!(lc, "left click should still fire");
-    assert!(rc, "right click should still fire alongside left");
+    let [left, right] = h.frame_value(build);
+    assert!(left, "left click should still fire");
+    assert!(right, "right click should still fire alongside left");
 }
 
 /// An action absorbed by a frame that never records (inert click under `OnDelta`, then a

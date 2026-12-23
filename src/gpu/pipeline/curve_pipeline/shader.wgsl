@@ -40,7 +40,7 @@
 // so a ramp has no spread.
 
 const SEGMENTS_PER_INSTANCE: u32 = /*{SEGMENTS_PER_INSTANCE}*/;
-const INV_N: f32 = 1.0 / f32(SEGMENTS_PER_INSTANCE);
+const INVERSE_SEGMENT_COUNT: f32 = 1.0 / f32(SEGMENTS_PER_INSTANCE);
 
 // Pinned against `shape::stroke_bounds::MITER_LIMIT`; the composer downgrades sharper miters to
 // bevel, so this only bounds the miter billboard extent.
@@ -218,22 +218,22 @@ fn vs(in: VsIn, @builtin(vertex_index) vid: u32) -> VsOut {
         // `p2 = d_b`, both unit), passed straight to the clip varyings. The quad only has to
         // cover the wedge: `half_w` for round/bevel, the clamped miter extent for miter.
         let p = in.p0;
-        var r_bb = half_w + 1.0;
+        var r_bbox = half_w + 1.0;
         if (in.kind == KIND_JOIN_MITER) {
             flags |= FLAG_JOIN_MITER;
             // p2 - p1 = d_a + d_b, whose length is 2·cos(half turn).
             let cos_half = 0.5 * length(in.p2 - in.p1);
-            r_bb = half_w * min(1.0 / max(cos_half, 1.0e-4), MITER_LIMIT) + 1.0;
+            r_bbox = half_w * min(1.0 / max(cos_half, 1.0e-4), MITER_LIMIT) + 1.0;
         } else if (in.kind == KIND_JOIN_BEVEL) {
             flags |= FLAG_JOIN_BEVEL;
         }
-        let section_t = f32(section) * INV_N;
-        phys = p + vec2<f32>(mix(-r_bb, r_bb, section_t), side * r_bb);
+        let section_t = f32(section) * INVERSE_SEGMENT_COUNT;
+        phys = p + vec2<f32>(mix(-r_bbox, r_bbox, section_t), side * r_bbox);
         out.jv0 = vec4<f32>(in.p1, in.p2);
         out.jv1 = vec4<f32>(p, p);
         flags |= FLAG_CLIP | FLAG_JOIN;
     } else {
-        let local_t = f32(section) * INV_N;
+        let local_t = f32(section) * INVERSE_SEGMENT_COUNT;
         let t = mix(in.t_range.x, in.t_range.y, local_t);
         let point = stroke_pos_tan(in, t);
         let pos = point.pos;

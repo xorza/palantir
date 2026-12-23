@@ -311,8 +311,8 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
                 ProgressBar::new(frac).show(ui);
                 scaffold::row(ui, |ui| {
                     Spinner::new().size(16.0).show(ui);
-                    let pct = fmt!(ui, "syncing {:.0}%", frac * 100.0);
-                    Text::new(pct).style(&k.t.caption()).show(ui);
+                    let percent = fmt!(ui, "syncing {:.0}%", frac * 100.0);
+                    Text::new(percent).style(&k.t.caption()).show(ui);
                 });
             }
         });

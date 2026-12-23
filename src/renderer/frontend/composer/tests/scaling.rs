@@ -484,9 +484,9 @@ fn a_wide_triangle_keeps_its_corners_to_a_fraction_of_a_pixel() {
         Vec2::new(d.y, -d.x) / d.length()
     };
     for i in 0..3 {
-        let na = normal(grown[(i + 2) % 3], grown[i]);
-        let nb = normal(grown[i], grown[(i + 1) % 3]);
-        let center = grown[i] - 2.0 * (na + nb) / (1.0 + na.dot(nb));
+        let normal_a = normal(grown[(i + 2) % 3], grown[i]);
+        let normal_b = normal(grown[i], grown[(i + 1) % 3]);
+        let center = grown[i] - 2.0 * (normal_a + normal_b) / (1.0 + normal_a.dot(normal_b));
         assert!(
             center.abs_diff_eq(clockwise[i], 1e-3),
             "corner {i}: center {center}, point {}",

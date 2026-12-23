@@ -120,7 +120,7 @@ fn a_triple_click_selects_the_line_in_a_multi_line_field() {
 }
 
 #[test]
-fn apply_key_word_nav_cases() {
+fn apply_key_word_navigation_cases() {
     // Single-line apply_key. label, buf, caret, key, want_caret, want_selection.
     #[expect(
         clippy::type_complexity,

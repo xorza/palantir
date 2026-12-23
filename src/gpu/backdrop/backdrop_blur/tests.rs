@@ -118,11 +118,11 @@ fn reference(plan: BlurPlan, pixels: &[[u8; 4]]) -> [Plane; 4] {
     })
 }
 
-/// Run `jobs` over the capture `pixels` into a `dest_size` destination read back whole. The
+/// Run `jobs` over the capture `pixels` into a `dst_size` destination read back whole. The
 /// capture takes the jobs' format: `Rgba32Float` holds each byte's linear value.
-fn blur(gpu: &TestGpu, pixels: &[[u8; 4]], jobs: &[BlurJob], dest_size: UVec2) -> Vec<[f32; 4]> {
+fn blur(gpu: &TestGpu, pixels: &[[u8; 4]], jobs: &[BlurJob], dst_size: UVec2) -> Vec<[f32; 4]> {
     let residual = ResidualLoop::of(&gpu.device.adapter_info());
-    blur_with(gpu, residual, pixels, jobs, dest_size)
+    blur_with(gpu, residual, pixels, jobs, dst_size)
 }
 
 fn blur_with(
@@ -130,10 +130,10 @@ fn blur_with(
     residual: ResidualLoop,
     pixels: &[[u8; 4]],
     jobs: &[BlurJob],
-    dest_size: UVec2,
+    dst_size: UVec2,
 ) -> Vec<[f32; 4]> {
     let mut engine = BackdropBlur::with_loop(gpu, TextureBinding::new(gpu).sampler(), residual);
-    blur_on(gpu, &mut engine, pixels, jobs, dest_size)
+    blur_on(gpu, &mut engine, pixels, jobs, dst_size)
 }
 
 fn blur_on(
@@ -141,7 +141,7 @@ fn blur_on(
     engine: &mut BackdropBlur,
     pixels: &[[u8; 4]],
     jobs: &[BlurJob],
-    dest_size: UVec2,
+    dst_size: UVec2,
 ) -> Vec<[f32; 4]> {
     let format = jobs[0].format;
     engine.capture_view(gpu, format, SURFACE);
@@ -176,11 +176,11 @@ fn blur_on(
             depth_or_array_layers: 1,
         },
     );
-    let dest = gpu.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("test.backdrop.dest"),
+    let dst = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("test.backdrop.dst"),
         size: wgpu::Extent3d {
-            width: dest_size.x,
-            height: dest_size.y,
+            width: dst_size.x,
+            height: dst_size.y,
             depth_or_array_layers: 1,
         },
         mip_level_count: 1,
@@ -193,18 +193,18 @@ fn blur_on(
         view_formats: &[],
         texture_binding_view_dimension: None,
     });
-    let view = dest.create_view(&wgpu::TextureViewDescriptor::default());
+    let view = dst.create_view(&wgpu::TextureViewDescriptor::default());
     gpu.frame(|ctx| {
         engine.run(
             ctx,
             jobs,
             ResultTarget {
-                texture: &dest,
+                texture: &dst,
                 view: &view,
             },
         );
     });
-    read_f16(gpu, &dest)
+    read_f16(gpu, &dst)
 }
 
 fn read_f16(gpu: &TestGpu, texture: &wgpu::Texture) -> Vec<[f32; 4]> {
@@ -218,7 +218,7 @@ fn read_f16(gpu: &TestGpu, texture: &wgpu::Texture) -> Vec<[f32; 4]> {
         .collect()
 }
 
-fn whole(plan: BlurPlan, dest_origin: UVec2, format: TargetFormat) -> BlurJob {
+fn whole(plan: BlurPlan, dst_origin: UVec2, format: TargetFormat) -> BlurJob {
     BlurJob {
         plan,
         surface: SURFACE,
@@ -226,8 +226,8 @@ fn whole(plan: BlurPlan, dest_origin: UVec2, format: TargetFormat) -> BlurJob {
         region: plan
             .region(URect::new(0, 0, SURFACE.x, SURFACE.y), SURFACE)
             .unwrap(),
-        dest: ResultTexture::Page(0),
-        dest_origin,
+        dst: ResultTexture::Page(0),
+        dst_origin,
         footprint: URect::new(0, 0, SURFACE.x, SURFACE.y),
     }
 }
@@ -316,17 +316,17 @@ fn the_passes_match_the_reference_arithmetic() {
     {
         let plan = BlurPlan::new(sigma);
         let job = whole(plan, UVec2::new(3, 5), format);
-        let dest = job.dest_rect();
-        let got = blur(&gpu, &pixels, &[job], dest.max());
+        let dst = job.dst_rect();
+        let got = blur(&gpu, &pixels, &[job], dst.max());
         let want = reference(plan, &pixels);
         let tolerance = f64::from(plan.levels() + 2) * 2f64.libm_powi(-11);
         let apron = i64::from(plan.apron());
         let level = want[0].size;
-        for y in 0..dest.size.y {
-            for x in 0..dest.size.x {
+        for y in 0..dst.size.y {
+            for x in 0..dst.size.x {
                 let lx = mirror(i64::from(x) - apron, level.x as usize) as u32;
                 let ly = mirror(i64::from(y) - apron, level.y as usize) as u32;
-                let texel = got[((dest.min.y + y) * dest.max().x + dest.min.x + x) as usize];
+                let texel = got[((dst.min.y + y) * dst.max().x + dst.min.x + x) as usize];
                 for (c, plane) in want.iter().enumerate() {
                     let (g, w) = (f64::from(texel[c]), plane.at(lx, ly));
                     assert!(
@@ -350,7 +350,7 @@ fn the_residuals_loops_write_the_same_texels() {
         .flat_map(|format| SIGMAS.map(|sigma| (format, sigma)))
     {
         let job = whole(BlurPlan::new(sigma), UVec2::new(3, 5), format);
-        let size = job.dest_rect().max();
+        let size = job.dst_rect().max();
         let bits = |residual| {
             blur_with(&gpu, residual, &pixels, &[job], size)
                 .into_iter()
@@ -391,18 +391,18 @@ fn a_larger_region_gives_a_backdrops_texels_bit_for_bit() {
                 backdrop.min - UVec2::splat(reach),
                 backdrop.max() + UVec2::splat(reach),
             ),
-            dest_origin: UVec2::new(1, big.dest_rect().max().y + 2),
+            dst_origin: UVec2::new(1, big.dst_rect().max().y + 2),
             ..big
         };
-        let dest = big.dest_rect().union(small.dest_rect());
-        let got = blur(&gpu, &pixels, &[big, small], dest.max());
-        let width = dest.max().x;
+        let dst = big.dst_rect().union(small.dst_rect());
+        let got = blur(&gpu, &pixels, &[big, small], dst.max());
+        let width = dst.max().x;
         let apron = plan.apron();
         for y in backdrop.min.y..backdrop.max().y {
             for x in backdrop.min.x..backdrop.max().x {
                 let in_big = got[((y + apron) * width + x + apron) as usize];
                 let local = UVec2::new(x, y) - small.region.min + UVec2::splat(apron);
-                let at = small.dest_origin + local;
+                let at = small.dst_origin + local;
                 let in_small = got[(at.y * width + at.x) as usize];
                 assert_eq!(in_big, in_small, "σ {sigma}: texel ({x}, {y})");
             }
@@ -448,21 +448,21 @@ fn blur_batches(
     batches: &[Range<usize>],
     traffic: PassTraffic,
 ) -> Blurred {
-    let page_of = |dest: ResultTexture| match dest {
+    let page_of = |dst: ResultTexture| match dst {
         ResultTexture::Page(page) => usize::from(page),
         ResultTexture::Scratch(_) => unreachable!("a test blurs into pages"),
     };
-    let pages = jobs.iter().map(|job| page_of(job.dest)).max().unwrap_or(0) + 1;
-    let dest_size = jobs
+    let pages = jobs.iter().map(|job| page_of(job.dst)).max().unwrap_or(0) + 1;
+    let dst_size = jobs
         .iter()
-        .fold(URect::ZERO, |all, job| all.union(job.dest_rect()))
+        .fold(URect::ZERO, |all, job| all.union(job.dst_rect()))
         .max();
-    let dest = || {
+    let dst = || {
         gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("test.backdrop.dest"),
+            label: Some("test.backdrop.dst"),
             size: wgpu::Extent3d {
-                width: dest_size.x,
-                height: dest_size.y,
+                width: dst_size.x,
+                height: dst_size.y,
                 depth_or_array_layers: 1,
             },
             mip_level_count: 1,
@@ -476,10 +476,10 @@ fn blur_batches(
             texture_binding_view_dimension: None,
         })
     };
-    let dests: Vec<wgpu::Texture> = (0..pages).map(|_| dest()).collect();
-    let views: Vec<wgpu::TextureView> = dests
+    let dsts: Vec<wgpu::Texture> = (0..pages).map(|_| dst()).collect();
+    let views: Vec<wgpu::TextureView> = dsts
         .iter()
-        .map(|dest| dest.create_view(&wgpu::TextureViewDescriptor::default()))
+        .map(|dst| dst.create_view(&wgpu::TextureViewDescriptor::default()))
         .collect();
     let mut engine = BackdropBlur::new(gpu, TextureBinding::new(gpu).sampler());
     engine.traffic = traffic;
@@ -489,14 +489,14 @@ fn blur_batches(
             for at in batch.clone() {
                 engine.copy_capture(ctx.encoder, at, color);
             }
-            engine.encode(ctx.encoder, batch.clone(), |dest| ResultTarget {
-                texture: &dests[page_of(dest)],
-                view: &views[page_of(dest)],
+            engine.encode(ctx.encoder, batch.clone(), |dst| ResultTarget {
+                texture: &dsts[page_of(dst)],
+                view: &views[page_of(dst)],
             });
         }
     });
     Blurred {
-        pages: dests.iter().map(|dest| read_f16(gpu, dest)).collect(),
+        pages: dsts.iter().map(|dst| read_f16(gpu, dst)).collect(),
         layouts: engine.laid.iter().map(|laid| laid.layout).collect(),
     }
 }
@@ -545,8 +545,8 @@ fn a_backdrop_blurs_from_its_footprint_alone() {
         format: FORMAT,
         footprint,
         region: plan.region(footprint, LARGE).unwrap(),
-        dest: ResultTexture::Page(0),
-        dest_origin: UVec2::ZERO,
+        dst: ResultTexture::Page(0),
+        dst_origin: UVec2::ZERO,
     };
     let backdrop_job = |plan: BlurPlan, backdrop: URect| {
         let reach = UVec2::splat(plan.reach());
@@ -558,23 +558,18 @@ fn a_backdrop_blurs_from_its_footprint_alone() {
         let mut texels = Vec::new();
         for y in backdrop.min.y / lattice..backdrop.max().y.div_ceil(lattice) {
             for x in backdrop.min.x / lattice..backdrop.max().x.div_ceil(lattice) {
-                let at = job.dest_origin + UVec2::new(x, y) - job.region.min + UVec2::splat(apron);
+                let at = job.dst_origin + UVec2::new(x, y) - job.region.min + UVec2::splat(apron);
                 texels.push(got[(at.y * width + at.x) as usize]);
             }
         }
         texels
     };
-    let width = |jobs: &[BlurJob]| {
-        jobs.iter()
-            .map(|job| job.dest_rect().max().x)
-            .max()
-            .unwrap()
-    };
+    let width = |jobs: &[BlurJob]| jobs.iter().map(|job| job.dst_rect().max().x).max().unwrap();
     for sigma in SIGMAS {
         let plan = BlurPlan::new(sigma);
         let whole = job_of(plan, surface);
         let alone = BlurJob {
-            dest_origin: UVec2::new(0, whole.dest_rect().max().y),
+            dst_origin: UVec2::new(0, whole.dst_rect().max().y),
             ..backdrop_job(plan, backdrop)
         };
         let jobs = [whole, alone];
@@ -603,7 +598,7 @@ fn a_backdrop_blurs_from_its_footprint_alone() {
     );
     assert_eq!((shallow.plan.levels(), deep.plan.levels()), (1, 3));
     let deep = BlurJob {
-        dest_origin: UVec2::new(0, shallow.dest_rect().max().y),
+        dst_origin: UVec2::new(0, shallow.dst_rect().max().y),
         ..deep
     };
     let apart = [shallow, deep];
@@ -639,7 +634,7 @@ fn a_backdrop_blurs_from_its_footprint_alone() {
     let paged = [
         shallow,
         BlurJob {
-            dest: ResultTexture::Page(1),
+            dst: ResultTexture::Page(1),
             ..deep
         },
     ];
@@ -689,7 +684,7 @@ fn a_backdrop_blurs_from_its_footprint_alone() {
     // result, its region and an apron of 2 a side, which its second axis takes in the staging
     // target: 30 rows, rounded to 32.
     assert_eq!(shallow.region.size, UVec2::new(27, 26));
-    assert_eq!(shallow.dest_rect().size, UVec2::new(31, 30));
+    assert_eq!(shallow.dst_rect().size, UVec2::new(31, 30));
     assert_eq!(drawn_places, [UVec2::ZERO, UVec2::new(0, 28)]);
     let staged_places: Vec<UVec2> = layouts.iter().map(|laid| laid.scratch_origin).collect();
     assert_eq!(staged_places, [UVec2::ZERO, UVec2::new(0, 32)]);
@@ -708,10 +703,10 @@ fn a_batch_past_the_scratch_runs_in_rounds() {
     assert_eq!(plan.levels(), 0);
     let first = whole(plan, UVec2::ZERO, FORMAT);
     let second = BlurJob {
-        dest_origin: UVec2::new(0, first.dest_rect().max().y),
+        dst_origin: UVec2::new(0, first.dst_rect().max().y),
         ..first
     };
-    let size = second.dest_rect().max();
+    let size = second.dst_rect().max();
     let run = |edge: u16| {
         let jobs = [first, second];
         let mut engine = BackdropBlur::new(&gpu, TextureBinding::new(&gpu).sampler());
@@ -737,7 +732,7 @@ fn a_batch_past_the_scratch_runs_in_rounds() {
         got_one == got_two,
         "the rounds give the texels of one round"
     );
-    let half = (first.dest_rect().size.x * first.dest_rect().size.y) as usize;
+    let half = (first.dst_rect().size.x * first.dst_rect().size.y) as usize;
     assert!(
         got_two[..half] == got_two[half..],
         "the jobs blur the same pixels"

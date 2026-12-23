@@ -449,15 +449,15 @@ fn compose_threads_curve_fill_kind_and_lut_row_into_instances() {
         !buf.curves.is_empty(),
         "must emit at least one sub-instance"
     );
-    for ci in &buf.curves {
-        assert_eq!(ci.fill_kind, FillKind::RAMP);
+    for curve in &buf.curves {
+        assert_eq!(curve.fill_kind, FillKind::RAMP);
         assert_eq!(
-            ci.fill_lut_row,
+            curve.fill_lut_row,
             LutRow(7),
             "row threaded through to instance"
         );
         assert_eq!(
-            (ci.color0, ci.color1),
+            (curve.color0, curve.color1),
             (tint, tint),
             "the tint rides both lanes"
         );
@@ -493,16 +493,16 @@ fn compose_arc_scales_geometry_and_subdivides_by_exact_length() {
     // Arc length = r_phys · sweep ≈ 188.5 px; segments = ⌈188.5 / 1.5⌉ = 126;
     // instances = ⌈126 / 16⌉ = 8.
     assert_eq!(buf.curves.len(), 8, "exact-length subdivision");
-    for (i, ci) in buf.curves.iter().enumerate() {
-        assert_eq!(ci.kind, CurveKind::ARC);
-        assert_eq!(ci.p0, Vec2::new(100.0, 100.0), "center at DPI 2");
-        assert_eq!(ci.p1.x, 40.0, "radius at DPI 2");
-        assert_eq!(ci.p2, Vec2::new(0.0, sweep), "angles pass through");
-        assert_eq!(ci.width, 4.0, "stroke width at DPI 2");
+    for (i, curve) in buf.curves.iter().enumerate() {
+        assert_eq!(curve.kind, CurveKind::ARC);
+        assert_eq!(curve.p0, Vec2::new(100.0, 100.0), "center at DPI 2");
+        assert_eq!(curve.p1.x, 40.0, "radius at DPI 2");
+        assert_eq!(curve.p2, Vec2::new(0.0, sweep), "angles pass through");
+        assert_eq!(curve.width, 4.0, "stroke width at DPI 2");
         let n = buf.curves.len() as f32;
-        assert_eq!(ci.t0, i as f32 / n);
+        assert_eq!(curve.t0, i as f32 / n);
         if i + 1 == buf.curves.len() {
-            assert_eq!(ci.t1, 1.0);
+            assert_eq!(curve.t1, 1.0);
         }
     }
     assert_eq!(
@@ -533,15 +533,15 @@ fn compose_arc_spin_rotates_center_about_bbox_pivot_and_offsets_angles() {
         &params(1.0, UVec2::new(200, 200)),
     );
     assert!(!buf.curves.is_empty());
-    for ci in &buf.curves {
+    for curve in &buf.curves {
         assert_eq!(
-            ci.p0,
+            curve.p0,
             Vec2::new(50.0, 70.0),
             "center rotated about the bbox pivot, got {:?}",
-            ci.p0
+            curve.p0
         );
-        assert_eq!(ci.p2.x, FRAC_PI_2, "a0 offset by rotation");
-        assert_eq!(ci.p2.y, PI + FRAC_PI_2, "a1 offset");
+        assert_eq!(curve.p2.x, FRAC_PI_2, "a0 offset by rotation");
+        assert_eq!(curve.p2.y, PI + FRAC_PI_2, "a1 offset");
     }
 }
 
@@ -604,7 +604,11 @@ fn a_dashed_curve_is_a_run_for_each_dash_by_arc_length() {
 
     #[track_caller]
     fn ranges(buf: &RenderBuffer, expected: &[[f32; 2]]) {
-        let got: Vec<[f32; 2]> = buf.curves.iter().map(|ci| [ci.t0, ci.t1]).collect();
+        let got: Vec<[f32; 2]> = buf
+            .curves
+            .iter()
+            .map(|curve| [curve.t0, curve.t1])
+            .collect();
         assert_eq!(got.len(), expected.len(), "{got:?}");
         for (got, want) in got.iter().zip(expected) {
             for end in 0..2 {
@@ -634,9 +638,9 @@ fn a_dashed_curve_is_a_run_for_each_dash_by_arc_length() {
     let pattern = Dash::new(20.0, 60.0);
     let whole = line(100.0, pattern, LineCap::Round);
     ranges(&whole, &[[0.0, 0.2], [0.8, 1.0]]);
-    for ci in &whole.curves {
+    for curve in &whole.curves {
         assert_eq!(
-            ci.caps,
+            curve.caps,
             CurveCaps::new(LineCap::Round, CapEnds::Both),
             "each dash ends in the stroke's cap at both ends"
         );
@@ -662,7 +666,7 @@ fn a_dashed_curve_is_a_run_for_each_dash_by_arc_length() {
     assert!(
         dots.curves
             .iter()
-            .all(|ci| ci.caps == CurveCaps::new(LineCap::Round, CapEnds::Both))
+            .all(|curve| curve.caps == CurveCaps::new(LineCap::Round, CapEnds::Both))
     );
 
     let arc = run(
@@ -735,7 +739,7 @@ fn a_dashed_curve_is_a_run_for_each_dash_by_arc_length() {
     assert!(
         long.curves[1..24]
             .iter()
-            .all(|ci| ci.caps == caps(CapEnds::Neither))
+            .all(|curve| curve.caps == caps(CapEnds::Neither))
     );
     assert_eq!(long.curves[25].caps, caps(CapEnds::Start));
 
@@ -775,11 +779,11 @@ fn compose_curve_spin_rotates_control_points_about_bbox_pivot() {
             &params(1.0, UVec2::new(200, 200)),
         );
         assert!(!buf.curves.is_empty());
-        let ci = &buf.curves[0];
-        assert_eq!(ci.p0, Vec2::new(50.0, 70.0), "{origin}: {:?}", ci.p0);
-        assert_eq!(ci.p1, Vec2::new(60.0, 70.0), "{origin}: {:?}", ci.p1);
-        assert_eq!(ci.p2, Vec2::new(70.0, 60.0), "{origin}: {:?}", ci.p2);
-        assert_eq!(ci.p3, Vec2::new(70.0, 50.0), "{origin}: {:?}", ci.p3);
+        let curve = &buf.curves[0];
+        assert_eq!(curve.p0, Vec2::new(50.0, 70.0), "{origin}: {:?}", curve.p0);
+        assert_eq!(curve.p1, Vec2::new(60.0, 70.0), "{origin}: {:?}", curve.p1);
+        assert_eq!(curve.p2, Vec2::new(70.0, 60.0), "{origin}: {:?}", curve.p2);
+        assert_eq!(curve.p3, Vec2::new(70.0, 50.0), "{origin}: {:?}", curve.p3);
     }
 }
 
@@ -880,8 +884,8 @@ fn compose_spins_polyline_about_bbox_center() {
             &params(1.0, UVec2::new(200, 200)),
         );
         assert_eq!(buf.curves.len(), 1, "one segment instance");
-        let ci = &buf.curves[0];
-        (ci.p0.min(ci.p3), ci.p0.max(ci.p3))
+        let curve = &buf.curves[0];
+        (curve.p0.min(curve.p3), curve.p0.max(curve.p3))
     };
     let turned = Spin {
         pivot: Vec2::splat(50.0),

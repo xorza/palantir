@@ -100,10 +100,10 @@ fn finalize_is_a_bijection_that_avoids_zero() {
         }
         x
     }
-    const INV_A: u64 = 0x96de_1b17_3f11_9089; // inverse of 0xbf58476d1ce4e5b9
-    const INV_B: u64 = 0x3196_42b2_d24d_8ec3; // inverse of 0x94d049bb133111eb
-    assert_eq!(0xbf58_476d_1ce4_e5b9u64.wrapping_mul(INV_A), 1);
-    assert_eq!(0x94d0_49bb_1331_11ebu64.wrapping_mul(INV_B), 1);
+    const INVERSE_A: u64 = 0x96de_1b17_3f11_9089; // inverse of 0xbf58476d1ce4e5b9
+    const INVERSE_B: u64 = 0x3196_42b2_d24d_8ec3; // inverse of 0x94d049bb133111eb
+    assert_eq!(0xbf58_476d_1ce4_e5b9u64.wrapping_mul(INVERSE_A), 1);
+    assert_eq!(0x94d0_49bb_1331_11ebu64.wrapping_mul(INVERSE_B), 1);
 
     let raws: collections::HashSet<u64> = (0..200_000u64)
         .flat_map(|i| [i, i << 32, i.wrapping_mul(0x9e37_79b9_7f4a_7c15)])
@@ -115,9 +115,9 @@ fn finalize_is_a_bijection_that_avoids_zero() {
         if raw != 0 {
             // The round-trip proves no folding; `raw == 0` is displaced by the zero-guard and has no preimage.
             let mut x = unxorshift(id.0.get(), 31);
-            x = x.wrapping_mul(INV_B);
+            x = x.wrapping_mul(INVERSE_B);
             x = unxorshift(x, 27);
-            x = x.wrapping_mul(INV_A);
+            x = x.wrapping_mul(INVERSE_A);
             assert_eq!(unxorshift(x, 30), raw, "finalize is not invertible");
         }
         images.insert(id.0);

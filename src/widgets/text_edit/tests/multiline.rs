@@ -7,15 +7,16 @@ fn multiline_enter_inserts_newline() {
     let mut buf = String::from("abc");
     let edit_id = WidgetId::from_hash("ml-ed");
     h.ui_mut().set_focus(edit_id);
-    h.ui_mut().with_state::<TextEditState, _>(edit_id, |_, st| {
-        st.edit.caret = TextPos::downstream(3);
-    });
+    h.ui_mut()
+        .with_state::<TextEditState, _>(edit_id, |_, state| {
+            state.edit.caret = TextPos::downstream(3);
+        });
     h.frame(Field::MULTILINE.scene(&mut buf));
     h.key(Key::Enter);
     h.frame(Field::MULTILINE.scene(&mut buf));
     assert_eq!(buf, "abc\n");
-    let st = h.state::<TextEditState>(edit_id).unwrap().clone();
-    assert_eq!(st.edit.caret.byte, 4);
+    let state = h.state::<TextEditState>(edit_id).unwrap().clone();
+    assert_eq!(state.edit.caret.byte, 4);
 
     h.key(Key::Char('d'));
     h.frame(Field::MULTILINE.scene(&mut buf));
@@ -62,8 +63,8 @@ fn multiline_paste_keeps_newlines() {
     h.key(Key::Char('v'));
     h.frame(Field::MULTILINE.scene(&mut buf));
     assert_eq!(buf, "line1\nline2\nline3");
-    let st = h.state::<TextEditState>(edit_id).unwrap().clone();
-    assert_eq!(st.edit.caret.byte, buf.len());
+    let state = h.state::<TextEditState>(edit_id).unwrap().clone();
+    assert_eq!(state.edit.caret.byte, buf.len());
 }
 
 /// Shift+Down across hard breaks: anchor at start, caret to the next line at the same x.
@@ -73,22 +74,23 @@ fn multiline_selection_crosses_newline() {
     let mut buf = String::from("first\nsecond");
     let edit_id = WidgetId::from_hash("ml-ed");
     h.ui_mut().set_focus(edit_id);
-    h.ui_mut().with_state::<TextEditState, _>(edit_id, |_, st| {
-        st.edit.caret = TextPos::downstream(3);
-    });
+    h.ui_mut()
+        .with_state::<TextEditState, _>(edit_id, |_, state| {
+            state.edit.caret = TextPos::downstream(3);
+        });
     h.frame(Field::MULTILINE.scene(&mut buf));
     h.hold_modifiers(Modifiers::SHIFT);
     h.key(Key::ArrowDown);
     h.frame(Field::MULTILINE.scene(&mut buf));
-    let st = h.state::<TextEditState>(edit_id).unwrap().clone();
+    let state = h.state::<TextEditState>(edit_id).unwrap().clone();
     assert!(
-        st.edit.selection.is_some(),
+        state.edit.selection.is_some(),
         "shift+down across newline establishes a selection",
     );
     // Anchor stays at 3; caret lands past the newline (byte 6).
-    assert_eq!(st.edit.selection, Some(3));
+    assert_eq!(state.edit.selection, Some(3));
     assert_eq!(
-        st.edit.caret.byte, 8,
+        state.edit.caret.byte, 8,
         "the x after `fir` lands after `se` on line 2, past the newline at byte 5",
     );
 }
@@ -103,9 +105,10 @@ fn vertical_moves_keep_a_goal_column() {
     let mut h = Harness::new(UVec2::new(300, 200));
     let mut buf = "abcdef\nab\nabcdef".to_owned();
     h.ui_mut().set_focus(edit_id);
-    h.ui_mut().with_state::<TextEditState, _>(edit_id, |_, st| {
-        st.edit.caret = TextPos::downstream(5);
-    });
+    h.ui_mut()
+        .with_state::<TextEditState, _>(edit_id, |_, state| {
+            state.edit.caret = TextPos::downstream(5);
+        });
     h.frame(Field::MULTILINE.scene(&mut buf));
     h.frame(Field::MULTILINE.scene(&mut buf));
     for (key, after) in [
@@ -130,9 +133,10 @@ fn carets_after(text: &str, from: TextPos, keys: &[Key]) -> Vec<TextPos> {
     let mut h = Harness::new(UVec2::new(300, 200));
     let mut buf = text.to_owned();
     h.ui_mut().set_focus(edit_id);
-    h.ui_mut().with_state::<TextEditState, _>(edit_id, |_, st| {
-        st.edit.caret = from;
-    });
+    h.ui_mut()
+        .with_state::<TextEditState, _>(edit_id, |_, state| {
+            state.edit.caret = from;
+        });
     h.frame(Field::MULTILINE.scene(&mut buf));
     h.frame(Field::MULTILINE.scene(&mut buf));
     keys.iter()
@@ -232,9 +236,10 @@ fn a_caret_that_changes_its_side_alone_is_followed() {
     };
     h.ui_mut().set_focus(edit_id);
     frame_at(&mut h, 1);
-    h.ui_mut().with_state::<TextEditState, _>(edit_id, |_, st| {
-        st.edit.caret = TextPos::downstream(n);
-    });
+    h.ui_mut()
+        .with_state::<TextEditState, _>(edit_id, |_, state| {
+            state.edit.caret = TextPos::downstream(n);
+        });
     h.ui_mut().request_repaint();
     let second = frame_at(&mut h, 2);
     assert_eq!(second, (TextPos::downstream(n), 13.59375, 1));

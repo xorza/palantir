@@ -274,19 +274,19 @@ pub(super) struct PolicyScore {
     /// The largest regret of any scenario.
     pub(super) worst_regret: Duration,
     /// [`Self::worst_regret`] as a percent of that scenario's best frame.
-    pub(super) worst_regret_pct: f64,
+    pub(super) worst_regret_percent: f64,
     /// The scenario of [`Self::worst_regret`], none when no regret is above the noise.
     pub(super) worst_scenario: Option<usize>,
     /// The regret per frame, each scenario counted [`ScenarioCosts::weight`] times.
     pub(super) mean_regret: Duration,
     /// Each scenario's regret as a percent of its best frame, weighed alike: what compares across
     /// hosts, whose frames differ by a factor of 20.
-    pub(super) mean_regret_pct: f64,
-    /// [`Self::mean_regret_pct`] under [`Metric::Longer`].
-    pub(super) mean_longer_pct: f64,
+    pub(super) mean_regret_percent: f64,
+    /// [`Self::mean_regret_percent`] under [`Metric::Longer`].
+    pub(super) mean_longer_percent: f64,
 }
 
-fn pct(part: Duration, whole: Duration) -> f64 {
+fn percent(part: Duration, whole: Duration) -> f64 {
     part.as_secs_f64() / whole.as_secs_f64() * 100.0
 }
 
@@ -297,34 +297,34 @@ pub(super) fn score(scenarios: &[ScenarioCosts], policy_count: usize) -> Vec<Pol
         .map(|policy| {
             let mut out = PolicyScore {
                 worst_regret: Duration::ZERO,
-                worst_regret_pct: 0.0,
+                worst_regret_percent: 0.0,
                 worst_scenario: None,
                 mean_regret: Duration::ZERO,
-                mean_regret_pct: 0.0,
-                mean_longer_pct: 0.0,
+                mean_regret_percent: 0.0,
+                mean_longer_percent: 0.0,
             };
             for (idx, scenario) in scenarios.iter().enumerate() {
                 let arm = scenario.of_policy[policy];
                 let weight = f64::from(scenario.weight);
                 let standing = scenario.sum();
                 let regret = standing.regrets[arm].regret;
-                let regret_pct = pct(regret, scenario.costs[standing.best].sum().mean);
+                let regret_percent = percent(regret, scenario.costs[standing.best].sum().mean);
                 out.mean_regret += regret * scenario.weight;
-                out.mean_regret_pct += regret_pct * weight;
+                out.mean_regret_percent += regret_percent * weight;
                 if regret > out.worst_regret {
                     out.worst_regret = regret;
-                    out.worst_regret_pct = regret_pct;
+                    out.worst_regret_percent = regret_percent;
                     out.worst_scenario = Some(idx);
                 }
                 let longer = &scenario.standings[Metric::Longer.idx()];
-                out.mean_longer_pct += pct(
+                out.mean_longer_percent += percent(
                     longer.regrets[arm].regret,
                     scenario.costs[longer.best].metrics[Metric::Longer.idx()].mean,
                 ) * weight;
             }
             out.mean_regret /= total_weight;
-            out.mean_regret_pct /= f64::from(total_weight);
-            out.mean_longer_pct /= f64::from(total_weight);
+            out.mean_regret_percent /= f64::from(total_weight);
+            out.mean_longer_percent /= f64::from(total_weight);
             out
         })
         .collect()

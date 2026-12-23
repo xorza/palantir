@@ -1,4 +1,4 @@
-// A read of the gradient rows. The includer binds `palantir_gradient_tex` and
+// A read of the gradient rows. The includer binds `palantir_gradient_texture` and
 // `palantir_gradient_sampler`, in whichever group its layout gives them.
 
 // A ramp parameter `t` in 0..1 as the texture coordinate of a LUT row `width` texels wide. The
@@ -13,7 +13,7 @@ fn palantir_lut_u(t: f32, width: f32) -> f32 {
 // query keeps the pipeline valid across that resize. The LUT has one mip, so the level is 0, taken
 // explicitly: a caller's branch on a flat instance lane is not uniform control flow.
 fn palantir_gradient_lut(t: f32, row: u32) -> vec4<f32> {
-    let dims = vec2<f32>(textureDimensions(palantir_gradient_tex));
+    let dims = vec2<f32>(textureDimensions(palantir_gradient_texture));
     let v = (f32(row) + 0.5) / dims.y;
-    return palantir_unpremultiply(textureSampleLevel(palantir_gradient_tex, palantir_gradient_sampler, vec2<f32>(palantir_lut_u(t, dims.x), v), 0.0));
+    return palantir_unpremultiply(textureSampleLevel(palantir_gradient_texture, palantir_gradient_sampler, vec2<f32>(palantir_lut_u(t, dims.x), v), 0.0));
 }

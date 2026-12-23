@@ -57,25 +57,25 @@ fn the_indices_name_every_point_of_the_template() {
 /// The template before it drew indexed: a vertex per triangle corner, its arc's directions by
 /// `acos` and `sin`. Kept as the reference the indexed template is held to.
 const BEFORE: &str = "
-fn before_arc_dir(na: vec2<f32>, nb: vec2<f32>, f: f32) -> vec2<f32> {
-if (f <= 0.0) { return na; }
-if (f >= 1.0) { return nb; }
-let sweep = acos(clamp(dot(na, nb), -1.0, 1.0));
-return (sin((1.0 - f) * sweep) * na + sin(f * sweep) * nb) / sin(sweep);
+fn before_arc_dir(normal_a: vec2<f32>, normal_b: vec2<f32>, f: f32) -> vec2<f32> {
+if (f <= 0.0) { return normal_a; }
+if (f >= 1.0) { return normal_b; }
+let sweep = acos(clamp(dot(normal_a, normal_b), -1.0, 1.0));
+return (sin((1.0 - f) * sweep) * normal_a + sin(f * sweep) * normal_b) / sin(sweep);
 }
 
 fn before_point(k: PalantirCorner, inradius: f32, kind: u32, j: u32, depth: f32) -> vec2<f32> {
 let segments = f32(PALANTIR_ARC_SEGMENTS);
-let m = (k.na + k.nb) / (1.0 + dot(k.na, k.nb));
+let m = (k.normal_a + k.normal_b) / (1.0 + dot(k.normal_a, k.normal_b));
 if (kind == PALANTIR_POINT_DEEP) { return k.c + max(k.r - depth, k.r - inradius) * m; }
 if (kind == PALANTIR_POINT_INNER) {
-    return k.c + max(k.r - depth, 0.0) * before_arc_dir(k.na, k.nb, f32(j) / segments);
+    return k.c + max(k.r - depth, 0.0) * before_arc_dir(k.normal_a, k.normal_b, f32(j) / segments);
 }
 let reach = k.r + PALANTIR_AA_HALF_WIDTH;
-if (j == 0u) { return k.c + reach * k.na; }
-if (j == PALANTIR_ARC_SEGMENTS + 1u) { return k.c + reach * k.nb; }
-let half_step = 0.5 * acos(clamp(dot(k.na, k.nb), -1.0, 1.0)) / segments;
-return k.c + (reach / cos(half_step)) * before_arc_dir(k.na, k.nb, (f32(j) - 0.5) / segments);
+if (j == 0u) { return k.c + reach * k.normal_a; }
+if (j == PALANTIR_ARC_SEGMENTS + 1u) { return k.c + reach * k.normal_b; }
+let half_step = 0.5 * acos(clamp(dot(k.normal_a, k.normal_b), -1.0, 1.0)) / segments;
+return k.c + (reach / cos(half_step)) * before_arc_dir(k.normal_a, k.normal_b, (f32(j) - 0.5) / segments);
 }
 
 const BEFORE_HEXAGON = vec4<u32>(0x210u, 0x520u, 0x325u, 0x435u);
@@ -130,7 +130,7 @@ if (out.region == PALANTIR_REGION_RING) {
     out.geo = out.pos - k.c;
 } else if (out.region == PALANTIR_REGION_BAND) {
     let e = palantir_shape_corner(s, edge);
-    out.geo = vec2<f32>(dot(out.pos - e.c, e.nb) - e.r, 0.0);
+    out.geo = vec2<f32>(dot(out.pos - e.c, e.normal_b) - e.r, 0.0);
 } else {
     out.geo = vec2<f32>(0.0);
 }

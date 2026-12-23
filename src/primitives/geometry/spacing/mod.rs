@@ -5,7 +5,7 @@ use crate::primitives::math::domain;
 use crate::primitives::math::num::Number;
 use crate::primitives::packed::half_simd::F16x4;
 use crate::primitives::packed::serde::TwoNode;
-use std::ops;
+use std::{array, ops};
 
 /// Per-side spacing (padding / margin) as four f16 lanes in `[u16; 4]`, order
 /// `left | top | right | bottom`.
@@ -118,9 +118,8 @@ impl ops::Add for Spacing {
     type Output = Self;
     #[inline]
     fn add(self, rhs: Self) -> Self {
-        let [al, at, ar, ab] = self.to_array();
-        let [bl, bt, br, bb] = rhs.to_array();
-        Self::saturating([al + bl, at + bt, ar + br, ab + bb])
+        let (a, b) = (self.to_array(), rhs.to_array());
+        Self::saturating(array::from_fn(|side| a[side] + b[side]))
     }
 }
 

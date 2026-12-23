@@ -46,7 +46,7 @@ use std::mem;
 #[serde(deny_unknown_fields)]
 enum Tab {
     Main,
-    Prefs,
+    Preferences,
     Viewer(u32),
 }
 
@@ -58,11 +58,11 @@ fn dock() -> WidgetId {
     WidgetId::from_hash("test.dock")
 }
 
-/// One pane holding `Main`, plus `Prefs` and one viewer.
+/// One pane holding `Main`, plus `Preferences` and one viewer.
 fn seeded() -> DockState<Tab> {
     let mut d = DockState::new(Tab::Main);
     let primary = d.primary().id;
-    d.insert_into(Tab::Prefs, primary);
+    d.insert_into(Tab::Preferences, primary);
     d.insert_into(viewer(1), primary);
     d
 }
@@ -129,12 +129,14 @@ fn tab_ops_follow_their_tab_across_a_rearrangement() {
     let primary = d.primary().id;
     assert_eq!(
         group_of(&d, primary).tabs,
-        [Tab::Main, Tab::Prefs, viewer(1)]
+        [Tab::Main, Tab::Preferences, viewer(1)]
     );
 
     // Built with the viewer at slot 2, applied after it slid to slot 1.
     let close_viewer = DockOperation::CloseTab { tab: viewer(1) };
-    d.apply(DockOperation::CloseTab { tab: Tab::Prefs });
+    d.apply(DockOperation::CloseTab {
+        tab: Tab::Preferences,
+    });
     assert_eq!(group_of(&d, primary).tabs, [Tab::Main, viewer(1)]);
 
     d.apply(close_viewer);
@@ -191,7 +193,7 @@ fn open_tab_reuses_an_existing_tab_and_focuses_its_pane() {
     d.apply(DockOperation::OpenTab { tab: viewer(1) });
     assert_eq!(
         d.all_tabs().collect::<Vec<_>>(),
-        [Tab::Main, Tab::Prefs, viewer(1)],
+        [Tab::Main, Tab::Preferences, viewer(1)],
         "no duplicate tab was inserted into the focused group"
     );
     assert_eq!(d.focused(), fresh, "focus followed the tab to its pane");
@@ -223,7 +225,7 @@ fn split_move_and_collapse_roundtrip() {
         panic!("primary stays first for a Right split");
     };
     assert_eq!(first.id, primary);
-    assert_eq!(first.tabs, [Tab::Main, Tab::Prefs]);
+    assert_eq!(first.tabs, [Tab::Main, Tab::Preferences]);
     let DockNode::Group(second) = root.second else {
         panic!("the new pane is a group");
     };
@@ -244,7 +246,7 @@ fn split_move_and_collapse_roundtrip() {
     );
     assert_eq!(
         d.primary().tabs,
-        [Tab::Main, viewer(1), Tab::Prefs],
+        [Tab::Main, viewer(1), Tab::Preferences],
         "the tab was re-inserted at the requested index"
     );
     assert_eq!(d.primary().active, 1, "the moved tab becomes active");
@@ -292,7 +294,7 @@ fn degenerate_and_forbidden_moves_change_nothing() {
 
     let gone = d.absent_group();
     d.apply(DockOperation::MoveTab {
-        tab: Tab::Prefs,
+        tab: Tab::Preferences,
         to: DockDrop::Join {
             group: gone,
             idx: 0,
@@ -323,7 +325,7 @@ fn closing_the_last_tab_collapses_and_refocuses() {
 /// the pane on the tab it showed; only removing that tab picks the neighbor
 /// that took its slot.
 ///
-/// Fixture: `[Main, Prefs, v1, v2]` showing v1 at slot 2. Dropping Prefs
+/// Fixture: `[Main, Preferences, v1, v2]` showing v1 at slot 2. Dropping Preferences
 /// slides v1 down; a held index would wrongly show v2.
 #[test]
 fn a_close_and_a_filter_keep_the_pane_on_its_own_tab() {
@@ -334,14 +336,16 @@ fn a_close_and_a_filter_keep_the_pane_on_its_own_tab() {
         d.apply(DockOperation::ActivateTab { tab: viewer(1) });
         assert_eq!(
             d.primary().tabs,
-            [Tab::Main, Tab::Prefs, viewer(1), viewer(2)]
+            [Tab::Main, Tab::Preferences, viewer(1), viewer(2)]
         );
         assert_eq!(d.primary().active_tab(), viewer(1));
         d
     };
 
     let mut d = showing_v1();
-    d.apply(DockOperation::CloseTab { tab: Tab::Prefs });
+    d.apply(DockOperation::CloseTab {
+        tab: Tab::Preferences,
+    });
     d.validate().unwrap();
     assert_eq!(d.primary().tabs, [Tab::Main, viewer(1), viewer(2)]);
     assert_eq!(
@@ -377,7 +381,7 @@ fn a_close_and_a_filter_keep_the_pane_on_its_own_tab() {
 
     // A filter removes by the same rule.
     let mut d = showing_v1();
-    d.retain_tabs(|tab| tab != Tab::Prefs);
+    d.retain_tabs(|tab| tab != Tab::Preferences);
     d.validate().unwrap();
     assert_eq!(d.primary().tabs, [Tab::Main, viewer(1), viewer(2)]);
     assert_eq!(
@@ -405,7 +409,7 @@ fn retain_tabs_never_drops_the_pinned_tab() {
 
 #[test]
 fn a_same_group_reorder_uses_pre_move_indices() {
-    // Strip `[Main, Prefs, v1, v2]`; indices are slots in that strip, as
+    // Strip `[Main, Preferences, v1, v2]`; indices are slots in that strip, as
     // drop-zone arithmetic computes them.
     let reordered = |from: Tab, idx: usize| {
         let mut d = seeded();
@@ -422,19 +426,19 @@ fn a_same_group_reorder_uses_pre_move_indices() {
         d.primary().tabs.clone()
     };
 
-    // Rightward: "Prefs before v2" (slot 3) must not overshoot after Prefs leaves.
+    // Rightward: "Preferences before v2" (slot 3) must not overshoot after Preferences leaves.
     assert_eq!(
-        reordered(Tab::Prefs, 3),
-        [Tab::Main, viewer(1), Tab::Prefs, viewer(2)]
+        reordered(Tab::Preferences, 3),
+        [Tab::Main, viewer(1), Tab::Preferences, viewer(2)]
     );
-    // Leftward needs no compensation: "v2 before Prefs" (slot 1).
+    // Leftward needs no compensation: "v2 before Preferences" (slot 1).
     assert_eq!(
         reordered(viewer(2), 1),
-        [Tab::Main, viewer(2), Tab::Prefs, viewer(1)]
+        [Tab::Main, viewer(2), Tab::Preferences, viewer(1)]
     );
     assert_eq!(
-        reordered(Tab::Prefs, 99),
-        [Tab::Main, viewer(1), viewer(2), Tab::Prefs]
+        reordered(Tab::Preferences, 99),
+        [Tab::Main, viewer(1), viewer(2), Tab::Preferences]
     );
 }
 
@@ -533,7 +537,7 @@ fn a_split_is_sized_where_it_is_made_at_any_depth() {
         px: 450.0,
     };
     d.apply(DockOperation::MoveTab {
-        tab: Tab::Prefs,
+        tab: Tab::Preferences,
         to: DockDrop::Split {
             group: primary,
             side: SplitSide::Right,
@@ -617,9 +621,9 @@ fn split_depth_is_capped_without_losing_the_tab() {
 fn a_lower_cap_refuses_sooner() {
     let mut d = DockState::new(Tab::Main).with_max_depth(1);
     let primary = d.primary().id;
-    d.insert_into(Tab::Prefs, primary);
+    d.insert_into(Tab::Preferences, primary);
     d.insert_into(viewer(1), primary);
-    split_off(&mut d, Tab::Prefs, primary, SplitSide::Right);
+    split_off(&mut d, Tab::Preferences, primary, SplitSide::Right);
     let target = d.focused();
     let before = d.clone();
     split_off(&mut d, viewer(1), target, SplitSide::Right);
@@ -638,7 +642,7 @@ fn retain_prunes_across_groups_and_collapses() {
     assert!(matches!(d.node(DockState::<Tab>::ROOT), DockNode::Group(_)));
     assert_eq!(
         d.all_tabs().collect::<Vec<_>>(),
-        [Tab::Main, Tab::Prefs, viewer(1)]
+        [Tab::Main, Tab::Preferences, viewer(1)]
     );
 }
 
@@ -654,7 +658,7 @@ fn nested_splits_stay_canonical() {
     assert_eq!(d.groups().count(), 3);
     assert_eq!(
         d.all_tabs().collect::<Vec<_>>(),
-        [Tab::Main, Tab::Prefs, viewer(1), viewer(2)],
+        [Tab::Main, Tab::Preferences, viewer(1), viewer(2)],
         "pane order is left to right, top to bottom"
     );
 
@@ -673,7 +677,7 @@ fn nested_splits_stay_canonical() {
     assert_eq!(second.tabs, [viewer(1)]);
     assert_eq!(
         d.primary().tabs,
-        [Tab::Main, Tab::Prefs, viewer(2)],
+        [Tab::Main, Tab::Preferences, viewer(2)],
         "the clamped index appended the tab"
     );
 }
@@ -685,7 +689,7 @@ fn serde_roundtrips_through_ron() {
     let primary = d.primary().id;
     split_off(&mut d, viewer(1), primary, SplitSide::Bottom);
     d.apply(DockOperation::MoveTab {
-        tab: Tab::Prefs,
+        tab: Tab::Preferences,
         to: DockDrop::Split {
             group: primary,
             side: SplitSide::Right,
@@ -711,7 +715,7 @@ fn serde_roundtrips_through_ron() {
 fn loading_rejects_each_corruption() {
     type Corrupt = fn(&mut DockLayout<Tab>);
 
-    // Base: `[split, primary(Main, Prefs), viewer-pane(v1)]`, its layout corrupted one
+    // Base: `[split, primary(Main, Preferences), viewer-pane(v1)]`, its layout corrupted one
     // invariant at a time, saved and read back.
     let base = {
         let mut d = seeded();
@@ -954,7 +958,7 @@ impl DockTabs for Labels {
     fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
         ui.intern(match tab {
             Tab::Main => "main",
-            Tab::Prefs => "prefs",
+            Tab::Preferences => "prefs",
             Tab::Viewer(_) => "viewer",
         })
     }
@@ -1018,16 +1022,16 @@ fn a_split_dock_tiles_its_panes_and_strips() {
     }
 
     // Chip ids are the strip's, keyed on the tab, as the navigation scan polls.
-    let chip = TabStrip::chip_id(primary.strip_id(dock()), TabKey::of(Tab::Prefs));
-    let chip_rect = h.rect(chip).expect("the Prefs chip arranged");
+    let chip = TabStrip::chip_id(primary.strip_id(dock()), TabKey::of(Tab::Preferences));
+    let chip_rect = h.rect(chip).expect("the Preferences chip arranged");
     let strip = h
         .rect(primary.strip_id(dock()))
         .expect("the strip arranged");
-    // The Prefs chip sits below the 4 px padding, down to the strip's bottom. A chip is 12 px of
-    // padding, its mono label at 8 px a char, an 8 px gap, the 16 px close and a 4 px trailing
+    // The Preferences chip sits below the 4 px padding, down to the strip's bottom. A chip is 12 px
+    // of padding, its mono label at 8 px a char, an 8 px gap, the 16 px close and a 4 px trailing
     // inset. The pinned chip before it has no close button, and 12 + 32 + 12 is under the 64 px a
-    // chip takes at least, so Prefs starts at 8 + 64 + 4 = 76 and is 12 + 40 + 8 + 16 + 4 = 80 px
-    // wide.
+    // chip takes at least, so Preferences starts at 8 + 64 + 4 = 76 and is 12 + 40 + 8 + 16 + 4 = 80
+    // px wide.
     assert_eq!(chip_rect, Rect::new(76.0, 4.0, 80.0, strip.size.h - 4.0));
 }
 
@@ -1161,7 +1165,10 @@ fn a_chip_click_switches_the_pane_on_the_same_frame() {
     });
     assert_eq!(d.primary().active_tab(), Tab::Main);
 
-    let chip = TabStrip::chip_id(d.primary().id.strip_id(dock()), TabKey::of(Tab::Prefs));
+    let chip = TabStrip::chip_id(
+        d.primary().id.strip_id(dock()),
+        TabKey::of(Tab::Preferences),
+    );
     h.click(chip);
     let content = h.frame_value(|ui| {
         DockView::new(dock(), &mut d).show(ui, &mut tabs);
@@ -1169,7 +1176,7 @@ fn a_chip_click_switches_the_pane_on_the_same_frame() {
     });
     assert_eq!(
         d.primary().active_tab(),
-        Tab::Prefs,
+        Tab::Preferences,
         "the scan applied the activation before the record"
     );
     assert!(content.is_some(), "the pane kept its content area");
@@ -1190,7 +1197,7 @@ fn a_close_click_removes_the_tab_and_does_not_activate_it() {
     let strip = d.primary().id.strip_id(dock());
     let pinned = TabStrip::close_id(strip, TabKey::of(Tab::Main));
     assert_eq!(h.rect(pinned), None, "the pinned tab has no close button");
-    let close = TabStrip::close_id(strip, TabKey::of(Tab::Prefs));
+    let close = TabStrip::close_id(strip, TabKey::of(Tab::Preferences));
     h.click(close);
     h.frame(|ui| {
         DockView::new(dock(), &mut d).show(ui, &mut tabs);
@@ -1203,7 +1210,7 @@ fn a_close_click_removes_the_tab_and_does_not_activate_it() {
     );
     assert_ne!(
         d.primary().active_tab(),
-        Tab::Prefs,
+        Tab::Preferences,
         "the closed tab is not the active one"
     );
     d.validate().unwrap();
@@ -1334,12 +1341,13 @@ impl DockTabs for MenuOn {
 }
 
 /// A right-click opens a menu only on a chip whose tab declares one, and an item there acts on
-/// the right-clicked tab: Main declares none, so its right-click records nothing, while Prefs's
-/// menu closes Prefs and then closes itself. A menu whose tab the app removes closes with it.
+/// the right-clicked tab: Main declares none, so its right-click records nothing, while the
+/// Preferences menu closes that tab and then closes itself. A menu whose tab the app removes closes
+/// with it.
 #[test]
 fn a_right_click_opens_the_tab_menu_only_where_one_is_declared() {
     let mut d = seeded();
-    let mut tabs = MenuOn(Tab::Prefs);
+    let mut tabs = MenuOn(Tab::Preferences);
     let mut h = Harness::mono(SURFACE);
     h.prime(3, |ui| {
         DockView::new(dock(), &mut d).show(ui, &mut tabs);
@@ -1359,17 +1367,17 @@ fn a_right_click_opens_the_tab_menu_only_where_one_is_declared() {
     assert!(h.rect(MenuOn::item_id()).is_none(), "Main has no menu");
 
     let at = h
-        .rect(chip(Tab::Prefs))
-        .expect("the Prefs chip arranged")
+        .rect(chip(Tab::Preferences))
+        .expect("the Preferences chip arranged")
         .center();
     h.right_click(at);
     h.frame(|ui| {
         DockView::new(dock(), &mut d).show(ui, &mut tabs);
     });
-    assert!(Menu::is_open(h.ui(), chip(Tab::Prefs)));
+    assert!(Menu::is_open(h.ui(), chip(Tab::Preferences)));
     assert!(
         h.rect(MenuOn::item_id()).is_some(),
-        "Prefs's menu shows its item"
+        "Preferences's menu shows its item"
     );
 
     h.click(MenuOn::item_id());
@@ -1384,7 +1392,7 @@ fn a_right_click_opens_the_tab_menu_only_where_one_is_declared() {
         [Tab::Main, viewer(1)],
         "the item closed the right-clicked tab"
     );
-    assert!(!Menu::is_open(h.ui(), chip(Tab::Prefs)));
+    assert!(!Menu::is_open(h.ui(), chip(Tab::Preferences)));
     assert!(
         h.rect(MenuOn::item_id()).is_none(),
         "the menu closed with its pick"
@@ -1492,14 +1500,18 @@ fn escape_ends_a_chip_drag_at_the_root_and_inside_an_overlay() {
             frame(&mut h, &mut d, overlay);
         }
         let strip = d.primary().id.strip_id(dock());
-        let chip = TabStrip::chip_id(strip, TabKey::of(Tab::Prefs));
+        let chip = TabStrip::chip_id(strip, TabKey::of(Tab::Preferences));
         let at = h.rect(chip).expect("the chip is arranged").center();
         h.press(at, PointerButton::Left);
         frame(&mut h, &mut d, overlay);
         h.drag_to(at + Vec2::new(0.0, 60.0));
         frame(&mut h, &mut d, overlay);
         let carried = |h: &Harness| h.ui().state::<TabDrag<Tab>>(dock()).map(|drag| drag.tab);
-        assert_eq!(carried(&h), Some(Tab::Prefs), "overlay {overlay}: carried");
+        assert_eq!(
+            carried(&h),
+            Some(Tab::Preferences),
+            "overlay {overlay}: carried"
+        );
 
         h.key(Key::Escape);
         frame(&mut h, &mut d, overlay);
@@ -1529,22 +1541,22 @@ fn a_tab_moved_to_another_group_mid_drag_ends_its_carry() {
             });
         };
         record(&mut h, &mut d);
-        let chip = TabStrip::chip_id(group.strip_id(dock()), TabKey::of(Tab::Prefs));
+        let chip = TabStrip::chip_id(group.strip_id(dock()), TabKey::of(Tab::Preferences));
         let at = h.center_of(chip);
         h.press(at, PointerButton::Left);
         record(&mut h, &mut d);
         h.drag_to(at + Vec2::new(0.0, 200.0));
         record(&mut h, &mut d);
         let carried = |h: &Harness| h.ui().state::<TabDrag<Tab>>(dock()).map(|drag| drag.tab);
-        assert_eq!(carried(&h), Some(Tab::Prefs), "premise");
+        assert_eq!(carried(&h), Some(Tab::Preferences), "premise");
 
         d.apply(DockOperation::MoveTab {
-            tab: Tab::Prefs,
+            tab: Tab::Preferences,
             to,
         });
         let moved = d.clone();
         record(&mut h, &mut d);
-        assert_eq!(carried(&h), stays.then_some(Tab::Prefs), "{to:?}");
+        assert_eq!(carried(&h), stays.then_some(Tab::Preferences), "{to:?}");
         if !stays {
             h.release(PointerButton::Left);
             record(&mut h, &mut d);
@@ -1573,14 +1585,18 @@ fn a_carried_tab_leaves_with_the_dock() {
     }
     let dock_id = dock();
     let strip = d.primary().id.strip_id(dock_id);
-    let chip = TabStrip::chip_id(strip, TabKey::of(Tab::Prefs));
+    let chip = TabStrip::chip_id(strip, TabKey::of(Tab::Preferences));
     let at = h.center_of(chip);
     h.press(at, PointerButton::Left);
     record(&mut h, &mut d, &mut tabs);
     h.drag_to(at + Vec2::new(0.0, 60.0));
     record(&mut h, &mut d, &mut tabs);
     let carried = |h: &Harness| h.ui().state::<TabDrag<Tab>>(dock_id).map(|drag| drag.tab);
-    assert_eq!(carried(&h), Some(Tab::Prefs), "the drag carries the tab");
+    assert_eq!(
+        carried(&h),
+        Some(Tab::Preferences),
+        "the drag carries the tab"
+    );
     h.frame(|_| {});
     assert_eq!(carried(&h), None, "and leaves with the dock");
 }
@@ -1601,14 +1617,14 @@ fn a_new_dock_view_has_no_authored_size() {
 fn the_dock_restyles_its_strips_and_tab_menus() {
     let measure = |styled: bool| {
         let d = seeded();
-        let mut tabs = MenuOn(Tab::Prefs);
+        let mut tabs = MenuOn(Tab::Preferences);
         let mut ops = Vec::new();
         let mut strips = Theme::stock(ColorScheme::Dark).tabs;
         strips.chip_padding = strips.chip_padding + Spacing::new(0.0, 5.0, 0.0, 5.0);
         let mut menu = Theme::stock(ColorScheme::Dark).menu;
         menu.padding = menu.padding + Spacing::all(9.0);
         let strip = d.primary().id.strip_id(dock());
-        let chip = TabStrip::chip_id(strip, TabKey::of(Tab::Prefs));
+        let chip = TabStrip::chip_id(strip, TabKey::of(Tab::Preferences));
         let mut h = Harness::mono(SURFACE);
         let mut scene = |ui: &mut Ui| {
             DockView::emitting(dock(), &d, &mut ops)
@@ -1618,7 +1634,10 @@ fn the_dock_restyles_its_strips_and_tab_menus() {
                 .show(ui, &mut tabs);
         };
         h.prime(3, &mut scene);
-        let at = h.rect(chip).expect("the Prefs chip arranged").center();
+        let at = h
+            .rect(chip)
+            .expect("the Preferences chip arranged")
+            .center();
         h.right_click(at);
         h.frame(&mut scene);
         let strip_h = h.rect(strip).expect("the strip arranged").size.h;
@@ -1635,10 +1654,10 @@ fn the_dock_restyles_its_strips_and_tab_menus() {
     assert_eq!(styled_menu - plain_menu, 2.0 * 9.0);
 }
 
-/// A pane split off fixed keeps its width as the dock grows, below the root as at it: `Prefs` split
-/// off the right of the primary pane, itself the left half of the root, at `Fixed { Second, 120 }`,
-/// is 120 px wide in a 600 px dock and in a 1000 px one; the primary pane beside it takes the
-/// change: the root halves what its 1 px rule leaves, and the inner split's rule and the 120 go
+/// A pane split off fixed keeps its width as the dock grows, below the root as at it: `Preferences`
+/// split off the right of the primary pane, itself the left half of the root, at `Fixed { Second,
+/// 120 }`, is 120 px wide in a 600 px dock and in a 1000 px one; the primary pane beside it takes
+/// the change: the root halves what its 1 px rule leaves, and the inner split's rule and the 120 go
 /// out of that, (600 − 1) / 2 − 1 − 120 = 178.5 and (1000 − 1) / 2 − 1 − 120 = 378.5.
 #[test]
 fn a_fixed_pane_keeps_its_width_as_the_dock_grows() {
@@ -1646,7 +1665,7 @@ fn a_fixed_pane_keeps_its_width_as_the_dock_grows() {
     let primary = d.primary().id;
     split_off(&mut d, viewer(1), primary, SplitSide::Right);
     d.apply(DockOperation::MoveTab {
-        tab: Tab::Prefs,
+        tab: Tab::Preferences,
         to: DockDrop::Split {
             group: primary,
             side: SplitSide::Right,
@@ -1656,7 +1675,7 @@ fn a_fixed_pane_keeps_its_width_as_the_dock_grows() {
             },
         },
     });
-    let prefs = d.find_tab(Tab::Prefs).unwrap().group;
+    let preferences = d.find_tab(Tab::Preferences).unwrap().group;
     let mut h = Harness::mono(SURFACE);
     let mut tabs = Labels;
     for (width, widths) in [(600, [178.5, 120.0]), (1000, [378.5, 120.0])] {
@@ -1667,7 +1686,7 @@ fn a_fixed_pane_keeps_its_width_as_the_dock_grows() {
             });
         }
         let pane = |group: TabGroupId| h.layout_rect(group.pane_id(dock())).unwrap().size.w;
-        assert_eq!([pane(primary), pane(prefs)], widths, "{width}");
+        assert_eq!([pane(primary), pane(preferences)], widths, "{width}");
     }
 }
 
@@ -1734,7 +1753,7 @@ fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
 
     // A chip dropped on the other pane: its group stays focused.
     h.press(
-        TabStrip::chip_id(left.strip_id(dock()), TabKey::of(Tab::Prefs)),
+        TabStrip::chip_id(left.strip_id(dock()), TabKey::of(Tab::Preferences)),
         PointerButton::Left,
     );
     frames(&mut h, &mut d, 1);
@@ -1745,12 +1764,12 @@ fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
         frames(&mut h, &mut d, 1);
         assert_eq!(d.focused(), right, "frame {frame} after the drop");
     }
-    assert!(group_of(&d, right).tabs.contains(&Tab::Prefs));
+    assert!(group_of(&d, right).tabs.contains(&Tab::Preferences));
     assert_eq!(h.ui().focus(), pane(right));
 
     // Dropped on a wedge it splits, and the pane it makes takes focus.
     h.press(
-        TabStrip::chip_id(right.strip_id(dock()), TabKey::of(Tab::Prefs)),
+        TabStrip::chip_id(right.strip_id(dock()), TabKey::of(Tab::Preferences)),
         PointerButton::Left,
     );
     frames(&mut h, &mut d, 1);
@@ -1759,7 +1778,7 @@ fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
     frames(&mut h, &mut d, 2);
     h.release(PointerButton::Left);
     frames(&mut h, &mut d, 3);
-    let split = d.find_tab(Tab::Prefs).unwrap().group;
+    let split = d.find_tab(Tab::Preferences).unwrap().group;
     assert!(split != left && split != right, "premise: a new pane");
     assert_eq!(d.focused(), split);
     assert_eq!(h.ui().focus(), pane(split));

@@ -1,6 +1,6 @@
 use crate::primitives::input::shortcut::*;
 
-fn kp(mods: Modifiers, key: Key) -> KeyPress {
+fn key_press(mods: Modifiers, key: Key) -> KeyPress {
     KeyPress::with(key, mods)
 }
 
@@ -57,49 +57,49 @@ fn a_chord_matches_by_its_modifiers_and_key() {
         (
             "command, lowercase",
             cut,
-            kp(primary_mod(), Key::Char('x')),
+            key_press(primary_mod(), Key::Char('x')),
             true,
         ),
         (
             "command, uppercase",
             cut,
-            kp(primary_mod(), Key::Char('X')),
+            key_press(primary_mod(), Key::Char('X')),
             true,
         ),
         (
             "command beside macOS Control",
             cut,
-            kp(primary_mod() | Modifiers::MAC_CTRL, Key::Char('x')),
+            key_press(primary_mod() | Modifiers::MAC_CTRL, Key::Char('x')),
             true,
         ),
         (
             "Alt for the command",
             cut,
-            kp(Modifiers::ALT, Key::Char('x')),
+            key_press(Modifiers::ALT, Key::Char('x')),
             false,
         ),
         (
             "an extra Shift",
             Shortcut::ctrl('A'),
-            kp(primary_shift_mod(), Key::Char('A')),
+            key_press(primary_shift_mod(), Key::Char('A')),
             false,
         ),
         (
             "command and Shift",
             Shortcut::new(ShortcutMods::CTRL | ShortcutMods::SHIFT, Key::Char('K')),
-            kp(primary_shift_mod(), Key::Char('K')),
+            key_press(primary_shift_mod(), Key::Char('K')),
             true,
         ),
         (
             "macOS Control on a bare letter",
             Shortcut::key(Key::Char('z')),
-            kp(Modifiers::MAC_CTRL, Key::Char('z')),
+            key_press(Modifiers::MAC_CTRL, Key::Char('z')),
             false,
         ),
         (
             "macOS Control on a bare Tab",
             Shortcut::key(Key::Tab),
-            kp(Modifiers::MAC_CTRL, Key::Tab),
+            key_press(Modifiers::MAC_CTRL, Key::Tab),
             false,
         ),
         (
@@ -243,7 +243,7 @@ fn the_meta_modifier_is_super_and_command_on_macos() {
     let super_l = Shortcut::new(declared, Key::Char('L'));
     let ctrl_super_l = Shortcut::new(declared | ShortcutMods::CTRL, Key::Char('L'));
     let bare_l = Shortcut::key(Key::Char('L'));
-    let press = |mods| kp(mods, Key::Char('l'));
+    let press = |mods| key_press(mods, Key::Char('l'));
     let held_ctrl_super = Modifiers::CTRL | Modifiers::META;
 
     for platform in [Platform::Windows, Platform::Linux] {
@@ -280,8 +280,8 @@ fn the_meta_modifier_is_super_and_command_on_macos() {
 fn a_key_converts_to_its_bare_chord() {
     let enter = Shortcut::from(Key::Enter);
     assert_eq!(enter, Shortcut::key(Key::Enter));
-    assert!(enter.matches(kp(Modifiers::NONE, Key::Enter)));
-    assert!(!enter.matches(kp(Modifiers::CTRL, Key::Enter)));
+    assert!(enter.matches(key_press(Modifiers::NONE, Key::Enter)));
+    assert!(!enter.matches(key_press(Modifiers::CTRL, Key::Enter)));
 }
 
 /// Each modifier by each of its names, every named key, one character in either case, and the

@@ -16,10 +16,10 @@ const PALANTIR_POINT_DEEP: u32 = 2u;
 // A shape as its template reads it: a convex polygon of `n` corners, 3 or 4, in the quad's own
 // frame, as the CPU describes it (`ShapeHeader::points`): sharp points clockwise on screen, a
 // radius at each, and its inradius, the deepest any point lies inside every edge. Corner `i` is an
-// arc of radius `r` about `c`, swept from `na`, the outward normal of the edge before it, to `nb`,
-// the normal of the edge from corner `i` to corner `i + 1`; a sharp corner has radius 0. Every
-// kind of shape takes the one path: each corner is worked out on its own from the instance, with
-// no array a vertex indexes, which the Apple compiler spilled to memory.
+// arc of radius `r` about `c`, swept from `normal_a`, the outward normal of the edge before it, to
+// `normal_b`, the normal of the edge from corner `i` to corner `i + 1`; a sharp corner has radius
+// 0. Every kind of shape takes the one path: each corner is worked out on its own from the
+// instance, with no array a vertex indexes, which the Apple compiler spilled to memory.
 struct PalantirShape {
     n: u32,
     p0: vec2<f32>,
@@ -57,8 +57,8 @@ fn palantir_shape_of(shape: PalantirShapeIn, n: u32) -> PalantirShape {
 struct PalantirCorner {
     c: vec2<f32>,
     r: f32,
-    na: vec2<f32>,
-    nb: vec2<f32>,
+    normal_a: vec2<f32>,
+    normal_b: vec2<f32>,
 };
 
 fn palantir_shape_point(s: PalantirShape, i: u32) -> vec2<f32> {
@@ -76,10 +76,10 @@ fn palantir_edge_normal(s: PalantirShape, e: u32) -> vec2<f32> {
 // bisector of their normals.
 fn palantir_shape_corner(s: PalantirShape, i: u32) -> PalantirCorner {
     var k: PalantirCorner;
-    k.na = palantir_edge_normal(s, (i + s.n - 1u) % s.n);
-    k.nb = palantir_edge_normal(s, i);
+    k.normal_a = palantir_edge_normal(s, (i + s.n - 1u) % s.n);
+    k.normal_b = palantir_edge_normal(s, i);
     k.r = select(select(s.radius.w, s.radius.z, i == 2u), select(s.radius.y, s.radius.x, i == 0u), i < 2u);
-    k.c = palantir_shape_point(s, i) - k.r * (k.na + k.nb) / (1.0 + dot(k.na, k.nb));
+    k.c = palantir_shape_point(s, i) - k.r * (k.normal_a + k.normal_b) / (1.0 + dot(k.normal_a, k.normal_b));
     return k;
 }
 
@@ -93,11 +93,11 @@ fn palantir_shape_corner(s: PalantirShape, i: u32) -> PalantirCorner {
 //     that deep.
 //   - `PALANTIR_POINT_DEEP`: where `inner`'s two edges' lines `depth` inside it meet, or the
 //     medial axis where the shape is not that deep.
-// The arc's directions are sums of unit vectors, normalized: `h` halves the sweep from `na` to
-// `nb`, and `na + h` and `h + nb` halve each half, `2 cos(sweep / 4)` long, so the circumscribing
-// vertex `reach / cos(sweep / 4)` out along one is that sum times `2 reach / |sum|²`. No
-// trigonometry, which V3D runs as long polynomials in each vertex; `wgsl::ARC_SEGMENTS` is 2 for
-// these forms.
+// The arc's directions are sums of unit vectors, normalized: `h` halves the sweep from `normal_a`
+// to `normal_b`, and `normal_a + h` and `h + normal_b` halve each half, `2 cos(sweep / 4)` long, so
+// the circumscribing vertex `reach / cos(sweep / 4)` out along one is that sum times `2 reach /
+// |sum|²`. No trigonometry, which V3D runs as long polynomials in each vertex; `wgsl::ARC_SEGMENTS`
+// is 2 for these forms.
 fn palantir_template_point(
     inner: PalantirCorner,
     outer: PalantirCorner,
@@ -109,24 +109,24 @@ fn palantir_template_point(
 ) -> vec2<f32> {
     // The sharp corner's direction from the arc's center, scaled so the corner sits a unit
     // depth past both edges' lines.
-    let m = (inner.na + inner.nb) / (1.0 + dot(inner.na, inner.nb));
+    let m = (inner.normal_a + inner.normal_b) / (1.0 + dot(inner.normal_a, inner.normal_b));
     if (kind == PALANTIR_POINT_DEEP) {
         return inner.c + max(inner.r - depth, inner.r - inradius) * m;
     }
-    let h = normalize(inner.na + inner.nb);
+    let h = normalize(inner.normal_a + inner.normal_b);
     if (kind == PALANTIR_POINT_INNER) {
-        let dir = select(select(inner.nb, h, j == 1u), inner.na, j == 0u);
+        let dir = select(select(inner.normal_b, h, j == 1u), inner.normal_a, j == 0u);
         return inner.c + max(inner.r - depth, 0.0) * dir;
     }
     let out_r = outer.r + reach;
     if (j == 0u) {
-        return outer.c + out_r * outer.na;
+        return outer.c + out_r * outer.normal_a;
     }
     if (j == PALANTIR_ARC_SEGMENTS + 1u) {
-        return outer.c + out_r * outer.nb;
+        return outer.c + out_r * outer.normal_b;
     }
-    let h_out = normalize(outer.na + outer.nb);
-    let sum = select(h_out + outer.nb, outer.na + h_out, j == 1u);
+    let h_out = normalize(outer.normal_a + outer.normal_b);
+    let sum = select(h_out + outer.normal_b, outer.normal_a + h_out, j == 1u);
     return outer.c + (2.0 * out_r / dot(sum, sum)) * sum;
 }
 
@@ -221,7 +221,7 @@ fn palantir_template_vertex(o: PalantirTemplateOutlines, u: u32) -> PalantirTemp
         out.geo = out.pos - k.c;
     } else if (out.region == PALANTIR_REGION_BAND) {
         let e = palantir_shape_corner(s, edge);
-        out.geo = vec2<f32>(dot(out.pos - e.c, e.nb) - e.r, 0.0);
+        out.geo = vec2<f32>(dot(out.pos - e.c, e.normal_b) - e.r, 0.0);
     } else {
         out.geo = vec2<f32>(0.0);
     }

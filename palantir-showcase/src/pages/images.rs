@@ -97,13 +97,13 @@ fn starfield() -> Image {
         // Varied magnitudes and a warm/cool split, so `Peak` picking a whole tap shows as kept color.
         let mag = 90 + ((r >> 40) % 166) as u8;
         let warm = (r >> 48) & 1 == 0;
-        let (rr, gg, bb) = if warm {
+        let (red, green, blue) = if warm {
             (mag, mag.saturating_sub(30), mag.saturating_sub(70))
         } else {
             (mag.saturating_sub(60), mag.saturating_sub(20), mag)
         };
         let i = ((y * N + x) * 4) as usize;
-        pixels[i..i + 4].copy_from_slice(&[rr, gg, bb, 255]);
+        pixels[i..i + 4].copy_from_slice(&[red, green, blue, 255]);
     }
     Image::from_srgba8(UVec2::new(N, N), pixels).expect("the demo pixels match their size")
 }

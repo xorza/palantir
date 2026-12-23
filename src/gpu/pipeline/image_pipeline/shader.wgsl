@@ -7,8 +7,8 @@
 // premultiplied. `tint` (linear, straight alpha) is premultiplied in `image_paint`.
 
 const IMAGE_GROUP: u32 = /*{IMAGE_GROUP}*/;
-@group(IMAGE_GROUP) @binding(0) var tex:     texture_2d<f32>;
-@group(IMAGE_GROUP) @binding(1) var tex_smp: sampler;
+@group(IMAGE_GROUP) @binding(0) var texture:         texture_2d<f32>;
+@group(IMAGE_GROUP) @binding(1) var texture_sampler: sampler;
 
 // The instance attributes an image reads past its shape (`PalantirShapeIn`): the UV rect
 // `(min, size)`, the tint, the flags, and the decal a shaped image fades past.

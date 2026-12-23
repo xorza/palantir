@@ -18,15 +18,16 @@ fn cursor_xy_x_cases() {
         ("mono_one_char", "abc", 1, 16.0, 16.0, 8.0),
         ("mono_two_chars", "abc", 2, 16.0, 16.0, 16.0),
         ("mono_three_chars", "abc", 3, 16.0, 16.0, 24.0),
-        ("lh_independent_short", "abc", 2, 16.0, 16.0, 16.0),
-        ("lh_independent_tall", "abc", 2, 16.0, 24.0, 16.0),
+        ("line_height_independent_short", "abc", 2, 16.0, 16.0, 16.0),
+        ("line_height_independent_tall", "abc", 2, 16.0, 24.0, 16.0),
         // Byte 3 of "éa" ends after `a`: two chars in, not three bytes.
         ("multibyte_counts_chars", "éa", 3, 16.0, 16.0, 16.0),
     ];
     let m = TextShaper::test_mono();
-    for (label, text, offset, fs, lh_v, expected) in cases {
+    for (label, text, offset, font_size, line_height, expected) in cases {
         assert_eq!(
-            m.cursor_xy(text, *offset, shape(*fs).leading(*lh_v)).x,
+            m.cursor_xy(text, *offset, shape(*font_size).leading(*line_height))
+                .x,
             *expected,
             "case: {label}"
         );
@@ -224,8 +225,8 @@ fn selection_rects_match_cosmic_highlight_spans() {
         );
         // Independent of the oracle: hand-computed placement for partial ranges. A line is
         // 16 × 1.2 = 19.2 px, snapped to round(19.2 × 64) / 64 = 19.203125; the lines sit at
-        // y = 0, lh, 2 · lh.
-        let lh = 19.203125;
+        // y = 0, line_height, 2 · line_height.
+        let line_height = 19.203125;
         assert_eq!(
             16.0 * UI_LEADING,
             19.2,
@@ -234,13 +235,17 @@ fn selection_rects_match_cosmic_highlight_spans() {
         let ys: Vec<f32> = actual.iter().map(|r| r.min.y).collect();
         let want: &[f32] = match case.label {
             "single_line" => &[0.0],
-            "middle_line_only" => &[lh],
-            "tail_span" => &[lh, 2.0 * lh],
+            "middle_line_only" => &[line_height],
+            "tail_span" => &[line_height, 2.0 * line_height],
             _ => continue,
         };
         assert_eq!(ys, want, "case: {}", case.label);
         for rect in &actual {
-            assert_eq!(rect.size.h, lh, "case: {}: one line tall", case.label);
+            assert_eq!(
+                rect.size.h, line_height,
+                "case: {}: one line tall",
+                case.label
+            );
         }
     }
 }
@@ -519,14 +524,14 @@ fn a_middle_cut_of_ellipses_maps_by_the_recorded_cut() {
 #[test]
 fn cursor_xy_multiline_y_top_advances_per_line() {
     let m = TextShaper::new();
-    let lh = 19.203125;
-    for (byte, y_top) in [(0, 0.0), (4, lh)] {
+    let line_height = 19.203125;
+    for (byte, y_top) in [(0, 0.0), (4, line_height)] {
         assert_eq!(
             m.cursor_xy("abc\ndef", byte, ui_shape(16.0)),
             Caret {
                 x: 0.0,
                 y_top,
-                line_height: lh,
+                line_height,
             },
             "byte {byte}",
         );
@@ -545,13 +550,13 @@ fn cursor_xy_on_empty_line_respects_right_align() {
     let block = m.measure(text, shape).extent.size.w;
     // "abc" is 28 px, far narrower than the 200 px wrap target.
     assert_eq!(block, 28.0);
-    let lh = 19.203125;
+    let line_height = 19.203125;
     assert_eq!(
         m.cursor_xy(text, text.len(), shape),
         Caret {
             x: block,
-            y_top: lh,
-            line_height: lh,
+            y_top: line_height,
+            line_height,
         },
         "right-aligned caret on the empty trailing line sits at the block's \
          right edge",
@@ -611,7 +616,7 @@ fn row_bytes(probe: &TextProbe<'_>, pos: TextPos) -> ops::Range<usize> {
 fn a_byte_at_a_soft_wrap_has_two_places() {
     let m = TextShaper::new();
     let text = "a".repeat(20);
-    let lh = 19.203125;
+    let line_height = 19.203125;
     let a = m.cursor_xy(&text, 1, ui_shape(16.0)).x;
     m.probe_layout(&text, ui_shape(16.0).width(8.5 * a), |probe| {
         let caret = |pos| {
@@ -619,7 +624,7 @@ fn a_byte_at_a_soft_wrap_has_two_places() {
             (x, y_top)
         };
         assert_eq!(caret(TextPos::upstream(8)), (8.0 * a, 0.0));
-        assert_eq!(caret(TextPos::downstream(8)), (0.0, lh));
+        assert_eq!(caret(TextPos::downstream(8)), (0.0, line_height));
         assert_eq!(probe.caret_at(8), probe.caret(TextPos::downstream(8)));
         for (pos, row) in [
             (TextPos::upstream(8), 0..8),
@@ -630,10 +635,10 @@ fn a_byte_at_a_soft_wrap_has_two_places() {
             assert_eq!(row_bytes(&probe, pos), row, "{pos:?}");
         }
         for (x, y, hit) in [
-            (0.0, 1.5 * lh, TextPos::downstream(8)),
-            (8.4 * a, 0.5 * lh, TextPos::upstream(8)),
+            (0.0, 1.5 * line_height, TextPos::downstream(8)),
+            (8.4 * a, 0.5 * line_height, TextPos::upstream(8)),
             (3.0, -1.0, TextPos::downstream(0)),
-            (3.0, 3.0 * lh, TextPos::upstream(20)),
+            (3.0, 3.0 * line_height, TextPos::upstream(20)),
         ] {
             assert_eq!(probe.hit(Vec2::new(x, y)), hit, "({x}, {y})");
         }
@@ -704,7 +709,7 @@ fn a_long_word_against_its_paragraph_keeps_every_letter() {
 #[test]
 fn a_blank_a_wrap_dropped_sits_at_the_end_of_its_row() {
     let m = TextShaper::new();
-    let lh = 19.203125;
+    let line_height = 19.203125;
     m.probe_layout("hello  hi hello", ui_shape(16.0).width(38.0), |probe| {
         for (byte, row) in [(0, 0..5), (7, 7..9), (12, 10..15)] {
             assert_eq!(row_bytes(&probe, TextPos::downstream(byte)), row, "premise");
@@ -715,7 +720,7 @@ fn a_blank_a_wrap_dropped_sits_at_the_end_of_its_row() {
         };
         let end = 9.4609375 + 9.328125 + 2.0 * 3.875 + 9.59375;
         assert_eq!([5, 6].map(at), [(end, 0.0); 2]);
-        assert_eq!(at(7), (0.0, lh));
+        assert_eq!(at(7), (0.0, line_height));
     });
 }
 
@@ -725,11 +730,11 @@ fn a_blank_a_wrap_dropped_sits_at_the_end_of_its_row() {
 #[test]
 fn a_hit_past_a_rows_edge_answers_that_end() {
     let m = TextShaper::new();
-    let lh = 19.203125;
+    let line_height = 19.203125;
     for halign in [HAlign::Center, HAlign::Right] {
         let shape = ui_shape(16.0).width(300.0).halign(halign);
         m.probe_layout("wwwwww\nabc", shape, |probe| {
-            let hit = |x| probe.hit(Vec2::new(x, 1.5 * lh));
+            let hit = |x| probe.hit(Vec2::new(x, 1.5 * line_height));
             assert_eq!(hit(0.0), TextPos::downstream(7), "{halign:?}");
             assert_eq!(
                 hit(probe.size().w + 1.0),

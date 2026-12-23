@@ -65,8 +65,9 @@ impl PolylineScratch {
         self.kept.clear();
         let mut prev: Option<Vec2> = None;
         for (i, &q) in self.points.iter().enumerate() {
-            if prev.is_none_or(|p| (q - p).length_squared() > geometry::POLYLINE_COINCIDENT_EPS_SQ)
-            {
+            if prev.is_none_or(|p| {
+                (q - p).length_squared() > geometry::POLYLINE_COINCIDENT_EPS_SQUARED
+            }) {
                 self.kept.push(i as u32);
                 prev = Some(q);
             }

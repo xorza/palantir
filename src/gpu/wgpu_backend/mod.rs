@@ -207,13 +207,13 @@ enum FrameTarget<'a> {
         texture: &'a wgpu::Texture,
     },
     Backbuffer {
-        bb: &'a Backbuffer,
+        backbuffer: &'a Backbuffer,
     },
     /// A partial frame's damage into a canvas at surface pixel `origin`, then each of `rects` into
     /// the backbuffer, then onto the target.
     Canvas {
         canvas: &'a DamageCanvas,
-        bb: &'a Backbuffer,
+        backbuffer: &'a Backbuffer,
         origin: UVec2,
         rects: &'a PartialScissors,
     },
@@ -231,7 +231,7 @@ impl<'a> FrameTarget<'a> {
     const fn color_view(self) -> &'a wgpu::TextureView {
         match self {
             Self::Direct { view, .. } => view,
-            Self::Backbuffer { bb } => bb.view(),
+            Self::Backbuffer { backbuffer } => backbuffer.view(),
             Self::Canvas { canvas, .. } => canvas.view(),
         }
     }
@@ -240,7 +240,7 @@ impl<'a> FrameTarget<'a> {
     const fn color(self) -> &'a wgpu::Texture {
         match self {
             Self::Direct { texture, .. } => texture,
-            Self::Backbuffer { bb } => bb.texture(),
+            Self::Backbuffer { backbuffer } => backbuffer.texture(),
             Self::Canvas { canvas, .. } => canvas.texture(),
         }
     }
@@ -255,7 +255,7 @@ impl<'a> FrameTarget<'a> {
     const fn backbuffer(self) -> Option<&'a Backbuffer> {
         match self {
             Self::Direct { .. } => None,
-            Self::Backbuffer { bb } | Self::Canvas { bb, .. } => Some(bb),
+            Self::Backbuffer { backbuffer } | Self::Canvas { backbuffer, .. } => Some(backbuffer),
         }
     }
 }
@@ -505,15 +505,15 @@ impl WgpuBackend {
             timings,
         } = stream.passes();
         let frame_target = if via_backbuffer {
-            let bb = backbuffer.expect("a frame through the backbuffer made it");
+            let backbuffer = backbuffer.expect("a frame through the backbuffer made it");
             match canvas_cut {
                 Some(CanvasCut { rect, rects }) => FrameTarget::Canvas {
                     canvas: canvas.expect("made for the frame"),
-                    bb,
+                    backbuffer,
                     origin: rect.min,
                     rects,
                 },
-                None => FrameTarget::Backbuffer { bb },
+                None => FrameTarget::Backbuffer { backbuffer },
             }
         } else {
             FrameTarget::Direct {
@@ -717,7 +717,7 @@ impl WgpuBackend {
                 PassStep::CanvasOut => {
                     let FrameTarget::Canvas {
                         canvas,
-                        bb,
+                        backbuffer,
                         origin,
                         rects,
                     } = main.target
@@ -725,16 +725,16 @@ impl WgpuBackend {
                         unreachable!("the plan copies a canvas out only from a canvas");
                     };
                     for rect in rects {
-                        canvas.copy_into(encoder, bb.texture(), rect, origin);
+                        canvas.copy_into(encoder, backbuffer.texture(), rect, origin);
                     }
                 }
                 PassStep::BackbufferOut => {
-                    let bb = main
+                    let backbuffer = main
                         .target
                         .backbuffer()
                         .expect("the plan puts a backbuffer out only through one");
                     timings.encoder_mark(encoder, Mark::CopyOutStart);
-                    bb.present_onto(encoder, target, draw.blit, self.gpu.backbuffer_out());
+                    backbuffer.present_onto(encoder, target, draw.blit, self.gpu.backbuffer_out());
                     timings.encoder_mark(encoder, Mark::CopyOutEnd);
                 }
                 PassStep::Overlay => {

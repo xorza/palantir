@@ -334,10 +334,10 @@ fn drag_select_continues_past_editor_bounds() {
         "press should land mid-text (room to extend both ways), got {anchor}",
     );
     {
-        let st = h.state::<TextEditState>(edit_id);
-        assert_eq!(st.unwrap().edit.drag_anchor, Some(anchor));
+        let state = h.state::<TextEditState>(edit_id);
+        assert_eq!(state.unwrap().edit.drag_anchor, Some(anchor));
         assert_eq!(
-            st.unwrap().edit.selection,
+            state.unwrap().edit.selection,
             None,
             "a single press selects nothing yet"
         );
@@ -346,19 +346,19 @@ fn drag_select_continues_past_editor_bounds() {
     h.drag_to(Vec2::new(4000.0, 20.0));
     h.frame(|ui| body(ui, &mut buf));
     {
-        let st = h.state::<TextEditState>(edit_id);
+        let state = h.state::<TextEditState>(edit_id);
         assert_eq!(
-            st.unwrap().edit.caret.byte,
+            state.unwrap().edit.caret.byte,
             buf.len(),
             "caret rides to the clamped end past the right edge"
         );
         assert_eq!(
-            st.unwrap().edit.selection,
+            state.unwrap().edit.selection,
             Some(anchor),
             "selection extends from the anchor — not lost"
         );
         assert_eq!(
-            st.unwrap().edit.drag_anchor,
+            state.unwrap().edit.drag_anchor,
             Some(anchor),
             "anchor survives the out-of-bounds drag"
         );
@@ -367,14 +367,14 @@ fn drag_select_continues_past_editor_bounds() {
     h.drag_to(Vec2::new(-2000.0, 20.0));
     h.frame(|ui| body(ui, &mut buf));
     {
-        let st = h.state::<TextEditState>(edit_id);
+        let state = h.state::<TextEditState>(edit_id);
         assert_eq!(
-            st.unwrap().edit.caret.byte,
+            state.unwrap().edit.caret.byte,
             0,
             "caret clamps to 0 past the left edge"
         );
         assert_eq!(
-            st.unwrap().edit.selection,
+            state.unwrap().edit.selection,
             Some(anchor),
             "still selected — the anchor held"
         );
@@ -383,14 +383,14 @@ fn drag_select_continues_past_editor_bounds() {
     h.pointer_left();
     h.frame(|ui| body(ui, &mut buf));
     {
-        let st = h.state::<TextEditState>(edit_id);
+        let state = h.state::<TextEditState>(edit_id);
         assert_eq!(
-            st.unwrap().edit.selection,
+            state.unwrap().edit.selection,
             Some(anchor),
             "off-surface must not drop the selection"
         );
         assert_eq!(
-            st.unwrap().edit.drag_anchor,
+            state.unwrap().edit.drag_anchor,
             Some(anchor),
             "off-surface must not drop the anchor"
         );
@@ -399,14 +399,14 @@ fn drag_select_continues_past_editor_bounds() {
     h.release(PointerButton::Left);
     h.frame(|ui| body(ui, &mut buf));
     {
-        let st = h.state::<TextEditState>(edit_id);
+        let state = h.state::<TextEditState>(edit_id);
         assert_eq!(
-            st.unwrap().edit.selection,
+            state.unwrap().edit.selection,
             Some(anchor),
             "selection survives release"
         );
         assert_eq!(
-            st.unwrap().edit.drag_anchor,
+            state.unwrap().edit.drag_anchor,
             None,
             "release clears the drag anchor"
         );
@@ -479,14 +479,14 @@ fn select_all_on_focus_gates_on_the_flag() {
     h.ui_mut().set_focus(on_id);
     h.frame(|ui| render(ui, &mut on, &mut off));
     {
-        let st = h.state::<TextEditState>(on_id);
+        let state = h.state::<TextEditState>(on_id);
         assert_eq!(
-            st.unwrap().edit.selection,
+            state.unwrap().edit.selection,
             Some(0),
             "flag on: focus selects from the start"
         );
         assert_eq!(
-            st.unwrap().edit.caret.byte,
+            state.unwrap().edit.caret.byte,
             "1.985".len(),
             "flag on: ...to the end of the buffer"
         );
@@ -502,8 +502,8 @@ fn select_all_on_focus_gates_on_the_flag() {
 
     // A click past the text: the press puts a bare caret at the end, the release selects all.
     let selection = |h: &Harness| {
-        let st = &h.state::<TextEditState>(on_id).unwrap().edit;
-        (st.selection, st.caret.byte)
+        let state = &h.state::<TextEditState>(on_id).unwrap().edit;
+        (state.selection, state.caret.byte)
     };
     h.press(
         h.point_in(on_id, Vec2::new(110.0, 20.0)),
@@ -577,9 +577,9 @@ fn select_all_on_focus_gates_on_the_flag() {
     h.click(h.point_in(off_id, Vec2::new(110.0, 20.0)));
     h.frame(|ui| render(ui, &mut on, &mut off));
     h.frame(|ui| render(ui, &mut on, &mut off));
-    let st = &h.state::<TextEditState>(off_id).unwrap().edit;
+    let state = &h.state::<TextEditState>(off_id).unwrap().edit;
     assert_eq!(
-        (st.selection, st.caret.byte),
+        (state.selection, state.caret.byte),
         (None, 4),
         "flag off: a click selects nothing"
     );

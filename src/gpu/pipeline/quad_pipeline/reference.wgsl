@@ -49,7 +49,7 @@ fn fs(in: VertexOut) -> @location(0) vec4<f32> {
 
 // The shape's SDF composites its fill and its border, inside its edge, into premultiplied linear.
 fn reference_color(in: VertexOut) -> vec4<f32> {
-    let fill = quad_paint(in.fill, in.local * in.inv_size, in.fill_kind, in.fill_axis, in.fill_lut_row);
+    let fill = quad_paint(in.fill, in.local * in.inverse_size, in.fill_kind, in.fill_axis, in.fill_lut_row);
     if (form_is_triangle()) {
         // The three corner centers in `local` 0..size coords and the corner radius, as `vs` put
         // them. `sdf_triangle - radius` gives the rounded shape, whose edges lie on the sharp

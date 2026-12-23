@@ -129,15 +129,16 @@ impl LayoutScratch {
             *src = Some(NonMaxU32::from_idx(row));
         }
         plane.scroll_content[subtree.clone()].copy_from_slice(scroll_content);
-        // Append the snapshot's text-shape range to the live buffer, rebasing its spans by `dest_start`.
-        let dest_start = plane.text_shapes.len() as u32;
+        // Append the snapshot's text-shape range to the live buffer, rebasing its spans by
+        // `dst_start`.
+        let dst_start = plane.text_shapes.len() as u32;
         plane.text_shapes.extend_from_slice(text_shapes);
         for (i, snap_span) in text_spans.iter().copied().enumerate() {
             plane.text_spans[subtree.start + i] = if snap_span.len == 0 {
                 Span::default()
             } else {
                 Span {
-                    start: dest_start + snap_span.start - *text_shapes_base,
+                    start: dst_start + snap_span.start - *text_shapes_base,
                     len: snap_span.len,
                 }
             };

@@ -194,9 +194,9 @@ impl GrownTriangle {
         };
         let points = std::array::from_fn(|i| {
             let p = sharp[i];
-            let na = normal(sharp[(i + 2) % 3], p);
-            let nb = normal(p, sharp[(i + 1) % 3]);
-            p + radius * (na + nb) / (1.0 + na.dot(nb))
+            let normal_a = normal(sharp[(i + 2) % 3], p);
+            let normal_b = normal(p, sharp[(i + 1) % 3]);
+            p + radius * (normal_a + normal_b) / (1.0 + normal_a.dot(normal_b))
         });
         let perimeter = (b - a).length() + (c - b).length() + (a - c).length();
         Self {

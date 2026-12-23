@@ -96,11 +96,11 @@ pub(crate) fn area_is_paint_empty([a, b, c]: [Vec2; 3]) -> bool {
     let ab = b - a;
     let ac = c - a;
     let bc = c - b;
-    let max_edge_len_sq = ab
+    let max_edge_length_squared = ab
         .length_squared()
         .max(ac.length_squared())
         .max(bc.length_squared());
-    is_invisible(ab.perp_dot(ac).abs() / max_edge_len_sq)
+    is_invisible(ab.perp_dot(ac).abs() / max_edge_length_squared)
 }
 
 /// `radius` is checked apart, as the clamp to the inradius, an `f32::min`, launders a NaN.

@@ -39,7 +39,7 @@ pub(super) fn sub_instance_count(len_px: f32) -> u32 {
 /// Squared distance below which consecutive transformed polyline points are
 /// coincident and the latter is dropped: a zero-length segment has no
 /// direction (`normalize` would NaN the joint planes).
-pub(super) const POLYLINE_COINCIDENT_EPS_SQ: f32 = 1e-12;
+pub(super) const POLYLINE_COINCIDENT_EPS_SQUARED: f32 = 1e-12;
 
 /// Join kind between two polyline segments with unit directions `d_a` (into
 /// the joint) and `d_b` (out). `Miter` downgrades to bevel past
@@ -47,15 +47,15 @@ pub(super) const POLYLINE_COINCIDENT_EPS_SQ: f32 = 1e-12;
 /// the only well-defined join there.
 pub(super) fn polyline_join_kind(d_a: Vec2, d_b: Vec2, join: LineJoin) -> CurveKind {
     let sum = d_a + d_b;
-    let len_sq = sum.length_squared();
-    if len_sq < 1e-6 {
+    let length_squared = sum.length_squared();
+    if length_squared < 1e-6 {
         return CurveKind::JOIN_ROUND;
     }
     match join {
         LineJoin::Round => CurveKind::JOIN_ROUND,
         LineJoin::Bevel => CurveKind::JOIN_BEVEL,
         LineJoin::Miter => {
-            let cos_half = 0.5 * len_sq.sqrt();
+            let cos_half = 0.5 * length_squared.sqrt();
             if cos_half < 1.0 / MITER_LIMIT {
                 CurveKind::JOIN_BEVEL
             } else {

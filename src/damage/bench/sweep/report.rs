@@ -89,11 +89,11 @@ fn budget_text(budget_px: f32) -> String {
 
 /// A share as a percent of two digits, `<0.01` where those would read as nothing changed.
 fn percent(share: f32) -> String {
-    let pct = share * 100.0;
-    if pct > 0.0 && pct < 0.01 {
+    let percent = share * 100.0;
+    if percent > 0.0 && percent < 0.01 {
         "<0.01".into()
     } else {
-        format!("{pct:.2}")
+        format!("{percent:.2}")
     }
 }
 
@@ -225,7 +225,7 @@ pub(super) fn arms_table(out: &mut impl Write, results: &StageResults) -> io::Re
                 .position(|arm| arm.frames.iter().all(|frame| *frame == Decision::Full))
                 .expect("a scenario has a whole repaint");
             let regret = standing.regrets[picked].regret;
-            let pct = regret.as_secs_f64() / costs.costs[best].sum().mean.as_secs_f64() * 100.0;
+            let percent = regret.as_secs_f64() / costs.costs[best].sum().mean.as_secs_f64() * 100.0;
             vec![
                 costs.name.clone(),
                 arms.len().to_string(),
@@ -240,7 +240,7 @@ pub(super) fn arms_table(out: &mut impl Write, results: &StageResults) -> io::Re
                 if regret.is_zero() {
                     String::new()
                 } else {
-                    format!("{pct:.1}")
+                    format!("{percent:.1}")
                 },
                 us(standing.regrets[picked].noise),
             ]
@@ -276,8 +276,8 @@ fn policy_row(policy: &Policy, score: &PolicyScore, results: &StageResults) -> V
             .worst_scenario
             .map_or_else(String::new, |idx| results.costs[idx].name.clone()),
         us(score.mean_regret),
-        format!("{:.2}", score.mean_regret_pct),
-        format!("{:.2}", score.mean_longer_pct),
+        format!("{:.2}", score.mean_regret_percent),
+        format!("{:.2}", score.mean_longer_percent),
         if *policy == Policy::PRODUCTION {
             "production".into()
         } else {
@@ -417,13 +417,13 @@ impl Csv {
                 policy.merge.rect_cap,
                 policy.promote,
                 us_cell(score.worst_regret),
-                score.worst_regret_pct,
+                score.worst_regret_percent,
                 score
                     .worst_scenario
                     .map_or("", |idx| results.costs[idx].name.as_str()),
                 us_cell(score.mean_regret),
-                score.mean_regret_pct,
-                score.mean_longer_pct,
+                score.mean_regret_percent,
+                score.mean_longer_percent,
             )
             .expect("a string takes every write");
         }
@@ -444,7 +444,7 @@ impl Csv {
         )?;
         write(
             "policies.csv",
-            "stage,budget_px,rect_cap,promote,worst_regret_us,worst_regret_pct,worst_scenario,mean_regret_us,mean_regret_pct,mean_longer_pct",
+            "stage,budget_px,rect_cap,promote,worst_regret_us,worst_regret_percent,worst_scenario,mean_regret_us,mean_regret_percent,mean_longer_percent",
             &self.policies,
         )
     }
@@ -526,11 +526,11 @@ mod tests {
     fn policies_rank_by_their_worst_then_their_mean() {
         let of = |worst_us, mean_us| PolicyScore {
             worst_regret: Duration::from_micros(worst_us),
-            worst_regret_pct: 0.0,
+            worst_regret_percent: 0.0,
             worst_scenario: None,
             mean_regret: Duration::from_micros(mean_us),
-            mean_regret_pct: 0.0,
-            mean_longer_pct: 0.0,
+            mean_regret_percent: 0.0,
+            mean_longer_percent: 0.0,
         };
         assert_eq!(
             ranked(&[of(5, 2), of(4, 9), of(5, 1), of(6, 0)]),
@@ -612,19 +612,19 @@ mod tests {
             scores: vec![
                 PolicyScore {
                     worst_regret: us(7),
-                    worst_regret_pct: 53.846,
+                    worst_regret_percent: 53.846,
                     worst_scenario: Some(0),
                     mean_regret: us(7),
-                    mean_regret_pct: 53.846,
-                    mean_longer_pct: 53.846,
+                    mean_regret_percent: 53.846,
+                    mean_longer_percent: 53.846,
                 },
                 PolicyScore {
                     worst_regret: Duration::ZERO,
-                    worst_regret_pct: 0.0,
+                    worst_regret_percent: 0.0,
                     worst_scenario: None,
                     mean_regret: Duration::ZERO,
-                    mean_regret_pct: 0.0,
-                    mean_longer_pct: 0.0,
+                    mean_regret_percent: 0.0,
+                    mean_longer_percent: 0.0,
                 },
             ],
             rows_per_mpx: 800.0,

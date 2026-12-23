@@ -76,7 +76,7 @@ impl OkhsvSlice {
     /// Scale bending the triangle's top at the `v = 1` point `(l_v, c_v)` onto the
     /// real gamut; shared so the two directions stay exact inverses.
     fn top_scale(self, l_v: f32, c_v: f32) -> f32 {
-        let l_vt = toe_inv(l_v);
+        let l_vt = toe_inverse(l_v);
         let c_vt = c_v * l_vt / l_v;
         peak_scale(Oklab {
             l: l_vt,
@@ -153,7 +153,7 @@ impl OkhsvCol {
     fn rgb_at(self, value: f32) -> [f32; 3] {
         let lightness = value * self.l_v;
         let chroma = value * self.c_v;
-        let toed = toe_inv(lightness);
+        let toed = toe_inverse(lightness);
         let chroma = if lightness > 0.0 {
             chroma * toed / lightness
         } else {
@@ -337,7 +337,7 @@ fn toe(x: f32) -> f32 {
     )
 }
 
-fn toe_inv(x: f32) -> f32 {
+fn toe_inverse(x: f32) -> f32 {
     (x * x + TOE_K1 * x) / (TOE_K3 * (x + TOE_K2))
 }
 

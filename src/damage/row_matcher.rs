@@ -12,18 +12,18 @@ use std::cmp::Ordering;
 /// Where a node's rows stand in paint order, for marking the rects the matcher pushes.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct NodeRows {
-    pub(super) ord: usize,
+    pub(super) order: usize,
     /// The node's current span in the plane's rows.
     pub(super) span: Span,
 }
 
 impl NodeRows {
     const fn row(self, row: u32) -> u64 {
-        BackdropWalk::pos(self.ord, self.span.start + row)
+        BackdropWalk::pos(self.order, self.span.start + row)
     }
 
     const fn gone(self) -> u64 {
-        BackdropWalk::gone_pos(self.ord, self.span)
+        BackdropWalk::gone_pos(self.order, self.span)
     }
 }
 
@@ -175,21 +175,22 @@ impl RowMatcher {
     /// Phase 2: exact `(screen, hash)` pairs anywhere in the span. Emits no damage. Needs the
     /// sorted lists from [`Self::reset_for`].
     fn claim_exact(&mut self, prev: &[Paint], cur: &[Paint]) {
-        let (mut pi, mut ci) = (0, 0);
-        while pi < self.prev_keyed.len() && ci < self.cur_keyed.len() {
-            let (pk, prow) = self.prev_keyed[pi];
-            let (ck, crow) = self.cur_keyed[ci];
-            match pk.cmp(&ck) {
-                Ordering::Less => pi += 1,
-                Ordering::Greater => ci += 1,
+        let (mut prev_idx, mut cur_idx) = (0, 0);
+        while prev_idx < self.prev_keyed.len() && cur_idx < self.cur_keyed.len() {
+            let (prev_key, prev_row) = self.prev_keyed[prev_idx];
+            let (cur_key, cur_row) = self.cur_keyed[cur_idx];
+            match prev_key.cmp(&cur_key) {
+                Ordering::Less => prev_idx += 1,
+                Ordering::Greater => cur_idx += 1,
                 Ordering::Equal => {
                     // Key-equal means bit-equal (modulo -0.0), but NaN screens are never `==`.
-                    if prev[prow as usize] == cur[crow as usize] {
-                        self.prev_matched[prow as usize] = true;
-                        self.matched_pos[crow as usize] = Some(NonMaxU32::from_idx(prow as usize));
-                        ci += 1;
+                    if prev[prev_row as usize] == cur[cur_row as usize] {
+                        self.prev_matched[prev_row as usize] = true;
+                        self.matched_pos[cur_row as usize] =
+                            Some(NonMaxU32::from_idx(prev_row as usize));
+                        cur_idx += 1;
                     }
-                    pi += 1;
+                    prev_idx += 1;
                 }
             }
         }
@@ -210,34 +211,34 @@ impl RowMatcher {
         places: &mut RowPlaces<'_>,
     ) {
         let of = places.of;
-        let mut pi = 0;
-        for &(ck, crow) in &self.cur_keyed {
-            if self.matched_pos[crow as usize].is_some() {
+        let mut prev_idx = 0;
+        for &(cur_key, cur_row) in &self.cur_keyed {
+            if self.matched_pos[cur_row as usize].is_some() {
                 continue;
             }
-            while pi < self.prev_keyed.len() {
-                let (pk, prow) = self.prev_keyed[pi];
-                if self.prev_matched[prow as usize] || pk.hash < ck.hash {
-                    pi += 1;
+            while prev_idx < self.prev_keyed.len() {
+                let (prev_key, prev_row) = self.prev_keyed[prev_idx];
+                if self.prev_matched[prev_row as usize] || prev_key.hash < cur_key.hash {
+                    prev_idx += 1;
                 } else {
                     break;
                 }
             }
-            match self.prev_keyed.get(pi) {
-                Some(&(pk, prow)) if pk.hash == ck.hash => {
+            match self.prev_keyed.get(prev_idx) {
+                Some(&(prev_key, prev_row)) if prev_key.hash == cur_key.hash => {
                     if places.backdrops.is_on() {
-                        let gone = self.gone_place(prow, places);
+                        let gone = self.gone_place(prev_row, places);
                         places.backdrops.mark(out.len(), gone);
                     }
-                    damage::push_screen(out, prev[prow as usize].screen);
-                    places.backdrops.mark(out.len(), of.row(crow));
-                    damage::push_screen(out, cur[crow as usize].screen);
-                    self.prev_matched[prow as usize] = true;
-                    pi += 1;
+                    damage::push_screen(out, prev[prev_row as usize].screen);
+                    places.backdrops.mark(out.len(), of.row(cur_row));
+                    damage::push_screen(out, cur[cur_row as usize].screen);
+                    self.prev_matched[prev_row as usize] = true;
+                    prev_idx += 1;
                 }
                 _ => {
-                    places.backdrops.mark(out.len(), of.row(crow));
-                    damage::push_screen(out, cur[crow as usize].screen);
+                    places.backdrops.mark(out.len(), of.row(cur_row));
+                    damage::push_screen(out, cur[cur_row as usize].screen);
                 }
             }
         }
@@ -261,9 +262,9 @@ impl RowMatcher {
         let before = &mut self.last_matched_before;
         before.clear();
         before.resize(prev_len + 1, None);
-        for (crow, matched) in self.matched_pos.iter().enumerate() {
-            if let Some(prow) = matched {
-                before[prow.idx() + 1] = Some(NonMaxU32::from_idx(crow));
+        for (cur_row, matched) in self.matched_pos.iter().enumerate() {
+            if let Some(prev_row) = matched {
+                before[prev_row.idx() + 1] = Some(NonMaxU32::from_idx(cur_row));
             }
         }
         for t in 1..before.len() {
@@ -274,20 +275,20 @@ impl RowMatcher {
         }
     }
 
-    /// The place of prev row `prow`, gone this frame, for the backdrops' walk: its earliest
+    /// The place of prev row `prev_row`, gone this frame, for the backdrops' walk: its earliest
     /// possible one, just after the last current row matched exactly to a prev row before it, else
     /// before every current row. A backdrop it could have been under counts it as before.
     ///
-    /// A backdrop now at `prow` is the exception: it takes the gone row's own place, so a backdrop
-    /// that changed in place is not under itself.
-    fn gone_place(&self, prow: u32, places: &RowPlaces<'_>) -> u64 {
+    /// A backdrop now at `prev_row` is the exception: it takes the gone row's own place, so a
+    /// backdrop that changed in place is not under itself.
+    fn gone_place(&self, prev_row: u32, places: &RowPlaces<'_>) -> u64 {
         let of = places.of;
-        let row = of.span.start + prow;
-        if prow < of.span.len && places.backdrop_rows.binary_search(&row).is_ok() {
-            return of.row(prow);
+        let row = of.span.start + prev_row;
+        if prev_row < of.span.len && places.backdrop_rows.binary_search(&row).is_ok() {
+            return of.row(prev_row);
         }
-        self.last_matched_before[prow as usize]
-            .map_or_else(|| of.gone(), |crow| of.row(crow.get()) + 1)
+        self.last_matched_before[prev_row as usize]
+            .map_or_else(|| of.gone(), |cur_row| of.row(cur_row.get()) + 1)
     }
 
     /// True when matched prev positions are not non-decreasing in curr order. Each prev row is
@@ -362,7 +363,7 @@ mod tests {
     fn the_gone_index_holds_the_last_match_below_each_row() {
         let mut matcher = RowMatcher {
             matched_pos: [Some(3), None, Some(0), Some(5), None, Some(6)]
-                .map(|prow| prow.map(NonMaxU32::from_idx))
+                .map(|prev_row| prev_row.map(NonMaxU32::from_idx))
                 .to_vec(),
             ..RowMatcher::default()
         };
@@ -370,7 +371,7 @@ mod tests {
         let index: Vec<Option<u32>> = matcher
             .last_matched_before
             .iter()
-            .map(|crow| crow.map(NonMaxU32::get))
+            .map(|cur_row| cur_row.map(NonMaxU32::get))
             .collect();
         assert_eq!(
             index,
@@ -385,13 +386,13 @@ mod tests {
                 Some(5)
             ]
         );
-        for (prow, &indexed) in index.iter().enumerate() {
+        for (prev_row, &indexed) in index.iter().enumerate() {
             let scan = matcher
                 .matched_pos
                 .iter()
-                .rposition(|matched| matched.is_some_and(|p| p.idx() < prow))
-                .map(|crow| crow as u32);
-            assert_eq!(indexed, scan, "prev row {prow}");
+                .rposition(|matched| matched.is_some_and(|p| p.idx() < prev_row))
+                .map(|cur_row| cur_row as u32);
+            assert_eq!(indexed, scan, "prev row {prev_row}");
         }
     }
 }

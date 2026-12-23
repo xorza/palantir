@@ -14,12 +14,12 @@ fn vs(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
     return vec4<f32>(corner * 2.0 - 1.0, 0.0, 1.0);
 }
 
-@group(0) @binding(0) var tex: texture_2d<f32>;
+@group(0) @binding(0) var texture: texture_2d<f32>;
 
 @fragment
 fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     // `textureLoad`, not `textureSample`: this stands in for a copy, and the group-0 sampler is
     // linear, which would mix a fraction of each neighbor into every pixel next to an edge.
     // The fragment position is the texel index, as source and destination are the same size.
-    return textureLoad(tex, vec2<i32>(pos.xy), 0);
+    return textureLoad(texture, vec2<i32>(pos.xy), 0);
 }

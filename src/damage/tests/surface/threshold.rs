@@ -52,7 +52,7 @@ fn damage_filter_threshold_cases() {
     // Expected: which outcome and, for a partial, which rects (the `Damage` coverage can't be stated by literals).
     let cases: &[(&str, &[Rect], Rect, Option<DamageRegion>)] = &[
         (
-            "small_1pct",
+            "small_1_percent",
             &[Rect::new(0.0, 0.0, 10.0, 10.0)],
             TEST_SURFACE,
             Some(Rect::new(0.0, 0.0, 10.0, 10.0).into()),

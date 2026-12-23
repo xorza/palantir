@@ -502,19 +502,19 @@ fn a_policy_scores_its_worst_and_weighted_mean_regret() {
         [
             PolicyScore {
                 worst_regret: us(3),
-                worst_regret_pct: 1.5,
+                worst_regret_percent: 1.5,
                 worst_scenario: Some(1),
                 mean_regret: Duration::from_nanos(2_250),
-                mean_regret_pct: 1.125,
-                mean_longer_pct: 1.125,
+                mean_regret_percent: 1.125,
+                mean_longer_percent: 1.125,
             },
             PolicyScore {
                 worst_regret: us(10),
-                worst_regret_pct: 10.0,
+                worst_regret_percent: 10.0,
                 worst_scenario: Some(0),
                 mean_regret: Duration::from_nanos(2_500),
-                mean_regret_pct: 2.5,
-                mean_longer_pct: 2.5,
+                mean_regret_percent: 2.5,
+                mean_longer_percent: 2.5,
             },
         ]
     );
@@ -548,11 +548,11 @@ fn a_regret_pairs_rounds_and_a_gap_inside_the_noise_reads_as_none() {
         score(&[noisy], 1),
         [PolicyScore {
             worst_regret: Duration::ZERO,
-            worst_regret_pct: 0.0,
+            worst_regret_percent: 0.0,
             worst_scenario: None,
             mean_regret: Duration::ZERO,
-            mean_regret_pct: 0.0,
-            mean_longer_pct: 0.0,
+            mean_regret_percent: 0.0,
+            mean_longer_percent: 0.0,
         }]
     );
 }
@@ -562,11 +562,11 @@ fn a_regret_pairs_rounds_and_a_gap_inside_the_noise_reads_as_none() {
 fn only_a_strictly_better_score_beats_a_policy() {
     let of = |worst_us, mean_us| PolicyScore {
         worst_regret: us(worst_us),
-        worst_regret_pct: 0.0,
+        worst_regret_percent: 0.0,
         worst_scenario: None,
         mean_regret: us(mean_us),
-        mean_regret_pct: 0.0,
-        mean_longer_pct: 0.0,
+        mean_regret_percent: 0.0,
+        mean_longer_percent: 0.0,
     };
     let scores = [of(5, 2), of(5, 2), of(5, 1), of(4, 9), of(6, 0)];
     assert_eq!(beating(&scores, 0), 2);

@@ -72,21 +72,21 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
                     format: TARGET_FORMAT,
                     footprint: URect::new(0, 0, side, side),
                     region,
-                    dest: ResultTexture::Scratch(ScratchId {
+                    dst: ResultTexture::Scratch(ScratchId {
                         format: AtlasFormat::Rgba16F,
                         idx: 0,
                         generation: 0,
                     }),
-                    dest_origin: UVec2::ZERO,
+                    dst_origin: UVec2::ZERO,
                 };
                 let mut blur = BackdropBlur::new(&gpu.gpu, TextureBinding::new(&gpu.gpu).sampler());
                 fill_capture(gpu, &mut blur, side);
-                let dest_size = job.dest_rect().max();
-                let dest = gpu.gpu.device.create_texture(&wgpu::TextureDescriptor {
-                    label: Some("palantir.bench.backdrop_blur.dest"),
+                let dst_size = job.dst_rect().max();
+                let dst = gpu.gpu.device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("palantir.bench.backdrop_blur.dst"),
                     size: wgpu::Extent3d {
-                        width: dest_size.x,
-                        height: dest_size.y,
+                        width: dst_size.x,
+                        height: dst_size.y,
                         depth_or_array_layers: 1,
                     },
                     mip_level_count: 1,
@@ -97,14 +97,14 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
                     view_formats: &[],
                     texture_binding_view_dimension: None,
                 });
-                let view = dest.create_view(&wgpu::TextureViewDescriptor::default());
+                let view = dst.create_view(&wgpu::TextureViewDescriptor::default());
                 time_jobs(
                     bencher,
                     gpu,
                     &mut blur,
                     &[job],
                     ResultTarget {
-                        texture: &dest,
+                        texture: &dst,
                         view: &view,
                     },
                 );
@@ -124,23 +124,23 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
                     format: TARGET_FORMAT,
                     footprint: URect::new(0, 0, 2048, 2048),
                     region: URect::new(16 * i, 8, 8, 8),
-                    dest: ResultTexture::Page(0),
-                    dest_origin: UVec2::new(16 * i, 0),
+                    dst: ResultTexture::Page(0),
+                    dst_origin: UVec2::new(16 * i, 0),
                 })
                 .collect();
             let mut blur = BackdropBlur::new(&gpu.gpu, TextureBinding::new(&gpu.gpu).sampler());
             fill_capture(gpu, &mut blur, 2048);
-            let dest_size = UVec2::splat(PageListConfig::of(AtlasFormat::Rgba16F).page_edge);
+            let dst_size = UVec2::splat(PageListConfig::of(AtlasFormat::Rgba16F).page_edge);
             assert!(
                 jobs.iter()
-                    .all(|job| job.dest_rect().max().cmple(dest_size).all()),
+                    .all(|job| job.dst_rect().max().cmple(dst_size).all()),
                 "every result lies on the page"
             );
-            let dest = gpu.gpu.device.create_texture(&wgpu::TextureDescriptor {
+            let dst = gpu.gpu.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("palantir.bench.backdrop_blur.jobs"),
                 size: wgpu::Extent3d {
-                    width: dest_size.x,
-                    height: dest_size.y,
+                    width: dst_size.x,
+                    height: dst_size.y,
                     depth_or_array_layers: 1,
                 },
                 mip_level_count: 1,
@@ -151,14 +151,14 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
                 view_formats: &[],
                 texture_binding_view_dimension: None,
             });
-            let view = dest.create_view(&wgpu::TextureViewDescriptor::default());
+            let view = dst.create_view(&wgpu::TextureViewDescriptor::default());
             time_jobs(
                 bencher,
                 gpu,
                 &mut blur,
                 &jobs,
                 ResultTarget {
-                    texture: &dest,
+                    texture: &dst,
                     view: &view,
                 },
             );
@@ -172,7 +172,7 @@ fn time_jobs(
     gpu: &BenchGpu,
     blur: &mut BackdropBlur,
     jobs: &[BlurJob],
-    dest: ResultTarget<'_>,
+    dst: ResultTarget<'_>,
 ) {
     let mut timer = PassTimer::new(gpu);
     let mut belt = UploadStaging::new(&gpu.gpu.device, 1 << 16);
@@ -182,7 +182,7 @@ fn time_jobs(
         frame += 1;
         let elapsed = timer.time(gpu, |encoder| {
             let mut ctx = GpuCtx::new(&handles, &mut belt, encoder, frame);
-            blur.run(&mut ctx, jobs, dest);
+            blur.run(&mut ctx, jobs, dst);
             belt.finish();
         });
         belt.recall();

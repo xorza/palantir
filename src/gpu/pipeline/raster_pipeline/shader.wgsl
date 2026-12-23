@@ -164,8 +164,8 @@ fn texel_color(in: VertexOut) -> vec4<f32> {
     }
     if ((in.flags & FLAG_COLOR) == 0u) {
         // Mask: vertex color modulated by R-channel coverage.
-        let cov = palantir_mask_texel(in.flags & FLAG_PAGE, vec2<i32>(in.texel));
-        return premultiply(in.color.rgb, in.color.a * cov);
+        let coverage = palantir_mask_texel(in.flags & FLAG_PAGE, vec2<i32>(in.texel));
+        return premultiply(in.color.rgb, in.color.a * coverage);
     }
     // Color emoji or color icon. Premultiply at output; the run alpha modulates the whole
     // premultiplied result, so faded text fades its emoji too.
@@ -194,8 +194,8 @@ fn resampled(in: VertexOut) -> vec4<f32> {
     let page = in.flags & FLAG_PAGE;
     if ((in.flags & FLAG_COLOR) == 0u) {
         let m = palantir_mask_taps(page, vec2<i32>(t.lo), vec2<i32>(t.hi));
-        let cov = mix(mix(m.x, m.y, t.f.x), mix(m.z, m.w, t.f.x), t.f.y);
-        return premultiply(in.color.rgb, in.color.a * cov);
+        let coverage = mix(mix(m.x, m.y, t.f.x), mix(m.z, m.w, t.f.x), t.f.y);
+        return premultiply(in.color.rgb, in.color.a * coverage);
     }
     let c = palantir_color_taps(page, vec2<i32>(t.lo), vec2<i32>(t.hi));
     let s = mix(

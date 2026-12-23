@@ -147,8 +147,8 @@ fn non_painting_sibling_does_not_origin_anchor_subtree_rollup() {
                 .show(ui);
         });
     });
-    let ep = h.ui().cascade().by_id[&row];
-    let rollup = h.ui().cascade().planes[ep.plane].subtree_paint_rects[ep.node.idx()];
+    let endpoint = h.ui().cascade().by_id[&row];
+    let rollup = h.ui().cascade().planes[endpoint.plane].subtree_paint_rects[endpoint.node.idx()];
     assert_eq!(
         rollup,
         Rect::new(50.0, 0.0, 50.0, 50.0),

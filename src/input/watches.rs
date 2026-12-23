@@ -28,9 +28,9 @@ impl Watches {
     }
 
     /// Whether a key press would wake any watcher; takes the whole [`KeyPress`] for [`Shortcut::matches`]'s layout fallback.
-    pub(super) fn matches_press(&self, kp: KeyPress) -> bool {
-        self.keys.iter().any(|key| key.same_key(kp.key))
-            || self.shortcuts.iter().any(|s| s.matches(kp))
+    pub(super) fn matches_press(&self, press: KeyPress) -> bool {
+        self.keys.iter().any(|key| key.same_key(press.key))
+            || self.shortcuts.iter().any(|s| s.matches(press))
     }
 
     /// Whether the release of `key` would wake a watcher.

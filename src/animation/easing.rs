@@ -28,8 +28,8 @@ impl Easing {
         match self {
             Self::Linear => t,
             Self::OutCubic => {
-                let inv = 1.0 - t;
-                1.0 - inv * inv * inv
+                let to_end = 1.0 - t;
+                1.0 - to_end * to_end * to_end
             }
             Self::InOutCubic => {
                 if t < 0.5 {
@@ -40,14 +40,14 @@ impl Easing {
                 }
             }
             Self::OutQuart => {
-                let inv = 1.0 - t;
-                1.0 - inv * inv * inv * inv
+                let to_end = 1.0 - t;
+                1.0 - to_end * to_end * to_end * to_end
             }
             Self::OutBack => {
                 const C1: f32 = 1.70158;
                 const C3: f32 = C1 + 1.0;
-                let inv = t - 1.0;
-                1.0 + C3 * inv * inv * inv + C1 * inv * inv
+                let from_end = t - 1.0;
+                1.0 + C3 * from_end * from_end * from_end + C1 * from_end * from_end
             }
         }
     }

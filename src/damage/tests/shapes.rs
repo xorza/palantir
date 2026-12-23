@@ -420,14 +420,14 @@ fn node_snapshot_decomposition_matches_cascade() {
         .prev_paint_rows(WidgetId::from_hash("multi"));
     assert_eq!(snap_paints.len(), 3, "chrome + 2 direct shapes ⇒ 3 rows");
     let cascade_paints = &layer_paints[node_span.range()];
-    for (ord, p) in snap_paints.iter().enumerate() {
+    for (idx, p) in snap_paints.iter().enumerate() {
         assert_eq!(
-            p.screen, cascade_paints[ord].screen,
-            "paint #{ord} rect must match cascade column",
+            p.screen, cascade_paints[idx].screen,
+            "paint #{idx} rect must match cascade column",
         );
         assert_eq!(
-            p.hash, cascade_paints[ord].hash,
-            "paint #{ord} hash must match cascade column",
+            p.hash, cascade_paints[idx].hash,
+            "paint #{idx} hash must match cascade column",
         );
     }
 

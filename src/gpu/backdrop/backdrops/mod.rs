@@ -395,8 +395,8 @@ impl Backdrops {
                         format,
                         footprint: capture.footprint,
                         region: capture.region,
-                        dest: placed.texture,
-                        dest_origin: placed.origin,
+                        dst: placed.texture,
+                        dst_origin: placed.origin,
                     });
                     Shown::Result(placed)
                 }
@@ -648,7 +648,7 @@ impl Backdrops {
         let pages = textures.views(RESULTS);
         let committed = "a result's texture was committed";
         self.blur()
-            .encode(encoder, at.jobs.clone(), |dest| match dest {
+            .encode(encoder, at.jobs.clone(), |dst| match dst {
                 ResultTexture::Page(page) => ResultTarget {
                     texture: textures
                         .page_texture(RESULTS, usize::from(page))

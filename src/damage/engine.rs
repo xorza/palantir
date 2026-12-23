@@ -100,7 +100,7 @@ impl DamageEngine {
         self.raw_rects.clear();
         self.backdrops.start_frame(cascade);
 
-        for (ord, (plane, tree)) in forest.trees.iter_paint_order().enumerate() {
+        for (order, (plane, tree)) in forest.trees.iter_paint_order().enumerate() {
             let frame = PlaneFrame {
                 plane,
                 tree,
@@ -112,7 +112,7 @@ impl DamageEngine {
                 matcher: &mut self.matcher,
                 raw_rects: &mut self.raw_rects,
                 backdrops: &mut self.backdrops,
-                ord,
+                order,
                 inversions: &mut self.inversions,
                 counters: &mut self.counters,
                 surface,
@@ -124,7 +124,7 @@ impl DamageEngine {
                 self.root_order.remember(frame);
             } else {
                 self.backdrops
-                    .mark(self.raw_rects.len(), BackdropWalk::pos(ord, 0));
+                    .mark(self.raw_rects.len(), BackdropWalk::pos(order, 0));
                 self.root_order
                     .diff(frame, &mut self.inversions, &mut self.raw_rects);
             }
@@ -222,7 +222,7 @@ impl DamageEngine {
             now,
             ..
         } = *input;
-        for (ord, (plane, tree)) in forest.trees.iter_paint_order().enumerate() {
+        for (order, (plane, tree)) in forest.trees.iter_paint_order().enumerate() {
             let arena = &cascade.planes[plane].paint_arena;
             for e in &tree.paint_animations.entries {
                 if e.animation.next_wake(prev).is_none_or(|wake| wake > now) {
@@ -232,7 +232,7 @@ impl DamageEngine {
                     continue;
                 };
                 self.backdrops
-                    .mark(self.raw_rects.len(), BackdropWalk::pos(ord, row));
+                    .mark(self.raw_rects.len(), BackdropWalk::pos(order, row));
                 self.raw_rects.push(arena.rows[row as usize].screen);
             }
         }
