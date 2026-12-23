@@ -6,7 +6,6 @@ pub(crate) mod split_size;
 
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::key_class::KeyFilter;
-use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::clip_mode::ClipMode;
@@ -21,7 +20,7 @@ use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
-use crate::widgets::axis_keys::{AxisEnd, AxisKeys, KeyPair};
+use crate::widgets::axis_keys::{AxisEnd, AxisKeys};
 use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
 use crate::window::cursor_icon::CursorIcon;
@@ -52,14 +51,27 @@ pub struct Splitter<'a> {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct SplitterState {
-    sync_size_next_record: bool,
-    /// A double-click reset the size; the binding takes its arranged result on the
-    /// next record, which commits it.
-    commit_on_sync: bool,
-    /// The seam's center along the axis, in the splitter's px, when the live drag latched: the
-    /// seam follows the drag's travel from it, so a press off the seam's center keeps its grab
-    /// offset, as a scroll thumb's drag does.
-    drag_from: Option<f32>,
+    drag: Option<SeamDrag>,
+    sync: Option<PendingSync>,
+}
+
+/// A live drag, as it latched.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SeamDrag {
+    /// The seam's center along the axis, in the splitter's px: the seam follows the drag's travel
+    /// from it, so a press off the seam's center keeps its grab offset, as a scroll thumb's drag
+    /// does.
+    from_px: f32,
+    /// What the release commits a change from.
+    start: SplitSize,
+}
+
+/// The size was moved, and the next record writes back what the panes were arranged at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PendingSync {
+    /// A key or a reset moved it from this size, so the write commits where it differs. `None`
+    /// under a drag, which commits on its release.
+    commit_from: Option<SplitSize>,
 }
 
 impl<'a> Splitter<'a> {
@@ -126,7 +138,8 @@ impl<'a> Splitter<'a> {
     /// Record both panes and the divider between them; `body` runs once per
     /// [`SplitHalf`]. The divider drags the bound size; as for
     /// [`Slider`](crate::Slider), `changed` is set on every frame the size moves
-    /// and `committed` on the frame a drag releases or a double-click reset lands.
+    /// and `committed` on the frame a drag releases, or a key's step or a double-click reset
+    /// lands, where the size left the one the gesture began at.
     ///
     /// **The binding trails the drawn divider by one frame while it moves**: layout follows the
     /// pointer at once, but the size written back is the one the panes were arranged at, so a
@@ -167,36 +180,38 @@ impl<'a> Splitter<'a> {
         };
 
         let state = ui.state::<SplitterState>(id).copied().unwrap_or_default();
-        let sync_pending = state.sync_size_next_record;
-        let synced_size = if sync_pending {
-            panes.arranged_size(ui, input)
-        } else {
-            None
-        };
+        let synced_size = state.sync.and_then(|_| panes.arranged_size(ui, input));
+        let synced = synced_size.is_some();
         let size = synced_size.unwrap_or_else(|| input.sanitized());
         let mut layout_size = size;
-        let mut resizing = false;
-        let mut reset = false;
-        let mut drag_from = None;
-        let min_pane = self.min_pane;
-        // The seam's center along the axis for a splitter `extent` px long, where `size` draws it.
-        let center =
-            |extent: f32| size.first_of(extent - rule_thickness, min_pane) + rule_thickness * 0.5;
+        let mut drag = None;
+        // A sync that did not land waits for one that does.
+        let mut sync = state.sync.filter(|_| !synced);
+        let step_sync = PendingSync {
+            commit_from: sync.and_then(|sync| sync.commit_from).or(Some(size)),
+        };
         // The axis as last frame arranged it, which both the drag and the keys map through.
-        let seam = response.layout_rect.map(|rect| Seam {
-            extent: axis.main(rect.size),
-            reserved: rule_thickness,
-            min_pane: self.min_pane,
-            min_ratio: self.min_ratio,
-        });
+        let seam = response
+            .layout_rect
+            .zip(panes.seam_center(ui, rule_thickness))
+            .map(|(rect, center)| Seam {
+                extent: axis.main(rect.size),
+                center,
+                reserved: rule_thickness,
+                min_pane: self.min_pane,
+                min_ratio: self.min_ratio,
+            });
         if !response.disabled {
             if let Some(travel) = divider.left.drag.delta()
                 && let Some(seam) = seam
             {
-                let from = state.drag_from.unwrap_or_else(|| center(seam.extent));
-                drag_from = Some(from);
-                layout_size = seam.size_at(size, from + axis.main_v(travel));
-                resizing = true;
+                let latched = state.drag.unwrap_or(SeamDrag {
+                    from_px: seam.center,
+                    start: size,
+                });
+                drag = Some(latched);
+                layout_size = seam.size_at(size, latched.from_px + axis.main_v(travel));
+                sync = Some(sync.unwrap_or(PendingSync { commit_from: None }));
             }
             if divider.double_clicked() {
                 layout_size = match (size, seam) {
@@ -207,47 +222,41 @@ impl<'a> Splitter<'a> {
                     (SplitSize::Fixed { .. }, None) => size,
                     (SplitSize::Ratio(_), _) => SplitSize::HALF,
                 };
-                resizing = true;
-                reset = true;
+                sync = Some(step_sync);
             }
             // WAI-ARIA window splitter keys: arrows move the seam a step (ten with Shift), Home/End
-            // go to either end, through the drag's mapping (same floors), committed
-            // on the next sync like a reset.
+            // go to either end, through the drag's mapping (same floors), committed as a reset is.
             if ui.is_focus_within(divider_id)
                 && let Some(seam) = seam
             {
-                let extent = seam.extent;
-                let at = center(extent);
                 let keys = match axis {
-                    Axis::X => AxisKeys::SCROLL_X_ALONE,
-                    Axis::Y => KEYS_Y,
+                    Axis::X => AxisKeys::SPLITTER_X,
+                    Axis::Y => AxisKeys::SPLITTER_Y,
                 };
                 let travel = keys.read(&mut divider_widget, ui);
                 let target = match travel.end {
                     Some(AxisEnd::Start) => Some(0.0),
-                    Some(AxisEnd::End) => Some(extent),
-                    None => (travel.steps != 0).then_some(at + travel.steps as f32 * KEY_STEP),
+                    Some(AxisEnd::End) => Some(seam.extent),
+                    None => {
+                        (travel.steps != 0).then_some(seam.center + travel.steps as f32 * KEY_STEP)
+                    }
                 };
                 if let Some(pos) = target {
                     layout_size = seam.size_at(size, pos);
-                    resizing = true;
-                    reset = true;
+                    sync = Some(step_sync);
                 }
             }
         }
         *self.size = size;
         let changed = size.differs(input);
-        let synced = synced_size.is_some();
-        let committed =
-            !response.disabled && (divider.left.drag.stopped() || (state.commit_on_sync && synced));
+        let left = |from: Option<SplitSize>| from.is_some_and(|from| size.differs(from));
+        let released = divider.left.drag.stopped() && left(state.drag.map(|latched| latched.start));
+        let landed = synced && left(state.sync.and_then(|sync| sync.commit_from));
+        let committed = !response.disabled && (released || landed);
 
         // Written only on a change against `state` (an absent row reads as the
         // default), so a splitter that never resizes mints no row.
-        let next = SplitterState {
-            sync_size_next_record: resizing || (sync_pending && !synced),
-            commit_on_sync: reset || (state.commit_on_sync && !synced),
-            drag_from,
-        };
+        let next = SplitterState { drag, sync };
         if next != state {
             ui.with_state::<SplitterState, _>(id, |_, s| *s = next);
         }
@@ -267,7 +276,7 @@ impl<'a> Splitter<'a> {
         let bar_chrome = bar_fill.map_or_default(Chrome::new);
         let rule_chrome = Chrome::new(rule_color);
 
-        let [first_track, second_track] = layout_size.tracks(min_pane);
+        let [first_track, second_track] = layout_size.tracks(self.min_pane);
         let main_tracks = [first_track, Track::fixed(rule_thickness), second_track];
         let cross_tracks = [Track::FILL];
         let [rows, cols] = axis.rows_cols(&main_tracks[..], &cross_tracks[..]);
@@ -331,6 +340,13 @@ impl Panes {
             .record(ui, None, body);
     }
 
+    /// The center along the axis, in the splitter's px, of the seam where the panes were arranged:
+    /// past a content floor, that is not where the bound size puts it.
+    fn seam_center(self, ui: &Ui, rule: f32) -> Option<f32> {
+        let first = ui.response_for(self.first).layout_rect?;
+        Some(self.axis.main(first.size) + rule * 0.5)
+    }
+
     /// The size, of `shape`'s shape, the panes were arranged at once layout applied both
     /// panes' content floors.
     fn arranged_size(self, ui: &Ui, shape: SplitSize) -> Option<SplitSize> {
@@ -344,26 +360,13 @@ impl Panes {
 
 const KEY_STEP: f32 = 10.0;
 
-/// WAI-ARIA window splitter keys on a column: Up and Down move the seam, Home and End go to
-/// either end, as [`AxisKeys::SCROLL_X_ALONE`] does on a row.
-const KEYS_Y: AxisKeys = AxisKeys {
-    steps: &[KeyPair {
-        back: Key::ArrowUp,
-        forward: Key::ArrowDown,
-    }],
-    page: None,
-    ends: Some(KeyPair {
-        back: Key::Home,
-        forward: Key::End,
-    }),
-};
-
-/// The split axis as the divider maps it: the container's `extent`, the rule's
-/// `reserved` share of it, and the floors both panes keep while dragging, as a length
+/// The split axis as the divider maps it: the container's `extent`, the seam's `center` in it, the
+/// rule's `reserved` share of it, and the floors both panes keep while dragging, as a length
 /// and as a share.
 #[derive(Clone, Copy, Debug)]
 struct Seam {
     extent: f32,
+    center: f32,
     reserved: f32,
     min_pane: f32,
     min_ratio: f32,

@@ -145,7 +145,7 @@ fn focusing_mid_scrub_cannot_overwrite_the_typed_commit() {
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     assert!(matches!(
         h.state::<DragValueState>(id).unwrap(),
-        DragValueState::Editing { .. }
+        DragValueState::Editing(_)
     ));
 
     h.release(PointerButton::Left);
@@ -171,7 +171,7 @@ fn focusing_mid_scrub_cannot_overwrite_the_typed_commit() {
 }
 
 #[test]
-fn unparseable_and_non_finite_drafts_commit_without_writing() {
+fn unparseable_and_non_finite_drafts_write_and_commit_nothing() {
     let id = WidgetId::from_hash("dv-bad-drafts");
     let mut h = Harness::mono(UVec2::new(300, 100));
     let mut canonical = 42.0_f64;
@@ -186,8 +186,13 @@ fn unparseable_and_non_finite_drafts_commit_without_writing() {
         h.ui_mut().clear_focus();
         let s = deferred_frame(&mut h, id, &mut canonical, TYPED);
         assert!(
-            s.a().committed && !s.a().changed,
-            "{bad:?}: commit reported, nothing written"
+            !DragValue::is_editing(h.ui(), id),
+            "{bad:?}: the blur closes it"
+        );
+        assert_eq!(
+            s.count_where(|e| e.changed || e.committed),
+            0,
+            "{bad:?}: {s:?}"
         );
         assert_eq!(canonical, 42.0, "{bad:?} must not land");
     }
@@ -288,7 +293,7 @@ fn click_to_edit_reports_focus_on_the_same_frame() {
 
 fn edit_buffer(ui: &Ui, id: WidgetId) -> &str {
     match ui.state::<DragValueState>(id) {
-        Some(DragValueState::Editing { buffer, .. }) => buffer,
+        Some(DragValueState::Editing(draft)) => &draft.buffer,
         state => panic!("expected DragValue edit state, got {state:?}"),
     }
 }
@@ -296,7 +301,10 @@ fn edit_buffer(ui: &Ui, id: WidgetId) -> &str {
 /// Write the open editor's draft, as typing would have left it.
 fn set_edit_buffer(ui: &mut Ui, id: WidgetId, text: &str) {
     ui.with_state::<DragValueState, _>(id, |_, state| match state {
-        DragValueState::Editing { buffer, .. } => *buffer = text.to_owned(),
+        DragValueState::Editing(draft) => {
+            text.clone_into(&mut draft.buffer);
+            draft.typed = true;
+        }
         state => panic!("expected DragValue edit state, got {state:?}"),
     });
 }
@@ -349,6 +357,44 @@ fn a_caller_starts_and_stops_the_edit() {
         );
     }
 
+    // Reopened before a frame resolved the cancel: the live binding still holds the typed 42, and
+    // the editor opens on the 5 the cancel restores, as does an Escape after it.
+    let mut value = 5.0_f64;
+    frame(&mut h, &mut value);
+    DragValue::start_editing(h.ui_mut(), id);
+    frame(&mut h, &mut value);
+    for c in ['4', '2'] {
+        h.key(Key::Char(c));
+        frame(&mut h, &mut value);
+    }
+    assert_eq!(value, 42.0, "premise: a live edit");
+    DragValue::stop_editing(h.ui_mut(), id, EditEnd::Canceled);
+    DragValue::start_editing(h.ui_mut(), id);
+    DragValue::stop_editing(h.ui_mut(), id, EditEnd::Canceled);
+    DragValue::start_editing(h.ui_mut(), id);
+    frame(&mut h, &mut value).assert_signals(true, false, "the restore");
+    assert_eq!((value, edit_buffer(h.ui(), id)), (5.0, "5.0"));
+    for _ in 0..2 {
+        h.key(Key::Escape);
+        assert!(!frame(&mut h, &mut value).committed);
+    }
+    assert!(!DragValue::is_editing(h.ui(), id));
+    assert_eq!(value, 5.0);
+
+    // So does one a typed character reopens before the cancel resolved.
+    DragValue::start_editing(h.ui_mut(), id);
+    frame(&mut h, &mut value);
+    h.key(Key::Char('4'));
+    frame(&mut h, &mut value);
+    DragValue::stop_editing(h.ui_mut(), id, EditEnd::Canceled);
+    h.ui_mut().set_focus(id);
+    h.key(Key::Char('8'));
+    frame(&mut h, &mut value);
+    assert_eq!((value, edit_buffer(h.ui(), id)), (8.0, "8"));
+    h.key(Key::Escape);
+    frame(&mut h, &mut value);
+    assert_eq!(value, 5.0, "not the canceled 4");
+
     // An editor whose opening focus another widget took first closes on its frame, with no
     // commit: no blur would come to close it.
     let mut value = 5.0_f64;
@@ -360,4 +406,79 @@ fn a_caller_starts_and_stops_the_edit() {
         "the focus went elsewhere"
     );
     assert_eq!((value, edges.committed), (5.0, false));
+}
+
+/// An editor nobody types in writes nothing and commits nothing, whether Enter or a blur closes it,
+/// also where the bound value breaks the widget's own rule: 150 over `0..=100` and 0.13 on a grid
+/// of 0.25 stay.
+#[test]
+fn an_untouched_editor_leaves_the_value() {
+    let id = WidgetId::from_hash("dv-untouched");
+    for (start, max, step) in [(150.0, 100.0, None), (0.13, 1.0, Some(0.25))] {
+        for enter in [true, false] {
+            let label = format!("{start} by {step:?}, Enter {enter}");
+            let mut h = Harness::mono(UVec2::new(300, 100));
+            let mut value = start;
+            let frame = |h: &mut Harness, value: &mut f64| {
+                let edges = h.frame_passes(|ui| {
+                    let chip = DragValue::new(&mut *value).range(0.0..=max).id(id);
+                    match step {
+                        Some(step) => chip.step(step),
+                        None => chip,
+                    }
+                    .show(ui)
+                });
+                assert_eq!(
+                    edges.count_where(|e| e.changed || e.committed),
+                    0,
+                    "{label}"
+                );
+            };
+            frame(&mut h, &mut value);
+            DragValue::start_editing(h.ui_mut(), id);
+            frame(&mut h, &mut value);
+            frame(&mut h, &mut value);
+            assert!(DragValue::is_editing(h.ui(), id), "{label}: premise: open");
+            if enter {
+                h.key(Key::Enter);
+            } else {
+                h.ui_mut().clear_focus();
+            }
+            frame(&mut h, &mut value);
+            frame(&mut h, &mut value);
+            assert!(!DragValue::is_editing(h.ui(), id), "{label}: closed");
+            assert_eq!(value, start, "{label}");
+        }
+    }
+}
+
+/// The app moves the value under an open editor, 5 to 9. Untouched, the editor shows the 9, all
+/// selected, and Escape leaves it; once 7 is typed over it, Escape brings back the 9.
+#[test]
+fn an_untouched_editor_follows_the_bound_value() {
+    let id = WidgetId::from_hash("dv-follow");
+    for typed in [false, true] {
+        let mut h = Harness::mono(UVec2::new(300, 100));
+        let mut value = 5.0_f64;
+        let frame = |h: &mut Harness, value: &mut f64| {
+            h.frame_value(|ui| DragValue::new(&mut *value).id(id).show(ui))
+        };
+        frame(&mut h, &mut value);
+        DragValue::start_editing(h.ui_mut(), id);
+        frame(&mut h, &mut value);
+        value = 9.0;
+        frame(&mut h, &mut value).assert_signals(false, false, "the app's own write");
+        assert_eq!(edit_buffer(h.ui(), id), "9.0");
+        if typed {
+            h.key(Key::Char('7'));
+            frame(&mut h, &mut value);
+            assert_eq!((value, edit_buffer(h.ui(), id)), (7.0, "7"));
+        }
+        for _ in 0..2 {
+            h.key(Key::Escape);
+            assert!(!frame(&mut h, &mut value).committed);
+        }
+        assert!(!DragValue::is_editing(h.ui(), id));
+        assert_eq!(value, 9.0, "typed {typed}");
+    }
 }

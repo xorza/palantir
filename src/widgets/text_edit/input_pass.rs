@@ -46,7 +46,13 @@ pub(super) struct AcceptPolicy {
 #[derive(Debug)]
 pub(super) struct InputPass<'a> {
     pub(super) resp_state: &'a Response,
-    pub(super) is_focused: bool,
+    /// The field is in an edit session; see [`TextEdit::in_session`].
+    ///
+    /// [`TextEdit::in_session`]: crate::widgets::text_edit::TextEdit::in_session
+    pub(super) in_session: bool,
+    /// The field itself holds the focus, so the keys are its own: an open menu, of this field or
+    /// of another, is no reason to take them.
+    pub(super) takes_keys: bool,
     pub(super) text: &'a mut String,
     pub(super) layout: &'a TextLayout,
     pub(super) policy: AcceptPolicy,
@@ -62,7 +68,8 @@ impl InputPass<'_> {
     pub(super) fn run(self, ui: &mut Ui) -> InputResult {
         let InputPass {
             resp_state,
-            is_focused,
+            in_session,
+            takes_keys,
             text,
             layout,
             policy,
@@ -77,7 +84,7 @@ impl InputPass<'_> {
         } = policy;
         let mut ended = None;
 
-        let was_focused = view.was_focused(ui.record_frame_idx());
+        let was_in_session = view.was_in_session(ui.record_frame_idx());
         // Repair persisted byte offsets: the caller may have replaced `*text`.
         edit.normalize(text);
         let mut ed = Editor::new(text, edit, rules, ui.now());
@@ -86,13 +93,13 @@ impl InputPass<'_> {
         // A press that lands focus places the caret first, so its release selects all; a
         // drag or a double click keeps what it selected, as Chrome's address bar and
         // Godot's `LineEdit::select_all_on_focus` do.
-        if select_all_on_focus && is_focused && !was_focused {
+        if select_all_on_focus && in_session && !was_in_session {
             if resp_state.left.held() {
                 ed.arm_select_all_on_release();
             } else {
                 ed.select_all();
             }
-        } else if !is_focused {
+        } else if !in_session {
             ed.disarm_select_all_on_release();
         }
 
@@ -122,7 +129,7 @@ impl InputPass<'_> {
             ed.release();
         }
 
-        if !is_focused {
+        if !takes_keys {
             ed.normalize();
             return InputResult {
                 ended,

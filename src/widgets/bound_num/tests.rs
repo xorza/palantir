@@ -287,6 +287,11 @@ fn a_step_grid_snaps_from_min_inside_the_bounds() {
         grid(0.0, 1.0, 1.0 / 3.0).snapped(0.3),
         0.333_333_333_333_333
     );
+    // The bound and the anchor round too, which a short span does not show: `4.6 - 4.2` is 0.4 less
+    // seven ulps of it, still four steps of 0.1.
+    assert_eq!(grid(4.2, 4.6, 0.1).snapped(9.0), 4.6);
+    assert_eq!(grid(3.1, 4.1, 0.1).snapped(9.0), 4.1);
+    assert_eq!(grid(4.6, 4.2, 0.1).snapped(0.0), 4.2);
     // That allowance is an ulp of the span, not of the count: half a step past `1e12` whole
     // steps is no whole count, so the last grid value is `1e12`, not `1e12 + 1` past the end.
     assert_eq!(grid(0.0, 1e12 + 0.5, 1.0).snapped(2e12), 1e12);
@@ -296,6 +301,61 @@ fn a_step_grid_snaps_from_min_inside_the_bounds() {
     assert_eq!(grid(-INF, INF, 0.5).snapped(1.3), 1.5);
     assert_eq!(grid(-INF, 7.0, 2.0).snapped(9.0), 6.0);
     assert_eq!(grid(-INF, 7.0, 2.0).snapped(-9.2), -10.0);
+}
+
+/// A grid of whole numbers steps an integer exactly past 2^53, where an `f64` holds every other
+/// number, and keeps the fraction of a move: by 4, 1.6 is nearer 0 and 2.4 nearer 4. Travel past
+/// the domain stops at its last grid value.
+#[test]
+fn an_integer_on_a_whole_grid_is_exact() {
+    const ODD: i64 = (1 << 53) + 1;
+    let by_one = StoreRule::new(-INF, INF, 0).step(Some(1.0));
+    for (offset, want) in [(1.0, ODD + 1), (-1.0, ODD - 1), (0.0, ODD), (0.4, ODD)] {
+        let mut i = ODD;
+        BoundNum::from(&mut i).commit_drag(Num::I64(ODD), offset, by_one);
+        assert_eq!(i, want, "{offset}");
+    }
+    let mut i = 0_i64;
+    assert!(BoundNum::from(&mut i).parse_from("9007199254740993", by_one));
+    assert_eq!(i, ODD);
+
+    let by_four = StoreRule::new(0.0, 10.0, 0).step(Some(4.0));
+    for (value, want) in [(1.6, 0), (2.4, 4), (9.9, 8), (-3.0, 0)] {
+        let mut i = 4_i64;
+        BoundNum::from(&mut i).commit_value(value, by_four);
+        assert_eq!(i, want, "{value}");
+    }
+
+    let by_ten = StoreRule::new(-INF, INF, 0).step(Some(10.0));
+    let mut i = 0_i64;
+    for (offset, want) in [
+        (INF, 9_223_372_036_854_775_800),
+        (1e300, 9_223_372_036_854_775_800),
+        (-1e300, -9_223_372_036_854_775_800),
+    ] {
+        BoundNum::from(&mut i).commit_drag(Num::I64(0), offset, by_ten);
+        assert_eq!(i, want, "{offset}");
+    }
+    let mut narrow = 0_i32;
+    assert!(BoundNum::from(&mut narrow).parse_from("9000000000", by_ten));
+    assert_eq!(narrow, 2_147_483_640, "an i32's own last grid value");
+    BoundNum::from(&mut i).commit_drag(Num::I64(0), -1e300, by_one);
+    assert_eq!(i, i64::MIN, "by 1 the domain's end is a grid value");
+}
+
+/// Space around a typed number is dropped, as a cell copied from a table brings it, with a step
+/// grid and without.
+#[test]
+fn a_parse_drops_the_space_around_a_number() {
+    for step in [None, Some(4.0)] {
+        let rule = StoreRule::new(-INF, INF, 2).step(step);
+        for text in ["12 ", " 12", "\t12 "] {
+            let (mut i, mut f) = (0_i64, 0.0_f64);
+            assert!(BoundNum::from(&mut i).parse_from(text, rule), "{text:?}");
+            assert!(BoundNum::from(&mut f).parse_from(text, rule), "{text:?}");
+            assert_eq!((i, f), (12, 12.0), "{text:?} by {step:?}");
+        }
+    }
 }
 
 /// Every write lands on the grid: a scrub of an integer by 2.6 from 10 under a grid of 5 is

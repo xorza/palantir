@@ -1,13 +1,34 @@
 use crate::clipboard::internals;
+use crate::host::harness::internals::Passes;
+use crate::primitives::input::pointer::PointerButton;
+use crate::widgets::drag_value::DragValue;
+use crate::widgets::editable_label::EditableLabel;
+use crate::widgets::menu::Menu;
 use crate::widgets::text_edit::tests::*;
 use std::cell::RefCell;
 use std::rc::Rc;
+
+/// The `row_idx`-th row, separators included, of the open edit menu of the field `id`.
+fn menu_row(h: &Harness, id: WidgetId, row_idx: usize) -> WidgetId {
+    let menu = h
+        .node_of(Menu::menu_id(id))
+        .expect("context menu body recorded");
+    let tree = h.ui().tree(menu.plane.layer);
+    let row = tree
+        .children(menu.node)
+        .nth(row_idx)
+        .unwrap_or_else(|| panic!("menu has no row {row_idx}"));
+    tree.records.widget_id()[row.id.idx()]
+}
+
+const CUT: usize = 0;
+const PASTE: usize = 2;
+const SELECT_ALL: usize = 4;
 
 /// The default context menu wires Cut / Copy / Paste / Clear against the host buffer, end to end,
 /// and auto-closes.
 #[test]
 fn context_menu_cut_copy_paste_clear() {
-    use crate::widgets::menu::Menu;
     fn editor_id() -> WidgetId {
         WidgetId::from_hash("ctx-ed")
     }
@@ -26,19 +47,9 @@ fn context_menu_cut_copy_paste_clear() {
         h.frame(|ui| body(ui, buf));
     }
 
-    /// Click the center of the open menu's `row_idx`-th row (separators included) and run a
-    /// frame; rects are read off the tree.
     fn click_menu_row(h: &mut Harness, buf: &mut String, row_idx: usize) {
-        let menu = h
-            .node_of(Menu::menu_id(editor_id()))
-            .expect("context menu body recorded");
-        let tree = h.ui().tree(menu.plane.layer);
-        let row = tree
-            .children(menu.node)
-            .nth(row_idx)
-            .unwrap_or_else(|| panic!("menu has no row {row_idx}"));
-        let row_id = tree.records.widget_id()[row.id.idx()];
-        h.click(row_id);
+        let row = menu_row(h, editor_id(), row_idx);
+        h.click(row);
         h.frame(|ui| body(ui, buf));
     }
 
@@ -274,7 +285,6 @@ fn secondary_click_opens_text_edit_menu() {
         });
     }
 
-    use crate::widgets::menu::Menu;
     let editor_id = WidgetId::from_hash("ctx-ed-sec");
 
     let mut h = Harness::mono(SMALL);
@@ -292,8 +302,6 @@ fn secondary_click_opens_text_edit_menu() {
 
 #[test]
 fn open_menu_exclusively_owns_ordered_edit_shortcuts() {
-    use crate::widgets::menu::Menu;
-
     let a_id = WidgetId::from_hash("focused-editor");
     let b_id = WidgetId::from_hash("menu-editor");
     let mut h = Harness::mono(UVec2::new(400, 120));
@@ -337,4 +345,332 @@ fn open_menu_exclusively_owns_ordered_edit_shortcuts() {
     assert_eq!(b, "", "Select All then Cut must execute in arrival order");
     assert_eq!(h.clipboard_text().as_deref(), Some("menu"));
     assert!(!Menu::is_open(h.ui(), b_id));
+}
+
+/// The widgets that hold an edit field.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Holder {
+    Live,
+    Buffered,
+    Label,
+    Drag,
+}
+
+/// What one pass reported of the edit, in the terms every [`Holder`] has.
+#[derive(Clone, Debug, Default)]
+struct Report {
+    committed: bool,
+    committed_text: Option<String>,
+    focus_lost: bool,
+}
+
+/// A holder over `5`, beside another field a press can move the focus to.
+#[derive(Debug)]
+struct Fixture {
+    h: Harness,
+    holder: Holder,
+    text: String,
+    value: f64,
+    disabled: bool,
+    other: String,
+}
+
+impl Fixture {
+    fn new(holder: Holder) -> Self {
+        let mut h = Harness::mono(UVec2::new(400, 400));
+        h.set_clipboard_text("9");
+        let mut fixture = Self {
+            h,
+            holder,
+            text: String::from("5"),
+            value: 5.0,
+            disabled: false,
+            other: String::new(),
+        };
+        fixture.frame();
+        fixture
+    }
+
+    fn id() -> WidgetId {
+        WidgetId::from_hash("menu-session")
+    }
+
+    fn other_id() -> WidgetId {
+        WidgetId::from_hash("menu-session-other")
+    }
+
+    fn frame(&mut self) -> Passes<Report> {
+        let Self {
+            h,
+            holder,
+            text,
+            value,
+            disabled,
+            other,
+        } = self;
+        let size = (Sizing::fixed(100.0), Sizing::fixed(40.0));
+        h.frame_passes(|ui| {
+            Panel::vstack()
+                .auto_id()
+                .show(ui, |ui| {
+                    TextEdit::new(other)
+                        .id(Self::other_id())
+                        .size(size)
+                        .show(ui);
+                    match holder {
+                        Holder::Live | Holder::Buffered => {
+                            let edit = if *holder == Holder::Live {
+                                TextEdit::new(text)
+                            } else {
+                                TextEdit::buffered(text.as_str())
+                            };
+                            let edited = edit
+                                .id(Self::id())
+                                .size(size)
+                                .disabled(*disabled)
+                                .select_all_on_focus(true)
+                                .show(ui);
+                            Report {
+                                committed: edited.committed,
+                                committed_text: edited.committed_text,
+                                focus_lost: edited.focus_lost,
+                            }
+                        }
+                        Holder::Label => {
+                            let edited = EditableLabel::new(text.as_str())
+                                .id(Self::id())
+                                .size(size)
+                                .disabled(*disabled)
+                                .show(ui);
+                            Report {
+                                committed: edited.committed,
+                                committed_text: edited.committed_text,
+                                focus_lost: false,
+                            }
+                        }
+                        Holder::Drag => {
+                            let edited = DragValue::new(&mut *value)
+                                .id(Self::id())
+                                .size(size)
+                                .disabled(*disabled)
+                                .show(ui);
+                            Report {
+                                committed: edited.committed,
+                                ..Report::default()
+                            }
+                        }
+                    }
+                })
+                .inner
+        })
+    }
+
+    /// Open the field's editor with its text selected, or focus the field that is always open.
+    fn open(&mut self) {
+        match self.holder {
+            Holder::Live | Holder::Buffered => self.h.ui_mut().set_focus(Self::id()),
+            Holder::Label => EditableLabel::start_editing(self.h.ui_mut(), Self::id()),
+            Holder::Drag => DragValue::start_editing(self.h.ui_mut(), Self::id()),
+        }
+        self.frame();
+        self.frame();
+    }
+
+    fn is_open(&self) -> bool {
+        match self.holder {
+            Holder::Live | Holder::Buffered => TextEdit::in_session(self.h.ui(), Self::id()),
+            Holder::Label => EditableLabel::is_editing(self.h.ui(), Self::id()),
+            Holder::Drag => DragValue::is_editing(self.h.ui(), Self::id()),
+        }
+    }
+
+    /// Run frames, each of which must leave the session as it is.
+    fn frames_in_session(&mut self, what: &str) {
+        for _ in 0..2 {
+            let passes = self.frame();
+            assert_eq!(
+                passes.count_where(|r| r.committed || r.focus_lost),
+                0,
+                "{:?}: {what}: {passes:?}",
+                self.holder
+            );
+        }
+        assert!(self.is_open(), "{:?}: {what}: still editing", self.holder);
+    }
+
+    fn right_click(&mut self) {
+        self.h.right_click(Self::id());
+        self.frames_in_session("the right click");
+        assert!(
+            Menu::is_open(self.h.ui(), Self::id()),
+            "{:?}: the menu opened",
+            self.holder
+        );
+    }
+
+    /// Press the menu's `row`, run frames, release over it and run frames.
+    fn pick(&mut self, row: usize) {
+        let row = menu_row(&self.h, Self::id(), row);
+        self.h.press(row, PointerButton::Left);
+        self.frames_in_session("the press on a row");
+        self.h.release(PointerButton::Left);
+        self.frames_in_session("the release on a row");
+    }
+
+    /// The commits `frames` more frames report, and the text the last one hands over.
+    fn commits(&mut self, frames: usize) -> (usize, Option<String>) {
+        let mut count = 0;
+        let mut text = None;
+        for _ in 0..frames {
+            let passes = self.frame();
+            count += passes.count_where(|r| r.committed);
+            if let Some(handed) = &passes.a().committed_text {
+                text = Some(handed.clone());
+            }
+        }
+        (count, text)
+    }
+
+    /// What the holder ended on: the bound text or number, or for a buffered one the text its
+    /// commit handed over.
+    fn assert_ended(&self, handed: Option<&str>, want: &str, label: &str) {
+        let holder = self.holder;
+        match holder {
+            Holder::Live => assert_eq!(self.text, want, "{holder:?}: {label}"),
+            Holder::Buffered | Holder::Label => {
+                assert_eq!(handed, Some(want), "{holder:?}: {label}");
+            }
+            Holder::Drag => {
+                assert_eq!(self.value, want.parse::<f64>().unwrap(), "{label}");
+            }
+        }
+    }
+}
+
+const HOLDERS: [Holder; 4] = [Holder::Live, Holder::Buffered, Holder::Label, Holder::Drag];
+
+/// A field's own edit menu is part of its session: Paste by mouse over the selected `5` leaves the
+/// editor open with `9` and the focus on the field, no pass reports a commit or a lost focus, and
+/// Enter then commits the 9 once.
+#[test]
+fn a_mouse_pick_keeps_the_session_of_every_field() {
+    for holder in HOLDERS {
+        let mut f = Fixture::new(holder);
+        f.open();
+        f.right_click();
+        f.pick(PASTE);
+        assert!(!Menu::is_open(f.h.ui(), Fixture::id()), "{holder:?}");
+        assert_eq!(f.h.ui().focus(), Some(Fixture::id()), "{holder:?}");
+        f.h.key(Key::Enter);
+        let (commits, handed) = f.commits(2);
+        assert_eq!(commits, 1, "{holder:?}: Enter commits once");
+        f.assert_ended(handed.as_deref(), "9", "the pasted 9");
+    }
+}
+
+/// A right click alone starts a session, as a browser focuses a field on it: Select All, then
+/// Paste, then Enter in a buffered field nobody focused hands over `9`.
+#[test]
+fn a_right_click_starts_a_session_of_its_own() {
+    let mut f = Fixture::new(Holder::Buffered);
+    f.right_click();
+    assert_eq!(
+        f.h.ui().focus(),
+        Some(Fixture::id()),
+        "the click focused it"
+    );
+    f.pick(SELECT_ALL);
+    f.right_click();
+    f.pick(PASTE);
+    f.h.key(Key::Enter);
+    assert_eq!(f.commits(2), (1, Some(String::from("9"))));
+}
+
+/// Opened from the keyboard, the menu takes the focus as it opens, and the session holds; Escape
+/// closes the menu and the field has its focus back.
+#[test]
+fn a_menu_that_takes_the_focus_keeps_the_session() {
+    let mut f = Fixture::new(Holder::Drag);
+    for _ in 0..2 {
+        f.h.key(Key::Tab);
+        f.frame();
+    }
+    assert_eq!(f.h.ui().focus(), Some(Fixture::id()), "premise: Tab");
+    f.h.key(Key::Enter);
+    f.frames_in_session("Enter opens the editor");
+    f.right_click();
+    assert!(
+        f.h.ui().is_focus_within(Menu::menu_id(Fixture::id())),
+        "premise: the menu took the focus"
+    );
+    f.h.key(Key::Escape);
+    f.frames_in_session("Escape in the menu");
+    assert!(!Menu::is_open(f.h.ui(), Fixture::id()));
+    assert_eq!(f.h.ui().focus(), Some(Fixture::id()));
+}
+
+/// A press on a row that is off, Cut with nothing selected, and an Escape that closes the menu keep
+/// every field's session.
+#[test]
+fn a_press_on_a_disabled_row_keeps_the_session() {
+    for holder in HOLDERS {
+        let mut f = Fixture::new(holder);
+        f.open();
+        f.h.key(Key::End);
+        f.frames_in_session("End drops the selection");
+        f.right_click();
+        f.pick(CUT);
+        assert!(
+            Menu::is_open(f.h.ui(), Fixture::id()),
+            "{holder:?}: premise: the row is off"
+        );
+        f.h.key(Key::Escape);
+        f.frames_in_session("Escape");
+        assert!(!Menu::is_open(f.h.ui(), Fixture::id()), "{holder:?}");
+        assert_eq!(f.h.ui().focus(), Some(Fixture::id()), "{holder:?}");
+    }
+}
+
+/// A press on another field while the menu is open ends the session there: the typed 7 commits
+/// once, and the other field keeps the focus.
+#[test]
+fn a_press_elsewhere_under_an_open_menu_commits_once() {
+    for holder in HOLDERS {
+        let mut f = Fixture::new(holder);
+        f.open();
+        f.h.key(Key::Char('7'));
+        f.frames_in_session("typing");
+        f.right_click();
+        // A point, as the menu's own catcher lies over the field it is in.
+        f.h.click(Vec2::new(50.0, 20.0));
+        let (commits, handed) = f.commits(3);
+        assert_eq!(commits, 1, "{holder:?}");
+        f.assert_ended(handed.as_deref(), "7", "the typed 7");
+        assert!(!f.is_open(), "{holder:?}: the session ended");
+        assert_eq!(f.h.ui().focus(), Some(Fixture::other_id()), "{holder:?}");
+    }
+}
+
+/// A field disabled under its open menu closes it and commits nothing, and the menu stays closed
+/// once the field is enabled again.
+#[test]
+fn a_field_disabled_under_its_menu_closes_it_for_good() {
+    for holder in HOLDERS {
+        let mut f = Fixture::new(holder);
+        f.open();
+        f.right_click();
+        f.disabled = true;
+        assert_eq!(f.commits(2).0, 0, "{holder:?}");
+        assert!(
+            !Menu::is_open(f.h.ui(), Fixture::id()),
+            "{holder:?}: closed"
+        );
+        assert_eq!(f.h.ui().focus(), None, "{holder:?}");
+        f.disabled = false;
+        assert_eq!(f.commits(2).0, 0, "{holder:?}");
+        assert!(
+            f.h.node_of(Menu::menu_id(Fixture::id())).is_none(),
+            "{holder:?}: no menu comes back"
+        );
+    }
 }

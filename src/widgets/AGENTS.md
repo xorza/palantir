@@ -51,6 +51,13 @@ API design", hold here too.
   edit menu, undo and the input method for one caller
   ([Qt `editingFinished`](https://doc.qt.io/qt-6/qlineedit.html#editingFinished),
   [GTK4 `EditableLabel`](https://docs.gtk.org/gtk4/class.EditableLabel.html)).
+- **A field's edit menu is part of its session**: the session lasts while the field holds the focus
+  or its own menu is open, so a pick by mouse neither commits nor closes an editor; a press on
+  another widget ends it. `TextEdit::in_session` is the one answer, for the field and for the
+  widgets that show one while they edit. As Qt's `QLineEdit` sends no `editingFinished` when the
+  focus goes to its own popup
+  ([source](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qlineedit.cpp)). Refused: a
+  menu that takes no focus, which no key could walk.
 - **A menu is built on a popup, never the reverse**: the popup takes a panel and defaults, and the
   menu brings its theme. Refused: menu constructors on the popup, as egui's
   [`Popup`](https://docs.rs/egui/latest/egui/containers/struct.Popup.html) has, since `Menu` is a
@@ -75,7 +82,9 @@ API design", hold here too.
 - **One key map per role**: a slider takes the APG slider's keys
   ([APG slider](https://www.w3.org/WAI/ARIA/apg/patterns/slider/)), a drag value the spin
   button's, leaving Left and Right to the text
-  ([APG spin button](https://www.w3.org/WAI/ARIA/apg/patterns/spinbutton/)).
+  ([APG spin button](https://www.w3.org/WAI/ARIA/apg/patterns/spinbutton/)), a splitter the
+  window splitter's
+  ([APG window splitter](https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/)).
 - **A bound number is any of the crate's scalars**, a closed set and so an enum, where egui uses
   a `Numeric` trait; an `f32` is snapped in `f64`, then rounded once.
 - **A step is a snap and the arrow unit**, from `min` or from zero, as HTML's step base

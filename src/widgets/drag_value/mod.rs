@@ -30,7 +30,7 @@ use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::{self, AxisKeys};
-use crate::widgets::bound_num::{BoundNum, MAX_DECIMALS, Num, StoreRule, TravelRule};
+use crate::widgets::bound_num::{self, BoundNum, MAX_DECIMALS, Num, StoreRule, TravelRule};
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::edit_end::EditEnd;
 use crate::widgets::text_edit::text_layout;
@@ -39,44 +39,45 @@ use std::mem;
 use std::ops::RangeInclusive;
 
 /// One exclusive interaction per [`DragValue`] id: a live [`Scrub`], or an open editor, which
-/// records until its own blur or Escape ends it, as [`EditableLabel`](crate::EditableLabel)'s
-/// does.
+/// records until its session ends, as [`EditableLabel`](crate::EditableLabel)'s does.
 #[derive(Debug, Default)]
 enum DragValueState {
     #[default]
     Idle,
     Scrubbing(Scrub),
     /// [`DragValue::start_editing`] asked for the editor, which the next show seeds from the
-    /// bound value.
-    Opening,
-    /// The editor is open over `buffer`, which every frame parses into the binding, as egui's
-    /// `update_while_editing` and Qt's `keyboardTracking` default to
-    /// (<https://docs.rs/egui/latest/egui/widgets/struct.DragValue.html>). The draft stays the
-    /// widget's own: [`TextEdit::buffered`] hands its draft back only on the commit.
-    Editing {
-        buffer: String,
-        original: Num,
+    /// bound value, brought back to `restore` first where it canceled an edit just before.
+    Opening {
+        restore: Option<Num>,
     },
-    /// [`DragValue::stop_editing`] canceled the edit, so the next show restores `original`.
+    Editing(Draft),
+    /// [`DragValue::stop_editing`] canceled the edit, so the next show brings `restore` back.
     Canceling {
-        original: Num,
+        restore: Num,
     },
 }
 
-/// Whether the drag value `id` shows its editor, or opens it on its next show.
-fn is_editing(ui: &Ui, id: WidgetId) -> bool {
-    matches!(
-        ui.state::<DragValueState>(id),
-        Some(DragValueState::Opening | DragValueState::Editing { .. })
-    )
+/// An open editor's text and the value it is an edit of. Once typed in, every frame parses it into
+/// the binding, as egui's `update_while_editing` and Qt's `keyboardTracking` default to
+/// (<https://docs.rs/egui/latest/egui/widgets/struct.DragValue.html>). The draft stays the
+/// widget's own: [`TextEdit::buffered`] hands its draft back only on the commit.
+#[derive(Debug)]
+struct Draft {
+    buffer: String,
+    /// What Escape restores and a commit is a change from. It follows the bound value until the
+    /// first edit, so an untouched editor shows what the app writes and writes nothing itself.
+    base: Num,
+    typed: bool,
 }
 
-/// How the editor's frame ended the edit: committed, by Enter or the blur that ends the
-/// session, or canceled by Escape.
-#[derive(Clone, Copy, Debug)]
-struct EditClose {
-    committed: bool,
-    canceled: bool,
+impl Draft {
+    fn of(value: &BoundNum<'_>) -> Self {
+        Self {
+            buffer: value.edit_string(),
+            base: value.stored(),
+            typed: false,
+        }
+    }
 }
 
 /// A live scrub: starting value (a [`Num`]), speed and travel. Travel is retained, not the
@@ -104,9 +105,9 @@ impl Scrub {
 /// opening value. The editor holds the chip's width and scrolls longer values.
 ///
 /// The value is written live; [`ValueResponse`] reports `changed` per differing write and
-/// `committed` once per gesture (release, Enter, blur). An undo-aware caller can re-seed every
-/// frame and apply on `committed`; the widget re-writes the final value on that frame. A gesture
-/// ending while disabled is dropped.
+/// `committed` once per gesture that changed the value (release, Enter, blur). An undo-aware caller
+/// can re-seed every frame and apply on `committed`; the widget re-writes the final value on that
+/// frame. A gesture ending while disabled is dropped.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct DragValue<'a> {
@@ -259,13 +260,15 @@ impl<'a> DragValue<'a> {
         // drag value that turns disabled or not editable mid-edit closes the editor without a
         // commit, its focus given back.
         let focused = ui.focus() == Some(id);
-        let editing = is_editing(ui, id);
+        let editing = DragValue::is_editing(ui, id);
         let edits = self.editable && !response.disabled;
         if edits && (editing || (focused && typed(ui))) {
             return self.show_editing(ui, id, response.layout_rect);
         }
         if editing {
             ui.with_state::<DragValueState, _>(id, |_, state| *state = DragValueState::Idle);
+            TextEdit::blur(ui, id);
+            TextEdit::forget_session(ui, id);
         }
         if focused && response.disabled {
             ui.clear_focus();
@@ -282,9 +285,9 @@ impl<'a> DragValue<'a> {
         let drag_stopped = response.left.drag.stopped();
         if drag_started || ui.state::<DragValueState>(id).is_some() {
             ui.with_state::<DragValueState, _>(id, |_, state| {
-                if let DragValueState::Canceling { original } = *state {
+                if let DragValueState::Canceling { restore } = *state {
                     if edits {
-                        changed = self.value.restore(original);
+                        changed = self.value.restore(restore);
                     }
                     *state = DragValueState::Idle;
                 }
@@ -342,10 +345,7 @@ impl<'a> DragValue<'a> {
             ui.set_focus(id);
             response.focused = true;
             ui.with_state::<DragValueState, _>(id, |_, s| {
-                *s = DragValueState::Editing {
-                    buffer: self.value.edit_string(),
-                    original: self.value.stored(),
-                }
+                *s = DragValueState::Editing(Draft::of(&self.value));
             });
         }
 
@@ -410,8 +410,8 @@ impl<'a> DragValue<'a> {
         }
     }
 
-    /// Edit mode: the inline `TextEdit` over the same `id`, parsed back each frame. Enter or the
-    /// blur that ends the session commits and closes it; Escape restores the opening value.
+    /// Edit mode: the inline `TextEdit` over the same `id`. Enter or the blur that ends the session
+    /// closes it, a commit where the value left its [`Draft::base`]; Escape restores that.
     fn show_editing(mut self, ui: &mut Ui, id: WidgetId, prev_rect: Option<Rect>) -> ValueResponse {
         // The editor wears the chip's looks and box, or the field resizes on click; an unstyled
         // `TextEdit` would wear `theme.text_edit`.
@@ -423,60 +423,69 @@ impl<'a> DragValue<'a> {
         let sizes = self.widget.authored().size().unwrap_or_default();
         let held_w = prev_rect.map(|r| Sizing::fixed(r.size.w.max(min_size.w)));
         let width = held_w.unwrap_or_else(|| sizes.w());
-        let (mut buffer, original) = match ui
-            .with_state::<DragValueState, _>(id, |_, s| mem::take(s))
-        {
-            DragValueState::Editing {
-                buffer, original, ..
-            } => (buffer, original),
+        let mut changed = false;
+        let mut draft = match ui.with_state::<DragValueState, _>(id, |_, s| mem::take(s)) {
+            DragValueState::Editing(draft) => draft,
+            // Canceling too, where a character typed before the next show reopens the editor.
+            DragValueState::Opening {
+                restore: Some(restore),
+            }
+            | DragValueState::Canceling { restore } => {
+                changed = self.value.restore(restore);
+                Draft::of(&self.value)
+            }
             DragValueState::Idle
             | DragValueState::Scrubbing(_)
-            | DragValueState::Opening
-            | DragValueState::Canceling { .. } => (self.value.edit_string(), self.value.stored()),
+            | DragValueState::Opening { restore: None } => Draft::of(&self.value),
         };
-        let edited = {
-            let edit = TextEdit::new(&mut buffer)
-                .id(id)
-                .text_align(self.text_align)
-                .select_all_on_focus(true)
-                .style(&editor)
-                .padding(
-                    self.widget
-                        .authored()
-                        .padding()
-                        .unwrap_or(editor.defaults.padding),
-                )
-                .size((width, sizes.h()))
-                .min_size(min_size)
-                .max_size(self.widget.authored().max_size().unwrap_or(Size::INF));
-            let edited = edit.adopt_placement(&self.widget).show(ui);
-            EditClose {
-                committed: edited.committed,
-                canceled: edited.ended == Some(EditEnd::Canceled),
-            }
-        };
-        let changed = if edited.canceled {
-            self.value.restore(original)
-        } else {
-            self.value.parse_from(&buffer, self.rule())
-        };
-        // An editor without the focus after its frame never had it, as one whose opening focus
-        // another widget took first: no blur will come to close it.
-        let closed = edited.committed || edited.canceled || ui.focus() != Some(id);
+        if !draft.typed && !self.value.stored().same_bits(draft.base) {
+            draft = Draft::of(&self.value);
+            // The new number shows all selected, as the one it opened on did.
+            TextEdit::forget_session(ui, id);
+        }
+        let edit = TextEdit::new(&mut draft.buffer)
+            .id(id)
+            .text_align(self.text_align)
+            .select_all_on_focus(true)
+            .style(&editor)
+            .padding(
+                self.widget
+                    .authored()
+                    .padding()
+                    .unwrap_or(editor.defaults.padding),
+            )
+            .size((width, sizes.h()))
+            .min_size(min_size)
+            .max_size(self.widget.authored().max_size().unwrap_or(Size::INF));
+        let edited = edit.adopt_placement(&self.widget).show(ui);
+        let canceled = edited.ended == Some(EditEnd::Canceled);
+        draft.typed |= edited.changed;
+        if canceled {
+            changed |= self.value.restore(draft.base);
+        } else if draft.typed {
+            changed |= self.value.parse_from(&draft.buffer, self.rule());
+        }
+        let committed = edited.committed && !self.value.stored().same_bits(draft.base);
+        // An editor in no session after its frame never had one, as where another widget took its
+        // opening focus first: no blur will come to close it.
+        let closed = edited.committed || canceled || !TextEdit::in_session(ui, id);
         ui.with_state::<DragValueState, _>(id, |_, s| {
             *s = if closed {
                 DragValueState::Idle
             } else {
-                DragValueState::Editing { buffer, original }
+                DragValueState::Editing(draft)
             }
         });
-        if edited.canceled {
+        if closed {
+            TextEdit::forget_session(ui, id);
+        }
+        if canceled {
             ui.set_focus(id);
         }
         ValueResponse {
             response: ui.response_for(id),
             changed,
-            committed: edited.committed,
+            committed,
         }
     }
 }
@@ -492,18 +501,11 @@ impl DragValue<'_> {
         if !self.range_fill || !self.min.is_finite() || !self.max.is_finite() {
             return None;
         }
-        let share = (self.value.read().widen() - self.min) / (self.max - self.min);
-        // A share in [0, 1], which an f32 holds to well under a pixel of any field.
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "a share in [0, 1] of the chip's width"
-        )]
-        let share = if share.is_finite() {
-            share.clamp(0.0, 1.0) as f32
-        } else {
-            0.0
-        };
-        Some(share)
+        Some(bound_num::share_of(
+            self.value.read().widen(),
+            self.min,
+            self.max,
+        ))
     }
 
     /// Record the chip over its range `fill`, as two nodes, the way [`Scroll`](crate::Scroll)
@@ -635,9 +637,15 @@ impl DragValue<'static> {
     /// chip.
     pub fn start_editing(ui: &mut Ui, id: WidgetId) {
         ui.with_state::<DragValueState, _>(id, |_, state| {
-            if !matches!(state, DragValueState::Editing { .. }) {
-                *state = DragValueState::Opening;
-            }
+            *state = match mem::take(state) {
+                DragValueState::Canceling { restore } => DragValueState::Opening {
+                    restore: Some(restore),
+                },
+                DragValueState::Idle | DragValueState::Scrubbing(_) => {
+                    DragValueState::Opening { restore: None }
+                }
+                open @ (DragValueState::Opening { .. } | DragValueState::Editing(_)) => open,
+            };
         });
         ui.set_focus(id);
     }
@@ -652,22 +660,32 @@ impl DragValue<'static> {
         }
         ui.with_state::<DragValueState, _>(id, |_, state| {
             *state = match (end, mem::take(state)) {
-                (EditEnd::Canceled, DragValueState::Editing { original, .. }) => {
-                    DragValueState::Canceling { original }
-                }
+                (EditEnd::Canceled, DragValueState::Editing(draft)) => DragValueState::Canceling {
+                    restore: draft.base,
+                },
+                (
+                    EditEnd::Canceled,
+                    DragValueState::Opening {
+                        restore: Some(restore),
+                    },
+                ) => DragValueState::Canceling { restore },
                 (EditEnd::Canceled, _) => DragValueState::Idle,
                 (EditEnd::Submitted, kept) => kept,
             };
         });
-        if ui.focus() == Some(id) {
-            ui.clear_focus();
+        TextEdit::blur(ui, id);
+        if end == EditEnd::Canceled {
+            TextEdit::forget_session(ui, id);
         }
     }
 
     /// Whether the drag value `id` shows its editor, or opens it on its next show. Allocates no
     /// row.
     pub fn is_editing(ui: &Ui, id: WidgetId) -> bool {
-        is_editing(ui, id)
+        matches!(
+            ui.state::<DragValueState>(id),
+            Some(DragValueState::Opening { .. } | DragValueState::Editing(_))
+        )
     }
 }
 

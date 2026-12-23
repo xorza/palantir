@@ -62,22 +62,6 @@ impl SplitSize {
         }
     }
 
-    /// The first pane's extent of `span` where [`Self::tracks`] draws it for a splitter whose
-    /// panes keep `min_pane`, before content floors: a ratio's share, or the fixed pane at its
-    /// pixels, given way toward the floor the other pane keeps.
-    pub(super) fn first_of(self, span: f32, min_pane: f32) -> f32 {
-        match self {
-            Self::Ratio(ratio) => ratio * span,
-            Self::Fixed { half, px } => {
-                let fixed = px.min(span - min_pane).max(min_pane.min(px)).min(span);
-                match half {
-                    SplitHalf::First => fixed,
-                    SplitHalf::Second => span - fixed,
-                }
-            }
-        }
-    }
-
     /// The two panes' tracks, first then second, for a splitter whose panes keep `min_pane`: two
     /// `Fill` shares for a ratio, as before a floor; for a fixed size its pane's pixels, giving way
     /// toward the floor, beside a `Fill` pane held at it.

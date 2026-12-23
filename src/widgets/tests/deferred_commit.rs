@@ -244,6 +244,54 @@ fn a_gesture_commits_once_with_its_final_value() {
     }
 }
 
+/// A deferred caller's drag value opened and left with nothing typed commits nothing, by a press
+/// elsewhere or by Enter; with 7 typed, either commits it once.
+#[test]
+fn an_editor_commits_a_deferred_change_once() {
+    use crate::primitives::input::keyboard::key::Key;
+
+    for typed in [false, true] {
+        for enter in [false, true] {
+            let label = format!("typed {typed}, Enter {enter}");
+            let mut h = Harness::mono(UVec2::new(300, 100));
+            let mut caller = Deferred {
+                canonical: 5.0_f64,
+                show: |ui, value| {
+                    DragValue::new(value)
+                        .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                        .id(WidgetId::from_hash(ID))
+                        .show(ui)
+                },
+                read: |value| Vec2::new(*value as f32, 0.0),
+            };
+            caller.frame(&mut h);
+            h.click(WidgetId::from_hash(ID));
+            caller.frame(&mut h);
+            caller.frame(&mut h);
+            assert!(DragValue::is_editing(h.ui(), WidgetId::from_hash(ID)));
+            if typed {
+                h.key(Key::Char('7'));
+                caller.frame(&mut h);
+            }
+            if enter {
+                h.key(Key::Enter);
+            } else {
+                h.click(Vec2::new(200.0, 80.0));
+            }
+            let mut commits = 0;
+            for _ in 0..3 {
+                let passes = caller.frame(&mut h);
+                commits += passes.count_where(|e| e.committed);
+                assert!(typed || passes.count_where(|e| e.changed) == 0, "{label}");
+            }
+            assert_eq!(commits, usize::from(typed), "{label}");
+            assert!(!DragValue::is_editing(h.ui(), WidgetId::from_hash(ID)));
+            let want = if typed { 7.0 } else { 5.0 };
+            assert_eq!(caller.canonical, want, "{label}");
+        }
+    }
+}
+
 /// A commit is of a change, as HTML's `change` event is. Each widget starts at its largest
 /// value, where an arrow key toward that bound moves nothing and commits nothing. A click then
 /// moves the value to its spot and commits; a second click on the same spot moves nothing and

@@ -523,6 +523,7 @@ fn ratio_at_maps_center_edges_and_floors() {
     for (pos, extent, thickness, min_pane, min_ratio, want) in cases {
         let seam = Seam {
             extent,
+            center: 0.0,
             reserved: thickness,
             min_pane,
             min_ratio,
@@ -601,7 +602,8 @@ fn endpoint_ratios_collapse_exactly_one_pane() {
 
 /// A focused divider takes the window splitter's keys through the drag's mapping, held by
 /// `min_pane`. Seam at `400 r + 0.5`: an arrow moves `r` by 10 / 400 = 0.025, and with Shift ten of
-/// those, 0.25; End holds at 1 − 50 / 400 = 0.875; Home at 0.125. Each key commits once.
+/// those, 0.25; End holds at 1 − 50 / 400 = 0.875; Home at 0.125. A key that moves the seam
+/// commits once, and a second End or Home nothing.
 #[test]
 fn a_focused_divider_moves_by_the_keys_within_the_floors() {
     use crate::primitives::input::keyboard::key::Key;
@@ -613,13 +615,15 @@ fn a_focused_divider_moves_by_the_keys_within_the_floors() {
     frame_with(&mut h, &mut ratio);
     h.ui_mut().set_focus(split_id().with("divider"));
     frame_with(&mut h, &mut ratio);
-    for (mods, key, want) in [
-        (Modifiers::NONE, Key::ArrowRight, 0.525),
-        (Modifiers::NONE, Key::ArrowLeft, 0.5),
-        (Modifiers::NONE, Key::ArrowDown, 0.5),
-        (Modifiers::NONE, Key::End, 0.875),
-        (Modifiers::NONE, Key::Home, 0.125),
-        (Modifiers::SHIFT, Key::ArrowRight, 0.375),
+    for (mods, key, want, moved) in [
+        (Modifiers::NONE, Key::ArrowRight, 0.525, true),
+        (Modifiers::NONE, Key::ArrowLeft, 0.5, true),
+        (Modifiers::NONE, Key::ArrowDown, 0.5, false),
+        (Modifiers::NONE, Key::End, 0.875, true),
+        (Modifiers::NONE, Key::End, 0.875, false),
+        (Modifiers::NONE, Key::Home, 0.125, true),
+        (Modifiers::NONE, Key::Home, 0.125, false),
+        (Modifiers::SHIFT, Key::ArrowRight, 0.375, true),
     ] {
         h.hold_modifiers(mods);
         h.key(key);
@@ -633,9 +637,31 @@ fn a_focused_divider_moves_by_the_keys_within_the_floors() {
             .iter()
             .map(|passes| passes.count_where(|edges| edges.committed))
             .sum::<usize>();
-        let moved = key != Key::ArrowDown;
         assert_eq!(commits, usize::from(moved), "{key:?}: commits");
     }
+
+    // Stacked panes take Up and Down.
+    let mut h = Harness::mono(SURFACE);
+    let mut ratio = SplitSize::HALF;
+    let frame = |h: &mut Harness, ratio: &mut SplitSize| {
+        h.frame(|ui| {
+            Splitter::col(ratio)
+                .id(split_id())
+                .size((Sizing::fixed(100.0), Sizing::fixed(401.0)))
+                .show(ui, |_, _| {});
+        });
+    };
+    frame(&mut h, &mut ratio);
+    h.ui_mut().set_focus(split_id().with("divider"));
+    for key in [Key::ArrowRight, Key::ArrowDown] {
+        h.key(key);
+        frame(&mut h, &mut ratio);
+        frame(&mut h, &mut ratio);
+    }
+    assert!(
+        !ratio.differs(SplitSize::Ratio(0.525)),
+        "Down alone moved it: {ratio:?}"
+    );
 }
 
 /// The builder sets nothing the caller did not: the fill and the clip are defaults `show` lays
@@ -738,4 +764,97 @@ fn a_drag_and_a_reset_keep_a_fixed_split_fixed() {
             px: 200.0,
         }
     );
+}
+
+/// A gesture that ends where it began commits nothing: the seam dragged 100 px out and back, and a
+/// double-click on a split already at half.
+#[test]
+fn a_gesture_back_to_its_start_commits_nothing() {
+    let mut h = Harness::mono(SURFACE);
+    let mut ratio = SplitSize::HALF;
+    frame_with(&mut h, &mut ratio);
+    frame_with(&mut h, &mut ratio);
+    let mut commits = 0;
+    h.press(Vec2::new(200.5, 50.0), PointerButton::Left);
+    for x in [300.5, 250.5, 200.5] {
+        h.hover(Vec2::new(x, 50.0));
+        commits += frame_with(&mut h, &mut ratio).count_where(|e| e.committed);
+        if x == 300.5 {
+            assert_eq!(ratio, SplitSize::Ratio(0.75), "premise: the drag moved it");
+        }
+    }
+    h.release(PointerButton::Left);
+    for _ in 0..2 {
+        commits += frame_with(&mut h, &mut ratio).count_where(|e| e.committed);
+    }
+    assert_eq!((ratio, commits), (SplitSize::HALF, 0), "out and back");
+
+    h.double_click(Vec2::new(200.5, 50.0));
+    for _ in 0..3 {
+        commits += frame_with(&mut h, &mut ratio).count_where(|e| e.committed);
+    }
+    assert_eq!((ratio, commits), (SplitSize::HALF, 0), "a reset at half");
+}
+
+/// A seam a content floor holds moves from where it is drawn, not from where the bound size would
+/// put it. A rigid 300 px first pane in 1001 px draws `Ratio(0.1)` at 300.5: 50 px of drag make it
+/// 350 of 1000, and a key step 310. In 401 px it draws `Fixed { Second, 150 }` at 300.5 as well,
+/// the fixed pane at the 100 px left, and 50 px of drag leave that pane 50.
+#[test]
+fn a_seam_held_by_content_moves_from_where_it_is_drawn() {
+    use crate::primitives::input::keyboard::key::Key;
+
+    let fixed = |px| SplitSize::Fixed {
+        half: SplitHalf::Second,
+        px,
+    };
+    for (start, width, key, first, want) in [
+        (
+            SplitSize::Ratio(0.1),
+            1001.0,
+            false,
+            350.0,
+            SplitSize::Ratio(0.35),
+        ),
+        (
+            SplitSize::Ratio(0.1),
+            1001.0,
+            true,
+            310.0,
+            SplitSize::Ratio(0.31),
+        ),
+        (fixed(150.0), 401.0, false, 350.0, fixed(50.0)),
+    ] {
+        let label = format!("{start:?}, key {key}");
+        let mut h = Harness::mono(UVec2::new(1100, 200));
+        let mut size = start;
+        let frame = |h: &mut Harness, size: &mut SplitSize| {
+            h.frame(|ui| {
+                Splitter::row(size)
+                    .id(split_id())
+                    .size((Sizing::fixed(width), Sizing::fixed(100.0)))
+                    .show(ui, |ui, half| {
+                        if half == SplitHalf::First {
+                            Block::new()
+                                .id(split_id().with("rigid"))
+                                .size((Sizing::fixed(300.0), Sizing::FILL))
+                                .show(ui);
+                        }
+                    });
+            });
+            h.layout_rect(split_id().with("first")).unwrap().size.w
+        };
+        frame(&mut h, &mut size);
+        assert_eq!(frame(&mut h, &mut size), 300.0, "{label}: premise");
+        if key {
+            h.ui_mut().set_focus(split_id().with("divider"));
+            h.key(Key::ArrowRight);
+        } else {
+            h.press(Vec2::new(300.5, 50.0), PointerButton::Left);
+            h.drag_to(Vec2::new(350.5, 50.0));
+        }
+        assert_eq!(frame(&mut h, &mut size), first, "{label}");
+        frame(&mut h, &mut size);
+        assert!(!size.differs(want), "{label}: {size:?} != {want:?}");
+    }
 }

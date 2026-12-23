@@ -6,6 +6,7 @@ use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::text_style::{LINE_HEIGHT_FACTOR, TextStyle};
 use crate::theme::text_style_overrides::TextStyleOverrides;
+use crate::widgets::menu::Menu;
 use crate::widgets::text_edit::tests::*;
 
 #[test]
@@ -269,6 +270,17 @@ fn invalid_runtime_metrics_record_no_text_or_shaping_state() {
             Some(1),
             "{label}: selection lost on the early return",
         );
+
+        // It records no menu, so an open one is no session of its.
+        for look in h.ui_mut().theme_mut().text_edit.looks.each_mut() {
+            look.text = TextStyleOverrides::NONE
+                .with_font_size(font_size)
+                .with_line_height_factor(line_height_factor);
+        }
+        Menu::open_at(h.ui_mut(), editor_id, Vec2::ZERO);
+        let edited = h.frame_value(|ui| TextEdit::new(&mut buf).id(editor_id).show(ui));
+        assert!(!edited.response.focused, "{label}");
+        assert!(!Menu::is_open(h.ui(), editor_id), "{label}");
     }
 }
 

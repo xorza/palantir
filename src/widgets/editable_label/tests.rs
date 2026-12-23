@@ -13,6 +13,7 @@ use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::panel::Panel;
+use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::edit_end::EditEnd;
 
 #[derive(Debug, Default, PartialEq)]
@@ -377,4 +378,38 @@ fn a_caller_ends_the_edit_and_the_keys_open_it() {
             record(ui, id, true);
         });
     }
+}
+
+/// A label reopened in the frame of its commit starts from the text: over `Alpha`, `B` and Enter,
+/// which the caller refuses, reopening at once shows `Alpha` all selected, so `C` replaces it.
+#[test]
+fn an_editor_reopened_on_its_commit_starts_from_the_text() {
+    let id = WidgetId::from_hash("label-reopen");
+    let mut h = harness();
+    h.frame(|ui| {
+        record(ui, id, true);
+    });
+    open(&mut h, id, true);
+    h.key(Key::Char('B'));
+    h.frame(|ui| {
+        record(ui, id, true);
+    });
+    h.key(Key::Enter);
+    let committed = h.frame_value(|ui| {
+        let shown = record(ui, id, true);
+        if shown.committed {
+            EditableLabel::start_editing(ui, id);
+        }
+        shown
+    });
+    assert_eq!(committed.committed_text.as_deref(), Some("B"));
+    assert!(h.frame_value(|ui| record(ui, id, true)).editing);
+    assert_eq!(TextEdit::draft(h.ui(), id), Some("Alpha"));
+    h.key(Key::Char('C'));
+    h.frame(|ui| {
+        record(ui, id, true);
+    });
+    h.key(Key::Enter);
+    let committed = h.frame_value(|ui| record(ui, id, true));
+    assert_eq!(committed.committed_text.as_deref(), Some("C"));
 }

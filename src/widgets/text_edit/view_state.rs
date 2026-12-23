@@ -22,11 +22,10 @@ const BLINK_STOP_AFTER_IDLE: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Default, Debug)]
 pub(super) struct ViewState {
-    /// Written only by [`Self::roll_focus`], which also reads the edges out of it. The frame
-    /// makes a gap read as no focus: a widget that shows the field only while it edits, as
-    /// [`DragValue`](crate::DragValue) does, keeps the row through frames the field does not
-    /// record, and a bare flag would hand the next session the last one's focus.
-    last_pass: FocusPass,
+    /// Written only by [`Self::roll_session`], which also reads the edges out of it, and by
+    /// [`Self::forget_session`]. The frame makes a gap read as no session, for a field its caller
+    /// stops recording without saying so.
+    last_pass: SessionPass,
     /// The [`ScrollState`] a [`Scroll`](crate::Scroll) viewport keeps: a field is a scrolling
     /// viewport over its own text.
     pub(super) scroll: ScrollState,
@@ -39,28 +38,35 @@ pub(super) struct ViewState {
 }
 
 impl ViewState {
-    /// Whether the field's pass on the record frame before `frame` ended focused; one that did
-    /// not record then was not focused. The input pass needs it before this frame's focus is
+    /// Whether the field's pass on the record frame before `frame` ended in a session; one that
+    /// did not record then was in none. The input pass needs it before this frame's session is
     /// final.
-    pub(super) const fn was_focused(&self, frame: u64) -> bool {
-        let FocusPass { focused, frame: at } = self.last_pass;
+    pub(super) const fn was_in_session(&self, frame: u64) -> bool {
+        let SessionPass { held, frame: at } = self.last_pass;
         // A second pass of one frame reads the first's.
-        focused && (at == frame || at + 1 == frame)
+        held && (at == frame || at + 1 == frame)
     }
 
-    /// Roll onto `focused` as of record frame `frame` and report the edges crossed.
-    pub(super) const fn roll_focus(&mut self, focused: bool, frame: u64) -> FocusEdges {
-        let was = self.was_focused(frame);
-        self.last_pass = FocusPass { focused, frame };
-        FocusEdges {
-            gained: focused && !was,
-            lost: was && !focused,
+    /// Roll onto a session `held` or not as of record frame `frame` and report the edges crossed.
+    pub(super) const fn roll_session(&mut self, held: bool, frame: u64) -> SessionEdges {
+        let was = self.was_in_session(frame);
+        self.last_pass = SessionPass { held, frame };
+        SessionEdges {
+            gained: held && !was,
+            lost: was && !held,
         }
+    }
+
+    pub(super) const fn forget_session(&mut self) {
+        self.last_pass = SessionPass {
+            held: false,
+            frame: 0,
+        };
     }
 
     /// Fold this frame's wheel delta into the offset, then keep the caret visible. The field pans
     /// exactly one axis; the other is pinned by handing the solver no content on it. The caret
-    /// pulls the view only when it moved, the buffer changed, or focus just arrived: following
+    /// pulls the view only when it moved, the buffer changed, or a session just began: following
     /// it every frame would undo a wheel scroll.
     ///
     /// Returns the wheel axes the scroll can pan; the container behind gets the rest.
@@ -82,7 +88,7 @@ impl ViewState {
         };
         let caret = input.geometry.caret_pos;
         let follow_caret =
-            input.caret != self.last_followed_caret || input.changed || input.focus_gained;
+            input.caret != self.last_followed_caret || input.changed || input.session_gained;
         self.last_followed_caret = input.caret;
         let bounds = ScrollBounds {
             // A single line reserves room for the caret past its last glyph.
@@ -119,13 +125,13 @@ impl ViewState {
 
     pub(super) fn update(&mut self, input: ViewUpdateInput) -> ViewUpdate {
         let wheel_axes = self.update_scroll(input);
-        if input.focused && (input.caret_moved || input.changed || input.focus_gained) {
+        if input.in_session && (input.caret_moved || input.changed || input.session_gained) {
             self.last_caret_change = input.now;
         }
         self.block_offset = input.geometry.block_offset;
         // The idle cutoff is the anim's to apply: blink wakes paint without recording, so this
         // line would stop running long before it.
-        let caret_animation = input.focused.then_some(
+        let caret_animation = input.in_session.then_some(
             PaintAnimation::alpha(0.0, 1.0)
                 .with_started_at(self.last_caret_change)
                 .with_period(BLINK_HALF * 2)
@@ -161,24 +167,24 @@ pub(super) struct ViewUpdateInput {
     /// This frame's wheel delta in logical px; sign matches the offset.
     pub(super) wheel: Vec2,
     pub(super) caret: TextPos,
-    pub(super) focused: bool,
+    pub(super) in_session: bool,
     pub(super) caret_moved: bool,
     /// The buffer changed from any source (keys, paste, context menu); wider than the input
     /// pass's `edited`.
     pub(super) changed: bool,
-    pub(super) focus_gained: bool,
+    pub(super) session_gained: bool,
     pub(super) now: Duration,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
-struct FocusPass {
-    focused: bool,
+struct SessionPass {
+    held: bool,
     frame: u64,
 }
 
-/// Which way focus crossed this pass; see [`ViewState::roll_focus`].
+/// Whether an edit session began or ended this pass; see [`ViewState::roll_session`].
 #[derive(Clone, Copy, Debug)]
-pub(super) struct FocusEdges {
+pub(super) struct SessionEdges {
     pub(super) gained: bool,
     pub(super) lost: bool,
 }
@@ -187,28 +193,31 @@ pub(super) struct FocusEdges {
 mod tests {
     use crate::widgets::text_edit::view_state::ViewState;
 
-    /// Focus carries to the next record frame and to a second pass of the same one, and a frame
-    /// the field did not record reads as none: a session that resumes after a gap gains the focus
-    /// again, and one that resumes unfocused sees no blur.
+    /// A session carries to the next record frame and to a second pass of the same one, and a frame
+    /// the field did not record reads as none: a field that resumes after a gap begins a session
+    /// again, and one that resumes in none sees no blur. A forgotten session is over at once.
     #[test]
-    fn a_frame_the_field_skipped_reads_as_no_focus() {
+    fn a_frame_the_field_skipped_reads_as_no_session() {
         let mut view = ViewState::default();
-        let gained = view.roll_focus(true, 5);
+        let gained = view.roll_session(true, 5);
         assert!(gained.gained && !gained.lost, "frame 5 gains");
-        assert!(view.was_focused(5), "a second pass of frame 5");
-        assert!(view.was_focused(6), "the next frame");
-        assert!(!view.was_focused(7), "after a skipped frame");
+        assert!(view.was_in_session(5), "a second pass of frame 5");
+        assert!(view.was_in_session(6), "the next frame");
+        assert!(!view.was_in_session(7), "after a skipped frame");
 
-        let resumed = view.roll_focus(true, 7);
+        let resumed = view.roll_session(true, 7);
         assert!(
             resumed.gained && !resumed.lost,
-            "focus after a gap is gained"
+            "a session after a gap is gained"
         );
+        view.forget_session();
+        assert!(!view.was_in_session(7), "forgotten in its own frame");
+        assert!(view.roll_session(true, 8).gained, "the next is its own");
         let mut view = ViewState::default();
-        view.roll_focus(true, 5);
-        let unseen = view.roll_focus(false, 9);
+        view.roll_session(true, 5);
+        let unseen = view.roll_session(false, 9);
         assert!(!unseen.gained && !unseen.lost, "no blur after a gap");
-        let kept = view.roll_focus(false, 10);
+        let kept = view.roll_session(false, 10);
         assert!(!kept.lost, "still none");
     }
 }

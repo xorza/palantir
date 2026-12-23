@@ -77,7 +77,16 @@ struct PickerState {
     /// The color this picker last wrote or seeded from. Any other value in the
     /// binding is an outside edit and re-seeds the axes.
     written: Option<RgbaF32>,
+    settled: Settled,
     history: History,
+}
+
+/// The color and axes the last frame with no gesture left: what a commit is a change from, and what
+/// a canceled channel edit restores.
+#[derive(Clone, Copy, Debug, Default)]
+struct Settled {
+    color: RgbaF32,
+    coords: ColorCoords,
 }
 
 impl<'a> ColorPicker<'a> {
@@ -97,7 +106,8 @@ impl<'a> ColorPicker<'a> {
         }
     }
 
-    /// Show the alpha bar and the opacity value. Off by default.
+    /// Show the alpha bar and the opacity value. Off, the default, the panel keeps the bound
+    /// color's opacity, whatever a swatch holds.
     pub const fn alpha(mut self, alpha: bool) -> Self {
         self.body.alpha_on = alpha;
         self
@@ -192,8 +202,10 @@ const VALUE_COLS: usize = 4;
 
 const LABEL_GAP: f32 = 2.0;
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 struct Writes {
+    /// The axes the frame began at.
+    from: ColorCoords,
     /// The field, the hue bar, or the H / S / V values moved.
     axes: bool,
     /// The alpha bar or the opacity value moved.
@@ -205,18 +217,40 @@ struct Writes {
     /// A pick the history keeps: a released pointer gesture, a committed typed value, a swatch
     /// click. Not a keyboard nudge, which would fill the row with near-identical shades.
     remember: bool,
+    /// A channel's editor closed without a commit.
+    reverted: bool,
+    /// A gesture goes on past this frame: a surface or a channel is held, or a channel's editor is
+    /// open.
+    live: bool,
 }
 
 impl Writes {
+    const fn new(from: ColorCoords, alpha: f32) -> Self {
+        Self {
+            from,
+            axes: false,
+            alpha,
+            alpha_moved: false,
+            exact: None,
+            committed: false,
+            remember: false,
+            reverted: false,
+            live: false,
+        }
+    }
+
     /// A pointer surface's frame: its commit, which the history keeps when a release made it.
     const fn gestured(&mut self, edit: &ValueResponse) {
         self.committed |= edit.committed;
         self.remember |= edit.committed && edit.response.left.released();
+        self.live |= edit.response.left.held();
     }
 
     const fn typed(&mut self, cell: &CellWrite) {
         self.committed |= cell.edit.committed;
         self.remember |= cell.edit.committed && cell.pick;
+        self.reverted |= cell.reverted;
+        self.live |= cell.live;
     }
 }
 
@@ -226,6 +260,11 @@ impl Writes {
 struct CellWrite {
     edit: ValueResponse,
     pick: bool,
+    /// The editor closed in this frame without a commit. The number it put back is the rounded one
+    /// it opened on, so the color comes from [`Settled`] instead.
+    reverted: bool,
+    /// The chip is held, or its editor is open after the show.
+    live: bool,
 }
 
 /// One channel's grid cell: its caption, where it sits, and the top of its
@@ -315,20 +354,22 @@ impl PickerBody<'_> {
         let chip = domain::length_at_least(theme.chip_size, 1.0);
 
         // An outside edit moves the handles; the picker's own writes do not come
-        // back through here, which lets black keep its hue.
+        // back through here, which lets black keep its hue. A caller that adopts a color only on
+        // the commit puts the settled one back, which has its axes.
+        let model = pinned.unwrap_or_else(|| state.coords.model());
         if state.written != Some(*color) {
-            let model = pinned.unwrap_or_else(|| state.coords.model());
-            state.coords = ColorCoords::from_color(*color, model, state.coords.hue());
+            if state.written.is_none() || *color != state.settled.color {
+                state.settled = Settled {
+                    color: *color,
+                    coords: ColorCoords::from_color(*color, model, state.coords.hue()),
+                };
+            }
+            state.coords = state.settled.coords;
             state.written = Some(*color);
         }
-        if let Some(model) = pinned {
-            state.coords = state.coords.with_model(model);
-        }
+        state.coords = state.coords.with_model(model);
 
-        let mut writes = Writes {
-            alpha: color.a,
-            ..Writes::default()
-        };
+        let mut writes = Writes::new(state.coords, color.a);
 
         let field = ColorField::new(&mut state.coords)
             .texel_size(texel_size)
@@ -394,13 +435,10 @@ impl PickerBody<'_> {
         if pinned.is_none() {
             rows.model_switch(ui);
         }
-        rows.swatch_row(ui, swatches);
+        rows.swatch_row(ui, alpha_on, swatches);
 
         let Rows { state, writes, .. } = rows;
-        PanelEdits {
-            changed: apply(state, color, writes),
-            committed: writes.committed,
-        }
+        apply(state, color, writes)
     }
 }
 
@@ -537,7 +575,7 @@ impl Rows<'_> {
         let value_id = cell_id.with("value");
         // Read before the show, which closes an editor on its commit.
         let editing = DragValue::is_editing(ui, value_id);
-        let edit = Panel::vstack()
+        let mut edit = Panel::vstack()
             .id(cell_id)
             .gap(LABEL_GAP)
             .grid_cell(cell.cell)
@@ -555,9 +593,14 @@ impl Rows<'_> {
                     .show(ui)
             })
             .inner;
+        let open = DragValue::is_editing(ui, value_id);
+        let reverted = editing && !open && !edit.committed && !edit.response.disabled;
+        edit.changed &= !reverted;
         CellWrite {
             edit,
             pick: editing || edit.response.left.released(),
+            reverted,
+            live: open || edit.response.left.held(),
         }
     }
 
@@ -578,8 +621,9 @@ impl Rows<'_> {
         self.state.coords = self.state.coords.with_model(model);
     }
 
-    /// The preset or history row. Clicking a swatch picks it outright.
-    fn swatch_row(&mut self, ui: &mut Ui, swatches: SwatchRow<'_>) {
+    /// The preset or history row. Clicking a swatch picks it outright, its opacity too where the
+    /// panel edits one.
+    fn swatch_row(&mut self, ui: &mut Ui, alpha_on: bool, swatches: SwatchRow<'_>) {
         let id = self.id;
         let theme = self.theme;
         let colors: &[RgbaF32] = match swatches {
@@ -606,6 +650,11 @@ impl Rows<'_> {
                 }
             });
         if let Some(color) = picked {
+            let color = if alpha_on {
+                color
+            } else {
+                color.with_alpha(self.writes.alpha)
+            };
             self.writes.exact = Some(color);
             self.writes.alpha = color.a;
             self.writes.committed = true;
@@ -615,14 +664,19 @@ impl Rows<'_> {
 }
 
 /// Fold this frame's writes into the bound color, rebuilding only the part the moved control
-/// owns; whether the color moved.
-fn apply(state: &mut PickerState, color: &mut RgbaF32, writes: Writes) -> bool {
+/// owns. Axes that moved and still make the same color, as a hue does over black or gray, leave it
+/// alone, as the conversion gives a gray back an ulp off. A commit is of a color that left the
+/// settled one.
+fn apply(state: &mut PickerState, color: &mut RgbaF32, writes: Writes) -> PanelEdits {
     let next = if let Some(exact) = writes.exact {
         exact
-    } else if writes.axes {
+    } else if writes.axes && state.coords.to_color() != writes.from.to_color() {
         state.coords.to_color().with_alpha(writes.alpha)
     } else if writes.alpha_moved {
         color.with_alpha(writes.alpha)
+    } else if writes.reverted && !writes.axes {
+        state.coords = state.settled.coords.with_model(state.coords.model());
+        state.settled.color
     } else {
         *color
     };
@@ -635,10 +689,19 @@ fn apply(state: &mut PickerState, color: &mut RgbaF32, writes: Writes) -> bool {
             state.coords = ColorCoords::from_color(next, model, state.coords.hue());
         }
     }
-    if writes.remember {
+    let committed = writes.committed && *color != state.settled.color;
+    if committed && writes.remember {
         state.history.push(*color);
     }
-    changed
+    // Without a commit too: axes that moved under one color settle, so black keeps the hue it was
+    // given, and so does what a gesture left that ended with the panel disabled or closed.
+    if committed || !writes.live {
+        state.settled = Settled {
+            color: *color,
+            coords: state.coords,
+        };
+    }
+    PanelEdits { changed, committed }
 }
 
 /// What the model switch calls `model`: the picker's text, not the color model's.

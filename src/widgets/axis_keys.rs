@@ -128,6 +128,34 @@ impl AxisKeys {
         }),
     };
 
+    /// The keys of a divider between two panes side by side, as the WAI-ARIA APG's window splitter
+    /// takes them: Left and Right move it, Home and End go to either end
+    /// (<https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/>).
+    pub(crate) const SPLITTER_X: Self = Self {
+        steps: &[KeyPair {
+            back: Key::ArrowLeft,
+            forward: Key::ArrowRight,
+        }],
+        page: None,
+        ends: Some(KeyPair {
+            back: Key::Home,
+            forward: Key::End,
+        }),
+    };
+
+    /// [`Self::SPLITTER_X`] for stacked panes: Up and Down move the divider.
+    pub(crate) const SPLITTER_Y: Self = Self {
+        steps: &[KeyPair {
+            back: Key::ArrowUp,
+            forward: Key::ArrowDown,
+        }],
+        page: None,
+        ends: Some(KeyPair {
+            back: Key::Home,
+            forward: Key::End,
+        }),
+    };
+
     /// What a widget walking an axis takes from an enclosing scope: the arrows, Home and End
     /// (`CARET`), and Page Up and Down (`PAGE`).
     pub(crate) const SCOPE: KeyFilter = KeyFilter::CARET.union(KeyFilter::PAGE);

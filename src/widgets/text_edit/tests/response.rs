@@ -346,7 +346,7 @@ fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
         &'static [Step],
         &'static [Option<&'static str>],
     );
-    let cases: [Case; 6] = [
+    let cases: [Case; 8] = [
         (
             "an edit commits on Enter",
             &[Focus, Type('x'), Press(Key::Enter)],
@@ -384,6 +384,16 @@ fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
             &[Focus, Type('x'), Value("z"), Press(Key::Enter)],
             &[None, None, None, Some("xa")],
         ),
+        (
+            "a line break in the value shows as a space and is no edit",
+            &[Value("a\nb"), Focus, Press(Key::Enter)],
+            &[None, None, None],
+        ),
+        (
+            "an edit over a line break hands over the one line",
+            &[Value("a\nb"), Focus, Type('x'), Press(Key::Enter)],
+            &[None, None, None, Some("xa b")],
+        ),
     ];
     let id = WidgetId::from_hash(EDITOR);
     for (label, steps, want) in cases {
@@ -395,12 +405,12 @@ fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
                     .id(id)
                     .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
                     .show(ui)
-                    .committed_text
             })
             .a()
             .clone()
         };
-        assert_eq!(frame(&mut h, current), None, "{label}: first frame");
+        let first = frame(&mut h, current).committed_text;
+        assert_eq!(first, None, "{label}: first frame");
         let got: Vec<Option<String>> = steps
             .iter()
             .map(|step| {
@@ -415,7 +425,13 @@ fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
                     Blur => h.ui_mut().clear_focus(),
                     Value(value) => current = value,
                 }
-                frame(&mut h, current)
+                let edited = frame(&mut h, current);
+                assert_eq!(
+                    edited.changed,
+                    matches!(step, Type(_)),
+                    "{label}: {step:?} edits only by typing"
+                );
+                edited.committed_text
             })
             .collect();
         let want: Vec<Option<String>> = want.iter().map(|w| w.map(str::to_owned)).collect();

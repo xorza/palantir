@@ -13,7 +13,7 @@ use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::AxisKeys;
-use crate::widgets::bound_num::{BoundNum, MAX_DECIMALS, StoreRule, TravelRule};
+use crate::widgets::bound_num::{self, BoundNum, MAX_DECIMALS, StoreRule, TravelRule};
 use crate::widgets::press_start;
 use std::ops::RangeInclusive;
 
@@ -112,9 +112,10 @@ impl<'a> Slider<'a> {
             .is_some_and(|at| self.value.commit_value(range.value_at(at.x), rule));
         let keyed = !response.disabled && ui.is_focus_within(id) && {
             let travel = AxisKeys::SLIDER.read(&mut self.widget, ui);
+            let grain = self.value.unit(self.decimals);
             let keys = TravelRule {
-                step: range.key_unit(self.value.unit(self.decimals)),
-                page: (range.max - range.min) / 10.0,
+                step: range.key_unit(grain),
+                page: range.key_page(grain),
                 min: range.min,
                 max: range.max,
             };
@@ -174,17 +175,10 @@ struct SliderRange {
 }
 
 impl SliderRange {
-    /// Fraction (0..1) of the way from `min` to `max` that `value` sits. Division and clamp stay in
-    /// `f64`, as narrowing first would pin whole classes of ranges to one end. A non-finite share
-    /// reads as the low end, per [`domain::fraction_or`]. A reversed range runs `min` at the left;
-    /// the exact inverse of [`Self::value_at`].
+    /// Fraction (0..1) of the way from `min` to `max` that `value` sits; the exact inverse of
+    /// [`Self::value_at`].
     fn fraction_of(self, value: f64) -> f32 {
-        let share = (value - self.min) / (self.max - self.min);
-        if share.is_finite() {
-            share.clamp(0.0, 1.0) as f32
-        } else {
-            0.0
-        }
+        bound_num::share_of(value, self.min, self.max)
     }
 
     /// Inverse of [`Self::fraction_of`], in `f64` to keep the bound value's precision.
@@ -201,6 +195,16 @@ impl SliderRange {
         self.step
             .unwrap_or_else(|| span.abs() / 100.0)
             .max(grain)
+            .copysign(span)
+    }
+
+    /// The value a page moves by: a tenth of the range, but at least a step, or a page over a
+    /// coarse grid would round back to where it began; Blink's range input takes the larger of the
+    /// two as well.
+    fn key_page(self, grain: f64) -> f64 {
+        let span = self.max - self.min;
+        (span.abs() / 10.0)
+            .max(self.key_unit(grain).abs())
             .copysign(span)
     }
 }

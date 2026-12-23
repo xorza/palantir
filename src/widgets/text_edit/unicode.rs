@@ -10,6 +10,16 @@ pub(super) fn sanitize_single_line(s: &str) -> Cow<'_, str> {
         return Cow::Borrowed(s);
     }
     let mut out = String::with_capacity(s.len());
+    push_single_line(&mut out, s);
+    Cow::Owned(out)
+}
+
+/// [`sanitize_single_line`] of `s` onto the end of `out`.
+pub(super) fn push_single_line(out: &mut String, s: &str) {
+    if !s.contains(['\n', '\r']) {
+        out.push_str(s);
+        return;
+    }
     let mut prev_was_break = false;
     for ch in s.chars() {
         if ch == '\n' || ch == '\r' {
@@ -22,7 +32,6 @@ pub(super) fn sanitize_single_line(s: &str) -> Cow<'_, str> {
             prev_was_break = false;
         }
     }
-    Cow::Owned(out)
 }
 
 /// Next grapheme-cluster boundary strictly after `offset` (clamped to

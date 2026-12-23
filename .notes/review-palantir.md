@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 15 batches, 185 items
+- [Part 2: Plan](#part-2-plan): 14 batches, 169 items
 
 # Part 1: Proposal
 
@@ -23,33 +23,29 @@ rules one owner. It moves no layer.
 
 Ordered by what they cost a person using an app.
 
-1. **Each editor decides for itself when an edit session ends and what counts as a commit.** The
-   field's own menu ends the session, so Paste by mouse closes a drag value. Opening an editor can
-   rewrite a value nobody touched. The color picker and the splitter commit gestures that changed
-   nothing. (WT1, WT4, WT5, WT10, WT11, WT13, WR-1, WR-2, WS-4, WS-7)
-2. **Input is read against the wrong moment or the wrong owner.** One frame's events are judged
+1. **Input is read against the wrong moment or the wrong owner.** One frame's events are judged
    under a state another event of that frame changes. Focus passes through a barrier to what lies
    under it. A disabled or hidden overlay keeps half of its claims. (CI-1 to CI-4, CI-6 to CI-8, SC-1, SC-3,
    WO1, WO4, WR-3, WS-2, WS-6, PI-1)
-3. **A place is read from last frame, or before an inner step moved it.** Nested scrolls pan to where
+2. **A place is read from last frame, or before an inner step moved it.** Nested scrolls pan to where
    a row was. An offset is clamped to a box that does not exist yet. A grid tells its parent a
    smaller least size than it takes. Color chips and handles sit where last frame's size puts them.
    (LA1 to LA5, WS-1, WS-5, WS-8, WS-10, WS-11, WO3, WO5, WR-5 to WR-7, PI-3)
-4. **The window's facts have no owner and no unit.** Position, fill and monitor are asked at the
+3. **The window's facts have no owner and no unit.** Position, fill and monitor are asked at the
    wrong moments and mixed in three units, so a restored window reopens elsewhere. Two platform
    watches can act on a foreign message or report out of order. (HW-1 to HW-6)
-5. **The harness does more than one frame at a time, and reads state that lags its own queue.** So a
+4. **The harness does more than one frame at a time, and reads state that lags its own queue.** So a
    test or a script can click the wrong place, lose text or miss its picture. (HD-2 to HD-9)
-6. **A shape computed in one frame of reference is read in another.** Turned shadows, icons and
+5. **A shape computed in one frame of reference is read in another.** Turned shadows, icons and
     text, dash ends, sub-pixel boxes and the reflected gradient. (GP1, GP2, RF1 to RF3, PG1, PC-1, SH-3)
-7. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
+6. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
     material fails far from the call that passed it, or in debug alone. (SH-2, PI-5, PC-2 to PC-4,
     PC-9, AP1, TH-7, TH-8, TH-11, WS-12)
-8. **The theme promises contrast that its test does not measure.** The test holds a hand-written
+7. **The theme promises contrast that its test does not measure.** The test holds a hand-written
     list of pairs, and the three recipes that miss their floor are not on it. (TH-1, TH-2, TH-4, TH-9)
-9. **Checks that cannot fail.** A conversion test that compares an instruction with itself, and 60
+8. **Checks that cannot fail.** A conversion test that compares an instruction with itself, and 60
     GPU tests no gate runs. (SW3, DU1, DU5, HW-9, WR-9, CM-4, CM-6)
-10. **One structure is written several times, or one file holds two.** The keyed slab of three pool
+9. **One structure is written several times, or one file holds two.** The keyed slab of three pool
     tenants, the color-only pass, the theme walk, and three pairs of modules that import each other.
     (DU2, DU7, TH-10, WR-11, SH-4, MG1 to MG3)
 
@@ -97,78 +93,6 @@ pub(crate) fn begin<'e>(
     load: wgpu::LoadOp<wgpu::Color>,
 ) -> wgpu::RenderPass<'e>;
 ```
-
-### Edit sessions and commits
-
-`src/widgets/text_edit/` [WT1, WT5]
-
-```rust
-impl TextEdit<'static> {
-    /// Whether the field `id` is in an edit session: it holds the focus, or its edit menu is open.
-    pub(crate) fn in_session(ui: &Ui, id: WidgetId) -> bool { ui.focus() == Some(id) || Menu::is_open(ui, id) }
-    /// Take the focus from the field and its menu, and close the menu: the field's next pass ends the session and commits.
-    pub(crate) fn blur(ui: &mut Ui, id: WidgetId);
-    /// Drop the session of a field its wrapper stops recording: closes its menu, `view.last_pass = SessionPass::default()`,
-    /// `commit_pending = false`. Mints no row.
-    pub(crate) fn forget_session(ui: &mut Ui, id: WidgetId);
-}
-```
-
-```rust
-// view_state.rs, in place of `FocusPass` and `FocusEdges`
-struct SessionPass { held: bool, frame: u64 }
-struct SessionEdges { /* as `FocusEdges` */ }
-// input_pass.rs, in place of `is_focused`
-struct InputPass<'a> { /* as today, but */ in_session: bool, takes_keys: bool }
-```
-
-- One answer to "is this field still edited", asked by the field and by both widgets that wrap it. A
-  field's own menu is part of its session.
-
-`src/widgets/drag_value/mod.rs` [WT4, WT11, WT13]
-
-```rust
-enum DragValueState {
-    #[default] Idle,
-    Scrubbing(Scrub),
-    Opening { restore: Option<Num> },   // WT13
-    Editing(Draft),
-    Canceling { restore: Num },
-}
-/// An open editor's text and the value it is an edit of.
-struct Draft {
-    buffer: String,
-    /// What Escape restores and a commit is a change from; follows the bound value until the first edit.
-    base: Num,
-    typed: bool,
-}
-impl Draft { fn of(value: &BoundNum<'_>) -> Self }   // edit_string(), stored(), false
-```
-
-- `Draft::base` follows the bound value until the first edit. A commit is a value that differs from
-  it, so an untouched editor writes nothing and commits nothing.
-
-`src/widgets/color_picker/mod.rs` [WR-1, WR-2]
-
-```rust
-struct PickerState { coords: ColorCoords, written: Option<RgbaF32>, settled: Settled, history: History }
-/// The color and axes the last commit or outside edit left: what a commit is a change from, and what a canceled channel edit restores.
-#[derive(Clone, Copy, Debug, Default)]
-struct Settled { color: RgbaF32, coords: ColorCoords }
-fn apply(state: &mut PickerState, color: &mut RgbaF32, writes: Writes) -> PanelEdits;
-```
-
-`src/widgets/splitter/` [WS-4, WS-7, WS-13]
-
-```rust
-struct SplitterState { drag: Option<SeamDrag>, sync: Option<PendingSync> }
-/// A live drag: the seam's center where it latched, and the size it found.
-struct SeamDrag { from_px: f32, start: SplitSize }
-/// The arranged size is due on the next record; a key or a reset commits it there if it differs from `commit_from`.
-struct PendingSync { commit_from: Option<SplitSize> }
-```
-
-- `AxisKeys::SPLITTER_X` and `SPLITTER_Y` join the key maps in `axis_keys.rs`.
 
 ### Focus, keys and overlays
 
@@ -703,12 +627,12 @@ WinitRuntime purge ─ WgpuBackend::purge_atlases
 in one record, a widget at a time
 ├─ Scroll::show ─ Viewports note (new) ─ reveal, inner scrolls first (new) ─ keys where innermost ─ body
 ├─ TextEdit::show
-│  ├─ TextEdit::in_session(&Ui, WidgetId) -> bool (new)
+│  ├─ TextEdit::in_session(&Ui, WidgetId) -> bool
 │  ├─ InputPass::run ─ TextProbe::hit(Vec2) -> TextPos, caret(TextPos) -> Caret, row_range
-│  ├─ Editor::show_menu ─ ViewState::roll_session (new)
+│  ├─ Editor::show_menu ─ ViewState::roll_session
 │  └─ TextProbe::selection_rects ─ PaintInput::record
-├─ DragValue::show ─ show_editing ─ TextEdit::show, BoundNum::parse_from ─ StoreRule::snapped_whole (new)
-├─ ColorPicker::show ─ PickerBody::record ─ apply(&mut PickerState, &mut RgbaF32, Writes) -> PanelEdits (new)
+├─ DragValue::show ─ show_editing ─ TextEdit::show, BoundNum::parse_from ─ StoreRule::snapped_whole
+├─ ColorPicker::show ─ PickerBody::record ─ apply(&mut PickerState, &mut RgbaF32, Writes) -> PanelEdits
 ├─ Popup::show ─ OverlayScope::claim, record ─ arrow_entry ─ Ui::enter_focus_by_key (new)
 └─ DockView::show ─ scan ─ TabCarry::follow, DockFocus (new) ─ DockState::apply
 
@@ -873,187 +797,6 @@ A choice an item marks *Decided* is settled.
 The `before` baselines a timing item compares with are criterion's, in the target folder of the apple
 host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before` makes them again and
 compares. Benches run on an idle machine, one at a time, by the rules of `ps/benches/AGENTS.md`.
-
-## Batch 6: edit sessions and commits
-
-Files: `src/widgets/{text_edit, drag_value, editable_label, slider, bound_num, color_picker, splitter, axis_keys.rs, tests}`, `src/widgets/AGENTS.md`
-
-In this order: the session protocol, the drag value, the picker, the splitter, then the number rules.
-
-- [ ] **WT1: A field's own edit menu ends its session, so a mouse pick commits and closes a DragValue or EditableLabel, and a buffered field drops the edit.**
-  - **Where and what:** menu_item.rs `focusable(true)`; input/mod.rs `on_pointer_pressed` moves focus on the left press; text_edit/mod.rs:358, 455; drag_value/mod.rs:465;
-    editable_label/mod.rs:260. Release frame of a buffered field: `show_menu` edits the draft, then pass B finds `!was_focused && draft != shown` (mod.rs:338) and resets it.
-    Worse, if focus came from the keyboard, `MenuLanding::land` moves focus into the menu as it opens, so the wrapped editor closes on the
-    right click alone. Also: a field that turns disabled skips `show_menu`, so its `TriggerRow` stays open and the menu comes back when the field is enabled again.
-    Native practice: Qt's `QLineEdit::focusOutEvent` does not emit `editingFinished` when the focus goes to a popup whose parent is the line edit
-    ([source](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qlineedit.cpp)).
-  - **Target:**
-    - text_edit/mod.rs, the protocol, documented there:
-      (Declared in the proposal.)
-      `blur` clears the focus when it is `id` or `ui.is_focus_within(Menu::menu_id(id))`.
-    - `EditField::pass`, in order: (1) disabled: `TextEdit::blur(ui, id)`. (2) Not disabled and `response.right.clicked()`: `ui.set_focus(id)`, as browsers
-      and Qt focus on the secondary press. (3) `let mut in_session = TextEdit::in_session(ui, id); response.focused = in_session;` so the look, selection wash and caret hold.
-      (4) `input_scope`, caret, wash, `ViewUpdateInput.focused` read `in_session`. (5) Keys, `ime_preedit` and `request_ime_area` read the real
-      `ui.focus() == Some(id)`: a menu opened by `Menu::open_at` on another field must not take the focused field's keys or preedit. (6) `roll_focus` moves BELOW `show_menu`
-      and takes `in_session` computed again there, so a close that ends the session reports in the same pass. (7) The `!metrics_valid()` branch calls
-      `Menu::close(ui, id)` first, as it records no menu.
-    - `Editor::show_menu`: when the menu's response is `closed()` and `ui.focus().is_none_or(|_| ui.is_focus_within(menu.id))`, `ui.set_focus(field.id)`. It must be in this
-      pass: `Focus::reconcile` returns focus only after pass B, which would already see a blur. An outside press on another widget keeps the focus there, so the session ends and commits;
-      one on nothing only dismisses the menu.
-    - `InputPass { in_session: bool, takes_keys: bool, .. }` in place of `is_focused`: select-all arm/disarm on `in_session`, the early return on `!takes_keys`.
-    - view_state.rs: `was_focused` -> `was_in_session`, `FocusPass { focused, .. }` -> `SessionPass { held: bool, frame: u64 }`, `roll_focus` -> `roll_session`, `FocusEdges` -> `SessionEdges`.
-    - Wrappers: `closed = committed || canceled || !TextEdit::in_session(ui, id)`; if `closed`, `TextEdit::forget_session(ui, id)`. The same call where `show` closes an open editor
-      because it is disabled or not editable. `stop_editing`: `TextEdit::blur(ui, id)`, and for `Canceled` also `forget_session`.
-    - `Menu::open_at` on an unfocused field needs no owner call: it steals no focus; the open menu is a session of its own, which commits as the menu closes unless the focus was
-      inside the menu or nowhere, when the field takes it. `open_menu_exclusively_owns_ordered_edit_shortcuts` and `context_menu_cut_copy_paste_clear` hold as written.
-    - widgets/AGENTS.md, one bullet: "**A field's edit menu is part of its session**", with the Qt source. Docs of `TextEditResponse::{committed, focus_lost}` say the menu keeps the session.
-    - Tests (context_menu.rs), clipboard "9", one table over {live, buffered, EditableLabel, DragValue} starting at "5", all selected: right click, press Paste, release:
-      text "9", editor open, focus on the field, no `committed` and no `focus_lost` in any pass; Enter: exactly one commit, "9" (`committed_text: Some("9")` for the two buffered ones, 9.0 for the
-      drag value). Cases: right click on an unfocused buffered field "5", Select All, right click, Paste, Enter -> `Some("9")`; the editor opened by Enter on a Tab-focused DragValue survives the right click;
-      a press on the disabled Cut row, then Escape, keeps the session; a press on another widget with the menu open commits once; a field disabled with its menu open shows no menu when enabled again.
-  - **Public API:** behavior only: a right click focuses the field; the field's own menu fires no `focus_lost` / `committed`
-  - **Needs:** WT5 (same protocol, one change)
-
-- [ ] **WT5: A DragValue or EditableLabel reopened on the next recorded frame resumes the ended session: nothing selected, old caret, old draft.**
-  - **Where and what:** Enter leaves `last_pass = { focused: true, N }`; `was_focused(N + 1)` holds (view_state.rs:43). Frames are recorded on demand, so N+1 can come seconds later: type 7 2 Enter, wait, type 5
-    -> buffer "725.0". `EditableLabel` committed and restarted by the app in that frame skips the draft reset (mod.rs:338).
-  - **Target:** `TextEdit::forget_session` (WT1) wherever a wrapper goes from its editor to its label or chip. The frame test in `was_in_session` stays, for a field its caller stops recording.
-    Tests: spin.rs `typing_into_the_focused_chip_replaces_the_value` gains 7, 2, Enter, then 5 on the very next frame -> buffer "5", Enter -> 5.0; editable_label: over "A" type "B", Enter,
-    the caller keeps "A" and calls `start_editing` in the commit frame -> next frame the draft is "A", all selected; typing "C" and Enter gives `Some("C")`.
-  - **Public API:** behavior only (the bug)
-  - **Needs:** lands with WT1
-
-- [ ] **WT4, WT11: An open DragValue editor writes and commits a value nobody typed.**
-  - **Where and what:** drag_value/mod.rs:458-462 parses the seed back on every editing frame: 150 under `range(0..=100)` becomes 100 on opening, 0.13 under `step(0.25)` becomes 0.25, an outside change is
-    overwritten. :476-480 commits an unchanged session. The rule is decided: `ValueResponse::committed` ("an edit ended by Enter or focus loss ... A commit is of a change") and widgets/AGENTS.md landed in `fcf839530`
-    ("Value widgets commit a change only"); the test that pins the opposite (`unparseable_and_non_finite_drafts_commit_without_writing`, `aaaeb9110`) is older. The AGENTS exception is for a text edit,
-    which returns `TextEditResponse`. Qt agrees: `editingFinished` is not emitted without a text change.
-  - **Target:** (drag_value/mod.rs); a flag beside today's `original` would still let Escape restore over an outside change, so the base follows the value until the first edit:
-    (Declared in the proposal.)
-    In `show_editing`: before the field records, `if !draft.typed && !value.stored().same_bits(draft.base) { draft = Draft::of(&value); TextEdit::forget_session(ui, id); }` (the new number shows, all selected);
-    after it, `draft.typed |= edited.changed`; `changed` is `restore(base)` on a cancel, `parse_from` when `typed`, else false; `committed = edited.committed && !value.stored().same_bits(draft.base)`.
-    `Num::same_bits` becomes `pub(crate)`. While typed, the parse runs each frame, the committing one included, so a deferred caller is served. Fix the comment on `Editing`; the doc of `DragValue` says `committed`
-    "once per gesture that changed the value".
-    Tests: 150 in `0..=100` and 0.13 by 0.25, open + Enter and open + blur: value kept, `(false, false)`, editor closed; value 5 -> 9 under an untouched editor: buffer "9.0", Escape leaves 9; type 7 after that,
-    Escape -> 9; the four bad drafts now `(false, false)`. `set_edit_buffer` also sets `typed`. `deferred_commit.rs` gains the editable drag value: click, click away -> `(false, false)`.
-  - **Public API:** behavior only: `DragValue` no longer reports `committed` for an edit that leaves the value as it was.
-  - **Needs:** `forget_session` (WT1/WT5)
-
-- [ ] **WT13: `start_editing` right after `stop_editing(Canceled)` forgets the value to restore.**
-  - **Where and what:** drag_value/mod.rs:636-643 replaces `Canceling` with `Opening`; the live binding still holds the typed 42, which then seeds the editor. Public API, no caller in the repository.
-  - **Target:** with WT4's enum. `start_editing`: `Editing` and `Opening` stay; `Canceling { restore }` -> `Opening { restore: Some(restore) }`; the rest -> `Opening { restore: None }`. The opening show restores first (its result is the frame's
-    `changed`), then `Draft::of`. `stop_editing(Canceled)`: `Editing(draft)` -> `Canceling { restore: draft.base }`; `Opening { restore: Some(n) }` -> `Canceling { restore: n }`; else `Idle`.
-    Test, third case of `a_caller_starts_and_stops_the_edit`: 5, type 42, cancel, start, frame -> buffer "5.0", value 5; Escape -> 5, no commit.
-  - **Needs:** WT4
-
-- [ ] **WT10: An idle single-line buffered field over text with a line break reports `changed` on each pass and hands over a rewrite nobody typed.**
-  - **Where and what:** mod.rs:331-344 refills the draft from the raw text, `enforce_single_line` (editor.rs:391) cleans it and sets `edited`. Real in Darkroom: `const_editor::text` over a string constant with a break loses it on
-    a click in and out. `sanitize_single_line` returns an owned `String` on a break, so calling it per frame would allocate.
-  - **Target:** unicode.rs `pub(super) fn push_single_line(out: &mut String, s: &str)` holds the loop (a plain `push_str` when break-free); `sanitize_single_line` calls it in its owned branch. `buffered_pass` fills `shown` by
-    `push_single_line`, or `push_str` when `self.multiline`. Doc of `TextEdit::buffered`: a break in `current` shows as a space, and an unedited field hands nothing back.
-    Tests: `a_buffered_field_hands_over_a_changed_draft_on_commit` gains `[Value("a\nb"), Focus, Press(Enter)]` -> all `None`, with `changed` false on each frame, and `[Value("a\nb"), Focus, Type('x'), Press(Enter)]` ->
-    last `Some("xa b")`.
-  - **Public API:** behavior only (the bug)
-
-- [ ] **WR-1: The color picker reports `committed` when the bound color did not change.**
-  - **Where and what:** color_picker/mod.rs:400-403 never compares. Traced: a click on the swatch of the current color; the hue bar over black; a channel editor opened and left. `History::push` drops a color already first, so
-    the row gains nothing when the color is its newest; the showcase's own `recent.insert(0, ..)` does gain a duplicate. On gray, `to_color()` does not depend on the hue (chroma is exactly 0 in both models), but it can
-    differ from the bound color by an ulp, so a hue drag there rewrites it.
-  - **Target:** (color_picker/mod.rs):
-    (Declared in the proposal.)
-    - Seeding (`written != Some(*color)`): if `written` is `None` or `*color != settled.color`, `settled = { *color, from_color(..) }` as today; then `coords = settled.coords.with_model(model)`. So a deferred caller that puts the settled
-      color back gets its axes back.
-    - `Writes` gains `from: ColorCoords` (the axes after seeding) and `editing: bool` (a channel editor is open after its show). `apply` takes the axes branch only if `state.coords.to_color() != writes.from.to_color()`: a second
-      conversion, on frames an axis moved.
-    - `committed = writes.committed && *color != settled.color`; the history push needs `committed && writes.remember`.
-    - Then `if committed || (!writes.editing && *color == settled.color) { settled = { *color, state.coords } }`: the second half keeps the hue black was given.
-    Test: a "picker" part of `a_gesture_that_moves_nothing_commits_nothing`: swatch of the current color, hue bar over black, hue bar over `0x808080` (bits unchanged), open and blur R: each `(false, false)` on every frame,
-    `history.peek()` unchanged. A field drag that ends on another color commits once. `keyboard_nudges_leave_the_history_alone` holds.
-  - **Public API:** behavior only (the documented contract)
-  - **Needs:** WT11 closes the same gap for other callers of `DragValue`
-
-- [ ] **WR-2: Escape in a channel editor of the picker does not bring the color back.**
-  - **Where and what:** `value_cell` edits a rounded copy: hue 223.7° shows 224; type 5, Escape -> `with_hue(224/360)`. R, G, B rebuild from bytes. With WT11 an unchanged blur also closes with no commit, so "canceled" cannot
-    outrank the rest of `Writes`: the blur frame is also the press frame of the strip that took the focus.
-  - **Target:** in `value_cell`, `reverted = editing && !DragValue::is_editing(ui, value_id) && !edit.committed && !edit.response.disabled`; when set, `edit.changed = false`, so the rounded value is not written. `CellWrite` gains `reverted` and
-    `editing`, and `Writes::typed` folds both. In `apply`, after the exact, axes and alpha branches: `else if writes.reverted && !writes.axes { state.coords = settled.coords.with_model(state.coords.model()); settled.color }`. No
-    `CellEnd` enum: `pick` answers another question.
-    It also covers a value typed back to the shown number (5, then 224, Enter): no commit, and the exact 223.7° returns.
-    Test: `ColorCoords::new(Okhsv, 0.6214, 0.437, 0.613).to_color()` with alpha 0.333, for H, S, R and A (alpha on) and V (alpha off): one frame, keep `color` and `coords`; focus, type 9, frame (premise: color moved), Escape,
-    frame: `(true, false)`, color and coords equal the start bit for bit. Black with hue 200/360: type 9 in R, Escape -> black, hue still 200/360.
-  - **Needs:** WR-1; WT4/WT11 first
-
-- [ ] **WR-10: A swatch click changes the opacity of a picker that shows no opacity.**
-  - **Where and what:** color_picker/mod.rs:608-613 against :479 and :528, where the hex field and R, G, B keep the bound alpha. The type's doc: "Each control writes only the part of the color it owns". No test or caller relies on
-    the present behavior; the showcase's second panel (alpha off, `Fixed(recent)`) shows the bug.
-  - **Target:** `fn swatch_row(&mut self, ui: &mut Ui, alpha_on: bool, swatches: SwatchRow<'_>)`; the pick is `if alpha_on { color } else { color.with_alpha(self.writes.alpha) }`. Doc of `ColorPicker::alpha`: "Off, the panel keeps the bound
-    color's opacity, whatever a swatch holds." Test: binding alpha 0.5, `Fixed(&[opaque red])`: click -> alpha 1.0 with `alpha(true)`, 0.5 with it off, red in both.
-  - **Public API:** behavior only
-
-- [ ] **WS-4: A divider held by its content's floor has a dead zone.**
-  - **Where and what:** splitter/mod.rs:183 takes the bound size, `Panes::arranged_size` the drawn one. `Ratio(0.1)`, 1001 px, rigid 300 px first pane: seam drawn at 300.5, drag starts from 100.5. `Fixed { First, 100 }` with rigid content has NO
-    dead zone: a fixed track reads no content floor (grid_track_store.rs `resolve_axis`), so it is drawn at 100. A fixed split shows the bug when the FILL pane is rigid: `Fixed { Second, 150 }` in 401 px with a rigid 300 px first pane
-    draws the seam at 300.5 (the fixed track yields to 100), against a computed 250.5.
-  - **Target:** `Panes::seam_center(self, ui: &Ui, rule: f32) -> Option<f32>` = `axis.main(first.layout_rect?.size) + rule * 0.5`; `Seam` gains `center: f32` from it (`seam` is `None` without it). The drag latches `seam.center`, the keys step from it.
-    `center` and `SplitSize::first_of` go.
-    Tests: the ratio case: drag +50 -> first pane 350, `Ratio(0.35)`; ArrowRight -> 310, `Ratio(0.31)`; the fixed case: drag +50 -> panes 350 and 50, `Fixed { Second, 50 }`. `ratio_at_maps_center_edges_and_floors` fills the new field.
-  - **Needs:** with WS-7
-
-- [ ] **WS-7: `Splitter` commits gestures that change nothing.**
-  - **Where and what:** splitter/mod.rs:241-242. A second End, a drag out and back, a double click at half: each commits. The dock and Darkroom do not read it.
-  - **Target:**
-    (Declared in the proposal.)
-    `start` is this frame's `size` at the latch. `committed = !disabled && (drag.stopped() && state.drag.is_some_and(|d| size.differs(d.start)) || synced && state.sync.and_then(|s| s.commit_from).is_some_and(|from| size.differs(from)))`. Next
-    `sync`: on a resize, `commit_from` is an unlanded one carried over, else `Some(size)` for a key or reset, else `None`; a sync that did not land stays; else `None`. `drag` lives while the drag is live.
-    Tests: `a_focused_divider_moves_by_the_keys_within_the_floors` gains a second End and a second Home, 0 commits each (`moved` becomes a column); 200.5 -> 300.5 -> 200.5, release: 0 commits, `Ratio(0.5)`; a double click at half: 0.
-    The existing drag test keeps its one commit on the release and one on the reset.
-  - **Public API:** behavior only (the documented contract)
-  - **Needs:** with WS-4
-
-- [ ] **WS-13: The splitter builds its key map from a scroll's.**
-  - **Where and what:** splitter/mod.rs:221-224, :347-360; widgets/AGENTS.md "One key map per role".
-  - **Target:** axis_keys.rs `pub(crate) const SPLITTER_X: Self` (Left/Right, no page, Home/End) and `SPLITTER_Y` (Up/Down, same), written out, one doc with the
-    [APG window splitter](https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/) link; `KEYS_Y` goes, `SCROLL_X_ALONE` stays the scroll's alone. No new test: the key test covers X; add one Down row on a `col` splitter,
-    0.5 -> 0.525 over a 400 px span.
-  - **Needs:** with WS-4/WS-7
-
-- [ ] **WT2: A step grid with a nonzero min often loses its last step.**
-  - **Where and what:** bound_num/mod.rs:125. Replayed: `4.2..=4.6` by 0.1 gives 3 steps, `3.1..=4.1` 9, `36.6..=37.4` 7; over 61,642 decimal ranges today's test loses the last step in 16,478, the target in none, and a bound a
-    millionth of a step short still floors in all.
-  - **Target:** `let slack = f64::EPSILON * (bound.abs() + self.anchor.abs() + span.abs());` compared with `<=`. It is a proven bound: half an ulp each for the bound and the anchor, and for the difference, the step times the count, and the
-    product, is `EPSILON * (0.5 * (|bound| + |anchor|) + 1.5 * |span|)`, and `|span| <= |bound| + |anchor|`. The doc comment of `steps_to` says that instead of "the span and the product". Infinite bounds still fall through
-    (NaN and inf compare false). Tests in `a_step_grid_snaps_from_min_inside_the_bounds`: `4.2..=4.6` by 0.1 at 9 -> 4.6; `3.1..=4.1` -> 4.1; `4.6..=4.2` at 0 -> 4.2; the `1e12 + 0.5` row stays.
-
-- [ ] **WT12: With a `step`, an `i64` past 2^53 goes through `f64`: Up can lower it and a typed number changes.**
-  - **Where and what:** bound_num/mod.rs:172 and :269. 2^53+1, step 1, Up: stored 2^53, one lower. `Num::widen`'s doc "no write-back path uses it" is false. Rounding the offset to a whole step before the division rounds twice, so it
-    moves the snap points: a slider `0..=10` by 4 at 1.6 would go to 4, not 0. The fraction must be kept.
-  - **Target:** `StoreRule`:
-    ```rust
-    /// The grid point nearest `whole + part` on a grid of whole numbers, exact where an `f64` is not; `None` for no grid or one that holds fractions.
-    fn snapped_whole(self, whole: i64, part: f64) -> Option<i64>
-    ```
-    `step` and `anchor` must be whole and inside the `i64` range. In `i128`: `n = whole - anchor`, `k = n / step + (((n % step) as f64 + part) / step as f64).round() as i128`, clamped to `steps_to(lo, ceil)` / `steps_to(hi, floor)`
-    (saturating casts), result `anchor + k * step` clamped to `i64`. `commit_drag` on an integer target splits its move by `trunc`: for `Num::I64(a)`, `a.saturating_add(offset.trunc() as i64)` and `offset.fract()`; for `Num::F64(a)`,
-    the same of `a + offset`; `None` falls to today's path. `parse_from` passes `Num::I64(n)`, not `n as f64`. Checked against today's snap on 400,000 small cases: equal but for exact half-way points (0.4%), which now round away
-    from where the move began, as a scrub with no grid does. Fix the `widen` doc. Tests: at 2^53+1 by 1: Up -> 2^53+2, Down -> 2^53, typed "9007199254740993" kept; `0..=10` by 4 at 1.6 -> 0, at 2.4 -> 4;
-    `every_write_lands_on_the_step_grid` unchanged.
-  - **Needs:** after WT2 (same function)
-
-- [ ] **WT6: Page Up and Page Down do nothing on a slider whose tenth is under half a step.**
-  - **Where and what:** slider/mod.rs:117. `0..=1` by 0.25 from 0.5: `(0.5 + 0.1) / 0.25 = 2.4` -> 0.5. Blink's `bigStep` is the larger of a tenth and the step
-    ([RangeInputType](https://chromium.googlesource.com/chromium/blink/+blame/master/Source/core/html/forms/RangeInputType.cpp)).
-  - **Target:** `SliderRange::key_page(self, grain: f64) -> f64 { let span = self.max - self.min; (span.abs() / 10.0).max(self.key_unit(grain).abs()).copysign(span) }`; `page: range.key_page(grain)` with the one `grain` both calls read.
-    Tests: from 0.5 over `0..=1` by 0.25, Page Up 0.75 and Page Down 0.25 (a small table of its own, as `a_focused_slider_walks_by_key` starts at 5.0); an `i64` at 2 over `0..=4` -> 3 and 1.
-
-- [ ] **WT14: A typed or pasted number with a space around it is dropped silently.**
-  - **Where and what:** `f64::from_str` and `i64::from_str` refuse outer spaces; the single-line paste turns a copied cell's line break into one. The picker's hex field already trims.
-  - **Target:** `let text = text.trim();` first in `BoundNum::parse_from`. Test: `"12 "` and `" 12"` -> 12 for `i64` and `f64`, with and without a step.
-
-- [ ] **WT17: Three small duplicates.**
-  - **Where and what:** slider/mod.rs:181 and drag_value/mod.rs:491; drag_value/mod.rs:67 and :669; editor.rs:151 and :245. Same bodies.
-  - **Target:** `pub(crate) fn share_of(value: f64, min: f64, max: f64) -> f32` in bound_num/mod.rs, 0 for a non-finite share, else clamped to `0..=1`, holding the one cast expectation; `SliderRange::fraction_of` and
-    `DragValue::range_fraction` call it. The free `is_editing` goes, its body into `DragValue::is_editing`. `mark_local_edit` goes, its three calls become `clear_goal`. No new test.
-  - **Needs:** do the drag_value part with WT4
 
 ## Batch 7: focus, keys and overlays
 
@@ -1816,7 +1559,7 @@ CM-4 asks for one `UPDATE_GOLDEN=1` run after it.
   - **Where and what:** 117 tests: 56 golden fixtures, the golden-name check and 60 others. Neither `gate-test` nor ci.yml names `visual`. AGENTS.md:236 gives the reason, "Goldens are local to an adapter", which does not cover the 60, the damage oracle among them.
   - **Target:** `#[ignore = "its golden is local to an adapter: cargo visual"]` on the 56 golden tests and the golden-name check; `--test visual` in `gate-test`; the `visual` alias ends in `-- --include-ignored`, after which a filter still works. `an_offscreen_frame_records_its_window_commands` reads no pixel and moves to src/host/offscreen/tests/mod.rs. AGENTS.md:236 says which half the gate runs.
   - **Measured on CI (2026-12-23):** all pass on each system, none needs a tolerance. On software adapters they take 6.0 s on Linux and 41 s on Windows, and 6.8 s on macOS, beside a `gate-test` of 31, 111 and 34 s there. On a GPU of a person's machine they take 0.35 to 2.9 s.
-  - **Open:** they fit the 30 s rule on Linux and macOS, not on the Windows runner. Either the gate takes them on every system, as it is one chain and the suite holds the only check that a partial repaint equals a full one, pixel for pixel, at 42 s more of a job of 8 minutes (the pick); or the Windows lane leaves them out, which is a second gate to keep.
+  - **Decided:** the gate takes them on every system, as it is one chain and the suite holds the only check that a partial repaint equals a full one, pixel for pixel, at 42 s more of an 8-minute job on the Windows runner, past the 30 s rule there alone. Refused: a Windows lane without them, a second gate to keep.
 
 - [ ] **SW11: the visual suite repeats small helpers.**
   - **Where and what:** the 2 x 2 image stands three times in ps/tests/visual/fixtures/turn.rs; the tolerance block in shadow.rs:498, :901 and in shapes.rs:509-519; `settled_frame(0, ..)` is `frame(..)`; `size(X)` after `new(X)` changes nothing, also at ps/tests/visual/main.rs:64.
@@ -1990,7 +1733,7 @@ Files: comments, doc comments, `AGENTS.md`, `.notes/PERF.md`; no code but CI-10'
 
 - [ ] **WT18: A test's doc sits on its neighbor.**
   - **Where and what:** tests/multiline.rs:95-97 describes `soft_wrapped_motions_move_by_visual_row`, which has no doc, on top of `vertical_moves_keep_a_goal_column`'s.
-  - **Target:** move those three lines above `soft_wrapped_motions_move_by_visual_row`. The `steps_to` comment goes with WT2.
+  - **Target:** move those three lines above `soft_wrapped_motions_move_by_visual_row`.
 
 - [ ] **CI-10: a second bare block around the body of `narrowest_side`.**
   - **Where and what:** src/cascade/plane_cascade.rs:174-198, confirmed: the braces scope nothing.

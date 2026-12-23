@@ -12,8 +12,9 @@ use crate::theme::color_picker::ColorPickerTheme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
-use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_picker::swatch_row::SwatchRow;
+use crate::widgets::color_picker::{ColorPicker, PickerState};
+use crate::widgets::drag_value::DragValue;
 use crate::widgets::text_edit::TextEdit;
 use glam::{UVec2, Vec2};
 
@@ -268,8 +269,6 @@ fn the_swatch_row_shows_only_when_asked() {
 /// Keyboard nudges commit but stay out of the history.
 #[test]
 fn keyboard_nudges_leave_the_history_alone() {
-    use crate::widgets::color_picker::PickerState;
-
     let id = WidgetId::from_hash("picker-nudges");
     let mut h = harness();
     let mut color = RgbaF32::hex(0x4cd3ff);
@@ -367,4 +366,241 @@ fn the_hex_field_commits_a_typed_color_and_nothing_else() {
         Some("#FF8800"),
         "the draft dropped"
     );
+}
+
+/// A gesture that leaves the color as it was reports nothing and adds no swatch: a click on the
+/// swatch of the current color, the hue bar over black and over a gray, whose bits stay though the
+/// conversion gives them back an ulp off, and a channel's editor opened and left.
+#[test]
+fn a_gesture_that_keeps_the_color_commits_nothing() {
+    #[derive(Clone, Copy, Debug)]
+    enum Gesture {
+        Swatch,
+        Hue,
+        OpenAndLeave,
+    }
+    for (start, gesture) in [
+        (0x4cd3ff, Gesture::Swatch),
+        (0x000000, Gesture::Hue),
+        (0x808080, Gesture::Hue),
+        (0x4cd3ff, Gesture::OpenAndLeave),
+    ] {
+        let label = format!("{start:06x} {gesture:?}");
+        let id = WidgetId::from_hash("picker-keeps");
+        let mut h = harness();
+        let mut color = RgbaF32::hex(start);
+        let frame = |h: &mut Harness, color: &mut RgbaF32| {
+            h.frame_passes(|ui| {
+                ColorPicker::new(color)
+                    .swatches(SwatchRow::History)
+                    .id(id)
+                    .show(ui)
+            })
+        };
+        // The color is in the row, yet not at its front, where a pick would move it.
+        let mut row = vec![RgbaF32::WHITE, color];
+        frame(&mut h, &mut color);
+        h.ui_mut().with_state::<PickerState, _>(id, |_, state| {
+            for color in row.iter().rev() {
+                state.history.push(*color);
+            }
+            row = state.history.peek().to_vec();
+        });
+        frame(&mut h, &mut color);
+        let mut passes = Vec::new();
+        match gesture {
+            Gesture::Swatch => {
+                h.click(id.with("swatch").with(1_usize));
+                passes.push(frame(&mut h, &mut color));
+            }
+            Gesture::Hue => {
+                let bar = h.rect(id.with("hue")).expect("the hue bar");
+                h.press(id.with("hue"), PointerButton::Left);
+                passes.push(frame(&mut h, &mut color));
+                h.drag_to(bar.center() + Vec2::new(40.0, 0.0));
+                passes.push(frame(&mut h, &mut color));
+                h.release(PointerButton::Left);
+                passes.push(frame(&mut h, &mut color));
+            }
+            Gesture::OpenAndLeave => {
+                let red = id.with("R").with("value");
+                h.click(red);
+                passes.push(frame(&mut h, &mut color));
+                passes.push(frame(&mut h, &mut color));
+                assert!(DragValue::is_editing(h.ui(), red), "{label}: premise");
+                h.ui_mut().clear_focus();
+                passes.push(frame(&mut h, &mut color));
+            }
+        }
+        passes.push(frame(&mut h, &mut color));
+        for frame in &passes {
+            assert_eq!(
+                frame.count_where(|e| e.changed || e.committed),
+                0,
+                "{label}: {frame:?}"
+            );
+        }
+        assert_eq!(color, RgbaF32::hex(start), "{label}: bit for bit");
+        assert_eq!(
+            h.state::<PickerState>(id).unwrap().history.peek(),
+            &*row,
+            "{label}"
+        );
+    }
+}
+
+/// Live, and for a caller that adopts a color only on the commit: a drag of the field commits once,
+/// on the release, with the color it reached, and black keeps the hue the bar gave it, past a red
+/// typed over it and dropped.
+#[test]
+fn a_field_drag_commits_once_and_black_keeps_a_given_hue() {
+    let id = WidgetId::from_hash("picker-drag-once");
+    for deferred in [false, true] {
+        let mut h = harness();
+        let start = RgbaF32::hex(0x4cd3ff);
+        let mut color = start;
+        let frame = |h: &mut Harness, color: &mut RgbaF32| {
+            h.frame_passes(|ui| {
+                let mut draft = *color;
+                let edges = ColorPicker::new(&mut draft).id(id).show(ui);
+                if edges.committed || !deferred {
+                    *color = draft;
+                }
+                edges
+            })
+        };
+        frame(&mut h, &mut color);
+        h.press(Vec2::new(100.0, 80.0), PointerButton::Left);
+        assert_eq!(frame(&mut h, &mut color).count_where(|e| e.committed), 0);
+        h.drag_to(Vec2::new(150.0, 40.0));
+        assert_eq!(frame(&mut h, &mut color).count_where(|e| e.committed), 0);
+        assert_eq!(color == start, deferred, "a live caller sees each step");
+        h.release(PointerButton::Left);
+        let released = frame(&mut h, &mut color);
+        assert_eq!(released.count_where(|e| e.committed), 1, "{deferred}");
+        assert_ne!(color, start, "{deferred}");
+        let coords = h.state::<PickerState>(id).unwrap().coords;
+        assert_eq!(coords.to_color(), color, "{deferred}: the axes made it");
+
+        let mut h = harness();
+        let mut color = RgbaF32::hex(0x000000);
+        let hue_of = |h: &Harness| h.state::<PickerState>(id).unwrap().coords.hue();
+        frame(&mut h, &mut color);
+        h.click(id.with("hue"));
+        frame(&mut h, &mut color);
+        let hue = hue_of(&h);
+        assert!(hue > 0.0, "premise: the bar moved the hue");
+        h.ui_mut().set_focus(id.with("R").with("value"));
+        h.key(Key::Char('9'));
+        frame(&mut h, &mut color);
+        assert_ne!(hue_of(&h), hue, "premise: the typed red has its own hue");
+        h.key(Key::Escape);
+        frame(&mut h, &mut color);
+        assert_eq!(color, RgbaF32::hex(0x000000), "{deferred}");
+        assert_eq!(hue_of(&h), hue, "{deferred}");
+    }
+}
+
+/// A drag the panel is disabled under leaves its color uncommitted, and the next gesture starts
+/// from there: Escape in an untouched editor keeps that color, and a pick of the color from before the
+/// drag is a change that commits.
+#[test]
+fn a_dropped_drag_settles_where_it_left_the_color() {
+    let id = WidgetId::from_hash("picker-dropped-drag");
+    let start = RgbaF32::hex(0x4cd3ff);
+    let given = [start];
+    let mut h = harness();
+    let mut color = start;
+    let frame = |h: &mut Harness, color: &mut RgbaF32, disabled: bool| {
+        h.frame_value(|ui| {
+            ColorPicker::new(color)
+                .swatches(SwatchRow::Fixed(&given))
+                .id(id)
+                .disabled(disabled)
+                .show(ui)
+        })
+    };
+    frame(&mut h, &mut color, false);
+    h.press(Vec2::new(100.0, 80.0), PointerButton::Left);
+    assert!(!frame(&mut h, &mut color, false).committed);
+    assert!(!frame(&mut h, &mut color, true).committed);
+    h.release(PointerButton::Left);
+    assert!(!frame(&mut h, &mut color, true).committed);
+    frame(&mut h, &mut color, false);
+    let left = color;
+    assert_ne!(left, start, "premise: the drag moved it");
+
+    DragValue::start_editing(h.ui_mut(), id.with("R").with("value"));
+    frame(&mut h, &mut color, false);
+    for _ in 0..2 {
+        h.key(Key::Escape);
+        frame(&mut h, &mut color, false);
+    }
+    assert_eq!(color, left, "nothing was typed");
+
+    h.click(id.with("swatch").with(0_usize));
+    frame(&mut h, &mut color, false).assert_signals(true, true, "the pick");
+    assert_eq!(color, start);
+}
+
+/// Escape in a channel's editor brings back the color and the axes bit for bit, where the editor
+/// itself holds a rounded number: a hue of 223.7° shows 224.
+#[test]
+fn escape_in_a_channel_restores_the_exact_color() {
+    let id = WidgetId::from_hash("picker-channel-escape");
+    for (channel, alpha_on) in [
+        ("H", true),
+        ("S", true),
+        ("R", true),
+        ("A", true),
+        ("V", false),
+    ] {
+        let mut h = harness();
+        let mut color = ColorCoords::new(ColorModel::Okhsv, 0.6214, 0.437, 0.613)
+            .to_color()
+            .with_alpha(0.333);
+        let frame = |h: &mut Harness, color: &mut RgbaF32| {
+            h.frame_value(|ui| ColorPicker::new(color).alpha(alpha_on).id(id).show(ui))
+        };
+        frame(&mut h, &mut color);
+        let start = color;
+        let coords = h.state::<PickerState>(id).unwrap().coords;
+        h.ui_mut().set_focus(id.with(channel).with("value"));
+        h.key(Key::Char('9'));
+        frame(&mut h, &mut color);
+        assert_ne!(color, start, "{channel}: premise: 9 moved it");
+        h.key(Key::Escape);
+        frame(&mut h, &mut color).assert_signals(true, false, channel);
+        assert_eq!(color, start, "{channel}");
+        assert_eq!(
+            h.state::<PickerState>(id).unwrap().coords,
+            coords,
+            "{channel}"
+        );
+    }
+}
+
+/// A swatch gives its opacity only to a panel that edits one: an opaque red over a color of
+/// opacity 0.5 makes it 1.0 with the alpha bar and leaves 0.5 without.
+#[test]
+fn a_swatch_gives_its_opacity_only_where_it_shows() {
+    let given = [RgbaF32::hex(0xff0000)];
+    let id = WidgetId::from_hash("picker-swatch-alpha");
+    for (alpha_on, want) in [(true, 1.0), (false, 0.5)] {
+        let mut h = harness();
+        let mut color = RgbaF32::hex(0x4cd3ff).with_alpha(0.5);
+        let mut record = |h: &mut Harness| {
+            h.frame_value(|ui| {
+                ColorPicker::new(&mut color)
+                    .alpha(alpha_on)
+                    .swatches(SwatchRow::Fixed(&given))
+                    .id(id)
+                    .show(ui)
+            })
+        };
+        record(&mut h);
+        h.click(id.with("swatch").with(0_usize));
+        record(&mut h).assert_signals(true, true, "the pick");
+        assert_eq!(color, given[0].with_alpha(want), "alpha {alpha_on}");
+    }
 }

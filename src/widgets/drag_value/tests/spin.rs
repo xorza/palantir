@@ -31,7 +31,7 @@ fn a_scrub_focuses_the_chip_and_stays_a_scrub() {
     assert!(
         !matches!(
             h.state::<DragValueState>(id).unwrap(),
-            DragValueState::Editing { .. }
+            DragValueState::Editing(_)
         ),
         "and opened no editor",
     );
@@ -133,7 +133,7 @@ fn typing_into_the_focused_chip_replaces_the_value() {
     h.key(Key::Char('7'));
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     match h.state::<DragValueState>(id).unwrap() {
-        DragValueState::Editing { buffer, .. } => assert_eq!(buffer, "7"),
+        DragValueState::Editing(draft) => assert_eq!(draft.buffer, "7"),
         state => panic!("the typed character opened no editor: {state:?}"),
     }
     h.key(Key::Enter);
@@ -143,6 +143,32 @@ fn typing_into_the_focused_chip_replaces_the_value() {
     h.key(Key::ArrowUp);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     assert_eq!(canonical, 7.01);
+}
+
+/// A character typed on the frame after a commit starts a session of its own, all selected: 72 and
+/// Enter, then 5 on the very next frame edits `5`, where the ended session's caret made it `725.0`.
+#[test]
+fn an_editor_reopened_on_the_next_frame_starts_afresh() {
+    let id = WidgetId::from_hash("dv-spin-reopen");
+    let mut h = Harness::mono(SURFACE);
+    let mut canonical = 5.0_f64;
+    deferred_frame(&mut h, id, &mut canonical, TYPED);
+    h.ui_mut().set_focus(id);
+    deferred_frame(&mut h, id, &mut canonical, TYPED);
+    for key in [Key::Char('7'), Key::Char('2'), Key::Enter] {
+        h.key(key);
+        deferred_frame(&mut h, id, &mut canonical, TYPED);
+    }
+    assert_eq!(canonical, 72.0);
+    h.key(Key::Char('5'));
+    deferred_frame(&mut h, id, &mut canonical, TYPED);
+    match h.state::<DragValueState>(id).unwrap() {
+        DragValueState::Editing(draft) => assert_eq!(draft.buffer, "5"),
+        state => panic!("the typed character opened no editor: {state:?}"),
+    }
+    h.key(Key::Enter);
+    deferred_frame(&mut h, id, &mut canonical, TYPED);
+    assert_eq!(canonical, 5.0);
 }
 
 /// A step is a snap and the arrow unit, as a slider's is: over `0..=10` by 2.5, Up from 5 is 7.5,

@@ -86,7 +86,7 @@ impl<'a> Editor<'a> {
     /// [`class`](crate::KeyPress::class).
     pub(super) fn show_menu(&mut self, ui: &mut Ui, field: &Response, filter: KeyFilter) -> bool {
         let mut clicked_action = None;
-        Menu::context(field).show(ui, |ui| {
+        let menu = Menu::context(field).show(ui, |ui| {
             // Runs only while the menu is open, so a closed menu takes no handle.
             let clipboard = ui.clipboard();
             let mut closes = false;
@@ -125,6 +125,14 @@ impl<'a> Editor<'a> {
         });
         if let Some(action) = clicked_action {
             action.execute(self, &ui.clipboard());
+        }
+        // In this pass, as focus returns from a closed overlay only once the frame settles, and
+        // the pass before that would read a blur. A press on another widget keeps its focus there.
+        if let Some(menu) = menu
+            && menu.closed()
+            && (ui.focus().is_none() || ui.is_focus_within(menu.id))
+        {
+            ui.set_focus(field.id);
         }
         self.edited
     }
@@ -250,10 +258,6 @@ impl<'a> Editor<'a> {
         self.state.reconcile(self.text);
     }
 
-    const fn mark_local_edit(&mut self) {
-        self.state.goal = None;
-    }
-
     /// The one way a session writes the buffer, keeping what the history saw of it equal.
     fn splice(&mut self, range: ops::Range<usize>, replacement: &str) {
         debug_assert!(self.history_checked, "an edit reconciles the history first");
@@ -301,7 +305,7 @@ impl<'a> Editor<'a> {
         if let Some(count) = &mut self.state.char_count {
             *count = *count - removed_chars.unwrap() + inserted_chars.unwrap();
         }
-        self.mark_local_edit();
+        self.clear_goal();
         self.edited = true;
     }
 
@@ -321,7 +325,7 @@ impl<'a> Editor<'a> {
         self.splice(delta.start..end, replacement);
         self.state.caret = TextPos::downstream(selection.caret);
         self.state.selection = selection.selection;
-        self.mark_local_edit();
+        self.clear_goal();
         self.edited = true;
     }
 
@@ -410,7 +414,7 @@ impl<'a> Editor<'a> {
         if self.state.char_count.is_some() {
             self.state.char_count = Some(self.text.chars().count());
         }
-        self.mark_local_edit();
+        self.clear_goal();
         self.edited = true;
     }
 

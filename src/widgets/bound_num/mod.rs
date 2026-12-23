@@ -47,7 +47,7 @@ pub(crate) enum Num {
 
 impl Num {
     /// Whether `other` is this value bit for bit, so a float's `-0.0` and `0.0` differ.
-    const fn same_bits(self, other: Self) -> bool {
+    pub(crate) const fn same_bits(self, other: Self) -> bool {
         match (self, other) {
             (Self::I64(a), Self::I64(b)) => a == b,
             (Self::F64(a), Self::F64(b)) => a.to_bits() == b.to_bits(),
@@ -55,13 +55,29 @@ impl Num {
         }
     }
 
-    /// This value as an `f64` for visual quantities; lossy past 2^53, so no
-    /// write-back path uses it.
+    /// This value as an `f64` for visual quantities; lossy past 2^53, so an integer is written
+    /// back through it only on a step grid that holds fractions.
     pub(crate) const fn widen(self) -> f64 {
         match self {
             Self::I64(v) => v as f64,
             Self::F64(v) => v,
         }
+    }
+}
+
+/// How far along `min..=max` `value` sits, 0 at `min`, which may be above `max`. Division and clamp
+/// stay in `f64`, as narrowing first would pin whole classes of ranges to one end; a range whose
+/// ends meet or do not end covers none of it.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a share in [0, 1], which an f32 holds to well under a pixel of any widget"
+)]
+pub(crate) fn share_of(value: f64, min: f64, max: f64) -> f32 {
+    let share = (value - min) / (max - min);
+    if share.is_finite() {
+        share.clamp(0.0, 1.0) as f32
+    } else {
+        0.0
     }
 }
 
@@ -117,15 +133,43 @@ impl StoreRule {
         round_to_decimals(self.anchor + k * step, digits)
     }
 
+    /// [`Self::snapped`] for an integer: the grid point nearest `whole + part`, exact where an
+    /// `f64` is not, that `range`, the target's own, holds. `None` with no grid, or with one that
+    /// holds fractions.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the step and the anchor are whole and inside the `i64` range, and a step count \
+                  past `i128`, as an unbounded side's, saturates"
+    )]
+    fn snapped_whole(self, whole: i64, part: f64, range: RangeInclusive<i64>) -> Option<i64> {
+        let step = self.step?;
+        let is_i64 = |v: f64| v.fract() == 0.0 && v.abs() < -(i64::MIN as f64);
+        if !is_i64(step) || !is_i64(self.anchor) {
+            return None;
+        }
+        let first = self.steps_to(self.lo, step, f64::ceil) as i128;
+        let last = self.steps_to(self.hi, step, f64::floor) as i128;
+        let (step, anchor) = (step as i128, self.anchor as i128);
+        let first = first.max(-(anchor - i128::from(*range.start())).div_euclid(step));
+        let last = last.min((i128::from(*range.end()) - anchor).div_euclid(step));
+        let span = i128::from(whole) - anchor;
+        let rest = ((span % step) as f64 + part) / step as f64;
+        let k = (span / step + rest.round() as i128).max(first).min(last);
+        Some((anchor + k * step) as i64)
+    }
+
     /// The whole count of `step`s from the anchor to `bound`, rounded by `inward` unless the
     /// count is whole. A span that is a whole number of steps divides a few ulps off
-    /// (`0.3 / 0.1` is `2.9999999999999996`); the span and the product each round by half an ulp
-    /// of the span, so a product that close to it is the whole count. An unbounded side counts
-    /// infinite steps.
+    /// (`0.3 / 0.1` is `2.9999999999999996`), so a product within the slack of the span is the
+    /// whole count. The bound, the anchor, their difference, the step times the count and the
+    /// product each round by at most half an ulp, which adds up to
+    /// `EPSILON * (0.5 * (|bound| + |anchor|) + 1.5 * |span|)`, under the slack as `|span|` is at
+    /// most `|bound| + |anchor|`. An unbounded side counts infinite steps.
     fn steps_to(self, bound: f64, step: f64, inward: fn(f64) -> f64) -> f64 {
         let span = bound - self.anchor;
         let count = span / step;
-        if (count.round() * step - span).abs() <= 2.0 * f64::EPSILON * span.abs() {
+        let slack = f64::EPSILON * (bound.abs() + self.anchor.abs() + span.abs());
+        if (count.round() * step - span).abs() <= slack {
             count.round()
         } else {
             inward(count)
@@ -167,9 +211,27 @@ impl BoundNum<'_> {
     /// Commit a scrubbed value: `anchor` moved by `offset`, stored under `rule`. The
     /// integer target adds the nearest whole step; the float target snaps to
     /// `rule.decimals` (`1.98457…` at 3 → `1.985`). Under a step grid the sum lands on the grid,
-    /// in `f64`, and the grid point is the value: no decimals round it off the grid (a step of
-    /// 0.125 at 2 decimals keeps 0.125). Returns whether the stored value changed.
+    /// and the grid point is the value: no decimals round it off the grid (a step of 0.125 at 2
+    /// decimals keeps 0.125). Returns whether the stored value changed.
     pub(crate) fn commit_drag(&mut self, anchor: Num, offset: f64, rule: StoreRule) -> bool {
+        let range = match &self.0 {
+            Repr::I32(_) => Some(I32_RANGE),
+            Repr::I64(_) => Some(I64_RANGE),
+            Repr::F32(_) | Repr::F64(_) => None,
+        };
+        if let Some(range) = range {
+            // Saturating casts: travel past the domain stops at its end.
+            let (whole, part) = match anchor {
+                Num::I64(a) => (a.saturating_add(offset.trunc() as i64), offset.fract()),
+                Num::F64(a) => {
+                    let to = a + offset;
+                    (to.trunc() as i64, to.fract())
+                }
+            };
+            if let Some(point) = rule.snapped_whole(whole, part, range) {
+                return self.store_whole(point, rule);
+            }
+        }
         let (anchor, offset) = match rule.step {
             Some(_) => (Num::F64(rule.snapped(anchor.widen() + offset)), 0.0),
             None => (anchor, offset),
@@ -226,6 +288,14 @@ impl BoundNum<'_> {
         }
     }
 
+    fn store_whole(&mut self, next: i64, rule: StoreRule) -> bool {
+        match &mut self.0 {
+            Repr::I32(v) => store_int(*v, next, rule, I32_RANGE),
+            Repr::I64(v) => store_int(*v, next, rule, I64_RANGE),
+            Repr::F32(_) | Repr::F64(_) => unreachable!("a float target holds no whole number"),
+        }
+    }
+
     /// Write back `value` exactly, undoing a canceled edit; returns whether it changed.
     pub(crate) fn restore(&mut self, value: Num) -> bool {
         let changed = !self.stored().same_bits(value);
@@ -261,17 +331,22 @@ impl BoundNum<'_> {
         }
     }
 
-    /// Parse `text` and write it clamped into `rule`'s bounds, keeping the typed digits past
-    /// `rule`'s decimals unless a step grid takes the value to its nearest point. Unparseable or
-    /// non-finite text leaves the value alone, since a committed NaN would poison every later
-    /// scrub.
+    /// Parse `text`, without the space around it, and write it clamped into `rule`'s bounds,
+    /// keeping the typed digits past `rule`'s decimals unless a step grid takes the value to its
+    /// nearest point. Unparseable or non-finite text leaves the value alone, since a committed NaN
+    /// would poison every later scrub.
     pub(crate) fn parse_from(&mut self, text: &str, rule: StoreRule) -> bool {
+        let text = text.trim();
         if rule.step.is_some() {
-            let parsed = match &mut self.0 {
-                Repr::I32(_) | Repr::I64(_) => text.parse::<i64>().ok().map(|n| n as f64),
-                Repr::F32(_) | Repr::F64(_) => text.parse::<f64>().ok().filter(|n| n.is_finite()),
+            let parsed = match &self.0 {
+                Repr::I32(_) | Repr::I64(_) => text.parse::<i64>().ok().map(Num::I64),
+                Repr::F32(_) | Repr::F64(_) => text
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|n| n.is_finite())
+                    .map(Num::F64),
             };
-            return parsed.is_some_and(|n| self.commit_value(n, rule));
+            return parsed.is_some_and(|n| self.commit_drag(n, 0.0, rule));
         }
         match &mut self.0 {
             // Parsed as `i64`: widening through `f64` would lose low bits past 2^53.

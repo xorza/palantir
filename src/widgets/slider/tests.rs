@@ -405,3 +405,33 @@ fn a_disabled_slider_wears_the_disabled_colors() {
         }
     }
 }
+
+/// A page moves at least one step: a tenth of `0..=1` is under half a step of 0.25 and rounded back
+/// to 0.5, and a tenth of `0..=4` is under half a unit of an integer.
+#[test]
+fn a_page_moves_at_least_one_step() {
+    use crate::primitives::input::keyboard::key::Key;
+
+    let id = WidgetId::from_hash("slider-page");
+    for (key, stepped, whole) in [(Key::PageUp, 0.75, 3), (Key::PageDown, 0.25, 1)] {
+        let mut h = Harness::mono(UVec2::new(200, 40));
+        let mut value = 0.5_f64;
+        let mut count = 2_i64;
+        let mut record = |ui: &mut Ui| {
+            Slider::new(&mut value, 0.0..=1.0)
+                .id(id)
+                .step(0.25)
+                .show(ui);
+            Slider::new(&mut count, 0.0..=4.0)
+                .id(id.with("whole"))
+                .show(ui);
+        };
+        h.frame(&mut record);
+        for target in [id, id.with("whole")] {
+            h.ui_mut().set_focus(target);
+            h.key(key);
+            h.frame(&mut record);
+        }
+        assert_eq!((value, count), (stepped, whole), "{key:?}");
+    }
+}

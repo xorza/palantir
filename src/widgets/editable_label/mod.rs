@@ -169,10 +169,7 @@ impl<'a> EditableLabel<'a> {
             return self.show_editor(ui, id);
         }
         if editing {
-            ui.with_state::<EditableLabelState, _>(id, |_, state| state.editing = false);
-            if ui.focus() == Some(id) {
-                ui.clear_focus();
-            }
+            Self::close_editor(ui, id);
         }
         self.show_label(ui, response, editable)
     }
@@ -255,14 +252,10 @@ impl<'a> EditableLabel<'a> {
         let edited = edit.adopt_placement(&self.widget).show(ui);
         let (committed, ended) = (edited.committed, edited.ended);
         let committed_text = edited.committed_text;
-        // An editor without the focus after its frame never had it, as one whose opening focus
-        // another widget took first: no blur will come to close it.
-        let closed = committed || ended == Some(EditEnd::Canceled) || ui.focus() != Some(id);
-        if closed {
-            ui.with_state::<EditableLabelState, _>(id, |_, state| state.editing = false);
-            if ui.focus() == Some(id) {
-                ui.clear_focus();
-            }
+        // An editor in no session after its frame never had one, as where another widget took its
+        // opening focus first: no blur will come to close it.
+        if committed || ended == Some(EditEnd::Canceled) || !TextEdit::in_session(ui, id) {
+            Self::close_editor(ui, id);
         }
         EditableLabelResponse {
             response: edited.response,
@@ -271,6 +264,12 @@ impl<'a> EditableLabel<'a> {
             committed_text,
             ended,
         }
+    }
+
+    fn close_editor(ui: &mut Ui, id: WidgetId) {
+        ui.with_state::<EditableLabelState, _>(id, |_, state| state.editing = false);
+        TextEdit::blur(ui, id);
+        TextEdit::forget_session(ui, id);
     }
 
     fn extent(&self) -> (Sizing, Sizing) {
@@ -293,11 +292,9 @@ impl<'a> EditableLabel<'a> {
         if !Self::is_editing(ui, id) {
             return;
         }
-        if end == EditEnd::Canceled {
-            ui.with_state::<EditableLabelState, _>(id, |_, state| state.editing = false);
-        }
-        if ui.focus() == Some(id) {
-            ui.clear_focus();
+        match end {
+            EditEnd::Submitted => TextEdit::blur(ui, id),
+            EditEnd::Canceled => Self::close_editor(ui, id),
         }
     }
 
