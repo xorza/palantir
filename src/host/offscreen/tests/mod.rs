@@ -17,6 +17,7 @@ use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
 use crate::shape::Shape;
+use crate::text::shaper::TextShaper;
 use crate::ui::resources::UiResources;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::present::built_frame::{BuiltFrame, CpuFrame};

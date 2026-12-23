@@ -263,7 +263,8 @@ pub use gpu::texel::TargetFormat;
 pub use host::harness::Harness;
 pub use host::harness::harness_builder::{HarnessBuilder, HarnessDepth};
 pub use host::harness::harness_session::HarnessSession;
-pub use host::offscreen::{OffscreenHost, OffscreenHostBuilder, OffscreenTime};
+pub use host::offscreen::offscreen_host_builder::OffscreenHostBuilder;
+pub use host::offscreen::{OffscreenHost, OffscreenTime};
 #[cfg(feature = "winit")]
 pub use host::winit::{
     WinitHost,

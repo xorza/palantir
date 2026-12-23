@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 3 batches, 22 items
+- [Part 2: Plan](#part-2-plan): 3 batches, 21 items
 
 # Part 1: Proposal
 
@@ -328,11 +328,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 One commit an item, `git mv` first, so each reads as a move. No behavior changes, and every exported
 name stays but AP10's path. New files are declared private from the start.
-
-- [ ] **NEW-1: `OffscreenHostBuilder` stands in `offscreen/mod.rs`, as HW-12's builder in its host's file.**
-  - **Where and what:** src/host/offscreen/mod.rs:80-203, 122 of 504 lines; the third host has harness/harness_builder.rs. The rule: one major type per file.
-  - **Target:** src/host/offscreen/offscreen_host_builder.rs, `pub(crate) mod offscreen_host_builder;`, with the struct, its `impl` and the gated `swapchain_present` (internals, :380); its fields become `pub(super)` for `OffscreenHost::builder`. `OffscreenTime` and `HostTime` stay, as the host runs on them. Sites: lib.rs:265, offscreen/mod.rs:367.
-  - **Public API:** none (same exported name)
 
 - [ ] **MG9: `gpu/spectrum_tables` serves `gpu/backdrop` alone.**
   - **Where and what:** the one import is backdrop/backdrops/mod.rs:35. effect/backdrop.wgsl:31 and effect/stock/glass.wgsl:28 name `spectrum_tables::SpectrumTables`, which stays true.
