@@ -1937,7 +1937,7 @@ Palette
         pub shadow: RgbaF32
         pub const DARK: Self
         pub const LIGHT: Self
-        pub const fn for_scheme(scheme: ColorScheme) -> &'static Self
+        pub const fn stock(scheme: ColorScheme) -> &'static Self
         pub const fn border_soft(&self) -> RgbaF32
         pub const fn border_mid(&self) -> RgbaF32
         pub const fn border_strong(&self) -> RgbaF32

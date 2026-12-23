@@ -322,7 +322,7 @@ fn pairs(p: &Palette) -> Vec<Pair> {
 fn every_built_in_palette_clears_its_contrast_floors() {
     let mut misses = String::new();
     for scheme in [ColorScheme::Dark, ColorScheme::Light] {
-        for pair in pairs(Palette::for_scheme(scheme)) {
+        for pair in pairs(Palette::stock(scheme)) {
             if pair.misses() {
                 writeln!(
                     misses,
@@ -365,11 +365,11 @@ fn a_palette_under_a_floor_fails_on_that_pair() {
     );
 }
 
-/// The two built-in palettes are what `for_scheme` hands out, and they differ.
+/// The two built-in palettes are what `stock` hands out, and they differ.
 #[test]
-fn for_scheme_picks_each_built_in_palette() {
-    assert_eq!(*Palette::for_scheme(ColorScheme::Dark), Palette::DARK);
-    assert_eq!(*Palette::for_scheme(ColorScheme::Light), Palette::LIGHT);
+fn stock_picks_each_built_in_palette() {
+    assert_eq!(*Palette::stock(ColorScheme::Dark), Palette::DARK);
+    assert_eq!(*Palette::stock(ColorScheme::Light), Palette::LIGHT);
     assert_ne!(Palette::DARK, Palette::LIGHT);
 }
 
@@ -444,7 +444,7 @@ fn the_stock_text_and_floats_are_the_stock_themes() {
 #[test]
 fn dress_floats_dresses_each_floating_surface_and_nothing_else() {
     for scheme in [ColorScheme::Dark, ColorScheme::Light] {
-        let p = Palette::for_scheme(scheme);
+        let p = Palette::stock(scheme);
         let stock = Theme::from_parts(p, &Metrics::DEFAULT);
         let mut frosted = stock.clone();
         frosted.dress_floats(&FROSTED);

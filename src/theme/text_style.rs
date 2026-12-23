@@ -73,7 +73,7 @@ impl TextStyle {
     /// The built-in body text of `scheme`: its built-in palette over [`Metrics::DEFAULT`]. A
     /// `const` base an app's styles build on, where the theme's is built whole at run time.
     pub const fn stock(scheme: ColorScheme) -> Self {
-        Self::from_parts(Palette::for_scheme(scheme), &Metrics::DEFAULT)
+        Self::from_parts(Palette::stock(scheme), &Metrics::DEFAULT)
     }
 
     pub(crate) fn metrics_valid(&self) -> bool {

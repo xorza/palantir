@@ -44,7 +44,7 @@ impl Appearance {
             seed: None,
             ring_color: None,
             ring_width: M.stroke.line,
-            palettes: PerScheme::of(|scheme| Palette::for_scheme(scheme).clone()),
+            palettes: PerScheme::of(|scheme| Palette::stock(scheme).clone()),
             seed_accents: PerScheme::of(|scheme| SEEDS.map(|seed| accent_for(seed, scheme))),
             generation: 1,
         }
@@ -69,7 +69,7 @@ impl Appearance {
         }
         self.seed = seed;
         for scheme in ColorScheme::ALL {
-            let stock = Palette::for_scheme(scheme);
+            let stock = Palette::stock(scheme);
             let accent = seed.map_or(stock.accent, |seed| accent_for(seed, scheme));
             let palette = self.palettes.get_mut(scheme);
             palette.accent = accent;
@@ -159,7 +159,7 @@ fn holds_floors(accent: RgbaF32, p: &Palette) -> bool {
 pub(crate) fn accent_for(seed: RgbaF32, scheme: ColorScheme) -> RgbaF32 {
     // An accent paints opaque, whatever alpha the picker gave the seed.
     let seed = seed.with_alpha(1.0);
-    let p = Palette::for_scheme(scheme);
+    let p = Palette::stock(scheme);
     let holds = |color| holds_floors(color, p);
     if holds(seed) {
         return seed;
@@ -198,7 +198,7 @@ mod tests {
     fn any_seed_holds_the_floors_nearest_to_itself() {
         let extra = [0x0000ff, 0xffff00, 0x808080, 0x000000, 0xffffff].map(RgbaF32::hex);
         for scheme in ColorScheme::ALL {
-            let p = Palette::for_scheme(scheme);
+            let p = Palette::stock(scheme);
             for seed in SEEDS.into_iter().chain(extra) {
                 let accent = accent_for(seed, scheme);
                 assert!(holds_floors(accent, p), "{scheme:?} {seed:?}");
@@ -250,7 +250,7 @@ mod tests {
         assert_eq!(h.ui().theme().focus_ring, look.ring(scheme));
         assert_eq!(
             h.ui().theme().focus_ring.color,
-            Palette::for_scheme(scheme).accent
+            Palette::stock(scheme).accent
         );
 
         look.set_seed(Some(SEEDS[0]));
@@ -271,9 +271,9 @@ mod tests {
         look.set_seed(None);
         look.apply(h.ui_mut());
         assert_eq!(h.ui().theme().focus_ring, look.ring(scheme));
-        assert_eq!(*look.palette(scheme), *Palette::for_scheme(scheme));
+        assert_eq!(*look.palette(scheme), *Palette::stock(scheme));
 
-        let stock = Theme::from_parts(Palette::for_scheme(scheme), &Metrics::DEFAULT);
+        let stock = Theme::from_parts(Palette::stock(scheme), &Metrics::DEFAULT);
         assert!(stock.menu.material.is_some());
         assert_eq!(h.ui().theme().menu.panel, stock.menu.panel);
         assert_eq!(h.ui().theme().menu.material, stock.menu.material);

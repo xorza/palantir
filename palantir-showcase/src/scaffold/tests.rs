@@ -47,7 +47,7 @@ fn the_swatches_hold_their_luminance_hue_and_floors() {
             ],
         ),
     ] {
-        let ground = Palette::for_scheme(scheme).window_bg;
+        let ground = Palette::stock(scheme).window_bg;
         let ink = on_swatch_style().color;
         let swatches = Swatches::solve(scheme).all();
         for ((swatch, hue), want) in swatches

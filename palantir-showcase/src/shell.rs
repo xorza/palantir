@@ -693,7 +693,7 @@ fn accent_row(ui: &mut Ui, k: Kit, look: &mut Appearance) {
         .size(SizeSpec::FILL_W)
         .justify(Justify::SpaceBetween)
         .show(ui, |ui| {
-            let stock = (None, Palette::for_scheme(scheme).accent);
+            let stock = (None, Palette::stock(scheme).accent);
             let seeds = SEEDS
                 .iter()
                 .zip(look.seed_accents(scheme))

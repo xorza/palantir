@@ -97,7 +97,7 @@ impl Palette {
     };
 
     /// The built-in palette of `scheme`.
-    pub const fn for_scheme(scheme: ColorScheme) -> &'static Self {
+    pub const fn stock(scheme: ColorScheme) -> &'static Self {
         match scheme {
             ColorScheme::Light => &Self::LIGHT,
             ColorScheme::Dark => &Self::DARK,

@@ -40,7 +40,7 @@ fn a_text_step_is_a_font_size() {
         ..Metrics::DEFAULT
     };
     panic_probe::assert_panics_with(FACES_ERROR, || {
-        Theme::from_parts(Palette::for_scheme(ColorScheme::Dark), &metrics)
+        Theme::from_parts(Palette::stock(ColorScheme::Dark), &metrics)
     });
 }
 
@@ -287,7 +287,7 @@ fn every_recipe_reads_its_geometry_from_the_metrics() {
 #[test]
 fn a_float_whose_ink_no_floor_holds_keeps_its_panel() {
     use crate::theme::popup::PopupTheme;
-    let mut palette = Palette::for_scheme(ColorScheme::Light).clone();
+    let mut palette = Palette::stock(ColorScheme::Light).clone();
     palette.text_muted = RgbaF32::hex(0x808080);
     let m = Metrics::DEFAULT;
     assert!(m.float_material.is_some(), "the stock metrics frost floats");
@@ -309,7 +309,7 @@ fn a_modal_sits_a_rung_under_its_buttons() {
         ..Metrics::DEFAULT
     };
     for scheme in [ColorScheme::Dark, ColorScheme::Light] {
-        let p = Palette::for_scheme(scheme);
+        let p = Palette::stock(scheme);
         let panel = ModalTheme::from_parts(p, &m).panel;
         assert_eq!(panel, p.popup_panel(&m), "{scheme:?}");
         assert_eq!(panel.paint.fill, p.element.into(), "{scheme:?}");

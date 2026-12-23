@@ -411,7 +411,7 @@ impl Theme {
 
     /// The built-in look of `scheme`: its built-in palette over [`Metrics::DEFAULT`].
     pub fn stock(scheme: ColorScheme) -> Self {
-        Self::from_parts(Palette::for_scheme(scheme), &Metrics::DEFAULT)
+        Self::from_parts(Palette::stock(scheme), &Metrics::DEFAULT)
     }
 }
 

@@ -497,7 +497,7 @@ fn draws_every_page(scheme: ColorScheme) {
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     h.set_system_color_scheme(Some(scheme));
-    let palette = Palette::for_scheme(scheme);
+    let palette = Palette::stock(scheme);
     for (page, label) in Shell::page_labels().enumerate() {
         let mut shell = Shell::open(page);
         h.session(&mut shell).settle().unwrap();

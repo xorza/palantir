@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the target, the decisions
-- [Part 2: Plan](#part-2-plan): 1 batch, 5 items
+- [Part 2: Plan](#part-2-plan): 1 batch, 4 items
 
 # Part 1: Proposal
 
@@ -284,12 +284,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 Last, so no other batch meets a moved name. One commit an item. The public ones run
 `cargo drive surface`; the renames are approved.
-
-- [ ] **AP13: a scheme's built-in value is `stock` on two types and `for_scheme` on the third.**
-  - **Where and what:** src/theme/palette.rs:100, against `Theme::stock` and `TextStyle::stock`; 23 mentions in 10 files.
-  - **Target:** `pub const fn stock(scheme: ColorScheme) -> &'static Self`; the test becomes `stock_picks_each_built_in_palette`.
-  - **Public API:** a rename
-  - **Decided:** approved.
 
 - [ ] **AP14: `Harness::scroll_lines` sends notches.**
   - **Where and what:** src/host/harness/mod.rs:529 plays `WheelDelta::notches`; lines and notches are separate lanes, and a zoom reads notches alone.

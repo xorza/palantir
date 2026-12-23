@@ -454,7 +454,7 @@ fn the_accent_button_fills_with_the_accent_and_moves_away_from_its_ink() {
 #[test]
 fn the_stock_segment_pill_is_the_accent() {
     for scheme in ColorScheme::ALL {
-        let p = Palette::for_scheme(scheme);
+        let p = Palette::stock(scheme);
         let theme = Theme::stock(scheme).segmented;
         assert_eq!(
             theme.pill.paint.fill.as_solid(),
