@@ -87,7 +87,10 @@ fn union_spans(a: Span, b: Span) -> Span {
 pub(crate) struct MeasureCache {
     prev: MeasureSnapshot,
     cur: MeasureSnapshot,
-    hug_offsets: Vec<u32>,
+    /// By node index, the count of tracks in `cur` before that node's own, and a last entry of all
+    /// of them, so a subtree's tracks run from its first node's entry to its end's. Filled only for
+    /// a tree with grids.
+    track_offsets: Vec<u32>,
     text_bounds: Vec<Span>,
     /// Snapshot-map rebuilds so far, so a test can prove the reuse gate in [`Self::end_frame`]
     /// fires and busts. Accumulates; readers take a delta.
@@ -250,14 +253,14 @@ impl MeasureCache {
         let has_grids = !tree.grid_defs.is_empty();
         if has_grids {
             // Every slot `0..=node_count` is assigned below.
-            self.hug_offsets.resize(node_count + 1, 0);
+            self.track_offsets.resize(node_count + 1, 0);
             for (idx, layout) in layouts.iter().copied().enumerate() {
-                self.hug_offsets[idx] = self.cur.tracks.len() as u32;
+                self.track_offsets[idx] = self.cur.tracks.len() as u32;
                 if let LayoutMode::Grid(grid) = LayoutMode::from(layout.meta) {
                     grid_track_state.snapshot_grid(grid, &mut self.cur.tracks);
                 }
             }
-            self.hug_offsets[node_count] = self.cur.tracks.len() as u32;
+            self.track_offsets[node_count] = self.cur.tracks.len() as u32;
         }
 
         for idx in 0..node_count {
@@ -268,8 +271,8 @@ impl MeasureCache {
             }
             let end = tree.subtree_end_of(idx);
             let tracks = if has_grids {
-                let start = self.hug_offsets[idx];
-                Span::new(start, self.hug_offsets[end] - start)
+                let start = self.track_offsets[idx];
+                Span::new(start, self.track_offsets[end] - start)
             } else {
                 Span::default()
             };
