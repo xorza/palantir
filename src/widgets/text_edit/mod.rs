@@ -1,14 +1,14 @@
 //! The editable text leaf and the machinery one edit costs: buffer, selection and undo
-//! ([`editor`], [`edit_state`], [`history`]), keys and gestures ([`action`], [`input_pass`]),
-//! the input method's composition ([`composition`]),
+//! ([`editor`], [`edit_state`], [`history`]), keys and gestures ([`edit_action`],
+//! [`input_pass`]), the input method's composition ([`composition`]),
 //! placement and caret mapping ([`text_layout`], [`text_geometry`],
 //! [`paint_input`]), retained scroll and session ([`view_state`]), and
 //! grapheme/word walks ([`unicode`]).
 
-mod action;
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
 mod composition;
+mod edit_action;
 pub(crate) mod edit_end;
 mod edit_state;
 mod editor;

@@ -10,7 +10,7 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::menu::menu_separator::MenuSeparator;
-use crate::widgets::text_edit::action::{ActionAvailability, EditAction};
+use crate::widgets::text_edit::edit_action::{ActionAvailability, EditAction};
 use crate::widgets::text_edit::edit_state::{EditState, GoalColumn};
 use crate::widgets::text_edit::history::{
     EditDelta, EditKind, EditParts, HistoryStep, SelectionState,

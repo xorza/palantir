@@ -235,7 +235,7 @@ fn disabling_a_focused_editor_blurs_and_drops_input() {
 fn every_edit_action_chord_is_edit_class() {
     use crate::primitives::input::key_class::KeyClass;
     use crate::primitives::input::keyboard::key_press::KeyPress;
-    use crate::widgets::text_edit::action::EditAction;
+    use crate::widgets::text_edit::edit_action::EditAction;
 
     let actions = [
         EditAction::Undo,

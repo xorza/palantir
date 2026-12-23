@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 3 batches, 14 items
+- [Part 2: Plan](#part-2-plan): 3 batches, 13 items
 
 # Part 1: Proposal
 
@@ -328,11 +328,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 One commit an item, `git mv` first, so each reads as a move. No behavior changes, and every exported
 name stays but AP10's path. New files are declared private from the start.
-
-- [ ] **WT19: `text_edit/action.rs` holds `EditAction`.**
-  - **Where and what:** its siblings are edit_end.rs and edit_state.rs. Five `use` paths name it.
-  - **Target:** src/widgets/text_edit/edit_action.rs. Sites: text_edit/mod.rs:3 (doc), :8, input_pass.rs:11, editor.rs:12, tests/mod.rs:2, tests/response.rs:238.
-  - **Needs:** batches 5 and 6, which edit the same files
 
 - [ ] **NEW-2: Two more files are not named after their type.**
   - **Where and what:** src/input/scope.rs holds `Scopes`; src/widgets/label_glyph.rs holds the trait `Glyph` and no "label glyph".

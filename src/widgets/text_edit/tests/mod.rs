@@ -1,5 +1,5 @@
 use crate::widgets::text_edit::TextEditState;
-use crate::widgets::text_edit::action::EditAction;
+use crate::widgets::text_edit::edit_action::EditAction;
 use crate::widgets::text_edit::edit_state::EditState;
 use crate::widgets::text_edit::editor::{CaretMove, EditRules, Editor};
 use crate::widgets::text_edit::input_pass::{
