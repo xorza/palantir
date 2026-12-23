@@ -12,7 +12,7 @@ use crate::visual_rig::VisualRig;
 #[test]
 fn oversized_radii_fit_their_box() {
     let mut h = VisualRig::new(UVec2::new(120, 160));
-    let img = h
+    let image = h
         .clear(RgbaF32::BLACK)
         .frame(|ui| {
             fixtures::canvas(ui, |ui| {
@@ -38,8 +38,8 @@ fn oversized_radii_fit_their_box() {
             });
         })
         .image;
-    let lit = |x: u32, y: u32| img.texel(UVec2::new(x, y)).r > 200;
-    let dark = |x: u32, y: u32| img.texel(UVec2::new(x, y)).r < 40;
+    let lit = |x: u32, y: u32| image.texel(UVec2::new(x, y)).r > 200;
+    let dark = |x: u32, y: u32| image.texel(UVec2::new(x, y)).r < 40;
     for (label, mid) in [
         ("corners(30)", 29),
         ("corners(9999)", 79),

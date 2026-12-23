@@ -179,12 +179,12 @@ impl Menu<'_, TriggerOwned> {
         body: impl FnOnce(&mut Ui) -> R,
     ) -> Option<OverlayResponse<R>> {
         let landing = self.landing;
-        let resp = self
+        let response = self
             .opener
             .opened(ui)
             .show::<K, R>(ui, |ui| self.dressed(ui), body);
-        landing.land(ui, resp.as_ref());
-        resp
+        landing.land(ui, response.as_ref());
+        response
     }
 
     /// [`Self::show`] over a `state` its owner keeps rather than the trigger's row, as a menu bar
@@ -259,12 +259,12 @@ impl Menu<'_, CallerOwned> {
     pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> OverlayResponse<R> {
         let landing = self.landing;
         let CallerOwned(point) = self.opener;
-        let resp = self
+        let response = self
             .dressed(ui)
             .anchor(Anchor::at_point(point))
             .show(ui, body);
-        landing.land(ui, Some(&resp));
-        resp
+        landing.land(ui, Some(&response));
+        response
     }
 }
 

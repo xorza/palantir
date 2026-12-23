@@ -38,7 +38,7 @@ fn the_hue_bar_writes_only_the_hue() {
     let id = WidgetId::from_hash("strip-hue-writes");
     let mut h = harness();
     let mut coords = ColorCoords::from_color(RgbaF32::hex(0x4cd3ff), ColorModel::Okhsv, 0.0);
-    let (sat, val) = (coords.saturation(), coords.value());
+    let (saturation, value) = (coords.saturation(), coords.value());
     h.frame(|ui| {
         ColorStrip::hue(&mut coords).id(id).show(ui);
     });
@@ -47,8 +47,8 @@ fn the_hue_bar_writes_only_the_hue() {
         ColorStrip::hue(&mut coords).id(id).show(ui);
     });
     assert_eq!(coords.hue(), 0.75, "three quarters along the bar");
-    assert_eq!(coords.saturation(), sat);
-    assert_eq!(coords.value(), val);
+    assert_eq!(coords.saturation(), saturation);
+    assert_eq!(coords.value(), value);
     assert_eq!(coords.model(), ColorModel::Okhsv);
 }
 

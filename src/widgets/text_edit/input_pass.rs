@@ -45,7 +45,7 @@ pub(super) struct AcceptPolicy {
 /// keyboard drain, which hands `&mut Ui` to each handler.
 #[derive(Debug)]
 pub(super) struct InputPass<'a> {
-    pub(super) resp_state: &'a Response,
+    pub(super) response: &'a Response,
     /// The field is in an edit session; see [`TextEdit::in_session`].
     ///
     /// [`TextEdit::in_session`]: crate::widgets::text_edit::TextEdit::in_session
@@ -67,7 +67,7 @@ impl InputPass<'_> {
     /// never shape/tree storage.
     pub(super) fn run(self, ui: &mut Ui) -> InputResult {
         let InputPass {
-            resp_state,
+            response,
             in_session,
             takes_keys,
             text,
@@ -87,26 +87,26 @@ impl InputPass<'_> {
         let was_in_session = view.was_in_session(ui.record_frame_idx());
         // Repair persisted byte offsets: the caller may have replaced `*text`.
         edit.normalize(text);
-        let mut ed = Editor::new(text, edit, rules, ui.now());
-        ed.enforce_single_line();
+        let mut editor = Editor::new(text, edit, rules, ui.now());
+        editor.enforce_single_line();
 
         // A press that lands focus places the caret first, so its release selects all; a
         // drag or a double click keeps what it selected, as Chrome's address bar and
         // Godot's `LineEdit::select_all_on_focus` do.
         if select_all_on_focus && in_session && !was_in_session {
-            if resp_state.left.held() {
-                ed.arm_select_all_on_release();
+            if response.left.held() {
+                editor.arm_select_all_on_release();
             } else {
-                ed.select_all();
+                editor.select_all();
             }
         } else if !in_session {
-            ed.disarm_select_all_on_release();
+            editor.disarm_select_all_on_release();
         }
 
         // Gated on `held`, not `pressed`: a drag keeps its anchor while the pointer is outside
         // the rect or off the surface, and with no `pointer_local` the anchor is kept.
-        if resp_state.left.held()
-            && let Some(pointer_offset) = resp_state.pointer_local
+        if response.left.held()
+            && let Some(pointer_offset) = response.pointer_local
         {
             // Hit-testing runs against the unscrolled layout, so add back last frame's scroll
             // and block offset.
@@ -115,29 +115,29 @@ impl InputPass<'_> {
             let local_x = pointer_offset.x - pad_l - block.x + view.scroll.offset().x;
             let local_y = pointer_offset.y - pad_t - block.y + view.scroll.offset().y;
             let point = Vec2::new(local_x, if layout.multiline { local_y } else { 0.0 });
-            let hit = match composition.painted_over(ed.text()) {
+            let hit = match composition.painted_over(editor.text()) {
                 Some(shown) => composition.buffer_pos(ui.probe_text(layout.run(shown)).hit(point)),
-                None => ui.probe_text(layout.run(ed.text())).hit(point),
+                None => ui.probe_text(layout.run(editor.text())).hit(point),
             };
-            let clicks = resp_state.left.press_count();
+            let clicks = response.left.press_count();
             if clicks > 0 {
-                ed.press(hit, clicks, CaretMove::from(ui.peek_modifiers()));
+                editor.press(hit, clicks, CaretMove::from(ui.peek_modifiers()));
             } else {
-                ed.drag_to(hit);
+                editor.drag_to(hit);
             }
-        } else if !resp_state.left.held() {
-            ed.release();
+        } else if !response.left.held() {
+            editor.release();
         }
 
         if !takes_keys {
-            ed.normalize();
+            editor.normalize();
             return InputResult {
                 ended,
-                edited: ed.edited(),
+                edited: editor.edited(),
             };
         }
 
-        let before = ed.selection_state();
+        let before = editor.selection_state();
         // By index so probes can borrow `ui`.
         for i in 0..ui.keyboard_events(KeyboardWake::NONE).len() {
             let kp = ui.keyboard_events(KeyboardWake::NONE)[i];
@@ -146,38 +146,38 @@ impl InputPass<'_> {
             }
             // A key taken mid-press acts on the caret the press placed; selecting all on the
             // release would discard it.
-            ed.disarm_select_all_on_release();
-            if !ed.multiline() && kp.key == Key::Enter && !kp.mods.has_command() {
+            editor.disarm_select_all_on_release();
+            if !editor.multiline() && kp.key == Key::Enter && !kp.mods.has_command() {
                 ended = Some(EditEnd::Submitted);
                 assert_only_repeats_after(ui.keyboard_events(KeyboardWake::NONE), i);
                 break;
             }
             if let Some(action) = EditAction::from_keypress(kp) {
                 // Only an action takes the clipboard handle, not plain typing.
-                action.exec(&mut ed, &ui.clipboard());
+                action.exec(&mut editor, &ui.clipboard());
                 continue;
             }
-            match apply_key(&mut ed, kp) {
+            match apply_key(&mut editor, kp) {
                 KeyOutcome::Blur => {
                     ended = Some(EditEnd::Canceled);
                     assert_only_repeats_after(ui.keyboard_events(KeyboardWake::NONE), i);
                     break;
                 }
-                KeyOutcome::Probe(probe) => probe.apply(&mut ed, ui, layout),
+                KeyOutcome::Probe(probe) => probe.apply(&mut editor, ui, layout),
                 // A horizontal move ends a run of vertical ones, even one the text's edge stops.
-                KeyOutcome::None => ed.clear_goal(),
+                KeyOutcome::None => editor.clear_goal(),
             }
         }
 
         // The next frame's drag reads the pointer against what these keys changed, and would
         // select what they typed and undo where they moved the caret.
-        if ed.edited() || ed.selection_state() != before {
-            ed.end_drag();
+        if editor.edited() || editor.selection_state() != before {
+            editor.end_drag();
         }
-        ed.normalize();
+        editor.normalize();
         InputResult {
             ended,
-            edited: ed.edited(),
+            edited: editor.edited(),
         }
     }
 }

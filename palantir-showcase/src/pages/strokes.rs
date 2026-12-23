@@ -102,13 +102,13 @@ fn joins(ui: &mut Ui, k: Kit) {
         (66.0, LineJoin::Bevel),
         (110.0, LineJoin::Round),
     ] {
-        let pts = [
+        let points = [
             Vec2::new(24.0, y + 28.0),
             Vec2::new(84.0, y),
             Vec2::new(144.0, y + 28.0),
         ];
         ui.add_shape(
-            Shape::polyline(&pts),
+            Shape::polyline(&points),
             Stroke::new(k.swatch.teal, 5.0).with_join(join),
         );
     }
@@ -157,7 +157,7 @@ fn curve_caps(ui: &mut Ui, k: Kit) {
 }
 
 fn per_point(ui: &mut Ui, k: Kit) {
-    let pts = [
+    let points = [
         Vec2::new(16.0, 20.0),
         Vec2::new(58.0, 148.0),
         Vec2::new(104.0, 40.0),
@@ -165,13 +165,13 @@ fn per_point(ui: &mut Ui, k: Kit) {
     ];
     let cols = [k.swatch.red, k.swatch.orange, k.swatch.lime, k.swatch.teal];
     ui.add_shape(
-        Shape::polyline(&pts).point_colors(&cols),
+        Shape::polyline(&points).point_colors(&cols),
         Stroke::new(RgbaF32::WHITE, 4.0),
     );
 }
 
 fn per_segment(ui: &mut Ui, k: Kit) {
-    let pts = [
+    let points = [
         Vec2::new(16.0, 84.0),
         Vec2::new(40.0, 34.0),
         Vec2::new(66.0, 134.0),
@@ -189,7 +189,7 @@ fn per_segment(ui: &mut Ui, k: Kit) {
         RgbaF32::hex(0xff8fc8),
     ];
     ui.add_shape(
-        Shape::polyline(&pts).segment_colors(&cols),
+        Shape::polyline(&points).segment_colors(&cols),
         Stroke::new(RgbaF32::WHITE, 4.0),
     );
 }

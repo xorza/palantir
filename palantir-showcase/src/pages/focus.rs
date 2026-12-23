@@ -355,7 +355,7 @@ fn containment(ui: &mut Ui, k: Kit, s: &mut State, seen: &mut Seen) {
 }
 
 fn dialog(ui: &mut Ui, k: Kit, s: &mut State) {
-    let resp = Modal::new().show(ui, |ui| {
+    let response = Modal::new().show(ui, |ui| {
         Panel::vstack()
             .gap(M.space.md)
             .size((Sizing::fixed(300.0), Sizing::HUG))
@@ -375,7 +375,7 @@ fn dialog(ui: &mut Ui, k: Kit, s: &mut State) {
                 });
             });
     });
-    if resp.closed() {
+    if response.closed() {
         s.dialog_open = false;
     }
 }

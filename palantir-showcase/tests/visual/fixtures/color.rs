@@ -80,14 +80,14 @@ fn ramp(ui: &mut Ui) {
 
 #[test]
 fn a_dark_ramp_reads_back_as_authored() {
-    let img = VisualRig::new(SURFACE)
+    let image = VisualRig::new(SURFACE)
         .clear(RgbaF32::BLACK)
         .frame(ramp)
         .image;
     for (i, v) in RAMP.into_iter().enumerate() {
         let x = i as u32 * COL as u32;
         let want = SrgbaU8::rgb(v, v, v);
-        let at = |dx: u32, y: f32| img.texel(UVec2::new(x + dx, y as u32 + 5));
+        let at = |dx: u32, y: f32| image.texel(UVec2::new(x + dx, y as u32 + 5));
         assert_eq!(
             at(10, BLOCK_Y),
             want,
@@ -110,7 +110,7 @@ fn a_dark_ramp_reads_back_as_authored() {
         );
         let brightest = (x..x + COL as u32)
             .flat_map(|px| (TEXT_Y as u32..LINE_Y as u32 - 4).map(move |py| (px, py)))
-            .map(|(px, py)| img.texel(UVec2::new(px, py)))
+            .map(|(px, py)| image.texel(UVec2::new(px, py)))
             .max_by_key(|p| p.r)
             .unwrap();
         assert_eq!(brightest, want, "a glyph colored #{v:02x}{v:02x}{v:02x}");

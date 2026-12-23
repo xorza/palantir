@@ -64,25 +64,25 @@ fn cascade_visible_to_relayout_pass() {
 
     let mut h = Harness::mono(SURFACE);
     h.frame(|ui| {
-        let probe_resp: RefCell<Option<Response>> = RefCell::new(None);
+        let probe_response: RefCell<Option<Response>> = RefCell::new(None);
         Panel::vstack().auto_id().show(ui, |ui| {
-            *probe_resp.borrow_mut() = Some(
+            *probe_response.borrow_mut() = Some(
                 Block::new()
                     .id(WidgetId::from_hash(id_salt))
                     .size(40.0)
                     .show(ui),
             );
         });
-        let resp = probe_resp.into_inner().unwrap();
+        let response = probe_response.into_inner().unwrap();
         match pass.get() {
             0 => {
                 // Pass A: no cascade yet; triggers pass B.
-                pass_a_rect.set(resp.rect);
+                pass_a_rect.set(response.rect);
                 ui.request_relayout();
             }
             1 => {
                 // Pass B: `response_for` returns pass A's arranged rect.
-                pass_b_rect.set(resp.rect);
+                pass_b_rect.set(response.rect);
             }
             _ => unreachable!("relayout capped at one retry per frame"),
         }

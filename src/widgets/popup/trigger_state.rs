@@ -188,7 +188,7 @@ impl TriggerFrame {
             Some(Opening::At(point)) => Some(Anchor::at_point(point)),
             None => None,
         };
-        let mut resp = None;
+        let mut response = None;
         let mut shown = None;
         if let Some(anchor) = anchor {
             // Built only while open, so a closed trigger dresses no popup.
@@ -198,12 +198,12 @@ impl TriggerFrame {
             } else {
                 shown = Some(shown_now.id);
             }
-            resp = Some(shown_now);
+            response = Some(shown_now);
         } else if let Some(popup) = state.shown {
             ui.withdraw_input_scope(popup);
         }
         Settled {
-            response: resp,
+            response,
             state: TriggerState { open, shown },
         }
     }

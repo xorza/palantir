@@ -25,8 +25,8 @@ fn with_texel(mut image: Image, x: u32, y: u32, texel: SrgbaU8) -> Image {
 
 #[test]
 fn identical_images_pass_exactly() {
-    let img = solid(8, 8, SrgbaU8::rgb(10, 20, 30));
-    let report = Tolerance::EXACT.diff(&img, &img);
+    let image = solid(8, 8, SrgbaU8::rgb(10, 20, 30));
+    let report = Tolerance::EXACT.diff(&image, &image);
     assert_eq!(report.max_channel_delta, 0);
     assert_eq!(report.differing_pixels, 0);
     assert!(report.passes());

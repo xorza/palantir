@@ -5,16 +5,16 @@ use crate::widgets::text_edit::tests::*;
 fn multiline_enter_inserts_newline() {
     let mut h = Harness::new(UVec2::new(300, 160));
     let mut buf = String::from("abc");
-    let ed_id = WidgetId::from_hash("ml-ed");
-    h.ui_mut().set_focus(ed_id);
-    h.ui_mut().with_state::<TextEditState, _>(ed_id, |_, st| {
+    let edit_id = WidgetId::from_hash("ml-ed");
+    h.ui_mut().set_focus(edit_id);
+    h.ui_mut().with_state::<TextEditState, _>(edit_id, |_, st| {
         st.edit.caret = TextPos::downstream(3);
     });
     h.frame(Field::MULTILINE.scene(&mut buf));
     h.key(Key::Enter);
     h.frame(Field::MULTILINE.scene(&mut buf));
     assert_eq!(buf, "abc\n");
-    let st = h.state::<TextEditState>(ed_id).unwrap().clone();
+    let st = h.state::<TextEditState>(edit_id).unwrap().clone();
     assert_eq!(st.edit.caret.byte, 4);
 
     h.key(Key::Char('d'));
@@ -55,14 +55,14 @@ fn multiline_paste_keeps_newlines() {
     let mut h = Harness::new(UVec2::new(300, 200));
     h.set_clipboard_text("line1\nline2\nline3");
     let mut buf = String::new();
-    let ed_id = WidgetId::from_hash("ml-ed");
-    h.ui_mut().set_focus(ed_id);
+    let edit_id = WidgetId::from_hash("ml-ed");
+    h.ui_mut().set_focus(edit_id);
     h.frame(Field::MULTILINE.scene(&mut buf));
     h.hold_modifiers(Modifiers::CTRL);
     h.key(Key::Char('v'));
     h.frame(Field::MULTILINE.scene(&mut buf));
     assert_eq!(buf, "line1\nline2\nline3");
-    let st = h.state::<TextEditState>(ed_id).unwrap().clone();
+    let st = h.state::<TextEditState>(edit_id).unwrap().clone();
     assert_eq!(st.edit.caret.byte, buf.len());
 }
 
@@ -71,16 +71,16 @@ fn multiline_paste_keeps_newlines() {
 fn multiline_selection_crosses_newline() {
     let mut h = Harness::new(UVec2::new(300, 200));
     let mut buf = String::from("first\nsecond");
-    let ed_id = WidgetId::from_hash("ml-ed");
-    h.ui_mut().set_focus(ed_id);
-    h.ui_mut().with_state::<TextEditState, _>(ed_id, |_, st| {
+    let edit_id = WidgetId::from_hash("ml-ed");
+    h.ui_mut().set_focus(edit_id);
+    h.ui_mut().with_state::<TextEditState, _>(edit_id, |_, st| {
         st.edit.caret = TextPos::downstream(3);
     });
     h.frame(Field::MULTILINE.scene(&mut buf));
     h.hold_modifiers(Modifiers::SHIFT);
     h.key(Key::ArrowDown);
     h.frame(Field::MULTILINE.scene(&mut buf));
-    let st = h.state::<TextEditState>(ed_id).unwrap().clone();
+    let st = h.state::<TextEditState>(edit_id).unwrap().clone();
     assert!(
         st.edit.selection.is_some(),
         "shift+down across newline establishes a selection",
@@ -99,11 +99,11 @@ fn multiline_selection_crosses_newline() {
 /// Down lands on column 1, 11.
 #[test]
 fn vertical_moves_keep_a_goal_column() {
-    let ed_id = WidgetId::from_hash("ml-ed");
+    let edit_id = WidgetId::from_hash("ml-ed");
     let mut h = Harness::new(UVec2::new(300, 200));
     let mut buf = "abcdef\nab\nabcdef".to_owned();
-    h.ui_mut().set_focus(ed_id);
-    h.ui_mut().with_state::<TextEditState, _>(ed_id, |_, st| {
+    h.ui_mut().set_focus(edit_id);
+    h.ui_mut().with_state::<TextEditState, _>(edit_id, |_, st| {
         st.edit.caret = TextPos::downstream(5);
     });
     h.frame(Field::MULTILINE.scene(&mut buf));
@@ -119,18 +119,18 @@ fn vertical_moves_keep_a_goal_column() {
     ] {
         h.key(key);
         h.frame(Field::MULTILINE.scene(&mut buf));
-        let caret = h.state::<TextEditState>(ed_id).unwrap().edit.caret.byte;
+        let caret = h.state::<TextEditState>(edit_id).unwrap().edit.caret.byte;
         assert_eq!(caret, after, "{key:?}");
     }
 }
 
 /// Where `keys` take a caret at `from` in a [`Field::MULTILINE`] over `text`, one frame each.
 fn carets_after(text: &str, from: TextPos, keys: &[Key]) -> Vec<TextPos> {
-    let ed_id = WidgetId::from_hash("ml-ed");
+    let edit_id = WidgetId::from_hash("ml-ed");
     let mut h = Harness::new(UVec2::new(300, 200));
     let mut buf = text.to_owned();
-    h.ui_mut().set_focus(ed_id);
-    h.ui_mut().with_state::<TextEditState, _>(ed_id, |_, st| {
+    h.ui_mut().set_focus(edit_id);
+    h.ui_mut().with_state::<TextEditState, _>(edit_id, |_, st| {
         st.edit.caret = from;
     });
     h.frame(Field::MULTILINE.scene(&mut buf));
@@ -139,7 +139,7 @@ fn carets_after(text: &str, from: TextPos, keys: &[Key]) -> Vec<TextPos> {
         .map(|&key| {
             h.key(key);
             h.frame(Field::MULTILINE.scene(&mut buf));
-            h.state::<TextEditState>(ed_id).unwrap().edit.caret
+            h.state::<TextEditState>(edit_id).unwrap().edit.caret
         })
         .collect()
 }
@@ -210,7 +210,7 @@ fn motions_in_a_word_that_wraps_keep_to_their_row() {
 /// padding and border: 13.59375 scrolled.
 #[test]
 fn a_caret_that_changes_its_side_alone_is_followed() {
-    let ed_id = WidgetId::from_hash("low-ed");
+    let edit_id = WidgetId::from_hash("low-ed");
     let text = "a".repeat(60);
     let n = carets_after(&text, TextPos::downstream(0), &[Key::End])[0].byte;
     let mut h = Harness::new(UVec2::new(300, 200));
@@ -218,28 +218,28 @@ fn a_caret_that_changes_its_side_alone_is_followed() {
     let mut frame_at = |h: &mut Harness, secs| {
         h.set_time(Duration::from_secs(secs)).frame(|ui| {
             TextEdit::new(&mut buf)
-                .id(ed_id)
+                .id(edit_id)
                 .multiline(true)
                 .size((Sizing::fixed(200.0), Sizing::fixed(30.0)))
                 .show(ui);
         });
-        let TextEditState { edit, view, .. } = h.state::<TextEditState>(ed_id).unwrap();
+        let TextEditState { edit, view, .. } = h.state::<TextEditState>(edit_id).unwrap();
         (
             edit.caret,
             view.scroll.offset().y,
             view.last_caret_change.as_secs(),
         )
     };
-    h.ui_mut().set_focus(ed_id);
+    h.ui_mut().set_focus(edit_id);
     frame_at(&mut h, 1);
-    h.ui_mut().with_state::<TextEditState, _>(ed_id, |_, st| {
+    h.ui_mut().with_state::<TextEditState, _>(edit_id, |_, st| {
         st.edit.caret = TextPos::downstream(n);
     });
     h.ui_mut().request_repaint();
     let second = frame_at(&mut h, 2);
     assert_eq!(second, (TextPos::downstream(n), 13.59375, 1));
     h.press(
-        h.point_in(ed_id, Vec2::new(190.0, 6.0)),
+        h.point_in(edit_id, Vec2::new(190.0, 6.0)),
         PointerButton::Left,
     );
     assert_eq!(frame_at(&mut h, 3), (TextPos::upstream(n), 0.0, 3));

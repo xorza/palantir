@@ -47,8 +47,8 @@ impl GoldenName {
     /// [`Self::assert_scene`] on the frame after `settle` discarded ones, for state that builds over frames.
     #[track_caller]
     pub(crate) fn assert_settled_scene(self, size: UVec2, settle: u32, scene: impl FnMut(&mut Ui)) {
-        let img = VisualRig::new(size).settled_frame(settle, scene).image;
-        self.assert_matches(&img);
+        let image = VisualRig::new(size).settled_frame(settle, scene).image;
+        self.assert_matches(&image);
     }
 }
 

@@ -52,7 +52,7 @@ impl FieldKeys {
 
     /// Whether `kp` blurred the field.
     fn apply(&self, text: &mut String, state: &mut EditState, kp: KeyPress) -> bool {
-        let mut ed = Editor::new(
+        let mut editor = Editor::new(
             text,
             state,
             EditRules {
@@ -63,10 +63,10 @@ impl FieldKeys {
         );
         match EditAction::from_keypress(kp) {
             Some(action) => {
-                action.exec(&mut ed, &self.clipboard);
+                action.exec(&mut editor, &self.clipboard);
                 false
             }
-            None => apply_editor_key(&mut ed, kp) == KeyOutcome::Blur,
+            None => apply_editor_key(&mut editor, kp) == KeyOutcome::Blur,
         }
     }
 }

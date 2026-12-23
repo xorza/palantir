@@ -146,9 +146,13 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 
 - **Spelling**: American, whole words. Abbreviations: the fixed short forms, and `id`, `x` `y`
   `w` `h`, `min` `max`, `dt`, `bbox`, `eps`, `inf`, `rgb` `rgba` `srgb` `hsv` `okhsv` `oklab`
-  `hex`, `ctrl` `alt` `mods`, `vsync`, `gpu` `cpu`, `svg`, `fmt`, `config`, `spec`, `stats`. A
-  setter's one argument may be a letter its type names (`padding(p)`), `px` for a length; a `bool`
-  is named for the setting (`editable(editable)`).
+  `hex`, `ctrl` `alt` `mods`, `vsync`, `gpu` `cpu`, `svg`, `fmt`, `config`, `spec`, `stats`,
+  `params`, `attrs`, `args`, `buf`, `len`, `rec`, `avail`, `op` `ops`, `src` `dst`, `lo` `hi`,
+  `def` `defs`, `ident`, `init`, `iter`, `req`, `seq`, `num`, `ty`, `str`, `info`, `ref`, `sub`,
+  `coords`, `win`, `acc`, `dim`, `vis`, `mag`, `pre`, `dx` `dy`, `cx` `cy`, `tl` `tr` `bl` `br`,
+  `cmds`. Refused: any word std uses, which a reader must look up. A setter's one
+  argument may be a letter its type names (`padding(p)`), `px` for a length; a `bool` is named for
+  the setting (`editable(editable)`).
 - **Fixed short forms**: `idx`, `pos`, `ctx`/`Ctx`, `dir`, `bg`, `col`, `exec`, `desc`, `cur`,
   `prev`, plurals with `s`; prose, strings and test names keep whole words. A foreign name keeps
   its own.

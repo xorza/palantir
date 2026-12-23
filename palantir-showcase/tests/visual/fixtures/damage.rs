@@ -38,9 +38,10 @@ const fn is_red(SrgbaU8 { r, g, b, .. }: SrgbaU8) -> bool {
     r > 240 && g < 16 && b < 16
 }
 
-/// Pixels of `img` that read as [`VIS_CLEAR`], which no scene paints.
-fn magenta_pixels(img: &Image) -> usize {
-    img.texels()
+/// Pixels of `image` that read as [`VIS_CLEAR`], which no scene paints.
+fn magenta_pixels(image: &Image) -> usize {
+    image
+        .texels()
         .iter()
         .filter(|&&texel| is_magenta(texel))
         .count()
@@ -75,8 +76,8 @@ impl PxRect {
     }
 }
 
-fn assert_outlines_exactly(img: &Image, damage: &[PxRect]) {
-    for (UVec2 { x, y }, p) in img.enumerate_texels() {
+fn assert_outlines_exactly(image: &Image, damage: &[PxRect]) {
+    for (UVec2 { x, y }, p) in image.enumerate_texels() {
         let (x, y) = (x as i32, y as i32);
         let expected = damage
             .iter()
@@ -90,9 +91,9 @@ fn assert_outlines_exactly(img: &Image, damage: &[PxRect]) {
 }
 
 /// The rect the red pixels bracket, for a damage rect the fixture cannot derive.
-fn outlined_rect(img: &Image) -> PxRect {
+fn outlined_rect(image: &Image) -> PxRect {
     let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
-    for (UVec2 { x, y }, p) in img.enumerate_texels() {
+    for (UVec2 { x, y }, p) in image.enumerate_texels() {
         if is_red(p) {
             let (x, y) = (x as i32, y as i32);
             (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
@@ -221,8 +222,9 @@ fn corner_pair_change_keeps_center_unpainted() {
 
     let center = Rect::new(50.0, 50.0, 100.0, 100.0);
     let (before, after) = (goldens::crop(&f1, center), goldens::crop(&f2, center));
-    let lum = |img: &Image| -> u64 {
-        img.texels()
+    let lum = |image: &Image| -> u64 {
+        image
+            .texels()
             .iter()
             .map(|texel| u64::from(texel.r) + u64::from(texel.g) + u64::from(texel.b))
             .sum()

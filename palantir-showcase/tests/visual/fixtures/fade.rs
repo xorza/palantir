@@ -22,7 +22,7 @@ fn a_fade_to_transparent_keeps_its_color_midway() {
     let line = [Vec2::new(0.0, 60.0), Vec2::new(200.0, 60.0)];
 
     let mut h = VisualRig::new(UVec2::new(200, 120));
-    let img = h
+    let image = h
         .clear(RgbaF32::BLACK)
         .frame(|ui| {
             fixtures::canvas(ui, |ui| {
@@ -42,7 +42,7 @@ fn a_fade_to_transparent_keeps_its_color_midway() {
     let midway = RgbaF32::new(0.5025, 0.5025, 0.5025, 1.0).to_srgba8();
     for (label, y) in [("mesh", 20), ("polyline", 60), ("gradient", 100)] {
         fixtures::assert_px(
-            img.texel(UVec2::new(99, y)),
+            image.texel(UVec2::new(99, y)),
             midway,
             format_args!("{label}: premultiplied white at half alpha"),
         );

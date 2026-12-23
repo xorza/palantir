@@ -172,7 +172,7 @@ impl GpuPaint for DepthTriangle {
 #[test]
 fn gpu_view_pipeline_depth_and_capacity_crop() {
     let paint = Rc::new(RefCell::new(DepthTriangle::new(None)));
-    let img = VisualRig::new(UVec2::new(64, 50))
+    let image = VisualRig::new(UVec2::new(64, 50))
         .frame(|ui| {
             GpuView::new(&paint)
                 .size((Sizing::fixed(64.0), Sizing::fixed(200.0)))
@@ -183,7 +183,7 @@ fn gpu_view_pipeline_depth_and_capacity_crop() {
     // (63,49) discriminates: a full [0,1] UV would sample blue slack at texel ≈63.
     for &(x, y) in &[(32u32, 25u32), (63, 49), (0, 49), (63, 0)] {
         fixtures::assert_px(
-            img.texel(UVec2::new(x, y)),
+            image.texel(UVec2::new(x, y)),
             SrgbaU8::rgb(0, 255, 0),
             format_args!("pixel ({x},{y}) is green, not the capacity slack"),
         );
@@ -196,7 +196,7 @@ fn gpu_view_pipeline_depth_and_capacity_crop() {
 #[test]
 fn gpu_view_magnified_composite_reads_no_slack() {
     let paint = Rc::new(RefCell::new(DepthTriangle::new(None)));
-    let img = VisualRig::new(UVec2::new(64, 64))
+    let image = VisualRig::new(UVec2::new(64, 64))
         .frame(|ui| {
             GpuView::new(&paint)
                 .size((Sizing::fixed(64.0), Sizing::fixed(100_000.0)))
@@ -210,7 +210,7 @@ fn gpu_view_magnified_composite_reads_no_slack() {
     );
     for &(x, y) in &[(32u32, 32u32), (32, 63), (63, 63), (0, 0)] {
         fixtures::assert_px(
-            img.texel(UVec2::new(x, y)),
+            image.texel(UVec2::new(x, y)),
             SrgbaU8::rgb(0, 255, 0),
             format_args!("pixel ({x},{y}) is green, not the capacity slack"),
         );
@@ -220,7 +220,7 @@ fn gpu_view_magnified_composite_reads_no_slack() {
 #[test]
 fn gpu_view_callback_receives_composed_raster_factor() {
     let paint = Rc::new(RefCell::new(DepthTriangle::new(Some(16.0))));
-    let img = VisualRig::new(UVec2::new(96, 96))
+    let image = VisualRig::new(UVec2::new(96, 96))
         .scale(SystemScale::new(2.0).unwrap())
         .frame(|ui| {
             Panel::zstack()
@@ -242,7 +242,7 @@ fn gpu_view_callback_receives_composed_raster_factor() {
         (60, 60, SrgbaU8::rgb(0, 0, 255)),
     ] {
         fixtures::assert_px(
-            img.texel(UVec2::new(x, y)),
+            image.texel(UVec2::new(x, y)),
             expected,
             format_args!("pixel ({x},{y})"),
         );

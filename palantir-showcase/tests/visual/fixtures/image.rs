@@ -42,10 +42,10 @@ fn filled(handle: &ImageHandle) -> ImagePaint {
 
 /// Each `(x, color, what)` probe on row `y` reads its color.
 #[track_caller]
-fn assert_probes(img: &Image, y: u32, probes: &[(u32, SrgbaU8, &str)]) {
+fn assert_probes(image: &Image, y: u32, probes: &[(u32, SrgbaU8, &str)]) {
     for &(x, want, what) in probes {
         fixtures::assert_px(
-            img.texel(UVec2::new(x, y)),
+            image.texel(UVec2::new(x, y)),
             want,
             format_args!("{what} at ({x}, {y})"),
         );

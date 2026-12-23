@@ -384,10 +384,10 @@ fn a_menu_at_a_point_shows_while_its_caller_keeps_it_open() {
     let scene = |ui: &mut Ui, open: &mut bool| {
         Button::new().id(trigger_id()).label("focus").show(ui);
         if *open {
-            let resp = Menu::at(Vec2::new(60.0, 70.0)).id(id).show(ui, |ui| {
+            let response = Menu::at(Vec2::new(60.0, 70.0)).id(id).show(ui, |ui| {
                 MenuItem::new("Copy").id(row).show(ui);
             });
-            *open = !resp.closed();
+            *open = !response.closed();
         }
     };
     let mut h = Harness::mono(SURFACE);

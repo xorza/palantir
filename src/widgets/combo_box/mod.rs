@@ -191,9 +191,9 @@ where
                 .id(id.with("arrow"))
                 .size(geometry.arrow_size);
             arrow.record(ui, None, |ui| {
-                let pts = geometry.chevron_points();
+                let points = geometry.chevron_points();
                 ui.add_shape(
-                    Shape::polyline(&pts),
+                    Shape::polyline(&points),
                     Stroke::new(arrow_color, geometry.arrow_width)
                         .with_cap(LineCap::Round)
                         .with_join(LineJoin::Round),
@@ -208,7 +208,7 @@ where
         let pick = shown.map(|pick| option_id(list, pick));
         // A dropdown is at least as wide as its trigger, an explicit set that outranks
         // `MenuTheme::min_width`.
-        let resp = Menu::below(&response)
+        let menu = Menu::below(&response)
             .id(list)
             .style(self.menu_style)
             .landing(landing)
@@ -222,20 +222,20 @@ where
                     .overlay_bars()
                     .reveal_first(pick)
                     .show(ui, |ui| {
-                        for (idx, opt) in options.into_iter().enumerate() {
-                            let lbl = ui.intern(label(&opt));
-                            let row = MenuItem::new(lbl)
+                        for (idx, option) in options.into_iter().enumerate() {
+                            let label = ui.intern(label(&option));
+                            let row = MenuItem::new(label)
                                 .id(option_id(list, idx))
                                 .selected(shown == Some(idx));
-                            if row.show(ui).clicked() && *selected != opt {
-                                *selected = opt;
+                            if row.show(ui).clicked() && *selected != option {
+                                *selected = option;
                                 picked = true;
                             }
                         }
                     });
                 picked
             });
-        let changed = resp.is_some_and(|resp| resp.inner);
+        let changed = menu.is_some_and(|menu| menu.inner);
 
         ValueResponse::pick(response, changed)
     }

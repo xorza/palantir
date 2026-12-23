@@ -18,7 +18,7 @@ fn double_and_triple_click_select_word_and_all() {
 
     use std::time::Duration;
 
-    let ed_id = WidgetId::from_hash("multi-ed");
+    let edit_id = WidgetId::from_hash("multi-ed");
 
     let mut h = Harness::mono(NARROW);
     let mut buf = String::from("hello world");
@@ -32,7 +32,7 @@ fn double_and_triple_click_select_word_and_all() {
     h.release(PointerButton::Left);
     h.set_time(Duration::from_secs_f32(0.0))
         .frame(|ui| body(ui, &mut buf));
-    let st = h.state::<TextEditState>(ed_id).unwrap().clone();
+    let st = h.state::<TextEditState>(edit_id).unwrap().clone();
     assert_eq!(st.edit.caret.byte, 3, "single click places the caret");
     assert_eq!(st.edit.selection, None);
 
@@ -42,7 +42,7 @@ fn double_and_triple_click_select_word_and_all() {
     });
     h.set_time(Duration::from_secs_f32(0.1))
         .frame(|ui| body(ui, &mut buf));
-    let st = h.state::<TextEditState>(ed_id).unwrap().clone();
+    let st = h.state::<TextEditState>(edit_id).unwrap().clone();
     assert_eq!(
         st.edit.selection_range(),
         Some(0..5),
@@ -58,7 +58,7 @@ fn double_and_triple_click_select_word_and_all() {
     });
     h.set_time(Duration::from_secs_f32(0.2))
         .frame(|ui| body(ui, &mut buf));
-    let st = h.state::<TextEditState>(ed_id).unwrap().clone();
+    let st = h.state::<TextEditState>(edit_id).unwrap().clone();
     assert_eq!(
         st.edit.selection_range(),
         Some(0..buf.len()),
@@ -77,7 +77,7 @@ fn double_and_triple_click_select_word_and_all() {
     });
     h.set_time(Duration::from_secs_f32(5.0))
         .frame(|ui| body(ui, &mut buf));
-    let st = h.state::<TextEditState>(ed_id).unwrap().clone();
+    let st = h.state::<TextEditState>(edit_id).unwrap().clone();
     assert_eq!(
         st.edit.caret.byte, 3,
         "pause resets the run to a single click"
@@ -94,19 +94,19 @@ fn double_and_triple_click_select_word_and_all() {
 /// caret ends on the word's side of its end, so it stays on the word's row where one breaks there.
 #[test]
 fn a_double_click_takes_the_word_under_the_pointer() {
-    let ed = WidgetId::from_hash("ed");
+    let editor = WidgetId::from_hash("ed");
     for (x, word) in [(8.0 + 2.75 * 8.0, 0..3), (8.0 + 3.25 * 8.0, 3..4)] {
         let mut h = Harness::mono(NARROW);
         let mut buf = String::from("foo-bar");
         h.frame(Field::PADDED.scene(&mut buf));
-        let at = h.point_in(ed, Vec2::new(x, 20.0));
+        let at = h.point_in(editor, Vec2::new(x, 20.0));
         for _ in 0..2 {
             h.press(at, PointerButton::Left);
             h.frame(Field::PADDED.scene(&mut buf));
             h.release(PointerButton::Left);
             h.frame(Field::PADDED.scene(&mut buf));
         }
-        let edit = &h.state::<TextEditState>(ed).unwrap().edit;
+        let edit = &h.state::<TextEditState>(editor).unwrap().edit;
         assert_eq!(edit.caret, TextPos::upstream(word.end), "at {x}");
         assert_eq!(edit.selection_range(), Some(word), "at {x}");
     }

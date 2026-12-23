@@ -59,30 +59,30 @@ pub(super) struct CreatedWindow {
 pub(super) fn create_window(
     event_loop: &ActiveEventLoop,
     token: WindowToken,
-    cfg: &WindowConfig,
+    config: &WindowConfig,
     scheme: ColorScheme,
 ) -> Result<CreatedWindow, WinitHostError> {
     let mut attrs = WinitWindow::default_attributes()
-        .with_title(cfg.title.clone())
+        .with_title(config.title.clone())
         .with_theme(Some(color_scheme(scheme)))
-        .with_maximized(cfg.placement.maximized);
-    if let Some(s) = cfg.inner_size {
+        .with_maximized(config.placement.maximized);
+    if let Some(s) = config.inner_size {
         attrs = attrs.with_inner_size(LogicalSize::new(s.w, s.h));
     }
-    if let Some(s) = cfg.min_inner_size {
+    if let Some(s) = config.min_inner_size {
         attrs = attrs.with_min_inner_size(LogicalSize::new(s.w, s.h));
     }
-    if let Some(image) = &cfg.icon {
+    if let Some(image) = &config.icon {
         attrs = attrs.with_window_icon(Some(icon(image)));
     }
-    attrs = platform::with_app_id(attrs, cfg.app_id.as_deref());
+    attrs = platform::with_app_id(attrs, config.app_id.as_deref());
     // Restore a saved position only where the title bar reaches a connected monitor; winit does
     // not clamp.
-    let pos = cfg.placement.desktop_pos.filter(|&pos| {
+    let pos = config.placement.desktop_pos.filter(|&pos| {
         let monitors = event_loop.available_monitors();
         title_bar_reaches(
             pos,
-            cfg.inner_size.map(|size| size.w),
+            config.inner_size.map(|size| size.w),
             monitors.map(|monitor| MonitorArea::of(&monitor)),
         )
     });
@@ -96,7 +96,7 @@ pub(super) fn create_window(
         window: Arc::new(window),
         placement: WindowPlacement {
             desktop_pos: pos,
-            ..cfg.placement
+            ..config.placement
         },
     })
 }

@@ -466,13 +466,13 @@ impl<'a> Scroll<'a> {
         let notches = scroll.wheel.notches + scroll.wheel.pixels * notches_per_px;
         // `CTRL` is the primary command modifier: Cmd on macOS, Ctrl elsewhere.
         let mods = ui.peek_modifiers();
-        let wheel_zooms = self.zoom.is_some_and(|cfg| match cfg.modifier() {
+        let wheel_zooms = self.zoom.is_some_and(|config| match config.modifier() {
             ZoomModifier::Ctrl => mods.contains(Modifiers::CTRL),
             ZoomModifier::Always => true,
             ZoomModifier::PinchOnly => false,
         });
         let (pan_delta, wheel_factor) = match self.zoom.filter(|_| wheel_zooms) {
-            Some(cfg) => (Vec2::ZERO, ZoomFactor::from_wheel(cfg.step(), notches.y)),
+            Some(config) => (Vec2::ZERO, ZoomFactor::from_wheel(config.step(), notches.y)),
             None => (pan_raw, ZoomFactor::ONE),
         };
         // Authored requests join the pointer's; a zooming wheel leaves `pan_delta` zero.
@@ -534,8 +534,8 @@ impl<'a> Scroll<'a> {
     /// scroll. With no box to clamp in, the offset is held as it is.
     fn apply_input(&self, state: &mut ScrollState, input: ScrollInput, geometry: ScrollGeometry) {
         state.coerce_zoom(self.zoom);
-        if let (Some(cfg), Some(pivot)) = (self.zoom, input.pivot) {
-            state.apply_zoom(cfg, pivot - geometry.content_origin(), input.zoom_delta);
+        if let (Some(config), Some(pivot)) = (self.zoom, input.pivot) {
+            state.apply_zoom(config, pivot - geometry.content_origin(), input.zoom_delta);
         }
         let Some(bounds) = geometry.bounds() else {
             state.pan_boxless(self.axes, input.pan_delta);

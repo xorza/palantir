@@ -44,7 +44,7 @@ fn swatch_color(i: u32) -> RgbaF32 {
 /// mutual distinctness), and the swatches sit on whole pixels, so none is partly covered.
 #[test]
 fn overflowing_gradient_atlas_paints_every_swatch() {
-    let img = VisualRig::new(VIEWPORT)
+    let image = VisualRig::new(VIEWPORT)
         .clear(RgbaF32::BLACK)
         .frame(|ui| {
             fixtures::canvas(ui, |ui| {
@@ -61,7 +61,7 @@ fn overflowing_gradient_atlas_paints_every_swatch() {
             });
         })
         .image;
-    for (UVec2 { x, y }, pixel) in img.enumerate_texels() {
+    for (UVec2 { x, y }, pixel) in image.enumerate_texels() {
         let i = y / SWATCH * COLS + x / SWATCH;
         let want = swatch_color(i).to_srgba8();
         // The LUT is `f16`, finer than an sRGB step, so only encode rounding
@@ -81,7 +81,7 @@ fn a_gradient_samples_its_lut_at_texel_centers() {
     let red = RgbaF32::new(1.0, 0.0, 0.0, 1.0);
     let blue = RgbaF32::new(0.0, 0.0, 1.0, 1.0);
     let mut h = VisualRig::new(UVec2::new(1024, 16));
-    let img = h
+    let image = h
         .clear(RgbaF32::BLACK)
         .frame(|ui| {
             fixtures::canvas(ui, |ui| {
@@ -92,7 +92,7 @@ fn a_gradient_samples_its_lut_at_texel_centers() {
             });
         })
         .image;
-    let SrgbaU8 { r, g, b, .. } = img.texel(UVec2::new(258, 8));
+    let SrgbaU8 { r, g, b, .. } = image.texel(UVec2::new(258, 8));
     assert!(
         r.abs_diff(207) <= SRGB_ROUND_TRIP && g == 0 && b.abs_diff(163) <= SRGB_ROUND_TRIP,
         "pixel 258 is {r}, {g}, {b}; texel centers put it at 207, 0, 163",

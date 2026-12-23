@@ -26,9 +26,9 @@ fn freshly_disabled_subtree_masks_stale_interactions() {
                 .id(WidgetId::from_hash("wrap"))
                 .disabled(disabled)
                 .show(ui, |ui| {
-                    let resp = ui.response_for(target);
+                    let response = ui.response_for(target);
                     Button::new().label("hi").id(target).show(ui);
-                    resp
+                    response
                 })
                 .inner
         })

@@ -65,14 +65,14 @@ impl HsvCol {
     )]
     pub(crate) fn new(h: f32, s: f32) -> Self {
         let hue = domain::turn(h) * 6.0;
-        let sat = domain::fraction(s);
+        let saturation = domain::fraction(s);
         let sector = hue.floor();
         let f = hue - sector;
         Self {
             sector: sector as u32 % 6,
-            down: 1.0 - sat,
-            falling: 1.0 - f * sat,
-            rising: 1.0 - (1.0 - f) * sat,
+            down: 1.0 - saturation,
+            falling: 1.0 - f * saturation,
+            rising: 1.0 - (1.0 - f) * saturation,
         }
     }
 
@@ -82,17 +82,17 @@ impl HsvCol {
     }
 
     #[inline(always)]
-    fn encoded_at(self, val: f32) -> [f32; 3] {
-        let down = val * self.down;
-        let falling = val * self.falling;
-        let rising = val * self.rising;
+    fn encoded_at(self, value: f32) -> [f32; 3] {
+        let down = value * self.down;
+        let falling = value * self.falling;
+        let rising = value * self.rising;
         match self.sector {
-            0 => [val, rising, down],
-            1 => [falling, val, down],
-            2 => [down, val, rising],
-            3 => [down, falling, val],
-            4 => [rising, down, val],
-            _ => [val, down, falling],
+            0 => [value, rising, down],
+            1 => [falling, value, down],
+            2 => [down, value, rising],
+            3 => [down, falling, value],
+            4 => [rising, down, value],
+            _ => [value, down, falling],
         }
     }
 
@@ -119,9 +119,9 @@ pub(crate) struct HsvBlock<const N: usize> {
 }
 
 impl<const N: usize> HsvBlock<N> {
-    /// Hue `h` at each saturation of `sats`, at most `N`, as [`HsvCol::new`] reads them; the
+    /// Hue `h` at each saturation of `saturations`, at most `N`, as [`HsvCol::new`] reads them; the
     /// lanes past them hold saturation 0.
-    pub(crate) fn new(h: f32, sats: impl IntoIterator<Item = f32>) -> Self {
+    pub(crate) fn new(h: f32, saturations: impl IntoIterator<Item = f32>) -> Self {
         let gray = HsvCol::new(h, 0.0);
         let mut block = Self {
             sector: gray.sector,
@@ -129,7 +129,7 @@ impl<const N: usize> HsvBlock<N> {
             falling: [gray.falling; N],
             rising: [gray.rising; N],
         };
-        for (lane, s) in sats.into_iter().enumerate() {
+        for (lane, s) in saturations.into_iter().enumerate() {
             let col = HsvCol::new(h, s);
             block.down[lane] = col.down;
             block.falling[lane] = col.falling;
@@ -141,7 +141,7 @@ impl<const N: usize> HsvBlock<N> {
     /// Each lane's `color(h, s, v).to_srgba8()`, into `out`, a texel a lane from
     /// the first.
     pub(crate) fn row(&self, v: f32, out: &mut [SrgbaU8]) {
-        let val = domain::fraction(v);
+        let value = domain::fraction(v);
         let lanes = self.down.iter().zip(&self.falling).zip(&self.rising);
         for (texel, ((&down, &falling), &rising)) in out.iter_mut().zip(lanes) {
             let col = HsvCol {
@@ -150,7 +150,7 @@ impl<const N: usize> HsvBlock<N> {
                 falling,
                 rising,
             };
-            *texel = HsvCol::texel(col.encoded_at(val));
+            *texel = HsvCol::texel(col.encoded_at(value));
         }
     }
 }

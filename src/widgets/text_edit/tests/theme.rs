@@ -27,7 +27,7 @@ fn each_text_widget_reads_its_own_theme_path() {
         .with_line_height_factor(3.0);
     let mut buf = String::from("hi");
 
-    let [btn_node, txt_node, ed_node] = h.frame_value(|ui| {
+    let [button_node, text_node, edit_node] = h.frame_value(|ui| {
         Panel::vstack()
             .auto_id()
             .show(ui, |ui| {
@@ -50,9 +50,9 @@ fn each_text_widget_reads_its_own_theme_path() {
             .inner
     });
     for (label, node, want) in [
-        ("button label", btn_node, (22.0, 44.0)),
-        ("text", txt_node, (22.0, 44.0)),
-        ("field", ed_node, (24.0, 72.0)),
+        ("button label", button_node, (22.0, 44.0)),
+        ("text", text_node, (22.0, 44.0)),
+        ("field", edit_node, (24.0, 72.0)),
     ] {
         let metrics = painted_shapes(h.ui(), node).find_map(|s| match s {
             ShapeRecord::Text { font, .. } => Some((font.font_size, font.line_height)),

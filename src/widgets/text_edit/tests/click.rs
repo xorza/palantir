@@ -264,15 +264,18 @@ fn click_lands_caret_at_pressed_position() {
 fn a_copy_mid_drag_leaves_the_drag_going() {
     let mut h = Harness::mono(NARROW);
     let mut buf = String::from("hello world");
-    let ed = WidgetId::from_hash("ed");
+    let editor = WidgetId::from_hash("ed");
     h.frame(Field::PADDED.scene(&mut buf));
-    h.press(h.point_in(ed, Vec2::new(32.0, 20.0)), PointerButton::Left);
+    h.press(
+        h.point_in(editor, Vec2::new(32.0, 20.0)),
+        PointerButton::Left,
+    );
     h.frame(Field::PADDED.scene(&mut buf));
-    h.drag_to(h.point_in(ed, Vec2::new(64.0, 20.0)));
+    h.drag_to(h.point_in(editor, Vec2::new(64.0, 20.0)));
     h.frame(Field::PADDED.scene(&mut buf));
     h.key(Shortcut::ctrl('C'));
     h.frame(Field::PADDED.scene(&mut buf));
-    h.drag_to(h.point_in(ed, Vec2::new(80.0, 20.0)));
+    h.drag_to(h.point_in(editor, Vec2::new(80.0, 20.0)));
     h.frame(Field::PADDED.scene(&mut buf));
     h.key(Key::Char('Q'));
     h.frame(Field::PADDED.scene(&mut buf));
@@ -313,7 +316,7 @@ fn drag_select_continues_past_editor_bounds() {
 
     // While held, dragging outside the rect keeps extending the selection: it gates on
     // capture-based `held`, not hover-gated `pressed`.
-    let ed_id = WidgetId::from_hash("drag-ed");
+    let edit_id = WidgetId::from_hash("drag-ed");
 
     let mut h = Harness::mono(NARROW);
     let mut buf = String::from("hello world"); // 11 bytes
@@ -321,17 +324,17 @@ fn drag_select_continues_past_editor_bounds() {
     h.frame(|ui| body(ui, &mut buf));
 
     h.press(
-        h.point_in(ed_id, Vec2::new(22.0, 20.0)),
+        h.point_in(edit_id, Vec2::new(22.0, 20.0)),
         PointerButton::Left,
     );
     h.frame(|ui| body(ui, &mut buf));
-    let anchor = h.state::<TextEditState>(ed_id).unwrap().edit.caret.byte;
+    let anchor = h.state::<TextEditState>(edit_id).unwrap().edit.caret.byte;
     assert!(
         anchor > 0 && anchor < buf.len(),
         "press should land mid-text (room to extend both ways), got {anchor}",
     );
     {
-        let st = h.state::<TextEditState>(ed_id);
+        let st = h.state::<TextEditState>(edit_id);
         assert_eq!(st.unwrap().edit.drag_anchor, Some(anchor));
         assert_eq!(
             st.unwrap().edit.selection,
@@ -343,7 +346,7 @@ fn drag_select_continues_past_editor_bounds() {
     h.drag_to(Vec2::new(4000.0, 20.0));
     h.frame(|ui| body(ui, &mut buf));
     {
-        let st = h.state::<TextEditState>(ed_id);
+        let st = h.state::<TextEditState>(edit_id);
         assert_eq!(
             st.unwrap().edit.caret.byte,
             buf.len(),
@@ -364,7 +367,7 @@ fn drag_select_continues_past_editor_bounds() {
     h.drag_to(Vec2::new(-2000.0, 20.0));
     h.frame(|ui| body(ui, &mut buf));
     {
-        let st = h.state::<TextEditState>(ed_id);
+        let st = h.state::<TextEditState>(edit_id);
         assert_eq!(
             st.unwrap().edit.caret.byte,
             0,
@@ -380,7 +383,7 @@ fn drag_select_continues_past_editor_bounds() {
     h.pointer_left();
     h.frame(|ui| body(ui, &mut buf));
     {
-        let st = h.state::<TextEditState>(ed_id);
+        let st = h.state::<TextEditState>(edit_id);
         assert_eq!(
             st.unwrap().edit.selection,
             Some(anchor),
@@ -396,7 +399,7 @@ fn drag_select_continues_past_editor_bounds() {
     h.release(PointerButton::Left);
     h.frame(|ui| body(ui, &mut buf));
     {
-        let st = h.state::<TextEditState>(ed_id);
+        let st = h.state::<TextEditState>(edit_id);
         assert_eq!(
             st.unwrap().edit.selection,
             Some(anchor),
@@ -681,26 +684,32 @@ fn focus_and_hover_within_follow_their_targets_ancestry() {
 fn a_tap_places_the_caret() {
     let mut h = Harness::mono(NARROW);
     let mut buf = String::from("hello");
-    let ed_id = WidgetId::from_hash("ed");
+    let edit_id = WidgetId::from_hash("ed");
     h.prime(2, Field::PADDED.scene(&mut buf));
-    h.ui_mut().set_focus(ed_id);
+    h.ui_mut().set_focus(edit_id);
     h.key(Key::End);
     h.frame(Field::PADDED.scene(&mut buf));
-    assert_eq!(h.state::<TextEditState>(ed_id).unwrap().edit.caret.byte, 5);
+    assert_eq!(
+        h.state::<TextEditState>(edit_id).unwrap().edit.caret.byte,
+        5
+    );
 
     // Mono, 8 px per char: x = inner.min + 14 is 1.75 glyphs in, so caret 2.
-    let rect = h.layout_rect(ed_id);
+    let rect = h.layout_rect(edit_id);
     let inner_left = h.ui().theme().text_edit.defaults.padding.left();
     let mid = rect.unwrap().size.h * 0.5;
-    h.click(h.point_in(ed_id, Vec2::new(inner_left + 14.0, mid)));
+    h.click(h.point_in(edit_id, Vec2::new(inner_left + 14.0, mid)));
     h.frame(Field::PADDED.scene(&mut buf));
-    assert_eq!(h.state::<TextEditState>(ed_id).unwrap().edit.caret.byte, 2);
+    assert_eq!(
+        h.state::<TextEditState>(edit_id).unwrap().edit.caret.byte,
+        2
+    );
 
     // Shift held, a tap at inner.min + 30 extends from 2: selection 2..4.
     h.hold_modifiers(Modifiers::SHIFT);
-    h.click(h.point_in(ed_id, Vec2::new(inner_left + 30.0, mid)));
+    h.click(h.point_in(edit_id, Vec2::new(inner_left + 30.0, mid)));
     h.frame(Field::PADDED.scene(&mut buf));
-    let edit = &h.state::<TextEditState>(ed_id).unwrap().edit;
+    let edit = &h.state::<TextEditState>(edit_id).unwrap().edit;
     assert_eq!(
         (edit.selection, edit.caret.byte),
         (Some(2), 4),

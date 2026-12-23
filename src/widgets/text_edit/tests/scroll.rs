@@ -23,17 +23,17 @@ fn scroll_keeps_caret_inside_visible_inner_rect() {
         });
     }
 
-    let ed_id = WidgetId::from_hash("scroll-ed");
+    let edit_id = WidgetId::from_hash("scroll-ed");
 
     let mut h = Harness::mono(NARROW);
 
     let mut buf = String::from("hello");
     h.frame(|ui| body(ui, &mut buf));
     h.ui_mut()
-        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = TextPos::downstream(5));
+        .with_state::<TextEditState, _>(edit_id, |_, s| s.edit.caret = TextPos::downstream(5));
     h.frame(|ui| body(ui, &mut buf));
     let scroll = h
-        .state::<TextEditState>(ed_id)
+        .state::<TextEditState>(edit_id)
         .unwrap()
         .view
         .scroll
@@ -45,10 +45,10 @@ fn scroll_keeps_caret_inside_visible_inner_rect() {
     let mut long = "a".repeat(100);
     h.frame(|ui| body(ui, &mut long));
     h.ui_mut()
-        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = TextPos::downstream(100));
+        .with_state::<TextEditState, _>(edit_id, |_, s| s.edit.caret = TextPos::downstream(100));
     h.frame(|ui| body(ui, &mut long));
     let scroll = h
-        .state::<TextEditState>(ed_id)
+        .state::<TextEditState>(edit_id)
         .unwrap()
         .view
         .scroll
@@ -58,10 +58,10 @@ fn scroll_keeps_caret_inside_visible_inner_rect() {
 
     // Caret home: scroll.x snaps back to show the text start.
     h.ui_mut()
-        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = TextPos::downstream(0));
+        .with_state::<TextEditState, _>(edit_id, |_, s| s.edit.caret = TextPos::downstream(0));
     h.frame(|ui| body(ui, &mut long));
     let scroll = h
-        .state::<TextEditState>(ed_id)
+        .state::<TextEditState>(edit_id)
         .unwrap()
         .view
         .scroll
@@ -84,20 +84,20 @@ fn hug_width_editor_shows_full_text_after_growth() {
         });
     }
 
-    let ed_id = WidgetId::from_hash("hug-ed");
+    let edit_id = WidgetId::from_hash("hug-ed");
 
     let mut h = Harness::mono(WIDE);
 
     let mut buf = String::from("1");
     h.frame(|ui| body(ui, &mut buf));
     h.ui_mut()
-        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = TextPos::downstream(1));
+        .with_state::<TextEditState, _>(edit_id, |_, s| s.edit.caret = TextPos::downstream(1));
     h.frame(|ui| body(ui, &mut buf));
 
     // Grow the buffer with the caret pinned at the end. The first frame sees last
     // frame's narrower rect and scrolls left chasing the caret: the transient.
     buf.push_str("2345");
-    h.ui_mut().with_state::<TextEditState, _>(ed_id, |_, s| {
+    h.ui_mut().with_state::<TextEditState, _>(edit_id, |_, s| {
         s.edit.caret = TextPos::downstream(buf.len());
     });
     h.frame(|ui| body(ui, &mut buf));
@@ -105,7 +105,7 @@ fn hug_width_editor_shows_full_text_after_growth() {
     h.frame(|ui| body(ui, &mut buf));
 
     let scroll = h
-        .state::<TextEditState>(ed_id)
+        .state::<TextEditState>(edit_id)
         .unwrap()
         .view
         .scroll
@@ -130,19 +130,19 @@ fn click_hit_test_compensates_for_scroll() {
         });
     }
 
-    let ed_id = WidgetId::from_hash("hit-ed");
+    let edit_id = WidgetId::from_hash("hit-ed");
 
     let mut h = Harness::mono(NARROW);
     let mut buf = "a".repeat(100);
 
     h.frame(|ui| body(ui, &mut buf));
     h.ui_mut()
-        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = TextPos::downstream(100));
+        .with_state::<TextEditState, _>(edit_id, |_, s| s.edit.caret = TextPos::downstream(100));
     h.frame(|ui| body(ui, &mut buf));
     // Scrolled to the end: 100 mono glyphs of 8 px plus the 1.5 px caret room
     // at each end, past the 280 - 2 × 9 = 262 px inner rect.
     let scroll_x = h
-        .state::<TextEditState>(ed_id)
+        .state::<TextEditState>(edit_id)
         .unwrap()
         .view
         .scroll
@@ -157,7 +157,7 @@ fn click_hit_test_compensates_for_scroll() {
     h.release(PointerButton::Left);
     h.frame(|ui| body(ui, &mut buf));
 
-    let caret = h.state::<TextEditState>(ed_id).unwrap().edit.caret.byte;
+    let caret = h.state::<TextEditState>(edit_id).unwrap().edit.caret.byte;
     assert_eq!(caret, 68, "the byte visibly at the left edge");
 }
 
@@ -179,7 +179,7 @@ fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
         });
     }
 
-    let ed_id = WidgetId::from_hash("wheel-ed");
+    let edit_id = WidgetId::from_hash("wheel-ed");
 
     let mut h = Harness::mono(NARROW);
     let mut buf = String::new();
@@ -190,10 +190,10 @@ fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
     // Caret at the top, so a caret-follow would pull the view to zero.
     h.frame(|ui| body(ui, &mut buf));
     h.ui_mut()
-        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = TextPos::downstream(0));
+        .with_state::<TextEditState, _>(edit_id, |_, s| s.edit.caret = TextPos::downstream(0));
     h.frame(|ui| body(ui, &mut buf));
     assert_eq!(
-        h.state::<TextEditState>(ed_id)
+        h.state::<TextEditState>(edit_id)
             .unwrap()
             .view
             .scroll
@@ -206,7 +206,7 @@ fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
     h.scroll_pixels(Vec2::new(140.0, 50.0), Vec2::new(0.0, 48.0));
     h.frame(|ui| body(ui, &mut buf));
     let scrolled = h
-        .state::<TextEditState>(ed_id)
+        .state::<TextEditState>(edit_id)
         .unwrap()
         .view
         .scroll
@@ -228,7 +228,7 @@ fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
     }));
     h.frame(|ui| body(ui, &mut buf));
     let paged = h
-        .state::<TextEditState>(ed_id)
+        .state::<TextEditState>(edit_id)
         .unwrap()
         .view
         .scroll
@@ -240,7 +240,7 @@ fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
     // A frame with no input leaves the view where the wheel put it.
     h.frame(|ui| body(ui, &mut buf));
     assert_eq!(
-        h.state::<TextEditState>(ed_id)
+        h.state::<TextEditState>(edit_id)
             .unwrap()
             .view
             .scroll
@@ -252,12 +252,12 @@ fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
 
     // Moving the caret *does* pull the view back: the wheel didn't disable it.
     h.ui_mut()
-        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = TextPos::downstream(0));
+        .with_state::<TextEditState, _>(edit_id, |_, s| s.edit.caret = TextPos::downstream(0));
     h.ui_mut()
-        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = TextPos::downstream(1));
+        .with_state::<TextEditState, _>(edit_id, |_, s| s.edit.caret = TextPos::downstream(1));
     h.frame(|ui| body(ui, &mut buf));
     assert_eq!(
-        h.state::<TextEditState>(ed_id)
+        h.state::<TextEditState>(edit_id)
             .unwrap()
             .view
             .scroll
@@ -273,7 +273,7 @@ fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
 #[test]
 fn a_vertical_wheel_over_a_field_scrolls_the_page_behind_it() {
     let page = WidgetId::from_hash("page");
-    let ed_id = WidgetId::from_hash("chained-ed");
+    let edit_id = WidgetId::from_hash("chained-ed");
     let body = |ui: &mut Ui, buf: &mut String| {
         Panel::vstack().auto_id().show(ui, |ui| {
             Scroll::vertical()
@@ -281,7 +281,7 @@ fn a_vertical_wheel_over_a_field_scrolls_the_page_behind_it() {
                 .size((Sizing::fixed(300.0), Sizing::fixed(200.0)))
                 .show(ui, |ui| {
                     TextEdit::new(buf)
-                        .id(ed_id)
+                        .id(edit_id)
                         .size((Sizing::fixed(280.0), Sizing::fixed(40.0)))
                         .show(ui);
                     Block::new()
@@ -299,7 +299,7 @@ fn a_vertical_wheel_over_a_field_scrolls_the_page_behind_it() {
     assert_eq!(
         h.ui().input().scroll_targets(),
         ScrollTargets {
-            x: Some(ed_id),
+            x: Some(edit_id),
             y: Some(page),
         },
     );
@@ -311,7 +311,7 @@ fn a_vertical_wheel_over_a_field_scrolls_the_page_behind_it() {
         Vec2::new(0.0, 10.0)
     );
     assert_eq!(
-        h.state::<TextEditState>(ed_id)
+        h.state::<TextEditState>(edit_id)
             .unwrap()
             .view
             .scroll
@@ -327,7 +327,7 @@ fn a_vertical_wheel_over_a_field_scrolls_the_page_behind_it() {
         Vec2::new(0.0, 10.0)
     );
     assert_eq!(
-        h.state::<TextEditState>(ed_id)
+        h.state::<TextEditState>(edit_id)
             .unwrap()
             .view
             .scroll
@@ -341,11 +341,11 @@ fn a_vertical_wheel_over_a_field_scrolls_the_page_behind_it() {
 /// only x). A field whose text fits senses no wheel axis.
 #[test]
 fn a_lone_field_with_overflowing_text_pans_on_a_vertical_wheel() {
-    let ed_id = WidgetId::from_hash("lone-ed");
+    let edit_id = WidgetId::from_hash("lone-ed");
     let body = |ui: &mut Ui, buf: &mut String| {
         Panel::vstack().auto_id().show(ui, |ui| {
             TextEdit::new(buf)
-                .id(ed_id)
+                .id(edit_id)
                 .size((Sizing::fixed(280.0), Sizing::fixed(40.0)))
                 .show(ui);
         });
@@ -365,14 +365,14 @@ fn a_lone_field_with_overflowing_text_pans_on_a_vertical_wheel() {
     assert_eq!(
         h.ui().input().scroll_targets(),
         ScrollTargets {
-            x: Some(ed_id),
+            x: Some(edit_id),
             y: None,
         },
     );
     h.on_input(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(0.0, 50.0))));
     h.frame(|ui| body(ui, &mut long));
     assert_eq!(
-        h.state::<TextEditState>(ed_id)
+        h.state::<TextEditState>(edit_id)
             .unwrap()
             .view
             .scroll

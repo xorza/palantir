@@ -102,13 +102,13 @@ fn triangle_indices_offset_in_append() {
 
 #[test]
 fn polygon_fan_indices_share_pivot() {
-    let pts = [
+    let points = [
         Vec2::new(0.0, 0.0),
         Vec2::new(1.0, 0.0),
         Vec2::new(1.0, 1.0),
         Vec2::new(0.0, 1.0),
     ];
-    let m = Mesh::filled_polygon(&pts, RgbaF32::default());
+    let m = Mesh::filled_polygon(&points, RgbaF32::default());
     assert_eq!(m.vertices.len(), 4);
     assert_eq!(m.idxs, vec![0, 1, 2, 0, 2, 3]);
 }

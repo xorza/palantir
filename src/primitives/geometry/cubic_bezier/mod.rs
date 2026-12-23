@@ -92,15 +92,15 @@ impl CubicBezier {
             for &t in &solve_quadratic(a, b, c) {
                 if t > 0.0 && t < 1.0 {
                     let u = 1.0 - t;
-                    let val = u * u * u * v0
+                    let value = u * u * u * v0
                         + 3.0 * u * u * t * v1
                         + 3.0 * u * t * t * v2
                         + t * t * t * v3;
-                    if val < lo[axis] {
-                        lo[axis] = val;
+                    if value < lo[axis] {
+                        lo[axis] = value;
                     }
-                    if val > hi[axis] {
-                        hi[axis] = val;
+                    if value > hi[axis] {
+                        hi[axis] = value;
                     }
                 }
             }

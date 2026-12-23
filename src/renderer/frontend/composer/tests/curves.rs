@@ -83,7 +83,7 @@ fn compose_polyline_over_prior_text_splits_text_batch() {
 fn compose_polyline_emits_segments_and_join_chrome() {
     use crate::renderer::render_buffer::curve_caps::{CapEnds, CurveCaps};
     use crate::renderer::render_buffer::curve_kind::CurveKind;
-    let pts = [
+    let points = [
         Vec2::new(10.0, 10.0),
         Vec2::new(60.0, 40.0),
         Vec2::new(110.0, 10.0),
@@ -91,14 +91,14 @@ fn compose_polyline_emits_segments_and_join_chrome() {
     ];
     let mut commands = PaintCapture::default();
     let mut store = RecordStore::default();
-    TestPolyline::new(&pts, 4.0)
+    TestPolyline::new(&points, 4.0)
         .cap(LineCap::Round)
         .join(LineJoin::Round)
         .record(&mut commands, &mut store);
     let mut rig = ComposeRig::new(params(1.0, UVec2::new(200, 200)));
     rig.store = store;
     rig.compose(&commands);
-    let segs: Vec<_> = rig
+    let segments: Vec<_> = rig
         .out
         .curves
         .iter()
@@ -110,43 +110,49 @@ fn compose_polyline_emits_segments_and_join_chrome() {
         .iter()
         .filter(|c| c.kind == CurveKind::JOIN_ROUND)
         .collect();
-    assert_eq!(segs.len(), 3);
+    assert_eq!(segments.len(), 3);
     assert_eq!(joins.len(), 2);
     assert_eq!(rig.out.curves.len(), 5, "nothing else in the stream");
 
-    let d0 = (pts[1] - pts[0]).normalize();
-    let d1 = (pts[2] - pts[1]).normalize();
-    let d2 = (pts[3] - pts[2]).normalize();
+    let d0 = (points[1] - points[0]).normalize();
+    let d1 = (points[2] - points[1]).normalize();
+    let d2 = (points[3] - points[2]).normalize();
     assert_eq!(rig.composer.polyline.dirs(), [d0, d1, d2]);
     // First segment: cap at its start only; the start plane lane is zero and the
     // end lane carries the pre-oriented bisector normal.
-    assert_eq!(segs[0].p0, pts[0]);
-    assert_eq!(segs[0].p3, pts[1]);
-    assert_eq!(segs[0].p1, Vec2::ZERO, "no clip plane at a cap end");
-    assert_eq!(segs[0].p2, d0 + d1, "end bisector plane rides p2");
-    assert_eq!(segs[0].caps, CurveCaps::new(LineCap::Round, CapEnds::Start));
+    assert_eq!(segments[0].p0, points[0]);
+    assert_eq!(segments[0].p3, points[1]);
+    assert_eq!(segments[0].p1, Vec2::ZERO, "no clip plane at a cap end");
+    assert_eq!(segments[0].p2, d0 + d1, "end bisector plane rides p2");
+    assert_eq!(
+        segments[0].caps,
+        CurveCaps::new(LineCap::Round, CapEnds::Start)
+    );
     // Interior segment: no caps, planes on both lanes; the start plane is the
     // bit-exact negation of the previous end plane (the overlap-partition
     // contract).
     assert_eq!(
-        segs[1].caps,
+        segments[1].caps,
         CurveCaps::new(LineCap::Round, CapEnds::Neither)
     );
     assert_eq!(
-        segs[1].p1, -segs[0].p2,
+        segments[1].p1, -segments[0].p2,
         "shared joint planes negate exactly"
     );
-    assert_eq!(segs[1].p2, d1 + d2);
-    assert_eq!(segs[2].caps, CurveCaps::new(LineCap::Round, CapEnds::End));
+    assert_eq!(segments[1].p2, d1 + d2);
     assert_eq!(
-        segs[2].p1, -segs[1].p2,
+        segments[2].caps,
+        CurveCaps::new(LineCap::Round, CapEnds::End)
+    );
+    assert_eq!(
+        segments[2].p1, -segments[1].p2,
         "shared joint planes negate exactly"
     );
-    assert_eq!(segs[2].p2, Vec2::ZERO, "no clip plane at a cap end");
-    assert_eq!(joins[0].p0, pts[1]);
+    assert_eq!(segments[2].p2, Vec2::ZERO, "no clip plane at a cap end");
+    assert_eq!(joins[0].p0, points[1]);
     assert_eq!(joins[0].p1, -d0);
     assert_eq!(joins[0].p2, d1);
-    assert_eq!(joins[1].p0, pts[2]);
+    assert_eq!(joins[1].p0, points[2]);
     assert_eq!(joins[1].p1, -d1);
     assert_eq!(joins[1].p2, d2);
 }
@@ -197,10 +203,10 @@ fn a_join_between_colors_averages_them_premultiplied() {
 #[test]
 fn compose_polyline_miter_downgrades_to_bevel_when_sharp() {
     use crate::renderer::render_buffer::curve_kind::CurveKind;
-    let emit = |pts: [Vec2; 3]| {
+    let emit = |points: [Vec2; 3]| {
         run(
             |b, store| {
-                TestPolyline::new(&pts, 4.0).record(b, store);
+                TestPolyline::new(&points, 4.0).record(b, store);
             },
             &params(1.0, UVec2::new(300, 300)),
         )
@@ -247,7 +253,7 @@ fn compose_polyline_color_modes_and_coincident_skip() {
     let green16 = green.to_f16();
     let blue16 = blue.to_f16();
 
-    let pts = [
+    let points = [
         Vec2::new(10.0, 10.0),
         Vec2::new(60.0, 40.0),
         Vec2::new(60.0, 40.0),
@@ -255,21 +261,21 @@ fn compose_polyline_color_modes_and_coincident_skip() {
     ];
     let buf = run(
         |b, store| {
-            TestPolyline::new(&pts, 4.0)
+            TestPolyline::new(&points, 4.0)
                 .colors(PolylineColors::PerPoint(&[red, green, green, blue]))
                 .join(LineJoin::Round)
                 .record(b, store);
         },
         &params(1.0, UVec2::new(200, 200)),
     );
-    let segs: Vec<_> = buf
+    let segments: Vec<_> = buf
         .curves
         .iter()
         .filter(|c| c.kind == CurveKind::SEGMENT)
         .collect();
-    assert_eq!(segs.len(), 2, "duplicate point contributes no segment");
-    assert_eq!((segs[0].color0, segs[0].color1), (red16, green16));
-    assert_eq!((segs[1].color0, segs[1].color1), (green16, blue16));
+    assert_eq!(segments.len(), 2, "duplicate point contributes no segment");
+    assert_eq!((segments[0].color0, segments[0].color1), (red16, green16));
+    assert_eq!((segments[1].color0, segments[1].color1), (green16, blue16));
     let join = buf
         .curves
         .iter()
@@ -279,21 +285,21 @@ fn compose_polyline_color_modes_and_coincident_skip() {
 
     let buf = run(
         |b, store| {
-            TestPolyline::new(&pts, 4.0)
+            TestPolyline::new(&points, 4.0)
                 .colors(PolylineColors::PerSegment(&[red, green, blue]))
                 .join(LineJoin::Round)
                 .record(b, store);
         },
         &params(1.0, UVec2::new(200, 200)),
     );
-    let segs: Vec<_> = buf
+    let segments: Vec<_> = buf
         .curves
         .iter()
         .filter(|c| c.kind == CurveKind::SEGMENT)
         .collect();
-    assert_eq!(segs.len(), 2);
-    assert_eq!((segs[0].color0, segs[0].color1), (red16, red16));
-    assert_eq!((segs[1].color0, segs[1].color1), (blue16, blue16));
+    assert_eq!(segments.len(), 2);
+    assert_eq!((segments[0].color0, segments[0].color1), (red16, red16));
+    assert_eq!((segments[1].color0, segments[1].color1), (blue16, blue16));
     let join = buf
         .curves
         .iter()
@@ -313,7 +319,7 @@ fn compose_polyline_color_modes_and_coincident_skip() {
     let segments = |colors| {
         let buf = run(
             |b, store| {
-                TestPolyline::new(&pts, 4.0)
+                TestPolyline::new(&points, 4.0)
                     .colors(colors)
                     .color(tint)
                     .record(b, store);

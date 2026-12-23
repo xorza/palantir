@@ -635,7 +635,7 @@ impl Input {
             InputEvent::PointerPressed { button, kind } => {
                 self.on_pointer_pressed(button, kind, double_click, now)
             }
-            InputEvent::PointerReleased(btn) => self.on_pointer_released(btn),
+            InputEvent::PointerReleased(button) => self.on_pointer_released(button),
             InputEvent::Scroll(wheel) => self.on_scroll(wheel),
             InputEvent::Pinch(factor) => self.on_pinch(factor),
             InputEvent::KeyDown {
@@ -702,7 +702,7 @@ impl Input {
 
     fn on_pointer_pressed(
         &mut self,
-        btn: PointerButton,
+        button: PointerButton,
         kind: PointerKind,
         double_click: Duration,
         now: Duration,
@@ -711,14 +711,14 @@ impl Input {
         let targets = pointer_pos.map(|p| self.arranged.cascade.hit_test_press(p));
         let hit = targets.and_then(|t| t.click);
         let buttons_watched = self.push_pointer_event(PointerWake::BUTTONS, pointer_pos, |pos| {
-            PointerEvent::Pressed { pos, button: btn }
+            PointerEvent::Pressed { pos, button }
         });
         for (idx, cap) in self.pointer.captures.iter_mut().enumerate() {
-            if idx != btn.idx() {
+            if idx != button.idx() {
                 cap.break_run();
             }
         }
-        let cap = self.pointer.capture_mut(btn);
+        let cap = self.pointer.capture_mut(button);
         debug_assert!(
             !cap.is_pressed(),
             "a press of a held button ends the lost capture before it applies",
@@ -726,14 +726,14 @@ impl Input {
         match hit.zip(pointer_pos) {
             Some((target, pos)) => {
                 cap.begin_press(target, pos, kind, now, double_click);
-                self.queue.note_capture(btn);
+                self.queue.note_capture(button);
             }
             None => cap.break_run(),
         }
         // Focus updates on the left button only, via a separate hit test (focusability is
         // independent of clickability).
         let prev_focus = self.focus.focused();
-        if btn == PointerButton::Left {
+        if button == PointerButton::Left {
             let next = match (targets.and_then(|t| t.focus), self.policies.focus) {
                 (Some(id), _) => Some(id),
                 (None, FocusPolicy::ClearOnMiss) => None,
@@ -748,22 +748,22 @@ impl Input {
         }
     }
 
-    fn on_pointer_released(&mut self, btn: PointerButton) -> EventOutcome {
+    fn on_pointer_released(&mut self, button: PointerButton) -> EventOutcome {
         let pointer_pos = self.pointer.pos;
-        let was_captured = self.pointer.capture(btn).is_pressed();
+        let was_captured = self.pointer.capture(button).is_pressed();
         if was_captured {
-            self.queue.note_capture(btn);
+            self.queue.note_capture(button);
         }
         let cascade = &self.arranged.cascade;
         let kind = self
             .pointer
-            .capture_mut(btn)
+            .capture_mut(button)
             .release_on(|| cascade.hit_test_press(pointer_pos?).click);
         // A `Miss` tears down a capture only one widget reads, which the settle rule
         // excludes; `Click` and `DragStopped` are edges apps act on, so they settle.
         let settles = kind.is_some_and(|kind| kind != ReleaseKind::Miss);
         let buttons_watched = self.push_pointer_event(PointerWake::BUTTONS, pointer_pos, |pos| {
-            PointerEvent::Released { pos, button: btn }
+            PointerEvent::Released { pos, button }
         });
         EventOutcome {
             repaint: was_captured || buttons_watched,
@@ -972,8 +972,8 @@ impl Input {
 
         state.pointer_over = self.pointer.hovered() == Some(id);
 
-        for btn in PointerButton::ALL {
-            *state.button_mut(btn) = self.pointer.capture(btn).button_state(id, transform);
+        for button in PointerButton::ALL {
+            *state.button_mut(button) = self.pointer.capture(button).button_state(id, transform);
         }
 
         state.scroll = self.scroll_delta_for(id);

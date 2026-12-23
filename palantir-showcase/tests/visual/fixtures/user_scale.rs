@@ -26,9 +26,9 @@ fn block(ui: &mut Ui) {
 }
 
 /// How far the painted region reaches from the corner. `bg` is read from an empty render on the same pipeline, so it is the exact bytes of an unpainted pixel.
-fn painted_extent(img: &Image, bg: SrgbaU8) -> UVec2 {
+fn painted_extent(image: &Image, bg: SrgbaU8) -> UVec2 {
     let mut extent = UVec2::ZERO;
-    for (UVec2 { x, y }, pixel) in img.enumerate_texels() {
+    for (UVec2 { x, y }, pixel) in image.enumerate_texels() {
         if pixel != bg {
             extent = extent.max(UVec2::new(x + 1, y + 1));
         }

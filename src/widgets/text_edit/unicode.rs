@@ -83,10 +83,10 @@ enum SegmentKind {
 
 impl SegmentKind {
     /// A segment is homogeneous, so its first character settles whitespace; a word may carry `'` or `.`.
-    fn of(seg: &str) -> Self {
-        match seg.chars().next() {
+    fn of(segment: &str) -> Self {
+        match segment.chars().next() {
             Some(c) if c.is_whitespace() => Self::Whitespace,
-            Some(_) if seg.chars().any(|c| c.is_alphanumeric() || c == '_') => Self::Word,
+            Some(_) if segment.chars().any(|c| c.is_alphanumeric() || c == '_') => Self::Word,
             _ => Self::Other,
         }
     }
@@ -100,15 +100,15 @@ fn scan_run<'a>(
     edge: impl Fn(usize, &'a str) -> usize,
 ) -> Option<usize> {
     let mut segments =
-        segments.skip_while(|(_, seg)| SegmentKind::of(seg) == SegmentKind::Whitespace);
-    let (i, seg) = segments.next()?;
-    let mut pos = edge(i, seg);
-    if SegmentKind::of(seg) == SegmentKind::Other {
-        for (i, seg) in segments {
-            if SegmentKind::of(seg) != SegmentKind::Other {
+        segments.skip_while(|(_, segment)| SegmentKind::of(segment) == SegmentKind::Whitespace);
+    let (i, segment) = segments.next()?;
+    let mut pos = edge(i, segment);
+    if SegmentKind::of(segment) == SegmentKind::Other {
+        for (i, segment) in segments {
+            if SegmentKind::of(segment) != SegmentKind::Other {
                 break;
             }
-            pos = edge(i, seg);
+            pos = edge(i, segment);
         }
     }
     Some(pos)
@@ -122,9 +122,9 @@ pub(super) fn next_word_boundary(text: &str, from: usize) -> usize {
     let start = line_range_at(text, from).start;
     let segments = text[start..]
         .split_word_bound_indices()
-        .map(|(i, seg)| (start + i, seg))
-        .skip_while(|(i, seg)| i + seg.len() <= from);
-    scan_run(segments, |i, seg| i + seg.len()).unwrap_or(text.len())
+        .map(|(i, segment)| (start + i, segment))
+        .skip_while(|(i, segment)| i + segment.len() <= from);
+    scan_run(segments, |i, segment| i + segment.len()).unwrap_or(text.len())
 }
 
 pub(super) fn prev_word_boundary(text: &str, from: usize) -> usize {
@@ -150,9 +150,9 @@ pub(super) fn line_range_at(text: &str, byte: usize) -> ops::Range<usize> {
 pub(super) fn word_range_at(text: &str, byte: usize) -> ops::Range<usize> {
     let byte = byte.min(text.len());
     let mut segments = text.split_word_bound_indices().peekable();
-    while let Some((start, seg)) = segments.next() {
-        let kind = SegmentKind::of(seg);
-        let mut end = start + seg.len();
+    while let Some((start, segment)) = segments.next() {
+        let kind = SegmentKind::of(segment);
+        let mut end = start + segment.len();
         if kind == SegmentKind::Other {
             while segments
                 .peek()

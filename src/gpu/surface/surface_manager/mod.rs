@@ -48,7 +48,7 @@ pub(crate) struct SurfaceManager {
     adapter: wgpu::Adapter,
     /// Sealed at startup, and asked for again by a recovery. Its pacing is app-global; both
     /// states map to automatic policies every surface accepts.
-    cfg: HostGpuConfig,
+    config: HostGpuConfig,
     /// The largest 2D texture side of the device the windows draw with now, which each surface
     /// keeps its extent inside.
     max_extent: NonZeroU32,
@@ -77,7 +77,7 @@ pub(crate) struct SurfaceStartup {
 impl SurfaceManager {
     pub(crate) fn start<D, W>(
         first: FirstWindow<'_, D, W>,
-        cfg: HostGpuConfig,
+        config: HostGpuConfig,
     ) -> Result<SurfaceStartup, SurfaceStartError>
     where
         D: HasDisplayHandle + fmt::Debug + Send + Sync + 'static,
@@ -91,12 +91,12 @@ impl SurfaceManager {
         let display: Arc<dyn InstanceDisplay> = Arc::new(display);
         let instance = GpuRequest::windowed_instance(Arc::clone(&display))?;
         let surface = create_surface(&instance, window)?;
-        let RequestedGpu { adapter, gpu } = open_device(&instance, cfg, &surface)?;
+        let RequestedGpu { adapter, gpu } = open_device(&instance, config, &surface)?;
         let surfaces = Self {
             display,
             instance,
             adapter,
-            cfg,
+            config,
             max_extent: gpu.max_texture_dimension(),
         };
         let first_surface = surfaces.build_window_surface(surface, size)?;
@@ -127,7 +127,7 @@ impl SurfaceManager {
         surface.release();
         let instance = GpuRequest::windowed_instance(Arc::clone(&self.display))?;
         let raw = create_surface(&instance, window)?;
-        let RequestedGpu { adapter, gpu } = open_device(&instance, self.cfg, &raw)?;
+        let RequestedGpu { adapter, gpu } = open_device(&instance, self.config, &raw)?;
         self.instance = instance;
         self.adapter = adapter;
         self.max_extent = gpu.max_texture_dimension();
@@ -140,13 +140,13 @@ impl SurfaceManager {
 /// `DeviceRequirements` drops those the adapter lacks rather than failing.
 fn open_device(
     instance: &wgpu::Instance,
-    cfg: HostGpuConfig,
+    config: HostGpuConfig,
     surface: &wgpu::Surface<'static>,
 ) -> Result<RequestedGpu, GpuRequestError> {
     GpuRequest {
         label: "palantir.device",
-        power_preference: cfg.power_preference,
-        optional: match cfg.timing {
+        power_preference: config.power_preference,
+        optional: match config.timing {
             FrameTiming::Off => wgpu::Features::empty(),
             FrameTiming::On => DeviceRequirements::GPU_STATS_FEATURES,
         },
@@ -222,7 +222,7 @@ impl SurfaceManager {
         size: UVec2,
     ) -> Result<WindowSurface, SurfaceError> {
         let caps = surface.get_capabilities(&self.adapter);
-        let config = build_surface_config(&caps, size, self.cfg.vsync)?;
+        let config = build_surface_config(&caps, size, self.config.vsync)?;
         Ok(WindowSurface::new(surface, config, self.max_extent))
     }
 }

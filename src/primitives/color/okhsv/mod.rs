@@ -91,11 +91,11 @@ impl OkhsvSlice {
 
     /// This hue at saturation `s`, which clamps, with what every value shares solved once.
     pub(crate) fn col(self, s: f32) -> OkhsvCol {
-        let sat = domain::fraction(s);
+        let saturation = domain::fraction(s);
 
-        let denom = ANCHOR_S + self.slopes.t - self.slopes.t * self.k * sat;
-        let l_v = 1.0 - sat * ANCHOR_S / denom;
-        let c_v = sat * self.slopes.t * ANCHOR_S / denom;
+        let denom = ANCHOR_S + self.slopes.t - self.slopes.t * self.k * saturation;
+        let l_v = 1.0 - saturation * ANCHOR_S / denom;
+        let c_v = saturation * self.slopes.t * ANCHOR_S / denom;
         OkhsvCol {
             cos: self.cos,
             sin: self.sin,
@@ -105,11 +105,11 @@ impl OkhsvSlice {
         }
     }
 
-    /// This hue at each saturation of `sats`, at most `N`, which clamp; the lanes past them are
-    /// black.
+    /// This hue at each saturation of `saturations`, at most `N`, which clamp; the lanes past them
+    /// are black.
     pub(crate) fn block<const N: usize>(
         self,
-        sats: impl IntoIterator<Item = f32>,
+        saturations: impl IntoIterator<Item = f32>,
     ) -> OkhsvBlock<N> {
         let mut block = OkhsvBlock {
             cos: self.cos,
@@ -118,7 +118,7 @@ impl OkhsvSlice {
             c_v: [0.0; N],
             scale: [0.0; N],
         };
-        for (lane, s) in sats.into_iter().enumerate() {
+        for (lane, s) in saturations.into_iter().enumerate() {
             let col = self.col(s);
             block.l_v[lane] = col.l_v;
             block.c_v[lane] = col.c_v;
@@ -147,12 +147,12 @@ impl OkhsvCol {
         RgbaF32::new(r, g, b, 1.0)
     }
 
-    /// [`Self::color`]'s channels at the clamped value `val`; branch-free, so a loop over
+    /// [`Self::color`]'s channels at the clamped value `value`; branch-free, so a loop over
     /// lanes vectorizes.
     #[inline(always)]
-    fn rgb_at(self, val: f32) -> [f32; 3] {
-        let lightness = val * self.l_v;
-        let chroma = val * self.c_v;
+    fn rgb_at(self, value: f32) -> [f32; 3] {
+        let lightness = value * self.l_v;
+        let chroma = value * self.c_v;
         let toed = toe_inv(lightness);
         let chroma = if lightness > 0.0 {
             chroma * toed / lightness
@@ -202,7 +202,7 @@ impl<const N: usize> OkhsvBlock<N> {
         }
     }
 
-    fn rgb(&self, val: f32) -> [[f32; N]; 3] {
+    fn rgb(&self, value: f32) -> [[f32; N]; 3] {
         let mut rgb = [[0.0; N]; 3];
         let lanes = self.l_v.iter().zip(&self.c_v).zip(&self.scale);
         for (lane, ((&l_v, &c_v), &scale)) in lanes.enumerate() {
@@ -213,7 +213,7 @@ impl<const N: usize> OkhsvBlock<N> {
                 c_v,
                 scale,
             };
-            let [r, g, b] = col.rgb_at(val);
+            let [r, g, b] = col.rgb_at(value);
             rgb[0][lane] = r;
             rgb[1][lane] = g;
             rgb[2][lane] = b;

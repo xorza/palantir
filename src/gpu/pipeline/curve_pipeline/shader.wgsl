@@ -235,9 +235,9 @@ fn vs(in: VsIn, @builtin(vertex_index) vid: u32) -> VsOut {
     } else {
         let local_t = f32(section) * INV_N;
         let t = mix(in.t_range.x, in.t_range.y, local_t);
-        let pt = stroke_pos_tan(in, t);
-        let pos = pt.pos;
-        let tan_n = normalize(pt.tan);
+        let point = stroke_pos_tan(in, t);
+        let pos = point.pos;
+        let tan_n = normalize(point.tan);
         let normal = perp(tan_n);
 
         let cap = in.caps & CAP_MASK;

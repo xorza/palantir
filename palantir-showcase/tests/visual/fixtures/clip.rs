@@ -33,7 +33,7 @@ fn every_draw_kind_at_a_clip_edge_matches_golden() {
     let b = mesh.add_vertex(Vec2::new(30.0, 125.0), RgbaF32::srgb(0.3, 1.0, 0.4));
     let c = mesh.add_vertex(Vec2::new(-20.0, 140.0), RgbaF32::srgb(0.3, 0.5, 1.0));
     mesh.add_triangle(a, b, c);
-    let img = rig
+    let image = rig
         .frame(|ui| {
             let icons = ui.load_icons(icon::atlas());
             let solid =
@@ -93,5 +93,5 @@ fn every_draw_kind_at_a_clip_edge_matches_golden() {
             });
         })
         .image;
-    GoldenName::ClipEdgeDraws.assert_matches(&img);
+    GoldenName::ClipEdgeDraws.assert_matches(&image);
 }

@@ -93,9 +93,9 @@ impl<'a> PopupTrigger<'a> {
         ui: &mut Ui,
         body: impl FnOnce(&mut Ui) -> R,
     ) -> Option<OverlayResponse<R>> {
-        let resp = self.frame.show::<K, R>(ui, |_| self.popup, body);
-        MenuLanding::First.land(ui, resp.as_ref());
-        resp
+        let response = self.frame.show::<K, R>(ui, |_| self.popup, body);
+        MenuLanding::First.land(ui, response.as_ref());
+        response
     }
 }
 

@@ -41,14 +41,14 @@ fn readback_returns_clear_color_for_empty_scene() {
     };
     let first = h.clear(clear).frame(scene);
     assert_eq!(first.paint, FramePaint::Full);
-    let img = first.image;
+    let image = first.image;
 
     // Invalidated so the replay repaints; an unchanged scene would skip.
     h.host.invalidate_target_contents();
     let replayed = h.frame(scene);
     assert_eq!(replayed.paint, FramePaint::Full, "the replay repaints");
-    goldens::assert_same("replay_empty_scene", &replayed.image, &img);
-    assert_eq!(img.size(), size);
+    goldens::assert_same("replay_empty_scene", &replayed.image, &image);
+    assert_eq!(image.size(), size);
 
     // sRGB → linear (`RgbaF32::srgb`) → sRGB (wgpu target) round-trips to the original 8-bit values.
     let expected = SrgbaU8::rgb(
@@ -56,7 +56,7 @@ fn readback_returns_clear_color_for_empty_scene() {
         (sg * 255.0).round() as u8,
         (sb * 255.0).round() as u8,
     );
-    for (UVec2 { x, y }, p) in img.enumerate_texels() {
+    for (UVec2 { x, y }, p) in image.enumerate_texels() {
         fixtures::assert_px(p, expected, format_args!("clear pixel ({x}, {y})"));
     }
 }

@@ -185,8 +185,8 @@ fn negative_spread_deflates_drop_and_inset_shadow_geometry() {
 fn a_spread_moves_the_shadow_radius_by_the_css_rule() {
     let circle = Rect::new(90.0, 70.0, 40.0, 40.0);
     // 85 % black over white leaves 0.15 linear, which encodes to sRGB 107.
-    let dark = |img: &Image, x: u32, y: u32| img.texel(UVec2::new(x, y)).r < 120;
-    let clear = |img: &Image, x: u32, y: u32| img.texel(UVec2::new(x, y)).r > 245;
+    let dark = |image: &Image, x: u32, y: u32| image.texel(UVec2::new(x, y)).r < 120;
+    let clear = |image: &Image, x: u32, y: u32| image.texel(UVec2::new(x, y)).r > 245;
 
     let grown = render_shadow(
         circle,
@@ -313,7 +313,7 @@ fn a_drop_shadow_is_clipped_inside_a_translucent_box() {
                 &goldens::crop(&bare, band),
             );
         }
-        let below = |img: &Image| img.texel(UVec2::new(110, 145)).r;
+        let below = |image: &Image| image.texel(UVec2::new(110, 145)).r;
         assert!(
             below(&shadowed) < below(&bare) - 20,
             "{label}: the shadow shows below the box",
@@ -404,8 +404,8 @@ impl BlurredBox {
 /// - in an inset shadow whose hole spread 25 closes, shadow throughout.
 #[test]
 fn a_blurred_shadow_is_the_box_convolved_with_the_gaussian() {
-    let probe = |img: &Image, x: u32, y: u32, want: f64, what: &str| {
-        let got = img.texel(UVec2::new(x, y)).r;
+    let probe = |image: &Image, x: u32, y: u32, want: f64, what: &str| {
+        let got = image.texel(UVec2::new(x, y)).r;
         let want = under_ink(want);
         assert!(
             got.abs_diff(want) <= 2,
@@ -415,32 +415,38 @@ fn a_blurred_shadow_is_the_box_convolved_with_the_gaussian() {
     let center = |x: u32, y: u32| Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
 
     let sharp = Rect::new(40.0, 40.0, 60.0, 40.0);
-    let img = render_shadow(sharp, 0.0, Shadow::drop(INK, Vec2::ZERO, 6.0));
+    let image = render_shadow(sharp, 0.0, Shadow::drop(INK, Vec2::ZERO, 6.0));
     let reference = BlurredBox {
         rect: sharp,
         radius: 0.0,
         sigma: 6.0,
     };
     for (x, y) in [(39, 39), (33, 33), (30, 30), (70, 37), (36, 60)] {
-        probe(&img, x, y, reference.coverage(center(x, y)), "sharp box");
+        probe(&image, x, y, reference.coverage(center(x, y)), "sharp box");
     }
     assert!(
         (reference.coverage(Vec2::new(40.0, 40.0)) - 0.25).abs() < 1e-3,
         "the reference puts a quarter of the kernel on the corner",
     );
 
-    let img = render_shadow(sharp, 12.0, Shadow::drop(INK, Vec2::ZERO, 6.0));
+    let image = render_shadow(sharp, 12.0, Shadow::drop(INK, Vec2::ZERO, 6.0));
     let reference = BlurredBox {
         radius: 12.0,
         ..reference
     };
     for (x, y) in [(41, 41), (37, 37), (33, 33), (44, 38), (38, 44)] {
-        probe(&img, x, y, reference.coverage(center(x, y)), "rounded box");
+        probe(
+            &image,
+            x,
+            y,
+            reference.coverage(center(x, y)),
+            "rounded box",
+        );
     }
 
     let small = Rect::new(150.0, 20.0, 4.0, 4.0);
     let moved = Rect::new(150.0, 80.0, 4.0, 4.0);
-    let img = render_shadow(small, 0.0, Shadow::drop(INK, Vec2::new(0.0, 60.0), 8.0));
+    let image = render_shadow(small, 0.0, Shadow::drop(INK, Vec2::new(0.0, 60.0), 8.0));
     let reference = BlurredBox {
         rect: moved,
         radius: 0.0,
@@ -449,27 +455,27 @@ fn a_blurred_shadow_is_the_box_convolved_with_the_gaussian() {
     for (x, y) in [(151, 81), (152, 82), (158, 82), (152, 90)] {
         let want = reference.coverage(center(x, y));
         assert!(want < 0.04, "the reference spreads the box thin");
-        probe(&img, x, y, want, "small box");
+        probe(&image, x, y, want, "small box");
     }
 
     let collapsed = Rect::new(150.0, 120.0, 10.0, 10.0);
-    let img = render_shadow(
+    let image = render_shadow(
         collapsed,
         2.0,
         Shadow::drop(INK, Vec2::new(0.0, 30.0), 4.0).with_spread(-8.0),
     );
     for (x, y) in [(154, 154), (155, 155), (150, 150)] {
-        probe(&img, x, y, 0.0, "collapsed drop shadow");
+        probe(&image, x, y, 0.0, "collapsed drop shadow");
     }
 
     let closed = Rect::new(20.0, 110.0, 40.0, 40.0);
-    let img = render_shadow(
+    let image = render_shadow(
         closed,
         6.0,
         Shadow::inset(INK, Vec2::ZERO, 4.0).with_spread(25.0),
     );
     for (x, y) in [(39, 129), (40, 130), (30, 140)] {
-        probe(&img, x, y, 1.0, "closed inset hole");
+        probe(&image, x, y, 1.0, "closed inset hole");
     }
 }
 
@@ -503,13 +509,13 @@ fn an_inset_shadow_shares_its_source_edge_ramp() {
 ///   allow one.
 #[test]
 fn a_drop_shadow_quad_holds_its_edge_ramp_and_its_tail() {
-    let img = render_shadow(
+    let image = render_shadow(
         Rect::new(40.0, 20.0, 60.0, 40.0),
         0.0,
         Shadow::drop(INK, Vec2::new(0.75, 50.0), 0.0),
     );
     for (x, coverage) in [(39, 0.0), (40, 0.25), (41, 1.0), (100, 0.75), (101, 0.0)] {
-        let got = img.texel(UVec2::new(x, 90)).r;
+        let got = image.texel(UVec2::new(x, 90)).r;
         let want = under_ink(coverage);
         assert!(
             got.abs_diff(want) <= 1,
@@ -518,7 +524,7 @@ fn a_drop_shadow_quad_holds_its_edge_ramp_and_its_tail() {
     }
 
     let source = Rect::new(60.0, 40.0, 100.0, 100.0);
-    let img = render(RgbaF32::BLACK, |ui| {
+    let image = render(RgbaF32::BLACK, |ui| {
         let glow = Shadow::drop(RgbaF32::WHITE, Vec2::ZERO, 8.0);
         ui.add_shape(Shape::rect().at(source), glow);
     });
@@ -532,7 +538,7 @@ fn a_drop_shadow_quad_holds_its_edge_ramp_and_its_tail() {
         "the tail past 3σ shows",
     );
     for x in 176..196 {
-        let got = img.texel(UVec2::new(x, 90)).r;
+        let got = image.texel(UVec2::new(x, 90)).r;
         let want = gray(reference.coverage(Vec2::new(x as f32 + 0.5, 90.5)));
         assert!(
             got.abs_diff(want) <= 1,

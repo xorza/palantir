@@ -38,7 +38,7 @@ pub(crate) fn atlas() -> IconTable {
 /// stopping a pixel short of each edge to leave the rasterizer's boundary row out.
 /// `RgbaF32::srgb` is encoded back on write, so the expected bytes are the authored
 /// ones.
-fn assert_cell_interior(img: &Image, at: Vec2, tint: [f32; 3]) {
+fn assert_cell_interior(image: &Image, at: Vec2, tint: [f32; 3]) {
     let (ox, oy) = (at.x as u32, at.y as u32);
     let expected = tint.map(|c| (c * 255.0f32).round() as u8);
     for dy in 1..19 {
@@ -46,7 +46,7 @@ fn assert_cell_interior(img: &Image, at: Vec2, tint: [f32; 3]) {
             let (x, y) = (ox + dx, oy + dy);
             let [r, g, b] = expected;
             fixtures::assert_px(
-                img.texel(UVec2::new(x, y)),
+                image.texel(UVec2::new(x, y)),
                 SrgbaU8::rgb(r, g, b),
                 format_args!("({x},{y}) is the tint, opaque"),
             );
@@ -56,17 +56,17 @@ fn assert_cell_interior(img: &Image, at: Vec2, tint: [f32; 3]) {
 
 /// [`assert_cell_interior`] plus one pixel outside each side, proving the raster is
 /// the box's size; only for cells with nothing near them.
-fn assert_solid_cell(img: &Image, at: Vec2, tint: [f32; 3]) {
-    assert_cell_interior(img, at, tint);
+fn assert_solid_cell(image: &Image, at: Vec2, tint: [f32; 3]) {
+    assert_cell_interior(image, at, tint);
     let (ox, oy) = (at.x as u32, at.y as u32);
     for (dx, dy) in [(-2, 10), (10, -2), (22, 10), (10, 22)] {
         let (x, y) = (ox.wrapping_add_signed(dx), oy.wrapping_add_signed(dy));
         fixtures::assert_px(
-            img.texel(UVec2::new(x, y)),
+            image.texel(UVec2::new(x, y)),
             SrgbaU8::rgb(0, 0, 0),
             format_args!(
                 "({x},{y}) = {:?} must still be the clear color",
-                img.texel(UVec2::new(x, y))
+                image.texel(UVec2::new(x, y))
             ),
         );
     }
@@ -92,7 +92,7 @@ fn icon(icons: &IconSet, name: &str) -> IconPaint {
 #[test]
 fn tintable_icon_fills_its_exact_pixel_box_with_the_tint() {
     let tint = RgbaF32::srgb(0.2, 0.8, 0.4);
-    let img = render(UVec2::new(48, 48), SystemScale::ONE, |ui, icons| {
+    let image = render(UVec2::new(48, 48), SystemScale::ONE, |ui, icons| {
         fixtures::cell(
             ui,
             Rect::new(6.0, 6.0, 20.0, 20.0),
@@ -100,14 +100,14 @@ fn tintable_icon_fills_its_exact_pixel_box_with_the_tint() {
         );
     });
 
-    assert_solid_cell(&img, Vec2::new(6.0, 6.0), [0.2, 0.8, 0.4]);
+    assert_solid_cell(&image, Vec2::new(6.0, 6.0), [0.2, 0.8, 0.4]);
 }
 
 /// A color icon keeps the artwork's colors; the tint's RGB is ignored and only
 /// its alpha applies, so a saturated red tint must leave the halves red and blue.
 #[test]
 fn color_icon_keeps_its_own_colors_under_a_tint() {
-    let img = render(UVec2::new(48, 32), SystemScale::ONE, |ui, icons| {
+    let image = render(UVec2::new(48, 32), SystemScale::ONE, |ui, icons| {
         fixtures::cell(
             ui,
             Rect::new(8.0, 4.0, 32.0, 24.0),
@@ -118,7 +118,7 @@ fn color_icon_keeps_its_own_colors_under_a_tint() {
     // The cell spans x 8..40, so the seam is x = 24; sample inside each half.
     for (x, half) in [(14, LEFT), (34, RIGHT)] {
         fixtures::assert_px(
-            img.texel(UVec2::new(x, 16)),
+            image.texel(UVec2::new(x, 16)),
             half,
             format_args!(
                 "({x}, 16) is the authored color: a color icon must not take the tint's RGB"
@@ -132,7 +132,7 @@ fn color_icon_keeps_its_own_colors_under_a_tint() {
 /// present at 6 and 35 and absent at 5 and 36.
 #[test]
 fn icon_rasterizes_to_whole_physical_pixels_at_fractional_scale() {
-    let img = render(
+    let image = render(
         UVec2::new(48, 48),
         SystemScale::new(1.5).unwrap(),
         |ui, icons| {
@@ -144,8 +144,8 @@ fn icon_rasterizes_to_whole_physical_pixels_at_fractional_scale() {
         },
     );
 
-    let lit = |x: u32, y: u32| img.texel(UVec2::new(x, y)).r > 200;
-    let dark = |x: u32, y: u32| img.texel(UVec2::new(x, y)).r < 40;
+    let lit = |x: u32, y: u32| image.texel(UVec2::new(x, y)).r > 200;
+    let dark = |x: u32, y: u32| image.texel(UVec2::new(x, y)).r < 40;
 
     assert!(lit(6, 20), "left edge pixel 6 must be covered");
     assert!(lit(35, 20), "right edge pixel 35 must be covered");
@@ -168,7 +168,7 @@ fn icon_rasterizes_to_whole_physical_pixels_at_fractional_scale() {
 /// asserts values, not an ordering.
 #[test]
 fn desaturate_grays_a_color_icon_by_its_luminance() {
-    let img = render(UVec2::new(48, 32), SystemScale::ONE, |ui, icons| {
+    let image = render(UVec2::new(48, 32), SystemScale::ONE, |ui, icons| {
         fixtures::cell(
             ui,
             Rect::new(8.0, 4.0, 32.0, 24.0),
@@ -176,8 +176,8 @@ fn desaturate_grays_a_color_icon_by_its_luminance() {
         );
     });
 
-    let left = img.texel(UVec2::new(14, 16));
-    let right = img.texel(UVec2::new(34, 16));
+    let left = image.texel(UVec2::new(14, 16));
+    let right = image.texel(UVec2::new(34, 16));
     for (label, px, expected) in [("left", left, 125u8), ("right", right, 124)] {
         assert!(
             px.r == px.g && px.g == px.b,
@@ -223,7 +223,7 @@ fn an_icon_recorded_over_a_label_stays_on_top_of_it() {
                     .show(ui);
             });
     };
-    let img = render(UVec2::new(96, 72), SystemScale::ONE, |ui, icons| {
+    let image = render(UVec2::new(96, 72), SystemScale::ONE, |ui, icons| {
         label(ui, "under", Vec2::new(6.0, 6.0));
         fixtures::cell(
             ui,
@@ -242,13 +242,13 @@ fn an_icon_recorded_over_a_label_stays_on_top_of_it() {
             });
     });
 
-    assert_cell_interior(&img, Vec2::new(20.0, 6.0), [0.2, 0.8, 0.4]);
+    assert_cell_interior(&image, Vec2::new(20.0, 6.0), [0.2, 0.8, 0.4]);
 
     // This run measures x 6..=51, y 9..=20, so it shows either side of the icon's
     // 20..40 box.
     let any_lit = |xs: ops::Range<u32>, ys: ops::Range<u32>| {
         ys.flat_map(|y| xs.clone().map(move |x| (x, y)))
-            .any(|(x, y)| img.texel(UVec2::new(x, y)).r > 32)
+            .any(|(x, y)| image.texel(UVec2::new(x, y)).r > 32)
     };
     assert!(any_lit(6..20, 6..26), "the label left of the icon");
     assert!(any_lit(40..52, 6..26), "the label right of the icon");
@@ -273,19 +273,19 @@ fn an_icon_past_the_raster_cap_fills_its_box() {
             },
         )
     };
-    let img = capped("solid");
-    let lit = |x: u32, y: u32| img.texel(UVec2::new(x, y)).r > 200;
-    let dark = |x: u32, y: u32| img.texel(UVec2::new(x, y)).r < 40;
+    let image = capped("solid");
+    let lit = |x: u32, y: u32| image.texel(UVec2::new(x, y)).r > 200;
+    let dark = |x: u32, y: u32| image.texel(UVec2::new(x, y)).r < 40;
     assert!(lit(41, 340) && lit(638, 340), "the left and right edges");
     assert!(lit(340, 41) && lit(340, 638), "the top and bottom edges");
     assert!(dark(38, 340) && dark(642, 340), "nothing past the box");
 
     // A color icon takes the same path through the color atlas; each half keeps
     // its color, filtered only along the seam.
-    let img = capped("halves");
+    let image = capped("halves");
     for (x, half) in [(60, LEFT), (620, RIGHT)] {
         fixtures::assert_px(
-            img.texel(UVec2::new(x, 340)),
+            image.texel(UVec2::new(x, 340)),
             half,
             format_args!("({x}, 340) is its half's color"),
         );

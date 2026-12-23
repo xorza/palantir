@@ -43,7 +43,7 @@ fn frame(
     let mut record = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
             let mut e = TextEdit::new(buf)
-                .id(ed_id())
+                .id(edit_id())
                 .size((Sizing::fixed(EDIT_W), Sizing::fixed(EDIT_H)));
             if let Some(a) = text_align {
                 e = e.text_align(a);
@@ -70,7 +70,7 @@ fn warmup_then(
 }
 
 /// The id every field below is recorded under.
-fn ed_id() -> WidgetId {
+fn edit_id() -> WidgetId {
     WidgetId::from_hash("align-ed")
 }
 
@@ -134,7 +134,11 @@ fn the_first_frame_aligns_like_the_ones_after_it() {
         let mut buf = String::from("abcd");
         let node = warmup_then(&mut h, &mut buf, Some(Align::CENTER), None);
         // The offset stored for hit-testing is where the block landed, its lead included.
-        let stored = h.state::<TextEditState>(ed_id()).unwrap().view.block_offset;
+        let stored = h
+            .state::<TextEditState>(edit_id())
+            .unwrap()
+            .view
+            .block_offset;
         let placed = block_at(h.ui(), node) - Vec2::new(PAD_L, PAD_T);
         assert_eq!(
             stored, placed,
@@ -297,7 +301,11 @@ fn placeholder_uses_own_measured_size_for_alignment() {
         PAD_L + dx
     );
     // The offset stored for hit-testing is that same placement.
-    let stored = h.state::<TextEditState>(ed_id()).unwrap().view.block_offset;
+    let stored = h
+        .state::<TextEditState>(edit_id())
+        .unwrap()
+        .view
+        .block_offset;
     let placed = block_at(h.ui(), node) - Vec2::new(PAD_L, PAD_T);
     assert_eq!(
         stored, placed,
@@ -395,7 +403,7 @@ fn multiline_default_is_top_left() {
         Panel::hstack().auto_id().show(ui, |ui| {
             node = Some(
                 TextEdit::new(&mut buf)
-                    .id(ed_id())
+                    .id(edit_id())
                     .multiline(true)
                     .size((Sizing::fixed(EDIT_W), Sizing::fixed(80.0)))
                     .show(ui)
@@ -476,7 +484,7 @@ fn a_field_placed_by_its_own_text_centers_that_text_where_it_was_asked() {
         Panel::canvas().auto_id().show(ui, |ui| {
             node = Some(
                 TextEdit::new(&mut buf)
-                    .id(ed_id())
+                    .id(edit_id())
                     .text_align(Align::CENTER)
                     .size(SizeSpec::HUG)
                     .at(corner)
@@ -488,7 +496,7 @@ fn a_field_placed_by_its_own_text_centers_that_text_where_it_was_asked() {
     };
     h.prime(2, &mut record);
 
-    let field = h.layout_rect(ed_id());
+    let field = h.layout_rect(edit_id());
     assert_eq!(
         field.unwrap().min,
         corner,

@@ -79,7 +79,7 @@ fn line_diagonal_aa_matches_golden() {
 fn polyline_gradient_matches_golden() {
     GoldenName::PolylineGradient.assert_scene(UVec2::new(160, 140), |ui| {
         fixtures::canvas(ui, |ui| {
-            let pts = [
+            let points = [
                 Vec2::new(10.0, 10.0),
                 Vec2::new(50.0, 130.0),
                 Vec2::new(90.0, 20.0),
@@ -92,7 +92,7 @@ fn polyline_gradient_matches_golden() {
                 RgbaF32::srgb(0.2, 0.6, 1.0),
             ];
             ui.add_shape(
-                Shape::polyline(&pts).point_colors(&cols),
+                Shape::polyline(&points).point_colors(&cols),
                 Stroke::new(RgbaF32::WHITE, 5.0),
             );
         });
@@ -154,13 +154,13 @@ fn polyline_round_join_matches_golden() {
                 (90.0, LineJoin::Bevel),
                 (150.0, LineJoin::Round),
             ] {
-                let pts = [
+                let points = [
                     Vec2::new(20.0, y + 40.0),
                     Vec2::new(90.0, y),
                     Vec2::new(160.0, y + 40.0),
                 ];
                 ui.add_shape(
-                    Shape::polyline(&pts),
+                    Shape::polyline(&points),
                     Stroke::new(cyan, 8.0).with_join(join),
                 );
             }
@@ -179,13 +179,13 @@ fn translucent_joins() -> Image {
                     .enumerate()
                 {
                     let y = 40.0 + i as f32 * 45.0;
-                    let pts = [
+                    let points = [
                         Vec2::new(20.0, y),
                         Vec2::new(90.0, y - 25.0),
                         Vec2::new(160.0, y),
                     ];
                     ui.add_shape(
-                        Shape::polyline(&pts),
+                        Shape::polyline(&points),
                         Stroke::new(RgbaF32::srgba(0.0, 1.0, 0.0, 0.5), 14.0).with_join(*join),
                     );
                 }
@@ -199,11 +199,11 @@ fn translucent_joins() -> Image {
 /// about 35 sRGB steps.
 #[test]
 fn polyline_translucent_joins_have_uniform_coverage() {
-    let img = translucent_joins();
+    let image = translucent_joins();
     for i in 0..3u32 {
         let y = 40 + i * 45;
-        let joint = img.texel(UVec2::new(90, y - 21));
-        let straight = img.texel(UVec2::new(55, y - 12));
+        let joint = image.texel(UVec2::new(90, y - 21));
+        let straight = image.texel(UVec2::new(55, y - 12));
         assert_eq!(
             joint, straight,
             "row {i}: the joint interior differs from a straight one — \
@@ -222,7 +222,7 @@ fn polyline_translucent_joins_match_golden() {
 /// Pin: a translucent polyline blends correctly through `PREMULTIPLIED_ALPHA_BLENDING`. Green α=0.5 over magenta gives linear `(0.5, 0.5, 0.5)`, sRGB 188 gray; a straight-alpha source tints green (>220).
 #[test]
 fn polyline_translucent_premultiplies_in_stroke_shader() {
-    let img = VisualRig::new(UVec2::new(120, 120))
+    let image = VisualRig::new(UVec2::new(120, 120))
         .clear(RgbaF32::BLACK)
         .frame(|ui| {
             fixtures::canvas(ui, |ui| {
@@ -230,9 +230,9 @@ fn polyline_translucent_premultiplies_in_stroke_shader() {
                     Shape::rect().at(Rect::new(0.0, 0.0, 120.0, 120.0)),
                     RgbaF32::srgb(1.0, 0.0, 1.0),
                 );
-                let pts = [Vec2::new(10.0, 60.0), Vec2::new(110.0, 60.0)];
+                let points = [Vec2::new(10.0, 60.0), Vec2::new(110.0, 60.0)];
                 ui.add_shape(
-                    Shape::polyline(&pts),
+                    Shape::polyline(&points),
                     Stroke::new(RgbaF32::srgba(0.0, 1.0, 0.0, 0.5), 24.0),
                 );
             });
@@ -240,7 +240,7 @@ fn polyline_translucent_premultiplies_in_stroke_shader() {
         .image;
     let gray = RgbaF32::new(0.5, 0.5, 0.5, 1.0).to_srgba8();
     fixtures::assert_px(
-        img.texel(UVec2::new(60, 60)),
+        image.texel(UVec2::new(60, 60)),
         gray,
         "the stroke's center blends to gray; green means the stroke shader skipped premultiplying",
     );
@@ -359,7 +359,7 @@ fn arc_shapes_match_golden() {
 #[test]
 fn an_unsnapped_rect_covers_the_pixels_across_each_edge() {
     let mut h = VisualRig::unsnapped(UVec2::new(140, 80));
-    let img = h
+    let image = h
         .clear(RgbaF32::WHITE)
         .frame(|ui| {
             fixtures::canvas(ui, |ui| {
@@ -389,7 +389,7 @@ fn an_unsnapped_rect_covers_the_pixels_across_each_edge() {
         (70, 60, 0.25),
         (70, 61, 0.0),
     ] {
-        let got = img.texel(UVec2::new(x, y)).r;
+        let got = image.texel(UVec2::new(x, y)).r;
         let want = encode(coverage);
         assert!(
             got.abs_diff(want) <= 1,

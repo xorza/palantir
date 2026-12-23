@@ -68,8 +68,8 @@ fn the_key_covers_authoring_input_classes() {
     use crate::primitives::layout::clip_mode::ClipMode;
     use crate::primitives::layout::visibility::Visibility;
 
-    fn probe(ui: &mut Ui, cfg: impl FnOnce(Block) -> Block) {
-        cfg(Block::new().id(WidgetId::from_hash("probe")).size(50.0)).show(ui);
+    fn probe(ui: &mut Ui, configure: impl FnOnce(Block) -> Block) {
+        configure(Block::new().id(WidgetId::from_hash("probe")).size(50.0)).show(ui);
     }
 
     // Settle `base` into the skip, then assert the one-attribute delta re-runs.

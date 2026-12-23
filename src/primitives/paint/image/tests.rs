@@ -22,7 +22,7 @@ use std::num::NonZeroU32;
 #[test]
 fn image_fit_modes_resolve_to_expected_rects_and_uv() {
     let base = Rect::new(0.0, 0.0, 200.0, 200.0);
-    let img = Size::new(100.0, 50.0);
+    let image = Size::new(100.0, 50.0);
     let tile = ImagePlacement::Tile {
         offset: Vec2::new(0.5, 0.25),
         scale: Vec2::new(3.0, 2.0),
@@ -30,33 +30,33 @@ fn image_fit_modes_resolve_to_expected_rects_and_uv() {
     let rows = [
         (
             ImagePlacement::Fit(Fit::Fill),
-            img,
+            image,
             base,
             Vec2::ZERO,
             Vec2::ONE,
         ),
         (
             ImagePlacement::Fit(Fit::Contain),
-            img,
+            image,
             Rect::new(0.0, 50.0, 200.0, 100.0),
             Vec2::ZERO,
             Vec2::ONE,
         ),
         (
             ImagePlacement::Fit(Fit::Cover),
-            img,
+            image,
             base,
             Vec2::new(0.25, 0.0),
             Vec2::new(0.5, 1.0),
         ),
         (
             ImagePlacement::Fit(Fit::Natural),
-            img,
+            image,
             Rect::new(50.0, 75.0, 100.0, 50.0),
             Vec2::ZERO,
             Vec2::ONE,
         ),
-        (tile, img, base, Vec2::new(0.5, 0.25), Vec2::new(3.0, 2.0)),
+        (tile, image, base, Vec2::new(0.5, 0.25), Vec2::new(3.0, 2.0)),
         (
             ImagePlacement::Fit(Fit::Contain),
             Size::ZERO,
@@ -78,7 +78,7 @@ fn image_fit_modes_resolve_to_expected_rects_and_uv() {
     let tile_of = ImagePlacement::TileOf {
         size: Vec2::new(12.0, 10.0),
     };
-    let got = tile_of.resolve(bar, img);
+    let got = tile_of.resolve(bar, image);
     assert_eq!(
         (got.rect, got.uv_min, got.uv_size),
         (bar, Vec2::ZERO, Vec2::new(13.5, 1.4))

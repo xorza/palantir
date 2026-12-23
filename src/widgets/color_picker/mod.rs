@@ -481,8 +481,8 @@ impl Rows<'_> {
         ];
         let mut opacity = (self.writes.alpha * 100.0).round() as i64;
         let mut hue = (self.state.coords.hue() * 360.0).round() as i64;
-        let mut sat = (self.state.coords.saturation() * 100.0).round() as i64;
-        let mut val = (self.state.coords.value() * 100.0).round() as i64;
+        let mut saturation = (self.state.coords.saturation() * 100.0).round() as i64;
+        let mut value = (self.state.coords.value() * 100.0).round() as i64;
 
         Grid::new()
             .id(id.with("values"))
@@ -532,9 +532,9 @@ impl Rows<'_> {
                     }
                     self.writes.typed(&r);
                 } else {
-                    let r = self.value_cell(ui, VALUE, &mut val);
+                    let r = self.value_cell(ui, VALUE, &mut value);
                     if r.edit.changed {
-                        self.state.coords = self.state.coords.with_value(val as f32 / 100.0);
+                        self.state.coords = self.state.coords.with_value(value as f32 / 100.0);
                         self.writes.axes = true;
                     }
                     self.writes.typed(&r);
@@ -563,9 +563,10 @@ impl Rows<'_> {
                     self.writes.typed(&r);
                 }
 
-                let r = self.value_cell(ui, SATURATION, &mut sat);
+                let r = self.value_cell(ui, SATURATION, &mut saturation);
                 if r.edit.changed {
-                    self.state.coords = self.state.coords.with_saturation(sat as f32 / 100.0);
+                    self.state.coords =
+                        self.state.coords.with_saturation(saturation as f32 / 100.0);
                     self.writes.axes = true;
                 }
                 self.writes.typed(&r);

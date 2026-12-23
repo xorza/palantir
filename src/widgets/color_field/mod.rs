@@ -111,9 +111,9 @@ impl Configure for ColorField<'_> {
 struct Field<'a>(&'a mut ColorCoords);
 
 impl Field<'_> {
-    fn write(&mut self, sat: f32, val: f32) -> bool {
+    fn write(&mut self, saturation: f32, value: f32) -> bool {
         let before = *self.0;
-        *self.0 = self.0.with_saturation(sat).with_value(val);
+        *self.0 = self.0.with_saturation(saturation).with_value(value);
         *self.0 != before
     }
 }
@@ -134,13 +134,14 @@ impl AreaValue for Field<'_> {
     }
 
     fn travel(&mut self, widget: &mut Widget, ui: &mut Ui) -> bool {
-        let sat = ACROSS
-            .read(widget, ui)
-            .on_unit_axis(self.0.saturation(), UNIT_STEP, UNIT_PAGE);
-        let val = UP
+        let saturation =
+            ACROSS
+                .read(widget, ui)
+                .on_unit_axis(self.0.saturation(), UNIT_STEP, UNIT_PAGE);
+        let value = UP
             .read(widget, ui)
             .on_unit_axis(self.0.value(), UNIT_STEP, UNIT_PAGE);
-        self.write(sat, val)
+        self.write(saturation, value)
     }
 
     fn value(&self) -> ColorCoords {

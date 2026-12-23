@@ -78,7 +78,7 @@ fn frame_filled_with_border_matches_golden() {
 /// exactly 0 or 1, so the middle row reads: clear, border for its width, fill.
 #[test]
 fn a_border_paints_inside_the_rect() {
-    let img = VisualRig::new(UVec2::new(20, 20))
+    let image = VisualRig::new(UVec2::new(20, 20))
         .clear(RgbaF32::BLACK)
         .frame(|ui| {
             fixtures::canvas(ui, |ui| {
@@ -100,7 +100,7 @@ fn a_border_paints_inside_the_rect() {
             _ => clear,
         })
         .collect();
-    let row: Vec<_> = (0..20).map(|x| img.texel(UVec2::new(x, 10))).collect();
+    let row: Vec<_> = (0..20).map(|x| image.texel(UVec2::new(x, 10))).collect();
     assert_eq!(row, expected);
 }
 
@@ -148,7 +148,7 @@ fn rounded_clip_partially_offscreen() -> Image {
 /// them.
 #[test]
 fn rounded_clip_partially_offscreen_does_not_bleed_corners() {
-    let img = rounded_clip_partially_offscreen();
+    let image = rounded_clip_partially_offscreen();
 
     // sRGB(0.08, 0.08, 0.10) ~ (20, 20, 25); near-black means all channels
     // well under that.
@@ -156,7 +156,7 @@ fn rounded_clip_partially_offscreen_does_not_bleed_corners() {
     let is_dark_bg = |p: SrgbaU8| p.r > 12 && p.r < 32 && p.b > 12 && p.b < 40;
 
     // The TL corner is the genuine cutout.
-    let tl = img.texel(UVec2::new(0, 0));
+    let tl = image.texel(UVec2::new(0, 0));
     assert!(
         is_dark_bg(tl),
         "TL viewport corner should be DARK_BG (genuine offscreen-arc cutout), got rgba={tl:?}",
@@ -164,7 +164,7 @@ fn rounded_clip_partially_offscreen_does_not_bleed_corners() {
 
     // The other three corners must be solid black.
     for (x, y, label) in [(119, 0, "TR"), (0, 89, "BL"), (119, 89, "BR")] {
-        let px = img.texel(UVec2::new(x, y));
+        let px = image.texel(UVec2::new(x, y));
         assert!(
             is_near_black(px),
             "{label} viewport corner ({x},{y}) should be black (panel arc is offscreen), \
@@ -173,7 +173,7 @@ fn rounded_clip_partially_offscreen_does_not_bleed_corners() {
         );
     }
 
-    let center = img.texel(UVec2::new(60, 45));
+    let center = image.texel(UVec2::new(60, 45));
     assert!(
         is_near_black(center),
         "viewport center should be solid black, got rgba={center:?}",
@@ -210,14 +210,14 @@ fn rounded_clip_survives_surface_resize() {
     let clear = DARK_BG.to_srgba8();
     let fill = RgbaF32::srgb(0.2, 0.2, 0.3).to_srgba8();
     for size in [UVec2::new(120, 120), UVec2::new(240, 200)] {
-        let img = h.size(size).frame(scene).image;
+        let image = h.size(size).frame(scene).image;
         fixtures::assert_px(
-            img.texel(UVec2::new(10, 10)),
+            image.texel(UVec2::new(10, 10)),
             clear,
             format_args!("{size}: the corner outside the arc"),
         );
         fixtures::assert_px(
-            img.texel(UVec2::new(size.x / 2, size.y / 2)),
+            image.texel(UVec2::new(size.x / 2, size.y / 2)),
             fill,
             format_args!("{size}: the panel's center"),
         );
@@ -266,7 +266,7 @@ fn toggle_switch_states_matches_golden() {
 #[test]
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn light_theme_widgets_match_golden() {
-    let img = VisualRig::new(UVec2::new(320, 260))
+    let image = VisualRig::new(UVec2::new(320, 260))
         .color_scheme(ColorScheme::Light)
         .clear(theme::fixture(ColorScheme::Light).window_bg)
         .frame(|ui| {
@@ -322,7 +322,7 @@ fn light_theme_widgets_match_golden() {
                 });
         })
         .image;
-    GoldenName::LightThemeWidgets.assert_matches(&img);
+    GoldenName::LightThemeWidgets.assert_matches(&image);
 }
 
 /// Spinner at phase 0: a round-capped arc fading from transparent tail to head.
@@ -367,11 +367,11 @@ fn drag_value_matches_golden() {
 #[test]
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn combo_box_closed_matches_golden() {
-    let opts = ["Apple", "Banana", "Cherry"];
-    let mut selected = opts[1];
+    let options = ["Apple", "Banana", "Cherry"];
+    let mut selected = options[1];
     GoldenName::ComboBoxClosed.assert_scene(UVec2::new(220, 70), |ui| {
         padded(ui, 16.0, |ui| {
-            ComboBox::new(&mut selected, opts)
+            ComboBox::new(&mut selected, options)
                 .size((Sizing::fixed(160.0), Sizing::HUG))
                 .id_salt("cb")
                 .show(ui);
@@ -480,8 +480,8 @@ fn focus_ring_matches_golden() {
         physical: Key::Tab,
         text: KeyText::EMPTY,
     });
-    let img = h.frame(scene).image;
-    GoldenName::FocusRing.assert_matches(&img);
+    let image = h.frame(scene).image;
+    GoldenName::FocusRing.assert_matches(&image);
 }
 
 /// The focus ring over a control its content fills: a checked checkbox with no label, whose box
@@ -503,6 +503,6 @@ fn focus_ring_over_content_matches_golden() {
         physical: Key::Tab,
         text: KeyText::EMPTY,
     });
-    let img = h.frame(scene).image;
-    GoldenName::FocusRingOverContent.assert_matches(&img);
+    let image = h.frame(scene).image;
+    GoldenName::FocusRingOverContent.assert_matches(&image);
 }

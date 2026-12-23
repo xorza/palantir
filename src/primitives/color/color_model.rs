@@ -61,13 +61,17 @@ impl HueSlice {
         }
     }
 
-    /// This hue at each saturation of `sats`, at most [`HUE_BLOCK`], which clamp: what every
+    /// This hue at each saturation of `saturations`, at most [`HUE_BLOCK`], which clamp: what every
     /// value of those columns shares, solved once.
-    pub(crate) fn block(self, sats: impl ExactSizeIterator<Item = f32>) -> HueBlock {
-        debug_assert!(sats.len() <= HUE_BLOCK, "{} columns in a block", sats.len());
+    pub(crate) fn block(self, saturations: impl ExactSizeIterator<Item = f32>) -> HueBlock {
+        debug_assert!(
+            saturations.len() <= HUE_BLOCK,
+            "{} columns in a block",
+            saturations.len()
+        );
         match self {
-            Self::Okhsv(slice) => HueBlock::Okhsv(slice.block(sats)),
-            Self::Hsv(hue) => HueBlock::Hsv(HsvBlock::new(hue, sats)),
+            Self::Okhsv(slice) => HueBlock::Okhsv(slice.block(saturations)),
+            Self::Hsv(hue) => HueBlock::Hsv(HsvBlock::new(hue, saturations)),
         }
     }
 }

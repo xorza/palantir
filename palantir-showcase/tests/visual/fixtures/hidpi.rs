@@ -15,7 +15,7 @@ use std::num::NonZeroU16;
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn dashboard_matches_golden() {
     let mut h = VisualRig::new(UVec2::new(800, 600));
-    let img = h
+    let image = h
         .scale(SystemScale::new(2.0).unwrap())
         .frame(|ui| {
             Grid::new()
@@ -158,5 +158,5 @@ fn dashboard_matches_golden() {
                 });
         })
         .image;
-    GoldenName::DashboardHidpi.assert_matches(&img);
+    GoldenName::DashboardHidpi.assert_matches(&image);
 }

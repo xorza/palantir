@@ -455,8 +455,8 @@ fn line_wheel_step_scales_with_theme_font_size() {
 /// `Scroll::zoom_by` clamps like a pinch.
 #[test]
 fn zoom_by_scales_and_clamps_into_the_configured_range() {
-    let cfg = ZoomConfig::default();
-    let (min_zoom, max_zoom) = (cfg.min(), cfg.max());
+    let config = ZoomConfig::default();
+    let (min_zoom, max_zoom) = (config.min(), config.max());
     let mut h = Harness::mono(SURFACE);
     h.frame(|ui| zoom_driven(ui, &[1.0]));
     assert_eq!(

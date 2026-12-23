@@ -89,11 +89,11 @@ fn view(ui: &mut Ui, k: Kit, cube: &Rc<RefCell<Cube>>) {
     }
 
     // GpuView doesn't sense by default: opt into drag so `Response` reports the orbit delta.
-    let resp = GpuView::new(cube)
+    let response = GpuView::new(cube)
         .sense(Sense::DRAG)
         .size(SizeSpec::FILL)
         .show(ui);
-    if let Some(delta) = resp.left.drag.delta() {
+    if let Some(delta) = response.left.drag.delta() {
         cube.borrow_mut().orbit(delta.x * 0.05, delta.y * 0.05);
     }
 }

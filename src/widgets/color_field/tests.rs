@@ -27,11 +27,11 @@ fn harness() -> Harness {
     Harness::mono(FIELD)
 }
 
-fn coords(hue: f32, sat: f32, val: f32) -> ColorCoords {
+fn coords(hue: f32, saturation: f32, value: f32) -> ColorCoords {
     ColorCoords::default()
         .with_hue(hue)
-        .with_saturation(sat)
-        .with_value(val)
+        .with_saturation(saturation)
+        .with_value(value)
 }
 
 fn frame(h: &mut Harness, id: WidgetId, state: &mut ColorCoords) -> ValueResponse {
@@ -46,14 +46,14 @@ fn the_pointer_maps_onto_the_axes() {
         (Vec2::new(52.0, 40.0), 0.25, 0.75),
         (Vec2::new(104.0, 80.0), 0.5, 0.5),
     ];
-    for (at, sat, val) in places {
+    for (at, saturation, value) in places {
         let mut h = harness();
         let mut state = coords(0.3, 0.9, 0.1);
         frame(&mut h, id, &mut state);
         h.press(at, PointerButton::Left);
         frame(&mut h, id, &mut state);
-        assert_eq!(state.saturation(), sat, "saturation at {at:?}");
-        assert_eq!(state.value(), val, "value at {at:?}");
+        assert_eq!(state.saturation(), saturation, "saturation at {at:?}");
+        assert_eq!(state.value(), value, "value at {at:?}");
     }
 }
 
@@ -120,7 +120,7 @@ fn keys_walk_both_axes() {
         (Modifiers::NONE, Key::End, 1.0, 0.5),
     ];
     let id = WidgetId::from_hash("field-keys");
-    for (mods, key, sat, val) in cases {
+    for (mods, key, saturation, value) in cases {
         let mut h = harness();
         let mut state = coords(0.3, 0.5, 0.5);
         frame(&mut h, id, &mut state);
@@ -132,7 +132,7 @@ fn keys_walk_both_axes() {
         } = frame(&mut h, id, &mut state);
         assert_eq!(
             (state.saturation(), state.value()),
-            (sat, val),
+            (saturation, value),
             "{mods:?} {key:?}"
         );
         assert!(changed && committed, "{key:?} is a whole edit");

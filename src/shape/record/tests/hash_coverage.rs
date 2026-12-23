@@ -57,7 +57,7 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
     let stroke = LoweredBorder::lower(Border::new(RgbaF32::BLACK, 1.0));
     let stroke2 = LoweredBorder::lower(Border::new(RgbaF32::BLACK, 2.0));
     let rect = |r| Some(Rect::new(r, 0.0, 4.0, 4.0));
-    let pt = |x| Vec2::new(x, 0.0);
+    let point = |x| Vec2::new(x, 0.0);
 
     let quad_box = |local_rect, outline, fill, stroke| ShapeRecord::Closed {
         geometry: ClosedGeometry::Box(BoxGeometry {
@@ -190,13 +190,13 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
             shadow: LoweredShadow::default(),
         }),
     };
-    let corners = [pt(0.0), pt(1.0), pt(2.0)];
+    let corners = [point(0.0), point(1.0), point(2.0)];
     let natural = PointPlacement::NATURAL;
     let base = tri(corners, 1.0, natural, solid, stroke);
     for (label, moved) in [
-        ("a", [pt(9.0), pt(1.0), pt(2.0)]),
-        ("b", [pt(0.0), pt(9.0), pt(2.0)]),
-        ("c", [pt(0.0), pt(1.0), pt(9.0)]),
+        ("a", [point(9.0), point(1.0), point(2.0)]),
+        ("b", [point(0.0), point(9.0), point(2.0)]),
+        ("c", [point(0.0), point(1.0), point(9.0)]),
     ] {
         moves(
             &format!("Quad/Triangle.corners.{label}"),
@@ -429,7 +429,7 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
         "Text.local_origin",
         &base,
         &text(
-            Some(pt(1.0)),
+            Some(point(1.0)),
             recorded(1),
             white,
             face,
@@ -732,7 +732,7 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
     };
     let triangle = |radius| {
         ClosedGeometry::Triangle(TriangleGeometry {
-            corners: [pt(0.0), pt(1.0), pt(2.0)],
+            corners: [point(0.0), point(1.0), point(2.0)],
             radius,
             placement: PointPlacement::NATURAL,
         })
@@ -1036,28 +1036,28 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
         (
             "p0",
             CubicBezier {
-                p0: pt(1.0),
+                p0: point(1.0),
                 ..cubic
             },
         ),
         (
             "p1",
             CubicBezier {
-                p1: pt(1.0),
+                p1: point(1.0),
                 ..cubic
             },
         ),
         (
             "p2",
             CubicBezier {
-                p2: pt(1.0),
+                p2: point(1.0),
                 ..cubic
             },
         ),
         (
             "p3",
             CubicBezier {
-                p3: pt(1.0),
+                p3: point(1.0),
                 ..cubic
             },
         ),

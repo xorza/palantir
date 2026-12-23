@@ -117,11 +117,11 @@ impl PolylineScratch {
                 pairs.map(|pair| SegmentColors::flat(tinted(recorded[pair[1] as usize - 1]))),
             ),
         }
-        let pts = points.as_slice();
+        let points = points.as_slice();
         let kept = kept.as_slice();
         let dirs = dirs.as_slice();
         let colors = colors.as_slice();
-        let pt = |k: usize| pts[kept[k] as usize];
+        let point = |k: usize| points[kept[k] as usize];
         let segment_count = dirs.len();
         curves.reserve(2 * segment_count - 1);
         for k in 0..segment_count {
@@ -138,10 +138,10 @@ impl PolylineScratch {
             };
             let segment = colors[k];
             curves.push(CurveInstance {
-                p0: pt(k),
+                p0: point(k),
                 p1: n_start,
                 p2: n_end,
-                p3: pt(k + 1),
+                p3: point(k + 1),
                 t0: 0.0,
                 t1: 1.0,
                 width,
@@ -167,7 +167,7 @@ impl PolylineScratch {
                 premultiplied_midpoint(ca.into(), cb.into()).to_f16()
             };
             curves.push(CurveInstance {
-                p0: pt(k),
+                p0: point(k),
                 p1: -d_a,
                 p2: d_b,
                 t0: 0.0,
