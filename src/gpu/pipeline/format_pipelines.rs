@@ -15,7 +15,7 @@ use crate::gpu::pipeline::quad_pipeline::{QuadPipeline, QuadVariants};
 use crate::gpu::pipeline::raster_pipeline::{
     RasterDraws, RasterPipeline, RasterPipelinePair, RasterVariants,
 };
-use crate::gpu::pipeline::shape_template::TemplateIndices;
+use crate::gpu::pipeline::shape_template::TemplateIdxs;
 use crate::gpu::resource::pipeline_recipe::Pipeline;
 use crate::renderer::render_buffer::effect_draw_row::EffectKey;
 use crate::renderer::render_buffer::fill_form::{FillBrush, FillForm};
@@ -52,7 +52,7 @@ pub(crate) struct Programs {
     pub(crate) effect: EffectPipeline,
     /// The shape template's triangles, shared by the quads, images and effects so a switch among
     /// them binds no index buffer.
-    pub(crate) indices: TemplateIndices,
+    pub(crate) idxs: TemplateIdxs,
 }
 
 /// What a frame draws through, which its pipelines are built for.

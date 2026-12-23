@@ -19,7 +19,7 @@ use crate::common::counters::BenchOnly;
 use crate::common::span::Span;
 use crate::layout::cache::measure_snapshot::{MeasureSnapshot, SubtreeDesc, SubtreeKey};
 use crate::layout::drivers::grid::grid_track_store::GridTrackStore;
-use crate::layout::measure_columns::{MeasureColumns, UNMEASURED, same_offer};
+use crate::layout::measure_cols::{MeasureCols, UNMEASURED, same_offer};
 use crate::layout::measured::Measured;
 use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::geometry::rect::Rect;
@@ -38,7 +38,7 @@ use std::ops::Range;
 pub(super) struct CachedSubtree<'a> {
     pub(super) root: Measured,
     pub(super) rows: Range<usize>,
-    pub(super) measure: &'a MeasureColumns,
+    pub(super) measure: &'a MeasureCols,
     pub(super) scroll_content: &'a [Size],
     pub(super) text_spans: &'a [Span],
     pub(super) tracks: &'a [f32],
@@ -65,7 +65,7 @@ pub(super) struct ArrangedRows<'a> {
 /// what measure left, the plane's output, each node's slot origin, and the grids' tracks.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct CaptureTreeInput<'a> {
-    pub(super) measure: &'a MeasureColumns,
+    pub(super) measure: &'a MeasureCols,
     pub(super) layout: &'a PlaneLayout,
     pub(super) local: &'a [Vec2],
     pub(super) grid_track_state: &'a GridTrackStore,

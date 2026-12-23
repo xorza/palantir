@@ -171,7 +171,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented) {
                 (Preference::Fixed(ColorScheme::Dark), "Dark"),
             ],
             icons: Some([icons.auto, icons.light, icons.dark]),
-            current: held.scheme,
+            cur: held.scheme,
             follows: follows_scheme,
         },
     );
@@ -182,7 +182,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented) {
             label: "Motion",
             choices: REDUCE,
             icons: None,
-            current: held.motion,
+            cur: held.motion,
             follows: if ui.reductions().power.is_reduced() {
                 "Follows the system, transitions snap under reduced power"
             } else {
@@ -197,7 +197,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented) {
             label: "Transparency",
             choices: REDUCE,
             icons: None,
-            current: held.transparency,
+            cur: held.transparency,
             follows: if ui.reductions().power.is_reduced() {
                 "Follows the system, less now under reduced power"
             } else {
@@ -212,7 +212,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented) {
             label: "Power",
             choices: REDUCE,
             icons: None,
-            current: held.power,
+            cur: held.power,
             follows: follows_reduction(ui.system_reductions().power.is_reduced()),
         },
     );
@@ -223,7 +223,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented) {
             label: "Frame rate",
             choices: REDUCE,
             icons: None,
-            current: held.frame_rate,
+            cur: held.frame_rate,
             follows: if ui.reductions().power.is_reduced() {
                 "Follows the power, 30 Hz now"
             } else {
@@ -270,7 +270,7 @@ struct PreferenceRow<T> {
     label: &'static str,
     choices: [(T, &'static str); 3],
     icons: Option<[IconHandle; 3]>,
-    current: T,
+    cur: T,
     follows: &'static str,
 }
 
@@ -305,10 +305,10 @@ impl Segmented {
             label,
             choices,
             icons,
-            current,
+            cur,
             follows,
         } = spec;
-        let mut next = current;
+        let mut next = cur;
         Text::new(label)
             .id_salt(label)
             .style(&self.t.caption())

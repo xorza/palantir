@@ -13,7 +13,7 @@ use crate::gpu::pipeline::effect_pipeline::backdrop_groups::BackdropGroups;
 use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::WgpuEffectStore;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use crate::gpu::pipeline::runs::Runs;
-use crate::gpu::pipeline::shape_template::TemplateIndices;
+use crate::gpu::pipeline::shape_template::TemplateIdxs;
 use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
 use crate::gpu::resource::effect_image_groups::{EffectImageGroups, EffectImages};
 use crate::gpu::resource::gpu_ctx::GpuCtx;
@@ -46,7 +46,7 @@ pub(crate) struct EffectBatch<'f, 'a> {
     pub(crate) items: Span,
     pub(crate) groups: &'f EffectImageGroups,
     pub(crate) backdrops: Option<BackdropGroups<'f>>,
-    pub(crate) indices: &'a TemplateIndices,
+    pub(crate) idxs: &'a TemplateIdxs,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -123,7 +123,7 @@ impl EffectPipeline {
             items,
             groups,
             backdrops,
-            indices,
+            idxs,
         }: EffectBatch<'_, 'a>,
     ) {
         let group = self
@@ -161,7 +161,7 @@ impl EffectPipeline {
                     backdrops.expect("a frame with a backdrop effect prepares its backdrops");
                 rec.group_once(BACKDROPS_GROUP, backdrops.group(read));
             }
-            indices.draw(rec, key.form, key.cover, run.instances.u32_range());
+            idxs.draw(rec, key.form, key.cover, run.instances.u32_range());
         }
     }
 }

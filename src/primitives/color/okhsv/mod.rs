@@ -27,7 +27,7 @@ const HALLEY_STEPS: usize = 3;
 
 pub(crate) fn slice(hue: f32) -> OkhsvSlice {
     let (sin, cos) = (TAU * domain::turn(hue)).libm_sin_cos();
-    OkhsvSlice::from_direction(cos, sin)
+    OkhsvSlice::from_dir(cos, sin)
 }
 
 /// The axes naming `color`, ignoring alpha; `fallback_hue` answers gray, which has no hue.
@@ -38,7 +38,7 @@ pub(crate) fn from_color(color: RgbaF32, fallback_hue: f32) -> ColorCoords {
     if chroma < GRAY_CHROMA || lightness <= 0.0 {
         return ColorCoords::new(ColorModel::Okhsv, fallback_hue, 0.0, toe(lightness));
     }
-    let slice = OkhsvSlice::from_direction(lab.a / chroma, lab.b / chroma);
+    let slice = OkhsvSlice::from_dir(lab.a / chroma, lab.b / chroma);
     let CuspSlopes { t, .. } = slice.slopes;
 
     let at_top = t / (chroma + lightness * t);
@@ -63,7 +63,7 @@ pub(crate) struct OkhsvSlice {
 }
 
 impl OkhsvSlice {
-    fn from_direction(cos: f32, sin: f32) -> Self {
+    fn from_dir(cos: f32, sin: f32) -> Self {
         let slopes = Cusp::find(cos, sin).slopes();
         Self {
             cos,
@@ -86,17 +86,17 @@ impl OkhsvSlice {
     }
 
     pub(crate) fn color(self, s: f32, v: f32) -> RgbaF32 {
-        self.column(s).color(v)
+        self.col(s).color(v)
     }
 
     /// This hue at saturation `s`, which clamps, with what every value shares solved once.
-    pub(crate) fn column(self, s: f32) -> OkhsvColumn {
+    pub(crate) fn col(self, s: f32) -> OkhsvCol {
         let sat = domain::fraction(s);
 
         let denom = ANCHOR_S + self.slopes.t - self.slopes.t * self.k * sat;
         let l_v = 1.0 - sat * ANCHOR_S / denom;
         let c_v = sat * self.slopes.t * ANCHOR_S / denom;
-        OkhsvColumn {
+        OkhsvCol {
             cos: self.cos,
             sin: self.sin,
             l_v,
@@ -119,10 +119,10 @@ impl OkhsvSlice {
             scale: [0.0; N],
         };
         for (lane, s) in sats.into_iter().enumerate() {
-            let column = self.column(s);
-            block.l_v[lane] = column.l_v;
-            block.c_v[lane] = column.c_v;
-            block.scale[lane] = column.scale;
+            let col = self.col(s);
+            block.l_v[lane] = col.l_v;
+            block.c_v[lane] = col.c_v;
+            block.scale[lane] = col.scale;
         }
         block
     }
@@ -130,9 +130,9 @@ impl OkhsvSlice {
 
 /// One hue and saturation of [`ColorModel::Okhsv`], ready to answer a run of values: the
 /// triangle's top and the gamut scale depend on the saturation alone. Take one from
-/// [`OkhsvSlice::column`].
+/// [`OkhsvSlice::col`].
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct OkhsvColumn {
+pub(crate) struct OkhsvCol {
     cos: f32,
     sin: f32,
     l_v: f32,
@@ -140,7 +140,7 @@ pub(crate) struct OkhsvColumn {
     scale: f32,
 }
 
-impl OkhsvColumn {
+impl OkhsvCol {
     #[inline]
     pub(crate) fn color(self, v: f32) -> RgbaF32 {
         let [r, g, b] = self.rgb_at(domain::fraction(v));
@@ -189,7 +189,7 @@ pub(crate) struct OkhsvBlock<const N: usize> {
 }
 
 impl<const N: usize> OkhsvBlock<N> {
-    /// Each lane's `OkhsvColumn::color(v).to_srgba8()`, into `out`, a texel a lane from the first.
+    /// Each lane's `OkhsvCol::color(v).to_srgba8()`, into `out`, a texel a lane from the first.
     pub(crate) fn row(&self, v: f32, out: &mut [SrgbaU8]) {
         let [r, g, b] = self.rgb(domain::fraction(v));
         for (lane, texel) in out.iter_mut().enumerate() {
@@ -206,14 +206,14 @@ impl<const N: usize> OkhsvBlock<N> {
         let mut rgb = [[0.0; N]; 3];
         let lanes = self.l_v.iter().zip(&self.c_v).zip(&self.scale);
         for (lane, ((&l_v, &c_v), &scale)) in lanes.enumerate() {
-            let column = OkhsvColumn {
+            let col = OkhsvCol {
                 cos: self.cos,
                 sin: self.sin,
                 l_v,
                 c_v,
                 scale,
             };
-            let [r, g, b] = column.rgb_at(val);
+            let [r, g, b] = col.rgb_at(val);
             rgb[0][lane] = r;
             rgb[1][lane] = g;
             rgb[2][lane] = b;

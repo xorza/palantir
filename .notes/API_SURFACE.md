@@ -2969,7 +2969,7 @@ Text
 TextEdit
     struct TextEdit<'a>: Configure, ConfigureDefaults (blanket), Debug
         pub fn new(text: &'a mut String) -> Self
-        pub fn buffered(current: impl Into<TextInput<'a>>) -> Self
+        pub fn buffered(cur: impl Into<TextInput<'a>>) -> Self
         pub fn style(self, s: impl Into<Option<&'a TextEditTheme>>) -> Self
         pub const fn color(self, color: RgbaF32) -> Self
         pub const fn font_size(self, px: f32) -> Self

@@ -38,8 +38,8 @@ macro_rules! non_max {
             #[track_caller]
             pub(crate) fn from_idx(idx: usize) -> Self {
                 match <$int>::try_from(idx).ok().and_then(Self::new) {
-                    Some(index) => index,
-                    None => index_overflow(idx, u64::from(Self::LAST)),
+                    Some(idx) => idx,
+                    None => idx_overflow(idx, u64::from(Self::LAST)),
                 }
             }
 
@@ -71,9 +71,9 @@ impl NonMaxU16 {
     /// The encoding a foreign field of the integer holds, which [`Self::from_raw`] reads back: the
     /// stored bits, and zero for `None`.
     #[inline]
-    pub(crate) const fn to_raw(index: Option<Self>) -> u16 {
-        match index {
-            Some(index) => index.0.get(),
+    pub(crate) const fn to_raw(idx: Option<Self>) -> u16 {
+        match idx {
+            Some(idx) => idx.0.get(),
             None => 0,
         }
     }
@@ -91,7 +91,7 @@ impl NonMaxU32 {
     #[inline]
     pub(crate) const fn saturating(value: u32) -> Self {
         match Self::new(value) {
-            Some(index) => index,
+            Some(idx) => idx,
             None => Self(NonZeroU32::MIN),
         }
     }
@@ -100,7 +100,7 @@ impl NonMaxU32 {
 #[cold]
 #[inline(never)]
 #[track_caller]
-fn index_overflow(idx: usize, last: u64) -> ! {
+fn idx_overflow(idx: usize, last: u64) -> ! {
     panic!("index {idx} is past the index ceiling {last}")
 }
 

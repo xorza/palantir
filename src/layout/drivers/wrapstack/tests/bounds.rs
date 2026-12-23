@@ -35,8 +35,8 @@ fn wrap_hstack_labels_never_overflow_parent_at_narrow_widths() {
     ] {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(surface_w, 600.0), |rec| {
-            let column = Widget::vstack().padding(12.0).size(SizeSpec::FILL);
-            rec.node("column", column, |rec| {
+            let col = Widget::vstack().padding(12.0).size(SizeSpec::FILL);
+            rec.node("column", col, |rec| {
                 let wrap = Widget::wrap_hstack()
                     .gap(6.0)
                     .line_gap(6.0)
@@ -193,8 +193,8 @@ fn a_fill_wrap_under_a_header_wraps_against_what_is_left() {
 fn a_hug_wrap_stack_keeps_its_lines_under_a_short_parent() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(400.0, 400.0), |rec| {
-        let column = Widget::vstack().size((Sizing::fixed(100.0), Sizing::fixed(30.0)));
-        rec.node("column", column, |rec| {
+        let col = Widget::vstack().size((Sizing::fixed(100.0), Sizing::fixed(30.0)));
+        rec.node("column", col, |rec| {
             let wrap = Widget::wrap_hstack()
                 .gap(10.0)
                 .line_gap(5.0)

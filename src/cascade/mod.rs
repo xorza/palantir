@@ -77,7 +77,7 @@ pub(crate) struct Cascade {
 
 /// Which way a Tab press moves focus: Tab forward, Shift+Tab back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum TabDirection {
+pub(crate) enum TabDir {
     Next,
     Prev,
 }
@@ -266,27 +266,27 @@ impl Cascade {
         &self,
         domain: TabDomain,
         focused: Option<WidgetId>,
-        direction: TabDirection,
+        dir: TabDir,
     ) -> Option<WidgetId> {
         let cur = focused.and_then(|id| {
             self.stops_in(domain)
                 .find(|&(_, stop)| stop == id)
                 .map(|(key, _)| key)
         });
-        let step = cur.and_then(|from| match direction {
-            TabDirection::Next => self
+        let step = cur.and_then(|from| match dir {
+            TabDir::Next => self
                 .stops_in(domain)
                 .filter(|&(key, _)| key > from)
                 .min_by_key(|&(key, _)| key),
-            TabDirection::Prev => self
+            TabDir::Prev => self
                 .stops_in(domain)
                 .filter(|&(key, _)| key < from)
                 .max_by_key(|&(key, _)| key),
         });
         step.map(|(_, id)| id).or_else(|| {
-            let wrap = match direction {
-                TabDirection::Next => TabEnd::First,
-                TabDirection::Prev => TabEnd::Last,
+            let wrap = match dir {
+                TabDir::Next => TabEnd::First,
+                TabDir::Prev => TabEnd::Last,
             };
             self.tab_stop_at(domain, wrap)
         })

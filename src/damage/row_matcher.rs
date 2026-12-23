@@ -19,11 +19,11 @@ pub(super) struct NodeRows {
 
 impl NodeRows {
     const fn row(self, row: u32) -> u64 {
-        BackdropWalk::position(self.ord, self.span.start + row)
+        BackdropWalk::pos(self.ord, self.span.start + row)
     }
 
     const fn gone(self) -> u64 {
-        BackdropWalk::gone_position(self.ord, self.span)
+        BackdropWalk::gone_pos(self.ord, self.span)
     }
 }
 

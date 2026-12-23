@@ -14,7 +14,7 @@ const GRAY_SPREAD: f32 = 1e-6;
 /// The opaque color at `h`, `s` and `v`, axes read sRGB-encoded; the hue wraps and the others
 /// clamp.
 pub(crate) fn color(h: f32, s: f32, v: f32) -> RgbaF32 {
-    let [r, g, b] = HsvColumn::new(h, s).encoded(v);
+    let [r, g, b] = HsvCol::new(h, s).encoded(v);
     RgbaF32::srgb(r, g, b)
 }
 
@@ -49,7 +49,7 @@ pub(crate) fn from_color(color: RgbaF32, fallback_hue: f32) -> ColorCoords {
 /// One hue and saturation of [`ColorModel::Hsv`], ready to answer a run of values: each channel
 /// is the value times a factor fixed here.
 #[derive(Clone, Copy, Debug)]
-struct HsvColumn {
+struct HsvCol {
     sector: u32,
     /// `1 - s`, `1 - f s` and `1 - (1 - f) s`, for the hue's place `f` within its sector.
     down: f32,
@@ -57,7 +57,7 @@ struct HsvColumn {
     rising: f32,
 }
 
-impl HsvColumn {
+impl HsvCol {
     /// The hue wraps and the saturation clamps, as [`color`] reads them.
     #[expect(
         clippy::cast_sign_loss,
@@ -119,10 +119,10 @@ pub(crate) struct HsvBlock<const N: usize> {
 }
 
 impl<const N: usize> HsvBlock<N> {
-    /// Hue `h` at each saturation of `sats`, at most `N`, as [`HsvColumn::new`] reads them; the
+    /// Hue `h` at each saturation of `sats`, at most `N`, as [`HsvCol::new`] reads them; the
     /// lanes past them hold saturation 0.
     pub(crate) fn new(h: f32, sats: impl IntoIterator<Item = f32>) -> Self {
-        let gray = HsvColumn::new(h, 0.0);
+        let gray = HsvCol::new(h, 0.0);
         let mut block = Self {
             sector: gray.sector,
             down: [gray.down; N],
@@ -130,10 +130,10 @@ impl<const N: usize> HsvBlock<N> {
             rising: [gray.rising; N],
         };
         for (lane, s) in sats.into_iter().enumerate() {
-            let column = HsvColumn::new(h, s);
-            block.down[lane] = column.down;
-            block.falling[lane] = column.falling;
-            block.rising[lane] = column.rising;
+            let col = HsvCol::new(h, s);
+            block.down[lane] = col.down;
+            block.falling[lane] = col.falling;
+            block.rising[lane] = col.rising;
         }
         block
     }
@@ -144,13 +144,13 @@ impl<const N: usize> HsvBlock<N> {
         let val = domain::fraction(v);
         let lanes = self.down.iter().zip(&self.falling).zip(&self.rising);
         for (texel, ((&down, &falling), &rising)) in out.iter_mut().zip(lanes) {
-            let column = HsvColumn {
+            let col = HsvCol {
                 sector: self.sector,
                 down,
                 falling,
                 rising,
             };
-            *texel = HsvColumn::texel(column.encoded_at(val));
+            *texel = HsvCol::texel(col.encoded_at(val));
         }
     }
 }

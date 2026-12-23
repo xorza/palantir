@@ -457,15 +457,11 @@ fn dock_path_packs_distinct_addresses() {
         }
     }
     assert_eq!(
-        DockPath::ROOT
-            .second()
-            .first()
-            .directions()
-            .collect::<Vec<_>>(),
+        DockPath::ROOT.second().first().dirs().collect::<Vec<_>>(),
         [SplitHalf::Second, SplitHalf::First],
         "turns replay in root-to-leaf order"
     );
-    assert_eq!(DockPath::ROOT.directions().count(), 0);
+    assert_eq!(DockPath::ROOT.dirs().count(), 0);
     assert_eq!(DockPath::default(), DockPath::ROOT);
 }
 

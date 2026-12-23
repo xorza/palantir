@@ -106,8 +106,8 @@ impl ListTextures {
         mover: &mut Mover,
     ) {
         let moves = list.moves();
-        let mut previous = std::mem::replace(&mut self.pages, [const { None }; MAX_PAGES]);
-        for (idx, held) in previous.iter_mut().enumerate() {
+        let mut prev = std::mem::replace(&mut self.pages, [const { None }; MAX_PAGES]);
+        for (idx, held) in prev.iter_mut().enumerate() {
             let Some(page) = list.page(idx) else {
                 if held.is_some() {
                     self.generation += 1;
@@ -141,7 +141,7 @@ impl ListTextures {
         }
         let source = |m: &Move| {
             let at = usize::from(m.from.page);
-            [&self.pages[at], &previous[at]]
+            [&self.pages[at], &prev[at]]
                 .into_iter()
                 .flatten()
                 .find(|texture| texture.epoch == m.from_epoch)
@@ -201,7 +201,7 @@ impl ListTextures {
                 }
             }
         }
-        drop(previous);
+        drop(prev);
         let sizes = list.scratch().sizes();
         self.scratch.resize_with(sizes.len(), || None);
         for (texture, size) in self.scratch.iter_mut().zip(sizes) {

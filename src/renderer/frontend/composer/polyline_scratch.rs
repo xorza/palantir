@@ -17,7 +17,7 @@ use glam::Vec2;
 pub(super) struct PolylineScratch {
     points: Vec<Vec2>,
     kept: Vec<u32>,
-    directions: Vec<Vec2>,
+    dirs: Vec<Vec2>,
     colors: Vec<SegmentColors>,
 }
 
@@ -89,11 +89,11 @@ impl PolylineScratch {
         let Self {
             points,
             kept,
-            directions,
+            dirs,
             colors,
         } = self;
-        directions.clear();
-        directions.extend(
+        dirs.clear();
+        dirs.extend(
             kept.windows(2)
                 .map(|pair| (points[pair[1] as usize] - points[pair[0] as usize]).normalize()),
         );
@@ -119,20 +119,20 @@ impl PolylineScratch {
         }
         let pts = points.as_slice();
         let kept = kept.as_slice();
-        let directions = directions.as_slice();
+        let dirs = dirs.as_slice();
         let colors = colors.as_slice();
         let pt = |k: usize| pts[kept[k] as usize];
-        let segment_count = directions.len();
+        let segment_count = dirs.len();
         curves.reserve(2 * segment_count - 1);
         for k in 0..segment_count {
             // Pre-oriented bisector clip planes for the joint ends; zero = cap end, no clip.
             let n_start = if k > 0 {
-                -(directions[k - 1] + directions[k])
+                -(dirs[k - 1] + dirs[k])
             } else {
                 Vec2::ZERO
             };
             let n_end = if k + 1 < segment_count {
-                directions[k] + directions[k + 1]
+                dirs[k] + dirs[k + 1]
             } else {
                 Vec2::ZERO
             };
@@ -157,8 +157,8 @@ impl PolylineScratch {
         // One join instance per interior joint fills the wedge between segment end faces, in the
         // premultiplied linear average of the adjacent colors.
         for k in 1..segment_count {
-            let d_a = directions[k - 1];
-            let d_b = directions[k];
+            let d_a = dirs[k - 1];
+            let d_b = dirs[k];
             let ca = colors[k - 1].end;
             let cb = colors[k].start;
             let color = if ca == cb {
@@ -208,20 +208,20 @@ pub(crate) mod internals {
     use glam::Vec2;
 
     impl PolylineScratch {
-        pub(crate) fn directions(&self) -> &[Vec2] {
-            &self.directions
+        pub(crate) fn dirs(&self) -> &[Vec2] {
+            &self.dirs
         }
 
         pub(crate) fn scratch_bytes(&self) -> usize {
             let Self {
                 points,
                 kept,
-                directions,
+                dirs,
                 colors,
             } = self;
             scratch_report::vec_bytes(points)
                 + scratch_report::vec_bytes(kept)
-                + scratch_report::vec_bytes(directions)
+                + scratch_report::vec_bytes(dirs)
                 + scratch_report::vec_bytes(colors)
         }
     }

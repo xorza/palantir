@@ -81,10 +81,8 @@ impl PlaneWalk<'_> {
                 parent_key: self.parent_key(i),
             };
             let span = self.frame.cascade.paint_arena.node_spans[i];
-            self.backdrops.mark(
-                self.raw_rects.len(),
-                BackdropWalk::node_position(self.ord, span),
-            );
+            self.backdrops
+                .mark(self.raw_rects.len(), BackdropWalk::node_pos(self.ord, span));
             let advance = match self.classify(node) {
                 Tier::Untracked => 1,
                 Tier::Added => self.on_added(node),
@@ -222,10 +220,8 @@ impl PlaneWalk<'_> {
                 backdrop_rows: &self.frame.cascade.backdrop_rows,
             },
         );
-        self.backdrops.mark(
-            self.raw_rects.len(),
-            BackdropWalk::node_position(self.ord, span),
-        );
+        self.backdrops
+            .mark(self.raw_rects.len(), BackdropWalk::node_pos(self.ord, span));
 
         // Exact-matched rows emit no content damage, but a pair whose paint order inverted still
         // flips its overlap; moved and added rows already cover theirs.

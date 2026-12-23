@@ -64,7 +64,7 @@ impl Metric {
 pub(super) struct ArmSamples {
     round_frames: u32,
     /// Per metric, each frame position's samples.
-    positions: [Vec<Vec<i64>>; Metric::ALL.len()],
+    poss: [Vec<Vec<i64>>; Metric::ALL.len()],
     /// Per metric, each round's frames added.
     rounds: [Vec<Duration>; Metric::ALL.len()],
     cpu: Vec<i64>,
@@ -75,11 +75,11 @@ impl ArmSamples {
     pub(super) fn new(cycle_len: usize, turns: Turns) -> Self {
         let round_frames = played_frames(turns.frames, cycle_len);
         let round_count = turns.rounds as usize;
-        let per_position = round_frames / cycle_len * round_count;
-        let positions = || vec![Vec::with_capacity(per_position); cycle_len];
+        let per_pos = round_frames / cycle_len * round_count;
+        let poss = || vec![Vec::with_capacity(per_pos); cycle_len];
         Self {
             round_frames: u32::try_from(round_frames).expect("a turn plays a few frames"),
-            positions: [positions(), positions()],
+            poss: [poss(), poss()],
             rounds: [
                 Vec::with_capacity(round_count),
                 Vec::with_capacity(round_count),
@@ -95,10 +95,10 @@ impl ArmSamples {
         }
     }
 
-    pub(super) fn push(&mut self, position: usize, time: FrameTime) {
+    pub(super) fn push(&mut self, pos: usize, time: FrameTime) {
         for metric in Metric::ALL {
             let frame = metric.of(time);
-            self.positions[metric.idx()][position].push(nanos(frame));
+            self.poss[metric.idx()][pos].push(nanos(frame));
             *self.rounds[metric.idx()]
                 .last_mut()
                 .expect("a round started") += frame;
@@ -115,7 +115,7 @@ impl ArmSamples {
                 .iter()
                 .map(|total| *total / round_frames)
                 .collect();
-            MetricCost::of(&mut self.positions[idx], rounds)
+            MetricCost::of(&mut self.poss[idx], rounds)
         };
         ArmCost {
             metrics: [read(Metric::Sum), read(Metric::Longer)],
@@ -128,23 +128,23 @@ impl ArmSamples {
 /// One arm's time under one metric.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct MetricCost {
-    pub(super) positions: Vec<Duration>,
-    /// The mean of [`Self::positions`]: one frame of the cycle, on average.
+    pub(super) poss: Vec<Duration>,
+    /// The mean of [`Self::poss`]: one frame of the cycle, on average.
     pub(super) mean: Duration,
     /// Each round's mean frame, in round order, which [`ScenarioCosts`] pairs across arms.
     pub(super) rounds: Vec<Duration>,
 }
 
 impl MetricCost {
-    pub(super) fn of(positions: &mut [Vec<i64>], rounds: Vec<Duration>) -> Self {
-        let positions: Vec<Duration> = positions
+    pub(super) fn of(poss: &mut [Vec<i64>], rounds: Vec<Duration>) -> Self {
+        let poss: Vec<Duration> = poss
             .iter_mut()
             .map(|samples| time_of(median(samples)))
             .collect();
-        let count = u32::try_from(positions.len()).expect("a cycle has a few frames");
+        let count = u32::try_from(poss.len()).expect("a cycle has a few frames");
         Self {
-            mean: positions.iter().sum::<Duration>() / count,
-            positions,
+            mean: poss.iter().sum::<Duration>() / count,
+            poss,
             rounds,
         }
     }

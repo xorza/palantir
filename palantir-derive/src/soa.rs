@@ -15,9 +15,9 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             "Soa can only be derived on a struct with no generics",
         ));
     }
-    let columns = columns_name(input)?;
-    let columns_mut = format_ident!("{columns}Mut");
-    let columns_iter = format_ident!("{columns}Iter");
+    let cols = cols_name(input)?;
+    let cols_mut = format_ident!("{cols}Mut");
+    let cols_iter = format_ident!("{cols}Iter");
     let fields = named_fields(input, "Soa")?;
     if fields.is_empty() {
         return Err(syn::Error::new_spanned(
@@ -35,8 +35,8 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let doc = format!(
         "The rows of [`{row}`] by column: one buffer a field, all of one length, kept once."
     );
-    let doc_mut = format!("Every column of a [`{columns}`] at once, each borrowed mutably.");
-    let doc_iter = format!("The rows of a [`{columns}`] in order, each copied out of its columns.");
+    let doc_mut = format!("Every column of a [`{cols}`] at once, each borrowed mutably.");
+    let doc_iter = format!("The rows of a [`{cols}`] in order, each copied out of its columns.");
     let first = idents[0];
     let first_ty = tys[0];
     let zipped = idents[1..]
@@ -59,7 +59,7 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
     // `Copy` values, so no element ever needs a drop.
     Ok(quote! {
         #[doc = #doc]
-        #vis struct #columns {
+        #vis struct #cols {
             buffers: ( #( ::std::vec::Vec<#tys>, )* ),
             len: usize,
             cap: usize,
@@ -70,7 +70,7 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             #( copy::<#tys>(); )*
         };
 
-        impl ::core::default::Default for #columns {
+        impl ::core::default::Default for #cols {
             fn default() -> Self {
                 Self {
                     buffers: ( #( ::std::vec::Vec::<#tys>::new(), )* ),
@@ -80,7 +80,7 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             }
         }
 
-        impl ::core::clone::Clone for #columns {
+        impl ::core::clone::Clone for #cols {
             fn clone(&self) -> Self {
                 let mut clone = Self::default();
                 clone.reserve(self.len);
@@ -100,9 +100,9 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             }
         }
 
-        impl ::core::fmt::Debug for #columns {
+        impl ::core::fmt::Debug for #cols {
             fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                f.debug_struct(::core::stringify!(#columns))
+                f.debug_struct(::core::stringify!(#cols))
                     #( .field(::core::stringify!(#idents), &self.#idents()) )*
                     .finish()
             }
@@ -110,17 +110,17 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
 
         #[doc = #doc_mut]
         #[derive(Debug)]
-        #vis struct #columns_mut<'a> {
+        #vis struct #cols_mut<'a> {
             #( #vis #idents: &'a mut [#tys], )*
         }
 
         #[doc = #doc_iter]
         #[derive(Clone, Debug)]
-        #vis struct #columns_iter<'a> {
+        #vis struct #cols_iter<'a> {
             zipped: #zip_ty,
         }
 
-        impl ::core::iter::Iterator for #columns_iter<'_> {
+        impl ::core::iter::Iterator for #cols_iter<'_> {
             type Item = #row;
 
             #[inline]
@@ -134,42 +134,42 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             }
         }
 
-        impl ::core::iter::DoubleEndedIterator for #columns_iter<'_> {
+        impl ::core::iter::DoubleEndedIterator for #cols_iter<'_> {
             #[inline]
             fn next_back(&mut self) -> ::core::option::Option<#row> {
                 self.zipped.next_back().map(#assemble)
             }
         }
 
-        impl ::core::iter::ExactSizeIterator for #columns_iter<'_> {}
+        impl ::core::iter::ExactSizeIterator for #cols_iter<'_> {}
 
-        impl ::core::iter::FusedIterator for #columns_iter<'_> {}
+        impl ::core::iter::FusedIterator for #cols_iter<'_> {}
 
-        impl<'a> ::core::iter::IntoIterator for &'a #columns {
+        impl<'a> ::core::iter::IntoIterator for &'a #cols {
             type Item = #row;
-            type IntoIter = #columns_iter<'a>;
+            type IntoIter = #cols_iter<'a>;
 
             #[inline]
-            fn into_iter(self) -> #columns_iter<'a> {
-                #columns_iter { zipped: #zip_iter }
+            fn into_iter(self) -> #cols_iter<'a> {
+                #cols_iter { zipped: #zip_iter }
             }
         }
 
-        impl ::core::iter::FromIterator<#row> for #columns {
+        impl ::core::iter::FromIterator<#row> for #cols {
             fn from_iter<I: ::core::iter::IntoIterator<Item = #row>>(rows: I) -> Self {
-                let mut columns = Self::default();
-                ::core::iter::Extend::extend(&mut columns, rows);
-                columns
+                let mut cols = Self::default();
+                ::core::iter::Extend::extend(&mut cols, rows);
+                cols
             }
         }
 
-        impl<const N: usize> ::core::convert::From<[#row; N]> for #columns {
+        impl<const N: usize> ::core::convert::From<[#row; N]> for #cols {
             fn from(rows: [#row; N]) -> Self {
                 ::core::iter::FromIterator::from_iter(rows)
             }
         }
 
-        impl ::core::iter::Extend<#row> for #columns {
+        impl ::core::iter::Extend<#row> for #cols {
             fn extend<I: ::core::iter::IntoIterator<Item = #row>>(&mut self, rows: I) {
                 let rows = ::core::iter::IntoIterator::into_iter(rows);
                 self.reserve(::core::iter::Iterator::size_hint(&rows).0);
@@ -180,7 +180,7 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
         }
 
         #[allow(dead_code, reason = "each row type calls only the methods it needs")]
-        impl #columns {
+        impl #cols {
             #[inline]
             #vis const fn len(&self) -> usize {
                 self.len
@@ -253,17 +253,17 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             }
 
             #[inline]
-            #vis fn iter(&self) -> #columns_iter<'_> {
+            #vis fn iter(&self) -> #cols_iter<'_> {
                 ::core::iter::IntoIterator::into_iter(self)
             }
 
             /// Every column at once, each borrowed mutably: the one way to write rows in place.
             #[inline]
-            #vis const fn columns_mut(&mut self) -> #columns_mut<'_> {
+            #vis const fn cols_mut(&mut self) -> #cols_mut<'_> {
                 // SAFETY: the first `len` slots of every buffer hold rows, inside its own
                 // allocation, so the slices do not overlap, and `&mut self` keeps them unique.
                 unsafe {
-                    #columns_mut {
+                    #cols_mut {
                         #(
                             #idents: ::core::slice::from_raw_parts_mut(
                                 self.buffers.#at.as_mut_ptr(),
@@ -288,7 +288,7 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
 }
 
 /// The name `#[soa(Name)]` gives the columns type.
-fn columns_name(input: &DeriveInput) -> syn::Result<Ident> {
+fn cols_name(input: &DeriveInput) -> syn::Result<Ident> {
     let mut name = None;
     for attr in input.attrs.iter().filter(|a| a.path().is_ident("soa")) {
         if name.is_some() {

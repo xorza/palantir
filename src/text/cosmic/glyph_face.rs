@@ -45,10 +45,10 @@ impl fmt::Debug for GlyphFace<'_> {
 }
 
 impl<'a> GlyphFace<'a> {
-    /// Face `index` of `data` at `weight` on [`WGHT_AXIS`] where the face varies on it and its
+    /// Face `idx` of `data` at `weight` on [`WGHT_AXIS`] where the face varies on it and its
     /// axis is in order, else its default instance; `None` where the bytes hold no such face.
-    pub(super) fn new(data: &'a [u8], index: u32, weight: Weight) -> Option<Self> {
-        let font = FontRef::from_index(data, index).ok()?;
+    pub(super) fn new(data: &'a [u8], idx: u32, weight: Weight) -> Option<Self> {
+        let font = FontRef::from_index(data, idx).ok()?;
         let axes = font.axes();
         let wght = axes
             .iter()
@@ -103,15 +103,15 @@ impl<'a> GlyphFace<'a> {
             cpal.color_records_array()?.ok()?.get(first..)
         });
         for at in range {
-            let Ok((layer, palette_index)) = colr.v0_layer(at) else {
+            let Ok((layer, palette_idx)) = colr.v0_layer(at) else {
                 layers.clear();
                 return false;
             };
             // Index `0xFFFF` is the text's color, and an index past the palette names no color;
             // COLR's readers draw the text color for both.
             let rgba = palette
-                .and_then(|records| records.get(usize::from(palette_index)))
-                .filter(|_| palette_index != 0xFFFF)
+                .and_then(|records| records.get(usize::from(palette_idx)))
+                .filter(|_| palette_idx != 0xFFFF)
                 .map_or(FOREGROUND, |c| [c.red(), c.green(), c.blue(), c.alpha()]);
             layers.push(ColorLayer {
                 glyph: layer.into(),

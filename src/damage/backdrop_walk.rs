@@ -26,11 +26,11 @@ use std::ops::Range;
 use tinyvec::ArrayVec;
 
 /// Where raw rects stand in paint order: the rects from `start` up to the next mark came from
-/// paint at `position` or later.
+/// paint at `pos` or later.
 #[derive(Clone, Copy, Debug, Default)]
 struct RawMark {
     start: u32,
-    position: u64,
+    pos: u64,
 }
 
 /// The raw rects of one mark, as the walk reads them: ordered by `key`, with their bounds, so a
@@ -38,7 +38,7 @@ struct RawMark {
 #[derive(Clone, Debug)]
 struct MarkRun {
     /// The mark's position plus one, or `0` for the rects before every mark: a run counts for a
-    /// backdrop at `position` when `key <= position`. A mark at [`BackdropWalk::BEFORE_EVERY`]
+    /// backdrop at `pos` when `key <= pos`. A mark at [`BackdropWalk::BEFORE_EVERY`]
     /// keys 1, at or below every row's position.
     key: u64,
     rects: Range<u32>,
@@ -68,19 +68,15 @@ impl BackdropWalk {
     /// The paint-order position of row `row` of the plane `ord`th in paint order. Each row sits at
     /// an even position from 2, so the odd one below it is free for the place just before it, and
     /// 0 is [`Self::BEFORE_EVERY`]. `2 * row + 2` for any `u32` row stays below `1 << 34`.
-    pub(super) const fn position(ord: usize, row: u32) -> u64 {
+    pub(super) const fn pos(ord: usize, row: u32) -> u64 {
         ((ord as u64) << 34) | (2 * row as u64 + 2)
     }
 
     /// The position of a node's rects: its first row's, or, for a node painting no row, just
     /// before the row its empty span starts at, which the next node's paint takes.
-    pub(super) const fn node_position(ord: usize, span: Span) -> u64 {
-        let position = Self::position(ord, span.start);
-        if span.len == 0 {
-            position - 1
-        } else {
-            position
-        }
+    pub(super) const fn node_pos(ord: usize, span: Span) -> u64 {
+        let pos = Self::pos(ord, span.start);
+        if span.len == 0 { pos - 1 } else { pos }
     }
 
     /// Start a frame: hold the last frame's backdrop keys, take `cascade`'s, and drop the last
@@ -98,8 +94,8 @@ impl BackdropWalk {
     }
 
     /// The position of a row a node no longer paints: just before its first current row.
-    pub(super) const fn gone_position(ord: usize, span: Span) -> u64 {
-        Self::position(ord, span.start) - 1
+    pub(super) const fn gone_pos(ord: usize, span: Span) -> u64 {
+        Self::pos(ord, span.start) - 1
     }
 
     pub(super) const fn is_on(&self) -> bool {
@@ -110,16 +106,16 @@ impl BackdropWalk {
         &self.dirty
     }
 
-    /// Note that the rects pushed from `rects` on come from paint at `position` or later.
-    pub(super) fn mark(&mut self, rects: usize, position: u64) {
+    /// Note that the rects pushed from `rects` on come from paint at `pos` or later.
+    pub(super) fn mark(&mut self, rects: usize, pos: u64) {
         if !self.is_on() {
             return;
         }
         let start = rects as u32;
         match self.marks.last_mut() {
             // The last mark covers no rect: this one replaces it.
-            Some(last) if last.start == start => last.position = position,
-            _ => self.marks.push(RawMark { start, position }),
+            Some(last) if last.start == start => last.pos = pos,
+            _ => self.marks.push(RawMark { start, pos }),
         }
     }
 
@@ -145,7 +141,7 @@ impl BackdropWalk {
                     cascade.planes[plane]
                         .backdrops
                         .iter()
-                        .map(move |backdrop| (Self::position(ord, backdrop.paint_row), backdrop))
+                        .map(move |backdrop| (Self::pos(ord, backdrop.paint_row), backdrop))
                 });
         self.walk_backdrops(backdrops, rects)
     }
@@ -166,9 +162,9 @@ impl BackdropWalk {
     ) -> bool {
         self.sort_runs(rects);
         let mut walked: ArrayVec<[RawMark; DirtyBackdrops::CAP]> = ArrayVec::new();
-        for (position, backdrop) in backdrops {
+        for (pos, backdrop) in backdrops {
             let fp = backdrop.footprint;
-            let ready = self.runs.partition_point(|run| run.key <= position);
+            let ready = self.runs.partition_point(|run| run.key <= pos);
             let before = ready
                 .checked_sub(1)
                 .is_some_and(|last| self.runs[last].prefix_bounds.intersects(fp))
@@ -180,7 +176,7 @@ impl BackdropWalk {
                 });
             let walked_before = walked
                 .iter()
-                .any(|mark| mark.position < position && rects[mark.start as usize].intersects(fp));
+                .any(|mark| mark.pos < pos && rects[mark.start as usize].intersects(fp));
             if self.held.contains(backdrop.key) && !before && !walked_before {
                 continue;
             }
@@ -189,7 +185,7 @@ impl BackdropWalk {
             }
             walked.push(RawMark {
                 start: rects.len() as u32,
-                position,
+                pos,
             });
             rects.push(backdrop.rect);
         }
@@ -217,7 +213,7 @@ impl BackdropWalk {
                 .get(i + 1)
                 .map_or(rects.len(), |next| next.start as usize);
             self.runs.push(MarkRun {
-                key: mark.position + 1,
+                key: mark.pos + 1,
                 rects: mark.start..end as u32,
                 bounds: bounds(mark.start as usize..end),
                 prefix_bounds: Rect::ZERO,
@@ -311,7 +307,7 @@ mod tests {
     }
 
     /// The backdrops `marked` leaves stale on a frame that holds all three, where each `(position,
-    /// x)` lays a 4 px rect at `x` painted at `position`, `None` before every mark.
+    /// x)` lays a 4 px rect at `x` painted at `pos`, `None` before every mark.
     fn stale(marked: &[(Option<u64>, f32)]) -> DirtyBackdrops {
         let backdrops = backdrops();
         let mut keys = BackdropKeys::default();
@@ -320,9 +316,9 @@ mod tests {
         walk.start_over(&keys);
         walk.start_over(&keys);
         let mut rects = Vec::new();
-        for &(position, x) in marked {
-            if let Some(position) = position {
-                walk.mark(rects.len(), position);
+        for &(pos, x) in marked {
+            if let Some(pos) = pos {
+                walk.mark(rects.len(), pos);
             }
             rects.push(Rect::new(x, 2.0, 4.0, 4.0));
         }
@@ -360,19 +356,19 @@ mod tests {
     #[test]
     fn the_first_row_stands_after_every_place_before_it() {
         let empty = Span::new(0, 0);
-        let first = BackdropWalk::position(0, 0);
+        let first = BackdropWalk::pos(0, 0);
         assert_eq!(
             [
                 BackdropWalk::BEFORE_EVERY,
-                BackdropWalk::gone_position(0, empty),
-                BackdropWalk::node_position(0, empty),
-                BackdropWalk::node_position(0, Span::new(0, 1)),
+                BackdropWalk::gone_pos(0, empty),
+                BackdropWalk::node_pos(0, empty),
+                BackdropWalk::node_pos(0, Span::new(0, 1)),
                 first,
             ],
             [0, 1, 1, 2, 2]
         );
         assert_eq!(
-            BackdropWalk::position(1, u32::MAX),
+            BackdropWalk::pos(1, u32::MAX),
             (1 << 34) | (1 << 33),
             "the largest row stays inside its plane"
         );
@@ -399,7 +395,7 @@ mod tests {
             staled(BackdropWalk::BEFORE_EVERY),
             "the tail stands before it"
         );
-        assert!(staled(BackdropWalk::gone_position(0, empty)));
+        assert!(staled(BackdropWalk::gone_pos(0, empty)));
         assert!(
             !staled(first),
             "a rect at the row paints after the backdrop's capture"

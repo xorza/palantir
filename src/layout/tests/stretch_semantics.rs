@@ -40,8 +40,8 @@ fn hug_parent_with_fill_children_hugs_to_content() {
 fn fill_child_stretches_to_fixed_parent() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(800.0, 600.0), |rec| {
-        let column = Widget::vstack().size((Sizing::fixed(400.0), Sizing::HUG));
-        rec.node("column", column, |rec| {
+        let col = Widget::vstack().size((Sizing::fixed(400.0), Sizing::HUG));
+        rec.node("column", col, |rec| {
             rec.leaf(
                 "child",
                 Widget::leaf().size((Sizing::FILL, Sizing::fixed(20.0))),

@@ -95,19 +95,19 @@ fn reference(plan: BlurPlan, image: &Image, channel: ChannelOf) -> Vec<f64> {
         })
         .collect();
     let level_w = rows[0].len();
-    let columns: Vec<Vec<f64>> = (0..level_w)
+    let cols: Vec<Vec<f64>> = (0..level_w)
         .map(|x| {
-            let column: Vec<f64> = rows.iter().map(|row| row[x]).collect();
-            plan.reference_residual(&plan.reference_level(&column))
+            let col: Vec<f64> = rows.iter().map(|row| row[x]).collect();
+            plan.reference_residual(&plan.reference_level(&col))
         })
         .collect();
     let mut out = vec![0.0; w * h];
-    let column_reads: Vec<Vec<f64>> = columns
+    let col_reads: Vec<Vec<f64>> = cols
         .iter()
-        .map(|column| (0..h).map(|y| plan.reference_read(column, y)).collect())
+        .map(|col| (0..h).map(|y| plan.reference_read(col, y)).collect())
         .collect();
     for y in 0..h {
-        let row: Vec<f64> = column_reads.iter().map(|c| c[y]).collect();
+        let row: Vec<f64> = col_reads.iter().map(|c| c[y]).collect();
         for x in 0..w {
             out[y * w + x] = plan.reference_read(&row, x);
         }

@@ -70,7 +70,7 @@ const fn point_of(n: u32, tri: u32, at: u32) -> u32 {
 }
 
 /// The template of `n` corners as `N` indices of its points, three a triangle.
-const fn indices<const N: usize>(n: u32) -> [u16; N] {
+const fn idxs<const N: usize>(n: u32) -> [u16; N] {
     assert!(N == 3 * triangle_count(n) as usize);
     assert!(point_count(n) <= u16::MAX as u32);
     let mut out = [0; N];
@@ -82,19 +82,19 @@ const fn indices<const N: usize>(n: u32) -> [u16; N] {
     out
 }
 
-const BOX_INDEX_COUNT: usize = 3 * triangle_count(4) as usize;
-const TRIANGLE_INDEX_COUNT: usize = 3 * triangle_count(3) as usize;
+const BOX_IDX_COUNT: usize = 3 * triangle_count(4) as usize;
+const TRIANGLE_IDX_COUNT: usize = 3 * triangle_count(3) as usize;
 
 /// A box's template, then a triangle's, as one index buffer holds them.
 #[derive(Debug)]
-struct Indices {
-    boxes: [u16; BOX_INDEX_COUNT],
-    triangles: [u16; TRIANGLE_INDEX_COUNT],
+struct Idxs {
+    boxes: [u16; BOX_IDX_COUNT],
+    triangles: [u16; TRIANGLE_IDX_COUNT],
 }
 
-const INDICES: Indices = Indices {
-    boxes: indices(4),
-    triangles: indices(3),
+const IDXS: Idxs = Idxs {
+    boxes: idxs(4),
+    triangles: idxs(3),
 };
 
 /// The template's index buffer, which a pipeline that draws closed shapes binds: each point is one
@@ -103,17 +103,17 @@ const INDICES: Indices = Indices {
 /// per triangle corner, 138 a box where 64 points serve, which on V3D ran its vertex stage, about
 /// 500 instructions, 2.2 times as often (`.notes/PERF.md`, "Shape templates indexed").
 #[derive(Debug)]
-pub(crate) struct TemplateIndices {
+pub(crate) struct TemplateIdxs {
     buffer: wgpu::Buffer,
 }
 
-impl TemplateIndices {
+impl TemplateIdxs {
     pub(crate) fn new(gpu: &Gpu) -> Self {
         let parts: [&[u8]; 2] = [
-            bytemuck::cast_slice(&INDICES.boxes),
-            bytemuck::cast_slice(&INDICES.triangles),
+            bytemuck::cast_slice(&IDXS.boxes),
+            bytemuck::cast_slice(&IDXS.triangles),
         ];
-        let len = size_of_val(&INDICES.boxes) + size_of_val(&INDICES.triangles);
+        let len = size_of_val(&IDXS.boxes) + size_of_val(&IDXS.triangles);
         Self {
             buffer: gpu.create_filled_buffer(
                 FilledBuffer {
@@ -152,7 +152,7 @@ impl TemplateIndices {
     const fn range(form: ShapeForm, cover: TemplateCover) -> Range<u32> {
         let (start, n) = match form {
             ShapeForm::Box => (0, 4),
-            ShapeForm::Triangle => (BOX_INDEX_COUNT as u32, 3),
+            ShapeForm::Triangle => (BOX_IDX_COUNT as u32, 3),
             ShapeForm::Rect => unreachable!(),
         };
         let triangles = match cover {

@@ -22,8 +22,8 @@ use crate::widget_core::widget::Widget;
 fn wrapping_text_grows_height_in_narrow_frame() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(400.0, 400.0), |rec| {
-        let column = Widget::vstack().size((Sizing::fixed(60.0), Sizing::HUG));
-        rec.node("column", column, |rec| {
+        let col = Widget::vstack().size((Sizing::fixed(60.0), Sizing::HUG));
+        rec.node("column", col, |rec| {
             let run = TextRun::new(PARAGRAPH, 16.0, TextWrap::WrapWithOverflow);
             rec.text_leaf("text", Widget::leaf(), run);
         });
@@ -133,8 +133,8 @@ fn a_hug_scroll_wraps_its_text_at_the_column_width() {
     let paragraph = [PARAGRAPH; 4].join(" ");
     let mut rig = LayoutRig::new();
     rig.run(Size::new(600.0, 400.0), |rec| {
-        let column = Widget::vstack().size((Sizing::fixed(300.0), Sizing::HUG));
-        rec.node("column", column, |rec| {
+        let col = Widget::vstack().size((Sizing::fixed(300.0), Sizing::HUG));
+        rec.node("column", col, |rec| {
             rec.node("scroll", Widget::zstack(), |rec| {
                 let axes = ScrollAxes::VERTICAL.fit_content(SizeSpec::default());
                 let viewport = Widget::scroll(axes).size(SizeSpec::FILL);
@@ -160,8 +160,8 @@ fn an_ellipsized_label_lays_out_as_cosmic_cuts_it() {
     const LABEL: &str = "Screenshot 2026-05-28 at 01.21.25.png";
     let lay_out = |mut rig: LayoutRig| {
         rig.run(Size::new(400.0, 400.0), |rec| {
-            let column = Widget::vstack().size((Sizing::fixed(120.0), Sizing::HUG));
-            rec.node("column", column, |rec| {
+            let col = Widget::vstack().size((Sizing::fixed(120.0), Sizing::HUG));
+            rec.node("column", col, |rec| {
                 let run = TextRun::new(LABEL, 16.0, TextWrap::Ellipsis);
                 rec.text_leaf("label", Widget::leaf(), run);
             });

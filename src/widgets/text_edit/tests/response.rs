@@ -398,10 +398,10 @@ fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
     let id = WidgetId::from_hash(EDITOR);
     for (label, steps, want) in cases {
         let mut h = Harness::new(SMALL);
-        let mut current = "a";
-        let frame = |h: &mut Harness, current: &str| {
+        let mut cur = "a";
+        let frame = |h: &mut Harness, cur: &str| {
             h.frame_passes(|ui| {
-                TextEdit::buffered(current)
+                TextEdit::buffered(cur)
                     .id(id)
                     .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
                     .show(ui)
@@ -409,7 +409,7 @@ fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
             .a()
             .clone()
         };
-        let first = frame(&mut h, current).committed_text;
+        let first = frame(&mut h, cur).committed_text;
         assert_eq!(first, None, "{label}: first frame");
         let got: Vec<Option<String>> = steps
             .iter()
@@ -423,9 +423,9 @@ fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
                         h.key(key);
                     }
                     Blur => h.ui_mut().clear_focus(),
-                    Value(value) => current = value,
+                    Value(value) => cur = value,
                 }
-                let edited = frame(&mut h, current);
+                let edited = frame(&mut h, cur);
                 assert_eq!(
                     edited.changed,
                     matches!(step, Type(_)),

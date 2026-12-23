@@ -421,7 +421,7 @@ fn a_metric_cost_reads_medians_of_its_positions() {
     assert_eq!(
         cost,
         MetricCost {
-            positions: vec![us(2), us(15)],
+            poss: vec![us(2), us(15)],
             mean: Duration::from_nanos(8_500),
             rounds,
         }
@@ -448,9 +448,9 @@ fn samples_read_each_metric_and_each_half() {
     samples.push(0, time(3, 1));
     samples.push(1, time(2, 5));
     let cost = samples.cost();
-    assert_eq!(cost.metrics[0].positions, [us(4), us(7)]);
+    assert_eq!(cost.metrics[0].poss, [us(4), us(7)]);
     assert_eq!(cost.metrics[0].rounds, [Duration::from_nanos(5_500)]);
-    assert_eq!(cost.metrics[1].positions, [us(3), us(5)]);
+    assert_eq!(cost.metrics[1].poss, [us(3), us(5)]);
     assert_eq!(cost.metrics[1].rounds, [us(4)]);
     assert_eq!(cost.cpu, Duration::from_nanos(2_500));
     assert_eq!(cost.gpu, us(3));
@@ -463,7 +463,7 @@ const fn us(micros: u64) -> Duration {
 /// An arm with a mean and each round's mean in µs, alike under both metrics.
 fn cost(mean_us: u64, rounds_us: &[u64]) -> ArmCost {
     let metric = MetricCost {
-        positions: vec![us(mean_us)],
+        poss: vec![us(mean_us)],
         mean: us(mean_us),
         rounds: rounds_us.iter().copied().map(us).collect(),
     };

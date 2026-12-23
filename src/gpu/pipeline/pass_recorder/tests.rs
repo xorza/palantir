@@ -28,8 +28,8 @@ impl PassState for Recorder {
         self.0.push(Call::Pipeline(*pipeline));
     }
 
-    fn set_bind_group(&mut self, index: u32, group: &u8) {
-        self.0.push(Call::Group(index, *group));
+    fn set_bind_group(&mut self, idx: u32, group: &u8) {
+        self.0.push(Call::Group(idx, *group));
     }
 
     fn set_vertex_buffer(&mut self, slot: u32, buffer: &u8) {
@@ -64,7 +64,7 @@ fn a_switch_sets_only_what_changed() {
     let [solid, gradient, shadow, mask, mesh] = [1u8, 2, 3, 4, 5];
     let [quad_layout, shadow_layout, mesh_layout] = [10u8, 11, 12];
     let [atlas, cutouts] = [20u8, 21];
-    let [instances, corners, masks, mesh_vertices, mesh_indices] = [30u8, 31, 32, 33, 34];
+    let [instances, corners, masks, mesh_vertices, mesh_idxs] = [30u8, 31, 32, 33, 34];
     let mut rec = PassRecorder::new(
         Recorder::default(),
         ViewportPush {
@@ -135,9 +135,9 @@ fn a_switch_sets_only_what_changed() {
 
     rec.bind(&mesh, &mesh_layout);
     rec.vertex(0, &mesh_vertices);
-    rec.index(&mesh_indices, wgpu::IndexFormat::Uint32);
-    rec.index(&mesh_indices, wgpu::IndexFormat::Uint32);
-    rec.index(&mesh_indices, wgpu::IndexFormat::Uint16);
+    rec.index(&mesh_idxs, wgpu::IndexFormat::Uint32);
+    rec.index(&mesh_idxs, wgpu::IndexFormat::Uint32);
+    rec.index(&mesh_idxs, wgpu::IndexFormat::Uint16);
     assert_eq!(
         take(&mut rec),
         [

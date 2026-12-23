@@ -51,7 +51,7 @@ use crate::scene::tree::recording_scratch::{OpenFrame, RecordingScratch};
 use crate::scene::tree::resolved_scrollbars_def::ResolvedScrollbarsDef;
 #[cfg(debug_assertions)]
 use crate::scene::tree::rollup_inputs::RollupCheck;
-use crate::scene::tree::rollup_inputs::{RecordedColumns, RollupInputs};
+use crate::scene::tree::rollup_inputs::{RecordedCols, RollupInputs};
 use crate::scene::tree::root_slot::RootSlot;
 use crate::scene::tree::subtree_end::SubtreeEnd;
 use crate::scene::tree::subtree_rollups::SubtreeRollups;
@@ -176,7 +176,7 @@ impl Tree {
             #[cfg(debug_assertions)]
                 rollup_check: _,
         } = self;
-        last_inputs.take_from(RecordedColumns {
+        last_inputs.take_from(RecordedCols {
             records,
             bounds_table,
             panel_table,
@@ -563,7 +563,7 @@ impl Tree {
 
         let i = closing.idx();
         let shapes_len = self.shapes.records.len() as u32;
-        let shapes = &mut self.records.columns_mut().shape_span[i];
+        let shapes = &mut self.records.cols_mut().shape_span[i];
         shapes.len = shapes_len - shapes.start;
 
         // The paint-row stream is counted at record time (`OpenFrame::paint_rows`) and re-derived
@@ -581,7 +581,7 @@ impl Tree {
 
         if let Some(parent) = scratch.open_frames.last().map(|f| f.node) {
             let pi = parent.idx();
-            self.records.columns_mut().subtree_end[pi].merge_child(child_end);
+            self.records.cols_mut().subtree_end[pi].merge_child(child_end);
         }
     }
 

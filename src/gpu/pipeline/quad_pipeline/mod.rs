@@ -21,7 +21,7 @@ use crate::gpu::pipeline::quad_pipeline::cutout_tables::CutoutTables;
 use crate::gpu::pipeline::quad_pipeline::quad_draw::ShadowEntry;
 use crate::gpu::pipeline::quad_pipeline::quad_draw::{QuadDraw, QuadDraws, ShapeCells};
 use crate::gpu::pipeline::runs::Runs;
-use crate::gpu::pipeline::shape_template::{self, TemplateIndices};
+use crate::gpu::pipeline::shape_template::{self, TemplateIdxs};
 use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::gpu::resource::pipeline_recipe::{self, Pipeline, PipelineRecipe, vertex_attr};
@@ -200,26 +200,26 @@ impl QuadPipeline {
         &'a self,
         rec: &mut PassRecorder<'a>,
         pipeline: &'a Pipeline,
-        indices: &'a TemplateIndices,
+        idxs: &'a TemplateIdxs,
     ) {
         let at = self
             .extras
             .clear
             .expect("a frame that pre-clears uploads its clear quad");
-        self.draw_boxes(rec, pipeline, indices, at..at + 1);
+        self.draw_boxes(rec, pipeline, idxs, at..at + 1);
     }
 
     pub(crate) fn draw_boxes<'a>(
         &'a self,
         rec: &mut PassRecorder<'a>,
         pipeline: &'a Pipeline,
-        indices: &'a TemplateIndices,
+        idxs: &'a TemplateIdxs,
         instances: Range<u32>,
     ) {
         self.bind(rec, pipeline);
         self.draw_shapes(
             rec,
-            indices,
+            idxs,
             self.shape_cells,
             FillForm::BOX_SOLID.shape(),
             instances,
@@ -229,14 +229,14 @@ impl QuadPipeline {
     fn draw_shapes<'a>(
         &'a self,
         rec: &mut PassRecorder<'a>,
-        indices: &'a TemplateIndices,
+        idxs: &'a TemplateIdxs,
         cells: ShapeCells,
         form: ShapeForm,
         instances: Range<u32>,
     ) {
         match cells {
             ShapeCells::Template => {
-                indices.draw(rec, form, TemplateCover::Whole, instances);
+                idxs.draw(rec, form, TemplateCover::Whole, instances);
             }
             #[cfg(feature = "internals")]
             ShapeCells::OneQuad => rec.draw(0..4, instances),
@@ -405,13 +405,13 @@ impl QuadPipeline {
     }
 
     /// Binds the pipeline `run`'s draw picks and the groups it reads past the frame group, and
-    /// draws it through `indices`; a shadow reads the cutout tables and draws its rim around the
+    /// draws it through `idxs`; a shadow reads the cutout tables and draws its rim around the
     /// hole (`vs_shadow`).
     pub(crate) fn draw_run<'a>(
         &'a self,
         rec: &mut PassRecorder<'a>,
         pipelines: PassPipelines<'a>,
-        indices: &'a TemplateIndices,
+        idxs: &'a TemplateIdxs,
         run: QuadRun,
     ) {
         let QuadRun { draw, instances } = run;
@@ -422,11 +422,11 @@ impl QuadPipeline {
         let instances = instances.u32_range();
         match draw {
             QuadDraw::Fill(form) => {
-                self.draw_shapes(rec, indices, self.shape_cells, form.shape(), instances);
+                self.draw_shapes(rec, idxs, self.shape_cells, form.shape(), instances);
             }
             QuadDraw::Shadow(_) => {
                 self.cutouts.bind(rec, pipelines.atlas());
-                self.draw_shapes(rec, indices, self.shadow_cells, ShapeForm::Box, instances);
+                self.draw_shapes(rec, idxs, self.shadow_cells, ShapeForm::Box, instances);
             }
         }
     }

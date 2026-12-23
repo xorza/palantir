@@ -17,13 +17,13 @@ pub(crate) trait PassState {
     type Buffer;
 
     fn set_pipeline(&mut self, pipeline: &Self::Pipeline);
-    fn set_bind_group(&mut self, index: u32, group: &Self::Group);
+    fn set_bind_group(&mut self, idx: u32, group: &Self::Group);
     fn set_vertex_buffer(&mut self, slot: u32, buffer: &Self::Buffer);
     fn set_index_buffer(&mut self, buffer: &Self::Buffer, format: wgpu::IndexFormat);
     fn push_viewport(&mut self, viewport: ViewportPush);
     fn set_scissor_rect(&mut self, rect: URect);
     fn draw(&mut self, vertices: Range<u32>, instances: Range<u32>);
-    fn draw_indexed(&mut self, indices: Range<u32>, base_vertex: i32, instances: Range<u32>);
+    fn draw_indexed(&mut self, idxs: Range<u32>, base_vertex: i32, instances: Range<u32>);
 }
 
 impl PassState for wgpu::RenderPass<'_> {
@@ -36,8 +36,8 @@ impl PassState for wgpu::RenderPass<'_> {
         Self::set_pipeline(self, pipeline);
     }
 
-    fn set_bind_group(&mut self, index: u32, group: &wgpu::BindGroup) {
-        Self::set_bind_group(self, index, group, &[]);
+    fn set_bind_group(&mut self, idx: u32, group: &wgpu::BindGroup) {
+        Self::set_bind_group(self, idx, group, &[]);
     }
 
     fn set_vertex_buffer(&mut self, slot: u32, buffer: &wgpu::Buffer) {
@@ -60,8 +60,8 @@ impl PassState for wgpu::RenderPass<'_> {
         Self::draw(self, vertices, instances);
     }
 
-    fn draw_indexed(&mut self, indices: Range<u32>, base_vertex: i32, instances: Range<u32>) {
-        Self::draw_indexed(self, indices, base_vertex, instances);
+    fn draw_indexed(&mut self, idxs: Range<u32>, base_vertex: i32, instances: Range<u32>) {
+        Self::draw_indexed(self, idxs, base_vertex, instances);
     }
 }
 
@@ -129,20 +129,20 @@ impl<'a, S: PassState> PassRecorder<'a, S> {
         }
     }
 
-    pub(crate) fn group(&mut self, index: u32, group: &'a S::Group) {
-        let slot = &mut self.groups[index as usize];
+    pub(crate) fn group(&mut self, idx: u32, group: &'a S::Group) {
+        let slot = &mut self.groups[idx as usize];
         if !same(*slot, group) {
-            self.pass.set_bind_group(index, group);
+            self.pass.set_bind_group(idx, group);
             *slot = Some(group);
             self.counts.groups += 1;
         }
     }
 
-    /// Binds `group` at `index` for the next draw alone, as an image's texture group; the slot
+    /// Binds `group` at `idx` for the next draw alone, as an image's texture group; the slot
     /// reads as unbound after.
-    pub(crate) fn group_once(&mut self, index: u32, group: &S::Group) {
-        self.pass.set_bind_group(index, group);
-        self.groups[index as usize] = None;
+    pub(crate) fn group_once(&mut self, idx: u32, group: &S::Group) {
+        self.pass.set_bind_group(idx, group);
+        self.groups[idx as usize] = None;
         self.counts.groups += 1;
     }
 
@@ -179,11 +179,11 @@ impl<'a, S: PassState> PassRecorder<'a, S> {
 
     pub(crate) fn draw_indexed(
         &mut self,
-        indices: Range<u32>,
+        idxs: Range<u32>,
         base_vertex: i32,
         instances: Range<u32>,
     ) {
-        self.pass.draw_indexed(indices, base_vertex, instances);
+        self.pass.draw_indexed(idxs, base_vertex, instances);
         self.counts.draws += 1;
     }
 

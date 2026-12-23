@@ -393,7 +393,7 @@ impl Ordering<'_> {
         let order = &mut *self.order;
         order.occlusion.prune(self.out, order.cursors.quads);
         let group = order.cursors.quads as usize..;
-        let rows = self.out.quads.columns_mut();
+        let rows = self.out.quads.cols_mut();
         order.runs.join(
             &mut rows.key[group.clone()],
             &mut rows.scissor[group.clone()],

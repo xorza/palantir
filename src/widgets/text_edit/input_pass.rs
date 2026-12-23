@@ -154,7 +154,7 @@ impl InputPass<'_> {
             }
             if let Some(action) = EditAction::from_keypress(kp) {
                 // Only an action takes the clipboard handle, not plain typing.
-                action.execute(&mut ed, &ui.clipboard());
+                action.exec(&mut ed, &ui.clipboard());
                 continue;
             }
             match apply_key(&mut ed, kp) {

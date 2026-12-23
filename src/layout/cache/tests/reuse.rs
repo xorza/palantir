@@ -583,7 +583,7 @@ fn oscillating_tree_size_reuses_both_snapshot_buffers() {
 /// the unmeasured sentinel matches only itself, though it is NaN.
 #[test]
 fn offers_match_bit_for_bit() {
-    use crate::layout::measure_columns::{UNMEASURED, same_offer};
+    use crate::layout::measure_cols::{UNMEASURED, same_offer};
 
     let inf = f32::INFINITY;
     let offer = Size::new(1000.667, inf);

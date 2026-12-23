@@ -532,7 +532,7 @@ fn backdrop_walk(group: &mut CaseGroup<'_>) {
                             footprint: rect.inflated(4.0),
                             ..PlaneBackdrop::fixture(key, 2 * i + 1, rect)
                         };
-                        (BackdropWalk::position(0, backdrop.row), backdrop)
+                        (BackdropWalk::pos(0, backdrop.row), backdrop)
                     })
                     .collect();
                 let mut keys = BackdropKeys::default();
@@ -543,7 +543,7 @@ fn backdrop_walk(group: &mut CaseGroup<'_>) {
                     walk.start_over(&keys);
                     raw.clear();
                     for r in 0..rects {
-                        walk.mark(raw.len(), BackdropWalk::position(0, 2 * (r % backdrops)));
+                        walk.mark(raw.len(), BackdropWalk::pos(0, 2 * (r % backdrops)));
                         raw.push(Rect::new(r as f32, 500.0, 4.0, 4.0));
                     }
                 };

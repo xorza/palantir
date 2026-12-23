@@ -43,7 +43,7 @@ impl Linear {
 pub(crate) struct Shrink {
     width: usize,
     height: usize,
-    columns: Vec<Taps>,
+    cols: Vec<Taps>,
     rows: Vec<Taps>,
     across: Vec<[f32; 4]>,
 }
@@ -82,7 +82,7 @@ impl Shrink {
         Self {
             width: px(to.x),
             height: px(to.y),
-            columns: taps(px(from.x), px(to.x)),
+            cols: taps(px(from.x), px(to.x)),
             rows: taps(px(from.y), px(to.y)),
             across: Vec::new(),
         }
@@ -92,7 +92,7 @@ impl Shrink {
         self.across.clear();
         self.across.reserve_exact(self.width * frame.height);
         for row in frame.texels.chunks_exact(frame.width) {
-            for taps in &self.columns {
+            for taps in &self.cols {
                 self.across.push(blend(row, taps, 1, 0));
             }
         }

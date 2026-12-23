@@ -29,23 +29,16 @@ enum Before {
     Veil,
 }
 
-/// A frosted backdrop at [`BACKDROP`], after a `background` over the window (which folds into the
+/// A frosted backdrop at [`BACKDROP`], after a `bg` over the window (which folds into the
 /// clear), then `before`, and a square inside the backdrop when `under` is some.
-fn scene(
-    background: Option<RgbaF32>,
-    before: Before,
-    under: Option<RgbaF32>,
-) -> impl FnMut(&mut Ui) {
+fn scene(bg: Option<RgbaF32>, before: Before, under: Option<RgbaF32>) -> impl FnMut(&mut Ui) {
     move |ui: &mut Ui| {
         Panel::canvas()
             .id_salt("backdrop-clear")
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                if let Some(background) = background {
-                    ui.add_shape(
-                        Shape::rect().at(Rect::new(0.0, 0.0, 64.0, 48.0)),
-                        background,
-                    );
+                if let Some(bg) = bg {
+                    ui.add_shape(Shape::rect().at(Rect::new(0.0, 0.0, 64.0, 48.0)), bg);
                 }
                 match before {
                     Before::Nothing => {}
@@ -82,17 +75,17 @@ fn scene(
 /// whole window folds into the clear, so a backdrop after it shows the background the same way.
 #[test]
 fn a_backdrop_with_nothing_under_it_shows_the_clear() {
-    for (clear, background, what) in [
+    for (clear, bg, what) in [
         (CLEAR, None, "the window's clear"),
         (RgbaF32::BLACK, Some(CLEAR), "a folded background"),
     ] {
         let gpu = headless_test_gpu();
         let mut reference = Reference::new(&gpu, SIZE, clear);
-        let captured = reference.paint(scene(background, Before::Veil, None));
+        let captured = reference.paint(scene(bg, Before::Veil, None));
         assert_eq!(reference.blurs(), 1, "{what}: the veil");
         let clear_texel = CLEAR.to_srgba8();
         for before in [Before::Nothing, Before::Speck] {
-            let flat = reference.paint(scene(background, before, None));
+            let flat = reference.paint(scene(bg, before, None));
             assert_eq!(reference.blurs(), 0, "{what}: {before:?}");
             for (UVec2 { x, y }, pixel) in flat.enumerate_texels() {
                 let at = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);

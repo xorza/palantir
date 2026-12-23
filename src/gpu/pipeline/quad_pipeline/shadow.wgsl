@@ -557,10 +557,10 @@ fn blurred_corner(p: vec2<f32>, center: vec2<f32>, r: f32, side: vec2<f32>, sigm
     }
     let diagonal = center + side * (r * SQRT_HALF);
     let rows = arc_half(p.yx, center.yx, side.x, r, center.y, diagonal.y, sigma, reach);
-    let columns = arc_half(p, center, side.y, r, center.x, diagonal.x, sigma, reach);
+    let cols = arc_half(p, center, side.y, r, center.x, diagonal.x, sigma, reach);
     let switch_terms = filter_cdf(center.x - p.x, sigma) * filter_cdf(far.y - p.y, sigma)
         - filter_cdf(diagonal.x - p.x, sigma) * filter_cdf(diagonal.y - p.y, sigma);
-    return side.x * rows + side.y * columns + side.x * side.y * switch_terms;
+    return side.x * rows + side.y * cols + side.x * side.y * switch_terms;
 }
 
 // Coverage, at the pixel centered on `p`, of the rounded box of half-extents `half` centered at

@@ -86,8 +86,8 @@ fn second_pass_grow_then_overshoot_does_not_panic() {
     let mut rig = LayoutRig::new();
     for w in 480u16..=900 {
         rig.run(Size::new(f32::from(w), 600.0), |rec| {
-            let column = Widget::vstack().padding(12.0).gap(12.0).size(FILL);
-            rec.node("column", column, |rec| {
+            let col = Widget::vstack().padding(12.0).gap(12.0).size(FILL);
+            rec.node("column", col, |rec| {
                 // Toolbar: a `wrap_hstack` wider than `w`, so row count varies with width.
                 let toolbar = Widget::wrap_hstack()
                     .gap(6.0)

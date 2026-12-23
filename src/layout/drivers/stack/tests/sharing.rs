@@ -38,8 +38,8 @@ fn scroll_rows(rec: &mut NodeRecorder<'_>, name: &str, pan: Sizing, rows: u32) {
 }
 
 fn bounded(rec: &mut NodeRecorder<'_>, body: impl FnOnce(&mut NodeRecorder<'_>)) {
-    let column = Widget::vstack().size((Sizing::fixed(200.0), Sizing::fixed(100.0)));
-    rec.node("bounded", column, body);
+    let col = Widget::vstack().size((Sizing::fixed(200.0), Sizing::fixed(100.0)));
+    rec.node("bounded", col, body);
 }
 
 /// A leaf of one line of `chars` × `x` in the 14 px mono face, 7 px a character, wrapped as
@@ -110,8 +110,8 @@ fn nested_stacks_share_down_the_chain() {
 fn siblings_give_way_in_proportion_to_what_they_can_give() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
-        let column = Widget::vstack().size((Sizing::fixed(200.0), Sizing::fixed(150.0)));
-        rec.node("column", column, |rec| {
+        let col = Widget::vstack().size((Sizing::fixed(200.0), Sizing::fixed(150.0)));
+        rec.node("column", col, |rec| {
             scroll_rows(rec, "short", Sizing::HUG, 2);
             scroll_rows(rec, "long", Sizing::HUG, 8);
         });
@@ -197,8 +197,8 @@ fn scroll_content_does_not_give_way_on_its_panned_axis() {
     ] {
         let mut rig = LayoutRig::new();
         rig.run(SURFACE, |rec| {
-            let column = Widget::vstack().size((Sizing::fixed(100.0), Sizing::fixed(100.0)));
-            rec.node("column", column, |rec| {
+            let col = Widget::vstack().size((Sizing::fixed(100.0), Sizing::fixed(100.0)));
+            rec.node("column", col, |rec| {
                 let size = SizeSpec::new(Sizing::FILL, Sizing::FILL);
                 let viewport = Widget::scroll(axes.fit_content(size)).size(size);
                 rec.node("scroll", viewport, |rec| {
@@ -227,8 +227,8 @@ fn scroll_content_does_not_give_way_on_its_panned_axis() {
 fn arrange_does_not_take_a_width_back() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
-        let column = Widget::vstack().size((Sizing::fixed(200.0), Sizing::HUG));
-        rec.node("column", column, |rec| {
+        let col = Widget::vstack().size((Sizing::fixed(200.0), Sizing::HUG));
+        rec.node("column", col, |rec| {
             let tracks = GridTracks {
                 rows: &[Track::HUG],
                 cols: &[Track::FILL],

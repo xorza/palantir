@@ -117,7 +117,7 @@ fn compose_polyline_emits_segments_and_join_chrome() {
     let d0 = (pts[1] - pts[0]).normalize();
     let d1 = (pts[2] - pts[1]).normalize();
     let d2 = (pts[3] - pts[2]).normalize();
-    assert_eq!(rig.composer.polyline.directions(), [d0, d1, d2]);
+    assert_eq!(rig.composer.polyline.dirs(), [d0, d1, d2]);
     // First segment: cap at its start only; the start plane lane is zero and the
     // end lane carries the pre-oriented bisector normal.
     assert_eq!(segs[0].p0, pts[0]);

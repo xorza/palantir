@@ -12,7 +12,7 @@ use crate::gpu::pipeline::clip_variant::ClipVariant;
 use crate::gpu::pipeline::frame_variant::VariantTarget;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use crate::gpu::pipeline::runs::Runs;
-use crate::gpu::pipeline::shape_template::{self, TemplateIndices};
+use crate::gpu::pipeline::shape_template::{self, TemplateIdxs};
 use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::gpu::resource::gpu_view_targets::GpuViewTargets;
@@ -38,7 +38,7 @@ pub(crate) struct ImageBatch<'a> {
     pub(crate) ids: &'a [TextureId],
     pub(crate) keys: &'a [ShapeForm],
     pub(crate) items: Span,
-    pub(crate) indices: &'a TemplateIndices,
+    pub(crate) idxs: &'a TemplateIdxs,
 }
 
 /// The two stores an image draw's texture id resolves in: registered images first, then `GpuView`
@@ -156,7 +156,7 @@ impl ImagePipeline {
             ids,
             keys,
             items,
-            indices,
+            idxs,
         }: ImageBatch<'a>,
         textures: ImageTextures<'_>,
     ) {
@@ -169,7 +169,7 @@ impl ImagePipeline {
             };
             rec.pipeline(pipelines(form));
             rec.group_once(IMAGE_GROUP, bind_group);
-            indices.draw(rec, form, TemplateCover::Whole, run.instances.u32_range());
+            idxs.draw(rec, form, TemplateCover::Whole, run.instances.u32_range());
         }
     }
 }

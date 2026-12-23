@@ -87,7 +87,7 @@ pub(super) fn create_window(
         )
     });
     if let Some(pos) = pos {
-        attrs = attrs.with_position(platform::frame_position(pos));
+        attrs = attrs.with_position(platform::opening_pos(pos));
     }
     let window = event_loop
         .create_window(attrs)

@@ -61,7 +61,7 @@ impl DockPath {
     }
 
     /// Turns from the root, root-to-leaf. Saturating, so the invalid sentinel-less `0` yields no turns instead of underflowing.
-    pub(super) fn directions(self) -> impl Iterator<Item = SplitHalf> {
+    pub(super) fn dirs(self) -> impl Iterator<Item = SplitHalf> {
         let depth = Self::CAPACITY.saturating_sub(self.0.leading_zeros());
         (0..depth).rev().map(move |i| {
             if (self.0 >> i) & 1 == 1 {

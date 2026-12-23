@@ -63,7 +63,7 @@ impl FieldKeys {
         );
         match EditAction::from_keypress(kp) {
             Some(action) => {
-                action.execute(&mut ed, &self.clipboard);
+                action.exec(&mut ed, &self.clipboard);
                 false
             }
             None => apply_editor_key(&mut ed, kp) == KeyOutcome::Blur,

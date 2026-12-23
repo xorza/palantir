@@ -25,7 +25,7 @@ pub(crate) const SLIDE: Vec2 = Vec2::new(1280.0, 720.0);
 
 const GAP: f32 = 160.0;
 
-const COLUMNS: usize = 4;
+const COLS: usize = 4;
 
 pub(crate) const SLIDES: usize = 13;
 
@@ -41,7 +41,7 @@ pub(crate) fn canvas_id() -> WidgetId {
 }
 
 pub(crate) fn slide_origin(k: usize) -> Vec2 {
-    let (col, row) = (k % COLUMNS, k / COLUMNS);
+    let (col, row) = (k % COLS, k / COLS);
     Vec2::new(col as f32, row as f32) * (SLIDE + GAP)
 }
 
@@ -56,8 +56,8 @@ pub(crate) fn slide_view(k: usize) -> View {
 
 /// The camera's view of the whole canvas, with a slide's gap of margin.
 pub(crate) fn canvas_view() -> View {
-    let rows = SLIDES.div_ceil(COLUMNS);
-    let size = Vec2::new(COLUMNS as f32, rows as f32) * (SLIDE + GAP) - GAP;
+    let rows = SLIDES.div_ceil(COLS);
+    let size = Vec2::new(COLS as f32, rows as f32) * (SLIDE + GAP) - GAP;
     let width = (size.x + 2.0 * GAP).max((size.y + 2.0 * GAP) * SLIDE.x / SLIDE.y);
     View {
         center: Point::new(f64::from(size.x / 2.0), f64::from(size.y / 2.0)),
@@ -294,10 +294,10 @@ impl Deck {
                 .gap(12.0)
                 .chrome(window_chrome(ui))
                 .show(ui, |ui| {
-                    column(ui, 2, "hug", "Hug", Sizing::HUG, 0x8b5cf6);
-                    column(ui, 2, "fill-1", "Fill 1", Sizing::FILL, 0x3b82f6);
-                    column(ui, 2, "hug-2", "Hug, longer", Sizing::HUG, 0x14b8a6);
-                    column(ui, 2, "fill-2", "Fill 2", Sizing::fill(2.0), 0x22c55e);
+                    col(ui, 2, "hug", "Hug", Sizing::HUG, 0x8b5cf6);
+                    col(ui, 2, "fill-1", "Fill 1", Sizing::FILL, 0x3b82f6);
+                    col(ui, 2, "hug-2", "Hug, longer", Sizing::HUG, 0x14b8a6);
+                    col(ui, 2, "fill-2", "Fill 2", Sizing::fill(2.0), 0x22c55e);
                 });
         });
     }
@@ -673,7 +673,7 @@ fn window_chrome(ui: &Ui) -> Chrome {
 }
 
 /// One column of slide 2's window: a block sized by `sizing`, its label naming the rule.
-fn column(ui: &mut Ui, k: usize, name: &str, label: &str, sizing: Sizing, hex: u32) {
+fn col(ui: &mut Ui, k: usize, name: &str, label: &str, sizing: Sizing, hex: u32) {
     Panel::vstack()
         .id(id(k, name))
         .size((sizing, Sizing::FILL))

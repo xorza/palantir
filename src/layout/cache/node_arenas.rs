@@ -1,7 +1,7 @@
 //! The per-node columns one measure snapshot holds.
 
 use crate::common::span::Span;
-use crate::layout::measure_columns::MeasureColumns;
+use crate::layout::measure_cols::MeasureCols;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use glam::Vec2;
@@ -11,7 +11,7 @@ use glam::Vec2;
 /// names its subtree's rows by span.
 #[derive(Debug, Default)]
 pub(super) struct NodeArenas {
-    pub(super) measure: MeasureColumns,
+    pub(super) measure: MeasureCols,
     /// Arranged rect per node; `LayoutPass::arrange` replays it instead of
     /// re-running drivers when a subtree's slot is unchanged or translated.
     pub(super) rect: Vec<Rect>,

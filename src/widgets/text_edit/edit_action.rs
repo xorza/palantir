@@ -103,7 +103,7 @@ impl EditAction {
         })
     }
 
-    pub(super) fn execute(self, editor: &mut Editor<'_>, clipboard: &Clipboard) {
+    pub(super) fn exec(self, editor: &mut Editor<'_>, clipboard: &Clipboard) {
         match self {
             Self::Undo => editor.step_history(HistoryStep::Undo),
             Self::Redo => editor.step_history(HistoryStep::Redo),

@@ -20,7 +20,7 @@ pub(super) struct EditState {
     /// The x a run of vertical moves aims at, so a pass through a short line does not drag the
     /// column left, as every editor keeps a goal column (cosmic-text's `Cursor::x_opt`, a
     /// browser's `<textarea>`).
-    pub(super) goal: Option<GoalColumn>,
+    pub(super) goal: Option<GoalCol>,
     pub(super) history: History,
     /// The buffer as the history last saw it, kept equal through every local edit by the same
     /// splice, so a mismatch is exactly a host replacement. Refused: a hash of the buffer, whose
@@ -36,7 +36,7 @@ pub(super) struct EditState {
 /// The x a vertical move aims at, and the caret it left: a caret anything else moved, or an edit,
 /// ends the run.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct GoalColumn {
+pub(super) struct GoalCol {
     pub(super) x: f32,
     pub(super) caret: TextPos,
 }

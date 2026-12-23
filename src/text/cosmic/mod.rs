@@ -567,8 +567,8 @@ impl CosmicMeasure {
         let font = self
             .font_system
             .get_font(cache_key.font_id, cache_key.font_weight)?;
-        let index = self.font_system.db().face(cache_key.font_id)?.index;
-        let face = GlyphFace::new(font.data(), index, cache_key.font_weight)?;
+        let idx = self.font_system.db().face(cache_key.font_id)?.index;
+        let face = GlyphFace::new(font.data(), idx, cache_key.font_weight)?;
         let ppem = f32::from_bits(cache_key.font_size_bits);
         // A pixel font's artwork sits on the pixel grid, which a dilation would blur.
         let darkening = if cache_key.flags.contains(CacheKeyFlags::PIXEL_FONT) {

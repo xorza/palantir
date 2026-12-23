@@ -82,14 +82,14 @@ impl Plane {
     fn separable(&self, op: impl Fn(&[f64]) -> Vec<f64>) -> Self {
         let rows: Vec<Vec<f64>> = self.values.chunks(self.size.x as usize).map(&op).collect();
         let width = rows[0].len();
-        let columns: Vec<Vec<f64>> = (0..width)
+        let cols: Vec<Vec<f64>> = (0..width)
             .map(|x| op(&rows.iter().map(|row| row[x]).collect::<Vec<_>>()))
             .collect();
-        let height = columns[0].len();
+        let height = cols[0].len();
         Self {
             size: UVec2::new(width as u32, height as u32),
             values: (0..height)
-                .flat_map(|y| columns.iter().map(move |column| column[y]))
+                .flat_map(|y| cols.iter().map(move |col| col[y]))
                 .collect(),
         }
     }

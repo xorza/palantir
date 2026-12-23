@@ -147,8 +147,8 @@ fn vstack_section_with_hug_grid_and_fill_col_wrap_does_not_collapse() {
 fn hug_zstack_with_nested_grid_wrap_does_not_collapse() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(400.0, 600.0), |rec| {
-        let column = Widget::vstack().size((Sizing::fixed(400.0), Sizing::HUG));
-        rec.node("column", column, |rec| {
+        let col = Widget::vstack().size((Sizing::fixed(400.0), Sizing::HUG));
+        rec.node("column", col, |rec| {
             let hug_z = Widget::zstack().size(SizeSpec::FILL_W);
             rec.node("hug-z", hug_z, |rec| {
                 let grid = Widget::grid().size(SizeSpec::FILL_W);

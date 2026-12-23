@@ -86,7 +86,7 @@ pub fn derive_theme_walk(input: TokenStream) -> TokenStream {
 
 /// `#[derive(Soa)]`, palantir's own, on a struct of `Copy` fields, named and with no generics:
 /// `#[soa(Name)]` names its columns type, one buffer a field under one row count and one capacity,
-/// with `Vec`'s row methods, a slice accessor a column, and `columns_mut`, every column borrowed
+/// with `Vec`'s row methods, a slice accessor a column, and `cols_mut`, every column borrowed
 /// mutably at once as a `NameMut`, the one way to write rows in place. A pass that reads one column
 /// streams it alone; a push checks one capacity and stores one length, and every column's slice is
 /// as long, so indexing two columns at one row checks its bound once.

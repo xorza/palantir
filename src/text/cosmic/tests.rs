@@ -145,8 +145,8 @@ pub(super) fn two_layer_color_font() -> Vec<u8> {
     color_font_with_second_layer_in(1)
 }
 
-/// [`two_layer_color_font`] with its second layer at `palette_index` of the two-color palette.
-pub(super) fn color_font_with_second_layer_in(palette_index: u16) -> Vec<u8> {
+/// [`two_layer_color_font`] with its second layer at `palette_idx` of the two-color palette.
+pub(super) fn color_font_with_second_layer_in(palette_idx: u16) -> Vec<u8> {
     let be16 = |v: u16| v.to_be_bytes();
     let be32 = |v: u32| v.to_be_bytes();
     let glyphs = [
@@ -206,7 +206,7 @@ pub(super) fn color_font_with_second_layer_in(palette_index: u16) -> Vec<u8> {
         &be16(1),
         &be16(0),
         &be16(2),
-        &be16(palette_index),
+        &be16(palette_idx),
     ]
     .concat();
     // Records in BGRA: opaque red, then blue at alpha 128.

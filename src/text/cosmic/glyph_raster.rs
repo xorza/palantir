@@ -216,11 +216,11 @@ mod tests {
         );
         // Index 0xFFFF, the text's color, and index 5, past the two-color palette, both take the
         // neutral gray a shared raster draws for the text's color.
-        for index in [0xFFFF, 5] {
-            let font = color_font_with_second_layer_in(index);
+        for idx in [0xFFFF, 5] {
+            let font = color_font_with_second_layer_in(idx);
             let face = GlyphFace::new(&font, 0, Weight::NORMAL).expect("the face parses");
             assert!(face.color_layers_into(GlyphId::new(0), &mut layers));
-            assert_eq!(layers[1].rgba, [128, 128, 128, 255], "index {index}");
+            assert_eq!(layers[1].rgba, [128, 128, 128, 255], "index {idx}");
         }
 
         let mut raster = GlyphRaster::default();

@@ -7,7 +7,7 @@ use crate::layout::counters::LayoutCounters;
 use crate::layout::drivers::grid::grid_ctx::GridCtx;
 use crate::layout::drivers::stack::stack_scratch::StackScratch;
 use crate::layout::drivers::wrapstack::WrapScratch;
-use crate::layout::measure_columns::MeasureColumns;
+use crate::layout::measure_cols::MeasureCols;
 use crate::layout::plane_layout::PlaneLayout;
 use crate::scene::tree::Tree;
 use glam::Vec2;
@@ -40,7 +40,7 @@ pub(super) struct RestoreTarget<'a> {
 ///
 /// 3. **Node-indexed measure memos** — `measure.intrinsics`, `measure.available`, `measure.stable_from`. Nothing truncates them, and [`MeasureCache::capture_tree`](crate::layout::cache::MeasureCache::capture_tree) reads them after arrange, so a hit subtree must splat them back or its snapshot is silently uncacheable.
 ///
-/// **A new measure column** goes on [`MeasureColumns`], which the scratch, the arena and a hit share, and takes a restore branch in [`Self::restore_after_cache_hit`]; exhaustive destructuring enforces both.
+/// **A new measure column** goes on [`MeasureCols`], which the scratch, the arena and a hit share, and takes a restore branch in [`Self::restore_after_cache_hit`]; exhaustive destructuring enforces both.
 ///
 /// `arrange_src` is frame-local and in none of the three; measure stamps it on each node of a short-circuited subtree, and [`LayoutPass::replay_arranged`](crate::layout::pass::LayoutPass::replay_arranged) replays rects from it. `local` rides beside `PlaneLayout::rect`; `replay_origins` is drained per replay.
 #[derive(Debug, Default)]
@@ -50,7 +50,7 @@ pub(crate) struct LayoutScratch {
     pub(super) grid: GridCtx,
     pub(super) wrap: WrapScratch,
     pub(super) stack: StackScratch,
-    pub(super) measure: MeasureColumns,
+    pub(super) measure: MeasureCols,
     /// Each node's slot origin in its parent's inner box; captured beside `rect` so a translated replay rebuilds it with the same adds.
     pub(super) local: Vec<Vec2>,
     /// Inner-box origins of the nodes a translated replay is inside, innermost last. Drained by every replay.
@@ -110,7 +110,7 @@ impl LayoutScratch {
             text_shapes,
             text_shapes_base,
         } = cached;
-        let MeasureColumns {
+        let MeasureCols {
             desired,
             floor,
             stable_from,

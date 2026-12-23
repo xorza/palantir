@@ -53,7 +53,7 @@ pub(super) const fn desktop_unit(scale: f64) -> f64 {
 /// The position winit opens a window's frame at `at` with: winit places the content there, so
 /// down by the height of the title bar, of the style winit builds. Refused:
 /// `set_outer_position` once open, which moves a maximized window and flashes.
-pub(super) fn frame_position(at: IVec2) -> Position {
+pub(super) fn opening_pos(at: IVec2) -> Position {
     let mtm = MainThreadMarker::new().expect("a window opens on the main thread");
     let content = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(100.0, 100.0));
     let style = NSWindowStyleMask::Titled

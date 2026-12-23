@@ -38,7 +38,7 @@ const SEARCH: &str = "showcase::rail::search";
 const LIST: &str = "showcase::rail::list";
 /// The widest a scrolling page's content runs, so a wide window does not strand its stages on
 /// the left and stretch its rows to the right.
-const COLUMN: f32 = 1040.0;
+const COL: f32 = 1040.0;
 /// The edge of an accent swatch in the rail's footer.
 const SWATCH: f32 = 20.0;
 
@@ -632,7 +632,7 @@ impl Shell {
                             .show(ui, |ui| {
                                 Panel::vstack()
                                     .size(SizeSpec::FILL_W)
-                                    .max_size((COLUMN, f32::INFINITY))
+                                    .max_size((COL, f32::INFINITY))
                                     .gap(PAGE_GAP)
                                     .show(ui, |ui| Self::page_body(active, ui, &mut self.app, k));
                             });
@@ -686,8 +686,8 @@ fn group_heading(ui: &mut Ui, k: Kit, group: Group, first: bool) {
 /// is ringed in the ink.
 fn accent_row(ui: &mut Ui, k: Kit, look: &mut Appearance) {
     let scheme = ui.color_scheme();
-    let current = look.seed();
-    let mut picked = current;
+    let cur = look.seed();
+    let mut picked = cur;
     Panel::hstack()
         .id_salt("accents")
         .size(SizeSpec::FILL_W)
@@ -699,7 +699,7 @@ fn accent_row(ui: &mut Ui, k: Kit, look: &mut Appearance) {
                 .zip(look.seed_accents(scheme))
                 .map(|(&seed, &accent)| (Some(seed), accent));
             for (idx, (seed, accent)) in [stock].into_iter().chain(seeds).enumerate() {
-                let ring = if seed == current {
+                let ring = if seed == cur {
                     Border::new(k.t.ink, M.stroke.line)
                 } else {
                     Border::NONE

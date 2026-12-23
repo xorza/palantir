@@ -205,7 +205,7 @@ fn button_hover_and_unhover_damage_cover_only_the_button() {
         })
     };
     for entering in [true, false] {
-        let direction = if entering { "hover" } else { "unhover" };
+        let dir = if entering { "hover" } else { "unhover" };
         let mut h = Harness::mono(UVec2::new(400, 400));
         h.ui_mut().theme_mut().button.defaults.transition = AnimationSpec::SNAP;
         let hot = build(&mut h);
@@ -218,33 +218,33 @@ fn button_hover_and_unhover_damage_cover_only_the_button() {
         build(&mut h);
         assert!(
             h.frames().damage().counters().dirty().is_empty(),
-            "{direction}: the pointer settles before it moves"
+            "{dir}: the pointer settles before it moves"
         );
 
         h.hover(to);
         build(&mut h);
         let dirty: Vec<_> = h.frames().damage().counters().dirty().to_vec();
-        assert_eq!(dirty.len(), 1, "{direction}: only the button is dirty");
+        assert_eq!(dirty.len(), 1, "{dir}: only the button is dirty");
         assert_eq!(
             h.ui().tree(Layer::Main).records.widget_id()[dirty[0].idx()],
             WidgetId::from_hash("hot"),
-            "{direction}"
+            "{dir}"
         );
         assert_eq!(
             h.damage_region().iter_rects().next(),
             Some(hot_rect),
-            "{direction}"
+            "{dir}"
         );
         assert_eq!(
             Damage::expect_partial(Damage::new(h.collapsed_damage())),
             hot_rect.into(),
-            "{direction}: small per-button damage must not trip the full-repaint heuristic",
+            "{dir}: small per-button damage must not trip the full-repaint heuristic",
         );
 
         build(&mut h);
         assert!(
             h.frames().damage().counters().dirty().is_empty(),
-            "{direction}: a settled pointer damages nothing more"
+            "{dir}: a settled pointer damages nothing more"
         );
     }
 }

@@ -179,9 +179,9 @@ impl<'a, S: Scene> Player<'a, S> {
                 self.settle(frames);
                 samples[idx].start_round();
                 for at in 0..played_frames(turns.frames, frames.len()) {
-                    let position = at % frames.len();
-                    let time = self.play(&frames[position]);
-                    samples[idx].push(position, time);
+                    let pos = at % frames.len();
+                    let time = self.play(&frames[pos]);
+                    samples[idx].push(pos, time);
                 }
             }
         }

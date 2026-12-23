@@ -85,7 +85,7 @@ use crate::gpu::pipeline::quad_pipeline::cutout_placements::{CutoutPlacements, C
 use crate::gpu::pipeline::quad_pipeline::quad_draw::QuadDraw;
 use crate::gpu::pipeline::quad_pipeline::{self, QuadExtras, QuadPipeline, QuadRun};
 use crate::gpu::pipeline::raster_pipeline::{RasterDraws, RasterPipeline};
-use crate::gpu::pipeline::shape_template::TemplateIndices;
+use crate::gpu::pipeline::shape_template::TemplateIdxs;
 use crate::gpu::pipeline::viewport_push::ViewportPush;
 use crate::gpu::raster::icon_backend::IconBackend;
 use crate::gpu::raster::text_backend::{TextBackend, TextBatchInput};
@@ -352,7 +352,7 @@ impl WgpuBackend {
         let gpu_view_targets = GpuViewTargets::new(texture_binding.clone());
         let curve = CurvePipeline::new(&gpu, &layout);
         let raster = RasterPipeline::new(&gpu, &layout);
-        let indices = TemplateIndices::new(&gpu);
+        let idxs = TemplateIdxs::new(&gpu);
         let effect = EffectPipeline::new(&gpu);
         let blit = BlitPipeline::new(&gpu, &texture_binding);
         let text = TextBackend::new(&gpu, resources.text.clone());
@@ -386,7 +386,7 @@ impl WgpuBackend {
                 curve,
                 raster,
                 effect,
-                indices,
+                idxs,
             },
             backdrops,
             image_store,
@@ -940,7 +940,7 @@ impl WgpuBackend {
                     self.atlas_group.group(),
                 )
                 .quad(QuadDraw::Fill(FillForm::BOX_SOLID)),
-            indices: &self.programs.indices,
+            idxs: &self.programs.idxs,
             frame_group: self.frame_group.group(),
             atlas: self.atlas_group.group(),
             viewport: draw.viewport,
@@ -1053,7 +1053,7 @@ impl WgpuBackend {
             .fmt
             .for_frame(draw.variant, draw.effects, self.atlas_group.group());
         let raster = move || pipelines.raster();
-        let indices = &self.programs.indices;
+        let idxs = &self.programs.idxs;
         // Every family over the main pass's shared layout reads the atlas group or binds it all the
         // same, as its layout takes it; the recorder elides it while it stays bound, which an
         // image's or an effect's group at its slot undoes.
@@ -1065,7 +1065,7 @@ impl WgpuBackend {
                 // clears nothing.
                 let solid = pipelines.quad(QuadDraw::Fill(FillForm::BOX_SOLID));
                 atlas(ctx.rec);
-                self.programs.quad.draw_clear(ctx.rec, solid, indices);
+                self.programs.quad.draw_clear(ctx.rec, solid, idxs);
             }),
             RenderStep::SetScissor(r) => {
                 ctx.rec.scissor(URect {
@@ -1084,7 +1084,7 @@ impl WgpuBackend {
                         self.programs.quad.draw_run(
                             ctx.rec,
                             pipelines,
-                            indices,
+                            idxs,
                             QuadRun {
                                 draw: run.key,
                                 instances: run.instances,
@@ -1127,7 +1127,7 @@ impl WgpuBackend {
                             ids: buffer.images.id(),
                             keys: buffer.images.key(),
                             items,
-                            indices,
+                            idxs,
                         },
                         textures,
                     ),
@@ -1148,7 +1148,7 @@ impl WgpuBackend {
                             items,
                             groups: &effect_groups,
                             backdrops: self.backdrops.groups(),
-                            indices,
+                            idxs,
                         },
                     ),
                 });

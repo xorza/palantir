@@ -4,7 +4,7 @@
 use crate::common::content_hash::ContentHash;
 use crate::common::span::Span;
 use crate::layout::cache::node_arenas::NodeArenas;
-use crate::layout::measure_columns;
+use crate::layout::measure_cols;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
@@ -48,7 +48,7 @@ impl SubtreeKey {
     pub(crate) fn matches(self, other: Self) -> bool {
         self.widget_id == other.widget_id
             && self.subtree_hash == other.subtree_hash
-            && measure_columns::same_offer(self.available, other.available)
+            && measure_cols::same_offer(self.available, other.available)
     }
 }
 

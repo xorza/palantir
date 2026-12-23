@@ -178,13 +178,10 @@ fn fill(image: &mut Image, model: ColorModel, hue: f32) {
     let width = image.size().x as usize;
     let texels = image.texels_mut();
     for start in (0..width).step_by(HUE_BLOCK) {
-        let columns = start..width.min(start + HUE_BLOCK);
-        let block = slice.block(columns.clone().map(|col| (col as f32 + 0.5) / size.x));
+        let cols = start..width.min(start + HUE_BLOCK);
+        let block = slice.block(cols.clone().map(|col| (col as f32 + 0.5) / size.x));
         for (row, line) in texels.chunks_exact_mut(width).enumerate() {
-            block.row(
-                1.0 - (row as f32 + 0.5) / size.y,
-                &mut line[columns.clone()],
-            );
+            block.row(1.0 - (row as f32 + 0.5) / size.y, &mut line[cols.clone()]);
         }
     }
 }

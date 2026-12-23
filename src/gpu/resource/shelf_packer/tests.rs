@@ -573,11 +573,11 @@ fn check(packer: &ShelfPacker, placed: &[(U16Vec2, U16Vec2)]) {
                 .filter(|(origin, _)| origin.y == shelf.y)
                 .map(|(origin, size)| origin.x..origin.x + size.x),
         );
-        row.sort_by_key(|columns| columns.start);
+        row.sort_by_key(|cols| cols.start);
         let mut x = 0;
-        for columns in row {
-            assert_eq!(columns.start, x, "shelf {shelf:?} tiles its row");
-            x = columns.end;
+        for cols in row {
+            assert_eq!(cols.start, x, "shelf {shelf:?} tiles its row");
+            x = cols.end;
         }
         assert_eq!(x, packer.edge, "shelf {shelf:?} tiles its row");
     }

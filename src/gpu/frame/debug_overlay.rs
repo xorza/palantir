@@ -8,7 +8,7 @@ use crate::damage::region::DAMAGE_RECT_CAP;
 use crate::gpu::pipeline::atlas_binding::ATLAS_GROUP;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use crate::gpu::pipeline::quad_pipeline::QuadPipeline;
-use crate::gpu::pipeline::shape_template::TemplateIndices;
+use crate::gpu::pipeline::shape_template::TemplateIdxs;
 use crate::gpu::pipeline::viewport_push::ViewportPush;
 use crate::gpu::resource::pipeline_recipe::Pipeline;
 use crate::primitives::color::RgbaF32;
@@ -40,7 +40,7 @@ const DIM_ALPHA: f32 = 0.4;
 pub(crate) struct OverlayDraw<'a> {
     pub(crate) quad: &'a QuadPipeline,
     pub(crate) pipeline: &'a Pipeline,
-    pub(crate) indices: &'a TemplateIndices,
+    pub(crate) idxs: &'a TemplateIdxs,
     pub(crate) frame_group: &'a wgpu::BindGroup,
     pub(crate) atlas: &'a wgpu::BindGroup,
     pub(crate) viewport: ViewportPush,
@@ -52,7 +52,7 @@ impl<'a> OverlayDraw<'a> {
         rec.group(FRAME_GROUP, self.frame_group);
         rec.group(ATLAS_GROUP, self.atlas);
         self.quad
-            .draw_boxes(&mut rec, self.pipeline, self.indices, instances);
+            .draw_boxes(&mut rec, self.pipeline, self.idxs, instances);
     }
 }
 

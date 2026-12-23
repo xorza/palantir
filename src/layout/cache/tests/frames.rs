@@ -936,13 +936,13 @@ fn fractional_offers_at_scale_one_and_a_half_match_cold() {
             .id(WidgetId::from_hash("columns"))
             .size(SizeSpec::FILL_W)
             .show(ui, |ui| {
-                for column in 0..2u32 {
+                for col in 0..2u32 {
                     Panel::vstack()
-                        .id(WidgetId::from_hash(("column", column)))
+                        .id(WidgetId::from_hash(("column", col)))
                         .size(SizeSpec::FILL_W)
                         .show(ui, |ui| {
                             Text::new(LABEL)
-                                .id(WidgetId::from_hash(("label", column)))
+                                .id(WidgetId::from_hash(("label", col)))
                                 .size(SizeSpec::FILL_W)
                                 .text_wrap(TextWrap::WrapWithOverflow)
                                 .show(ui);

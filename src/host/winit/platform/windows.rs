@@ -69,7 +69,7 @@ pub(super) const fn desktop_unit(_scale: f64) -> f64 {
 }
 
 /// The position winit opens a window's frame at `at` with.
-pub(super) fn frame_position(at: IVec2) -> Position {
+pub(super) fn opening_pos(at: IVec2) -> Position {
     PhysicalPosition::new(at.x, at.y).into()
 }
 
@@ -533,7 +533,7 @@ impl LowMemory {
                 WAIT_TIMEOUT => {}
                 WAIT_FAILED => return Err(Error::from_thread()),
                 // The index past the handles is the messages'.
-                WAIT_EVENT(index) if index as usize == handles.len() => return Ok(Woke::Message),
+                WAIT_EVENT(idx) if idx as usize == handles.len() => return Ok(Woke::Message),
                 _ => {
                     self.quiet_until = Some(Instant::now() + self.cooldown);
                     return Ok(Woke::LowMemory);

@@ -39,7 +39,7 @@ pub(super) struct RollupInputs {
 /// A tree's recorded columns the rollups read, which [`RollupInputs::take_from`] trades for the
 /// last pass's.
 #[derive(Debug)]
-pub(super) struct RecordedColumns<'a> {
+pub(super) struct RecordedCols<'a> {
     pub(super) records: &'a mut NodeRecords,
     pub(super) bounds_table: &'a mut Vec<BoundsExtras>,
     pub(super) panel_table: &'a mut Vec<PanelExtras>,
@@ -51,8 +51,8 @@ pub(super) struct RecordedColumns<'a> {
 }
 
 impl RollupInputs {
-    pub(super) fn take_from(&mut self, tree: RecordedColumns<'_>) {
-        let RecordedColumns {
+    pub(super) fn take_from(&mut self, tree: RecordedCols<'_>) {
+        let RecordedCols {
             records,
             bounds_table,
             panel_table,

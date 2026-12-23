@@ -1,4 +1,4 @@
-//! [`MeasureColumns`]: what a measure leaves on each node, as the scratch, the snapshot arena and
+//! [`MeasureCols`]: what a measure leaves on each node, as the scratch, the snapshot arena and
 //! a cache hit hold it.
 
 use crate::layout::intrinsic::len_req::SLOT_COUNT;
@@ -22,7 +22,7 @@ pub(crate) const fn same_offer(a: Size, b: Size) -> bool {
 /// the columns again on the scratch, the arena, the capture input and the cache hit, where a new
 /// column had to be added four times.
 #[derive(Debug, Default)]
-pub(super) struct MeasureColumns {
+pub(super) struct MeasureCols {
     pub(super) desired: Vec<Size>,
     /// Each node's measured floor, margin-inclusive; see [`Measured`]. Arrange places a node at it
     /// when its slot is smaller than `desired`.
@@ -35,7 +35,7 @@ pub(super) struct MeasureColumns {
     pub(super) available: Vec<Size>,
 }
 
-impl MeasureColumns {
+impl MeasureCols {
     /// Row `idx`'s measure, as [`Self::set_measured`] wrote it.
     #[inline]
     pub(super) fn measured(&self, idx: usize) -> Measured {
@@ -132,9 +132,9 @@ impl MeasureColumns {
 #[cfg(test)]
 pub(crate) mod internals {
     use crate::internals::scratch_report;
-    use crate::layout::measure_columns::MeasureColumns;
+    use crate::layout::measure_cols::MeasureCols;
 
-    impl MeasureColumns {
+    impl MeasureCols {
         pub(crate) fn scratch_bytes(&self) -> usize {
             let Self {
                 desired,

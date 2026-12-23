@@ -1,5 +1,5 @@
 use crate::gpu::pipeline::shape_template::{
-    self, INDICES, Indices, TemplateIndices, point_count, triangle_count,
+    self, IDXS, Idxs, TemplateIdxs, point_count, triangle_count,
 };
 use crate::gpu::resource::shader_body::ShaderBody;
 use crate::primitives::wgsl::SHAPE_TEMPLATE;
@@ -19,19 +19,19 @@ fn each_form_draws_its_template_over_its_points() {
     assert_eq!(triangle_count(3), 15 + 12 + 7);
     assert_eq!(point_count(3), 21 + 18 + 9);
     assert_eq!(
-        TemplateIndices::range(ShapeForm::Box, TemplateCover::Whole),
+        TemplateIdxs::range(ShapeForm::Box, TemplateCover::Whole),
         0..138
     );
     assert_eq!(
-        TemplateIndices::range(ShapeForm::Box, TemplateCover::Rim),
+        TemplateIdxs::range(ShapeForm::Box, TemplateCover::Rim),
         0..108
     );
     assert_eq!(
-        TemplateIndices::range(ShapeForm::Triangle, TemplateCover::Whole),
+        TemplateIdxs::range(ShapeForm::Triangle, TemplateCover::Whole),
         138..240
     );
     assert_eq!(
-        TemplateIndices::range(ShapeForm::Triangle, TemplateCover::Rim),
+        TemplateIdxs::range(ShapeForm::Triangle, TemplateCover::Rim),
         138..219
     );
 }
@@ -43,13 +43,13 @@ fn each_form_draws_its_template_over_its_points() {
 /// point 52, past the 24 band points, the last triangle closing on 62 and 63.
 #[test]
 fn the_indices_name_every_point_of_the_template() {
-    let Indices { boxes, triangles } = &INDICES;
+    let Idxs { boxes, triangles } = &IDXS;
     assert_eq!(boxes[..6], [0, 1, 4, 4, 1, 5]);
     assert_eq!(boxes[3 * 20..3 * 20 + 3], [28, 29, 30]);
     assert_eq!(boxes[3 * 36..3 * 36 + 3], [52, 53, 54]);
     assert_eq!(boxes[3 * 45..], [52, 62, 63]);
-    for (indices, n) in [(&boxes[..], 4), (&triangles[..], 3)] {
-        let named: BTreeSet<u16> = indices.iter().copied().collect();
+    for (idxs, n) in [(&boxes[..], 4), (&triangles[..], 3)] {
+        let named: BTreeSet<u16> = idxs.iter().copied().collect();
         assert_eq!(named, (0..point_count(n) as u16).collect());
     }
 }
@@ -206,12 +206,12 @@ fn the_indexed_template_draws_the_triangles_it_drew_before() {
     let mut inputs: Vec<[[f32; 4]; 5]> = Vec::new();
     for shape in shapes {
         let p = shape.points;
-        let indices: &[u16] = if shape.corners == 4 {
-            &INDICES.boxes
+        let idxs: &[u16] = if shape.corners == 4 {
+            &IDXS.boxes
         } else {
-            &INDICES.triangles
+            &IDXS.triangles
         };
-        for (vi, &u) in indices.iter().enumerate() {
+        for (vi, &u) in idxs.iter().enumerate() {
             inputs.push([
                 [p[0], p[1], p[2], p[3]],
                 [p[4], p[5], p[6], p[7]],

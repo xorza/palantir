@@ -11,7 +11,7 @@ use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::menu::menu_separator::MenuSeparator;
 use crate::widgets::text_edit::edit_action::{ActionAvailability, EditAction};
-use crate::widgets::text_edit::edit_state::{EditState, GoalColumn};
+use crate::widgets::text_edit::edit_state::{EditState, GoalCol};
 use crate::widgets::text_edit::history::{
     EditDelta, EditKind, EditParts, HistoryStep, SelectionState,
 };
@@ -95,7 +95,7 @@ impl<'a> Editor<'a> {
                     continue;
                 }
                 if let Some(action) = EditAction::from_keypress(keypress) {
-                    action.execute(self, &clipboard);
+                    action.exec(self, &clipboard);
                     closes |= EditAction::MENU.iter().any(|item| item.action == action);
                 }
             }
@@ -124,7 +124,7 @@ impl<'a> Editor<'a> {
             }
         });
         if let Some(action) = clicked_action {
-            action.execute(self, &ui.clipboard());
+            action.exec(self, &ui.clipboard());
         }
         // In this pass, as focus returns from a closed overlay only once the frame settles, and
         // the pass before that would read a blur. Focus the app moved elsewhere stays there.
@@ -162,7 +162,7 @@ impl<'a> Editor<'a> {
     }
 
     pub(super) const fn keep_goal(&mut self, x: f32) {
-        self.state.goal = Some(GoalColumn {
+        self.state.goal = Some(GoalCol {
             x,
             caret: self.state.caret,
         });

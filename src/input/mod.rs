@@ -18,7 +18,7 @@ mod scopes;
 pub(crate) mod target_scroll_delta;
 mod watches;
 
-use crate::cascade::{TabDirection, TabDomain};
+use crate::cascade::{TabDir, TabDomain};
 use crate::input::arranged::Arranged;
 use crate::input::capture::ReleaseKind;
 use crate::input::event_outcome::EventOutcome;
@@ -102,7 +102,7 @@ struct Policies {
 #[derive(Clone, Copy, Debug)]
 struct Traversal {
     domain: TabDomain,
-    direction: TabDirection,
+    dir: TabDir,
 }
 
 impl Input {
@@ -144,14 +144,14 @@ impl Input {
         let mut i = 0;
         while i < self.keyboard.presses.len() {
             let press = self.keyboard.presses[i];
-            let Some(Traversal { domain, direction }) = self.traversal(press) else {
+            let Some(Traversal { domain, dir }) = self.traversal(press) else {
                 i += 1;
                 continue;
             };
             if let Some(next) =
                 self.arranged
                     .cascade
-                    .next_tab_stop(domain, self.focus.focused(), direction)
+                    .next_tab_stop(domain, self.focus.focused(), dir)
             {
                 self.focus.move_to(Some(next), FocusCause::Keyboard);
             }
@@ -165,14 +165,14 @@ impl Input {
         let cascade = &self.arranged.cascade;
         match press.class() {
             KeyClass::Focus if !self.scopes.path_takes(KeyClass::Focus) => {
-                let direction = if press.mods.contains(Modifiers::SHIFT) {
-                    TabDirection::Prev
+                let dir = if press.mods.contains(Modifiers::SHIFT) {
+                    TabDir::Prev
                 } else {
-                    TabDirection::Next
+                    TabDir::Next
                 };
                 Some(Traversal {
                     domain: cascade.tab_domain(self.focus.focused()),
-                    direction,
+                    dir,
                 })
             }
             KeyClass::Caret if press.mods == Modifiers::NONE => {
@@ -182,9 +182,9 @@ impl Input {
                     return None;
                 }
                 let group = cascade.arrow_group_of(focused)?;
-                let direction = match (group.axis, press.key) {
-                    (Axis::Y, Key::ArrowDown) | (Axis::X, Key::ArrowRight) => TabDirection::Next,
-                    (Axis::Y, Key::ArrowUp) | (Axis::X, Key::ArrowLeft) => TabDirection::Prev,
+                let dir = match (group.axis, press.key) {
+                    (Axis::Y, Key::ArrowDown) | (Axis::X, Key::ArrowRight) => TabDir::Next,
+                    (Axis::Y, Key::ArrowUp) | (Axis::X, Key::ArrowLeft) => TabDir::Prev,
                     _ => return None,
                 };
                 let claimed = self
@@ -192,7 +192,7 @@ impl Input {
                     .path_takes_within(KeyClass::Caret, group.id, cascade);
                 (!claimed).then_some(Traversal {
                     domain: TabDomain::Within(group.id),
-                    direction,
+                    dir,
                 })
             }
             _ => None,

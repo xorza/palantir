@@ -90,7 +90,7 @@ impl BitSet {
         Ones {
             blocks: &self.blocks,
             base: 0,
-            current: self.blocks.first().copied().unwrap_or(0),
+            cur: self.blocks.first().copied().unwrap_or(0),
         }
     }
 }
@@ -116,20 +116,20 @@ pub(crate) struct Ones<'a> {
     /// The index of the current block's first bit.
     base: usize,
     /// The current block's bits not yet handed out.
-    current: u64,
+    cur: u64,
 }
 
 impl Iterator for Ones<'_> {
     type Item = usize;
 
     fn next(&mut self) -> Option<usize> {
-        while self.current == 0 {
+        while self.cur == 0 {
             let next = self.base / BITS + 1;
-            self.current = *self.blocks.get(next)?;
+            self.cur = *self.blocks.get(next)?;
             self.base = next * BITS;
         }
-        let at = self.current.trailing_zeros() as usize;
-        self.current &= self.current - 1;
+        let at = self.cur.trailing_zeros() as usize;
+        self.cur &= self.cur - 1;
         Some(self.base + at)
     }
 }

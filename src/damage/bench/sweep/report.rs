@@ -159,17 +159,17 @@ pub(super) fn decisions(
     let mut rows: Vec<Vec<String>> = Vec::new();
     for scenario in scenarios {
         let frames = stage.raw_frames(scenario);
-        for (position, raw) in frames.iter().enumerate() {
+        for (pos, raw) in frames.iter().enumerate() {
             // A run of one frame reads once, under the position it starts at.
-            if position > 0 && frames[position - 1] == *raw {
+            if pos > 0 && frames[pos - 1] == *raw {
                 continue;
             }
             let decision = production.decide(raw, facts);
             rows.push(vec![
-                if position == 0 {
+                if pos == 0 {
                     scenario.name.clone()
                 } else {
-                    format!("  +{position}")
+                    format!("  +{pos}")
                 },
                 raw.len().to_string(),
                 match &decision {
@@ -381,8 +381,7 @@ impl Csv {
         for (costs, arms) in results.costs.iter().zip(&results.arms) {
             for (idx, (arm, cost)) in arms.iter().zip(&costs.costs).enumerate() {
                 let standing = costs.sum();
-                for (position, (position_time, frame)) in
-                    cost.sum().positions.iter().zip(&arm.frames).enumerate()
+                for (pos, (pos_time, frame)) in cost.sum().poss.iter().zip(&arm.frames).enumerate()
                 {
                     let (rect_count, rect_area) = match frame {
                         Decision::Full => (0, 0.0),
@@ -397,8 +396,8 @@ impl Csv {
                         arm.label,
                         idx == costs.of_policy[results.production],
                         idx == standing.best,
-                        position,
-                        us_cell(*position_time),
+                        pos,
+                        us_cell(*pos_time),
                         us_cell(cost.sum().mean),
                         us_cell(cost.cpu),
                         us_cell(cost.gpu),
@@ -570,9 +569,9 @@ mod tests {
     #[test]
     fn the_csv_holds_each_position_and_policy() {
         let us = Duration::from_micros;
-        let cost = |positions: [u64; 2], mean_us: u64, cpu_us: u64| {
+        let cost = |poss: [u64; 2], mean_us: u64, cpu_us: u64| {
             let metric = MetricCost {
-                positions: positions.map(us).to_vec(),
+                poss: poss.map(us).to_vec(),
                 mean: us(mean_us),
                 rounds: vec![us(mean_us)],
             };

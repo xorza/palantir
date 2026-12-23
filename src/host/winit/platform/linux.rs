@@ -44,7 +44,7 @@ pub(super) const fn desktop_unit(_scale: f64) -> f64 {
 }
 
 /// The position winit opens a window's frame at `at` with.
-pub(super) fn frame_position(at: IVec2) -> Position {
+pub(super) fn opening_pos(at: IVec2) -> Position {
     PhysicalPosition::new(at.x, at.y).into()
 }
 

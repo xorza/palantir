@@ -81,10 +81,10 @@ mod tests {
         rows.truncate(9);
         assert_eq!(rows.len(), 6, "a longer truncate keeps every row");
         rows.truncate(3);
-        let columns = rows.columns_mut();
-        columns.draw.swap(0, 2);
-        columns.instance.swap(0, 2);
-        columns.draw[1] = row(7).draw;
+        let cols = rows.cols_mut();
+        cols.draw.swap(0, 2);
+        cols.instance.swap(0, 2);
+        cols.draw[1] = row(7).draw;
         let written = [
             row(2),
             MeshDrawRow {

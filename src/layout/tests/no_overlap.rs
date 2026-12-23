@@ -88,8 +88,8 @@ fn grid_columns_with_wrapping_text_do_not_overlap() {
 fn text_layouts_two_sections_back_to_back_no_overlap() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(1500.0, 900.0), |rec| {
-        let column = Widget::vstack().gap(16.0).size(SizeSpec::FILL);
-        rec.node("column", column, |rec| {
+        let col = Widget::vstack().gap(16.0).size(SizeSpec::FILL);
+        rec.node("column", col, |rec| {
             section(rec, "two-hug-columns", |rec| {
                 let tracks = GridTracks {
                     rows: &[Track::HUG],
@@ -191,13 +191,13 @@ fn property_grid_emits_distinct_drawtext_x_positions() {
             texts.push(payload.rect);
         }
     }
-    let [title, lorem, description] = texts[..] else {
+    let [title, lorem, desc] = texts[..] else {
         panic!("expected the three DrawText cmds; got {texts:?}");
     };
     // The labels sit in the Hug column at 0; the value starts past the wider label and the 16 px gap.
     assert_eq!(
-        [title.min.x, description.min.x, lorem.min.x],
-        [0.0, 0.0, title.size.w.max(description.size.w) + 16.0],
+        [title.min.x, desc.min.x, lorem.min.x],
+        [0.0, 0.0, title.size.w.max(desc.size.w) + 16.0],
         "Title and Lorem texts must paint at different x",
     );
 }

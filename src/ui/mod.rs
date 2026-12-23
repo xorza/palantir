@@ -1037,7 +1037,7 @@ impl Ui {
     /// interaction fields are computed against this frame's input, so read it during record. The
     /// widget's own `NodeFlags::is_disabled` is folded in by `Widget::response`.
     pub fn response_for(&self, id: WidgetId) -> Response {
-        let mut response = self.input.response(id, self.newest_position());
+        let mut response = self.input.response(id, self.newest_pos());
         // The cascade lags a frame; fold in this frame's ancestor-disabled so a newly disabled
         // subtree paints disabled at once.
         response.merge_disabled(self.forest.inherited().disabled);
@@ -1047,11 +1047,11 @@ impl Ui {
     /// [`Self::response_for`] of an overlay's barrier, whose interaction a disabled overlay keeps:
     /// disabling takes what the body does, not the way out of it.
     pub(crate) fn barrier_response(&self, id: WidgetId) -> Response {
-        self.input.response(id, self.newest_position())
+        self.input.response(id, self.newest_pos())
     }
 
     /// Where this pass resolved its newest id, which a read of a widget most often follows.
-    const fn newest_position(&self) -> usize {
+    const fn newest_pos(&self) -> usize {
         self.forest.ids.resolved_count().wrapping_sub(1)
     }
 

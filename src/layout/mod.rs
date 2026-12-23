@@ -30,7 +30,7 @@ mod hug_item;
 pub(crate) mod intrinsic;
 mod justify_offsets;
 mod layout_scratch;
-mod measure_columns;
+mod measure_cols;
 mod measured;
 mod pass;
 mod placed_child;

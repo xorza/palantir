@@ -71,7 +71,7 @@ struct TextEditState {
     /// A [buffered](TextEdit::buffered) field's text.
     draft: String,
     /// A buffered field's current value, copied out like `placeholder`.
-    current: String,
+    cur: String,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -149,14 +149,14 @@ impl<'a> TextEdit<'a> {
     }
 
     /// A single-line editor of a draft the field keeps under its id, for a value the caller
-    /// stores in another form or changes only on a whole edit. The draft resets to `current`
+    /// stores in another form or changes only on a whole edit. The draft resets to `cur`
     /// while the field is idle and on Escape; on commit it comes back as
-    /// [`TextEditResponse::committed_text`] when it differs from `current`. A line break in
-    /// `current` shows as a space in a single-line field, which hands nothing back unless edited.
+    /// [`TextEditResponse::committed_text`] when it differs from `cur`. A line break in
+    /// `cur` shows as a space in a single-line field, which hands nothing back unless edited.
     /// The id must be stable across frames.
     #[track_caller]
-    pub fn buffered(current: impl Into<TextInput<'a>>) -> Self {
-        Self::over(Bound::Buffered(current.into()))
+    pub fn buffered(cur: impl Into<TextInput<'a>>) -> Self {
+        Self::over(Bound::Buffered(cur.into()))
     }
 
     #[track_caller]
@@ -316,7 +316,7 @@ impl<'a> TextEdit<'a> {
         // The row is held for the whole pass because its stages are separated by `&mut Ui` calls.
         ui.with_state::<TextEditState, _>(id, |ui, state| match text {
             Bound::Live(text) => field.pass(ui, state, id, text),
-            Bound::Buffered(current) => field.buffered_pass(ui, state, id, &current),
+            Bound::Buffered(cur) => field.buffered_pass(ui, state, id, &cur),
         })
     }
 }
@@ -360,20 +360,20 @@ impl EditField<'_> {
         ui: &mut Ui,
         state: &mut TextEditState,
         id: WidgetId,
-        current: &TextInput<'_>,
+        cur: &TextInput<'_>,
     ) -> TextEditResponse {
         let mut draft = mem::take(&mut state.draft);
-        let mut shown = mem::take(&mut state.current);
+        let mut shown = mem::take(&mut state.cur);
         shown.clear();
-        let current = match current {
+        let cur = match cur {
             TextInput::Borrowed(text) => text,
             TextInput::Owned(text) => text.as_str(),
             TextInput::Interned(text) => ui.text(*text),
         };
         if self.multiline {
-            shown.push_str(current);
+            shown.push_str(cur);
         } else {
-            unicode::push_single_line(&mut shown, current);
+            unicode::push_single_line(&mut shown, cur);
         }
         if !state.view.was_in_session(ui.record_frame_idx()) && draft != shown {
             draft.clone_from(&shown);
@@ -384,7 +384,7 @@ impl EditField<'_> {
             draft.clone_from(&shown);
         }
         state.draft = draft;
-        state.current = shown;
+        state.cur = shown;
         outcome
     }
 

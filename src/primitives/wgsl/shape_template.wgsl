@@ -1,6 +1,6 @@
 // The template a closed shape's vertex stage builds, the same for every pipeline that draws one:
 // per corner a ring, per edge a band, and an interior fan (`palantir_template_vertex`), drawn
-// indexed (`shape_template::TemplateIndices`). Every includer's instance opens with the shape
+// indexed (`shape_template::TemplateIdxs`). Every includer's instance opens with the shape
 // (`ShapeHeader`); its fragment stage reads `ANTIALIAS` and `COMPOSITE`.
 
 const PALANTIR_REGION_INTERIOR: u32 = 0u;

@@ -41,8 +41,8 @@ fn hstack_arranges_two_labels_side_by_side() {
 fn vstack_with_fill_distributes_remainder() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(200.0, 300.0), |rec| {
-        let column = Widget::vstack().size(SizeSpec::FILL_H);
-        rec.node("root", column, |rec| {
+        let col = Widget::vstack().size(SizeSpec::FILL_H);
+        rec.node("root", col, |rec| {
             rec.leaf("a", Widget::leaf().size((Sizing::HUG, 50.0)));
             rec.leaf("b", Widget::leaf().size(SizeSpec::FILL_H));
         });
@@ -330,8 +330,8 @@ fn fill_cross_axis_stretches_regardless_of_align() {
     for align in [Align::LEFT, Align::CENTER, Align::RIGHT] {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(400.0, 100.0), |rec| {
-            let column = Widget::vstack().size((Sizing::fixed(400.0), Sizing::fixed(100.0)));
-            rec.node("root", column, |rec| {
+            let col = Widget::vstack().size((Sizing::fixed(400.0), Sizing::fixed(100.0)));
+            rec.node("root", col, |rec| {
                 rec.leaf(
                     "child",
                     Widget::leaf()

@@ -124,7 +124,7 @@ impl DamageEngine {
                 self.root_order.remember(frame);
             } else {
                 self.backdrops
-                    .mark(self.raw_rects.len(), BackdropWalk::position(ord, 0));
+                    .mark(self.raw_rects.len(), BackdropWalk::pos(ord, 0));
                 self.root_order
                     .diff(frame, &mut self.inversions, &mut self.raw_rects);
             }
@@ -232,7 +232,7 @@ impl DamageEngine {
                     continue;
                 };
                 self.backdrops
-                    .mark(self.raw_rects.len(), BackdropWalk::position(ord, row));
+                    .mark(self.raw_rects.len(), BackdropWalk::pos(ord, row));
                 self.raw_rects.push(arena.rows[row as usize].screen);
             }
         }

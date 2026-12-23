@@ -309,7 +309,7 @@ impl<T: DockTab> DockState<T> {
             return;
         }
         let mut idx = Self::ROOT;
-        for half in path.directions() {
+        for half in path.dirs() {
             let DockNode::Split(s) = self.node(idx) else {
                 return;
             };

@@ -42,9 +42,9 @@ fn sparkle_soft_circle(uv: vec2<f32>, xy: vec2<f32>, radius: f32, blur: f32) -> 
 
 fn sparkle_soft_ring(uv: vec2<f32>, xy: vec2<f32>, radius: f32, progress: f32, blur: f32) -> f32 {
     let thickness = 0.05 * radius;
-    let current = radius * progress;
-    let outer = sparkle_soft_circle(uv, xy, current + thickness, blur);
-    let inner = sparkle_soft_circle(uv, xy, max(current - thickness, 0.0), blur);
+    let cur = radius * progress;
+    let outer = sparkle_soft_circle(uv, xy, cur + thickness, blur);
+    let inner = sparkle_soft_circle(uv, xy, max(cur - thickness, 0.0), blur);
     return saturate(outer - inner);
 }
 
