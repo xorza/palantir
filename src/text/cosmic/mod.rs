@@ -129,6 +129,11 @@ const fn cosmic_align(align: LineAlign) -> Option<CosmicAlign> {
     }
 }
 
+/// How far a line drawn past the clip may be off its exact ink, in physical px: half a pixel for
+/// the rounded baseline, under one for the whole-pixel part of the origin and under one for the
+/// raster rounded outward, 2.5 in all, up to a whole pixel.
+const CULL_SLACK_PX: f32 = 3.0;
+
 /// The angle a synthetic italic leans by, rasterized and measured alike; cosmic's own.
 const FAKE_ITALIC_SKEW_DEGREES: f32 = 14.0;
 
@@ -389,8 +394,8 @@ impl CosmicMeasure {
             .glyph_ink
             .ink(&buffer, &mut self.font_system, &geometry);
         let extent = match key.max_width() {
-            None => CachedExtent::Root(geometry.root(ink)),
-            Some(_) => CachedExtent::Bounded(geometry.extent(ink)),
+            None => CachedExtent::Root(geometry.root(ink.block)),
+            Some(_) => CachedExtent::Bounded(geometry.extent(ink.block)),
         };
         self.cache.insert(
             key,
@@ -398,6 +403,7 @@ impl CosmicMeasure {
                 buffer,
                 extent,
                 left: geometry.left,
+                line_overhang: ink.line,
                 cut: None,
                 source,
             },
@@ -443,7 +449,8 @@ impl CosmicMeasure {
     }
 
     /// Resolves `request` to palantir-native glyph placements, restoring an evicted buffer and
-    /// y-culling whole lines against `placement.bounds`. Returns whether any line was culled;
+    /// y-culling whole lines against `placement.bounds`, each by its box and the most any line's
+    /// ink passes one, so no scroll position cuts a descender. Returns whether any line was culled;
     /// such partial extractions must not become renderer cache templates, since the encoded key
     /// carries no bounds.
     pub(super) fn extract_glyphs(
@@ -452,7 +459,12 @@ impl CosmicMeasure {
         placement: RunPlacement,
         out: &mut Vec<PlacedGlyph>,
     ) -> bool {
-        let ShapedRun { buffer, left, .. } = self.ensure_buffer(request);
+        let ShapedRun {
+            buffer,
+            left,
+            line_overhang,
+            ..
+        } = self.ensure_buffer(request);
 
         out.clear();
         let RunPlacement {
@@ -467,11 +479,14 @@ impl CosmicMeasure {
         let mut culled = false;
         for run in buffer.layout_runs() {
             if let Some((bounds_top, bounds_bot)) = cull {
-                if (run.line_top + run.line_height) * scale + origin.y < bounds_top {
+                let ink_top = (run.line_top - line_overhang.above) * scale + origin.y;
+                let ink_bot =
+                    (run.line_top + run.line_height + line_overhang.below) * scale + origin.y;
+                if ink_bot + CULL_SLACK_PX < bounds_top {
                     culled = true;
                     continue;
                 }
-                if run.line_top * scale + origin.y > bounds_bot {
+                if ink_top - CULL_SLACK_PX > bounds_bot {
                     culled = true;
                     break;
                 }
@@ -662,13 +677,14 @@ impl CosmicMeasure {
         let ink = self
             .glyph_ink
             .ink(&buffer, &mut self.font_system, &geometry);
-        let extent = geometry.extent(ink);
+        let extent = geometry.extent(ink.block);
         self.cache.insert(
             key,
             ShapedBuffer {
                 buffer,
                 extent: CachedExtent::Bounded(extent),
                 left: geometry.left,
+                line_overhang: ink.line,
                 cut,
                 source,
             },

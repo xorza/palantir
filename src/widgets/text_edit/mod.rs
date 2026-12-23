@@ -278,8 +278,9 @@ impl<'a> TextEdit<'a> {
         self
     }
 
-    /// Cap the buffer at `n` characters. Insertions are truncated; longer existing content is
-    /// left alone. `n == 0` rejects every insertion.
+    /// Cap the buffer at `n` characters. Insertions are truncated, at the start of a grapheme
+    /// cluster that does not fit whole; longer existing content is left alone. `n == 0` rejects
+    /// every insertion.
     pub const fn max_chars(mut self, n: usize) -> Self {
         self.field.max_chars = Some(n);
         self
@@ -445,6 +446,7 @@ impl EditField<'_> {
             },
             edit: &mut state.edit,
             view: &state.view,
+            composition: &state.composition,
         }
         .run(ui);
         if ended == Some(EditEnd::Canceled) {
@@ -484,7 +486,6 @@ impl EditField<'_> {
         });
         let caret_moved =
             caret_before != state.edit.caret || selection_before != state.edit.selection;
-        let caret_byte = state.edit.caret;
         let selection = state.edit.selection_range();
 
         let wheel = if response.disabled {
@@ -507,15 +508,14 @@ impl EditField<'_> {
                 &state.placeholder
             }
         };
-        let Shown {
-            text,
-            caret: caret_byte,
-            wash,
-        } = match cursor {
-            Some(cursor) => state.composition.splice(text, caret_byte, cursor),
+        let Shown { text, caret, wash } = match cursor {
+            Some(cursor) => {
+                let at = state.edit.caret.byte;
+                state.composition.splice(text, at, cursor)
+            }
             None => Shown {
                 text,
-                caret: caret_byte,
+                caret: state.edit.caret,
                 wash: is_focused.then_some(selection).flatten(),
             },
         };
@@ -525,7 +525,7 @@ impl EditField<'_> {
                 layout,
                 text,
                 placeholder,
-                caret: caret_byte,
+                caret,
                 selection: wash,
             },
             &mut state.selection_rects,
@@ -534,7 +534,7 @@ impl EditField<'_> {
         let view = state.view.update(ViewUpdateInput {
             geometry,
             wheel,
-            caret_byte,
+            caret,
             focused: is_focused,
             caret_moved,
             changed,

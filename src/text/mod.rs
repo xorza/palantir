@@ -53,6 +53,7 @@ pub(crate) mod shaped_text;
 pub(crate) mod shaper;
 pub(crate) mod shaping_font;
 pub(crate) mod system;
+pub(crate) mod text_pos;
 pub(crate) mod wrap;
 
 use crate::primitives::geometry::size::Size;

@@ -16,6 +16,10 @@ fn word_boundary_helpers_step_word_then_skip_whitespace() {
         // UAX #29 word boundaries, not a per-codepoint class test.
         ("number_keeps_its_decimal_point", "3.14 x", 0, 4, 0),
         ("apostrophe_stays_inside_the_word", "don't", 0, 5, 0),
+        // From inside a word its marks are still its own.
+        ("inside_past_an_apostrophe", "don't", 4, 5, 0),
+        ("inside_before_a_decimal_point", "3.14 x", 1, 4, 0),
+        ("a_line_break_is_whitespace", "ab\ncd", 3, 5, 0),
         ("underscore_joins_an_identifier", "foo_bar baz", 0, 7, 0),
         // Each mark is its own segment upstream; a caret crosses the whole arrow.
         ("punctuation_run_crosses_as_one", "-->", 0, 3, 0),
@@ -49,7 +53,7 @@ fn word_range_at_picks_anchor_kind() {
     let cases: &[(&str, &str, usize, ops::Range<usize>)] = &[
         ("inside_word", "hello world", 3, 0..5),
         ("at_word_start", "hello world", 0, 0..5),
-        ("at_word_end_picks_previous", "hello world", 5, 0..5),
+        ("at_word_end_is_the_space_after", "hello world", 5, 5..5),
         (
             "between_words_at_space_picks_word_after",
             "hello world",
@@ -59,7 +63,7 @@ fn word_range_at_picks_anchor_kind() {
         ("on_punctuation_selects_punct_run", "a,,b", 1, 1..3),
         ("on_whitespace_returns_empty", "  ", 1, 1..1),
         ("empty_text", "", 0, 0..0),
-        ("end_of_buffer", "hello world", 11, 6..11),
+        ("end_of_buffer_holds_nothing", "hello world", 11, 11..11),
         ("number_selects_whole", "3.14 x", 1, 0..4),
         ("punctuation_run_selects_whole", "-->", 1, 0..3),
         ("cjk_selects_one_word", "日本語テキスト", 0, 0..3),
@@ -106,9 +110,9 @@ fn a_triple_click_selects_the_line_in_a_multi_line_field() {
             },
             Duration::ZERO,
         );
-        editor.press(5, 3, CaretMove::Collapse);
+        editor.press(TextPos::downstream(5), 3, CaretMove::Collapse);
         assert_eq!(
-            (state.selection, state.caret),
+            (state.selection, state.caret.byte),
             (Some(want.0), want.1),
             "multiline {multiline}"
         );
@@ -185,11 +189,11 @@ fn apply_key_word_nav_cases() {
     for (label, buf, caret, key, want_caret, want_selection) in cases {
         let mut s = String::from(*buf);
         let mut state = EditState {
-            caret: *caret,
+            caret: TextPos::downstream(*caret),
             ..Default::default()
         };
         apply_key(&mut s, &mut state, *key);
-        assert_eq!(state.caret, *want_caret, "{label}: caret");
+        assert_eq!(state.caret.byte, *want_caret, "{label}: caret");
         assert_eq!(state.selection, *want_selection, "{label}: selection");
         assert_eq!(s, *buf, "{label}: buffer must not mutate");
     }

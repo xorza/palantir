@@ -7,6 +7,7 @@ use crate::bench::kind::{Kind, Scale};
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::Sizing;
+use crate::text::text_pos::TextPos;
 use crate::widget_core::configure::Configure;
 use crate::widgets::text_edit::{TextEdit, TextEditState};
 use criterion::Criterion;
@@ -54,7 +55,7 @@ fn settled(text: &mut String, case: &Case) -> Harness {
             h.ui_mut()
                 .with_state::<TextEditState, _>(editor_id(), |_, state| {
                     state.edit.selection = Some(0);
-                    state.edit.caret = text.len();
+                    state.edit.caret = TextPos::downstream(text.len());
                 });
             run_frame(&mut h, text, case);
         }

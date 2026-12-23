@@ -1,8 +1,9 @@
 use super::*;
+use crate::primitives::geometry::urect::URect;
 use crate::primitives::math::domain::MAX_LANE;
 use crate::text::font_scope::internals::INTER;
 use crate::text::font_source::FontSource;
-use crate::text::probe::Caret;
+use crate::text::probe::{Caret, TextProbe};
 use crate::text::render::RunPlacement;
 use std::ops;
 
@@ -588,6 +589,131 @@ fn a_bounded_run_measures_its_glyphs_not_the_gap_before_them() {
     }
 }
 
+fn row_bytes(probe: &TextProbe<'_>, pos: TextPos) -> ops::Range<usize> {
+    let row = probe.row_range(pos);
+    row.start.byte..row.end.byte
+}
+
+/// A wrap that drops nothing leaves one byte on two rows, and the side says which: twenty `a`s
+/// eight to a row, at a width half an `a` past eight, break at 8 and 16. A hit answers the side of
+/// the row it was on, and the public caret the lower one.
+#[test]
+fn a_byte_at_a_soft_wrap_has_two_places() {
+    let m = TextShaper::new();
+    let text = "a".repeat(20);
+    let lh = 19.203125;
+    let a = m.cursor_xy(&text, 1, ui_shape(16.0)).x;
+    m.probe_layout(&text, ui_shape(16.0).width(8.5 * a), |probe| {
+        let caret = |pos| {
+            let Caret { x, y_top, .. } = probe.caret(pos);
+            (x, y_top)
+        };
+        assert_eq!(caret(TextPos::upstream(8)), (8.0 * a, 0.0));
+        assert_eq!(caret(TextPos::downstream(8)), (0.0, lh));
+        assert_eq!(probe.caret_at(8), probe.caret(TextPos::downstream(8)));
+        for (pos, row) in [
+            (TextPos::upstream(8), 0..8),
+            (TextPos::downstream(8), 8..16),
+            (TextPos::upstream(16), 8..16),
+            (TextPos::downstream(20), 16..20),
+        ] {
+            assert_eq!(row_bytes(&probe, pos), row, "{pos:?}");
+        }
+        for (x, y, hit) in [
+            (0.0, 1.5 * lh, TextPos::downstream(8)),
+            (8.4 * a, 0.5 * lh, TextPos::upstream(8)),
+            (3.0, -1.0, TextPos::downstream(0)),
+            (3.0, 3.0 * lh, TextPos::upstream(20)),
+        ] {
+            assert_eq!(probe.hit(Vec2::new(x, y)), hit, "({x}, {y})");
+        }
+    });
+}
+
+/// Every row has a place of its own, where the wrap cuts a cluster and where cosmic leaves a row
+/// without glyphs too, so Down and Up step a row at a time and no byte is read on the wrong one.
+/// `row` lists each row's bytes at 18 or 13 px:
+/// - a thumb and its skin tone, 8 bytes in one cluster, are two 10.5 px boxes in a face without
+///   them, so the cluster's start is on one row and its end on the next;
+/// - the mixed line's sixth row has no glyph and stands at 11, where the row above it ends.
+#[test]
+fn every_row_has_a_place_of_its_own() {
+    let m = TextShaper::new();
+    let thumb = "a\u{1f44d}\u{1f3fd}b";
+    let mixed = "  w\u{5e9}\u{a0}\t   \u{5dc}\u{5d0}\t";
+    for (text, width, rows) in [
+        (thumb, 18.0, vec![0..1, 1..1, 9..9, 9..10]),
+        (
+            mixed,
+            13.0,
+            vec![0..2, 2..3, 3..7, 7..8, 9..11, 11..11, 13..16],
+        ),
+    ] {
+        m.probe_layout(text, ui_shape(16.0).width(width), |probe| {
+            let mid = |row: usize| (row as f32 + 0.5) * 19.203125;
+            for (idx, bytes) in rows.iter().enumerate() {
+                for x in [-1.0, 1.0, 9.0, 40.0] {
+                    let hit = probe.hit(Vec2::new(x, mid(idx)));
+                    assert_eq!(row_bytes(&probe, hit), *bytes, "{text:?} row {idx} x {x}");
+                    let caret = probe.caret(hit);
+                    assert_eq!(caret.y_top + 0.5 * caret.line_height, mid(idx), "{text:?}");
+                }
+                let row = probe.row_range(probe.hit(Vec2::new(0.0, mid(idx))));
+                for end in [row.start, row.end] {
+                    assert_eq!(row_bytes(&probe, end), *bytes, "{text:?} row {idx}");
+                }
+            }
+        });
+    }
+}
+
+/// The blanks a wrap drops sit at the end of the row before them: `"hello  hi hello"` at 38 px
+/// breaks into `0..5`, `7..9` and `10..15`, so bytes 5 and 6 both sit after the first `hello`,
+/// whose advances are h 9.4609375, e 9.328125, l 3.875 and o 9.59375.
+#[test]
+fn a_blank_a_wrap_dropped_sits_at_the_end_of_its_row() {
+    let m = TextShaper::new();
+    let lh = 19.203125;
+    m.probe_layout("hello  hi hello", ui_shape(16.0).width(38.0), |probe| {
+        for (byte, row) in [(0, 0..5), (7, 7..9), (12, 10..15)] {
+            assert_eq!(row_bytes(&probe, TextPos::downstream(byte)), row, "premise");
+        }
+        let at = |byte| {
+            let Caret { x, y_top, .. } = probe.caret_at(byte);
+            (x, y_top)
+        };
+        let end = 9.4609375 + 9.328125 + 2.0 * 3.875 + 9.59375;
+        assert_eq!([5, 6].map(at), [(end, 0.0); 2]);
+        assert_eq!(at(7), (0.0, lh));
+    });
+}
+
+/// A point past a row's edge answers that end of the row, whatever its alignment and direction: the
+/// short line of a centered or right-aligned block starts well right of the block's edge, and four
+/// Hebrew letters, 42 px, start on the right.
+#[test]
+fn a_hit_past_a_rows_edge_answers_that_end() {
+    let m = TextShaper::new();
+    let lh = 19.203125;
+    for halign in [HAlign::Center, HAlign::Right] {
+        let shape = ui_shape(16.0).width(300.0).halign(halign);
+        m.probe_layout("wwwwww\nabc", shape, |probe| {
+            let hit = |x| probe.hit(Vec2::new(x, 1.5 * lh));
+            assert_eq!(hit(0.0), TextPos::downstream(7), "{halign:?}");
+            assert_eq!(
+                hit(probe.size().w + 1.0),
+                TextPos::upstream(10),
+                "{halign:?}"
+            );
+        });
+    }
+    m.probe_layout("\u{5e9}\u{5dc}\u{5d5}\u{5dd}", ui_shape(16.0), |probe| {
+        let hit = |x| probe.hit(Vec2::new(x, 0.0));
+        assert_eq!(hit(-1.0), TextPos::upstream(8));
+        assert_eq!(hit(43.0), TextPos::downstream(0));
+    });
+}
+
 /// Caret and hit-test must stay exact inverses: `cursor_xy` subtracts the block origin and
 /// `byte_at_xy` adds it back, so a sign slip in either breaks the round trip.
 #[test]
@@ -767,4 +893,66 @@ fn ink_past_an_f16_lane_saturates() {
         root.extent.ink.to_array(),
         [MAX_LANE, 0.0, MAX_LANE, MAX_LANE]
     );
+}
+
+/// The y-cull keeps a line while its ink reaches into the clip. At 200 px on 200 px of leading a
+/// `g` ends some 14 px past its line's box and an `Å` starts some 18 px above it, so a clip 10 px
+/// clear of the box still draws the line, and one 40 px clear does not.
+#[test]
+fn the_y_cull_keeps_a_line_whose_ink_reaches_the_clip() {
+    let mut m = CosmicMeasure::default();
+    for (text, top, bottom, want) in [
+        ("g\ng", 210, 400, (2, false)),
+        ("g\ng", 240, 400, (1, true)),
+        ("\u{c5}\n\u{c5}", 0, 190, (2, false)),
+        ("\u{c5}\n\u{c5}", 0, 160, (1, true)),
+    ] {
+        let mut placed = Vec::new();
+        let culled = m.extract_glyphs(
+            shape(200.0).unbounded_request(text),
+            RunPlacement {
+                origin: Vec2::ZERO,
+                scale: 1.0,
+                bounds: Some(URect::new(0, top, 100, bottom - top)),
+            },
+            &mut placed,
+        );
+        assert_eq!((placed.len(), culled), want, "{text:?} in {top}..{bottom}");
+    }
+}
+
+/// No line the y-cull leaves out draws a pixel in the clip, at any fraction of a pixel a scroll
+/// stops at: a `g` and an `Å` pass over both edges of a clip of rows 100 to 104 in steps of 0.3 px,
+/// at three scales.
+#[test]
+fn a_line_the_y_cull_leaves_out_draws_nothing_in_the_clip() {
+    let mut m = CosmicMeasure::default();
+    let (top, bottom) = (100, 104);
+    let mut left_out = 0;
+    for (text, scale) in [("g", 1.0), ("\u{c5}", 1.0), ("g", 0.35), ("\u{c5}", 1.7)] {
+        let request = shape(24.0).unbounded_request(text);
+        for step in 0..300 {
+            let mut placement = RunPlacement {
+                origin: Vec2::new(0.0, 40.0 + 0.3 * step as f32),
+                scale,
+                bounds: Some(URect::new(0, top, 100, bottom - top)),
+            };
+            let mut placed = Vec::new();
+            if !m.extract_glyphs(request, placement, &mut placed) {
+                continue;
+            }
+            left_out += 1;
+            placement.bounds = None;
+            m.extract_glyphs(request, placement, &mut placed);
+            let glyph = placed[0];
+            let image = m.rasterize_glyph(glyph.raster_key).unwrap();
+            let y = glyph.physical_pos.y - image.bearing.y;
+            let rows = y..y + image.size.y as i32;
+            assert!(
+                rows.end <= top as i32 || rows.start >= bottom as i32,
+                "{text:?} at {placement:?} draws {rows:?}",
+            );
+        }
+    }
+    assert!(left_out > 0, "premise: the cull leaves lines out");
 }

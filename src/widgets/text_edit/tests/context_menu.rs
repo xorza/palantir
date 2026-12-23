@@ -49,7 +49,7 @@ fn context_menu_cut_copy_paste_clear() {
     h.frame(|ui| body(ui, &mut buf));
     h.ui_mut()
         .with_state::<TextEditState, _>(editor_id(), |_, st| {
-            st.edit.caret = 4;
+            st.edit.caret = TextPos::downstream(4);
             st.edit.selection = Some(1);
         });
 
@@ -66,7 +66,7 @@ fn context_menu_cut_copy_paste_clear() {
     // Cut → buffer drops "ell", caret collapses to selection start.
     h.ui_mut()
         .with_state::<TextEditState, _>(editor_id(), |_, st| {
-            st.edit.caret = 4;
+            st.edit.caret = TextPos::downstream(4);
             st.edit.selection = Some(1);
         });
     open_menu_and_record(&mut h, &mut buf);
@@ -74,7 +74,7 @@ fn context_menu_cut_copy_paste_clear() {
     assert_eq!(buf, "ho", "cut removes the selection");
     assert_eq!(h.clipboard_text().as_deref(), Some("ell"));
     let st = h.state::<TextEditState>(editor_id()).unwrap().clone();
-    assert_eq!(st.edit.caret, 1);
+    assert_eq!(st.edit.caret.byte, 1);
     assert_eq!(st.edit.selection, None);
 
     // Paste at caret → "h" + "ell" + "o" = "hello".
@@ -82,14 +82,14 @@ fn context_menu_cut_copy_paste_clear() {
     click_menu_row(&mut h, &mut buf, 2); // row 2 == Paste
     assert_eq!(buf, "hello", "paste inserts clipboard at caret");
     let st = h.state::<TextEditState>(editor_id()).unwrap().clone();
-    assert_eq!(st.edit.caret, 4, "caret advances past pasted text");
+    assert_eq!(st.edit.caret.byte, 4, "caret advances past pasted text");
 
     // Clear: row 5 (3 is the separator, 4 Select All).
     open_menu_and_record(&mut h, &mut buf);
     click_menu_row(&mut h, &mut buf, 5);
     assert_eq!(buf, "");
     let st = h.state::<TextEditState>(editor_id()).unwrap().clone();
-    assert_eq!(st.edit.caret, 0);
+    assert_eq!(st.edit.caret.byte, 0);
 
     // Regression: a `\n`-bearing clipboard pasted via the menu is sanitized like Cmd+V.
     h.set_clipboard_text("foo\nbar");
@@ -129,7 +129,7 @@ fn clipboard_shortcuts_apply_keypresses() {
     keys.clipboard.set_text("");
     let mut text = String::from("hello");
     let mut state = EditState {
-        caret: 4,
+        caret: TextPos::downstream(4),
         selection: Some(1),
         ..EditState::default()
     };
@@ -141,18 +141,18 @@ fn clipboard_shortcuts_apply_keypresses() {
     keys.apply(&mut text, &mut state, primary('x'));
     assert_eq!(text, "ho");
     assert_eq!(keys.clipboard.text().unwrap().as_deref(), Some("ell"));
-    assert_eq!(state.caret, 1);
+    assert_eq!(state.caret.byte, 1);
     assert_eq!(state.selection, None);
 
     keys.apply(&mut text, &mut state, primary('v'));
     assert_eq!(text, "hello");
-    assert_eq!(state.caret, 4);
+    assert_eq!(state.caret.byte, 4);
 
     // Non-primary modifier triggers nothing (raw Ctrl+C on macOS, Super+C elsewhere); reset and verify a no-op.
     keys.clipboard.set_text("CLIP");
     let mut text2 = String::from("hello");
     let mut state2 = EditState {
-        caret: 4,
+        caret: TextPos::downstream(4),
         selection: Some(1),
         ..EditState::default()
     };
@@ -181,7 +181,7 @@ fn clipboard_shortcuts_apply_keypresses() {
     ))));
     let mut cut_text = String::from("hello");
     let mut cut_state = EditState {
-        caret: 4,
+        caret: TextPos::downstream(4),
         selection: Some(1),
         ..EditState::default()
     };
@@ -200,14 +200,14 @@ fn clipboard_shortcuts_apply_keypresses() {
     ))));
     let mut rejected_text = String::from("hello");
     let mut rejected_state = EditState {
-        caret: 4,
+        caret: TextPos::downstream(4),
         selection: Some(1),
         ..EditState::default()
     };
     // The paste is dropped whole and the selection stays.
     rejecting.apply(&mut rejected_text, &mut rejected_state, primary('v'));
     assert_eq!(rejected_text, "hello");
-    assert_eq!(rejected_state.caret, 4);
+    assert_eq!(rejected_state.caret.byte, 4);
     assert_eq!(rejected_state.selection, Some(1));
     assert_eq!(rejected_state.history.undo_len(), 0);
 }
@@ -239,7 +239,7 @@ fn paste_strips_newlines() {
     let mut state = EditState::default();
     keys.apply(&mut text, &mut state, ctrl_press(Key::Char('v')));
     assert_eq!(text, "first second third");
-    assert_eq!(state.caret, text.len());
+    assert_eq!(state.caret.byte, text.len());
 }
 
 /// `ctrl+c` etc. must not also insert the character.
@@ -250,7 +250,7 @@ fn clipboard_shortcut_does_not_insert_char() {
 
     let mut text = String::from("ab");
     let mut state = EditState {
-        caret: 2,
+        caret: TextPos::downstream(2),
         ..EditState::default()
     };
     keys.apply(
@@ -259,7 +259,7 @@ fn clipboard_shortcut_does_not_insert_char() {
         KeyPress::with(Key::Char('c'), Modifiers::CTRL),
     );
     assert_eq!(text, "ab", "primary+c without a selection is a no-op");
-    assert_eq!(state.caret, 2);
+    assert_eq!(state.caret.byte, 2);
 }
 
 /// Right-click on the editor opens the menu (secondary click → `Menu::context`).
@@ -314,7 +314,7 @@ fn open_menu_exclusively_owns_ordered_edit_shortcuts() {
     h.frame(|ui| body(ui, &mut a, &mut b));
     h.ui_mut().set_focus(a_id);
     h.ui_mut().with_state::<TextEditState, _>(a_id, |_, state| {
-        state.edit.caret = a.len();
+        state.edit.caret = TextPos::downstream(a.len());
         state.edit.selection = Some(0);
     });
     Menu::open_at(h.ui_mut(), b_id, Vec2::new(200.0, 20.0));

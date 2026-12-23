@@ -1,3 +1,4 @@
+use crate::primitives::input::pointer::PointerButton;
 use crate::widgets::text_edit::tests::*;
 
 #[test]
@@ -7,14 +8,14 @@ fn multiline_enter_inserts_newline() {
     let ed_id = WidgetId::from_hash("ml-ed");
     h.ui_mut().set_focus(ed_id);
     h.ui_mut().with_state::<TextEditState, _>(ed_id, |_, st| {
-        st.edit.caret = 3;
+        st.edit.caret = TextPos::downstream(3);
     });
     h.frame(Field::MULTILINE.scene(&mut buf));
     h.key(Key::Enter);
     h.frame(Field::MULTILINE.scene(&mut buf));
     assert_eq!(buf, "abc\n");
     let st = h.state::<TextEditState>(ed_id).unwrap().clone();
-    assert_eq!(st.edit.caret, 4);
+    assert_eq!(st.edit.caret.byte, 4);
 
     h.key(Key::Char('d'));
     h.frame(Field::MULTILINE.scene(&mut buf));
@@ -25,12 +26,12 @@ fn multiline_enter_inserts_newline() {
 fn single_line_enter_does_not_insert_newline() {
     let mut text = String::from("abc");
     let mut state = EditState {
-        caret: 3,
+        caret: TextPos::downstream(3),
         ..EditState::default()
     };
     apply_key(&mut text, &mut state, press(Key::Enter));
     assert_eq!(text, "abc", "single-line Enter is ignored");
-    assert_eq!(state.caret, 3);
+    assert_eq!(state.caret.byte, 3);
 }
 
 #[test]
@@ -62,7 +63,7 @@ fn multiline_paste_keeps_newlines() {
     h.frame(Field::MULTILINE.scene(&mut buf));
     assert_eq!(buf, "line1\nline2\nline3");
     let st = h.state::<TextEditState>(ed_id).unwrap().clone();
-    assert_eq!(st.edit.caret, buf.len());
+    assert_eq!(st.edit.caret.byte, buf.len());
 }
 
 /// Shift+Down across hard breaks: anchor at start, caret to the next line at the same x.
@@ -73,7 +74,7 @@ fn multiline_selection_crosses_newline() {
     let ed_id = WidgetId::from_hash("ml-ed");
     h.ui_mut().set_focus(ed_id);
     h.ui_mut().with_state::<TextEditState, _>(ed_id, |_, st| {
-        st.edit.caret = 3;
+        st.edit.caret = TextPos::downstream(3);
     });
     h.frame(Field::MULTILINE.scene(&mut buf));
     h.hold_modifiers(Modifiers::SHIFT);
@@ -87,14 +88,11 @@ fn multiline_selection_crosses_newline() {
     // Anchor stays at 3; caret lands past the newline (byte 6).
     assert_eq!(st.edit.selection, Some(3));
     assert_eq!(
-        st.edit.caret, 8,
+        st.edit.caret.byte, 8,
         "the x after `fir` lands after `se` on line 2, past the newline at byte 5",
     );
 }
 
-/// Soft-wrapped motions on three 15-letter words that each take a row of the 200 px field, whatever
-/// the face: one word fits, two do not. Rows start at bytes 0, 16 and 32, a row ends before its
-/// space, and every glyph is an `a`, so a column keeps its x from row to row.
 /// Vertical moves keep a goal column. In "abcdef", "ab", "abcdef" with the caret at 5, Down
 /// lands on the short line's end, 9, and Down again on column 5 of the third, 15, not column 2;
 /// Up and Up come back through 9 to 5. A horizontal move ends the run: Left from 9 to 8, then
@@ -106,7 +104,7 @@ fn vertical_moves_keep_a_goal_column() {
     let mut buf = "abcdef\nab\nabcdef".to_owned();
     h.ui_mut().set_focus(ed_id);
     h.ui_mut().with_state::<TextEditState, _>(ed_id, |_, st| {
-        st.edit.caret = 5;
+        st.edit.caret = TextPos::downstream(5);
     });
     h.frame(Field::MULTILINE.scene(&mut buf));
     h.frame(Field::MULTILINE.scene(&mut buf));
@@ -121,16 +119,38 @@ fn vertical_moves_keep_a_goal_column() {
     ] {
         h.key(key);
         h.frame(Field::MULTILINE.scene(&mut buf));
-        let caret = h.state::<TextEditState>(ed_id).unwrap().edit.caret;
+        let caret = h.state::<TextEditState>(ed_id).unwrap().edit.caret.byte;
         assert_eq!(caret, after, "{key:?}");
     }
 }
 
+/// Where `keys` take a caret at `from` in a [`Field::MULTILINE`] over `text`, one frame each.
+fn carets_after(text: &str, from: TextPos, keys: &[Key]) -> Vec<TextPos> {
+    let ed_id = WidgetId::from_hash("ml-ed");
+    let mut h = Harness::new(UVec2::new(300, 200));
+    let mut buf = text.to_owned();
+    h.ui_mut().set_focus(ed_id);
+    h.ui_mut().with_state::<TextEditState, _>(ed_id, |_, st| {
+        st.edit.caret = from;
+    });
+    h.frame(Field::MULTILINE.scene(&mut buf));
+    h.frame(Field::MULTILINE.scene(&mut buf));
+    keys.iter()
+        .map(|&key| {
+            h.key(key);
+            h.frame(Field::MULTILINE.scene(&mut buf));
+            h.state::<TextEditState>(ed_id).unwrap().edit.caret
+        })
+        .collect()
+}
+
+/// Soft-wrapped motions on three 15-letter words that each take a row of the 200 px field, whatever
+/// the face: one word fits, two do not. Rows start at bytes 0, 16 and 32, a row ends before its
+/// space, and every glyph is an `a`, so a column keeps its x from row to row.
 #[test]
 fn soft_wrapped_motions_move_by_visual_row() {
     let word = "a".repeat(15);
     let text = format!("{word} {word} {word}");
-    let ed_id = WidgetId::from_hash("ml-ed");
     let cases = [
         (Key::Home, 20, 16),
         (Key::End, 20, 31),
@@ -141,17 +161,86 @@ fn soft_wrapped_motions_move_by_visual_row() {
         (Key::ArrowDown, 36, 47),
     ];
     for (key, before, after) in cases {
-        let mut h = Harness::new(UVec2::new(300, 200));
-        let mut buf = text.clone();
-        h.ui_mut().set_focus(ed_id);
-        h.ui_mut().with_state::<TextEditState, _>(ed_id, |_, st| {
-            st.edit.caret = before;
-        });
-        h.frame(Field::MULTILINE.scene(&mut buf));
-        h.frame(Field::MULTILINE.scene(&mut buf));
-        h.key(key);
-        h.frame(Field::MULTILINE.scene(&mut buf));
-        let caret = h.state::<TextEditState>(ed_id).unwrap().edit.caret;
+        let caret = carets_after(&text, TextPos::downstream(before), &[key])[0].byte;
         assert_eq!(caret, after, "{key:?} from {before}");
     }
+}
+
+/// Rows that break inside a word share the byte between them, and a motion keeps the caret on the
+/// row it names: of 60 `a`s in one word, `n` to a row, End stops after the first row's last and
+/// stays, Down goes a row a press, and Home from inside the second row stops at its start and
+/// stays. A right-to-left word's rows start and end the same way, though they start on the right.
+#[test]
+fn motions_in_a_word_that_wraps_keep_to_their_row() {
+    let text = "a".repeat(60);
+    let from = |byte, keys: &[Key]| carets_after(&text, TextPos::downstream(byte), keys);
+    let end = from(0, &[Key::End, Key::End]);
+    let n = end[0].byte;
+    assert!(0 < n && 2 * n < 60, "premise: three rows, {n} to a row");
+    assert_eq!(end, [TextPos::upstream(n); 2]);
+    assert_eq!(from(3, &[Key::End]), [TextPos::upstream(n)]);
+    assert_eq!(
+        from(0, &[Key::ArrowDown, Key::ArrowDown]),
+        [TextPos::downstream(n), TextPos::downstream(2 * n)]
+    );
+    assert_eq!(
+        from(n + 3, &[Key::Home, Key::Home]),
+        [TextPos::downstream(n); 2]
+    );
+    assert_eq!(
+        from(0, &[Key::End, Key::Home]),
+        [TextPos::upstream(n), TextPos::downstream(0)]
+    );
+
+    let hebrew = "\u{5e9}".repeat(25);
+    let from = |byte, keys: &[Key]| carets_after(&hebrew, TextPos::downstream(byte), keys);
+    let n = from(0, &[Key::End])[0].byte;
+    assert!(
+        25 < n && n < 44,
+        "premise: two rows, {n} bytes in the first"
+    );
+    assert_eq!(from(46, &[Key::Home]), [TextPos::downstream(n)]);
+    assert_eq!(from(46, &[Key::End]), [TextPos::upstream(50)]);
+}
+
+/// A caret that changes row at one byte is scrolled to and starts its blink over, as any move. A
+/// field that shows less than two rows sits on the second; a press past the end of the first, on
+/// the strip of it still in view, takes the same byte's other side and brings the first back. Two
+/// lines of 14 px text are 2 × 16.796875 px in the 20 px a field of 30 leaves inside its 5 px of
+/// padding and border: 13.59375 scrolled.
+#[test]
+fn a_caret_that_changes_its_side_alone_is_followed() {
+    let ed_id = WidgetId::from_hash("low-ed");
+    let text = "a".repeat(60);
+    let n = carets_after(&text, TextPos::downstream(0), &[Key::End])[0].byte;
+    let mut h = Harness::new(UVec2::new(300, 200));
+    let mut buf = text;
+    let mut frame_at = |h: &mut Harness, secs| {
+        h.at(Duration::from_secs(secs)).frame(|ui| {
+            TextEdit::new(&mut buf)
+                .id(ed_id)
+                .multiline(true)
+                .size((Sizing::fixed(200.0), Sizing::fixed(30.0)))
+                .show(ui);
+        });
+        let TextEditState { edit, view, .. } = h.state::<TextEditState>(ed_id).unwrap();
+        (
+            edit.caret,
+            view.scroll.offset().y,
+            view.last_caret_change.as_secs(),
+        )
+    };
+    h.ui_mut().set_focus(ed_id);
+    frame_at(&mut h, 1);
+    h.ui_mut().with_state::<TextEditState, _>(ed_id, |_, st| {
+        st.edit.caret = TextPos::downstream(n);
+    });
+    h.ui_mut().request_repaint();
+    let second = frame_at(&mut h, 2);
+    assert_eq!(second, (TextPos::downstream(n), 13.59375, 1));
+    h.press(
+        h.point_in(ed_id, Vec2::new(190.0, 6.0)),
+        PointerButton::Left,
+    );
+    assert_eq!(frame_at(&mut h, 3), (TextPos::upstream(n), 0.0, 3));
 }

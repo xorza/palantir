@@ -8,6 +8,7 @@ use crate::primitives::input::ime_preedit::ImePreedit;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
+use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::sizing::Sizing;
 use crate::scene::layer::Layer;
 use crate::shape::geometry::box_geometry::BoxGeometry;
@@ -19,8 +20,9 @@ use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
-use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::tests::{SMALL, block_of};
+use crate::widgets::text_edit::{TextEdit, TextEditState};
+use glam::Vec2;
 
 fn field() -> WidgetId {
     WidgetId::from_hash("ime-edit")
@@ -54,7 +56,10 @@ fn painted(h: &Harness, caret_width: f32) -> (String, usize) {
 }
 
 fn focused_at(text: &str, back: usize) -> (Harness, String) {
-    let mut h = Harness::new(SMALL);
+    focused_in(Harness::new(SMALL), text, back)
+}
+
+fn focused_in(mut h: Harness, text: &str, back: usize) -> (Harness, String) {
     let mut buf = String::from(text);
     h.frame(|ui| record(ui, &mut buf));
     h.ui_mut().set_focus(field());
@@ -85,6 +90,41 @@ fn a_composition_shows_in_place_and_types_on_commit() {
     h.frame(|ui| record(ui, &mut buf));
     assert_eq!(buf, "ab仮名cd");
     assert_eq!(painted(&h, caret_width), ("ab仮名cd".to_owned(), 0));
+}
+
+/// A click while composing lands where it was aimed on the run the field painted. `abかなcd` takes
+/// 8 px a character past 8 px of padding: the edge after `c`, five characters in, is byte 3 of
+/// `abcd`, one inside the preedit is byte 2, where it is spliced in, and one before it is its own.
+/// Where the host replaced the buffer since, the click reads the new text: five characters in is
+/// past the two of `éé`.
+#[test]
+fn a_click_while_composing_lands_in_the_buffer() {
+    for (chars, replaced, caret) in [
+        (5.0, None, 3),
+        (3.0, None, 2),
+        (3.75, None, 2),
+        (4.25, None, 2),
+        (1.0, None, 1),
+        (5.0, Some("éé"), 4),
+    ] {
+        let (mut h, mut buf) = focused_in(Harness::mono(SMALL), "abcd", 2);
+        h.on_input(InputEvent::ImePreedit(ImePreedit {
+            text: "かな",
+            cursor: None,
+        }));
+        h.frame(|ui| record(ui, &mut buf));
+        if let Some(text) = replaced {
+            text.clone_into(&mut buf);
+        }
+        let at = h.point_in(field(), Vec2::new(8.0 + chars * 8.0, 10.0));
+        h.press(at, PointerButton::Left);
+        h.frame(|ui| record(ui, &mut buf));
+        let edit = &h.state::<TextEditState>(field()).unwrap().edit;
+        assert_eq!(
+            edit.caret.byte, caret,
+            "{chars} characters in, {replaced:?}"
+        );
+    }
 }
 
 /// A composition starting over a selection deletes it once; later preedits delete nothing.

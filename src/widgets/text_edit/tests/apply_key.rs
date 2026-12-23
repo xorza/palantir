@@ -91,12 +91,12 @@ fn apply_key_cases() {
     for (label, input, caret_in, key, want_str, want_caret) in cases {
         let mut s = String::from(*input);
         let mut state = EditState {
-            caret: *caret_in,
+            caret: TextPos::downstream(*caret_in),
             ..Default::default()
         };
         apply_key(&mut s, &mut state, *key);
         assert_eq!(s, *want_str, "case: {label} string");
-        assert_eq!(state.caret, *want_caret, "case: {label} caret");
+        assert_eq!(state.caret.byte, *want_caret, "case: {label} caret");
         assert!(
             state.selection.is_none(),
             "case: {label} must not synthesize a selection",
@@ -220,7 +220,7 @@ fn external_buffer_replacement_repairs_offsets_before_edit_and_navigation() {
     for case in cases {
         let mut text = String::from(case.replacement);
         let mut state = EditState {
-            caret: case.caret,
+            caret: TextPos::downstream(case.caret),
             selection: case.selection,
             drag_anchor: case.drag_anchor,
             ..Default::default()
@@ -228,7 +228,7 @@ fn external_buffer_replacement_repairs_offsets_before_edit_and_navigation() {
 
         state.normalize(&text);
         assert_eq!(
-            state.caret, case.repaired_caret,
+            state.caret.byte, case.repaired_caret,
             "{}: repair caret",
             case.label
         );
@@ -243,7 +243,7 @@ fn external_buffer_replacement_repairs_offsets_before_edit_and_navigation() {
             case.label,
         );
         assert!(
-            text.is_char_boundary(state.caret),
+            text.is_char_boundary(state.caret.byte),
             "{}: repaired caret boundary",
             case.label
         );
@@ -258,7 +258,7 @@ fn external_buffer_replacement_repairs_offsets_before_edit_and_navigation() {
         apply_key(&mut text, &mut state, case.key);
         assert_eq!(text, case.expected_text, "{}: edited text", case.label);
         assert_eq!(
-            state.caret, case.expected_caret,
+            state.caret.byte, case.expected_caret,
             "{}: final caret",
             case.label
         );
@@ -268,7 +268,7 @@ fn external_buffer_replacement_repairs_offsets_before_edit_and_navigation() {
             case.label,
         );
         assert!(
-            text.is_char_boundary(state.caret),
+            text.is_char_boundary(state.caret.byte),
             "{}: final caret boundary",
             case.label
         );
@@ -309,7 +309,7 @@ fn max_chars_caps_typing_and_paste_through_show() {
     h.click(id);
     h.frame(|ui| record(ui, &mut buf));
     h.ui_mut()
-        .with_state::<TextEditState, _>(id, |_, s| s.edit.caret = 2);
+        .with_state::<TextEditState, _>(id, |_, s| s.edit.caret = TextPos::downstream(2));
 
     for c in ['c', 'd'] {
         h.key(Key::Char(c));
@@ -338,33 +338,33 @@ fn max_chars_caps_typed_input() {
         type_char(&mut s, &mut state, c, Some(3));
     }
     assert_eq!(s, "abc");
-    assert_eq!(state.caret, 3);
+    assert_eq!(state.caret.byte, 3);
     assert_eq!(state.char_count, Some(3));
 
     // At the cap, inserting in the middle is rejected outright, not by dropping another char.
-    state.caret = 0;
+    state.caret = TextPos::downstream(0);
     type_char(&mut s, &mut state, 'X', Some(3));
     assert_eq!(s, "abc", "insertion at the cap is dropped, not shifted");
-    assert_eq!(state.caret, 0);
+    assert_eq!(state.caret.byte, 0);
 
-    state.caret = 2;
+    state.caret = TextPos::downstream(2);
     state.selection = Some(1);
     type_char(&mut s, &mut state, 'X', Some(3));
     assert_eq!(s, "aXc", "selection deletion frees room under the cap");
-    assert_eq!(state.caret, 2);
+    assert_eq!(state.caret.byte, 2);
     assert_eq!(state.selection, None);
     assert_eq!(state.char_count, Some(3));
 
     // A cap of 0 drops the insertion whole; the selection it would replace stays.
     let mut s = String::from("abc");
     let mut state = EditState {
-        caret: 2,
+        caret: TextPos::downstream(2),
         selection: Some(0),
         ..EditState::default()
     };
     type_char(&mut s, &mut state, 'X', Some(0));
     assert_eq!(s, "abc", "the rejected insertion deleted nothing");
-    assert_eq!((state.caret, state.selection), (2, Some(0)));
+    assert_eq!((state.caret.byte, state.selection), (2, Some(0)));
 }
 
 /// The command modifier with Home / End or Up / Down jumps to the document ends in a multi-line
@@ -373,7 +373,7 @@ fn max_chars_caps_typed_input() {
 fn the_command_modifier_reaches_the_document_ends() {
     let mut s = String::from("one\ntwo\nthree");
     let mut state = EditState {
-        caret: 5,
+        caret: TextPos::downstream(5),
         ..EditState::default()
     };
     let key = |s: &mut String, state: &mut EditState, kp: KeyPress| {
@@ -394,16 +394,16 @@ fn the_command_modifier_reaches_the_document_ends() {
         key(&mut s, &mut state, ctrl_press(Key::End)),
         KeyOutcome::None
     );
-    assert_eq!(state.caret, s.len());
+    assert_eq!(state.caret.byte, s.len());
     assert_eq!(
         key(&mut s, &mut state, ctrl_press(Key::Home)),
         KeyOutcome::None
     );
-    assert_eq!(state.caret, 0);
+    assert_eq!(state.caret.byte, 0);
     key(&mut s, &mut state, ctrl_press(Key::ArrowDown));
-    assert_eq!(state.caret, s.len());
+    assert_eq!(state.caret.byte, s.len());
     key(&mut s, &mut state, ctrl_press(Key::ArrowUp));
-    assert_eq!(state.caret, 0);
+    assert_eq!(state.caret.byte, 0);
     assert_eq!(
         key(&mut s, &mut state, press(Key::End)),
         KeyOutcome::Probe(ProbeMotion {
@@ -443,15 +443,15 @@ fn the_command_modifier_and_alt_act_on_a_word() {
         let mut s = String::from("one two");
         let mut state = EditState::default();
         keys.apply(&mut s, &mut state, chord(Key::ArrowRight));
-        assert_eq!(state.caret, right, "{mods:?}: right from 0");
-        state.caret = 6;
+        assert_eq!(state.caret.byte, right, "{mods:?}: right from 0");
+        state.caret = TextPos::downstream(6);
         keys.apply(&mut s, &mut state, chord(Key::ArrowLeft));
-        assert_eq!(state.caret, left, "{mods:?}: left from 6");
+        assert_eq!(state.caret.byte, left, "{mods:?}: left from 6");
 
         for (caret, key, want) in [(8, Key::Backspace, backspaced), (4, Key::Delete, deleted)] {
             let mut s = String::from("one two three");
             let mut state = EditState {
-                caret,
+                caret: TextPos::downstream(caret),
                 ..EditState::default()
             };
             keys.apply(&mut s, &mut state, chord(key));
@@ -464,7 +464,7 @@ fn the_command_modifier_and_alt_act_on_a_word() {
     let extend = KeyPress::with(Key::ArrowRight, Modifiers::ALT | Modifiers::SHIFT);
     FieldKeys::new(Clipboard::memory()).apply(&mut s, &mut state, extend);
     assert_eq!(
-        (state.caret, state.selection),
+        (state.caret.byte, state.selection),
         (3, Some(0)),
         "Shift extends"
     );
@@ -476,7 +476,7 @@ fn redo_is_ctrl_shift_z() {
     let keys = FieldKeys::new(Clipboard::memory());
     let mut s = String::from("a");
     let mut state = EditState {
-        caret: 1,
+        caret: TextPos::downstream(1),
         ..EditState::default()
     };
     keys.apply(&mut s, &mut state, press(Key::Char('b')));
@@ -500,11 +500,30 @@ fn max_chars_counts_chars_not_bytes() {
     assert_eq!(s.chars().count(), 3);
 }
 
+/// A cap that falls inside a grapheme cluster drops the cluster whole: a family of 5 scalars under
+/// a cap of 3 pastes nothing, after an `a` the `a` alone, and with the 6 the two need, both.
+#[test]
+fn max_chars_never_splits_a_cluster() {
+    let family = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
+    assert_eq!(family.chars().count(), 5, "premise");
+    let after = format!("a{family}");
+    for (pasted, max_chars, want) in [(family, 3, ""), (&after, 3, "a"), (&after, 6, &after)] {
+        let mut text = String::new();
+        let mut state = EditState::default();
+        let rules = EditRules {
+            multiline: false,
+            max_chars: Some(max_chars),
+        };
+        Editor::new(&mut text, &mut state, rules, Duration::ZERO).paste(pasted);
+        assert_eq!(text, want, "{pasted:?} under {max_chars}");
+    }
+}
+
 #[test]
 fn escape_with_selection_does_not_blur() {
     let mut s = String::from("hello");
     let mut state = EditState {
-        caret: 4,
+        caret: TextPos::downstream(4),
         selection: Some(1),
         ..Default::default()
     };

@@ -10,6 +10,7 @@ use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::shape::paint_animation::PaintRepeat;
+use crate::text::text_pos::TextPos;
 use crate::widgets::scroll::scroll_state::{PanBand, ScrollBounds, ScrollState, WheelPan};
 use crate::widgets::text_edit::text_geometry::TextGeometry;
 use glam::Vec2;
@@ -31,9 +32,10 @@ pub(super) struct ViewState {
     pub(super) scroll: ScrollState,
     pub(super) block_offset: Vec2,
     pub(super) last_caret_change: Duration,
-    /// Caret byte the view last scrolled to. Compared against the current one, not the pass's
-    /// `caret_moved`, which misses a caller shortening the bound `String`.
-    last_followed_caret: usize,
+    /// The caret the view last scrolled to, its side too, as one byte can sit on two rows.
+    /// Compared against the current one, not the pass's `caret_moved`, which misses a caller
+    /// shortening the bound `String`.
+    last_followed_caret: TextPos,
 }
 
 impl ViewState {
@@ -80,8 +82,8 @@ impl ViewState {
         };
         let caret = input.geometry.caret_pos;
         let follow_caret =
-            input.caret_byte != self.last_followed_caret || input.changed || input.focus_gained;
-        self.last_followed_caret = input.caret_byte;
+            input.caret != self.last_followed_caret || input.changed || input.focus_gained;
+        self.last_followed_caret = input.caret;
         let bounds = ScrollBounds {
             // A single line reserves room for the caret past its last glyph.
             content: if layout.multiline {
@@ -158,7 +160,7 @@ pub(super) struct ViewUpdateInput {
     pub(super) geometry: TextGeometry,
     /// This frame's wheel delta in logical px; sign matches the offset.
     pub(super) wheel: Vec2,
-    pub(super) caret_byte: usize,
+    pub(super) caret: TextPos,
     pub(super) focused: bool,
     pub(super) caret_moved: bool,
     /// The buffer changed from any source (keys, paste, context menu); wider than the input

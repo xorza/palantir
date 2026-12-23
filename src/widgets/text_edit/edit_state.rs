@@ -1,14 +1,15 @@
 //! Semantic state for the host-owned text buffer: caret, selection, undo history, and the
 //! identity that tells a local edit from a host replacement.
 
+use crate::text::text_pos::TextPos;
 use crate::widgets::text_edit::history::History;
+use crate::widgets::text_edit::unicode::floor_grapheme_boundary;
 use std::ops;
-use unicode_segmentation::GraphemeCursor;
 
 #[derive(Clone, Default, Debug)]
 pub(super) struct EditState {
-    pub(super) caret: usize,
-    /// Selection anchor; never `Some(caret)`, so "selection live" is one `is_some()`.
+    pub(super) caret: TextPos,
+    /// Selection anchor; never `Some(caret.byte)`, so "selection live" is one `is_some()`.
     pub(super) selection: Option<usize>,
     /// Byte the in-flight drag-select started from. Lives here so `normalize`
     /// repairs it with `caret` and `selection`.
@@ -37,7 +38,7 @@ pub(super) struct EditState {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct GoalColumn {
     pub(super) x: f32,
-    pub(super) caret: usize,
+    pub(super) caret: TextPos,
 }
 
 impl EditState {
@@ -67,32 +68,21 @@ impl EditState {
 
     pub(super) fn selection_range(&self) -> Option<ops::Range<usize>> {
         let a = self.selection?;
-        Some(a.min(self.caret)..a.max(self.caret))
-    }
-
-    fn repair_offset(text: &str, offset: usize) -> usize {
-        let mut offset = offset.min(text.len());
-        while !text.is_char_boundary(offset) {
-            offset -= 1;
-        }
-        let mut cursor = GraphemeCursor::new(offset, text.len(), true);
-        match cursor.is_boundary(text, 0) {
-            Ok(true) => offset,
-            _ => cursor.prev_boundary(text, 0).ok().flatten().unwrap_or(0),
-        }
+        Some(a.min(self.caret.byte)..a.max(self.caret.byte))
     }
 
     /// Repair persisted byte offsets against the host-owned buffer: clamp to `len`,
-    /// walk back to a grapheme start, then collapse an empty selection.
+    /// walk back to a grapheme start, then collapse an empty selection. A caret that moved keeps no
+    /// side.
     pub(super) fn normalize(&mut self, text: &str) {
-        self.caret = Self::repair_offset(text, self.caret);
-        self.selection = self
-            .selection
-            .map(|offset| Self::repair_offset(text, offset));
-        self.drag_anchor = self
-            .drag_anchor
-            .map(|offset| Self::repair_offset(text, offset));
-        if self.selection == Some(self.caret) {
+        let repaired = |offset| floor_grapheme_boundary(text, offset);
+        let byte = repaired(self.caret.byte);
+        if byte != self.caret.byte {
+            self.caret = TextPos::downstream(byte);
+        }
+        self.selection = self.selection.map(repaired);
+        self.drag_anchor = self.drag_anchor.map(repaired);
+        if self.selection == Some(self.caret.byte) {
             self.selection = None;
         }
     }
@@ -100,21 +90,23 @@ impl EditState {
 
 #[cfg(test)]
 mod tests {
+    use crate::text::text_pos::TextPos;
     use crate::widgets::text_edit::edit_state::EditState;
 
-    /// A caret inside a grapheme cluster or code point moves to its start; past the end it clamps.
+    /// A caret inside a grapheme cluster or code point moves to its start, past the end it clamps,
+    /// and one that moved loses its side.
     #[test]
     fn normalize_repairs_offsets_to_grapheme_starts() {
         for (text, offset, repaired) in [
-            ("e\u{301}", 1, 0),
-            ("ae\u{301}b", 2, 1),
-            ("\u{1f44d}\u{1f3fd}", 4, 0),
-            ("é", 1, 0),
-            ("abc", 9, 3),
-            ("abc", 2, 2),
+            ("e\u{301}", 1, TextPos::downstream(0)),
+            ("ae\u{301}b", 2, TextPos::downstream(1)),
+            ("\u{1f44d}\u{1f3fd}", 4, TextPos::downstream(0)),
+            ("é", 1, TextPos::downstream(0)),
+            ("abc", 9, TextPos::downstream(3)),
+            ("abc", 2, TextPos::upstream(2)),
         ] {
             let mut state = EditState {
-                caret: offset,
+                caret: TextPos::upstream(offset),
                 ..EditState::default()
             };
             state.normalize(text);

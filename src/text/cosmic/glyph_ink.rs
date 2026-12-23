@@ -55,18 +55,33 @@ struct EmBox {
     max: Vec2,
 }
 
+/// How far a shaped run's ink reaches past what it measured to.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RunInk {
+    /// Past the block per side, rounded out to whole pixels.
+    pub(super) block: Spacing,
+    pub(super) line: LineOverhang,
+}
+
+/// The most any line's ink passes its own box, in logical px.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct LineOverhang {
+    pub(crate) above: f32,
+    pub(crate) below: f32,
+}
+
 impl GlyphInk {
-    /// How far glyph ink reaches past `buffer`'s measured block per side, rounded out to whole
-    /// pixels.
+    /// How far the ink of `buffer`'s glyphs reaches past the measured block and past each line.
     pub(super) fn ink(
         &mut self,
         buffer: &Buffer,
         font_system: &mut FontSystem,
         geometry: &ShapedGeometry,
-    ) -> Spacing {
+    ) -> RunInk {
         let ShapedGeometry { size, left, .. } = *geometry;
         let mut min = Vec2::INFINITY;
         let mut max = Vec2::NEG_INFINITY;
+        let mut line = LineOverhang::default();
         for run in buffer.layout_runs() {
             for glyph in run.glyphs {
                 let em = self.em_box(font_system, glyph);
@@ -77,20 +92,26 @@ impl GlyphInk {
                     glyph.x + glyph.x_offset * glyph.font_size,
                     run.line_y + glyph.y - glyph.y_offset * glyph.font_size,
                 );
-                min = min.min(pen + em.min * glyph.font_size);
-                max = max.max(pen + em.max * glyph.font_size);
+                let lo = pen + em.min * glyph.font_size;
+                let hi = pen + em.max * glyph.font_size;
+                min = min.min(lo);
+                max = max.max(hi);
+                line.above = line.above.max(run.line_top - lo.y);
+                line.below = line.below.max(hi.y - (run.line_top + run.line_height));
             }
         }
-        if min.x > max.x {
-            return Spacing::ZERO;
-        }
         let past = |reach: f32| reach.max(0.0).ceil();
-        Spacing::saturating([
-            past(left - min.x),
-            past(-min.y),
-            past(max.x - (left + size.w)),
-            past(max.y - size.h),
-        ])
+        let block = if min.x > max.x {
+            Spacing::ZERO
+        } else {
+            Spacing::saturating([
+                past(left - min.x),
+                past(-min.y),
+                past(max.x - (left + size.w)),
+                past(max.y - size.h),
+            ])
+        };
+        RunInk { block, line }
     }
 
     fn em_box(&mut self, font_system: &mut FontSystem, glyph: &LayoutGlyph) -> EmBox {

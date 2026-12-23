@@ -1,6 +1,7 @@
 //! One entry in the shaped-buffer cache, and its two-tier retention state.
 
 use crate::common::expiry_wheel::TicketSeq;
+use crate::text::cosmic::glyph_ink::LineOverhang;
 use crate::text::cosmic::shaped_buffer_cache::ShapedRun;
 use crate::text::cosmic::text_cut::TextCut;
 use crate::text::extent::TextExtent;
@@ -32,6 +33,7 @@ pub(super) struct ShapedBuffer {
     /// that gap in the width and the encoder would apply the offset twice. Zero for unbounded
     /// buffers.
     pub(super) left: f32,
+    pub(super) line_overhang: LineOverhang,
     /// `None` for a buffer that shows its whole source.
     pub(super) cut: Option<TextCut>,
     /// The source a truncated buffer was cut from, as the buffer holds only the kept part around
@@ -44,6 +46,7 @@ impl ShapedBuffer {
         ShapedRun {
             buffer: &self.buffer,
             left: self.left,
+            line_overhang: self.line_overhang,
             cut: self.cut,
         }
     }

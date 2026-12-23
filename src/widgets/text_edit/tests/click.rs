@@ -325,7 +325,7 @@ fn drag_select_continues_past_editor_bounds() {
         PointerButton::Left,
     );
     h.frame(|ui| body(ui, &mut buf));
-    let anchor = h.state::<TextEditState>(ed_id).unwrap().edit.caret;
+    let anchor = h.state::<TextEditState>(ed_id).unwrap().edit.caret.byte;
     assert!(
         anchor > 0 && anchor < buf.len(),
         "press should land mid-text (room to extend both ways), got {anchor}",
@@ -345,7 +345,7 @@ fn drag_select_continues_past_editor_bounds() {
     {
         let st = h.state::<TextEditState>(ed_id);
         assert_eq!(
-            st.unwrap().edit.caret,
+            st.unwrap().edit.caret.byte,
             buf.len(),
             "caret rides to the clamped end past the right edge"
         );
@@ -366,7 +366,7 @@ fn drag_select_continues_past_editor_bounds() {
     {
         let st = h.state::<TextEditState>(ed_id);
         assert_eq!(
-            st.unwrap().edit.caret,
+            st.unwrap().edit.caret.byte,
             0,
             "caret clamps to 0 past the left edge"
         );
@@ -483,7 +483,7 @@ fn select_all_on_focus_gates_on_the_flag() {
             "flag on: focus selects from the start"
         );
         assert_eq!(
-            st.unwrap().edit.caret,
+            st.unwrap().edit.caret.byte,
             "1.985".len(),
             "flag on: ...to the end of the buffer"
         );
@@ -500,7 +500,7 @@ fn select_all_on_focus_gates_on_the_flag() {
     // A click past the text: the press puts a bare caret at the end, the release selects all.
     let selection = |h: &Harness| {
         let st = &h.state::<TextEditState>(on_id).unwrap().edit;
-        (st.selection, st.caret)
+        (st.selection, st.caret.byte)
     };
     h.press(
         h.point_in(on_id, Vec2::new(110.0, 20.0)),
@@ -576,7 +576,7 @@ fn select_all_on_focus_gates_on_the_flag() {
     h.frame(|ui| render(ui, &mut on, &mut off));
     let st = &h.state::<TextEditState>(off_id).unwrap().edit;
     assert_eq!(
-        (st.selection, st.caret),
+        (st.selection, st.caret.byte),
         (None, 4),
         "flag off: a click selects nothing"
     );
@@ -606,7 +606,7 @@ fn caret_click_is_scale_invariant_under_zoom() {
         h.frame(|ui| render(ui, &mut buf));
         h.press(h.point_in(id, Vec2::new(80.0, 20.0)), PointerButton::Left);
         h.frame(|ui| render(ui, &mut buf));
-        h.state::<TextEditState>(id).unwrap().edit.caret
+        h.state::<TextEditState>(id).unwrap().edit.caret.byte
     }
 
     let full = caret_at_scale(1.0);
@@ -686,7 +686,7 @@ fn a_tap_places_the_caret() {
     h.ui_mut().set_focus(ed_id);
     h.key(Key::End);
     h.frame(Field::PADDED.scene(&mut buf));
-    assert_eq!(h.state::<TextEditState>(ed_id).unwrap().edit.caret, 5);
+    assert_eq!(h.state::<TextEditState>(ed_id).unwrap().edit.caret.byte, 5);
 
     // Mono, 8 px per char: x = inner.min + 14 is 1.75 glyphs in, so caret 2.
     let rect = h.layout_rect(ed_id);
@@ -694,7 +694,7 @@ fn a_tap_places_the_caret() {
     let mid = rect.unwrap().size.h * 0.5;
     h.click(h.point_in(ed_id, Vec2::new(inner_left + 14.0, mid)));
     h.frame(Field::PADDED.scene(&mut buf));
-    assert_eq!(h.state::<TextEditState>(ed_id).unwrap().edit.caret, 2);
+    assert_eq!(h.state::<TextEditState>(ed_id).unwrap().edit.caret.byte, 2);
 
     // Shift held, a tap at inner.min + 30 extends from 2: selection 2..4.
     h.hold_modifiers(Modifiers::SHIFT);
@@ -702,7 +702,7 @@ fn a_tap_places_the_caret() {
     h.frame(Field::PADDED.scene(&mut buf));
     let edit = &h.state::<TextEditState>(ed_id).unwrap().edit;
     assert_eq!(
-        (edit.selection, edit.caret),
+        (edit.selection, edit.caret.byte),
         (Some(2), 4),
         "Shift+tap extends"
     );

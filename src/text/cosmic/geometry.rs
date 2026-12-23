@@ -111,13 +111,17 @@ impl SegmentScratch {
             order.sort_unstable_by_key(|&idx| (run.glyphs[idx].start, idx));
             let mut segment_w = 0.0_f32;
             let mut trailing_ws_w = 0.0_f32;
+            // The start of the cluster the last glyph lies in: a break offset opens a segment at
+            // the first of its cluster's glyphs, as each names it.
+            let mut cluster = None;
             for &idx in order.iter() {
                 let g = &run.glyphs[idx];
-                if breaks.binary_search(&g.start).is_ok() {
+                if cluster != Some(g.start) && breaks.binary_search(&g.start).is_ok() {
                     intrinsic_min = intrinsic_min.max(segment_w);
                     segment_w = 0.0;
                     trailing_ws_w = 0.0;
                 }
+                cluster = Some(g.start);
                 if run.text[g.start..g.end].chars().all(char::is_whitespace) {
                     trailing_ws_w += g.w;
                 } else {

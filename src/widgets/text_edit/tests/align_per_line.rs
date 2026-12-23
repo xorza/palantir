@@ -127,95 +127,6 @@ fn an_empty_buffer_caret_is_at_the_block_origin() {
     }
 }
 
-#[test]
-fn cache_key_distinguishes_halign() {
-    // Cosmic shapes a different buffer per per-line align; the key must reflect it.
-    let c = TextShaper::new();
-    let l = c
-        .measure(
-            "hi",
-            TestShape {
-                font: GlyphFont {
-                    font_size: 16.0,
-                    line_height: 19.2,
-                    family: FontFamily::SANS,
-                    weight: FontWeight::REGULAR,
-                    slant: FontSlant::Normal,
-                },
-                max_width: Some(100.0),
-                halign: HAlign::Left,
-            },
-        )
-        .buffer_key();
-    let r = c
-        .measure(
-            "hi",
-            TestShape {
-                font: GlyphFont {
-                    font_size: 16.0,
-                    line_height: 19.2,
-                    family: FontFamily::SANS,
-                    weight: FontWeight::REGULAR,
-                    slant: FontSlant::Normal,
-                },
-                max_width: Some(100.0),
-                halign: HAlign::Right,
-            },
-        )
-        .buffer_key();
-    assert_ne!(l, r, "halign must enter the cache key");
-    assert_ne!(
-        l.line_align(),
-        r.line_align(),
-        "the align is the discriminating field",
-    );
-}
-
-#[test]
-fn unbounded_halign_collapses_to_auto_in_key() {
-    // Without a wrap target cosmic cannot apply per-line align, so the key collapses every
-    // halign to `Auto` rather than splitting the cache.
-    let c = TextShaper::new();
-    let left = c
-        .measure(
-            "hi",
-            TestShape {
-                font: GlyphFont {
-                    font_size: 16.0,
-                    line_height: 19.2,
-                    family: FontFamily::SANS,
-                    weight: FontWeight::REGULAR,
-                    slant: FontSlant::Normal,
-                },
-                max_width: None,
-                halign: HAlign::Left,
-            },
-        )
-        .buffer_key();
-    let right = c
-        .measure(
-            "hi",
-            TestShape {
-                font: GlyphFont {
-                    font_size: 16.0,
-                    line_height: 19.2,
-                    family: FontFamily::SANS,
-                    weight: FontWeight::REGULAR,
-                    slant: FontSlant::Normal,
-                },
-                max_width: None,
-                halign: HAlign::Right,
-            },
-        )
-        .buffer_key();
-    assert_eq!(left, right, "halign must not split the unbounded cache");
-    assert_eq!(
-        left.line_align(),
-        LineAlign::Auto,
-        "unbounded entries always carry the Auto discriminant",
-    );
-}
-
 /// Regression: a multi-line editor whose content fits the wrap target must still shape through
 /// the wrap path so cosmic bakes per-line `set_align` offsets; otherwise `cursor_xy` reads an
 /// aligned entry while the encoder paints an unaligned one.
@@ -371,7 +282,7 @@ fn multiline_widget_right_aligns_each_line() {
     };
     h.frame(&mut record);
     h.ui_mut()
-        .with_state::<TextEditState, _>(id, |_, s| s.edit.caret = 5);
+        .with_state::<TextEditState, _>(id, |_, s| s.edit.caret = TextPos::downstream(5));
     h.frame(&mut record);
     let wrap = 290.0;
     let block = h

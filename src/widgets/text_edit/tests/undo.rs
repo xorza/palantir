@@ -9,15 +9,15 @@ fn undo_redo_round_trips_typed_chars() {
         apply_key(&mut s, &mut state, press(Key::Char(c)));
     }
     assert_eq!(s, "abc");
-    assert_eq!(state.caret, 3);
+    assert_eq!(state.caret.byte, 3);
 
     apply_key(&mut s, &mut state, ctrl_press(Key::Char('z')));
     assert_eq!(s, "", "consecutive typing coalesces into one undo group");
-    assert_eq!(state.caret, 0);
+    assert_eq!(state.caret.byte, 0);
 
     apply_key(&mut s, &mut state, ctrl_shift_press(Key::Char('z')));
     assert_eq!(s, "abc", "redo restores the coalesced edit");
-    assert_eq!(state.caret, 3);
+    assert_eq!(state.caret.byte, 3);
 }
 
 /// Typing undoes a word at a time: "hi you" typed at once undoes to "hi " and then to "", as a
@@ -73,18 +73,18 @@ fn arrow_breaks_typing_coalesce_into_two_undo_groups() {
 fn undo_restores_selection_after_delete() {
     let mut s = String::from("hello");
     let mut state = EditState {
-        caret: 4,
+        caret: TextPos::downstream(4),
         selection: Some(1),
         ..Default::default()
     };
     apply_key(&mut s, &mut state, press(Key::Backspace));
     assert_eq!(s, "ho");
-    assert_eq!(state.caret, 1);
+    assert_eq!(state.caret.byte, 1);
     assert_eq!(state.selection, None);
 
     apply_key(&mut s, &mut state, ctrl_press(Key::Char('z')));
     assert_eq!(s, "hello");
-    assert_eq!(state.caret, 4);
+    assert_eq!(state.caret.byte, 4);
     assert_eq!(state.selection, Some(1));
 }
 
@@ -101,7 +101,7 @@ fn redo_stack_changes_only_on_real_edit() {
 
     let mut s = String::from("a");
     let mut state = EditState {
-        caret: 1,
+        caret: TextPos::downstream(1),
         ..Default::default()
     };
     apply_key(&mut s, &mut state, press(Key::Backspace));
@@ -131,7 +131,7 @@ fn redo_stack_changes_only_on_real_edit() {
 fn rejected_capped_insert_preserves_delete_coalescing() {
     let mut s = String::from("ab");
     let mut state = EditState {
-        caret: 2,
+        caret: TextPos::downstream(2),
         ..Default::default()
     };
 

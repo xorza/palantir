@@ -6,18 +6,18 @@ fn backspace_deletes_whole_grapheme_cluster() {
     // backspace deletes 'b', a second both bytes of the grapheme.
     let mut s = String::from("ae\u{0301}b");
     let mut state = EditState {
-        caret: s.len(),
+        caret: TextPos::downstream(s.len()),
         ..Default::default()
     };
     apply_key(&mut s, &mut state, press(Key::Backspace));
     assert_eq!(s, "ae\u{0301}", "backspace removes 'b'");
-    assert_eq!(state.caret, 4);
+    assert_eq!(state.caret.byte, 4);
     apply_key(&mut s, &mut state, press(Key::Backspace));
     assert_eq!(
         s, "a",
         "backspace deletes e + combining acute as one grapheme",
     );
-    assert_eq!(state.caret, 1);
+    assert_eq!(state.caret.byte, 1);
 }
 
 #[test]

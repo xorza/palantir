@@ -1,19 +1,22 @@
 //! The public text-geometry surface: read-only caret placement, hit-testing and selection rects
 //! over one shaped layout, reached through [`Ui::probe_text`](crate::Ui::probe_text). The
-//! cosmic-text buffer stays private to this file.
+//! cosmic-text buffer stays private to this folder.
+
+mod text_row;
 
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::align::HAlign;
 use crate::text::cosmic::text_cut::{CutSuffix, TextCut};
 use crate::text::key::TextShapeKey;
+use crate::text::probe::text_row::{PlacedGrapheme, TextRow};
 use crate::text::request::TextShapeRequest;
 use crate::text::run::TextRun;
 use crate::text::shaper::ShaperInner;
+use crate::text::text_pos::{TextAffinity, TextPos};
 use glam::Vec2;
 use std::cell::RefMut;
 use std::ops::Range;
-use unicode_segmentation::UnicodeSegmentation;
 
 /// Geometry queries over one shaped run, minted by [`Ui::probe_text`](crate::Ui::probe_text).
 ///
@@ -112,88 +115,96 @@ impl<'a> TextProbe<'a> {
         0.0
     }
 
-    /// [`Self::unshaped_caret_x`]'s inverse; production answers 0.
-    fn unshaped_byte_at(&self, target_x: f32) -> usize {
+    /// [`Self::unshaped_caret_x`]'s inverse; production answers byte 0.
+    fn unshaped_hit(&self, target_x: f32) -> TextPos {
         #[cfg(feature = "internals")]
         #[expect(
             clippy::absolute_paths,
             reason = "a gated statement names the path inline instead of a cfg'd import"
         )]
         if let Some(key) = self.key.filter(|_| self.inner.is_mono()) {
-            return crate::text::mono::nearest_byte(self.text, target_x, key.font_size());
+            return crate::text::mono::hit(self.text, target_x, key.font_size());
         }
         assert!(
             self.shapes_nothing(),
             "a shapeable run with no shaped buffer requires the mono metric \
              (hit-test at x {target_x})",
         );
-        0
+        TextPos::downstream(0)
     }
 
-    /// Where the caret sits at `byte_offset`, clamped to the run. The mono and empty-text path
-    /// is 1D (`y_top = 0`, flat per-byte `x`). Horizontal placement uses
-    /// `LayoutRun::cursor_position`, the geometry `Buffer::hit` inverts, so hit-test then caret
-    /// round-trips, including RTL glyphs and offsets inside ligature or Indic clusters.
+    /// Where the caret sits at `byte_offset`, clamped to the run. A byte where a soft wrap drops
+    /// nothing names the end of one row and the start of the next, and this answers the start of
+    /// the next; a byte whose blank the wrap dropped sits at the end of the row before it.
     pub fn caret_at(&self, byte_offset: usize) -> Caret {
-        let line_height = self.line_height();
-        let halign = self.halign;
-        let Some(Shaped { left, lines }) = self.shaped() else {
-            // No shaped buffer: empty text or the mono metric.
+        self.caret(TextPos::downstream(byte_offset))
+    }
+
+    /// [`Self::caret_at`] on the side `pos` names. The mono and empty-text path is 1D
+    /// (`y_top = 0`, flat per-byte `x`).
+    pub(crate) fn caret(&self, pos: TextPos) -> Caret {
+        let Some(shaped) = self.shaped() else {
             return Caret {
-                x: self.unshaped_caret_x(byte_offset),
+                x: self.unshaped_caret_x(pos.byte),
                 y_top: 0.0,
-                line_height,
+                line_height: self.line_height(),
             };
         };
-        let buffer = lines.buffer;
-        let target = lines.cursor(byte_offset);
-
-        let mut last_in_line: Option<Caret> = None;
-        for run in buffer.layout_runs() {
-            if run.line_i != target.line {
-                continue;
-            }
-            let at = |x: f32| Caret {
-                x: x - left,
-                y_top: run.line_top,
-                line_height: run.line_height,
-            };
-            // A glyphless line has no glyph to hang the caret on and cosmic reports x = 0;
-            // place it where per-line align puts the first typed glyph (already block-local).
-            if run.glyphs.is_empty() {
-                return Caret {
-                    x: empty_line_x(self.size.w, halign),
-                    y_top: run.line_top,
-                    line_height: run.line_height,
-                };
-            }
-            match run.cursor_position(&target) {
-                Some(x) => return at(x),
-                // Soft wrap splits a logical line across runs; a miss means a later run.
-                None => {
-                    last_in_line = Some(at(run.glyphs.last().map_or(0.0, |g| g.x + g.w)));
-                }
-            }
+        let cursor = shaped.lines.cursor(pos.byte);
+        let row = shaped.lines.row(cursor, pos.affinity);
+        Caret {
+            // A glyphless line has no glyph to hang the caret on: it goes where per-line align
+            // puts the first typed glyph, block-local already.
+            x: if row.run.glyphs.is_empty() {
+                empty_line_x(self.size.w, self.halign)
+            } else {
+                row.caret_x(cursor.index, pos.affinity) - shaped.left
+            },
+            y_top: row.run.line_top,
+            line_height: row.run.line_height,
         }
-        last_in_line.unwrap_or(Caret {
-            x: 0.0,
-            y_top: 0.0,
-            line_height,
-        })
     }
 
     /// The byte offset `pos` lands on, in run-local coordinates (click-to-caret), clamped to the
-    /// run. Uses `Buffer::hit`; the mono and empty-text path scans one dimension by
-    /// `x ÷ 0.5·font_size` and ignores `y`.
+    /// run: past an edge of a row, that edge's end of it. At a soft wrap the end of the upper row
+    /// and the start of the lower are one byte, which [`Self::caret_at`] puts on the lower.
     pub fn byte_at(&self, pos: Vec2) -> usize {
-        match self.shaped() {
-            // `x` is block-local; add it back to buffer space (inverse of [`Self::caret_at`]).
-            Some(Shaped { left, lines }) => lines
-                .buffer
-                .hit(pos.x + left, pos.y)
-                .map_or(self.text.len(), |cursor| lines.byte(cursor)),
-            None => self.unshaped_byte_at(pos.x),
+        self.hit(pos).byte
+    }
+
+    /// [`Self::byte_at`] with the side `point` hit it from, so [`Self::caret`] answers on the row
+    /// under the point. The mono and empty-text path scans one dimension by
+    /// `x ÷ 0.5·font_size` and ignores `y`.
+    pub(crate) fn hit(&self, point: Vec2) -> TextPos {
+        let Some(Shaped { left, lines }) = self.shaped() else {
+            return self.unshaped_hit(point.x);
+        };
+        if point.y < 0.0 {
+            return TextPos::downstream(0);
         }
+        let Some(run) = lines
+            .buffer
+            .layout_runs()
+            .find(|run| point.y < run.line_top + run.line_height)
+        else {
+            return TextPos::upstream(lines.end());
+        };
+        let line = run.line_i;
+        let row = TextRow::of_line(lines.buffer, line)
+            .find(|row| point.y < row.run.line_top + row.run.line_height)
+            .expect("the line's rows are the buffer's runs, and one of them held the point");
+        lines.pos(line, row.hit(point.x + left))
+    }
+
+    /// The first and last position on the visual row `pos` sits on, the blanks its wrap dropped
+    /// left out; the whole text on the 1D mono and empty-text path.
+    pub(crate) fn row_range(&self, pos: TextPos) -> Range<TextPos> {
+        let Some(Shaped { lines, .. }) = self.shaped() else {
+            return TextPos::downstream(0)..TextPos::upstream(self.text.len());
+        };
+        let cursor = lines.cursor(pos.byte);
+        let row = lines.row(cursor, pos.affinity);
+        lines.pos(cursor.line, row.start)..lines.pos(cursor.line, row.end)
     }
 
     /// Rewrites `out` with every rect covering `range`, one per visual line, in run-local
@@ -271,43 +282,23 @@ fn push_run_selection_rects(
         }
     };
 
-    let mut grapheme = |start: usize, end: usize, x: f32, width: f32| {
-        let is_selected = (cursor_start.line != run.line_i || end > cursor_start.index)
-            && (cursor_end.line != run.line_i || start < cursor_end.index);
-        if is_selected {
-            selected = Some(match selected {
-                Some((min, max)) => (min.min(x), max.max(x + width)),
-                None => (x, x + width),
-            });
-        } else {
-            flush(&mut selected);
-        }
-    };
-    for glyph in run.glyphs {
-        let cluster = &run.text[glyph.start..glyph.end];
-        // One `char` is one grapheme, the usual cluster: no segmenter to build.
-        let mut chars = cluster.chars();
-        if chars.next().is_some() && chars.next().is_none() {
-            grapheme(glyph.start, glyph.end, glyph.x, glyph.w);
-            continue;
-        }
-        // The graphemes share the glyph's width in reading order, from the edge the glyph's
-        // direction starts on, as `LayoutRun::cursor_position` places their carets: an RTL
-        // glyph's first grapheme sits at its right edge.
-        let total = cluster.grapheme_indices(true).count().max(1);
-        let grapheme_width = glyph.w / total as f32;
-        let rtl = glyph.level.is_rtl();
-        for (k, (i, text)) in cluster.grapheme_indices(true).enumerate() {
-            let start = glyph.start + i;
-            let step = k as f32 * grapheme_width;
-            let x = if rtl {
-                glyph.x + glyph.w - step - grapheme_width
+    text_row::for_each_grapheme(
+        run,
+        |PlacedGrapheme {
+             bytes, x, width, ..
+         }| {
+            let is_selected = (cursor_start.line != run.line_i || bytes.end > cursor_start.index)
+                && (cursor_end.line != run.line_i || bytes.start < cursor_end.index);
+            if is_selected {
+                selected = Some(match selected {
+                    Some((min, max)) => (min.min(x), max.max(x + width)),
+                    None => (x, x + width),
+                });
             } else {
-                glyph.x + step
-            };
-            grapheme(start, start + text.len(), x, grapheme_width);
-        }
-    }
+                flush(&mut selected);
+            }
+        },
+    );
     flush(&mut selected);
 }
 
@@ -361,6 +352,38 @@ impl<'a> LineMap<'a> {
             start = next;
         }
         cosmic_text::Cursor::new(0, 0)
+    }
+
+    /// The row of `cursor`'s hard line that shows its index: the last that starts at or before it,
+    /// or the row above for the upstream side of a wrap that dropped nothing between the two; the
+    /// line's first row for an index in blanks dropped ahead of it.
+    fn row(&self, cursor: cosmic_text::Cursor, affinity: TextAffinity) -> TextRow<'a> {
+        let mut kept: Option<TextRow<'a>> = None;
+        for row in TextRow::of_line(self.buffer, cursor.line) {
+            if let Some(above) = &kept {
+                let start = row.start.byte;
+                let ends_above = affinity == TextAffinity::Upstream && above.end.byte == start;
+                if start > cursor.index || (start == cursor.index && ends_above) {
+                    break;
+                }
+            }
+            kept = Some(row);
+        }
+        kept.expect("every hard line lays out at least one row")
+    }
+
+    /// `pos` in hard line `line`, as a position in the source.
+    fn pos(&self, line: usize, pos: TextPos) -> TextPos {
+        TextPos {
+            byte: self.byte(cosmic_text::Cursor::new(line, pos.byte)),
+            affinity: pos.affinity,
+        }
+    }
+
+    /// The source byte the shown text ends at.
+    fn end(&self) -> usize {
+        let last = self.buffer.lines.len().saturating_sub(1);
+        self.byte(cosmic_text::Cursor::new(last, usize::MAX))
     }
 
     fn byte(&self, cursor: cosmic_text::Cursor) -> usize {

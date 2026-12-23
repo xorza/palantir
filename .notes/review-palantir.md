@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 16 batches, 192 items
+- [Part 2: Plan](#part-2-plan): 15 batches, 185 items
 
 # Part 1: Proposal
 
@@ -23,36 +23,33 @@ rules one owner. It moves no layer.
 
 Ordered by what they cost a person using an app.
 
-1. **A byte in wrapped text names two places, and nothing says which.** Hit test, caret, selection
-   and row motion each guess. Down sticks at a row break inside a word, Home and End swap in
-   right-to-left text, and a double click takes the neighbor. (TX-1 to TX-4, WT3, WT7, WT8, WT9)
-2. **Each editor decides for itself when an edit session ends and what counts as a commit.** The
+1. **Each editor decides for itself when an edit session ends and what counts as a commit.** The
    field's own menu ends the session, so Paste by mouse closes a drag value. Opening an editor can
    rewrite a value nobody touched. The color picker and the splitter commit gestures that changed
    nothing. (WT1, WT4, WT5, WT10, WT11, WT13, WR-1, WR-2, WS-4, WS-7)
-3. **Input is read against the wrong moment or the wrong owner.** One frame's events are judged
+2. **Input is read against the wrong moment or the wrong owner.** One frame's events are judged
    under a state another event of that frame changes. Focus passes through a barrier to what lies
    under it. A disabled or hidden overlay keeps half of its claims. (CI-1 to CI-4, CI-6 to CI-8, SC-1, SC-3,
    WO1, WO4, WR-3, WS-2, WS-6, PI-1)
-4. **A place is read from last frame, or before an inner step moved it.** Nested scrolls pan to where
+3. **A place is read from last frame, or before an inner step moved it.** Nested scrolls pan to where
    a row was. An offset is clamped to a box that does not exist yet. A grid tells its parent a
    smaller least size than it takes. Color chips and handles sit where last frame's size puts them.
    (LA1 to LA5, WS-1, WS-5, WS-8, WS-10, WS-11, WO3, WO5, WR-5 to WR-7, PI-3)
-5. **The window's facts have no owner and no unit.** Position, fill and monitor are asked at the
+4. **The window's facts have no owner and no unit.** Position, fill and monitor are asked at the
    wrong moments and mixed in three units, so a restored window reopens elsewhere. Two platform
    watches can act on a foreign message or report out of order. (HW-1 to HW-6)
-6. **The harness does more than one frame at a time, and reads state that lags its own queue.** So a
+5. **The harness does more than one frame at a time, and reads state that lags its own queue.** So a
    test or a script can click the wrong place, lose text or miss its picture. (HD-2 to HD-9)
-7. **A shape computed in one frame of reference is read in another.** Turned shadows, icons and
+6. **A shape computed in one frame of reference is read in another.** Turned shadows, icons and
     text, dash ends, sub-pixel boxes and the reflected gradient. (GP1, GP2, RF1 to RF3, PG1, PC-1, SH-3)
-8. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
+7. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
     material fails far from the call that passed it, or in debug alone. (SH-2, PI-5, PC-2 to PC-4,
     PC-9, AP1, TH-7, TH-8, TH-11, WS-12)
-9. **The theme promises contrast that its test does not measure.** The test holds a hand-written
+8. **The theme promises contrast that its test does not measure.** The test holds a hand-written
     list of pairs, and the three recipes that miss their floor are not on it. (TH-1, TH-2, TH-4, TH-9)
-10. **Checks that cannot fail.** A conversion test that compares an instruction with itself, and 60
+9. **Checks that cannot fail.** A conversion test that compares an instruction with itself, and 60
     GPU tests no gate runs. (SW3, DU1, DU5, HW-9, WR-9, CM-4, CM-6)
-11. **One structure is written several times, or one file holds two.** The keyed slab of three pool
+10. **One structure is written several times, or one file holds two.** The keyed slab of three pool
     tenants, the color-only pass, the theme walk, and three pairs of modules that import each other.
     (DU2, DU7, TH-10, WR-11, SH-4, MG1 to MG3)
 
@@ -99,94 +96,6 @@ pub(crate) fn begin<'e>(
     view: &wgpu::TextureView,
     load: wgpu::LoadOp<wgpu::Color>,
 ) -> wgpu::RenderPass<'e>;
-```
-
-### Text positions
-
-`src/text/text_pos.rs`, new [TX-1]
-
-```rust
-/// Which of its two places a byte at a soft wrap or a direction change names, as Flutter's `TextAffinity`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum TextAffinity {
-    /// After the character before it: the end of the upper row.
-    Upstream,
-    /// Before the character after it: the start of the lower row.
-    #[default]
-    Downstream,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct TextPos { pub(crate) byte: usize, pub(crate) affinity: TextAffinity }
-
-impl TextPos {
-    pub(crate) const fn upstream(byte: usize) -> Self;
-    pub(crate) const fn downstream(byte: usize) -> Self;
-}
-```
-
-`src/text/probe/text_row.rs`, new, private to `probe` [TX-1]
-
-```rust
-/// One visual row and the bytes of its hard line it shows.
-pub(super) struct TextRow<'b> { pub(super) run: LayoutRun<'b>, pub(super) bytes: Range<usize> }
-
-/// One grapheme where the row draws it.
-pub(super) struct PlacedGrapheme { bytes: Range<usize>, x: f32, width: f32, rtl: bool }
-
-impl PlacedGrapheme {
-    fn leading_x(&self) -> f32;   // rtl: x + width, else x
-    fn trailing_x(&self) -> f32;  // rtl: x, else x + width
-}
-
-impl<'b> TextRow<'b> {
-    pub(super) fn new(run: LayoutRun<'b>) -> Self;
-    pub(super) fn for_each_grapheme(&self, visit: impl FnMut(PlacedGrapheme));
-    pub(super) fn caret_x(&self, index: usize, affinity: TextAffinity) -> f32;
-    pub(super) fn hit(&self, x: f32) -> TextPos;   // `byte` is an index into the hard line
-}
-```
-
-`src/text/probe/mod.rs` [TX-1]
-
-```rust
-impl TextProbe<'_> {
-    pub(crate) fn caret(&self, pos: TextPos) -> Caret;
-    pub(crate) fn hit(&self, point: Vec2) -> TextPos;
-    /// The bytes of the visual row `pos` sits on, without the blanks its wrap dropped.
-    pub(crate) fn row_range(&self, pos: TextPos) -> Range<usize>;
-
-    pub fn caret_at(&self, byte_offset: usize) -> Caret { self.caret(TextPos::downstream(byte_offset)) }
-    pub fn byte_at(&self, pos: Vec2) -> usize { self.hit(pos).byte }
-}
-impl Shaped<'_> {
-    fn row(&self, cursor: cosmic_text::Cursor, affinity: TextAffinity) -> TextRow<'_>;
-}
-```
-
-- A `TextPos` always states its side: there is no `From<usize>`. The public `caret_at` and `byte_at`
-  are sugar over `caret` and `hit`.
-- `TextRow` is the one place that says where a grapheme sits, so hit, caret and selection agree.
-
-`src/text/cosmic/glyph_ink.rs` [TX-6]
-
-```rust
-// src/text/cosmic/glyph_ink.rs
-pub(super) struct RunInk { pub(super) block: Spacing, pub(super) line: LineOverhang }
-/// The most any line's ink passes its own box, in logical px.
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct LineOverhang { pub(crate) above: f32, pub(crate) below: f32 }
-```
-
-`src/widgets/text_edit/` [TX-1, WT9]: `EditState::caret`, `GoalColumn::caret`, `Shown::caret`,
-`GeometryInput::caret`, `ViewUpdateInput::caret` and `ViewState::last_followed_caret` are `TextPos`.
-`Composition` gains `at: usize` and
-
-```rust
-/// What the last pass painted over `text`, while a composition showed in it.
-pub(super) fn painted_over(&self, text: &str) -> Option<&str>;
-/// The buffer position a hit on that run names; inside the preedit, where it is spliced.
-pub(super) fn buffer_pos(&self, shown: TextPos) -> TextPos;
 ```
 
 ### Edit sessions and commits
@@ -795,7 +704,7 @@ in one record, a widget at a time
 ├─ Scroll::show ─ Viewports note (new) ─ reveal, inner scrolls first (new) ─ keys where innermost ─ body
 ├─ TextEdit::show
 │  ├─ TextEdit::in_session(&Ui, WidgetId) -> bool (new)
-│  ├─ InputPass::run ─ TextProbe::hit(Vec2) -> TextPos, caret(TextPos) -> Caret, row_range (new)
+│  ├─ InputPass::run ─ TextProbe::hit(Vec2) -> TextPos, caret(TextPos) -> Caret, row_range
 │  ├─ Editor::show_menu ─ ViewState::roll_session (new)
 │  └─ TextProbe::selection_rects ─ PaintInput::record
 ├─ DragValue::show ─ show_editing ─ TextEdit::show, BoundNum::parse_from ─ StoreRule::snapped_whole (new)
@@ -830,8 +739,6 @@ New files, by the batch that makes them:
 ```text
 src/common/keyed_slab.rs                              KeyedSlab                            DU2
 src/gpu/resource/color_pass.rs                        begin                                DU7
-src/text/text_pos.rs                                  TextPos, TextAffinity                TX-1
-src/text/probe/text_row.rs                            TextRow, PlacedGrapheme              TX-1
 src/widgets/scroll/viewports.rs                       Viewports, Viewport                  WS-1
 src/host/winit/window/system_facts.rs                 SystemFacts and its satellites       HW-1
 moves
@@ -931,8 +838,6 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   [C40](https://www.w3.org/WAI/WCAG22/Techniques/css/C40). Its inner band is 1 px, as WinUI's, so it
   does not claim C40's guarantee for any background. Refused: two bands of 2 px, which run into a
   segment's label and miss C40's 9:1 in light anyway; one band in another color, which some ground hides.
-- **The text probe keeps the side of a byte to the crate** until a caller outside it needs one.
-  Refused: exporting `TextPos` now, with `byte_at` and `caret_at` changed for no caller.
 - **The visual tests that need no golden join the gate**, if they fit its time; the goldens stay by
   hand. Refused: the whole suite by hand, which leaves the damage oracle unrun.
 - **A press says whether a mouse or a finger made it, and a finger has its own limits**, 18 px to a
@@ -968,117 +873,6 @@ A choice an item marks *Decided* is settled.
 The `before` baselines a timing item compares with are criterion's, in the target folder of the apple
 host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before` makes them again and
 compares. Benches run on an idle machine, one at a time, by the rules of `ps/benches/AGENTS.md`.
-
-## Batch 5: one text position
-
-Files: `src/text/`, `src/widgets/text_edit/`
-
-TX-1 is one change of its own, and WT9 comes after it. WT15 and WT16 share its files.
-
-- [ ] **TX-1, TX-2, TX-3, TX-4, WT3, WT7, WT8: a text position keeps no side at a soft wrap, and hit, caret and selection each place graphemes by their own rule.**
-  - **Where and what:**
-    - **TX-1/WT3 traced.** `LineMap::byte` (probe/mod.rs:370) drops `Cursor::affinity`. `caret_at` (:137) takes the first run that answers, and cosmic `cursor_glyph` (buffer.rs) accepts `index == glyph.end`, so a byte at a wrap with no dropped space is always the upper row's end. Down from there hits the same byte again.
-    - **TX-2 traced** through cosmic's `layout_to_buffer`, congruent branch: one blank past the width is let in and later dropped (`i - 1`), the next one restarts the row at `i + 1`. `last_in_line` is then overwritten by every later run. A narrower fix is incomplete: a line whose *leading* blanks are dropped has no run at or before the byte, and falls to `Caret { 0, 0 }` of the whole block.
-    - **TX-3/WT8 traced.** cosmic `hit` treats a point as before the row only for `!rtl && x < 0.0`; `byte_at` adds `left`, so a shorter aligned row falls to `run_end`. In an RTL row x = -1 gives the largest `end`, and x past the right gives glyph 0's start.
-    - **TX-4 traced.** `hit` walks a cluster from `glyph.x` rightward whatever the level; 0.9 w gives byte 2, 0.6 w gives 4, 0.4 w gives 0.
-    - **Clusters.** `cursor_glyph` and `hit` work per glyph, not per cluster. A cluster of two advancing glyphs that ends a row (a Devanagari i-matra and its base) draws its end caret after the first glyph, and a click on that glyph's right half answers the cluster's end. The walker below merges a cluster's glyphs, which closes it.
-    - **WT7 traced.** Flutter resolves it the same way: `RenderEditable.getWordAtOffset` reads "upstream affinity is effectively -1 in text position" ([source](https://api.flutter.dev/flutter/rendering/RenderEditable/getWordAtOffset.html)).
-    - **WT8, arrows.** `README.md:257` already lists logical arrow motion in right-to-left text under "Not yet implemented". It is a recorded gap, not a bug to file. Home and End are not covered by that entry and are wrong against their own doc.
-    - The rich-text proposal wants exactly this: "a range holds an anchor, a head, an affinity and a goal x", and step 3 asks for "a probe's caret, hit and selection rects". Its rope "position" (row and byte column) is another type; it should take another name when it lands (Zed calls it `Point`).
-  - **Target:**
-
-    **1. The type.** New file `src/text/text_pos.rs`, module `pub(crate) mod text_pos` in `src/text/mod.rs`. Not under `probe/`: the edit state stores it with no probe alive.
-    (Declared in the proposal.)
-    No `From<usize>`: a caller names the side. `TextAffinity`, not `Affinity`, as cosmic's `Affinity` is a different enum in reach of the same files.
-
-    **2. The row.** New file `src/text/probe/text_row.rs`, private to `probe`.
-    (Declared in the proposal.)
-    - `new`: `bytes` is the least `glyph.start` to the greatest `glyph.end`; for a glyphless row `0..run.text.len()`.
-    - `for_each_grapheme`: array order. Consecutive glyphs with equal `start` and `end` are one cluster: start with the first glyph's `x` and `w` unchanged, and for each further one `right = (x + w).max(g.x + g.w)`, `x = x.min(g.x)`, `w = right - x`. Keep the one-`char` shortcut. The graphemes share the cluster's width in reading order, from its right edge when RTL: the body now in `push_run_selection_rects:286-313`.
-    - `caret_x`: `index = index.max(bytes.start)`. `leading` is `leading_x` of the first grapheme that starts at `index`; `trailing` is `trailing_x` of the grapheme with the greatest start below `index`. Upstream answers `trailing.or(leading)`, Downstream `leading.or(trailing)`, then `expect`: one always exists, as `index` is either the row's start or past it. This covers an index inside a grapheme (after it, as `cursor_xy_walks_with_the_paragraph_direction` pins), the row's end, and a byte whose blank the wrap dropped (TX-2).
-    - `hit`: a glyphless row gives `downstream(0)`. For `x` outside the row's extent, the paragraph's direction decides, as cosmic does past the right edge and for its stated reason (mixed directions): the side the paragraph starts on gives `downstream(bytes.start)`, the other `upstream(bytes.end)`. Write the test as `x < left`, then `!(x <= right)`, so a NaN answers as past the right. Inside, take the grapheme of least distance to `x`, the first on a tie, so a rounding gap between two glyphs has an answer; `(x < g.x + g.width / 2.0) != g.rtl` gives `downstream(g.start)`, else `upstream(g.end)`. This is Parley's `Cursor::from_point` ([source](https://docs.rs/parley/latest/src/parley/editing/cursor.rs.html)).
-
-    **3. The probe**, `src/text/probe/mod.rs`. cosmic's `hit` and `cursor_position` are no longer called.
-    (Declared in the proposal.)
-    - `row`: walk the runs of `cursor.line`, keeping the current row. Stop before a row that starts past the index, or, Upstream, one that starts at it while the kept row ends at it. So: the last row that starts at or before the index; the line's first row when none does; the upper row only when Upstream and no byte was dropped between the two. `expect` a row, as every hard line lays out at least one.
-    - `caret`: `row`, then `caret_x - left`; a glyphless row keeps `empty_line_x`.
-    - `hit`: `point.y < 0.0` gives `downstream(0)`; else the first run with `point.y < line_top + line_height`; past the last, `upstream` of the shown text's end. Both ends are today's answers, which Down on the last row relies on. The row's index maps through `LineMap::byte`, the affinity unchanged.
-    - `row_range`: both ends through `LineMap::byte`.
-    - `selection_rects`: unchanged in result; `push_run_selection_rects` takes a `&TextRow` and visits `for_each_grapheme`.
-    - Nothing shaped: `caret` as today, `hit` gives `downstream(0)`, `row_range` gives `0..text.len()`. The mono metric: `mono::nearest_byte` becomes `mono::hit(text, target_x, font_size) -> TextPos`, the same byte, Downstream at byte 0, Upstream at the text's end, else Upstream when `target_x` is left of that byte's x.
-    - Nothing allocates; `long_multiline_selection_alloc_free` still holds.
-    - Fix the docs: the module's "stays private to this file" becomes "to this folder", and `caret_at` no longer cites `cursor_position`.
-
-    **4. The text field**, `src/widgets/text_edit/`. All crate-private.
-    - `EditState::caret: TextPos`, not a second `caret_affinity` field: with one value, a writer cannot set the byte and leave a stale side. `selection` and `drag_anchor` stay bytes. `GoalColumn::caret: TextPos`.
-    - `normalize`: repairs the byte; if it moved, the side becomes Downstream.
-    - `SelectionState` (history) keeps bytes; undo and redo restore a Downstream caret. `replace_range` and `apply_history` set Downstream.
-    - `Editor::caret() -> TextPos`, `press(at: TextPos, …)`, `drag_to(at: TextPos)`, `arm_drag(at: TextPos)`, `select_range(anchor: usize, caret: TextPos)`, `move_caret(to: TextPos, motion)`. Every grapheme, word and document move and `select_all` pass `downstream`. A double-clicked word passes `upstream(word.end)`, so its caret stays on the word's row where the row breaks right after it.
-    - `press` with two clicks (WT7): `under` is `prev_grapheme_boundary(text, at.byte)` when Upstream, else `at.byte`; select `word_range_at(text, under)`. `word_range_at` loses its `prev` arm: it answers the run that holds the byte, and `byte..byte` for whitespace or the text's end.
-    - `ProbeTarget::byte` becomes `ProbeTarget::pos(self, probe, from: TextPos, caret: Caret, x) -> TextPos`: Above on the first row `downstream(0)`, else `hit`; Below `hit`; RowStart `downstream(probe.row_range(from).start)`; RowEnd `upstream(probe.row_range(from).end)`. The two off-edge points go.
-    - `Shown::caret`, `GeometryInput::caret`, `ViewUpdateInput::caret` (was `caret_byte`) and `ViewState::last_followed_caret` are `TextPos`, so a caret that changes row at one byte resets the blink and is scrolled to. A composition's caret is `downstream(caret + cursor)`.
-    - `bench.rs:57` and about 150 test lines read or set `caret`: a mechanical edit to `.caret.byte` and `TextPos::downstream(n)`.
-
-    **5. Tests**
-    - `text/tests/geometry.rs`, a wrap with no space: `"a" * 20` at 16 px, `a` = `caret_at(1).x`, width `8.5 * a`, lh = 19.203125; premise rows `0..8`, `8..16`, `16..20`. `caret(upstream(8))` = (8a, 0); `caret(downstream(8))` = (0, lh); `caret_at(8)` equals the latter. `row_range`: `upstream(8)` 0..8, `downstream(8)` 8..16, `downstream(20)` 16..20. `hit((0, 1.5 lh))` = `downstream(8)`; `hit((8.4a, 0.5 lh))` = `upstream(8)`.
-    - TX-2: `"hello  hi hello"` at width 38; premise rows `0..5`, `7..9`, `10..15`. `caret_at(5) == caret_at(6)` = (36.1328125, 0) (9.4609375 + 9.328125 + 2 * 3.875 + 9.59375); today byte 6 answers row 3. `caret_at(7)` = (0, lh). (`"hello  world"` will not do: "world", 43 px, is wider than such a width and would split by glyphs.)
-    - TX-3: `"wwwwww\nabc"`, width 300, Right and Center: `hit((0, 1.5 lh))` = `downstream(7)`, `hit((size.w + 1, 1.5 lh))` = `upstream(10)`. Four Hebrew letters (42 px): `hit((-1, 0))` = `upstream(8)`, `hit((43, 0))` = `downstream(0)`.
-    - TX-4: extend `a_selection_inside_an_rtl_ligature_follows_its_carets` with the merged glyph through a gated `TextRow` helper: x at 0.9, 0.6, 0.4, 0.1 w gives `downstream(0)`, `upstream(2)`, `downstream(2)`, `upstream(4)`; `caret_x` at 0, 2, 4 gives w, w/2, 0.
-    - Clusters: a hand-built LTR row of two advancing glyphs, both over bytes 0..6 with text "कि", x 0 w 4 and x 4 w 10: `caret_x(6)` = 14 for both sides, `hit(3)` = `downstream(0)`, `hit(8)` = `upstream(6)`.
-    - `multiline.rs`: extend `soft_wrapped_motions_move_by_visual_row` with 60 `a`s in one word. End from 0 gives `upstream(n)`, premise `0 < n` and `2n < 60`; Down, Down from 0 gives `downstream(n)`, `downstream(2n)`; Home from `n + 3` gives `downstream(n)`, and Home again stays; End from 3 gives `upstream(n)`. A two-row Hebrew field: Home and End from the middle of row 2 give `row_range`'s start and end. Move the misplaced doc comment (the "Soft-wrapped motions" paragraph now sits on `vertical_moves_keep_a_goal_column`) back to this test.
-    - WT7: in `multi_click.rs`, "foo-bar", a double click at 3/4 of the second `o` selects 0..3, at 1/4 of `-` selects 3..4. In `word_nav.rs`, `at_word_end_picks_previous` becomes (5, 5..5) and `end_of_buffer` (11, 11..11).
-    - Existing tests that must stay green unchanged: `byte_at_xy_cosmic_path_hits_each_caret_and_clamps`, `caret_and_hit_test_round_trip_in_block_local_space`, the two middle-cut tests, `a_truncated_run_hits_inside_its_kept_prefix`.
-  - **Public API:** behavior only, no item changes. `caret_at(byte)` at a wrap that drops no space answers the lower row's start, not the upper row's end; a byte whose blank the wrap dropped answers the end of the row before it; `byte_at` left of a centered, right-aligned or RTL row answers that side's edge, and inside an RTL ligature the right half. State the wrap rule in both docs. Darkroom reads only `size()`, so no caller moves.
-  - **Decided:** `TextPos`, `hit`, `caret` and `row_range` stay crate-private, as no caller outside the crate exists; exporting them later changes `byte_at` and `caret_at` alone.
-  - **Needs:** land as one change, before WT9.
-
-- [ ] **WT9: a click while the input method composes lands past where it was aimed.**
-  - **Where and what:** input_pass.rs:105 hits `ed.text()`, while mod.rs paints `composition.splice(…)`. Reachable on macOS: winit 0.30.13's `mouseDown:` only queues the click and never unmarks the text, so the composition lives on. A mapping needs a guard: the host may have replaced the buffer since the paint, and a mapped byte could then fall inside a character.
-  - **Target:** `Composition` gains `at: usize`, set by `splice`.
-    (Declared in the proposal.)
-    `painted_over` answers `Some(&display)` only while `active` and while `display` without `at..at + preedit.len()` equals `text`; it is asked on a held press alone. `buffer_pos`: `byte < at`, or `byte == at` Upstream, unchanged; `byte > at + len`, or equal and Downstream, minus `len`, side kept; anything between, `downstream(at)`. `InputPass` takes `composition: &Composition`, last pass's, as `roll` runs after it; a held press hits `painted_over(text)` and maps back, else hits the text. Test in tests/ime.rs: "abcd", caret 2, preedit "かな" (6 bytes). A click at the display run's caret x for byte 9 gives buffer byte 3 (9 - 6); one at byte 5, inside the preedit, gives 2; one at byte 1 gives 1.
-  - **Needs:** TX-1
-
-- [ ] **WT15: word movement from inside a word stops at marks the word holds.**
-  - **Where and what:** unicode.rs:98-107 segments `text[from..]` and `text[..from]`. "don't" at 4: the prefix "don'" ends in a lone `'`, class Other, so prev is 3. "3.14 x" at 1: ".14" starts with a lone `.`, so next is 2.
-  - **Target:** segment from the hard line's edge, where UAX #29 always breaks (WB3a, WB3b), and select by bounds:
-    ```rust
-    pub(super) fn next_word_boundary(text: &str, from: usize) -> usize {
-        let start = line_range_at(text, from).start;
-        let segments = text[start..]
-            .split_word_bound_indices()
-            .map(|(i, seg)| (start + i, seg))
-            .skip_while(|(i, seg)| i + seg.len() <= from);
-        scan_run(segments, |i, seg| i + seg.len()).unwrap_or(text.len())
-    }
-    pub(super) fn prev_word_boundary(text: &str, from: usize) -> usize {
-        let end = line_range_at(text, from).end;
-        let segments = text[..end].split_word_bound_indices().rev().skip_while(|(i, _)| *i >= from);
-        scan_run(segments, |i, _| i).unwrap_or(0)
-    }
-    ```
-    Both still run on into the next or previous line past whitespace. Rows for `word_boundary_helpers_step_word_then_skip_whitespace` (from, next, prev): ("don't", 4, 5, 0), ("3.14 x", 1, 4, 0), ("ab\ncd", 3, 5, 0). Every existing row keeps its values.
-  - **Needs:** same file as WT7's `word_range_at`
-
-- [ ] **WT16: `max_chars` can cut a paste inside a grapheme cluster.**
-  - **Where and what:** editor.rs:333 cuts at `char_indices().nth(room)`. `EditState::repair_offset` (edit_state.rs) already is the wanted step: clamp, then back to a grapheme start.
-  - **Target:** move `repair_offset` to unicode.rs as `pub(super) fn floor_grapheme_boundary(text: &str, offset: usize) -> usize`, used by `normalize` and by `capped_prefix`: `Some((byte, _)) => &s[..floor_grapheme_boundary(s, byte)]`. The cap stays in scalars, as documented; a cluster that does not fit is dropped whole, and `replace_selection` already drops an input with nothing left. Test beside `max_chars_counts_chars_not_bytes`: the family emoji of 5 scalars (18 bytes) pasted under a cap of 3 leaves ""; "a" plus it leaves "a"; under a cap of 6, "a" plus it stays whole (1 + 5).
-  - **Public API:** behavior only: `TextEdit::max_chars` never splits a cluster; one clause in its doc
-
-- [ ] **TX-5: the wrap floor loses the first glyph of a word that starts with a multi-glyph cluster.**
-  - **Where and what:** geometry.rs:114-120 resets on every glyph whose `start` is a break; cosmic gives all glyphs of a cluster one `start` (shape.rs, "Adjust end of glyphs"). For "ab x\u{302}wwww": `x` adds its width, then the mark, also at 3, resets it. Glyphs sort by `(start, idx)`, so in RTL the mark comes first and only its zero width is lost.
-  - **Target:** in `SegmentScratch::intrinsic_min_width`, `let mut cluster = None;` before the glyph loop; the reset runs when `cluster != Some(g.start) && breaks.binary_search(&g.start).is_ok()`; then `cluster = Some(g.start)`. Test: row `("ab x\u{302}wwww", "x\u{302}wwww")` in `cosmic_intrinsic_min_tracks_the_widest_unbreakable_segment`, with a premise that the second text's first two glyphs share `start` 0. If Inter shapes them as one glyph the premise fails and another uncomposed pair is needed.
-  - **Public API:** none (behavior: `WrapWithOverflow` no longer splits such a word)
-
-- [ ] **TX-6: the y-cull drops a line whose ink still reaches into the clip.**
-  - **Where and what:** cosmic/mod.rs:463-472 culls by the line box alone. At 40 px and leading 1.0 the baseline is 34.6 px down, so a `g` ends about 43 px, past its 40 px box. `encoder.rs` replays a cached complete template with every line and clips it, so one scroll position does draw two ways. `run_key` carries no bounds. Refused: widening by the block's `ink`, which knows only the first line's top and the last line's bottom; widening by a whole line, a guess that a tall fallback face can pass.
-  - **Target:**
-    (Declared in the proposal.)
-    `GlyphInk::ink` returns `RunInk`; per glyph `above = max(line_top - ink_top)`, `below = max(ink_bottom - (line_top + line_height))`, both from 0. `ShapedBuffer` and `ShapedRun` hold `line: LineOverhang`; both `ink` callers (mod.rs:388, :662) store it. In `extract_glyphs`: cull above when `(line_top + line_height + below) * scale + origin.y + CULL_SLACK_PX < bounds_top`, below when `(line_top - above) * scale + origin.y - CULL_SLACK_PX > bounds_bot`, with `const CULL_SLACK_PX: f32 = 3.0` in physical px: at most half a pixel for the rounded baseline, under one for the origin's whole-pixel part, and under one for the raster rounding outward, 2.5 in all, up to a whole pixel. Test: `"g\ng"` at 40 px, leading 40, scale 1, origin 0: bounds from y = 41 place 2 glyphs and report nothing culled; from y = 50 place 1 and report culled; the mirror below with `"Å\nÅ"` and bounds that end 1 px above row 2's box.
-
-- [ ] **TX-10: two text-edit tests repeat the shaping key's own halign test.**
-  - **Where and what:** align_per_line.rs:130-217 calls `TextShaper::measure` alone, no widget; tests/key.rs:247 covers the same keys. `line_align` is still read by that suite at :251 and :346, so its visibility and doc stay.
-  - **Target:** in `cache_key_collapses_halign_when_unbounded`, inside the loop, add `assert_eq!(key(&mut c, halign, None).line_align(), LineAlign::Auto)` and the bounded key's `line_align()` against a table: Left → `Left`, Center → `Center`, Right → `Right`. Delete `cache_key_distinguishes_halign` and `unbounded_halign_collapses_to_auto_in_key`, and any import only they used.
 
 ## Batch 6: edit sessions and commits
 
@@ -2386,7 +2180,7 @@ Last, so no other batch meets a moved name. One commit an item. The public ones 
     - `pts`, `pt` -> `points`, `point`: composer/polyline_scratch.rs:120-170, combo_box/mod.rs:191,193, composer/tests/curves.rs:86-316, shape/record/tests/hash_coverage.rs:60-1042, primitives/geometry/mesh/tests.rs:105,111, ps/src/pages/strokes.rs:105-192, ps/tests/visual/fixtures/shapes.rs:79-218; curve_pipeline/shader.wgsl:231-233.
     - `val` -> `value`: color_field/mod.rs:114,116,140,143, color_picker/mod.rs:442,492,494, color/hsv.rs:85-95,144,153, color/okhsv/mod.rs:153-155,205,216 and the doc at :150, cubic_bezier/mod.rs:60-68, color_field/tests.rs:30-135, color_strip/tests.rs:41,51.
     - `sat` -> `saturation`: color/hsv.rs:68-75, color/okhsv/mod.rs:94-98, color_field/mod.rs:114,116,137,143, color_picker/mod.rs:441,523,525, color_field/tests.rs, color_strip/tests.rs:41.
-    - `lbl` -> `label`, `opt` -> `option`: combo_box/mod.rs:213-219. `seg` -> `segment`: text_edit/unicode.rs:66-125. `best_dist` -> `best_distance`: text/mono.rs:26-32.
+    - `lbl` -> `label`, `opt` -> `option`: combo_box/mod.rs:213-219. `seg` -> `segment`: text_edit/unicode.rs:66-125.
     - tests only: `img` -> `image`: ps/tests/visual, src/ui/resources/tests.rs, src/golden/tests.rs, src/primitives/paint/image/tests.rs.
   - **Decided:** the list calls itself closed, but the code also uses `params`, `attrs`, `args`, `buf`, `len`, `rec`, `avail`, `op(s)`, `src`, `dst`, `lo`, `hi`, `def(s)`, `ident`, `init`, `iter`, `req`, `seq`, `num`, `ty`, `str`, `info`, `ref`, `sub`, `coords`, `win`, `acc`, `dim`, `vis`, `mag`, `pre`, `dx` `dy`, `cx` `cy`, `tl` `tr` `bl` `br`, `cmds`. They join the list. Refused: renaming them all, some 4000 sites, public names and std's own among them; a rule that allows any word std uses, which a reader must look up.
   - **Needs:** every batch before it

@@ -316,7 +316,7 @@ fn click_compensates_for_right_align() {
     frame(&mut h, &mut buf, Some(Align::RIGHT), None);
     h.release(PointerButton::Left);
     let id = WidgetId::from_hash("align-ed");
-    let caret = h.state::<TextEditState>(id).unwrap().edit.caret;
+    let caret = h.state::<TextEditState>(id).unwrap().edit.caret.byte;
     assert!(
         (1..=2).contains(&caret),
         "click on right-aligned glyph 'b' must land near byte 1 (got {caret})",

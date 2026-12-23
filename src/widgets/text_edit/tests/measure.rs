@@ -123,7 +123,7 @@ fn stable_editor_uses_one_direct_layout_probe() {
             h.ui_mut().set_focus(id);
             h.ui_mut().with_state::<TextEditState, _>(id, |_, state| {
                 state.edit.selection = Some(0);
-                state.edit.caret = text_len;
+                state.edit.caret = TextPos::downstream(text_len);
             });
             h.frame(&mut record);
         }

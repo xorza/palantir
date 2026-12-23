@@ -29,6 +29,7 @@ use crate::text::shaped_ref::ShapedTextRef;
 use crate::text::shaper::TextShaper;
 use crate::text::shaping_font::ShapingFont;
 use crate::text::system::{RunBinding, TextRunSlot, TextSystem};
+use crate::text::text_pos::TextPos;
 use crate::text::wrap::{LineFit, TextWrap, WrapFloor};
 use crate::text::{RENDERED_RUN_KEEP_FRAMES, RENDERED_RUN_KEEP_SPREAD_MASK};
 use glam::Vec2;

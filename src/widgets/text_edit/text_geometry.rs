@@ -3,6 +3,7 @@
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::text::probe::Caret;
+use crate::text::text_pos::TextPos;
 use crate::ui::Ui;
 use crate::widgets::text_edit::text_layout::TextLayout;
 use glam::Vec2;
@@ -19,7 +20,7 @@ pub(super) struct GeometryInput<'a> {
     pub(super) layout: TextLayout,
     pub(super) text: &'a str,
     pub(super) placeholder: &'a str,
-    pub(super) caret: usize,
+    pub(super) caret: TextPos,
     pub(super) selection: Option<Range<usize>>,
 }
 
@@ -54,7 +55,7 @@ impl TextGeometry {
             }
             Probed {
                 measured: probe.size(),
-                caret_pos: probe.caret_at(input.caret),
+                caret_pos: probe.caret(input.caret),
             }
         };
         let placeholder_measured = if input.text.is_empty() && !input.placeholder.is_empty() {

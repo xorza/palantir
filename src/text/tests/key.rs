@@ -258,21 +258,27 @@ fn cache_key_collapses_halign_when_unbounded() {
                 None => base,
             },
         )
-        .key
+        .buffer_key()
     };
     let unbounded_auto = key(&mut c, HAlign::Auto, None);
     let bounded_auto = key(&mut c, HAlign::Auto, Some(200.0));
-    for halign in [HAlign::Left, HAlign::Center, HAlign::Right] {
+    for (halign, line_align) in [
+        (HAlign::Left, LineAlign::Left),
+        (HAlign::Center, LineAlign::Center),
+        (HAlign::Right, LineAlign::Right),
+    ] {
+        let unbounded = key(&mut c, halign, None);
         assert_eq!(
-            key(&mut c, halign, None),
-            unbounded_auto,
+            unbounded, unbounded_auto,
             "unbounded: {halign:?} must collapse to Auto in the key",
         );
+        assert_eq!(unbounded.line_align(), LineAlign::Auto);
+        let bounded = key(&mut c, halign, Some(200.0));
         assert_ne!(
-            key(&mut c, halign, Some(200.0)),
-            bounded_auto,
+            bounded, bounded_auto,
             "wrap-bounded: {halign:?} must enter the key",
         );
+        assert_eq!(bounded.line_align(), line_align);
     }
 }
 

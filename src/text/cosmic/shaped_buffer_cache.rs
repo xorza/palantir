@@ -20,6 +20,7 @@
 use crate::common::expiry_wheel::ExpiryWheel;
 use crate::text::cosmic::cache_entry::{CacheEntry, ShapedBuffer};
 use crate::text::cosmic::counters::CacheCounters;
+use crate::text::cosmic::glyph_ink::LineOverhang;
 use crate::text::cosmic::shape_store::ShapeStore;
 use crate::text::cosmic::text_cut::TextCut;
 use crate::text::key::TextShapeKey;
@@ -58,6 +59,7 @@ impl Recycled {
 pub(crate) struct ShapedRun<'a> {
     pub(crate) buffer: &'a Buffer,
     pub(crate) left: f32,
+    pub(crate) line_overhang: LineOverhang,
     pub(crate) cut: Option<TextCut>,
 }
 

@@ -50,6 +50,17 @@ pub(super) fn prev_grapheme_boundary(text: &str, offset: usize) -> usize {
         .expect("a nonzero offset is always preceded by a boundary")
 }
 
+/// `offset`, clamped to `text`, moved back to the start of the grapheme cluster it falls in.
+pub(super) fn floor_grapheme_boundary(text: &str, offset: usize) -> usize {
+    let offset = text.floor_char_boundary(offset);
+    let mut cursor = unicode_segmentation::GraphemeCursor::new(offset, text.len(), true);
+    if cursor.is_boundary(text, 0).expect(CHUNK_IS_WHOLE) {
+        offset
+    } else {
+        prev_grapheme_boundary(text, offset)
+    }
+}
+
 const CHUNK_IS_WHOLE: &str =
     "the cursor holds the whole string as one chunk, so it cannot need more context";
 
@@ -95,15 +106,25 @@ fn scan_run<'a>(
 }
 
 /// Forward word boundary: skips whitespace, then one run; `text.len()` if only whitespace remains.
+///
+/// Both ways segment from the edge of the hard line, where UAX #29 always breaks (WB3a, WB3b), as
+/// a cut at `from` would read half a word: the `.14` of `3.14` starts with a lone mark.
 pub(super) fn next_word_boundary(text: &str, from: usize) -> usize {
-    scan_run(text[from..].split_word_bound_indices(), |i, seg| {
-        from + i + seg.len()
-    })
-    .unwrap_or(text.len())
+    let start = line_range_at(text, from).start;
+    let segments = text[start..]
+        .split_word_bound_indices()
+        .map(|(i, seg)| (start + i, seg))
+        .skip_while(|(i, seg)| i + seg.len() <= from);
+    scan_run(segments, |i, seg| i + seg.len()).unwrap_or(text.len())
 }
 
 pub(super) fn prev_word_boundary(text: &str, from: usize) -> usize {
-    scan_run(text[..from].split_word_bound_indices().rev(), |i, _| i).unwrap_or(0)
+    let end = line_range_at(text, from).end;
+    let segments = text[..end]
+        .split_word_bound_indices()
+        .rev()
+        .skip_while(|(i, _)| *i >= from);
+    scan_run(segments, |i, _| i).unwrap_or(0)
 }
 
 /// The hard line holding `byte`, from the `\n` before it to the one after, neither included: what
@@ -115,10 +136,10 @@ pub(super) fn line_range_at(text: &str, byte: usize) -> ops::Range<usize> {
     start..end
 }
 
-/// The run surrounding `byte` for double-click; whitespace collapses to `byte..byte`, a trailing edge selects the run behind.
+/// The run that holds the character at `byte`; whitespace and the text's end collapse to
+/// `byte..byte`.
 pub(super) fn word_range_at(text: &str, byte: usize) -> ops::Range<usize> {
     let byte = byte.min(text.len());
-    let mut prev: Option<ops::Range<usize>> = None;
     let mut segments = text.split_word_bound_indices().peekable();
     while let Some((start, seg)) = segments.next() {
         let kind = SegmentKind::of(seg);
@@ -138,10 +159,6 @@ pub(super) fn word_range_at(text: &str, byte: usize) -> ops::Range<usize> {
             }
             break;
         }
-        prev = (kind != SegmentKind::Whitespace).then_some(start..end);
     }
-    match prev {
-        Some(range) if range.end == byte => range,
-        _ => byte..byte,
-    }
+    byte..byte
 }

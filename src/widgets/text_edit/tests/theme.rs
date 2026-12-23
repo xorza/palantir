@@ -218,7 +218,7 @@ fn invalid_runtime_metrics_record_no_text_or_shaping_state() {
         });
         h.ui_mut()
             .with_state::<TextEditState, _>(editor_id, |_, st| {
-                st.edit.caret = 4;
+                st.edit.caret = TextPos::downstream(4);
                 st.edit.selection = Some(1);
             });
 
@@ -260,7 +260,7 @@ fn invalid_runtime_metrics_record_no_text_or_shaping_state() {
         // the row back, not `Default`.
         let st = h.state::<TextEditState>(editor_id);
         assert_eq!(
-            st.unwrap().edit.caret,
+            st.unwrap().edit.caret.byte,
             4,
             "{label}: caret lost on the early return"
         );

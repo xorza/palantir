@@ -205,7 +205,8 @@ fn caret_motion_alone_resets_blink() {
         .state::<TextEditState>(WidgetId::from_hash("caret-move-blink"))
         .unwrap()
         .edit
-        .caret;
+        .caret
+        .byte;
     assert!(
         caret_at_click < buf.len(),
         "click must land short of the end for `End` to move the caret",
@@ -229,7 +230,11 @@ fn caret_motion_alone_resets_blink() {
         .unwrap()
         .clone();
     assert_eq!(buf, "abcdefghij", "`End` must not edit the buffer");
-    assert_eq!(state.edit.caret, buf.len(), "`End` moves caret to the end");
+    assert_eq!(
+        state.edit.caret.byte,
+        buf.len(),
+        "`End` moves caret to the end"
+    );
     assert!(
         caret_painted(h.ui(), leaf),
         "caret movement alone resets blink: caret immediately visible",

@@ -4,6 +4,7 @@ use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::watch::KeyboardWake;
+use crate::text::text_pos::{TextAffinity, TextPos};
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::menu::Menu;
@@ -15,8 +16,8 @@ use crate::widgets::text_edit::history::{
     EditDelta, EditKind, EditParts, HistoryStep, SelectionState,
 };
 use crate::widgets::text_edit::unicode::{
-    line_range_at, next_grapheme_boundary, next_word_boundary, prev_grapheme_boundary,
-    prev_word_boundary, sanitize_single_line, word_range_at,
+    floor_grapheme_boundary, line_range_at, next_grapheme_boundary, next_word_boundary,
+    prev_grapheme_boundary, prev_word_boundary, sanitize_single_line, word_range_at,
 };
 use std::borrow::Cow;
 use std::mem;
@@ -140,7 +141,7 @@ impl<'a> Editor<'a> {
         self.edited
     }
 
-    pub(super) const fn caret(&self) -> usize {
+    pub(super) const fn caret(&self) -> TextPos {
         self.state.caret
     }
 
@@ -173,28 +174,35 @@ impl<'a> Editor<'a> {
 
     /// Place the caret for a pointer press: one click places it and arms the drag, two take the
     /// word (an empty one arms the drag instead), three or more the hard line in a multi-line
-    /// field and everything in a single-line one, leaving the drag disarmed. An extending (Shift)
-    /// single press keeps the anchor, so the drag grows the selection from where it began.
-    pub(super) fn press(&mut self, at: usize, clicks: u8, motion: CaretMove) {
+    /// field and everything in a single-line one, leaving the drag disarmed. The word is the one
+    /// under the pointer, which the side of `at` names where it lies between two, as Flutter's
+    /// `RenderEditable.getWordAtOffset` reads it, and its caret stays on the word's row where the
+    /// row breaks right after it. An extending (Shift) single press keeps the anchor, so the drag
+    /// grows the selection from where it began.
+    pub(super) fn press(&mut self, at: TextPos, clicks: u8, motion: CaretMove) {
         self.state.drag_anchor = None;
         if motion == CaretMove::Extend && clicks <= 1 {
-            let anchor = self.state.selection.unwrap_or(self.state.caret);
+            let anchor = self.state.selection.unwrap_or(self.state.caret.byte);
             self.select_range(anchor, at);
             self.state.drag_anchor = Some(anchor);
             return;
         }
         match clicks {
             2 => {
-                let word = word_range_at(self.text, at);
+                let under = match at.affinity {
+                    TextAffinity::Upstream => prev_grapheme_boundary(self.text, at.byte),
+                    TextAffinity::Downstream => at.byte,
+                };
+                let word = word_range_at(self.text, under);
                 if word.is_empty() {
                     self.arm_drag(at);
                 } else {
-                    self.select_range(word.start, word.end);
+                    self.select_range(word.start, TextPos::upstream(word.end));
                 }
             }
             3.. if self.multiline() => {
-                let line = line_range_at(self.text, at);
-                self.select_range(line.start, line.end);
+                let line = line_range_at(self.text, at.byte);
+                self.select_range(line.start, TextPos::downstream(line.end));
             }
             3.. => self.select_all(),
             _ => self.arm_drag(at),
@@ -202,7 +210,7 @@ impl<'a> Editor<'a> {
     }
 
     /// Grow the pointer selection to `at` from the armed anchor; nothing after a multi-click.
-    pub(super) fn drag_to(&mut self, at: usize) {
+    pub(super) fn drag_to(&mut self, at: TextPos) {
         if self.state.drag_anchor.is_some() {
             self.move_caret(at, CaretMove::Extend);
         }
@@ -221,14 +229,14 @@ impl<'a> Editor<'a> {
         }
     }
 
-    fn arm_drag(&mut self, at: usize) {
-        self.state.drag_anchor = Some(at);
-        self.select_range(at, at);
+    fn arm_drag(&mut self, at: TextPos) {
+        self.state.drag_anchor = Some(at.byte);
+        self.select_range(at.byte, at);
     }
 
     pub(super) const fn selection_state(&self) -> SelectionState {
         SelectionState {
-            caret: self.state.caret,
+            caret: self.state.caret.byte,
             selection: self.state.selection,
         }
     }
@@ -258,7 +266,7 @@ impl<'a> Editor<'a> {
         debug_assert!(self.text.is_char_boundary(range.end));
         debug_assert!(range.start <= range.end);
         if &self.text[range.clone()] == replacement {
-            self.state.caret = range.start + replacement.len();
+            self.state.caret = TextPos::downstream(range.start + replacement.len());
             self.state.selection = None;
             self.state.history.break_group();
             return;
@@ -288,7 +296,7 @@ impl<'a> Editor<'a> {
             self.now,
         );
         self.splice(range, replacement);
-        self.state.caret = after.caret;
+        self.state.caret = TextPos::downstream(after.caret);
         self.state.selection = after.selection;
         if let Some(count) = &mut self.state.char_count {
             *count = *count - removed_chars.unwrap() + inserted_chars.unwrap();
@@ -311,7 +319,7 @@ impl<'a> Editor<'a> {
                 *count - self.text[delta.start..end].chars().count() + replacement.chars().count();
         }
         self.splice(delta.start..end, replacement);
-        self.state.caret = selection.caret;
+        self.state.caret = TextPos::downstream(selection.caret);
         self.state.selection = selection.selection;
         self.mark_local_edit();
         self.edited = true;
@@ -331,7 +339,7 @@ impl<'a> Editor<'a> {
                 let chars_after_delete = cur_chars - selected_chars;
                 let room = max.saturating_sub(chars_after_delete);
                 match s.char_indices().nth(room) {
-                    Some((byte, _)) => &s[..byte],
+                    Some((byte, _)) => &s[..floor_grapheme_boundary(s, byte)],
                     None => s,
                 }
             }
@@ -352,7 +360,7 @@ impl<'a> Editor<'a> {
         let range = self
             .state
             .selection_range()
-            .unwrap_or(self.state.caret..self.state.caret);
+            .unwrap_or(self.state.caret.byte..self.state.caret.byte);
         self.replace_range(range, fit, kind);
     }
 
@@ -415,27 +423,26 @@ impl<'a> Editor<'a> {
     }
 
     pub(super) fn select_all(&mut self) {
-        self.select_range(0, self.text.len());
+        self.select_range(0, TextPos::downstream(self.text.len()));
     }
 
-    /// Select `start..end` with the caret at `end` (a bare caret when empty),
-    /// keeping the "never `Some(caret)`" invariant and ending the edit-coalesce
-    /// group.
-    pub(super) fn select_range(&mut self, start: usize, end: usize) {
-        self.state.selection = (start != end).then_some(start);
-        self.state.caret = end;
+    /// Select from `anchor` to `caret` (a bare caret when empty), keeping the "never
+    /// `Some(caret.byte)`" invariant and ending the edit-coalesce group.
+    pub(super) fn select_range(&mut self, anchor: usize, caret: TextPos) {
+        self.state.selection = (anchor != caret.byte).then_some(anchor);
+        self.state.caret = caret;
         self.state.history.break_group();
     }
 
     /// Move the caret, extending or collapsing the selection; ends the edit-coalesce group.
-    pub(super) fn move_caret(&mut self, new_caret: usize, motion: CaretMove) {
+    pub(super) fn move_caret(&mut self, to: TextPos, motion: CaretMove) {
         let anchor = match (motion, self.state.selection) {
             (CaretMove::Extend, Some(anchor)) => anchor,
             // Nothing selected: an extending move latches the anchor at the caret.
-            (CaretMove::Extend, None) => self.state.caret,
-            (CaretMove::Collapse, _) => new_caret,
+            (CaretMove::Extend, None) => self.state.caret.byte,
+            (CaretMove::Collapse, _) => to.byte,
         };
-        self.select_range(anchor, new_caret);
+        self.select_range(anchor, to);
     }
 
     pub(super) fn step_history(&mut self, step: HistoryStep) {
@@ -455,7 +462,7 @@ impl<'a> Editor<'a> {
     /// Delete the live selection, or the span between the caret and `target` when none is.
     fn delete_toward(&mut self, target: usize) {
         let range = self.state.selection_range().unwrap_or_else(|| {
-            let caret = self.state.caret;
+            let caret = self.state.caret.byte;
             caret.min(target)..caret.max(target)
         });
         if !range.is_empty() {
@@ -464,19 +471,19 @@ impl<'a> Editor<'a> {
     }
 
     pub(super) fn delete_backward(&mut self) {
-        self.delete_toward(prev_grapheme_boundary(self.text, self.state.caret));
+        self.delete_toward(prev_grapheme_boundary(self.text, self.state.caret.byte));
     }
 
     pub(super) fn delete_forward(&mut self) {
-        self.delete_toward(next_grapheme_boundary(self.text, self.state.caret));
+        self.delete_toward(next_grapheme_boundary(self.text, self.state.caret.byte));
     }
 
     pub(super) fn delete_word_backward(&mut self) {
-        self.delete_toward(prev_word_boundary(self.text, self.state.caret));
+        self.delete_toward(prev_word_boundary(self.text, self.state.caret.byte));
     }
 
     pub(super) fn delete_word_forward(&mut self) {
-        self.delete_toward(next_word_boundary(self.text, self.state.caret));
+        self.delete_toward(next_word_boundary(self.text, self.state.caret.byte));
     }
 
     pub(super) fn move_grapheme_left(&mut self, motion: CaretMove) {
@@ -485,9 +492,9 @@ impl<'a> Editor<'a> {
         {
             range.start
         } else {
-            prev_grapheme_boundary(self.text, self.state.caret)
+            prev_grapheme_boundary(self.text, self.state.caret.byte)
         };
-        self.move_caret(target, motion);
+        self.move_caret(TextPos::downstream(target), motion);
     }
 
     pub(super) fn move_grapheme_right(&mut self, motion: CaretMove) {
@@ -496,19 +503,19 @@ impl<'a> Editor<'a> {
         {
             range.end
         } else {
-            next_grapheme_boundary(self.text, self.state.caret)
+            next_grapheme_boundary(self.text, self.state.caret.byte)
         };
-        self.move_caret(target, motion);
+        self.move_caret(TextPos::downstream(target), motion);
     }
 
     pub(super) fn move_word_left(&mut self, motion: CaretMove) {
-        let target = prev_word_boundary(self.text, self.state.caret);
-        self.move_caret(target, motion);
+        let target = prev_word_boundary(self.text, self.state.caret.byte);
+        self.move_caret(TextPos::downstream(target), motion);
     }
 
     pub(super) fn move_word_right(&mut self, motion: CaretMove) {
-        let target = next_word_boundary(self.text, self.state.caret);
-        self.move_caret(target, motion);
+        let target = next_word_boundary(self.text, self.state.caret.byte);
+        self.move_caret(TextPos::downstream(target), motion);
     }
 
     pub(super) const fn collapse_selection(&mut self) -> bool {

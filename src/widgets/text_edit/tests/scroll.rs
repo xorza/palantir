@@ -30,7 +30,7 @@ fn scroll_keeps_caret_inside_visible_inner_rect() {
     let mut buf = String::from("hello");
     h.frame(|ui| body(ui, &mut buf));
     h.ui_mut()
-        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = 5);
+        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = TextPos::downstream(5));
     h.frame(|ui| body(ui, &mut buf));
     let scroll = h
         .state::<TextEditState>(ed_id)
@@ -45,7 +45,7 @@ fn scroll_keeps_caret_inside_visible_inner_rect() {
     let mut long = "a".repeat(100);
     h.frame(|ui| body(ui, &mut long));
     h.ui_mut()
-        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = 100);
+        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = TextPos::downstream(100));
     h.frame(|ui| body(ui, &mut long));
     let scroll = h
         .state::<TextEditState>(ed_id)
@@ -58,7 +58,7 @@ fn scroll_keeps_caret_inside_visible_inner_rect() {
 
     // Caret home: scroll.x snaps back to show the text start.
     h.ui_mut()
-        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = 0);
+        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = TextPos::downstream(0));
     h.frame(|ui| body(ui, &mut long));
     let scroll = h
         .state::<TextEditState>(ed_id)
@@ -91,14 +91,15 @@ fn hug_width_editor_shows_full_text_after_growth() {
     let mut buf = String::from("1");
     h.frame(|ui| body(ui, &mut buf));
     h.ui_mut()
-        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = 1);
+        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = TextPos::downstream(1));
     h.frame(|ui| body(ui, &mut buf));
 
     // Grow the buffer with the caret pinned at the end. The first frame sees last
     // frame's narrower rect and scrolls left chasing the caret: the transient.
     buf.push_str("2345");
-    h.ui_mut()
-        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = buf.len());
+    h.ui_mut().with_state::<TextEditState, _>(ed_id, |_, s| {
+        s.edit.caret = TextPos::downstream(buf.len());
+    });
     h.frame(|ui| body(ui, &mut buf));
     // Settle: the widened rect is now visible to update_scroll.
     h.frame(|ui| body(ui, &mut buf));
@@ -136,7 +137,7 @@ fn click_hit_test_compensates_for_scroll() {
 
     h.frame(|ui| body(ui, &mut buf));
     h.ui_mut()
-        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = 100);
+        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = TextPos::downstream(100));
     h.frame(|ui| body(ui, &mut buf));
     // Scrolled to the end: 100 mono glyphs of 8 px plus the 1.5 px caret room
     // at each end, past the 280 - 2 × 9 = 262 px inner rect.
@@ -156,7 +157,7 @@ fn click_hit_test_compensates_for_scroll() {
     h.release(PointerButton::Left);
     h.frame(|ui| body(ui, &mut buf));
 
-    let caret = h.state::<TextEditState>(ed_id).unwrap().edit.caret;
+    let caret = h.state::<TextEditState>(ed_id).unwrap().edit.caret.byte;
     assert_eq!(caret, 68, "the byte visibly at the left edge");
 }
 
@@ -189,7 +190,7 @@ fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
     // Caret at the top, so a caret-follow would pull the view to zero.
     h.frame(|ui| body(ui, &mut buf));
     h.ui_mut()
-        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = 0);
+        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = TextPos::downstream(0));
     h.frame(|ui| body(ui, &mut buf));
     assert_eq!(
         h.state::<TextEditState>(ed_id)
@@ -251,9 +252,9 @@ fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
 
     // Moving the caret *does* pull the view back: the wheel didn't disable it.
     h.ui_mut()
-        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = 0);
+        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = TextPos::downstream(0));
     h.ui_mut()
-        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = 1);
+        .with_state::<TextEditState, _>(ed_id, |_, s| s.edit.caret = TextPos::downstream(1));
     h.frame(|ui| body(ui, &mut buf));
     assert_eq!(
         h.state::<TextEditState>(ed_id)

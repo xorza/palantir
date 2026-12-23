@@ -6,6 +6,7 @@ use crate::primitives::geometry::size::Size;
 use crate::text::extent::{self, TextExtent};
 use crate::text::request::TextShapeRequest;
 use crate::text::root::TextRoot;
+use crate::text::text_pos::TextPos;
 use crate::text::wrap::{self, LineFit, WrapFloor};
 use std::iter;
 
@@ -19,21 +20,24 @@ pub(super) fn single_line_caret_x(text: &str, byte_offset: usize, font_size: f32
 }
 
 /// Inverse of [`single_line_caret_x`]: the char boundary whose prefix-x is closest to `target_x`,
-/// the earliest on a tie.
-pub(super) fn nearest_byte(text: &str, target_x: f32, font_size: f32) -> usize {
+/// the earliest on a tie, on the side `target_x` lies of it.
+pub(super) fn hit(text: &str, target_x: f32, font_size: f32) -> TextPos {
     let glyph_w = glyph_width(font_size);
     let mut best_off = 0usize;
-    let mut best_dist = target_x.abs();
+    let mut best_x = 0.0;
     for (chars, (i, ch)) in (1usize..).zip(text.char_indices()) {
-        let next = i + ch.len_utf8();
         let x = chars as f32 * glyph_w;
-        let d = (x - target_x).abs();
-        if d < best_dist {
-            best_dist = d;
-            best_off = next;
+        if (x - target_x).abs() < (best_x - target_x).abs() {
+            best_x = x;
+            best_off = i + ch.len_utf8();
         }
     }
-    best_off
+    let after_glyph = best_off == text.len() || target_x < best_x;
+    if best_off > 0 && after_glyph {
+        TextPos::upstream(best_off)
+    } else {
+        TextPos::downstream(best_off)
+    }
 }
 
 /// The run's unbounded shape under the mono metric (twin of

@@ -161,13 +161,13 @@ fn selection_state_transitions() {
     for c in cases {
         let mut s = String::from(c.buf);
         let mut state = EditState {
-            caret: c.caret,
+            caret: TextPos::downstream(c.caret),
             selection: c.selection,
             ..Default::default()
         };
         apply_key(&mut s, &mut state, c.key);
         assert_eq!(s, c.want_buf, "case: {} buffer", c.label);
-        assert_eq!(state.caret, c.want_caret, "case: {} caret", c.label);
+        assert_eq!(state.caret.byte, c.want_caret, "case: {} caret", c.label);
         assert_eq!(
             state.selection, c.want_selection,
             "case: {} selection",

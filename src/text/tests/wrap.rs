@@ -328,6 +328,9 @@ fn cosmic_intrinsic_min_tracks_the_widest_unbreakable_segment() {
             "\u{65e5}\u{672c}\u{8a9e}\u{306e}\u{30c6}\u{30ad}\u{30b9}\u{30c8}",
             "\u{65e5}",
         ),
+        // A mark the face draws as a glyph of its own names the byte its base starts at, and opens
+        // no second segment there.
+        ("ab x\u{302}wwww", "x\u{302}wwww"),
     ] {
         let full = c.measure(text, shape);
         let segment = c.measure(widest, shape);
@@ -338,6 +341,17 @@ fn cosmic_intrinsic_min_tracks_the_widest_unbreakable_segment() {
             "{widest:?} is one segment"
         );
     }
+
+    let marked = c.measure("x\u{302}wwww", shape).buffer_key();
+    let starts: Vec<usize> = glyph_poss(&c, marked)
+        .iter()
+        .map(|glyph| glyph.start)
+        .collect();
+    assert_eq!(
+        starts[..2],
+        [0, 0],
+        "premise: a base and its mark, two glyphs"
+    );
 
     // A no-break space opens no break: it neither splits nor hangs, and its advance counts. Floors
     // equal the run width, integral on the whole-pixel grid the wrap width snaps to.

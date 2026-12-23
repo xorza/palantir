@@ -7,8 +7,10 @@ use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::watch::KeyboardWake;
 use crate::text::probe::{Caret, TextProbe};
+use crate::text::text_pos::TextPos;
 use crate::ui::Ui;
 use crate::widgets::text_edit::action::EditAction;
+use crate::widgets::text_edit::composition::Composition;
 use crate::widgets::text_edit::edit_end::EditEnd;
 use crate::widgets::text_edit::edit_state::EditState;
 use crate::widgets::text_edit::editor::{CaretMove, EditRules, Editor};
@@ -50,6 +52,8 @@ pub(super) struct InputPass<'a> {
     pub(super) policy: AcceptPolicy,
     pub(super) edit: &'a mut EditState,
     pub(super) view: &'a ViewState,
+    /// The last pass's, which is what a press this frame was aimed at.
+    pub(super) composition: &'a Composition,
 }
 
 impl InputPass<'_> {
@@ -64,6 +68,7 @@ impl InputPass<'_> {
             policy,
             edit,
             view,
+            composition,
         } = self;
         let AcceptPolicy {
             rules,
@@ -102,10 +107,11 @@ impl InputPass<'_> {
             let block = layout.prev_block_offset;
             let local_x = pointer_offset.x - pad_l - block.x + view.scroll.offset().x;
             let local_y = pointer_offset.y - pad_t - block.y + view.scroll.offset().y;
-            let hit = ui.probe_text(layout.run(ed.text())).byte_at(Vec2::new(
-                local_x,
-                if layout.multiline { local_y } else { 0.0 },
-            ));
+            let point = Vec2::new(local_x, if layout.multiline { local_y } else { 0.0 });
+            let hit = match composition.painted_over(ed.text()) {
+                Some(shown) => composition.buffer_pos(ui.probe_text(layout.run(shown)).hit(point)),
+                None => ui.probe_text(layout.run(ed.text())).hit(point),
+            };
             let clicks = resp_state.left.press_count();
             if clicks > 0 {
                 ed.press(hit, clicks, CaretMove::from(ui.peek_modifiers()));
@@ -199,9 +205,9 @@ pub(super) fn apply_key(editor: &mut Editor<'_>, keypress: KeyPress) -> KeyOutco
         Key::Delete => editor.delete_forward(),
         Key::ArrowLeft if word => editor.move_word_left(motion),
         Key::ArrowRight if word => editor.move_word_right(motion),
-        Key::Home | Key::ArrowUp if document => editor.move_caret(0, motion),
+        Key::Home | Key::ArrowUp if document => editor.move_caret(TextPos::downstream(0), motion),
         Key::End | Key::ArrowDown if document => {
-            editor.move_caret(editor.text().len(), motion);
+            editor.move_caret(TextPos::downstream(editor.text().len()), motion);
         }
         Key::ArrowLeft => editor.move_grapheme_left(motion),
         Key::ArrowRight => editor.move_grapheme_right(motion),
@@ -211,8 +217,8 @@ pub(super) fn apply_key(editor: &mut Editor<'_>, keypress: KeyPress) -> KeyOutco
         // Multi-line Home / End mean the visual line.
         Key::Home if editor.multiline() => return probe(ProbeTarget::RowStart),
         Key::End if editor.multiline() => return probe(ProbeTarget::RowEnd),
-        Key::Home => editor.move_caret(0, motion),
-        Key::End => editor.move_caret(editor.text().len(), motion),
+        Key::Home => editor.move_caret(TextPos::downstream(0), motion),
+        Key::End => editor.move_caret(TextPos::downstream(editor.text().len()), motion),
         // Escape peels one layer: selection first, then focus.
         Key::Escape => {
             let had_selection = editor.collapse_selection();
@@ -258,17 +264,18 @@ pub(super) enum ProbeTarget {
 }
 
 impl ProbeMotion {
-    /// Move the caret to the byte [`ProbeTarget::byte`] picks. A vertical move aims at the goal
+    /// Move the caret to where [`ProbeTarget::pos`] says. A vertical move aims at the goal
     /// column of the run it continues, or starts one at the caret's x.
     fn apply(self, editor: &mut Editor<'_>, ui: &mut Ui, layout: &TextLayout) {
         let goal = editor.goal_x();
-        let (byte, x) = {
+        let from = editor.caret();
+        let (to, x) = {
             let probe = ui.probe_text(layout.run(editor.text()));
-            let pos = probe.caret_at(editor.caret());
-            let x = goal.unwrap_or(pos.x);
-            (self.target.byte(&probe, pos, x), x)
+            let caret = probe.caret(from);
+            let x = goal.unwrap_or(caret.x);
+            (self.target.pos(&probe, from, caret, x), x)
         };
-        editor.move_caret(byte, self.motion);
+        editor.move_caret(to, self.motion);
         if matches!(self.target, ProbeTarget::Above | ProbeTarget::Below) {
             editor.keep_goal(x);
         } else {
@@ -278,19 +285,14 @@ impl ProbeMotion {
 }
 
 impl ProbeTarget {
-    fn byte(self, probe: &TextProbe<'_>, pos: Caret, x: f32) -> usize {
+    /// Where the move from `from`, drawn at `caret`, lands: a vertical one at column `x`.
+    fn pos(self, probe: &TextProbe<'_>, from: TextPos, caret: Caret, x: f32) -> TextPos {
         match self {
-            Self::Above if pos.y_top <= 0.5 => 0,
-            Self::Above => probe.byte_at(Vec2::new(x, pos.y_top - 1.0)),
-            Self::Below => probe.byte_at(Vec2::new(x, pos.y_top + pos.line_height + 1.0)),
-            // A soft-wrapped line has no `\n` to scan for, so hit-test past each end
-            // of the caret's row, which `byte_at` clamps. Mid-row, so the hit cannot
-            // fall to a neighboring line.
-            Self::RowStart => probe.byte_at(Vec2::new(-1.0, pos.y_top + pos.line_height * 0.5)),
-            Self::RowEnd => probe.byte_at(Vec2::new(
-                probe.size().w + 1.0,
-                pos.y_top + pos.line_height * 0.5,
-            )),
+            Self::Above if caret.y_top <= 0.5 => TextPos::downstream(0),
+            Self::Above => probe.hit(Vec2::new(x, caret.y_top - 1.0)),
+            Self::Below => probe.hit(Vec2::new(x, caret.y_top + caret.line_height + 1.0)),
+            Self::RowStart => probe.row_range(from).start,
+            Self::RowEnd => probe.row_range(from).end,
         }
     }
 }
