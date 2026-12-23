@@ -6,6 +6,7 @@ use crate::gpu::atlas::atlas_format::{AtlasFormat, PerFormat};
 use crate::gpu::atlas::atlas_textures::texture_format;
 use crate::gpu::atlas::page_list::{MAX_PAGES, Move};
 use crate::gpu::device::gpu::Gpu;
+use crate::gpu::resource::color_pass;
 use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::gpu::resource::pipeline_recipe::{self, PipelineRecipe, vertex_attr};
@@ -208,22 +209,12 @@ impl MoveDraw {
                 resource: wgpu::BindingResource::TextureView(source),
             }],
         });
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("palantir.atlas.move.pass"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: dest,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
+        let mut pass = color_pass::begin(
+            encoder,
+            "palantir.atlas.move.pass",
+            dest,
+            wgpu::LoadOp::Load,
+        );
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &group, &[]);
         // The run's place in the buffer is its slice, not a first instance, which OpenGL ES has no

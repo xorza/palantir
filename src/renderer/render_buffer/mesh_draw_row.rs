@@ -63,12 +63,12 @@ mod tests {
     }
 
     /// The columns hold each row a field a column, in order, through every way in and out: built,
-    /// pushed, inserted, extended, truncated, iterated both ways, written and cloned.
+    /// pushed, extended, truncated, iterated both ways, written and cloned.
     #[test]
     fn the_columns_hold_each_row_a_field_a_column() {
         let mut rows = MeshDrawRows::from([row(0), row(1)]);
+        rows.push(row(2));
         rows.push(row(3));
-        rows.insert(2, row(2));
         rows.extend([row(4), row(5)]);
         assert_eq!(rows.len(), 6);
         assert_eq!(rows.iter().len(), 6);
@@ -113,45 +113,28 @@ mod tests {
         assert!(clone.iter().eq(written), "a clone keeps its own buffers");
     }
 
-    /// Every row survives each growth of the buffers, which a push, an insert at full capacity,
-    /// an extend whose iterator hides its length, and a push onto a clone each cause: 1000 rows
-    /// grow them from 4 through 8, 16 … 1024, and every row reads back where it went.
+    /// Every row survives each growth of the buffers, which a push, an extend whose iterator hides
+    /// its length and a push onto a clone, full at 500, each cause: 1000 rows grow them from 4
+    /// through 8, 16 … 1024, and every row reads back where it went.
     #[test]
     fn every_row_survives_the_buffers_growing() {
         let mut rows = MeshDrawRows::default();
         for at in 0..500 {
             rows.push(row(at));
         }
-        rows.insert(0, row(1000));
-        rows.insert(250, row(1001));
-        rows.insert(rows.len(), row(1002));
-        let mut want: Vec<MeshDrawRow> = (0..500).map(row).collect();
-        want.insert(0, row(1000));
-        want.insert(250, row(1001));
-        want.push(row(1002));
-        assert!(rows.iter().eq(want.iter().copied()));
-
         let mut clone = rows.clone();
-        rows.extend((2000..2497).filter(|_| true).map(row));
-        want.extend((2000..2497).map(row));
+        rows.extend((500..1000).filter(|_| true).map(row));
         assert_eq!(rows.len(), 1000);
-        assert!(rows.iter().eq(want.iter().copied()));
+        assert!(rows.iter().eq((0..1000).map(row)));
         assert!(
             rows.instance()
                 .iter()
-                .map(|i| i.translate)
-                .eq(want.iter().map(|w| w.instance.translate))
+                .map(|instance| instance.translate)
+                .eq((0..1000).map(|at| Vec2::splat(at as f32)))
         );
 
         clone.push(row(3000));
-        assert_eq!(clone.len(), 504);
-        assert_eq!(clone.iter().next_back(), Some(row(3000)));
-        assert!(clone.iter().take(503).eq(want.iter().take(503).copied()));
-    }
-
-    #[test]
-    #[should_panic(expected = "insert at 2 past 1 rows")]
-    fn an_insert_past_the_last_row_is_refused() {
-        MeshDrawRows::from([row(0)]).insert(2, row(1));
+        assert_eq!(clone.len(), 501);
+        assert!(clone.iter().eq((0..500).chain([3000]).map(row)));
     }
 }

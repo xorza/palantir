@@ -207,15 +207,12 @@ impl RecordStore {
     /// The points keep their placement ([`BezierGeometry::place`]): a curve of no length paints
     /// its cap, as a fit can move its point. A butt cap on no length has no extent, so it drops.
     fn record_curve(&mut self, shape: &CurveShape, stroke: &Stroke) -> Option<ShapeRecord> {
-        let CurveShape { path, placement } = *shape;
-        if stroke.is_noop() || (stroke.cap == LineCap::Butt && path.point().is_some()) {
+        let CurveShape { bezier, placement } = *shape;
+        if stroke.is_noop() || (stroke.cap == LineCap::Butt && bezier.is_point()) {
             return None;
         }
         Some(ShapeRecord::Stroke {
-            geometry: StrokeGeometry::Bezier(BezierGeometry {
-                bezier: path.bezier(),
-                placement,
-            }),
+            geometry: StrokeGeometry::Bezier(BezierGeometry { bezier, placement }),
             stroke: self.lower_stroke(stroke),
         })
     }

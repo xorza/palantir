@@ -118,7 +118,11 @@ impl Rig {
     }
 
     fn slot(&self, owner: RenderOwnerId, i: u32) -> Option<(ResultTexture, URect)> {
-        let kept = self.backdrops.kept(ResultKey { owner, key: key(i) })?;
+        let kept = self
+            .backdrops
+            .results
+            .get(&ResultKey { owner, key: key(i) })
+            .copied()?;
         let placed = kept.placed(&self.pool)?;
         let size = match kept {
             Kept::Item(handle) => self.pool.placement(handle)?.size.as_uvec2(),
@@ -169,7 +173,7 @@ fn each_window_keeps_its_own_results() {
     assert_eq!(rig.slot(a, 0), Some(at_a), "held");
     rig.prepare(a, &[]);
     assert!(
-        !rig.backdrops.cache.contains_key(&ResultKey {
+        !rig.backdrops.results.contains(&ResultKey {
             owner: a,
             key: key(0)
         }),
@@ -177,7 +181,7 @@ fn each_window_keeps_its_own_results() {
     );
     assert_eq!(rig.slot(b, 0), Some(at_b), "the other window's");
     rig.backdrops.retire(b, &mut rig.pool);
-    assert!(rig.backdrops.cache.is_empty(), "retired");
+    assert_eq!(rig.backdrops.results.len(), 0, "retired");
     assert_eq!(rig.pool.list(RESULTS).page(0).unwrap().live_texels(), 0);
     assert!(
         rig.backdrops
@@ -200,16 +204,14 @@ fn a_backdrop_of_the_clear_frees_its_slot() {
     assert_eq!(rig.backdrops.blurs(), 0);
     let held = held_clear(CLEAR.to_f16(), TargetFormat::RGBA8_SRGB);
     assert!(matches!(
-        rig.backdrops.kept(ResultKey { owner, key: key(0) }).unwrap(),
-        Kept::Clear(clear) if clear == held
+        rig.backdrops.results.get(&ResultKey { owner, key: key(0) }),
+        Some(&Kept::Clear(clear)) if clear == held
     ));
     rig.prepare(owner, &[row(0, BackdropSource::Held), captured(1)]);
     assert_eq!(rig.backdrops.blurs(), 1);
     assert!(matches!(
-        rig.backdrops
-            .kept(ResultKey { owner, key: key(0) })
-            .unwrap(),
-        Kept::Clear(_)
+        rig.backdrops.results.get(&ResultKey { owner, key: key(0) }),
+        Some(Kept::Clear(_))
     ));
     assert_eq!(rig.slot(owner, 1), Some(first));
 }
@@ -512,7 +514,7 @@ fn a_result_past_the_device_edge_shows_its_clear() {
     rig.prepare(owner, &[wide]);
     assert_eq!(rig.backdrops.slots[0].lattice, 0.0, "it shows the clear");
     assert!(matches!(
-        rig.backdrops.kept(ResultKey { owner, key: key(0) }),
+        rig.backdrops.results.get(&ResultKey { owner, key: key(0) }),
         Some(Kept::Clear(_))
     ));
     assert_eq!(rig.backdrops.evicted(owner).count(), 0);
@@ -539,10 +541,14 @@ fn a_drain_keeps_the_result_filed_where_an_evicted_one_lay() {
     rig.pool.advance_to(2);
     rig.backdrops.slot_for(at(1), size, &mut rig.pool).unwrap();
     assert_eq!(rig.pool.placement(a), None, "a's result evicted for b's");
-    assert!(rig.backdrops.unfile(at(0)).is_some());
+    assert!(rig.backdrops.results.remove(&at(0)).is_some());
     let c = rig.backdrops.slot_for(at(2), size, &mut rig.pool).unwrap();
     rig.backdrops.drop_evicted(&mut rig.pool);
-    assert_eq!(rig.backdrops.kept(at(2)), Some(c), "c's result kept");
-    assert!(rig.backdrops.kept(at(1)).is_some());
+    assert_eq!(
+        rig.backdrops.results.get(&at(2)),
+        Some(&c),
+        "c's result kept"
+    );
+    assert!(rig.backdrops.results.contains(&at(1)));
     assert_eq!(rig.backdrops.evicted(owner).count(), 0);
 }

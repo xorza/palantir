@@ -15,6 +15,7 @@ use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use crate::gpu::pipeline::raster_pipeline::raster_quad::RasterQuad;
 use crate::gpu::pipeline::raster_pipeline::{RasterDraws, RasterPipeline, RasterVariants};
 use crate::gpu::pipeline::viewport_push::ViewportPush;
+use crate::gpu::resource::color_pass;
 use crate::gpu::resource::frame_group::FrameGroup;
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::gpu::test_gpu::headless_test_gpu;
@@ -147,22 +148,12 @@ fn a_quad_reads_its_page_under_every_set_of_slots() {
             &[bytemuck::cast_slice(&quads)],
         );
         gpu.frame(|ctx| {
-            let pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("palantir.test.raster.pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: target.view(),
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
+            let pass = color_pass::begin(
+                ctx.encoder,
+                "palantir.test.raster.pass",
+                target.view(),
+                wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+            );
             let mut rec = PassRecorder::new(
                 pass,
                 ViewportPush {

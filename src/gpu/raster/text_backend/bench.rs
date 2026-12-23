@@ -31,6 +31,7 @@ use crate::gpu::pipeline::raster_pipeline::{RasterDraws, RasterPipeline, RasterV
 use crate::gpu::pipeline::viewport_push::ViewportPush;
 use crate::gpu::raster::text_backend::encode::cache::internals::{ChurnBench, SweepBench};
 use crate::gpu::raster::text_backend::{TextBackend, TextBatchInput};
+use crate::gpu::resource::color_pass;
 use crate::gpu::resource::frame_group::FrameGroup;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::gpu::resource::texture_binding::TextureBinding;
@@ -320,22 +321,12 @@ impl Fixture {
 
     /// Record one pass that clears the target and draws the first `batches` prepared batches.
     fn draw(&self, encoder: &mut wgpu::CommandEncoder, batches: usize) {
-        let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("palantir.text_atlas.pass"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &self.target,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
+        let pass = color_pass::begin(
+            encoder,
+            "palantir.text_atlas.pass",
+            &self.target,
+            wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+        );
         // `render_batch` binds the pipeline a span needs, and the recorder pushes the viewport
         // with the first.
         let mut rec = PassRecorder::new(

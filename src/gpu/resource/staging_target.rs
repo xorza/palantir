@@ -3,6 +3,7 @@
 
 use crate::common::expiry_window::ExpiryWindow;
 use crate::gpu::device::gpu::Gpu;
+use crate::gpu::resource::color_pass;
 use crate::gpu::resource::decaying_texture::DecayingTexture;
 use crate::gpu::texel::{self, TargetSpec};
 use crate::primitives::geometry::urect::URect;
@@ -62,22 +63,12 @@ impl StagingTarget {
             .target
             .get()
             .expect("a staging is reserved before a pass");
-        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some(self.label),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &target.view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        })
+        color_pass::begin(
+            encoder,
+            self.label,
+            &target.view,
+            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+        )
     }
 
     /// Copy its texels `from` onto `to` at `at`, after the pass that drew them.

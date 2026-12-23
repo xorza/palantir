@@ -204,28 +204,6 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 self.len += 1;
             }
 
-            /// Put `row` at `idx`, shifting every row after it up one.
-            ///
-            /// # Panics
-            ///
-            /// Panics if `idx` is past [`Self::len`].
-            #vis fn insert(&mut self, idx: usize, row: #row) {
-                ::core::assert!(idx <= self.len, "insert at {idx} past {} rows", self.len);
-                if self.len == self.cap {
-                    self.grow(1);
-                }
-                // SAFETY: as in `push`, slot `len` lies inside every buffer, so the rows from
-                // `idx` move up one within it, and slot `idx` takes the new row.
-                #(
-                    unsafe {
-                        let buffer = self.buffers.#at.as_mut_ptr();
-                        ::core::ptr::copy(buffer.add(idx), buffer.add(idx + 1), self.len - idx);
-                        buffer.add(idx).write(row.#idents);
-                    }
-                )*
-                self.len += 1;
-            }
-
             #vis fn reserve(&mut self, additional: usize) {
                 if self.cap - self.len < additional {
                     self.grow(additional);
@@ -300,8 +278,8 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 #[doc = concat!("The `", stringify!(#idents), "` column.")]
                 #[inline]
                 #vis const fn #idents(&self) -> &[#tys] {
-                    // SAFETY: the first `len` slots of every buffer hold rows (`push`, `insert`,
-                    // `clone`), inside its allocation.
+                    // SAFETY: the first `len` slots of every buffer hold rows (`push`, `clone`),
+                    // inside its allocation.
                     unsafe { ::core::slice::from_raw_parts(self.buffers.#at.as_ptr(), self.len) }
                 }
             )*

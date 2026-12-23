@@ -150,7 +150,7 @@ impl Node {
         check_min_size(value);
         if self.min_size.is_none() {
             let value = match self.max_size {
-                Some(max) => Size::new(at_most(value.w, max.w), at_most(value.h, max.h)),
+                Some(max) => value.min(max),
                 None => value,
             };
             self.set_min_size(value);
@@ -367,11 +367,6 @@ impl Node {
             },
         }
     }
-}
-
-/// `value` capped at `cap`, keeping a NaN `value` for the bound check (`f32::min` would drop it).
-const fn at_most(value: f32, cap: f32) -> f32 {
-    if value > cap { cap } else { value }
 }
 
 #[inline]

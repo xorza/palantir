@@ -298,7 +298,9 @@ impl Configurator<'_> {
     /// See [`ConfigureDefaults::default_id`](crate::widget_core::configure::ConfigureDefaults::default_id).
     #[inline]
     pub const fn default_id(&mut self, id: WidgetId) -> &mut Self {
-        self.widget.fill_id(id);
+        if self.has_auto_id() {
+            self.id(id);
+        }
         self
     }
 

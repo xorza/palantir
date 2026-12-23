@@ -47,7 +47,7 @@ fn cached_run_keeps_its_rasters_live() {
     let arena_after_warmup = rig.backend.encoder.cache().arena_len();
     rig.tick();
     assert!(
-        !rig.backend.pass.atlas.cache().is_empty(),
+        rig.backend.pass.atlas.cached_len() > 0,
         "warmup should have rasterized at least one glyph",
     );
 

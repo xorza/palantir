@@ -10,6 +10,7 @@
 use crate::gpu::gpu_paint::GpuPaint;
 use crate::gpu::gpu_paint::gpu_frame_ctx::GpuFrameCtx;
 use crate::gpu::gpu_paint::gpu_init_ctx::GpuInitCtx;
+use crate::gpu::resource::color_pass;
 use crate::gpu::surface::owned_target::OwnedTarget;
 use crate::gpu::test_gpu::{
     TestGpu, headless_test_gpu, isolated_headless_test_gpu, isolated_headless_test_gpu_capped,
@@ -73,27 +74,17 @@ impl GpuPaint for ClearView {
             Some(ctx.gpu.device()),
             "a view paints on the device its init ran on"
         );
-        ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("palantir.test.recovery.view"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: ctx.target,
-                resolve_target: None,
-                depth_slice: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color {
-                        r: 0.0,
-                        g: 0.5,
-                        b: 0.25,
-                        a: 1.0,
-                    }),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
+        color_pass::begin(
+            ctx.encoder,
+            "palantir.test.recovery.view",
+            ctx.target,
+            wgpu::LoadOp::Clear(wgpu::Color {
+                r: 0.0,
+                g: 0.5,
+                b: 0.25,
+                a: 1.0,
+            }),
+        );
     }
 }
 

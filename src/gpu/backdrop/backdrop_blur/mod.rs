@@ -7,6 +7,7 @@ use crate::gpu::device::gpu::Gpu;
 use crate::gpu::device::pass_traffic::PassTraffic;
 use crate::gpu::device::tiler_family::TilerFamily;
 use crate::gpu::pipeline::effect_pipeline::backdrop_groups::ResultTexture;
+use crate::gpu::resource::color_pass;
 use crate::gpu::resource::decaying_texture::{DecayingTexture, Extent};
 use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
@@ -1031,22 +1032,12 @@ impl BackdropBlur {
         target: &wgpu::TextureView,
         draws: impl Iterator<Item = Draw<'a>>,
     ) {
-        let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("palantir.backdrop.blur"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: target,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
+        let mut rp = color_pass::begin(
+            encoder,
+            "palantir.backdrop.blur",
+            target,
+            wgpu::LoadOp::Load,
+        );
         self.draw(&mut rp, draws);
     }
 

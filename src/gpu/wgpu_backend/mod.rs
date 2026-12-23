@@ -90,6 +90,7 @@ use crate::gpu::pipeline::viewport_push::ViewportPush;
 use crate::gpu::raster::icon_backend::IconBackend;
 use crate::gpu::raster::text_backend::{TextBackend, TextBatchInput};
 use crate::gpu::render_owner_id::RenderOwnerId;
+use crate::gpu::resource::color_pass;
 use crate::gpu::resource::frame_group::FrameGroup;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::gpu::resource::gpu_view_targets::{GpuViewTargets, ViewSubmitter};
@@ -915,7 +916,12 @@ impl WgpuBackend {
         color_view: &wgpu::TextureView,
         encoder: &mut wgpu::CommandEncoder,
     ) {
-        let pass = begin_load_pass(encoder, "palantir.renderer.dim.pass", color_view);
+        let pass = color_pass::begin(
+            encoder,
+            "palantir.renderer.dim.pass",
+            color_view,
+            wgpu::LoadOp::Load,
+        );
         self.overlay_draw(draw)
             .quads(pass, self.programs.quad.dim());
     }
@@ -1159,10 +1165,11 @@ impl WgpuBackend {
         surface_view: &wgpu::TextureView,
         encoder: &mut wgpu::CommandEncoder,
     ) {
-        let pass = begin_load_pass(
+        let pass = color_pass::begin(
             encoder,
             "palantir.renderer.overlay.damage_rect",
             surface_view,
+            wgpu::LoadOp::Load,
         );
         self.overlay_draw(draw)
             .quads(pass, self.programs.quad.outlines());
@@ -1342,30 +1349,6 @@ fn wgpu_color(clear: RgbaF16) -> wgpu::Color {
         b: f64::from(clear.b),
         a: f64::from(clear.a),
     }
-}
-
-/// A color-only `LoadOp::Load` pass shared by the dim pre-pass and the damage-overlay pass.
-fn begin_load_pass<'e>(
-    encoder: &'e mut wgpu::CommandEncoder,
-    label: &'static str,
-    view: &wgpu::TextureView,
-) -> wgpu::RenderPass<'e> {
-    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some(label),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view,
-            resolve_target: None,
-            depth_slice: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Load,
-                store: wgpu::StoreOp::Store,
-            },
-        })],
-        depth_stencil_attachment: None,
-        timestamp_writes: None,
-        occlusion_query_set: None,
-        multiview_mask: None,
-    })
 }
 
 #[cfg(feature = "internals")]

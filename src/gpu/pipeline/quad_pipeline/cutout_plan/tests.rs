@@ -342,12 +342,12 @@ fn shadow_box_follows_the_shader() {
 /// general one.
 #[test]
 fn equal_corners_share_one_table() {
-    let mut quads = stream(&[
-        drop_shadow(Size::new(400.0, 300.0), 8.0, 16.0),
+    let mut quads = stream(&[drop_shadow(Size::new(400.0, 300.0), 8.0, 16.0)]);
+    quads.push(fill());
+    quads.extend(&stream(&[
         inset_shadow(Size::new(200.0, 200.0), 8.0, 16.0),
         drop_shadow(Size::new(500.0, 300.0), 8.0, 16.0),
-    ]);
-    quads.insert(1, fill());
+    ]));
     let plan = plan_rows(&quads, WIDE);
     let code = code_at(0, 0, 0, 87);
     assert_eq!(

@@ -35,7 +35,7 @@ use crate::primitives::math::domain::vec2;
 use crate::primitives::text::text_input::TextInput;
 use crate::shape::arc::ArcShape;
 use crate::shape::circle::CircleShape;
-use crate::shape::curve::{CurvePath, CurveShape};
+use crate::shape::curve::CurveShape;
 use crate::shape::mesh::MeshShape;
 use crate::shape::polyline::PolylineShape;
 use crate::shape::rect::RectShape;
@@ -133,7 +133,7 @@ impl Shape {
     #[track_caller]
     pub const fn line(a: Vec2, b: Vec2) -> CurveShape {
         let (a, b) = (vec2::offset(a), vec2::offset(b));
-        CurveShape::new(CurvePath::Line { a, b })
+        CurveShape::new(CubicBezier::of_line(a, b))
     }
 
     /// A polyline through `points`, logical px from its rect's top-left.
@@ -157,7 +157,7 @@ impl Shape {
     #[track_caller]
     pub const fn cubic_bezier(bezier: CubicBezier) -> CurveShape {
         bezier.validate();
-        CurveShape::new(CurvePath::CubicBezier(bezier))
+        CurveShape::new(bezier)
     }
 
     /// A quadratic Bézier `bezier`, logical px from its rect's top-left.
@@ -168,7 +168,7 @@ impl Shape {
     #[track_caller]
     pub const fn quadratic_bezier(bezier: QuadraticBezier) -> CurveShape {
         bezier.validate();
-        CurveShape::new(CurvePath::QuadraticBezier(bezier))
+        CurveShape::new(CubicBezier::of_quadratic(bezier))
     }
 
     /// A shaped text run in `font`, single-line, top-left.

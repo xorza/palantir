@@ -1,7 +1,7 @@
 //! Where each `(r, σ)` cutout table lives in the pool's mask pages, and which of its texels are
 //! baked.
 
-use crate::common::gen_slab::{GenSlab, SlabKey};
+use crate::common::keyed_slab::KeyedSlab;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::atlas_handle::{AtlasHandle, Evicted};
@@ -9,7 +9,6 @@ use crate::gpu::atlas::error::AtlasError;
 use crate::gpu::atlas::tenant::{ItemOwner, Tenant};
 use crate::gpu::pipeline::quad_pipeline::cutout_plan::{BakeTable, CutoutKey, CutoutPlan};
 use glam::{U16Vec2, UVec2};
-use rustc_hash::FxHashMap;
 
 /// The table each cutout key holds in the pool's mask pages, lent by the backend to each
 /// window's [`CutoutPlan`] for the frame it plans, as glyphon lends one `TextAtlas` to each
@@ -22,15 +21,13 @@ use rustc_hash::FxHashMap;
 /// with different shadows bake over each other every frame.
 #[derive(Debug, Default)]
 pub(crate) struct CutoutPlacements {
-    keys: FxHashMap<CutoutKey, SlabKey>,
     /// Each placed table; its pool item carries the entry's slot as its tag, so an eviction finds
     /// the entry.
-    tables: GenSlab<PlacedTable>,
+    tables: KeyedSlab<CutoutKey, PlacedTable>,
 }
 
 #[derive(Clone, Copy, Debug)]
 struct PlacedTable {
-    key: CutoutKey,
     handle: AtlasHandle,
     /// Every texel baked since the table was placed; a drain's move keeps it.
     baked: Option<BakedSpan>,
@@ -75,44 +72,35 @@ impl CutoutPlacing<'_> {
     /// [`CutoutPlan::code`], placing it where it has none or was evicted. `None` when the mask
     /// pages hold no room, the pool full of what is drawn or pinned.
     pub(crate) fn acquire(&mut self, key: CutoutKey, side: u32) -> Option<u32> {
-        let placements = &mut *self.placements;
-        if let Some(&slab_key) = placements.keys.get(&key) {
-            let handle = placements
-                .tables
-                .get(slab_key)
-                .expect("a key names its table")
-                .handle;
-            if let Some(placement) = self.pool.pin(handle) {
+        let tables = &mut self.placements.tables;
+        if let Some(table) = tables.get(&key) {
+            if let Some(placement) = self.pool.pin(table.handle) {
                 return Some(CutoutPlan::code(placement));
             }
             // Evicted; the queued eviction the drain finds names a vacant slot or another table's.
-            placements.tables.remove(slab_key);
-            placements.keys.remove(&key);
+            tables.remove(&key);
         }
         let pool = &mut *self.pool;
         let mut placed = None;
-        let filed = placements.tables.try_insert_with_key(|slab_key| {
+        let filed = tables.try_insert_with(key, |tag| {
             let owner = ItemOwner {
                 tenant: Tenant::CutoutTables,
-                tag: slab_key.idx,
+                tag,
             };
             let allocation = pool.allocate(AtlasFormat::R8, owner, UVec2::splat(side))?;
             placed = Some(allocation.placement);
             Ok(PlacedTable {
-                key,
                 handle: allocation.handle,
                 baked: None,
             })
         });
-        let slab_key = match filed {
-            Ok(slab_key) => slab_key,
+        let handle = match filed {
+            Ok(table) => table.handle,
             Err(AtlasError::Full) => return None,
             Err(oversized @ AtlasError::Oversized { .. }) => {
                 unreachable!("a table fits a mask page by the plan's bound: {oversized}")
             }
         };
-        placements.keys.insert(key, slab_key);
-        let handle = placements.tables.get(slab_key).expect("filed above").handle;
         let pinned = pool.pin(handle);
         debug_assert_eq!(pinned, placed, "a new table is placed");
         Some(CutoutPlan::code(placed.expect("a filed table was placed")))
@@ -135,9 +123,7 @@ impl CutoutPlacing<'_> {
 
 impl CutoutPlacements {
     fn table(&self, key: CutoutKey) -> &PlacedTable {
-        self.tables
-            .get(self.keys[&key])
-            .expect("a key names its table")
+        self.tables.get(&key).expect("a planned key holds a table")
     }
 
     /// Writes into `bakes` what of the frame's `tables` the mask pages lack, and notes it baked:
@@ -148,7 +134,7 @@ impl CutoutPlacements {
         for &table in tables {
             let placed = self
                 .tables
-                .get_mut(self.keys[&table.key()])
+                .get_mut(&table.key())
                 .expect("a planned table is placed");
             let bake = match placed.baked {
                 Some(baked) if baked.holds(table) => continue,
@@ -165,14 +151,8 @@ impl CutoutPlacements {
     /// now if a lookup that found it gone dropped it.
     pub(crate) fn drop_evicted(&mut self, pool: &mut AtlasPool) {
         for Evicted { handle, tag } in pool.drain_evicted(Tenant::CutoutTables) {
-            let Some(slab_key) = self.tables.key_at(tag as usize) else {
-                continue;
-            };
-            let table = self.tables.get(slab_key).expect("a slot's key names it");
-            if table.handle == handle {
-                self.keys.remove(&table.key);
-                self.tables.remove(slab_key);
-            }
+            self.tables
+                .remove_slot_if(tag, |table| table.handle == handle);
         }
     }
 }
@@ -185,12 +165,7 @@ pub(crate) mod internals {
 
     impl CutoutPlacing<'_> {
         pub(crate) fn users(&self, key: CutoutKey) -> u32 {
-            self.placements.keys.get(&key).map_or(0, |&slab_key| {
-                let placed = self
-                    .placements
-                    .tables
-                    .get(slab_key)
-                    .expect("a key names its table");
+            self.placements.tables.get(&key).map_or(0, |placed| {
                 self.pool
                     .list(AtlasFormat::R8)
                     .pins(placed.handle)

@@ -10,14 +10,13 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 7 batches, 68 items
+- [Part 2: Plan](#part-2-plan): 6 batches, 62 items
 
 # Part 1: Proposal
 
-The crate's shape is right and stays. No import runs against the stated module order, one derived
-method alone has no caller that ships (CM-2), ownership is a tree with no cycle, and every shared
-handle but two has a reason that holds. The target changes what some values *mean*, and gives a few
-rules one owner. It moves no layer.
+The crate's shape is right and stays. No import runs against the stated module order, ownership is
+a tree with no cycle, and every shared handle but two has a reason that holds. The target changes
+what some values *mean*, and gives a few rules one owner. It moves no layer.
 
 ## Root causes
 
@@ -25,68 +24,9 @@ Ordered by what they cost a person using an app.
 
 1. **Checks that cannot fail.** Tests that compare a value with itself or with a range, and 60 GPU
     tests no gate runs. (SW3, DU5, WR-9, CM-4, CM-6)
-2. **One structure is written several times, or one file holds two.** The keyed slab of three pool
-    tenants, the color-only pass, and three pairs of modules that import each other.
-    (DU2, DU7, SH-4, MG1 to MG3)
+2. **One file holds two structures.** Three pairs of modules that import each other. (MG1 to MG3)
 
 An item no cause names is a fault of its own.
-
-## Data structures
-
-Only what the target adds or changes. A type a graph names and this section does not is kept as it
-is. Rules, tests and call sites are in the plan item named in brackets.
-
-### GPU memory
-
-`src/common/keyed_slab.rs`, new [DU2]
-
-```rust
-pub(crate) struct KeyedSlab<K, V> { slots: FxHashMap<K, SlabKey>, entries: GenSlab<Keyed<K, V>> }
-impl<K: Copy + Eq + Hash, V> KeyedSlab<K, V> {
-    pub(crate) fn len(&self) -> usize;
-    pub(crate) fn contains(&self, key: &K) -> bool;              // #[cfg(test)], its callers are tests
-    pub(crate) fn get(&self, key: &K) -> Option<&V>;
-    pub(crate) fn get_mut(&mut self, key: &K) -> Option<&mut V>;
-    /// Files `value` under `key`, which must be absent.
-    pub(crate) fn insert(&mut self, key: K, value: V) -> &mut V;
-    /// [`Self::insert`] of the value `make` builds from its slot; nothing is filed where it fails.
-    pub(crate) fn try_insert_with<E>(&mut self, key: K, make: impl FnOnce(u32) -> Result<V, E>) -> Result<&mut V, E>;
-    pub(crate) fn remove(&mut self, key: &K) -> Option<V>;
-    /// Drops the entry in `slot` if `is_gone` still names its value.
-    pub(crate) fn remove_slot_if(&mut self, slot: u32, is_gone: impl FnOnce(&V) -> bool) -> Option<(K, V)>;
-    pub(crate) fn retain(&mut self, keep: impl FnMut(&K, &mut V) -> bool);
-    pub(crate) fn values(&self) -> impl Iterator<Item = &V>;     // #[cfg(test)], its callers are tests
-}
-```
-
-- The map and the slab agree, held by the type alone. `RasterAtlas`, `CutoutPlacements` and
-  `Backdrops` each hold one, and their about ten `expect`s for the pair go.
-
-`src/gpu/resource/color_pass.rs`, new [DU7]
-
-```rust
-/// Begin a pass over `view` alone that stores what it draws.
-pub(crate) fn begin<'e>(
-    encoder: &'e mut wgpu::CommandEncoder,
-    label: &str,
-    view: &wgpu::TextureView,
-    load: wgpu::LoadOp<wgpu::Color>,
-) -> wgpu::RenderPass<'e>;
-```
-
-### Shapes
-
-[SH-4]
-
-```rust
-// shape/; `CurvePath` goes
-pub struct CurveShape { pub(crate) bezier: CubicBezier, pub(crate) placement: PointPlacement }
-impl CubicBezier {
-    pub(crate) const fn of_line(a: Vec2, b: Vec2) -> Self;
-    pub(crate) const fn of_quadratic(q: QuadraticBezier) -> Self;
-    pub(crate) const fn is_point(self) -> bool;
-}
-```
 
 ## Ownership graph
 
@@ -118,9 +58,9 @@ WinitHost<T>
    │        ├─ owns Gpu ─ shared DeviceHealth(Arc<AtomicBool>)
    │        ├─ owns AtlasPool { a PageList a format { dry, content (new) }, RowTable, moves }
    │        ├─ owns AtlasTextures, RowTexture, UploadStaging, DisplayFrames, pipelines, WgpuEffectStore
-   │        ├─ owns TextBackend, IconBackend ─ RasterAtlas<K> ─ KeyedSlab<K, AtlasSlot> (new)
-   │        ├─ owns CutoutPlacements ─ KeyedSlab<CutoutKey, PlacedTable> (new)
-   │        ├─ owns Backdrops ─ KeyedSlab<ResultKey, Kept> (new)
+   │        ├─ owns TextBackend, IconBackend ─ RasterAtlas<K> ─ KeyedSlab<K, AtlasSlot>
+   │        ├─ owns CutoutPlacements ─ KeyedSlab<CutoutKey, PlacedTable>
+   │        ├─ owns Backdrops ─ KeyedSlab<ResultKey, Kept>
    │        │      each value: handle AtlasHandle → AtlasPool, its generation tells a stale one
    │        └─ shared Rc<WgpuImageStore>
    ├─ owns loads: LoadEpochs
@@ -326,8 +266,6 @@ gpu::pipeline::effect_pipeline   mod → wgpu_effect_store → effect_device   (
 New files, by the batch that makes them:
 
 ```text
-src/common/keyed_slab.rs                              KeyedSlab                            DU2
-src/gpu/resource/color_pass.rs                        begin                                DU7
 moves
 src/host/winit/frame_present.rs                       FramePresent                         MG1
 src/host/winit/system_report.rs                       SystemReport, DesktopSettings        MG2
@@ -392,39 +330,6 @@ A choice an item marks *Decided* is settled.
 The `before` baselines a timing item compares with are criterion's, in the target folder of the apple
 host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before` makes them again and
 compares. Benches run on an idle machine, one at a time, by the rules of `ps/benches/AGENTS.md`.
-
-## Batch 14: one structure once
-
-Files: `src/common/`, `src/gpu/`, `src/shape/`, `src/scene/node/`, `src/widget_core/`, `palantir-derive/`
-
-- [ ] **DU2: The map-plus-slab of a pool tenant is written three times.**
-  - **Where and what:** raster_atlas/mod.rs, cutout_placements/mod.rs and backdrops/mod.rs each keep `FxHashMap<K, SlabKey>` beside a `GenSlab` whose entry repeats `K`, with the same eviction drain and about ten `expect`s for one invariant. A lookup stays one hash and one index, so the glyph path does the same work. It is worth it: the invariant gets one owner.
-  - **Target:** src/common/keyed_slab.rs:
-    (Declared in the proposal.)
-    `RasterAtlas<K>` holds `KeyedSlab<K, AtlasSlot>` (its `RasterEntry` and `Slab` go; `retire_unplaced` becomes a free fn over the slab, borrowed apart from the wheel); `CutoutPlacements` holds `KeyedSlab<CutoutKey, PlacedTable>` with `key` gone from the entry; `Backdrops` holds `KeyedSlab<ResultKey, Kept>`, whose `file` is `get_mut` else `insert`, as `RasterAtlas::insert_unplaced` is an `insert`: neither's value names its slot. `retain`'s closure releases the pool's item before it answers false, as today. Trap: `remove_slot_if` must compare the handle, not only the slot, as a slot is reused before the drain.
-    - Test once: a value replaced in its slot is left alone by an eviction that names the old one; a removed key's slot is taken by the next insert, and the old key finds nothing. The owners' eviction tests stay; tests that read `cache` use `contains`/`len`.
-  - **Then:** `cargo bench-all -- '^atomic/(text_atlas|encoded_cache)/' --baseline before`. Slower past the noise refutes `KeyedSlab` for `RasterAtlas`; the other two owners still take it.
-
-- [ ] **DU7: The color-only pass descriptor is spelled out in six places.**
-  - **Where and what:** blit_pipeline/mod.rs:76, staging_target.rs:65, backdrop_blur/mod.rs:1034, cutout_tables/mod.rs:165, move_draw.rs:211 and `begin_load_pass` (wgpu_backend/mod.rs:1329), which sits last in `gpu`'s order. They differ in label, view and load op. The main pass (:974) takes timestamp writes and stays.
-  - **Target:** src/gpu/resource/color_pass.rs, before every caller in the order (`texel` is geometry, so not there): `/// Begin a pass over `view` alone that stores what it draws.` `pub(crate) fn begin<'e>(encoder: &'e mut wgpu::CommandEncoder, label: &str, view: &wgpu::TextureView, load: wgpu::LoadOp<wgpu::Color>) -> wgpu::RenderPass<'e>`, called `color_pass::begin`. Delete `begin_load_pass`; the test clear in test_gpu.rs:101 and the passes without timestamps in tests take it too. The blit's comment on why it clears stays at its call. No new test.
-
-- [ ] **SH-4: `CurvePath` keeps an authored form only its lowering reads, with a second test for "no length".**
-  - **Where and what:** `record_curve` (src/shape/record_store/mod.rs:209) is the one reader, of `bezier()` and `point().is_some()`; `BezierGeometry::place` repeats the four-point test on the mapped points. No test names `CurvePath`. `vec2::approx_eq` is already const.
-  - **Target:** `pub struct CurveShape { pub(crate) bezier: CubicBezier, pub(crate) placement: PointPlacement }`; delete `CurvePath`. In src/primitives/geometry/cubic_bezier/mod.rs: `pub(crate) const fn of_line(a: Vec2, b: Vec2) -> Self` (per axis `third = (b - a) / 3.0`, `a + third`, `b - third`), `pub(crate) const fn of_quadratic(q: QuadraticBezier) -> Self` (the `2.0 / 3.0` formula per axis; `From` calls it), `pub(crate) const fn is_point(self) -> bool`. `record_curve` tests `bezier.is_point()`, and `place` tests the mapped cubic by it: two calls stay, as a fit can shrink a curve to a point. The three constructors stay `const fn` and validate the authored points first. Same operations in the same order, so no bit moves; `curves_lower_to_a_cubic_and_its_tight_bbox` holds it. Add to it `is_point`: true for four points within EPS, false with one pull 2·EPS off.
-
-- [ ] **CM-2: The derived `Soa::insert` has no caller that ships, and it is unsafe code.**
-  - **Where and what:** read every `.insert(` receiver in shipped code; none is a Soa type (mesh, effect, quad and image draw rows, `NodeRecord`).
-  - **Target:** delete `insert` from palantir-derive/src/soa.rs:207-229 and its name in the SAFETY comments. Tests: src/renderer/render_buffer/mesh_draw_row.rs pushes `row(2)` then `row(3)` where it inserted; its growth test does 500 pushes, a clone (500), an extend by rows 2000..2500 (1000), a push on the clone (501), and compares the first 500 of both; `an_insert_past_the_last_row_is_refused` goes. src/gpu/pipeline/quad_pipeline/cutout_plan/tests.rs:350 builds the first shadow's stream, pushes `fill()`, extends with the other two shadows.
-
-- [ ] **SC-5: `default_id` is split over two functions that each test the id.**
-  - **Where and what:** src/widget_core/configurator.rs:51,296; `Widget::fill_id` (widget/mod.rs:451) has that one caller. `has_auto_id` is also read at radio_group/mod.rs:397, so it stays.
-  - **Target:** delete `fill_id`; `pub const fn default_id(&mut self, id: WidgetId) -> &mut Self { if self.has_auto_id() { self.id(id); } self }`, with the parameter type it has today.
-  - **Public API:** none (same signature and behavior)
-
-- [ ] **SC-6: `at_most` repeats `Size::min`.**
-  - **Where and what:** src/scene/node/mod.rs:371, one use at :153. The only difference could be a NaN, and `check_min_size` asserts `is_length` first. `Size::min` is `const` (primitives/geometry/size.rs:87).
-  - **Target:** `Some(max) => value.min(max)` at :153; delete `at_most`. `themed_bounds_yield_to_authored_ones` (node/tests.rs:212) covers it unchanged.
 
 ## Batch 15: tests and lints
 
@@ -722,7 +627,7 @@ After the moves. The compiler proves the list: a wrong entry does not resolve.
 - [ ] **MG5: Items wider than the one file that names them.**
   - **Where and what:** each is named only by its own file, or by that file and its child modules (tests, benches), which see private items. Every entry was searched.
   - **Target:** drop the visibility on each:
-    - types: `cutout_plan/mod.rs:170` `CutoutMode`; `primitives/color/hsv.rs:52` `HsvColumn` (MG11 renames it); `gpu/backdrop/backdrop_blur/mod.rs:38` `ResidualLoop`, with `with_loop`. Moot: `RasterEntry` (DU2 deletes it). If that does not land, drop its visibility too.
+    - types: `cutout_plan/mod.rs:170` `CutoutMode`; `primitives/color/hsv.rs:52` `HsvColumn` (MG11 renames it); `gpu/backdrop/backdrop_blur/mod.rs:38` `ResidualLoop`, with `with_loop`.
     - constants: `theme/button.rs:21,23` `ACCENT_HOVER`, `ACCENT_PRESS`; `widgets/dock/dock_state.rs:34` `RATIO_MAX`; `gpu/pipeline/atlas_binding.rs:18` `ATLAS_LISTS`; `backdrop_blur/mod.rs:30` `LEVEL_FORMAT`; `cascade/blur_plan/mod.rs:55,57,59` `MAX_LEVEL_SIGMA`, `MAX_RADIUS`, `MAX_LEVELS`; `renderer/row_table/mod.rs:44,51,55,62` `FIRST_ROWS`, `DEFAULT_MAX_ROWS`, `MAX_ROWS`, `MERGE_GAP_ROWS`; `renderer/render_buffer/clip_chain.rs:17` `DEPTH_BITS`; `renderer/repaint_scissors/mod.rs:15` `AA_PADDING_PX`; `composer/quad_runs/mod.rs:52` `LOOKBACK`; `gpu/resource/effect_image_groups.rs:48` `MAX_GROUPS`; `gpu/resource/decaying_texture.rs:9` `GROWTH_GRANULE`; `gpu/device/device_requirements.rs:37` `PREFERRED_FEATURES`; `text/cosmic/glyph_face.rs:18` `WGHT_AXIS`; `ui/frame_runtime/mod.rs:69` `MAX_WAKES`. `gpu/atlas/page_list/move_budget.rs:28` `DRAWN`; `damage/mod.rs:58` `FULL_REPAINT_THRESHOLD`; `primitives/math/domain/mod.rs:46` `MAX_FILE_LENGTH`; `common/typed_stores.rs:9` `DOWNCAST_ERROR`; `common/sync.rs:11` `POISONED`; `common/non_max.rs:21` `LAST`
     - functions: `backdrop_blur/mod.rs:460` `with_loop`; `gpu/resource/gpu_ctx.rs:140` `write_view`; `theme/mod.rs:546` `faces_valid`; `text_edit/editor.rs:424` `select_range`; `host/winit/window/mod.rs:248` `effective_scale`; `layout/drivers/grid/grid_axis.rs:34,59` `fill_fraction`, `sum_fill`; `animation/spring.rs:55` `velocity_reach`; `primitives/paint/material/mod.rs:234,266` `max_luminance_for`, `min_luminance_for`; `primitives/geometry/rect/mod.rs:212` `spun_radius`; `shape/record_store/mod.rs:591,629` `stage_effect_images`, `stage_mesh`; `ui/frame_runtime/mod.rs:215` `advance_clock`. `domain/mod.rs:273` `is_power_of_two_in`; `backdrop_blur/mod.rs:136` `dest_rect`; `device_requirements.rs:69` `downlevel_against`; `input/scope.rs:184` `grant`; `input/capture.rs:286` `ended_drag`; `primitives/packed/half_simd/mod.rs:75,101` `lane_bits`, `any_lane_above`
     - gated, `pub` to `pub(crate)`: `gpu/test_gpu.rs:77,160` `TestGpu::uncopied_target`, `TestGpu::read_texture` (their callers are the crate's tests alone; `ps/` and Darkroom have none)

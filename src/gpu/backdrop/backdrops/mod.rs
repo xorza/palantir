@@ -16,7 +16,7 @@
 //!   which V3D compiles in full, the B-spline five times: 619 → 1340 instructions, and the board's
 //!   `modal/scrolling` +6.9 % (`.notes/research/2026-11-12-atlas-pool-measurements.md`).
 
-use crate::common::gen_slab::{GenSlab, SlabKey};
+use crate::common::keyed_slab::KeyedSlab;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::atlas_handle::{AtlasHandle, Evicted, Placement};
@@ -43,7 +43,6 @@ use crate::primitives::paint::material::lens_optics::SPECTRUM_SAMPLES;
 use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::render_buffer::backdrop_row::{BackdropRow, BackdropSource, MaterialLook};
 use glam::{UVec2, Vec2};
-use rustc_hash::FxHashMap;
 use std::ops::Range;
 
 /// How a backdrop's composite finds its result and, for a material, holds and covers it, as
@@ -176,12 +175,6 @@ impl Kept {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-struct KeptResult {
-    at: ResultKey,
-    kept: Kept,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct ResultKey {
     owner: RenderOwnerId,
@@ -238,10 +231,9 @@ pub(crate) struct BlurBreak {
 /// ledger to drop. A result this frame's own leave no page for takes a scratch texture.
 #[derive(Debug)]
 pub(crate) struct Backdrops {
-    cache: FxHashMap<ResultKey, SlabKey>,
     /// Each kept result; its pool item or scratch texture carries its entry's slot as its tag, so
     /// an eviction finds its backdrop.
-    results: GenSlab<KeptResult>,
+    results: KeyedSlab<ResultKey, Kept>,
     evicted: Vec<ResultKey>,
     jobs: Vec<BlurJob>,
     breaks: Vec<BlurBreak>,
@@ -295,8 +287,7 @@ impl BackdropResources {
 impl Backdrops {
     pub(crate) fn new(binding: &TextureBinding) -> Self {
         Self {
-            cache: FxHashMap::default(),
-            results: GenSlab::new(),
+            results: KeyedSlab::default(),
             evicted: Vec::new(),
             jobs: Vec::new(),
             breaks: Vec::new(),
@@ -345,14 +336,14 @@ impl Backdrops {
         // Every result the frame reads is stamped first, so making room for one never evicts
         // another, nor a purge takes one the frame drew. An evicted one is dropped below.
         for capture in buffer.backdrops.iter().map(|row| row.capture) {
-            match self.kept(ResultKey {
+            match self.results.get(&ResultKey {
                 owner,
                 key: capture.key,
             }) {
-                Some(Kept::Item(handle)) => {
+                Some(&Kept::Item(handle)) => {
                     let _ = pool.stamp(handle);
                 }
-                Some(Kept::Scratch(id)) => {
+                Some(&Kept::Scratch(id)) => {
                     let _ = pool.stamp_scratch(id);
                 }
                 Some(Kept::Clear(_)) | None => {}
@@ -420,7 +411,7 @@ impl Backdrops {
                     continue;
                 }
                 BackdropSource::Held => {
-                    let shown = self.kept(at).and_then(|kept| match kept {
+                    let shown = self.results.get(&at).and_then(|&kept| match kept {
                         Kept::Clear(kept) => Some(Shown::Clear(kept)),
                         Kept::Item(_) | Kept::Scratch(_) => kept.placed(pool).map(Shown::Result),
                     });
@@ -429,7 +420,7 @@ impl Backdrops {
                     } else {
                         // Evicted after this window's frame decided, by another window's frame
                         // or the pool: the frame shows the clear and its ledger captures again.
-                        self.unfile(at);
+                        self.results.remove(&at);
                         self.evicted.push(at);
                         Shown::Clear(held_clear)
                     }
@@ -534,22 +525,11 @@ impl Backdrops {
     /// which showed a result the decay or a purge took as its clear for a frame.
     pub(crate) fn drop_evicted(&mut self, pool: &mut AtlasPool) {
         let Self {
-            cache,
-            results,
-            evicted,
-            ..
+            results, evicted, ..
         } = self;
+        // A slot whose result went before the drain holds another's, or none.
         let mut drop_taken = |tag: u32, gone: Kept| {
-            let Some(slab_key) = results.key_at(tag as usize) else {
-                return;
-            };
-            let entry = *results.get(slab_key).expect("a slot's key names it");
-            // A slot whose result went before the drain holds another's, or none.
-            if entry.kept == gone {
-                results.remove(slab_key);
-                cache.remove(&entry.at);
-                evicted.push(entry.at);
-            }
+            evicted.extend(results.remove_slot_if(tag, |&kept| kept == gone));
         };
         for Evicted { handle, tag } in pool.drain_evicted(Tenant::Backdrops) {
             drop_taken(tag, Kept::Item(handle));
@@ -561,12 +541,10 @@ impl Backdrops {
 
     /// Drop the results of `owner`'s backdrops not in `live`.
     fn evict(&mut self, owner: RenderOwnerId, live: &BackdropKeys, pool: &mut AtlasPool) {
-        let Self { cache, results, .. } = self;
-        cache.retain(|at, &mut slab_key| {
+        self.results.retain(|at, kept| {
             let keep = at.owner != owner || live.contains(at.key);
             if !keep {
-                let entry = results.remove(slab_key).expect("a cached result is held");
-                entry.kept.release(pool);
+                kept.release(pool);
             }
             keep
         });
@@ -587,7 +565,7 @@ impl Backdrops {
         size: UVec2,
         pool: &mut AtlasPool,
     ) -> Result<Kept, AtlasError> {
-        if let Some(kept) = self.kept(at)
+        if let Some(&kept) = self.results.get(&at)
             && kept.holds(pool, size)
         {
             return Ok(kept);
@@ -595,10 +573,10 @@ impl Backdrops {
         self.drop_result(at, pool);
         let size = size.map(|edge| edge.next_multiple_of(SLOT_GRANULE));
         let scratch = pool.list(RESULTS).prefers_scratch(size);
-        let slab_key = self.results.try_insert_with_key(|slab_key| {
+        let filed = self.results.try_insert_with(at, |tag| {
             let owner = ItemOwner {
                 tenant: Tenant::Backdrops,
-                tag: slab_key.idx,
+                tag,
             };
             let kept = if scratch {
                 Kept::Scratch(pool.acquire_scratch(RESULTS, owner, size)?)
@@ -613,46 +591,21 @@ impl Backdrops {
                     }
                 }
             };
-            Ok(KeptResult { at, kept })
-        })?;
-        self.cache.insert(at, slab_key);
-        Ok(self.results.get(slab_key).expect("filed above").kept)
-    }
-
-    fn kept(&self, at: ResultKey) -> Option<Kept> {
-        let &slab_key = self.cache.get(&at)?;
-        Some(
-            self.results
-                .get(slab_key)
-                .expect("a cached result is held")
-                .kept,
-        )
+            Ok(kept)
+        });
+        filed.copied()
     }
 
     fn file(&mut self, at: ResultKey, kept: Kept) {
-        if let Some(&slab_key) = self.cache.get(&at) {
-            self.results
-                .get_mut(slab_key)
-                .expect("a cached result is held")
-                .kept = kept;
+        if let Some(held) = self.results.get_mut(&at) {
+            *held = kept;
         } else {
-            let slab_key = self.results.insert(KeptResult { at, kept });
-            self.cache.insert(at, slab_key);
+            self.results.insert(at, kept);
         }
     }
 
-    fn unfile(&mut self, at: ResultKey) -> Option<Kept> {
-        let slab_key = self.cache.remove(&at)?;
-        Some(
-            self.results
-                .remove(slab_key)
-                .expect("a cached result is held")
-                .kept,
-        )
-    }
-
     fn drop_result(&mut self, at: ResultKey, pool: &mut AtlasPool) {
-        if let Some(kept) = self.unfile(at) {
+        if let Some(kept) = self.results.remove(&at) {
             kept.release(pool);
         }
     }

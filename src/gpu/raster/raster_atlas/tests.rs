@@ -2,6 +2,7 @@
 //! an eviction reaching it, its keys forgotten, and the expiry of its empty entries.
 
 use super::*;
+use crate::common::gen_slab::SlabKey;
 use crate::gpu::atlas::atlas_handle::{AtlasHandle, Placement};
 use glam::{I16Vec2, IVec2, U16Vec2, UVec2};
 
@@ -124,11 +125,12 @@ fn a_raster_is_found_where_the_pool_holds_it() {
     assert_eq!(atlas.cached_len(), 3);
 }
 
-/// With every mask page full of glyphs no frame drew this frame or the last, two icons evict two of
-/// them. The glyph tenant learns of one at its lookup, which misses and drops the key, and of the
-/// other at its drain; both count, both handles read as stale in the pool, and the other two glyphs
-/// stay. A key filed in the slot the lookup freed, before the drain, stays: the eviction's tag
-/// names the slot, whose raster is no longer the evicted one.
+/// With every mask page full of glyphs no frame drew this frame or the last, three icons evict
+/// three of them. The glyph tenant learns of two at their lookups, which miss and drop the keys,
+/// and of the third at its drain; all count, their handles read as stale in the pool, and the
+/// fourth glyph stays. Keys filed in the slots the lookups freed, before the drain, stay, one that
+/// draws nothing and one with a raster: the eviction's tag names the slot, whose raster is no
+/// longer the evicted one.
 #[test]
 fn an_eviction_reaches_its_tenant() {
     let mut pool = pool();
@@ -139,31 +141,30 @@ fn an_eviction_reaches_its_tenant() {
         .map(|id| insert(&mut glyphs, &mut pool, key(id), AtlasFormat::R8, full))
         .collect();
     pool.advance_to(2);
-    for id in 0..2 {
+    for id in 0..3 {
         insert(&mut icons, &mut pool, key(id), AtlasFormat::R8, full);
     }
-    assert_eq!(
-        glyphs.find(&mut pool, &key(0)),
-        None,
-        "evicted, found at the lookup"
-    );
-    glyphs.insert_unplaced(key(9), 2);
-    glyphs.drop_evicted(&mut pool);
-    assert_eq!(
-        glyphs.find(&mut pool, &key(9)),
-        Some(Found::Nothing),
-        "filed in the freed slot, kept"
-    );
-    assert_eq!(glyphs.cached_len(), 3);
-    assert_eq!(glyphs.counters.evictions.count(), 2);
-    for placement in &held[..2] {
-        assert_eq!(pool.stamp(placement.raster.handle), None);
-    }
-    for (id, placement) in (2..4).zip(&held[2..]) {
+    for id in 0..2 {
         assert_eq!(
             glyphs.find(&mut pool, &key(id)),
-            Some(Found::Raster(*placement))
+            None,
+            "evicted, found at the lookup"
         );
+    }
+    glyphs.insert_unplaced(key(8), 2);
+    let colored = insert(&mut glyphs, &mut pool, key(9), AtlasFormat::Rgba8, full);
+    glyphs.drop_evicted(&mut pool);
+    for (id, want) in [
+        (8, Found::Nothing),
+        (9, Found::Raster(colored)),
+        (3, Found::Raster(held[3])),
+    ] {
+        assert_eq!(glyphs.find(&mut pool, &key(id)), Some(want), "{id} kept");
+    }
+    assert_eq!(glyphs.cached_len(), 3);
+    assert_eq!(glyphs.counters.evictions.count(), 3);
+    for placement in &held[..3] {
+        assert_eq!(pool.stamp(placement.raster.handle), None);
     }
 }
 
@@ -218,42 +219,28 @@ fn a_drained_ticket_retires_only_its_own_stale_empty() {
         unplaced(1024), // freshly found -> re-filed
         placed,         // placed -> the pool's to reclaim
     ];
-    let mut cache = FxHashMap::default();
-    let mut entries = GenSlab::new();
+    let mut entries = KeyedSlab::default();
     for (i, slot) in slots.into_iter().enumerate() {
-        let key = key(i as u16 + 1);
-        cache.insert(key, entries.insert(RasterEntry { slot, key }));
+        entries.insert(key(i as u16 + 1), slot);
     }
-    let mut slab = Slab {
-        cache: &mut cache,
-        entries: &mut entries,
-    };
+    let mut retire = |id| retire_unplaced(&mut entries, key(id), 1024);
 
-    assert_eq!(slab.retire_unplaced(key(1), 1024), None);
-    assert_eq!(slab.retire_unplaced(key(2), 1024), None);
+    assert_eq!(retire(1), None);
+    assert_eq!(retire(2), None);
     assert_eq!(
-        slab.retire_unplaced(key(3), 1024),
+        retire(3),
         Some(1025),
         "an entry still inside its window is re-filed for its own deadline",
     );
-    assert_eq!(slab.retire_unplaced(key(4), 1024), Some(1145));
+    assert_eq!(retire(4), Some(1145));
     assert_eq!(
-        slab.retire_unplaced(key(5), 1024),
+        retire(5),
         None,
         "a placed entry is not this wheel's business",
     );
     // A second ticket for a reclaimed key is a no-op, making an early or duplicate fire safe.
-    assert_eq!(slab.retire_unplaced(key(1), 1024), None);
+    assert_eq!(retire(1), None);
 
-    assert!(
-        !cache.contains_key(&key(1)),
-        "stale empty must be reclaimed"
-    );
-    assert!(!cache.contains_key(&key(2)), "boundary empty too");
-    assert!(cache.contains_key(&key(3)), "one frame short of the window");
-    assert!(cache.contains_key(&key(4)), "fresh empty survives");
-    assert!(cache.contains_key(&key(5)), "placed entry is untouched");
-    // Reclaimed slab slots are vacant, and the kept ones hold their entries.
-    let vacant: Vec<bool> = (0..5).map(|idx| entries.at(idx).is_none()).collect();
-    assert_eq!(vacant, [true, true, false, false, false]);
+    let kept = (1..=5).filter(|&id| entries.contains(&key(id)));
+    assert_eq!(kept.collect::<Vec<_>>(), [3, 4, 5]);
 }

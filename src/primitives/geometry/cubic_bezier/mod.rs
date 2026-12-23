@@ -29,6 +29,41 @@ impl CubicBezier {
         vec2::offset(self.p3);
     }
 
+    /// The cubic tracing the line from `a` to `b` at an even speed: its pulls at the thirds.
+    pub(crate) const fn of_line(a: Vec2, b: Vec2) -> Self {
+        let third = Vec2::new((b.x - a.x) / 3.0, (b.y - a.y) / 3.0);
+        Self {
+            p0: a,
+            p1: Vec2::new(a.x + third.x, a.y + third.y),
+            p2: Vec2::new(b.x - third.x, b.y - third.y),
+            p3: b,
+        }
+    }
+
+    /// The cubic tracing `quadratic` exactly: inner points `p0 + 2/3·(p1 - p0)` and
+    /// `p2 + 2/3·(p1 - p2)`.
+    pub(crate) const fn of_quadratic(quadratic: QuadraticBezier) -> Self {
+        const fn pulled(end: Vec2, pull: Vec2) -> Vec2 {
+            Vec2::new(
+                end.x + (pull.x - end.x) * (2.0 / 3.0),
+                end.y + (pull.y - end.y) * (2.0 / 3.0),
+            )
+        }
+        let QuadraticBezier { p0, p1, p2 } = quadratic;
+        Self {
+            p0,
+            p1: pulled(p0, p1),
+            p2: pulled(p2, p1),
+            p3: p2,
+        }
+    }
+
+    /// Whether every control point meets the first, so the curve has no length.
+    pub(crate) const fn is_point(self) -> bool {
+        let Self { p0, p1, p2, p3 } = self;
+        vec2::approx_eq(p0, p1) && vec2::approx_eq(p0, p2) && vec2::approx_eq(p0, p3)
+    }
+
     /// Tight bbox of the curve trace, not its control polygon (which overstates the extent). Solve `B'(t) = 0` per axis, keep roots in `(0, 1)`, combine with the endpoints.
     ///
     /// `B'(t)/3 = (p1 - p0) + 2t(p0 - 2p1 + p2) + t²(-p0 + 3p1 - 3p2 + p3)`,
@@ -74,17 +109,11 @@ impl CubicBezier {
     }
 }
 
-/// The cubic tracing the quadratic exactly: inner points `p0 + 2/3·(p1 - p0)` and `p2 + 2/3·(p1 - p2)`.
+/// The cubic tracing the quadratic exactly.
 impl From<QuadraticBezier> for CubicBezier {
     #[inline]
     fn from(quadratic: QuadraticBezier) -> Self {
-        let QuadraticBezier { p0, p1, p2 } = quadratic;
-        Self {
-            p0,
-            p1: p0 + (p1 - p0) * (2.0 / 3.0),
-            p2: p2 + (p1 - p2) * (2.0 / 3.0),
-            p3: p2,
-        }
+        Self::of_quadratic(quadratic)
     }
 }
 

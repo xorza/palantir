@@ -445,18 +445,6 @@ impl Widget {
         self.node
             .set_mode(LayoutMode::Scroll(axes.fit_content(size)));
     }
-
-    /// Identity's half of "explicit wins, the theme fills in the rest"; silence is an auto
-    /// recipe ([`ScopedRecipe::Auto`]).
-    #[inline]
-    pub(crate) const fn fill_id(&mut self, id: WidgetId) {
-        if matches!(
-            self.ident,
-            Ident::Recipe(IdRecipe::Scoped(ScopedRecipe::Auto(_)))
-        ) {
-            self.ident = Ident::Recipe(IdRecipe::Verbatim(id));
-        }
-    }
 }
 
 impl Configure for Widget {

@@ -11,6 +11,7 @@ use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use crate::gpu::pipeline::quad_pipeline::SHADOW_INSTANCE_ATTRS;
 use crate::gpu::pipeline::quad_pipeline::cutout_placements::CutoutPlacements;
 use crate::gpu::pipeline::quad_pipeline::cutout_plan::{BakeTable, CornerTables, CutoutPlan};
+use crate::gpu::resource::color_pass;
 use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::gpu::resource::pipeline_recipe::{self, PipelineRecipe, vertex_attr};
@@ -164,22 +165,12 @@ impl CutoutTables {
         let mut start = 0;
         for run in self.instances.chunk_by(|a, b| a.page() == b.page()) {
             let end = start + run.len() as u32;
-            let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("palantir.quad.cutouts.bake"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: views[run[0].page()],
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
+            let mut pass = color_pass::begin(
+                ctx.encoder,
+                "palantir.quad.cutouts.bake",
+                views[run[0].page()],
+                wgpu::LoadOp::Load,
+            );
             pass.set_pipeline(&self.bake_pipeline);
             pass.set_vertex_buffer(0, self.tables.buffer.slice(..));
             pass.draw(0..4, start..end);

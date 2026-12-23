@@ -1,5 +1,6 @@
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::quadratic_bezier::QuadraticBezier;
+use crate::primitives::math::domain::EPS;
 use crate::primitives::math::domain::internals::assert_close;
 use glam::Vec2;
 
@@ -25,6 +26,49 @@ fn quadratic_promotion_moves_the_inner_cps() {
     assert_eq!(q2, p2 + (c - p2) * two_thirds);
     assert_eq!(q1, Vec2::new(33.333336, 66.66667));
     assert_eq!(q2, Vec2::new(66.666664, 66.66667));
+}
+
+/// A curve is a point where every control point is within `EPS` of the first: one of any three 2
+/// `EPS` off gives it length, and four half an `EPS` apart none.
+#[test]
+fn a_curve_is_a_point_where_its_points_meet() {
+    let at = Vec2::ONE;
+    let point = CubicBezier::of_line(at, at);
+    let off = |by: f32| Vec2::new(by * EPS, 0.0);
+    assert_eq!((point.p1, point.p2), (at, at));
+    assert!(point.is_point());
+    let near = CubicBezier {
+        p1: at + off(0.5),
+        p2: at - off(0.5),
+        p3: at + off(0.5),
+        ..point
+    };
+    assert!(near.is_point());
+    for (name, curve) in [
+        (
+            "p1",
+            CubicBezier {
+                p1: at + off(2.0),
+                ..point
+            },
+        ),
+        (
+            "p2",
+            CubicBezier {
+                p2: at + off(2.0),
+                ..point
+            },
+        ),
+        (
+            "p3",
+            CubicBezier {
+                p3: at + off(2.0),
+                ..point
+            },
+        ),
+    ] {
+        assert!(!curve.is_point(), "{name}");
+    }
 }
 
 #[test]

@@ -3,7 +3,6 @@
 use crate::common::hash::Hasher;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::size::Size;
-use crate::primitives::math::domain::vec2;
 use crate::primitives::math::float_hash::FloatHash;
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::line_style::LineCap;
@@ -27,10 +26,11 @@ impl BezierGeometry {
         let map = self.placement.map(self.bezier.bbox(), owner_size);
         let CubicBezier { p0, p1, p2, p3 } = self.bezier;
         let [p0, p1, p2, p3] = [p0, p1, p2, p3].map(|p| map.apply(p));
-        if vec2::approx_eq(p0, p1) && vec2::approx_eq(p0, p2) && vec2::approx_eq(p0, p3) {
+        let bezier = CubicBezier { p0, p1, p2, p3 };
+        if bezier.is_point() {
             return PlacedStroke::dot(p0, cap, width);
         }
-        PlacedStroke::Curve(CurveBasis::Cubic(CubicBezier { p0, p1, p2, p3 }))
+        PlacedStroke::Curve(CurveBasis::Cubic(bezier))
     }
 
     pub(crate) fn hash_into(self, h: &mut Hasher) {

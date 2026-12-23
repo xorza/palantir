@@ -20,6 +20,8 @@ use crate::gpu::device::gpu_wait::GpuWait;
 use crate::gpu::device::requested_gpu::GpuRequest;
 use crate::gpu::error::GpuRequestError;
 #[cfg(test)]
+use crate::gpu::resource::color_pass;
+#[cfg(test)]
 use crate::gpu::resource::gpu_ctx::GpuCtx;
 #[cfg(test)]
 use crate::gpu::resource::upload_staging::UploadStaging;
@@ -98,19 +100,12 @@ impl TestGpu {
             .gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("palantir.test.clear"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(color),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            ..Default::default()
-        }));
+        drop(color_pass::begin(
+            &mut encoder,
+            "palantir.test.clear",
+            &view,
+            wgpu::LoadOp::Clear(color),
+        ));
         self.gpu.queue.submit([encoder.finish()]);
     }
 

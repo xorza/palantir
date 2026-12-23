@@ -1,6 +1,7 @@
 //! Drawing the retained backbuffer onto a target that cannot be copied into.
 
 use crate::gpu::device::gpu::Gpu;
+use crate::gpu::resource::color_pass;
 use crate::gpu::resource::pipeline_recipe::PipelineRecipe;
 use crate::gpu::resource::shader_body::ShaderBody;
 use crate::gpu::resource::texture_binding::TextureBinding;
@@ -73,23 +74,13 @@ pub(crate) fn draw(
     target: &wgpu::TextureView,
     pipeline: &wgpu::RenderPipeline,
 ) {
-    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some("palantir.renderer.blit"),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view: target,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                // Clear, though every texel is written: on tilers a clear skips loading tile memory.
-                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                store: wgpu::StoreOp::Store,
-            },
-        })],
-        depth_stencil_attachment: None,
-        timestamp_writes: None,
-        occlusion_query_set: None,
-        multiview_mask: None,
-    });
+    let mut pass = color_pass::begin(
+        encoder,
+        "palantir.renderer.blit",
+        target,
+        // Clear, though every texel is written: on tilers a clear skips loading tile memory.
+        wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+    );
     pass.set_pipeline(pipeline);
     pass.set_bind_group(0, source, &[]);
     pass.draw(0..3, 0..1);
