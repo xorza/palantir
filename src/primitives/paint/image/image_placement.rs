@@ -17,10 +17,21 @@ pub(crate) enum ImagePlacement {
     /// ignored) and wrapped with `fract()` in the shader: `scale` is the repeat count (`uv_size`),
     /// `offset` the scroll phase (`uv_min`).
     Tile { offset: Vec2, scale: Vec2 },
+    /// Repeat from the paint rect's top left, one repeat `size` logical px, as CSS
+    /// `background-size` sizes a repeated background: the repeat count follows the rect.
+    TileOf { size: Vec2 },
 }
 
 impl ImagePlacement {
     pub(crate) const FILL: Self = Self::Fit(Fit::Fill);
+
+    /// Whether the image repeats, so its UV wraps.
+    pub(crate) const fn is_tiled(self) -> bool {
+        match self {
+            Self::Fit(_) => false,
+            Self::Tile { .. } | Self::TileOf { .. } => true,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -76,6 +87,11 @@ impl ImagePlacement {
                 uv_min: offset,
                 uv_size: scale,
             },
+            Self::TileOf { size } => FitRect {
+                rect: base,
+                uv_min: Vec2::ZERO,
+                uv_size: Vec2::new(bw / size.x, bh / size.y),
+            },
         }
     }
 }
@@ -96,6 +112,7 @@ impl NanCheck for ImagePlacement {
         match self {
             Self::Fit(_) => false,
             Self::Tile { offset, scale } => offset.has_nan() || scale.has_nan(),
+            Self::TileOf { size } => size.has_nan(),
         }
     }
 }

@@ -9,5 +9,6 @@ pub(crate) mod lowered_border;
 pub(crate) mod lowered_brush;
 pub(crate) mod lowered_material;
 pub(crate) mod lowered_paint;
+pub(crate) mod lowered_ring;
 pub(crate) mod lowered_shadow;
 pub(crate) mod lowered_stroke;

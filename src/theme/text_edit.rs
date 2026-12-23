@@ -2,7 +2,7 @@
 //! have no state.
 
 use crate::animation::animation_spec::AnimationSpec;
-use crate::primitives::color::{RgbaF32, TEXT_CONTRAST};
+use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
@@ -86,7 +86,7 @@ impl TextEditTheme {
             .with_border(Border::new(p.border_focused, border_width));
         let disabled_chrome = Chrome::rounded(p.element, radius)
             .with_border(Border::new(p.border_soft(), border_width));
-        let selection = selection_wash(p);
+        let selection = p.accent_wash(&[p.element_mid], SELECTION_MAX);
         // `hovered` defaults to `normal`.
         let normal = WidgetLook::new(normal_chrome);
         Self {
@@ -148,16 +148,3 @@ impl ThemeSlot for TextEditTheme {
 
 /// The most of the accent, in 255ths, a selection wash takes, so it stays a tint.
 const SELECTION_MAX: u8 = 61;
-
-/// The selection wash: the accent at the most, in 255ths and at most [`SELECTION_MAX`], that keeps
-/// the text at WCAG 4.5:1 over a field's `element_mid` washed with it, blended in linear light as
-/// the composite blends (`theme/tests/floors.rs` holds every palette to it). A light accent
-/// under light ink takes less, as more of it would lift the wash toward the ink.
-fn selection_wash(p: &Palette) -> RgbaF32 {
-    let reads = |a8: u8| {
-        let a = p.accent.with_alpha8(a8).a;
-        p.text.contrast_ratio(p.element_mid.mix(p.accent, a)) >= TEXT_CONTRAST
-    };
-    let a8 = (0..=SELECTION_MAX).rev().find(|&a8| reads(a8)).unwrap_or(0);
-    p.accent.with_alpha8(a8)
-}

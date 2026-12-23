@@ -3,7 +3,7 @@
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::color::color_model::ColorModel;
-use crate::primitives::geometry::rect::Rect;
+use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::domain;
 use crate::primitives::paint::image::Image;
@@ -18,7 +18,7 @@ use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::{AxisKeys, UNIT_PAGE, UNIT_STEP};
 use crate::widgets::checkerboard::Checkerboard;
 use crate::widgets::color_surface;
-use crate::widgets::value_area::{AreaValue, ValueArea};
+use crate::widgets::value_area::{AreaValue, HandleAt, ValueArea};
 use glam::Vec2;
 
 /// A one-axis bar of a color picker: the hue ramp, or one color's alpha ramp over its checker.
@@ -176,24 +176,25 @@ impl AreaValue for StripKind<'_> {
         surface.fill(image);
     }
 
-    fn underlay(&self, ui: &mut Ui, theme: &ColorPickerTheme, size: Size) {
+    fn underlay(&self, ui: &mut Ui, theme: &ColorPickerTheme) {
         if self.paint().wants_checker() {
-            Checkerboard::new(theme).paint(ui, Rect::new(0.0, 0.0, size.w, size.h));
+            Checkerboard::new(theme).paint(ui, Shape::rect());
         }
     }
 
-    fn marker(&self, ui: &mut Ui, theme: &ColorPickerTheme, size: Size) {
+    fn handle_at(&self) -> HandleAt {
+        HandleAt::Across(self.read())
+    }
+
+    fn handle(ui: &mut Ui, theme: &ColorPickerTheme) {
         let width = domain::length_at_least(theme.handle_width, 0.0);
-        let x = self.read() * size.w;
-        let (top, bottom) = (Vec2::new(x, 0.0), Vec2::new(x, size.h));
-        ui.add_shape(
-            Shape::line(top, bottom),
-            Stroke::new(theme.handle_outer, width * 2.5),
-        );
-        ui.add_shape(
-            Shape::line(top, bottom),
-            Stroke::new(theme.handle_inner, width),
-        );
+        for (color, width) in [
+            (theme.handle_outer, width * 2.5),
+            (theme.handle_inner, width),
+        ] {
+            let line = Shape::line(Vec2::ZERO, Vec2::Y).fit(Fit::Fill);
+            ui.add_shape(line, Stroke::new(color, width));
+        }
     }
 }
 

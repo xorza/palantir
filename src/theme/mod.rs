@@ -47,6 +47,7 @@ use crate::primitives::effect::press_params::PressParams;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::layout::clip_mode::ClipMode;
+use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::ink_bound::fallback_alpha;
@@ -210,19 +211,28 @@ pub(crate) enum ThemeTextRef<'a> {
 /// of a new type fails to compile until its type says what it holds.
 pub(crate) trait ThemeWalk {
     /// Each text slot, in field order, to read.
-    fn each_text<F>(&self, f: &mut F)
+    #[inline]
+    fn each_text<F>(&self, _: &mut F)
     where
-        F: FnMut(ThemeTextRef<'_>);
+        F: FnMut(ThemeTextRef<'_>),
+    {
+    }
 
     /// Each text slot, in field order, to write.
-    fn each_text_mut<F>(&mut self, f: &mut F)
+    #[inline]
+    fn each_text_mut<F>(&mut self, _: &mut F)
     where
-        F: FnMut(ThemeText<'_>);
+        F: FnMut(ThemeText<'_>),
+    {
+    }
 
     /// Each text slot, in field order, to write beside the same slot of `other`.
-    fn zip_text_mut<F>(&mut self, other: &mut Self, f: &mut F)
+    #[inline]
+    fn zip_text_mut<F>(&mut self, _: &mut Self, _: &mut F)
     where
-        F: FnMut(ThemeText<'_>, ThemeText<'_>);
+        F: FnMut(ThemeText<'_>, ThemeText<'_>),
+    {
+    }
 
     /// Each press slot, in field order, to read ([`Theme::press_effects`]).
     #[inline]
@@ -241,32 +251,11 @@ pub(crate) trait ThemeWalk {
     }
 }
 
-/// A walk that visits nothing, for each value type that holds no text or press slot.
+/// A walk that visits nothing, for each value type that holds no slot.
 macro_rules! no_theme_walk {
-    ($($ty:ty),* $(,)?) => {$(
-        impl ThemeWalk for $ty {
-            #[inline]
-            fn each_text<F>(&self, _: &mut F)
-            where
-                F: FnMut(ThemeTextRef<'_>),
-            {
-            }
-
-            #[inline]
-            fn each_text_mut<F>(&mut self, _: &mut F)
-            where
-                F: FnMut(ThemeText<'_>),
-            {
-            }
-
-            #[inline]
-            fn zip_text_mut<F>(&mut self, _: &mut Self, _: &mut F)
-            where
-                F: FnMut(ThemeText<'_>, ThemeText<'_>),
-            {
-            }
-        }
-    )*};
+    ($($ty:ty),* $(,)?) => {
+        $(impl ThemeWalk for $ty {})*
+    };
 }
 
 no_theme_walk!(
@@ -277,6 +266,7 @@ no_theme_walk!(
     Spacing,
     Duration,
     RgbaF32,
+    Border,
     AnimationSpec,
     ClipMode,
     CloseShown,
@@ -307,29 +297,8 @@ impl ThemeWalk for TextStyle {
     }
 }
 
-/// A material a slot may leave out, which holds no text.
+/// A material a slot may leave out.
 impl ThemeWalk for Option<Material> {
-    #[inline]
-    fn each_text<F>(&self, _: &mut F)
-    where
-        F: FnMut(ThemeTextRef<'_>),
-    {
-    }
-
-    #[inline]
-    fn each_text_mut<F>(&mut self, _: &mut F)
-    where
-        F: FnMut(ThemeText<'_>),
-    {
-    }
-
-    #[inline]
-    fn zip_text_mut<F>(&mut self, _: &mut Self, _: &mut F)
-    where
-        F: FnMut(ThemeText<'_>, ThemeText<'_>),
-    {
-    }
-
     #[inline]
     fn each_material<F>(&self, f: &mut F)
     where
@@ -341,29 +310,8 @@ impl ThemeWalk for Option<Material> {
     }
 }
 
-/// A press slot, which holds no text.
+/// A press slot.
 impl ThemeWalk for Option<PressEffect> {
-    #[inline]
-    fn each_text<F>(&self, _: &mut F)
-    where
-        F: FnMut(ThemeTextRef<'_>),
-    {
-    }
-
-    #[inline]
-    fn each_text_mut<F>(&mut self, _: &mut F)
-    where
-        F: FnMut(ThemeText<'_>),
-    {
-    }
-
-    #[inline]
-    fn zip_text_mut<F>(&mut self, _: &mut Self, _: &mut F)
-    where
-        F: FnMut(ThemeText<'_>, ThemeText<'_>),
-    {
-    }
-
     #[inline]
     fn each_press<F>(&self, f: &mut F)
     where
@@ -581,7 +529,8 @@ impl Theme {
     ///
     /// # Panics
     ///
-    /// When a text step of `m` makes a face the shaper refuses, as a `body` of 0 would.
+    /// When a text step of `m` makes a face the shaper refuses, as a `body` of 0 would, or `m`'s
+    /// float material does not hold its kinds or its fill alpha is no fraction.
     #[track_caller]
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let theme = Self {

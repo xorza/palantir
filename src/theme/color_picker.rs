@@ -68,7 +68,7 @@ pub struct ColorPickerTheme {
     #[serde(deserialize_with = "crate::primitives::file::positive")]
     pub checker_cell: f32,
     /// What a [`crate::ColorButton`], a [`crate::ColorSwatch`] and the preview chip wear in each
-    /// state, as a button does: the chip's color fills inside the chrome's border.
+    /// state, as a button does: the chip's color is the chrome's fill, under its border.
     pub chip: ButtonTheme,
     /// Laid over the colors of a disabled field, bar, chip or swatch, whose colors no look can
     /// dim: the panel's color at half alpha, 128/255 on the grid a saved color keeps, reads as
@@ -143,6 +143,11 @@ fn mono_edit(p: &Palette, m: &Metrics) -> TextEditTheme {
 impl ColorPickerTheme {
     /// The control's own sizes and the handle's ink are fixed; its lines and popup geometry come
     /// from `m`, its checker, border, popup fill and text from `p`.
+    ///
+    /// # Panics
+    ///
+    /// When [`Metrics::float_material`] does not hold its kinds or its fill alpha is no fraction.
+    #[track_caller]
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let mut theme = Self {
             field_width: 208.0,
@@ -177,7 +182,7 @@ impl ColorPickerTheme {
                     .with_font_size(m.text.caption)
             },
         };
-        if let Some(float) = &m.float_material {
+        if let Some(float) = m.checked_float() {
             theme.try_dress(float, &TextStyle::from_parts(p, m)).ok();
         }
         theme

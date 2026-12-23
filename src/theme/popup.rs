@@ -41,9 +41,14 @@ impl PopupTheme {
     /// [`Palette::popup_panel`], the menus' and the picker's surface, at the picker's inset, in
     /// [`Metrics::float_material`] held for the muted ink, which a menu row's shortcut and the
     /// picker's channel names read in, as an app fills a bare popup with rows like a menu's.
+    ///
+    /// # Panics
+    ///
+    /// When [`Metrics::float_material`] does not hold its kinds or its fill alpha is no fraction.
+    #[track_caller]
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let mut theme = Self::undressed(p, m);
-        if let Some(float) = &m.float_material {
+        if let Some(float) = m.checked_float() {
             let ink = MenuItemTheme::from_parts(p, m).shortcut_ink(&TextStyle::from_parts(p, m));
             theme.try_dress(float, ink).ok();
         }

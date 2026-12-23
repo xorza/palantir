@@ -159,6 +159,7 @@ fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::paint::image::Image;
     use crate::primitives::paint::image::image_placement::ImagePlacement;
+    use crate::renderer::render_buffer::image_flags::ImageFlags;
     use crate::shape::Shape;
 
     let fits = [
@@ -170,10 +171,14 @@ fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
             offset: Vec2::ZERO,
             scale: Vec2::splat(2.0),
         },
+        ImagePlacement::TileOf {
+            size: Vec2::splat(12.0),
+        },
     ];
     let placed = |paint: ImagePaint, placement| match placement {
         ImagePlacement::Fit(fit) => paint.fit(fit),
         ImagePlacement::Tile { offset, scale } => paint.tile(offset, scale),
+        ImagePlacement::TileOf { size } => paint.tile_of(size),
     };
     // Hand-computed: Contain scales min(100/200, 100/100) = 0.5 → 100×50, centered at y = 40 + 25;
     // Natural paints 200×100 centered, x = 40 + (100 - 200)/2 = -10, y = 40.
@@ -183,6 +188,7 @@ fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
         Rect::new(40.0, 65.0, 100.0, 50.0),
         node,
         Rect::new(-10.0, 40.0, 200.0, 100.0),
+        node,
         node,
     ];
     let mut h = Harness::mono(UVec2::new(300, 300));
@@ -214,6 +220,15 @@ fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
             cmds.calls[0].as_image().unwrap().paint.rect,
             expected,
             "{fit:?} draw"
+        );
+        let flags = cmds.calls[0].as_image().unwrap().paint.flags;
+        assert_eq!(
+            flags,
+            match fit {
+                ImagePlacement::Fit(_) => ImageFlags::NONE,
+                ImagePlacement::Tile { .. } | ImagePlacement::TileOf { .. } => ImageFlags::TILED,
+            },
+            "{fit:?}"
         );
         let mut rows = Vec::new();
         h.ui().cascade().owned_paints(h.ui().forest(), &mut rows);

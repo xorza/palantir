@@ -280,14 +280,15 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
                 // `Ui::gpu_views`, which the hash cannot see; a new paint takes a new target `id`.
                 ImageSource::GpuView { id, epoch } => (true, 0, id, *epoch),
             };
-            let (tile, fit) = match placement {
-                ImagePlacement::Fit(fit) => (None, *fit as u8),
-                ImagePlacement::Tile { offset, scale } => (Some((offset, scale)), 0),
+            let (kind, fit) = match placement {
+                ImagePlacement::Fit(fit) => (0, *fit as u8),
+                ImagePlacement::Tile { .. } => (1, 0),
+                ImagePlacement::TileOf { .. } => (2, 0),
             };
             h.write_u64(
                 Word::new()
                     .bit(gpu_view)
-                    .bit(tile.is_some())
+                    .u2(kind)
                     .u2(*min_filter as u8)
                     .u2(*mag_filter as u8)
                     .u2(*downsample as u8)
@@ -297,9 +298,13 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
             );
             h.write_u64(id.0);
             h.write_u64(payload);
-            if let Some((offset, scale)) = tile {
-                offset.hash_visual(h);
-                scale.hash_visual(h);
+            match placement {
+                ImagePlacement::Fit(_) => {}
+                ImagePlacement::Tile { offset, scale } => {
+                    offset.hash_visual(h);
+                    scale.hash_visual(h);
+                }
+                ImagePlacement::TileOf { size } => size.hash_visual(h),
             }
         }
         // The handle's `view_box` is constant per `(set, icon)`, and `IconSetId` carries a

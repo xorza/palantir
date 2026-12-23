@@ -16,7 +16,7 @@ pub(crate) struct ChromeRow {
     pub(crate) shadow: LoweredShadow,
     pub(crate) hash: ContentHash,
     /// Whether the focus ring draws over this chrome: set on the one node per tree holding
-    /// keyboard focus. A flag, not a stroke ([`Tree::focus_ring`](crate::scene::tree::Tree) holds
+    /// keyboard focus. A flag, not the bands ([`Tree::focus_ring`](crate::scene::tree::Tree) holds
     /// it once); folded into `hash` for damage.
     pub(crate) ring: bool,
 }

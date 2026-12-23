@@ -917,6 +917,7 @@ FocusRingTheme
     struct FocusRingTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
         pub color: RgbaF32
         pub width: f32
+        pub inner: Border
         pub const fn from_parts(p: &Palette, m: &Metrics) -> Self
 
 FontFamily

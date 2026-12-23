@@ -16,6 +16,8 @@ use std::num::NonZeroU32;
 ///   `uv_size.x = 0.5`, `uv_min.x = 0.25`.
 /// - `Natural`: intrinsic 100×50, centered.
 /// - `Tile`: raw UV, full rect.
+/// - `TileOf` 12×10: the full rect, on 162×14 px 162 / 12 = 13.5 by 14 / 10 = 1.4 repeats from
+///   its top left.
 #[test]
 fn image_fit_modes_resolve_to_expected_rects_and_uv() {
     let base = Rect::new(0.0, 0.0, 200.0, 200.0);
@@ -70,6 +72,16 @@ fn image_fit_modes_resolve_to_expected_rects_and_uv() {
             "{fit:?} over {intrinsic:?}",
         );
     }
+
+    let bar = Rect::new(5.0, 7.0, 162.0, 14.0);
+    let tile_of = ImagePlacement::TileOf {
+        size: Vec2::new(12.0, 10.0),
+    };
+    let got = tile_of.resolve(bar, img);
+    assert_eq!(
+        (got.rect, got.uv_min, got.uv_size),
+        (bar, Vec2::ZERO, Vec2::new(13.5, 1.4))
+    );
 }
 
 #[test]

@@ -28,7 +28,7 @@ pub struct SpinnerTheme {
     pub sweep: f32,
     /// One full turn. A zero period holds the arc still. A theme's lerp switches it halfway, as
     /// the arc's angle is the clock over the period and a blended period would swing it.
-    #[serde(with = "crate::theme::duration_codec::period")]
+    #[serde(with = "crate::theme::duration_codec::seconds")]
     #[animate(snap)]
     pub period: Duration,
     /// Stroke width as a fraction of the diameter.

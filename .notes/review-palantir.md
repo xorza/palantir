@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 8 batches, 79 items
+- [Part 2: Plan](#part-2-plan): 7 batches, 68 items
 
 # Part 1: Proposal
 
@@ -23,17 +23,11 @@ rules one owner. It moves no layer.
 
 Ordered by what they cost a person using an app.
 
-1. **A place is read from last frame.** Color chips and handles sit where last frame's size puts
-   them. (WR-5 to WR-7)
-2. **A value is checked at some doors and not at others.** A theme file's press times, a spinner's
-    period and a float material are held to a rule at one of their doors alone. (TH-7, TH-8, TH-11)
-3. **The theme promises contrast that its test does not measure.** The test holds a hand-written
-    list of pairs, and the three recipes that miss their floor are not on it. (TH-1, TH-2, TH-4, TH-9)
-4. **Checks that cannot fail.** Tests that compare a value with itself or with a range, and 60 GPU
+1. **Checks that cannot fail.** Tests that compare a value with itself or with a range, and 60 GPU
     tests no gate runs. (SW3, DU5, WR-9, CM-4, CM-6)
-5. **One structure is written several times, or one file holds two.** The keyed slab of three pool
-    tenants, the color-only pass, the theme walk, and three pairs of modules that import each other.
-    (DU2, DU7, TH-10, SH-4, MG1 to MG3)
+2. **One structure is written several times, or one file holds two.** The keyed slab of three pool
+    tenants, the color-only pass, and three pairs of modules that import each other.
+    (DU2, DU7, SH-4, MG1 to MG3)
 
 An item no cause names is a fault of its own.
 
@@ -80,69 +74,11 @@ pub(crate) fn begin<'e>(
 ) -> wgpu::RenderPass<'e>;
 ```
 
-### Images and color chips
+### Shapes
 
-[WR-5 to WR-7]
-
-```rust
-// primitives/paint/image/image_placement.rs
-pub(crate) enum ImagePlacement {
-    Fit(Fit),
-    Tile { offset: Vec2, scale: Vec2 },
-    /// One repeat covers `size` logical px from the rect's top left.
-    TileOf { size: Vec2 },
-}
-impl ImagePaint {
-    pub(crate) const fn tile_of(self, size: Vec2) -> Self;
-}
-// primitives/color
-impl RgbaF32 {
-    pub(crate) const fn over(self, under: Self) -> Self;
-}
-// widgets/checkerboard.rs: `Chip` and `paint_chip` go
-impl Checkerboard {
-    pub(crate) fn paint(&self, ui: &mut Ui, shape: RectShape);
-}
-// widgets/value_area.rs; in `AreaValue`, `marker` becomes these two and `underlay` loses its size
-/// Fractions of the area from its top left.
-pub(crate) enum HandleAt { Across(f32), Point(Vec2) }
-pub(crate) trait AreaValue {
-    fn underlay(&self, _ui: &mut Ui, _theme: &ColorPickerTheme) {}
-    fn handle_at(&self) -> HandleAt;
-    fn handle(ui: &mut Ui, theme: &ColorPickerTheme);
-}
-```
-
-- A scroll notes itself before its body, so an outer row stands before its inner ones. Both lists
-  are reused and allocate nothing when warm. A row holds what was authored; boxes and offsets are
-  read when it is used, so no row is a frame late.
-- A scroll with no measured box has no bounds: its geometry answers `Option<ScrollBounds>`, so an
-  offset cannot be clamped to a box that is not there.
-- Checker and handles are placed by layout and by the tile, so no size is read from last frame.
-
-### Values, theme and shapes
-
-`src/theme/focus_ring.rs` [TH-2, public]
+[SH-4]
 
 ```rust
-pub struct FocusRingTheme {
-    pub color: RgbaF32,
-    pub width: f32,
-    /// A second band inside the first, so the ring shows on a control filled with
-    /// [`Self::color`]. [`Border::NONE`] draws one band.
-    pub inner: Border,
-}
-// from_parts
-color: p.border_focused, width: m.stroke.line, inner: Border::new(p.on_accent, m.stroke.hairline)
-```
-
-[TH-4, SH-4]
-
-```rust
-// theme/palette.rs
-impl Palette {
-    pub(crate) fn accent_wash(&self, grounds: &[RgbaF32], most: u8) -> RgbaF32;
-}
 // shape/; `CurvePath` goes
 pub struct CurveShape { pub(crate) bezier: CubicBezier, pub(crate) placement: PointPlacement }
 impl CubicBezier {
@@ -428,20 +364,6 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   answers `ValueResponse`. `TextEdit` keeps committing each session, changed or not, as a caller may
   act on the confirmation. Refused: a shared commit type, as "differs" is another question in each
   widget; what they share is one test.
-- **A picked menu row wears ordinary ink, and its tick marks it**, as Fluent's list
-  [option](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-combobox/library/src/components/Option/useOptionStyles.styles.ts)
-  does, so the text floor holds for every accent. Refused: a darker light accent, which moves every
-  control that wears it.
-- **A fill under text is the strongest wash that keeps the text at its floor**, searched on every
-  ground it lies on, for a selection and a drag value's range alike. Refused: a fixed alpha, which
-  took the dark figures to 2.28:1; a bar under the figures, a new look in light for a fault in dark.
-- **The float shadow is Fluent's `shadow16` key layer**: 8 px down, σ 8, as CSS takes a
-  [blur radius](https://drafts.csswg.org/css-backgrounds-3/#shadow-blur) of 16 px for twice σ.
-  Refused: σ 16, a softness of no source.
-- **A focus ring is two bands**, so one shows on any stock ground, after WCAG technique
-  [C40](https://www.w3.org/WAI/WCAG22/Techniques/css/C40). Its inner band is 1 px, as WinUI's, so it
-  does not claim C40's guarantee for any background. Refused: two bands of 2 px, which run into a
-  segment's label and miss C40's 9:1 in light anyway; one band in another color, which some ground hides.
 - **The visual tests that need no golden join the gate**, if they fit its time; the goldens stay by
   hand. Refused: the whole suite by hand, which leaves the damage oracle unrun.
 - **The public names follow the rules `AGENTS.md` states**, and are renamed where they do not, in a
@@ -470,85 +392,6 @@ A choice an item marks *Decided* is settled.
 The `before` baselines a timing item compares with are criterion's, in the target folder of the apple
 host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before` makes them again and
 compares. Benches run on an idle machine, one at a time, by the rules of `ps/benches/AGENTS.md`.
-
-## Batch 13: the theme's promises
-
-Files: `src/theme/`, `src/scene/tree/`, `src/renderer/frontend/encoder/`, `src/widget_core/press_list.rs`
-
-TH-10 first. TH-2 and TH-3 are one change. TH-9 last: it takes in the test rows of the others.
-
-- [ ] **TH-10, DU11: `ThemeWalk`'s empty bodies are written out three times.**
-  - **Where and what:** src/theme/mod.rs:244-376; `each_press` and `each_material` already have empty defaults. The compile-time guarantee comes from requiring an `impl` at all, and the derive (palantir-derive/src/theme_walk.rs) writes all five methods.
-  - **Target:** empty `#[inline]` default bodies for `each_text`, `each_text_mut` and `zip_text_mut` on the crate-private trait; `no_theme_walk!` expands to `$(impl ThemeWalk for $ty {})*`; the impls of `Option<Material>` and `Option<PressEffect>` keep their one method. `TextStyle` and `TextStyleOverrides` are the only hand-written impls that hold text, and tests cover both.
-  - **Needs:** land before TH-2, which adds a type to the macro's list
-
-- [ ] **TH-2, TH-6: the one-color focus ring is invisible on an accent fill, and takes `accent` instead of the palette's focus color.**
-  - **Where and what:** src/theme/focus_ring.rs `color: p.accent`; the ring lies inside the node's rect (`Ui::open_node`, src/ui/mod.rs:988; src/renderer/frontend/encoder/plane_ctx.rs:625-637), so on `ButtonTheme::accent` and over the segmented pill (src/theme/segmented.rs, a clear segment over `p.accent`) it is 1:1. `on_accent` on `accent` is 15.80 dark and 4.68 light, so a band of it always shows there. `Palette::border_focused` is documented as the ring's color and is the one the floors test holds; both stock palettes set the two equal, so TH-6 shows only in a palette that parts them, as the visual rig's does.
-  - **Target:** two bands, as WCAG technique C40 (https://www.w3.org/WAI/WCAG22/Techniques/css/C40) and WinUI's focus visual, an outer border and an inner one 1 px thick by default (https://learn.microsoft.com/uwp/api/windows.ui.xaml.frameworkelement.focusvisualsecondarythickness).
-    (Declared in the proposal.)
-    The inner band is the hairline, not C40's 2 px: a segment's vertical padding is 2 px, and two 2 px bands would run 2 px into its label's line box. So it meets WCAG 1.4.11 and 2.4.7, and does not claim C40's any-background guarantee, which also asks 9:1 between the bands, where light has 4.68. `Border` joins `no_theme_walk!`. `NodeChrome::ring` (src/scene/tree/mod.rs:109) and `Tree::focus_ring` become one `Copy` pair, outer and inner; `RecordStore::lower_chrome` hashes both, so damage follows a change of either. The encoder draws two closed borders, the second at the rect inset by `width`, its corners through `Corners::inner`. No allocation. Refused: a ring color per widget slot. Tests: `the_focus_ring_shows_only_for_keyboard_focus` also reads the inner band; a palette with `border_focused` and `accent` apart gives `focus_ring.color == p.border_focused`; in floors.rs, on each of `window_bg`, `surround`, `element_mid` and `accent`, the better of the two bands holds 3:1. The showcase's `Appearance::ring` takes `border_focused` and the inner band.
-  - **Public API:** field `FocusRingTheme::inner`; the stock ring gains a band
-  - **Decided:** 2 px and a 1 px inner band. Refused: 2 px each, as C40 asks, which runs into a segment's label and still misses C40's 9:1 in light; the ring color alone (TH-6), which leaves the bug.
-  - **Needs:** TH-3 in the same change; both redraw the ring's goldens
-
-- [ ] **TH-3: a child that fills its node paints over the node's focus ring.**
-  - **Where and what:** plane_ctx.rs draws the ring with the node's own chrome, before the clip and the children. src/widgets/toggle_row/mod.rs: the row has no padding and its box is a child with an opaque chrome, so a checkbox with no label covers its own ring but for corner slivers. Only the encoder, `lower_chrome` and `ChromeRow::is_invisible` read the flag; damage reads the row's hash and the node's rect, which do not depend on the draw order, and a damaged child redraws its ancestors' rows, the ring included.
-  - **Target:** in `encode_node`, draw the ring last: after the children, after `pop_transform` and `pop_clip`, with the geometry it has today. CSS 2.1 Appendix E draws outlines above the content likewise. Test in encoder tests: a focused checkbox with no label records the ring's draw after the box's; one golden of it.
-  - **Public API:** behavior only (the ring lies over content that reaches a node's edge)
-  - **Needs:** TH-2
-
-- [ ] **TH-1: the picked row's accent label reads under 4.5:1 in the light menu, hovered and through the frost.**
-  - **Where and what:** recomputed for `LIGHT.accent` #a66509: 4.680 on `element`, 3.740 on `element_mid` (hovered), 3.785 at rest over the frost at the darkest composite the muted ink's floor allows (Y 0.7991). Dark: 8.226. #945a08 does clear 4.505 on `element_mid` and 5.637 against white, but its Y 0.1363 is still over `text_muted`'s 0.1357, so the frost bound would still have to change. A darker accent also leaves any app accent that holds only the 3:1 graphic floor under 4.5:1: the showcase's `holds_floors` (palantir-showcase/src/appearance.rs:143) asks 3:1 on `element_mid`, and binding the frost to such an ink refuses it, which drops the frost in `from_parts` and panics in `dress_floats`.
-  - **Target:** `MenuItemTheme::from_parts` (src/theme/menu/menu_item.rs:65) paints the pick in the row's ordinary ink: `selected: unselected.clone()`. The pick is already marked by the gutter tick (src/widgets/menu/menu_item.rs, `ticked = self.checked || self.selection == Selected`), as Fluent's list option does: its `selected` style is empty and its check icon turns visible (https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-combobox/library/src/components/Option/useOptionStyles.styles.ts). `text_muted` is then the dimmest ink a menu paints, so `shortcut_ink`, the `dress_floats` promise and the palette's doc are all true as written, for every palette. The `selected` slot stays for an app that wants a colored pick. Doc: "The pick keeps the row's looks; its tick marks it." Test: in floors.rs, for both schemes, each live state's `selected` ink over `TextStyle::from_parts` reads at least 4.5:1 on that state's ground (`element` at rest, `element_mid` hovered and pressed). The tests that read the picked look hold: src/widgets/menu/tests/theming.rs:481 sets both inks itself, and darkroom/src/gui/theme/tests.rs:164 reads font sizes.
-  - **Public API:** behavior only (the stock look of a picked row)
-  - **Decided:** the row's ordinary ink, marked by its tick. Refused: a darker light accent, which moves every accent and leaves an app's own to its luck; the promise reworded, which leaves the label hard to read.
-
-- [ ] **TH-4: the dark drag value's range fill takes its figures to 2.28:1.**
-  - **Where and what:** recomputed for 89/255 of the accent under `text`: dark 2.284 on `element_mid`, 2.192 on `element_strong` (the hovered and pressed fill, src/theme/button.rs); light 6.031 and 5.510. The fill is drawn under the figures (src/widgets/drag_value/mod.rs, `record_range_fill`). `selection_wash` (src/theme/text_edit.rs) solves the same problem with a search, 27/255 on `element_mid` alone.
-  - **Target:** src/theme/palette.rs: `pub(crate) fn accent_wash(&self, grounds: &[RgbaF32], most: u8) -> RgbaF32`, the accent at the largest alpha in 255ths up to `most` at which `text` holds 4.5:1 on every ground, 0 where none does; it is `selection_wash`'s search over several grounds. `selection_wash` becomes `p.accent_wash(&[p.element_mid], 61)`, still 27 dark and 61 light. The range fill becomes `p.accent_wash(&[p.element_mid, p.element_strong], 89)`: 20/255 dark, where text reads 5.134 and 4.529 and the fill stands 1.57:1 off the bare chip; 89 light, unchanged. The disabled fill stays. Tests: floors pairs "text on the range fill" on both grounds; the alphas are exactly 20 and 89.
-  - **Public API:** behavior only (a stock color)
-  - **Decided:** the wash. Refused: keeping 89/255, at 2.28:1; a thin bar under the figures, a new look in light too. Look at a shot before it lands. darkroom's own chip has the same fault (0.3 of the accent, 2.54 on `element_mid`, darkroom/src/gui/theme/const_editor_theme.rs:38), which its own issue log holds.
-
-- [ ] **TH-5: the stock float shadow is twice as soft as the Fluent shadow it cites.**
-  - **Where and what:** src/theme/metrics.rs:251-256 has `blur: 16.0`, and the field is a Gaussian σ, "half CSS's `blur-radius`". Read at the source: Fluent's `shadow16` is `0 0 2px ambient, 0 8px 16px key` (https://github.com/microsoft/fluentui/blob/master/packages/tokens/src/utils/shadows.ts), so its key layer is σ 8.
-  - **Target:** `blur: 8.0`, with the comment "Fluent's `shadow16` key layer, 8 px down and 16 px of CSS blur, which is σ 8". No new test; the float goldens change.
-  - **Public API:** behavior only (the stock float look)
-  - **Decided:** σ 8, as its comment promises. Refused: keeping 16 under a reworded comment, a blur that matches no step of the system it is taken from. Compare a shot before it lands.
-
-- [ ] **TH-11: `Theme::from_parts` drops a malformed `float_material` in silence.**
-  - **Where and what:** `.try_dress(..).ok()` in src/theme/menu/mod.rs:74, popup.rs:48, tooltip.rs:74, modal.rs:66 and color_picker.rs:181 is there for an ink the material cannot hold, and also swallows `InkBound::FillNotTranslucent`, so a `fill_alpha` of 1.5 or NaN gives opaque floats. `FloatMaterial::validate` (src/theme/metrics.rs) checks the material alone. `domain::fraction` clamps, so it is not the check.
-  - **Target:** `FloatMaterial::validate` also does `assert!(domain::is_fraction(self.fill_alpha), ..)` with the fraction rule's text; `Theme::from_parts` opens with `if let Some(float) = &m.float_material { float.validate(); }`; its `# Panics` adds "or when `m`'s float material does not hold its kinds". 1.0 stays valid there, as the field's doc gives it a meaning. Tests: 1.5 and NaN panic; 1.0 leaves all five floats without a material.
-  - **Public API:** behavior only (a documented panic)
-
-- [ ] **TH-7: a press effect's times can load from a file and overflow on the first release.**
-  - **Where and what:** src/widget_core/press_list.rs:34-37 adds three `Duration`s with `+`, which panics on overflow; `seconds` accepts any representable value, so `enter: 1e19, exit: 1e19` loads. The tooltip's and spinner's times are read with saturating math.
-  - **Target:** only the sum changes: `released.max(self.pressed_at.saturating_add(effect.enter)).saturating_add(effect.exit)`. Every duration is then valid, from a file or from code, and a press that would end past the clock's range does not end; the list already holds at most `MAX_PRESSES`. Refused: a `MAX_FILE_DURATION`, a new limit that would guard files alone. Test in press_list.rs: `enter` and `exit` of `Duration::MAX`, released, `ends_at` is `Some(Duration::MAX)`.
-
-- [ ] **TH-8: a spinner period of zero is valid in code and refused in a file.**
-  - **Where and what:** src/theme/spinner.rs:29 documents "A zero period holds the arc still"; `duration_codec::period` refuses it, so a theme an app saves fails its own load, against AGENTS.md's "checked on load by the same predicates as a call site".
-  - **Target:** `period` takes `duration_codec::seconds`; delete the `period` module. In src/theme/tests/tooltip.rs `durations_read_back_exactly_and_a_period_refuses_zero` drops its refusals and round-trips a period of zero. The `0.0` of `theme_file_values`' sweep then renders a still spinner.
-  - **Public API:** behavior only (one more file loads)
-
-- [ ] **TH-9: the contrast test keeps its own list of pairs, so a new recipe escapes it.**
-  - **Where and what:** src/theme/tests/floors.rs:35-127 is written by hand from palette fields and missed TH-1, TH-2 and TH-4.
-  - **Target:** build the text pairs from `Theme::from_parts(p, &Metrics { float_material: None, ..Metrics::DEFAULT })`: for each `StatefulLook` slot with its ground (buttons and chips on `window_bg`, menu rows on `element`, tabs and bar titles on `surround`, segments on the track, the checked one on the pill), each live state's ink, resolved over the theme's text, against its fill composited on that ground, at 4.5. A shared list of slots and grounds, destructured from `Theme` so a new slot fails to compile. The hand list stays for graphics, rungs, washes and the ring. `a_palette_under_a_floor_fails_on_that_pair` stays, its expected names updated.
-  - **Needs:** TH-1, TH-2, TH-4 first, whose own test rows it absorbs
-
-- [ ] **WR-5, WR-6, WR-7: The chip, the checkerboard and the area markers are placed by last frame's size; the chip also ignores its corners, and the checker draws an unbounded number of shapes.**
-  - **Where and what:** all three traced. Refused: one texture a `Ui` keyed by its two colors, which a second style of the same frame refills, so both show the last colors, and whose repeat count needs the size at record time. One color over the checker is enough: source-over is associative and every blend is linear (`RgbaF32` doc), so veil over (color over checker) = (veil over color) over checker. A drop shadow is clipped inside its box (shadow.wgsl, CSS Backgrounds 3), so a translucent chip does not show it.
-  - **Target:**
-    - Tile by size. `ImagePlacement` (src/primitives/paint/image/image_placement.rs) gets `TileOf { size: Vec2 }`: one repeat covers `size` logical px from the rect's top left, as CSS `background-size` with `background-repeat`. `resolve`: `FitRect { rect: base, uv_min: ZERO, uv_size: base.size / size }`. `ImagePaint` gets `pub(crate) const fn tile_of(self, size: Vec2) -> Self`, each axis positive. The record hash, `has_nan` and the encoder's `TILED` flag take the variant. The rect is known at encode, so no size is read from last frame.
-    - Checkerboard (src/widgets/checkerboard.rs): `Chip`, `paint_chip` and `paint` go; `pub(crate) fn paint(&self, ui: &mut Ui, shape: RectShape)` draws `shape` filled `light`, then `shape` with `ImagePaint::new(mask).tile_of(Vec2::splat(2.0 * cell)).min_filter(Nearest).mag_filter(Nearest).tint(dark)`. `mask` is one constant 2 x 2 image a `Ui`: white, transparent / transparent, white (dark at the top left, as today), held by `ui.with_singleton::<ColorSurface<()>, _>`, which also writes it again after a device loss. Two shapes at any size.
-    - Color: `pub(crate) const fn over(self, under: Self) -> Self` on `RgbaF32`: `a = 1 - (1 - s.a)(1 - u.a)` (exactly 1 over an opaque color, where `s.a + u.a (1 - s.a)` may round under it), each channel `(s.c s.a + u.c u.a (1 - s.a)) / a`, `TRANSPARENT` at a = 0.
-    - Chip (color_swatch/mod.rs): `color = if disabled { theme.disabled_veil.over(color) } else { color }`; the node records with no chrome; its body is `checker.paint(ui, Shape::rect().corners(c))` when the folded `color.a < 1`, then `Shape::rect().corners(c)` painted with `look.chrome.paint.clone().with_fill(color)`, `c = look.chrome.corners`. Fill reaches under the border in one draw, and the border stays clear of the veil. No `.at(..)`, no `layout_rect`.
-    - Areas (value_area.rs): the node becomes a ZStack. In order: `underlay(ui, theme)` (its `size` goes), the image, the handle's nodes, the veil shape when disabled. `AreaValue::marker` becomes `fn handle_at(&self) -> HandleAt` and `fn handle(ui: &mut Ui, theme: &ColorPickerTheme)`, with `enum HandleAt { Across(f32), Point(Vec2) }` (`pub(crate)`, fractions from the top left). `ValueArea::show` places it with `Sizing::split`, as ProgressBar and the segment pill do. `Across(x)`: an hstack FILL x FILL of [spacer, leaf Fixed 0 x FILL, spacer], 4 nodes. `Point(p)`: a vstack of [spacer, hstack FILL x Fixed 0 of [spacer, leaf 0 x 0, spacer], spacer], 7 nodes. Ids are `id.with(..)`.
-    - Handles draw around their leaf: the strip `Shape::line(Vec2::ZERO, Vec2::Y).fit(Fit::Fill)` with the two strokes of today (a zero-wide axis centers), the field `Shape::circle().at(Rect::new(-r, -r, 2r, 2r))` with its two rings. A shape outside a zero-size owner still paints: rows are culled by their own screen rect.
-    - `size` in `ValueArea::show` stays for the texture's resolution alone.
-    - Refused: asking for a relayout on the first record, which leaves the resize wrong; capping the count of squares, which still draws hundreds.
-    - Tests: opaque chip 1 shape, translucent 3 at 24 px and at 8192 px; the state test reads the border off the chip's last shape, one shape disabled too, its fill `veil.over(color)`; a look with corners 6 gives every shape corners 6 and no rect of its own; `over`: half white over opaque black = (0.5, 0.5, 0.5, 1), half white over half black = (2/3, 2/3, 2/3, 0.75), transparent over c = c; `TileOf` of 12 in a 162 x 14 rect resolves to uv size (13.5, 7/6); a hue strip at 0.9 in a 162 px FILL bar has its handle at x = 145.8 on its first frame, and at 270 on the frame the bar becomes 300; `value_area::check` keeps "enabled + 1" for the veil.
-    - Goldens of the alpha bar and of translucent swatches may move: the pattern now starts at the box's edge, under the border.
-  - **Public API:** none (behavior only: rounded chips, no frame of lag)
-  - **Needs:** before WR-8's rows for `chip_size: 8192`
 
 ## Batch 14: one structure once
 
@@ -653,7 +496,7 @@ CM-4 asks for one `UPDATE_GOLDEN=1` run after it.
 - [ ] **WR-8: The theme-file sweep draws no segment, menu bar, translucent picker or disabled swatch.**
   - **Where and what:** theme_file_values.rs's scene; `disabled_veil` is drawn only for a disabled swatch or value area.
   - **Target:** the scene adds a second `RadioGroup` with `.look(RadioLook::Segment(None))`, `MenuBar::new().id_salt(..).show(ui, |bar| { bar.menu("File", |_| {}); })`, a `ColorPicker` with `.alpha(true)` over a color of alpha 0.5, and a `ColorSwatch` with `.disabled(true)`.
-  - **Needs:** WR-6 first: `chip_size: 8192` draws about 930 000 squares today. Watch the test's time against the one second a test may take.
+  - **Needs:** watch the test's time against the one second a test may take
 
 - [ ] **WR-9: Which constructors take the call site as their id is checked for a few widgets.**
   - **Where and what:** a macro that expands each constructor twice would prove nothing: an expression expanded twice has one `Location`.
@@ -824,13 +667,11 @@ name stays but AP10's path. New files are declared private from the start.
 - [ ] **MG6: `ThemeWalk` and its parts out of `theme/mod.rs`.**
   - **Where and what:** theme/mod.rs:191-400 stands between `Theme`'s fields and its methods.
   - **Target:** src/theme/theme_walk.rs, `mod theme_walk;`, with `ThemeText`, `ThemeTextRef`, `ThemeWalk`, `no_theme_walk!` and the impls. The derive's paths become `crate::theme::theme_walk::...`: palantir-derive/src/theme_walk.rs:17,21,24,31,34,41,44,54,64 (:51 and :61 name `PressEffect` and `Material`, which stay), the doc at palantir-derive/src/lib.rs:75; `use` lines: theme/mod.rs, theme/tests/state_looks.rs:349, theme/tests/lerp.rs:25.
-  - **Needs:** TH-10/DU11 first, which cuts the block to about 90 lines; then the move is still right by the one-type rule
 
 - [ ] **MG7: `FloatMaterial` out of `theme/metrics.rs`.**
   - **Where and what:** metrics.rs:131-215; five themes use it and read no metric through it.
   - **Target:** src/theme/float_material.rs, `pub(crate) mod float_material;`, with `FloatMaterial` and `MaterialRefusal`. Sites: lib.rs:416, theme/{mod.rs:66, color_picker.rs:13, menu/mod.rs:10, modal.rs:7, popup.rs:8, tooltip.rs:9}, theme/metrics.rs (its own `use`), theme/tests/{floors.rs:13, metrics.rs:14}. Darkroom imports it from the root (darkroom/src/gui/theme/mod.rs:31): unchanged.
   - **Public API:** none (same exported name)
-  - **Needs:** TH-11 before or after, not with it
 
 - [ ] **WT19: `text_edit/action.rs` holds `EditAction`.**
   - **Where and what:** its siblings are edit_end.rs and edit_state.rs. Five `use` paths name it.

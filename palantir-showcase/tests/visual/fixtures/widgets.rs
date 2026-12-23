@@ -461,3 +461,25 @@ fn focus_ring_matches_golden() {
     let img = h.frame(scene).image;
     GoldenName::FocusRing.assert_matches(&img);
 }
+
+/// The focus ring over a control its content fills: a checked checkbox with no label, whose box
+/// is the ring's own accent, wears both bands over the box.
+#[test]
+fn focus_ring_over_content_matches_golden() {
+    let mut h = VisualRig::new(UVec2::new(48, 48));
+    let scene = |ui: &mut Ui| {
+        let mut checked = true;
+        Panel::zstack().auto_id().padding(16.0).show(ui, |ui| {
+            Checkbox::new(&mut checked).id_salt("bare").show(ui);
+        });
+    };
+    h.frame(scene);
+    h.host.on_input(InputEvent::KeyDown {
+        key: Key::Tab,
+        repeat: false,
+        physical: Key::Tab,
+        text: KeyText::EMPTY,
+    });
+    let img = h.frame(scene).image;
+    GoldenName::FocusRingOverContent.assert_matches(&img);
+}

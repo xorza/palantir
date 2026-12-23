@@ -486,3 +486,40 @@ fn a_derived_color_past_65504_saturates_where_it_lowers() {
     let lowered = RgbaF32::from(RgbaF32::new(65520.0, 1.0e9, 0.5, 1.0).to_f16());
     assert_eq!(lowered, RgbaF32::new(65504.0, 65504.0, 0.5, 1.0));
 }
+
+/// Source-over by hand: half white over opaque black is `0.5 · 1 + 1 · 0.5 · 0 = 0.5` at
+/// `1 − 0.5 · 0 = 1`; over half black it is `0.5 / 0.75 = 2/3` at `1 − 0.5 · 0.5 = 0.75`. A clear
+/// color over another leaves it, and an opaque one hides it; an alpha past either end counts as
+/// that end.
+#[test]
+fn over_paints_two_colors_as_one() {
+    let half_white = RgbaF32::WHITE.with_alpha(0.5);
+    let grey = |v: f32, a: f32| RgbaF32::new(v, v, v, a);
+    let under = RgbaF32::new(0.2, 0.4, 0.8, 0.5);
+    for (over, under, want) in [
+        (half_white, RgbaF32::BLACK, grey(0.5, 1.0)),
+        (
+            half_white,
+            RgbaF32::BLACK.with_alpha(0.5),
+            grey(0.5 / 0.75, 0.75),
+        ),
+        (RgbaF32::TRANSPARENT, under, under),
+        (RgbaF32::WHITE, under, RgbaF32::WHITE),
+        (RgbaF32::WHITE.with_alpha(1.5), under, RgbaF32::WHITE),
+        (half_white, RgbaF32::BLACK.with_alpha(1.5), grey(0.5, 1.0)),
+        (RgbaF32::WHITE.with_alpha(-0.5), under, under),
+        (half_white, RgbaF32::BLACK.with_alpha(-0.5), half_white),
+        (
+            RgbaF32::TRANSPARENT,
+            RgbaF32::TRANSPARENT,
+            RgbaF32::TRANSPARENT,
+        ),
+    ] {
+        assert_eq!(over.over(under), want, "{over:?} over {under:?}");
+    }
+    // Exactly opaque, where `a + 1 · (1 − a)` can round under 1.
+    for byte in 0..=255 {
+        let over = RgbaF32::WHITE.with_alpha8(byte);
+        assert_eq!(over.over(RgbaF32::BLACK).a, 1.0, "{byte}");
+    }
+}

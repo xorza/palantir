@@ -329,7 +329,7 @@ fn the_focus_ring_shows_only_for_keyboard_focus() {
     use crate::primitives::input::sense::Sense;
     use crate::primitives::paint::border::Border;
     use crate::primitives::paint::chrome::Chrome;
-    use crate::shape::paint::lowered_border::LoweredBorder;
+    use crate::shape::paint::lowered_ring::LoweredRing;
 
     let mut record = |ui: &mut Ui| {
         Panel::vstack().auto_id().show(ui, |ui| {
@@ -372,7 +372,7 @@ fn the_focus_ring_shows_only_for_keyboard_focus() {
     let theme = &h.ui().theme().focus_ring;
     assert_eq!(
         h.ui().tree(Layer::Main).focus_ring,
-        LoweredBorder::lower(Border::new(theme.color, theme.width)),
+        LoweredRing::lower(Border::new(theme.color, theme.width), theme.inner),
     );
     assert_eq!(padding(&h), unringed, "the ring moves no layout");
 

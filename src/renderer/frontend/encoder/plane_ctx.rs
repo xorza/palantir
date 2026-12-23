@@ -6,13 +6,14 @@ use crate::layout::plane_layout::PlaneLayout;
 use crate::layout::text::text_runs::TextRuns;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::rgba_f16::RgbaF16;
+use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::backdrop_key::BackdropKey;
 use crate::primitives::math::domain::is_invisible;
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::image::image_filter::{ImageDownsample, ImageFilter};
-use crate::primitives::paint::image::image_placement::{FitRect, ImagePlacement};
+use crate::primitives::paint::image::image_placement::FitRect;
 use crate::renderer::backdrop_captures::BackdropTicket;
 use crate::renderer::frontend::encoder::cull_region::CullRegion;
 use crate::renderer::frontend::encoder::gradient_resolver::GradientPass;
@@ -53,6 +54,7 @@ use crate::shape::paint::lowered_border::LoweredBorder;
 use crate::shape::paint::lowered_brush::LoweredBrush;
 use crate::shape::paint::lowered_material::LoweredMaterial;
 use crate::shape::paint::lowered_paint::LoweredPaint;
+use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::paint::lowered_shadow::LoweredShadow;
 use crate::shape::paint::lowered_stroke::LoweredStroke;
 use crate::shape::record::{ShapeRecord, TextAnchor};
@@ -432,7 +434,7 @@ impl PlaneCtx<'_, '_> {
                             uv_size,
                         } = placement.resolve(placed.bounds(), source.intrinsic());
                         let mut flags = ImageFlags::NONE;
-                        if matches!(*placement, ImagePlacement::Tile { .. }) {
+                        if placement.is_tiled() {
                             flags = flags.union(ImageFlags::TILED);
                         }
                         if *min_filter == ImageFilter::Nearest {
@@ -603,7 +605,8 @@ impl PlaneCtx<'_, '_> {
         // Clip is in parent space (pre-transform); the transform applies inside it, to children
         // only. Chrome paints before the clip is pushed: `Tree::open_node` folds its border into
         // the padding that deflates the clip, and chrome self-clips via its SDF. Chrome is `None`
-        // only when every part is no-op.
+        // only when every part is no-op. The focus ring paints last, over the content, in the
+        // chrome's space.
         let clip = self.tree.records.attrs()[id.idx()].clip_mode().is_clip();
         let chrome = self.tree.chrome(id);
 
@@ -623,19 +626,6 @@ impl PlaneCtx<'_, '_> {
                 },
                 out,
             );
-            if chrome.ring {
-                let ring = ClosedFill::new(
-                    self.brush_source(LoweredBrush::Solid(RgbaF16::TRANSPARENT)),
-                    self.tree.focus_ring,
-                );
-                out.draw(
-                    DrawClosedPayload {
-                        geometry,
-                        paint: ring,
-                    },
-                    DrawAnimation::STILL,
-                );
-            }
         }
 
         if clip {
@@ -697,6 +687,35 @@ impl PlaneCtx<'_, '_> {
 
         if clip {
             out.pop_clip();
+        }
+
+        if let Some(chrome) = chrome
+            && chrome.ring
+        {
+            self.paint_ring(rect, chrome.corners, out);
+        }
+    }
+
+    /// Paint the focus ring at the edge of a node's `rect`, its inner band inside its outer one.
+    fn paint_ring(&mut self, rect: Rect, corners: Corners, out: &mut impl PaintSink) {
+        let LoweredRing { outer, inner } = self.tree.focus_ring;
+        let inset = Spacing::saturating([outer.width; 4]);
+        for (band, rect, corners) in [
+            (outer, rect, corners),
+            (
+                inner,
+                rect.deflated(outer.width),
+                corners.inner(rect.size, inset),
+            ),
+        ] {
+            let fill = self.brush_source(LoweredBrush::Solid(RgbaF16::TRANSPARENT));
+            out.draw(
+                DrawClosedPayload {
+                    geometry: PlacedClosed::Box(PlacedBox { rect, corners }),
+                    paint: ClosedFill::new(fill, band),
+                },
+                DrawAnimation::STILL,
+            );
         }
     }
 }

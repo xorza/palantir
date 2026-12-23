@@ -287,6 +287,26 @@ impl RgbaF32 {
         )
     }
 
+    /// `self` over `under`, both straight: the one color that paints what the two do in turn, as
+    /// source-over is associative and every blend is linear. An alpha out of `0..=1` counts as it
+    /// paints, clamped. Exactly opaque over an opaque color.
+    pub(crate) const fn over(self, under: Self) -> Self {
+        let own = self.a.clamp(0.0, 1.0);
+        let shown = 1.0 - own;
+        let under_a = under.a.clamp(0.0, 1.0);
+        let a = 1.0 - shown * (1.0 - under_a);
+        if a == 0.0 {
+            return Self::TRANSPARENT;
+        }
+        let from_under = under_a * shown;
+        Self::new(
+            (self.r * own + under.r * from_under) / a,
+            (self.g * own + under.g * from_under) / a,
+            (self.b * own + under.b * from_under) / a,
+            a,
+        )
+    }
+
     /// [`Self::with_alpha`] in 255ths, the step the hex form holds, so a default color is saved as
     /// hex and loads back the same.
     pub(crate) const fn with_alpha8(self, a: u8) -> Self {

@@ -33,7 +33,6 @@ use crate::primitives::layout::grid_def::GridDef;
 use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode, ScrollbarsDefId};
 use crate::primitives::layout::track::Track;
 use crate::primitives::layout::visibility::Visibility;
-use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
 use crate::scene::node::bounds_extras::BoundsExtras;
@@ -57,7 +56,7 @@ use crate::scene::tree::subtree_end::SubtreeEnd;
 use crate::scene::tree::subtree_rollups::SubtreeRollups;
 use crate::scene::tree::tree_fingerprint::TreeFingerprint;
 use crate::shape::paint::chrome_row::ChromeRow;
-use crate::shape::paint::lowered_border::LoweredBorder;
+use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::RecordStore;
 use crate::shape::shapes::Shapes;
@@ -75,7 +74,7 @@ pub(crate) struct Tree {
     /// a noop paint so the encoder can read `chrome.radius`.
     pub(crate) chrome_table: Vec<ChromeRow>,
     /// The focus ring's stroke for the one chrome row that flags it ([`ChromeRow::ring`]).
-    pub(crate) focus_ring: LoweredBorder,
+    pub(crate) focus_ring: LoweredRing,
 
     pub(crate) shapes: Shapes,
 
@@ -106,8 +105,8 @@ pub(crate) struct Tree {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct NodeChrome<'a> {
     pub(crate) chrome: Option<&'a Chrome>,
-    /// `Border::NONE` unless the node shows keyboard focus.
-    pub(crate) ring: Border,
+    /// `LoweredRing::NONE` unless the node shows keyboard focus.
+    pub(crate) ring: LoweredRing,
 }
 
 impl Tree {
@@ -186,7 +185,7 @@ impl Tree {
             grid_defs,
             scrollbar_defs,
         });
-        *focus_ring = LoweredBorder::default();
+        *focus_ring = LoweredRing::NONE;
         shape_records.clear();
         paint_animations.clear();
         backdrops.clear();
@@ -518,7 +517,7 @@ impl Tree {
             if needs_chrome_row {
                 let row = store.lower_chrome(chrome, ring);
                 if row.ring {
-                    self.focus_ring = LoweredBorder::lower(ring);
+                    self.focus_ring = ring;
                 }
                 ex.chrome = Some(NonMaxU32::from_idx(self.chrome_table.len()));
                 self.chrome_table.push(row);

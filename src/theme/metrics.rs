@@ -5,6 +5,7 @@
 use crate::animation::animation_spec::AnimationSpec;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::spacing::Spacing;
+use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::ink_bound::{InkBound, fallback_alpha};
@@ -187,10 +188,15 @@ impl FloatMaterial {
     }
 
     /// Panics unless the material holds its kinds, as a [`Material`] checks them where it
-    /// enters.
+    /// enters, and [`Self::fill_alpha`] is a fraction.
     #[track_caller]
     pub(crate) const fn validate(&self) {
         self.material.validate();
+        assert!(
+            domain::is_fraction(self.fill_alpha),
+            "{}",
+            domain::FRACTION_RULE
+        );
     }
 }
 
@@ -215,6 +221,17 @@ impl MaterialRefusal {
 }
 
 impl Metrics {
+    /// [`Self::float_material`], checked where a recipe takes it, as the recipe leaves a float
+    /// opaque when the material cannot hold its ink and would leave it so for a malformed one.
+    #[track_caller]
+    pub(crate) const fn checked_float(&self) -> Option<&FloatMaterial> {
+        let float = self.float_material.as_ref();
+        if let Some(float) = float {
+            float.validate();
+        }
+        float
+    }
+
     /// The inset of a row a pointer picks from: a menu item, a menu-bar title, a tab and the
     /// ghost a dragged tab leaves.
     pub(crate) fn row_padding(&self) -> Spacing {
@@ -248,11 +265,12 @@ impl Metrics {
             fine: 1.5,
             line: 2.0,
         },
-        // Fluent's `shadow16`, 8 px down and 16 px of blur (https://fluent2.microsoft.design/elevation),
-        // which its `MenuPopover` casts.
+        // The key layer of Fluent's `shadow16`, which its `MenuPopover` casts: 8 px down and 16 px
+        // of CSS blur, which is σ 8
+        // (https://github.com/microsoft/fluentui/blob/master/packages/tokens/src/utils/shadows.ts).
         float_shadow: ShadowGeometry {
             offset: Vec2::new(0.0, 8.0),
-            blur: 16.0,
+            blur: 8.0,
         },
         // Frosted glass under a fill at 184/255 (about 0.72, on the 8-bit grid a saved color keeps),
         // over a σ 20 blur wide enough that text under a float reads as color, as Fluent puts

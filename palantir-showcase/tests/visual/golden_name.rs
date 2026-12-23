@@ -66,6 +66,7 @@ golden_names! {
     DragValue => "drag_value",
     ExpanderOpenAndClosed => "expander_open_and_closed",
     FocusRing => "focus_ring",
+    FocusRingOverContent => "focus_ring_over_content",
     FrameFilledWithBorder => "frame_filled_with_border",
     GridMixedTracks => "grid_mixed_tracks",
     GridTwoHugColsLabelNotClipped => "grid_two_hug_cols_label_not_clipped",

@@ -499,7 +499,7 @@ fn every_page_draws_in_dark() {
 const CENSUS: [(&str, [u32; 7]); 24] = [
     //                    draws  pipes  groups  scissors  viewports  vertex  index
     ("Controls",         [    6,     3,      2,        3,         1,      4,     2]),
-    ("Colors",           [    9,     5,      8,        1,         3,      5,     2]),
+    ("Colors",           [   10,     5,      9,        1,         3,      5,     2]),
     ("Tabs",             [    4,     3,      2,        1,         1,      4,     2]),
     ("Dock",             [    4,     3,      2,        1,         1,      4,     2]),
     ("Custom widget",    [    4,     3,      2,        1,         1,      4,     2]),

@@ -53,6 +53,11 @@ impl ModalTheme {
     /// content is the app's. The panel sits a rung under the controls it holds, so a button shows
     /// by its fill. Refused: `element_mid`, a button's own fill, which left a button its hairline
     /// alone.
+    ///
+    /// # Panics
+    ///
+    /// When [`Metrics::float_material`] does not hold its kinds or its fill alpha is no fraction.
+    #[track_caller]
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let mut theme = Self {
             panel: p.popup_panel(m),
@@ -62,7 +67,7 @@ impl ModalTheme {
             padding: Spacing::all(m.space.xl),
             min_width: 280.0,
         };
-        if let Some(float) = &m.float_material {
+        if let Some(float) = m.checked_float() {
             theme.try_dress(float, &TextStyle::from_parts(p, m)).ok();
         }
         theme

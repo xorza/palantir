@@ -28,6 +28,7 @@ use crate::shape::paint::curve_ramp::CurveRamp;
 use crate::shape::paint::lowered_brush::LoweredBrush;
 use crate::shape::paint::lowered_material::{LoweredMaterial, MaterialRead, WornMaterial};
 use crate::shape::paint::lowered_paint::LoweredPaint;
+use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::RecordStore;
 use crate::shape::record_store::Resolve;
@@ -214,27 +215,40 @@ fn a_material_lowers_as_it_reads() {
 fn chrome_lowering_keeps_an_authored_field() {
     let mut store = RecordStore::default();
     let sane = Corners::all(6.0);
-    let kept = store.lower_chrome(&with_corners(sane), Border::NONE);
+    let kept = store.lower_chrome(&with_corners(sane), LoweredRing::NONE);
     assert_eq!(kept.corners, sane);
     assert_ne!(
         kept.hash,
         store
-            .lower_chrome(&with_corners(Corners::ZERO), Border::NONE)
+            .lower_chrome(&with_corners(Corners::ZERO), LoweredRing::NONE)
             .hash,
         "corners must still reach the chrome hash",
     );
-    let ring = Border::new(RgbaF32::WHITE, 2.0);
-    let ringed = store.lower_chrome(&with_corners(sane), ring);
-    assert!(ringed.ring, "a ring is flagged on the row");
     assert!(!kept.ring, "no ring unless one is passed");
-    assert_ne!(
-        ringed.hash, kept.hash,
-        "the ring must reach the chrome hash"
+    let band = Border::new(RgbaF32::WHITE, 2.0);
+    let clear = Border::new(RgbaF32::TRANSPARENT, 2.0);
+    let rings = [(band, Border::NONE), (clear, band), (band, band)]
+        .map(|(outer, inner)| LoweredRing::lower(outer, inner))
+        .map(|ring| store.lower_chrome(&with_corners(sane), ring));
+    for (i, ringed) in rings.iter().enumerate() {
+        assert!(ringed.ring, "{i}: either band flags the row");
+        assert_ne!(ringed.hash, kept.hash, "{i}: the ring reaches the hash");
+        for other in &rings[i + 1..] {
+            assert_ne!(ringed.hash, other.hash, "{i}: each band reaches the hash");
+        }
+    }
+    for (outer, inner) in [(clear, clear), (Border::NONE, band)] {
+        assert_eq!(LoweredRing::lower(outer, inner), LoweredRing::NONE);
+    }
+    assert_eq!(
+        LoweredRing::lower(clear, band).outer.width,
+        2.0,
+        "a clear outer band still insets the inner one"
     );
     // A transparent border paints nothing, but its width is the inset shadow's padding edge, so it
     // is kept.
     let clear_border = with_corners(sane).with_border(Border::new(RgbaF32::TRANSPARENT, 4.0));
-    let clear = store.lower_chrome(&clear_border, Border::NONE);
+    let clear = store.lower_chrome(&clear_border, LoweredRing::NONE);
     assert_eq!(clear.border.width, 4.0);
     assert!(clear.border.is_noop(), "it still paints no stroke");
     assert_ne!(
@@ -300,7 +314,7 @@ fn chrome_lowering_keeps_an_authored_field() {
     ];
     let hashes: Vec<_> = variants
         .iter()
-        .map(|(label, authored)| (*label, store.lower_chrome(authored, Border::NONE).hash))
+        .map(|(label, authored)| (*label, store.lower_chrome(authored, LoweredRing::NONE).hash))
         .collect();
     for (i, (a, ha)) in hashes.iter().enumerate() {
         for (b, hb) in &hashes[i + 1..] {

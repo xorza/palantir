@@ -59,6 +59,11 @@ pub struct MenuTheme {
 
 impl MenuTheme {
     /// The popup panel in [`Metrics::float_material`], held for the rows' shortcut ink.
+    ///
+    /// # Panics
+    ///
+    /// When [`Metrics::float_material`] does not hold its kinds or its fill alpha is no fraction.
+    #[track_caller]
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let item = MenuItemTheme::from_parts(p, m);
         let mut theme = Self {
@@ -70,7 +75,7 @@ impl MenuTheme {
             item,
             separator: SeparatorTheme::menu(p, m),
         };
-        if let Some(float) = &m.float_material {
+        if let Some(float) = m.checked_float() {
             theme.try_dress(float, &TextStyle::from_parts(p, m)).ok();
         }
         theme

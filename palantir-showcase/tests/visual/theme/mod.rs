@@ -918,8 +918,9 @@ fn theme(scheme: &FixtureScheme) -> Theme {
             },
         },
         focus_ring: FocusRingTheme {
-            color: p.accent,
+            color: p.border_focused,
             width: 2.0,
+            inner: Border::new(p.on_accent, 1.0),
         },
         text: TextStyle {
             font_size: 14.0,

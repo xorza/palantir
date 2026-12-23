@@ -30,10 +30,13 @@ pub(crate) struct Press {
 
 impl Press {
     /// When `effect` ends this press: `exit` after the release or the end of `enter`, whichever
-    /// is later, as [`PressParams`](crate::PressParams) times it; `None` while it is held.
+    /// is later, as [`PressParams`](crate::PressParams) times it; `None` while it is held. An end
+    /// past the clock's range is its last instant, so any time a theme names holds.
     pub(crate) fn ends_at(&self, effect: &PressEffect) -> Option<Duration> {
-        self.released_at
-            .map(|released| released.max(self.pressed_at + effect.enter) + effect.exit)
+        self.released_at.map(|released| {
+            let entered = self.pressed_at.saturating_add(effect.enter);
+            released.max(entered).saturating_add(effect.exit)
+        })
     }
 }
 
@@ -174,6 +177,20 @@ mod tests {
         late.note(pressed(1.0), ms(0), RIPPLE);
         late.note(RELEASED, ms(300), RIPPLE);
         assert_eq!(presses(&late)[0].ends_at(&RIPPLE), Some(ms(450)));
+
+        // Times whose sum no `Duration` holds end at the last one.
+        for (enter, exit) in [
+            (Duration::MAX, Duration::ZERO),
+            (Duration::ZERO, Duration::MAX),
+        ] {
+            let endless = PressEffect {
+                enter,
+                exit,
+                ..RIPPLE
+            };
+            let end = presses(&late)[0].ends_at(&endless);
+            assert_eq!(end, Some(Duration::MAX), "{enter:?} {exit:?}");
+        }
     }
 
     /// A release ends the newest held press, an older one keeping its own release; one with

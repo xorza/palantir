@@ -27,7 +27,7 @@ pub(crate) const SEEDS: [RgbaF32; 6] = [
 pub(crate) struct Appearance {
     /// The accent's seed; `None` is each palette's own accent.
     seed: Option<RgbaF32>,
-    /// The focus page's ring: its color, `None` for the accent's, and its width.
+    /// The focus page's ring: its outer band's color, `None` for the palette's, and its width.
     ring_color: Option<RgbaF32>,
     ring_width: f32,
     palettes: PerScheme<Palette>,
@@ -79,11 +79,11 @@ impl Appearance {
     }
 
     pub(crate) fn ring(&self, scheme: ColorScheme) -> FocusRingTheme {
+        let stock = FocusRingTheme::from_parts(self.palette(scheme), &M);
         FocusRingTheme {
-            color: self
-                .ring_color
-                .unwrap_or_else(|| self.palette(scheme).accent),
+            color: self.ring_color.unwrap_or(stock.color),
             width: self.ring_width,
+            ..stock
         }
     }
 

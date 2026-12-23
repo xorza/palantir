@@ -49,33 +49,24 @@ fn tooltip_timing_serde_stays_scalar_and_rejects_invalid_seconds() {
     assert_eq!(parsed.warmup, Duration::ZERO);
 }
 
-/// Seconds travel as `f64`, so 300 ms reads back to the nanosecond. A spinner's period refuses
-/// zero, also the zero that `1e-20` s rounds to, and names the value the file gave.
+/// Seconds travel as `f64`, so 300 ms reads back to the nanosecond, and a spinner's period of
+/// zero, which holds its arc still, reads back as zero.
 #[test]
-fn durations_read_back_exactly_and_a_period_refuses_zero() {
+fn durations_read_back_exactly() {
+    let stock = Theme::stock(ColorScheme::Dark);
     let tooltip = TooltipTheme {
         delay: Duration::from_millis(300),
-        ..Theme::stock(ColorScheme::Dark).tooltip
+        ..stock.tooltip
     };
     let parsed = ron::from_str::<TooltipTheme>(&pretty(&tooltip)).expect("parse");
     assert_eq!(parsed.delay, Duration::from_millis(300));
 
-    let spinner = pretty(&Theme::stock(ColorScheme::Dark).spinner);
-    assert!(spinner.contains("period: 1.4"), "{spinner}");
-    for (bad, read) in [
-        ("0.0", "0"),
-        ("1e-20", "0.00000000000000000001"),
-        ("-1.0", "-1"),
-    ] {
-        let input = spinner.replace("period: 1.4", &format!("period: {bad}"));
-        let error = ron::from_str::<SpinnerTheme>(&input)
-            .unwrap_err()
-            .to_string();
-        assert!(
-            error.contains(&format!(
-                "a period must be a duration above zero, got {read}"
-            )),
-            "{bad}: {error}",
-        );
+    for period in [Duration::from_millis(1400), Duration::ZERO] {
+        let spinner = SpinnerTheme {
+            period,
+            ..stock.spinner.clone()
+        };
+        let parsed = ron::from_str::<SpinnerTheme>(&pretty(&spinner)).expect("parse");
+        assert_eq!(parsed, spinner);
     }
 }

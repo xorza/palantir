@@ -63,8 +63,11 @@ pub struct MenuItemTheme {
 
 impl MenuItemTheme {
     /// Rows transparent at rest, one surface step brighter on hover, under the metrics'
-    /// `transition` as a button is. The pick reads in the accent ink in every live state and keeps
-    /// the row's fills. The check gutter is the body text's size, the em a `✓` glyph would take.
+    /// `transition` as a button is. The pick keeps the row's looks; its tick marks it, as Fluent's
+    /// list option does
+    /// ([styles](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-combobox/library/src/components/Option/useOptionStyles.styles.ts)).
+    /// Refused: the accent ink, which a light menu shows under 4.5:1 while hovered. The check
+    /// gutter is the body text's size, the em a `✓` glyph would take.
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         // Hover is one surface step brighter (`element_mid`), as `ButtonTheme::subtle`; `active`
         // keeps it since a click closes the menu. The chip radius stays under the panel's so it
@@ -82,19 +85,9 @@ impl MenuItemTheme {
                 text: TextStyleOverrides::NONE.with_color(p.text_disabled),
             },
         };
-        let picked = |look: &WidgetLook| WidgetLook {
-            chrome: look.chrome.clone(),
-            text: TextStyleOverrides::NONE.with_color(p.accent),
-        };
-        let selected = StatefulLook {
-            normal: picked(&unselected.normal),
-            hovered: picked(&unselected.hovered),
-            active: picked(&unselected.active),
-            disabled: unselected.disabled.clone(),
-        };
         Self {
+            selected: unselected.clone(),
             unselected,
-            selected,
             shortcut: TextStyleOverrides::NONE.with_color(p.text_muted),
             gap: m.space.xl,
             check_size: m.text.body,

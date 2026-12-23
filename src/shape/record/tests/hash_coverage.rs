@@ -961,6 +961,24 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
         &tiled,
         &tile(Vec2::ZERO, Vec2::splat(2.0)),
     );
+    let tile_of = |size| {
+        image(
+            rect(0.0),
+            white,
+            texture,
+            ImagePlacement::TileOf { size },
+            ImageFilter::Linear,
+            ImageFilter::Linear,
+            ImageDownsample::Single,
+        )
+    };
+    let sized = tile_of(Vec2::ONE);
+    moves("ImagePaint.placement tile kind", &tiled, &sized);
+    moves(
+        "ImagePaint.placement tile size",
+        &sized,
+        &tile_of(Vec2::new(1.0, 2.0)),
+    );
 
     let icon = |icon, fit, tint, desaturate| ShapeRecord::Closed {
         geometry: ClosedGeometry::Box(BoxGeometry {

@@ -62,8 +62,8 @@ impl DragValueTheme {
             caret_width: field.caret_width,
             selection: field.selection,
             placeholder: field.placeholder,
-            range_fill: p.accent.with_alpha8(RANGE_FILL_ALPHA),
-            range_fill_disabled: p.text_disabled.with_alpha8(RANGE_FILL_ALPHA),
+            range_fill: p.accent_wash(&[p.element_mid, p.element_strong], RANGE_FILL_MAX),
+            range_fill_disabled: p.text_disabled.with_alpha8(RANGE_FILL_MAX),
         }
     }
 
@@ -86,9 +86,9 @@ impl DragValueTheme {
     }
 }
 
-/// The share of the accent a range fill takes over the chip, 89 / 255 ≈ 0.35 on the byte grid a
-/// theme file writes, translucent so the figures it lies under keep their ink.
-const RANGE_FILL_ALPHA: u8 = 89;
+/// The most of its ink, in 255ths, a range fill takes, 89 / 255 ≈ 0.35, so it stays a tint. The
+/// accent takes what the figures over it allow on the chip's resting and hovered fills.
+const RANGE_FILL_MAX: u8 = 89;
 
 impl ThemeSlot for DragValueTheme {
     type Pick = ();

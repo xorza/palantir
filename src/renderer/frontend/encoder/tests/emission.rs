@@ -6,10 +6,13 @@ use crate::primitives::brush::fill_kind::FillKind;
 use crate::primitives::brush::gradient::Spread;
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::color::RgbaF32;
+use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::sizing::Sizing;
+use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::packed::fill_axis::FillAxis;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
@@ -24,13 +27,15 @@ use crate::renderer::frontend::payload::brush_source::BrushSource;
 use crate::renderer::frontend::payload::draw_stroke_payload::StrokePath;
 use crate::renderer::row_table::RowTable;
 use crate::scene::layer::Layer;
+use crate::shape::geometry::box_geometry::PlacedBox;
+use crate::shape::geometry::closed_geometry::PlacedClosed;
 use crate::shape::geometry::curve_basis::CurveBasis;
 use crate::shape::paint::lowered_brush::LoweredBrush;
 use crate::shape::record_store::recorded_gradient::RecordedGradient;
 use crate::shape::record_store::recorded_gradients::GradientId;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
-use crate::widgets::{block::Block, panel::Panel};
+use crate::widgets::{block::Block, checkbox::Checkbox, panel::Panel};
 use glam::{UVec2, Vec2};
 
 #[test]
@@ -510,5 +515,100 @@ fn encoder_text_alignment_respects_leaf_padding() {
             19.0,
             20.0
         ),
+    );
+}
+
+/// The focus ring paints over its node's content, past the clip and the transform: the outer band
+/// at the node's edge, the inner one inset by the outer's 2 px, its radius 8 - 2 = 6. A child that
+/// fills the node, as an unlabelled checkbox's box, is under both.
+#[test]
+fn the_focus_ring_paints_last_in_two_bands() {
+    let mut h = Harness::mono(UVec2::new(200, 100));
+    let frame = |h: &mut Harness| {
+        h.frame(|ui| {
+            Panel::zstack()
+                .id(WidgetId::from_hash("ringed"))
+                .size((60.0, 40.0))
+                .focusable(true)
+                .clip_rounded()
+                .transform(TranslateScale::from_translation(Vec2::new(3.0, 0.0)))
+                .chrome(Chrome::rounded(RgbaF32::BLACK, 8.0))
+                .show(ui, |ui| {
+                    Block::new()
+                        .auto_id()
+                        .size(SizeSpec::FILL)
+                        .chrome(Chrome::new(RgbaF32::WHITE))
+                        .show(ui);
+                });
+        });
+    };
+    frame(&mut h);
+    h.key(Key::Tab);
+    frame(&mut h);
+    let cmds = h.encode_paint();
+    assert_eq!(
+        cmds.kinds(),
+        [
+            "Fill",
+            "PushClip",
+            "PushTransform",
+            "Fill",
+            "PopTransform",
+            "PopClip",
+            "Fill",
+            "Fill",
+        ]
+    );
+    let ring = h.ui().tree(Layer::Main).focus_ring;
+    let theme = &h.ui().theme().focus_ring;
+    assert_eq!((theme.width, theme.inner.width), (2.0, 1.0), "premise");
+    let bands = [6, 7].map(|idx| as_rect(&cmds.calls[idx]).expect("a band"));
+    let placed = |rect, corners| {
+        PlacedClosed::Box(PlacedBox {
+            rect,
+            corners: Corners::all(corners),
+        })
+    };
+    assert_eq!(bands[0].paint.border, ring.outer);
+    assert_eq!(
+        bands[0].geometry,
+        placed(Rect::new(0.0, 0.0, 60.0, 40.0), 8.0)
+    );
+    assert_eq!(bands[1].paint.border, ring.inner);
+    assert_eq!(
+        bands[1].geometry,
+        placed(Rect::new(2.0, 2.0, 56.0, 36.0), 6.0)
+    );
+
+    let mut checked = true;
+    let mut h = Harness::mono(UVec2::new(200, 100));
+    let mut frame = |h: &mut Harness| {
+        h.frame(|ui| {
+            Checkbox::new(&mut checked)
+                .id(WidgetId::from_hash("box"))
+                .show(ui);
+        });
+    };
+    frame(&mut h);
+    h.key(Key::Tab);
+    frame(&mut h);
+    let cmds = h.encode_paint();
+    let borders: Vec<_> = cmds.calls.iter().filter_map(as_rect).collect();
+    let [face, .., outer, inner] = borders[..] else {
+        panic!("a face and two bands: {borders:?}");
+    };
+    assert_eq!(
+        quad_rect(face),
+        quad_rect(outer),
+        "premise: the box fills the row"
+    );
+    assert_eq!(
+        [outer, inner].map(|p| p.paint.border),
+        [ring.outer, ring.inner]
+    );
+    let last_two = &cmds.calls[cmds.calls.len() - 2..];
+    assert!(
+        last_two.iter().all(|call| as_rect(call).is_some()),
+        "the bands end the frame"
     );
 }

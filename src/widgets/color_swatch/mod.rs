@@ -1,11 +1,12 @@
 //! A color chip over a checker for translucent colors.
 
 use crate::primitives::color::RgbaF32;
-use crate::primitives::geometry::size::Size;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
+use crate::primitives::paint::chrome::Chrome;
+use crate::shape::Shape;
 use crate::theme::color_picker::ColorPickerTheme;
 use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::selection::Selection;
@@ -15,7 +16,7 @@ use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Widget;
-use crate::widgets::checkerboard::{Checkerboard, Chip};
+use crate::widgets::checkerboard::Checkerboard;
 use std::rc::Rc;
 
 /// A chip painting one color, over a checkerboard when it is translucent.
@@ -58,32 +59,29 @@ impl<'a> ColorSwatch<'a> {
         let ui_theme = Rc::clone(ui.theme());
         let theme = self.style.unwrap_or(&ui_theme.color_picker);
         let side = domain::length_at_least(theme.swatch_size, 1.0);
-        let checker = Checkerboard::new(theme);
         let mut widget = self
             .widget
             .default_size((Sizing::fixed(side), Sizing::fixed(side)));
         let response = widget.activation_response(ui, Activation::Button);
-        let size = response
-            .layout_rect
-            .map_or_else(|| Size::new(side, side), |r| r.size);
-        let color = self.color;
-        let veil = response.disabled.then_some(theme.disabled_veil);
+        let color = if response.disabled {
+            theme.disabled_veil.over(self.color)
+        } else {
+            self.color
+        };
         let plan = theme
             .chip
             .plan(&response, Selection::Unselected, ui_theme.text);
         let look = widget.wear(ui, plan);
-        let inset = look.chrome.paint.border.width;
-
-        widget.record(ui, Some(&look.chrome), |ui| {
-            checker.paint_chip(
-                ui,
-                Chip {
-                    color,
-                    size,
-                    inset,
-                    veil,
-                },
-            );
+        // The body paints the look over the checker; the node keeps its corners, which the focus
+        // ring follows.
+        let Chrome { corners, paint } = look.chrome;
+        let node = Chrome::NONE.with_corners(corners);
+        widget.record(ui, Some(&node), |ui| {
+            let shape = Shape::rect().corners(corners);
+            if color.a < 1.0 {
+                Checkerboard::new(theme).paint(ui, shape);
+            }
+            ui.add_shape(shape, paint.with_fill(color));
         });
         response
     }

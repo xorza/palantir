@@ -29,7 +29,6 @@ use crate::primitives::math::domain::is_invisible;
 use crate::primitives::math::float_hash::FloatHash;
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::packed::fill_axis::FillAxis;
-use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::line_style::LineCap;
 use crate::primitives::paint::material::Material;
@@ -58,6 +57,7 @@ use crate::shape::paint::lowered_border::LoweredBorder;
 use crate::shape::paint::lowered_brush::LoweredBrush;
 use crate::shape::paint::lowered_material::{LoweredMaterial, MaterialRead, WornMaterial};
 use crate::shape::paint::lowered_paint::LoweredPaint;
+use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::paint::lowered_shadow::LoweredShadow;
 use crate::shape::paint::lowered_stroke::LoweredStroke;
 use crate::shape::polyline::{PolylineColors, PolylineShape};
@@ -548,12 +548,10 @@ impl RecordStore {
     }
 
     /// Lower a node's `Chrome` to its `ChromeRow`, with the focus `ring` over it.
-    pub(crate) fn lower_chrome(&mut self, chrome: &Chrome, ring: Border) -> ChromeRow {
+    pub(crate) fn lower_chrome(&mut self, chrome: &Chrome, ring: LoweredRing) -> ChromeRow {
         let paint = self.lower_paint(&chrome.paint, None);
         debug_assert!(paint.material.is_none(), "a chrome wears no material");
         let corners = chrome.corners;
-        let ring = LoweredBorder::lower(ring);
-        let has_ring = !ring.is_noop();
         // Fed as whole words from registers: a struct packed for one `write` is stored field by
         // field and read back wider, a load the CPU can't forward.
         let mut h = Hasher::new();
@@ -573,7 +571,7 @@ impl RecordStore {
             corners,
             shadow,
             hash,
-            ring: has_ring,
+            ring: !ring.is_noop(),
         }
     }
 

@@ -65,9 +65,7 @@ use crate::primitives::input::watch::{KeyboardWake, PointerWake};
 use crate::primitives::layout::layout_mode::{GridDefId, ScrollbarsDefId};
 use crate::primitives::layout::track::Track;
 use crate::primitives::math::animatable::Animatable;
-use crate::primitives::math::domain;
 use crate::primitives::math::domain::vec2;
-use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::image::Image;
 use crate::primitives::reduction::Reductions;
@@ -83,6 +81,7 @@ use crate::scene::scrollbars_def::ScrollbarsDef;
 use crate::scene::seen_ids::ResolvedId;
 use crate::scene::tree::NodeChrome;
 use crate::shape::PaintedBy;
+use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::record_store::Resolve;
 use crate::text::error::FontLoadError;
 use crate::text::font_family::FontFamily;
@@ -997,11 +996,9 @@ impl Ui {
     #[track_caller]
     pub(crate) fn open_node(&mut self, resolved: ResolvedId, node: &Node, chrome: Option<&Chrome>) {
         let ring = if self.input.focus() == Some(resolved.id()) && self.input.focus_visible() {
-            let theme = &self.theme().focus_ring;
-            theme.color.validate();
-            Border::new(theme.color, domain::length(theme.width))
+            self.theme().focus_ring.lowered()
         } else {
-            Border::NONE
+            LoweredRing::NONE
         };
         self.forest
             .open_node(resolved, node, NodeChrome { chrome, ring });

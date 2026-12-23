@@ -2,6 +2,8 @@
 
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::geometry::spacing::Spacing;
+use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::image::Image;
@@ -20,7 +22,7 @@ use glam::Vec2;
 use std::rc::Rc;
 
 /// What [`ColorField`](crate::ColorField) and [`ColorStrip`](crate::ColorStrip) share: a
-/// focusable leaf that a press, a drag or the arrow keys write a value through, painted with a
+/// focusable box that a press, a drag or the arrow keys write a value through, painted with a
 /// texture of its value space. Each widget owns one and finishes through [`Self::show`] with its
 /// [`AreaValue`].
 #[derive(Debug)]
@@ -32,7 +34,7 @@ pub(crate) struct ValueArea<'a> {
 }
 
 /// What sets one value area apart: the value it writes, the keys that move it, the texture of
-/// its value space and its marker.
+/// its value space and its handle.
 pub(crate) trait AreaValue {
     /// Everything the texture fill reads, compared exactly; a change refills it.
     type Surface: Copy + PartialEq + 'static;
@@ -49,17 +51,69 @@ pub(crate) trait AreaValue {
     fn surface(&self) -> Self::Surface;
     /// Fills the texture for `surface`, sRGB-encoded.
     fn fill(surface: Self::Surface, image: &mut Image);
-    /// Paints under the texture, over an area `size` large; nothing by default.
-    fn underlay(&self, _ui: &mut Ui, _theme: &ColorPickerTheme, _size: Size) {}
-    /// Paints the marker of the value over the texture.
-    fn marker(&self, ui: &mut Ui, theme: &ColorPickerTheme, size: Size);
+    /// Paints under the texture; nothing by default.
+    fn underlay(&self, _ui: &mut Ui, _theme: &ColorPickerTheme) {}
+    /// Where the value's handle stands.
+    fn handle_at(&self) -> HandleAt;
+    /// Paints the handle over the texture, around the node at [`Self::handle_at`].
+    fn handle(ui: &mut Ui, theme: &ColorPickerTheme);
+}
+
+/// Where a handle stands in its area, in fractions from the top left. Layout places it, so it
+/// stands right on an area's first frame and as the area is resized.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum HandleAt {
+    /// On a node of no width and the area's height, this far across.
+    Across(f32),
+    /// On a node of no size at this point.
+    Point(Vec2),
+}
+
+impl HandleAt {
+    /// Record the handle's node in the area `id`, `paint` painting it.
+    fn record(self, ui: &mut Ui, id: WidgetId, paint: impl FnOnce(&mut Ui)) {
+        let spacer = |ui: &mut Ui, name: &'static str, size: (Sizing, Sizing)| {
+            Widget::leaf()
+                .id(id.with(name))
+                .size(size)
+                .record(ui, None, |_| {});
+        };
+        let row = |ui: &mut Ui, across: f32, height: Sizing| {
+            let [before, after] = Sizing::split(across);
+            Widget::hstack()
+                .id(id.with("handle-row"))
+                .size((Sizing::FILL, height))
+                .record(ui, None, |ui| {
+                    spacer(ui, "handle-before", (before, height));
+                    Widget::leaf()
+                        .id(id.with("handle"))
+                        .size((Sizing::fixed(0.0), height))
+                        .record(ui, None, paint);
+                    spacer(ui, "handle-after", (after, height));
+                });
+        };
+        match self {
+            Self::Across(across) => row(ui, across, Sizing::FILL),
+            Self::Point(at) => {
+                let [above, below] = Sizing::split(at.y);
+                Widget::vstack()
+                    .id(id.with("handle-column"))
+                    .size((Sizing::FILL, Sizing::FILL))
+                    .record(ui, None, |ui| {
+                        spacer(ui, "handle-above", (Sizing::FILL, above));
+                        row(ui, at.x, Sizing::fixed(0.0));
+                        spacer(ui, "handle-below", (Sizing::FILL, below));
+                    });
+            }
+        }
+    }
 }
 
 impl ValueArea<'_> {
     #[track_caller]
     pub(crate) fn new() -> Self {
         Self {
-            widget: Widget::leaf()
+            widget: Widget::zstack()
                 .sense(Sense::CLICK | Sense::DRAG)
                 .focusable(true)
                 .input_scope(AxisKeys::SCOPE),
@@ -81,7 +135,10 @@ impl ValueArea<'_> {
         let ui_theme = Rc::clone(ui.theme());
         let theme = style.unwrap_or(&ui_theme.color_picker);
         let themed = V::themed(theme);
-        let mut widget = widget.default_size((Sizing::fixed(themed.w), Sizing::fixed(themed.h)));
+        // The value space spans the whole box, so a padding insets no handle.
+        let mut widget = widget
+            .default_size((Sizing::fixed(themed.w), Sizing::fixed(themed.h)))
+            .padding(Spacing::ZERO);
         let response = widget.response(ui);
         let id = response.id;
         let size = response.layout_rect.map_or(themed, |r| r.size);
@@ -96,14 +153,14 @@ impl ValueArea<'_> {
         let texels = color_surface::texture_size(size, texel_size, ui);
         let surface = value.surface();
         widget.record(ui, None, |ui| {
-            value.underlay(ui, theme, size);
+            value.underlay(ui, theme);
             let image = ui.with_state::<ColorSurface<V::Surface>, _>(id, |ui, built| {
                 built
                     .ensure(ui, texels, surface, |image| V::fill(surface, image))
                     .clone()
             });
             ui.add_shape(Shape::rect(), ImagePaint::new(image).fit(Fit::Fill));
-            value.marker(ui, theme, size);
+            value.handle_at().record(ui, id, |ui| V::handle(ui, theme));
             if response.disabled {
                 ui.add_shape(Shape::rect(), theme.disabled_veil);
             }
@@ -117,9 +174,12 @@ mod tests {
     use crate::host::harness::Harness;
     use crate::primitives::color::RgbaF32;
     use crate::primitives::color::color_coords::ColorCoords;
+    use crate::primitives::geometry::rect::Rect;
+    use crate::primitives::geometry::size::Size;
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::pointer::PointerButton;
+    use crate::primitives::math::domain::internals::assert_close;
     use crate::scene::layer::Layer;
     use crate::ui::Ui;
     use crate::widget_core::configure::Configure;
@@ -202,5 +262,41 @@ mod tests {
             },
             |color| color.a,
         );
+    }
+
+    /// A handle stands on its value in the frame that shows it, whatever the area's last size: a
+    /// hue of 0.9 at 0.9 · 162 = 145.8 on the strip's first frame and at 0.9 · 300 = 270 on the
+    /// frame it becomes 300 px wide, a field's 0.25 across and 0.75 up at (50, 25) of 200 x 100. A
+    /// padding insets none.
+    #[test]
+    fn a_handle_stands_on_its_value_from_the_first_frame() {
+        let id = WidgetId::from_hash("value-area");
+        let handle = |h: &Harness| h.layout_rect(id.with("handle")).expect("a handle");
+        let hue = ColorCoords::default().with_hue(0.9);
+        let mut h = Harness::mono(UVec2::new(400, 200));
+        for (width, x) in [(162.0, 145.8), (300.0, 270.0)] {
+            h.frame(|ui| {
+                ColorStrip::hue(&mut { hue })
+                    .id(id)
+                    .size((width, 14.0))
+                    .padding(5.0)
+                    .show(ui);
+            });
+            let rect = handle(&h);
+            assert_close(rect.min.x, x, 1e-3, "the handle");
+            assert_eq!((rect.min.y, rect.size), (0.0, Size::new(0.0, 14.0)));
+        }
+
+        let at = ColorCoords::default()
+            .with_saturation(0.25)
+            .with_value(0.75);
+        let mut h = Harness::mono(UVec2::new(400, 200));
+        h.frame(|ui| {
+            ColorField::new(&mut { at })
+                .id(id)
+                .size((200.0, 100.0))
+                .show(ui);
+        });
+        assert_eq!(handle(&h), Rect::new(50.0, 25.0, 0.0, 0.0));
     }
 }

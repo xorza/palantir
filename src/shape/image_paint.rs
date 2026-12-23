@@ -69,6 +69,16 @@ impl ImagePaint {
         self
     }
 
+    /// Repeat the image from the rect's top left, one repeat `size` logical px whatever the rect's
+    /// own size, which only the frame's layout knows.
+    #[track_caller]
+    pub(crate) const fn tile_of(mut self, size: Vec2) -> Self {
+        self.placement = ImagePlacement::TileOf {
+            size: Vec2::new(domain::positive(size.x), domain::positive(size.y)),
+        };
+        self
+    }
+
     /// Filtering while the image is drawn smaller than its intrinsic size.
     pub const fn min_filter(mut self, min_filter: ImageFilter) -> Self {
         self.min_filter = min_filter;

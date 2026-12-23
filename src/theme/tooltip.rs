@@ -55,6 +55,11 @@ pub struct TooltipTheme {
 
 impl TooltipTheme {
     /// A small control-rounded bubble that floats as a menu does.
+    ///
+    /// # Panics
+    ///
+    /// When [`Metrics::float_material`] does not hold its kinds or its fill alpha is no fraction.
+    #[track_caller]
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let mut theme = Self {
             panel: Chrome::rounded(p.element, Corners::all(m.radius.control))
@@ -70,7 +75,7 @@ impl TooltipTheme {
             warmup: Duration::from_secs(1),
             gap: m.space.sm,
         };
-        if let Some(float) = &m.float_material {
+        if let Some(float) = m.checked_float() {
             theme.try_dress(float, &TextStyle::from_parts(p, m)).ok();
         }
         theme

@@ -14,7 +14,6 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::primitives::layout::track::Track;
-use crate::primitives::paint::border::Border;
 use crate::primitives::reduction::Reductions;
 use crate::scene::endpoint::Endpoint;
 use crate::scene::forest::Forest;
@@ -26,6 +25,7 @@ use crate::scene::tree::NodeChrome;
 use crate::scene::tree::Tree;
 use crate::scene::tree::node_id::NodeId;
 use crate::shape::Shape;
+use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::record_store::Resolve;
 use crate::shape::sealed::DrawWith as _;
 use crate::text::glyph_font::GlyphFont;
@@ -242,7 +242,7 @@ impl NodeRecorder<'_> {
             node,
             NodeChrome {
                 chrome: None,
-                ring: Border::NONE,
+                ring: LoweredRing::NONE,
             },
         );
     }

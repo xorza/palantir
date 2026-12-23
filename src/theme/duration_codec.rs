@@ -25,30 +25,3 @@ pub(super) mod seconds {
             .map_err(|error| D::Error::custom(format_args!("{DURATION_RULE}: {error}")))
     }
 }
-
-/// The length of one cycle: above zero, as a zero period never moves. A value that rounds to
-/// zero nanoseconds is refused too.
-pub(super) mod period {
-    use ::serde::de::Error as _;
-    use ::serde::{Deserialize, Deserializer, Serializer};
-    use std::time::Duration;
-
-    const PERIOD_RULE: &str = "a period must be a duration above zero";
-
-    pub(crate) fn serialize<S: Serializer>(
-        duration: &Duration,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        super::seconds::serialize(duration, serializer)
-    }
-
-    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Duration, D::Error> {
-        let secs = f64::deserialize(deserializer)?;
-        match Duration::try_from_secs_f64(secs) {
-            Ok(period) if !period.is_zero() => Ok(period),
-            _ => Err(D::Error::custom(format_args!("{PERIOD_RULE}, got {secs}"))),
-        }
-    }
-}

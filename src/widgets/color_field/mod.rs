@@ -17,7 +17,7 @@ use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::{AxisKeys, KeyPair, UNIT_PAGE, UNIT_STEP};
 use crate::widgets::color_surface;
-use crate::widgets::value_area::{AreaValue, ValueArea};
+use crate::widgets::value_area::{AreaValue, HandleAt, ValueArea};
 use glam::Vec2;
 
 /// The two-axis area of a color picker: saturation left to right, value bottom to top, at the
@@ -155,23 +155,18 @@ impl AreaValue for Field<'_> {
         fill(image, model, hue);
     }
 
-    fn marker(&self, ui: &mut Ui, theme: &ColorPickerTheme, size: Size) {
+    fn handle_at(&self) -> HandleAt {
+        HandleAt::Point(Vec2::new(self.0.saturation(), 1.0 - self.0.value()))
+    }
+
+    fn handle(ui: &mut Ui, theme: &ColorPickerTheme) {
         let radius = domain::length_at_least(theme.handle_radius, 1.0);
         let width = domain::length_at_least(theme.handle_width, 0.0);
-        let at = Vec2::new(
-            self.0.saturation() * size.w,
-            (1.0 - self.0.value()) * size.h,
-        );
-        let ring = |radius: f32| Rect::from_center_size(at, Size::from(2.0 * radius));
         let inner = domain::length_at_least(radius - width, 0.0);
-        ui.add_shape(
-            Shape::circle().at(ring(radius)),
-            Stroke::new(theme.handle_outer, width),
-        );
-        ui.add_shape(
-            Shape::circle().at(ring(inner)),
-            Stroke::new(theme.handle_inner, width),
-        );
+        for (radius, color) in [(radius, theme.handle_outer), (inner, theme.handle_inner)] {
+            let ring = Rect::from_center_size(Vec2::ZERO, Size::from(2.0 * radius));
+            ui.add_shape(Shape::circle().at(ring), Stroke::new(color, width));
+        }
     }
 }
 
