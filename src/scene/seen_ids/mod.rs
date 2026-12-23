@@ -25,7 +25,7 @@
 
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap, WidgetIdSet};
 use crate::scene::endpoint::Endpoint;
-use crate::scene::node::id_recipe::{IdKind, ScopedRecipe};
+use crate::scene::id_recipe::{IdKind, ScopedRecipe};
 use std::collections::hash_map::Entry;
 use std::mem;
 use std::ptr;
@@ -534,7 +534,7 @@ fn stale_resolved_id(id: WidgetId) -> ! {
 pub(crate) mod internals {
     use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
     use crate::scene::endpoint::Endpoint;
-    use crate::scene::node::id_recipe::IdKind;
+    use crate::scene::id_recipe::IdKind;
     use crate::scene::seen_ids::SeenIds;
 
     impl SeenIds {

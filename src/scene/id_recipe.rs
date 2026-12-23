@@ -65,7 +65,7 @@ pub(crate) enum IdKind {
 #[cfg(test)]
 pub(crate) mod internals {
     use crate::primitives::identity::widget_id::WidgetId;
-    use crate::scene::node::id_recipe::IdRecipe;
+    use crate::scene::id_recipe::IdRecipe;
 
     impl IdRecipe {
         /// The raw id `SeenIds` disambiguates: `self` mixed with `parent`'s resolved id, or the

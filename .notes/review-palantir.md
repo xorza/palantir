@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 3 batches, 18 items
+- [Part 2: Plan](#part-2-plan): 3 batches, 17 items
 
 # Part 1: Proposal
 
@@ -328,10 +328,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 One commit an item, `git mv` first, so each reads as a move. No behavior changes, and every exported
 name stays but AP10's path. New files are declared private from the start.
-
-- [ ] **SC-8: `id_recipe` sits under `scene::node`, whose doc says a node has no identity.**
-  - **Where and what:** nothing in `scene::node` reads it.
-  - **Target:** src/scene/id_recipe.rs, the `mod` line from scene/node/mod.rs:8 to scene/mod.rs. Sites: scene/node/id_recipe.rs:65, scene/forest.rs:13, scene/seen_ids/mod.rs:28,535, scene/seen_ids/tests/reference.rs:6, ui/mod.rs:80, ui/frame_stats_readout.rs:14, ui/window_frames/mod.rs:30, internals/layout_rig.rs:22, widget_core/configurator.rs:18, widget_core/widget/mod.rs:33,654, widget_core/widget/tests.rs:17.
 
 - [ ] **SC-7: `BarGeometry` has a file of its own though only `ScrollbarsDef::thumb` makes it.**
   - **Where and what:** src/scene/bar_geometry.rs, 19 lines, built at scrollbars_def.rs:74 only.

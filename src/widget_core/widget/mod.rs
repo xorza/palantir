@@ -29,8 +29,8 @@ use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
+use crate::scene::id_recipe::{IdRecipe, ScopedRecipe};
 use crate::scene::node::Node;
-use crate::scene::node::id_recipe::{IdRecipe, ScopedRecipe};
 use crate::scene::node::node_mode::NodeMode;
 use crate::scene::scrollbars_def::ScrollbarsDef;
 use crate::scene::seen_ids::ResolvedId;
@@ -640,7 +640,7 @@ fn draw_presses(ui: &mut Ui, id: WidgetId, chrome: Option<&Chrome>) {
 
 #[cfg(test)]
 pub(crate) mod internals {
-    use crate::scene::node::id_recipe::IdRecipe;
+    use crate::scene::id_recipe::IdRecipe;
     use crate::widget_core::widget::Ident;
 
     impl Ident {

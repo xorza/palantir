@@ -15,7 +15,7 @@ use crate::primitives::layout::justify::Justify;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::math::domain::vec2;
-use crate::scene::node::id_recipe::{IdRecipe, ScopedRecipe};
+use crate::scene::id_recipe::{IdRecipe, ScopedRecipe};
 use crate::widget_core::widget::Ident;
 use crate::widget_core::widget::Widget;
 use glam::Vec2;

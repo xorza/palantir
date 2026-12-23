@@ -5,6 +5,7 @@
 pub(crate) mod bar_geometry;
 pub(crate) mod endpoint;
 pub(crate) mod forest;
+pub(crate) mod id_recipe;
 pub(crate) mod layer;
 pub(crate) mod node;
 pub(crate) mod per_plane;
