@@ -162,6 +162,7 @@ impl KeyFilter {
 
 #[cfg(test)]
 mod tests {
+    use crate::common::platform::PLATFORM;
     use crate::primitives::input::key_class::{KeyClass, KeyFilter};
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::keyboard::key_press::KeyPress;
@@ -230,6 +231,12 @@ mod tests {
         let ctrl = Modifiers::CTRL;
         let ctrl_shift = ctrl | Modifiers::SHIFT;
         let ctrl_alt = ctrl | Modifiers::ALT;
+        // AltGr off macOS, which types the key.
+        let with_alt = if PLATFORM.option_composes() {
+            KeyClass::Accel
+        } else {
+            KeyClass::Text
+        };
         let cases = [
             (Key::Char('z'), Key::Char('z'), ctrl, KeyClass::Edit),
             (Key::Char('Z'), Key::Char('z'), ctrl_shift, KeyClass::Edit),
@@ -238,7 +245,7 @@ mod tests {
             (Key::Char('A'), Key::Char('a'), ctrl_shift, KeyClass::Accel),
             (Key::Char('C'), Key::Char('c'), ctrl_shift, KeyClass::Accel),
             (Key::Char('с'), Key::Char('c'), ctrl_shift, KeyClass::Accel),
-            (Key::Char('v'), Key::Char('v'), ctrl_alt, KeyClass::Accel),
+            (Key::Char('v'), Key::Char('v'), ctrl_alt, with_alt),
             (Key::Char('b'), Key::Char('b'), ctrl, KeyClass::Accel),
         ];
         for (key, physical, mods, class) in cases {
@@ -253,7 +260,7 @@ mod tests {
             );
             assert_eq!(
                 KeyFilter::TEXT_FIELD.takes(press.class()),
-                class == KeyClass::Edit
+                class != KeyClass::Accel
             );
         }
     }
