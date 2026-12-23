@@ -1173,7 +1173,7 @@ Harness
         pub fn right_click(&mut self, at: impl Into<Locator>) -> InputDelta
         pub fn drag_to(&mut self, at: impl Into<Locator>) -> InputDelta
         pub fn scroll_pixels(&mut self, at: impl Into<Locator>, delta: Vec2) -> InputDelta
-        pub fn scroll_lines(&mut self, at: impl Into<Locator>, delta: Vec2) -> InputDelta
+        pub fn scroll_notches(&mut self, at: impl Into<Locator>, delta: Vec2) -> InputDelta
         pub fn pinch(&mut self, at: impl Into<Locator>, factor: ZoomFactor) -> InputDelta
         pub fn key(&mut self, key: impl Into<Shortcut>) -> InputDelta
         pub fn key_down(&mut self, key: impl Into<Shortcut>) -> InputDelta

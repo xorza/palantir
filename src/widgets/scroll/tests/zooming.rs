@@ -440,7 +440,7 @@ fn line_wheel_step_scales_with_theme_font_size() {
         text.line_height_factor = *line_height_factor;
         let build_v = |ui: &mut Ui| build(ui, 200.0, 800.0);
         h.frame(build_v);
-        h.scroll_lines(Vec2::new(50.0, 50.0), Vec2::new(0.0, 1.0));
+        h.scroll_notches(Vec2::new(50.0, 50.0), Vec2::new(0.0, 1.0));
         h.frame(build_v);
 
         let scroll_id = WidgetId::from_hash("scroll");

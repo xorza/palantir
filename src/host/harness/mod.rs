@@ -545,14 +545,14 @@ impl Harness {
         self.on_input(InputEvent::Scroll(WheelDelta::pixels(delta)))
     }
 
-    /// Move the pointer to `at` and scroll by `delta` lines, as a notched wheel does; positive
-    /// `y` scrolls content down.
+    /// Move the pointer to `at` and turn a wheel by `delta` notches, a line each; positive `y`
+    /// scrolls content down.
     ///
     /// # Panics
     ///
     /// As [`Self::hover`].
     #[track_caller]
-    pub fn scroll_lines(&mut self, at: impl Into<Locator>, delta: Vec2) -> InputDelta {
+    pub fn scroll_notches(&mut self, at: impl Into<Locator>, delta: Vec2) -> InputDelta {
         self.hover(at);
         self.on_input(InputEvent::Scroll(WheelDelta::notches(delta)))
     }

@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the target, the decisions
-- [Part 2: Plan](#part-2-plan): 1 batch, 4 items
+- [Part 2: Plan](#part-2-plan): 1 batch, 3 items
 
 # Part 1: Proposal
 
@@ -284,12 +284,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 Last, so no other batch meets a moved name. One commit an item. The public ones run
 `cargo drive surface`; the renames are approved.
-
-- [ ] **AP14: `Harness::scroll_lines` sends notches.**
-  - **Where and what:** src/host/harness/mod.rs:529 plays `WheelDelta::notches`; lines and notches are separate lanes, and a zoom reads notches alone.
-  - **Target:** `scroll_notches`, "A wheel turned by `delta` notches at a line each"; three callers (harness/tests/input.rs:165, :172, scroll/tests/zooming.rs:443).
-  - **Public API:** a rename
-  - **Decided:** approved.
 
 - [ ] **LA9: A field's name says something else.**
   - **Where and what:** `hug_offsets` in src/layout/cache/mod.rs holds the offsets of every track, not of the Hug ones alone.

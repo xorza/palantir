@@ -212,14 +212,14 @@ fn scroll_routes_to_whatever_the_pointer_moved_over() {
     let mut harness = Harness::mono(SURFACE);
     harness.prime(2, build);
 
-    harness.scroll_lines(INSIDE, Vec2::new(0.0, 3.0));
+    harness.scroll_notches(INSIDE, Vec2::new(0.0, 3.0));
     let hit = harness.response_in(scroller, build);
     assert_eq!(
         hit.scroll.wheel.lines.y, 3.0,
         "the hovered widget got the delta"
     );
 
-    harness.scroll_lines(OUTSIDE, Vec2::new(0.0, 3.0));
+    harness.scroll_notches(OUTSIDE, Vec2::new(0.0, 3.0));
     let missed = harness.response_in(scroller, build);
     assert_eq!(
         missed.scroll.wheel.lines.y, 0.0,
