@@ -60,6 +60,18 @@ impl State {
             });
         }
     }
+
+    /// Close the strip's chip at `slot`, the last chip excepted. The selected layer stays
+    /// selected; closing it selects the one that took its slot, or the one before at the end.
+    fn close_layer(&mut self, slot: usize) {
+        if self.open.len() == 1 {
+            return;
+        }
+        self.open.remove(slot);
+        if slot < self.picked || self.picked == self.open.len() {
+            self.picked -= 1;
+        }
+    }
 }
 
 impl Default for State {
@@ -175,11 +187,8 @@ fn strip_demo(ui: &mut Ui, k: Kit, s: &mut State) {
         let hit = TabStrip::new(&s.items)
             .selected_idx(s.picked)
             .show(ui, |ui, chip| layer_chip(ui, chip, open[chip.idx]));
-        if let Some(slot) = hit.closed
-            && s.open.len() > 1
-        {
-            s.open.remove(slot);
-            s.picked = s.picked.min(s.open.len() - 1);
+        if let Some(slot) = hit.closed {
+            s.close_layer(slot);
         } else if let Some(slot) = hit.activated {
             s.picked = slot;
         }
@@ -239,5 +248,34 @@ mod tests {
         s.apply(Some(0), None);
         s.apply(Some(0), None);
         assert_eq!(s.pages, ["Color"], "the last page stays");
+    }
+
+    /// Of layers 0 to 3: a close before the selected chip slides it down a slot, one after leaves
+    /// it, and closing it selects the chip that took its slot, or the one before at the end.
+    #[test]
+    fn closing_a_chip_keeps_the_selected_layer() {
+        for (picked, slot, want_slot, want_layer) in
+            [(1, 0, 0, 1), (3, 3, 2, 2), (1, 2, 1, 1), (1, 1, 1, 2)]
+        {
+            let mut s = State {
+                picked,
+                ..State::default()
+            };
+            assert_eq!(s.open, [0, 1, 2, 3]);
+            s.close_layer(slot);
+            assert_eq!(s.picked, want_slot, "{picked} selected, {slot} closed");
+            assert_eq!(
+                s.open[s.picked], want_layer,
+                "{picked} selected, {slot} closed"
+            );
+        }
+        let mut s = State {
+            picked: 0,
+            open: vec![7],
+            ..State::default()
+        };
+        s.close_layer(0);
+        assert_eq!(s.open, [7], "the last chip stays");
+        assert_eq!(s.picked, 0);
     }
 }

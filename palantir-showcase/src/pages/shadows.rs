@@ -43,7 +43,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
                 DemoCell::new("elevated — offset 12, blur 20")
                     .surface(Surface::LightWell)
                     .show(ui, k, elevated);
-                DemoCell::new("sharp — blur near 0")
+                DemoCell::new("sharp — no blur")
                     .surface(Surface::LightWell)
                     .show(ui, k, sharp);
             });
@@ -166,7 +166,7 @@ fn tight(ui: &mut Ui) {
 fn sharp(ui: &mut Ui) {
     card_shadow(
         ui,
-        Shadow::drop(RgbaF32::srgba(0.0, 0.0, 0.0, 1.0), Vec2::new(6.0, 6.0), 2.0),
+        Shadow::drop(RgbaF32::srgba(0.0, 0.0, 0.0, 1.0), Vec2::new(6.0, 6.0), 0.0),
     );
     card_fill(ui);
 }

@@ -123,6 +123,37 @@ pub(crate) struct Folders<'a> {
     pub(crate) against: Option<&'a Path>,
 }
 
+impl Folders<'_> {
+    /// Create `out`, and refuse an `against` that is the same folder by any name.
+    fn prepare(self) -> Result<(), ShotError> {
+        fs::create_dir_all(self.out).map_err(|source| ShotError::Write {
+            path: self.out.to_path_buf(),
+            source,
+        })?;
+        let Some(against) = self.against else {
+            return Ok(());
+        };
+        let earlier = match fs::canonicalize(against) {
+            Ok(earlier) => earlier,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(source) => {
+                return Err(ShotError::Read {
+                    path: against.to_path_buf(),
+                    source,
+                });
+            }
+        };
+        let out = fs::canonicalize(self.out).map_err(|source| ShotError::Read {
+            path: self.out.to_path_buf(),
+            source,
+        })?;
+        if earlier == out {
+            return Err(ShotError::SameFolder(self.out.to_path_buf()));
+        }
+        Ok(())
+    }
+}
+
 /// Why a script stopped.
 #[derive(Debug)]
 pub(crate) enum ShotError {
@@ -133,6 +164,8 @@ pub(crate) enum ShotError {
     },
     Parse(ParseError),
     Page(UnknownPage),
+    /// The run would write its pictures into the folder it compares them with.
+    SameFolder(PathBuf),
     /// The window did not settle at its launch, before the first step.
     Launch(PlayError),
     /// A step failed in the window: its line, and why.
@@ -164,6 +197,12 @@ impl Display for ShotError {
             Self::Read { path, .. } => write!(f, "{} does not read", path.display()),
             Self::Parse(error) => error.fmt(f),
             Self::Page(error) => error.fmt(f),
+            Self::SameFolder(path) => write!(
+                f,
+                "the pictures would replace the ones they compare with in {}; name another folder \
+                 with --out",
+                path.display()
+            ),
             Self::Launch(_) => f.write_str("the window did not settle at its launch"),
             Self::Play { line, .. } => write!(f, "line {line} failed"),
             Self::TooLarge {
@@ -191,7 +230,7 @@ impl error::Error for ShotError {
             Self::Parse(error) => error.source(),
             Self::Page(error) => error.source(),
             Self::Launch(source) | Self::Play { source, .. } => Some(source),
-            Self::TooLarge { .. } => None,
+            Self::SameFolder(_) | Self::TooLarge { .. } => None,
         }
     }
 }
@@ -233,6 +272,7 @@ pub(crate) fn play(
     let out = folders.out;
     let header = &script.header;
     let page = UnknownPage::find(header.page.as_deref())?;
+    folders.prepare()?;
     let mut h = Harness::builder(header.size)
         .system_scale(header.scale)
         .depth(HarnessDepth::gpu(gpu))
@@ -274,7 +314,6 @@ pub(crate) fn play(
                 } else {
                     shot.image().fitted(header.max_side)
                 };
-                fs::create_dir_all(out).map_err(written(out))?;
                 let path = out.join(format!("{name}.png"));
                 write_png(&picture, &path).map_err(written(&path))?;
                 let widgets = window.widgets(None).map_err(failed(line))?;

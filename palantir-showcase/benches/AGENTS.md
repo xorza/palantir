@@ -47,7 +47,7 @@ cargo bench-once                           # each case once, then each study, un
 
 ```sh
 bench_bin() {
-    cargo bench -p palantir-showcase --bench palantir --no-run 2>&1 |
+    cargo bench -p palantir-showcase --bench palantir --features internals --no-run 2>&1 |
         sed -n 's/.*Executable .*(\(.*\))$/\1/p'
 }
 cp "$(bench_bin)" tmp/criterion-a
@@ -89,7 +89,8 @@ PALANTIR_BENCH_NO_GPU=1 cargo damage-sweep    # each decision, no timing
 `cargo atlas-memory` runs each arm of `integration/frame` and every backdrop look and scene, a
 host of its own each, and prints per run what each GPU atlas holds: its peak bytes, its bytes at
 the last frame, the bytes its live items fill and their share. It reads memory, not time, which no
-build profile moves, so `cargo test -p palantir-showcase --bench palantir -- atlas-memory --bench`
+build profile moves, so
+`cargo test -p palantir-showcase --bench palantir --features internals -- atlas-memory --bench`
 runs it without an LTO link; its reasons are in `src/gpu/atlas_memory/bench.rs`.
 
 ## Profiling

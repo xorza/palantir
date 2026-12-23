@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 5 batches, 48 items
+- [Part 2: Plan](#part-2-plan): 4 batches, 42 items
 
 # Part 1: Proposal
 
@@ -326,37 +326,6 @@ A choice an item marks *Decided* is settled.
 The `before` baselines a timing item compares with are criterion's, in the target folder of the apple
 host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before` makes them again and
 compares. Benches run on an idle machine, one at a time, by the rules of `ps/benches/AGENTS.md`.
-
-## Batch 16: the showcase
-
-Files: `palantir-showcase/`
-
-- [ ] **SW2: `--shot --against DIR` into the same folder compares each picture with itself and overwrites the baseline.**
-  - **Where and what:** `play` (ps/src/shot/mod.rs:277-291) writes `out/<name>.png`, then reads `against/<name>.png`; the default `out` is `target/shot`, and nothing compares the two folders.
-  - **Target:** `ShotError::SameFolder(PathBuf)`, displayed as "the pictures would replace the ones they compare with in {path}; name another folder with --out". At the top of `play`, before the harness opens: `create_dir_all(out)`, then refuse when `against` canonicalizes to the same path as `out`; an `against` that does not exist is not the same folder. Test, in `a_shot_compares_with_an_earlier_run`: play with `out` and `against` both `first`: `SameFolder`, and `first/view.png` keeps its bytes.
-
-- [ ] **SW4: closing a chip left of the selected one selects another layer.**
-  - **Where and what:** ps/src/pages/tabs.rs:178-182 only clamps `picked`. Open [0,1,2,3], picked 1; close slot 0: [1,2,3], picked 1 is layer 2, though layer 1 is open. `TabbedView` handles it through `reindex::after_removal`, which is `pub(crate)`.
-  - **Target:** `fn close_layer(&mut self, slot: usize)` on the page's `State`, beside `apply`: return if one is open; remove; `if slot < self.picked || self.picked == self.open.len() { self.picked -= 1; }`, the same answers as `after_removal`. Test from `[0,1,2,3]`: picked 1, close 0: slot 0, layer 1; picked 3, close 3: slot 2, layer 2; picked 1, close 2: slot 1, layer 1; picked 1, close 1: slot 1, layer 2; the last chip stays.
-
-- [ ] **SW5: the Shapes meshes and the roomy menu keep the colors of the scheme that showed first.**
-  - **Where and what:** `retained_mesh` (ps/src/pages/shapes.rs:92-105) builds once with `k.swatch.*` in the vertices; swatches differ per scheme. `roomy` (ps/src/pages/overlays.rs:322) clones the theme once. The Materials page builds a `MenuTheme` from `ui.theme().menu.clone()` every frame inside the strict-zero allocation gate, so that clone allocates nothing.
-  - **Target:**
-    - overlays.rs: `let roomy = roomy_menu_theme(ui);` each frame; `State::roomy` goes. No held `Rc<Theme>`.
-    - shapes.rs: `#[derive(Debug, Default)] struct HeldMesh { of: Option<Swatches>, mesh: Mesh }`; `fn retained_mesh(ui: &mut Ui, k: Kit, key: &'static str, build: impl FnOnce(&mut Mesh))` rebuilds into a new `Mesh` when `held.of != Some(k.swatch)`, then draws. A settled frame allocates nothing.
-    - Test: a harness draws `retained_mesh` with the dark kit, then the light, then the light: `build` ran 1, 2 and 2 times.
-
-- [ ] **SW6: the cross on the Materials page turns about a point 8 px off its own center.**
-  - **Where and what:** `DemoCell` pads its body by `CELL_PADDING` (8), so the canvas is 204 wide; both callers pass `Vec2::splat(CELL)`, 220 (ps/src/pages/materials.rs:207, :231). The cross centers on 110 while `Spin::about_owner` turns about 102. effects/mod.rs:249 and :279 subtract the padding.
-  - **Target:** `const INNER: f32 = CELL - 2.0 * CELL_PADDING;`; pass `Vec2::splat(INNER)` at both sites; `LIVE_BOX = Rect::new(22.0, 52.0, 160.0, 100.0)`, centered in 204. The local golden `ShowcaseMaterialsPage` is written again.
-
-- [ ] **SW1: `bench-perf.sh` and three documented commands cannot build the bench.**
-  - **Where and what:** ps/Cargo.toml:31-34 requires the package's own `internals`, which no default turns on; the dev-dependency turns on `palantir/internals`, another feature. A search for `--bench palantir` finds exactly four commands without it: ps/benches/bench-perf.sh:91, ps/benches/AGENTS.md:50 and :92, ps/benches/profiling.md:114. Every alias passes it.
-  - **Target:** script: `--features "internals${FEATURES:+,$FEATURES}"`, which its own echo already prints. The three documented commands gain `--features internals`.
-
-- [ ] **SW10: wrong words on four showcase pages and docs.**
-  - **Where and what:** all four opened. "Jabackdropse" (ps/src/pages/text_input.rs:357); `Widget::key_pressed` listed where the code calls `shortcut_pressed` (ps/src/pages/custom_widget.rs:67, :163, against :262-265); "zero-blur" and "σ = 0" over blur 2.0 (ps/src/pages/shadows.rs); the sentence of `card` on `page_body` (ps/src/shell.rs:607).
-  - **Target:** "Japanese"; ``api!(Widget::shortcut_pressed as fn(&mut Widget, &mut Ui, Key) -> bool)`` at both sites, as the setter takes `impl Into<Shortcut>`; `sharp` drops at blur 0.0 with the caption "sharp — no blur"; move "The page, on the window's ground: its header, a rule, then the active page's body." to `card`.
 
 ## Batch 17: comments and documents
 

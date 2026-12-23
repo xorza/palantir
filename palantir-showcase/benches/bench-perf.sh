@@ -88,7 +88,8 @@ done
 echo "==> Building (features: internals${FEATURES:+,$FEATURES})"
 BUILD_LOG=$(mktemp)
 trap 'rm -f "$BUILD_LOG"' EXIT
-ARTIFACTS=$(cargo bench -p palantir-showcase --bench palantir ${FEATURES:+--features "$FEATURES"} --no-run \
+ARTIFACTS=$(cargo bench -p palantir-showcase --bench palantir \
+    --features "internals${FEATURES:+,$FEATURES}" --no-run \
     --message-format=json-render-diagnostics 2>"$BUILD_LOG") || {
     cat "$BUILD_LOG" >&2
     exit 1

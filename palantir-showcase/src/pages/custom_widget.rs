@@ -13,9 +13,9 @@ use crate::scaffold::{Col, RADIUS, ROW_GAP};
 use palantir::glam::Vec2;
 use palantir::widget::{Configurator, Widget};
 use palantir::{
-    AddedShape, Align, Chrome, Configure, Corners, DragValue, Engagement, Key, LineCap, LineJoin,
-    Panel, PolylineShape, Response, RgbaF32, Sense, Shape, SizeSpec, Sizing, Stroke, Text, Ui,
-    VAlign, WidgetId, fmt,
+    AddedShape, Align, Chrome, Configure, Corners, DragValue, Engagement, Grid, Key, LineCap,
+    LineJoin, Panel, PolylineShape, Response, RgbaF32, Sense, Shape, SizeSpec, Sizing, Stroke,
+    Text, Track, Ui, VAlign, WidgetId, fmt,
 };
 
 const BUTTON: f32 = 28.0;
@@ -23,8 +23,6 @@ const BUTTON: f32 = 28.0;
 const VALUE_W: f32 = 34.0;
 /// Fixed, so every stepper on the page starts at one x.
 const LABEL_W: f32 = 62.0;
-/// Sized to the longest entry in [`surface`]'s list, so descriptions start at one x.
-const ITEM_W: f32 = 146.0;
 /// Room around the buttons for the focus ring, which paints inside the widget's rect.
 const RING_ROOM: f32 = 3.0;
 const GLYPH_INSET: f32 = 8.0;
@@ -64,7 +62,10 @@ fn page(ui: &mut Ui, k: Kit, s: &mut State) {
 
 fn demo(ui: &mut Ui, k: Kit, s: &mut State) {
     Section::new("Stepper")
-        .apis(&[api!(Widget::hstack), api!(Widget::key_pressed)])
+        .apis(&[
+            api!(Widget::hstack),
+            api!(Widget::shortcut_pressed as fn(&mut Widget, &mut Ui, Key) -> bool),
+        ])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -160,7 +161,7 @@ fn surface(ui: &mut Ui, k: Kit) {
             "a Tab stop, with the framework's ring",
         ),
         (
-            api!(Widget::key_pressed),
+            api!(Widget::shortcut_pressed as fn(&mut Widget, &mut Ui, Key) -> bool),
             "↑ ↓ Home End, read as the widget",
         ),
         (
@@ -172,20 +173,27 @@ fn surface(ui: &mut Ui, k: Kit) {
     ];
     Section::new("The authoring surface it uses").show(ui, k, |ui| {
         scaffold::well(ui, k, |ui| {
-            for (i, (item, what)) in surface.into_iter().enumerate() {
-                Panel::hstack()
-                    .id_salt(i)
-                    .size(SizeSpec::FILL_W)
-                    .gap(ROW_GAP)
-                    .child_align(VAlign::Center)
-                    .show(ui, |ui| {
+            Grid::new()
+                .cols([Track::HUG, Track::FILL])
+                .rows(surface.map(|_| Track::HUG))
+                .gap(ROW_GAP)
+                .line_gap(M.space.md)
+                .size(SizeSpec::FILL_W)
+                .child_align(VAlign::Center)
+                .show(ui, |ui| {
+                    for (row, (item, what)) in (0..).zip(surface) {
                         Text::new(item)
+                            .id_salt(("item", row))
                             .style(&k.t.mono(k.t.ink))
-                            .min_size((ITEM_W, 0.0))
+                            .grid_cell((row, 0))
                             .show(ui);
-                        Text::new(what).style(&k.t.caption()).show(ui);
-                    });
-            }
+                        Text::new(what)
+                            .id_salt(("what", row))
+                            .style(&k.t.caption())
+                            .grid_cell((row, 1))
+                            .show(ui);
+                    }
+                });
         });
     });
 }

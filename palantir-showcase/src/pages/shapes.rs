@@ -2,7 +2,7 @@
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
-use crate::scaffold::kit::Kit;
+use crate::scaffold::kit::{Kit, Swatches};
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use palantir::glam::Vec2;
@@ -36,7 +36,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
                 ui,
                 k,
                 "Raw vertices and indices, sent straight to the mesh pipeline. Each \
-                 mesh is built once and kept in a state row.",
+                 mesh is kept in a state row and built again only when the scheme changes.",
             );
             scaffold::tiles(ui, |ui| {
                 DemoCell::new("single triangle").show(ui, k, |ui| mesh_triangle(ui, k));
@@ -87,25 +87,30 @@ fn radii(ui: &mut Ui, k: Kit) {
     }
 }
 
-/// Builds a cell's geometry into a retained row once: a fresh `Mesh` per frame allocates and
-/// re-hashes, even at three vertices.
-fn retained_mesh(ui: &mut Ui, key: &'static str, build: impl FnOnce(&mut Mesh)) {
+/// A mesh and the swatches its vertices hold.
+#[derive(Debug)]
+struct HeldMesh {
+    of: Swatches,
+    mesh: Mesh,
+}
+
+/// Builds a cell's geometry into a retained row, again only when `k`'s swatches change: a fresh
+/// `Mesh` per frame allocates and re-hashes, even at three vertices.
+fn retained_mesh(ui: &mut Ui, k: Kit, key: &'static str, build: impl FnOnce(&mut Mesh)) {
     let id = WidgetId::from_hash(("showcase::shapes::mesh", key));
-    ui.with_state_or_insert_with(
-        id,
-        |_| {
-            let mut m = Mesh::new();
-            build(&mut m);
-            m
-        },
-        |ui, m| {
-            ui.add_shape(Shape::mesh(m), RgbaF32::WHITE);
-        },
-    );
+    ui.with_state::<Option<HeldMesh>, _>(id, |ui, held| {
+        held.take_if(|held| held.of != k.swatch);
+        let held = held.get_or_insert_with(|| {
+            let mut mesh = Mesh::new();
+            build(&mut mesh);
+            HeldMesh { of: k.swatch, mesh }
+        });
+        ui.add_shape(Shape::mesh(&held.mesh), RgbaF32::WHITE);
+    });
 }
 
 fn mesh_triangle(ui: &mut Ui, k: Kit) {
-    retained_mesh(ui, "triangle", |m| {
+    retained_mesh(ui, k, "triangle", |m| {
         let a = m.add_vertex(B, k.swatch.red);
         let b = m.add_vertex(C, k.swatch.red);
         let c = m.add_vertex(A, k.swatch.red);
@@ -115,7 +120,7 @@ fn mesh_triangle(ui: &mut Ui, k: Kit) {
 
 /// 5-pointed star fanned around the centroid, since it is concave.
 fn polygon_star(ui: &mut Ui, k: Kit) {
-    retained_mesh(ui, "star", |m| {
+    retained_mesh(ui, k, "star", |m| {
         let (cx, cy) = (84.0_f32, 84.0_f32);
         let (r_outer, r_inner) = (72.0_f32, 29.0_f32);
         let point = |i: usize| {
@@ -140,7 +145,7 @@ fn polygon_star(ui: &mut Ui, k: Kit) {
 }
 
 fn gradient_quad(ui: &mut Ui, k: Kit) {
-    retained_mesh(ui, "gradient-quad", |m| {
+    retained_mesh(ui, k, "gradient-quad", |m| {
         let tl = m.add_vertex(Vec2::new(16.0, 16.0), k.swatch.red);
         let tr = m.add_vertex(Vec2::new(152.0, 16.0), k.swatch.lime);
         let br = m.add_vertex(Vec2::new(152.0, 152.0), k.swatch.teal);
@@ -200,4 +205,28 @@ fn live(ui: &mut Ui, k: Kit) {
                 });
             });
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use palantir::glam::UVec2;
+    use palantir::{ColorScheme, Harness, Palette};
+
+    use crate::pages::shapes::retained_mesh;
+    use crate::scaffold::kit::Kits;
+
+    /// A held mesh is built when it first shows and again when the scheme's swatches change, not
+    /// on a frame that keeps them.
+    #[test]
+    fn a_held_mesh_follows_the_scheme() {
+        let kits = Kits::default();
+        let dark = kits.kit(ColorScheme::Dark, &Palette::DARK);
+        let light = kits.kit(ColorScheme::Light, &Palette::LIGHT);
+        let mut h = Harness::builder(UVec2::new(200, 200)).build();
+        let mut builds = 0;
+        for (k, want) in [(dark, 1), (light, 2), (light, 2), (dark, 3)] {
+            h.frame(|ui| retained_mesh(ui, k, "test", |_| builds += 1));
+            assert_eq!(builds, want);
+        }
+    }
 }

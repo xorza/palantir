@@ -604,12 +604,12 @@ impl Shell {
         diagnostics(ui);
     }
 
-    /// The page, on the window's ground: its header, a rule, then the active page's body.
     /// The body of the page at `page`, as its card records it.
     pub(crate) fn page_body(page: usize, ui: &mut Ui, app: &mut AppState, k: Kit) {
         (PAGES[page].build)(ui, app, k);
     }
 
+    /// The page, on the window's ground: its header, a rule, then the active page's body.
     fn card(&mut self, ui: &mut Ui, k: Kit) {
         let active = self.active;
         let page = PAGES[self.active];

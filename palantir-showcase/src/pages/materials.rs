@@ -2,6 +2,7 @@
 //! material under a popup's and a context menu's panel.
 
 use crate::scaffold;
+use crate::scaffold::CELL_PADDING;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::kit::Kit;
@@ -17,11 +18,14 @@ use palantir::{
 use std::time::Duration;
 
 const CELL: f32 = 220.0;
+/// The side a cell's padding leaves its body.
+const INNER: f32 = CELL - 2.0 * CELL_PADDING;
+
 pub(crate) fn popup_button() -> WidgetId {
     WidgetId::from_hash("materials-popup-button")
 }
 
-const LIVE_BOX: Rect = Rect::new(30.0, 50.0, 160.0, 100.0);
+const LIVE_BOX: Rect = Rect::new(22.0, 52.0, 160.0, 100.0);
 
 pub(crate) fn build(ui: &mut Ui, k: Kit) {
     Section::new("Looks")
@@ -204,7 +208,7 @@ fn live(ui: &mut Ui, k: Kit) {
                     .size(CELL, CELL)
                     .show(ui, k, |ui| {
                         Panel::canvas().size(SizeSpec::FILL).show(ui, |ui| {
-                            page(ui, k, Vec2::splat(CELL));
+                            page(ui, k, Vec2::splat(INNER));
                             ui.add_shape(
                                 Shape::rect().at(LIVE_BOX).corners(Corners::all(14.0)),
                                 Paint::from(fill).with_material(material),
@@ -228,7 +232,7 @@ fn look(ui: &mut Ui, k: Kit, label: &'static str, material: Material, fill: Rgba
             .id_salt(label)
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                page(ui, k, Vec2::splat(CELL));
+                page(ui, k, Vec2::splat(INNER));
                 let corners = if material.effect.name() == EffectName::GLASS.name() {
                     50.0
                 } else {

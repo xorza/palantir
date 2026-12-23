@@ -35,7 +35,6 @@ struct State {
     tip_delay_ms: f64,
     tip_width: f32,
     action: Option<&'static str>,
-    roomy: Option<MenuTheme>,
 }
 
 impl Default for State {
@@ -50,7 +49,6 @@ impl Default for State {
             tip_delay_ms: 500.0,
             tip_width: 280.0,
             action: None,
-            roomy: None,
         }
     }
 }
@@ -322,9 +320,9 @@ fn context_menu_section(ui: &mut Ui, k: Kit, s: &mut State) {
                 .show(ui, &mut s.action);
                 scaffold::readout(ui, k, "last action", s.action.unwrap_or("—"));
             });
-            let roomy = s.roomy.get_or_insert_with(|| roomy_menu_theme(ui));
+            let roomy = roomy_menu_theme(ui);
             scaffold::tiles(ui, |ui| {
-                for (label, roomy) in [("default theme", None), ("roomy theme", Some(&*roomy))] {
+                for (label, roomy) in [("default theme", None), ("roomy theme", Some(&roomy))] {
                     let surface = Panel::zstack()
                         .id_salt(label)
                         .size((Sizing::fixed(260.0), Sizing::fixed(90.0)))

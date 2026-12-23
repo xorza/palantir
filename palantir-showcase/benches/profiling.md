@@ -111,7 +111,7 @@ pinning. For a capture it does not make, use this setup, which keeps the
 rules in `palantir-showcase/benches/AGENTS.md`:
 
 ```sh
-BIN=$(cargo bench -p palantir-showcase --bench palantir --no-run 2>&1 |
+BIN=$(cargo bench -p palantir-showcase --bench palantir --features internals --no-run 2>&1 |
     sed -n 's/.*Executable .*(\(.*\))$/\1/p')
 BENCH=(-- taskset -c 2 setarch -R "$BIN" --bench --profile-time 4 '^integration/frame/cpu/')
 ```

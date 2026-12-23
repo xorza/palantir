@@ -357,7 +357,8 @@ fn a_script_shoots_the_open_popup() {
 }
 
 /// A script shot twice against itself reports the same picture; shot again on another page it
-/// reports the pixels that moved and writes the marked difference beside the picture.
+/// reports the pixels that moved and writes the marked difference beside the picture. A run into
+/// the folder it compares with, by any name, is refused with the earlier picture untouched.
 #[test]
 fn a_shot_compares_with_an_earlier_run() {
     let gpu = headless_test_gpu();
@@ -416,6 +417,31 @@ fn a_shot_compares_with_an_earlier_run() {
     )
     .unwrap();
     assert!(String::from_utf8(report).unwrap().contains(": missing"));
+
+    let kept = fs::read(&earlier).unwrap();
+    let respelled = second.0.join("..").join(first.0.file_name().unwrap());
+    for out in [&first.0, &respelled] {
+        let refused = shot::play(
+            gpu.handles(),
+            &script("colors"),
+            Folders {
+                out,
+                against: Some(&first.0),
+            },
+            &mut Vec::new(),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(&refused, ShotError::SameFolder(path) if path == out),
+            "{refused:?}"
+        );
+    }
+    assert!(fs::read(&earlier).unwrap() == kept, "the earlier picture");
+    let absent = Folders {
+        out: &second.0,
+        against: Some(&first.0.join("absent")),
+    };
+    shot::play(gpu.handles(), &unseen, absent, &mut Vec::new()).unwrap();
 
     // An earlier picture that is not a PNG is a read failure that names it, not a missing one
     // or a failed write.
