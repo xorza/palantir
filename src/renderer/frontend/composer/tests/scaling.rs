@@ -9,6 +9,7 @@ use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::fit::FitMap;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::identity::icon_ref::IconRef;
@@ -19,7 +20,7 @@ use crate::primitives::paint::line_style::{LineCap, LineJoin};
 use crate::renderer::frontend::composer::stroke_bbox::StrokeBbox;
 use crate::renderer::frontend::composer::tests::quad_builder::QuadBuilder;
 use crate::renderer::frontend::composer::tests::support::{
-    clip, draw, params, params_unsnapped, quad_runs, rows_of, run, text,
+    clip, draw, icon_payload, params, params_unsnapped, quad_runs, rows_of, run, text, text_payload,
 };
 use crate::renderer::frontend::paint_sink::{DrawAnimation, PaintSink};
 use crate::renderer::frontend::payload::brush_source::BrushSource;
@@ -35,6 +36,7 @@ use crate::renderer::render_buffer::fill_form::{FillBrush, FillForm};
 use crate::renderer::render_buffer::image_flags::ImageFlags;
 use crate::renderer::render_buffer::paint_tier::PaintTier;
 use crate::renderer::render_buffer::quad_draw_row::QuadKey;
+use crate::renderer::render_buffer::row_spin::RowSpin;
 use crate::renderer::render_buffer::shadow_instance::{ShadowInstance, ShadowKind};
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::row_table::lut_row::LutRow;
@@ -45,7 +47,7 @@ use crate::shape::paint::lowered_border::LoweredBorder;
 use crate::shape::paint::lowered_shadow::LoweredShadow;
 use crate::shape::stroke_bounds::StrokeJoints;
 use crate::text::TEXT_SCALE_STEP;
-use glam::{UVec2, Vec2};
+use glam::{IVec2, UVec2, Vec2};
 use std::f32::consts::FRAC_PI_2;
 
 #[test]
@@ -321,7 +323,7 @@ fn compose_transforms_clip_rects_to_screen_space() {
 #[test]
 fn icon_resolves_to_a_whole_pixel_raster_at_the_display_scale() {
     use crate::renderer::frontend::composer::tests::support::icon;
-    use glam::{IVec2, U16Vec2};
+    use glam::U16Vec2;
 
     // 24 logical px at 1.5 → 36 physical, inside the exact band.
     let out = run(
@@ -1094,4 +1096,86 @@ fn an_image_edge_on_its_shape_leaves_the_fade_to_the_shape() {
     );
     assert_eq!(image.decal_min, Vec2::new(0.03125, -f32::MAX));
     assert_eq!(image.decal_max, Vec2::splat(f32::MAX));
+}
+
+/// What rounds to nothing draws nothing: a 0.3 px wide box at x 10 snaps to a rect of no width,
+/// still or under a translation of (0.5, 0.5), which its empty rect's pixel at 10.5 would have
+/// covered. Turned, a fill snaps to no pixel and shows its 0.3 px, and an icon, whose raster lands
+/// on whole pixels at any angle, shows none. A 1 px box shows both in all three.
+#[test]
+fn a_box_that_snaps_to_nothing_draws_nothing() {
+    let drawn = |w: f32, translate: Vec2, angle: Option<f32>| {
+        let rect = Rect::new(10.0, 20.0, w, 16.0);
+        let pivot = rect.center();
+        let spin = angle.map(|angle| Spin { pivot, angle });
+        let out = run(
+            |b, _| {
+                b.push_transform(TranslateScale::from_translation(translate));
+                let quad = QuadBuilder::new(rect);
+                match angle {
+                    Some(angle) => quad.turned(angle),
+                    None => quad,
+                }
+                .draw(b);
+                b.draw(icon_payload(rect), DrawAnimation { alpha: 1.0, spin });
+                b.pop_transform();
+            },
+            &params(1.0, UVec2::new(200, 200)),
+        );
+        [out.quads.len(), out.icons.len()]
+    };
+    let half = Vec2::splat(0.5);
+    let angle = Some(std::f32::consts::FRAC_PI_6);
+    assert_eq!(drawn(0.3, Vec2::ZERO, None), [0, 0], "still");
+    assert_eq!(drawn(0.3, half, None), [0, 0], "translated");
+    assert_eq!(drawn(0.3, Vec2::ZERO, angle), [1, 0], "turned");
+    assert_eq!(drawn(1.0, Vec2::ZERO, None), [1, 1], "still");
+    assert_eq!(drawn(1.0, half, None), [1, 1], "translated");
+    assert_eq!(drawn(1.0, Vec2::ZERO, angle), [1, 1], "turned");
+}
+
+/// A turned icon or run turns about the pivot its snap moved, so it keeps its center there at every
+/// angle. A 16 px box at (10.5, 10) snaps to x 11, half a pixel right, and its center (18.5, 18),
+/// the pivot, to (19, 18): turned about (18.5, 18) the icon would circle it half a pixel off. A run
+/// moves by its origin, (0.5, 0). At x 10 nothing snaps and nothing moves. The icon's bound is its
+/// raster grown half a pixel and turned a quarter, (10.5, 9.5) to (27.5, 26.5), out to the pixels.
+#[test]
+fn a_turned_draw_keeps_its_place_about_its_pivot() {
+    let turned = |x: f32| {
+        let rect = Rect::new(x, 10.0, 16.0, 16.0);
+        let spin = Some(Spin {
+            pivot: rect.center(),
+            angle: FRAC_PI_2,
+        });
+        run(
+            |b, _| {
+                let animation = DrawAnimation { alpha: 1.0, spin };
+                b.draw(icon_payload(rect), animation);
+                b.draw(text_payload(rect, Spacing::ZERO), animation);
+            },
+            &params(1.0, UVec2::new(200, 200)),
+        )
+    };
+    for (x, origin, pivot) in [
+        (10.5, 11, Vec2::new(19.0, 18.0)),
+        (10.0, 10, Vec2::new(18.0, 18.0)),
+    ] {
+        let out = turned(x);
+        assert_eq!(out.icons[0].origin, IVec2::new(origin, 10), "{x}");
+        assert_eq!(out.texts[0].origin, Vec2::new(origin as f32, 10.0), "{x}");
+        let spin = Some(RowSpin {
+            pivot,
+            angle: FRAC_PI_2,
+        });
+        assert_eq!(out.icons[0].spin, spin, "{x}");
+        assert_eq!(out.texts[0].spin, spin, "{x}");
+    }
+    let out = turned(10.5);
+    let bounds: Vec<URect> = out
+        .runs
+        .iter()
+        .filter(|run| run.lane == Lane::Tier(PaintTier::Icon))
+        .map(|run| run.bounds)
+        .collect();
+    assert_eq!(bounds, [URect::new(10, 9, 18, 18)]);
 }

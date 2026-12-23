@@ -58,15 +58,18 @@ use crate::shape::paint::lowered_stroke::LoweredStroke;
 use crate::shape::record::{ShapeRecord, TextAnchor};
 use crate::shape::record_store::recorded_gradients::GradientId;
 use crate::text::shaped_ref::ShapedTextRef;
+use crate::text::shaped_text::ShapedText;
 use glam::Vec2;
 use std::time::Duration;
 
-/// One shape of a node's paint stream: its owner, its index in the owner's shapes, and the record.
+/// One shape of a node's paint stream: its owner, its index in the owner's shapes, the record, and
+/// what a text record measured to.
 #[derive(Clone, Copy, Debug)]
 struct ShapeItem<'s> {
     owner: NodeId,
     idx: u32,
     record: &'s ShapeRecord,
+    shaped: Option<ShapedText>,
 }
 
 /// What one plane's encode walk reads and where it stands: the plane's tree, layout and cascade,
@@ -335,17 +338,22 @@ impl PlaneCtx<'_, '_> {
         self.gradients.resolve(id).lut_row
     }
 
-    /// Emits one of a node's shapes; `runs` is that node's [`TextRuns`] cursor, advanced here.
-    fn emit_one_shape(
-        &mut self,
-        item: ShapeItem<'_>,
-        runs: &mut TextRuns,
-        out: &mut impl PaintSink,
-    ) {
+    /// Whether a partial frame repaints nothing of `screen`, a paint rect of the cascade's, which
+    /// is inflated by `damage_cull_margin` to cover the AA pad the backend PreClears, else a draw
+    /// in the pad ring is cleared but skipped.
+    fn misses_damage(&self, screen: Rect) -> bool {
+        self.frame.damage_filter.is_some_and(|region| {
+            !region.any_intersects(screen.inflated(self.frame.damage_cull_margin))
+        })
+    }
+
+    /// Emits one of a node's shapes.
+    fn emit_one_shape(&mut self, item: ShapeItem<'_>, out: &mut impl PaintSink) {
         let ShapeItem {
             owner: id,
             idx: shape_idx,
             record: shape,
+            shaped,
         } = item;
         // Shape setters check every input, so nothing non-finite reaches here. No "not a no-op"
         // assert: that needs resolved geometry, which first exists in `Draw*Payload::is_noop`.
@@ -353,7 +361,6 @@ impl PlaneCtx<'_, '_> {
             !shape.has_nan(),
             "a NaN reached the encoder past the shape setters' checks: {shape:?}",
         );
-        let shaped = runs.shaped(shape, self.layout);
         let paint_mod = self
             .paint_animation_cursor
             .sample(shape_idx, self.frame.now);
@@ -587,11 +594,7 @@ impl PlaneCtx<'_, '_> {
             return;
         }
 
-        // Inflated by `damage_cull_margin` to cover the AA pad the backend PreClears, else a node
-        // in the pad ring is cleared but skipped.
-        if let Some(region) = self.frame.damage_filter
-            && !region.any_intersects(subtree_paint_rect.inflated(self.frame.damage_cull_margin))
-        {
+        if self.misses_damage(subtree_paint_rect) {
             return;
         }
 
@@ -655,15 +658,29 @@ impl PlaneCtx<'_, '_> {
         }
         let mut runs = TextRuns::new(self.layout.text_spans[id.idx()]);
         let tree = self.tree;
-        for item in tree.tree_items(id) {
+        // The node's paint rows: the chrome's where it has one, then one an item.
+        let rows = &self.cascade.paint_arena.rows_of(id.idx())[usize::from(chrome.is_some())..];
+        debug_assert_eq!(
+            rows.len(),
+            tree.tree_items(id).count(),
+            "the cascade pushes a paint row for each item the encoder walks"
+        );
+        for (item, row) in tree.tree_items(id).zip(rows) {
             match item {
                 TreeItem::ShapeRecord(idx, record) => {
+                    let shaped = runs.shaped(record, self.layout);
+                    // The animation cursor and the tickets find their own place past a skipped
+                    // shape, as past a skipped node.
+                    if self.misses_damage(row.screen) {
+                        continue;
+                    }
                     let item = ShapeItem {
                         owner: id,
                         idx,
                         record,
+                        shaped,
                     };
-                    self.emit_one_shape(item, &mut runs, out);
+                    self.emit_one_shape(item, out);
                 }
                 TreeItem::Child(child) => {
                     self.encode_node(child.id, out);

@@ -16,10 +16,14 @@ use crate::primitives::geometry::size::Size;
 use glam::Vec2;
 
 /// The rect a shape lays out in, owner-local: its own `local_rect`, or its owner's whole rect, of
-/// `owner_size`.
+/// `owner_size`. A negative size reads as none, so no fit mirrors a shape through its rect.
 pub(crate) fn layout_rect(local_rect: Option<Rect>, owner_size: Size) -> Rect {
-    local_rect.unwrap_or(Rect {
+    let Rect { min, size } = local_rect.unwrap_or(Rect {
         min: Vec2::ZERO,
         size: owner_size,
-    })
+    });
+    Rect {
+        min,
+        size: Size::new(size.w.max(0.0), size.h.max(0.0)),
+    }
 }

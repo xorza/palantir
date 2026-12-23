@@ -150,8 +150,15 @@ fn cubic_pos_tan(p0: vec2<f32>, p1: vec2<f32>, p2: vec2<f32>, p3: vec2<f32>, t: 
     out.tan = (3.0 * uu) * (p1 - p0)
             + (6.0 * ut) * (p2 - p1)
             + (3.0 * tt) * (p3 - p2);
-    // Degenerate tangent (coincident control points around `t`): fall back to the chord p0→p3
-    // so the strip doesn't collapse; a fully degenerate curve projects along +x.
+    // Where the first derivative vanishes, at a cusp or an end whose handle has no length, the
+    // curve leaves `t` along the second (`bend`, a sixth of it) and arrives there against it: the
+    // way it leaves in its first half, as from its start, and arrives in its second, as at its end.
+    // Then the chord p0→p3, exact where three control points meet; a fully degenerate curve
+    // projects along +x.
+    if (dot(out.tan, out.tan) < 1.0e-8) {
+        let bend = u * (p2 - 2.0 * p1 + p0) + t * (p3 - 2.0 * p2 + p1);
+        out.tan = select(-bend, bend, t < 0.5);
+    }
     if (dot(out.tan, out.tan) < 1.0e-8) {
         let chord = p3 - p0;
         out.tan = select(vec2<f32>(1.0, 0.0), chord, dot(chord, chord) >= 1.0e-8);

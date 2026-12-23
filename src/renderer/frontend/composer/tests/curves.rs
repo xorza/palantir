@@ -585,9 +585,11 @@ fn compose_flat_cubic_emits_single_instance_curved_emits_many() {
 /// line, whose parameter is its length over 100, a pattern of 20 on and 60 off is the dashes
 /// 0..20 and 80..100; on a 90 px line the second is cut at the line's end, 80..90. On an arc of
 /// radius 180/π over a half turn, 180 px long, 20 on and 40 off is 0..20, 60..80 and 120..140,
-/// as thirds and ninths of the sweep. A pattern of more dashes than the bound stretches to the
-/// bound. A cubic's ends are found on f32 sums of 64 chords, so they are held to 1e-5 of the
-/// parameter.
+/// as thirds and ninths of the sweep. A pattern that divides the curve ends on a gap, though the
+/// f32 length passes the whole number of periods by a few ulps: a circle of radius 3 in 7 periods
+/// is 7 dashes, and a 60 px line from x 1000.3, 10 on and 10 off, is 3. A pattern of more dashes
+/// than the bound stretches to the bound. A cubic's ends are found on f32 sums of 64 chords, so
+/// they are held to 1e-5 of the parameter.
 #[test]
 fn a_dashed_curve_is_a_run_for_each_dash_by_arc_length() {
     use crate::renderer::render_buffer::RenderBuffer;
@@ -680,6 +682,41 @@ fn a_dashed_curve_is_a_run_for_each_dash_by_arc_length() {
             [1.0 / 3.0, 4.0 / 9.0],
             [2.0 / 3.0, 7.0 / 9.0],
         ],
+    );
+
+    let circle = run(
+        |b, _| {
+            CurveBuilder::arc(
+                Rect::new(0.0, 0.0, 20.0, 20.0),
+                CircularArc {
+                    center: Vec2::new(10.0, 10.0),
+                    radius: 3.0,
+                    start_angle: 0.0,
+                    sweep: 2.0 * PI,
+                },
+            )
+            .cap(LineCap::Round)
+            .dash(Dash::new(6.0 * PI / 14.0, 6.0 * PI / 14.0))
+            .draw(b);
+        },
+        &params(1.0, UVec2::new(400, 400)),
+    );
+    let sevenths: [[f32; 2]; 7] = std::array::from_fn(|k| [k as f32 / 7.0, (k as f32 + 0.5) / 7.0]);
+    ranges(&circle, &sevenths);
+    let far = run(
+        |b, _| {
+            CurveBuilder::cubic(
+                Rect::new(1000.0, 0.0, 61.0, 10.0),
+                [0.0, 20.0, 40.0, 60.0].map(|along| Vec2::new(1000.3 + along, 5.0)),
+            )
+            .dash(Dash::new(10.0, 10.0))
+            .draw(b);
+        },
+        &params(1.0, UVec2::new(2000, 100)),
+    );
+    ranges(
+        &far,
+        &[[0.0, 1.0 / 6.0], [1.0 / 3.0, 0.5], [2.0 / 3.0, 5.0 / 6.0]],
     );
 
     // A dash long enough to need them is several sub-instances, the first starting the dash and

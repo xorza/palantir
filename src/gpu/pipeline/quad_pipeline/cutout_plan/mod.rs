@@ -62,8 +62,8 @@ impl CornerTables {
     const NONE: Self = Self([CutoutPlan::NONE; 4]);
 }
 
-/// One shadow corner: cutout radius, the region where the cutout is nonzero, and the arc center
-/// with reflection signs.
+/// One shadow corner in its quad's own unturned frame: cutout radius, the region where the cutout
+/// is nonzero, and the arc center with reflection signs.
 #[derive(Clone, Copy, Debug)]
 struct CutoutCorner {
     r: f32,
@@ -73,7 +73,9 @@ struct CutoutCorner {
 }
 
 impl CutoutCorner {
-    /// Area of the region inside its `shaded` quad and the `viewport`; zero with no radius.
+    /// Area of the region inside its `shaded` quad and the `viewport`, both in the quad's own
+    /// frame; zero with no radius. Under a turn the viewport is a bound, so the area counts too
+    /// much, which bakes a table or shades a corner nobody sees, and draws the same.
     fn shown_area(&self, shaded: Rect, viewport: Rect) -> f32 {
         if self.r <= 0.0 {
             return 0.0;
@@ -161,6 +163,7 @@ impl CutoutKey {
 
 #[derive(Clone, Copy, Debug)]
 struct CensusShadow {
+    /// The whole pixels the shadow shades, on the surface.
     shaded: Rect,
     uses: [KeyUse; 4],
 }
@@ -343,7 +346,8 @@ impl CutoutPlan {
                 continue;
             };
             let sigma = shadow.sigma();
-            let shaded = shadow.header.shaded_rect();
+            let shaded = shadow.header.own_shaded_rect();
+            let shown = shadow.header.in_own_frame(viewport);
             let mut codes = CornerTables::NONE.0;
             let mut tabled = true;
             for (code, corner) in codes.iter_mut().zip(&corners) {
@@ -353,7 +357,8 @@ impl CutoutPlan {
                         *code = self.codes[at];
                         let side = Self::side(key);
                         for &rect in &self.repaint {
-                            let Some(seen) = shaded.intersect(rect) else {
+                            let Some(seen) = shaded.intersect(shadow.header.in_own_frame(rect))
+                            else {
                                 continue;
                             };
                             let texels = corner.texels(seen, sigma, side);
@@ -362,7 +367,7 @@ impl CutoutPlan {
                             }
                         }
                     }
-                    _ => tabled &= corner.shown_area(shaded, viewport) <= 0.0,
+                    _ => tabled &= corner.shown_area(shaded, shown) <= 0.0,
                 }
             }
             self.corners.push(CornerTables(codes));
@@ -541,14 +546,18 @@ impl CutoutPlan {
     fn census_shadow(shadow: &ShadowInstance, viewport: Rect) -> Option<CensusShadow> {
         let corners = Self::cutout_corners(shadow)?;
         let sigma = shadow.sigma();
-        let shaded = shadow.header.shaded_rect();
+        let own_shaded = shadow.header.own_shaded_rect();
+        let shown = shadow.header.in_own_frame(viewport);
         let uses = corners.map(|corner| KeyUse {
             key: CutoutKey::new(corner.r, sigma),
-            area: corner.shown_area(shaded, viewport),
+            area: corner.shown_area(own_shaded, shown),
         });
         uses.iter()
             .any(|used| used.area > 0.0)
-            .then_some(CensusShadow { shaded, uses })
+            .then_some(CensusShadow {
+                shaded: shadow.header.shaded_rect(),
+                uses,
+            })
     }
 
     /// A shadow's corners `(tl, tr, br, bl)` as the shader cuts them, or `None` if blurred below

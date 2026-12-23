@@ -131,18 +131,19 @@ pub(super) fn text(buf: &mut PaintCapture, r: Rect) {
 
 /// A [`text`] run whose glyphs' ink reaches `ink` past `r`.
 pub(super) fn inked_text(buf: &mut PaintCapture, r: Rect, ink: Spacing) {
-    buf.draw(
-        DrawTextPayload {
-            rect: r,
-            ink,
-            color: RgbaF32::WHITE.to_f16(),
-            text: ShapedTextRef {
-                key: TextShapeKey::fixture(),
-                span: Span::default(),
-            },
+    buf.draw(text_payload(r, ink), DrawAnimation::STILL);
+}
+
+pub(super) fn text_payload(rect: Rect, ink: Spacing) -> DrawTextPayload {
+    DrawTextPayload {
+        rect,
+        ink,
+        color: RgbaF32::WHITE.to_f16(),
+        text: ShapedTextRef {
+            key: TextShapeKey::fixture(),
+            span: Span::default(),
         },
-        DrawAnimation::STILL,
-    );
+    }
 }
 
 /// The display production composes under: pixel snap on.
@@ -228,13 +229,20 @@ pub(super) fn gpu_view(buf: &mut PaintCapture, rect: Rect, handle: TextureId) {
 }
 
 /// The payload the encoder builds for an icon: fit-resolved logical rect, identity, tint.
+pub(super) fn icon_payload(rect: Rect) -> DrawIconPayload {
+    DrawIconPayload {
+        rect,
+        icon: IconRef::fixture(0, 0),
+        tint: RgbaF32::WHITE.to_f16(),
+        desaturate: false,
+    }
+}
+
 pub(super) fn icon(buf: &mut PaintCapture, r: Rect, icon: IconRef) {
     buf.draw(
         DrawIconPayload {
-            rect: r,
             icon,
-            tint: RgbaF32::WHITE.to_f16(),
-            desaturate: false,
+            ..icon_payload(r)
         },
         DrawAnimation::STILL,
     );

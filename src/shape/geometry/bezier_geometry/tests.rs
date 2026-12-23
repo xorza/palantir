@@ -58,7 +58,8 @@ fn the_frame_maps_every_control_point() {
 
 /// A fit that collapses the curve paints its cap: the line (0, 0)–(4, 0) filled into an owner
 /// 0 wide scales x by 0 / 4 = 0 and centers its flat y on 10 / 2 = 5, so a round cap 2 wide
-/// paints the disc (−1, 4)–(1, 6). A butt cap has no extent.
+/// paints the disc (−1, 4)–(1, 6). A butt cap has no extent. A rect of negative width reads as one
+/// of none: at (7, 3), −6 wide and 0 high, the disc is (6, 2)–(8, 4).
 #[test]
 fn a_collapsed_curve_paints_its_cap() {
     let flat = CubicBezier {
@@ -82,5 +83,16 @@ fn a_collapsed_curve_paints_its_cap() {
     assert_eq!(
         place(flat, fill, owner, LineCap::Butt),
         PlacedStroke::Nothing
+    );
+    let negative = PointPlacement {
+        local_rect: Some(Rect::new(7.0, 3.0, -6.0, 0.0)),
+        ..fill
+    };
+    assert_eq!(
+        place(flat, negative, owner, LineCap::Round),
+        PlacedStroke::Dot(PlacedBox {
+            rect: Rect::new(6.0, 2.0, 2.0, 2.0),
+            corners: Corners::saturating([1.0; 4]),
+        }),
     );
 }

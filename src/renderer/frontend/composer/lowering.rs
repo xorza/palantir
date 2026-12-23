@@ -19,6 +19,8 @@ pub(super) struct Lowering<'a> {
     pub(super) display: &'a Display,
 }
 
+/// A rect in physical px, and the whole pixels it reaches: none where the rect is empty, as one
+/// thinner than half a pixel snaps to, though the pixel an empty rect lies in would cover it.
 #[derive(Debug)]
 pub(super) struct ScaledRect {
     pub(super) physical: Rect,
@@ -27,9 +29,18 @@ pub(super) struct ScaledRect {
 
 impl ScaledRect {
     pub(super) fn from_physical(physical: Rect, viewport: UVec2) -> Self {
+        Self::reaching(physical, physical, viewport)
+    }
+
+    /// `physical`, whose shaded pixels lie in `reach`.
+    fn reaching(physical: Rect, reach: Rect, viewport: UVec2) -> Self {
         Self {
             physical,
-            urect: geometry::urect_from_physical(physical.min, physical.max(), viewport),
+            urect: if physical.is_paint_empty() {
+                URect::ZERO
+            } else {
+                geometry::urect_from_physical(reach.min, reach.max(), viewport)
+            },
         }
     }
 }
@@ -54,6 +65,18 @@ impl Lowering<'_> {
         }
     }
 
+    /// [`Self::physical_spin`] of a draw the pixel grid moved so that its logical point `from`
+    /// lands on the physical `to`: the pivot moves with it, so the draw keeps its place about the
+    /// pivot at every angle.
+    pub(super) fn snapped_spin(&self, spin: Spin, from: Vec2, to: Vec2) -> RowSpin {
+        let RowSpin { pivot, angle } = self.physical_spin(spin);
+        let exact = self.transform.physical_map(Vec2::ZERO).point(from);
+        RowSpin {
+            pivot: pivot + (to - exact),
+            angle,
+        }
+    }
+
     /// `physical` moved so its center is turned by `spin` about the physical pivot, which a
     /// rotation by `spin.angle` about that center then completes. Its pixels are those the shader
     /// shades: [`antialias::turned_reach`] of it, as the occlusion pruner reads them.
@@ -66,9 +89,6 @@ impl Lowering<'_> {
             size: physical.size,
         };
         let reach = antialias::turned_reach(moved, spin.angle);
-        ScaledRect {
-            physical: moved,
-            urect: geometry::urect_from_physical(reach.min, reach.max(), self.display.physical),
-        }
+        ScaledRect::reaching(moved, reach, self.display.physical)
     }
 }

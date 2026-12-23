@@ -53,7 +53,7 @@ impl FloatHash for Rect {
 
 impl Rect {
     /// Panics unless every component is an [offset](crate::widget::domain::is_offset) (finite). A
-    /// negative size is not refused: it paints nothing.
+    /// negative size is not refused: a shape reads it as none.
     #[inline]
     #[track_caller]
     pub(crate) const fn validate(self) {

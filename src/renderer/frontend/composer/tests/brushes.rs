@@ -572,6 +572,7 @@ fn a_turned_image_moves_its_center_and_keeps_its_uv() {
 /// `(10, 12, 20, 16)` out to 6. A box ending 2 logical px left of the view, at `(−12, 20, 10, 8)`,
 /// reaches 1 px into it with a 3 px halo and lands; with a 1 px one it is culled. A reach of 0.1
 /// (0.2 physical) lands at the antialiasing reach, 0.5, so the outer half of the edge draws whole.
+/// A box 0.2 wide, 0.4 physical, snaps to no pixel and has no halo.
 #[test]
 fn a_halo_lands_as_a_rim_culled_by_its_reach() {
     let halo = |rect: Rect, outside: f32| DrawClosedPayload {
@@ -606,6 +607,10 @@ fn a_halo_lands_as_a_rim_culled_by_its_reach() {
             );
             b.draw(
                 halo(Rect::new(40.0, 6.0, 10.0, 8.0), 0.1),
+                DrawAnimation::STILL,
+            );
+            b.draw(
+                halo(Rect::new(60.0, 6.0, 0.2, 8.0), 3.0),
                 DrawAnimation::STILL,
             );
         },

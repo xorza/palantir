@@ -46,14 +46,21 @@ impl DamageCanvas {
         (rect.area() * 2 <= u64::from(surface.x) * u64::from(surface.y)).then_some(rect)
     }
 
-    /// The size of the canvas that holds `rect`: each side out to a power of two from [`TILE`] up,
-    /// inside the surface, so the damage of a run of frames shares a few canvases.
+    /// The size of the canvas that holds `rect`: each side out to a whole number of steps, a
+    /// [`TILE`] or an eighth of the power of two below the side, whichever is more, inside the
+    /// surface. So the damage of a run of frames shares a few canvases, and a side is at most an
+    /// eighth past the rect's once that passes 512 px, as jemalloc spaces its size classes, four to
+    /// a doubling, to bound what they waste ([jemalloc](https://jemalloc.net/jemalloc.3.html)).
+    /// Refused: the power of two itself, at which a third of a surface took nearly all of it.
+    /// Cost: damage that grows from frame to frame makes a new canvas at every step it passes.
     pub(crate) fn class(rect: URect, surface: UVec2) -> UVec2 {
-        let pow2 = UVec2::new(
-            rect.size.x.next_power_of_two(),
-            rect.size.y.next_power_of_two(),
-        );
-        pow2.max(UVec2::splat(TILE)).min(surface).max(rect.size)
+        let side = |side: u32| {
+            let step = (side.max(1).next_power_of_two() / 16).max(TILE);
+            side.next_multiple_of(step)
+        };
+        UVec2::new(side(rect.size.x), side(rect.size.y))
+            .min(surface)
+            .max(rect.size)
     }
 
     /// Copy the canvas's pixels of `rect`, a surface rect, into `backbuffer` at `rect`, for a
@@ -106,7 +113,9 @@ mod tests {
     /// 2560 × 1440 surface, whose class is 128 × 64. Damage at the surface's corner snaps inside
     /// it: (2550, 1430) + 10 × 10 to (2496, 1408)..(2560, 1440), 64 × 32, in a class of 64 × 64.
     /// A canvas past half the surface paints none: 1920 × 1080 snaps to 1920 × 1088, 57 %. A
-    /// 300 × 40 rect snaps to 320 × 64 and takes a 512 × 64 class.
+    /// 300 × 40 rect snaps to 320 × 64, its own class, as a step is one tile up to 512 px. Past it
+    /// a step is an eighth of the power of two below: 1088 lies between 1024 and 2048, whose step
+    /// is 128, so 1088 × 576 takes 1152 × 576, and 1100 px of a 1100 px surface stay 1100.
     #[test]
     fn a_canvas_holds_the_damage_out_to_whole_tiles() {
         let surface = UVec2::new(2560, 1440);
@@ -122,6 +131,13 @@ mod tests {
         );
         let wide = DamageCanvas::rect(URect::new(0, 0, 300, 40), surface).unwrap();
         assert_eq!(wide, URect::new(0, 0, 320, 64));
-        assert_eq!(DamageCanvas::class(wide, surface), UVec2::new(512, 64));
+        assert_eq!(DamageCanvas::class(wide, surface), UVec2::new(320, 64));
+        let third = URect::new(0, 0, 1088, 576);
+        assert_eq!(DamageCanvas::class(third, surface), UVec2::new(1152, 576));
+        let narrow = URect::new(0, 0, 1100, 576);
+        assert_eq!(
+            DamageCanvas::class(narrow, UVec2::new(1100, 1440)),
+            UVec2::new(1100, 576)
+        );
     }
 }

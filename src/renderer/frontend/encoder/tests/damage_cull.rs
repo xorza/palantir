@@ -2,6 +2,7 @@
 
 use crate::damage::region::DamageRegion;
 use crate::host::harness::Harness;
+use crate::internals::paint_capture::{PaintCall, PaintCapture};
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -10,6 +11,9 @@ use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::chrome::Chrome;
 use crate::renderer::frontend::encoder::tests::support::{drawn_fills, screen_rects_by_fill};
 use crate::scene::layer::Layer;
+use crate::shape::Shape;
+use crate::shape::paint_animation::PaintAnimation;
+use crate::text::glyph_font::GlyphFont;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel};
@@ -153,8 +157,6 @@ fn viewport_and_damage_culls_advance_the_sparse_paint_anim_cursor() {
     use crate::display::Display;
 
     use crate::animation::paint_curve::PaintCurve;
-    use crate::shape::Shape;
-    use crate::shape::paint_animation::PaintAnimation;
     use crate::shape::paint_animation::PaintRepeat;
     use std::time::Duration;
 
@@ -323,5 +325,94 @@ fn damage_filter_repaints_neighbor_in_aa_pad_ring() {
             .map(|(_, rect)| rect)
             .collect();
         assert_eq!(drawn, *expected, "case: {label}");
+    }
+}
+
+/// A partial frame draws only the shapes of a node its damage reaches, each row read against its
+/// own shape: a canvas with a chrome, two texts around a child, three rects 40 px apart, the second
+/// of them animated. Damage over the third rect alone draws the chrome, which is not culled, and
+/// that rect; over the second text, that text with its own run, though the first is skipped before
+/// it; over the animated rect, it at its animation's alpha 0.5. A whole frame draws them all.
+#[test]
+fn a_partial_frame_skips_a_nodes_shapes_outside_its_damage() {
+    let [chrome, a, b, c] = [
+        RgbaF32::srgb(0.2, 0.2, 0.2),
+        RgbaF32::srgb(1.0, 0.0, 0.0),
+        RgbaF32::srgb(0.0, 1.0, 0.0),
+        RgbaF32::srgb(0.0, 0.0, 1.0),
+    ];
+    let mut h = Harness::new(UVec2::new(200, 200));
+    h.frame(|ui| {
+        Panel::canvas()
+            .auto_id()
+            .size(SizeSpec::FILL)
+            .chrome(Chrome::new(chrome))
+            .show(ui, |ui| {
+                let label = |ui: &mut Ui, text: &'static str, y: f32| {
+                    ui.add_shape(
+                        Shape::text(text, GlyphFont::new(16.0)).at_origin(Vec2::new(0.0, y)),
+                        RgbaF32::WHITE,
+                    );
+                };
+                let square = |x: f32| Shape::rect().at(Rect::new(x, 100.0, 20.0, 20.0));
+                label(ui, "one", 0.0);
+                ui.add_shape(square(0.0), a);
+                Block::new()
+                    .id(WidgetId::from_hash("child"))
+                    .at((150.0, 0.0))
+                    .size(10.0)
+                    .show(ui);
+                if let Some(shape) = ui.add_shape(square(40.0), b) {
+                    shape.animate(PaintAnimation::alpha(0.5, 0.5));
+                }
+                ui.add_shape(square(80.0), c);
+                label(ui, "three", 50.0);
+            });
+    });
+    let drawn = |cmds: &PaintCapture| {
+        let texts: Vec<f32> = cmds
+            .calls
+            .iter()
+            .filter_map(|call| match call {
+                PaintCall::Text(p, _) => Some(p.rect.min.y),
+                _ => None,
+            })
+            .collect();
+        (drawn_fills(cmds), texts)
+    };
+    let half = b.with_alpha(0.5);
+    let fills = |colors: &[RgbaF32]| colors.iter().map(|c| c.to_f16()).collect::<Vec<_>>();
+    assert_eq!(
+        drawn(&h.encode_paint()),
+        (fills(&[chrome, a, half, c]), vec![0.0, 50.0])
+    );
+    for (label, damage, colors, texts) in [
+        (
+            "the third rect",
+            Rect::new(85.0, 105.0, 5.0, 5.0),
+            &[chrome, c][..],
+            vec![],
+        ),
+        (
+            "the second text",
+            Rect::new(0.0, 55.0, 5.0, 5.0),
+            &[chrome],
+            vec![50.0],
+        ),
+        (
+            "the animated rect",
+            Rect::new(45.0, 105.0, 5.0, 5.0),
+            &[chrome, half],
+            vec![],
+        ),
+        (
+            "between them",
+            Rect::new(150.0, 150.0, 5.0, 5.0),
+            &[chrome],
+            vec![],
+        ),
+    ] {
+        let cmds = h.encode_paint_for(DamageRegion::from(damage));
+        assert_eq!(drawn(&cmds), (fills(colors), texts), "{label}");
     }
 }

@@ -30,7 +30,7 @@ pub enum Fit {
 }
 
 /// An affine map that scales each axis and then translates: `p ↦ offset + p · scale`. The scale
-/// is positive, so the map keeps a rect a rect and a curve's control points its curve's.
+/// is zero or above, so the map keeps a rect a rect and a curve's control points its curve's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct FitMap {
     pub(crate) offset: Vec2,

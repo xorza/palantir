@@ -31,6 +31,7 @@ mod lowering;
 mod occlusion_pruner;
 pub(crate) mod paint_order;
 mod physical_map;
+mod placed_icon;
 mod polyline_scratch;
 mod quad_runs;
 mod rect_grid;

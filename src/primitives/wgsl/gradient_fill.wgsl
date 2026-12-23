@@ -31,7 +31,7 @@ fn palantir_apply_spread(t: f32, mode: u32) -> f32 {
         return fract(t);
     }
     if (mode == PALANTIR_SPREAD_REFLECT) {
-        return abs(fract(t * 0.5) - 0.5) * 2.0;
+        return 1.0 - abs(fract(t * 0.5) - 0.5) * 2.0;
     }
     // Pad, the remaining mode.
     return clamp(t, 0.0, 1.0);

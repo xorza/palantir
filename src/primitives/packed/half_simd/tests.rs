@@ -1,4 +1,5 @@
 use crate::primitives::math::domain::MAX_LANE;
+use crate::primitives::math::libm_ext::Libm;
 use crate::primitives::packed::half_simd::{F16x4, arch};
 use half::f16;
 
@@ -138,7 +139,7 @@ fn packing_matches_scalar_quantization() {
         ([1.1, 1.2, 1.3, 1.4], false),
     ] {
         let packed = F16x4::from_lanes(src);
-        let expected = src.map(|x| f16::from_f32(x).to_bits());
+        let expected = src.map(|x| f16::from_f32_const(x).to_bits());
         assert_eq!(packed.0, expected, "{src:?}");
         assert_eq!(packed.lanes() == src, exact, "{src:?} round trip");
         // The `u64` word is the four lanes' bytes in lane order.
@@ -150,34 +151,64 @@ fn packing_matches_scalar_quantization() {
     }
 }
 
+/// Every f16 pattern, the subnormals, infinities and NaNs among them, decodes as `half`'s scalar
+/// kernel decodes it, beside three other patterns, so no lane reads another's. `to_f32_const` is
+/// that kernel: `to_f32` takes the hardware path under test.
 #[test]
-fn to_f32_matches_scalar_reference_exhaustively() {
-    // Every f16 bit pattern (including subnormals, ±inf, NaNs) decodes like `half`'s scalar path.
-    for b in 0..=u16::MAX {
-        let got = F16x4::from_bits([b; 4]).lanes().map(f32::to_bits);
-        let want = f16::from_bits(b).to_f32().to_bits();
-        assert_eq!(got, [want; 4], "bits = {b:#06x}");
+fn decoding_matches_the_scalar_kernel_for_every_pattern() {
+    for bits in 0..=u16::MAX {
+        let packed = [bits, bits ^ 0x3C00, !bits, 0];
+        assert_eq!(
+            arch::to_f32x4(packed).map(f32::to_bits),
+            packed.map(|b| f16::from_bits(b).to_f32_const().to_bits()),
+            "{packed:#06x?}",
+        );
     }
 }
 
+/// Encoding matches `half`'s scalar kernel bit for bit: across magnitudes from below the least
+/// subnormal to past the overflow to infinity, both signs, at every power of two and at 20 000 even
+/// steps; and at the edges, where the NaN payloads, the ties at the overflow (65520) and at the
+/// least subnormal (2⁻²⁵) and the least step above 1 round apart from a neighbor's.
 #[test]
-fn from_f32_matches_scalar_reference_on_sweep() {
-    // Quantization across magnitudes bracketing f16's range (subnormal, normal, overflow-to-inf,
-    // both signs), bit-exact against `half`.
-    for i in 0..20_000u32 {
-        let x = (i as f32 - 10_000.0) * 7.3;
-        let tiny = (i as f32 - 10_000.0) * 1.0e-8;
-        for v in [x, tiny] {
-            let got = arch::from_f32x4([v; 4]);
-            let want = f16::from_f32(v).to_bits();
-            assert_eq!(got[0], want, "v = {v}");
+fn encoding_matches_the_scalar_kernel() {
+    let check = |lanes: [f32; 4]| {
+        assert_eq!(
+            arch::from_f32x4(lanes),
+            lanes.map(|v| f16::from_f32_const(v).to_bits()),
+            "{lanes:?}"
+        );
+    };
+    for sign in [1.0f32, -1.0] {
+        for exp in -30i32..20 {
+            let m = sign * 1.37 * 2.0f32.libm_powi(exp);
+            check([m, m * 0.5, m * 255.0, 0.0]);
         }
     }
+    for i in 0..20_000u32 {
+        let step = i as f32 - 10_000.0;
+        check([step * 7.3, step * 1.0e-8, -step * 7.3, 1.0]);
+    }
+    for lanes in [
+        [
+            f32::NAN,
+            -f32::NAN,
+            f32::from_bits(0x7FC0_1234),
+            f32::INFINITY,
+        ],
+        [f32::NEG_INFINITY, -0.0, 65504.0, 65520.0],
+        [
+            f32::MIN_POSITIVE,
+            5.960_464_5e-8,
+            2.980_232_2e-8,
+            1.0 + f32::EPSILON,
+        ],
+    ] {
+        check(lanes);
+    }
     let inf = arch::from_f32x4([1.0e6, -1.0e6, f32::INFINITY, 0.0]);
-    assert_eq!(inf[0], f16::INFINITY.to_bits());
-    assert_eq!(inf[1], f16::NEG_INFINITY.to_bits());
-    assert_eq!(inf[2], f16::INFINITY.to_bits());
-    assert_eq!(inf[3], 0);
+    let (inf_bits, neg_inf_bits) = (f16::INFINITY.to_bits(), f16::NEG_INFINITY.to_bits());
+    assert_eq!(inf, [inf_bits, neg_inf_bits, inf_bits, 0]);
 }
 
 /// Over every f16 pattern, a lane is a no-op exactly when it is a number at most `EPS` (as f16

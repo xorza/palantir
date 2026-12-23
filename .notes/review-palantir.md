@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 10 batches, 115 items
+- [Part 2: Plan](#part-2-plan): 9 batches, 101 items
 
 # Part 1: Proposal
 
@@ -25,16 +25,14 @@ Ordered by what they cost a person using an app.
 
 1. **A place is read from last frame.** Color chips and handles sit where last frame's size puts
    them. (WR-5 to WR-7)
-2. **A shape computed in one frame of reference is read in another.** Turned shadows, icons and
-    text, dash ends, sub-pixel boxes and the reflected gradient. (GP1, GP2, RF1 to RF3, PG1, PC-1, SH-3)
-3. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
+2. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
     material fails far from the call that passed it, or in debug alone. (SH-2, PI-5, PC-2 to PC-4,
     PC-9, AP1, TH-7, TH-8, TH-11)
-4. **The theme promises contrast that its test does not measure.** The test holds a hand-written
+3. **The theme promises contrast that its test does not measure.** The test holds a hand-written
     list of pairs, and the three recipes that miss their floor are not on it. (TH-1, TH-2, TH-4, TH-9)
-5. **Checks that cannot fail.** A conversion test that compares an instruction with itself, and 60
-    GPU tests no gate runs. (SW3, DU1, DU5, WR-9, CM-4, CM-6)
-6. **One structure is written several times, or one file holds two.** The keyed slab of three pool
+4. **Checks that cannot fail.** Tests that compare a value with itself or with a range, and 60 GPU
+    tests no gate runs. (SW3, DU5, WR-9, CM-4, CM-6)
+5. **One structure is written several times, or one file holds two.** The keyed slab of three pool
     tenants, the color-only pass, the theme walk, and three pairs of modules that import each other.
     (DU2, DU7, TH-10, SH-4, MG1 to MG3)
 
@@ -182,21 +180,6 @@ impl CubicBezier {
     pub(crate) const fn of_quadratic(q: QuadraticBezier) -> Self;
     pub(crate) const fn is_point(self) -> bool;
 }
-```
-
-### Painting geometry
-
-[GP1, PC-1]
-
-```rust
-// renderer/render_buffer/shape_header.rs
-pub(crate) fn own_shaded_rect(&self) -> Rect;
-pub(crate) fn to_own_frame(&self, surface: Rect) -> Rect;
-```
-
-```wgsl
-// effect/stock/glass.wgsl, built once by glass_lens(params), each field coerced as Lens::coerce does
-struct GlassLens { bezel: f32, thickness: f32, index: f32, dispersion: f32, highlight: f32 }
 ```
 
 ## Ownership graph
@@ -478,12 +461,8 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   answers `ValueResponse`. `TextEdit` keeps committing each session, changed or not, as a caller may
   act on the confirmation. Refused: a shared commit type, as "differs" is another question in each
   widget; what they share is one test.
-- **A NEON half conversion is std's intrinsic**, stable since 1.94. Refused: the inline assembly,
-  which claims to keep flags it changes.
 - **An effect's WGSL declares no `override`**, as nothing can set one; the load refuses it by a case
   of its own.
-- **Reflect runs start to end first**, as
-  [SVG 2](https://www.w3.org/TR/SVG2/pservers.html) defines it.
 - **A picked menu row wears ordinary ink, and its tick marks it**, as Fluent's list
   [option](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-combobox/library/src/components/Option/useOptionStyles.styles.ts)
   does, so the text floor holds for every accent. Refused: a darker light accent, which moves every
@@ -526,89 +505,6 @@ A choice an item marks *Decided* is settled.
 The `before` baselines a timing item compares with are criterion's, in the target folder of the apple
 host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before` makes them again and
 compares. Benches run on an idle machine, one at a time, by the rules of `ps/benches/AGENTS.md`.
-
-## Batch 11: painting geometry and shaders
-
-Files: `src/renderer/`, `src/gpu/pipeline/`, `src/gpu/backdrop/tests/`, `src/effect/stock/glass.wgsl`, `src/primitives/{wgsl, packed, geometry}`, `src/shape/geometry/`
-
-Goldens of the gradients page, turned icons, text and images, and glass are looked at, then rewritten. RF1 comes before RF2, and PG3 before DU1.
-
-- [ ] **PG1: `Spread::Reflect` paints the ramp backwards.**
-  - **Where and what:** src/primitives/wgsl/gradient_fill.wgsl:34 gives 1 at t 0 and 0 at t 1; nothing on the CPU compensates. SVG 2 defines reflect as start-to-end first (https://www.w3.org/TR/SVG2/pservers.html). The same function serves the material fill (src/effect/material.wgsl:34) and a conic, both reversed today.
-  - **Target:** `return 1.0 - abs(fract(t * 0.5) - 0.5) * 2.0;`. Test in src/primitives/wgsl/tests.rs, a `QuadPipeline::SHADER.probe` of `palantir_apply_spread` over (t, mode), within 1e-6 (that body holds the function with its constants substituted): Reflect -0.25 -> 0.25, 0 -> 0, 0.25 -> 0.25, 1 -> 1, 1.5 -> 0.5, 2 -> 0; Repeat -0.25 -> 0.75, 1.5 -> 0.5; Pad -0.25 -> 0, 1.5 -> 1; all three give 0.25 at 0.25. Golden showcase_gradients_page: the tile becomes blue at the center, orange at r 0.25.
-  - **Public API:** behavior only: every `Reflect` gradient turns around. No use in darkroom.
-
-- [ ] **GP1: A turned shadow's corner tables are planned from its surface-aligned bounds and read in its own frame, so corners go untabled (drawn square) or read texels nobody baked.**
-  - **Where and what:** arithmetic redone with `SHADOW_REACH_SIGMAS` 4, half-width 0.5. A 200x20 box, r 8, σ 4, centered (300,300): quad 232x52 = (184,274)..(416,326), reach 16.5. Own frame's top-left region 183.5..224.5 x 273.5..314.5. Turned 90° `shaded_rect` is 273..327 x 183..417, which meets NONE of the four regions, so there is no census entry, `tabled` stays true, and `tabled_cutout` returns 0 for every corner. The missing cutout is up to (1-π/4)·64/(2π·16) = 0.137 of the color. Two limits: (a) one such shadow does not pay for tables at 0° (40.5²·4·12 = 78,732 < 104²·24 = 259,584), so it is `General`, not "four codes"; (b) at 180° with equal radii the corners agree by symmetry; a mismatch needs 90° (span transposed) or unequal radii.
-  - **Target:** src/renderer/render_buffer/shape_header.rs:
-    - `pub(crate) fn own_shaded_rect(&self) -> Rect`: `shaded_rect()` at rotation 0, else `rect.inflated(AA_HALF_WIDTH)` with no rounding to pixels.
-    - `pub(crate) fn to_own_frame(&self, surface: Rect) -> Rect`: `surface` at rotation 0, else `surface.turned_cover(self.rect.center(), -rotation)`.
-    - cutout_plan `census_shadow`/`build`: shown area from `own_shaded_rect()` and `to_own_frame(viewport)`; a corner's texels from `own_shaded_rect() ∩ to_own_frame(scissor)`. `shaded_rect()` stays for `reached`, `covered` and `CensusShadow.shaded`, which are surface questions. A cover over-counts under a turn, which bakes more or picks `General`; both are right.
-    - Tests in cutout_plan/tests.rs: (1) the 200x20 shadow at 0 and FRAC_PI_2: `General` in both (90° answers `TablesWide` today). Four copies, at 0 (314,928) and at FRAC_PI_2 (41²·4·12·4 = 322,752) against 259,584: `TablesWide`, four equal codes, none NONE, the same key. (2) 200x200, r 26, σ 16, centered (300,300), FRAC_PI_2; it pays (155²·4·12 = 1,153,200 > 98²·24 = 230,496). A full frame, then a partial one under scissor (136,136,64,124): one bake of lo (18,55), hi (98,98), where today gives lo (55,18). (3) one visual test: the long shadow turned 90°, whole and partial, against the shading reference `disable_cutout_tables`.
-
-- [ ] **RF1: A shape thinner than half a pixel rounds to an empty rect, whose scissor cover is one pixel, so it draws a stray pixel or an empty instance.**
-  - **Where and what:** `physical_rect` rounds before the scissor is taken; `URect::covering` floors and ceils, so 10.5..10.5 covers 10..11. `drop_shadow` and `halo` read `rect.physical` and build their own grown rect, so a shadow of an empty source is not affected. A clip gets an empty scissor, which is right.
-  - **Target:** `ScaledRect::from_physical` (src/renderer/frontend/composer/lowering.rs:29) sets `urect: URect::ZERO` when `physical.is_paint_empty()`, and `turned_rect` does the same. `icon()` takes `turned_cover` only of a non-empty rect. `effect()` returns early on an empty unturned rect, as its halo would divide by a zero length.
-    - Test in composer/tests/scaling.rs: a 0.3x16 fill and icon, still, translated (0.5,0.5), and turned π/6: no icon in any; the fill gives none, none, one. A 1x16 pair gives one of each in all three.
-  - **Needs:** land with RF2, as both edit `icon()`
-
-- [ ] **RF2: A turned icon or text run orbits a pivot that was not snapped with it.**
-  - **Where and what:** traced: icon rect (10.5,10,16,16) at scale 1 rasters at x 11..27, center (19,18), while the pivot stays (18.5,18): an orbit of radius 0.5 through a turn.
-  - **Target:** the pivot moves by what the snap moved the box. Icon: `pivot += raster_center - physical_rect(p.rect, EdgeRounding::Exact).center()`, with its bounds the raster rect inflated by `AA_HALF_WIDTH` and then `turned_cover` about the moved pivot. Text: `pivot += snapped.min - exact.min`, the spin taken after `physical_rect`. The unturned path does not change.
-    - Tests: that icon turned π/2 -> row pivot (19,18); a text run whose snap moves it by 0.5 in x -> pivot moved by (0.5,0); an owner at x = 10 -> pivots unmoved.
-  - **Public API:** behavior only: turned icons and text at fractional positions move by up to half a pixel; their goldens are looked at and rewritten
-  - **Needs:** RF1
-
-- [ ] **RF3: A dash pattern that divides a curve exactly can gain one dash of no length at its end, which round caps draw as a dot.**
-  - **Where and what:** composer/curve_run.rs `push_dashes`. f32 simulation: a circle of r 3 in 7 periods divides to 7.0000005, so 8 runs; 42 of 1140 circles. Straight lines are not safe: a line 60 px long at x 1000.3 with a 20 px period sums to 60.00006 and gives 4 runs, not 3. The error is absolute, in ulps of the coordinates (0.0009 px at 8000, 0.0019 at 30000), so a relative slack of 4 ulp still fails 12 of 3000 lines at x 1500.
-  - **Target:** `/// How far a curve's f32 length may pass a whole number of periods before a dash starts there: under 1/128 px for coordinates below 2^16, as ComposeSession::DECAL_SLACK_PX states.` `const END_SLACK_PX: f32 = 1.0 / 64.0;` and `count = (((total - END_SLACK_PX) / period).ceil().max(0.0) as u32).clamp(1, MAX_DASHES)`. No simulated case fails. Cost: a last dash under 1/64 px is not drawn.
-    - Tests, extending `a_dashed_curve_is_a_run_for_each_dash_by_arc_length` (tests/curves.rs:592): circle r 3, on = off = 6π/14, round -> 7 ranges [k/7, (k+0.5)/7]; the line (1000.3,5)..(1060.3,5), 10 on 10 off -> 3 ranges, [0,1/6], [1/3,1/2], [2/3,5/6]. The existing cases keep their counts.
-
-- [ ] **GP2: A cubic whose end handle has no length starts or ends along its chord, not its tangent.**
-  - **Where and what:** src/gpu/pipeline/curve_pipeline/shader.wgsl `cubic_pos_tan`; at t = 0 with p1 = p0 the derivative is exactly 0. Skia's `SkEvalCubicAt` handles the same case ("In this case, use the next control point or the end points to compute the tangent", https://raw.githubusercontent.com/google/skia/main/src/core/SkGeometry.cpp). Picking `p2 - p0`/`p3 - p1` by the half is right only at the ends; the first derivative that does not vanish is right everywhere, for one expression.
-  - **Target:** in `cubic_pos_tan`, where the derivative is under 1e-8 squared: `let bend = u * (p2 - 2.0 * p1 + p0) + t * (p3 - 2.0 * p2 + p1); out.tan = select(-bend, bend, t < 0.5);` then, if that is under 1e-8 squared too, the chord and then +x as today. At t = 0 with p0 = p1 it is p2 - p0; at t = 1 with p2 = p3 it is p3 - p1; with three equal points it is 0 and the chord is exact; at an interior cusp it is the cusp's axis. The second half's sign makes the end point outward.
-    - Test: `CurvePipeline::SHADER.probe` over `cubic_pos_tan`, normalized, within 1e-6: (0,0),(0,0),(100,0),(100,100) at t 0 -> (1,0) (today (0.7071,0.7071)); (100,100),(100,0),(0,0),(0,0) at t 1 -> (-1,0); (0,0)x3,(100,100) at t 0 -> (0.7071,0.7071); the cusp (0,0),(100,100),(0,100),(100,0) at t 0.5 -> (0,1), the way the curve arrives (today (1,0)); an ordinary cubic (0,0),(0,30),(60,30),(60,0) at t 0 -> (0,1).
-  - **Public API:** behavior only: such curves' ends turn to the right angle
-
-- [ ] **GP7: The image vertex stage writes the turn out by hand.**
-  - **Where and what:** image_pipeline/shader.wgsl `vs` against wgsl/turn.wgsl. `palantir_turned` returns `p` at rotation 0, so it needs no branch.
-  - **Target:** the `if (rotation != 0.0)` keeps only the outset of `c`; after it `let at = palantir_turned(rect_min + c * rect_size, rect_min + half, rotation);`. The unturned path is bit-identical. `turned_images_match_golden` is the check; a turned vertex may move by an f32 step.
-
-- [ ] **GP5: Nothing holds `RoundedClip` to the WGSL struct it is read as.**
-  - **Where and what:** `PalantirImmediates`, `BlurParams`, `PalantirBackdrop` and `PalantirSpectrumCell` have `assert_struct_layout` tests; `PalantirClip` (primitives/wgsl/frame.wgsl:15) has none. Layer order is no obstacle: rounded_clip/tests.rs already imports `QuadPipeline` and probes its shader.
-  - **Target:** one test in src/renderer/render_buffer/rounded_clip/tests.rs: `QuadPipeline::SHADER.assert_struct_layout("PalantirClip", size_of::<RoundedClip>(), &[("min", offset_of!(RoundedClip, mask_rect.min)), ("size", offset_of!(RoundedClip, mask_rect.size)), ("corners", offset_of!(RoundedClip, corners))])`; 24 bytes, offsets 0, 8, 16.
-
-- [ ] **SH-3, PG4: A rect of negative size mirrors a point shape instead of painting nothing.**
-  - **Where and what:** `Rect::validate` says a negative size "paints nothing" (src/primitives/geometry/rect/mod.rs:56), and boxes keep that, but `Fit::map` divides the negative size and mirrors. Triangle (0,0) (4,0) (0,4) `Fill` at (8, 0, -6, 10): scale (-1.5, 2.5), corners (8,0) (2,0) (8,10), painted. Contradicts `FitMap`'s "the scale is positive". PG4's clamp in `PointPlacement::map` covers one of the three callers of `geometry::layout_rect`.
-  - **Target:** src/shape/geometry/mod.rs `layout_rect` returns the rect with each size axis `.max(0.0)`; its doc: a negative size reads as none. `Rect::validate` doc: "a negative size is not refused: a shape reads it as none". `FitMap` doc: "The scale is zero or above". `Natural` still places by `min`. Tests: in triangle_geometry `the_corners_fit_the_owner_where_placed`, that triangle at (8, 0, -6, 10) is `None` under `Fill` and `Contain`; `PointPlacement::map` with `Fill` of a 4 x 4 extent into (10, 10, -5, 5) has scale (0, 1.25); in bezier_geometry `a_collapsed_curve_paints_its_cap`, a row with a rect of negative width and zero height paints the cap at `min`.
-  - **Public API:** behavior only (a negative rect no longer mirrors a triangle, curve, polyline or mesh)
-
-- [ ] **PC-1, PC-5: The stock glass reads its lens uncoerced and raises possibly negative bases to a power, so an index under 1, or a rounding, gives NaN pixels.**
-  - **Where and what:** `Lens::coerce` has one caller, src/shape/paint/capture_params.rs:41. src/effect/stock/glass.wgsl:201 `pow((n-1)/(n+1), 2.0)` has a negative base below index 1, and WGSL defines `pow` by `exp2(y * log2(x))`; :94 `sqrt(k)` is NaN at index 0.95 half a pixel in (k = -0.047). `pow(1.0 - cos_in, 5.0)` goes negative where `cos_in` rounds past 1, which WGSL's 2.5 ULP division allows. A CPU-side coercion was weighed and refused: parameters are generic f32 lanes (`MaterialEffect`) that a theme file fills, so only the shader knows they are a lens.
-  - **Target:** glass.wgsl: `struct GlassLens { bezel: f32, thickness: f32, index: f32, dispersion: f32, highlight: f32 }`, built once in `effect` by `glass_lens(params)` as `max(bezel, 0)`, `max(thickness, 0)`, `max(refractive_index, 1)`, `saturate(dispersion)`, `saturate(highlight)`, the rules of `Lens::coerce`. It replaces the bare `vec4` in `glass_displacement`, `glass_index`, `glass_ray`, `glass_spectrum` and `glass_glint`. In the glint: `let r = (lens.index - 1.0) / (lens.index + 1.0); let f0 = r * r; let away = max(1.0 - cos_in, 0.0); let away2 = away * away; let fresnel = f0 + (1.0 - f0) * away2 * away2 * away;`. Highlight stays a factor at the call.
-    - src/primitives/effect/lens.rs doc: "each coerced into its kind where the glass and its reach read it"; `Lens::coerce` names the shader's copy.
-    - Tests in src/gpu/backdrop/tests/dispersion.rs: the two probes pass `GlassLens(16.0, 12.0, .., 1.0)`; `the_glint_fades_...` keeps its values. New: `frame` over a white edge with `Lens { bezel: 16, thickness: 12, refractive_index: 0.95, dispersion: 2.0, highlight: -1.0 }` equals `frame` of the same lens coerced (index 1, dispersion 1, highlight 0), and every channel is finite.
-  - **Public API:** behavior only for lenses out of range; one doc line. Glass goldens may move by a rounding
-
-- [ ] **PG3, SO-04: The aarch64 half conversions are inline asm that promises `preserves_flags`, which `fcvtn`/`fcvtl` break, where std has the intrinsics.**
-  - **Where and what:** std source (core_arch arm_shared/neon/generated.rs:8601, :8712): `vcvt_f16_f32`, `vcvt_f32_f16` and `float16x4_t` are stable on aarch64 since 1.94, need `neon` alone (not `fp16`), and are tested to emit `fcvtn`/`fcvtl`. The toolchain is pinned at 1.100.1 and no `rust-version` is lower. They are the only `asm!` in src.
-  - **Target:** src/primitives/packed/half_simd/aarch64.rs: delete `widen`, `narrow` and the `asm` import; call the two intrinsics, transmuting `[u16; 4]` to and from `float16x4_t`. The `unsafe` blocks stay (a transmute, and a `target_feature` call); their SAFETY text says NEON is in the aarch64 baseline. The module doc keeps why `half`'s slice path is not used. `inline_conversions_match_the_scalar_kernel` (all 65536 decodes, NaN payloads) stays as it is and is the check.
-  - **Then:** `cargo bench-all -- '^atomic/half_simd/cpu/' --baseline before`. `from_f32x4/runtime_simd` (67.1 ns), `to_f32x4/runtime_simd` (66.9 ns) or `scaled/fused` (67.2 ns) slower past the noise refutes the intrinsics: the assembly stays, without `preserves_flags`, and its doc says why.
-
-- [ ] **DU1: The F16C path is chosen by two mechanisms, and its scalar fallback is compiled out of static builds.**
-  - **Where and what:** README.md:173-203 documents baseline x86-64 as supported, so the run-time detection stays. `is_x86_feature_detected!("f16c")` already expands to `cfg!(target_feature = "f16c") || <runtime>` (std_detect `detect/macros.rs`, `detect_feature`), so the hand-written `cfg` pairs repeat it.
-  - **Target:** src/primitives/packed/half_simd/x86_64.rs: `to_f32x4`, `from_f32x4` and `scaled` each become `if std::arch::is_x86_feature_detected!("f16c") { unsafe { ..._f16c(..) } } else { ..._scalar(..) }`, and `from_f32x4_scalar`, `to_f32x4_scalar` lose their `cfg`. A static build folds to the instruction, and every x86 build type-checks the fallback, so no extra CI lane. tests.rs: the reference is `f16::from_bits(b).to_f32_const()` and `f16::from_f32_const(x).to_bits()`, as `half`'s `to_f32` and `from_f32` take the hardware path too. The magnitude sweep, the 12 edge values of aarch64.rs:79-125 and the mixed-lane decode `[bits, bits ^ 0x3C00, !bits, 0]` move there; both per-arch test mods go, as the shared tests run on each arch.
-  - **Needs:** PG3/SO-04 first: it names `inline_conversions_match_the_scalar_kernel` in aarch64.rs as its check, which this then folds into the shared test over the same 65536 patterns
-
-- [ ] **RF4: One node's shapes outside the damage are all encoded.**
-  - **Where and what:** the encoder culls per subtree in `encode_node`, and the composer by viewport and clip, not by damage. One canvas node of thousands of wires encodes all of them on a partial frame.
-  - **Target:** skip a shape whose `Paint::screen` misses the damage inflated by `damage_cull_margin`, while still advancing the text-run cursor, `paint_animation_cursor.sample` and the backdrop tickets.
-  - **Measured:** a partial frame over one node of 4096 cubics, 41 of them in the damage, takes 302 µs, and over a node of those 41 alone 2.9 µs (`atomic/encode/cpu/partial_node_*`).
-
-- [ ] **GF4: The canvas's size class can be nearly the whole surface for a third of its damage.**
-  - **Where and what:** arithmetic redone: bounds 1088x576 are 30.2 % of 1920x1080, and their class 1920x1024 is 94.8 %. Only devices whose passes move the whole target (`WholeTarget`) pay for the class.
-  - **Target:** the class takes a finer step, so a canvas covers little more than its bounds.
-  - **Measured:** on the board (V3D 7.1, 2026-12-23, two ABBAs, each leg within 0.3 %), device time of a 1920x1080 partial frame with those bounds: filled, 3.80 ms at the class and 3.21 ms at the bounds, 18.5 % more; two 64 px corners, 2.34 and 1.77 ms, 32 % more. An Apple GPU painting as `WholeTarget` pays 7.2 and 1.4 %, as its passes skip untouched tiles.
 
 ## Batch 12: values checked at the door
 

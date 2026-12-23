@@ -797,3 +797,57 @@ fn the_plan_does_not_hang_on_quad_order() {
     flipped.reverse();
     assert_eq!(forward.corners(), flipped);
 }
+
+/// A turned shadow is planned in its own frame, as its fragments read their tables. A 200 x 20 box
+/// with radii 8 and σ 4 makes a 232 x 52 quad centered at (300, 300), `reach` 16.5, whose corner
+/// regions run 41 px each way, 40.5 inside the pixels it shades unturned. One shadow shades
+/// cheaper than it bakes at any angle, `40.5² · 4 · 12 = 78 732` nodes against `104² · 24 =
+/// 259 584`, so it is shaded; a quarter turn put its surface bound past every region, and read the
+/// corners as unseen and tabled. Four shadows pay, 314 928 unturned and `41² · 4 · 12 · 4 =
+/// 322 752` turned, where every corner of each reads the one table.
+///
+/// A repaint bakes the texels its pixels read in that frame. A 328 px quad, radius 26, σ 16, box
+/// (200, 200) to (400, 400), pays alone, `155² · 4 · 12 = 1 153 200` against `98² · 24 = 230 496`.
+/// Turned a quarter, the scissor (136, 136, 64, 124) shows (136, 400) to (260, 464) of it, all in
+/// the bottom-left corner, whose arc is centered at (226, 374): texels from `(226 − 260 + 64.5) ·
+/// 0.625 − 1` and `(400 − 374 + 64.5) · 0.625 − 1`, floored, (18, 55), to the side.
+#[test]
+fn a_turned_shadow_is_tabled_in_its_own_frame() {
+    use std::f32::consts::FRAC_PI_2;
+
+    let turned = |size: Size, radius: f32, sigma: f32, rotation: f32| {
+        let mut quad = drop_shadow(size, radius, sigma);
+        quad.header.rect.min = Vec2::splat(300.0) - Vec2::from(size) * 0.5;
+        quad.header.rotation = rotation;
+        quad
+    };
+    for rotation in [0.0, FRAC_PI_2] {
+        let long = turned(Size::new(232.0, 52.0), 8.0, 4.0, rotation);
+        let one = plan(&[long]);
+        assert_eq!(one.entries(), [ShadowEntry::General], "{rotation}");
+        assert!(one.tables().is_empty(), "{rotation}");
+        let four = plan(&[long; 4]);
+        assert_eq!(four.entries(), [ShadowEntry::TablesWide; 4], "{rotation}");
+        let code = code_at(0, 0, 0, 104);
+        assert_eq!(four.corners(), [CornerTables([code; 4]); 4], "{rotation}");
+        assert_eq!(four.tables().len(), 1, "{rotation}");
+        assert_eq!(four.tables()[0].key(), CutoutKey::new(8.0, 4.0));
+    }
+
+    let square = turned(Size::new(328.0, 328.0), 26.0, 16.0, FRAC_PI_2);
+    let mut plan = plan(&[square]);
+    let code = code_at(0, 0, 0, 98);
+    assert_eq!(plan.corners(), [CornerTables([code; 4])]);
+    let band = RepaintScissors::partial(&[URect::new(136, 136, 64, 124)]);
+    assert_eq!(plan.build(&[square], &band, WIDE), Census::Cur);
+    assert_eq!(
+        plan.tables(),
+        [BakeTable {
+            table: code,
+            r: 26.0,
+            sigma: 16.0,
+            lo: U16Vec2::new(18, 55),
+            hi: U16Vec2::new(98, 98),
+        }],
+    );
+}

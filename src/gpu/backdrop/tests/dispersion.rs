@@ -132,6 +132,54 @@ fn a_white_edge_fringes_warm_outward_and_cool_inward() {
     );
 }
 
+/// A lens past its kinds draws as the one coerced into them, every channel finite: Snell's law has
+/// no ray at a steep bezel for an index under 1. The parameters reach the shader as authored, as an
+/// effect's parameters are plain numbers a theme file writes. A negative thickness, coerced to 0,
+/// bends nothing, and a negative bezel leaves none.
+#[test]
+fn a_lens_past_its_kinds_draws_as_the_coerced_one() {
+    let edge = [(Rect::new(0.0, 0.0, 22.0, 48.0), RgbaF32::WHITE)];
+    let flat = frame(&edge, lens(1.0, 0.0), 0.0);
+    for (authored, bends) in [
+        (
+            Lens {
+                highlight: -1.0,
+                ..lens(0.95, 2.0)
+            },
+            true,
+        ),
+        (
+            Lens {
+                highlight: 2.0,
+                ..lens(1.5, -1.0)
+            },
+            true,
+        ),
+        (
+            Lens {
+                thickness: -12.0,
+                ..lens(1.5, 0.0)
+            },
+            false,
+        ),
+        (
+            Lens {
+                bezel: -16.0,
+                ..lens(1.5, 0.0)
+            },
+            false,
+        ),
+    ] {
+        let mut coerced = authored;
+        coerced.coerce();
+        assert_ne!(authored, coerced);
+        let got = frame(&edge, authored, 0.0);
+        assert!(got.iter().flatten().all(|c| c.is_finite()), "{authored:?}");
+        assert_eq!(got, frame(&edge, coerced, 0.0), "{authored:?}");
+        assert_eq!(got != flat, bends, "{authored:?}");
+    }
+}
+
 fn glass_shader() -> ShaderBody {
     ShaderBody {
         label: "palantir.effect.glass",
@@ -150,7 +198,7 @@ const LENS_INDEX_PROBE: &str = "
 @compute @workgroup_size(1)
 fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
     let q = probe_in[id.x];
-    probe_out[id.x] = glass_index(vec4<f32>(16.0, 12.0, q.x, q.y), q.z);
+    probe_out[id.x] = glass_index(GlassLens(16.0, 12.0, q.x, q.y, 0.0), q.z);
 }
 ";
 
@@ -185,7 +233,7 @@ const LENS_GLINT_PROBE: &str = "
 @compute @workgroup_size(1)
 fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
     let q = probe_in[id.x];
-    probe_out[id.x] = glass_glint(vec4<f32>(16.0, 12.0, 1.5, 0.0), q.x, q.yz);
+    probe_out[id.x] = glass_glint(GlassLens(16.0, 12.0, 1.5, 0.0, 1.0), q.x, q.yz);
 }
 ";
 
@@ -194,7 +242,7 @@ fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
 /// `f0 = ((n − 1) / (n + 1))² = 0.04`, times `sin θ · max(outward · lamp, 0)`, the 3D normal
 /// against a lamp low at the top left. It reaches 0 where the bezel meets the flat top, so the
 /// backdrop shows no step there, and holds 0 on a bezel facing away. The edge itself, where the
-/// slope is vertical, takes the whole facing. Within 1e-6, through the shader's `pow`.
+/// slope is vertical, takes the whole facing. Within 1e-6, the rounding of the shader's products.
 #[test]
 fn the_glint_fades_to_nothing_where_the_bezel_meets_the_flat_top() {
     let (bezel, thickness, f0) = (16.0_f64, 12.0_f64, 0.04_f64);

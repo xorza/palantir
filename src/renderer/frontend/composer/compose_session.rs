@@ -1,7 +1,6 @@
 //! One frame being composed, and the sink paint calls arrive through.
 
 use crate::common::span::Span;
-use crate::icons::icon_raster_key::IconRasterKey;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::{EdgeRounding, Rect};
 use crate::primitives::geometry::spacing::Spacing;
@@ -9,7 +8,6 @@ use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::math::domain::EPS;
 use crate::primitives::math::libm_ext::LibmVec2;
-use crate::primitives::math::num::Vec2Ext;
 use crate::primitives::paint::antialias::AA_HALF_WIDTH;
 use crate::renderer::frontend::composer::Composer;
 use crate::renderer::frontend::composer::clip_stack::ClipFrame;
@@ -17,6 +15,7 @@ use crate::renderer::frontend::composer::curve_run::CurveRun;
 use crate::renderer::frontend::composer::geometry;
 use crate::renderer::frontend::composer::lowering::{Lowering, ScaledRect};
 use crate::renderer::frontend::composer::paint_order::{GroupClose, Ordering};
+use crate::renderer::frontend::composer::placed_icon::PlacedIcon;
 use crate::renderer::frontend::composer::polyline_scratch::{PolylineLook, StagedColors};
 use crate::renderer::frontend::composer::stroke_bbox::StrokeBbox;
 use crate::renderer::frontend::composer::template_shape::TemplateShape;
@@ -338,38 +337,33 @@ impl PaintSink for ComposeSession<'_> {
     }
 
     fn icon(&mut self, p: DrawIconPayload, spin: Option<Spin>) {
-        let ScaledRect {
-            physical: physical_rect,
-            urect,
-        } = self.lowering().scaled_rect(p.rect);
-        // A turned icon is placed as an unturned one and turned whole about the pivot on the GPU.
-        let spin = spin.map(|spin| self.lowering().physical_spin(spin));
-        let urect = match spin {
-            None => urect,
+        let lowering = self.lowering();
+        let ScaledRect { physical, urect } = lowering.scaled_rect(p.rect);
+        if physical.is_paint_empty() {
+            return;
+        }
+        let placed = PlacedIcon::of(p.icon, physical);
+        // A turned icon is placed as an unturned one and turned whole on the GPU.
+        let (spin, urect) = match spin {
+            None => (None, urect),
             Some(spin) => {
-                let reach = physical_rect.turned_cover(spin.pivot, spin.angle);
-                geometry::urect_from_physical(reach.min, reach.max(), self.out.display.physical)
+                let drawn = placed.rect();
+                let spin = lowering.snapped_spin(spin, p.rect.center(), drawn.center());
+                let reach = drawn
+                    .inflated(AA_HALF_WIDTH)
+                    .turned_cover(spin.pivot, spin.angle);
+                let urect = geometry::urect_from_physical(
+                    reach.min,
+                    reach.max(),
+                    self.out.display.physical,
+                );
+                (Some(spin), urect)
             }
         };
         let Some(visible) = self.ordering().admit(Lane::Tier(PaintTier::Icon), urect) else {
             return;
         };
-        let box_px = Vec2::new(physical_rect.size.w, physical_rect.size.h);
-        let key = IconRasterKey::for_box(p.icon, box_px);
-        let (origin, size) = if key.is_exact() {
-            // Whole-pixel origin with the raster centered in its box; the `Nearest` atlas sampler
-            // needs integer origins.
-            let centered = physical_rect.min + (box_px - key.size().as_vec2()) * 0.5;
-            (centered.fast_round().as_ivec2(), key.size().as_uvec2())
-        } else {
-            // Above the exact band the raster is a nearby or capped rung; at its own size it
-            // would stick out of or leave a gap in the box the cull and damage rects use. So
-            // the quad is the box and the raster is resampled.
-            let min = physical_rect.min.fast_round();
-            let max = physical_rect.max().fast_round();
-            let size = (max - min).max(Vec2::ONE);
-            (min.as_ivec2(), size.as_uvec2())
-        };
+        let PlacedIcon { key, origin, size } = placed;
         let clip = self.clip_chain(visible);
         self.out.icons.push(IconDrawRow {
             key,
@@ -400,6 +394,10 @@ impl PaintSink for ComposeSession<'_> {
         let lowering = self.lowering();
         let scale = lowering.transform.physical_scale();
         let unturned = TemplateShape::of(p.geometry, spin, &lowering);
+        // A shape of no size has no edge for a halo to follow.
+        if unturned.rect.physical.is_paint_empty() {
+            return;
+        }
         let (outside, capture, stage) = match p.paint.read {
             EffectRead::Color { outside } => (outside, None, None),
             EffectRead::Backdrop { capture } => (None, Some(capture), None),
@@ -499,13 +497,13 @@ impl PaintSink for ComposeSession<'_> {
     }
 
     fn text(&mut self, t: DrawTextPayload, spin: Option<Spin>) {
-        let spin = spin.map(|spin| self.lowering().physical_spin(spin));
         let world = self.composer.transform.apply_rect(t.rect);
         let scale = self.out.display.scale_factor();
-        let physical_rect = self
-            .composer
+        let lowering = self.lowering();
+        let physical_rect = lowering
             .transform
             .physical_rect(t.rect, self.out.display.edge_rounding());
+        let spin = spin.map(|spin| lowering.snapped_spin(spin, t.rect.min, physical_rect.min));
         // What the glyphs can reach: ink from the placed origin at true size, padded by the
         // scale-step fraction and the raster's pixel grid like `inflate_text_damage`. Covered,
         // never rounded in, so the last AA column is not cut.

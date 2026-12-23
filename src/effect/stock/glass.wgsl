@@ -45,8 +45,25 @@ const GLASS_XYZ_TO_RGB: mat3x3<f32> = mat3x3<f32>(
     vec3<f32>(-0.4985314, 0.0415560, 1.0572252),
 );
 
-fn glass_lens(params: Params) -> vec4<f32> {
-    return vec4<f32>(params.bezel, params.thickness, params.refractive_index, params.dispersion);
+// The lens the glass bends through, each value in its kind (`Lens::coerce`): a parameter is any
+// number a theme or an app wrote, and an index under 1 or a negative length gives Snell's law no
+// ray.
+struct GlassLens {
+    bezel: f32,
+    thickness: f32,
+    index: f32,
+    dispersion: f32,
+    highlight: f32,
+}
+
+fn glass_lens(params: Params) -> GlassLens {
+    return GlassLens(
+        max(params.bezel, 0.0),
+        max(params.thickness, 0.0),
+        max(params.refractive_index, 1.0),
+        saturate(params.dispersion),
+        saturate(params.highlight),
+    );
 }
 
 // The rounded rect's signed distance at `p` from its top-left, and its outward unit normal there,
@@ -80,12 +97,12 @@ fn glass_edge(p: vec2<f32>, size: vec2<f32>, radius: vec4<f32>) -> GlassEdge {
 // How far in a lens sends the sample `inward` in from its edge for light of index `index`: the
 // squircle bezel's tilt, Snell's law in vector form for light falling straight down, and the bent
 // ray carried from the glass's top to the plane under it. `LensOptics::displacement`'s copy.
-fn glass_displacement(lens: vec4<f32>, inward: f32, index: f32) -> f32 {
-    let x = clamp(inward / lens.x, 0.0, 1.0);
+fn glass_displacement(lens: GlassLens, inward: f32, index: f32) -> f32 {
+    let x = clamp(inward / lens.bezel, 0.0, 1.0);
     let g = 1.0 - x;
     let rise = max(1.0 - g * g * g * g, 1e-30);
-    let height = lens.y * pow(rise, 0.25);
-    let slope = select(lens.y / lens.x * g * g * g * pow(rise, -0.75), 0.0, x >= 1.0);
+    let height = lens.thickness * pow(rise, 0.25);
+    let slope = select(lens.thickness / lens.bezel * g * g * g * pow(rise, -0.75), 0.0, x >= 1.0);
     let norm = sqrt(slope * slope + 1.0);
     let nx = slope / norm;
     let nz = 1.0 / norm;
@@ -99,14 +116,14 @@ fn glass_displacement(lens: vec4<f32>, inward: f32, index: f32) -> f32 {
 // end: Cauchy's `n(λ) = A + B / λ²` through the index at D with `n_F − n_C` its dispersion, affine
 // in `u = 1 / λ²`, along which `t` runs. At least 1: the red end of a weak, dispersive lens falls
 // below it, where Snell's law has no ray at a steep bezel.
-fn glass_index(lens: vec4<f32>, t: f32) -> f32 {
+fn glass_index(lens: GlassLens, t: f32) -> f32 {
     let u = mix(
         1.0 / (GLASS_SPECTRUM_RED * GLASS_SPECTRUM_RED),
         1.0 / (GLASS_SPECTRUM_VIOLET * GLASS_SPECTRUM_VIOLET),
         t,
     );
-    let per_u = lens.w / (1.0 / (GLASS_LINE_F * GLASS_LINE_F) - 1.0 / (GLASS_LINE_C * GLASS_LINE_C));
-    return max(lens.z + per_u * (u - 1.0 / (GLASS_LINE_D * GLASS_LINE_D)), 1.0);
+    let per_u = lens.dispersion / (1.0 / (GLASS_LINE_F * GLASS_LINE_F) - 1.0 / (GLASS_LINE_C * GLASS_LINE_C));
+    return max(lens.index + per_u * (u - 1.0 / (GLASS_LINE_D * GLASS_LINE_D)), 1.0);
 }
 
 // The spectrum's running integrals from its red end to `t`: of the weight, and of `t` times it.
@@ -127,7 +144,7 @@ fn glass_integrals(t: f32) -> GlassIntegrals {
 }
 
 // What the material reads in XYZ where light the share `t` along the spectrum lands.
-fn glass_ray(pos: vec2<f32>, outward: vec2<f32>, inward: f32, lens: vec4<f32>, t: f32) -> vec3<f32> {
+fn glass_ray(pos: vec2<f32>, outward: vec2<f32>, inward: f32, lens: GlassLens, t: f32) -> vec3<f32> {
     let shift = glass_displacement(lens, inward, glass_index(lens, t));
     return GLASS_RGB_TO_XYZ * effect_backdrop(pos - outward * shift).rgb;
 }
@@ -144,14 +161,14 @@ fn glass_ray(pos: vec2<f32>, outward: vec2<f32>, inward: f32, lens: vec4<f32>, t
 // is flat enough to take half the stretch's area. The last stretch is a part one, so no contour
 // marks where the step count grows with the spread. A spread under a thousandth of a physical px
 // shows nothing, so the material keeps one read at D.
-fn glass_spectrum(pos: vec2<f32>, outward: vec2<f32>, inward: f32, lens: vec4<f32>, scale: f32) -> vec3<f32> {
+fn glass_spectrum(pos: vec2<f32>, outward: vec2<f32>, inward: f32, lens: GlassLens, scale: f32) -> vec3<f32> {
     let spread = abs(
         glass_displacement(lens, inward, glass_index(lens, 1.0))
             - glass_displacement(lens, inward, glass_index(lens, 0.0)),
     );
     let lattice = palantir_backdrops[palantir_backdrop_idx].lattice;
     if (lattice == 0.0 || spread * scale < 1e-3) {
-        return effect_backdrop(pos - outward * glass_displacement(lens, inward, lens.z)).rgb;
+        return effect_backdrop(pos - outward * glass_displacement(lens, inward, lens.index)).rgb;
     }
     let dt = max(lattice / scale, spread / GLASS_SPECTRUM_STEPS) / spread;
     var a = 0.0;
@@ -190,16 +207,21 @@ fn glass_spectrum(pos: vec2<f32>, outward: vec2<f32>, inward: f32, lens: vec4<f3
 //
 // The slope `k · g³ · r^(−¾)` is vertical at the edge, so the normal comes from `(k · g³, r^¾)`,
 // the slope times `r^¾`, which no edge overflows: `f32` holds no square of the slope there.
-fn glass_glint(lens: vec4<f32>, inward: f32, outward: vec2<f32>) -> f32 {
-    let g = 1.0 - clamp(inward / lens.x, 0.0, 1.0);
+fn glass_glint(lens: GlassLens, inward: f32, outward: vec2<f32>) -> f32 {
+    let g = 1.0 - clamp(inward / lens.bezel, 0.0, 1.0);
     let rise = 1.0 - g * g * g * g;
-    let across = lens.y / lens.x * g * g * g;
+    let across = lens.thickness / lens.bezel * g * g * g;
     let up = sqrt(rise * sqrt(rise));
     let norm = sqrt(across * across + up * up);
     let cos_in = up / norm;
     let sin_in = across / norm;
-    let f0 = pow((lens.z - 1.0) / (lens.z + 1.0), 2.0);
-    let fresnel = f0 + (1.0 - f0) * pow(1.0 - cos_in, 5.0);
+    // Products, as WGSL takes `pow` through a `log2`, which has no value below 0, and `cos_in` may
+    // round past 1.
+    let r = (lens.index - 1.0) / (lens.index + 1.0);
+    let f0 = r * r;
+    let away = max(1.0 - cos_in, 0.0);
+    let away2 = away * away;
+    let fresnel = f0 + (1.0 - f0) * away2 * away2 * away;
     let facing = max(dot(outward, vec2<f32>(-0.70710678, -0.70710678)), 0.0);
     return fresnel * sin_in * facing;
 }
@@ -209,14 +231,14 @@ fn effect(input: EffectInput, params: Params) -> EffectOutput {
     let edge = glass_edge(input.pos, input.size, input.corners);
     let inward = -edge.distance;
     var c: vec3<f32>;
-    if (inward > 0.0 && inward < lens.x) {
-        if (lens.w > 0.0) {
+    if (inward > 0.0 && inward < lens.bezel) {
+        if (lens.dispersion > 0.0) {
             c = glass_spectrum(input.pos, edge.outward, inward, lens, input.scale);
         } else {
-            c = effect_backdrop(input.pos - edge.outward * glass_displacement(lens, inward, lens.z)).rgb;
+            c = effect_backdrop(input.pos - edge.outward * glass_displacement(lens, inward, lens.index)).rgb;
         }
         let on_screen = palantir_turned(edge.outward, vec2<f32>(0.0), palantir_rotation);
-        c += vec3<f32>(params.highlight * glass_glint(lens, inward, on_screen));
+        c += vec3<f32>(lens.highlight * glass_glint(lens, inward, on_screen));
     } else {
         c = effect_backdrop(input.pos).rgb;
     }

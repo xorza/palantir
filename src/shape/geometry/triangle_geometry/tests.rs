@@ -4,7 +4,8 @@ use crate::primitives::geometry::fit::Fit;
 /// The corners (0, 0), (10, 0), (0, 10) under `Fit::Contain` in a 40 × 20 owner scale by
 /// min(40, 20) / 10 = 2 about the centers, offset `(20, 10) − (5, 5) · 2 = (10, 0)`: (10, 0),
 /// (30, 0), (10, 20). Sharp, the centers are the corners and the box is their AABB. A rect of no
-/// size collapses the triangle, which then paints nothing.
+/// size collapses the triangle, which then paints nothing, and one of negative size reads as none
+/// and does not mirror it.
 #[test]
 fn the_corners_fit_the_owner_where_placed() {
     let geometry = TriangleGeometry {
@@ -33,6 +34,22 @@ fn the_corners_fit_the_owner_where_placed() {
         Some(Rect::new(10.0, 0.0, 20.0, 20.0)),
     );
     assert_eq!(geometry.place(Size::new(0.0, 20.0)), None);
+    for fit in [Fit::Fill, Fit::Contain] {
+        let placement = PointPlacement {
+            local_rect: Some(Rect::new(8.0, 0.0, -6.0, 10.0)),
+            fit,
+        };
+        let negative = TriangleGeometry {
+            placement,
+            ..geometry
+        };
+        assert_eq!(negative.place(Size::new(40.0, 20.0)), None, "{fit:?}");
+        // The 10 x 10 corners under `Fill`: x scales by 0 / 10, y by 10 / 10.
+        if fit == Fit::Fill {
+            let map = placement.map(Aabb::of(&geometry.corners), Size::new(40.0, 20.0));
+            assert_eq!(map.scale, Vec2::new(0.0, 1.0));
+        }
+    }
 }
 
 /// A translation moves every center by the offset and keeps the radius, and the box follows: the

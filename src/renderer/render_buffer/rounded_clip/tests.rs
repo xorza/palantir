@@ -26,6 +26,7 @@ use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 use glam::{UVec2, Vec2};
+use std::mem::offset_of;
 
 const SURFACE: UVec2 = UVec2::new(48, 32);
 
@@ -91,6 +92,20 @@ impl Family {
             }
         }
     }
+}
+
+/// The shader reads a clip as the CPU lays it out: 24 bytes, the rect's corner and size and the
+/// four radii at 0, 8 and 16.
+#[test]
+fn a_rounded_clip_is_laid_out_as_the_shader_reads_it() {
+    assert_eq!(size_of::<RoundedClip>(), 24);
+    let members = [
+        ("min", offset_of!(RoundedClip, mask_rect.min)),
+        ("size", offset_of!(RoundedClip, mask_rect.size)),
+        ("corners", offset_of!(RoundedClip, corners)),
+    ];
+    assert_eq!(members.map(|(_, at)| at), [0, 8, 16]);
+    QuadPipeline::SHADER.assert_struct_layout("PalantirClip", 24, &members);
 }
 
 /// A harness on the test GPU at scale 1 whose edges stay where layout puts them, so the clip's

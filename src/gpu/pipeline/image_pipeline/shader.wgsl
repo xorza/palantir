@@ -43,16 +43,13 @@ fn vs(@builtin(vertex_index) vi: u32, shape: PalantirShapeIn, in: VsIn) -> VsOut
     var c = CORNERS[vi];
     var out: VsOut;
     let half = rect_size * 0.5;
-    var at = rect_min + c * rect_size;
     if (rotation != 0.0) {
         // A turned edge falls between pixels, so the quad reaches
         // `PALANTIR_AA_HALF_WIDTH` past it in the image's own frame, where a rotation
         // keeps distances, and the uv runs on with it.
         c = (c * rect_size + (c * 2.0 - 1.0) * PALANTIR_AA_HALF_WIDTH) / max(rect_size, vec2<f32>(1e-6));
-        let l = c * rect_size - half;
-        let cs = vec2<f32>(cos(rotation), sin(rotation));
-        at = rect_min + half + vec2<f32>(cs.x * l.x - cs.y * l.y, cs.y * l.x + cs.x * l.y);
     }
+    let at = palantir_turned(rect_min + c * rect_size, rect_min + half, rotation);
     out.clip = palantir_clip_from_px(at);
     out.local = c * rect_size - half;
     out.half_size = half;

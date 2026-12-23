@@ -10,7 +10,7 @@ use crate::primitives::math::domain;
 /// Plain data: `bezel` and `thickness` are [lengths](crate::widget::domain::is_length),
 /// `refractive_index` a [refractive index](crate::widget::domain::is_refractive_index), and
 /// `dispersion` and `highlight` [fractions](crate::widget::domain::is_fraction), each coerced into
-/// its kind where the material's reach reads it.
+/// its kind where the glass and its reach read it.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 #[must_use]
@@ -51,7 +51,7 @@ impl Lens {
     };
 
     /// Coerces the bezel and thickness to lengths, the index to at least 1, the dispersion and
-    /// highlight into `0..=1`.
+    /// highlight into `0..=1`. `glass_lens` in `effect/stock/glass.wgsl` is its copy on the GPU.
     pub(crate) const fn coerce(&mut self) {
         self.bezel = domain::raised_to(self.bezel, 0.0);
         self.thickness = domain::raised_to(self.thickness, 0.0);

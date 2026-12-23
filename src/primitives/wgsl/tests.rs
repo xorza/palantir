@@ -1,7 +1,9 @@
 //! The shared WGSL, run on the GPU through the prelude every pipeline takes.
 
+use crate::gpu::pipeline::quad_pipeline::QuadPipeline;
 use crate::gpu::pipeline::shape_template;
 use crate::gpu::resource::shader_body::ShaderBody;
+use crate::primitives::brush::gradient::Spread;
 use crate::primitives::wgsl::SHAPE_TEMPLATE;
 
 const COMPOSITE_PROBE: &str = "
@@ -127,6 +129,49 @@ fn a_template_fragment_reads_its_region() {
             (got_coverage[0] - want_coverage).abs() <= 1e-6,
             "{at:?}: coverage {} against {want_coverage}",
             got_coverage[0],
+        );
+    }
+}
+
+const SPREAD_PROBE: &str = "
+@group(0) @binding(14) var<storage, read> probe_in: array<vec2<f32>>;
+@group(0) @binding(15) var<storage, read_write> probe_out: array<f32>;
+@compute @workgroup_size(1)
+fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
+    let q = probe_in[id.x];
+    probe_out[id.x] = palantir_apply_spread(q.x, u32(q.y));
+}
+";
+
+/// Each spread folds a parameter past `0..=1` back in, on the GPU: `Pad` holds it at the nearer
+/// end, `Repeat` starts over, and `Reflect` runs start to end first and back after, as SVG 2
+/// defines it, so 1.5 reads 0.5 on the way back and 2 the start again. Within 1e-6, the rounding of
+/// the f32 products.
+#[test]
+fn a_spread_folds_the_parameter_past_its_ends() {
+    let cases = [
+        (Spread::Reflect, -0.25, 0.25),
+        (Spread::Reflect, 0.0, 0.0),
+        (Spread::Reflect, 0.25, 0.25),
+        (Spread::Reflect, 1.0, 1.0),
+        (Spread::Reflect, 1.25, 0.75),
+        (Spread::Reflect, 2.0, 0.0),
+        (Spread::Repeat, -0.25, 0.75),
+        (Spread::Repeat, 0.25, 0.25),
+        (Spread::Repeat, 1.25, 0.25),
+        (Spread::Pad, -0.25, 0.0),
+        (Spread::Pad, 0.25, 0.25),
+        (Spread::Pad, 1.25, 1.0),
+    ];
+    let inputs: Vec<[f32; 2]> = cases
+        .iter()
+        .map(|&(spread, t, _)| [t, f32::from(spread as u8)])
+        .collect();
+    let got: Vec<f32> = QuadPipeline::SHADER.probe(SPREAD_PROBE, &inputs);
+    for ((spread, t, want), got) in cases.iter().zip(got) {
+        assert!(
+            (got - want).abs() <= 1e-6,
+            "{spread:?} at {t}: {got} against {want}"
         );
     }
 }

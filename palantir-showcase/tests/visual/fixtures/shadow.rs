@@ -2,10 +2,11 @@
 use palantir::Image;
 use palantir::glam::{IVec2, UVec2, Vec2};
 use palantir::{
-    Border, Chrome, ClipMode, Configure, Corners, Panel, Rect, RgbaF32, Shadow, ShadowKind, Shape,
-    Sizing, SrgbaU8, Ui,
+    Border, Chrome, ClipMode, Configure, Corners, FramePaint, PaintAnimation, Panel, Rect, RgbaF32,
+    Shadow, ShadowKind, Shape, Sizing, SrgbaU8, Ui,
 };
 use std::f64::consts::SQRT_2;
+use std::time::Duration;
 
 use crate::fixtures;
 use crate::goldens;
@@ -693,6 +694,14 @@ fn baked_cutout_tables_match_the_shaded_cutout() {
     shaded.host.disable_cutout_tables();
     let [baked, shaded] = [&mut baked, &mut shaded]
         .map(|harness| harness.size(size).clear(CLEAR).frame(cutout_grid).image);
+    assert_within_cutout_budget(&baked, &shaded, reaching);
+}
+
+/// Assert that `baked` differs from `shaded`, a shaded cutout's picture of the same scene, by no
+/// more than the budget of the `reaching` corners of each pixel's center, and somewhere at all.
+#[track_caller]
+fn assert_within_cutout_budget(baked: &Image, shaded: &Image, reaching: impl Fn(Vec2) -> u32) {
+    let size = baked.size();
     let mut differing = 0;
     let mut beyond = Vec::new();
     for (idx, (got, want)) in baked.as_srgba8().iter().zip(shaded.as_srgba8()).enumerate() {
@@ -716,6 +725,58 @@ fn baked_cutout_tables_match_the_shaded_cutout() {
     }
     assert!(beyond.is_empty(), "past the budget: {beyond:?}");
     assert!(differing > 0, "no pixel read a table");
+}
+
+/// A quarter-turned shadow's corners take their tables, whole and where a repaint cuts it. Four
+/// long boxes, 200 x 20 with radii 8 and σ 4, stand on end, which pay for one table
+/// (`a_turned_shadow_is_tabled_in_its_own_frame`); then a marker over the first one's end moves,
+/// and the frame repaints that end alone. Both frames hold to the shaded form within the budget of
+/// two corners, as one end's two corners alone reach a pixel: the far end is 200 px away. The
+/// repainted picture is the one a new window paints whole.
+#[test]
+fn a_quarter_turned_shadow_takes_its_tables() {
+    let size = UVec2::new(260, 260);
+    let scene = |marker: f32| {
+        move |ui: &mut Ui| {
+            fixtures::canvas(ui, |ui| {
+                for at in 0..4u32 {
+                    Panel::canvas()
+                        .id_salt(("turned", at))
+                        .at(Vec2::new(10.0 + 60.0 * at as f32, 10.0))
+                        .size((Sizing::fixed(60.0), Sizing::fixed(240.0)))
+                        .show(ui, |ui| {
+                            if let Some(shape) = ui.add_shape(
+                                Shape::rect()
+                                    .at(Rect::new(-70.0, 110.0, 200.0, 20.0))
+                                    .corners(Corners::all(8.0)),
+                                Shadow::drop(INK, Vec2::ZERO, 4.0),
+                            ) {
+                                // Of no length, so settled, and no damage of its own.
+                                shape.animate(
+                                    PaintAnimation::turn(0.25, 0.25).with_period(Duration::ZERO),
+                                );
+                            }
+                        });
+                }
+                ui.add_shape(
+                    Shape::rect().at(Rect::new(marker, 30.0, 4.0, 4.0)),
+                    RgbaF32::WHITE,
+                );
+            });
+        }
+    };
+    let mut baked = VisualRig::new(size);
+    let mut shaded = VisualRig::new(size);
+    shaded.host.disable_cutout_tables();
+    for (marker, paint) in [(30.0, FramePaint::Full), (40.0, FramePaint::Partial)] {
+        let [baked, shaded] =
+            [&mut baked, &mut shaded].map(|rig| rig.clear(CLEAR).frame(scene(marker)));
+        assert_eq!(baked.paint, paint);
+        assert_eq!(shaded.paint, paint);
+        assert_within_cutout_budget(&baked.image, &shaded.image, |_| 2);
+        let whole = VisualRig::new(size).clear(CLEAR).frame(scene(marker)).image;
+        assert_eq!(baked.image, whole, "marker at {marker}");
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

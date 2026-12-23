@@ -76,6 +76,25 @@ impl ShapeHeader {
         let turned = antialias::turned_reach(rect, rotation);
         Rect::from_min_max(turned.min.floor(), turned.max().ceil())
     }
+
+    /// What [`Self::shaded_rect`] covers, in the quad's own unturned frame: a turned quad's rect
+    /// grown by [`AA_HALF_WIDTH`], as its edges lie on no pixel there.
+    pub(crate) fn own_shaded_rect(&self) -> Rect {
+        if self.rotation == 0.0 {
+            self.shaded_rect()
+        } else {
+            self.rect.inflated(AA_HALF_WIDTH)
+        }
+    }
+
+    /// The bound of `surface`, a rect of the surface, in the quad's own unturned frame.
+    pub(crate) fn in_own_frame(&self, surface: Rect) -> Rect {
+        if self.rotation == 0.0 {
+            surface
+        } else {
+            surface.turned_cover(self.rect.center(), -self.rotation)
+        }
+    }
 }
 
 #[cfg(test)]

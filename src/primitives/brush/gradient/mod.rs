@@ -34,7 +34,9 @@ pub enum Spread {
     Pad = 0,
     /// Tile 0..1 across the surface.
     Repeat = 1,
-    /// Tile mirrored.
+    /// Tile mirrored, every other one: 0..1 from its start, then back, as
+    /// [SVG 2](https://www.w3.org/TR/SVG2/pservers.html#LinearGradientElementSpreadMethodAttribute)
+    /// defines `reflect`.
     Reflect = 2,
 }
 

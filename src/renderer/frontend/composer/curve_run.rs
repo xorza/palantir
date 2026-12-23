@@ -41,6 +41,12 @@ struct DashCut {
 /// zoomed far in costs a bounded count of instances.
 const MAX_DASHES: u32 = 4096;
 
+/// How far a curve's f32 length may pass a whole number of periods before a dash starts there: a
+/// pattern that divides the curve sums past it by a few ulps, under 1/128 px for a coordinate below
+/// 2^16, and the dash of no length it then starts draws its round caps as a dot. The cost is a last
+/// dash shorter than this, which is not drawn.
+const END_SLACK_PX: f32 = 1.0 / 64.0;
+
 /// The chords a cubic's arc length is read off: its parameter is not its length, so a dash's
 /// ends are found on the polyline through this many equal steps of `t`.
 const ARC_SAMPLES: usize = 64;
@@ -274,9 +280,9 @@ impl Stroked {
         // would.
         #[expect(
             clippy::cast_sign_loss,
-            reason = "a length over a length is not negative"
+            reason = "held at zero or more before the cast"
         )]
-        let count = ((total / period).ceil() as u32).clamp(1, MAX_DASHES);
+        let count = (((total - END_SLACK_PX) / period).ceil().max(0.0) as u32).clamp(1, MAX_DASHES);
         for k in 0..count {
             let start = k as f32 * period;
             let end = (start + on).min(total);
