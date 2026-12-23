@@ -1,6 +1,6 @@
 //! [`WinitHostConfig`]: the startup settings a [`WinitHostBuilder`] collects for [`WinitHost`].
 //!
-//! [`WinitHostBuilder`]: super::WinitHostBuilder
+//! [`WinitHostBuilder`]: super::winit_host_builder::WinitHostBuilder
 //! [`WinitHost`]: super::WinitHost
 
 use crate::gpu::device::power_preference::PowerPreference;
@@ -12,7 +12,7 @@ use crate::window::window_config::WindowConfig;
 
 /// The first window's [`WindowConfig`] plus the app-global GPU settings fixed at launch and shared
 /// by every window. Defaults and reasons are on the same-named
-/// [`WinitHostBuilder`](super::WinitHostBuilder) setters.
+/// [`WinitHostBuilder`](super::winit_host_builder::WinitHostBuilder) setters.
 #[derive(Debug)]
 pub(super) struct WinitHostConfig {
     pub(super) window: WindowConfig,

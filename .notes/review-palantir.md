@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 3 batches, 23 items
+- [Part 2: Plan](#part-2-plan): 3 batches, 22 items
 
 # Part 1: Proposal
 
@@ -328,11 +328,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 One commit an item, `git mv` first, so each reads as a move. No behavior changes, and every exported
 name stays but AP10's path. New files are declared private from the start.
-
-- [ ] **HW-12: `WinitHostBuilder` out of `winit/mod.rs`.**
-  - **Where and what:** winit/mod.rs:164-283; the file's doc says it holds only what winit's lifecycle dictates. `WinitHost::builder` makes the builder from its fields.
-  - **Target:** src/host/winit/winit_host_builder.rs, `pub(crate) mod winit_host_builder;`, with the struct, its `Debug` and its setters and `build`; the fields become `pub(super)` for `WinitHost::builder`. `AppFactory`, `Bootstrap`, `HostPhase` stay, visible to the child. The tests `builder_setters_override_the_defaults` and `the_later_of_title_and_window_wins`, with their `Inert` app, which nothing else uses, move with it. Sites: lib.rs:268, config.rs:3,15 (`super::winit_host_builder::WinitHostBuilder`).
-  - **Public API:** none (same exported name)
 
 - [ ] **NEW-1: `OffscreenHostBuilder` stands in `offscreen/mod.rs`, as HW-12's builder in its host's file.**
   - **Where and what:** src/host/offscreen/mod.rs:80-203, 122 of 504 lines; the third host has harness/harness_builder.rs. The rule: one major type per file.

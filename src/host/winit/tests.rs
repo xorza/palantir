@@ -1,90 +1,16 @@
-use crate::gpu::device::power_preference::PowerPreference;
 use crate::gpu::error::GpuRequestError;
-use crate::gpu::frame::gpu_timings::FrameTiming;
 use crate::gpu::surface::surface_manager::{
     FirstWindow, HostGpuConfig, SurfaceManager, SurfaceStartup,
 };
 use crate::gpu::surface::window_surface::{Acquired, Prepared};
 use crate::host::winit::error::WinitHostError;
+use crate::host::winit::finish_run;
 use crate::host::winit::platform;
-use crate::host::winit::{WinitHost, finish_run};
-use crate::text::font_scope::FontScope;
-use crate::text::shaper::TextShaper;
-use crate::ui::Ui;
-use crate::ui::app::App;
-use crate::window::vsync::Vsync;
-use crate::window::window_config::WindowConfig;
-use crate::window::window_token::WindowToken;
 use glam::UVec2;
 use std::sync::Arc;
 use winit::error;
 use winit::event_loop::EventLoop;
 use winit::window::WindowAttributes;
-
-/// An app that records nothing, to name the builder's type.
-#[derive(Debug)]
-struct Inert;
-
-impl App for Inert {
-    fn record(&mut self, _win: WindowToken, _ui: &mut Ui) {}
-}
-
-#[test]
-fn builder_setters_override_the_defaults() {
-    let builder = WinitHost::<Inert>::builder(WindowToken(9))
-        .window(WindowConfig::new("window"))
-        .title("title")
-        .power_preference(PowerPreference::HighPerformance)
-        .collect_gpu_stats(true)
-        .pixel_snap(false)
-        .vsync(Vsync::Off)
-        .fonts(FontScope::Bundled)
-        .shaper(TextShaper::test_mono())
-        .system_clipboard(false);
-    let defaults = WinitHost::<Inert>::builder(WindowToken(3));
-
-    assert_eq!(builder.first_token, WindowToken(9));
-    assert_eq!(
-        (builder.config.vsync, defaults.config.vsync),
-        (Vsync::Off, Vsync::On)
-    );
-    assert_eq!(
-        (builder.config.options.fonts, defaults.config.options.fonts),
-        (FontScope::Bundled, FontScope::System)
-    );
-    assert_eq!(
-        (
-            builder.config.power_preference,
-            defaults.config.power_preference
-        ),
-        (PowerPreference::HighPerformance, PowerPreference::LowPower)
-    );
-    let (set, unset) = (&builder.config.options, &defaults.config.options);
-    assert!(set.shaper.is_some() && unset.shaper.is_none());
-    assert_eq!(
-        (set.timing, unset.timing),
-        (FrameTiming::On, FrameTiming::Off)
-    );
-    assert!(!set.pixel_snap && unset.pixel_snap);
-    assert!(!set.system_clipboard && unset.system_clipboard);
-    assert_eq!(builder.config.window.title, "title");
-}
-
-/// `title` writes the window config's title, so the later of the two calls wins, as any two
-/// setters of one field do, and the config's stands without one.
-#[test]
-fn the_later_of_title_and_window_wins() {
-    let title_first = WinitHost::<Inert>::builder(WindowToken(1))
-        .title("title")
-        .window(WindowConfig::new("window"));
-    let window_first = WinitHost::<Inert>::builder(WindowToken(1))
-        .window(WindowConfig::new("window"))
-        .title("title");
-    let untitled = WinitHost::<Inert>::builder(WindowToken(1)).window(WindowConfig::new("window"));
-    assert_eq!(title_first.config.window.title, "window");
-    assert_eq!(window_first.config.window.title, "title");
-    assert_eq!(untitled.config.window.title, "window");
-}
 
 #[test]
 fn run_result_preserves_normal_exit_and_prioritizes_host_failure() {

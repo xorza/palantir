@@ -266,10 +266,11 @@ pub use host::harness::harness_session::HarnessSession;
 pub use host::offscreen::{OffscreenHost, OffscreenHostBuilder, OffscreenTime};
 #[cfg(feature = "winit")]
 pub use host::winit::{
-    WinitHost, WinitHostBuilder,
+    WinitHost,
     error::{HostHandleError, WinitHostError},
     handle::HostHandle,
     remote::Remote,
+    winit_host_builder::WinitHostBuilder,
 };
 pub use icons::error::{IconTableError, SvgParseError};
 pub use icons::icon_set::IconSet;
