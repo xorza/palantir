@@ -2,18 +2,26 @@
 
 use std::ffi::c_void;
 use std::fmt;
+use std::sync::Mutex;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use glam::IVec2;
 use objc2::rc::Retained;
-use objc2::{AllocAnyThread as _, DeclaredClass as _, define_class, msg_send, sel};
-use objc2_foundation::{
-    NSNotificationCenter, NSObject, NSProcessInfo, NSProcessInfoPowerStateDidChangeNotification,
+use objc2::{
+    AllocAnyThread as _, DeclaredClass as _, MainThreadMarker, define_class, msg_send, sel,
 };
+use objc2_app_kit::{NSWindow, NSWindowStyleMask};
+use objc2_foundation::{
+    NSNotificationCenter, NSObject, NSPoint, NSProcessInfo,
+    NSProcessInfoPowerStateDidChangeNotification, NSRect, NSSize,
+};
+use winit::dpi::{LogicalPosition, Position};
 use winit::event_loop::EventLoopBuilder;
 use winit::platform::macos::EventLoopBuilderExtMacOS;
 use winit::window::WindowAttributes;
 
+use crate::common::sync::MutexExt as _;
 use crate::common::thread;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::desktop_watch::DesktopWatch;
@@ -34,6 +42,27 @@ pub(super) const fn with_app_id(
     _app_id: Option<&str>,
 ) -> WindowAttributes {
     attrs
+}
+
+/// winit's physical px in one unit of the space the desktop places windows in, at `scale`: AppKit
+/// places windows and screens in points, one space over every scale.
+pub(super) const fn desktop_unit(scale: f64) -> f64 {
+    scale
+}
+
+/// The position winit opens a window's frame at `at` with: winit places the content there, so
+/// down by the height of the title bar, of the style winit builds. Refused:
+/// `set_outer_position` once open, which moves a maximized window and flashes.
+pub(super) fn frame_position(at: IVec2) -> Position {
+    let mtm = MainThreadMarker::new().expect("a window opens on the main thread");
+    let content = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(100.0, 100.0));
+    let style = NSWindowStyleMask::Titled
+        | NSWindowStyleMask::Closable
+        | NSWindowStyleMask::Miniaturizable
+        | NSWindowStyleMask::Resizable;
+    let frame = NSWindow::frameRectForContentRect_styleMask(content, style, mtm);
+    let title_bar_height = frame.size.height - content.size.height;
+    LogicalPosition::new(f64::from(at.x), f64::from(at.y) + title_bar_height).into()
 }
 
 /// macOS always holds a double-click time, so none is kept here.
@@ -91,6 +120,7 @@ impl PowerSaverWatch {
     /// falls between the two.
     fn follow(on_change: impl Fn(Reduction) + Send + Sync + 'static) -> Self {
         let observer = PowerSaverObserver::alloc().set_ivars(ObserverIvars {
+            reporting: Mutex::new(()),
             on_change: Box::new(on_change),
         });
         // SAFETY: the instance is allocated and its ivars are set.
@@ -131,6 +161,9 @@ impl Drop for PowerSaverWatch {
 }
 
 struct ObserverIvars {
+    /// Held over a read of the mode and its report, so a change on the thread that posts it cannot
+    /// report between the two of the joining thread, whose older mode would then stand.
+    reporting: Mutex<()>,
     on_change: Box<dyn Fn(Reduction) + Send + Sync>,
 }
 
@@ -164,6 +197,7 @@ define_class! {
 
 impl PowerSaverObserver {
     fn report(&self) {
+        let _reporting = self.ivars().reporting.lock_unpoisoned();
         let low_power = NSProcessInfo::processInfo().isLowPowerModeEnabled();
         (self.ivars().on_change)(Reduction::of(low_power));
     }

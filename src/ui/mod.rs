@@ -649,24 +649,25 @@ impl Ui {
         self.host.window_requests.close_vetoed = true;
     }
 
-    /// This window's geometry for persist-and-restore: where it sits, and the size it returns to
-    /// from maximized, its live size while not maximized. Position is `None` where the platform
-    /// reports none (Wayland). In the window manager's logical pixels (see
+    /// This window's geometry for persist-and-restore: the place and the size it returns to from
+    /// maximized or full screen, its live ones while it is neither. Position is `None` where the
+    /// platform reports none (Wayland). The size is in the window manager's logical pixels (see
     /// [`Display::system_logical_size`]), since the platform never hears about
     /// [`Self::set_user_scale`].
     pub fn window_geometry(&self) -> WindowGeometry {
         let display = self.frame_runtime.stamp().display;
         let facts = &self.host.window_frame.facts;
-        let physical = facts.restored_size.unwrap_or(display.physical);
+        let inner_size = facts
+            .restored_size
+            .unwrap_or_else(|| display.system_logical_size());
         // A window skips its frames while hidden, so one that records has an extent, as
         // `WindowConfig::with_geometry` asks.
         debug_assert!(
-            physical.min_element() > 0,
-            "a recording window has a size: {physical}"
+            inner_size.w > 0.0 && inner_size.h > 0.0,
+            "a recording window has a size: {inner_size:?}"
         );
-        let scale = display.system_scale.get();
         WindowGeometry {
-            inner_size: Size::new(physical.x as f32 / scale, physical.y as f32 / scale),
+            inner_size,
             placement: facts.placement,
         }
     }

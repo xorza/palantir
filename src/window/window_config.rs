@@ -81,7 +81,7 @@ impl WindowConfig {
         }
     }
 
-    /// Initial outer position in physical pixels.
+    /// Initial outer position, in the unit of [`WindowPlacement::physical_pos`].
     pub const fn with_physical_pos(mut self, pos: IVec2) -> Self {
         self.placement.physical_pos = Some(pos);
         self

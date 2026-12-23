@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use glam::IVec2;
 use windows::UI::Color;
 use windows::UI::ViewManagement::{UIColorType, UISettings};
 use windows::Win32::Foundation::{
@@ -19,17 +20,18 @@ use windows::Win32::System::Power::{
     POWERBROADCAST_SETTING, RegisterPowerSettingNotification, UnregisterPowerSettingNotification,
 };
 use windows::Win32::System::SystemServices::GUID_POWER_SAVING_STATUS;
-use windows::Win32::System::Threading::INFINITE;
+use windows::Win32::System::Threading::{GetCurrentThreadId, INFINITE};
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DestroyWindow, DispatchMessageW,
     MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PBT_POWERSETTINGCHANGE, PM_REMOVE,
-    PeekMessageW, PostMessageW, QS_ALLINPUT, RegisterClassW, SPI_GETWHEELSCROLLCHARS,
+    PeekMessageW, PostThreadMessageW, QS_ALLINPUT, RegisterClassW, SPI_GETWHEELSCROLLCHARS,
     SPI_GETWHEELSCROLLLINES, SYSTEM_PARAMETERS_INFO_ACTION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
     SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_POWERBROADCAST,
     WM_QUIT, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED, WNDCLASSW,
 };
 use windows::core::{Error, GUID, PCWSTR, w};
+use winit::dpi::{PhysicalPosition, Position};
 use winit::event_loop::EventLoopBuilder;
 use winit::window::WindowAttributes;
 
@@ -58,6 +60,17 @@ pub(super) const fn with_app_id(
     _app_id: Option<&str>,
 ) -> WindowAttributes {
     attrs
+}
+
+/// winit's physical px in one unit of the space the desktop places windows in, at `scale`: that
+/// space is in physical px.
+pub(super) const fn desktop_unit(_scale: f64) -> f64 {
+    1.0
+}
+
+/// The position winit opens a window's frame at `at` with.
+pub(super) fn frame_position(at: IVec2) -> Position {
+    PhysicalPosition::new(at.x, at.y).into()
 }
 
 /// Windows always holds a double-click time, so none is kept here.
@@ -112,14 +125,17 @@ const GUID_ENERGY_SAVER_STATUS: GUID = GUID::from_u128(0x550e8400_e29b_41d4_a716
 /// `ENERGY_SAVER_HIGH_SAVINGS` (2).
 const ENERGY_SAVER_OFF: u32 = 0;
 
-/// The message the watch's window posts to itself with a saver setting's new value: the value in
-/// `wParam`, the setting in `lParam`.
+/// The message the window's procedure posts to its thread with a saver setting's new value: the
+/// value in `wParam`, the setting in `lParam`. This and the two below are thread messages, which
+/// carry no window: another program's `WM_APP` broadcast reaches the window alone, so none of its
+/// values are read. Refused: posting them to the window, where only a check of the values tells
+/// the two apart.
 const WM_SAVER_SETTING: u32 = WM_APP;
 
-/// The message the watch's window posts to itself when a desktop setting may have changed.
+/// The message the window's procedure posts to its thread when a desktop setting may have changed.
 const WM_DESKTOP_SETTINGS: u32 = WM_APP + 1;
 
-/// The message the watch's drop posts to its window, which ends the thread. Refused: `WM_CLOSE`,
+/// The message the watch's drop posts to its thread, which ends it. Refused: `WM_CLOSE`,
 /// which another program sends to every top-level window to ask the app to close
 /// (<https://learn.microsoft.com/windows-server/administration/windows-commands/taskkill>).
 const WM_STOP_WATCH: u32 = WM_APP + 2;
@@ -152,17 +168,10 @@ const WINDOW_CLASS: PCWSTR = w!("PalantirSystemWatch");
 /// performance slider.
 #[derive(Debug)]
 pub(super) struct SystemWatch {
-    window: Arc<Handoff<WindowHandle>>,
+    /// The thread's id, filed once it has a message queue.
+    thread_id: Arc<Handoff<u32>>,
     thread: Option<JoinHandle<()>>,
 }
-
-/// The watch's window handle, which the watch's drop posts its stop to from another thread.
-#[derive(Clone, Copy, Debug)]
-struct WindowHandle(HWND);
-
-// SAFETY: a window handle names the window to any thread of the process, and the watch only posts
-// to it, which Windows allows from any thread.
-unsafe impl Send for WindowHandle {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SaverSetting {
@@ -222,15 +231,15 @@ impl SystemWatch {
         on_power: impl Fn(Reduction) + Send + Sync + 'static,
         on_low_memory: impl Fn() + Send + Sync + 'static,
     ) -> Self {
-        let window = Arc::new(Handoff::new());
-        let held = Arc::clone(&window);
+        let thread_id = Arc::new(Handoff::new());
+        let held = Arc::clone(&thread_id);
         let thread = thread::spawn("palantir-system", move || {
             if let Err(error) = follow_system(&held, &on_desktop, &on_power, &on_low_memory) {
                 log::debug!("the system's settings are not followed: {error}");
             }
         });
         Self {
-            window,
+            thread_id,
             thread: Some(thread),
         }
     }
@@ -238,9 +247,10 @@ impl SystemWatch {
 
 impl Drop for SystemWatch {
     fn drop(&mut self) {
-        if let Some(WindowHandle(window)) = self.window.close() {
-            // SAFETY: the window lives until its thread reads this message.
-            unsafe { PostMessageW(Some(window), WM_STOP_WATCH, WPARAM(0), LPARAM(0)) }.ok();
+        if let Some(thread_id) = self.thread_id.close() {
+            // A thread that ended by itself refuses the message, and its id is no other's while
+            // its handle is held.
+            post_to_thread(thread_id, WM_STOP_WATCH, WPARAM(0), LPARAM(0));
         }
         if let Some(thread) = self.thread.take() {
             thread.join().ok();
@@ -252,13 +262,15 @@ impl Drop for SystemWatch {
 /// change and each low-memory warning until the watch stops. The window opens before the first
 /// read, so no change falls between the two.
 fn follow_system(
-    held: &Handoff<WindowHandle>,
+    held: &Handoff<u32>,
     on_desktop: &impl Fn(DesktopSettings),
     on_power: &impl Fn(Reduction),
     on_low_memory: &impl Fn(),
 ) -> Result<(), Error> {
     let window = open_window()?;
-    if held.file(WindowHandle(window)).is_err() {
+    // Filed after the window, whose creation made the thread's queue.
+    // SAFETY: the call takes nothing.
+    if held.file(unsafe { GetCurrentThreadId() }).is_err() {
         // SAFETY: this thread made the window.
         return unsafe { DestroyWindow(window) };
     }
@@ -295,17 +307,19 @@ fn follow_system(
             }
             continue;
         }
+        let to_thread = message.hwnd.is_invalid();
         match message.message {
-            WM_SAVER_SETTING => {
+            WM_SAVER_SETTING if to_thread => {
                 let setting = SaverSetting::ALL[usize::try_from(message.lParam.0)
-                    .expect("the window posts a setting's index")];
+                    .expect("the procedure posts a setting's index")];
                 let value =
-                    u32::try_from(message.wParam.0).expect("the window posts a setting's DWORD");
+                    u32::try_from(message.wParam.0).expect("the procedure posts a setting's DWORD");
                 statuses = statuses.with(setting, value);
                 on_power(statuses.power());
             }
-            WM_DESKTOP_SETTINGS => on_desktop(read_desktop(ui.as_ref())),
-            WM_STOP_WATCH | WM_QUIT => break,
+            WM_DESKTOP_SETTINGS if to_thread => on_desktop(read_desktop(ui.as_ref())),
+            WM_STOP_WATCH if to_thread => break,
+            WM_QUIT => break,
             // SAFETY: `message` came from `PeekMessageW`.
             _ => unsafe {
                 DispatchMessageW(&raw const message);
@@ -388,9 +402,15 @@ fn open_window() -> Result<HWND, Error> {
     }
 }
 
+/// Post one of the watch's messages to its thread, `thread_id`; one that has ended takes none.
+fn post_to_thread(thread_id: u32, message: u32, wparam: WPARAM, lparam: LPARAM) {
+    // SAFETY: the message carries no pointer.
+    unsafe { PostThreadMessageW(thread_id, message, wparam, lparam) }.ok();
+}
+
 /// The window's procedure: a saver setting's notification and a broadcast that a desktop setting
-/// may have changed are posted back to the window, whose message loop holds the values, as a
-/// broadcast is sent past the loop to a sender that waits. A request to close is not the watch's
+/// may have changed are posted to the thread, whose message loop holds the values, as a broadcast
+/// is sent past the loop to a sender that waits. A request to close is not the watch's
 /// to answer.
 unsafe extern "system" fn window_proc(
     window: HWND,
@@ -398,6 +418,8 @@ unsafe extern "system" fn window_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    // SAFETY: the call takes nothing; a window's procedure runs on the thread that made it.
+    let thread_id = unsafe { GetCurrentThreadId() };
     if message == WM_POWERBROADCAST && wparam.0 == PBT_POWERSETTINGCHANGE as usize {
         let setting = lparam.0 as *const POWERBROADCAST_SETTING;
         // SAFETY: Windows hands a `POWERBROADCAST_SETTING` whose `Data` holds `DataLength` bytes,
@@ -412,16 +434,12 @@ unsafe extern "system" fn window_proc(
         if let Some((guid, value)) = notified
             && let Some(setting) = SaverSetting::of(guid)
         {
-            // SAFETY: the window is this procedure's own.
-            unsafe {
-                PostMessageW(
-                    Some(window),
-                    WM_SAVER_SETTING,
-                    WPARAM(usize::try_from(value).expect("a DWORD fits a WPARAM")),
-                    LPARAM(setting as isize),
-                )
-            }
-            .ok();
+            post_to_thread(
+                thread_id,
+                WM_SAVER_SETTING,
+                WPARAM(usize::try_from(value).expect("a DWORD fits a WPARAM")),
+                LPARAM(setting as isize),
+            );
         }
         return LRESULT(1);
     }
@@ -429,8 +447,7 @@ unsafe extern "system" fn window_proc(
         message,
         WM_SETTINGCHANGE | WM_SYSCOLORCHANGE | WM_THEMECHANGED
     ) {
-        // SAFETY: the window is this procedure's own.
-        unsafe { PostMessageW(Some(window), WM_DESKTOP_SETTINGS, WPARAM(0), LPARAM(0)) }.ok();
+        post_to_thread(thread_id, WM_DESKTOP_SETTINGS, WPARAM(0), LPARAM(0));
         return LRESULT(0);
     }
     if message == WM_CLOSE {
@@ -543,27 +560,30 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use windows::UI::Color;
-    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
     use windows::Win32::System::SystemServices::GUID_POWER_SAVING_STATUS;
     use windows::Win32::System::Threading::{CreateEventW, GetCurrentThreadId};
     use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
     use windows::Win32::UI::WindowsAndMessaging::{
-        MSG, PM_REMOVE, PeekMessageW, PostThreadMessageW, SendMessageW, WM_APP, WM_CLOSE,
-        WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED,
+        FindWindowExW, GetWindowThreadProcessId, MSG, PM_REMOVE, PeekMessageW, PostMessageW,
+        PostThreadMessageW, SendMessageW, WM_APP, WM_CLOSE, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE,
+        WM_THEMECHANGED,
     };
     use windows::core::{GUID, PCWSTR};
 
     use crate::host::winit::input::wheel_steps::WheelSteps;
     use crate::host::winit::platform::{
         GUID_ENERGY_SAVER_STATUS, LowMemory, OwnedHandle, SaverSetting, SaverStatuses, SystemWatch,
-        WHEEL_PAGESCROLL, WindowHandle, Woke, scheme_of, steps_of,
+        WHEEL_PAGESCROLL, WINDOW_CLASS, WM_DESKTOP_SETTINGS, WM_SAVER_SETTING, WM_STOP_WATCH, Woke,
+        scheme_of, steps_of,
     };
     use crate::primitives::reduction::Reduction;
     use crate::theme::color_scheme::ColorScheme;
 
     /// The watch reports the desktop's settings as it starts and at each message that tells of a
-    /// change; a request to close neither reports nor ends it, and its drop does. The double-click
-    /// time is the system's.
+    /// change; a request to close neither reports nor ends it, and its drop does. Another
+    /// program's messages under the watch's own numbers, a setting past the list, one before it
+    /// and a stop, leave it running. The double-click time is the system's.
     #[test]
     fn the_watch_reports_at_each_message_of_a_change() {
         let (sent, reports) = mpsc::channel();
@@ -577,9 +597,11 @@ mod tests {
             first.double_click,
             Some(Duration::from_millis(double_click_ms.into()))
         );
-        let Some(WindowHandle(window)) = watch.window.filed() else {
-            panic!("the window is open before the first report");
-        };
+        let thread_id = watch
+            .thread_id
+            .filed()
+            .expect("the thread is filed before the first report");
+        let window = window_of(thread_id);
         // SAFETY: `window` is the watch's live window, and the messages carry no pointer.
         let send = |message| unsafe {
             SendMessageW(window, message, Some(WPARAM(0)), Some(LPARAM(0)));
@@ -589,8 +611,39 @@ mod tests {
             send(message);
             assert_eq!(reports.recv_timeout(wait), Ok(first), "{message:#x}");
         }
+        for (message, lparam) in [
+            (WM_SAVER_SETTING, 7),
+            (WM_SAVER_SETTING, -1),
+            (WM_DESKTOP_SETTINGS, 0),
+            (WM_STOP_WATCH, 0),
+        ] {
+            // SAFETY: `window` is the watch's live window, and the message carries no pointer.
+            unsafe { PostMessageW(Some(window), message, WPARAM(0), LPARAM(lparam)) }.unwrap();
+            send(WM_SETTINGCHANGE);
+            assert_eq!(
+                reports.recv_timeout(wait),
+                Ok(first),
+                "after a foreign {message:#x} of {lparam}"
+            );
+        }
         drop(watch);
-        assert!(reports.recv().is_err(), "no report but the four");
+        assert!(reports.recv().is_err(), "no report but the eight");
+    }
+
+    /// The watch's window that the thread `thread_id` made, as other watches of the process have
+    /// windows of the class too.
+    fn window_of(thread_id: u32) -> HWND {
+        let mut last = None;
+        loop {
+            // SAFETY: `last` is a window the call found, and the class name is a constant.
+            let window = unsafe { FindWindowExW(None, last, WINDOW_CLASS, PCWSTR::null()) }
+                .expect("the thread has a window of the class");
+            // SAFETY: the call takes a window and no out-parameter.
+            if unsafe { GetWindowThreadProcessId(window, None) } == thread_id {
+                return window;
+            }
+            last = Some(window);
+        }
     }
 
     /// A notification that stays signaled warns at once and then once a cooldown; a message ends

@@ -2,12 +2,13 @@
 
 mod applied_levels;
 mod present_schedule;
+mod system_facts;
 mod visibility;
 
 use std::sync::Arc;
 use std::time::Instant;
 
-use glam::{IVec2, UVec2, Vec2};
+use glam::{UVec2, Vec2};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::WindowEvent;
 use winit::window::Window as WinitWindow;
@@ -27,6 +28,7 @@ use crate::host::winit::remote::remote_end::RemoteEnd;
 use crate::host::winit::user_event::{LoseTask, QueryTask, ShotAsk};
 use crate::host::winit::window::applied_levels::{AppliedLevels, ImeChange};
 use crate::host::winit::window::present_schedule::{AcquireOutcome, PresentSchedule, Wake};
+use crate::host::winit::window::system_facts::SystemFacts;
 use crate::host::winit::window::visibility::Visibility;
 use crate::host::winit::window_set::Paced;
 use crate::host::winit::{native, platform};
@@ -42,26 +44,6 @@ use crate::window::vsync::Vsync;
 use crate::window::window_commands::WindowCommands;
 use crate::window::window_frame_state::WindowFacts;
 use crate::window::window_placement::WindowPlacement;
-use std::mem;
-use std::num::NonZeroU32;
-
-/// What only the windowing system can answer, held until an event that can change it. Each field
-/// is an X11 round trip and `current_monitor` allocates.
-/// [`Window::invalidate_system_facts`] names the events that clear it.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct SystemFacts {
-    placement: WindowPlacement,
-    /// Whether the window fills its screen, as the macOS green button makes it; like maximized, a
-    /// size the window does not return to.
-    fullscreen: bool,
-    refresh_millihertz: Option<NonZeroU32>,
-}
-
-impl SystemFacts {
-    const fn is_normal(self) -> bool {
-        !self.placement.maximized && !self.fullscreen
-    }
-}
 
 /// Where the pointer is, and the scale the recorder was last told it in: one fact, since
 /// staleness is noticed by comparing that scale with the current one.
@@ -111,27 +93,22 @@ pub(super) struct Window {
     /// Origin of the input clock. Not the frame clock, which skips a hidden span: two presses
     /// either side would read as a double-click.
     input_epoch: Instant,
-    /// A resize can change only whether the window is maximized or full screen (moves arrive as
-    /// `Moved`), so only those facts are marked stale.
-    maximized_stale: bool,
     inner: UVec2,
-    /// The content size in physical px the window returns to from maximized or full screen: its
-    /// size at the last frame it was neither, or the size it opened with, as Qt's `saveGeometry`.
-    restored: Option<UVec2>,
     frame_set: FrameSet,
-    system_facts: Option<SystemFacts>,
+    facts: SystemFacts,
     pointer: Option<PointerAnchor>,
     remote: RemoteEnd,
 }
 
 /// What a [`Window`] opens with: its native half, its surface and frames, its decorations'
-/// scheme, and the logical content size its config asked for.
+/// scheme, and the placement and the logical content size its config asked for.
 #[derive(Debug)]
 pub(super) struct OpenedWindow {
     pub(super) window: Arc<WinitWindow>,
     pub(super) surface: WindowSurface,
     pub(super) frames: WindowFrames,
     pub(super) decorations: ColorScheme,
+    pub(super) placement: WindowPlacement,
     pub(super) inner_size: Option<Size>,
 }
 
@@ -142,20 +119,14 @@ impl Window {
             surface,
             mut frames,
             decorations,
+            placement,
             inner_size,
         } = opened;
         let system_scale = SystemScale::from_platform(window.scale_factor());
-        let restored = inner_size.map(|size| {
-            (Vec2::from(size) * system_scale.get())
-                .round()
-                .as_uvec2()
-                .max(UVec2::ONE)
-        });
         // Seed the recorder's pacing level so `Ui::vsync` is truthful before any frame.
         frames.seed_vsync(surface.vsync());
         let mut window = Self {
             inner: native::physical_size(&window),
-            restored,
             window,
             surface,
             frames,
@@ -169,9 +140,8 @@ impl Window {
             translator: Translator::new(PLATFORM, platform::wheel_steps),
             clock: RealtimeClock::new(),
             input_epoch: Instant::now(),
-            maximized_stale: false,
             frame_set: FrameSet::claim(),
-            system_facts: None,
+            facts: SystemFacts::new(placement, inner_size),
             pointer: None,
             remote: RemoteEnd::default(),
         };
@@ -258,46 +228,17 @@ impl Window {
         self.frames.ui().user_scale().applied_to(self.system_scale)
     }
 
-    fn system_facts(&mut self) -> SystemFacts {
-        if let Some(facts) = &mut self.system_facts {
-            if mem::take(&mut self.maximized_stale) {
-                facts.placement.maximized = self.window.is_maximized();
-                facts.fullscreen = self.window.fullscreen().is_some();
-            }
-            return *facts;
-        }
-        self.maximized_stale = false;
-        let facts = SystemFacts {
-            placement: WindowPlacement {
-                physical_pos: self
-                    .window
-                    .outer_position()
-                    .ok()
-                    .map(|pos| IVec2::new(pos.x, pos.y)),
-                maximized: self.window.is_maximized(),
-            },
-            fullscreen: self.window.fullscreen().is_some(),
-            refresh_millihertz: self
-                .window
-                .current_monitor()
-                .and_then(|monitor| monitor.refresh_rate_millihertz())
-                .and_then(NonZeroU32::new),
-        };
-        self.system_facts = Some(facts);
-        facts
-    }
-
-    /// Drop the cached [`SystemFacts`]. Called for every event that can move the window, resize it
-    /// or change its monitor; a missed event is unsafe, a superset is not.
-    pub(super) const fn invalidate_system_facts(&mut self) {
-        self.system_facts = None;
+    /// An event came that can move the window or change its monitor
+    /// ([`SystemFacts::invalidate`]).
+    pub(super) const fn invalidate_facts(&mut self) {
+        self.facts.invalidate();
     }
 
     /// The content is now `inner` physical px, not zero; whether the window is maximized may have
     /// changed too.
     pub(super) const fn note_resized(&mut self, inner: UVec2) {
         self.inner = inner;
-        self.maximized_stale = true;
+        self.facts.note_resized();
     }
 
     pub(super) const fn is_hidden(&self) -> bool {
@@ -342,16 +283,18 @@ impl Window {
             return None;
         }
 
-        let facts = self.system_facts();
-        if facts.is_normal() {
-            self.restored = Some(self.inner);
-        }
+        let facts = self.facts.read(
+            &*self.window,
+            self.inner,
+            self.system_scale,
+            self.visibility.is_minimized(),
+        );
         // Also where the previous frame's veto is asserted spent.
         // `finish` is outside the occlusion branch, so every frame reaches the drain.
         self.frames.set_window_facts(WindowFacts {
             close_requested: self.close_requested,
             placement: facts.placement,
-            restored_size: self.restored,
+            restored_size: facts.restored_size,
             shown_again: self.visibility.take_shown_again(),
         });
 

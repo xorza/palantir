@@ -9,7 +9,7 @@ use crate::window::window_commands::WindowCommand;
 use crate::window::window_geometry::WindowGeometry;
 use crate::window::window_placement::WindowPlacement;
 use crate::window::window_token::WindowToken;
-use glam::{IVec2, UVec2};
+use glam::IVec2;
 
 /// `open_window` / `close_window` requests reach the host after the frame that filed them, once:
 /// the harness drains them as a host does, and a quiet frame files nothing more.
@@ -66,7 +66,7 @@ fn window_requests_reach_the_host_after_the_frame() {
     );
     assert_eq!(geometry.placement, placed);
     // A maximized window persists the size it returns to, not the screen it fills.
-    h.ui_mut().host.window_frame.facts.restored_size = Some(UVec2::new(640, 360));
+    h.ui_mut().host.window_frame.facts.restored_size = Some(Size::new(640.0, 360.0));
     let restored = h.ui().window_geometry();
     assert_eq!(restored.inner_size, Size::new(640.0, 360.0));
     let config = WindowConfig::new("restored").with_geometry(restored);
@@ -129,7 +129,7 @@ fn the_ui_reads_the_hosts_facts_and_the_shared_clipboard() {
         .system_scale(SystemScale::new(2.0).unwrap())
         .build();
     h.frame(|_| {});
-    h.ui_mut().host.window_frame.facts.restored_size = Some(UVec2::new(641, 361));
+    h.ui_mut().host.window_frame.facts.restored_size = Some(Size::new(320.5, 180.5));
     assert!(!h.ui().close_requested());
     h.ui_mut().host.window_frame.facts.close_requested = true;
     assert!(h.ui().close_requested());
@@ -156,7 +156,7 @@ fn window_geometry_reports_the_platform_space_not_the_ui_space() {
         .build();
     h.frame(|_| {});
     assert_eq!(h.ui().window_geometry().inner_size, Size::new(100.0, 100.0));
-    h.ui_mut().host.window_frame.facts.restored_size = Some(UVec2::new(641, 361));
+    h.ui_mut().host.window_frame.facts.restored_size = Some(Size::new(320.5, 180.5));
     assert_eq!(h.ui().window_geometry().inner_size, Size::new(320.5, 180.5));
     h.ui_mut().host.window_frame.facts.restored_size = None;
 

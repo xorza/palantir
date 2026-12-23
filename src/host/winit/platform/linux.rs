@@ -7,6 +7,8 @@ use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
 
+use glam::IVec2;
+use winit::dpi::{PhysicalPosition, Position};
 use winit::event_loop::EventLoopBuilder;
 use winit::platform::wayland::WindowAttributesExtWayland as _;
 use winit::window::WindowAttributes;
@@ -33,6 +35,17 @@ pub(super) fn with_app_id(attrs: WindowAttributes, app_id: Option<&str>) -> Wind
         Some(app_id) => attrs.with_name(app_id, app_id),
         None => attrs,
     }
+}
+
+/// winit's physical px in one unit of the space the desktop places windows in, at `scale`: that
+/// space is in physical px.
+pub(super) const fn desktop_unit(_scale: f64) -> f64 {
+    1.0
+}
+
+/// The position winit opens a window's frame at `at` with.
+pub(super) fn frame_position(at: IVec2) -> Position {
+    PhysicalPosition::new(at.x, at.y).into()
 }
 
 /// GNOME's and KDE's default double-click time, 400 ms, kept where the portal gives none. GNOME's

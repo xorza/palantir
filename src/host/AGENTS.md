@@ -31,3 +31,9 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   keep by hand. A second app with a server would argue for a `palantir-mcp` crate.
 - **The visual suite stays on `OffscreenHost` with a theme of its own**, as it tests presentation
   paths and no recipe or palette may move a golden.
+- **A window's place has one owner and one unit a system**, the unit the desktop places windows in:
+  points on macOS, whose monitors of any scale share one space of them, and pixels elsewhere.
+  `SystemFacts` alone reads it, and a window that fills its screen states the rect it returns to, as
+  Qt's [`saveGeometry`](https://doc.qt.io/qt-6/qwidget.html#saveGeometry) keeps it. Refused: winit's
+  physical px everywhere, which on macOS scales the window and each monitor by its own factor, so
+  two places do not compare.

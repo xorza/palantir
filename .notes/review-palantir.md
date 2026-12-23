@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 12 batches, 130 items
+- [Part 2: Plan](#part-2-plan): 11 batches, 126 items
 
 # Part 1: Proposal
 
@@ -25,21 +25,18 @@ Ordered by what they cost a person using an app.
 
 1. **A place is read from last frame.** Color chips and handles sit where last frame's size puts
    them. (WR-5 to WR-7)
-2. **The window's facts have no owner and no unit.** Position, fill and monitor are asked at the
-   wrong moments and mixed in three units, so a restored window reopens elsewhere. Two platform
-   watches can act on a foreign message or report out of order. (HW-1 to HW-6)
-3. **The harness does more than one frame at a time, and reads state that lags its own queue.** So a
+2. **The harness does more than one frame at a time, and reads state that lags its own queue.** So a
    test or a script can click the wrong place, lose text or miss its picture. (HD-2 to HD-9)
-4. **A shape computed in one frame of reference is read in another.** Turned shadows, icons and
+3. **A shape computed in one frame of reference is read in another.** Turned shadows, icons and
     text, dash ends, sub-pixel boxes and the reflected gradient. (GP1, GP2, RF1 to RF3, PG1, PC-1, SH-3)
-5. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
+4. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
     material fails far from the call that passed it, or in debug alone. (SH-2, PI-5, PC-2 to PC-4,
     PC-9, AP1, TH-7, TH-8, TH-11)
-6. **The theme promises contrast that its test does not measure.** The test holds a hand-written
+5. **The theme promises contrast that its test does not measure.** The test holds a hand-written
     list of pairs, and the three recipes that miss their floor are not on it. (TH-1, TH-2, TH-4, TH-9)
-7. **Checks that cannot fail.** A conversion test that compares an instruction with itself, and 60
-    GPU tests no gate runs. (SW3, DU1, DU5, HW-9, WR-9, CM-4, CM-6)
-8. **One structure is written several times, or one file holds two.** The keyed slab of three pool
+6. **Checks that cannot fail.** A conversion test that compares an instruction with itself, and 60
+    GPU tests no gate runs. (SW3, DU1, DU5, WR-9, CM-4, CM-6)
+7. **One structure is written several times, or one file holds two.** The keyed slab of three pool
     tenants, the color-only pass, the theme walk, and three pairs of modules that import each other.
     (DU2, DU7, TH-10, SH-4, MG1 to MG3)
 
@@ -127,60 +124,6 @@ pub(crate) trait AreaValue {
 - A scroll with no measured box has no bounds: its geometry answers `Option<ScrollBounds>`, so an
   offset cannot be clamped to a box that is not there.
 - Checker and handles are placed by layout and by the tile, so no size is read from last frame.
-
-### The windowed host
-
-`src/host/winit/window/system_facts.rs`, new [HW-1 to HW-4]
-
-```rust
-/// Where the window is and what it fills, asked of the windowing system. A trait so the cache runs on a test's window, as `Paced` does for pacing.
-pub(super) trait FactsSource {
-    /// The frame's top-left in the unit the desktop places windows in.
-    fn pos(&self) -> Option<IVec2>;
-    fn fill(&self) -> ScreenFill;
-    fn monitor(&self) -> Option<MonitorFacts>;
-}
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct ScreenFill { pub(super) maximized: bool, pub(super) fullscreen: bool } // both can hold on macOS; `is_normal()`
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct MonitorFacts { pub(super) area: MonitorArea, pub(super) refresh_millihertz: Option<NonZeroU32> }
-/// The rect the window returns to: at its last frame neither maximized nor full screen, or what it opened with.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct NormalRect { pub(super) pos: Option<IVec2>, pub(super) inner_size: Size } // logical, divided at its own scale
-enum Stale { Fresh, Fill, All }
-pub(super) struct SystemFacts { held: Option<Held>, stale: Stale, normal: Option<NormalRect> } // Held { pos, fill, monitor }
-impl SystemFacts {
-    pub(super) const fn new(normal: Option<NormalRect>) -> Self;
-    pub(super) const fn invalidate(&mut self);   // All; keeps `held`
-    pub(super) const fn note_resized(&mut self); // Fresh -> Fill
-    pub(super) fn read(&mut self, source: &impl FactsSource, inner: UVec2, scale: SystemScale, minimized: bool) -> FrameFacts;
-}
-pub(super) struct FrameFacts { pub(super) placement: WindowPlacement, pub(super) restored_size: Option<Size>, pub(super) refresh_millihertz: Option<NonZeroU32> }
-```
-
-Each platform file (`macos.rs`, `windows.rs`, `linux.rs`, `other.rs`):
-
-```rust
-/// winit's physical px in one unit of the space the desktop places windows in, at `scale`.
-pub(super) const fn desktop_unit(scale: f64) -> f64;  // macOS: scale; others: 1.0
-/// The winit position that opens a window's frame at `at`.
-pub(super) fn frame_position(at: IVec2) -> Position;   // macOS: LogicalPosition(x, y + title bar height); others: PhysicalPosition
-```
-
-- `SystemFacts` is the only reader of position, fill and monitor. It asks nothing while the window is
-  minimized. `NormalRect` is written only while the window fills nothing, so a maximized place cannot
-  be kept as the one to return to.
-- `CreatedWindow { window: Arc<WinitWindow>, normal: Option<NormalRect> }` is what
-  `native::create_window` returns. `WindowFacts::restored_size` is a logical `Option<Size>`.
-
-`src/host/winit/platform/` [HW-5, HW-6]
-
-```rust
-// windows.rs; `WindowHandle` and its `unsafe impl Send` go
-struct SystemWatch { thread_id: Arc<Handoff<u32>>, thread: Option<JoinHandle<()>> }
-// macos.rs
-struct ObserverIvars { reporting: Mutex<()>, on_change: /* as today */ }
-```
 
 ### Harness and driver
 
@@ -340,7 +283,7 @@ WinitHost<T>
    │  └─ Window
    │     ├─ shared Arc<WinitWindow>, owns WindowSurface
    │     ├─ owns next: FramePresent, PresentSchedule, Visibility, Translator, RealtimeClock, RemoteEnd
-   │     ├─ owns facts: SystemFacts (new)
+   │     ├─ owns facts: SystemFacts
    │     └─ owns WindowFrames
    │        ├─ owns Ui
    │        │  ├─ owns Forest { a Tree a plane, RecordStore, SeenIds, RecordingScratch a plane }
@@ -363,7 +306,7 @@ threads
 ├─ palantir-fonts    owns FontScan; moves its FontSystem back through join, before the first record
 ├─ palantir-system   Windows: shared Arc<Handoff<u32>> (new: its thread id), stopped by a thread message,
 │                    joined in drop. Linux: shared Arc<Stop>, ends itself after `Stop`
-├─ palantir-power    macOS: shared Retained<PowerSaverObserver> { reporting: Mutex<()> (new) }, joined in drop
+├─ palantir-power    macOS: shared Retained<PowerSaverObserver> { reporting: Mutex<()> }, joined in drop
 └─ app threads       hold HostHandle, Waker clones
    every one of them reaches the main thread through EventLoopProxy alone; a first report and a
    remote's answer come back over sync_channel(1), with a time limit
@@ -418,10 +361,10 @@ Two change; the rest stay, each because no single owner can exist. Searched by t
 | `host/winit/handle.rs` `EventLoopProxy` | as above | winit's channel | keep. The mpsc arm at `:31` is test-only |
 | `host/winit/user_event.rs:93-96`, `remote/mod.rs:219-220` `sync_channel(1)` + `Arc<AtomicBool>` given up | one ask: remote thread and event | one answer, capacity 1, never blocks; Release and Acquire suffice (Relaxed would do) | keep |
 | `host/winit/system_follow.rs:97` `sync_channel(1)` | first report | receiver waits 100 ms at most; sender uses `try_send` | keep |
-| `host/winit/platform/handoff.rs:12` `Mutex<State<T>>`, `windows.rs:155` `Arc` | watch, its thread | close before file handled; one lock | change: it hands over a thread id, no window handle (HW-5) |
+| `host/winit/platform/handoff.rs:12` `Mutex<State<T>>`, `windows.rs:155` `Arc` | watch, its thread | close before file handled; one lock | keep: it hands over a thread id |
 | `host/winit/platform/stop.rs:12` `Mutex<State>`, `linux.rs:81` `Arc<Stop>` | watch, its thread | files the waker before it polls the work, wakes outside the lock; no lost wake | keep |
 | `host/winit/platform/desktop_watch.rs:105` `Mutex<DesktopSettings>` | the observer | held through a report on purpose, for order | keep |
-| `host/winit/platform/macos.rs` `Retained<PowerSaverObserver>` | watch, joining thread | no lock, so two reports can cross | change: a `Mutex<()>` over read and send (HW-6) |
+| `host/winit/platform/macos.rs` `Retained<PowerSaverObserver>` | watch, joining thread | a `Mutex<()>` over read and send, for order | keep |
 | `gpu/device/device_health.rs:11,29` `Arc<AtomicBool>`, `Arc<handler>` | each Gpu clone, wgpu's callbacks | one-way flag that guards no data, Relaxed is right | keep: wgpu wants `'static + Send` |
 | `gpu/resource/map_state.rs:23` `Arc<AtomicU32>` | buffer, its map callback | AcqRel CAS on generation and status; a stale callback changes nothing | keep, same reason |
 | `gpu/frame/gpu_timings/wall_clock_tracer.rs:21` `Arc<AtomicU64>`, `query_tracer/mod.rs:94` `Arc<AtomicBool>` | slot, its callback | Release and Acquire; a slot is reused only when done | keep, same reason |
@@ -460,12 +403,12 @@ WinitHost::window_event(..)                                                    h
 │     └─ apply
 │        ├─ on_pointer_moved ─ Pointer::move_to(Vec2) -> [bool; N] ─ InputQueue::note_capture
 │        └─ on_pointer_pressed ─ Cascade::hit_test_press ─ Focus::press(next, pressed, &Cascade)
-├─ Focused(true), CursorEntered, Moved, ScaleFactorChanged ─ SystemFacts::invalidate (new)
+├─ Focused(true), CursorEntered, Moved, ScaleFactorChanged ─ SystemFacts::invalidate
 └─ RedrawRequested ─ WinitRuntime::draw(WindowSlot) -> Result<(), WinitHostError>    [f]
    ├─ recover(..) -> Result<(), WinitHostError>                                [c] [I/O: GPU]
    └─ WindowSet::run(slot, frame)
       ├─ Window::frame<T: App>(..) -> Option<RanFrame { leads (new), .. }>
-      │  ├─ SystemFacts::read(&impl FactsSource, inner, scale, minimized) -> FrameFacts (new) [I/O: window system]
+      │  ├─ SystemFacts::read(&impl FactsSource, inner, scale, minimized) -> FrameFacts [I/O: window system]
       │  ├─ WindowSurface::prepare(&Gpu) -> Prepared
       │  ├─ HostDevice::frame(..) -> CpuFrame
       │  │  ├─ WindowFrames::record(FrameSpec, &mut T) -> RecordedFrame { leads, .. }
@@ -540,7 +483,6 @@ New files, by the batch that makes them:
 ```text
 src/common/keyed_slab.rs                              KeyedSlab                            DU2
 src/gpu/resource/color_pass.rs                        begin                                DU7
-src/host/winit/window/system_facts.rs                 SystemFacts and its satellites       HW-1
 moves
 src/host/winit/frame_present.rs                       FramePresent                         MG1
 src/host/winit/system_report.rs                       SystemReport, DesktopSettings        MG2
@@ -580,10 +522,6 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   answers `ValueResponse`. `TextEdit` keeps committing each session, changed or not, as a caller may
   act on the confirmation. Refused: a shared commit type, as "differs" is another question in each
   widget; what they share is one test.
-- **Window facts have one owner, and a place has one unit a system**: points on macOS, pixels
-  elsewhere, the unit the desktop itself places windows in.
-- **A foreign window message cannot reach the watch**: it talks to its thread by thread messages.
-  Refused: range checks on the message, which still act on one whose values fit.
 - **A NEON half conversion is std's intrinsic**, stable since 1.94. Refused: the inline assembly,
   which claims to keep flags it changes.
 - **An effect's WGSL declares no `override`**, as nothing can set one; the load refuses it by a case
@@ -635,58 +573,6 @@ A choice an item marks *Decided* is settled.
 The `before` baselines a timing item compares with are criterion's, in the target folder of the apple
 host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before` makes them again and
 compares. Benches run on an idle machine, one at a time, by the rules of `ps/benches/AGENTS.md`.
-
-## Batch 9: the window's facts and the system watches
-
-Files: `src/host/winit/{mod.rs, native.rs, window, platform}`, `src/ui/`, `src/window/`, `Cargo.toml` (two features of packages already used)
-
-The platform files need one CI run on each system. HW-1's rename is in the renames batch.
-
-- [ ] **HW-1, HW-2, HW-3, HW-4: the window's facts are re-asked at the wrong moments, read in mixed units, and lose the rect to return to.**
-  - **Where and what:**
-    - HW-1: winit's `WM_WINDOWPOSCHANGED` emits `Moved`, then `WM_SIZE` clears MAXIMIZED and emits `Resized(0, 0)`, both in one call. src/host/winit/mod.rs drops the cache on `Moved`; `Window::frame` (src/host/winit/window/mod.rs:336-339) then reads -32000 and "not maximized" and overwrites `restored`, before the hidden check at :352, so a skipped frame does the damage too.
-    - HW-2: `placement` is the live `outer_position`, the maximized or full-screen origin; `restored_size` is physical and is divided by the current scale in `Ui::window_geometry`. Darkroom works around the maximized case only (`track_window_state`, darkroom/src/gui/app/mod.rs:316-338), not full screen or minimized.
-    - HW-3: macOS `outer_position` = points x the window's scale (window_delegate.rs:923), creation divides by the main screen's scale, and a monitor's rect is points x its own scale (monitor.rs:241-248): three units in one comparison.
-    - HW-4: Wayland sends no `Moved` and no `Occluded`, and `current_monitor` is `None` before the window maps, so the first answer sticks. `CursorEntered` and `Focused(true)` are sent.
-    - The same lines, on macOS: winit's `with_position` places the CONTENT's top-left ("the window's 'inner' position. The window title bar will be placed above it", winit src/window.rs:237-241), while palantir saves the FRAME's. Each save and restore moves the window up by its title bar (about 28 pt) until the menu bar stops it. Hand check: open with a saved geometry, quit, open again, compare y.
-  - **Target:** one owner of the facts, in a new file src/host/winit/window/system_facts.rs. `Window` loses `maximized_stale`, `restored` and `system_facts: Option<_>`, and holds `facts: SystemFacts`.
-    (Declared in the proposal.)
-    Rules of `read`:
-    1. While `minimized` and something is held: answer the held facts, ask nothing, keep the staleness, leave `normal` alone.
-    2. `Fill` re-asks `fill` alone (a resize comes each frame, and `current_monitor` allocates); `All` re-asks everything. While the held `monitor` is `None` it is asked again each frame, which allocates nothing on Wayland. This replaces HW-4's "invalidate after the first present".
-    3. When the fill is normal and the window is not minimized: `normal = { pos: live, inner_size: inner / scale }`.
-    4. `restored_size = normal.inner_size`. While the window fills its screen the position is `normal`'s, unless that is `None` or its title bar does not reach the monitor the window is on now (`native::title_bar_reaches`); then the live one, so a window maximized on another monitor returns there.
-    Callers: `window_event` (src/host/winit/mod.rs) also calls `invalidate` on `CursorEntered { .. }` and `Focused(true)`. `native::create_window` returns `CreatedWindow { window: Arc<WinitWindow>, normal: Option<NormalRect> }` (the accepted position with the config's inner size; `None` with no inner size), and `OpenedWindow::inner_size` becomes `normal`. `WindowFacts::restored_size: Option<Size>`, logical; `Ui::window_geometry` reads `facts.restored_size.unwrap_or(display.system_logical_size())`.
-    Units, one function pair in each platform file (macos.rs, windows.rs, linux.rs, other.rs):
-    (Declared in the proposal.)
-    native.rs divides the window position, the monitor position and size by `desktop_unit` and rounds; `MonitorArea::scale` becomes scale / unit. The macOS title bar height is the height of `NSWindow::frameRectForContentRect_styleMask` less the content's, for the style winit builds: it needs the `NSWindow` feature of objc2-app-kit and `NSGeometry` of objc2-foundation, no new package. Refused: `set_outer_position` after creation, which moves a zoomed window and flashes; saving the inner position, as the public doc says frame.
-    Tests, on a fake source that counts its calls:
-    - held pos (100, 50), maximized; `invalidate`; the source answers (-32000, -32000), not maximized: `read(minimized = true)` gives (100, 50), maximized, with 0 calls and `normal` unchanged; `read(false)` asks.
-    - normal at (200, 100), inner 1600 x 1200, scale 2 gives 800 x 600; then maximized at (-8, -8) on the same monitor gives pos (200, 100), 800 x 600; then on another monitor at scale 1 gives the live pos and still 800 x 600; full screen keeps (200, 100).
-    - inner 641 x 361 at scale 2 gives 320.5 x 180.5.
-    - monitor `None`, then 144_000 on the next read with no invalidation; `invalidate` then 60_000.
-    - native.rs, in points: one monitor of 1512 x 982 at (0, 0), another of 2560 x 1440 at (1512, 0): (1700, 100) reaches only the second.
-    - src/ui/tests/frames/window_output.rs:69, :132, :159 state `restored_size` as `Size`: 640 x 360, 320.5 x 180.5, 320.5 x 180.5.
-  - **Public API:** behavior only: `window_geometry().placement` is the normal position while the window fills its screen, and on macOS the unit is points. The doc of `WindowPlacement::physical_pos` says so.
-  - **Decided:** `desktop_pos` and `with_desktop_pos`, by HW-1R in the renames batch. Darkroom's preference key follows; its lenient load drops the old key, whose value is in the old unit.
-  - **Measured:** on macOS a window opened at its saved position four times over came up 32 pt higher each time, until the menu bar stopped it, so `frame_position`'s macOS arm stands.
-
-- [ ] **HW-5, SO-02: a foreign `WM_APP` message can panic, misreport or stop the Windows watch.**
-  - **Where and what:** the loop at src/host/winit/platform/windows.rs:298-313 matches `message.message` for any window of the thread, with `expect` and an index on its values; the window is top-level, so `HWND_BROADCAST` reaches it; release sets `panic = "abort"`. The SAFETY comment in `Drop` is false after the loop breaks on a failed wait and destroys the window. `rg -i 'RoInitialize|CoInitialize|apartment' src` finds nothing, so the thread enters no single-threaded apartment whose modal loop could eat thread messages.
-  - **Target:** the three private messages become thread messages.
-    - `SystemWatch { thread_id: Arc<Handoff<u32>>, thread: Option<JoinHandle<()>> }`; `follow_system(held: &Handoff<u32>, ..)` files `GetCurrentThreadId()` after `open_window`, which made the thread's queue.
-    - `window_proc` and `Drop` post with `PostThreadMessageW(id, ..)`. The loop matches `WM_SAVER_SETTING`, `WM_DESKTOP_SETTINGS` and `WM_STOP_WATCH` only when `message.hwnd` is null (a broadcast's never is), `WM_QUIT` always, and gives the rest to `DispatchMessageW`.
-    - `WindowHandle` and its `unsafe impl Send` go. The held `JoinHandle` keeps the id from reuse; a post to an ended thread fails and is ignored.
-    - Refused: checked reads of the message, which stop the panic but still act on a foreign message whose values are in range; this removes the collision, one `unsafe impl` and the false SAFETY claim.
-    - Test, in `the_watch_reports_at_each_message_of_a_change`: find the window with `FindWindowExW` over the class, the one whose `GetWindowThreadProcessId` equals the filed id. Post `WM_APP` with lParam 7, then -1, and `WM_APP + 2` to it; each following `WM_SETTINGCHANGE` still reports `first`. Needs one Windows CI run.
-
-- [ ] **HW-6, SO-03: two macOS power reports can arrive in the wrong order and leave the mode stale.**
-  - **Where and what:** `PowerSaverObserver::report` (src/host/winit/platform/macos.rs:166-169) reads, then sends, with no lock; the joining thread calls it after `addObserver`, the posting thread at each change. Joining thread reads "off", the mode turns on, the poster sends "on", the joiner sends "off": the app stays on "off" until the next change.
-  - **Target:** `ObserverIvars { reporting: Mutex<()>, on_change: .. }`; `report` holds `self.ivars().reporting.lock_unpoisoned()` over the read and the call, with the reason in a comment. The callback only sends an event, so it cannot re-enter. Refused: a separate type, whose test would only test std's `Mutex`. No test.
-
-- [ ] **HW-9: the refused-step branch of `both_players_play_each_gesture_alike` never runs.**
-  - **Where and what:** every row of the table is `Ok` (src/host/winit/remote/tests.rs:645-690), so the `else` at :724-732 and `last` are dead. `Counter` shows one text, "Press me", as `extra` is false and containers carry no text (:248 reads exactly that list), so `nearest` is exact.
-  - **Target:** a fifth row: `Action::click("Missing")` wants `Err(PlayError::Locate(LocateError::NotFound { locator: "Text(\"Missing\")".to_owned(), nearest: vec!["Press me".to_owned()] }))`. The branch then checks that a refused step leaves the gestures alone on both players. Add "a step on a missing text is refused" to the doc.
 
 ## Batch 10: the harness and the driver
 
@@ -1291,7 +1177,7 @@ name stays but AP10's path. New files are declared private from the start.
 - [ ] **MG2: Every platform file imports the type built on top of the platform.**
   - **Where and what:** `DesktopSettings` and `SystemReport` stand in system_follow.rs:24,34, which imports `platform`.
   - **Target:** src/host/winit/system_report.rs with both types, their docs and visibility unchanged; `mod system_report;`. `SystemFollow`, `Started`, `started`, `folded` and all tests stay. Sites: runtime.rs:16, user_event.rs:12, system_follow.rs (the import and its test import at :145), platform/{macos.rs:20, windows.rs:39, linux.rs:20, other.rs:9, desktop_watch.rs:24, desktop_portal.rs:11,97}.
-  - **Needs:** HW-5/SO-02 and HW-6/SO-03 first, which edit the same platform files; the CI lanes of all three systems
+  - **Needs:** the CI lanes of all three systems
 
 - [ ] **MG3: `effect_pipeline` and its store import each other over `EffectDevice`.**
   - **Where and what:** effect_pipeline/mod.rs:41-259 before the file's own `EffectPipeline` at :266; no user of `EffectDevice` or `EffectTarget` outside this folder.
@@ -1389,7 +1275,7 @@ After the moves. The compiler proves the list: a wrong entry does not resolve.
 - [ ] **MG5: Items wider than the one file that names them.**
   - **Where and what:** each is named only by its own file, or by that file and its child modules (tests, benches), which see private items. Every entry was searched.
   - **Target:** drop the visibility on each:
-    - types: `cutout_plan/mod.rs:170` `CutoutMode`; `primitives/color/hsv.rs:52` `HsvColumn` (MG11 renames it); `gpu/backdrop/backdrop_blur/mod.rs:38` `ResidualLoop`, with `with_loop`. Moot: `RasterEntry` (DU2 deletes it) and `SystemFacts` (HW-1..4 moves it to its own file). If either of those does not land, drop its visibility too.
+    - types: `cutout_plan/mod.rs:170` `CutoutMode`; `primitives/color/hsv.rs:52` `HsvColumn` (MG11 renames it); `gpu/backdrop/backdrop_blur/mod.rs:38` `ResidualLoop`, with `with_loop`. Moot: `RasterEntry` (DU2 deletes it). If that does not land, drop its visibility too.
     - constants: `theme/button.rs:21,23` `ACCENT_HOVER`, `ACCENT_PRESS`; `widgets/dock/dock_state.rs:34` `RATIO_MAX`; `gpu/pipeline/atlas_binding.rs:18` `ATLAS_LISTS`; `backdrop_blur/mod.rs:30` `LEVEL_FORMAT`; `cascade/blur_plan/mod.rs:55,57,59` `MAX_LEVEL_SIGMA`, `MAX_RADIUS`, `MAX_LEVELS`; `renderer/row_table/mod.rs:44,51,55,62` `FIRST_ROWS`, `DEFAULT_MAX_ROWS`, `MAX_ROWS`, `MERGE_GAP_ROWS`; `renderer/render_buffer/clip_chain.rs:17` `DEPTH_BITS`; `renderer/repaint_scissors/mod.rs:15` `AA_PADDING_PX`; `composer/quad_runs/mod.rs:52` `LOOKBACK`; `gpu/resource/effect_image_groups.rs:48` `MAX_GROUPS`; `gpu/resource/decaying_texture.rs:9` `GROWTH_GRANULE`; `gpu/device/device_requirements.rs:37` `PREFERRED_FEATURES`; `text/cosmic/glyph_face.rs:18` `WGHT_AXIS`; `ui/frame_runtime/mod.rs:69` `MAX_WAKES`. `gpu/atlas/page_list/move_budget.rs:28` `DRAWN`; `damage/mod.rs:58` `FULL_REPAINT_THRESHOLD`; `primitives/math/domain/mod.rs:46` `MAX_FILE_LENGTH`; `common/typed_stores.rs:9` `DOWNCAST_ERROR`; `common/sync.rs:11` `POISONED`; `common/non_max.rs:21` `LAST`
     - functions: `backdrop_blur/mod.rs:460` `with_loop`; `gpu/resource/gpu_ctx.rs:140` `write_view`; `theme/mod.rs:546` `faces_valid`; `text_edit/editor.rs:424` `select_range`; `host/winit/window/mod.rs:248` `effective_scale`; `layout/drivers/grid/grid_axis.rs:34,59` `fill_fraction`, `sum_fill`; `animation/spring.rs:55` `velocity_reach`; `primitives/paint/material/mod.rs:234,266` `max_luminance_for`, `min_luminance_for`; `primitives/geometry/rect/mod.rs:212` `spun_radius`; `shape/record_store/mod.rs:591,629` `stage_effect_images`, `stage_mesh`; `ui/frame_runtime/mod.rs:215` `advance_clock`. `domain/mod.rs:273` `is_power_of_two_in`; `backdrop_blur/mod.rs:136` `dest_rect`; `device_requirements.rs:69` `downlevel_against`; `input/scope.rs:184` `grant`; `input/capture.rs:286` `ended_drag`; `primitives/packed/half_simd/mod.rs:75,101` `lane_bits`, `any_lane_above`
     - gated, `pub` to `pub(crate)`: `gpu/test_gpu.rs:77,160` `TestGpu::uncopied_target`, `TestGpu::read_texture` (their callers are the crate's tests alone; `ps/` and Darkroom have none)
@@ -1403,11 +1289,10 @@ Last, so no other batch meets a moved name. One commit an item. The public ones 
 `cargo drive surface`; the renames are approved.
 
 - [ ] **HW-1R: `physical_pos` holds points on macOS.**
-  - **Where and what:** `WindowPlacement::physical_pos` and `with_physical_pos`, once HW-1 gives a place the unit the desktop uses. `AGENTS.md` keeps `physical` for device pixels.
+  - **Where and what:** `WindowPlacement::physical_pos` and `with_physical_pos`, whose unit is the desktop's. `AGENTS.md` keeps `physical` for device pixels.
   - **Target:** `desktop_pos` and `with_desktop_pos`, with its doc: "in the unit the desktop places windows in: points on macOS, pixels elsewhere". Darkroom's preference key follows; its lenient load drops the old key, whose value is in the old unit.
   - **Public API:** two renames
   - **Decided:** approved. Refused: the old name with a corrected doc, as `physical` means device pixels.
-  - **Needs:** HW-1
 
 - [ ] **AP11: `ScreenshotRefusal` is an error not named `*Error`.**
   - **Where and what:** src/window/error.rs:10, with an `impl error::Error`; the only exported one outside the pattern; no `ScreenshotError` exists. 31 mentions in 8 files, over both repositories.

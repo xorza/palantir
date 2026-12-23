@@ -478,10 +478,12 @@ where
 
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 win.system_scale = SystemScale::from_platform(scale_factor);
-                win.invalidate_system_facts();
+                win.invalidate_facts();
                 win.ask_frame();
             }
-            WindowEvent::Moved(_) => win.invalidate_system_facts(),
+            WindowEvent::Moved(_)
+            | WindowEvent::CursorEntered { .. }
+            | WindowEvent::Focused(true) => win.invalidate_facts(),
             // Windows reports a minimize as a zero-size resize and sends no `Occluded`.
             WindowEvent::Resized(new) if new.width == 0 || new.height == 0 => {
                 win.set_minimized(true);
@@ -502,7 +504,7 @@ where
                 win.set_occluded(occluded);
                 if !occluded {
                     // A window moved while hidden gets no `Moved`.
-                    win.invalidate_system_facts();
+                    win.invalidate_facts();
                     win.ask_frame();
                 }
             }

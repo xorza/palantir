@@ -635,14 +635,14 @@ fn gestures_of(window: &mut impl AgentWindow<Counter>) -> Gestures {
 /// One table of steps a person takes, played on a [`Harness`] and on a served [`Remote`] alike,
 /// each step reading back the same: a drag of 40 px in 8 moves ends once and travels exactly
 /// (40, 0); a scroll of (0, 30) px reaches the pad whole; a pinch of 1.5 reaches it; a chord with
-/// two modifiers fires
-/// the app's read once. A wait of 10 ms runs the harness's stepped clock that far on, and takes
+/// two modifiers fires the app's read once; a step on a missing text is refused, naming the one
+/// text there is. A wait of 10 ms runs the harness's stepped clock that far on, and takes
 /// that much real time on the remote, whose idle window runs no frame meanwhile, as the desktop
 /// host paints only what changes.
 #[test]
 fn both_players_play_each_gesture_alike() {
     let pad = || Locator::id(pad_id());
-    let steps: [(Action, Result<Gestures, PlayError>); 4] = [
+    let steps: [(Action, Result<Gestures, PlayError>); 5] = [
         (
             Action::Drag {
                 from: pad(),
@@ -691,6 +691,13 @@ fn both_players_play_each_gesture_alike() {
                 pinches: vec![1.5],
                 chords: 1,
             }),
+        ),
+        (
+            Action::click("Missing"),
+            Err(PlayError::Locate(LocateError::NotFound {
+                locator: "Text(\"Missing\")".to_owned(),
+                nearest: vec!["Press me".to_owned()],
+            })),
         ),
     ];
     let gpu = headless_test_gpu();

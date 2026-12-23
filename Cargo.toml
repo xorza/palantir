@@ -189,6 +189,7 @@ features = [
     "NSApplication",
     "NSEvent",
     "NSResponder",
+    "NSWindow",
     "NSWorkspace",
 ]
 version = "0.3.2"
@@ -199,6 +200,7 @@ features = [
     "std",
     "NSArray",
     "NSDictionary",
+    "NSGeometry",
     "NSKeyValueObserving",
     "NSNotification",
     "NSObject",

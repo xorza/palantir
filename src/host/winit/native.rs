@@ -3,8 +3,9 @@
 use std::sync::Arc;
 
 use glam::{IVec2, UVec2};
-use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::dpi::LogicalSize;
 use winit::event_loop::ActiveEventLoop;
+use winit::monitor::MonitorHandle;
 use winit::window::{Icon, Window as WinitWindow};
 
 use crate::host::winit::error::WinitHostError;
@@ -13,6 +14,7 @@ use crate::primitives::paint::image::Image;
 use crate::theme::color_scheme::ColorScheme;
 use crate::window::cursor_icon::CursorIcon;
 use crate::window::window_config::WindowConfig;
+use crate::window::window_placement::WindowPlacement;
 use crate::window::window_token::WindowToken;
 use winit::window;
 
@@ -44,6 +46,14 @@ pub(super) fn icon(icon: &Image) -> Icon {
         .expect("validated Image rejected by winit")
 }
 
+/// A window as it opened.
+#[derive(Debug)]
+pub(super) struct CreatedWindow {
+    pub(super) window: Arc<WinitWindow>,
+    /// The placement its config asked for, without a position no monitor shows.
+    pub(super) placement: WindowPlacement,
+}
+
 /// Builds a winit `Window` from a [`WindowConfig`], its decorations in `scheme`; winit types stay
 /// inside this module.
 pub(super) fn create_window(
@@ -51,7 +61,7 @@ pub(super) fn create_window(
     token: WindowToken,
     cfg: &WindowConfig,
     scheme: ColorScheme,
-) -> Result<Arc<WinitWindow>, WinitHostError> {
+) -> Result<CreatedWindow, WinitHostError> {
     let mut attrs = WinitWindow::default_attributes()
         .with_title(cfg.title.clone())
         .with_theme(Some(color_scheme(scheme)))
@@ -68,48 +78,71 @@ pub(super) fn create_window(
     attrs = platform::with_app_id(attrs, cfg.app_id.as_deref());
     // Restore a saved position only where the title bar reaches a connected monitor; winit does
     // not clamp.
-    if let Some(p) = cfg.placement.physical_pos
-        && title_bar_on_monitor(event_loop, p, cfg.inner_size.map(|size| size.w))
-    {
-        attrs = attrs.with_position(PhysicalPosition::new(p.x, p.y));
+    let pos = cfg.placement.physical_pos.filter(|&pos| {
+        let monitors = event_loop.available_monitors();
+        title_bar_reaches(
+            pos,
+            cfg.inner_size.map(|size| size.w),
+            monitors.map(|monitor| MonitorArea::of(&monitor)),
+        )
+    });
+    if let Some(pos) = pos {
+        attrs = attrs.with_position(platform::frame_position(pos));
     }
-    event_loop
+    let window = event_loop
         .create_window(attrs)
-        .map(Arc::new)
-        .map_err(|source| WinitHostError::CreateWindow { token, source })
+        .map_err(|source| WinitHostError::CreateWindow { token, source })?;
+    Ok(CreatedWindow {
+        window: Arc::new(window),
+        placement: WindowPlacement {
+            physical_pos: pos,
+            ..cfg.placement
+        },
+    })
+}
+
+/// The top-left of `window`'s frame, in the unit the desktop places windows in; `None` where the
+/// system tells none.
+pub(super) fn frame_pos(window: &WinitWindow) -> Option<IVec2> {
+    let at = window.outer_position().ok()?;
+    Some(in_desktop_units(
+        IVec2::new(at.x, at.y),
+        window.scale_factor(),
+    ))
+}
+
+/// `physical`, as winit states a length or a place at `scale`, in the unit the desktop places
+/// windows in.
+fn in_desktop_units(physical: IVec2, scale: f64) -> IVec2 {
+    let unit = platform::desktop_unit(scale);
+    let along = |px: i32| (f64::from(px) / unit).round() as i32;
+    IVec2::new(along(physical.x), along(physical.y))
 }
 
 /// The logical rows of a window's top that its title bar takes, and its width where the window's
 /// is unknown: what must reach a monitor for the user to grab the window.
 const TITLE_BAND: f64 = 32.0;
 
-/// A connected monitor: its top-left and extent in physical px, and its scale.
-#[derive(Clone, Copy, Debug)]
-struct MonitorArea {
-    at: IVec2,
-    size: UVec2,
-    scale: f64,
+/// A connected monitor: its top-left and extent in the unit the desktop places windows in, and
+/// how many of that unit a logical px takes there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct MonitorArea {
+    pub(super) at: IVec2,
+    pub(super) size: IVec2,
+    pub(super) scale: f64,
 }
 
-/// Whether the title bar of a window whose frame starts at `pos` (physical) and whose content is
-/// `inner_width` logical px wide reaches any connected monitor.
-fn title_bar_on_monitor(
-    event_loop: &ActiveEventLoop,
-    pos: IVec2,
-    inner_width: Option<f32>,
-) -> bool {
-    title_bar_reaches(
-        pos,
-        inner_width,
-        event_loop.available_monitors().map(|m| {
-            let (at, size) = (m.position(), m.size());
-            MonitorArea {
-                at: IVec2::new(at.x, at.y),
-                size: UVec2::new(size.width, size.height),
-                scale: m.scale_factor(),
-            }
-        }),
-    )
+impl MonitorArea {
+    pub(super) fn of(monitor: &MonitorHandle) -> Self {
+        let (at, size) = (monitor.position(), monitor.size());
+        let scale = monitor.scale_factor();
+        let size = UVec2::new(size.width, size.height).as_ivec2();
+        Self {
+            at: in_desktop_units(IVec2::new(at.x, at.y), scale),
+            size: in_desktop_units(size, scale),
+            scale: scale / platform::desktop_unit(scale),
+        }
+    }
 }
 
 /// Whether the band a title bar takes, [`TITLE_BAND`] logical rows from `pos` and `inner_width`
@@ -117,7 +150,7 @@ fn title_bar_on_monitor(
 /// Qt's `restoreGeometry` keeps a window whose title bar shows. Refused: the frame's top-left on
 /// a monitor, which a window snapped to the left edge on Windows misses, as its invisible resize
 /// border starts 7 px left of the screen.
-fn title_bar_reaches(
+pub(super) fn title_bar_reaches(
     pos: IVec2,
     inner_width: Option<f32>,
     monitors: impl IntoIterator<Item = MonitorArea>,
@@ -141,6 +174,7 @@ pub(super) fn physical_size(window: &WinitWindow) -> UVec2 {
 
 #[cfg(test)]
 mod tests {
+    use crate::common::platform::{PLATFORM, Platform};
     use crate::host::winit::native;
     use crate::primitives::paint::image::Image;
     use glam::{IVec2, UVec2};
@@ -155,12 +189,12 @@ mod tests {
     fn a_position_stands_where_its_title_bar_reaches_a_monitor() {
         let left = native::MonitorArea {
             at: IVec2::new(0, 0),
-            size: UVec2::new(1920, 1080),
+            size: IVec2::new(1920, 1080),
             scale: 1.0,
         };
         let right = native::MonitorArea {
             at: IVec2::new(1920, 0),
-            size: UVec2::new(2560, 1440),
+            size: IVec2::new(2560, 1440),
             scale: 2.0,
         };
         for (pos, inner_width, on, why) in [
@@ -231,6 +265,40 @@ mod tests {
             !native::title_bar_reaches(IVec2::ZERO, Some(800.0), []),
             "no monitor, no place"
         );
+    }
+
+    /// Of two monitors of a macOS desktop, 1512 × 982 points and 2560 × 1440 points to its right,
+    /// each a point to the logical px whatever its scale, (1700, 100) shows on the second alone.
+    #[test]
+    fn a_place_in_points_reaches_the_monitor_it_is_on() {
+        let pos = IVec2::new(1700, 100);
+        for (x, size, on) in [
+            (0, IVec2::new(1512, 982), false),
+            (1512, IVec2::new(2560, 1440), true),
+        ] {
+            let monitor = native::MonitorArea {
+                at: IVec2::new(x, 0),
+                size,
+                scale: 1.0,
+            };
+            assert_eq!(
+                native::title_bar_reaches(pos, Some(800.0), [monitor]),
+                on,
+                "{x}"
+            );
+        }
+    }
+
+    /// At scale 2, (3401, −200) px is (1701, −100) points, 1700.5 rounded away from zero, where
+    /// the desktop places windows in points, and itself elsewhere.
+    #[test]
+    fn a_place_is_kept_in_the_desktops_unit() {
+        let physical = IVec2::new(3401, -200);
+        let placed = match PLATFORM {
+            Platform::Mac => IVec2::new(1701, -100),
+            Platform::Windows | Platform::Linux => physical,
+        };
+        assert_eq!(native::in_desktop_units(physical, 2.0), placed);
     }
 
     #[test]

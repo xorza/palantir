@@ -12,6 +12,7 @@ use crate::gpu::surface::surface_manager::{FirstWindow, SurfaceManager, SurfaceS
 use crate::host::host_core::HostCore;
 use crate::host::winit::error::WinitHostError;
 use crate::host::winit::handle::HostHandle;
+use crate::host::winit::native::CreatedWindow;
 use crate::host::winit::recovery_backoff::RecoveryBackoff;
 use crate::host::winit::system_follow::{SystemFollow, SystemReport};
 use crate::host::winit::user_event::UserEvent;
@@ -86,7 +87,8 @@ impl<T: App + 'static> WinitRuntime<T> {
             )
         };
         let decorations = system.held().color_scheme.unwrap_or(ColorScheme::FALLBACK);
-        let window = native::create_window(event_loop, token, &config.window, decorations)?;
+        let CreatedWindow { window, placement } =
+            native::create_window(event_loop, token, &config.window, decorations)?;
         let SurfaceStartup {
             surfaces,
             gpu,
@@ -128,6 +130,7 @@ impl<T: App + 'static> WinitRuntime<T> {
             surface: first_surface,
             frames,
             decorations,
+            placement,
             inner_size: config.window.inner_size,
         }));
         let runtime = Self {
@@ -377,7 +380,8 @@ impl<T: App + 'static> WinitRuntime<T> {
             return Ok(());
         }
         let decorations = self.core.cpu.resources.settings().resolve().scheme;
-        let window = native::create_window(event_loop, token, config, decorations)?;
+        let CreatedWindow { window, placement } =
+            native::create_window(event_loop, token, config, decorations)?;
         let surface = self
             .surfaces
             .make_surface(&window, native::physical_size(&window))
@@ -388,6 +392,7 @@ impl<T: App + 'static> WinitRuntime<T> {
             surface,
             frames,
             decorations,
+            placement,
             inner_size: config.inner_size,
         }));
         Ok(())
