@@ -2,7 +2,7 @@
 
 use crate::common::counters::CounterSet;
 use crate::renderer::row_table::tests::support::{
-    assert_real_row, baked, distinct_grad, fill_rows, ramp, runs,
+    assert_real_row, baked, distinct_gradient, fill_rows, ramp, runs,
 };
 use crate::renderer::row_table::*;
 use std::collections::HashSet;
@@ -134,7 +134,7 @@ fn every_miss_bakes_exactly_one_row() {
     let mut seen = HashSet::new();
     for &i in &sequence {
         seen.insert(i);
-        table.register(&distinct_grad(i).ramp);
+        table.register(&distinct_gradient(i).ramp);
     }
     let counts = table.counters.counts();
     assert_eq!(counts.bakes, 40, "each distinct gradient baked once");

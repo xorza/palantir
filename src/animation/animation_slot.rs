@@ -58,13 +58,13 @@ mod tests {
     /// Pins the identity contract: the hash is FNV-1a of the name bytes (published 64-bit test
     /// vectors), equality is by contents, distinct names give distinct slots.
     #[test]
-    fn anim_slot_hash_is_const_fnv1a_of_name() {
+    fn animation_slot_hash_is_const_fnv1a_of_name() {
         const A: AnimationSlot = AnimationSlot::new("a");
         assert_eq!(A.hash, 0xaf63_dc4c_8601_ec8c);
         assert_eq!(AnimationSlot::new("foobar").hash, 0x8594_4171_f739_67e8);
 
         let from: AnimationSlot = "a".into();
-        assert_eq!(from, A, "From<&str> and const ctor must agree");
+        assert_eq!(from, A, "From<&str> and const constructor must agree");
         assert_eq!(from.hash, A.hash);
         assert_ne!(AnimationSlot::new("a"), AnimationSlot::new("b"));
 

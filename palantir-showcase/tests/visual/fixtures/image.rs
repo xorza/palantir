@@ -232,7 +232,7 @@ fn bilinear_both_nearest_and_tiled_sampling_paths_are_pinned() {
                 .mag_filter(Nearest),
         );
     });
-    let tpx = |x: u32| tiled.texel(UVec2::new(x, 8));
+    let tiled_texel = |x: u32| tiled.texel(UVec2::new(x, 8));
     // Bilinear over a repeat blends across every seam, edges included: at 20 px per texel, x = 0 and x = 39 read a blend, not the pure texel a clamp would give.
     assert_probes(
         &tiled,
@@ -248,8 +248,8 @@ fn bilinear_both_nearest_and_tiled_sampling_paths_are_pinned() {
                 SrgbaU8::rgb(170, 97, 176),
                 "tiled bilinear closes on the seam blend",
             ),
-            (40, tpx(0), "the next repeat opens the same way"),
-            (79, tpx(39), "the next repeat closes the same way"),
+            (40, tiled_texel(0), "the next repeat opens the same way"),
+            (79, tiled_texel(39), "the next repeat closes the same way"),
             (100, RED, "tiled both-nearest tile start"),
             (100 + 19, RED, "tiled both-nearest intra-tile seam-left"),
             (100 + 20, BLUE, "tiled both-nearest intra-tile seam-right"),
@@ -258,7 +258,7 @@ fn bilinear_both_nearest_and_tiled_sampling_paths_are_pinned() {
             (100 + 81, RED, "tiled both-nearest partial third repeat"),
         ],
     );
-    assert_blend(tpx(20), "tiled bilinear intra-tile seam");
+    assert_blend(tiled_texel(20), "tiled bilinear intra-tile seam");
 }
 
 /// Each [`ImageDownsample`] mode's answer for a lit texel the single bilinear tap misses.

@@ -40,7 +40,7 @@ impl AllocatedTarget {
         }
         .texture(gpu);
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let bind_group = binding.texture_group(gpu, &view, "palantir.gpu_view.texture.bg");
+        let bind_group = binding.texture_group(gpu, &view, "palantir.gpu_view.texture.bind_group");
         Self {
             view,
             bind_group,

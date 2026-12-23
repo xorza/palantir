@@ -15,7 +15,7 @@ use std::ops::Range;
 /// `n = ⌈√(B'' / 8 TOL)⌉` uniform chords hold to it. A thirty-second of a pixel draws a quarter
 /// circle of radius 8 in ten chords, losing about a fifth of a pixel of area; font-rs's count of
 /// `1 + ⌊(3 |Δ²|²)^¼⌋` drew it in three and lost 2.2 px.
-const FLATTEN_TOL: f32 = 1.0 / 32.0;
+const FLATTEN_TOLERANCE: f32 = 1.0 / 32.0;
 
 /// The most segments one curve flattens to, bounding a malformed font's absurd curve; one that
 /// wants more draws coarser.
@@ -209,13 +209,15 @@ impl CoverageRaster {
 }
 
 /// How many chords a curve whose second derivative reaches `second_derivative` takes to hold to
-/// [`FLATTEN_TOL`], from one to [`MAX_SEGMENTS`].
+/// [`FLATTEN_TOLERANCE`], from one to [`MAX_SEGMENTS`].
 #[expect(
     clippy::cast_sign_loss,
     reason = "the root of a non-negative ratio, or NaN, which the saturating cast takes to zero"
 )]
 fn segments(second_derivative: f32) -> usize {
-    let count = (second_derivative / (8.0 * FLATTEN_TOL)).sqrt().ceil();
+    let count = (second_derivative / (8.0 * FLATTEN_TOLERANCE))
+        .sqrt()
+        .ceil();
     if count.is_finite() {
         (count as usize).clamp(1, MAX_SEGMENTS)
     } else {

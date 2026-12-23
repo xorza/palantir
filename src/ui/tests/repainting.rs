@@ -233,7 +233,7 @@ fn request_repaint_after_drains_fired_entries() {
 /// Anim-only fast path: a lone paint-anim quantum wake skips record and post-record and emits
 /// `FrameProcessing::PaintOnly`.
 #[test]
-fn paint_only_fast_path_fires_on_anim_quantum_boundary() {
+fn paint_only_fast_path_fires_on_animation_quantum_boundary() {
     fn body(ui: &mut Ui, half: Duration) {
         Panel::hstack().auto_id().show(ui, |ui| {
             Block::new()

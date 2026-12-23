@@ -376,21 +376,21 @@ fn frame_classification_covers_external_entry_facts() {
 /// own delta, where a 1/240 s accumulator spent nothing on every other one.
 #[test]
 fn a_frame_spends_its_wall_delta_inside_the_animation_bound() {
-    let mut rt = FrameRuntime::default();
-    rt.advance_clock(Duration::from_millis(1));
-    assert_eq!(rt.dt, Duration::from_millis(1).as_secs_f32());
-    rt.advance_clock(Duration::from_millis(201));
-    assert_eq!(rt.dt, MAX_ANIMATION_DT, "a stall clamps");
-    rt.advance_clock(Duration::from_millis(217));
-    assert_eq!(rt.dt, Duration::from_millis(16).as_secs_f32());
+    let mut runtime = FrameRuntime::default();
+    runtime.advance_clock(Duration::from_millis(1));
+    assert_eq!(runtime.dt, Duration::from_millis(1).as_secs_f32());
+    runtime.advance_clock(Duration::from_millis(201));
+    assert_eq!(runtime.dt, MAX_ANIMATION_DT, "a stall clamps");
+    runtime.advance_clock(Duration::from_millis(217));
+    assert_eq!(runtime.dt, Duration::from_millis(16).as_secs_f32());
 
     for step in [Duration::from_nanos(4_166_666), Duration::from_micros(10)] {
-        let mut rt = FrameRuntime::default();
+        let mut runtime = FrameRuntime::default();
         let mut now = Duration::ZERO;
         for frame in 1..=8 {
             now += step;
-            rt.advance_clock(now);
-            assert_eq!(rt.dt, step.as_secs_f32(), "{step:?}: frame {frame}");
+            runtime.advance_clock(now);
+            assert_eq!(runtime.dt, step.as_secs_f32(), "{step:?}: frame {frame}");
         }
     }
 }

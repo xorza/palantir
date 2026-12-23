@@ -142,7 +142,7 @@ impl DamageRegion {
             let mut swallowed_idx: Option<usize> = None;
             let mut best_idx: Option<usize> = None;
             let mut best_cost = f32::INFINITY;
-            let cand_area = candidate.area();
+            let candidate_area = candidate.area();
             for (i, e) in self.rects.iter().enumerate() {
                 let e = *e;
                 if e.contains_rect(candidate) {
@@ -157,7 +157,7 @@ impl DamageRegion {
                 } else {
                     0.0
                 };
-                let cost = candidate.union(e).area() - cand_area - e.area() + shared;
+                let cost = candidate.union(e).area() - candidate_area - e.area() + shared;
                 if cost < best_cost {
                     best_cost = cost;
                     best_idx = Some(i);

@@ -97,7 +97,7 @@ impl EffectPipeline {
                 ctx.gpu
                     .device
                     .create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("palantir.effect.bg"),
+                        label: Some("palantir.effect.bind_group"),
                         layout: &stores.effects.device().group,
                         entries: &[wgpu::BindGroupEntry {
                             binding: 0,

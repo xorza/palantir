@@ -12,7 +12,7 @@ pub(crate) fn magenta() -> RgbaF16 {
 
 /// A gradient whose stops are distinct for every `i` below 2^24 (`i`'s three low bytes are the
 /// first stop's color). Only the ramp keys a row, so varying geometry would silently reuse one.
-pub(crate) fn distinct_grad(i: u32) -> Gradient {
+pub(crate) fn distinct_gradient(i: u32) -> Gradient {
     assert!(i < 1 << 24, "{i} does not fit three color bytes");
     let [r, g, b, _] = i.to_le_bytes();
     Gradient::horizontal([
@@ -21,9 +21,9 @@ pub(crate) fn distinct_grad(i: u32) -> Gradient {
     ])
 }
 
-/// [`distinct_grad`]'s ramp.
+/// [`distinct_gradient`]'s ramp.
 pub(crate) fn ramp(i: u32) -> ColorRamp {
-    distinct_grad(i).ramp
+    distinct_gradient(i).ramp
 }
 
 /// `ramp`'s row, as a flush bakes it.

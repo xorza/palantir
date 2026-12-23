@@ -37,7 +37,7 @@ impl EffectDevice {
         let group = gpu
             .device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("palantir.effect.bgl"),
+                label: Some("palantir.effect.bind_group_layout"),
                 entries: &[texture_binding::storage_entry(0)],
             });
         let images = |slots: usize| match u8::try_from(slots).unwrap() {
@@ -46,7 +46,7 @@ impl EffectDevice {
         };
         let color = array::from_fn(|slots| {
             gpu.pipeline_layout(
-                "palantir.effect.pl",
+                "palantir.effect.pipeline_layout",
                 &[
                     Some(binding.frame_layout()),
                     images(slots),
@@ -57,7 +57,7 @@ impl EffectDevice {
         });
         let backdrop = array::from_fn(|slots| {
             gpu.pipeline_layout(
-                "palantir.effect.backdrop.pl",
+                "palantir.effect.backdrop.pipeline_layout",
                 &[
                     Some(binding.frame_layout()),
                     images(slots),

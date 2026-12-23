@@ -222,25 +222,25 @@ fn compact_cluster_of_four_merges_by_rows_at_default_budget() {
 /// 60 000 collapses them.
 #[test]
 fn screenshot_cluster_budget_sweep() {
-    let rs = [
+    let rects = [
         Rect::new(80.0, 300.0, 80.0, 230.0),
         Rect::new(260.0, 360.0, 140.0, 70.0),
         Rect::new(260.0, 510.0, 230.0, 20.0),
         Rect::new(80.0, 580.0, 170.0, 20.0),
     ];
-    let bbox = rs.iter().copied().reduce(Rect::union).unwrap();
+    let bbox = rects.iter().copied().reduce(Rect::union).unwrap();
     let cases: &[(&str, f32, Vec<Rect>)] = &[
         (
             "default_budget_stays_split",
             DEFAULT_PASS_BUDGET_PX,
-            rs.to_vec(),
+            rects.to_vec(),
         ),
-        ("tight_budget_stays_split", 7_000.0, rs.to_vec()),
+        ("tight_budget_stays_split", 7_000.0, rects.to_vec()),
         ("high_budget_collapses", 60_000.0, vec![bbox]),
     ];
     for (label, budget_px, want) in cases {
         let mut region = Fold::new(*budget_px);
-        for r in rs {
+        for r in rects {
             region.add(r);
         }
         assert_eq!(region.rects(), *want, "case: {label}");

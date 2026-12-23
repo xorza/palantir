@@ -585,8 +585,8 @@ impl Tree {
         let child_end = self.records.subtree_end()[i];
 
         if let Some(parent) = scratch.open_frames.last().map(|f| f.node) {
-            let pi = parent.idx();
-            self.records.cols_mut().subtree_end[pi].merge_child(child_end);
+            let parent_idx = parent.idx();
+            self.records.cols_mut().subtree_end[parent_idx].merge_child(child_end);
         }
     }
 

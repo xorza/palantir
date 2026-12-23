@@ -81,10 +81,10 @@ fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
 
 /// A template fragment's fill and coverage read its region, on the GPU, each value hand-computed
 /// from the coverage `0.5 − d`, clamped, at the distance `d` its region reads: none in the
-/// interior, a band's `geo.x`, a ring's `|geo| − ring_r`. The interior takes the premultiplied
-/// fill `(0.1, 0.2, 0.3, 0.5)` and full coverage at a `geo` a band would read as 5 px out,
-/// nothing. A band reads `geo.x` alone: at `(0, 9)` the box at `d = 0`, as
-/// [`a_boxs_fill_and_border_weigh_by_area`] has it, `(0.275, 0.05, 0.075, 0.375)` and coverage
+/// interior, a band's `edge_coords.x`, a ring's `|edge_coords| − ring_r`. The interior takes the
+/// premultiplied fill `(0.1, 0.2, 0.3, 0.5)` and full coverage at an `edge_coords` a band would
+/// read as 5 px out, nothing. A band reads `edge_coords.x` alone: at `(0, 9)` the box at `d = 0`,
+/// as [`a_boxs_fill_and_border_weigh_by_area`] has it, `(0.275, 0.05, 0.075, 0.375)` and coverage
 /// 0.5, and at `(−0.25, 0)` `(0.3, 0.1, 0.15, 0.5)` and 0.75. A ring at `(3, 4)` of radius 5 is at
 /// `d = 0` too, where a band would read 3 px out; of radius 4.75 at `d = 0.25`: `o = 0.25`,
 /// `i = 0`, the band's `(0.55, 0.1, 0.15, 0.75) · 0.25 = (0.1375, 0.025, 0.0375, 0.1875)` and
@@ -97,7 +97,7 @@ fn a_template_fragment_reads_its_region() {
     let fill = [0.2, 0.4, 0.6, 0.5];
     let border = [1.0, 0.0, 0.0, 0.5];
     let at_edge = [0.275, 0.05, 0.075, 0.375];
-    // `(region, geo, ring_r)`, then the fill and the coverage.
+    // `(region, edge_coords, ring_r)`, then the fill and the coverage.
     let cases = [
         ([INTERIOR, 5.0, 0.0, 0.0], [0.1, 0.2, 0.3, 0.5], 1.0),
         ([BAND, 0.0, 9.0, 0.0], at_edge, 0.5),

@@ -163,20 +163,20 @@ impl BackdropWalk {
         self.sort_runs(rects);
         let mut walked: ArrayVec<[RawMark; DirtyBackdrops::CAP]> = ArrayVec::new();
         for (pos, backdrop) in backdrops {
-            let fp = backdrop.footprint;
+            let footprint = backdrop.footprint;
             let ready = self.runs.partition_point(|run| run.key <= pos);
             let before = ready
                 .checked_sub(1)
-                .is_some_and(|last| self.runs[last].prefix_bounds.intersects(fp))
+                .is_some_and(|last| self.runs[last].prefix_bounds.intersects(footprint))
                 && self.runs[..ready].iter().any(|run| {
-                    run.bounds.intersects(fp)
+                    run.bounds.intersects(footprint)
                         && rects[run.rects.start as usize..run.rects.end as usize]
                             .iter()
-                            .any(|r| r.intersects(fp))
+                            .any(|r| r.intersects(footprint))
                 });
             let walked_before = walked
                 .iter()
-                .any(|mark| mark.pos < pos && rects[mark.start as usize].intersects(fp));
+                .any(|mark| mark.pos < pos && rects[mark.start as usize].intersects(footprint));
             if self.held.contains(backdrop.key) && !before && !walked_before {
                 continue;
             }

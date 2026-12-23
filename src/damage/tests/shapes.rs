@@ -147,7 +147,7 @@ fn removed_widget_contributes_prev_rect_to_damage() {
 
 /// An added widget contributes its current rect and lands in the dirty list.
 #[test]
-fn added_widget_contributes_curr_rect_to_damage() {
+fn added_widget_contributes_current_rect_to_damage() {
     let mut h = Harness::mono(DISPLAY.physical);
     frame(&mut h, |ui| {
         Panel::hstack()

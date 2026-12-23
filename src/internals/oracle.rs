@@ -103,15 +103,15 @@ impl Oracle {
 /// Lay `h`'s forest out again with a cold engine, no measure cache and no last run, and assert
 /// every plane's result equals the last frame's: each node's arranged rect and scroll content, and
 /// each shaped run's extent and buffer key, as a stale measure can arrange at the right rect while
-/// it paints the text it was shaped to. `msg` names the failure.
-pub(crate) fn assert_layout_matches_cold(h: &Harness, msg: &str) {
+/// it paints the text it was shaped to. `message` names the failure.
+pub(crate) fn assert_layout_matches_cold(h: &Harness, message: &str) {
     let mut engine = LayoutEngine::new(h.ui().shaper().clone());
     let mut cold = Layout::default();
     engine.run(h.ui().forest(), h.ui().display().logical_rect(), &mut cold);
     for (plane, tree) in h.ui().forest().trees.iter_paint_order() {
         let (warm, cold) = (h.ui().plane_layout(plane), &cold[plane]);
         for (node, id) in tree.records.widget_id().iter().enumerate() {
-            let at = || format!("{msg}: {plane:?} node {node} ({id:?})");
+            let at = || format!("{message}: {plane:?} node {node} ({id:?})");
             assert_eq!(warm.rect[node], cold.rect[node], "rect of {}", at());
             assert_eq!(
                 warm.scroll_content[node],

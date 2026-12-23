@@ -9,7 +9,7 @@ struct TemplateOut {
     // `PALANTIR_REGION_BAND` or `PALANTIR_REGION_RING`.
     @location(0) @interpolate(flat) region: u32,
     // A band's signed distance to its edge in `x`; a ring's position from its arc's center.
-    @location(1) geo: vec2<f32>,
+    @location(1) edge_coords: vec2<f32>,
     // A ring's arc radius.
     @location(2) @interpolate(flat) ring_r: f32,
     // The fill and the border's color, as the instance packs them: four f16 lanes two to a
@@ -30,16 +30,16 @@ struct TemplateOut {
 // distance has a closed form, so the fragment takes the fill alone inside, interpolates the
 // distance across an edge's band, and measures one length across a corner's ring.
 @vertex
-fn vs_template(@builtin(vertex_index) vi: u32, shape: PalantirShapeIn, quad: QuadIn) -> TemplateOut {
+fn vs_template(@builtin(vertex_index) vertex_idx: u32, shape: PalantirShapeIn, quad: QuadIn) -> TemplateOut {
     let q = quad_vertex(0u, shape, quad);
     let pos = shape.rect.xy;
     let size = shape.rect.zw;
     let rotation = shape.inradius_rotation.y;
     let s = palantir_shape_of(shape, select(4u, 3u, form_is_triangle()));
-    let v = palantir_template_vertex(palantir_fill_outlines(s, quad.border_width), vi);
+    let v = palantir_template_vertex(palantir_fill_outlines(s, quad.border_width), vertex_idx);
     var out: TemplateOut;
     out.region = v.region;
-    out.geo = v.geo;
+    out.edge_coords = v.edge_coords;
     out.ring_r = v.ring_r;
     out.fill_packed = quad.fill_packed;
     out.border_color_packed = quad.border_color_packed;
@@ -82,5 +82,5 @@ fn template_color(in: TemplateOut) -> vec4<f32> {
         in.fill_lut_row,
     );
     let border_color = unpack_f16x4(in.border_color_packed);
-    return palantir_template_fill(in.region, in.geo, in.ring_r, fill, border_color, in.border_width);
+    return palantir_template_fill(in.region, in.edge_coords, in.ring_r, fill, border_color, in.border_width);
 }

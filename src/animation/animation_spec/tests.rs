@@ -7,7 +7,7 @@ use ron::ser;
 use std::time::Duration;
 
 #[test]
-fn anim_spec_construction_validates_and_canonicalizes() {
+fn animation_spec_construction_validates_and_canonicalizes() {
     let instant_zero = AnimationSpec::duration(Duration::ZERO, Easing::Linear);
     let instant_sub_eps = AnimationSpec::duration(Duration::from_micros(50), Easing::Linear);
     assert!(instant_zero.is_instant());

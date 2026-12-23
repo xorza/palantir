@@ -113,15 +113,15 @@ struct VsOut {
     // Curve parameter `t` ∈ [0, 1] for LUT sampling; constant along a cross-section.
     @location(6) curve_t: f32,
     // Fragment position in physical px, for the per-fragment clip and join metrics.
-    @location(7) phys: vec2<f32>,
+    @location(7) pos_physical: vec2<f32>,
     // FLAG_CLIP: two keep-half-plane normals `(n0, n1)`, pre-oriented so "keep" is
-    // `dot(phys - anchor, n) <= 0`; zero normal = pass.
+    // `dot(pos_physical - anchor, n) <= 0`; zero normal = pass.
     // FLAG_JOIN: `(-d_a, d_b)`, the face planes of the two segments (d_a into the joint, d_b out
     // of it), same convention.
-    @location(8) @interpolate(flat) jv0: vec4<f32>,
+    @location(8) @interpolate(flat) plane_normals: vec4<f32>,
     // FLAG_CLIP: the two plane anchors `(a0, a1)` (segment endpoints).
     // FLAG_JOIN: the joint point `P` in both halves.
-    @location(9) @interpolate(flat) jv1: vec4<f32>,
+    @location(9) @interpolate(flat) plane_anchors: vec4<f32>,
     @location(10) @interpolate(flat) chain: u32,
 };
 
@@ -170,12 +170,12 @@ fn cubic_pos_tan(p0: vec2<f32>, p1: vec2<f32>, p2: vec2<f32>, p3: vec2<f32>, t: 
 // tangent's *sign* must follow the sweep direction so cap extension points outward at both ends.
 // `select` instead of `sign()`: a degenerate a0 == a1 must not zero the tangent.
 fn arc_pos_tan(center: vec2<f32>, radius: f32, a0: f32, a1: f32, t: f32) -> PosTan {
-    let ang = mix(a0, a1, t);
-    let cs = vec2<f32>(cos(ang), sin(ang));
+    let angle = mix(a0, a1, t);
+    let cos_sin = vec2<f32>(cos(angle), sin(angle));
     var out: PosTan;
-    out.pos = center + radius * cs;
+    out.pos = center + radius * cos_sin;
     let dir = select(-1.0, 1.0, a1 >= a0);
-    out.tan = dir * vec2<f32>(-cs.y, cs.x);
+    out.tan = dir * vec2<f32>(-cos_sin.y, cos_sin.x);
     return out;
 }
 
@@ -194,9 +194,9 @@ fn stroke_pos_tan(in: VsIn, t: f32) -> PosTan {
 }
 
 @vertex
-fn vs(in: VsIn, @builtin(vertex_index) vid: u32) -> VsOut {
-    let section = vid / 2u;
-    let side = select(-1.0, 1.0, (vid & 1u) != 0u);
+fn vs(in: VsIn, @builtin(vertex_index) vertex_idx: u32) -> VsOut {
+    let section = vertex_idx / 2u;
+    let side = select(-1.0, 1.0, (vertex_idx & 1u) != 0u);
     let core_half = max(in.width * 0.5, 0.0);
     let half_w = core_half + PALANTIR_AA_HALF_WIDTH;
 
@@ -206,11 +206,11 @@ fn vs(in: VsIn, @builtin(vertex_index) vid: u32) -> VsOut {
     out.offset = 0.0;
     out.cap_t = 0.0;
     out.curve_t = 0.0;
-    out.jv0 = vec4<f32>(0.0);
-    out.jv1 = vec4<f32>(0.0);
+    out.plane_normals = vec4<f32>(0.0);
+    out.plane_anchors = vec4<f32>(0.0);
     out.color = premultiply(in.color0.rgb, in.color0.a);
     var flags = select(0u, FLAG_RAMP_FILL, (in.fill_kind & PALANTIR_FILL_TAG_MASK) == PALANTIR_FILL_RAMP);
-    var phys: vec2<f32>;
+    var pos_physical: vec2<f32>;
 
     if (in.kind >= KIND_JOIN_ROUND) {
         // Join billboards: tile the strip's 16 quads across one billboard around P = p0. The
@@ -228,9 +228,9 @@ fn vs(in: VsIn, @builtin(vertex_index) vid: u32) -> VsOut {
             flags |= FLAG_JOIN_BEVEL;
         }
         let section_t = f32(section) * INVERSE_SEGMENT_COUNT;
-        phys = p + vec2<f32>(mix(-r_bbox, r_bbox, section_t), side * r_bbox);
-        out.jv0 = vec4<f32>(in.p1, in.p2);
-        out.jv1 = vec4<f32>(p, p);
+        pos_physical = p + vec2<f32>(mix(-r_bbox, r_bbox, section_t), side * r_bbox);
+        out.plane_normals = vec4<f32>(in.p1, in.p2);
+        out.plane_anchors = vec4<f32>(p, p);
         flags |= FLAG_CLIP | FLAG_JOIN;
     } else {
         let local_t = f32(section) * INVERSE_SEGMENT_COUNT;
@@ -271,7 +271,7 @@ fn vs(in: VsIn, @builtin(vertex_index) vid: u32) -> VsOut {
         }
 
         let offset = side * half_w;
-        phys = pos + normal * offset + tan_n * cap_shift;
+        pos_physical = pos + normal * offset + tan_n * cap_shift;
         out.offset = offset;
         out.cap_t = cap_t;
         out.curve_t = t;
@@ -288,14 +288,14 @@ fn vs(in: VsIn, @builtin(vertex_index) vid: u32) -> VsOut {
             // neighbor lanes (zero = cap end, no clip) as exact negations of the same sum for
             // adjacent segments, so the clip partitions their overlap bit-exactly.
             flags |= FLAG_CLIP;
-            out.jv0 = vec4<f32>(in.p1, in.p2);
-            out.jv1 = vec4<f32>(in.p0, in.p3);
+            out.plane_normals = vec4<f32>(in.p1, in.p2);
+            out.plane_anchors = vec4<f32>(in.p0, in.p3);
         }
     }
 
     out.flags = flags;
-    out.phys = phys;
-    out.clip = palantir_clip_from_px(phys);
+    out.pos_physical = pos_physical;
+    out.clip = palantir_clip_from_px(pos_physical);
     out.chain = in.chain;
     return out;
 }
@@ -306,25 +306,25 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
     if ((in.flags & FLAG_JOIN) != 0u) {
         // Exact per-kind distance metric around P; the face-plane clip below restricts it to
         // the wedge.
-        let d_a = -in.jv0.xy;
-        let d_b = in.jv0.zw;
-        let rel = in.phys - in.jv1.xy;
-        var r = length(rel);
+        let d_a = -in.plane_normals.xy;
+        let d_b = in.plane_normals.zw;
+        let from_joint = in.pos_physical - in.plane_anchors.xy;
+        var r = length(from_joint);
         if ((in.flags & FLAG_JOIN_MITER) != 0u) {
             // Miter: filled out to where either centerline distance reaches the stroke edge.
-            r = max(abs(perp_dot(d_a, rel)), abs(perp_dot(d_b, rel)));
+            r = max(abs(perp_dot(d_a, from_joint)), abs(perp_dot(d_b, from_joint)));
         }
         coverage = band_coverage(in.core_half, r);
         if ((in.flags & FLAG_JOIN_BEVEL) != 0u) {
             // Bevel: cut the round base at the line through the two strip core corners, at
-            // distance `core·cos_half` from P along the convex bisector `s·nsum/len`, with
+            // distance `core·cos_half` from P along the convex bisector `s·normal_sum/len`, with
             // `cos_half = len/2`.
-            let nsum = perp(d_a) + perp(d_b);
-            let len = length(nsum);
+            let normal_sum = perp(d_a) + perp(d_b);
+            let len = length(normal_sum);
             let s = select(1.0, -1.0, perp_dot(d_a, d_b) > 0.0);
-            let d_bev = s * dot(rel, nsum) / len
+            let d_bevel = s * dot(from_joint, normal_sum) / len
                 - in.core_half * (0.5 * len);
-            coverage = min(coverage, palantir_edge_coverage(d_bev));
+            coverage = min(coverage, palantir_edge_coverage(d_bevel));
         }
     } else {
         // Body (cap_t == 0) and Square cap (cap_t > 0) use the cross-strip distance; a Round cap
@@ -340,8 +340,8 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         // Keep-half-plane tests (bisector clip for segments, face planes for joins). Hard cut:
         // the planes partition fragments between primitives exactly and both sides carry
         // identical coverage at the seam, so no AA is needed.
-        let s0 = dot(in.phys - in.jv1.xy, in.jv0.xy);
-        let s1 = dot(in.phys - in.jv1.zw, in.jv0.zw);
+        let s0 = dot(in.pos_physical - in.plane_anchors.xy, in.plane_normals.xy);
+        let s1 = dot(in.pos_physical - in.plane_anchors.zw, in.plane_normals.zw);
         if (max(s0, s1) > 0.0) {
             coverage = 0.0;
         }

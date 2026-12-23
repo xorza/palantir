@@ -215,7 +215,7 @@ impl LayoutDriver for WrapStack {
             let leftover = (main_avail - line_main).max(0.0);
             let JustifyOffsets {
                 start: start_offset,
-                gap: eff_gap,
+                gap: justified_gap,
             } = JustifyOffsets::new(
                 justify,
                 JustifyRow {
@@ -229,7 +229,7 @@ impl LayoutDriver for WrapStack {
             for i in line_start..line_end {
                 let c = pass.wrap_scratch_mut().at(i);
                 if i > line_start {
-                    main_cursor += eff_gap;
+                    main_cursor += justified_gap;
                 }
                 let main_size = axis.main(pass.desired(c));
                 // Cross axis within the line's extent, as Stack.

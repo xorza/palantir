@@ -154,8 +154,9 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   `h`, `min` `max`, `dt`, `bbox`, `eps`, `inf`, `ctrl` `alt` `mods`, `fmt`, `config`, `spec`,
   `stats`, `params`, `attrs`, `args`, `buf`, `len`, `rec`, `avail`, `op`, `src` `dst`, `lo` `hi`,
   `def`, `ident`, `init`, `iter`, `req`, `seq`, `num`, `ty`, `str`, `info`, `ref`, `sub`, `coord`,
-  `win`, `acc`, `dim`, `vis`, `mag`, `pre`, `diff`, `dx` `dy`, `cx` `cy`, `tl` `tr` `bl` `br`,
-  `cmds`. Refused: a closed list of every abbreviation, which each new term of the field breaks;
+  `win`, `acc`, `dim`, `vis`, `mag`, `pre`, `diff`, `alloc`, `approx`, `tl` `tr` `bl` `br`,
+  `cmds`. One letter may stand before an axis or an operand: `dx` `dy`, `cx` `cy`, `iw` `ih`, `ha`
+  `hb`. Refused: a closed list of every abbreviation, which each new term of the field breaks;
   any word std uses, which a reader must look up; a local's initials (`lc` for a `PlaneCascade`),
   which only its author can read. A setter's one argument may be a letter its type names
   (`padding(p)`), `px` for a length; a `bool` is named for the setting (`editable(editable)`).

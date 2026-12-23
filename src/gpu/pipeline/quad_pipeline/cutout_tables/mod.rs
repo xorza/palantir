@@ -69,7 +69,7 @@ struct StagedBake {
 
 impl CutoutTables {
     pub(crate) fn new(gpu: &Gpu, shader: &wgpu::ShaderModule) -> Self {
-        let bake_layout = gpu.pipeline_layout("palantir.quad.cutouts.pl", &[]);
+        let bake_layout = gpu.pipeline_layout("palantir.quad.cutouts.pipeline_layout", &[]);
         let bake_pipeline = PipelineRecipe {
             vertex_entry: "vs_cutout_bake",
             vertex_buffers: &[Some(BAKE_LAYOUT)],

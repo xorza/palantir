@@ -111,42 +111,54 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
             material,
         }),
     };
-    let sh = Shadow {
+    let shadow = Shadow {
         color: RgbaF32::BLACK,
         offset: Vec2::new(1.0, 2.0),
         blur: 3.0,
         spread: 1.0,
         kind: ShadowKind::Drop,
     };
-    moves("Quad/Box.shadow", &base, &box_with(sh, None));
+    moves("Quad/Box.shadow", &base, &box_with(shadow, None));
     for (label, changed) in [
         (
             "color",
             Shadow {
                 color: RgbaF32::WHITE,
-                ..sh
+                ..shadow
             },
         ),
         (
             "offset",
             Shadow {
                 offset: Vec2::new(9.0, 2.0),
-                ..sh
+                ..shadow
             },
         ),
-        ("blur", Shadow { blur: 4.0, ..sh }),
-        ("spread", Shadow { spread: 2.0, ..sh }),
+        (
+            "blur",
+            Shadow {
+                blur: 4.0,
+                ..shadow
+            },
+        ),
+        (
+            "spread",
+            Shadow {
+                spread: 2.0,
+                ..shadow
+            },
+        ),
         (
             "inset",
             Shadow {
                 kind: ShadowKind::Inset,
-                ..sh
+                ..shadow
             },
         ),
     ] {
         moves(
             &format!("Quad/Box.shadow.{label}"),
-            &box_with(sh, None),
+            &box_with(shadow, None),
             &box_with(changed, None),
         );
     }
@@ -161,23 +173,23 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
         &quad_box(rect(0.0), rounded, solid, stroke2),
     );
     // A gradient's content hash rides in its brush; its frame-local id does not move the hash.
-    let grad = |id, hash| LoweredBrush::Gradient {
+    let gradient = |id, hash| LoweredBrush::Gradient {
         id: GradientId(id),
         hash: ContentHash::from_u64(hash),
     };
-    let grad_box = |fill| quad_box(rect(0.0), rounded, fill, stroke);
+    let gradient_box = |fill| quad_box(rect(0.0), rounded, fill, stroke);
     moves(
         "Quad/Box.fill gradient hash",
-        &grad_box(grad(0, 1)),
-        &grad_box(grad(0, 2)),
+        &gradient_box(gradient(0, 1)),
+        &gradient_box(gradient(0, 2)),
     );
     excluded(
         "Quad/Box.fill gradient id",
-        &grad_box(grad(0, 1)),
-        &grad_box(grad(5, 1)),
+        &gradient_box(gradient(0, 1)),
+        &gradient_box(gradient(5, 1)),
     );
 
-    let tri = |corners, radius, placement, fill, stroke| ShapeRecord::Closed {
+    let triangle = |corners, radius, placement, fill, stroke| ShapeRecord::Closed {
         geometry: ClosedGeometry::Triangle(TriangleGeometry {
             corners,
             radius,
@@ -192,7 +204,7 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
     };
     let corners = [point(0.0), point(1.0), point(2.0)];
     let natural = PointPlacement::NATURAL;
-    let base = tri(corners, 1.0, natural, solid, stroke);
+    let base = triangle(corners, 1.0, natural, solid, stroke);
     for (label, moved) in [
         ("a", [point(9.0), point(1.0), point(2.0)]),
         ("b", [point(0.0), point(9.0), point(2.0)]),
@@ -201,43 +213,43 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
         moves(
             &format!("Quad/Triangle.corners.{label}"),
             &base,
-            &tri(moved, 1.0, natural, solid, stroke),
+            &triangle(moved, 1.0, natural, solid, stroke),
         );
     }
     moves(
         "Quad/Triangle.radius",
         &base,
-        &tri(corners, 2.0, natural, solid, stroke),
+        &triangle(corners, 2.0, natural, solid, stroke),
     );
     for (label, placement) in placements(rect) {
         moves(
             &format!("Quad/Triangle.placement.{label}"),
             &base,
-            &tri(corners, 1.0, placement, solid, stroke),
+            &triangle(corners, 1.0, placement, solid, stroke),
         );
     }
     moves(
         "Quad/Triangle.fill",
         &base,
-        &tri(corners, 1.0, natural, LoweredBrush::Solid(red), stroke),
+        &triangle(corners, 1.0, natural, LoweredBrush::Solid(red), stroke),
     );
-    let grad_tri = |fill| tri(corners, 1.0, natural, fill, stroke);
+    let gradient_triangle = |fill| triangle(corners, 1.0, natural, fill, stroke);
     moves(
         "Quad/Triangle.fill gradient hash",
-        &grad_tri(grad(0, 1)),
-        &grad_tri(grad(0, 2)),
+        &gradient_triangle(gradient(0, 1)),
+        &gradient_triangle(gradient(0, 2)),
     );
     excluded(
         "Quad/Triangle.fill gradient id",
-        &grad_tri(grad(0, 1)),
-        &grad_tri(grad(5, 1)),
+        &gradient_triangle(gradient(0, 1)),
+        &gradient_triangle(gradient(5, 1)),
     );
     let ShapeRecord::Closed {
         geometry: ClosedGeometry::Triangle(geometry),
         paint: ClosedPaint::Fill(LoweredPaint { fill, border, .. }),
     } = base
     else {
-        unreachable!("`tri` builds a triangle");
+        unreachable!("`triangle` builds a triangle");
     };
     moves(
         "Quad/Triangle.material",
@@ -255,7 +267,7 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
     moves(
         "Quad/Triangle.border",
         &base,
-        &tri(corners, 1.0, natural, solid, stroke2),
+        &triangle(corners, 1.0, natural, solid, stroke2),
     );
 
     // A stroke's paint, apart from a border's: each of its fields moves the hash of every kind of
@@ -312,14 +324,14 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
         placement: PointPlacement::NATURAL,
         content_hash: ContentHash::from_u64(7),
     };
-    let poly = |geometry, stroke| ShapeRecord::Stroke {
+    let stroked_polyline = |geometry, stroke| ShapeRecord::Stroke {
         geometry: StrokeGeometry::Polyline(geometry),
         stroke,
     };
-    let base = poly(polyline, line);
+    let base = stroked_polyline(polyline, line);
     // A dash moves the hash by each of its lengths, not by its presence alone.
     let dashed = |on, off| {
-        poly(
+        stroked_polyline(
             polyline,
             LoweredStroke {
                 dash: Some(Dash::new(on, off)),
@@ -340,7 +352,7 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
     moves(
         "Polyline.content_hash",
         &base,
-        &poly(
+        &stroked_polyline(
             PolylineGeometry {
                 content_hash: ContentHash::from_u64(8),
                 ..polyline
@@ -359,7 +371,7 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
         moves(
             &format!("Polyline.stroke.{label}"),
             &base,
-            &poly(polyline, stroke),
+            &stroked_polyline(polyline, stroke),
         );
     }
     // The spans are frame-local, the colors' kind is folded into `content_hash` at lowering, and
@@ -394,7 +406,11 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
             },
         ),
     ] {
-        excluded(&format!("Polyline.{label}"), &base, &poly(geometry, line));
+        excluded(
+            &format!("Polyline.{label}"),
+            &base,
+            &stroked_polyline(geometry, line),
+        );
     }
 
     let recorded = |hash| RecordedText {

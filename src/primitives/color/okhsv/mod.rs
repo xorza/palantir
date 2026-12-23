@@ -93,9 +93,9 @@ impl OkhsvSlice {
     pub(crate) fn col(self, s: f32) -> OkhsvCol {
         let saturation = domain::fraction(s);
 
-        let denom = ANCHOR_S + self.slopes.t - self.slopes.t * self.k * saturation;
-        let l_v = 1.0 - saturation * ANCHOR_S / denom;
-        let c_v = saturation * self.slopes.t * ANCHOR_S / denom;
+        let denominator = ANCHOR_S + self.slopes.t - self.slopes.t * self.k * saturation;
+        let l_v = 1.0 - saturation * ANCHOR_S / denominator;
+        let c_v = saturation * self.slopes.t * ANCHOR_S / denominator;
         OkhsvCol {
             cos: self.cos,
             sin: self.sin,

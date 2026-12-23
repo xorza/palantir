@@ -566,10 +566,14 @@ impl Slot {
 
     fn consume(&self, publisher: &mut Publisher<'_>) {
         let record = &self.record;
-        self.timestamps.read(|ts| {
-            publisher.timestamps(ts, &record.segment_kinds, self.timestamps_count as usize);
-            publisher.copy_out(ts, record.copied_out);
-            publisher.backdrops(ts, record.backdrop_breaks);
+        self.timestamps.read(|timestamps| {
+            publisher.timestamps(
+                timestamps,
+                &record.segment_kinds,
+                self.timestamps_count as usize,
+            );
+            publisher.copy_out(timestamps, record.copied_out);
+            publisher.backdrops(timestamps, record.backdrop_breaks);
         });
         if let Some(stats) = &self.stats {
             stats
@@ -590,11 +594,11 @@ struct Publisher<'a> {
 impl Publisher<'_> {
     /// Parses `count` resolved timestamps and publishes pass and per-kind durations; a segment of
     /// no kind counts in none.
-    fn timestamps(&mut self, ts: &[u8], segment_kinds: &[Option<BatchKind>], count: usize) {
+    fn timestamps(&mut self, timestamps: &[u8], segment_kinds: &[Option<BatchKind>], count: usize) {
         // Pass duration = last - first. The per-kind table clears on every measured frame, so a
         // begin/end-only frame doesn't keep stale values.
         if count >= 2 {
-            self.sink.pass = Some(self.span(ts, 0, count - 1));
+            self.sink.pass = Some(self.span(timestamps, 0, count - 1));
             self.sink.kinds = [None; BatchKind::COUNT];
         }
         if count >= 3 {
@@ -604,7 +608,7 @@ impl Publisher<'_> {
                 let Some(kind) = segment_kinds.get(i).copied().flatten() else {
                     continue;
                 };
-                let segment = self.span(ts, i, i + 1);
+                let segment = self.span(timestamps, i, i + 1);
                 seen[kind.idx()] = true;
                 per_kind[kind.idx()] = per_kind[kind.idx()].saturating_add(segment);
             }
@@ -616,19 +620,19 @@ impl Publisher<'_> {
         }
     }
 
-    fn copy_out(&mut self, ts: &[u8], copied_out: bool) {
+    fn copy_out(&mut self, timestamps: &[u8], copied_out: bool) {
         let begin = COPY_OUT_IDX as usize;
-        let time = copied_out.then(|| self.span(ts, begin, begin + 1));
+        let time = copied_out.then(|| self.span(timestamps, begin, begin + 1));
         self.sink.copy_out = time;
     }
 
     /// The sums of `breaks` backdrop breaks' capture and blur times; a frame with none clears
     /// both.
-    fn backdrops(&mut self, ts: &[u8], breaks: u32) {
+    fn backdrops(&mut self, timestamps: &[u8], breaks: u32) {
         let at = |at: u32, phase: u32| (BACKDROP_IDX + 3 * at + phase) as usize;
         let sum = |from: u32, to: u32| {
             (0..breaks)
-                .map(|b| self.span(ts, at(b, from), at(b, to)))
+                .map(|b| self.span(timestamps, at(b, from), at(b, to)))
                 .fold(Duration::ZERO, Duration::saturating_add)
         };
         let timed = breaks > 0;
@@ -663,9 +667,10 @@ impl Publisher<'_> {
         clippy::cast_sign_loss,
         reason = "a tick delta is a saturating difference and the period is positive, so the product is never negative"
     )]
-    fn span(&self, ts: &[u8], from: usize, to: usize) -> Duration {
+    fn span(&self, timestamps: &[u8], from: usize, to: usize) -> Duration {
         Duration::from_nanos(
-            (tick(ts, to).saturating_sub(tick(ts, from)) as f64 * f64::from(self.period_ns)) as u64,
+            (tick(timestamps, to).saturating_sub(tick(timestamps, from)) as f64
+                * f64::from(self.period_ns)) as u64,
         )
     }
 }

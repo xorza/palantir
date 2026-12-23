@@ -76,8 +76,8 @@ fn interleaved_shapes_record_correct_order() {
             .response
             .node(ui)
     });
-    let pi = p.idx();
-    let p_shapes = h.ui().tree(Layer::Main).records.shape_span()[pi];
+    let p_idx = p.idx();
+    let p_shapes = h.ui().tree(Layer::Main).records.shape_span()[p_idx];
     assert_eq!(p_shapes.len, 3);
     let children: Vec<_> = h.main_child_ids(p);
     assert_eq!(children.len(), 2);

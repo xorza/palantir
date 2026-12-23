@@ -94,14 +94,21 @@ impl<'a> Modal<'a> {
     pub fn show<R>(mut self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> OverlayResponse<R> {
         let root_id = self.widget.resolve(ui);
 
-        // `mt.panel` is still borrowed at `scope.record`, which owns `ui` mutably.
+        // `theme.panel` is still borrowed at `scope.record`, which owns `ui` mutably.
         let ui_theme = Rc::clone(ui.theme());
-        let mt = self.style.unwrap_or(&ui_theme.modal);
-        let dim = MaterialBox::themed(self.scrim.as_ref(), &mt.scrim, mt.scrim_material.as_ref());
-        let panel_box =
-            MaterialBox::themed(self.chrome.as_ref(), &mt.panel, mt.panel_material.as_ref());
-        let theme_padding = mt.padding;
-        let theme_min_width = mt.min_width;
+        let theme = self.style.unwrap_or(&ui_theme.modal);
+        let dim = MaterialBox::themed(
+            self.scrim.as_ref(),
+            &theme.scrim,
+            theme.scrim_material.as_ref(),
+        );
+        let panel_box = MaterialBox::themed(
+            self.chrome.as_ref(),
+            &theme.panel,
+            theme.panel_material.as_ref(),
+        );
+        let theme_padding = theme.padding;
+        let theme_min_width = theme.min_width;
 
         let panel = self
             .widget

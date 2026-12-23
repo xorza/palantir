@@ -67,7 +67,7 @@ impl AtlasGroup {
         let layout = gpu
             .device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("palantir.atlas.bgl"),
+                label: Some("palantir.atlas.bind_group_layout"),
                 entries: &entries,
             });
         Self {
@@ -101,7 +101,7 @@ impl AtlasGroup {
         textures: &TextureBinding,
     ) -> wgpu::PipelineLayout {
         gpu.pipeline_layout(
-            "palantir.main.pl",
+            "palantir.main.pipeline_layout",
             &[Some(textures.frame_layout()), Some(&self.layout)],
         )
     }
@@ -123,7 +123,7 @@ fn bind(gpu: &Gpu, layout: &wgpu::BindGroupLayout, textures: &AtlasTextures) -> 
         })
         .collect();
     gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("palantir.atlas.bg"),
+        label: Some("palantir.atlas.bind_group"),
         layout,
         entries: &entries,
     })

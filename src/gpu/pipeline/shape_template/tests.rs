@@ -80,11 +80,11 @@ return k.c + (reach / cos(half_step)) * before_arc_dir(k.normal_a, k.normal_b, (
 
 const BEFORE_HEXAGON = vec4<u32>(0x210u, 0x520u, 0x325u, 0x435u);
 
-fn before_vertex(s: PalantirShape, vi: u32, border_width: f32) -> PalantirTemplateVertex {
+fn before_vertex(s: PalantirShape, vertex_idx: u32, border_width: f32) -> PalantirTemplateVertex {
 let depth = border_width + PALANTIR_AA_HALF_WIDTH;
 let ring_triangles = 2u * PALANTIR_ARC_SEGMENTS + 1u;
-let tri = vi / 3u;
-let at = vi % 3u;
+let triangle = vertex_idx / 3u;
+let at = vertex_idx % 3u;
 let rings = s.n * ring_triangles;
 let bands = s.n * 4u;
 var out: PalantirTemplateVertex;
@@ -92,18 +92,18 @@ var kind = PALANTIR_POINT_OUTER;
 var i = 0u;
 var j = 0u;
 var edge = 0u;
-if (tri < rings) {
+if (triangle < rings) {
     out.region = PALANTIR_REGION_RING;
-    i = tri / ring_triangles;
-    let t = tri % ring_triangles;
+    i = triangle / ring_triangles;
+    let t = triangle % ring_triangles;
     let odd = t % 2u == 1u;
     let inner = (odd && at != 1u) || (!odd && at == 2u);
     kind = select(PALANTIR_POINT_OUTER, PALANTIR_POINT_INNER, inner);
     j = t / 2u + u32(at == 1u || (odd && at == 2u));
-} else if (tri < rings + bands) {
+} else if (triangle < rings + bands) {
     out.region = PALANTIR_REGION_BAND;
-    edge = (tri - rings) / 4u;
-    let h = (BEFORE_HEXAGON[(tri - rings) % 4u] >> (4u * at)) & 0xfu;
+    edge = (triangle - rings) / 4u;
+    let h = (BEFORE_HEXAGON[(triangle - rings) % 4u] >> (4u * at)) & 0xfu;
     let next = (edge + 1u) % s.n;
     let first = h == 1u || h == 2u || h == 3u;
     i = select(edge, next, first);
@@ -118,7 +118,7 @@ if (tri < rings) {
     }
 } else {
     out.region = PALANTIR_REGION_INTERIOR;
-    let fan = select(0u, tri - rings - bands + at, at > 0u);
+    let fan = select(0u, triangle - rings - bands + at, at > 0u);
     i = fan / (PALANTIR_ARC_SEGMENTS + 1u);
     j = fan % (PALANTIR_ARC_SEGMENTS + 1u);
     kind = select(PALANTIR_POINT_DEEP, PALANTIR_POINT_INNER, palantir_shape_corner(s, i).r >= depth);
@@ -127,12 +127,12 @@ let k = palantir_shape_corner(s, i);
 out.pos = before_point(k, s.inradius, kind, j, depth);
 out.ring_r = k.r;
 if (out.region == PALANTIR_REGION_RING) {
-    out.geo = out.pos - k.c;
+    out.edge_coords = out.pos - k.c;
 } else if (out.region == PALANTIR_REGION_BAND) {
     let e = palantir_shape_corner(s, edge);
-    out.geo = vec2<f32>(dot(out.pos - e.c, e.normal_b) - e.r, 0.0);
+    out.edge_coords = vec2<f32>(dot(out.pos - e.c, e.normal_b) - e.r, 0.0);
 } else {
-    out.geo = vec2<f32>(0.0);
+    out.edge_coords = vec2<f32>(0.0);
 }
 return out;
 }
@@ -154,9 +154,9 @@ let now = palantir_template_vertex(palantir_fill_outlines(s, q[3].y), u32(q[4].y
 let then = before_vertex(s, u32(q[4].x), q[3].y);
 probe_out[id.x] = array<vec4<f32>, 4>(
     vec4<f32>(f32(now.region), now.ring_r, now.pos),
-    vec4<f32>(now.geo, 0.0, 0.0),
+    vec4<f32>(now.edge_coords, 0.0, 0.0),
     vec4<f32>(f32(then.region), then.ring_r, then.pos),
-    vec4<f32>(then.geo, 0.0, 0.0),
+    vec4<f32>(then.edge_coords, 0.0, 0.0),
 );
 }
 ";
@@ -211,13 +211,13 @@ fn the_indexed_template_draws_the_triangles_it_drew_before() {
         } else {
             &IDXS.triangles
         };
-        for (vi, &u) in idxs.iter().enumerate() {
+        for (vertex_idx, &u) in idxs.iter().enumerate() {
             inputs.push([
                 [p[0], p[1], p[2], p[3]],
                 [p[4], p[5], p[6], p[7]],
                 shape.radius,
                 [shape.inradius, shape.border, shape.corners as f32, 0.0],
-                [vi as f32, f32::from(u), 0.0, 0.0],
+                [vertex_idx as f32, f32::from(u), 0.0, 0.0],
             ]);
         }
     }
@@ -228,17 +228,17 @@ fn the_indexed_template_draws_the_triangles_it_drew_before() {
         constants: &[shape_template::CONSTANT],
     };
     let got: Vec<[[f32; 4]; 4]> = shader.probe("", &inputs);
-    for (input, [now, now_geo, then, then_geo]) in inputs.iter().zip(got) {
+    for (input, [now, now_edge_coords, then, then_edge_coords]) in inputs.iter().zip(got) {
         let at = (input[3], input[4][0]);
         assert_eq!(now[..2], then[..2], "{at:?}: region and arc radius");
         for (g, w) in now[2..]
             .iter()
-            .chain(&now_geo[..2])
-            .zip(then[2..].iter().chain(&then_geo[..2]))
+            .chain(&now_edge_coords[..2])
+            .zip(then[2..].iter().chain(&then_edge_coords[..2]))
         {
             assert!(
                 (g - w).abs() <= 2e-3 * w.abs().max(1.0),
-                "{at:?}: {now:?} {now_geo:?} against {then:?} {then_geo:?}",
+                "{at:?}: {now:?} {now_edge_coords:?} against {then:?} {then_edge_coords:?}",
             );
         }
     }
@@ -269,7 +269,7 @@ let v = palantir_template_vertex(
 );
 probe_out[id.x] = array<vec4<f32>, 2>(
     vec4<f32>(f32(v.region), v.ring_r, v.pos),
-    vec4<f32>(v.geo, 0.0, 0.0),
+    vec4<f32>(v.edge_coords, 0.0, 0.0),
 );
 }
 ";
@@ -281,8 +281,8 @@ probe_out[id.x] = array<vec4<f32>, 2>(
 /// `(−20, 10)` and `(10, −20)`, and the two circumscribing points `2 · 30 / |s|² · s` out
 /// along `s = n + h`, `h` the bisector `(−1, −1)/√2`, `|s|² = 2 + √2`, which reach
 /// `(−20, 10 − 30(√2 − 1))` and its mirror. Its inner chain runs at `10 − 0.5`: `(0.5, 10)`,
-/// `10 − 9.5/√2` on both axes, `(10, 0.5)`. A ring's `geo` is the point from the center. The
-/// top band's outer ends lie 20 above the edge and its inner ones 0.5 below it, which its
+/// `10 − 9.5/√2` on both axes, `(10, 0.5)`. A ring's `edge_coords` is the point from the center.
+/// The top band's outer ends lie 20 above the edge and its inner ones 0.5 below it, which its
 /// distance reads as 20 and −0.5. An outer outline moved by `(5, 3)` moves the outer chain
 /// alone.
 #[test]
@@ -295,16 +295,16 @@ fn a_halos_outlines_place_its_chains() {
         shift: [f32; 2],
         region: f32,
         pos: [f32; 2],
-        geo: [f32; 2],
+        edge_coords: [f32; 2],
     }
     const RING: f32 = 2.0;
     const BAND: f32 = 1.0;
-    let at = |point, shift, region, pos, geo| Case {
+    let at = |point, shift, region, pos, edge_coords| Case {
         point,
         shift,
         region,
         pos,
-        geo,
+        edge_coords,
     };
     let quarter = 10.0 - 30.0 * (2f32.sqrt() - 1.0);
     let inside = 10.0 - 9.5 / 2f32.sqrt();
@@ -349,7 +349,15 @@ fn a_halos_outlines_place_its_chains() {
         assert_eq!([a[0], a[1]], [c.region, 10.0], "{c:?}: region, radius");
         assert!(near(a[2], c.pos[0]), "{c:?}: x {}", a[2]);
         assert!(near(a[3], c.pos[1]), "{c:?}: y {}", a[3]);
-        assert!(near(b[0], c.geo[0]), "{c:?}: geo x {}", b[0]);
-        assert!(near(b[1], c.geo[1]), "{c:?}: geo y {}", b[1]);
+        assert!(
+            near(b[0], c.edge_coords[0]),
+            "{c:?}: edge_coords x {}",
+            b[0]
+        );
+        assert!(
+            near(b[1], c.edge_coords[1]),
+            "{c:?}: edge_coords y {}",
+            b[1]
+        );
     }
 }

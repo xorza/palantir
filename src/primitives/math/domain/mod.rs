@@ -357,22 +357,22 @@ pub(crate) const fn length_at_least(v: f32, min: f32) -> f32 {
 
 #[cfg(test)]
 pub(crate) mod internals {
-    /// Asserts `actual` is within `tol` of `expected`; `why` names the inexactness.
+    /// Asserts `actual` is within `tolerance` of `expected`; `why` names the inexactness.
     #[track_caller]
     pub(crate) fn assert_close(
         actual: impl Into<f64>,
         expected: impl Into<f64>,
-        tol: f64,
+        tolerance: f64,
         why: &str,
     ) {
         assert!(
-            tol > 0.0 && !why.is_empty(),
+            tolerance > 0.0 && !why.is_empty(),
             "a tolerance must be positive and carry its reason"
         );
         let (actual, expected) = (actual.into(), expected.into());
         assert!(
-            (actual - expected).abs() <= tol,
-            "{actual} is not within {tol} of {expected} ({why})",
+            (actual - expected).abs() <= tolerance,
+            "{actual} is not within {tolerance} of {expected} ({why})",
         );
     }
 }

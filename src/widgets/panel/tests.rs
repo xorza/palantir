@@ -353,9 +353,9 @@ fn zstack_layers_children_without_painting_chrome() {
     });
     assert!(h.ui().tree(Layer::Main).shapes_of(z).next().is_none());
 
-    let zr = h.ui().arranged_rect(Layer::Main, z);
-    assert_eq!(zr.size.w, 120.0);
-    assert_eq!(zr.size.h, 80.0);
+    let z_rect = h.ui().arranged_rect(Layer::Main, z);
+    assert_eq!(z_rect.size.w, 120.0);
+    assert_eq!(z_rect.size.h, 80.0);
 
     let bg = h.ui().arranged_rect(Layer::Main, bg_node);
     let fg = h.ui().arranged_rect(Layer::Main, fg_node);

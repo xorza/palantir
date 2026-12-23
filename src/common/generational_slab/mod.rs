@@ -1,7 +1,7 @@
-//! [`GenSlab`]: values in reused slots, each named by a key that stops resolving once its value
+//! [`GenerationalSlab`]: values in reused slots, each named by a key that stops resolving once its value
 //! is removed.
 
-/// A slot of a [`GenSlab`] and the generation its value took it at, as slotmap's `KeyData`.
+/// A slot of a [`GenerationalSlab`] and the generation its value took it at, as slotmap's `KeyData`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct SlabKey {
     pub(crate) idx: u32,
@@ -16,7 +16,7 @@ pub(crate) struct SlabKey {
 ///
 /// Its bound is its caller's: the slots are the most values held at once.
 #[derive(Debug)]
-pub(crate) struct GenSlab<T> {
+pub(crate) struct GenerationalSlab<T> {
     /// Each slot's value, `None` where it is vacant.
     values: Vec<Option<T>>,
     /// Each slot's generation, the one its current or next value takes it at.
@@ -25,13 +25,13 @@ pub(crate) struct GenSlab<T> {
     free: Vec<u32>,
 }
 
-impl<T> Default for GenSlab<T> {
+impl<T> Default for GenerationalSlab<T> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<T> GenSlab<T> {
+impl<T> GenerationalSlab<T> {
     pub(crate) const fn new() -> Self {
         Self {
             values: Vec::new(),
@@ -150,7 +150,7 @@ impl<T> GenSlab<T> {
     }
 }
 
-impl<'a, T> IntoIterator for &'a GenSlab<T> {
+impl<'a, T> IntoIterator for &'a GenerationalSlab<T> {
     type Item = (SlabKey, &'a T);
     type IntoIter = Iter<'a, T>;
 
@@ -159,7 +159,7 @@ impl<'a, T> IntoIterator for &'a GenSlab<T> {
     }
 }
 
-/// [`GenSlab::iter`]'s iterator: each value with its key, by slot.
+/// [`GenerationalSlab::iter`]'s iterator: each value with its key, by slot.
 #[derive(Debug)]
 pub(crate) struct Iter<'a, T> {
     values: std::iter::Enumerate<

@@ -153,7 +153,7 @@ fn damage_filter_paints_leaves_in_any_rect() {
 }
 
 #[test]
-fn viewport_and_damage_culls_advance_the_sparse_paint_anim_cursor() {
+fn viewport_and_damage_culls_advance_the_sparse_paint_animation_cursor() {
     use crate::display::Display;
 
     use crate::animation::paint_curve::PaintCurve;

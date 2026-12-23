@@ -6,7 +6,7 @@ use crate::primitives::brush::gradient::stops::Stop;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::renderer::row_table::tests::support::{
-    assert_real_row, distinct_grad, fill_rows, magenta, runs,
+    assert_real_row, distinct_gradient, fill_rows, magenta, runs,
 };
 use crate::renderer::row_table::*;
 use std::collections::HashSet;
@@ -26,7 +26,7 @@ fn row_zero_reserved_as_magenta_fallback() {
 fn register_same_gradient_twice_reuses_row() {
     let mut table = RowTable::default();
     assert_eq!(table.live_rows(), 1, "the fallback alone");
-    let g = distinct_grad(50);
+    let g = distinct_gradient(50);
     let r1 = table.register(&g.ramp);
     // Flush so later registrations of the same content show as no-ops.
     runs(&mut table);
@@ -107,8 +107,8 @@ fn register_dedups_across_variants() {
     assert_eq!(table.register(&radial.ramp), r_linear);
     assert_eq!(table.register(&curve), r_linear);
     // Same stops, different interpolation → different row.
-    let r_other_interp = table.register(&curve.with_interpolation(Interpolation::Linear));
-    assert_ne!(r_linear, r_other_interp);
+    let r_other_interpolation = table.register(&curve.with_interpolation(Interpolation::Linear));
+    assert_ne!(r_linear, r_other_interpolation);
 }
 
 /// The row ceiling is the *policy* cap, not the device's texture limit, so a 16384-row adapter

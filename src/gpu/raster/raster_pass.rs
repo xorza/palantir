@@ -57,8 +57,8 @@ impl RasterTenant {
     /// The flat and the turned quads' buffer labels.
     const fn buffer_labels(self) -> [&'static str; 2] {
         match self {
-            Self::Glyphs => ["palantir.text.vbuf", "palantir.text.spun_vbuf"],
-            Self::Icons => ["palantir.icon.vbuf", "palantir.icon.spun_vbuf"],
+            Self::Glyphs => ["palantir.text.vertex_buf", "palantir.text.spun_vertex_buf"],
+            Self::Icons => ["palantir.icon.vertex_buf", "palantir.icon.spun_vertex_buf"],
         }
     }
 
@@ -204,7 +204,7 @@ pub(super) struct RasterPass<K> {
     /// Where each batch's quads start in [`Self::instances`]; the next entry (or
     /// the instance count) is where they end.
     starts: Vec<u32>,
-    vbuf: DynamicBuffer<RasterQuad>,
+    vertex_buf: DynamicBuffer<RasterQuad>,
     /// The quads a paint animation turns, moved out of [`Self::instances`] by
     /// [`Self::turn_since`].
     pub(super) spun: Vec<SpunRasterQuad>,
@@ -212,25 +212,25 @@ pub(super) struct RasterPass<K> {
     cuts: Vec<SpunCut>,
     /// Where each batch's cuts start in [`Self::cuts`], as [`Self::starts`] holds quads.
     cut_starts: Vec<u32>,
-    spun_vbuf: DynamicBuffer<SpunRasterQuad>,
+    spun_vertex_buf: DynamicBuffer<SpunRasterQuad>,
     stem: &'static str,
     starvation: Starvation,
 }
 
 impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
     pub(super) fn new(gpu: &Gpu, tenant: RasterTenant) -> Self {
-        let [vbuf, spun_vbuf] = tenant.buffer_labels();
+        let [vertex_buf, spun_vertex_buf] = tenant.buffer_labels();
         Self {
             atlas: RasterAtlas::new(tenant.tenant()),
             uploads: RasterUploads::new(tenant.label()),
             instances: Vec::new(),
             starts: Vec::new(),
-            vbuf: DynamicBuffer::vertex(gpu, vbuf, tenant.initial_instances()),
+            vertex_buf: DynamicBuffer::vertex(gpu, vertex_buf, tenant.initial_instances()),
             spun: Vec::new(),
             cuts: Vec::new(),
             cut_starts: Vec::new(),
             // Turned quads are rare: start the buffer small.
-            spun_vbuf: DynamicBuffer::vertex(gpu, spun_vbuf, 16),
+            spun_vertex_buf: DynamicBuffer::vertex(gpu, spun_vertex_buf, 16),
             stem: tenant.label(),
             starvation: Starvation::default(),
         }
@@ -448,8 +448,8 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
     /// renderer's encoder. Once per frame, after every batch is prepared and before any pass
     /// draws, so pixels land in the same submit as the draws reading them.
     pub(super) fn flush(&mut self, ctx: &mut GpuCtx<'_>, textures: &AtlasTextures) {
-        self.vbuf.upload_instances(ctx, &self.instances);
-        self.spun_vbuf.upload_instances(ctx, &self.spun);
+        self.vertex_buf.upload_instances(ctx, &self.instances);
+        self.spun_vertex_buf.upload_instances(ctx, &self.spun);
         self.uploads.flush(ctx, textures);
     }
 
@@ -466,19 +466,19 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
         pipelines: RasterPipelinePair<'a>,
     ) {
         self.for_each_draw(batch_idx, |draw| {
-            let (pipeline, vbuf, span) = match draw {
-                RasterDraw::Flat(span) => (pipelines.flat, &self.vbuf.buffer, span),
+            let (pipeline, vertex_buf, span) = match draw {
+                RasterDraw::Flat(span) => (pipelines.flat, &self.vertex_buf.buffer, span),
                 RasterDraw::Spun(span) => (
                     pipelines
                         .spun
                         .expect("a frame that turns a raster builds its spun pipeline"),
-                    &self.spun_vbuf.buffer,
+                    &self.spun_vertex_buf.buffer,
                     span,
                 ),
             };
             rec.pipeline(pipeline);
             rec.group(ATLAS_GROUP, pipelines.atlas);
-            rec.vertex(0, vbuf);
+            rec.vertex(0, vertex_buf);
             rec.draw(0..4, span.start..span.start + span.len);
         });
     }

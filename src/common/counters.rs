@@ -152,22 +152,22 @@ macro_rules! counter_snapshot {
         cells $cell:ident, reads $reads:meta;
 
         $(#[$counters_meta:meta])*
-        $cvis:vis struct $counters:ident;
+        $counters_vis:vis struct $counters:ident;
         $(#[$snapshot_meta:meta])*
-        $svis:vis struct $snapshot:ident;
-        $($(#[$field_meta:meta])* $field:ident: $fty:ty,)+
+        $snapshot_vis:vis struct $snapshot:ident;
+        $($(#[$field_meta:meta])* $field:ident: $field_ty:ty,)+
     ) => {
         $(#[$counters_meta])*
         #[derive(Debug, Default)]
-        $cvis struct $counters {
-            $($(#[$field_meta])* $cvis $field: $crate::common::counters::$cell<$fty>,)+
+        $counters_vis struct $counters {
+            $($(#[$field_meta])* $counters_vis $field: $crate::common::counters::$cell<$field_ty>,)+
         }
 
         $(#[$snapshot_meta])*
         #[$reads]
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        $svis struct $snapshot {
-            $($svis $field: $fty,)+
+        $snapshot_vis struct $snapshot {
+            $($snapshot_vis $field: $field_ty,)+
         }
 
         #[$reads]

@@ -147,7 +147,7 @@ impl Capture {
                 );
                 let cut_view = cut.create_view(&wgpu::TextureViewDescriptor::default());
                 let bind_group =
-                    binding.texture_group(gpu, &cut_view, "palantir.capture.region.bg");
+                    binding.texture_group(gpu, &cut_view, "palantir.capture.region.bind_group");
                 let encoded_view = encoded.create_view(&wgpu::TextureViewDescriptor::default());
                 blit_pipeline::draw(&mut encoder, &bind_group, &encoded_view, pipeline);
                 encoder.copy_texture_to_buffer(encoded.as_image_copy(), into_buffer, extent);

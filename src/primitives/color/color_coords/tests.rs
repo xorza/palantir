@@ -108,10 +108,10 @@ const fn axes(model: ColorModel, h: f32, s: f32, v: f32) -> ColorCoords {
 fn both_models_round_trip_keep_grays_hue_and_wrap_or_clamp() {
     for model in ColorModel::ALL {
         let mut worst = 0.0_f32;
-        for hi in 0..9 {
-            for si in 1..9 {
-                for vi in 1..9 {
-                    let (h, s, v) = (hi as f32 / 9.0, si as f32 / 8.0, vi as f32 / 8.0);
+        for h_idx in 0..9 {
+            for s_idx in 1..9 {
+                for v_idx in 1..9 {
+                    let (h, s, v) = (h_idx as f32 / 9.0, s_idx as f32 / 8.0, v_idx as f32 / 8.0);
                     let back = ColorCoords::from_color(axes(model, h, s, v).to_color(), model, h);
                     worst = worst
                         .max(hue_gap(back.hue(), h))

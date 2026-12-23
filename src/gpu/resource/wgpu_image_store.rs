@@ -137,7 +137,7 @@ impl WgpuImageStore {
 fn create(gpu: &Gpu, binding: &TextureBinding, id: TextureId, size: UVec2) -> ImageTexture {
     let raw_id = id.0;
     let texture_label = format!("palantir.image.texture.{raw_id:016x}");
-    let bind_group_label = format!("palantir.image.texture.bg.{raw_id:016x}");
+    let bind_group_label = format!("palantir.image.texture.bind_group.{raw_id:016x}");
     let texture = TargetSpec {
         label: &texture_label,
         size,

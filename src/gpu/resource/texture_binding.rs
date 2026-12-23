@@ -49,7 +49,7 @@ impl TextureBinding {
         let layout = gpu
             .device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("palantir.texture.bgl"),
+                label: Some("palantir.texture.bind_group_layout"),
                 entries: &[texture_entry(0, Filtering::Filtered), sampler_entry(1)],
             });
         let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
@@ -71,14 +71,14 @@ impl TextureBinding {
                 .collect();
             gpu.device
                 .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                    label: Some("palantir.effect.images.bgl"),
+                    label: Some("palantir.effect.images.bind_group_layout"),
                     entries: &entries,
                 })
         });
         let backdrops = gpu
             .device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("palantir.backdrop.composite.bgl"),
+                label: Some("palantir.backdrop.composite.bind_group_layout"),
                 entries: &[
                     texture_entry(0, Filtering::Filtered),
                     sampler_entry(1),
@@ -89,7 +89,7 @@ impl TextureBinding {
         let frame = gpu
             .device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("palantir.frame.bgl"),
+                label: Some("palantir.frame.bind_group_layout"),
                 entries: &[
                     texture_entry(0, Filtering::Filtered),
                     sampler_entry(1),
@@ -116,7 +116,7 @@ impl TextureBinding {
         clips: &wgpu::Buffer,
     ) -> wgpu::BindGroup {
         gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("palantir.frame.bg"),
+            label: Some("palantir.frame.bind_group"),
             layout: &self.frame,
             entries: &[
                 wgpu::BindGroupEntry {
@@ -205,7 +205,7 @@ impl TextureBinding {
         )
         .collect();
         gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("palantir.effect.images.bg"),
+            label: Some("palantir.effect.images.bind_group"),
             layout,
             entries: &entries,
         })

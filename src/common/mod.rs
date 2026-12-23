@@ -16,7 +16,7 @@ pub(crate) mod expiry_wheel;
 pub(crate) mod expiry_window;
 #[macro_use]
 mod flag_set;
-pub(crate) mod gen_slab;
+pub(crate) mod generational_slab;
 pub(crate) mod hash;
 pub(crate) mod id_counter;
 pub(crate) mod keyed_slab;

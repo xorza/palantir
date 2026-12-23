@@ -42,29 +42,33 @@ const fn point_count(n: u32) -> u32 {
     n * (2 * wgsl::ARC_SEGMENTS + 3) + n * 6 + n * (wgsl::ARC_SEGMENTS + 1)
 }
 
-/// The point the `at`th vertex of triangle `tri` of the template of `n` corners is. Each ring is
-/// a strip between its chains, `(o_s, o_s+1, q_s)` on even steps and `(q_s, o_s+1, q_s+1)` on odd
-/// ones; each band 4 triangles over its hexagon, 3 nibbles of hexagon points each; the interior a
-/// fan from the first corner's first inner point.
-const fn point_of(n: u32, tri: u32, at: u32) -> u32 {
+/// The point the `at`th vertex of triangle `triangle` of the template of `n` corners is. Each ring
+/// is a strip between its chains, `(o_s, o_s+1, q_s)` on even steps and `(q_s, o_s+1, q_s+1)` on
+/// odd ones; each band 4 triangles over its hexagon, 3 nibbles of hexagon points each; the interior
+/// a fan from the first corner's first inner point.
+const fn point_of(n: u32, triangle: u32, at: u32) -> u32 {
     const BAND_HEXAGON: [u32; 4] = [0x210, 0x520, 0x325, 0x435];
     let a = wgsl::ARC_SEGMENTS;
     let ring_triangles = 2 * a + 1;
     let ring_points = 2 * a + 3;
     let rings = n * ring_triangles;
     let bands = n * 4;
-    if tri < rings {
-        let t = tri % ring_triangles;
+    if triangle < rings {
+        let t = triangle % ring_triangles;
         let odd = t % 2 == 1;
         let inner = (odd && at != 1) || (!odd && at == 2);
         let j = t / 2 + (at == 1 || (odd && at == 2)) as u32;
-        (tri / ring_triangles) * ring_points + if inner { a + 2 + j } else { j }
-    } else if tri < rings + bands {
-        let band = tri - rings;
+        (triangle / ring_triangles) * ring_points + if inner { a + 2 + j } else { j }
+    } else if triangle < rings + bands {
+        let band = triangle - rings;
         let hexagon = (BAND_HEXAGON[(band % 4) as usize] >> (4 * at)) & 0xf;
         n * ring_points + (band / 4) * 6 + hexagon
     } else {
-        let fan = if at > 0 { tri - rings - bands + at } else { 0 };
+        let fan = if at > 0 {
+            triangle - rings - bands + at
+        } else {
+            0
+        };
         n * ring_points + n * 6 + fan
     }
 }

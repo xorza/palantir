@@ -262,11 +262,11 @@ fn kernel_variance(radius: usize, sigma: f64) -> KernelVariance {
     let cube = sigma.libm_powi(3);
     for (k, w) in weights[1..=radius].iter().enumerate() {
         let k2 = ((k + 1) * (k + 1)) as f64;
-        let dw = w * k2 / cube;
+        let d_weight = w * k2 / cube;
         total += 2.0 * w;
         moment += 2.0 * w * k2;
-        d_total += 2.0 * dw;
-        d_moment += 2.0 * dw * k2;
+        d_total += 2.0 * d_weight;
+        d_moment += 2.0 * d_weight * k2;
     }
     KernelVariance {
         value: moment / total,

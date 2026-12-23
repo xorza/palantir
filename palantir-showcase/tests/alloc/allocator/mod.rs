@@ -48,8 +48,8 @@ fn track(size: usize) {
     BYTES.with(|c| c.set(c.get() + size as u64));
     CAPTURING.with(|f| f.set(true));
     if TRACES.with(|t| t.borrow().len()) < TRACE_CAP {
-        let bt = Backtrace::new_unresolved();
-        TRACES.with(|t| t.borrow_mut().push(bt));
+        let backtrace = Backtrace::new_unresolved();
+        TRACES.with(|t| t.borrow_mut().push(backtrace));
     }
     CAPTURING.with(|f| f.set(false));
 }

@@ -60,14 +60,14 @@ enum ArcLength {
     /// A parameter that is the length to scale, an arc's: `t = s / total`.
     Uniform { total: f32 },
     /// A cubic's: the running length of its chords at equal steps of `t`, read both ways by
-    /// linear interpolation. `cum[i]` is the length from `t = 0` to `t = i / ARC_SAMPLES`.
-    Sampled { cum: [f32; ARC_SAMPLES + 1] },
+    /// linear interpolation. `lengths[i]` is the length from `t = 0` to `t = i / ARC_SAMPLES`.
+    Sampled { lengths: [f32; ARC_SAMPLES + 1] },
 }
 
 impl ArcLength {
     fn of_cubic(bezier: CubicBezier) -> Self {
         let CubicBezier { p0, p1, p2, p3 } = bezier;
-        let mut cum = [0.0; ARC_SAMPLES + 1];
+        let mut lengths = [0.0; ARC_SAMPLES + 1];
         let mut prev = p0;
         for i in 1..=ARC_SAMPLES {
             let t = i as f32 / ARC_SAMPLES as f32;
@@ -76,16 +76,16 @@ impl ArcLength {
                 + (3.0 * u * u * t) * p1
                 + (3.0 * u * t * t) * p2
                 + (t * t * t) * p3;
-            cum[i] = cum[i - 1] + (at - prev).length();
+            lengths[i] = lengths[i - 1] + (at - prev).length();
             prev = at;
         }
-        Self::Sampled { cum }
+        Self::Sampled { lengths }
     }
 
     const fn total(&self) -> f32 {
         match self {
             Self::Uniform { total } => *total,
-            Self::Sampled { cum } => cum[ARC_SAMPLES],
+            Self::Sampled { lengths } => lengths[ARC_SAMPLES],
         }
     }
 
@@ -99,10 +99,12 @@ impl ArcLength {
                     0.0
                 }
             }
-            Self::Sampled { cum } => {
+            Self::Sampled { lengths } => {
                 // The first sample at or past `s`; the chord before it holds `s`.
-                let hi = cum.partition_point(|&len| len < s).clamp(1, ARC_SAMPLES);
-                let (a, b) = (cum[hi - 1], cum[hi]);
+                let hi = lengths
+                    .partition_point(|&len| len < s)
+                    .clamp(1, ARC_SAMPLES);
+                let (a, b) = (lengths[hi - 1], lengths[hi]);
                 let within = if b > a { (s - a) / (b - a) } else { 0.0 };
                 ((hi - 1) as f32 + within) / ARC_SAMPLES as f32
             }

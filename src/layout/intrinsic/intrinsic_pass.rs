@@ -199,20 +199,20 @@ impl<'a> IntrinsicPass<'a> {
         let widget_id = tree.records.widget_id()[node.idx()];
         let mut min_content = Size::ZERO;
         let mut max_content = Size::ZERO;
-        for ts in TextShapeInput::on_leaf(tree, interned_text, node) {
+        for text in TextShapeInput::on_leaf(tree, interned_text, node) {
             let unbounded = self.engine.text.root(
                 TextRunSlot {
                     widget_id,
-                    ordinal: ts.ordinal,
+                    ordinal: text.ordinal,
                 },
-                ts.shape_request(),
-                ts.wrap,
+                text.shape_request(),
+                text.wrap,
             );
             if query.includes(LenReq::MinContent) {
-                min_content = min_content.max(ts.wrap.min_content(&unbounded));
+                min_content = min_content.max(text.wrap.min_content(&unbounded));
             }
             if query.includes(LenReq::MaxContent) {
-                max_content = max_content.max(ts.wrap.max_content(&unbounded));
+                max_content = max_content.max(text.wrap.max_content(&unbounded));
             }
         }
         let axis = query.axis();

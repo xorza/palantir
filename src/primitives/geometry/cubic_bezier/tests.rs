@@ -9,7 +9,7 @@ fn quadratic(p0: Vec2, p1: Vec2, p2: Vec2) -> QuadraticBezier {
 }
 
 #[test]
-fn quadratic_promotion_moves_the_inner_cps() {
+fn quadratic_promotion_moves_the_inner_control_points() {
     let p0 = Vec2::new(0.0, 0.0);
     let c = Vec2::new(50.0, 100.0);
     let p2 = Vec2::new(100.0, 0.0);

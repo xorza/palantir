@@ -39,7 +39,7 @@ struct PalantirVarying {
     @location(5) @interpolate(flat) flags: u32,
     // The template region, distance and ring (`palantir_template_vertex`).
     @location(6) @interpolate(flat) region: u32,
-    @location(7) geo: vec2<f32>,
+    @location(7) edge_coords: vec2<f32>,
     @location(8) @interpolate(flat) ring_r: f32,
     @location(9) @interpolate(flat) chain: u32,
 }
@@ -52,7 +52,7 @@ struct PalantirOut {
 // The shape's template (`palantir_template_vertex`) as a quad's is drawn: a ring per corner, a
 // band per edge and an interior, reaching the antialiasing reach past the shape.
 @vertex
-fn palantir_vs(@builtin(vertex_index) vi: u32, shape: PalantirShapeIn, instance: PalantirInstance) -> PalantirVarying {
+fn palantir_vs(@builtin(vertex_index) vertex_idx: u32, shape: PalantirShapeIn, instance: PalantirInstance) -> PalantirVarying {
     let pos = shape.rect.xy;
     let size = shape.rect.zw;
     let rotation = shape.inradius_rotation.y;
@@ -63,7 +63,7 @@ fn palantir_vs(@builtin(vertex_index) vi: u32, shape: PalantirShapeIn, instance:
     if (PALANTIR_HALO) {
         outlines.reach = instance.reach;
     }
-    let t = palantir_template_vertex(outlines, vi);
+    let t = palantir_template_vertex(outlines, vertex_idx);
     return PalantirVarying(
         palantir_clip_from_px(palantir_turned(pos + t.pos, pos + size * 0.5, rotation)),
         shape.rect,
@@ -73,7 +73,7 @@ fn palantir_vs(@builtin(vertex_index) vi: u32, shape: PalantirShapeIn, instance:
         instance.backdrop_idx,
         instance.flags,
         t.region,
-        t.geo,
+        t.edge_coords,
         t.ring_r,
         shape.chain,
     );
@@ -98,9 +98,9 @@ fn palantir_fs(v: PalantirVarying) -> PalantirOut {
     let corners = select(v.corners, vec4<f32>(0.0), PALANTIR_TRIANGLE);
     let input = EffectInput(local / scale, v.rect.zw / scale, corners / scale, v.clock.x, scale);
     /*{BACKDROP_SET}*/let out = /*{CALL}*/;
-    /*{MATERIAL_BRANCH}*/var shape = palantir_template_coverage(v.region, v.geo, v.ring_r);
+    /*{MATERIAL_BRANCH}*/var shape = palantir_template_coverage(v.region, v.edge_coords, v.ring_r);
     if (PALANTIR_HALO) {
-        shape = palantir_template_outside_coverage(v.region, v.geo, v.ring_r);
+        shape = palantir_template_outside_coverage(v.region, v.edge_coords, v.ring_r);
     }
     let coverage = v.clock.y * shape * palantir_clip_coverage(palantir_frag_px(v.clip), v.chain);
     return PalantirOut(out.color * coverage, vec4<f32>(1.0) - coverage * (vec4<f32>(1.0) - out.under));

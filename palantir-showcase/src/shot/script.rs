@@ -122,8 +122,8 @@ impl Display for ParseError {
                 write!(f, "unknown instruction `{word}`; expected ")?;
                 let (last, rest) = Instruction::ALL.split_last().expect("instructions exist");
                 for (idx, instruction) in rest.iter().enumerate() {
-                    let sep = if idx == 0 { "" } else { ", " };
-                    write!(f, "{sep}{}", instruction.word())?;
+                    let separator = if idx == 0 { "" } else { ", " };
+                    write!(f, "{separator}{}", instruction.word())?;
                 }
                 write!(f, " or {}", last.word())
             }

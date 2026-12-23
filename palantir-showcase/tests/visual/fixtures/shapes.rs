@@ -458,7 +458,7 @@ fn template_sweep(ui: &mut Ui) {
                 border(if d > 20.0 { 2.0 } else { 0.0 }),
             );
         }
-        let tri = |i: usize| {
+        let triangle = |i: usize| {
             let c = cell(i, 0.0, 0.0).min;
             (
                 c + Vec2::new(4.0, 52.0),
@@ -467,10 +467,10 @@ fn template_sweep(ui: &mut Ui) {
             )
         };
         for (r, w) in [(0.0, 0.0), (6.0, 0.0), (6.0, 2.5), (1.0, 9.0)] {
-            let (a, b, c) = tri(next());
+            let (a, b, c) = triangle(next());
             ui.add_shape(Shape::triangle(a, b, c).radius(r), border(w));
         }
-        let (a, b, c) = tri(next());
+        let (a, b, c) = triangle(next());
         ui.add_shape(Shape::triangle(c, b, a).radius(3.0_f32), border(1.0));
         let at = cell(next(), 4.0, 4.0).min;
         ui.add_shape(
@@ -500,7 +500,7 @@ fn template_sweep(ui: &mut Ui) {
         ) {
             shape.animate(turn);
         }
-        let (a, b, c) = tri(next());
+        let (a, b, c) = triangle(next());
         if let Some(shape) = ui.add_shape(Shape::triangle(a, b, c).radius(4.0_f32), border(1.5)) {
             shape.animate(turn);
         }

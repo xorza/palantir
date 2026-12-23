@@ -466,7 +466,7 @@ impl BackdropBlur {
         let filtered_layout =
             gpu.device
                 .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                    label: Some("palantir.backdrop.blur.source.filtered.bgl"),
+                    label: Some("palantir.backdrop.blur.source.filtered.bind_group_layout"),
                     entries: &[
                         texture_binding::texture_entry(0, Filtering::Filtered),
                         texture_binding::sampler_entry(1),
@@ -475,13 +475,13 @@ impl BackdropBlur {
         let loaded_layout = gpu
             .device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("palantir.backdrop.blur.source.loaded.bgl"),
+                label: Some("palantir.backdrop.blur.source.loaded.bind_group_layout"),
                 entries: &[texture_binding::texture_entry(0, Filtering::Loaded)],
             });
         let params_layout = gpu
             .device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("palantir.backdrop.blur.params.bgl"),
+                label: Some("palantir.backdrop.blur.params.bind_group_layout"),
                 entries: &[wgpu::BindGroupLayoutEntry {
                     binding: 0,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -496,11 +496,11 @@ impl BackdropBlur {
         let shader = Self::SHADER.module(gpu);
         let pipeline_layout = |source_layout: &wgpu::BindGroupLayout| {
             gpu.pipeline_layout(
-                "palantir.backdrop.blur.pl",
+                "palantir.backdrop.blur.pipeline_layout",
                 &[Some(source_layout), Some(&params_layout)],
             )
         };
-        let filtered_pl = pipeline_layout(&filtered_layout);
+        let filtered_pipeline_layout = pipeline_layout(&filtered_layout);
         let passes = |layout: &wgpu::PipelineLayout, tent_entry| {
             let pipeline = |label, fragment_entry, constants| {
                 PipelineRecipe {
@@ -521,7 +521,7 @@ impl BackdropBlur {
                 ),
             }
         };
-        let filtered = passes(&filtered_pl, "fs_tent");
+        let filtered = passes(&filtered_pipeline_layout, "fs_tent");
         let loaded = passes(&pipeline_layout(&loaded_layout), "fs_tent_loads");
         let vertical = PipelineRecipe {
             fragment_entry: "fs_vertical",
@@ -530,7 +530,7 @@ impl BackdropBlur {
             ..PipelineRecipe::color(
                 "palantir.backdrop.blur.vertical",
                 &shader,
-                &filtered_pl,
+                &filtered_pipeline_layout,
                 LEVEL_FORMAT,
             )
         }

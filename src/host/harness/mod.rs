@@ -1171,10 +1171,10 @@ pub(crate) mod internals {
             self.values.len()
         }
 
-        /// How many passes returned a value matching `pred`, so a signal both reported reads as
-        /// a double fire.
-        pub(crate) fn count_where(&self, pred: impl Fn(&R) -> bool) -> usize {
-            self.values.iter().filter(|value| pred(value)).count()
+        /// How many passes returned a value matching `predicate`, so a signal both reported reads
+        /// as a double fire.
+        pub(crate) fn count_where(&self, predicate: impl Fn(&R) -> bool) -> usize {
+            self.values.iter().filter(|value| predicate(value)).count()
         }
     }
 

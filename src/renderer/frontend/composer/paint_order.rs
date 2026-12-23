@@ -583,8 +583,8 @@ impl Ordering<'_> {
         } = &mut self.order.batch;
         if unindexed.is_some_and(|unindexed| unindexed.intersects(q)) {
             for text in &waiting[*waiting_indexed..] {
-                for ti in text.rows.range() {
-                    closed_grid.push(self.out.texts[ti].bounds);
+                for text_idx in text.rows.range() {
+                    closed_grid.push(self.out.texts[text_idx].bounds);
                 }
             }
             *waiting_indexed = waiting.len();

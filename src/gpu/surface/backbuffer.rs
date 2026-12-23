@@ -61,7 +61,8 @@ impl Backbuffer {
         }
         .texture(gpu);
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let bind_group = binding.texture_group(gpu, &view, "palantir.renderer.backbuffer.bg");
+        let bind_group =
+            binding.texture_group(gpu, &view, "palantir.renderer.backbuffer.bind_group");
         Self {
             texture,
             view,

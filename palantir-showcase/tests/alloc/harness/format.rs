@@ -5,27 +5,28 @@ use std::env;
 use std::fmt::Write as _;
 use std::path::{self, Path};
 
-/// Render `bt` as a call stack from fixture closure down to the allocating call site; `PALANTIR_ALLOC_FULL_BT=1` dumps the raw backtrace instead.
-pub(crate) fn user_frames(bt: &mut Backtrace) -> String {
-    bt.resolve();
+/// Render `backtrace` as a call stack from fixture closure down to the allocating call site;
+/// `PALANTIR_ALLOC_FULL_BT=1` dumps the raw backtrace instead.
+pub(crate) fn user_frames(backtrace: &mut Backtrace) -> String {
+    backtrace.resolve();
     if env::var_os("PALANTIR_ALLOC_FULL_BT").is_some() {
-        return format!("{bt:?}");
+        return format!("{backtrace:?}");
     }
 
     let mut out = String::new();
     let mut idx = 0u32;
     let mut seen_fixture_frame = false;
-    'outer: for frame in bt.frames() {
+    'outer: for frame in backtrace.frames() {
         for symbol in frame.symbols() {
             let Some(filename) = symbol.filename() else {
                 continue;
             };
             let path = filename.to_string_lossy();
-            let Some(rel) = user_relative(&path) else {
+            let Some(relative) = user_relative(&path) else {
                 continue;
             };
             // Stop after the first fixture frame; further frames are `#[test]` wrappers with no extra signal.
-            match classify(&rel) {
+            match classify(&relative) {
                 FrameKind::Other => continue,
                 FrameKind::Fixture if seen_fixture_frame => break 'outer,
                 FrameKind::Fixture => seen_fixture_frame = true,
@@ -38,13 +39,13 @@ pub(crate) fn user_frames(bt: &mut Backtrace) -> String {
             let line = symbol.lineno().unwrap_or(0);
             let col = symbol.colno().unwrap_or(0);
             writeln!(out, "  {idx:>2}: {name}").ok();
-            writeln!(out, "            at {rel}:{line}:{col}").ok();
+            writeln!(out, "            at {relative}:{line}:{col}").ok();
             idx += 1;
         }
     }
     if out.is_empty() {
         out.push_str("(no user-code frames matched — full stack:)\n");
-        write!(out, "{bt:?}").ok();
+        write!(out, "{backtrace:?}").ok();
     }
     out
 }
@@ -59,11 +60,11 @@ enum FrameKind {
     Other,
 }
 
-fn classify(rel: &str) -> FrameKind {
-    if rel.starts_with("src/") || rel.starts_with("palantir-showcase/src/") {
+fn classify(relative: &str) -> FrameKind {
+    if relative.starts_with("src/") || relative.starts_with("palantir-showcase/src/") {
         FrameKind::Src
-    } else if rel.starts_with("palantir-showcase/tests/alloc/fixtures/")
-        || rel.starts_with("palantir-showcase/tests/alloc/gates/")
+    } else if relative.starts_with("palantir-showcase/tests/alloc/fixtures/")
+        || relative.starts_with("palantir-showcase/tests/alloc/gates/")
     {
         FrameKind::Fixture
     } else {
@@ -81,14 +82,14 @@ fn user_relative(path: &str) -> Option<String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("the crate sits in the workspace");
-    let rel = match path.strip_prefix(root.to_str().expect("a UTF-8 path")) {
+    let relative = match path.strip_prefix(root.to_str().expect("a UTF-8 path")) {
         Some(tail) => tail.trim_start_matches(path::is_separator),
         None if Path::new(path).is_absolute() => return None,
         None => path,
     };
     // `MAIN_SEPARATOR` is already `/` off Windows, so this is a no-op there.
-    let rel = rel.replace(path::MAIN_SEPARATOR, "/");
-    Some(rel.trim_start_matches("./").to_owned())
+    let relative = relative.replace(path::MAIN_SEPARATOR, "/");
+    Some(relative.trim_start_matches("./").to_owned())
 }
 
 #[cfg(test)]
@@ -102,7 +103,7 @@ mod tests {
     }
 
     fn kept(path: &str) -> bool {
-        user_relative(path).is_some_and(|rel| !matches!(classify(&rel), FrameKind::Other))
+        user_relative(path).is_some_and(|relative| !matches!(classify(&relative), FrameKind::Other))
     }
 
     #[test]

@@ -289,7 +289,7 @@ impl PaintSink for ComposeSession<'_> {
 
     fn mesh(&mut self, p: DrawMeshPayload, spin: Option<Spin>) {
         let viewport_physical = self.out.display.physical;
-        // `draw_mesh` already gated empty meshes. Inflate by 0.5 phys px like polyline's AA
+        // `draw_mesh` already gated empty meshes. Inflate by 0.5 physical px like polyline's AA
         // fringe: overlap-test false negatives reorder paint. Mesh skips snapping, so it cannot
         // use `scaled_rect`.
         let to_physical = self.composer.transform.physical_map(p.origin);

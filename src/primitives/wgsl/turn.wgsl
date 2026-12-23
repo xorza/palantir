@@ -6,7 +6,7 @@ fn palantir_turned(p: vec2<f32>, center: vec2<f32>, rotation: f32) -> vec2<f32> 
     if (rotation == 0.0) {
         return p;
     }
-    let cs = vec2<f32>(cos(rotation), sin(rotation));
+    let cos_sin = vec2<f32>(cos(rotation), sin(rotation));
     let v = p - center;
-    return center + vec2<f32>(cs.x * v.x - cs.y * v.y, cs.y * v.x + cs.x * v.y);
+    return center + vec2<f32>(cos_sin.x * v.x - cos_sin.y * v.y, cos_sin.y * v.x + cos_sin.x * v.y);
 }

@@ -36,11 +36,11 @@ struct VsOut {
 };
 
 @vertex
-fn vs(@builtin(vertex_index) vi: u32, shape: PalantirShapeIn, in: VsIn) -> VsOut {
+fn vs(@builtin(vertex_index) vertex_idx: u32, shape: PalantirShapeIn, in: VsIn) -> VsOut {
     let rect_min = shape.rect.xy;
     let rect_size = shape.rect.zw;
     let rotation = shape.inradius_rotation.y;
-    var c = CORNERS[vi];
+    var c = CORNERS[vertex_idx];
     var out: VsOut;
     let half = rect_size * 0.5;
     if (rotation != 0.0) {

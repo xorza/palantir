@@ -3,7 +3,7 @@
 
 use crate::common::clock_sweep::{self, AGE_EVICTIONS_MAX, AGE_SCAN_MAX, ClockSweep, Verdict};
 use crate::common::expiry_window::EXPIRY_FRAMES;
-use crate::common::gen_slab::{GenSlab, SlabKey};
+use crate::common::generational_slab::{GenerationalSlab, SlabKey};
 use crate::gpu::atlas::Evictions;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::atlas_handle::{Allocation, AtlasHandle, Evicted, Placement};
@@ -195,7 +195,7 @@ pub(crate) struct PageList {
     pages: [Option<Page>; MAX_PAGES],
     /// Pages opened so far, the next one's [`Page::epoch`].
     opened: u32,
-    entries: GenSlab<Entry>,
+    entries: GenerationalSlab<Entry>,
     hand: u32,
     dry: Option<Dry>,
     /// [`Self::evict_shelf`]'s tally, every page that holds the item one after another, kept so a
@@ -264,7 +264,7 @@ impl PageList {
             },
             pages: [const { None }; MAX_PAGES],
             opened: 0,
-            entries: GenSlab::new(),
+            entries: GenerationalSlab::new(),
             hand: 0,
             dry: None,
             shelf_uses: Vec::new(),

@@ -113,7 +113,7 @@ fn polygon_fan_indices_share_pivot() {
     assert_eq!(m.idxs, vec![0, 1, 2, 0, 2, 3]);
 }
 
-fn red_tri() -> Mesh {
+fn red_triangle() -> Mesh {
     let red = RgbaF32 {
         r: 1.0,
         g: 0.0,
@@ -125,8 +125,8 @@ fn red_tri() -> Mesh {
 
 #[test]
 fn content_hash_stable_for_identical_input() {
-    let a = red_tri();
-    let b = red_tri();
+    let a = red_triangle();
+    let b = red_triangle();
     assert_eq!(a.content_hash(), b.content_hash());
 
     let make = |first| Mesh::filled_polygon(&[first, Vec2::X, Vec2::Y], RgbaF32::WHITE);
@@ -144,7 +144,7 @@ fn content_hash_stable_for_identical_input() {
 /// indices rebased past the first mesh's vertices, or pushed in place.
 #[test]
 fn content_hash_is_the_same_built_or_appended() {
-    let tri = |corners: [Vec2; 3]| {
+    let triangle = |corners: [Vec2; 3]| {
         let mut m = Mesh::new();
         for pos in corners {
             m.add_vertex(pos, RgbaF32::WHITE);
@@ -152,10 +152,10 @@ fn content_hash_is_the_same_built_or_appended() {
         m.add_triangle(0, 1, 2);
         m
     };
-    let first = tri([Vec2::ZERO, Vec2::X, Vec2::Y]);
+    let first = triangle([Vec2::ZERO, Vec2::X, Vec2::Y]);
     let second = [Vec2::X, Vec2::ONE, Vec2::Y];
     let mut appended = first.clone();
-    appended.append(&tri(second));
+    appended.append(&triangle(second));
     assert_eq!(appended.idxs(), [0, 1, 2, 3, 4, 5]);
     let mut in_place = first;
     for pos in second {
@@ -228,7 +228,7 @@ fn built(points: &[(Vec2, SrgbaU8)], triangles: &[[u32; 3]]) -> Mesh {
 }
 
 /// Each mutation leaves the hash and the bbox of the same content built at once, vertex by vertex
-/// and triangle by triangle: `red_tri` is the unit triangle at the origin, and `far` one at
+/// and triangle by triangle: `red_triangle` is the unit triangle at the origin, and `far` one at
 /// (10, 10). Pushing (2, 3) grows the bbox to 2 × 3; a triangle moves no vertex; appending `far`
 /// reaches (11, 11); appending an empty mesh changes nothing; clearing leaves the empty mesh. A
 /// clone keeps both.
@@ -241,7 +241,7 @@ fn mutations_match_the_content_built_at_once() {
         Vec2::new(10.0, 11.0),
     ];
     let far = Mesh::filled_polygon(&far_points, RgbaF32::default());
-    let red = red_tri().vertices[0].color;
+    let red = red_triangle().vertices[0].color;
     let unit = [Vec2::ZERO, Vec2::X, Vec2::Y];
     let reds = unit.map(|pos| (pos, red));
     let black = RgbaF32::default().to_srgba8();
@@ -287,7 +287,7 @@ fn mutations_match_the_content_built_at_once() {
         ),
         ("clear", |m, _| m.clear(), Mesh::new(), Rect::ZERO),
     ];
-    let mut cleared = red_tri();
+    let mut cleared = red_triangle();
     cleared.clear();
     cleared.add_vertex(Vec2::new(5.0, 6.0), RgbaF32::default());
     assert_eq!(
@@ -301,7 +301,7 @@ fn mutations_match_the_content_built_at_once() {
         "a clear forgets the old hash"
     );
     for (label, mutate, expected, bbox) in cases {
-        let mut m = red_tri();
+        let mut m = red_triangle();
         let copy = m.clone();
         mutate(&mut m, &far);
         assert_eq!(m.bbox(), bbox, "{label}: bbox");
@@ -309,12 +309,12 @@ fn mutations_match_the_content_built_at_once() {
         assert_eq!(m.content_hash(), expected.content_hash(), "{label}: hash");
         assert_eq!(
             (copy.content_hash(), copy.bbox()),
-            (red_tri().content_hash(), Rect::new(0.0, 0.0, 1.0, 1.0)),
+            (red_triangle().content_hash(), Rect::new(0.0, 0.0, 1.0, 1.0)),
             "{label}: the clone keeps the content before",
         );
     }
     assert_ne!(
-        red_tri().content_hash(),
+        red_triangle().content_hash(),
         Mesh::new().content_hash(),
         "content changes the hash"
     );

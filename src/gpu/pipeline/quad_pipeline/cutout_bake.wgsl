@@ -33,8 +33,8 @@ struct BakeOut {
 // The texels of the table the frame bakes, from `lo` up to `hi` of its
 // square of its page, in the target, one fragment per texel.
 @vertex
-fn vs_cutout_bake(@builtin(vertex_index) vi: u32, bake: BakeIn) -> BakeOut {
-    let corner = cutout_origin(bake.table) + select(bake.lo, bake.hi, CORNERS[vi] > vec2<f32>(0.5));
+fn vs_cutout_bake(@builtin(vertex_index) vertex_idx: u32, bake: BakeIn) -> BakeOut {
+    let corner = cutout_origin(bake.table) + select(bake.lo, bake.hi, CORNERS[vertex_idx] > vec2<f32>(0.5));
     let texel = vec2<f32>(vec2<i32>(corner) + bake.to_target) / bake.target_size;
     var out: BakeOut;
     out.clip = vec4<f32>(texel.x * 2.0 - 1.0, 1.0 - texel.y * 2.0, 0.0, 1.0);

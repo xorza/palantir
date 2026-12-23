@@ -528,7 +528,7 @@ fn shape_added_in_middle_damages_only_new() {
 
     let green_screen = cur_shapes
         .iter()
-        .find(|p| !prev_shapes.iter().any(|pp| pp == *p))
+        .find(|p| !prev_shapes.iter().any(|prev| prev == *p))
         .expect("inserted paint must appear in current span")
         .screen;
     assert!(

@@ -121,9 +121,9 @@ fn effect(input: EffectInput, params: Params) -> EffectOutput {
     let alpha = min(fade_in, 1.0 - fade_out_noise);
     let uv = p / size;
     let density_uv = uv - sparkle_mod(uv, vec2<f32>(2.1) / size);
-    let turb = sparkle_turbulence(uv, phase);
+    let turbulence = sparkle_turbulence(uv, phase);
     let sparkles = sparkle_sparkles(density_uv, phase * 0.001, params.highlight.a);
-    let sparkle_alpha = sparkles * ring * alpha * turb;
+    let sparkle_alpha = sparkles * ring * alpha * turbulence;
     let fade = min(fade_in, 1.0 - fade_out_ripple);
     let wave_alpha = sparkle_soft_circle(p, center, max_radius * scale_in, 1.0) * fade
         * params.color.a;

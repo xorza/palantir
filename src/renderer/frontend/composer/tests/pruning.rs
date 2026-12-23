@@ -320,7 +320,7 @@ fn clear_fold_absorbs_covers_and_rejects_non_qualifying() {
     use crate::primitives::brush::gradient::Spread;
     use crate::primitives::packed::fill_axis::FillAxis;
 
-    let vp = UVec2::new(200, 200);
+    let viewport = UVec2::new(200, 200);
     let bg = RgbaF32::srgb(0.14, 0.16, 0.22);
     let folded = bg.to_f16();
 
@@ -427,7 +427,7 @@ fn clear_fold_absorbs_covers_and_rejects_non_qualifying() {
     ];
 
     for (name, build, want_quads, want_override) in cases {
-        let buf = run(|b, _arena| build(b), &params(1.0, vp));
+        let buf = run(|b, _arena| build(b), &params(1.0, viewport));
         assert_eq!(
             buf.quads.len(),
             *want_quads,
@@ -443,7 +443,7 @@ fn clear_fold_absorbs_covers_and_rejects_non_qualifying() {
                 .solid(bg)
                 .draw(b);
         },
-        &params(2.0, vp),
+        &params(2.0, viewport),
     );
     assert_eq!(buf.quads.len(), 0, "DPR-2 cover folds");
     assert_eq!(buf.clear_override, Some(folded), "DPR-2 override color");
@@ -453,7 +453,7 @@ fn clear_fold_absorbs_covers_and_rejects_non_qualifying() {
 /// quads; a transform in flight survives.
 #[test]
 fn clear_fold_discards_hidden_underlay_mid_stream() {
-    let vp = UVec2::new(200, 200);
+    let viewport = UVec2::new(200, 200);
 
     let buf = run(
         |b, _arena| {
@@ -469,7 +469,7 @@ fn clear_fold_discards_hidden_underlay_mid_stream() {
             b.pop_transform();
             text(b, Rect::new(30.0, 30.0, 40.0, 10.0));
         },
-        &params(1.0, vp),
+        &params(1.0, viewport),
     );
 
     let folded = RgbaF32::srgb(1.0, 1.0, 1.0).to_f16();

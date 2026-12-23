@@ -160,10 +160,10 @@ pub(crate) mod internals {
             for (i, (l, r)) in left.calls.iter().zip(&right.calls).enumerate() {
                 // Compares rendered `Debug`, not `PartialEq`: `NaN != NaN` would fail
                 // identical frames and `-0.0 == 0.0` would hide a sign-of-zero drift.
-                let (ls, rs) = (format!("{l:?}"), format!("{r:?}"));
+                let (left, right) = (format!("{l:?}"), format!("{r:?}"));
                 assert!(
-                    ls == rs,
-                    "paint call {i} differs: {} vs {}\n  left:  {ls}\n  right: {rs}",
+                    left == right,
+                    "paint call {i} differs: {} vs {}\n  left:  {left}\n  right: {right}",
                     l.kind(),
                     r.kind(),
                 );

@@ -324,7 +324,7 @@ pub(crate) mod internals {
     use crate::common::block_arena::BlockArenaCounts;
     #[cfg(test)]
     use crate::common::counters::CounterSet;
-    use crate::common::gen_slab::SlabKey;
+    use crate::common::generational_slab::SlabKey;
     use crate::gpu::atlas::atlas_format::AtlasFormat;
     #[cfg(test)]
     use crate::gpu::raster::text_backend::encoded_counters::EncodedCounts;

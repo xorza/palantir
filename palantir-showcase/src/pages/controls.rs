@@ -243,8 +243,8 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
                 Slider::new(&mut s.volume, 0.0..=1.0)
                     .size((Sizing::fill(1.0), Sizing::HUG))
                     .show(ui);
-                let vol = fmt!(ui, "{:.0}%", s.volume * 100.0);
-                Text::new(vol)
+                let volume = fmt!(ui, "{:.0}%", s.volume * 100.0);
+                Text::new(volume)
                     .style(&k.t.caption())
                     .min_size((36.0, 0.0))
                     .show(ui);
@@ -281,12 +281,12 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
                 {
                     *s = State::default();
                 }
-                let del = Button::new()
+                let delete = Button::new()
                     .style(&themes.danger)
                     .label("Delete profile")
                     .show(ui);
                 Tooltip::on(
-                    &del,
+                    &delete,
                     "Deletes the profile. No undo — hence the danger theme.",
                 )
                 .show(ui);

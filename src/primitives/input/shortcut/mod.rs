@@ -384,7 +384,7 @@ impl fmt::Display for ShortcutLabel {
             return write_key(f, key, self.platform);
         }
         let mut first = true;
-        let sep = |f: &mut fmt::Formatter<'_>, first: &mut bool| -> fmt::Result {
+        let separator = |f: &mut fmt::Formatter<'_>, first: &mut bool| -> fmt::Result {
             if !*first {
                 f.write_str("+")?;
             }
@@ -392,22 +392,22 @@ impl fmt::Display for ShortcutLabel {
             Ok(())
         };
         if mods.contains(ShortcutMods::CTRL) {
-            sep(f, &mut first)?;
+            separator(f, &mut first)?;
             f.write_str("Ctrl")?;
         }
         if mods.contains(ShortcutMods::SHIFT) {
-            sep(f, &mut first)?;
+            separator(f, &mut first)?;
             f.write_str("Shift")?;
         }
         if mods.contains(ShortcutMods::ALT) {
-            sep(f, &mut first)?;
+            separator(f, &mut first)?;
             f.write_str("Alt")?;
         }
         if mods.contains(ShortcutMods::META) {
-            sep(f, &mut first)?;
+            separator(f, &mut first)?;
             f.write_str(self.platform.super_label())?;
         }
-        sep(f, &mut first)?;
+        separator(f, &mut first)?;
         write_key(f, key, self.platform)
     }
 }

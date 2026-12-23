@@ -120,12 +120,13 @@ impl MoveDraw {
         let layout = gpu
             .device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("palantir.atlas.move.bgl"),
+                label: Some("palantir.atlas.move.bind_group_layout"),
                 entries: &[texture_binding::texture_entry(0, Filtering::Loaded)],
             });
         Self {
             shader: SHADER.module(gpu),
-            pipeline_layout: gpu.pipeline_layout("palantir.atlas.move.pl", &[Some(&layout)]),
+            pipeline_layout: gpu
+                .pipeline_layout("palantir.atlas.move.pipeline_layout", &[Some(&layout)]),
             layout,
             pipelines: PerFormat::default(),
             rects: DynamicBuffer::vertex(gpu, "palantir.atlas.move.rects", 16),

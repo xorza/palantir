@@ -106,9 +106,9 @@ impl<'a> Iterator for TreeItems<'a> {
     type Item = TreeItem<'a>;
     fn next(&mut self) -> Option<TreeItem<'a>> {
         if self.next_child_id < self.subtree_end {
-            let cs = self.shapes_col[self.next_child_id as usize];
-            let cs_start = cs.start as usize;
-            if self.cursor < cs_start {
+            let child_shapes = self.shapes_col[self.next_child_id as usize];
+            let shapes_start = child_shapes.start as usize;
+            if self.cursor < shapes_start {
                 let idx = self.cursor as u32;
                 let s = &self.shapes[self.cursor];
                 self.cursor += 1;
@@ -119,7 +119,7 @@ impl<'a> Iterator for TreeItems<'a> {
                 id: NodeId(self.next_child_id),
                 visibility,
             };
-            self.cursor = cs_start + cs.len as usize;
+            self.cursor = shapes_start + child_shapes.len as usize;
             self.next_child_id = self.ends[self.next_child_id as usize].end();
             return Some(TreeItem::Child(child));
         }

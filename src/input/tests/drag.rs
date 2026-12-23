@@ -330,7 +330,7 @@ fn sub_threshold_keeps_position_and_emits_click() {
 }
 
 #[test]
-fn supra_threshold_moves_widget_and_suppresses_click() {
+fn past_threshold_moves_widget_and_suppresses_click() {
     let mut h = Harness::mono(SURFACE);
     let mut a = Card::new("a", Vec2::new(50.0, 50.0));
     frame_with(&mut h, |ui| a.record(ui));
@@ -428,10 +428,10 @@ fn drag_started_fires_only_on_latch_frame() {
     step(&mut h, &mut a);
     h.hover(Vec2::new(82.0, 81.0));
     step(&mut h, &mut a);
-    let supra = Vec2::new(80.0 + DRAG_THRESHOLD + 1.0, 80.0);
-    h.hover(supra);
+    let past_threshold = Vec2::new(80.0 + DRAG_THRESHOLD + 1.0, 80.0);
+    h.hover(past_threshold);
     step(&mut h, &mut a);
-    h.hover(supra + Vec2::new(10.0, 0.0));
+    h.hover(past_threshold + Vec2::new(10.0, 0.0));
     step(&mut h, &mut a);
 
     assert_eq!(

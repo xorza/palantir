@@ -205,7 +205,7 @@ impl NodeSlot<'_> {
         } = self;
         let w = AxisSlot::unbounded(&layout, bounds, Axis::X).offered(available.w, intrinsic_min.w);
         let h = AxisSlot::unbounded(&layout, bounds, Axis::Y).offered(available.h, intrinsic_min.h);
-        let (p_horiz, p_vert) = (w.padding, h.padding);
+        let (padding_w, padding_h) = (w.padding, h.padding);
 
         let inner_avail = Size::new(w.inner_avail(), h.inner_avail());
         let ContentMeasure {
@@ -225,12 +225,12 @@ impl NodeSlot<'_> {
 
         // Margin is added once at the end, inside `resolve`.
         let desired = Size::new(
-            w.resolve(size.w + p_horiz, floor.w + p_horiz),
-            h.resolve(size.h + p_vert, floor.h + p_vert),
+            w.resolve(size.w + padding_w, floor.w + padding_w),
+            h.resolve(size.h + padding_h, floor.h + padding_h),
         );
         let stable_from = Size::new(
-            w.stable_from(size.w + p_horiz, floor.w + p_horiz, stable_from.w),
-            h.stable_from(size.h + p_vert, floor.h + p_vert, stable_from.h),
+            w.stable_from(size.w + padding_w, floor.w + padding_w, stable_from.w),
+            h.stable_from(size.h + padding_h, floor.h + padding_h, stable_from.h),
         );
         debug_assert!(
             (stable_from.w <= available.w || stable_from.w == offer::AT_OFFER_ONLY)
@@ -240,8 +240,8 @@ impl NodeSlot<'_> {
         Measured {
             size: desired,
             floor: Size::new(
-                w.floor(floor.w + p_horiz, desired.w),
-                h.floor(floor.h + p_vert, desired.h),
+                w.floor(floor.w + padding_w, desired.w),
+                h.floor(floor.h + padding_h, desired.h),
             ),
             stable_from,
         }

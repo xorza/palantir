@@ -12,13 +12,13 @@ use std::num::NonZeroU64;
 use std::panic;
 
 #[track_caller]
-fn id_and_loc() -> (WidgetId, &'static panic::Location<'static>) {
+fn id_and_location() -> (WidgetId, &'static panic::Location<'static>) {
     (WidgetId::auto(), panic::Location::caller())
 }
 
 #[test]
 fn auto_hashes_location_via_fx() {
-    let (id, l) = id_and_loc();
+    let (id, l) = id_and_location();
     // The raw `FxHasher`, not the crate wrapper: rebuilding with the type under test asserts nothing.
     let mut hasher = FxHasher::default();
     hasher.write(l.file().as_bytes());
@@ -27,7 +27,7 @@ fn auto_hashes_location_via_fx() {
     assert_eq!(id, WidgetId::finalize(hasher.finish()));
     assert_eq!(WidgetId::from_location(l), id);
 
-    let repeated: Vec<WidgetId> = (0..2).map(|_| id_and_loc().0).collect();
+    let repeated: Vec<WidgetId> = (0..2).map(|_| id_and_location().0).collect();
     assert_eq!(repeated[0], repeated[1]);
     assert_ne!(repeated[0], id);
 }

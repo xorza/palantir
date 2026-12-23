@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::common::counters::CounterSet;
-use crate::common::gen_slab::SlabKey;
+use crate::common::generational_slab::SlabKey;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::text::key::TextShapeKey;
 

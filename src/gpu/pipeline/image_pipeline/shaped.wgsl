@@ -7,7 +7,7 @@ struct ShapedOut {
     @builtin(position) clip: vec4<f32>,
     // The template region, distance and ring, as `TemplateOut` carries them.
     @location(0) @interpolate(flat) region: u32,
-    @location(1) geo: vec2<f32>,
+    @location(1) edge_coords: vec2<f32>,
     @location(2) @interpolate(flat) ring_r: f32,
     @location(3) uv: vec2<f32>,
     @location(4) @interpolate(flat) uv_rect: vec4<f32>,
@@ -21,25 +21,26 @@ struct ShapedOut {
 
 // A box's template (`ShapeForm::Box`).
 @vertex
-fn vs_box(@builtin(vertex_index) vi: u32, shape: PalantirShapeIn, in: VsIn) -> ShapedOut {
-    return shaped_vertex(vi, shape, in, 4u);
+fn vs_box(@builtin(vertex_index) vertex_idx: u32, shape: PalantirShapeIn, in: VsIn) -> ShapedOut {
+    return shaped_vertex(vertex_idx, shape, in, 4u);
 }
 
 // A triangle's template (`ShapeForm::Triangle`), three of the instance's points.
 @vertex
-fn vs_triangle(@builtin(vertex_index) vi: u32, shape: PalantirShapeIn, in: VsIn) -> ShapedOut {
-    return shaped_vertex(vi, shape, in, 3u);
+fn vs_triangle(@builtin(vertex_index) vertex_idx: u32, shape: PalantirShapeIn, in: VsIn) -> ShapedOut {
+    return shaped_vertex(vertex_idx, shape, in, 3u);
 }
 
-// Vertex `vi` of the template of the instance's shape of `n` corners, a constant of each entry.
-fn shaped_vertex(vi: u32, shape: PalantirShapeIn, in: VsIn, n: u32) -> ShapedOut {
+// Vertex `vertex_idx` of the template of the instance's shape of `n` corners, a constant of each
+// entry.
+fn shaped_vertex(vertex_idx: u32, shape: PalantirShapeIn, in: VsIn, n: u32) -> ShapedOut {
     let rect_min = shape.rect.xy;
     let rect_size = shape.rect.zw;
     // No border: the image covers the whole shape.
-    let v = palantir_template_vertex(palantir_fill_outlines(palantir_shape_of(shape, n), 0.0), vi);
+    let v = palantir_template_vertex(palantir_fill_outlines(palantir_shape_of(shape, n), 0.0), vertex_idx);
     var out: ShapedOut;
     out.region = v.region;
-    out.geo = v.geo;
+    out.edge_coords = v.edge_coords;
     out.ring_r = v.ring_r;
     out.uv = in.uv.xy + v.pos / max(rect_size, vec2<f32>(1e-6)) * in.uv.zw;
     out.uv_rect = vec4<f32>(in.uv.xy, in.uv.xy + in.uv.zw);
@@ -59,6 +60,6 @@ fn fs_shaped(in: ShapedOut) -> @location(0) vec4<f32> {
     let e = max(in.decal.xy - in.local, in.local - in.decal.zw);
     return image_paint(in.uv, in.uv_rect, in.flags, in.tint)
         * palantir_edge_coverage(e.x) * palantir_edge_coverage(e.y)
-        * palantir_template_coverage(in.region, in.geo, in.ring_r)
+        * palantir_template_coverage(in.region, in.edge_coords, in.ring_r)
         * palantir_clip_coverage(palantir_frag_px(in.clip), in.chain);
 }

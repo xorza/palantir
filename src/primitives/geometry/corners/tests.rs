@@ -188,7 +188,7 @@ fn as_u64_packs_the_four_lanes() {
 }
 
 #[test]
-fn convenience_ctors() {
+fn convenience_constructors() {
     assert_eq!(Corners::top(4.0).to_array(), [4.0, 4.0, 0.0, 0.0]);
     assert_eq!(Corners::bottom(4.0).to_array(), [0.0, 0.0, 4.0, 4.0]);
     assert_eq!(Corners::left(4.0).to_array(), [4.0, 0.0, 0.0, 4.0]);

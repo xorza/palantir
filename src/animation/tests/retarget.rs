@@ -75,9 +75,9 @@ fn a_new_model_waits_for_the_next_target() {
             );
         }
     }
-    let dur = AnimationSpec::duration(Duration::from_millis(100), Easing::Linear);
+    let spec = AnimationSpec::duration(Duration::from_millis(100), Easing::Linear);
     for frame in 0..3 {
-        let kept = map.step(AnimationRequest::new(id, SLOT, 1.0), dur, 0.016);
+        let kept = map.step(AnimationRequest::new(id, SLOT, 1.0), spec, 0.016);
         let spring = twin.step(
             AnimationRequest::new(id, SLOT, 1.0),
             AnimationSpec::SPRING,
@@ -99,7 +99,7 @@ fn a_new_model_waits_for_the_next_target() {
     );
 
     let dt = 0.02;
-    let result = map.step(AnimationRequest::new(id, SLOT, 2.0), dur, dt);
+    let result = map.step(AnimationRequest::new(id, SLOT, 2.0), spec, dt);
     let motion = support::duration_motion(&map.rows[&(id, SLOT)]);
     assert_eq!(*motion.start_offset, segment_start - 2.0);
     assert_eq!(motion.elapsed, dt);

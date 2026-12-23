@@ -428,9 +428,9 @@ impl LayoutPass<'_> {
         let span_start = self.out.text_shapes.len() as u32;
         let mut size = Size::ZERO;
         let mut stable_from_w = 0.0f32;
-        for ts in runs {
-            let run = self.shape_text(widget_id, &ts, available_w);
-            size = size.max(ts.wrap.content_size(run.shaped.extent.size));
+        for text in runs {
+            let run = self.shape_text(widget_id, &text, available_w);
+            size = size.max(text.wrap.content_size(run.shaped.extent.size));
             stable_from_w = stable_from_w.max(run.stable_from_w);
         }
         let span_len = self.out.text_shapes.len() as u32 - span_start;
@@ -452,20 +452,20 @@ impl LayoutPass<'_> {
     fn shape_text(
         &mut self,
         widget_id: WidgetId,
-        ts: &TextShapeInput<'_>,
+        text: &TextShapeInput<'_>,
         available_w: f32,
     ) -> RunMeasure {
         let slot = TextRunSlot {
             widget_id,
-            ordinal: ts.ordinal,
+            ordinal: text.ordinal,
         };
 
         let run = self.engine.text.measure(
             slot,
-            ts.shape_request(),
+            text.shape_request(),
             RunBinding {
-                wrap: ts.wrap,
-                halign: ts.halign,
+                wrap: text.wrap,
+                halign: text.halign,
                 available_width: available_w.is_finite().then_some(available_w),
             },
         );

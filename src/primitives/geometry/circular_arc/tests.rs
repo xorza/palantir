@@ -52,10 +52,10 @@ fn quarter_half_and_full_sweeps() {
 /// A negative sweep traces its reversed twin; off-origin windows pick interior extremes.
 #[test]
 fn negative_sweep_and_offset_window() {
-    let fwd = bbox(-FRAC_PI_2, PI);
-    let rev = bbox(FRAC_PI_2, -PI);
-    assert_eq!(fwd.min, rev.min);
-    assert_eq!(fwd.max(), rev.max());
+    let forward = bbox(-FRAC_PI_2, PI);
+    let reversed = bbox(FRAC_PI_2, -PI);
+    assert_eq!(forward.min, reversed.min);
+    assert_eq!(forward.max(), reversed.max());
     assert_bounds(
         -FRAC_PI_2,
         PI,

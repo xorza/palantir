@@ -92,7 +92,7 @@ fn ui_layer_records_popup_into_separate_tree() {
 #[test]
 fn ui_layer_size_caps_overlay_available() {
     use crate::primitives::geometry::size::Size;
-    const SURF: UVec2 = UVec2::new(400, 300);
+    const WIDE_SURFACE: UVec2 = UVec2::new(400, 300);
     let anchor = Vec2::new(50.0, 40.0);
     let cases: &[(Option<Size>, Size)] = &[
         (None, Size::new(350.0, 260.0)),
@@ -100,7 +100,7 @@ fn ui_layer_size_caps_overlay_available() {
         (Some(Size::new(9999.0, 9999.0)), Size::new(350.0, 260.0)),
         (Some(Size::new(100.0, 9999.0)), Size::new(100.0, 260.0)),
     ];
-    let mut h = Harness::mono(SURF);
+    let mut h = Harness::mono(WIDE_SURFACE);
     for (cap, expected) in cases {
         h.frame(|ui| {
             Panel::vstack()

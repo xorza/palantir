@@ -222,7 +222,7 @@ fn corner_pair_change_keeps_center_unpainted() {
 
     let center = Rect::new(50.0, 50.0, 100.0, 100.0);
     let (before, after) = (goldens::crop(&f1, center), goldens::crop(&f2, center));
-    let lum = |image: &Image| -> u64 {
+    let brightness = |image: &Image| -> u64 {
         image
             .texels()
             .iter()
@@ -236,7 +236,7 @@ fn corner_pair_change_keeps_center_unpainted() {
          LoadOp::Clear, only a translucent dim pass",
     );
     assert!(
-        lum(&after) < lum(&before),
+        brightness(&after) < brightness(&before),
         "the dim pre-pass darkens the center",
     );
 

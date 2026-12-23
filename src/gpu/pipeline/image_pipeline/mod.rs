@@ -83,7 +83,7 @@ impl ImagePipeline {
             instances: DynamicBuffer::vertex(gpu, "palantir.image.instances", 16),
             shader: Self::SHADER.module(gpu),
             layout: gpu.pipeline_layout(
-                "palantir.image.pl",
+                "palantir.image.pipeline_layout",
                 &[
                     Some(textures.frame_layout()),
                     Some(textures.texture_layout()),

@@ -52,7 +52,7 @@ fn palantir_material(v: PalantirVarying, local: vec2<f32>, input: EffectInput, o
     // the clip scales the shade and leaves what is under as over composites it.
     let shaded = palantir_template_fill(
         v.region,
-        v.geo,
+        v.edge_coords,
         v.ring_r,
         vec4<f32>(c, opacity),
         backdrop.border_color,

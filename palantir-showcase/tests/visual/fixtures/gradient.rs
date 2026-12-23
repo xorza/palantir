@@ -27,11 +27,11 @@ const VIEWPORT: UVec2 = UVec2::new(COLS * SWATCH, ROWS * SWATCH);
 /// Stop color for swatch `i`, in linear light as `byte / 255`, spread wide
 /// enough that a wrong LUT row can't pass as rounding.
 fn swatch_color(i: u32) -> RgbaF32 {
-    let lin = |byte: u32| byte as f32 / 255.0;
+    let linear = |byte: u32| byte as f32 / 255.0;
     RgbaF32::new(
-        lin(40 + (i % COLS) * 10),
-        lin(40 + (i / COLS) * 12),
-        lin(200),
+        linear(40 + (i % COLS) * 10),
+        linear(40 + (i / COLS) * 12),
+        linear(200),
         1.0,
     )
 }

@@ -193,7 +193,7 @@ pub(crate) mod internals {
                 mapped_at_creation: false,
             });
             let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("test.probe.bg"),
+                label: Some("test.probe.bind_group"),
                 layout: &pipeline.get_bind_group_layout(0),
                 entries: &[
                     wgpu::BindGroupEntry {

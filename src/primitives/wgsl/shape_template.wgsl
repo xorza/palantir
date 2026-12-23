@@ -162,7 +162,7 @@ const PALANTIR_BAND_POINTS: u32 = 6u;
 struct PalantirTemplateVertex {
     region: u32,
     pos: vec2<f32>,
-    geo: vec2<f32>,
+    edge_coords: vec2<f32>,
     ring_r: f32,
 };
 
@@ -218,45 +218,45 @@ fn palantir_template_vertex(o: PalantirTemplateOutlines, u: u32) -> PalantirTemp
     );
     out.ring_r = k.r;
     if (out.region == PALANTIR_REGION_RING) {
-        out.geo = out.pos - k.c;
+        out.edge_coords = out.pos - k.c;
     } else if (out.region == PALANTIR_REGION_BAND) {
         let e = palantir_shape_corner(s, edge);
-        out.geo = vec2<f32>(dot(out.pos - e.c, e.normal_b) - e.r, 0.0);
+        out.edge_coords = vec2<f32>(dot(out.pos - e.c, e.normal_b) - e.r, 0.0);
     } else {
-        out.geo = vec2<f32>(0.0);
+        out.edge_coords = vec2<f32>(0.0);
     }
     return out;
 }
 
 // The shape's signed distance at a fragment of a band or a ring: a band's interpolated distance,
 // a ring's length to its arc.
-fn palantir_template_distance(region: u32, geo: vec2<f32>, ring_r: f32) -> f32 {
+fn palantir_template_distance(region: u32, edge_coords: vec2<f32>, ring_r: f32) -> f32 {
     if (region == PALANTIR_REGION_RING) {
-        return length(geo) - ring_r;
+        return length(edge_coords) - ring_r;
     }
-    return geo.x;
+    return edge_coords.x;
 }
 
 // The shape's coverage at a fragment: full in the interior, the edge's ramp at the shape's
 // distance elsewhere.
-fn palantir_template_coverage(region: u32, geo: vec2<f32>, ring_r: f32) -> f32 {
+fn palantir_template_coverage(region: u32, edge_coords: vec2<f32>, ring_r: f32) -> f32 {
     if (region == PALANTIR_REGION_INTERIOR) {
         return 1.0;
     }
-    return palantir_edge_coverage(palantir_template_distance(region, geo, ring_r));
+    return palantir_edge_coverage(palantir_template_distance(region, edge_coords, ring_r));
 }
 
 // The coverage of what lies outside the shape, the complement of `palantir_template_coverage` on
 // rings and bands: a halo's, which draws no interior.
-fn palantir_template_outside_coverage(region: u32, geo: vec2<f32>, ring_r: f32) -> f32 {
-    return palantir_edge_coverage(-palantir_template_distance(region, geo, ring_r));
+fn palantir_template_outside_coverage(region: u32, edge_coords: vec2<f32>, ring_r: f32) -> f32 {
+    return palantir_edge_coverage(-palantir_template_distance(region, edge_coords, ring_r));
 }
 
 // A box's straight `fill` under its border at a fragment, premultiplied: the fill alone in the
 // interior, `palantir_composite` at the shape's distance elsewhere.
 fn palantir_template_fill(
     region: u32,
-    geo: vec2<f32>,
+    edge_coords: vec2<f32>,
     ring_r: f32,
     fill: vec4<f32>,
     border_color: vec4<f32>,
@@ -265,6 +265,6 @@ fn palantir_template_fill(
     if (region == PALANTIR_REGION_INTERIOR) {
         return vec4<f32>(fill.rgb * fill.a, fill.a);
     }
-    let d = palantir_template_distance(region, geo, ring_r);
+    let d = palantir_template_distance(region, edge_coords, ring_r);
     return palantir_composite(d, fill, border_color, border_width);
 }

@@ -1,7 +1,7 @@
 //! [`AtlasHandle`]: an item of the pool, [`Placement`], where it sits now, and [`Allocation`],
 //! both for a new item.
 
-use crate::common::gen_slab::SlabKey;
+use crate::common::generational_slab::SlabKey;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use glam::U16Vec2;
 

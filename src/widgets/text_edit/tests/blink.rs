@@ -245,7 +245,7 @@ fn caret_motion_alone_resets_blink() {
 /// would repaint the caret every frame. `DamageEngine` gates it on
 /// `entry.animation.next_wake(prev_now) <= now`.
 #[test]
-fn caret_anim_does_not_damage_between_quantum_boundaries() {
+fn caret_animation_does_not_damage_between_quantum_boundaries() {
     // A single recording site keeps the Panel's auto-id stable.
     fn record(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {

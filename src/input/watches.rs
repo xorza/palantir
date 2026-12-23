@@ -18,8 +18,8 @@ pub(super) struct Watches {
 
 impl Watches {
     /// Pushed unconditionally, duplicates included: a `contains` would cost O(n²) per poll.
-    pub(super) fn watch_shortcut(&mut self, sc: Shortcut) {
-        self.shortcuts.push(sc);
+    pub(super) fn watch_shortcut(&mut self, shortcut: Shortcut) {
+        self.shortcuts.push(shortcut);
     }
 
     /// Pushed unconditionally, as [`Self::watch_shortcut`].

@@ -71,16 +71,16 @@ fn grid_columns_with_wrapping_text_do_not_overlap() {
         });
 
         // Mono at 14 px is 7 px a char: "right column" is 12 × 7 = 84.
-        let lr = rig.rect("left");
-        let rr = rig.rect("right");
-        assert_eq!(rr.size.w, 84.0, "case: {label_id}");
+        let left = rig.rect("left");
+        let right = rig.rect("right");
+        assert_eq!(right.size.w, 84.0, "case: {label_id}");
         assert_eq!(
-            rr.min.x,
-            lr.max().x + gaps.1,
+            right.min.x,
+            left.max().x + gaps.1,
             "case: {label_id}: the right cell starts one gap past the left",
         );
         // The wrapping column takes what the right one leaves, past the label and gap; a Fill column's floor is its min-content, reserved before the Hug column grows.
-        assert_eq!(lr.size.w, 800.0 - gaps.1 - 84.0, "case: {label_id}");
+        assert_eq!(left.size.w, 800.0 - gaps.1 - 84.0, "case: {label_id}");
     }
 }
 

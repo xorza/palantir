@@ -1,11 +1,11 @@
-use crate::common::gen_slab::{GenSlab, SlabKey};
+use crate::common::generational_slab::{GenerationalSlab, SlabKey};
 
 /// A key resolves to its value until the value is removed, and never after, even once its slot
 /// holds another: `a` and `b` fill slots 0 and 1; removing `a` frees slot 0 and moves its
 /// generation to 1, so `c` takes slot 0 at generation 1 and `a` resolves to nothing.
 #[test]
 fn a_removed_key_never_resolves_again() {
-    let mut slab = GenSlab::new();
+    let mut slab = GenerationalSlab::new();
     let a = slab.insert("a");
     let b = slab.insert("b");
     assert_eq!(
@@ -50,7 +50,7 @@ fn a_removed_key_never_resolves_again() {
 /// count three, slot 1 has no key and no value, and the iterators skip it.
 #[test]
 fn a_walk_by_slot_skips_the_vacant_ones() {
-    let mut slab = GenSlab::new();
+    let mut slab = GenerationalSlab::new();
     let keys = [slab.insert(10), slab.insert(11), slab.insert(12)];
     slab.remove(keys[1]);
     assert_eq!(slab.slot_count(), 3);
@@ -74,7 +74,7 @@ fn a_walk_by_slot_skips_the_vacant_ones() {
 /// generation 1, its value holding that key; with none free, the next takes a new slot.
 #[test]
 fn a_value_built_from_its_key_takes_it() {
-    let mut slab = GenSlab::new();
+    let mut slab = GenerationalSlab::new();
     let first = slab.insert(SlabKey {
         idx: 0,
         generation: 0,

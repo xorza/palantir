@@ -181,11 +181,11 @@ impl ScrollState {
     /// `trailing.max(leading)` off the raw endpoints would collapse the band to `-left * zoom`
     /// once content fit, shoving it sideways by the margin.
     fn natural_bounds(&self, bounds: ScrollBounds) -> OffsetBounds {
-        let [cml, cmt, cmr, cmb] = bounds.content_margin.to_array();
+        let [left, top, right, bottom] = bounds.content_margin.to_array();
         let overflow = self.raw_overflow(bounds).max(Vec2::ZERO);
         OffsetBounds {
-            lo: Vec2::new(-cml, -cmt) * self.zoom,
-            hi: overflow + Vec2::new(cmr, cmb) * self.zoom,
+            lo: Vec2::new(-left, -top) * self.zoom,
+            hi: overflow + Vec2::new(right, bottom) * self.zoom,
         }
     }
 
@@ -194,9 +194,9 @@ impl ScrollState {
     /// two, so the trailing end is not floored and the pair is taken as `min`/`max`: for content
     /// that fits, the band is the inverted interval, which `natural_bounds` must not inherit.
     fn zoom_rubber_band_bounds(&self, bounds: ScrollBounds) -> OffsetBounds {
-        let [cml, cmt, cmr, cmb] = bounds.content_margin.to_array();
-        let leading = Vec2::new(-cml, -cmt) * self.zoom;
-        let trailing = self.raw_overflow(bounds) + Vec2::new(cmr, cmb) * self.zoom;
+        let [left, top, right, bottom] = bounds.content_margin.to_array();
+        let leading = Vec2::new(-left, -top) * self.zoom;
+        let trailing = self.raw_overflow(bounds) + Vec2::new(right, bottom) * self.zoom;
         OffsetBounds {
             lo: leading.min(trailing),
             hi: leading.max(trailing),
@@ -222,9 +222,9 @@ impl ScrollState {
     /// range ([`Self::coerce_zoom`]), so positive.
     pub(super) fn apply_zoom(&mut self, config: ZoomConfig, pivot: Vec2, zoom_delta: f32) {
         let new_zoom = config.clamp(self.zoom * zoom_delta);
-        let dz_eff = new_zoom / self.zoom;
-        if !domain::is_approx_zero(dz_eff - 1.0) {
-            self.offset = (self.offset + pivot) * dz_eff - pivot;
+        let zoom_ratio = new_zoom / self.zoom;
+        if !domain::is_approx_zero(zoom_ratio - 1.0) {
+            self.offset = (self.offset + pivot) * zoom_ratio - pivot;
             self.zoom = new_zoom;
         }
     }

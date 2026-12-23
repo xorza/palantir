@@ -2,7 +2,7 @@ use crate::common::hash::Hasher;
 use crate::shape::paint_animation::*;
 use std::hash::Hasher as _;
 
-const HP: Duration = Duration::from_millis(500);
+const HALF_PERIOD: Duration = Duration::from_millis(500);
 const START: Duration = Duration::from_secs(1);
 /// Long enough that no test reaches it, isolating phase from the settle.
 const NO_STOP: Duration = Duration::MAX;
@@ -11,7 +11,7 @@ const NO_STOP: Duration = Duration::MAX;
 fn blink() -> PaintAnimation {
     PaintAnimation::alpha(0.0, 1.0)
         .with_started_at(START)
-        .with_period(HP * 2)
+        .with_period(HALF_PERIOD * 2)
         .with_steps(NonZeroU32::new(2).unwrap())
         .with_repeat(PaintRepeat::Settle(NO_STOP))
         .with_curve(PaintCurve::SQUARE)
@@ -36,13 +36,13 @@ fn blink_solid_at_start() {
 fn blink_flips_at_first_boundary() {
     let a = blink();
     // Just before the boundary: still solid.
-    let before = START + HP - Duration::from_micros(1);
+    let before = START + HALF_PERIOD - Duration::from_micros(1);
     assert_eq!(a.sample(before).alpha, 1.0);
     // At the boundary: hidden.
-    let at = START + HP;
+    let at = START + HALF_PERIOD;
     assert_eq!(a.sample(at).alpha, 0.0);
     // Two boundaries later: solid again.
-    let two = START + HP + HP;
+    let two = START + HALF_PERIOD + HALF_PERIOD;
     assert_eq!(a.sample(two).alpha, 1.0);
 }
 
@@ -52,14 +52,17 @@ fn next_wake_aligns_with_next_boundary() {
     // Mid-phase: wake at the next half-period boundary.
     assert_eq!(
         a.next_wake(START + Duration::from_millis(100)),
-        Some(START + HP),
+        Some(START + HALF_PERIOD),
     );
     // On the boundary: wake at the *next* one (strictly future).
-    assert_eq!(a.next_wake(START + HP), Some(START + HP + HP));
+    assert_eq!(
+        a.next_wake(START + HALF_PERIOD),
+        Some(START + HALF_PERIOD + HALF_PERIOD)
+    );
     // Several periods in.
     assert_eq!(
-        a.next_wake(START + HP + HP + Duration::from_millis(50)),
-        Some(START + HP + HP + HP),
+        a.next_wake(START + HALF_PERIOD + HALF_PERIOD + Duration::from_millis(50)),
+        Some(START + HALF_PERIOD + HALF_PERIOD + HALF_PERIOD),
     );
 
     // Past 2^32 boundaries the wake is still the next one, never one long gone. A 2 ns
@@ -226,36 +229,39 @@ fn spin_wakes_every_frame() {
 /// The idle stop must hold at sample time: frames past the cutoff are paint-only.
 #[test]
 fn blink_settles_solid_after_stop_and_stops_waking() {
-    // Stop at 4 half-periods: boundaries at +1..+4 HP, then solid.
-    let stop = HP * 4;
+    // Stop at 4 half-periods: boundaries at +1..+4 HALF_PERIOD, then solid.
+    let stop = HALF_PERIOD * 4;
     let a = blink().with_repeat(PaintRepeat::Settle(stop));
 
-    // Before the stop the phase alternates; odd multiples of HP are hidden.
-    assert_eq!(a.sample(START + HP).alpha, 0.0);
-    assert_eq!(a.sample(START + HP * 2).alpha, 1.0);
-    assert_eq!(a.sample(START + HP * 3).alpha, 0.0);
+    // Before the stop the phase alternates; odd multiples of HALF_PERIOD are hidden.
+    assert_eq!(a.sample(START + HALF_PERIOD).alpha, 0.0);
+    assert_eq!(a.sample(START + HALF_PERIOD * 2).alpha, 1.0);
+    assert_eq!(a.sample(START + HALF_PERIOD * 3).alpha, 0.0);
 
-    // At the stop and after: solid whatever the parity. `START + HP*5` is odd and
+    // At the stop and after: solid whatever the parity. `START + HALF_PERIOD*5` is odd and
     // would be hidden without the stop.
     assert_eq!(a.sample(START + stop).alpha, 1.0);
-    assert_eq!(a.sample(START + HP * 5).alpha, 1.0);
+    assert_eq!(a.sample(START + HALF_PERIOD * 5).alpha, 1.0);
     assert_eq!(a.sample(START + Duration::from_secs(600)).alpha, 1.0);
 
     // Wakes run through the boundary reaching the stop (that transition must be
     // painted), then cease so an idle editor stops asking for frames.
-    assert_eq!(a.next_wake(START + HP * 2), Some(START + HP * 3));
-    assert_eq!(a.next_wake(START + HP * 3), Some(START + stop));
+    assert_eq!(
+        a.next_wake(START + HALF_PERIOD * 2),
+        Some(START + HALF_PERIOD * 3)
+    );
+    assert_eq!(a.next_wake(START + HALF_PERIOD * 3), Some(START + stop));
     assert_eq!(a.next_wake(START + stop), None);
     assert_eq!(a.next_wake(START + Duration::from_secs(600)), None);
 
     // A stop between boundaries still gets its own wake, since the settle is the
-    // flip to paint. At 3.5 HP the phase is hidden (n = 3), so boundary-only wakes
+    // flip to paint. At 3.5 HALF_PERIOD the phase is hidden (n = 3), so boundary-only wakes
     // would strand the caret invisible.
-    let ragged = HP * 3 + HP / 2;
+    let ragged = HALF_PERIOD * 3 + HALF_PERIOD / 2;
     let b = blink().with_repeat(PaintRepeat::Settle(ragged));
-    assert_eq!(b.sample(START + HP * 3).alpha, 0.0);
+    assert_eq!(b.sample(START + HALF_PERIOD * 3).alpha, 0.0);
     assert_eq!(b.sample(START + ragged).alpha, 1.0);
-    assert_eq!(b.next_wake(START + HP * 3), Some(START + ragged));
+    assert_eq!(b.next_wake(START + HALF_PERIOD * 3), Some(START + ragged));
     assert_eq!(b.next_wake(START + ragged), None);
 }
 
@@ -369,8 +375,8 @@ fn hash_static_covers_channel_timing_and_curve() {
                 ..base
             },
         ),
-        ("started_at", base.with_started_at(START + HP)),
-        ("period", base.with_period(HP)),
+        ("started_at", base.with_started_at(START + HALF_PERIOD)),
+        ("period", base.with_period(HALF_PERIOD)),
         (
             "both channels",
             PaintAnimation {
@@ -391,7 +397,10 @@ fn hash_static_covers_channel_timing_and_curve() {
                 ..base
             },
         ),
-        ("settle time", base.with_repeat(PaintRepeat::Settle(HP))),
+        (
+            "settle time",
+            base.with_repeat(PaintRepeat::Settle(HALF_PERIOD)),
+        ),
         ("repeat", base.with_repeat(PaintRepeat::Forever)),
         ("held", base.with_repeat(PaintRepeat::Held)),
         ("steps", base.with_steps(NonZeroU32::new(3).unwrap())),
@@ -416,10 +425,13 @@ fn reduced_motion_keeps_progress_and_lands_decoration() {
 
     let fade = PaintAnimation::alpha(0.25, 1.0)
         .with_started_at(START)
-        .with_period(HP);
+        .with_period(HALF_PERIOD);
     let landed = fade.reduced().expect("a single pass lands");
     assert_eq!(landed.timing.repeat, PaintRepeat::Held);
-    assert_eq!(landed.sample(Duration::ZERO), fade.sample(START + HP));
+    assert_eq!(
+        landed.sample(Duration::ZERO),
+        fade.sample(START + HALF_PERIOD)
+    );
     assert_eq!(landed.sample(Duration::ZERO).alpha, 1.0, "the fade's end");
     assert_eq!(
         landed.sample(Duration::ZERO).time,

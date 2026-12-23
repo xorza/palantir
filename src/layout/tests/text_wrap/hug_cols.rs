@@ -95,11 +95,11 @@ fn two_hug_cols_label_cell_never_shrinks_below_label_full_width() {
     const LONG: &str =
         "the quick brown fox jumps over the lazy dog. pack my box with five dozen liquor jugs";
     // Between the grid's floor and the paragraph's max-content, slack distribution applies; the label cell still gets its full natural width.
-    for (paragraph, surface_ws) in [
+    for (paragraph, surface_widths) in [
         (PARAGRAPH, [400.0, 300.0, 250.0, 200.0]),
         (LONG, [600.0, 500.0, 400.0, 300.0]),
     ] {
-        for surface_w in surface_ws {
+        for surface_w in surface_widths {
             let mut rig = LayoutRig::new();
             rig.run(Size::new(surface_w, 400.0), |rec| {
                 let grid = Widget::grid().size(SizeSpec::FILL_W);

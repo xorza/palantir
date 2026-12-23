@@ -95,12 +95,12 @@ impl CubeRenderer {
             source: wgpu::ShaderSource::Wgsl(SHADER.into()),
         });
         let vertices = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("showcase.cube.vbuf"),
+            label: Some("showcase.cube.vertex_buf"),
             contents: bytemuck::cast_slice(&VERTICES),
             usage: wgpu::BufferUsages::VERTEX,
         });
         let idxs = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("showcase.cube.ibuf"),
+            label: Some("showcase.cube.index_buf"),
             contents: bytemuck::cast_slice(&IDXS),
             usage: wgpu::BufferUsages::INDEX,
         });
@@ -110,8 +110,8 @@ impl CubeRenderer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("showcase.cube.bgl"),
+        let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("showcase.cube.bind_group_layout"),
             entries: &[wgpu::BindGroupLayoutEntry {
                 binding: 0,
                 visibility: wgpu::ShaderStages::VERTEX,
@@ -124,16 +124,16 @@ impl CubeRenderer {
             }],
         });
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("showcase.cube.bg"),
-            layout: &bgl,
+            label: Some("showcase.cube.bind_group"),
+            layout: &bind_group_layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: uniform.as_entire_binding(),
             }],
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("showcase.cube.pl"),
-            bind_group_layouts: &[Some(&bgl)],
+            label: Some("showcase.cube.pipeline_layout"),
+            bind_group_layouts: &[Some(&bind_group_layout)],
             immediate_size: 0,
         });
         let pipeline = ctx

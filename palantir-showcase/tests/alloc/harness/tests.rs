@@ -64,18 +64,18 @@ fn audit_panics_with_diagnostic_message() {
             "frame 0/4 (after 4 warmup) ran the scene",
         ),
     ] {
-        let msg = catch_unwind(audit)
+        let message = catch_unwind(audit)
             .expect_err("the audit should panic")
             .downcast::<String>()
             .map_or_else(|_| String::from("<non-string panic payload>"), |s| *s);
         assert!(
-            msg.contains(expected),
-            "panic message missing {expected:?}: {msg}"
+            message.contains(expected),
+            "panic message missing {expected:?}: {message}"
         );
         // Named by location, not a repeated string: `Audit::run` is `#[track_caller]`, so it is this file.
         assert!(
-            msg.contains(file!()),
-            "panic message missing the caller's location: {msg}",
+            message.contains(file!()),
+            "panic message missing the caller's location: {message}",
         );
     }
 }
@@ -100,8 +100,8 @@ fn user_frames_keeps_palantir_src_and_excludes_harness_internals() {
         let _ = ui.frame(scene);
     });
     assert_eq!(r.allocs, 2, "the mesh's vertex and index buffers");
-    let mut bt = r.traces.into_iter().next().expect("two traces");
-    let rendered = format::user_frames(&mut bt);
+    let mut backtrace = r.traces.into_iter().next().expect("two traces");
+    let rendered = format::user_frames(&mut backtrace);
 
     let first_at = rendered
         .lines()

@@ -35,8 +35,10 @@ impl BlitPipeline {
         let shader = Self::SHADER.module(gpu);
         Self {
             shader,
-            pipeline_layout: gpu
-                .pipeline_layout("palantir.blit.pl", &[Some(textures.texture_layout())]),
+            pipeline_layout: gpu.pipeline_layout(
+                "palantir.blit.pipeline_layout",
+                &[Some(textures.texture_layout())],
+            ),
             pipelines: FxHashMap::default(),
         }
     }

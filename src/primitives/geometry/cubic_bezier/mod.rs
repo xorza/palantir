@@ -124,9 +124,9 @@ fn solve_quadratic(a: f32, b: f32, c: f32) -> [f32; 2] {
     /// Below this a coefficient carries no root worth recovering.
     ///
     /// Not the visual `EPS`: these are differences of control-point coordinates, so dividing by a term this small manufactures a root from rounding noise.
-    const NEGLIGIBLE_COEFF: f32 = 1.0e-12;
-    if a.abs() < NEGLIGIBLE_COEFF {
-        if b.abs() < NEGLIGIBLE_COEFF {
+    const NEGLIGIBLE_COEFFICIENT: f32 = 1.0e-12;
+    if a.abs() < NEGLIGIBLE_COEFFICIENT {
+        if b.abs() < NEGLIGIBLE_COEFFICIENT {
             return [f32::NAN, f32::NAN];
         }
         return [-c / b, f32::NAN];

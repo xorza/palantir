@@ -149,16 +149,16 @@ fn menu_separator_theme_drives_rule_geometry_and_color() {
     h.frame(menu);
     let rows = menu_rows(&h, trigger_id());
     assert_eq!(rows.len(), 3, "two rows plus the separator between them");
-    let [first, sep, second] = [rows[0], rows[1], rows[2]];
+    let [first, separator, second] = [rows[0], rows[1], rows[2]];
 
-    assert_eq!(sep.rect.size.h, 3.0, "thickness is the rule's height");
+    assert_eq!(separator.rect.size.h, 3.0, "thickness is the rule's height");
     assert_eq!(
-        sep.rect.min.y - first.rect.max().y,
+        separator.rect.min.y - first.rect.max().y,
         7.0,
         "margin.top clears the row above",
     );
     assert_eq!(
-        second.rect.min.y - sep.rect.max().y,
+        second.rect.min.y - separator.rect.max().y,
         7.0,
         "margin.bottom clears the row below",
     );
@@ -166,7 +166,7 @@ fn menu_separator_theme_drives_rule_geometry_and_color() {
     let chrome = h
         .ui()
         .tree(Layer::Menu)
-        .chrome(sep.node)
+        .chrome(separator.node)
         .expect("separator chrome");
     let LoweredBrush::Solid(fill) = chrome.fill else {
         panic!("the menu rule paints a solid fill");

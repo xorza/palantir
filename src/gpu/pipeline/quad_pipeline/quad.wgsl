@@ -77,7 +77,7 @@ fn unpack_f16x4(packed: vec2<u32>) -> vec4<f32> {
 
 // The vertex work every quad form shares. The shape's turn about its center leaves `local`, the
 // SDF and the fill in its own frame: only the drawn corners turn.
-fn quad_vertex(vi: u32, shape: PalantirShapeIn, quad: QuadIn) -> VertexOut {
+fn quad_vertex(vertex_idx: u32, shape: PalantirShapeIn, quad: QuadIn) -> VertexOut {
     let pos = shape.rect.xy;
     let size = shape.rect.zw;
     let rotation = shape.inradius_rotation.y;
@@ -86,7 +86,7 @@ fn quad_vertex(vi: u32, shape: PalantirShapeIn, quad: QuadIn) -> VertexOut {
     let radius = shape.radius;
     let fill_axis = unpack_f16x4(quad.fill_axis_packed);
     let bounds = shaded_bounds(pos, size, rotation);
-    let corner = select(bounds.lo, bounds.hi, CORNERS[vi] > vec2<f32>(0.5));
+    let corner = select(bounds.lo, bounds.hi, CORNERS[vertex_idx] > vec2<f32>(0.5));
 
     var out: VertexOut;
     // Only the drawn corner turns: `local` stays in the quad's own frame.

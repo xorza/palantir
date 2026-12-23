@@ -66,7 +66,7 @@ fn wrap_hstack_labels_never_overflow_parent_at_narrow_widths() {
 }
 
 /// A `wrap_vstack` of five 50×40 cells, gap 10, line gap 12, optionally capped: against 100 px a column fits two cells (90).
-fn func_wrap(rec: &mut NodeRecorder<'_>, cap: Option<f32>) {
+fn bounded_wrap(rec: &mut NodeRecorder<'_>, cap: Option<f32>) {
     let mut wrap = Widget::wrap_vstack().gap(10.0).line_gap(12.0);
     if let Some(cap) = cap {
         wrap = wrap.max_size((f32::INFINITY, cap));
@@ -98,14 +98,18 @@ fn wrap_vstack_wraps_against_a_main_bound_wherever_it_lives() {
     let cases = [
         Case {
             name: "cap on the wrap",
-            build: |rec| rec.node("col", Widget::vstack(), |rec| func_wrap(rec, Some(100.0))),
+            build: |rec| {
+                rec.node("col", Widget::vstack(), |rec| {
+                    bounded_wrap(rec, Some(100.0));
+                });
+            },
             header: 0.0,
         },
         Case {
             name: "cap on the parent vstack",
             build: |rec| {
                 let col = Widget::vstack().max_size((f32::INFINITY, 100.0));
-                rec.node("col", col, |rec| func_wrap(rec, None));
+                rec.node("col", col, |rec| bounded_wrap(rec, None));
             },
             header: 0.0,
         },
@@ -116,7 +120,7 @@ fn wrap_vstack_wraps_against_a_main_bound_wherever_it_lives() {
                 rec.node("cols", cols, |rec| {
                     rec.node("cat", Widget::vstack(), |rec| {
                         header(rec);
-                        func_wrap(rec, None);
+                        bounded_wrap(rec, None);
                     });
                 });
             },
@@ -128,7 +132,7 @@ fn wrap_vstack_wraps_against_a_main_bound_wherever_it_lives() {
                 let popup = Widget::vstack().max_size((f32::INFINITY, 100.0));
                 rec.node("popup", popup, |rec| {
                     rec.node("cols", Widget::hstack(), |rec| {
-                        rec.node("cat", Widget::vstack(), |rec| func_wrap(rec, None));
+                        rec.node("cat", Widget::vstack(), |rec| bounded_wrap(rec, None));
                     });
                 });
             },

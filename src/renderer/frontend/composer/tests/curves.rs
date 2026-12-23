@@ -573,9 +573,9 @@ fn compose_flat_cubic_emits_single_instance_curved_emits_many() {
         )
         .draw(b);
     };
-    let vp = params(1.0, UVec2::new(900, 900));
-    let flat_buf = run(|b, _| straight(b), &vp);
-    let curved_buf = run(|b, _| curved(b), &vp);
+    let viewport = params(1.0, UVec2::new(900, 900));
+    let flat_buf = run(|b, _| straight(b), &viewport);
+    let curved_buf = run(|b, _| curved(b), &viewport);
     assert_eq!(flat_buf.curves.len(), 1, "flat fast-path: one instance");
     assert_eq!(flat_buf.curves[0].t0, 0.0);
     assert_eq!(flat_buf.curves[0].t1, 1.0);

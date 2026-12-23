@@ -191,9 +191,9 @@ fn reports_changed_on_same_length_overwrite() {
     h.hold_modifiers(Modifiers::NONE);
     let _ = frame(&mut h, &mut buf);
     h.key(Key::Char('b'));
-    let sig = frame(&mut h, &mut buf);
+    let passes = frame(&mut h, &mut buf);
     assert_eq!(buf, "b", "overwrite replaced the selection");
-    assert!(sig.a().changed, "same-length overwrite reports changed");
+    assert!(passes.a().changed, "same-length overwrite reports changed");
 }
 
 /// Disabling a focused editor kicks focus out on the disable frame and drops that frame's keystrokes.
@@ -221,11 +221,11 @@ fn disabling_a_focused_editor_blurs_and_drops_input() {
     h.ui_mut().set_focus(id);
     let _ = frame(&mut h, &mut buf); // settle focus on the enabled editor
     h.key(Key::Char('x'));
-    let sig = disabled_frame(&mut h, &mut buf);
+    let passes = disabled_frame(&mut h, &mut buf);
     assert_eq!(buf, "", "typing into a disabled editor is dropped");
-    assert!(!sig.a().changed, "no change reported");
-    assert!(sig.a().focus_lost, "disable frame reports focus_lost");
-    assert!(!sig.a().committed, "a blur by disabling commits nothing");
+    assert!(!passes.a().changed, "no change reported");
+    assert!(passes.a().focus_lost, "disable frame reports focus_lost");
+    assert!(!passes.a().committed, "a blur by disabling commits nothing");
     assert!(h.ui().focus().is_none(), "focus was kicked out");
 }
 

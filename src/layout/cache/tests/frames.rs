@@ -32,15 +32,15 @@ use glam::UVec2;
 /// Run `record` cold, then warm on the measure cache with the last run forgotten, and assert the
 /// warm frame hit the cache, else a match with a cold layout passes vacuously, and that it
 /// matches one.
-fn assert_warm_matches_cold(h: &mut Harness, msg: &str, mut record: impl FnMut(&mut Ui)) {
+fn assert_warm_matches_cold(h: &mut Harness, message: &str, mut record: impl FnMut(&mut Ui)) {
     h.frame(&mut record);
     h.frames_mut().layout_mut().forget_last_run();
     h.frame(&mut record);
     assert!(
         !h.frames().layout().scratch.counters.cache_hits().is_empty(),
-        "warm frame produced no measure-cache hits — {msg} pins nothing",
+        "warm frame produced no measure-cache hits — {message} pins nothing",
     );
-    oracle::assert_layout_matches_cold(h, msg);
+    oracle::assert_layout_matches_cold(h, message);
 }
 
 /// Regression: a cache hit at a Grid (or ancestor) must repopulate `GridTrackStore`, or every cell collapses to x=0. Pins single, nested and sibling grids.
@@ -538,8 +538,8 @@ fn cache_rects_match_cold_oracle_across_resizes() {
         (900, 900),
     ];
     let mut h = Harness::mono(UVec2::new(sizes[0].0, sizes[0].1));
-    for (i, &(w, ht)) in sizes.iter().enumerate() {
-        h.resize(UVec2::new(w, ht));
+    for (i, &(width, height)) in sizes.iter().enumerate() {
+        h.resize(UVec2::new(width, height));
         h.frame(record);
         if i > 0 {
             for held in ["blocks", "buttons"] {
@@ -554,7 +554,7 @@ fn cache_rects_match_cold_oracle_across_resizes() {
                 );
             }
         }
-        oracle::assert_layout_matches_cold(&h, &format!("step {i} at {w}x{ht}"));
+        oracle::assert_layout_matches_cold(&h, &format!("step {i} at {width}x{height}"));
     }
 }
 

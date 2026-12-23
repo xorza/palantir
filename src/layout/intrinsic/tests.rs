@@ -18,12 +18,12 @@ use std::mem;
 
 const SURFACE: Size = Size::new(400.0, 300.0);
 
-/// A Fill row around a Fill leaf `msg` that wraps `text` in the 16 px mono face, 8 px a char.
+/// A Fill row around a Fill leaf `message` that wraps `text` in the 16 px mono face, 8 px a char.
 fn wrapping_row(rig: &mut LayoutRig, text: &str) {
     rig.run(SURFACE, |rec| {
         rec.node("row", Widget::hstack().size(SizeSpec::FILL_W), |rec| {
             rec.text_leaf(
-                "msg",
+                "message",
                 Widget::leaf().size(SizeSpec::FILL_W),
                 TextRun::new(text, 16.0, TextWrap::WrapWithOverflow),
             );
@@ -40,7 +40,7 @@ fn intrinsic_cache_populated_after_run() {
     let slot = LenReq::MinContent.slot(Axis::X);
     // Mono's 8 px a char: the widest unbreakable word is five chars, 40.
     assert_eq!(
-        rig.engine().scratch.measure.intrinsics[rig.node("msg").idx()][slot],
+        rig.engine().scratch.measure.intrinsics[rig.node("message").idx()][slot],
         40.0,
         "MinContent X for the Fill+wrap child must be cached after run"
     );
@@ -53,17 +53,17 @@ fn intrinsic_query_short_circuits_on_cache_hit() {
 
     let mut rig = LayoutRig::new();
     wrapping_row(&mut rig, "hello world");
-    let child = rig.node("msg");
+    let child = rig.node("message");
     let slot = LenReq::MinContent.slot(Axis::X);
     rig.parts().engine.scratch.measure.intrinsics[child.idx()][slot] = SENTINEL;
 
-    let v = rig.intrinsic("msg", Axis::X, LenReq::MinContent);
+    let v = rig.intrinsic("message", Axis::X, LenReq::MinContent);
     assert_eq!(
         v, SENTINEL,
         "cache hit must return the stored value verbatim, not recompute"
     );
 
-    let expected_max = rig.intrinsic("msg", Axis::X, LenReq::MaxContent);
+    let expected_max = rig.intrinsic("message", Axis::X, LenReq::MaxContent);
     let max_slot = LenReq::MaxContent.slot(Axis::X);
     let parts = rig.parts();
     parts.engine.scratch.measure.intrinsics[child.idx()][max_slot] = f32::NAN;
@@ -246,7 +246,7 @@ fn a_leaf_intrinsic_walk_records_the_axis_it_was_not_asked_about() {
         rec.node("row", Widget::hstack().size(SizeSpec::FILL_W), |rec| {
             let leaf = Widget::leaf().padding((3.0, 5.0)).margin((1.0, 2.0));
             rec.text_leaf(
-                "msg",
+                "message",
                 leaf,
                 TextRun::new(
                     "lorem ipsum dolor sit amet",
@@ -256,11 +256,11 @@ fn a_leaf_intrinsic_walk_records_the_axis_it_was_not_asked_about() {
             );
         });
     });
-    let leaf = rig.node("msg");
+    let leaf = rig.node("message");
     let slots = |rig: &LayoutRig| rig.engine().scratch.measure.intrinsics[leaf.idx()];
 
     rig.parts().engine.forget_intrinsics();
-    let x = rig.intrinsic("msg", Axis::X, LenReq::MinContent);
+    let x = rig.intrinsic("message", Axis::X, LenReq::MinContent);
     assert_eq!(
         x, EXPECT_X,
         "min-content X is the longest word plus the box"
@@ -276,7 +276,7 @@ fn a_leaf_intrinsic_walk_records_the_axis_it_was_not_asked_about() {
         "a min-content query may record only the half it asked for",
     );
 
-    let y = rig.intrinsic("msg", Axis::Y, LenReq::MinContent);
+    let y = rig.intrinsic("message", Axis::Y, LenReq::MinContent);
     assert_eq!(y, EXPECT_Y, "the recorded lane is Y's own min-content");
     assert_eq!(
         rig.engine().scratch.counters.intrinsic_computes(),

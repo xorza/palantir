@@ -32,10 +32,10 @@ fn render_shadow(source: Rect, corners: impl Into<Corners>, shadow: Shadow) -> I
     })
 }
 
-/// The sRGB byte of gray `lin` in linear light.
-const fn gray(lin: f64) -> u8 {
-    let lin = lin as f32;
-    RgbaF32::new(lin, lin, lin, 1.0).to_srgba8().r
+/// The sRGB byte of gray `linear` in linear light.
+const fn gray(linear: f64) -> u8 {
+    let linear = linear as f32;
+    RgbaF32::new(linear, linear, linear, 1.0).to_srgba8().r
 }
 
 /// The sRGB byte of white under [`INK`] at `coverage`.
@@ -324,11 +324,11 @@ fn a_drop_shadow_is_clipped_inside_a_translucent_box() {
 /// `erf` to 1.5e-7 (Abramowitz & Stegun 7.1.26), in f64.
 fn erf(x: f64) -> f64 {
     let t = 1.0 / (1.0 + 0.327_591_1 * x.abs());
-    let poly = ((((1.061_405_429 * t - 1.453_152_027) * t + 1.421_413_741) * t - 0.284_496_736)
-        * t
-        + 0.254_829_592)
-        * t;
-    (1.0 - poly * (-x * x).exp()).copysign(x)
+    let polynomial =
+        ((((1.061_405_429 * t - 1.453_152_027) * t + 1.421_413_741) * t - 0.284_496_736) * t
+            + 0.254_829_592)
+            * t;
+    (1.0 - polynomial * (-x * x).exp()).copysign(x)
 }
 
 /// The Gaussian CDF averaged across a pixel's 1 px box, by 64 midpoint

@@ -86,7 +86,7 @@ fn to_array_reads_the_edges_in_new_order() {
 }
 
 #[test]
-fn xy_ctor_repeats_axes() {
+fn xy_constructor_repeats_axes() {
     let s = Spacing::xy(3.0, 7.0);
     assert_eq!(s.to_array(), [3.0, 7.0, 3.0, 7.0]);
     assert_eq!(s.sums(), Size::new(6.0, 14.0));

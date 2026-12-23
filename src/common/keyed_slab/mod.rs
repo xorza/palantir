@@ -1,18 +1,19 @@
 //! [`KeyedSlab`]: values found by a key of the caller's, each in a slot another owner can name.
 
-use crate::common::gen_slab::{GenSlab, SlabKey};
+use crate::common::generational_slab::{GenerationalSlab, SlabKey};
 use rustc_hash::FxHashMap;
 use std::hash::Hash;
 
-/// A [`GenSlab`] and the map that names its values: a tenant of the atlas pool looks a value up by
-/// its key, one hash and one index, and the pool names it by its slot, which the item it holds
-/// carries as its tag. The map and the slab agree always, as nothing outside writes either.
+/// A [`GenerationalSlab`] and the map that names its values: a tenant of the atlas pool looks a
+/// value up by its key, one hash and one index, and the pool names it by its slot, which the item
+/// it holds carries as its tag. The map and the slab agree always, as nothing outside writes
+/// either.
 ///
-/// Its bound is its caller's, as [`GenSlab`]'s is.
+/// Its bound is its caller's, as [`GenerationalSlab`]'s is.
 #[derive(Debug)]
 pub(crate) struct KeyedSlab<K, V> {
     keys: FxHashMap<K, SlabKey>,
-    entries: GenSlab<Keyed<K, V>>,
+    entries: GenerationalSlab<Keyed<K, V>>,
 }
 
 #[derive(Debug)]
@@ -27,7 +28,7 @@ impl<K, V> Default for KeyedSlab<K, V> {
     fn default() -> Self {
         Self {
             keys: FxHashMap::default(),
-            entries: GenSlab::new(),
+            entries: GenerationalSlab::new(),
         }
     }
 }

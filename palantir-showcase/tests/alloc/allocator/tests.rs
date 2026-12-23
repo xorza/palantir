@@ -103,14 +103,14 @@ fn audit_guard_clears_in_audit_on_panic() {
         (scene_panics, "scene panicked"),
         (nests, "with_audit called inside an open audit window"),
     ] {
-        let msg = catch_unwind(AssertUnwindSafe(|| allocator::with_audit(body)))
+        let message = catch_unwind(AssertUnwindSafe(|| allocator::with_audit(body)))
             .expect_err("the body panics")
             .downcast::<&str>()
             .map_or_else(
                 |_| String::from("<non-str panic payload>"),
                 |s| s.to_string(),
             );
-        assert_eq!(msg, expected);
+        assert_eq!(message, expected);
         let r = allocator::with_audit(|| {});
         assert_eq!(
             r.allocs, 0,

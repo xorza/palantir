@@ -152,8 +152,8 @@ impl Rect {
     /// Half-open containment: min edges inside, max edges outside.
     #[inline]
     pub const fn contains(self, p: Vec2) -> bool {
-        let mx = self.max();
-        p.x >= self.min.x && p.y >= self.min.y && p.x < mx.x && p.y < mx.y
+        let max = self.max();
+        p.x >= self.min.x && p.y >= self.min.y && p.x < max.x && p.y < max.y
     }
 
     /// True when `self` fully encloses `other`; equal right edges count.

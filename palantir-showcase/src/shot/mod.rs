@@ -47,8 +47,8 @@ impl Display for UnknownPage {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         write!(f, "no page \"{}\"; the pages are: ", self.label)?;
         for (idx, page) in self.pages.iter().enumerate() {
-            let sep = if idx == 0 { "" } else { ", " };
-            write!(f, "{sep}\"{page}\"")?;
+            let separator = if idx == 0 { "" } else { ", " };
+            write!(f, "{separator}\"{page}\"")?;
         }
         Ok(())
     }

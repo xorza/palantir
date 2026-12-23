@@ -2,8 +2,8 @@
 // the template is compared against, built only by the crate's internals.
 
 @vertex
-fn vs(@builtin(vertex_index) vi: u32, shape: PalantirShapeIn, quad: QuadIn) -> VertexOut {
-    var out = quad_vertex(vi, shape, quad);
+fn vs(@builtin(vertex_index) vertex_idx: u32, shape: PalantirShapeIn, quad: QuadIn) -> VertexOut {
+    var out = quad_vertex(vertex_idx, shape, quad);
     if (form_is_triangle()) {
         // The triangle's points are its corners' arc centers, given by the instance's grown points
         // and radius (`palantir_shape_corner`); `fs` takes them in `radius` and `core` (the radius
@@ -37,8 +37,8 @@ fn sdf_triangle(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, c: vec2<f32>) -> f32 {
         vec2<f32>(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)),
         vec2<f32>(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))),
         vec2<f32>(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
-    let dist = sqrt(d.x);
-    return select(dist, -dist, d.y > 0.0);
+    let edge_distance = sqrt(d.x);
+    return select(edge_distance, -edge_distance, d.y > 0.0);
 }
 
 // The one-quad form's fragment: what `reference_color` draws, cut by the quad's rounded clips.
@@ -54,8 +54,8 @@ fn reference_color(in: VertexOut) -> vec4<f32> {
         // The three corner centers in `local` 0..size coords and the corner radius, as `vs` put
         // them. `sdf_triangle - radius` gives the rounded shape, whose edges lie on the sharp
         // triangle's; `palantir_composite` applies the coverage and border a rect takes.
-        let td = sdf_triangle(in.local, in.radius.xy, in.radius.zw, in.core.xy) - in.core.z;
-        return palantir_composite(td, fill, in.border_color, in.border_width);
+        let triangle_distance = sdf_triangle(in.local, in.radius.xy, in.radius.zw, in.core.xy) - in.core.z;
+        return palantir_composite(triangle_distance, fill, in.border_color, in.border_width);
     }
     return shade_rect(in, fill);
 }

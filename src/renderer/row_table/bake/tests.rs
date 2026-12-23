@@ -285,18 +285,18 @@ fn texel(out: &LutRowTexels, i: usize) -> RgbaF32 {
 
 /// An opaque stop color whose channels are `byte / 255` in linear light, with no sRGB decode.
 fn linear(r: u8, g: u8, b: u8) -> RgbaF32 {
-    let lin = |byte: u8| f32::from(byte) / 255.0;
-    RgbaF32::new(lin(r), lin(g), lin(b), 1.0)
+    let linear = |byte: u8| f32::from(byte) / 255.0;
+    RgbaF32::new(linear(r), linear(g), linear(b), 1.0)
 }
 
 fn assert_stored(got: RgbaF32, want: RgbaF32, what: &str) {
-    for (chan, got, want) in [
+    for (channel, got, want) in [
         ("r", got.r, want.r),
         ("g", got.g, want.g),
         ("b", got.b, want.b),
         ("a", got.a, want.a),
     ] {
         let stored = half::f16::from_f32(want).to_f32();
-        assert_eq!(got, stored, "{what} {chan}: want {want}");
+        assert_eq!(got, stored, "{what} {channel}: want {want}");
     }
 }

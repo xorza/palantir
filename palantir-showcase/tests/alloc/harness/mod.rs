@@ -304,8 +304,11 @@ impl Audit {
             result.allocs, result.bytes, self.budget,
         );
         let traced = result.traces.len() as u64;
-        for (i, bt) in result.traces.iter_mut().enumerate() {
-            eprintln!("--- alloc #{i} backtrace ---\n{}", format::user_frames(bt));
+        for (i, backtrace) in result.traces.iter_mut().enumerate() {
+            eprintln!(
+                "--- alloc #{i} backtrace ---\n{}",
+                format::user_frames(backtrace)
+            );
         }
         if result.allocs > traced {
             eprintln!(

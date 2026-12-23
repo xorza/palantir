@@ -261,16 +261,16 @@ fn a_color_checks_every_channel() {
     }
 }
 
-/// Each lane of `got` within `tol` of `want`, which comes from a double-precision Oklab
+/// Each lane of `got` within `tolerance` of `want`, which comes from a double-precision Oklab
 /// reference.
 #[track_caller]
-fn assert_color_close(got: RgbaF32, want: [f64; 4], tol: f64, why: &str) {
+fn assert_color_close(got: RgbaF32, want: [f64; 4], tolerance: f64, why: &str) {
     for (lane, (g, w)) in [got.r, got.g, got.b, got.a]
         .into_iter()
         .zip(want)
         .enumerate()
     {
-        domain::internals::assert_close(g, w, tol, &format!("{why}, lane {lane}"));
+        domain::internals::assert_close(g, w, tolerance, &format!("{why}, lane {lane}"));
     }
 }
 

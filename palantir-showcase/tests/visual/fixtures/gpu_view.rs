@@ -43,7 +43,7 @@ impl DepthTriangle {
     }
 }
 
-const TRI_SHADER: &str = "
+const TRIANGLE_SHADER: &str = "
 @vertex
 fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
     // Oversized triangle covering the whole clip space.
@@ -62,17 +62,17 @@ impl GpuPaint for DepthTriangle {
     fn init(&mut self, ctx: &GpuInitCtx<'_>) {
         let device = ctx.gpu.device();
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("visual.gpu_view.tri.shader"),
-            source: wgpu::ShaderSource::Wgsl(TRI_SHADER.into()),
+            label: Some("visual.gpu_view.triangle.shader"),
+            source: wgpu::ShaderSource::Wgsl(TRIANGLE_SHADER.into()),
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("visual.gpu_view.tri.pl"),
+            label: Some("visual.gpu_view.triangle.pipeline_layout"),
             bind_group_layouts: &[],
             immediate_size: 0,
         });
         self.pipeline = Some(ctx.gpu.device().create_render_pipeline(
             &wgpu::RenderPipelineDescriptor {
-                label: Some("visual.gpu_view.tri.pipeline"),
+                label: Some("visual.gpu_view.triangle.pipeline"),
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
@@ -113,7 +113,7 @@ impl GpuPaint for DepthTriangle {
         let target_size = ctx.target.texture().size();
         if self.depth.as_ref().map(|(_, size)| *size) != Some(target_size) {
             let texture = ctx.gpu.device().create_texture(&wgpu::TextureDescriptor {
-                label: Some("visual.gpu_view.tri.depth"),
+                label: Some("visual.gpu_view.triangle.depth"),
                 size: target_size,
                 mip_level_count: 1,
                 sample_count: 1,
@@ -129,7 +129,7 @@ impl GpuPaint for DepthTriangle {
             ));
         }
         let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("visual.gpu_view.tri.pass"),
+            label: Some("visual.gpu_view.triangle.pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: ctx.target,
                 resolve_target: None,

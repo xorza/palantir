@@ -27,8 +27,8 @@ pub(crate) mod tokens;
 /// - `api!(type TabbedView)`: a type, trait or module item, for a method whose generic receiver
 ///   neither form can name.
 macro_rules! api {
-    ($head:ident $(:: $tail:ident)* as $sig:ty) => {{
-        let _: $sig = $head $(:: $tail)*;
+    ($head:ident $(:: $tail:ident)* as $signature:ty) => {{
+        let _: $signature = $head $(:: $tail)*;
         concat!(stringify!($head) $(, "::", stringify!($tail))*)
     }};
     (type $head:ident $(:: $tail:ident)*) => {{

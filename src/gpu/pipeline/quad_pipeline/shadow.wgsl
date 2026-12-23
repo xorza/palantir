@@ -147,7 +147,7 @@ struct ShadowOut {
 // (`SHADOW_TEMPLATE` off) draws the quad's bounds as a strip of four.
 @vertex
 fn vs_shadow(
-    @builtin(vertex_index) vi: u32,
+    @builtin(vertex_index) vertex_idx: u32,
     shape: PalantirShapeIn,
     shadow: ShadowIn,
     @location(9) cutouts: vec4<u32>,
@@ -203,7 +203,7 @@ fn vs_shadow(
     if (SHADOW_TEMPLATE) {
         let v = palantir_template_vertex(
             PalantirTemplateOutlines(shadow_outline_shape(inner), depth, shadow_outline_shape(outer), outer_reach),
-            vi,
+            vertex_idx,
         );
         out.clip = palantir_clip_from_px(palantir_turned(pos + v.pos, center, rotation));
         if (empty || (hole && v.region == PALANTIR_REGION_INTERIOR)) {
@@ -211,7 +211,7 @@ fn vs_shadow(
         }
     } else {
         let bounds = shaded_bounds(pos, size, rotation);
-        let corner = select(bounds.lo, bounds.hi, CORNERS[vi] > vec2<f32>(0.5));
+        let corner = select(bounds.lo, bounds.hi, CORNERS[vertex_idx] > vec2<f32>(0.5));
         out.clip = palantir_clip_from_px(palantir_turned(corner, center, rotation));
     }
     out.turn = vec4<f32>(center, cos(rotation), sin(rotation));

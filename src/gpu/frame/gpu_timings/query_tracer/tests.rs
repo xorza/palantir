@@ -10,7 +10,7 @@ use crate::gpu::resource::map_state::MapState;
 use crate::gpu::test_gpu;
 use std::time::Duration;
 
-fn ts_bytes(ticks: &[u64]) -> Vec<u8> {
+fn timestamp_bytes(ticks: &[u64]) -> Vec<u8> {
     ticks.iter().flat_map(|t| t.to_le_bytes()).collect()
 }
 
@@ -25,7 +25,7 @@ fn per_kind_publish_distinguishes_absent_zero_and_blank() {
     // Frame 1: timestamps [1000, 1001, 3001, 5001] at 0.5 ns/tick: pass floor(4001 * 0.5) = 2000,
     // quads floor(1 * 0.5) = 0, shadows 1000, text 1000 ns.
     publisher(0.5, &mut sink).timestamps(
-        &ts_bytes(&[1000, 1001, 3001, 5001]),
+        &timestamp_bytes(&[1000, 1001, 3001, 5001]),
         &[
             Some(BatchKind::Quads),
             Some(BatchKind::Shadows),
@@ -46,7 +46,7 @@ fn per_kind_publish_distinguishes_absent_zero_and_blank() {
     assert_eq!(sink.last_kind(BatchKind::Mesh), None);
 
     // Frame 2: begin/end only: pass 14000 - 10000 = 4000 ns; per-kind slots clear to None.
-    publisher(1.0, &mut sink).timestamps(&ts_bytes(&[10_000, 14_000]), &[], 2);
+    publisher(1.0, &mut sink).timestamps(&timestamp_bytes(&[10_000, 14_000]), &[], 2);
     assert_eq!(sink.last_pass(), Some(Duration::from_micros(4)));
     for kind in BatchKind::ALL {
         assert_eq!(
@@ -60,7 +60,7 @@ fn per_kind_publish_distinguishes_absent_zero_and_blank() {
     // Frame 3: two passes of quads around a break of 500 ns: pass 700, quads 100 + 100 = 200 ns,
     // the break in no category.
     publisher(1.0, &mut sink).timestamps(
-        &ts_bytes(&[0, 100, 600, 700]),
+        &timestamp_bytes(&[0, 100, 600, 700]),
         &[Some(BatchKind::Quads), None, Some(BatchKind::Quads)],
         4,
     );
@@ -80,7 +80,7 @@ fn copy_out_publishes_its_two_timestamps_or_clears() {
     let mut ticks = vec![0; QUERY_COUNT as usize];
     ticks[COPY_OUT_IDX as usize] = 7_000;
     ticks[COPY_OUT_IDX as usize + 1] = 7_600;
-    let bytes = ts_bytes(&ticks);
+    let bytes = timestamp_bytes(&ticks);
     let period_ns = 0.5;
     publisher(period_ns, &mut sink).copy_out(&bytes, true);
     assert_eq!(sink.last_copy_out(), Some(Duration::from_nanos(300)));
@@ -97,7 +97,7 @@ fn backdrops_publish_their_sums_or_clear() {
     let mut ticks = vec![0; QUERY_COUNT as usize];
     let base = BACKDROP_IDX as usize;
     ticks[base..base + 6].copy_from_slice(&[100, 110, 150, 200, 230, 290]);
-    let bytes = ts_bytes(&ticks);
+    let bytes = timestamp_bytes(&ticks);
     let period_ns = 1.0;
     publisher(period_ns, &mut sink).backdrops(&bytes, 2);
     assert_eq!(
@@ -114,7 +114,7 @@ fn backdrops_publish_their_sums_or_clear() {
 #[test]
 fn stats_publish_in_flag_declaration_order() {
     let mut sink = GpuPassStats::default();
-    publisher(1.0, &mut sink).stats(&ts_bytes(&[10, 20, 30, 40, 1, 2, 3, 4]), Some(2));
+    publisher(1.0, &mut sink).stats(&timestamp_bytes(&[10, 20, 30, 40, 1, 2, 3, 4]), Some(2));
     let s = sink.last_pipeline_stats().expect("published");
     assert_eq!(s.vertex_shader_invocations, 11);
     assert_eq!(s.clipper_invocations, 22);

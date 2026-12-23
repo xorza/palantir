@@ -59,13 +59,13 @@ fn cached_run_keeps_its_rasters_live() {
     drop(shaper_borrow);
 
     // The pool ages a raster: its stamp is the display frame of the hit.
-    let cf = rig.pool.frame();
+    let display_frame = rig.pool.frame();
     for (_, span) in rig.backend.encoder.cache().resident_rows() {
         for glyph in rig.backend.encoder.cache().templates(span) {
             let handle = glyph.handle;
             assert_eq!(
                 rig.pool.list(handle.format).last_use(handle),
-                Some(cf),
+                Some(display_frame),
                 "recorded raster {handle:?} not refreshed on hit",
             );
         }
@@ -237,11 +237,12 @@ fn a_replayed_run_draws_the_quads_its_miss_drew() {
     );
 }
 
-/// Two batches prepared in one frame ride a single deferred vbuf write (`TextBackend::flush` after
-/// all `prepare_batch` calls). The per-batch `ranges` must partition the shared instance vec and
-/// each batch's glyphs keep their own color/placement: same atlas uv + dim and x, y shifted by the
-/// 40 px origin delta (an integer so subpixel bins match), distinct colors, and each run's own clip
-/// chain, which the cached template of the first run does not carry into the second.
+/// Two batches prepared in one frame ride a single deferred vertex buffer write
+/// (`TextBackend::flush` after all `prepare_batch` calls). The per-batch `ranges` must partition
+/// the shared instance vec and each batch's glyphs keep their own color/placement: same atlas uv +
+/// dim and x, y shifted by the 40 px origin delta (an integer so subpixel bins match), distinct
+/// colors, and each run's own clip chain, which the cached template of the first run does not carry
+/// into the second.
 #[test]
 fn deferred_upload_keeps_batches_distinct() {
     let mut rig = TextRig::new();

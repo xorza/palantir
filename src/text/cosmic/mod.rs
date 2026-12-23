@@ -524,15 +524,15 @@ impl CosmicMeasure {
         let cull = bounds.map(|b| (b.min.y as f32, b.max().y as f32));
         let mut culled = false;
         for run in buffer.layout_runs() {
-            if let Some((bounds_top, bounds_bot)) = cull {
+            if let Some((bounds_top, bounds_bottom)) = cull {
                 let ink_top = (run.line_top - line_overhang.above) * scale + origin.y;
-                let ink_bot =
+                let ink_bottom =
                     (run.line_top + run.line_height + line_overhang.below) * scale + origin.y;
-                if ink_bot + CULL_SLACK_PX < bounds_top {
+                if ink_bottom + CULL_SLACK_PX < bounds_top {
                     culled = true;
                     continue;
                 }
-                if ink_top - CULL_SLACK_PX > bounds_bot {
+                if ink_top - CULL_SLACK_PX > bounds_bottom {
                     culled = true;
                     break;
                 }

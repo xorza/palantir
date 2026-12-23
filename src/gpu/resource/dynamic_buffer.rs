@@ -5,8 +5,8 @@
 //! scratch: one frame of a million glyph quads leaves no 32 MiB buffer for the window's life. No
 //! content-hash dedup: a belt memcpy is cheaper than FxHash of the same bytes.
 //!
-//! Used by every pipeline (`quad`, `mesh`, `image`, `curve`), the `text` backend's vbuf, the blur's
-//! params and the backdrop slot table.
+//! Used by every pipeline (`quad`, `mesh`, `image`, `curve`), the `text` backend's vertex buffer,
+//! the blur's params and the backdrop slot table.
 
 use crate::common::expiry_window::ExpiryWindow;
 use crate::gpu::device::gpu::{FilledBuffer, Gpu};
