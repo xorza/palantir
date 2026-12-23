@@ -1,4 +1,4 @@
-//! Backtrace filter and pretty-printer for audit failures: resolves backtraces lazily and keeps only palantir `src/...` frames and the fixture entry point; names lose the `alloc::` prefix and `::h<hash>` suffix.
+//! Backtrace filter and pretty-printer for audit failures: resolves backtraces lazily and keeps only the frames of palantir's and the showcase's `src/` and the fixture or gate entry point; names lose the `alloc::` prefix and `::h<hash>` suffix.
 
 use backtrace::Backtrace;
 use std::env;
@@ -51,18 +51,20 @@ pub(crate) fn user_frames(bt: &mut Backtrace) -> String {
 
 #[derive(Clone, Copy, Debug)]
 enum FrameKind {
-    /// Library code under `src/...` — interesting; the bug usually lives here.
+    /// Library or showcase code, under `src/...` or `palantir-showcase/src/...` — interesting; the bug usually lives here.
     Src,
-    /// Fixture entry point under `palantir-showcase/tests/alloc/fixtures/...`, kept once per trace.
+    /// Fixture or gate entry point under `palantir-showcase/tests/alloc/{fixtures,gates}/...`, kept once per trace.
     Fixture,
     /// Everything else (harness internals, non-crate code).
     Other,
 }
 
 fn classify(rel: &str) -> FrameKind {
-    if rel.starts_with("src/") {
+    if rel.starts_with("src/") || rel.starts_with("palantir-showcase/src/") {
         FrameKind::Src
-    } else if rel.starts_with("palantir-showcase/tests/alloc/fixtures/") {
+    } else if rel.starts_with("palantir-showcase/tests/alloc/fixtures/")
+        || rel.starts_with("palantir-showcase/tests/alloc/gates/")
+    {
         FrameKind::Fixture
     } else {
         FrameKind::Other
@@ -131,6 +133,8 @@ mod tests {
         assert!(kept(&native(
             "palantir-showcase/tests/alloc/fixtures/text.rs"
         )));
+        assert!(kept(&native("palantir-showcase/src/pages/tabs.rs")));
+        assert!(kept(&native("palantir-showcase/tests/alloc/gates/mod.rs")));
         // Harness machinery is ours, and still not worth a frame.
         assert!(!kept(&native(
             "palantir-showcase/tests/alloc/harness/format.rs"

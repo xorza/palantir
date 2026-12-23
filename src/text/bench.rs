@@ -2,7 +2,7 @@ use crate::bench::backends::Backend;
 use crate::bench::case_group::CaseGroup;
 use crate::bench::kind::{Kind, Scale};
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdSet};
-use crate::primitives::layout::align::HAlign;
+use crate::primitives::layout::align::{Align, HAlign, VAlign};
 use crate::text::PROBATION_KEEP_FRAMES;
 use crate::text::family_keys::FamilyKeys;
 use crate::text::font_family::FontFamily;
@@ -11,6 +11,7 @@ use crate::text::font_weight::FontWeight;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::key::WrapBound;
 use crate::text::request::TextShapeRequest;
+use crate::text::run::TextRun;
 use crate::text::shaped_text::ShapedText;
 use crate::text::shaper::TextShaper;
 use crate::text::shaping_font::ShapingFont;
@@ -373,12 +374,45 @@ fn bench_ellipsis_churn(group: &mut CaseGroup<'_>) {
     });
 }
 
+/// What a frame of a focused multi-line field asks of the shaper: its layout, a hit in the cache,
+/// the caret at the end of the text, and the whole text selected, over 2,000 lines of 50 bytes,
+/// none of which wraps.
+fn bench_probe(group: &mut CaseGroup<'_>) {
+    const PROBE_LINES: usize = 2_000;
+    const PROBE_LINE_LEN: usize = 50;
+
+    group.throughput(Throughput::Elements(1));
+    group.bench_function(Backend::Cpu.case("probe/long_field"), |b| {
+        let line = &TEXT[..PROBE_LINE_LEN - 1];
+        let text = vec![line; PROBE_LINES].join("\n");
+        let run = TextRun {
+            text: &text,
+            font: UI_FACE,
+            wrap: TextWrap::Wrap,
+            align: Align::new(HAlign::Left, VAlign::Auto),
+            max_width: Some(800.0),
+        };
+        let shaper = TextShaper::new();
+        let mut rects = Vec::new();
+        let mut frame = || {
+            let probe = shaper.layout(&run);
+            let caret = probe.caret_at(text.len());
+            probe.selection_rects(0..text.len(), &mut rects);
+            (caret, rects.len())
+        };
+        assert_eq!(frame().1, PROBE_LINES, "a line wrapped or has no rect");
+        b.iter(|| black_box(frame()));
+    });
+}
+
 /// `atomic/text_shape/cpu/<case>`: the reuse-slot layer against raw shaper dispatches, one
-/// resize-drag frame, and the truncation miss path. Per label, or per frame.
+/// resize-drag frame, the truncation miss path, and a caret and a selection probed in a long
+/// field. Per label, or per frame.
 pub(crate) fn atomic(c: &mut Criterion) {
     let mut group = Kind::Atomic.group(c, "text_shape", Scale::Sample);
     bench_reuse_layer(&mut group);
     bench_resize_drag(&mut group);
     bench_ellipsis_churn(&mut group);
+    bench_probe(&mut group);
     group.finish();
 }

@@ -105,6 +105,9 @@ an older number here reads as a share, not a time.
 
 ## Where the time is
 
+`integration/damage/cpu` holds its whole grid on its surface since 2026-12-23, so its older numbers
+do not compare.
+
 - **Fewer draws buy no frame time on any host** (2026-11-14, ABBA of
   `integration/{frame,clip_frame}/*` at `8dcaac510` against `bd30eb4e2`, before a run carried its
   scissor; the showcase's census 240 → 141 draws). GPU frames: apple within ±0.5 %, board ±1 %,
@@ -244,6 +247,14 @@ an older number here reads as a share, not a time.
 
 ## Rejected
 
+- **A node's intrinsic slots looked up together** (2026-12-23, apple, two ABBAs): one probe of the
+  snapshot map filling all four slots of a node's memo, in place of one a slot.
+  `integration/frame/cpu/resizing` −0.04 % (spread 2.4 %), `measure_cache/*/resizing` −0.2 to
+  −0.3 % (0.6 to 2.6 %), but those three ask next to nothing past their first frame.
+- **A text probe that skips its second compare** (2026-12-23, apple, two ABBAs): each query of a
+  `TextProbe` compares the whole text with the buffer `layout` just compared. Without it, a caret
+  and a full selection over 2,000 lines of 50 bytes (`text_shape/cpu/probe/long_field`) take 183
+  against 195 µs, −6 %, under the 10 % asked for, and a field of a few lines has nothing to save.
 - **Changes that only cut draws** (2026-11-14, by "Fewer draws buy no frame time on any host"):
   a draw's layer, the lowest it fits, which would turn the canvas fixture's 6 paint-order closes
   and their 56 later draws into runs of fewer layers, at a rect set kept a barrier's span and read
@@ -662,6 +673,9 @@ an older number here reads as a share, not a time.
 
 ## To measure
 
+- The damage canvas at its size class against the damage's bounds in whole tiles, on V3D: a
+  1088 × 576 repaint of 1920 × 1080 takes a 1920 × 1024 canvas. An Apple GPU painting as a tiler
+  that moves its whole target pays 7.2 % for it.
 - One glass shader with its spectrum branch on V3D (`gpu::backdrop`, "One glass").
 - The f32 corner points of a closed shape on V3D (`Quad` 64 → 100 B, step `3c010b1d1`).
 - Opaque images occluding the quads under them, the image's opacity learned at upload: a

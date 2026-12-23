@@ -63,7 +63,7 @@ Ordered by what they cost a person using an app.
     list of pairs, and the three recipes that miss their floor are not on it. (TH-1, TH-2, TH-4, TH-9)
 13. **Checks that cannot fail.** A pixel oracle that never asks whether a frame was partial, a
     conversion test that compares an instruction with itself, a follow test over a copy of the loop,
-    and 59 GPU tests no gate runs. (SW3, SW7, SW8, DU1, DU5, HW-8, HW-9, WR-9, CM-4, CM-6)
+    and 59 GPU tests no gate runs. (SW3, SW8, DU1, DU5, HW-8, HW-9, WR-9, CM-4, CM-6)
 14. **One structure is written several times, or one file holds two.** The keyed slab of three pool
     tenants, the color-only pass, the theme walk, and three pairs of modules that import each other.
     (DU2, DU7, TH-10, WR-11, SH-4, MG1 to MG3)
@@ -398,9 +398,19 @@ struct PendingSync { commit_from: Option<SplitSize> }
 
 ### Focus, keys and overlays
 
-`src/input/`, `src/cascade/` [CI-1, CI-2, CI-3, CI-9]
+`src/input/`, `src/cascade/`, `src/primitives/input/` [CI-1, CI-2, CI-3, CI-9, CI-11]
 
 ```rust
+// primitives/input/pointer.rs, exported at the root beside `PointerButton`
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PointerKind { Mouse, Touch }
+// primitives/input/input_event.rs, in place of `PointerPressed(PointerButton)`
+PointerPressed { button: PointerButton, kind: PointerKind },
+// input/capture.rs
+impl PointerKind {
+    pub(crate) const fn drag_threshold(self) -> f32;
+    const fn double_click_radius(self) -> f32;
+}
 // input/pointer.rs, in place of `under_pointer`, `scroll_targets`, `pinch_target`
 pub(super) struct Pointer { pos: Option<Vec2>, targets: HitTargets, /* the rest as today */ }
 impl Pointer {
@@ -1088,8 +1098,13 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   Refused: exporting `TextPos` now, with `byte_at` and `caret_at` changed for no caller.
 - **The visual tests that need no golden join the gate**, if they fit its time; the goldens stay by
   hand. Refused: the whole suite by hand, which leaves the damage oracle unrun.
-- **Touch is not a target yet**: its measurement goes to `.notes/TODO.md`. Refused: slops guessed for
-  a finger, with a public event changed for them.
+- **A press says whether a mouse or a finger made it, and a finger has its own limits**, 18 px to a
+  drag and 100 px between two taps, Flutter's
+  [`kTouchSlop`](https://api.flutter.dev/flutter/gestures/kTouchSlop-constant.html) and
+  [`kDoubleTapSlop`](https://api.flutter.dev/flutter/gestures/kDoubleTapSlop-constant.html): the
+  mouse's 5 px loses 12 of 20 double taps (`.notes/research/2026-12-23-touch-slop.md`). Price: two
+  quick taps up to 100 px apart on one widget are a double click. Refused: wider limits for both,
+  which make a mouse's drag start late; the kind on every pointer event, which only a press reads.
 - **The public names follow the rules `AGENTS.md` states**, and are renamed where they do not, in a
   batch of their own: `desktop_pos`, `ScreenshotError`, `set_time`, `Palette::stock`,
   `scroll_notches`. Refused: a noted exception for each.
@@ -1103,7 +1118,7 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   words among them.
 
 Nothing waits for an answer: the changes to the public API, the looks and the behavior that these
-decisions name are approved. The first batch still needs its runs.
+decisions name are approved. Three measurements of the first batch still need their machines.
 
 # Part 2: Plan
 
@@ -1118,48 +1133,16 @@ A choice an item marks *Decided* is settled.
 Files: the benches and tests named, .notes/PERF.md
 
 No production code changes here. Each entry says which later item it decides. Run on an idle machine,
-one bench at a time, by the rules of `ps/benches/AGENTS.md`. DM-3 and SW9 come first, as they mend the
-tools two of the numbers come from; after DM-3, `cargo bench-all -- 'integration/damage/cpu/'` gives
-the damage bench its new baseline, and no old number compares.
+one bench at a time, by the rules of `ps/benches/AGENTS.md`. What is left needs a machine this batch
+did not have. The `before` baselines the later items compare with are criterion's, in the target
+folder of the apple host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before`
+makes them again and compares.
 
-- [ ] **DM-3: The damage bench's grid lies partly off its surface, so "two corners" measures one rect.**
-  - **Where and what:** src/damage/bench/mod.rs: SURFACE 1280x800 at scale 2 is 640x400 logical; the grid spans x 4..1026, y 4..706, so cell 1023 (996,686) is off it; the assert is only `>= 1`. A 1280x800 LOGICAL surface is marginal: the grid's bounds are 1022*702 = 717,444 of 1,024,000 = 70.06 % against the 0.70 full threshold.
-  - **Target:** `const GRID_SURFACE: UVec2 = UVec2::new(2 * (4 + COLS * 32 - 2 + 4), 2 * (4 + ROWS * 22 - 2 + 4))` = (2060, 1420) for the grid and hot cases; the churn cases keep SURFACE. The cells then cover 614,400 / 731,300 = 84 %, so full stays full. `two_corner_change` asserts `iter_rects().count() == 2`.
+- [ ] **M8: the damage canvas's size class, on the board (GF4).** Needs a device whose passes move the whole target (`WholeTarget`). A 1920 × 1080 partial frame with 1088 × 576 bounds: device time with the canvas at its class against one at the bounds rounded to 64 px. Confirms: the class costs over 10 % of the frame. Refutes: less; record the number and drop GF4. An Apple GPU made to paint as `WholeTarget` does not decide it, as its passes skip untouched tiles: the class costs it 7.2 % with the bounds filled and 1.4 % with two corners.
 
-- [ ] **SW9: an allocation inside a showcase page is reported without the page's line.**
-  - **Where and what:** `classify` (ps/tests/alloc/harness/format.rs:62-70) keeps `src/` and `tests/alloc/fixtures/` only; the strict-zero gate runs `palantir-showcase/src/` from `tests/alloc/gates/`, both `Other`.
-  - **Target:** `src/` or `palantir-showcase/src/` is `Src`; `palantir-showcase/tests/alloc/fixtures/` or `.../gates/` is `Fixture`; the enum's two doc lines follow. Test, in `user_relative_keeps_crate_files_and_drops_everyone_else`: `palantir-showcase/src/pages/tabs.rs` and `palantir-showcase/tests/alloc/gates/mod.rs` are kept; `tests/alloc/harness/format.rs` stays dropped.
+- [ ] **M9: frames inside a maximize, on X11 (HW-7).** Log `(maximized, inner, restored)` in `Window::frame`, run the showcase at 800 x 600 and double-click its title bar. Confirms: `restored` leaves 800 x 600. Refutes: it never does; drop HW-7. On macOS it never did: 12 zooms, 8 of them `performZoom:` from outside winit's handler, over a page that draws each frame, went from one size to the other with no frame between.
 
-- [ ] **SW7: the full-tree allocation gate holds its clock at zero, so no turned draw is audited.**
-  - **Where and what:** `audit_compose_frames` (ps/tests/alloc/gates/mod.rs:53-66) never advances; at time 0 every turn is 0 and `Spin::about_owner` gives `None`. With the clock moving, an animated page paints `Partial`, so moving the clock alone would stop composing the rest of that page, against the helper's doc.
-  - **Target:** in the closure of `run_frames`: `frontend.advance(Duration::from_millis(16));`, and `if frame(&mut frontend).paint != FramePaint::Full { frontend.paint_full(); }`, so each frame composes the whole scene at its own angle; 272 frames cover 4.35 s. The doc: "a frame that paints less than the whole is composed whole after it". Data: `cargo gate-test full_tree_cpu_frame_alloc_free` and `backdrop_cpu_frames_alloc_free`. Green confirms that turned draws allocate nothing; red names an allocation, a new item.
-  - **Needs:** SW9 first, so a red run names the page's line
-
-- [ ] **M1: how long each test takes (DU9).** Run `cargo gate-test --no-run`, then the library's test binary twice with `RUSTC_BOOTSTRAP=1 <binary> -Z unstable-options --report-time`, and keep the second. Check first whether the `alloc` and `reel` targets take libtest arguments. Confirms: a test over 1 s, or the library binary over 30 s; each one named becomes an item. Refutes: none is.
-
-- [ ] **M2: baseline of the half conversions, for PG3.** `cargo bench-all -- '^atomic/half_simd/cpu/' --save-baseline before`, on aarch64. After PG3 the same with `--baseline before`. `from_f32x4/runtime_simd`, `to_f32x4/runtime_simd` or `scaled/fused` slower past the noise refutes PG3's intrinsics: the assembly stays, without `preserves_flags`, and its doc says why.
-
-- [ ] **M3: baseline of the glyph path, for DU2.** `cargo bench-all -- '^atomic/(text_atlas|encoded_cache)/' --save-baseline before`. After DU2, slower past the noise refutes `KeyedSlab` for `RasterAtlas`; the other two owners still take it.
-
-- [ ] **M4: baseline of the rect checks, for AP1.** `cargo bench-all -- '^(atomic/(cascade|composer|encode)|integration/frontend)/' --save-baseline before`. After AP1, a case slower past the noise asks for the `pub(crate)` twin AP1 names.
-
-- [ ] **M5: the intrinsic lookups (LA6).** Spike LA6's target, and compare `cargo bench-all -- '^integration/measure_cache/cpu/(broad|deep|grid)/resizing'` before and after. Confirms: one falls by more than the noise and none rises. Refutes: anything else; drop LA6 with one line in .notes/PERF.md.
-
-- [ ] **M6: the text compare of a probe (TX-9).** Add the case `atomic/text_shape/cpu/probe` to src/text/bench.rs: 2,000 lines of 50 bytes, one `layout`, `caret_at(text.len())` and `selection_rects(0..text.len())`. Time it as it is and with the two compares stubbed out. Confirms: 10 % or more. Refutes: less; drop TX-9 with one line in .notes/PERF.md, and keep the case.
-
-- [ ] **M7: one large node on a partial frame (RF4).** Add two cases beside `atomic/encode/cpu/partial` in src/renderer/frontend/bench.rs: one node of 4096 cubics with 1 % of them in the damage, and a node of those 41 alone. Confirms: the first costs over twice the second. Refutes: less; drop RF4.
-
-- [ ] **M8: the damage canvas's size class (GF4).** Needs a tiled GPU, whose passes move the whole target (`WholeTarget`). A 1920 × 1080 partial frame with 1088 × 576 bounds: device time with the canvas at its class against one at the bounds rounded to 64 px. Confirms: the class costs over 10 % of the frame. Refutes: less; record the number and drop GF4.
-
-- [ ] **M9: frames inside a maximize animation (HW-7).** Log `(maximized, inner, restored)` in `Window::frame`, run the showcase at 800 x 600 and double-click its title bar, on macOS and on X11. Confirms: `restored` leaves 800 x 600. Refutes: it never does; drop HW-7.
-
-- [ ] **M10: a restored window on macOS (HW-1).** Open an app with a saved geometry, quit it, open it again, and compare the saved y, three times over. Confirms: y falls by the title bar's height, about 28 points, each time. If it does not, HW-1 leaves out `frame_position`'s macOS arm.
-
-- [ ] **M11: the visual tests without a golden (SW3).** Run the 59 on a branch on each CI system, and time them beside `gate-test`. Confirms SW3's split: they pass, or fail only where a tolerance belongs to one adapter, and fit in 30 s. Refutes: they do not fit; the suite stays by hand.
-
-- [ ] **M12: goldens and shots of today.** `cargo visual` on the unchanged tree, stale goldens rewritten with `UPDATE_GOLDEN=1`, and `cargo shot` of the pages a look changes: gradients, menus, focus, drag values, floats, glass, color pickers, shadows. Every rendering batch is compared with these.
-
-- [ ] **M13: whether touch meets the mouse's slops (CI-5).** No run now: palantir's slops are sized for a mouse, and touch is not a stated target. Add to .notes/TODO.md: on a touchscreen, `Press::travel.length()` at release over about 50 deliberate taps on one button; more than 2 of 50 past 4 px ask for `InputEvent::PointerPressed { button, kind: PointerKind }`, a public change, with slops of 18 and 100 px for a finger, as Flutter's `kTouchSlop` and `kDoubleTapSlop`.
+- [ ] **M11: the visual tests without a golden, on CI (SW3).** Run the 59 on a branch on each CI system, and time them beside `gate-test`. Confirms SW3's split: they pass, or fail only where a tolerance belongs to one adapter, and fit in 30 s. Refutes: they do not fit; the suite stays by hand. On the apple host the 59 pass with the golden folder gone, in 0.35 s.
 
 ## Batch 2: why a frame runs
 
@@ -1444,7 +1427,7 @@ TX-1 is one change of its own, and WT9 comes after it. WT15 and WT16 share its f
     - Existing tests that must stay green unchanged: `byte_at_xy_cosmic_path_hits_each_caret_and_clamps`, `caret_and_hit_test_round_trip_in_block_local_space`, the two middle-cut tests, `a_truncated_run_hits_inside_its_kept_prefix`.
   - **Public API:** behavior only, no item changes. `caret_at(byte)` at a wrap that drops no space answers the lower row's start, not the upper row's end; a byte whose blank the wrap dropped answers the end of the row before it; `byte_at` left of a centered, right-aligned or RTL row answers that side's edge, and inside an RTL ligature the right half. State the wrap rule in both docs. Darkroom reads only `size()`, so no caller moves.
   - **Decided:** `TextPos`, `hit`, `caret` and `row_range` stay crate-private, as no caller outside the crate exists; exporting them later changes `byte_at` and `caret_at` alone.
-  - **Needs:** land as one change, before WT9. The `TextRow` walk makes TX-9 easier to do after it.
+  - **Needs:** land as one change, before WT9.
 
 - [ ] **WT9: a click while the input method composes lands past where it was aimed.**
   - **Where and what:** input_pass.rs:105 hits `ed.text()`, while mod.rs paints `composition.splice(…)`. Reachable on macOS: winit 0.30.13's `mouseDown:` only queues the click and never unmarks the text, so the composition lives on. A mapping needs a guard: the host may have replaced the buffer since the paint, and a mapped byte could then fall inside a character.
@@ -1489,11 +1472,6 @@ TX-1 is one change of its own, and WT9 comes after it. WT15 and WT16 share its f
   - **Target:**
     (Declared in the proposal.)
     `GlyphInk::ink` returns `RunInk`; per glyph `above = max(line_top - ink_top)`, `below = max(ink_bottom - (line_top + line_height))`, both from 0. `ShapedBuffer` and `ShapedRun` hold `line: LineOverhang`; both `ink` callers (mod.rs:388, :662) store it. In `extract_glyphs`: cull above when `(line_top + line_height + below) * scale + origin.y + CULL_SLACK_PX < bounds_top`, below when `(line_top - above) * scale + origin.y - CULL_SLACK_PX > bounds_bot`, with `const CULL_SLACK_PX: f32 = 3.0` in physical px: at most half a pixel for the rounded baseline, under one for the origin's whole-pixel part, and under one for the raster rounding outward, 2.5 in all, up to a whole pixel. Test: `"g\ng"` at 40 px, leading 40, scale 1, origin 0: bounds from y = 41 place 2 glyphs and report nothing culled; from y = 50 place 1 and report culled; the mirror below with `"Å\nÅ"` and bounds that end 1 px above row 2's box.
-
-- [ ] **TX-9: every probe query compares the whole text again under a lease that already proved it.**
-  - **Where and what:** `layout` ends in `root` or `resolve`, both through the checked `hit`, and holds the borrow until the probe drops, so the compare in `shaped_run` cannot fail. But the same frame already copies and hashes the text (`intern`), and `reconcile` compares it on an edit; and a caret query walks every row up to its own. So the share is unknown and may be small. The rich-text plan shapes one paragraph a run, which removes the case.
-  - **Target:** move the test-only `resident_run(key)` out of the gated impls of `ShapedBufferCache` and `CosmicMeasure` as `pub(super)`, and have `TextProbe::shaped` call it in place of `TextShapeRequest::for_key` and `shaped_run`, with a `debug_assert!` that the entry `holds(self.text)`. No second lookup is added under a new name.
-  - **Needs:** M6 confirms it; TX-1, as it rewrites `shaped`'s callers
 
 - [ ] **TX-10: two text-edit tests repeat the shaping key's own halign test.**
   - **Where and what:** align_per_line.rs:130-217 calls `TextShaper::measure` alone, no widget; tests/key.rs:247 covers the same keys. `line_align` is still read by that suite at :251 and :346, so its visibility and doc stay.
@@ -1682,7 +1660,7 @@ In this order: the session protocol, the drag value, the picker, the splitter, t
 
 ## Batch 7: focus, keys and overlays
 
-Files: `src/input/`, `src/cascade/`, `src/scene/{tree, node, seen_ids, forest.rs}`, `src/widget_core/`, `src/ui/`, `src/widgets/{menu, menu_bar, popup, combo_box, tooltip, expander, modal, radio_group, dock}`, `src/primitives/input/keyboard/`
+Files: `src/input/`, `src/cascade/`, `src/scene/{tree, node, seen_ids, forest.rs}`, `src/widget_core/`, `src/ui/`, `src/widgets/{menu, menu_bar, popup, combo_box, tooltip, expander, modal, radio_group, dock}`, `src/primitives/input/`; for CI-11 also `src/host/{winit/input/translator, harness}`, `src/driver/play.rs`
 
 In this order. CI-1 takes the click half of WO1 with it, as alone it leaves a clicked menu title without focus. CI-2 is a commit of its own: it moves the most tests.
 
@@ -1785,6 +1763,17 @@ In this order. CI-1 takes the click half of WO1 with it, as alone it leaves a cl
     - Existing tests that need a frame or a new count, found by reading and so possibly not all: input/tests/settle.rs `a_sustained_drag_tallies_one_settle_for_its_latch_and_none_after` (9 → 10 frames); input/tests/trickle.rs `an_evicted_capture_and_a_held_press_never_share_a_frame` (step the scene between press and drag, else the eviction meets a press that never latched); host/harness/tests/input.rs:33-43 (a frame after the release, else the second hover is held and reports a repaint). Tests that end in `frame` or `response_in` deliver held input first and keep their values.
   - **Public API:** behavior only: a move in the frame of a button change arrives a frame later
   - **Decided:** the full fix: a move waits for a press or release of its own frame. Refused: holding `PointerLeft` alone, which keeps the wrong anchor. Price: one frame, once, at the start of a fast drag.
+
+- [ ] **CI-11: a finger is held to the mouse's limits, so most of its double taps are two single ones.**
+  - **Where and what:** the translator's `touch` (src/host/winit/input/translator/mod.rs) turns a finger into a `Left` press like a mouse's, so src/input/capture.rs holds it to `DRAG_THRESHOLD` (4 px) and `DOUBLE_CLICK_RADIUS` (5 px). Measured on a phone: 12 of 20 double taps have their presses over 5 px apart, up to 14.17, and 2 of 50 taps travel over 4 px, up to 12.57 (`.notes/research/2026-12-23-touch-slop.md`).
+  - **Target:**
+    - `PointerKind { Mouse, Touch }` in primitives/input/pointer.rs, `Touch` documented as a finger, or a pen the platform reports as one. `InputEvent::PointerPressed { button, kind }`; a move and a release carry no kind, as the press they belong to holds it. `touch` sends `Touch`, the mouse arm `Mouse`.
+    - capture.rs: `TOUCH_DRAG_THRESHOLD` = 18.0 and `TOUCH_DOUBLE_TAP_RADIUS` = 100.0, both private, beside the mouse's two, whose docs say "a mouse's"; `PointerKind::drag_threshold` and `double_click_radius` pick by kind and are the only readers of the four outside tests and the reel. `begin_press` takes the kind; `Press` and `PressRun` keep it. `travel_to` compares with the press's own threshold; a run chains only presses of one kind. The interval stays the system's, and a drag's delta still counts from the press.
+    - `on_pointer_pressed` takes the kind. `InputQueue` and `InputEvent`'s own matches read the button alone. The harness's `press` and `click` and the driver send `Mouse`; a test sends a finger through `Harness::on_input`. `PressOrigin` keeps the kind, so `drag_to` asserts that press's threshold; driver/play.rs keeps the mouse's.
+    - Tests: in input/tests/capture.rs, one table over both kinds: a second press at 5.0 and at 5.01 px (mouse: count 2, 1; finger: 2, 2), at 100.0 and at 100.01 px (mouse: 1, 1; finger: 2, 1); travel of 3.99, 4.0, 17.99 and 18.0 px (mouse latches from 4.0, finger from 18.0); a mouse press then a finger's at one point: count 1. Translator tests: `Started` gives `Touch`, a mouse button `Mouse`. Harness: a finger's press, a 12.57 px move and its release on a button is a click, and the same from a mouse a drag.
+  - **Public API:** `PointerKind` added; `InputEvent::PointerPressed(button)` becomes `PointerPressed { button, kind }`
+  - **Decided:** a finger's own limits, by the press's kind.
+  - **Needs:** after CI-2 (same functions)
 
 - [ ] **PI-1: a chord is classed as an edit by its letter alone, so a focused field swallows the app's Ctrl+Shift+A, Ctrl+Alt+V and Ctrl+Shift+C.**
   - **Where and what:** key_class.rs `is_edit_chord` compares the character and never the modifiers; `EditAction::shortcut` binds only the six exact chords, so the field takes the rest and does nothing. Redo (Ctrl+Shift+Z) passes today only because of the same looseness.
@@ -1899,11 +1888,6 @@ LA2, LA3 and LA8 are one change, as are WS-1 with WS-6, and WS-3 with WS-8.
   - **Public API:** behavior only (a line that overflowed by under a pixel now wraps)
   - **Decided:** exact extents with the 1/64 tolerance. Refused: the pixel grid, whose stated reason is false, and which both cited models do not have.
 
-- [ ] **LA6: A node that misses the memo is looked up in the snapshot map once per intrinsic slot.**
-  - **Where and what:** probes counted by reading: one per intrinsic slot plus one in `try_lookup`. Only a node whose hash matched can gain, so only a resize.
-  - **Target:** `MeasureCache::lookup_root_intrinsics(&self, id: WidgetId, hash: ContentHash) -> Option<[f32; SLOT_COUNT]>` in place of `lookup_root_intrinsic`, filling every empty slot of the node's memo on its first miss.
-  - **Needs:** M5 confirms it
-
 - [ ] **WS-1: Focus or `reveal` inside a nested scroll pans the outer scroll to where the widget was before the inner scroll moved, hiding it.**
   - **Where and what:** traced. Refused: view rects in the cascade. Side tables are filled only by a full rebuild (`TreeSink::emit`), and a `TreePatch` refresh keeps them, so a stored view rect goes stale on a resize or a pan. They would also assume that the inner scroll pans itself, which is false for an explicit `outer.reveal(child)`. The chain of scrolls is known to the scrolls themselves.
   - **Target:** all in src/widgets/scroll/.
@@ -2004,7 +1988,7 @@ The platform files need one CI run on each system. HW-1's rename is in the renam
     - src/ui/tests/frames/window_output.rs:69, :132, :159 state `restored_size` as `Size`: 640 x 360, 320.5 x 180.5, 320.5 x 180.5.
   - **Public API:** behavior only: `window_geometry().placement` is the normal position while the window fills its screen, and on macOS the unit is points. The doc of `WindowPlacement::physical_pos` says so.
   - **Decided:** `desktop_pos` and `with_desktop_pos`, by HW-1R in the renames batch. Darkroom's preference key follows; its lenient load drops the old key, whose value is in the old unit.
-  - **Needs:** M10, for the title bar's arm alone
+  - **Measured:** on macOS a window opened at its saved position four times over came up 32 pt higher each time, until the menu bar stopped it, so `frame_position`'s macOS arm stands.
 
 - [ ] **HW-5, SO-02: a foreign `WM_APP` message can panic, misreport or stop the Windows watch.**
   - **Where and what:** the loop at src/host/winit/platform/windows.rs:298-313 matches `message.message` for any window of the thread, with `expect` and an index on its values; the window is top-level, so `HWND_BROADCAST` reaches it; release sets `panic = "abort"`. The SAFETY comment in `Drop` is false after the loop breaks on a failed wait and destroys the window. `rg -i 'RoInitialize|CoInitialize|apartment' src` finds nothing, so the thread enters no single-threaded apartment whose modal loop could eat thread messages.
@@ -2022,7 +2006,7 @@ The platform files need one CI run on each system. HW-1's rename is in the renam
 - [ ] **HW-7: a frame drawn during a maximize animation may keep an in-between size as the normal one.**
   - **Where and what:** macOS `is_maximized` is `isZoomed`, and `drawRect:` runs winit's handler, so a frame can fall inside AppKit's zoom animation. Whether one does cannot be read off the code.
   - **Target:** `SystemFacts` holds a candidate `{ rect: NormalRect, since: Instant }` and adopts it when the window starts to fill its screen, only if it stood for 500 ms or more, longer than AppKit's zoom. Refused: "the same size as the frame before", which also accepts two equal animation frames.
-  - **Needs:** M9 confirms it; HW-1
+  - **Needs:** M9 confirms it on X11, as macOS does not show it; HW-1
 
 - [ ] **HW-9: the refused-step branch of `both_players_play_each_gesture_alike` never runs.**
   - **Where and what:** every row of the table is `Ok` (src/host/winit/remote/tests.rs:645-690), so the `else` at :724-732 and `last` are dead. `Counter` shows one text, "Press me", as `extra` is false and containers carry no text (:248 reads exactly that list), so `nearest` is exact.
@@ -2042,10 +2026,10 @@ HD-4 and HD-8 are one change.
     /// When it presses a button that is held.
     pub fn on_input(&mut self, event: InputEvent<'_>) -> InputDelta {
         match event {
-            InputEvent::PointerPressed(button) => {
+            InputEvent::PointerPressed { button, kind } => {
                 assert!(..); // as today
                 let at = self.ui().input().pointer_pos_after_held_input();
-                self.held[button.idx()] = Some(PressOrigin { at });
+                self.held[button.idx()] = Some(PressOrigin { at, kind });
                 self.last_press = Some(self.time);
             }
             InputEvent::PointerReleased(button) => self.held[button.idx()] = None,
@@ -2178,7 +2162,7 @@ Goldens of the gradients page, turned icons, text and images, and glass are look
 - [ ] **PG3, SO-04: The aarch64 half conversions are inline asm that promises `preserves_flags`, which `fcvtn`/`fcvtl` break, where std has the intrinsics.**
   - **Where and what:** std source (core_arch arm_shared/neon/generated.rs:8601, :8712): `vcvt_f16_f32`, `vcvt_f32_f16` and `float16x4_t` are stable on aarch64 since 1.94, need `neon` alone (not `fp16`), and are tested to emit `fcvtn`/`fcvtl`. The toolchain is pinned at 1.100.1 and no `rust-version` is lower. They are the only `asm!` in src.
   - **Target:** src/primitives/packed/half_simd/aarch64.rs: delete `widen`, `narrow` and the `asm` import; call the two intrinsics, transmuting `[u16; 4]` to and from `float16x4_t`. The `unsafe` blocks stay (a transmute, and a `target_feature` call); their SAFETY text says NEON is in the aarch64 baseline. The module doc keeps why `half`'s slice path is not used. `inline_conversions_match_the_scalar_kernel` (all 65536 decodes, NaN payloads) stays as it is and is the check.
-  - **Needs:** M2
+  - **Then:** `cargo bench-all -- '^atomic/half_simd/cpu/' --baseline before`. `from_f32x4/runtime_simd` (67.1 ns), `to_f32x4/runtime_simd` (66.9 ns) or `scaled/fused` (67.2 ns) slower past the noise refutes the intrinsics: the assembly stays, without `preserves_flags`, and its doc says why.
 
 - [ ] **DU1: The F16C path is chosen by two mechanisms, and its scalar fallback is compiled out of static builds.**
   - **Where and what:** README.md:173-203 documents baseline x86-64 as supported, so the run-time detection stays. `is_x86_feature_detected!("f16c")` already expands to `cfg!(target_feature = "f16c") || <runtime>` (std_detect `detect/macros.rs`, `detect_feature`), so the hand-written `cfg` pairs repeat it.
@@ -2188,7 +2172,7 @@ Goldens of the gradients page, turned icons, text and images, and glass are look
 - [ ] **RF4: One node's shapes outside the damage are all encoded.**
   - **Where and what:** the encoder culls per subtree in `encode_node`, and the composer by viewport and clip, not by damage. One canvas node of thousands of wires encodes all of them on a partial frame.
   - **Target:** skip a shape whose `Paint::screen` misses the damage inflated by `damage_cull_margin`, while still advancing the text-run cursor, `paint_animation_cursor.sample` and the backdrop tickets.
-  - **Needs:** M7 confirms it
+  - **Measured:** a partial frame over one node of 4096 cubics, 41 of them in the damage, takes 302 µs, and over a node of those 41 alone 2.9 µs (`atomic/encode/cpu/partial_node_*`).
 
 - [ ] **GF4: The canvas's size class can be nearly the whole surface for a third of its damage.**
   - **Where and what:** arithmetic redone: bounds 1088x576 are 30.2 % of 1920x1080, and their class 1920x1024 is 94.8 %. Only devices whose passes move the whole target (`WholeTarget`) pay for the class.
@@ -2251,7 +2235,7 @@ PI-2 and PI-5 are one edit. `cargo drive surface` after PC-3, AP6 and AP7.
   - **Where and what:** src/primitives/geometry/rect/mod.rs:308-325, a public fn with a `debug_assert`, and its test (rect/tests.rs:179) is ignored in release. AGENTS.md: "One behavior in every build". About ten internal callers, some per paint row (cascade/paint_rect.rs:48, compose_session.rs, clip_stack.rs:70, damage/region/mod.rs).
   - **Target:** `#[track_caller] pub const fn clamp_to(self, bounds: Self) -> Self` with one release `assert!` per operand; `# Panics`; delete the sentence on silently wrong results; un-ignore the test and probe each operand's message.
   - **Public API:** behavior only (panics in release as in debug)
-  - **Needs:** M4. Only if the numbers show the checks, a `pub(crate)` twin keeps the debug check for the internal callers
+  - **Then:** `cargo bench-all -- '^(atomic/(cascade|composer|encode)|integration/frontend)/' --baseline before`. Only if a case is slower past the noise, a `pub(crate)` twin keeps the debug check for the internal callers
 
 - [ ] **TX-7: an icon with an SVG filter or a blend mode is surveyed as tintable and loses its colors.**
   - **Where and what:** svg_facts.rs:46 recurses into a group and reads neither `filters()` nor `blend_mode()` (both public on `usvg::Group`, tree/mod.rs). The rasterizer then keeps alpha alone. Blend modes count too: `multiply` over one color makes a second one. Masks, clips and opacity change alpha only. No icon in the repository uses either.
@@ -2407,7 +2391,7 @@ Files: `src/common/`, `src/gpu/`, `src/shape/`, `src/scene/node/`, `src/widget_c
     (Declared in the proposal.)
     `RasterAtlas<K>` holds `KeyedSlab<K, AtlasSlot>` (its `RasterEntry` and `Slab` go; `retire_unplaced` becomes a free fn over the slab, borrowed apart from the wheel); `CutoutPlacements` holds `KeyedSlab<CutoutKey, PlacedTable>` with `key` gone from the entry; `Backdrops` holds `KeyedSlab<ResultKey, Kept>`, whose `file` is `get_mut` else `insert`, as `RasterAtlas::insert_unplaced` is an `insert`: neither's value names its slot. `retain`'s closure releases the pool's item before it answers false, as today. Trap: `remove_slot_if` must compare the handle, not only the slot, as a slot is reused before the drain.
     - Test once: a value replaced in its slot is left alone by an eviction that names the old one; a removed key's slot is taken by the next insert, and the old key finds nothing. The owners' eviction tests stay; tests that read `cache` use `contains`/`len`.
-  - **Needs:** M3
+  - **Then:** `cargo bench-all -- '^atomic/(text_atlas|encoded_cache)/' --baseline before`. Slower past the noise refutes `KeyedSlab` for `RasterAtlas`; the other two owners still take it.
 
 - [ ] **DU7: The color-only pass descriptor is spelled out in six places.**
   - **Where and what:** blit_pipeline/mod.rs:76, staging_target.rs:65, backdrop_blur/mod.rs:1034, cutout_tables/mod.rs:165, move_draw.rs:211 and `begin_load_pass` (wgpu_backend/mod.rs:1329), which sits last in `gpu`'s order. They differ in label, view and load op. The main pass (:974) takes timestamp writes and stays.

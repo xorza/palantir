@@ -42,6 +42,13 @@ const ROW_BG: RgbaF32 = RgbaF32::srgb(0.1, 0.1, 0.12);
 const COLS: usize = 32;
 const ROWS: usize = 32;
 
+/// The surface that holds the whole of [`build_grid`]'s grid at scale 2: each track with its gap,
+/// inside the padding.
+const GRID_SURFACE: glam::UVec2 = glam::UVec2::new(
+    2 * (4 + COLS as u32 * 32 - 2 + 4),
+    2 * (4 + ROWS as u32 * 22 - 2 + 4),
+);
+
 /// 32x32 grid of small frames in a vstack (a dashboard workload), cell `i` filled `fill(i)`. Id
 /// salts keep identity stable so damage diffs against the right `prev`. With `row_bg`, every row
 /// paints, so on a stable frame the subtree-skip fires at each row.
@@ -150,7 +157,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
 
     // Skip path: nothing dirty; non-painting rows, so the diff walks every painting leaf.
     group.bench_function(Backend::Cpu.case("skip"), |b| {
-        let mut h = Harness::builder(SURFACE)
+        let mut h = Harness::builder(GRID_SURFACE)
             .mono()
             .system_scale(SystemScale::new(2.0).unwrap())
             .build();
@@ -168,7 +175,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
 
     // Skip path with painting rows: the subtree-skip fires at every row; compare against `skip`.
     group.bench_function(Backend::Cpu.case("skip_painted_rows"), |b| {
-        let mut h = Harness::builder(SURFACE)
+        let mut h = Harness::builder(GRID_SURFACE)
             .mono()
             .system_scale(SystemScale::new(2.0).unwrap())
             .build();
@@ -189,7 +196,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
     });
 
     group.bench_function(Backend::Cpu.case("single_button_change"), |b| {
-        let mut h = Harness::builder(SURFACE)
+        let mut h = Harness::builder(GRID_SURFACE)
             .mono()
             .system_scale(SystemScale::new(2.0).unwrap())
             .build();
@@ -211,7 +218,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
 
     // Partial multi-rect: two distant cells flip; the merge budget rejects (huge bbox waste).
     group.bench_function(Backend::Cpu.case("two_corner_change"), |b| {
-        let mut h = Harness::builder(SURFACE)
+        let mut h = Harness::builder(GRID_SURFACE)
             .mono()
             .system_scale(SystemScale::new(2.0).unwrap())
             .build();
@@ -222,7 +229,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
             |ui| build_hot(ui, None, &cells, hot),
             "partial",
         );
-        assert!(h.damage_region().iter_rects().count() >= 1);
+        assert_eq!(h.damage_region().iter_rects().count(), 2);
         let mut toggle = false;
         b.iter(|| {
             toggle = !toggle;
@@ -233,7 +240,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
     });
 
     group.bench_function(Backend::Cpu.case("full_repaint"), |b| {
-        let mut h = Harness::builder(SURFACE)
+        let mut h = Harness::builder(GRID_SURFACE)
             .mono()
             .system_scale(SystemScale::new(2.0).unwrap())
             .build();

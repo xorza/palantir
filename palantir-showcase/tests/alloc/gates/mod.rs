@@ -18,6 +18,7 @@ use palantir::bench::scene::{BENCH_DPR, BENCH_SURFACE};
 use palantir::{App, Harness, HarnessDepth};
 use palantir::{FramePaint, FrameReport};
 use palantir_showcase::{MAIN_WINDOW, Shell};
+use std::time::Duration;
 
 use crate::harness::Audit;
 
@@ -48,8 +49,8 @@ fn full_tree_cpu_frame_alloc_free() {
 }
 
 /// `frame` audited on a composing harness at the bench surface, [`WARMUP_FRAMES`] warmed, then
-/// [`MEASURE_FRAMES`] measured; a frame that records nothing is painted whole, so every measured
-/// frame composes.
+/// [`MEASURE_FRAMES`] measured, 16 ms apart, so an animated scene composes at a new angle each frame;
+/// a frame that paints less than the whole is composed whole after it.
 fn audit_compose_frames(mut frame: impl FnMut(&mut Harness) -> FrameReport) {
     let mut frontend = Harness::builder(BENCH_SURFACE)
         .system_scale(BENCH_DPR)
@@ -59,7 +60,8 @@ fn audit_compose_frames(mut frame: impl FnMut(&mut Harness) -> FrameReport) {
         .warmup(WARMUP_FRAMES)
         .frames(MEASURE_FRAMES)
         .run_frames(|| {
-            if frame(&mut frontend).paint == FramePaint::Skip {
+            frontend.advance(Duration::from_millis(16));
+            if frame(&mut frontend).paint != FramePaint::Full {
                 frontend.paint_full();
             }
         });
