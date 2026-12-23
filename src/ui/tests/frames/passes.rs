@@ -226,7 +226,7 @@ fn action_effect_runs_once_across_record_replay() {
     });
     h.release(PointerButton::Left);
 
-    let clicks = h.at(Duration::from_millis(16)).frame_passes(build);
+    let clicks = h.set_time(Duration::from_millis(16)).frame_passes(build);
     assert_eq!(clicks.len(), 2, "action input must request a replay pass");
     assert_eq!(
         (*clicks.a(), clicks.b()),
@@ -370,7 +370,7 @@ fn frame_plumbs_now_dt_and_repaint_request() {
     });
 
     let repaint = h
-        .at(Duration::from_millis(16))
+        .set_time(Duration::from_millis(16))
         .frame(|ui| {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
@@ -390,7 +390,7 @@ fn frame_plumbs_now_dt_and_repaint_request() {
 
     // Frame B: an unsettled animation tick during recording must reach `FrameReport`.
     let repaint = h
-        .at(Duration::from_millis(32))
+        .set_time(Duration::from_millis(32))
         .frame(|ui| {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
@@ -410,7 +410,7 @@ fn frame_plumbs_now_dt_and_repaint_request() {
     );
 
     // Frame C: a 5s gap clamps dt to MAX_ANIMATION_DT; `time` still tracks the true clock.
-    let _ = h.at(Duration::from_millis(5_032)).frame(|ui| {
+    let _ = h.set_time(Duration::from_millis(5_032)).frame(|ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
             .show(ui, |_| {});
@@ -427,7 +427,7 @@ fn frame_plumbs_now_dt_and_repaint_request() {
 
     // Frame D: the prior frame's repaint_requested must not leak.
     let repaint = h
-        .at(Duration::from_millis(5_048))
+        .set_time(Duration::from_millis(5_048))
         .frame(|ui| {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
@@ -531,7 +531,7 @@ fn app_lifecycle_follows_frame_plan_and_each_pass_names_itself() {
     app.relayout_on_next_record = true;
     h.ui_mut().request_repaint();
     let processing = h
-        .at(Duration::from_millis(16))
+        .set_time(Duration::from_millis(16))
         .frame_app_recorded(&mut app)
         .processing;
     assert_eq!(processing, FrameProcessing::DoubleLayout);
@@ -542,7 +542,7 @@ fn app_lifecycle_follows_frame_plan_and_each_pass_names_itself() {
         .frame_runtime
         .schedule_wake(Duration::from_millis(32), WakeReasons::ANIMATION, None);
     let processing = h
-        .at(Duration::from_millis(32))
+        .set_time(Duration::from_millis(32))
         .frame_app_recorded(&mut app)
         .processing;
     assert_eq!(processing, FrameProcessing::PaintOnly);
@@ -755,7 +755,7 @@ fn a_theme_or_font_move_records_where_an_animation_frame_would_only_paint() {
         h.ui_mut()
             .frame_runtime
             .schedule_wake(at, WakeReasons::ANIMATION, None);
-        h.at(at).frame_recorded(record).processing
+        h.set_time(at).frame_recorded(record).processing
     };
     assert_eq!(
         animation_frame(&mut h),

@@ -122,7 +122,7 @@ fn a_painted_frame_leaves_its_window_commands_to_read() {
 }
 
 /// A manual host stamps each frame with the time it was moved to: a wake asked for 1 s on
-/// is due at 2 s + 1 s = 3 s after `at(2 s)`, and at 3.5 s + 1 s = 4.5 s after a further
+/// is due at 2 s + 1 s = 3 s after `set_time(2 s)`, and at 3.5 s + 1 s = 4.5 s after a further
 /// `advance(1.5 s)`, which passes the 3 s one.
 #[test]
 fn a_manual_host_stamps_frames_with_the_time_it_was_moved_to() {
@@ -139,7 +139,7 @@ fn a_manual_host_stamps_frames_with_the_time_it_was_moved_to() {
         Some(Duration::from_secs(1)),
         "it starts at zero"
     );
-    host.at(Duration::from_secs(2));
+    host.set_time(Duration::from_secs(2));
     assert_eq!(wake(&mut host), Some(Duration::from_secs(3)));
     host.advance(Duration::from_millis(1500));
     assert_eq!(wake(&mut host), Some(Duration::from_millis(4500)));

@@ -47,7 +47,7 @@ fn animate_drives_repaint_until_settle() {
     );
 
     let repaint = h
-        .at(Duration::from_millis(16))
+        .set_time(Duration::from_millis(16))
         .frame(|ui| {
             let _ = ui.animate(
                 AnimationRequest::new(id, SLOT, 1.0_f32),
@@ -81,7 +81,7 @@ fn an_instant_spec_lands_on_its_target_and_keeps_no_row() {
         let AnimationUi { mut h, id } = support::setup_animation_ui("instant");
         let mut step = |ms: u64, target: f32, spec: AnimationSpec| {
             let mut got = None;
-            let report = h.at(Duration::from_millis(ms)).frame(|ui| {
+            let report = h.set_time(Duration::from_millis(ms)).frame(|ui| {
                 got = Some(ui.animate(AnimationRequest::new(id, SLOT, target), spec));
                 Block::new().id(id).show(ui);
             });
@@ -115,7 +115,7 @@ fn a_motion_from_rest_starts_on_the_frame_of_the_change() {
     let AnimationUi { mut h, id } = support::setup_animation_ui("from-rest");
     let record = |h: &mut Harness, at: Duration, target: f32| {
         let value = cell::Cell::new(f32::NAN);
-        h.at(at).frame(|ui| {
+        h.set_time(at).frame(|ui| {
             value.set(
                 ui.animate(AnimationRequest::new(id, SLOT, target), AnimationSpec::FAST)
                     .value,
@@ -169,7 +169,7 @@ fn reduced_motion_and_a_hidden_span_snap_every_transition() {
                 ..UiPreferences::default()
             });
             step(&mut h, id, 0.0, role);
-            let moved = step(h.at(Duration::from_millis(16)), id, 1.0, role);
+            let moved = step(h.set_time(Duration::from_millis(16)), id, 1.0, role);
             (h, id, moved)
         };
     let decorative = MotionRole::Decorative;
@@ -219,11 +219,11 @@ fn reduced_motion_and_a_hidden_span_snap_every_transition() {
         assert_eq!(moved, (0.0, true), "in flight");
         h.ui_mut().window_frame_mut().facts.shown_again = true;
         assert_eq!(
-            step(h.at(Duration::from_millis(32)), id, 1.0, role),
+            step(h.set_time(Duration::from_millis(32)), id, 1.0, role),
             (1.0, false)
         );
         assert_eq!(
-            step(h.at(Duration::from_millis(48)), id, 1.0, role),
+            step(h.set_time(Duration::from_millis(48)), id, 1.0, role),
             (1.0, false)
         );
     }

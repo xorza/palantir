@@ -27,7 +27,7 @@
 //!    pass A's value.
 //! 5. **The closure's side effects run once per pass too.** Anything that adds up across frames
 //!    reads pass A alone ([`Ui::record_pass`](crate::Ui::record_pass)) or is idempotent.
-//! 6. **One clock, two doors.** [`Harness::advance`] and [`Harness::at`] move the time that
+//! 6. **One clock, two doors.** [`Harness::advance`] and [`Harness::set_time`] move the time that
 //!    stamps both frames and input.
 //! 7. **A frozen clock makes every click one run of clicks**: the double-click interval is 500 ms
 //!    and 5 px, so [`Harness::advance_past_double_click`] goes between separate clicks.
@@ -121,8 +121,9 @@ pub struct Harness {
     window: HeadlessWindow,
     /// How far frames run, and the window's size, held by its texture where it paints.
     paint: HarnessPaint,
-    /// Moves only on [`Self::advance`] and [`Self::at`], the frames a [session](Self::session)'s
-    /// settle and play run, and a frame the reduced-power interval holds (rule 13).
+    /// Moves only on [`Self::advance`] and [`Self::set_time`], the frames a
+    /// [session](Self::session)'s settle and play run, and a frame the reduced-power interval
+    /// holds (rule 13).
     time: Duration,
     earliest_repaint_at: Option<Duration>,
     /// Each button pressed and not released, with the press position; written only in
@@ -328,7 +329,7 @@ impl Harness {
     }
 
     /// Park the clock at `time`.
-    pub const fn at(&mut self, time: Duration) -> &mut Self {
+    pub const fn set_time(&mut self, time: Duration) -> &mut Self {
         self.time = time;
         self
     }
@@ -807,8 +808,8 @@ impl Harness {
         self.window.recover(device, gpu);
     }
 
-    /// Render one frame of `app` at the clock as it stands, where [`Self::at`] parks it, and write
-    /// the window's pixels into `pixels` in the target's format
+    /// Render one frame of `app` at the clock as it stands, where [`Self::set_time`] parks it, and
+    /// write the window's pixels into `pixels` in the target's format
     /// ([`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu)'s `format`): rows top down, unpadded, 4
     /// bytes a pixel of 8-bit sRGB RGBA by default, 8 of `Rgba16Float`. That frame alone: no held
     /// input is delivered, the clock does not move, and no frame waits for the picture to land, as

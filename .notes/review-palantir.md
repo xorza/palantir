@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the target, the decisions
-- [Part 2: Plan](#part-2-plan): 1 batch, 6 items
+- [Part 2: Plan](#part-2-plan): 1 batch, 5 items
 
 # Part 1: Proposal
 
@@ -284,12 +284,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 Last, so no other batch meets a moved name. One commit an item. The public ones run
 `cargo drive surface`; the renames are approved.
-
-- [ ] **AP12: `Harness::at` and `OffscreenHost::at` set a clock under the placement preposition.**
-  - **Where and what:** src/host/harness/mod.rs:323, src/host/offscreen/mod.rs:256; AGENTS.md: "placement alone is a preposition"; the siblings are `set_system_scale` and `set_refresh_millihertz`.
-  - **Target:** `set_time(time: Duration)` on both; `advance(dt)` stays.
-  - **Public API:** two renames
-  - **Decided:** approved, over at least 122 test calls. Refused: an exception for a preposition that sets a clock.
 
 - [ ] **AP13: a scheme's built-in value is `stock` on two types and `for_scheme` on the third.**
   - **Where and what:** src/theme/palette.rs:100, against `Theme::stock` and `TextStyle::stock`; 23 mentions in 10 files.

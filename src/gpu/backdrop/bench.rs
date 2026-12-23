@@ -364,7 +364,7 @@ pub(crate) fn integration<S: Scene>(c: &mut Criterion, backends: &Backends) {
                         let mut state = MaterialFrame::<S>::default();
                         let mut frame = || {
                             state.n += 1;
-                            h.at(start.elapsed());
+                            h.set_time(start.elapsed());
                             h.frame(|ui| state.record(look, arm, ui)).paint
                         };
                         for _ in 0..4 {

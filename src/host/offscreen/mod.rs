@@ -45,8 +45,8 @@ pub struct OffscreenHost {
 pub enum OffscreenTime {
     /// The wall clock since the host was built.
     Realtime,
-    /// A time that moves only on [`OffscreenHost::advance`] and [`OffscreenHost::at`], from zero:
-    /// every frame samples the same phase until then, so screenshots reproduce.
+    /// A time that moves only on [`OffscreenHost::advance`] and [`OffscreenHost::set_time`], from
+    /// zero: every frame samples the same phase until then, so screenshots reproduce.
     Manual,
 }
 
@@ -126,7 +126,7 @@ impl OffscreenHost {
     ///
     /// Panics unless the host was built with [`OffscreenTime::Manual`].
     #[track_caller]
-    pub fn at(&mut self, time: Duration) -> &mut Self {
+    pub fn set_time(&mut self, time: Duration) -> &mut Self {
         *self.time.manual() = time;
         self
     }

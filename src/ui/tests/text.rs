@@ -311,7 +311,7 @@ fn paint_only_frames_advance_the_shared_text_clock() {
     let mut at = HALF;
     for step in 1..=3u32 {
         let report = ui
-            .at(at)
+            .set_time(at)
             .frame_recorded(|_| panic!("PaintOnly must not re-record the tree"));
         assert_eq!(
             report.processing,
@@ -330,7 +330,7 @@ fn paint_only_frames_advance_the_shared_text_clock() {
     let before = shaper.cache_counts();
     for step in 0..=RENDERED_RUN_KEEP_FRAMES {
         let report = ui
-            .at(at)
+            .set_time(at)
             .frame_recorded(|_| panic!("PaintOnly must not re-record the tree"));
         assert_eq!(
             report.processing,
@@ -375,7 +375,7 @@ fn shared_cache_eviction_preserves_idle_windows_paint_only_text_source() {
     );
 
     let idle_paint = idle
-        .at(HALF)
+        .set_time(HALF)
         .frame_recorded(|_| panic!("PaintOnly must retain the idle window's prior tree"));
     assert_eq!(idle_paint.processing, FrameProcessing::PaintOnly);
     let plan = idle_paint

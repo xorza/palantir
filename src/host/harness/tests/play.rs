@@ -710,7 +710,7 @@ fn a_capture_is_one_frame_at_the_parked_clock() {
     let mut app = Board::default();
     h.session(&mut app).settle().unwrap();
     let at = Duration::from_secs(7);
-    h.at(at);
+    h.set_time(at);
     let frames = h.ui().render_frame_idx();
     let mut pixels = Vec::new();
     h.capture(&mut app, &mut pixels).unwrap();
@@ -731,7 +731,7 @@ fn a_capture_is_one_frame_at_the_parked_clock() {
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     for at in [Duration::ZERO, Duration::from_millis(16)] {
-        reduced.at(at);
+        reduced.set_time(at);
         reduced.capture(&mut app, &mut pixels).unwrap();
         assert_eq!(reduced.time, at);
     }

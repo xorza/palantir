@@ -134,7 +134,7 @@ struct Loop {
 
 impl Loop {
     fn frame(&mut self) {
-        self.h.at(self.start.elapsed());
+        self.h.set_time(self.start.elapsed());
         let report = self.h.frame_app(&mut self.app);
         let summary = self
             .remote
@@ -174,7 +174,7 @@ impl Loop {
                     continue;
                 }
                 UserEvent::Input(WINDOW, event) => {
-                    self.h.at(self.start.elapsed());
+                    self.h.set_time(self.start.elapsed());
                     self.h.on_input(event.as_event());
                     self.remote.note_sent();
                 }

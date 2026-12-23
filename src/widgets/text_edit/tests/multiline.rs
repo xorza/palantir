@@ -216,7 +216,7 @@ fn a_caret_that_changes_its_side_alone_is_followed() {
     let mut h = Harness::new(UVec2::new(300, 200));
     let mut buf = text;
     let mut frame_at = |h: &mut Harness, secs| {
-        h.at(Duration::from_secs(secs)).frame(|ui| {
+        h.set_time(Duration::from_secs(secs)).frame(|ui| {
             TextEdit::new(&mut buf)
                 .id(ed_id)
                 .multiline(true)

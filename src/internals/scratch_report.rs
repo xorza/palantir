@@ -87,7 +87,7 @@ impl Report {
                     state.tick = state.tick.wrapping_add(1);
                 }
                 time += Duration::from_millis(16);
-                h.at(time);
+                h.set_time(time);
                 h.frame(|ui| state.render(scale, ui));
             }
         }

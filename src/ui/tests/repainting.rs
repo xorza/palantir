@@ -67,7 +67,9 @@ fn frame_stats_overlay_records_partial_damage() {
     assert_eq!(debug.records.len(), 3, "row, chip and text leaf");
     assert_eq!(debug.chrome_table.len(), 1, "the chip's fill alone");
 
-    let report = h.at(Duration::from_millis(16)).frame_recorded(&mut body);
+    let report = h
+        .set_time(Duration::from_millis(16))
+        .frame_recorded(&mut body);
     assert!(
         matches!(
             report.plan,
@@ -90,7 +92,7 @@ fn frame_stats_overlay_records_partial_damage() {
         frame_stats: false,
         ..overlay
     });
-    h.at(Duration::from_millis(32)).frame(&mut body);
+    h.set_time(Duration::from_millis(32)).frame(&mut body);
     assert!(
         h.ui().forest.trees[Plane::base(Layer::Debug)]
             .records
@@ -119,7 +121,7 @@ fn request_repaint_after_queues_distinct_deadlines() {
         "both distinct deadlines stay queued"
     );
 
-    let report = h.at(Duration::from_secs_f32(0.5)).frame(|_| {});
+    let report = h.set_time(Duration::from_secs_f32(0.5)).frame(|_| {});
     assert_eq!(
         report.repaint_at,
         Some(Duration::from_secs_f32(1.5)),
@@ -127,7 +129,7 @@ fn request_repaint_after_queues_distinct_deadlines() {
     );
     assert_eq!(h.ui().frame_runtime.repaint_wakes().len(), 1);
 
-    let report = h.at(Duration::from_secs_f32(1.5)).frame(|_| {});
+    let report = h.set_time(Duration::from_secs_f32(1.5)).frame(|_| {});
     assert_eq!(report.repaint_at, None);
     assert!(h.ui().frame_runtime.repaint_wakes().is_empty());
 }
@@ -223,7 +225,7 @@ fn request_repaint_after_drains_fired_entries() {
     });
     assert_eq!(h.ui().frame_runtime.repaint_wakes().len(), 3);
 
-    let report = h.at(Duration::from_secs_f32(1.0)).frame(|_| {});
+    let report = h.set_time(Duration::from_secs_f32(1.0)).frame(|_| {});
     assert_eq!(h.ui().frame_runtime.repaint_wakes().len(), 1);
     assert_eq!(report.repaint_at, Some(Duration::from_secs_f32(2.0)));
 }
@@ -251,7 +253,7 @@ fn paint_only_fast_path_fires_on_anim_quantum_boundary() {
     assert_eq!(r0.repaint_at, Some(half));
     let (rendered, recorded) = (h.ui().render_frame_idx(), h.ui().record_frame_idx());
 
-    let r1 = h.at(half).frame_recorded(|ui| body(ui, half));
+    let r1 = h.set_time(half).frame_recorded(|ui| body(ui, half));
     assert_eq!(r1.processing, FrameProcessing::PaintOnly);
 
     // `record_frame_idx` must not count the painted frame, or retained state stamping it reads an
@@ -276,15 +278,15 @@ fn paint_only_fast_path_fires_on_anim_quantum_boundary() {
         other => panic!("expected RenderPlan::Partial on PaintOnly, got {other:?}"),
     }
     assert_eq!(r1.repaint_at, Some(half + half));
-    let r2 = h.at(half + half).frame_recorded(|ui| body(ui, half));
+    let r2 = h.set_time(half + half).frame_recorded(|ui| body(ui, half));
     assert_eq!(r2.processing, FrameProcessing::PaintOnly);
 
     // A pending close request vetoes the fast path: the app reads `close_requested` only during record.
     h.ui_mut().host.window_frame.facts.close_requested = true;
-    let r3 = h.at(half * 3).frame_recorded(|ui| body(ui, half));
+    let r3 = h.set_time(half * 3).frame_recorded(|ui| body(ui, half));
     assert_eq!(r3.processing, FrameProcessing::SingleLayout);
     h.ui_mut().host.window_frame.facts.close_requested = false;
-    let r4 = h.at(half * 4).frame_recorded(|ui| body(ui, half));
+    let r4 = h.set_time(half * 4).frame_recorded(|ui| body(ui, half));
     assert_eq!(r4.processing, FrameProcessing::PaintOnly);
 
     assert_eq!(h.ui().render_frame_idx(), rendered + 4);
@@ -325,7 +327,7 @@ fn paint_only_preserves_record_store_for_retained_shapes() {
         assert_eq!(store.text.interned().all(), "retained 7");
     }
 
-    let r1 = h.at(half).frame_recorded(|ui| body(ui, half));
+    let r1 = h.set_time(half).frame_recorded(|ui| body(ui, half));
     assert_eq!(r1.processing, FrameProcessing::PaintOnly);
 
     assert_eq!(
@@ -413,7 +415,7 @@ fn paint_only_reresolves_gradient_after_other_window_evicts_its_row() {
     assert!(b_rows.contains(&original_row));
     table.advance_to(4);
 
-    let report = a.at(half).frame_recorded(|ui| window_a(ui, half));
+    let report = a.set_time(half).frame_recorded(|ui| window_a(ui, half));
     assert_eq!(report.processing, FrameProcessing::PaintOnly);
     let resolved_row = rows(a.frames(), &mut encoder, &mut table)[0];
     assert_ne!(
@@ -440,15 +442,20 @@ fn a_new_device_makes_each_window_record_once() {
     a.frame(|ui| body(ui, half));
     b.frame(|ui| body(ui, half));
     assert_eq!(
-        a.at(half).frame_recorded(|ui| body(ui, half)).processing,
+        a.set_time(half)
+            .frame_recorded(|ui| body(ui, half))
+            .processing,
         FrameProcessing::PaintOnly
     );
 
     let limit = NonZeroU32::new(4096).unwrap();
     shared.attach_device(TextureLimit::from_device(limit));
     for ui in [&mut a, &mut b] {
-        let processing =
-            |ui: &mut Harness, at| ui.at(at).frame_recorded(|ui| body(ui, half)).processing;
+        let processing = |ui: &mut Harness, at| {
+            ui.set_time(at)
+                .frame_recorded(|ui| body(ui, half))
+                .processing
+        };
         assert_eq!(processing(ui, half * 2), FrameProcessing::SingleLayout);
         assert_eq!(processing(ui, half * 3), FrameProcessing::PaintOnly);
     }
@@ -478,7 +485,7 @@ fn paint_only_skipped_when_widget_requested_repaint() {
     });
     assert!(r0.repaint_requested);
 
-    let r1 = h.at(half).frame_recorded(|ui| body(ui, half));
+    let r1 = h.set_time(half).frame_recorded(|ui| body(ui, half));
     assert_eq!(r1.processing, FrameProcessing::SingleLayout);
 }
 
@@ -493,7 +500,7 @@ fn a_follow_beside_an_animation_wake_runs_the_app_once_and_leads_none() {
         if follow {
             h.ui_mut().frame_runtime.request_follow();
         }
-        let frame = h.at(half * k).frame_recorded(|ui| {
+        let frame = h.set_time(half * k).frame_recorded(|ui| {
             Panel::hstack().auto_id().show(ui, |ui| {
                 support::add_blink_shape(ui, half);
             });
@@ -539,7 +546,7 @@ fn input_policy_routes_paint_only_gate() {
             "an inert pointer move registers as Inert",
         );
 
-        let r1 = h.at(half).frame_recorded(|ui| body(ui, half));
+        let r1 = h.set_time(half).frame_recorded(|ui| body(ui, half));
         assert_eq!(
             r1.processing,
             FrameProcessing::PaintOnly,
@@ -555,7 +562,7 @@ fn input_policy_routes_paint_only_gate() {
         let _ = h.frame(|ui| body(ui, half));
 
         h.hover(Vec2::new(40.0, 40.0));
-        let r1 = h.at(half).frame_recorded(|ui| body(ui, half));
+        let r1 = h.set_time(half).frame_recorded(|ui| body(ui, half));
         assert_eq!(
             r1.processing,
             FrameProcessing::SingleLayout,
@@ -576,7 +583,7 @@ fn input_policy_routes_paint_only_gate() {
             InputSignal::Repaint,
             "KeyDown with focus held must raise the signal to Repaint",
         );
-        let r1 = h.at(half).frame_recorded(|ui| body(ui, half));
+        let r1 = h.set_time(half).frame_recorded(|ui| body(ui, half));
         assert_ne!(
             r1.processing,
             FrameProcessing::PaintOnly,
@@ -594,9 +601,9 @@ fn fps_ema_reads_unclamped_frame_delta() {
     let mut h = Harness::mono(SURFACE);
     let mut noop = |_: &mut Ui| {};
     h.frame(&mut noop);
-    h.at(Duration::from_secs(1)).frame(&mut noop);
+    h.set_time(Duration::from_secs(1)).frame(&mut noop);
     assert_eq!(h.ui().frame_runtime.fps_ema, 1.0);
-    h.at(Duration::from_secs(3)).frame(&mut noop);
+    h.set_time(Duration::from_secs(3)).frame(&mut noop);
     assert_eq!(h.ui().frame_runtime.fps_ema, 1.0f32 * 0.9 + 0.5 * 0.1);
 }
 

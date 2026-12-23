@@ -234,7 +234,7 @@ fn play(
                 ..click
             });
             place_camera(h, runner.camera());
-            h.at(now);
+            h.set_time(now);
             beat(Beat::Frame(n), h, deck)?;
             n += 1;
         }
@@ -541,7 +541,7 @@ mod tests {
                 runner.feed(now, &mut h, &mut d);
                 d.cursor = runner.cursor();
                 crate::place_camera(&mut h, runner.camera());
-                h.at(now);
+                h.set_time(now);
                 let mut pixels = Vec::new();
                 h.capture(&mut d, &mut pixels).unwrap();
                 frames.push(pixels);

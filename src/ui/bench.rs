@@ -200,7 +200,7 @@ impl CpuHarness {
                 THEMING_FRAME * *frames
             }
         };
-        self.h.at(time);
+        self.h.set_time(time);
         self.h.frame(record).paint
     }
 }

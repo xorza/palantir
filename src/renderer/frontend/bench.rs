@@ -78,7 +78,7 @@ impl ChromeBench {
 
     fn frame(&mut self, fill_case: FillCase) -> usize {
         let chrome = fill_case.chrome();
-        self.h.at(self.start.elapsed());
+        self.h.set_time(self.start.elapsed());
         let report = self.h.frame(|ui| {
             for row in 0..ROWS {
                 Block::new()

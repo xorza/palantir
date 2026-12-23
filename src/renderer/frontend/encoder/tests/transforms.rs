@@ -44,7 +44,7 @@ fn a_turned_strokes_payload_carries_its_pivot_in_the_logical_frame() {
     for spun in [Spun::Polyline, Spun::Arc] {
         let mut h = Harness::mono(UVec2::new(200, 200));
         // 1 s at 1 rad/s samples a rotation of 1 rad, so the encoder takes the spin branch.
-        h.at(Duration::from_secs(1)).frame(|ui| {
+        h.set_time(Duration::from_secs(1)).frame(|ui| {
             Panel::hstack().auto_id().show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("spacer"))

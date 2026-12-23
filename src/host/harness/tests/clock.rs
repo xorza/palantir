@@ -45,7 +45,7 @@ fn one_clock_stamps_both_frames_and_input() {
     );
 
     let parked = harness.time + DOUBLE_CLICK_INTERVAL * 2;
-    harness.at(parked).frame(support::button);
+    harness.set_time(parked).frame(support::button);
     assert_eq!(harness.time, parked, "at parks the clock absolutely");
     harness.click(INSIDE);
     let fifth = harness.response_in(support::target(), support::button);

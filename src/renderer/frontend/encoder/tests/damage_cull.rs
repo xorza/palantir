@@ -171,7 +171,7 @@ fn viewport_and_damage_culls_advance_the_sparse_paint_anim_cursor() {
     for cull in [Cull::Viewport, Cull::Damage] {
         let display = Display::from_physical(UVec2::new(100, 100), 1.0);
         let mut h = Harness::mono(display.physical);
-        h.at(HALF).frame(|ui| {
+        h.set_time(HALF).frame(|ui| {
             Panel::canvas()
                 .auto_id()
                 .size(SizeSpec::FILL)

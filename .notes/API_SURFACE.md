@@ -1156,7 +1156,7 @@ Harness
         pub fn response_in(&mut self, id: WidgetId, record: impl FnMut(&mut Ui)) -> Response
         pub fn prime(&mut self, frames: u32, record: impl FnMut(&mut Ui))
         pub fn advance(&mut self, dt: Duration) -> &mut Self
-        pub const fn at(&mut self, time: Duration) -> &mut Self
+        pub const fn set_time(&mut self, time: Duration) -> &mut Self
         pub fn advance_frames(&mut self, frames: u32, dt: Duration, record: impl FnMut(&mut Ui))
         pub fn advance_past_double_click(&mut self) -> &mut Self
         pub fn resize(&mut self, size: UVec2) -> &mut Self
@@ -1798,7 +1798,7 @@ OffscreenHost
         pub const fn ui_mut(&mut self) -> &mut Ui
         pub fn on_input(&mut self, event: InputEvent<'_>) -> InputDelta
         pub fn advance(&mut self, dt: Duration) -> &mut Self
-        pub fn at(&mut self, time: Duration) -> &mut Self
+        pub fn set_time(&mut self, time: Duration) -> &mut Self
         pub fn set_system_color_scheme(&mut self, scheme: Option<ColorScheme>) -> &mut Self
         pub fn set_system_reductions(&mut self, reductions: Reductions) -> &mut Self
         pub fn wait_for_gpu(&self) -> GpuWait

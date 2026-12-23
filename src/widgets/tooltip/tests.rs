@@ -250,7 +250,7 @@ fn tooltip_delay_keeps_subsecond_precision_after_long_uptime() {
     let trigger_id = WidgetId::from_hash("long-uptime-trigger");
     let snapshot = hovered(trigger_id, Rect::new(40.0, 40.0, 40.0, 24.0));
     let record_at = |h: &mut Harness, time: Duration, delay: Duration| {
-        h.at(time)
+        h.set_time(time)
             .frame(|ui| {
                 Tooltip::on(&snapshot, "tip").delay(delay).show(ui);
             })
@@ -332,7 +332,7 @@ fn delay_gates_visibility() {
 
     let mut captured: Option<WidgetId> = None;
     let record_at_secs = |h: &mut Harness, secs: f32, captured: &mut Option<WidgetId>| {
-        h.at(Duration::from_secs_f32(secs)).frame(|ui| {
+        h.set_time(Duration::from_secs_f32(secs)).frame(|ui| {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
                 .size(SizeSpec::FILL)
@@ -423,7 +423,7 @@ fn hover_clears_after_tooltip_visible() {
 
     let mut captured: Option<WidgetId> = None;
     let record_at_secs = |h: &mut Harness, secs: f32, captured: &mut Option<WidgetId>| {
-        h.at(Duration::from_secs_f32(secs)).frame(|ui| {
+        h.set_time(Duration::from_secs_f32(secs)).frame(|ui| {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
                 .size(SizeSpec::FILL)
@@ -480,7 +480,7 @@ fn tooltip_inside_popup_records_without_panic() {
     let popup_anchor = Vec2::new(40.0, 40.0);
     let mut captured: Option<WidgetId> = None;
     let record_at_secs = |h: &mut Harness, secs: f32, captured: &mut Option<WidgetId>| {
-        h.at(Duration::from_secs_f32(secs)).frame(|ui| {
+        h.set_time(Duration::from_secs_f32(secs)).frame(|ui| {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
                 .size(SizeSpec::FILL)
@@ -538,7 +538,7 @@ fn when_disabled_reaches_a_disabled_trigger() {
         let mut h = Harness::mono(SURFACE);
         let trigger_id = WidgetId::from_hash("disabled-trigger");
         let record = |h: &mut Harness, secs: f32| {
-            h.at(Duration::from_secs_f32(secs)).frame_value(|ui| {
+            h.set_time(Duration::from_secs_f32(secs)).frame_value(|ui| {
                 Panel::vstack()
                     .id(WidgetId::from_hash("root"))
                     .size(SizeSpec::FILL)
@@ -666,14 +666,14 @@ fn a_tooltip_read_for_long_keeps_the_next_one_warm() {
         h.frame(|ui| record(ui, ids));
         h.hover(a);
         h.frame(|ui| record(ui, ids));
-        h.at(ms(500)).frame(|ui| record(ui, ids));
+        h.set_time(ms(500)).frame(|ui| record(ui, ids));
         assert!(visible(&h, a), "premise");
         h
     };
     for ids in [[a, b], [b, a]] {
         let mut h = shown(&ids);
         h.hover(b);
-        h.at(ms(3000)).frame(|ui| record(ui, &ids));
+        h.set_time(ms(3000)).frame(|ui| record(ui, &ids));
         assert_eq!([a, b].map(|id| visible(&h, id)), [false, true]);
         assert_eq!(
             h.ui().singleton(),
@@ -684,16 +684,16 @@ fn a_tooltip_read_for_long_keeps_the_next_one_warm() {
         for (back, want) in [(3900, true), (4100, false)] {
             let mut h = shown(&ids);
             h.hover(empty);
-            h.at(ms(3000)).frame(|ui| record(ui, &ids));
+            h.set_time(ms(3000)).frame(|ui| record(ui, &ids));
             h.hover(b);
-            h.at(ms(back)).frame(|ui| record(ui, &ids));
+            h.set_time(ms(back)).frame(|ui| record(ui, &ids));
             assert_eq!(visible(&h, b), want, "back at {back} ms");
         }
     }
 
     let mut h = shown(&[a, b]);
-    h.at(ms(3000)).frame(|ui| record(ui, &[b]));
+    h.set_time(ms(3000)).frame(|ui| record(ui, &[b]));
     h.hover(b);
-    h.at(ms(3016)).frame(|ui| record(ui, &[b]));
+    h.set_time(ms(3016)).frame(|ui| record(ui, &[b]));
     assert!(!visible(&h, b), "the trigger that showed it is gone");
 }

@@ -27,7 +27,7 @@ fn cold_mount_places_the_thumb_in_one_record_pass() {
     };
     let mut h = Harness::mono(UVec2::new(400, 600));
     assert_eq!(
-        h.at(Duration::from_millis(16))
+        h.set_time(Duration::from_millis(16))
             .frame_recorded(build)
             .processing,
         FrameProcessing::SingleLayout,

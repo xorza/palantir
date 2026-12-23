@@ -84,7 +84,7 @@ fn a_fractional_alpha_reaches_the_encoded_fill() {
     };
 
     let mut h = Harness::mono(SURFACE);
-    let _ = h.at(Duration::from_millis(500)).frame(record);
+    let _ = h.set_time(Duration::from_millis(500)).frame(record);
     let cmds = h.encode_paint();
 
     let alphas: Vec<f32> = cmds

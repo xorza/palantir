@@ -23,14 +23,14 @@ fn double_and_triple_click_select_word_and_all() {
     let mut h = Harness::mono(NARROW);
     let mut buf = String::from("hello world");
 
-    h.at(Duration::from_secs_f32(0.0))
+    h.set_time(Duration::from_secs_f32(0.0))
         .frame(|ui| body(ui, &mut buf));
 
     h.press(Vec2::new(32.0, 20.0), PointerButton::Left);
-    h.at(Duration::from_secs_f32(0.0))
+    h.set_time(Duration::from_secs_f32(0.0))
         .frame(|ui| body(ui, &mut buf));
     h.release(PointerButton::Left);
-    h.at(Duration::from_secs_f32(0.0))
+    h.set_time(Duration::from_secs_f32(0.0))
         .frame(|ui| body(ui, &mut buf));
     let st = h.state::<TextEditState>(ed_id).unwrap().clone();
     assert_eq!(st.edit.caret.byte, 3, "single click places the caret");
@@ -40,7 +40,7 @@ fn double_and_triple_click_select_word_and_all() {
         button: PointerButton::Left,
         kind: PointerKind::Mouse,
     });
-    h.at(Duration::from_secs_f32(0.1))
+    h.set_time(Duration::from_secs_f32(0.1))
         .frame(|ui| body(ui, &mut buf));
     let st = h.state::<TextEditState>(ed_id).unwrap().clone();
     assert_eq!(
@@ -49,14 +49,14 @@ fn double_and_triple_click_select_word_and_all() {
         "double click selects word"
     );
     h.release(PointerButton::Left);
-    h.at(Duration::from_secs_f32(0.1))
+    h.set_time(Duration::from_secs_f32(0.1))
         .frame(|ui| body(ui, &mut buf));
 
     h.on_input(InputEvent::PointerPressed {
         button: PointerButton::Left,
         kind: PointerKind::Mouse,
     });
-    h.at(Duration::from_secs_f32(0.2))
+    h.set_time(Duration::from_secs_f32(0.2))
         .frame(|ui| body(ui, &mut buf));
     let st = h.state::<TextEditState>(ed_id).unwrap().clone();
     assert_eq!(
@@ -65,17 +65,17 @@ fn double_and_triple_click_select_word_and_all() {
         "triple click selects all"
     );
     h.release(PointerButton::Left);
-    h.at(Duration::from_secs_f32(0.2))
+    h.set_time(Duration::from_secs_f32(0.2))
         .frame(|ui| body(ui, &mut buf));
 
     // An idle frame advances the event clock; the next click restarts the run.
-    h.at(Duration::from_secs_f32(5.0))
+    h.set_time(Duration::from_secs_f32(5.0))
         .frame(|ui| body(ui, &mut buf));
     h.on_input(InputEvent::PointerPressed {
         button: PointerButton::Left,
         kind: PointerKind::Mouse,
     });
-    h.at(Duration::from_secs_f32(5.0))
+    h.set_time(Duration::from_secs_f32(5.0))
         .frame(|ui| body(ui, &mut buf));
     let st = h.state::<TextEditState>(ed_id).unwrap().clone();
     assert_eq!(

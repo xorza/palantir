@@ -427,7 +427,7 @@ mod press {
         let id = WidgetId::from_hash("button");
         let rect = h.ui().response_for(id).rect.unwrap();
         let corners = h.ui().theme().button.unselected.active.chrome.corners;
-        h.at(ms(1000));
+        h.set_time(ms(1000));
         h.press(Vec2::new(30.0, 10.0), PointerButton::Left);
         let draw = |time: f32, released: f32| PressDraw {
             effect: RIPPLE_ID,
@@ -437,15 +437,15 @@ mod press {
             input: input(released),
         };
         for (at, time) in [(1000, 0.0), (1100, 0.1), (1300, 0.225)] {
-            h.at(ms(at)).frame(&mut record);
+            h.set_time(ms(at)).frame(&mut record);
             assert_eq!(press_draws(&h), [draw(time, -1.0)], "held, at {at} ms");
         }
         h.release(PointerButton::Left);
-        h.at(ms(1300)).frame(&mut record);
+        h.set_time(ms(1300)).frame(&mut record);
         assert_eq!(press_draws(&h), [draw(0.3, 0.3)], "released");
-        h.at(ms(1400)).frame(&mut record);
+        h.set_time(ms(1400)).frame(&mut record);
         assert_eq!(press_draws(&h), [draw(0.4, 0.3)], "fading");
-        h.at(ms(1450)).frame(&mut record);
+        h.set_time(ms(1450)).frame(&mut record);
         assert_eq!(press_draws(&h), [], "a record at its end, 1.45 s, drops it");
         assert!(
             h.ui().state::<PressList>(id).is_none(),
@@ -461,7 +461,7 @@ mod press {
         let (mut h, mut record) = pressing(EffectName::RIPPLE);
         let id = WidgetId::from_hash("button");
         assert!(h.ui().state::<PressList>(id).is_none(), "never pressed");
-        h.at(ms(1000));
+        h.set_time(ms(1000));
         h.press(Vec2::new(30.0, 10.0), PointerButton::Left);
         h.frame(&mut record);
         let mut disabled = |ui: &mut Ui| {
@@ -471,7 +471,7 @@ mod press {
                 .disabled(true)
                 .show(ui);
         };
-        h.at(ms(1100)).frame(&mut disabled);
+        h.set_time(ms(1100)).frame(&mut disabled);
         let read: Vec<(f32, f32)> = press_draws(&h)
             .iter()
             .map(|draw| (draw.time, draw.input.released_seconds))
@@ -487,7 +487,7 @@ mod press {
         let id = WidgetId::from_hash("button");
         h.ui_mut().set_focus(id);
         h.frame(&mut record);
-        h.at(ms(1000));
+        h.set_time(ms(1000));
         h.key(Key::Char(' '));
         h.frame(&mut record);
         let read: Vec<(Vec2, f32, f32)> = press_draws(&h)
@@ -507,7 +507,7 @@ mod press {
             motion: Reduction::Reduced,
             ..Reductions::NONE
         });
-        h.at(ms(1000));
+        h.set_time(ms(1000));
         h.press(Vec2::new(30.0, 10.0), PointerButton::Left);
         h.frame(&mut record);
         let times = |h: &Harness| -> Vec<(f32, f32)> {
@@ -518,7 +518,7 @@ mod press {
         };
         assert_eq!(times(&h), [(0.225, -1.0)], "held");
         h.release(PointerButton::Left);
-        h.at(ms(1100)).frame(&mut record);
+        h.set_time(ms(1100)).frame(&mut record);
         assert_eq!(times(&h), [(0.375, 0.1)], "released");
     }
 
@@ -527,7 +527,7 @@ mod press {
     #[test]
     fn the_power_saver_swaps_the_sparkle_for_the_flat_ripple() {
         let (mut h, mut record) = pressing(EffectName::SPARKLE);
-        h.at(ms(1000));
+        h.set_time(ms(1000));
         h.press(Vec2::new(30.0, 10.0), PointerButton::Left);
         h.frame(&mut record);
         let effects = |h: &Harness| -> Vec<EffectId> {
@@ -538,7 +538,7 @@ mod press {
             power: Reduction::Reduced,
             ..Reductions::NONE
         });
-        h.at(ms(1050)).frame(&mut record);
+        h.set_time(ms(1050)).frame(&mut record);
         assert_eq!(effects(&h), [RIPPLE_ID]);
     }
 }

@@ -59,7 +59,7 @@ fn caret_blinks_on_and_off_while_focused() {
 
     // The editor's node is the same on each frame; a paint-only frame records none.
     let leaf = h
-        .at(Duration::from_secs_f32(0.0))
+        .set_time(Duration::from_secs_f32(0.0))
         .frame_value(|ui| body(ui, &mut buf));
     assert!(
         !caret_painted(h.ui(), leaf),
@@ -68,7 +68,7 @@ fn caret_blinks_on_and_off_while_focused() {
 
     // Click focuses; caret at byte 0. A fresh frame at t=0 drains the click: phase 0, visible.
     h.click(Vec2::new(20.0, 20.0));
-    h.at(Duration::from_secs_f32(0.0)).frame(|ui| {
+    h.set_time(Duration::from_secs_f32(0.0)).frame(|ui| {
         body(ui, &mut buf);
     });
     assert!(
@@ -76,7 +76,7 @@ fn caret_blinks_on_and_off_while_focused() {
         "freshly focused: caret visible"
     );
 
-    h.at(Duration::from_secs_f32(0.3)).frame(|ui| {
+    h.set_time(Duration::from_secs_f32(0.3)).frame(|ui| {
         body(ui, &mut buf);
     });
     assert!(
@@ -84,7 +84,7 @@ fn caret_blinks_on_and_off_while_focused() {
         "first half of blink cycle: caret visible",
     );
 
-    h.at(Duration::from_secs_f32(0.7)).frame(|ui| {
+    h.set_time(Duration::from_secs_f32(0.7)).frame(|ui| {
         body(ui, &mut buf);
     });
     assert!(
@@ -92,7 +92,7 @@ fn caret_blinks_on_and_off_while_focused() {
         "second half of blink cycle: caret hidden",
     );
 
-    h.at(Duration::from_secs_f32(1.2)).frame(|ui| {
+    h.set_time(Duration::from_secs_f32(1.2)).frame(|ui| {
         body(ui, &mut buf);
     });
     assert!(
@@ -101,7 +101,7 @@ fn caret_blinks_on_and_off_while_focused() {
     );
 
     // Typing during a hidden phase must snap the caret back on.
-    h.at(Duration::from_secs_f32(1.7)).frame(|ui| {
+    h.set_time(Duration::from_secs_f32(1.7)).frame(|ui| {
         body(ui, &mut buf);
     });
     assert!(
@@ -109,7 +109,7 @@ fn caret_blinks_on_and_off_while_focused() {
         "precondition: hidden phase before keystroke",
     );
     h.key(Key::Char('a'));
-    h.at(Duration::from_secs_f32(1.75)).frame(|ui| {
+    h.set_time(Duration::from_secs_f32(1.75)).frame(|ui| {
         body(ui, &mut buf);
     });
     assert!(
@@ -120,7 +120,7 @@ fn caret_blinks_on_and_off_while_focused() {
     // Long idle: blink stops scheduling and the caret stays visible, so an unattended editor
     // doesn't repaint at 2 Hz forever. t=100s is past `BLINK_STOP_AFTER_IDLE` on an odd
     // half-period, so parity says hidden and the settle overrides it.
-    let report = h.at(Duration::from_secs_f32(100.0)).frame(|ui| {
+    let report = h.set_time(Duration::from_secs_f32(100.0)).frame(|ui| {
         body(ui, &mut buf);
     });
     assert!(
@@ -153,13 +153,13 @@ fn caret_blinks_under_reduced_motion_and_power() {
                 .response
                 .node(ui)
         };
-        let leaf = h.at(Duration::ZERO).frame_value(&mut body);
+        let leaf = h.set_time(Duration::ZERO).frame_value(&mut body);
         h.click(Vec2::new(20.0, 20.0));
-        h.at(Duration::ZERO).frame(|ui| {
+        h.set_time(Duration::ZERO).frame(|ui| {
             body(ui);
         });
         for (at, shown) in [(0.3, true), (0.7, false), (1.2, true)] {
-            h.at(Duration::from_secs_f32(at)).frame(|ui| {
+            h.set_time(Duration::from_secs_f32(at)).frame(|ui| {
                 body(ui);
             });
             assert_eq!(
@@ -195,10 +195,10 @@ fn caret_motion_alone_resets_blink() {
 
     // The editor's node is the same on each frame; a paint-only frame records none.
     let leaf = h
-        .at(Duration::from_secs_f32(0.0))
+        .set_time(Duration::from_secs_f32(0.0))
         .frame_value(|ui| body(ui, &mut buf));
     h.click(Vec2::new(20.0, 20.0));
-    h.at(Duration::from_secs_f32(0.0)).frame(|ui| {
+    h.set_time(Duration::from_secs_f32(0.0)).frame(|ui| {
         body(ui, &mut buf);
     });
     let caret_at_click = h
@@ -213,7 +213,7 @@ fn caret_motion_alone_resets_blink() {
     );
 
     // 0.7s past the focus reset: the hidden phase.
-    h.at(Duration::from_secs_f32(0.7)).frame(|ui| {
+    h.set_time(Duration::from_secs_f32(0.7)).frame(|ui| {
         body(ui, &mut buf);
     });
     assert!(
@@ -222,7 +222,7 @@ fn caret_motion_alone_resets_blink() {
     );
 
     h.key(Key::End);
-    h.at(Duration::from_secs_f32(0.75)).frame(|ui| {
+    h.set_time(Duration::from_secs_f32(0.75)).frame(|ui| {
         body(ui, &mut buf);
     });
     let state = h
@@ -259,19 +259,19 @@ fn caret_anim_does_not_damage_between_quantum_boundaries() {
     let mut h = Harness::mono(NARROW);
     let mut buf = String::new();
 
-    h.at(Duration::from_secs_f32(0.0))
+    h.set_time(Duration::from_secs_f32(0.0))
         .frame(|ui| record(ui, &mut buf));
 
     // Frame 2 (focus): the caret anim registers with started_at=0. This frame is
     // structurally dirty; not asserted.
     h.click(Vec2::new(20.0, 20.0));
-    h.at(Duration::from_secs_f32(0.0))
+    h.set_time(Duration::from_secs_f32(0.0))
         .frame(|ui| record(ui, &mut buf));
 
     // Frame 3 at t=0.2: `next_wake(0) = 0.5` is not `<= 0.2`, so no anim damage
     // and no other source: report damage is `None`.
     let report = h
-        .at(Duration::from_secs_f32(0.2))
+        .set_time(Duration::from_secs_f32(0.2))
         .frame(|ui| record(ui, &mut buf));
     assert_eq!(
         report.paint,
@@ -282,7 +282,7 @@ fn caret_anim_does_not_damage_between_quantum_boundaries() {
     // Frame 4 at t=0.6: `next_wake(0.2) = 0.5` is `<= 0.6`, so the caret rect
     // joins damage.
     let report = h
-        .at(Duration::from_secs_f32(0.6))
+        .set_time(Duration::from_secs_f32(0.6))
         .frame(|ui| record(ui, &mut buf));
     assert_eq!(
         report.paint,
@@ -310,13 +310,13 @@ fn focus_gain_resets_blink_even_without_caret_change() {
 
     // Warm up unfocused, past `BLINK_STOP_AFTER_IDLE`, so a stale
     // `last_caret_change=0` would put the blink past its cliff.
-    h.at(Duration::from_secs_f32(100.0))
+    h.set_time(Duration::from_secs_f32(100.0))
         .frame(|ui| body(ui, &mut buf));
 
     // Click to focus at t=100s; only the focus edge fires.
     h.click(Vec2::new(20.0, 20.0));
     let r = h
-        .at(Duration::from_secs_f32(100.0))
+        .set_time(Duration::from_secs_f32(100.0))
         .frame(|ui| body(ui, &mut buf));
 
     // The focus edge resets the blink: the next flip is half a 0.5 s period in.

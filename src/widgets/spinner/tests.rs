@@ -337,7 +337,7 @@ fn spinner_animation_stops_when_hidden_and_resumes_when_shown() {
 
     h.ui_mut().request_repaint();
     let hidden_at = Duration::from_millis(16);
-    let hidden = h.at(hidden_at).frame(|ui| {
+    let hidden = h.set_time(hidden_at).frame(|ui| {
         show_spinner(ui, Visibility::Hidden);
     });
     assert_eq!(hidden.repaint_at, None);
@@ -353,7 +353,7 @@ fn spinner_animation_stops_when_hidden_and_resumes_when_shown() {
 
     h.ui_mut().request_repaint();
     let shown_at = Duration::from_millis(32);
-    let shown = h.at(shown_at).frame(|ui| {
+    let shown = h.set_time(shown_at).frame(|ui| {
         show_spinner(ui, Visibility::Visible);
     });
     assert_eq!(shown.repaint_at, Some(shown_at));
@@ -394,7 +394,7 @@ fn a_spinner_out_of_view_schedules_no_frame() {
     Scroll::set_offset(h.ui_mut(), scroll, Vec2::new(0.0, 200.0));
     h.ui_mut().request_repaint();
     let shown_at = Duration::from_millis(16);
-    let shown = h.at(shown_at).frame(in_scroll);
+    let shown = h.set_time(shown_at).frame(in_scroll);
     assert_eq!(shown.repaint_at, Some(shown_at), "scrolled into view");
 
     let mut h = Harness::mono(UVec2::new(100, 100));

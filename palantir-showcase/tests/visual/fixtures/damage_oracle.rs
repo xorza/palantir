@@ -239,8 +239,8 @@ fn run(name: &str, script: &[Knobs]) {
     let mut full = VisualRig::new(SURFACE);
     let (partial_picture, full_picture) = (picture(&partial), picture(&full));
     for (frame, k) in [Knobs::BASE, Knobs::BASE].iter().chain(script).enumerate() {
-        partial.host.at(k.at);
-        full.host.at(k.at);
+        partial.host.set_time(k.at);
+        full.host.set_time(k.at);
         let Capture {
             image: repainted,
             paint,

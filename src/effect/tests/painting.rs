@@ -673,7 +673,7 @@ fn an_effect_reads_its_time_each_frame_and_wakes_while_it_moves() {
         (ms(3000), 0.0, ms(3000)),
         (ms(3750), 0.75, ms(3750)),
     ] {
-        let report = h.at(at).frame(record);
+        let report = h.set_time(at).frame(record);
         assert_eq!(report.repaint_at, Some(wake), "at {at:?}");
         assert_eq!(
             effect_draws(&h),
@@ -715,12 +715,12 @@ fn reduced_motion_holds_a_decorative_effect() {
             shape.animate(once);
         }
     };
-    let report = h.at(ms(500)).frame(record);
+    let report = h.set_time(ms(500)).frame(record);
     assert_eq!(report.repaint_at, None);
     let times: Vec<f32> = effect_draws(&h).iter().map(|&(_, time)| time).collect();
     assert_eq!(times, [0.0, 2.0]);
 
-    let report = h.at(ms(500)).frame(|ui| {
+    let report = h.set_time(ms(500)).frame(|ui| {
         if let Some(shape) = ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE)) {
             shape.animate(progress);
         }
@@ -733,7 +733,7 @@ fn reduced_motion_holds_a_decorative_effect() {
         power: Reduction::Reduced,
         ..Reductions::NONE
     });
-    let report = saver.at(ms(500)).frame(record);
+    let report = saver.set_time(ms(500)).frame(record);
     assert_eq!(report.repaint_at, Some(ms(500)), "the loop runs on");
     let times: Vec<f32> = effect_draws(&saver).iter().map(|&(_, time)| time).collect();
     assert_eq!(times, [0.5, 0.5]);
@@ -841,7 +841,7 @@ fn effect(input: EffectInput, params: Params) -> EffectOutput {
     let looping = PaintAnimation::clock()
         .with_period(Duration::from_secs(2))
         .with_repeat(PaintRepeat::Forever);
-    h.at(Duration::from_millis(1500)).prime(2, |ui| {
+    h.set_time(Duration::from_millis(1500)).prime(2, |ui| {
         if let Some(shape) = ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE)) {
             shape.animate(looping);
         }
@@ -873,7 +873,7 @@ fn a_moving_effect_damages_its_rect_alone() {
     };
     let mut h = blend_window();
     h.frame(record);
-    let report = h.at(Duration::from_millis(16)).frame(record);
+    let report = h.set_time(Duration::from_millis(16)).frame(record);
     assert_eq!(report.paint, FramePaint::Partial);
     let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
     assert_eq!(rects, [Rect::new(1.5, 1.5, 7.0, 7.0)]);
@@ -897,7 +897,7 @@ fn a_moving_halo_damages_its_reach() {
     };
     let mut h = blend_window();
     h.frame(record);
-    let report = h.at(Duration::from_millis(16)).frame(record);
+    let report = h.set_time(Duration::from_millis(16)).frame(record);
     assert_eq!(report.paint, FramePaint::Partial);
     let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
     assert_eq!(rects, [Rect::new(2.5, 2.5, 11.0, 11.0)]);
@@ -1314,7 +1314,7 @@ fn a_backdrop_effect_paints_its_fallback_while_transparency_is_reduced() {
             transparency,
             ..Reductions::NONE
         });
-        let report = h.at(now).frame(|ui| {
+        let report = h.set_time(now).frame(|ui| {
             if let Some(shape) = ui.add_shape(Shape::rect(), paint(red)) {
                 shape.animate(animation);
             }
