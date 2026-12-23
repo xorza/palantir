@@ -23,6 +23,7 @@ use crate::host::winit::{Bootstrap, native};
 use crate::text::font_scan::FontScan;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::app::App;
+use crate::ui::resources::LoadEpochs;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::present::present_strategy::PresentStrategy;
 use crate::window::waker::Waker;
@@ -39,6 +40,8 @@ pub(super) struct WinitRuntime<T: 'static> {
     windows: WindowSet,
     pending_commands: WindowCommands,
     recovery: RecoveryBackoff,
+    /// The font and effect loads every window has followed.
+    loads: LoadEpochs,
     /// The handle each window's [`Waker`] asks for its frames through; its frame log holds each
     /// window's last frame.
     handle: HostHandle<T>,
@@ -118,6 +121,7 @@ impl<T: App + 'static> WinitRuntime<T> {
             task(&mut app);
         }
 
+        let loads = core.cpu.resources.load_epochs();
         let mut windows = WindowSet::default();
         windows.push(Window::new(OpenedWindow {
             window,
@@ -133,6 +137,7 @@ impl<T: App + 'static> WinitRuntime<T> {
             windows,
             pending_commands: WindowCommands::default(),
             recovery: RecoveryBackoff::default(),
+            loads,
             handle: own_handle,
             system,
         };
@@ -227,19 +232,16 @@ impl<T: App + 'static> WinitRuntime<T> {
             self.recover()?;
         }
         let single_window = self.windows.len() == 1;
-        // A hidden window skips its frame and runs nothing of the app, so none follows it.
-        self.windows.run(
-            slot,
-            Instant::now(),
-            |win| {
-                let ran = win.frame(&mut self.core, &mut self.app, &mut self.pending_commands)?;
-                self.handle
-                    .frame_log
-                    .record(win.frames.token(), ran.summary);
-                Some(ran.ran_app)
-            },
-            Instant::now,
-        );
+        self.windows.run(slot, |win| {
+            let Some(ran) = win.frame(&mut self.core, &mut self.app, &mut self.pending_commands)
+            else {
+                return false;
+            };
+            self.handle
+                .frame_log
+                .record(win.frames.token(), ran.summary);
+            ran.leads
+        });
         let win = self.windows.at(slot);
         if self.core.device.gpu().is_lost() {
             // Lost before the frame or found by its submit or present: every window shows its last
@@ -313,7 +315,7 @@ impl<T: App + 'static> WinitRuntime<T> {
     /// Every window shows a change made outside the windows' frames: the app's, a setting, a new
     /// device. Each follows it, so no window's frame for it asks the others for another.
     pub(super) fn follow_all(&mut self) {
-        self.windows.follow_all(Instant::now());
+        self.windows.follow_all();
     }
 
     /// Apply every window's queued opens and closes in order. A window that fails to open is
@@ -344,8 +346,14 @@ impl<T: App + 'static> WinitRuntime<T> {
         self.windows.is_empty()
     }
 
+    /// Have every window follow a setting written, or a font or an effect loaded, since the last
+    /// call: in a frame no window follows, or outside every frame.
     pub(super) fn repaint_on_shared_change(&mut self) {
-        if self.core.cpu.resources.settings().take_change() {
+        let resources = &self.core.cpu.resources;
+        let settings_moved = resources.settings().take_change();
+        let loads = resources.load_epochs();
+        let loaded = mem::replace(&mut self.loads, loads) != loads;
+        if settings_moved || loaded {
             self.follow_all();
         }
     }

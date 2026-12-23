@@ -15,8 +15,7 @@ pub(crate) const MAX_PENDING_SCREENSHOTS: usize = 8;
 
 /// Deferred recorder output consumed by the window host after a frame. `commands` are one-shot
 /// edges a host that cannot service must say so rather than swallow; `levels` are retained
-/// settings, so a host with nothing to apply them leaves the app's view intact. Only `vsync`
-/// reads back through `Ui`.
+/// settings, so a host with nothing to apply them leaves the app's view intact.
 #[derive(Debug, Default)]
 pub(crate) struct WindowRequests {
     pub(crate) commands: WindowCommands,
@@ -24,9 +23,9 @@ pub(crate) struct WindowRequests {
     pub(crate) close_vetoed: bool,
     /// The cursor and presentation pacing this window is set to: levels, retained for opposite
     /// reasons. `cursor` is re-asserted each record pass and kept only so a `PaintOnly` frame does
-    /// not flicker it to default (hence no `Ui` reader). `vsync` is seeded from the opened
-    /// swapchain, so [`Ui::set_vsync`](crate::Ui::set_vsync) answers truthfully from frame one.
-    /// The host acts only on a real flip, since reconfiguring a swapchain is expensive.
+    /// not flicker it to default. `vsync` is seeded from the opened swapchain, so
+    /// [`Ui::vsync`](crate::Ui::vsync) answers truthfully from frame one. The host acts only on a
+    /// real flip, since reconfiguring a swapchain is expensive.
     pub(crate) levels: WindowOutput,
     /// The images this frame asked for, one per distinct region; `WindowFrames` takes them once
     /// the frame is recorded.

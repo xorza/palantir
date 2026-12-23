@@ -789,7 +789,8 @@ impl Ui {
 
     /// Register a font and return the [`FontFamily`] of its first face. Permanent (fontdb face ids
     /// are never reused). A collection registers every face, reachable via
-    /// [`FontFamily::named`](crate::FontFamily::named). Re-shapes this frame's text.
+    /// [`FontFamily::named`](crate::FontFamily::named). Re-shapes this frame's text, and every
+    /// window runs another frame for it, so load a font once: a load each frame keeps them running.
     ///
     /// ```
     /// # fn load(ui: &palantir::Ui, iosevka: &'static [u8]) -> Result<(), palantir::FontLoadError> {
@@ -815,7 +816,8 @@ impl Ui {
     /// checked against the contract ([`EffectSource`]), and its parameter struct against `U`,
     /// member for member. On a host with a device, its pipelines build when its source says
     /// ([`EffectSource::prebuild`]), and a wanted effect reloaded builds again before its next
-    /// frame. Names that start with `palantir.` are palantir's stock effects
+    /// frame. Every window runs another frame for a load, so load an effect on a change: a load each
+    /// frame keeps them running. Names that start with `palantir.` are palantir's stock effects
     /// ([`EffectName::RIPPLE`]). App-global. Refused: a handle that unloads an effect when it
     /// drops, a second route to one effect beside its name.
     ///
@@ -1287,8 +1289,18 @@ impl Ui {
         self.frame_runtime.record_frame_idx
     }
 
-    /// The last frame's interactive widgets, in paint order, into `out`.
+    /// The last frame's interactive widgets, in paint order, into `out`. Read them between frames.
+    ///
+    /// # Panics
+    ///
+    /// Panics inside a record pass, which has cleared the last frame's widgets.
+    #[track_caller]
     pub fn inspect(&self, out: &mut Vec<InspectedWidget>) {
+        assert!(
+            !self.forest.is_recording(),
+            "Ui::inspect inside a record pass: the last frame's widgets are gone, read them \
+             between frames",
+        );
         InspectedWidget::collect(&self.forest, &self.input.arranged.cascade, out);
     }
 

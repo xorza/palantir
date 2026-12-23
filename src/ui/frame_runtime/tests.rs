@@ -24,6 +24,7 @@ struct Case {
     damage_base: DamageBase,
     wake: WakeReasons,
     repaint_requested: bool,
+    follow_requested: bool,
     input_policy: InputPolicy,
     input_signal: InputSignal,
     close_requested: bool,
@@ -47,6 +48,7 @@ const QUIET: Case = Case {
     damage_base: DamageBase::Prev,
     wake: WakeReasons::ANIMATION,
     repaint_requested: false,
+    follow_requested: false,
     input_policy: InputPolicy::OnDelta,
     input_signal: InputSignal::None,
     close_requested: false,
@@ -54,6 +56,8 @@ const QUIET: Case = Case {
     expected: FramePlan::PaintOnly,
 };
 
+/// What each cause of a frame makes of it. A request and a follow each make a frame beside a due
+/// animation wake run the app, and every recorded frame leads but one a follow alone caused.
 #[test]
 fn frame_classification_covers_external_entry_facts() {
     let cases = [
@@ -63,6 +67,7 @@ fn frame_classification_covers_external_entry_facts() {
             wake: WakeReasons::default(),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Discarded,
+                leads: true,
             },
             ..QUIET
         },
@@ -72,6 +77,7 @@ fn frame_classification_covers_external_entry_facts() {
             wake: WakeReasons::default(),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Discarded,
+                leads: true,
             },
             ..QUIET
         },
@@ -80,6 +86,7 @@ fn frame_classification_covers_external_entry_facts() {
             damage_base: DamageBase::Discarded,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Discarded,
+                leads: true,
             },
             ..QUIET
         },
@@ -93,6 +100,7 @@ fn frame_classification_covers_external_entry_facts() {
             wake: WakeReasons::REAL,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
+                leads: true,
             },
             ..QUIET
         },
@@ -101,6 +109,98 @@ fn frame_classification_covers_external_entry_facts() {
             wake: WakeReasons::REAL.merge(WakeReasons::ANIMATION),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
+                leads: true,
+            },
+            ..QUIET
+        },
+        Case {
+            label: "repaint request beside an animation wake",
+            repaint_requested: true,
+            expected: FramePlan::FullRecord {
+                base: DamageBase::Prev,
+                leads: true,
+            },
+            ..QUIET
+        },
+        Case {
+            label: "follow beside an animation wake",
+            follow_requested: true,
+            expected: FramePlan::FullRecord {
+                base: DamageBase::Prev,
+                leads: false,
+            },
+            ..QUIET
+        },
+        Case {
+            label: "follow alone",
+            wake: WakeReasons::default(),
+            follow_requested: true,
+            expected: FramePlan::FullRecord {
+                base: DamageBase::Prev,
+                leads: false,
+            },
+            ..QUIET
+        },
+        Case {
+            label: "repaint request beside a follow",
+            wake: WakeReasons::default(),
+            repaint_requested: true,
+            follow_requested: true,
+            expected: FramePlan::FullRecord {
+                base: DamageBase::Prev,
+                leads: true,
+            },
+            ..QUIET
+        },
+        Case {
+            label: "real wake beside a follow",
+            wake: WakeReasons::REAL,
+            follow_requested: true,
+            expected: FramePlan::FullRecord {
+                base: DamageBase::Prev,
+                leads: true,
+            },
+            ..QUIET
+        },
+        Case {
+            label: "input beside a follow",
+            input_signal: InputSignal::Repaint,
+            follow_requested: true,
+            expected: FramePlan::FullRecord {
+                base: DamageBase::Prev,
+                leads: true,
+            },
+            ..QUIET
+        },
+        Case {
+            label: "close request beside a follow",
+            close_requested: true,
+            follow_requested: true,
+            expected: FramePlan::FullRecord {
+                base: DamageBase::Prev,
+                leads: true,
+            },
+            ..QUIET
+        },
+        Case {
+            label: "font loaded beside a follow",
+            follow_requested: true,
+            recorded: Some(RecordBaseline {
+                font_epoch: 6,
+                ..BASELINE
+            }),
+            expected: FramePlan::FullRecord {
+                base: DamageBase::Prev,
+                leads: false,
+            },
+            ..QUIET
+        },
+        Case {
+            label: "no cause, as a redraw the platform asks",
+            wake: WakeReasons::default(),
+            expected: FramePlan::FullRecord {
+                base: DamageBase::Prev,
+                leads: true,
             },
             ..QUIET
         },
@@ -110,6 +210,7 @@ fn frame_classification_covers_external_entry_facts() {
             input_signal: InputSignal::Inert,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
+                leads: true,
             },
             ..QUIET
         },
@@ -118,6 +219,7 @@ fn frame_classification_covers_external_entry_facts() {
             input_signal: InputSignal::Repaint,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
+                leads: true,
             },
             ..QUIET
         },
@@ -129,6 +231,7 @@ fn frame_classification_covers_external_entry_facts() {
             }),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
+                leads: true,
             },
             ..QUIET
         },
@@ -140,6 +243,7 @@ fn frame_classification_covers_external_entry_facts() {
             }),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
+                leads: true,
             },
             ..QUIET
         },
@@ -151,6 +255,7 @@ fn frame_classification_covers_external_entry_facts() {
             }),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
+                leads: true,
             },
             ..QUIET
         },
@@ -165,6 +270,7 @@ fn frame_classification_covers_external_entry_facts() {
             }),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
+                leads: true,
             },
             ..QUIET
         },
@@ -179,6 +285,7 @@ fn frame_classification_covers_external_entry_facts() {
             }),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
+                leads: true,
             },
             ..QUIET
         },
@@ -193,6 +300,7 @@ fn frame_classification_covers_external_entry_facts() {
             }),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
+                leads: true,
             },
             ..QUIET
         },
@@ -204,6 +312,7 @@ fn frame_classification_covers_external_entry_facts() {
             }),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
+                leads: true,
             },
             ..QUIET
         },
@@ -212,6 +321,7 @@ fn frame_classification_covers_external_entry_facts() {
             close_requested: true,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
+                leads: true,
             },
             ..QUIET
         },
@@ -230,6 +340,7 @@ fn frame_classification_covers_external_entry_facts() {
                 .prev
                 .then_some(FrameStamp::new(base_display, Duration::ZERO)),
             repaint_requested: case.repaint_requested,
+            follow_requested: case.follow_requested,
             recorded: case.recorded,
             ..FrameRuntime::default()
         };
@@ -247,6 +358,8 @@ fn frame_classification_covers_external_entry_facts() {
         });
 
         assert_eq!(actual, case.expected, "{}", case.label);
+        assert!(!runtime.repaint_requested, "{}: consumed", case.label);
+        assert!(!runtime.follow_requested, "{}: consumed", case.label);
         if actual != FramePlan::PaintOnly {
             assert_eq!(
                 runtime.recorded,
@@ -282,9 +395,38 @@ fn a_frame_spends_its_wall_delta_inside_the_animation_bound() {
     }
 }
 
+/// A chain of asks closer than the coalesce period does not push its first one back: at 60 Hz,
+/// 16.67 ms, asks at 500 + 12k ms for k in 0..50 pair up, as a third would be 24 ms after its
+/// first, into 25 wakes at the later of each pair, 512 + 24k ms. An ask that joins a later wake is
+/// its first from then on: 508 joins 512, so 526, 14 ms past 512, is 18 ms past 508 and opens one.
+#[test]
+fn a_chain_of_near_wakes_fires_each_within_a_coalesce_period() {
+    let mut runtime = FrameRuntime::default();
+    let ms = |n: u64| Duration::from_millis(n);
+    for k in 0..50 {
+        runtime.schedule_wake(ms(500 + 12 * k), WakeReasons::REAL, NonZeroU32::new(60_000));
+    }
+    let deadlines: Vec<Duration> = runtime
+        .repaint_wakes
+        .iter()
+        .map(|wake| wake.deadline)
+        .collect();
+    let want: Vec<Duration> = (0..25).map(|k| ms(512 + 24 * k)).collect();
+    assert_eq!(deadlines, want);
+    assert_eq!(want.last(), Some(&ms(1088)));
+
+    let mut runtime = FrameRuntime::default();
+    for at in [512, 508, 526] {
+        runtime.schedule_wake(ms(at), WakeReasons::REAL, NonZeroU32::new(60_000));
+    }
+    let wakes = runtime.repaint_wakes.iter();
+    assert!(wakes.map(|wake| wake.deadline).eq([ms(512), ms(526)]));
+}
+
 /// Wakes past the cap fold into a neighbour that fires no later than asked: at 64 distinct
 /// deadlines a 65th, between two, pulls the later one forward to it, and one past them all rides
-/// the last. None fires late, and the count stays at the cap.
+/// the last. A wake pulled forward holds its new time as its first, so an ask 5 ms after it joins
+/// it. None fires a coalesce period late, and the count stays at the cap.
 #[test]
 fn wakes_past_the_cap_fold_without_firing_late() {
     use crate::ui::frame_runtime::MAX_WAKES;
@@ -297,6 +439,8 @@ fn wakes_past_the_cap_fold_without_firing_late() {
     runtime.schedule_wake(ms(150), WakeReasons::REAL, None);
     assert_eq!(runtime.repaint_wakes.len(), MAX_WAKES);
     assert_eq!(runtime.repaint_wakes[1].deadline, ms(150), "pulled forward");
+    runtime.schedule_wake(ms(155), WakeReasons::REAL, None);
+    assert_eq!(runtime.repaint_wakes[1].deadline, ms(155), "joined");
     runtime.schedule_wake(ms(100_000), WakeReasons::REAL, None);
     assert_eq!(runtime.repaint_wakes.len(), MAX_WAKES);
     assert_eq!(

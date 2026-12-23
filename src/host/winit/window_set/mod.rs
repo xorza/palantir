@@ -6,14 +6,16 @@ use std::slice;
 use std::time::Instant;
 use winit::window::WindowId;
 
-/// What a window set's pacing reads and moves of each window: its next frame, the instant before
-/// which it starts none, and the redraw a frame due now asks the platform for. A trait so the
-/// pacing runs on a test's windows and clock, with no winit window or event loop. Refused: the
-/// next frames moved into a column of the set, which every window method that asks for a frame
-/// would have had to hand back.
+/// What a window set's pacing reads and moves of each window: its next frame, a follow of another
+/// window's, the instant before which it starts none, and the redraw a frame due now asks the
+/// platform for. A trait so the pacing runs on a test's windows and clock, with no winit window or
+/// event loop. Refused: the next frames moved into a column of the set, which every window method
+/// that asks for a frame would have had to hand back.
 pub(super) trait Paced {
     fn next(&self) -> FramePresent;
     fn set_next(&mut self, next: FramePresent);
+    /// Ask for a frame that shows what changed in the app outside this window's own frames.
+    fn follow(&mut self);
     fn request_redraw(&self);
     fn earliest_redraw_at(&self) -> Option<Instant>;
 }
@@ -78,35 +80,29 @@ impl<W: Paced> WindowSet<W> {
         &mut self.windows[slot.0]
     }
 
-    /// Run `frame` on the window at `slot`, which sets that window's next frame and answers
-    /// whether it ran the app, or `None` for a skipped frame. When the frame was the window's own
-    /// (by the next frame it was due as at `started`) and ran the app, every other window follows
-    /// it ([`FramePresent::leads`]) as of `clock` after it.
-    pub(super) fn run(
-        &mut self,
-        slot: WindowSlot,
-        started: Instant,
-        frame: impl FnOnce(&mut W) -> Option<bool>,
-        clock: impl FnOnce() -> Instant,
-    ) {
-        let win = &mut self.windows[slot.0];
-        let due = win.next();
-        let Some(ran_app) = frame(win) else {
+    /// Run `frame` on the window at `slot`, which sets that window's next frame and answers whether
+    /// the other windows follow it; a skipped frame answers `false`. A frame that only follows
+    /// leads none, so two windows cannot keep each other running.
+    ///
+    /// Every window follows each frame another window runs, as iced rebuilds every window's view
+    /// after each update: the host cannot see what a frame changed in the app. Refused: a repaint
+    /// the app asks of each window it changes (egui's `request_repaint_of`), or a revision it
+    /// bumps (Druid's `Data` diff), which a missed call leaves stale with no sign. Cost: a record
+    /// and a layout of each other window a frame, where damage paints what changed.
+    pub(super) fn run(&mut self, slot: WindowSlot, frame: impl FnOnce(&mut W) -> bool) {
+        if !frame(&mut self.windows[slot.0]) {
             return;
-        };
-        if due.leads(started, ran_app) {
-            let now = clock();
-            for (idx, win) in self.windows.iter_mut().enumerate() {
-                if idx != slot.0 {
-                    win.set_next(win.next().followed(now));
-                }
+        }
+        for (idx, win) in self.windows.iter_mut().enumerate() {
+            if idx != slot.0 {
+                win.follow();
             }
         }
     }
 
-    pub(super) fn follow_all(&mut self, now: Instant) {
+    pub(super) fn follow_all(&mut self) {
         for win in &mut self.windows {
-            win.set_next(win.next().followed(now));
+            win.follow();
         }
     }
 
@@ -160,7 +156,7 @@ fn earliest_wake<W>(
     let mut earliest: Option<Instant> = None;
     for (window, present) in presents {
         match present {
-            FramePresent::Immediate | FramePresent::Follow => redraw(window),
+            FramePresent::Immediate => redraw(window),
             FramePresent::At(at) => earliest = Some(earliest.map_or(at, |best| best.min(at))),
             FramePresent::Idle => {}
         }

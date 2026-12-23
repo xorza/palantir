@@ -6,11 +6,11 @@ expected value below is derived by hand: a test that disagrees on its first run 
 derived again, not pasted. What only a run can settle is the first batch of the plan.
 
 Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `gpu/…`) is under
-`src/`, and `ps/` is `palantir-showcase/`. Item names such as `UI-1` are the plan's, and each has
+`src/`, and `ps/` is `palantir-showcase/`. Item names such as `DM-1` are the plan's, and each has
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 20 batches, 239 items
+- [Part 2: Plan](#part-2-plan): 19 batches, 211 items
 
 # Part 1: Proposal
 
@@ -23,48 +23,43 @@ rules one owner. It moves no layer.
 
 Ordered by what they cost a person using an app.
 
-1. **A frame's reason is lost between the host and the runtime.** The host knows a wake came from a
-   worker, a follow or a window shown again. The runtime decides alone whether a frame may skip the
-   app, and is never told. So beside a spinner, `Waker::wake` can run a frame the app never sees. A
-   setting written in the warmup, a font loaded by another window and a wake merged into a later one
-   are lost the same way. (UI-1, SO-01, UI-3, UI-5, FR-2, WO7, HD-1)
-2. **What damage compares is not what is painted.** The fingerprint of a rounded clip leaves out its
+1. **What damage compares is not what is painted.** The fingerprint of a rounded clip leaves out its
    corners and its unclamped rect. Debug marks stay on pixels nothing repaints. A material's fallback
    is judged by the draw it replaced. (DM-1, FR-3, SH-1, and DM-2 and SW8, whose oracle does not see it)
-3. **A passing shortage is treated as a permanent one.** At four full pages an insert is refused
+2. **A passing shortage is treated as a permanent one.** At four full pages an insert is refused
    though last frame's items could go, and the frame paints a hole. A drain moves one item back and
    forth for ever, as it compares counts its own move changes. (FR-1, GA-1, GA-2, GA-3, GP3, GF1, GF2, GF3)
-4. **A byte in wrapped text names two places, and nothing says which.** Hit test, caret, selection
+3. **A byte in wrapped text names two places, and nothing says which.** Hit test, caret, selection
    and row motion each guess. Down sticks at a row break inside a word, Home and End swap in
    right-to-left text, and a double click takes the neighbor. (TX-1 to TX-4, WT3, WT7, WT8, WT9)
-5. **Each editor decides for itself when an edit session ends and what counts as a commit.** The
+4. **Each editor decides for itself when an edit session ends and what counts as a commit.** The
    field's own menu ends the session, so Paste by mouse closes a drag value. Opening an editor can
    rewrite a value nobody touched. The color picker and the splitter commit gestures that changed
    nothing. (WT1, WT4, WT5, WT10, WT11, WT13, WR-1, WR-2, WS-4, WS-7)
-6. **Input is read against the wrong moment or the wrong owner.** One frame's events are judged
+5. **Input is read against the wrong moment or the wrong owner.** One frame's events are judged
    under a state another event of that frame changes. Focus passes through a barrier to what lies
    under it. A disabled or hidden overlay keeps half of its claims. (CI-1 to CI-4, CI-6 to CI-8, SC-1, SC-3,
    WO1, WO4, WR-3, WS-2, WS-6, PI-1)
-7. **A place is read from last frame, or before an inner step moved it.** Nested scrolls pan to where
+6. **A place is read from last frame, or before an inner step moved it.** Nested scrolls pan to where
    a row was. An offset is clamped to a box that does not exist yet. A grid tells its parent a
    smaller least size than it takes. Color chips and handles sit where last frame's size puts them.
    (LA1 to LA5, WS-1, WS-5, WS-8, WS-10, WS-11, WO3, WO5, WR-5 to WR-7, PI-3)
-8. **The window's facts have no owner and no unit.** Position, fill and monitor are asked at the
+7. **The window's facts have no owner and no unit.** Position, fill and monitor are asked at the
    wrong moments and mixed in three units, so a restored window reopens elsewhere. Two platform
    watches can act on a foreign message or report out of order. (HW-1 to HW-6)
-9. **The harness does more than one frame at a time, and reads state that lags its own queue.** So a
+8. **The harness does more than one frame at a time, and reads state that lags its own queue.** So a
    test or a script can click the wrong place, lose text or miss its picture. (HD-2 to HD-9)
-10. **A shape computed in one frame of reference is read in another.** Turned shadows, icons and
+9. **A shape computed in one frame of reference is read in another.** Turned shadows, icons and
     text, dash ends, sub-pixel boxes and the reflected gradient. (GP1, GP2, RF1 to RF3, PG1, PC-1, SH-3)
-11. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
+10. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
     material fails far from the call that passed it, or in debug alone. (SH-2, PI-5, PC-2 to PC-4,
     PC-9, AP1, TH-7, TH-8, TH-11, WS-12)
-12. **The theme promises contrast that its test does not measure.** The test holds a hand-written
+11. **The theme promises contrast that its test does not measure.** The test holds a hand-written
     list of pairs, and the three recipes that miss their floor are not on it. (TH-1, TH-2, TH-4, TH-9)
-13. **Checks that cannot fail.** A pixel oracle that never asks whether a frame was partial, a
-    conversion test that compares an instruction with itself, a follow test over a copy of the loop,
-    and 59 GPU tests no gate runs. (SW3, SW8, DU1, DU5, HW-8, HW-9, WR-9, CM-4, CM-6)
-14. **One structure is written several times, or one file holds two.** The keyed slab of three pool
+12. **Checks that cannot fail.** A pixel oracle that never asks whether a frame was partial, a
+    conversion test that compares an instruction with itself, and 59 GPU tests no gate runs. (SW3,
+    SW8, DU1, DU5, HW-9, WR-9, CM-4, CM-6)
+13. **One structure is written several times, or one file holds two.** The keyed slab of three pool
     tenants, the color-only pass, the theme walk, and three pairs of modules that import each other.
     (DU2, DU7, TH-10, WR-11, SH-4, MG1 to MG3)
 
@@ -75,33 +70,11 @@ An item no cause names is a fault of its own.
 Only what the target adds or changes. A type a graph names and this section does not is kept as it
 is. Rules, tests and call sites are in the plan item named in brackets.
 
-### Frames and wakes
+### Debug marks
 
-`src/ui/frame_runtime/`, `src/ui/window_frames/`, `src/ui/frame_report.rs` [UI-1, UI-5, FR-3, FR-4]
+`src/ui/window_frames/present/` [FR-3, FR-4]
 
 ```rust
-// frame_runtime/mod.rs
-pub(super) enum FramePlan {
-    PaintOnly,
-    /// `leads` is whether the other windows follow this frame: it is false only where a follow is
-    /// the frame's one cause.
-    FullRecord { base: DamageBase, leads: bool },
-}
-pub(crate) struct FrameRuntime { /* as today, plus */ follow_requested: bool }
-impl FrameRuntime {
-    pub(crate) const fn request_follow(&mut self);
-}
-
-// frame_runtime/wake.rs
-struct Wake { first: Duration, deadline: Duration, reasons: WakeReasons }
-impl WakeReasons {
-    pub(super) const fn has_real(self) -> bool;
-}
-
-// frame_report.rs: `FrameProcessing::ran_app` goes
-pub(crate) struct RecordedFrame { /* as today, plus */ pub(crate) leads: bool }
-
-// window_frames/present/
 /// The debug marks the target's pixels still carry.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct OverlayMarks { outlined: bool, dimmed: bool }
@@ -114,48 +87,7 @@ impl PresentFacts {
 }
 ```
 
-- `FrameRuntime` holds *why* a frame runs, through every frame a hidden or held window skips.
-  `take_frame_plan` alone consumes the reason.
-- A paint-only frame has no `leads`, so it cannot lead: the enum holds that.
-- `Wake`: `deadline - first` is under one coalesce period, held by the merge rule. A wake is never
-  late by more.
 - `OverlayMarks` replaces `WindowFrames::target_outlined`, as `target_marks`.
-
-`src/host/winit/`, `src/ui/resources/` [UI-1, FR-2]
-
-```rust
-// host/winit/window/mod.rs, moved to frame_present.rs by MG1
-pub(super) enum FramePresent { Immediate, At(Instant), Idle }
-impl FramePresent {
-    pub(super) fn resolve(self, now: Instant) -> Self;
-    pub(super) fn held_until(self, earliest_redraw_at: Option<Instant>) -> Self;
-}
-
-// host/winit/window_set/mod.rs
-pub(super) trait Paced {
-    fn next(&self) -> FramePresent;
-    fn set_next(&mut self, next: FramePresent);
-    fn follow(&mut self);
-    fn request_redraw(&self);
-    fn earliest_redraw_at(&self) -> Option<Instant>;
-}
-impl<W: Paced> WindowSet<W> {
-    /// `frame` answers whether the other windows follow it; a skipped frame answers `false`.
-    pub(super) fn run(&mut self, slot: WindowSlot, frame: impl FnOnce(&mut W) -> bool);
-    pub(super) fn follow_all(&mut self);
-}
-
-// ui/resources/
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct LoadEpochs { font: u32, effect: u32 }
-impl UiResources {
-    pub(crate) fn load_epochs(&self) -> LoadEpochs;
-}
-```
-
-- `FramePresent` holds *when* a frame runs, and no reason. `Window::ask_frame` asks for a record and
-  a frame, for each event whose reason is the window's own; `Window::follow` asks for a follow and a
-  frame.
 
 ### GPU memory
 
@@ -773,7 +705,7 @@ WinitHost<T>
    │        ├─ owns Backdrops ─ KeyedSlab<ResultKey, Kept> (new)
    │        │      each value: handle AtlasHandle → AtlasPool, its generation tells a stale one
    │        └─ shared Rc<WgpuImageStore>
-   ├─ owns loads: LoadEpochs (new)
+   ├─ owns loads: LoadEpochs
    ├─ owns WindowSet(Vec<Window>)
    │  └─ Window
    │     ├─ shared Arc<WinitWindow>, owns WindowSurface { Extent (new) }
@@ -788,7 +720,7 @@ WinitHost<T>
    │        │  │      Viewports, LastTooltip (singletons, new), StripState, DockFocus (new),
    │        │  │      SplitterState, DragValueState, TextEditState, PickerState, ScrollState, ..
    │        │  ├─ owns WindowTheme ─ shared Rc<Theme>
-   │        │  ├─ owns FrameRuntime { wakes, repaint_requested, follow_requested (new) }
+   │        │  ├─ owns FrameRuntime { wakes, repaint_requested, follow_requested }
    │        │  ├─ owns OverlayStack, HostSeam { Waker }
    │        │  └─ shared UiResources
    │        ├─ owns LayoutEngine { LayoutScratch, TextSystem, MeasureCache }
@@ -901,12 +833,12 @@ WinitHost::window_event(..)                                                    h
 ├─ Focused(true), CursorEntered, Moved, ScaleFactorChanged ─ SystemFacts::invalidate (new)
 └─ RedrawRequested ─ WinitRuntime::draw(WindowSlot) -> Result<(), WinitHostError>    [f]
    ├─ recover(..) -> Result<(), WinitHostError>                                [c] [I/O: GPU]
-   └─ WindowSet::run(slot, frame) (new shape)
+   └─ WindowSet::run(slot, frame)
       ├─ Window::frame<T: App>(..) -> Option<RanFrame { leads (new), .. }>
       │  ├─ SystemFacts::read(&impl FactsSource, inner, scale, minimized) -> FrameFacts (new) [I/O: window system]
       │  ├─ WindowSurface::prepare(&Gpu) -> Prepared
       │  ├─ HostDevice::frame(..) -> CpuFrame
-      │  │  ├─ WindowFrames::record(FrameSpec, &mut T) -> RecordedFrame { leads (new), .. }
+      │  │  ├─ WindowFrames::record(FrameSpec, &mut T) -> RecordedFrame { leads, .. }
       │  │  │  ├─ open_frame ─ OverlayMarks::outlives (new) ─ FrameRuntime::take_frame_plan -> FramePlan
       │  │  │  ├─ record_frame                                      unless PaintOnly
       │  │  │  │  ├─ warmup                                         [c] asks again where a setting moved (new)
@@ -926,14 +858,14 @@ WinitHost::window_event(..)                                                    h
       │     │  ├─ TextBackend, IconBackend::prepare_batch, AtlasTextures::commit, passes
       │     │  └─ AtlasPool::end_submit, RenderStream::expire_canvases (new)
       │     └─ PresentSchedule::after -> PresentDecision
-      └─ if it leads: Window::follow on every other window ─ FrameRuntime::request_follow (new)
+      └─ if it leads: Window::follow on every other window ─ FrameRuntime::request_follow
 
 about_to_wait                                                                  idle
-├─ WinitRuntime::repaint_on_shared_change ─ LoadEpochs, settings ─ WindowSet::follow_all (new)
+├─ WinitRuntime::repaint_on_shared_change ─ LoadEpochs, settings ─ WindowSet::follow_all
 └─ WindowSet::wake(Instant) -> Option<Instant> ─ request_redraw
 
 any thread: Waker::wake ─ WakeLatch ─ UserEvent::Repaint
-└─ main thread: Window::ask_frame ─ FrameRuntime::request_repaint (new) ─ next = Immediate
+└─ main thread: Window::ask_frame ─ FrameRuntime::request_repaint ─ next = Immediate
 
 WinitRuntime purge ─ WgpuBackend::purge_atlases
 ├─ commit_atlases(RowUpload::Skip) (new)                                       [c] [I/O: GPU]
@@ -1005,13 +937,6 @@ The other circles each stay inside one concept, as `AGENTS.md` states for `shape
 
 Written as design-document entries. Each goes to the `AGENTS.md` of its subsystem when its item lands.
 
-- **The runtime holds why a frame runs, the host when.** Refused: a cause on `FrameSpec`, which dies
-  with a frame a hidden window skips; letting any frame that recorded lead the others, with which
-  two spinner windows wake each other for ever.
-- **The host states its own reasons, the runtime weighs them.** An event that is one window's own asks
-  for a record, a change every window sees asks each to follow, and a frame leads unless a follow is
-  its one cause. Refused: a moved baseline as a cause, with which windows that share one settings
-  write would each lead the others.
 - **At four full pages the grace ends.** An item this frame did not draw goes, as the other choice is
   a hole. As Skia evicts any flushed plot at its last page
   ([GrDrawOpAtlas](https://github.com/google/skia/blob/main/src/gpu/ganesh/GrDrawOpAtlas.cpp)).
@@ -1025,8 +950,8 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   and Parley's cursor ([source](https://docs.rs/parley/latest/src/parley/editing/cursor.rs.html)).
   Refused: a side beside the byte in the edit state, which a writer can forget; cosmic's `hit` and
   `cursor_position`, which work a glyph at a time and leave out the side.
-- **A wrong answer is refused, not guessed.** A refused clipboard read is an error, `Ui::inspect`
-  inside a record and a screenshot past the device's buffers are named panics, and a wrapping row
+- **A wrong answer is refused, not guessed.** A refused clipboard read is an error, a
+  screenshot past the device's buffers is a named panic, and a wrapping row
   compares exact extents, as Flexbox 9.3 does, within 1/64 px for its own rounding. Refused: the old
   copy, an empty list, and a pixel grid that hides an overflow of 63/64 px.
 - **A field takes the chords it binds and no others**, six of them, so an app's Ctrl+Shift+A reaches
@@ -1139,105 +1064,6 @@ folder of the apple host, and `tmp/look/before` holds the shots: `sh tmp/look/ru
 makes them again and compares.
 
 - [ ] **M11: the visual tests without a golden, on CI (SW3).** Run the 59 on a branch on each CI system, and time them beside `gate-test`. Confirms SW3's split: they pass, or fail only where a tolerance belongs to one adapter, and fit in 30 s. Refutes: they do not fit; the suite stays by hand. With no golden folder the 59 pass on an Apple GPU in 0.35 s, on an Intel one under Linux in 2.7 s and on an AMD one under Windows in 2.9 s.
-
-## Batch 2: why a frame runs
-
-Files: `src/ui/{frame_runtime, window_frames, frame_report.rs, resources, tests}`, `src/host/winit/{mod.rs, runtime.rs, window, window_set}`, `src/host/realtime_clock.rs`, `src/window/`, `src/common/time/`, `src/widgets/tooltip/`
-
-UI-1, UI-6 and HW-8 are one change. FR-2 follows it.
-
-- [ ] **UI-1, SO-01: A frame asked for by a `Waker`, a follow, `run_on_main` or a window shown again can run paint-only beside a due animation wake, so the app never sees it.**
-  - **Where and what:**
-    - src/ui/frame_runtime/mod.rs:259-296: `paint_only` reads wakes, requests, input and close. The host's own reason reaches none of them: the `Repaint` arm (src/host/winit/mod.rs:370-377) and a follow only set `win.next = Immediate`. A spinner queues an `ANIMATION` wake each frame, so the plan is `PaintOnly` and `App::record` does not run.
-    - Hidden and shown again: the skipped frame drops the reason, and `WindowFacts.shown_again` (read at src/ui/mod.rs:285) is lost when the first shown frame is paint-only.
-    - Two narrower fixes fail. Letting any recorded frame lead: `followed` resolves a spinner's `At(past)` to `Immediate`, so each of two spinner windows leads the other without end. A cause on `FrameSpec`: it dies with a skipped frame or a `hold_until`, and it stops a new window's first frame from leading, so the opener would not see `is_window_open` turn true.
-    - Headless hosts are right today: `HeadlessWindow::take_wake` calls `request_repaint` (src/host/headless_window.rs:154, 203).
-  - **Target:**
-    - src/ui/frame_runtime/mod.rs: `follow_requested: bool`; `pub(crate) const fn request_follow(&mut self)`. `take_frame_plan` consumes it with `mem::take`, as `repaint_requested`; it is not part of the report's `repaint_requested`. It stays set through a hidden, rate-held or recovery-held frame. `withdraw_requests` leaves it alone (it is already consumed).
-    - wake.rs: `pub(super) const fn has_real(self) -> bool`.
-    - Rule in `take_frame_plan`: `let followed = mem::take(..); let own = repaint_requested || input_forces_record || input.close_requested || fired_reasons.has_real();` `paint_only` also requires `!followed`. `FramePlan::FullRecord { base: DamageBase, leads: bool }` with `leads = own || !followed`: a recorded frame leads unless a follow is its only cause, so a frame nothing followed leads as today. A baseline move alone is not a cause of its own, as a settings write and a load move every window's baseline and `follow_all` already reaches each. A resize or a first frame that a follow also flagged must lead, so the host states it: see `ask_frame`. `PaintOnly` holds no `leads`, so it cannot lead.
-    - `RecordedFrame { .., leads: bool }` (false on paint-only); the field carries the same `cfg_attr(all(not(feature = "winit"), not(test)), expect(dead_code, reason = ".."))` form host_device.rs uses. `FrameProcessing::ran_app` goes; `RanFrame::ran_app` becomes `leads`.
-    - src/host/winit/window/mod.rs: `enum FramePresent { Immediate, At(Instant), Idle }`. `Follow`, `followed`, `leads` and `owed` go, `owed`'s caller setting `Immediate`; `held_until` loses its `Follow` arm. Its decision text (every window follows, and what was refused) moves to `WindowSet::run`.
-    - window_set/mod.rs: `Paced` keeps `next`, the recovery hold, `request_redraw`, `earliest_redraw_at`, and gains `fn follow(&mut self)`. `WindowSet::run(&mut self, slot, frame: impl FnOnce(&mut W) -> bool)`, the bool being whether the others follow: `RanFrame::leads`, and `false` where `Window::frame` skipped. It loses `started` and `clock`. `follow_all(&mut self)` loses `now`.
-    - `Window::follow`: `request_follow()` on the frames' `Ui`, then `next = Immediate`. New `Window::ask_frame(&mut self)`: `request_repaint()`, then `next = Immediate`; used by every arm whose reason is this window's own and that the plan cannot read: `Repaint`, `Occluded(false)`, the restore from minimized, a `Resized` that changed the surface, `ScaleFactorChanged`, and `Window::new` for the first frame. So a follow that lands beside one of them does not take its lead, and an opener still sees `is_window_open` turn true. The input and close arms keep setting `Immediate`, as the plan reads their reason, and so do a shot, a device loss and a lost swapchain, which change nothing another window reads.
-    - `Waker` doc (src/window/waker.rs): the three per-host sentences become one, "The window's next frame takes the wake as a repaint request, so it runs the app." Keep the harness-settle sentence.
-    - Checked by hand. Two spinners, input in A: A records and leads, B is flagged, records, does not lead; A's next frame has its `ANIMATION` wake alone and is paint-only: one follow, then paint-only frames for both. `run_on_main`: both follow, neither leads. Hidden: the flags wait on the `Ui`, and the first shown frame records. A `REAL` wake due with a follow leads, as today.
-    - Tests:
-      - `frame_classification_covers_external_entry_facts` (src/ui/frame_runtime/tests.rs), rows on a warm runtime: ANIMATION -> PaintOnly; ANIMATION + repaint -> FullRecord{Prev, leads: true}; ANIMATION + follow -> {Prev, false}; follow alone -> {Prev, false}; repaint + follow, which is what a resize or a first frame beside a follow makes -> {Prev, true}; REAL + follow -> {Prev, true}; nothing -> {Prev, true}.
-      - src/ui/tests/repainting.rs: a window with a forever spinner: due wake -> PaintOnly; `request_follow` -> SingleLayout, `leads == false`; next due wake -> PaintOnly.
-      - window_set/tests.rs: `FakeWindow` counts follows; `windows_settle_after_one_follow_each` and the `frames_until_idle` table of window/tests.rs move onto it, with the two-spinner row: input in A gives exactly one follow of B and none of A.
-  - **Public API:** behavior only: `Waker::wake` and `HostHandle::run_on_main` run the app beside an animation, as their docs say. `Waker` doc text.
-  - **Needs:** lands with UI-6; FR-2 uses `follow_all()`
-
-- [ ] **UI-6: The classification table never sets `repaint_requested`, and one test doc names a `REAL | ANIMATION` wake no request makes.**
-  - **Where and what:** src/ui/frame_runtime/tests.rs: every row is `repaint_requested: false`. src/ui/tests/repainting.rs:~457: a request is a bool, not a wake.
-  - **Target:** the ANIMATION + repaint row of UI-1. Doc of `paint_only_skipped_when_widget_requested_repaint`: "A repaint request beside a due animation wake records (`SingleLayout`) instead of `PaintOnly`."
-  - **Needs:** UI-1
-
-- [ ] **HW-8: the test that windows settle runs a copy of the pacing loop.**
-  - **Where and what:** `frames_until_idle` (src/host/winit/window/tests.rs:120-138) repeats the loop of `WindowSet::run`; a change there leaves the test green.
-  - **Target:** UI-1's tests replace it: `FakeWindow` in src/host/winit/window_set/tests.rs counts follows, and the table runs through `WindowSet::run(slot, frame)`. Delete `frames_until_idle` and its copy of the loop from window/tests.rs.
-  - **Needs:** UI-1, in the same change
-
-- [ ] **FR-2: A font or an effect loaded by one window leaves the winit host's other windows on the old text and paint until some event.**
-  - **Where and what:** src/host/winit/runtime.rs:347 reads only `settings().take_change()`. `load_font` moves `font_epoch` (src/text/shaper.rs:164) and `load_effect` moves the registry's epoch (src/effect/effect_registry.rs:349); both are in `RecordBaseline`, which only a frame already running reads. A load inside a frame that leads reaches the others, as they follow that frame. What is lost is a load in a frame that only follows, and one made outside any frame, through a `TextShaper` the app or a second host holds. It is the gap `take_change` closes for a setting.
-  - **Target:** src/ui/resources: `#[derive(Clone, Copy, Debug, PartialEq, Eq)] pub(crate) struct LoadEpochs { font: u32, effect: u32 }` and `UiResources::load_epochs(&self) -> LoadEpochs`, both gated as `take_change` is. `WinitRuntime` holds `loads: LoadEpochs`, set in `new` after the app's factory. `repaint_on_shared_change`:
-    ```rust
-    let resources = &self.core.cpu.resources;
-    let settings_moved = resources.settings().take_change();
-    let loads = resources.load_epochs();
-    let loaded = mem::replace(&mut self.loads, loads) != loads;
-    if settings_moved || loaded { self.follow_all(); }
-    ```
-    A load costs one spare follow round. Refused: a `changed` signal raised inside the shaper and the registry, a second source beside their epochs. Test in resources/tests.rs: a font load moves `font` alone by 1, an effect load moves `effect` alone by 1, a refused load moves neither. The follow is covered by UI-1's window_set tests, as `WinitRuntime` needs a real event loop.
-  - **Public API:** behavior only
-  - **Needs:** UI-1 (`follow_all()` without `now`)
-
-- [ ] **UI-3: A setting written in the warmup pass loses its frame request, so a headless first frame keeps the old scale, scheme or snap and reports nothing owed.**
-  - **Where and what:** src/ui/window_frames/mod.rs:424 withdraws the requests; the first pass writes the held value, which is no move (src/ui/resources/app_settings.rs `write`), so nothing asks again. `preferences` (`open_frame`) and the stamp were fixed before the warmup. `pixel_snap` is in the stamp's `Display` too.
-  - **Target:** at the end of `warmup`, after `withdraw_requests()`:
-    ```rust
-    let settings = self.ui.resources.settings();
-    let display = self.ui.frame_runtime.stamp().display;
-    let stale = settings.resolve() != self.ui.frame_runtime.preferences
-        || settings.user_scale() != display.user_scale
-        || settings.pixel_snap() != display.pixel_snap;
-    if stale {
-        self.ui.frame_runtime.request_repaint();
-    }
-    ```
-    Refused: minting the stamp again for frame 1, as its input was already routed at the old scale. Test in src/ui/tests/starting.rs with `support::cold_ui()` and still themes, two bodies run each frame: `set_user_scale(1.5)`, and `set_preferences` with a fixed scheme other than the shown one. Frame 1: `repaint_requested`; frame 2: `display().user_scale == 1.5` / the scheme shown; frame 3: not `repaint_requested`. A body that sets nothing: frame 1 owes nothing.
-
-- [ ] **UI-5: Coalescing moves a wake later without a bound, so a chain of `request_repaint_after` deadlines fires at the last one.**
-  - **Where and what:** src/ui/frame_runtime/mod.rs:298-331: the merge into the wake before sets `deadline = deadline` and forgets the first ask. At 60 Hz, asks at 500, 512, .., 1088 ms leave one wake at 1088 ms: the first is 588 ms late.
-  - **Target:** `struct Wake { first: Duration, deadline: Duration, reasons: WakeReasons }`, invariant `deadline - first < coalesce`. Merge into the wake after (deadline within `coalesce`): `first = first.min(deadline)`. Merge into the wake before only while `deadline - wake.first < coalesce`: its deadline moves. The `MAX_WAKES` fold also sets `first = first.min(deadline)`. So an ask is never early (but for the fold) and late by less than one coalesce period.
-    Tests: `request_repaint_after_dedups_within_frame` expects `[504, 512, 600]` ms (coalesce 8.33 ms; 512 - 500 >= 8.33 opens a wake, 508 joins it). `coalesce_floor_follows_refresh_rate` keeps its values. New chain at 60 Hz, asks 500 + 12k ms for k in 0..50: 25 wakes at 512, 536, .., 1088 ms.
-  - **Public API:** behavior only: staggered wakes fire on time
-
-- [ ] **HD-1: `request_repaint_after(Duration::MAX)` panics the winit host, where `Instant + Duration` overflows.**
-  - **Where and what:** src/host/realtime_clock.rs `deadline` is `self.origin + at`; its callers are src/host/winit/window/mod.rs:386, 411, 412. The headless hosts take the same value without a panic.
-  - **Target:** `pub(crate) fn deadline(&self, at: Duration) -> Option<Instant>` = `self.origin.checked_add(at)`: `None` is a time the clock never reaches. In `Window::present`, `Wake::After` and `Wake::At` both map `None` to `FramePresent::Idle`; `earliest_redraw_at` takes `and_then`. Test: `assert_eq!(c.deadline(Duration::MAX), None)` in `deadline_and_skip_are_exact`; its other calls unwrap.
-  - **Public API:** behavior only: no panic
-  - **Note:** UI-1 edits the same `FramePresent`
-
-- [ ] **WO7: A tooltip asks for its wake only on the first hover frame, so a wake folded early or a delay shortened mid-hover leaves it unshown or late, and no test holds that it asks at all.**
-  - **Where and what:** src/widgets/tooltip/mod.rs: 162: the ask sits under `prev == Idle`. A full wake queue (64) folds wakes early and relies on widgets asking again (src/ui/frame_runtime/mod.rs:319), which this one does not. The early fold is rare; the fix is smaller than the code it replaces.
-  - **Target:** on each `Hovering` frame: `ui.request_repaint_after(delay.saturating_sub(now.saturating_sub(since)))`; the `prev == Idle` branch goes. The deadline is the same `since + delay`, which `schedule_wake` merges into the held wake. Test in `tooltip_delay_keeps_subsecond_precision_after_long_uptime` (src/widgets/tooltip/tests.rs:249): `repaint_at == Some(started_at + 250 ms)` on the first hover frame. The first ask's wake outlives the +249 ms frame, so that frame proves nothing; the re-ask is shown by a second hover: delay 250 ms at `t`, delay 100 ms at `t + 50 ms` -> `repaint_at == Some(t + 100 ms)`.
-
-- [ ] **CM-1: A panel a hair above a nominal rate (60.01, 120.02 Hz) gets one refresh period too many while the frame rate is reduced, 20 Hz at 60.01 Hz.**
-  - **Where and what:** src/common/time/mod.rs:35-45: `N >= mHz / 30_000` with 60_010 mHz gives 3 periods, 49.99 ms.
-  - **Target:** count periods against the nominal rate and time them by the real one: `let nominal_hz = (mhz + 500) / 1000; let periods = nominal_hz.div_ceil(REDUCED_FRAME_RATE_HZ).max(1); Duration::from_nanos(periods * 1_000_000_000_000 / mhz)` in `u64`. Rows added to its test, mHz -> ns: 30_003 -> 33_330_000; 60_010 -> 33_327_778; 90_020 -> 33_325_927; 120_020 -> 33_327_778; 144_003 -> 34_721_498. Existing rows keep their values. Docs: the function's, `FrameReport::earliest_repaint_at`'s "at or above 1/30 s" (src/ui/frame_report.rs:51) and the src/ui/AGENTS.md:20 bullet say "at most 30 Hz of the panel's nominal rate". The nanoseconds truncate, as today.
-  - **Public API:** behavior and doc text only
-
-- [ ] **UI-2: `Ui::inspect` inside a record reads last frame's node indices in the tree being recorded: a bare index panic, or another widget's text.**
-  - **Where and what:** src/ui/mod.rs:1291; src/ui/inspected_widget.rs `collect` takes `endpoint.node` from the last cascade and reads `forest.trees`, which `pre_record` cleared. The doc has no `# Panics`. All callers (src/driver/locator.rs:202, 233; showcase src/bench.rs:64; darkroom's src/driver/state.rs:146; tests) run between frames.
-  - **Target:** in `Ui::inspect`, `#[track_caller]`, `assert!(!self.forest.is_recording(), "Ui::inspect inside a record pass: the last frame's widgets are gone, read them between frames")` and a `# Panics` section, as `request_relayout` (src/ui/mod.rs:485) does for the opposite case. `Forest::is_recording` exists (src/scene/forest.rs:191). Test: one `should_panic(expected = "inside a record pass")` in inspected_widget.rs.
-  - **Public API:** a documented panic where there was an undocumented one or a wrong answer
-  - **Decided:** panic with a message. Refused: answering empty, which reads as "no widgets"; a copy of last frame's tree, which costs memory and a copy a frame for a call nobody makes.
-
-- [ ] **UI-7: `WindowRequests` docs say the cursor has no `Ui` reader and only `vsync` reads back.**
-  - **Where and what:** src/window/window_requests/mod.rs:19, 27; `Ui::cursor` (src/ui/mod.rs:512) and `Ui::ime_area` (:1363) read the levels.
-  - **Target:** in the type's doc delete "Only `vsync` reads back through `Ui`."; in `levels`' doc delete "(hence no `Ui` reader)". The reasons for the per-pass reset and the seeded vsync stay.
 
 ## Batch 3: what damage compares, and what shows it
 
@@ -2602,8 +2428,7 @@ name stays but AP10's path. New files are declared private from the start.
 
 - [ ] **MG1, HW-11: `window` and `window_set` import each other over `FramePresent` and `Paced`.**
   - **Where and what:** window/mod.rs:31,517-535,544-605; window_set/mod.rs:3; mod.rs:97.
-  - **Target:** src/host/winit/frame_present.rs, `mod frame_present;` in winit/mod.rs, with `pub(super) enum FramePresent` and the methods UI-1 leaves it, `resolve` and `held_until`. `impl Paced for Window` goes to window_set/mod.rs beside the trait; `Window::earliest_redraw_at` (:104) becomes `pub(super)`. Then `window_set -> window -> frame_present`. The test `due_deadlines_resolve_to_immediate_and_future_ones_stand` moves into frame_present.rs. `use` lines: window/mod.rs, window/tests.rs:6, window_set/mod.rs:3, window_set/tests.rs:4, winit/mod.rs:97.
-  - **Needs:** UI-1 with HW-8, which take the follow out of `FramePresent` and its tests out of window/tests.rs
+  - **Target:** src/host/winit/frame_present.rs, `mod frame_present;` in winit/mod.rs, with `pub(super) enum FramePresent` and its methods, `resolve` and `held_until`. `impl Paced for Window` goes to window_set/mod.rs beside the trait; `Window::earliest_redraw_at` (:104) becomes `pub(super)`. Then `window_set -> window -> frame_present`. The test `due_deadlines_resolve_to_immediate_and_future_ones_stand` moves into frame_present.rs. `use` lines: window/mod.rs, window/tests.rs:6, window_set/mod.rs:3, window_set/tests.rs:4, winit/mod.rs:97.
 
 - [ ] **MG2: Every platform file imports the type built on top of the platform.**
   - **Where and what:** `DesktopSettings` and `SystemReport` stand in system_follow.rs:24,34, which imports `platform`.

@@ -205,4 +205,10 @@ mod tests {
         assert!(!find(save).clipped && !find(edit).clipped);
         assert!(find(hidden).clipped, "200 units down a 40-unit scroll area");
     }
+
+    #[test]
+    #[should_panic(expected = "inside a record pass")]
+    fn inspecting_inside_a_record_is_a_caller_error() {
+        Harness::mono(UVec2::new(40, 30)).frame(|ui| ui.inspect(&mut Vec::new()));
+    }
 }

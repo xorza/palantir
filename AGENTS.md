@@ -61,7 +61,7 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 | `src/widgets/AGENTS.md` | widgets |
 | `src/input/AGENTS.md` | chords, labels, the wheel, activation |
 | `src/theme/AGENTS.md` | themes |
-| `src/ui/AGENTS.md` | reduced motion, transparency, power and frame rate |
+| `src/ui/AGENTS.md` | reduced motion, transparency, power and frame rate; why a frame runs |
 | `src/host/AGENTS.md` | hosts and the harness |
 | `palantir-showcase/benches/AGENTS.md` | benches, measuring, profiling |
 

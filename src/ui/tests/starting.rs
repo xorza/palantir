@@ -8,10 +8,14 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::paint::chrome::Chrome;
+use crate::primitives::preference::Preference;
 use crate::renderer::frontend::Frontend;
 use crate::renderer::render_plan::RenderPlan;
 use crate::scene::plane::Plane;
+use crate::theme::color_scheme::ColorScheme;
+use crate::ui::Ui;
 use crate::ui::tests::support::{self, SURFACE};
+use crate::ui::ui_preferences::UiPreferences;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, button::Button, panel::Panel};
 use glam::{UVec2, Vec2};
@@ -172,6 +176,44 @@ fn cold_start_warmup_relayout_does_not_trigger_pass_b() {
         calls, 2,
         "warmup pass + real pass; warmup's relayout request must be discarded",
     );
+}
+
+/// A setting the app writes in every frame, its first in the warmup, holds from the second frame,
+/// so the first owes one and the third, which writes the held value, none. A frame that writes
+/// nothing owes nothing.
+#[test]
+fn a_setting_written_in_the_warmup_owes_a_frame() {
+    let zoom = UserScale::new(1.5).unwrap();
+    let other = match ColorScheme::FALLBACK {
+        ColorScheme::Dark => ColorScheme::Light,
+        ColorScheme::Light => ColorScheme::Dark,
+    };
+    let shown = |h: &Harness| (h.ui().display().user_scale, h.ui().color_scheme());
+    let (one, first) = (UserScale::default(), ColorScheme::FALLBACK);
+    let set_zoom = |ui: &mut Ui| ui.set_user_scale(zoom);
+    let set_other = |ui: &mut Ui| {
+        ui.set_preferences(UiPreferences {
+            scheme: Preference::Fixed(other),
+            ..UiPreferences::default()
+        });
+    };
+    let nothing: &dyn Fn(&mut Ui) = &|_| {};
+    for (label, write, owed, want) in [
+        ("nothing", nothing, false, (one, first)),
+        ("a scale", &set_zoom, true, (zoom, first)),
+        ("a scheme", &set_other, true, (one, other)),
+    ] {
+        let mut h = support::cold_ui();
+        support::set_still_themes(&mut h);
+        let report = h.frame(write);
+        assert_eq!(report.repaint_requested, owed, "{label}: frame 1");
+        assert_eq!(shown(&h), (one, first), "{label}: frame 1");
+        h.frame(write);
+        assert_eq!(shown(&h), want, "{label}: frame 2");
+        let report = h.frame(write);
+        assert!(!report.repaint_requested, "{label}: frame 3");
+        assert_eq!(shown(&h), want, "{label}: frame 3");
+    }
 }
 
 /// Warm `Harness` constructors fake `prev_stamp`, giving single-record semantics.

@@ -45,6 +45,16 @@ struct SharedResources {
     windows: WindowDirectory,
 }
 
+/// How many font and effect loads the host's shaper and registry took. A host that reads another
+/// count than it last read has every window follow the load. Refused: a signal the shaper and the
+/// registry raise, a second source beside the epochs a frame's baseline reads.
+#[cfg(any(test, feature = "winit"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LoadEpochs {
+    font: u32,
+    effect: u32,
+}
+
 impl UiResources {
     /// Resources whose images go to `images`, the registry over the host's texture store.
     pub(crate) fn new(
@@ -85,6 +95,14 @@ impl UiResources {
     /// `texture_limit` in a new epoch.
     pub(crate) fn attach_device(&self, texture_limit: TextureLimit) {
         self.0.device.attach(texture_limit);
+    }
+
+    #[cfg(any(test, feature = "winit"))]
+    pub(crate) fn load_epochs(&self) -> LoadEpochs {
+        LoadEpochs {
+            font: self.0.text.font_epoch(),
+            effect: self.0.effects.epoch(),
+        }
     }
 
     pub(crate) fn clipboard(&self) -> &Clipboard {

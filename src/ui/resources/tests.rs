@@ -1,9 +1,12 @@
 use crate::diagnostics::DebugOverlayConfig;
+use crate::effect::effect_source::EffectSource;
 use crate::image_registry::texture_limit::TextureLimit;
+use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
+use crate::text::font_scope::internals::INTER;
 use crate::ui::Ui;
-use crate::ui::resources::UiResources;
+use crate::ui::resources::{LoadEpochs, UiResources};
 use glam::UVec2;
 use std::num::NonZeroU32;
 
@@ -88,6 +91,40 @@ fn settings_are_shared_across_clones() {
         !ui.settings().take_change(),
         "and the ask lowers it for every clone"
     );
+}
+
+/// A font load moves the font count alone and an effect load the effect count alone, each by one
+/// and through any clone; a refused load moves neither.
+#[test]
+fn each_load_moves_its_own_epoch_by_one() {
+    const PLAIN: &str = "fn effect(input: EffectInput) -> EffectOutput {
+        return EffectOutput(vec4<f32>(1.0), vec4<f32>(0.0));
+    }";
+    let host = UiResources::isolated_text();
+    let ui = Ui::new(host.clone());
+    let start = host.load_epochs();
+
+    ui.load_font(INTER).expect("the bundled Inter loads");
+    let font = LoadEpochs {
+        font: start.font + 1,
+        ..start
+    };
+    assert_eq!(host.load_epochs(), font);
+
+    let plain: EffectName<()> = EffectName::named("plain").unwrap();
+    ui.load_effect(plain, EffectSource::new(PLAIN)).unwrap();
+    let both = LoadEpochs {
+        effect: start.effect + 1,
+        ..font
+    };
+    assert_eq!(host.load_epochs(), both);
+
+    assert!(ui.load_font(b"not a font").is_err());
+    assert!(
+        ui.load_effect(plain, EffectSource::new("fn effect("))
+            .is_err()
+    );
+    assert_eq!(host.load_epochs(), both);
 }
 
 #[test]

@@ -372,7 +372,7 @@ where
                 if let Some(runtime) = self.running()
                     && let Some(win) = runtime.by_token(token)
                 {
-                    win.next = FramePresent::Immediate;
+                    win.ask_frame();
                 }
             }
             UserEvent::Input(token, event) => {
@@ -479,7 +479,7 @@ where
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 win.system_scale = SystemScale::from_platform(scale_factor);
                 win.invalidate_system_facts();
-                win.next = FramePresent::Immediate;
+                win.ask_frame();
             }
             WindowEvent::Moved(_) => win.invalidate_system_facts(),
             // Windows reports a minimize as a zero-size resize and sends no `Occluded`.
@@ -488,14 +488,14 @@ where
             }
             WindowEvent::Resized(new) => {
                 if win.set_minimized(false) {
-                    win.next = FramePresent::Immediate;
+                    win.ask_frame();
                 }
                 let size = UVec2::new(new.width, new.height);
                 win.note_resized(size);
                 // Stash the new size only; `Window::frame` reconfigures the surface before the
                 // next acquire. Painting inline lags on Wayland (blocks on FIFO vsync).
                 if win.surface.resize(size) {
-                    win.next = FramePresent::Immediate;
+                    win.ask_frame();
                 }
             }
             WindowEvent::Occluded(occluded) => {
@@ -503,7 +503,7 @@ where
                 if !occluded {
                     // A window moved while hidden gets no `Moved`.
                     win.invalidate_system_facts();
-                    win.next = FramePresent::Immediate;
+                    win.ask_frame();
                 }
             }
 

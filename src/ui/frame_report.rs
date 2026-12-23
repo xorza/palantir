@@ -17,14 +17,6 @@ pub(crate) enum FrameProcessing {
     DoubleLayout,
 }
 
-impl FrameProcessing {
-    /// Whether the frame ran the app's record.
-    #[cfg(feature = "winit")]
-    pub(crate) const fn ran_app(self) -> bool {
-        !matches!(self, Self::PaintOnly)
-    }
-}
-
 /// How much of the output this frame repaints.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FramePaint {
@@ -48,8 +40,9 @@ pub struct FrameReport {
     pub repaint_at: Option<Duration>,
     /// Absolute Ui-time before which the host starts no next frame; `None` while the frame rate is
     /// full ([`Ui::is_frame_rate_reduced`](crate::Ui::is_frame_rate_reduced)). It falls on a grid
-    /// of whole refresh periods at or above 1/30 s, so frames land on a vsync. A host on a real
-    /// clock may start up to half a refresh period sooner, or 1/240 s where the rate is unknown.
+    /// of whole refresh periods, at most 30 Hz of the panel's nominal rate, so frames land on a
+    /// vsync. A host on a real clock may start up to half a refresh period sooner, or 1/240 s
+    /// where the rate is unknown.
     pub earliest_repaint_at: Option<Duration>,
     /// How much of the output this frame repainted.
     pub paint: FramePaint,
@@ -65,6 +58,16 @@ pub(crate) struct RecordedFrame {
     pub(crate) earliest_repaint_at: Option<Duration>,
     pub(crate) plan: Option<RenderPlan>,
     pub(crate) processing: FrameProcessing,
+    /// Whether the other windows follow this frame: it ran the app, for more than a follow of
+    /// another window's.
+    #[cfg_attr(
+        all(not(feature = "winit"), not(test)),
+        expect(
+            dead_code,
+            reason = "only the windowed host drives more than one window, and the tests"
+        )
+    )]
+    pub(crate) leads: bool,
 }
 
 impl RecordedFrame {
@@ -127,6 +130,7 @@ mod tests {
                 earliest_repaint_at: None,
                 plan,
                 processing: FrameProcessing::SingleLayout,
+                leads: true,
             };
             assert_eq!(frame.report().paint, expected);
         }

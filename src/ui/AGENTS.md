@@ -17,11 +17,27 @@ How a person's and a system's reductions reach a frame.
 - **Reduced power turns transparency off, reduces the frame rate and snaps transitions**, a pick
   by hand winning; paint loops run on at the reduced rate, as a loop shows what the content is.
   Refused: reduced motion under power, which stops a loop a person needs.
-- **A reduced frame rate is at most 30 Hz on whole refresh periods**, input frames included, so
-  each frame lands on a vsync, as WebKit in Low Power Mode
+- **A reduced frame rate is at most 30 Hz of the panel's nominal rate, on whole refresh
+  periods**, input frames included, so each frame lands on a vsync, as WebKit in Low Power Mode
   ([WebKit bug 215745](https://bugs.webkit.org/show_bug.cgi?id=215745)); every host holds every
   cause of a frame to it. Refused: decorative motion alone, which saves nothing on an input frame.
 - **The frame rate is a preference of its own, which follows reduced power by default**, so an
   app whose motion must stay smooth picks full and keeps the rest of reduced power, as a native
   app picks its rate (`CADisplayLink.preferredFrameRateRange`, `Surface.setFrameRate`). Refused: a
   cap the app cannot lift, as a browser imposes; full power as the only way to lift it.
+
+# Frames
+
+Why a frame runs, and what may read one.
+
+- **The runtime holds why a frame runs, the host when.** `FrameRuntime` keeps each reason through
+  every frame a hidden or held window skips, and one frame takes them all. Refused: a cause on
+  `FrameSpec`, which dies with a skipped frame.
+- **The host states its own reasons, the runtime weighs them.** An event that is one window's own
+  asks for a record, a change every window sees asks each to follow, and a frame leads the others
+  unless a follow is its one cause. Refused: letting any frame that recorded lead, with which two
+  spinner windows wake each other for ever; a moved baseline as a cause, with which windows that
+  share one settings write would each lead the others.
+- **`Ui::inspect` inside a record panics**, as the pass has cleared the widgets it reads. Refused:
+  an empty list, which reads as "no widgets"; a copy of the last frame's tree, memory and a copy a
+  frame for a call nobody makes.

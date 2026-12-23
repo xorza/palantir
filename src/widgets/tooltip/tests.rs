@@ -245,48 +245,43 @@ fn empty_label_records_no_bubble() {
     );
 }
 
+/// The bubble shows at its delay and no sooner, after an uptime where an `f32` second would lose
+/// the milliseconds, and the first hovering frame asks for the frame that shows it. A delay
+/// shortened mid-hover asks for the sooner one: 100 ms after a start 50 ms ago, not 250.
 #[test]
 fn tooltip_delay_keeps_subsecond_precision_after_long_uptime() {
-    let mut h = Harness::mono(SURFACE);
+    let ms = Duration::from_millis;
     let trigger_id = WidgetId::from_hash("long-uptime-trigger");
     let snapshot = Response {
         rect: Some(Rect::new(40.0, 40.0, 40.0, 24.0)),
         pointer_over: true,
         ..Response::idle(trigger_id)
     };
-    let record_at = |h: &mut Harness, time: Duration| {
-        h.at(time).frame(|ui| {
-            Tooltip::on(&snapshot, "tip")
-                .delay(Duration::from_millis(250))
-                .show(ui);
-        });
+    let record_at = |h: &mut Harness, time: Duration, delay: Duration| {
+        h.at(time)
+            .frame(|ui| {
+                Tooltip::on(&snapshot, "tip").delay(delay).show(ui);
+            })
+            .repaint_at
     };
-
+    let state = |h: &Harness| *h.ui().state::<TooltipState>(trigger_id).unwrap();
     let started_at = Duration::from_secs(1 << 24);
-    record_at(&mut h, started_at);
-    assert_eq!(
-        h.ui()
-            .state::<TooltipState>(trigger_id)
-            .unwrap()
-            .hover_started_at(),
-        Some(started_at),
-    );
 
-    record_at(&mut h, started_at + Duration::from_millis(249));
-    assert!(
-        !h.ui()
-            .state::<TooltipState>(trigger_id)
-            .unwrap()
-            .is_visible()
-    );
+    let mut h = Harness::mono(SURFACE);
+    let wake = record_at(&mut h, started_at, ms(250));
+    assert_eq!(wake, Some(started_at + ms(250)));
+    assert_eq!(state(&h).hover_started_at(), Some(started_at));
 
-    record_at(&mut h, started_at + Duration::from_millis(250));
-    assert!(
-        h.ui()
-            .state::<TooltipState>(trigger_id)
-            .unwrap()
-            .is_visible()
-    );
+    record_at(&mut h, started_at + ms(249), ms(250));
+    assert!(!state(&h).is_visible());
+
+    record_at(&mut h, started_at + ms(250), ms(250));
+    assert!(state(&h).is_visible());
+
+    let mut h = Harness::mono(SURFACE);
+    record_at(&mut h, started_at, ms(250));
+    let wake = record_at(&mut h, started_at + ms(50), ms(100));
+    assert_eq!(wake, Some(started_at + ms(100)));
 }
 
 #[test]

@@ -31,8 +31,10 @@ pub(super) enum FramePlan {
     /// Skip pre_record, record, finalize, layout and cascade; reuse the prior frame's tree and
     /// cascade. Fired only by the anim-only fast path.
     PaintOnly,
-    /// Run record, optional double-layout and finalize, diffing damage against `base`.
-    FullRecord { base: DamageBase },
+    /// Run record, optional double-layout and finalize, diffing damage against `base`. The other
+    /// windows follow the frame when it `leads`: unless a follow of another window's frame is its
+    /// one cause.
+    FullRecord { base: DamageBase, leads: bool },
 }
 
 /// What a recorded tree was built under besides its authoring: the theme, fonts, effects and
@@ -95,6 +97,9 @@ pub(crate) struct FrameRuntime {
     /// so a caller reads the delta across a gesture. `PaintOnly` frames count in neither.
     settle_frames: u32,
     repaint_requested: bool,
+    /// Whether another window's frame, or a change made outside every frame, may have changed the
+    /// app since this window last recorded. Not part of what a frame reports as owed.
+    follow_requested: bool,
     /// The shared text clock's reading when this window last framed; see
     /// [`Self::tick_text_clock`].
     text_frame: Option<u64>,
@@ -167,6 +172,11 @@ impl FrameRuntime {
 
     pub(super) const fn request_repaint(&mut self) {
         self.repaint_requested = true;
+    }
+
+    #[cfg(any(test, feature = "winit"))]
+    pub(super) const fn request_follow(&mut self) {
+        self.follow_requested = true;
     }
 
     pub(super) const fn repaint_requested(&self) -> bool {
@@ -274,12 +284,18 @@ impl FrameRuntime {
         let input_forces_record = input.input_signal >= input.input_policy.record_threshold();
         // Consumed like the wakes: a request drives exactly one frame.
         let repaint_requested = mem::take(&mut self.repaint_requested);
+        let followed = mem::take(&mut self.follow_requested);
+        // A moved baseline is no cause of its own: a settings write or a load moves every
+        // window's, and the host has each follow it.
+        let own = repaint_requested
+            || input_forces_record
+            || input.close_requested
+            || fired_reasons.has_real();
         let baseline_moved = self.recorded != Some(input.record_baseline);
         let paint_only = !force_full
             && !baseline_moved
-            && !repaint_requested
-            && !input_forces_record
-            && !input.close_requested
+            && !own
+            && !followed
             && fired_reasons.is_animation_only();
         if paint_only {
             FramePlan::PaintOnly
@@ -291,10 +307,13 @@ impl FrameRuntime {
                 } else {
                     DamageBase::Prev
                 },
+                leads: own || !followed,
             }
         }
     }
 
+    /// Hold a wake at `deadline`, merged with one near it. A merge moves an ask later by less than
+    /// one coalesce period, never sooner; only the fold at [`MAX_WAKES`] fires one early.
     pub(super) fn schedule_wake(
         &mut self,
         deadline: Duration,
@@ -302,18 +321,21 @@ impl FrameRuntime {
         refresh_millihertz: Option<NonZeroU32>,
     ) {
         let coalesce = time::coalesce_dt_for_refresh(refresh_millihertz);
-        let near = |existing: Duration| existing.abs_diff(deadline) < coalesce;
         let pos = self
             .repaint_wakes
             .partition_point(|wake| wake.deadline < deadline);
-        if pos < self.repaint_wakes.len() && near(self.repaint_wakes[pos].deadline) {
-            self.repaint_wakes[pos].reasons = self.repaint_wakes[pos].reasons.merge(reasons);
+        if let Some(after) = self.repaint_wakes.get_mut(pos)
+            && after.deadline - deadline < coalesce
+        {
+            after.first = after.first.min(deadline);
+            after.reasons = after.reasons.merge(reasons);
             return;
         }
-        if pos > 0 && near(self.repaint_wakes[pos - 1].deadline) {
-            self.repaint_wakes[pos - 1].deadline = deadline;
-            self.repaint_wakes[pos - 1].reasons =
-                self.repaint_wakes[pos - 1].reasons.merge(reasons);
+        if let Some(before) = self.repaint_wakes[..pos].last_mut()
+            && deadline - before.first < coalesce
+        {
+            before.deadline = deadline;
+            before.reasons = before.reasons.merge(reasons);
             return;
         }
         if self.repaint_wakes.len() == MAX_WAKES {
@@ -321,11 +343,19 @@ impl FrameRuntime {
             // that fires early records a frame, whose widgets ask again.
             let at = pos.min(MAX_WAKES - 1);
             let wake = &mut self.repaint_wakes[at];
+            wake.first = wake.first.min(deadline);
             wake.deadline = wake.deadline.min(deadline);
             wake.reasons = wake.reasons.merge(reasons);
             return;
         }
-        self.repaint_wakes.insert(pos, Wake { deadline, reasons });
+        self.repaint_wakes.insert(
+            pos,
+            Wake {
+                first: deadline,
+                deadline,
+                reasons,
+            },
+        );
     }
 }
 

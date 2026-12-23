@@ -141,6 +141,13 @@ impl WindowFrames {
         self.token
     }
 
+    /// Have the next frame record what another window's frame, or a change made outside every
+    /// frame, did to the app. It outlives a skipped frame.
+    #[cfg(feature = "winit")]
+    pub(crate) const fn request_follow(&mut self) {
+        self.ui.frame_runtime.request_follow();
+    }
+
     /// Feed an event that arrived at `now`. The winit host stamps it on an input clock of its
     /// own, which runs on while a hidden window's frame clock skips the span, so two presses
     /// either side never read as a double click; the offscreen host stamps it from the source its
@@ -354,7 +361,7 @@ impl WindowFrames {
         };
         let damage = match plan {
             FramePlan::PaintOnly => self.damage.compute_paint_only(input),
-            FramePlan::FullRecord { base } => {
+            FramePlan::FullRecord { base, .. } => {
                 self.damage
                     .compute(input, &self.ui.forest.ids.removed, base)
             }
@@ -392,6 +399,7 @@ impl WindowFrames {
                 damage,
             }),
             processing,
+            leads: matches!(plan, FramePlan::FullRecord { leads: true, .. }),
         }
     }
 
@@ -410,7 +418,10 @@ impl WindowFrames {
     /// The scratch starts with the real focus, and the real input keeps what the pass asked of it
     /// (`set_focus`, `clear_focus`, `withdraw_input_scope`). Afterwards the real input is restored
     /// and `pointer_pos` re-routed against the new cascade. Relayout/repaint requests are
-    /// withdrawn, else frame 1 runs three record passes instead of two.
+    /// withdrawn, else frame 1 runs three record passes instead of two. A setting the pass wrote
+    /// holds from frame 2, as in any frame, so it asks for that one; frame 1 writes the held value
+    /// again and asks nothing. Refused: minting frame 1's stamp again, as its input was routed at
+    /// the old scale.
     ///
     /// [`Input`]: crate::input::Input
     fn warmup<T: App>(&mut self, app: &mut T) {
@@ -422,6 +433,13 @@ impl WindowFrames {
         self.ui.input.adopt_warmup(warmup_input);
         self.ui.input.refresh_pointer_targets();
         self.ui.frame_runtime.withdraw_requests();
+        let settings = self.ui.resources.settings();
+        let display = self.ui.frame_runtime.stamp().display;
+        let setting_moved = settings.resolve() != self.ui.frame_runtime.preferences
+            || settings.user_scale() != display.user_scale;
+        if setting_moved {
+            self.ui.frame_runtime.request_repaint();
+        }
     }
 
     /// One `pre_record`, user record, `post_record` cycle; returns whether it saw action input,

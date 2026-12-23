@@ -132,9 +132,9 @@ fn request_repaint_after_queues_distinct_deadlines() {
     assert!(h.ui().frame_runtime.repaint_wakes().is_empty());
 }
 
-/// Re-requesting a queued deadline in one frame is a no-op. Near-duplicates within
-/// `DEFAULT_REPAINT_COALESCE_DT` (1/120 s) collapse onto the later wake; those beyond it stay
-/// distinct.
+/// Re-requesting a queued deadline in one frame is a no-op. Asks within
+/// `DEFAULT_REPAINT_COALESCE_DT` (1/120 s) of the first of a wake collapse onto the later one, and
+/// one beyond it opens a wake: 504 joins 500, 512 is 12 ms past it, 508 joins 512.
 #[test]
 fn request_repaint_after_dedups_within_frame() {
     let mut h = Harness::mono(SURFACE);
@@ -168,6 +168,7 @@ fn request_repaint_after_dedups_within_frame() {
     assert_eq!(
         deadlines,
         vec![
+            Duration::from_secs_f32(0.504),
             Duration::from_secs_f32(0.512),
             Duration::from_secs_f32(0.600),
         ],
@@ -454,8 +455,7 @@ fn a_new_device_makes_each_window_record_once() {
     assert_eq!(a.ui().max_image_dimension(), Some(limit));
 }
 
-/// `request_repaint` co-firing with an anim wake gives `REAL | ANIMATION`, so the classifier
-/// records (`SingleLayout`) instead of picking `PaintOnly`.
+/// A repaint request beside a due animation wake records (`SingleLayout`) instead of `PaintOnly`.
 #[test]
 fn paint_only_skipped_when_widget_requested_repaint() {
     fn body(ui: &mut Ui, half: Duration) {
@@ -480,6 +480,31 @@ fn paint_only_skipped_when_widget_requested_repaint() {
 
     let r1 = h.at(half).frame_recorded(|ui| body(ui, half));
     assert_eq!(r1.processing, FrameProcessing::SingleLayout);
+}
+
+/// A window whose blink runs forever paints each due step without the app. A follow of another
+/// window's frame, asked between two steps, makes the next step run the app and lead no window;
+/// the step after it paints alone again.
+#[test]
+fn a_follow_beside_an_animation_wake_runs_the_app_once_and_leads_none() {
+    let half = Duration::from_millis(500);
+    let mut h = Harness::mono(SURFACE);
+    let mut step = |k: u32, follow: bool| {
+        if follow {
+            h.ui_mut().frame_runtime.request_follow();
+        }
+        let frame = h.at(half * k).frame_recorded(|ui| {
+            Panel::hstack().auto_id().show(ui, |ui| {
+                support::add_blink_shape(ui, half);
+            });
+        });
+        assert!(!frame.repaint_requested, "step {k}: a follow owes no frame");
+        (frame.processing, frame.leads)
+    };
+    assert_eq!(step(0, false), (FrameProcessing::SingleLayout, true));
+    assert_eq!(step(1, false), (FrameProcessing::PaintOnly, false));
+    assert_eq!(step(2, true), (FrameProcessing::SingleLayout, false));
+    assert_eq!(step(3, false), (FrameProcessing::PaintOnly, false));
 }
 
 /// At an anim-only wake the classifier picks `PaintOnly`. Under `InputPolicy::OnDelta` an inert

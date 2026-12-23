@@ -153,14 +153,14 @@ impl Window {
         });
         // Seed the recorder's pacing level so `Ui::vsync` is truthful before any frame.
         frames.seed_vsync(surface.vsync());
-        Self {
+        let mut window = Self {
             inner: native::physical_size(&window),
             restored,
             window,
             surface,
             frames,
             system_scale,
-            next: FramePresent::Immediate,
+            next: FramePresent::Idle,
             earliest_redraw_at: None,
             close_requested: false,
             levels: AppliedLevels::new(decorations),
@@ -174,7 +174,16 @@ impl Window {
             system_facts: None,
             pointer: None,
             remote: RemoteEnd::default(),
-        }
+        };
+        window.ask_frame();
+        window
+    }
+
+    /// Ask for a frame of the window's own that runs the app, for a reason the frame's plan cannot
+    /// read, which the other windows then follow.
+    pub(super) const fn ask_frame(&mut self) {
+        self.frames.ui_mut().request_repaint();
+        self.next = FramePresent::Immediate;
     }
 
     pub(super) fn ask_shot(&mut self, ask: ShotAsk) {
@@ -329,7 +338,7 @@ impl Window {
             .earliest_redraw_at
             .is_some_and(|at| Instant::now() < at)
         {
-            self.next = self.next.owed();
+            self.next = FramePresent::Immediate;
             return None;
         }
 
@@ -378,14 +387,14 @@ impl Window {
             let summary =
                 self.remote
                     .after_frame(self.frames.ui(), &frame.recorded.report(), app.is_busy());
-            let ran_app = frame.recorded.processing.ran_app();
+            let leads = frame.recorded.leads;
             let slack = time::reduced_frame_slack(facts.refresh_millihertz);
             self.earliest_redraw_at = frame
                 .recorded
                 .earliest_repaint_at
-                .map(|slot| self.clock.deadline(slot.saturating_sub(slack)));
+                .and_then(|slot| self.clock.deadline(slot.saturating_sub(slack)));
             self.next = self.present(device, frame);
-            Some(RanFrame { summary, ran_app })
+            Some(RanFrame { summary, leads })
         };
 
         self.finish(commands);
@@ -406,12 +415,15 @@ impl Window {
         if decision.rebuild {
             self.surface.mark_stale();
         }
-        match decision.wake {
-            Wake::Now => FramePresent::Immediate,
-            Wake::After(delay) => FramePresent::At(self.clock.deadline(self.clock.now() + delay)),
-            Wake::At(due) => FramePresent::At(self.clock.deadline(due)),
-            Wake::Idle => FramePresent::Idle,
-        }
+        let due = match decision.wake {
+            Wake::Now => return FramePresent::Immediate,
+            Wake::After(delay) => self.clock.now() + delay,
+            Wake::At(due) => due,
+            Wake::Idle => return FramePresent::Idle,
+        };
+        self.clock
+            .deadline(due)
+            .map_or(FramePresent::Idle, FramePresent::At)
     }
 
     /// Acquire the swapchain image and, if it came, draw `built` into it and present.
@@ -523,6 +535,11 @@ impl Paced for Window {
         self.next = next;
     }
 
+    fn follow(&mut self) {
+        self.frames.request_follow();
+        self.next = FramePresent::Immediate;
+    }
+
     fn request_redraw(&self) {
         self.window.request_redraw();
     }
@@ -532,22 +549,21 @@ impl Paced for Window {
     }
 }
 
-/// A frame a window ran: its summary, and whether it ran the app.
+/// A frame a window ran: its summary, and whether the other windows follow it.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RanFrame {
     pub(super) summary: FrameSummary,
-    /// [`FrameProcessing::ran_app`](crate::ui::frame_report::FrameProcessing::ran_app).
-    pub(super) ran_app: bool,
+    /// [`RecordedFrame::leads`](crate::ui::frame_report::RecordedFrame::leads).
+    pub(super) leads: bool,
 }
 
+/// When a window's next frame runs. Why it runs is its `FrameRuntime`'s, which holds the reason
+/// through a frame the window skips.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum FramePresent {
     Immediate,
     At(Instant),
     Idle,
-    /// Due now, only to show what another window's frame changed in the app. Asks no window to
-    /// follow it, so two windows cannot keep each other running.
-    Follow,
 }
 
 impl FramePresent {
@@ -559,47 +575,16 @@ impl FramePresent {
         }
     }
 
-    /// This window's next frame once another window ran one of its own, which may have changed
-    /// the app: due now, as a [`Self::Follow`] unless it was due for itself. A deadline still
-    /// ahead folds in.
-    ///
-    /// Every window follows each frame another window runs, as iced rebuilds every window's view
-    /// after each update: the host cannot see what a frame changed in the app. Refused: a repaint
-    /// the app asks of each window it changes (egui's `request_repaint_of`), or a revision it
-    /// bumps (Druid's `Data` diff), which a missed call leaves stale with no sign. Cost: a record
-    /// and a layout of each other window a frame, where damage paints what changed.
-    pub(super) fn followed(self, now: Instant) -> Self {
-        match self.resolve(now) {
-            Self::Immediate => Self::Immediate,
-            Self::At(_) | Self::Idle | Self::Follow => Self::Follow,
-        }
-    }
-
     /// This frame as the reduced-power interval holds it: due no sooner than `earliest_redraw_at`.
-    /// Kept apart from the window's own next frame, which keeps whether it is a [`Self::Follow`].
     pub(super) fn held_until(self, earliest_redraw_at: Option<Instant>) -> Self {
         let Some(at) = earliest_redraw_at else {
             return self;
         };
         match self {
-            Self::Immediate | Self::Follow => Self::At(at),
+            Self::Immediate => Self::At(at),
             Self::At(due) => Self::At(due.max(at)),
             Self::Idle => Self::Idle,
         }
-    }
-
-    /// This next frame once the platform asked for a redraw: due now, and a follow stays one.
-    pub(super) const fn owed(self) -> Self {
-        match self {
-            Self::Follow => Self::Follow,
-            Self::Immediate | Self::At(_) | Self::Idle => Self::Immediate,
-        }
-    }
-
-    /// Whether a frame due as this is the window's own, which the other windows follow when it
-    /// ran the app (`ran_app`). A paint-only frame, a caret's blink or a spinner's turn, ran none.
-    pub(super) fn leads(self, now: Instant, ran_app: bool) -> bool {
-        ran_app && self.resolve(now) != Self::Follow
     }
 }
 

@@ -156,11 +156,9 @@ impl<'a> Tooltip<'a> {
                     TooltipState::Visible
                 }
                 Some(since) => {
-                    if prev == TooltipState::Idle {
-                        // One wake at the threshold is enough; a stale one is a cheap no-op
-                        // frame.
-                        ui.request_repaint_after(delay);
-                    }
+                    // Asked every frame: a full wake queue folds a wake early, and the delay may
+                    // have moved since the last.
+                    ui.request_repaint_after(delay.saturating_sub(now.saturating_sub(since)));
                     TooltipState::Hovering { since }
                 }
             }

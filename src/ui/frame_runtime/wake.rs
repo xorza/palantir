@@ -19,6 +19,11 @@ impl WakeReasons {
         Self(self.0 | r.0)
     }
 
+    #[inline]
+    pub(super) const fn has_real(self) -> bool {
+        self.0 & Self::REAL.0 != 0
+    }
+
     /// `true` when `ANIMATION` is the only reason; gates `FramePlan::PaintOnly`.
     #[inline]
     pub(super) fn is_animation_only(self) -> bool {
@@ -28,6 +33,9 @@ impl WakeReasons {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Wake {
+    /// The soonest deadline asked of those merged here, less than one coalesce period before
+    /// [`Self::deadline`].
+    pub(super) first: Duration,
     pub(crate) deadline: Duration,
     pub(crate) reasons: WakeReasons,
 }
