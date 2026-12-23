@@ -274,7 +274,7 @@ Facts and sources: `.notes/research/2026-11-12-atlas-pools.md` and
   baseline's 256 MiB end at 64 Mpx of 4-byte texels. One past the limit panics with its size, as
   the caller chose it. Refused: bands across several buffers, a map state each on every capture
   for a target only a device the caller made at low limits, or a 16384² half-float one, needs; a
-  `ScreenshotRefusal` for it, a public case for a sizing mistake.
+  `ScreenshotError` for it, a public case for a sizing mistake.
 - **A copy between a buffer and a texture packs its rows where the device takes
   `UNRESTRICTED_BYTES_PER_ROW`** (`CopyPitch`), which wgpu reports on Vulkan, Metal and GL: a
   24-texel mask row stages 24 bytes, not 256, and 64 masks of 128² fit the belt's 1 MiB chunk

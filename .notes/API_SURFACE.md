@@ -2018,7 +2018,7 @@ Platform
 
 PlayError
     #[non_exhaustive]
-    enum PlayError: Clone, Debug, Display, Error, From<LocateError>, From<ScreenshotRefusal>, PartialEq
+    enum PlayError: Clone, Debug, Display, Error, From<LocateError>, From<ScreenshotError>, PartialEq
         Locate(LocateError)
         Unsettled { frames_recorded: u32 }
         Untypable { found: char }
@@ -2378,14 +2378,14 @@ Screenshot
         pub const fn region(&self) -> Rect
         pub fn place(&self, rect: Rect, picture: UVec2) -> Option<Rect>
 
-ScreenshotId
-    struct ScreenshotId: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
-
-ScreenshotRefusal
-    enum ScreenshotRefusal: Clone, Copy, Debug, Display, Eq, Error, PartialEq
+ScreenshotError
+    enum ScreenshotError: Clone, Copy, Debug, Display, Eq, Error, PartialEq
         EmptyRegion
         Full
-        impl From<ScreenshotRefusal> for PlayError
+        impl From<ScreenshotError> for PlayError
+
+ScreenshotId
+    struct ScreenshotId: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
 
 Scroll
     struct Scroll<'a>: Configure, ConfigureDefaults (blanket), Debug
@@ -3264,7 +3264,7 @@ Ui
         pub const fn set_vsync(&mut self, vsync: Vsync)
         pub const fn vsync(&self) -> Vsync
         pub const fn request_repaint(&mut self)
-        pub fn request_screenshot(&mut self, region: Option<Rect>) -> Result<ScreenshotId, ScreenshotRefusal>
+        pub fn request_screenshot(&mut self, region: Option<Rect>) -> Result<ScreenshotId, ScreenshotError>
         pub fn screenshot_taken(&self, id: ScreenshotId) -> Option<&Screenshot>
         pub fn request_repaint_after(&mut self, after: Duration)
         pub fn open_window(&mut self, token: WindowToken, config: WindowConfig)

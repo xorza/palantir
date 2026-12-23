@@ -333,7 +333,7 @@ mod output_validity_tests {
     use crate::ui::window_frames::present::present_strategy::PresentStrategy;
     use crate::ui::window_frames::present::screenshot_lane::PendingScreenshot;
     use crate::ui::window_frames::present::tests::{config, spec};
-    use crate::window::error::ScreenshotRefusal;
+    use crate::window::error::ScreenshotError;
     use crate::window::screenshot::{ScreenshotId, ScreenshotRequest};
     use std::ops::Range;
     use std::time::Duration;
@@ -542,7 +542,7 @@ mod output_validity_tests {
         // 2 fit beside the 6 owed; the third is refused.
         let second = ask_regions(&mut frames, 10..13);
         assert!(second[..2].iter().all(Result::is_ok), "{second:?}");
-        assert_eq!(second[2], Err(ScreenshotRefusal::Full));
+        assert_eq!(second[2], Err(ScreenshotError::Full));
         assert_eq!(second[3], second[0], "a repeat is no new ask");
 
         // A frame below paint drops what the window owed, which frees the room at once.
@@ -555,7 +555,7 @@ mod output_validity_tests {
     fn ask_regions(
         frames: &mut WindowFrames,
         asks: Range<usize>,
-    ) -> Vec<Result<ScreenshotId, ScreenshotRefusal>> {
+    ) -> Vec<Result<ScreenshotId, ScreenshotError>> {
         let region = |idx: usize| Some(Rect::new(idx as f32, 0.0, 1.0, 1.0));
         let mut got = Vec::new();
         let mut app = |ui: &mut Ui| {
@@ -1150,7 +1150,7 @@ mod screenshot_tests {
     use crate::ui::Ui;
     use crate::widget_core::configure::Configure;
     use crate::widgets::block::Block;
-    use crate::window::error::ScreenshotRefusal;
+    use crate::window::error::ScreenshotError;
     use crate::window::screenshot::{Screenshot, ScreenshotId};
 
     /// 64 × 48 physical pixels: logical 64 × 48 at scale 1, 32 × 24 at scale 2.
@@ -1330,7 +1330,7 @@ mod screenshot_tests {
         };
         assert_eq!(
             scene.window.ui_mut().request_screenshot(Some(empty)),
-            Err(ScreenshotRefusal::EmptyRegion),
+            Err(ScreenshotError::EmptyRegion),
             "an empty region asks nothing"
         );
     }

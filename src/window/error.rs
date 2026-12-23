@@ -1,4 +1,4 @@
-//! [`ScreenshotRefusal`]: why [`Ui::request_screenshot`](crate::Ui::request_screenshot) took no
+//! [`ScreenshotError`]: why [`Ui::request_screenshot`](crate::Ui::request_screenshot) took no
 //! ask.
 
 use crate::window::window_requests::MAX_PENDING_SCREENSHOTS;
@@ -7,7 +7,7 @@ use std::fmt;
 
 /// Why a window took no screenshot ask.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ScreenshotRefusal {
+pub enum ScreenshotError {
     /// The region holds no pixel of the window.
     EmptyRegion,
     /// The window already owes as many images as it holds at once (asked and not painted, or on
@@ -15,7 +15,7 @@ pub enum ScreenshotRefusal {
     Full,
 }
 
-impl fmt::Display for ScreenshotRefusal {
+impl fmt::Display for ScreenshotError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::EmptyRegion => f.write_str("the region holds no pixel of the window"),
@@ -27,4 +27,4 @@ impl fmt::Display for ScreenshotRefusal {
     }
 }
 
-impl error::Error for ScreenshotRefusal {}
+impl error::Error for ScreenshotError {}

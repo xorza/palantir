@@ -104,7 +104,7 @@ use crate::ui::resources::UiResources;
 use crate::ui::ui_preferences::UiPreferences;
 use crate::ui::window_theme::{Motion, WindowTheme};
 use crate::window::cursor_icon::CursorIcon;
-use crate::window::error::ScreenshotRefusal;
+use crate::window::error::ScreenshotError;
 use crate::window::screenshot::{Screenshot, ScreenshotId};
 use crate::window::vsync::Vsync;
 use crate::window::waker::Waker;
@@ -541,8 +541,8 @@ impl Ui {
     ///
     /// # Errors
     ///
-    /// [`ScreenshotRefusal::EmptyRegion`] for an empty region, or one wholly outside the window,
-    /// and [`ScreenshotRefusal::Full`] while the window owes eight images already; no image lands
+    /// [`ScreenshotError::EmptyRegion`] for an empty region, or one wholly outside the window,
+    /// and [`ScreenshotError::Full`] while the window owes eight images already; no image lands
     /// for either. An ask whose region the window shrinks past before the next frame lands
     /// nothing either.
     ///
@@ -556,7 +556,7 @@ impl Ui {
     pub fn request_screenshot(
         &mut self,
         region: Option<Rect>,
-    ) -> Result<ScreenshotId, ScreenshotRefusal> {
+    ) -> Result<ScreenshotId, ScreenshotError> {
         let window = self.frame_runtime.stamp().display.logical_rect();
         let region = region.map_or(window, |region| {
             vec2::offset(region.min);
@@ -564,7 +564,7 @@ impl Ui {
             region.clamp_to(window)
         });
         if region.is_paint_empty() {
-            return Err(ScreenshotRefusal::EmptyRegion);
+            return Err(ScreenshotError::EmptyRegion);
         }
         let id = self.host.window_requests.ask_screenshot(region)?;
         self.frame_runtime.request_repaint();

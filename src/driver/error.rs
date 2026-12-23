@@ -3,7 +3,7 @@
 
 use crate::driver::locator::Found;
 use crate::primitives::input::pointer::PointerKind;
-use crate::window::error::ScreenshotRefusal;
+use crate::window::error::ScreenshotError;
 use glam::Vec2;
 use std::error;
 use std::fmt::{self, Display, Formatter};
@@ -145,7 +145,7 @@ pub enum PlayError {
     /// A picture of a region that holds no pixel of the window.
     EmptyRegion,
     /// A picture of a window that owes as many as it holds at once
-    /// ([`ScreenshotRefusal::Full`]).
+    /// ([`ScreenshotError::Full`]).
     ScreenshotsFull,
     /// A picture of a window that paints no pixels: a harness below
     /// [`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu).
@@ -261,11 +261,11 @@ impl From<LocateError> for PlayError {
     }
 }
 
-impl From<ScreenshotRefusal> for PlayError {
-    fn from(refusal: ScreenshotRefusal) -> Self {
-        match refusal {
-            ScreenshotRefusal::EmptyRegion => Self::EmptyRegion,
-            ScreenshotRefusal::Full => Self::ScreenshotsFull,
+impl From<ScreenshotError> for PlayError {
+    fn from(error: ScreenshotError) -> Self {
+        match error {
+            ScreenshotError::EmptyRegion => Self::EmptyRegion,
+            ScreenshotError::Full => Self::ScreenshotsFull,
         }
     }
 }

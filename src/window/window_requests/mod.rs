@@ -2,7 +2,7 @@
 
 use crate::primitives::geometry::rect::Rect;
 use crate::window::cursor_icon::CursorIcon;
-use crate::window::error::ScreenshotRefusal;
+use crate::window::error::ScreenshotError;
 use crate::window::screenshot::{ScreenshotId, ScreenshotRequest};
 use crate::window::window_commands::WindowCommands;
 use crate::window::window_output::WindowOutput;
@@ -42,16 +42,13 @@ impl WindowRequests {
     /// Ask for an image of the logical `region`, already clamped to the window and not empty.
     /// Asking a region again in the same frame, as a replayed record pass does, returns the same
     /// id; a new ask past [`MAX_PENDING_SCREENSHOTS`] owed is refused.
-    pub(crate) fn ask_screenshot(
-        &mut self,
-        region: Rect,
-    ) -> Result<ScreenshotId, ScreenshotRefusal> {
+    pub(crate) fn ask_screenshot(&mut self, region: Rect) -> Result<ScreenshotId, ScreenshotError> {
         debug_assert!(!region.is_paint_empty(), "an empty region asks nothing");
         if let Some(asked) = self.screenshots.iter().find(|asked| asked.region == region) {
             return Ok(asked.id);
         }
         if self.screenshots_owed + self.screenshots.len() >= MAX_PENDING_SCREENSHOTS {
-            return Err(ScreenshotRefusal::Full);
+            return Err(ScreenshotError::Full);
         }
         let id = self.next_screenshot.unwrap_or(ScreenshotId::FIRST);
         self.next_screenshot = Some(id.next());

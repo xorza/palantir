@@ -513,7 +513,7 @@ pub use widgets::text_edit::{TextEdit, TextEditResponse};
 pub use widgets::tooltip::Tooltip;
 pub use widgets::tooltip::TooltipResponse;
 pub use window::cursor_icon::CursorIcon;
-pub use window::error::ScreenshotRefusal;
+pub use window::error::ScreenshotError;
 pub use window::screenshot::{Screenshot, ScreenshotId};
 pub use window::vsync::Vsync;
 pub use window::waker::Waker;
