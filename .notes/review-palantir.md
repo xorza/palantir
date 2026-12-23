@@ -9,7 +9,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 `src/`, and `ps/` is `palantir-showcase/`. Item names such as `UI-1` are the plan's, and each has
 one entry there.
 
-- [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions, what waits for you
+- [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
 - [Part 2: Plan](#part-2-plan): 20 batches, 239 items
 
 # Part 1: Proposal
@@ -140,8 +140,8 @@ pub(super) trait Paced {
     fn earliest_redraw_at(&self) -> Option<Instant>;
 }
 impl<W: Paced> WindowSet<W> {
-    /// `frame` answers whether the frame leads, or `None` for a skipped one.
-    pub(super) fn run(&mut self, slot: WindowSlot, frame: impl FnOnce(&mut W) -> Option<bool>);
+    /// `frame` answers whether the other windows follow it; a skipped frame answers `false`.
+    pub(super) fn run(&mut self, slot: WindowSlot, frame: impl FnOnce(&mut W) -> bool);
     pub(super) fn follow_all(&mut self);
 }
 
@@ -154,7 +154,8 @@ impl UiResources {
 ```
 
 - `FramePresent` holds *when* a frame runs, and no reason. `Window::ask_frame` asks for a record and
-  a frame; `Window::follow` asks for a follow and a frame.
+  a frame, for each event whose reason is the window's own; `Window::follow` asks for a follow and a
+  frame.
 
 ### GPU memory
 
@@ -208,7 +209,9 @@ impl<K: Copy + Eq + Hash, V> KeyedSlab<K, V> {
     pub(crate) fn contains(&self, key: &K) -> bool;              // #[cfg(test)], its callers are tests
     pub(crate) fn get(&self, key: &K) -> Option<&V>;
     pub(crate) fn get_mut(&mut self, key: &K) -> Option<&mut V>;
-    /// Files under `key`, which must be absent, the value `make` builds from its slot.
+    /// Files `value` under `key`, which must be absent.
+    pub(crate) fn insert(&mut self, key: K, value: V) -> &mut V;
+    /// [`Self::insert`] of the value `make` builds from its slot; nothing is filed where it fails.
     pub(crate) fn try_insert_with<E>(&mut self, key: K, make: impl FnOnce(u32) -> Result<V, E>) -> Result<&mut V, E>;
     pub(crate) fn remove(&mut self, key: &K) -> Option<V>;
     /// Drops the entry in `slot` if `is_gone` still names its value.
@@ -473,11 +476,21 @@ impl GridDef {
 // widgets/scroll/viewports.rs, new, in place of `FocusedScroll`
 pub(super) struct Viewports { frame: u64, cur: Vec<Viewport>, last: Vec<Viewport> }
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Viewport { id: WidgetId, geometry: ScrollGeometry, band: PanBand }
+pub(super) struct Viewport { pub(super) id: WidgetId, pub(super) frame: ScrollFrame, pub(super) band: PanBand }
 impl Viewports {
+    /// Notes a scroll before its body. The first note of a new `render_frame` turns `cur` into `last`;
+    /// a second pass drops the rows from this id on.
+    pub(super) fn note(&mut self, render_frame: u64, viewport: Viewport);
     pub(super) fn innermost(&self, ui: &Ui) -> Option<WidgetId>;
 }
-// widgets/scroll/mod.rs: `None` with no arranged box
+// widgets/scroll/mod.rs, private to the folder
+/// What a scroll authored that its geometry needs, and nothing measured.
+#[derive(Clone, Copy, Debug)]
+struct ScrollFrame { axes: ScrollAxes, reserve: Spacing, padding: Spacing, content_margin: Spacing, bar_thickness: f32, min_thumb: f32 }
+impl ScrollFrame {
+    /// The geometry of scroll `id` now: last frame's boxes, and the offset and zoom its state holds.
+    fn measure(self, ui: &Ui, id: WidgetId) -> ScrollGeometry;
+}
 impl ScrollGeometry {
     fn bounds(&self) -> Option<ScrollBounds>;
 }
@@ -518,7 +531,8 @@ pub(crate) trait AreaValue {
 ```
 
 - A scroll notes itself before its body, so an outer row stands before its inner ones. Both lists
-  are reused and allocate nothing when warm.
+  are reused and allocate nothing when warm. A row holds what was authored; boxes and offsets are
+  read when it is used, so no row is a frame late.
 - A scroll with no measured box has no bounds: its geometry answers `Option<ScrollBounds>`, so an
   offset cannot be clamped to a box that is not there.
 - Checker and handles are placed by layout and by the tile, so no size is read from last frame.
@@ -743,7 +757,7 @@ WinitHost<T>
    │     └─ owns WgpuBackend           rebuilt whole after a device loss
    │        ├─ owns Gpu ─ shared DeviceHealth(Arc<AtomicBool>)
    │        ├─ owns AtlasPool { a PageList a format { dry, content (new) }, RowTable, moves }
-   │        ├─ owns AtlasTextures, RowTexture, UploadStaging, DisplayFrames, pipelines, EffectStore
+   │        ├─ owns AtlasTextures, RowTexture, UploadStaging, DisplayFrames, pipelines, WgpuEffectStore
    │        ├─ owns TextBackend, IconBackend ─ RasterAtlas<K> ─ KeyedSlab<K, AtlasSlot> (new)
    │        ├─ owns CutoutPlacements ─ KeyedSlab<CutoutKey, PlacedTable> (new)
    │        ├─ owns Backdrops ─ KeyedSlab<ResultKey, Kept> (new)
@@ -984,6 +998,10 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
 - **The runtime holds why a frame runs, the host when.** Refused: a cause on `FrameSpec`, which dies
   with a frame a hidden window skips; letting any frame that recorded lead the others, with which
   two spinner windows wake each other for ever.
+- **The host states its own reasons, the runtime weighs them.** An event that is one window's own asks
+  for a record, a change every window sees asks each to follow, and a frame leads unless a follow is
+  its one cause. Refused: a moved baseline as a cause, with which windows that share one settings
+  write would each lead the others.
 - **At four full pages the grace ends.** An item this frame did not draw goes, as the other choice is
   a hole. As Skia evicts any flushed plot at its last page
   ([GrDrawOpAtlas](https://github.com/google/skia/blob/main/src/gpu/ganesh/GrDrawOpAtlas.cpp)).
@@ -997,6 +1015,12 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   and Parley's cursor ([source](https://docs.rs/parley/latest/src/parley/editing/cursor.rs.html)).
   Refused: a side beside the byte in the edit state, which a writer can forget; cosmic's `hit` and
   `cursor_position`, which work a glyph at a time and leave out the side.
+- **A wrong answer is refused, not guessed.** A refused clipboard read is an error, `Ui::inspect`
+  inside a record and a screenshot past the device's buffers are named panics, and a wrapping row
+  compares exact extents, as Flexbox 9.3 does, within 1/64 px for its own rounding. Refused: the old
+  copy, an empty list, and a pixel grid that hides an overflow of 63/64 px.
+- **A field takes the chords it binds and no others**, six of them, so an app's Ctrl+Shift+A reaches
+  it past a focused field.
 - **A field's edit menu is part of its session.** As Qt's `QLineEdit`, which does not finish an edit
   when focus goes to its own popup
   ([source](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qlineedit.cpp)).
@@ -1007,11 +1031,28 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
 - **A press focuses what it hit or a focusable ancestor of it**, never what lies under a cover.
 - **An event waits while one of its frame reads the state it changes.** A move waits for a press or
   release, an arrow for typed keys, a composition for a Tab. Cost: one frame, once a gesture.
-- **An invisible overlay is a closed one**; a disabled one that blocks still takes the keys.
-  As an HTML dialog under a `display: none` ancestor is not shown.
+- **An overlay hides with the widget it was raised from**, and shows again with it: hidden, it paints
+  nothing, blocks nothing and takes no key. As CSS takes an element that is no longer rendered out of
+  the [top layer](https://drafts.csswg.org/css-position-4/#top-layer). Refused: closing it, which
+  loses a dialog's state when its owner hides for a moment; leaving it on screen, blocking a window
+  with no owner in sight.
+- **A disabled overlay still takes the keys and still dismisses**, by Escape and by a press outside,
+  so no key reaches the layer under it and a person can leave it. As an HTML popover's
+  [close watcher](https://html.spec.whatwg.org/multipage/popover.html) is enabled whatever its
+  element's state. Refused: an overlay only the app can close, whose own buttons are dead.
+- **The first arrow enters a menu the pointer opened**, at the first row, the last, or a combo's pick,
+  as Qt's [`QMenu`](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qmenu.cpp) does with
+  no current action. Refused: focus on every open, as the
+  [menu pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/) of the W3C has it, which moves
+  focus on a click; a rule in the shared traversal, which would know menus.
+- **A combo scrolls its list, a menu's body is the app's.** The combo owns its rows, as egui's
+  [`ComboBox`](https://github.com/emilk/egui/blob/main/crates/egui/src/containers/combo_box.rs)
+  and Fluent's `Listbox` do. Refused: a scroll around every menu, which nests in one the app wrote
+  and carries a search field above it away.
 - **Reveal pans each scroll from the innermost out**, as CSSOM View's
   [scroll into view](https://drafts.csswg.org/cssom-view/#scroll-a-target-into-view). Refused: view
-  rects kept in the cascade, which a refresh leaves stale.
+  rects kept in the cascade, which a refresh leaves stale; each scroll's geometry kept from last
+  frame, which was measured from the layout before it.
 - **A fill track counts its content in a grid's least size**, as CSS Grid's `1fr` has an
   automatic minimum ([fr](https://www.w3.org/TR/css-grid-1/#fr-unit)).
 - **An overlay that fits on neither side takes the roomier one**, as Floating UI's `flip` with
@@ -1022,49 +1063,55 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   Refused: range checks on the message, which still act on one whose values fit.
 - **A NEON half conversion is std's intrinsic**, stable since 1.94. Refused: the inline assembly,
   which claims to keep flags it changes.
-- **An effect's WGSL declares no `override`**, as nothing can set one.
+- **An effect's WGSL declares no `override`**, as nothing can set one; the load refuses it by a case
+  of its own.
+- **A place an app names answers why it found nothing, and the locator adds its own text**, so no app
+  fills in a field it does not know. Refused: an associated error type, which puts a type parameter
+  on every error that holds it.
 - **Reflect runs start to end first**, as
   [SVG 2](https://www.w3.org/TR/SVG2/pservers.html) defines it.
+- **A picked menu row wears ordinary ink, and its tick marks it**, as Fluent's list
+  [option](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-combobox/library/src/components/Option/useOptionStyles.styles.ts)
+  does, so the text floor holds for every accent. Refused: a darker light accent, which moves every
+  control that wears it.
+- **A fill under text is the strongest wash that keeps the text at its floor**, searched on every
+  ground it lies on, for a selection and a drag value's range alike. Refused: a fixed alpha, which
+  took the dark figures to 2.28:1; a bar under the figures, a new look in light for a fault in dark.
+- **The float shadow is Fluent's `shadow16` key layer**: 8 px down, σ 8, as CSS takes a
+  [blur radius](https://drafts.csswg.org/css-backgrounds-3/#shadow-blur) of 16 px for twice σ.
+  Refused: σ 16, a softness of no source.
 - **A focus ring is two bands**, so one shows on any stock ground, after WCAG technique
   [C40](https://www.w3.org/WAI/WCAG22/Techniques/css/C40). Its inner band is 1 px, as WinUI's, so it
-  does not claim C40's guarantee for any background. (Waits for Q1.)
+  does not claim C40's guarantee for any background. Refused: two bands of 2 px, which run into a
+  segment's label and miss C40's 9:1 in light anyway; one band in another color, which some ground hides.
+- **The text probe keeps the side of a byte to the crate** until a caller outside it needs one.
+  Refused: exporting `TextPos` now, with `byte_at` and `caret_at` changed for no caller.
+- **The visual tests that need no golden join the gate**, if they fit its time; the goldens stay by
+  hand. Refused: the whole suite by hand, which leaves the damage oracle unrun.
+- **Touch is not a target yet**: its measurement goes to `.notes/TODO.md`. Refused: slops guessed for
+  a finger, with a public event changed for them.
+- **The public names follow the rules `AGENTS.md` states**, and are renamed where they do not, in a
+  batch of their own: `desktop_pos`, `ScreenshotError`, `set_time`, `Palette::stock`,
+  `scroll_notches`. Refused: a noted exception for each.
+- **An error the device, the system or a host adds cases to is `#[non_exhaustive]`**; one that says
+  which of palantir's own rules an input breaks is exhaustive, so a caller's match shows a new rule.
+  Refused: the mark on none, with which each new device failure breaks every caller's build.
+- **A type a root method returns is at the root**, `AnimatedLook` with it. What only a root trait's
+  methods name, for those who implement it, stays in `palantir::widget`.
+- **The list of allowed abbreviations holds the common words the crate uses**, `len`, `iter` and
+  `params` among them; the rare ones are spelled out. Refused: renaming some 4000 sites, std's own
+  words among them.
 
-## Waits for you
-
-Each of these changes what a user of the crate sees, or its public API. The pick is what the plan is
-written for; another answer changes only the items named. `CI-5` and the rest of the first batch also
-need runs.
-
-| | Question | Pick, and what it costs | The other way | Items |
-|---|---|---|---|---|
-| Q1 | May the four stock colors and looks below their contrast floor change? A picked menu row reads 3.74:1 hovered in light, the focus ring 1:1 on an accent fill, the dark range fill 2.28:1 under its figures. | Yes: a picked row in ordinary ink with its tick; a ring of 2 px and a 1 px inner band; a much fainter dark range fill. Look at a shot of each first. | A darker light accent, which moves every accent; the ring's color alone, which leaves the fault; the fill as it is. | TH-1, TH-2, TH-4 |
-| Q2 | The float shadow is twice as soft as the Fluent shadow its comment cites. | σ 8, as cited. Half the damage margin too. | Keep 16 and drop the claim. | TH-5 |
-| Q3 | Does an overlay hide with the widget it was raised from? | Yes. It shows again with its owner. | No, and `Visibility`'s doc says so. | SC-3 |
-| Q4 | Does a disabled overlay still close on Escape or a press outside? | Yes: its own Close button is dead, so nothing else could. | No: the app alone closes it. | SC-1 |
-| Q5 | Does an arrow key enter a menu the pointer opened? | Yes, as native menus do. | No: Tab alone. | WO4 |
-| Q6 | A long combo list runs off the window. What scrolls? | The combo's list alone, as its rows are its own. | Every menu, which would scroll away a search field an app puts in one. | WO3 |
-| Q7 | Does a pointer move wait for a press of the same frame? | Yes: a text selection then starts exactly where it was pressed. One frame later, once, at a fast drag. | Hold the pointer's leaving alone, which keeps the wrong anchor. | CI-2 |
-| Q8 | A clipboard read is refused by the system right after our own copy. | Answer the error. That paste does nothing and is repeated. | Answer our old text, which may no longer be what was copied. | PI-4 |
-| Q9 | A wrapping row lets a line pass its container by up to 63/64 px, and a test pins it. | Exact, with 1/64 px of tolerance. | Keep the whole-pixel grid. | LA5 |
-| Q10 | `Ui::inspect` inside a record reads a cleared tree. | Panic with a message, as `request_relayout` does. | Answer empty, which reads as "no widgets"; keep a copy of the tree. | UI-2 |
-| Q11 | A screenshot past the device's buffer limit. | A named panic: the caller chose the size. | A new refusal case, a public enum change. | GF1 |
-| Q12 | `KeyPress::class` calls any chord on an edit letter an edit, so a field swallows Ctrl+Shift+A. | Only the six real chords are edits. | Keep it. | PI-1 |
-| Q13 | Four public additions: `LocateMiss` with a changed `Locate::find_all`, `TextRun::new` and its `with_*`, `Rect::from_center_size`, `EffectError::Override`. The first also edits Darkroom. | Take all four. | Each stands alone. | AP2, AP6, AP7, PC-3 |
-| Q14 | Public renames: `physical_pos` → `desktop_pos` (and its `with_*`), `ScreenshotRefusal` → `ScreenshotError`, `at` → `set_time` on two hosts, `Palette::for_scheme` → `stock`, `scroll_lines` → `scroll_notches`; and the parameter name `current` → `cur` of `TextEdit::buffered`, which no call sees. | All: each breaks a stated rule. `set_time` is 122 test calls or more. | Each stands alone, as a noted exception. | HW-1R, AP11 to AP14, MG11 |
-| Q15 | `AnimatedLook` moves from `palantir::widget` to the root, where the method that returns it is. | Yes. | Leave it. | AP10 |
-| Q16 | Does the text probe export which side of a wrap a byte is on? | Not yet: no caller outside the crate. The methods already have the shape. | Export `TextPos`, and change `byte_at` and `caret_at`. | TX-1 |
-| Q17 | Do the visual suite's 59 tests that need no golden join the gate? | Yes, if they fit in 30 s: they hold the one check that a partial repaint equals a full one. | Leave the suite by hand. | SW3 |
-| Q18 | Is touch a target now? Slops are sized for a mouse. | Put it in `.notes/TODO.md` with its measurement. | Measure and change `InputEvent::PointerPressed`. | CI-5 |
-| Q19 | No headless host can set a double-click time, though a doc says so. | Correct the doc. | Four setters. | HD-11 |
-| Q20 | Two rules in `AGENTS.md`: which errors are `#[non_exhaustive]`, and an abbreviation list that calls itself closed but leaves out `len`, `buf`, `params` and about 40 more in use. | State the error rule the marks already follow. Add the common words to the list and rename only the rare ones. | Rename over 4000 sites. | AP9, MG12 |
+Nothing waits for an answer: the changes to the public API, the looks and the behavior that these
+decisions name are approved. The first batch still needs its runs.
 
 # Part 2: Plan
 
 Batches run in this order, most impactful first, each after what it needs. Each leaves the build and
 the tests green, and ends with the gate of `AGENTS.md`; a rendering change also with `cargo visual`,
 and a public one with `cargo drive surface`. Whoever addresses an item deletes it. A decision that an
-item makes goes to the `AGENTS.md` of its subsystem in the same commit. An item marked *Decision (Qn)*
-is written for the pick in [Waits for you](#waits-for-you).
+item makes goes to the `AGENTS.md` of its subsystem in the same commit.
+A choice an item marks *Decided* is settled.
 
 ## Batch 1: measure first
 
@@ -1108,11 +1155,11 @@ the damage bench its new baseline, and no old number compares.
 
 - [ ] **M10: a restored window on macOS (HW-1).** Open an app with a saved geometry, quit it, open it again, and compare the saved y, three times over. Confirms: y falls by the title bar's height, about 28 points, each time. If it does not, HW-1 leaves out `frame_position`'s macOS arm.
 
-- [ ] **M11: the visual tests without a golden (SW3).** Run the 59 on a branch on each CI system, and time them beside `gate-test`. Confirms Q17's pick: they pass, or fail only where a tolerance belongs to one adapter, and fit in 30 s. Refutes: they do not fit; the suite stays by hand.
+- [ ] **M11: the visual tests without a golden (SW3).** Run the 59 on a branch on each CI system, and time them beside `gate-test`. Confirms SW3's split: they pass, or fail only where a tolerance belongs to one adapter, and fit in 30 s. Refutes: they do not fit; the suite stays by hand.
 
 - [ ] **M12: goldens and shots of today.** `cargo visual` on the unchanged tree, stale goldens rewritten with `UPDATE_GOLDEN=1`, and `cargo shot` of the pages a look changes: gradients, menus, focus, drag values, floats, glass, color pickers, shadows. Every rendering batch is compared with these.
 
-- [ ] **M13: whether touch meets the mouse's slops (CI-5; only with Q18).** On a touchscreen, `Press::travel.length()` at release over about 50 deliberate taps on one button. Confirms: more than 2 of 50 pass 4 px; the target is then `InputEvent::PointerPressed { button, kind: PointerKind }` with slops of 18 and 100 px for a finger, as Flutter's `kTouchSlop` and `kDoubleTapSlop`. Refutes: none do. With Q18's pick, this goes to .notes/TODO.md instead.
+- [ ] **M13: whether touch meets the mouse's slops (CI-5).** No run now: palantir's slops are sized for a mouse, and touch is not a stated target. Add to .notes/TODO.md: on a touchscreen, `Press::travel.length()` at release over about 50 deliberate taps on one button; more than 2 of 50 past 4 px ask for `InputEvent::PointerPressed { button, kind: PointerKind }`, a public change, with slops of 18 and 100 px for a finger, as Flutter's `kTouchSlop` and `kDoubleTapSlop`.
 
 ## Batch 2: why a frame runs
 
@@ -1129,15 +1176,15 @@ UI-1, UI-6 and HW-8 are one change. FR-2 follows it.
   - **Target:**
     - src/ui/frame_runtime/mod.rs: `follow_requested: bool`; `pub(crate) const fn request_follow(&mut self)`. `take_frame_plan` consumes it with `mem::take`, as `repaint_requested`; it is not part of the report's `repaint_requested`. It stays set through a hidden, rate-held or recovery-held frame. `withdraw_requests` leaves it alone (it is already consumed).
     - wake.rs: `pub(super) const fn has_real(self) -> bool`.
-    - Rule in `take_frame_plan`: `let followed = mem::take(..); let own = repaint_requested || input_forces_record || input.close_requested || fired_reasons.has_real();` `paint_only` also requires `!followed`. `FramePlan::FullRecord { base: DamageBase, leads: bool }` with `leads = own || !followed`: a recorded frame leads unless a follow is its only cause, so a first frame, an expose and a baseline move lead as today. `PaintOnly` holds no `leads`, so it cannot lead.
+    - Rule in `take_frame_plan`: `let followed = mem::take(..); let own = repaint_requested || input_forces_record || input.close_requested || fired_reasons.has_real();` `paint_only` also requires `!followed`. `FramePlan::FullRecord { base: DamageBase, leads: bool }` with `leads = own || !followed`: a recorded frame leads unless a follow is its only cause, so a frame nothing followed leads as today. A baseline move alone is not a cause of its own, as a settings write and a load move every window's baseline and `follow_all` already reaches each. A resize or a first frame that a follow also flagged must lead, so the host states it: see `ask_frame`. `PaintOnly` holds no `leads`, so it cannot lead.
     - `RecordedFrame { .., leads: bool }` (false on paint-only); the field carries the same `cfg_attr(all(not(feature = "winit"), not(test)), expect(dead_code, reason = ".."))` form host_device.rs uses. `FrameProcessing::ran_app` goes; `RanFrame::ran_app` becomes `leads`.
     - src/host/winit/window/mod.rs: `enum FramePresent { Immediate, At(Instant), Idle }`. `Follow`, `followed`, `leads` and `owed` go, `owed`'s caller setting `Immediate`; `held_until` loses its `Follow` arm. Its decision text (every window follows, and what was refused) moves to `WindowSet::run`.
-    - window_set/mod.rs: `Paced` keeps `next`, the recovery hold, `request_redraw`, `earliest_redraw_at`, and gains `fn follow(&mut self)`. `WindowSet::run(&mut self, slot, frame: impl FnOnce(&mut W) -> Option<bool>)` where the bool is `leads`; it loses `started` and `clock`. `follow_all(&mut self)` loses `now`.
-    - `Window::follow`: `request_follow()` on the frames' `Ui`, then `next = Immediate`. New `Window::ask_frame(&mut self)`: `request_repaint()`, then `next = Immediate`; used by the `Repaint` arm, `Occluded(false)` and the restore from minimized. The input, scale, size and close arms keep setting `Immediate`, as the plan already reads their reason.
+    - window_set/mod.rs: `Paced` keeps `next`, the recovery hold, `request_redraw`, `earliest_redraw_at`, and gains `fn follow(&mut self)`. `WindowSet::run(&mut self, slot, frame: impl FnOnce(&mut W) -> bool)`, the bool being whether the others follow: `RanFrame::leads`, and `false` where `Window::frame` skipped. It loses `started` and `clock`. `follow_all(&mut self)` loses `now`.
+    - `Window::follow`: `request_follow()` on the frames' `Ui`, then `next = Immediate`. New `Window::ask_frame(&mut self)`: `request_repaint()`, then `next = Immediate`; used by every arm whose reason is this window's own and that the plan cannot read: `Repaint`, `Occluded(false)`, the restore from minimized, a `Resized` that changed the surface, `ScaleFactorChanged`, and `Window::new` for the first frame. So a follow that lands beside one of them does not take its lead, and an opener still sees `is_window_open` turn true. The input and close arms keep setting `Immediate`, as the plan reads their reason, and so do a shot, a device loss and a lost swapchain, which change nothing another window reads.
     - `Waker` doc (src/window/waker.rs): the three per-host sentences become one, "The window's next frame takes the wake as a repaint request, so it runs the app." Keep the harness-settle sentence.
     - Checked by hand. Two spinners, input in A: A records and leads, B is flagged, records, does not lead; A's next frame has its `ANIMATION` wake alone and is paint-only: one follow, then paint-only frames for both. `run_on_main`: both follow, neither leads. Hidden: the flags wait on the `Ui`, and the first shown frame records. A `REAL` wake due with a follow leads, as today.
     - Tests:
-      - `frame_classification_covers_external_entry_facts` (src/ui/frame_runtime/tests.rs), rows on a warm runtime: ANIMATION -> PaintOnly; ANIMATION + repaint -> FullRecord{Prev, leads: true}; ANIMATION + follow -> {Prev, false}; follow alone -> {Prev, false}; REAL + follow -> {Prev, true}; nothing -> {Prev, true}.
+      - `frame_classification_covers_external_entry_facts` (src/ui/frame_runtime/tests.rs), rows on a warm runtime: ANIMATION -> PaintOnly; ANIMATION + repaint -> FullRecord{Prev, leads: true}; ANIMATION + follow -> {Prev, false}; follow alone -> {Prev, false}; repaint + follow, which is what a resize or a first frame beside a follow makes -> {Prev, true}; REAL + follow -> {Prev, true}; nothing -> {Prev, true}.
       - src/ui/tests/repainting.rs: a window with a forever spinner: due wake -> PaintOnly; `request_follow` -> SingleLayout, `leads == false`; next due wake -> PaintOnly.
       - window_set/tests.rs: `FakeWindow` counts follows; `windows_settle_after_one_follow_each` and the `frames_until_idle` table of window/tests.rs move onto it, with the two-spinner row: input in A gives exactly one follow of B and none of A.
   - **Public API:** behavior only: `Waker::wake` and `HostHandle::run_on_main` run the app beside an animation, as their docs say. `Waker` doc text.
@@ -1154,7 +1201,7 @@ UI-1, UI-6 and HW-8 are one change. FR-2 follows it.
   - **Needs:** UI-1, in the same change
 
 - [ ] **FR-2: A font or an effect loaded by one window leaves the winit host's other windows on the old text and paint until some event.**
-  - **Where and what:** src/host/winit/runtime.rs:347 reads only `settings().take_change()`. `load_font` moves `font_epoch` (src/text/shaper.rs:164) and `load_effect` moves the registry's epoch (src/effect/effect_registry.rs:349); both are in `RecordBaseline`, which only a frame already running reads.
+  - **Where and what:** src/host/winit/runtime.rs:347 reads only `settings().take_change()`. `load_font` moves `font_epoch` (src/text/shaper.rs:164) and `load_effect` moves the registry's epoch (src/effect/effect_registry.rs:349); both are in `RecordBaseline`, which only a frame already running reads. A load inside a frame that leads reaches the others, as they follow that frame. What is lost is a load in a frame that only follows, and one made outside any frame, through a `TextShaper` the app or a second host holds. It is the gap `take_change` closes for a setting.
   - **Target:** src/ui/resources: `#[derive(Clone, Copy, Debug, PartialEq, Eq)] pub(crate) struct LoadEpochs { font: u32, effect: u32 }` and `UiResources::load_epochs(&self) -> LoadEpochs`, both gated as `take_change` is. `WinitRuntime` holds `loads: LoadEpochs`, set in `new` after the app's factory. `repaint_on_shared_change`:
     ```rust
     let resources = &self.core.cpu.resources;
@@ -1207,7 +1254,7 @@ UI-1, UI-6 and HW-8 are one change. FR-2 follows it.
   - **Where and what:** src/ui/mod.rs:1291; src/ui/inspected_widget.rs `collect` takes `endpoint.node` from the last cascade and reads `forest.trees`, which `pre_record` cleared. The doc has no `# Panics`. All callers (src/driver/locator.rs:202, 233; showcase src/bench.rs:64; darkroom's src/driver/state.rs:146; tests) run between frames.
   - **Target:** in `Ui::inspect`, `#[track_caller]`, `assert!(!self.forest.is_recording(), "Ui::inspect inside a record pass: the last frame's widgets are gone, read them between frames")` and a `# Panics` section, as `request_relayout` (src/ui/mod.rs:485) does for the opposite case. `Forest::is_recording` exists (src/scene/forest.rs:191). Test: one `should_panic(expected = "inside a record pass")` in inspected_widget.rs.
   - **Public API:** a documented panic where there was an undocumented one or a wrong answer
-  - **Decision (Q10):** may `Ui::inspect` panic inside a record? Options: (1) panic with a message; (2) answer empty, which hides the misuse and reads as "no widgets"; (3) keep a copy of last frame's tree, which costs memory and a copy a frame for a call nobody makes. Pick: 1.
+  - **Decided:** panic with a message. Refused: answering empty, which reads as "no widgets"; a copy of last frame's tree, which costs memory and a copy a frame for a call nobody makes.
 
 - [ ] **UI-7: `WindowRequests` docs say the cursor has no `Ui` reader and only `vsync` reads back.**
   - **Where and what:** src/window/window_requests/mod.rs:19, 27; `Ui::cursor` (src/ui/mod.rs:512) and `Ui::ime_area` (:1363) read the levels.
@@ -1322,7 +1369,7 @@ GA-1 and GA-3 are one change.
   - **Target:** `max_buffer_size: ceiling.max_buffer_size.max(BASELINE.max_buffer_size)` in `against`, so an adapter under 256 MiB is still refused. Bands are refused: what is left is a caller-supplied device at the default limit with a target over 64 Mpx, or a 16384² half-float target, for a multi-buffer map state on every capture. In their place `ReadbackStaging::new` asserts, in release too, `bytes <= gpu.device.limits().max_buffer_size` with the size and limit in the message, and `request_screenshot` and the offscreen docs gain that `# Panics`. `rows_into` reserves `self.row as usize * self.size.y as usize`, as the u32 product can wrap once the limit is up.
     - Tests: `against` at a ceiling of 1 GiB -> 1 GiB; at 256 MiB -> 256 MiB; at 128 MiB -> `Limit { name: "max_buffer_size", .. }`.
   - **Public API:** behavior only: `DeviceRequirements::limits` holds the adapter's buffer limit; two docs gain a `# Panics`
-  - **Decision (Q11):** a screenshot past the limit on a caller's device: panic (pick: it is a sizing error the caller controls, and stays as today but named), or a new `ScreenshotRefusal` case (a public enum change)
+  - **Decided:** the named panic: the caller chooses the size. Refused: a new `ScreenshotRefusal` case, a public enum change for a sizing error.
 
 - [ ] **FR-5, GP4: Retained buffers grow by `reserve_exact`, so a slowly growing scene reallocates on each frame that adds an entry.**
   - **Where and what:** each site clears and refills a kept buffer: src/cascade/engine.rs:357, src/gpu/gpu_paint/gpu_views.rs:107, src/text/cosmic/mod.rs:593, src/widgets/dock/dock_view.rs:557, src/widgets/tabs/tabbed_view.rs:199, src/gpu/pipeline/quad_pipeline/cutout_plan/mod.rs:335-336. No recorded reason for the exact form (searched `.notes/` and the AGENTS files).
@@ -1396,10 +1443,7 @@ TX-1 is one change of its own, and WT9 comes after it. WT15 and WT16 share its f
     - WT7: in `multi_click.rs`, "foo-bar", a double click at 3/4 of the second `o` selects 0..3, at 1/4 of `-` selects 3..4. In `word_nav.rs`, `at_word_end_picks_previous` becomes (5, 5..5) and `end_of_buffer` (11, 11..11).
     - Existing tests that must stay green unchanged: `byte_at_xy_cosmic_path_hits_each_caret_and_clamps`, `caret_and_hit_test_round_trip_in_block_local_space`, the two middle-cut tests, `a_truncated_run_hits_inside_its_kept_prefix`.
   - **Public API:** behavior only, no item changes. `caret_at(byte)` at a wrap that drops no space answers the lower row's start, not the upper row's end; a byte whose blank the wrap dropped answers the end of the row before it; `byte_at` left of a centered, right-aligned or RTL row answers that side's edge, and inside an RTL ligature the right half. State the wrap rule in both docs. Darkroom reads only `size()`, so no caller moves.
-  - **Decision (Q16):** does the public probe expose the side?
-    - (a) `TextPos`, `hit`, `caret`, `row_range` stay crate-private; `byte_at` and `caret_at` are sugar. No signature changes. A widget author who builds a wrapped editor outside the crate cannot place a caret at an upper row's end.
-    - (b) Export `TextPos` and `TextAffinity`; `byte_at` becomes `hit -> TextPos`, `caret_at` takes a `TextPos`. Flutter's and Parley's surface.
-    - Pick (a): visibility widens only for a real caller, none exists, and the rich-text editor lives in the crate. (b) stays a clean later step, as the methods already have that shape.
+  - **Decided:** `TextPos`, `hit`, `caret` and `row_range` stay crate-private, as no caller outside the crate exists; exporting them later changes `byte_at` and `caret_at` alone.
   - **Needs:** land as one change, before WT9. The `TextRow` walk makes TX-9 easier to do after it.
 
 - [ ] **WT9: a click while the input method composes lands past where it was aimed.**
@@ -1678,14 +1722,14 @@ In this order. CI-1 takes the click half of WO1 with it, as alone it leaves a cl
   - **Where and what:** `Forest::push_layer` hands the plane only `ancestor_disabled()`. An in-tree case: `Expander::keep_body(true)` closed over an open combo leaves the list on screen. Darkroom: the menus of ports hang beside the hidden words, not under them; only the header's cache menu and the value column's combos sit under `.visibility(words)`, and they would hide with a node zoomed to its title, which is right. A node's first, unseen frame raises nothing.
   - **Target:** `PendingRoot { placement, layer, inherited: Inherited }`; `RecordingScratch::inherited(&self) -> Inherited` (the open frame's, else pending's, else `ROOT`) replaces `ancestor_disabled`, whose callers read `.disabled`; crate-private `Ui::recording_inherited(&self) -> Inherited` forwards it. `Tree::open_node` for a root: stamps disabled as now, and when `inherited.invisible` sets the root's visibility to `Collapsed` through `pub(super) PackedLayoutMeta::with_visibility`. Claim, hits and paint then go together, and by CI-8 the root row. `Modal::show` arms its cancel only when `!ui.recording_inherited().invisible`, so an unseen dialog closes no menu. The open state stays, so the overlay shows again with its owner. Test: `a_layer_raised_from_a_disabled_scope_is_disabled` gains hidden and collapsed owners: the button has no paint rect, a click at its place reaches a button in `Main`, and a `Block` barrier over the surface silences nothing. Correct `RecordingScratch`'s doc in passing: `pop_layer` clears `pending`, not `close_node`.
   - **Public API:** behavior only
-  - **Decision (Q3):** should an overlay hide with its owner? (a) yes, as HTML does for a dialog or popover under `display: none`, top layer included; (b) no, and `Visibility`'s doc says so. Pick (a): `Visibility` already promises descendants are never visited, and the disabled bit already passes.
+  - **Decided:** the overlay hides with its owner and shows again with it. Refused: closing it, which turns a hidden widget into a changed app state; leaving it on screen, against `Visibility`'s own doc.
   - **Needs:** CI-8
 
 - [ ] **SC-1: a disabled overlay keeps its barrier but loses its key claim, so the keys reach the layer under it.**
   - **Where and what:** src/cascade/engine.rs `keyboard_off = rows.disabled || rows.invisible || inert` also gates the scope row. A modal under a disabled ancestor (`push_layer` passes the bit on) stops the pointer, while Ctrl+S and arrows reach `Main`.
   - **Target:** in `TreeSink::emit`, for the scope's filter alone: `let scope_off = rows.invisible || inert || (rows.disabled && !attrs.blocks_below());`. Focusability and Tab stops keep `keyboard_off`. Dismissal stays live while disabled: `OverlayScope::barrier_clicked` reads the click through a crate-private `Ui::barrier_response(id)` that skips `merge_disabled`, since `Input::response` keeps the interaction and `Ui::response_for` clears it. Tests: a disabled column in `only_pass_through_leaves_the_keyboard_to_the_layers_below` (a blocking overlay still silences `Main`), and in overlay_scope.rs's close table: disabled + Escape → `Dismissed`, disabled + barrier press → `Dismissed` for both `Barrier::Root` and `Barrier::Surface`.
   - **Public API:** behavior only
-  - **Decision (Q4):** does a disabled `ClickOutside::Dismiss` overlay still dismiss? (a) yes, (b) no. Pick (a): its own Close button is dead, so (b) traps the user. Today a disabled popup's barrier press dismisses and its Escape does not.
+  - **Decided:** both Escape and a press outside dismiss a disabled overlay whose `ClickOutside` is `Dismiss`; one set to `Block` stays. Refused: neither, which traps a person behind dead buttons.
 
 - [ ] **CI-4: an arrow that moves focus applies in the frame of keys typed before it, which then reach the new holder.**
   - **Where and what:** `None => key != Key::Tab || !self.key_pressed`; the comment gives the reason for Tab, and `Input::traversal` moves focus by an arrow just as Tab does. [Space, Down] on option A of a group: focus moves in `pre_record`, and Space acts on B.
@@ -1700,7 +1744,7 @@ In this order. CI-1 takes the click half of WO1 with it, as alone it leaves a cl
     3. `traversal`'s `Caret` arm returns `None` while the focused widget's plane is silenced (`self.scopes.silences(plane)`): an arrow group under an open menu no longer walks, and the bar's Left and Right go through its menu's `step`.
     Tests, a table over {menu below its button, context menu with nothing focused, combo A/B/C with pick B, menu bar title}, each opened by the pointer: Down → first row (combo: B) with the ring, Up → last row (combo: B), Escape → focus as before the open. A Y group in `Main` under an open context menu: Down leaves its focus alone. `a_keyboard_open_moves_focus_in_and_a_click_open_does_not` stays. `Menu`'s doc: "opened by the pointer, the first Up or Down enters it".
   - **Public API:** behavior only
-  - **Decision (Q5):** whether an arrow enters a pointer-opened menu. Pick yes, as native menus and select lists do; without it a click-opened list has no keyboard path but Tab.
+  - **Decided:** the first Up or Down enters a menu the pointer opened. Refused: focus on every open, which reverses the tested rule that a click open leaves focus where it was; Tab alone, which leaves a clicked list without arrows.
   - **Needs:** CI-4; with WO1
 
 - [ ] **WO1: focus stays behind when an open menu bar switches menus, and pulls the bar back.**
@@ -1740,13 +1784,13 @@ In this order. CI-1 takes the click half of WO1 with it, as alone it leaves a cl
     - Tests: admit rows `[P, M] → [true, false]`, `[R, M] → [true, false]`, `[R, Left] → [true, false]`; a press on inert surface, which notes nothing, holds no move. Harness: "abcdef" pressed at the caret x of byte 1, moved to byte 4 before a frame: selection 1..4 (today it is empty at 4). [P, M(+10, 0), R] before a frame: three frames, `held` without drag, `started` with delta (10, 0), `stopped`.
     - Existing tests that need a frame or a new count, found by reading and so possibly not all: input/tests/settle.rs `a_sustained_drag_tallies_one_settle_for_its_latch_and_none_after` (9 → 10 frames); input/tests/trickle.rs `an_evicted_capture_and_a_held_press_never_share_a_frame` (step the scene between press and drag, else the eviction meets a press that never latched); host/harness/tests/input.rs:33-43 (a frame after the release, else the second hover is held and reports a repaint). Tests that end in `frame` or `response_in` deliver held input first and keep their values.
   - **Public API:** behavior only: a move in the frame of a button change arrives a frame later
-  - **Decision (Q7):** full or narrow. Pick full: only it makes the anchor exact, and its price is one frame, once, at the start of a fast drag.
+  - **Decided:** the full fix: a move waits for a press or release of its own frame. Refused: holding `PointerLeft` alone, which keeps the wrong anchor. Price: one frame, once, at the start of a fast drag.
 
 - [ ] **PI-1: a chord is classed as an edit by its letter alone, so a focused field swallows the app's Ctrl+Shift+A, Ctrl+Alt+V and Ctrl+Shift+C.**
   - **Where and what:** key_class.rs `is_edit_chord` compares the character and never the modifiers; `EditAction::shortcut` binds only the six exact chords, so the field takes the rest and does nothing. Redo (Ctrl+Shift+Z) passes today only because of the same looseness.
   - **Target:** in key_class.rs, `const EDIT_CHORDS: [Shortcut; 6]`: Ctrl with Z, X, C, V, A, and Ctrl+Shift+Z; the arm reads `Key::Char(_) if EDIT_CHORDS.iter().any(|chord| chord.matches(press)) => Self::Edit`. `is_edit_chord` and `edit_char` go; `Shortcut::matches` already holds the non-Latin fallback. `KeyClass::Edit`'s doc: "Ctrl+Z/X/C/V/A, Ctrl+Shift+Z, Delete, Backspace". Tests: `every_edit_action_chord_is_edit_class` keeps its six; a table in key_class.rs: Ctrl+Shift+A, Ctrl+Shift+C, Ctrl+Alt+V → `Accel`, Ctrl+Shift+Z → `Edit`, a non-Latin key on physical Z under Ctrl → `Edit`.
   - **Public API:** behavior only: `KeyPress::class` answers `Accel` for those chords, so an app's own reach it past a focused field
-  - **Decision (Q12):** go-ahead for the public behavior. Pick yes.
+  - **Decided:** only the six real chords are edits. Refused: any chord on an edit letter, which a field swallows and does nothing with.
 
 - [ ] **SC-2: two siblings with one `.id_salt` panic when both resolve before either records.**
   - **Where and what:** src/scene/seen_ids/mod.rs, the `Entry::Occupied` arm and `in_step`: an `Explicit` id only reserved is handed out again, and `record_endpoint` then asserts "called twice". `ScopedRecipe::kind` maps a salt to `Explicit`. A claim is always "resolve, then a wrapper under `.id(resolved)`", which is `Verbatim`. `Configure::id_salt` promises the opposite: disambiguated and flagged. Only code that resolves two widgets ahead of recording (public `Widget`) reaches it.
@@ -1776,7 +1820,7 @@ In this order. CI-1 takes the click half of WO1 with it, as alone it leaves a cl
   - **Target:** in `ComboBox::show`, the rows record inside `Scroll::vertical().id(list.with("rows")).size((Sizing::FILL, Sizing::HUG)).gap(menu_theme.gap).overlay_bars()`; the popup keeps the panel, padding and minimum width. Row ids are verbatim (`option_id`), so nothing keyed on them moves. A row the keyboard focuses is revealed by `Scroll` already. For a pointer open add a crate-private `Scroll::reveal_first(child)`: pans to `child` once, on the first pass `child` has a rect, marked by a `bool` in `ScrollState`, which is swept with the list; while still owed it calls `ui.request_relayout()`, so the opening frame paints at the pick (an open by click has that second pass already). `Menu`'s doc says long menus wrap their rows in a `Scroll`, and its example does so instead of a bare `max_size`.
     Tests: 40 options on a 400 × 300 surface, trigger at the top: the list's rect is inside the surface and does not cross the trigger's; End → the last row's rect inside the list's; a wheel over the list moves the first row up; pick 30, click open → row 30 inside the list on the opening frame; three options → the list's rect as before the change.
   - **Public API:** behavior only
-  - **Decision (Q6):** scroll the combo's list alone, or every menu. Pick the combo: its rows are its own.
+  - **Decided:** the combo's list alone scrolls. Refused: a scroll around every menu, which nests in a menu's own scroll and carries a search field above it away.
 
 - [ ] **WR-3: a radio group steps onto options disabled by an ancestor, or hidden.**
   - **Where and what:** `RadioOption::record` reads only `authored().disabled()`. An option in a disabled panel is an arrow target and may be the group's one Tab stop, which the cascade then drops: the group cannot be reached by Tab.
@@ -1853,7 +1897,7 @@ LA2, LA3 and LA8 are one change, as are WS-1 with WS-6, and WS-3 with WS-8.
     - src/layout/drivers/wrapstack/mod.rs: `LinePacker::budget` is the raw `axis.main(inner)`; `would_wrap`: `line.occupied && line.main + gap + child_main > budget + FIT_TOLERANCE`; `const FIT_TOLERANCE: f32 = 1.0 / 64.0`, doc: a Hug stack is arranged at its own widest line, which comes back through its padding a rounding step short. Drop the two comments on the whole-pixel grid.
     - Tests: two cells of 50.0625 (sum 100.125): surface 100.0 gives two lines (h 40 with 20 px cells), 100.25 gives one (h 20), warm equals cold in both; two 100.2 cells in a Hug stack stay on one line.
   - **Public API:** behavior only (a line that overflowed by under a pixel now wraps)
-  - **Decision (Q9):** a pinned test and its comment state the old rule. Options: (a) exact extents with the 1/64 tolerance; (b) keep the pixel grid and let a line overflow by up to 63/64 px. Pick (a): the comment's reason is false and both cited models compare exact extents.
+  - **Decided:** exact extents with the 1/64 tolerance. Refused: the pixel grid, whose stated reason is false, and which both cited models do not have.
 
 - [ ] **LA6: A node that misses the memo is looked up in the snapshot map once per intrinsic slot.**
   - **Where and what:** probes counted by reading: one per intrinsic slot plus one in `try_lookup`. Only a node whose hash matched can gain, so only a resize.
@@ -1865,13 +1909,13 @@ LA2, LA3 and LA8 are one change, as are WS-1 with WS-6, and WS-3 with WS-8.
   - **Target:** all in src/widgets/scroll/.
     - Replace the `FocusedScroll` singleton by
       `struct Viewports { frame: u64, cur: Vec<Viewport>, last: Vec<Viewport> }` and
-      `#[derive(Clone, Copy)] struct Viewport { id: WidgetId, geometry: ScrollGeometry, band: PanBand }`, both `pub(super)`, in `viewports.rs`.
+      `#[derive(Clone, Copy)] struct Viewport { id: WidgetId, frame: ScrollFrame, band: PanBand }`, both `pub(super)`, in `viewports.rs`; `ScrollFrame` stands beside `ScrollGeometry` in scroll/mod.rs. A row holds what the scroll authored, never its `ScrollGeometry`: one noted last frame was measured from the layout of the frame before, so it is empty for a scroll on its second frame, and its offset is the one before that frame's pan. `ScrollFrame::measure` is today's `Scroll::measure` with the widget taken out, and `Scroll::show` calls it too, so there is one way to measure.
       Every scroll notes itself before its body, so an outer row stands before its inner ones. The first note of a new render frame swaps `cur` into `last` and clears `cur`; a second pass truncates `cur` at the row with the same id. Two reused Vecs, no allocation when warm.
     - `fn innermost(&self, ui: &Ui) -> Option<WidgetId>`: the last row of `last` with `ui.is_focus_within(row.id)`.
-    - Reveal of `child` in `self`: in layout space, as today, walk the rows of `last` that contain `child` and lie strictly inside `self`, innermost first, then `self`. At each level `pos = (rect.min - outer.min - content_origin) * zoom`, `pan = reveal_pan(..)` on the panned axes. An inner level writes its pan into that scroll's `ScrollState` through `apply_wheel_pan`, with its own bounds and band, and hands on `rect = its box origin + pos - new offset`, size * zoom. The last level adds to `self`'s `pan_request`.
+    - Reveal of `child` in `self`: in layout space, as today, walk the rows of `last` that contain `child` and lie strictly inside `self`, innermost first, then `self`. At each level measure the row with `ScrollFrame::measure`, whose offset is what the state holds now, so a second record pass finds the widget in view and pans nothing; then `pos = (rect.min - outer.min - content_origin) * zoom`, `pan = reveal_pan(..)` on the panned axes. An inner level writes its pan into that scroll's `ScrollState` through `apply_wheel_pan`, with its own bounds and band, and hands on `rect = its box origin + pos - new offset`, size * zoom. The last level adds to `self`'s `pan_request`.
     - The inner scroll's own focus reveal then finds the widget in view and pans 0. This is CSSOM View's "scroll into view", innermost ancestor to outermost, for focus and `reveal` alike. An authored transform between two scrolls stays ignored, as today.
     - `Scroll::reveal` doc: pans every scroll between it and the widget as well.
-    - Tests, outer 120 high, inner 100 high with ten 30 px rows: Tab to row 7 (210..240): inner offset 140, outer 0. Inner placed at y 150 of the outer content: row lands at 150 + 210 - 140 = 220..250, outer offset 250 - 120 = 130. Explicit `outer.reveal(row 7)`: the same two results. Inner at zoom 2: row 420..480, inner 380, outer 0, and with the inner at y 150, row 190..250, outer 130.
+    - Tests, outer 120 high, inner 100 high with ten 30 px rows: Tab to row 7 (210..240): inner offset 140, outer 0. Inner placed at y 150 of the outer content: row lands at 150 + 210 - 140 = 220..250, outer offset 250 - 120 = 130. Explicit `outer.reveal(row 7)`: the same two results. Inner at zoom 2: row 420..480, inner 380, outer 0, and with the inner at y 150, row 190..250, outer 130. An inner scroll first recorded the frame before the focus moves: the same offsets as one that stood for ten frames.
   - **Public API:** behavior only (`reveal` also pans the scrolls between)
   - **Needs:** WS-6 right after it
 
@@ -1959,7 +2003,7 @@ The platform files need one CI run on each system. HW-1's rename is in the renam
     - native.rs, in points: one monitor of 1512 x 982 at (0, 0), another of 2560 x 1440 at (1512, 0): (1700, 100) reaches only the second.
     - src/ui/tests/frames/window_output.rs:69, :132, :159 state `restored_size` as `Size`: 640 x 360, 320.5 x 180.5, 320.5 x 180.5.
   - **Public API:** behavior only: `window_geometry().placement` is the normal position while the window fills its screen, and on macOS the unit is points. The doc of `WindowPlacement::physical_pos` says so.
-  - **Decision (Q14):** does `physical_pos` / `with_physical_pos` keep a name that is false on macOS? (a) keep, doc only; (b) `desktop_pos` / `with_desktop_pos`. Pick (b), in the renames batch: AGENTS.md reserves `physical` for device pixels. Darkroom's preference key follows; its lenient load drops the old key, whose value is in the old unit.
+  - **Decided:** `desktop_pos` and `with_desktop_pos`, by HW-1R in the renames batch. Darkroom's preference key follows; its lenient load drops the old key, whose value is in the old unit.
   - **Needs:** M10, for the title bar's arm alone
 
 - [ ] **HW-5, SO-02: a foreign `WM_APP` message can panic, misreport or stop the Windows watch.**
@@ -2048,9 +2092,9 @@ HD-4 and HD-8 are one change.
 
 - [ ] **HD-11: no headless host can report a double-click time, though the module doc says it can.**
   - **Where and what:** `HeadlessWindow` sets the scheme and the reductions only; src/host/system_preferences.rs:1-3 says a headless host takes the settings "from its builder and its setters".
-  - **Target:** the doc: "a headless host takes the scheme and the reductions from its builder and its setters, and reports no double-click time". If the setters are chosen: `system_double_click(self, interval: Duration) -> Self` on `HarnessBuilder` and `OffscreenHostBuilder`, `set_system_double_click(&mut self, interval: Duration) -> &mut Self` on both hosts, over one `HeadlessWindow::set_system_double_click`; a plain `Duration`, as `apply` keeps the last time on `None`. The clock test (harness/tests/clock.rs:100-137) then uses it.
-  - **Public API:** none for the doc; four methods if chosen
-  - **Decision (Q19):** doc only, or the setters? Pick the doc: no caller asks for more today.
+  - **Target:** the doc: "a headless host takes the scheme and the reductions from its builder and its setters, and reports no double-click time". If a caller asks for setters later: `system_double_click(self, interval: Duration) -> Self` on `HarnessBuilder` and `OffscreenHostBuilder`, `set_system_double_click(&mut self, interval: Duration) -> &mut Self` on both hosts, over one `HeadlessWindow::set_system_double_click`; a plain `Duration`, as `apply` keeps the last time on `None`. The clock test (harness/tests/clock.rs:100-137) then uses it.
+  - **Public API:** none
+  - **Decided:** the doc alone, as no caller asks for a setter.
 
 - [ ] **AP2: `Locate::find_all` makes an app fill a `LocateError` it cannot fill.**
   - **Where and what:** src/driver/locator.rs:54-63, :194-304; src/driver/error.rs:17-60; darkroom/src/driver/locator.rs writes `format!("{self:?}")` for its own place, puts a reason into `nearest`, and copies `nearest` and `NEAREST`.
@@ -2058,7 +2102,7 @@ HD-4 and HD-8 are one change.
     (Declared in the proposal.)
     `LocateMiss` is data, as `EntryMismatch` is: no `std::error::Error`, and exhaustive, since apps build it. `Locator::find_each` alone turns a miss into a `LocateError` with the whole locator's text; `LocateError` gains `Refused { locator: String, reason: String }`. The text target uses `not_found` too, and darkroom deletes its copy. A `String` reason, as an app's reasons are an open set and the error is `Clone + PartialEq` and crosses threads; refused: an associated error type, which would put a type parameter on `PlayError` and all that hold it. Tests: a missing `App(place).nth(1)` reports exactly that text; a refusal prints its reason and no "nearest".
   - **Public API:** `LocateMiss` added, `Locate::find_all`'s error changed, one `LocateError` case added
-  - **Decision (Q13):** the go-ahead, with the matching darkroom edit
+  - **Decided:** approved, with the matching darkroom edit.
 
 - [ ] **DU10: Tests build by hand the event that `Harness::insert_text` sends.**
   - **Where and what:** AGENTS.md: "No caller is no reason to remove". `Chrome::with_paint` (src/primitives/paint/chrome.rs:114) is the value setter beside `with_corners`, not a second route. `Harness::insert_text` (src/host/harness/mod.rs:614) matches `Action::InsertText`, and `on_input` is documented as the way "for an event no method below sends", so the tests that build the event by hand take the wrong route.
@@ -2185,7 +2229,7 @@ PI-2 and PI-5 are one edit. `cargo drive surface` after PC-3, AP6 and AP7.
     (Declared in the proposal.)
     `held` is `Some` after a refused write or any write with no primary; an accepted write sets `None`. `text()`: no primary, the held text or `""`; `held` is `None`, the primary's answer, error included; `held` is `Some`, read the primary: text that differs from a known `primary_then` drops `held` and is returned; with `primary_then: None` the text read becomes the reference; otherwise the held text (`""` for an image). `image()` follows the same order. Delete src/clipboard/memory_backend.rs, `Authority` and `mirror_cur`; `internals::buffer_has_image` reads `held`. Tests: read "A", the primary moves to "B" and refuses: `Err(ClipboardError)`; an accepted `set_text("copied")`, then a refusing primary: `Err`; the refused-write tests stay as they are.
   - **Public API:** behavior only (`Clipboard::text` errs where it answered an old copy)
-  - **Decision (Q8):** may a paste right after an own accepted copy fail while another process holds the clipboard? Options: `Err` (pick: refusing beats answering wrong, and `image` does so already); keep answering the mirror. Cost of the pick: that paste does nothing and must be repeated.
+  - **Decided:** the error, as `image` answers already. Refused: the mirror, which may no longer be what was copied. Price: that paste does nothing and is repeated.
 
 - [ ] **PC-2: a small PNG can make palantir allocate gigabytes.**
   - **Where and what:** src/primitives/paint/image/png_rgba.rs:16-27 resizes to `output_buffer_size`, which png 0.18.1 refuses only past `isize::MAX`. Callers: `Image::from_png` and src/text/cosmic/bitmap_raster.rs:96.
@@ -2196,6 +2240,7 @@ PI-2 and PI-5 are one edit. `cargo drive surface` after PC-3, AP6 and AP7.
   - **Where and what:** naga validates uninitialized overrides only once they are resolved; the pipeline build then reports `MissingValue` as an uncaptured error, which src/gpu device health panics on. In src/effect/contract.rs `check`, the first pass is the app's text, `CONTRACT`, `TURN`, `BACKDROP` and the image declarations. The only `override`s of palantir's WGSL are in wrapper.wgsl, atlas_pages.wgsl, frame.wgsl, quad.wgsl, shadow.wgsl and blur.wgsl, none of them in that pass. No showcase or darkroom effect declares one (grep over src, showcase, examples, darkroom, app).
   - **Target:** refuse every `override`, not only those without a value: none can be set, so `const` says the same, and one with a value can still fail at pipeline build when its expression does. After `check_bindings` on the first pass's module: `if let Some((_, own)) = app.module.overrides.iter().next() { return Err(EffectError::Override { name: own.name.clone().unwrap_or_default() }); }`. src/effect/error.rs: `Override { name: String }`, displayed "the effect's WGSL declares override `gain`, which nothing sets; declare it a `const`". Document it on `EffectSource`. Two rows in `each_refusal_is_its_own_case` (src/effect/tests/loading.rs): `override gain: f32;` and `override gain: f32 = 1.0;`.
   - **Public API:** one case more on `EffectError`
+  - **Decided:** approved. Refused: an existing case for it, which would name another fault.
 
 - [ ] **PC-4: `ColorCoords::from_color` takes a non-finite color and fails later, in debug only.**
   - **Where and what:** src/primitives/color/color_coords/mod.rs:40; the first check is a `debug_assert` in okhsv's peak scale. The color picker (src/widgets/color_picker/mod.rs:321, :635) passes the app's bound color, so in release a NaN color now panics there, as `RgbaF32` does wherever else it enters.
@@ -2265,13 +2310,13 @@ PI-2 and PI-5 are one edit. `cargo drive surface` after PC-3, AP6 and AP7.
     (Declared in the proposal.)
     The two call sites use `new`. Test: `new` probes to the size the five-field literal does.
   - **Public API:** four functions added
-  - **Decision (Q13):** the go-ahead
+  - **Decided:** approved.
 
 - [ ] **AP7: no `Rect` from a center, so the box around a point is written by hand in six places.**
   - **Where and what:** color_field/mod.rs:166, spinner/mod.rs:109, showcase strokes.rs:262, deck.rs:640, motion.rs:486, darkroom support.rs:89 (`around`). There is also the private `Rect::square_about(center, half)` (rect/mod.rs:197, used by `spun_cover` and damage/tests/shapes.rs:363), which would become a second route.
   - **Target:** `pub const fn from_center_size(center: Vec2, size: Size) -> Self` in rect/mod.rs, egui's name for it (`Rect::from_center_size`), its min at `center - size / 2`. Delete `square_about`; its users pass `Size::new(2.0 * r, 2.0 * r)`, whose half is `r` exactly. All sites above call it, and darkroom deletes `around`. Test: center (10, 20), size 4 x 6 gives min (8, 17) and size (4, 6).
   - **Public API:** one function added
-  - **Decision (Q13):** the go-ahead
+  - **Decided:** approved.
 
 ## Batch 13: the theme's promises
 
@@ -2290,7 +2335,7 @@ TH-10 first. TH-2 and TH-3 are one change. TH-9 last: it takes in the test rows 
     (Declared in the proposal.)
     The inner band is the hairline, not C40's 2 px: a segment's vertical padding is 2 px, and two 2 px bands would run 2 px into its label's line box. So it meets WCAG 1.4.11 and 2.4.7, and does not claim C40's any-background guarantee, which also asks 9:1 between the bands, where light has 4.68. `Border` joins `no_theme_walk!`. `NodeChrome::ring` (src/scene/tree/mod.rs:109) and `Tree::focus_ring` become one `Copy` pair, outer and inner; `RecordStore::lower_chrome` hashes both, so damage follows a change of either. The encoder draws two closed borders, the second at the rect inset by `width`, its corners through `Corners::inner`. No allocation. Refused: a ring color per widget slot. Tests: `the_focus_ring_shows_only_for_keyboard_focus` also reads the inner band; a palette with `border_focused` and `accent` apart gives `focus_ring.color == p.border_focused`; in floors.rs, on each of `window_bg`, `surround`, `element_mid` and `accent`, the better of the two bands holds 3:1. The showcase's `Appearance::ring` takes `border_focused` and the inner band.
   - **Public API:** field `FocusRingTheme::inner`; the stock ring gains a band
-  - **Decision (Q1):** yes, the look of every focused control. Options: outer 2 px and inner 1 px (pick); 2 px each, as C40 asks, at the cost of the label overlap; the ring color alone (TH-6), which leaves the bug.
+  - **Decided:** 2 px and a 1 px inner band. Refused: 2 px each, as C40 asks, which runs into a segment's label and still misses C40's 9:1 in light; the ring color alone (TH-6), which leaves the bug.
   - **Needs:** TH-3 in the same change; both redraw the ring's goldens
 
 - [ ] **TH-3: a child that fills its node paints over the node's focus ring.**
@@ -2301,21 +2346,21 @@ TH-10 first. TH-2 and TH-3 are one change. TH-9 last: it takes in the test rows 
 
 - [ ] **TH-1: the picked row's accent label reads under 4.5:1 in the light menu, hovered and through the frost.**
   - **Where and what:** recomputed for `LIGHT.accent` #a66509: 4.680 on `element`, 3.740 on `element_mid` (hovered), 3.785 at rest over the frost at the darkest composite the muted ink's floor allows (Y 0.7991). Dark: 8.226. #945a08 does clear 4.505 on `element_mid` and 5.637 against white, but its Y 0.1363 is still over `text_muted`'s 0.1357, so the frost bound would still have to change. A darker accent also leaves any app accent that holds only the 3:1 graphic floor under 4.5:1: the showcase's `holds_floors` (palantir-showcase/src/appearance.rs:143) asks 3:1 on `element_mid`, and binding the frost to such an ink refuses it, which drops the frost in `from_parts` and panics in `dress_floats`.
-  - **Target:** `MenuItemTheme::from_parts` (src/theme/menu/menu_item.rs:65) paints the pick in the row's ordinary ink: `selected: unselected.clone()`. The pick is already marked by the gutter tick (src/widgets/menu/menu_item.rs, `ticked = self.checked || self.selection == Selected`), as macOS and Fluent menus do (from general knowledge, not looked up). `text_muted` is then the dimmest ink a menu paints, so `shortcut_ink`, the `dress_floats` promise and the palette's doc are all true as written, for every palette. The `selected` slot stays for an app that wants a colored pick. Doc: "The pick keeps the row's looks; its tick marks it." Test: in floors.rs, for both schemes, each live state's `selected` ink over `TextStyle::from_parts` reads at least 4.5:1 on that state's ground (`element` at rest, `element_mid` hovered and pressed). The tests that read the picked look hold: src/widgets/menu/tests/theming.rs:481 sets both inks itself, and darkroom/src/gui/theme/tests.rs:164 reads font sizes.
+  - **Target:** `MenuItemTheme::from_parts` (src/theme/menu/menu_item.rs:65) paints the pick in the row's ordinary ink: `selected: unselected.clone()`. The pick is already marked by the gutter tick (src/widgets/menu/menu_item.rs, `ticked = self.checked || self.selection == Selected`), as Fluent's list option does: its `selected` style is empty and its check icon turns visible (https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-combobox/library/src/components/Option/useOptionStyles.styles.ts). `text_muted` is then the dimmest ink a menu paints, so `shortcut_ink`, the `dress_floats` promise and the palette's doc are all true as written, for every palette. The `selected` slot stays for an app that wants a colored pick. Doc: "The pick keeps the row's looks; its tick marks it." Test: in floors.rs, for both schemes, each live state's `selected` ink over `TextStyle::from_parts` reads at least 4.5:1 on that state's ground (`element` at rest, `element_mid` hovered and pressed). The tests that read the picked look hold: src/widgets/menu/tests/theming.rs:481 sets both inks itself, and darkroom/src/gui/theme/tests.rs:164 reads font sizes.
   - **Public API:** behavior only (the stock look of a picked row)
-  - **Decision (Q1):** yes, a stock look changes. Options: ordinary ink and the tick (pick: right for every accent, one line, no stock color moves); a darker light accent, #945a08, with a `dimmest_ink` bound, which keeps the colored label, moves every light accent, and leaves app accents to their own luck; both the accent label and today's colors, with the promise reworded.
+  - **Decided:** the row's ordinary ink, marked by its tick. Refused: a darker light accent, which moves every accent and leaves an app's own to its luck; the promise reworded, which leaves the label hard to read.
 
 - [ ] **TH-4: the dark drag value's range fill takes its figures to 2.28:1.**
   - **Where and what:** recomputed for 89/255 of the accent under `text`: dark 2.284 on `element_mid`, 2.192 on `element_strong` (the hovered and pressed fill, src/theme/button.rs); light 6.031 and 5.510. The fill is drawn under the figures (src/widgets/drag_value/mod.rs, `record_range_fill`). `selection_wash` (src/theme/text_edit.rs) solves the same problem with a search, 27/255 on `element_mid` alone.
   - **Target:** src/theme/palette.rs: `pub(crate) fn accent_wash(&self, grounds: &[RgbaF32], most: u8) -> RgbaF32`, the accent at the largest alpha in 255ths up to `most` at which `text` holds 4.5:1 on every ground, 0 where none does; it is `selection_wash`'s search over several grounds. `selection_wash` becomes `p.accent_wash(&[p.element_mid], 61)`, still 27 dark and 61 light. The range fill becomes `p.accent_wash(&[p.element_mid, p.element_strong], 89)`: 20/255 dark, where text reads 5.134 and 4.529 and the fill stands 1.57:1 off the bare chip; 89 light, unchanged. The disabled fill stays. Tests: floors pairs "text on the range fill" on both grounds; the alphas are exactly 20 and 89.
   - **Public API:** behavior only (a stock color)
-  - **Decision (Q1):** yes, the dark fill becomes much fainter. Options: the wash (pick: the figures are what the control shows, and they state the value too); keep 89 and accept 2.28:1. Look at a shot first. darkroom's own chip has the same fault (0.3 of the accent, 2.54 on `element_mid`, darkroom/src/gui/theme/const_editor_theme.rs:38), which its own issue log holds.
+  - **Decided:** the wash. Refused: keeping 89/255, at 2.28:1; a thin bar under the figures, a new look in light too. Look at a shot before it lands. darkroom's own chip has the same fault (0.3 of the accent, 2.54 on `element_mid`, darkroom/src/gui/theme/const_editor_theme.rs:38), which its own issue log holds.
 
 - [ ] **TH-5: the stock float shadow is twice as soft as the Fluent shadow it cites.**
   - **Where and what:** src/theme/metrics.rs:251-256 has `blur: 16.0`, and the field is a Gaussian σ, "half CSS's `blur-radius`". Read at the source: Fluent's `shadow16` is `0 0 2px ambient, 0 8px 16px key` (https://github.com/microsoft/fluentui/blob/master/packages/tokens/src/utils/shadows.ts), so its key layer is σ 8.
   - **Target:** `blur: 8.0`, with the comment "Fluent's `shadow16` key layer, 8 px down and 16 px of CSS blur, which is σ 8". No new test; the float goldens change.
   - **Public API:** behavior only (the stock float look)
-  - **Decision (Q2):** σ 8 (pick: what the comment promises, and half the damage margin round a float), or keep 16 and drop the claim.
+  - **Decided:** σ 8, as its comment promises. Refused: keeping 16 under a reworded comment, a blur that matches no step of the system it is taken from. Compare a shot before it lands.
 
 - [ ] **TH-11: `Theme::from_parts` drops a malformed `float_material` in silence.**
   - **Where and what:** `.try_dress(..).ok()` in src/theme/menu/mod.rs:74, popup.rs:48, tooltip.rs:74, modal.rs:66 and color_picker.rs:181 is there for an ink the material cannot hold, and also swallows `InkBound::FillNotTranslucent`, so a `fill_alpha` of 1.5 or NaN gives opaque floats. `FloatMaterial::validate` (src/theme/metrics.rs) checks the material alone. `domain::fraction` clamps, so it is not the check.
@@ -2360,7 +2405,7 @@ Files: `src/common/`, `src/gpu/`, `src/shape/`, `src/scene/node/`, `src/widget_c
   - **Where and what:** raster_atlas/mod.rs, cutout_placements/mod.rs and backdrops/mod.rs each keep `FxHashMap<K, SlabKey>` beside a `GenSlab` whose entry repeats `K`, with the same eviction drain and about ten `expect`s for one invariant. A lookup stays one hash and one index, so the glyph path does the same work. It is worth it: the invariant gets one owner.
   - **Target:** src/common/keyed_slab.rs:
     (Declared in the proposal.)
-    `RasterAtlas<K>` holds `KeyedSlab<K, AtlasSlot>` (its `RasterEntry` and `Slab` go; `retire_unplaced` becomes a free fn over the slab, borrowed apart from the wheel); `CutoutPlacements` holds `KeyedSlab<CutoutKey, PlacedTable>` with `key` gone from the entry; `Backdrops` holds `KeyedSlab<ResultKey, Kept>`, whose `file` is `get_mut` else an infallible insert. `retain`'s closure releases the pool's item before it answers false, as today. Trap: `remove_slot_if` must compare the handle, not only the slot, as a slot is reused before the drain.
+    `RasterAtlas<K>` holds `KeyedSlab<K, AtlasSlot>` (its `RasterEntry` and `Slab` go; `retire_unplaced` becomes a free fn over the slab, borrowed apart from the wheel); `CutoutPlacements` holds `KeyedSlab<CutoutKey, PlacedTable>` with `key` gone from the entry; `Backdrops` holds `KeyedSlab<ResultKey, Kept>`, whose `file` is `get_mut` else `insert`, as `RasterAtlas::insert_unplaced` is an `insert`: neither's value names its slot. `retain`'s closure releases the pool's item before it answers false, as today. Trap: `remove_slot_if` must compare the handle, not only the slot, as a slot is reused before the drain.
     - Test once: a value replaced in its slot is left alone by an eviction that names the old one; a removed key's slot is taken by the next insert, and the old key finds nothing. The owners' eviction tests stay; tests that read `cache` use `contains`/`len`.
   - **Needs:** M3
 
@@ -2394,7 +2439,7 @@ SW3 waits for M11. CM-4 asks for one `UPDATE_GOLDEN=1` run after it.
 - [ ] **SW3: 59 of the visual suite's 116 tests need no golden, and no gate or CI lane runs them.**
   - **Where and what:** counted again by script: 116 tests, 56 golden fixtures and the golden-name check, 59 others. Neither `gate-test` nor ci.yml names `visual`. AGENTS.md:236 gives the reason, "Goldens are local to an adapter", which does not cover the 59, the damage oracle among them.
   - **Target:** `#[ignore = "its golden is local to an adapter: cargo visual"]` on the 56 golden tests and the golden-name check; `--test visual` in `gate-test`; the `visual` alias ends in `-- --include-ignored`, after which a filter still works. `an_offscreen_frame_records_its_window_commands` reads no pixel and moves to src/host/offscreen/tests/mod.rs. AGENTS.md:236 says which half the gate runs. A test that M11 shows failing on a software adapter joins the ignored.
-  - **Decision (Q17):** does the gate take on these GPU tests? (a) yes, with the split; (b) leave the suite by hand. Pick (a) if the time fits: it holds the only check that a partial repaint equals a full one, pixel for pixel.
+  - **Decided:** the gate takes them on where M11 shows that they fit in 30 s: the suite holds the only check that a partial repaint equals a full one, pixel for pixel.
   - **Needs:** M11; SW8, so what the gate gains is a sound oracle
 
 - [ ] **SW11: the visual suite repeats small helpers.**
@@ -2524,7 +2569,7 @@ Files: comments, doc comments, `AGENTS.md`, `.notes/PERF.md`; no code but CI-10'
 - [ ] **AP9: which errors are `#[non_exhaustive]` follows no stated rule.**
   - **Where and what:** marked: src/gpu/error.rs:11, :65, :130, src/host/winit/error/mod.rs:31, src/driver/error.rs:16, :111. The present marks do fit one rule, so no attribute has to move.
   - **Target:** one bullet in AGENTS.md, "Kinds of type", under Error: "An error whose cases the device, the system or a host adds to is `#[non_exhaustive]`; one that says which of palantir's own rules an input breaks is exhaustive, so a caller's match shows a new rule." One reason line on the four unexplained marks (`DeviceRequirementsError`, `GpuRequestError`, `SurfaceError`, `WinitHostError`).
-  - **Decision (Q20):** state this rule (pick: it matches all sixteen errors, no code moves); mark only the two driver errors; mark none. Cost of the pick: darkroom's `DriverError::played` keeps its `other =>` arm.
+  - **Decided:** state this rule; no attribute moves. Refused: marking the two driver errors alone, or none, where each new device or host failure breaks every caller's build. Price: darkroom's `DriverError::played` keeps its `other =>` arm.
 
 - [ ] **TH-12: `Ui::set_scheme_theme` documents two different moments.**
   - **Where and what:** src/ui/mod.rs, third paragraph: "It applies at once to the widgets recorded after the call". Under a moving transition `WindowTheme::set` starts a run from the old theme and `shown` returns that blend, so this holds only where transitions snap.
@@ -2656,7 +2701,7 @@ name stays but AP10's path. New files are declared private from the start.
   - **Where and what:** src/lib.rs:182; `WidgetLook::to_animated` (src/theme/look/mod.rs:76), and `WidgetLook` is at the root. AGENTS.md: an item sits in `widget` "only when no root-exported method takes or returns it".
   - **Target:** export `AnimatedLook` at the root and update its importers and API_SURFACE.md. `Configurator` and `Widget` break the same words and stay: extend the rule's exception with "or only a root trait's methods name it, for the trait's implementors".
   - **Public API:** the path `widget::AnimatedLook` becomes `AnimatedLook`
-  - **Decision (Q15):** the go-ahead
+  - **Decided:** approved.
 
 ## Batch 19: visibility only
 
@@ -2698,38 +2743,38 @@ After the moves. The compiler proves the list: a wrong entry does not resolve.
 ## Batch 20: renames only
 
 Last, so no other batch meets a moved name. One commit an item. The public ones run
-`cargo drive surface` and wait for Q14; MG12 waits for Q20.
+`cargo drive surface`; the renames are approved.
 
 - [ ] **HW-1R: `physical_pos` holds points on macOS.**
   - **Where and what:** `WindowPlacement::physical_pos` and `with_physical_pos`, once HW-1 gives a place the unit the desktop uses. `AGENTS.md` keeps `physical` for device pixels.
   - **Target:** `desktop_pos` and `with_desktop_pos`, with its doc: "in the unit the desktop places windows in: points on macOS, pixels elsewhere". Darkroom's preference key follows; its lenient load drops the old key, whose value is in the old unit.
   - **Public API:** two renames
-  - **Decision (Q14):** rename (pick), or keep the name and correct its doc.
+  - **Decided:** approved. Refused: the old name with a corrected doc, as `physical` means device pixels.
   - **Needs:** HW-1
 
 - [ ] **AP11: `ScreenshotRefusal` is an error not named `*Error`.**
   - **Where and what:** src/window/error.rs:10, with an `impl error::Error`; the only exported one outside the pattern; no `ScreenshotError` exists. 31 mentions in 8 files, over both repositories.
   - **Target:** rename to `ScreenshotError`, cases unchanged.
   - **Public API:** a rename
-  - **Decision (Q14):** the go-ahead
+  - **Decided:** approved.
 
 - [ ] **AP12: `Harness::at` and `OffscreenHost::at` set a clock under the placement preposition.**
   - **Where and what:** src/host/harness/mod.rs:323, src/host/offscreen/mod.rs:256; AGENTS.md: "placement alone is a preposition"; the siblings are `set_system_scale` and `set_refresh_millihertz`.
   - **Target:** `set_time(time: Duration)` on both; `advance(dt)` stays.
   - **Public API:** two renames
-  - **Decision (Q14):** at least 122 test calls change (pick: rename; it breaks a stated rule and the edit is mechanical); or record an exception.
+  - **Decided:** approved, over at least 122 test calls. Refused: an exception for a preposition that sets a clock.
 
 - [ ] **AP13: a scheme's built-in value is `stock` on two types and `for_scheme` on the third.**
   - **Where and what:** src/theme/palette.rs:100, against `Theme::stock` and `TextStyle::stock`; 23 mentions in 10 files.
   - **Target:** `pub const fn stock(scheme: ColorScheme) -> &'static Self`; the test becomes `stock_picks_each_built_in_palette`.
   - **Public API:** a rename
-  - **Decision (Q14):** the go-ahead
+  - **Decided:** approved.
 
 - [ ] **AP14: `Harness::scroll_lines` sends notches.**
   - **Where and what:** src/host/harness/mod.rs:529 plays `WheelDelta::notches`; lines and notches are separate lanes, and a zoom reads notches alone.
   - **Target:** `scroll_notches`, "A wheel turned by `delta` notches at a line each"; three callers (harness/tests/input.rs:165, :172, scroll/tests/zooming.rs:443).
   - **Public API:** a rename
-  - **Decision (Q14):** the go-ahead
+  - **Decided:** approved.
 
 - [ ] **LA9: A field's name says something else.**
   - **Where and what:** `hug_offsets` in src/layout/cache/mod.rs holds the offsets of every track, not of the Hug ones alone.
@@ -2748,7 +2793,7 @@ Last, so no other batch meets a moved name. One commit an item. The public ones 
     - background -> bg, a background color: gpu/backdrop/tests/clear.rs:35-95. description -> desc: layout/tests/no_overlap.rs:226-232.
     - Kept, another meaning or a foreign name: an *index* that is a lookup (`TileIndex`, `GradientIndex`, `RowTable::index`, `IdTable::index`, `index_exact_matches`); the index of refraction (`LensOptics::index`, `violet_index`, `refractive_index`); wgpu's index buffer (`PassRecorder::index`, `IndexBinding`, the public `GpuPassStats::index_buffers`); `background_wait` (work off the thread, not a color); `Menu::context` (a context menu); `context` in macos.rs and desktop_watch.rs; WGSL `position` and `index` where they pass a builtin on.
   - **Public API:** the parameter name of `TextEdit::buffered(current)`, which .notes/API_SURFACE.md:2951 prints; no caller can break
-  - **Decision (Q14):** may that parameter read `cur`? Options: rename it with its field, or keep `current` in the signature alone. Pick: rename, as the rule covers every name and no call names a parameter
+  - **Decided:** the parameter reads `cur` too, as the rule covers every name and no call names a parameter.
   - **Needs:** every batch before it
 
 - [ ] **MG12: Abbreviations outside the allowed list.**
@@ -2762,7 +2807,7 @@ Last, so no other batch meets a moved name. One commit an item. The public ones 
     - `sat` -> `saturation`: color/hsv.rs:68-75, color/okhsv/mod.rs:94-98, color_field/mod.rs:114,116,137,143, color_picker/mod.rs:441,523,525, color_field/tests.rs, color_strip/tests.rs:41.
     - `lbl` -> `label`, `opt` -> `option`: combo_box/mod.rs:213-219. `seg` -> `segment`: text_edit/unicode.rs:66-125. `best_dist` -> `best_distance`: text/mono.rs:26-32.
     - tests only: `img` -> `image`: ps/tests/visual, src/ui/resources/tests.rs, src/golden/tests.rs, src/primitives/paint/image/tests.rs.
-  - **Decision (Q20):** the list calls itself closed, but the code also uses `params`, `attrs`, `args`, `buf`, `len`, `rec`, `avail`, `op(s)`, `src`, `dst`, `lo`, `hi`, `def(s)`, `ident`, `init`, `iter`, `req`, `seq`, `num`, `ty`, `str`, `info`, `ref`, `sub`, `coords`, `win`, `acc`, `dim`, `vis`, `mag`, `pre`, `dx` `dy`, `cx` `cy`, `tl` `tr` `bl` `br`, `cmds`. Options: (a) add these to the list, (b) rename them all, some 4000 sites, public names and std's own among them. Pick: (a), as they are std's, Rust's or graphics' own words, and a list that forbids `len` is not the one the crate follows
+  - **Decided:** the list calls itself closed, but the code also uses `params`, `attrs`, `args`, `buf`, `len`, `rec`, `avail`, `op(s)`, `src`, `dst`, `lo`, `hi`, `def(s)`, `ident`, `init`, `iter`, `req`, `seq`, `num`, `ty`, `str`, `info`, `ref`, `sub`, `coords`, `win`, `acc`, `dim`, `vis`, `mag`, `pre`, `dx` `dy`, `cx` `cy`, `tl` `tr` `bl` `br`, `cmds`. They join the list. Refused: renaming them all, some 4000 sites, public names and std's own among them; a rule that allows any word std uses, which a reader must look up.
   - **Needs:** every batch before it
 
 ## Looked at and refused
