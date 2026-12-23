@@ -1,6 +1,7 @@
 mod lowering;
 
 use crate::common::content_hash::ContentHash;
+use crate::host::harness::Harness;
 use crate::internals::panic_probe;
 use crate::primitives::brush::fill_kind::FillKind;
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
@@ -11,7 +12,7 @@ use crate::shape::polyline::PolylineColors;
 use crate::shape::record_store::RecordStore;
 use crate::shape::record_store::recorded_gradient::RecordedGradient;
 use crate::shape::record_store::recorded_gradients::RecordedGradients;
-use glam::Vec2;
+use glam::{UVec2, Vec2};
 
 #[test]
 fn stores_are_isolated() {
@@ -137,4 +138,17 @@ fn a_stale_handle_is_rejected_by_both_paths_in_every_build() {
     );
     // The pass's own handle still resolves, so the epoch drives the rejection.
     assert_eq!(store.text.record(fresh).span, fresh.span);
+
+    // Through `Ui` the panic names the app's own line.
+    let mut h = Harness::builder(UVec2::new(100, 100)).build();
+    let stale = h.frame_value(|ui| ui.intern("last frame"));
+    let _ = h.frame(|ui| {
+        let rule = "InternedStr outlived";
+        let line = line!() + 1;
+        let read = panic_probe::panic_site(rule, || ui.text(stale).len());
+        assert_eq!(read, format!("{}:{line}", file!()));
+        let line = line!() + 1;
+        let interned = panic_probe::panic_site(rule, || ui.intern(stale));
+        assert_eq!(interned, format!("{}:{line}", file!()));
+    });
 }

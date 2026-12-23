@@ -94,6 +94,16 @@ impl Rect {
         }
     }
 
+    /// The rect of `size` about `center`, half of it to each side: the box a circle or an arc of
+    /// radius `r` runs in is `Size::from(2.0 * r)` about its center.
+    #[inline]
+    pub const fn from_center_size(center: Vec2, size: Size) -> Self {
+        Self {
+            min: Vec2::new(center.x - size.w * 0.5, center.y - size.h * 0.5),
+            size,
+        }
+    }
+
     /// The four canonical lanes [`FloatHash::hash_visual`] writes, for callers that hash them in
     /// one POD write.
     #[inline]
@@ -192,15 +202,6 @@ impl Rect {
         }
     }
 
-    /// The axis-aligned square of half-extent `half` about `center`.
-    #[inline]
-    pub(crate) const fn square_about(center: Vec2, half: f32) -> Self {
-        Self {
-            min: Vec2::new(center.x - half, center.y - half),
-            size: Size::new(2.0 * half, 2.0 * half),
-        }
-    }
-
     /// Owner-local point a shape inside this rect spins about: its center, with `min` no part of it.
     #[inline]
     pub(crate) const fn spin_pivot(self) -> Vec2 {
@@ -234,7 +235,7 @@ impl Rect {
     /// bound holds over every frame of a turning paint animation.
     #[inline]
     pub(crate) fn spun_cover(self, pivot: Vec2) -> Self {
-        Self::square_about(pivot, self.spun_radius(pivot))
+        Self::from_center_size(pivot, Size::from(2.0 * self.spun_radius(pivot)))
     }
 
     /// Largest axis-aligned rect inside `self` when it bounds a rounded-rect paint with the given
@@ -309,14 +310,16 @@ impl Rect {
         }
     }
 
-    /// Saturating intersection: clamps `self` into `bounds`, possibly to zero size. A NaN in
-    /// either operand silently stops the clip clipping.
+    /// Saturating intersection: clamps `self` into `bounds`, possibly to zero size.
+    ///
+    /// # Panics
+    ///
+    /// When either rect holds a NaN, which the clamp would drop and so not clip.
     #[inline]
+    #[track_caller]
     pub const fn clamp_to(self, bounds: Self) -> Self {
-        debug_assert!(
-            !self.has_nan() && !bounds.has_nan(),
-            "Rect::clamp_to with a NaN operand"
-        );
+        assert!(!self.has_nan(), "Rect::clamp_to of a rect with a NaN");
+        assert!(!bounds.has_nan(), "Rect::clamp_to into bounds with a NaN");
         let (a, b) = (self.max(), bounds.max());
         let min = Vec2::new(self.min.x.max(bounds.min.x), self.min.y.max(bounds.min.y));
         let max = Vec2::new(a.x.min(b.x), a.y.min(b.y));

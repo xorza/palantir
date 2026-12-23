@@ -50,7 +50,7 @@ fn over(primary: &Rc<RefCell<ScriptedState>>) -> Clipboard {
     Clipboard::over_scripted(Scripted(Rc::clone(primary)))
 }
 
-/// After a fallback-only write the fallback answers until the primary shows a later copy.
+/// A write the primary refused is held here and answers until the primary shows a later copy.
 #[test]
 fn failed_primary_write_holds_until_another_copy() {
     let primary = primary("stale");
@@ -81,6 +81,14 @@ fn failed_primary_write_holds_until_another_copy() {
     );
     assert_eq!(primary.borrow().text, "replacement");
     assert_eq!(clipboard.text().unwrap().as_deref(), Some("replacement"));
+
+    // A copy the primary takes ends the held one, also where it is the text the primary held as
+    // it refused.
+    primary.borrow_mut().reject_writes = true;
+    clipboard.set_text("held");
+    primary.borrow_mut().reject_writes = false;
+    clipboard.set_text("replacement");
+    assert_eq!(clipboard.text().unwrap().as_deref(), Some("replacement"));
 }
 
 /// A primary unreadable at write time takes its first later answer as the reference.
@@ -101,31 +109,28 @@ fn unread_primary_takes_its_next_answer_as_the_reference() {
     assert_eq!(clipboard.text().unwrap().as_deref(), Some("external"));
 }
 
-/// Only a backend error falls back, and only to text mirrored from or written beside the primary.
+/// A read the primary refuses is an error wherever the primary holds the clipboard, whatever it
+/// answered or took before: it may hold another application's copy since.
 #[test]
-fn unreadable_primary_answers_from_a_current_fallback() {
-    let primary = primary("seen");
+fn a_refused_read_never_answers_an_older_copy() {
+    let primary = primary("A");
     let clipboard = over(&primary);
+    assert_eq!(clipboard.text().unwrap().as_deref(), Some("A"));
+    primary.borrow_mut().text = String::from("B");
     primary.borrow_mut().reject_reads = true;
     assert_eq!(clipboard.text(), Err(ClipboardError));
 
-    primary.borrow_mut().reject_reads = false;
-    assert_eq!(clipboard.text().unwrap().as_deref(), Some("seen"));
-
-    primary.borrow_mut().text = String::new();
-    assert_eq!(clipboard.text().unwrap(), None);
-
-    primary.borrow_mut().reject_reads = true;
-    assert_eq!(clipboard.text().unwrap(), None);
-
     clipboard.set_text("copied");
+    assert_eq!(primary.borrow().text, "copied");
+    assert_eq!(clipboard.text(), Err(ClipboardError));
+    primary.borrow_mut().reject_reads = false;
     assert_eq!(clipboard.text().unwrap().as_deref(), Some("copied"));
 }
 
 /// An image copy replaces the text and reads back, and a text copy replaces the image: in
-/// memory, through a primary that takes it, and through one that refuses it, where the fallback
-/// answers until another application copies. The in-process buffer keeps a copy only where no
-/// primary took the image, so a primary that refuses a read fails an image read.
+/// memory, through a primary that takes it, and through one that refuses it, where this process
+/// holds it until another application copies. It holds one only where no primary took the image, so
+/// a primary that refuses a read fails an image read.
 #[test]
 fn an_image_copy_replaces_the_text_and_reads_back() {
     let image = Image::blank(UVec2::new(2, 3));
@@ -158,7 +163,7 @@ fn an_image_copy_replaces_the_text_and_reads_back() {
     assert_eq!(refusing.borrow().image, None);
     assert!(clipboard.buffer_has_image(), "no primary took it");
     assert_eq!(clipboard.text().unwrap(), None);
-    assert_eq!(clipboard.image(), Ok(Some(image)), "the fallback holds it");
+    assert_eq!(clipboard.image(), Ok(Some(image)), "held in this process");
     refusing.borrow_mut().text = String::from("external");
     assert_eq!(
         clipboard.image(),

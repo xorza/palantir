@@ -78,7 +78,13 @@ impl IconRasterizer {
         } = self;
         let def = table.def(key.icon.icon);
         let entry = trees.entry(key.icon).or_insert_with(|| ParsedIcon {
-            tree: svg_facts::parse(table.svg_bytes(key.icon.icon)).ok(),
+            tree: match svg_facts::parse(table.svg_bytes(key.icon.icon)) {
+                Ok(tree) => Some(tree),
+                Err(error) => {
+                    log::warn!("icon {:?} is not a readable SVG: {error}", def.name);
+                    None
+                }
+            },
             last_use: *uses,
         });
         entry.last_use = *uses;

@@ -360,7 +360,7 @@ fn a_turning_shape_is_damaged_against_the_square_it_sweeps() {
         let row = h.ui().cascade().planes[Plane::MAIN].paint_arena.rows[span.start as usize].screen;
 
         let pivot = owner.min + Vec2::new(40.0, 20.0);
-        let want = Rect::square_about(pivot, r).inflated(pad);
+        let want = Rect::from_center_size(pivot, Size::from(2.0 * r)).inflated(pad);
         assert_eq!(row, want, "{kind:?}: the damage is the swept square");
         let quarter_turn = pivot + Vec2::new(-10.0, 30.0);
         assert!(

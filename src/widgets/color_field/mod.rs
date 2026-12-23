@@ -162,8 +162,7 @@ impl AreaValue for Field<'_> {
             self.0.saturation() * size.w,
             (1.0 - self.0.value()) * size.h,
         );
-        let ring =
-            |radius: f32| Rect::new(at.x - radius, at.y - radius, 2.0 * radius, 2.0 * radius);
+        let ring = |radius: f32| Rect::from_center_size(at, Size::from(2.0 * radius));
         let inner = domain::length_at_least(radius - width, 0.0);
         ui.add_shape(
             Shape::circle().at(ring(radius)),

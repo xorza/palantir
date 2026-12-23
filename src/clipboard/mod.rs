@@ -1,8 +1,7 @@
-//! Cloneable clipboard capability with an in-memory fallback.
+//! Cloneable clipboard capability, which keeps a copy the system refused.
 
 mod clipboard_state;
 pub(crate) mod error;
-mod memory_backend;
 #[cfg(feature = "system-clipboard")]
 mod system_backend;
 
@@ -39,6 +38,10 @@ impl Clipboard {
     }
 
     /// The clipboard's text, `None` when it holds none.
+    ///
+    /// # Errors
+    ///
+    /// When the system refuses the read, unless this process holds a copy the system refused.
     pub fn text(&self) -> Result<Option<String>, ClipboardError> {
         self.state
             .borrow_mut()
@@ -55,6 +58,10 @@ impl Clipboard {
     }
 
     /// The clipboard's image, `None` when it holds none, as after a copy of text.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::text`].
     pub fn image(&self) -> Result<Option<Image>, ClipboardError> {
         self.state.borrow_mut().image()
     }
@@ -69,7 +76,7 @@ impl Clipboard {
 #[cfg(test)]
 pub(crate) mod internals {
     use crate::clipboard::Clipboard;
-    use crate::clipboard::clipboard_state::{Content, Primary};
+    use crate::clipboard::clipboard_state::{Content, Held, OwnedContent, Primary};
     use crate::clipboard::error::ClipboardError;
     use crate::primitives::paint::image::Image;
     use std::cell::RefCell;
@@ -125,7 +132,13 @@ pub(crate) mod internals {
 
     impl Clipboard {
         pub(crate) fn buffer_has_image(&self) -> bool {
-            self.state.borrow().memory.image.is_some()
+            matches!(
+                self.state.borrow().held,
+                Some(Held {
+                    content: OwnedContent::Image(_),
+                    ..
+                })
+            )
         }
 
         pub(crate) fn over_scripted(primary: Scripted) -> Self {

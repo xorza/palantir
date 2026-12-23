@@ -154,6 +154,22 @@ fn each_refusal_is_its_own_case() {
         EntryMismatch::Output
     );
 
+    for declared in ["override gain: f32;", "override gain: f32 = 1.0;"] {
+        let error = load(&format!(
+            "{declared}\n{}",
+            ring_wgsl(RING_PARAMS, RING_ENTRY)
+        ))
+        .unwrap_err();
+        assert!(
+            matches!(&error, EffectError::Override { name } if name == "gain"),
+            "{declared} {error:?}"
+        );
+        assert_eq!(
+            error.to_string(),
+            "the effect's WGSL declares override `gain`, which nothing sets; declare it a `const`"
+        );
+    }
+
     let slots = EffectRegistry::default().load(
         RING,
         &ring(ring_wgsl(RING_PARAMS, RING_ENTRY)).image_slots(5),

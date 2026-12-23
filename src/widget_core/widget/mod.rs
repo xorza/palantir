@@ -414,6 +414,7 @@ impl Widget {
     /// # Panics
     ///
     /// Panics on a widget that is not a [`Self::grid`].
+    #[track_caller]
     pub fn grid_tracks(&mut self, ui: &mut Ui, rows: &[Track], cols: &[Track]) {
         let id = ui.push_grid_def(rows, cols);
         self.node.set_mode(LayoutMode::Grid(id));

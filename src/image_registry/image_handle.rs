@@ -79,6 +79,7 @@ impl ImageHandle {
     ///
     /// Panics unless `image` is the registered size (a 2×3 and 3×2 image have equal byte counts,
     /// so wgpu would accept the write and scramble the rows).
+    #[track_caller]
     pub fn update(&self, image: &Image) -> Result<(), ImageSizeError> {
         assert_eq!(
             image.size, self.inner.size,

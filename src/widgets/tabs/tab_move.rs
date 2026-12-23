@@ -25,6 +25,7 @@ impl TabMove {
     /// # Panics
     ///
     /// Panics unless `from` is a slot of `items` and `to` at most its length.
+    #[track_caller]
     pub fn apply<T>(self, items: &mut [T]) {
         let landing = self.landing();
         if landing > self.from {

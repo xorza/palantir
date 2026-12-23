@@ -91,8 +91,13 @@ struct Settled {
 
 impl<'a> ColorPicker<'a> {
     /// A picker bound to `color`.
+    ///
+    /// # Panics
+    ///
+    /// Unless `color` is a [color](crate::widget::domain::is_color).
     #[track_caller]
     pub fn new(color: &'a mut RgbaF32) -> Self {
+        color.validate();
         Self {
             widget: Widget::vstack(),
             body: PickerBody {

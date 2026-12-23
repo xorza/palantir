@@ -385,16 +385,7 @@ fn a_truncated_run_hits_inside_its_kept_prefix() {
     let m = TextShaper::new();
     let text = "ééééé";
     let font = ui_shape(16.0).font;
-    let width = m
-        .layout(&TextRun {
-            text: "é…",
-            font,
-            wrap: TextWrap::SingleLine,
-            align: Align::LEFT,
-            max_width: None,
-        })
-        .size()
-        .w;
+    let width = m.layout(&TextRun::new("é…", font)).size().w;
     let probe = m.layout(&TextRun {
         text,
         font,
@@ -439,13 +430,7 @@ fn a_middle_cut_run_maps_its_kept_suffix_to_the_source() {
         .to_owned();
     // The cut shaped on its own: the same glyphs at the same advances.
     let cut_end = m
-        .layout(&TextRun {
-            text: &shown,
-            font,
-            wrap: TextWrap::SingleLine,
-            align: Align::LEFT,
-            max_width: None,
-        })
+        .layout(&TextRun::new(&shown, font))
         .caret_at(shown.len())
         .x;
     let (prefix, suffix) = shown.split_once('\u{2026}').expect("premise: a middle cut");
@@ -509,13 +494,7 @@ fn a_middle_cut_of_ellipses_maps_by_the_recorded_cut() {
         "premise: the cut keeps the extension, {shown:?}"
     );
     let cut_end = m
-        .layout(&TextRun {
-            text: &shown,
-            font,
-            wrap: TextWrap::SingleLine,
-            align: Align::LEFT,
-            max_width: None,
-        })
+        .layout(&TextRun::new(&shown, font))
         .caret_at(shown.len())
         .x;
     let probe = m.layout(&run);

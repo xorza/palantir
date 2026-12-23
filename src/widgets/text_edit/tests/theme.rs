@@ -1,3 +1,4 @@
+use crate::animation::animation_spec::AnimationSpec;
 use crate::shape::geometry::box_geometry::BoxGeometry;
 use crate::shape::geometry::closed_geometry::ClosedGeometry;
 use crate::shape::paint::closed_paint::ClosedPaint;
@@ -521,4 +522,33 @@ fn line_height_override_changes_caret_rect_height() {
         doubled, 32.0,
         "2.0 multiplier yields 32 px caret, got {doubled}"
     );
+}
+
+/// A field focused as it appears wears the focused look at once: its first pass wears the normal
+/// one, its second the focused, and no frame showed the first, so nothing fades. The normal look
+/// is 24 px and the focused 30.
+#[test]
+fn a_field_focused_as_it_appears_wears_the_focused_look() {
+    let mut h = Harness::cold(NARROW);
+    let theme = &mut h.ui_mut().theme_mut().text_edit;
+    theme.looks.normal.text = TextStyleOverrides::NONE.with_font_size(24.0);
+    theme.looks.active.text = TextStyleOverrides::NONE.with_font_size(30.0);
+    theme.defaults.transition = AnimationSpec::FAST;
+    let id = WidgetId::from_hash("ed");
+    let mut buf = String::from("hi");
+
+    let (focused, node) = h.frame_value(|ui| {
+        let focused = ui.focus() == Some(id);
+        let response = TextEdit::new(&mut buf).id(id).show(ui).response;
+        if !focused {
+            ui.set_focus(id);
+        }
+        (focused, response.node(ui))
+    });
+    assert!(focused, "the pass shown is the focused one");
+    let font_size = painted_shapes(h.ui(), node).find_map(|shape| match shape {
+        ShapeRecord::Text { font, .. } => Some(font.font_size),
+        _ => None,
+    });
+    assert_eq!(font_size, Some(30.0));
 }

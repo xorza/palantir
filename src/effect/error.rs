@@ -41,6 +41,12 @@ pub enum EffectError {
         /// The bound variable's name.
         name: String,
     },
+    /// The WGSL declares an `override`, a constant set as its pipeline is built, which nothing
+    /// sets for an effect; a `const` says the same.
+    Override {
+        /// The constant's name.
+        name: String,
+    },
     /// The name starts with `palantir.`, the prefix of palantir's stock effects, as
     /// [`EffectName::RIPPLE`](crate::EffectName::RIPPLE).
     ReservedName,
@@ -220,6 +226,11 @@ impl fmt::Display for EffectError {
             Self::Binding { name } => write!(
                 f,
                 "the effect's WGSL binds `{name}` itself, where palantir binds every resource"
+            ),
+            Self::Override { name } => write!(
+                f,
+                "the effect's WGSL declares override `{name}`, which nothing sets; declare it a \
+                 `const`"
             ),
             Self::ReservedName => write!(
                 f,

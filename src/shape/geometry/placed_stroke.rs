@@ -2,6 +2,7 @@
 
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
+use crate::primitives::geometry::size::Size;
 use crate::primitives::paint::line_style::LineCap;
 use crate::shape::geometry::box_geometry::{BoxOutline, PlacedBox};
 use crate::shape::geometry::curve_basis::CurveBasis;
@@ -27,7 +28,6 @@ impl PlacedStroke {
             LineCap::Round => BoxOutline::Circle,
             LineCap::Square => BoxOutline::Rect(Corners::ZERO),
         };
-        let half = 0.5 * width;
-        Self::Dot(outline.place(Rect::new(point.x - half, point.y - half, width, width)))
+        Self::Dot(outline.place(Rect::from_center_size(point, Size::from(width))))
     }
 }

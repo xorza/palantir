@@ -3,6 +3,8 @@ use crate::internals::panic_probe;
 use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::color::{self, RgbaF32};
+use crate::primitives::effect::effect_kind::BackdropEffect;
+use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::mesh::Mesh;
@@ -18,6 +20,7 @@ use crate::primitives::paint::shadow::Shadow;
 use crate::primitives::paint::shadow::ShadowKind;
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::Shape;
+use crate::shape::effect_paint::EffectPaint;
 use crate::shape::image_paint::ImagePaint;
 use crate::shape::internals;
 use crate::shape::paint::lowered_shadow::LoweredShadow;
@@ -66,6 +69,18 @@ fn builders_refuse_what_they_check() {
             Shape::rect().at(ok_rect),
             Gradient::linear(N, [white, RgbaF32::BLACK]),
         ));
+    });
+    let paint = || {
+        EffectPaint::new(
+            EffectName::<(), BackdropEffect>::named("fallback").unwrap(),
+            (),
+        )
+    };
+    panic_probe::assert_panics_with(color::CHANNEL_RULE, || {
+        paint().fallback(RgbaF32::new(f32::INFINITY, 0.0, 0.0, 1.0))
+    });
+    panic_probe::assert_panics_with(domain::ANGLE_RULE, || {
+        paint().fallback(Gradient::linear(N, [white, RgbaF32::BLACK]))
     });
     let half = Vec2::splat(0.5);
     let radial = |center, radius| Gradient::radial(center, radius, [white, RgbaF32::BLACK]);

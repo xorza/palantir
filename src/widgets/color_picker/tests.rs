@@ -1,8 +1,9 @@
 use crate::host::harness::Harness;
-use crate::primitives::color::RgbaF32;
+use crate::internals::panic_probe;
 use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::color::color_model::ColorModel;
 use crate::primitives::color::srgba_u8::SrgbaU8;
+use crate::primitives::color::{self, RgbaF32};
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
@@ -24,6 +25,16 @@ fn harness() -> Harness {
 
 fn frame(h: &mut Harness, id: WidgetId, color: &mut RgbaF32) -> ValueResponse {
     h.frame_value(|ui| ColorPicker::new(color).alpha(true).id(id).show(ui))
+}
+
+/// A bound color that is not finite is refused where the app passes it.
+#[test]
+fn a_bound_color_that_is_not_finite_is_refused() {
+    let mut color = RgbaF32::new(f32::NAN, 0.0, 0.0, 1.0);
+    let rule = color::CHANNEL_RULE;
+    let line = line!() + 1;
+    let site = panic_probe::panic_site(rule, || drop(ColorPicker::new(&mut color)));
+    assert_eq!(site, format!("{}:{line}", file!()));
 }
 
 /// Black has no hue; dragging the value to the bottom and back must return to the starting hue.

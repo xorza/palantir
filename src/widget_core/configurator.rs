@@ -24,6 +24,11 @@ use std::panic::Location;
 
 /// A widget borrowed for configuration. Opaque on purpose: it exposes configuration, not the
 /// widget's structural layout mode.
+///
+/// # Panics
+///
+/// Each setter panics as the [`Configure`](crate::widget_core::configure::Configure) method of its
+/// name does.
 #[derive(Debug)]
 #[must_use = "a bare configure() writes nothing; chain a setter onto it"]
 pub struct Configurator<'a> {

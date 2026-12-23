@@ -80,6 +80,10 @@ impl Gradient {
     /// A gradient over `geometry` through `ramp`: `ramp` an array of colors spread evenly, an
     /// array of [`Stop`](crate::Stop)s placed where they say, or a [`ColorRamp`]. Spread
     /// [`Spread::Pad`]; the kinds' constructors land here.
+    ///
+    /// # Panics
+    ///
+    /// As [`ColorRamp::evenly`] of colors and [`ColorRamp::new`] of stops.
     #[track_caller]
     pub fn new(geometry: GradientGeometry, ramp: impl Into<ColorRamp>) -> Self {
         Self {
@@ -90,24 +94,40 @@ impl Gradient {
     }
 
     /// A linear gradient along `angle` radians ([`LinearGeometry`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::new`].
     #[track_caller]
     pub fn linear(angle: f32, ramp: impl Into<ColorRamp>) -> Self {
         Self::new(GradientGeometry::Linear(LinearGeometry { angle }), ramp)
     }
 
     /// Left to right, angle 0, as Compose's `Brush.horizontalGradient`.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::new`].
     #[track_caller]
     pub fn horizontal(ramp: impl Into<ColorRamp>) -> Self {
         Self::linear(0.0, ramp)
     }
 
     /// Top to bottom, angle π/2, as Compose's `Brush.verticalGradient`.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::new`].
     #[track_caller]
     pub fn vertical(ramp: impl Into<ColorRamp>) -> Self {
         Self::linear(FRAC_PI_2, ramp)
     }
 
     /// A radial gradient out from `center` to `radius` ([`RadialGeometry`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::new`].
     #[track_caller]
     pub fn radial(center: Vec2, radius: Vec2, ramp: impl Into<ColorRamp>) -> Self {
         Self::new(
@@ -117,6 +137,10 @@ impl Gradient {
     }
 
     /// The inscribed ellipse: from the center out to each side's midpoint.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::new`].
     #[track_caller]
     pub fn centered_radial(ramp: impl Into<ColorRamp>) -> Self {
         Self::radial(Vec2::splat(0.5), Vec2::splat(0.5), ramp)
@@ -124,6 +148,10 @@ impl Gradient {
 
     /// A sweep around `center` from `start_angle` radians, one turn through the ramp
     /// ([`ConicGeometry`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::new`].
     #[track_caller]
     pub fn conic(center: Vec2, start_angle: f32, ramp: impl Into<ColorRamp>) -> Self {
         Self::new(
@@ -136,6 +164,10 @@ impl Gradient {
     }
 
     /// About the center, from angle 0, pointing right.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::new`].
     #[track_caller]
     pub fn centered_conic(ramp: impl Into<ColorRamp>) -> Self {
         Self::conic(Vec2::splat(0.5), 0.0, ramp)

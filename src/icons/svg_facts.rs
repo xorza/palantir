@@ -40,6 +40,10 @@ struct Survey {
 
 impl Survey {
     fn walk(&mut self, group: &usvg::Group) {
+        // A filter or a blend can make a color no paint names.
+        if !group.filters().is_empty() || group.blend_mode() != usvg::BlendMode::Normal {
+            self.tintable = false;
+        }
         for node in group.children() {
             match node {
                 usvg::Node::Group(child) => self.walk(child),
@@ -89,6 +93,11 @@ mod tests {
     /// color though nothing black is drawn; the survey must not call it tintable.
     const OUTLINE_DEFAULT_FILL: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6 2h8l5 5v15H6Z" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M12 11v7M8.5 14.5h7" stroke="#fff" stroke-width="1.8"/></svg>"##;
 
+    /// One black square, whose red shadow no paint names.
+    const FILTERED: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><filter id="f"><feDropShadow dx="1" dy="1" stdDeviation="1" flood-color="#f00"/></filter><g filter="url(#f)"><rect width="8" height="8"/></g></svg>"##;
+    /// Two overlapping squares of one gray, which multiply to a darker one.
+    const BLENDED: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="8" height="8" fill="#888"/><g style="mix-blend-mode:multiply"><rect x="4" width="8" height="8" fill="#888"/></g></svg>"##;
+
     fn facts(svg: &str) -> SvgFacts {
         SvgFacts::of(svg.as_bytes()).expect("fixture parses")
     }
@@ -110,6 +119,12 @@ mod tests {
             !facts(OUTLINE_DEFAULT_FILL).tintable,
             "an omitted fill is black, not absent",
         );
+        assert!(!facts(FILTERED).tintable, "a filter brings its own color");
+        let whole = FILTERED
+            .replace(r#"<g filter="url(#f)">"#, "<g>")
+            .replace("<svg ", r#"<svg filter="url(#f)" "#);
+        assert!(!facts(&whole).tintable, "a filter on the whole icon");
+        assert!(!facts(BLENDED).tintable, "a blend makes a second color");
     }
 
     #[test]

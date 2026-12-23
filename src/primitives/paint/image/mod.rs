@@ -47,10 +47,19 @@ impl Image {
 
     /// Transparent black at `size`, for a surface to fill before registering and before each
     /// [`ImageHandle::update`](crate::ImageHandle::update).
+    ///
+    /// # Panics
+    ///
+    /// When `size` is zero on an axis, or its bytes are more than memory addresses.
+    #[track_caller]
     pub fn blank(size: UVec2) -> Self {
+        let len = match rgba8_len(size) {
+            Ok(len) => len,
+            Err(error) => panic!("{error}"),
+        };
         Self {
             size,
-            pixels: vec![0; rgba8_len(size).unwrap_or_else(|error| panic!("{error}"))],
+            pixels: vec![0; len],
         }
     }
 
@@ -84,12 +93,18 @@ impl Image {
     ///
     /// # Panics
     ///
-    /// Panics when the larger size makes [`Self::blank`] panic.
+    /// When a side of the larger size is past `u32`, or the size makes [`Self::blank`] panic.
     #[track_caller]
     #[must_use]
     pub fn magnified(&self, factor: NonZeroU32) -> Self {
         let factor = factor.get();
-        let mut out = Self::blank(self.size * factor);
+        let Some(size) = self.size.checked_mul(UVec2::splat(factor)) else {
+            panic!(
+                "an image of {}x{} magnified {factor} times has a side past `u32`",
+                self.size.x, self.size.y
+            );
+        };
+        let mut out = Self::blank(size);
         out.fill_with(|at| self.texel(at / factor));
         out
     }
@@ -109,14 +124,18 @@ impl Image {
     ///
     /// # Errors
     ///
-    /// The decoder's error, or the image's when it has no texel, as an [`io::Error`].
+    /// The decoder's error, or the image's when it has no texel, as an [`io::Error`]. An image
+    /// that decodes to more than 512 MiB is refused before it is allocated, as the `image` crate's
+    /// [default limit](https://docs.rs/image/latest/image/struct.Limits.html) does.
     #[cfg(feature = "png")]
     pub fn from_png(bytes: &[u8]) -> io::Result<Self> {
+        const MAX_BYTES: usize = 512 << 20;
         let mut pixels = Vec::new();
-        let size = png_rgba::decode(bytes, &mut pixels).map_err(|error| match error {
-            png::DecodingError::IoError(error) => error,
-            error => io::Error::other(error),
-        })?;
+        let size =
+            png_rgba::decode(bytes, &mut pixels, MAX_BYTES).map_err(|error| match error {
+                png::DecodingError::IoError(error) => error,
+                error => io::Error::other(error),
+            })?;
         Self::from_srgba8(size, pixels).map_err(io::Error::other)
     }
 
@@ -149,7 +168,9 @@ impl Image {
     /// # Panics
     ///
     /// Panics when `row` is outside the image.
+    #[track_caller]
     pub fn row_mut(&mut self, row: u32) -> &mut [SrgbaU8] {
+        assert!(row < self.size.y, "row {row} of {}", self.size.y);
         let width = self.size.x as usize;
         let start = row as usize * width;
         &mut self.texels_mut()[start..start + width]
@@ -160,10 +181,11 @@ impl Image {
     /// # Panics
     ///
     /// Panics when `row` is outside the image.
+    #[track_caller]
     pub fn repeat_row(&mut self, row: u32) {
         let width = self.size.x as usize;
         let rows = self.size.y as usize;
-        debug_assert!(rows > row as usize, "row {row} of {rows}");
+        assert!(row < self.size.y, "row {row} of {rows}");
         let source = row as usize * width;
         let texels = self.texels_mut();
         for target in (0..rows).filter(|target| *target != row as usize) {

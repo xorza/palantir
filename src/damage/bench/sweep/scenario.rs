@@ -1,6 +1,7 @@
 //! The damage a sweep measures: what real screens change, as rects on a reference window.
 
 use crate::primitives::geometry::rect::Rect;
+use crate::primitives::geometry::size::Size;
 use glam::Vec2;
 
 /// The window every scenario's rects lie on; a stage of another size scales them, so a rect keeps
@@ -75,7 +76,7 @@ fn spinners(count: u32) -> Vec<Rect> {
                 REFERENCE.x / cols as f32 * ((i % cols) as f32 + 0.5),
                 REFERENCE.y / rows as f32 * ((i / cols) as f32 + 0.5),
             );
-            Rect::new(cell.x - 12.0, cell.y - 12.0, 24.0, 24.0)
+            Rect::from_center_size(cell, Size::from(24.0))
         })
         .collect()
 }

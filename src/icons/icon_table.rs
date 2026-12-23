@@ -20,8 +20,8 @@ pub struct IconDefinition {
     pub view_box: Size,
     /// Byte range of this icon's SVG within its set's blob.
     pub svg: Span,
-    /// Every paint resolves to one color (or `currentColor`), so it rasterizes to
-    /// a coverage mask and takes the shape's full tint; a color icon rasterizes to
+    /// Every paint resolves to one color (or `currentColor`), with no filter or blend mode, so it
+    /// rasterizes to a coverage mask and takes the shape's full tint; a color icon rasterizes to
     /// RGBA, where tint modulates alpha only.
     pub tintable: bool,
 }

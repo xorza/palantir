@@ -86,7 +86,7 @@ use crate::primitives::effect::effect_params::EffectParams;
 use crate::primitives::effect::frosted_params::FrostedParams;
 use crate::primitives::effect::glass_params::GlassParams;
 use crate::primitives::effect::lens::Lens;
-use crate::primitives::math::animatable::Animatable;
+use crate::primitives::math::animatable::{Animatable, PX_SETTLE_EPS};
 use crate::primitives::math::domain;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::math::nan::NanCheck;
@@ -118,7 +118,7 @@ pub struct Material {
     /// 0 reads them sharp.
     #[serde(
         default,
-        deserialize_with = "crate::primitives::file::lane_length",
+        deserialize_with = "crate::primitives::file::length",
         skip_serializing_if = "is_sharp"
     )]
     pub backdrop_blur: f32,
@@ -433,6 +433,15 @@ impl Animatable for Option<Material> {
                     .iter()
                     .map(|lane| lane * lane)
                     .sum::<f32>()
+        })
+    }
+    /// The blur a length in logical pixels, each lane a plain number.
+    #[inline]
+    fn settle_distance_squared(&self) -> f32 {
+        self.as_ref().map_or(0.0, |m| {
+            let blur = m.backdrop_blur / PX_SETTLE_EPS;
+            let lanes = m.effect.params().iter();
+            blur * blur + lanes.map(Animatable::settle_distance_squared).sum::<f32>()
         })
     }
     #[inline]

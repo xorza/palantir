@@ -342,6 +342,10 @@ impl RgbaF32 {
     }
 
     /// Packed `0xRRGGBB` sRGB literal, opaque: `#3366CC` is `hex(0x3366CC)`.
+    ///
+    /// # Panics
+    ///
+    /// As [`SrgbaU8::hex`]: `rgb` is above `0xFFFFFF`.
     #[track_caller]
     pub const fn hex(rgb: u32) -> Self {
         Self::from_srgba8(SrgbaU8::hex(rgb))

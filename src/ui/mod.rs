@@ -884,7 +884,7 @@ impl Ui {
     /// A handle on the host's clipboard, shared by every window of that host. A clone, since a
     /// widget reads it inside a keyboard walk already holding `&mut Ui`.
     ///
-    /// Backed by the OS clipboard plus an in-process fallback for refused writes.
+    /// Backed by the OS clipboard plus a copy kept in this process of a write it refused.
     /// [`WinitHost`](crate::WinitHost) uses the OS clipboard;
     /// [`OffscreenHost`](crate::OffscreenHost) only when asked via
     /// [`OffscreenHostBuilder::system_clipboard`](crate::OffscreenHostBuilder::system_clipboard).
@@ -913,9 +913,13 @@ impl Ui {
         self.forest.record_store.text.intern_fmt(args)
     }
 
-    /// Normalize borrowed, owned or interned text into an [`InternedStr`]. One from an earlier
-    /// pass or another window panics.
+    /// Normalize borrowed, owned or interned text into an [`InternedStr`].
+    ///
+    /// # Panics
+    ///
+    /// When `text` was interned by an earlier pass or another window.
     #[must_use]
+    #[track_caller]
     pub fn intern<'a>(&mut self, text: impl Into<TextInput<'a>>) -> InternedStr {
         self.forest.record_store.text.intern(text.into())
     }
@@ -927,6 +931,7 @@ impl Ui {
     ///
     /// Panics when `text` was interned by an earlier pass or another window.
     #[must_use]
+    #[track_caller]
     pub fn text(&self, text: InternedStr) -> &str {
         self.forest.record_store.text.text(text)
     }
@@ -1202,7 +1207,8 @@ impl Ui {
     ///
     /// # Panics
     ///
-    /// When an animated target is not finite, which would never settle.
+    /// When a target to animate toward is not finite, which would never settle; one landed on at
+    /// once is not checked.
     // Keep the snap's return in the widget's block so a static theme does not pay an outlined
     // call plus a large `Animated<V>` return-slot handoff.
     #[inline(always)]

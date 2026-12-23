@@ -44,10 +44,12 @@ impl TextStore {
     /// already-interned handle is not copied but screened, since a stale one resolves to whatever
     /// text now sits at those offsets.
     #[must_use]
+    #[track_caller]
     pub(crate) fn intern<'a>(&mut self, text: impl Into<TextInput<'a>>) -> InternedStr {
         self.intern_input(&text.into())
     }
 
+    #[track_caller]
     pub(crate) fn intern_input(&mut self, text: &TextInput<'_>) -> InternedStr {
         match text {
             TextInput::Borrowed(text) => self.intern_str(text),
@@ -82,6 +84,7 @@ impl TextStore {
 
     /// A foreign epoch is a caller error (its bytes are gone), so this panics even in release; a
     /// `u64` compare is cheap.
+    #[track_caller]
     fn assert_cur(&self, text: InternedStr) {
         assert!(
             text.epoch == self.epoch,
@@ -91,11 +94,13 @@ impl TextStore {
     }
 
     /// Backs [`crate::Ui::text`].
+    #[track_caller]
     pub(crate) fn text(&self, text: InternedStr) -> &str {
         self.assert_cur(text);
         &self.bytes[text.span.range()]
     }
 
+    #[track_caller]
     pub(crate) fn record(&self, text: InternedStr) -> RecordedText {
         self.assert_cur(text);
         RecordedText::new(text.span, hash::str(&self.bytes[text.span.range()]))

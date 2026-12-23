@@ -1,3 +1,4 @@
+use crate::internals::panic_probe;
 use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::color::color_model::ColorModel;
 use crate::primitives::color::{self, RgbaF32};
@@ -153,5 +154,17 @@ fn both_models_round_trip_keep_grays_hue_and_wrap_or_clamp() {
             byte(axes(model, 0.25, 0.0, 0.5)),
             "{model:?}: past the bottom",
         );
+    }
+}
+
+/// A color of no finite channel has no coordinates in either model.
+#[test]
+fn a_color_that_is_not_finite_is_refused() {
+    for model in ColorModel::ALL {
+        for bad in [f32::NAN, f32::INFINITY] {
+            panic_probe::assert_panics_with(color::CHANNEL_RULE, || {
+                ColorCoords::from_color(RgbaF32::new(0.5, bad, 0.5, 1.0), model, 0.0)
+            });
+        }
     }
 }

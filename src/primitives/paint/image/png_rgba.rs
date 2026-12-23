@@ -12,13 +12,23 @@ use std::io::Write;
 
 /// Decode the PNG in `bytes` into `out`, which it clears first, as straight RGBA8, a gray image's
 /// gray in each channel and an image without alpha opaque, sixteen bits a channel cut to their
-/// high byte; its size.
-pub(crate) fn decode(bytes: &[u8], out: &mut Vec<u8>) -> Result<UVec2, png::DecodingError> {
+/// high byte; its size. An image of more than `max_bytes` so decoded is refused by its header,
+/// before anything is allocated, as a header of a few bytes can name gigabytes.
+pub(crate) fn decode(
+    bytes: &[u8],
+    out: &mut Vec<u8>,
+    max_bytes: usize,
+) -> Result<UVec2, png::DecodingError> {
     out.clear();
     let mut decoder = Decoder::new(Cursor::new(bytes));
     decoder.set_transformations(
         Transformations::EXPAND | Transformations::STRIP_16 | Transformations::ALPHA,
     );
+    let header = decoder.read_header_info()?;
+    let texels = u64::from(header.width) * u64::from(header.height);
+    if texels > max_bytes as u64 / 4 {
+        return Err(png::DecodingError::LimitsExceeded);
+    }
     let mut reader = decoder.read_info()?;
     let len = reader
         .output_buffer_size()
@@ -66,7 +76,7 @@ pub(crate) fn encode(
 mod tests {
     use crate::primitives::paint::image::png_rgba;
     use glam::UVec2;
-    use png::{BitDepth, ColorType, Encoder};
+    use png::{BitDepth, ColorType, DecodingError, Encoder};
 
     fn png_of(color: ColorType, depth: BitDepth, pixels: &[u8]) -> Vec<u8> {
         let mut bytes = Vec::new();
@@ -86,7 +96,7 @@ mod tests {
     fn every_color_type_decodes_to_rgba8() {
         let mut out = Vec::new();
         let decoded = |png: Vec<u8>, out: &mut Vec<u8>| {
-            assert_eq!(png_rgba::decode(&png, out).unwrap(), UVec2::new(2, 1));
+            assert_eq!(png_rgba::decode(&png, out, 8).unwrap(), UVec2::new(2, 1));
             out.clone()
         };
         let rgba = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -132,12 +142,41 @@ mod tests {
             [0x12, 0x12, 0x12, 255, 0xAB, 0xAB, 0xAB, 255]
         );
 
-        assert!(png_rgba::decode(b"not a png", &mut out).is_err());
+        assert!(png_rgba::decode(b"not a png", &mut out, 8).is_err());
         #[cfg(feature = "png")]
         {
             let mut bytes = Vec::new();
             png_rgba::encode(&rgba, UVec2::new(2, 1), &mut bytes).unwrap();
             assert_eq!(decoded(bytes, &mut out), rgba, "an encode decodes back");
         }
+    }
+
+    /// An image past the bound is refused by its header alone, with nothing allocated: 60000 x
+    /// 60000 at 4 bytes a texel is 14.4 GB, of a file with no texel. 2 x 1 gray texels are 8 bytes
+    /// as RGBA8, which a bound of 8 takes and one of 7 refuses.
+    #[test]
+    fn an_image_past_the_bound_is_refused_by_its_header() {
+        let mut header = Vec::new();
+        drop(
+            Encoder::new(&mut header, 60_000, 60_000)
+                .write_header()
+                .unwrap(),
+        );
+        let mut out = Vec::new();
+        assert!(matches!(
+            png_rgba::decode(&header, &mut out, 512 << 20),
+            Err(DecodingError::LimitsExceeded)
+        ));
+        assert_eq!(out.capacity(), 0);
+
+        let gray = png_of(ColorType::Grayscale, BitDepth::Eight, &[9, 200]);
+        assert!(matches!(
+            png_rgba::decode(&gray, &mut out, 7),
+            Err(DecodingError::LimitsExceeded)
+        ));
+        assert_eq!(
+            png_rgba::decode(&gray, &mut out, 8).unwrap(),
+            UVec2::new(2, 1)
+        );
     }
 }

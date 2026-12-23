@@ -4,6 +4,7 @@ use crate::animation::motion_role::MotionRole;
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
+use crate::primitives::geometry::size::Size;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
@@ -106,12 +107,7 @@ impl<'a> Spinner<'a> {
                 if is_invisible(radius) || is_invisible(sweep.abs()) {
                     return;
                 }
-                let circle = Rect::new(
-                    center.x - radius,
-                    center.y - radius,
-                    2.0 * radius,
-                    2.0 * radius,
-                );
+                let circle = Rect::from_center_size(center, Size::from(2.0 * radius));
                 if let Some(shape) = ui.add_shape(
                     Shape::arc(0.0, sweep).at(circle),
                     Stroke::new(color, width)

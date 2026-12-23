@@ -47,7 +47,8 @@ use crate::primitives::paint::material::backdrop_reach::BackdropReach;
 ///   uniform control flow, so a loop or a branch may read it.
 ///
 /// The WGSL declares no binding of its own: palantir binds every resource an effect reads, and a
-/// binding is [`EffectError::Binding`].
+/// binding is [`EffectError::Binding`]. Nor does it declare an `override`, which nothing sets
+/// ([`EffectError::Override`]).
 ///
 /// Palantir builds the real stages around `effect`, as SwiftUI's stitchable functions and Skia's
 /// SkSL `main` are wrapped, so an effect stays correct under partial repaint and clips. Names that

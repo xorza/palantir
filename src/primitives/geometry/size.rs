@@ -194,14 +194,15 @@ impl NanCheck for Size {
     }
 }
 
-/// Per axis, as `f32` blends; an infinite axis, the "no bound" of [`Size::INF`], has no blend, so
-/// a lerp against one switches at `t = 0.5` and motion takes the target at once, its offset zero.
+/// Per axis, as `f32` blends, an overshoot below zero held at zero. An infinite axis, the "no
+/// bound" of [`Size::INF`], has no blend, so a lerp against one switches at `t = 0.5` and motion
+/// takes the target at once, its offset zero.
 impl Lerp for Size {
     #[inline]
     fn lerp(a: &Self, b: &Self, t: f32) -> Self {
         let axis = |a: f32, b: f32| {
             if a.is_finite() && b.is_finite() {
-                f32::lerp(&a, &b, t)
+                domain::raised_to(f32::lerp(&a, &b, t), 0.0)
             } else if t < 0.5 {
                 a
             } else {
@@ -216,10 +217,11 @@ impl Animatable for Size {
     #[inline]
     fn sub(&self, other: &Self) -> Self {
         let axis = |a: f32, b: f32| {
-            if a.is_finite() && b.is_finite() {
-                a - b
-            } else {
+            // A NaN goes through, so a target that holds one is refused.
+            if a.is_infinite() || b.is_infinite() {
                 0.0
+            } else {
+                a - b
             }
         };
         Self::new(axis(self.w, other.w), axis(self.h, other.h))
@@ -245,6 +247,13 @@ impl Animatable for Size {
     #[inline]
     fn zero() -> Self {
         Self::ZERO
+    }
+    #[inline]
+    fn from_motion(motion: Self) -> Self {
+        Self::new(
+            domain::raised_to(motion.w, 0.0),
+            domain::raised_to(motion.h, 0.0),
+        )
     }
 }
 
@@ -288,5 +297,22 @@ mod tests {
         assert_eq!(a.sub(&b), Size::new(-80.0, 0.0));
         assert_eq!(b.add(&a.sub(&b)), Size::new(200.0, 120.0));
         assert_eq!(Size::INF.add(&Size::INF.sub(&Size::INF)), Size::INF);
+    }
+
+    /// An overshoot stops at zero, in a blend and out of motion space: `100 − 100 · 1.5 = −50`
+    /// reads 0 and `50 + 50 · 1.5 = 125` stays. An unbounded axis stays unbounded, and a spring's
+    /// offset keeps its sign.
+    #[test]
+    fn an_overshoot_stops_at_zero() {
+        use crate::primitives::math::animatable::Animatable;
+
+        let (a, b) = (Size::new(100.0, 50.0), Size::new(0.0, 100.0));
+        assert_eq!(Size::lerp(&a, &b, 1.5), Size::new(0.0, 125.0));
+        assert_eq!(b.sub(&a), Size::new(-100.0, 50.0));
+        assert_eq!(
+            Size::from_motion(Size::new(-10.0, 5.0)),
+            Size::new(0.0, 5.0)
+        );
+        assert_eq!(Size::from_motion(Size::INF), Size::INF);
     }
 }

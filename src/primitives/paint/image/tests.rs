@@ -420,3 +420,45 @@ fn a_crop_enumerates_its_regions_texels_where_they_lie() {
         image.cropped(UVec2::new(2, 1), UVec2::new(3, 2))
     });
 }
+
+/// A side past `u32` is refused rather than wrapped: `3 · 1431655766 = 2^32 + 2`.
+#[test]
+fn a_magnified_side_past_u32_is_refused() {
+    let factor = NonZeroU32::new(1_431_655_766).unwrap();
+    panic_probe::assert_panics_with("3x1 magnified 1431655766 times", || {
+        Image::blank(UVec2::new(3, 1)).magnified(factor)
+    });
+}
+
+/// A size of no texel and a row past the last are refused at the caller's line.
+#[test]
+fn a_bad_size_or_row_is_refused_at_the_caller() {
+    let mut image = Image::blank(UVec2::new(3, 2));
+    let empty = UVec2::new(0, 2);
+    let line = line!() + 1;
+    let site = panic_probe::panic_site("non-zero, got 0x2", || Image::blank(empty));
+    assert_eq!(site, format!("{}:{line}", file!()));
+    let line = line!() + 1;
+    let site = panic_probe::panic_site("row 2 of 2", || image.row_mut(2).fill(SrgbaU8::default()));
+    assert_eq!(site, format!("{}:{line}", file!()));
+    let line = line!() + 1;
+    let site = panic_probe::panic_site("row 2 of 2", || image.repeat_row(2));
+    assert_eq!(site, format!("{}:{line}", file!()));
+}
+
+/// A file whose texels take more than 512 MiB is refused by its header:
+/// `11586² · 4 = 536 941 584`, past `2^29 = 536 870 912`.
+#[cfg(feature = "png")]
+#[test]
+fn a_png_past_the_limit_is_refused() {
+    let mut header = Vec::new();
+    drop(
+        png::Encoder::new(&mut header, 11_586, 11_586)
+            .write_header()
+            .unwrap(),
+    );
+    assert_eq!(
+        Image::from_png(&header).unwrap_err().to_string(),
+        png::DecodingError::LimitsExceeded.to_string()
+    );
+}

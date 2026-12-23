@@ -1,128 +1,117 @@
-//! [`ClipboardState`]: a clipboard's backends, and which one holds the clipboard.
+//! [`ClipboardState`]: a clipboard's primary, and what this process holds in its place.
 
 use crate::clipboard::error::ClipboardError;
 #[cfg(test)]
 use crate::clipboard::internals::Scripted;
-use crate::clipboard::memory_backend::{Keep, MemoryBackend};
 #[cfg(feature = "system-clipboard")]
 use crate::clipboard::system_backend::SystemBackend;
 use crate::primitives::paint::image::Image;
 
-/// A clipboard's backends and which one holds the clipboard: the primary, when there is one, and
-/// the in-process buffer beside it, which every write reaches, so a copy is never lost.
+/// A clipboard: the primary, when there is one, and what this process holds in its place.
 #[derive(Debug)]
 pub(super) struct ClipboardState {
     primary: Option<Primary>,
-    pub(super) memory: MemoryBackend,
-    authority: Authority,
-    /// Whether the buffer holds what the primary last answered or was last written.
-    mirror_cur: bool,
+    pub(super) held: Option<Held>,
     /// Whether a refused write was logged; the first is, so a refusing system clipboard shows in
     /// the log without a line per copy.
     pub(super) refusal_logged: bool,
+}
+
+/// What this process holds because the primary does not: the last write, where no primary is there
+/// or it refused.
+#[derive(Debug)]
+pub(super) struct Held {
+    pub(super) content: OwnedContent,
+    /// The primary's text when it refused, or its first answer since where it gave none then. Any
+    /// other text on a later read means another application copied since.
+    primary_then: Option<String>,
+}
+
+#[derive(Debug)]
+pub(super) enum OwnedContent {
+    Text(String),
+    Image(Image),
 }
 
 impl ClipboardState {
     pub(super) const fn new(primary: Option<Primary>) -> Self {
         Self {
             primary,
-            memory: MemoryBackend {
-                text: String::new(),
-                image: None,
-            },
-            authority: Authority::Primary,
-            mirror_cur: false,
+            held: None,
             refusal_logged: false,
         }
     }
 
+    /// The clipboard's text, empty where it holds none. A read the primary refuses fails unless
+    /// this process holds the clipboard. Refused: the text the primary last answered, which may no
+    /// longer be what was copied; the cost is a paste that does nothing.
     pub(super) fn text(&mut self) -> Result<String, ClipboardError> {
-        let Some(primary) = self.primary.as_mut() else {
-            return Ok(self.memory.text.clone());
+        let read = match &mut self.primary {
+            Some(primary) => primary.text(),
+            None => Ok(String::new()),
         };
-        let read = primary.text();
-        if self.authority.fallback_holds(read.as_deref().ok()) {
-            return Ok(self.memory.text.clone());
-        }
-        match read {
-            Ok(text) => {
-                self.memory.write(Content::Text(&text), Keep::Copy);
-                self.mirror_cur = true;
-                Ok(text)
-            }
-            Err(_) if self.mirror_cur => Ok(self.memory.text.clone()),
-            Err(error) => Err(error),
+        match self.held_against(read.as_deref().ok()) {
+            Some(OwnedContent::Text(text)) => Ok(text.clone()),
+            Some(OwnedContent::Image(_)) => Ok(String::new()),
+            None => read,
         }
     }
 
-    /// The clipboard's image, from the backend that holds the clipboard. A read the primary
-    /// refuses fails: the buffer keeps no copy of what the primary holds.
+    /// The clipboard's image, on [`Self::text`]'s terms.
     pub(super) fn image(&mut self) -> Result<Option<Image>, ClipboardError> {
-        let Some(primary) = self.primary.as_mut() else {
-            return Ok(self.memory.image.clone());
-        };
-        if matches!(self.authority, Authority::Fallback { .. }) {
-            let text = primary.text();
-            if self.authority.fallback_holds(text.as_deref().ok()) {
-                return Ok(self.memory.image.clone());
+        if self.held.is_some() {
+            let read = self
+                .primary
+                .as_mut()
+                .and_then(|primary| primary.text().ok());
+            match self.held_against(read.as_deref()) {
+                Some(OwnedContent::Image(image)) => return Ok(Some(image.clone())),
+                Some(OwnedContent::Text(_)) => return Ok(None),
+                None => {}
             }
         }
-        primary.image()
+        match &mut self.primary {
+            Some(primary) => primary.image(),
+            None => Ok(None),
+        }
     }
 
-    /// One write through both backends: the primary first, then the buffer always, so a refused
-    /// primary leaves the copy readable in process. A refused primary is the system's and no
-    /// caller's to handle, so the first refusal is logged and none returned.
+    /// One write: to the primary, and into this process where none is there or it refuses, so a
+    /// copy is never lost. A refused primary is the system's and no caller's to handle, so the
+    /// first refusal is logged and none returned.
     pub(super) fn write(&mut self, content: Content<'_>) {
-        let Some(primary) = self.primary.as_mut() else {
-            self.memory.write(content, Keep::Copy);
-            return;
+        let primary_then = match &mut self.primary {
+            None => None,
+            Some(primary) => {
+                if primary.write(content).is_ok() {
+                    self.held = None;
+                    return;
+                }
+                if !self.refusal_logged {
+                    self.refusal_logged = true;
+                    log::warn!("the system clipboard refused a copy; it stays in this process");
+                }
+                primary.text().ok()
+            }
         };
-        if primary.write(content).is_ok() {
-            self.memory.write(content, Keep::Nothing);
-            self.authority = Authority::Primary;
-        } else {
-            self.memory.write(content, Keep::Copy);
-            self.authority = Authority::Fallback {
-                primary_then: primary.text().ok(),
-            };
-            if !self.refusal_logged {
-                self.refusal_logged = true;
-                log::warn!("the system clipboard refused a copy; it stays in this process");
+        self.held = Some(Held {
+            content: content.into_owned(),
+            primary_then,
+        });
+    }
+
+    /// What this process holds, against the primary's present text `primary_text`: dropped where
+    /// that is another than it held then, as another application copied since. `None`, a primary
+    /// that gave no text, tells nothing.
+    fn held_against(&mut self, primary_text: Option<&str>) -> Option<&OwnedContent> {
+        if let (Some(held), Some(text)) = (&mut self.held, primary_text) {
+            match &held.primary_then {
+                Some(then) if then != text => self.held = None,
+                Some(_) => {}
+                None => held.primary_then = Some(text.to_owned()),
             }
         }
-        self.mirror_cur = true;
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Authority {
-    Primary,
-    /// The last write reached only the fallback. `primary_then` is what the primary held then; any
-    /// other value on a later read means another application copied since.
-    Fallback {
-        primary_then: Option<String>,
-    },
-}
-
-impl Authority {
-    /// Whether the fallback holds the clipboard: the last write reached only it, and the
-    /// primary's text, `primary_text`, is what it held then. Another value means another
-    /// application copied since. `None`, a primary that gave no text, tells nothing, so the
-    /// fallback keeps it.
-    fn fallback_holds(&mut self, primary_text: Option<&str>) -> bool {
-        let Self::Fallback { primary_then } = self else {
-            return false;
-        };
-        let Some(text) = primary_text else {
-            return true;
-        };
-        if primary_then.as_deref().is_some_and(|then| then != text) {
-            *self = Self::Primary;
-            return false;
-        }
-        primary_then.get_or_insert_with(|| text.to_owned());
-        true
+        self.held.as_ref().map(|held| &held.content)
     }
 }
 
@@ -187,4 +176,13 @@ impl Primary {
 pub(super) enum Content<'a> {
     Text(&'a str),
     Image(&'a Image),
+}
+
+impl Content<'_> {
+    fn into_owned(self) -> OwnedContent {
+        match self {
+            Self::Text(text) => OwnedContent::Text(text.to_owned()),
+            Self::Image(image) => OwnedContent::Image(image.clone()),
+        }
+    }
 }

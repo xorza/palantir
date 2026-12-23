@@ -218,7 +218,7 @@ fn a_materials_parameters_are_listed_f32_lanes() {
 /// and `(0.25, 0.125)`, and the target plus the step lands on the first frost again.
 #[test]
 fn a_material_springs_its_blur_and_lanes() {
-    use crate::primitives::math::animatable::Animatable;
+    use crate::primitives::math::animatable::{Animatable, PX_SETTLE_EPS};
     let frost = |sigma, saturation, noise| {
         Some(
             Material::new(EffectName::FROSTED, FrostedParams { saturation, noise })
@@ -236,6 +236,12 @@ fn a_material_springs_its_blur_and_lanes() {
     assert_eq!(step.magnitude_squared(), 4.3125);
     assert_eq!(lanes(&step.scale(0.5)), (1.0, vec![0.25, 0.125]));
     assert_eq!(to.add(&step), from);
+
+    // The blur settles as a length in px, a lane as a plain number.
+    let one = |blur, lane| frost(blur, lane, 0.0).settle_distance_squared();
+    assert_eq!(one(PX_SETTLE_EPS, 0.0), 1.0);
+    assert_eq!(one(0.0, 0.5), 0.5_f32.settle_distance_squared());
+    assert_eq!(None::<Material>.settle_distance_squared(), 0.0);
 }
 
 /// A spring retargeted from a frost onto a glass snaps the effect, as a tween does, and springs

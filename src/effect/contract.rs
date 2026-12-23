@@ -99,8 +99,8 @@ pub(crate) const BACKDROPS_GROUP: u32 = 2;
 
 /// The module palantir compiles for `wgsl`, an effect of `spec`'s kind: the app's text, the
 /// contract and palantir's stages. The app's text must parse and validate with the contract,
-/// declare no binding of its own, take the contract's arguments in `effect`, and match the spec's
-/// parameter layout.
+/// declare no binding and no `override` of its own, take the contract's arguments in `effect`, and
+/// match the spec's parameter layout.
 pub(crate) fn check(wgsl: &str, spec: ContractSpec) -> Result<EffectModule, EffectError> {
     let ContractSpec {
         kind,
@@ -124,6 +124,12 @@ pub(crate) fn check(wgsl: &str, spec: ContractSpec) -> Result<EffectModule, Effe
         Capabilities::default(),
     )?;
     check_bindings(&app.module, kind, image_slots)?;
+    // The contract declares none, so any is the app's.
+    if let Some((_, own)) = app.module.overrides.iter().next() {
+        return Err(EffectError::Override {
+            name: own.name.clone().unwrap_or_default(),
+        });
+    }
     let params_struct = check_entry(&app.module, params)?;
     let material = match kind {
         KindId::Color => String::new(),

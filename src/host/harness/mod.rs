@@ -414,6 +414,7 @@ impl Harness {
     /// # Panics
     ///
     /// When it presses a button that is held.
+    #[track_caller]
     pub fn on_input(&mut self, event: InputEvent<'_>) -> InputDelta {
         match event {
             InputEvent::PointerPressed { button, kind } => {

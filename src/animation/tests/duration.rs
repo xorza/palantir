@@ -5,89 +5,16 @@ use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::easing::Easing;
 use crate::animation::paint_curve::PaintCurve;
-use crate::animation::tests::support::{self, AnimationUi, SLOT};
+use crate::animation::tests::support::{self, SLOT};
 use crate::common::time::MAX_ANIMATION_DT;
 use crate::internals::panic_probe;
 use crate::primitives::color::RgbaF32;
-use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::geometry::size::Size;
 use crate::primitives::math::domain;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::math::libm_ext::Libm;
-use crate::widget_core::configure::Configure;
-use crate::widgets::block::Block;
 use glam::Vec2;
 use std::time::Duration;
-
-/// A zero-second `Duration` spec behaves like `SNAP` through `Ui::animate`: it snaps and drops any
-/// in-flight row.
-#[test]
-fn instant_duration_is_noop_and_drops_row() {
-    let instant = AnimationSpec::duration(Duration::ZERO, Easing::Linear);
-    let AnimationUi { mut h, id } = support::setup_animation_ui("anim-instant");
-
-    let passes = h.at(Duration::from_millis(0)).frame_passes(|ui| {
-        let v = ui
-            .animate(AnimationRequest::new(id, SLOT, 1.0_f32), instant)
-            .value;
-        Block::new()
-            .id(WidgetId::from_hash("anim-instant"))
-            .show(ui);
-        v
-    });
-    assert_eq!(*passes.a(), 1.0);
-    assert!(!passes.recorded().repaint_requested);
-    assert_eq!(h.animation_row_count::<f32>(), 0);
-
-    let _ = h.at(Duration::from_millis(0)).frame(|ui| {
-        let _ = ui.animate(
-            AnimationRequest::new(id, SLOT, 0.0_f32),
-            AnimationSpec::FAST,
-        );
-        Block::new()
-            .id(WidgetId::from_hash("anim-instant"))
-            .show(ui);
-    });
-    let _ = h.at(Duration::from_millis(50)).frame(|ui| {
-        let _ = ui.animate(
-            AnimationRequest::new(id, SLOT, 1.0_f32),
-            AnimationSpec::FAST,
-        );
-        Block::new()
-            .id(WidgetId::from_hash("anim-instant"))
-            .show(ui);
-    });
-    assert_eq!(h.animation_row_count::<f32>(), 1);
-
-    let v = h.at(Duration::from_millis(60)).frame_value(|ui| {
-        let v = ui
-            .animate(AnimationRequest::new(id, SLOT, 1.0_f32), instant)
-            .value;
-        Block::new()
-            .id(WidgetId::from_hash("anim-instant"))
-            .show(ui);
-        v
-    });
-    assert_eq!(v, 1.0);
-    assert_eq!(
-        h.animation_row_count::<f32>(),
-        0,
-        "instant must drop the stale row inserted by FAST",
-    );
-
-    let v = h.at(Duration::from_millis(70)).frame_value(|ui| {
-        let v = ui
-            .animate(
-                AnimationRequest::new(id, SLOT, 5.0_f32),
-                AnimationSpec::FAST,
-            )
-            .value;
-        Block::new()
-            .id(WidgetId::from_hash("anim-instant"))
-            .show(ui);
-        v
-    });
-    assert_eq!(v, 5.0, "post-instant first-touch snaps to new target");
-}
 
 /// Sub-perceptual drift snaps instead of animating, using the type's own settle tolerance: `1e-5` on an
 /// `f32` (1e-4) snaps; `2e-4` snaps on a color's red at mid grey (4.63e-5 in motion space, under `2^-14`) but
@@ -321,12 +248,19 @@ fn out_back_reaches_its_overshoot_on_a_small_change() {
 }
 
 /// A non-finite target is a caller logic error: NaN != NaN would retarget every frame forever, so
-/// a release build refuses it too.
+/// a release build refuses it too, on a row's first touch and later alike.
 #[test]
 fn a_non_finite_target_is_refused() {
     for target in [f32::NAN, f32::INFINITY] {
         let mut map = AnimationMapTyped::<f32>::default();
         let id = support::widget_id("nan");
+        panic_probe::assert_panics_with("is not finite", || {
+            map.step(
+                AnimationRequest::new(id, SLOT, target),
+                AnimationSpec::FAST,
+                0.016,
+            )
+        });
         let _ = map.step(
             AnimationRequest::new(id, SLOT, 0.0),
             AnimationSpec::FAST,
@@ -340,6 +274,20 @@ fn a_non_finite_target_is_refused() {
             )
         });
     }
+
+    // A size's unbounded axis is a target of its own, a NaN one is not.
+    let mut map = AnimationMapTyped::<Size>::default();
+    let mut first = |id, target| {
+        map.step(
+            AnimationRequest::new(support::widget_id(id), SLOT, target),
+            AnimationSpec::FAST,
+            0.016,
+        )
+    };
+    assert_eq!(first("unbounded", Size::INF).value, Size::INF);
+    panic_probe::assert_panics_with("is not finite", || {
+        first("nan", Size::new(f32::NAN, 1.0));
+    });
 }
 
 /// A run keeps the spec it started under: an OutCubic run of 120 ms at 60 ms shows 87.5 % of the

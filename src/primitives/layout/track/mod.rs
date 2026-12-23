@@ -49,12 +49,20 @@ impl Track {
     pub const FILL: Self = Self::new(Sizing::FILL);
 
     /// [`Sizing::fixed`] as a track.
+    ///
+    /// # Panics
+    ///
+    /// Unless `v` is a [length](crate::widget::domain::is_length).
     #[track_caller]
     pub const fn fixed(v: f32) -> Self {
         Self::new(Sizing::fixed(v))
     }
 
     /// [`Sizing::fill`] as a track.
+    ///
+    /// # Panics
+    ///
+    /// Unless `weight` is a [factor](crate::widget::domain::is_factor).
     #[track_caller]
     pub const fn fill(weight: f32) -> Self {
         Self::new(Sizing::fill(weight))

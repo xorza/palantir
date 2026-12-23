@@ -47,6 +47,12 @@ fn linear_gradient_hash_tracks_canonical_content() {
     let nan_a = f32::from_bits(0x7fc0_0001);
     let nan_b = f32::from_bits(0x7fc0_0002);
     assert!(nan_a.is_nan() && nan_b.is_nan());
+    let [neg_zero_stops, zero_stops] = [-0.0, 0.0].map(|offset| {
+        [
+            Stop::new(offset, RgbaF32::BLACK),
+            Stop::new(1.0, RgbaF32::WHITE),
+        ]
+    });
     let cases: &[(&str, Gradient, Gradient)] = &[
         (
             "angle_neg_zero_eq_pos_zero",
@@ -60,10 +66,11 @@ fn linear_gradient_hash_tracks_canonical_content() {
         ),
         (
             "stop_offset_neg_zero_eq_pos_zero",
-            Gradient::horizontal([RgbaF32::BLACK, RgbaF32::WHITE]),
-            Gradient::horizontal([RgbaF32::BLACK, RgbaF32::WHITE]),
+            Gradient::horizontal(neg_zero_stops),
+            Gradient::horizontal(zero_stops),
         ),
     ];
+    assert_eq!(neg_zero_stops, zero_stops);
     for (label, x, y) in cases {
         assert_eq!(h(x), h(y), "case: {label}");
     }

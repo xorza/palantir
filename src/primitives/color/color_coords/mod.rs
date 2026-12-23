@@ -37,7 +37,13 @@ impl ColorCoords {
 
     /// Coordinates of `color` in `model`, ignoring its alpha; `fallback_hue` stands in where hue
     /// is undefined.
+    ///
+    /// # Panics
+    ///
+    /// Unless `color` is a [color](crate::widget::domain::is_color).
+    #[track_caller]
     pub fn from_color(color: RgbaF32, model: ColorModel, fallback_hue: f32) -> Self {
+        color.validate();
         match model {
             ColorModel::Okhsv => okhsv::from_color(color, fallback_hue),
             ColorModel::Hsv => hsv::from_color(color, fallback_hue),

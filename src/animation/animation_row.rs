@@ -265,6 +265,9 @@ pub(crate) struct AnimationRow<T: Animatable> {
     /// Render-frame id of the last `tick`. A second `tick` in the same frame (multi-pass record)
     /// skips the advance but still retargets.
     pub(super) ticked_at: u64,
+    /// Whether a frame before the one of [`Self::ticked_at`] showed the row; until one does, there
+    /// is no value on the screen to move from.
+    pub(super) shown: bool,
 }
 
 impl<T: Animatable> AnimationRow<T> {

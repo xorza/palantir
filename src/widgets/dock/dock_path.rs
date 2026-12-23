@@ -23,15 +23,26 @@ impl DockPath {
     }
 
     /// The address of `self`'s first (left or top) child.
+    ///
+    /// # Panics
+    ///
+    /// Past seven levels, the most the packed byte holds.
+    #[track_caller]
     pub fn first(self) -> Self {
         self.child(SplitHalf::First)
     }
 
     /// The address of `self`'s second (right or bottom) child.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::first`].
+    #[track_caller]
     pub fn second(self) -> Self {
         self.child(SplitHalf::Second)
     }
 
+    #[track_caller]
     fn child(self, half: SplitHalf) -> Self {
         assert!(
             self.0 < 0x80,

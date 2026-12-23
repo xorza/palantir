@@ -14,8 +14,8 @@ use palantir::{
     AddedShape, Animated, AnimationRequest, AnimationSpec, Block, Border, Button, Chrome,
     Configure, Corners, Easing, Fit, GlyphFont, IconHandle, IconPaint, IconSet, IconTable, Image,
     ImagePaint, LineCap, LineJoin, Mesh, MotionRole, Paint, PaintAnimation, PaintRepeat, Panel,
-    Rect, RgbaF32, Sense, Shadow, Shape, SizeSpec, Sizing, Spinner, Stroke, Text, TranslateScale,
-    Ui, VAlign, WidgetId,
+    Rect, RgbaF32, Sense, Shadow, Shape, Size, SizeSpec, Sizing, Spinner, Stroke, Text,
+    TranslateScale, Ui, VAlign, WidgetId,
 };
 use std::array;
 use std::time::Duration;
@@ -483,7 +483,7 @@ fn plot(ui: &mut Ui, k: Kit, easing: Easing, t: f32) {
     let dot = at(t);
     ui.add_shape(
         Shape::rect()
-            .at(Rect::new(dot.x - 5.0, dot.y - 5.0, 10.0, 10.0))
+            .at(Rect::from_center_size(dot, Size::from(10.0)))
             .corners(Corners::all(5.0)),
         k.swatch.orange,
     );

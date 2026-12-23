@@ -1,6 +1,7 @@
 //! The spring transition: closed-form agreement, independence from frame
 //! partitioning, and row settling.
 
+use crate::animation::animation_key::AnimationKey;
 use crate::animation::animation_map_typed::{AnimationClock, AnimationMapTyped};
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationMotion;
@@ -538,4 +539,48 @@ fn solid_brush_spring_matches_color_trajectory() {
     // A color springs in motion space, so the distance is between the premultiplied Oklab colors.
     assert_eq!(step, 58);
     assert_eq!(settled_at, Some(step), "both settle on the same frame");
+}
+
+/// A target that a later pass of a row's first frame moves is where the row starts, as no frame
+/// showed the one before it: 0 then 1 in one frame rests on 1. A change in the next frame is a
+/// motion, which shows the 1 it leaves.
+#[test]
+fn a_row_moved_in_its_first_frame_starts_there() {
+    let mut map = AnimationMapTyped::<f32>::default();
+    let id = support::widget_id("first-frame");
+    for (render_frame_idx, target, want) in [
+        (1, 0.0, (0.0, true)),
+        (1, 1.0, (1.0, true)),
+        (1, 1.0, (1.0, true)),
+        (2, 2.0, (1.0, false)),
+        (2, 3.0, (1.0, false)),
+    ] {
+        let got = map.ticked(
+            AnimationRequest::new(id, SLOT, target),
+            AnimationSpec::FAST,
+            AnimationClock {
+                dt: 0.016,
+                render_frame_idx,
+            },
+        );
+        assert_eq!(
+            (got.value, got.settled),
+            want,
+            "frame {render_frame_idx}, target {target}"
+        );
+    }
+
+    // The row takes the last pass's key too: a new target under that key is followed at rest.
+    let id = support::widget_id("first-frame-key");
+    for (render_frame_idx, key, target) in [(1, 1_u8, 0.0), (1, 2, 1.0), (2, 2, 5.0)] {
+        let got = map.ticked(
+            AnimationRequest::new(id, SLOT, target).with_key(AnimationKey::of(key)),
+            AnimationSpec::FAST,
+            AnimationClock {
+                dt: 0.016,
+                render_frame_idx,
+            },
+        );
+        assert_eq!((got.value, got.settled), (target, true), "key {key}");
+    }
 }

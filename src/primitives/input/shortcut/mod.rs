@@ -182,12 +182,14 @@ impl FromStr for Shortcut {
     type Err = ParseShortcutError;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        if text.trim() == "+" {
-            return Ok(Self::key(Key::Char('+')));
-        }
-        // `ctrl++` names the plus key: the last `+` after a separator is the key itself.
-        let (mods_text, key_text) = match text.strip_suffix("++") {
-            Some(mods) => (Some(mods), "+"),
+        let text = text.trim();
+        // `ctrl++` names the plus key: a last `+` after a separator, or alone, is the key itself.
+        let (mods_text, key_text) = match text.strip_suffix('+').map(str::trim_end) {
+            Some("") => (None, "+"),
+            Some(rest) => match rest.strip_suffix('+') {
+                Some(mods) => (Some(mods), "+"),
+                None => return Err(ParseShortcutError::NoKey),
+            },
             None => match text.rsplit_once('+') {
                 Some((mods, key)) => (Some(mods), key),
                 None => (None, text),
@@ -318,7 +320,8 @@ const NAMED_KEYS: [Key; 27] = [
 ];
 
 /// A named key as its Windows or Linux label or an alias writes it, case-blind, or one
-/// character. `Key::Other`'s label names no key a press can match, so it does not parse.
+/// character that is no control character. `Key::Other`'s label names no key a press can match, so
+/// it does not parse.
 fn parse_key(text: &str) -> Result<Key, ParseShortcutError> {
     if text.is_empty() {
         return Err(ParseShortcutError::NoKey);
@@ -338,7 +341,9 @@ fn parse_key(text: &str) -> Result<Key, ParseShortcutError> {
         None => {
             let mut chars = text.chars();
             match (chars.next(), chars.next()) {
-                (Some(c), None) => Ok(Key::Char(c.to_ascii_lowercase())),
+                (Some(c), None) => {
+                    Key::from_char(c.to_ascii_lowercase()).ok_or(ParseShortcutError::Key)
+                }
                 _ => Err(ParseShortcutError::Key),
             }
         }

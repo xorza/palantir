@@ -777,6 +777,7 @@ EffectError
         ParamsTooLarge { size: usize }
         TooManyImageSlots { slots: u8 }
         Binding { name: String }
+        Override { name: String }
         ReservedName
 
 EffectKind
@@ -2252,6 +2253,7 @@ Rect
         pub const ZERO: Self
         pub const fn new(x: f32, y: f32, w: f32, h: f32) -> Self
         pub const fn from_min_max(min: Vec2, max: Vec2) -> Self
+        pub const fn from_center_size(center: Vec2, size: Size) -> Self
         pub const fn max(self) -> Vec2
         pub const fn center(self) -> Vec2
         pub const fn area(self) -> f32
@@ -3028,6 +3030,10 @@ TextRun
         pub wrap: TextWrap
         pub align: Align
         pub max_width: Option<f32>
+        pub const fn new(text: &'a str, font: GlyphFont) -> Self
+        pub const fn with_wrap(self, wrap: TextWrap) -> Self
+        pub const fn with_align(self, align: Align) -> Self
+        pub const fn with_max_width(self, max_width: f32) -> Self
 
 TextShape
     struct TextShape<'a>: Clone, Debug, PaintedBy<RgbaF32>

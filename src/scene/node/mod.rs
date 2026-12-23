@@ -276,6 +276,7 @@ impl Node {
     /// # Panics
     ///
     /// Panics if `mode` is not a refinement of the node's current one.
+    #[track_caller]
     pub(crate) fn set_mode(&mut self, mode: LayoutMode) {
         assert!(
             self.mode.accepts(mode),

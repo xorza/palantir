@@ -370,6 +370,7 @@ impl<'o, T: PartialEq> RadioOption<'o, '_, T> {
     /// # Panics
     ///
     /// When the caller set the option's id, which its group sets.
+    #[track_caller]
     pub fn show(self, ui: &mut Ui) -> ValueResponse {
         let icon = self.icon;
         self.record(ui, icon)
@@ -385,6 +386,7 @@ impl<'o, T: PartialEq> RadioOption<'o, '_, T> {
     ///
     /// When the caller set the option's id, which its group sets, or an [icon](Self::icon), as
     /// an option paints one glyph.
+    #[track_caller]
     pub fn show_with(self, ui: &mut Ui, paint: impl FnOnce(&mut Ui, &TextStyle)) -> ValueResponse {
         assert!(
             self.icon.is_none(),
@@ -393,6 +395,7 @@ impl<'o, T: PartialEq> RadioOption<'o, '_, T> {
         self.record(ui, Painted(paint))
     }
 
+    #[track_caller]
     fn record(mut self, ui: &mut Ui, glyph: impl Glyph) -> ValueResponse {
         let node = self.configure();
         let auto_id = node.has_auto_id();

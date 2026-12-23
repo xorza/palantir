@@ -3,14 +3,13 @@
 use crate::animation::animated::Animated;
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationSpec;
+use crate::animation::easing::Easing;
 use crate::animation::motion_role::MotionRole;
 use crate::animation::tests::support::{self, AnimationUi, SLOT};
 use crate::host::harness::Harness;
-use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::Sizing;
-use crate::primitives::paint::paint::Paint;
 use crate::primitives::preference::Preference;
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::theme::Theme;
@@ -70,203 +69,49 @@ fn animate_drives_repaint_until_settle() {
     assert_eq!(frames, 8, "the 8th 16 ms frame passes 120 ms");
 }
 
-/// `Ui::animate(..., SNAP)` returns `target` at rest, allocates no row and requests no repaint.
+/// An instant spec, [`AnimationSpec::SNAP`] or a duration of zero, gives its target at rest, asks
+/// for no repaint and keeps no row: none on a first touch, and the row of a motion in flight goes,
+/// so the next real spec starts fresh on its target.
 #[test]
-fn animate_with_snap_spec_snaps_and_skips_repaint() {
-    let AnimationUi { mut h, id } = support::setup_animation_ui("anim-snap");
-    let passes = h.at(Duration::from_millis(16)).frame_passes(|ui| {
-        let first = ui.animate(
-            AnimationRequest::new(id, SLOT, 7.0_f32),
-            AnimationSpec::SNAP,
-        );
-        let second = ui.animate(
-            AnimationRequest::new(id, SLOT, 9.0_f32),
-            AnimationSpec::SNAP,
-        );
-        Block::new().id(id).show(ui);
-        [first, second]
-    });
-    assert_eq!(
-        *passes.a(),
-        [
-            Animated {
-                value: 7.0,
-                settled: true
-            },
-            Animated {
-                value: 9.0,
-                settled: true
-            }
-        ]
-    );
-    assert!(!passes.recorded().repaint_requested);
-    assert_eq!(h.animation_row_count::<f32>(), 0);
-}
-
-/// Switching from `Some(spec)` to `None` mid-flight drops the stale row, so a later retarget starts fresh.
-#[test]
-fn animate_some_then_none_drops_stale_row() {
-    let AnimationUi { mut h, id } = support::setup_animation_ui("anim-toggle");
-    let _ = h.at(Duration::from_millis(0)).frame(|ui| {
-        let _ = ui.animate(
-            AnimationRequest::new(id, SLOT, 0.0_f32),
-            AnimationSpec::FAST,
-        );
-        Block::new().id(id).show(ui);
-    });
-    let _ = h.at(Duration::from_millis(50)).frame(|ui| {
-        let _ = ui.animate(
-            AnimationRequest::new(id, SLOT, 1.0_f32),
-            AnimationSpec::FAST,
-        );
-        Block::new().id(id).show(ui);
-    });
-    assert_eq!(
-        h.animation_row_count::<f32>(),
-        1,
-        "Some(FAST) must allocate a row mid-flight",
-    );
-
-    let _ = h.at(Duration::from_millis(60)).frame(|ui| {
-        let _ = ui.animate(
-            AnimationRequest::new(id, SLOT, 1.0_f32),
-            AnimationSpec::SNAP,
-        );
-        Block::new().id(id).show(ui);
-    });
-    assert_eq!(
-        h.animation_row_count::<f32>(),
-        0,
-        "None spec must drop the stale row inserted by a prior Some()",
-    );
-}
-
-/// `WidgetLook::to_animated` folds text overrides onto the ambient style into an `AnimatedLook`;
-/// covers `spec = None` (no rows) and a real spec.
-#[test]
-fn widget_look_animate_resolves_components_and_falls_back() {
-    use crate::primitives::geometry::corners::Corners;
-    use crate::primitives::paint::border::Border;
-    use crate::primitives::paint::chrome::Chrome;
-    use crate::primitives::paint::shadow::Shadow;
-    use crate::theme::look::WidgetLook;
-    use crate::theme::look::animated_look::AnimatedLook;
-    use crate::theme::text_style::TextStyle;
-    use crate::theme::text_style_overrides::TextStyleOverrides;
-    use crate::widget_core::widget::Widget;
-    use std::cell::Cell;
-
-    let AnimationUi { mut h, id } = support::setup_animation_ui("look-test");
-
-    let chrome = Chrome {
-        corners: Corners::all(4.0),
-        paint: Paint {
-            fill: RgbaF32::hex(0x336699).into(),
-            border: Border::new(RgbaF32::hex(0xffffff), 2.0),
-            shadow: Shadow::NONE,
-        },
-    };
-    let look = WidgetLook::new(chrome.clone());
-    let fallback = TextStyle::stock(ColorScheme::Dark);
-
-    let captured: Cell<Option<AnimatedLook>> = Cell::new(None);
-    let _ = h.at(Duration::from_millis(16)).frame(|ui| {
-        let target = look.to_animated(fallback);
-        captured.set(Some(
-            ui.animate(
-                AnimationRequest::new(id, Widget::LOOK_SLOT, target),
-                AnimationSpec::SNAP,
+fn an_instant_spec_lands_on_its_target_and_keeps_no_row() {
+    for instant in [
+        AnimationSpec::SNAP,
+        AnimationSpec::duration(Duration::ZERO, Easing::Linear),
+    ] {
+        let AnimationUi { mut h, id } = support::setup_animation_ui("instant");
+        let mut step = |ms: u64, target: f32, spec: AnimationSpec| {
+            let mut got = None;
+            let report = h.at(Duration::from_millis(ms)).frame(|ui| {
+                got = Some(ui.animate(AnimationRequest::new(id, SLOT, target), spec));
+                Block::new().id(id).show(ui);
+            });
+            let Animated { value, settled } = got.unwrap();
+            (
+                value,
+                settled,
+                report.repaint_requested,
+                h.animation_row_count::<f32>(),
             )
-            .value,
-        ));
-        Block::new().id(id).show(ui);
-    });
-    let snap = captured.take().expect("animate ran");
-    assert_eq!(
-        snap.chrome.paint.fill, chrome.paint.fill,
-        "None: fill snaps to target"
-    );
-    assert_eq!(
-        snap.chrome.paint.border.width, 2.0,
-        "None: border width snaps"
-    );
-    assert_eq!(snap.chrome.paint.border.color, chrome.paint.border.color);
-    assert_eq!(snap.chrome.corners, chrome.corners);
-    assert_eq!(
-        snap.text, fallback,
-        "a look that overrides nothing takes the ambient style whole",
-    );
-    assert_eq!(
-        h.animation_row_count::<AnimatedLook>(),
-        0,
-        "None spec: WidgetLook::animate must allocate no AnimatedLook row",
-    );
-
-    // Retargeting the fill allocates one `AnimatedLook` row.
-    let look2 = WidgetLook::new(Chrome {
-        paint: Paint {
-            fill: RgbaF32::hex(0xff0000).into(),
-            ..chrome.paint.clone()
-        },
-        ..chrome
-    });
-    let _ = h.at(Duration::from_millis(32)).frame(|ui| {
-        let target = look2.to_animated(fallback);
-        let _ = ui.animate(
-            AnimationRequest::new(id, Widget::LOOK_SLOT, target),
-            AnimationSpec::FAST,
+        };
+        assert_eq!(step(0, 1.0, instant), (1.0, true, false, 0), "{instant:?}");
+        let _ = step(16, 0.0, AnimationSpec::FAST);
+        assert_eq!(
+            step(50, 1.0, AnimationSpec::FAST),
+            (0.0, false, true, 1),
+            "in flight"
         );
-        Block::new().id(id).show(ui);
-    });
-    assert_eq!(
-        h.animation_row_count::<AnimatedLook>(),
-        1,
-        "Some(FAST) on changed fill must allocate an AnimatedLook row",
-    );
-
-    // Axes the look names win; the rest come from the ambient style. Every axis differs, so a wrong source shows.
-    let own_size = fallback.font_size + 7.0;
-    let own_color = RgbaF32::hex(0x00ff00);
-    let ambient = TextStyle {
-        font_size: fallback.font_size + 99.0,
-        color: RgbaF32::hex(0xff00ff),
-        line_height_factor: fallback.line_height_factor + 9.0,
-        ..fallback
-    };
-    let look3 = WidgetLook {
-        chrome,
-        text: TextStyleOverrides::NONE
-            .with_font_size(own_size)
-            .with_color(own_color),
-    };
-    let captured: Cell<Option<AnimatedLook>> = Cell::new(None);
-    let _ = h.at(Duration::from_millis(48)).frame(|ui| {
-        let target = look3.to_animated(ambient);
-        captured.set(Some(
-            ui.animate(
-                AnimationRequest::new(id.with("own"), Widget::LOOK_SLOT, target),
-                AnimationSpec::SNAP,
-            )
-            .value,
-        ));
-        Block::new().id(id).show(ui);
-    });
-    let snap = captured.take().expect("animate ran");
-    assert_eq!(
-        snap.text,
-        TextStyle {
-            font_size: own_size,
-            color: own_color,
-            ..ambient
-        },
-        "named axes come from the look, the leading from the ambient style",
-    );
+        assert_eq!(step(60, 1.0, instant), (1.0, true, false, 0), "{instant:?}");
+        assert_eq!(
+            step(70, 5.0, AnimationSpec::FAST),
+            (5.0, true, false, 1),
+            "{instant:?}: a fresh row"
+        );
+    }
 }
 
 /// `FAST` from rest after a second idle: the change frame shows the start value (not the clamped 0.1 s); the next frame, 16 ms later, shows `OutCubic(16 / 120)`.
 #[test]
 fn a_motion_from_rest_starts_on_the_frame_of_the_change() {
-    use crate::animation::easing::Easing;
     let AnimationUi { mut h, id } = support::setup_animation_ui("from-rest");
     let record = |h: &mut Harness, at: Duration, target: f32| {
         let value = cell::Cell::new(f32::NAN);

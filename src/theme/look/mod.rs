@@ -85,7 +85,10 @@ impl WidgetLook {
 mod tests {
     use crate::primitives::color::RgbaF32;
     use crate::primitives::paint::chrome::Chrome;
+    use crate::theme::color_scheme::ColorScheme;
     use crate::theme::look::WidgetLook;
+    use crate::theme::look::animated_look::AnimatedLook;
+    use crate::theme::text_style::TextStyle;
     use crate::theme::text_style_overrides::TextStyleOverrides;
 
     /// `new` and `From<Chrome>` give the chrome with every text axis inherited; `with_text` sets
@@ -104,5 +107,38 @@ mod tests {
         assert_eq!(WidgetLook::from(chrome.clone()), plain);
         let ink = TextStyleOverrides::NONE.with_color(RgbaF32::WHITE);
         assert_eq!(plain.with_text(ink), WidgetLook { chrome, text: ink });
+    }
+
+    /// The target a look animates toward is its chrome and the ambient text style, each axis the
+    /// look names in place of the ambient one: two named, the leading and the rest ambient.
+    #[test]
+    fn an_animated_look_folds_its_text_onto_the_ambient_style() {
+        let chrome = Chrome::rounded(RgbaF32::hex(0x336699), 4.0);
+        let ambient = TextStyle::stock(ColorScheme::Dark);
+        let look = WidgetLook::new(chrome.clone());
+        assert_eq!(
+            look.to_animated(ambient),
+            AnimatedLook {
+                chrome: chrome.clone(),
+                text: ambient,
+            }
+        );
+        let color = RgbaF32::hex(0x00ff00);
+        let font_size = ambient.font_size + 7.0;
+        assert_ne!(color, ambient.color);
+        let named = TextStyleOverrides::NONE
+            .with_font_size(font_size)
+            .with_color(color);
+        assert_eq!(
+            look.with_text(named).to_animated(ambient),
+            AnimatedLook {
+                chrome,
+                text: TextStyle {
+                    font_size,
+                    color,
+                    ..ambient
+                },
+            }
+        );
     }
 }

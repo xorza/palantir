@@ -164,3 +164,32 @@ fn an_unusable_face_probes_to_nothing() {
         );
     }
 }
+
+/// `new` describes the run the five fields do with one line, left-aligned and unbounded, and each
+/// `with_*` sets its field alone. At 16 px a mono glyph is 8 px, so five are 40 px on one line.
+#[test]
+fn a_run_builds_from_its_text_and_font() {
+    let font = GlyphFont::new(16.0).with_line_height(20.0);
+    let shaper = TextShaper::test_mono();
+    let new = TextRun::new("abc d", font);
+    let fields = TextRun {
+        text: "abc d",
+        font,
+        wrap: TextWrap::SingleLine,
+        align: Align::LEFT,
+        max_width: None,
+    };
+    assert_eq!(shaper.layout(&new).size(), Size::new(40.0, 20.0));
+    assert_eq!(shaper.layout(&fields).size(), Size::new(40.0, 20.0));
+
+    let own = |run: TextRun<'_>| (run.wrap, run.align, run.max_width);
+    let (wrap, align) = (TextWrap::SingleLine, Align::LEFT);
+    assert_eq!(own(new), (wrap, align, None));
+    for (run, want) in [
+        (new.with_wrap(TextWrap::Wrap), (TextWrap::Wrap, align, None)),
+        (new.with_align(Align::CENTER), (wrap, Align::CENTER, None)),
+        (new.with_max_width(24.0), (wrap, align, Some(24.0))),
+    ] {
+        assert_eq!(own(run), want);
+    }
+}

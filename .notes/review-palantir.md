@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 9 batches, 101 items
+- [Part 2: Plan](#part-2-plan): 8 batches, 79 items
 
 # Part 1: Proposal
 
@@ -25,9 +25,8 @@ Ordered by what they cost a person using an app.
 
 1. **A place is read from last frame.** Color chips and handles sit where last frame's size puts
    them. (WR-5 to WR-7)
-2. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
-    material fails far from the call that passed it, or in debug alone. (SH-2, PI-5, PC-2 to PC-4,
-    PC-9, AP1, TH-7, TH-8, TH-11)
+2. **A value is checked at some doors and not at others.** A theme file's press times, a spinner's
+    period and a float material are held to a rule at one of their doors alone. (TH-7, TH-8, TH-11)
 3. **The theme promises contrast that its test does not measure.** The test holds a hand-written
     list of pairs, and the three recipes that miss their floor are not on it. (TH-1, TH-2, TH-4, TH-9)
 4. **Checks that cannot fail.** Tests that compare a value with itself or with a range, and 60 GPU
@@ -123,15 +122,6 @@ pub(crate) trait AreaValue {
 
 ### Values, theme and shapes
 
-`src/clipboard/clipboard_state.rs` [PI-4]
-
-```rust
-struct ClipboardState { primary: Option<Primary>, held: Option<Held>, refusal_logged: bool }
-/// What palantir holds because the system does not.
-struct Held { content: OwnedContent, primary_then: Option<String> }
-enum OwnedContent { Text(String), Image(Image) }
-```
-
 `src/theme/focus_ring.rs` [TH-2, public]
 
 ```rust
@@ -146,29 +136,9 @@ pub struct FocusRingTheme {
 color: p.border_focused, width: m.stroke.line, inner: Border::new(p.on_accent, m.stroke.hairline)
 ```
 
-`src/text/run.rs` [AP6, public]
+[TH-4, SH-4]
 
 ```rust
-/// `text` in `font` on one line, left-aligned and unbounded, as `Shape::text` starts.
-pub const fn new(text: &'a str, font: GlyphFont) -> Self;
-pub const fn with_wrap(self, wrap: TextWrap) -> Self;
-pub const fn with_align(self, align: Align) -> Self;
-pub const fn with_max_width(self, max_width: f32) -> Self;
-```
-
-[PI-2, PC-2, PC-3, AP7, TH-4, SH-4]
-
-```rust
-// animation/animation_row.rs
-struct AnimationRow { /* as today, plus */ pub(super) shown: bool }
-// primitives/paint/image/png_rgba.rs
-pub(crate) fn decode(bytes: &[u8], out: &mut Vec<u8>, max_bytes: usize) -> Result<UVec2, png::DecodingError>;
-// effect/error.rs, public: one case more
-pub enum EffectError { /* as today, plus */ Override { name: String } }
-// primitives/geometry/rect/mod.rs, public; `square_about` goes
-impl Rect {
-    pub const fn from_center_size(center: Vec2, size: Size) -> Self;
-}
 // theme/palette.rs
 impl Palette {
     pub(crate) fn accent_wash(&self, grounds: &[RgbaF32], most: u8) -> RgbaF32;
@@ -202,7 +172,7 @@ WinitHost<T>
    │  ├─ owns HostCpu
    │  │  ├─ shared UiResources = Rc<SharedResources>
    │  │  │  └─ owns TextShaper, ImageRegistry, IconRegistry, EffectRegistry, SharedDevice,
-   │  │  │          Clipboard { ClipboardState { primary, held: Option<Held> (new) } },
+   │  │  │          Clipboard { ClipboardState { primary, held: Option<Held> } },
    │  │  │          AppSettings, WindowDirectory
    │  │  ├─ owns Frontend { Encoder, Composer, RenderBuffer }
    │  │  └─ owns RenderOwners
@@ -436,7 +406,7 @@ src/scene/id_recipe.rs                                IdRecipe and its parts    
 src/primitives/effect/backdrop_reach.rs               BackdropReach                        PC-12
 src/text/{placed_glyph, run_placement, subpixel_origin}.rs                                 MG10
 src/widgets/text_edit/edit_action.rs, src/widgets/glyph.rs, src/input/scopes.rs            WT19, NEW-2
-gone: src/clipboard/memory_backend.rs, src/scene/bar_geometry.rs, src/text/render.rs
+gone: src/scene/bar_geometry.rs, src/text/render.rs
 ```
 
 The other circles each stay inside one concept, as `AGENTS.md` states for `shape`, `layout` and `text`.
@@ -451,9 +421,6 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   and Parley's cursor ([source](https://docs.rs/parley/latest/src/parley/editing/cursor.rs.html)).
   Refused: a side beside the byte in the edit state, which a writer can forget; cosmic's `hit` and
   `cursor_position`, which work a glyph at a time and leave out the side.
-- **A wrong answer is refused, not guessed.** A refused clipboard read is an error, and a wrapping row
-  compares exact extents, as Flexbox 9.3 does, within 1/64 px for its own rounding. Refused: the old
-  copy, an empty list, and a pixel grid that hides an overflow of 63/64 px.
 - **A field's edit menu is part of its session.** As Qt's `QLineEdit`, which does not finish an edit
   when focus goes to its own popup
   ([source](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qlineedit.cpp)).
@@ -461,8 +428,6 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   answers `ValueResponse`. `TextEdit` keeps committing each session, changed or not, as a caller may
   act on the confirmation. Refused: a shared commit type, as "differs" is another question in each
   widget; what they share is one test.
-- **An effect's WGSL declares no `override`**, as nothing can set one; the load refuses it by a case
-  of its own.
 - **A picked menu row wears ordinary ink, and its tick marks it**, as Fluent's list
   [option](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-combobox/library/src/components/Option/useOptionStyles.styles.ts)
   does, so the text floor holds for every accent. Refused: a darker light accent, which moves every
@@ -505,129 +470,6 @@ A choice an item marks *Decided* is settled.
 The `before` baselines a timing item compares with are criterion's, in the target folder of the apple
 host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before` makes them again and
 compares. Benches run on an idle machine, one at a time, by the rules of `ps/benches/AGENTS.md`.
-
-## Batch 12: values checked at the door
-
-Files: `src/shape/`, `src/animation/`, `src/clipboard/`, `src/effect/`, `src/primitives/`, `src/text/{run.rs, icons}`, `src/widget_core/`, `src/icons/`
-
-PI-2 and PI-5 are one edit. `cargo drive surface` after PC-3, AP6 and AP7.
-
-- [ ] **SH-2: `EffectPaint::fallback` stores its brush unchecked, so a bad brush panics later, away from the setter.**
-  - **Where and what:** src/shape/effect_paint.rs:117 stores as is; siblings `outside` and `backdrop_blur` check through `domain::length`; `sealed::DrawWith::check` runs only `check_effect`. `Brush::validate` (src/primitives/brush/mod.rs:42, `pub(crate) const`, track_caller) exists.
-  - **Target:** `#[track_caller] pub fn fallback(mut self, fallback: impl Into<Brush>) -> Self` converts, calls `fallback.validate()`, stores. `# Panics`: "Unless `fallback` holds its kinds, as a [`Paint`](crate::Paint)'s fill does." Tests in `builders_refuse_what_they_check` (src/shape/tests/builders.rs:33): `RgbaF32::new(f32::INFINITY, 0.0, 0.0, 1.0)` panics with `color::CHANNEL_RULE`; `Gradient::linear(f32::NAN, [WHITE, BLACK])` with `domain::ANGLE_RULE` (the gradient's constructor does not check its angle, so the setter is where it fails).
-  - **Public API:** behavior only (panics at the setter, documented)
-
-- [ ] **PI-5: a non-finite target is accepted on first touch and on the steady path.**
-  - **Where and what:** animation_map_typed.rs: the Vacant arm returns before the assert, and `inf == inf` takes the steady path; `Ui::animate` documents "When an animated target is not finite" (src/ui/mod.rs, `# Panics`).
-  - **Target:** private `#[track_caller] fn assert_finite<T: Animatable>(id: WidgetId, slot: AnimationSlot, target: &T)` with the present test, `target.sub(target).magnitude_squared().is_finite()`, and message; called in the Vacant arm and where the assert stands. An infinite target can then never be stored, so the steady path needs no check. An instant spec checks nothing, and `# Panics` says so. `Size::INF` still passes, as `Size::sub` answers 0 for a non-finite axis (size.rs:217). Extend `a_non_finite_target_is_refused` (src/animation/tests/duration.rs:326) with first touches at NaN and INFINITY.
-  - **Public API:** behavior only (the documented panic now holds on first touch)
-  - **Needs:** PI-2
-
-- [ ] **PI-2: a row created and retargeted in one frame starts a motion from a value no frame showed.**
-  - **Where and what:** src/animation/animation_map_typed.rs `tick`: the Vacant arm inserts at rest, and a later pass of the same `render_frame_idx` (warm-up, first, second: src/ui/window_frames/mod.rs:290-334, :416-425; the index moves once a frame, tests/frames/passes.rs:198) retargets it as a change. The row's present fields cannot tell this from a row shown earlier, so a field is needed.
-  - **Target:** `AnimationRow` (src/animation/animation_row.rs:256) gains `pub(super) shown: bool`, "whether a frame before this one showed the row", false on insert. In `tick`, after `already_advanced` is computed and before the steady path: `row.shown |= !already_advanced;`. After the finite check, before retargeting: `if !row.shown { row.target = target.clone(); row.key = key; return true; }`. Tests beside `second_tick_in_same_frame_does_not_double_advance` (src/animation/tests/spring.rs:236): same frame, target 0 then 1 gives value 1, settled, no repaint; next frame, target 2 gives value 1, unsettled. Harness: an autofocused `TextEdit` wears the focused look in its first frame.
-  - **Public API:** behavior only (no motion on a widget's first frame)
-  - **Needs:** PI-5 (same function, one edit)
-
-- [ ] **PI-7: four animation tests repeat one property in words of a removed API.**
-  - **Where and what:** src/animation/tests/ui_animate.rs `animate_with_snap_spec_snaps_and_skips_repaint`, `animate_some_then_none_drops_stale_row`, `widget_look_animate_resolves_components_and_falls_back`; duration.rs `instant_duration_is_noop_and_drops_row`. They name `Some(spec)`, `None` and `WidgetLook::animate`, none of which exist.
-  - **Target:** one test in ui_animate.rs over `[AnimationSpec::SNAP, AnimationSpec::duration(Duration::ZERO, Easing::Linear)]`: the first call gives 1.0, no repaint, 0 rows; `FAST` 0 to 1 gives 1 row; the instant spec then gives 1.0 and 0 rows; `FAST` at 5.0 starts fresh at 5.0. Delete the three it covers. The look test becomes pure asserts on `WidgetLook::to_animated` beside `WidgetLook`: chrome equal, text equal to the ambient style with no overrides, each named axis wins.
-  - **Needs:** PI-2, PI-5 first, so the rows are asserted once
-
-- [ ] **PI-4: after a refused read the clipboard answers its own old text as if it were current.**
-  - **Where and what:** src/clipboard/clipboard_state.rs: `mirror_cur` stays true past another process's write, so a refused `text()` answers the old copy as `Ok`, while `image()` in the same state errs. Pinned by `unreadable_primary_answers_from_a_current_fallback` (src/clipboard/tests.rs), so that test changes.
-  - **Target:** `clipboard_state.rs`, all crate-private:
-    (Declared in the proposal.)
-    `held` is `Some` after a refused write or any write with no primary; an accepted write sets `None`. `text()`: no primary, the held text or `""`; `held` is `None`, the primary's answer, error included; `held` is `Some`, read the primary: text that differs from a known `primary_then` drops `held` and is returned; with `primary_then: None` the text read becomes the reference; otherwise the held text (`""` for an image). `image()` follows the same order. Delete src/clipboard/memory_backend.rs, `Authority` and `mirror_cur`; `internals::buffer_has_image` reads `held`. Tests: read "A", the primary moves to "B" and refuses: `Err(ClipboardError)`; an accepted `set_text("copied")`, then a refusing primary: `Err`; the refused-write tests stay as they are.
-  - **Public API:** behavior only (`Clipboard::text` errs where it answered an old copy)
-  - **Decided:** the error, as `image` answers already. Refused: the mirror, which may no longer be what was copied. Price: that paste does nothing and is repeated.
-
-- [ ] **PC-2: a small PNG can make palantir allocate gigabytes.**
-  - **Where and what:** src/primitives/paint/image/png_rgba.rs:16-27 resizes to `output_buffer_size`, which png 0.18.1 refuses only past `isize::MAX`. Callers: `Image::from_png` and src/text/cosmic/bitmap_raster.rs:96.
-  - **Target:** `pub(crate) fn decode(bytes: &[u8], out: &mut Vec<u8>, max_bytes: usize) -> Result<UVec2, png::DecodingError>`; it compares `width * height * 4` in `u64`, the size after widening to RGBA, with `max_bytes` before any resize and answers `DecodingError::LimitsExceeded`. `Image::from_png` passes 512 MiB, the `image` crate's default `max_alloc` (https://docs.rs/image/latest/image/struct.Limits.html), stated under `# Errors`. bitmap_raster.rs passes `const MAX_STRIKE_BYTES: usize = 4 * 2048 * 2048`, 16 MiB, a value of our own. Refused: lazily zeroed pages alone, which a compressed bomb still fills. Test: a hand-made header of 60000 x 60000 with no data is `Err(LimitsExceeded)` and `out` stays empty.
-  - **Public API:** behavior only (a documented limit)
-
-- [ ] **PC-3: an effect's WGSL may declare an `override`, which nothing can set and which panics at pipeline build.**
-  - **Where and what:** naga validates uninitialized overrides only once they are resolved; the pipeline build then reports `MissingValue` as an uncaptured error, which src/gpu device health panics on. In src/effect/contract.rs `check`, the first pass is the app's text, `CONTRACT`, `TURN`, `BACKDROP` and the image declarations. The only `override`s of palantir's WGSL are in wrapper.wgsl, atlas_pages.wgsl, frame.wgsl, quad.wgsl, shadow.wgsl and blur.wgsl, none of them in that pass. No showcase or darkroom effect declares one (grep over src, showcase, examples, darkroom, app).
-  - **Target:** refuse every `override`, not only those without a value: none can be set, so `const` says the same, and one with a value can still fail at pipeline build when its expression does. After `check_bindings` on the first pass's module: `if let Some((_, own)) = app.module.overrides.iter().next() { return Err(EffectError::Override { name: own.name.clone().unwrap_or_default() }); }`. src/effect/error.rs: `Override { name: String }`, displayed "the effect's WGSL declares override `gain`, which nothing sets; declare it a `const`". Document it on `EffectSource`. Two rows in `each_refusal_is_its_own_case` (src/effect/tests/loading.rs): `override gain: f32;` and `override gain: f32 = 1.0;`.
-  - **Public API:** one case more on `EffectError`
-  - **Decided:** approved. Refused: an existing case for it, which would name another fault.
-
-- [ ] **PC-4: `ColorCoords::from_color` takes a non-finite color and fails later, in debug only.**
-  - **Where and what:** src/primitives/color/color_coords/mod.rs:40; the first check is a `debug_assert` in okhsv's peak scale. The color picker (src/widgets/color_picker/mod.rs:321, :635) passes the app's bound color, so in release a NaN color now panics there, as `RgbaF32` does wherever else it enters.
-  - **Target:** `#[track_caller] pub fn from_color(..)` opens with `color.validate()`; `# Panics`: "Unless `color` is a [color](crate::widget::domain::is_color)." The picker's docs state the same. Test: NaN and INFINITY for each `ColorModel::ALL` panic with `CHANNEL_RULE`.
-  - **Public API:** behavior only (documented panic)
-
-- [ ] **AP1: `Rect::clamp_to` checks its operands in debug alone.**
-  - **Where and what:** src/primitives/geometry/rect/mod.rs:308-325, a public fn with a `debug_assert`, and its test (rect/tests.rs:179) is ignored in release. AGENTS.md: "One behavior in every build". About ten internal callers, some per paint row (cascade/paint_rect.rs:48, compose_session.rs, clip_stack.rs:70, damage/region/mod.rs).
-  - **Target:** `#[track_caller] pub const fn clamp_to(self, bounds: Self) -> Self` with one release `assert!` per operand; `# Panics`; delete the sentence on silently wrong results; un-ignore the test and probe each operand's message.
-  - **Public API:** behavior only (panics in release as in debug)
-  - **Then:** `cargo bench-all -- '^(atomic/(cascade|composer|encode)|integration/frontend)/' --baseline before`. Only if a case is slower past the noise, a `pub(crate)` twin keeps the debug check for the internal callers
-
-- [ ] **TX-7: an icon with an SVG filter or a blend mode is surveyed as tintable and loses its colors.**
-  - **Where and what:** svg_facts.rs:46 recurses into a group and reads neither `filters()` nor `blend_mode()` (both public on `usvg::Group`, tree/mod.rs). The rasterizer then keeps alpha alone. Blend modes count too: `multiply` over one color makes a second one. Masks, clips and opacity change alpha only. No icon in the repository uses either.
-  - **Target:** in `Survey::walk`, on `Node::Group(child)`: `if !child.filters().is_empty() || child.blend_mode() != usvg::BlendMode::Normal { self.tintable = false; }`, then recurse, commented "a filter or a blend can make a color no paint names". Conservative by choice: a plain blur also stops an icon from tinting, and then draws its own artwork, never a wrong color. Tests in `survey_reads_viewbox_and_tintability`: a one-color rect in a group with `feDropShadow flood-color="#f00"` and one in a group with `mix-blend-mode:multiply` are not tintable.
-  - **Public API:** behavior only: `IconTable::from_svgs` marks such an icon as not tintable; add "no filter or blend mode" to `IconDefinition::tintable`'s doc. A baked set keeps its generated flag until generated again.
-
-- [ ] **TX-8: a baked icon whose SVG does not parse draws nothing and says nothing.**
-  - **Where and what:** icon_rasterizer/mod.rs:81 `.ok()`. `from_svgs` refuses such an icon with `IconTableError::Unreadable`, so only `IconTable::baked`, which "parses nothing", reaches it. The other raster drops log (raster_pass.rs:257, :284, :306).
-  - **Target:** in the `or_insert_with`, `match svg_facts::parse(…)`: `Ok(tree) => Some(tree)`, `Err(error) => { log::warn!("icon {:?} is not a readable SVG: {error}", def.name); None }`. It runs once per parse, so it repeats only after `MAX_PARSED_TREES` retires the entry. `unparseable_icon_fails_once_and_is_not_retried` already pins the once; no new test.
-
-- [ ] **PI-6: `Shortcut::from_str` builds control characters as keys and misreads a spaced `+`.**
-  - **Where and what:** src/primitives/input/shortcut/mod.rs `parse_key` builds `Key::Char(c)` past `Key::from_char` (key/mod.rs:70, `None` for a control character); `strip_suffix("++")` reads untrimmed text. Low severity.
-  - **Target:** `(Some(c), None) => Key::from_char(c.to_ascii_lowercase()).ok_or(ParseShortcutError::Key)`. In `FromStr`: trim the text; if it ends in `+`, strip it and `trim_end` the rest: an empty rest is the bare `+` key; a rest that ends in `+` gives the modifiers before that `+` and the key `+`; any other rest is `NoKey`. Rows in `shortcuts_parse_from_text` (tests.rs:291): `"ctrl+\u{1}"` is `Err(Key)`; `"ctrl++ "` and `"ctrl + +"` are `ctrl('+')`; `"ctrl+"` stays `NoKey`.
-  - **Public API:** behavior only (parsing)
-
-- [ ] **PG2: `Size` animates below zero, against the contract of `Lerp` and `Animatable`.**
-  - **Where and what:** src/primitives/geometry/size.rs floors nothing; `Border`, `Shadow`, `Material` and `Lens` coerce with `domain::raised_to` (src/primitives/math/domain/mod.rs, keeps NaN) under the same contracts (lerp.rs, animatable.rs).
-  - **Target:** in size.rs, the blended arm of `Lerp for Size` returns each axis through `domain::raised_to(f32::lerp(..), 0.0)`; the exact ends stay exact. `Animatable for Size` overrides `fn from_motion(motion: Self) -> Self` with both axes raised to 0. `sub`, `add`, `scale` stay signed, as velocity needs. INF and NaN pass through. Tests: `(100, 50)` to `(0, 100)` at t = 1.1 gives w = max(0, 100 - 110) = 0 and h = 50 + 55 = 105 within f32 rounding; `from_motion((-10, 5)) == (0, 5)`; an INF axis stays INF.
-  - **Public API:** behavior only (an overshooting `Size` stops at 0)
-
-- [ ] **PC-6: `Animatable for Option<Material>` settles by one distance for blur and lanes.**
-  - **Where and what:** src/primitives/paint/material/mod.rs:392 lacks `settle_distance_squared`, which its siblings with px fields override. The impl has no caller today; it stays ("No caller is no reason to remove").
-  - **Target:** `fn settle_distance_squared(&self) -> f32`: `None` is 0; `Some` is `(backdrop_blur / PX_SETTLE_EPS)²` plus the sum of `(lane / EPS)²`, as the derive spells `settle_eps`. Extend `a_material_springs_its_blur_and_lanes`: a step of `PX_SETTLE_EPS` in the blur alone gives exactly 1.0.
-  - **Public API:** behavior only (when a material's spring settles)
-
-- [ ] **PG5: `file::lane_length` is a second spelling of `file::length`.**
-  - **Where and what:** src/primitives/file/mod.rs:112-116; `MAX_FILE_LENGTH` 8192 is under the lane bound 65504, so its second rule never fires; `length`'s own doc (:83) says it serves a length lane. One user: src/primitives/paint/material/mod.rs:121.
-  - **Target:** delete `lane_length`; the material field reads `deserialize_with = "crate::primitives::file::length"`. The `LANE` rule stays for `optional_lane_factor`. No new test; `theme_file_values` covers the field.
-
-- [ ] **PC-11: a ramp's zero-width guard is unreachable.**
-  - **Where and what:** src/primitives/brush/gradient/color_ramp.rs:160: offsets are bytes over 255, so two that differ are at least 1/255 apart, above `EPS`, and the loop leaves `lower < t <= upper`.
-  - **Target:** delete the branch, add `debug_assert!(lower_offset < t)`, and drop the `domain` import if it is unused. Present ramp tests hold the values.
-
-- [ ] **PC-10: the `-0.0` stop test compares a value with itself.**
-  - **Where and what:** src/primitives/brush/tests.rs:62-65: both sides build the same ramp.
-  - **Target:** one side `[Stop::new(-0.0, BLACK), Stop::new(1.0, WHITE)]`, the other `[Stop::new(0.0, BLACK), Stop::new(1.0, WHITE)]`; assert equal value and equal hash.
-
-- [ ] **AP4, PC-8: exported functions that panic without a `# Panics` section.**
-  - **Where and what:** a text scan of public functions for `#[track_caller]` or an assert with no `# Panics` confirms every listed site and adds the `Configurator` methods.
-  - **Target:** a `# Panics` section, naming the kind, on `Image::blank`, `RgbaF32::hex`, `Track::fixed`, `Track::fill`, `ColorRamp::new`, `Gradient::new` and its seven kinds ("As [`ColorRamp::new`]"), `DockPath::first`, `DockPath::second`, `Harness::on_input`, `Ui::intern`. On the `Configurator` type, one line for all its setters (src/widget_core/configurator.rs): "Each setter panics as the [`Configure`] method of its name does." `#[track_caller]` on `Image::blank`, `DockPath::{first, second, child}` and `Harness::on_input`; `Image::blank` turns its `unwrap_or_else(|e| panic!(..))` closure into a `match`, as a closure reports its own line.
-
-- [ ] **PC-9: `Image::magnified` multiplies its size unchecked.**
-  - **Where and what:** src/primitives/paint/image/mod.rs: `Self::blank(self.size * factor)` wraps in release: 3 x 1_431_655_766 = 4_294_967_298, which is 2 in `u32`. Tiny, but one line in a file AP4 edits.
-  - **Target:** `self.size.checked_mul(UVec2::splat(factor))`, panicking with `ImageDataError::LengthOverflow`'s message; `# Panics` says so. Test: a 3 x 1 image at that factor panics.
-  - **Public API:** behavior only
-  - **Needs:** AP4/PC-8
-
-- [ ] **AP5: per-frame calls whose documented panic points inside palantir.**
-  - **Where and what:** the reverse scan (a `# Panics` section, no `#[track_caller]`) gives the list below, with `Ui::text` (src/ui/mod.rs:924) and `Ui::intern`.
-  - **Target:** `#[track_caller]` on each and on the private functions between it and the assert: `ImageHandle::update`; `Mesh::append` with `checked_vertex_idx` and `checked_rebased_idx`; `RadioOption::{show, show_with, record}`; `Widget::grid_tracks` with `Node::set_mode` (src/scene/node/mod.rs:279); `TabMove::apply`; `Image::{row_mut, repeat_row}`, whose `debug_assert` becomes `assert`, as release already panics one line later with a worse message; `Ui::{text, intern}` with `TextStore::{text, intern, intern_input, record, assert_cur}` (src/shape/record_store/text_store.rs). Cold calls (host builders, `scale_text`, `with_max_depth`) stay. Test: extend the existing caller-location test, if there is one, with `Ui::text`; add no new fixture.
-  - **Needs:** AP4/PC-8 (same items)
-
-- [ ] **AP6: `TextRun` has no constructor, so each probe spells out three defaults.**
-  - **Where and what:** src/text/run.rs:19-36, five public fields; both app call sites (darkroom/src/gui/widgets/support.rs:76, pane_header.rs:528) write `SingleLine`, `LEFT`, `None`.
-  - **Target:** the public fields stay, and `impl<'a> TextRun<'a>` gains
-    (Declared in the proposal.)
-    The two call sites use `new`. Test: `new` probes to the size the five-field literal does.
-  - **Public API:** four functions added
-  - **Decided:** approved.
-
-- [ ] **AP7: no `Rect` from a center, so the box around a point is written by hand in six places.**
-  - **Where and what:** color_field/mod.rs:166, spinner/mod.rs:109, showcase strokes.rs:262, deck.rs:640, motion.rs:486, darkroom support.rs:89 (`around`). There is also the private `Rect::square_about(center, half)` (rect/mod.rs:197, used by `spun_cover` and damage/tests/shapes.rs:363), which would become a second route.
-  - **Target:** `pub const fn from_center_size(center: Vec2, size: Size) -> Self` in rect/mod.rs, egui's name for it (`Rect::from_center_size`), its min at `center - size / 2`. Delete `square_about`; its users pass `Size::new(2.0 * r, 2.0 * r)`, whose half is `r` exactly. All sites above call it, and darkroom deletes `around`. Test: center (10, 20), size 4 x 6 gives min (8, 17) and size (4, 6).
-  - **Public API:** one function added
-  - **Decided:** approved.
 
 ## Batch 13: the theme's promises
 

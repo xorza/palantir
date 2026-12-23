@@ -4,7 +4,7 @@ use palantir::{
     Align, App, Block, Border, Button, Checkbox, Chrome, ClipMode, ColorScheme, ComboBox,
     Configure, Corners, DockOperation, DockState, DockView, FontFamily, GpuView, Gradient, Justify,
     Layer, Lens, Material, Metrics, Paint, Palette, Panel, Preference, Rect, RgbaF32, Scroll,
-    ScrollbarTheme, Shadow, Shape, SizeSpec, Sizing, Slider, Stroke, Switch, Text, TextEdit,
+    ScrollbarTheme, Shadow, Shape, Size, SizeSpec, Sizing, Slider, Stroke, Switch, Text, TextEdit,
     TextSteps, Theme, Ui, UiPreferences, WidgetId, WindowToken, ZoomConfig, fmt,
 };
 use std::rc::Rc;
@@ -637,12 +637,8 @@ impl Deck {
                         let grown = motion::min_jerk(f64::from(t)) as f32;
                         let radius = 6.0 + 20.0 * grown;
                         ui.add_shape(
-                            Shape::circle().at(Rect::new(
-                                place.x - radius,
-                                place.y - radius,
-                                2.0 * radius,
-                                2.0 * radius,
-                            )),
+                            Shape::circle()
+                                .at(Rect::from_center_size(place, Size::from(2.0 * radius))),
                             Stroke::new(ACCENT.with_alpha(0.7 * (1.0 - t)), 2.5),
                         );
                     }

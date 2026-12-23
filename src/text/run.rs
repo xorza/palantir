@@ -36,6 +36,39 @@ pub struct TextRun<'a> {
 }
 
 impl<'a> TextRun<'a> {
+    /// `text` in `font` on one line, left-aligned and unbounded, as
+    /// [`Shape::text`](crate::Shape::text) starts.
+    pub const fn new(text: &'a str, font: GlyphFont) -> Self {
+        Self {
+            text,
+            font,
+            wrap: TextWrap::SingleLine,
+            align: Align::LEFT,
+            max_width: None,
+        }
+    }
+
+    /// Whether the run breaks to its width, and how ([`Self::wrap`]).
+    #[must_use]
+    pub const fn with_wrap(mut self, wrap: TextWrap) -> Self {
+        self.wrap = wrap;
+        self
+    }
+
+    /// The horizontal alignment of its lines ([`Self::align`]).
+    #[must_use]
+    pub const fn with_align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// The width the run is shaped against ([`Self::max_width`]).
+    #[must_use]
+    pub const fn with_max_width(mut self, max_width: f32) -> Self {
+        self.max_width = Some(max_width);
+        self
+    }
+
     /// Lowers to the shaper's *unbounded* request, the run's root before any width is bound.
     /// `None` for nothing to shape; [`TextShaper::layout`](crate::TextShaper) answers that with
     /// an empty probe.

@@ -109,12 +109,6 @@ pub(crate) fn positive<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32
     )
 }
 
-/// A [length](domain::length) a file may hold that packs into an f16
-/// [lane](domain::lane), as a material's blur does.
-pub(crate) fn lane_length<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    read(deserializer, &[FILE_LENGTH, LANE])
-}
-
 /// An optional [factor](domain::factor) that packs into an f16 [lane](domain::lane), as a
 /// material's luminance bounds.
 pub(crate) fn optional_lane_factor<'de, D: Deserializer<'de>>(

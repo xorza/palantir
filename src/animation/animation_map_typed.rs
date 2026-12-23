@@ -35,7 +35,8 @@ pub(crate) struct AnimationClock {
 
 impl<T: Animatable> AnimationMapTyped<T> {
     /// Insert-or-advance. First touch snaps to the target and returns settled: no animation on
-    /// appearance. Later calls advance by `clock.dt` seconds.
+    /// appearance, nor on a target a later pass of that same frame moves, as no frame showed the
+    /// first. Later calls advance by `clock.dt` seconds.
     ///
     /// **A new target under the request's key is followed, not animated toward**: the row's offset
     /// and clock carry on, so a look rides a theme transition with no delay while its own state
@@ -55,7 +56,8 @@ impl<T: Animatable> AnimationMapTyped<T> {
     ///
     /// # Panics
     ///
-    /// For a target that is not finite, checked past the steady path.
+    /// For a target that is not finite. The steady path checks nothing, as a row holds only
+    /// targets that passed.
     #[track_caller]
     pub(crate) fn tick(
         &mut self,
@@ -73,11 +75,13 @@ impl<T: Animatable> AnimationMapTyped<T> {
         } = clock;
         let row = match self.rows.entry((id, slot)) {
             Entry::Vacant(v) => {
+                assert_finite(id, slot, target);
                 v.insert(AnimationRow {
                     target: target.clone(),
                     key,
                     motion: None,
                     ticked_at: render_frame_idx,
+                    shown: false,
                 });
                 return true;
             }
@@ -85,6 +89,7 @@ impl<T: Animatable> AnimationMapTyped<T> {
         };
         let already_advanced = row.ticked_at == render_frame_idx;
         row.ticked_at = render_frame_idx;
+        row.shown |= !already_advanced;
 
         // Steady-state fast path: a resting row with the same target is a no-op, the caller's
         // target the value. Retarget detection still runs so a new target starts a motion.
@@ -92,12 +97,12 @@ impl<T: Animatable> AnimationMapTyped<T> {
             row.key = key;
             return true;
         }
-        // Past the steady path, reject NaN to avoid retargeting and repainting every frame.
-        // Check through `sub` to catch `inf - inf` too.
-        assert!(
-            target.sub(target).magnitude_squared().is_finite(),
-            "animation target of {id:?} {slot:?} is not finite",
-        );
+        assert_finite(id, slot, target);
+        if !row.shown {
+            row.target = target.clone();
+            row.key = key;
+            return true;
+        }
 
         if key.is_some() && key == row.key && row.target != *target {
             let Some(motion) = &row.motion else {
@@ -154,6 +159,17 @@ impl<T: Animatable> AnimationMapTyped<T> {
         *target = step.value;
         step.settled
     }
+}
+
+/// Panics for a target that never settles: NaN differs from itself, so it would retarget and
+/// repaint every frame. Checked through `sub`, which catches an infinity too, as `inf - inf` is
+/// NaN.
+#[track_caller]
+fn assert_finite<T: Animatable>(id: WidgetId, slot: AnimationSlot, target: &T) {
+    assert!(
+        target.sub(target).magnitude_squared().is_finite(),
+        "animation target of {id:?} {slot:?} is not finite",
+    );
 }
 
 impl<T: Animatable> TypedStore<u64> for AnimationMapTyped<T> {

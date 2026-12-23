@@ -4,7 +4,6 @@ use crate::primitives::brush::gradient::Interpolation;
 use crate::primitives::brush::gradient::stops::{self, GradientStops, MAX_STOPS, Stop};
 use crate::primitives::color::RgbaF32;
 use crate::primitives::math::animatable::Animatable;
-use crate::primitives::math::domain;
 
 /// A color for every value in `0..=1`: stops plus the interpolation space.
 ///
@@ -23,6 +22,10 @@ pub struct ColorRamp {
 
 impl ColorRamp {
     /// A ramp through `stops` in [`Interpolation::Oklab`].
+    ///
+    /// # Panics
+    ///
+    /// Unless there are two through eight `stops`, in ascending offset order.
     #[track_caller]
     pub fn new(stops: impl IntoIterator<Item = Stop>) -> Self {
         Self {
@@ -156,11 +159,9 @@ impl<'a> RampColors<'a> {
         let upper = *upper;
         let lower_offset = self.stops[upper - 1].offset();
         let upper_offset = self.stops[upper].offset();
-        let denominator = upper_offset - lower_offset;
-        if domain::is_approx_zero(denominator) {
-            return self.linear[upper];
-        }
-        let amount = (t - lower_offset) / denominator;
+        // Two offsets that differ are bytes at least 1/255 apart, so the segment has a width.
+        debug_assert!(lower_offset < t);
+        let amount = (t - lower_offset) / (upper_offset - lower_offset);
         match self.interpolation {
             Interpolation::Linear => self.linear[upper - 1].mix(self.linear[upper], amount),
             Interpolation::Oklab => self.lerp_oklab(upper, amount),

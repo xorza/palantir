@@ -1,6 +1,7 @@
 use crate::internals::panic_probe;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::{self, EdgeRounding, Rect};
+use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use glam::Vec2;
 
@@ -13,6 +14,15 @@ fn from_min_max_preserves_extents() {
     assert_eq!(
         Rect::from_min_max(Vec2::new(3.0, 5.0), Vec2::new(3.0, 5.0)),
         Rect::new(3.0, 5.0, 0.0, 0.0),
+    );
+}
+
+/// Half the size to each side of the center: `10 − 4/2 = 8`, `20 − 6/2 = 17`.
+#[test]
+fn from_center_size_puts_half_to_each_side() {
+    assert_eq!(
+        Rect::from_center_size(Vec2::new(10.0, 20.0), Size::new(4.0, 6.0)),
+        Rect::new(8.0, 17.0, 4.0, 6.0),
     );
 }
 
@@ -172,16 +182,13 @@ fn from_min_max_takes_corners_in_either_order() {
 /// A NaN operand to the saturating clamp is a broken contract, not a miss (`f32::max` would drop
 /// it).
 #[test]
-#[cfg_attr(
-    not(debug_assertions),
-    ignore = "probes a debug_assert!, which release compiles out"
-)]
 fn clamp_to_refuses_a_nan_operand() {
-    for (a, b) in [
-        (Rect::NAN, Rect::new(0.0, 0.0, 10.0, 10.0)),
-        (Rect::new(0.0, 0.0, 10.0, 10.0), Rect::NAN),
+    let finite = Rect::new(0.0, 0.0, 10.0, 10.0);
+    for (rect, bounds, message) in [
+        (Rect::NAN, finite, "of a rect with a NaN"),
+        (finite, Rect::NAN, "into bounds with a NaN"),
     ] {
-        panic_probe::assert_panics_with("NaN operand", || a.clamp_to(b));
+        panic_probe::assert_panics_with(message, || rect.clamp_to(bounds));
     }
 }
 

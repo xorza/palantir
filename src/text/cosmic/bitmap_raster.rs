@@ -11,6 +11,10 @@ use skrifa::bitmap::{BitmapData, BitmapGlyph, Origin};
 const MITCHELL_B: f32 = 1.0 / 3.0;
 const MITCHELL_C: f32 = 1.0 / 3.0;
 
+/// The most a strike's bitmap decodes to, 2048 px a side: past every font's, whose largest strikes
+/// are a few hundred, and small enough that a broken font costs no memory that shows.
+const MAX_STRIKE_BYTES: usize = 4 * 2048 * 2048;
+
 /// Decoded strike pixels and the filter's intermediate rows, kept between glyphs.
 #[derive(Debug, Default)]
 pub(super) struct BitmapRaster {
@@ -93,7 +97,9 @@ impl BitmapRaster {
     fn decode(&mut self, bitmap: &BitmapGlyph<'_>) -> Option<UVec2> {
         self.decoded.clear();
         match bitmap.data {
-            BitmapData::Png(bytes) => png_rgba::decode(bytes, &mut self.decoded).ok(),
+            BitmapData::Png(bytes) => {
+                png_rgba::decode(bytes, &mut self.decoded, MAX_STRIKE_BYTES).ok()
+            }
             // Premultiplied BGRA, reordered to RGBA and divided by its alpha.
             BitmapData::Bgra(bytes) => {
                 let size = UVec2::new(bitmap.width, bitmap.height);
@@ -420,5 +426,28 @@ mod tests {
                 height: 8
             })
         );
+    }
+
+    /// A strike's PNG draws up to 2048 px a side, scaled to its size on screen, and one a column
+    /// wider draws nothing.
+    #[test]
+    fn a_strike_past_the_largest_draws_nothing() {
+        let mut raster = BitmapRaster::default();
+        let mut out = Vec::new();
+        for (width, drawn) in [(2048, Some(2)), (2049, None)] {
+            let mut bytes = Vec::new();
+            let mut encoder = png::Encoder::new(&mut bytes, width, 2048);
+            encoder.set_color(png::ColorType::Grayscale);
+            let mut writer = encoder.write_header().unwrap();
+            writer
+                .write_image_data(&vec![0; width as usize * 2048])
+                .unwrap();
+            writer.finish().unwrap();
+            let data = BitmapData::Png(&bytes);
+            let strike = glyph(data, width, 2048, 2048.0, Origin::TopLeft);
+            // 2 px of a strike of 2048.
+            let placement = raster.render(&strike, 1000, 2.0, &mut out);
+            assert_eq!(placement.map(|at| at.width), drawn, "{width} px");
+        }
     }
 }

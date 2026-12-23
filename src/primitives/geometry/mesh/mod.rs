@@ -178,6 +178,7 @@ impl Mesh {
     /// # Panics
     ///
     /// Panics if the combined vertex indices cannot be represented by `u32`.
+    #[track_caller]
     pub fn append(&mut self, other: &Self) {
         if other.vertices.is_empty() {
             return;
@@ -202,7 +203,12 @@ impl Mesh {
         let (triangles, rest) = other.idxs.as_chunks::<3>();
         debug_assert!(rest.is_empty(), "a mesh holds whole triangles");
         for &[a, b, c] in triangles {
-            self.push_triangle([a, b, c].map(|idx| checked_rebased_idx(base, idx)));
+            // Not a `map`, whose closure would report its own line.
+            self.push_triangle([
+                checked_rebased_idx(base, a),
+                checked_rebased_idx(base, b),
+                checked_rebased_idx(base, c),
+            ]);
         }
     }
 
@@ -239,11 +245,13 @@ impl Mesh {
 }
 
 #[inline]
+#[track_caller]
 fn checked_vertex_idx(idx: usize) -> u32 {
     u32::try_from(idx).expect("mesh vertex index exceeds u32 range")
 }
 
 #[inline]
+#[track_caller]
 const fn checked_rebased_idx(base: u32, idx: u32) -> u32 {
     base.checked_add(idx)
         .expect("appended mesh index exceeds u32 range")

@@ -307,7 +307,10 @@ fn shortcuts_parse_from_text() {
     );
     assert_eq!(parse("super+a"), parse("win+a"));
     assert_eq!(parse("ctrl++"), Ok(Shortcut::ctrl('+')));
+    assert_eq!(parse("ctrl++ "), Ok(Shortcut::ctrl('+')));
+    assert_eq!(parse("ctrl + +"), Ok(Shortcut::ctrl('+')));
     assert_eq!(parse("+"), Ok(Shortcut::key(Key::Char('+'))));
+    assert_eq!(parse(" + "), Ok(Shortcut::key(Key::Char('+'))));
     assert_eq!(parse("A"), Ok(Shortcut::key(Key::Char('a'))));
     assert_eq!(parse("é"), Ok(Shortcut::key(Key::Char('é'))));
     for (text, key) in [
@@ -335,6 +338,8 @@ fn shortcuts_parse_from_text() {
     }
     assert_eq!(parse(""), Err(ParseShortcutError::NoKey));
     assert_eq!(parse("ctrl+"), Err(ParseShortcutError::NoKey));
+    assert_eq!(parse("++"), Err(ParseShortcutError::Modifier));
+    assert_eq!(parse("ctrl+\u{1}"), Err(ParseShortcutError::Key));
     assert_eq!(parse("hyper+a"), Err(ParseShortcutError::Modifier));
     assert_eq!(parse("ctrl+banana"), Err(ParseShortcutError::Key));
 }

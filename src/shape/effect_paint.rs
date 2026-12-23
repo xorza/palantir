@@ -114,8 +114,15 @@ impl<U: EffectParams> EffectPaint<U, BackdropEffect> {
     /// Paints `fallback` in the effect's place while transparency is reduced, instead of the
     /// theme's, as [`Material::with_fallback`](crate::Material::with_fallback) does;
     /// [`Brush::TRANSPARENT`] paints nothing then.
+    ///
+    /// # Panics
+    ///
+    /// Unless `fallback` holds its kinds, as a [`Paint`](crate::Paint)'s fill does.
+    #[track_caller]
     pub fn fallback(mut self, fallback: impl Into<Brush>) -> Self {
-        self.read.fallback = BackdropFallback::Brush(fallback.into());
+        let fallback = fallback.into();
+        fallback.validate();
+        self.read.fallback = BackdropFallback::Brush(fallback);
         self
     }
 }

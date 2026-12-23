@@ -11,7 +11,7 @@ use crate::scaffold::section::Section;
 use palantir::glam::Vec2;
 use palantir::{
     ColorRamp, ComboBox, Configure, CubicBezier, LineCap, LineJoin, QuadraticBezier, Rect, RgbaF32,
-    Shape, Sizing, Stroke, Text, Ui, WidgetId,
+    Shape, Size, Sizing, Stroke, Text, Ui, WidgetId,
 };
 
 pub(crate) fn build(ui: &mut Ui, k: Kit) {
@@ -258,15 +258,8 @@ fn gradient_multistop(ui: &mut Ui, k: Kit) {
 
 fn arcs(ui: &mut Ui, k: Kit) {
     use std::f32::consts::{FRAC_PI_2, PI, TAU};
-    // The square of side `2 · radius` about `center`, whose inscribed circle an arc runs on.
-    let around = |center: Vec2, radius: f32| {
-        Rect::new(
-            center.x - radius,
-            center.y - radius,
-            2.0 * radius,
-            2.0 * radius,
-        )
-    };
+    let around =
+        |center: Vec2, radius: f32| Rect::from_center_size(center, Size::from(2.0 * radius));
     // Full circle: a ±2π sweep closes seamlessly under Butt caps.
     ui.add_shape(
         Shape::circle().at(around(Vec2::new(44.0, 40.0), 28.0)),
