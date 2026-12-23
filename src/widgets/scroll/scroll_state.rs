@@ -11,7 +11,7 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::math::domain;
-use crate::scene::bar_geometry::BarGeometry;
+use crate::scene::scrollbars_def::BarGeometry;
 use crate::widgets::scroll::zoom_config::ZoomConfig;
 use glam::Vec2;
 use std::ops::Range;

@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 3 batches, 17 items
+- [Part 2: Plan](#part-2-plan): 3 batches, 16 items
 
 # Part 1: Proposal
 
@@ -328,10 +328,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 One commit an item, `git mv` first, so each reads as a move. No behavior changes, and every exported
 name stays but AP10's path. New files are declared private from the start.
-
-- [ ] **SC-7: `BarGeometry` has a file of its own though only `ScrollbarsDef::thumb` makes it.**
-  - **Where and what:** src/scene/bar_geometry.rs, 19 lines, built at scrollbars_def.rs:74 only.
-  - **Target:** into src/scene/scrollbars_def.rs; delete bar_geometry.rs. Sites: scene/mod.rs:5, scene/scrollbars_def.rs:13,52,74, widgets/scroll/mod.rs:26,82, widgets/scroll/scroll_state.rs:14,119,321.
 
 - [ ] **MG6: `ThemeWalk` and its parts out of `theme/mod.rs`.**
   - **Where and what:** theme/mod.rs:191-400 stands between `Theme`'s fields and its methods.

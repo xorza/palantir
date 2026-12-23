@@ -2,7 +2,6 @@
 //! [`crate::damage`] turn it into the per-frame data input and rendering consume. The payloads
 //! recorded shapes reference sit in [`crate::shape::record_store`].
 
-pub(crate) mod bar_geometry;
 pub(crate) mod endpoint;
 pub(crate) mod forest;
 pub(crate) mod id_recipe;
