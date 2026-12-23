@@ -168,7 +168,8 @@ macro_rules! fmt {
 
 /// Authoring a widget: the node, its look and its overlays, which only a widget of your own names
 /// (see `palantir-showcase/src/pages/custom_widget.rs`). A type sits here only when no
-/// root-exported method takes or returns it; a trait that only bounds a root method's parameter
+/// root-exported method takes or returns it, or only a root trait's methods name it, for the
+/// trait's implementors; a trait that only bounds a root method's parameter
 /// ([`Animatable`](widget::Animatable) on [`Ui::animate`]) sits here too, as an app names it only
 /// to implement it.
 ///
@@ -179,7 +180,6 @@ pub mod widget {
     pub use crate::primitives::math::animatable::Animatable;
     pub use crate::primitives::math::lerp::Lerp;
     pub use crate::theme::check_state::CheckState;
-    pub use crate::theme::look::animated_look::AnimatedLook;
     pub use crate::theme::look::look_plan::LookPlan;
     pub use crate::theme::look::theme_slot::ThemeSlot;
     pub use crate::theme::selection::Selection;
@@ -410,6 +410,7 @@ pub use theme::expander::ExpanderTheme;
 pub use theme::float_material::FloatMaterial;
 pub use theme::focus_ring::FocusRingTheme;
 pub use theme::look::WidgetLook;
+pub use theme::look::animated_look::AnimatedLook;
 pub use theme::look::engagement::Engagement;
 pub use theme::look::press_effect::PressEffect;
 pub use theme::look::slot_defaults::SlotDefaults;

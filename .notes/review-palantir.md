@@ -9,22 +9,14 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 `src/`, and `ps/` is `palantir-showcase/`. Item names such as `GA-1` are the plan's, and each has
 one entry there.
 
-- [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 3 batches, 11 items
+- [Part 1: Proposal](#part-1-proposal): the target, the decisions
+- [Part 2: Plan](#part-2-plan): 2 batches, 10 items
 
 # Part 1: Proposal
 
 The crate's shape is right and stays. No import runs against the stated module order, ownership is
 a tree with no cycle, and every shared handle but two has a reason that holds. The target changes
 what some values *mean*, and gives a few rules one owner. It moves no layer.
-
-## Root causes
-
-Ordered by what they cost a person using an app.
-
-1. **One file holds two structures.** Three pairs of modules that import each other. (MG1 to MG3)
-
-An item no cause names is a fault of its own.
 
 ## Ownership graph
 
@@ -249,40 +241,6 @@ test seams
 └─ Ui::inspect                                                  panics inside a record (new)
 ```
 
-## Module layout
-
-The stated order of modules holds and does not change; a script over shipped imports found no edge
-against it at depth 1, in `primitives` or in `gpu`. Three circles tie modules that are meant to be
-read apart, and the moves cut them:
-
-```text
-host::winit                 window_set → window → frame_present            (MG1: was window ⇄ window_set)
-                            system_follow → platform → system_report       (MG2: was platform ⇄ system_follow)
-gpu::pipeline::effect_pipeline   mod → wgpu_effect_store → effect_device   (MG3: was mod ⇄ store)
-```
-
-New files, by the batch that makes them:
-
-```text
-moves
-src/host/winit/frame_present.rs                       FramePresent                         MG1
-src/host/winit/system_report.rs                       SystemReport, DesktopSettings        MG2
-src/host/winit/winit_host_builder.rs                  WinitHostBuilder                     HW-12
-src/host/offscreen/offscreen_host_builder.rs          OffscreenHostBuilder                 NEW-1
-src/gpu/pipeline/effect_pipeline/effect_device.rs     EffectDevice, EffectTarget           MG3
-src/gpu/backdrop/spectrum_tables/                     SpectrumTables                       MG9
-src/theme/theme_walk.rs                               ThemeWalk and its parts              MG6
-src/theme/float_material.rs                           FloatMaterial, MaterialRefusal       MG7
-src/scene/tree/grid_def/                              GridDef                              MG8
-src/scene/id_recipe.rs                                IdRecipe and its parts               SC-8
-src/primitives/effect/backdrop_reach.rs               BackdropReach                        PC-12
-src/text/{placed_glyph, run_placement, subpixel_origin}.rs                                 MG10
-src/widgets/text_edit/edit_action.rs, src/widgets/glyph.rs, src/input/scopes.rs            WT19, NEW-2
-gone: src/scene/bar_geometry.rs, src/text/render.rs
-```
-
-The other circles each stay inside one concept, as `AGENTS.md` states for `shape`, `layout` and `text`.
-
 ## Decisions
 
 Written as design-document entries. Each goes to the `AGENTS.md` of its subsystem when its item lands.
@@ -303,8 +261,6 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
 - **The public names follow the rules `AGENTS.md` states**, and are renamed where they do not, in a
   batch of their own: `desktop_pos`, `ScreenshotError`, `set_time`, `Palette::stock`,
   `scroll_notches`. Refused: a noted exception for each.
-- **A type a root method returns is at the root**, `AnimatedLook` with it. What only a root trait's
-  methods name, for those who implement it, stays in `palantir::widget`.
 - **The list of allowed abbreviations holds the common words the crate uses**, `len`, `iter` and
   `params` among them; the rare ones are spelled out. Refused: renaming some 4000 sites, std's own
   words among them.
@@ -324,31 +280,20 @@ The `before` baselines a timing item compares with are criterion's, in the targe
 host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before` makes them again and
 compares. Benches run on an idle machine, one at a time, by the rules of `ps/benches/AGENTS.md`.
 
-## Batch 18: file moves only
-
-One commit an item, `git mv` first, so each reads as a move. No behavior changes, and every exported
-name stays but AP10's path. New files are declared private from the start.
-
-- [ ] **AP10: `AnimatedLook` sits in `palantir::widget` though a root type's method returns it.**
-  - **Where and what:** src/lib.rs:182; `WidgetLook::to_animated` (src/theme/look/mod.rs:76), and `WidgetLook` is at the root. AGENTS.md: an item sits in `widget` "only when no root-exported method takes or returns it".
-  - **Target:** export `AnimatedLook` at the root and update its importers and API_SURFACE.md. `Configurator` and `Widget` break the same words and stay: extend the rule's exception with "or only a root trait's methods name it, for the trait's implementors".
-  - **Public API:** the path `widget::AnimatedLook` becomes `AnimatedLook`
-  - **Decided:** approved.
-
 ## Batch 19: visibility only
 
 Files: about 40 `mod.rs` and source files, one word a line
 
-After the moves. The compiler proves the list: a wrong entry does not resolve.
+The compiler proves the list: a wrong entry does not resolve.
 
 - [ ] **MG4: Modules are `pub(crate)` where only their parent's tree names them.**
   - **Where and what:** each confirmed by two resolvers (aliases, relative paths, `lib.rs` exports, serde strings, tests, benches). Doc links into private modules exist already (host_cpu.rs:19, text/mono.rs:40), and no `redundant_pub_crate` is on.
-  - **Target:** `mod <name>;` for each of these 58:
+  - **Target:** `mod <name>;` for each of these 57:
     - `cascade::counters`, `damage::counters`, `layout::counters`, `common::flag_set` (its `#[macro_use]` stays)
-    - gpu: `debug_marker`, `flag_names`, `spectrum_tables` (by MG9), `device::device_health`, `pipeline::runs`, `raster::raster_atlas::atlas_slot`, `wgpu_backend::display_frames`
+    - gpu: `debug_marker`, `flag_names`, `device::device_health`, `pipeline::runs`, `raster::raster_atlas::atlas_slot`, `wgpu_backend::display_frames`
     - host: `realtime_clock`, `winit::{config, frame_summary, owned_input_event, user_event}`
     - icons: `svg_facts`
-    - input: `arranged`, `event_outcome`, `focus`, `input_queue`, `scope` (`scopes` after NEW-2), `watches`
+    - input: `arranged`, `event_outcome`, `focus`, `input_queue`, `scopes`, `watches`
     - layout: `depth_scratch`, `layout_scratch`, `measured`, `pass`, `plane_input`, `drivers::scrollbars`, `intrinsic::intrinsic_walk`
     - primitives: `color::{hsv, okhsv}`
     - renderer: `frontend::composer::compose_session`
@@ -356,17 +301,16 @@ After the moves. The compiler proves the list: a wrong entry does not resolve.
     - shape: `closed_shape`, `record_store::text_store`
     - text: `root`; from `pub(super)`: `cosmic::{cache_entry, ellipsis_memo, geometry, glyph_ink, shape_store}`
     - ui: `frame_runtime`, `overlay_stack`, `state`, `resources::shared_device`
-    - widgets: `axis_keys`, `checkerboard`, `color_surface`, `label_glyph` (`glyph` after NEW-2), `press_start`, `toggle_row`, `value_area`, `dock::dock_node`
+    - widgets: `axis_keys`, `checkerboard`, `color_surface`, `glyph`, `press_start`, `toggle_row`, `value_area`, `dock::dock_node`
 
     lib.rs's own `pub(crate) mod` lines stay, as at the root they equal `mod`.
-  - **Needs:** the moves, whose new files are declared private from the start
 
 - [ ] **MG5: Items wider than the one file that names them.**
   - **Where and what:** each is named only by its own file, or by that file and its child modules (tests, benches), which see private items. Every entry was searched.
   - **Target:** drop the visibility on each:
     - types: `cutout_plan/mod.rs:170` `CutoutMode`; `primitives/color/hsv.rs:52` `HsvColumn` (MG11 renames it); `gpu/backdrop/backdrop_blur/mod.rs:38` `ResidualLoop`, with `with_loop`.
     - constants: `theme/button.rs:21,23` `ACCENT_HOVER`, `ACCENT_PRESS`; `widgets/dock/dock_state.rs:34` `RATIO_MAX`; `gpu/pipeline/atlas_binding.rs:18` `ATLAS_LISTS`; `backdrop_blur/mod.rs:30` `LEVEL_FORMAT`; `cascade/blur_plan/mod.rs:55,57,59` `MAX_LEVEL_SIGMA`, `MAX_RADIUS`, `MAX_LEVELS`; `renderer/row_table/mod.rs:44,51,55,62` `FIRST_ROWS`, `DEFAULT_MAX_ROWS`, `MAX_ROWS`, `MERGE_GAP_ROWS`; `renderer/render_buffer/clip_chain.rs:17` `DEPTH_BITS`; `renderer/repaint_scissors/mod.rs:15` `AA_PADDING_PX`; `composer/quad_runs/mod.rs:52` `LOOKBACK`; `gpu/resource/effect_image_groups.rs:48` `MAX_GROUPS`; `gpu/resource/decaying_texture.rs:9` `GROWTH_GRANULE`; `gpu/device/device_requirements.rs:37` `PREFERRED_FEATURES`; `text/cosmic/glyph_face.rs:18` `WGHT_AXIS`; `ui/frame_runtime/mod.rs:69` `MAX_WAKES`. `gpu/atlas/page_list/move_budget.rs:28` `DRAWN`; `damage/mod.rs:58` `FULL_REPAINT_THRESHOLD`; `primitives/math/domain/mod.rs:46` `MAX_FILE_LENGTH`; `common/typed_stores.rs:9` `DOWNCAST_ERROR`; `common/sync.rs:11` `POISONED`; `common/non_max.rs:21` `LAST`
-    - functions: `backdrop_blur/mod.rs:460` `with_loop`; `gpu/resource/gpu_ctx.rs:140` `write_view`; `theme/mod.rs:546` `faces_valid`; `text_edit/editor.rs:424` `select_range`; `host/winit/window/mod.rs:248` `effective_scale`; `layout/drivers/grid/grid_axis.rs:34,59` `fill_fraction`, `sum_fill`; `animation/spring.rs:55` `velocity_reach`; `primitives/paint/material/mod.rs:234,266` `max_luminance_for`, `min_luminance_for`; `primitives/geometry/rect/mod.rs:212` `spun_radius`; `shape/record_store/mod.rs:591,629` `stage_effect_images`, `stage_mesh`; `ui/frame_runtime/mod.rs:215` `advance_clock`. `domain/mod.rs:273` `is_power_of_two_in`; `backdrop_blur/mod.rs:136` `dest_rect`; `device_requirements.rs:69` `downlevel_against`; `input/scope.rs:184` `grant`; `input/capture.rs:286` `ended_drag`; `primitives/packed/half_simd/mod.rs:75,101` `lane_bits`, `any_lane_above`
+    - functions: `backdrop_blur/mod.rs:460` `with_loop`; `gpu/resource/gpu_ctx.rs:140` `write_view`; `theme/mod.rs:546` `faces_valid`; `text_edit/editor.rs:424` `select_range`; `host/winit/window/mod.rs:248` `effective_scale`; `layout/drivers/grid/grid_axis.rs:34,59` `fill_fraction`, `sum_fill`; `animation/spring.rs:55` `velocity_reach`; `primitives/paint/material/mod.rs:234,266` `max_luminance_for`, `min_luminance_for`; `primitives/geometry/rect/mod.rs:212` `spun_radius`; `shape/record_store/mod.rs:591,629` `stage_effect_images`, `stage_mesh`; `ui/frame_runtime/mod.rs:215` `advance_clock`. `domain/mod.rs:273` `is_power_of_two_in`; `backdrop_blur/mod.rs:136` `dest_rect`; `device_requirements.rs:69` `downlevel_against`; `input/scopes.rs:184` `grant`; `input/capture.rs:286` `ended_drag`; `primitives/packed/half_simd/mod.rs:75,101` `lane_bits`, `any_lane_above`
     - gated, `pub` to `pub(crate)`: `gpu/test_gpu.rs:77,160` `TestGpu::uncopied_target`, `TestGpu::read_texture` (their callers are the crate's tests alone; `ps/` and Darkroom have none)
 
     Left as they are: `BackdropFallback::is_theme_surface` (a serde string names it from another module); `ReplayCounters` (made by a macro); single fields of a struct whose other fields are wide (`first_rows`, `soft_rows`, `color_format`, `Watches::shortcuts`, `last_caret_change`, `snapshot_rebuilds`), where one private field would read as an invariant that is not there; a type a wider function returns (`MeshSpans`, `PolylineSpans`, `ResolvedEffect`, `ChipHits`, `Pill`, `FillShare`, `RanFrame` and the like), which `private_interfaces` refuses; an item a child module that ships uses.
@@ -418,7 +362,7 @@ Last, so no other batch meets a moved name. One commit an item. The public ones 
     - previous -> prev: gpu/atlas/atlas_textures/mod.rs:109,110,144,204.
     - position -> pos: damage/backdrop_walk.rs (field, params, `position`, `node_position`, `gone_position` -> `pos`, `node_pos`, `gone_pos`; :33-220, :323-402), damage/engine.rs:127,235, damage/plane_walk.rs:86,227, damage/row_matcher.rs:22,26 (`gone_position` too), damage/bench/mod.rs:528,539. In damage/bench/sweep `position`, `positions`, `per_position`, `position_time` -> `pos`, `poss`, `per_pos`, `pos_time`: player.rs:182-184, report.rs:162-169,384-400,573,575, score.rs:67-147, tests.rs:424,451,453,466. The CSV's header is a string and stays.
     - current -> cur: common/bit_set.rs:93,119-132; widgets/text_edit/mod.rs:73,156,157,316,328-347 and the doc's two `current` at :151,153; text_edit/tests/response.rs:391-418; ps/src/shell.rs:689,690,702; ps/src/scaffold/rail.rs:174,185,200,215,226,273,308,311; effect/stock/sparkle.wgsl:45-47.
-    - execute -> exec: `EditAction::execute`: text_edit/{action.rs:106 (edit_action.rs by WT19), editor.rs:97,126, input_pass.rs:144, tests/mod.rs:65}.
+    - execute -> exec: `EditAction::execute`: text_edit/{edit_action.rs:106, editor.rs:97,126, input_pass.rs:144, tests/mod.rs:65}.
     - column -> col: `GoalColumn` -> `GoalCol` (text_edit/edit_state.rs:22,38, editor.rs:13,156). `HsvColumn` -> `HsvCol` and its `column` locals (color/hsv.rs:17,52,60,125-153). `OkhsvColumn` -> `OkhsvCol`, `OkhsvSlice::column` -> `col`, its locals and doc links (color/okhsv/mod.rs:89-143,209-216). `MeasureColumns` -> `MeasureCols` with its file measure_columns.rs -> measure_cols.rs (layout/mod.rs:33, layout_scratch.rs:10,53,113, cache/{mod.rs:22,23,43,70, node_arenas.rs:4,14, measure_snapshot.rs:7,51, tests/reuse.rs:586}). `RecordedColumns` -> `RecordedCols` (scene/tree/mod.rs:53,178, rollup_inputs.rs:42,54,55). `columns` (widgets/color_field/mod.rs:187,188,192; gpu/pipeline/quad_pipeline/shadow.wgsl:561,564). The derive's method `columns_mut` -> `cols_mut`, its locals and `columns_name` -> `cols_name` (palantir-derive/src/soa.rs) and the callers occlusion_pruner.rs:77, paint_order.rs:396, mesh_draw_row.rs:84-87, scene/tree/mod.rs:560,578. Tests: `column`, `columns`, `column_reads` in gpu/backdrop/tests/mod.rs:109-121, backdrop_blur/tests.rs:85-92, shelf_packer/tests.rs:576-580, layout/cache/tests/frames.rs:909-915, and the `column` vstacks of layout/drivers/{stack,wrapstack}/tests and layout/tests (convergence.rs:89, fill_propagation.rs:149, no_overlap.rs:123, stretch_semantics.rs:43, text_wrap/wrapping.rs:25,136,163). Showcase: ps/src/shell.rs:41,635 `COLUMN` -> `COL`; ps/examples/reel/deck.rs `COLUMNS` -> `COLS` (:28,44,59,60), `fn column` -> `col` (:297-300,680); reel/downscale.rs:46,85,95 `columns` -> `cols`.
     - index -> idx, for a number that names a place: `TemplateIndices` -> `TemplateIdxs`, `Indices` -> `Idxs`, `INDICES` -> `IDXS`, `fn indices` -> `idxs`, `BOX_INDEX_COUNT`, `TRIANGLE_INDEX_COUNT` -> `BOX_IDX_COUNT`, `TRIANGLE_IDX_COUNT` (gpu/pipeline/shape_template/{mod.rs, tests.rs}), and the `indices` fields and params that carry them: format_pipelines.rs:18,55, effect_pipeline/mod.rs:23,286,363,401, image_pipeline/mod.rs:15,41,159,172, quad_pipeline/mod.rs:24,203-239,414-429, frame/debug_overlay.rs:11,43,55, wgpu_backend/mod.rs:88,354,388,935,1048,1060,1079,1122,1143. pass_recorder/mod.rs `index: u32` of `set_bind_group`, `group`, `group_once` and `indices` of `draw_indexed` (:20,26,39,40,63,64,132-145,182,186), tests.rs:31,32,67,138-140 (`mesh_indices` -> `mesh_idxs`, as `Mesh::idxs`). common/non_max.rs:41,74-76,94,103 (`index_overflow` -> `idx_overflow`). text/cosmic: glyph_face.rs:50,51,106,113,114 (`palette_idx`), mod.rs:509,510, glyph_raster.rs:219,220, tests.rs:149,209. host/winit/platform/windows.rs:519.
     - background -> bg, a background color: gpu/backdrop/tests/clear.rs:35-95. description -> desc: layout/tests/no_overlap.rs:226-232.

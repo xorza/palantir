@@ -99,6 +99,11 @@ Animated
         impl<T: Eq + Animatable> Eq for Animated<T>
         impl<T: PartialEq + Animatable> PartialEq for Animated<T>
 
+AnimatedLook
+    struct AnimatedLook: Animatable, Clone, Debug, Lerp, PartialEq
+        pub chrome: Chrome
+        pub text: TextStyle
+
 AnimationKey
     struct AnimationKey: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
         pub fn of(cause: impl Hash) -> Self
@@ -3565,11 +3570,6 @@ widget::Animatable
         fn to_motion(&self) -> Self { .. }
         fn from_motion(motion: Self) -> Self { .. }
         fn normalize_for_spring(&mut self, _target: &Self, _velocity: &mut Self) { .. }
-
-widget::AnimatedLook
-    struct AnimatedLook: Animatable, Clone, Debug, Lerp, PartialEq
-        pub chrome: Chrome
-        pub text: TextStyle
 
 widget::Applying
     struct Applying<'a, T>
