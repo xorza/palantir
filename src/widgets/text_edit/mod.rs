@@ -408,7 +408,7 @@ impl EditField<'_> {
         let takes_keys = ui.focus() == Some(id);
         let in_session = TextEdit::in_session(ui, id);
         response.focused = in_session;
-        // `ACCEL` stays out (see `KeyFilter::TEXT_FIELD`) so Ctrl+S still saves mid-edit. The
+        // `ACCELERATOR` stays out (see `KeyFilter::TEXT_FIELD`) so Ctrl+S still saves mid-edit. The
         // same value gates the drain in the input pass.
         let mut filter = KeyFilter::TEXT_FIELD;
         filter.set(KeyFilter::ESCAPE, !self.escape_falls_through);

@@ -1441,7 +1441,7 @@ KeyClass
         Focus
         Cycle
         Escape
-        Accel
+        Accelerator
 
 KeyFilter
     struct KeyFilter: BitOr, Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, PartialEq
@@ -1452,7 +1452,7 @@ KeyFilter
         pub const FOCUS: Self
         pub const CYCLE: Self
         pub const ESCAPE: Self
-        pub const ACCEL: Self
+        pub const ACCELERATOR: Self
         pub const SPACE: Self
         pub const ENTER: Self
         pub const NONE: Self

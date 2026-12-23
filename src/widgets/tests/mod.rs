@@ -424,7 +424,7 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     fn under_root<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
         Panel::vstack()
             .id(WidgetId::from_hash("app-root"))
-            .input_scope(KeyFilter::ACCEL)
+            .input_scope(KeyFilter::ACCELERATOR)
             .show(ui, body)
             .inner
     }

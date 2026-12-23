@@ -281,7 +281,7 @@ fn a_focused_field_yields_the_keys_it_does_not_act_on() {
     let scene = |ui: &mut Ui, buf: &mut String, probe: Shortcut| {
         Panel::vstack()
             .id(WidgetId::from_hash("app-root"))
-            .input_scope(KeyFilter::ACCEL | KeyFilter::FOCUS)
+            .input_scope(KeyFilter::ACCELERATOR | KeyFilter::FOCUS)
             .show(ui, |ui| {
                 let at_root = ui.shortcut_pressed(probe);
                 TextEdit::new(buf)

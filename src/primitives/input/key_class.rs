@@ -31,7 +31,7 @@ pub enum KeyClass {
     /// ([`crate::TextEdit::escape_falls_through`]) drops the class.
     Escape,
     /// Command chords outside the edit family, and function keys.
-    Accel,
+    Accelerator,
 }
 
 /// The chords of [`KeyClass::Edit`], which a text field acts on; any other chord on their letters
@@ -79,7 +79,7 @@ impl KeyClass {
             // A command modifier turns a typed key into a chord; Shift does not.
             Key::Char(_) if !press.mods.has_command() => Self::Text,
             Key::Char(_) if EDIT_CHORDS.iter().any(|chord| chord.matches(press)) => Self::Edit,
-            Key::Char(_) | Key::Enter => Self::Accel,
+            Key::Char(_) | Key::Enter => Self::Accelerator,
             Key::F1
             | Key::F2
             | Key::F3
@@ -91,8 +91,8 @@ impl KeyClass {
             | Key::F9
             | Key::F10
             | Key::F11
-            | Key::F12 => Self::Accel,
-            Key::Other => Self::Accel,
+            | Key::F12 => Self::Accelerator,
+            Key::Other => Self::Accelerator,
         }
     }
 }
@@ -116,8 +116,8 @@ flag_set! {
         const CYCLE  = 1 << 5;
         /// Takes [`KeyClass::Escape`].
         const ESCAPE = 1 << 6;
-        /// Takes [`KeyClass::Accel`].
-        const ACCEL  = 1 << 7;
+        /// Takes [`KeyClass::Accelerator`].
+        const ACCELERATOR = 1 << 7;
         /// Takes [`KeyClass::Space`].
         const SPACE  = 1 << 8;
         /// Takes [`KeyClass::Enter`].
@@ -126,8 +126,8 @@ flag_set! {
 }
 
 impl KeyFilter {
-    /// A focused text field. `ACCEL` is absent so application chords fall through while typing;
-    /// `PAGE`, `FOCUS` and `CYCLE` because a field acts on none of them.
+    /// A focused text field. `ACCELERATOR` is absent so application chords fall through while
+    /// typing; `PAGE`, `FOCUS` and `CYCLE` because a field acts on none of them.
     pub const TEXT_FIELD: Self = Self::TEXT
         .union(Self::SPACE)
         .union(Self::ENTER)
@@ -148,7 +148,7 @@ impl KeyFilter {
             KeyClass::Focus => Self::FOCUS,
             KeyClass::Cycle => Self::CYCLE,
             KeyClass::Escape => Self::ESCAPE,
-            KeyClass::Accel => Self::ACCEL,
+            KeyClass::Accelerator => Self::ACCELERATOR,
         })
     }
 
@@ -182,7 +182,7 @@ mod tests {
         assert!(yields_escape.takes(typed.class()));
 
         let save = KeyPress::with(Key::Char('S'), Modifiers::CTRL);
-        assert_eq!(save.class(), KeyClass::Accel);
+        assert_eq!(save.class(), KeyClass::Accelerator);
         assert!(!field.takes(save.class()));
         let shifted = KeyPress::with(Key::Char('S'), Modifiers::default());
         assert!(field.takes(shifted.class()));
@@ -196,10 +196,10 @@ mod tests {
         let cases = [
             (Key::Char(' '), none, KeyClass::Space),
             (Key::Char(' '), Modifiers::SHIFT, KeyClass::Space),
-            (Key::Char(' '), Modifiers::CTRL, KeyClass::Accel),
+            (Key::Char(' '), Modifiers::CTRL, KeyClass::Accelerator),
             (Key::Enter, none, KeyClass::Enter),
             (Key::Enter, Modifiers::SHIFT, KeyClass::Enter),
-            (Key::Enter, Modifiers::CTRL, KeyClass::Accel),
+            (Key::Enter, Modifiers::CTRL, KeyClass::Accelerator),
             (Key::Char('f'), none, KeyClass::Text),
         ];
         let button = KeyFilter::SPACE.union(KeyFilter::ENTER);
@@ -233,7 +233,7 @@ mod tests {
         let ctrl_alt = ctrl | Modifiers::ALT;
         // AltGr off macOS, which types the key.
         let with_alt = if PLATFORM.option_composes() {
-            KeyClass::Accel
+            KeyClass::Accelerator
         } else {
             KeyClass::Text
         };
@@ -242,11 +242,26 @@ mod tests {
             (Key::Char('Z'), Key::Char('z'), ctrl_shift, KeyClass::Edit),
             (Key::Char('я'), Key::Char('z'), ctrl, KeyClass::Edit),
             (Key::Char('я'), Key::Char('z'), ctrl_shift, KeyClass::Edit),
-            (Key::Char('A'), Key::Char('a'), ctrl_shift, KeyClass::Accel),
-            (Key::Char('C'), Key::Char('c'), ctrl_shift, KeyClass::Accel),
-            (Key::Char('с'), Key::Char('c'), ctrl_shift, KeyClass::Accel),
+            (
+                Key::Char('A'),
+                Key::Char('a'),
+                ctrl_shift,
+                KeyClass::Accelerator,
+            ),
+            (
+                Key::Char('C'),
+                Key::Char('c'),
+                ctrl_shift,
+                KeyClass::Accelerator,
+            ),
+            (
+                Key::Char('с'),
+                Key::Char('c'),
+                ctrl_shift,
+                KeyClass::Accelerator,
+            ),
             (Key::Char('v'), Key::Char('v'), ctrl_alt, with_alt),
-            (Key::Char('b'), Key::Char('b'), ctrl, KeyClass::Accel),
+            (Key::Char('b'), Key::Char('b'), ctrl, KeyClass::Accelerator),
         ];
         for (key, physical, mods, class) in cases {
             let press = KeyPress {
@@ -260,7 +275,7 @@ mod tests {
             );
             assert_eq!(
                 KeyFilter::TEXT_FIELD.takes(press.class()),
-                class != KeyClass::Accel
+                class != KeyClass::Accelerator
             );
         }
     }

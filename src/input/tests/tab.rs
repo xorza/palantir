@@ -288,12 +288,13 @@ fn a_press_focuses_its_target_or_an_ancestor_alone() {
     }
 }
 
-/// A scope on the focus path that takes `FOCUS` keeps Tab; one that does not (`ACCEL` alone) leaves it to traversal.
+/// A scope on the focus path that takes `FOCUS` keeps Tab; one that does not (`ACCELERATOR` alone)
+/// leaves it to traversal.
 #[test]
 fn a_scope_that_takes_focus_keeps_tab() {
     for (filter, keeps) in [
-        (KeyFilter::ACCEL | KeyFilter::FOCUS, true),
-        (KeyFilter::ACCEL, false),
+        (KeyFilter::ACCELERATOR | KeyFilter::FOCUS, true),
+        (KeyFilter::ACCELERATOR, false),
     ] {
         let mut h = Harness::mono(SURFACE);
         let mut record = |ui: &mut Ui| {

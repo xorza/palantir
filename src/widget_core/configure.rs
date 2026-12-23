@@ -326,7 +326,7 @@ pub trait Configure: Sized {
     /// Make this node an input scope taking `takes` while active. A key press walks the active
     /// path deepest-first to the first scope whose filter contains its
     /// [`KeyClass`](crate::KeyClass), so a focused text field owns `Ctrl+Z` while `Ctrl+S`
-    /// passes on ([`KeyFilter::TEXT_FIELD`] omits `ACCEL`). A scope cuts no layer off; an
+    /// passes on ([`KeyFilter::TEXT_FIELD`] omits `ACCELERATOR`). A scope cuts no layer off; an
     /// overlay does, through [`OverlayScope::claim`](crate::widget::OverlayScope::claim). Not
     /// focus. [`KeyFilter::NONE`] clears it.
     #[inline]

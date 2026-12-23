@@ -743,7 +743,7 @@ fn a_focused_strip_cycles_on_ctrl_tab_and_yields_bare_tab() {
     let scene = |ui: &mut Ui, probe: Shortcut| {
         Panel::vstack()
             .id(WidgetId::from_hash("app-root"))
-            .input_scope(KeyFilter::ACCEL | KeyFilter::FOCUS)
+            .input_scope(KeyFilter::ACCELERATOR | KeyFilter::FOCUS)
             .show(ui, |ui| {
                 let at_root = ui.shortcut_pressed(probe);
                 let items = items(ui);
