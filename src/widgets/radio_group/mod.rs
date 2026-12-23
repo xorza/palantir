@@ -24,7 +24,7 @@ use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
-use crate::widgets::label_glyph::{Glyph, Painted};
+use crate::widgets::glyph::{Glyph, Painted};
 use crate::widgets::radio_group::segment_option::{SegmentOption, SegmentPlace};
 use crate::widgets::radio_group::segment_track::SegmentTrack;
 use crate::widgets::toggle_row::{Settled, ToggleBox, ToggleFace, ToggleRow};

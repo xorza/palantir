@@ -15,7 +15,7 @@ use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
-use crate::widgets::label_glyph::Glyph;
+use crate::widgets::glyph::Glyph;
 use crate::widgets::text::Text;
 
 /// What [`Checkbox`](crate::Checkbox), the options of a [`RadioGroup`](crate::RadioGroup) and

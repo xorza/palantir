@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 3 batches, 13 items
+- [Part 2: Plan](#part-2-plan): 3 batches, 12 items
 
 # Part 1: Proposal
 
@@ -328,10 +328,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 One commit an item, `git mv` first, so each reads as a move. No behavior changes, and every exported
 name stays but AP10's path. New files are declared private from the start.
-
-- [ ] **NEW-2: Two more files are not named after their type.**
-  - **Where and what:** src/input/scope.rs holds `Scopes`; src/widgets/label_glyph.rs holds the trait `Glyph` and no "label glyph".
-  - **Target:** src/input/scopes.rs (sites: input/mod.rs:17,31, its own test import at scope.rs:244); src/widgets/glyph.rs (sites: widgets/mod.rs:28, radio_group/mod.rs:28, radio_group/segment_option.rs:24, toggle_row/mod.rs:19).
 
 - [ ] **MG10: `text/render.rs` holds four types and is named for none.**
   - **Where and what:** `RunPlacement`, `PlacedGlyph`, `GlyphRasterKey`, `SubpixelOrigin`; the crate has a `renderer`, which `render` reads as.

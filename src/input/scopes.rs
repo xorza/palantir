@@ -241,7 +241,7 @@ fn live_scopes<'a>(
 
 #[cfg(test)]
 pub(crate) mod internals {
-    use crate::input::scope::Scopes;
+    use crate::input::scopes::Scopes;
 
     impl Scopes {
         pub(crate) const fn rebuilds(&self) -> u32 {

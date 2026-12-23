@@ -14,7 +14,7 @@ pub(crate) mod input_queue;
 pub(crate) mod key_reader;
 mod keyboard;
 mod pointer;
-pub(crate) mod scope;
+pub(crate) mod scopes;
 pub(crate) mod target_scroll_delta;
 pub(crate) mod watches;
 
@@ -28,7 +28,7 @@ use crate::input::input_queue::{HeldEvent, InputQueue};
 use crate::input::key_reader::KeyReader;
 use crate::input::keyboard::{HeldKey, Keyboard};
 use crate::input::pointer::Pointer;
-use crate::input::scope::Scopes;
+use crate::input::scopes::Scopes;
 use crate::input::watches::Watches;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
