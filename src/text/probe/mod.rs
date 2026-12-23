@@ -309,7 +309,7 @@ struct Shaped<'a> {
 }
 
 /// Byte offsets into a run's source text and cosmic `Cursor`s into its buffer,
-/// mapped through the buffer's own lines (split at `\n`, `\r`, `\r\n`, `\n\r`).
+/// mapped through the buffer's own lines ([`hard_lines`](crate::text::hard_lines)).
 /// A truncated run shapes `prefix + "…"`, or `prefix + "…" + suffix` for a middle cut, so the
 /// shown text matches the source up to [`Self::shown`] and again along [`Self::suffix`]; an
 /// offset in between maps to the end of the prefix.

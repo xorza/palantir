@@ -61,7 +61,7 @@ impl<'b> TextRow<'b> {
         iter::from_fn(move || {
             let run = runs.next()?;
             let below = runs.peek().and_then(glyph_bytes).map(|bytes| bytes.start);
-            let end = glyph_bytes(&run).map(|bytes| bytes.end).or(above);
+            let end = glyph_bytes(&run).map(|bytes| bytes.end);
             let row = Self::new(run, above, below);
             above = end;
             Some(row)
@@ -70,13 +70,10 @@ impl<'b> TextRow<'b> {
 
     /// `run` between the byte the glyphs above it end at and the one those below start at, in one
     /// hard line. The two rows of a cluster the wrap cut share its bytes: its start is on the upper
-    /// one and its end on the lower, so each row has a place of its own. A row left without glyphs,
-    /// as a wrap at a change of direction makes, stands where the one above it ends.
+    /// one and its end on the lower, so each row has a place of its own.
     fn new(run: LayoutRun<'b>, above: Option<usize>, below: Option<usize>) -> Self {
-        let shown = glyph_bytes(&run).unwrap_or_else(|| {
-            let at = above.unwrap_or(0);
-            at..at
-        });
+        // An empty hard line alone has a row without glyphs.
+        let shown = glyph_bytes(&run).unwrap_or(0..0);
         let start = above.map_or(shown.start, |above| shown.start.max(above));
         let end = below.map_or(shown.end, |below| shown.end.min(below));
         let (start, end) = if start < end {

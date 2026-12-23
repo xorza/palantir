@@ -3,6 +3,7 @@ use crate::primitives::geometry::urect::URect;
 use crate::primitives::math::domain::MAX_LANE;
 use crate::text::font_scope::internals::INTER;
 use crate::text::font_source::FontSource;
+use crate::text::hard_lines::{HardLine, hard_lines};
 use crate::text::probe::{Caret, TextProbe};
 use crate::text::render::RunPlacement;
 use std::ops;
@@ -291,8 +292,34 @@ fn a_selection_inside_an_rtl_ligature_follows_its_carets() {
     });
 }
 
+/// A shaped buffer breaks where `hard_lines` does, whichever of the two split it: every text of up
+/// to five of a letter, a `\r` and a `\n`.
+#[test]
+fn a_buffer_breaks_where_hard_lines_does() {
+    let m = TextShaper::new();
+    for len in 1..=5 {
+        for code in 0..3_usize.pow(len) {
+            let text: String = (0..len)
+                .map(|at| ['a', '\r', '\n'][code / 3_usize.pow(at) % 3])
+                .collect();
+            m.probe_layout(&text, ui_shape(16.0), |probe| {
+                let buffer = probe.buffer_for_test().unwrap();
+                let lines: Vec<_> = buffer
+                    .lines
+                    .iter()
+                    .map(|line| HardLine {
+                        text: line.text(),
+                        ending: line.ending(),
+                    })
+                    .collect();
+                assert_eq!(lines, hard_lines(&text).collect::<Vec<_>>(), "{text:?}");
+            });
+        }
+    }
+}
+
 /// Byte offsets map to cosmic cursors through the shaped buffer's own lines, so every ending
-/// cosmic splits at (`\n`, `\r`, `\r\n`, `\n\r`) starts a line there. Rows are
+/// (`\n`, `\r`, `\r\n`) starts a line there, and a `\n\r` is two. Rows are
 /// `(offset, line, idx, back)`: the cursor an offset maps to and the offset it maps back to. An
 /// offset inside a two-byte ending sits at its line's end; one past the text clamps to the end.
 #[test]
@@ -320,7 +347,11 @@ fn byte_offsets_map_through_cosmic_lines() {
         ),
         (
             "ab\n\rcd",
-            &[(2, 0, 2, 2), (3, 0, 2, 2), (4, 1, 0, 4), (6, 1, 2, 6)],
+            &[(2, 0, 2, 2), (3, 1, 0, 3), (4, 2, 0, 4), (6, 2, 2, 6)],
+        ),
+        (
+            "a\n\r\nb",
+            &[(1, 0, 1, 1), (2, 1, 0, 2), (3, 1, 0, 2), (4, 2, 0, 4)],
         ),
         (
             "ab\ncd",
@@ -630,41 +661,62 @@ fn a_byte_at_a_soft_wrap_has_two_places() {
     });
 }
 
-/// Every row has a place of its own, where the wrap cuts a cluster and where cosmic leaves a row
-/// without glyphs too, so Down and Up step a row at a time and no byte is read on the wrong one.
-/// `row` lists each row's bytes at 18 or 13 px:
-/// - a thumb and its skin tone, 8 bytes in one cluster, are two 10.5 px boxes in a face without
-///   them, so the cluster's start is on one row and its end on the next;
-/// - the mixed line's sixth row has no glyph and stands at 11, where the row above it ends.
+/// Every row has a place of its own, where the wrap cuts a cluster too, so Down and Up step a row
+/// at a time and no byte is read on the wrong one: a thumb and its skin tone, 8 bytes in one
+/// cluster, are two 10.5 px boxes in a face without them, so at 18 px the cluster's start is on one
+/// row and its end on the next.
 #[test]
 fn every_row_has_a_place_of_its_own() {
     let m = TextShaper::new();
-    let thumb = "a\u{1f44d}\u{1f3fd}b";
-    let mixed = "  w\u{5e9}\u{a0}\t   \u{5dc}\u{5d0}\t";
-    for (text, width, rows) in [
-        (thumb, 18.0, vec![0..1, 1..1, 9..9, 9..10]),
-        (
-            mixed,
-            13.0,
-            vec![0..2, 2..3, 3..7, 7..8, 9..11, 11..11, 13..16],
-        ),
-    ] {
-        m.probe_layout(text, ui_shape(16.0).width(width), |probe| {
-            let mid = |row: usize| (row as f32 + 0.5) * 19.203125;
-            for (idx, bytes) in rows.iter().enumerate() {
-                for x in [-1.0, 1.0, 9.0, 40.0] {
-                    let hit = probe.hit(Vec2::new(x, mid(idx)));
-                    assert_eq!(row_bytes(&probe, hit), *bytes, "{text:?} row {idx} x {x}");
-                    let caret = probe.caret(hit);
-                    assert_eq!(caret.y_top + 0.5 * caret.line_height, mid(idx), "{text:?}");
-                }
-                let row = probe.row_range(probe.hit(Vec2::new(0.0, mid(idx))));
+    let text = "a\u{1f44d}\u{1f3fd}b";
+    m.probe_layout(text, ui_shape(16.0).width(18.0), |probe| {
+        for (idx, bytes) in [0..1, 1..1, 9..9, 9..10].into_iter().enumerate() {
+            let mid = (idx as f32 + 0.5) * 19.203125;
+            for x in [-1.0, 1.0, 9.0, 40.0] {
+                let hit = probe.hit(Vec2::new(x, mid));
+                assert_eq!(row_bytes(&probe, hit), bytes, "row {idx} x {x}");
+                let caret = probe.caret(hit);
+                assert_eq!(caret.y_top + 0.5 * caret.line_height, mid);
+                let row = probe.row_range(hit);
                 for end in [row.start, row.end] {
-                    assert_eq!(row_bytes(&probe, end), *bytes, "{text:?} row {idx}");
+                    assert_eq!(row_bytes(&probe, end), bytes, "row {idx}");
                 }
+            }
+        }
+    });
+}
+
+/// A word wider than the wrap that runs against its paragraph, after another of its direction,
+/// shows every letter: Hebrew letters in a Latin line, Latin ones in a Hebrew line, at a width the
+/// second word fills more than once. A line beside it keeps its word breaks: `aa bbb` at 40 px.
+#[test]
+fn a_long_word_against_its_paragraph_keeps_every_letter() {
+    let m = TextShaper::new();
+    let shalom = "\u{5e9}\u{5dc}\u{5d5}\u{5dd}";
+    let long = shalom.repeat(8);
+    for (text, width) in [
+        (format!("see {shalom} {long} ok"), 300.0),
+        (format!("see {shalom} {long} ok"), 120.0),
+        (format!("{shalom} see {} {shalom}", "w".repeat(40)), 200.0),
+    ] {
+        m.probe_layout(&text, ui_shape(16.0).width(width), |probe| {
+            let mut shown = vec![false; text.len()];
+            for run in probe.buffer_for_test().unwrap().layout_runs() {
+                assert!(!run.glyphs.is_empty(), "{text:?} at {width}");
+                for glyph in run.glyphs {
+                    shown[glyph.start..glyph.end].fill(true);
+                }
+            }
+            for (at, ch) in text.char_indices().filter(|(_, ch)| *ch != ' ') {
+                assert!(shown[at], "{text:?} at {width} loses {ch:?} at {at}");
             }
         });
     }
+    let text = format!("aa bbb\nsee {shalom} {long}");
+    m.probe_layout(&text, ui_shape(16.0).width(40.0), |probe| {
+        assert_eq!(row_bytes(&probe, TextPos::downstream(0)), 0..2);
+        assert_eq!(row_bytes(&probe, TextPos::downstream(3)), 3..6);
+    });
 }
 
 /// The blanks a wrap drops sit at the end of the row before them: `"hello  hi hello"` at 38 px

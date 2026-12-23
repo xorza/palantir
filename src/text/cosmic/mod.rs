@@ -25,14 +25,15 @@ use crate::text::font_scope::FontScope;
 use crate::text::font_slant::FontSlant;
 use crate::text::font_source::FontSource;
 use crate::text::font_weight::FontWeight;
+use crate::text::hard_lines::{HardLine, hard_lines};
 use crate::text::key::{LineAlign, TextShapeKey};
 use crate::text::render::{GlyphRasterKey, PlacedGlyph, RunPlacement};
 use crate::text::request::TextShapeRequest;
 use crate::text::root::TextRoot;
 use crate::text::wrap::{LineFit, WrapFloor};
 use cosmic_text::{
-    Align as CosmicAlign, Attrs, Buffer, CacheKey, CacheKeyFlags, Family, FontSystem, Metrics,
-    Scroll, Shaping, Style, Weight, fontdb,
+    Align as CosmicAlign, Attrs, AttrsList, Buffer, BufferLine, CacheKey, CacheKeyFlags, Family,
+    FontSystem, Metrics, Scroll, Shaping, Style, Weight, Wrap, fontdb,
 };
 use glam::{IVec2, Vec2};
 use skrifa::GlyphId;
@@ -85,6 +86,37 @@ const fn attrs_named(name: &str, weight: FontWeight, style: FontSlant) -> Attrs<
 fn family_present(db: &fontdb::Database, name: &str) -> bool {
     db.faces()
         .any(|face| face.families.iter().any(|(known, _)| known == name))
+}
+
+/// Lays out again, breaking at any glyph, each line cosmic lost text of. Its word wrap drops the
+/// start of a word wider than the wrap that runs against its paragraph, where another word of that
+/// direction is on the row before it, and leaves a row without glyphs in its place (0.19.0,
+/// `ShapeLine::layout_to_buffer`: the incongruent branch ends the word's range at `i`, not
+/// `i + 1`). A break inside another word of such a line is the price of showing all of it.
+fn rewrap_lost_text(buffer: &mut Buffer, font_system: &mut FontSystem) {
+    let font_size = buffer.metrics().font_size;
+    let (width, _) = buffer.size();
+    let (ellipsize, mono_width) = (buffer.ellipsize(), buffer.monospace_width());
+    let (tab_width, hinting) = (buffer.tab_width(), buffer.hinting());
+    for line in &mut buffer.lines {
+        let lost = !line.text().is_empty()
+            && line
+                .layout_opt()
+                .is_some_and(|rows| rows.iter().any(|row| row.glyphs.is_empty()));
+        if lost {
+            line.reset_layout();
+            line.layout(
+                font_system,
+                font_size,
+                width,
+                Wrap::Glyph,
+                ellipsize,
+                mono_width,
+                tab_width,
+                hinting,
+            );
+        }
+    }
 }
 
 /// Builds the match keys for `families` at the weights and styles themes ask for; cosmic
@@ -386,8 +418,21 @@ impl CosmicMeasure {
             let family = self.family_of(key);
             let attrs = attrs_named(family.name(), key.weight(), key.slant());
             buffer.set_text(request.text, &attrs, Shaping::Advanced, alignment);
+            // The one text cosmic splits elsewhere than `hard_lines`.
+            if request.text.contains("\n\r") {
+                buffer.lines.clear();
+                buffer
+                    .lines
+                    .extend(hard_lines(request.text).map(|HardLine { text, ending }| {
+                        let attrs = AttrsList::new(&attrs);
+                        let mut line = BufferLine::new(text, ending, attrs, Shaping::Advanced);
+                        line.set_align(alignment);
+                        line
+                    }));
+            }
         }
         buffer.shape_until_scroll(&mut self.font_system, false);
+        rewrap_lost_text(&mut buffer, &mut self.font_system);
 
         let geometry = ShapedGeometry::of(&buffer, floor, &mut self.break_scratch);
         let ink = self

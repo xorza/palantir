@@ -4,6 +4,7 @@
 
 use crate::primitives::geometry::size::Size;
 use crate::text::extent::{self, TextExtent};
+use crate::text::hard_lines::hard_lines;
 use crate::text::request::TextShapeRequest;
 use crate::text::root::TextRoot;
 use crate::text::text_pos::TextPos;
@@ -71,7 +72,7 @@ pub(super) fn resolve(request: TextShapeRequest<'_>) -> TextExtent {
         LineFit::Clip | LineFit::Ellipsis | LineFit::EllipsisMiddle => {
             let first = hard_lines(text)
                 .next()
-                .map_or(0, |line| line.chars().count());
+                .map_or(0, |line| line.text.chars().count());
             Size::new(
                 (first as f32 * glyph_w).min(max),
                 extent::block_height(line_h, 1),
@@ -108,7 +109,7 @@ impl Lines {
             count: 0,
             widest: 0,
         };
-        for line in hard_lines(text) {
+        for line in hard_lines(text).map(|line| line.text) {
             let Some(per_line) = per_line else {
                 lines.push(line.chars().count());
                 continue;
@@ -146,27 +147,6 @@ impl Lines {
     }
 }
 
-/// The hard lines of `text`, each without its ending: split at `\n`, `\r`, `\r\n` and `\n\r`,
-/// with the line after a final break kept though empty, as cosmic's `LineIter` and buffer split.
-fn hard_lines(text: &str) -> impl Iterator<Item = &str> {
-    let mut rest = Some(text);
-    iter::from_fn(move || {
-        let line = rest?;
-        let Some(at) = line.find(['\r', '\n']) else {
-            rest = None;
-            return Some(line);
-        };
-        let after = &line[at..];
-        let ending = if after.starts_with("\r\n") || after.starts_with("\n\r") {
-            2
-        } else {
-            1
-        };
-        rest = Some(&line[at + ending..]);
-        Some(&line[..at])
-    })
-}
-
 /// Widest unbreakable segment of `text` under a uniform `glyph_w`; twin of
 /// `cosmic::geometry::SegmentScratch::intrinsic_min_width`. Segments come from
 /// [`wrap::break_offsets`] with trailing whitespace dropped (the break sits after a space).
@@ -184,21 +164,7 @@ fn intrinsic_min_width(text: &str, glyph_w: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use crate::text::mono::{Lines, hard_lines};
-
-    #[test]
-    fn hard_lines_split_as_cosmic_does() {
-        let cases: [(&str, &[&str]); 5] = [
-            ("a\nb", &["a", "b"]),
-            ("a\r\nb\n", &["a", "b", ""]),
-            ("x\r", &["x", ""]),
-            ("one\n\rtwo", &["one", "two"]),
-            ("\n", &["", ""]),
-        ];
-        for (text, want) in cases {
-            assert_eq!(hard_lines(text).collect::<Vec<_>>(), want, "{text:?}");
-        }
-    }
+    use crate::text::mono::Lines;
 
     /// Unbounded, a line per hard break, trailing spaces counted; wrapped, trailing whitespace
     /// hangs and an over-wide segment splits by glyphs.
