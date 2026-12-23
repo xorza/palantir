@@ -54,7 +54,7 @@ fn window_requests_reach_the_host_after_the_frame() {
     assert!(!h.ui().is_window_open(close), "only `open` is live");
 
     let placed = WindowPlacement {
-        physical_pos: Some(IVec2::new(-120, 48)),
+        desktop_pos: Some(IVec2::new(-120, 48)),
         maximized: true,
     };
     h.ui_mut().host.window_frame.facts.placement = placed;

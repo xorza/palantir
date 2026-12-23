@@ -3430,7 +3430,7 @@ WindowConfig
         pub fn new(title: impl Into<String>) -> Self
         pub const fn with_inner_size(self, size: Size) -> Self
         pub const fn with_min_inner_size(self, size: Size) -> Self
-        pub const fn with_physical_pos(self, pos: IVec2) -> Self
+        pub const fn with_desktop_pos(self, pos: IVec2) -> Self
         pub const fn with_geometry(self, geometry: WindowGeometry) -> Self
         pub const fn with_maximized(self, maximized: bool) -> Self
         pub fn with_icon(self, icon: Image) -> Self
@@ -3443,7 +3443,7 @@ WindowGeometry
 
 WindowPlacement
     struct WindowPlacement: Clone, Copy, Debug, Default, Eq, PartialEq
-        pub physical_pos: Option<IVec2>
+        pub desktop_pos: Option<IVec2>
         pub maximized: bool
 
 WindowToken

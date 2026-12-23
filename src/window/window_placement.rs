@@ -13,7 +13,7 @@ pub struct WindowPlacement {
     /// over monitors of every scale: points on macOS, physical pixels elsewhere. Of a window
     /// maximized or full screen, the place it returns to. `None` where the platform reports none
     /// (Wayland); on restore the platform places the window.
-    pub physical_pos: Option<IVec2>,
+    pub desktop_pos: Option<IVec2>,
     /// Whether the window is maximized; of a full-screen one, whether it was before. On restore the
     /// host applies it and keeps the configured inner size for un-maximizing.
     pub maximized: bool,

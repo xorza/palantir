@@ -145,7 +145,7 @@ impl SystemFacts {
         Self {
             held: None,
             normal: NormalRect {
-                pos: placement.physical_pos,
+                pos: placement.desktop_pos,
                 inner_size,
             },
             maximized: placement.maximized,
@@ -198,7 +198,7 @@ impl SystemFacts {
         }
         FrameFacts {
             placement: WindowPlacement {
-                physical_pos: self.return_pos(),
+                desktop_pos: self.return_pos(),
                 maximized: self.maximized,
             },
             restored_size: self.normal.inner_size,
@@ -260,7 +260,7 @@ mod tests {
         fullscreen: true,
     };
     const UNPLACED: WindowPlacement = WindowPlacement {
-        physical_pos: None,
+        desktop_pos: None,
         maximized: false,
     };
 
@@ -327,7 +327,7 @@ mod tests {
     fn facts(pos: Option<(i32, i32)>, maximized: bool, size: Option<Size>, hz: u32) -> FrameFacts {
         FrameFacts {
             placement: WindowPlacement {
-                physical_pos: pos.map(IVec2::from),
+                desktop_pos: pos.map(IVec2::from),
                 maximized,
             },
             restored_size: size,
@@ -342,7 +342,7 @@ mod tests {
     #[test]
     fn a_minimized_window_is_asked_nothing() {
         let opened = |maximized| WindowPlacement {
-            physical_pos: Some(IVec2::new(100, 50)),
+            desktop_pos: Some(IVec2::new(100, 50)),
             maximized,
         };
         let size = Some(Size::new(800.0, 600.0));
@@ -431,7 +431,7 @@ mod tests {
         }
 
         let placed = WindowPlacement {
-            physical_pos: Some(IVec2::new(100, 50)),
+            desktop_pos: Some(IVec2::new(100, 50)),
             maximized: true,
         };
         assert_eq!(

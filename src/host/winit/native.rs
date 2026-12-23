@@ -78,7 +78,7 @@ pub(super) fn create_window(
     attrs = platform::with_app_id(attrs, cfg.app_id.as_deref());
     // Restore a saved position only where the title bar reaches a connected monitor; winit does
     // not clamp.
-    let pos = cfg.placement.physical_pos.filter(|&pos| {
+    let pos = cfg.placement.desktop_pos.filter(|&pos| {
         let monitors = event_loop.available_monitors();
         title_bar_reaches(
             pos,
@@ -95,7 +95,7 @@ pub(super) fn create_window(
     Ok(CreatedWindow {
         window: Arc::new(window),
         placement: WindowPlacement {
-            physical_pos: pos,
+            desktop_pos: pos,
             ..cfg.placement
         },
     })

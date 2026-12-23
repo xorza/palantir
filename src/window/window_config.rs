@@ -81,9 +81,9 @@ impl WindowConfig {
         }
     }
 
-    /// Initial outer position, in the unit of [`WindowPlacement::physical_pos`].
-    pub const fn with_physical_pos(mut self, pos: IVec2) -> Self {
-        self.placement.physical_pos = Some(pos);
+    /// Initial outer position, in the unit of [`WindowPlacement::desktop_pos`].
+    pub const fn with_desktop_pos(mut self, pos: IVec2) -> Self {
+        self.placement.desktop_pos = Some(pos);
         self
     }
 
@@ -142,7 +142,7 @@ mod tests {
         let config = WindowConfig::new("inspector")
             .with_inner_size(Size::new(800.0, 600.0))
             .with_min_inner_size(Size::new(320.0, 240.0))
-            .with_physical_pos(IVec2::new(-40, 80))
+            .with_desktop_pos(IVec2::new(-40, 80))
             .with_maximized(true)
             .with_app_id("org.example.Inspector");
 
@@ -152,7 +152,7 @@ mod tests {
         assert_eq!(
             config.placement,
             WindowPlacement {
-                physical_pos: Some(IVec2::new(-40, 80)),
+                desktop_pos: Some(IVec2::new(-40, 80)),
                 maximized: true,
             },
         );

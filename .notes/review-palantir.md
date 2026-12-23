@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the target, the decisions
-- [Part 2: Plan](#part-2-plan): 1 batch, 8 items
+- [Part 2: Plan](#part-2-plan): 1 batch, 7 items
 
 # Part 1: Proposal
 
@@ -284,12 +284,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 Last, so no other batch meets a moved name. One commit an item. The public ones run
 `cargo drive surface`; the renames are approved.
-
-- [ ] **HW-1R: `physical_pos` holds points on macOS.**
-  - **Where and what:** `WindowPlacement::physical_pos` and `with_physical_pos`, whose unit is the desktop's. `AGENTS.md` keeps `physical` for device pixels.
-  - **Target:** `desktop_pos` and `with_desktop_pos`, with its doc: "in the unit the desktop places windows in: points on macOS, pixels elsewhere". Darkroom's preference key follows; its lenient load drops the old key, whose value is in the old unit.
-  - **Public API:** two renames
-  - **Decided:** approved. Refused: the old name with a corrected doc, as `physical` means device pixels.
 
 - [ ] **AP11: `ScreenshotRefusal` is an error not named `*Error`.**
   - **Where and what:** src/window/error.rs:10, with an `impl error::Error`; the only exported one outside the pattern; no `ScreenshotError` exists. 31 mentions in 8 files, over both repositories.
