@@ -10,8 +10,9 @@ use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::shadow::Shadow;
 use crate::theme::color_scheme::ColorScheme;
+use crate::theme::float_material::FloatMaterial;
 use crate::theme::metrics::{
-    FloatMaterial, Metrics, RadiusSteps, ShadowGeometry, SpaceSteps, StrokeSteps, TextSteps,
+    Metrics, RadiusSteps, ShadowGeometry, SpaceSteps, StrokeSteps, TextSteps,
 };
 use crate::theme::palette::Palette;
 use crate::theme::{FACES_ERROR, Theme};

@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 3 batches, 15 items
+- [Part 2: Plan](#part-2-plan): 3 batches, 14 items
 
 # Part 1: Proposal
 
@@ -328,11 +328,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 One commit an item, `git mv` first, so each reads as a move. No behavior changes, and every exported
 name stays but AP10's path. New files are declared private from the start.
-
-- [ ] **MG7: `FloatMaterial` out of `theme/metrics.rs`.**
-  - **Where and what:** metrics.rs:131-215; five themes use it and read no metric through it.
-  - **Target:** src/theme/float_material.rs, `pub(crate) mod float_material;`, with `FloatMaterial` and `MaterialRefusal`. Sites: lib.rs:416, theme/{mod.rs:66, color_picker.rs:13, menu/mod.rs:10, modal.rs:7, popup.rs:8, tooltip.rs:9}, theme/metrics.rs (its own `use`), theme/tests/{floors.rs:13, metrics.rs:14}. Darkroom imports it from the root (darkroom/src/gui/theme/mod.rs:31): unchanged.
-  - **Public API:** none (same exported name)
 
 - [ ] **WT19: `text_edit/action.rs` holds `EditAction`.**
   - **Where and what:** its siblings are edit_end.rs and edit_state.rs. Five `use` paths name it.

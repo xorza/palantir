@@ -4,7 +4,8 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
-use crate::theme::metrics::{FloatMaterial, MaterialRefusal, Metrics};
+use crate::theme::float_material::{FloatMaterial, MaterialRefusal};
+use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 use crate::theme::text_style::TextStyle;
 
