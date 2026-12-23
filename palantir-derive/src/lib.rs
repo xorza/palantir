@@ -72,9 +72,9 @@ pub fn derive_animatable(input: TokenStream) -> TokenStream {
 /// `ThemeWalk`, so a field whose type has none fails to compile, as serde's and `gc`'s derives ask
 /// of each field.
 ///
-/// Hidden: its expansion names palantir's crate-private `crate::theme::ThemeWalk`, so it compiles
-/// inside palantir alone, and a proc-macro crate can export nothing but its macros. Refused: a
-/// second derive crate for one private derive.
+/// Hidden: its expansion names palantir's crate-private `crate::theme::theme_walk::ThemeWalk`, so
+/// it compiles inside palantir alone, and a proc-macro crate can export nothing but its macros.
+/// Refused: a second derive crate for one private derive.
 #[doc(hidden)]
 #[proc_macro_derive(ThemeWalk)]
 pub fn derive_theme_walk(input: TokenStream) -> TokenStream {

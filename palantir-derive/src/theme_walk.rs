@@ -13,35 +13,36 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
         .iter()
         .map(|f| f.ident.as_ref().expect("named fields have idents"))
         .collect();
+    let walk = quote!(crate::theme::theme_walk);
     Ok(quote! {
-        impl #impl_generics crate::theme::ThemeWalk for #name #ty_generics #where_clause {
+        impl #impl_generics #walk::ThemeWalk for #name #ty_generics #where_clause {
             #[inline]
             fn each_text<F>(&self, f: &mut F)
             where
-                F: FnMut(crate::theme::ThemeTextRef<'_>),
+                F: FnMut(#walk::ThemeTextRef<'_>),
             {
                 #(
-                    crate::theme::ThemeWalk::each_text(&self.#fields, f);
+                    #walk::ThemeWalk::each_text(&self.#fields, f);
                 )*
             }
 
             #[inline]
             fn each_text_mut<F>(&mut self, f: &mut F)
             where
-                F: FnMut(crate::theme::ThemeText<'_>),
+                F: FnMut(#walk::ThemeText<'_>),
             {
                 #(
-                    crate::theme::ThemeWalk::each_text_mut(&mut self.#fields, f);
+                    #walk::ThemeWalk::each_text_mut(&mut self.#fields, f);
                 )*
             }
 
             #[inline]
             fn zip_text_mut<F>(&mut self, other: &mut Self, f: &mut F)
             where
-                F: FnMut(crate::theme::ThemeText<'_>, crate::theme::ThemeText<'_>),
+                F: FnMut(#walk::ThemeText<'_>, #walk::ThemeText<'_>),
             {
                 #(
-                    crate::theme::ThemeWalk::zip_text_mut(&mut self.#fields, &mut other.#fields, f);
+                    #walk::ThemeWalk::zip_text_mut(&mut self.#fields, &mut other.#fields, f);
                 )*
             }
 
@@ -51,7 +52,7 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 F: FnMut(&crate::theme::look::press_effect::PressEffect),
             {
                 #(
-                    crate::theme::ThemeWalk::each_press(&self.#fields, f);
+                    #walk::ThemeWalk::each_press(&self.#fields, f);
                 )*
             }
 
@@ -61,7 +62,7 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 F: FnMut(&crate::primitives::paint::material::Material),
             {
                 #(
-                    crate::theme::ThemeWalk::each_material(&self.#fields, f);
+                    #walk::ThemeWalk::each_material(&self.#fields, f);
                 )*
             }
         }

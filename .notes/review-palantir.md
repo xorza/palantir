@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 3 batches, 16 items
+- [Part 2: Plan](#part-2-plan): 3 batches, 15 items
 
 # Part 1: Proposal
 
@@ -328,10 +328,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 One commit an item, `git mv` first, so each reads as a move. No behavior changes, and every exported
 name stays but AP10's path. New files are declared private from the start.
-
-- [ ] **MG6: `ThemeWalk` and its parts out of `theme/mod.rs`.**
-  - **Where and what:** theme/mod.rs:191-400 stands between `Theme`'s fields and its methods.
-  - **Target:** src/theme/theme_walk.rs, `mod theme_walk;`, with `ThemeText`, `ThemeTextRef`, `ThemeWalk`, `no_theme_walk!` and the impls. The derive's paths become `crate::theme::theme_walk::...`: palantir-derive/src/theme_walk.rs:17,21,24,31,34,41,44,54,64 (:51 and :61 name `PressEffect` and `Material`, which stay), the doc at palantir-derive/src/lib.rs:75; `use` lines: theme/mod.rs, theme/tests/state_looks.rs:349, theme/tests/lerp.rs:25.
 
 - [ ] **MG7: `FloatMaterial` out of `theme/metrics.rs`.**
   - **Where and what:** metrics.rs:131-215; five themes use it and read no metric through it.
