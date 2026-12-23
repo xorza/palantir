@@ -25,7 +25,7 @@
 //!   it reads the pass's 22 ms against 22.6 ms of wall time (wgpu #9414 reports the same race).
 //!   So every backend resolves a frame in a later one, two frames late. Refused: the wall clock
 //!   for Metal frames, whose latency reads tens of µs too long; Metal's command buffer times,
-//!   which wgpu 30 cannot hand out, as its `as_hal` encoder refuses to mix with wgpu encoding;
+//!   which wgpu cannot hand out, as its `as_hal` encoder refuses to mix with wgpu encoding;
 //!   empty passes bracketing the work, which Metal drops with their samples (Tracy PR 793).
 
 mod query_tracer;

@@ -380,7 +380,7 @@ impl<'a> Scroll<'a> {
     ///
     /// # Panics
     ///
-    /// Panics unless every edge is a [length](crate::widget::domain::is_length).
+    /// Panics unless every edge is a [length lane](crate::widget::domain::is_length_lane).
     #[track_caller]
     pub fn content_margin(mut self, m: impl Into<Spacing>) -> Self {
         let m = m.into();

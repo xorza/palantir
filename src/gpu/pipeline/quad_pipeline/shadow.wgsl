@@ -84,7 +84,7 @@ const SHADOW_CLIP_EPS: f32 = 1.0 / 255.0;
 const SHADOW_DROP:  u32 = /*{SHADOW_DROP}*/;
 const SHADOW_INSET: u32 = /*{SHADOW_INSET}*/;
 
-// A shadow's lanes past its shape (`ShadowQuad`, `SHADOW_INSTANCE_ATTRS`): its straight-alpha
+// A shadow's lanes past its shape (`ShadowInstance`, `SHADOW_INSTANCE_ATTRS`): its straight-alpha
 // color, its kind, and its geometry `(offset.x, offset.y, sigma, spread)`, each four f16 two to a
 // `u32`.
 struct ShadowIn {
@@ -169,7 +169,6 @@ fn vs_shadow(
     // An inset shadow's source is its quad. A drop shadow's quad is the source moved by `offset`
     // and grown by the halo, so the source sits `offset` back from its center. The outlines lie in
     // the quad's own frame, from its top-left.
-    // quad's own frame, from its top-left.
     var source_center = center;
     var source_half = half;
     var inner: ShadowOutline;
@@ -273,7 +272,7 @@ fn shadow_outlines_nest(outer: ShadowOutline, reach: f32, inner: ShadowOutline, 
     return all(dx <= slack) && all(dy <= slack);
 }
 
-// `p` turned back by `turn` (`ShadowOut::turn`), the inverse of `turned`.
+// `p` turned back by `turn` (`ShadowOut::turn`), the inverse of `palantir_turned`.
 fn unturned(p: vec2<f32>, turn: vec4<f32>) -> vec2<f32> {
     if (turn.w == 0.0) {
         return p;

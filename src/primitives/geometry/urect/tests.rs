@@ -148,7 +148,6 @@ fn the_two_rectangles_agree_on_the_vocabulary_they_share() {
         u32::MAX,
     );
 
-    // `from_min_max` saturates where a float rect would debug-assert.
     assert_eq!(
         URect::from_min_max(UVec2::new(3, 7), UVec2::new(14, 20)),
         URect::new(3, 7, 11, 13)

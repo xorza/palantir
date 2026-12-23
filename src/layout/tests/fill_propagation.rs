@@ -61,7 +61,8 @@ fn fill_positioners_pass_finite_avail_so_nested_grid_constrains() {
     }
 }
 
-/// A `Hug` ZStack containing a `Fill` child must not recursively size to it; Hug axes keep `INFINITY`.
+/// A `Hug` ZStack offers its inner extent on its Hug axes too, and still hugs its content: a `Fill`
+/// child reports its content at measure, 0 here, not the extent it was offered.
 #[test]
 fn hug_zstack_does_not_recursively_size_to_fill_child() {
     let mut rig = LayoutRig::new();
@@ -160,7 +161,6 @@ fn hug_zstack_with_nested_grid_wrap_does_not_collapse() {
     assert_eq!(
         rig.rect("grid").size.h,
         2.0 * 14.0,
-        "ZStack must pass `INF` on Hug axes so nested grid measures \
-         under the constrained cross and wraps to two lines",
+        "a ZStack offers its inner extent on a Hug axis too, so the nested grid wraps to two lines",
     );
 }

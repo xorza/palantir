@@ -36,7 +36,7 @@ const MIN_WIDTH: f32 = 208.0;
 #[serde(deny_unknown_fields)]
 #[must_use]
 pub struct MenuTheme {
-    /// Panel chrome behind the items; its `padding` carves the gutter to the rows.
+    /// Panel chrome behind the items; [`Self::padding`] carves the gutter to the rows.
     pub panel: Chrome,
     /// The material the panel wears under its fill, drawn as a shape under it
     /// ([`MaterialPaint`](crate::MaterialPaint)); `None` keeps the panel opaque.

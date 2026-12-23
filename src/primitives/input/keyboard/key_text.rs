@@ -124,7 +124,7 @@ mod tests {
 
     #[test]
     fn a_long_commit_truncates_between_characters() {
-        // Four-byte characters: three fit in 15 bytes, no half of a fourth.
+        // Four-byte characters: three fit in 14 bytes, no half of a fourth.
         let wide = "𐍈𐍈𐍈𐍈";
         let held = KeyText::new(wide);
         assert_eq!(held.as_str(), "𐍈𐍈𐍈", "three whole characters, not 14 bytes");

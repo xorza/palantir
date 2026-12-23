@@ -21,8 +21,8 @@ use crate::primitives::wgsl::{
     GRADIENT_LUT, SDF, SHAPE_TEMPLATE, TURN, VIEWPORT,
 };
 
-/// The public contract, `EffectInput`, `EffectOutput` and the blends. It leads the app's text so a
-/// parse error's position reads in the app's text; WGSL declarations hold in any order.
+/// The public contract, `EffectInput`, `EffectOutput` and the blends. It follows the app's text, so
+/// a parse error's position reads in the app's text; WGSL declarations hold in any order.
 const CONTRACT: &str = include_str!("contract.wgsl");
 
 /// What a backdrop effect reads besides: `effect_backdrop` over the backdrop's result.

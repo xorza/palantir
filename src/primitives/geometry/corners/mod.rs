@@ -13,7 +13,8 @@ use crate::primitives::packed::serde::{LaneCodec, TwoNode};
 /// `tl,tr` then `br,bl`.
 ///
 /// Precision: lossless for integer radii up to 2048; an f16 step is 2 px
-/// below 4096 and 4 px below 8192; +Inf above 65504.
+/// below 4096 and 4 px below 8192; a radius past the lane's range is refused, a derived one
+/// saturates at 65504.
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default, bytemuck::Pod, bytemuck::Zeroable)]
 #[must_use]

@@ -281,7 +281,7 @@ impl OffscreenHost {
     }
 
     /// Block until a [`Waker`](crate::Waker) of this window wakes it, or `timeout` passes, in real
-    /// time.
+    /// time; whether a wake waits for the next frame.
     pub fn wait_for_wake(&self, timeout: Duration) -> bool {
         self.window.wait_for_wake(timeout)
     }

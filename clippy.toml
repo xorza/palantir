@@ -133,8 +133,6 @@ disallowed-types = [
     { path = "wgpu::util::StagingBelt", reason = "wgpu belongs to crate::gpu" },
 ]
 
-# A group's sampling is set through `Scale` (`src/bench/fixture.rs`), the one
-# policy every case shares; `Scale::apply` alone calls these.
 disallowed-methods = [
     { path = "std::thread::spawn", reason = "spawn a named thread through `crate::common::thread`" },
     { path = "std::thread::scope", reason = "spawn a named thread through `crate::common::thread`" },
@@ -228,11 +226,13 @@ disallowed-methods = [
     { path = "std::sync::Condvar::wait_while", reason = "lock through `crate::common::sync`, which panics on a poisoned lock" },
     { path = "std::sync::Condvar::wait_timeout", reason = "lock through `crate::common::sync`, which panics on a poisoned lock" },
     { path = "std::sync::Condvar::wait_timeout_while", reason = "lock through `crate::common::sync`, which panics on a poisoned lock" },
+    # A group's sampling is set through `Scale` (`src/bench/kind.rs`), the one policy every case
+    # shares; `Scale::apply` alone calls these.
     { path = "criterion::BenchmarkGroup::sample_size", reason = "set a group's sampling through `Scale`" },
     { path = "criterion::BenchmarkGroup::warm_up_time", reason = "set a group's sampling through `Scale`" },
     { path = "criterion::BenchmarkGroup::measurement_time", reason = "set a group's sampling through `Scale`" },
     { path = "criterion::BenchmarkGroup::sampling_mode", reason = "set a group's sampling through `Scale`" },
-    # wgpu 30 makes a poll fatal on a lost device: `Gpu::poll` runs the callbacks through a submit,
+    # wgpu makes a poll fatal on a lost device: `Gpu::poll` runs the callbacks through a submit,
     # whose error wgpu drops, and `Gpu::wait` is the one blocking poll, behind the health check.
     { path = "wgpu::Device::poll", reason = "poll through `Gpu::poll` or `Gpu::wait`" },
     { path = "wgpu::Instance::poll_all", reason = "poll through `Gpu::poll` or `Gpu::wait`" },

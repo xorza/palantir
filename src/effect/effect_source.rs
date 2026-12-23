@@ -20,11 +20,6 @@ use crate::primitives::paint::material::backdrop_reach::BackdropReach;
 /// The WGSL declares `fn effect(input: EffectInput, params: Params) -> EffectOutput`, where
 /// `Params` is the struct `U` describes, or `fn effect(input: EffectInput) -> EffectOutput` for an
 /// effect with no parameters (`U` of no bytes, as `()`). `effect` is a plain function, with no
-/// stage attribute. Palantir declares, after the app's text so a parse error's position reads in
-/// the app's own text:
-/// The WGSL declares `fn effect(input: EffectInput, params: Params) -> EffectOutput`, where
-/// `Params` is the struct `U` describes, or `fn effect(input: EffectInput) -> EffectOutput` for an
-/// effect with no parameters (`U` of no bytes, as `()`). `effect` is a plain function, with no
 /// stage attribute. Palantir declares, after the app's text, so a parse error's position reads in
 /// the app's own text:
 ///

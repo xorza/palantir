@@ -225,7 +225,6 @@ const PINS: &[Pin] = &[
     pin::<Slider<'static>>("widgets::Slider", 192, 8),
     pin::<ProgressBar<'static>>("widgets::ProgressBar", 144, 8),
     pin::<Splitter<'static>>("widgets::Splitter", 160, 8),
-    // 116 of them the chrome's material.
     pin::<Panel>("widgets::Panel", 256, 8),
     pin::<Block>("widgets::Block", 256, 8),
     pin::<Grid>("widgets::Grid", 256, 8),

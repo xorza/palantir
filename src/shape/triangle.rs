@@ -16,9 +16,9 @@ use glam::Vec2;
 
 /// A triangle with optional uniform corner rounding, its corners in logical px from its rect's
 /// top-left. The rect is the owner's arranged rect or [`Self::at`]; [`Self::fit`] fits the corners
-/// into it. Painted by a [`Paint`], a [`MaterialPaint`]
-/// ([`Ui::add_shape`](crate::Ui::add_shape)) or an [`ImagePaint`](crate::ImagePaint); a gradient
-/// spans the rounded triangle's bounding box, as SVG's `objectBoundingBox` does.
+/// into it. Painted by a [`Paint`], a [`MaterialPaint`], an [`ImagePaint`](crate::ImagePaint) or an
+/// [`EffectPaint`](crate::EffectPaint) ([`Ui::add_shape`](crate::Ui::add_shape)); a gradient spans
+/// the rounded triangle's bounding box, as SVG's `objectBoundingBox` does.
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct TriangleShape {

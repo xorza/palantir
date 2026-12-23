@@ -2,7 +2,7 @@
 //! arithmetic, where animated fields forward to their own impls and `#[animate(snap)]` and
 //! `#[animate(lerp_only)]` fields take the target at once in motion. A snap field switches halfway
 //! through a `lerp`; a `lerp_only` field blends there. A hidden `ThemeWalk` derive is palantir's
-//! own, for its theme parts' walks over text and press slots.
+//! own, for its theme parts' walks over text, press and material slots.
 
 mod animatable;
 mod effect_params;

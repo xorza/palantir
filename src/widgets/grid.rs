@@ -56,7 +56,8 @@ impl<Rows, Cols> Grid<Rows, Cols> {
         }
     }
 
-    /// Paint chrome; `None` takes `ui.theme().panel_chrome`, [`Chrome::NONE`] suppresses that.
+    /// Paints `chrome`. Unset, the theme's `panel_chrome` fills in; [`Chrome::NONE`] suppresses
+    /// that.
     ///
     /// # Panics
     ///

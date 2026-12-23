@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 4 batches, 42 items
+- [Part 2: Plan](#part-2-plan): 3 batches, 26 items
 
 # Part 1: Proposal
 
@@ -303,9 +303,6 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
 - **The public names follow the rules `AGENTS.md` states**, and are renamed where they do not, in a
   batch of their own: `desktop_pos`, `ScreenshotError`, `set_time`, `Palette::stock`,
   `scroll_notches`. Refused: a noted exception for each.
-- **An error the device, the system or a host adds cases to is `#[non_exhaustive]`**; one that says
-  which of palantir's own rules an input breaks is exhaustive, so a caller's match shows a new rule.
-  Refused: the mark on none, with which each new device failure breaks every caller's build.
 - **A type a root method returns is at the root**, `AnimatedLook` with it. What only a root trait's
   methods name, for those who implement it, stays in `palantir::widget`.
 - **The list of allowed abbreviations holds the common words the crate uses**, `len`, `iter` and
@@ -326,84 +323,6 @@ A choice an item marks *Decided* is settled.
 The `before` baselines a timing item compares with are criterion's, in the target folder of the apple
 host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before` makes them again and
 compares. Benches run on an idle machine, one at a time, by the rules of `ps/benches/AGENTS.md`.
-
-## Batch 17: comments and documents
-
-Files: comments, doc comments, `AGENTS.md`, `.notes/PERF.md`; no code but CI-10's two braces
-
-- [ ] **SH-5, AP8, PC-7: eight public or design comments say what the code does not do.**
-  - **Where and what:** each site opened. Eight comment edits of one kind.
-  - **Target:**
-    1. src/shape/triangle.rs: the list of paints adds `EffectPaint` (its `PaintedBy` impl is in effect_paint.rs).
-    2. src/effect/effect_source.rs:20-24: delete the first of the two copies of the paragraph; :25-29 stays.
-    3. src/effect/contract.rs:24-25: "It follows the app's text, so a parse error's position reads in the app's text; WGSL declarations hold in any order." (the code is `format!("{wgsl}\n{contract}")`).
-    4. src/shape/paint/lowered_material/mod.rs:79-81: a theme transition clamps its phase to 0..1 (src/ui/theme_transition.rs:175), so name "an app's own blend or spring, which may carry a lane past its range".
-    5. src/primitives/input/interaction/input_delta.rs:3: "returned by `Harness::on_input` and `OffscreenHost::on_input`"; no `Ui::on_input` exists.
-    6. src/widgets/grid.rs:59: as `Panel::chrome`: "Paints `chrome`. Unset, the theme's `panel_chrome` fills in; [`Chrome::NONE`] suppresses that."
-    7. src/theme/menu/mod.rs:39: "[`Self::padding`] carves the gutter to the rows"; the padding is the theme's, not the chrome's.
-    8. src/widgets/AGENTS.md:3-4: the cited section is titled "Public API", not "Public API design".
-
-- [ ] **PG6: four comments state contracts the code no longer has.**
-  - **Where and what:** all four opened: `Rect::from_min_max` is total, `Rect::intersect` answers `None` on NaN, `Corners` refuses an authored radius past the lane and saturates a derived one.
-  - **Target:** src/primitives/geometry/urect/mod.rs:43-44 "A rect from two corners, the max exclusive; an inverted pair is the empty rect at `min`."; urect/tests.rs:151 drops the comparison with the float rect; rect/tests.rs:86 "`intersect` and `intersects` read a NaN as no overlap."; corners/mod.rs:15-16 "a radius past the lane's range is refused, a derived one saturates at 65504".
-
-- [ ] **AP3: `padding`, `margin` and `content_margin` document a wider kind than they accept.**
-  - **Where and what:** src/widget_core/configure.rs:123, :137, :414, :428 and src/widgets/scroll/mod.rs:283 say "length" or "offset"; `Spacing` refuses past 65504. `domain::is_length_lane` and `is_lane` are exported.
-  - **Target:** padding, default_padding, content_margin: "Unless every edge is a [length lane](crate::widget::domain::is_length_lane)."; margin, default_margin: "Unless every edge is a [lane](crate::widget::domain::is_lane)." Add 70000.0 for each to the panic table test.
-
-- [ ] **AP9: which errors are `#[non_exhaustive]` follows no stated rule.**
-  - **Where and what:** marked: src/gpu/error.rs:11, :65, :130, src/host/winit/error/mod.rs:31, src/driver/error.rs:16, :111. The present marks do fit one rule, so no attribute has to move.
-  - **Target:** one bullet in AGENTS.md, "Kinds of type", under Error: "An error whose cases the device, the system or a host adds to is `#[non_exhaustive]`; one that says which of palantir's own rules an input breaks is exhaustive, so a caller's match shows a new rule." One reason line on the four unexplained marks (`DeviceRequirementsError`, `GpuRequestError`, `SurfaceError`, `WinitHostError`).
-  - **Decided:** state this rule; no attribute moves. Refused: marking the two driver errors alone, or none, where each new device or host failure breaks every caller's build. Price: darkroom's `DriverError::played` keeps its `other =>` arm.
-
-- [ ] **TH-12: `Ui::set_scheme_theme` documents two different moments.**
-  - **Where and what:** src/ui/mod.rs, third paragraph: "It applies at once to the widgets recorded after the call". Under a moving transition `WindowTheme::set` starts a run from the old theme and `shown` returns that blend, so this holds only where transitions snap.
-  - **Target:** open the paragraph with "Where transitions snap, it applies at once to the widgets recorded after the call, and asks for a frame that records the rest under it." The list of when they snap follows unchanged.
-
-- [ ] **GP8: Comments name things that do not exist.**
-  - **Where and what:** each site read; `WORDS_GROUP` = 3 (src/effect/contract.rs:95) and the gradient rows are in the frame group; `vs_shadow` calls `palantir_template_vertex`.
-  - **Target:** quad_pipeline/shadow.wgsl: delete the repeated line at :172; `ShadowQuad` -> `ShadowInstance`; "the inverse of `turned`" -> `palantir_turned` (:276). curve_pipeline/shader.wgsl:39: `gradient.wgsl` -> `gradient_lut.wgsl`. pass_recorder/mod.rs: slot 3 is "an effect's parameter words". composer/template_shape.rs `drop_shadow`: delete "A shadow draws through the blurred-box family, not the template."
-
-- [ ] **GF5: Notes and comments still describe wgpu 30.**
-  - **Where and what:** `Queue::present_with_damage` is public in wgpu 31 and "the texture must still contain the whole frame". `Buffer::map` (wgpu-core resource.rs:1118) holds the `map_state` lock across the whole map, which closes the race the test's comment names. In 31 a debug group still copies its label and pushes two commands (render.rs:4364); `as_hal_mut` still sets `EncodingApi::Raw`; `get_order` is unchanged.
-  - **Target:** .notes/PERF.md "The partial frame's copy-out": "only buffer age, which wgpu does not expose, would let it write less; its `present_with_damage` still asks for the whole frame". map_state.rs: `headless_test_gpu()`, and the comment's second paragraph deleted. Drop "30" from device/gpu.rs:173, device/power_preference.rs:18, debug_marker.rs:4 and frame/gpu_timings/mod.rs:28; the claims stand.
-
-- [ ] **DU12: A comment says something untrue.**
-  - **Where and what:** src/primitives/input/keyboard/key_text.rs:127 against `CAPACITY = 14` at :9.
-  - **Target:** "three fit in 14 bytes".
-
-- [ ] **HW-10: a module doc does not say what the errors are of.**
-  - **Where and what:** src/host/winit/error/mod.rs, line 1.
-  - **Target:** ``//! What running a [`WinitHost`](crate::WinitHost) and reaching it through a handle report.``
-
-- [ ] **HD-13: two host doc lines are out of date.**
-  - **Where and what:** src/host/host_options.rs:1 says "both host builders"; the winit builder and, through the headless settings, the offscreen and harness builders take it. `OffscreenHost::wait_for_wake` (src/host/offscreen/mod.rs) does not say what its `bool` means.
-  - **Target:** "the settings every host builder takes, so they read and apply them alike"; and on the method: "real time; whether a wake waits for the next frame."
-
-- [ ] **LA7: Four comments contradict the code.**
-  - **Where and what:** each opened and compared.
-  - **Target:** grid/arrange.rs:25 `track_state.total_used` becomes `TrackSlot::total`; tests/fill_propagation.rs:64 and :163 say a Hug axis passes INF, but ZStack offers its inner extent on a Hug axis too, so say that; counters.rs:26, `kept_runs` accumulates and is not reset; cache/bench.rs:240 `refresh_snapshots` becomes `refresh_desc_by_id`.
-
-- [ ] **WS-14: Dock and scroll comments that state what no longer holds.**
-  - **Where and what:** `DockState::load` checks a `DockLayout`, nothing deserializes a `DockState`; `check_canonical` tests depth against `DockPath::CAPACITY` (7), not against `with_max_depth` (default 4), and `a_layout_deeper_than_the_default_cap_loads` holds it; in scroll_state.rs near :306 the anchor is set only on `drag.started()`, so nothing re-anchors within the drag.
-  - **Target:** dock/error.rs:1 "What loading a `DockLayout` into a `DockState` refuses"; :8 "found in a dock layout as it loads"; `SplitNesting` doc "A chain of splits is deeper than a `DockPath` addresses, seven levels", its Display "splits nest deeper than seven levels", from the constant; scroll_state.rs "drop it: the bar moves again on the next press".
-  - **Public API:** behavior only (one error message)
-
-- [ ] **TX-11: `shape_truncated`'s doc names a result it no longer returns.**
-  - **Where and what:** cosmic/mod.rs, doc above `fn shape_truncated(…) -> TextExtent`; `TextExtent` is `size` and `ink` only.
-  - **Target:** delete "`intrinsic_min` is 0."
-
-- [ ] **CM-8: Comments state what the code does not.**
-  - **Where and what:** all sites read.
-  - **Target:** clippy.toml:136 the comment names `Scale`, which lives in src/bench/kind.rs: move it to the criterion entries it explains. src/internals/hot_struct_sizes.rs:228: delete (`Chrome` is corners and a `Paint` of fill, border and shadow). src/common/executor.rs:47: "at least twice". palantir-derive/src/lib.rs:5 and palantir-derive/README.md:37: "text, press and material slots".
-
-- [ ] **WT18: A test's doc sits on its neighbor.**
-  - **Where and what:** tests/multiline.rs:95-97 describes `soft_wrapped_motions_move_by_visual_row`, which has no doc, on top of `vertical_moves_keep_a_goal_column`'s.
-  - **Target:** move those three lines above `soft_wrapped_motions_move_by_visual_row`.
-
-- [ ] **CI-10: a second bare block around the body of `narrowest_side`.**
-  - **Where and what:** src/cascade/plane_cascade.rs:174-198, confirmed: the braces scope nothing.
-  - **Target:** remove the braces and one indent.
 
 ## Batch 18: file moves only
 

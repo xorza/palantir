@@ -323,7 +323,8 @@ impl ScrollState {
         };
         let Some(travel) = travel else {
             // The bar lost its geometry mid-drag. A drag's delta is cumulative from the press, so
-            // a resumed anchor would apply all the travel at once; drop it and re-anchor.
+            // a resumed anchor would apply all the travel at once; drop it: the bar moves again on
+            // the next press.
             self.drag_anchor = None;
             return;
         };

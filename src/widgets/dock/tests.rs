@@ -1417,7 +1417,9 @@ fn a_right_click_opens_the_tab_menu_only_where_one_is_declared() {
 
 /// An app that raised the cap can load layouts it saved: five nested splits
 /// exceed the default cap of four, yet load, and the loaded state's own cap
-/// refuses a further split.
+/// refuses a further split. The load itself refuses a chain past the seven
+/// levels a [`DockPath`] addresses: seven get past that check, to the group the
+/// chain here repeats, and eight do not.
 #[test]
 fn a_layout_deeper_than_the_default_cap_loads() {
     let mut d = DockState::new(Tab::Main).with_max_depth(6);
@@ -1432,6 +1434,7 @@ fn a_layout_deeper_than_the_default_cap_loads() {
     }
     let text = ser::to_string(d.layout()).expect("serialize");
     let layout: DockLayout<Tab> = ron::from_str(&text).expect("deserialize");
+    let mut deeper = layout.clone();
     let loaded = DockState::load(layout, Tab::Main).expect("a depth-5 layout loads");
     assert_eq!(loaded.groups().count(), 6);
     assert!(
@@ -1439,6 +1442,25 @@ fn a_layout_deeper_than_the_default_cap_loads() {
         "the default cap applies to new splits on the loaded state",
     );
     assert!(loaded.with_max_depth(6).can_split(group));
+
+    let DockNode::Split(root) = deeper.nodes[0] else {
+        panic!("the root is a split");
+    };
+    let mut deepen = || {
+        let last = deeper.nodes.len() - 1;
+        let pane = deeper.nodes[last].clone();
+        deeper.nodes[last] = DockNode::Split(DockSplit {
+            first: NodeIdx::at(last + 1),
+            second: NodeIdx::at(last + 2),
+            ..root
+        });
+        deeper.nodes.extend([pane.clone(), pane]);
+        load_err(&deeper)
+    };
+    deepen();
+    let seven = deepen();
+    assert!(seven.contains("appears twice"), "{seven}");
+    assert_eq!(deepen(), "splits nest deeper than 7 levels");
 }
 
 /// Esc ends a chip drag where the dock records: at the window's root, and inside an overlay whose

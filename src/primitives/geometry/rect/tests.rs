@@ -93,7 +93,7 @@ fn intersects_cases() {
         }
     }
 
-    // `intersect` asserts on a NaN; `intersects` reads it as no overlap.
+    // `intersect` and `intersects` read a NaN as no overlap.
     let outer = Rect::new(0.0, 0.0, 10.0, 10.0);
     for nan in [
         Rect::new(f32::NAN, 2.0, 4.0, 4.0),
@@ -101,6 +101,8 @@ fn intersects_cases() {
     ] {
         assert!(!nan.intersects(outer), "{nan:?}");
         assert!(!outer.intersects(nan), "{nan:?} (swapped)");
+        assert_eq!(nan.intersect(outer), None, "{nan:?}");
+        assert_eq!(outer.intersect(nan), None, "{nan:?} (swapped)");
     }
 
     // Clamping keeps the overlap's origin, so it is not symmetric.

@@ -4,9 +4,9 @@
 
 /// The group of every color pipeline, an app effect's included, that the frame's shared resources
 /// bind through, the gradient rows: first in each layout, as wgpu binds again from the first slot
-/// whose layout differs at a pipeline switch (`wgpu-core` 30.0.1, `command/bind.rs`,
-/// `update_expectations`), so the main pass binds it once. It sits here, beside [`FRAME`], as its
-/// contract reads it.
+/// whose layout differs at a pipeline switch (`wgpu-core`, `command/bind.rs`,
+/// `change_pipeline_layout`), so the main pass binds it once. It sits here, beside [`FRAME`], as
+/// its contract reads it.
 pub(crate) const FRAME_GROUP: u32 = 0;
 
 /// The bits of a draw's clip chain (`ClipChain`) that hold its depth, below its start.
@@ -15,7 +15,7 @@ pub(crate) const CLIP_DEPTH_BITS: u32 = 8;
 /// The frame's coordinates: the immediate region, `PalantirImmediates`, and the maps between the
 /// surface's physical px and a shader's positions. Apart from [`TURN`], as an app's effect text
 /// validates against the contract without the immediates capability, which naga asks of every
-/// immediate global, read or not (`naga` 30.0.1, `valid/interface.rs`, `validate_global_var`).
+/// immediate global, read or not (`naga`, `valid/interface.rs`, `validate_global_var`).
 pub(crate) const VIEWPORT: &str = include_str!("viewport.wgsl");
 /// `palantir_turned`, which an effect's text reads through the contract.
 pub(crate) const TURN: &str = include_str!("turn.wgsl");

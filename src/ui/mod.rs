@@ -214,11 +214,11 @@ impl Ui {
     /// scheme runs the same way, under the transition of the theme it turns to. A change mid-way
     /// starts from the blend shown.
     ///
-    /// It applies at once to the widgets recorded after the call, and asks for a frame that records
-    /// the rest under it. Transitions snap ([`AnimationSpec::SNAP`]) before the window's second
-    /// frame, in the first frame after the window was hidden, and with motion reduced
-    /// ([`Reductions::motion`]) or power reduced ([`Reductions::power`]). A theme that differs in
-    /// its transition alone counts as a change.
+    /// Where transitions snap, it applies at once to the widgets recorded after the call, and asks
+    /// for a frame that records the rest under it. Transitions snap ([`AnimationSpec::SNAP`])
+    /// before the window's second frame, in the first frame after the window was hidden, and with
+    /// motion reduced ([`Reductions::motion`]) or power reduced ([`Reductions::power`]). A theme
+    /// that differs in its transition alone counts as a change.
     ///
     /// A live edit, one theme a frame, blends too: under [`AnimationSpec::THEME`] at 60 Hz it
     /// trails by 89 ms and adds 5 µs a frame over a snap on a laptop. Refused: a second method that

@@ -36,8 +36,8 @@
 // mesh_pipeline/shader.wgsl and quad_pipeline/quad.wgsl. The pipeline uses
 // PREMULTIPLIED_ALPHA_BLENDING.
 
-// A ramp fill reads the gradient LUT (`gradient.wgsl`); the curve's `t` is already in [0, 1], so
-// a ramp has no spread.
+// A ramp fill reads the gradient LUT (`gradient_lut.wgsl`); the curve's `t` is already in [0, 1],
+// so a ramp has no spread.
 
 const SEGMENTS_PER_INSTANCE: u32 = /*{SEGMENTS_PER_INSTANCE}*/;
 const INV_N: f32 = 1.0 / f32(SEGMENTS_PER_INSTANCE);

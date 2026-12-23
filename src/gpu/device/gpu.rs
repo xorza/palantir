@@ -170,7 +170,7 @@ impl Gpu {
     /// Run the map and work-done callbacks of the submissions the device has finished, without
     /// blocking.
     ///
-    /// An empty submit, not `Device::poll`, which wgpu 30 makes fatal on a lost device: a submit
+    /// An empty submit, not `Device::poll`, which wgpu makes fatal on a lost device: a submit
     /// runs the callbacks too (wgpu `Buffer::map_async`), and wgpu drops its error once the device
     /// is lost. Nothing happens on a device already lost.
     pub(crate) fn poll(&self) {

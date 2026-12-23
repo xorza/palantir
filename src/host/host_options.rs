@@ -1,4 +1,4 @@
-//! [`HostOptions`]: the settings both host builders take, so they read and apply them alike.
+//! [`HostOptions`]: the settings every host builder takes, so they read and apply them alike.
 
 use crate::clipboard::Clipboard;
 use crate::gpu::frame::gpu_timings::FrameTiming;

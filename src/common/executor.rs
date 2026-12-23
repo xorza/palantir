@@ -44,7 +44,7 @@ mod tests {
     use std::task::{Poll, Waker};
 
     /// A ready future gives its output; one that waits gives it once another thread sets its flag
-    /// and wakes it, having been polled exactly twice: before the wake and after it.
+    /// and wakes it, having been polled at least twice: before the wake and after it.
     #[test]
     fn a_future_runs_to_its_output_and_a_wake_from_another_thread_resumes_it() {
         assert_eq!(executor::block_on(async { 7 }), 7);

@@ -15,7 +15,7 @@ pub enum PowerPreference {
 
 impl PowerPreference {
     /// Where an adapter of `device_type` stands in this preference, lowest first, in the order
-    /// wgpu-core 30's `request_adapter` sorts by (`instance.rs`, `get_order`): the preferred GPU,
+    /// wgpu-core's `request_adapter` sorts by (`instance.rs`, `get_order`): the preferred GPU,
     /// the other kind, `Other` (which OpenGL reports for any device), a virtual GPU, the CPU.
     pub(crate) const fn rank(self, device_type: wgpu::DeviceType) -> u8 {
         match (self, device_type) {

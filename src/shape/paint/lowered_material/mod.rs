@@ -76,8 +76,8 @@ pub(crate) struct LoweredMaterial {
 
 impl LoweredMaterial {
     /// `material` through the effect `resolved` names, its parameters' words staged at `params`.
-    /// [`Material::validate`] holds an authored material within its kinds, but a theme
-    /// transition's blend may carry it past them, as [`Easing::OutBack`](crate::Easing::OutBack)
+    /// [`Material::validate`] holds an authored material within its kinds, but an app's own blend
+    /// or spring may carry a lane past its range, as [`Easing::OutBack`](crate::Easing::OutBack)
     /// does; here its blur and floor coerce into their kinds and saturate at the lanes.
     pub(crate) fn lower(material: &Material, resolved: ResolvedMaterial, params: Span) -> Self {
         let ResolvedMaterial { id: effect, reach } = resolved;

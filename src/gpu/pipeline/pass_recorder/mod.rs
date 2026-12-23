@@ -66,7 +66,7 @@ impl PassState for wgpu::RenderPass<'_> {
 }
 
 /// Bind-group slots: 0, 1 (a shadow's cutout tables, an effect's images), 2 (a backdrop effect's
-/// results) and 3 (a material's gradient rows).
+/// results) and 3 (an effect's parameter words).
 const GROUP_SLOTS: usize = 4;
 
 /// Vertex-buffer slots: 0 and 1 (a mesh's instances, a shadow's corners).

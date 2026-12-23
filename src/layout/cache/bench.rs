@@ -237,7 +237,7 @@ fn build_scroll_window(ui: &mut Ui, first: usize) {
 /// The virtualized-list path: what a scroll costs the measure cache vs the
 /// same tree standing still.
 ///
-/// `MeasureSnapshot::refresh_snapshots` reuses its `WidgetId` map only while
+/// `MeasureSnapshot::refresh_desc_by_id` reuses its `WidgetId` map only while
 /// the descriptor id sequence is unchanged, so a scrolling window rebuilds it
 /// every frame (one hash insert per descriptor) and a still one never does. The
 /// arms differ only in whether the window moves, which the warm-up checks.

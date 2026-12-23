@@ -22,7 +22,8 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner: Size) {
         return;
     }
 
-    // Resolve track sizes. Fast path: when measure resolved this axis against the same `total` (`track_state.total_used` is `Some`) and arrange's `inner.size.X` equals measure's `inner_avail.X` (no Stretch grow since), copy the persisted sizes instead of re-solving. Offsets are cheap, so they are always recomputed.
+    // An axis measure solved against this same extent (`TrackSlot::total`), no Stretch having grown
+    // it since, keeps its sizes. Offsets are cheap, so they are always computed again.
     {
         let tracks = pass.grid_tracks_mut();
         tracks.resolve_or_reuse(cols, inner.w);

@@ -202,8 +202,8 @@ fn auto_id_redirects_to_call_site() {
 }
 
 /// A themed fallback faces the same check as an authored value, in every build: padding edges are
-/// lengths, margin edges offsets. A non-finite edge never gets that far: `Spacing` refuses it where
-/// it is built.
+/// lengths, margin edges offsets. A non-finite edge, or one past an f16 lane as 70000 is, never
+/// gets that far: `Spacing` refuses it where it is built.
 #[test]
 fn spacings_validate_their_kinds_authored_or_themed() {
     type Case = (&'static str, fn() -> Panel);
@@ -219,10 +219,15 @@ fn spacings_validate_their_kinds_authored_or_themed() {
     for &(rule, build) in cases {
         panic_probe::assert_panics_with(rule, build);
     }
-    let unbuilt: &[fn() -> Panel] = &[
-        || Panel::vstack().default_padding(Spacing::all(f32::NAN)),
-        || Panel::vstack().padding(Spacing::new(0.0, 0.0, 0.0, f32::INFINITY)),
-        || Panel::vstack().margin(Spacing::new(f32::NEG_INFINITY, 0.0, 0.0, 0.0)),
+    let unbuilt: &[fn()] = &[
+        || drop(Panel::vstack().default_padding(Spacing::all(f32::NAN))),
+        || drop(Panel::vstack().padding(Spacing::new(0.0, 0.0, 0.0, f32::INFINITY))),
+        || drop(Panel::vstack().margin(Spacing::new(f32::NEG_INFINITY, 0.0, 0.0, 0.0))),
+        || drop(Panel::vstack().default_padding(70000.0)),
+        || drop(Panel::vstack().padding(70000.0)),
+        || drop(Panel::vstack().default_margin(70000.0)),
+        || drop(Panel::vstack().margin(70000.0)),
+        || drop(Scroll::vertical().content_margin(70000.0)),
     ];
     for &build in unbuilt {
         panic_probe::assert_panics_with(lane, build);

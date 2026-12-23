@@ -1,7 +1,7 @@
 //! GPU debug groups (RenderDoc / Xcode capture labels), compiled out unless the
 //! `gpu-debug-markers` feature is on. A pass records its own through `PassRecorder::push_marker`.
 //!
-//! A push/pop pair per draw step costs CPU even with no capture tool attached: wgpu 30's
+//! A push/pop pair per draw step costs CPU even with no capture tool attached: wgpu's
 //! `render_pass_push_debug_group` copies the label into the pass's `string_data` and pushes two
 //! `ArcRenderCommand`s, and only the HAL call is conditional. A few hundred groups cost several
 //! hundred commands, so the labels are gated; enable the feature when capturing (`showcase` does).

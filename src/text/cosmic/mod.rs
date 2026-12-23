@@ -597,7 +597,7 @@ impl CosmicMeasure {
     /// positions it, so the extent is the glyph width, not `w`). `LineFit::Ellipsis` reserves
     /// room for a trailing `…`; `LineFit::Clip` cuts flush. `LineFit::EllipsisMiddle` gives the
     /// prefix half the budget and [`cluster_glyph::fitting_suffix`] the rest, then shapes
-    /// `prefix…suffix` as Pango's `ELLIPSIZE_MIDDLE` places the ellipsis. `intrinsic_min` is 0.
+    /// `prefix…suffix` as Pango's `ELLIPSIZE_MIDDLE` places the ellipsis.
     ///
     /// The shaped cut is verified against `w` and retires a further cluster until it fits, since
     /// reshaping changes the shaping context.

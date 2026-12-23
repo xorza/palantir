@@ -615,8 +615,9 @@ do not compare.
 - **The partial frame's copy-out**: 16 to 33 % of a partial frame on every host, and 75 % on the
   intel, whose GPU writes about 8 pixels a clock at 300 MHz; on the board the whole of it, as its
   partial frames do not draw (run 12). wgpu hands out
-  each swapchain image uninitialized, so a partial frame writes all of it; only buffer age or a
-  present with damage regions, neither of which wgpu exposes, would let it write less.
+  each swapchain image uninitialized, so a partial frame writes all of it; only buffer age, which
+  wgpu does not expose, would let it write less; its `present_with_damage` still asks for the whole
+  frame.
 
 - **A scroll as a translation**: paint rects kept in the space of the nearest scroll viewport,
   so a scroll changes one offset and not every row under it, as Chromium's property trees hold

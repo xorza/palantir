@@ -1,7 +1,7 @@
 # Widgets
 
 How a widget is built and behaves. The naming and argument rules of the top `AGENTS.md`, "Public
-API design", hold here too.
+API", hold here too.
 
 ## Shape of a widget
 

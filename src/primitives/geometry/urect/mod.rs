@@ -40,8 +40,7 @@ impl URect {
         }
     }
 
-    /// A rect from two corners, the max exclusive. Saturating where the float rect
-    /// debug-asserts: an inverted pair is the empty rect at `min`.
+    /// A rect from two corners, the max exclusive; an inverted pair is the empty rect at `min`.
     #[inline]
     pub(crate) const fn from_min_max(min: UVec2, max: UVec2) -> Self {
         Self {

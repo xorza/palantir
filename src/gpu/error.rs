@@ -6,7 +6,8 @@ use std::fmt::{Display, Formatter};
 
 use crate::gpu::flag_names;
 
-/// A device or adapter cannot run Palantir's pipelines.
+/// A device or adapter cannot run Palantir's pipelines. Non-exhaustive, as a device may lack
+/// something a later pipeline needs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DeviceRequirementsError {
@@ -60,7 +61,7 @@ impl Display for DeviceRequirementsError {
 
 impl Error for DeviceRequirementsError {}
 
-/// Failure while asking a driver for a device.
+/// Failure while asking a driver for a device. Non-exhaustive, as a driver may fail in a new way.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum GpuRequestError {
@@ -124,7 +125,8 @@ impl From<wgpu::RequestDeviceError> for GpuRequestError {
 }
 
 /// A native window surface Palantir cannot present through. Separate from
-/// [`GpuRequestError`] because a surface is per window.
+/// [`GpuRequestError`] because a surface is per window. Non-exhaustive, as a platform may refuse
+/// one in a new way.
 #[cfg(feature = "winit")]
 #[derive(Debug)]
 #[non_exhaustive]

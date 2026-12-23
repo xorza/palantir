@@ -1,4 +1,4 @@
-//! What a handle reports once the event loop it addressed has exited.
+//! What running a [`WinitHost`](crate::WinitHost) and reaching it through a handle report.
 
 use std::error::Error;
 use std::fmt::{Display, Formatter};
@@ -26,7 +26,8 @@ impl Error for HostHandleError {}
 
 /// Failure while constructing or running a [`WinitHost`](crate::WinitHost). A variant that holds
 /// a cause names it in [`Error::source`], never in its `Display`, so a reporter that walks the
-/// chain prints each sentence once.
+/// chain prints each sentence once. Non-exhaustive, as the system or the device may fail in a new
+/// way.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum WinitHostError {

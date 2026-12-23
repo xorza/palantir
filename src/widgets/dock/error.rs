@@ -1,11 +1,12 @@
-//! What deserializing a [`DockState`](crate::DockState) rejects: a tree breaking an invariant its module doc lists.
+//! What loading a [`DockLayout`](crate::DockLayout) into a [`DockState`](crate::DockState) refuses.
 
+use crate::widgets::dock::dock_path::DockPath;
 use crate::widgets::dock::tab_group::TabGroupId;
 use crate::widgets::splitter::split_size::SplitSize;
 use std::error;
 use std::fmt;
 
-/// A structural violation found in a deserialized dock tree.
+/// A structural violation found in a dock layout as it loads.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DockError<T> {
     /// The nodes are not in canonical pre-order.
@@ -15,7 +16,7 @@ pub enum DockError<T> {
         /// The offending child index.
         idx: u32,
     },
-    /// A root-to-leaf chain nests deeper than the cap allows.
+    /// A chain of splits is deeper than a [`DockPath`] addresses, seven levels.
     SplitNesting,
     /// A split's size is out of bounds: a ratio outside the clamp, or pixels that are not a
     /// finite length.
@@ -64,7 +65,9 @@ impl<T: fmt::Debug> fmt::Display for DockError<T> {
         match self {
             Self::NonCanonical => write!(f, "dock nodes are not in canonical pre-order"),
             Self::NodeOutOfRange { idx } => write!(f, "dock node index {idx} out of range"),
-            Self::SplitNesting => write!(f, "split nesting exceeds the cap"),
+            Self::SplitNesting => {
+                write!(f, "splits nest deeper than {} levels", DockPath::CAPACITY)
+            }
             Self::SplitSize { size } => write!(f, "split size {size:?} out of bounds"),
             Self::UnreachableSlots => write!(f, "dock tree has slots unreachable from the root"),
             Self::MissingPinnedTab => write!(f, "no group holds the pinned tab"),

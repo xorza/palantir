@@ -123,11 +123,11 @@ pub trait Configure: Sized {
         self
     }
 
-    /// Space between this node's edge and its children, each edge a *length*.
+    /// Space between this node's edge and its children, each edge a *length lane*.
     ///
     /// # Panics
     ///
-    /// Panics unless every edge is a [length](crate::widget::domain::is_length).
+    /// Panics unless every edge is a [length lane](crate::widget::domain::is_length_lane).
     #[inline]
     #[must_use]
     #[track_caller]
@@ -136,12 +136,12 @@ pub trait Configure: Sized {
         self
     }
 
-    /// Space between this node's edge and its siblings, each edge an *offset* (a
+    /// Space between this node's edge and its siblings, each edge a *lane* (a
     /// negative margin pulls a sibling in).
     ///
     /// # Panics
     ///
-    /// Panics unless every edge is an [offset](crate::widget::domain::is_offset).
+    /// Panics unless every edge is a [lane](crate::widget::domain::is_lane).
     #[inline]
     #[must_use]
     #[track_caller]
@@ -418,8 +418,8 @@ pub trait ConfigureDefaults: Configure {
     ///
     /// # Panics
     ///
-    /// Panics unless every edge is a [length](crate::widget::domain::is_length), even where the
-    /// caller set a padding.
+    /// Panics unless every edge is a [length lane](crate::widget::domain::is_length_lane), even
+    /// where the caller set a padding.
     #[inline]
     #[must_use]
     #[track_caller]
@@ -432,7 +432,7 @@ pub trait ConfigureDefaults: Configure {
     ///
     /// # Panics
     ///
-    /// Panics unless every edge is an [offset](crate::widget::domain::is_offset), even where the
+    /// Panics unless every edge is a [lane](crate::widget::domain::is_lane), even where the
     /// caller set a margin.
     #[inline]
     #[must_use]

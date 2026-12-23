@@ -171,31 +171,28 @@ fn narrowest_side(
     rect: Rect,
     shape_scale: f32,
 ) -> Option<f32> {
-    {
-        if tree.paint_animations.rotates(entry.shape_idx) {
-            return None;
-        }
-        let ShapeRecord::Closed {
-            geometry: geometry @ ClosedGeometry::Box(_),
-            paint: ClosedPaint::Fill(paint),
-        } = &tree.shapes.records[entry.shape_idx as usize]
-        else {
-            return None;
-        };
-        let owner_size = layout.rect[entry.node.idx()].size;
-        let painted = paint.bbox_local(*geometry, owner_size).size;
-        // The lift and a clip that misses the backdrop round the size within a few f32 ulps; a clip
-        // that cuts less than this lets a sample out by less than the pixel `PlaneBackdrop::reach`
-        // rounds out.
-        let whole = |screen: f32, lifted: f32| screen >= lifted * (1.0 - 1e-5);
-        if !(whole(rect.size.w, painted.w * shape_scale)
-            && whole(rect.size.h, painted.h * shape_scale))
-        {
-            return None;
-        }
-        let own = geometry.local_bounds(owner_size).size;
-        Some(own.w.min(own.h) * shape_scale)
+    if tree.paint_animations.rotates(entry.shape_idx) {
+        return None;
     }
+    let ShapeRecord::Closed {
+        geometry: geometry @ ClosedGeometry::Box(_),
+        paint: ClosedPaint::Fill(paint),
+    } = &tree.shapes.records[entry.shape_idx as usize]
+    else {
+        return None;
+    };
+    let owner_size = layout.rect[entry.node.idx()].size;
+    let painted = paint.bbox_local(*geometry, owner_size).size;
+    // The lift and a clip that misses the backdrop round the size within a few f32 ulps; a clip
+    // that cuts less than this lets a sample out by less than the pixel `PlaneBackdrop::reach`
+    // rounds out.
+    let whole = |screen: f32, lifted: f32| screen >= lifted * (1.0 - 1e-5);
+    if !(whole(rect.size.w, painted.w * shape_scale) && whole(rect.size.h, painted.h * shape_scale))
+    {
+        return None;
+    }
+    let own = geometry.local_bounds(owner_size).size;
+    Some(own.w.min(own.h) * shape_scale)
 }
 
 /// The first row past the subtree of the last child `entry`'s node records before the backdrop,

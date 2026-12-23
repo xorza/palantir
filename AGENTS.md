@@ -132,6 +132,10 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   never also in `Display`
   ([error-handling project group](https://blog.rust-lang.org/inside-rust/2021/07/01/What-the-error-handling-project-group-is-working-towards.html)).
   A one-case error is a struct named for what failed, as std's `ParseIntError` and `RecvError`.
+  An error whose cases the device, the system or a host adds to is `#[non_exhaustive]`; one that
+  says which of palantir's own rules an input breaks is exhaustive, so a caller's match shows a new
+  rule. Refused: the mark on none, with which each new device or host failure breaks every caller's
+  build.
   A case that wraps another error is transparent where it adds no context, its `Display` the
   inner one's and its `source` the inner one's `source`, as `PlayError::Locate` is; one that
   adds context names its own failure and returns the inner error from `source`. A test walks

@@ -99,7 +99,7 @@ impl EffectDevice {
 /// `src·One + dst·Src1` on every channel: the effect's `color` plus what is under it weighted by
 /// its `under`, giving over, add, multiply and screen through one pipeline, with the coverage
 /// applied exactly as the blend is linear in it. Refused: a pipeline per blend mode (Godot's
-/// render modes); source-over alone, which sends multiply and screen through a copy, as wgpu 30
+/// render modes); source-over alone, which sends multiply and screen through a copy, as wgpu
 /// has no framebuffer fetch (wgpu#10148).
 const BLEND: wgpu::BlendState = wgpu::BlendState {
     color: wgpu::BlendComponent {

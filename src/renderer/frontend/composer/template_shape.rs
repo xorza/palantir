@@ -52,8 +52,7 @@ impl TemplateShape {
 
     /// The box a drop shadow of `geometry` covers, cast from this unturned box: moved by its offset
     /// and grown by its halo, its lanes in physical px, and not snapped again, so the source inside
-    /// it lies on the same pixels as the fill. A shadow draws through the blurred-box family, not
-    /// the template.
+    /// it lies on the same pixels as the fill.
     pub(super) fn drop_shadow(self, geometry: ShadowGeometry, lowering: &Lowering<'_>) -> Self {
         let grown = Rect {
             min: self.rect.physical.min + geometry.offset,
