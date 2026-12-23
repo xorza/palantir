@@ -2,7 +2,7 @@
 
 One document and display core for a code editor, a Markdown editor with a live or side-by-side
 preview, a read-only Markdown view, and rich text that keeps its own formatting. The decisions,
-then the work in steps. Facts and sources: `.notes/research/2026-11-14-text-editors.md`. Every
+then the work in steps. Facts and sources: `docs/research/2026-11-14-text-editors.md`. Every
 name here is a proposal: the public API waits for a go-ahead.
 
 ## Today
@@ -247,7 +247,7 @@ crates.
 ## Plan
 
 Each step lands alone and leaves the gate green. A step with a public API change ends with
-`cargo drive surface`, one a user can see with `cargo shot`.
+`cargo surface`, one a user can see with `cargo shot`.
 
 ### Exit criteria
 
@@ -270,7 +270,7 @@ Each step lands alone and leaves the gate green. A step with a public API change
    the key's cost.
 4. Time pulldown-cmark over 10 KiB, 1 MiB and 10 MiB, and a tree-sitter parse and an edit's
    reparse over 1 MiB, on a worker.
-5. Results to `.notes/research/`, dated; a step below whose pick they overturn is rewritten first.
+5. Results to `docs/research/`, dated; a step below whose pick they overturn is rewritten first.
 
 ### 1. `SumTree` and the rope (`src/common/`)
 
@@ -353,4 +353,4 @@ Each step lands alone and leaves the gate green. A step with a public API change
 ### 11. Cleanup and docs
 
 1. Decisions into `src/document/AGENTS.md`, `src/widgets/AGENTS.md` and the two crates' own.
-2. `.notes/TODO.md` loses "rich text edit" and "md viewer"; this file is deleted.
+2. `docs/TODO.md` loses "rich text edit" and "md viewer"; this file is deleted.

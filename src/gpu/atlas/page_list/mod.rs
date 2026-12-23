@@ -37,7 +37,7 @@ pub(crate) struct PageListConfig {
 impl PageListConfig {
     /// `format`'s starting constants: soft budgets the sum of the budgets the tenants held before
     /// the pool, page edges whose four pages are the cap one tenant held, until the bench hosts'
-    /// memory study tunes them (`.notes/research/2026-11-12-atlas-pool-measurements.md`).
+    /// memory study tunes them (`docs/research/2026-11-12-atlas-pool-measurements.md`).
     pub(crate) const fn of(format: AtlasFormat) -> Self {
         match format {
             AtlasFormat::R8 => Self {
@@ -811,7 +811,7 @@ impl PageList {
     /// threshold only across several textures. Refused: the pages' bytes as the pressure and a
     /// grown page aged under the budget, which evicted each glyph of a zoom over 512 scales just
     /// before its scale came back, though the set fit
-    /// (`.notes/research/2026-11-12-atlas-pool-measurements.md`). Cost: a burst that grew the one
+    /// (`docs/research/2026-11-12-atlas-pool-measurements.md`). Cost: a burst that grew the one
     /// page keeps its items, at most a page at the page edge, until they fill the budget or a
     /// second page opens.
     fn age_out(&mut self, frame: u64, evictions: &mut Evictions) {

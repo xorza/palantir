@@ -51,7 +51,7 @@ pub(super) fn opening_pos(at: IVec2) -> Position {
 /// GNOME's and KDE's default double-click time, 400 ms, kept where the portal gives none. GNOME's
 /// setting reads through the portal's `org.gnome.desktop.peripherals.mouse double-click`; KDE keeps
 /// its own in `kdeglobals`, which no portal key holds, so a KDE desktop answers the GSettings value
-/// (`.notes/research/2026-10-31-system-preferences.md`).
+/// (`docs/research/2026-10-31-system-preferences.md`).
 pub(super) const DOUBLE_CLICK_FALLBACK: Option<Duration> = Some(Duration::from_millis(400));
 
 /// One line per notch: neither the X11 nor the Wayland protocol states a scroll setting.

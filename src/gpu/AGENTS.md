@@ -2,7 +2,7 @@
 
 How palantir draws, from the renderer's instance streams through wgpu: the decisions any change to
 `renderer`, `gpu` or the shared WGSL in `primitives::wgsl` keeps. Measurements behind them are in
-`.notes/PERF.md` and `.notes/research/`.
+`docs/PERF.md` and `docs/research/`.
 
 ## Module order
 
@@ -57,7 +57,7 @@ How palantir draws, from the renderer's instance streams through wgpu: the decis
   save one draw a group; solid boxes as raster quads, as only a sharp, solid, pixel-aligned box
   fits one; a draw's layer, one raster stream for glyphs and icons, one ordered lane for every
   family and clip distances, which cut draws alone, as fewer draws buy no frame time on any host
-  measured (`.notes/PERF.md`, Rejected, "Changes that only cut draws").
+  measured (`docs/PERF.md`, Rejected, "Changes that only cut draws").
 - **The composer hands the backend its draws in the order they paint**: a list of runs, each a
   span of one lane's rows under one scissor, which a group appends as it closes, its quads, the
   text batches that end in it and its tiers in turn, and a text batch that outlives its last group
@@ -88,7 +88,7 @@ How palantir draws, from the renderer's instance streams through wgpu: the decis
   on the CPU, as a glyph is, exact for a sharp, solid, unturned box alone; a text batch with no
   scissor, which a partial frame drew at every damage rect. Kept though the draws it saves buy no
   frame time on any host measured, and the composer pays 1 to 5 % of a CPU frame, as its groups
-  span every clip (`.notes/PERF.md`, "Fewer draws buy no frame time on any host"): a run's own
+  span every clip (`docs/PERF.md`, "Fewer draws buy no frame time on any host"): a run's own
   scissor and bounds are what a partial frame's damage walk skips by, and only a group a clip
   would take the composer's cost back.
 
@@ -121,8 +121,8 @@ How palantir draws, from the renderer's instance streams through wgpu: the decis
 
 ## Atlases
 
-Facts and sources: `.notes/research/2026-11-12-atlas-pools.md` and
-`.notes/research/2026-11-12-atlas-pool-measurements.md`.
+Facts and sources: `docs/research/2026-11-12-atlas-pools.md` and
+`docs/research/2026-11-12-atlas-pool-measurements.md`.
 
 - **One pool a device owns every atlas byte, through three allocators by item shape** (`gpu::atlas`):
   packed pages for small 2D items, scratch textures for large ones, a row table for gradient rows;
@@ -280,13 +280,13 @@ Facts and sources: `.notes/research/2026-11-12-atlas-pools.md` and
   24-texel mask row stages 24 bytes, not 256, and 64 masks of 128² fit the belt's 1 MiB chunk
   where the 256-byte pitch took 2 MiB and a buffer of their own each frame, 491 µs against 297 on
   the Apple laptop; `cache_churn` −2 to −6 % there
-  (`.notes/research/2026-12-05-packed-row-copies.md`). A device without it copies at WebGPU's
+  (`docs/research/2026-12-05-packed-row-copies.md`). A device without it copies at WebGPU's
   256-byte pitch. Refused: that pitch on every device, one route whose padding every glyph upload
   pays.
 
 ## Swapchain
 
-Facts and sources: `.notes/research/2026-10-29-swapchain.md`.
+Facts and sources: `docs/research/2026-10-29-swapchain.md`.
 
 - **No frame reads the last frame from the swapchain**, as wgpu hands each image out
   uninitialized: a frame that keeps pixels paints through the backbuffer.
@@ -300,12 +300,12 @@ Facts and sources: `.notes/research/2026-10-29-swapchain.md`.
   GTK hands Vulkan and EGL the region it painted; Mesa passes it on as a Wayland buffer damage or an
   X11 Present update area, and Metal and DX12 ignore it. A line of text changing every frame kept
   an Intel laptop's GPU busy 55 % of the time under KWin, against 71 % with no hint
-  (`.notes/research/2026-12-05-present-damage.md`). Cost: wgpu copies the rects into a `Vec` each
+  (`docs/research/2026-12-05-present-damage.md`). Cost: wgpu copies the rects into a `Vec` each
   partial present. Refused: no hint, which makes a compositor take every pixel of every frame.
 
 ## Device loss
 
-Facts and sources: `.notes/research/2026-10-30-device-loss.md`.
+Facts and sources: `docs/research/2026-10-30-device-loss.md`.
 
 - **Recover, do not panic**: a loss opens a new device and rebuilds every GPU object; the UI state
   stays. Refused: a panic, which a TDR turns into a crash (MDN `GPUDevice.lost`, Zed PR #50898).

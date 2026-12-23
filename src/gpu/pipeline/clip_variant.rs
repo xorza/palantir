@@ -15,7 +15,7 @@ pub(crate) enum Clipping {
 /// A color render pipeline in two halves built from one recipe: with `PALANTIR_CLIPS` off, which
 /// `primitives/wgsl/frame.wgsl` reads to fold a clip coverage of 1 away, and on. A frame whose
 /// draws name no rounded clip binds the first, as the clip's code cost such a frame 16 to 23 % of
-/// its main pass on an Apple GPU (`.notes/PERF.md`, "The clip folded away where no draw names
+/// its main pass on an Apple GPU (`docs/PERF.md`, "The clip folded away where no draw names
 /// one"). Speed alone: both halves give the same pixels for a draw of no chain.
 ///
 /// Each half is built on the first frame that draws through it ([`Self::ensure`]). Refused: both

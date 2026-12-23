@@ -28,7 +28,7 @@ impl DeviceRequirements {
     /// dual-source blending, through which an app's effect weighs what is under it
     /// (`src·One + dst·Src1`), so one pipeline gives over, add, multiply and screen. Lavapipe,
     /// NVIDIA's and V3D's Vulkan drivers, Metal from MSL 1.2 and GL with
-    /// `ARB_blend_func_extended` offer it (`.notes/research/2026-11-08-custom-shaders.md`).
+    /// `ARB_blend_func_extended` offer it (`docs/research/2026-11-08-custom-shaders.md`).
     pub const REQUIRED_FEATURES: wgpu::Features =
         wgpu::Features::IMMEDIATES.union(wgpu::Features::DUAL_SOURCE_BLENDING);
 

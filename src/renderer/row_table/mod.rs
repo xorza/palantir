@@ -58,7 +58,7 @@ const MAX_ROWS: u32 = 4096;
 /// is baked again and staged, 0.9 to 12.7 µs on the bench hosts, against a copy's 4.6 to 45 µs, so
 /// folding pays up to a gap of 0.9 to 7.2 rows by host and interpolation. 3 holds the worst a gap
 /// loses on any host lowest, about 20 µs
-/// (`.notes/research/2026-11-12-atlas-pool-measurements.md`, "The gradient flush").
+/// (`docs/research/2026-11-12-atlas-pool-measurements.md`, "The gradient flush").
 const MERGE_GAP_ROWS: u32 = 3;
 
 /// What a table is made with: the rows it starts at and shrinks by, the rows it grows to before it

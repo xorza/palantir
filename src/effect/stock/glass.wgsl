@@ -30,7 +30,7 @@ const GLASS_SPECTRUM_SAMPLES: u32 = /*{SPECTRUM_SAMPLES}*/;
 
 // The most whole steps a bezel pixel reads across the spectrum, bounding a pixel's cost at 33
 // reads: 22–27 % over the default dispersion's frame on an Apple laptop
-// (`.notes/research/2026-10-28-backdrops.md`, "Measured: dispersion").
+// (`docs/research/2026-10-28-backdrops.md`, "Measured: dispersion").
 const GLASS_SPECTRUM_STEPS: f32 = 32.0;
 
 // Linear sRGB to CIE XYZ under D65, and back (IEC 61966-2-1), column-major.

@@ -1,6 +1,6 @@
 //! App-written effects: a WGSL function palantir wraps in its own fragment stage, so it stays
 //! correct under partial repaint and clips. Facts and sources:
-//! `.notes/research/2026-11-08-custom-shaders.md`.
+//! `docs/research/2026-11-08-custom-shaders.md`.
 //!
 //! # Decisions
 //!

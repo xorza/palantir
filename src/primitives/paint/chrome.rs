@@ -48,7 +48,7 @@ impl Chrome {
     /// Panics unless its corners and its paint each pass their own check. One branch-free test of
     /// every part, the checks that name the broken rule only on the cold path: `Widget::record`
     /// runs it on every chromed widget each frame, where the part checks one by one took 4.4 % of
-    /// a CPU frame (`.notes/PERF.md`, "The CPU frame").
+    /// a CPU frame (`docs/PERF.md`, "The CPU frame").
     #[inline]
     #[track_caller]
     pub(crate) const fn validate(&self) {

@@ -32,7 +32,7 @@ pub(crate) fn density_share(rows_per_mpx: f32, half_rows_per_mpx: f32) -> f32 {
 /// A partial frame pays a copy of the whole surface, and saves the rows and pixels outside its
 /// damage and the captures of the backdrops it leaves, so a denser scene makes more damage worth a
 /// partial frame. Both sides scale with the surface, which leaves the density. The numbers are in
-/// `.notes/PERF.md`.
+/// `docs/PERF.md`.
 ///
 /// Refused: one share, whose best value ran from 0.1 on a plain screen to 0.7 on a dense one; the
 /// bounds as the measure, on a tiler too, whose partial frame moves them; a lower share on a stale

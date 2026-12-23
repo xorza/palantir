@@ -17,7 +17,7 @@ pub(crate) struct MoveBudget {
 impl MoveBudget {
     /// A display frame's on a device that moves by copy commands: 16, as a copy costs 43 µs on
     /// V3D, so they hold a frame's moves near 0.7 ms there, where 64 took 2.4 ms
-    /// (`.notes/research/2026-11-12-atlas-pool-measurements.md`, "Moves and pages").
+    /// (`docs/research/2026-11-12-atlas-pool-measurements.md`, "Moves and pages").
     pub(crate) const COPIES: Self = Self {
         texels: 512 * 512,
         moves: 16,

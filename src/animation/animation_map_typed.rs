@@ -51,7 +51,7 @@ impl<T: Animatable> AnimationMapTyped<T> {
     /// Assumes a real motion spec; `AnimationMap::animate` filters instant ones first.
     ///
     /// The value to show lands in `request.target`, left as passed for a settled row so a row at
-    /// rest copies no look (`.notes/PERF.md`, "A look animates in place"). Returns whether the
+    /// rest copies no look (`docs/PERF.md`, "A look animates in place"). Returns whether the
     /// row is settled.
     ///
     /// # Panics

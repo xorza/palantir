@@ -551,7 +551,7 @@ const CENSUS: [(&str, [u32; 7]); 24] = [
 ];
 
 /// The census: the calls each page's main pass records, at the bench window's logical size,
-/// repainted whole by a resize of 2 px, as `.notes/research/2026-11-10-draw-calls.md` counts them:
+/// repainted whole by a resize of 2 px, as `docs/research/2026-11-10-draw-calls.md` counts them:
 /// a change to batching moves these. At scale 1, which draws what scale 2 does over a quarter of
 /// the pixels.
 #[test]

@@ -9,7 +9,6 @@ exclude = [
     ".cargo/",
     ".github/",
     ".gitignore",
-    ".notes/",
     ".tmp/",
     ".zed/",
     "AGENTS.md",
@@ -355,7 +354,7 @@ wildcard_imports = "allow"
 [workspace.lints.rustdoc]
 unescaped_backticks = "warn"
 
-# The driver serves `cargo drive surface` alone, which writes `.notes/API_SURFACE.md` for CI to
+# The driver serves `cargo surface` alone, which writes `docs/API_SURFACE.md` for CI to
 # compare with the tree; the gate is plain cargo (AGENTS.md "Verification").
 [workspace.metadata.drive]
 version = "0.2.7"

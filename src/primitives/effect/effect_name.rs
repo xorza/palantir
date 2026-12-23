@@ -16,7 +16,7 @@ use crate::primitives::identity::inline_name::InlineName;
 
 /// An effect's name with its parameter type and kind erased, as it sits inline: 23 bytes and its
 /// length, 24 in all, as a material holds one in every paint that wears it and each copy of that
-/// paint moves it (`.notes/PERF.md`, "A paint carries a short effect name"). Refused: the 63
+/// paint moves it (`docs/PERF.md`, "A paint carries a short effect name"). Refused: the 63
 /// bytes a font family takes, which made a material half of every paint.
 pub(crate) type ErasedEffectName = InlineName<23>;
 

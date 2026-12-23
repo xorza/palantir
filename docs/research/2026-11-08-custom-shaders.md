@@ -47,7 +47,7 @@ date. wgpu facts are read from wgpu 29.0.4 in the cargo registry, and palantir p
   device is healthy, as wgpu's default does. `cutout_tables.rs` uses `push_error_scope` for a
   call that can fail.
 - **naga is a dev-dependency only**, with `wgsl-in`, for the shader tests.
-- **`.notes/TODO.md`** lists "custom shaders for backgrounds" and "wgpu features and limits
+- **`docs/TODO.md`** lists "custom shaders for backgrounds" and "wgpu features and limits
   request public api".
 
 ## How other toolkits let an app write a shader

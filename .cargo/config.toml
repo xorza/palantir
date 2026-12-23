@@ -32,3 +32,5 @@ bench-all = "bench --workspace --bench palantir --features internals"
 bench-once = "test --workspace --bench * --features internals"
 damage-sweep = "bench -p palantir-showcase --bench palantir --features internals -- damage-sweep"
 atlas-memory = "bench -p palantir-showcase --bench palantir --features internals -- atlas-memory"
+# The path, as the driver's own default is `.notes/API_SURFACE.md`.
+surface = "drive surface docs/API_SURFACE.md"

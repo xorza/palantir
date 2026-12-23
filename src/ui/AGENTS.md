@@ -12,7 +12,7 @@ How a person's and a system's reductions reach a frame.
   Refused: switches in the `Theme`, a person's choice in a theme file that a transition blends.
 - **Reduced power follows the OS power-saver mode**, a mode the person sets, so the system
   decides it. Facts and sources: "Power saving" in
-  `.notes/research/2026-10-31-system-preferences.md`. Refused: "on battery" alone, which overrides
+  `docs/research/2026-10-31-system-preferences.md`. Refused: "on battery" alone, which overrides
   a person who chose no saver mode; a palantir battery threshold, a rule the person never set.
 - **Reduced power turns transparency off, reduces the frame rate and snaps transitions**, a pick
   by hand winning; paint loops run on at the reduced rate, as a loop shows what the content is.

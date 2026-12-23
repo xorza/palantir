@@ -30,7 +30,7 @@ its only substitution.
   drag and 100 px between two taps, Flutter's
   [`kTouchSlop`](https://api.flutter.dev/flutter/gestures/kTouchSlop-constant.html) and
   [`kDoubleTapSlop`](https://api.flutter.dev/flutter/gestures/kDoubleTapSlop-constant.html): the
-  mouse's 5 px loses 12 of 20 double taps (`.notes/research/2026-12-23-touch-slop.md`). Price: two
+  mouse's 5 px loses 12 of 20 double taps (`docs/research/2026-12-23-touch-slop.md`). Price: two
   quick taps up to 100 px apart on one widget are a double click. Refused: wider limits for both,
   which make a mouse's drag start late; the kind on every pointer event, which only a press reads.
 - **Activation**: Space and Enter fold into one left click, a toggle takes Space alone, as

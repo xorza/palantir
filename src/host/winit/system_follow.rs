@@ -3,7 +3,7 @@
 //! `ThemeChanged`, silent on X11 and Wayland and on macOS while a window's appearance is pinned;
 //! the `mundy` crate, which reads no power state, so a second watch stood beside it, and held zbus
 //! at an old version; `dark-light`, which reads the scheme alone and polls macOS. Facts and
-//! sources: `.notes/research/2026-10-31-system-preferences.md`.
+//! sources: `docs/research/2026-10-31-system-preferences.md`.
 
 use std::sync::mpsc;
 use std::time::Duration;
@@ -15,7 +15,7 @@ use crate::primitives::reduction::Reductions;
 
 /// How long the host waits at startup for the first read before it opens a window in the
 /// fallback and lets a later report correct it. A read measured 20 ms cold and 1 ms warm on a
-/// Linux desktop through the Settings portal (`.notes/research/2026-10-31-system-preferences.md`);
+/// Linux desktop through the Settings portal (`docs/research/2026-10-31-system-preferences.md`);
 /// five cold reads bound a portal that is still starting.
 const FIRST_READ_TIMEOUT: Duration = Duration::from_millis(100);
 

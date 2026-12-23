@@ -105,7 +105,7 @@ const IDXS: Idxs = Idxs {
 /// vertex, which the triangles that share it reuse, as a quad's corner is in a strip. The vertex
 /// stage computes a point from its index alone (`palantir_template_vertex`). Refused: a vertex
 /// per triangle corner, 138 a box where 64 points serve, which on V3D ran its vertex stage, about
-/// 500 instructions, 2.2 times as often (`.notes/PERF.md`, "Shape templates indexed").
+/// 500 instructions, 2.2 times as often (`docs/PERF.md`, "Shape templates indexed").
 #[derive(Debug)]
 pub(crate) struct TemplateIdxs {
     buffer: wgpu::Buffer,

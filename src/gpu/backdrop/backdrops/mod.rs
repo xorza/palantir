@@ -14,7 +14,7 @@
 //!   draw splits where its result's texture changes, as WebRender binds each batch's textures.
 //!   Refused: every page and the scratch texture in one group, a choice among five in the shader,
 //!   which V3D compiles in full, the B-spline five times: 619 → 1340 instructions, and the board's
-//!   `modal/scrolling` +6.9 % (`.notes/research/2026-11-12-atlas-pool-measurements.md`).
+//!   `modal/scrolling` +6.9 % (`docs/research/2026-11-12-atlas-pool-measurements.md`).
 
 use crate::common::keyed_slab::KeyedSlab;
 use crate::gpu::atlas::AtlasPool;

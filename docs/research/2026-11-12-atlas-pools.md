@@ -1,6 +1,6 @@
 # Atlas pools in other renderers (2026-11-12)
 
-Facts behind `.notes/proposals/atlas-pool.md`. `2026-10-28-atlas-growth.md` holds how an atlas
+Facts behind `docs/proposals/atlas-pool.md`. `2026-10-28-atlas-growth.md` holds how an atlas
 grows; this note holds how the field shares, binds, shrinks and compacts one.
 
 ## WebRender (texture cache)

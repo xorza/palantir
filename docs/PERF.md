@@ -143,7 +143,7 @@ do not compare.
   raster-bound, as a shader that returns its fill at once times the same, and blending off saves
   27 % of them; the shadows are two thirds raster, a third coverage math. Every fragment shader
   sits at 24 to 48 VGPRs and 20 to 32 waves a SIMD, with no spills.
-- **Backdrop passes** (`.notes/research/2026-10-28-backdrops.md`): a blur pass costs the Apple
+- **Backdrop passes** (`docs/research/2026-10-28-backdrops.md`): a blur pass costs the Apple
   laptop about 48 µs whatever it draws and the AMD iGPU about 6 µs; on the AMD iGPU a frame's
   backdrop work is the composite, then the blurs, then the captures (cards: 793, 610 and 248 µs).
   The composite on the fanless's 4K `modal/scrolling` costs 1.4 ms over a backdrop that returns at

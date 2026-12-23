@@ -109,8 +109,8 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   `widget` type's methods hand out. `widget::domain` exports each kind's predicate, which a
   `# Panics` doc links, item by item; the checkers that assert stay crate-private, as a caller wants
   to test a value, not to panic on it.
-- **An exported item that breaks a rule below is a bug.** `cargo drive surface` writes the surface
-  to `.notes/API_SURFACE.md`, which CI compares with the tree
+- **An exported item that breaks a rule below is a bug.** `cargo surface` writes the surface to
+  `docs/API_SURFACE.md`, which CI compares with the tree
   (`cargo install --locked --git https://github.com/xorza/drive`).
 
 ### Kinds of type
@@ -248,7 +248,7 @@ pushes, and CI runs the same lanes on three OSes. A filtered `cargo gate-test <n
 cheapest check of an edit. Run the aliases, not cargo with flags of your own, which builds
 another copy of the crates.
 
-- **A public API change** runs `cargo drive surface`; what it writes goes in the change's commit.
+- **A public API change** runs `cargo surface`; what it writes goes in the change's commit.
 - **A rendering change** runs `cargo visual [filter]`, the visual suite with its goldens. They are
   local to an adapter: run the unchanged tree first and rewrite stale ones with `UPDATE_GOLDEN=1`;
   a failure leaves its images in `palantir-showcase/tests/visual/output/<name>/`.

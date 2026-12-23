@@ -1224,7 +1224,7 @@ impl Ui {
     }
 
     /// [`Self::animate`] into `request.target`, returning whether the motion is at rest; a look
-    /// worn each frame moves through no copies (`.notes/PERF.md`, "A look animates in place").
+    /// worn each frame moves through no copies (`docs/PERF.md`, "A look animates in place").
     #[track_caller]
     pub(crate) fn animate_in_place<V: Animatable>(
         &mut self,

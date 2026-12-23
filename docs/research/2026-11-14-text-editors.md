@@ -1,6 +1,6 @@
 # Text editors in other projects (2026-11-14)
 
-Facts behind `.notes/proposals/rich-text-editor.md`: how the field stores text, tracks positions,
+Facts behind `docs/proposals/rich-text-editor.md`: how the field stores text, tracks positions,
 lays out and shows a large document, highlights it, and renders Markdown. Read from each project's
 own documentation or source on the date above; a claim read second-hand says so.
 

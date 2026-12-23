@@ -6,7 +6,7 @@
 //! at the backdrop; [`backdrops`] keeps each backdrop's result in an atlas across frames, and
 //! blurs again the backdrops
 //! [`BackdropCaptures`](crate::renderer::backdrop_captures::BackdropCaptures) marks to capture.
-//! Facts and measurements: `.notes/research/2026-10-28-backdrops.md`.
+//! Facts and measurements: `docs/research/2026-10-28-backdrops.md`.
 //!
 //! # Decisions
 //!
@@ -36,7 +36,7 @@
 //!   break captures at that break, as it would see the same pixels at its own place; else it opens
 //!   a barrier, where a group and the text batch end. The backdrops of one break blur in one set
 //!   of passes, each pass drawing every backdrop under its own scissor: a pass costs the Apple
-//!   laptop about 48 µs whatever it draws (`.notes/research/2026-10-28-backdrops.md`, "Measured:
+//!   laptop about 48 µs whatever it draws (`docs/research/2026-10-28-backdrops.md`, "Measured:
 //!   a blur pass has a fixed cost"), and the shared break took 8 % off two backdrops apart and 6 %
 //!   off the three-backdrop frames. Refused: an explicit group, as Flutter's `BackdropGroup` and
 //!   SwiftUI's `GlassEffectContainer` ask for, which lets a backdrop miss what another painted
@@ -77,7 +77,7 @@
 //!   Each wavelength refracts at its index by Cauchy's model through `n_D`, and the reads sum back
 //!   to color in CIE XYZ under the 1931 observer, normalized so a field of one color keeps it, as
 //!   Filament's specgen builds its matrices; the weight between reads is integrated in closed form
-//!   (`.notes/research/2026-10-28-backdrops.md`, "Measured: dispersion"). Refused: red, green and
+//!   (`docs/research/2026-10-28-backdrops.md`, "Measured: dispersion"). Refused: red, green and
 //!   blue at their own index (luma.gl, Haze's `Simple`), two sharp ghosts of a bright edge; seven
 //!   reads weighted by eye (Haze's `Full`); a sum over the reads alone, which fringes a white edge
 //!   with a pure green; a weight loop over a fine grid, 19–36 % of a glass frame. The tables are a

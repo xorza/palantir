@@ -1,6 +1,6 @@
 # Atlas memory over the bench scenes (2026-11-12)
 
-Step 0.1 of `.notes/proposals/atlas-pool.md`: `cargo atlas-memory`, 240 frames a run, each run a
+Step 0.1 of `docs/proposals/atlas-pool.md`: `cargo atlas-memory`, 240 frames a run, each run a
 host of its own, on an Apple laptop (Metal), the showcase's first page at 2560 × 1440 (2×), the
 modal at 3840 × 2160 (2×). Bytes at a run's last frame, the peak where it differs, and the bytes
 the atlas's live items fill. The timing cases of step 0 (`atomic/atlas_move`, `atomic/atlas_page`,
@@ -66,7 +66,7 @@ waited submit costs about 250 µs on this machine, the floor of each case.
 # The pool against its base, on three hosts (2026-11-12)
 
 `1851f60e2`, the commit before the pool's step 1, against `93ce0dcfe`, its step 9; bench profile.
-Hosts as `.notes/PERF.md` names them: the apple (Metal, unpinned), the board (V3D, core 3,
+Hosts as `docs/PERF.md` names them: the apple (Metal, unpinned), the board (V3D, core 3,
 cross-built on the Mac with `cargo zigbuild --target aarch64-unknown-linux-gnu.2.41`) and the
 handheld (RADV, core 2). Each case ABBA, a criterion run of its own a leg; the medians of the
 second pair (B2 against A2), and the first pair's in parentheses where the two disagree by more than
@@ -243,7 +243,7 @@ now runs them at a 1 MiB mask budget, so they compare with no earlier run.
 
 # The pool on the Windows AMD iGPU (2026-11-15)
 
-The windows host as `.notes/PERF.md` names it (Vulkan, logical CPU 2 through `ProcessorAffinity`),
+The windows host as `docs/PERF.md` names it (Vulkan, logical CPU 2 through `ProcessorAffinity`),
 bench profile. Both builds at thin LTO, one codegen unit, wgpu 30.0.2 and Rust 1.100.0: the base's
 `lto = "fat"` and its wgpu 30.0.1 lock set to the pool's, so the builds differ in palantir's code
 alone.

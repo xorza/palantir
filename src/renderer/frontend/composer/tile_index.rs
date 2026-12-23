@@ -44,7 +44,7 @@ pub(super) struct TileSpan {
 /// Storage is flat SoA (`lens` + fixed `slots` rows), not a `Vec<TinyVec>`: TinyVec's tag dispatch
 /// cost ~2% of the frame in these hottest loops. The walks are `#[inline(always)]`: as calls,
 /// `rect_grid/realistic` ran 32 % slower
-/// (`.notes/research/2026-10-27-gpu-upload-and-binder.md`, "One tile index").
+/// (`docs/research/2026-10-27-gpu-upload-and-binder.md`, "One tile index").
 #[derive(Debug, Default)]
 pub(super) struct TileIndex {
     cols: u32,

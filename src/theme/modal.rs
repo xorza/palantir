@@ -35,7 +35,7 @@ pub struct ModalTheme {
     /// `::backdrop` takes a `backdrop-filter`; `None` only dims. A material costs a capture and a
     /// blur of the whole window on each frame where something under the scrim changes: 394 µs and
     /// 732 µs of device time at 3840 × 2160 on a mobile AMD iGPU
-    /// (`integration/backdrop_frame/gpu/modal`, `.notes/research/2026-10-28-backdrops.md`). A
+    /// (`integration/backdrop_frame/gpu/modal`, `docs/research/2026-10-28-backdrops.md`). A
     /// scrim's material names the scrim's own dim as its fallback, so it keeps dimming while
     /// transparency is reduced, as iOS keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

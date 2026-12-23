@@ -91,9 +91,9 @@ jobs:
       - uses: xorza/rust-ci/setup@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
       - run: cargo install --locked --git https://github.com/xorza/drive --rev "$DRIVE_REV"
       # The committed surface must be what the tree renders: a change to the public API shows
-      # here as a diff until `.notes/API_SURFACE.md` is regenerated with it.
-      - run: cargo drive surface
-      - run: git diff --exit-code -- .notes/API_SURFACE.md
+      # here as a diff until `docs/API_SURFACE.md` is regenerated with it.
+      - run: cargo surface
+      - run: git diff --exit-code -- docs/API_SURFACE.md
 
   workflows:
     name: workflow checks

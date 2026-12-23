@@ -168,7 +168,7 @@ const PINS: &[Pin] = &[
     pin::<ResolvedGradient>("payload::ResolvedGradient", 16, 4),
     // A paint and its corners. Every look holds one and every themed widget wears one a frame,
     // so its size is copied through recording and animation: a paint 116 B larger measured
-    // record +2.8 to +4.6 % and animation +1 to +26 % (`.notes/PERF.md`, "A paint carries a
+    // record +2.8 to +4.6 % and animation +1 to +26 % (`docs/PERF.md`, "A paint carries a
     // short effect name"). A material sits in a shape's `MaterialPaint`, out of both.
     pin::<Chrome>("primitives::Chrome", 128, 4),
     pin::<paint::Paint>("primitives::Paint", 120, 4),
