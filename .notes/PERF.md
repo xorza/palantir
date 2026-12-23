@@ -673,9 +673,6 @@ do not compare.
 
 ## To measure
 
-- The damage canvas at its size class against the damage's bounds in whole tiles, on V3D: a
-  1088 × 576 repaint of 1920 × 1080 takes a 1920 × 1024 canvas. An Apple GPU painting as a tiler
-  that moves its whole target pays 7.2 % for it.
 - One glass shader with its spectrum branch on V3D (`gpu::backdrop`, "One glass").
 - The f32 corner points of a closed shape on V3D (`Quad` 64 → 100 B, step `3c010b1d1`).
 - Opaque images occluding the quads under them, the image's opacity learned at upload: a

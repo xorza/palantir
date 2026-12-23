@@ -163,12 +163,12 @@ fn node_rows(store: &mut RecordStore, shaper: &TextShaper) -> Vec<TextDrawRow> {
 }
 
 /// [`DISTINCT_RUNS`] runs with distinct texts, each in its own encoded-cache row, at integral
-/// origins with y inside the viewport (a y-culled run isn't cached).
+/// origins, each whole inside the viewport, as its row says ([`TextClip::Whole`]).
 fn distinct_runs(store: &mut RecordStore, shaper: &TextShaper) -> Vec<TextDrawRow> {
     (0..DISTINCT_RUNS)
         .map(|i| {
             let (row, col) = (i as u32 % ROWS, i as u32 / ROWS);
-            let origin = Vec2::new(16.0 + col as f32 * 80.0, 16.0 + row as f32 * 18.0);
+            let origin = Vec2::new(16.0 + col as f32 * 72.0, 16.0 + row as f32 * 18.0);
             BenchRun {
                 text: &format!("field {i}: f32"),
                 font_size: 11.0,

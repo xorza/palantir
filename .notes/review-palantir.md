@@ -1118,7 +1118,7 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   words among them.
 
 Nothing waits for an answer: the changes to the public API, the looks and the behavior that these
-decisions name are approved. Three measurements of the first batch still need their machines.
+decisions name are approved. One measurement of the first batch still needs a run on CI.
 
 # Part 2: Plan
 
@@ -1133,16 +1133,12 @@ A choice an item marks *Decided* is settled.
 Files: the benches and tests named, .notes/PERF.md
 
 No production code changes here. Each entry says which later item it decides. Run on an idle machine,
-one bench at a time, by the rules of `ps/benches/AGENTS.md`. What is left needs a machine this batch
-did not have. The `before` baselines the later items compare with are criterion's, in the target
+one bench at a time, by the rules of `ps/benches/AGENTS.md`. What is left needs a pushed
+branch. The `before` baselines the later items compare with are criterion's, in the target
 folder of the apple host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before`
 makes them again and compares.
 
-- [ ] **M8: the damage canvas's size class, on the board (GF4).** Needs a device whose passes move the whole target (`WholeTarget`). A 1920 × 1080 partial frame with 1088 × 576 bounds: device time with the canvas at its class against one at the bounds rounded to 64 px. Confirms: the class costs over 10 % of the frame. Refutes: less; record the number and drop GF4. An Apple GPU made to paint as `WholeTarget` does not decide it, as its passes skip untouched tiles: the class costs it 7.2 % with the bounds filled and 1.4 % with two corners.
-
-- [ ] **M9: frames inside a maximize, on X11 (HW-7).** Log `(maximized, inner, restored)` in `Window::frame`, run the showcase at 800 x 600 and double-click its title bar. Confirms: `restored` leaves 800 x 600. Refutes: it never does; drop HW-7. On macOS it never did: 12 zooms, 8 of them `performZoom:` from outside winit's handler, over a page that draws each frame, went from one size to the other with no frame between.
-
-- [ ] **M11: the visual tests without a golden, on CI (SW3).** Run the 59 on a branch on each CI system, and time them beside `gate-test`. Confirms SW3's split: they pass, or fail only where a tolerance belongs to one adapter, and fit in 30 s. Refutes: they do not fit; the suite stays by hand. On the apple host the 59 pass with the golden folder gone, in 0.35 s.
+- [ ] **M11: the visual tests without a golden, on CI (SW3).** Run the 59 on a branch on each CI system, and time them beside `gate-test`. Confirms SW3's split: they pass, or fail only where a tolerance belongs to one adapter, and fit in 30 s. Refutes: they do not fit; the suite stays by hand. With no golden folder the 59 pass on an Apple GPU in 0.35 s, on an Intel one under Linux in 2.7 s and on an AMD one under Windows in 2.9 s.
 
 ## Batch 2: why a frame runs
 
@@ -2003,11 +1999,6 @@ The platform files need one CI run on each system. HW-1's rename is in the renam
   - **Where and what:** `PowerSaverObserver::report` (src/host/winit/platform/macos.rs:166-169) reads, then sends, with no lock; the joining thread calls it after `addObserver`, the posting thread at each change. Joining thread reads "off", the mode turns on, the poster sends "on", the joiner sends "off": the app stays on "off" until the next change.
   - **Target:** `ObserverIvars { reporting: Mutex<()>, on_change: .. }`; `report` holds `self.ivars().reporting.lock_unpoisoned()` over the read and the call, with the reason in a comment. The callback only sends an event, so it cannot re-enter. Refused: a separate type, whose test would only test std's `Mutex`. No test.
 
-- [ ] **HW-7: a frame drawn during a maximize animation may keep an in-between size as the normal one.**
-  - **Where and what:** macOS `is_maximized` is `isZoomed`, and `drawRect:` runs winit's handler, so a frame can fall inside AppKit's zoom animation. Whether one does cannot be read off the code.
-  - **Target:** `SystemFacts` holds a candidate `{ rect: NormalRect, since: Instant }` and adopts it when the window starts to fill its screen, only if it stood for 500 ms or more, longer than AppKit's zoom. Refused: "the same size as the frame before", which also accepts two equal animation frames.
-  - **Needs:** M9 confirms it on X11, as macOS does not show it; HW-1
-
 - [ ] **HW-9: the refused-step branch of `both_players_play_each_gesture_alike` never runs.**
   - **Where and what:** every row of the table is `Ok` (src/host/winit/remote/tests.rs:645-690), so the `else` at :724-732 and `last` are dead. `Counter` shows one text, "Press me", as `extra` is false and containers carry no text (:248 reads exactly that list), so `nearest` is exact.
   - **Target:** a fifth row: `Action::click("Missing")` wants `Err(PlayError::Locate(LocateError::NotFound { locator: "Text(\"Missing\")".to_owned(), nearest: vec!["Press me".to_owned()] }))`. The branch then checks that a refused step leaves the gestures alone on both players. Add "a step on a missing text is refused" to the doc.
@@ -2176,8 +2167,8 @@ Goldens of the gradients page, turned icons, text and images, and glass are look
 
 - [ ] **GF4: The canvas's size class can be nearly the whole surface for a third of its damage.**
   - **Where and what:** arithmetic redone: bounds 1088x576 are 30.2 % of 1920x1080, and their class 1920x1024 is 94.8 %. Only devices whose passes move the whole target (`WholeTarget`) pay for the class.
-  - **Target:** the class takes a finer step, so a canvas covers little more than its bounds. If M8 refutes it, record the number in .notes/PERF.md and close.
-  - **Needs:** M8 confirms it
+  - **Target:** the class takes a finer step, so a canvas covers little more than its bounds.
+  - **Measured:** on the board (V3D 7.1, 2026-12-23, two ABBAs, each leg within 0.3 %), device time of a 1920x1080 partial frame with those bounds: filled, 3.80 ms at the class and 3.21 ms at the bounds, 18.5 % more; two 64 px corners, 2.34 and 1.77 ms, 32 % more. An Apple GPU painting as `WholeTarget` pays 7.2 and 1.4 %, as its passes skip untouched tiles.
 
 ## Batch 12: values checked at the door
 

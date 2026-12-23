@@ -5,10 +5,10 @@
 //! a pair painting the same content, one paying per item and one paying once; the difference is
 //! the headroom for a change that collapses bind / draw / state-set count.
 //!
-//! - `groups/per_item` vs `groups/single`: N clipped cells (a group and a quad run each) against N
-//!   unclipped rects folded into one group and draw.
-//! - `rounded/per_item` vs `groups/per_item`: the same cells under rounded clips, whose rect fills
-//!   the cell past its arcs; what a rounded clip adds to a rect clip's group.
+//! - `groups/per_item` vs `groups/single`: N rects, each cut by its cell's clip and so a quad run
+//!   under a scissor of its own, against the same N unclipped, folded into one run.
+//! - `rounded/per_item` vs `groups/per_item`: the same cells under rounded clips; what a rounded
+//!   clip adds to a rect clip's run.
 //! - `images/distinct` vs `images/shared`: N textures against one. `distinct` is the control that
 //!   must not regress.
 //! - `text/per_group` vs `text/single`: N clipped text cells, each run cut by its cell's clip on
@@ -59,6 +59,8 @@ const GRID: usize = 16;
 const ITEMS: usize = GRID * GRID;
 const CELL: f32 = PHYSICAL.x as f32 / GRID as f32;
 const CELL_RADIUS: f32 = 8.0;
+/// Wider than its cell, as a clip gives a quad a run of its own only where it cuts the quad.
+const RECT_WIDTH: f32 = CELL + 1.0;
 const TEXEL: u32 = 8;
 /// Text-arm run content. Must shape wider than `CELL` so a clipped cell cuts it in X on the CPU.
 /// The default `SingleLine` overflows rather than wraps.
@@ -101,8 +103,8 @@ impl Workload {
         }
     }
 
-    /// How each cell clips. Only the per-item arms do: a clip gives each its own scissor (a group)
-    /// and cuts `LABEL` in X on the CPU. The image pair is unclipped so it differs only in
+    /// How each cell clips. Only the per-item arms do: a clip gives each rect its own scissor and
+    /// cuts `LABEL` in X on the CPU. The image pair is unclipped so it differs only in
     /// `TextureId` repeats.
     const fn clip(self) -> ClipMode {
         match self {
@@ -115,7 +117,7 @@ impl Workload {
         }
     }
 
-    /// The runs and text runs the arm's frame composes: a clipped rect cell is a quad run, an
+    /// The runs and text runs the arm's frame composes: a rect its clip cuts is a quad run, an
     /// unclipped frame folds into one run, every text run joins one batch.
     const fn expected(self) -> Counts {
         let (runs, text_runs) = match self {
@@ -199,7 +201,10 @@ impl Scene<'_> {
                         Workload::GroupPerItem
                         | Workload::RoundedPerItem
                         | Workload::SingleGroup => {
-                            ui.add_shape(Shape::rect().at(Rect::new(0.0, 0.0, CELL, CELL)), color);
+                            ui.add_shape(
+                                Shape::rect().at(Rect::new(0.0, 0.0, RECT_WIDTH, CELL)),
+                                color,
+                            );
                         }
                         Workload::ImagesDistinct | Workload::ImagesShared => {
                             ui.add_shape(
