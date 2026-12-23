@@ -1,12 +1,12 @@
 //! [`Page`]: one page of a list, its packer and what its items fill.
 
 use crate::gpu::atlas::atlas_handle::Placement;
-use crate::gpu::atlas::page_list::{DrainCount, edge_u16};
+use crate::gpu::atlas::page_list::edge_u16;
 use crate::gpu::resource::shelf_packer::ShelfPacker;
 use glam::U16Vec2;
 
 /// One page: its packer, whose edge is the page's, the texels its items fill, which opening of its
-/// slot it is, and its last drain's count where that found no room.
+/// slot it is, and the contents its last drain found no room under.
 #[derive(Debug)]
 pub(crate) struct Page {
     pub(super) packer: ShelfPacker,
@@ -14,11 +14,13 @@ pub(crate) struct Page {
     /// The list's count of pages opened when this one opened, so the GPU half tells a page grown in
     /// its slot, whose texels it copies, from another opened there since, whose it does not.
     pub(super) epoch: u32,
-    /// What the page's last drain that found no room for an item counted, or its last shrink that
-    /// no smaller page packs, so the same drain is not planned again while nothing it counts
-    /// changed: the free texels fit the items, but not their shapes. The page's own, as another
-    /// page's drain may still find room.
-    pub(super) stalled: Option<DrainCount>,
+    /// The list's [`PageList::content`](super::PageList) at the page's last drain that found no
+    /// room for an item, or its last shrink that no smaller page packs, so the same drain is not
+    /// planned again until an insert or a free changed the contents: the free texels fit the items,
+    /// but not their shapes. The page's own, as another page's drain may still find room. Refused:
+    /// the free texels it counted, which another page's drain moves back and forth, so two pages
+    /// trade an item for ever.
+    pub(super) stalled: Option<u64>,
 }
 
 impl Page {

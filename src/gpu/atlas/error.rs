@@ -8,8 +8,8 @@ use std::fmt::{self, Display};
 pub(crate) enum AtlasError {
     /// Wider or taller than a page, or for scratch than the device's edge: no eviction makes room.
     Oversized { size: UVec2, edge: u32 },
-    /// Every page is open at its edge and every item on it was drawn this frame or the last, or is
-    /// pinned: room may come back as the frames move on.
+    /// Every page is open at its edge, and the items this display frame drew or a pin holds leave
+    /// no room: what the frame draws does not fit, so no retry within it helps.
     Full,
 }
 

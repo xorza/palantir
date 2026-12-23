@@ -554,7 +554,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
         let focused = self.state.focused() == group.id;
         let activated = ui.with_state::<TabItemBuf, _>(strip_id, |ui, buf| {
             buf.items.clear();
-            buf.items.reserve_exact(group.tabs.len());
+            buf.items.reserve(group.tabs.len());
             for &tab in &group.tabs {
                 let label = self.tabs.label(ui, tab);
                 buf.items.push(TabItem {

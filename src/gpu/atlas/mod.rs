@@ -161,7 +161,9 @@ impl AtlasPool {
     /// and the closed pages wait for the GPU half's next commit, which the caller records at once.
     /// Returns whether moves wait, after which the caller commits and purges again, as a drain
     /// that follows them could take the page they land on; at most
-    /// [`MAX_PAGES`](page_list::MAX_PAGES) and one more rounds.
+    /// [`PURGE_ROUNDS_MAX`](page_list::PURGE_ROUNDS_MAX) rounds. Every open page needs its texture
+    /// first, so the caller commits before the first round too: a build whose submit was dropped
+    /// may have opened one.
     pub(crate) fn purge(&mut self) -> bool {
         let mut more = false;
         for (_, list) in self.lists.iter_mut() {

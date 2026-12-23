@@ -76,8 +76,8 @@ impl RasterTenant {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Filed {
     Found(Found),
-    /// The atlas is at the device maximum with no evictable rectangle; the image is missing
-    /// *this frame only*.
+    /// This frame's items, and the pinned ones, fill the list's four full pages: the image is
+    /// missing *this frame only*, and on each that draws as much.
     Full,
 }
 
@@ -241,7 +241,7 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
     /// key is a hit and its rasterizer runs once. Nothing to draw: no image, one that covers no
     /// pixels, extents or a bearing past what a slot carries, or wider than a page, which
     /// [`AtlasCounters::oversized`](crate::gpu::raster::raster_atlas::counters::AtlasCounters)
-    /// counts. [`Filed::Full`] where the pool is full this frame.
+    /// counts. [`Filed::Full`] where this frame's items fill the pool.
     pub(super) fn file(
         &mut self,
         pool: &mut AtlasPool,

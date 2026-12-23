@@ -343,6 +343,11 @@ impl OffscreenHost {
     /// [`repaint_requested`](FrameReport::repaint_requested) or
     /// [`repaint_at`](FrameReport::repaint_at) says, and no sooner than
     /// [`earliest_repaint_at`](FrameReport::earliest_repaint_at) while power is reduced.
+    ///
+    /// # Panics
+    ///
+    /// Panics where a screenshot the frame takes passes the device's largest buffer, as
+    /// [`Ui::request_screenshot`](crate::Ui::request_screenshot) says.
     pub fn frame(&mut self, target: RenderTarget<'_>, app: &mut impl App) -> FrameReport {
         let now = self.time.now();
         self.window

@@ -2,6 +2,7 @@
 //! and copies it into the backbuffer; on any other device it loads the backbuffer. The two paint
 //! the same pixels, and the backbuffer reaches the target alike by a copy and by a draw.
 
+use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::gpu::device::backbuffer_out::BackbufferOut;
 use crate::gpu::device::pass_traffic::PassTraffic;
 use crate::gpu::test_gpu::headless_test_gpu;
@@ -78,7 +79,8 @@ fn scene(ui: &mut Ui, tile: RgbaF32, mesh: &Mesh) {
 /// through the backbuffer whole, as a direct frame left it stale. Painted as a device whose pass
 /// moves its whole target, they paint a canvas; as one whose pass moves what it draws, the
 /// backbuffer, which a device that draws it out puts on the target by a draw. Every frame's
-/// pixels match.
+/// pixels match. Frames painted whole use no canvas, and the last of an expiry window of them drops
+/// it.
 #[test]
 fn a_canvas_paints_what_the_backbuffer_paints() {
     let gpu = headless_test_gpu();
@@ -133,4 +135,16 @@ fn a_canvas_paints_what_the_backbuffer_paints() {
         on_canvas.window.frames.holds_canvas(),
         "the device that moves its whole target painted a canvas"
     );
+
+    let whole = |on_canvas: &mut OffscreenHost, frames: u64| {
+        for _ in 0..frames {
+            on_canvas.window.frames.invalidate_target_contents();
+            let mut app = |ui: &mut Ui| scene(ui, tile.get(), &mesh);
+            let report = on_canvas.frame(canvas_target.as_target(), &mut app);
+            assert_eq!(report.paint, FramePaint::Full);
+        }
+        on_canvas.window.frames.holds_canvas()
+    };
+    assert!(whole(&mut on_canvas, EXPIRY_FRAMES - 1), "in its window");
+    assert!(!whole(&mut on_canvas, 1), "an expiry window unused");
 }

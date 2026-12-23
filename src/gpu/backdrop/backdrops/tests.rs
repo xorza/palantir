@@ -375,6 +375,29 @@ fn a_large_result_takes_a_scratch_texture_of_its_own() {
     assert_eq!(pool.list(RESULTS).scratch().texels(), 0);
 }
 
+/// A frame whose own results fill four full pages keeps every one: sixteen 32² slots fill four 64²
+/// pages, and the seventeenth result, no larger, takes a scratch texture, evicting none, and shows
+/// what it blurred.
+#[test]
+fn a_result_full_pages_refuse_takes_a_scratch_texture() {
+    let owner = RenderOwners::default().reserve();
+    let mut rig = Rig::new(pool(64, 64, 1 << 20));
+    let rows: Vec<BackdropRow> = (0..17)
+        .map(|i| {
+            BackdropRow::fixture(i, URect::new(10 + 8 * i, 10, 30, 30), BlurPlan::new(2.0))
+                .with_source(BackdropSource::Capture { barrier: i + 1 })
+        })
+        .collect();
+    rig.prepare(owner, &rows);
+    let textures: Vec<ResultTexture> = (0..17).map(|i| rig.slot(owner, i).unwrap().0).collect();
+    let pages: Vec<ResultTexture> = (0..16).map(|i| ResultTexture::Page(i / 4)).collect();
+    assert_eq!(textures[..16], pages);
+    assert!(matches!(textures[16], ResultTexture::Scratch(_)));
+    assert_eq!(rig.backdrops.evicted(owner).count(), 0);
+    assert_eq!(rig.backdrops.blurs(), 17);
+    assert_ne!(rig.backdrops.slots[16].lattice, 0.0, "not its clear");
+}
+
 /// A frame with a result on a page and one in a scratch texture reads each through a group over
 /// its own texture: page 0's, and the scratch slot's, two groups apart. A 40² surface region at
 /// σ 2 on pages of 64 takes a slot of 48², past half a page. A backdrop that shows its clear

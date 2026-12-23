@@ -126,13 +126,15 @@ impl CutoutTables {
     /// Bakes [`Self::bakes`] into their pages as the device's passes move their targets: a pass
     /// a page, loading what the page holds around the draws; or, where a pass moves its whole
     /// target, a pass over the staging target a round fits and a copy each onto its page
-    /// (`StagingTarget`). The staging steps down with frames that bake nothing too.
+    /// (`StagingTarget`). The staging and the instances step down with frames that bake nothing
+    /// too.
     fn bake(&mut self, ctx: &mut GpuCtx<'_>, textures: &AtlasTextures) {
         if self.traffic == PassTraffic::WholeTarget {
             self.plan_staging(ctx.gpu);
         }
         self.staging.decay(ctx.gpu, ctx.frame);
         if self.bakes.is_empty() {
+            self.tables.upload_instances(ctx, &[]);
             return;
         }
         match self.traffic {

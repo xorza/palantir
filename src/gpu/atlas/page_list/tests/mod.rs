@@ -157,8 +157,8 @@ fn over_budget_a_list_evicts_what_no_frame_holds() {
     assert!(list.placement(a).is_some() && list.placement(b).is_some());
 }
 
-/// At the hard cap, four pages each full of items drawn this frame, an insert is refused; once a
-/// frame passes with none drawn, it evicts.
+/// At the hard cap, four pages each full of items drawn this frame, an insert is refused; the next
+/// frame, which drew none of them, evicts one, as the grace ends where the list can grow no more.
 #[test]
 fn at_the_hard_cap_a_list_refuses_until_a_frame_frees_one() {
     let mut list = list(32, 32, 0);
@@ -168,11 +168,11 @@ fn at_the_hard_cap_a_list_refuses_until_a_frame_frees_one() {
             .unwrap();
     }
     assert_eq!(
-        list.allocate(Tenant::Glyphs.owner(), square(32), 1, &mut evictions),
+        list.allocate(Tenant::Glyphs.owner(), square(32), 0, &mut evictions),
         Err(AtlasError::Full)
     );
     let fresh = list
-        .allocate(Tenant::Glyphs.owner(), square(32), 2, &mut evictions)
+        .allocate(Tenant::Glyphs.owner(), square(32), 1, &mut evictions)
         .unwrap()
         .handle;
     assert_eq!(
@@ -181,6 +181,28 @@ fn at_the_hard_cap_a_list_refuses_until_a_frame_frees_one() {
         "the first page's, evicted"
     );
     assert_eq!(evictions.handles(Tenant::Glyphs).len(), 1);
+}
+
+/// A frame that replaces all it draws loses none of it, though the pages hold both frames' items in
+/// part: 9 items of 32² at frame 0 and 9 others at frame 1 are 18 where four 64² pages hold 16, so
+/// exactly two go, both frame 0's, and every one of frame 1's is placed.
+#[test]
+fn a_frame_that_replaces_its_items_evicts_the_last_frames() {
+    let mut list = list(64, 64, 0);
+    let mut evictions = Evictions::default();
+    let mut draw = |list: &mut PageList, frame| -> Vec<AtlasHandle> {
+        (0..9)
+            .map(|_| {
+                list.allocate(Tenant::Glyphs.owner(), square(32), frame, &mut evictions)
+                    .unwrap()
+                    .handle
+            })
+            .collect()
+    };
+    let last = draw(&mut list, 0);
+    let now = draw(&mut list, 1);
+    assert_eq!(evictions.handles(Tenant::Glyphs), last[..2]);
+    assert!(now.iter().all(|&item| list.placement(item).is_some()));
 }
 
 /// With no evictable item on a shelf that takes a 64 × 32 item, the list empties a whole shelf: on
@@ -442,18 +464,22 @@ fn a_shelf_no_insert_can_free_latches_until_a_release() {
 
 /// A dry shelf latched for a 16 × 8 item at frame 3 covers, that frame, an item no shorter and no
 /// narrower: as large, taller, or wider. A shorter item, which more shelves take, a narrower one,
-/// whose longer side more pages hold, or the next frame finds the latch open.
+/// whose longer side more pages hold, or the next frame finds the latch open. Latched for what
+/// idled past an age of 1, it covers the ages from there, whose idle items are among those, and
+/// not 0, for which the last frame's items are idle too.
 #[test]
 fn a_dry_shelf_covers_what_is_no_shorter_and_no_narrower() {
     let dry = ShelfDry {
-        frame: 3,
+        dry: Dry { frame: 3, age: 1 },
         size: U16Vec2::new(16, 8),
     };
-    let covers = |w, h, frame| dry.covers(U16Vec2::new(w, h), frame);
+    let covers = |w, h, frame| dry.covers(U16Vec2::new(w, h), frame, 1);
     assert!(covers(16, 8, 3), "the same item");
     assert!(covers(16, 12, 3), "taller");
     assert!(covers(20, 8, 3), "wider");
     assert!(!covers(16, 6, 3), "shorter");
     assert!(!covers(12, 8, 3), "narrower: its longer side 12 below 16");
     assert!(!covers(16, 8, 4), "the next frame");
+    let ages = [0, 1, 2].map(|age| dry.covers(U16Vec2::new(16, 8), 3, age));
+    assert_eq!(ages, [false, true, true]);
 }

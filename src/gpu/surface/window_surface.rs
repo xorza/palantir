@@ -25,9 +25,28 @@ pub(crate) struct WindowSurface {
     config: wgpu::SurfaceConfiguration,
     /// What the swapchain was built with; `None` before the first build and once it went stale.
     applied: Option<wgpu::SurfaceConfiguration>,
-    /// The largest 2D texture side of the device it presents through, which its extent stays
-    /// inside, as a window may be larger than the device backs.
-    max_extent: NonZeroU32,
+    extent: Extent,
+}
+
+/// The size the host wants a swapchain at, and the largest 2D texture side of the device it
+/// presents through, which may be less than a window's: kept apart, so a surface made again on a
+/// device that backs more gets the window's size back.
+#[derive(Clone, Copy, Debug)]
+struct Extent {
+    wanted: UVec2,
+    max: NonZeroU32,
+}
+
+impl Extent {
+    /// The size the device can back: at least one texel, at most [`Self::max`] a side, as a
+    /// swapchain past the device's 2D texture limit fails wgpu's validation.
+    const fn configured(self) -> UVec2 {
+        let max = self.max.get();
+        UVec2::new(
+            clamp_side(self.wanted.x, max),
+            clamp_side(self.wanted.y, max),
+        )
+    }
 }
 
 /// Whether [`WindowSurface::prepare`] rebuilt the swapchain, whose new images hold nothing.
@@ -42,17 +61,26 @@ impl WindowSurface {
     pub(super) const fn new(
         surface: wgpu::Surface<'static>,
         mut config: wgpu::SurfaceConfiguration,
-        max_extent: NonZeroU32,
+        max: NonZeroU32,
     ) -> Self {
-        let size = clamp_extent(max_extent, UVec2::new(config.width, config.height));
+        let extent = Extent {
+            wanted: UVec2::new(config.width, config.height),
+            max,
+        };
+        let size = extent.configured();
         config.width = size.x;
         config.height = size.y;
         Self {
             surface: Some(surface),
             config,
             applied: None,
-            max_extent,
+            extent,
         }
+    }
+
+    /// The size the host last asked for, which the device may not back.
+    pub(super) const fn wanted(&self) -> UVec2 {
+        self.extent.wanted
     }
 
     pub(crate) const fn size(&self) -> UVec2 {
@@ -62,7 +90,8 @@ impl WindowSurface {
     /// Point the swapchain at `size`, held inside what the device backs, and answer whether that
     /// changed it; the next [`Self::prepare`] rebuilds it.
     pub(crate) fn resize(&mut self, size: UVec2) -> bool {
-        let size = clamp_extent(self.max_extent, size);
+        self.extent.wanted = size;
+        let size = self.extent.configured();
         if self.size() == size {
             return false;
         }
@@ -165,13 +194,6 @@ impl WindowSurface {
     }
 }
 
-/// A surface extent the device can back: at least one texel, at most `max_extent` a side, as a
-/// swapchain past the device's 2D texture limit fails wgpu's validation.
-const fn clamp_extent(max_extent: NonZeroU32, size: UVec2) -> UVec2 {
-    let max = max_extent.get();
-    UVec2::new(clamp_side(size.x, max), clamp_side(size.y, max))
-}
-
 const fn clamp_side(side: u32, max: u32) -> u32 {
     if side < 1 {
         1
@@ -243,21 +265,26 @@ impl SurfaceFrame {
 
 #[cfg(test)]
 mod tests {
-    use crate::gpu::surface::window_surface::{clamp_extent, swapchain_mode, vsync_of};
+    use crate::gpu::surface::window_surface::{Extent, swapchain_mode, vsync_of};
     use crate::window::vsync::Vsync;
     use glam::UVec2;
     use std::num::NonZeroU32;
 
+    /// A side holds between one texel and the device's edge, and a window of 5000 a device of 4096
+    /// cut gets its 5000 back on one of 8192.
     #[test]
     fn an_extent_holds_inside_the_device() {
-        let max = NonZeroU32::new(4096).unwrap();
-        for (size, want) in [
-            (UVec2::new(0, u32::MAX), UVec2::new(1, 4096)),
-            (UVec2::new(4097, 0), UVec2::new(4096, 1)),
-            (UVec2::new(1, 4096), UVec2::new(1, 4096)),
-            (UVec2::new(800, 600), UVec2::new(800, 600)),
+        for (wanted, max, configured) in [
+            (UVec2::new(0, u32::MAX), 4096, UVec2::new(1, 4096)),
+            (UVec2::new(4097, 0), 4096, UVec2::new(4096, 1)),
+            (UVec2::new(1, 4096), 4096, UVec2::new(1, 4096)),
+            (UVec2::new(800, 600), 4096, UVec2::new(800, 600)),
+            (UVec2::new(5000, 100), 4096, UVec2::new(4096, 100)),
+            (UVec2::new(5000, 100), 8192, UVec2::new(5000, 100)),
         ] {
-            assert_eq!(clamp_extent(max, size), want, "{size}");
+            let max = NonZeroU32::new(max).unwrap();
+            let extent = Extent { wanted, max };
+            assert_eq!(extent.configured(), configured, "{wanted} at {max}");
         }
     }
 

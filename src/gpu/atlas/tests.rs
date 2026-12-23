@@ -1,11 +1,12 @@
 //! The pool against a reference model over a long seeded run of inserts, releases, draws, pins and
 //! frames.
 
+use crate::common::clock_sweep::GRACE_FRAMES;
 use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::atlas_handle::{Allocation, AtlasHandle, Placement};
 use crate::gpu::atlas::page_list::page::Page;
-use crate::gpu::atlas::page_list::{MAX_PAGES, PageListConfig};
+use crate::gpu::atlas::page_list::{MAX_PAGES, PURGE_ROUNDS_MAX, PageListConfig};
 use crate::gpu::atlas::scratch_cache::ScratchId;
 use crate::gpu::atlas::tenant::Tenant;
 use crate::gpu::atlas::{AtlasPool, error::AtlasError};
@@ -25,8 +26,8 @@ struct Held {
 /// Over four thousand random steps on `R8` lists small enough to grow, evict, fill and decay, the
 /// pool agrees with a model after each: every live item sits where it was put or last moved,
 /// inside its page and apart from the others; each page's live texels are its items'; the bytes
-/// are the open pages'; every evicted item was neither pinned nor drawn this frame or the last
-/// and reads as stale; and no frame's moves land on a page they leave.
+/// are the open pages'; every evicted item was neither pinned nor drawn this frame, nor the last
+/// while the list could grow, and reads as stale; and no frame's moves land on a page they leave.
 #[test]
 fn the_pool_agrees_with_a_model_over_a_seeded_run() {
     let mut pool = AtlasPool::uniform(32, 64, 2 * 64 * 64);
@@ -114,6 +115,11 @@ fn the_pool_agrees_with_a_model_over_a_seeded_run() {
             }
             _ => {}
         }
+        let at_cap = (0..MAX_PAGES).all(|idx| {
+            let page = pool.list(AtlasFormat::R8).page(idx);
+            page.is_some_and(|page| page.edge() == 64)
+        });
+        let grace = if at_cap { 0 } else { GRACE_FRAMES };
         for tenant in tenants {
             drained.clear();
             drained.extend(pool.drain_evicted(tenant).map(|evicted| evicted.handle));
@@ -123,7 +129,7 @@ fn the_pool_agrees_with_a_model_over_a_seeded_run() {
                     .expect("an evicted item was live");
                 assert_eq!(held.pins, 0, "step {step}: a pinned item evicted");
                 assert!(
-                    held.last_use + 1 < pool.frame(),
+                    held.last_use + grace < pool.frame(),
                     "step {step}: an item drawn at {} evicted at {}",
                     held.last_use,
                     pool.frame()
@@ -376,7 +382,7 @@ fn a_purge_goes_on_round_by_round_to_one_page() {
     let mut rounds = 0;
     while pool.purge() {
         rounds += 1;
-        assert!(rounds <= MAX_PAGES, "a purge ends");
+        assert!(rounds < PURGE_ROUNDS_MAX, "a purge ends");
         pool.forget_moves();
     }
     assert_eq!(rounds, 2);

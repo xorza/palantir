@@ -1,6 +1,7 @@
 //! The bake into a mask page against the cutout it tabulates.
 
 use super::*;
+use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::tenant::Tenant;
 use crate::gpu::pipeline::quad_pipeline::QuadPipeline;
@@ -230,4 +231,43 @@ fn a_partial_bake_writes_its_span_alone() {
         staged == drawn,
         "the staged bake reads back as the drawn one"
     );
+}
+
+/// Frames that bake nothing step the bake's instances down: 17 bakes grow the 16 they were made
+/// at to 32, and two expiry windows with none return to 16.
+#[test]
+fn frames_with_no_bake_step_the_instances_down() {
+    let gpu = headless_test_gpu();
+    let shader = QuadPipeline::SHADER.module(&gpu);
+    let mut pool = AtlasPool::uniform(128, 128, 0);
+    let mut textures = AtlasTextures::new(&gpu);
+    let mut tables = CutoutTables::new(&gpu, &shader);
+    let mut placements = CutoutPlacements::default();
+    let table = CutoutPlacing {
+        placements: &mut placements,
+        pool: &mut pool,
+    }
+    .acquire(CutoutKey::new(8.0, 16.0), 87)
+    .unwrap();
+    let bake = BakeTable {
+        table,
+        r: 8.0,
+        sigma: 16.0,
+        lo: U16Vec2::ZERO,
+        hi: U16Vec2::ONE,
+    };
+    let mut frame = |bakes: &[BakeTable]| {
+        tables.bakes.clear();
+        tables.bakes.extend_from_slice(bakes);
+        gpu.frame(|ctx| {
+            textures.commit(ctx, &mut pool);
+            tables.bake(ctx, &textures);
+        });
+        tables.tables.capacity()
+    };
+    assert_eq!(frame(&[bake; 17]), 32);
+    for _ in 1..2 * EXPIRY_FRAMES {
+        frame(&[]);
+    }
+    assert_eq!(frame(&[]), 16);
 }

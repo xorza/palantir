@@ -104,7 +104,7 @@ impl GpuViews {
     /// views. Sorted so the backend can search it.
     pub(crate) fn collect_live_targets(&self, out: &mut Vec<TextureId>) {
         out.clear();
-        out.reserve_exact(self.entries.len());
+        out.reserve(self.entries.len());
         out.extend(self.entries.values().map(|view| view.texture_id));
         out.sort_unstable();
     }

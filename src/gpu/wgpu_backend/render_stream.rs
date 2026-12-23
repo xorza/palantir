@@ -1,5 +1,6 @@
 //! One render owner's side of the device: what its frames keep there between them.
 
+use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::gpu::backdrop::backdrop_blur::TargetSource;
 use crate::gpu::backdrop::backdrops::FrameBackbuffer;
 use crate::gpu::device::gpu::Gpu;
@@ -34,12 +35,20 @@ pub(crate) struct RenderStream {
     /// as does a new target; the next partial resyncs it with one full repaint.
     backbuffer_fresh: bool,
     /// The damage canvases of the last two size classes the owner's partial frames painted,
-    /// the latest first: hovering from one widget to another alternates between two.
-    canvases: [Option<DamageCanvas>; 2],
+    /// the latest first: hovering from one widget to another alternates between two. One no frame
+    /// used for an expiry window goes ([`Self::expire_canvases`]).
+    canvases: [Option<HeldCanvas>; 2],
     cutouts: CutoutPlan,
     /// The owner's timestamp queries, where the backend times frames: a frame publishes late, so
     /// one set shared by every owner would publish a frame of another.
     timings: GpuTimings,
+}
+
+/// A damage canvas and the display frame it was last painted in.
+#[derive(Debug)]
+struct HeldCanvas {
+    canvas: DamageCanvas,
+    last_use: u64,
 }
 
 /// What a frame's passes paint through, read, beside the timings they write, borrowed at once
@@ -104,10 +113,10 @@ impl RenderStream {
         })
     }
 
-    pub(super) const fn passes(&mut self) -> StreamPasses<'_> {
+    pub(super) fn passes(&mut self) -> StreamPasses<'_> {
         StreamPasses {
             backbuffer: self.backbuffer.as_ref(),
-            canvas: self.canvases[0].as_ref(),
+            canvas: self.canvases[0].as_ref().map(|held| &held.canvas),
             timings: &mut self.timings,
         }
     }
@@ -162,20 +171,35 @@ impl RenderStream {
         made
     }
 
-    /// Make the frame's canvas ([`StreamPasses::canvas`]) `size` in `format`: the one before it
-    /// when it is, else a new one, which the oldest gives way to.
-    pub(super) fn ensure_canvas(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, size: UVec2) {
-        let fits = |canvas: &Option<DamageCanvas>| {
-            canvas
-                .as_ref()
-                .is_some_and(|canvas| canvas.fits(size, format))
-        };
-        if fits(&self.canvases[0]) {
-            return;
+    /// Make the canvas of display frame `frame` ([`StreamPasses::canvas`]) `size` in `format`: one
+    /// held that is, else a new one, which the oldest gives way to.
+    pub(super) fn ensure_canvas(
+        &mut self,
+        gpu: &Gpu,
+        format: wgpu::TextureFormat,
+        size: UVec2,
+        frame: u64,
+    ) {
+        let fits = |held: &HeldCanvas| held.canvas.fits(size, format);
+        if !self.canvases[0].as_ref().is_some_and(fits) {
+            self.canvases.swap(0, 1);
         }
-        self.canvases.swap(0, 1);
-        if !fits(&self.canvases[0]) {
-            self.canvases[0] = Some(DamageCanvas::new(gpu, format, size));
+        match &mut self.canvases[0] {
+            Some(held) if fits(held) => held.last_use = frame,
+            latest => {
+                *latest = Some(HeldCanvas {
+                    canvas: DamageCanvas::new(gpu, format, size),
+                    last_use: frame,
+                });
+            }
+        }
+    }
+
+    /// Drop the canvases no frame used for an expiry window at display frame `frame`, on every
+    /// frame painted, as one that paints whole or through another class ages them too.
+    pub(super) fn expire_canvases(&mut self, frame: u64) {
+        for held in &mut self.canvases {
+            held.take_if(|held| frame - held.last_use >= EXPIRY_FRAMES);
         }
     }
 }
@@ -213,14 +237,18 @@ mod tests {
     /// the same texture, and a third class takes the place of the one used longest ago. After
     /// `a`, `b`, `a`, `b` both are held; `c` drops `a`, so `b` comes back and `a` is new. A held
     /// size in another format is a new canvas.
+    ///
+    /// Each goes an expiry window after its own last use: `b` in its second format, last used at
+    /// frame 10, is held at 129 and gone at 130, while `a`, used again at 20, stays to 139.
     #[test]
     fn a_stream_keeps_the_canvases_of_its_last_two_classes() {
         let gpu = headless_test_gpu();
         let mut stream = RenderStream::detached(RenderOwners::default().reserve());
         let (a, b, c) = (UVec2::new(64, 64), UVec2::new(128, 64), UVec2::new(64, 128));
         let mut ready = |size, format| {
-            stream.ensure_canvas(&gpu, format, size);
-            stream.canvases[0].as_ref().unwrap().texture().clone()
+            stream.ensure_canvas(&gpu, format, size, 10);
+            let held = stream.canvases[0].as_ref().unwrap();
+            held.canvas.texture().clone()
         };
         let srgb = wgpu::TextureFormat::Rgba8UnormSrgb;
         let first_a = ready(a, srgb);
@@ -233,5 +261,20 @@ mod tests {
         assert_eq!(ready(b, srgb), first_b);
         assert_ne!(ready(a, srgb), first_a, "c dropped a");
         assert_ne!(ready(b, wgpu::TextureFormat::Bgra8UnormSrgb), first_b);
+
+        stream.ensure_canvas(&gpu, srgb, a, 20);
+        for (frame, held) in [
+            (129, [true, true]),
+            (130, [true, false]),
+            (139, [true, false]),
+            (140, [false, false]),
+        ] {
+            stream.expire_canvases(frame);
+            assert_eq!(
+                stream.canvases.each_ref().map(Option::is_some),
+                held,
+                "{frame}"
+            );
+        }
     }
 }

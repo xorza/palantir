@@ -64,7 +64,7 @@ impl IconBackend {
     }
 
     /// What `key` draws, rasterizing and filing it on a miss, as a glyph's run does. `None` where
-    /// the atlas is at its ceiling with nothing evictable, transient and tried again next frame.
+    /// this frame's items fill the atlas at its ceiling, tried again next frame.
     fn find(&mut self, pool: &mut AtlasPool, key: IconRasterKey) -> Option<Found> {
         if let Some(found) = self.pass.atlas.find(pool, &key) {
             return Some(found);

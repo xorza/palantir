@@ -332,8 +332,8 @@ impl CutoutPlan {
         }
         self.spans.clear();
         self.spans.resize(self.keys.len(), TexelSpan::EMPTY);
-        self.corners.reserve_exact(quads.len());
-        self.entries.reserve_exact(quads.len());
+        self.corners.reserve(quads.len());
+        self.entries.reserve(quads.len());
         for shadow in shadows(quads) {
             let Some((shadow, corners)) = shadow
                 .and_then(|shadow| Self::cutout_corners(&shadow).map(|corners| (shadow, corners)))

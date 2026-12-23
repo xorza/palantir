@@ -5,7 +5,7 @@ use super::{at, list, square};
 use crate::gpu::atlas::Evictions;
 use crate::gpu::atlas::atlas_handle::{AtlasHandle, Placement};
 use crate::gpu::atlas::page_list::move_budget::MoveBudget;
-use crate::gpu::atlas::page_list::{DrainCount, Move, PageList};
+use crate::gpu::atlas::page_list::{Move, PageList};
 use crate::gpu::atlas::page_slots::PageSlots;
 use crate::gpu::atlas::tenant::Tenant;
 use glam::{U16Vec2, UVec2};
@@ -254,7 +254,7 @@ fn a_sparse_page_shrinks_to_twice_its_items_after_a_window() {
 }
 
 /// A drain whose item fits the others' free texels but no shape of them stalls, and its page is
-/// not planned again while what it counts holds, though the next page by its items is. Four 32²
+/// not planned again while the contents hold, though the next page by its items is. Four 32²
 /// items fill a 64² page in two 32-texel shelves; an 8 × 48 item opens a second page; three of the
 /// first page's go, leaving 3072 free texels in shelves 32 high. The second page, 384 texels, is
 /// the emptiest and drains, but its item finds no shelf 48 high: the drain stalls, spending none
@@ -262,10 +262,10 @@ fn a_sparse_page_shrinks_to_twice_its_items_after_a_window() {
 /// first page, whose one item's 1024 texels fit half the second's 3712 free: it drains, under a
 /// budget of no move moving nothing. The frame after, its item finds no row either, under the
 /// second page's 48-row shelf, 16 rows left: both pages stall, and the next frame plans nothing.
-/// Once the first page's item goes its count moves: the emptied page drains, with nothing to move,
-/// and closes.
+/// Once the first page's item goes the contents changed: the emptied page drains, with nothing to
+/// move, and closes.
 #[test]
-fn a_drain_that_finds_no_room_stalls_until_its_count_moves() {
+fn a_drain_that_finds_no_room_stalls_until_the_contents_change() {
     let mut list = list(64, 64, 1 << 20);
     let first = insert(&mut list, 4, 32);
     let mut evictions = Evictions::default();
@@ -285,13 +285,6 @@ fn a_drain_that_finds_no_room_stalls_until_its_count_moves() {
     assert!(list.moves().is_empty());
     assert_eq!(one.moves, 1, "a stall spends no move");
     assert_eq!(list.draining(), None, "cancelled");
-    assert_eq!(
-        list.page(1).unwrap().stalled,
-        Some(DrainCount {
-            live_texels: 8 * 48,
-            others_free: 64 * 64 - 32 * 32,
-        })
-    );
     assert!(list.is_stalled(1));
     let none = MoveBudget {
         texels: u64::MAX,
@@ -311,6 +304,28 @@ fn a_drain_that_finds_no_room_stalls_until_its_count_moves() {
         list.page(0).is_none(),
         "the emptied first page drained and closed"
     );
+}
+
+/// Two pages whose drains each move an item and then stall trade it once, not for ever, as a drain's
+/// own move lifts no stall. On 64² pages the first holds an 8² item and a 60 × 12 one, the second
+/// an 8 × 56 one, which leaves 8 rows and 56 columns, so neither of the large two fits beside the
+/// other. The second, the emptier, drains first and stalls at once; the first moves its 8² item
+/// there and stalls on the 60 × 12; no later frame moves it back.
+#[test]
+fn two_stalled_pages_do_not_trade_an_item() {
+    let mut list = list(64, 64, 1 << 20);
+    let mut evictions = Evictions::default();
+    let [small, wide, tall] = [(8, 8), (60, 12), (8, 56)].map(|(w, h)| {
+        list.allocate(Tenant::Glyphs.owner(), UVec2::new(w, h), 0, &mut evictions)
+            .unwrap()
+            .handle
+    });
+    assert_eq!([small, wide, tall].map(|item| at(&list, item).0), [0, 0, 1]);
+    let moved: Vec<usize> = (1..=6)
+        .map(|frame| decay(&mut list, frame, ROOMY).moves.len())
+        .collect();
+    assert_eq!(moved, [0, 1, 0, 0, 0, 0]);
+    assert_eq!([small, wide, tall].map(|item| at(&list, item).0), [1, 0, 1]);
 }
 
 /// No drain starts while moves the GPU half has not copied wait, so no page those moves land on
@@ -350,8 +365,8 @@ fn no_drain_starts_while_moves_wait_for_the_commit() {
 /// which the wide item does not, so the window ends in a 256² page and both move. Two 200 × 40
 /// items with a 4 × 200 between them in the slab, 16 800 texels, fit a 256² page twice over and by
 /// their sides, but its shelves of 40 and 200 rows leave the second wide item no row: no page
-/// opens through three windows, the page's count marked as stalled. With the tall item gone the
-/// count moves, and the two wide ones shrink into a 256² page a window later.
+/// opens through three windows, the page stalled. With the tall item gone the contents changed, and
+/// the two wide ones shrink into a 256² page a window later.
 #[test]
 fn a_shrink_opens_the_smallest_page_its_items_pack_into() {
     let mut evictions = Evictions::default();
@@ -385,14 +400,7 @@ fn a_shrink_opens_the_smallest_page_its_items_pack_into() {
         assert!(decay(&mut list, frame, ROOMY).moves.is_empty(), "{frame}");
         assert!(list.page(1).is_none(), "{frame}: no page opened");
     }
-    assert_eq!(
-        list.page(0).unwrap().stalled,
-        Some(DrainCount {
-            live_texels: 2 * 200 * 40 + 4 * 200,
-            others_free: 0,
-        }),
-        "no page packs the three"
-    );
+    assert!(list.is_stalled(0), "no page packs the three");
     list.release(tall);
     for frame in 361..480 {
         assert!(decay(&mut list, frame, ROOMY).moves.is_empty(), "{frame}");

@@ -5,6 +5,7 @@ use crate::primitives::paint::image::Image;
 use glam::UVec2;
 
 use crate::gpu::atlas::atlas_format::AtlasFormat;
+use crate::gpu::atlas::tenant::Tenant;
 use crate::gpu::test_gpu::{TestGpu, headless_test_gpu};
 use crate::host::offscreen::OffscreenHost;
 use crate::primitives::brush::gradient::Gradient;
@@ -213,4 +214,43 @@ fn a_purge_after_a_window_closed_drops_the_scratch_its_glass_read() {
     host.window.frames.retire(host.device.backend_mut());
     host.device.backend_mut().purge_atlases();
     assert_eq!(scratch(&host), 0);
+}
+
+/// A purge moves the items of a page no commit made a texture for, as a build whose submit was
+/// dropped leaves one: a 256² item and a pinned 32² one grow a new page to 512² in the mask list,
+/// the first goes, and the purge shrinks the page into one of 256², a move out of it. The next
+/// frame paints what a host that never purged paints.
+#[test]
+fn a_purge_moves_items_off_a_page_no_submit_drew() {
+    let gpu = headless_test_gpu();
+    let paint = |purge: bool| {
+        let mut host = OffscreenHost::builder(gpu.handles())
+            .shaper(TextShaper::test_mono())
+            .build();
+        host.ui_mut().theme_mut().window_bg = RgbaF32::WHITE;
+        if purge {
+            let pool = host.device.backend_mut().cutout_placing().pool;
+            let mut place = |side| {
+                pool.allocate(
+                    AtlasFormat::R8,
+                    Tenant::CutoutTables.owner(),
+                    UVec2::splat(side),
+                )
+                .unwrap()
+                .handle
+            };
+            let (filler, kept) = (place(256), place(32));
+            pool.pin(kept);
+            pool.release(filler);
+            assert_eq!(pool.list(AtlasFormat::R8).page(0).unwrap().edge(), 512);
+            host.device.backend_mut().purge_atlases();
+            let pool = host.device.backend_mut().cutout_placing().pool;
+            assert_eq!(pool.placement(kept).unwrap().page, 1, "moved");
+            assert_eq!(pool.list(AtlasFormat::R8).page(1).unwrap().edge(), 256);
+        }
+        let target = gpu.target("palantir.test.purge.dropped", UVec2::new(160, 40));
+        host.frame(target.as_target(), &mut |ui: &mut Ui| scene(ui, "Hi"));
+        target.read_back()
+    };
+    assert!(paint(true) == paint(false), "the purge changed what paints");
 }

@@ -789,6 +789,10 @@ impl Harness {
     /// [`PlayError::DeviceLost`] when the device is lost before the pixels come back, and
     /// [`PlayError::GpuTimedOut`] when it does not finish the frame in time; `pixels` is left
     /// empty on either.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the window's pixels pass the device's `max_buffer_size`.
     pub fn capture(&mut self, app: &mut impl App, pixels: &mut Vec<u8>) -> Result<(), PlayError> {
         if !self.paint.paints() {
             return Err(PlayError::NoPixels);

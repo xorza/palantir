@@ -20,12 +20,23 @@ pub(crate) struct ReadbackStaging {
 }
 
 impl ReadbackStaging {
+    /// # Panics
+    ///
+    /// Where the rows pass the device's largest buffer: the caller picked the size.
     pub(crate) fn new(gpu: &Gpu, label: &'static str, size: UVec2, texel: u32) -> Self {
         let row = size.x * texel;
         let stride = gpu.copy_pitch().stride(row);
         // A map covers whole `COPY_BUFFER_ALIGNMENT` units, which packed rows need not fill.
         let bytes =
             (u64::from(stride) * u64::from(size.y)).next_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT);
+        let bytes_max = gpu.device.limits().max_buffer_size;
+        assert!(
+            bytes <= bytes_max,
+            "a read-back of {}x{} takes {bytes} bytes, past the device's largest buffer of \
+             {bytes_max}",
+            size.x,
+            size.y
+        );
         Self {
             read: ReadBuffer::new(gpu, label, bytes),
             size,
@@ -74,13 +85,32 @@ impl ReadbackStaging {
     pub(crate) fn rows_into(&self, out: &mut Vec<u8>) {
         out.clear();
         self.read.read(|view| {
-            out.reserve_exact((self.row * self.size.y) as usize);
+            out.reserve_exact(self.row as usize * self.size.y as usize);
             for line in view
                 .chunks_exact(self.stride as usize)
                 .take(self.size.y as usize)
             {
                 out.extend_from_slice(&line[..self.row as usize]);
             }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::gpu::resource::readback_staging::ReadbackStaging;
+    use crate::gpu::test_gpu::headless_test_gpu;
+    use crate::internals::panic_probe;
+    use glam::UVec2;
+
+    /// A read-back past the device's largest buffer names its size and its bytes, 2²⁰ rows of
+    /// 4 · 2²⁰ = 2⁴² bytes, rather than fail in the device.
+    #[test]
+    fn a_read_back_past_the_device_names_its_size() {
+        let gpu = headless_test_gpu();
+        let read_back = "a read-back of 1048576x1048576 takes 4398046511104 bytes";
+        panic_probe::assert_panics_with(read_back, || {
+            ReadbackStaging::new(&gpu, "test.read_back", UVec2::splat(1 << 20), 4)
         });
     }
 }

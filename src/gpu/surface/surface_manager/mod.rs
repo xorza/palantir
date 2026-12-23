@@ -201,13 +201,14 @@ impl SurfaceManager {
         Ok(())
     }
 
-    /// `raw` configured as `old` was: its size inside what the device backs, and its pacing.
+    /// `raw` configured as `old` was: the size the host wants, inside what this device backs, and
+    /// its pacing.
     fn rebuilt(
         &self,
         raw: wgpu::Surface<'static>,
         old: &WindowSurface,
     ) -> Result<WindowSurface, SurfaceError> {
-        let mut surface = self.build_window_surface(raw, old.size())?;
+        let mut surface = self.build_window_surface(raw, old.wanted())?;
         let _ = surface.set_vsync(old.vsync());
         Ok(surface)
     }

@@ -29,8 +29,9 @@
 //!   budget the pool evicts results no backdrop of this display frame or the last reads, oldest
 //!   first and from any window, as WebRender's texture cache evicts at a failed allocation
 //!   (Mozilla bugs 1641751, 1505639); each window's ledger drops the ones it held before its next
-//!   frame decides, so they capture again. One that finds no room even then shows its fill over
-//!   the clear for the frame. Refused: a release panic on data-driven content.
+//!   frame decides, so they capture again. One that finds no room even then takes a scratch
+//!   texture of its own. Refused: its fill over the clear, blank on each frame that draws as much;
+//!   a release panic on data-driven content.
 //! - **The composer infers sharing.** A backdrop whose footprint misses every draw since the last
 //!   break captures at that break, as it would see the same pixels at its own place; else it opens
 //!   a barrier, where a group and the text batch end. The backdrops of one break blur in one set

@@ -175,9 +175,6 @@ pub(crate) mod internals {
         ///
         /// [`Mark::RunStart`]: crate::gpu::frame::gpu_timings::Mark::RunStart
         /// [`Mark::RunEnd`]: crate::gpu::frame::gpu_timings::Mark::RunEnd
-        ///
-        /// [`Mark::RunStart`]: crate::gpu::frame::gpu_timings::Mark::RunStart
-        /// [`Mark::RunEnd`]: crate::gpu::frame::gpu_timings::Mark::RunEnd
         pub(crate) fn for_runs(gpu: &Gpu, period_ns: f32, features: wgpu::Features) -> Self {
             Self::with_tracer(
                 gpu,

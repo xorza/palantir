@@ -5,10 +5,11 @@
 //!
 //! - **Results live in the pool's half-float list.** A result within half a page shares the pages,
 //!   one larger takes a scratch texture of its own, rounded on the scratch ladder, reused and
-//!   expired as the pool's scratch is (`src/gpu/AGENTS.md`, Atlases). The pool evicts the results
-//!   no frame read this display frame or the last, past its soft budget. Refused: the results
-//!   atlas of its own, which doubled to the device's edge for one full-window glass and copied
-//!   every result back when it shrank.
+//!   expired as the pool's scratch is (`src/gpu/AGENTS.md`, Atlases), as does one the frame's own
+//!   results leave no page for. The pool evicts the results no frame read this display frame or
+//!   the last, past its soft budget, and at four full pages those this frame did not. Refused: the
+//!   results atlas of its own, which doubled to the device's edge for one full-window glass and
+//!   copied every result back when it shrank.
 //! - **A composite binds the one texture its result lies in**, a page or a scratch texture, so a
 //!   draw splits where its result's texture changes, as WebRender binds each batch's textures.
 //!   Refused: every page and the scratch texture in one group, a choice among five in the shader,
@@ -234,7 +235,7 @@ pub(crate) struct BlurBreak {
 ///
 /// Past its soft budget the pool evicts results no frame read this display frame or the last,
 /// from any window; each submit's end lists them ([`Self::evicted`]) for each window's backdrop
-/// ledger to drop. A result that finds no room shows its fill over the clear and captures again.
+/// ledger to drop. A result this frame's own leave no page for takes a scratch texture.
 #[derive(Debug)]
 pub(crate) struct Backdrops {
     cache: FxHashMap<ResultKey, SlabKey>,
@@ -372,19 +373,9 @@ impl Backdrops {
                     let size = capture.region.size + UVec2::splat(2 * capture.plan.apron());
                     let kept = match self.slot_for(at, size, pool) {
                         Ok(kept) => kept,
-                        Err(AtlasError::Full) => {
-                            self.evicted.push(at);
-                            self.push_slot(row, Shown::Clear(held_clear));
-                            continue;
-                        }
                         // No frame finds room: the backdrop shows its clear until it changes.
-                        Err(AtlasError::Oversized { size, edge }) => {
-                            log::warn!(
-                                "a backdrop's result of {}x{} passes the device's texture edge \
-                                 of {edge}; it shows its clear",
-                                size.x,
-                                size.y,
-                            );
+                        Err(oversized) => {
+                            log::warn!("a backdrop shows its clear: {oversized}");
                             self.file(at, Kept::Clear(held_clear));
                             self.push_slot(row, Shown::Clear(held_clear));
                             continue;
@@ -587,9 +578,9 @@ impl Backdrops {
     }
 
     /// Texels for a blur of `size` for backdrop `at`: its cached result's when they hold it, else
-    /// new ones rounded up to [`SLOT_GRANULE`], on a page or, past half a page, a scratch texture.
-    /// A page refuses only for room, [`AtlasError::Full`]; a scratch texture only past the
-    /// device's edge, [`AtlasError::Oversized`].
+    /// new ones rounded up to [`SLOT_GRANULE`], on a page or, past half a page or where this
+    /// frame's items fill the pages, a scratch texture, which only the device's edge refuses,
+    /// [`AtlasError::Oversized`].
     fn slot_for(
         &mut self,
         at: ResultKey,
@@ -614,7 +605,9 @@ impl Backdrops {
             } else {
                 match pool.allocate(RESULTS, owner, size) {
                     Ok(allocation) => Kept::Item(allocation.handle),
-                    Err(AtlasError::Full) => return Err(AtlasError::Full),
+                    Err(AtlasError::Full) => {
+                        Kept::Scratch(pool.acquire_scratch(RESULTS, owner, size)?)
+                    }
                     Err(oversized @ AtlasError::Oversized { .. }) => {
                         unreachable!("a result within half a page fits a page: {oversized}")
                     }

@@ -69,8 +69,8 @@ impl PassState for wgpu::RenderPass<'_> {
 /// results) and 3 (a material's gradient rows).
 const GROUP_SLOTS: usize = 4;
 
-/// Vertex-buffer slots: 0, 1 (a mesh's instances, a shadow's corners) and 2.
-const BUFFER_SLOTS: usize = 3;
+/// Vertex-buffer slots: 0 and 1 (a mesh's instances, a shadow's corners).
+const BUFFER_SLOTS: usize = 2;
 
 /// A main pass and what it has bound, slot by slot, so a pipeline switch keeps the groups and
 /// buffers it shares with the last one. It owns the pass, so no draw can set state behind the

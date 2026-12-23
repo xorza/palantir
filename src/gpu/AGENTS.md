@@ -136,9 +136,9 @@ Facts and sources: `.notes/research/2026-11-12-atlas-pools.md` and
   lists, as Zed keeps glyphs and SVG icons in one `Monochrome` list, and the rasters and the
   shadows read the mask and color pages through one bind group at one slot, so a switch between
   a text run and a shadow binds nothing; nothing a
-  frame drew this frame or the last is evicted, so they compete for idle items alone. Refused: a
-  budget a tenant, which kept a color-icon-heavy frame from evicting glyphs at the cost of each
-  tenant's own headroom.
+  frame drew this frame or the last is evicted while a list can grow, so they compete for idle
+  items alone. Refused: a budget a tenant, which kept a color-icon-heavy frame from evicting
+  glyphs at the cost of each tenant's own headroom.
 - **An allocation is a handle; a move rewrites its placement and nothing else.** Every tenant
   reads its placement at the lookup that draws it, so a drain needs no tenant's help; only an
   eviction moves a handle's generation. Every tenant drops what the pool evicted at the end of the
@@ -168,12 +168,13 @@ Facts and sources: `.notes/research/2026-11-12-atlas-pools.md` and
 - **Shadow cutout tables are R8 in the mask pages**, as Skia keeps its blur profiles `kAlpha_8`: a
   quarter of `R32Float`'s memory, and a format every backend renders, so no device falls back to
   shading. Cost: a table texel errs half an 8-bit step more, which the bake's test bounds.
-- **An item past half a page takes a scratch texture of its own, on Skia's `GetApproxSize`
-  ladder, reused within twice its area as Chromium's `ResourcePool`, expired after an expiry
-  window.** Only per-draw tenants take one. Its bound is the large items a window draws, past the
-  list's soft budget, as each texture backs one drawn item and an idle one goes; the app's frame
-  sets how many. Refused: exact sizes, which make a texture each frame of a growing animation; a
-  hard cap that refuses an item, which would leave a backdrop the frame draws blank.
+- **An item past half a page takes a scratch texture of its own, on Skia's `GetApproxSize` ladder,
+  reused within twice its area as Chromium's `ResourcePool`, expired after an expiry window, and so
+  does a backdrop result that full pages refuse.** Only per-draw tenants take one. Its bound is the
+  large items a window draws, past the list's soft budget, as each texture backs one drawn item and
+  an idle one goes; the app's frame sets how many. Refused: exact sizes, which make a texture each
+  frame of a growing animation; a hard cap that refuses an item, which would leave a backdrop the
+  frame draws blank.
 - **A backdrop's composite binds the one texture its result lies in**, a page or a scratch
   texture, so a draw splits where that texture changes, as WebRender binds each batch's
   textures: the composite reads one texture, as before the pool. Refused: the pages and a scratch
@@ -200,28 +201,34 @@ Facts and sources: `.notes/research/2026-11-12-atlas-pools.md` and
   last goes, which keeps a working set a little past budget from evicting what the next frame
   draws again, WebRender's least age at full pressure; a pin, a cutout table a plan holds, keeps
   an item from every eviction. Under the soft budget a list grows; over it, it evicts; with nothing
-  evictable it grows to four pages; past them it refuses.
+  evictable it grows to four pages. At four full pages the grace ends: an item this frame did not
+  draw goes, as the other choice is a hole in it, as Skia at its last page evicts the plot drawn
+  longest ago whose draws are flushed
+  ([`GrDrawOpAtlas`](https://github.com/google/skia/blob/main/src/gpu/ganesh/GrDrawOpAtlas.cpp)).
+  So a refusal means this frame draws more than four pages hold. Refused: a repaint after a
+  refusal, which shows a frame with holes first and never ends on a set that does not fit.
 - **Decay is WebRender's: age out, then drain, then free, once a display frame** at the end of its
-  first submit, the GPU's moves first in the next commit, ahead of every upload, bake and draw.
-  The age shortens with the list's pressure as WebRender's `should_continue_evicting` table, at
-  most 32 evictions a frame below four times the budget; the pressure is the bytes the items fill,
-  as WebRender's `bytes_allocated`, and nothing ages under the budget on one page, grown or not,
-  as WebRender ages under its threshold only across several textures (refused: a grown page aged
-  under the budget, which evicted every glyph of a 512-scale zoom just before its scale came back,
-  `cache_churn` +40 to +83 %); of several pages, the emptiest whose items fit half the others'
-  free texels drains into them, a page whose drain found no room passed while what it counts
-  holds, until a frame has moved 512² texels as WebRender's compaction, whose last move may pass
-  them, so an item of more still moves; the frame's budget goes to the lists round robin, a list
-  later each frame, as WebRender's compaction takes one list a call. One page a smaller one holds
-  twice over for an expiry window, an eighth full at most, drains into the smallest page that holds
-  twice its items' texels and packs them, landing at half or under as a `Vec` halves; one that
-  holds nothing closes, so a list once drawn holds no page for good (refused: a first page kept,
-  512 KiB of half-float an app that once showed a glass holds for its life). One page drains at a
-  time, a source or a destination in one frame and never both, and no drain starts while moves
-  wait for the commit, so no page closes under a move; the commit lands the moves in the order they
-  were made, as a purge may land one where an item it evicted had just moved. Refused: Skia's
-  compaction by eviction, which rasterizes a page's visible items again in one frame; a repack in
-  one frame, which moves the whole live set at once.
+  first submit, the GPU's moves first in the next commit, ahead of every upload, bake and draw. The
+  age shortens with the list's pressure as WebRender's `should_continue_evicting` table, at most 32
+  evictions a frame below four times the budget; the pressure is the bytes the items fill, as
+  WebRender's `bytes_allocated`, and nothing ages under the budget on one page, grown or not, as
+  WebRender ages under its threshold only across several textures (refused: a grown page aged under
+  the budget, which evicted every glyph of a 512-scale zoom just before its scale came back,
+  `cache_churn` +40 to +83 %); of several pages, the emptiest whose items fit half the others' free
+  texels drains into them (a page whose drain found no room is passed until an insert or a free
+  changes the contents; refused: until the free texels it counted change, which another drain's
+  moves do, so two pages traded an item for ever), until a frame has moved 512² texels as
+  WebRender's compaction, whose last move may pass them, so an item of more still moves; the frame's
+  budget goes to the lists round robin, a list later each frame, as WebRender's compaction takes one
+  list a call. One page a smaller one holds twice over for an expiry window, an eighth full at most,
+  drains into the smallest page that holds twice its items' texels and packs them, landing at half
+  or under as a `Vec` halves; one that holds nothing closes, so a list once drawn holds no page for
+  good (refused: a first page kept, 512 KiB of half-float an app that once showed a glass holds for
+  its life). One page drains at a time, a source or a destination in one frame and never both, and
+  no drain starts while moves wait for the commit, so no page closes under a move; the commit lands
+  the moves in the order they were made, as a purge may land one where an item it evicted had just
+  moved. Refused: Skia's compaction by eviction, which rasterizes a page's visible items again in
+  one frame; a repack in one frame, which moves the whole live set at once.
 - **Moves go by one instanced draw a destination page, or by copy commands where a pass moves its
   whole target** (`MoveBudget::of` and the GPU half's mover, from `PassTraffic`), WebRender's two
   routes. Where a pass moves only what it draws, a draw wins at every count measured: 16 glyphs
@@ -247,7 +254,8 @@ Facts and sources: `.notes/research/2026-11-12-atlas-pools.md` and
   goes, as one full-window glass holds tens of MiB, every gradient row that frame did not draw
   goes and the table compacts and shrinks, and the pages drain and shrink
   with no budget, committed at once, round after round as each drain's moves land before the next
-  is planned, so the memory returns with no frame to wait for; a stutter traded for
+  is planned, after a commit of what waits, as a build whose submit was dropped may have opened a
+  page with no texture yet, so the memory returns with no frame to wait for; a stutter traded for
   the process not being killed, as Chromium's memory-pressure listeners and GLib's
   `GMemoryMonitor` advice to free caches. A watch a platform, no crate past the platform's: macOS's
   libdispatch memory-pressure source, Linux's portal `MemoryMonitor`, Windows's
@@ -262,6 +270,11 @@ Facts and sources: `.notes/research/2026-11-12-atlas-pools.md` and
   a window of frames; a cache shrinks to its budget once its live set fits. Refused: a high-water
   mark for the window's life, which one 4K glass material holds for good; an image streamed in
   bands through one buffer, a GPU wait per band to bound a peak that lasts one submit.
+- **A read-back is one buffer, and the device takes the adapter's largest buffer size**, as the
+  baseline's 256 MiB end at 64 Mpx of 4-byte texels. One past the limit panics with its size, as
+  the caller chose it. Refused: bands across several buffers, a map state each on every capture
+  for a target only a device the caller made at low limits, or a 16384² half-float one, needs; a
+  `ScreenshotRefusal` for it, a public case for a sizing mistake.
 - **A copy between a buffer and a texture packs its rows where the device takes
   `UNRESTRICTED_BYTES_PER_ROW`** (`CopyPitch`), which wgpu reports on Vulkan, Metal and GL: a
   24-texel mask row stages 24 bytes, not 256, and 64 masks of 128² fit the belt's 1 MiB chunk
@@ -305,7 +318,9 @@ Facts and sources: `.notes/research/2026-10-30-device-loss.md`.
 - **`GpuPaint::init` runs again.** Refused: a `device_lost` hook, as Rust drops the old handles.
 - **`Gpu` owns the device's health.** Refused: callbacks set in each host; polling on the frame
   path. Cost: a loss in a blocking wait ends the process, as in Zed.
-- **The texture limit is shared state**, as a new adapter's can be smaller.
+- **The texture limit is shared state**, as a new adapter's can be smaller. A window's surface
+  keeps the size the host wants beside the size the device backs, so a larger adapter gives the
+  window its size back.
 - **Tests lose a real device** through `Gpu::lose`, as wgpu's tests do, and agents through
   `AgentWindow::lose_device`. By hand, `cat /sys/kernel/debug/dri/0/amdgpu_gpu_recover` as root
   resets the GPU for every app.

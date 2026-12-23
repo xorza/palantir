@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 17 batches, 203 items
+- [Part 2: Plan](#part-2-plan): 16 batches, 192 items
 
 # Part 1: Proposal
 
@@ -23,39 +23,36 @@ rules one owner. It moves no layer.
 
 Ordered by what they cost a person using an app.
 
-1. **A passing shortage is treated as a permanent one.** At four full pages an insert is refused
-   though last frame's items could go, and the frame paints a hole. A drain moves one item back and
-   forth for ever, as it compares counts its own move changes. (FR-1, GA-1, GA-2, GA-3, GP3, GF1, GF2, GF3)
-2. **A byte in wrapped text names two places, and nothing says which.** Hit test, caret, selection
+1. **A byte in wrapped text names two places, and nothing says which.** Hit test, caret, selection
    and row motion each guess. Down sticks at a row break inside a word, Home and End swap in
    right-to-left text, and a double click takes the neighbor. (TX-1 to TX-4, WT3, WT7, WT8, WT9)
-3. **Each editor decides for itself when an edit session ends and what counts as a commit.** The
+2. **Each editor decides for itself when an edit session ends and what counts as a commit.** The
    field's own menu ends the session, so Paste by mouse closes a drag value. Opening an editor can
    rewrite a value nobody touched. The color picker and the splitter commit gestures that changed
    nothing. (WT1, WT4, WT5, WT10, WT11, WT13, WR-1, WR-2, WS-4, WS-7)
-4. **Input is read against the wrong moment or the wrong owner.** One frame's events are judged
+3. **Input is read against the wrong moment or the wrong owner.** One frame's events are judged
    under a state another event of that frame changes. Focus passes through a barrier to what lies
    under it. A disabled or hidden overlay keeps half of its claims. (CI-1 to CI-4, CI-6 to CI-8, SC-1, SC-3,
    WO1, WO4, WR-3, WS-2, WS-6, PI-1)
-5. **A place is read from last frame, or before an inner step moved it.** Nested scrolls pan to where
+4. **A place is read from last frame, or before an inner step moved it.** Nested scrolls pan to where
    a row was. An offset is clamped to a box that does not exist yet. A grid tells its parent a
    smaller least size than it takes. Color chips and handles sit where last frame's size puts them.
    (LA1 to LA5, WS-1, WS-5, WS-8, WS-10, WS-11, WO3, WO5, WR-5 to WR-7, PI-3)
-6. **The window's facts have no owner and no unit.** Position, fill and monitor are asked at the
+5. **The window's facts have no owner and no unit.** Position, fill and monitor are asked at the
    wrong moments and mixed in three units, so a restored window reopens elsewhere. Two platform
    watches can act on a foreign message or report out of order. (HW-1 to HW-6)
-7. **The harness does more than one frame at a time, and reads state that lags its own queue.** So a
+6. **The harness does more than one frame at a time, and reads state that lags its own queue.** So a
    test or a script can click the wrong place, lose text or miss its picture. (HD-2 to HD-9)
-8. **A shape computed in one frame of reference is read in another.** Turned shadows, icons and
+7. **A shape computed in one frame of reference is read in another.** Turned shadows, icons and
     text, dash ends, sub-pixel boxes and the reflected gradient. (GP1, GP2, RF1 to RF3, PG1, PC-1, SH-3)
-9. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
+8. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
     material fails far from the call that passed it, or in debug alone. (SH-2, PI-5, PC-2 to PC-4,
     PC-9, AP1, TH-7, TH-8, TH-11, WS-12)
-10. **The theme promises contrast that its test does not measure.** The test holds a hand-written
+9. **The theme promises contrast that its test does not measure.** The test holds a hand-written
     list of pairs, and the three recipes that miss their floor are not on it. (TH-1, TH-2, TH-4, TH-9)
-11. **Checks that cannot fail.** A conversion test that compares an instruction with itself, and 60
+10. **Checks that cannot fail.** A conversion test that compares an instruction with itself, and 60
     GPU tests no gate runs. (SW3, DU1, DU5, HW-9, WR-9, CM-4, CM-6)
-12. **One structure is written several times, or one file holds two.** The keyed slab of three pool
+11. **One structure is written several times, or one file holds two.** The keyed slab of three pool
     tenants, the color-only pass, the theme walk, and three pairs of modules that import each other.
     (DU2, DU7, TH-10, WR-11, SH-4, MG1 to MG3)
 
@@ -67,47 +64,6 @@ Only what the target adds or changes. A type a graph names and this section does
 is. Rules, tests and call sites are in the plan item named in brackets.
 
 ### GPU memory
-
-`src/gpu/atlas/page_list/`, `src/gpu/backdrop/`, `src/gpu/surface/`, `src/gpu/wgpu_backend/`
-[FR-1, GA-1 to GA-3, GF2, GF3]
-
-```rust
-// page_list/mod.rs
-struct Dry { frame: u64, age: u64 }
-struct ShelfDry { frame: u64, size: U16Vec2, age: u64 }
-pub(crate) struct PageList { /* as today, but */ dry: Option<Dry> /* was `dry_frame` */, content: u64 }
-struct Page { /* as today, but */ stalled: Option<u64> }
-const PURGE_ROUNDS_MAX: usize = 2 * MAX_PAGES + 1;
-
-impl PageList {
-    fn evict_for(&mut self, size: U16Vec2, frame: u64, age: u64, evictions: &mut Evictions) -> u32;
-}
-
-// wgpu_backend/mod.rs
-/// Whether a commit of the atlases also uploads the gradient rows.
-enum RowUpload { Skip, Upload }
-impl WgpuBackend {
-    fn commit_atlases(&mut self, rows: RowUpload);
-}
-
-// surface/window_surface.rs, in place of `max_extent`
-struct Extent { wanted: UVec2, max: NonZeroU32 }
-impl Extent {
-    const fn configured(self) -> UVec2;
-}
-
-// the render stream, `canvases: [Option<HeldCanvas>; 2]`
-struct HeldCanvas { canvas: DamageCanvas, last_use: u64 }
-impl RenderStream {
-    pub(crate) fn expire_canvases(&mut self, frame: u64);
-}
-```
-
-- `AtlasError::Full` now means one thing: what this display frame drew or pinned fills the pages. It
-  holds because the last eviction pass runs with age 0.
-- `PageList::content` moves where an item is placed or freed, or a page grows, and not by a drain. A
-  stalled page is tried again exactly when it moved.
-- `Extent::wanted` keeps the size the host asked for, so a better device gets it back.
 
 `src/common/keyed_slab.rs`, new [DU2]
 
@@ -672,7 +628,7 @@ WinitHost<T>
    ├─ owns loads: LoadEpochs
    ├─ owns WindowSet(Vec<Window>)
    │  └─ Window
-   │     ├─ shared Arc<WinitWindow>, owns WindowSurface { Extent (new) }
+   │     ├─ shared Arc<WinitWindow>, owns WindowSurface
    │     ├─ owns next: FramePresent, PresentSchedule, Visibility, Translator, RealtimeClock, RemoteEnd
    │     ├─ owns facts: SystemFacts (new)
    │     └─ owns WindowFrames
@@ -690,7 +646,7 @@ WinitHost<T>
    │        ├─ owns LayoutEngine { LayoutScratch, TextSystem, MeasureCache }
    │        ├─ owns CascadeEngine, DamageEngine, DamageBase, target_marks: OverlayMarks
    │        ├─ owns BackdropCaptures, ScreenshotLane
-   │        └─ owns RenderStream { Backbuffer, [Option<HeldCanvas> (new); 2], CutoutPlan, GpuTimings }
+   │        └─ owns RenderStream { Backbuffer, [Option<HeldCanvas>; 2], CutoutPlan, GpuTimings }
    └─ owns SystemFollow ─ owns SystemWatch ─ the platform thread below
 
 threads
@@ -817,10 +773,10 @@ WinitHost::window_event(..)                                                    h
       │     ├─ WindowSurface::acquire -> Acquired                                             [p] [I/O]
       │     ├─ HostDevice::submit ─ WindowFrames::submit ─ WgpuBackend::submit                [p] [I/O: GPU]
       │     │  ├─ Backdrops::prepare ─ slot_for ─ AtlasPool::allocate -> Result<_, AtlasError>
-      │     │  │  └─ Full, Oversized ─ acquire_scratch (Full: new)
-      │     │  │     AtlasPool::allocate ─ PageList::evict_for(.., GRACE_FRAMES), grow, evict_for(.., 0) (new)
+      │     │  │  └─ Full, Oversized ─ acquire_scratch
+      │     │  │     AtlasPool::allocate ─ PageList::evict_for(.., GRACE_FRAMES), grow, evict_for(.., 0)
       │     │  ├─ TextBackend, IconBackend::prepare_batch, AtlasTextures::commit, passes
-      │     │  └─ AtlasPool::end_submit, RenderStream::expire_canvases (new)
+      │     │  └─ AtlasPool::end_submit, RenderStream::expire_canvases
       │     └─ PresentSchedule::after -> PresentDecision
       └─ if it leads: Window::follow on every other window ─ FrameRuntime::request_follow
 
@@ -832,8 +788,8 @@ any thread: Waker::wake ─ WakeLatch ─ UserEvent::Repaint
 └─ main thread: Window::ask_frame ─ FrameRuntime::request_repaint ─ next = Immediate
 
 WinitRuntime purge ─ WgpuBackend::purge_atlases
-├─ commit_atlases(RowUpload::Skip) (new)                                       [c] [I/O: GPU]
-└─ at most PURGE_ROUNDS_MAX: PageList::purge, commit_atlases(..) (new)
+├─ commit_atlases(RowUpload::Skip)                                             [c] [I/O: GPU]
+└─ at most PURGE_ROUNDS_MAX: PageList::purge, commit_atlases(..)
 
 in one record, a widget at a time
 ├─ Scroll::show ─ Viewports note (new) ─ reveal, inner scrolls first (new) ─ keys where innermost ─ body
@@ -901,21 +857,13 @@ The other circles each stay inside one concept, as `AGENTS.md` states for `shape
 
 Written as design-document entries. Each goes to the `AGENTS.md` of its subsystem when its item lands.
 
-- **At four full pages the grace ends.** An item this frame did not draw goes, as the other choice is
-  a hole. As Skia evicts any flushed plot at its last page
-  ([GrDrawOpAtlas](https://github.com/google/skia/blob/main/src/gpu/ganesh/GrDrawOpAtlas.cpp)).
-  Refused: reporting the refusal and painting again, which in a zoom never ends or still shows a hole.
-- **A backdrop result that full pages refuse takes a scratch texture**, as one past half a page does.
-- **A stalled page waits for its contents to change**, counted by one version number. Refused:
-  comparing the drain's counts, which its own move changes.
 - **A text position holds its side.** Which of its two places a byte at a wrap names is part of the
   position, as Flutter's `TextAffinity`
   ([getWordAtOffset](https://api.flutter.dev/flutter/rendering/RenderEditable/getWordAtOffset.html))
   and Parley's cursor ([source](https://docs.rs/parley/latest/src/parley/editing/cursor.rs.html)).
   Refused: a side beside the byte in the edit state, which a writer can forget; cosmic's `hit` and
   `cursor_position`, which work a glyph at a time and leave out the side.
-- **A wrong answer is refused, not guessed.** A refused clipboard read is an error, a
-  screenshot past the device's buffers is a named panic, and a wrapping row
+- **A wrong answer is refused, not guessed.** A refused clipboard read is an error, and a wrapping row
   compares exact extents, as Flexbox 9.3 does, within 1/64 px for its own rounding. Refused: the old
   copy, an empty list, and a pixel grid that hides an overflow of 63/64 px.
 - **A field takes the chords it binds and no others**, six of them, so an app's Ctrl+Shift+A reaches
@@ -1020,76 +968,6 @@ A choice an item marks *Decided* is settled.
 The `before` baselines a timing item compares with are criterion's, in the target folder of the apple
 host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before` makes them again and
 compares. Benches run on an idle machine, one at a time, by the rules of `ps/benches/AGENTS.md`.
-
-## Batch 4: GPU memory
-
-Files: `src/gpu/{atlas, backdrop, wgpu_backend, surface, device, resource, pipeline}`, `src/gpu/AGENTS.md`
-
-GA-1 and GA-3 are one change.
-
-- [ ] **FR-1, GA-4: At four full pages an insert is refused although items last drawn a frame ago could go, so a frame paints with holes and nothing repaints it.**
-  - **Where and what:**
-    - src/gpu/atlas/page_list/mod.rs:451, 501 with `GRACE_FRAMES = 1` (src/common/clock_sweep.rs:7): after `grow(Hard)` fails, what the last frame drew is still held, so 9 color icons that go from 400 to 440 px in one frame are refused. `WgpuBackend::submit` returns `()`, the base is `Prev`, and the report is already sealed.
-    - Refused: a report and a repaint. One retry an episode leaves the last hole of a zoom, one retry a starved frame spins for ever on a set that never fits, and both still show one frame with holes.
-    - Practice: Skia's `GrDrawOpAtlas::addToAtlas`, at its most pages, evicts the least recent plot already flushed (`lastUseToken() < nextFlushToken()`), with no aging; aging matters only below the maximum (https://github.com/google/skia/blob/main/src/gpu/ganesh/GrDrawOpAtlas.cpp).
-  - **Target:**
-    - `fn evict_for(&mut self, size: U16Vec2, frame: u64, age: u64, evictions: &mut Evictions) -> u32` and the same `age` on `evict_shelf`; both pass it to `is_idle(frame, age)`. `allocate` calls it with `GRACE_FRAMES` before `grow(Budget::Hard)` as today, and once `grow(Hard)` fails, again with `0`, looping while it evicts; then `Err(AtlasError::Full)`.
-    - Latches carry the age: `dry: Option<Dry>` with `struct Dry { frame: u64, age: u64 }`, `ShelfDry { frame, size, age }`; each covers a query of the same frame with `age >= self.age` (a larger age admits a subset). `unpin` and `stamp` still leave them, as `last_use == frame` is held at age 0 too.
-    - So `Full` means: what this display frame drew, or pins, fills the pages. It is permanent for the scene, so no retry can help and no bound on one is needed. The starvation log stays.
-    - Safe: an item drawn or queued for upload this frame has `last_use == frame`; the cutout tables of a plan are pinned; `Backdrops::prepare` stamps the held results first; cached text runs resolve their handles again. An item of the last frame that is needed later in this one is rasterized again.
-    - src/gpu/AGENTS.md:195-199: add to the clock bullet: "At four full pages the grace ends: an item this frame did not draw goes, as the other choice is a hole. As Skia evicts any flushed plot at its last page." The sentence that begins "Nothing drawn this display frame or the last goes" and "past them it refuses" follow. Docs of `Filed::Full` and `IconBackend::find` likewise.
-    - Tests (page_list/tests, 4 pages of 64², items of 32², so 16 fit): `at_the_hard_cap_a_list_refuses_until_a_frame_frees_one`: 16 at frame 0, the 17th at frame 0 is `Full`, the 17th at frame 1 evicts one and lands. New: 9 at frame 0, 9 others at frame 1: all placed, exactly 2 evictions, all of frame 0's. `the_pool_agrees_with_a_model_over_a_seeded_run`: an evicted item has `last_use < frame`, and `last_use + 1 < frame` while the list could still grow; its `refused > 0` may need a larger share of same-frame inserts. `a_dry_shelf_covers..` gets rows for the age.
-  - **Needs:** GA-2 is the matching half for backdrops; either may land first
-
-- [ ] **GA-2: With four result pages full of results drawn this frame, a small backdrop is refused and draws blank on every frame.**
-  - **Where and what:** src/gpu/backdrop/backdrops/mod.rs:~594-625: only `Oversized` falls back to scratch, and `Full` leaves the backdrop without a result (17 cards of 500 px). It contradicts src/gpu/AGENTS.md:172, which refuses "a hard cap that refuses an item, which would leave a backdrop the frame draws blank".
-  - **Target:** in `Backdrops::slot_for`, `Err(AtlasError::Full) => Kept::Scratch(pool.acquire_scratch(RESULTS, owner, size)?)`, as `Oversized` does. Only `Oversized`, a scratch past the device's limit, then leaves the function, and the `Full` arm in `prepare` (~375) goes as unreachable. AGENTS: "An item past half a page takes a scratch texture" gains "and so does a backdrop result that full pages refuse". Test in the backdrops tests: 4 pages of 64² filled with results of this frame, one more -> `ResultTexture::Scratch`, and no result evicted.
-  - **Note:** FR-1 makes it rarer, not unreachable
-
-- [ ] **GA-1: A purge after a dropped build panics: a page opened by that build has no texture when the purge moves its items.**
-  - **Where and what:** a build whose acquire fails never commits, so a page is open in the CPU half alone. `purge_atlases` (src/gpu/wgpu_backend/mod.rs:1254) purges first and commits after; the drain moves items off that page, and `AtlasTextures::commit` panics in every build at `.expect("a move's source page was committed")`.
-  - **Target:** in `purge_atlases`, commit once before the first `purge`. Extract the round's body: `fn commit_atlases(&mut self, rows: RowUpload)`: an encoder of its own, a `GpuCtx`, `atlas_textures.commit`, the gradient upload on `RowUpload::Upload`, then submit. Call it with `Skip` first, then once per round, with `Upload` on the last. Every open page then has its texture, and waiting moves of a decay land first. Cost: one more submission per purge.
-    Tests: atlas_textures/tests.rs: fill page 0, commit, open page 1 with one pinned item and no commit, advance, then commit -> purge -> commit until no more: no panic, the item sits on an open page and reads back its texels. src/host/offscreen/tests/purge.rs: build a frame without its submit, `purge_atlases`, then a frame that equals the reference.
-  - **Needs:** with GA-3 (the same loop)
-
-- [ ] **GA-3: Two half-empty pages can trade one item for ever: each decay moves it and stalls, and the other page's stall lifts.**
-  - **Where and what:** `is_stalled` compares a `DrainCount` that the drain's own move changes (src/gpu/atlas/page_list/mod.rs:894-907). A model of the packer, run by hand, runs the period-2 cycle through all 12 decays it was given; with a content version it ends after 2.
-  - **Target:** `PageList.content: u64`, bumped where an item is placed by `allocate`, where one is freed, and where `grow` enlarges a page; not by a drain's or a shrink's move. `Page::stalled: Option<u64>`; `is_stalled(idx)` is `stalled == Some(self.content)`. `DrainCount` leaves the stall and stays only as the drain choice's local counts. A page that stalled is tried again exactly when contents changed; the counts could also match again after an insert and an equal release that changed the shape.
-    Bound: `const PURGE_ROUNDS_MAX: usize = 2 * MAX_PAGES + 1;` (each of 4 pages stalls once, 3 close, 1 shrinks, 1 last round finds nothing) for the loops of `PageList::purge` and `purge_atlases`.
-    Tests: the modelled fill on pages of 64²: exactly two decays move, the third moves nothing. `a_drain_that_finds_no_room_stalls_until_its_count_moves` (renamed `.._until_the_contents_change`) and `a_shrink_opens_the_smallest_page_its_items_pack_into` assert `is_stalled(..)` in place of `DrainCount` values.
-  - **Needs:** with GA-1
-
-- [ ] **GP3: The mesh pipeline and the cutout bake skip the upload on an empty frame, so their buffers never step down.**
-  - **Where and what:** mesh_pipeline/mod.rs:90 returns before `upload_instances`; cutout_tables/mod.rs:135 returns before `self.tables.upload_instances`. `DynamicBuffer::upload_parts` states that an empty upload still ages the window. All other pipelines upload unconditionally. 1 M vertices and 3 M indices keep 29 MB.
-  - **Target:** delete `mesh_upload_required` and its two tests. `MeshPipeline::upload` always uploads the three streams; where `instances` is empty, `vertices` and `idxs` are replaced by `&[]` (a culled mesh leaves geometry in the store); else the two `debug_assert!`s stand. `CutoutTables::bake` uploads `&[]` to `self.tables` on its early return; keep the return before any pass. An empty upload in an open window is a compare and a max.
-    - Test in mesh_pipeline: 1000 vertices, 3000 indices, 100 instances -> capacities 1024, 4096, 128; after 2·EXPIRY_FRAMES frames with non-empty geometry and no instances -> 256, 1024, 64 (the capacities it is made at).
-
-- [ ] **GF2: After a recovery onto a device with a larger texture limit, a window stays at the old device's smaller extent.**
-  - **Where and what:** surface_manager/mod.rs `rebuilt` seeds from `old.size()`, already clamped; the one `resize` caller is a host resize event (src/host/winit/mod.rs:497).
-  - **Target:** src/gpu/surface/window_surface.rs: `struct Extent { wanted: UVec2, max: NonZeroU32 }` with `const fn configured(self) -> UVec2` (today's `clamp_extent`), held by `WindowSurface` in place of `max_extent`. `pub(super) const fn wanted(&self) -> UVec2`; `rebuilt` passes `old.wanted()`. `resize` always stores `wanted` and answers whether the configured size changed. `an_extent_holds_inside_the_device` moves onto `Extent::configured`, plus wanted (5000,100) at 4096 -> (4096,100) and at 8192 -> (5000,100).
-
-- [ ] **GF3: Damage canvases have no expiry.**
-  - **Where and what:** `RenderStream.canvases: [Option<DamageCanvas>; 2]`, written by `ensure_canvas` alone; src/gpu/AGENTS.md "Scratch decays".
-  - **Target:** `struct HeldCanvas { canvas: DamageCanvas, last_use: u64 }`; `ensure_canvas(.., frame: u64)` stamps it; `pub(crate) fn expire_canvases(&mut self, frame: u64)` drops each with `frame - last_use >= EXPIRY_FRAMES`, called by the backend on EVERY painted submit (beside wgpu_backend/mod.rs:485), not only on ones that use a canvas. Test, extending `a_stream_keeps_the_canvases_of_its_last_two_classes`: held at last_use + 119, gone at + 120, the other class kept by its own use.
-
-- [ ] **GF1: A read-back past 256 MiB ends the process on a healthy device.**
-  - **Where and what:** device_requirements.rs:99: only `max_texture_dimension_*` come from the adapter; `downlevel_defaults` holds 256 << 20 (wgpu-types limits.rs:660). `create_buffer_inner` refuses more, and device_health.rs asserts. A 10000x10000 offscreen frame asks for 400 MB. Raising it is safe: wgpu-core already caps the adapter's value to u32 where indirect validation needs it (instance.rs:618), and hal caps Linux Vulkan, GL and DX12 near 2 GiB.
-  - **Target:** `max_buffer_size: ceiling.max_buffer_size.max(BASELINE.max_buffer_size)` in `against`, so an adapter under 256 MiB is still refused. Bands are refused: what is left is a caller-supplied device at the default limit with a target over 64 Mpx, or a 16384² half-float target, for a multi-buffer map state on every capture. In their place `ReadbackStaging::new` asserts, in release too, `bytes <= gpu.device.limits().max_buffer_size` with the size and limit in the message, and `request_screenshot` and the offscreen docs gain that `# Panics`. `rows_into` reserves `self.row as usize * self.size.y as usize`, as the u32 product can wrap once the limit is up.
-    - Tests: `against` at a ceiling of 1 GiB -> 1 GiB; at 256 MiB -> 256 MiB; at 128 MiB -> `Limit { name: "max_buffer_size", .. }`.
-  - **Public API:** behavior only: `DeviceRequirements::limits` holds the adapter's buffer limit; two docs gain a `# Panics`
-  - **Decided:** the named panic: the caller chooses the size. Refused: a new `ScreenshotRefusal` case, a public enum change for a sizing error.
-
-- [ ] **FR-5, GP4: Retained buffers grow by `reserve_exact`, so a slowly growing scene reallocates on each frame that adds an entry.**
-  - **Where and what:** each site clears and refills a kept buffer: src/cascade/engine.rs:357, src/gpu/gpu_paint/gpu_views.rs:107, src/text/cosmic/mod.rs:593, src/widgets/dock/dock_view.rs:557, src/widgets/tabs/tabbed_view.rs:199, src/gpu/pipeline/quad_pipeline/cutout_plan/mod.rs:335-336. No recorded reason for the exact form (searched `.notes/` and the AGENTS files).
-  - **Target:** `reserve_exact` -> `reserve` at those seven calls. One-shot outputs keep the exact form (readback_staging, wgpu_image_store, icon_rasterizer, bitmap_raster). No test: the growth is std's. Cost: up to twice the entries' memory.
-
-- [ ] **GF6: `GpuTimings::for_runs` defines its two links twice.**
-  - **Where and what:** frame/gpu_timings/mod.rs:176-177 and :179-180.
-  - **Target:** delete one pair and its blank `///` line.
-
-- [ ] **GP6: `PassRecorder` keeps a third vertex-buffer slot nothing binds.**
-  - **Where and what:** every `.vertex(` under src, tests and benches: slots 0 and 1 only.
-  - **Target:** `const BUFFER_SLOTS: usize = 2;`, doc "Vertex-buffer slots: 0 and 1 (a mesh's instances, a shadow's corners)."
 
 ## Batch 5: one text position
 
@@ -2287,9 +2165,9 @@ Files: comments, doc comments, `AGENTS.md`, `.notes/PERF.md`; no code but CI-10'
   - **Where and what:** `Queue::present_with_damage` is public in wgpu 31 and "the texture must still contain the whole frame". `Buffer::map` (wgpu-core resource.rs:1118) holds the `map_state` lock across the whole map, which closes the race the test's comment names. In 31 a debug group still copies its label and pushes two commands (render.rs:4364); `as_hal_mut` still sets `EncodingApi::Raw`; `get_order` is unchanged.
   - **Target:** .notes/PERF.md "The partial frame's copy-out": "only buffer age, which wgpu does not expose, would let it write less; its `present_with_damage` still asks for the whole frame". map_state.rs: `headless_test_gpu()`, and the comment's second paragraph deleted. Drop "30" from device/gpu.rs:173, device/power_preference.rs:18, debug_marker.rs:4 and frame/gpu_timings/mod.rs:28; the claims stand.
 
-- [ ] **DU12: Two comments say something untrue.**
-  - **Where and what:** src/gpu/atlas/page_list/mod.rs:319, a doc line left from an earlier sentence; src/primitives/input/keyboard/key_text.rs:127 against `CAPACITY = 14` at :9.
-  - **Target:** delete "/// insert needs."; "three fit in 14 bytes".
+- [ ] **DU12: A comment says something untrue.**
+  - **Where and what:** src/primitives/input/keyboard/key_text.rs:127 against `CAPACITY = 14` at :9.
+  - **Target:** "three fit in 14 bytes".
 
 - [ ] **HW-10: a module doc does not say what the errors are of.**
   - **Where and what:** src/host/winit/error/mod.rs, line 1.

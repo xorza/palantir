@@ -590,7 +590,7 @@ impl CosmicMeasure {
             .layout_runs()
             .next()
         {
-            self.cut_glyphs.reserve_exact(run.glyphs.len());
+            self.cut_glyphs.reserve(run.glyphs.len());
             self.cut_glyphs
                 .extend(run.glyphs.iter().map(|g| ClusterGlyph {
                     start: g.start,

@@ -196,7 +196,7 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
         let pass = widget.record(ui, None, |ui| {
             let strip = ui.with_state::<TabItemBuf, _>(strip_id, |ui, buf| {
                 buf.items.clear();
-                buf.items.reserve_exact(options.len());
+                buf.items.reserve(options.len());
                 for (idx, option) in options.iter().enumerate() {
                     let text = ui.intern(label(option));
                     buf.items.push(TabItem {

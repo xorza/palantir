@@ -26,6 +26,14 @@ pub(crate) struct MeshUpload<'a> {
     pub(crate) instances: &'a [MeshInstance],
 }
 
+impl MeshUpload<'_> {
+    const NONE: Self = Self {
+        vertices: &[],
+        idxs: &[],
+        instances: &[],
+    };
+}
+
 /// One batch of mesh draws: the frame's per-draw column and this batch's slice. `items` is the
 /// same [`Span`] that indexes the instance buffer.
 #[derive(Clone, Copy, Debug)]
@@ -78,18 +86,23 @@ impl MeshPipeline {
         );
     }
 
-    pub(crate) fn upload(
-        &mut self,
-        ctx: &mut GpuCtx<'_>,
-        MeshUpload {
+    /// Uploads the frame's meshes, on a frame with none too, so the buffers step down. A culled
+    /// mesh leaves its geometry in the frame's store, which no instance reads.
+    pub(crate) fn upload(&mut self, ctx: &mut GpuCtx<'_>, meshes: MeshUpload<'_>) {
+        let MeshUpload {
             vertices,
             idxs,
             instances,
-        }: MeshUpload<'_>,
-    ) {
-        if !mesh_upload_required(vertices.len(), idxs.len(), instances.len()) {
-            return;
-        }
+        } = if meshes.instances.is_empty() {
+            MeshUpload::NONE
+        } else {
+            debug_assert!(
+                !meshes.vertices.is_empty(),
+                "mesh instances require vertices"
+            );
+            debug_assert!(!meshes.idxs.is_empty(), "mesh instances require indices");
+            meshes
+        };
         self.instances.upload_instances(ctx, instances);
         self.vertex_buffer.upload_instances(ctx, vertices);
         self.idx_buffer.upload_instances(ctx, idxs);
@@ -122,16 +135,6 @@ impl MeshPipeline {
             );
         }
     }
-}
-
-fn mesh_upload_required(vertices: usize, idxs: usize, instances: usize) -> bool {
-    if instances == 0 {
-        return false;
-    }
-    // Debug only: the counts come from the composer, so this checks the crate, not caller input.
-    debug_assert!(vertices != 0, "mesh instances require vertices");
-    debug_assert!(idxs != 0, "mesh instances require indices");
-    true
 }
 
 const MESH_VERTEX_ATTRS: [wgpu::VertexAttribute; 2] = [
@@ -191,14 +194,44 @@ const INSTANCE_LAYOUT: wgpu::VertexBufferLayout<'static> = pipeline_recipe::vert
 
 #[cfg(test)]
 mod tests {
-    use crate::gpu::pipeline::mesh_pipeline::mesh_upload_required;
+    use crate::common::expiry_window::EXPIRY_FRAMES;
+    use crate::gpu::pipeline::mesh_pipeline::{MeshPipeline, MeshUpload};
+    use crate::gpu::test_gpu::headless_test_gpu;
     use crate::internals::panic_probe;
+    use bytemuck::Zeroable;
 
+    /// Frames whose meshes are all culled step the buffers down to what they were made at, though
+    /// the store still holds the geometry: 1000 vertices, 3000 indices and 100 instances grow them
+    /// to 1024, 4096 and 128, which two expiry windows with no instance return to 256, 1024 and 64.
     #[test]
-    fn mesh_upload_requires_geometry_only_when_instances_exist() {
-        assert!(!mesh_upload_required(0, 0, 0));
-        assert!(!mesh_upload_required(3, 3, 0));
-        assert!(mesh_upload_required(3, 3, 1));
+    fn frames_with_no_mesh_step_the_buffers_down() {
+        let gpu = headless_test_gpu();
+        let layout = gpu
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor::default());
+        let mut pipeline = MeshPipeline::new(&gpu, &layout);
+        let (vertices, idxs) = (vec![Zeroable::zeroed(); 1000], vec![0; 3000]);
+        let instances = vec![Zeroable::zeroed(); 100];
+        let upload = |pipeline: &mut MeshPipeline, instances| {
+            gpu.frame(|ctx| {
+                let meshes = MeshUpload {
+                    vertices: &vertices,
+                    idxs: &idxs,
+                    instances,
+                };
+                pipeline.upload(ctx, meshes);
+            });
+            [
+                pipeline.vertex_buffer.capacity(),
+                pipeline.idx_buffer.capacity(),
+                pipeline.instances.capacity(),
+            ]
+        };
+        assert_eq!(upload(&mut pipeline, &instances), [1024, 4096, 128]);
+        for _ in 1..2 * EXPIRY_FRAMES {
+            upload(&mut pipeline, &[]);
+        }
+        assert_eq!(upload(&mut pipeline, &[]), [256, 1024, 64]);
     }
 
     /// The two geometry screens are `debug_assert!`s: the composer produced these counts.
@@ -208,11 +241,24 @@ mod tests {
         ignore = "probes a debug_assert!, which release compiles out"
     )]
     fn instances_without_geometry_are_screened() {
-        panic_probe::assert_panics_with("mesh instances require vertices", || {
-            mesh_upload_required(0, 3, 1)
-        });
-        panic_probe::assert_panics_with("mesh instances require indices", || {
-            mesh_upload_required(3, 0, 1)
-        });
+        let gpu = headless_test_gpu();
+        let layout = gpu
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor::default());
+        let (vertices, idxs, instances) = ([Zeroable::zeroed(); 3], [0; 3], [Zeroable::zeroed()]);
+        for (vertices, idxs, message) in [
+            (&[][..], &idxs[..], "mesh instances require vertices"),
+            (&vertices[..], &[][..], "mesh instances require indices"),
+        ] {
+            let mut pipeline = MeshPipeline::new(&gpu, &layout);
+            let meshes = MeshUpload {
+                vertices,
+                idxs,
+                instances: &instances,
+            };
+            panic_probe::assert_panics_with(message, || {
+                gpu.frame(|ctx| pipeline.upload(ctx, meshes));
+            });
+        }
     }
 }

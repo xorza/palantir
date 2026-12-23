@@ -356,7 +356,7 @@ impl CascadeEngine {
         let forest = source.forest;
         let total = forest.total_nodes();
         cascade.entries.clear();
-        cascade.entries.reserve_exact(total);
+        cascade.entries.reserve(total);
         cascade.hits.clear();
         cascade.scopes.clear();
         cascade.tab_stops.clear();

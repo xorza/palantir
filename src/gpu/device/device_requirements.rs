@@ -95,10 +95,14 @@ impl DeviceRequirements {
         // Raspberry Pi's V3D reports 15.
         //
         // Resolution comes from the adapter: the swapchain, `GpuView` targets and atlases are
-        // capped by `max_texture_dimension_2d`, and the baseline's 2048 would cap the window.
+        // capped by `max_texture_dimension_2d`, and the baseline's 2048 would cap the window. So
+        // does the buffer size, as a read-back holds a whole target: the baseline's 256 MiB end at
+        // 64 Mpx of 4-byte texels.
+        let baseline = wgpu::Limits::downlevel_defaults();
         let limits = wgpu::Limits {
             max_immediate_size: IMMEDIATES_BYTES,
-            ..wgpu::Limits::downlevel_defaults().using_resolution(ceiling.clone())
+            max_buffer_size: ceiling.max_buffer_size.max(baseline.max_buffer_size),
+            ..baseline.using_resolution(ceiling.clone())
         };
 
         let mut unmet = None;
@@ -235,6 +239,35 @@ mod tests {
                 required: 4,
                 available: 0,
             }
+        );
+    }
+
+    /// The device takes the adapter's buffer size, which bounds what one read-back holds, and an
+    /// adapter under the baseline's 256 MiB is refused.
+    #[test]
+    fn the_buffer_size_is_the_adapters() {
+        let negotiated = |mib: u64| {
+            let ceiling = Limits {
+                max_immediate_size: IMMEDIATES_BYTES,
+                max_buffer_size: mib << 20,
+                ..Limits::default()
+            };
+            DeviceRequirements::against(
+                DeviceRequirements::REQUIRED_FEATURES,
+                &ceiling,
+                Features::empty(),
+            )
+            .map(|requirements| requirements.limits.max_buffer_size)
+        };
+        assert_eq!(negotiated(1024), Ok(1024 << 20));
+        assert_eq!(negotiated(256), Ok(256 << 20));
+        assert_eq!(
+            negotiated(128),
+            Err(DeviceRequirementsError::Limit {
+                name: "max_buffer_size",
+                required: 256 << 20,
+                available: 128 << 20,
+            })
         );
     }
 

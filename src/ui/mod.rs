@@ -549,7 +549,9 @@ impl Ui {
     /// # Panics
     ///
     /// Panics if `region` is not finite: its corner and its size are *offsets*. A negative size is
-    /// an empty region.
+    /// an empty region. The frame that takes the image panics where its pixels, 4 bytes each, pass
+    /// the device's `max_buffer_size`, which
+    /// [`DeviceRequirements::limits`](crate::DeviceRequirements) takes from the adapter.
     #[track_caller]
     pub fn request_screenshot(
         &mut self,

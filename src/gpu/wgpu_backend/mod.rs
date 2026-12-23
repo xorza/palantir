@@ -54,7 +54,7 @@ use crate::common::tracy;
 use crate::diagnostics::gpu_pass_stats::{BatchKind, PassCounts};
 use crate::effect::effect_registry::EffectRegistry;
 use crate::gpu::atlas::atlas_textures::AtlasTextures;
-use crate::gpu::atlas::page_list::MAX_PAGES;
+use crate::gpu::atlas::page_list::PURGE_ROUNDS_MAX;
 use crate::gpu::atlas::row_texture::RowTexture;
 use crate::gpu::atlas::{AtlasPool, PoolConfig};
 use crate::gpu::backdrop::backdrops::{BackdropFrame, Backdrops};
@@ -482,12 +482,14 @@ impl WgpuBackend {
             },
         );
 
+        stream.expire_canvases(frame);
         let canvas_cut = self.canvas_cut(&submission, target);
         if let Some(CanvasCut { rect, .. }) = canvas_cut {
             stream.ensure_canvas(
                 &self.gpu,
                 target.texture().format(),
                 DamageCanvas::class(rect, target.size()),
+                frame,
             );
         }
 
@@ -1245,46 +1247,55 @@ impl WgpuBackend {
     }
 
     /// Give back all the atlas pool can at once, as the system runs short of memory, between two
-    /// frames: the pool purges and its textures follow on an encoder of their own, the purge's
-    /// moves first and the row texture last, so freed textures leave every group that binds them
-    /// and their memory returns at the device's next maintain. A purge whose drain moved items
-    /// commits them and purges again, a submission a round, as the move draw writes each commit's
-    /// rectangles from the start of one buffer. Every tenant drops what it took at once, as a
-    /// window's next frame decides what its backdrops hold before any submit.
+    /// frames: the pool purges and its textures follow, the purge's moves first and the row texture
+    /// last, so freed textures leave every group that binds them and their memory returns at the
+    /// device's next maintain. A purge whose drain moved items commits them and purges again, a
+    /// submission a round, as the move draw writes each commit's rectangles from the start of one
+    /// buffer. A commit goes before the first purge, so a page a build opened whose submit was
+    /// dropped has the texture its items may move from. Every tenant drops what it took at once, as
+    /// a window's next frame decides what its backdrops hold before any submit.
     pub(crate) fn purge_atlases(&mut self) {
+        self.commit_atlases(RowUpload::Skip);
         let mut more = true;
-        for _ in 0..=MAX_PAGES {
+        for _ in 0..PURGE_ROUNDS_MAX {
             more = self.atlas.purge();
-            let mut encoder =
-                self.gpu
-                    .device
-                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                        label: Some("palantir.atlas.purge"),
-                    });
-            // A purge runs between frames, on the pool's display frame, through the belt every
-            // frame writes through, each round a submit of its own.
-            let mut ctx = GpuCtx::new(
-                &self.gpu,
-                &mut self.staging,
-                &mut encoder,
-                self.atlas.frame(),
-            );
-            self.atlas_textures.commit(&mut ctx, &mut self.atlas);
-            if !more {
-                self.gradient
-                    .upload(&mut ctx, self.atlas.rows_mut().flush());
-            }
-            self.staging.finish_and_recall_on_submit(&encoder);
-            self.gpu.queue.submit(iter::once(encoder.finish()));
             if !more {
                 break;
             }
+            self.commit_atlases(RowUpload::Skip);
         }
-        debug_assert!(!more, "a purge lands within MAX_PAGES + 1 rounds");
+        debug_assert!(!more, "a purge lands within its rounds");
+        self.commit_atlases(RowUpload::Upload);
         self.frame_group.follow(&self.gpu, self.gradient.row_view());
         self.atlas_group.follow(&self.gpu, &self.atlas_textures);
         self.drop_evicted();
         self.backdrops.drop_groups();
+    }
+
+    /// Makes the atlas textures follow the pool between two frames, on the pool's display frame and
+    /// an encoder of their own, through the belt every frame writes through.
+    fn commit_atlases(&mut self, rows: RowUpload) {
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("palantir.atlas.purge"),
+            });
+        let mut ctx = GpuCtx::new(
+            &self.gpu,
+            &mut self.staging,
+            &mut encoder,
+            self.atlas.frame(),
+        );
+        self.atlas_textures.commit(&mut ctx, &mut self.atlas);
+        match rows {
+            RowUpload::Skip => {}
+            RowUpload::Upload => self
+                .gradient
+                .upload(&mut ctx, self.atlas.rows_mut().flush()),
+        }
+        self.staging.finish_and_recall_on_submit(&encoder);
+        self.gpu.queue.submit(iter::once(encoder.finish()));
     }
 
     /// The display frame `owner`'s next submit will belong to, which a build of it that paints
@@ -1301,6 +1312,14 @@ impl WgpuBackend {
             pool: &mut self.atlas,
         }
     }
+}
+
+/// Whether a commit of the atlases also uploads the gradient rows, which a purge does once, after
+/// its last round.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RowUpload {
+    Skip,
+    Upload,
 }
 
 /// The timing bucket and debug label a [`PaintTier`] replay lands in; exhaustive, so a new tier
