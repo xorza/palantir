@@ -1,5 +1,4 @@
 use crate::gpu::atlas::AtlasPool;
-use crate::gpu::atlas::atlas_handle::Placement;
 use crate::gpu::pipeline::quad_pipeline::QuadPipeline;
 use crate::gpu::pipeline::quad_pipeline::cutout_placements::{CutoutPlacements, CutoutPlacing};
 use crate::gpu::pipeline::quad_pipeline::cutout_plan::{
@@ -62,14 +61,6 @@ fn fill() -> QuadDrawRow {
 const WIDE: UVec2 = UVec2::new(8192, 8192);
 
 const DEVICE_EDGE: u32 = 16384;
-
-fn code_at(page: u8, x: u16, y: u16, side: u32) -> u32 {
-    CutoutPlan::code(Placement {
-        page,
-        origin: U16Vec2::new(x, y),
-        size: U16Vec2::splat(side as u16),
-    })
-}
 
 /// A pool of four 256² mask pages, none past its soft budget, which opens a page only once
 /// nothing on the others is evictable.
@@ -349,7 +340,7 @@ fn equal_corners_share_one_table() {
         drop_shadow(Size::new(500.0, 300.0), 8.0, 16.0),
     ]));
     let plan = plan_rows(&quads, WIDE);
-    let code = code_at(0, 0, 0, 87);
+    let code = CutoutPlan::code_at(0, 0, 0, 87);
     assert_eq!(
         plan.tables(),
         [BakeTable {
@@ -469,7 +460,7 @@ fn tables_take_the_pages_until_the_pool_is_full() {
     let placed: Vec<u32> = (0..16)
         .map(|k: usize| {
             let (x, y) = slots[k % 4];
-            code_at((k / 4) as u8, x, y, 87)
+            CutoutPlan::code_at((k / 4) as u8, x, y, 87)
         })
         .collect();
     assert_eq!(
@@ -505,17 +496,21 @@ fn a_table_keeps_its_place_across_frames_and_windows() {
     let code = |plan: &CutoutPlan, at: usize| plan.corners()[at].0[0];
     full_over(&mut first, &mut placing, &[shadow(8.0)]);
     let small = code(&first, 0);
-    assert_eq!(small, code_at(0, 0, 0, 87));
+    assert_eq!(small, CutoutPlan::code_at(0, 0, 0, 87));
 
     full_over(&mut first, &mut placing, &[shadow(8.0), shadow(14.0)]);
     assert_eq!(code(&first, 0), small, "the taller key moves no table");
     let tall = code(&first, 1);
-    assert_eq!(tall, code_at(0, 0, 88, 91));
+    assert_eq!(tall, CutoutPlan::code_at(0, 0, 88, 91));
 
     let mut second = CutoutPlan::new();
     full_over(&mut second, &mut placing, &[shadow(11.0)]);
     let other = code(&second, 0);
-    assert_eq!(other, code_at(0, 91, 88, 89), "a place of its own");
+    assert_eq!(
+        other,
+        CutoutPlan::code_at(0, 91, 88, 89),
+        "a place of its own"
+    );
     full_over(&mut first, &mut placing, &[shadow(8.0), shadow(14.0)]);
     assert_eq!([code(&first, 0), code(&first, 1)], [small, tall]);
 
@@ -555,16 +550,16 @@ fn a_shorter_table_takes_the_room_a_taller_one_missed() {
         tall,
         [
             CutoutPlan::NONE,
-            code_at(0, 0, 0, 164),
-            code_at(1, 0, 0, 164),
-            code_at(2, 0, 0, 164),
-            code_at(3, 0, 0, 164),
+            CutoutPlan::code_at(0, 0, 0, 164),
+            CutoutPlan::code_at(1, 0, 0, 164),
+            CutoutPlan::code_at(2, 0, 0, 164),
+            CutoutPlan::code_at(3, 0, 0, 164),
         ],
         "one tall table a page, the last placed past the pool"
     );
     assert_eq!(
         plan.corners()[5].0[0],
-        code_at(0, 0, 164, 87),
+        CutoutPlan::code_at(0, 0, 164, 87),
         "the short table on the open rows"
     );
 }
@@ -704,7 +699,7 @@ fn a_repaint_past_a_corners_region_bakes_what_it_reads() {
     let mut quad = inset_shadow(Size::new(200.0, 200.0), 7.25, 16.0);
     quad.geometry = F16x4::from_lanes([100.0, 0.0, 16.0, 0.0]);
     let mut plan = plan(&[quad]);
-    let code = code_at(0, 0, 0, 87);
+    let code = CutoutPlan::code_at(0, 0, 0, 87);
     assert_eq!(plan.corners(), [CornerTables([code; 4])]);
     let band = RepaintScissors::partial(&[URect::new(0, 0, 35, 72)]);
     assert_eq!(plan.build(&[quad], &band, WIDE), Census::Cur);
@@ -828,7 +823,7 @@ fn a_turned_shadow_is_tabled_in_its_own_frame() {
         assert!(one.tables().is_empty(), "{rotation}");
         let four = plan(&[long; 4]);
         assert_eq!(four.entries(), [ShadowEntry::TablesWide; 4], "{rotation}");
-        let code = code_at(0, 0, 0, 104);
+        let code = CutoutPlan::code_at(0, 0, 0, 104);
         assert_eq!(four.corners(), [CornerTables([code; 4]); 4], "{rotation}");
         assert_eq!(four.tables().len(), 1, "{rotation}");
         assert_eq!(four.tables()[0].key(), CutoutKey::new(8.0, 4.0));
@@ -836,7 +831,7 @@ fn a_turned_shadow_is_tabled_in_its_own_frame() {
 
     let square = turned(Size::new(328.0, 328.0), 26.0, 16.0, FRAC_PI_2);
     let mut plan = plan(&[square]);
-    let code = code_at(0, 0, 0, 98);
+    let code = CutoutPlan::code_at(0, 0, 0, 98);
     assert_eq!(plan.corners(), [CornerTables([code; 4])]);
     let band = RepaintScissors::partial(&[URect::new(136, 136, 64, 124)]);
     assert_eq!(plan.build(&[square], &band, WIDE), Census::Cur);

@@ -26,6 +26,7 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::checkbox::Checkbox;
 use crate::widgets::color_picker::ColorPicker;
+use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::combo_box::ComboBox;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::editable_label::EditableLabel;
@@ -34,11 +35,12 @@ use crate::widgets::grid::Grid;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::menu::menu_separator::MenuSeparator;
+use crate::widgets::menu_bar::MenuBar;
 use crate::widgets::modal::Modal;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
 use crate::widgets::progress_bar::ProgressBar;
-use crate::widgets::radio_group::RadioGroup;
+use crate::widgets::radio_group::{RadioGroup, RadioLook};
 use crate::widgets::scroll::Scroll;
 use crate::widgets::separator::Separator;
 use crate::widgets::slider::Slider;
@@ -160,6 +162,21 @@ fn forms(ui: &mut Ui, f: &mut Forms) {
                         options.option(pick).label("radio").show(ui);
                     }
                 });
+            RadioGroup::new(&mut f.pick)
+                .id_salt("probe-segments")
+                .look(RadioLook::Segment(None))
+                .show(ui, |ui, options| {
+                    for pick in 0..2 {
+                        options.option(pick).label("segment").show(ui);
+                    }
+                });
+            MenuBar::new().id_salt("probe-bar").show(ui, |bar| {
+                bar.menu("File", |_| {});
+            });
+            ColorSwatch::new(RgbaF32::WHITE)
+                .id_salt("probe-swatch")
+                .disabled(true)
+                .show(ui);
             ComboBox::new(&mut f.quality, QUALITIES)
                 .id_salt("probe-combo")
                 .show(ui);
@@ -237,6 +254,7 @@ fn probe(ui: &mut Ui, scene: &mut Scene) {
         .show(ui);
     ColorPicker::new(&mut scene.color)
         .id(WidgetId::from_hash("probe-picker"))
+        .alpha(true)
         .show(ui);
 }
 
@@ -270,7 +288,7 @@ fn render(theme: Theme, shaper: &TextShaper) -> Harness {
     h.frame(probe_modal);
     Menu::open_at(h.ui_mut(), menu_id(), Vec2::new(20.0, 20.0));
     let mut scene = Scene {
-        color: RgbaF32::srgb(0.2, 0.4, 0.6),
+        color: RgbaF32::srgb(0.2, 0.4, 0.6).with_alpha(0.5),
         ..Scene::default()
     };
     h.frame(|ui| probe(ui, &mut scene));

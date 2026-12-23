@@ -245,8 +245,11 @@ fn the_readouts_and_channel_edits_start_from_the_bound_color() {
     h.release(PointerButton::Left);
     frame(&mut h, id, &mut color);
     let got = color.to_srgba8();
-    assert!(got.r > 0, "R moved: {got:?}");
-    assert_eq!((got.g, got.b), (0, 255), "G and B kept: {got:?}");
+    assert_eq!(
+        (got.r, got.g, got.b),
+        (30, 0, 255),
+        "a step a pixel on R, G and B kept"
+    );
 }
 
 /// The swatch row is hidden by default and under `SwatchRow::None`, shows the sixteen presets

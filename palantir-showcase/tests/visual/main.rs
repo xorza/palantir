@@ -1,6 +1,12 @@
-//! Visual regression suite: drives `Ui` headlessly through wgpu, reads the texture back and compares against golden PNGs in `palantir-showcase/tests/visual/golden/`; failures dump artifacts under `palantir-showcase/tests/visual/output/<name>/`.
+//! Visual regression suite: drives `Ui` headlessly through wgpu, reads the texture back and either
+//! probes its pixels, holds it to another render, or compares it against a golden PNG in
+//! `palantir-showcase/tests/visual/golden/`; failures dump artifacts under
+//! `palantir-showcase/tests/visual/output/<name>/`.
 //!
-//! Both directories are gitignored, so baselines are local. A fresh checkout has none: the first run writes each golden and fails it, so someone looks before it becomes the reference.
+//! Both directories are gitignored, so baselines are local, and a test that draws a golden is
+//! `#[ignore]`d: `cargo gate-test` runs the others, `cargo visual` all. A fresh checkout has no
+//! golden: the first `cargo visual` writes each and fails it, so someone looks before it becomes
+//! the reference.
 //!
 //! `visual_rig` raises the UI, `theme/` holds the themes it wears, `palantir::golden` compares, `fixtures/` holds the scenes. Name each new golden in `golden_name`.
 
@@ -17,7 +23,7 @@ mod theme;
 mod visual_rig;
 
 use palantir::glam::UVec2;
-use palantir::{FramePaint, RgbaF32, SrgbaU8, Ui, WindowCommand, WindowConfig, WindowToken};
+use palantir::{FramePaint, RgbaF32, SrgbaU8, Ui};
 
 use crate::visual_rig::VisualRig;
 
@@ -53,28 +59,4 @@ fn readback_returns_clear_color_for_empty_scene() {
     for (UVec2 { x, y }, p) in img.enumerate_texels() {
         fixtures::assert_px(p, expected, format_args!("clear pixel ({x}, {y})"));
     }
-}
-
-/// The offscreen host has no window lifecycle: a frame's opens and closes are recorded for the
-/// app to read, and the frame paints as any other.
-#[test]
-fn an_offscreen_frame_records_its_window_commands() {
-    let size = UVec2::new(16, 16);
-    let mut h = VisualRig::new(size);
-    h.size(UVec2::new(16, 16))
-        .clear(RgbaF32::BLACK)
-        .frame(|ui| {
-            ui.open_window(WindowToken(1), WindowConfig::new("other"));
-            ui.close_window(WindowToken(2));
-        });
-    assert!(matches!(
-        h.host.window_commands(),
-        [
-            WindowCommand::Open {
-                token: WindowToken(1),
-                ..
-            },
-            WindowCommand::Close(WindowToken(2))
-        ]
-    ));
 }

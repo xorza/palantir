@@ -2,6 +2,7 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::color::color_model::ColorModel;
 use crate::primitives::color::srgba_u8::SrgbaU8;
+use crate::primitives::color::tests::hue_gap;
 use crate::primitives::math::domain::internals::assert_close;
 
 /// Hue of each sRGB cube corner from the reference port; the test re-derives them.
@@ -74,11 +75,6 @@ fn pure_blue_lies_outside_the_cube() {
         "blue value {}",
         coords.value()
     );
-}
-
-fn hue_gap(a: f32, b: f32) -> f32 {
-    let raw = (a - b).abs();
-    raw.min(1.0 - raw)
 }
 
 /// The forward map lands a hair outside the gamut at the red corner (-1/255); the clamp stops it

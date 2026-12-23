@@ -2,8 +2,9 @@
 
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
-    Border, Configure, Corners, Fit, GlyphFont, Gradient, IconPaint, Image, ImagePaint, LineCap,
-    Mesh, Paint, PaintAnimation, Panel, Rect, RgbaF32, Shadow, Shape, Sizing, Stroke, Ui, WidgetId,
+    Border, Configure, Corners, Fit, GlyphFont, Gradient, IconPaint, Image, ImageHandle,
+    ImagePaint, LineCap, Mesh, Paint, PaintAnimation, Panel, Rect, RgbaF32, Shadow, Shape, Sizing,
+    Stroke, Ui, WidgetId,
 };
 
 use crate::fixtures::icon;
@@ -23,9 +24,22 @@ fn owner(ui: &mut Ui, id: &str, body: impl FnOnce(&mut Ui)) {
         .show(ui, body);
 }
 
+/// A 2×2 image, each texel its own color.
+fn four_colors(h: &VisualRig) -> ImageHandle {
+    let texels = [
+        [230, 70, 60, 255],
+        [60, 160, 230, 255],
+        [250, 210, 60, 255],
+        [80, 200, 110, 255],
+    ];
+    let image = Image::from_srgba8(UVec2::new(2, 2), texels.concat()).unwrap();
+    h.host.ui().load_image(&image).unwrap()
+}
+
 /// Pin: a rounded bordered triangle and a three-color mesh, each turned 30° about its owner's
 /// center. The triangle keeps its rounding and stroke width; the mesh keeps its vertex colors.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn a_turned_triangle_and_mesh_match_golden() {
     let mut mesh = Mesh::new();
     let a = mesh.add_vertex(Vec2::new(15.0, 80.0), RgbaF32::srgb(1.0, 0.3, 0.3));
@@ -61,6 +75,7 @@ fn a_turned_triangle_and_mesh_match_golden() {
 /// gradient on a sharp triangle and a radial one on a rounded bordered triangle, each still, then
 /// the linear one turned 30°, its bands turned with its edges.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn triangle_gradients_match_golden() {
     let triangle = || {
         Shape::triangle(
@@ -96,6 +111,7 @@ fn triangle_gradients_match_golden() {
 /// an inset shadow, and a square dot, the cap a curve of no length paints. A light fill marks each
 /// shadow's source, so the turned shadow shows against it.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn turned_quads_match_golden() {
     let source = Rect::new(20.0, 30.0, 60.0, 40.0);
     GoldenName::TurnedQuads.assert_scene(UVec2::new(670, 120), |ui| {
@@ -161,18 +177,12 @@ fn turned_quads_match_golden() {
 /// times across. The texels turn with the rect, and the turned edges fade over the AA width as a
 /// quad's do.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn turned_images_match_golden() {
-    let texels = [
-        [230, 70, 60, 255],
-        [60, 160, 230, 255],
-        [250, 210, 60, 255],
-        [80, 200, 110, 255],
-    ];
-    let image = Image::from_srgba8(UVec2::new(2, 2), texels.concat()).unwrap();
     let mut h = VisualRig::new(UVec2::new(230, 120));
-    let handle = h.host.ui().load_image(&image).unwrap();
+    let handle = four_colors(&h);
     let source = Rect::new(20.0, 30.0, 60.0, 40.0);
-    let capture = h.settled_frame(0, |ui| {
+    let capture = h.frame(|ui| {
         Panel::hstack().auto_id().padding(10.0).show(ui, |ui| {
             owner(ui, "fill", |ui| {
                 if let Some(shape) = ui.add_shape(
@@ -199,19 +209,13 @@ fn turned_images_match_golden() {
 /// contained one in a wider rounded rect, which shows nothing past its own square, its sides faded
 /// there, and the stretched one turned 30°, its corners turned with it.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn rounded_images_match_golden() {
-    let texels = [
-        [230, 70, 60, 255],
-        [60, 160, 230, 255],
-        [250, 210, 60, 255],
-        [80, 200, 110, 255],
-    ];
-    let image = Image::from_srgba8(UVec2::new(2, 2), texels.concat()).unwrap();
     let mut h = VisualRig::new(UVec2::new(340, 120));
-    let handle = h.host.ui().load_image(&image).unwrap();
+    let handle = four_colors(&h);
     let source = Rect::new(20.0, 30.0, 60.0, 40.0);
     let rounded = Shape::rect().at(source).corners(Corners::all(12.0));
-    let capture = h.settled_frame(0, |ui| {
+    let capture = h.frame(|ui| {
         Panel::hstack().auto_id().padding(10.0).show(ui, |ui| {
             owner(ui, "fill", |ui| {
                 ui.add_shape(rounded, ImagePaint::new(handle.clone()).fit(Fit::Fill));
@@ -235,16 +239,10 @@ fn rounded_images_match_golden() {
 /// over a rounded triangle, contained in a wide one, which shows nothing past the image's own
 /// square, and the stretched one turned 30°, the image turned with it.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn triangle_images_match_golden() {
-    let texels = [
-        [230, 70, 60, 255],
-        [60, 160, 230, 255],
-        [250, 210, 60, 255],
-        [80, 200, 110, 255],
-    ];
-    let image = Image::from_srgba8(UVec2::new(2, 2), texels.concat()).unwrap();
     let mut h = VisualRig::new(UVec2::new(340, 120));
-    let handle = h.host.ui().load_image(&image).unwrap();
+    let handle = four_colors(&h);
     let rounded = Shape::triangle(
         Vec2::new(15.0, 80.0),
         Vec2::new(85.0, 80.0),
@@ -256,7 +254,7 @@ fn triangle_images_match_golden() {
         Vec2::new(95.0, 70.0),
         Vec2::new(50.0, 30.0),
     );
-    let capture = h.size(UVec2::new(340, 120)).settled_frame(0, |ui| {
+    let capture = h.frame(|ui| {
         Panel::hstack().auto_id().padding(10.0).show(ui, |ui| {
             owner(ui, "fill", |ui| {
                 ui.add_shape(rounded, ImagePaint::new(handle.clone()).fit(Fit::Fill));
@@ -280,6 +278,7 @@ fn triangle_images_match_golden() {
 /// as one run about the owner's center, filtered rather than drawn texel for texel; the icon keeps
 /// its own colors.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn a_turned_label_and_icon_match_golden() {
     GoldenName::TurnedTextAndIcon.assert_scene(UVec2::new(220, 120), |ui| {
         let icons = ui.load_icons(icon::atlas());

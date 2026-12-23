@@ -122,10 +122,6 @@ struct ExternalReplacementCase {
 
 #[test]
 fn external_buffer_replacement_repairs_offsets_before_edit_and_navigation() {
-    fn word_nav(key: Key) -> KeyPress {
-        KeyPress::with(key, Modifiers::CTRL)
-    }
-
     let cases = [
         // Old buffer "a" left caret byte 1; the longer "é" keeps 1 in bounds but makes it an
         // interior UTF-8 byte.
@@ -193,7 +189,7 @@ fn external_buffer_replacement_repairs_offsets_before_edit_and_navigation() {
             caret: 1,
             selection: None,
             drag_anchor: None,
-            key: word_nav(Key::ArrowRight),
+            key: ctrl_press(Key::ArrowRight),
             repaired_caret: 0,
             repaired_selection: None,
             repaired_drag_anchor: None,
@@ -207,7 +203,7 @@ fn external_buffer_replacement_repairs_offsets_before_edit_and_navigation() {
             caret: 2,
             selection: None,
             drag_anchor: None,
-            key: word_nav(Key::ArrowLeft),
+            key: ctrl_press(Key::ArrowLeft),
             repaired_caret: 1,
             repaired_selection: None,
             repaired_drag_anchor: None,

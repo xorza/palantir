@@ -10,8 +10,6 @@ use crate::primitives::paint::image::Image;
 use std::env;
 use std::fs;
 use std::io;
-use std::process;
-use std::thread;
 
 /// How far an image may stray from its comparison, as a WPT fuzzy match: at most `max_pixels`
 /// pixels may differ, none by more than `max_delta` per channel. [`Self::EXACT`] is the default.
@@ -96,7 +94,8 @@ enum OnMismatch {
 }
 
 /// A directory of golden images and the tolerance they are held to: goldens at
-/// `<root>/golden/<name>.png`, failure artifacts in `<root>/output/<name>/`.
+/// `<root>/golden/<name>.png`, each beside the `<name>.adapter` that names the adapter it was
+/// written on, failure artifacts in `<root>/output/<name>/`.
 #[derive(Debug, Clone)]
 #[must_use]
 pub struct Goldens {
@@ -104,8 +103,6 @@ pub struct Goldens {
     tolerance: Tolerance,
     adapter: Option<String>,
 }
-
-const ADAPTER_FILE: &str = "adapter.txt";
 
 /// A comparison that failed: the two images and what [`Tolerance::diff`] measured.
 #[derive(Clone, Copy, Debug)]
@@ -125,16 +122,17 @@ impl Goldens {
         }
     }
 
-    /// Names the adapter this run draws on, as the suite's GPU reports it. It is recorded in an
-    /// `adapter.txt` sidecar on first compare; a later run on another adapter fails with that
-    /// reason rather than a pixel diff. An `UPDATE_GOLDEN` run adopts the new adapter.
+    /// Names the adapter this run draws on, as the suite's GPU reports it. Each golden is held to
+    /// the adapter recorded when it was written: a run on another one, or a golden with no
+    /// record, fails with that reason rather than a pixel diff. An `UPDATE_GOLDEN` run records
+    /// this adapter for the goldens it compares, and leaves the others to theirs.
     pub fn with_adapter(mut self, adapter: impl Into<String>) -> Self {
         self.adapter = Some(adapter.into());
         self
     }
 
-    /// The golden files no name in `names` claims, sorted; a suite asserts this empty. A missing
-    /// golden directory holds none.
+    /// The goldens and adapter records no name in `names` claims, sorted; a suite asserts this
+    /// empty. A missing golden directory holds none.
     ///
     /// # Panics
     ///
@@ -150,7 +148,8 @@ impl Goldens {
         let mut orphans: Vec<PathBuf> = entries
             .map(|entry| entry.expect("read golden directory entry").path())
             .filter(|path| {
-                path.extension().is_some_and(|ext| ext == "png")
+                path.extension()
+                    .is_some_and(|ext| ext == "png" || ext == "adapter")
                     && path
                         .file_stem()
                         .and_then(|stem| stem.to_str())
@@ -169,6 +168,10 @@ impl Goldens {
 
     fn golden_path(&self, name: &str) -> PathBuf {
         self.root.join("golden").join(format!("{name}.png"))
+    }
+
+    fn adapter_path(&self, name: &str) -> PathBuf {
+        self.root.join("golden").join(format!("{name}.adapter"))
     }
 
     fn output_dir(&self, name: &str) -> PathBuf {
@@ -218,11 +221,13 @@ impl Goldens {
 
     #[track_caller]
     fn check(&self, name: &str, actual: &Image, on_mismatch: OnMismatch) {
-        self.check_adapter(on_mismatch);
         let golden = self.golden_path(name);
         let output = self.output_dir(name);
         if !golden.exists() {
-            self.write(&golden, actual);
+            fs::create_dir_all(golden.parent().expect("golden path has a directory"))
+                .expect("create golden directory");
+            save(actual, &golden);
+            self.record_adapter(name);
             if on_mismatch == OnMismatch::Rewrite {
                 return;
             }
@@ -232,15 +237,20 @@ impl Goldens {
             );
         }
 
+        if on_mismatch == OnMismatch::Fail {
+            self.check_adapter(name);
+        }
         let expected = load(&golden);
         let report =
             (actual.size() == expected.size()).then(|| self.tolerance.diff(actual, &expected));
-        if report.as_ref().is_some_and(DiffReport::passes) {
-            Self::clear_output(&output);
-            return;
-        }
+        let passes = report.as_ref().is_some_and(DiffReport::passes);
         if on_mismatch == OnMismatch::Rewrite {
-            self.write(&golden, actual);
+            if !passes {
+                save(actual, &golden);
+            }
+            self.record_adapter(name);
+        }
+        if passes || on_mismatch == OnMismatch::Rewrite {
             Self::clear_output(&output);
             return;
         }
@@ -267,38 +277,36 @@ impl Goldens {
     }
 
     #[track_caller]
-    fn check_adapter(&self, on_mismatch: OnMismatch) {
+    fn check_adapter(&self, name: &str) {
         let Some(adapter) = &self.adapter else {
             return;
         };
-        let sidecar = self.root.join("golden").join(ADAPTER_FILE);
-        match fs::read_to_string(&sidecar) {
-            Ok(stored) if stored == *adapter => {}
-            Ok(stored) if on_mismatch == OnMismatch::Fail => panic!(
-                "the goldens in {} were written on adapter {stored:?}, and this run draws on \
-                 {adapter:?}.\nRe-run with {UPDATE}=1 to adopt this adapter's goldens.",
-                sidecar.parent().expect("sidecar has a directory").display()
-            ),
-            Ok(_) => Self::write_sidecar(&sidecar, adapter),
+        let record = self.adapter_path(name);
+        let writer = match fs::read_to_string(&record) {
+            Ok(stored) if stored == *adapter => return,
+            Ok(stored) => format!("written on adapter {stored:?}"),
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                Self::write_sidecar(&sidecar, adapter);
+                "written on no recorded adapter".to_owned()
             }
-            Err(error) => panic!("read {}: {error}", sidecar.display()),
-        }
+            Err(error) => panic!("read {}: {error}", record.display()),
+        };
+        panic!(
+            "the golden `{name}` was {writer}, and this run draws on {adapter:?}.\n\
+             Re-run with {UPDATE}=1 to adopt this adapter's goldens."
+        );
     }
 
-    // Written beside and renamed into place: tests compare in parallel, and a plain write
-    // truncates first.
-    fn write_sidecar(sidecar: &Path, adapter: &str) {
-        let dir = sidecar.parent().expect("sidecar has a directory");
-        fs::create_dir_all(dir).expect("create golden directory");
-        let staged = dir.join(format!(
-            "{ADAPTER_FILE}.{}.{:?}.tmp",
-            process::id(),
-            thread::current().id()
-        ));
-        fs::write(&staged, adapter).expect("stage the adapter sidecar");
-        fs::rename(&staged, sidecar).expect("move the adapter sidecar into place");
+    // A run that names no adapter removes the record, which names an earlier writer.
+    fn record_adapter(&self, name: &str) {
+        let record = self.adapter_path(name);
+        let recorded = match &self.adapter {
+            Some(adapter) => fs::write(&record, adapter),
+            None => match fs::remove_file(&record) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+                removed => removed,
+            },
+        };
+        recorded.unwrap_or_else(|error| panic!("record {}: {error}", record.display()));
     }
 
     fn record_failure(&self, output: &Path, failure: Failure<'_>) -> String {
@@ -330,12 +338,6 @@ impl Goldens {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => panic!("clear {}: {error}", output.display()),
         }
-    }
-
-    fn write(&self, golden: &Path, actual: &Image) {
-        fs::create_dir_all(golden.parent().expect("golden path has a directory"))
-            .expect("create golden directory");
-        save(actual, golden);
     }
 }
 

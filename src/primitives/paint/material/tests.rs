@@ -471,12 +471,15 @@ fn a_saturated_fill_holds_the_ink_at_the_text_contrast() {
             (scale <= 1.0).then(|| hue.map(|c| c * scale))
         })
     };
-    let stored = |backdrop: [f64; 3], fill: RgbaF32, step: f64| {
-        let alpha = f64::from(fill.a);
-        let mixed: [f64; 3] =
-            std::array::from_fn(|i| (1.0 - alpha) * backdrop[i] + alpha * channels(fill)[i]);
-        luminance(mixed.map(|c| srgb_reference::decode(srgb_reference::encode(c) + step)))
-    };
+    let stored =
+        |backdrop: [f64; 3], fill: RgbaF32, step: f64| {
+            let alpha = f64::from(fill.a);
+            let mixed: [f64; 3] =
+                std::array::from_fn(|i| (1.0 - alpha) * backdrop[i] + alpha * channels(fill)[i]);
+            luminance(mixed.map(|c| {
+                srgb_reference::decode((srgb_reference::encode(c) + step).clamp(0.0, 1.0))
+            }))
+        };
 
     let light = RgbaF32::hex(0xebebeb);
     let light_y = f64::from(light.luminance());

@@ -1,21 +1,13 @@
 //! Showcase regressions where two Grid cells (or back-to-back grids in a vstack) painted over each other, pinned by arranged-rect order and `DrawText` x positions.
 
-use crate::common::content_hash::ContentHash;
 use crate::host::harness::Harness;
 use crate::internals::layout_rig::{GridTracks, LayoutRig, NodeRecorder, TextRun};
 use crate::internals::paint_capture::PaintCall;
-use crate::primitives::color::RgbaF32;
-use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
-use crate::primitives::paint::border::Border;
-use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::paint::Paint;
-use crate::primitives::paint::shadow::Shadow;
 use crate::text::wrap::TextWrap;
-use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use crate::widgets::{grid::Grid, panel::Panel, text::Text};
@@ -37,30 +29,6 @@ fn section(rec: &mut NodeRecorder<'_>, id: &str, body: impl FnOnce(&mut NodeReco
         rec.text_leaf(&format!("{id}-title"), Widget::leaf(), title);
         body(rec);
     });
-}
-
-/// A titled Fill section of the showcase, painted as it paints one.
-fn chrome_section(ui: &mut Ui, id: &'static str, body: &mut dyn FnMut(&mut Ui)) {
-    Panel::vstack()
-        .id(WidgetId::from_hash(id))
-        .size(SizeSpec::FILL_W)
-        .gap(6.0)
-        .padding(8.0)
-        .chrome(Chrome {
-            corners: Corners::all(4.0),
-            paint: Paint {
-                fill: RgbaF32::srgb(0.16, 0.18, 0.22).into(),
-                border: Border::new(RgbaF32::srgb(0.30, 0.34, 0.42), 1.0),
-                shadow: Shadow::NONE,
-            },
-        })
-        .show(ui, |ui| {
-            Text::new("title")
-                .id(WidgetId::from_hash(("section-title", id)))
-                .font_size(12.0)
-                .show(ui);
-            body(ui);
-        });
 }
 
 /// Two cells in a Grid with a wrapping text column must not overlap, across a default-sized Grid with two Hug cols and a FILL Grid with Hug + Fill cols (the property-grid pattern).
@@ -232,108 +200,4 @@ fn property_grid_emits_distinct_drawtext_x_positions() {
         [0.0, 0.0, title.size.w.max(description.size.w) + 16.0],
         "Title and Lorem texts must paint at different x",
     );
-}
-
-/// Diagnostic full-showcase repro for the bug where two texts emit `DrawText` at the same (x, y).
-#[test]
-fn text_layouts_full_showcase_drawtext_dump() {
-    let mut h = Harness::mono(UVec2::new(1620, 980));
-    h.frame(|ui| {
-        Panel::vstack().auto_id()
-        .padding(12.0)
-        .gap(12.0)
-        .size(SizeSpec::FILL)
-        .show(ui, |ui| {
-            Panel::hstack().auto_id()
-                .size(SizeSpec::FILL_W)
-                .show(ui, |_| {});
-            Panel::zstack().auto_id()
-                .size(SizeSpec::FILL)
-                .padding(16.0)
-                .show(ui, |ui| {
-                    Panel::vstack().auto_id()
-                        .gap(16.0)
-                        .size(SizeSpec::FILL)
-                        .show(ui, |ui| {
-                            chrome_section(ui, "two-hug-columns", &mut |ui| {
-                                Grid::new().id(WidgetId::from_hash("two-hug-inner"))
-                                    .cols([Track::HUG, Track::HUG])
-                                    .rows([Track::HUG])
-                                    .line_gap(0.0).gap(16.0)
-                                    .show(ui, |ui| {
-                                        Text::new(PARAGRAPH).auto_id()
-                                            .font_size(14.0)
-                                            .text_wrap(TextWrap::WrapWithOverflow)
-                                            .grid_cell((0, 0))
-                                            .show(ui);
-                                        Text::new("right column").auto_id()
-                                            .font_size(14.0)
-                                            .grid_cell((0, 1))
-                                            .show(ui);
-                                    });
-                            });
-                            chrome_section(ui, "property-grid", &mut |ui| {
-                                Grid::new().id(WidgetId::from_hash("property-grid-inner"))
-                                    .size(SizeSpec::FILL_W)
-                                    .cols([Track::HUG, Track::FILL])
-                                    .rows([Track::HUG, Track::HUG, Track::HUG])
-                                    .line_gap(6.0).gap(16.0)
-                                    .show(ui, |ui| {
-                                        Text::new("Title:").auto_id()
-                                            .font_size(14.0)
-                                            .grid_cell((0, 0))
-                                            .show(ui);
-                                        Text::new(
-                                            "Lorem Ipsum is simply dummy text of the printing industry.",
-                                        ).auto_id()
-                                        .font_size(14.0)
-                                        .text_wrap(TextWrap::WrapWithOverflow)
-                                        .grid_cell((0, 1))
-                                        .show(ui);
-                                        Text::new("Description:").auto_id()
-                                            .font_size(14.0)
-                                            .grid_cell((1, 0))
-                                            .show(ui);
-                                        Text::new(PARAGRAPH).auto_id()
-                                            .font_size(14.0)
-                                            .text_wrap(TextWrap::WrapWithOverflow)
-                                            .grid_cell((1, 1))
-                                            .show(ui);
-                                        Text::new("Tags:").auto_id()
-                                            .font_size(14.0)
-                                            .grid_cell((2, 0))
-                                            .show(ui);
-                                        Text::new("layout, grid, intrinsic, wrapping, css").auto_id()
-                                            .font_size(14.0)
-                                            .text_wrap(TextWrap::WrapWithOverflow)
-                                            .grid_cell((2, 1))
-                                            .show(ui);
-                                    });
-                            });
-                        });
-                });
-        });
-    });
-
-    let cmds = h.encode_paint();
-    let mut entries: Vec<(f32, f32, ContentHash)> = Vec::new();
-    for command in &cmds.calls {
-        if let PaintCall::Text(payload, _) = command {
-            entries.push((
-                payload.rect.min.x,
-                payload.rect.min.y,
-                payload.text.key.text_hash,
-            ));
-        }
-    }
-    for i in 0..entries.len() {
-        for j in (i + 1)..entries.len() {
-            let (xi, yi, hi) = entries[i];
-            let (xj, yj, hj) = entries[j];
-            assert!(
-                !(hi != hj && (xi - xj).abs() < 0.5 && (yi - yj).abs() < 0.5),
-                "two distinct texts at same (x,y): #{i} hash={hi:?} vs #{j} hash={hj:?} at ({xi}, {yi})",
-            );
-        }
-    }
 }

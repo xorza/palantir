@@ -36,3 +36,19 @@ impl PartialOrd for BackdropKey {
         Some(self.cmp(other))
     }
 }
+
+#[cfg(test)]
+pub(crate) mod internals {
+    use crate::primitives::identity::backdrop_key::BackdropKey;
+    use crate::primitives::identity::widget_id::WidgetId;
+
+    impl BackdropKey {
+        /// Backdrop `i` of the owner `"backdrop"`.
+        pub(crate) fn fixture(i: u32) -> Self {
+            Self {
+                owner: WidgetId::from_hash("backdrop"),
+                shape: i,
+            }
+        }
+    }
+}

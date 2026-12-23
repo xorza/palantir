@@ -689,7 +689,13 @@ fn spread_radius(r: [f32; 4], s: f32) -> [f32; 4] {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
+    #[cfg(test)]
+    use crate::gpu::atlas::atlas_handle::Placement;
+    #[cfg(test)]
+    use crate::gpu::pipeline::quad_pipeline::cutout_plan::texel;
     use crate::gpu::pipeline::quad_pipeline::cutout_plan::{CutoutMode, CutoutPlan};
+    #[cfg(test)]
+    use glam::U16Vec2;
 
     impl CutoutPlan {
         /// A plan that shades every corner, the reference the visual suite holds the tables to.
@@ -700,6 +706,16 @@ pub(crate) mod internals {
         #[cfg(test)]
         pub(crate) const fn table_side(table: u32) -> u32 {
             ((table >> Self::SIDE_SHIFT) & (Self::MAX_SIDE - 1)) + 1
+        }
+
+        /// [`Self::code`] of a `side`-square table at `(x, y)` of `page`.
+        #[cfg(test)]
+        pub(crate) fn code_at(page: u8, x: u16, y: u16, side: u32) -> u32 {
+            Self::code(Placement {
+                page,
+                origin: U16Vec2::new(x, y),
+                size: U16Vec2::splat(texel(side)),
+            })
         }
     }
 }

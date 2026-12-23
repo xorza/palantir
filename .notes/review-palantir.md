@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 6 batches, 62 items
+- [Part 2: Plan](#part-2-plan): 5 batches, 48 items
 
 # Part 1: Proposal
 
@@ -22,9 +22,7 @@ what some values *mean*, and gives a few rules one owner. It moves no layer.
 
 Ordered by what they cost a person using an app.
 
-1. **Checks that cannot fail.** Tests that compare a value with itself or with a range, and 60 GPU
-    tests no gate runs. (SW3, DU5, WR-9, CM-4, CM-6)
-2. **One file holds two structures.** Three pairs of modules that import each other. (MG1 to MG3)
+1. **One file holds two structures.** Three pairs of modules that import each other. (MG1 to MG3)
 
 An item no cause names is a fault of its own.
 
@@ -302,8 +300,6 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   answers `ValueResponse`. `TextEdit` keeps committing each session, changed or not, as a caller may
   act on the confirmation. Refused: a shared commit type, as "differs" is another question in each
   widget; what they share is one test.
-- **The visual tests that need no golden join the gate**, if they fit its time; the goldens stay by
-  hand. Refused: the whole suite by hand, which leaves the damage oracle unrun.
 - **The public names follow the rules `AGENTS.md` states**, and are renamed where they do not, in a
   batch of their own: `desktop_pos`, `ScreenshotError`, `set_time`, `Palette::stock`,
   `scroll_notches`. Refused: a noted exception for each.
@@ -330,86 +326,6 @@ A choice an item marks *Decided* is settled.
 The `before` baselines a timing item compares with are criterion's, in the target folder of the apple
 host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before` makes them again and
 compares. Benches run on an idle machine, one at a time, by the rules of `ps/benches/AGENTS.md`.
-
-## Batch 15: tests and lints
-
-Files: `clippy.toml`, `src/golden/`, `src/common/sync.rs`, `src/widgets/tests/`, the test files named, `ps/tests/`
-
-CM-4 asks for one `UPDATE_GOLDEN=1` run after it.
-
-- [ ] **SW3: 60 of the visual suite's 117 tests need no golden, and no gate or CI lane runs them.**
-  - **Where and what:** 117 tests: 56 golden fixtures, the golden-name check and 60 others. Neither `gate-test` nor ci.yml names `visual`. AGENTS.md:236 gives the reason, "Goldens are local to an adapter", which does not cover the 60, the damage oracle among them.
-  - **Target:** `#[ignore = "its golden is local to an adapter: cargo visual"]` on the 56 golden tests and the golden-name check; `--test visual` in `gate-test`; the `visual` alias ends in `-- --include-ignored`, after which a filter still works. `an_offscreen_frame_records_its_window_commands` reads no pixel and moves to src/host/offscreen/tests/mod.rs. AGENTS.md:236 says which half the gate runs.
-  - **Measured on CI (2026-12-23):** all pass on each system, none needs a tolerance. On software adapters they take 6.0 s on Linux and 41 s on Windows, and 6.8 s on macOS, beside a `gate-test` of 31, 111 and 34 s there. On a GPU of a person's machine they take 0.35 to 2.9 s.
-  - **Decided:** the gate takes them on every system, as it is one chain and the suite holds the only check that a partial repaint equals a full one, pixel for pixel, at 42 s more of an 8-minute job on the Windows runner, past the 30 s rule there alone. Refused: a Windows lane without them, a second gate to keep.
-
-- [ ] **SW11: the visual suite repeats small helpers.**
-  - **Where and what:** the 2 x 2 image stands three times in ps/tests/visual/fixtures/turn.rs; the tolerance block in shadow.rs:498, :901 and in shapes.rs:509-519; `settled_frame(0, ..)` is `frame(..)`; `size(X)` after `new(X)` changes nothing, also at ps/tests/visual/main.rs:64.
-  - **Target:** `fn four_colors(h: &VisualRig) -> ImageHandle` in turn.rs. In goldens.rs `#[track_caller] pub(crate) fn assert_within(name: &str, actual: &Image, expected: &Image, levels: u8)`: `assert_same` when the largest channel difference is over `levels`, which always fails then and writes the diff; each of the three sites passes the bound it asserts today, and `channel_deltas` moves to goldens.rs as its private helper. Drop the no-op `size` calls; `frame` for `settled_frame(0, ..)`.
-
-- [ ] **CM-3: The float bans miss glam's `sin`, `cos`, `sin_cos` and `to_scale_angle_translation`, and the lock bans `RwLock::try_*`.**
-  - **Where and what:** glam 0.34.3 `f32/vec2.rs:819,826,833` call `math::{cos,sin,sin_cos}`, and `f32/affine2.rs:263` calls `math::atan2`. No caller in `src` today.
-  - **Target:** clippy.toml `disallowed-methods` adds `glam::Vec2::sin`, `glam::Vec2::cos`, `glam::Vec2::sin_cos`, `glam::Affine2::to_scale_angle_translation` with the reason text of the entries beside them, and `std::sync::RwLock::try_read`, `std::sync::RwLock::try_write` with that of `RwLock::read`.
-
-- [ ] **CM-4: One adapter record covers a whole golden folder, but an update rewrites it for the goldens it touched alone.**
-  - **Where and what:** src/golden/mod.rs:270-303. Users: ps/tests/visual/{goldens.rs:20,golden_name.rs:117} only; the goldens are gitignored.
-  - **Target:** a record per golden, `golden/<name>.adapter`, written by a plain `fs::write` beside the image. `fn check_adapter(&self, name: &str, on_mismatch: OnMismatch)`: with an adapter set, a golden that exists with a record that is missing or differs panics under `Fail`, naming the stored adapter or that none is stored, and under `Rewrite` writes the record; a new golden writes both. Delete `ADAPTER_FILE`, the staging in `write_sidecar` and the race half of its test, as one file has one writer. `orphans` also lists an `.adapter` no golden claims. Test `goldens_record_and_hold_their_adapter`: write `a` and `b` on "GPU A"; on "GPU B" rewrite `a` alone; `a` then passes on B, and `b` still panics with `written on adapter "GPU A"`.
-  - **Public API:** behavior only: `Goldens::with_adapter` holds each golden to its own adapter (its doc says so)
-  - **Needs:** one `UPDATE_GOLDEN=1` run of the visual suite after it lands
-
-- [ ] **CM-6: The poisoned-lock test claims every call and checks one.**
-  - **Where and what:** src/common/sync.rs:59-93; `panic_probe::{caught, assert_panics_with}` already do what its `panic_message` does.
-  - **Target:** drop `panic_message`. The wait case needs no sleep: the main thread holds the guard; a `common::thread::spawn` thread runs `panic_probe::caught(|| { let _held = lock; wake.notify_all(); panic!() })`, which can take the lock only once the main thread's wait has released it; the main thread asserts `assert_panics_with(POISONED, || drop(wake.wait_timeout_while_unpoisoned(guard, Duration::from_secs(30), |_| true)))`, then that `lock_unpoisoned` panics with `POISONED` too.
-
-- [ ] **CM-7: The `ThemeWalk` derive test leaves out two of its five walks.**
-  - **Where and what:** palantir-derive/src/theme_walk.rs:91.
-  - **Target:** add `"each_press ("` and `"each_material ("` to its list.
-
-- [ ] **SC-4: The setter tests leave out four settings, and the node bit-packing table three.**
-  - **Where and what:** src/widget_core/widget/tests.rs:72,136 never set `tab_stop`, `arrow_focus`, `tab_idx`, `input_scope` (getters widget/mod.rs:574-594, setters configure.rs:294-330). src/scene/node/tests.rs:11 packs flags but not `set_arrow_focus`, `set_key_filter`, `set_blocks_below` (scope bits 10-19, NOT_TAB_STOP 20, arrow 21-22, blocks 23).
-  - **Target:** the setter test adds `.tab_stop(false).arrow_focus(Axis::Y).tab_idx(-3).input_scope(KeyFilter::TEXT_FIELD).disabled(true)`, sets the transform by `.transform(transform)`, not by `widget.node.transform =`, and takes `ClipMode::Rect` for the clip, so each differs from its default; it reads each back. The defaults test adds `tab_stop() == true`, `arrow_focus() == None`, `tab_idx() == 0`, `input_scope() == KeyFilter::NONE`. The node table gets three columns, read back by `arrow_focus()`, `key_filter()`, `blocks_below()`; the all-set row uses `Some(Axis::Y)`, `KeyFilter::ALL`, `true`, and every other row their defaults, so a bit that leaks into a neighbor shows.
-
-- [ ] **DU3: Tests copy the sRGB transfer, the seeded generator and seven fixtures.**
-  - **Where and what:** the seed changes, replayed: fill_item gives 1135 mixed cases (needs > 200) and no order mismatch in 4000; pruning keeps 73 of 400 (needs < 350).
-  - **Target:**
-    - `srgb_reference::decode` loses its clamp, and src/primitives/paint/material/tests.rs:472 clamps its argument to 0..=1. src/gpu/backdrop/tests/mod.rs:71-88 uses `srgb_reference`, the x255 and its clamp kept there. srgb_transfer/tests.rs:5 `reference` is `srgb_reference::decode(c) as f32`, and its threshold test uses `srgb_reference::encode(t) * 255.0`.
-    - Hand-written generators become `SeededRng`: src/scene/seen_ids/tests/mod.rs:251 (same sequence), src/layout/fill_item/tests.rs:122 (seed 0x5DEE_CE66_D1CE), src/renderer/frontend/composer/tests/pruning.rs:531 (seed 0x2545_f491), and src/primitives/paint/image/tests.rs:326 (`next() as u32` for its bytes).
-    - `ctrl_press`, `ctrl_shift_press` (text_edit/tests/mod.rs:105) replace the literals at word_nav.rs:120-128 and apply_key.rs:125.
-    - `BackdropKey::fixture(i: u32)` (owner "backdrop", shape `i`) in backdrop_key.rs's test internals serves backdrop_captures/tests.rs:34, backdrops/tests.rs:34 and `BackdropRow::fixture` (backdrop_row.rs:110). damage/tests/backdrops.rs:95 keys by owner and stays.
-    - `CutoutPlan::code_at(page, x, y, side)`, `#[cfg(test)]`, in cutout_plan/mod.rs's internals (:682) serves cutout_placements/tests.rs:21 and cutout_plan/tests.rs:66.
-    - `pub(super) fn hue_gap` in src/primitives/color/tests.rs replaces okhsv/tests.rs:79 and color_coords/tests.rs:103.
-
-- [ ] **DU4: Tests that repeat another test's case.**
-  - **Where and what:** each pair read side by side.
-  - **Target:** in src/widgets/scroll/tests/bars delete presence.rs:170 `both_axes_overflow_emits_two_thumbs` and gutter.rs:17 `vertical_overflow_reserves_bar_thickness_on_inner`, whose cases :192 and gutter.rs:100 hold. src/gpu/backdrop/tests/mod.rs:272,323 become one host and one table: `(max 0.1 -> white 0.14998779296875, black 0.1)`, `(min 0.3 -> 0.6, 0.2500244140625)`, `(neither -> 0.6, 0.1)`. src/widgets/text_edit/tests/theme.rs:12,124: one table over text font 22 at 2.0 and a field override of 24 at 3.0, `(22, 44)`, `(22, 44)`, `(24, 72)`. src/scene/tree/tests: delete `child_hash_does_not_affect_parent_hash` from node_hash.rs, and subtree_hash.rs:42 asserts `.node` equal and `.subtree` different.
-
-- [ ] **DU5: Tests that cannot fail, or compare with a range.**
-  - **Where and what:** the thumb's offset is rounded to whole pixels, half away from zero (scrollbars_def.rs `thumb`, `.fast_round()`), so they are whole numbers.
-  - **Target:** (hand-derived):
-    - src/widgets/scroll/tests/bars/geometry.rs:259: the thumbs' y is `[13.0, 25.0, 38.0, 50.0]` at height 50.
-    - Delete the test at src/layout/tests/no_overlap.rs:239 with its `chrome_section` and the imports only it uses (`ContentHash`, `RgbaF32`, `Corners`, `Border`, `Chrome`, `Paint`, `Shadow`); its two grids are held to exact values at :68, :120 and :183.
-    - Delete the tests mod of src/layout/counters.rs. src/damage/tests/transforms.rs:59: drop the inequality.
-    - src/damage/tests/shapes.rs:150: region `== [Rect::new(0.0, 0.0, 50.0, 50.0)]`; :575 `== [snap_rect]`.
-    - src/widgets/color_picker/tests.rs:236: `(r, g, b) == (30, 0, 255)`.
-  - **Needs:** a value that fails on the first run is derived again, not pasted
-
-- [ ] **DU6: The scroll-bar tests build one scene by hand in each file.**
-  - **Where and what:** src/widgets/scroll/tests/bars/*.rs.
-  - **Target:** `pub(super) fn boxed(ui: &mut Ui, scroll: Scroll<'_>, content: Size)` in bars/support.rs: a root vstack, `scroll` with id "scroll" at 200 x 200, one leaf of `content`.
-  - **Needs:** DU4
-
-- [ ] **WR-8: The theme-file sweep draws no segment, menu bar, translucent picker or disabled swatch.**
-  - **Where and what:** theme_file_values.rs's scene; `disabled_veil` is drawn only for a disabled swatch or value area.
-  - **Target:** the scene adds a second `RadioGroup` with `.look(RadioLook::Segment(None))`, `MenuBar::new().id_salt(..).show(ui, |bar| { bar.menu("File", |_| {}); })`, a `ColorPicker` with `.alpha(true)` over a color of alpha 0.5, and a `ColorSwatch` with `.disabled(true)`.
-  - **Needs:** watch the test's time against the one second a test may take
-
-- [ ] **WR-9: Which constructors take the call site as their id is checked for a few widgets.**
-  - **Where and what:** a macro that expands each constructor twice would prove nothing: an expression expanded twice has one `Location`.
-  - **Target:** in src/widgets/tests/widget_core.rs, a table of one expression a row: take the recipe, `let IdRecipe::Scoped(ScopedRecipe::Auto(at)) = w.configure().widget.ident.recipe() else { panic!() }`, assert `at.file() == file!()`; without `#[track_caller]` it names the widget's own file. Rows: `Block`, `Button`, `Checkbox`, `ColorButton`, `ColorField`, `ColorPicker`, `ColorStrip::{hue,alpha}`, `ColorSwatch`, `ComboBox::{new,labeled}`, `DragValue`, `EditableLabel`, `Expander`, `GpuView`, `Grid`, `MenuItem`, `MenuSeparator`, `MenuBar`, `Modal`, `Panel::{hstack,vstack,stack,wrap_hstack,wrap_vstack,wrap_stack,zstack,canvas}`, `Popup`, `ProgressBar`, `RadioGroup`, `Scroll::{vertical,horizontal,both}`, `Separator::{horizontal,vertical,along}`, `Slider`, `Spinner`, `Splitter::{row,col,along}`, `Switch`, `TabStrip`, `TabbedView::{new,labeled}`, `Text`, `TextEdit::{new,buffered}`; `Menu::at` too if its recipe is `Auto`. Those that derive their id from an argument stay out: `DockView`, `PopupTrigger::on`, `Tooltip::on`, `Menu::{for_id,context,below}`. Delete color_button/tests.rs:292; `auto_id_redirects_to_call_site` keeps the `auto_id` case alone.
-
-- [ ] **WO8: the tooltip and popup placement tests repeat their fixtures.**
-  - **Where and what:** `popup_near_bottom_flips_upward`, `popup_flip_reaches_cascade_not_just_layout` and `popup_placement_is_stable_across_frames` build one scene, 120 × 200 at (20, 280) on 400 × 300. dismissal.rs imports `Layer` at :10 and :127. The hovered `Response` literal is in six places in tooltip/tests.rs, not seven; `record_at_secs` in three.
-  - **Target:** one placement test asserting on one scene: layout rect (20, 80, 120, 200), cascade rect min (20, 80), the same rect after a hover and a frame. `fn hovered(id: WidgetId, rect: Rect) -> Response` for the six. Leave `record_at_secs`: its three scenes differ. Drop the inner import.
 
 ## Batch 16: the showcase
 
@@ -672,7 +588,7 @@ Last, so no other batch meets a moved name. One commit an item. The public ones 
 
 - [ ] **LA9: A field's name says something else.**
   - **Where and what:** `hug_offsets` in src/layout/cache/mod.rs holds the offsets of every track, not of the Hug ones alone.
-  - **Target:** `MeasureCache::hug_offsets` to `track_offsets`, with its doc. (The test `text_layouts_full_showcase_drawtext_dump`, whose name is wrong too, is deleted by DU5.)
+  - **Target:** `MeasureCache::hug_offsets` to `track_offsets`, with its doc.
 
 - [ ] **MG11: Names spell out a fixed short form.**
   - **Where and what:** an identifier scan split by word over all three trees, comments and strings cut. It covers the benches, the derive's generated names, the showcase, the tests and WGSL.

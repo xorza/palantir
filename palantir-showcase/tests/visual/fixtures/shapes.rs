@@ -3,8 +3,8 @@
 
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
-    Block, Border, Chrome, ColorRamp, Configure, Corners, CubicBezier, Gradient, LineCap, LineJoin,
-    Paint, Panel, QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke, Ui,
+    Block, Border, Chrome, ColorRamp, Configure, Corners, CubicBezier, Gradient, Image, LineCap,
+    LineJoin, Paint, Panel, QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke, Ui,
 };
 
 use crate::fixtures;
@@ -18,6 +18,7 @@ use crate::visual_rig::VisualRig;
 ///
 /// Expected: cyan(0..30), green(30..60), yellow(60..90), blue(90..150). Collapsed: cyan(0..60), yellow(60..120), blue(120..150).
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn interleaved_shapes_paint_in_record_order() {
     GoldenName::InterleavedShapesPaintOrder.assert_scene(UVec2::new(220, 60), |ui| {
         Panel::hstack()
@@ -53,6 +54,7 @@ fn interleaved_shapes_paint_in_record_order() {
 
 /// Pin: `Shape::line` paints a fringe-AA stroke; a non-AA path stair-steps a diagonal and fails the channel tolerance.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn line_diagonal_aa_matches_golden() {
     GoldenName::LineDiagonalAa.assert_scene(UVec2::new(160, 120), |ui| {
         fixtures::canvas(ui, |ui| {
@@ -73,6 +75,7 @@ fn line_diagonal_aa_matches_golden() {
 
 /// Pin: `Shape::polyline` with `point_colors` paints a gradient by vertex interpolation; a stride-1 cross-section would collapse to single-color strips.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn polyline_gradient_matches_golden() {
     GoldenName::PolylineGradient.assert_scene(UVec2::new(160, 140), |ui| {
         fixtures::canvas(ui, |ui| {
@@ -98,6 +101,7 @@ fn polyline_gradient_matches_golden() {
 
 /// Pin: sharp Miter joins downgrade to a bevel instead of an unbounded spike. A join regression shows as missing pixels in the sharp stroke only.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn polyline_bevel_join_matches_golden() {
     GoldenName::PolylineBevelJoin.assert_scene(UVec2::new(180, 140), |ui| {
         fixtures::canvas(ui, |ui| {
@@ -120,6 +124,7 @@ fn polyline_bevel_join_matches_golden() {
 
 /// Pin: `LineCap::Round` paints a half-disc fan at each endpoint, beside Butt and Square.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn polyline_round_caps_match_golden() {
     GoldenName::PolylineRoundCaps.assert_scene(UVec2::new(180, 140), |ui| {
         fixtures::canvas(ui, |ui| {
@@ -139,6 +144,7 @@ fn polyline_round_caps_match_golden() {
 
 /// Pin: `LineJoin::Round` paints a circular arc at interior joins; Miter / Bevel / Round must differ visibly.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn polyline_round_join_matches_golden() {
     GoldenName::PolylineRoundJoin.assert_scene(UVec2::new(180, 200), |ui| {
         fixtures::canvas(ui, |ui| {
@@ -162,11 +168,9 @@ fn polyline_round_join_matches_golden() {
     });
 }
 
-/// Pin: translucent polyline joints must not double-blend; an α=0.5 stroke stays α=0.5 through every joint.
-#[test]
-fn polyline_translucent_joins_have_uniform_coverage() {
-    let mut h = VisualRig::new(UVec2::new(180, 160));
-    let img = h
+/// A translucent polyline a join kind, each a rise to an apex and a fall from it.
+fn translucent_joins() -> Image {
+    VisualRig::new(UVec2::new(180, 160))
         .clear(RgbaF32::BLACK)
         .frame(|ui| {
             fixtures::canvas(ui, |ui| {
@@ -187,8 +191,15 @@ fn polyline_translucent_joins_have_uniform_coverage() {
                 }
             });
         })
-        .image;
-    // Analytic probe: a point 4 px below each apex lies in the concave overlap and must equal a straight-run pixel. Double-blending α 0.5 would raise green by ~35 sRGB steps.
+        .image
+}
+
+/// Translucent polyline joints must not double-blend: a point 4 px below each apex lies in the
+/// concave overlap and equals a straight-run pixel. Blending α 0.5 twice would raise green by
+/// about 35 sRGB steps.
+#[test]
+fn polyline_translucent_joins_have_uniform_coverage() {
+    let img = translucent_joins();
     for i in 0..3u32 {
         let y = 40 + i * 45;
         let joint = img.texel(UVec2::new(90, y - 21));
@@ -199,7 +210,13 @@ fn polyline_translucent_joins_have_uniform_coverage() {
              adjacent segments double-blended their concave overlap",
         );
     }
-    GoldenName::PolylineTranslucentJoins.assert_matches(&img);
+}
+
+/// Pin: each join kind's silhouette under a translucent stroke.
+#[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
+fn polyline_translucent_joins_match_golden() {
+    GoldenName::PolylineTranslucentJoins.assert_matches(&translucent_joins());
 }
 
 /// Pin: a translucent polyline blends correctly through `PREMULTIPLIED_ALPHA_BLENDING`. Green α=0.5 over magenta gives linear `(0.5, 0.5, 0.5)`, sRGB 188 gray; a straight-alpha source tints green (>220).
@@ -231,6 +248,7 @@ fn polyline_translucent_premultiplies_in_stroke_shader() {
 
 /// Pin the curve pipeline: `Shape::cubic_bezier` lowers to `ShapeRecord::Stroke` and draws per scissor group. Three identical cubics with Butt / Square / Round caps differ only at the endpoints; a fourth quadratic pins quadratic→cubic promotion.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn curve_caps_match_golden() {
     GoldenName::CurveCaps.assert_scene(UVec2::new(220, 240), |ui| {
         fixtures::canvas(ui, |ui| {
@@ -267,6 +285,7 @@ fn curve_caps_match_golden() {
 
 /// Pin the triangle forms: sharp vs rounded corners, solid vs fill+inner-stroke vs stroke-only, and both windings (bottom-right is CW).
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn triangle_matches_golden() {
     GoldenName::Triangle.assert_scene(UVec2::new(240, 240), |ui| {
         fixtures::canvas(ui, |ui| {
@@ -313,6 +332,7 @@ fn triangle_matches_golden() {
 
 /// Pin: `Shape::arc` on the curve pipeline. A full ±2π circle closes seamlessly under Butt caps; a 3/4-sweep gradient arc fades and ends in a round head cap.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn arc_shapes_match_golden() {
     use std::f32::consts::{FRAC_PI_2, PI};
     GoldenName::ArcShapes.assert_scene(UVec2::new(180, 140), |ui| {
@@ -501,20 +521,9 @@ fn a_template_matches_the_one_quad_form() {
     let mut one_quad = VisualRig::unsnapped(size);
     one_quad.host.disable_shape_template();
     let [template, one_quad] = [&mut template, &mut one_quad].map(|rig| {
-        rig.size(size)
-            .clear(RgbaF32::srgb(0.1, 0.1, 0.12))
+        rig.clear(RgbaF32::srgb(0.1, 0.1, 0.12))
             .frame(template_sweep)
             .image
     });
-    let deltas: Vec<u8> = template
-        .as_srgba8()
-        .iter()
-        .zip(one_quad.as_srgba8())
-        .map(|(&a, &b)| a.abs_diff(b))
-        .collect();
-    let most = deltas.iter().copied().max().unwrap();
-    if most > 3 {
-        goldens::assert_same("template_against_one_quad", &template, &one_quad);
-    }
-    assert!(most <= 3, "a channel moved {most} levels");
+    goldens::assert_within("template_against_one_quad", &template, &one_quad, 3);
 }

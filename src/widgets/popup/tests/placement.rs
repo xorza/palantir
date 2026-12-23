@@ -75,9 +75,11 @@ fn popup_body_sizing_matches_sizing_mode() {
     }
 }
 
-/// A popup keeps its natural size and flips above a near-bottom anchor.
+/// A popup near the bottom keeps its natural 120 × 200 and flips above its anchor, to y
+/// 280 − 200 = 80, in the layout and in the cascade the encoder paints from alike, and stays
+/// there through input and another frame.
 #[test]
-fn popup_near_bottom_flips_upward() {
+fn popup_near_bottom_flips_upward_and_stays() {
     const SURF: UVec2 = UVec2::new(400, 300);
     let anchor = Vec2::new(20.0, 280.0); // 20 px of room below.
     let content = Size::new(120.0, 200.0); // Body wants ~200 tall.
@@ -101,19 +103,14 @@ fn popup_near_bottom_flips_upward() {
                     });
             });
     };
+    let body_id = WidgetId::from_hash("flip-popup");
+    let flipped = Rect::new(20.0, 80.0, 120.0, 200.0);
     h.frame(scene);
-
-    let body_rect = body_rect(&h, WidgetId::from_hash("flip-popup"));
-    assert_eq!(
-        body_rect.size, content,
-        "body measured at full content size, which the roomier side holds",
-    );
-    // Flip upward: anchor.y − body.h = 280 − 200 = 80, so top-left is `(anchor.x, 80)`.
-    assert_eq!(
-        body_rect.min,
-        Vec2::new(anchor.x, anchor.y - content.h),
-        "popup near bottom anchor flipped above the anchor",
-    );
+    assert_eq!(body_rect(&h, body_id), flipped, "laid out");
+    assert_eq!(h.rect(body_id).map(|r| r.min), Some(flipped.min), "painted");
+    h.hover(Vec2::new(50.0, 100.0));
+    h.frame(scene);
+    assert_eq!(body_rect(&h, body_id), flipped, "after input");
 }
 
 /// A filling, scrolling body measures to the roomier side and lands there, clear of its anchor:
@@ -151,52 +148,6 @@ fn popup_too_tall_for_both_sides_takes_the_roomier_one() {
     let body_rect = body_rect(&h, WidgetId::from_hash("tall-popup"));
     // 120 of content and the vertical bar's 12 px gutter across.
     assert_eq!(body_rect, Rect::new(anchor.x, anchor.y, 132.0, 200.0));
-}
-
-/// A flip moves the root's arranged rect, which the cascade key holds, so the painted position
-/// stays in sync with layout.
-#[test]
-fn popup_flip_reaches_cascade_not_just_layout() {
-    const SURF: UVec2 = UVec2::new(400, 300);
-    let anchor = Vec2::new(20.0, 280.0); // near the bottom → must flip.
-    let content = Size::new(120.0, 200.0);
-    let body_id = WidgetId::from_hash("cascade-flip-popup");
-    let mut h = Harness::mono(SURF);
-    let scene = |ui: &mut Ui| {
-        Panel::vstack()
-            .id(WidgetId::from_hash("main-bg"))
-            .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                Popup::new()
-                    .anchor(Anchor::at_point(anchor))
-                    .id(body_id)
-                    .padding(0.0)
-                    .chrome(Chrome::NONE)
-                    .size(SizeSpec::HUG)
-                    .show(ui, |ui| {
-                        Panel::vstack()
-                            .id(WidgetId::from_hash("cascade-flip-content"))
-                            .size((Sizing::fixed(content.w), Sizing::fixed(content.h)))
-                            .show(ui, |_| {});
-                    });
-            });
-    };
-    h.frame(scene);
-
-    let flipped_min = Vec2::new(anchor.x, anchor.y - content.h); // (20, 80)
-    let layout_min = body_rect(&h, body_id).min;
-    assert_eq!(layout_min, flipped_min, "layout sanity: popup flipped");
-
-    // The cascade-backed response rect is what the encoder paints; it must match layout.
-    let painted_min = h
-        .rect(body_id)
-        .expect("popup body has a cascade rect after the opening frame")
-        .min;
-    assert_eq!(
-        painted_min, flipped_min,
-        "painted (cascade) popup position must match the flipped layout, \
-         not the stale pre-flip anchor",
-    );
 }
 
 /// A popup containing [`crate::Scroll`] resolves at an edge in one frame.
@@ -257,45 +208,6 @@ fn popup_with_scroll_settles_in_one_frame() {
             "popup must hold its settled position from the opening frame on",
         );
     }
-}
-
-/// A flipped popup remains stable across input and idle frames.
-#[test]
-fn popup_placement_is_stable_across_frames() {
-    const SURF: UVec2 = UVec2::new(400, 300);
-    let anchor = Vec2::new(20.0, 280.0);
-    let content = Size::new(120.0, 200.0);
-    let mut h = Harness::mono(SURF);
-    let scene = |ui: &mut Ui| {
-        Panel::vstack()
-            .id(WidgetId::from_hash("main-bg"))
-            .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                Popup::new()
-                    .anchor(Anchor::at_point(anchor))
-                    .id(WidgetId::from_hash("stable-popup"))
-                    .padding(0.0)
-                    .chrome(Chrome::NONE)
-                    .size(SizeSpec::HUG)
-                    .show(ui, |ui| {
-                        Panel::vstack()
-                            .id(WidgetId::from_hash("stable-content"))
-                            .size((Sizing::fixed(content.w), Sizing::fixed(content.h)))
-                            .show(ui, |_| {});
-                    });
-            });
-    };
-    let body_id = WidgetId::from_hash("stable-popup");
-    h.frame(scene);
-    let first = body_rect(&h, body_id);
-    // Simulate input arriving (cursor move over the popup).
-    h.hover(Vec2::new(50.0, 100.0));
-    h.frame(scene);
-    let second = body_rect(&h, body_id);
-    assert_eq!(
-        first, second,
-        "popup must not shift between opening frame and the next input-triggered frame",
-    );
 }
 
 #[test]

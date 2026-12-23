@@ -53,9 +53,16 @@ fn subtree_hash_changes_when_descendant_changes() {
             .response
             .node(ui)
     }
-    let h1 = support::record(|ui| build(ui, RgbaF32::srgb(0.2, 0.4, 0.8))).subtree;
-    let h2 = support::record(|ui| build(ui, RgbaF32::srgb(0.9, 0.4, 0.8))).subtree;
-    assert_ne!(h1, h2, "leaf change must invalidate every ancestor");
+    let h1 = support::record(|ui| build(ui, RgbaF32::srgb(0.2, 0.4, 0.8)));
+    let h2 = support::record(|ui| build(ui, RgbaF32::srgb(0.9, 0.4, 0.8)));
+    assert_ne!(
+        h1.subtree, h2.subtree,
+        "leaf change must invalidate every ancestor"
+    );
+    assert_eq!(
+        h1.node, h2.node,
+        "a node's own hash covers its fields alone"
+    );
 }
 
 #[test]

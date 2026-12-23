@@ -1,9 +1,12 @@
 //! The node setters and ids as each bundled widget hands them to its `Widget`, which
 //! `widget_core`'s own tests cannot name.
 
+use crate::gpu::gpu_paint::gpu_paint_ref::internals::NoopPaint;
 use crate::host::harness::Harness;
 use crate::internals::panic_probe;
 use crate::primitives::color::RgbaF32;
+use crate::primitives::color::color_coords::ColorCoords;
+use crate::primitives::color::color_model::ColorModel;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -11,32 +14,56 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
+use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
 use crate::primitives::packed::serde::LaneCodec;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::node::Node;
+use crate::scene::node::id_recipe::{IdRecipe, ScopedRecipe};
 use crate::ui::Ui;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
+use crate::widgets::checkbox::Checkbox;
+use crate::widgets::color_button::ColorButton;
+use crate::widgets::color_field::ColorField;
+use crate::widgets::color_picker::ColorPicker;
+use crate::widgets::color_strip::ColorStrip;
+use crate::widgets::color_swatch::ColorSwatch;
+use crate::widgets::combo_box::ComboBox;
+use crate::widgets::drag_value::DragValue;
+use crate::widgets::editable_label::EditableLabel;
+use crate::widgets::expander::Expander;
+use crate::widgets::gpu_view::GpuView;
+use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
+use crate::widgets::menu::menu_separator::MenuSeparator;
+use crate::widgets::menu_bar::MenuBar;
+use crate::widgets::modal::Modal;
+use crate::widgets::popup::Popup;
+use crate::widgets::progress_bar::ProgressBar;
+use crate::widgets::radio_group::RadioGroup;
 use crate::widgets::scroll::Scroll;
+use crate::widgets::separator::Separator;
+use crate::widgets::slider::Slider;
+use crate::widgets::spinner::Spinner;
+use crate::widgets::splitter::Splitter;
+use crate::widgets::splitter::split_size::SplitSize;
+use crate::widgets::switch::Switch;
+use crate::widgets::tabs::tab_strip::TabStrip;
+use crate::widgets::tabs::tabbed_view::TabbedView;
+use crate::widgets::text_edit::TextEdit;
 use crate::widgets::{block::Block, button::Button, grid::Grid, panel::Panel, text::Text};
 use glam::{UVec2, Vec2};
+use std::cell::RefCell;
+use std::panic::Location;
+use std::rc::Rc;
 
 fn node_of<W: Configure>(widget: &mut W) -> &mut Node {
     let Configurator { widget } = widget.configure();
     &mut widget.node
-}
-
-fn assert_distinct(label: &str, a: WidgetId, b: WidgetId) {
-    assert_ne!(
-        a, b,
-        "{label}: two `.auto_id()` calls on different lines produced the same id — \
-         `Configure::auto_id` is missing `#[track_caller]`."
-    );
 }
 
 fn id_of<W: Configure>(mut w: W) -> WidgetId {
@@ -62,70 +89,93 @@ fn widget_specific_node_setters_reach_the_inner_node() {
     );
 }
 
-/// [`Configure::auto_id`] is `#[track_caller]` and resolves a stable id at the call site: two calls
-/// on different lines give distinct `WidgetId`s. The cases cover every public widget constructor.
+/// Every constructor takes its caller's line for its id, so two widgets a caller writes on two
+/// lines keep two states: one without `#[track_caller]` names a line of its own file, which makes
+/// all its widgets twins. A constructor that derives its id from an argument is no row: `DockView`,
+/// `PopupTrigger::on`, `Tooltip::on` and `Menu`'s others.
 #[test]
-fn auto_id_propagates_track_caller_through_every_widget() {
-    type Case = (&'static str, fn() -> (WidgetId, WidgetId));
-    let cases: &[Case] = &[
-        ("Button", || {
-            (
-                id_of(Button::new().auto_id()),
-                id_of(Button::new().auto_id()),
-            )
-        }),
-        ("Block", || {
-            (id_of(Block::new().auto_id()), id_of(Block::new().auto_id()))
-        }),
-        ("Grid", || {
-            (id_of(Grid::new().auto_id()), id_of(Grid::new().auto_id()))
-        }),
-        ("Text", || {
-            (
-                id_of(Text::new("x").auto_id()),
-                id_of(Text::new("x").auto_id()),
-            )
-        }),
-        ("Panel::hstack", || {
-            (
-                id_of(Panel::hstack().auto_id()),
-                id_of(Panel::hstack().auto_id()),
-            )
-        }),
-        ("Panel::vstack", || {
-            (
-                id_of(Panel::vstack().auto_id()),
-                id_of(Panel::vstack().auto_id()),
-            )
-        }),
-        ("Panel::zstack", || {
-            (
-                id_of(Panel::zstack().auto_id()),
-                id_of(Panel::zstack().auto_id()),
-            )
-        }),
-        ("Panel::canvas", || {
-            (
-                id_of(Panel::canvas().auto_id()),
-                id_of(Panel::canvas().auto_id()),
-            )
-        }),
-        ("Panel::wrap_hstack", || {
-            (
-                id_of(Panel::wrap_hstack().auto_id()),
-                id_of(Panel::wrap_hstack().auto_id()),
-            )
-        }),
-        ("Panel::wrap_vstack", || {
-            (
-                id_of(Panel::wrap_vstack().auto_id()),
-                id_of(Panel::wrap_vstack().auto_id()),
-            )
-        }),
+fn every_constructor_takes_its_call_site_for_an_id() {
+    fn site<W: Configure>(mut widget: W) -> &'static Location<'static> {
+        let IdRecipe::Scoped(ScopedRecipe::Auto(at)) = widget.configure().widget.ident.recipe()
+        else {
+            panic!(
+                "no call site: {:?}",
+                widget.configure().widget.ident.recipe()
+            );
+        };
+        at
+    }
+    let mut color = RgbaF32::WHITE;
+    let mut coords = ColorCoords::new(ColorModel::Hsv, 0.0, 0.0, 1.0);
+    let (mut on, mut number, mut page) = (false, 0.5_f64, 0_usize);
+    let (mut pick, mut text, mut split) = ("a", String::new(), SplitSize::HALF);
+    let paint = Rc::new(RefCell::new(NoopPaint));
+    let rows = [
+        ("Block", site(Block::new())),
+        ("Button", site(Button::new())),
+        ("Checkbox", site(Checkbox::new(&mut on))),
+        (
+            "ColorButton",
+            site(ColorButton::new(ColorPicker::new(&mut color))),
+        ),
+        ("ColorField", site(ColorField::new(&mut coords))),
+        ("ColorPicker", site(ColorPicker::new(&mut color))),
+        ("ColorStrip::hue", site(ColorStrip::hue(&mut coords))),
+        ("ColorStrip::alpha", site(ColorStrip::alpha(&mut color))),
+        ("ColorSwatch", site(ColorSwatch::new(RgbaF32::WHITE))),
+        ("ComboBox::new", site(ComboBox::new(&mut pick, ["a"]))),
+        (
+            "ComboBox::labeled",
+            site(ComboBox::labeled(&mut pick, ["a"], |_| "a")),
+        ),
+        ("DragValue", site(DragValue::new(&mut number))),
+        ("EditableLabel", site(EditableLabel::new("a"))),
+        ("Expander", site(Expander::new("a"))),
+        ("GpuView", site(GpuView::new(&paint))),
+        ("Grid", site(Grid::new())),
+        ("Menu::at", site(Menu::at(Vec2::ZERO))),
+        ("MenuBar", site(MenuBar::new())),
+        ("MenuItem", site(MenuItem::new("a"))),
+        ("MenuSeparator", site(MenuSeparator::new())),
+        ("Modal", site(Modal::new())),
+        ("Panel::hstack", site(Panel::hstack())),
+        ("Panel::vstack", site(Panel::vstack())),
+        ("Panel::stack", site(Panel::stack(Axis::X))),
+        ("Panel::wrap_hstack", site(Panel::wrap_hstack())),
+        ("Panel::wrap_vstack", site(Panel::wrap_vstack())),
+        ("Panel::wrap_stack", site(Panel::wrap_stack(Axis::X))),
+        ("Panel::zstack", site(Panel::zstack())),
+        ("Panel::canvas", site(Panel::canvas())),
+        ("Popup", site(Popup::new())),
+        ("ProgressBar", site(ProgressBar::new(0.5))),
+        ("RadioGroup", site(RadioGroup::new(&mut page))),
+        ("Scroll::vertical", site(Scroll::vertical())),
+        ("Scroll::horizontal", site(Scroll::horizontal())),
+        ("Scroll::both", site(Scroll::both())),
+        ("Separator::horizontal", site(Separator::horizontal())),
+        ("Separator::vertical", site(Separator::vertical())),
+        ("Separator::along", site(Separator::along(Axis::X))),
+        ("Slider", site(Slider::new(&mut number, 0.0..=1.0))),
+        ("Spinner", site(Spinner::new())),
+        ("Splitter::row", site(Splitter::row(&mut split))),
+        ("Splitter::col", site(Splitter::col(&mut split))),
+        (
+            "Splitter::along",
+            site(Splitter::along(Axis::X, &mut split)),
+        ),
+        ("Switch", site(Switch::new(&mut on))),
+        ("TabStrip", site(TabStrip::new(&[]))),
+        ("TabbedView::new", site(TabbedView::new(&mut page, &["a"]))),
+        (
+            "TabbedView::labeled",
+            site(TabbedView::labeled(&mut page, &["a"], |_| "a")),
+        ),
+        ("Text", site(Text::new("a"))),
+        ("TextEdit::new", site(TextEdit::new(&mut text))),
+        ("TextEdit::buffered", site(TextEdit::buffered("a"))),
     ];
-    for (label, mk) in cases {
-        let (a, b) = mk();
-        assert_distinct(label, a, b);
+    for (constructor, at) in rows {
+        assert_eq!(at.file(), file!(), "{constructor} takes {at}");
     }
 }
 
@@ -138,18 +188,17 @@ fn id_salt_overrides_auto_id() {
     );
 }
 
-/// `Configure::auto_id()` re-derives the id at its call site: helper-internal calls collapse to one location, `.auto_id()` at the caller restores per-line ids.
+/// [`Configure::auto_id`] takes the id again from its own call site: two buttons of one helper
+/// share the helper's line, and `.auto_id()` on two lines of the caller tells them apart.
 #[test]
 fn auto_id_redirects_to_call_site() {
     fn helper() -> Button<'static> {
         Button::new().auto_id()
     }
-    // Both `helper()` calls resolve inside the helper body: same line, same id.
     assert_eq!(id_of(helper()), id_of(helper()));
-    // With `.auto_id()` on different source lines, the ids diverge.
     let a = id_of(helper().auto_id());
     let b = id_of(helper().auto_id());
-    assert_distinct("auto_id() at call site", a, b);
+    assert_ne!(a, b);
 }
 
 /// A themed fallback faces the same check as an authored value, in every build: padding edges are

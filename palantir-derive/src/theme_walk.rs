@@ -88,7 +88,13 @@ mod tests {
             .map(|field| walked.find(field).expect(field))
             .collect();
         assert!(visits.is_sorted(), "{walked}");
-        for walk in ["each_text (", "each_text_mut (", "zip_text_mut ("] {
+        for walk in [
+            "each_text (",
+            "each_text_mut (",
+            "zip_text_mut (",
+            "each_press (",
+            "each_material (",
+        ] {
             assert_eq!(walked.matches(walk).count(), 3, "one {walk} call a field");
         }
 

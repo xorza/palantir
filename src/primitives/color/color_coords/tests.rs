@@ -1,6 +1,7 @@
 use crate::internals::panic_probe;
 use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::color::color_model::ColorModel;
+use crate::primitives::color::tests::hue_gap;
 use crate::primitives::color::{self, RgbaF32};
 use crate::primitives::math::domain::internals::assert_close;
 
@@ -98,12 +99,6 @@ fn raw_axes_coerce_on_conversion() {
 /// the setters.
 const fn axes(model: ColorModel, h: f32, s: f32, v: f32) -> ColorCoords {
     ColorCoords::new(model, h, s, v)
-}
-
-/// Distance between two hues the short way round the circle.
-fn hue_gap(a: f32, b: f32) -> f32 {
-    let raw = (a - b).abs();
-    raw.min(1.0 - raw)
 }
 
 /// What both models promise: every unit-cube triple is inside sRGB, so the round trip holds

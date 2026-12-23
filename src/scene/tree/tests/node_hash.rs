@@ -342,26 +342,6 @@ fn changing_text_content_changes_hash() {
     assert_ne!(h1, h2);
 }
 
-#[test]
-fn child_hash_does_not_affect_parent_hash() {
-    fn build(ui: &mut Ui, fill: RgbaF32) -> NodeId {
-        Panel::hstack()
-            .id(WidgetId::from_hash("root"))
-            .show(ui, |ui| {
-                Block::new()
-                    .id(WidgetId::from_hash("c"))
-                    .size(50.0)
-                    .chrome(Chrome::new(fill))
-                    .show(ui);
-            })
-            .response
-            .node(ui)
-    }
-    let h1 = support::record(|ui| build(ui, RgbaF32::srgb(0.2, 0.4, 0.8))).node;
-    let h2 = support::record(|ui| build(ui, RgbaF32::srgb(0.9, 0.4, 0.8))).node;
-    assert_eq!(h1, h2, "parent hash captures only its own fields");
-}
-
 /// `Tree.shapes.hashes` is parallel to `Tree.shapes.records` after `post_record`.
 #[test]
 fn shape_hashes_column_sized_to_shape_records() {

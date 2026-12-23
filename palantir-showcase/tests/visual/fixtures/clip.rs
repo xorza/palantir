@@ -19,6 +19,7 @@ const INK: RgbaF32 = RgbaF32::srgb(0.95, 0.65, 0.25);
 /// inside; a shadowed block across the bottom; a mesh across the left; a rect turned 30° across the
 /// top. Each draws only inside the clip, a cut draw to the clip's edge.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn every_draw_kind_at_a_clip_edge_matches_golden() {
     let mut rig = VisualRig::new(UVec2::new(240, 180));
     let image = Image::from_srgba8(

@@ -99,7 +99,6 @@ pub(crate) mod internals {
     use crate::cascade::blur_plan::BlurPlan;
     use crate::primitives::geometry::urect::URect;
     use crate::primitives::identity::backdrop_key::BackdropKey;
-    use crate::primitives::identity::widget_id::WidgetId;
     use crate::renderer::render_buffer::backdrop_row::{
         BackdropCapture, BackdropRow, BackdropSource, MaterialLook,
     };
@@ -112,10 +111,7 @@ pub(crate) mod internals {
                 reads: footprint.into(),
                 look: Some(MaterialLook::PLAIN),
                 capture: BackdropCapture {
-                    key: BackdropKey {
-                        owner: WidgetId::from_hash("backdrop"),
-                        shape: i,
-                    },
+                    key: BackdropKey::fixture(i),
                     footprint,
                     plan,
                     region: plan

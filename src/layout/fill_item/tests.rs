@@ -1,3 +1,4 @@
+use crate::internals::seeded_rng::SeededRng;
 use crate::layout::fill_item::{FillDemand, FillItem};
 
 fn distribute(items: &[(f32, f32, f32)], budget: f32) -> Vec<f32> {
@@ -116,31 +117,24 @@ fn a_freed_cap_clears_a_later_floor() {
     assert_eq!(sizes.iter().sum::<f32>(), BUDGET);
 }
 
-/// An item's allocation depends on the item, not its list position. A plain LCG makes failures reproducible.
+/// An item's allocation depends on the item, not its list position.
 #[test]
 fn allocations_do_not_depend_on_item_order() {
-    fn next(state: &mut u64) -> u64 {
-        *state = state
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1);
-        *state >> 33
-    }
-
-    let mut state = 0x5DEE_CE66_D1CE_u64;
+    let mut rng = SeededRng::new(0x5DEE_CE66_D1CE);
     let mut mixed_sign_cases = 0u32;
     for _ in 0..4_000u32 {
-        let count = 1 + (next(&mut state) % 5) as usize;
-        let budget = (next(&mut state) % 500) as f32;
+        let count = 1 + rng.below(5) as usize;
+        let budget = rng.below(500) as f32;
         let share = budget / count as f32;
         let mut items = Vec::with_capacity(count);
         let (mut saw_floor, mut saw_cap) = (false, false);
         for _ in 0..count {
-            let weight = 1.0 + (next(&mut state) % 4) as f32;
-            let floor = (next(&mut state) % 200) as f32;
-            let cap = if next(&mut state).is_multiple_of(2) {
+            let weight = 1.0 + rng.below(4) as f32;
+            let floor = rng.below(200) as f32;
+            let cap = if rng.next().is_multiple_of(2) {
                 f32::INFINITY
             } else {
-                (next(&mut state) % 200) as f32
+                rng.below(200) as f32
             };
             saw_floor |= floor > share;
             saw_cap |= cap < share;

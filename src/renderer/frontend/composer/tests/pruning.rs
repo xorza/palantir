@@ -3,6 +3,7 @@
 use crate::common::span::Span;
 use crate::internals::compose_rig::ComposeRig;
 use crate::internals::paint_capture::PaintCapture;
+use crate::internals::seeded_rng::SeededRng;
 use crate::primitives::brush::fill_kind::FillKind;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
@@ -528,11 +529,8 @@ fn brute_force_survivors(rects: &[Rect]) -> Vec<Rect> {
 /// [`LARGE_COVER_TILES`] (256), past the viewport, and repeats.
 #[test]
 fn indexed_prune_matches_a_full_scan() {
-    let mut seed = 0x2545_f491_u32;
-    let mut next = |bound: u32| {
-        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        (seed >> 8) % bound
-    };
+    let mut rng = SeededRng::new(0x2545_f491);
+    let mut next = |bound: u64| rng.below(bound);
     let mut rects = Vec::new();
     for i in 0..400 {
         let r = match i % 5 {

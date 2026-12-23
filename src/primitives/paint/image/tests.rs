@@ -1,4 +1,5 @@
 use crate::internals::panic_probe;
+use crate::internals::seeded_rng::SeededRng;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::rect::Rect;
@@ -327,7 +328,7 @@ fn a_fit_row_by_row_matches_the_whole_image_two_pass() {
         out
     }
 
-    let mut seed = 0x9e37_79b9_u32;
+    let mut rng = SeededRng::new(0x9e37_79b9);
     for (size, max_side) in [
         (UVec2::new(37, 23), 10),
         (UVec2::new(23, 37), 10),
@@ -335,8 +336,7 @@ fn a_fit_row_by_row_matches_the_whole_image_two_pass() {
     ] {
         let mut image = Image::blank(size);
         image.fill_with(|_| {
-            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            let [r, g, b, a] = seed.to_le_bytes();
+            let [r, g, b, a] = (rng.next() as u32).to_le_bytes();
             SrgbaU8 { r, g, b, a }
         });
         assert_eq!(

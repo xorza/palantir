@@ -3,6 +3,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::align::{Align, HAlign, VAlign};
 use crate::primitives::layout::axis::Axis;
@@ -84,7 +85,7 @@ fn builder_setters_cover_the_complete_external_node_surface() {
     let sense = Sense::CLICK | Sense::DRAG;
     let transform = TranslateScale::new(Vec2::new(11.0, 12.0), 1.5);
 
-    let mut widget = Widget::hstack()
+    let widget = Widget::hstack()
         .id(id)
         .size(size)
         .min_size(min_size)
@@ -101,11 +102,15 @@ fn builder_setters_cover_the_complete_external_node_surface() {
         .align(align)
         .child_align(child_align)
         .sense(sense)
-        .disabled(false)
+        .disabled(true)
         .focusable(true)
+        .tab_stop(false)
+        .arrow_focus(Axis::Y)
+        .tab_idx(-3)
+        .input_scope(KeyFilter::TEXT_FIELD)
         .visibility(Visibility::Hidden)
-        .clip(ClipMode::None);
-    widget.node.transform = transform;
+        .clip(ClipMode::Rect)
+        .transform(transform);
 
     assert!(matches!(widget.ident, Ident::Recipe(IdRecipe::Verbatim(value)) if value == id));
     assert_eq!(widget.authored().size(), Some(size));
@@ -124,10 +129,14 @@ fn builder_setters_cover_the_complete_external_node_surface() {
     assert_eq!(widget.authored().align(), align);
     assert_eq!(widget.authored().child_align(), child_align);
     assert_eq!(widget.authored().sense(), sense);
-    assert!(!widget.authored().disabled());
+    assert!(widget.authored().disabled());
     assert!(widget.authored().focusable());
+    assert!(!widget.authored().tab_stop());
+    assert_eq!(widget.authored().arrow_focus(), Some(Axis::Y));
+    assert_eq!(widget.authored().tab_idx(), -3);
+    assert_eq!(widget.authored().input_scope(), KeyFilter::TEXT_FIELD);
     assert_eq!(widget.authored().visibility(), Visibility::Hidden);
-    assert_eq!(widget.authored().clip(), Some(ClipMode::None));
+    assert_eq!(widget.authored().clip(), Some(ClipMode::Rect));
     assert_eq!(widget.authored().transform(), transform);
 }
 
@@ -152,6 +161,10 @@ fn authored_readers_answer_the_defaults_before_anything_is_set() {
     assert_eq!(widget.authored().sense(), Sense::NONE);
     assert!(!widget.authored().disabled());
     assert!(!widget.authored().focusable());
+    assert!(widget.authored().tab_stop());
+    assert_eq!(widget.authored().arrow_focus(), None);
+    assert_eq!(widget.authored().tab_idx(), 0);
+    assert_eq!(widget.authored().input_scope(), KeyFilter::NONE);
     assert_eq!(widget.authored().visibility(), Visibility::Visible);
     assert_eq!(widget.authored().transform(), TranslateScale::IDENTITY);
 }

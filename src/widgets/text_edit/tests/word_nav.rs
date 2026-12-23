@@ -121,16 +121,6 @@ fn a_triple_click_selects_the_line_in_a_multi_line_field() {
 
 #[test]
 fn apply_key_word_nav_cases() {
-    fn word_nav(key: Key) -> KeyPress {
-        KeyPress::with(key, Modifiers::CTRL)
-    }
-
-    fn word_nav_shift(key: Key) -> KeyPress {
-        let mut kp = word_nav(key);
-        kp.mods.insert(Modifiers::SHIFT);
-        kp
-    }
-
     // Single-line apply_key. label, buf, caret, key, want_caret, want_selection.
     #[expect(
         clippy::type_complexity,
@@ -141,7 +131,7 @@ fn apply_key_word_nav_cases() {
             "right_jumps_to_word_end",
             "hello world",
             0,
-            word_nav(Key::ArrowRight),
+            ctrl_press(Key::ArrowRight),
             5,
             None,
         ),
@@ -149,7 +139,7 @@ fn apply_key_word_nav_cases() {
             "right_from_word_end_skips_whitespace",
             "hello world",
             5,
-            word_nav(Key::ArrowRight),
+            ctrl_press(Key::ArrowRight),
             11,
             None,
         ),
@@ -157,7 +147,7 @@ fn apply_key_word_nav_cases() {
             "left_jumps_to_word_start",
             "hello world",
             11,
-            word_nav(Key::ArrowLeft),
+            ctrl_press(Key::ArrowLeft),
             6,
             None,
         ),
@@ -165,7 +155,7 @@ fn apply_key_word_nav_cases() {
             "left_from_word_start_jumps_over_space",
             "hello world",
             6,
-            word_nav(Key::ArrowLeft),
+            ctrl_press(Key::ArrowLeft),
             0,
             None,
         ),
@@ -173,7 +163,7 @@ fn apply_key_word_nav_cases() {
             "shift_right_extends_selection",
             "hello world",
             0,
-            word_nav_shift(Key::ArrowRight),
+            ctrl_shift_press(Key::ArrowRight),
             5,
             Some(0),
         ),
@@ -181,7 +171,7 @@ fn apply_key_word_nav_cases() {
             "shift_left_extends_selection",
             "hello world",
             11,
-            word_nav_shift(Key::ArrowLeft),
+            ctrl_shift_press(Key::ArrowLeft),
             6,
             Some(11),
         ),

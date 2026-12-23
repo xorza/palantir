@@ -372,7 +372,7 @@ fn a_magnified_transparent_edge_keeps_its_color() {
 
     let mut h = VisualRig::new(UVec2::new(16, 16));
     let source = load(&h, &[PURE_RED, CLEAR]);
-    let out = fixtures::render(h.size(UVec2::new(16, 16)).clear(RgbaF32::BLACK), |ui| {
+    let out = fixtures::render(h.clear(RgbaF32::BLACK), |ui| {
         fixtures::cell(
             ui,
             Rect::new(0.0, 0.0, 16.0, 16.0),

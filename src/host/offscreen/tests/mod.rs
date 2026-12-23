@@ -94,6 +94,32 @@ fn a_frame_records_its_window_commands_and_the_next_replaces_them() {
     assert!(commands.as_slice().is_empty(), "{commands:?}");
 }
 
+/// The host has no window lifecycle: what a painted frame opens and closes is there for the app to
+/// read after it.
+#[test]
+fn a_painted_frame_leaves_its_window_commands_to_read() {
+    let gpu = headless_test_gpu();
+    let mut host = OffscreenHost::builder(gpu.handles())
+        .shaper(TextShaper::test_mono())
+        .build();
+    let texture = gpu.target("palantir.offscreen.commands", UVec2::new(8, 8));
+    let mut app = |ui: &mut Ui| {
+        ui.open_window(WindowToken(1), WindowConfig::new("other"));
+        ui.close_window(WindowToken(2));
+    };
+    host.frame(texture.as_target(), &mut app);
+    assert!(matches!(
+        host.window_commands(),
+        [
+            WindowCommand::Open {
+                token: WindowToken(1),
+                ..
+            },
+            WindowCommand::Close(WindowToken(2))
+        ]
+    ));
+}
+
 /// A manual host stamps each frame with the time it was moved to: a wake asked for 1 s on
 /// is due at 2 s + 1 s = 3 s after `at(2 s)`, and at 3.5 s + 1 s = 4.5 s after a further
 /// `advance(1.5 s)`, which passes the 3 s one.

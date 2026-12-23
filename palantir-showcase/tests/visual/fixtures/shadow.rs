@@ -43,13 +43,6 @@ fn under_ink(coverage: f64) -> u8 {
     gray(1.0 - 0.85 * coverage)
 }
 
-fn channel_deltas<'a>(a: &'a Image, b: &'a Image) -> impl Iterator<Item = u8> + 'a {
-    a.as_srgba8()
-        .iter()
-        .zip(b.as_srgba8())
-        .map(|(&x, &y)| x.abs_diff(y))
-}
-
 /// `image` with every pixel in each of `holes` set to the clear color, so
 /// shadow shapes compare without their (clipped) sources.
 fn without(image: &Image, holes: &[Rect]) -> Image {
@@ -496,11 +489,7 @@ fn an_inset_shadow_shares_its_source_edge_ramp() {
         14.0,
         Shadow::inset(INK, Vec2::ZERO, 3.0).with_spread(60.0),
     );
-    let most = channel_deltas(&shadow, &filled).max().unwrap();
-    if most > 1 {
-        goldens::assert_same("shadow_inset_edge", &shadow, &filled);
-    }
-    assert!(most <= 1, "a channel moved {most} levels");
+    goldens::assert_within("shadow_inset_edge", &shadow, &filled, 1);
 }
 
 /// A drop shadow's quad holds every pixel its coverage reaches.
@@ -692,8 +681,8 @@ fn baked_cutout_tables_match_the_shaded_cutout() {
     let mut baked = VisualRig::new(size);
     let mut shaded = VisualRig::new(size);
     shaded.host.disable_cutout_tables();
-    let [baked, shaded] = [&mut baked, &mut shaded]
-        .map(|harness| harness.size(size).clear(CLEAR).frame(cutout_grid).image);
+    let [baked, shaded] =
+        [&mut baked, &mut shaded].map(|harness| harness.clear(CLEAR).frame(cutout_grid).image);
     assert_within_cutout_budget(&baked, &shaded, reaching);
 }
 
@@ -957,10 +946,9 @@ fn a_shadow_template_matches_the_full_form() {
     let mut template = VisualRig::new(size);
     let mut full = VisualRig::new(size);
     full.host.disable_shadow_template();
-    let [template, full] = [&mut template, &mut full]
-        .map(|harness| harness.size(size).clear(CLEAR).frame(template_sweep).image);
-    let most = channel_deltas(&template, &full).max().unwrap();
-    assert!(most <= 1, "a channel moved {most} levels");
+    let [template, full] =
+        [&mut template, &mut full].map(|harness| harness.clear(CLEAR).frame(template_sweep).image);
+    goldens::assert_within("shadow_template_against_full_form", &template, &full, 1);
     for (i, case) in cases.iter().enumerate().filter(|(_, case)| !case.inset) {
         let source = template_case_rect(i, *case);
         // The source less its corners, two pixels in from each straight edge: the hole, where the

@@ -1,4 +1,5 @@
 use crate::internals::panic_probe;
+use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::layout_mode::{GridDefId, ScrollbarsDefId};
@@ -7,46 +8,86 @@ use crate::scene::node::*;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 
+/// Every packed field reads back what it was set to, alone and with every other set, so a bit that
+/// leaks into a neighbor shows.
 #[test]
 fn flag_setters_round_trip_each_field_independently() {
-    let cases: &[(&str, Sense, bool, ClipMode, bool)] = &[
-        ("inert_default", Sense::NONE, false, ClipMode::None, false),
-        (
-            "sense_click_and_drag",
-            Sense::CLICK | Sense::DRAG,
-            false,
-            ClipMode::None,
-            false,
-        ),
-        (
-            "disabled_clip_rounded_focusable",
-            Sense::NONE,
-            true,
-            ClipMode::Rounded,
-            true,
-        ),
-        (
-            "all_set_no_alias",
-            Sense::CLICK | Sense::DRAG,
-            true,
-            ClipMode::Rounded,
-            true,
-        ),
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct Fields {
+        sense: Sense,
+        disabled: bool,
+        clip: ClipMode,
+        focusable: bool,
+        arrow_focus: Option<Axis>,
+        key_filter: KeyFilter,
+        blocks_below: bool,
+    }
+    let unset = Fields {
+        sense: Sense::NONE,
+        disabled: false,
+        clip: ClipMode::None,
+        focusable: false,
+        arrow_focus: None,
+        key_filter: KeyFilter::NONE,
+        blocks_below: false,
+    };
+    let cases = [
+        unset,
+        Fields {
+            sense: Sense::CLICK | Sense::DRAG,
+            ..unset
+        },
+        Fields {
+            disabled: true,
+            clip: ClipMode::Rounded,
+            focusable: true,
+            ..unset
+        },
+        Fields {
+            arrow_focus: Some(Axis::X),
+            ..unset
+        },
+        Fields {
+            key_filter: KeyFilter::ALL,
+            ..unset
+        },
+        Fields {
+            blocks_below: true,
+            ..unset
+        },
+        Fields {
+            sense: Sense::CLICK | Sense::DRAG,
+            disabled: true,
+            clip: ClipMode::Rounded,
+            focusable: true,
+            arrow_focus: Some(Axis::Y),
+            key_filter: KeyFilter::ALL,
+            blocks_below: true,
+        },
     ];
-    for (label, sense, disabled, clip, focusable) in cases {
+    for want in cases {
         let mut f = NodeFlags::default();
-        f.set_sense(*sense);
-        f.set_disabled(*disabled);
-        f.set_clip(*clip);
-        assert!(f.is_tab_stop(), "case: {label}: a stop by default");
-        f.set_focusable(*focusable);
+        f.set_sense(want.sense);
+        f.set_disabled(want.disabled);
+        f.set_clip(want.clip);
+        assert!(f.is_tab_stop(), "{want:?}: a stop by default");
+        f.set_focusable(want.focusable);
         // The opposite of `focusable`, so every row tells the two bits apart.
-        f.set_tab_stop(!*focusable);
-        assert_eq!(f.sense(), *sense, "case: {label} sense");
-        assert_eq!(f.is_disabled(), *disabled, "case: {label} disabled");
-        assert_eq!(f.clip_mode(), *clip, "case: {label} clip");
-        assert_eq!(f.is_focusable(), *focusable, "case: {label} focusable");
-        assert_eq!(f.is_tab_stop(), !*focusable, "case: {label} tab stop");
+        f.set_tab_stop(!want.focusable);
+        f.set_arrow_focus(want.arrow_focus);
+        f.set_key_filter(want.key_filter);
+        f.set_blocks_below(want.blocks_below);
+        let got = Fields {
+            sense: f.sense(),
+            disabled: f.is_disabled(),
+            clip: f.clip_mode(),
+            focusable: f.is_focusable(),
+            arrow_focus: f.arrow_focus(),
+            key_filter: f.key_filter(),
+            blocks_below: f.blocks_below(),
+        };
+        assert_eq!(got, want);
+        assert_eq!(f.is_tab_stop(), !want.focusable, "{want:?}: tab stop");
     }
 }
 

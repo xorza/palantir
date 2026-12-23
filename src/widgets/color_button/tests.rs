@@ -285,16 +285,3 @@ fn the_button_styles_the_popup_and_the_picker_keeps_its_own() {
     assert_eq!(button.height - plain.height, padding);
     assert_eq!(picker.height - plain.height, 30.0);
 }
-
-/// The constructor mints its id at the caller's line, so two chips keep two open states; one
-/// minted inside the constructor would make every chip a twin of the others.
-#[test]
-fn each_call_site_mints_its_own_id() {
-    fn id_of(mut chip: ColorButton<'_>) -> WidgetId {
-        chip.configure().widget.ident.recipe().raw_id(None)
-    }
-    let mut color = RgbaF32::WHITE;
-    let first = id_of(ColorButton::new(ColorPicker::new(&mut color)));
-    let second = id_of(ColorButton::new(ColorPicker::new(&mut color)));
-    assert_ne!(first, second);
-}

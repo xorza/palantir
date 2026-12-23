@@ -15,8 +15,7 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
-use crate::widgets::scroll::tests::bars::support::{theme, thumb_rects};
-use crate::widgets::scroll::tests::support::fixed_block;
+use crate::widgets::scroll::tests::bars::support::{boxed, theme, thumb_rects};
 use glam::UVec2;
 use glam::Vec2;
 
@@ -253,27 +252,17 @@ fn a_traveling_thumb_keeps_its_snapped_length() {
     );
 }
 
-/// Thumb extent has no offset term: scrolling moves the thumb, never resizes it.
+/// Thumb extent has no offset term: scrolling moves the thumb, never resizes it. A 200² / 800 =
+/// 50 px thumb travels 150 px over the 600 px range, a quarter of the offset rounded to a whole
+/// pixel, half away from zero: 50, 100, 150 and 200 px give 12.5, 25, 37.5 and 50.
 #[test]
 fn scrolling_moves_the_thumb_without_resizing_it() {
     let build = |ui: &mut Ui| {
-        Panel::vstack()
-            .id(WidgetId::from_hash("root"))
-            .show(ui, |ui| {
-                Scroll::vertical()
-                    .id(WidgetId::from_hash("scroll"))
-                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
-                    .show(ui, |ui| {
-                        fixed_block(ui, WidgetId::from_hash("tall"), 180.0, 800.0);
-                    });
-            });
+        boxed(ui, Scroll::vertical(), Size::new(180.0, 800.0));
     };
     let surface = UVec2::new(400, 600);
     let mut h = Harness::mono(surface);
     h.prime(2, build);
-    let before = thumb_rects(h.ui(), "scroll");
-    assert_eq!(before.len(), 1, "one vertical thumb");
-
     let mut seen = Vec::new();
     for _ in 0..4 {
         h.scroll_pixels(Vec2::new(100.0, 100.0), Vec2::new(0.0, 50.0));
@@ -282,17 +271,9 @@ fn scrolling_moves_the_thumb_without_resizing_it() {
         assert_eq!(now.len(), 1, "thumb must not vanish mid-scroll");
         seen.push((now[0].min.y, now[0].size.h));
     }
-    for (offset, height) in &seen {
-        assert_eq!(
-            *height, before[0].size.h,
-            "thumb resized while scrolling: {} -> {height} (offsets so far {seen:?})",
-            before[0].size.h
-        );
-        let _ = offset;
-    }
-    assert!(
-        seen.windows(2).any(|w| w[0].0 != w[1].0),
-        "the thumb should actually travel: {seen:?}",
+    assert_eq!(
+        seen,
+        [(13.0, 50.0), (25.0, 50.0), (38.0, 50.0), (50.0, 50.0)]
     );
 }
 
@@ -302,17 +283,7 @@ fn zoomed_content_shrinks_thumb_proportionally() {
     let surface = UVec2::new(400, 400);
     let mut h = Harness::mono(surface);
     let build = |ui: &mut Ui| {
-        Panel::vstack()
-            .id(WidgetId::from_hash("root"))
-            .show(ui, |ui| {
-                Scroll::both()
-                    .id(WidgetId::from_hash("scroll"))
-                    .zoomable()
-                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
-                    .show(ui, |ui| {
-                        fixed_block(ui, WidgetId::from_hash("big"), 400.0, 400.0);
-                    });
-            });
+        boxed(ui, Scroll::both().zoomable(), Size::new(400.0, 400.0));
     };
     h.prime(2, build);
     let scroll_id = WidgetId::from_hash("scroll");

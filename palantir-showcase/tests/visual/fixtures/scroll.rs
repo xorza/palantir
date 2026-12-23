@@ -44,6 +44,7 @@ fn row(radius: f32) -> Block {
 
 /// Tall content in a fixed-height vertical scroll.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn scroll_vertical_overflow_matches_golden() {
     assert_well_matches_golden(
         GoldenName::ScrollVerticalOverflow,
@@ -67,6 +68,7 @@ fn scroll_vertical_overflow_matches_golden() {
 
 /// Wide content in a fixed-width horizontal scroll; the bar lands at the bottom edge.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn scroll_horizontal_overflow_matches_golden() {
     assert_well_matches_golden(
         GoldenName::ScrollHorizontalOverflow,
@@ -90,6 +92,7 @@ fn scroll_horizontal_overflow_matches_golden() {
 
 /// Both-axis scroll: V bar right, H bar bottom, empty corner where they meet.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn scroll_xy_overflow_matches_golden() {
     assert_well_matches_golden(GoldenName::ScrollXyOverflow, UVec2::new(160, 160), |ui| {
         Scroll::both()
@@ -106,6 +109,7 @@ fn scroll_xy_overflow_matches_golden() {
 
 /// Content that fits has no overflow, bar or reservation; the bar stays collapsed after settling.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn scroll_no_bar_when_content_fits_matches_golden() {
     assert_well_matches_golden(
         GoldenName::ScrollNoBarWhenFits,
@@ -126,6 +130,7 @@ fn scroll_no_bar_when_content_fits_matches_golden() {
 
 /// With user padding the bar sits flush with the OUTER right edge, not inside the padding band.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn scroll_with_user_padding_matches_golden() {
     assert_well_matches_golden(
         GoldenName::ScrollWithUserPadding,

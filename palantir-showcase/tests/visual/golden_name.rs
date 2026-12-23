@@ -114,6 +114,7 @@ golden_names! {
 
 /// No golden file lies in the directory without a fixture that draws it. Under `UPDATE_GOLDEN`, orphans are deleted.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn every_golden_file_belongs_to_a_fixture() {
     let orphans = goldens::suite().orphans(GoldenName::ALL.iter().map(|golden| golden.name()));
     if env::var_os("UPDATE_GOLDEN").is_some_and(|value| !value.is_empty()) {

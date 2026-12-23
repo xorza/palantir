@@ -106,17 +106,3 @@ pub(crate) mod internals {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use crate::layout::counters::LayoutCounters;
-
-    /// Under `cfg(test)` only the populated direction is observable.
-    #[test]
-    fn counters_are_carried_only_in_a_test_build() {
-        assert!(
-            size_of::<LayoutCounters>() > 0,
-            "test builds must actually collect, or every assertion on the probe is vacuous",
-        );
-    }
-}

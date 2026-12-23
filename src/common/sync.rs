@@ -59,37 +59,40 @@ impl CondvarExt for Condvar {
 #[cfg(test)]
 mod tests {
     use crate::common::sync::{CondvarExt, MutexExt, POISONED};
-    use std::panic::{self, AssertUnwindSafe};
-    use std::sync::{Condvar, Mutex};
+    use crate::common::thread;
+    use crate::internals::panic_probe;
+    use std::sync::{Arc, Condvar, Mutex};
     use std::time::Duration;
 
-    /// The message `call` panics with, which must be one.
-    fn panic_message(call: impl FnOnce()) -> String {
-        let payload = panic::catch_unwind(AssertUnwindSafe(call)).expect_err("the call panics");
-        payload
-            .downcast_ref::<String>()
-            .cloned()
-            .expect("a formatted message")
-    }
-
     /// A healthy lock gives its value, and a timed wait with no wake gives back the guard
-    /// unchanged; once a panic poisons the lock, every call panics with
-    /// [`POISONED`].
+    /// unchanged. Once a holder panics, a wait that takes the lock back panics with [`POISONED`],
+    /// and so does a lock: the other thread gets the lock only once the wait has let it go, so
+    /// the wait is under way when the panic comes.
     #[test]
     fn a_poisoned_lock_panics_on_every_call() {
-        let m = Mutex::new(3);
-        let wake = Condvar::new();
+        let shared = Arc::new((Mutex::new(3), Condvar::new()));
+        let (m, wake) = &*shared;
         assert_eq!(*m.lock_unpoisoned(), 3);
         let guard =
             wake.wait_timeout_while_unpoisoned(m.lock_unpoisoned(), Duration::ZERO, |_| true);
         assert_eq!(*guard, 3);
-        drop(guard);
 
-        let unwound = panic::catch_unwind(AssertUnwindSafe(|| {
-            let _held = m.lock_unpoisoned();
-            panic!("poison the lock");
-        }));
-        assert!(unwound.is_err());
-        assert_eq!(panic_message(|| drop(m.lock_unpoisoned())), POISONED);
+        let theirs = Arc::clone(&shared);
+        let holder = thread::spawn("lock-poisoner", move || {
+            let (m, wake) = &*theirs;
+            panic_probe::caught(|| {
+                let _held = m.lock_unpoisoned();
+                wake.notify_all();
+                panic!("poison the lock");
+            })
+        });
+        panic_probe::assert_panics_with(POISONED, || {
+            drop(wake.wait_timeout_while_unpoisoned(guard, Duration::from_secs(30), |_| true));
+        });
+        assert_eq!(
+            holder.join().unwrap(),
+            Err::<(), _>("poison the lock".to_owned())
+        );
+        panic_probe::assert_panics_with(POISONED, || drop(m.lock_unpoisoned()));
     }
 }

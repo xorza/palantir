@@ -7,6 +7,7 @@ use crate::golden_name::GoldenName;
 
 /// A multi-line paragraph in mixed sizes and colors.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn text_paragraph_matches_golden() {
     GoldenName::TextParagraph.assert_scene(UVec2::new(360, 140), |ui| {
         Panel::vstack()
@@ -44,6 +45,7 @@ fn text_paragraph_matches_golden() {
 
 /// Many labels under per-row backgrounds: each row's background makes a draw group, and text batches across them. Every label must read on its row, no glyphs missing.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn text_row_list_batches_into_one_render() {
     let rows = [
         ("Alpha", RgbaF32::srgb(0.20, 0.40, 0.60)),

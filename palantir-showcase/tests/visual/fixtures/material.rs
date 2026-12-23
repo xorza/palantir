@@ -33,6 +33,7 @@ fn backdrop_scene(ui: &mut Ui, size: UVec2) {
 /// translucent fill (saturated and grained), a rounded material with a border, a material over a
 /// material, and a material cut by the surface's edge, whose blur mirrors there.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn materials_match_golden() {
     let size = UVec2::new(640, 120);
     GoldenName::Materials.assert_scene(size, |ui| {
@@ -78,6 +79,7 @@ fn materials_match_golden() {
 /// plain blur, a rounded one's frosted material under a translucent fill with a border, and a
 /// rounded blur turned 30° about its own owner's center.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn triangle_materials_match_golden() {
     let size = UVec2::new(330, 120);
     GoldenName::TriangleMaterials.assert_scene(size, |ui| {
@@ -130,6 +132,7 @@ fn triangle_materials_match_golden() {
 /// Pin: a rounded, bordered material turned 30° about its center, which still blurs by screen
 /// position, so the stripes under it stay upright.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn a_turned_material_matches_golden() {
     let size = UVec2::new(200, 160);
     GoldenName::MaterialTurned.assert_scene(size, |ui| {
@@ -156,6 +159,7 @@ fn a_turned_material_matches_golden() {
 /// its rim and spreading the spectrum there, and a flat panel with a narrow bezel and a light
 /// blur, glinting where its rim faces the top-left lamp.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn glass_matches_golden() {
     let size = UVec2::new(320, 120);
     GoldenName::MaterialGlass.assert_scene(size, |ui| {
@@ -196,6 +200,7 @@ fn glass_matches_golden() {
 /// The showcase's materials page as one golden, at the turn's start: the three looks, and the
 /// frosted popup open over the page.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn showcase_materials_page_matches_golden() {
     let mut page = PageScene::new("Materials", ColorScheme::Dark, FIXTURE_PALETTE);
     GoldenName::ShowcaseMaterialsPage.assert_settled_scene(UVec2::new(760, 760), 2, |ui| {

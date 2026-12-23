@@ -31,13 +31,6 @@ fn display() -> Display {
     Display::from_physical(SURFACE, 1.0)
 }
 
-fn key(i: u32) -> BackdropKey {
-    BackdropKey {
-        owner: WidgetId::from_hash("backdrop"),
-        shape: i,
-    }
-}
-
 fn backdrop(i: u32, footprint: URect, sigma: f32) -> PlaneBackdrop {
     let rect = Rect::new(
         footprint.min.x as f32,
@@ -47,7 +40,7 @@ fn backdrop(i: u32, footprint: URect, sigma: f32) -> PlaneBackdrop {
     );
     PlaneBackdrop {
         plan: BlurPlan::new(sigma),
-        ..PlaneBackdrop::fixture(key(i), i, rect)
+        ..PlaneBackdrop::fixture(BackdropKey::fixture(i), i, rect)
     }
 }
 
@@ -127,8 +120,8 @@ fn a_backdrop_captures_when_its_held_capture_does_not_serve() {
 
     let partial = BackdropDamage::Stale(&none);
     let dirty: [DirtyBackdrops; 2] = [
-        [key(0)].into_iter().collect(),
-        [key(1)].into_iter().collect(),
+        [BackdropKey::fixture(0)].into_iter().collect(),
+        [BackdropKey::fixture(1)].into_iter().collect(),
     ];
     let mut captures = BackdropCaptures::default();
     let steps: [Step<'_>; 15] = [

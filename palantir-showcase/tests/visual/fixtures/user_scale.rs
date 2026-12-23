@@ -54,7 +54,7 @@ fn a_larger_user_scale_paints_a_larger_block() {
     let mut h = VisualRig::new(SURFACE);
     // Read back, not converted: `DARK_BG` is linear and the target sRGB, so use what an empty render says.
     let bg = {
-        let empty = h.size(SURFACE).frame(|_: &mut Ui| {}).image;
+        let empty = h.frame(|_: &mut Ui| {}).image;
         empty.texel(UVec2::new(SURFACE.x - 1, SURFACE.y - 1))
     };
 

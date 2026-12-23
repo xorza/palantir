@@ -399,7 +399,7 @@ do not compare.
 - **A mask-only text shader** (run 11), the color and resampled paths pruned as `QUAD_FORM` prunes
   the quad's: `main_pass_batch/gpu/text` −3.6 % on the intel, every frame within its floor. Its
   SIMD8 and SIMD16 forms spill nothing, and one texel load serves a mask glyph either way.
-- **`#[inline(never)]` on the replay of a cached text run, or on its miss path** (fanless,
+- **`#[inline(never)]` on the replay of a cached text run, or on its miss path** (apple,
   2026-12-23). The two sit in one function, so `KeyedSlab` on the miss path costs the replay 2.7 %
   more instructions, counted over a fixed number of frames. Split apart, a steady frame retires 4
   to 6 % fewer than that, but its cycles stay within the 10 % one binary moves between runs.

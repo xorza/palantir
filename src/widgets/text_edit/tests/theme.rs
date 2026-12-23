@@ -10,16 +10,21 @@ use crate::theme::text_style_overrides::TextStyleOverrides;
 use crate::widgets::menu::Menu;
 use crate::widgets::text_edit::tests::*;
 
+/// A label and a text read `theme.text`, 22 px leading 2 × 22 = 44, and a field its own look's
+/// override of both, 24 px leading 3 × 24 = 72.
 #[test]
-fn each_text_widget_reads_its_own_theme_path_for_font_size() {
+fn each_text_widget_reads_its_own_theme_path() {
     use crate::shape::record::ShapeRecord;
     use crate::widgets::button::Button;
     use crate::widgets::text::Text;
 
     let mut h = Harness::mono(UVec2::new(600, 200));
-    h.ui_mut().theme_mut().text.font_size = 22.0;
-    h.ui_mut().theme_mut().text_edit.looks.normal.text =
-        TextStyleOverrides::NONE.with_font_size(24.0);
+    let theme = h.ui_mut().theme_mut();
+    theme.text.font_size = 22.0;
+    theme.text.line_height_factor = 2.0;
+    theme.text_edit.looks.normal.text = TextStyleOverrides::NONE
+        .with_font_size(24.0)
+        .with_line_height_factor(3.0);
     let mut buf = String::from("hi");
 
     let [btn_node, txt_node, ed_node] = h.frame_value(|ui| {
@@ -44,25 +49,17 @@ fn each_text_widget_reads_its_own_theme_path_for_font_size() {
             })
             .inner
     });
-    let read_fs = |node: NodeId| -> f32 {
-        painted_shapes(h.ui(), node)
-            .find_map(|s| match s {
-                ShapeRecord::Text { font, .. } => Some(font.font_size),
-                _ => None,
-            })
-            .unwrap()
-    };
-    assert_eq!(
-        read_fs(btn_node),
-        22.0,
-        "Button label falls back to theme.text"
-    );
-    assert_eq!(read_fs(txt_node), 22.0, "Text widget reads theme.text");
-    assert_eq!(
-        read_fs(ed_node),
-        24.0,
-        "TextEdit per-state override wins over theme.text"
-    );
+    for (label, node, want) in [
+        ("button label", btn_node, (22.0, 44.0)),
+        ("text", txt_node, (22.0, 44.0)),
+        ("field", ed_node, (24.0, 72.0)),
+    ] {
+        let metrics = painted_shapes(h.ui(), node).find_map(|s| match s {
+            ShapeRecord::Text { font, .. } => Some((font.font_size, font.line_height)),
+            _ => None,
+        });
+        assert_eq!(metrics, Some(want), "{label}");
+    }
 }
 
 #[test]
@@ -120,61 +117,6 @@ fn text_widget_color_override_wins_over_theme() {
         })
         .unwrap();
     assert_eq!(RgbaF32::from(color), RgbaF32::srgb(0.0, 1.0, 0.0));
-}
-
-#[test]
-fn each_text_widget_reads_its_own_theme_path_for_line_height() {
-    use crate::shape::record::ShapeRecord;
-    use crate::widgets::button::Button;
-    use crate::widgets::text::Text;
-
-    let mut h = Harness::mono(UVec2::new(600, 200));
-    h.ui_mut().theme_mut().text.line_height_factor = 2.0;
-    h.ui_mut().theme_mut().text_edit.looks.normal.text =
-        TextStyleOverrides::NONE.with_line_height_factor(3.0);
-    let mut buf = String::from("hi");
-
-    let [btn_node, txt_node, ed_node] = h.frame_value(|ui| {
-        Panel::vstack()
-            .auto_id()
-            .show(ui, |ui| {
-                [
-                    Button::new()
-                        .id(WidgetId::from_hash("btn"))
-                        .label("hi")
-                        .size((Sizing::fixed(80.0), Sizing::fixed(40.0)))
-                        .show(ui)
-                        .node(ui),
-                    Text::new("hi").auto_id().show(ui).node(ui),
-                    TextEdit::new(&mut buf)
-                        .id(WidgetId::from_hash("ed"))
-                        .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
-                        .show(ui)
-                        .response
-                        .node(ui),
-                ]
-            })
-            .inner
-    });
-    let read_lh = |node: NodeId| -> f32 {
-        painted_shapes(h.ui(), node)
-            .find_map(|s| match s {
-                ShapeRecord::Text { font, .. } => Some(font.line_height),
-                _ => None,
-            })
-            .unwrap()
-    };
-    assert_eq!(
-        read_lh(btn_node),
-        16.0 * 2.0,
-        "Button label falls back to theme.text"
-    );
-    assert_eq!(read_lh(txt_node), 16.0 * 2.0, "Text reads theme.text");
-    assert_eq!(
-        read_lh(ed_node),
-        16.0 * 3.0,
-        "TextEdit per-state override wins over theme.text"
-    );
 }
 
 #[test]

@@ -13,6 +13,7 @@ use std::num::NonZeroU16;
 
 /// `Fill(1)`/`Fill(2)`/`Fill(1)` rows split the height 25/50/25.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn vstack_fill_weights_matches_golden() {
     GoldenName::VstackFillWeights.assert_scene(UVec2::new(160, 200), |ui| {
         Panel::vstack()
@@ -42,6 +43,7 @@ fn vstack_fill_weights_matches_golden() {
 
 /// Grid with fixed and fill tracks, a gap and a spanning header row.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn grid_mixed_tracks_matches_golden() {
     GoldenName::GridMixedTracks.assert_scene(UVec2::new(320, 200), |ui| {
         Grid::new()
@@ -93,6 +95,7 @@ fn grid_mixed_tracks_matches_golden() {
 
 /// ZStack paint order and `Align::CENTER` arrangement.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn zstack_centered_button_matches_golden() {
     GoldenName::ZstackCenteredButton.assert_scene(UVec2::new(240, 160), |ui| {
         Panel::zstack()
@@ -115,6 +118,7 @@ fn zstack_centered_button_matches_golden() {
 
 /// Two `Hug` columns: the default-wrap label keeps its natural width while the paragraph wraps.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn grid_two_hug_cols_label_not_clipped_matches_golden() {
     GoldenName::GridTwoHugColsLabelNotClipped.assert_scene(UVec2::new(440, 120), |ui| {
         Panel::vstack()

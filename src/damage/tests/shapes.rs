@@ -175,7 +175,8 @@ fn added_widget_contributes_curr_rect_to_damage() {
         .map(|n| h.ui().tree(Layer::Main).records.widget_id()[n.idx()])
         .collect();
     assert!(dirty_ids.contains(&WidgetId::from_hash("new")));
-    assert!(!h.damage_region().is_empty());
+    let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
+    assert_eq!(rects, [Rect::new(0.0, 0.0, 50.0, 50.0)]);
 }
 
 /// Hovering a button dirties exactly the button, and so does leaving it: in each direction the
@@ -570,13 +571,8 @@ fn chrome_authoring_change_pushes_chrome_paint_row() {
         .screen;
 
     frame(&mut h, |ui| build(RED, ui));
-    let region = h.damage_region();
-    let rects: Vec<_> = region.iter_rects().collect();
-    assert!(
-        rects.iter().any(|r| r.intersects(snap_rect)),
-        "chrome authoring change must push chrome paint row even when \
-         rect geometry is unchanged; region = {rects:?}",
-    );
+    let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
+    assert_eq!(rects, [snap_rect]);
 }
 
 /// The focus ring arriving damages that node only: it rides the chrome row, whose hash carries it.

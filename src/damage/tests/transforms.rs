@@ -55,10 +55,6 @@ fn child_under_transformed_parent_damage_in_screen_space() {
         .iter_rects()
         .next()
         .expect("child changed → some damage");
-    assert!(
-        damage_rect.min.x >= 100.0 - 0.5,
-        "damage min.x must reflect parent translate; got {damage_rect:?}, expected near {expected_screen_rect:?}",
-    );
     assert_eq!(damage_rect, expected_screen_rect);
 }
 

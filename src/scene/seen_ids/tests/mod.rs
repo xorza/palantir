@@ -1,4 +1,5 @@
 use crate::internals::panic_probe;
+use crate::internals::seeded_rng::SeededRng;
 use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
 use crate::scene::seen_ids::*;
@@ -262,13 +263,8 @@ enum Resolve {
 fn matches_the_per_pass_tables_over_random_frames() {
     let (mut in_step, mut out_of_step) = (0, 0);
     for seed in 1..=8_u64 {
-        let mut rng = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15);
-        let mut next = move |n: usize| {
-            rng ^= rng << 13;
-            rng ^= rng >> 7;
-            rng ^= rng << 17;
-            (rng % n as u64) as usize
-        };
+        let mut rng = SeededRng::new(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        let mut next = move |n: usize| rng.below(n as u64) as usize;
         let sites: [&'static Location<'static>; 3] =
             [Location::caller(), Location::caller(), Location::caller()];
         let parents = [

@@ -2,6 +2,12 @@ use crate::internals::panic_probe;
 use crate::primitives::color::*;
 use ron::ser;
 
+/// Distance between two hues the short way round the circle.
+pub(super) fn hue_gap(a: f32, b: f32) -> f32 {
+    let raw = (a - b).abs();
+    raw.min(1.0 - raw)
+}
+
 /// Every sRGB byte survives `RgbaF32` exactly and `RgbaF16` (within half a display step), alpha
 /// included.
 #[test]

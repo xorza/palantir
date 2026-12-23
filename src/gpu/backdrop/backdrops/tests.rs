@@ -22,7 +22,6 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::identity::backdrop_key::BackdropKey;
-use crate::primitives::identity::widget_id::WidgetId;
 use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::render_buffer::backdrop_row::{BackdropRow, BackdropSource};
 use crate::renderer::row_table::RowTableConfig;
@@ -30,13 +29,6 @@ use glam::{UVec2, Vec2};
 use std::mem::offset_of;
 
 const SURFACE: UVec2 = UVec2::new(200, 100);
-
-fn key(i: u32) -> BackdropKey {
-    BackdropKey {
-        owner: WidgetId::from_hash("backdrop"),
-        shape: i,
-    }
-}
 
 /// Backdrop `i` over x `10 + 40 i ..`, at σ 2, taking its result from `source`: a 30² result in a
 /// 32² slot.
@@ -121,7 +113,10 @@ impl Rig {
         let kept = self
             .backdrops
             .results
-            .get(&ResultKey { owner, key: key(i) })
+            .get(&ResultKey {
+                owner,
+                key: BackdropKey::fixture(i),
+            })
             .copied()?;
         let placed = kept.placed(&self.pool)?;
         let size = match kept {
@@ -175,7 +170,7 @@ fn each_window_keeps_its_own_results() {
     assert!(
         !rig.backdrops.results.contains(&ResultKey {
             owner: a,
-            key: key(0)
+            key: BackdropKey::fixture(0)
         }),
         "left"
     );
@@ -204,13 +199,16 @@ fn a_backdrop_of_the_clear_frees_its_slot() {
     assert_eq!(rig.backdrops.blurs(), 0);
     let held = held_clear(CLEAR.to_f16(), TargetFormat::RGBA8_SRGB);
     assert!(matches!(
-        rig.backdrops.results.get(&ResultKey { owner, key: key(0) }),
+        rig.backdrops.results.get(&ResultKey { owner, key: BackdropKey::fixture(0) }),
         Some(&Kept::Clear(clear)) if clear == held
     ));
     rig.prepare(owner, &[row(0, BackdropSource::Held), captured(1)]);
     assert_eq!(rig.backdrops.blurs(), 1);
     assert!(matches!(
-        rig.backdrops.results.get(&ResultKey { owner, key: key(0) }),
+        rig.backdrops.results.get(&ResultKey {
+            owner,
+            key: BackdropKey::fixture(0)
+        }),
         Some(Kept::Clear(_))
     ));
     assert_eq!(rig.slot(owner, 1), Some(first));
@@ -292,7 +290,10 @@ fn past_its_budget_the_pool_evicts_before_it_grows() {
 
     rig.skip(1);
     rig.prepare(b, &[captured(0)]);
-    assert_eq!(rig.backdrops.evicted(a).collect::<Vec<_>>(), [key(0)]);
+    assert_eq!(
+        rig.backdrops.evicted(a).collect::<Vec<_>>(),
+        [BackdropKey::fixture(0)]
+    );
     assert!(rig.slot(a, 0).is_none(), "a's result went");
     assert_eq!(rig.slot(b, 0), Some(at_a), "a's texels, freed");
     assert_eq!(rig.page_edge(0), 32);
@@ -322,7 +323,10 @@ fn a_held_result_the_pool_evicted_shows_the_clear() {
     rig.prepare(a, &[row(0, BackdropSource::Held)]);
     assert!(rig.slot(a, 0).is_none());
     assert_eq!(rig.backdrops.slots[0].lattice, 0.0, "it shows the clear");
-    assert_eq!(rig.backdrops.evicted(a).collect::<Vec<_>>(), [key(0)]);
+    assert_eq!(
+        rig.backdrops.evicted(a).collect::<Vec<_>>(),
+        [BackdropKey::fixture(0)]
+    );
 }
 
 /// A result within half a page lands on a page, one past it takes a scratch texture on the
@@ -338,12 +342,22 @@ fn a_large_result_takes_a_scratch_texture_of_its_own() {
     let pool = &mut rig.pool;
     let backdrops = &mut rig.backdrops;
     let small = backdrops
-        .slot_for(ResultKey { owner, key: key(0) }, UVec2::new(400, 300), pool)
+        .slot_for(
+            ResultKey {
+                owner,
+                key: BackdropKey::fixture(0),
+            },
+            UVec2::new(400, 300),
+            pool,
+        )
         .unwrap();
     assert!(matches!(small, Kept::Item(_)));
     let large = backdrops
         .slot_for(
-            ResultKey { owner, key: key(1) },
+            ResultKey {
+                owner,
+                key: BackdropKey::fixture(1),
+            },
             UVec2::new(1936, 1088),
             pool,
         )
@@ -355,10 +369,19 @@ fn a_large_result_takes_a_scratch_texture_of_its_own() {
     assert_eq!(placed.texture, ResultTexture::Scratch(id));
     assert_eq!(placed.origin, UVec2::ZERO);
     assert_eq!(pool.scratch_size(id), Some(UVec2::new(2048, 1536)));
-    backdrops.drop_result(ResultKey { owner, key: key(1) }, pool);
+    backdrops.drop_result(
+        ResultKey {
+            owner,
+            key: BackdropKey::fixture(1),
+        },
+        pool,
+    );
     let again = backdrops
         .slot_for(
-            ResultKey { owner, key: key(2) },
+            ResultKey {
+                owner,
+                key: BackdropKey::fixture(2),
+            },
             UVec2::new(1900, 1000),
             pool,
         )
@@ -368,7 +391,13 @@ fn a_large_result_takes_a_scratch_texture_of_its_own() {
     };
     assert_eq!(reused.idx, id.idx, "the idle texture reused");
     assert_eq!(pool.scratch_size(reused), Some(UVec2::new(2048, 1536)));
-    backdrops.drop_result(ResultKey { owner, key: key(2) }, pool);
+    backdrops.drop_result(
+        ResultKey {
+            owner,
+            key: BackdropKey::fixture(2),
+        },
+        pool,
+    );
     pool.advance_to(EXPIRY_FRAMES - 1);
     pool.end_submit();
     assert_eq!(pool.list(RESULTS).scratch().texels(), 2048 * 1536);
@@ -514,7 +543,10 @@ fn a_result_past_the_device_edge_shows_its_clear() {
     rig.prepare(owner, &[wide]);
     assert_eq!(rig.backdrops.slots[0].lattice, 0.0, "it shows the clear");
     assert!(matches!(
-        rig.backdrops.results.get(&ResultKey { owner, key: key(0) }),
+        rig.backdrops.results.get(&ResultKey {
+            owner,
+            key: BackdropKey::fixture(0)
+        }),
         Some(Kept::Clear(_))
     ));
     assert_eq!(rig.backdrops.evicted(owner).count(), 0);
@@ -533,7 +565,10 @@ fn a_drain_keeps_the_result_filed_where_an_evicted_one_lay() {
     let mut owners = RenderOwners::default();
     let owner = owners.reserve();
     let mut rig = Rig::new(pool(32, 64, 0));
-    let at = |i: u32| ResultKey { owner, key: key(i) };
+    let at = |i: u32| ResultKey {
+        owner,
+        key: BackdropKey::fixture(i),
+    };
     let size = UVec2::splat(32);
     let Kept::Item(a) = rig.backdrops.slot_for(at(0), size, &mut rig.pool).unwrap() else {
         panic!("a result within half a page lands on a page");

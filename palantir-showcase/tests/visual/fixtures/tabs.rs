@@ -11,6 +11,7 @@ use crate::golden_name::GoldenName;
 
 /// A strip alone: a selected accent-capped chip, a dot the app's content adds, close buttons.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn tab_strip_matches_golden() {
     fn scene(ui: &mut Ui) {
         let items: Vec<TabItem> = ["curves", "levels", "export"]
@@ -47,6 +48,7 @@ fn tab_strip_matches_golden() {
 
 /// A tabbed view: the selected chip's bottom edge dissolves into the page below.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn tabbed_view_matches_golden() {
     fn scene(ui: &mut Ui) {
         ui.with_state::<usize, _>(WidgetId::from_hash("visual.page"), |ui, page| {
@@ -73,6 +75,7 @@ fn tabbed_view_matches_golden() {
 
 /// Three panes: divider chrome, a strip per pane, and the dimmed cap on the two unfocused panes.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn dock_split_panes_matches_golden() {
     fn scene(ui: &mut Ui) {
         ui.with_state::<DockFixture, _>(WidgetId::from_hash("visual.dock"), |ui, dock| {

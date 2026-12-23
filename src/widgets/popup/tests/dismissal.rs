@@ -124,8 +124,6 @@ fn run_frame_settles_popup_dismissal_in_one_call() {
 /// passes), or `Main` stays cut off and swallows the next keystroke or scroll.
 #[test]
 fn a_dismissed_popup_stops_owning_input_the_next_frame() {
-    use crate::scene::layer::Layer;
-
     let content = WidgetId::from_hash("popup-content");
     let mut h = Harness::mono(SURFACE);
     let build = |ui: &mut Ui, open: bool| {

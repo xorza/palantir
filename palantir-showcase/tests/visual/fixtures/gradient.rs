@@ -100,6 +100,7 @@ fn a_gradient_samples_its_lut_at_texel_centers() {
 }
 
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn showcase_gradients_page_matches_golden() {
     let mut page = PageScene::new("Gradients", ColorScheme::Dark, FIXTURE_PALETTE);
     GoldenName::ShowcaseGradientsPage.assert_scene(UVec2::new(560, 1180), |ui| page.record(ui));
@@ -107,6 +108,7 @@ fn showcase_gradients_page_matches_golden() {
 
 /// A rounded rect with a linear-gradient fill paints correctly.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn add_shape_rounded_rect_linear_gradient_matches_golden() {
     GoldenName::AddShapeRoundedRectLinearGradient.assert_scene(UVec2::new(220, 140), |ui| {
         Panel::vstack()

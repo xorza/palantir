@@ -4,7 +4,7 @@ use palantir::glam::{UVec2, Vec2};
 use palantir::{
     AnimationSpec, Axis, Block, Border, Button, Checkbox, Chrome, ColorCoords, ColorField,
     ColorModel, ColorPicker, ColorScheme, ColorStrip, ComboBox, Configure, Corners, DragValue,
-    InputEvent, Key, KeyText, Modal, Paint, Panel, ProgressBar, RadioGroup, RadioLook, Rect,
+    Image, InputEvent, Key, KeyText, Modal, Paint, Panel, ProgressBar, RadioGroup, RadioLook, Rect,
     RgbaF32, Shape, SizeSpec, Sizing, Slider, Spinner, SrgbaU8, SwatchRow, Switch, Text, TextEdit,
     Ui,
 };
@@ -45,6 +45,7 @@ fn rounded_clip(ui: &mut Ui, panel: Panel) {
 }
 
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn button_hello_matches_golden() {
     GoldenName::ButtonHello.assert_scene(UVec2::new(256, 96), |ui| {
         Button::new()
@@ -57,6 +58,7 @@ fn button_hello_matches_golden() {
 
 /// Rounded-rect SDF AA: solid fill, border, corner radius, in a darker scene.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn frame_filled_with_border_matches_golden() {
     GoldenName::FrameFilledWithBorder.assert_scene(UVec2::new(220, 140), |ui| {
         padded(ui, 20.0, |ui| {
@@ -106,6 +108,7 @@ fn a_border_paints_inside_the_rect() {
 /// green border), then a black child whose square corners the clip must trim.
 /// Distinct radii catch corner-mixing bugs.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn surface_rounded_clips_full_fill_child() {
     GoldenName::SurfaceRoundedClipsFullFillChild.assert_scene(UVec2::new(220, 220), |ui| {
         Panel::vstack()
@@ -123,15 +126,10 @@ fn surface_rounded_clips_full_fill_child() {
     });
 }
 
-/// Regression: a rounded clip extending off-screen on every side. The mask
-/// SDF must use the panel's true rect, not the viewport-clamped scissor.
-///
-/// Panel `(-6, -6) .. (194, 144)` over `120x90`, radius 24: only the TL arc
-/// (center `(18, 18)`) is visible, with a `DARK_BG` cutout there. The other
-/// corners must be solid black; a clamped mask notches them.
-#[test]
-fn rounded_clip_partially_offscreen_does_not_bleed_corners() {
-    let img = VisualRig::new(UVec2::new(120, 90))
+/// A rounded clip that leaves the surface on every side: panel `(-6, -6) .. (194, 144)` over
+/// `120x90`, radius 24, of which only the top left arc, about `(18, 18)`, is visible.
+fn rounded_clip_partially_offscreen() -> Image {
+    VisualRig::new(UVec2::new(120, 90))
         .frame(|ui| {
             fixtures::canvas(ui, |ui| {
                 let panel = Panel::zstack()
@@ -142,7 +140,15 @@ fn rounded_clip_partially_offscreen_does_not_bleed_corners() {
                 rounded_clip(ui, panel);
             });
         })
-        .image;
+        .image
+}
+
+/// The mask measures the panel's true rect, not the viewport-clamped scissor: the top left arc
+/// cuts out to `DARK_BG`, and the other corners are solid black, where a clamped mask would notch
+/// them.
+#[test]
+fn rounded_clip_partially_offscreen_does_not_bleed_corners() {
+    let img = rounded_clip_partially_offscreen();
 
     // sRGB(0.08, 0.08, 0.10) ~ (20, 20, 25); near-black means all channels
     // well under that.
@@ -172,8 +178,13 @@ fn rounded_clip_partially_offscreen_does_not_bleed_corners() {
         is_near_black(center),
         "viewport center should be solid black, got rgba={center:?}",
     );
+}
 
-    GoldenName::RoundedClipPartiallyOffscreen.assert_matches(&img);
+/// Pin: the arc a panel leaving the surface on every side still shows.
+#[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
+fn rounded_clip_partially_offscreen_matches_golden() {
+    GoldenName::RoundedClipPartiallyOffscreen.assert_matches(&rounded_clip_partially_offscreen());
 }
 
 /// Two rounded-clip renders at different sizes, across the backbuffer rebuild
@@ -215,6 +226,7 @@ fn rounded_clip_survives_surface_resize() {
 
 /// ProgressBar at 50%: half-width accent fill over the pill track.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn progress_bar_half_matches_golden() {
     GoldenName::ProgressBarHalf.assert_scene(UVec2::new(220, 60), |ui| {
         padded(ui, 20.0, |ui| {
@@ -226,6 +238,7 @@ fn progress_bar_half_matches_golden() {
 /// Switch on and off, animation disabled: knob rest positions and the
 /// `Canvas` track with its knob placed by `.at`.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn toggle_switch_states_matches_golden() {
     let mut style = theme::fixture(ColorScheme::Dark).switch;
     // At the rest position, with no first-frame transient.
@@ -251,6 +264,7 @@ fn toggle_switch_states_matches_golden() {
 /// The light theme's still states: buttons, toggles on and off, a field with its placeholder,
 /// a slider and a progress bar, at rest, as the light theme holds no motion.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn light_theme_widgets_match_golden() {
     let img = VisualRig::new(UVec2::new(320, 260))
         .color_scheme(ColorScheme::Light)
@@ -313,6 +327,7 @@ fn light_theme_widgets_match_golden() {
 
 /// Spinner at phase 0: a round-capped arc fading from transparent tail to head.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn spinner_matches_golden() {
     GoldenName::Spinner.assert_scene(UVec2::new(80, 80), |ui| {
         padded(ui, 16.0, |ui| {
@@ -323,6 +338,7 @@ fn spinner_matches_golden() {
 
 /// Slider at 30%: two-tone track split at the knob via `Fill` weights.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn slider_thirty_percent_matches_golden() {
     GoldenName::SliderThirtyPercent.assert_scene(UVec2::new(240, 60), |ui| {
         padded(ui, 20.0, |ui| {
@@ -332,6 +348,7 @@ fn slider_thirty_percent_matches_golden() {
 }
 
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn drag_value_matches_golden() {
     GoldenName::DragValue.assert_scene(UVec2::new(140, 64), |ui| {
         padded(ui, 16.0, |ui| {
@@ -348,6 +365,7 @@ fn drag_value_matches_golden() {
 /// ComboBox (closed): trigger with the choice and a polyline chevron
 /// (font-independent), right via `SpaceBetween`.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn combo_box_closed_matches_golden() {
     let opts = ["Apple", "Banana", "Cherry"];
     let mut selected = opts[1];
@@ -363,6 +381,7 @@ fn combo_box_closed_matches_golden() {
 
 /// Modal: a centered card over the dim backdrop in `Layer::Modal`.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn modal_dialog_matches_golden() {
     GoldenName::ModalDialog.assert_scene(UVec2::new(300, 200), |ui| {
         Panel::vstack()
@@ -379,6 +398,7 @@ fn modal_dialog_matches_golden() {
 /// The color field and both bars at one hue, in each model. The only
 /// end-to-end check that the CPU texture reaches the screen.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn color_field_and_bars_match_golden() {
     GoldenName::ColorFieldAndBars.assert_scene(UVec2::new(480, 220), |ui| {
         Panel::hstack()
@@ -409,6 +429,7 @@ fn color_field_and_bars_match_golden() {
 /// The whole panel: field, bars, preview chip, channel values, model switch,
 /// preset row.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn color_picker_panel_matches_golden() {
     GoldenName::ColorPickerPanel.assert_scene(UVec2::new(280, 500), |ui| {
         let mut color = RgbaF32::hex(0x4cd3ff).with_alpha(0.75);
@@ -426,6 +447,7 @@ fn color_picker_panel_matches_golden() {
 /// border, on no other. The second card has no chrome, so its edge is where the
 /// ring would paint.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn focus_ring_matches_golden() {
     let mut h = VisualRig::new(UVec2::new(220, 100));
     let scene = |ui: &mut Ui| {
@@ -465,6 +487,7 @@ fn focus_ring_matches_golden() {
 /// The focus ring over a control its content fills: a checked checkbox with no label, whose box
 /// is the ring's own accent, wears both bands over the box.
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn focus_ring_over_content_matches_golden() {
     let mut h = VisualRig::new(UVec2::new(48, 48));
     let scene = |ui: &mut Ui| {

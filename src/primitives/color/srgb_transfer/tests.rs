@@ -1,13 +1,10 @@
 use super::*;
+use crate::internals::srgb_reference;
 use crate::primitives::math::domain::internals::assert_close;
 
-/// The transfer function as the standard writes it: `powf` in `f64`, rounded to `f32` once.
+/// The standard's decode in `f64`, rounded to `f32` once.
 fn reference(c: f64) -> f32 {
-    if c <= 0.040_45 {
-        (c / 12.92) as f32
-    } else {
-        ((c + 0.055) / 1.055).libm_powf(2.4) as f32
-    }
+    srgb_reference::decode(c) as f32
 }
 
 /// Every byte decodes to the reference bit for bit, through table and float path, and encodes
@@ -63,11 +60,7 @@ fn a_byte_rises_exactly_at_its_threshold() {
         let below = at.next_down();
         assert_eq!(usize::from(encode_byte(below)), i, "below threshold {i}");
         assert_eq!(usize::from(encode_byte(at)), i + 1, "at threshold {i}");
-        let reached = if threshold <= 0.003_130_8 {
-            threshold * 12.92
-        } else {
-            1.055 * threshold.libm_powf(1.0 / 2.4) - 0.055
-        } * 255.0;
+        let reached = srgb_reference::encode(threshold) * 255.0;
         let midpoint = i as f64 + 0.5;
         assert_close(
             reached,

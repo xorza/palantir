@@ -233,9 +233,13 @@ cheapest check of an edit. Run the aliases, not cargo with flags of your own, wh
 another copy of the crates.
 
 - **A public API change** runs `cargo drive surface`; what it writes goes in the change's commit.
-- **A rendering change** runs `cargo visual [filter]`. Goldens are local to an adapter: run the
-  unchanged tree first and rewrite stale ones with `UPDATE_GOLDEN=1`; a failure leaves its images
-  in `palantir-showcase/tests/visual/output/<name>/`.
+- **A rendering change** runs `cargo visual [filter]`, the visual suite with its goldens. They are
+  local to an adapter: run the unchanged tree first and rewrite stale ones with `UPDATE_GOLDEN=1`;
+  a failure leaves its images in `palantir-showcase/tests/visual/output/<name>/`.
+- **The gate runs the visual tests that need no golden**, on every system: those that probe pixels
+  or hold one render to another, the only check that a partial repaint equals a full one pixel for
+  pixel. A test that draws a golden is `#[ignore]`d. Refused: a Windows lane without them, a second
+  gate to keep, for the time a software adapter takes there.
 - **A change a user can see** ends with `cargo shot SCRIPT`, `--against DIR` marking what moved;
   goldens are a test, never a viewer.
 - **A bench change** runs `cargo bench-once`; read `palantir-showcase/benches/AGENTS.md` before

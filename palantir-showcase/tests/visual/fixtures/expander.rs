@@ -35,6 +35,7 @@ pub(crate) fn scene(ui: &mut Ui) {
 }
 
 #[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
 fn expander_open_and_closed_matches_golden() {
     GoldenName::ExpanderOpenAndClosed.assert_settled_scene(SURFACE, 2, scene);
 }

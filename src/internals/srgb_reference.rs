@@ -12,9 +12,8 @@ pub(crate) fn encode(c: f64) -> f64 {
     }
 }
 
-/// The linear value of the encoded `e`, clamped to `0..=1` first.
+/// The linear value of the encoded `e`, unclamped.
 pub(crate) fn decode(e: f64) -> f64 {
-    let e = e.clamp(0.0, 1.0);
     if e <= 0.040_45 {
         e / 12.92
     } else {

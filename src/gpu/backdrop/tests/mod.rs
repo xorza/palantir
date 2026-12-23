@@ -6,6 +6,7 @@ use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::gpu::test_gpu::{TestGpu, headless_test_gpu};
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
+use crate::internals::srgb_reference;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::corners::Corners;
@@ -14,7 +15,6 @@ use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
-use crate::primitives::math::libm_ext::Libm;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::image::Image;
@@ -69,22 +69,11 @@ fn scene(ui: &mut Ui, sigma: Option<f32>) {
 }
 
 fn decode(byte: u8) -> f64 {
-    let c = f64::from(byte) / 255.0;
-    if c <= 0.04045 {
-        c / 12.92
-    } else {
-        ((c + 0.055) / 1.055).libm_powf(2.4)
-    }
+    srgb_reference::decode(f64::from(byte) / 255.0)
 }
 
 fn encode(linear: f64) -> f64 {
-    let c = linear.clamp(0.0, 1.0);
-    255.0
-        * if c <= 0.003_130_8 {
-            c * 12.92
-        } else {
-            1.055 * c.libm_powf(1.0 / 2.4) - 0.055
-        }
+    255.0 * srgb_reference::encode(linear.clamp(0.0, 1.0))
 }
 
 type ChannelOf = fn(SrgbaU8) -> u8;
@@ -262,39 +251,54 @@ fn a_wide_backdrop_shows_its_pixels_through_a_scratch_texture() {
     assert_eq!(reference.0.backdrop_scratch_texels(), 0, "expired");
 }
 
-/// A luminance ceiling scales what a backdrop shows down to it before the fill, and leaves what
-/// is darker alone. White on the left, the black clear on the right, under a backdrop of σ 1
-/// filled gray 0.2 at alpha 0.5 and capped at 0.1, which lowers to the f16 0.0999755859375: away
-/// from the seam, the white side composites to `0.5 · 0.0999755859375 + 0.5 · 0.2 =
-/// 0.14998779296875` and the black side to `0.5 · 0 + 0.5 · 0.2 = 0.1`, each channel within one
-/// 8-bit step. Without the ceiling the white side is `0.5 · 1 + 0.5 · 0.2 = 0.6`.
+/// A luminance ceiling scales what a backdrop shows down to it before the fill, and a floor lifts
+/// it up by a neutral, black too; each leaves what is on its other side alone. White on the left,
+/// the black clear on the right, under a backdrop of σ 1 filled gray 0.2 at alpha 0.5, away from
+/// the seam and within one 8-bit step a channel:
+/// - capped at 0.1, which lowers to the f16 0.0999755859375, white shows
+///   `0.5 · 0.0999755859375 + 0.5 · 0.2 = 0.14998779296875` and black `0.5 · 0 + 0.5 · 0.2 = 0.1`;
+/// - from 0.3 up, which rises to the f16 0.300048828125, white stays `0.5 · 1 + 0.5 · 0.2 = 0.6`
+///   and black shows `0.5 · 0.300048828125 + 0.5 · 0.2 = 0.2500244140625`;
+/// - unbounded, white shows 0.6 and black 0.1.
 #[test]
-fn a_luminance_ceiling_holds_a_bright_backdrop_under_it() {
+fn a_luminance_bound_moves_only_what_is_past_it() {
     let gpu = headless_test_gpu();
     let mut reference = Reference::new(&gpu, SIZE, RgbaF32::BLACK);
-    let mut paint = |ceiling: Option<f32>| {
+    let mut paint = |material: Material| {
         reference.paint(move |ui: &mut Ui| {
             Panel::canvas()
-                .id_salt("backdrop-ceiling")
+                .id_salt("backdrop-luminance")
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
                     ui.add_shape(
                         Shape::rect().at(Rect::new(0.0, 0.0, 32.0, 48.0)),
                         RgbaF32::WHITE,
                     );
-                    let filter = Material {
-                        max_luminance: ceiling,
-                        ..Material::blur(1.0)
-                    };
                     ui.add_shape(
                         Shape::rect().at(Rect::new(0.0, 0.0, 64.0, 48.0)),
-                        Paint::from(RgbaF32::new(0.2, 0.2, 0.2, 0.5)).with_material(filter),
+                        Paint::from(RgbaF32::new(0.2, 0.2, 0.2, 0.5))
+                            .with_material(material.clone()),
                     );
                 });
         })
     };
-    for (ceiling, white, black) in [(Some(0.1), 0.149_987_792_968_75, 0.1), (None, 0.6, 0.1)] {
-        let got = paint(ceiling);
+    let blur = || Material::blur(1.0);
+    for (label, material, white, black) in [
+        (
+            "ceiling",
+            blur().with_max_luminance(0.1),
+            0.149_987_792_968_75,
+            0.1,
+        ),
+        (
+            "floor",
+            blur().with_min_luminance(0.3),
+            0.6,
+            0.250_024_414_062_5,
+        ),
+        ("unbounded", blur(), 0.6, 0.1),
+    ] {
+        let got = paint(material);
         for (xs, want) in [(4..28, white), (36..60, black)] {
             for x in xs {
                 for y in 4..44 {
@@ -303,58 +307,7 @@ fn a_luminance_ceiling_holds_a_bright_backdrop_under_it() {
                         let g = f64::from(channel(pixel));
                         assert!(
                             (g - encode(want)).abs() <= 1.0,
-                            "{ceiling:?}: ({x}, {y}) {name} is {g}, want {:.2}",
-                            encode(want)
-                        );
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// A luminance floor lifts what a backdrop shows up to it by a neutral before the fill, black
-/// too, and leaves what is brighter alone. White on the left, the black clear on the right, under
-/// a backdrop of σ 1 filled gray 0.2 at alpha 0.5 with a floor of 0.3, which lowers to the f16 at
-/// or above it, 0.300048828125: away from the seam, the black side composites to
-/// `0.5 · 0.300048828125 + 0.5 · 0.2 = 0.2500244140625` and the white side stays
-/// `0.5 · 1 + 0.5 · 0.2 = 0.6`. Without the floor the black side is `0.1`.
-#[test]
-fn a_luminance_floor_lifts_a_dark_backdrop_to_it() {
-    let gpu = headless_test_gpu();
-    let mut reference = Reference::new(&gpu, SIZE, RgbaF32::BLACK);
-    let mut paint = |floor: Option<f32>| {
-        reference.paint(move |ui: &mut Ui| {
-            Panel::canvas()
-                .id_salt("backdrop-floor")
-                .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    ui.add_shape(
-                        Shape::rect().at(Rect::new(0.0, 0.0, 32.0, 48.0)),
-                        RgbaF32::WHITE,
-                    );
-                    let filter = Material {
-                        min_luminance: floor,
-                        ..Material::blur(1.0)
-                    };
-                    ui.add_shape(
-                        Shape::rect().at(Rect::new(0.0, 0.0, 64.0, 48.0)),
-                        Paint::from(RgbaF32::new(0.2, 0.2, 0.2, 0.5)).with_material(filter),
-                    );
-                });
-        })
-    };
-    for (floor, white, black) in [(Some(0.3), 0.6, 0.250_024_414_062_5), (None, 0.6, 0.1)] {
-        let got = paint(floor);
-        for (xs, want) in [(4..28, white), (36..60, black)] {
-            for x in xs {
-                for y in 4..44 {
-                    let pixel = got.texel(UVec2::new(x, y));
-                    for (name, channel) in COLOR_CHANNELS {
-                        let g = f64::from(channel(pixel));
-                        assert!(
-                            (g - encode(want)).abs() <= 1.0,
-                            "{floor:?}: ({x}, {y}) {name} is {g}, want {:.2}",
+                            "{label}: ({x}, {y}) {name} is {g}, want {:.2}",
                             encode(want)
                         );
                     }

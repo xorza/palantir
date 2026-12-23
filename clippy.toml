@@ -140,6 +140,9 @@ disallowed-methods = [
     { path = "std::thread::scope", reason = "spawn a named thread through `crate::common::thread`" },
     # glam's own float paths call std. Its `libm` feature is off, as it also sends `floor`, `round`
     # and `sqrt` through `libm`, on the hot paths of a scalar `Vec2`.
+    { path = "glam::Vec2::sin", reason = "glam calls std's libm here: build it from `Libm`, the same bits on every system" },
+    { path = "glam::Vec2::cos", reason = "glam calls std's libm here: build it from `Libm`, the same bits on every system" },
+    { path = "glam::Vec2::sin_cos", reason = "glam calls std's libm here: build it from `Libm`, the same bits on every system" },
     { path = "glam::Vec2::from_angle", reason = "call `LibmVec2::libm_from_angle`, the same bits on every system" },
     { path = "glam::Vec2::to_angle", reason = "glam calls std's libm here: build it from `Libm`, the same bits on every system" },
     { path = "glam::Vec2::angle_to", reason = "glam calls std's libm here: build it from `Libm`, the same bits on every system" },
@@ -154,6 +157,7 @@ disallowed-methods = [
     { path = "glam::Affine2::from_angle", reason = "glam calls std's libm here: build it from `Libm`, the same bits on every system" },
     { path = "glam::Affine2::from_angle_translation", reason = "glam calls std's libm here: build it from `Libm`, the same bits on every system" },
     { path = "glam::Affine2::from_scale_angle_translation", reason = "glam calls std's libm here: build it from `Libm`, the same bits on every system" },
+    { path = "glam::Affine2::to_scale_angle_translation", reason = "glam calls std's libm here: build it from `Libm`, the same bits on every system" },
     # std's transcendental functions call the system's libm, whose last bit differs by system
     # (`primitives::math::libm_ext`).
     { path = "f32::powi", reason = "call `Libm`'s `libm_powi`, the same bits on every system" },
@@ -216,6 +220,8 @@ disallowed-methods = [
     { path = "std::sync::Mutex::get_mut", reason = "lock through `crate::common::sync`, which panics on a poisoned lock" },
     { path = "std::sync::RwLock::read", reason = "lock through `crate::common::sync`, which panics on a poisoned lock" },
     { path = "std::sync::RwLock::write", reason = "lock through `crate::common::sync`, which panics on a poisoned lock" },
+    { path = "std::sync::RwLock::try_read", reason = "lock through `crate::common::sync`, which panics on a poisoned lock" },
+    { path = "std::sync::RwLock::try_write", reason = "lock through `crate::common::sync`, which panics on a poisoned lock" },
     { path = "std::sync::RwLock::into_inner", reason = "lock through `crate::common::sync`, which panics on a poisoned lock" },
     { path = "std::sync::RwLock::get_mut", reason = "lock through `crate::common::sync`, which panics on a poisoned lock" },
     { path = "std::sync::Condvar::wait", reason = "lock through `crate::common::sync`, which panics on a poisoned lock" },

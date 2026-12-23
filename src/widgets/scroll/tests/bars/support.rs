@@ -2,16 +2,36 @@
 
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
+use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::layout::sizing::Sizing;
 use crate::scene::layer::Layer;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::scrollbar::ScrollbarTheme;
 use crate::ui::Ui;
+use crate::widget_core::configure::Configure;
+use crate::widgets::panel::Panel;
+use crate::widgets::scroll::Scroll;
+use crate::widgets::scroll::tests::support::fixed_block;
 use glam::UVec2;
 
 pub(super) fn theme() -> ScrollbarTheme {
     Theme::stock(ColorScheme::Dark).scrollbar
+}
+
+/// `scroll` under the id `"scroll"`, 200 × 200 and alone in a column, around one leaf of `content`.
+pub(super) fn boxed(ui: &mut Ui, scroll: Scroll<'_>, content: Size) {
+    Panel::vstack()
+        .id(WidgetId::from_hash("root"))
+        .show(ui, |ui| {
+            scroll
+                .id(WidgetId::from_hash("scroll"))
+                .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                .show(ui, |ui| {
+                    fixed_block(ui, WidgetId::from_hash("content"), content.w, content.h);
+                });
+        });
 }
 
 pub(super) fn record_two_frames<F: Fn(&mut Ui) + Copy>(surface: UVec2, build: F) -> Harness {

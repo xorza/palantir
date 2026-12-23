@@ -1,6 +1,5 @@
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
-use crate::gpu::atlas::atlas_handle::Placement;
 use crate::gpu::atlas::tenant::Tenant;
 use crate::gpu::pipeline::quad_pipeline::cutout_placements::{CutoutPlacements, CutoutPlacing};
 use crate::gpu::pipeline::quad_pipeline::cutout_plan::{BakeTable, CutoutKey, CutoutPlan};
@@ -15,15 +14,7 @@ fn pool() -> AtlasPool {
 }
 
 fn at(x: u16, y: u16, side: u32) -> u32 {
-    on(0, x, y, side)
-}
-
-fn on(page: u8, x: u16, y: u16, side: u32) -> u32 {
-    CutoutPlan::code(Placement {
-        page,
-        origin: U16Vec2::new(x, y),
-        size: U16Vec2::splat(side as u16),
-    })
+    CutoutPlan::code_at(0, x, y, side)
 }
 
 /// A key keeps its table, pinned, while a plan uses it, and its uses count per plan: two uses of
@@ -69,7 +60,10 @@ fn a_table_stays_while_pinned_and_goes_to_the_clock_once_released() {
     };
     assert_eq!(placing.users(key(2.0)), 0, "b's entry dropped");
     assert_eq!(placing.code(key(1.0)), at(0, 0, 32), "a kept its place");
-    assert_eq!(placing.acquire(key(2.0), 32), Some(on(1, 0, 0, 32)));
+    assert_eq!(
+        placing.acquire(key(2.0), 32),
+        Some(CutoutPlan::code_at(1, 0, 0, 32))
+    );
 }
 
 /// A key whose table the clock took before a drain is placed again at its next acquire, as
@@ -186,7 +180,7 @@ fn a_moved_table_keeps_its_bake_at_its_new_place() {
         placements: &mut placements,
         pool: &mut pool,
     };
-    let moved = on(1, 32, 0, 32);
+    let moved = CutoutPlan::code_at(1, 32, 0, 32);
     assert_eq!(placing.code(key(1.0)), moved);
     assert_eq!(placing.users(key(1.0)), 1, "still pinned");
     let mut bakes = Vec::new();

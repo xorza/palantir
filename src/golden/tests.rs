@@ -11,8 +11,6 @@ use glam::UVec2;
 use std::env;
 use std::fs;
 use std::process;
-use std::sync::Barrier;
-use std::thread;
 
 fn solid(w: u32, h: u32, texel: SrgbaU8) -> Image {
     let mut image = Image::blank(UVec2::new(w, h));
@@ -159,71 +157,53 @@ fn failures_leave_artifacts_updates_rewrite_and_passes_clear() {
     );
 }
 
-/// Adapter sidecar: the first run records it, the same adapter compares normally, another adapter
-/// fails before any pixel diff, and an update run adopts it.
+/// A golden is held to the adapter that wrote it, one by one: an update on another adapter adopts
+/// the goldens it compares, and the rest still fail before any pixel diff, as does one with no
+/// record. A run that names no adapter compares pixels alone, and an update of its own removes the
+/// record of the one before.
 #[test]
 fn goldens_record_and_hold_their_adapter() {
     let dir = Scratch::new("adapter");
     let image = solid(2, 2, SrgbaU8::rgb(1, 2, 3));
-    let sidecar = dir.0.join("golden").join("adapter.txt");
     let first = Goldens::new(&dir.0).with_adapter("GPU A");
-    first.check("g", &image, OnMismatch::Rewrite);
-    assert_eq!(fs::read_to_string(&sidecar).unwrap(), "GPU A");
-    first.check("g", &image, OnMismatch::Fail);
+    let second = Goldens::new(&dir.0).with_adapter("GPU B");
+    let stored = |name: &str| fs::read_to_string(first.adapter_path(name)).unwrap();
 
-    let other = Goldens::new(&dir.0).with_adapter("GPU B");
-    panic_probe::assert_panics_with("written on adapter \"GPU A\"", || {
-        other.check("g", &image, OnMismatch::Fail);
+    first.check("a", &image, OnMismatch::Rewrite);
+    panic_probe::assert_panics_with("no golden for `b`", || {
+        first.check("b", &image, OnMismatch::Fail);
     });
-    other.check("g", &image, OnMismatch::Rewrite);
-    assert_eq!(
-        fs::read_to_string(&sidecar).unwrap(),
-        "GPU B",
-        "an update adopts it"
-    );
+    assert_eq!([stored("a"), stored("b")], ["GPU A", "GPU A"]);
+    first.check("a", &image, OnMismatch::Fail);
+    first.check("b", &image, OnMismatch::Fail);
 
-    Goldens::new(&dir.0).check("g", &image, OnMismatch::Fail);
+    panic_probe::assert_panics_with("`a` was written on adapter \"GPU A\"", || {
+        second.check("a", &image, OnMismatch::Fail);
+    });
+    second.check("a", &image, OnMismatch::Rewrite);
+    assert_eq!([stored("a"), stored("b")], ["GPU B", "GPU A"]);
+    second.check("a", &image, OnMismatch::Fail);
+    panic_probe::assert_panics_with("`b` was written on adapter \"GPU A\"", || {
+        second.check("b", &image, OnMismatch::Fail);
+    });
 
-    // Tests run in parallel: a reader sees the whole adapter or no file, never a partial write.
-    let names: Vec<String> = (0..8).map(|i| format!("t{i}")).collect();
-    let racing = Goldens::new(&dir.0).with_adapter("GPU C");
-    for name in &names {
-        racing.check(name, &image, OnMismatch::Rewrite);
-    }
-    let sidecar_dir = sidecar.parent().unwrap();
-    for _ in 0..4 {
-        fs::remove_file(&sidecar).unwrap();
-        let start = Barrier::new(names.len());
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the racing threads borrow the case, and no shipped code scopes a thread"
-        )]
-        thread::scope(|scope| {
-            for name in &names {
-                scope.spawn(|| {
-                    start.wait();
-                    racing.check(name, &image, OnMismatch::Fail);
-                });
-            }
-        });
-        assert_eq!(fs::read_to_string(&sidecar).unwrap(), "GPU C");
-    }
-    let staged = fs::read_dir(sidecar_dir)
-        .unwrap()
-        .filter(|entry| {
-            entry
-                .as_ref()
-                .unwrap()
-                .path()
-                .extension()
-                .is_some_and(|e| e == "tmp")
-        })
-        .count();
-    assert_eq!(staged, 0, "every staged sidecar is renamed into place");
+    fs::remove_file(first.adapter_path("b")).unwrap();
+    panic_probe::assert_panics_with("`b` was written on no recorded adapter", || {
+        first.check("b", &image, OnMismatch::Fail);
+    });
+    let unnamed = Goldens::new(&dir.0);
+    unnamed.check("b", &image, OnMismatch::Fail);
+    unnamed.check("b", &image, OnMismatch::Rewrite);
+    assert!(!first.adapter_path("b").exists(), "nothing to record");
+    unnamed.check("a", &image, OnMismatch::Fail);
+    assert_eq!(stored("a"), "GPU B", "a comparison leaves the record");
+    let other = solid(2, 2, SrgbaU8::rgb(9, 2, 3));
+    unnamed.check("a", &other, OnMismatch::Rewrite);
+    assert!(!first.adapter_path("a").exists(), "another run's writer");
 }
 
-/// Every golden no name claims is an orphan, in name order; the sidecar is not a golden. A missing
-/// directory holds none; one that cannot be read panics with its path.
+/// Every golden no name claims is an orphan, in name order, and so is its adapter record. A
+/// missing directory holds none; one that cannot be read panics with its path.
 #[test]
 fn orphans_are_the_goldens_no_name_claims() {
     let dir = Scratch::new("orphans");
@@ -235,7 +215,12 @@ fn orphans_are_the_goldens_no_name_claims() {
     }
     assert_eq!(
         goldens.orphans(["kept"]),
-        [goldens.golden_path("old"), goldens.golden_path("older")],
+        [
+            goldens.adapter_path("old"),
+            goldens.golden_path("old"),
+            goldens.adapter_path("older"),
+            goldens.golden_path("older"),
+        ],
     );
     assert!(goldens.orphans(["kept", "old", "older"]).is_empty());
 

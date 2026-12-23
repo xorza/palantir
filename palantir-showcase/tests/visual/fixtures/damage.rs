@@ -174,9 +174,7 @@ fn static_scene_repeats_clean() {
 fn single_button_change_repaints_partially() {
     let mut h = VisualRig::new(UVec2::new(160, 96));
 
-    h.size(UVec2::new(160, 96))
-        .clear(VIS_CLEAR)
-        .frame(button_scene("b", "a"));
+    h.clear(VIS_CLEAR).frame(button_scene("b", "a"));
     let changed = h.overlay(DIM_UNDAMAGED).frame(button_scene("b", "b"));
     assert_eq!(changed.paint, FramePaint::Partial);
     let f2 = changed.image;
@@ -194,7 +192,7 @@ fn single_button_change_repaints_partially() {
 #[test]
 fn damage_rect_overlay_strokes_dirty_region() {
     let mut h = VisualRig::new(UVec2::new(160, 96));
-    h.size(UVec2::new(160, 96)).frame(button_scene("c", "a"));
+    h.frame(button_scene("c", "a"));
     let f2 = h.overlay(DAMAGE_RECT).frame(button_scene("c", "b")).image;
     let _kept = KeptOnFailure::new("damage_rect_overlay_strokes_dirty_region", &f2);
 
@@ -257,7 +255,7 @@ fn corner_pair_change_keeps_center_unpainted() {
 #[test]
 fn corner_pair_overlay_strokes_each_rect() {
     let mut h = VisualRig::new(UVec2::new(200, 200));
-    h.size(UVec2::new(200, 200)).frame(corner_pair_scene("a"));
+    h.frame(corner_pair_scene("a"));
     let f2 = h.overlay(DAMAGE_RECT).frame(corner_pair_scene("b")).image;
     let _kept = KeptOnFailure::new("damage_corner_pair_overlay_strokes_each_rect", &f2);
 
