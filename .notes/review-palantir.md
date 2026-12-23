@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the target, the decisions
-- [Part 2: Plan](#part-2-plan): 2 batches, 10 items
+- [Part 2: Plan](#part-2-plan): 1 batch, 8 items
 
 # Part 1: Proposal
 
@@ -279,42 +279,6 @@ A choice an item marks *Decided* is settled.
 The `before` baselines a timing item compares with are criterion's, in the target folder of the apple
 host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before` makes them again and
 compares. Benches run on an idle machine, one at a time, by the rules of `ps/benches/AGENTS.md`.
-
-## Batch 19: visibility only
-
-Files: about 40 `mod.rs` and source files, one word a line
-
-The compiler proves the list: a wrong entry does not resolve.
-
-- [ ] **MG4: Modules are `pub(crate)` where only their parent's tree names them.**
-  - **Where and what:** each confirmed by two resolvers (aliases, relative paths, `lib.rs` exports, serde strings, tests, benches). Doc links into private modules exist already (host_cpu.rs:19, text/mono.rs:40), and no `redundant_pub_crate` is on.
-  - **Target:** `mod <name>;` for each of these 57:
-    - `cascade::counters`, `damage::counters`, `layout::counters`, `common::flag_set` (its `#[macro_use]` stays)
-    - gpu: `debug_marker`, `flag_names`, `device::device_health`, `pipeline::runs`, `raster::raster_atlas::atlas_slot`, `wgpu_backend::display_frames`
-    - host: `realtime_clock`, `winit::{config, frame_summary, owned_input_event, user_event}`
-    - icons: `svg_facts`
-    - input: `arranged`, `event_outcome`, `focus`, `input_queue`, `scopes`, `watches`
-    - layout: `depth_scratch`, `layout_scratch`, `measured`, `pass`, `plane_input`, `drivers::scrollbars`, `intrinsic::intrinsic_walk`
-    - primitives: `color::{hsv, okhsv}`
-    - renderer: `frontend::composer::compose_session`
-    - scene: `node::{authored_gaps, gaps}`, `tree::{subtree_end, subtree_rollups, tree_fingerprint}`
-    - shape: `closed_shape`, `record_store::text_store`
-    - text: `root`; from `pub(super)`: `cosmic::{cache_entry, ellipsis_memo, geometry, glyph_ink, shape_store}`
-    - ui: `frame_runtime`, `overlay_stack`, `state`, `resources::shared_device`
-    - widgets: `axis_keys`, `checkerboard`, `color_surface`, `glyph`, `press_start`, `toggle_row`, `value_area`, `dock::dock_node`
-
-    lib.rs's own `pub(crate) mod` lines stay, as at the root they equal `mod`.
-
-- [ ] **MG5: Items wider than the one file that names them.**
-  - **Where and what:** each is named only by its own file, or by that file and its child modules (tests, benches), which see private items. Every entry was searched.
-  - **Target:** drop the visibility on each:
-    - types: `cutout_plan/mod.rs:170` `CutoutMode`; `primitives/color/hsv.rs:52` `HsvColumn` (MG11 renames it); `gpu/backdrop/backdrop_blur/mod.rs:38` `ResidualLoop`, with `with_loop`.
-    - constants: `theme/button.rs:21,23` `ACCENT_HOVER`, `ACCENT_PRESS`; `widgets/dock/dock_state.rs:34` `RATIO_MAX`; `gpu/pipeline/atlas_binding.rs:18` `ATLAS_LISTS`; `backdrop_blur/mod.rs:30` `LEVEL_FORMAT`; `cascade/blur_plan/mod.rs:55,57,59` `MAX_LEVEL_SIGMA`, `MAX_RADIUS`, `MAX_LEVELS`; `renderer/row_table/mod.rs:44,51,55,62` `FIRST_ROWS`, `DEFAULT_MAX_ROWS`, `MAX_ROWS`, `MERGE_GAP_ROWS`; `renderer/render_buffer/clip_chain.rs:17` `DEPTH_BITS`; `renderer/repaint_scissors/mod.rs:15` `AA_PADDING_PX`; `composer/quad_runs/mod.rs:52` `LOOKBACK`; `gpu/resource/effect_image_groups.rs:48` `MAX_GROUPS`; `gpu/resource/decaying_texture.rs:9` `GROWTH_GRANULE`; `gpu/device/device_requirements.rs:37` `PREFERRED_FEATURES`; `text/cosmic/glyph_face.rs:18` `WGHT_AXIS`; `ui/frame_runtime/mod.rs:69` `MAX_WAKES`. `gpu/atlas/page_list/move_budget.rs:28` `DRAWN`; `damage/mod.rs:58` `FULL_REPAINT_THRESHOLD`; `primitives/math/domain/mod.rs:46` `MAX_FILE_LENGTH`; `common/typed_stores.rs:9` `DOWNCAST_ERROR`; `common/sync.rs:11` `POISONED`; `common/non_max.rs:21` `LAST`
-    - functions: `backdrop_blur/mod.rs:460` `with_loop`; `gpu/resource/gpu_ctx.rs:140` `write_view`; `theme/mod.rs:546` `faces_valid`; `text_edit/editor.rs:424` `select_range`; `host/winit/window/mod.rs:248` `effective_scale`; `layout/drivers/grid/grid_axis.rs:34,59` `fill_fraction`, `sum_fill`; `animation/spring.rs:55` `velocity_reach`; `primitives/paint/material/mod.rs:234,266` `max_luminance_for`, `min_luminance_for`; `primitives/geometry/rect/mod.rs:212` `spun_radius`; `shape/record_store/mod.rs:591,629` `stage_effect_images`, `stage_mesh`; `ui/frame_runtime/mod.rs:215` `advance_clock`. `domain/mod.rs:273` `is_power_of_two_in`; `backdrop_blur/mod.rs:136` `dest_rect`; `device_requirements.rs:69` `downlevel_against`; `input/scopes.rs:184` `grant`; `input/capture.rs:286` `ended_drag`; `primitives/packed/half_simd/mod.rs:75,101` `lane_bits`, `any_lane_above`
-    - gated, `pub` to `pub(crate)`: `gpu/test_gpu.rs:77,160` `TestGpu::uncopied_target`, `TestGpu::read_texture` (their callers are the crate's tests alone; `ps/` and Darkroom have none)
-
-    Left as they are: `BackdropFallback::is_theme_surface` (a serde string names it from another module); `ReplayCounters` (made by a macro); single fields of a struct whose other fields are wide (`first_rows`, `soft_rows`, `color_format`, `Watches::shortcuts`, `last_caret_change`, `snapshot_rebuilds`), where one private field would read as an invariant that is not there; a type a wider function returns (`MeshSpans`, `PolylineSpans`, `ResolvedEffect`, `ChipHits`, `Pill`, `FillShare`, `RanFrame` and the like), which `private_interfaces` refuses; an item a child module that ships uses.
-  - **Needs:** one commit with MG4
 
 ## Batch 20: renames only
 

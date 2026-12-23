@@ -34,8 +34,7 @@ impl DeviceRequirements {
 
     /// Features taken where the adapter has them: rows packed in a copy between a buffer and a
     /// texture, which spares the staging the 256-byte row pitch (`CopyPitch`).
-    pub(crate) const PREFERRED_FEATURES: wgpu::Features =
-        wgpu::Features::UNRESTRICTED_BYTES_PER_ROW;
+    const PREFERRED_FEATURES: wgpu::Features = wgpu::Features::UNRESTRICTED_BYTES_PER_ROW;
 
     /// Backend capabilities no configuration runs without: compute shaders, which Palantir's
     /// compute pipelines and wgpu's indirect-draw validation run, and which OpenGL ES 3.0 and a
@@ -66,7 +65,7 @@ impl DeviceRequirements {
     /// Whether a backend with `available` capabilities runs Palantir
     /// ([`Self::REQUIRED_DOWNLEVEL`]). Apart from [`Self::against`], as a device made elsewhere
     /// reports no capabilities.
-    pub(crate) const fn downlevel_against(
+    const fn downlevel_against(
         available: wgpu::DownlevelFlags,
     ) -> Result<(), DeviceRequirementsError> {
         let missing = Self::REQUIRED_DOWNLEVEL.difference(available);

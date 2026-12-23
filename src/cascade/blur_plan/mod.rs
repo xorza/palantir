@@ -52,11 +52,11 @@ pub(crate) struct BlurPlan {
 
 impl BlurPlan {
     /// Skia's threshold: past it, a level halves again.
-    pub(crate) const MAX_LEVEL_SIGMA: f32 = 4.0;
+    const MAX_LEVEL_SIGMA: f32 = 4.0;
     /// The widest residual: σ of `MAX_LEVEL_SIGMA` texels, cut at `REACH_SIGMAS` of them.
-    pub(crate) const MAX_RADIUS: usize = 16;
+    const MAX_RADIUS: usize = 16;
     pub(crate) const MAX_TAPS: usize = Self::MAX_RADIUS + 1;
-    pub(crate) const MAX_LEVELS: u8 = 12;
+    const MAX_LEVELS: u8 = 12;
     /// The widest σ a plan blurs by, in physical px: `MAX_LEVEL_SIGMA` texels of the last level.
     pub(crate) const MAX_SIGMA: f32 = Self::MAX_LEVEL_SIGMA * (1u32 << Self::MAX_LEVELS) as f32;
 

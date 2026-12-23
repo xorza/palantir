@@ -48,7 +48,7 @@ mod mono;
 pub(crate) mod placed_glyph;
 pub(crate) mod probe;
 pub(crate) mod request;
-pub(crate) mod root;
+mod root;
 pub(crate) mod run;
 pub(crate) mod run_placement;
 pub(crate) mod shaped_ref;

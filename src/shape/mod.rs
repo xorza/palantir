@@ -8,7 +8,7 @@
 
 pub(crate) mod arc;
 pub(crate) mod circle;
-pub(crate) mod closed_shape;
+mod closed_shape;
 pub(crate) mod curve;
 pub(crate) mod draw;
 pub(crate) mod effect_paint;

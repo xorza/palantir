@@ -14,7 +14,7 @@ pub(crate) struct ClipChain(u32);
 
 impl ClipChain {
     /// The bits that hold the depth, which bound the fragment's loop over a chain.
-    pub(crate) const DEPTH_BITS: u32 = wgsl::CLIP_DEPTH_BITS;
+    const DEPTH_BITS: u32 = wgsl::CLIP_DEPTH_BITS;
 
     pub(crate) const MAX_DEPTH: u32 = (1 << Self::DEPTH_BITS) - 1;
 

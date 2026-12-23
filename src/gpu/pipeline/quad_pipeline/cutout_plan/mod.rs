@@ -170,7 +170,7 @@ struct CensusShadow {
 
 /// How shadow corners get their cutout; the shaded reference exists only in builds that test it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum CutoutMode {
+enum CutoutMode {
     Bake,
     /// Shaded per pixel: the reference the visual suite holds the tables to.
     #[cfg(feature = "internals")]

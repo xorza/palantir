@@ -25,7 +25,7 @@ impl MoveBudget {
 
     /// A display frame's on a device that moves by one draw per destination page: the texels
     /// alone, as the rectangles ride in the draw's instances.
-    pub(crate) const DRAWN: Self = Self {
+    const DRAWN: Self = Self {
         texels: 512 * 512,
         moves: u32::MAX,
     };

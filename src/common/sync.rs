@@ -8,8 +8,7 @@
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-pub(crate) const POISONED: &str =
-    "a holder of this lock panicked: the panic above left its data half-changed";
+const POISONED: &str = "a holder of this lock panicked: the panic above left its data half-changed";
 
 /// [`Mutex`]'s calls, each panicking on a poisoned lock.
 pub(crate) trait MutexExt<T: ?Sized> {

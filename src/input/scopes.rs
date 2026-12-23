@@ -181,7 +181,7 @@ impl Scopes {
 
     /// The scope a press of `class` is granted to: the innermost on the path whose filter takes
     /// it, else the plane's outermost.
-    pub(super) fn grant(&self, class: KeyClass) -> Option<WidgetId> {
+    fn grant(&self, class: KeyClass) -> Option<WidgetId> {
         self.path
             .iter()
             .rfind(|row| row.filter.takes(class))

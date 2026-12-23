@@ -331,7 +331,7 @@ impl Theme {
     /// Whether every text slot, its font sizes scaled by `factor`, makes a face the shaper accepts.
     /// An override valid alone can make an invalid face, as a leading factor of 1e-6 over a 14 px
     /// ambient makes a 1.4e-5 px line.
-    pub(crate) fn faces_valid(&self, factor: f32) -> bool {
+    fn faces_valid(&self, factor: f32) -> bool {
         let scale = |px: f32| px * factor;
         let ambient = self.text.with_font_size(scale(self.text.font_size));
         let mut valid = true;

@@ -31,7 +31,7 @@ impl GridAxis<'_> {
     /// The flexible fraction the Fill tracks need to hold their `extents`, each at least its
     /// track's `min`, as CSS Grid finds an `fr` for indefinite free space (§12.7.1): the largest
     /// extent over its track's weight. `0` with no Fill track.
-    pub(super) fn fill_fraction(self, extents: &[f32]) -> f32 {
+    fn fill_fraction(self, extents: &[f32]) -> f32 {
         self.tracks
             .iter()
             .zip(extents)
@@ -56,7 +56,7 @@ impl GridAxis<'_> {
     }
 
     /// The sum of `sizes` over the tracks that Fill.
-    pub(super) fn sum_fill(self, sizes: &[f32]) -> f32 {
+    fn sum_fill(self, sizes: &[f32]) -> f32 {
         self.sum_of(sizes, |t| t.sizing().fill_weight().is_some())
     }
 

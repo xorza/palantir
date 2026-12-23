@@ -16,6 +16,7 @@ use std::sync::Mutex;
 #[cfg(test)]
 use crate::gpu::device::copy_pitch::CopyPitch;
 use crate::gpu::device::gpu::Gpu;
+#[cfg(test)]
 use crate::gpu::device::gpu_wait::GpuWait;
 use crate::gpu::device::requested_gpu::GpuRequest;
 use crate::gpu::error::GpuRequestError;
@@ -26,8 +27,10 @@ use crate::gpu::resource::gpu_ctx::GpuCtx;
 #[cfg(test)]
 use crate::gpu::resource::upload_staging::UploadStaging;
 use crate::gpu::surface::owned_target::OwnedTarget;
+#[cfg(test)]
 use crate::gpu::surface::texel_readback::TexelReadback;
 use crate::gpu::texel::TargetFormat;
+#[cfg(test)]
 use crate::gpu::texel::TargetSpec;
 
 /// HighPerformance, as the benches use: with several adapters, goldens must record the one users
@@ -76,7 +79,8 @@ impl TestGpu {
 
     /// A 2D `Rgba8UnormSrgb` target of `size` that takes copies but gives none, as a texture an
     /// app renders into may be.
-    pub fn uncopied_target(&self, label: &str, size: UVec2) -> OwnedTarget {
+    #[cfg(test)]
+    pub(crate) fn uncopied_target(&self, label: &str, size: UVec2) -> OwnedTarget {
         OwnedTarget::new(
             self,
             TargetSpec {
@@ -152,7 +156,8 @@ impl TestGpu {
     ///
     /// For a texture made without `COPY_SRC`, of a compressed or depth format, and when the copy
     /// does not map.
-    pub fn read_texture(&self, texture: &wgpu::Texture) -> Vec<u8> {
+    #[cfg(test)]
+    pub(crate) fn read_texture(&self, texture: &wgpu::Texture) -> Vec<u8> {
         let mut texels = Vec::new();
         let read = TexelReadback::new(self, texture).read(self, texture, &mut texels);
         assert_eq!(read, GpuWait::Done, "the read buffer maps");

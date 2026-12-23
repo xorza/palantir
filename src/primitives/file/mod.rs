@@ -2,7 +2,7 @@
 //! untrusted and its scalars reach asserting sinks (`Sizing::fixed`, `set_gap`,
 //! `Duration::from_secs_f32`), so each numeric field names one of these in
 //! `#[serde(deserialize_with)]` and a bad value is a deserialization error. A length or an offset
-//! is also held to [`domain::MAX_FILE_LENGTH`], which the packed stores and their sums need; a gap
+//! is also held to `domain::MAX_FILE_LENGTH`, which the packed stores and their sums need; a gap
 //! is a length here.
 
 use crate::primitives::geometry::corners::Corners;
@@ -80,7 +80,7 @@ fn lanes<'de, D: Deserializer<'de>, T: Deserialize<'de> + LaneCodec>(
     Ok(value)
 }
 
-/// A [length](domain::length) of at most [`domain::MAX_FILE_LENGTH`], which also serves a
+/// A [length](domain::length) of at most `domain::MAX_FILE_LENGTH`, which also serves a
 /// [length lane](domain::length_lane).
 pub(crate) fn length<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     read(deserializer, &[FILE_LENGTH])
@@ -128,7 +128,7 @@ pub(crate) fn fraction<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32
     )
 }
 
-/// A signed [offset](domain::offset) within ±[`domain::MAX_FILE_LENGTH`].
+/// A signed [offset](domain::offset) within ±`domain::MAX_FILE_LENGTH`.
 pub(crate) fn offset<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     read(deserializer, &[FILE_OFFSET])
 }

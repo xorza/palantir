@@ -15,7 +15,7 @@ use std::fmt;
 /// cosmic-text 0.19 shapes and advances on `wght` alone (`font/mod.rs`); a raster at another
 /// optical size would draw glyphs the shaper did not measure. Refused: a cosmic-text fork for
 /// `opsz`.
-pub(super) const WGHT_AXIS: Tag = Tag::new(b"wght");
+const WGHT_AXIS: Tag = Tag::new(b"wght");
 
 /// The color of a layer with palette index `0xFFFF`, which COLR reserves for the text's own
 /// color. A color glyph's raster is shared by every run whatever its color, so it takes swash's

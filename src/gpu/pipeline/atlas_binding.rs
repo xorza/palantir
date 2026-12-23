@@ -15,7 +15,7 @@ pub(crate) const ATLAS_GROUP: u32 = 1;
 
 /// The lists the atlas group binds, list `i`'s pages at bindings `i · MAX_PAGES` up: the masks,
 /// which glyphs, icons and the shadows' cutout tables share, then the color glyphs and icons.
-pub(crate) const ATLAS_LISTS: [AtlasFormat; 2] = [AtlasFormat::R8, AtlasFormat::Rgba8];
+const ATLAS_LISTS: [AtlasFormat; 2] = [AtlasFormat::R8, AtlasFormat::Rgba8];
 
 const SLOT_OVERRIDES: [&str; 2] = ["PALANTIR_MASK_SLOTS", "PALANTIR_COLOR_SLOTS"];
 

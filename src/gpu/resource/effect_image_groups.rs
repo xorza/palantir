@@ -45,7 +45,7 @@ impl EffectImages {
 /// as a set left out would paint nothing. A cache past its bound sheds two sets for each new one,
 /// so it returns to the bound once a frame draws fewer, as `src/gpu/AGENTS.md`'s "Scratch decays"
 /// asks of a cache.
-pub(crate) const MAX_GROUPS: usize = 256;
+const MAX_GROUPS: usize = 256;
 
 /// The group for each set of images effect draws bind, made the first frame a set draws and kept
 /// until one of its images is freed, the device goes, or [`MAX_GROUPS`] pushes it out. Made ahead

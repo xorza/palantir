@@ -52,7 +52,7 @@ impl Spring {
     /// the value (see [`Self::within_settle_eps`]). Scaled before squaring so a stiff
     /// spring cannot overflow.
     #[inline]
-    pub(super) fn velocity_reach<T: Animatable>(self, velocity: &T) -> T {
+    fn velocity_reach<T: Animatable>(self, velocity: &T) -> T {
         velocity.scale(self.stiffness.sqrt().recip())
     }
 

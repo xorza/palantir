@@ -28,7 +28,7 @@ pub(crate) mod bench;
 
 /// The format of every level past the capture and of the blurred result: float, so a blur keeps
 /// the energy of bright detail and a 16-bit mantissa leaves no band an 8-bit target can show.
-pub(crate) const LEVEL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+const LEVEL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 /// The shape of the residual's loop, which only speed tells apart: one loop that mirrors each
 /// read where the window crosses the level's edge, or one loop for a window inside the level and
@@ -36,7 +36,7 @@ pub(crate) const LEVEL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16
 /// VideoCore GPU takes 153 ms on one loop and 189 ms on two, the Apple laptop 14.3 ms and 5.0 ms,
 /// and a mobile AMD iGPU 3.24 ms either way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ResidualLoop {
+enum ResidualLoop {
     One,
     Windowed,
 }
@@ -134,7 +134,7 @@ impl JobLayout {
 }
 
 impl BlurJob {
-    pub(crate) const fn dest_rect(self) -> URect {
+    const fn dest_rect(self) -> URect {
         let apron = self.plan.apron();
         URect {
             min: self.dest_origin,
@@ -458,7 +458,7 @@ impl BackdropBlur {
         Self::with_loop(gpu, sampler, ResidualLoop::of(&gpu.device.adapter_info()))
     }
 
-    pub(crate) fn with_loop(gpu: &Gpu, sampler: &wgpu::Sampler, residual: ResidualLoop) -> Self {
+    fn with_loop(gpu: &Gpu, sampler: &wgpu::Sampler, residual: ResidualLoop) -> Self {
         let one_loop = [(
             "ONE_LOOP",
             f64::from(u8::from(residual == ResidualLoop::One)),

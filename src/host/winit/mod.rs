@@ -34,15 +34,15 @@
 //! # }
 //! ```
 
-pub(crate) mod config;
+mod config;
 pub(crate) mod error;
 mod frame_log;
 mod frame_present;
-pub(crate) mod frame_summary;
+mod frame_summary;
 pub(crate) mod handle;
 mod input;
 mod native;
-pub(crate) mod owned_input_event;
+mod owned_input_event;
 #[cfg_attr(target_os = "macos", path = "platform/macos.rs")]
 #[cfg_attr(target_os = "windows", path = "platform/windows.rs")]
 #[cfg_attr(
@@ -73,7 +73,7 @@ pub(crate) mod remote;
 mod runtime;
 mod system_follow;
 mod system_report;
-pub(crate) mod user_event;
+mod user_event;
 mod wake_latch;
 mod window;
 mod window_set;

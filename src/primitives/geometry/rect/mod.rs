@@ -210,7 +210,7 @@ impl Rect {
 
     /// Distance from `pivot` to this rect's farthest corner: the radius of the disc it sweeps.
     #[inline]
-    pub(crate) fn spun_radius(self, pivot: Vec2) -> f32 {
+    fn spun_radius(self, pivot: Vec2) -> f32 {
         (self.min - pivot)
             .abs()
             .max((self.max() - pivot).abs())

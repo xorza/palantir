@@ -21,20 +21,20 @@ mod axis_slot;
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
 pub(crate) mod cache;
-pub(crate) mod counters;
-pub(crate) mod depth_scratch;
+mod counters;
+mod depth_scratch;
 pub(crate) mod drivers;
 pub(crate) mod engine;
 mod fill_item;
 mod hug_item;
 pub(crate) mod intrinsic;
 mod justify_offsets;
-pub(crate) mod layout_scratch;
+mod layout_scratch;
 mod measure_columns;
-pub(crate) mod measured;
-pub(crate) mod pass;
+mod measured;
+mod pass;
 mod placed_child;
-pub(crate) mod plane_input;
+mod plane_input;
 pub(crate) mod plane_layout;
 pub(crate) mod text;
 

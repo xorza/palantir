@@ -18,9 +18,9 @@ use crate::theme::selection::Selection;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 
 /// How far [`ButtonTheme::accent`]'s fill moves away from its label's ink under the pointer.
-pub(crate) const ACCENT_HOVER: f32 = 0.12;
+const ACCENT_HOVER: f32 = 0.12;
 /// How far it moves pressed.
-pub(crate) const ACCENT_PRESS: f32 = 0.24;
+const ACCENT_PRESS: f32 = 0.24;
 
 /// Four-state button theme: a [`StatefulLook`] (`active` = pressed) for a button at rest and one
 /// for a [selected](crate::Button::selected) button, plus container knobs, picked via

@@ -34,7 +34,7 @@ use crate::primitives::geometry::rect::Rect;
 mod backdrop_walk;
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
-pub(crate) mod counters;
+mod counters;
 pub(crate) mod dirty_backdrops;
 pub(crate) mod engine;
 pub(crate) mod frame_baseline;
@@ -55,7 +55,7 @@ mod row_matcher;
 ///
 /// It can sit this high because the region keeps far rects apart, so `coverage` is the area they
 /// cover, not one bounding union: two tiny corners score near 0 %.
-pub(crate) const FULL_REPAINT_THRESHOLD: f32 = 0.7;
+const FULL_REPAINT_THRESHOLD: f32 = 0.7;
 
 /// Whether a frame's damage diffs against the last presented frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

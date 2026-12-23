@@ -68,7 +68,7 @@ pub(super) struct FrameClassifyInput {
 
 /// The distinct wake deadlines a frame runtime holds, one per deadline no nearby one covers. Past
 /// it, a wake folds into one that fires no later.
-pub(super) const MAX_WAKES: usize = 64;
+const MAX_WAKES: usize = 64;
 
 /// Retained clock and scheduling state owned by [`Ui`](crate::Ui).
 #[derive(Debug, Default)]
@@ -222,7 +222,7 @@ impl FrameRuntime {
         self.repaint_requested = false;
     }
 
-    pub(super) fn advance_clock(&mut self, now: Duration) {
+    fn advance_clock(&mut self, now: Duration) {
         let true_dt = now.saturating_sub(self.stamp.time).as_secs_f32();
         let raw_dt = true_dt.min(MAX_ANIMATION_DT);
         if self.render_frame_idx > 0 && true_dt > EPS {

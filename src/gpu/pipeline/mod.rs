@@ -14,7 +14,7 @@ pub(crate) mod mesh_pipeline;
 pub(crate) mod pass_recorder;
 pub(crate) mod quad_pipeline;
 pub(crate) mod raster_pipeline;
-pub(crate) mod runs;
+mod runs;
 pub(crate) mod shape_template;
 pub(crate) mod viewport_push;
 

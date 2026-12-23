@@ -31,7 +31,7 @@ use std::mem;
 /// Split-ratio clamp: neither pane drops below a tenth of the split.
 pub(crate) const RATIO_MIN: f32 = 0.1;
 /// Derived, so the clamp stays the symmetric one a divider drag floors at (`Splitter::min_ratio`).
-pub(crate) const RATIO_MAX: f32 = 1.0 - RATIO_MIN;
+const RATIO_MAX: f32 = 1.0 - RATIO_MIN;
 
 /// Most nested splits on any root-to-leaf chain (up to 16 panes).
 const DEFAULT_MAX_DEPTH: u32 = 4;

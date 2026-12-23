@@ -41,25 +41,25 @@ pub(crate) mod lut_row;
 
 /// Rows a table starts with and the smallest rung a shrink lands on: 32 KiB, room for the
 /// fallback and 15 ramps.
-pub(crate) const FIRST_ROWS: u32 = 16;
+const FIRST_ROWS: u32 = 16;
 
 /// Rows a table grows to before it evicts, and under which it never ages, as a page list evicts
 /// past its soft budget.
 pub(crate) const SOFT_ROWS: u32 = 256;
 
 /// Growth ceiling of a table no device holds: wgpu's downlevel `max_texture_dimension_2d` floor.
-pub(crate) const DEFAULT_MAX_ROWS: u32 = 2048;
+const DEFAULT_MAX_ROWS: u32 = 2048;
 
 /// Policy ceiling on rows, below the device's `max_texture_dimension_2d`: one pathological frame
 /// takes the texture to 8 MiB (4096 rows × 2 KiB). Past it [`LutRow::FALLBACK`] paints magenta.
-pub(crate) const MAX_ROWS: u32 = 4096;
+const MAX_ROWS: u32 = 4096;
 
 /// Clean rows a flush folds into the run around them rather than start another copy. A folded row
 /// is baked again and staged, 0.9 to 12.7 µs on the bench hosts, against a copy's 4.6 to 45 µs, so
 /// folding pays up to a gap of 0.9 to 7.2 rows by host and interpolation. 3 holds the worst a gap
 /// loses on any host lowest, about 20 µs
 /// (`.notes/research/2026-11-12-atlas-pool-measurements.md`, "The gradient flush").
-pub(crate) const MERGE_GAP_ROWS: u32 = 3;
+const MERGE_GAP_ROWS: u32 = 3;
 
 /// What a table is made with: the rows it starts at and shrinks by, the rows it grows to before it
 /// evicts, and the rows it never passes.

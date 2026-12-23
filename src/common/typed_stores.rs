@@ -6,7 +6,7 @@ use std::fmt;
 
 /// Spelled once rather than at each downcast site (here): the `TypeId` key means nothing but an
 /// `S` can be behind it.
-pub(crate) const DOWNCAST_ERROR: &str = "TypeId keys the entry, so the stored type is S";
+const DOWNCAST_ERROR: &str = "TypeId keys the entry, so the stored type is S";
 
 /// What a typed store owes its container: the end-of-frame sweep against what the frame left in
 /// `F`, and an emptiness probe. `: Any` lets downcast sites upcast to `&(mut) dyn Any` directly.

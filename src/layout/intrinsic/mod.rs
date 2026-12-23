@@ -10,7 +10,7 @@
 pub(crate) mod intrinsic_pass;
 pub(crate) mod intrinsic_query;
 pub(crate) mod intrinsic_range;
-pub(crate) mod intrinsic_walk;
+mod intrinsic_walk;
 pub(crate) mod len_req;
 
 #[cfg(test)]

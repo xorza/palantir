@@ -23,7 +23,7 @@ mod backdrop_break;
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
 mod clip_stack;
-pub(crate) mod compose_session;
+mod compose_session;
 mod curve_run;
 mod geometry;
 mod higher_kind_rects;

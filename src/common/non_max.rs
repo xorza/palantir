@@ -18,7 +18,7 @@ macro_rules! non_max {
         pub(crate) struct $name($nonzero);
 
         impl $name {
-            pub(crate) const LAST: $int = <$int>::MAX - 1;
+            const LAST: $int = <$int>::MAX - 1;
 
             #[inline]
             pub(crate) const fn new(value: $int) -> Option<Self> {

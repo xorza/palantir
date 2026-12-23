@@ -24,7 +24,7 @@ pub(crate) mod icon_rasterizer;
 pub(crate) mod icon_registry;
 pub(crate) mod icon_set;
 pub(crate) mod icon_table;
-pub(crate) mod svg_facts;
+mod svg_facts;
 
 /// SVG documents the icon tests share.
 #[cfg(test)]

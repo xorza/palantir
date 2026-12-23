@@ -1,5 +1,5 @@
-//! Build-gated observability primitives behind the per-pass probes ([`LayoutCounters`],
-//! [`DamageCounters`], [`CascadeCounters`]).
+//! Build-gated observability primitives behind the per-pass probes (`LayoutCounters`,
+//! `DamageCounters`, `CascadeCounters`).
 //!
 //! One cell type owns the gate: it holds its value only when the gate is on, and its mutators are
 //! **unconditional** methods with gated bodies, so call sites are plain method calls and the type
@@ -21,10 +21,6 @@
 //! (`AtlasCounters::oversized`, `RowTableCounters::fallbacks`, `BlockArenaCounters::allocs`); a
 //! workload test should assert these stay zero, since waiting won't clear them. They are gated out
 //! of shipping builds.
-//!
-//! [`LayoutCounters`]: crate::layout::counters::LayoutCounters
-//! [`DamageCounters`]: crate::damage::counters::DamageCounters
-//! [`CascadeCounters`]: crate::cascade::counters::CascadeCounters
 
 use std::cell::Cell;
 

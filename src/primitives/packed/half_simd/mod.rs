@@ -72,7 +72,7 @@ impl F16x4 {
     }
 
     #[inline(always)]
-    pub(crate) const fn lane_bits(self, lane: usize) -> u16 {
+    const fn lane_bits(self, lane: usize) -> u16 {
         self.0[lane]
     }
 
@@ -98,7 +98,7 @@ impl F16x4 {
     /// set a lane's top bit but never carries out of it, and all four compares run as one masked
     /// add. Every lane gets the same mask and bias, so their order in the word does not matter.
     #[inline]
-    pub(crate) const fn any_lane_above(self, bits: u16) -> bool {
+    const fn any_lane_above(self, bits: u16) -> bool {
         debug_assert!(bits <= 0x7FFF, "threshold must be a magnitude pattern");
         let bias = (0x7FFF - bits) as u64;
         let bias = bias | (bias << 16) | (bias << 32) | (bias << 48);

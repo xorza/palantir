@@ -2,9 +2,9 @@
 //!
 //! [`Widget`]: crate::widget_core::widget::Widget
 
-pub(crate) mod authored_gaps;
+mod authored_gaps;
 pub(crate) mod bounds_extras;
-pub(crate) mod gaps;
+mod gaps;
 pub(crate) mod inherited;
 pub(crate) mod layout_core;
 pub(crate) mod node_cols;

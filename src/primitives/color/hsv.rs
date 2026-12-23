@@ -49,7 +49,7 @@ pub(crate) fn from_color(color: RgbaF32, fallback_hue: f32) -> ColorCoords {
 /// One hue and saturation of [`ColorModel::Hsv`], ready to answer a run of values: each channel
 /// is the value times a factor fixed here.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HsvColumn {
+struct HsvColumn {
     sector: u32,
     /// `1 - s`, `1 - f s` and `1 - (1 - f) s`, for the hue's place `f` within its sector.
     down: f32,

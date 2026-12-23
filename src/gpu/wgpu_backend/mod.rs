@@ -124,7 +124,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 pub(crate) mod backend_resources;
-pub(crate) mod display_frames;
+mod display_frames;
 pub(crate) mod render_stream;
 
 /// Wgpu renderer owning its device/queue handles, pipelines and text backend.

@@ -9,7 +9,7 @@
 
 pub(crate) mod recorded_gradient;
 pub(crate) mod recorded_gradients;
-pub(crate) mod text_store;
+mod text_store;
 
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
@@ -583,7 +583,7 @@ impl RecordStore {
         Span::new(start as u32, (self.effect_params.len() - start) as u32)
     }
 
-    pub(crate) fn stage_effect_images<'a>(
+    fn stage_effect_images<'a>(
         &mut self,
         images: impl IntoIterator<Item = &'a ImageHandle>,
     ) -> Span {
@@ -621,7 +621,7 @@ impl RecordStore {
         text.clear();
     }
 
-    pub(crate) fn stage_mesh(&mut self, mesh: &Mesh) -> MeshSpans {
+    fn stage_mesh(&mut self, mesh: &Mesh) -> MeshSpans {
         let vertices = Span::new(
             self.mesh_vertices.len() as u32,
             mesh.vertices().len() as u32,

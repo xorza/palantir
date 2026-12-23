@@ -224,7 +224,7 @@ impl Window {
 
     /// Physical pixels per logical pixel as the app sees them (platform times app), read live
     /// since the user scale is written inside a frame.
-    pub(super) fn effective_scale(&self) -> f32 {
+    fn effective_scale(&self) -> f32 {
         self.frames.ui().user_scale().applied_to(self.system_scale)
     }
 

@@ -6,7 +6,7 @@ mod canvas;
 pub(crate) mod grid;
 mod per_axis_hug;
 mod scroll;
-pub(crate) mod scrollbars;
+mod scrollbars;
 pub(crate) mod stack;
 pub(crate) mod wrapstack;
 mod zstack;
@@ -66,7 +66,7 @@ pub(super) trait LayoutDriver: Copy {
 /// [`Self::dispatch`].
 pub(super) trait DriverOp: Sized {
     /// What this pass answers with: a [`ContentMeasure`] for measure, nothing for arrange, an
-    /// [`IntrinsicWalk`](crate::layout::intrinsic::intrinsic_walk::IntrinsicWalk) for the query.
+    /// `IntrinsicWalk` for the query.
     type Output;
 
     fn run<D: LayoutDriver>(self, driver: D) -> Self::Output;

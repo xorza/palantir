@@ -432,7 +432,7 @@ impl<'a> Editor<'a> {
 
     /// Select from `anchor` to `caret` (a bare caret when empty), keeping the "never
     /// `Some(caret.byte)`" invariant and ending the edit-coalesce group.
-    pub(super) fn select_range(&mut self, anchor: usize, caret: TextPos) {
+    fn select_range(&mut self, anchor: usize, caret: TextPos) {
         self.state.selection = (anchor != caret.byte).then_some(anchor);
         self.state.caret = caret;
         self.state.history.break_group();

@@ -230,7 +230,7 @@ impl Material {
     }
 
     /// [`Self::with_max_luminance_for`], or why it cannot hold `ink`.
-    pub(crate) fn max_luminance_for(&self, ink: RgbaF32, fill: RgbaF32) -> Result<Self, InkBound> {
+    fn max_luminance_for(&self, ink: RgbaF32, fill: RgbaF32) -> Result<Self, InkBound> {
         Ok(self.clone().with_max_luminance(ceiling_for(ink, fill)?))
     }
 
@@ -262,7 +262,7 @@ impl Material {
     }
 
     /// [`Self::with_min_luminance_for`], or why it cannot hold `ink`.
-    pub(crate) fn min_luminance_for(&self, ink: RgbaF32, fill: RgbaF32) -> Result<Self, InkBound> {
+    fn min_luminance_for(&self, ink: RgbaF32, fill: RgbaF32) -> Result<Self, InkBound> {
         Ok(self.clone().with_min_luminance(floor_for(ink, fill)?))
     }
 

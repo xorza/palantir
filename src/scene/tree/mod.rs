@@ -16,9 +16,9 @@ pub(crate) mod recording_scratch;
 pub(crate) mod resolved_scrollbars_def;
 mod rollup_inputs;
 pub(crate) mod root_slot;
-pub(crate) mod subtree_end;
-pub(crate) mod subtree_rollups;
-pub(crate) mod tree_fingerprint;
+mod subtree_end;
+mod subtree_rollups;
+mod tree_fingerprint;
 
 use crate::common::bit_set::BitSet;
 use crate::common::content_hash::ContentHash;

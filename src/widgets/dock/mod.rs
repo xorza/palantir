@@ -4,7 +4,7 @@
 
 pub(crate) mod allowed_splits;
 pub(crate) mod dock_layout;
-pub(crate) mod dock_node;
+mod dock_node;
 pub(crate) mod dock_operation;
 pub(crate) mod dock_path;
 pub(crate) mod dock_state;

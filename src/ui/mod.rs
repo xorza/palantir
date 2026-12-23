@@ -7,15 +7,15 @@ pub(crate) mod app;
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
 pub(crate) mod frame_report;
-pub(crate) mod frame_runtime;
+mod frame_runtime;
 mod frame_stats_readout;
 mod host_seam;
 pub(crate) mod inspected_widget;
 pub(crate) mod layer_scope;
 mod memory;
-pub(crate) mod overlay_stack;
+mod overlay_stack;
 pub(crate) mod resources;
-pub(crate) mod state;
+mod state;
 mod theme_pair;
 mod theme_transition;
 pub(crate) mod ui_preferences;

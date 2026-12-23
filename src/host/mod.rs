@@ -14,7 +14,7 @@ mod host_cpu;
 mod host_device;
 mod host_options;
 pub(crate) mod offscreen;
-pub(crate) mod realtime_clock;
+mod realtime_clock;
 mod system_preferences;
 mod wake_signal;
 #[cfg(feature = "winit")]

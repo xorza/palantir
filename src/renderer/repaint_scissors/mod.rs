@@ -12,7 +12,7 @@ use tinyvec::ArrayVec;
 
 /// Physical px each partial scissor is padded by, for AA fringes and glyph overhang;
 /// [`cull_margin`] is the logical slack the frontend matches.
-pub(crate) const AA_PADDING_PX: u32 = 2;
+const AA_PADDING_PX: u32 = 2;
 
 /// Physical px a scissor edge can land inside the exact scaled edge: a whole-pixel rounding moves
 /// each edge up to half a pixel, and a whole pixel covers it.

@@ -10,7 +10,7 @@ pub(crate) mod blur_plan;
 pub(crate) mod cascade_input_hash;
 pub(crate) mod cascade_key;
 pub(crate) mod cascade_source;
-pub(crate) mod counters;
+mod counters;
 pub(crate) mod engine;
 pub(crate) mod paint;
 mod paint_rect;

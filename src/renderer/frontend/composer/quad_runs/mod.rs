@@ -49,7 +49,7 @@ const fn order_key(rect: &URect) -> (u32, u32, u32, u32) {
 impl QuadRuns {
     /// How many quads back from the group's end a quad looks for its run, as WebRender's
     /// `batch_lookback_count` defaults to.
-    pub(super) const LOOKBACK: usize = 10;
+    const LOOKBACK: usize = 10;
 
     /// Reorder `quads`, their `keys` and their `scissors`, one group's, by [`Self`]'s rule. A
     /// quad's scissor comes in as the clip in force where it was drawn and leaves as its run's: a

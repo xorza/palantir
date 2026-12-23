@@ -137,7 +137,7 @@ impl<'a> GpuCtx<'a> {
     /// never be read. `None` as [`Self::stage`] gives it.
     ///
     /// Not `StagingBelt::write_buffer`, which panics where an allocation does not map.
-    pub(crate) fn write_view(
+    fn write_view(
         &mut self,
         dst: &wgpu::Buffer,
         offset: u64,

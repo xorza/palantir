@@ -6,7 +6,7 @@ use std::fmt::Debug;
 
 /// The texels an edge grows by, so a surface that grows a few px a frame, as a resize drag does,
 /// makes a new texture only every so often.
-pub(crate) const GROWTH_GRANULE: u32 = 256;
+const GROWTH_GRANULE: u32 = 256;
 
 /// What a decaying texture is sized by: its texels, or more where its shape needs more, as levels
 /// add their mip count.

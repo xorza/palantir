@@ -3,20 +3,20 @@
 //! one merged module, a cycle through `scene`, which imports `Sense`, and `cascade`, which this
 //! imports.
 
-pub(crate) mod arranged;
+mod arranged;
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
 pub(crate) mod capture;
-pub(crate) mod event_outcome;
-pub(crate) mod focus;
+mod event_outcome;
+mod focus;
 mod ime;
 pub(crate) mod input_queue;
 pub(crate) mod key_reader;
 mod keyboard;
 mod pointer;
-pub(crate) mod scopes;
+mod scopes;
 pub(crate) mod target_scroll_delta;
-pub(crate) mod watches;
+mod watches;
 
 use crate::cascade::{TabDirection, TabDomain};
 use crate::input::arranged::Arranged;

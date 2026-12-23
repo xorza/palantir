@@ -313,7 +313,7 @@ impl ReleaseKind {
         }
     }
 
-    pub(super) const fn ended_drag(self) -> bool {
+    const fn ended_drag(self) -> bool {
         matches!(self, Self::DragStopped)
     }
 }

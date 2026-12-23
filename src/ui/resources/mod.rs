@@ -20,7 +20,7 @@ use crate::ui::resources::shared_device::SharedDevice;
 use crate::window::window_directory::WindowDirectory;
 
 pub(crate) mod app_settings;
-pub(crate) mod shared_device;
+mod shared_device;
 
 /// One `Rc` over what a host shares, cloned onto each window's `Ui`. Refused: a `HostCpu` that owns
 /// them, as `&mut Ui` has no lifetime and lending them needs `Ui<'res>` at each of the 356 widget

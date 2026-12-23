@@ -8,8 +8,8 @@
 pub(crate) mod color_coords;
 pub(crate) mod color_model;
 pub(crate) mod error;
-pub(crate) mod hsv;
-pub(crate) mod okhsv;
+mod hsv;
+mod okhsv;
 pub(crate) mod oklab;
 pub(crate) mod rgba_f16;
 mod srgb_transfer;

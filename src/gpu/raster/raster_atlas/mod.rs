@@ -6,7 +6,7 @@
 //! draw nothing. An eviction reaches its owner through the pool's queue, drained at the end of
 //! each submit and after a purge; a lookup that finds its raster gone sooner drops the key itself.
 
-pub(crate) mod atlas_slot;
+mod atlas_slot;
 pub(crate) mod counters;
 pub(crate) mod packed_metadata;
 

@@ -43,7 +43,7 @@ pub const EPS: f32 = 1.0e-4;
 /// `max_texture_dimension_2d` is 8192, so no window is larger and no part past it can show. Seven
 /// such values sum below the largest [`length_lane`], the largest finite f16, so a sum packed into
 /// an f16 lane stays finite; two lengths at the lane bound would overflow.
-pub(crate) const MAX_FILE_LENGTH: f32 = 8192.0;
+const MAX_FILE_LENGTH: f32 = 8192.0;
 
 /// The largest finite f16, the bound of a [`lane`].
 pub(crate) const MAX_LANE: f32 = half::f16::MAX.to_f32_const();
@@ -270,7 +270,7 @@ pub(crate) const fn angle(v: f32) -> f32 {
 }
 
 #[inline]
-pub(crate) const fn is_power_of_two_in(n: u32, max: u32) -> bool {
+const fn is_power_of_two_in(n: u32, max: u32) -> bool {
     n.is_power_of_two() && n <= max
 }
 
