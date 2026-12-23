@@ -269,8 +269,8 @@ impl SeenIds {
         }
     }
 
-    /// What `raw` resolves to while in step, when no probe could differ; `None` leaves step. An
-    /// explicit id held by a reservation of this pass is its owner claiming it and pushes no
+    /// What `raw` resolves to while in step, when no probe could differ; `None` leaves step. A
+    /// verbatim id held by a reservation of this pass is its owner claiming it and pushes no
     /// entry. Otherwise it is last frame's next entry, if from the same raw id and kind and no
     /// explicit collision.
     #[inline]
@@ -284,7 +284,7 @@ impl SeenIds {
             return None;
         }
         let at = self.cur.entries.len();
-        if kind == IdKind::Explicit
+        if kind == IdKind::Verbatim
             && self
                 .cur
                 .entries
@@ -310,7 +310,7 @@ impl SeenIds {
                 },
             ));
         }
-        if kind == IdKind::Auto {
+        if kind != IdKind::Verbatim {
             return None;
         }
         let holder = *self.prev.index.get(&raw)? as usize;
@@ -393,10 +393,11 @@ impl SeenIds {
                     },
                 );
             }
-            // An explicit id only reserved is its owner claiming it (resolve, then a wrapper
-            // under `.id(resolved)`); only an auto id, which call-site twins share, disambiguates.
+            // A verbatim id only reserved is its owner claiming it (resolve, then a wrapper under
+            // `.id(resolved)`); call-site twins and siblings of one salt share an id and
+            // disambiguate.
             Entry::Occupied(slot)
-                if kind == IdKind::Explicit
+                if kind == IdKind::Verbatim
                     && self.cur.entries[*slot.get() as usize].slot == IdSlot::Reserved =>
             {
                 return ResolvedId {
@@ -418,7 +419,7 @@ impl SeenIds {
             }
         };
         self.counters.insert(raw_id, count);
-        if kind == IdKind::Explicit {
+        if kind != IdKind::Auto {
             self.pending.push(PendingExplicitCollision {
                 first_raw_id: raw_id,
                 second_final_id: final_id,
@@ -453,7 +454,8 @@ impl SeenIds {
             .unwrap_or_else(|| stale_resolved_id(final_id));
         assert!(
             entry.slot == IdSlot::Reserved,
-            "record_endpoint called twice for {final_id:?}"
+            "record_endpoint called twice for {final_id:?}: two widgets took it by `.id(..)`, and \
+             the second resolved before the first recorded"
         );
         entry.slot = IdSlot::Recorded(endpoint);
         // Scanned, not mapped: explicit collisions are caller bugs, so `pending` is usually

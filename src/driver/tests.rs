@@ -8,7 +8,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
@@ -389,7 +389,10 @@ impl Stage<Infallible> for ScriptedStage {
     fn input(&mut self, event: InputEvent<'_>) {
         self.seen.push(match event {
             InputEvent::ModifiersChanged(mods) => Seen::Mods(mods),
-            InputEvent::PointerPressed(PointerButton::Left) => Seen::Press,
+            InputEvent::PointerPressed {
+                button: PointerButton::Left,
+                kind: PointerKind::Mouse,
+            } => Seen::Press,
             InputEvent::PointerReleased(PointerButton::Left) => Seen::Release,
             InputEvent::PointerMoved(point) => Seen::MoveTo(point.x),
             InputEvent::KeyDown { key, .. } => Seen::KeyDown(key),

@@ -4,6 +4,7 @@ use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
 use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
 use crate::primitives::input::interaction::response::Response;
+use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::scene::layer::Layer;
 use crate::shape::paint::lowered_brush::LoweredBrush;
@@ -126,6 +127,92 @@ fn a_move_onto_a_title_switches_only_while_a_menu_is_open() {
     h.hover(h.center_of(title(2)));
     frame(&mut h);
     assert_eq!(open(&h), Some(2));
+}
+
+/// How the bar's open menu gives way to Edit's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Handover {
+    Hover,
+    Click,
+    Drag,
+    Open,
+}
+
+/// Focus goes along when the open menu gives way to another, from a row the keyboard focused and
+/// from the title a click did, so it never returns to the old title and reopens its menu.
+#[test]
+fn focus_follows_the_open_menu() {
+    for by_keyboard in [false, true] {
+        for handover in [
+            Handover::Hover,
+            Handover::Click,
+            Handover::Drag,
+            Handover::Open,
+        ] {
+            let label = format!("{handover:?}, keyboard {by_keyboard}");
+            let mut h = Harness::mono(SURFACE);
+            h.prime(2, |ui| {
+                build(ui);
+            });
+            h.hover(Vec2::new(500.0, 300.0));
+            if by_keyboard {
+                h.key(Key::Tab);
+                frame(&mut h);
+                h.key(Key::Enter);
+            } else {
+                h.click(title(0));
+            }
+            frame(&mut h);
+            frame(&mut h);
+            assert_eq!(open(&h), Some(0), "{label}: premise");
+            let edit = h.center_of(title(1));
+            match handover {
+                Handover::Hover => {
+                    h.hover(edit);
+                }
+                Handover::Click => {
+                    h.click(edit);
+                }
+                Handover::Drag => {
+                    h.press(Vec2::new(500.0, 300.0), PointerButton::Left);
+                    frame(&mut h);
+                    h.hover(edit);
+                    frame(&mut h);
+                    h.release(PointerButton::Left);
+                }
+                Handover::Open => MenuBar::open(h.ui_mut(), bar(), "Edit"),
+            }
+            for _ in 0..3 {
+                frame(&mut h);
+                assert_eq!(open(&h), Some(1), "{label}: Edit stays open");
+            }
+            let focus = h.ui().focus();
+            // With the ring showing, the new menu takes focus from its title.
+            if h.ui().is_focus_visible() {
+                assert!(h.ui().is_focus_within(Menu::menu_id(title(1))), "{label}");
+            } else {
+                assert_eq!(focus, Some(title(1)), "{label}");
+            }
+            h.key(Key::Escape);
+            frame(&mut h);
+            frame(&mut h);
+            assert_eq!(open(&h), None, "{label}: Escape");
+            assert_eq!(h.ui().focus(), Some(title(1)), "{label}: Escape");
+        }
+    }
+}
+
+/// `MenuBar::open` of a label the bar does not show leaves the focus where it is.
+#[test]
+fn opening_a_missing_menu_moves_no_focus() {
+    let mut h = Harness::mono(SURFACE);
+    h.prime(2, |ui| {
+        build(ui);
+    });
+    h.click(title(0));
+    frame(&mut h);
+    MenuBar::open(h.ui_mut(), bar(), "Help");
+    assert_eq!(h.ui().focus(), Some(title(0)));
 }
 
 /// A menu the keyboard opens under a resting pointer stays open: only a move switches it.

@@ -18,7 +18,9 @@ use crate::theme::expander::ExpanderTheme;
 use crate::theme::look::slot_defaults::SlotDefaults;
 use crate::ui::Ui;
 use crate::widget_core::configure::{Configure, ConfigureDefaults};
+use crate::widgets::block::Block;
 use crate::widgets::expander::{Expander, ExpanderState};
+use crate::widgets::scroll::Scroll;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
 use std::f32::consts;
@@ -418,8 +420,9 @@ fn a_quarter_turn_points_the_arrow_at_the_label() {
     );
 }
 
-/// The reveal clips against the body's whole height even on the frame the tween settles, or the
-/// next collapse jumps.
+/// The reveal clips against the body's whole height through each frame of a collapse and a reveal,
+/// the one the tween settles on included, or the next collapse jumps. So does it over a scroll,
+/// which gives way to any clip it is offered.
 #[test]
 fn a_settling_reveal_stores_the_whole_height() {
     let base = Theme::stock(ColorScheme::Dark).expander;
@@ -430,55 +433,114 @@ fn a_settling_reveal_stores_the_whole_height() {
         },
         ..base
     };
-    let mut h = Harness::mono(SURFACE);
-    let mut record = |ui: &mut Ui| {
-        Expander::new("section")
-            .id(root())
-            .style(&theme)
-            .show(ui, |ui| {
-                Text::new("body").id(label()).show(ui);
-            })
-            .openness
-    };
-    h.prime(2, |ui| {
-        record(ui);
-    });
-    let tick = time::Duration::from_millis(16);
-    let toggle = |h: &mut Harness, record: &mut dyn FnMut(&mut Ui) -> f32| {
-        h.advance_past_double_click();
-        h.frame(|ui| {
+    // One mono line, 19.2 snapped to 19.203125 and its block rounded up to 20, and a scroll capped
+    // at 200 over 600 px, each under 4 + 4 padding.
+    for (scrolls, whole) in [(false, 28.0), (true, 208.0)] {
+        let mut h = Harness::mono(UVec2::new(320, 400));
+        let mut record = |ui: &mut Ui| {
+            Expander::new("section")
+                .id(root())
+                .style(&theme)
+                .show(ui, |ui| {
+                    if scrolls {
+                        Scroll::vertical()
+                            .id(label())
+                            .size((Sizing::FILL, Sizing::HUG))
+                            .max_size((f32::INFINITY, 200.0))
+                            .show(ui, |ui| {
+                                Block::new().auto_id().size((20.0, 600.0)).show(ui);
+                            });
+                    } else {
+                        Text::new("body").id(label()).show(ui);
+                    }
+                })
+                .openness
+        };
+        h.prime(2, |ui| {
             record(ui);
         });
-        h.click(header());
-        h.frame_value(&mut *record);
-    };
+        let tick = time::Duration::from_millis(16);
+        let toggle = |h: &mut Harness, record: &mut dyn FnMut(&mut Ui) -> f32| {
+            h.advance_past_double_click();
+            h.frame(|ui| {
+                record(ui);
+            });
+            h.click(header());
+            h.frame_value(&mut *record)
+        };
 
-    toggle(&mut h, &mut record);
-    h.advance_frames(2, tick, |ui| {
-        record(ui);
-    });
-    // One mono line, 19.2 snapped to 19.203125 and its block rounded up to 20, under 4 + 4
-    // padding.
-    let whole = h.layout_rect(body()).unwrap().size.h;
-    assert_eq!(whole, 20.0 + 8.0);
-    toggle(&mut h, &mut record);
-    while h.frame_value(&mut record) > 0.0 {
-        h.advance(tick);
-    }
+        toggle(&mut h, &mut record);
+        h.advance_frames(2, tick, |ui| {
+            record(ui);
+        });
+        assert_eq!(h.layout_rect(body()).unwrap().size.h, whole);
 
-    toggle(&mut h, &mut record);
-    let mut openness = 0.0;
-    while openness < 1.0 {
-        h.advance(tick);
-        openness = h.frame_value(&mut record);
-        if openness < 1.0 {
-            assert_eq!(
-                h.layout_rect(body()).unwrap().size.h,
-                whole,
-                "the body lays out whole under the clip at {openness}",
-            );
+        let mut openness = toggle(&mut h, &mut record);
+        let mut frames = 0;
+        while openness > 0.0 {
+            let height = h.layout_rect(body()).unwrap().size.h;
+            assert_eq!(height, whole, "closing at {openness}");
+            h.advance(tick);
+            openness = h.frame_value(&mut record);
+            frames += 1;
         }
+        assert!(h.rect(body()).is_none());
+        // 200 ms at 16 ms a frame, the click frame before them.
+        assert_eq!(frames, 13);
+
+        toggle(&mut h, &mut record);
+        while openness < 1.0 {
+            h.advance(tick);
+            openness = h.frame_value(&mut record);
+            let height = h.layout_rect(body()).unwrap().size.h;
+            assert_eq!(height, whole, "opening at {openness}");
+        }
+        let row = h.ui().state::<ExpanderState>(header()).copied().unwrap();
+        assert_eq!(row.height, Some(whole), "the settle frame stored {row:?}");
     }
-    let row = h.ui().state::<ExpanderState>(header()).copied().unwrap();
-    assert_eq!(row.height, Some(whole), "the settle frame stored {row:?}");
+}
+
+/// A `close` from inside the body stands, on the frame the section opens, by a click or by
+/// `start_open`, and on a later one, and the body reads the section open while it runs.
+#[test]
+fn a_close_from_the_body_stands() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Case {
+        Click,
+        StartOpen,
+        Steady,
+    }
+    for case in [Case::Click, Case::StartOpen, Case::Steady] {
+        let mut h = Harness::mono(SURFACE);
+        let record = |ui: &mut Ui, close: bool| {
+            Expander::new("section")
+                .id(root())
+                .start_open(case == Case::StartOpen)
+                .show(ui, |ui| {
+                    let open = Expander::is_open(ui, root());
+                    if close {
+                        Expander::close(ui, root());
+                    }
+                    open
+                })
+                .inner
+        };
+        if case != Case::StartOpen {
+            h.frame(|ui| {
+                record(ui, false);
+            });
+            h.click(header());
+        }
+        if case == Case::Steady {
+            h.prime(2, |ui| {
+                record(ui, false);
+            });
+        }
+        assert_eq!(h.frame_value(|ui| record(ui, true)), Some(true), "{case:?}");
+        assert!(!Expander::is_open(h.ui(), root()), "{case:?}");
+        h.prime(2, |ui| {
+            record(ui, false);
+        });
+        assert!(!Expander::is_open(h.ui(), root()), "{case:?}: stays closed");
+    }
 }

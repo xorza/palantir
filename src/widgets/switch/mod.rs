@@ -9,7 +9,6 @@ use crate::primitives::math::domain;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::text::text_input::TextInput;
-use crate::theme::Theme;
 use crate::theme::toggle::ToggleTheme;
 use crate::ui::Ui;
 use crate::widget_core::configurator::Configurator;
@@ -18,6 +17,7 @@ use crate::widget_core::value_response::ValueResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::toggle_row::{Settled, ToggleBox, ToggleFace, ToggleRow};
 use glam::Vec2;
+use std::rc::Rc;
 
 /// Boolean toggle drawn as a pill track with a sliding knob; takes a `&mut bool` and a click flips
 /// it. Visuals come from `theme.switch` ([`crate::ToggleTheme`]). Layout and parts mirror
@@ -29,6 +29,7 @@ use glam::Vec2;
 pub struct Switch<'a> {
     row: ToggleRow<'a>,
     value: &'a mut bool,
+    style: Option<&'a ToggleTheme>,
 }
 
 impl<'a> Switch<'a> {
@@ -38,6 +39,7 @@ impl<'a> Switch<'a> {
         Self {
             row: ToggleRow::new(),
             value,
+            style: None,
         }
     }
 
@@ -49,13 +51,17 @@ impl<'a> Switch<'a> {
 
     /// Per-instance override of [`Theme::switch`](crate::Theme::switch).
     pub fn style(mut self, s: impl Into<Option<&'a ToggleTheme>>) -> Self {
-        self.row.style = s.into();
+        self.style = s.into();
         self
     }
 
     /// Record the row and report whether this frame flipped the bound `bool` (`committed == changed`).
     pub fn show(self, ui: &mut Ui) -> ValueResponse {
-        self.row.show(ui, Knob(self.value), None::<IconHandle>)
+        // An `Rc` bump, so the slot outlives the `&mut Ui`.
+        let theme = Rc::clone(ui.theme());
+        let slot = self.style.unwrap_or(&theme.switch);
+        self.row
+            .show(ui, slot, Knob(self.value), None::<IconHandle>)
     }
 }
 
@@ -72,10 +78,6 @@ struct Knob<'a>(&'a mut bool);
 impl ToggleFace for Knob<'_> {
     fn settle(self, activated: bool) -> Settled {
         Settled::flip(self.0, activated)
-    }
-
-    fn slot(theme: &Theme) -> &ToggleTheme {
-        &theme.switch
     }
 
     /// A `Canvas`, so the knob can be absolutely positioned; the width does not depend on the

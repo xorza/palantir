@@ -17,7 +17,7 @@ use crate::display::system_scale::SystemScale;
 use crate::host::harness::Harness;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::math::libm_ext::Libm;
@@ -175,7 +175,10 @@ pub(crate) fn atomic(c: &mut Criterion) {
             ui.hover(pointer_at(i.wrapping_add(1)));
             ui.scroll_pixels(pointer_at(i.wrapping_add(2)), Vec2::new(0.0, 3.0));
             if i.is_multiple_of(16) {
-                ui.on_input(InputEvent::PointerPressed(PointerButton::Left));
+                ui.on_input(InputEvent::PointerPressed {
+                    button: PointerButton::Left,
+                    kind: PointerKind::Mouse,
+                });
                 ui.ui_mut().end_input_frame();
                 ui.release(PointerButton::Left);
             }

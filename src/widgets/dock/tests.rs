@@ -10,8 +10,9 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::layout::anchor::Anchor;
 use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::sizing::SizeSpec;
+use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::text::interned_str::InternedStr;
 use crate::theme::Theme;
 use crate::theme::close_shown::CloseShown;
@@ -32,11 +33,13 @@ use crate::widgets::dock::tab_group::{TabGroup, TabGroupId};
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::panel::Panel;
+use crate::widgets::popup::Popup;
 use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::tabs::tab_key::TabKey;
 use crate::widgets::tabs::tab_strip::{TabOverflow, TabStrip};
 use ron::ser;
+use std::cell::Cell;
 use std::mem;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -1593,4 +1596,148 @@ fn a_fixed_pane_keeps_its_width_as_the_dock_grows() {
         let pane = |group: TabGroupId| h.layout_rect(group.pane_id(dock())).unwrap().size.w;
         assert_eq!([pane(primary), pane(prefs)], widths, "{width}");
     }
+}
+
+/// Keyboard focus and the focused group move together, whichever moved: a press in a pane focuses
+/// its group, and an operation that focuses another group takes keyboard focus out of the pane it
+/// left, so the next scan does not undo it. With focus outside the dock an operation takes none.
+#[test]
+fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
+    let outside = WidgetId::from_hash("outside");
+    let mut tabs = Labels;
+    let item = WidgetId::from_hash("overlay-item");
+    let overlay = Cell::new(false);
+    let mut frames = |h: &mut Harness, d: &mut DockState<Tab>, count: u32| {
+        h.prime(count, |ui| {
+            Panel::vstack()
+                .auto_id()
+                .size(SizeSpec::FILL)
+                .show(ui, |ui| {
+                    Panel::hstack()
+                        .id(outside)
+                        .size((Sizing::FILL, 20.0))
+                        .focusable(true)
+                        .show(ui, |_| {});
+                    DockView::new(dock(), d).show(ui, &mut tabs);
+                    if overlay.get() {
+                        Popup::new()
+                            .id(WidgetId::from_hash("overlay"))
+                            .anchor(Anchor::at_point(Vec2::new(200.0, 200.0)))
+                            .show(ui, |ui| {
+                                Panel::hstack()
+                                    .id(item)
+                                    .size(20.0)
+                                    .focusable(true)
+                                    .show(ui, |_| {});
+                            });
+                    }
+                });
+        });
+    };
+    let mut d = seeded();
+    let left = d.primary().id;
+    split_off(&mut d, viewer(1), left, SplitSide::Right);
+    let right = d.focused();
+    let pane = |group: TabGroupId| Some(group.pane_id(dock()));
+    let content = |h: &Harness, group: TabGroupId| h.center_of(group.content_id(dock()));
+
+    let mut h = Harness::mono(SURFACE);
+    frames(&mut h, &mut d, 3);
+    let activate = DockOperation::ActivateTab { tab: viewer(1) };
+
+    h.click(content(&h, left));
+    frames(&mut h, &mut d, 1);
+    assert_eq!(d.focused(), left, "a press focuses its group");
+    assert_eq!(h.ui().focus(), pane(left));
+
+    d.apply(activate);
+    frames(&mut h, &mut d, 3);
+    assert_eq!(d.focused(), right, "an operation stands");
+    assert_eq!(h.ui().focus(), pane(right));
+
+    h.click(content(&h, left));
+    frames(&mut h, &mut d, 3);
+    assert_eq!(d.focused(), left, "and the next press moves it back");
+
+    // A chip dropped on the other pane: its group stays focused.
+    h.press(
+        TabStrip::chip_id(left.strip_id(dock()), TabKey::of(Tab::Prefs)),
+        PointerButton::Left,
+    );
+    frames(&mut h, &mut d, 1);
+    h.drag_to(content(&h, right));
+    frames(&mut h, &mut d, 2);
+    h.release(PointerButton::Left);
+    for frame in 0..4 {
+        frames(&mut h, &mut d, 1);
+        assert_eq!(d.focused(), right, "frame {frame} after the drop");
+    }
+    assert!(group_of(&d, right).tabs.contains(&Tab::Prefs));
+    assert_eq!(h.ui().focus(), pane(right));
+
+    // Dropped on a wedge it splits, and the pane it makes takes focus.
+    h.press(
+        TabStrip::chip_id(right.strip_id(dock()), TabKey::of(Tab::Prefs)),
+        PointerButton::Left,
+    );
+    frames(&mut h, &mut d, 1);
+    let bottom = h.rect(right.content_id(dock())).unwrap();
+    h.drag_to(Vec2::new(bottom.center().x, bottom.max().y - 4.0));
+    frames(&mut h, &mut d, 2);
+    h.release(PointerButton::Left);
+    frames(&mut h, &mut d, 3);
+    let split = d.find_tab(Tab::Prefs).unwrap().group;
+    assert!(split != left && split != right, "premise: a new pane");
+    assert_eq!(d.focused(), split);
+    assert_eq!(h.ui().focus(), pane(split));
+
+    // An operation made from an overlay that holds focus, as a pick in a menu, stands when the
+    // overlay closes and gives focus back to the pane it came from.
+    h.click(content(&h, left));
+    frames(&mut h, &mut d, 2);
+    overlay.set(true);
+    frames(&mut h, &mut d, 1);
+    h.ui_mut().set_focus(item);
+    frames(&mut h, &mut d, 2);
+    assert_eq!(h.ui().focus(), Some(item), "premise");
+    assert_eq!(d.focused(), left, "premise");
+    d.apply(activate);
+    frames(&mut h, &mut d, 1);
+    overlay.set(false);
+    frames(&mut h, &mut d, 3);
+    assert_eq!(d.focused(), right);
+    assert_eq!(h.ui().focus(), pane(right));
+
+    // A caller that applies the operations only after its frame: the press still moves the group,
+    // though the frame's second pass scans before the operation lands.
+    let late = |h: &mut Harness, d: &mut DockState<Tab>| {
+        let mut operations = Vec::new();
+        h.frame(|ui| {
+            ui.request_relayout();
+            DockView::scan(ui, dock(), d, &mut operations);
+            DockView::emitting(dock(), d, &mut operations).show(ui, &mut Labels);
+        });
+        for operation in operations {
+            d.apply(operation);
+        }
+    };
+    late(&mut h, &mut d);
+    h.click(content(&h, left));
+    for frame in 0..3 {
+        late(&mut h, &mut d);
+        assert_eq!(d.focused(), left, "frame {frame} after the press");
+        assert_eq!(h.ui().focus(), pane(left), "frame {frame} after the press");
+    }
+    frames(&mut h, &mut d, 2);
+
+    h.ui_mut().set_focus(outside);
+    frames(&mut h, &mut d, 1);
+    d.apply(activate);
+    frames(&mut h, &mut d, 2);
+    assert_eq!(d.focused(), right);
+    assert_eq!(
+        h.ui().focus(),
+        Some(outside),
+        "focus outside the dock stays"
+    );
 }

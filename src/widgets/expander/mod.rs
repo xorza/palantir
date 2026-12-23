@@ -127,6 +127,13 @@ impl<'a> Expander<'a> {
 
             let activated = state.clicked();
             let now_open = was_open != activated;
+            // Written before the body, so a call from inside it reads and moves the flag as it
+            // stands. Only on a change, so an unopened section mints no row (the
+            // probe-don't-insert path `ComboBox` takes); an open one always keeps a row, which
+            // `is_open` reads, as a section `start_open` opens has none of its own yet.
+            if stored.unwrap_or_default().open != now_open {
+                ui.with_state::<ExpanderState, _>(header_id, |_, s| s.open = now_open);
+            }
             // With no measured height there is nothing to clip against: snap, then animate.
             let spec = if now_open && height.is_none() {
                 AnimationSpec::SNAP
@@ -165,17 +172,20 @@ impl<'a> Expander<'a> {
                     .id(body_id.with("reveal"))
                     .size(SizeSpec::FILL_W)
                     .margin(Spacing::new(t.indent, 0.0, 0.0, 0.0));
+                let mut body_panel = Widget::vstack()
+                    .id(body_id)
+                    .size(SizeSpec::FILL_W)
+                    .padding(t.body_padding);
                 if !showing {
                     reveal = reveal.collapsed();
                 } else if let Some(full) = height.filter(|_| openness < 1.0) {
                     reveal = reveal
                         .max_size(Size::new(f32::INFINITY, openness * full))
                         .clip_rect();
+                    // A body that gives way, as a scroll does, would shrink to the clip and store
+                    // that as its height.
+                    body_panel = body_panel.min_size((0.0, full));
                 }
-                let body_panel = Widget::vstack()
-                    .id(body_id)
-                    .size(SizeSpec::FILL_W)
-                    .padding(t.body_padding);
                 reveal.record(ui, None, |ui| body_panel.record(ui, None, body))
             });
             Pass {
@@ -187,25 +197,20 @@ impl<'a> Expander<'a> {
             }
         });
 
-        let now_open = was_open != pass.toggled;
         // The body lays out whole whenever it shows, so last frame's rect is its height.
         let measured = stored
             .is_some_and(|s| s.shown)
             .then(|| ui.response_for(body_id).layout_rect.map(|r| r.size.h))
             .flatten();
+        let cur = ui
+            .state::<ExpanderState>(header_id)
+            .copied()
+            .unwrap_or_default();
         let row = ExpanderState {
-            open: now_open,
+            open: cur.open,
             height: measured.or(height),
             shown: pass.showing,
         };
-        // Written on a change, so an unopened section mints no row (the probe-don't-insert path
-        // `ComboBox` takes). An open one always keeps a row, which `is_open` reads, as a section
-        // `start_open` opens has none of its own yet.
-        let cur = stored.unwrap_or(ExpanderState {
-            open: false,
-            height: None,
-            shown: false,
-        });
         if cur != row {
             ui.with_state::<ExpanderState, _>(header_id, |_, s| *s = row);
         }

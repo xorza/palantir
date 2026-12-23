@@ -37,15 +37,15 @@ fn resolve_skips_occupied_occurrence_ids() {
 
     for occupied_slots in [1_u32, 2] {
         let mut ids = SeenIds::default();
-        assert_eq!(ids.open(x, IdKind::Explicit, ep(0)), x);
+        assert_eq!(ids.open(x, IdKind::Verbatim, ep(0)), x);
 
         for slot in 1..=occupied_slots {
             let occupied = x.with(slot);
-            assert_eq!(ids.open(occupied, IdKind::Explicit, ep(slot)), occupied);
+            assert_eq!(ids.open(occupied, IdKind::Verbatim, ep(slot)), occupied);
         }
 
         let node = occupied_slots + 1;
-        let final_id = ids.open(x, IdKind::Explicit, ep(node));
+        let final_id = ids.open(x, IdKind::Verbatim, ep(node));
         assert_eq!(final_id, x.with(occupied_slots + 1));
         assert_eq!(ids.cur.entries.len(), (occupied_slots + 2) as usize);
         assert_eq!(ids.endpoint(x), Some(ep(0)));
@@ -66,9 +66,9 @@ fn resolve_queues_pending_only_for_explicit_collisions() {
     assert!(ids.pending.is_empty());
 
     let y = WidgetId::from_hash("y");
-    let first = ids.resolve(y, IdKind::Explicit);
+    let first = ids.resolve(y, IdKind::Verbatim);
     ids.record_endpoint(first, ep(3));
-    let second = ids.resolve(y, IdKind::Explicit);
+    let second = ids.resolve(y, IdKind::Verbatim);
     assert_eq!(ids.pending.len(), 1);
     assert_eq!(ids.pending[0].first_raw_id, y);
     assert_eq!(ids.pending[0].second_final_id, second.id());
@@ -78,9 +78,9 @@ fn resolve_queues_pending_only_for_explicit_collisions() {
 fn record_endpoint_emits_collision_pair_for_explicit_only() {
     let mut ids = SeenIds::default();
     let x = WidgetId::from_hash("x");
-    let first = ids.resolve(x, IdKind::Explicit);
+    let first = ids.resolve(x, IdKind::Verbatim);
     assert!(ids.record_endpoint(first, ep(1)).is_none());
-    let second = ids.resolve(x, IdKind::Explicit);
+    let second = ids.resolve(x, IdKind::Verbatim);
     let pair = ids
         .record_endpoint(second, ep(2))
         .expect("expected collision pair");
@@ -141,16 +141,30 @@ fn resolving_twice_before_recording_disambiguates() {
     assert!(ids.record_endpoint(second, ep(2)).is_none());
     assert!(ids.record_endpoint(first, ep(1)).is_none());
 
+    // Two of one salt do as well, in and out of step, and report their pair once both record.
+    let mut ids = SeenIds::default();
+    for frame in 0..3 {
+        let [first, second] = [(); 2].map(|()| ids.resolve(x, IdKind::Salt));
+        assert_eq!([first.id(), second.id()], [x, x.with(1)], "frame {frame}");
+        assert!(ids.record_endpoint(second, ep(2)).is_none());
+        let pair = ids
+            .record_endpoint(first, ep(1))
+            .expect("the pair completes");
+        assert_eq!([pair.first, pair.second], [ep(1), ep(2)], "frame {frame}");
+        ids.rollover();
+        ids.pre_record();
+    }
+
     let mut ids = SeenIds::default();
     let owner = ids.resolve(x, IdKind::Auto);
     assert_eq!(owner.id(), x);
     assert_eq!(
-        ids.resolve(x, IdKind::Explicit),
+        ids.resolve(x, IdKind::Verbatim),
         owner,
         "the reservation's owner claims it, entry and all"
     );
     assert!(ids.record_endpoint(owner, ep(1)).is_none());
-    assert_eq!(ids.resolve(x, IdKind::Explicit).id(), x.with(1));
+    assert_eq!(ids.resolve(x, IdKind::Verbatim).id(), x.with(1));
 
     ids.pre_record();
     assert_eq!(ids.resolve(x, IdKind::Auto).id(), x);
@@ -295,7 +309,7 @@ fn matches_the_per_pass_tables_over_random_frames() {
                     Resolve::Raw {
                         raw: universe[next(universe.len())],
                         kind: if next(4) == 0 {
-                            IdKind::Explicit
+                            IdKind::Verbatim
                         } else {
                             IdKind::Auto
                         },
@@ -330,7 +344,7 @@ fn matches_the_per_pass_tables_over_random_frames() {
                         ),
                         Resolve::Salt { salt, parent } => (
                             ids.resolve_scoped(ScopedRecipe::Hash(salts[salt]), parents[parent]),
-                            model.resolve(salts[salt].scoped(parents[parent]), IdKind::Explicit),
+                            model.resolve(salts[salt].scoped(parents[parent]), IdKind::Salt),
                         ),
                         Resolve::Raw { raw, kind } => {
                             (ids.resolve(raw, kind), model.resolve(raw, kind))

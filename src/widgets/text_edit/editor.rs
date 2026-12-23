@@ -127,7 +127,7 @@ impl<'a> Editor<'a> {
             action.execute(self, &ui.clipboard());
         }
         // In this pass, as focus returns from a closed overlay only once the frame settles, and
-        // the pass before that would read a blur. A press on another widget keeps its focus there.
+        // the pass before that would read a blur. Focus the app moved elsewhere stays there.
         if let Some(menu) = menu
             && menu.closed()
             && (ui.focus().is_none() || ui.is_focus_within(menu.id))

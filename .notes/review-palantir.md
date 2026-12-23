@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 14 batches, 169 items
+- [Part 2: Plan](#part-2-plan): 13 batches, 146 items
 
 # Part 1: Proposal
 
@@ -24,13 +24,11 @@ rules one owner. It moves no layer.
 Ordered by what they cost a person using an app.
 
 1. **Input is read against the wrong moment or the wrong owner.** One frame's events are judged
-   under a state another event of that frame changes. Focus passes through a barrier to what lies
-   under it. A disabled or hidden overlay keeps half of its claims. (CI-1 to CI-4, CI-6 to CI-8, SC-1, SC-3,
-   WO1, WO4, WR-3, WS-2, WS-6, PI-1)
+   under a state another event of that frame changes. (WS-6)
 2. **A place is read from last frame, or before an inner step moved it.** Nested scrolls pan to where
    a row was. An offset is clamped to a box that does not exist yet. A grid tells its parent a
    smaller least size than it takes. Color chips and handles sit where last frame's size puts them.
-   (LA1 to LA5, WS-1, WS-5, WS-8, WS-10, WS-11, WO3, WO5, WR-5 to WR-7, PI-3)
+   (LA1 to LA5, WS-1, WS-5, WS-8, WS-10, WS-11, WR-5 to WR-7, PI-3)
 3. **The window's facts have no owner and no unit.** Position, fill and monitor are asked at the
    wrong moments and mixed in three units, so a restored window reopens elsewhere. Two platform
    watches can act on a foreign message or report out of order. (HW-1 to HW-6)
@@ -47,7 +45,7 @@ Ordered by what they cost a person using an app.
     GPU tests no gate runs. (SW3, DU1, DU5, HW-9, WR-9, CM-4, CM-6)
 9. **One structure is written several times, or one file holds two.** The keyed slab of three pool
     tenants, the color-only pass, the theme walk, and three pairs of modules that import each other.
-    (DU2, DU7, TH-10, WR-11, SH-4, MG1 to MG3)
+    (DU2, DU7, TH-10, SH-4, MG1 to MG3)
 
 An item no cause names is a fault of its own.
 
@@ -93,76 +91,6 @@ pub(crate) fn begin<'e>(
     load: wgpu::LoadOp<wgpu::Color>,
 ) -> wgpu::RenderPass<'e>;
 ```
-
-### Focus, keys and overlays
-
-`src/input/`, `src/cascade/`, `src/primitives/input/` [CI-1, CI-2, CI-3, CI-9, CI-11]
-
-```rust
-// primitives/input/pointer.rs, exported at the root beside `PointerButton`
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PointerKind { Mouse, Touch }
-// primitives/input/input_event.rs, in place of `PointerPressed(PointerButton)`
-PointerPressed { button: PointerButton, kind: PointerKind },
-// input/capture.rs
-impl PointerKind {
-    pub(crate) const fn drag_threshold(self) -> f32;
-    const fn double_click_radius(self) -> f32;
-}
-// input/pointer.rs, in place of `under_pointer`, `scroll_targets`, `pinch_target`
-pub(super) struct Pointer { pos: Option<Vec2>, targets: HitTargets, /* the rest as today */ }
-impl Pointer {
-    /// The buttons whose press latched a drag.
-    pub(super) fn move_to(&mut self, p: Vec2) -> [bool; PointerButton::COUNT];
-}
-// input/mod.rs, one field `policies` of `Input`
-#[derive(Clone, Copy, Debug, Default)]
-struct Policies { focus: FocusPolicy, input: InputPolicy }
-// input/focus.rs
-impl Focus {
-    pub(super) fn press(&mut self, next: Option<WidgetId>, pressed: Option<WidgetId>, cascade: &Cascade);
-}
-pub(super) struct FocusEntry { within: WidgetId, end: TabEnd, cause: FocusCause }
-// cascade/mod.rs: derives `PartialEq, Eq`
-impl HitTargets {
-    pub(crate) const fn any(self) -> bool;
-}
-impl Cascade {
-    /// `None` when `id` is absent or its root is invisible.
-    pub(crate) fn root_of(&self, id: WidgetId) -> Option<&RootRow>;
-}
-```
-
-`src/scene/`, `src/ui/`, `src/widgets/` [SC-2, SC-3, WO1, WO2, WO4, WR-3, WS-2]
-
-```rust
-// scene/tree/recording_scratch.rs
-pub(crate) struct PendingRoot { placement: Placement, layer: Layer, inherited: Inherited }
-impl RecordingScratch {
-    pub(crate) fn inherited(&self) -> Inherited;
-}
-// scene/node/id_recipe.rs, moved to scene/id_recipe.rs by SC-8
-pub(crate) enum IdKind { Auto, Salt, Verbatim }
-// ui/mod.rs, all crate-private
-impl Ui {
-    pub(crate) fn recording_inherited(&self) -> Inherited;
-    pub(crate) fn barrier_response(&self, id: WidgetId) -> Response;
-    pub(crate) fn move_focus_by_key(&mut self, id: WidgetId);
-    pub(crate) fn enter_focus_by_key(&mut self, within: WidgetId, end: TabEnd);
-}
-// widgets/popup: a private field, set by `Menu::dressed`
-pub struct Popup<'a> { /* as today, plus */ arrow_entry: Option<MenuLanding> }
-// widgets/menu_bar/mod.rs
-fn carries_focus(ui: &Ui, titles: &[WidgetId], from: WidgetId) -> bool;
-// widgets/tooltip/mod.rs, the singleton
-enum LastTooltip { Shown(WidgetId), HiddenAt(Duration) }
-// widgets/dock/dock_view.rs, a row under the dock's id
-struct DockFocus { seen: TabGroupId }
-```
-
-- A root that is invisible has no `RootRow`, so it is no dialog, no Tab domain and holds no focus to
-  give back. A root that is disabled keeps its row, and its claim on the keys where it blocks.
-- An arrow enters a menu in the menu's own code, not in the shared traversal, so `Input` knows no menus.
 
 ### Layout, scroll, tabs and dock
 
@@ -376,7 +304,7 @@ pub const fn with_align(self, align: Align) -> Self;
 pub const fn with_max_width(self, max_width: f32) -> Self;
 ```
 
-[PI-2, PC-2, PC-3, AP7, TH-4, SH-4, WR-11]
+[PI-2, PC-2, PC-3, AP7, TH-4, SH-4]
 
 ```rust
 // animation/animation_row.rs
@@ -399,12 +327,6 @@ impl CubicBezier {
     pub(crate) const fn of_line(a: Vec2, b: Vec2) -> Self;
     pub(crate) const fn of_quadratic(q: QuadraticBezier) -> Self;
     pub(crate) const fn is_point(self) -> bool;
-}
-// widgets/toggle_row/mod.rs; `ToggleFace::slot` goes
-pub(crate) struct ToggleRow<'a> { widget: Widget, label: TextInput<'a> }
-impl ToggleRow<'_> {
-    pub(crate) fn show<F: ToggleFace>(self, ui: &mut Ui, slot: &ToggleTheme, face: F, glyph: impl Glyph)
-        -> /* as today */;
 }
 ```
 
@@ -467,10 +389,10 @@ WinitHost<T>
    │     └─ owns WindowFrames
    │        ├─ owns Ui
    │        │  ├─ owns Forest { a Tree a plane, RecordStore, SeenIds, RecordingScratch a plane }
-   │        │  ├─ owns Input { Arranged { Layout, Cascade }, Pointer { targets: HitTargets (new) },
-   │        │  │              Keyboard, Ime, Focus, Scopes, Watches, InputQueue, Policies (new) }
+   │        │  ├─ owns Input { Arranged { Layout, Cascade }, Pointer { targets: HitTargets },
+   │        │  │              Keyboard, Ime, Focus, Scopes, Watches, InputQueue, Policies }
    │        │  ├─ owns Memory: rows by (WidgetId, type)
-   │        │  │      Viewports, LastTooltip (singletons, new), StripState, DockFocus (new),
+   │        │  │      Viewports (new), LastTooltip (singletons), StripState, DockFocus,
    │        │  │      SplitterState, DragValueState, TextEditState, PickerState, ScrollState, ..
    │        │  ├─ owns WindowTheme ─ shared Rc<Theme>
    │        │  ├─ owns FrameRuntime { wakes, repaint_requested, follow_requested }
@@ -579,10 +501,10 @@ allocates in a warm frame. Only device, surface and thread calls do I/O.
 WinitHost::window_event(..)                                                    host/winit
 ├─ Window::on_window_event ─ Translator::translate ─ WindowFrames::on_input    an event
 │  └─ Input::on_input(InputEvent) -> InputDelta
-│     ├─ InputQueue::admits(..) -> bool        waits while an event of this frame reads the old state (new rows)
+│     ├─ InputQueue::admits(..) -> bool        waits while an event of this frame reads the old state
 │     └─ apply
-│        ├─ on_pointer_moved ─ Pointer::move_to(Vec2) -> [bool; N] ─ InputQueue::note_capture (new)
-│        └─ on_pointer_pressed ─ Cascade::hit_test_press ─ Focus::press(next, pressed, &Cascade) (new)
+│        ├─ on_pointer_moved ─ Pointer::move_to(Vec2) -> [bool; N] ─ InputQueue::note_capture
+│        └─ on_pointer_pressed ─ Cascade::hit_test_press ─ Focus::press(next, pressed, &Cascade)
 ├─ Focused(true), CursorEntered, Moved, ScaleFactorChanged ─ SystemFacts::invalidate (new)
 └─ RedrawRequested ─ WinitRuntime::draw(WindowSlot) -> Result<(), WinitHostError>    [f]
    ├─ recover(..) -> Result<(), WinitHostError>                                [c] [I/O: GPU]
@@ -594,7 +516,7 @@ WinitHost::window_event(..)                                                    h
       │  │  ├─ WindowFrames::record(FrameSpec, &mut T) -> RecordedFrame { leads, .. }
       │  │  │  ├─ open_frame ─ OverlayMarks::outlives ─ FrameRuntime::take_frame_plan -> FramePlan
       │  │  │  ├─ record_frame                                      unless PaintOnly
-      │  │  │  │  ├─ warmup                                         [c] asks again where a setting moved (new)
+      │  │  │  │  ├─ warmup                                         [c]
       │  │  │  │  ├─ App::record(WindowToken, &mut Ui)              once, twice on an action or a relayout
       │  │  │  │  ├─ Forest::post_record, LayoutEngine::run, CascadeEngine::run
       │  │  │  │  └─ finalize_frame ─ Input::settle ─ Focus::reconcile
@@ -633,8 +555,8 @@ in one record, a widget at a time
 │  └─ TextProbe::selection_rects ─ PaintInput::record
 ├─ DragValue::show ─ show_editing ─ TextEdit::show, BoundNum::parse_from ─ StoreRule::snapped_whole
 ├─ ColorPicker::show ─ PickerBody::record ─ apply(&mut PickerState, &mut RgbaF32, Writes) -> PanelEdits
-├─ Popup::show ─ OverlayScope::claim, record ─ arrow_entry ─ Ui::enter_focus_by_key (new)
-└─ DockView::show ─ scan ─ TabCarry::follow, DockFocus (new) ─ DockState::apply
+├─ Popup::show ─ OverlayScope::claim, record ─ arrow_entry ─ Ui::enter_focus_by_key
+└─ DockView::show ─ scan ─ TabCarry::follow, DockFocus ─ DockState::apply
 
 test seams
 ├─ Harness::{frame, step} ─ deliver_held_input ─ drive ─ run_frame -> RecordedFrame (new)
@@ -697,8 +619,6 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
 - **A wrong answer is refused, not guessed.** A refused clipboard read is an error, and a wrapping row
   compares exact extents, as Flexbox 9.3 does, within 1/64 px for its own rounding. Refused: the old
   copy, an empty list, and a pixel grid that hides an overflow of 63/64 px.
-- **A field takes the chords it binds and no others**, six of them, so an app's Ctrl+Shift+A reaches
-  it past a focused field.
 - **A field's edit menu is part of its session.** As Qt's `QLineEdit`, which does not finish an edit
   when focus goes to its own popup
   ([source](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qlineedit.cpp)).
@@ -706,27 +626,6 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   answers `ValueResponse`. `TextEdit` keeps committing each session, changed or not, as a caller may
   act on the confirmation. Refused: a shared commit type, as "differs" is another question in each
   widget; what they share is one test.
-- **A press focuses what it hit or a focusable ancestor of it**, never what lies under a cover.
-- **An event waits while one of its frame reads the state it changes.** A move waits for a press or
-  release, an arrow for typed keys, a composition for a Tab. Cost: one frame, once a gesture.
-- **An overlay hides with the widget it was raised from**, and shows again with it: hidden, it paints
-  nothing, blocks nothing and takes no key. As CSS takes an element that is no longer rendered out of
-  the [top layer](https://drafts.csswg.org/css-position-4/#top-layer). Refused: closing it, which
-  loses a dialog's state when its owner hides for a moment; leaving it on screen, blocking a window
-  with no owner in sight.
-- **A disabled overlay still takes the keys and still dismisses**, by Escape and by a press outside,
-  so no key reaches the layer under it and a person can leave it. As an HTML popover's
-  [close watcher](https://html.spec.whatwg.org/multipage/popover.html) is enabled whatever its
-  element's state. Refused: an overlay only the app can close, whose own buttons are dead.
-- **The first arrow enters a menu the pointer opened**, at the first row, the last, or a combo's pick,
-  as Qt's [`QMenu`](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qmenu.cpp) does with
-  no current action. Refused: focus on every open, as the
-  [menu pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/) of the W3C has it, which moves
-  focus on a click; a rule in the shared traversal, which would know menus.
-- **A combo scrolls its list, a menu's body is the app's.** The combo owns its rows, as egui's
-  [`ComboBox`](https://github.com/emilk/egui/blob/main/crates/egui/src/containers/combo_box.rs)
-  and Fluent's `Listbox` do. Refused: a scroll around every menu, which nests in one the app wrote
-  and carries a search field above it away.
 - **Reveal pans each scroll from the innermost out**, as CSSOM View's
   [scroll into view](https://drafts.csswg.org/cssom-view/#scroll-a-target-into-view). Refused: view
   rects kept in the cascade, which a refresh leaves stale; each scroll's geometry kept from last
@@ -764,13 +663,6 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   segment's label and miss C40's 9:1 in light anyway; one band in another color, which some ground hides.
 - **The visual tests that need no golden join the gate**, if they fit its time; the goldens stay by
   hand. Refused: the whole suite by hand, which leaves the damage oracle unrun.
-- **A press says whether a mouse or a finger made it, and a finger has its own limits**, 18 px to a
-  drag and 100 px between two taps, Flutter's
-  [`kTouchSlop`](https://api.flutter.dev/flutter/gestures/kTouchSlop-constant.html) and
-  [`kDoubleTapSlop`](https://api.flutter.dev/flutter/gestures/kDoubleTapSlop-constant.html): the
-  mouse's 5 px loses 12 of 20 double taps (`.notes/research/2026-12-23-touch-slop.md`). Price: two
-  quick taps up to 100 px apart on one widget are a double click. Refused: wider limits for both,
-  which make a mouse's drag start late; the kind on every pointer event, which only a press reads.
 - **The public names follow the rules `AGENTS.md` states**, and are renamed where they do not, in a
   batch of their own: `desktop_pos`, `ScreenshotError`, `set_time`, `Palette::stock`,
   `scroll_notches`. Refused: a noted exception for each.
@@ -797,187 +689,6 @@ A choice an item marks *Decided* is settled.
 The `before` baselines a timing item compares with are criterion's, in the target folder of the apple
 host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before` makes them again and
 compares. Benches run on an idle machine, one at a time, by the rules of `ps/benches/AGENTS.md`.
-
-## Batch 7: focus, keys and overlays
-
-Files: `src/input/`, `src/cascade/`, `src/scene/{tree, node, seen_ids, forest.rs}`, `src/widget_core/`, `src/ui/`, `src/widgets/{menu, menu_bar, popup, combo_box, tooltip, expander, modal, radio_group, dock}`, `src/primitives/input/`; for CI-11 also `src/host/{winit/input/translator, harness}`, `src/driver/play.rs`
-
-In this order. CI-1 takes the click half of WO1 with it, as alone it leaves a clicked menu title without focus. CI-2 is a commit of its own: it moves the most tests.
-
-- [ ] **CI-9: `Pointer` repeats `HitTargets` field by field.**
-  - **Where and what:** `under_pointer`, `scroll_targets` and `pinch_target` are written together from one `HitTargets` in `retarget`, their only writer outside tests, and read as a group in `on_pointer_moved`, `on_pointer_left` and `snapshot_frame_quiescent`.
-  - **Target:** `Pointer { pos, targets: HitTargets, .. }`; `HitTargets` derives `PartialEq, Eq` and gets `pub(crate) const fn any(self) -> bool`; `retarget` is `self.targets = self.pos.map_or_else(HitTargets::default, |p| cascade.hit_test_targets(p));`. `on_pointer_moved` compares one value. Test files that set the fields: input/tests/{scroll,zoom,keyboard,response_state}.rs. No new test.
-  - **Needs:** first, as CI-2 edits the same functions
-
-- [ ] **CI-1: a press focuses a focusable widget *beneath* the widget it hits, on any plane, an overlay's barrier included.**
-  - **Where and what:** src/cascade/mod.rs:231-248 keeps scanning for a focus row after the click row and stops only on a disabled one, though its doc says "a focusable ancestor". src/input/mod.rs `on_pointer_pressed` moves focus to it. Extra: `FocusCause::Pointer` with `None` makes no `FocusReturn`, so stopping focus at the barrier alone is not enough: click a combo, click it again: the second press hits the barrier, focus goes to `None`, and nothing gives it back.
-  - **Target:**
-    1. `hit_test_press`: `if targets.focus.is_none() && row.focusable && targets.click.is_none_or(|click| self.is_within(click, row.widget_id))`. Keep the disabled `break`. The loop still ends when both are set. Doc: "focus goes to the press target or a focusable ancestor of it".
-    2. src/input/focus.rs, called by `on_pointer_pressed` in place of `move_to(next, Pointer)`:
-       ```rust
-       /// Move focus as a left press on `pressed` does. A press on an overlay that focuses nothing
-       /// notes the holder it takes focus from, which gets it back as the overlay closes.
-       pub(super) fn press(&mut self, next: Option<WidgetId>, pressed: Option<WidgetId>, cascade: &Cascade) {
-           if next.is_none() && let Some(overlay) = pressed.and_then(|id| cascade.overlay_root_of(id)) {
-               self.enter(overlay, self.focused, cascade);
-           }
-           self.move_to(next, FocusCause::Pointer);
-       }
-       ```
-       A popup's barrier is a root of its own, so the row is keyed by the barrier and resolves as it leaves. Refused: keeping focus on a barrier press, which loses a popup field's commit on blur.
-    - Tests: (a) an enabled `Sense::CLICK` sibling drawn over a focusable: press → focus `None`; (b) a click-only child in a focusable parent: → the parent; (c) a focusable in `Main` under a `ClickOutside::Block` modal's scrim: press → focus is not it, and after the modal closes it is the opener; (d) a combo opened by click, then its trigger clicked: list closed, focus == the trigger; (e) an outside press with another focusable under it: list closed, focus == the trigger, not the other.
-    - Darkroom: dock panes are focusable ancestors, so a canvas or node press still focuses its pane. A press on a palette row leaves focus `None` until the palette closes, then returns it.
-  - **Public API:** behavior only: a press no longer focuses through a cover or a barrier
-  - **Needs:** the click half of WO1, in the same change
-
-- [ ] **CI-8: a hidden or collapsed overlay root still counts as open for Tab and as the topmost dialog.**
-  - **Where and what:** src/cascade/engine.rs:96-110 pushes a `RootRow` whatever `rows.invisible`; `modal_root` and `tab_domain` read the rows. A hidden modal traps Tab in a subtree with no stop. The `cascade_static` hash holds visibility (tree/mod.rs `roll_up`), so a toggle rebuilds the rows. Extra: `Focus::return_from_closed_overlays` asks `cascade.contains(row.overlay)`, so an overlay that is hidden, or that a modal's cancel records collapsed, never gives focus back.
-  - **Target:** in the engine keep `next_root += 1` and `self.root = Some(id)` for every root, and push the `RootRow` only when `!rows.invisible`. `Cascade::root_of` becomes `pub(crate)`, its doc "`None` when `id` is absent or its root is invisible". `return_from_closed_overlays` filters on `cascade.root_of(row.overlay).is_none()`. Tests: a modal kept recorded and switched to `Hidden`, then to `Collapsed`: `modal_root()` is `None`, Tab walks `Main`, and focus is back on the opener; a menu open with focus on its row when a modal cancels it: the modal's return row leads to the menu's trigger.
-  - **Public API:** behavior only: hiding an overlay gives focus back
-  - **Needs:** SC-3 builds on it
-
-- [ ] **SC-3: an overlay raised from a hidden or collapsed subtree still paints, blocks the window and takes the keys.**
-  - **Where and what:** `Forest::push_layer` hands the plane only `ancestor_disabled()`. An in-tree case: `Expander::keep_body(true)` closed over an open combo leaves the list on screen. Darkroom: the menus of ports hang beside the hidden words, not under them; only the header's cache menu and the value column's combos sit under `.visibility(words)`, and they would hide with a node zoomed to its title, which is right. A node's first, unseen frame raises nothing.
-  - **Target:** `PendingRoot { placement, layer, inherited: Inherited }`; `RecordingScratch::inherited(&self) -> Inherited` (the open frame's, else pending's, else `ROOT`) replaces `ancestor_disabled`, whose callers read `.disabled`; crate-private `Ui::recording_inherited(&self) -> Inherited` forwards it. `Tree::open_node` for a root: stamps disabled as now, and when `inherited.invisible` sets the root's visibility to `Collapsed` through `pub(super) PackedLayoutMeta::with_visibility`. Claim, hits and paint then go together, and by CI-8 the root row. `Modal::show` arms its cancel only when `!ui.recording_inherited().invisible`, so an unseen dialog closes no menu. The open state stays, so the overlay shows again with its owner. Test: `a_layer_raised_from_a_disabled_scope_is_disabled` gains hidden and collapsed owners: the button has no paint rect, a click at its place reaches a button in `Main`, and a `Block` barrier over the surface silences nothing. Correct `RecordingScratch`'s doc in passing: `pop_layer` clears `pending`, not `close_node`.
-  - **Public API:** behavior only
-  - **Decided:** the overlay hides with its owner and shows again with it. Refused: closing it, which turns a hidden widget into a changed app state; leaving it on screen, against `Visibility`'s own doc.
-  - **Needs:** CI-8
-
-- [ ] **SC-1: a disabled overlay keeps its barrier but loses its key claim, so the keys reach the layer under it.**
-  - **Where and what:** src/cascade/engine.rs `keyboard_off = rows.disabled || rows.invisible || inert` also gates the scope row. A modal under a disabled ancestor (`push_layer` passes the bit on) stops the pointer, while Ctrl+S and arrows reach `Main`.
-  - **Target:** in `TreeSink::emit`, for the scope's filter alone: `let scope_off = rows.invisible || inert || (rows.disabled && !attrs.blocks_below());`. Focusability and Tab stops keep `keyboard_off`. Dismissal stays live while disabled: `OverlayScope::barrier_clicked` reads the click through a crate-private `Ui::barrier_response(id)` that skips `merge_disabled`, since `Input::response` keeps the interaction and `Ui::response_for` clears it. Tests: a disabled column in `only_pass_through_leaves_the_keyboard_to_the_layers_below` (a blocking overlay still silences `Main`), and in overlay_scope.rs's close table: disabled + Escape → `Dismissed`, disabled + barrier press → `Dismissed` for both `Barrier::Root` and `Barrier::Surface`.
-  - **Public API:** behavior only
-  - **Decided:** both Escape and a press outside dismiss a disabled overlay whose `ClickOutside` is `Dismiss`; one set to `Block` stays. Refused: neither, which traps a person behind dead buttons.
-
-- [ ] **CI-4: an arrow that moves focus applies in the frame of keys typed before it, which then reach the new holder.**
-  - **Where and what:** `None => key != Key::Tab || !self.key_pressed`; the comment gives the reason for Tab, and `Input::traversal` moves focus by an arrow just as Tab does. [Space, Down] on option A of a group: focus moves in `pre_record`, and Space acts on B.
-  - **Target:** `None => !self.key_pressed || !moves_focus(key)`, with a private `const fn moves_focus(key: Key) -> bool` true for Tab and the four arrows. Refused: asking `traversal` whether this arrow moves focus, as its scopes are the last pass's. Cost: an arrow in the same batch as a typed letter waits a frame. Tests: rows `[typed ' ', ArrowDown] → [true, false]`, `[ImeCommit, ArrowDown] → [true, false]`, `[typed 'a', Home] → [true, true]`; harness: buttons A, B in an arrow group, focus A, Space and Down before a frame → A clicked once, B not, focus B.
-  - **Needs:** land before or with WO4
-
-- [ ] **WO4: the arrow keys do nothing in a menu or list the pointer opened.**
-  - **Where and what:** `MenuLanding::land` moves focus only while the ring shows, which is decided and tested. `traversal` then needs a focused widget inside the menu's group; with nothing focused the key does not even wake a frame. A fallback in `traversal` would land a combo on its first row, not its pick, wake nothing by itself, and make a shared routing rule know menus.
-  - **Target:**
-    1. `Popup` gets a private field `arrow_entry: Option<MenuLanding>`, set by `Menu::dressed` to its landing. In `Popup::show`, inside the layer after the body, while focus is not within the popup: read `shortcut_pressed_as(id, ArrowDown)` and `ArrowUp`, both every frame so both stay watched. Down enters at the landing; Up at the landing when it is `Row(_)`, else at `Last`. `PopupTrigger` panels have none.
-    2. Focus entered so shows the ring. `FocusEntry` gains `cause: FocusCause`, which `reconcile` applies, so the ring does not flash on the trigger before the entry lands. Crate-private on `Ui`: `move_focus_by_key(id)` and `enter_focus_by_key(within, end)`; the public `set_focus` and `set_focus_within` stay `Program`.
-    3. `traversal`'s `Caret` arm returns `None` while the focused widget's plane is silenced (`self.scopes.silences(plane)`): an arrow group under an open menu no longer walks, and the bar's Left and Right go through its menu's `step`.
-    Tests, a table over {menu below its button, context menu with nothing focused, combo A/B/C with pick B, menu bar title}, each opened by the pointer: Down → first row (combo: B) with the ring, Up → last row (combo: B), Escape → focus as before the open. A Y group in `Main` under an open context menu: Down leaves its focus alone. `a_keyboard_open_moves_focus_in_and_a_click_open_does_not` stays. `Menu`'s doc: "opened by the pointer, the first Up or Down enters it".
-  - **Public API:** behavior only
-  - **Decided:** the first Up or Down enters a menu the pointer opened. Refused: focus on every open, which reverses the tested rule that a click open leaves focus where it was; Tab alone, which leaves a clicked list without arrows.
-  - **Needs:** CI-4; with WO1
-
-- [ ] **WO1: focus stays behind when an open menu bar switches menus, and pulls the bar back.**
-  - **Where and what:** menu_bar/mod.rs moves focus on `Switch::Open` only when a *title* holds it, and at `step` never. Trace: File open by the keyboard, focus on its row, pointer moves to Edit: File's menu leaves, `reconcile` returns focus to File's title, and the next frame `switch` sees a focused title != open and reopens File.
-  - **Target:** a private helper
-    ```rust
-    /// Whether focus sits on a title of the bar or in the menu of `from`, so it goes along to the next.
-    fn carries_focus(ui: &Ui, titles: &[WidgetId], from: WidgetId) -> bool
-    ```
-    used at the three places a menu gives way to another: `Switch::Open(next)` → `ui.set_focus(next)`; `step` → `ui.move_focus_by_key(titles[to])` (WO4), so the ring shows and the next menu lands its first row as today; `MenuBar::open` over another open menu, when the new title has a rect → `ui.set_focus(title)`. In `switch`, the click branch calls `ui.set_focus(over)` itself before it returns `Switch::Open(over)`: a click focuses the title always, as a press on a closed title does. Without this CI-1 leaves the clicked title unfocused.
-    Tests in menu_bar/tests.rs: File open by Enter, focus on its row, hover Edit → Edit stays open for three frames and focus == title(1); the same by click; `MenuBar::open(Edit)` from outside → the same; File open by click, click Edit → focus == title(1). `the_arrows_move_between_menus_and_wrap` keeps its rows.
-  - **Needs:** CI-1, WO4
-
-- [ ] **CI-3: a warmup pass runs under default focus and input policies, and policies an app sets in it are lost.**
-  - **Where and what:** `Input::warmup_scratch` fills only `arranged` and `focus`; `adopt_warmup` brings back `arranged`, `focus` and closings. `RecordPass::Warmup`'s doc says "An app sets up here what a record needs", so `Ui::set_focus_policy` and `set_input_policy` there are the documented place, and are dropped.
-  - **Target:** src/input/mod.rs: `#[derive(Clone, Copy, Debug, Default)] struct Policies { focus: FocusPolicy, input: InputPolicy }` as one field `policies` of `Input`, copied into the scratch and back in `adopt_warmup`. Test beside `a_warmup_takes_the_arranged_frame_and_gives_it_back`: set `PreserveOnMiss` and `Always` before the warmup → the scratch reads both; set them inside it → the real input reads both.
-  - **Public API:** behavior only: a policy set in the warmup holds
-
-- [ ] **CI-6: a composition that starts in the frame of a Tab is stamped to the old field and lost.**
-  - **Where and what:** `ImePreedit(_) => true` while `ImeCommit` waits for a command key. `compose` stamps the owner at arrival, `pre_record` then moves focus, and `settle` retires the text as owner != focus.
-  - **Target:** `InputEvent::ImeCommit(_) | InputEvent::ImePreedit(_) => self.command_key.is_none()`. Tests: row `[Tab, ImePreedit] → [true, false]`; input/tests/ime.rs: [Tab, preedit "n"] in one batch, two fields → after the held frame `ime_preedit()` is "n" with the second field focused.
-
-- [ ] **CI-7: a surface focus loss clears the modifiers a scroll or pinch of the same frame is read under.**
-  - **Where and what:** `ModifiersChanged` waits on `pointer_edge`, `SurfaceFocusLost` only on `buttons`, yet `lose_surface` clears the modifiers too. [Ctrl held, Scroll, FocusLost]: the zooming wheel pans instead. `note_capture` sets `pointer_edge` as well, so nothing is loosened.
-  - **Target:** `InputEvent::ModifiersChanged(_) | InputEvent::SurfaceFocusLost => !self.pointer_edge`. Row `[Scroll (watched), SurfaceFocusLost] → [true, false]`; the press row stays.
-
-- [ ] **CI-2: a press frame reads the position of a later move, so a text selection anchors where the pointer went, not where it was pressed.**
-  - **Where and what:** input_queue `admits` answers `true` for `PointerMoved` and `PointerLeft`. Traces:
-    - Mouse, one frame: [P@100, M@108, M@116]. Today the record reads 116, and text_edit/input_pass.rs anchors the selection there. Fixed: frame n reads 100; the moves merge, and `admit_held` applies 116 for n+1, which the press asked for anyway. Later moves find the queue empty, so there is no steady lag. A drag that crosses 4 px in its press's own frame starts one frame later; its travel still counts from the origin.
-    - Mouse, one frame: [R@50, M@200]. Today the click frame hovers whatever is at 200; fixed, it hovers what was clicked.
-    - Touch lift (translator `TouchPhase::Ended`): [M, R, Left]. Today the click frame has no pointer, so `press_fraction` (response.rs) answers `None` on the release it promises to answer. Fixed: `Left` lands a frame later.
-    - One frame, [P, M past 4 px, R]. With the moves held but no edge for the latch, frame 2 takes M and R together: `Started` is overwritten by the stop, and no frame sees the last travel. The same hole exists today for [M latching, R]. So a latch has to be an edge too.
-  - **Target:**
-    - `admits`: `InputEvent::PointerMoved(_) | InputEvent::PointerLeft => !self.buttons.contains(&true)`. Add the pointer position to the levels the queue's doc lists.
-    - src/input/pointer.rs: `move_to` returns the latched buttons, `pub(super) fn move_to(&mut self, p: Vec2) -> [bool; PointerButton::COUNT]`; `on_pointer_moved` calls `self.queue.note_capture(button)` for each, and `settles` is "any". The release then waits a frame after its latch.
-    - Refused: the narrow fix (hold `PointerLeft` alone), which leaves the wrong anchor; reading `pointer_local` from the press origin on a fresh press, as the move already applied would owe no later frame. Not extended to `pointer_edge`: a scroll does not hold moves.
-    - Tests: admit rows `[P, M] → [true, false]`, `[R, M] → [true, false]`, `[R, Left] → [true, false]`; a press on inert surface, which notes nothing, holds no move. Harness: "abcdef" pressed at the caret x of byte 1, moved to byte 4 before a frame: selection 1..4 (today it is empty at 4). [P, M(+10, 0), R] before a frame: three frames, `held` without drag, `started` with delta (10, 0), `stopped`.
-    - Existing tests that need a frame or a new count, found by reading and so possibly not all: input/tests/settle.rs `a_sustained_drag_tallies_one_settle_for_its_latch_and_none_after` (9 → 10 frames); input/tests/trickle.rs `an_evicted_capture_and_a_held_press_never_share_a_frame` (step the scene between press and drag, else the eviction meets a press that never latched); host/harness/tests/input.rs:33-43 (a frame after the release, else the second hover is held and reports a repaint). Tests that end in `frame` or `response_in` deliver held input first and keep their values.
-  - **Public API:** behavior only: a move in the frame of a button change arrives a frame later
-  - **Decided:** the full fix: a move waits for a press or release of its own frame. Refused: holding `PointerLeft` alone, which keeps the wrong anchor. Price: one frame, once, at the start of a fast drag.
-
-- [ ] **CI-11: a finger is held to the mouse's limits, so most of its double taps are two single ones.**
-  - **Where and what:** the translator's `touch` (src/host/winit/input/translator/mod.rs) turns a finger into a `Left` press like a mouse's, so src/input/capture.rs holds it to `DRAG_THRESHOLD` (4 px) and `DOUBLE_CLICK_RADIUS` (5 px). Measured on a phone: 12 of 20 double taps have their presses over 5 px apart, up to 14.17, and 2 of 50 taps travel over 4 px, up to 12.57 (`.notes/research/2026-12-23-touch-slop.md`).
-  - **Target:**
-    - `PointerKind { Mouse, Touch }` in primitives/input/pointer.rs, `Touch` documented as a finger, or a pen the platform reports as one. `InputEvent::PointerPressed { button, kind }`; a move and a release carry no kind, as the press they belong to holds it. `touch` sends `Touch`, the mouse arm `Mouse`.
-    - capture.rs: `TOUCH_DRAG_THRESHOLD` = 18.0 and `TOUCH_DOUBLE_TAP_RADIUS` = 100.0, both private, beside the mouse's two, whose docs say "a mouse's"; `PointerKind::drag_threshold` and `double_click_radius` pick by kind and are the only readers of the four outside tests and the reel. `begin_press` takes the kind; `Press` and `PressRun` keep it. `travel_to` compares with the press's own threshold; a run chains only presses of one kind. The interval stays the system's, and a drag's delta still counts from the press.
-    - `on_pointer_pressed` takes the kind. `InputQueue` and `InputEvent`'s own matches read the button alone. The harness's `press` and `click` and the driver send `Mouse`; a test sends a finger through `Harness::on_input`. `PressOrigin` keeps the kind, so `drag_to` asserts that press's threshold; driver/play.rs keeps the mouse's.
-    - Tests: in input/tests/capture.rs, one table over both kinds: a second press at 5.0 and at 5.01 px (mouse: count 2, 1; finger: 2, 2), at 100.0 and at 100.01 px (mouse: 1, 1; finger: 2, 1); travel of 3.99, 4.0, 17.99 and 18.0 px (mouse latches from 4.0, finger from 18.0); a mouse press then a finger's at one point: count 1. Translator tests: `Started` gives `Touch`, a mouse button `Mouse`. Harness: a finger's press, a 12.57 px move and its release on a button is a click, and the same from a mouse a drag.
-  - **Public API:** `PointerKind` added; `InputEvent::PointerPressed(button)` becomes `PointerPressed { button, kind }`
-  - **Decided:** a finger's own limits, by the press's kind.
-  - **Needs:** after CI-2 (same functions)
-
-- [ ] **PI-1: a chord is classed as an edit by its letter alone, so a focused field swallows the app's Ctrl+Shift+A, Ctrl+Alt+V and Ctrl+Shift+C.**
-  - **Where and what:** key_class.rs `is_edit_chord` compares the character and never the modifiers; `EditAction::shortcut` binds only the six exact chords, so the field takes the rest and does nothing. Redo (Ctrl+Shift+Z) passes today only because of the same looseness.
-  - **Target:** in key_class.rs, `const EDIT_CHORDS: [Shortcut; 6]`: Ctrl with Z, X, C, V, A, and Ctrl+Shift+Z; the arm reads `Key::Char(_) if EDIT_CHORDS.iter().any(|chord| chord.matches(press)) => Self::Edit`. `is_edit_chord` and `edit_char` go; `Shortcut::matches` already holds the non-Latin fallback. `KeyClass::Edit`'s doc: "Ctrl+Z/X/C/V/A, Ctrl+Shift+Z, Delete, Backspace". Tests: `every_edit_action_chord_is_edit_class` keeps its six; a table in key_class.rs: Ctrl+Shift+A, Ctrl+Shift+C, Ctrl+Alt+V → `Accel`, Ctrl+Shift+Z → `Edit`, a non-Latin key on physical Z under Ctrl → `Edit`.
-  - **Public API:** behavior only: `KeyPress::class` answers `Accel` for those chords, so an app's own reach it past a focused field
-  - **Decided:** only the six real chords are edits. Refused: any chord on an edit letter, which a field swallows and does nothing with.
-
-- [ ] **SC-2: two siblings with one `.id_salt` panic when both resolve before either records.**
-  - **Where and what:** src/scene/seen_ids/mod.rs, the `Entry::Occupied` arm and `in_step`: an `Explicit` id only reserved is handed out again, and `record_endpoint` then asserts "called twice". `ScopedRecipe::kind` maps a salt to `Explicit`. A claim is always "resolve, then a wrapper under `.id(resolved)`", which is `Verbatim`. `Configure::id_salt` promises the opposite: disambiguated and flagged. Only code that resolves two widgets ahead of recording (public `Widget`) reaches it.
-  - **Target:** src/scene/node/id_recipe.rs `pub(crate) enum IdKind { Auto, Salt, Verbatim }`; `ScopedRecipe::kind` gives `Salt` for `Hash`; `Forest::widget_id` passes `Verbatim`. In `resolve_raw` and `in_step` the claim, `prev.index` holder path included, is for `Verbatim` alone; `Salt` and `Verbatim` both queue a `PendingExplicitCollision` and stay in step only at occurrence 0. Two `.id(x)` widgets resolved ahead of both records still panic; the panic text and `Configure::id`'s doc name that cause. Tests: the same mapping in the reference model and in the random test's salt arm; `two_widgets_resolved_before_recording_get_distinct_ids` becomes a table over auto and salted, in both record orders: ids `x`, `x.with(1)`; the salted pair records one collision.
-  - **Public API:** behavior only: a panic becomes the documented outline
-
-- [ ] **WO6: a call from inside a popup's, menu's or expander's own body is overwritten when the body returns.**
-  - **Where and what:** `TriggerFrame::show` and `Expander::show` read the row, run the body, write their copy back. `Menu::open_at` from a clicked row is dropped by the row's own close. On the opening frame `TriggerRow::close` finds nothing open and returns early. `MenuBar` already guards this ("what it left stands").
-  - **Target:**
-    - `TriggerFrame`: split the opening rule out of `settle` as `const fn opening(&self, open: Option<Opening>) -> Option<Opening>`. `show` writes the settled opening to the row before the body, only on a change. After the body: the row equals what was written → write the outcome. It differs → the body's `open` stands, and `shown` is the popup just recorded, or `None` when it closed. If the body closed it, withdraw the scope of the popup just recorded, as on an opening frame the row's `shown` is still `None` and `close` released nothing.
-    - `Expander`: write `open: now_open` right after the header's activation (minting the row where `start_open` opened it); after the body take the row's `open` as it stands and write `height` and `shown`. `stored.unwrap_or(..)` becomes `unwrap_or_default()`.
-    - Tests: one table over `PopupTrigger`, `Menu` and `Expander`, each on its opening frame and a steady one: close from the body → `is_open` false after, and keys reach `Main` on the next frame; `is_open` read in the opening body → true. For `Menu`, `open_at(p)` from a clicked row → open at `p` next frame.
-  - **Public API:** behavior only
-
-- [ ] **WO5: an expander over a hugging `Scroll` shrinks its own stored height as it closes, and reopens as a sliver that jumps.**
-  - **Where and what:** expander/mod.rs caps the reveal at `openness * full`; `AxisSlot::resolve` takes a hug body to `content.min(available).max(floor)`, and a scroll's floor is 0, so the body measures `openness * full`, is stored as `height`, and multiplies again next frame. Text has a floor, which is all the test uses.
-  - **Target:** in the `Some(full)` branch the body takes `min_size((0.0, full))`. `outer_extent` clamps to it, so the scroll is offered the whole height, and the wrapper's `max_size` still clips. Content that shrinks during a tween is measured when it settles. Test: `a_settling_reveal_stores_the_whole_height` over two bodies, text (20 + 8 = 28) and a hugging scroll capped at 200 over 600 px (200 + 8 = 208), asserting the body's height on every frame of both the collapse and the reveal.
-  - **Needs:** same file as WO6
-
-- [ ] **WO2: a tooltip read for longer than `warmup` leaves the next one cold.**
-  - **Where and what:** tooltip/mod.rs writes `last_visible_at` only on frames the bubble records, and a resting bubble asks for none. Stock theme: shown at 0.5 s, pointer to the next trigger at 3 s: 3.0 − 0.5 ≥ 1.0, cold, though `TooltipTheme::warmup` counts from "a dismissal". With an animation on screen the same gesture is warm.
-  - **Target:** the singleton becomes `enum LastTooltip { Shown(WidgetId), HiddenAt(Duration) }`. Turning `Visible` writes `Shown(trigger)`; leaving `Visible` writes `HiddenAt(now)` only while the singleton still names this trigger, so a neighbour recorded first keeps its claim. Warm: `HiddenAt(t)` with `now − t < warmup`; or, for `warmup > 0`, `Shown(other)` whose `TooltipState` row still reads `Visible` (a swept trigger has no row and reads cold). Tests: A visible at 0.5 s, no frame until 3 s, pointer to B → B visible on that frame, with A recorded before B and after it; A left for empty space at 3 s, B reached at 3.9 s → visible, at 4.1 s → not. `tooltip_state_is_swept_with_trigger_while_global_state_persists` keeps its asserts. Showcase tip: "Leave the row for a second and the next one waits again."
-  - **Public API:** behavior only, as documented
-
-- [ ] **WO3: a combo list taller than the room on either side runs off the window with no way to reach its last rows.**
-  - **Where and what:** the list is a plain vstack, so its floor is its content, and `Anchor::main_pos` ends in the clamp to the window's top. Darkroom's interface_card.rs:322 lists every library type. Not every `Menu`: a menu's body is the app's, and Darkroom's node palette holds a search field above its own `Scroll`; a scroll around every menu would measure that inner scroll whole and scroll the search field away. egui scrolls its `ComboBox` and leaves a menu's body to the app.
-  - **Target:** in `ComboBox::show`, the rows record inside `Scroll::vertical().id(list.with("rows")).size((Sizing::FILL, Sizing::HUG)).gap(menu_theme.gap).overlay_bars()`; the popup keeps the panel, padding and minimum width. Row ids are verbatim (`option_id`), so nothing keyed on them moves. A row the keyboard focuses is revealed by `Scroll` already. For a pointer open add a crate-private `Scroll::reveal_first(child)`: pans to `child` once, on the first pass `child` has a rect, marked by a `bool` in `ScrollState`, which is swept with the list; while still owed it calls `ui.request_relayout()`, so the opening frame paints at the pick (an open by click has that second pass already). `Menu`'s doc says long menus wrap their rows in a `Scroll`, and its example does so instead of a bare `max_size`.
-    Tests: 40 options on a 400 × 300 surface, trigger at the top: the list's rect is inside the surface and does not cross the trigger's; End → the last row's rect inside the list's; a wheel over the list moves the first row up; pick 30, click open → row 30 inside the list on the opening frame; three options → the list's rect as before the change.
-  - **Public API:** behavior only
-  - **Decided:** the combo's list alone scrolls. Refused: a scroll around every menu, which nests in a menu's own scroll and carries a search field above it away.
-
-- [ ] **WR-3: a radio group steps onto options disabled by an ancestor, or hidden.**
-  - **Where and what:** `RadioOption::record` reads only `authored().disabled()`. An option in a disabled panel is an arrow target and may be the group's one Tab stop, which the cascade then drops: the group cannot be reached by Tab.
-  - **Target:** no change to `ToggleFace::settle`. In `RadioOption::record`, before the show:
-    ```rust
-    let inherited = ui.recording_inherited();
-    let own = node.widget.authored();
-    let skipped = own.disabled() || !own.visibility().is_visible() || inherited.disabled || inherited.invisible;
-    ```
-    Both halves are this pass's, so no frame of lag. `GroupMemory::disabled` and `RadioOptions::disabled` become `skipped`, `first_enabled` becomes `first_reachable`; the arrow target, `Pick::arrow` and `tab_stop` read it. Test: `arrows_and_tab_pass_a_disabled_option_by` runs over three ways to take B out: its own flag, a disabled panel around it, hidden: Right from A → C, Left → A; with A and B out and nothing checked, Shift+Tab → C.
-  - **Public API:** behavior only
-  - **Needs:** `Ui::recording_inherited` from SC-3 (takes that accessor alone if SC-3 is refused)
-
-- [ ] **WR-4: a group whose value an app clears keeps no Tab stop until something else records a frame.**
-  - **Where and what:** `entry` is computed from last frame's memory. Value `Some(B)` → `None` by the app: this frame no option is checked and `entry` is `None`, and nothing asks for the next frame, so Tab passes the group by.
-  - **Target:** `fn entry(&self) -> Option<u32>` on `GroupMemory` (the first reachable option while no reachable one is checked), read before the body and again after it; when they differ, `ui.request_relayout()`, with the comment that the Tab stop is known only once the body has recorded. It fires on a change alone, never in a steady frame. Test: a primed group on `Some(B)`, one frame with `None` and no input, then Tab → focus == option 0.
-  - **Needs:** WR-3 (same lines)
-
-- [ ] **WR-11, WR-12: A toggle row resolves its slot in two places, and a radio option matches on its kind twice to set a label.**
-  - **Where and what:** radio_group/mod.rs:302-304 always sets `row.style`; `ToggleFace::slot` is read only where the row has none.
-  - **Target:** src/widgets/toggle_row/mod.rs: `pub(crate) struct ToggleRow<'a> { pub(crate) widget: Widget, pub(crate) label: TextInput<'a> }` and `show<F: ToggleFace>(self, ui: &mut Ui, slot: &ToggleTheme, face: F, glyph: impl Glyph)`; delete `ToggleFace::slot`. `Checkbox` and `Switch` hold `style: Option<&'a ToggleTheme>` and take the theme's from `Rc::clone(ui.theme())` without one. `OptionWidget::Pip { row: ToggleRow<'o>, slot: &'o ToggleTheme }`. The label setter: `match &mut self.widget { Pip { row, .. } => row.label = label.into(), Segment(s) => s.label = label.into() }`.
-  - **Needs:** WR-3
-
-- [ ] **WS-2: an operation that moves the dock's focused group is undone by the next scan while the old pane holds keyboard focus.**
-  - **Where and what:** `scan` (dock_view.rs:265-270) emits `FocusGroup` for the pane that holds keyboard focus whenever it differs from the model. Drop a tab from A onto B: `apply` focuses B, and pass B of the same frame emits `FocusGroup { A }`. Darkroom's `show_tab` re-activates the shown tab after an open, so it keeps its pane, and its document tests drive the model, not the scan.
-  - **Target:** a state row under the dock's id, `struct DockFocus { seen: TabGroupId }`, written on a change; with no row, `seen` counts as `state.focused()`. With `held` the group whose pane holds keyboard focus: `seen != focused` and `held` is another group → `ui.set_focus(state.focused().pane_id(dock))`; else `held` is another group → push `FocusGroup { group: held }`. Then `seen = state.focused()`. `held == None` takes nothing, so an operation never steals focus from outside the dock.
-    Tests (harness): press in A → `focused() == A`; drag a chip from A to B → B, still B three frames later; a drop that splits → the new pane; `ActivateTab` in B with focus in A → B; then a press in A → A; `ActivateTab` in B with focus outside the dock → focus unmoved.
-  - **Public API:** behavior only: keyboard focus follows an operation out of the pane it left
 
 ## Batch 8: layout, scroll, tabs and dock
 
@@ -1628,7 +1339,6 @@ CM-4 asks for one `UPDATE_GOLDEN=1` run after it.
 - [ ] **WO8: the tooltip and popup placement tests repeat their fixtures.**
   - **Where and what:** `popup_near_bottom_flips_upward`, `popup_flip_reaches_cascade_not_just_layout` and `popup_placement_is_stable_across_frames` build one scene, 120 × 200 at (20, 280) on 400 × 300. dismissal.rs imports `Layer` at :10 and :127. The hovered `Response` literal is in six places in tooltip/tests.rs, not seven; `record_at_secs` in three.
   - **Target:** one placement test asserting on one scene: layout rect (20, 80, 120, 200), cascade rect min (20, 80), the same rect after a hover and a frame. `fn hovered(id: WidgetId, rect: Rect) -> Response` for the six. Leave `record_at_secs`: its three scenes differ. Drop the inner import.
-  - **Needs:** WO2 first, as it adds tests to the same file
 
 ## Batch 16: the showcase
 
@@ -1784,7 +1494,6 @@ name stays but AP10's path. New files are declared private from the start.
 - [ ] **SC-8: `id_recipe` sits under `scene::node`, whose doc says a node has no identity.**
   - **Where and what:** nothing in `scene::node` reads it.
   - **Target:** src/scene/id_recipe.rs, the `mod` line from scene/node/mod.rs:8 to scene/mod.rs. Sites: scene/node/id_recipe.rs:65, scene/forest.rs:13, scene/seen_ids/mod.rs:28,535, scene/seen_ids/tests/reference.rs:6, ui/mod.rs:80, ui/frame_stats_readout.rs:14, ui/window_frames/mod.rs:30, internals/layout_rig.rs:22, widget_core/configurator.rs:18, widget_core/widget/mod.rs:33,654, widget_core/widget/tests.rs:17.
-  - **Needs:** not in one commit with SC-2
 
 - [ ] **SC-7: `BarGeometry` has a file of its own though only `ScrollbarsDef::thumb` makes it.**
   - **Where and what:** src/scene/bar_geometry.rs, 19 lines, built at scrollbars_def.rs:74 only.

@@ -42,6 +42,13 @@ pub trait Configure: Sized {
     /// Override this widget's id with a precomputed [`WidgetId`], used verbatim and
     /// not mixed with the parent. Otherwise prefer [`Self::id_salt`].
     ///
+    /// Two widgets of one id are disambiguated and flagged as two of one salt are.
+    ///
+    /// # Panics
+    ///
+    /// As the second of them records, when both resolved ([`Widget::resolve`]) before the first
+    /// recorded: an id that is resolved and not yet recorded goes to whoever names it, as a wrapper
+    /// takes the id its widget resolved.
     #[inline]
     #[must_use]
     fn id(mut self, id: WidgetId) -> Self {

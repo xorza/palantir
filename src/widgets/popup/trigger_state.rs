@@ -70,6 +70,10 @@ impl<K: 'static> TriggerRow<K> {
         Self::of(ui, for_id).is_open()
     }
 
+    fn set(ui: &mut Ui, for_id: WidgetId, state: TriggerState) {
+        ui.with_state::<Self, _>(for_id, |_, row| row.0 = state);
+    }
+
     pub(crate) fn open(ui: &mut Ui, for_id: WidgetId, opening: Opening) {
         ui.with_state::<Self, _>(for_id, |_, row| row.0.open = Some(opening));
     }
@@ -82,7 +86,7 @@ impl<K: 'static> TriggerRow<K> {
             return;
         }
         state.release(ui);
-        ui.with_state::<Self, _>(for_id, |_, row| row.0 = TriggerState::default());
+        Self::set(ui, for_id, TriggerState::default());
     }
 }
 
@@ -104,6 +108,20 @@ pub(crate) struct TriggerFrame {
 }
 
 impl TriggerFrame {
+    /// What this frame's trigger makes of `open`: its click toggles, an opening it was handed wins
+    /// over that, and a disabled one closes.
+    const fn opening(&self, open: Option<Opening>) -> Option<Opening> {
+        if self.disabled {
+            return None;
+        }
+        match (self.opened, self.toggled, open) {
+            (Some(opening), _, _) => Some(opening),
+            (None, true, Some(_)) => None,
+            (None, true, None) => Some(Opening::Below),
+            (None, false, open) => open,
+        }
+    }
+
     /// The frame of a popup dropped below `trigger`: its click toggles it and its rect anchors
     /// it.
     pub(crate) const fn below(trigger: &Response) -> Self {
@@ -119,6 +137,9 @@ impl TriggerFrame {
     /// Settle the open state, record `popup` with `body` while open, and keep the row. Every close
     /// gives the popup's input scope back: one from inside withdraws it there, one by the trigger
     /// here.
+    ///
+    /// The row holds the settled opening while `body` runs, so a call from inside it reads the
+    /// state as it stands, and a change the call makes wins over the popup's own outcome.
     pub(crate) fn show<'p, K: 'static, R>(
         self,
         ui: &mut Ui,
@@ -127,10 +148,27 @@ impl TriggerFrame {
     ) -> Option<OverlayResponse<R>> {
         let for_id = self.for_id;
         let state = TriggerRow::<K>::of(ui, for_id);
+        let entered = TriggerState {
+            open: self.opening(state.open),
+            ..state
+        };
+        // Each written only on a change, so a trigger never opened mints no row.
+        if entered != state {
+            TriggerRow::<K>::set(ui, for_id, entered);
+        }
         let settled = self.settle(ui, state, popup, body);
-        // Written only on a change, so a trigger never opened mints no row.
-        if settled.state != state {
-            ui.with_state::<TriggerRow<K>, _>(for_id, |_, row| row.0 = settled.state);
+        let left = TriggerRow::<K>::of(ui, for_id);
+        let mut kept = settled.state;
+        if left != entered {
+            kept.open = left.open;
+            if !left.is_open() {
+                // The close found no popup to release on the frame it opened.
+                kept.release(ui);
+                kept.shown = None;
+            }
+        }
+        if kept != left {
+            TriggerRow::<K>::set(ui, for_id, kept);
         }
         settled.response
     }
@@ -144,19 +182,7 @@ impl TriggerFrame {
         popup: impl FnOnce(&Ui) -> Popup<'p>,
         body: impl FnOnce(&mut Ui) -> R,
     ) -> Settled<R> {
-        let mut open = state.open;
-        if self.toggled {
-            open = match open {
-                Some(_) => None,
-                None => Some(Opening::Below),
-            };
-        }
-        if let Some(opening) = self.opened {
-            open = Some(opening);
-        }
-        if self.disabled {
-            open = None;
-        }
+        let mut open = self.opening(state.open);
         let anchor = match open {
             Some(Opening::Below) => self.rect.map(Anchor::below),
             Some(Opening::At(point)) => Some(Anchor::at_point(point)),

@@ -55,7 +55,7 @@ impl SegmentTrack<'_> {
         options: impl FnOnce(&mut Ui, &mut GroupMemory, Option<f32>) -> bool,
     ) -> bool {
         let Self { id, slot, axis } = self;
-        let count = memory.disabled.len();
+        let count = memory.skipped.len();
         let headed = memory.checked;
         let pill = headed.map(|target| self.pill(ui, &mut memory.pill, target, count));
         widget.node.mode = NodeMode::Resolved(LayoutMode::ZStack);
@@ -99,7 +99,7 @@ impl SegmentTrack<'_> {
                 options(ui, memory, pill.as_ref().map(|pill| pill.at))
             })
         });
-        if memory.checked != headed || memory.disabled.len() != count {
+        if memory.checked != headed || memory.skipped.len() != count {
             ui.request_relayout();
         }
         changed

@@ -14,7 +14,7 @@ use crate::host::winit::input::{
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::zoom_factor::ZoomFactor;
 
 /// The pointer's **physical** position, kept across events because a scale change invalidates the
@@ -128,7 +128,10 @@ impl Translator {
                     }
                 };
                 emit(match state {
-                    ElementState::Pressed => InputEvent::PointerPressed(button),
+                    ElementState::Pressed => InputEvent::PointerPressed {
+                        button,
+                        kind: PointerKind::Mouse,
+                    },
                     ElementState::Released => InputEvent::PointerReleased(button),
                 });
             }
@@ -243,7 +246,10 @@ impl Translator {
                 }
                 self.finger = Some(touch.id);
                 emit(InputEvent::PointerMoved(logical));
-                emit(InputEvent::PointerPressed(PointerButton::Left));
+                emit(InputEvent::PointerPressed {
+                    button: PointerButton::Left,
+                    kind: PointerKind::Touch,
+                });
                 PointerTrace::At(physical)
             }
             TouchPhase::Moved if held => {

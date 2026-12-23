@@ -11,6 +11,7 @@ use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::watch::KeyboardWake;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
+use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
 use glam::UVec2;
 
@@ -50,6 +51,32 @@ fn commits_and_keys_type_in_arrival_order() {
     h.on_input(InputEvent::ImeCommit("b"));
     h.frame(|ui| record(ui, &mut buf));
     assert_eq!(buf, "b");
+}
+
+/// A composition that starts in the frame of a Tab belongs to the field Tab moves to.
+#[test]
+fn a_composition_behind_tab_goes_to_the_next_field() {
+    let next = WidgetId::from_hash("ime-next");
+    let mut bufs = [String::new(), String::new()];
+    let mut h = Harness::new(SURFACE);
+    let mut record = |ui: &mut Ui| {
+        Panel::vstack().auto_id().show(ui, |ui| {
+            for (id, buf) in [field(), next].into_iter().zip(&mut bufs) {
+                TextEdit::new(buf).id(id).show(ui);
+            }
+        });
+    };
+    h.frame(&mut record);
+    h.ui_mut().set_focus(field());
+    h.frame(&mut record);
+    h.key(Key::Tab);
+    h.on_input(InputEvent::ImePreedit(ImePreedit {
+        text: "n",
+        cursor: None,
+    }));
+    h.frame(&mut record);
+    assert_eq!(h.ui().focus(), Some(next));
+    assert_eq!(h.ui().ime_preedit().map(|preedit| preedit.text), Some("n"));
 }
 
 /// A commit longer than one press holds splits between characters (3 bytes each, four to a 14-byte

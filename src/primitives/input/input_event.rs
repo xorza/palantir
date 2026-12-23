@@ -5,7 +5,7 @@ use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use glam::Vec2;
 
@@ -20,8 +20,14 @@ pub enum InputEvent<'a> {
     PointerMoved(Vec2),
     /// Pointer left the surface; clears `hovered`.
     PointerLeft,
-    /// A button went down at the last reported position.
-    PointerPressed(PointerButton),
+    /// A button went down at the last reported position. A move and a release name no kind, as
+    /// the press they belong to holds it.
+    PointerPressed {
+        /// Which button went down; a finger's is [`PointerButton::Left`].
+        button: PointerButton,
+        /// What pressed it.
+        kind: PointerKind,
+    },
     /// A button came back up.
     PointerReleased(PointerButton),
     /// A wheel or touchpad turn: pixel-precise (`MouseScrollDelta::PixelDelta`) or notched
@@ -83,7 +89,7 @@ impl<'a> InputEvent<'a> {
             Self::ImeCommit(_) => InputEvent::ImeCommit(text),
             Self::PointerMoved(p) => InputEvent::PointerMoved(p),
             Self::PointerLeft => InputEvent::PointerLeft,
-            Self::PointerPressed(button) => InputEvent::PointerPressed(button),
+            Self::PointerPressed { button, kind } => InputEvent::PointerPressed { button, kind },
             Self::PointerReleased(button) => InputEvent::PointerReleased(button),
             Self::Scroll(delta) => InputEvent::Scroll(delta),
             Self::Pinch(factor) => InputEvent::Pinch(factor),
@@ -116,7 +122,7 @@ impl<'a> InputEvent<'a> {
             Self::Scroll(delta) => delta.is_finite(),
             Self::Pinch(_)
             | Self::PointerLeft
-            | Self::PointerPressed(_)
+            | Self::PointerPressed { .. }
             | Self::PointerReleased(_)
             | Self::KeyDown { .. }
             | Self::KeyUp { .. }
@@ -160,7 +166,7 @@ mod tests {
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::keyboard::key_text::KeyText;
     use crate::primitives::input::keyboard::modifiers::Modifiers;
-    use crate::primitives::input::pointer::PointerButton;
+    use crate::primitives::input::pointer::{PointerButton, PointerKind};
     use crate::primitives::input::zoom_factor::ZoomFactor;
     use glam::Vec2;
 
@@ -196,7 +202,10 @@ mod tests {
             InputEvent::Pinch(ZoomFactor::new(f32::MIN_POSITIVE).unwrap()),
             InputEvent::Pinch(ZoomFactor::new(1.05).unwrap()),
             InputEvent::PointerLeft,
-            InputEvent::PointerPressed(PointerButton::Left),
+            InputEvent::PointerPressed {
+                button: PointerButton::Left,
+                kind: PointerKind::Mouse,
+            },
             InputEvent::PointerReleased(PointerButton::Right),
             InputEvent::KeyDown {
                 key: Key::Char('a'),
@@ -230,7 +239,7 @@ mod tests {
             let idx = match event {
                 InputEvent::PointerMoved(_) => 0,
                 InputEvent::PointerLeft => 1,
-                InputEvent::PointerPressed(_) => 2,
+                InputEvent::PointerPressed { .. } => 2,
                 InputEvent::PointerReleased(_) => 3,
                 InputEvent::Scroll(_) => 4,
                 InputEvent::Pinch(_) => 5,

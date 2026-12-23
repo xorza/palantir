@@ -3,6 +3,7 @@
 
 use crate::input::capture::{Capture, DOUBLE_CLICK_INTERVAL, DOUBLE_CLICK_RADIUS, PressRun};
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::pointer::PointerKind;
 use glam::Vec2;
 use std::time::Duration;
 
@@ -114,12 +115,18 @@ fn a_press_chains_inside_the_window_and_radius_on_the_same_target() {
         want,
     } in rows
     {
-        let mut cap = Capture::after(PressRun::new(Duration::ZERO, target(), Vec2::ZERO, count));
-        cap.begin_press(on, pos, now, interval);
+        let mut cap = Capture::after(PressRun::new(
+            Duration::ZERO,
+            target(),
+            Vec2::ZERO,
+            PointerKind::Mouse,
+            count,
+        ));
+        cap.begin_press(on, pos, PointerKind::Mouse, now, interval);
         assert_eq!(cap.press_count(), Some(want), "{label}");
         assert_eq!(
             cap.run(),
-            Some(PressRun::new(now, on, pos, want)),
+            Some(PressRun::new(now, on, pos, PointerKind::Mouse, want)),
             "{label}: the run follows the press"
         );
     }
@@ -131,8 +138,52 @@ fn a_first_press_starts_a_run_at_one() {
     cap.begin_press(
         target(),
         Vec2::ONE,
+        PointerKind::Mouse,
         Duration::from_secs(3),
         DOUBLE_CLICK_INTERVAL,
     );
     assert_eq!(cap.press_count(), Some(1));
+}
+
+/// A press is held to its own kind's limits: how far apart two of them chain, and how far one
+/// travels before it drags.
+#[test]
+fn a_finger_and_a_mouse_keep_their_own_limits() {
+    let at = |x: f32| Vec2::new(x, 0.0);
+    let press = |cap: &mut Capture, kind, x| {
+        cap.begin_press(target(), at(x), kind, Duration::ZERO, DOUBLE_CLICK_INTERVAL);
+        cap.press_count()
+    };
+    for (x, mouse, finger) in [(5.0, 2, 2), (5.01, 1, 2), (100.0, 1, 2), (100.01, 1, 1)] {
+        for (kind, want) in [(PointerKind::Mouse, mouse), (PointerKind::Touch, finger)] {
+            let mut cap = Capture::default();
+            press(&mut cap, kind, 0.0);
+            cap.abandon_press();
+            assert_eq!(
+                press(&mut cap, kind, x),
+                Some(want),
+                "{kind:?} {x} px apart"
+            );
+        }
+    }
+    for (x, mouse, finger) in [
+        (3.99, false, false),
+        (4.0, true, false),
+        (17.99, true, false),
+        (18.0, true, true),
+    ] {
+        for (kind, want) in [(PointerKind::Mouse, mouse), (PointerKind::Touch, finger)] {
+            let mut cap = Capture::default();
+            press(&mut cap, kind, 0.0);
+            assert_eq!(cap.travel_to(at(x)), want, "{kind:?} travels {x} px");
+        }
+    }
+    let mut cap = Capture::default();
+    press(&mut cap, PointerKind::Mouse, 0.0);
+    cap.abandon_press();
+    assert_eq!(
+        press(&mut cap, PointerKind::Touch, 0.0),
+        Some(1),
+        "a finger's press does not chain onto a mouse's"
+    );
 }

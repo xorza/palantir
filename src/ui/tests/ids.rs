@@ -391,28 +391,45 @@ fn state_map_persists_and_evicts_with_recorded_ids() {
     );
 }
 
-/// Two widgets from one call site that both resolve before either records (`.state(ui)` on each,
-/// then show) get distinct ids, instead of the second hitting the duplicate-record panic.
+/// Two siblings of one call site, or of one salt, that both resolve before either records
+/// (`.state(ui)` on each, then show) get distinct ids in either record order, instead of the second
+/// hitting the duplicate-record panic. The salted pair is reported.
 #[test]
 fn two_widgets_resolved_before_recording_get_distinct_ids() {
     use crate::widget_core::widget::Widget;
 
-    let mut h = Harness::mono(SURFACE);
-    let ids = h.frame_value(|ui| {
-        let make = || Widget::leaf().auto_id();
-        let (mut a, mut b) = (make(), make());
-        let ids = [a.resolve(ui), b.resolve(ui)];
-        a.record(ui, None, |_| {});
-        b.record(ui, None, |_| {});
-        ids
-    });
-    assert_ne!(ids[0], ids[1]);
-    assert_eq!(
-        ids[1],
-        ids[0].with(1),
-        "positional, like any auto-id collision"
-    );
-    for id in ids {
-        assert!(h.layout_rect(id).is_some(), "{id:?} recorded");
+    for salted in [false, true] {
+        for reversed in [false, true] {
+            let label = format!("salted {salted}, reversed {reversed}");
+            let mut h = Harness::mono(SURFACE);
+            let ids = h.frame_value(|ui| {
+                let make = || {
+                    let widget = Widget::leaf().auto_id();
+                    if salted {
+                        widget.id_salt("twin")
+                    } else {
+                        widget
+                    }
+                };
+                let mut twins = [make(), make()];
+                let ids = twins.each_mut().map(|twin| twin.resolve(ui));
+                if reversed {
+                    twins.reverse();
+                }
+                for twin in twins {
+                    twin.record(ui, None, |_| {});
+                }
+                ids
+            });
+            assert_eq!(ids[1], ids[0].with(1), "{label}: positional");
+            for id in ids {
+                assert!(h.layout_rect(id).is_some(), "{label}: {id:?} recorded");
+            }
+            assert_eq!(
+                h.ui().forest.collisions.len(),
+                usize::from(salted),
+                "{label}: collisions"
+            );
+        }
     }
 }

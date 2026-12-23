@@ -121,7 +121,8 @@ impl<'a> Modal<'a> {
             barrier: Barrier::Root(self.click_outside),
         };
         let scope = OverlayScope::claim(ui, spec, &mut root);
-        if scope.opened() {
+        // One nobody sees, in a hidden panel, closes no menu.
+        if scope.opened() && !ui.recording_inherited().invisible {
             ui.overlays().arm_cancel(root_id);
         }
         scope.record(ui, |ui| {

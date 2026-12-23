@@ -29,6 +29,8 @@ pub(crate) struct ScrollState {
     /// The descendant that held focus last frame, so focus that moves to another one reveals it
     /// once and a scroll away from it stays.
     pub(super) focus_seen: Option<WidgetId>,
+    /// [`Scroll::reveal_first`](crate::Scroll) did its one reveal.
+    pub(super) first_revealed: bool,
 }
 
 /// Where a live thumb drag started, so cumulative drag deltas compose against a stable snapshot
@@ -47,6 +49,7 @@ impl Default for ScrollState {
             zoom: 1.0,
             drag_anchor: None,
             focus_seen: None,
+            first_revealed: false,
         }
     }
 }

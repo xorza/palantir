@@ -1,39 +1,31 @@
 //! [`Pointer`]: where the pointer is, what it routes to, and each button's capture.
 
-use crate::cascade::Cascade;
+use crate::cascade::{Cascade, HitTargets};
 use crate::input::capture::Capture;
 use crate::input::target_scroll_delta::TargetScrollDelta;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent};
-use crate::primitives::input::scroll_targets::ScrollTargets;
 use glam::Vec2;
 
 /// What the pointer leaves behind between events, and this frame's deltas and events.
 #[derive(Debug, Default)]
 pub(super) struct Pointer {
     pub(super) pos: Option<Vec2>,
-    pub(super) under_pointer: Option<WidgetId>,
-    pub(super) scroll_targets: ScrollTargets,
-    /// Topmost `Sense::PINCH` widget under the pointer; separate from scroll so a widget can pan
-    /// without pinch-zooming.
-    pub(super) pinch_target: Option<WidgetId>,
+    /// What `pos` hits; empty off the surface.
+    pub(super) targets: HitTargets,
     pub(super) target_deltas: Vec<TargetScrollDelta>,
     pub(super) captures: [Capture; PointerButton::COUNT],
     pub(super) events: Vec<PointerEvent>,
 }
 
 impl Pointer {
-    /// Move to `p`, carrying every held press's travel; a press whose travel crosses
-    /// [`DRAG_THRESHOLD`](crate::input::capture::DRAG_THRESHOLD) latches a drag, a right-drag's
-    /// latch suppressing its click too, and ends its multi-click run. Returns whether one latched.
-    pub(super) fn move_to(&mut self, p: Vec2) -> bool {
+    /// Move to `p`, carrying every held press's travel; a press whose travel crosses its
+    /// kind's threshold latches a drag, a right-drag's latch suppressing its click too, and ends
+    /// its multi-click run. Returns the buttons whose press latched one.
+    pub(super) fn move_to(&mut self, p: Vec2) -> [bool; PointerButton::COUNT] {
         self.pos = Some(p);
-        let mut latched = false;
-        for cap in &mut self.captures {
-            latched |= cap.travel_to(p);
-        }
-        latched
+        self.captures.each_mut().map(|cap| cap.travel_to(p))
     }
 
     pub(super) const fn capture(&self, b: PointerButton) -> &Capture {
@@ -44,11 +36,11 @@ impl Pointer {
         &mut self.captures[b.idx()]
     }
 
-    /// The widget the pointer hovers: [`Self::under_pointer`], unless a held press of any button
+    /// The widget the pointer hovers: the topmost under it, unless a held press of any button
     /// belongs to another widget, as a pointer capture holds every button's gesture (W3C Pointer
     /// Events, `setPointerCapture`). The one hover every reader reads.
     pub(super) fn hovered(&self) -> Option<WidgetId> {
-        let hovered = self.under_pointer?;
+        let hovered = self.targets.hover?;
         self.captures
             .iter()
             .all(|cap| cap.pressed_on().is_none_or(|target| target == hovered))
@@ -80,18 +72,11 @@ impl Pointer {
         &mut self.target_deltas.last_mut().unwrap().delta
     }
 
-    /// Re-resolve `hovered`, `scroll_targets` and `pinch_target` from `pos`; their one owner.
+    /// Re-resolve [`Self::targets`] from `pos`; their one owner.
     pub(super) fn retarget(&mut self, cascade: &Cascade) {
-        if let Some(p) = self.pos {
-            let hits = cascade.hit_test_targets(p);
-            self.under_pointer = hits.hover;
-            self.scroll_targets = hits.scroll;
-            self.pinch_target = hits.pinch;
-        } else {
-            self.under_pointer = None;
-            self.scroll_targets = ScrollTargets::default();
-            self.pinch_target = None;
-        }
+        self.targets = self
+            .pos
+            .map_or_else(HitTargets::default, |pos| cascade.hit_test_targets(pos));
     }
 
     /// Forget this frame's edges.

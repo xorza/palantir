@@ -15,6 +15,7 @@ use crate::ui::Ui;
 use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::menu_landing::MenuLanding;
 use crate::widget_core::overlay_response::OverlayResponse;
 use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
 use crate::widget_core::widget::{MaterialBox, Widget};
@@ -44,6 +45,9 @@ pub struct Popup<'a> {
     anchor: Option<Anchor>,
     click_outside: Option<ClickOutside>,
     layer: Layer,
+    /// Where the first Up or Down moves focus in a menu the pointer opened; `None` for a popup
+    /// whose body the arrows do not walk.
+    arrow_entry: Option<MenuLanding>,
     widget: Widget,
     panel: Option<OwnPanel>,
     style: Option<&'a PopupTheme>,
@@ -66,6 +70,7 @@ impl<'a> Popup<'a> {
             anchor: None,
             click_outside: Some(ClickOutside::Dismiss),
             layer: Layer::Popup,
+            arrow_entry: None,
             widget: Widget::vstack().sense(Sense::CLICK),
             panel: None,
             style: None,
@@ -116,6 +121,7 @@ impl<'a> Popup<'a> {
             anchor,
             click_outside,
             layer,
+            arrow_entry,
             mut widget,
             panel,
             style,
@@ -152,7 +158,13 @@ impl<'a> Popup<'a> {
                 material: slot.material.as_ref(),
             },
         };
-        scope.record(ui, |ui| widget.record_box(ui, panel, body))
+        scope.record(ui, |ui| {
+            let inner = widget.record_box(ui, panel, body);
+            if let Some(landing) = arrow_entry {
+                landing.enter_by_arrow(ui, id);
+            }
+            inner
+        })
     }
 }
 
@@ -195,6 +207,11 @@ impl Popup<'_> {
         };
         ui.set_state(id, Landing { asked, landed });
         landed.map_or(asked, Anchor::at_point)
+    }
+
+    pub(crate) const fn arrow_entry(mut self, landing: MenuLanding) -> Self {
+        self.arrow_entry = Some(landing);
+        self
     }
 
     pub(crate) fn barrier_id(id: WidgetId) -> WidgetId {

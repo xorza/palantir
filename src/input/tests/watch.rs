@@ -11,7 +11,7 @@ use crate::primitives::input::input_policy::InputPolicy;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
-use crate::primitives::input::pointer::{PointerButton, PointerEvent};
+use crate::primitives::input::pointer::{PointerButton, PointerEvent, PointerKind};
 use crate::primitives::input::watch::PointerWake;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
@@ -50,7 +50,10 @@ fn buttons_watcher_wakes_press_on_inert() {
     h.frame(empty_watch_buttons);
 
     h.hover(Vec2::new(50.0, 50.0));
-    let delta = h.on_input(InputEvent::PointerPressed(PointerButton::Left));
+    let delta = h.on_input(InputEvent::PointerPressed {
+        button: PointerButton::Left,
+        kind: PointerKind::Mouse,
+    });
     assert!(delta.repaint_requested);
 
     let events = h.ui().captured_pointer_events();
@@ -69,7 +72,10 @@ fn press_on_inert_with_no_watcher_does_not_wake() {
     let mut h = Harness::mono(UVec2::new(200, 200));
     h.frame(empty);
     h.hover(Vec2::new(50.0, 50.0));
-    let delta = h.on_input(InputEvent::PointerPressed(PointerButton::Left));
+    let delta = h.on_input(InputEvent::PointerPressed {
+        button: PointerButton::Left,
+        kind: PointerKind::Mouse,
+    });
     assert!(!delta.repaint_requested);
     assert!(h.ui().captured_pointer_events().is_empty());
 }
@@ -81,7 +87,10 @@ fn record_without_rewatch_drops_wake() {
     h.frame(empty);
 
     h.hover(Vec2::new(50.0, 50.0));
-    let delta = h.on_input(InputEvent::PointerPressed(PointerButton::Left));
+    let delta = h.on_input(InputEvent::PointerPressed {
+        button: PointerButton::Left,
+        kind: PointerKind::Mouse,
+    });
     assert!(!delta.repaint_requested);
 }
 

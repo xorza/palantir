@@ -658,3 +658,39 @@ fn a_modal_first_recorded_in_the_last_pass_asks_the_next_frame() {
         "the next frame's first pass"
     );
 }
+
+/// A dialog that opens over a menu with focus on its row closes the menu, and gives focus back to
+/// the menu's trigger, which outlives the row it was opened from.
+#[test]
+fn a_dialog_over_a_menu_gives_focus_back_to_the_menus_trigger() {
+    use crate::widgets::menu::Menu;
+    use crate::widgets::menu::menu_item::MenuItem;
+
+    let [trigger, row, button] = ["trigger", "row", "button"].map(WidgetId::from_hash);
+    let mut h = Harness::mono(UVec2::new(400, 300));
+    let scene = |ui: &mut Ui, dialog: bool| {
+        let shown = Button::new().id(trigger).label("menu").show(ui);
+        Menu::below(&shown).show(ui, |ui| {
+            MenuItem::new("Row").id(row).show(ui);
+        });
+        if dialog {
+            Modal::new()
+                .id(WidgetId::from_hash("dialog"))
+                .show(ui, |ui| {
+                    Button::new().id(button).label("OK").show(ui);
+                });
+        }
+    };
+    h.prime(2, |ui| scene(ui, false));
+    h.key(Key::Tab);
+    h.frame(|ui| scene(ui, false));
+    h.key(Key::Enter);
+    h.prime(2, |ui| scene(ui, false));
+    assert_eq!(h.ui().focus(), Some(row), "premise: the menu has focus");
+
+    h.prime(2, |ui| scene(ui, true));
+    assert!(!Menu::is_open(h.ui(), trigger));
+    assert_eq!(h.ui().focus(), Some(button), "the dialog takes focus");
+    h.prime(2, |ui| scene(ui, false));
+    assert_eq!(h.ui().focus(), Some(trigger));
+}

@@ -4,11 +4,10 @@
 use crate::driver::action::Action;
 use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Locator, Reach};
-use crate::input::capture::DRAG_THRESHOLD;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use glam::Vec2;
 use std::fmt::Debug;
@@ -105,13 +104,16 @@ pub(crate) fn play<X: Debug>(
             let end = stage.point(to, Reach::Hover)?;
             // A shorter move is a click to the window, which would pass with no sign.
             let travel = start.distance(end);
-            if travel < DRAG_THRESHOLD {
+            if travel < PointerKind::Mouse.drag_threshold() {
                 return Err(PlayError::ShortDrag { travel });
             }
             hover(stage, start)?;
             stage.space_press()?;
             let released = under_mods(stage, *mods, |stage| {
-                stage.input(InputEvent::PointerPressed(*button));
+                stage.input(InputEvent::PointerPressed {
+                    button: *button,
+                    kind: PointerKind::Mouse,
+                });
                 let moved = drag_moves(stage, start, end, *steps);
                 stage.input(InputEvent::PointerReleased(*button));
                 moved?;
@@ -221,7 +223,10 @@ fn press_and_release<X>(
     mods: ShortcutMods,
 ) -> Result<(), PlayError> {
     under_mods(stage, mods, |stage| {
-        stage.input(InputEvent::PointerPressed(button));
+        stage.input(InputEvent::PointerPressed {
+            button,
+            kind: PointerKind::Mouse,
+        });
         let pressed = stage.frame();
         stage.input(InputEvent::PointerReleased(button));
         pressed?;

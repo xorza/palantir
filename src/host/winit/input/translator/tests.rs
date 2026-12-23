@@ -11,7 +11,7 @@ use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::pointer::{PointerButton, PointerKind};
 
 fn wheel(delta: MouseScrollDelta) -> WindowEvent {
     WindowEvent::MouseWheel {
@@ -142,7 +142,13 @@ fn a_departure_traces_gone_and_other_events_trace_nothing() {
         PointerTrace::Gone
     );
     assert_eq!(
-        PointerTrace::of_input(InputEvent::PointerPressed(PointerButton::Left), 1.0),
+        PointerTrace::of_input(
+            InputEvent::PointerPressed {
+                button: PointerButton::Left,
+                kind: PointerKind::Mouse
+            },
+            1.0
+        ),
         PointerTrace::Unchanged,
     );
 
@@ -254,7 +260,7 @@ fn one_finger_drives_the_pointer_and_holds_it() {
         emitted.as_slice(),
         [
             InputEvent::PointerMoved(p),
-            InputEvent::PointerPressed(PointerButton::Left),
+            InputEvent::PointerPressed { button: PointerButton::Left, kind: PointerKind::Touch },
         ] if *p == Vec2::new(100.0, 50.0)
     ));
 
@@ -273,7 +279,10 @@ fn one_finger_drives_the_pointer_and_holds_it() {
     assert!(
         matches!(
             emitted.as_slice(),
-            [InputEvent::PointerPressed(PointerButton::Right)]
+            [InputEvent::PointerPressed {
+                button: PointerButton::Right,
+                kind: PointerKind::Mouse
+            }]
         ),
         "the right button is no part of the finger's press",
     );
@@ -367,7 +376,7 @@ fn a_lost_touch_end_does_not_hold_the_pointer() {
             InputEvent::PointerLeft,
             InputEvent::PointerReleased(PointerButton::Left),
             InputEvent::PointerMoved(p),
-            InputEvent::PointerPressed(PointerButton::Left),
+            InputEvent::PointerPressed { button: PointerButton::Left, kind: PointerKind::Touch },
         ] if *p == Vec2::new(15.0, 15.0)
     ));
 

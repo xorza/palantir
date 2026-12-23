@@ -12,7 +12,7 @@ use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
-use glam::UVec2;
+use glam::{UVec2, Vec2};
 
 const SURFACE: UVec2 = UVec2::new(200, 200);
 
@@ -227,6 +227,67 @@ fn a_click_focuses_a_control_out_of_the_tab_order() {
     assert_eq!(h.ui().focus(), Some(id("aside")), "a click focuses it");
 }
 
+/// A left press focuses its target or a focusable ancestor of it, and nothing it covers: an
+/// unfocusable sibling drawn over a field, or a dialog's scrim over `Main`, leaves no focus. The
+/// dialog gives the focus its scrim took back to the holder from before the press.
+#[test]
+fn a_press_focuses_its_target_or_an_ancestor_alone() {
+    use crate::widget_core::click_outside::ClickOutside;
+    use crate::widgets::modal::Modal;
+
+    let record = |cover: bool, dialog: bool| {
+        move |ui: &mut Ui| {
+            Panel::zstack().auto_id().show(ui, |ui| {
+                Panel::zstack()
+                    .id(id("parent"))
+                    .focusable(true)
+                    .sense(Sense::CLICK)
+                    .size(100.0)
+                    .show(ui, |ui| {
+                        Block::new()
+                            .id(id("child"))
+                            .sense(Sense::CLICK)
+                            .size(50.0)
+                            .show(ui);
+                    });
+                if cover {
+                    Block::new()
+                        .id(id("cover"))
+                        .sense(Sense::CLICK)
+                        .size(50.0)
+                        .show(ui);
+                }
+                stop(ui, "holder");
+            });
+            if dialog {
+                Modal::new()
+                    .id(id("dialog"))
+                    .click_outside(ClickOutside::Block)
+                    .show(ui, |_| {});
+            }
+        }
+    };
+    for (cover, dialog, want) in [
+        (false, false, Some(id("parent"))),
+        (true, false, None),
+        (false, true, None),
+    ] {
+        let label = format!("cover {cover}, dialog {dialog}");
+        let mut h = Harness::mono(SURFACE);
+        h.frame(record(cover, dialog));
+        h.ui_mut().set_focus(id("holder"));
+        h.frame(record(cover, dialog));
+        assert_eq!(h.ui().focus(), Some(id("holder")), "{label}: premise");
+        h.click(Vec2::new(10.0, 10.0));
+        h.frame(record(cover, dialog));
+        assert_eq!(h.ui().focus(), want, "{label}");
+        if dialog {
+            h.frame(record(cover, false));
+            assert_eq!(h.ui().focus(), Some(id("holder")), "{label}: closed");
+        }
+    }
+}
+
 /// A scope on the focus path that takes `FOCUS` keeps Tab; one that does not (`ACCEL` alone) leaves it to traversal.
 #[test]
 fn a_scope_that_takes_focus_keeps_tab() {
@@ -413,6 +474,44 @@ fn a_dialog_takes_focus_as_it_opens_and_gives_it_back() {
     assert_eq!(h.ui().focus(), Some(id("a")));
 }
 
+/// A dialog that still records but is hidden or collapsed is not open: it is no topmost dialog,
+/// gives focus back to its opener, and leaves Tab to `Main`.
+#[test]
+fn a_hidden_dialog_is_not_open() {
+    use crate::primitives::layout::visibility::Visibility;
+    for hidden in [Visibility::Hidden, Visibility::Collapsed] {
+        let record = |visibility: Visibility| {
+            move |ui: &mut Ui| {
+                Panel::vstack().auto_id().show(ui, |ui| {
+                    stop(ui, "a");
+                    stop(ui, "b");
+                });
+                ui.layer(Layer::Modal).show(|ui| {
+                    Panel::vstack()
+                        .id(id("dialog"))
+                        .visibility(visibility)
+                        .show(ui, |ui| stop(ui, "m1"));
+                });
+            }
+        };
+        let mut h = Harness::mono(SURFACE);
+        h.frame(record(hidden));
+        h.ui_mut().set_focus(id("a"));
+        h.frame(record(hidden));
+        h.frame(record(Visibility::Visible));
+        assert_eq!(
+            h.ui().focus(),
+            Some(id("m1")),
+            "{hidden:?}: shown, it opens"
+        );
+        h.frame(record(hidden));
+        assert_eq!(h.ui().focus(), Some(id("a")), "{hidden:?}: given back");
+        assert_eq!(h.ui().cascade().modal_root(), None, "{hidden:?}");
+        press(&mut h, false, &mut record(hidden));
+        assert_eq!(h.ui().focus(), Some(id("b")), "{hidden:?}: Tab walks Main");
+    }
+}
+
 fn popup_scene(open: bool) -> impl FnMut(&mut Ui) {
     move |ui: &mut Ui| {
         Panel::vstack().auto_id().show(ui, |ui| {
@@ -507,6 +606,39 @@ fn arrows_walk_an_arrow_group() {
             assert_eq!(h.ui().focus(), Some(id(want)), "{own:?}: {mods:?} {key:?}");
         }
     }
+}
+
+/// An arrow typed behind Space waits, so Space clicks the button it was pressed on and the arrow
+/// then moves focus.
+#[test]
+fn an_arrow_behind_space_leaves_the_press_with_its_button() {
+    use crate::primitives::layout::axis::Axis;
+    use crate::widgets::button::Button;
+
+    let record = |ui: &mut Ui| {
+        Panel::vstack()
+            .auto_id()
+            .arrow_focus(Axis::Y)
+            .show(ui, |ui| {
+                ["a", "b"].map(|name| Button::new().id(id(name)).show(ui).clicked())
+            })
+            .inner
+    };
+    let mut h = Harness::mono(SURFACE);
+    h.frame_value(record);
+    h.ui_mut().set_focus(id("a"));
+    h.frame_value(record);
+    h.type_text(" ");
+    h.key(Key::ArrowDown);
+    let mut clicks = [0; 2];
+    for _ in 0..3 {
+        let passes = h.step_passes(record);
+        for (count, clicked) in clicks.iter_mut().zip(*passes.a()) {
+            *count += u32::from(clicked);
+        }
+    }
+    assert_eq!(clicks, [1, 0]);
+    assert_eq!(h.ui().focus(), Some(id("b")));
 }
 
 /// A popup opened inside a dialog records above it and traps Tab as a popup does; the dialog's

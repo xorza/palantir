@@ -204,3 +204,113 @@ fn an_outside_close_gives_the_keys_back_and_each_kind_keeps_its_row() {
         );
     }
 }
+
+/// A `close` from inside the body stands, on the frame the popup opens and on a later one: it reads
+/// closed at once, and the keys it held reach `Main` on the next frame. The body reads it open
+/// while it runs, its opening frame included.
+#[test]
+fn a_close_from_the_body_stands() {
+    use crate::primitives::input::keyboard::key::Key;
+    use crate::primitives::input::shortcut::Shortcut;
+    use crate::widgets::menu::Menu;
+
+    #[derive(Clone, Copy, Debug)]
+    enum Kind {
+        Popup,
+        Menu,
+    }
+    /// The frame the body closes on: one a click opens on, which records twice, one a call opens
+    /// on, which records once, and one after the opening.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Case {
+        Click,
+        Program,
+        Steady,
+    }
+    let id = trigger_id();
+    let x = Shortcut::key(Key::Char('x'));
+    for kind in [Kind::Popup, Kind::Menu] {
+        let is_open = move |ui: &Ui| match kind {
+            Kind::Popup => PopupTrigger::is_open(ui, id),
+            Kind::Menu => Menu::is_open(ui, id),
+        };
+        // Whether `Main` read `x`, and whether the body read the popup open.
+        let record = |ui: &mut Ui, close: bool| {
+            let main_read = ui.shortcut_pressed(x);
+            let trigger = Button::new().id(id).label("open").show(ui);
+            let body = |ui: &mut Ui| {
+                let open = is_open(ui);
+                match kind {
+                    Kind::Popup if close => PopupTrigger::close(ui, id),
+                    Kind::Menu if close => Menu::close(ui, id),
+                    Kind::Popup | Kind::Menu => {}
+                }
+                open
+            };
+            let shown = match kind {
+                Kind::Popup => PopupTrigger::on(&trigger).show(ui, body),
+                Kind::Menu => Menu::below(&trigger).show(ui, body),
+            };
+            (main_read, shown.map(|shown| shown.inner))
+        };
+        for case in [Case::Click, Case::Program, Case::Steady] {
+            let label = format!("{kind:?}, {case:?}");
+            let mut h = Harness::mono(SURFACE);
+            h.frame(|ui| {
+                record(ui, false);
+            });
+            match (case, kind) {
+                (Case::Program, Kind::Popup) => PopupTrigger::open(h.ui_mut(), id),
+                (Case::Program, Kind::Menu) => Menu::open(h.ui_mut(), id),
+                (Case::Click | Case::Steady, _) => {
+                    h.click(id);
+                }
+            }
+            if case == Case::Steady {
+                h.prime(2, |ui| {
+                    record(ui, false);
+                });
+                h.key(Key::Char('x'));
+                let held = h.frame_value(|ui| record(ui, false));
+                assert_eq!(held, (false, Some(true)), "{label}: premise");
+            }
+            let closing = h.frame_value(|ui| record(ui, true));
+            assert_eq!(closing, (false, Some(true)), "{label}: reads open");
+            assert!(!is_open(h.ui()), "{label}");
+            h.key(Key::Char('x'));
+            let after = h.frame_value(|ui| record(ui, false));
+            assert_eq!(after, (true, None), "{label}: the frame after");
+        }
+    }
+}
+
+/// `Menu::open_at` from a clicked row moves the menu there, though the row's click closes it.
+#[test]
+fn a_menu_reopened_by_its_own_row_stands() {
+    use crate::widgets::menu::Menu;
+    use crate::widgets::menu::menu_item::MenuItem;
+
+    let id = trigger_id();
+    let row = WidgetId::from_hash("move-row");
+    let point = Vec2::new(100.0, 150.0);
+    let mut h = Harness::mono(SURFACE);
+    let record = |ui: &mut Ui| {
+        let trigger = Button::new().id(id).label("open").show(ui);
+        Menu::below(&trigger).show(ui, |ui| {
+            if MenuItem::new("Move").id(row).show(ui).clicked() {
+                Menu::open_at(ui, id, point);
+            }
+        });
+    };
+    h.frame(record);
+    h.click(id);
+    h.prime(2, record);
+    let below = h.rect(Menu::menu_id(id)).expect("premise: open").min;
+    assert_ne!(below, point);
+    h.click(row);
+    for frame in 0..3 {
+        h.frame(record);
+        let menu = h.rect(Menu::menu_id(id)).map(|rect| rect.min);
+        assert_eq!(menu, Some(point), "frame {frame}");
+    }
+}

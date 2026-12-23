@@ -78,6 +78,7 @@ use crate::scene::forest::Forest;
 use crate::scene::layer::Layer;
 use crate::scene::node::Node;
 use crate::scene::node::id_recipe::IdRecipe;
+use crate::scene::node::inherited::Inherited;
 use crate::scene::scrollbars_def::ScrollbarsDef;
 use crate::scene::seen_ids::ResolvedId;
 use crate::scene::tree::NodeChrome;
@@ -1033,13 +1034,27 @@ impl Ui {
     /// interaction fields are computed against this frame's input, so read it during record. The
     /// widget's own `NodeFlags::is_disabled` is folded in by `Widget::response`.
     pub fn response_for(&self, id: WidgetId) -> Response {
-        // The newest id of this pass, so its position is the last one.
-        let resolved_at = self.forest.ids.resolved_count().wrapping_sub(1);
-        let mut response = self.input.response(id, resolved_at);
+        let mut response = self.input.response(id, self.newest_position());
         // The cascade lags a frame; fold in this frame's ancestor-disabled so a newly disabled
         // subtree paints disabled at once.
-        response.merge_disabled(self.forest.ancestor_disabled());
+        response.merge_disabled(self.forest.inherited().disabled);
         response
+    }
+
+    /// [`Self::response_for`] of an overlay's barrier, whose interaction a disabled overlay keeps:
+    /// disabling takes what the body does, not the way out of it.
+    pub(crate) fn barrier_response(&self, id: WidgetId) -> Response {
+        self.input.response(id, self.newest_position())
+    }
+
+    /// Where this pass resolved its newest id, which a read of a widget most often follows.
+    const fn newest_position(&self) -> usize {
+        self.forest.ids.resolved_count().wrapping_sub(1)
+    }
+
+    /// What the next node recorded inherits: whether the scope around it is disabled or invisible.
+    pub(crate) fn recording_inherited(&self) -> Inherited {
+        self.forest.inherited()
     }
 
     /// The cross-frame state row for `id`, or `None` if `(id, S)` was never stored.
@@ -1403,6 +1418,16 @@ impl Ui {
     /// [`Self::focus_first_within`] does, or the last, as a list End opens lands on its last row.
     pub const fn set_focus_within(&mut self, ancestor: WidgetId, end: TabEnd) {
         self.input.set_focus_within(ancestor, end);
+    }
+
+    /// [`Self::set_focus_within`] for a key a widget read as a move of focus: the ring shows.
+    pub(crate) const fn enter_focus_by_key(&mut self, ancestor: WidgetId, end: TabEnd) {
+        self.input.enter_focus_by_key(ancestor, end);
+    }
+
+    /// [`Self::set_focus`] for a key a widget read as a move of focus: the ring shows.
+    pub(crate) const fn move_focus_by_key(&mut self, id: WidgetId) {
+        self.input.move_focus_by_key(id);
     }
 
     /// Pointer position in logical pixels (surface space), or `None` off-surface. `&mut` because

@@ -34,7 +34,7 @@ impl ScopedRecipe {
     pub(crate) const fn kind(self) -> IdKind {
         match self {
             Self::Auto(_) => IdKind::Auto,
-            Self::Hash(_) => IdKind::Explicit,
+            Self::Hash(_) => IdKind::Salt,
         }
     }
 
@@ -50,13 +50,16 @@ impl ScopedRecipe {
 
 /// Where a raw id came from, which decides what its collision means: two call sites sharing one id
 /// is a loop or helper and is disambiguated quietly; two ids the caller named alike is a caller
-/// bug `SeenIds::resolve` reports.
+/// bug `SeenIds::resolve` disambiguates and reports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum IdKind {
     /// A `#[track_caller]` call site.
     Auto,
-    /// Named by `.id(..)` or `.id_salt(..)`.
-    Explicit,
+    /// Named by `.id_salt(..)`.
+    Salt,
+    /// Named by `.id(..)`, which also hands an id a pass resolved ahead back to its owner: while
+    /// that id is only reserved, this claims it.
+    Verbatim,
 }
 
 #[cfg(test)]

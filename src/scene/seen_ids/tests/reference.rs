@@ -70,7 +70,7 @@ impl Reference {
 
     pub(super) fn resolve(&mut self, raw_id: WidgetId, kind: IdKind) -> ResolvedId {
         if let Some(&entry) = self.cur.index.get(&raw_id) {
-            if kind == IdKind::Explicit && self.cur.entries[entry].endpoint.is_none() {
+            if kind == IdKind::Verbatim && self.cur.entries[entry].endpoint.is_none() {
                 return ResolvedId {
                     id: raw_id,
                     entry: entry as u32,
@@ -88,7 +88,7 @@ impl Reference {
             }
         };
         self.counters.insert(raw_id, count);
-        if kind == IdKind::Explicit {
+        if kind != IdKind::Auto {
             self.pending.push((raw_id, final_id));
         }
         self.reserve(final_id)

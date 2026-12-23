@@ -6,13 +6,13 @@ use crate::primitives::paint::line_style::{LineCap, LineJoin};
 use crate::primitives::paint::stroke::Stroke;
 use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
-use crate::theme::Theme;
 use crate::theme::toggle::ToggleTheme;
 use crate::ui::Ui;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
 use crate::widgets::toggle_row::{Settled, ToggleBox, ToggleFace, ToggleRow};
+use std::rc::Rc;
 
 /// Boolean toggle over a `&mut bool` the owner controls (as egui). Clicking the row flips it.
 ///
@@ -24,6 +24,7 @@ use crate::widgets::toggle_row::{Settled, ToggleBox, ToggleFace, ToggleRow};
 pub struct Checkbox<'a> {
     row: ToggleRow<'a>,
     value: &'a mut bool,
+    style: Option<&'a ToggleTheme>,
 }
 
 impl<'a> Checkbox<'a> {
@@ -33,6 +34,7 @@ impl<'a> Checkbox<'a> {
         Self {
             row: ToggleRow::new(),
             value,
+            style: None,
         }
     }
 
@@ -44,14 +46,18 @@ impl<'a> Checkbox<'a> {
 
     /// Per-instance override of [`Theme::checkbox`](crate::Theme::checkbox).
     pub fn style(mut self, s: impl Into<Option<&'a ToggleTheme>>) -> Self {
-        self.row.style = s.into();
+        self.style = s.into();
         self
     }
 
     /// Record the row and report whether this frame flipped the bool. A flip commits at once
     /// (`committed == changed`).
     pub fn show(self, ui: &mut Ui) -> ValueResponse {
-        self.row.show(ui, Check(self.value), None::<IconHandle>)
+        // An `Rc` bump, so the slot outlives the `&mut Ui`.
+        let theme = Rc::clone(ui.theme());
+        let slot = self.style.unwrap_or(&theme.checkbox);
+        self.row
+            .show(ui, slot, Check(self.value), None::<IconHandle>)
     }
 }
 
@@ -68,10 +74,6 @@ struct Check<'a>(&'a mut bool);
 impl ToggleFace for Check<'_> {
     fn settle(self, activated: bool) -> Settled {
         Settled::flip(self.0, activated)
-    }
-
-    fn slot(theme: &Theme) -> &ToggleTheme {
-        &theme.checkbox
     }
 
     fn pill(_: &ToggleTheme) -> Option<f32> {

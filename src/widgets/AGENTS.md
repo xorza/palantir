@@ -52,16 +52,34 @@ API design", hold here too.
   ([Qt `editingFinished`](https://doc.qt.io/qt-6/qlineedit.html#editingFinished),
   [GTK4 `EditableLabel`](https://docs.gtk.org/gtk4/class.EditableLabel.html)).
 - **A field's edit menu is part of its session**: the session lasts while the field holds the focus
-  or its own menu is open, so a pick by mouse neither commits nor closes an editor; a press on
-  another widget ends it. `TextEdit::in_session` is the one answer, for the field and for the
-  widgets that show one while they edit. As Qt's `QLineEdit` sends no `editingFinished` when the
-  focus goes to its own popup
+  or its own menu is open, so a pick by mouse and a press outside the menu neither commit nor close
+  an editor; a press on another widget after it ends it. `TextEdit::in_session` is the one answer,
+  for the field and for the widgets that show one while they edit. As Qt's `QLineEdit` sends no
+  `editingFinished` when the focus goes to its own popup
   ([source](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qlineedit.cpp)). Refused: a
   menu that takes no focus, which no key could walk.
 - **A menu is built on a popup, never the reverse**: the popup takes a panel and defaults, and the
   menu brings its theme. Refused: menu constructors on the popup, as egui's
   [`Popup`](https://docs.rs/egui/latest/egui/containers/struct.Popup.html) has, since `Menu` is a
   widget of its own.
+- **An overlay hides with the widget it was raised from**, and shows again with it: hidden, it
+  paints nothing, blocks nothing and takes no key. As CSS takes an element that is no longer
+  rendered out of the [top layer](https://drafts.csswg.org/css-position-4/#top-layer). Refused:
+  closing it, which loses a dialog's state when its owner hides for a moment; leaving it on screen,
+  blocking a window with no owner in sight.
+- **A disabled overlay still takes the keys and still dismisses**, by Escape and by a press outside,
+  so no key reaches the layer under it and a person can leave it. As an HTML popover's
+  [close watcher](https://html.spec.whatwg.org/multipage/popover.html) is enabled whatever its
+  element's state. Refused: an overlay only the app can close, whose own buttons are dead.
+- **The first arrow enters a menu the pointer opened**, at the first row, the last, or a combo's
+  pick, as Qt's [`QMenu`](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qmenu.cpp) does
+  with no current action. Refused: focus on every open, as the
+  [menu pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/) of the W3C has it, which moves
+  focus on a click; a rule in the shared traversal, which would know menus.
+- **A combo scrolls its list, a menu's body is the app's.** The combo owns its rows, as egui's
+  [`ComboBox`](https://github.com/emilk/egui/blob/main/crates/egui/src/containers/combo_box.rs)
+  and Fluent's `Listbox` do. Refused: a scroll around every menu, which nests in one the app wrote
+  and carries a search field above it away.
 - **A popup raised at a point stays where it landed** until it stops fitting; one beside a rect
   is placed each frame
   ([`TrackPopupMenu`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-trackpopupmenu)).

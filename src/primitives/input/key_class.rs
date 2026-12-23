@@ -5,6 +5,7 @@
 
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
+use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 
 /// What kind of key press this is. Exactly one class per press.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -16,7 +17,7 @@ pub enum KeyClass {
     Space,
     /// Enter under no command modifier: what a focused button, a field's commit or a form acts on.
     Enter,
-    /// Ctrl+Z/X/C/V/A, Delete, Backspace.
+    /// Ctrl+Z/X/C/V/A, Ctrl+Shift+Z, Delete, Backspace.
     Edit,
     /// Arrows, Home and End, under any modifiers.
     Caret,
@@ -33,22 +34,19 @@ pub enum KeyClass {
     Accel,
 }
 
-/// Keys forming an [`KeyClass::Edit`] chord under a command modifier. Kept in
-/// step with `EditAction::shortcut` by a test in `widgets::text_edit`.
-const EDIT_CHORDS: [char; 5] = ['z', 'x', 'c', 'v', 'a'];
-
-/// Whether `press` is one of [`EDIT_CHORDS`].
-///
-/// Physical key is only the non-Latin fallback ([`KeyPress::layout_retry`]); a backend leaving it
-/// unidentified must not turn edit chords into accelerators. Callers have already excluded
-/// presses without a command modifier.
-fn is_edit_chord(press: KeyPress) -> bool {
-    edit_char(press.key) || press.layout_retry().is_some_and(edit_char)
-}
-
-fn edit_char(key: Key) -> bool {
-    matches!(key, Key::Char(c) if EDIT_CHORDS.iter().any(|e| e.eq_ignore_ascii_case(&c)))
-}
+/// The chords of [`KeyClass::Edit`], which a text field acts on; any other chord on their letters
+/// is the app's. Kept in step with `EditAction::shortcut` by a test in `widgets::text_edit`.
+const EDIT_CHORDS: [Shortcut; 6] = [
+    Shortcut::ctrl('Z'),
+    Shortcut::new(
+        ShortcutMods::CTRL.union(ShortcutMods::SHIFT),
+        Key::Char('Z'),
+    ),
+    Shortcut::ctrl('X'),
+    Shortcut::ctrl('C'),
+    Shortcut::ctrl('V'),
+    Shortcut::ctrl('A'),
+];
 
 impl KeyClass {
     /// Classify one press; [`KeyPress::class`] is the door to it.
@@ -80,7 +78,7 @@ impl KeyClass {
             Key::Backspace | Key::Delete => Self::Edit,
             // A command modifier turns a typed key into a chord; Shift does not.
             Key::Char(_) if !press.mods.has_command() => Self::Text,
-            Key::Char(_) if is_edit_chord(press) => Self::Edit,
+            Key::Char(_) if EDIT_CHORDS.iter().any(|chord| chord.matches(press)) => Self::Edit,
             Key::Char(_) | Key::Enter => Self::Accel,
             Key::F1
             | Key::F2
@@ -221,6 +219,41 @@ mod tests {
             assert_eq!(
                 KeyFilter::TEXT.takes(press.class()),
                 class == KeyClass::Text
+            );
+        }
+    }
+
+    /// Only the chords a field acts on are edits: another chord on one of their letters reaches the
+    /// app past a focused field, and a letter of a non-Latin layout is read by its physical key.
+    #[test]
+    fn a_chord_is_an_edit_by_its_modifiers_too() {
+        let ctrl = Modifiers::CTRL;
+        let ctrl_shift = ctrl | Modifiers::SHIFT;
+        let ctrl_alt = ctrl | Modifiers::ALT;
+        let cases = [
+            (Key::Char('z'), Key::Char('z'), ctrl, KeyClass::Edit),
+            (Key::Char('Z'), Key::Char('z'), ctrl_shift, KeyClass::Edit),
+            (Key::Char('я'), Key::Char('z'), ctrl, KeyClass::Edit),
+            (Key::Char('я'), Key::Char('z'), ctrl_shift, KeyClass::Edit),
+            (Key::Char('A'), Key::Char('a'), ctrl_shift, KeyClass::Accel),
+            (Key::Char('C'), Key::Char('c'), ctrl_shift, KeyClass::Accel),
+            (Key::Char('с'), Key::Char('c'), ctrl_shift, KeyClass::Accel),
+            (Key::Char('v'), Key::Char('v'), ctrl_alt, KeyClass::Accel),
+            (Key::Char('b'), Key::Char('b'), ctrl, KeyClass::Accel),
+        ];
+        for (key, physical, mods, class) in cases {
+            let press = KeyPress {
+                physical,
+                ..KeyPress::with(key, mods)
+            };
+            assert_eq!(
+                press.class(),
+                class,
+                "{key:?} on {physical:?} under {mods:?}"
+            );
+            assert_eq!(
+                KeyFilter::TEXT_FIELD.takes(press.class()),
+                class == KeyClass::Edit
             );
         }
     }

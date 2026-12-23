@@ -11,7 +11,7 @@ use glam::Vec2;
 fn scroll_delta_for_preserves_raw_pixels_and_lines() {
     let mut state = Input::new();
     let id = WidgetId::from_hash("scroll");
-    state.pointer.scroll_targets = ScrollTargets::both(id);
+    state.pointer.targets.scroll = ScrollTargets::both(id);
     state.feed(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(0.0, 5.0))));
     state.feed(InputEvent::Scroll(WheelDelta {
         notches: Vec2::new(0.0, 2.0),
@@ -31,7 +31,7 @@ fn scroll_delta_for_preserves_raw_pixels_and_lines() {
 fn on_input_accumulates_scroll_delta() {
     let mut state = Input::new();
     let id = WidgetId::from_hash("scroll");
-    state.pointer.scroll_targets = ScrollTargets::both(id);
+    state.pointer.targets.scroll = ScrollTargets::both(id);
     state.feed(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(0.0, 40.0))));
     state.feed(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(
         5.0, -10.0,
@@ -46,7 +46,7 @@ fn on_input_accumulates_scroll_delta() {
 fn end_frame_clears_target_deltas_without_releasing_capacity() {
     let mut state = Input::new();
     for idx in 0..8 {
-        state.pointer.scroll_targets = ScrollTargets::both(WidgetId::from_hash(("scroll", idx)));
+        state.pointer.targets.scroll = ScrollTargets::both(WidgetId::from_hash(("scroll", idx)));
         state.feed(InputEvent::Scroll(WheelDelta::pixels(Vec2::ONE)));
     }
     assert_eq!(state.pointer.target_deltas.len(), 8);
@@ -57,7 +57,7 @@ fn end_frame_clears_target_deltas_without_releasing_capacity() {
     assert_eq!(state.pointer.target_deltas.capacity(), capacity);
 
     for idx in 0..8 {
-        state.pointer.scroll_targets = ScrollTargets::both(WidgetId::from_hash(("next", idx)));
+        state.pointer.targets.scroll = ScrollTargets::both(WidgetId::from_hash(("next", idx)));
         state.feed(InputEvent::Scroll(WheelDelta::notches(Vec2::new(0.0, 1.0))));
     }
     assert_eq!(state.pointer.target_deltas.len(), 8);
@@ -70,8 +70,8 @@ fn an_invalid_payload_is_refused_and_mutates_nothing() {
     let id = WidgetId::from_hash("scroll");
     let mut state = Input::new();
     state.feed(InputEvent::PointerMoved(Vec2::new(7.0, 11.0)));
-    state.pointer.scroll_targets = ScrollTargets::both(id);
-    state.pointer.pinch_target = Some(id);
+    state.pointer.targets.scroll = ScrollTargets::both(id);
+    state.pointer.targets.pinch = Some(id);
     state.feed(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(0.0, 5.0))));
     state.feed(InputEvent::Scroll(WheelDelta::notches(Vec2::new(1.0, 0.0))));
     state.feed(InputEvent::Pinch(ZoomFactor::new(1.5).unwrap()));
@@ -101,5 +101,5 @@ fn an_invalid_payload_is_refused_and_mutates_nothing() {
     assert_eq!(delta.wheel.lines, Vec2::new(1.0, 0.0), "good lines stand");
     assert_eq!(delta.zoom.get(), 1.5, "the good factor stands");
     assert_eq!(state.pointer.pos, Some(Vec2::new(7.0, 11.0)));
-    assert_eq!(state.pointer.scroll_targets, ScrollTargets::both(id));
+    assert_eq!(state.pointer.targets.scroll, ScrollTargets::both(id));
 }

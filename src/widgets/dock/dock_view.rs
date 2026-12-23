@@ -215,6 +215,19 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
             id == dock,
             "a dock view records under the id it was built with, which the scan reads",
         );
+        // Most callers apply what the scan asked for before this.
+        if let Some(last) = ui.state::<DockFocus>(dock).copied()
+            && last.asked
+            && last.held == Some(state.focused())
+        {
+            ui.set_state(
+                dock,
+                DockFocus {
+                    asked: false,
+                    ..last
+                },
+            );
+        }
         let carried = carried::<T>(ui, id);
         // Classified before the walk, so the strip it lands in records its caret, and kept for
         // the scan that sees the release: the drop lands where the frame showed it.
@@ -252,8 +265,10 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
         response
     }
 
-    /// Navigation-phase scan: focus follows a press into a pane, then chip responses (close beats
-    /// activation, then drag arming), then the drag lifecycle.
+    /// Navigation-phase scan: the focused group follows keyboard focus into a pane, and keyboard
+    /// focus follows an operation that focused another group out of the pane it left, never into
+    /// the dock from outside it; then chip responses (close beats activation, then drag arming),
+    /// then the drag lifecycle.
     ///
     /// **Run before [`Self::show`], and apply what it emits.**
     pub fn scan(
@@ -262,11 +277,27 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
         state: &DockState<T>,
         operations: &mut Vec<DockOperation<T>>,
     ) {
-        if let Some(group) = state
+        let focused = state.focused();
+        let held = state
             .groups()
-            .find(|g| g.id != state.focused() && ui.is_focus_within(g.id.pane_id(dock)))
-        {
-            operations.push(DockOperation::FocusGroup { group: group.id });
+            .map(|group| group.id)
+            .find(|group| ui.is_focus_within(group.pane_id(dock)));
+        let last = ui.state::<DockFocus>(dock).copied();
+        let mut asked = false;
+        if let Some(group) = held.filter(|&group| group != focused) {
+            if last.is_some_and(|last| last.held == held && !last.asked) {
+                ui.set_focus(focused.pane_id(dock));
+            } else {
+                operations.push(DockOperation::FocusGroup { group });
+                asked = true;
+            }
+        }
+        let in_overlay = ui
+            .focus()
+            .is_some_and(|focus| ui.cascade().overlay_root_of(focus).is_some());
+        let now = DockFocus { held, asked };
+        if last != Some(now) && !in_overlay {
+            ui.set_state(dock, now);
         }
         let mut carry = TabCarry::new(carried::<T>(ui, dock));
         for group in state.groups() {
@@ -390,6 +421,19 @@ impl<'a, T, M> DockView<'a, T, M> {
         self.menu_style = s.into();
         self
     }
+}
+
+/// The group whose pane held keyboard focus at the last scan with focus outside an overlay, whose
+/// close gives focus back to the pane it came from. Where it still does and another group is
+/// focused, an operation moved the focused group; where it does not, keyboard focus moved.
+/// Refused: the focused group the last scan saw, which reads the same after a press that focuses
+/// one group and an operation that focuses the first again, both between two scans.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct DockFocus {
+    held: Option<TabGroupId>,
+    /// The scan asked for `held` to be the focused group and has not seen it be: a caller may
+    /// apply an operation only after the frame, whose second pass scans before that.
+    asked: bool,
 }
 
 fn carried<T: DockTab>(ui: &Ui, dock: WidgetId) -> Option<T> {

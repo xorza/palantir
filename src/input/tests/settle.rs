@@ -141,6 +141,7 @@ fn a_sustained_drag_tallies_one_settle_for_its_latch_and_none_after() {
     );
 
     h.press(origin, PointerButton::Left);
+    let _ = passes(&mut h, button);
     h.hover(origin + Vec2::new(DRAG_THRESHOLD + 1.0, 0.0));
     let _ = passes(&mut h, button);
 
@@ -151,8 +152,8 @@ fn a_sustained_drag_tallies_one_settle_for_its_latch_and_none_after() {
 
     assert_eq!(
         h.ui().record_frame_idx() - base_records,
-        9,
-        "nine full-record frames were driven",
+        10,
+        "ten full-record frames were driven",
     );
     assert_eq!(
         h.ui().frame_runtime().settle_frames() - base_settles,
@@ -169,12 +170,14 @@ fn a_drag_settles_on_its_latch_and_again_on_its_stop() {
     } = warm(button);
     let origin = rect.center();
 
-    // Frame 1: crossing the threshold latches the drag, its own settle arm (`PointerMoved`).
     h.press(origin, PointerButton::Left);
+    assert_eq!(passes(&mut h, button), 1, "a press settles nothing");
+
+    // Crossing the threshold latches the drag, its own settle arm (`PointerMoved`).
     h.hover(origin + Vec2::new(DRAG_THRESHOLD + 1.0, 0.0));
     assert_eq!(passes(&mut h, button), 2, "the latch settles");
 
-    // Frame 2: the release is `DragStopped` with no latch in the batch to mask it.
+    // The release is `DragStopped` with no latch in the batch to mask it.
     h.release(PointerButton::Left);
     assert_eq!(passes(&mut h, button), 2, "the drag stop settles");
 }

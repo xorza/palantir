@@ -326,7 +326,7 @@ pub use primitives::input::keyboard::key::Key;
 pub use primitives::input::keyboard::key_press::KeyPress;
 pub use primitives::input::keyboard::key_text::KeyText;
 pub use primitives::input::keyboard::modifiers::Modifiers;
-pub use primitives::input::pointer::{PointerButton, PointerEvent};
+pub use primitives::input::pointer::{PointerButton, PointerEvent, PointerKind};
 pub use primitives::input::sense::Sense;
 pub use primitives::input::shortcut::error::ParseShortcutError;
 pub use primitives::input::shortcut::{Shortcut, ShortcutMods};

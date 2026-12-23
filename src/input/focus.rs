@@ -8,7 +8,7 @@ use crate::primitives::input::tab_end::TabEnd;
 /// What moved focus, which decides whether the focus ring shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum FocusCause {
-    /// Tab or an arrow group: the ring shows, as CSS `:focus-visible` does.
+    /// Tab, an arrow group, or an arrow into a menu: the ring shows, as CSS `:focus-visible` does.
     Keyboard,
     /// A left press: the ring hides.
     Pointer,
@@ -37,6 +37,8 @@ pub(super) struct Focus {
 pub(super) struct FocusEntry {
     pub(super) within: WidgetId,
     pub(super) end: TabEnd,
+    /// Applied as focus lands, so the ring does not show on the old holder before.
+    pub(super) cause: FocusCause,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -63,6 +65,24 @@ impl Focus {
             FocusCause::Pointer => self.visible = false,
             FocusCause::Program => {}
         }
+    }
+
+    /// Move focus as a left press on `pressed` does, to `next`. A press on an overlay that focuses
+    /// nothing notes the holder it takes focus from, which gets it back as the overlay closes.
+    /// Refused: keeping the focus on such a press, which loses the commit a field makes as it
+    /// blurs.
+    pub(super) fn press(
+        &mut self,
+        next: Option<WidgetId>,
+        pressed: Option<WidgetId>,
+        cascade: &Cascade,
+    ) {
+        if next.is_none()
+            && let Some(overlay) = pressed.and_then(|id| cascade.overlay_root_of(id))
+        {
+            self.enter(overlay, self.focused, cascade);
+        }
+        self.move_to(next, FocusCause::Pointer);
     }
 
     pub(super) const fn enter_within(&mut self, entry: FocusEntry) {
@@ -106,14 +126,15 @@ impl Focus {
             self.entry = modal_root.map(|within| FocusEntry {
                 within,
                 end: TabEnd::First,
+                cause: FocusCause::Program,
             });
         }
         self.modal_root = modal_root;
-        if let Some(FocusEntry { within, end }) = self.entry.take()
+        if let Some(FocusEntry { within, end, cause }) = self.entry.take()
             && let Some(stop) = cascade.tab_stop_at(TabDomain::Within(within), end)
         {
             self.enter(within, self.focused, cascade);
-            self.focused = Some(stop);
+            self.move_to(Some(stop), cause);
         }
         // Tab, a press or the app moved focus into an overlay this frame: it returns to where the
         // frame found it, as WAI-ARIA asks of a dialog or menu.
@@ -141,13 +162,13 @@ impl Focus {
         }
     }
 
-    /// Give focus back, newest first, for every overlay that left the cascade, if focus is now
-    /// nowhere and the holder remains.
+    /// Give focus back, newest first, for every overlay that left the cascade or is hidden, if
+    /// focus is now nowhere and the holder remains.
     fn return_from_closed_overlays(&mut self, cascade: &Cascade) {
         while let Some(idx) = self
             .returns
             .iter()
-            .rposition(|row| !cascade.contains(row.overlay))
+            .rposition(|row| cascade.root_of(row.overlay).is_none())
         {
             let row = self.returns.remove(idx);
             if self.focused.is_none() && cascade.is_focusable(row.to) {

@@ -33,7 +33,7 @@ mod tests {
     use crate::primitives::input::ime_preedit::ImePreedit;
     use crate::primitives::input::input_event::InputEvent;
     use crate::primitives::input::keyboard::key::Key;
-    use crate::primitives::input::pointer::PointerButton;
+    use crate::primitives::input::pointer::{PointerButton, PointerKind};
     use glam::Vec2;
 
     /// Each event comes back as it went in, the text of both IME variants included; `InputEvent`
@@ -43,7 +43,10 @@ mod tests {
         let text = String::from("かな");
         let events = [
             InputEvent::PointerMoved(Vec2::new(-3.5, 12.0)),
-            InputEvent::PointerPressed(PointerButton::Left),
+            InputEvent::PointerPressed {
+                button: PointerButton::Left,
+                kind: PointerKind::Mouse,
+            },
             InputEvent::key_down(Key::Char('a')),
             InputEvent::ImePreedit(ImePreedit {
                 text: &text,
@@ -56,7 +59,7 @@ mod tests {
         drop(text);
         let expected = [
             "PointerMoved(Vec2(-3.5, 12.0))",
-            "PointerPressed(Left)",
+            "PointerPressed { button: Left, kind: Mouse }",
             r#"KeyDown { key: Char('a'), repeat: false, physical: Other, text: "a" }"#,
             r#"ImePreedit(ImePreedit { text: "かな", cursor: Some(Span { start: 3, len: 3 }) })"#,
             r#"ImeCommit("かな")"#,

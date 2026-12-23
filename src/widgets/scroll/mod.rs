@@ -184,6 +184,7 @@ pub struct Scroll<'a> {
     pan_request: Vec2,
     zoom_request: ZoomFactor,
     reveal: Option<WidgetId>,
+    reveal_first: Option<WidgetId>,
 }
 
 impl<'a> Scroll<'a> {
@@ -218,6 +219,7 @@ impl<'a> Scroll<'a> {
             pan_request: Vec2::ZERO,
             zoom_request: ZoomFactor::ONE,
             reveal: None,
+            reveal_first: None,
         }
     }
 
@@ -242,6 +244,14 @@ impl<'a> Scroll<'a> {
     /// rect.
     pub const fn reveal(mut self, child: WidgetId) -> Self {
         self.reveal = Some(child);
+        self
+    }
+
+    /// [`Self::reveal`] of `child` once, on the first pass it has a rect, unless focus reveals
+    /// another then; the scroll the user makes after it stays. Until then it asks for the pass that
+    /// has one, so a scroll that opens paints first at `child`.
+    pub(crate) const fn reveal_first(mut self, child: Option<WidgetId>) -> Self {
+        self.reveal_first = child;
         self
     }
 
@@ -508,11 +518,19 @@ impl<'a> Scroll<'a> {
         let focus = ui
             .focus()
             .filter(|&focused| focused != id && ui.is_focus_within(id));
-        let focus_seen = ui
-            .state::<ScrollState>(id)
-            .and_then(|state| state.focus_seen);
-        if self.reveal.is_none() && focus != focus_seen && ui.is_focus_visible() {
+        let last = ui.state::<ScrollState>(id).copied().unwrap_or_default();
+        if self.reveal.is_none() && focus != last.focus_seen && ui.is_focus_visible() {
             self.reveal = focus;
+        }
+        let mut first_revealed = last.first_revealed;
+        if let Some(child) = self.reveal_first.filter(|_| !first_revealed) {
+            first_revealed =
+                response.layout_rect.is_some() && ui.response_for(child).layout_rect.is_some();
+            if first_revealed {
+                self.reveal.get_or_insert(child);
+            } else {
+                ui.request_relayout();
+            }
         }
         let innermost = focus.is_some() && FocusedScroll::innermost(ui, id);
         if !response.disabled && innermost {
@@ -547,6 +565,7 @@ impl<'a> Scroll<'a> {
 
         let state = ui.with_state::<ScrollState, _>(id, |_, state| {
             state.focus_seen = focus;
+            state.first_revealed = first_revealed;
             self.apply_input(state, input, geometry);
             if let Some(bars) = &bars {
                 bars.drive(state, geometry);

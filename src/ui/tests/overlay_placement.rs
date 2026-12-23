@@ -120,6 +120,81 @@ fn a_layer_raised_from_a_disabled_scope_is_disabled() {
     }
 }
 
+/// A side layer raised in a hidden or collapsed scope is gone with it and shows again with it: its
+/// button takes no hits, its barrier over the surface takes no press and no key from `Main`,
+/// and its dialog closes no menu.
+#[test]
+fn a_layer_raised_from_an_unseen_scope_is_gone() {
+    use crate::primitives::input::keyboard::key::Key;
+    use crate::primitives::layout::visibility::Visibility;
+    use crate::widget_core::click_outside::ClickOutside;
+    use crate::widgets::button::Button;
+    use crate::widgets::modal::Modal;
+
+    let [below, inside] = ["in-main", "in-popup"].map(WidgetId::from_hash);
+    for visibility in [
+        Visibility::Visible,
+        Visibility::Hidden,
+        Visibility::Collapsed,
+    ] {
+        let seen = visibility.is_visible();
+        let mut h = Harness::mono(SURFACE);
+        let record = |ui: &mut Ui| {
+            let mut read = (false, false);
+            Panel::zstack().auto_id().show(ui, |ui| {
+                read.0 = Button::new().id(below).size(80.0).show(ui).clicked();
+                read.1 = ui.shortcut_pressed(Key::F5);
+                Panel::vstack()
+                    .id(WidgetId::from_hash("owner"))
+                    .visibility(visibility)
+                    .show(ui, |ui| {
+                        Popup::new()
+                            .id(WidgetId::from_hash("popup"))
+                            .click_outside(ClickOutside::Block)
+                            .show(ui, |ui| {
+                                Button::new().id(inside).size(40.0).show(ui);
+                            });
+                    });
+            });
+            read
+        };
+        h.frame_value(record);
+        h.frame_value(record);
+        h.click(Vec2::new(20.0, 20.0));
+        h.key(Key::F5);
+        let read = h.frame_value(record);
+        assert_eq!(read, (!seen, !seen), "{visibility:?}: what reaches Main");
+        let hits = h.ui().cascade().hit_ids().any(|id| id == inside);
+        assert_eq!(hits, seen, "{visibility:?}: the button takes hits");
+
+        // A dialog nobody sees closes no popup open before it.
+        let mut h = Harness::mono(SURFACE);
+        let record = |ui: &mut Ui, dialog: bool| {
+            let closed = Popup::new()
+                .id(WidgetId::from_hash("open-before"))
+                .show(ui, |_| {})
+                .closed();
+            Panel::vstack()
+                .id(WidgetId::from_hash("owner"))
+                .visibility(visibility)
+                .show(ui, |ui| {
+                    if dialog {
+                        Modal::new()
+                            .id(WidgetId::from_hash("dialog"))
+                            .show(ui, |_| {});
+                    }
+                });
+            closed
+        };
+        h.prime(2, |ui| {
+            record(ui, false);
+        });
+        let mut closed = false;
+        h.frame(|ui| closed |= record(ui, true));
+        assert_eq!(closed, seen, "{visibility:?}: the dialog closes the popup");
+    }
+}
+
 /// `Layer::Main` is no overlay: a scope there would record as ordinary content and drop its
 /// placement, so both doors to a layer refuse it, and every other layer opens.
 #[test]

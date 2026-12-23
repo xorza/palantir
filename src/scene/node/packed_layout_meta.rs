@@ -53,6 +53,14 @@ impl PackedLayoutMeta {
     }
 
     #[inline(always)]
+    pub(crate) const fn with_visibility(mut self, visibility: Visibility) -> Self {
+        let shift = Self::METADATA_SHIFT + Self::VIS_SHIFT as u32;
+        let cleared = self.0 & !((Self::VIS_MASK as u32) << Self::METADATA_SHIFT);
+        self.0 = cleared | ((visibility as u32) << shift);
+        self
+    }
+
+    #[inline(always)]
     fn with_metadata(mut self, metadata: u8) -> Self {
         self.0 = (self.0 & !Self::METADATA_MASK) | (u32::from(metadata) << Self::METADATA_SHIFT);
         self
@@ -167,6 +175,14 @@ mod tests {
                 );
                 assert_eq!(packed.align(), align, "{mode:?}");
                 assert_eq!(packed.visibility(), visibility, "{mode:?}");
+                for (_, other) in looks {
+                    let turned = packed.with_visibility(other);
+                    assert_eq!(
+                        turned.0,
+                        PackedLayoutMeta::new(mode, align, other).0,
+                        "{mode:?} {visibility:?} to {other:?}"
+                    );
+                }
             }
         }
     }

@@ -37,14 +37,26 @@ use std::rc::Rc;
 /// A trigger has one menu, so the two placements on one trigger share its open state and its id.
 ///
 /// ```
-/// # use palantir::{Button, Menu, Configure, MenuItem, Ui};
-/// # fn demo(ui: &mut Ui) {
+/// # use palantir::{Button, Menu, Configure, MenuItem, Scroll, Sizing, Ui};
+/// # fn demo(ui: &mut Ui, files: &[String]) {
 /// let trigger = Button::new().label("…").show(ui);
 /// Menu::context(&trigger)
 ///     .max_size((280.0, 400.0))
-///     .show(ui, |ui| { MenuItem::new("Delete").show(ui); });
+///     .show(ui, |ui| {
+///         MenuItem::new("New file").show(ui);
+///         Scroll::vertical()
+///             .size((Sizing::FILL, Sizing::HUG))
+///             .show(ui, |ui| {
+///                 for file in files {
+///                     MenuItem::new(file).id_salt(file).show(ui);
+///                 }
+///             });
+///     });
 /// # }
 /// ```
+///
+/// A menu that may outgrow the window wraps its rows in a [`Scroll`](crate::Scroll) of its own, as
+/// above: which rows scroll and which stay is the body's to say.
 ///
 /// The open state lives in the state map keyed off the trigger's id; [`Self::open`],
 /// [`Self::open_at`], [`Self::close`] and [`Self::is_open`] drive it from outside, and
@@ -149,7 +161,8 @@ impl Menu<'_, TriggerOwned> {
 
     /// Record the menu and return the popup's outcome: `None` while closed, as the body did not
     /// run. A menu opened while focus shows the ring (from the keyboard) takes focus on its
-    /// [landing](Self::landing) row, as WAI-ARIA's menu button does, and focus returns on close.
+    /// [landing](Self::landing) row, as WAI-ARIA's menu button does. Opened by the pointer, it
+    /// leaves focus where it was, and the first Up or Down enters it. Focus returns on close.
     pub fn show<R>(
         self,
         ui: &mut Ui,
@@ -275,6 +288,7 @@ impl<'a, O> Menu<'a, O> {
         let menu = self.style.unwrap_or(&theme.menu);
         self.popup
             .layer(Layer::Menu)
+            .arrow_entry(self.landing)
             .default_panel(&menu.panel, menu.material.as_ref())
             .default_padding(menu.padding)
             .default_min_size(Size::new(menu.min_width, 0.0))

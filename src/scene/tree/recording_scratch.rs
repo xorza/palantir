@@ -29,12 +29,13 @@ pub(crate) struct PendingRoot {
     /// The layer the scope asked for, which its roots keep, though one nested in a higher layer
     /// records there.
     pub(crate) layer: Layer,
-    /// Whether the scope it was raised from is disabled. A side plane is a tree of its own, so a
-    /// popup raised in a disabled panel would otherwise be live.
-    pub(crate) owner_disabled: bool,
+    /// What the scope it was raised from hands down. A side plane is a tree of its own, so a popup
+    /// raised in a disabled or hidden panel would otherwise be live.
+    pub(crate) inherited: Inherited,
 }
 
-/// The ancestor stack and the pending overlay root; drained at every top-level `close_node`.
+/// The ancestor stack, drained at every top-level `close_node`, and the pending overlay root, which
+/// `Forest::pop_layer` clears.
 #[derive(Debug, Default)]
 pub(crate) struct RecordingScratch {
     /// Ancestor stack for the open scope; empty outside the `pre_record` to root `close_node`
@@ -52,13 +53,16 @@ impl RecordingScratch {
         self.pending = None;
     }
 
-    /// True when any open ancestor in the active scope is disabled; `cascade.disabled` is one
-    /// frame stale, so without this an inherited-disabled child paints alive on first appearance.
+    /// What the next node inherits; the cascade's answer is one frame stale, so without this a
+    /// child of a disabled panel paints alive on its first frame.
     #[inline]
-    pub(crate) fn ancestor_disabled(&self) -> bool {
+    pub(crate) fn inherited(&self) -> Inherited {
         self.open_frames.last().map_or_else(
-            || self.pending.is_some_and(|pending| pending.owner_disabled),
-            |f| f.inherited.disabled,
+            || {
+                self.pending
+                    .map_or(Inherited::ROOT, |pending| pending.inherited)
+            },
+            |frame| frame.inherited,
         )
     }
 }

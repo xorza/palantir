@@ -97,6 +97,13 @@ impl OpenMenu {
             trigger: TriggerState::opened(Opening::Below),
         }
     }
+
+    /// Whether the title or a row of the menu holds focus, which then goes along to the title of
+    /// the menu that takes this one's place. Left behind, it would return to this title as the menu
+    /// leaves, and pull the bar back.
+    fn carries_focus(self, ui: &Ui) -> bool {
+        ui.focus() == Some(self.title) || ui.is_focus_within(Menu::menu_id(self.title))
+    }
 }
 
 /// Where the bar sends its open menu this frame, settled before any title records.
@@ -155,12 +162,11 @@ impl<'a> MenuBar<'a> {
                     open = None;
                 }
                 Switch::Open(next) => {
-                    menu.trigger.release(ui);
-                    open = Some(OpenMenu::below(next));
-                    // A title holding focus follows the open menu, and the reverse.
-                    if focused_title(ui, &row.titles).is_some() {
+                    if menu.carries_focus(ui) {
                         ui.set_focus(next);
                     }
+                    menu.trigger.release(ui);
+                    open = Some(OpenMenu::below(next));
                 }
             }
         }
@@ -202,9 +208,12 @@ impl<'a> MenuBar<'a> {
         if step != 0
             && let (Some(menu), Some(at)) = (open, at)
         {
-            menu.trigger.release(ui);
             let len = titles.len();
             let to = (if step > 0 { at + 1 } else { at + len - 1 }) % len;
+            if menu.carries_focus(ui) {
+                ui.move_focus_by_key(titles[to]);
+            }
+            menu.trigger.release(ui);
             open = Some(OpenMenu::below(titles[to]));
         }
         // Read only while a menu is open: the read wakes a frame on every pointer move.
@@ -255,18 +264,20 @@ fn switch(ui: &mut Ui, row: &MenuBarRow, open: WidgetId) -> Switch {
     }) else {
         return Switch::Keep;
     };
-    let barrier = Popup::barrier_id(Menu::menu_id(open));
-    if ui.response_for(barrier).left.clicked() {
-        if over == open {
-            Switch::Close
-        } else {
-            Switch::Open(over)
-        }
-    } else if over != open && row.pointer.is_some_and(|was| was != at) {
+    let press = ui.response_for(Popup::barrier_id(Menu::menu_id(open))).left;
+    let moved = row.pointer.is_some_and(|was| was != at);
+    let to = if press.clicked() && over == open {
+        Switch::Close
+    } else if over != open && (press.clicked() || moved) {
         Switch::Open(over)
     } else {
-        Switch::Keep
+        return Switch::Keep;
+    };
+    // The barrier took the press and the focus with it, which a press on a title gives the title.
+    if press.held() || press.clicked() {
+        ui.set_focus(over);
     }
+    to
 }
 
 /// What [`MenuBar::show`] hands its body: the bar's titles, added by [`Self::menu`].
@@ -376,6 +387,9 @@ impl MenuBar<'static> {
         let next = Self::title_id(bar, label);
         ui.with_state::<MenuBarRow, _>(bar, |ui, row| {
             if let Some(open) = row.open.filter(|open| open.title != next) {
+                if open.carries_focus(ui) && ui.response_for(next).rect.is_some() {
+                    ui.set_focus(next);
+                }
                 open.trigger.release(ui);
             }
             if row.open.is_none_or(|open| open.title != next) {

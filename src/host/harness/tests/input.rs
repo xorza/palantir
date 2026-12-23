@@ -2,6 +2,7 @@
 
 use crate::host::harness::tests::support::{self, INSIDE, OUTSIDE, SURFACE};
 use crate::host::harness::*;
+use crate::input::capture::DRAG_THRESHOLD;
 use crate::internals::panic_probe;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::layout::sizing::Sizing;
@@ -31,6 +32,8 @@ fn drag_to_latches_past_the_threshold_and_panics_under_it() {
         "travel past DRAG_THRESHOLD latches a drag",
     );
     harness.release(PointerButton::Left);
+    // The release's own frame, or the next move would wait for it.
+    harness.frame(support::button);
 
     // The value is the event's, not a stub: leaving the button crosses a hover boundary and repaints,
     // a second move over bare surface crosses nothing and doesn't.
@@ -61,7 +64,10 @@ fn drag_to_latches_past_the_threshold_and_panics_under_it() {
     split.hover(INSIDE);
     assert!(
         split
-            .on_input(InputEvent::PointerPressed(PointerButton::Left))
+            .on_input(InputEvent::PointerPressed {
+                button: PointerButton::Left,
+                kind: PointerKind::Mouse
+            })
             .repaint_requested,
         "a press latching on the button is a repaint",
     );
@@ -80,7 +86,10 @@ fn drag_to_latches_past_the_threshold_and_panics_under_it() {
     panic_probe::assert_panics_with("drag_to needs a press on the window", || {
         let mut harness = Harness::mono(SURFACE);
         harness.prime(2, support::button);
-        harness.on_input(InputEvent::PointerPressed(PointerButton::Left));
+        harness.on_input(InputEvent::PointerPressed {
+            button: PointerButton::Left,
+            kind: PointerKind::Mouse,
+        });
         harness.drag_to(INSIDE);
     });
 }
@@ -215,4 +224,40 @@ fn scroll_routes_to_whatever_the_pointer_moved_over() {
         1.5,
         "the zoom factor reaches the widget under the pointer",
     );
+}
+
+/// A finger's press travels farther than a mouse's before it is a drag: the 12.57 px its longest
+/// measured tap travels leaves a finger's a click and makes a mouse's a drag. `drag_to` holds each
+/// press to its own threshold.
+#[test]
+fn a_finger_travels_farther_than_a_mouse_before_it_drags() {
+    for (kind, drags) in [(PointerKind::Mouse, true), (PointerKind::Touch, false)] {
+        let mut harness = Harness::mono(SURFACE);
+        harness.prime(2, support::button);
+        harness.hover(INSIDE);
+        let press = InputEvent::PointerPressed {
+            button: PointerButton::Left,
+            kind,
+        };
+        harness.on_input(press);
+        harness.frame(support::button);
+        let near = INSIDE + Vec2::new(12.57, 0.0);
+        harness.hover(near);
+        let left = harness.response_in(support::target(), support::button).left;
+        assert_eq!(left.drag.started(), drags, "{kind:?}");
+        harness.release(PointerButton::Left);
+        let left = harness.response_in(support::target(), support::button).left;
+        assert_eq!(left.clicked(), !drags, "{kind:?}");
+        assert_eq!(left.drag.stopped(), drags, "{kind:?}");
+    }
+    panic_probe::assert_panics_with("under the 18 px drag threshold", || {
+        let mut harness = Harness::mono(SURFACE);
+        harness.prime(2, support::button);
+        harness.hover(INSIDE);
+        harness.on_input(InputEvent::PointerPressed {
+            button: PointerButton::Left,
+            kind: PointerKind::Touch,
+        });
+        harness.drag_to(INSIDE + Vec2::new(12.57, 0.0));
+    });
 }

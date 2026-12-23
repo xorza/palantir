@@ -12,24 +12,50 @@ use crate::primitives::input::interaction::pointer_action::PointerAction;
 use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
 use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
 use crate::primitives::input::interaction::pointer_edge::PointerEdge;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use glam::Vec2;
 use std::time::Duration;
 
-/// Pointer travel (logical px) from the press origin before a gesture latches as a drag; the
+/// A mouse's travel (logical px) from the press origin before a gesture latches as a drag; the
 /// release then emits no click.
 pub(crate) const DRAG_THRESHOLD: f32 = 4.0;
+
+/// [`DRAG_THRESHOLD`] of a finger, which rolls and slips as it taps, as Flutter's
+/// [`kTouchSlop`](https://api.flutter.dev/flutter/gestures/kTouchSlop-constant.html).
+const TOUCH_DRAG_THRESHOLD: f32 = 18.0;
 
 /// Maximum interval between two clicks on the same widget for a double-click when no platform
 /// setting is read: the Windows and macOS default, and what a host with no desktop keeps, so a
 /// test repeats. The winit host reads the platform's own setting in its place.
 pub const DOUBLE_CLICK_INTERVAL: Duration = Duration::from_millis(500);
 
-/// Maximum pointer travel (logical px) between two clicks for a double-click. Held fixed: macOS and
-/// Wayland have no setting for it, Windows a rectangle in physical pixels (`SM_CXDOUBLECLK`), and
-/// X11's XSETTINGS `Net/DoubleClickDistance`. [`TextEdit`](crate::TextEdit)'s word and
+/// A mouse's maximum travel (logical px) between two clicks for a double-click. Held fixed: macOS
+/// and Wayland have no setting for it, Windows a rectangle in physical pixels (`SM_CXDOUBLECLK`),
+/// and X11's XSETTINGS `Net/DoubleClickDistance`. [`TextEdit`](crate::TextEdit)'s word and
 /// all-selection read the run it bounds rather than keeping a radius of their own.
 pub const DOUBLE_CLICK_RADIUS: f32 = 5.0;
+
+/// [`DOUBLE_CLICK_RADIUS`] of a finger, which lifts and lands again without looking, as Flutter's
+/// [`kDoubleTapSlop`](https://api.flutter.dev/flutter/gestures/kDoubleTapSlop-constant.html).
+const TOUCH_DOUBLE_TAP_RADIUS: f32 = 100.0;
+
+impl PointerKind {
+    /// How far a press of this kind travels before it is a drag, logical px.
+    pub(crate) const fn drag_threshold(self) -> f32 {
+        match self {
+            Self::Mouse => DRAG_THRESHOLD,
+            Self::Touch => TOUCH_DRAG_THRESHOLD,
+        }
+    }
+
+    /// How far apart two presses of this kind land and still chain into one run, logical px.
+    const fn double_click_radius(self) -> f32 {
+        match self {
+            Self::Mouse => DOUBLE_CLICK_RADIUS,
+            Self::Touch => TOUCH_DOUBLE_TAP_RADIUS,
+        }
+    }
+}
 
 /// Per-button capture, one slot per [`PointerButton`]. Three all-or-nothing pieces make the
 /// invariants in the module doc unrepresentable to break.
@@ -43,21 +69,23 @@ pub(super) struct Capture {
 }
 
 impl Capture {
-    /// Latch a press on `target` at `pos`, chaining the run when it lands on the same target
-    /// within `interval` and [`DOUBLE_CLICK_RADIUS`] of the previous press; any break restarts at
-    /// 1. `count` saturates.
+    /// Latch a press of `kind` on `target` at `pos`, chaining the run when it lands on the same
+    /// target within `interval` and the kind's radius of a previous press of that kind; any break
+    /// restarts at 1. `count` saturates.
     pub(super) fn begin_press(
         &mut self,
         target: WidgetId,
         pos: Vec2,
+        kind: PointerKind,
         now: Duration,
         interval: Duration,
     ) {
         let count = match &self.run {
             Some(run)
                 if run.target == target
+                    && run.kind == kind
                     && now.saturating_sub(run.at) <= interval
-                    && pos.distance(run.pos) <= DOUBLE_CLICK_RADIUS =>
+                    && pos.distance(run.pos) <= kind.double_click_radius() =>
             {
                 run.count.saturating_add(1)
             }
@@ -67,10 +95,12 @@ impl Capture {
             at: now,
             target,
             pos,
+            kind,
             count,
         });
         self.press = Some(Press {
             target,
+            kind,
             origin: pos,
             travel: Vec2::ZERO,
             count,
@@ -112,16 +142,15 @@ impl Capture {
         self.release.map(|release| release.kind)
     }
 
-    /// Carry a held press's travel to `pos`; crossing [`DRAG_THRESHOLD`] latches a drag and ends
+    /// Carry a held press's travel to `pos`; crossing its kind's threshold latches a drag and ends
     /// the multi-click run. Returns whether it latched now.
     pub(super) fn travel_to(&mut self, pos: Vec2) -> bool {
         let Some(press) = &mut self.press else {
             return false;
         };
         press.travel = pos - press.origin;
-        if press.drag != PressDrag::None
-            || press.travel.length_squared() < DRAG_THRESHOLD * DRAG_THRESHOLD
-        {
+        let threshold = press.kind.drag_threshold();
+        if press.drag != PressDrag::None || press.travel.length_squared() < threshold * threshold {
             return false;
         }
         press.drag = PressDrag::Started;
@@ -232,6 +261,7 @@ impl Capture {
 #[derive(Clone, Copy, Debug)]
 struct Press {
     target: WidgetId,
+    kind: PointerKind,
     origin: Vec2,
     /// Surface-space travel since [`Self::origin`], refreshed on every pointer move. Retained
     /// rather than read from the live pointer: a drag survives the pointer leaving the window,
@@ -244,7 +274,7 @@ struct Press {
     drag: PressDrag,
 }
 
-/// Drag latch of a [`Press`]: `None` until travel exceeds [`DRAG_THRESHOLD`], `Started` on that
+/// Drag latch of a [`Press`]: `None` until travel reaches its kind's threshold, `Started` on that
 /// frame, `Active` after.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum PressDrag {
@@ -289,13 +319,14 @@ impl ReleaseKind {
 }
 
 /// Multi-press run state: where, when and on what the last press landed. The next press chains
-/// (`count + 1`) on the same `target` within the double-click interval and
-/// [`DOUBLE_CLICK_RADIUS`]; any break restarts at 1.
+/// (`count + 1`) when it is of the same `kind`, on the same `target`, within the double-click
+/// interval and the kind's radius; any break restarts at 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct PressRun {
     at: Duration,
     target: WidgetId,
     pos: Vec2,
+    kind: PointerKind,
     count: u8,
 }
 
@@ -303,15 +334,23 @@ pub(super) struct PressRun {
 pub(crate) mod internals {
     use crate::input::capture::{Capture, PressRun};
     use crate::primitives::identity::widget_id::WidgetId;
+    use crate::primitives::input::pointer::PointerKind;
     use glam::Vec2;
     use std::time::Duration;
 
     impl PressRun {
-        pub(crate) const fn new(at: Duration, target: WidgetId, pos: Vec2, count: u8) -> Self {
+        pub(crate) const fn new(
+            at: Duration,
+            target: WidgetId,
+            pos: Vec2,
+            kind: PointerKind,
+            count: u8,
+        ) -> Self {
             Self {
                 at,
                 target,
                 pos,
+                kind,
                 count,
             }
         }

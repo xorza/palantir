@@ -1,4 +1,5 @@
-//! Raw pointer vocabulary: [`PointerButton`] and the [`PointerEvent`] stream watchers read.
+//! Raw pointer vocabulary: [`PointerButton`], [`PointerKind`] and the [`PointerEvent`] stream
+//! watchers read.
 
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::zoom_factor::ZoomFactor;
@@ -40,6 +41,16 @@ const _: () = {
     }
     assert!(PointerButton::Middle.idx() + 1 == PointerButton::COUNT);
 };
+
+/// What pressed: it sets how far the press travels before it is a drag, and how far apart two
+/// presses land and still count as a double click.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PointerKind {
+    /// A mouse, a trackpad, or a pen the platform reports as one.
+    Mouse,
+    /// A finger, or a pen the platform reports as one.
+    Touch,
+}
 
 /// Unified pointer event stream, populated when the matching
 /// [`PointerWake`](crate::PointerWake) flag is set. No "click": that is

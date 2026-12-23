@@ -71,7 +71,6 @@ use crate::host::harness::harness_builder::{HarnessBuilder, SettlePace, TARGET_L
 use crate::host::harness::harness_session::HarnessSession;
 use crate::host::headless_window::{ComposeCanvas, HeadlessCanvas, HeadlessWindow};
 use crate::host::host_device::HostDevice;
-use crate::input::capture::DRAG_THRESHOLD;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
@@ -79,7 +78,7 @@ use crate::primitives::input::interaction::input_delta::InputDelta;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::primitives::input::zoom_factor::ZoomFactor;
@@ -215,10 +214,11 @@ impl HarnessPaint {
     }
 }
 
-/// Where a held button went down; `None` when the pointer was off the window.
+/// Where a held button went down, `None` when the pointer was off the window, and what pressed it.
 #[derive(Clone, Copy, Debug)]
 struct PressOrigin {
     at: Option<Vec2>,
+    kind: PointerKind,
 }
 
 impl Harness {
@@ -401,13 +401,14 @@ impl Harness {
     /// The raw input door, for an event no method below sends.
     pub fn on_input(&mut self, event: InputEvent<'_>) -> InputDelta {
         match event {
-            InputEvent::PointerPressed(button) => {
+            InputEvent::PointerPressed { button, kind } => {
                 assert!(
                     self.held[button.idx()].is_none(),
                     "{button:?} is already held; release it before pressing it again",
                 );
                 self.held[button.idx()] = Some(PressOrigin {
                     at: self.ui().input().peek_pointer_pos(),
+                    kind,
                 });
             }
             InputEvent::PointerReleased(button) => self.held[button.idx()] = None,
@@ -435,7 +436,10 @@ impl Harness {
     #[track_caller]
     pub fn press(&mut self, at: impl Into<Locator>, button: PointerButton) -> InputDelta {
         self.hover(at);
-        self.on_input(InputEvent::PointerPressed(button))
+        self.on_input(InputEvent::PointerPressed {
+            button,
+            kind: PointerKind::Mouse,
+        })
     }
 
     /// Release `button` where the pointer is.
@@ -465,7 +469,10 @@ impl Harness {
     #[track_caller]
     pub fn double_click(&mut self, at: impl Into<Locator>) -> InputDelta {
         let first = self.click(at);
-        let pressed = self.on_input(InputEvent::PointerPressed(PointerButton::Left));
+        let pressed = self.on_input(InputEvent::PointerPressed {
+            button: PointerButton::Left,
+            kind: PointerKind::Mouse,
+        });
         let released = self.release(PointerButton::Left);
         either(either(first, pressed), released)
     }
@@ -491,18 +498,20 @@ impl Harness {
     #[track_caller]
     pub fn drag_to(&mut self, at: impl Into<Locator>) -> InputDelta {
         let point = self.aim(&at.into());
-        let origin = self
+        let held = self
             .held
             .iter()
             .find_map(|held| *held)
-            .expect("drag_to needs a press first; no button is held")
+            .expect("drag_to needs a press first; no button is held");
+        let threshold = held.kind.drag_threshold();
+        let origin = held
             .at
             .expect("drag_to needs a press on the window; the pointer was off it");
         let travel = origin.distance(point);
         assert!(
-            travel >= DRAG_THRESHOLD,
+            travel >= threshold,
             "drag_to({point:?}) moves {travel} px from the press at {origin:?}, under the \
-             {DRAG_THRESHOLD} px drag threshold; no drag would start",
+             {threshold} px drag threshold; no drag would start",
         );
         self.on_input(InputEvent::PointerMoved(point))
     }

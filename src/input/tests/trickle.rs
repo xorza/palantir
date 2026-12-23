@@ -11,7 +11,7 @@ use crate::primitives::input::interaction::pointer_button_state::PointerButtonSt
 use crate::primitives::input::interaction::pointer_edge::PointerEdge;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
-use crate::primitives::input::pointer::{PointerButton, PointerEvent};
+use crate::primitives::input::pointer::{PointerButton, PointerEvent, PointerKind};
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::watch::KeyboardWake;
 use crate::primitives::input::watch::PointerWake;
@@ -98,6 +98,42 @@ fn each_batch_lands_one_button_change_per_frame() {
     assert_eq!(
         step_until_idle(&mut h),
         [down(1), up_click(1), down(2), up_click(2)],
+    );
+}
+
+/// A whole drag fed between two frames shows each of its steps in a frame of its own: the press
+/// where it landed, the drag's start with its travel, and the stop. The pointer leaves after them
+/// all.
+#[test]
+fn a_drag_inside_one_frame_shows_its_press_its_start_and_its_stop() {
+    let mut h = Harness::mono(UVec2::new(200, 200));
+    h.prime(2, scene);
+    h.press(TARGET, PointerButton::Left);
+    h.drag_to(TARGET + Vec2::new(10.0, 0.0));
+    h.release(PointerButton::Left);
+    h.on_input(InputEvent::PointerLeft);
+    let frames = sample_until_idle(&mut h, scene, |ui| {
+        (ui.response_for(target()).left, ui.peek_pointer_pos())
+    });
+    let end = TARGET + Vec2::new(10.0, 0.0);
+    let started = Drag::Started {
+        delta: Vec2::new(10.0, 0.0),
+    };
+    let idle = PointerButtonState::new(PointerButtonPhase::Idle, Drag::None);
+    assert_eq!(
+        frames,
+        [
+            (down(1), Some(TARGET)),
+            (
+                PointerButtonState::new(PointerButtonPhase::Held, started),
+                Some(end)
+            ),
+            (
+                PointerButtonState::new(PointerButtonPhase::Up { click: None }, Drag::Stopped),
+                Some(end)
+            ),
+            (idle, None),
+        ],
     );
 }
 
@@ -348,7 +384,10 @@ fn a_press_of_a_held_button_ends_the_lost_capture_without_a_click() {
     h.press(TARGET, PointerButton::Left);
     h.step(watched_scene);
     h.frames_mut().on_input(
-        InputEvent::PointerPressed(PointerButton::Left),
+        InputEvent::PointerPressed {
+            button: PointerButton::Left,
+            kind: PointerKind::Mouse,
+        },
         Duration::ZERO,
     );
     let frames = step_watched_until_idle(&mut h);
@@ -406,6 +445,7 @@ fn an_evicted_capture_and_a_held_press_never_share_a_frame() {
     let mut h = Harness::mono(UVec2::new(200, 200));
     h.prime(2, scene);
     h.press(TARGET, PointerButton::Left);
+    h.step(scene);
     h.drag_to(TARGET + Vec2::new(DRAG_THRESHOLD * 4.0, 0.0));
     h.release(PointerButton::Left);
     h.press(TARGET, PointerButton::Left);

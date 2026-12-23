@@ -9,6 +9,7 @@ use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::layout::anchor::Anchor;
+use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::scene::layer::Layer;
 use crate::ui::Ui;
@@ -412,4 +413,154 @@ fn a_menu_at_a_point_shows_while_its_caller_keeps_it_open() {
     h.click(at);
     h.frame(|ui| scene(ui, &mut open));
     assert!(!open, "a clicked row closes it");
+}
+
+/// The ids `menu`'s body recorded, its direct children in order.
+fn rows_of(h: &Harness, menu: WidgetId) -> Vec<WidgetId> {
+    let body = h.node_of(menu).expect("the menu records");
+    let records = &h.ui().tree(body.plane).records;
+    let end = records.subtree_end()[body.node.idx()].end() as usize;
+    let mut row = body.node.idx() + 1;
+    let mut rows = Vec::new();
+    while row < end {
+        rows.push(records.widget_id()[row]);
+        row = records.subtree_end()[row].end() as usize;
+    }
+    rows
+}
+
+/// How a menu the pointer opens below is built and opened, and the rows Down and Up enter it on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum PointerOpened {
+    Below,
+    Context,
+    Combo,
+    BarTitle,
+}
+
+/// The first Down enters a menu the pointer opened on its first row and the first Up on its last, a
+/// combo's list on its pick either way; the ring shows on the row, and Escape leaves the focus
+/// where it was before the menu opened.
+#[test]
+fn the_first_arrow_enters_a_menu_the_pointer_opened() {
+    use crate::widgets::combo_box::{ComboBox, ComboBoxList};
+    use crate::widgets::menu_bar::MenuBar;
+
+    const LABELS: [&str; 3] = ["A", "B", "C"];
+    let id = trigger_id();
+    let rows = |ui: &mut Ui| {
+        for label in LABELS {
+            MenuItem::new(label).id_salt(label).show(ui);
+        }
+    };
+    for how in [
+        PointerOpened::Below,
+        PointerOpened::Context,
+        PointerOpened::Combo,
+        PointerOpened::BarTitle,
+    ] {
+        let mut pick = "B";
+        let mut record = |ui: &mut Ui| {
+            Panel::vstack()
+                .auto_id()
+                .size(SizeSpec::FILL)
+                .show(ui, |ui| match how {
+                    PointerOpened::Below => {
+                        let trigger = Button::new().id(id).label("menu").show(ui);
+                        Menu::below(&trigger).show(ui, rows);
+                    }
+                    PointerOpened::Context => {
+                        let trigger = Panel::zstack()
+                            .id(id)
+                            .size(60.0)
+                            .sense(Sense::CLICK)
+                            .show(ui, |_| {})
+                            .response;
+                        Menu::context(&trigger).show(ui, rows);
+                    }
+                    PointerOpened::Combo => {
+                        ComboBox::new(&mut pick, LABELS).id(id).show(ui);
+                    }
+                    PointerOpened::BarTitle => {
+                        MenuBar::new().id(id).show(ui, |bar| {
+                            bar.menu("File", rows);
+                        });
+                    }
+                });
+        };
+        let trigger = match how {
+            PointerOpened::BarTitle => MenuBar::title_id(id, "File"),
+            _ => id,
+        };
+        let menu = match how {
+            PointerOpened::Combo => ComboBoxList::menu_id(id),
+            _ => Menu::menu_id(trigger),
+        };
+        let focus_before = (how != PointerOpened::Context).then_some(trigger);
+        for (key, want) in [(Key::ArrowDown, 0_usize), (Key::ArrowUp, 2)] {
+            let want = if how == PointerOpened::Combo { 1 } else { want };
+            let label = format!("{how:?} {key:?}");
+            let mut h = Harness::mono(SURFACE);
+            h.prime(2, &mut record);
+            if how == PointerOpened::Context {
+                h.right_click(id);
+            } else {
+                h.click(trigger);
+            }
+            h.frame(&mut record);
+            h.frame(&mut record);
+            assert!(h.rect(menu).is_some(), "{label}: premise: open");
+            assert_eq!(h.ui().focus(), focus_before, "{label}: a click open");
+            assert!(!h.ui().is_focus_visible(), "{label}");
+
+            h.key(key);
+            h.frame(&mut record);
+            let row = if how == PointerOpened::Combo {
+                menu.with(("option", want))
+            } else {
+                rows_of(&h, menu)[want]
+            };
+            assert_eq!(h.ui().focus(), Some(row), "{label}: the row");
+            assert!(h.ui().is_focus_visible(), "{label}: the ring");
+
+            h.key(Key::Escape);
+            h.frame(&mut record);
+            h.frame(&mut record);
+            assert!(h.rect(menu).is_none(), "{label}: Escape closes it");
+            assert_eq!(h.ui().focus(), focus_before, "{label}: after Escape");
+        }
+    }
+}
+
+/// An arrow group in `Main` stands still under an open menu, whose arrows are its own, though the
+/// group still holds the focus.
+#[test]
+fn an_open_menu_stills_the_arrow_group_under_it() {
+    let [a, b] = ["group-a", "group-b"].map(WidgetId::from_hash);
+    let record = |ui: &mut Ui, open: bool| {
+        Panel::vstack()
+            .auto_id()
+            .arrow_focus(Axis::Y)
+            .show(ui, |ui| {
+                for id in [a, b] {
+                    Button::new().id(id).show(ui);
+                }
+            });
+        if open {
+            // No arrow enters it, so a move could only be the group's.
+            Popup::new()
+                .id(WidgetId::from_hash("over"))
+                .layer(Layer::Menu)
+                .show(ui, |_| {});
+        }
+    };
+    for (open, want) in [(false, b), (true, a)] {
+        let mut h = Harness::mono(SURFACE);
+        h.frame(|ui| record(ui, open));
+        h.ui_mut().set_focus(a);
+        h.frame(|ui| record(ui, open));
+        h.key(Key::ArrowDown);
+        h.frame(|ui| record(ui, open));
+        assert_eq!(h.ui().focus(), Some(want), "menu open {open}");
+    }
 }

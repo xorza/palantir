@@ -631,19 +631,26 @@ fn a_press_on_a_disabled_row_keeps_the_session() {
     }
 }
 
-/// A press on another field while the menu is open ends the session there: the typed 7 commits
-/// once, and the other field keeps the focus.
+/// A press on another field while the menu is open closes the menu alone, as the menu's catcher
+/// lies over that field: the session goes on, with the typed 7 uncommitted. The next press there
+/// ends it, committing the 7 once, and the other field keeps the focus.
 #[test]
-fn a_press_elsewhere_under_an_open_menu_commits_once() {
+fn a_press_outside_the_menu_closes_the_menu_alone() {
     for holder in HOLDERS {
         let mut f = Fixture::new(holder);
         f.open();
         f.h.key(Key::Char('7'));
         f.frames_in_session("typing");
         f.right_click();
-        // A point, as the menu's own catcher lies over the field it is in.
-        f.h.click(Vec2::new(50.0, 20.0));
-        let (commits, handed) = f.commits(3);
+        let elsewhere = Vec2::new(50.0, 20.0);
+        f.h.click(elsewhere);
+        f.frames_in_session("the press that closes the menu");
+        assert!(!Menu::is_open(f.h.ui(), Fixture::id()), "{holder:?}");
+        assert_eq!(f.h.ui().focus(), Some(Fixture::id()), "{holder:?}");
+        f.h.press(elsewhere, PointerButton::Left);
+        let (commits, handed) = f.commits(2);
+        f.h.release(PointerButton::Left);
+        assert_eq!(f.commits(2).0, 0, "{holder:?}: the press alone commits");
         assert_eq!(commits, 1, "{holder:?}");
         f.assert_ended(handed.as_deref(), "7", "the typed 7");
         assert!(!f.is_open(), "{holder:?}: the session ended");

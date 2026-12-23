@@ -11,6 +11,7 @@ use crate::scene::endpoint::Endpoint;
 use crate::scene::layer::Layer;
 use crate::scene::node::Node;
 use crate::scene::node::id_recipe::{IdKind, IdRecipe};
+use crate::scene::node::inherited::Inherited;
 use crate::scene::per_plane::PerPlane;
 use crate::scene::plane::Plane;
 use crate::scene::scrollbars_def::ScrollbarsDef;
@@ -104,7 +105,7 @@ impl Forest {
         let parent = self.cur_parent_id();
         match recipe {
             IdRecipe::Scoped(scoped) => self.ids.resolve_scoped(scoped, parent),
-            IdRecipe::Verbatim(id) => self.ids.resolve(id, IdKind::Explicit),
+            IdRecipe::Verbatim(id) => self.ids.resolve(id, IdKind::Verbatim),
         }
     }
 
@@ -282,7 +283,7 @@ impl Forest {
         let plane = Self::plane_above(active, layer);
         self.trees.ensure(plane);
         self.scratch.ensure(plane);
-        let owner_disabled = self.scratch[active].ancestor_disabled();
+        let inherited = self.scratch[active].inherited();
         let scratch = &mut self.scratch[plane];
         debug_assert!(
             scratch.open_frames.is_empty(),
@@ -291,7 +292,7 @@ impl Forest {
         scratch.pending = Some(PendingRoot {
             placement,
             layer,
-            owner_disabled,
+            inherited,
         });
         self.plane_stack.push(plane);
     }
@@ -335,11 +336,10 @@ impl Forest {
         &self.scratch[self.cur_plane()]
     }
 
-    /// Whether an ancestor of the node being recorded is disabled; the cascade reports it a frame
-    /// late.
+    /// What the next node recorded inherits; the cascade reports it a frame late.
     #[inline]
-    pub(crate) fn ancestor_disabled(&self) -> bool {
-        self.cur_scratch().ancestor_disabled()
+    pub(crate) fn inherited(&self) -> Inherited {
+        self.cur_scratch().inherited()
     }
 
     /// `WidgetId` of the innermost open node in the active plane, or `None` before any.

@@ -460,9 +460,14 @@ impl Tree {
                 placement: pending.map(|pending| pending.placement),
                 layer: pending.map_or(Layer::Main, |pending| pending.layer),
             });
-            // A root raised from a disabled scope disables the whole overlay.
-            if pending.is_some_and(|pending| pending.owner_disabled) {
+            // The whole overlay takes what the scope it was raised from holds: disabled, or gone
+            // with its layout, paint and hits.
+            let inherited = pending.map_or(Inherited::ROOT, |pending| pending.inherited);
+            if inherited.disabled {
                 cols.attrs.set_disabled(true);
+            }
+            if inherited.invisible {
+                cols.layout.meta = cols.layout.meta.with_visibility(Visibility::Collapsed);
             }
         }
         // A rounded clip with no radius is a plain scissor; only here are the request and the

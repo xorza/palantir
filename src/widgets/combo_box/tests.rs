@@ -12,6 +12,7 @@ use crate::theme::combo_box::ComboBoxTheme;
 use crate::ui::Ui;
 use crate::ui::frame_report::FrameProcessing;
 use crate::widget_core::configure::Configure;
+use crate::widgets::button::Button;
 use crate::widgets::combo_box::{ComboBox, ComboBoxList, option_id};
 use crate::widgets::menu::Menu;
 use crate::widgets::panel::Panel;
@@ -160,7 +161,8 @@ fn dropdown_aligns_to_the_full_trigger_rect_when_flipped_above() {
     static OPTIONS: [&str; 3] = ["One", "Two", "Three"];
     let mut h = Harness::mono(SURFACE);
     let id = WidgetId::from_hash("combo");
-    let mut selected = OPTIONS[0];
+    // No option's own value: a pick takes a second pass, which scrolls the list to it.
+    let mut selected = "None";
     let build = |ui: &mut Ui, selected: &mut &'static str| {
         Panel::canvas()
             .id(WidgetId::from_hash("root"))
@@ -414,6 +416,34 @@ fn disabling_an_open_trigger_closes_its_list() {
     assert_eq!(selected, "One", "a click where a row was picks nothing");
 }
 
+/// A click closes the list a click opened and leaves focus on the combo, on the trigger and outside
+/// it alike: a press on the barrier reaches no widget under it.
+#[test]
+fn a_click_that_closes_the_list_gives_focus_back() {
+    static OPTIONS: [&str; 3] = ["One", "Two", "Three"];
+    let [combo, other] = ["combo", "other"].map(WidgetId::from_hash);
+    for outside in [false, true] {
+        let mut selected = OPTIONS[0];
+        let mut record = |ui: &mut Ui| {
+            Panel::hstack().auto_id().gap(200.0).show(ui, |ui| {
+                ComboBox::new(&mut selected, OPTIONS).id(combo).show(ui);
+                Button::new().id(other).label("other").show(ui);
+            });
+        };
+        let mut h = Harness::mono(SURFACE);
+        h.prime(2, &mut record);
+        h.click(combo);
+        h.frame(&mut record);
+        assert!(ComboBoxList::is_open(h.ui(), combo));
+        assert_eq!(h.ui().focus(), Some(combo), "a click focuses the trigger");
+        h.click(h.center_of(if outside { other } else { combo }));
+        h.frame(&mut record);
+        assert!(!ComboBoxList::is_open(h.ui(), combo), "outside {outside}");
+        h.frame(&mut record);
+        assert_eq!(h.ui().focus(), Some(combo), "outside {outside}");
+    }
+}
+
 /// A focused, closed combo box opens on the keys of the WAI-ARIA APG's select-only combobox and
 /// changes no pick: Enter, Space, Alt+Down and Down land on the pick, Up and Home on the first
 /// row, End on the last. A value no option equals marks no row, so those keys land on the first.
@@ -611,4 +641,93 @@ fn the_list_and_a_context_menu_on_the_combo_do_not_collide() {
         "the context menu records"
     );
     assert_ne!(ComboBoxList::menu_id(id), Menu::menu_id(id));
+}
+
+/// A list longer than the room beside its trigger scrolls: it stays inside the window and off the
+/// trigger, opens at the pick on its first frame, End brings its last row in and the wheel moves
+/// its rows. A short one takes the size its rows ask for.
+#[test]
+fn a_long_list_scrolls_and_opens_at_its_pick() {
+    use crate::primitives::input::keyboard::key::Key;
+
+    let options: Vec<String> = (0..40).map(|idx| format!("Option {idx}")).collect();
+    let id = WidgetId::from_hash("combo-long");
+    let list = ComboBoxList::menu_id(id);
+    // By a click, whose frame records twice, or by a call, whose frame does so for the pick alone.
+    let open_by = |pick: usize, by_call: bool| {
+        let mut selected = &options[pick];
+        let mut h = Harness::mono(SURFACE);
+        h.prime(2, |ui| {
+            ComboBox::new(&mut selected, &options).id(id).show(ui);
+        });
+        if by_call {
+            ComboBoxList::open(h.ui_mut(), id);
+        } else {
+            h.click(id);
+        }
+        h.frame(|ui| {
+            ComboBox::new(&mut selected, &options).id(id).show(ui);
+        });
+        h
+    };
+    let frame = |h: &mut Harness, pick: usize| {
+        let mut selected = &options[pick];
+        h.frame(|ui| {
+            ComboBox::new(&mut selected, &options).id(id).show(ui);
+        });
+    };
+    // A row's rect is what the scroll's clip leaves of it, and a row is 36 px tall.
+    let inside = |h: &Harness, idx: usize| h.rect(option_id(list, idx)).unwrap().size.h == 36.0;
+
+    let mut h = open_by(0, false);
+    let trigger = h.rect(id).unwrap();
+    let panel = h.rect(list).unwrap();
+    assert_eq!(panel.min.y, trigger.max().y, "below the trigger");
+    assert_eq!(panel.max().y, 300.0, "to the window's bottom");
+    assert!(inside(&h, 0));
+    assert!(!inside(&h, 39));
+
+    let row = |h: &Harness, idx: usize| h.rect(option_id(list, idx)).unwrap().min.y;
+    let before = row(&h, 3);
+    h.scroll_pixels(panel.center(), Vec2::new(0.0, 25.0));
+    frame(&mut h, 0);
+    assert_eq!(row(&h, 3), before - 25.0, "the wheel moves the rows");
+    frame(&mut h, 0);
+    assert_eq!(
+        row(&h, 3),
+        before - 25.0,
+        "and the pick stays where it went"
+    );
+
+    h.key(Key::ArrowDown);
+    frame(&mut h, 0);
+    h.key(Key::End);
+    frame(&mut h, 0);
+    frame(&mut h, 0);
+    assert!(inside(&h, 39), "End brings the last row in");
+    h.key(Key::ArrowDown);
+    frame(&mut h, 0);
+    frame(&mut h, 0);
+    assert_eq!(h.ui().focus(), Some(option_id(list, 1)));
+    assert!(inside(&h, 1), "and an arrow its own row");
+
+    for by_call in [false, true] {
+        let h = open_by(30, by_call);
+        assert!(inside(&h, 30), "the opening frame shows the pick");
+        assert!(!inside(&h, 0));
+    }
+
+    // Three rows hug: each a row's height, two gaps, and the menu's padding and border.
+    let mut picked = "A";
+    let mut h = Harness::mono(SURFACE);
+    let mut short = |ui: &mut Ui| {
+        ComboBox::new(&mut picked, ["A", "B", "C"]).id(id).show(ui);
+    };
+    h.prime(2, &mut short);
+    h.click(id);
+    h.frame(&mut short);
+    let panel = h.rect(list).unwrap();
+    let rows = [0, 1, 2].map(|idx| h.rect(option_id(list, idx)).unwrap());
+    assert_eq!(rows[0].min - panel.min, panel.max() - rows[2].max());
+    assert_eq!(panel.min.x, h.rect(id).unwrap().min.x);
 }

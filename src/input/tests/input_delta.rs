@@ -4,7 +4,7 @@ use crate::host::harness::Harness;
 use crate::input::tests::forged_focus;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::ui::Ui;
@@ -188,8 +188,11 @@ fn press_release_on_inert_with_no_focus_does_not_request_repaint() {
     h.frame(build_hover_target);
     h.hover(Vec2::new(200.0, 200.0));
     assert!(
-        !h.on_input(InputEvent::PointerPressed(PointerButton::Left))
-            .repaint_requested,
+        !h.on_input(InputEvent::PointerPressed {
+            button: PointerButton::Left,
+            kind: PointerKind::Mouse
+        })
+        .repaint_requested,
         "press on inert surface, no focus → no repaint",
     );
     assert!(
@@ -210,7 +213,10 @@ fn press_on_inert_clears_focus_and_requests_repaint() {
     h.frame(build_hover_target);
     h.ui_mut().set_focus(forged_focus());
     h.hover(Vec2::new(200.0, 200.0));
-    let delta = h.on_input(InputEvent::PointerPressed(PointerButton::Left));
+    let delta = h.on_input(InputEvent::PointerPressed {
+        button: PointerButton::Left,
+        kind: PointerKind::Mouse,
+    });
     assert!(
         delta.repaint_requested,
         "press on inert with prior focus → focus clear → repaint",

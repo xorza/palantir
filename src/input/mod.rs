@@ -45,7 +45,7 @@ use crate::primitives::input::key_class::KeyClass;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
-use crate::primitives::input::pointer::{PointerButton, PointerEvent};
+use crate::primitives::input::pointer::{PointerButton, PointerEvent, PointerKind};
 use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::input::tab_end::TabEnd;
 use crate::primitives::input::watch::{KeyboardWake, PointerWake};
@@ -81,8 +81,7 @@ pub(crate) struct Input {
     frame_quiescent: bool,
     held_text: String,
     scopes: Scopes,
-    focus_policy: FocusPolicy,
-    input_policy: InputPolicy,
+    policies: Policies,
     /// Whether any event this pass wrote state an earlier-recorded widget could have
     /// read (see [`EventOutcome::settles`]); taken by [`Self::take_action_flag`].
     frame_had_action: bool,
@@ -91,6 +90,13 @@ pub(crate) struct Input {
     /// frames so a dormant popup is paged in by the next click.
     watches: Watches,
     queue: InputQueue,
+}
+
+/// What the app sets of how input acts, kept until it sets another.
+#[derive(Clone, Copy, Debug, Default)]
+struct Policies {
+    focus: FocusPolicy,
+    input: InputPolicy,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -110,8 +116,7 @@ impl Input {
             frame_quiescent: false,
             held_text: String::new(),
             scopes: Scopes::default(),
-            focus_policy: FocusPolicy::default(),
-            input_policy: InputPolicy::default(),
+            policies: Policies::default(),
             frame_had_action: false,
             signal_since_last_frame: InputSignal::default(),
             watches: Watches::default(),
@@ -171,7 +176,12 @@ impl Input {
                 })
             }
             KeyClass::Caret if press.mods == Modifiers::NONE => {
-                let group = cascade.arrow_group_of(self.focus.focused()?)?;
+                let focused = self.focus.focused()?;
+                // A group under an open menu stands still: the menu has the arrows.
+                if self.silenced(cascade.endpoint(focused)?.plane) {
+                    return None;
+                }
+                let group = cascade.arrow_group_of(focused)?;
                 let direction = match (group.axis, press.key) {
                     (Axis::Y, Key::ArrowDown) | (Axis::X, Key::ArrowRight) => TabDirection::Next,
                     (Axis::Y, Key::ArrowUp) | (Axis::X, Key::ArrowLeft) => TabDirection::Prev,
@@ -195,7 +205,22 @@ impl Input {
         self.focus.enter_within(FocusEntry {
             within: ancestor,
             end,
+            cause: FocusCause::Program,
         });
+    }
+
+    /// [`Self::set_focus_within`] for a key a widget read as a move of focus.
+    pub(crate) const fn enter_focus_by_key(&mut self, ancestor: WidgetId, end: TabEnd) {
+        self.focus.enter_within(FocusEntry {
+            within: ancestor,
+            end,
+            cause: FocusCause::Keyboard,
+        });
+    }
+
+    /// [`Self::set_focus`] for a key a widget read as a move of focus.
+    pub(crate) const fn move_focus_by_key(&mut self, id: WidgetId) {
+        self.focus.move_to(Some(id), FocusCause::Keyboard);
     }
 
     /// Currently focused widget id, or `None`. See [`Ui::focus`](crate::Ui::focus).
@@ -252,22 +277,22 @@ impl Input {
 
     #[inline]
     pub(crate) const fn focus_policy(&self) -> FocusPolicy {
-        self.focus_policy
+        self.policies.focus
     }
 
     #[inline]
     pub(crate) const fn set_focus_policy(&mut self, policy: FocusPolicy) {
-        self.focus_policy = policy;
+        self.policies.focus = policy;
     }
 
     #[inline]
     pub(crate) const fn input_policy(&self) -> InputPolicy {
-        self.input_policy
+        self.policies.input
     }
 
     #[inline]
     pub(crate) const fn set_input_policy(&mut self, policy: InputPolicy) {
-        self.input_policy = policy;
+        self.policies.input = policy;
     }
 
     #[inline]
@@ -296,20 +321,22 @@ impl Input {
         self.scopes.close(owner);
     }
 
-    /// The state a warmup pass records against: no input, but this state's focus. It takes the
-    /// arranged frame, which the pass fills, and [`Self::adopt_warmup`] brings it back.
+    /// The state a warmup pass records against: no input, but this state's focus and policies. It
+    /// takes the arranged frame, which the pass fills, and [`Self::adopt_warmup`] brings it back.
     pub(crate) fn warmup_scratch(&mut self) -> Self {
         Self {
             arranged: mem::take(&mut self.arranged),
             focus: self.focus.warmup_scratch(),
+            policies: self.policies,
             ..Self::new()
         }
     }
 
-    /// Take back the arranged frame a warmup pass filled, and keep the focus moves and scope
-    /// withdrawals it recorded.
+    /// Take back the arranged frame a warmup pass filled, and keep the policies it set and the
+    /// focus moves and scope withdrawals it recorded.
     pub(crate) fn adopt_warmup(&mut self, warmup: Self) {
         self.arranged = warmup.arranged;
+        self.policies = warmup.policies;
         self.focus.adopt_warmup(&warmup.focus);
         self.scopes.adopt_closing(&warmup.scopes);
     }
@@ -448,7 +475,8 @@ impl Input {
         let mut delivered = false;
         for share in self
             .pointer
-            .scroll_targets
+            .targets
+            .scroll
             .route(wheel)
             .into_iter()
             .flatten()
@@ -524,7 +552,9 @@ impl Input {
     /// The button whose release `event` shows was lost: a press of a button still held.
     const fn lost_release(&self, event: &InputEvent<'_>) -> Option<PointerButton> {
         match *event {
-            InputEvent::PointerPressed(button) if self.pointer.capture(button).is_pressed() => {
+            InputEvent::PointerPressed { button, .. }
+                if self.pointer.capture(button).is_pressed() =>
+            {
                 Some(button)
             }
             _ => None,
@@ -602,7 +632,9 @@ impl Input {
         let outcome = match event {
             InputEvent::PointerMoved(p) => self.on_pointer_moved(p),
             InputEvent::PointerLeft => self.on_pointer_left(),
-            InputEvent::PointerPressed(btn) => self.on_pointer_pressed(btn, double_click, now),
+            InputEvent::PointerPressed { button, kind } => {
+                self.on_pointer_pressed(button, kind, double_click, now)
+            }
             InputEvent::PointerReleased(btn) => self.on_pointer_released(btn),
             InputEvent::Scroll(wheel) => self.on_scroll(wheel),
             InputEvent::Pinch(factor) => self.on_pinch(factor),
@@ -645,27 +677,23 @@ impl Input {
     }
 
     fn on_pointer_moved(&mut self, p: Vec2) -> EventOutcome {
-        let prev_hover = self.pointer.under_pointer;
-        let prev_scroll = self.pointer.scroll_targets;
-        let prev_pinch = self.pointer.pinch_target;
+        let prev = self.pointer.targets;
         let latched = self.pointer.move_to(p);
+        for button in PointerButton::ALL {
+            if latched[button.idx()] {
+                self.queue.note_capture(button);
+            }
+        }
         self.refresh_pointer_targets();
         let move_watched = self.push_pointer_event(PointerWake::MOVE, Some(p), PointerEvent::Moved);
         EventOutcome {
-            repaint: self.pointer.under_pointer != prev_hover
-                || self.pointer.scroll_targets != prev_scroll
-                || self.pointer.pinch_target != prev_pinch
-                || self.pointer.any_press()
-                || move_watched,
-            settles: latched,
+            repaint: self.pointer.targets != prev || self.pointer.any_press() || move_watched,
+            settles: latched.contains(&true),
         }
     }
 
     fn on_pointer_left(&mut self) -> EventOutcome {
-        let observable = self.pointer.under_pointer.is_some()
-            || self.pointer.scroll_targets.any()
-            || self.pointer.pinch_target.is_some()
-            || self.pointer.any_press();
+        let observable = self.pointer.targets.any() || self.pointer.any_press();
         self.pointer.pos = None;
         self.refresh_pointer_targets();
         let pointer_watched = self.push_unclassed(PointerEvent::Left);
@@ -675,6 +703,7 @@ impl Input {
     fn on_pointer_pressed(
         &mut self,
         btn: PointerButton,
+        kind: PointerKind,
         double_click: Duration,
         now: Duration,
     ) -> EventOutcome {
@@ -696,7 +725,7 @@ impl Input {
         );
         match hit.zip(pointer_pos) {
             Some((target, pos)) => {
-                cap.begin_press(target, pos, now, double_click);
+                cap.begin_press(target, pos, kind, now, double_click);
                 self.queue.note_capture(btn);
             }
             None => cap.break_run(),
@@ -705,12 +734,12 @@ impl Input {
         // independent of clickability).
         let prev_focus = self.focus.focused();
         if btn == PointerButton::Left {
-            let next = match (targets.and_then(|t| t.focus), self.focus_policy) {
+            let next = match (targets.and_then(|t| t.focus), self.policies.focus) {
                 (Some(id), _) => Some(id),
                 (None, FocusPolicy::ClearOnMiss) => None,
                 (None, FocusPolicy::PreserveOnMiss) => prev_focus,
             };
-            self.focus.move_to(next, FocusCause::Pointer);
+            self.focus.press(next, hit, &self.arranged.cascade);
         }
         // A press on inert surface is a no-op, so `OnDelta` stays on the paint-anim path.
         EventOutcome {
@@ -743,7 +772,7 @@ impl Input {
     }
 
     fn on_pinch(&mut self, factor: ZoomFactor) -> EventOutcome {
-        let target = self.pointer.pinch_target;
+        let target = self.pointer.targets.pinch;
         if let Some(target) = target {
             let delta = self.pointer.delta_mut(target);
             delta.zoom = delta.zoom.combine(factor);
@@ -833,9 +862,8 @@ impl Input {
         self.frame_had_action = false;
     }
 
-    /// Re-resolve `hovered`, `scroll_targets` and `pinch_target` from `pointer_pos`; their one
-    /// owner. Also routes the held pointer after cold-start warmup, whose events hit an empty
-    /// cascade.
+    /// Re-resolve what the pointer hits. Also routes the held pointer after cold-start warmup,
+    /// whose events hit an empty cascade.
     pub(crate) fn refresh_pointer_targets(&mut self) {
         self.pointer.retarget(&self.arranged.cascade);
     }
@@ -899,10 +927,7 @@ impl Input {
     /// off the surface.
     fn snapshot_frame_quiescent(&mut self) {
         debug_assert!(
-            self.pointer.pos.is_some()
-                || (self.pointer.under_pointer.is_none()
-                    && !self.pointer.scroll_targets.any()
-                    && self.pointer.pinch_target.is_none()),
+            self.pointer.pos.is_some() || !self.pointer.targets.any(),
             "a routed target outlived the pointer, so `pointer_pos.is_none()` \
              no longer answers for it",
         );
@@ -987,11 +1012,11 @@ pub(crate) mod internals {
     /// Routing state the widget suites assert on.
     impl Input {
         pub(crate) const fn scroll_targets(&self) -> ScrollTargets {
-            self.pointer.scroll_targets
+            self.pointer.targets.scroll
         }
 
         pub(crate) const fn pinch_target(&self) -> Option<WidgetId> {
-            self.pointer.pinch_target
+            self.pointer.targets.pinch
         }
     }
 }

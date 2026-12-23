@@ -288,7 +288,10 @@ fn tooltip_section(ui: &mut Ui, k: Kit, s: &mut State) {
                         ("one", "Hover, then move to the next item within a second."),
                         ("two", "This one showed at once — the warmup window."),
                         ("three", "Scanning a row stays quick."),
-                        ("four", "Pause for a second and the next one waits again."),
+                        (
+                            "four",
+                            "Leave the row for a second and the next one waits again.",
+                        ),
                         ("five", "Last one."),
                     ] {
                         let r = Button::new().id_salt(label).label(label).show(ui);

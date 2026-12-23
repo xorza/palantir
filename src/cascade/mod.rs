@@ -92,10 +92,10 @@ pub(crate) enum TabDomain {
     Within(WidgetId),
 }
 
-/// What a press lands on: the topmost clickable row under the point and the topmost focusable
-/// one, from a single reverse scan. The answers are independent (clicking a `Button` must not
-/// steal focus from a `TextEdit`) except that a disabled row absorbs the press, so `focus` is
-/// whatever sat above it, `None` if nothing did.
+/// What a press lands on: the topmost clickable row under the point, and the topmost focusable
+/// one that is it, an ancestor of it, or above it, from a single reverse scan. A focusable widget
+/// the press target covers takes nothing, as the press does not reach it. A disabled row absorbs
+/// the press, so `focus` is whatever sat above it, `None` if nothing did.
 #[derive(Default, Clone, Copy, Debug)]
 pub(crate) struct PressTargets {
     pub(crate) click: Option<WidgetId>,
@@ -104,11 +104,18 @@ pub(crate) struct PressTargets {
 
 /// Topmost interactive row under a point for each independent sense filter
 /// (hover, each wheel axis, pinch), from one reverse scan.
-#[derive(Default, Clone, Copy, Debug)]
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct HitTargets {
     pub(crate) hover: Option<WidgetId>,
     pub(crate) scroll: ScrollTargets,
+    /// Apart from scroll, so a widget can pan without pinch-zooming.
     pub(crate) pinch: Option<WidgetId>,
+}
+
+impl HitTargets {
+    pub(crate) const fn any(self) -> bool {
+        self.hover.is_some() || self.scroll.any() || self.pinch.is_some()
+    }
 }
 
 impl Cascade {
@@ -226,8 +233,8 @@ impl Cascade {
     }
 
     /// The press and focus targets in one reverse walk; see [`PressTargets`]. The predicates
-    /// differ (`Sense::clicks` vs `HitRow::focusable`). Focus passes through the press target to
-    /// a focusable ancestor, but a disabled target ends both.
+    /// differ (`Sense::clicks` vs `HitRow::focusable`). Focus goes to the press target or a
+    /// focusable ancestor of it, and a disabled target ends both.
     pub(crate) fn hit_test_press(&self, pos: Vec2) -> PressTargets {
         let mut targets = PressTargets::default();
         for row in self.hits_under(pos) {
@@ -237,7 +244,12 @@ impl Cascade {
                     break;
                 }
             }
-            if targets.focus.is_none() && row.focusable {
+            if targets.focus.is_none()
+                && row.focusable
+                && targets
+                    .click
+                    .is_none_or(|click| self.is_within(click, row.widget_id))
+            {
                 targets.focus = Some(row.widget_id);
             }
             if targets.click.is_some() && targets.focus.is_some() {
@@ -307,8 +319,9 @@ impl Cascade {
         }
     }
 
-    /// The plane root `id` was recorded under, or `None` when `id` is not in the latest run.
-    fn root_of(&self, id: WidgetId) -> Option<&RootRow> {
+    /// The plane root `id` was recorded under, or `None` when `id` is not in the latest run or its
+    /// root is invisible.
+    pub(crate) fn root_of(&self, id: WidgetId) -> Option<&RootRow> {
         let plane = self.endpoint(id)?.plane;
         self.roots
             .iter()

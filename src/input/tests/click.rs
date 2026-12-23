@@ -3,7 +3,7 @@ use crate::input::capture::DOUBLE_CLICK_INTERVAL;
 use crate::input::tests::{BUTTON_SURFACE, build_button, fixed_button};
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::ui::Ui;
@@ -439,7 +439,10 @@ fn left_and_right_click_are_independent() {
 
     // Left-press, then a right press+release while left is held: latch separately.
     h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
-    h.on_input(InputEvent::PointerPressed(PointerButton::Right));
+    h.on_input(InputEvent::PointerPressed {
+        button: PointerButton::Right,
+        kind: PointerKind::Mouse,
+    });
     h.release(PointerButton::Right);
     h.release(PointerButton::Left);
 
@@ -485,13 +488,19 @@ fn press_started_counts_multi_press_runs() {
     assert_eq!(probe(&mut h), 0, "the count clears off the press frame");
 
     h.advance(IN_WINDOW);
-    h.on_input(InputEvent::PointerPressed(PointerButton::Left));
+    h.on_input(InputEvent::PointerPressed {
+        button: PointerButton::Left,
+        kind: PointerKind::Mouse,
+    });
     assert_eq!(probe(&mut h), 2, "same-spot follow-up chains");
     h.release(PointerButton::Left);
     probe(&mut h);
 
     h.advance(IN_WINDOW);
-    h.on_input(InputEvent::PointerPressed(PointerButton::Left));
+    h.on_input(InputEvent::PointerPressed {
+        button: PointerButton::Left,
+        kind: PointerKind::Mouse,
+    });
     assert_eq!(probe(&mut h), 3, "third press keeps counting");
     h.release(PointerButton::Left);
     probe(&mut h);

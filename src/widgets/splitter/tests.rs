@@ -96,7 +96,6 @@ fn divider_drag_maps_pointer_to_ratio_without_relayout() {
 
     // Release commits the held ratio.
     h.release(PointerButton::Left);
-    h.hover(Vec2::new(100.0, 50.0));
     let released = frame_with(&mut h, &mut ratio);
     assert_eq!(
         ratio,
@@ -110,6 +109,7 @@ fn divider_drag_maps_pointer_to_ratio_without_relayout() {
         .b()
         .expect("pass B")
         .assert_signals(false, false, "pass B");
+    h.hover(Vec2::new(100.0, 50.0));
     let after = frame_with(&mut h, &mut ratio);
     assert_eq!(after.len(), 1);
     after.a().assert_signals(false, false, "after");

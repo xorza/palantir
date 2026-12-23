@@ -5,7 +5,7 @@ use crate::primitives::input::zoom_factor::ZoomFactor;
 
 fn pinch_state() -> Input {
     let mut state = Input::new();
-    state.pointer.pinch_target = Some(pinch_id());
+    state.pointer.targets.pinch = Some(pinch_id());
     state
 }
 

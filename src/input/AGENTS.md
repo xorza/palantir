@@ -18,6 +18,21 @@ its only substitution.
   ([Microsoft's sample](https://devblogs.microsoft.com/oldnewthing/20030807-00/?p=42963)).
   Refused: one lane, multiplied, which makes a wheel zoom jump
   ([GTK #1408](https://gitlab.gnome.org/GNOME/gtk/issues/1408)).
+- **A field takes the chords it binds and no others**, six of them, so an app's Ctrl+Shift+A
+  reaches it past a focused field. Refused: every chord on an edit letter, which the field swallows
+  and does nothing with.
+- **A press focuses what it hit or a focusable ancestor of it**, never what lies under a cover.
+- **An event waits while one of its frame reads the state it changes.** A move waits for a press or
+  release, an arrow for typed keys, a composition for a Tab. Cost: one frame, once a gesture.
+  Refused: holding the pointer's leaving alone, with which a press reads the place a later move took
+  it to.
+- **A press says whether a mouse or a finger made it, and a finger has its own limits**, 18 px to a
+  drag and 100 px between two taps, Flutter's
+  [`kTouchSlop`](https://api.flutter.dev/flutter/gestures/kTouchSlop-constant.html) and
+  [`kDoubleTapSlop`](https://api.flutter.dev/flutter/gestures/kDoubleTapSlop-constant.html): the
+  mouse's 5 px loses 12 of 20 double taps (`.notes/research/2026-12-23-touch-slop.md`). Price: two
+  quick taps up to 100 px apart on one widget are a double click. Refused: wider limits for both,
+  which make a mouse's drag start late; the kind on every pointer event, which only a press reads.
 - **Activation**: Space and Enter fold into one left click, a toggle takes Space alone, as
   WAI-ARIA leaves Enter to the form; a focused widget takes those keys and no letter, as a Qt or
   GTK button accepts only the keys it acts on.

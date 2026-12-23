@@ -16,7 +16,6 @@ use crate::primitives::math::domain;
 use crate::primitives::text::text_input::TextInput;
 use crate::scene::node::node_mode::NodeMode;
 use crate::shape::Shape;
-use crate::theme::Theme;
 use crate::theme::segmented::SegmentedTheme;
 use crate::theme::text_style::TextStyle;
 use crate::theme::toggle::ToggleTheme;
@@ -173,11 +172,8 @@ impl<T: PartialEq> OptionsRun<'_, T> {
         } else {
             arrow_target(ui, group, memory)
         };
-        let entry = match memory.checked {
-            Some(checked) if !memory.disabled[checked as usize] => None,
-            _ => memory.first_enabled(),
-        };
-        memory.disabled.clear();
+        let entry = memory.entry();
+        memory.skipped.clear();
         let mut options = RadioOptions {
             selected,
             group,
@@ -186,7 +182,7 @@ impl<T: PartialEq> OptionsRun<'_, T> {
             entry,
             checked: None,
             changed: false,
-            disabled: &mut memory.disabled,
+            skipped: &mut memory.skipped,
         };
         body(ui, &mut options);
         let RadioOptions {
@@ -198,6 +194,10 @@ impl<T: PartialEq> OptionsRun<'_, T> {
             ui.set_focus(option_id(group, target));
         }
         memory.checked = checked;
+        // The Tab stop is known only once the body has recorded its options.
+        if memory.entry() != entry {
+            ui.request_relayout();
+        }
         changed
     }
 }
@@ -209,15 +209,15 @@ impl<T> Configure for RadioGroup<'_, T> {
     }
 }
 
-/// The option an arrow pressed this frame moves to, from last frame's options: the next enabled
+/// The option an arrow pressed this frame moves to, from last frame's options: the next reachable
 /// one after the focused one for Right or Down, the previous for Left or Up, wrapping, as APG's
 /// radio group skips a disabled radio. `None` without an arrow, while focus sits on no option, or
-/// with no other option enabled.
+/// with no other option reachable.
 fn arrow_target(ui: &mut Ui, group: WidgetId, memory: &GroupMemory) -> Option<u32> {
     // Every key is read, not short-circuited, so each stays watched for the wake gate.
     let next = [Key::ArrowRight, Key::ArrowDown].map(|key| ui.shortcut_pressed(key));
     let prev = [Key::ArrowLeft, Key::ArrowUp].map(|key| ui.shortcut_pressed(key));
-    let count = memory.disabled.len();
+    let count = memory.skipped.len();
     let step = match (next.contains(&true), prev.contains(&true)) {
         (true, false) => 1,
         (false, true) => count.checked_sub(1)?,
@@ -226,7 +226,7 @@ fn arrow_target(ui: &mut Ui, group: WidgetId, memory: &GroupMemory) -> Option<u3
     let focused = (0..count).find(|&idx| ui.is_focus_within(option_id(group, idx as u32)))?;
     (1..count)
         .map(|hop| (focused + hop * step) % count)
-        .find(|&idx| !memory.disabled[idx])
+        .find(|&idx| !memory.skipped[idx])
         .map(|idx| idx as u32)
 }
 
@@ -234,13 +234,13 @@ pub(crate) fn option_id(group: WidgetId, idx: u32) -> WidgetId {
     group.with(("option", idx))
 }
 
-/// What a group keeps from its last frame: which of the options its body recorded were disabled,
-/// in record order, and the one that showed checked. An arrow steps among last frame's options,
-/// and while no enabled one is checked the first enabled one is the Tab stop. The mask is
-/// cleared and filled each frame, so it allocates only when the group grows.
+/// What a group keeps from its last frame: which of the options its body recorded no key reaches,
+/// disabled or hidden by themselves or by a scope around them, in record order, and the one that
+/// showed checked. An arrow steps among last frame's options. The mask is cleared and filled each
+/// frame, so it allocates only when the group grows.
 #[derive(Debug, Default)]
 struct GroupMemory {
-    disabled: Vec<bool>,
+    skipped: Vec<bool>,
     checked: Option<u32>,
     pill: PillMemory,
     /// A segment track's grid tracks, one per option, refilled each frame.
@@ -256,11 +256,16 @@ struct PillMemory {
 }
 
 impl GroupMemory {
-    fn first_enabled(&self) -> Option<u32> {
-        self.disabled
-            .iter()
-            .position(|&disabled| !disabled)
-            .map(|idx| idx as u32)
+    /// The Tab stop while no reachable option is checked: the first reachable one.
+    fn entry(&self) -> Option<u32> {
+        match self.checked {
+            Some(checked) if !self.skipped[checked as usize] => None,
+            _ => self
+                .skipped
+                .iter()
+                .position(|&skipped| !skipped)
+                .map(|idx| idx as u32),
+        }
     }
 }
 
@@ -285,12 +290,12 @@ pub struct RadioOptions<'g, T> {
     /// The option an arrow checks this frame; while set, a click checks nothing, so one option
     /// shows checked.
     target: Option<u32>,
-    /// The Tab stop while last frame checked no enabled option: the first enabled one.
+    /// The Tab stop while last frame checked no reachable option ([`GroupMemory::entry`]).
     entry: Option<u32>,
     checked: Option<u32>,
     changed: bool,
-    /// Each recorded option's own disabled flag, in record order.
-    disabled: &'g mut Vec<bool>,
+    /// Whether no key reaches each recorded option ([`GroupMemory`]), in record order.
+    skipped: &'g mut Vec<bool>,
 }
 
 impl<'g, T: PartialEq> RadioOptions<'g, T> {
@@ -298,18 +303,17 @@ impl<'g, T: PartialEq> RadioOptions<'g, T> {
     #[track_caller]
     pub fn option(&mut self, value: T) -> RadioOption<'_, 'g, T> {
         let widget = match self.look {
-            OptionLook::Pip(slot) => {
-                let mut row = ToggleRow::new();
-                row.style = Some(slot);
-                OptionWidget::Pip(row)
-            }
+            OptionLook::Pip(slot) => OptionWidget::Pip {
+                row: ToggleRow::new(),
+                slot,
+            },
             OptionLook::Segment {
                 slot,
                 pill_at,
                 axis,
             } => {
                 let idx =
-                    u32::try_from(self.disabled.len()).expect("a group holds under 2^32 options");
+                    u32::try_from(self.skipped.len()).expect("a group holds under 2^32 options");
                 let place = SegmentPlace { axis, idx, pill_at };
                 OptionWidget::Segment(SegmentOption::new(slot, place))
             }
@@ -336,23 +340,20 @@ pub struct RadioOption<'o, 'g, T> {
 
 #[derive(Debug)]
 enum OptionWidget<'o> {
-    Pip(ToggleRow<'o>),
+    Pip {
+        row: ToggleRow<'o>,
+        slot: &'o ToggleTheme,
+    },
     Segment(SegmentOption<'o>),
 }
 
 impl<'o, T: PartialEq> RadioOption<'o, '_, T> {
     /// Label text.
     pub fn label(mut self, label: impl Into<TextInput<'o>>) -> Self {
-        self.widget = match self.widget {
-            OptionWidget::Pip(mut row) => {
-                row.label = label.into();
-                OptionWidget::Pip(row)
-            }
-            OptionWidget::Segment(mut segment) => {
-                segment.label = label.into();
-                OptionWidget::Segment(segment)
-            }
-        };
+        match &mut self.widget {
+            OptionWidget::Pip { row, .. } => row.label = label.into(),
+            OptionWidget::Segment(segment) => segment.label = label.into(),
+        }
         self
     }
 
@@ -395,7 +396,12 @@ impl<'o, T: PartialEq> RadioOption<'o, '_, T> {
     fn record(mut self, ui: &mut Ui, glyph: impl Glyph) -> ValueResponse {
         let node = self.configure();
         let auto_id = node.has_auto_id();
-        let disabled = node.widget.authored().disabled();
+        let own = node.widget.authored();
+        let inherited = ui.recording_inherited();
+        let skipped = own.disabled()
+            || !own.visibility().is_visible()
+            || inherited.disabled
+            || inherited.invisible;
         assert!(auto_id, "a radio option takes its id from its group");
         let Self {
             options,
@@ -403,20 +409,20 @@ impl<'o, T: PartialEq> RadioOption<'o, '_, T> {
             widget,
             icon: _,
         } = self;
-        let idx = u32::try_from(options.disabled.len()).expect("a group holds under 2^32 options");
-        options.disabled.push(disabled);
+        let idx = u32::try_from(options.skipped.len()).expect("a group holds under 2^32 options");
+        options.skipped.push(skipped);
         let pick = Pick {
             selected: &mut *options.selected,
             value,
-            arrow: options.target.map(|target| target == idx && !disabled),
+            arrow: options.target.map(|target| target == idx && !skipped),
         };
         let id = option_id(options.group, idx);
         let checked = pick.shows_checked();
-        let tab_stop = (checked && !disabled) || options.entry == Some(idx);
+        let tab_stop = (checked && !skipped) || options.entry == Some(idx);
         let shown = match widget {
-            OptionWidget::Pip(mut row) => {
+            OptionWidget::Pip { mut row, slot } => {
                 row.widget.configure().id(id).tab_stop(tab_stop);
-                row.show(ui, pick, glyph)
+                row.show(ui, slot, pick, glyph)
             }
             OptionWidget::Segment(mut segment) => {
                 segment.widget.configure().id(id).tab_stop(tab_stop);
@@ -435,7 +441,7 @@ impl<T> Configure for RadioOption<'_, '_, T> {
     #[inline]
     fn configure(&mut self) -> Configurator<'_> {
         match &mut self.widget {
-            OptionWidget::Pip(row) => row.widget.configure(),
+            OptionWidget::Pip { row, .. } => row.widget.configure(),
             OptionWidget::Segment(segment) => segment.widget.configure(),
         }
     }
@@ -471,10 +477,6 @@ impl<T: PartialEq> ToggleFace for Pick<'_, T> {
             checked: checked || changed,
             changed,
         }
-    }
-
-    fn slot(theme: &Theme) -> &ToggleTheme {
-        &theme.radio
     }
 
     fn pill(slot: &ToggleTheme) -> Option<f32> {

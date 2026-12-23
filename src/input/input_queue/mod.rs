@@ -19,14 +19,14 @@ pub(super) const MAX_HELD: usize = 1024;
 /// Events held back for a later frame, and what the current frame already changed.
 ///
 /// Widgets read keys, pointer edges and scroll deltas once a frame, against the focus owner, the
-/// modifiers and each button's capture as they stand after every admitted event. An event that
-/// would change one of those levels under an earlier event of the frame waits, and so does
-/// everything behind it. A modifier change waits rather than each pointer event carrying its own
-/// set, because a frame's summed scroll delta has no single set.
+/// modifiers, the pointer's position and each button's capture as they stand after every admitted
+/// event. An event that would change one of those levels under an earlier event of the frame waits,
+/// and so does everything behind it. A modifier change waits rather than each pointer event
+/// carrying its own set, because a frame's summed scroll delta has no single set.
 #[derive(Debug, Default)]
 pub(crate) struct InputQueue {
     pending: VecDeque<HeldEvent>,
-    /// Buttons whose capture began or ended this frame.
+    /// Buttons whose capture began, latched a drag or ended this frame.
     buttons: [bool; PointerButton::COUNT],
     /// This frame's command key (typed nothing, not a bare modifier); repeats ride along.
     command_key: Option<Key>,
@@ -52,6 +52,16 @@ pub(super) fn is_bare_modifier(key: Key, text: KeyText) -> bool {
     key == Key::Other && text.is_empty()
 }
 
+/// Whether a press of `key` may move focus as the frame starts: Tab, and an arrow in an arrow
+/// group. Refused: asking whether this arrow moves it, as the groups known here are the last
+/// pass's; an arrow behind a typed key waits a frame either way.
+const fn moves_focus(key: Key) -> bool {
+    matches!(
+        key,
+        Key::Tab | Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight
+    )
+}
+
 impl InputQueue {
     pub(super) fn is_empty(&self) -> bool {
         self.pending.is_empty()
@@ -75,34 +85,31 @@ impl InputQueue {
     pub(super) fn admits(&self, event: &InputEvent<'_>) -> bool {
         match *event {
             // A left press moves focus, so keys already read this frame would reach the new owner.
-            InputEvent::PointerPressed(button) => {
+            InputEvent::PointerPressed { button, .. } => {
                 !self.buttons[button.idx()] && (button != PointerButton::Left || !self.key_pressed)
             }
             InputEvent::PointerReleased(button) => !self.buttons[button.idx()],
             InputEvent::KeyDown { key, repeat, .. } => match self.command_key {
                 Some(held) => repeat && key == held,
-                // Tab moves focus before any widget reads the keys typed ahead of it.
-                None => key != Key::Tab || !self.key_pressed,
+                // It moves focus before any widget reads the keys typed ahead of it.
+                None => !self.key_pressed || !moves_focus(key),
             },
-            // Committed text is typed text.
-            InputEvent::ImeCommit(_) => self.command_key.is_none(),
-            InputEvent::ModifiersChanged(_) => !self.pointer_edge,
-            // It ends every capture, so it waits for a frame that changed none.
-            InputEvent::SurfaceFocusLost => !self.buttons.contains(&true),
+            // Committed text is typed text, and a composition goes to the widget focused as it
+            // starts, which a command key may move.
+            InputEvent::ImeCommit(_) | InputEvent::ImePreedit(_) => self.command_key.is_none(),
+            // A lost surface clears the modifiers and ends every capture.
+            InputEvent::ModifiersChanged(_) | InputEvent::SurfaceFocusLost => !self.pointer_edge,
             // A tap's press and release may share a frame, as they do in egui's: the key reads
             // pressed and released, and not held. Holding a release back a frame would cost every
             // fast typist a frame per key.
-            InputEvent::KeyUp { .. }
-            | InputEvent::PointerMoved(_)
-            | InputEvent::PointerLeft
-            | InputEvent::Scroll(_)
-            | InputEvent::Pinch(_)
-            | InputEvent::ImePreedit(_) => true,
+            InputEvent::KeyUp { .. } | InputEvent::Scroll(_) | InputEvent::Pinch(_) => true,
+            // A press or a release is read at the position it came in at.
+            InputEvent::PointerMoved(_) | InputEvent::PointerLeft => !self.buttons.contains(&true),
         }
     }
 
-    /// `button`'s capture began or ended this frame. Presses that hit nothing are not noted, so a
-    /// click on inert surface asks for no frame.
+    /// `button`'s capture began, latched a drag or ended this frame. Presses that hit nothing are
+    /// not noted, so a click on inert surface asks for no frame.
     pub(super) const fn note_capture(&mut self, button: PointerButton) {
         self.buttons[button.idx()] = true;
         self.pointer_edge = true;

@@ -2,7 +2,7 @@
 //! could not be played.
 
 use crate::driver::locator::Found;
-use crate::input::capture::DRAG_THRESHOLD;
+use crate::primitives::input::pointer::PointerKind;
 use crate::window::error::ScreenshotRefusal;
 use glam::Vec2;
 use std::error;
@@ -194,8 +194,9 @@ impl Display for PlayError {
             ),
             Self::ShortDrag { travel } => write!(
                 f,
-                "a drag of {travel} px is under the {DRAG_THRESHOLD} px a drag starts at, so it \
-                 would play as a click; drag farther"
+                "a drag of {travel} px is under the {} px a drag starts at, so it would play as a \
+                 click; drag farther",
+                PointerKind::Mouse.drag_threshold()
             ),
             Self::EmptyRegion => f.write_str("the region holds no pixel of the window"),
             Self::ScreenshotsFull => {

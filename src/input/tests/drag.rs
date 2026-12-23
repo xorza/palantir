@@ -3,7 +3,7 @@ use crate::input::capture::DRAG_THRESHOLD;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::response::Response;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::Sizing;
 use crate::scene::layer::Layer;
@@ -137,7 +137,10 @@ fn held_is_rect_independent_unlike_pressed() {
         "hover without press is neither"
     );
 
-    h.on_input(InputEvent::PointerPressed(PointerButton::Left));
+    h.on_input(InputEvent::PointerPressed {
+        button: PointerButton::Left,
+        kind: PointerKind::Mouse,
+    });
     let r = h.response_in(id(), build_clickable);
     assert!(
         r.left.held() && r.is_pressed(),
@@ -203,7 +206,10 @@ fn each_latched_button_reports_its_own_drag() {
     h.frame(build_draggable);
     h.press(Vec2::new(20.0, 20.0), PointerButton::Left);
     h.drag_to(Vec2::new(40.0, 20.0)); // latches left
-    h.on_input(InputEvent::PointerPressed(PointerButton::Middle));
+    h.on_input(InputEvent::PointerPressed {
+        button: PointerButton::Middle,
+        kind: PointerKind::Mouse,
+    });
     h.drag_to(Vec2::new(100.0, 60.0)); // latches middle
 
     let r = h.response_in(id(), build_draggable);

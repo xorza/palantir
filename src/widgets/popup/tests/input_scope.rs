@@ -5,7 +5,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::anchor::Anchor;
@@ -52,8 +52,10 @@ fn outside_pointer_gestures_do_not_leak_to_main() {
         h.scroll_pixels(outside, Vec2::new(0.0, 25.0));
         h.on_input(InputEvent::Scroll(WheelDelta::notches(Vec2::new(0.0, 3.0))));
         h.on_input(InputEvent::Pinch(ZoomFactor::new(1.4).unwrap()));
-        h.on_input(InputEvent::PointerPressed(PointerButton::Middle));
-        h.hover(outside + Vec2::new(40.0, 0.0));
+        h.on_input(InputEvent::PointerPressed {
+            button: PointerButton::Middle,
+            kind: PointerKind::Mouse,
+        });
 
         let bg = h.response_in(bg_id, scene);
         assert_eq!(
@@ -67,6 +69,8 @@ fn outside_pointer_gestures_do_not_leak_to_main() {
             "{mode:?}: scroll lines"
         );
         assert_eq!(bg.scroll.zoom.get() != 1.0, leaks, "{mode:?}: pinch zoom");
+        h.hover(outside + Vec2::new(40.0, 0.0));
+        let bg = h.response_in(bg_id, scene);
         assert_eq!(bg.middle.drag.is_live(), leaks, "{mode:?}: middle drag");
         h.release(PointerButton::Middle);
     }
@@ -113,13 +117,16 @@ fn each_click_outside_mode_decides_whether_main_sees_the_press() {
 
 /// The key-scope claim is the other capture, and `None` drops it too: a host that can be clicked
 /// but not typed into is just as dead. The body holds a button, as a toast's Undo, whose own
-/// Space and Enter scope claims no layer.
+/// Space and Enter scope claims no layer. A disabled popup claims as an enabled one does.
 #[test]
 fn only_pass_through_leaves_the_keyboard_to_the_layers_below() {
-    for (mode, main_reads_key) in [
-        (Some(ClickOutside::Block), false),
-        (Some(ClickOutside::Dismiss), false),
-        (None, true),
+    for (mode, disabled, main_reads_key) in [
+        (Some(ClickOutside::Block), false, false),
+        (Some(ClickOutside::Dismiss), false, false),
+        (None, false, true),
+        (Some(ClickOutside::Block), true, false),
+        (Some(ClickOutside::Dismiss), true, false),
+        (None, true, true),
     ] {
         let mut h = Harness::mono(SURFACE);
         let scene = |ui: &mut Ui| {
@@ -133,6 +140,7 @@ fn only_pass_through_leaves_the_keyboard_to_the_layers_below() {
                         .anchor(Anchor::at_point(ANCHOR))
                         .id(WidgetId::from_hash("test-popup"))
                         .click_outside(mode)
+                        .disabled(disabled)
                         .show(ui, |ui| {
                             Panel::vstack()
                                 .id(WidgetId::from_hash("popup-content"))
@@ -156,7 +164,7 @@ fn only_pass_through_leaves_the_keyboard_to_the_layers_below() {
 
         assert_eq!(
             saw, main_reads_key,
-            "{mode:?}: whether Main still reads the keyboard under the popup",
+            "{mode:?}, disabled {disabled}: whether Main still reads the keyboard under the popup",
         );
     }
 }

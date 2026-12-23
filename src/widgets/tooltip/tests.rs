@@ -18,7 +18,7 @@ use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
-use crate::widgets::tooltip::{Tooltip, TooltipGlobal, TooltipState};
+use crate::widgets::tooltip::{LastTooltip, Tooltip, TooltipState};
 use glam::{UVec2, Vec2};
 use std::time::Duration;
 
@@ -302,7 +302,7 @@ fn tooltip_state_is_swept_with_trigger_while_global_state_persists() {
         "an idle trigger must not materialize a state row",
     );
     assert!(
-        h.ui().singleton::<TooltipGlobal>().is_none(),
+        h.ui().singleton::<LastTooltip>().is_none(),
         "nothing has been visible yet, so the singleton holds no value either",
     );
 
@@ -320,7 +320,7 @@ fn tooltip_state_is_swept_with_trigger_while_global_state_persists() {
         "per-trigger state must not use an unrecorded synthetic id",
     );
     assert!(
-        h.ui().singleton::<TooltipGlobal>().is_some(),
+        h.ui().singleton::<LastTooltip>().is_some(),
         "the intentional global singleton must exist",
     );
 
@@ -329,7 +329,7 @@ fn tooltip_state_is_swept_with_trigger_while_global_state_persists() {
     });
 
     assert!(h.ui().state::<TooltipState>(trigger_id).is_none());
-    assert!(h.ui().singleton::<TooltipGlobal>().is_some());
+    assert!(h.ui().singleton::<LastTooltip>().is_some());
 }
 
 /// Over N frames with a fixed dt, hovering throughout: invisible until `time >= delay`, then
@@ -648,4 +648,64 @@ fn a_press_or_escape_dismisses_until_the_pointer_leaves() {
         assert!(!show(&mut h, false), "{dismiss}: the pointer left");
         assert!(show(&mut h, true), "{dismiss}: shown on the return");
     }
+}
+
+/// A tooltip stays warm from the frame that hides it, however long it was read: the next trigger
+/// shows its own at once, recorded before the last one or after it, and for the theme's second of
+/// warmup after the pointer left for empty space. A trigger that left the tree while its tooltip
+/// showed warms nothing.
+#[test]
+fn a_tooltip_read_for_long_keeps_the_next_one_warm() {
+    let ms = Duration::from_millis;
+    let [a, b] = ["warm-a", "warm-b"].map(WidgetId::from_hash);
+    let empty = Vec2::new(350.0, 250.0);
+    let record = |ui: &mut Ui, ids: &[WidgetId]| {
+        Panel::hstack().auto_id().gap(20.0).show(ui, |ui| {
+            for &id in ids {
+                let trigger = Button::new().id(id).label("x").show(ui);
+                Tooltip::on(&trigger, "tip").show(ui);
+            }
+        });
+    };
+    let visible = |h: &Harness, id: WidgetId| {
+        h.ui()
+            .state::<TooltipState>(id)
+            .is_some_and(TooltipState::is_visible)
+    };
+    // `a`'s tooltip on show since 0.5 s, with no frame after it.
+    let shown = |ids: &[WidgetId]| {
+        let mut h = Harness::mono(SURFACE);
+        h.frame(|ui| record(ui, ids));
+        h.hover(a);
+        h.frame(|ui| record(ui, ids));
+        h.at(ms(500)).frame(|ui| record(ui, ids));
+        assert!(visible(&h, a), "premise");
+        h
+    };
+    for ids in [[a, b], [b, a]] {
+        let mut h = shown(&ids);
+        h.hover(b);
+        h.at(ms(3000)).frame(|ui| record(ui, &ids));
+        assert_eq!([a, b].map(|id| visible(&h, id)), [false, true]);
+        assert_eq!(
+            h.ui().singleton(),
+            Some(&LastTooltip::Shown(b)),
+            "the one it left does not take the claim back"
+        );
+
+        for (back, want) in [(3900, true), (4100, false)] {
+            let mut h = shown(&ids);
+            h.hover(empty);
+            h.at(ms(3000)).frame(|ui| record(ui, &ids));
+            h.hover(b);
+            h.at(ms(back)).frame(|ui| record(ui, &ids));
+            assert_eq!(visible(&h, b), want, "back at {back} ms");
+        }
+    }
+
+    let mut h = shown(&[a, b]);
+    h.at(ms(3000)).frame(|ui| record(ui, &[b]));
+    h.hover(b);
+    h.at(ms(3016)).frame(|ui| record(ui, &[b]));
+    assert!(!visible(&h, b), "the trigger that showed it is gone");
 }

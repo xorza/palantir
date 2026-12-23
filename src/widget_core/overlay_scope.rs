@@ -181,15 +181,16 @@ impl OverlayScope {
         }
     }
 
-    /// Whether a press landed on the barrier; all four pointer interactions are absorbed, so a
-    /// secondary press counts (see `Response::any_clicked`).
+    /// Whether a press landed on the barrier, a disabled overlay's too, as Escape does; all four
+    /// pointer interactions are absorbed, so a secondary press counts (see
+    /// `Response::any_clicked`).
     fn barrier_clicked(&self, ui: &Ui) -> bool {
         let id = match self.spec.barrier {
             Barrier::None => return false,
             Barrier::Root(_) => self.owner,
             Barrier::Surface(id, _) => id,
         };
-        ui.response_for(id).any_clicked()
+        ui.barrier_response(id).any_clicked()
     }
 }
 
@@ -198,6 +199,7 @@ mod tests {
     use crate::host::harness::Harness;
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::input::keyboard::key::Key;
+    use crate::primitives::input::sense::Sense;
     use crate::primitives::layout::sizing::SizeSpec;
     use crate::scene::layer::Layer;
     use crate::ui::Ui;
@@ -206,7 +208,8 @@ mod tests {
     use crate::widget_core::overlay_response::{OverlayClose, OverlayResponse};
     use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
     use crate::widget_core::widget::Widget;
-    use glam::UVec2;
+    use crate::widgets::panel::Panel;
+    use glam::{UVec2, Vec2};
 
     fn overlay(ui: &mut Ui, click_outside: ClickOutside, close: bool) -> OverlayResponse<()> {
         let mut root = Widget::zstack()
@@ -269,6 +272,54 @@ mod tests {
                 got.close, want,
                 "{click_outside:?}, Escape {escape}, close {close}"
             );
+        }
+    }
+
+    /// A disabled overlay still closes by Escape and by a press outside where its policy says so,
+    /// for both kinds of barrier: the way out is not what disabling takes.
+    #[test]
+    fn a_disabled_overlay_keeps_its_way_out() {
+        #[derive(Clone, Copy, Debug)]
+        enum Way {
+            Escape,
+            Press,
+        }
+        let [root_id, barrier_id] = ["test.overlay", "test.barrier"].map(WidgetId::from_hash);
+        for policy in [ClickOutside::Dismiss, ClickOutside::Block] {
+            for barrier in [Barrier::Root(policy), Barrier::Surface(barrier_id, policy)] {
+                for way in [Way::Escape, Way::Press] {
+                    let record = |ui: &mut Ui| {
+                        Panel::vstack()
+                            .auto_id()
+                            .disabled(true)
+                            .show(ui, |ui| {
+                                let root = Widget::zstack().id(root_id).sense(Sense::CLICK);
+                                let mut root = match barrier {
+                                    Barrier::Root(_) => root.size(SizeSpec::FILL),
+                                    _ => root.size(10.0),
+                                };
+                                let spec = OverlaySpec {
+                                    layer: Layer::Modal,
+                                    anchor: None,
+                                    barrier,
+                                };
+                                OverlayScope::claim(ui, spec, &mut root)
+                                    .record(ui, |ui| root.record(ui, None, |_| {}))
+                                    .close
+                            })
+                            .inner
+                    };
+                    let mut h = Harness::mono(UVec2::new(200, 100));
+                    h.frame_value(record);
+                    assert_eq!(h.frame_value(record), None, "{barrier:?}: at rest");
+                    match way {
+                        Way::Escape => h.key(Key::Escape),
+                        Way::Press => h.click(Vec2::new(100.0, 50.0)),
+                    };
+                    let want = (policy == ClickOutside::Dismiss).then_some(OverlayClose::Dismissed);
+                    assert_eq!(h.frame_value(record), want, "{barrier:?} by {way:?}");
+                }
+            }
         }
     }
 }

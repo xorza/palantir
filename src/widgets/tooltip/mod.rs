@@ -39,10 +39,30 @@ enum TooltipState {
     Dismissed,
 }
 
-/// When any tooltip was last visible; a cold tooltip within `theme.warmup` of it skips its delay.
-#[derive(Default, Clone, Copy, Debug)]
-struct TooltipGlobal {
-    last_visible_at: Option<Duration>,
+/// The last tooltip of the app, on show or gone, which lets the next one skip its delay. A visible
+/// bubble asks for no frame, so the time counts from the frame that hides it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum LastTooltip {
+    /// The one on this trigger, as long as its row says so: a trigger that left the tree shows
+    /// none.
+    Shown(WidgetId),
+    HiddenAt(Duration),
+}
+
+impl LastTooltip {
+    /// Whether a tooltip reached at `now` shows at once, within `warmup` of the last.
+    fn warms(ui: &Ui, now: Duration, warmup: Duration) -> bool {
+        match ui.singleton::<Self>() {
+            None => false,
+            Some(&Self::HiddenAt(at)) => now.saturating_sub(at) < warmup,
+            Some(&Self::Shown(trigger)) => {
+                !warmup.is_zero()
+                    && ui
+                        .state::<TooltipState>(trigger)
+                        .is_some_and(|state| *state == TooltipState::Visible)
+            }
+        }
+    }
 }
 
 /// Hover-driven text bubble attached to a trigger widget, recorded into [`Layer::Tooltip`] after
@@ -141,10 +161,6 @@ impl<'a> Tooltip<'a> {
         {
             TooltipState::Dismissed
         } else {
-            let warmup_active = ui
-                .singleton::<TooltipGlobal>()
-                .and_then(|global| global.last_visible_at)
-                .is_some_and(|t| now.saturating_sub(t) < warmup);
             let since = match prev {
                 TooltipState::Dismissed | TooltipState::Visible => None,
                 TooltipState::Hovering { since } => Some(since),
@@ -152,7 +168,10 @@ impl<'a> Tooltip<'a> {
             };
             match since {
                 None => prev,
-                Some(since) if warmup_active || now.saturating_sub(since) >= delay => {
+                Some(since)
+                    if now.saturating_sub(since) >= delay
+                        || LastTooltip::warms(ui, now, warmup) =>
+                {
                     TooltipState::Visible
                 }
                 Some(since) => {
@@ -166,7 +185,6 @@ impl<'a> Tooltip<'a> {
         let visible = state == TooltipState::Visible;
 
         if visible && let Some(trigger_rect) = trigger_rect {
-            ui.with_singleton::<TooltipGlobal, _>(|_, global| global.last_visible_at = Some(now));
             let anchor = Anchor::below(trigger_rect).with_gap(gap);
             let label = self.label;
             let panel =
@@ -196,6 +214,13 @@ impl<'a> Tooltip<'a> {
         }
 
         if state != prev {
+            let shown = LastTooltip::Shown(trigger_id);
+            if visible {
+                ui.set_singleton(shown);
+            } else if prev == TooltipState::Visible && ui.singleton() == Some(&shown) {
+                // A neighbour that showed first this frame keeps its claim.
+                ui.set_singleton(LastTooltip::HiddenAt(now));
+            }
             ui.with_state::<TooltipState, _>(trigger_id, |_, s| *s = state);
         }
         TooltipResponse { visible }

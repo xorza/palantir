@@ -6,13 +6,15 @@ use crate::input::tests::{BUTTON_SURFACE, build_button, fixed_button};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::focus_policy::FocusPolicy;
+use crate::primitives::input::input_policy::InputPolicy;
 use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
 use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::scroll_targets::ScrollTargets;
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::sizing::Sizing;
@@ -143,16 +145,16 @@ fn disabled_false_when_chain_clean() {
 fn a_departed_pointer_clears_every_routed_target() {
     let id = WidgetId::from_hash("w");
     let mut s = Input::new();
-    s.pointer.under_pointer = Some(id);
-    s.pointer.scroll_targets = ScrollTargets::both(id);
-    s.pointer.pinch_target = Some(id);
+    s.pointer.targets.hover = Some(id);
+    s.pointer.targets.scroll = ScrollTargets::both(id);
+    s.pointer.targets.pinch = Some(id);
 
     s.refresh_pointer_targets();
     assert_eq!(
         (
-            s.pointer.under_pointer,
-            s.pointer.scroll_targets,
-            s.pointer.pinch_target
+            s.pointer.targets.hover,
+            s.pointer.targets.scroll,
+            s.pointer.targets.pinch
         ),
         (None, ScrollTargets::default(), None),
         "a pointer that left takes every routed target with it",
@@ -187,6 +189,7 @@ fn frame_quiescent_predicate() {
         s.pointer.capture_mut(button).begin_press(
             id,
             Vec2::ZERO,
+            PointerKind::Mouse,
             Duration::ZERO,
             DOUBLE_CLICK_INTERVAL,
         );
@@ -400,6 +403,27 @@ fn a_warmup_takes_the_arranged_frame_and_gives_it_back() {
 
     input.adopt_warmup(scratch);
     assert_eq!(input.arranged.cascade.endpoint(focusable_id()), placed);
+}
+
+/// A warmup reads the policies the app set before it, and those it sets hold after it.
+#[test]
+fn a_warmup_reads_and_keeps_the_policies() {
+    let mut h = Harness::mono(UVec2::new(200, 200));
+    let input = h.ui_mut().input_mut();
+    assert_eq!(input.focus_policy(), FocusPolicy::ClearOnMiss);
+    assert_eq!(input.input_policy(), InputPolicy::OnDelta);
+    input.set_focus_policy(FocusPolicy::PreserveOnMiss);
+    input.set_input_policy(InputPolicy::Always);
+
+    let mut scratch = input.warmup_scratch();
+    assert_eq!(scratch.focus_policy(), FocusPolicy::PreserveOnMiss);
+    assert_eq!(scratch.input_policy(), InputPolicy::Always);
+
+    scratch.set_focus_policy(FocusPolicy::ClearOnMiss);
+    scratch.set_input_policy(InputPolicy::OnDelta);
+    input.adopt_warmup(scratch);
+    assert_eq!(input.focus_policy(), FocusPolicy::ClearOnMiss);
+    assert_eq!(input.input_policy(), InputPolicy::OnDelta);
 }
 
 /// The quiescent and non-quiescent paths must agree on every field they both own; toggles only `frame_quiescent`.

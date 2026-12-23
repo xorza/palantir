@@ -236,69 +236,111 @@ fn a_disabled_group_moves_nothing() {
     }
 }
 
-/// An arrow passes a disabled option by, both ways, and while no enabled option is checked Tab
-/// enters at the first enabled one, as APG's radio group skips a disabled radio.
+/// How a test takes an option out of the keys' reach.
+#[derive(Clone, Copy, Debug)]
+enum Out {
+    Disabled,
+    InDisabledPanel,
+    Hidden,
+    InHiddenPanel,
+}
+
+/// The three picks, those of `off` out of reach by `out`, and a Tab stop after the group.
+fn record_out(ui: &mut Ui, out: Out, off: [bool; 3], cur: &mut Option<Pick>) {
+    RadioGroup::new(cur).id(group()).show(ui, |ui, options| {
+        for (pick, off) in PICKS.into_iter().zip(off) {
+            let panel = Panel::vstack().id_salt(format!("{pick:?}"));
+            let panel = match out {
+                Out::InDisabledPanel => panel.disabled(off),
+                Out::InHiddenPanel if off => panel.hidden(),
+                Out::Disabled | Out::Hidden | Out::InHiddenPanel => panel,
+            };
+            panel.show(ui, |ui| {
+                let option = options.option(Some(pick)).label(format!("{pick:?}"));
+                let option = match out {
+                    Out::Disabled => option.disabled(off),
+                    Out::Hidden if off => option.hidden(),
+                    Out::Hidden | Out::InDisabledPanel | Out::InHiddenPanel => option,
+                };
+                option.show(ui);
+            });
+        }
+    });
+    Block::new()
+        .id(WidgetId::from_hash("after"))
+        .focusable(true)
+        .show(ui);
+}
+
+/// An arrow passes an option by, both ways, that is disabled or hidden, itself or by the panel it
+/// sits in, and while no reachable option is checked Tab enters at the first reachable one, as APG's
+/// radio group skips a disabled radio.
 #[test]
 fn arrows_and_tab_pass_a_disabled_option_by() {
-    // First B alone is disabled, then A and B, which leaves C the first enabled option.
-    let scene = |off: [bool; 3]| {
-        move |ui: &mut Ui, cur: &mut Option<Pick>| {
-            RadioGroup::new(cur).id(group()).show(ui, |ui, options| {
-                for (pick, off) in PICKS.into_iter().zip(off) {
-                    options
-                        .option(Some(pick))
-                        .label(format!("{pick:?}"))
-                        .disabled(off)
-                        .show(ui);
-                }
-            });
-            Block::new()
-                .id(WidgetId::from_hash("after"))
-                .focusable(true)
-                .show(ui);
+    for out in [
+        Out::Disabled,
+        Out::InDisabledPanel,
+        Out::Hidden,
+        Out::InHiddenPanel,
+    ] {
+        let only_b = [false, true, false];
+        let mut cur = Some(Pick::A);
+        let mut h = Harness::mono(UVec2::new(400, 200));
+        h.prime(2, |ui| record_out(ui, out, only_b, &mut cur));
+        h.ui_mut().set_focus(option(0));
+        h.frame(|ui| record_out(ui, out, only_b, &mut cur));
+        for (key, want) in [(Key::ArrowRight, Pick::C), (Key::ArrowLeft, Pick::A)] {
+            h.key(key);
+            h.prime(2, |ui| record_out(ui, out, only_b, &mut cur));
+            assert_eq!(cur, Some(want), "{out:?}: {key:?} passes B by");
         }
-    };
-    let only_b = scene([false, true, false]);
-    let mut cur = Some(Pick::A);
-    let mut h = Harness::mono(UVec2::new(400, 200));
-    for _ in 0..2 {
-        h.frame(|ui| only_b(ui, &mut cur));
-    }
-    h.ui_mut().set_focus(option(0));
-    h.frame(|ui| only_b(ui, &mut cur));
-    for (key, want) in [(Key::ArrowRight, Pick::C), (Key::ArrowLeft, Pick::A)] {
-        h.key(key);
-        h.frame(|ui| only_b(ui, &mut cur));
-        h.frame(|ui| only_b(ui, &mut cur));
-        assert_eq!(cur, Some(want), "{key:?} passes B by");
-    }
 
-    let a_and_b = scene([true, true, false]);
-    let mut cur = None;
-    for _ in 0..2 {
-        h.frame(|ui| a_and_b(ui, &mut cur));
+        // With A and B out, C is the first option in reach, whether nothing is checked or A is,
+        // which is no stop then.
+        let a_and_b = [true, true, false];
+        h.hold_modifiers(Modifiers::SHIFT);
+        for checked in [None, Some(Pick::A)] {
+            let mut cur = checked;
+            h.prime(2, |ui| record_out(ui, out, a_and_b, &mut cur));
+            h.ui_mut().set_focus(WidgetId::from_hash("after"));
+            h.key(Key::Tab);
+            h.frame(|ui| record_out(ui, out, a_and_b, &mut cur));
+            assert_eq!(
+                h.ui().focus(),
+                Some(option(2)),
+                "{out:?}, checked {checked:?}: Shift+Tab enters at C"
+            );
+            assert_eq!(cur, checked, "{out:?}: entering checks nothing");
+        }
     }
-    h.ui_mut().set_focus(WidgetId::from_hash("after"));
-    h.hold_modifiers(Modifiers::SHIFT);
-    h.key(Key::Tab);
-    h.frame(|ui| a_and_b(ui, &mut cur));
-    assert_eq!(h.ui().focus(), Some(option(2)), "Shift+Tab enters at C");
-    assert_eq!(cur, None, "entering checks nothing");
+}
 
-    // A checked option that is disabled is no stop: Tab enters at the first enabled one.
-    let mut cur = Some(Pick::A);
-    for _ in 0..2 {
-        h.frame(|ui| a_and_b(ui, &mut cur));
+/// A group whose value the app clears has its Tab stop at once: the frame that clears it takes the
+/// pass that moves the stop, and no frame after it does.
+#[test]
+fn a_cleared_group_keeps_a_tab_stop() {
+    for look in LOOKS {
+        let mut cur = Some(Pick::B);
+        let mut h = Harness::mono(UVec2::new(400, 200));
+        h.prime(3, |ui| {
+            record(ui, look, false, &mut cur);
+        });
+        let passes = |h: &mut Harness, cur: &mut Option<Pick>| {
+            h.frame_passes(|ui| {
+                record(ui, look, false, cur);
+            })
+            .len()
+        };
+        assert_eq!(passes(&mut h, &mut cur), 1, "{look:?}: a steady frame");
+        cur = None;
+        assert_eq!(passes(&mut h, &mut cur), 2, "{look:?}: the clearing one");
+        assert_eq!(passes(&mut h, &mut cur), 1, "{look:?}: steady again");
+        h.key(Key::Tab);
+        passes(&mut h, &mut cur);
+        h.key(Key::Tab);
+        passes(&mut h, &mut cur);
+        assert_eq!(h.ui().focus(), Some(option(0)), "{look:?}");
     }
-    h.ui_mut().set_focus(WidgetId::from_hash("after"));
-    h.key(Key::Tab);
-    h.frame(|ui| a_and_b(ui, &mut cur));
-    assert_eq!(
-        h.ui().focus(),
-        Some(option(2)),
-        "Shift+Tab passes the checked A by"
-    );
-    assert_eq!(cur, Some(Pick::A), "and checks nothing");
 }
 
 /// The group sets each option's id, so an id of the caller's is refused, in every build.

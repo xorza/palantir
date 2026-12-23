@@ -1347,7 +1347,7 @@ InputEvent
     enum InputEvent<'a>: Clone, Copy, Debug
         PointerMoved(Vec2)
         PointerLeft
-        PointerPressed(PointerButton)
+        PointerPressed { button: PointerButton, kind: PointerKind }
         PointerReleased(PointerButton)
         Scroll(WheelDelta)
         Pinch(ZoomFactor)
@@ -2068,6 +2068,11 @@ PointerEvent
         Scroll { pos: Vec2, delta: WheelDelta }
         Pinch { pos: Vec2, factor: ZoomFactor }
         Left
+
+PointerKind
+    enum PointerKind: Clone, Copy, Debug, DockTab (blanket), Eq, Hash, PartialEq
+        Mouse
+        Touch
 
 PointerWake
     struct PointerWake: BitOr, Clone, Copy, Debug, Default, DockTab (blanket), Eq, Hash, PartialEq

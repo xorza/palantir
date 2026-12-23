@@ -5,7 +5,7 @@ use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use glam::Vec2;
 use std::time::Duration;
 
@@ -38,7 +38,7 @@ fn admit(queue: &mut InputQueue, event: &InputEvent<'_>) -> bool {
         return false;
     }
     match *event {
-        InputEvent::PointerPressed(button) | InputEvent::PointerReleased(button) => {
+        InputEvent::PointerPressed { button, .. } | InputEvent::PointerReleased(button) => {
             queue.note_capture(button);
         }
         InputEvent::Scroll(_) | InputEvent::Pinch(_) => {
@@ -67,10 +67,50 @@ fn a_frame_admits_only_events_that_keep_its_levels() {
         (
             "press then release of one button: the release waits",
             &[
-                InputEvent::PointerPressed(left),
+                InputEvent::PointerPressed {
+                    button: left,
+                    kind: PointerKind::Mouse,
+                },
                 InputEvent::PointerReleased(left),
             ],
             &[true, false],
+        ),
+        (
+            "a move after a press waits: the press reads where it landed",
+            &[
+                InputEvent::PointerPressed {
+                    button: left,
+                    kind: PointerKind::Mouse,
+                },
+                InputEvent::PointerMoved(Vec2::new(30.0, 0.0)),
+            ],
+            &[true, false],
+        ),
+        (
+            "a move after a release waits as well",
+            &[
+                InputEvent::PointerReleased(left),
+                InputEvent::PointerMoved(Vec2::new(30.0, 0.0)),
+            ],
+            &[true, false],
+        ),
+        (
+            "a finger lifts off a frame after its release",
+            &[InputEvent::PointerReleased(left), InputEvent::PointerLeft],
+            &[true, false],
+        ),
+        (
+            "moves before a press, and a scroll among them, hold nothing back",
+            &[
+                InputEvent::PointerMoved(Vec2::new(30.0, 0.0)),
+                InputEvent::Scroll(WheelDelta::pixels(Vec2::ONE)),
+                InputEvent::PointerMoved(Vec2::new(30.0, 0.0)),
+                InputEvent::PointerPressed {
+                    button: left,
+                    kind: PointerKind::Mouse,
+                },
+            ],
+            &[true, true, true, true],
         ),
         (
             "a key's press, release and press again share a frame: a tap costs no frame",
@@ -86,8 +126,14 @@ fn a_frame_admits_only_events_that_keep_its_levels() {
         (
             "two buttons change in one frame",
             &[
-                InputEvent::PointerPressed(left),
-                InputEvent::PointerPressed(right),
+                InputEvent::PointerPressed {
+                    button: left,
+                    kind: PointerKind::Mouse,
+                },
+                InputEvent::PointerPressed {
+                    button: right,
+                    kind: PointerKind::Mouse,
+                },
             ],
             &[true, true],
         ),
@@ -134,6 +180,24 @@ fn a_frame_admits_only_events_that_keep_its_levels() {
             &[true, false],
         ),
         (
+            "an arrow after a typed key waits, as an arrow group moves focus by it",
+            &[typed(' '), key(Key::ArrowDown, KeyText::EMPTY)],
+            &[true, false],
+        ),
+        (
+            "an arrow after an IME commit waits",
+            &[
+                InputEvent::ImeCommit("x"),
+                key(Key::ArrowDown, KeyText::EMPTY),
+            ],
+            &[true, false],
+        ),
+        (
+            "a command key that moves no focus joins the typed keys",
+            &[typed('a'), key(Key::Home, KeyText::EMPTY)],
+            &[true, true],
+        ),
+        (
             "Tab alone moves focus at once",
             &[key(Key::Tab, KeyText::EMPTY)],
             &[true],
@@ -142,19 +206,37 @@ fn a_frame_admits_only_events_that_keep_its_levels() {
             "a left press after a typed key waits; another button does not move focus",
             &[
                 typed('x'),
-                InputEvent::PointerPressed(right),
-                InputEvent::PointerPressed(left),
+                InputEvent::PointerPressed {
+                    button: right,
+                    kind: PointerKind::Mouse,
+                },
+                InputEvent::PointerPressed {
+                    button: left,
+                    kind: PointerKind::Mouse,
+                },
             ],
             &[true, true, false],
         ),
         (
             "a key after a left press reaches the new focus",
-            &[InputEvent::PointerPressed(left), typed('x')],
+            &[
+                InputEvent::PointerPressed {
+                    button: left,
+                    kind: PointerKind::Mouse,
+                },
+                typed('x'),
+            ],
             &[true, true],
         ),
         (
             "a modifier change after a press waits, so the press reads the set it came under",
-            &[InputEvent::PointerPressed(left), shift_up],
+            &[
+                InputEvent::PointerPressed {
+                    button: left,
+                    kind: PointerKind::Mouse,
+                },
+                shift_up,
+            ],
             &[true, false],
         ),
         (
@@ -164,7 +246,14 @@ fn a_frame_admits_only_events_that_keep_its_levels() {
         ),
         (
             "a modifier change before a press applies with it",
-            &[shift_up, InputEvent::PointerPressed(left), typed('x')],
+            &[
+                shift_up,
+                InputEvent::PointerPressed {
+                    button: left,
+                    kind: PointerKind::Mouse,
+                },
+                typed('x'),
+            ],
             &[true, true, true],
         ),
         (
@@ -178,6 +267,17 @@ fn a_frame_admits_only_events_that_keep_its_levels() {
             &[true, false],
         ),
         (
+            "a composition after Tab waits for the field Tab moves to",
+            &[
+                key(Key::Tab, KeyText::EMPTY),
+                InputEvent::ImePreedit(ImePreedit {
+                    text: "n",
+                    cursor: None,
+                }),
+            ],
+            &[true, false],
+        ),
+        (
             "an IME commit is a key press: Tab after it waits",
             &[InputEvent::ImeCommit("x"), key(Key::Tab, KeyText::EMPTY)],
             &[true, false],
@@ -185,7 +285,18 @@ fn a_frame_admits_only_events_that_keep_its_levels() {
         (
             "focus loss ends every capture, so it waits for a frame that changed none",
             &[
-                InputEvent::PointerPressed(left),
+                InputEvent::PointerPressed {
+                    button: left,
+                    kind: PointerKind::Mouse,
+                },
+                InputEvent::SurfaceFocusLost,
+            ],
+            &[true, false],
+        ),
+        (
+            "focus loss clears the modifiers, so it waits behind a scroll read under them",
+            &[
+                InputEvent::Scroll(WheelDelta::notches(Vec2::Y)),
                 InputEvent::SurfaceFocusLost,
             ],
             &[true, false],
@@ -205,10 +316,22 @@ fn a_frame_admits_only_events_that_keep_its_levels() {
 fn held_events_replay_in_order_one_frame_at_a_time() {
     let left = PointerButton::Left;
     let mut queue = InputQueue::default();
-    assert!(admit(&mut queue, &InputEvent::PointerPressed(left)));
+    assert!(admit(
+        &mut queue,
+        &InputEvent::PointerPressed {
+            button: left,
+            kind: PointerKind::Mouse
+        }
+    ));
     for (event, ms) in [
         (InputEvent::PointerReleased(left), 1),
-        (InputEvent::PointerPressed(left), 2),
+        (
+            InputEvent::PointerPressed {
+                button: left,
+                kind: PointerKind::Mouse,
+            },
+            2,
+        ),
         (InputEvent::PointerReleased(left), 3),
     ] {
         queue.defer(event, Duration::from_millis(ms));
@@ -300,7 +423,13 @@ fn a_held_ime_event_keeps_its_own_text() {
 fn held_moves_and_scroll_deltas_merge_into_their_neighbor() {
     let ms = Duration::from_millis;
     let mut queue = InputQueue::default();
-    queue.defer(InputEvent::PointerPressed(PointerButton::Left), ms(1));
+    queue.defer(
+        InputEvent::PointerPressed {
+            button: PointerButton::Left,
+            kind: PointerKind::Mouse,
+        },
+        ms(1),
+    );
     for (i, x) in [10.0, 20.0, 30.0].into_iter().enumerate() {
         queue.defer(
             InputEvent::PointerMoved(Vec2::new(x, 5.0)),
@@ -342,7 +471,13 @@ fn held_moves_and_scroll_deltas_merge_into_their_neighbor() {
         format!(
             "{:?}",
             [
-                (InputEvent::PointerPressed(PointerButton::Left), ms(1)),
+                (
+                    InputEvent::PointerPressed {
+                        button: PointerButton::Left,
+                        kind: PointerKind::Mouse
+                    },
+                    ms(1)
+                ),
                 (InputEvent::PointerMoved(Vec2::new(30.0, 5.0)), ms(4)),
                 // Each lane adds on its own: pixels 0 + 1 = 1 and 3 + 4 = 7, notches 1 + 2, lines 3
                 // + 6 and pages 0 + 1.

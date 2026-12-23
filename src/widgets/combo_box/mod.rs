@@ -8,6 +8,7 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::primitives::layout::align::VAlign;
 use crate::primitives::layout::justify::Justify;
+use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::line_style::{LineCap, LineJoin};
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::Shape;
@@ -26,6 +27,7 @@ use crate::widget_core::widget::Widget;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::popup::trigger_state::{Opening, TriggerRow};
+use crate::widgets::scroll::Scroll;
 use crate::widgets::text::Text;
 use std::rc::Rc;
 
@@ -117,10 +119,11 @@ where
     }
 
     /// The [`ValueResponse`]'s own `response` is the trigger's; read `changed` for
-    /// the pick, which commits at once. The list marks the pick. Focused, it takes the keys of
-    /// the WAI-ARIA APG's select-only combobox: Space, Enter, Alt+Down and Down open the list on
-    /// the pick, Up and Home on its first row, and End on its last. No key changes the pick
-    /// while the list is closed, so the value never changes where the user cannot see the list
+    /// the pick, which commits at once. The list marks the pick, and one longer than the room
+    /// beside the trigger scrolls, opening at the pick. Focused, it takes the keys of the WAI-ARIA
+    /// APG's select-only combobox: Space, Enter, Alt+Down and Down open the list on the pick, Up
+    /// and Home on its first row, and End on its last. No key changes the pick while the list is
+    /// closed, so the value never changes where the user cannot see the list
     /// ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/)).
     pub fn show(mut self, ui: &mut Ui) -> ValueResponse {
         let mut response = self.widget.activation_response(ui, Activation::Button);
@@ -201,6 +204,8 @@ where
         let options = self.options;
         let label = self.label;
         let selected = self.selected;
+        let menu_gap = self.menu_style.unwrap_or(&theme.menu).gap;
+        let pick = shown.map(|pick| option_id(list, pick));
         // A dropdown is at least as wide as its trigger, an explicit set that outranks
         // `MenuTheme::min_width`.
         let resp = Menu::below(&response)
@@ -210,16 +215,24 @@ where
             .min_size((response.rect.map_or(0.0, |rect| rect.size.w), 0.0))
             .show_as::<ComboBoxList, _>(ui, |ui| {
                 let mut picked = false;
-                for (idx, opt) in options.into_iter().enumerate() {
-                    let lbl = ui.intern(label(&opt));
-                    let row = MenuItem::new(lbl)
-                        .id(option_id(list, idx))
-                        .selected(shown == Some(idx));
-                    if row.show(ui).clicked() && *selected != opt {
-                        *selected = opt;
-                        picked = true;
-                    }
-                }
+                Scroll::vertical()
+                    .id(list.with("rows"))
+                    .size((Sizing::FILL, Sizing::HUG))
+                    .gap(menu_gap)
+                    .overlay_bars()
+                    .reveal_first(pick)
+                    .show(ui, |ui| {
+                        for (idx, opt) in options.into_iter().enumerate() {
+                            let lbl = ui.intern(label(&opt));
+                            let row = MenuItem::new(lbl)
+                                .id(option_id(list, idx))
+                                .selected(shown == Some(idx));
+                            if row.show(ui).clicked() && *selected != opt {
+                                *selected = opt;
+                                picked = true;
+                            }
+                        }
+                    });
                 picked
             });
         let changed = resp.is_some_and(|resp| resp.inner);

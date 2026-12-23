@@ -1,6 +1,7 @@
-//! Where focus lands in a menu the keyboard opens.
+//! Where focus lands in a menu the keyboard opens or enters.
 
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::tab_end::TabEnd;
 use crate::ui::Ui;
 use crate::widget_core::overlay_response::OverlayResponse;
@@ -34,6 +35,25 @@ impl MenuLanding {
             Self::First => ui.set_focus_within(resp.id, TabEnd::First),
             Self::Last => ui.set_focus_within(resp.id, TabEnd::Last),
             Self::Row(row) => ui.set_focus(row),
+        }
+    }
+
+    /// Move focus into the menu `menu`, recording now, by the first Up or Down while it holds none,
+    /// as in one the pointer opened: Down to this row, Up to this [`Self::Row`] or else to the
+    /// last. Both keys are read on every such frame, as the read is what wakes the next one.
+    pub(crate) fn enter_by_arrow(self, ui: &mut Ui, menu: WidgetId) {
+        if ui.is_focus_within(menu) {
+            return;
+        }
+        let down = ui.shortcut_pressed_as(menu, Key::ArrowDown);
+        let up = ui.shortcut_pressed_as(menu, Key::ArrowUp);
+        if !down && !up {
+            return;
+        }
+        match self {
+            Self::Row(row) => ui.move_focus_by_key(row),
+            Self::First if down => ui.enter_focus_by_key(menu, TabEnd::First),
+            Self::First | Self::Last => ui.enter_focus_by_key(menu, TabEnd::Last),
         }
     }
 }

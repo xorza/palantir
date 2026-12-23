@@ -101,11 +101,14 @@ impl RowSink for TreeSink<'_> {
             );
             self.next_root += 1;
             self.root = Some(id);
-            self.roots.push(RootRow {
-                plane,
-                layer: slot.layer,
-                id,
-            });
+            // An overlay nobody sees is not open: it traps no Tab and is no dialog.
+            if !rows.invisible {
+                self.roots.push(RootRow {
+                    plane,
+                    layer: slot.layer,
+                    id,
+                });
+            }
         }
         let inert = plane.layer == Layer::Pointer;
         // Only `invisible` and the pointer layer remove a node from pointer routing.
@@ -142,7 +145,10 @@ impl RowSink for TreeSink<'_> {
             });
             NonMaxU32::from_idx(self.hits.len() - 1)
         });
-        let filter = if keyboard_off {
+        // A disabled overlay stands where it was, so it keeps the keys from the layers under it as
+        // it keeps the pointer.
+        let scope_off = rows.invisible || inert || (rows.disabled && !attrs.blocks_below());
+        let filter = if scope_off {
             KeyFilter::NONE
         } else {
             attrs.key_filter()

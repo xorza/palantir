@@ -27,7 +27,7 @@ use crate::window::window_token::WindowToken;
 fn keyboard_events_do_not_perturb_scroll_state() {
     let mut state = Input::new();
     let target = WidgetId::from_hash("scroll");
-    state.pointer.scroll_targets = ScrollTargets::both(target);
+    state.pointer.targets.scroll = ScrollTargets::both(target);
     state.feed(InputEvent::Scroll(WheelDelta::pixels(glam::Vec2::new(
         3.0, 5.0,
     ))));
