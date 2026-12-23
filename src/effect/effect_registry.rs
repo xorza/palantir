@@ -10,6 +10,7 @@ use crate::effect::effect_module::EffectModule;
 use crate::effect::effect_source::{EffectSource, ReducedEffect};
 use crate::effect::error::EffectError;
 use crate::effect::stock::{self, StockEffect};
+use crate::primitives::effect::backdrop_reach::BackdropReach;
 use crate::primitives::effect::effect_kind::EffectKind;
 use crate::primitives::effect::effect_kind::KindId;
 use crate::primitives::effect::effect_name::{
@@ -19,7 +20,6 @@ use crate::primitives::effect::effect_params::EffectParams;
 use crate::primitives::effect::effect_types::EffectTypes;
 use crate::primitives::identity::effect_id::EffectId;
 use crate::primitives::paint::material::Material;
-use crate::primitives::paint::material::backdrop_reach::BackdropReach;
 use crate::primitives::paint::material::material_effect::MaterialEffect;
 use crate::primitives::reduction::Reductions;
 

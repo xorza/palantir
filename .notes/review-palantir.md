@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 3 batches, 20 items
+- [Part 2: Plan](#part-2-plan): 3 batches, 19 items
 
 # Part 1: Proposal
 
@@ -328,11 +328,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 One commit an item, `git mv` first, so each reads as a move. No behavior changes, and every exported
 name stays but AP10's path. New files are declared private from the start.
-
-- [ ] **PC-12: `BackdropReach` sits under the material paint, which never names it.**
-  - **Where and what:** it holds `effect::lens::Lens` alone.
-  - **Target:** src/primitives/effect/backdrop_reach.rs. Sites: primitives/paint/material/mod.rs:74 to primitives/effect/mod.rs, lib.rs:354, effect/{effect_source.rs:13, effect_registry.rs:22, stock/mod.rs:14, tests/mod.rs:46}, shape/paint/{capture_params.rs:10,115, lowered_material/tests.rs:11}, shape/record_store/tests/lowering.rs:18.
-  - **Public API:** none (same exported name)
 
 - [ ] **MG8: `GridDef` lives in `primitives` though only `scene::tree` holds it.**
   - **Where and what:** its doc calls it spans into a `Tree`'s arena; users are scene/tree/mod.rs:31 and scene/tree/rollup_inputs.rs:7 alone.

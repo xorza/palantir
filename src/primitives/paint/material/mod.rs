@@ -71,7 +71,6 @@
 //!   lane by lane. An absent material blends through the target at rest ([`Material::at_rest`]),
 //!   its parameters kept, as no effect names a neutral for them.
 
-pub(crate) mod backdrop_reach;
 pub(crate) mod ink_bound;
 pub(crate) mod lens_optics;
 pub(crate) mod material_effect;

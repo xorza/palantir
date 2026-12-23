@@ -3,6 +3,7 @@
 //! material do.
 
 pub(crate) mod backdrop_fallback;
+pub(crate) mod backdrop_reach;
 pub(crate) mod effect_kind;
 pub(crate) mod effect_name;
 pub(crate) mod effect_params;

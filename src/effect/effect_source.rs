@@ -7,10 +7,10 @@ use crate::effect::contract::{self, ContractSpec, ParamsLayout};
 use crate::effect::effect_module::EffectModule;
 use crate::effect::error::EffectError;
 use crate::effect::{MAX_IMAGE_SLOTS, MAX_PARAMS_SIZE};
+use crate::primitives::effect::backdrop_reach::BackdropReach;
 use crate::primitives::effect::effect_kind::{ColorEffect, EffectKind};
 use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::effect::effect_params::EffectParams;
-use crate::primitives::paint::material::backdrop_reach::BackdropReach;
 
 /// An effect's WGSL, the image slots its shapes bind, and what paints while motion or power use is
 /// reduced; what a backdrop effect paints while transparency is reduced is each use's

@@ -4,10 +4,10 @@ use std::hash::Hasher as _;
 
 use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
+use crate::primitives::effect::backdrop_reach::BackdropReach;
 use crate::primitives::math::domain;
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::packed::half_simd::F16x4;
-use crate::primitives::paint::material::backdrop_reach::BackdropReach;
 use crate::primitives::paint::material::lens_optics::LensOptics;
 
 /// What the cascade plans a backdrop effect's capture from, in logical px, for a material and an
@@ -109,10 +109,10 @@ mod tests {
 
     use crate::common::hash::Hasher;
     use crate::internals::panic_probe;
+    use crate::primitives::effect::backdrop_reach::BackdropReach;
     use crate::primitives::effect::lens::Lens;
     use crate::primitives::math::domain;
     use crate::primitives::packed::half_simd::F16x4;
-    use crate::primitives::paint::material::backdrop_reach::BackdropReach;
     use crate::primitives::paint::material::lens_optics::LensOptics;
     use crate::shape::paint::capture_params::{CaptureParams, CaptureReach};
 
