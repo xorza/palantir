@@ -86,7 +86,7 @@ fn a_composition_shows_in_place_and_types_on_commit() {
     assert_eq!(buf, "abcd", "a composition types nothing");
     assert_eq!(painted(&h, caret_width), ("abかなcd".to_owned(), 1));
 
-    h.on_input(InputEvent::ImeCommit("仮名"));
+    h.insert_text("仮名");
     h.frame(|ui| record(ui, &mut buf));
     assert_eq!(buf, "ab仮名cd");
     assert_eq!(painted(&h, caret_width), ("ab仮名cd".to_owned(), 0));

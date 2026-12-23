@@ -1,5 +1,6 @@
 use crate::driver::action::Action;
 use crate::driver::error::{LocateError, PlayError};
+use crate::driver::locate_miss::LocateMiss;
 use crate::driver::locator::{Found, Locate, Locator, Reach};
 use crate::driver::play::{self, Stage};
 use crate::host::harness::Harness;
@@ -18,6 +19,7 @@ use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
 use glam::{UVec2, Vec2};
+use std::cmp::Ordering;
 use std::convert::Infallible;
 use std::num::NonZeroU32;
 use std::time::Duration;
@@ -230,15 +232,17 @@ fn a_locator_says_why_it_found_nothing() {
 struct Slot(usize);
 
 impl Locate<Vec<Rect>> for Slot {
-    fn find_all(&self, app: &Vec<Rect>, _ui: &Ui, out: &mut Vec<Found>) -> Result<(), LocateError> {
-        out.extend(app.iter().skip(self.0).map(|rect| Found::center_of(*rect)));
-        if out.is_empty() {
-            return Err(LocateError::NotFound {
-                locator: format!("{self:?}"),
-                nearest: Vec::new(),
-            });
+    fn find_all(&self, app: &Vec<Rect>, _ui: &Ui, out: &mut Vec<Found>) -> Result<(), LocateMiss> {
+        match self.0.cmp(&app.len()) {
+            Ordering::Less => {
+                out.extend(app.iter().skip(self.0).map(|rect| Found::center_of(*rect)));
+                Ok(())
+            }
+            Ordering::Equal => Err(LocateMiss::not_found("slot", ["Slot 0", "Slot 1"])),
+            Ordering::Greater => Err(LocateMiss::Refused {
+                reason: "it was never made".to_owned(),
+            }),
         }
-        Ok(())
     }
 }
 
@@ -252,14 +256,14 @@ impl Locate<Vec<Rect>> for Nowhere {
         _app: &Vec<Rect>,
         _ui: &Ui,
         _out: &mut Vec<Found>,
-    ) -> Result<(), LocateError> {
+    ) -> Result<(), LocateMiss> {
         Ok(())
     }
 }
 
 /// An app's place resolves through its `Locate`: one match is found, several are ambiguous until
-/// `nth` picks one, and its own error passes through. One that returns `Ok` with nothing reads as
-/// `NotFound` with no nearest, alone and under `nth`.
+/// `nth` picks one, and a miss of its own gains the whole locator's text. One that returns `Ok`
+/// with nothing reads as `NotFound` with no nearest, alone and under `nth`.
 #[test]
 fn an_app_names_its_own_places() {
     let h = primed();
@@ -275,10 +279,20 @@ fn an_app_names_its_own_places() {
         Err(LocateError::Ambiguous { matches, .. }) if matches.len() == 2
     ));
     assert_eq!(slot(0).nth(1).find(&app, ui), Ok(Found::center_of(app[1])));
-    assert!(matches!(
-        slot(2).find(&app, ui),
-        Err(LocateError::NotFound { .. })
-    ));
+    assert_eq!(
+        slot(2).nth(1).find(&app, ui),
+        Err(LocateError::NotFound {
+            locator: "App(Slot(2)).nth(1)".to_owned(),
+            nearest: vec!["Slot 0".to_owned(), "Slot 1".to_owned()],
+        })
+    );
+    assert_eq!(
+        slot(3).find(&app, ui),
+        Err(LocateError::Refused {
+            locator: "App(Slot(3))".to_owned(),
+            reason: "it was never made".to_owned(),
+        })
+    );
     let nowhere = |locator: &str| {
         Err(LocateError::NotFound {
             locator: locator.to_owned(),
@@ -349,6 +363,13 @@ fn locate_errors_read_as_corrections() {
                 count: 1,
             },
             "picks past its last match; it has 1",
+        ),
+        (
+            LocateError::Refused {
+                locator: locator.clone(),
+                reason: "its page is closed".to_owned(),
+            },
+            "has no place: its page is closed",
         ),
     ] {
         assert_eq!(error.to_string(), format!("{locator} {reads}"));
@@ -663,6 +684,31 @@ fn a_failed_frame_releases_what_the_step_holds() {
         });
         assert_eq!(played.err(), error, "{label}");
         assert_eq!(stage.seen, want, "{label}");
+    }
+}
+
+/// A typed text goes in 256 characters at a time, 512 of the 1024 events a window holds back, each
+/// burst settled before the next: 300 are 256, a settle and 44; 256 are one burst.
+#[test]
+fn a_long_text_settles_between_its_bursts() {
+    let typed =
+        |count: usize| [Seen::KeyDown(Key::Char('b')), Seen::KeyUp(Key::Char('b'))].repeat(count);
+    for (count, want) in [
+        (256, [typed(256), vec![Seen::Settle]].concat()),
+        (
+            300,
+            [
+                typed(256),
+                vec![Seen::Settle],
+                typed(44),
+                vec![Seen::Settle],
+            ]
+            .concat(),
+        ),
+    ] {
+        let mut stage = ScriptedStage::default();
+        play::play(&mut stage, &Action::Type("b".repeat(count))).unwrap();
+        assert_eq!(stage.seen, want, "{count}");
     }
 }
 

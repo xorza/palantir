@@ -243,6 +243,7 @@ pub use display::user_scale::UserScale;
 pub use driver::action::Action;
 pub use driver::agent_window::AgentWindow;
 pub use driver::error::{LocateError, PlayError, StepError};
+pub use driver::locate_miss::LocateMiss;
 pub use driver::locator::{Found, Locate, Locator};
 pub use effect::effect_source::{EffectSource, ReducedEffect};
 pub use effect::error::{EffectError, EntryMismatch, ParamMismatch, WgslError};

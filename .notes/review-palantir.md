@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 11 batches, 126 items
+- [Part 2: Plan](#part-2-plan): 10 batches, 115 items
 
 # Part 1: Proposal
 
@@ -25,18 +25,16 @@ Ordered by what they cost a person using an app.
 
 1. **A place is read from last frame.** Color chips and handles sit where last frame's size puts
    them. (WR-5 to WR-7)
-2. **The harness does more than one frame at a time, and reads state that lags its own queue.** So a
-   test or a script can click the wrong place, lose text or miss its picture. (HD-2 to HD-9)
-3. **A shape computed in one frame of reference is read in another.** Turned shadows, icons and
+2. **A shape computed in one frame of reference is read in another.** Turned shadows, icons and
     text, dash ends, sub-pixel boxes and the reflected gradient. (GP1, GP2, RF1 to RF3, PG1, PC-1, SH-3)
-4. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
+3. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
     material fails far from the call that passed it, or in debug alone. (SH-2, PI-5, PC-2 to PC-4,
     PC-9, AP1, TH-7, TH-8, TH-11)
-5. **The theme promises contrast that its test does not measure.** The test holds a hand-written
+4. **The theme promises contrast that its test does not measure.** The test holds a hand-written
     list of pairs, and the three recipes that miss their floor are not on it. (TH-1, TH-2, TH-4, TH-9)
-6. **Checks that cannot fail.** A conversion test that compares an instruction with itself, and 60
+5. **Checks that cannot fail.** A conversion test that compares an instruction with itself, and 60
     GPU tests no gate runs. (SW3, DU1, DU5, WR-9, CM-4, CM-6)
-7. **One structure is written several times, or one file holds two.** The keyed slab of three pool
+6. **One structure is written several times, or one file holds two.** The keyed slab of three pool
     tenants, the color-only pass, the theme walk, and three pairs of modules that import each other.
     (DU2, DU7, TH-10, SH-4, MG1 to MG3)
 
@@ -124,48 +122,6 @@ pub(crate) trait AreaValue {
 - A scroll with no measured box has no bounds: its geometry answers `Option<ScrollBounds>`, so an
   offset cannot be clamped to a box that is not there.
 - Checker and handles are placed by layout and by the tile, so no size is read from last frame.
-
-### Harness and driver
-
-[HD-2, HD-5 to HD-7, HD-10, AP2]
-
-```rust
-// host/harness/mod.rs
-impl Harness {
-    /// Exactly one frame at the clock's time. `drive` moves the clock, then calls it.
-    fn run_frame(&mut self, app: &mut impl App) -> RecordedFrame;
-}
-impl WindowLog {
-    fn new() -> Self; // `Harness::WINDOW` open; the derived `Default` goes
-}
-// input/mod.rs
-impl Input {
-    pub(crate) fn pointer_pos_after_held_input(&self) -> Option<Vec2>;
-    pub(crate) fn is_queue_full(&self) -> bool;
-}
-// driver/play.rs
-const TYPED_AT_ONCE: usize = MAX_HELD / 4;
-```
-
-`src/driver/error.rs`, `src/driver/locator.rs` [AP2, public]
-
-```rust
-/// Why a place found nothing, without the locator, which `Locator` adds.
-#[derive(Clone, Debug, PartialEq)]
-pub enum LocateMiss {
-    NotFound { nearest: Vec<String> },
-    OffScreen,
-    /// The app's own reason, for a person to read.
-    Refused { reason: String },
-}
-impl LocateMiss {
-    pub fn not_found(wanted: &str, candidates: impl Iterator<Item = impl AsRef<str>>) -> Self;
-}
-// trait Locate
-fn find_all(&self, app: &A, ui: &Ui, out: &mut Vec<Found>) -> Result<(), LocateMiss>;
-```
-
-`LocateError` gains `Refused { locator: String, reason: String }`.
 
 ### Values, theme and shapes
 
@@ -457,12 +413,12 @@ in one record, a widget at a time
 └─ DockView::show ─ scan ─ TabCarry::follow, DockFocus ─ DockState::apply
 
 test seams
-├─ Harness::{frame, step} ─ deliver_held_input ─ drive ─ run_frame -> RecordedFrame (new)
-├─ Harness::on_input(InputEvent) -> InputDelta                  notes a press, its place and its time (new)
-├─ Harness::capture ─ run_frame (new)
-├─ HarnessSession::play ─ driver::play ─ Locate::find_all -> Result<(), LocateMiss> (new)
-│                                       ─ Type: TYPED_AT_ONCE characters, then settle (new)
-├─ HarnessSession::shot ─ deliver_held_input (new) ─ one frame ─ Result<_, PlayError>
+├─ Harness::{frame, step} ─ deliver_held_input ─ drive ─ run_frame -> RecordedFrame
+├─ Harness::on_input(InputEvent) -> InputDelta                  notes a press, its place and its time
+├─ Harness::capture ─ run_frame
+├─ HarnessSession::play ─ driver::play ─ Locate::find_all -> Result<(), LocateMiss>
+│                                       ─ Type: TYPED_AT_ONCE characters, then settle
+├─ HarnessSession::shot ─ deliver_held_input ─ one frame ─ Result<_, PlayError>
 └─ Ui::inspect                                                  panics inside a record (new)
 ```
 
@@ -526,9 +482,6 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   which claims to keep flags it changes.
 - **An effect's WGSL declares no `override`**, as nothing can set one; the load refuses it by a case
   of its own.
-- **A place an app names answers why it found nothing, and the locator adds its own text**, so no app
-  fills in a field it does not know. Refused: an associated error type, which puts a type parameter
-  on every error that holds it.
 - **Reflect runs start to end first**, as
   [SVG 2](https://www.w3.org/TR/SVG2/pservers.html) defines it.
 - **A picked menu row wears ordinary ink, and its tick marks it**, as Fluent's list
@@ -573,90 +526,6 @@ A choice an item marks *Decided* is settled.
 The `before` baselines a timing item compares with are criterion's, in the target folder of the apple
 host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before` makes them again and
 compares. Benches run on an idle machine, one at a time, by the rules of `ps/benches/AGENTS.md`.
-
-## Batch 10: the harness and the driver
-
-Files: `src/host/{harness, headless_window.rs}`, `src/driver/`, `src/input/{mod.rs, input_queue}`; AP2 also `darkroom/src/driver/`
-
-HD-4 and HD-8 are one change.
-
-- [ ] **HD-5, HD-6, HD-9: `Harness::on_input` reads a stale pointer, misses a press's time, and keeps a button held after focus loss.**
-  - **Where and what:** src/host/harness/mod.rs:402-417. HD-5: `peek_pointer_pos` is the live pointer, while a deferred move waits in the queue. HD-6: `last_press` is written only by `HarnessStage::note_press`, so `click`, frame, played click chains into a double click about 33 ms on. HD-9: `Input` cuts every gesture on `SurfaceFocusLost`, `held` does not, so the next press panics.
-  - **Target:**
-    ```rust
-    /// # Panics
-    /// When it presses a button that is held.
-    pub fn on_input(&mut self, event: InputEvent<'_>) -> InputDelta {
-        match event {
-            InputEvent::PointerPressed { button, kind } => {
-                assert!(..); // as today
-                let at = self.ui().input().pointer_pos_after_held_input();
-                self.held[button.idx()] = Some(PressOrigin { at, kind });
-                self.last_press = Some(self.time);
-            }
-            InputEvent::PointerReleased(button) => self.held[button.idx()] = None,
-            InputEvent::SurfaceFocusLost => self.held = [None; PointerButton::COUNT],
-            _ => {}
-        }
-        ..
-    }
-    ```
-    `Input::pointer_pos_after_held_input(&self) -> Option<Vec2>`, `pub(crate)`, beside `modifiers_after_held_input` in src/input/mod.rs, over `InputQueue::last_held_pointer(&self) -> Option<Option<Vec2>>`: the last held `PointerMoved` (its point) or `PointerLeft` (`None`), else the live position. `HarnessStage::note_press` gets an empty body and one line why: the door notes each press at the time the queue stamps it. `Remote` keeps its own.
-    Tests: in `drag_to_latches_past_the_threshold_and_panics_under_it`: `click(A)`, `press(B)`, then `drag_to(A)` drags, and with a fresh harness `drag_to(B + (1, 0))` panics. In `play_acts_as_a_person`: harness click, frame, played click on "One" leave `one == 2`, `double == 0`. In `surface_focus_loss_ends_every_capture_and_clears_modifiers`: a press after the loss does not panic and is held.
-  - **Public API:** behavior only: a `# Panics` section on `on_input`
-
-- [ ] **HD-4: `HarnessSession::shot` can miss its own picture while input is held.**
-  - **Where and what:** src/host/harness/harness_session.rs:81-105: `next_frame` first runs one frame for each held event, and `deliver_screenshot` keeps a picture for one frame only, so a copy that lands early is gone when `shot` looks.
-  - **Target:** in `shot`, `h.deliver_held_input(self.app);` after the guards and before `request_screenshot`; exactly one frame then follows the ask. Test on `Board`: `h.double_click("One")`, then `shot(None)`: `app.double == 1`, and the picture equals `read_back()` of the settled window.
-  - **Needs:** land with HD-8 (same lines)
-
-- [ ] **HD-8: repeated shots on a lost device pile up asks, then report `ScreenshotsFull`.**
-  - **Where and what:** harness_session.rs:81-93 asks before it learns of the loss; no frame paints the ask, and `MAX_PENDING_SCREENSHOTS` is 8.
-  - **Target:** after the `paints()` guard: `if h.is_device_lost() { return Err(PlayError::DeviceLost); }`. Test, in `a_lost_device_fails_a_shot_and_a_settle_on_one`: nine shots on the lost device all give `DeviceLost`.
-  - **Needs:** land with HD-4
-
-- [ ] **HD-7: under a reduced frame rate `Harness::capture` moves the clock it says stands still.**
-  - **Where and what:** `capture` calls `drive`, which starts by moving `time` to `earliest_repaint_at`. `FrameRuntime::take_frame_slot` (src/ui/frame_runtime, :238) restarts the grid for a sooner or later frame, so running off the grid is already handled.
-  - **Target:** src/host/harness/mod.rs: `fn run_frame(&mut self, app: &mut impl App) -> RecordedFrame` is exactly one frame at `self.time`; `drive` holds the clock to `earliest_repaint_at`, then calls it; `capture` calls `run_frame`. Test, in `a_capture_is_one_frame_at_the_parked_clock`: a GPU harness with `system_reductions(Reductions::ALL)` captures at 0 and at 16 ms, and `h.time == 16 ms`.
-
-- [ ] **HD-2: `Action::Type` past 512 characters after a newline or a tab drops or misdirects text.**
-  - **Where and what:** src/driver/play.rs:155-165 sends two events a character with no frame. After a command key they queue, and the queue flushes whole at 1024 (src/input/mod.rs:499-506). The edit pass breaks at Enter, and the check behind it is a `debug_assert!`, so release loses the rest in silence.
-  - **Target:**
-    - src/driver/play.rs: `const TYPED_AT_ONCE: usize = MAX_HELD / 4;` (256 characters, 512 events). `Type` sends chunks of it and calls `stage.settle()?` before each chunk after the first; one frame is not enough on a remote. The untypable check stays ahead of the first chunk. `MAX_HELD` becomes `pub(crate)`.
-    - `Harness::type_text` has no app to run frames with. An assert on the burst's length would refuse long plain text, which never queues and works today. Assert instead, before each key, that the queue is not full: `Input::is_queue_full(&self) -> bool`, `pub(crate)`, beside `has_held_input`. Not in `on_input`: `a_full_queue_applies_every_held_event_at_once` feeds a flush through it on purpose.
-    - Tests: `Board`, field focused, `Type("a\n" + "b" x 600)`: `committed == Some("a")` and the text holds all 600 `b`. Two fields, `Type("name\t" + "x" x 600)`: the first holds "name", the second 600 `x`. A `ScriptedStage` row of 300 characters: 256 key pairs, `Settle`, 44 pairs, `Settle`. `type_text("\n" + "b" x 600)` panics; `type_text("b" x 2000)` does not.
-  - **Public API:** behavior only: a `# Panics` line on `Harness::type_text`
-
-- [ ] **HD-3: `Harness::resize` away and back before a frame leaves the texture blank.**
-  - **Where and what:** `note_target` (src/ui/window_frames/present/mod.rs:94-100) invalidates only when the `TargetKey` moves; after A, B, A the key is equal and the texture is new. `invalidate_target_contents`' own doc says every rebuild at the same key owes the call.
-  - **Target:** src/host/harness/mod.rs, `resize`, `Gpu` arm: `self.window.frames.invalidate_target_contents();` after `target.resized`. Test: at the end of `a_new_display_reads_back_the_new_size_and_scale`, read back, resize to (8, 6) and back to (4, 4) with no frame between, one frame, and the read-back equals the first.
-
-- [ ] **HD-10: `Harness::window_commands` shows an open of the harness's own live window.**
-  - **Where and what:** `WindowLog::default()` starts with nothing open (src/host/harness/mod.rs:248), while the method's doc leaves out an open of an open window. Every harness opens with `Harness::WINDOW` (harness_builder.rs:202).
-  - **Target:** `WindowLog::new()` with `open: vec![Harness::WINDOW]` in place of the derived `Default`; `WindowFrames::token` keeps its `winit` gate. Test, at the head of `each_frame_shows_the_window_commands_it_filed`: `open_window(Harness::WINDOW, ..)` files nothing. The last loop, two closes of token 0, still passes: the second takes the kept `(Close, None)` arm.
-  - **Public API:** behavior only, to what the doc says
-
-- [ ] **HD-11: no headless host can report a double-click time, though the module doc says it can.**
-  - **Where and what:** `HeadlessWindow` sets the scheme and the reductions only; src/host/system_preferences.rs:1-3 says a headless host takes the settings "from its builder and its setters".
-  - **Target:** the doc: "a headless host takes the scheme and the reductions from its builder and its setters, and reports no double-click time". If a caller asks for setters later: `system_double_click(self, interval: Duration) -> Self` on `HarnessBuilder` and `OffscreenHostBuilder`, `set_system_double_click(&mut self, interval: Duration) -> &mut Self` on both hosts, over one `HeadlessWindow::set_system_double_click`; a plain `Duration`, as `apply` keeps the last time on `None`. The clock test (harness/tests/clock.rs:100-137) then uses it.
-  - **Public API:** none
-  - **Decided:** the doc alone, as no caller asks for a setter.
-
-- [ ] **AP2: `Locate::find_all` makes an app fill a `LocateError` it cannot fill.**
-  - **Where and what:** src/driver/locator.rs:54-63, :194-304; src/driver/error.rs:17-60; darkroom/src/driver/locator.rs writes `format!("{self:?}")` for its own place, puts a reason into `nearest`, and copies `nearest` and `NEAREST`.
-  - **Target:**
-    (Declared in the proposal.)
-    `LocateMiss` is data, as `EntryMismatch` is: no `std::error::Error`, and exhaustive, since apps build it. `Locator::find_each` alone turns a miss into a `LocateError` with the whole locator's text; `LocateError` gains `Refused { locator: String, reason: String }`. The text target uses `not_found` too, and darkroom deletes its copy. A `String` reason, as an app's reasons are an open set and the error is `Clone + PartialEq` and crosses threads; refused: an associated error type, which would put a type parameter on `PlayError` and all that hold it. Tests: a missing `App(place).nth(1)` reports exactly that text; a refusal prints its reason and no "nearest".
-  - **Public API:** `LocateMiss` added, `Locate::find_all`'s error changed, one `LocateError` case added
-  - **Decided:** approved, with the matching darkroom edit.
-
-- [ ] **DU10: Tests build by hand the event that `Harness::insert_text` sends.**
-  - **Where and what:** AGENTS.md: "No caller is no reason to remove". `Chrome::with_paint` (src/primitives/paint/chrome.rs:114) is the value setter beside `with_corners`, not a second route. `Harness::insert_text` (src/host/harness/mod.rs:614) matches `Action::InsertText`, and `on_input` is documented as the way "for an event no method below sends", so the tests that build the event by hand take the wrong route.
-  - **Target:** both functions stay. src/input/tests/ime.rs:48, :50, :63, :95, :123, :128, src/input/tests/trickle.rs:219 and src/widgets/text_edit/tests/ime.rs:84 call `h.insert_text(..)`; a site that asserts on the `InputDelta` of `on_input` keeps it.
-
-- [ ] **DU8: One test worker sleeps for time to pass; the other is sound.**
-  - **Where and what:** src/host/harness/tests/play.rs:466 sleeps so that the harness polls it while busy; only `harness/mod.rs:864` calls `is_busy` in a settle. src/host/winit/frame_log.rs:254: `wait_changed` takes no clock or waker, std shows no parked waiter, and the test is right in either order.
-  - **Target:** play.rs `struct Worker { busy: Arc<AtomicBool>, frames: u32, polled: mpsc::Sender<()> }`; `is_busy` reads the flag, does `self.polled.send(()).ok()`, returns what it read; the worker's thread waits on `recv()` where it slept. The `stuck` worker drops its receiver. frame_log.rs stays.
 
 ## Batch 11: painting geometry and shaders
 
@@ -1192,7 +1061,6 @@ name stays but AP10's path. New files are declared private from the start.
   - **Where and what:** src/host/offscreen/mod.rs:80-203, 122 of 504 lines; the third host has harness/harness_builder.rs. The rule: one major type per file.
   - **Target:** src/host/offscreen/offscreen_host_builder.rs, `pub(crate) mod offscreen_host_builder;`, with the struct, its `impl` and the gated `swapchain_present` (internals, :380); its fields become `pub(super)` for `OffscreenHost::builder`. `OffscreenTime` and `HostTime` stay, as the host runs on them. Sites: lib.rs:265, offscreen/mod.rs:367.
   - **Public API:** none (same exported name)
-  - **Needs:** HD-11, if its setters are chosen
 
 - [ ] **MG9: `gpu/spectrum_tables` serves `gpu/backdrop` alone.**
   - **Where and what:** the one import is backdrop/backdrops/mod.rs:35. effect/backdrop.wgsl:31 and effect/stock/glass.wgsl:28 name `spectrum_tables::SpectrumTables`, which stays true.
@@ -1359,8 +1227,7 @@ So that nobody raises them again without new evidence:
 - **Keeping the pass counters out of shipping builds** saves a few integer adds a pass, for `cfg`
   fields across a public type and four files.
 - **A helper for the mono shaper in the offscreen tests**: 23 one-line calls that read plainly.
-- **Removing `Chrome::with_paint` and `Harness::insert_text`**: no caller is no reason. The tests that
-  write the second by hand call it instead (DU10).
+- **Removing `Chrome::with_paint` and `Harness::insert_text`**: no caller is no reason.
 - **A clock for the sleep in `frame_log`'s test**: std shows no parked waiter, and either order passes.
 - **Arrow keys by visual order in right-to-left text**: `README.md` lists it as not yet there.
 - **Wide types that a wider function returns, and single fields of wide structs**: a private one would

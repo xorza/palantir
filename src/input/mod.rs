@@ -1001,6 +1001,16 @@ impl Input {
             .last_held_modifiers()
             .unwrap_or(self.keyboard.modifiers)
     }
+
+    /// The pointer's position once every held event has landed, where a press sent now goes down.
+    pub(crate) fn pointer_pos_after_held_input(&self) -> Option<Vec2> {
+        self.queue.pointer_pos_after(self.pointer.pos)
+    }
+
+    /// How many more events may wait before the queue flushes ([`InputQueue::is_full`]).
+    pub(crate) fn held_input_room(&self) -> usize {
+        self.queue.room()
+    }
 }
 
 #[cfg(test)]

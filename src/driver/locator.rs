@@ -1,6 +1,7 @@
 //! [`Locator`]: where an input lands, by what the window shows rather than by pixels.
 
 use crate::driver::error::LocateError;
+use crate::driver::locate_miss::LocateMiss;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::sense::Sense;
@@ -9,9 +10,6 @@ use crate::ui::inspected_widget::InspectedWidget;
 use glam::Vec2;
 use std::convert::Infallible;
 use std::fmt::{self, Debug, Formatter};
-
-/// How many candidates a [`LocateError::NotFound`] lists.
-const NEAREST: usize = 10;
 
 /// A place in a window, read off its last frame: a widget by the text it shows or by its id, a
 /// point, or a place an app names through [`Locate`]. A target names one or several matches;
@@ -53,17 +51,16 @@ pub(crate) enum Reach {
 /// crosses to a live window's thread, hence the owned, sendable copy.
 pub trait Locate<A>: Clone + Debug + Send + 'static {
     /// Every place this names in `app`'s last frame, as `ui` laid it out, in order, into `out`.
-    /// Naming none is the impl's own [`LocateError::NotFound`], with the nearest it knows; an `Ok`
-    /// with none reads as that error with no nearest.
+    /// An `Ok` that names none reads as [`LocateMiss::NotFound`] with no nearest.
     ///
     /// # Errors
     ///
-    /// The [`LocateError`] that says why it names no place.
-    fn find_all(&self, app: &A, ui: &Ui, out: &mut Vec<Found>) -> Result<(), LocateError>;
+    /// The [`LocateMiss`] that says why it names no place.
+    fn find_all(&self, app: &A, ui: &Ui, out: &mut Vec<Found>) -> Result<(), LocateMiss>;
 }
 
 impl<A> Locate<A> for Infallible {
-    fn find_all(&self, _app: &A, _ui: &Ui, _out: &mut Vec<Found>) -> Result<(), LocateError> {
+    fn find_all(&self, _app: &A, _ui: &Ui, _out: &mut Vec<Found>) -> Result<(), LocateMiss> {
         match *self {}
     }
 }
@@ -221,10 +218,9 @@ impl<X> Locator<X> {
                     } else if hidden {
                         LocateError::OffScreen { locator: locator() }
                     } else {
-                        LocateError::NotFound {
-                            locator: locator(),
-                            nearest: nearest(&widgets, text),
-                        }
+                        let shown = widgets.iter().filter(|widget| !widget.clipped);
+                        LocateMiss::not_found(text, shown.map(|widget| &widget.text))
+                            .into_error(locator())
                     });
                 }
             }
@@ -244,7 +240,9 @@ impl<X> Locator<X> {
                 out.push(reached(ui, widget, locator)?);
             }
             Target::App(place) => {
-                place.find_all(app, ui, out)?;
+                place
+                    .find_all(app, ui, out)
+                    .map_err(|miss| miss.into_error(locator()))?;
                 if out.is_empty() {
                     return Err(LocateError::NotFound {
                         locator: locator(),
@@ -278,28 +276,6 @@ fn reached(
             locator: locator(),
             point: found.point,
         }),
-    }
-}
-
-/// The visible texts that contain `wanted`, ignoring case, or the first few when none does.
-fn nearest(widgets: &[InspectedWidget], wanted: &str) -> Vec<String> {
-    let texts = || {
-        widgets
-            .iter()
-            .filter(|widget| !widget.clipped)
-            .map(|widget| widget.text.trim())
-            .filter(|text| !text.is_empty())
-    };
-    let wanted = wanted.to_lowercase();
-    let close: Vec<String> = texts()
-        .filter(|text| text.to_lowercase().contains(&wanted))
-        .take(NEAREST)
-        .map(str::to_owned)
-        .collect();
-    if close.is_empty() {
-        texts().take(NEAREST).map(str::to_owned).collect()
-    } else {
-        close
     }
 }
 

@@ -55,6 +55,14 @@ pub enum LocateError {
         /// The matches the target has.
         count: usize,
     },
+    /// The app names the place and cannot give it, for a reason of its own
+    /// ([`LocateMiss::Refused`](crate::LocateMiss::Refused)).
+    Refused {
+        /// The locator, as its `Debug` writes it.
+        locator: String,
+        /// What stands in the way.
+        reason: String,
+    },
 }
 
 impl Display for LocateError {
@@ -98,6 +106,7 @@ impl Display for LocateError {
             Self::NoNth { locator, count } => {
                 write!(f, "{locator} picks past its last match; it has {count}")
             }
+            Self::Refused { locator, reason } => write!(f, "{locator} has no place: {reason}"),
         }
     }
 }

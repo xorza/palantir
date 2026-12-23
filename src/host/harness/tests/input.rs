@@ -81,6 +81,32 @@ fn drag_to_latches_past_the_threshold_and_panics_under_it() {
         "move-then-press arms drag_to exactly as press does",
     );
 
+    // A press behind a move that waits goes down where that move ends: at `aside`, after a click at
+    // INSIDE whose release holds the move back.
+    let aside = INSIDE + Vec2::new(20.0, 0.0);
+    let waiting = || {
+        let mut harness = Harness::mono(SURFACE);
+        harness.prime(2, support::button);
+        harness.click(INSIDE);
+        harness.press(aside, PointerButton::Left);
+        assert!(harness.ui().input().has_held_input());
+        harness
+    };
+    waiting().drag_to(INSIDE);
+    panic_probe::assert_panics_with("drag threshold; no drag would start", || {
+        waiting().drag_to(aside + Vec2::new(1.0, 0.0));
+    });
+    panic_probe::assert_panics_with("drag_to needs a press on the window", || {
+        let mut harness = waiting();
+        harness.release(PointerButton::Left);
+        harness.on_input(InputEvent::PointerLeft);
+        harness.on_input(InputEvent::PointerPressed {
+            button: PointerButton::Left,
+            kind: PointerKind::Mouse,
+        });
+        harness.drag_to(INSIDE);
+    });
+
     // Without a pointer position there is no origin to measure from, so
     // the threshold check must refuse rather than invent one.
     panic_probe::assert_panics_with("drag_to needs a press on the window", || {
@@ -153,6 +179,21 @@ fn typed_text_arrives_as_one_press_per_char() {
     assert_eq!(keys, [Key::Char('h'), Key::Char('i'), Key::Enter]);
     panic_probe::assert_panics_with("is a control character no key types", || {
         Harness::mono(SURFACE).type_text("\u{1b}");
+    });
+
+    // Text alone never waits. Behind Enter it does, 2 events a character: 512 fill the 1024 that
+    // wait, and the 513th finds no room.
+    let focused = || {
+        let mut harness = Harness::mono(SURFACE);
+        harness.ui_mut().set_focus(support::target());
+        harness
+    };
+    focused().type_text(&"b".repeat(2000));
+    let mut full = focused();
+    full.type_text(&format!("\n{}", "b".repeat(512)));
+    assert_eq!(full.ui().input().held_input_room(), 0);
+    panic_probe::assert_panics_with("finds no room behind the input that waits", || {
+        focused().type_text(&format!("\n{}", "b".repeat(513)));
     });
 }
 

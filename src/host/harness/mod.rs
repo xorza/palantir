@@ -48,7 +48,7 @@
 //!     [`Ui::is_frame_rate_reduced`](crate::Ui::is_frame_rate_reduced) holds, a frame starts no
 //!     sooner than the last one's [`earliest_repaint_at`](crate::FrameReport::earliest_repaint_at):
 //!     the clock moves to it, so input fed inside the interval paints at its end, as on the
-//!     desktop.
+//!     desktop. [`Harness::capture`] alone runs its frame at the time it is given.
 //!
 //! The input methods are a test's: each queues input, which the next frame plays, and a locator
 //! that names no one place panics. [`AgentWindow::play`](crate::AgentWindow::play), through
@@ -128,8 +128,8 @@ pub struct Harness {
     /// Each button pressed and not released, with the press position; written only in
     /// [`Self::on_input`].
     held: [Option<PressOrigin>; PointerButton::COUNT],
-    /// The time of the frame after a session's last press, which its next press waits out
-    /// the double-click interval from.
+    /// The time of the last press, which a session's next press waits out the double-click interval
+    /// from; written only in [`Self::on_input`].
     last_press: Option<Duration>,
     pace: SettlePace,
     windows: WindowLog,
@@ -137,13 +137,21 @@ pub struct Harness {
 
 /// The last frame's window commands, and the windows they hold open, an open of one already open
 /// left out, as a host ignores it. Bounded by the windows an app opens, each held once.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct WindowLog {
     commands: Vec<WindowCommand>,
     open: Vec<WindowToken>,
 }
 
 impl WindowLog {
+    /// The harness's own window is open from the start.
+    fn new() -> Self {
+        Self {
+            commands: Vec::new(),
+            open: vec![Harness::WINDOW],
+        }
+    }
+
     /// Keep `commands`, a frame's, in place of the last frame's. Every close is kept: the
     /// harness's own window can close and come back with no open, as an app launched again in it
     /// does, and close again.
@@ -245,7 +253,7 @@ impl Harness {
             held: [None; PointerButton::COUNT],
             last_press: None,
             pace,
-            windows: WindowLog::default(),
+            windows: WindowLog::new(),
         };
         harness.sync_display();
         harness.mark_warm();
@@ -362,6 +370,9 @@ impl Harness {
             HarnessPaint::Gpu { target, .. } => {
                 if target.size() != size {
                     *target = target.resized(TARGET_LABEL, size);
+                    // The next frame sees the size alone, which two moves can bring back to where
+                    // it was while the texture is new.
+                    self.window.frames.invalidate_target_contents();
                 }
             }
         }
@@ -399,6 +410,10 @@ impl Harness {
     }
 
     /// The raw input door, for an event no method below sends.
+    ///
+    /// # Panics
+    ///
+    /// When it presses a button that is held.
     pub fn on_input(&mut self, event: InputEvent<'_>) -> InputDelta {
         match event {
             InputEvent::PointerPressed { button, kind } => {
@@ -406,12 +421,12 @@ impl Harness {
                     self.held[button.idx()].is_none(),
                     "{button:?} is already held; release it before pressing it again",
                 );
-                self.held[button.idx()] = Some(PressOrigin {
-                    at: self.ui().input().peek_pointer_pos(),
-                    kind,
-                });
+                let at = self.ui().input().pointer_pos_after_held_input();
+                self.held[button.idx()] = Some(PressOrigin { at, kind });
+                self.last_press = Some(self.time);
             }
             InputEvent::PointerReleased(button) => self.held[button.idx()] = None,
+            InputEvent::SurfaceFocusLost => self.held = [None; PointerButton::COUNT],
             _ => {}
         }
         self.window.frames.on_input(event, self.time)
@@ -608,12 +623,19 @@ impl Harness {
     ///
     /// # Panics
     ///
-    /// When `text` holds another control character, which no key types.
+    /// When `text` holds another control character, which no key types, and when more than 512 keys
+    /// wait for the next frame, as they do behind one that types nothing, such as Enter.
+    /// [`Action::Type`](crate::Action::Type) runs the frames a longer text needs.
     #[track_caller]
     pub fn type_text(&mut self, text: &str) -> InputDelta {
         text.chars().fold(InputDelta::default(), |delta, c| {
             let key = play::typed_key(c)
                 .unwrap_or_else(|| panic!("{c:?} is a control character no key types"));
+            assert!(
+                self.ui().input().held_input_room() >= 2,
+                "{c:?} finds no room behind the input that waits; run a frame between the parts, \
+                 or play an Action::Type",
+            );
             either(delta, self.key(key))
         })
     }
@@ -806,7 +828,7 @@ impl Harness {
         if !self.paint.paints() {
             return Err(PlayError::NoPixels);
         }
-        self.drive(app);
+        self.run_frame(app);
         let target = self
             .paint
             .target_mut()
@@ -830,13 +852,18 @@ impl Harness {
         }
     }
 
-    /// One frame of `app` at the harness's time: record to the harness's depth, keep the window
-    /// commands, and paint onto the target at [`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu) while the device
-    /// lives.
+    /// One frame of `app` no sooner than the reduced-power interval lets it (rule 13).
     fn drive(&mut self, app: &mut impl App) -> RecordedFrame {
         if let Some(at) = self.earliest_repaint_at {
             self.time = self.time.max(at);
         }
+        self.run_frame(app)
+    }
+
+    /// One frame of `app` at the harness's time: record to the harness's depth, keep the window
+    /// commands, and paint onto the target at [`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu)
+    /// while the device lives.
+    fn run_frame(&mut self, app: &mut impl App) -> RecordedFrame {
         let now = self.time;
         let recorded = match &mut self.paint {
             HarnessPaint::Cpu { size, rows } => {

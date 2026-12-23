@@ -5,6 +5,7 @@
 pub(crate) mod action;
 pub(crate) mod agent_window;
 pub(crate) mod error;
+pub(crate) mod locate_miss;
 pub(crate) mod locator;
 pub(crate) mod play;
 

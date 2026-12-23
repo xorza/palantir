@@ -7,6 +7,7 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
+use glam::Vec2;
 use std::collections::VecDeque;
 use std::time::Duration;
 
@@ -14,7 +15,7 @@ use std::time::Duration;
 /// between two discrete events a person made, so the queue fills only while frames stall: 1024 is
 /// about five seconds of typing at 100 keys a second, a move between each. A full queue flushes
 /// ([`InputQueue::is_full`]).
-pub(super) const MAX_HELD: usize = 1024;
+pub(crate) const MAX_HELD: usize = 1024;
 
 /// Events held back for a later frame, and what the current frame already changed.
 ///
@@ -72,11 +73,16 @@ impl InputQueue {
     /// (<https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-postmessagew>) but with
     /// no event lost. Only the flushing frame reads a key against a later focus or modifier set.
     pub(super) fn is_full(&self) -> bool {
+        self.room() == 0
+    }
+
+    /// How many more events it holds before the next one flushes it.
+    pub(super) fn room(&self) -> usize {
         debug_assert!(
             self.pending.len() <= MAX_HELD,
             "the queue flushes at its cap"
         );
-        self.pending.len() == MAX_HELD
+        MAX_HELD - self.pending.len()
     }
 
     /// Whether `event` may apply this frame: it changes no level an earlier event of the frame was
@@ -210,6 +216,20 @@ impl InputQueue {
 }
 
 impl InputQueue {
+    /// Where the pointer is once every held event has landed, `live` being where it is now; `None`
+    /// off the window.
+    pub(super) fn pointer_pos_after(&self, live: Option<Vec2>) -> Option<Vec2> {
+        self.pending
+            .iter()
+            .rev()
+            .find_map(|held| match held.event {
+                InputEvent::PointerMoved(pos) => Some(Some(pos)),
+                InputEvent::PointerLeft => Some(None),
+                _ => None,
+            })
+            .unwrap_or(live)
+    }
+
     pub(crate) fn last_held_modifiers(&self) -> Option<Modifiers> {
         self.pending.iter().rev().find_map(|held| match held.event {
             InputEvent::ModifiersChanged(mods) => Some(mods),

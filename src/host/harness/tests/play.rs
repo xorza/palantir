@@ -23,6 +23,7 @@ use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::chrome::Chrome;
+use crate::primitives::reduction::Reductions;
 use crate::renderer::row_table::SOFT_ROWS;
 use crate::shape::Shape;
 use crate::ui::Ui;
@@ -35,6 +36,7 @@ use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
 use crate::window::window_commands::WindowCommand;
 use crate::window::window_config::WindowConfig;
+use crate::window::window_requests::MAX_PENDING_SCREENSHOTS;
 use crate::window::window_token::WindowToken;
 use glam::{UVec2, Vec2};
 use half::f16;
@@ -43,7 +45,7 @@ use std::convert::Infallible;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread;
+use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
 
 fn tile(ui: &mut Ui) {
@@ -115,11 +117,14 @@ fn a_composing_window_evicts_its_idle_rows() {
 
 /// Each frame shows the windows it opened and closed, in order, and the next frame its own: an
 /// open of a window an earlier frame left open shows nothing, and every close shows, as the
-/// harness's own window closes, and closes again once an app launched again in it quits.
+/// harness's own window closes, and closes again once an app launched again in it quits. That
+/// window is open from the start.
 #[test]
 fn each_frame_shows_the_window_commands_it_filed() {
     let mut h = Harness::mono(UVec2::new(64, 32));
     let inspector = || WindowConfig::new("Inspector");
+    h.frame(|ui: &mut Ui| ui.open_window(Harness::WINDOW, inspector()));
+    assert!(h.window_commands().is_empty(), "its own window is open");
     h.frame(|ui: &mut Ui| {
         ui.open_window(WindowToken(3), inspector());
         ui.close_window(WindowToken(5));
@@ -309,6 +314,24 @@ fn play_acts_as_a_person() {
         .unwrap();
     assert_eq!(app.double, 1, "one double click");
 
+    // A press of the harness's own counts too: the played one waits it out.
+    h.advance_past_double_click();
+    let before = app.one;
+    h.click("One");
+    h.frame_app(&mut app);
+    h.session(&mut app).play(&[Action::click("One")]).unwrap();
+    assert_eq!((app.one, app.double), (before + 2, 1), "two clicks again");
+
+    // Input the harness holds plays before a shot asks for its picture: `b` waits a frame behind
+    // Enter, and shows.
+    h.session(&mut app).play(&[Action::click(edit())]).unwrap();
+    h.type_text("a\nb");
+    let shot = h.session(&mut app).shot(None).unwrap();
+    assert_eq!(app.text, "ab");
+    h.session(&mut app).settle().unwrap();
+    assert_eq!(shot.image().pixels, h.read_back().pixels);
+    app.text.clear();
+
     // A newline types Enter, which commits; another control character refuses the whole step,
     // typing none of it.
     assert_eq!(
@@ -327,6 +350,58 @@ fn play_acts_as_a_person() {
         ])
         .unwrap();
     assert_eq!(app.committed.as_deref(), Some("hello, world!"));
+
+    // Enter holds back all that follows it: 600 characters are 1200 events, past the 1024 that
+    // wait.
+    app.text.clear();
+    let typed = "b".repeat(600);
+    h.session(&mut app)
+        .play(&[Action::click(edit()), Action::Type(format!("a\n{typed}\n"))])
+        .unwrap();
+    assert_eq!(app.committed, Some(format!("a{typed}")));
+}
+
+/// Tab holds back all that follows it, and a text past what the window holds back still lands in
+/// the field Tab moves to: 600 characters, 1200 events, where 1024 wait.
+#[test]
+fn a_long_text_after_a_tab_goes_to_the_next_field() {
+    let ids = ["name", "note"].map(WidgetId::from_hash);
+    let mut fields = [String::new(), String::new()];
+    let mut app = |ui: &mut Ui| {
+        Panel::vstack().auto_id().show(ui, |ui| {
+            for (id, text) in ids.into_iter().zip(&mut fields) {
+                TextEdit::new(text).id(id).show(ui);
+            }
+        });
+    };
+    let mut h = Harness::mono(UVec2::new(200, 100));
+    h.session(&mut app).settle().unwrap();
+    let typed = "x".repeat(600);
+    h.session(&mut app)
+        .play(&[
+            Action::click(ids[0]),
+            Action::Type(format!("name\t{typed}")),
+        ])
+        .unwrap();
+    assert_eq!(fields, ["name".to_owned(), typed]);
+}
+
+/// A step plays behind the input the harness still holds: Enter and 500 characters leave 1000 of
+/// the 1024 events waiting, and the 100 typed next land after them.
+#[test]
+fn a_step_waits_for_the_input_held_before_it() {
+    let mut text = String::new();
+    let mut app = |ui: &mut Ui| {
+        TextEdit::new(&mut text).id(edit()).show(ui);
+    };
+    let mut h = Harness::mono(UVec2::new(200, 100));
+    h.session(&mut app).settle().unwrap();
+    h.session(&mut app).play(&[Action::click(edit())]).unwrap();
+    h.type_text(&format!("a\n{}", "b".repeat(500)));
+    h.session(&mut app)
+        .play(&[Action::<Infallible>::Type("c".repeat(100))])
+        .unwrap();
+    assert_eq!(text, format!("a{}{}", "b".repeat(500), "c".repeat(100)));
 }
 
 /// A `KeyDown` step leaves its key held across steps and lets its modifiers go; a `KeyUp` step
@@ -404,10 +479,12 @@ fn an_app_that_always_repaints_is_unsettled() {
     );
 }
 
-/// An app busy with work on another thread, which wakes the window and ends the work when done.
+/// An app busy with work on another thread, which wakes the window and ends the work when done. It
+/// tells that thread each time it is asked whether it is busy.
 #[derive(Debug)]
 struct Worker {
     busy: Arc<AtomicBool>,
+    asked: Sender<()>,
     frames: u32,
 }
 
@@ -418,7 +495,9 @@ impl App for Worker {
     }
 
     fn is_busy(&self) -> bool {
-        self.busy.load(Ordering::Acquire)
+        let busy = self.busy.load(Ordering::Acquire);
+        self.asked.send(()).ok();
+        busy
     }
 }
 
@@ -456,14 +535,18 @@ fn a_settle_waits_for_a_busy_apps_wake() {
         .background_wait(Duration::MAX)
         .build();
     let busy = Arc::new(AtomicBool::new(true));
+    let (asked, polled) = mpsc::channel();
     let mut app = Worker {
         busy: Arc::clone(&busy),
+        asked,
         frames: 0,
     };
     h.frame_app(&mut app);
     let waker = h.ui().waker();
     let work = threads::spawn("test-work", move || {
-        thread::sleep(Duration::from_millis(20));
+        polled
+            .recv()
+            .expect("the settle asks whether the app is busy");
         busy.store(false, Ordering::Release);
         waker.wake();
     });
@@ -471,7 +554,7 @@ fn a_settle_waits_for_a_busy_apps_wake() {
     h.session(&mut app).settle().unwrap();
     work.join().unwrap();
     assert!(!app.is_busy());
-    assert!(app.frames > before, "the woken frame recorded");
+    assert_eq!(app.frames, before + 2, "the woken frame recorded");
     assert!(!h.has_pending_wake(), "the settle's frame took the wake");
     h.ui().waker().wake();
     assert!(h.has_pending_wake());
@@ -484,6 +567,7 @@ fn a_settle_waits_for_a_busy_apps_wake() {
         .build();
     let mut app = Worker {
         busy: Arc::new(AtomicBool::new(true)),
+        asked: mpsc::channel().0,
         frames: 0,
     };
     assert_eq!(
@@ -549,7 +633,10 @@ fn a_lost_device_fails_a_shot_and_a_settle_on_one() {
     assert!(!gpu.is_lost());
     h.session(&mut app).lose_device().unwrap();
     assert!(gpu.is_lost());
-    assert_eq!(h.session(&mut app).shot(None), Err(PlayError::DeviceLost));
+    // One past the asks a window owes at most, as a shot of a lost device leaves none behind.
+    for _ in 0..=MAX_PENDING_SCREENSHOTS {
+        assert_eq!(h.session(&mut app).shot(None), Err(PlayError::DeviceLost));
+    }
     assert_eq!(h.wait_for_gpu(), GpuWait::DeviceLost);
     h.ui_mut().request_screenshot(None).unwrap();
     assert_eq!(h.session(&mut app).settle(), Err(PlayError::DeviceLost));
@@ -611,8 +698,8 @@ fn a_shot_is_the_painted_window() {
 }
 
 /// A capture runs one frame at the parked clock and moves it no further, and its bytes are the
-/// pixels a shot of the same still window reads, the next capture's too. Below the GPU it has
-/// none.
+/// pixels a shot of the same still window reads, the next capture's too. A reduced frame rate,
+/// 33 ms a frame, holds no capture back. Below the GPU it has none.
 #[test]
 fn a_capture_is_one_frame_at_the_parked_clock() {
     let gpu = headless_test_gpu();
@@ -638,6 +725,17 @@ fn a_capture_is_one_frame_at_the_parked_clock() {
         again, pixels,
         "a second copy through the kept staging buffer"
     );
+
+    let mut reduced = Harness::builder(UVec2::new(120, 80))
+        .system_reductions(Reductions::ALL)
+        .depth(HarnessDepth::gpu(gpu.handles()))
+        .build();
+    for at in [Duration::ZERO, Duration::from_millis(16)] {
+        reduced.at(at);
+        reduced.capture(&mut app, &mut pixels).unwrap();
+        assert_eq!(reduced.time, at);
+    }
+    assert!(reduced.ui().is_frame_rate_reduced());
 
     let mut cpu = Harness::mono(UVec2::new(64, 32));
     assert_eq!(cpu.capture(&mut app, &mut pixels), Err(PlayError::NoPixels));
@@ -777,7 +875,8 @@ fn a_session_reads_with_no_frame_and_queries_with_one() {
 
 /// A white 2 × 1 logical block at the origin over a black clear. At scale 1 on 8 × 6 it covers
 /// physical x 0..2, y 0..1; moved to 4 × 4 at scale 2 it covers x 0..4, y 0..2. Each read-back is
-/// the frame just drawn, at the window's size.
+/// the frame just drawn, at the window's size, also when the size left and came back with no frame
+/// between.
 #[test]
 fn a_new_display_reads_back_the_new_size_and_scale() {
     let gpu = headless_test_gpu();
@@ -814,6 +913,10 @@ fn a_new_display_reads_back_the_new_size_and_scale() {
             assert_eq!(pixel, want, "{size} at ({x}, {y})");
         }
     }
+    let shown = h.read_back();
+    h.resize(UVec2::new(8, 6)).resize(UVec2::new(4, 4));
+    h.frame(app);
+    assert_eq!(h.read_back().pixels, shown.pixels);
 }
 
 /// Only a wait that finished lets a step go on, and each other names its own cause.

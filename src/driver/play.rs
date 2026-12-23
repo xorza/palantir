@@ -4,6 +4,7 @@
 use crate::driver::action::Action;
 use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Locator, Reach};
+use crate::input::input_queue::MAX_HELD;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
@@ -19,6 +20,13 @@ use std::time::Duration;
 /// long as one agent step should hold. Refused: no bound, a step that hangs while the app reports
 /// progress forever.
 pub(crate) const BUSY_SETTLE_WAITS: u32 = 20;
+
+/// How many characters one [`Action::Type`] sends before it settles, two events each: half of what
+/// the window's queue holds, the rest left to a person at a live window. After a key that types
+/// nothing, as Enter, the whole burst waits there, and a full queue flushes into one frame, whose
+/// field stops at that Enter. Refused: one frame between bursts, which on a remote the next can
+/// overtake.
+const TYPED_AT_ONCE: usize = MAX_HELD / 4;
 
 /// A window a player acts on: where its locators land, its input door, and its frames.
 pub(crate) trait Stage<X> {
@@ -160,7 +168,10 @@ pub(crate) fn play<X: Debug>(
             if let Some(found) = untypable {
                 return Err(PlayError::Untypable { found });
             }
-            for key in text.chars().filter_map(typed_key) {
+            for (typed, key) in text.chars().filter_map(typed_key).enumerate() {
+                if typed > 0 && typed % TYPED_AT_ONCE == 0 {
+                    stage.settle()?;
+                }
                 stage.input(Shortcut::key(key).key_down());
                 stage.input(InputEvent::KeyUp { key });
             }

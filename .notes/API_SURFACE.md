@@ -1539,7 +1539,7 @@ LinearGeometry
 
 Locate
     trait Locate<A>: Clone + Debug + Send + 'static
-        fn find_all(&self, app: &A, ui: &Ui, out: &mut Vec<Found>) -> Result<(), LocateError>
+        fn find_all(&self, app: &A, ui: &Ui, out: &mut Vec<Found>) -> Result<(), LocateMiss>
 
 LocateError
     #[non_exhaustive]
@@ -1550,7 +1550,15 @@ LocateError
         Covered { locator: String, point: Vec2 }
         Disabled { locator: String }
         NoNth { locator: String, count: usize }
+        Refused { locator: String, reason: String }
         impl From<LocateError> for PlayError
+
+LocateMiss
+    enum LocateMiss: Clone, Debug, Eq, PartialEq
+        NotFound { nearest: Vec<String> }
+        OffScreen
+        Refused { reason: String }
+        pub fn not_found(wanted: &str, candidates: impl IntoIterator<Item = impl AsRef<str>>) -> Self
 
 Locator
     struct Locator<X = Infallible>

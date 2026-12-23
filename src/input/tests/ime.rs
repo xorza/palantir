@@ -46,9 +46,9 @@ fn record(ui: &mut Ui, buf: &mut String) {
 #[test]
 fn commits_and_keys_type_in_arrival_order() {
     let FocusedField { mut h, mut buf } = focused_field();
-    h.on_input(InputEvent::ImeCommit("a"));
+    h.insert_text("a");
     h.key(Key::Backspace);
-    h.on_input(InputEvent::ImeCommit("b"));
+    h.insert_text("b");
     h.frame(|ui| record(ui, &mut buf));
     assert_eq!(buf, "b");
 }
@@ -87,7 +87,7 @@ fn a_commit_splits_between_characters_and_types_whole() {
     let FocusedField { mut h, mut buf } = focused_field();
     let text = "日本語の文章を入力する";
     h.hold_modifiers(Modifiers::CTRL);
-    h.on_input(InputEvent::ImeCommit("日本語の文章を入力する\tz\n"));
+    h.insert_text("日本語の文章を入力する\tz\n");
     let pieces = h.frame_value(|ui| {
         let pieces: Vec<String> = ui
             .keyboard_events(KeyboardWake::NONE)
@@ -119,7 +119,7 @@ fn the_preedit_is_a_level_for_the_focused_widget() {
     );
     assert_eq!(buf, "", "a preedit types nothing");
 
-    h.on_input(InputEvent::ImeCommit("仮名"));
+    h.insert_text("仮名");
     h.frame(|ui| record(ui, &mut buf));
     assert_eq!(h.ui().ime_preedit(), None, "a commit ends it");
     assert_eq!(buf, "仮名");
@@ -147,12 +147,12 @@ fn the_preedit_is_a_level_for_the_focused_widget() {
 #[test]
 fn a_held_commit_keeps_its_text() {
     let FocusedField { mut h, mut buf } = focused_field();
-    h.on_input(InputEvent::ImeCommit("ab"));
+    h.insert_text("ab");
     // Two command keys: the second waits a frame, and so does everything after it.
     h.key(Key::ArrowLeft);
     h.key(Key::ArrowLeft);
     let owned = String::from("xy");
-    h.on_input(InputEvent::ImeCommit(&owned));
+    h.insert_text(&owned);
     drop(owned);
     h.frame(|ui| record(ui, &mut buf));
     h.frame(|ui| record(ui, &mut buf));

@@ -537,4 +537,8 @@ fn surface_focus_loss_ends_every_capture_and_clears_modifiers() {
         Modifiers::default(),
         "a modifier held into another window is not held here",
     );
+
+    // The harness's own record of the press ends with it, so the button presses again.
+    h.press(Vec2::new(40.0, 40.0), PointerButton::Left);
+    assert!(h.response_in(id(), build_clickable).left.held());
 }

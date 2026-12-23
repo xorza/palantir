@@ -252,7 +252,7 @@ fn a_key_after_enter_is_typed_after_the_submit() {
         });
         h.key(Key::Enter);
         if commit {
-            h.on_input(InputEvent::ImeCommit("x"));
+            h.insert_text("x");
         } else {
             h.key(Key::Char('x'));
         }

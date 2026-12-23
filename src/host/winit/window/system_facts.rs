@@ -430,6 +430,20 @@ mod tests {
             );
         }
 
+        let placed = WindowPlacement {
+            physical_pos: Some(IVec2::new(100, 50)),
+            maximized: true,
+        };
+        assert_eq!(
+            SystemFacts::new(placed, None).read(
+                &Asked::at(-8, -8, MAXIMIZED, monitor(0, 60)),
+                INNER,
+                scale(2.0),
+                false
+            ),
+            facts(Some((100, 50)), true, None, 60),
+            "opened maximized with a place and no size asked for"
+        );
         let mut unplaced = SystemFacts::new(UNPLACED, None);
         assert_eq!(
             unplaced.read(

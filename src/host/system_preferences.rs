@@ -1,6 +1,6 @@
 //! [`SystemPreferences`]: what the system's settings say palantir follows, as every host reports
-//! them: the winit host reads them from the desktop, a headless host takes them from its builder
-//! and its setters.
+//! them: the winit host reads them from the desktop; a headless host takes the scheme and the
+//! reductions from its builder and its setters, and reports no double-click time.
 
 use crate::primitives::reduction::Reductions;
 use crate::theme::color_scheme::ColorScheme;

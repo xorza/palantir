@@ -25,17 +25,19 @@ pub struct HarnessSession<'h, A> {
 
 impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
     /// Play `actions` on the app in order, as a person at the window would, settling after each;
-    /// the first that fails stops the rest. Every locator of a step resolves before its input
-    /// goes in, and a button or a modifier it holds is always released, so a failed step leaves
-    /// nothing held. Separate presses wait out the double-click interval, and a press moves the
-    /// pointer first and settles, so it lands on what the pointer hovers. Returns the frames
-    /// recorded.
+    /// the first that fails stops the rest. The frames held input owes run first. Every locator of
+    /// a step resolves before its input goes in, and a button or a modifier it holds is always
+    /// released, so a failed step leaves nothing held. Separate presses wait out the double-click
+    /// interval, and a press moves the pointer first and settles, so it lands on what the pointer
+    /// hovers. Returns the frames recorded.
     ///
     /// # Errors
     ///
     /// [`StepError`], naming the step it stopped at.
     fn play<X: Locate<A>>(&mut self, actions: &[Action<X>]) -> Result<u32, StepError> {
         let first = self.harness.ui().record_frame_idx();
+        // A locator reads the last frame, and a step's own input needs the room.
+        self.harness.deliver_held_input(self.app);
         let mut stage = HarnessStage {
             h: self.harness,
             app: self.app,
@@ -67,8 +69,9 @@ impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
         self.harness.settle_frames_of(self.app)
     }
 
-    /// A picture of `region`, the whole window for none, as the next frame paints it, as the
-    /// app's own [`Ui::request_screenshot`](crate::Ui::request_screenshot) takes it.
+    /// A picture of `region`, the whole window for none, as the frame after those held input owes
+    /// paints it, taken as the app's own
+    /// [`Ui::request_screenshot`](crate::Ui::request_screenshot) takes it.
     ///
     /// # Errors
     ///
@@ -83,6 +86,13 @@ impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
         if !h.paint.paints() {
             return Err(PlayError::NoPixels);
         }
+        // Nothing would paint the ask, and one left behind counts against the next shots.
+        if h.is_device_lost() {
+            return Err(PlayError::DeviceLost);
+        }
+        // Before the ask, as a picture stays for one frame and `next_frame` runs one for each held
+        // event.
+        h.deliver_held_input(self.app);
         let asked = h.ui_mut().request_screenshot(region)?;
         // The frame paints the image; once the device's copy is back, the next frame lands it,
         // after any image an earlier ask is owed, one a frame.
@@ -180,7 +190,6 @@ impl<A: App, X: Locate<A>> Stage<X> for HarnessStage<'_, A> {
         Ok(())
     }
 
-    fn note_press(&mut self) {
-        self.h.last_press = Some(self.h.time);
-    }
+    /// The harness's input door notes each press, at the time its queue stamps it with.
+    fn note_press(&mut self) {}
 }
