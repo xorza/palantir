@@ -25,7 +25,7 @@ use crate::common::sync::MutexExt as _;
 use crate::common::thread;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::desktop_watch::DesktopWatch;
-use crate::host::winit::system_follow::DesktopSettings;
+use crate::host::winit::system_report::DesktopSettings;
 use crate::primitives::reduction::Reduction;
 
 mod desktop_watch;

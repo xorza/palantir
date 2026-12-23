@@ -10,31 +10,14 @@ use std::time::Duration;
 
 use crate::host::system_preferences::SystemPreferences;
 use crate::host::winit::platform::{self, SystemWatch};
-use crate::primitives::reduction::{Reduction, Reductions};
-use crate::theme::color_scheme::ColorScheme;
+use crate::host::winit::system_report::{DesktopSettings, SystemReport};
+use crate::primitives::reduction::Reductions;
 
 /// How long the host waits at startup for the first read before it opens a window in the
 /// fallback and lets a later report correct it. A read measured 20 ms cold and 1 ms warm on a
 /// Linux desktop through the Settings portal (`.notes/research/2026-10-31-system-preferences.md`);
 /// five cold reads bound a portal that is still starting.
 const FIRST_READ_TIMEOUT: Duration = Duration::from_millis(100);
-
-/// The settings a platform's desktop holds, every one palantir follows but the power-saver mode.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct DesktopSettings {
-    /// `None` where the desktop states no preference, or its read failed.
-    pub(crate) color_scheme: Option<ColorScheme>,
-    pub(crate) double_click: Option<Duration>,
-    pub(crate) motion: Reduction,
-    pub(crate) transparency: Reduction,
-}
-
-/// What the platform's watch reports, on the thread a change comes on.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum SystemReport {
-    Desktop(DesktopSettings),
-    PowerSaver(Reduction),
-}
 
 /// The winit host's following of the system's settings and memory pressure, which the same watch
 /// tells of: the platform's watch, which stops when this drops, and the settings as its last
@@ -142,7 +125,8 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use crate::host::system_preferences::SystemPreferences;
-    use crate::host::winit::system_follow::{DesktopSettings, Started, SystemReport};
+    use crate::host::winit::system_follow::Started;
+    use crate::host::winit::system_report::{DesktopSettings, SystemReport};
     use crate::host::winit::{platform, system_follow};
     use crate::primitives::reduction::{Reduction, Reductions};
     use crate::theme::color_scheme::ColorScheme;

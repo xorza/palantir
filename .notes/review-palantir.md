@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 3 batches, 25 items
+- [Part 2: Plan](#part-2-plan): 3 batches, 24 items
 
 # Part 1: Proposal
 
@@ -328,11 +328,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 One commit an item, `git mv` first, so each reads as a move. No behavior changes, and every exported
 name stays but AP10's path. New files are declared private from the start.
-
-- [ ] **MG2: Every platform file imports the type built on top of the platform.**
-  - **Where and what:** `DesktopSettings` and `SystemReport` stand in system_follow.rs:24,34, which imports `platform`.
-  - **Target:** src/host/winit/system_report.rs with both types, their docs and visibility unchanged; `mod system_report;`. `SystemFollow`, `Started`, `started`, `folded` and all tests stay. Sites: runtime.rs:16, user_event.rs:12, system_follow.rs (the import and its test import at :145), platform/{macos.rs:20, windows.rs:39, linux.rs:20, other.rs:9, desktop_watch.rs:24, desktop_portal.rs:11,97}.
-  - **Needs:** the CI lanes of all three systems
 
 - [ ] **MG3: `effect_pipeline` and its store import each other over `EffectDevice`.**
   - **Where and what:** effect_pipeline/mod.rs:41-259 before the file's own `EffectPipeline` at :266; no user of `EffectDevice` or `EffectTarget` outside this folder.

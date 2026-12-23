@@ -8,7 +8,7 @@ use winit::event_loop::EventLoopBuilder;
 use winit::window::WindowAttributes;
 
 use crate::host::winit::input::wheel_steps::WheelSteps;
-use crate::host::winit::system_follow::DesktopSettings;
+use crate::host::winit::system_report::DesktopSettings;
 use crate::primitives::reduction::Reduction;
 
 pub(super) const fn configure_event_loop<T: 'static>(_builder: &mut EventLoopBuilder<T>) {}

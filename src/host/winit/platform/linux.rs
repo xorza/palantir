@@ -19,7 +19,7 @@ use zbus::{Connection, OwnedVariant, Proxy};
 use crate::common::thread;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::stop::Stop;
-use crate::host::winit::system_follow::DesktopSettings;
+use crate::host::winit::system_report::DesktopSettings;
 use crate::primitives::reduction::Reduction;
 
 mod desktop_portal;
