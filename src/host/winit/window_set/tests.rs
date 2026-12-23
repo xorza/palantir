@@ -1,7 +1,7 @@
 //! The pacing of a window set, on windows and a clock of the test's own: no winit window, no event
 //! loop, and every instant an offset from one start.
 
-use crate::host::winit::window::FramePresent;
+use crate::host::winit::frame_present::FramePresent;
 use crate::host::winit::window_set::{Paced, WindowSet, WindowSlot};
 use std::cell::Cell;
 use std::mem;

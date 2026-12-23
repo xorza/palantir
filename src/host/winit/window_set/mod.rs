@@ -1,6 +1,7 @@
 //! The live windows a running host drives, and how an event finds one.
 
-use crate::host::winit::window::{FramePresent, Window};
+use crate::host::winit::frame_present::FramePresent;
+use crate::host::winit::window::Window;
 use crate::window::window_token::WindowToken;
 use std::slice;
 use std::time::Instant;
@@ -18,6 +19,29 @@ pub(super) trait Paced {
     fn follow(&mut self);
     fn request_redraw(&self);
     fn earliest_redraw_at(&self) -> Option<Instant>;
+}
+
+impl Paced for Window {
+    fn next(&self) -> FramePresent {
+        self.next
+    }
+
+    fn set_next(&mut self, next: FramePresent) {
+        self.next = next;
+    }
+
+    fn follow(&mut self) {
+        self.frames.request_follow();
+        self.next = FramePresent::Immediate;
+    }
+
+    fn request_redraw(&self) {
+        self.window.request_redraw();
+    }
+
+    fn earliest_redraw_at(&self) -> Option<Instant> {
+        self.earliest_redraw_at
+    }
 }
 
 /// The host's live windows, in registration order, addressed by winit [`WindowId`] on the event

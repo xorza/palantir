@@ -22,6 +22,7 @@ use crate::gpu::surface::window_surface::{Acquired, Prepared, SurfaceFrame, Wind
 use crate::host::host_core::HostCore;
 use crate::host::host_device::HostDevice;
 use crate::host::realtime_clock::RealtimeClock;
+use crate::host::winit::frame_present::FramePresent;
 use crate::host::winit::frame_summary::FrameSummary;
 use crate::host::winit::input::translator::{PointerTrace, Translator};
 use crate::host::winit::remote::remote_end::RemoteEnd;
@@ -30,7 +31,6 @@ use crate::host::winit::window::applied_levels::{AppliedLevels, ImeChange};
 use crate::host::winit::window::present_schedule::{AcquireOutcome, PresentSchedule, Wake};
 use crate::host::winit::window::system_facts::SystemFacts;
 use crate::host::winit::window::visibility::Visibility;
-use crate::host::winit::window_set::Paced;
 use crate::host::winit::{native, platform};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -83,7 +83,7 @@ pub(super) struct Window {
     /// The wall-clock instant before which the window starts no frame, from the last frame's
     /// [`FrameReport::earliest_repaint_at`](crate::FrameReport::earliest_repaint_at) less a
     /// [`time::reduced_frame_slack`]; `None` while the frame rate is full.
-    earliest_redraw_at: Option<Instant>,
+    pub(super) earliest_redraw_at: Option<Instant>,
     pub(super) close_requested: bool,
     levels: AppliedLevels,
     visibility: Visibility,
@@ -469,66 +469,12 @@ impl Window {
     }
 }
 
-impl Paced for Window {
-    fn next(&self) -> FramePresent {
-        self.next
-    }
-
-    fn set_next(&mut self, next: FramePresent) {
-        self.next = next;
-    }
-
-    fn follow(&mut self) {
-        self.frames.request_follow();
-        self.next = FramePresent::Immediate;
-    }
-
-    fn request_redraw(&self) {
-        self.window.request_redraw();
-    }
-
-    fn earliest_redraw_at(&self) -> Option<Instant> {
-        self.earliest_redraw_at
-    }
-}
-
 /// A frame a window ran: its summary, and whether the other windows follow it.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RanFrame {
     pub(super) summary: FrameSummary,
     /// [`RecordedFrame::leads`](crate::ui::frame_report::RecordedFrame::leads).
     pub(super) leads: bool,
-}
-
-/// When a window's next frame runs. Why it runs is its `FrameRuntime`'s, which holds the reason
-/// through a frame the window skips.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum FramePresent {
-    Immediate,
-    At(Instant),
-    Idle,
-}
-
-impl FramePresent {
-    /// Collapse a deadline already due into `Immediate`; a past `WaitUntil` spins the loop.
-    pub(super) fn resolve(self, now: Instant) -> Self {
-        match self {
-            Self::At(t) if t <= now => Self::Immediate,
-            other => other,
-        }
-    }
-
-    /// This frame as the reduced-power interval holds it: due no sooner than `earliest_redraw_at`.
-    pub(super) fn held_until(self, earliest_redraw_at: Option<Instant>) -> Self {
-        let Some(at) = earliest_redraw_at else {
-            return self;
-        };
-        match self {
-            Self::Immediate => Self::At(at),
-            Self::At(due) => Self::At(due.max(at)),
-            Self::Idle => Self::Idle,
-        }
-    }
 }
 
 /// `rect` in logical px as physical px at `scale`.

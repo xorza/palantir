@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use glam::Vec2;
 
 use crate::host::winit::input::translator::PointerTrace;
-use crate::host::winit::window::{FramePresent, PointerAnchor};
+use crate::host::winit::window::PointerAnchor;
 
 const AT: Vec2 = Vec2::new(300.0, 120.0);
 
@@ -49,26 +49,6 @@ fn a_scale_move_restates_the_position_once() {
 #[test]
 fn an_unmoved_scale_restates_nothing() {
     assert_eq!(anchor(1.5).unwrap().restate_at(1.5), None);
-}
-
-#[test]
-fn due_deadlines_resolve_to_immediate_and_future_ones_stand() {
-    let now = Instant::now();
-    let past = now - Duration::from_millis(1);
-    let future = now + Duration::from_millis(16);
-
-    assert_eq!(FramePresent::At(past).resolve(now), FramePresent::Immediate);
-    // `<=` — a deadline landing exactly on `now` is due, not pending.
-    assert_eq!(FramePresent::At(now).resolve(now), FramePresent::Immediate);
-    assert_eq!(
-        FramePresent::At(future).resolve(now),
-        FramePresent::At(future)
-    );
-    assert_eq!(
-        FramePresent::Immediate.resolve(now),
-        FramePresent::Immediate
-    );
-    assert_eq!(FramePresent::Idle.resolve(now), FramePresent::Idle);
 }
 
 /// The IME caret goes to the platform in physical px: every component times the scale (10, 20, 2,

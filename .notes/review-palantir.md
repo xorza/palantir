@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 3 batches, 26 items
+- [Part 2: Plan](#part-2-plan): 3 batches, 25 items
 
 # Part 1: Proposal
 
@@ -328,10 +328,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 One commit an item, `git mv` first, so each reads as a move. No behavior changes, and every exported
 name stays but AP10's path. New files are declared private from the start.
-
-- [ ] **MG1, HW-11: `window` and `window_set` import each other over `FramePresent` and `Paced`.**
-  - **Where and what:** window/mod.rs:31,517-535,544-605; window_set/mod.rs:3; mod.rs:97.
-  - **Target:** src/host/winit/frame_present.rs, `mod frame_present;` in winit/mod.rs, with `pub(super) enum FramePresent` and its methods, `resolve` and `held_until`. `impl Paced for Window` goes to window_set/mod.rs beside the trait; `Window::earliest_redraw_at` (:104) becomes `pub(super)`. Then `window_set -> window -> frame_present`. The test `due_deadlines_resolve_to_immediate_and_future_ones_stand` moves into frame_present.rs. `use` lines: window/mod.rs, window/tests.rs:6, window_set/mod.rs:3, window_set/tests.rs:4, winit/mod.rs:97.
 
 - [ ] **MG2: Every platform file imports the type built on top of the platform.**
   - **Where and what:** `DesktopSettings` and `SystemReport` stand in system_follow.rs:24,34, which imports `platform`.
