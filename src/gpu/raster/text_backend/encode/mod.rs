@@ -8,7 +8,7 @@ use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::math::num::F32Px;
 use crate::renderer::render_buffer::text_draw_row::TextDrawRow;
 use crate::text::key::TextShapeKey;
-use crate::text::render::SubpixelOrigin;
+use crate::text::subpixel_origin::SubpixelOrigin;
 use glam::{IVec2, Vec2};
 
 pub(super) mod cache;
@@ -23,7 +23,7 @@ pub(crate) struct EncodedKey {
     text: TextShapeKey,
     /// `(scale * 65536).round() as u32`.
     scale_q: u32,
-    /// Packed subpixel bins, from [`crate::text::render::SubpixelOrigin::bins`].
+    /// Packed subpixel bins, from [`crate::text::subpixel_origin::SubpixelOrigin::bins`].
     bins: u8,
 }
 

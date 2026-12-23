@@ -26,7 +26,7 @@ use crate::gpu::raster::text_backend::encode::encoder::TextEncoder;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::primitives::text::interned_text::InternedText;
 use crate::renderer::render_buffer::text_draw_row::TextDrawRow;
-use crate::text::render::GlyphRasterKey;
+use crate::text::placed_glyph::GlyphRasterKey;
 use crate::text::shaper::TextShaper;
 
 /// One text batch to prepare: its rows, the frame's raster scale, and the text they resolve against.

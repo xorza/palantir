@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 3 batches, 12 items
+- [Part 2: Plan](#part-2-plan): 3 batches, 11 items
 
 # Part 1: Proposal
 
@@ -328,11 +328,6 @@ compares. Benches run on an idle machine, one at a time, by the rules of `ps/ben
 
 One commit an item, `git mv` first, so each reads as a move. No behavior changes, and every exported
 name stays but AP10's path. New files are declared private from the start.
-
-- [ ] **MG10: `text/render.rs` holds four types and is named for none.**
-  - **Where and what:** `RunPlacement`, `PlacedGlyph`, `GlyphRasterKey`, `SubpixelOrigin`; the crate has a `renderer`, which `render` reads as.
-  - **Target:** text/placed_glyph.rs (`PlacedGlyph`, `GlyphRasterKey`, whose doc already says why no cosmic type crosses), text/run_placement.rs, text/subpixel_origin.rs. Sites: lib.rs:393, text/mod.rs:47 and its doc's two `[`render`]` links, text/cosmic/mod.rs:29, text/glyphs/mod.rs:12, text/tests/geometry.rs:6, internals/hot_struct_sizes.rs:75, gpu/raster/text_backend/{mod.rs:29, encode/mod.rs:11 and the doc at :26, encode/encoder.rs:13, encode/cache/mod.rs:22}.
-  - **Public API:** none (same exported names)
 
 - [ ] **AP10: `AnimatedLook` sits in `palantir::widget` though a root type's method returns it.**
   - **Where and what:** src/lib.rs:182; `WidgetLook::to_animated` (src/theme/look/mod.rs:76), and `WidgetLook` is at the root. AGENTS.md: an item sits in `widget` "only when no root-exported method takes or returns it".

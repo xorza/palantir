@@ -72,7 +72,7 @@ use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::recorded_gradient::RecordedGradient;
 use crate::text::font_family::FontFamily;
 use crate::text::key::TextShapeKey;
-use crate::text::render::PlacedGlyph;
+use crate::text::placed_glyph::PlacedGlyph;
 use crate::text::shaped_ref::ShapedTextRef;
 use crate::text::shaped_text::ShapedText;
 use crate::theme::look::WidgetLook;

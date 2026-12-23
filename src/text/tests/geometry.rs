@@ -5,7 +5,7 @@ use crate::text::font_scope::internals::INTER;
 use crate::text::font_source::FontSource;
 use crate::text::hard_lines::{HardLine, hard_lines};
 use crate::text::probe::{Caret, TextProbe};
-use crate::text::render::RunPlacement;
+use crate::text::run_placement::RunPlacement;
 use std::ops;
 
 /// `cursor_xy(...).x` on the mono fallback: each ASCII byte is `font_size * 0.5` wide, independent

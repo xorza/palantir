@@ -19,7 +19,7 @@ use crate::gpu::raster::raster_pass::RasterPass;
 use crate::gpu::raster::text_backend::encode::{EncodedKey, EncodedRunKey};
 use crate::gpu::raster::text_backend::encoded_counters::EncodedCounters;
 use crate::text::RENDERED_RUN_KEEP_FRAMES;
-use crate::text::render::GlyphRasterKey;
+use crate::text::placed_glyph::GlyphRasterKey;
 use glam::IVec2;
 
 #[derive(Clone, Copy, Debug)]

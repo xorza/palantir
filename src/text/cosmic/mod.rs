@@ -27,9 +27,10 @@ use crate::text::font_source::FontSource;
 use crate::text::font_weight::FontWeight;
 use crate::text::hard_lines::{HardLine, hard_lines};
 use crate::text::key::{LineAlign, TextShapeKey};
-use crate::text::render::{GlyphRasterKey, PlacedGlyph, RunPlacement};
+use crate::text::placed_glyph::{GlyphRasterKey, PlacedGlyph};
 use crate::text::request::TextShapeRequest;
 use crate::text::root::TextRoot;
+use crate::text::run_placement::RunPlacement;
 use crate::text::wrap::{LineFit, WrapFloor};
 use cosmic_text::{
     Align as CosmicAlign, Attrs, AttrsList, Buffer, BufferLine, CacheKey, CacheKeyFlags, Family,

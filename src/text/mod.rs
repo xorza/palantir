@@ -3,9 +3,9 @@
 //! Two backends:
 //!
 //! - [`cosmic::CosmicMeasure`]: real shaping via `cosmic-text` with a per-key shaped-buffer cache,
-//!   replayed by the wgpu backend through [`render`]. Each render run carries its record-local
-//!   source span so an encoded-cache miss can restore an evicted buffer. The only production
-//!   backend.
+//!   replayed by the wgpu backend through [`placed_glyph`]. Each render run carries its
+//!   record-local source span so an encoded-cache miss can restore an evicted buffer. The only
+//!   production backend.
 //! - `mono`: deterministic placeholder metric behind the test/internals-only
 //!   `TextShaper::test_mono`. Every glyph is `font_size * 0.5` wide and no shaped buffer is
 //!   minted, so the renderer drops those runs. It replaces measurement, not the font system.
@@ -19,8 +19,9 @@
 //! reuse slots), [`key`] (quantized cache identity), [`glyphs`] (the render-side lease),
 //! [`font_scope`] and [`font_scan`] (the faces a database starts with, and one built on another
 //! thread), among others. Vocabulary modules are small value types: this file's constants,
-//! [`wrap`], [`render`], the face axes and [`error`]. [`cosmic`] is a directory around
-//! `CosmicMeasure`; its children reach the private fields directly.
+//! [`wrap`], [`placed_glyph`], [`run_placement`], [`subpixel_origin`], the face axes and [`error`].
+//! [`cosmic`] is a directory around `CosmicMeasure`; its children reach the private fields
+//! directly.
 
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
@@ -44,15 +45,17 @@ mod hard_lines;
 pub(crate) mod key;
 #[cfg(feature = "internals")]
 mod mono;
+pub(crate) mod placed_glyph;
 pub(crate) mod probe;
-pub(crate) mod render;
 pub(crate) mod request;
 pub(crate) mod root;
 pub(crate) mod run;
+pub(crate) mod run_placement;
 pub(crate) mod shaped_ref;
 pub(crate) mod shaped_text;
 pub(crate) mod shaper;
 pub(crate) mod shaping_font;
+pub(crate) mod subpixel_origin;
 pub(crate) mod system;
 pub(crate) mod text_pos;
 pub(crate) mod wrap;

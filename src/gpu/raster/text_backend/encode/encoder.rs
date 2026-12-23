@@ -10,8 +10,9 @@ use crate::gpu::raster::text_backend::encode::cache::{EncodeCoverage, EncodedCac
 use crate::renderer::render_buffer::clip_chain::ClipChain;
 use crate::renderer::render_buffer::text_draw_row::TextClip;
 use crate::text::glyphs::TextGlyphs;
-use crate::text::render::{GlyphRasterKey, PlacedGlyph, RunPlacement};
+use crate::text::placed_glyph::{GlyphRasterKey, PlacedGlyph};
 use crate::text::request::TextShapeRequest;
+use crate::text::run_placement::RunPlacement;
 use crate::text::shaper::TextShaper;
 
 /// One run that missed the cache: what to shape, where it lands, and the key its template files
