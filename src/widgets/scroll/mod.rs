@@ -5,9 +5,11 @@
 
 pub(crate) mod bars;
 pub(crate) mod scroll_state;
+mod viewports;
 pub(crate) mod zoom_config;
 
 use crate::display::Display;
+use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -35,14 +37,51 @@ use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::{AxisEnd, AxisKeys};
 use crate::widgets::scroll::bars::{BarMode, Bars};
 use crate::widgets::scroll::scroll_state::{PanBand, ScrollBounds, ScrollState, WheelPan};
+use crate::widgets::scroll::viewports::{Viewport, Viewports};
 use crate::widgets::scroll::zoom_config::{ZoomConfig, ZoomModifier, ZoomPivot};
 use glam::Vec2;
+
+/// What a scroll authored that its geometry needs, and nothing measured.
+#[derive(Copy, Clone, Debug)]
+struct ScrollFrame {
+    axes: ScrollAxes,
+    reserve: Spacing,
+    padding: Spacing,
+    content_margin: Spacing,
+    bar_thickness: f32,
+    min_thumb: f32,
+}
+
+impl ScrollFrame {
+    /// The geometry of the scroll `id` now, arranged at `outer` last frame: that frame's content,
+    /// and the offset and zoom its state holds.
+    fn measure(self, ui: &Ui, id: WidgetId, outer: Option<Rect>) -> ScrollGeometry {
+        let start = ui.state::<ScrollState>(id).copied().unwrap_or_default();
+        let viewport_id = Scroll::viewport_id(id);
+        ScrollGeometry {
+            outer,
+            content: ui.scroll_content(viewport_id),
+            content_margin: self.content_margin,
+            bars: ScrollbarsDef {
+                content: viewport_id,
+                offset: start.offset(),
+                zoom: start.zoom(),
+                axes: self.axes,
+                reserve: self.reserve,
+                padding: self.padding,
+                bar_thickness: self.bar_thickness,
+                min_thumb: self.min_thumb,
+            },
+        }
+    }
+}
 
 /// What one scroll frame resolves against, read from last frame's layout before any input
 /// applies, so pan, zoom and both bars agree on the box.
 #[derive(Copy, Clone, Debug)]
 struct ScrollGeometry {
-    outer: Size,
+    /// Where the scroll was arranged, `None` before its first layout.
+    outer: Option<Rect>,
     content: Size,
     content_margin: Spacing,
     /// The bar overlay's definition at the frame's starting offset and zoom; its gutter and the
@@ -51,11 +90,61 @@ struct ScrollGeometry {
 }
 
 impl ScrollGeometry {
-    fn bounds(&self) -> ScrollBounds {
-        ScrollBounds {
+    /// The box an offset is solved in, `None` where there is none to hold it: before the first
+    /// layout, and while the scroll has no size on a panned axis, as a collapsed one.
+    fn bounds(&self) -> Option<ScrollBounds> {
+        let outer = self.outer?.size;
+        let flat = |axis: Axis| self.bars.axes.pans(axis) && axis.main(outer) <= 0.0;
+        if flat(Axis::X) || flat(Axis::Y) {
+            return None;
+        }
+        Some(ScrollBounds {
             content: self.content,
-            viewport: self.bars.viewport(self.outer),
+            viewport: self.bars.viewport(outer),
             content_margin: self.content_margin,
+        })
+    }
+
+    /// The layout-space corner of the content at offset 0, of a scroll that has [`Self::bounds`].
+    fn corner(&self) -> Vec2 {
+        let outer = self.outer.expect("bounds come from an arranged box");
+        outer.min + self.content_origin()
+    }
+
+    /// Where `rect`, in layout space, starts in the content scaled by the zoom.
+    fn content_pos(&self, rect: Rect) -> Vec2 {
+        (rect.min - self.corner()) * self.bars.zoom
+    }
+
+    /// The pan that brings `rect`, in layout space, into the viewport on each panned axis; none
+    /// without a box.
+    fn reveal_pan(&self, rect: Rect) -> Vec2 {
+        let Some(ScrollBounds { viewport, .. }) = self.bounds() else {
+            return Vec2::ZERO;
+        };
+        let ScrollbarsDef {
+            offset, zoom, axes, ..
+        } = self.bars;
+        let pos = self.content_pos(rect);
+        let along = |axis: Axis| {
+            if !axes.pans(axis) {
+                return 0.0;
+            }
+            let start = axis.main_v(pos);
+            scroll_state::reveal_pan(
+                start..start + axis.main(rect.size) * zoom,
+                axis.main_v(offset),
+                axis.main(viewport),
+            )
+        };
+        Vec2::new(along(Axis::X), along(Axis::Y))
+    }
+
+    /// `rect`, in layout space, where the viewport shows it at `offset`.
+    fn shown_at(&self, rect: Rect, offset: Vec2) -> Rect {
+        Rect {
+            min: self.corner() + self.content_pos(rect) - offset,
+            size: rect.size.scaled_by(self.bars.zoom),
         }
     }
 
@@ -80,7 +169,8 @@ impl ScrollGeometry {
     }
 
     fn thumb(&self, axis: Axis, state: &ScrollState) -> Option<BarGeometry> {
-        self.bars_at(state).thumb(axis, self.outer, self.content)
+        self.bars_at(state)
+            .thumb(axis, self.outer?.size, self.content)
     }
 }
 
@@ -240,8 +330,8 @@ impl<'a> Scroll<'a> {
     /// each panned axis, as the web's `scrollIntoView({block: "nearest"})` and Qt's
     /// `ensureWidgetVisible` do: none while it is in view or covers the viewport, else the edge
     /// it crosses aligns with the viewport's, or its other edge when it is longer than the
-    /// viewport. Goes through [`Self::pan_by`]'s clamp, and does nothing before `child` has a
-    /// rect.
+    /// viewport. Every scroll between this one and `child` pans as well, innermost first. Goes
+    /// through [`Self::pan_by`]'s clamp, and does nothing before `child` has a rect.
     pub const fn reveal(mut self, child: WidgetId) -> Self {
         self.reveal = Some(child);
         self
@@ -335,11 +425,9 @@ impl<'a> Scroll<'a> {
     /// Read as presses no scope on the focus path claims, so a focused field or arrow group keeps
     /// its arrows. Refused: a scope of the scroll's own, which takes a key class whole and so
     /// would swallow an app's Alt+arrow chords whenever focus sat inside a scroll.
-    fn key_pan(&mut self, ui: &mut Ui, geometry: ScrollGeometry) -> Vec2 {
+    fn key_pan(&mut self, ui: &mut Ui, bounds: ScrollBounds, zoom: f32) -> Vec2 {
         let line_px = ui.theme().text.font().line_height;
-        let viewport = geometry.bounds().viewport;
-        let zoom = geometry.bars.zoom;
-        let [left, top, right, bottom] = self.content_margin.to_array();
+        let margins = bounds.content_margin.sums();
         let mut pan = Vec2::ZERO;
         for axis in [Axis::X, Axis::Y] {
             if !self.axes.pans(axis) {
@@ -351,12 +439,8 @@ impl<'a> Scroll<'a> {
                 Axis::X => AxisKeys::SCROLL_X_ALONE,
             };
             let travel = keys.read(&mut self.widget, ui);
-            let view = axis.main(viewport);
-            let margins = match axis {
-                Axis::X => left + right,
-                Axis::Y => top + bottom,
-            };
-            let reach = axis.main(geometry.content) * zoom + view + margins;
+            let view = axis.main(bounds.viewport);
+            let reach = (axis.main(bounds.content) + axis.main(margins)) * zoom + view;
             let along = match travel.end {
                 Some(AxisEnd::Start) => -reach,
                 Some(AxisEnd::End) => reach,
@@ -423,49 +507,49 @@ impl<'a> Scroll<'a> {
         id.with("viewport")
     }
 
-    fn measure(&self, ui: &Ui, id: WidgetId, response: &Response) -> ScrollGeometry {
+    fn frame(&self, ui: &Ui) -> ScrollFrame {
         let theme = self.bars_theme(ui);
-        let start = ui.state::<ScrollState>(id).copied().unwrap_or_default();
-        let viewport_id = Self::viewport_id(id);
-        ScrollGeometry {
-            outer: response.layout_rect.map_or(Size::ZERO, |r| r.size),
-            content: ui.scroll_content(viewport_id),
+        ScrollFrame {
+            axes: self.axes,
+            reserve: self.bar_mode.gutter(self.axes, theme),
+            padding: self.widget.authored().padding().unwrap_or(Spacing::ZERO),
             content_margin: self.content_margin,
-            bars: ScrollbarsDef {
-                content: viewport_id,
-                offset: start.offset(),
-                zoom: start.zoom(),
-                axes: self.axes,
-                reserve: self.bar_mode.gutter(self.axes, theme),
-                padding: self.widget.authored().padding().unwrap_or(Spacing::ZERO),
-                bar_thickness: theme.thickness,
-                min_thumb: theme.min_thumb,
-            },
+            bar_thickness: theme.thickness,
+            min_thumb: theme.min_thumb,
+        }
+    }
+
+    /// The band this scroll's input pans in.
+    const fn band(&self) -> PanBand {
+        if self.zoom.is_some() {
+            PanBand::ZoomRubberBand
+        } else {
+            PanBand::Natural
         }
     }
 
     /// Fold one frame of routed input into the retained offset and zoom. Order matters: the
     /// stored zoom is brought inside this frame's config first, the pivot-anchored zoom moves the
     /// offset, so it runs before the pan, and the settled clamp applies only to a non-zoomable
-    /// scroll.
+    /// scroll. With no box to clamp in, the offset is held as it is.
     fn apply_input(&self, state: &mut ScrollState, input: ScrollInput, geometry: ScrollGeometry) {
         state.coerce_zoom(self.zoom);
         if let (Some(cfg), Some(pivot)) = (self.zoom, input.pivot) {
             state.apply_zoom(cfg, pivot - geometry.content_origin(), input.zoom_delta);
         }
-        let band = if self.zoom.is_some() {
-            PanBand::ZoomRubberBand
-        } else {
-            PanBand::Natural
+        let Some(bounds) = geometry.bounds() else {
+            state.pan_boxless(self.axes, input.pan_delta);
+            return;
         };
+        let band = self.band();
         state.apply_wheel_pan(WheelPan {
-            bounds: geometry.bounds(),
+            bounds,
             axes: self.axes,
             delta: input.pan_delta,
             band,
         });
         if band == PanBand::Natural {
-            state.clamp_to_natural(geometry.bounds());
+            state.clamp_to_natural(bounds);
         }
     }
 
@@ -511,7 +595,9 @@ impl<'a> Scroll<'a> {
         // Input routes by `Sense::SCROLL` on the outer ZStack, so wheel over the gutter pans.
         let scroll_id = Self::viewport_id(id);
 
-        let geometry = self.measure(ui, id, &response);
+        let frame = self.frame(ui);
+        let geometry = frame.measure(ui, id, response.layout_rect);
+        let bounds = geometry.bounds();
         // Keyboard focus that moves to a descendant reveals it once, as GTK's `ScrolledWindow` and
         // WinUI's `BringIntoView` do, so Tab never lands on a widget out of view; a click that
         // focuses a widget half in view leaves the content where the pointer found it.
@@ -532,34 +618,29 @@ impl<'a> Scroll<'a> {
                 ui.request_relayout();
             }
         }
-        let innermost = focus.is_some() && FocusedScroll::innermost(ui, id);
-        if !response.disabled && innermost {
-            let keyed = self.key_pan(ui, geometry);
+        let viewport = Viewport {
+            id,
+            frame,
+            band: self.band(),
+        };
+        let takes_keys = ui.with_singleton::<Viewports, _>(|ui, viewports| {
+            viewports.note(ui.render_frame_idx(), viewport);
+            if let Some(child) = self.reveal
+                && let Some(rect) = viewports.reveal_between(ui, id, child)
+            {
+                self.pan_request += geometry.reveal_pan(rect);
+            }
+            ui.is_focus_within(id) && viewports.innermost(ui) == Some(id)
+        });
+        if takes_keys
+            && !response.disabled
+            && let Some(bounds) = bounds
+        {
+            let keyed = self.key_pan(ui, bounds, geometry.bars.zoom);
             self.pan_request += keyed;
         }
-        if let Some(child) = self.reveal
-            && let (Some(outer), Some(rect)) =
-                (response.layout_rect, ui.response_for(child).layout_rect)
-        {
-            // Both rects are pre-transform, so the child's place in the content is its offset
-            // from the content origin, scaled by the zoom the frame's offset is measured at.
-            let ScrollbarsDef { offset, zoom, .. } = geometry.bars;
-            let content = (rect.min - outer.min - geometry.content_origin()) * zoom;
-            let viewport = geometry.bounds().viewport;
-            let along = |axis: Axis| {
-                if !self.axes.pans(axis) {
-                    return 0.0;
-                }
-                let start = axis.main_v(content);
-                scroll_state::reveal_pan(
-                    start..start + axis.main(rect.size) * zoom,
-                    axis.main_v(offset),
-                    axis.main(viewport),
-                )
-            };
-            self.pan_request += Vec2::new(along(Axis::X), along(Axis::Y));
-        }
-        let input = self.read_input(ui, &response, geometry.bounds().viewport);
+        let page = bounds.map_or(Size::ZERO, |bounds| bounds.viewport);
+        let input = self.read_input(ui, &response, page);
         let bars = (self.bar_mode != BarMode::Hidden)
             .then(|| Bars::read(ui, &response, self.bars_theme(ui)));
 
@@ -572,17 +653,21 @@ impl<'a> Scroll<'a> {
             }
             *state
         });
-        // The wheel senses only pannable axes; a zoomable viewport, or one with no
-        // arranged box yet, keeps both.
-        let pans = if self.zoom.is_some() {
-            Sense::SCROLL
-        } else if response.layout_rect.is_none() {
-            let mut declared = Sense::NONE;
-            declared.set(Sense::SCROLL_X, self.axes.pans(Axis::X));
-            declared.set(Sense::SCROLL_Y, self.axes.pans(Axis::Y));
-            declared
-        } else {
-            state.wheel_sense(geometry.bounds(), self.axes)
+        // An offset held from before the first layout is clamped in a second pass, once there is a
+        // box. Not asked for a collapsed scroll, whose rect has no size in any pass.
+        if response.layout_rect.is_none() && state.offset() != Vec2::ZERO {
+            ui.request_relayout();
+        }
+        // The wheel senses only pannable axes; a zoomable viewport, or one with no box, keeps both.
+        let pans = match bounds {
+            _ if self.zoom.is_some() => Sense::SCROLL,
+            Some(bounds) => state.wheel_sense(bounds, self.axes),
+            None => {
+                let mut declared = Sense::NONE;
+                declared.set(Sense::SCROLL_X, self.axes.pans(Axis::X));
+                declared.set(Sense::SCROLL_Y, self.axes.pans(Axis::Y));
+                declared
+            }
         };
         let sense = self.widget.authored().sense();
         self.widget
@@ -611,33 +696,6 @@ impl<'a> Scroll<'a> {
     }
 }
 
-/// The innermost scroll that holds focus, which alone takes the scroll keys, as a browser
-/// scrolls the innermost scroller around focus. Nested scrolls record outer first, so each that
-/// holds focus overwrites [`Self::cur`] and the innermost is the last; a read sees the frame
-/// before's.
-#[derive(Clone, Copy, Debug, Default)]
-struct FocusedScroll {
-    frame: u64,
-    cur: Option<WidgetId>,
-    last: Option<WidgetId>,
-}
-
-impl FocusedScroll {
-    /// Note `scroll`, which holds focus this frame, and whether it was the innermost the frame
-    /// before.
-    fn innermost(ui: &mut Ui, scroll: WidgetId) -> bool {
-        let frame = ui.render_frame_idx();
-        ui.with_singleton::<Self, _>(|_, focused| {
-            if focused.frame != frame {
-                focused.last = focused.cur.take();
-                focused.frame = frame;
-            }
-            focused.cur = Some(scroll);
-            focused.last == Some(scroll)
-        })
-    }
-}
-
 impl Scroll<'_> {
     /// Paint `chrome` as the inner surface's chrome, under children and bars. Unlike
     /// `Panel`/`Grid`/`Popup`, unset does not fall back to `theme.panel_chrome`.
@@ -662,7 +720,9 @@ impl Scroll<'_> {
     }
 
     /// Pan the scroll with id `id` to `offset`, read as [`Self::offset`] reads it, from its
-    /// next frame. A scroll that does not zoom clamps it into the range its content allows.
+    /// next frame. A scroll that does not zoom clamps it into the range its content allows, once it
+    /// has a size to clamp in: one collapsed holds the offset, and clamps it the frame after it
+    /// shows.
     ///
     /// # Panics
     ///

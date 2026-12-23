@@ -9,6 +9,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::grid_cell::GridCell;
+use crate::primitives::layout::offer;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::scene::tree::Tree;
@@ -502,4 +503,121 @@ fn a_yielding_fixed_track_reads_its_min_at_min_content() {
     });
     assert_eq!(rig.intrinsic("grid", Axis::X, LenReq::MinContent), 140.0);
     assert_eq!(rig.intrinsic("grid", Axis::X, LenReq::MaxContent), 340.0);
+}
+
+/// A grid with no room holds its content on a Fill row as on a Hug one. The column is 50 wide and
+/// the text five words of 4 × 8 = 32, one a line as two take 72, so 5 × 16 = 80 high over a 60
+/// high leaf, in a stack of 100.
+#[test]
+fn a_cramped_grid_keeps_the_content_of_its_fill_rows() {
+    for row in [Track::FILL, Track::HUG] {
+        let mut rig = LayoutRig::new();
+        rig.run(Size::new(400.0, 400.0), |rec| {
+            let stack = Widget::vstack().size((Sizing::fixed(50.0), Sizing::fixed(100.0)));
+            rec.node("stack", stack, |rec| {
+                let tracks = GridTracks {
+                    rows: &[row],
+                    cols: &[Track::FILL],
+                };
+                rec.grid(
+                    "grid",
+                    Widget::grid().size(SizeSpec::FILL_W),
+                    tracks,
+                    |rec| {
+                        rec.text_leaf(
+                            "text",
+                            Widget::leaf().grid_cell((0, 0)),
+                            TextRun::new(
+                                "aaaa bbbb cccc dddd eeee",
+                                16.0,
+                                TextWrap::WrapWithOverflow,
+                            ),
+                        );
+                    },
+                );
+                rec.leaf(
+                    "leaf",
+                    Widget::leaf().size((Sizing::FILL, Sizing::fixed(60.0))),
+                );
+            });
+        });
+        let text = rig.shaped_text("text").extent.size.h;
+        assert_eq!(text, 80.0);
+        assert_eq!(rig.rect("grid"), Rect::new(0.0, 0.0, 50.0, text), "{row:?}");
+        assert_eq!(
+            rig.rect("leaf"),
+            Rect::new(0.0, text, 50.0, 60.0),
+            "{row:?}"
+        );
+    }
+}
+
+/// Fixed 232.4, Hug content 763.2 and a Fill minimum of 5.2 fill 1000.8 exactly, and their f32 sum
+/// comes back a step past it: the grid still holds from its own offer.
+#[test]
+fn tracks_that_fill_the_offer_exactly_hold_at_it() {
+    let tracks = GridTracks {
+        rows: &[Track::fixed(232.4), Track::HUG, Track::FILL.with_min(5.2)],
+        cols: &[Track::FILL],
+    };
+    let rig = fill_grid(
+        Size::new(100.0, 1000.8),
+        tracks,
+        &[("hug", (1, 0), (Sizing::FILL, Sizing::fixed(763.2)))],
+    );
+    assert_eq!(rig.rect("hug").min.y, 232.4);
+    assert_eq!(rig.rect("hug").size.h, 763.2);
+}
+
+/// A Fill row's content comes back through its weight, 31 / 7 · 7, an f32 step under the 31 the row
+/// holds at least, and the floor is no more than the extent.
+#[test]
+fn a_fill_rows_floor_is_no_more_than_its_extent() {
+    assert_eq!((31.0_f32 / 7.0 * 7.0).to_bits() + 1, 31.0_f32.to_bits());
+    let mut rig = LayoutRig::new();
+    rig.run(Size::new(400.0, 400.0), |rec| {
+        rec.node("stack", Widget::vstack(), |rec| {
+            let tracks = GridTracks {
+                rows: &[Track::fill(7.0)],
+                cols: &[Track::fill(7.0)],
+            };
+            rec.grid("grid", Widget::grid(), tracks, |rec| {
+                rec.leaf("cell", Widget::leaf().size((31.0, 31.0)));
+            });
+        });
+    });
+    assert_eq!(rig.rect("cell").size, Size::new(31.0, 31.0));
+}
+
+/// What a Fill track holds from: content 30 in one. A Hug grid reads no offer for it. A sized one
+/// offered 100 holds from there up, offered 20 it is capped at that offer alone, and offered
+/// nothing finite its answer is for that alone, as a finite offer may cap it.
+#[test]
+fn a_fill_share_holds_only_where_no_offer_can_cap_it() {
+    let tracks = [Track::FILL];
+    let mut tree = Tree::default();
+    let def = tree.push_grid_def(&[Track::HUG], &tracks);
+    let axis = GridAxis {
+        id: GridAxisId { def, axis: Axis::X },
+        tracks: &tracks,
+        gap: 0.0,
+    };
+    for (sizing, avail, extent, stable_from) in [
+        (Sizing::HUG, f32::INFINITY, 30.0, 0.0),
+        (Sizing::HUG, 100.0, 30.0, 0.0),
+        (Sizing::FILL, 100.0, 30.0, 100.0),
+        (Sizing::FILL, 20.0, 20.0, offer::AT_OFFER_ONLY),
+        (Sizing::FILL, f32::INFINITY, 30.0, offer::AT_OFFER_ONLY),
+    ] {
+        let mut store = GridTrackStore::default();
+        store.reset_for(&tree);
+        store.resolve_axis(axis, avail);
+        store.extents_mut(axis.id)[0] = 30.0;
+        let share = axis.fill_share(sizing, avail, &store);
+        assert_eq!(
+            (share.extent, share.stable_from),
+            (extent, stable_from),
+            "{sizing:?} at {avail}"
+        );
+    }
 }

@@ -1,6 +1,7 @@
 //! What moves the offset, and where it is clamped.
 
 use crate::display::Display;
+use crate::display::system_scale::SystemScale;
 use crate::host::harness::Harness;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -11,6 +12,7 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::scroll_targets::ScrollTargets;
 use crate::primitives::layout::sizing::Sizing;
+use crate::primitives::layout::visibility::Visibility;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
@@ -614,44 +616,183 @@ fn a_pan_lands_on_whole_physical_pixels() {
 
 /// Ten 30 px buttons in a 100 px vertical viewport: 300 of content, so the offset runs to 200.
 fn buttons(ui: &mut Ui) {
+    buttons_in(ui, Scroll::vertical());
+}
+
+/// [`buttons`] in `scroll`, given its id and size here.
+fn buttons_in(ui: &mut Ui, scroll: Scroll<'_>) {
     Panel::vstack()
         .id(WidgetId::from_hash("root"))
         .show(ui, |ui| {
-            Scroll::vertical()
+            scroll
                 .id(WidgetId::from_hash("scroll"))
                 .size((Sizing::fixed(200.0), Sizing::fixed(100.0)))
                 .show(ui, |ui| {
-                    for i in 0..10 {
-                        Button::new()
-                            .id(WidgetId::from_hash(("row", i)))
-                            .size((Sizing::fixed(180.0), Sizing::fixed(30.0)))
-                            .show(ui);
-                    }
+                    Panel::vstack().id_salt("rows").show(ui, |ui| {
+                        for i in 0..10 {
+                            Button::new()
+                                .id(WidgetId::from_hash(("row", i)))
+                                .size((Sizing::fixed(180.0), Sizing::fixed(30.0)))
+                                .show(ui);
+                        }
+                    });
                 });
         });
 }
 
-/// With focus on a button inside, the keys a button does not take scroll the viewport: Down a
-/// line, the theme's line height; Page Down a page, the larger of 87.5 % of 100 and 100 − 40,
-/// so 87.5; End to the last offset, 200; Home back to 0; Page Up at the top stays.
+/// With focus on a button inside, or on the viewport itself, the keys a button does not take scroll
+/// the viewport: Down a line, the theme's line height; Page Down a page, the larger of 87.5 % of
+/// 100 and 100 − 40, so 87.5; End to the last offset, 200; Home back to 0; Page Up at the top
+/// stays.
 #[test]
 fn the_keys_scroll_a_viewport_with_focus_within() {
+    let focusable = |ui: &mut Ui| buttons_in(ui, Scroll::vertical().focusable(true));
+    for focused in [
+        WidgetId::from_hash(("row", 0)),
+        WidgetId::from_hash("scroll"),
+    ] {
+        let mut h = Harness::mono(SURFACE);
+        h.prime(2, focusable);
+        h.ui_mut().set_focus(focused);
+        h.prime(2, focusable);
+        assert_eq!(h.ui().focus(), Some(focused), "premise");
+        let line = h.ui().theme().text.font().line_height;
+        for (key, want) in [
+            (Key::ArrowDown, line),
+            (Key::PageDown, line + 87.5),
+            (Key::End, 200.0),
+            (Key::Home, 0.0),
+            (Key::PageUp, 0.0),
+        ] {
+            h.key(key);
+            h.prime(2, focusable);
+            assert_eq!(read_state(&h).offset().y, want, "{key:?} on {focused:?}");
+        }
+    }
+}
+
+/// End and Home reach the ends of a zoomed range: at zoom 10, content of 400 with a margin of 100
+/// on each side runs from −100 · 10 = −1000 to 400 · 10 + 1000 − 400 of view = 4600.
+#[test]
+fn the_end_keys_reach_past_zoomed_margins() {
+    let id = WidgetId::from_hash("scroll");
+    let scene = |ui: &mut Ui| {
+        Scroll::both()
+            .id(id)
+            .zoomable()
+            .focusable(true)
+            .hidden_bars()
+            .content_margin(100.0)
+            .size((Sizing::fixed(400.0), Sizing::fixed(400.0)))
+            .show(ui, |ui| {
+                fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);
+            });
+    };
     let mut h = Harness::mono(SURFACE);
-    h.prime(2, buttons);
-    h.ui_mut().set_focus(WidgetId::from_hash(("row", 0)));
-    h.prime(2, buttons);
-    let line = h.ui().theme().text.font().line_height;
+    h.prime(2, scene);
+    h.ui_mut().set_focus(id);
+    Scroll::set_zoom(h.ui_mut(), id, 10.0);
+    h.prime(2, scene);
+    assert_eq!(read_state(&h).zoom(), 10.0, "premise");
     for (key, want) in [
-        (Key::ArrowDown, line),
-        (Key::PageDown, line + 87.5),
-        (Key::End, 200.0),
-        (Key::Home, 0.0),
-        (Key::PageUp, 0.0),
+        (Key::Home, -1000.0),
+        (Key::End, 4600.0),
+        (Key::Home, -1000.0),
     ] {
         h.key(key);
-        h.prime(2, buttons);
+        h.prime(2, scene);
         assert_eq!(read_state(&h).offset().y, want, "{key:?}");
     }
+}
+
+/// An offset set before there is a box to clamp it in holds until there is one: over 800 of content
+/// in a 200 view, 400 stays and 9999 comes to 600, and 100 of content leaves 0, all on the first
+/// frame, which records again for it. The farthest offset there is comes to 600 as well, on a
+/// display of scale 2. A scroll at 0 records once.
+#[test]
+fn an_offset_set_before_the_first_frame_holds() {
+    for (content, set, want, passes) in [
+        (800.0, 400.0, 400.0, 2),
+        (800.0, 9999.0, 600.0, 2),
+        (800.0, f32::MAX, 600.0, 2),
+        (100.0, 400.0, 0.0, 2),
+        (800.0, 0.0, 0.0, 1),
+    ] {
+        let mut h = Harness::mono(SURFACE);
+        h.set_system_scale(SystemScale::new(2.0).unwrap());
+        Scroll::set_offset(
+            h.ui_mut(),
+            WidgetId::from_hash("scroll"),
+            Vec2::new(0.0, set),
+        );
+        let mut recorded = 0;
+        h.frame(|ui| {
+            recorded += 1;
+            build(ui, 200.0, content);
+        });
+        assert_eq!(read_state(&h).offset().y, want, "{set} over {content}");
+        assert_eq!(recorded, passes, "{set} over {content}");
+    }
+}
+
+/// A collapsed scroll holds its offset, and asks for no second pass while it has no box.
+#[test]
+fn a_collapsed_scroll_holds_its_offset() {
+    let scene = |ui: &mut Ui, visibility: Visibility| {
+        Panel::vstack()
+            .id(WidgetId::from_hash("pane"))
+            .visibility(visibility)
+            .show(ui, |ui| build(ui, 200.0, 800.0));
+    };
+    let mut h = Harness::mono(SURFACE);
+    h.prime(2, |ui| scene(ui, Visibility::Visible));
+    Scroll::set_offset(
+        h.ui_mut(),
+        WidgetId::from_hash("scroll"),
+        Vec2::new(0.0, 400.0),
+    );
+    h.frame(|ui| scene(ui, Visibility::Visible));
+    for visibility in [
+        Visibility::Collapsed,
+        Visibility::Collapsed,
+        Visibility::Collapsed,
+        Visibility::Visible,
+        Visibility::Visible,
+    ] {
+        let mut recorded = 0;
+        h.frame(|ui| {
+            recorded += 1;
+            scene(ui, visibility);
+        });
+        assert_eq!(read_state(&h).offset().y, 400.0, "{visibility:?}");
+        assert_eq!(recorded, 1, "{visibility:?}");
+    }
+}
+
+/// A pan past any content, asked every frame to hold the end, holds it from the first frame with a
+/// size, 800 − 200 = 600, however many frames went before with none. It moves the panned axis
+/// alone.
+#[test]
+fn a_pan_to_the_end_outlasts_a_collapsed_scroll() {
+    let scene = |ui: &mut Ui, visibility: Visibility| {
+        Panel::vstack()
+            .id(WidgetId::from_hash("pane"))
+            .visibility(visibility)
+            .show(ui, |ui| {
+                Scroll::vertical()
+                    .id(WidgetId::from_hash("scroll"))
+                    .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                    .pan_by(Vec2::new(30.0, f32::MAX))
+                    .show(ui, |ui| {
+                        fixed_block(ui, WidgetId::from_hash("content"), 100.0, 800.0);
+                    });
+            });
+    };
+    let mut h = Harness::mono(SURFACE);
+    h.prime(4, |ui| scene(ui, Visibility::Collapsed));
+    assert_eq!(read_state(&h).offset().x, 0.0);
+    h.prime(2, |ui| scene(ui, Visibility::Visible));
+    assert_eq!(read_state(&h).offset().y, 600.0);
 }
 
 /// Keyboard focus that moves to a button out of view reveals it once: Tab walks to the eighth
@@ -735,4 +876,103 @@ fn a_reveal_aligns_the_nearest_edge() {
     // which aligns: 10 − 50 = −40.
     assert_eq!(reveal_pan(60.0..130.0, 50.0, 100.0), 0.0);
     assert_eq!(reveal_pan(10.0..60.0, 50.0, 100.0), -40.0);
+}
+
+/// Showing the eighth row, 210..240 of a scroll nested in a 120 px one, pans the inner scroll and
+/// then the outer to where that leaves the row, for keyboard focus and an explicit reveal alike.
+///
+/// The inner scroll, 100 high, pans to 240 − 100 = 140, which shows the row at its 70..100. At the
+/// top of the outer content that is in view; 150 down it is 220..250, and the outer pans to
+/// 250 − 120 = 130. At zoom 2 the row is 420..480, the inner pans to 380, and it shows at 40..100
+/// or 190..250: 0 and 130 again.
+#[test]
+fn a_reveal_pans_every_scroll_around_the_widget() {
+    let row = WidgetId::from_hash(("row", 7));
+    let outer = WidgetId::from_hash("outer");
+    let inner = WidgetId::from_hash("scroll");
+    let scene = |ui: &mut Ui, above: f32, zoom: f32, shown: bool, reveal: bool| {
+        let scroll = Scroll::vertical()
+            .id(outer)
+            .size((Sizing::fixed(220.0), Sizing::fixed(120.0)));
+        let scroll = if reveal { scroll.reveal(row) } else { scroll };
+        scroll.show(ui, |ui| {
+            fixed_block(ui, WidgetId::from_hash("above"), 200.0, above);
+            if shown {
+                buttons_in(
+                    ui,
+                    if zoom == 1.0 {
+                        Scroll::vertical()
+                    } else {
+                        Scroll::both().zoomable().hidden_bars()
+                    },
+                );
+            }
+            fixed_block(ui, WidgetId::from_hash("below"), 200.0, 300.0);
+        });
+    };
+    let offsets = |h: &Harness| [Scroll::offset(h.ui(), inner), Scroll::offset(h.ui(), outer)];
+    for (above, zoom, want) in [
+        (0.0, 1.0, [140.0, 0.0]),
+        (150.0, 1.0, [140.0, 130.0]),
+        (0.0, 2.0, [380.0, 0.0]),
+        (150.0, 2.0, [380.0, 130.0]),
+    ] {
+        let want = want.map(|y| Vec2::new(0.0, y));
+        let label = format!("{above} above, zoom {zoom}");
+
+        // An inner scroll of one frame reveals as one that stood for ten, each recorded twice.
+        for frames in [1, 10] {
+            let mut h = Harness::mono(SURFACE);
+            h.prime(3, |ui| scene(ui, above, zoom, false, false));
+            Scroll::set_zoom(h.ui_mut(), inner, zoom);
+            for _ in 0..frames {
+                let mut passes = 0;
+                h.frame(|ui| {
+                    passes += 1;
+                    if frames == 10 && passes == 1 {
+                        ui.request_relayout();
+                    }
+                    scene(ui, above, zoom, true, false);
+                });
+            }
+            h.frame(|ui| scene(ui, above, zoom, true, true));
+            assert_eq!(offsets(&h), want, "a reveal after {frames}, {label}");
+            h.frame(|ui| scene(ui, above, zoom, true, true));
+            assert_eq!(offsets(&h), want, "it settles, {label}");
+        }
+
+        let mut h = Harness::mono(SURFACE);
+        Scroll::set_zoom(h.ui_mut(), inner, zoom);
+        h.prime(2, |ui| scene(ui, above, zoom, true, false));
+        h.ui_mut().set_focus(WidgetId::from_hash(("row", 6)));
+        h.prime(1, |ui| scene(ui, above, zoom, true, false));
+        Scroll::set_offset(h.ui_mut(), inner, Vec2::ZERO);
+        Scroll::set_offset(h.ui_mut(), outer, Vec2::ZERO);
+        h.key(Key::Tab);
+        h.prime(2, |ui| scene(ui, above, zoom, true, false));
+        assert_eq!(h.ui().focus(), Some(row), "premise");
+        assert_eq!(offsets(&h), want, "focus, {label}");
+    }
+}
+
+/// A zoomable scroll clamps no offset set on it, so the farthest there is stays finite on a display
+/// of scale 2, and one set after it holds.
+#[test]
+fn a_zoomable_scroll_takes_the_farthest_offset() {
+    let id = WidgetId::from_hash("scroll");
+    let mut h = Harness::mono(SURFACE);
+    h.set_system_scale(SystemScale::new(2.0).unwrap());
+    for (set, want) in [(f32::MAX, 1e18), (-f32::MAX, -1e18), (40.0, 40.0)] {
+        Scroll::set_offset(h.ui_mut(), id, Vec2::new(0.0, set));
+        h.prime(2, |ui| {
+            Scroll::both()
+                .id(id)
+                .zoomable()
+                .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+                .show(ui, |ui| {
+                    fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);
+                });
+        });
+        assert_eq!(read_state(&h).offset().y, want, "set {set}");
+    }
 }

@@ -15,6 +15,8 @@ use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::grid_cell::GridCell;
+#[cfg(doc)]
+use crate::primitives::layout::grid_def::GridDef;
 use crate::primitives::layout::layout_mode::GridDefId;
 use crate::primitives::math::num::F32Px;
 use crate::scene::tree::Tree;
@@ -47,6 +49,11 @@ impl Grid {
         Self { node, def }
     }
 
+    /// Whether the grid has no track on an axis ([`GridDef::is_empty`]).
+    fn is_empty(self, tree: &Tree) -> bool {
+        tree.grid_defs[usize::from(self.def)].is_empty()
+    }
+
     /// `child`'s cell held inside this grid's tracks ([`GridCell::clamped_to`]). Only a grid
     /// with tracks on both axes places cells.
     fn cell(self, tree: &Tree, child: NodeId) -> GridCell {
@@ -75,7 +82,7 @@ impl Grid {
 
     /// Each child of `round` that spans two tracks or more of `grid_axis`, with its span, in
     /// child order. A grid none of whose cells asked for a span walks no child
-    /// ([`GridDef::has_spans`](crate::primitives::layout::grid_def::GridDef::has_spans)).
+    /// ([`GridDef::has_spans`]).
     fn spans_in<'t>(
         self,
         tree: &'t Tree,
@@ -142,9 +149,9 @@ impl LayoutDriver for Grid {
     /// and `Fill` share a content floor.
     fn intrinsic(self, pass: &mut IntrinsicPass<'_>, query: IntrinsicQuery) -> IntrinsicRange {
         let tree = pass.tree();
-        let def = tree.grid_defs[usize::from(self.def)];
-        // An empty dimension means no cells, so the grid measures `Size::ZERO` (see `measure::run`) on both axes.
-        if def.cols.len == 0 || def.rows.len == 0 {
+        // An empty dimension means no cells, so the grid measures `Size::ZERO` (see `measure::run`)
+        // on both axes.
+        if self.is_empty(tree) {
             return IntrinsicRange::ZERO;
         }
         let axis = query.axis();

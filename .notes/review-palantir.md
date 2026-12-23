@@ -10,7 +10,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 13 batches, 146 items
+- [Part 2: Plan](#part-2-plan): 12 batches, 130 items
 
 # Part 1: Proposal
 
@@ -23,27 +23,23 @@ rules one owner. It moves no layer.
 
 Ordered by what they cost a person using an app.
 
-1. **Input is read against the wrong moment or the wrong owner.** One frame's events are judged
-   under a state another event of that frame changes. (WS-6)
-2. **A place is read from last frame, or before an inner step moved it.** Nested scrolls pan to where
-   a row was. An offset is clamped to a box that does not exist yet. A grid tells its parent a
-   smaller least size than it takes. Color chips and handles sit where last frame's size puts them.
-   (LA1 to LA5, WS-1, WS-5, WS-8, WS-10, WS-11, WR-5 to WR-7, PI-3)
-3. **The window's facts have no owner and no unit.** Position, fill and monitor are asked at the
+1. **A place is read from last frame.** Color chips and handles sit where last frame's size puts
+   them. (WR-5 to WR-7)
+2. **The window's facts have no owner and no unit.** Position, fill and monitor are asked at the
    wrong moments and mixed in three units, so a restored window reopens elsewhere. Two platform
    watches can act on a foreign message or report out of order. (HW-1 to HW-6)
-4. **The harness does more than one frame at a time, and reads state that lags its own queue.** So a
+3. **The harness does more than one frame at a time, and reads state that lags its own queue.** So a
    test or a script can click the wrong place, lose text or miss its picture. (HD-2 to HD-9)
-5. **A shape computed in one frame of reference is read in another.** Turned shadows, icons and
+4. **A shape computed in one frame of reference is read in another.** Turned shadows, icons and
     text, dash ends, sub-pixel boxes and the reflected gradient. (GP1, GP2, RF1 to RF3, PG1, PC-1, SH-3)
-6. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
+5. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
     material fails far from the call that passed it, or in debug alone. (SH-2, PI-5, PC-2 to PC-4,
-    PC-9, AP1, TH-7, TH-8, TH-11, WS-12)
-7. **The theme promises contrast that its test does not measure.** The test holds a hand-written
+    PC-9, AP1, TH-7, TH-8, TH-11)
+6. **The theme promises contrast that its test does not measure.** The test holds a hand-written
     list of pairs, and the three recipes that miss their floor are not on it. (TH-1, TH-2, TH-4, TH-9)
-8. **Checks that cannot fail.** A conversion test that compares an instruction with itself, and 60
+7. **Checks that cannot fail.** A conversion test that compares an instruction with itself, and 60
     GPU tests no gate runs. (SW3, DU1, DU5, HW-9, WR-9, CM-4, CM-6)
-9. **One structure is written several times, or one file holds two.** The keyed slab of three pool
+8. **One structure is written several times, or one file holds two.** The keyed slab of three pool
     tenants, the color-only pass, the theme walk, and three pairs of modules that import each other.
     (DU2, DU7, TH-10, SH-4, MG1 to MG3)
 
@@ -92,52 +88,11 @@ pub(crate) fn begin<'e>(
 ) -> wgpu::RenderPass<'e>;
 ```
 
-### Layout, scroll, tabs and dock
+### Images and color chips
 
-[LA1 to LA5, WS-1, WS-3, WS-5, WS-8, WR-5 to WR-7]
+[WR-5 to WR-7]
 
 ```rust
-// layout/drivers/grid/grid_axis.rs, in place of `floor_non_fill`
-impl GridAxis {
-    pub(super) fn floor(self, content_min: &[f32], sizes: &[f32]) -> f32;
-}
-// primitives/layout/offer.rs
-/// `from` as an offer that holds at `offer`: an answer measured at an offer holds there.
-pub(crate) const fn held_at(from: f32, offer: f32) -> f32;
-// primitives/layout/grid_def/mod.rs, moved to scene/tree/ by MG8
-impl GridDef {
-    pub(crate) const fn is_empty(self) -> bool;
-}
-
-// widgets/scroll/viewports.rs, new, in place of `FocusedScroll`
-pub(super) struct Viewports { frame: u64, cur: Vec<Viewport>, last: Vec<Viewport> }
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Viewport { pub(super) id: WidgetId, pub(super) frame: ScrollFrame, pub(super) band: PanBand }
-impl Viewports {
-    /// Notes a scroll before its body. The first note of a new `render_frame` turns `cur` into `last`;
-    /// a second pass drops the rows from this id on.
-    pub(super) fn note(&mut self, render_frame: u64, viewport: Viewport);
-    pub(super) fn innermost(&self, ui: &Ui) -> Option<WidgetId>;
-}
-// widgets/scroll/mod.rs, private to the folder
-/// What a scroll authored that its geometry needs, and nothing measured.
-#[derive(Clone, Copy, Debug)]
-struct ScrollFrame { axes: ScrollAxes, reserve: Spacing, padding: Spacing, content_margin: Spacing, bar_thickness: f32, min_thumb: f32 }
-impl ScrollFrame {
-    /// The geometry of scroll `id` now: last frame's boxes, and the offset and zoom its state holds.
-    fn measure(self, ui: &Ui, id: WidgetId) -> ScrollGeometry;
-}
-impl ScrollGeometry {
-    fn bounds(&self) -> Option<ScrollBounds>;
-}
-
-// widgets/tabs/tab_carry.rs, in place of `end_if_gone` and `release`
-impl<K: Copy + PartialEq> TabCarry<K> {
-    pub(crate) fn follow(&mut self, drag: impl FnOnce(K) -> Drag) -> Option<K>;
-}
-// widgets/tabs/tab_strip.rs
-struct StripState { carried: TabCarry<TabKey>, shown: Option<TabKey> }
-
 // primitives/paint/image/image_placement.rs
 pub(crate) enum ImagePlacement {
     Fit(Fit),
@@ -392,7 +347,7 @@ WinitHost<T>
    │        │  ├─ owns Input { Arranged { Layout, Cascade }, Pointer { targets: HitTargets },
    │        │  │              Keyboard, Ime, Focus, Scopes, Watches, InputQueue, Policies }
    │        │  ├─ owns Memory: rows by (WidgetId, type)
-   │        │  │      Viewports (new), LastTooltip (singletons), StripState, DockFocus,
+   │        │  │      Viewports, LastTooltip (singletons), StripState, DockFocus,
    │        │  │      SplitterState, DragValueState, TextEditState, PickerState, ScrollState, ..
    │        │  ├─ owns WindowTheme ─ shared Rc<Theme>
    │        │  ├─ owns FrameRuntime { wakes, repaint_requested, follow_requested }
@@ -547,7 +502,7 @@ WinitRuntime purge ─ WgpuBackend::purge_atlases
 └─ at most PURGE_ROUNDS_MAX: PageList::purge, commit_atlases(..)
 
 in one record, a widget at a time
-├─ Scroll::show ─ Viewports note (new) ─ reveal, inner scrolls first (new) ─ keys where innermost ─ body
+├─ Scroll::show ─ Viewports note ─ reveal, inner scrolls first ─ keys where innermost ─ body
 ├─ TextEdit::show
 │  ├─ TextEdit::in_session(&Ui, WidgetId) -> bool
 │  ├─ InputPass::run ─ TextProbe::hit(Vec2) -> TextPos, caret(TextPos) -> Caret, row_range
@@ -585,7 +540,6 @@ New files, by the batch that makes them:
 ```text
 src/common/keyed_slab.rs                              KeyedSlab                            DU2
 src/gpu/resource/color_pass.rs                        begin                                DU7
-src/widgets/scroll/viewports.rs                       Viewports, Viewport                  WS-1
 src/host/winit/window/system_facts.rs                 SystemFacts and its satellites       HW-1
 moves
 src/host/winit/frame_present.rs                       FramePresent                         MG1
@@ -626,14 +580,6 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   answers `ValueResponse`. `TextEdit` keeps committing each session, changed or not, as a caller may
   act on the confirmation. Refused: a shared commit type, as "differs" is another question in each
   widget; what they share is one test.
-- **Reveal pans each scroll from the innermost out**, as CSSOM View's
-  [scroll into view](https://drafts.csswg.org/cssom-view/#scroll-a-target-into-view). Refused: view
-  rects kept in the cascade, which a refresh leaves stale; each scroll's geometry kept from last
-  frame, which was measured from the layout before it.
-- **A fill track counts its content in a grid's least size**, as CSS Grid's `1fr` has an
-  automatic minimum ([fr](https://www.w3.org/TR/css-grid-1/#fr-unit)).
-- **An overlay that fits on neither side takes the roomier one**, as Floating UI's `flip` with
-  [`bestFit`](https://floating-ui.com/docs/flip). Refused: a tolerance in the fit test.
 - **Window facts have one owner, and a place has one unit a system**: points on macOS, pixels
   elsewhere, the unit the desktop itself places windows in.
 - **A foreign window message cannot reach the watch**: it talks to its thread by thread messages.
@@ -689,122 +635,6 @@ A choice an item marks *Decided* is settled.
 The `before` baselines a timing item compares with are criterion's, in the target folder of the apple
 host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before` makes them again and
 compares. Benches run on an idle machine, one at a time, by the rules of `ps/benches/AGENTS.md`.
-
-## Batch 8: layout, scroll, tabs and dock
-
-Files: `src/layout/`, `src/primitives/layout/`, `src/widgets/{scroll, tabs, dock}`; WS-9 also `darkroom/src/gui/main_window/dock_panes.rs`, a commit in its own repository
-
-LA2, LA3 and LA8 are one change, as are WS-1 with WS-6, and WS-3 with WS-8.
-
-- [ ] **LA1: A grid's floor leaves out its Fill tracks, so a cramped parent squeezes the grid below its content and the content overlaps the next sibling.**
-  - **Where and what:** `GridAxis::floor_non_fill` (src/layout/drivers/grid/grid_axis.rs:75) counts a Fill track as 0, while Stack counts its Fill children's floors (stack/mod.rs:246). Redone: grid Hug at (50, 100) has size 100, driver floor 0, node floor = one 20 px line. VStack of 100: floors 20 + 60 = 80, wants 160, slack 20, range 80, grid = 20 + 20 * 80/80 = 40, sibling at y 40; the row resolves to its own 100 floor and overlaps it by 60. X is unaffected: the intrinsic minimum already counts Fill columns. CSS Grid agrees, `1fr` is `minmax(auto, 1fr)`. Read hug_grid, sharing, tracks and fill_propagation tests: none pins the old floor.
-  - **Target:**
-    - grid_axis.rs: replace `floor_non_fill` by `pub(super) fn floor(self, content_min: &[f32], sizes: &[f32]) -> f32`: Hug and Fill tracks give `t.content_floor(min)`, Fixed gives `t.min().min(size)`.
-    - grid/measure.rs: `floor_w = (cols.floor(..) + col_gaps).min(total_w)`, the same for h. The clamp is needed and its comment says why: spans crossing Fill tracks and the rounding of fraction * weights can put the floors above the shared-fraction extent.
-    - Test in grid/tests/tracks.rs, table of `rows: [FILL]` and `rows: [HUG]`: VStack Fixed(50) x Fixed(100); Grid Fill-width Hug-height, cols [FILL], one 20 px mono WrapWithOverflow text "aaaa bbbb cccc dddd eeee" (4 glyphs = 40 px a word, 90 for two, so one word a line, 5 * 20 = 100); then a leaf Fixed 60 high. Both rows: grid y 0 h 100, leaf y 100 h 60.
-  - **Public API:** behavior only (a cramped grid with Fill rows overflows its parent instead of overlapping its siblings)
-
-- [ ] **LA2: A row or a grid with Fill tracks, measured at an unbounded main axis, claims finite offers at which it would have come out different.**
-  - **Where and what:** stack traced; the grid half is a broken contract only (`desired` differs, no arranged rect found that moves). A plain trigger: a `Scroll` with one id switching axes (both to vertical, a "wrap lines" toggle) changes only its own hash, so its content row hits the snapshot measured at INF.
-  - **Target:**
-    - `Stack::measure`: `if axis == Axis::X && !main_finite { stable_main = stable_main.max(sum_non_fill_main + total_gap); }`. Fill children already give `AT_OFFER_ONLY`. Hug rows gain no misses, their own content bound is the same sum. Refused: running `share_widths` at INF, which adds intrinsic walks.
-    - `GridAxis::fill_share`: return early only for `sizing.is_hug() || !self.has_fill()`; then, for an infinite `avail`, return `FillShare { extent: held, stable_from: offer::AT_OFFER_ONLY }`.
-    - Test in src/layout/cache/tests/frames.rs: a same-id Fill-width HStack of two 100 px Ellipsis texts, frame 1 under a horizontal scroll, frame 2 under a 150 px panel; `oracle::assert_layout_matches_cold`, each text 75 wide.
-  - **Public API:** behavior only (stale widths after an axis switch are gone)
-  - **Needs:** LA8's stack half rides along
-
-- [ ] **LA3: `stable_from` is carried back to the node's own offer in f32 and can land one step above that offer, which panics a debug build.**
-  - **Where and what:** simulated in f32: 979 - (-841.3) = 1820.3000488, back 979.0000610 > 979, and the debug assert in `NodeSlot::resolve` fires. The same round trip crosses the offer at three more places when content fits exactly: Stack `shares_from + total_gap` (about 0.4 % of random exact fits), Grid `consumed + shares_from` (0.9 %, e.g. Fixed 232.4 + Hug 763.2 + Fill min 5.2 in 1000.8), padding + margin (0.5 %). Release is not wrong, it only keeps a bound one step high.
-  - **Target:**
-    - src/primitives/layout/offer.rs: `pub(crate) const fn held_at(from: f32, offer: f32) -> f32 { if from == AT_OFFER_ONLY { from } else { from.min(offer) } }`, doc: an answer measured at an offer holds there, whatever rounding the way back to it took.
-    - Called where a bound comes back to a node's offer: the last line of `AxisSlot::stable_from` (`offer::held_at(own.max(inner), self.available)`), `per_axis_hug::measure` (`from + offset` against that axis of the inner offer, only when `from > 0`), `Stack::share_widths` (main offer), `GridTrackStore::resolve_axis` (`total`). WrapStack already does it with `.min(axis.main(inner_avail))`; route it through the helper.
-    - Refused: a tolerance in the asserts, as the error scales with the offset, not with the offer.
-    - Tests: a Canvas of inner height 979 with a Fill-height row at y -841.3 lays out; a 1000.8 high Fill grid of rows Fixed 232.4, Hug with 763.2 of content, Fill min 5.2 lays out; `held_at(0, 979) = 0`, `(INF, 979) = INF`, `(979.0000610, 979) = 979`, `(500, 979) = 500`.
-  - **Note:** touches the lines LA2 touches in Stack; land in one batch
-
-- [ ] **LA8: Two leftovers.**
-  - **Where and what:** `cross_min` in stack/mod.rs is the constant 0 where read (lines 342, 369); the import in cache/mod.rs:22-24 nests a brace of one item.
-  - **Target:** delete `cross_min` and its two uses; flatten the import.
-  - **Needs:** LA2, in the same change
-
-- [ ] **LA4: A translated replay puts the children of a grid with no rows or no columns off by its margin and padding.**
-  - **Where and what:** `replay_arranged` (src/layout/pass.rs:314) treats only collapsed nodes, while a cold arrange sends every descendant of a trackless grid to its inner origin through `zero_subtree`. Visible: text is placed by its shaped extent, not by the node's rect, and the encoder does not skip a zero rect, so a text child of a trackless grid is drawn, and jumps by the margin and padding when its panel moves. It takes a grid with children and no tracks, so rare; kept because the fix is a few lines and the frame differs from a cold one.
-  - **Target:** `GridDef` (src/primitives/layout/grid_def/mod.rs) gets `pub(crate) const fn is_empty(self) -> bool` (`self.rows.len == 0 || self.cols.len == 0`), used by the grid's measure, arrange and intrinsic in place of their own tests, and by `replay_arranged`: a node that is an empty grid has its descendants set to a zero rect at its replayed inner origin, and the walk skips them; the replayed root included. Refused: arranging the children at `Rect::ZERO`, where a Fixed descendant would spill. Test: a row in `translated_replay_lands_where_a_cold_arrange_does`, a trackless grid with margin 3 and padding 5 holding a text.
-
-- [ ] **LA5: A WrapStack line may run almost 1 px past its container, for a reason that no longer holds.**
-  - **Where and what:** both sides of the test go through `canonical_px`, a floor after +1/64, so an overflow up to 63/64 px passes. The stated reason (sub-pixel jitter must not flip a line) only moves the flip to another offer, and `try_lookup` compares offers bit for bit. Flexbox 9.3 and WPF's WrapPanel compare exact extents.
-  - **Target:**
-    - src/layout/drivers/wrapstack/mod.rs: `LinePacker::budget` is the raw `axis.main(inner)`; `would_wrap`: `line.occupied && line.main + gap + child_main > budget + FIT_TOLERANCE`; `const FIT_TOLERANCE: f32 = 1.0 / 64.0`, doc: a Hug stack is arranged at its own widest line, which comes back through its padding a rounding step short. Drop the two comments on the whole-pixel grid.
-    - Tests: two cells of 50.0625 (sum 100.125): surface 100.0 gives two lines (h 40 with 20 px cells), 100.25 gives one (h 20), warm equals cold in both; two 100.2 cells in a Hug stack stay on one line.
-  - **Public API:** behavior only (a line that overflowed by under a pixel now wraps)
-  - **Decided:** exact extents with the 1/64 tolerance. Refused: the pixel grid, whose stated reason is false, and which both cited models do not have.
-
-- [ ] **WS-1: Focus or `reveal` inside a nested scroll pans the outer scroll to where the widget was before the inner scroll moved, hiding it.**
-  - **Where and what:** traced. Refused: view rects in the cascade. Side tables are filled only by a full rebuild (`TreeSink::emit`), and a `TreePatch` refresh keeps them, so a stored view rect goes stale on a resize or a pan. They would also assume that the inner scroll pans itself, which is false for an explicit `outer.reveal(child)`. The chain of scrolls is known to the scrolls themselves.
-  - **Target:** all in src/widgets/scroll/.
-    - Replace the `FocusedScroll` singleton by
-      `struct Viewports { frame: u64, cur: Vec<Viewport>, last: Vec<Viewport> }` and
-      `#[derive(Clone, Copy)] struct Viewport { id: WidgetId, frame: ScrollFrame, band: PanBand }`, both `pub(super)`, in `viewports.rs`; `ScrollFrame` stands beside `ScrollGeometry` in scroll/mod.rs. A row holds what the scroll authored, never its `ScrollGeometry`: one noted last frame was measured from the layout of the frame before, so it is empty for a scroll on its second frame, and its offset is the one before that frame's pan. `ScrollFrame::measure` is today's `Scroll::measure` with the widget taken out, and `Scroll::show` calls it too, so there is one way to measure.
-      Every scroll notes itself before its body, so an outer row stands before its inner ones. The first note of a new render frame swaps `cur` into `last` and clears `cur`; a second pass truncates `cur` at the row with the same id. Two reused Vecs, no allocation when warm.
-    - `fn innermost(&self, ui: &Ui) -> Option<WidgetId>`: the last row of `last` with `ui.is_focus_within(row.id)`.
-    - Reveal of `child` in `self`: in layout space, as today, walk the rows of `last` that contain `child` and lie strictly inside `self`, innermost first, then `self`. At each level measure the row with `ScrollFrame::measure`, whose offset is what the state holds now, so a second record pass finds the widget in view and pans nothing; then `pos = (rect.min - outer.min - content_origin) * zoom`, `pan = reveal_pan(..)` on the panned axes. An inner level writes its pan into that scroll's `ScrollState` through `apply_wheel_pan`, with its own bounds and band, and hands on `rect = its box origin + pos - new offset`, size * zoom. The last level adds to `self`'s `pan_request`.
-    - The inner scroll's own focus reveal then finds the widget in view and pans 0. This is CSSOM View's "scroll into view", innermost ancestor to outermost, for focus and `reveal` alike. An authored transform between two scrolls stays ignored, as today.
-    - `Scroll::reveal` doc: pans every scroll between it and the widget as well.
-    - Tests, outer 120 high, inner 100 high with ten 30 px rows: Tab to row 7 (210..240): inner offset 140, outer 0. Inner placed at y 150 of the outer content: row lands at 150 + 210 - 140 = 220..250, outer offset 250 - 120 = 130. Explicit `outer.reveal(row 7)`: the same two results. Inner at zoom 2: row 420..480, inner 380, outer 0, and with the inner at y 150, row 190..250, outer 130. An inner scroll first recorded the frame before the focus moves: the same offsets as one that stood for ten frames.
-  - **Public API:** behavior only (`reveal` also pans the scrolls between)
-  - **Needs:** WS-6 right after it
-
-- [ ] **WS-6: the keys do not scroll a `Scroll` that holds focus itself.**
-  - **Where and what:** scroll/mod.rs filters `focused != id` for the reveal and reuses that for the keys, so a `.focusable(true)` scroll of plain text takes focus and answers no key. The doc of `key_pan` says "a scroll with focus within it", and `is_focus_within` is self-inclusive.
-  - **Target:** the keys are read where `viewports.innermost(ui) == Some(id)`, which counts a scroll that holds focus itself, as `is_focus_within` includes its own id; `focus`, with its `focused != id` filter, stays for the reveal and `focus_seen`. Test: `the_keys_scroll_a_viewport_with_focus_within` runs a second time with the scroll itself focusable and focused; same offsets.
-  - **Public API:** behavior only
-  - **Needs:** WS-1
-
-- [ ] **WS-5: A scroll with no measured box clamps its offset to zero, so an offset set before the first frame, or held through a collapse, is lost.**
-  - **Where and what:** `apply_input` clamps against bounds taken from a missing or zero box, so the only offset in range is 0.
-  - **Target:** the scroll's geometry gives `Option<ScrollBounds>`, `None` with no arranged rect or a zero size on a panned axis. On `None`, `apply_input` keeps the zoom in its range, adds `pan_delta` on the panned axes, and clamps nothing. `ui.request_relayout()` only when `response.layout_rect.is_none()` and the offset is not zero, with the reason at the call: a collapsed scroll would ask every frame and trip the relayout loop check. Limit, stated in the doc: content that shrank while collapsed clamps one frame after it shows.
-    Tests, content 800 in a 200 box: 400 set before the first show reads 400 on frame one; 9999 reads 600; 400 held through two collapsed frames reads 400; content of 100 reads 0.
-  - **Public API:** behavior only
-
-- [ ] **WS-3: A tab carry outlives its gesture when the chip is disabled or moves to another group mid-drag.**
-  - **Where and what:** `end_if_gone` tests only that the tab exists and `release` waits for a stop report that a disabled or re-parented chip never gives (src/widgets/tabs/tab_carry.rs). Both the strip and the dock go through it.
-  - **Target:**
-    - `pub(crate) fn follow(&mut self, drag: impl FnOnce(K) -> Drag) -> Option<K>` replaces `end_if_gone` and `release`: with a carried key, `Drag::None` ends the carry; `Drag::Stopped` ends it and returns the key; anything live keeps it. Each pass calls `cancel` (Escape) first, then `follow`.
-    - Strip: the closure gives `Drag::None` when the item is gone or its response is disabled, else `ui.response_for(chip).left.drag`. Read before the chips record; the caret is computed for the carried or just released key. `ChipHits::drag_stopped` has no reader left, delete it.
-    - Dock: the closure reads the chip of the tab's current group, `Drag::None` when `find_tab` finds none. Correct the doc at src/widgets/dock/tab_drag.rs:8.
-    - Tests: the `TabCarry` unit test over the three drag states; a disabled-then-released row in `a_carried_tab_that_leaves_the_strip_ends_its_carry`; a dock test that applies `MoveTab` mid-drag and finds no `TabDrag` left.
-  - **Public API:** behavior only
-
-- [ ] **WS-8: A tab selected by anything but the strip's own keys or menu can stay out of sight.**
-  - **Where and what:** the reveal is tied to the key and menu paths. An unconditional relayout on a changed selection would record every strip twice when it mounts.
-  - **Target:** `StripState { carried: TabCarry<..>, shown: Option<TabKey> }`. When the selected key differs from `shown`, reveal its chip; write `shown` only once that chip has a rect of nonzero width. Ask for a relayout only when the selected chip has no `layout_rect`, and not for slot 0 of a strip that has never recorded, whose offset is 0. The special cases of the key and menu paths go. Tests, 120 px strip: slot 2 selected from outside is inside the clip; a fourth tab appended and selected is inside it in that same frame; a wheel away from the selected chip stays; a strip mounted with slot 0 selected asks for no relayout.
-  - **Public API:** behavior only
-  - **Needs:** with WS-3 (same state struct)
-
-- [ ] **WS-9: The pinned tab shows a close button that does nothing.**
-  - **Where and what:** src/widgets/dock/dock_view.rs:563 asks only the viewer; `DockState::pinned()` is public (dock_state.rs:134) and its close is refused. Three viewers repeat the rule by hand.
-  - **Target:** `closable: tab != self.state.pinned() && self.tabs.closable(tab)`. Drop the overrides that only repeat it: src/internals/dock_fixture.rs:131, palantir-showcase/src/pages/dock.rs:143, and in the parent repository darkroom/src/gui/main_window/dock_panes.rs:220 (its own commit there). reel/dock.rs:57 refuses every tab, keep it. `DockTabs::closable` doc: not asked for the pinned tab. Test: `Labels` viewer under `CloseShown::Always`, Main's close id has no rect, Prefs' has one.
-  - **Public API:** behavior only
-
-- [ ] **WS-10: End stops short of the far end in a zoomed scroll with a content margin.**
-  - **Where and what:** src/widgets/scroll/mod.rs:349 adds the margins without the zoom. Zoom 10, content 400, margins 100 + 100, view 400: the range spans 6000 - 400 = 5600; the reach is 400 * 10 + 200 + 400 = 4600, so End from the near end stops 1000 short.
-  - **Target:** `(content + margins) * zoom + view` on each axis. Test with those numbers: End lands on the domain's far end, Home on its near end.
-  - **Public API:** behavior only
-
-- [ ] **WS-11: The overflow chevron stays after every chip would fit without it.**
-  - **Where and what:** the test compares against the band the chevron itself narrowed, so the answer depends on the previous frame.
-  - **Target:** in tab_strip.rs, the union of the chips' `layout_rect`s that exist against the room the chips have without the chevron: `union.w > row.layout_rect.w - strip_padding.sums().w + EPS`, `|| Menu::is_open(..)`. All in layout space, no transform. A fold over the present rects, not first and last, so a new chip without a rect does not drop the chevron for a frame. Test: a strip exactly as wide as its chips shows no chevron, reached from half that width and from twice it.
-  - **Public API:** behavior only
-
-- [ ] **WS-12: `SplitSize` is the one named-field type of a saved dock layout that accepts unknown fields.**
-  - **Where and what:** src/widgets/splitter/split_size.rs:18 has no `deny_unknown_fields`; dock_node, dock_layout, dock_operation, split_side and tab_group all do.
-  - **Target:** `#[serde(deny_unknown_fields)]` on `SplitSize`. Test in src/widgets/dock/tests.rs: a saved layout with `size:Fixed(half:Second,px:450.0,extra:1)` fails to parse and the message names `extra`.
-  - **Public API:** behavior only (a file with a stray field fails to load)
-
-- [ ] **PI-3: A popup capped to the room below its anchor can fail to fit there by one f32 step and lands over the anchor.**
-  - **Where and what:** `Anchor::available` measures to `hi - a` and `main_pos` tests `a + (hi - a) <= hi`, which f32 does not promise. Simulated with the code's own operations: requested Above, rect 438.18182..462.18182, gap 8, surface 1510.9090576: room 1040.7272949, the sum passes the surface by 1.2e-4, both sides fail, and the clamp puts the body at y 0, over its anchor. In random layouts with the lower side roomier: 0 % at scales 1 and 2, 2 to 4 % at 1.1, 1.25, 1.5 and 2.2. With the target: no body above the anchor's lower edge in 240 000 cases.
-  - **Target:** `Anchor::main_pos` (src/primitives/layout/anchor/mod.rs): after both `fits` tests fail, `let side = if self.room(self.side.opposite(), bounds) > self.room(self.side, bounds) { self.side.opposite() } else { self.side };` and `self.side_pos(side, extent).clamp(lo, (hi - extent).max(lo))`. Floating UI's `flip` falls back the same way by default (`bestFit`). Docs of `Anchor` and `main_pos`: "else the roomier side, shifted inside the surface". Refused: a tolerance in `fits`, a second rule for the same question. Test: those numbers, `y >= 470.18182 - 1e-3`; and a body of 1200 there, larger than both rooms, also shifts from Below (y 310.909) and not from Above (y 0). `impossible_fit_clamps_inside_bounds` is a tie of rooms and stays.
-  - **Public API:** behavior only (a body too long for either side shifts from the roomier side)
 
 ## Batch 9: the window's facts and the system watches
 

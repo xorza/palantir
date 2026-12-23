@@ -2,6 +2,7 @@
 
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::math::domain;
@@ -320,27 +321,21 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
             }
         }
         let was_carrying = carry.carried().is_some();
-        carry.end_if_gone(|tab| state.find_tab(tab).is_some());
         carry.cancel(ui);
-        let Some(tab) = carry.carried() else {
-            if was_carrying {
-                end_drag::<T>(ui, dock);
-            }
-            return;
-        };
-        let group = state
-            .find_tab(tab)
-            .expect("the carry ends where its tab is gone")
-            .group;
-        let chip = TabStrip::chip_id(group.strip_id(dock), TabKey::of(tab));
-        if let Some(tab) = carry.release(|_| ui.response_for(chip).left.drag.stopped()) {
-            let shown = ui.state::<TabDrag<T>>(dock).and_then(|d| d.target);
-            if let Some(target) = shown {
-                operations.push(DockOperation::MoveTab {
-                    tab,
-                    to: target.drop(),
-                });
-            }
+        let released = carry.follow(|tab| {
+            state.find_tab(tab).map_or(Drag::None, |at| {
+                TabStrip::chip_drag(ui, at.group.strip_id(dock), TabKey::of(tab))
+            })
+        });
+        if let Some(tab) = released
+            && let Some(target) = ui.state::<TabDrag<T>>(dock).and_then(|d| d.target)
+        {
+            operations.push(DockOperation::MoveTab {
+                tab,
+                to: target.drop(),
+            });
+        }
+        if was_carrying && carry.carried().is_none() {
             end_drag::<T>(ui, dock);
         }
     }
@@ -604,7 +599,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                 buf.items.push(TabItem {
                     key: TabKey::of(tab),
                     label,
-                    closable: self.tabs.closable(tab),
+                    closable: tab != self.state.pinned() && self.tabs.closable(tab),
                     draggable: self.tabs.draggable(tab),
                 });
             }

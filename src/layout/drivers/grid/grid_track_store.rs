@@ -8,6 +8,7 @@ use crate::layout::fill_item::{FillDemand, FillItem};
 use crate::layout::hug_item::HugItem;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode};
+use crate::primitives::layout::offer;
 use crate::primitives::layout::track::Track;
 use crate::primitives::math::num::F32Px;
 use crate::scene::tree::Tree;
@@ -357,7 +358,7 @@ impl GridTrackStore {
         slot.total = Some(total);
         // The shares hold while what Fixed leaves still holds them.
         slot.stable_from = if shares_from > 0.0 {
-            consumed + shares_from
+            offer::held_at(consumed + shares_from, total)
         } else {
             0.0
         };

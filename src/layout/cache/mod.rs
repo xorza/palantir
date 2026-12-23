@@ -19,9 +19,7 @@ use crate::common::counters::BenchOnly;
 use crate::common::span::Span;
 use crate::layout::cache::measure_snapshot::{MeasureSnapshot, SubtreeDesc, SubtreeKey};
 use crate::layout::drivers::grid::grid_track_store::GridTrackStore;
-use crate::layout::measure_columns::{
-    MeasureColumns, {UNMEASURED, same_offer},
-};
+use crate::layout::measure_columns::{MeasureColumns, UNMEASURED, same_offer};
 use crate::layout::measured::Measured;
 use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::geometry::rect::Rect;

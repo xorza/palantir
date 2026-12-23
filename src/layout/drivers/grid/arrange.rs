@@ -15,7 +15,7 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner: Size) {
     let cols = grid.axis(tree, Axis::X);
     let rows = grid.axis(tree, Axis::Y);
 
-    if rows.tracks.is_empty() || cols.tracks.is_empty() {
+    if grid.is_empty(tree) {
         for c in tree.children(node).map(|c| c.id) {
             pass.zero_subtree(c, Vec2::ZERO);
         }

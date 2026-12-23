@@ -140,10 +140,6 @@ impl DockTabs for Panes<'_> {
             });
     }
 
-    fn closable(&mut self, tab: Tab) -> bool {
-        tab != Tab::Canvas
-    }
-
     fn chip(&mut self, ui: &mut Ui, tab: Tab, chip: &TabChip) {
         chip.show_label(ui);
         if tab == Tab::Canvas {

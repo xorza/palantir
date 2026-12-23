@@ -4,6 +4,7 @@
 use crate::layout::measured::ContentMeasure;
 use crate::layout::pass::LayoutPass;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::layout::offer;
 use crate::scene::tree::Tree;
 use crate::scene::tree::node_id::NodeId;
 use glam::Vec2;
@@ -22,7 +23,13 @@ pub(super) fn measure(
     let tree = pass.tree();
     let hug = tree.records.layout()[node.idx()].size.hug_mask();
     // The child holds while the room past its position stays past its range.
-    let room_from = |from: f32, offset: f32| if from > 0.0 { from + offset } else { 0.0 };
+    let room_from = |from: f32, offset: f32, offer: f32| {
+        if from > 0.0 {
+            offer::held_at(from + offset, offer)
+        } else {
+            0.0
+        }
+    };
     let mut max = ContentMeasure::ZERO;
     for c in tree.active_children(node) {
         let at = offset(tree, c);
@@ -34,8 +41,8 @@ pub(super) fn measure(
             size: max.size.max(covered(child.size)),
             floor: max.floor.max(covered(child.floor)),
             stable_from: max.stable_from.max(Size::new(
-                room_from(child.stable_from.w, at.x),
-                room_from(child.stable_from.h, at.y),
+                room_from(child.stable_from.w, at.x, inner_avail.w),
+                room_from(child.stable_from.h, at.y, inner_avail.h),
             )),
         };
     }

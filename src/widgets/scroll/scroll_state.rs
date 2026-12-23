@@ -16,6 +16,10 @@ use crate::widgets::scroll::zoom_config::ZoomConfig;
 use glam::Vec2;
 use std::ops::Range;
 
+/// The farthest an offset no box clamps is held, px: past any content, and finite at any zoom and
+/// display scale, so neither a pan to the end asked every frame nor a jump there overflows.
+const HELD_MAX: f32 = 1e18;
+
 /// Where a viewport is scrolled to, and the interaction state that moves it.
 ///
 /// Every viewport stores its offset here, `Scroll` and `TextEdit`'s text viewport alike: the
@@ -156,10 +160,10 @@ impl ScrollState {
         self.zoom
     }
 
-    /// Pan to `offset`, read as [`Self::offset`] reads it. Unclamped: a settled viewport clamps it
-    /// on its next input step.
-    pub(crate) const fn set_offset(&mut self, offset: Vec2) {
-        self.offset = offset;
+    /// Pan to `offset`, read as [`Self::offset`] reads it. Clamped to [`HELD_MAX`] alone: a
+    /// settled viewport clamps it on its next input step.
+    pub(crate) fn set_offset(&mut self, offset: Vec2) {
+        self.offset = offset.clamp(Vec2::splat(-HELD_MAX), Vec2::splat(HELD_MAX));
     }
 
     /// How far the content reaches past the viewport at this zoom, per axis, before any
@@ -259,6 +263,18 @@ impl ScrollState {
             let hi = self.offset.y.max(bounds.hi.y);
             self.offset.y = (self.offset.y + pan.delta.y).clamp(lo, hi);
         }
+    }
+
+    /// Move by `delta` on each axis `axes` pans, with no box to clamp in.
+    pub(super) fn pan_boxless(&mut self, axes: ScrollAxes, delta: Vec2) {
+        let along = |axis: Axis| {
+            if axes.pans(axis) {
+                axis.main_v(delta)
+            } else {
+                0.0
+            }
+        };
+        self.set_offset(self.offset + Vec2::new(along(Axis::X), along(Axis::Y)));
     }
 
     /// Pan along `axis` by [`reveal_pan`] of `span` in the `extent` the viewport shows.

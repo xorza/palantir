@@ -1,11 +1,12 @@
 //! [`TabCarry`]: the tab a pointer drag carries, from the chip's drag start to its release.
 
+use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::keyboard::key::Key;
 use crate::ui::Ui;
 
 /// The tab a drag carries, by `K`, the key its owner finds it by: a strip's reorder and a dock's
 /// move keep one each, so the lifecycle is written once. A carry ends at its release, at Escape,
-/// or when its tab leaves the owner, as no chip is then left to report the release.
+/// or where its chip has no drag left ([`Self::follow`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct TabCarry<K>(Option<K>);
 
@@ -34,45 +35,60 @@ impl<K: Copy + PartialEq> TabCarry<K> {
         }
     }
 
-    /// End the carry when its tab is gone: `present` no longer finds it.
-    pub(crate) fn end_if_gone(&mut self, present: impl FnOnce(K) -> bool) {
-        if self.0.is_some_and(|tab| !present(tab)) {
-            self.0 = None;
+    /// Follow the drag of the chip carried, which `drag` reads by its tab: [`Drag::None`] where the
+    /// chip is gone, disabled or no longer dragged, as no chip is then left to report the release,
+    /// ends the carry. Returns the tab released.
+    pub(crate) fn follow(&mut self, drag: impl FnOnce(K) -> Drag) -> Option<K> {
+        let tab = self.0?;
+        match drag(tab) {
+            Drag::Started { .. } | Drag::Active { .. } => None,
+            Drag::None => {
+                self.0 = None;
+                None
+            }
+            Drag::Stopped => {
+                self.0 = None;
+                Some(tab)
+            }
         }
     }
+}
 
-    /// The tab released, where `stopped` says its drag stopped, ending the carry.
-    pub(crate) fn release(&mut self, stopped: impl FnOnce(K) -> bool) -> Option<K> {
-        let tab = self.0.filter(|&tab| stopped(tab))?;
-        self.0 = None;
-        Some(tab)
+impl<K> Default for TabCarry<K> {
+    fn default() -> Self {
+        Self(None)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::primitives::input::interaction::drag::Drag;
     use crate::widgets::tabs::tab_carry::TabCarry;
+    use glam::Vec2;
 
-    /// A carry begins only from none, ends where its tab is gone, and releases only where its
-    /// drag stopped, once.
+    /// A carry begins only from none, lasts while its chip's drag is live, ends without a release
+    /// where the chip has no drag, and releases once where the drag stopped.
     #[test]
-    fn a_carry_begins_from_none_and_ends_once() {
+    fn a_carry_begins_from_none_and_follows_its_drag() {
+        let delta = Vec2::new(5.0, 0.0);
         let mut carry = TabCarry::new(None);
         assert!(!carry.begin(None), "no drag started");
-        assert!(carry.begin(Some(1)));
-        assert!(!carry.begin(Some(2)), "one tab at a time");
-        assert_eq!(carry.carried(), Some(1));
-
-        assert_eq!(carry.release(|_| false), None, "its drag has not stopped");
-        assert_eq!(carry.carried(), Some(1));
-        carry.end_if_gone(|tab| tab == 1);
-        assert_eq!(carry.carried(), Some(1), "its tab is still there");
-        assert_eq!(carry.release(|tab| tab == 1), Some(1));
-        assert_eq!(carry.carried(), None);
-        assert_eq!(carry.release(|_| true), None, "released once");
-
-        let mut gone = TabCarry::new(Some(3));
-        gone.end_if_gone(|tab| tab != 3);
-        assert_eq!(gone.carried(), None);
+        assert_eq!(carry.follow(|_: i32| panic!("nothing to follow")), None);
+        for (drag, released, carried) in [
+            (Drag::Started { delta }, None, Some(1)),
+            (Drag::Active { delta }, None, Some(1)),
+            (Drag::Stopped, Some(1), None),
+            (Drag::None, None, None),
+        ] {
+            carry.begin(Some(1));
+            assert_eq!(carry.carried(), Some(1));
+            assert!(!carry.begin(Some(2)), "one tab at a time");
+            let read = |tab| {
+                assert_eq!(tab, 1, "the carried tab's drag");
+                drag
+            };
+            assert_eq!(carry.follow(read), released, "{drag:?}");
+            assert_eq!(carry.carried(), carried, "{drag:?}");
+        }
     }
 }

@@ -1,8 +1,9 @@
-use crate::internals::layout_rig::{LayoutRig, TextRun};
+use crate::internals::layout_rig::{GridTracks, LayoutRig, TextRun};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::align::{HAlign, VAlign};
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::track::Track;
 use crate::text::wrap::TextWrap;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -182,4 +183,24 @@ fn canvas_ignores_child_align() {
         );
     });
     assert_eq!(rig.rect("aligned"), Rect::new(30.0, 40.0, 50.0, 50.0));
+}
+
+/// A Fill-height grid above a canvas is offered 979 + 841.3 and holds from there, and that less the
+/// 841.3 comes back an f32 step past 979: the canvas still holds from its own offer.
+#[test]
+fn a_child_above_a_canvas_holds_the_offer_it_was_measured_at() {
+    let mut rig = LayoutRig::new();
+    rig.run(Size::new(200.0, 979.0), |rec| {
+        rec.node("canvas", Widget::canvas().size(SizeSpec::FILL), |rec| {
+            let tracks = GridTracks {
+                rows: &[Track::FILL],
+                cols: &[Track::FILL],
+            };
+            let grid = Widget::grid()
+                .size((Sizing::fixed(20.0), Sizing::FILL))
+                .at((0.0, -841.3));
+            rec.grid("grid", grid, tracks, |_| {});
+        });
+    });
+    assert_eq!(rig.rect("grid").min.y, -841.3);
 }

@@ -19,7 +19,7 @@ pub trait DockTabs {
     /// The tab's body, recorded into the pane's content area; `size` is its arranged size, `None` on the one frame before the pane's first layout.
     fn body(&mut self, ui: &mut Ui, tab: Self::Tab, size: Option<Size>);
 
-    /// Whether the chip carries a close button; the pinned tab refuses it regardless.
+    /// Whether the chip carries a close button. Not asked for the pinned tab, which has none.
     fn closable(&mut self, _tab: Self::Tab) -> bool {
         true
     }

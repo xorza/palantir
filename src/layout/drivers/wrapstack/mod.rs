@@ -48,19 +48,17 @@ struct LinePack {
     occupied: bool,
 }
 
+/// How far a line may pass its budget, logical px: a Hug stack is arranged at its own widest line,
+/// which comes back through its padding a rounding step short.
+const FIT_TOLERANCE: f32 = 1.0 / 64.0;
+
 /// The line being filled, and what it breaks against. The wrap decision and line-extent
 /// arithmetic live here so measure and arrange cannot drift.
 #[derive(Debug)]
 struct LinePacker {
     line: LinePack,
     gap: f32,
-    /// The main-axis budget a line breaks against, on the whole-pixel grid.
-    ///
-    /// Where a line breaks is this driver's one discontinuous output: a quarter pixel decides
-    /// between one line and two. The grid keeps a sub-pixel jitter of the offer from flipping a
-    /// line; the measure cache keys on the exact offer. Text wrapping does the same through
-    /// [`F32Px::canonical_px`]. Measure and arrange both read it once per node so they break
-    /// identically. Justify keeps the raw extent: leftover space is continuous.
+    /// The main-axis extent a line breaks against.
     budget: f32,
 }
 
@@ -70,19 +68,18 @@ impl LinePacker {
         Self {
             line: LinePack::default(),
             gap,
-            budget: axis.main(inner).canonical_px(),
+            budget: axis.main(inner),
         }
     }
 
-    /// True iff appending a child would push the line past [`Self::budget`]. The first child on
-    /// an empty line never wraps.
-    ///
-    /// The extent is quantized like the budget: a Hug stack is arranged at its widest line, which
-    /// snaps to its budget, so a raw 200.4 against 200 would break in arrange where measure kept
-    /// it whole.
+    /// True iff appending a child would push the line past [`Self::budget`], compared exactly but
+    /// for [`FIT_TOLERANCE`], as Flexbox breaks a line
+    /// ([9.3](https://www.w3.org/TR/css-flexbox-1/#algo-line-break)). The first child on an empty
+    /// line never wraps. Refused: both extents on the whole-pixel grid, which lets a line run
+    /// 63/64 px past its container and only moves where a sub-pixel offer flips it.
     #[inline]
     fn would_wrap(&self, child_main: f32) -> bool {
-        self.line.occupied && (self.line.main + self.gap + child_main).canonical_px() > self.budget
+        self.line.occupied && self.line.main + self.gap + child_main > self.budget + FIT_TOLERANCE
     }
 
     /// Advance the line by one child. On a wrap, `complete_line(line_main, line_cross)` runs for
@@ -165,7 +162,7 @@ impl LayoutDriver for WrapStack {
         // One line stays one line under every budget past its length; a break was taken at this
         // budget and moves with it.
         let stable_main = if line_count <= 1 {
-            max_line_main.min(axis.main(inner_avail))
+            offer::held_at(max_line_main, axis.main(inner_avail))
         } else {
             offer::AT_OFFER_ONLY
         };

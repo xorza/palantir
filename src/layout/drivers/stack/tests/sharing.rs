@@ -244,3 +244,26 @@ fn arrange_does_not_take_a_width_back() {
     });
     assert_eq!(rig.rect("cell").size.w, 343.0);
 }
+
+/// Children that fill the row exactly can come back an f32 step past it as the width their shares
+/// hold from, where the gap is finer than the row's step: the row still holds from its own offer.
+#[test]
+fn a_row_its_children_fill_exactly_holds_at_its_offer() {
+    // As a node keeps it, at half precision.
+    let gap = 0.150_268_55;
+    let row_w = f32::from_bits(2100.0_f32.to_bits() + 1);
+    let children = row_w - gap;
+    assert!(children + gap > row_w, "premise: the sum passes the row");
+    let mut rig = LayoutRig::new();
+    rig.run(SURFACE, |rec| {
+        let row = Widget::hstack()
+            .size((Sizing::fixed(row_w), Sizing::HUG))
+            .gap(gap);
+        rec.node("row", row, |rec| {
+            rec.leaf("a", Widget::leaf().size((1000.0, 10.0)));
+            rec.leaf("b", Widget::leaf().size((children - 1000.0, 10.0)));
+        });
+    });
+    assert_eq!(rig.rect("a").size.w, 1000.0);
+    assert_eq!(rig.rect("b").size.w, children - 1000.0);
+}

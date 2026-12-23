@@ -143,7 +143,7 @@ impl Stack {
             start: hug_start,
             squeezed: shares_from == offer::AT_OFFER_ONLY,
             stable_from: if shares_from > 0.0 {
-                shares_from + total_gap
+                offer::held_at(shares_from + total_gap, main_avail)
             } else {
                 0.0
             },
@@ -259,6 +259,9 @@ impl LayoutDriver for Stack {
         }
         if let Some(w) = &widths {
             stable_main = stable_main.max(w.stable_from);
+        } else if axis == Axis::X {
+            // Unbounded, each child took what it wants; an offer below the sum squeezes them.
+            stable_main = stable_main.max(sum_non_fill_main + total_gap);
         }
 
         ContentMeasure {
@@ -330,7 +333,6 @@ impl LayoutDriver for Stack {
             },
         );
 
-        let cross_min = 0.0;
         let mut cursor = start_offset;
         let mut first = true;
         let mut fill_cursor = fill_start;
@@ -339,7 +341,7 @@ impl LayoutDriver for Stack {
         for child in tree.children(node) {
             let c = child.id;
             if child.visibility.is_collapsed() {
-                pass.zero_subtree(c, axis.compose_point(cursor, cross_min));
+                pass.zero_subtree(c, axis.compose_point(cursor, 0.0));
                 continue;
             }
             if !first {
@@ -366,7 +368,7 @@ impl LayoutDriver for Stack {
 
             let child_rect = axis.compose_rect(
                 AxisExtent::new(cursor, main_size),
-                AxisExtent::new(cross_min + cross_p.offset, cross_p.size),
+                AxisExtent::new(cross_p.offset, cross_p.size),
             );
             pass.arrange(c, child_rect);
             cursor += main_size;

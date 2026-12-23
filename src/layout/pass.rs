@@ -342,6 +342,15 @@ impl LayoutPass<'_> {
             origin: layouts[start].inner_rect(rendered).min,
         });
         dst[0] = rendered;
+        // As a cold arrange sends every descendant of a grid with no cells to its inner origin.
+        let places_nothing = |layout: LayoutCore| match LayoutMode::from(layout.meta) {
+            LayoutMode::Grid(def) => tree.grid_defs[usize::from(def)].is_empty(),
+            _ => false,
+        };
+        if places_nothing(layouts[start]) {
+            collapse(&mut dst[1..], layouts[start].inner_rect(rendered).min);
+            return true;
+        }
         let mut i = start + 1;
         while i < end {
             while origins.last().is_some_and(|open| i >= open.end) {
@@ -367,6 +376,14 @@ impl LayoutPass<'_> {
             };
             dst[i - start] = placed;
             if sub_end > i + 1 {
+                if places_nothing(layout) {
+                    collapse(
+                        &mut dst[i + 1 - start..sub_end - start],
+                        layout.inner_rect(placed).min,
+                    );
+                    i = sub_end;
+                    continue;
+                }
                 origins.push(ReplayOrigin {
                     end: sub_end,
                     origin: layout.inner_rect(placed).min,

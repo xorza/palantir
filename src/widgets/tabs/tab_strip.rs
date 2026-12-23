@@ -1,11 +1,14 @@
 //! The chip row on its own: geometry, selection cap, close button, overflow, keyboard travel and
 //! drag sensing.
 
+use crate::common::content_hash::ContentHash;
+use crate::common::hash::Hasher;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
@@ -41,6 +44,7 @@ use crate::widgets::tabs::tab_item::TabItem;
 use crate::widgets::tabs::tab_key::TabKey;
 use crate::widgets::tabs::tab_move::TabMove;
 use glam::Vec2;
+use std::hash::Hash;
 use std::rc::Rc;
 
 /// What a strip does with more chips than fit.
@@ -207,6 +211,11 @@ impl<'a> TabStrip<'a> {
         hits
     }
 
+    /// The drag of the chip keyed `key`, for the [`TabCarry`] that follows it.
+    pub(crate) fn chip_drag(ui: &Ui, strip: WidgetId, key: TabKey) -> Drag {
+        ui.response_for(Self::chip_id(strip, key)).left.drag
+    }
+
     /// Where the chip keyed `key` would be uncut: its arranged rect under its transform, so a chip
     /// the band pans out of sight keeps its whole extent.
     fn chip_extent(ui: &Ui, strip: WidgetId, key: TabKey) -> Option<Rect> {
@@ -250,18 +259,49 @@ impl<'a> TabStrip<'a> {
         widget.configure().default_size(SizeSpec::FILL_W);
         let response = widget.response(ui);
         let id = response.id;
-        let was_carried = TabCarry::new(match drag {
-            ChipDrag::Reorder => ui.state::<StripState>(id).and_then(|s| s.carried),
-            ChipDrag::Dock { .. } => None,
-        });
-        let mut carry = was_carried;
-        carry.end_if_gone(|key| items.iter().any(|item| item.key == key));
+        let last = ui.state::<StripState>(id).copied().unwrap_or_default();
+        // A dock carries its chips itself, so this stays empty under one.
+        let mut carry = last.carried;
         carry.cancel(ui);
         let keys = || items.iter().map(|item| item.key);
+        let slot_of = |key: TabKey| keys().position(|kept| kept == key);
+        // A strip disabled this frame says so before its chips do.
+        let released = carry.follow(|key| {
+            if response.disabled || slot_of(key).is_none() {
+                return Drag::None;
+            }
+            Self::chip_drag(ui, id, key)
+        });
         let caret = match drag {
-            ChipDrag::Reorder => carry.carried().and_then(|_| dropped_slot(ui, id, keys())),
+            ChipDrag::Reorder => carry
+                .carried()
+                .or(released)
+                .and_then(|_| dropped_slot(ui, id, keys())),
             ChipDrag::Dock { caret } => caret,
         };
+        let mut order = Hasher::new();
+        for key in keys() {
+            key.hash(&mut order);
+        }
+        let order = ContentHash::finish(&order);
+        let selected_key = selected.map(|slot| items[slot].key);
+        // A chip whoever selected it is revealed until it was, once, so a wheel away from it stays.
+        let reveal = selected_key.filter(|_| selected_key != last.shown);
+        let mut shown = selected_key;
+        if let Some(key) = reveal {
+            let chip = ui.response_for(Self::chip_id(id, key)).layout_rect;
+            // Last frame's rects are another list's where a tab came, went or moved with the
+            // selection.
+            let settled = chip.is_some() && last.order == order;
+            if !settled || chip.is_some_and(|chip| chip.size.w <= 0.0) {
+                shown = last.shown;
+            }
+            // A strip mounts at its first chip, which needs no pass to come into sight.
+            let mounts_shown = response.layout_rect.is_none() && selected == Some(0);
+            if !settled && !mounts_shown {
+                ui.request_relayout();
+            }
+        }
         let strip_chrome = t.strip.clone();
         let rule = Chrome::new(t.rule);
         let rule_thickness = t.rule_thickness;
@@ -288,11 +328,6 @@ impl<'a> TabStrip<'a> {
                 .size(SizeSpec::FILL_W)
                 .gap(t.gap)
                 .child_align(VAlign::Bottom);
-            // The selected chip asked to show is revealed once, from last frame's rects.
-            let reveal = ui.state::<StripState>(id).and_then(|state| state.reveal);
-            if reveal.is_some() {
-                ui.with_state::<StripState, _>(id, |_, s| s.reveal = None);
-            }
             row.record(ui, None, |ui| {
                 let band = Scroll::horizontal().id(Self::band_id(id));
                 match reveal {
@@ -330,36 +365,32 @@ impl<'a> TabStrip<'a> {
                     clicked,
                     closed,
                     drag_started,
-                    drag_stopped,
                 },
             keyed,
             menu_picked,
             ..
         } = pass;
-        if let Some(slot) = keyed.or(menu_picked) {
-            ui.with_state::<StripState, _>(id, |_, s| s.reveal = Some(items[slot].key));
-        }
         let mut reordered = None;
         if matches!(drag, ChipDrag::Reorder) {
             carry.begin(drag_started.map(|slot| items[slot].key));
-            // Any chip's drag stop ends the carry; it moves the tab when it is the carried one.
-            if let Some(from) = drag_stopped
-                && carry.release(|_| true) == Some(items[from].key)
+            if let Some(from) = released.and_then(slot_of)
                 && let Some(to) = caret
                 && to != from
                 && to != from + 1
             {
                 reordered = Some(TabMove { from, to });
             }
-            // Written only on a change, so a strip nobody drags mints no row.
-            if carry != was_carried {
-                ui.with_state::<StripState, _>(id, |_, s| s.carried = carry.carried());
-            }
+        }
+        let state = StripState {
+            carried: carry,
+            shown,
+            order,
+        };
+        if state != last {
+            ui.set_state(id, state);
         }
         let unscanned = keyed.or(menu_picked);
-        let dragging = carry
-            .carried()
-            .and_then(|key| items.iter().position(|item| item.key == key));
+        let dragging = carry.carried().and_then(slot_of);
         TabStripResponse {
             response,
             activated: clicked.or(unscanned),
@@ -393,12 +424,14 @@ impl Configure for TabStrip<'_> {
 }
 
 /// What a strip keeps on its id between frames, each part on its own clock.
-#[derive(Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct StripState {
-    /// The chip a reorder drag is carrying, until the release or an Escape.
-    carried: Option<TabKey>,
-    /// A chip a keyboard move or menu pick selected, which the next frame pans into sight.
-    reveal: Option<TabKey>,
+    /// The chip a reorder drag is carrying.
+    carried: TabCarry<TabKey>,
+    /// The selected chip last panned into sight.
+    shown: Option<TabKey>,
+    /// The chips last recorded, by key and in order.
+    order: ContentHash,
 }
 
 /// The slot an insertion at `x` addresses: the count of chips whose center it has passed; `chips.len()` appends.
@@ -413,7 +446,6 @@ pub(crate) struct ChipHits {
     pub(crate) clicked: Option<usize>,
     pub(crate) closed: Option<usize>,
     pub(crate) drag_started: Option<usize>,
-    pub(crate) drag_stopped: Option<usize>,
 }
 
 impl ChipHits {
@@ -426,9 +458,6 @@ impl ChipHits {
         }
         if chip.left.drag.started() {
             self.drag_started.get_or_insert(slot);
-        }
-        if chip.left.drag.stopped() {
-            self.drag_stopped.get_or_insert(slot);
         }
     }
 }
@@ -607,23 +636,30 @@ impl StripPass<'_> {
             });
     }
 
-    /// The trailing chevron and its menu, recorded only while a chip is scrolled out of the band.
-    /// The menu lists every chip: visibility comes from last frame's rects, so listing only hidden
-    /// ones would add and drop rows under the open menu.
+    /// The trailing chevron and its menu, recorded only while the chips do not fit the strip
+    /// without it. The menu lists every chip: visibility comes from last frame's rects, so listing
+    /// only hidden ones would add and drop rows under the open menu.
     fn overflow_menu(&mut self, ui: &mut Ui) {
         let strip = self.strip;
         let items = self.items;
-        // Compared at `EPS` so an exact fit can't flicker the chevron.
-        let Some(clip) = self.band_clip(ui) else {
+        let Some(row) = ui.response_for(strip.with("row")).layout_rect else {
             return;
         };
-        let hidden = |item: &TabItem| {
-            TabStrip::chip_extent(ui, strip, item.key).is_some_and(|full| {
-                full.min.x < clip.min.x - EPS || full.max().x > clip.max().x + EPS
+        // The room without the chevron, so whether it shows cannot turn on whether it did. A new
+        // chip has no rect for a frame, and is left out of it.
+        let room = (row.size.w - self.theme.strip_padding.sums().w).max(0.0);
+        let (start, end) = items
+            .iter()
+            .filter_map(|item| {
+                ui.response_for(TabStrip::chip_id(strip, item.key))
+                    .layout_rect
             })
-        };
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(start, end), chip| {
+                (start.min(chip.min.x), end.max(chip.max().x))
+            });
         let button_id = strip.with("overflow");
-        if !items.iter().any(hidden) && !Menu::is_open(ui, button_id) {
+        // Compared at `EPS` so an exact fit can't flicker the chevron.
+        if end - start <= room + EPS && !Menu::is_open(ui, button_id) {
             return;
         }
         let chevron = self.glyph_button(ui, button_id);

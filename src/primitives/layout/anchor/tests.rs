@@ -92,6 +92,30 @@ fn impossible_fit_clamps_inside_bounds() {
     assert_eq!(anchor.resolve(Size::new(500.0, 400.0), BOUNDS), Vec2::ZERO,);
 }
 
+/// A body that fits on neither side takes the roomier, shifted inside. One capped to the room
+/// below, 1510.909 − 470.182, misses it by an f32 step, and still lands below its anchor, not over
+/// it. One of 1200 is held to end at the surface's, 1510.909 − 1200, whichever side was asked for.
+#[test]
+fn a_body_that_fits_neither_side_takes_the_roomier() {
+    let bounds = Rect::new(0.0, 0.0, 1000.0, 1_510.909);
+    let rect = Rect::new(100.0, 438.181_82, 80.0, 24.0);
+    let room = Anchor::above(rect)
+        .with_gap(8.0)
+        .room(AnchorSide::Below, bounds);
+    assert!(
+        470.181_82_f32 + room > bounds.max().y,
+        "premise: the room and the anchor's edge sum past the surface",
+    );
+    for anchor in [Anchor::above(rect), Anchor::below(rect)] {
+        let anchor = anchor.with_gap(8.0);
+        let capped = anchor.resolve(Size::new(50.0, room), bounds).y;
+        assert_eq!(capped, bounds.max().y - room);
+        assert!(capped >= 470.181_82 - 1e-3, "{capped} is over the anchor");
+        let long = anchor.resolve(Size::new(50.0, 1200.0), bounds).y;
+        assert_eq!(long, bounds.max().y - 1200.0);
+    }
+}
+
 /// A point anchor is what `at_point` makes, whatever its rect: a rect that collapsed to no size
 /// below a button stays a rect, and both resolve to the same origin.
 #[test]

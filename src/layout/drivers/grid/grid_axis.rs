@@ -69,21 +69,20 @@ impl GridAxis<'_> {
             .sum()
     }
 
-    /// What [`Self::sum_non_fill`] sums at each track's least, `content_min` its min-content
-    /// floors; never more than the sum.
-    pub(super) fn floor_non_fill(self, content_min: &[f32], sizes: &[f32]) -> f32 {
+    /// The sum of the tracks at their least, `content_min` their min-content floors: a Fill track
+    /// holds its content as a Hug one does, as CSS Grid's `1fr` has an automatic minimum
+    /// ([fr](https://www.w3.org/TR/css-grid-1/#fr-unit)).
+    pub(super) fn floor(self, content_min: &[f32], sizes: &[f32]) -> f32 {
         self.tracks
             .iter()
             .zip(content_min)
             .zip(sizes)
             .map(|((t, &min), &size)| {
-                if t.sizing().fill_weight().is_some() {
-                    0.0
-                } else if t.sizing().is_hug() {
-                    t.content_floor(min)
-                } else {
-                    // A Fixed track at its least: its `min`, below its size when it yields.
+                if t.sizing().fixed_value().is_some() {
+                    // Its `min`, below its size when it yields.
                     t.min().min(size)
+                } else {
+                    t.content_floor(min)
                 }
             })
             .sum()
@@ -167,10 +166,17 @@ impl GridAxis<'_> {
         let id = self.id;
         let held = self.fill_extent(store.extents(id));
         let stable_from = store.stable_from(id);
-        if sizing.is_hug() || !avail.is_finite() || !self.has_fill() {
+        if sizing.is_hug() || !self.has_fill() {
             return FillShare {
                 extent: held,
                 stable_from,
+            };
+        }
+        if avail.is_infinite() {
+            // Nothing capped the hold here, and a finite offer may.
+            return FillShare {
+                extent: held,
+                stable_from: offer::AT_OFFER_ONLY,
             };
         }
         let resolved = self.sum_fill(store.sizes(id));

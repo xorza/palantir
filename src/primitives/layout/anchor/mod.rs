@@ -68,7 +68,7 @@ impl AnchorAlign {
 /// Where a side layer lands next to the thing it belongs to, for
 /// [`LayerScope::anchor`](crate::LayerScope::anchor). The body measures against the room the
 /// roomier side leaves, and the origin resolves after measure: the requested side if the body
-/// fits, else the opposite, else shifted inside the surface.
+/// fits, else the opposite, else the roomier one, shifted inside the surface.
 /// [`LayerScope::at`](crate::LayerScope::at) never moves.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[must_use]
@@ -204,7 +204,10 @@ impl Anchor {
         )
     }
 
-    /// The body's near edge along the side axis: the requested side if a body of `extent` fits inside `bounds`, else the opposite side, else the requested side shifted inside.
+    /// The body's near edge along the side axis: the requested side if a body of `extent` fits
+    /// inside `bounds`, else the opposite side, else the roomier side shifted inside, as Floating
+    /// UI's [`flip`](https://floating-ui.com/docs/flip) falls back to its best fit. Refused: a
+    /// tolerance in the fit, which a body capped to its room can miss by a rounding step.
     fn main_pos(self, extent: f32, bounds: Rect) -> f32 {
         let axis = self.side.axis();
         let lo = axis.main_v(bounds.min);
@@ -214,11 +217,17 @@ impl Anchor {
         if fits(preferred) {
             return preferred;
         }
-        let fallback = self.side_pos(self.side.opposite(), extent);
+        let opposite = self.side.opposite();
+        let fallback = self.side_pos(opposite, extent);
         if fits(fallback) {
             return fallback;
         }
-        preferred.clamp(lo, (hi - extent).max(lo))
+        let roomier = if self.room(opposite, bounds) > self.room(self.side, bounds) {
+            fallback
+        } else {
+            preferred
+        };
+        roomier.clamp(lo, (hi - extent).max(lo))
     }
 
     /// The near edge of a body of `extent` on `side`, `gap` off the rect.

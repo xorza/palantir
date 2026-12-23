@@ -16,6 +16,7 @@ use crate::widgets::splitter::split_half::SplitHalf;
 /// and GTK's `resize-start-child` and Qt's stretch factor of 0 keep one pane as the window
 /// resizes.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum SplitSize {
     /// The first pane's share of the space past the rule, `0..=1`; an invalid share draws at
     /// half.

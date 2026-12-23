@@ -704,6 +704,10 @@ fn serde_roundtrips_through_ron() {
     assert!(text.contains("size:Fixed(half:Second,px:450.0)"), "{text}");
     let layout: DockLayout<Tab> = ron::from_str(&text).expect("deserialize");
     assert_eq!(DockState::load(layout, Tab::Main), Ok(d));
+
+    let stray = text.replace("px:450.0", "px:450.0,extra:1");
+    let error = ron::from_str::<DockLayout<Tab>>(&stray).expect_err("a field no size has");
+    assert!(error.to_string().contains("extra"), "{error}");
 }
 
 /// A saved layout that breaks an invariant fails to load with that error.
@@ -1025,9 +1029,10 @@ fn a_split_dock_tiles_its_panes_and_strips() {
         .expect("the strip arranged");
     // The Prefs chip sits below the 4 px padding, down to the strip's bottom. A chip is 12 px of
     // padding, its mono label at 8 px a char, an 8 px gap, the 16 px close and a 4 px trailing
-    // inset: the four-letter chip before it is 72 px, so Prefs starts at 8 + 72 + 4 = 84 and is
-    // 12 + 40 + 8 + 16 + 4 = 80 px wide.
-    assert_eq!(chip_rect, Rect::new(84.0, 4.0, 80.0, strip.size.h - 4.0));
+    // inset. The pinned chip before it has no close button, and 12 + 32 + 12 is under the 64 px a
+    // chip takes at least, so Prefs starts at 8 + 64 + 4 = 76 and is 12 + 40 + 8 + 16 + 4 = 80 px
+    // wide.
+    assert_eq!(chip_rect, Rect::new(76.0, 4.0, 80.0, strip.size.h - 4.0));
 }
 
 /// A divider dragged past the split clamp stops at it, so the release keeps what the drag drew:
@@ -1174,7 +1179,8 @@ fn a_chip_click_switches_the_pane_on_the_same_frame() {
     assert!(content.is_some(), "the pane kept its content area");
 }
 
-/// The close button wins over the activation the same press would be read as.
+/// The close button wins over the activation the same press would be read as, and the pinned tab,
+/// whose close is refused, has none.
 #[test]
 fn a_close_click_removes_the_tab_and_does_not_activate_it() {
     let mut d = seeded();
@@ -1186,6 +1192,8 @@ fn a_close_click_removes_the_tab_and_does_not_activate_it() {
     });
 
     let strip = d.primary().id.strip_id(dock());
+    let pinned = TabStrip::close_id(strip, TabKey::of(Tab::Main));
+    assert_eq!(h.rect(pinned), None, "the pinned tab has no close button");
     let close = TabStrip::close_id(strip, TabKey::of(Tab::Prefs));
     h.click(close);
     h.frame(|ui| {
@@ -1478,6 +1486,53 @@ fn escape_ends_a_chip_drag_at_the_root_and_inside_an_overlay() {
         h.key(Key::Escape);
         frame(&mut h, &mut d, overlay);
         assert_eq!(carried(&h), None, "overlay {overlay}: Esc ends the drag");
+    }
+}
+
+/// A tab an operation moves to another group mid-drag ends its carry, as the chip that held the
+/// pointer is gone, and the release moves nothing; one reordered in its strip stays carried.
+#[test]
+fn a_tab_moved_to_another_group_mid_drag_ends_its_carry() {
+    use crate::widgets::dock::tab_drag::TabDrag;
+
+    let group = seeded().primary().id;
+    let split = DockDrop::Split {
+        group,
+        side: SplitSide::Right,
+        size: SplitSize::HALF,
+    };
+    for (to, stays) in [(split, false), (DockDrop::Join { group, idx: 3 }, true)] {
+        let mut d = seeded();
+        let mut h = Harness::mono(SURFACE);
+        let mut tabs = Labels;
+        let mut record = |h: &mut Harness, d: &mut DockState<Tab>| {
+            h.prime(2, |ui| {
+                DockView::new(dock(), d).show(ui, &mut tabs);
+            });
+        };
+        record(&mut h, &mut d);
+        let chip = TabStrip::chip_id(group.strip_id(dock()), TabKey::of(Tab::Prefs));
+        let at = h.center_of(chip);
+        h.press(at, PointerButton::Left);
+        record(&mut h, &mut d);
+        h.drag_to(at + Vec2::new(0.0, 200.0));
+        record(&mut h, &mut d);
+        let carried = |h: &Harness| h.ui().state::<TabDrag<Tab>>(dock()).map(|drag| drag.tab);
+        assert_eq!(carried(&h), Some(Tab::Prefs), "premise");
+
+        d.apply(DockOperation::MoveTab {
+            tab: Tab::Prefs,
+            to,
+        });
+        let moved = d.clone();
+        record(&mut h, &mut d);
+        assert_eq!(carried(&h), stays.then_some(Tab::Prefs), "{to:?}");
+        if !stays {
+            h.release(PointerButton::Left);
+            record(&mut h, &mut d);
+            assert_eq!(carried(&h), None);
+            assert_eq!(d.layout().nodes, moved.layout().nodes, "nothing moved");
+        }
     }
 }
 

@@ -17,11 +17,9 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
     let node = grid.node;
     let cols = grid.axis(tree, Axis::X);
     let rows = grid.axis(tree, Axis::Y);
-    let row_count = rows.tracks.len();
-    let col_count = cols.tracks.len();
     pass.grid_tracks_mut().debug_assert_unmeasured(grid.def);
 
-    if row_count == 0 || col_count == 0 {
+    if grid.is_empty(tree) {
         // Recurse with `Size::ZERO` so leaves still push `ShapedText` entries: the cascade asserts
         // one per text record even for a zero rect.
         for c in tree.children(node).map(|c| c.id) {
@@ -170,19 +168,21 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
     // ([`GridAxis::fill_extent`]), and gaps. A Fill grid offered a finite width shapes its cells
     // at the Fill widths it commits, and a parent that hugs it must hold them. Fill still claims
     // the leftover at arrange. `AxisSlot::resolve` floors this at the Grid intrinsic, which sums
-    // each track at its least: a Fixed track's `min`, a Hug track's content floor.
+    // each track at its least: a Fixed track's `min`, another's content floor.
     let tracks = &pass.grid_tracks_mut();
-    let col_gaps = cols.gap.gaps_between(col_count);
-    let row_gaps = rows.gap.gaps_between(row_count);
+    let col_gaps = cols.gap.gaps_between(cols.tracks.len());
+    let row_gaps = rows.gap.gaps_between(rows.tracks.len());
     let grid_sizing_h = tree.records.layout()[node.idx()].size.h();
     let fill_w = cols.fill_share(grid_sizing_w, inner_avail.w, tracks);
     let fill_h = rows.fill_share(grid_sizing_h, inner_avail.h, tracks);
     let total_w = cols.sum_non_fill(tracks.sizes(cols.id)) + fill_w.extent + col_gaps;
     let total_h = rows.sum_non_fill(tracks.sizes(rows.id)) + fill_h.extent + row_gaps;
+    // Clamped, as a span that crosses Fill tracks, and the rounding of a fraction times its
+    // weights, can put the floors above the extent the shared fraction gives.
     let floor_w =
-        cols.floor_non_fill(tracks.content_min(cols.id), tracks.sizes(cols.id)) + col_gaps;
+        (cols.floor(tracks.content_min(cols.id), tracks.sizes(cols.id)) + col_gaps).min(total_w);
     let floor_h =
-        rows.floor_non_fill(tracks.content_min(rows.id), tracks.sizes(rows.id)) + row_gaps;
+        (rows.floor(tracks.content_min(rows.id), tracks.sizes(rows.id)) + row_gaps).min(total_h);
     // Cells are offered their column widths and, down, Fixed rows or nothing, so the grid holds
     // while its tracks do ([`FillShare::stable_from`]); Fill sizes reach no cell, except Fill
     // columns a non-Hug grid commits.

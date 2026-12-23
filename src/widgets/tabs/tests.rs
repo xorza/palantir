@@ -13,6 +13,7 @@ use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::paint::line_style::LineCap;
 use crate::scene::layer::Layer;
 use crate::shape::geometry::bezier_geometry::BezierGeometry;
@@ -528,11 +529,9 @@ fn arrows_home_and_end_travel_and_wrap() {
     }
 }
 
-/// A keyboard move to an out-of-sight chip pans the band to it next frame.
+/// A keyboard move to an out-of-sight chip pans the band to it with the selection it reports.
 #[test]
 fn a_keyboard_move_pans_the_band_to_the_chip() {
-    use crate::primitives::math::domain::EPS;
-
     let record = |h: &mut Harness, selected: usize| {
         h.frame_value(|ui| {
             let items = items(ui);
@@ -547,24 +546,110 @@ fn a_keyboard_move_pans_the_band_to_the_chip() {
     let mut h = Harness::mono(SURFACE);
     record(&mut h, 0);
     record(&mut h, 0);
-    let in_clip = |h: &mut Harness| {
-        let padding = h.ui().theme().tabs.strip_padding;
-        let clip = h
-            .rect(strip_id().with("band"))
-            .unwrap()
-            .deflated_by(padding);
-        let chip = TabStrip::chip_id(strip_id(), TabKey::of(30_u64));
-        let full = h.transform(chip).apply_rect(h.layout_rect(chip).unwrap());
-        full.min.x >= clip.min.x - EPS && full.max().x <= clip.max().x + EPS
-    };
-    assert!(!in_clip(&mut h), "premise: the last chip is out of sight");
+    assert!(!in_sight(&h, 30), "premise: the last chip is out of sight");
     h.ui_mut().set_focus(strip_id());
     record(&mut h, 0);
     h.key(Key::End);
     assert_eq!(record(&mut h, 0), Some(2));
     record(&mut h, 2);
-    record(&mut h, 2);
-    assert!(in_clip(&mut h), "the band panned to the chip End selected");
+    assert!(in_sight(&h, 30), "the band panned to the chip End selected");
+}
+
+/// A chip selected by anything at all is panned into sight in the frame that shows it selected,
+/// once: from outside, appended with the selection, and selected as another tab closes, where last
+/// frame's rects are of a longer strip. A strip that mounts at its first chip records once.
+#[test]
+fn a_selected_chip_pans_into_sight_whoever_selected_it() {
+    const LABELS: [&str; 6] = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"];
+
+    let shown_in = |h: &mut Harness, visibility: Visibility, tabs: &[u64], selected: usize| {
+        let mut passes = 0;
+        h.frame(|ui| {
+            passes += 1;
+            let items: Vec<TabItem> = tabs
+                .iter()
+                .map(|&key| TabItem::new(TabKey::of(key), ui.intern(LABELS[key as usize])))
+                .collect();
+            TabStrip::new(&items)
+                .id(strip_id())
+                .selected_idx(selected)
+                .size((Sizing::fixed(120.0), Sizing::HUG))
+                .visibility(visibility)
+                .show(ui, |ui, chip| chip.show_label(ui));
+        });
+        passes
+    };
+    let passes = |h: &mut Harness, tabs: &[u64], selected: usize| {
+        shown_in(h, Visibility::Visible, tabs, selected)
+    };
+    let mut h = Harness::mono(SURFACE);
+    assert_eq!(passes(&mut h, &[0, 1, 2], 0), 1, "mounted at slot 0");
+    assert_eq!(passes(&mut h, &[0, 1, 2], 0), 1);
+    assert!(!in_sight(&h, 2), "premise: gamma is out of sight");
+
+    assert_eq!(passes(&mut h, &[0, 1, 2], 2), 1, "every rect is known");
+    assert!(in_sight(&h, 2), "selected from outside");
+
+    h.hover(h.center_of(TabStrip::chip_id(strip_id(), TabKey::of(2_u64))));
+    h.on_input(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(
+        -500.0, 0.0,
+    ))));
+    passes(&mut h, &[0, 1, 2], 2);
+    passes(&mut h, &[0, 1, 2], 2);
+    assert!(
+        in_sight(&h, 0) && !in_sight(&h, 2),
+        "a wheel away from it stays"
+    );
+
+    assert_eq!(
+        passes(&mut h, &[0, 1, 2, 3], 3),
+        2,
+        "a new chip has no rect"
+    );
+    assert!(in_sight(&h, 3), "appended and selected");
+
+    assert_eq!(passes(&mut h, &[0, 1, 2, 3, 4, 5], 1), 2);
+    assert!(in_sight(&h, 1), "premise: back near the start");
+    assert_eq!(passes(&mut h, &[2, 3, 4, 5], 1), 2, "the strip got shorter");
+    assert!(in_sight(&h, 3), "selected as two tabs before it closed");
+
+    let mut h = Harness::mono(SURFACE);
+    passes(&mut h, &[0, 1, 2, 3], 1);
+    passes(&mut h, &[0, 1, 2, 3], 1);
+    assert_eq!(passes(&mut h, &[1, 2, 3, 0], 3), 2, "the order changed");
+    assert!(in_sight(&h, 0), "selected as it moved to the end");
+
+    let mut h = Harness::mono(SURFACE);
+    assert_eq!(passes(&mut h, &[0, 1, 2], 2), 2, "mounted past slot 0");
+    assert!(in_sight(&h, 2));
+
+    // Selected while collapsed, it is panned to once the strip has its size back, with no second
+    // pass on any frame.
+    let mut h = Harness::mono(SURFACE);
+    passes(&mut h, &[0, 1, 2], 0);
+    for selected in [0, 0, 2, 2] {
+        assert_eq!(
+            shown_in(&mut h, Visibility::Collapsed, &[0, 1, 2], selected),
+            1
+        );
+    }
+    assert_eq!(passes(&mut h, &[0, 1, 2], 2), 1);
+    assert_eq!(passes(&mut h, &[0, 1, 2], 2), 1);
+    assert!(in_sight(&h, 2), "selected while collapsed");
+}
+
+/// Whether the chip keyed `key` lies whole inside the strip's clip.
+fn in_sight(h: &Harness, key: u64) -> bool {
+    use crate::primitives::math::domain::EPS;
+
+    let padding = h.ui().theme().tabs.strip_padding;
+    let clip = h
+        .rect(strip_id().with("band"))
+        .unwrap()
+        .deflated_by(padding);
+    let chip = TabStrip::chip_id(strip_id(), TabKey::of(key));
+    let full = h.transform(chip).apply_rect(h.layout_rect(chip).unwrap());
+    full.min.x >= clip.min.x - EPS && full.max().x <= clip.max().x + EPS
 }
 
 /// An overflowing strip pans on horizontal wheel (and Shift+wheel), passes
@@ -1027,6 +1112,53 @@ fn a_carried_tab_that_leaves_the_strip_ends_its_carry() {
     assert_eq!(h.frame_value(|ui| record(ui, &PAGES)), Edges::default());
 }
 
+/// A strip disabled mid-drag ends its carry, as its chip reports no release: enabled again, a
+/// release over another slot reorders nothing, and the next drag carries its own tab.
+#[test]
+fn a_strip_disabled_mid_drag_ends_its_carry() {
+    let caret = strip_id().with("caret");
+    let record = |h: &mut Harness, disabled: bool| {
+        h.frame_value(|ui| {
+            let mut items = items(ui);
+            for item in &mut items {
+                item.draggable = true;
+            }
+            let hit = TabStrip::new(&items)
+                .id(strip_id())
+                .selected_idx(0)
+                .disabled(disabled)
+                .show(ui, |ui, chip| chip.show_label(ui));
+            (hit.dragging, hit.reordered)
+        })
+    };
+    let mut h = Harness::mono(SURFACE);
+    record(&mut h, false);
+    record(&mut h, false);
+    let chip = |key: u64| TabStrip::chip_id(strip_id(), TabKey::of(key));
+    let onto = h.center_of(chip(10)) - Vec2::new(4.0, 0.0);
+    h.press(chip(30), PointerButton::Left);
+    h.drag_to(onto);
+    record(&mut h, false);
+    assert_eq!(record(&mut h, false), (Some(2), None), "carried");
+    assert!(h.rect(caret).is_some());
+
+    assert_eq!(record(&mut h, true), (None, None), "the frame it disables");
+    assert!(h.rect(caret).is_none(), "no carry, so no caret");
+    h.release(PointerButton::Left);
+    assert_eq!(record(&mut h, true), (None, None));
+    assert_eq!(record(&mut h, false), (None, None));
+
+    h.press(chip(20), PointerButton::Left);
+    h.drag_to(onto);
+    record(&mut h, false);
+    assert_eq!(record(&mut h, false), (Some(1), None), "its own tab");
+    h.release(PointerButton::Left);
+    assert_eq!(
+        record(&mut h, false),
+        (None, Some(TabMove { from: 1, to: 0 }))
+    );
+}
+
 /// A drag shows the strip's caret at the slot under the pointer and reports the carried page,
 /// and Escape cancels it: the caret and the report go, and the release reorders nothing.
 #[test]
@@ -1319,6 +1451,44 @@ fn a_partly_clipped_chip_raises_the_overflow_chevron() {
         !Menu::is_open(h.ui(), chevron),
         "the strip came back with its menu closed"
     );
+}
+
+/// Whether the chevron shows depends on the strip's width alone, not on whether it showed: a strip
+/// as wide as its chips shows none, come to from half that width, where it shows one, and from
+/// twice it; a pixel less shows one from either. One that fits its chips shows none on the frame it
+/// comes back from collapsed.
+#[test]
+fn the_overflow_chevron_goes_where_the_chips_fit_without_it() {
+    let recorded = |h: &mut Harness, frames: u32, width: f32, visibility: Visibility| {
+        h.prime(frames, |ui| {
+            let items = items(ui);
+            TabStrip::new(&items)
+                .id(strip_id())
+                .selected_idx(0)
+                .overflow(TabOverflow::Menu)
+                .size((Sizing::fixed(width), Sizing::HUG))
+                .visibility(visibility)
+                .show(ui, |ui, chip| chip.show_label(ui));
+        });
+        h.rect(strip_id().with("overflow")).is_some()
+    };
+    let frame = |h: &mut Harness, width: f32| recorded(h, 3, width, Visibility::Visible);
+    let chip = |h: &Harness, key: u64| {
+        h.layout_rect(TabStrip::chip_id(strip_id(), TabKey::of(key)))
+            .unwrap()
+    };
+    let mut h = Harness::mono(SURFACE);
+    assert!(!frame(&mut h, 600.0), "premise: 600 holds every chip");
+    let padding = h.ui().theme().tabs.strip_padding.sums().w;
+    let exact = chip(&h, 30).max().x - chip(&h, 10).min.x + padding;
+    for from in [exact * 0.5, exact * 2.0] {
+        assert_eq!(frame(&mut h, from), from < exact, "from {from}");
+        assert!(!frame(&mut h, exact), "an exact fit, from {from}");
+        frame(&mut h, from);
+        assert!(frame(&mut h, exact - 1.0), "a pixel short, from {from}");
+    }
+    recorded(&mut h, 3, exact, Visibility::Collapsed);
+    assert!(!recorded(&mut h, 1, exact, Visibility::Visible));
 }
 
 /// The builders set no size the caller did not: `show` lays the fill under the caller's.

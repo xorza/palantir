@@ -25,6 +25,14 @@ API design", hold here too.
   longer than the view. One `reveal_pan` serves a scroll's `reveal`, its focus reveal, a text
   edit's caret and a tab strip's selected chip. Refused: always the start, which jumps a long
   span away from where the view was.
+- **A reveal pans each scroll from the innermost out**, through every one between the scroll that
+  asks and the widget, as CSSOM View
+  [scrolls a target into view](https://drafts.csswg.org/cssom-view/#scroll-a-target-into-view).
+  Refused: view rects kept in the cascade, which a refresh leaves stale; each scroll's geometry kept
+  from last frame, which was measured from the layout before it.
+- **A tab strip pans to its selected chip once, whoever selected it**, so a wheel away from it
+  stays. Refused: a reveal tied to the strip's own keys and menu, which leaves a tab the app opened
+  out of sight.
 - **A value commits a change**, as HTML's `change` event fires: a release commits when it leaves
   the value apart from where its press found it, a key when it moved the value, so a click on the
   spot the value holds and a key at a bound commit nothing. A text edit commits its session

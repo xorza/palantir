@@ -157,38 +157,36 @@ fn nested_wrap_hstacks_do_not_trample_scratch() {
     assert_eq!(rig.rect("ob").min.x, inner_card_w + 10.0); // outer gap=10
 }
 
-/// A subpixel resize must not move where a line breaks, since the measure cache key cannot see it: the cold run and a warm restore from a quarter-pixel earlier must agree. Two 50.0625-wide cells total 100.125; a surface of 100.0 and one of 100.25, as scale 4 makes of 400 and 401 px, both round to a 100 px budget, so the pair fits one line. A Hug stack arranged at its own width keeps its lines too (two 100.2 px cells: 200.4 rounds to 200).
+/// A line breaks at the exact extent, warm as cold: two 50.0625-wide cells total 100.125, which
+/// 100.0 does not hold and 100.25 does, as scale 4 makes of 400 and 401 px. A Hug stack arranged at
+/// its own width keeps its line: with 1 px of padding a side, 126.4 comes back an f32 step short.
 #[test]
-fn a_subpixel_resize_keeps_the_break_its_cache_key_stands_for() {
-    fn pair(width: f32) -> impl Fn(&mut NodeRecorder<'_>) {
+fn a_line_breaks_at_the_exact_extent() {
+    fn pair(width: f32, padding: f32) -> impl Fn(&mut NodeRecorder<'_>) {
         move |rec| {
-            rec.node("w", Widget::wrap_hstack(), |rec| {
+            rec.node("w", Widget::wrap_hstack().padding(padding), |rec| {
                 cell(rec, "a", Size::new(width, 20.0));
                 cell(rec, "b", Size::new(width, 20.0));
             });
         }
     }
 
-    let mut cold = LayoutRig::new();
-    cold.run(Size::new(100.25, 75.0), pair(50.0625));
-
     let mut warm = LayoutRig::new();
-    warm.run(Size::new(100.0, 75.0), pair(50.0625));
-    warm.run(Size::new(100.25, 75.0), pair(50.0625));
+    for (surface, height) in [(100.0, 40.0), (100.25, 20.0), (100.0, 40.0)] {
+        let mut cold = LayoutRig::new();
+        for (rig, label) in [(&mut cold, "cold"), (&mut warm, "warm")] {
+            rig.run(Size::new(surface, 75.0), pair(50.0625, 0.0));
+            assert_eq!(rig.rect("w").size.h, height, "{label} at {surface}");
+        }
+    }
 
-    assert_eq!(
-        cold.rect("w").size.h,
-        20.0,
-        "100.125 of children rounds to a 100 px budget and fits one line",
-    );
-    assert_eq!(
-        warm.rect("w").size.h,
-        cold.rect("w").size.h,
-        "a warm run must answer what a cold one answers for the same surface",
-    );
-
-    let mut rig = LayoutRig::new();
-    rig.run(SURFACE, pair(100.2));
-    assert_eq!(rig.rect("w").size.h, 20.0, "one line, as measured");
-    assert_eq!(rig.rect("b").min.y, rig.rect("a").min.y, "b beside a");
+    for padding in [0.0, 1.0] {
+        let mut rig = LayoutRig::new();
+        rig.run(SURFACE, pair(63.2, padding));
+        assert_eq!(
+            rig.rect("b").min.y,
+            rig.rect("a").min.y,
+            "{padding}: b beside a"
+        );
+    }
 }

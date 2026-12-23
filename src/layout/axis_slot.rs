@@ -173,7 +173,7 @@ impl AxisSlot {
         } else {
             handed + self.margin
         };
-        own.max(inner)
+        offer::held_at(own.max(inner), self.available)
     }
 }
 
@@ -380,6 +380,18 @@ mod tests {
                 20.0,
                 70.0,
                 76.0,
+            ),
+            // In f32, 189.7 − 41.1 holds 148.6, and 148.6 + 41.1 is a step past 189.7.
+            (
+                "hug that fills its offer",
+                AxisSlot {
+                    margin: 41.1,
+                    ..slot(Sizing::HUG, 189.7, 0.0)
+                },
+                148.6,
+                20.0,
+                0.0,
+                189.7,
             ),
         ];
         for (label, slot, content, floor, inner, expected) in cases {

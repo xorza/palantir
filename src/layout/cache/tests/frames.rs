@@ -775,6 +775,36 @@ fn translated_replay_lands_where_a_cold_arrange_does() {
                     .id(WidgetId::from_hash("header"))
                     .size((Sizing::FILL, Sizing::fixed(header_h)))
                     .show(ui, |_ui| {});
+                // No rows, so no cell: its children sit on its inner corner, whatever their
+                // margins.
+                for (id, inner) in [("trackless", false), ("trackless-in", true)] {
+                    let trackless = |ui: &mut Ui| {
+                        Grid::new()
+                            .id(WidgetId::from_hash(id))
+                            .cols([Track::FILL])
+                            .rows([])
+                            .margin(3.0)
+                            .padding(5.0)
+                            .show(ui, |ui| {
+                                Panel::vstack()
+                                    .id(WidgetId::from_hash((id, "panel")))
+                                    .margin(3.0)
+                                    .padding(5.0)
+                                    .show(ui, |ui| {
+                                        Text::new("lost")
+                                            .id(WidgetId::from_hash((id, "text")))
+                                            .show(ui);
+                                    });
+                            });
+                    };
+                    if inner {
+                        Panel::vstack()
+                            .id(WidgetId::from_hash("trackless-host"))
+                            .show(ui, trackless);
+                    } else {
+                        trackless(ui);
+                    }
+                }
                 Panel::vstack()
                     .id(WidgetId::from_hash("stable"))
                     .size(SizeSpec::FILL_W)
@@ -928,4 +958,47 @@ fn fractional_offers_at_scale_one_and_a_half_match_cold() {
         h.frame(record);
         oracle::assert_layout_matches_cold(&h, &format!("step {step} at {width} physical px"));
     }
+}
+
+/// A row measured at an unbounded width took what its texts want, 2 × 100, which 150 squeezes: the
+/// same row turned from a horizontal scroll to a 150 px panel measures again, 75 each.
+#[test]
+fn an_unbounded_row_does_not_answer_for_a_width_that_squeezes_it() {
+    let record = |ui: &mut Ui, bounded: bool| {
+        let row = |ui: &mut Ui| {
+            Panel::hstack()
+                .id(WidgetId::from_hash("row"))
+                .size(SizeSpec::FILL_W)
+                .show(ui, |ui| {
+                    for id in ["left", "right"] {
+                        Text::new("0123456789")
+                            .id(WidgetId::from_hash(id))
+                            .font_size(20.0)
+                            .text_wrap(TextWrap::Ellipsis)
+                            .show(ui);
+                    }
+                });
+        };
+        if bounded {
+            Panel::vstack()
+                .id(WidgetId::from_hash("panel"))
+                .size((Sizing::fixed(150.0), Sizing::HUG))
+                .show(ui, row);
+        } else {
+            Scroll::horizontal()
+                .id(WidgetId::from_hash("scroll"))
+                .size((Sizing::fixed(150.0), Sizing::HUG))
+                .show(ui, row);
+        }
+    };
+    let mut h = Harness::mono(UVec2::new(400, 200));
+    h.frame(|ui| record(ui, false));
+    let width = |h: &Harness, id: &str| {
+        let rect = h.ui().response_for(WidgetId::from_hash(id)).layout_rect;
+        rect.expect("arranged").size.w
+    };
+    assert_eq!(width(&h, "left"), 100.0, "premise");
+    h.frame(|ui| record(ui, true));
+    oracle::assert_layout_matches_cold(&h, "the bounded row");
+    assert_eq!([width(&h, "left"), width(&h, "right")], [75.0, 75.0]);
 }

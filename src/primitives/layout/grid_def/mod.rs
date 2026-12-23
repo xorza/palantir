@@ -21,6 +21,11 @@ pub(crate) struct GridDef {
 }
 
 impl GridDef {
+    /// Whether an axis has no track, so the grid places no cell and measures zero.
+    pub(crate) const fn is_empty(self) -> bool {
+        self.rows.len == 0 || self.cols.len == 0
+    }
+
     /// Whether a child asks for two tracks or more on `axis`: columns across, rows down.
     pub(crate) const fn has_spans(self, axis: Axis) -> bool {
         match axis {
