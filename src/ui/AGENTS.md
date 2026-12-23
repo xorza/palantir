@@ -41,3 +41,7 @@ Why a frame runs, and what may read one.
 - **`Ui::inspect` inside a record panics**, as the pass has cleared the widgets it reads. Refused:
   an empty list, which reads as "no widgets"; a copy of the last frame's tree, memory and a copy a
   frame for a call nobody makes.
+- **A debug mark goes with its flag, by one whole repaint.** The window knows what outline or dim
+  its kept pixels carry, and discards its baseline once the flag is off. Refused: the marks in the
+  damage baseline, which repaints whole when a flag turns on too, and so hides the partial frame
+  the flag is there to show.

@@ -1214,7 +1214,8 @@ const SHARP: Shift = Shift { dx: 0.0 };
 /// While transparency is reduced a backdrop effect paints its fallback over its shape as a plain
 /// fill, which runs no effect, takes no ticket and lists no backdrop: the theme's material
 /// fallback where it names none, its own where it names one, and nothing for one that paints
-/// nothing. At full transparency it captures what is under it.
+/// nothing. At full transparency it captures what is under it. A clock on it runs frames only
+/// where the effect does.
 #[test]
 fn a_backdrop_effect_paints_its_fallback_while_transparency_is_reduced() {
     let mut h = Harness::mono(UVec2::new(16, 16));
@@ -1295,6 +1296,34 @@ fn a_backdrop_effect_paints_its_fallback_while_transparency_is_reduced() {
         Vec::<&str>::new(),
         "a fallback of nothing paints nothing"
     );
+    // The fallback is still, so a clock over it runs no frame, though a channel over it does; over
+    // the effect itself the clock runs each one.
+    let clock = PaintAnimation::clock()
+        .with_period(Duration::from_secs(2))
+        .with_repeat(PaintRepeat::Forever);
+    let alpha = PaintAnimation::alpha(0.4, 1.0)
+        .with_period(Duration::from_secs(2))
+        .with_repeat(PaintRepeat::Forever);
+    let now = Duration::from_millis(500);
+    for (transparency, animation, wake) in [
+        (Reduction::Reduced, alpha, Some(now)),
+        (Reduction::Unreduced, clock, Some(now)),
+        (Reduction::Reduced, clock, None),
+    ] {
+        h.set_system_reductions(Reductions {
+            transparency,
+            ..Reductions::NONE
+        });
+        let report = h.at(now).frame(|ui| {
+            if let Some(shape) = ui.add_shape(Shape::rect(), paint(red)) {
+                shape.animate(animation);
+            }
+        });
+        assert_eq!(
+            report.repaint_at, wake,
+            "{transparency:?} transparency, {animation:?}"
+        );
+    }
     // A name nothing loaded is a logic error in every mode, a use that paints nothing included.
     let gone = EffectName::<Shift, BackdropEffect>::named("gone").unwrap();
     assert_panics_with("no effect is loaded under `gone`", || {

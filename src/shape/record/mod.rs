@@ -157,6 +157,18 @@ impl ShapeRecord {
         self.backdrop_capture().is_some()
     }
 
+    /// Whether the record reads a paint animation's time: an effect does, and the plain fill of a
+    /// material or a backdrop effect recorded while transparency is reduced does not.
+    pub(crate) const fn reads_time(&self) -> bool {
+        matches!(
+            self,
+            Self::Closed {
+                paint: ClosedPaint::Effect { .. },
+                ..
+            }
+        )
+    }
+
     /// The record's canonical content hash, filled into `Shapes::hashes` at `Shapes::push`;
     /// production code never rehashes a record.
     ///

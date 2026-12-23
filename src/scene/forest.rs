@@ -224,6 +224,7 @@ impl Forest {
             .open_frames
             .last_mut()
             .expect("`open_plane` found an open node");
+        let reads_time = record.reads_time();
         let shape_idx = tree.push_shape(record, frame);
         let slot = AddedSlot {
             plane,
@@ -231,13 +232,16 @@ impl Forest {
             row: frame.paint_rows,
             node: frame.node,
             invisible: frame.inherited.invisible,
+            reads_time,
         };
         frame.paint_rows += 1;
         slot
     }
 
     /// Animate the shape in `slot` at paint time: its hash takes `animation`, and the tree lists
-    /// it unless its node is effectively invisible.
+    /// it unless its node is effectively invisible. An animation that moves nothing the shape
+    /// recorded, as a clock over an effect's still fallback, leaves it still: listed, it would run
+    /// a frame at every refresh.
     pub(crate) fn animate(&mut self, slot: AddedSlot, animation: PaintAnimation) {
         let AddedSlot {
             plane,
@@ -245,7 +249,11 @@ impl Forest {
             row,
             node,
             invisible,
+            reads_time,
         } = slot;
+        if !reads_time && !animation.drives_channel() {
+            return;
+        }
         let tree = &mut self.trees[plane];
         tree.shapes.fold_paint_animation(shape_idx, &animation);
         if !invisible {
@@ -354,6 +362,7 @@ pub(crate) struct AddedSlot {
     node: NodeId,
     /// Whether the owner is effectively invisible, which lists no animation.
     invisible: bool,
+    reads_time: bool,
 }
 
 #[cfg(feature = "internals")]

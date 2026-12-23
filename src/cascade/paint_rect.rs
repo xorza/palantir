@@ -116,6 +116,9 @@ pub(super) struct PaintRectCtx<'a> {
     pub(super) parent_clip: Option<Rect>,
     pub(super) shape_clip: Option<Rect>,
     pub(super) shape_transform: TranslateScale,
+    /// The node's own rounded clip as its descendants inherit it
+    /// ([`CascadeCtx::rounded`](crate::cascade::engine::CascadeCtx::rounded)), zero without one.
+    pub(super) own_clip: ContentHash,
     pub(super) display_scale: f32,
     pub(super) clips: bool,
     pub(super) has_children: bool,
@@ -158,6 +161,7 @@ impl PaintRectCtx<'_> {
             parent_clip,
             shape_clip,
             shape_transform,
+            own_clip,
             display_scale,
             clips,
             has_children,
@@ -229,9 +233,10 @@ impl PaintRectCtx<'_> {
             let mut text_runs = TextRuns::new(layout.text_spans[node.idx()]);
             let shape_hashes = tree.shapes.hashes.as_slice();
             // A shape wider than the clip keeps its hash and clipped screen rect while its panel's
-            // own transform moves it, so only its row's hash can tell the row diff that its pixels
-            // moved. Chrome paints under the parent's transform, so its row stays out.
-            let own_transform = tree.panel(node).transform_hash();
+            // own transform moves it, and any shape keeps both while its panel's rounded clip cuts
+            // it along another arc, so only its row's hash can tell the row diff that its pixels
+            // changed. Chrome paints under the parent's transform and clips, so its row stays out.
+            let own_state = tree.panel(node).transform_hash().xor(own_clip);
             let widget_ids = tree.records.widget_id();
             for item in tree.tree_items(node) {
                 let (idx, s) = match item {
@@ -405,7 +410,7 @@ impl PaintRectCtx<'_> {
                         shape_clip,
                     ),
                 };
-                span.push(screen, shape_hashes[idx as usize].xor(own_transform));
+                span.push(screen, shape_hashes[idx as usize].xor(own_state));
             }
             debug_assert!(
                 text_runs.is_drained(),

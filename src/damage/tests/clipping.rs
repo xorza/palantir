@@ -3,9 +3,11 @@
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, frame};
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
+use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::shadow::ShadowKind;
@@ -260,8 +262,6 @@ fn direct_shape_on_clipped_node_clips_to_own_mask() {
 /// top-left damages exactly 20x20.
 #[test]
 fn a_transparent_rounded_clip_damages_nothing_of_its_own() {
-    use crate::primitives::geometry::corners::Corners;
-
     const CHILD: f32 = 20.0;
     let build = |ui: &mut Ui, with_host: bool| {
         Panel::hstack().auto_id().show(ui, |ui| {
@@ -347,9 +347,6 @@ fn growing_scroll_content_damages_the_thumb_it_moves() {
 /// damages the host's whole mask, each way, and inside another rounded clip of the same rect.
 #[test]
 fn a_clip_that_rounds_damages_its_mask() {
-    use crate::primitives::geometry::corners::Corners;
-    use crate::primitives::layout::clip_mode::ClipMode;
-
     let host = |ui: &mut Ui, mode: ClipMode, id: &str, body: &mut dyn FnMut(&mut Ui)| {
         Panel::zstack()
             .id(WidgetId::from_hash(id))
@@ -394,4 +391,132 @@ fn a_clip_that_rounds_damages_its_mask() {
             "{outer:?}, {from:?} to {to:?}",
         );
     }
+}
+
+/// A panel that clips and paints nothing of its own, at the origin.
+#[derive(Clone, Copy, Debug)]
+struct ClipHost {
+    side: f32,
+    mode: ClipMode,
+    radius: f32,
+    padding: f32,
+}
+
+impl ClipHost {
+    const BASE: Self = Self {
+        side: 100.0,
+        mode: ClipMode::Rounded,
+        radius: 12.0,
+        padding: 0.0,
+    };
+
+    fn show(self, ui: &mut Ui, mut body: impl FnMut(&mut Ui)) {
+        Panel::zstack()
+            .id(WidgetId::from_hash("clip-host"))
+            .size((Sizing::fixed(self.side), Sizing::fixed(self.side)))
+            .padding(self.padding)
+            .chrome(Chrome {
+                corners: Corners::all(self.radius),
+                ..Chrome::NONE
+            })
+            .clip(self.mode)
+            .show(ui, |ui| body(ui));
+    }
+}
+
+/// What the change from `from` to `to` damages, over one `body`, in a 150x150 rect clip.
+fn clip_change(from: ClipHost, to: ClipHost, body: impl Fn(&mut Ui)) -> Vec<Rect> {
+    let mut h = Harness::mono(DISPLAY.physical);
+    for host in [from, to] {
+        frame(&mut h, |ui| {
+            Panel::hstack().auto_id().show(ui, |ui| {
+                Panel::canvas()
+                    .id(WidgetId::from_hash("window"))
+                    .size((Sizing::fixed(150.0), Sizing::fixed(150.0)))
+                    .clip_rect()
+                    .show(ui, |ui| host.show(ui, &body));
+            });
+        });
+    }
+    h.damage_region().iter_rects().collect()
+}
+
+/// A clip's arcs move with no row of its subtree changing, and damage covers what they cut:
+/// - a radius from 12 to 24, over a child that fills the 100x100 mask, the whole mask;
+/// - a 200x200 box to a 300x300 one, radius 100, both past the 150x150 clip around them, so the
+///   mask inside it holds: the first one's top right arc cuts x 100 to 150 of the fixed 150x40
+///   child, the second one's starts at x 200, and the child is damaged whole.
+#[test]
+fn a_clip_whose_arcs_move_damages_the_children_it_cuts() {
+    let child = |size: SizeSpec| {
+        move |ui: &mut Ui| {
+            Block::new()
+                .id(WidgetId::from_hash("inner"))
+                .size(size)
+                .chrome(Chrome::new(BLUE))
+                .show(ui);
+        }
+    };
+    let radius = |radius: f32| ClipHost {
+        radius,
+        ..ClipHost::BASE
+    };
+    assert_eq!(
+        clip_change(radius(12.0), radius(24.0), child(SizeSpec::FILL)),
+        [Rect::new(0.0, 0.0, 100.0, 100.0)]
+    );
+    let side = |side: f32| ClipHost {
+        side,
+        ..radius(100.0)
+    };
+    let fixed = SizeSpec::from((Sizing::fixed(150.0), Sizing::fixed(40.0)));
+    assert_eq!(
+        clip_change(side(200.0), side(300.0), child(fixed)),
+        [Rect::new(0.0, 0.0, 150.0, 40.0)]
+    );
+}
+
+/// A shape drawn straight on the node that clips is cut by that node's own arcs, so it is damaged
+/// where they move: a clip that turns between a rect and a rounded one, over a shape 20 px past
+/// its right edge, the shape's part inside; a padding from 5 to 10, which moves the mask and leaves
+/// arcs of radius 15 and then 10, over a shape inside both masks, the shape.
+#[test]
+fn a_clip_whose_arcs_move_damages_its_own_nodes_shapes() {
+    let shape = |rect: Rect| {
+        move |ui: &mut Ui| {
+            ui.add_shape(Shape::rect().at(rect), BLUE);
+        }
+    };
+    let mode = |mode: ClipMode| ClipHost {
+        mode,
+        radius: 20.0,
+        ..ClipHost::BASE
+    };
+    for (from, to) in [
+        (ClipMode::Rect, ClipMode::Rounded),
+        (ClipMode::Rounded, ClipMode::Rect),
+    ] {
+        assert_eq!(
+            clip_change(
+                mode(from),
+                mode(to),
+                shape(Rect::new(0.0, 0.0, 120.0, 50.0))
+            ),
+            [Rect::new(0.0, 0.0, 100.0, 50.0)],
+            "{from:?} to {to:?}"
+        );
+    }
+    let padding = |padding: f32| ClipHost {
+        padding,
+        radius: 20.0,
+        ..ClipHost::BASE
+    };
+    assert_eq!(
+        clip_change(
+            padding(5.0),
+            padding(10.0),
+            shape(Rect::new(10.0, 10.0, 80.0, 80.0))
+        ),
+        [Rect::new(10.0, 10.0, 80.0, 80.0)]
+    );
 }

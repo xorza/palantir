@@ -69,7 +69,11 @@ pub(crate) enum ClosedPaintRef<'a> {
 }
 
 impl Draw<'_> {
-    /// Whether the draw reads a paint animation's time: only an effect does.
+    /// Whether the draw as authored reads a paint animation's time: only an effect does. What it
+    /// records may read none ([`ShapeRecord::reads_time`]); a clock on any other draw is refused by
+    /// this one, so a misuse fails alike whatever is reduced.
+    ///
+    /// [`ShapeRecord::reads_time`]: crate::shape::record::ShapeRecord::reads_time
     pub(crate) const fn reads_time(&self) -> bool {
         matches!(
             self,

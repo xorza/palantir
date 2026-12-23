@@ -25,6 +25,7 @@ use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
 use crate::common::non_max::NonMaxU32;
 use crate::common::span::Span;
+use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::layout::clip_mode::ClipMode;
@@ -609,6 +610,24 @@ impl Tree {
     #[inline]
     pub(crate) fn anchored_transform(&self, id: NodeId, rect: Rect) -> Option<TranslateScale> {
         self.transform_of(id).map(|t| t.anchored_at(rect.min))
+    }
+
+    /// The corners of `id`'s rounded clip, on its [`LayoutCore::inner_rect`] mask, `rect` being the
+    /// arranged rect; `None` for a node that clips otherwise or not at all. The encoder cuts by
+    /// them and the cascade hashes them, so what paints and what damage compares are one shape.
+    ///
+    /// [`LayoutCore::inner_rect`]: crate::scene::node::layout_core::LayoutCore::inner_rect
+    #[inline]
+    pub(crate) fn rounded_corners(&self, id: NodeId, rect: Rect) -> Option<Corners> {
+        if self.records.attrs()[id.idx()].clip_mode() != ClipMode::Rounded {
+            return None;
+        }
+        let painted = self
+            .chrome(id)
+            .expect("ClipMode::Rounded without chrome row — open_node invariant violated")
+            .corners;
+        let padding = self.records.layout()[id.idx()].padding;
+        Some(painted.inner(rect.size, padding))
     }
 
     #[inline]

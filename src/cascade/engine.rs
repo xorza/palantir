@@ -22,12 +22,12 @@ use crate::common::non_max::NonMaxU32;
 use crate::common::tracy;
 use crate::layout::drivers;
 use crate::layout::plane_layout::PlaneLayout;
+use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::math::float_hash;
 use crate::scene::forest::Forest;
 use crate::scene::layer::Layer;
@@ -194,8 +194,8 @@ impl<const I: bool> RowSink for TreePatch<'_, I> {
 pub(super) struct CascadeCtx {
     pub(super) transform: TranslateScale,
     pub(super) clip: Option<Rect>,
-    /// The rounded clips around the node, outer to inner, as one fold of each one's screen mask:
-    /// a clip that turns from a rect to a rounded one moves no rect, yet repaints its corners.
+    /// The rounded clips around the node, outer to inner, as one fold of each one's screen mask
+    /// and corners: an arc moves with no rect moving, yet repaints what it cuts.
     pub(super) rounded: ContentHash,
     pub(super) inherited: Inherited,
 }
@@ -240,13 +240,15 @@ impl CascadeCtx {
     }
 
     /// The fold [`Self::rounded`] hands a node's descendants: its own with a rounded clip of
-    /// `mask`, the node's screen mask, folded in last.
-    fn rounded_within(self, mask: Rect) -> ContentHash {
+    /// `corners` on `mask`, the node's screen mask, folded in last. `mask` is not cut by the clips
+    /// around it, as the composer keeps it whole: a cut one hides that an arc inside them moved.
+    fn rounded_within(self, mask: Rect, corners: Corners) -> ContentHash {
         let mut h = Hasher::new();
         h.write_u64(self.rounded.as_u64());
         let lanes = mask.canon_lanes();
         h.write_u64(Word::new().u32(lanes[0]).u32(lanes[1]).get());
         h.write_u64(Word::new().u32(lanes[2]).u32(lanes[3]).get());
+        h.write_u64(corners.as_u64());
         ContentHash::finish(&h)
     }
 }
@@ -533,18 +535,19 @@ impl CascadeEngine {
             // The encoder pushes this inner box as the clip mask before the body; clipping here
             // keeps shape damage and child clips matching what paints (else a TextEdit's tall text
             // shape damages past the editor on every scroll).
-            let shape_clip = if clips {
-                let mask_screen = parent
+            let mask_screen = clips.then(|| {
+                parent
                     .transform
-                    .apply_rect(layout_core.inner_rect(layout_rect));
-                Some(paint_rect::clip_screen(mask_screen, parent.clip))
-            } else {
-                parent.clip
+                    .apply_rect(layout_core.inner_rect(layout_rect))
+            });
+            let shape_clip = match mask_screen {
+                Some(mask) => Some(paint_rect::clip_screen(mask, parent.clip)),
+                None => parent.clip,
             };
-            let rounded = match (attrs.clip_mode(), shape_clip) {
-                (ClipMode::Rounded, Some(mask)) => parent.rounded_within(mask),
-                _ => parent.rounded,
-            };
+            let own_rounded = mask_screen.and_then(|mask| {
+                let corners = tree.rounded_corners(id, layout_rect)?;
+                Some(parent.rounded_within(mask, corners))
+            });
             // Invisible nodes never paint; a `Rect::ZERO` rollup seed keeps a hidden subtree from
             // inflating the ancestor's `subtree_paint_rect` and defeating the cull.
             let ctx = PaintRectCtx {
@@ -556,6 +559,7 @@ impl CascadeEngine {
                 parent_clip: parent.clip,
                 shape_clip,
                 shape_transform: desc_transform,
+                own_clip: own_rounded.unwrap_or_default(),
                 display_scale,
                 clips,
                 has_children,
@@ -602,7 +606,7 @@ impl CascadeEngine {
                 let cascade = CascadeCtx {
                     transform: desc_transform,
                     clip: shape_clip,
-                    rounded,
+                    rounded: own_rounded.unwrap_or(parent.rounded),
                     inherited,
                 };
                 self.stack.push(Frame {

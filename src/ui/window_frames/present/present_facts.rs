@@ -85,38 +85,44 @@ pub(super) struct PresentFacts {
     /// whatever its damage or the strategy.
     pub(super) capturing: bool,
     pub(super) backbuffer_fresh: bool,
-    /// [`promote_share`] of a partial frame. It walks the paint rows, so no other frame pays.
-    pub(super) promote_share: Option<f32>,
 }
 
 impl PresentFacts {
-    pub(super) fn path(self, plan: RenderPlan) -> PaintPath {
-        if self.capturing {
-            return PaintPath::through_backbuffer(plan.to_full());
-        }
+    /// How the frame `plan` paints reaches its target. `promote_share` answers [`promote_share`]
+    /// of the scene; it walks the paint rows, so only the choice that weighs it asks.
+    pub(super) fn path(self, plan: RenderPlan, promote_share: impl FnOnce() -> f32) -> PaintPath {
+        let damage = match plan.damage {
+            Damage::Partial(damage) if !self.capturing => damage,
+            Damage::Partial(_) | Damage::Full => return self.whole(plan.to_full()),
+        };
         match self.strategy {
-            PresentStrategy::DirectAdaptive => match plan.damage {
-                Damage::Full => PaintPath::direct(plan),
-                Damage::Partial(damage) => {
-                    let share = self.promote_share.expect("a partial frame has its share");
-                    if damage.coverage > share {
-                        PaintPath::direct(plan.to_full())
-                    } else if self.backbuffer_fresh {
-                        PaintPath::through_backbuffer(plan)
-                    } else {
-                        PaintPath::through_backbuffer(plan.to_full())
-                    }
+            PresentStrategy::DirectAdaptive => {
+                if damage.coverage > promote_share() {
+                    self.whole(plan.to_full())
+                } else if self.backbuffer_fresh {
+                    PaintPath::through_backbuffer(plan)
+                } else {
+                    PaintPath::through_backbuffer(plan.to_full())
                 }
-            },
+            }
             PresentStrategy::BackbufferCopy => PaintPath::through_backbuffer(plan),
             PresentStrategy::Retained => PaintPath::direct(plan),
         }
     }
 
+    /// The path the strategy gives a whole frame.
+    const fn whole(self, whole: RenderPlan) -> PaintPath {
+        if self.capturing || matches!(self.strategy, PresentStrategy::BackbufferCopy) {
+            PaintPath::through_backbuffer(whole)
+        } else {
+            PaintPath::direct(whole)
+        }
+    }
+
     /// The path of `whole`, the plan a partial frame refused by `escalation` paints instead.
-    pub(super) fn whole_path(self, whole: RenderPlan, escalation: Escalation) -> PaintPath {
+    pub(super) const fn whole_path(self, whole: RenderPlan, escalation: Escalation) -> PaintPath {
         match escalation {
-            Escalation::ByStrategy => self.path(whole),
+            Escalation::ByStrategy => self.whole(whole),
             Escalation::ThroughBackbuffer => PaintPath::through_backbuffer(whole),
         }
     }

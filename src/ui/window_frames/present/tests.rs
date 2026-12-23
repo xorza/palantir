@@ -131,14 +131,23 @@ mod present_mode_tests {
             damage: Damage::Partial(damage),
         }
     }
-    fn path(plan: RenderPlan, strategy: PresentStrategy, fresh: bool) -> PaintPath {
+    const fn facts(strategy: PresentStrategy, fresh: bool) -> PresentFacts {
         PresentFacts {
             strategy,
             capturing: false,
             backbuffer_fresh: fresh,
-            promote_share: Some(0.4),
         }
-        .path(plan)
+    }
+    fn path(plan: RenderPlan, strategy: PresentStrategy, fresh: bool) -> PaintPath {
+        facts(strategy, fresh).path(plan, || 0.4)
+    }
+    fn path_unasked(plan: RenderPlan, strategy: PresentStrategy, fresh: bool) -> PaintPath {
+        facts(strategy, fresh).path(plan, unasked)
+    }
+
+    /// The share of a frame whose path does not hang on it: asking walks every paint row.
+    fn unasked() -> f32 {
+        unreachable!("the path does not weigh the damage")
     }
 
     /// `d / (d + 400)`: 400 rows on a million pixels read one half, 1,200 three quarters, none
@@ -172,11 +181,13 @@ mod present_mode_tests {
                     strategy,
                     capturing: true,
                     backbuffer_fresh: fresh,
-                    promote_share: None,
                 };
-                assert_eq!(facts.path(full()), PaintPath::through_backbuffer(full()));
                 assert_eq!(
-                    facts.path(partial(10.0, 10.0)),
+                    facts.path(full(), unasked),
+                    PaintPath::through_backbuffer(full())
+                );
+                assert_eq!(
+                    facts.path(partial(10.0, 10.0), unasked),
                     PaintPath::through_backbuffer(full())
                 );
             }
@@ -210,9 +221,8 @@ mod present_mode_tests {
                         strategy: DirectAdaptive,
                         capturing: false,
                         backbuffer_fresh: true,
-                        promote_share: Some(promote_share),
                     }
-                    .path(plan);
+                    .path(plan, || promote_share);
                     let real = match (path.route, path.plan.damage) {
                         (Route::Direct, Damage::Full) => Decision::Full,
                         (Route::ViaBackbuffer, Damage::Partial(damage)) => {
@@ -235,14 +245,12 @@ mod present_mode_tests {
     fn backbuffer_copy_fills_target_through_backbuffer() {
         // Fresh target each call: paint via the backbuffer (Full or Partial).
         for fresh in [false, true] {
-            assert_eq!(
-                path(full(), BackbufferCopy, fresh),
-                PaintPath::through_backbuffer(full())
-            );
-            assert_eq!(
-                path(partial(10.0, 10.0), BackbufferCopy, fresh),
-                PaintPath::through_backbuffer(partial(10.0, 10.0))
-            );
+            for plan in [full(), partial(10.0, 10.0), partial(90.0, 90.0)] {
+                assert_eq!(
+                    path_unasked(plan, BackbufferCopy, fresh),
+                    PaintPath::through_backbuffer(plan)
+                );
+            }
         }
     }
 
@@ -252,7 +260,7 @@ mod present_mode_tests {
     fn retained_paints_every_frame_into_the_target() {
         for fresh in [false, true] {
             for plan in [full(), partial(10.0, 10.0), partial(90.0, 90.0)] {
-                assert_eq!(path(plan, Retained, fresh), PaintPath::direct(plan));
+                assert_eq!(path_unasked(plan, Retained, fresh), PaintPath::direct(plan));
             }
         }
     }
@@ -1486,7 +1494,7 @@ mod escalation_tests {
             ..base
         };
         frames.note_target(&spec);
-        frames.target_outlined = row.outlined;
+        frames.target_marks.outlined = row.outlined;
         let mut app = |ui: &mut Ui| bars(ui, row.backdrops);
         let stamp = frames.stamp(&spec);
         let _ = frames.frame(stamp, &mut app);
@@ -1495,7 +1503,6 @@ mod escalation_tests {
             strategy: row.strategy,
             capturing: false,
             backbuffer_fresh: row.fresh,
-            promote_share: Some(1.0),
         };
         let ctx = BuildCtx {
             frontend: &mut frontend,
@@ -1505,7 +1512,7 @@ mod escalation_tests {
             },
             frame: 0,
         };
-        let job = frames.build_painted(ctx, facts.path(plan), facts);
+        let job = frames.build_painted(ctx, facts.path(plan, || 1.0), facts);
         assert_eq!(
             job.fitted.scissors.is_partial(),
             !row.whole,

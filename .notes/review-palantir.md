@@ -3,14 +3,14 @@
 The whole crate, its derive crate and its showcase, at `d378a4b33`. The review was reading and hand
 traces, with some float arithmetic replayed in Python. Nothing was built, run or measured. So an
 expected value below is derived by hand: a test that disagrees on its first run means the value is
-derived again, not pasted. What only a run can settle is the first batch of the plan.
+derived again, not pasted.
 
 Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `gpu/…`) is under
-`src/`, and `ps/` is `palantir-showcase/`. Item names such as `DM-1` are the plan's, and each has
+`src/`, and `ps/` is `palantir-showcase/`. Item names such as `GA-1` are the plan's, and each has
 one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 19 batches, 211 items
+- [Part 2: Plan](#part-2-plan): 17 batches, 203 items
 
 # Part 1: Proposal
 
@@ -23,43 +23,39 @@ rules one owner. It moves no layer.
 
 Ordered by what they cost a person using an app.
 
-1. **What damage compares is not what is painted.** The fingerprint of a rounded clip leaves out its
-   corners and its unclamped rect. Debug marks stay on pixels nothing repaints. A material's fallback
-   is judged by the draw it replaced. (DM-1, FR-3, SH-1, and DM-2 and SW8, whose oracle does not see it)
-2. **A passing shortage is treated as a permanent one.** At four full pages an insert is refused
+1. **A passing shortage is treated as a permanent one.** At four full pages an insert is refused
    though last frame's items could go, and the frame paints a hole. A drain moves one item back and
    forth for ever, as it compares counts its own move changes. (FR-1, GA-1, GA-2, GA-3, GP3, GF1, GF2, GF3)
-3. **A byte in wrapped text names two places, and nothing says which.** Hit test, caret, selection
+2. **A byte in wrapped text names two places, and nothing says which.** Hit test, caret, selection
    and row motion each guess. Down sticks at a row break inside a word, Home and End swap in
    right-to-left text, and a double click takes the neighbor. (TX-1 to TX-4, WT3, WT7, WT8, WT9)
-4. **Each editor decides for itself when an edit session ends and what counts as a commit.** The
+3. **Each editor decides for itself when an edit session ends and what counts as a commit.** The
    field's own menu ends the session, so Paste by mouse closes a drag value. Opening an editor can
    rewrite a value nobody touched. The color picker and the splitter commit gestures that changed
    nothing. (WT1, WT4, WT5, WT10, WT11, WT13, WR-1, WR-2, WS-4, WS-7)
-5. **Input is read against the wrong moment or the wrong owner.** One frame's events are judged
+4. **Input is read against the wrong moment or the wrong owner.** One frame's events are judged
    under a state another event of that frame changes. Focus passes through a barrier to what lies
    under it. A disabled or hidden overlay keeps half of its claims. (CI-1 to CI-4, CI-6 to CI-8, SC-1, SC-3,
    WO1, WO4, WR-3, WS-2, WS-6, PI-1)
-6. **A place is read from last frame, or before an inner step moved it.** Nested scrolls pan to where
+5. **A place is read from last frame, or before an inner step moved it.** Nested scrolls pan to where
    a row was. An offset is clamped to a box that does not exist yet. A grid tells its parent a
    smaller least size than it takes. Color chips and handles sit where last frame's size puts them.
    (LA1 to LA5, WS-1, WS-5, WS-8, WS-10, WS-11, WO3, WO5, WR-5 to WR-7, PI-3)
-7. **The window's facts have no owner and no unit.** Position, fill and monitor are asked at the
+6. **The window's facts have no owner and no unit.** Position, fill and monitor are asked at the
    wrong moments and mixed in three units, so a restored window reopens elsewhere. Two platform
    watches can act on a foreign message or report out of order. (HW-1 to HW-6)
-8. **The harness does more than one frame at a time, and reads state that lags its own queue.** So a
+7. **The harness does more than one frame at a time, and reads state that lags its own queue.** So a
    test or a script can click the wrong place, lose text or miss its picture. (HD-2 to HD-9)
-9. **A shape computed in one frame of reference is read in another.** Turned shadows, icons and
+8. **A shape computed in one frame of reference is read in another.** Turned shadows, icons and
     text, dash ends, sub-pixel boxes and the reflected gradient. (GP1, GP2, RF1 to RF3, PG1, PC-1, SH-3)
-10. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
+9. **A value is checked at some doors and not at others.** A bad brush, target, color, override or
     material fails far from the call that passed it, or in debug alone. (SH-2, PI-5, PC-2 to PC-4,
     PC-9, AP1, TH-7, TH-8, TH-11, WS-12)
-11. **The theme promises contrast that its test does not measure.** The test holds a hand-written
+10. **The theme promises contrast that its test does not measure.** The test holds a hand-written
     list of pairs, and the three recipes that miss their floor are not on it. (TH-1, TH-2, TH-4, TH-9)
-12. **Checks that cannot fail.** A pixel oracle that never asks whether a frame was partial, a
-    conversion test that compares an instruction with itself, and 59 GPU tests no gate runs. (SW3,
-    SW8, DU1, DU5, HW-9, WR-9, CM-4, CM-6)
-13. **One structure is written several times, or one file holds two.** The keyed slab of three pool
+11. **Checks that cannot fail.** A conversion test that compares an instruction with itself, and 60
+    GPU tests no gate runs. (SW3, DU1, DU5, HW-9, WR-9, CM-4, CM-6)
+12. **One structure is written several times, or one file holds two.** The keyed slab of three pool
     tenants, the color-only pass, the theme walk, and three pairs of modules that import each other.
     (DU2, DU7, TH-10, WR-11, SH-4, MG1 to MG3)
 
@@ -69,25 +65,6 @@ An item no cause names is a fault of its own.
 
 Only what the target adds or changes. A type a graph names and this section does not is kept as it
 is. Rules, tests and call sites are in the plan item named in brackets.
-
-### Debug marks
-
-`src/ui/window_frames/present/` [FR-3, FR-4]
-
-```rust
-/// The debug marks the target's pixels still carry.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct OverlayMarks { outlined: bool, dimmed: bool }
-impl OverlayMarks {
-    const fn outlives(self, overlay: DebugOverlayConfig) -> bool;
-}
-struct PresentFacts { strategy: PresentStrategy, capturing: bool, backbuffer_fresh: bool }
-impl PresentFacts {
-    fn path(self, plan: RenderPlan, promote_share: impl FnOnce() -> f32) -> PaintPath;
-}
-```
-
-- `OverlayMarks` replaces `WindowFrames::target_outlined`, as `target_marks`.
 
 ### GPU memory
 
@@ -610,7 +587,7 @@ pub const fn with_align(self, align: Align) -> Self;
 pub const fn with_max_width(self, max_width: f32) -> Self;
 ```
 
-[PI-2, PC-2, PC-3, AP7, TH-4, SH-1, SH-4, WR-11]
+[PI-2, PC-2, PC-3, AP7, TH-4, SH-4, WR-11]
 
 ```rust
 // animation/animation_row.rs
@@ -626,11 +603,6 @@ impl Rect {
 // theme/palette.rs
 impl Palette {
     pub(crate) fn accent_wash(&self, grounds: &[RgbaF32], most: u8) -> RgbaF32;
-}
-// shape/record: set by `push_record`
-struct AddedSlot { /* as today, plus */ reads_time: bool }
-impl ShapeRecord {
-    pub(crate) const fn reads_time(&self) -> bool;
 }
 // shape/; `CurvePath` goes
 pub struct CurveShape { pub(crate) bezier: CubicBezier, pub(crate) placement: PointPlacement }
@@ -649,17 +621,9 @@ impl ToggleRow<'_> {
 
 ### Painting geometry
 
-[DM-1, GP1, PC-1]
+[GP1, PC-1]
 
 ```rust
-// scene/tree/mod.rs: the one definition, read by the cascade and the encoder
-impl Tree {
-    pub(crate) fn rounded_corners(&self, node: NodeId, rect: Rect) -> Option<Corners>;
-}
-// cascade/engine.rs: `mask` unclamped, in screen px
-fn rounded_within(self, mask: Rect, corners: Corners) -> ContentHash;
-// cascade/paint_rect.rs
-struct PaintRectCtx { /* as today, plus */ own_clip: ContentHash }
 // renderer/render_buffer/shape_header.rs
 pub(crate) fn own_shaded_rect(&self) -> Rect;
 pub(crate) fn to_own_frame(&self, surface: Rect) -> Rect;
@@ -724,7 +688,7 @@ WinitHost<T>
    │        │  ├─ owns OverlayStack, HostSeam { Waker }
    │        │  └─ shared UiResources
    │        ├─ owns LayoutEngine { LayoutScratch, TextSystem, MeasureCache }
-   │        ├─ owns CascadeEngine, DamageEngine, DamageBase, target_marks: OverlayMarks (new)
+   │        ├─ owns CascadeEngine, DamageEngine, DamageBase, target_marks: OverlayMarks
    │        ├─ owns BackdropCaptures, ScreenshotLane
    │        └─ owns RenderStream { Backbuffer, [Option<HeldCanvas> (new); 2], CutoutPlan, GpuTimings }
    └─ owns SystemFollow ─ owns SystemWatch ─ the platform thread below
@@ -839,7 +803,7 @@ WinitHost::window_event(..)                                                    h
       │  ├─ WindowSurface::prepare(&Gpu) -> Prepared
       │  ├─ HostDevice::frame(..) -> CpuFrame
       │  │  ├─ WindowFrames::record(FrameSpec, &mut T) -> RecordedFrame { leads, .. }
-      │  │  │  ├─ open_frame ─ OverlayMarks::outlives (new) ─ FrameRuntime::take_frame_plan -> FramePlan
+      │  │  │  ├─ open_frame ─ OverlayMarks::outlives ─ FrameRuntime::take_frame_plan -> FramePlan
       │  │  │  ├─ record_frame                                      unless PaintOnly
       │  │  │  │  ├─ warmup                                         [c] asks again where a setting moved (new)
       │  │  │  │  ├─ App::record(WindowToken, &mut Ui)              once, twice on an action or a relayout
@@ -847,7 +811,7 @@ WinitHost::window_event(..)                                                    h
       │  │  │  │  └─ finalize_frame ─ Input::settle ─ Focus::reconcile
       │  │  │  └─ close_frame ─ DamageEngine::compute | compute_paint_only
       │  │  └─ WindowFrames::build_paint(..) -> CpuFrame
-      │  │     ├─ PresentFacts::path(plan, || promote_share(..)) -> PaintPath (new)
+      │  │     ├─ PresentFacts::path(plan, || promote_share(..)) -> PaintPath
       │  │     └─ Frontend::build, RenderStream::plan_cutouts                                 [p]
       │  └─ Window::present(..) -> FramePresent
       │     ├─ WindowSurface::acquire -> Acquired                                             [p] [I/O]
@@ -1043,7 +1007,7 @@ Written as design-document entries. Each goes to the `AGENTS.md` of its subsyste
   words among them.
 
 Nothing waits for an answer: the changes to the public API, the looks and the behavior that these
-decisions name are approved. One measurement of the first batch still needs a run on CI.
+decisions name are approved.
 
 # Part 2: Plan
 
@@ -1053,70 +1017,9 @@ and a public one with `cargo drive surface`. Whoever addresses an item deletes i
 item makes goes to the `AGENTS.md` of its subsystem in the same commit.
 A choice an item marks *Decided* is settled.
 
-## Batch 1: measure first
-
-Files: the benches and tests named, .notes/PERF.md
-
-No production code changes here. Each entry says which later item it decides. Run on an idle machine,
-one bench at a time, by the rules of `ps/benches/AGENTS.md`. What is left needs a pushed
-branch. The `before` baselines the later items compare with are criterion's, in the target
-folder of the apple host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before`
-makes them again and compares.
-
-- [ ] **M11: the visual tests without a golden, on CI (SW3).** Run the 59 on a branch on each CI system, and time them beside `gate-test`. Confirms SW3's split: they pass, or fail only where a tolerance belongs to one adapter, and fit in 30 s. Refutes: they do not fit; the suite stays by hand. With no golden folder the 59 pass on an Apple GPU in 0.35 s, on an Intel one under Linux in 2.7 s and on an AMD one under Windows in 2.9 s.
-
-## Batch 3: what damage compares, and what shows it
-
-Files: `src/cascade/`, `src/scene/{tree, forest.rs}`, `src/renderer/frontend/encoder/`, `src/ui/window_frames/present/`, `src/damage/tests/`, `src/shape/`, `ps/tests/visual/`
-
-SW8 first: it makes the pixel oracle able to fail.
-
-- [ ] **SW8: the pixel damage oracle does not check that its partial frames were partial, and its animated case never moves.**
-  - **Where and what:** ps/tests/visual/fixtures/damage_oracle.rs: `run` drops `.paint`; the turn has `started_at` zero and a 4 s period, and the rig's clock stays at 0, so its angle is always 0. `VisualRig::host` is reachable and `OffscreenHost::at` parks the clock, so `VisualRig::advance` is not needed.
-  - **Target:** `Knobs` gains `at: Duration` (zero in `BASE`); `run` calls `host.at(k.at)` on both rigs before each frame and asserts the partial rig's paint: `Full` for frame 0, `Skip` for frame 1, `Partial` for each script frame. The spin script: `{ spin, at: 500 ms }` (45 degrees), `{ spin, at: 1 s }` (90 degrees, a paint-only step), `{ at: 1 s, ..BASE }`. Should a step read `Full` on the first run, make that change smaller; do not loosen the assert.
-
-- [ ] **DM-1: A rounded clip's shape is missing from what damage compares: the arcs of a clip can move with no child, direct shape or chrome row changing, and stale pixels stay.**
-  - **Where and what:** src/cascade/engine.rs `rounded_within` folds only the mask rect, so a radius or padding change at one mask is invisible; direct shapes' rows (src/cascade/paint_rect.rs:408) carry nothing of their own node's clip; the encoder (src/renderer/frontend/encoder/plane_ctx.rs, ~:640) clips by `inner_rect` with `painted.inner(rect.size, padding)`. Three cases trace: a radius change, a padding change, and a direct shape under its own node's clip. A fourth: the hash takes the mask *clamped to the parent's clip*, while the composer (`push_clip`, compose_session.rs:146) keeps it unclamped. Host radius 100, 200x200 -> 300x300 at the origin under an ancestor clip of 150x150, transparent chrome, child fixed at the top left: the clamped mask is (0,0,150,150) both times, the child reads unchanged, yet the 200 px box's top-right arc cuts x 100..150 and the 300 px box's does not.
-  - **Target:** the exact fingerprint is the UNCLAMPED screen mask and the INNER corners the encoder pushes, folded after the parent's `rounded`. The scale is already in the prefix.
-    - src/scene/tree/mod.rs: `pub(crate) fn rounded_corners(&self, node: NodeId, rect: Rect) -> Option<Corners>`: `Some(painted.inner(rect.size, padding))` for `ClipMode::Rounded` alone. The encoder and the cascade both take the corners from it, so there is one definition.
-    - src/cascade/engine.rs: `fn rounded_within(self, mask: Rect, corners: Corners) -> ContentHash` (mask unclamped, in screen px; corners as `Corners::as_u64()`). `run_tree` computes `mask_screen` once, clamps it for `clip`, and hands the unclamped one here.
-    - src/cascade/paint_rect.rs: `PaintRectCtx` gains `own_clip: ContentHash`, the very fold the descendants get for a Rounded node, `ContentHash::default()` otherwise; a direct shape's row hash is `shape_hash.xor(own_transform).xor(own_clip)`. No salt.
-    - Refused: corners alone (an asymmetric padding change moves the mask at equal inner radii); a push of the union whenever the node's hash changes (repaints for any flag).
-    - EXISTING TESTS THAT MOVE: none. Read: `a_clip_that_rounds_damages_its_mask` (still [(0,0,100,100)]), `a_transparent_rounded_clip_damages_nothing_of_its_own` (no direct shape; still 20x20), src/cascade/tests/incremental.rs (`..ROOT` contexts, rect clips), damage/tests/shapes.rs:428 and the CPU oracle (compare two computed rows). No test pins a raw row hash.
-    - Tests, beside those in src/damage/tests/clipping.rs, all with transparent chrome: (1) 100x100, radius 12 -> 24, filling child -> [(0,0,100,100)]; (2) direct shape, clip Rect <-> Rounded radius 20 -> the shape's clipped rect, both ways; (3) 100x100 radius 20, direct shape (10,10,80,80), padding 5 -> 10 -> [(10,10,80,80)]; (4) the 150 clip, 200 -> 300, radius 100 -> damage covers the fixed child's rect.
-  - **Needs:** DM-2 needs it
-
-- [ ] **DM-2: The partial-against-full oracle never changes a rounded clip.**
-  - **Where and what:** palantir-showcase/tests/visual/fixtures/damage_oracle.rs `Knobs`/`scene`/`run`: no clip, pan or material knob. The 320x240 stack is nearly full, so a new host does not fit in it.
-  - **Target:** in the scene add `ui.layer(Layer::Popup).at((230, 140))` with one 70x70 host of transparent chrome holding a direct shape and a child. `Knobs` gains `clip: ClipMode`, `clip_radius: f32`, `clip_padding: f32`, and `pan: Vec2` applied as a panel transform. New test `a_rounded_clip_changes`: steps radius 12 -> 24, Rect <-> Rounded, padding 5 -> 10, each compared partial to full; all three fail before DM-1. One pan step in the existing sweep. Drop the blur-over-moving-content step from the must-have list: src/damage already covers capture damage on the CPU.
-  - **Needs:** DM-1
-
-- [ ] **FR-3, UI-4: Turning `damage_rect` or `dim_undamaged` off leaves the outline or the dim on pixels no later frame repaints.**
-  - **Where and what:**
-    - src/ui/window_frames/present/mod.rs:206-217, 359, 435, 473: `target_outlined` is read only where a frame already paints partial. With no damage the frame is `Still`. The dim is drawn into the persistent backbuffer (`dim_quad`, `LoadOp::Load`) and nothing tracks it.
-    - A `FrameBaseline` that holds the marks is refused: palantir-showcase/tests/visual/fixtures/damage.rs `static_scene_repeats_clean` pins `FramePaint::Skip` at the dim's turn-on, and `single_button_change_repaints_partially` pins `Partial`; a baseline move repaints whole there. It would also need `RecordBaseline` plumbing.
-  - **Target:**
-    - Beside the present code, crate-private: `#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)] struct OverlayMarks { outlined: bool, dimmed: bool }` with `const fn outlives(self, overlay: DebugOverlayConfig) -> bool { (self.outlined && !overlay.damage_rect) || (self.dimmed && !overlay.dim_undamaged) }`.
-    - `WindowFrames::target_outlined: bool` becomes `target_marks: OverlayMarks`.
-    - `open_frame`, before the plan: `if self.target_marks.outlives(self.ui.debug_overlay()) { self.damage_base = DamageBase::Discarded; }`. A discarded base forces a whole record and paint, so it holds for a paint-only frame and for another window's flag too.
-    - `submit_paint`: `outlined = damage_rect`; `dimmed` is `false` after a whole frame and `|= dim_undamaged` after a partial one. `CopyBackbuffer` clears `outlined` alone, as the dim sits in the backbuffer. `loses_kept_pixels` and `PresentDamage::of(.., was_outlined)` read `target_marks.outlined`; both stay, for a flag the app clears during the record of the very frame.
-    - Turn-on behavior is unchanged.
-    - Pinned rows that change, both because the turn-off frame is now whole: `a_retained_target_keeps_no_damage_outline` (src/host/offscreen/tests/mod.rs:200) row 3 `(3, false, true, true)` -> `(3, false, false, false)`, row 4 unchanged. `a_painted_frame_answers_the_pixels_it_changed` (src/host/host_core/tests.rs): the whole direct frame at turn-off leaves the backbuffer stale, so the row after it is `(true, false, Whole)`, and a new seventh row `(false, false, scissor())` ends the table. present/tests.rs:1488 sets `target_marks.outlined`.
-    - New test, over each flag and each `PresentStrategy`: frame 1 plain, frame 2 partial with the flag, frame 3 flag off and the scene unchanged -> `FramePaint::Full`, and the target equals that scene painted whole with no overlay; frame 4 -> `FramePaint::Skip`.
-  - **Public API:** none (debug overlay behavior only)
-
-- [ ] **SH-1: While transparency is reduced, a clocked backdrop effect paints a still fallback and wakes every frame.**
-  - **Where and what:** `reads_time` comes from the authored draw (src/shape/draw.rs:73, src/ui/mod.rs:761), but `record_effect` returned a plain `Fill`; `Forest::animate` (src/scene/forest.rs:241) lists it, and `next_wake` of a forever clock is `now`.
-  - **Target:** `impl ShapeRecord { pub(crate) const fn reads_time(&self) -> bool }` (`Closed` with `ClosedPaint::Effect` alone); `AddedSlot` gains `reads_time: bool`, set in `push_record` before the record moves; `Forest::animate` returns first thing where `!slot.reads_time && !animation.drives_channel()`, before the hash fold, so the still shape's hash stays still. `Draw::reads_time` and the panic stay on the authored draw, so misuse fails the same in every mode; its doc says so.
-    - Test, extending `a_backdrop_effect_paints_its_fallback_while_transparency_is_reduced` (src/effect/tests/painting.rs:1219), with `PaintAnimation::clock()` forever: no wake while reduced, a wake at `now` while not; `PaintAnimation::alpha(0.4, 1.0)` forever over the same fallback still wakes while reduced.
-
-- [ ] **FR-4: `PresentFacts::promote_share` is an `Option` that one arm must `expect`, and the whole path goes through it.**
-  - **Where and what:** src/ui/window_frames/present/present_facts.rs:78-125; the caller computes the share for any partial frame, though only `DirectAdaptive` reads it, so `BackbufferCopy` and `Retained` walk the paint rows for nothing.
-  - **Target:** `PresentFacts { strategy, capturing, backbuffer_fresh }`. `fn path(self, plan: RenderPlan, promote_share: impl FnOnce() -> f32) -> PaintPath`; only the `DirectAdaptive` partial arm calls it. Private `const fn whole(self, whole: RenderPlan) -> PaintPath`: through the backbuffer when `capturing` or `BackbufferCopy`, else direct; used by `path`'s capturing and whole cases and by `whole_path(.., ByStrategy)`. The `expect` goes. Tests: the four `PresentFacts` literals in present/tests.rs (135, 171, 209, 1493) lose the field and pass `|| share`; the capturing row passes `|| unreachable!()`, as do new partial rows for `BackbufferCopy` and `Retained`, which shows that they do not ask.
-
-- [ ] **DM-4: src/cascade/cascade_key.rs says each plane's rect hash is kept on its `PlaneCascade`; it is not.**
-  - **Where and what:** `PlaneCascade` has no such field.
-  - **Target:** delete the sentence.
+The `before` baselines a timing item compares with are criterion's, in the target folder of the apple
+host, and `tmp/look/before` holds the shots: `sh tmp/look/run.sh after before` makes them again and
+compares. Benches run on an idle machine, one at a time, by the rules of `ps/benches/AGENTS.md`.
 
 ## Batch 4: GPU memory
 
@@ -2235,13 +2138,13 @@ Files: `src/common/`, `src/gpu/`, `src/shape/`, `src/scene/node/`, `src/widget_c
 
 Files: `clippy.toml`, `src/golden/`, `src/common/sync.rs`, `src/widgets/tests/`, the test files named, `ps/tests/`
 
-SW3 waits for M11. CM-4 asks for one `UPDATE_GOLDEN=1` run after it.
+CM-4 asks for one `UPDATE_GOLDEN=1` run after it.
 
-- [ ] **SW3: 59 of the visual suite's 116 tests need no golden, and no gate or CI lane runs them.**
-  - **Where and what:** counted again by script: 116 tests, 56 golden fixtures and the golden-name check, 59 others. Neither `gate-test` nor ci.yml names `visual`. AGENTS.md:236 gives the reason, "Goldens are local to an adapter", which does not cover the 59, the damage oracle among them.
-  - **Target:** `#[ignore = "its golden is local to an adapter: cargo visual"]` on the 56 golden tests and the golden-name check; `--test visual` in `gate-test`; the `visual` alias ends in `-- --include-ignored`, after which a filter still works. `an_offscreen_frame_records_its_window_commands` reads no pixel and moves to src/host/offscreen/tests/mod.rs. AGENTS.md:236 says which half the gate runs. A test that M11 shows failing on a software adapter joins the ignored.
-  - **Decided:** the gate takes them on where M11 shows that they fit in 30 s: the suite holds the only check that a partial repaint equals a full one, pixel for pixel.
-  - **Needs:** M11; SW8, so what the gate gains is a sound oracle
+- [ ] **SW3: 60 of the visual suite's 117 tests need no golden, and no gate or CI lane runs them.**
+  - **Where and what:** 117 tests: 56 golden fixtures, the golden-name check and 60 others. Neither `gate-test` nor ci.yml names `visual`. AGENTS.md:236 gives the reason, "Goldens are local to an adapter", which does not cover the 60, the damage oracle among them.
+  - **Target:** `#[ignore = "its golden is local to an adapter: cargo visual"]` on the 56 golden tests and the golden-name check; `--test visual` in `gate-test`; the `visual` alias ends in `-- --include-ignored`, after which a filter still works. `an_offscreen_frame_records_its_window_commands` reads no pixel and moves to src/host/offscreen/tests/mod.rs. AGENTS.md:236 says which half the gate runs.
+  - **Measured on CI (2026-12-23):** all pass on each system, none needs a tolerance. On software adapters they take 6.0 s on Linux and 41 s on Windows, and 6.8 s on macOS, beside a `gate-test` of 31, 111 and 34 s there. On a GPU of a person's machine they take 0.35 to 2.9 s.
+  - **Open:** they fit the 30 s rule on Linux and macOS, not on the Windows runner. Either the gate takes them on every system, as it is one chain and the suite holds the only check that a partial repaint equals a full one, pixel for pixel, at 42 s more of a job of 8 minutes (the pick); or the Windows lane leaves them out, which is a second gate to keep.
 
 - [ ] **SW11: the visual suite repeats small helpers.**
   - **Where and what:** the 2 x 2 image stands three times in ps/tests/visual/fixtures/turn.rs; the tolerance block in shadow.rs:498, :901 and in shapes.rs:509-519; `settled_frame(0, ..)` is `frame(..)`; `size(X)` after `new(X)` changes nothing, also at ps/tests/visual/main.rs:64.

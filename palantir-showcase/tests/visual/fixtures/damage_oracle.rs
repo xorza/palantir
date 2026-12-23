@@ -6,13 +6,13 @@ use std::time::Duration;
 
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
-    Block, Chrome, Configure, Fit, Gradient, Image, ImageHandle, ImagePaint, Layer, PaintAnimation,
-    PaintRepeat, Panel, Rect, RgbaF32, Shadow, ShadowKind, Shape, SizeSpec, Sizing, SrgbaU8,
-    Stroke, Text, Ui,
+    Block, Chrome, ClipMode, Configure, Corners, Fit, FramePaint, Gradient, Image, ImageHandle,
+    ImagePaint, Layer, PaintAnimation, PaintRepeat, Panel, Rect, RgbaF32, Shadow, ShadowKind,
+    Shape, SizeSpec, Sizing, SrgbaU8, Stroke, Text, TranslateScale, Ui,
 };
 
 use crate::goldens;
-use crate::visual_rig::VisualRig;
+use crate::visual_rig::{Capture, VisualRig};
 
 const SURFACE: UVec2 = UVec2::new(320, 240);
 
@@ -29,6 +29,12 @@ struct Knobs {
     hidden: bool,
     /// Small cards whose shadows share one cutout key (`shadows`).
     cards: usize,
+    clip: ClipMode,
+    clip_radius: f32,
+    clip_padding: f32,
+    pan: Vec2,
+    /// The clock both hosts stand at, which the turning line reads.
+    at: Duration,
 }
 
 impl Knobs {
@@ -42,6 +48,11 @@ impl Knobs {
         extra: false,
         hidden: false,
         cards: 4,
+        clip: ClipMode::Rounded,
+        clip_radius: 12.0,
+        clip_padding: 5.0,
+        pan: Vec2::ZERO,
+        at: Duration::ZERO,
     };
 }
 
@@ -137,7 +148,39 @@ fn scene(ui: &mut Ui, k: Knobs, picture: &ImageHandle) {
                     .show(ui);
             });
     }
+    clipped(ui, k);
     shadows(ui, k);
+}
+
+/// A clip that paints nothing of its own over a shape on its node and a child, both filling its
+/// mask to the corners, so its arcs alone say what shows.
+fn clipped(ui: &mut Ui, k: Knobs) {
+    ui.layer(Layer::Popup)
+        .at(Vec2::new(230.0, 140.0))
+        .show(|ui| {
+            Panel::canvas()
+                .id_salt("clip")
+                .size(70.0)
+                .padding(k.clip_padding)
+                .chrome(Chrome {
+                    corners: Corners::all(k.clip_radius),
+                    ..Chrome::NONE
+                })
+                .clip(k.clip)
+                .transform(TranslateScale::from_translation(k.pan))
+                .show(ui, |ui| {
+                    ui.add_shape(
+                        Shape::rect().at(Rect::new(0.0, 0.0, 35.0, 70.0)),
+                        RgbaF32::srgb(0.1, 0.7, 0.6),
+                    );
+                    Block::new()
+                        .id_salt("clip-child")
+                        .at((30.0, -5.0))
+                        .size(70.0)
+                        .chrome(Chrome::new(RgbaF32::srgb(0.7, 0.2, 0.6)))
+                        .show(ui);
+                });
+        });
 }
 
 /// Shadows above the scene, each in its own node, so a partial frame culls those its damage misses and plans them from the census: one large (σ = 16, radius 26) whose corners pay for their table alone, and `cards` small ones (σ = 4, radius 8) whose `(8, 4)` table 4 cards pay for and 3 do not (78.7k nodes to shade vs 259.6k to bake per card). A frame repainting one card reads the table through the others' census; adding or removing a card leaves the rest unrepainted under a key that just gained or lost its table.
@@ -188,13 +231,26 @@ fn picture(h: &VisualRig) -> ImageHandle {
     h.host.ui().load_image(&image).expect("a 60 px image loads")
 }
 
-/// Run `script` after two primed frames, comparing every frame.
+/// Run `script` after two primed frames, comparing every frame: the first paints whole, the second
+/// changes nothing, and each of the script's repaints in part, else it would compare a whole frame
+/// with a whole frame.
 fn run(name: &str, script: &[Knobs]) {
     let mut partial = VisualRig::new(SURFACE);
     let mut full = VisualRig::new(SURFACE);
     let (partial_picture, full_picture) = (picture(&partial), picture(&full));
     for (frame, k) in [Knobs::BASE, Knobs::BASE].iter().chain(script).enumerate() {
-        let repainted = partial.frame(|ui| scene(ui, *k, &partial_picture)).image;
+        partial.host.at(k.at);
+        full.host.at(k.at);
+        let Capture {
+            image: repainted,
+            paint,
+        } = partial.frame(|ui| scene(ui, *k, &partial_picture));
+        let expected = match frame {
+            0 => FramePaint::Full,
+            1 => FramePaint::Skip,
+            _ => FramePaint::Partial,
+        };
+        assert_eq!(paint, expected, "{name}: frame {frame}");
         full.host.invalidate_target_contents();
         let painted = full.frame(|ui| scene(ui, *k, &full_picture)).image;
         // Frame `n` is script entry `n - 2`, after two base frames.
@@ -220,9 +276,9 @@ fn color_and_text_change() {
 }
 
 #[test]
-fn move_add_and_hide() {
+fn move_add_hide_and_pan() {
     run(
-        "damage_oracle_move_add_and_hide",
+        "damage_oracle_move_add_hide_and_pan",
         &[
             Knobs {
                 nudge: 90.0,
@@ -234,6 +290,10 @@ fn move_add_and_hide() {
             },
             Knobs {
                 hidden: true,
+                ..Knobs::BASE
+            },
+            Knobs {
+                pan: Vec2::new(8.0, 5.0),
                 ..Knobs::BASE
             },
             Knobs::BASE,
@@ -260,16 +320,56 @@ fn image_overflow_and_root_swap() {
     );
 }
 
+/// A line starts to turn at 45 degrees, turns to 90 as the clock moves alone, and lies flat again.
 #[test]
 fn shape_becomes_animated() {
+    let half = Duration::from_millis(500);
     run(
         "damage_oracle_shape_becomes_animated",
         &[
             Knobs {
                 spin: true,
+                at: half,
                 ..Knobs::BASE
             },
-            Knobs::BASE,
+            Knobs {
+                spin: true,
+                at: 2 * half,
+                ..Knobs::BASE
+            },
+            Knobs {
+                at: 2 * half,
+                ..Knobs::BASE
+            },
+        ],
+    );
+}
+
+/// The arcs of a clip move while nothing under it does: by its radius, by turning from a rounded
+/// clip to a rect and back, and by its padding.
+#[test]
+fn a_rounded_clip_changes() {
+    run(
+        "damage_oracle_a_rounded_clip_changes",
+        &[
+            Knobs {
+                clip_radius: 24.0,
+                ..Knobs::BASE
+            },
+            Knobs {
+                clip_radius: 24.0,
+                clip: ClipMode::Rect,
+                ..Knobs::BASE
+            },
+            Knobs {
+                clip_radius: 24.0,
+                ..Knobs::BASE
+            },
+            Knobs {
+                clip_radius: 24.0,
+                clip_padding: 10.0,
+                ..Knobs::BASE
+            },
         ],
     );
 }

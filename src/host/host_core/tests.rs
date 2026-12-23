@@ -21,6 +21,7 @@ use crate::shape::Shape;
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::ui::Ui;
+use crate::ui::frame_report::FramePaint;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::present::built_frame::CpuFrame;
 use crate::ui::window_frames::present::frame_spec::FrameSpec;
@@ -126,8 +127,9 @@ fn a_frame_submits_what_draws_on_a_device_that_lives() {
 /// A painted frame answers what it changed for its present: a 4-pixel tile at (10, 20) that turns
 /// white or black. The first frame and the next, through a backbuffer the first left stale, change
 /// the whole target; then a toggle changes its scissor alone, the tile padded by 2 pixels, (8, 18)
-/// 8 × 8; a frame that outlines its damage and the frame after, which wipes the outline, the whole
-/// target; then the scissor again.
+/// 8 × 8; a frame that outlines its damage and the frame after, which wipes the outline whole and
+/// direct, the whole target, and so the next, as the backbuffer is stale again; then the scissor
+/// again.
 #[test]
 fn a_painted_frame_answers_the_pixels_it_changed() {
     let gpu = headless_test_gpu();
@@ -147,7 +149,8 @@ fn a_painted_frame_answers_the_pixels_it_changed() {
         (false, false, scissor()),
         (true, true, PresentDamage::Whole),
         (false, false, PresentDamage::Whole),
-        (true, false, scissor()),
+        (true, false, PresentDamage::Whole),
+        (false, false, scissor()),
     ]
     .into_iter()
     .enumerate()
@@ -181,6 +184,143 @@ fn a_painted_frame_answers_the_pixels_it_changed() {
             Some(damage),
             "frame {frame}"
         );
+    }
+}
+
+/// Who turns a debug flag off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FlagOff {
+    BetweenFrames,
+    /// The app, in the record of the very frame.
+    InRecord,
+    /// Another window of the host, as every window shares the flags.
+    OtherWindow,
+}
+
+/// A debug mark goes with its flag, though nothing in the scene changes: after two plain frames,
+/// which leave the backbuffer fresh, a tile turns white in a partial frame that marks the target.
+/// With the flag off the window paints whole once, onto the pixels of a window that was never
+/// marked, and then stands still. A flag the app clears as it records leaves that very frame
+/// still, and the next paints whole, but where the still one copied the backbuffer, which holds no
+/// outline, over the target.
+#[test]
+fn a_debug_mark_goes_with_its_flag() {
+    const OFF: DebugOverlayConfig = DebugOverlayConfig {
+        damage_rect: false,
+        dim_undamaged: false,
+        frame_stats: false,
+    };
+    const OUTLINE: DebugOverlayConfig = DebugOverlayConfig {
+        damage_rect: true,
+        ..OFF
+    };
+    const DIM: DebugOverlayConfig = DebugOverlayConfig {
+        dim_undamaged: true,
+        ..OFF
+    };
+    let gpu = headless_test_gpu();
+    let tile = |ui: &mut Ui, lit: bool| {
+        Panel::canvas()
+            .id_salt("canvas")
+            .size(SizeSpec::FILL)
+            .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.4, 0.8)))
+            .show(ui, |ui| {
+                Block::new()
+                    .id_salt("tile")
+                    .at((10.0, 20.0))
+                    .size(4.0)
+                    .chrome(Chrome::new(if lit {
+                        RgbaF32::WHITE
+                    } else {
+                        RgbaF32::BLACK
+                    }))
+                    .show(ui);
+            });
+    };
+    let run = |strategy: PresentStrategy, overlay: DebugOverlayConfig, off: FlagOff| {
+        let what = format!("{strategy:?}, {overlay:?}, {off:?}");
+        let mut core = HostCore::new(gpu.handles(), &OPTIONS, TextShaper::test_mono());
+        let mut window = core.open(WindowToken(0), strategy);
+        let mut unmarked = core.open(WindowToken(1), strategy);
+        let [target, reference] = ["marked", "unmarked"].map(|label| {
+            OwnedTarget::window(&gpu, label, UVec2::new(64, 48), TargetFormat::RGBA8_SRGB)
+        });
+        let spec = FrameSpec::at_rest(TargetKey::of(target.as_target()));
+        let mut frame = |window: &mut WindowFrames, target: &OwnedTarget, app: &dyn Fn(&mut Ui)| {
+            let CpuFrame { recorded, built } =
+                core.device
+                    .frame(&mut core.cpu, window, spec, &mut |ui: &mut Ui| app(ui));
+            let paint = recorded.report().paint;
+            let _ = core.device.submit(window, target.as_target(), built);
+            paint
+        };
+        let lit = |ui: &mut Ui| tile(ui, true);
+
+        assert_eq!(
+            frame(&mut window, &target, &lit),
+            FramePaint::Full,
+            "{what}"
+        );
+        assert_eq!(
+            frame(&mut window, &target, &|ui| tile(ui, false)),
+            FramePaint::Partial,
+            "{what}"
+        );
+        window.ui_mut().set_debug_overlay(overlay);
+        assert_eq!(
+            frame(&mut window, &target, &lit),
+            FramePaint::Partial,
+            "{what}"
+        );
+        let marked = target.read_back();
+
+        match off {
+            FlagOff::BetweenFrames => window.ui_mut().set_debug_overlay(OFF),
+            FlagOff::OtherWindow => unmarked.ui_mut().set_debug_overlay(OFF),
+            FlagOff::InRecord => {
+                let still = frame(&mut window, &target, &|ui| {
+                    ui.set_debug_overlay(OFF);
+                    lit(ui);
+                });
+                assert_eq!(still, FramePaint::Skip, "{what}");
+            }
+        }
+        let copied_over = off == FlagOff::InRecord
+            && strategy == PresentStrategy::BackbufferCopy
+            && overlay == OUTLINE;
+        let wipe = if copied_over {
+            FramePaint::Skip
+        } else {
+            FramePaint::Full
+        };
+        assert_eq!(frame(&mut window, &target, &lit), wipe, "{what}");
+        let wiped = target.read_back();
+        assert_eq!(
+            frame(&mut window, &target, &lit),
+            FramePaint::Skip,
+            "{what}"
+        );
+        assert_eq!(target.read_back(), wiped, "{what}");
+
+        let _ = frame(&mut unmarked, &reference, &lit);
+        let bare = reference.read_back();
+        assert_ne!(marked, bare, "{what}: the overlay marks the target");
+        assert_eq!(wiped, bare, "{what}");
+    };
+    for strategy in [
+        PresentStrategy::DirectAdaptive,
+        PresentStrategy::BackbufferCopy,
+        PresentStrategy::Retained,
+    ] {
+        for overlay in [OUTLINE, DIM] {
+            for off in [
+                FlagOff::BetweenFrames,
+                FlagOff::InRecord,
+                FlagOff::OtherWindow,
+            ] {
+                run(strategy, overlay, off);
+            }
+        }
     }
 }
 

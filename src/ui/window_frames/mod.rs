@@ -36,6 +36,7 @@ use crate::ui::frame_runtime::{FrameClassifyInput, FramePlan, RecordBaseline};
 use crate::ui::frame_stats_readout;
 use crate::ui::resources::UiResources;
 use crate::ui::window_frames::present::frame_spec::TargetKey;
+use crate::ui::window_frames::present::overlay_marks::OverlayMarks;
 use crate::ui::window_frames::present::present_strategy::PresentStrategy;
 use crate::ui::window_frames::present::screenshot_lane::ScreenshotLane;
 use crate::ui::window_frames::window_spec::WindowSpec;
@@ -74,9 +75,8 @@ pub(crate) struct WindowFrames {
     /// What the next frame's damage diffs against: the last frame, once it completed its
     /// presentation. Discarded while a paint/copy is pending or after target invalidation.
     damage_base: DamageBase,
-    /// Whether the target holds the damage outline the last painted frame drew onto it, which a
-    /// frame that keeps the target's pixels would keep too.
-    target_outlined: bool,
+    /// The debug marks a frame that keeps the window's pixels would keep too.
+    target_marks: OverlayMarks,
     strategy: PresentStrategy,
     /// The target the last [`Self::note_target`] saw.
     target: Option<TargetKey>,
@@ -113,7 +113,7 @@ impl WindowFrames {
             token,
             stream: RenderStream::detached(owner),
             damage_base: DamageBase::Discarded,
-            target_outlined: false,
+            target_marks: OverlayMarks::default(),
             strategy,
             target: None,
             backdrop_captures: BackdropCaptures::default(),
@@ -270,6 +270,9 @@ impl WindowFrames {
         self.ui
             .frame_runtime
             .tick_text_clock(self.ui.resources.text());
+        if self.target_marks.outlives(self.ui.debug_overlay()) {
+            self.damage_base = DamageBase::Discarded;
+        }
         let record_baseline = RecordBaseline {
             theme_epoch: self.ui.window_theme.epoch(),
             font_epoch: self.ui.resources.text().font_epoch(),

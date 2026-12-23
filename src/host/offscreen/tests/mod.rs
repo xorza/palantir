@@ -194,9 +194,8 @@ fn a_retained_partial_frame_repaints_the_target_in_place() {
 
 /// A retained target never keeps a damage outline: with the outline on, a partial frame
 /// paints through the backbuffer, whole after a direct frame and partial after one through
-/// it, and the first partial frame after the outline goes off still does, as the target
-/// holds the last outline. The frame after that paints in place, and the target then matches
-/// a host that never outlined.
+/// it, and the first frame after the outline goes off paints whole, over the last outline. The
+/// frame after that paints in place, and the target then matches a host that never outlined.
 #[test]
 fn a_retained_target_keeps_no_damage_outline() {
     let gpu = headless_test_gpu();
@@ -228,7 +227,7 @@ fn a_retained_target_keeps_no_damage_outline() {
         (0, true, false, false),
         (1, true, true, false),
         (2, true, true, true),
-        (3, false, true, true),
+        (3, false, false, false),
         (4, false, false, true),
     ] {
         retained.ui_mut().set_debug_overlay(DebugOverlayConfig {

@@ -108,6 +108,10 @@ How palantir draws, from the renderer's instance streams through wgpu: the decis
   in the chain, whose code costs every frame more than the draws it saves.
 - **A clip that cannot cut a draw leaves its chain**, tested on the CPU, as Skia's `ClipStack`
   drops an element another contains; an occluder covers only where its clip covers whole.
+- **Damage compares the clip that cuts**: the whole mask, past the clips around it, and the inner
+  corners, both from the one place the encoder takes them. Refused: the mask cut by its ancestors,
+  which hides an arc that moves inside them; the corners alone, as a padding moves the mask at equal
+  radii; the node's own hash, which repaints a subtree for a change that cuts nothing.
 - **A frame with no rounded clip binds pipelines with the clip compiled out**, as its code costs
   a frame even unrun. Refused: one pipeline that branches on the chain.
 - **The frame group is bind group 0**, the one that changes least, bound once a pass, as wgpu

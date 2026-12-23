@@ -9,9 +9,7 @@ use std::hash::{Hash as _, Hasher as _};
 
 /// What [`CascadeEngine::run`](crate::cascade::engine::CascadeEngine::run) reads. Equal keys skip the run; how much else two keys share picks what the run keeps ([`CascadeReuse`]).
 ///
-/// Folds every plane in paint order, so a key stays a fixed size however deep overlays nest. Each
-/// plane's own rect hash is kept on its
-/// [`PlaneCascade`](crate::cascade::plane_cascade::PlaneCascade).
+/// Folds every plane in paint order, so a key stays a fixed size however deep overlays nest.
 ///
 /// Sound only while this names every input the walk reads: add new inputs here.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]

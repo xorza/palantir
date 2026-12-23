@@ -6,6 +6,7 @@
 pub(crate) mod build_ctx;
 pub(crate) mod built_frame;
 pub(crate) mod frame_spec;
+pub(crate) mod overlay_marks;
 pub(crate) mod present_facts;
 pub(crate) mod present_strategy;
 pub(crate) mod screenshot_lane;
@@ -195,16 +196,16 @@ impl WindowFrames {
                 strategy: self.strategy,
                 capturing,
                 backbuffer_fresh: self.stream.is_backbuffer_fresh(),
-                promote_share: matches!(plan.damage, Damage::Partial(_)).then(|| {
-                    let scene = self.ui.frame_scene();
-                    promote_share(
-                        scene.visible_row_count(),
-                        scene.backdrop_share(),
-                        scene.stamp.display.physical,
-                    )
-                }),
             };
-            BuiltFrame::Paint(self.build_painted(ctx, facts.path(plan), facts))
+            let path = facts.path(plan, || {
+                let scene = self.ui.frame_scene();
+                promote_share(
+                    scene.visible_row_count(),
+                    scene.backdrop_share(),
+                    scene.stamp.display.physical,
+                )
+            });
+            BuiltFrame::Paint(self.build_painted(ctx, path, facts))
         } else if self.strategy == PresentStrategy::BackbufferCopy {
             BuiltFrame::CopyBackbuffer
         } else {
@@ -356,7 +357,7 @@ impl WindowFrames {
     fn loses_kept_pixels(&self, route: Route) -> bool {
         let gives_copy = self.target.is_some_and(|target| target.gives_copy);
         route == Route::Direct
-            && (self.target_outlined || (!gives_copy && self.backdrop_captures.may_capture()))
+            && (self.target_marks.outlined || (!gives_copy && self.backdrop_captures.may_capture()))
     }
 
     /// `path` for a frame whose backdrops capture as `buffer` says: a direct whole frame paints
@@ -432,7 +433,7 @@ impl WindowFrames {
                 // Nothing to draw implies the previous frame painted at this size and format, so
                 // the backbuffer exists and matches.
                 backend.copy_backbuffer_to_surface(&self.stream, target);
-                self.target_outlined = false;
+                self.target_marks.outlined = false;
                 Some(PresentDamage::Whole)
             }
             BuiltFrame::Paint(job) => Some(self.submit_paint(backend, target, job)),
@@ -470,7 +471,9 @@ impl WindowFrames {
         );
         let buffer = frontend.buffer();
         let debug_overlay = self.ui.debug_overlay();
-        let was_outlined = mem::replace(&mut self.target_outlined, debug_overlay.damage_rect);
+        let was_outlined = mem::replace(&mut self.target_marks.outlined, debug_overlay.damage_rect);
+        self.target_marks.dimmed = matches!(plan.damage, Damage::Partial(_))
+            && (self.target_marks.dimmed || debug_overlay.dim_undamaged);
         let overlay = FrameOverlay {
             dim_undamaged: debug_overlay.dim_undamaged,
             damage: debug_overlay.damage_rect.then_some(plan.damage),

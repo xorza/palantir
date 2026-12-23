@@ -9,7 +9,6 @@ use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::backdrop_key::BackdropKey;
-use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::math::domain::is_invisible;
 use crate::primitives::math::nan::NanCheck;
 use crate::primitives::paint::image::image_filter::{ImageDownsample, ImageFilter};
@@ -602,8 +601,7 @@ impl PlaneCtx<'_, '_> {
         // only. Chrome paints before the clip is pushed: `Tree::open_node` folds its border into
         // the padding that deflates the clip, and chrome self-clips via its SDF. Chrome is `None`
         // only when every part is no-op.
-        let mode = self.tree.records.attrs()[id.idx()].clip_mode();
-        let clip = mode.is_clip();
+        let clip = self.tree.records.attrs()[id.idx()].clip_mode().is_clip();
         let chrome = self.tree.chrome(id);
 
         if let Some(chrome) = chrome {
@@ -638,21 +636,14 @@ impl PlaneCtx<'_, '_> {
         }
 
         if clip {
-            let layout = self.tree.records.layout()[id.idx()];
-            let mask_rect = layout.inner_rect(rect);
-            match mode {
-                ClipMode::Rect => out.push_clip(PushClipPayload::rect(mask_rect)),
-                ClipMode::Rounded => {
-                    let painted = chrome.map(|row| row.corners).expect(
-                        "ClipMode::Rounded without chrome row — open_node invariant violated",
-                    );
-                    out.push_clip(PushClipPayload {
-                        rect: mask_rect,
-                        corners: painted.inner(rect.size, layout.padding),
-                    });
-                }
-                ClipMode::None => {}
-            }
+            let mask_rect = self.tree.records.layout()[id.idx()].inner_rect(rect);
+            out.push_clip(match self.tree.rounded_corners(id, rect) {
+                Some(corners) => PushClipPayload {
+                    rect: mask_rect,
+                    corners,
+                },
+                None => PushClipPayload::rect(mask_rect),
+            });
         }
 
         let transform = self.tree.anchored_transform(id, rect);
