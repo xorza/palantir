@@ -208,6 +208,18 @@ fn grid(ui: &mut Ui, clicked: &mut Option<Cell>) {
     });
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Shown(SplitSize);
+
+impl Display for Shown {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std_fmt::Result {
+        match self.0 {
+            SplitSize::Ratio(ratio) => write!(f, "{ratio:.2}"),
+            SplitSize::Fixed { px, .. } => write!(f, "{px:.0} px"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use palantir::glam::UVec2;
@@ -238,17 +250,5 @@ mod tests {
         h.click("Reveal");
         h.frame(&mut record);
         assert_eq!(offset(&mut h), 0.0);
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-struct Shown(SplitSize);
-
-impl Display for Shown {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std_fmt::Result {
-        match self.0 {
-            SplitSize::Ratio(ratio) => write!(f, "{ratio:.2}"),
-            SplitSize::Fixed { px, .. } => write!(f, "{px:.0} px"),
-        }
     }
 }

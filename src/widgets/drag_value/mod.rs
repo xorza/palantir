@@ -415,7 +415,10 @@ impl<'a> DragValue<'a> {
     fn show_editing(mut self, ui: &mut Ui, id: WidgetId, prev_rect: Option<Rect>) -> ValueResponse {
         // The editor wears the chip's looks and box, or the field resizes on click; an unstyled
         // `TextEdit` would wear `theme.text_edit`.
-        let editor = self.style.unwrap_or(&ui.theme().drag_value).editor();
+        let editor = self
+            .style
+            .unwrap_or_else(|| &ui.theme().drag_value)
+            .editor();
         // Hold the editor at the chip's last width, so the field keeps its box on the click that
         // opens it rather than hugging the draft. `Fixed` (floored at `min_size.w`) makes long
         // values scroll. Before the first chip frame, use the field's own sizing.

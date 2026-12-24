@@ -93,7 +93,7 @@ impl<'a> Slider<'a> {
         let response = self.widget.response(ui);
         let id = response.id;
 
-        let theme = self.style.unwrap_or(&ui.theme().slider);
+        let theme = self.style.unwrap_or_else(|| &ui.theme().slider);
         let knob = domain::length_at_least(theme.knob_diameter, 1.0);
         let track_h = domain::length_at_least(theme.track_thickness, 0.0);
         let colors = if response.disabled {

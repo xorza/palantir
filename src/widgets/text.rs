@@ -159,7 +159,9 @@ impl<'a> Text<'a> {
     /// Senses nothing until [`Configure::sense`] says otherwise.
     pub fn show(self, ui: &mut Ui) -> Response {
         // Folded into a `TextStyle` so the `line_height_factor` formula has one owner.
-        let style = self.overrides.apply(self.style.unwrap_or(&ui.theme().text));
+        let style = self
+            .overrides
+            .apply(self.style.unwrap_or_else(|| &ui.theme().text));
         let color = style.color;
         let font = style.font();
         // No metrics guard: `add_shape` drops a run of non-finite size or leading.

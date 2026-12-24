@@ -64,7 +64,7 @@ const fn moves_focus(key: Key) -> bool {
 }
 
 impl InputQueue {
-    pub(super) fn is_empty(&self) -> bool {
+    pub(super) const fn is_empty(&self) -> bool {
         self.pending.is_empty()
     }
 

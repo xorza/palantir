@@ -78,7 +78,7 @@ impl WindowFrames {
         FrameStamp::new(display, spec.now)
     }
 
-    pub(crate) fn has_pending_screenshots(&self) -> bool {
+    pub(crate) const fn has_pending_screenshots(&self) -> bool {
         self.screenshots.has_pending()
     }
 
@@ -183,8 +183,8 @@ impl WindowFrames {
         self.ui.host.window_requests.screenshots_owed = self.screenshots.len();
         let capturing = self.screenshots.is_capturing();
         if capturing {
-            recorded.plan = Some(recorded.plan.map_or(
-                RenderPlan {
+            recorded.plan = Some(recorded.plan.map_or_else(
+                || RenderPlan {
                     clear: self.ui.theme().window_bg,
                     damage: Damage::Full,
                 },

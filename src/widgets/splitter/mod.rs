@@ -153,7 +153,7 @@ impl<'a> Splitter<'a> {
         let id = response.id;
         let input = *self.size;
 
-        let theme = self.style.unwrap_or(&ui.theme().splitter);
+        let theme = self.style.unwrap_or_else(|| &ui.theme().splitter);
         let grab_thickness = domain::length_at_least(theme.grab_thickness, 1.0);
         let rule_thickness = domain::length_at_least(theme.rule_thickness, 0.0);
         let rule_color = theme.rule;

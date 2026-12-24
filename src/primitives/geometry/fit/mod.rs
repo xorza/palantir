@@ -70,7 +70,7 @@ impl Fit {
     /// horizontal line fills a rect's width at its middle height.
     pub(crate) fn map(self, extent: Rect, rect: Rect) -> FitMap {
         let ratio = |rect_len: f32, extent_len: f32| {
-            (!is_invisible(extent_len)).then(|| rect_len / extent_len)
+            (!is_invisible(extent_len)).then_some(rect_len / extent_len)
         };
         let sx = ratio(rect.size.w, extent.size.w);
         let sy = ratio(rect.size.h, extent.size.h);

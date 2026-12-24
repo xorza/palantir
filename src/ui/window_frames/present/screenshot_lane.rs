@@ -62,12 +62,12 @@ impl ScreenshotLane {
     }
 
     /// How many asks the window owes an image: asked and not painted, or on their way back.
-    pub(super) fn len(&self) -> usize {
+    pub(super) const fn len(&self) -> usize {
         self.requests.len() + self.pending.len()
     }
 
     /// Whether a screenshot is on its way back from the device, which a later frame lands.
-    pub(super) fn has_pending(&self) -> bool {
+    pub(super) const fn has_pending(&self) -> bool {
         !self.pending.is_empty()
     }
 
@@ -81,7 +81,7 @@ impl ScreenshotLane {
 
     /// Whether the window owes a frame for a screenshot, as nothing else wakes the host when one
     /// lands.
-    pub(super) fn owes_frame(&self) -> bool {
+    pub(super) const fn owes_frame(&self) -> bool {
         self.is_capturing() || self.has_pending()
     }
 

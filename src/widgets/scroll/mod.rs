@@ -500,7 +500,7 @@ impl<'a> Scroll<'a> {
     }
 
     fn bars_theme<'u>(&'u self, ui: &'u Ui) -> &'u ScrollbarTheme {
-        self.style.unwrap_or(&ui.theme().scrollbar)
+        self.style.unwrap_or_else(|| &ui.theme().scrollbar)
     }
 
     fn viewport_id(id: WidgetId) -> WidgetId {
