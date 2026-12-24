@@ -198,10 +198,11 @@ impl Capture {
             .filter(|press| press.drag == PressDrag::Started)
             .map(|press| of(press.target, PointerEdge::DragStarted));
         let ended = self.release.and_then(|release| {
-            let edge = match release.kind.click() {
-                Some(count) => PointerEdge::Clicked { count },
-                None if release.kind.ended_drag() => PointerEdge::DragStopped,
-                None => return None,
+            let edge = match release.kind {
+                ReleaseKind::Click { count } => PointerEdge::Clicked { count },
+                ReleaseKind::DragStopped => PointerEdge::DragStopped,
+                ReleaseKind::DragCut => PointerEdge::DragCut,
+                ReleaseKind::Miss => return None,
             };
             Some(of(release.target, edge))
         });
@@ -317,10 +318,6 @@ impl ReleaseKind {
             Self::Click { count } => Some(count),
             Self::DragStopped | Self::DragCut | Self::Miss => None,
         }
-    }
-
-    const fn ended_drag(self) -> bool {
-        matches!(self, Self::DragStopped | Self::DragCut)
     }
 }
 

@@ -3,6 +3,7 @@ use crate::input::capture::DRAG_THRESHOLD;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::pointer_edge::PointerEdge;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
@@ -476,6 +477,43 @@ fn canvas_rearranges_with_dragged_child_position() {
         "drag lands within the frame: anchor(40) + delta(90) = 130",
     );
     assert_eq!(a.pos.x, 130.0, "pos = anchor(40) + delta(90)");
+}
+
+/// The collation tells a released drag from one cut off, as the widget's own `Drag` does, and
+/// reports the end once.
+#[test]
+fn the_pointer_edges_tell_a_release_from_a_cut() {
+    for (end, drag, edge) in [
+        (
+            InputEvent::PointerReleased(PointerButton::Left),
+            Drag::Stopped,
+            PointerEdge::DragStopped,
+        ),
+        (
+            InputEvent::SurfaceFocusLost,
+            Drag::Cut,
+            PointerEdge::DragCut,
+        ),
+    ] {
+        let mut h = Harness::mono(UVec2::new(200, 200));
+        h.frame(build_clickable);
+        h.press(Vec2::new(40.0, 40.0), PointerButton::Left);
+        h.frame(build_clickable);
+        h.drag_to(Vec2::new(80.0, 40.0));
+        h.frame(build_clickable);
+        h.on_input(end);
+        let mut read = || {
+            let passes = h.frame_passes(|ui| {
+                let edges = ui.pointer_actions().map(|action| (action.id, action.edge));
+                let read = (edges.collect::<Vec<_>>(), ui.response_for(id()).left.drag);
+                build_clickable(ui);
+                read
+            });
+            passes.a().clone()
+        };
+        assert_eq!(read(), (vec![(id(), edge)], drag));
+        assert_eq!(read(), (vec![], Drag::None));
+    }
 }
 
 /// A capture evicted because its widget left the tree still ends through an edge, and not a

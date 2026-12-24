@@ -2077,6 +2077,7 @@ PointerEdge
         Clicked { count: u8 }
         DragStarted
         DragStopped
+        DragCut
 
 PointerEvent
     enum PointerEvent: Clone, Copy, Debug, PartialEq

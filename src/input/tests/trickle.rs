@@ -463,8 +463,8 @@ fn replaced_scene(ui: &mut Ui) {
     });
 }
 
-/// An eviction's stop edge lands in the frame after its widget vanished; a press held behind it
-/// waits one more, so a stop and a fresh press of one button never share a frame.
+/// An eviction's cut edge lands in the frame after its widget vanished; a press held behind it
+/// waits one more, so a cut and a fresh press of one button never share a frame.
 #[test]
 fn an_evicted_capture_and_a_held_press_never_share_a_frame() {
     let mut h = Harness::mono(UVec2::new(200, 200));
@@ -483,16 +483,16 @@ fn an_evicted_capture_and_a_held_press_never_share_a_frame() {
     assert!(
         frames
             .iter()
-            .any(|edges| edges.contains(&PointerEdge::DragStopped)),
-        "the eviction stops the drag: {frames:?}",
+            .any(|edges| edges.contains(&PointerEdge::DragCut)),
+        "the eviction cuts the drag off: {frames:?}",
     );
     for edges in &frames {
         assert!(
-            !(edges.contains(&PointerEdge::DragStopped)
+            !(edges.contains(&PointerEdge::DragCut)
                 && edges
                     .iter()
                     .any(|e| matches!(e, PointerEdge::Pressed { .. }))),
-            "a stop and a press share a frame: {frames:?}",
+            "a cut and a press share a frame: {frames:?}",
         );
     }
     assert!(
