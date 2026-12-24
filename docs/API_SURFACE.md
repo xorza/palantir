@@ -695,6 +695,7 @@ Drag
         Started { delta: Vec2 }
         Active { delta: Vec2 }
         Stopped
+        Cut
         pub const fn delta(self) -> Option<Vec2>
         pub const fn is_live(self) -> bool
         pub const fn started(self) -> bool

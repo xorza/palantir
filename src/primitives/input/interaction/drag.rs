@@ -7,12 +7,16 @@ use glam::Vec2;
 /// [`PointerButtonState::drag`](crate::PointerButtonState::drag); the owning button is the slot's
 /// position in [`Response`](crate::Response). The phases are exclusive per button, hence an enum
 /// rather than an `Option` plus edge flags: `None` → `Started` (the threshold-crossing frame) →
-/// `Active` (every following held frame) → `Stopped` (the release frame) → `None`.
+/// `Active` (every following held frame) → `Stopped` (the release frame) or `Cut` (its end with no
+/// release) → `None`.
 ///
 /// `delta` is the cumulative pointer travel since press, in pre-transform widget-local logical
-/// coordinates and rect-independent: the pointer may leave the widget mid-drag. `Stopped` carries
-/// no delta (the capture is gone), so commit-on-release gestures stash the running value during
-/// `Started`/`Active` and commit it on `Stopped`.
+/// coordinates and rect-independent: the pointer may leave the widget mid-drag. `Stopped` and `Cut`
+/// carry no delta (the capture is gone), so commit-on-release gestures stash the running value
+/// during `Started`/`Active` and commit it on `Stopped`. On `Cut` nobody let go: a gesture whose
+/// value shows as it runs, as a slider's, commits it there too, and one whose effect waits for the
+/// release, as a stroke's or a carried tab's, drops it, as at a web page's
+/// [`pointercancel`](https://www.w3.org/TR/pointerevents3/#the-pointercancel-event).
 ///
 /// A same-frame stop-and-relatch (release + press + threshold-crossing move in one event batch)
 /// reports the fresh `Started`: the new gesture supersedes the stale stop edge.
@@ -34,6 +38,9 @@ pub enum Drag {
     },
     /// One-frame edge: the latched drag ended this frame (release).
     Stopped,
+    /// One-frame edge: the latched drag ended this frame with no release: the surface lost focus,
+    /// the widget left the tree, or the release was lost.
+    Cut,
 }
 
 impl Drag {
@@ -42,7 +49,7 @@ impl Drag {
     pub const fn delta(self) -> Option<Vec2> {
         match self {
             Self::Started { delta } | Self::Active { delta } => Some(delta),
-            Self::None | Self::Stopped => None,
+            Self::None | Self::Stopped | Self::Cut => None,
         }
     }
 
@@ -62,5 +69,12 @@ impl Drag {
     #[inline]
     pub const fn stopped(self) -> bool {
         matches!(self, Self::Stopped)
+    }
+
+    /// One-frame edge: the latched drag ended, by its release or cut off: the commit edge of a
+    /// widget whose value moved as it was dragged.
+    #[inline]
+    pub(crate) const fn ended(self) -> bool {
+        matches!(self, Self::Stopped | Self::Cut)
     }
 }

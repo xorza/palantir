@@ -282,7 +282,7 @@ impl<'a> DragValue<'a> {
         // write nor commit.
         let drag_started = response.left.drag.started();
         let drag_delta = response.left.drag.delta();
-        let drag_stopped = response.left.drag.stopped();
+        let drag_stopped = response.left.drag.ended();
         if drag_started || ui.state::<DragValueState>(id).is_some() {
             ui.with_state::<DragValueState, _>(id, |_, state| {
                 if let DragValueState::Canceling { restore } = *state {
