@@ -21,6 +21,9 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
 - **A harness read mirrors a `Ui` read under its name**, as test sugar: `Harness::rect` and
   `Harness::layout_rect` read a `Response`'s `rect` and `layout_rect`. Refused: a name of the
   harness's own for a read the `Ui` already names, which a reader maps back.
+- **A test asks a close as the desktop does**, `Harness::request_close`, and the app answers it
+  through `Ui::keep_open`, so what an app does with unsaved work has a test. Refused: a close that
+  skips the app, which no desktop makes.
 - **A step acts as a person does**: a locator hits what the input reaches, and a step settles,
   spaces presses, refuses to pass with no sign and returns an error an agent reads
   ([Playwright actionability](https://playwright.dev/docs/actionability)). It changes the

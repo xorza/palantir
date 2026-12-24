@@ -381,6 +381,14 @@ impl Harness {
         self
     }
 
+    /// Ask the window to close, as its close button does: the next frame reads
+    /// [`Ui::close_requested`], and [`Self::window_commands`] holds the close unless that frame calls
+    /// [`Ui::keep_open`].
+    pub const fn request_close(&mut self) -> &mut Self {
+        self.window.frames.request_close();
+        self
+    }
+
     /// Report `scale` physical pixels per logical pixel from the next frame on; the window keeps
     /// its physical size, which [`Self::resize`] moves.
     pub fn set_system_scale(&mut self, scale: SystemScale) -> &mut Self {

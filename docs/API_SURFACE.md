@@ -1161,6 +1161,7 @@ Harness
         pub fn advance_frames(&mut self, frames: u32, dt: Duration, record: impl FnMut(&mut Ui))
         pub fn advance_past_double_click(&mut self) -> &mut Self
         pub fn resize(&mut self, size: UVec2) -> &mut Self
+        pub const fn request_close(&mut self) -> &mut Self
         pub fn set_system_scale(&mut self, scale: SystemScale) -> &mut Self
         pub fn set_refresh_millihertz(&mut self, millihertz: Option<NonZeroU32>) -> &mut Self
         pub fn set_system_color_scheme(&mut self, scheme: Option<ColorScheme>) -> &mut Self

@@ -173,6 +173,11 @@ impl WindowFrames {
         self.ui.host.window_frame.facts = facts;
     }
 
+    /// Set the close fact alone, for a host with no desktop to publish the rest.
+    pub(crate) const fn request_close(&mut self) {
+        self.ui.host.window_frame.facts.close_requested = true;
+    }
+
     /// Seed the pacing level from the swapchain the host opened, so a control
     /// writing its value back does not override an explicit present mode.
     #[cfg(feature = "winit")]
