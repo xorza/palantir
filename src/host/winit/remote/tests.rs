@@ -571,7 +571,8 @@ fn a_remote_answers_a_hidden_window_and_settles_a_busy_app() {
 
 /// A settle that outlasts its wait says which: a busy app that ran no frame reads as busy, a window
 /// that holds an event it has not run reads as no frame, whatever its last frame said, and a window
-/// that keeps running frames reads as unsettled, with the frames it ran.
+/// that keeps running frames reads as unsettled, with the frames it ran. A settle with a limit
+/// ends still busy there instead, long before the wait.
 #[test]
 fn a_settle_that_outlasts_its_wait_says_why() {
     let (handle, thread) = serve();
@@ -579,8 +580,12 @@ fn a_settle_that_outlasts_its_wait_says_why() {
     // Busy and no frame come from nothing happening, so a few ticks prove them.
     let nothing_comes = TICK * 4;
 
+    let limited = |settled: Result<u32, PlayError>| matches!(settled, Err(PlayError::StillBusy { waited }) if waited >= TICK);
+    remote.settle().unwrap();
+    assert_eq!(remote.settle_within(Duration::ZERO), Ok(0));
     remote.query(|app, _| app.busy = true).unwrap();
     remote.wait_frame(Until::SawEvents).unwrap();
+    assert!(limited(remote.settle_within(TICK)));
     remote = remote.with_wait(nothing_comes);
     assert!(matches!(
         remote.settle(),
@@ -617,6 +622,7 @@ fn a_settle_that_outlasts_its_wait_says_why() {
         })
         .unwrap();
     remote.wait_frame(Until::SawEvents).unwrap();
+    assert!(limited(remote.settle_within(TICK)));
     remote = remote.with_wait(Duration::from_millis(250));
     let settled = remote.settle();
     assert!(

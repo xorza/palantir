@@ -35,6 +35,7 @@ AgentWindow
     trait AgentWindow<A>
         fn play<X: Locate<A>>(&mut self, actions: &[Action<X>]) -> Result<u32, StepError>
         fn settle(&mut self) -> Result<u32, PlayError>
+        fn settle_within(&mut self, limit: Duration) -> Result<u32, PlayError>
         fn shot(&mut self, region: Option<Rect>) -> Result<Screenshot, PlayError>
         fn read<R: Send + 'static>(&mut self, f: impl FnOnce(&A, &Ui) -> R + Send + 'static) -> Result<R, PlayError>
         fn query<R: Send + 'static>(&mut self, f: impl FnOnce(&mut A, &mut Ui) -> R + Send + 'static) -> Result<R, PlayError>
