@@ -11,9 +11,10 @@ use std::rc::Rc;
 /// texture; a deviceless recorder has no store and discards texels. Methods take `&self` since
 /// handles share one store through an `Rc` (the wgpu side keeps its map in a `RefCell`).
 ///
-/// Immediate on every call but [`Self::stream`]: `write` creates the texture on first call and copies into staging
-/// before returning, `free` drops it (wgpu destroys it once the GPU is done). The queue orders each
-/// before the next draw, so nothing waits for a frame boundary and no CPU copy is kept.
+/// Immediate on every call but [`Self::stream`]: `write` creates the texture on first call and
+/// copies into staging before returning, `free` drops it (wgpu destroys it once the GPU is done).
+/// The queue orders each before the next draw, so nothing waits for a frame boundary and no CPU
+/// copy is kept.
 pub(crate) trait ImageStore: Debug {
     /// Make `id`'s texture hold `image`'s texels: created at `image.size` on the first write,
     /// overwritten after (`ImageHandle::update` asserts the registered size first).

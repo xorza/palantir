@@ -110,6 +110,10 @@ fn close_request_veto_protocol() {
         !h.ui().host.window_requests.close_vetoed,
         "the drain spent the veto"
     );
+    assert!(
+        !h.frame_value(|ui| ui.close_requested()),
+        "one frame reads one request"
+    );
 
     // Same signal, app ignores it: a real close.
     h.request_close();

@@ -458,6 +458,7 @@ mod census;
 mod forced_frame;
 mod frame_group;
 mod held_cutouts;
+mod image_streams;
 mod lazy_pipelines;
 mod promote;
 mod purge;

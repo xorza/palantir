@@ -289,7 +289,7 @@ impl<'a> DragValue<'a> {
         // write nor commit.
         let drag_started = response.left.drag.started();
         let drag_delta = response.left.drag.delta();
-        let drag_stopped = response.left.drag.ended();
+        let drag_ended = response.left.drag.ended();
         if drag_started || ui.state::<DragValueState>(id).is_some() {
             ui.with_state::<DragValueState, _>(id, |_, state| {
                 if let DragValueState::Canceling { restore } = *state {
@@ -307,7 +307,7 @@ impl<'a> DragValue<'a> {
                     });
                 }
 
-                let mut stopped = None;
+                let mut ended = None;
                 if let DragValueState::Scrubbing(scrub) = state {
                     if !response.disabled
                         && let Some(delta) = drag_delta
@@ -315,13 +315,13 @@ impl<'a> DragValue<'a> {
                         scrub.travel = delta.x;
                         changed |= scrub.store(&mut self.value, rule);
                     }
-                    if drag_stopped {
-                        stopped = Some(*scrub);
+                    if drag_ended {
+                        ended = Some(*scrub);
                     }
                 }
                 // The stop edge is the commit: the scrub's own travel carries the final value.
                 // Released while disabled, the gesture is dropped.
-                if let Some(scrub) = stopped {
+                if let Some(scrub) = ended {
                     *state = DragValueState::Idle;
                     if !response.disabled {
                         changed |= scrub.store(&mut self.value, rule);

@@ -285,7 +285,6 @@ fn paint_only_fast_path_fires_on_animation_quantum_boundary() {
     h.request_close();
     let r3 = h.set_time(half * 3).frame_recorded(|ui| body(ui, half));
     assert_eq!(r3.processing, FrameProcessing::SingleLayout);
-    h.ui_mut().host.window_frame.facts.close_requested = false;
     let r4 = h.set_time(half * 4).frame_recorded(|ui| body(ui, half));
     assert_eq!(r4.processing, FrameProcessing::PaintOnly);
 

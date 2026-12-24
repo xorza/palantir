@@ -245,6 +245,12 @@ impl RowWriter<'_> {
 }
 
 impl AttachedStore {
+    /// Whether an image streams that this device can take on: a lost one takes no texels, so what
+    /// it was sent would count as landed.
+    fn is_streaming(&self) -> bool {
+        !self.streams.is_empty() && !self.gpu.is_lost()
+    }
+
     /// Write the bands this frame's share still has room for, the oldest image first. An image
     /// whose last band this is holds its texture from here on.
     fn pump(&mut self, premultiply: &[[u8; 256]; 256]) {
@@ -314,13 +320,15 @@ impl ImageStore for WgpuImageStore {
             texture: None,
             rows_written: 0,
         });
-        attached.pump(&self.premultiply);
+        if attached.is_streaming() {
+            attached.pump(&self.premultiply);
+        }
     }
 
     fn advance_streams(&self) {
         let mut attached = self.attached_mut();
         attached.share_left = FRAME_SHARE_BYTES;
-        if attached.streams.is_empty() || attached.gpu.is_lost() {
+        if !attached.is_streaming() {
             return;
         }
         attached.pump(&self.premultiply);
@@ -330,8 +338,7 @@ impl ImageStore for WgpuImageStore {
     }
 
     fn is_streaming(&self) -> bool {
-        let attached = self.attached();
-        !attached.streams.is_empty() && !attached.gpu.is_lost()
+        self.attached().is_streaming()
     }
 
     fn holds(&self, id: TextureId) -> bool {
@@ -522,6 +529,57 @@ mod tests {
             weak.upgrade().is_none(),
             "the last image handle releases a store whose other owners are gone",
         );
+    }
+
+    /// An image that streams ends with its last handle and with a write, which holds from then on:
+    /// at 2048 texels wide a frame's share is 1024 rows, so 2048 rows take two.
+    #[test]
+    fn a_stream_ends_with_its_handle_and_with_a_write() {
+        let gpu = test_gpu::headless_test_gpu();
+        let store = Rc::new(WgpuImageStore::default());
+        store.attach(&gpu, TextureBinding::new(&gpu));
+        let registry = ImageRegistry::new(Rc::clone(&store));
+        let image = Image::blank(UVec2::splat(2048));
+
+        let dropped = ImageHandle::stream(TextureId(1), image.clone(), registry.clone());
+        assert!(store.is_streaming());
+        drop(dropped);
+        assert!(!store.is_streaming());
+
+        store.advance_streams();
+        let written = ImageHandle::stream(TextureId(2), image.clone(), registry);
+        assert!(!written.is_resident());
+        written.update(&image).unwrap();
+        for _ in 0..2 {
+            assert!(!store.is_streaming());
+            assert!(written.is_resident());
+            assert_eq!(written.generation(), 1, "the write alone counts");
+            store.advance_streams();
+        }
+        assert_eq!(store.resident(), 1);
+    }
+
+    /// An image streamed after its device was lost, before a host attached the next, lands on that
+    /// one, however small it is; one too large for the next is dropped, and never resident.
+    #[test]
+    fn an_image_streamed_on_a_lost_device_lands_on_the_next() {
+        let lost = test_gpu::isolated_headless_test_gpu();
+        let store = Rc::new(WgpuImageStore::default());
+        store.attach(&lost, TextureBinding::new(&lost));
+        let registry = ImageRegistry::new(Rc::clone(&store));
+        lost.lose();
+        let [fits, wide] = [(1, 2048), (2, 4096)].map(|(id, width)| {
+            let image = Image::blank(UVec2::new(width, 1));
+            ImageHandle::stream(TextureId(id), image, registry.clone())
+        });
+        assert!(!store.is_streaming(), "no frame carries it on");
+
+        let next = test_gpu::isolated_headless_test_gpu_capped(2048);
+        store.attach(&next, TextureBinding::new(&next));
+        assert!(store.is_streaming());
+        store.advance_streams();
+        assert_eq!([&fits, &wide].map(ImageHandle::is_resident), [true, false]);
+        assert!(!store.is_streaming());
     }
 
     /// A translucent image is premultiplied and written a band of rows at a time, so the staging

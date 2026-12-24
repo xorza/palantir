@@ -33,7 +33,7 @@ pub trait AgentWindow<A> {
     fn settle(&mut self) -> Result<u32, PlayError>;
 
     /// [`Self::settle`] for at most `limit` of real time, for a caller that has to look up while
-    /// the app works: past it the window goes on, and a later settle picks up where this one left.
+    /// the app works: past it the window goes on, and a later settle goes on from there.
     /// It runs a frame at least where the caller runs the frames.
     ///
     /// # Errors

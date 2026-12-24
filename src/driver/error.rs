@@ -238,8 +238,8 @@ impl Display for PlayError {
             ),
             Self::StillBusy { waited } => write!(
                 f,
-                "the app stayed busy {} s while it woke the window; its work runs past one step, \
-                 so wait for it and settle again",
+                "the window had not settled after {} s; its app is still at work, so wait for it and \
+                 settle again",
                 waited.as_secs_f32()
             ),
         }
