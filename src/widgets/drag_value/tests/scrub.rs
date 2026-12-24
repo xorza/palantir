@@ -95,6 +95,33 @@ fn a_scrub_cut_off_commits_where_it_got_to() {
     assert_eq!(canonical, 30.0);
 }
 
+/// A scrub back to where it began stores the value it began from, digits past the decimals and all,
+/// and commits nothing: 0.1234 out 5 px at 0.1 stores 0.62 at two decimals, back at 0 it is 0.1234.
+#[test]
+fn a_scrub_out_and_back_leaves_the_value() {
+    let id = WidgetId::from_hash("dv-out-and-back");
+    let mut h = Harness::mono(UVec2::new(300, 100));
+    let mut value = 0.1234_f64;
+    let mut frame = |h: &mut Harness| {
+        let shown = h.frame_value(|ui| {
+            let field = DragValue::new(&mut value).editable(false).speed(0.1);
+            let field = field.decimals(2).id(id);
+            field
+                .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                .show(ui)
+        });
+        (value, shown.changed, shown.committed)
+    };
+    assert_eq!(frame(&mut h), (0.1234, false, false));
+    h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
+    h.drag_to(Vec2::new(55.0, 20.0));
+    assert_eq!(frame(&mut h), (0.62, true, false));
+    h.hover(Vec2::new(50.0, 20.0));
+    assert_eq!(frame(&mut h), (0.1234, true, false));
+    h.release(PointerButton::Left);
+    assert_eq!(frame(&mut h), (0.1234, false, false));
+}
+
 #[test]
 fn transient_disable_does_not_swallow_the_gesture() {
     let id = WidgetId::from_hash("dv-transient-disable");

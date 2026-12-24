@@ -91,8 +91,15 @@ struct Scrub {
 }
 
 impl Scrub {
-    fn offset(self) -> f64 {
-        f64::from(self.travel) * self.speed
+    /// Store where the scrub stands, back at its start the value it began from, untouched: a store
+    /// would round away its digits past the decimals. Returns whether the stored value changed.
+    fn store(self, value: &mut BoundNum<'_>, rule: StoreRule) -> bool {
+        if self.travel == 0.0 {
+            value.restore(self.anchor)
+        } else {
+            let offset = f64::from(self.travel) * self.speed;
+            value.commit_drag(self.anchor, offset, rule)
+        }
     }
 }
 
@@ -306,7 +313,7 @@ impl<'a> DragValue<'a> {
                         && let Some(delta) = drag_delta
                     {
                         scrub.travel = delta.x;
-                        changed |= self.value.commit_drag(scrub.anchor, scrub.offset(), rule);
+                        changed |= scrub.store(&mut self.value, rule);
                     }
                     if drag_stopped {
                         stopped = Some(*scrub);
@@ -317,7 +324,7 @@ impl<'a> DragValue<'a> {
                 if let Some(scrub) = stopped {
                     *state = DragValueState::Idle;
                     if !response.disabled {
-                        changed |= self.value.commit_drag(scrub.anchor, scrub.offset(), rule);
+                        changed |= scrub.store(&mut self.value, rule);
                         committed = self.value.read() != scrub.anchor;
                     }
                 }
