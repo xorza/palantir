@@ -3282,6 +3282,7 @@ Ui
         pub fn add_shape<S: PaintedBy<P>, P>(&mut self, shape: S, paint: P) -> Option<AddedShape<'_>>
         pub fn load_icons(&self, table: IconTable) -> IconSet
         pub fn load_image(&self, image: &Image) -> Result<ImageHandle, ImageSizeError>
+        pub fn stream_image(&self, image: Image) -> Result<ImageHandle, ImageSizeError>
         pub fn load_font(&self, source: impl Into<FontSource>) -> Result<FontFamily, FontLoadError>
         pub fn load_effect<U: EffectParams, K: EffectKind>(&self, name: EffectName<U, K>, source: EffectSource<U, K>) -> Result<(), EffectError>
         pub fn has_effect<U: EffectParams, K: EffectKind>(&self, name: EffectName<U, K>) -> bool

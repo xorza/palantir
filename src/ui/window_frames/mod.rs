@@ -261,6 +261,7 @@ impl WindowFrames {
     fn open_frame(&mut self, stamp: FrameStamp) -> FramePlan {
         let device_epoch = self.ui.resources.device().epoch();
         self.ui.frame_runtime.begin_frame(stamp);
+        self.ui.resources.images().advance_streams();
         // Before the theme moves on, so a transition it starts reads this frame's motion.
         self.ui.frame_runtime.preferences = self.ui.resources.settings().resolve();
         self.ui.advance_theme();
@@ -395,6 +396,10 @@ impl WindowFrames {
         // here, since no host event will.
         let double_click = self.ui.double_click_interval();
         if self.ui.input.admit_held(double_click) {
+            self.ui.frame_runtime.request_repaint();
+        }
+        // An image that streams takes its next band from a frame, and the app shows it from one.
+        if self.ui.resources.images().is_streaming() {
             self.ui.frame_runtime.request_repaint();
         }
 

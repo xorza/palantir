@@ -7,7 +7,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 /// RAII owner of a registered image's GPU texture, from
-/// [`Ui::load_image`](crate::Ui::load_image); the texture lives until the last clone drops.
+/// [`Ui::load_image`](crate::Ui::load_image) or [`Ui::stream_image`](crate::Ui::stream_image); the
+/// texture lives until the last clone drops.
 /// Reference it from [`ImagePaint`](crate::ImagePaint) each frame. Not `Copy`.
 #[must_use = "hold the ImageHandle to keep its GPU texture alive — \
               discarding it (e.g. ignoring load_image's return) frees \
@@ -22,8 +23,8 @@ struct ImageToken {
     id: TextureId,
     size: UVec2,
     /// Counts updates, so the shape hash and damage move when a texture is rewritten under the
-    /// same id.
-    generation: Cell<u32>,
+    /// same id. Shared with the store while the image streams, which counts its landing.
+    generation: Rc<Cell<u32>>,
     registry: ImageRegistry,
 }
 
@@ -42,7 +43,24 @@ impl ImageHandle {
             inner: Rc::new(ImageToken {
                 id,
                 size: image.size,
-                generation: Cell::new(0),
+                generation: Rc::default(),
+                registry,
+            }),
+        }
+    }
+
+    /// An image whose texels land over the next frames ([`ImageStore::stream`]).
+    ///
+    /// [`ImageStore::stream`]: crate::image_registry::image_store::ImageStore::stream
+    pub(crate) fn stream(id: TextureId, image: Image, registry: ImageRegistry) -> Self {
+        let size = image.size;
+        let generation = Rc::default();
+        registry.stream(id, image, Rc::clone(&generation));
+        Self {
+            inner: Rc::new(ImageToken {
+                id,
+                size,
+                generation,
                 registry,
             }),
         }
@@ -94,8 +112,9 @@ impl ImageHandle {
 
     /// Whether the device attached now holds the image's texture. A lost device takes every
     /// texture with it, and the image paints nothing until [`Self::update`] fills it again, so an
-    /// app that keeps the texels calls `update` when this is `false`. Always `true` for a
-    /// recorder with no device.
+    /// app that keeps the texels calls `update` when this is `false`. An image that
+    /// [streams](crate::Ui::stream_image) reads `false` until its last band lands, and one the
+    /// device was lost under lands on the next. Always `true` for a recorder with no device.
     pub fn is_resident(&self) -> bool {
         self.inner.registry.holds(self.inner.id)
     }
