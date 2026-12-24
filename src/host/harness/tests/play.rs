@@ -608,6 +608,62 @@ fn a_settle_waits_for_a_busy_apps_wake() {
     }
 }
 
+/// A settle with a limit ends still busy there, whatever keeps the window from settling: work that
+/// sends no wake, work that wakes it each frame, and frames that ask for more, each well inside the
+/// bound a settle without one fails at. A window that settles in time answers as a settle does, one
+/// frame at least, and the next settle goes on.
+#[test]
+fn a_settle_with_a_limit_ends_there_and_the_next_goes_on() {
+    let limit = Duration::from_millis(5);
+    let harness = || {
+        Harness::builder(UVec2::new(64, 32))
+            .mono()
+            .settle_frames(NonZeroU32::MAX)
+            .background_wait(Duration::MAX)
+            .build()
+    };
+    let ended = |settled: Result<u32, PlayError>, limit: Duration, why: &str| match settled {
+        Err(PlayError::StillBusy { waited }) => assert!(waited >= limit, "{why}: {waited:?}"),
+        other => panic!("{why}: {other:?}"),
+    };
+
+    let mut h = harness();
+    let busy = Arc::new(AtomicBool::new(true));
+    let (asked, _polled) = mpsc::channel();
+    let mut app = Worker {
+        busy: Arc::clone(&busy),
+        asked,
+        frames: 0,
+    };
+    for limit in [limit, Duration::ZERO] {
+        let settled = h.session(&mut app).settle_within(limit);
+        ended(settled, limit, "a silent worker");
+    }
+    assert_eq!(app.frames, 2, "each ran its one frame");
+    busy.store(false, Ordering::Release);
+    assert_eq!(h.session(&mut app).settle_within(Duration::ZERO), Ok(1));
+
+    let mut stepping = Stepping {
+        steps_left: u32::MAX,
+        frames: 0,
+    };
+    ended(
+        harness().session(&mut stepping).settle_within(limit),
+        limit,
+        "endless steps",
+    );
+
+    let mut animated = |ui: &mut Ui| {
+        tile(ui);
+        ui.request_repaint();
+    };
+    ended(
+        harness().session(&mut animated).settle_within(limit),
+        limit,
+        "an endless animation",
+    );
+}
+
 /// A session loses the harness's device, which a harness below `HarnessDepth::Gpu` has none of. On
 /// a lost device a shot, and a settle that waits on a screenshot, report the loss: no copy comes
 /// back, where both ran out their frames and read as an animation that runs on. A new device

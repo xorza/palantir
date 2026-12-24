@@ -381,6 +381,14 @@ impl Harness {
         self
     }
 
+    /// Ask the window to close, as its close button does: the next frame reads
+    /// [`Ui::close_requested`], and [`Self::window_commands`] holds the close unless that frame calls
+    /// [`Ui::keep_open`].
+    pub const fn request_close(&mut self) -> &mut Self {
+        self.window.frames.request_close();
+        self
+    }
+
     /// Report `scale` physical pixels per logical pixel from the next frame on; the window keeps
     /// its physical size, which [`Self::resize`] moves.
     pub fn set_system_scale(&mut self, scale: SystemScale) -> &mut Self {
@@ -895,8 +903,9 @@ impl Harness {
     /// Frames of `app` until it settles, as [a session's settle](crate::AgentWindow::settle) runs
     /// them; the frames recorded. Only a frame that asks for another counts against
     /// [`settle_frames`](crate::HarnessBuilder::settle_frames): a frame a busy app's wake brought
-    /// is its progress, and the wait for the next wake starts again after each.
-    fn settle_frames_of(&mut self, app: &mut impl App) -> Result<u32, PlayError> {
+    /// is its progress, and the wait for the next wake starts again after each. Past `limit` of real
+    /// time it ends unsettled.
+    fn settle_frames_of(&mut self, app: &mut impl App, limit: Duration) -> Result<u32, PlayError> {
         let first = self.ui().record_frame_idx();
         let began = Instant::now();
         let busy_limit = self.pace.background_wait.saturating_mul(BUSY_SETTLE_WAITS);
@@ -920,23 +929,31 @@ impl Harness {
                 if screenshots {
                     device_answered(self.wait_for_gpu())?;
                 }
-                continue;
-            }
-            if busy {
                 let waited = began.elapsed();
-                if waited > busy_limit {
+                if waited >= limit {
                     return Err(PlayError::StillBusy { waited });
                 }
-            }
-            if self.window.is_wake_pending() {
                 continue;
             }
-            if !busy {
+            let wake_pending = self.window.is_wake_pending();
+            if !busy && !wake_pending {
                 return Ok(play::frames_recorded(first, self.ui().record_frame_idx()));
             }
-            if !self.window.wait_for_wake(self.pace.background_wait) {
-                return Err(PlayError::Busy {
-                    waited: self.pace.background_wait,
+            let waited = began.elapsed();
+            if waited >= limit || (busy && waited > busy_limit) {
+                return Err(PlayError::StillBusy { waited });
+            }
+            if wake_pending {
+                continue;
+            }
+            let wait = self.pace.background_wait.min(limit - waited);
+            if !self.window.wait_for_wake(wait) {
+                return Err(if wait < self.pace.background_wait {
+                    PlayError::StillBusy {
+                        waited: began.elapsed(),
+                    }
+                } else {
+                    PlayError::Busy { waited: wait }
                 });
             }
         }
@@ -1016,6 +1033,9 @@ pub(crate) mod internals {
     /// its palette. Every other harness keeps the stock theme, as a host does.
     #[cfg(test)]
     const FIXTURE_FONT_SIZE: f32 = 16.0;
+
+    #[cfg(test)]
+    use std::time::Duration;
 
     #[cfg(test)]
     use crate::{
@@ -1292,7 +1312,7 @@ pub(crate) mod internals {
         ///
         /// When the window does not settle.
         pub(crate) fn settled(&mut self, app: &mut impl App) -> u32 {
-            self.settle_frames_of(app)
+            self.settle_frames_of(app, Duration::MAX)
                 .unwrap_or_else(|error| panic!("{error}"))
         }
 

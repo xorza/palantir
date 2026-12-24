@@ -79,6 +79,10 @@ impl UiResources {
         &self.0.text
     }
 
+    pub(crate) fn images(&self) -> &ImageRegistry {
+        &self.0.images
+    }
+
     pub(crate) fn effects(&self) -> &EffectRegistry {
         &self.0.effects
     }
@@ -124,6 +128,15 @@ impl UiResources {
     pub(super) fn load_image(&self, image: &Image) -> Result<ImageHandle, ImageSizeError> {
         self.0.device.texture_limit().accepts(image.size)?;
         Ok(ImageHandle::new(
+            TextureId::reserve(),
+            image,
+            self.0.images.clone(),
+        ))
+    }
+
+    pub(super) fn stream_image(&self, image: Image) -> Result<ImageHandle, ImageSizeError> {
+        self.0.device.texture_limit().accepts(image.size)?;
+        Ok(ImageHandle::stream(
             TextureId::reserve(),
             image,
             self.0.images.clone(),

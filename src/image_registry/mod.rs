@@ -3,7 +3,8 @@
 //! [`ImageHandle`](image_handle::ImageHandle) is the RAII owner of one registered image; the
 //! registry is what every handle reaches. Texels go straight to the [`ImageStore`] the host builds
 //! the registry over, the one its backend draws from (the trait carries the immediacy contract),
-//! so the registry keeps no CPU copy and waits for no frame. A registry with no store is a
+//! so the registry keeps no CPU copy and waits for no frame; an image that streams is the store's
+//! until its last band is written. A registry with no store is a
 //! deviceless recorder: it keeps ids, sizes and generations and discards the texels.
 //!
 //! `UiResources` mints the id and applies the
@@ -19,6 +20,7 @@ use crate::image_registry::error::ImageSizeError;
 use crate::image_registry::image_store::ImageStore;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
+use std::cell::Cell;
 use std::rc::Rc;
 
 /// Cheap to clone: every clone reaches the one store. `Default` is a deviceless recorder's.
@@ -38,6 +40,26 @@ impl ImageRegistry {
         self.store
             .as_ref()
             .map_or(Ok(()), |store| store.write(id, image))
+    }
+
+    fn stream(&self, id: TextureId, image: Image, generation: Rc<Cell<u32>>) {
+        if let Some(store) = &self.store {
+            store.stream(id, image, generation);
+        }
+    }
+
+    /// Open a window's frame, which carries every image that streams one share on.
+    pub(crate) fn advance_streams(&self) {
+        if let Some(store) = &self.store {
+            store.advance_streams();
+        }
+    }
+
+    /// Whether an image streams, so the window whose frame ends asks for another.
+    pub(crate) fn is_streaming(&self) -> bool {
+        self.store
+            .as_ref()
+            .is_some_and(|store| store.is_streaming())
     }
 
     /// A deviceless recorder holds every image it registered, as it draws none.

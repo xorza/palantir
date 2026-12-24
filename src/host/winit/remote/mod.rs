@@ -84,8 +84,12 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
     /// [`PlayError::Hidden`] at once when it cannot, and [`PlayError::Disconnected`] when it is
     /// not open. A window that opened and has run no frame yet owes one, which a settle waits for.
     fn settle(&mut self) -> Result<u32, PlayError> {
+        self.settle_within(Duration::MAX)
+    }
+
+    fn settle_within(&mut self, limit: Duration) -> Result<u32, PlayError> {
         let first = self.record_frame_idx();
-        self.wait_frame(Until::Settled)?;
+        self.wait_frame(Until::Settled { limit })?;
         Ok(self.frames_since(first))
     }
 
@@ -298,7 +302,10 @@ impl<T: 'static> Remote<T> {
     /// Wait for a frame `until` names. A busy app's wait restarts at each frame, as its work goes
     /// on.
     fn wait_frame(&self, until: Until) -> Result<(), PlayError> {
-        let settled = until == Until::Settled;
+        let (settled, limit) = match until {
+            Until::SawEvents => (false, Duration::MAX),
+            Until::Settled { limit } => (true, limit),
+        };
         let start = Instant::now();
         let first = self.record_frame_idx();
         let mut seen = first;
@@ -334,9 +341,14 @@ impl<T: 'static> Remote<T> {
                     error => error,
                 });
             }
+            // After the errors above, as a held thread or a hidden window says more than a limit.
+            let waited = start.elapsed();
+            if waited >= limit {
+                return Err(PlayError::StillBusy { waited });
+            }
             self.handle
                 .frame_log
-                .wait_changed(self.window, logged, self.tick);
+                .wait_changed(self.window, logged, self.tick.min(limit - waited));
         }
     }
 }
@@ -345,8 +357,9 @@ impl<T: 'static> Remote<T> {
 enum Until {
     /// One that saw every event sent.
     SawEvents,
-    /// One that saw every event sent, asks no repaint and finds the app not busy.
-    Settled,
+    /// One that saw every event sent, asks no repaint and finds the app not busy, waited for at
+    /// most `limit`.
+    Settled { limit: Duration },
 }
 
 /// Where an answer a remote waits for comes from, which decides whether a hidden window gives it.
@@ -383,7 +396,9 @@ impl<T: 'static, X: Locate<T>> Stage<X> for RemoteStage<'_, T> {
     }
 
     fn settle(&mut self) -> Result<(), PlayError> {
-        self.remote.wait_frame(Until::Settled)
+        self.remote.wait_frame(Until::Settled {
+            limit: Duration::MAX,
+        })
     }
 
     fn wait(&mut self, dt: Duration) -> Result<(), PlayError> {

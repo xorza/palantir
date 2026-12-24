@@ -5,12 +5,13 @@ use crate::image_registry::image_store::ImageStore;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
 use glam::UVec2;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Call {
     Write(TextureId),
+    Stream(TextureId),
     Free(TextureId),
 }
 
@@ -24,6 +25,16 @@ impl ImageStore for CallLog {
     fn write(&self, id: TextureId, _: &Image) -> Result<(), ImageSizeError> {
         self.calls.borrow_mut().push(Call::Write(id));
         Ok(())
+    }
+
+    fn stream(&self, id: TextureId, _: Image, _: Rc<Cell<u32>>) {
+        self.calls.borrow_mut().push(Call::Stream(id));
+    }
+
+    fn advance_streams(&self) {}
+
+    fn is_streaming(&self) -> bool {
+        false
     }
 
     fn holds(&self, _: TextureId) -> bool {
@@ -44,19 +55,23 @@ fn a_registry_and_its_clones_reach_one_store() {
 
     let image = Image::blank(UVec2::ONE);
     let first = ImageHandle::new(TextureId(7), &image, registry.clone());
-    let second = ImageHandle::new(TextureId(8), &image, registry);
+    let second = ImageHandle::new(TextureId(8), &image, registry.clone());
+    let streamed = ImageHandle::stream(TextureId(9), image.clone(), registry);
     drop(first);
     second.update(&image).unwrap();
     drop(second);
+    drop(streamed);
 
     assert_eq!(
         *store.calls.borrow(),
         [
             Call::Write(TextureId(7)),
             Call::Write(TextureId(8)),
+            Call::Stream(TextureId(9)),
             Call::Free(TextureId(7)),
             Call::Write(TextureId(8)),
             Call::Free(TextureId(8)),
+            Call::Free(TextureId(9)),
         ],
     );
 }

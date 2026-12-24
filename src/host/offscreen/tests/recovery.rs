@@ -472,3 +472,71 @@ fn a_recovery_onto_a_smaller_device_takes_its_limit() {
     assert!(host.ui().load_image(&wide).is_err());
     assert_eq!(host.device.backend().rows().max_rows(), 2048);
 }
+
+/// The images that stream share 8 MiB a frame: at 2048 texels wide a row is 8 KiB, so 1024 rows.
+/// Of 2560 rows the ask writes 1024 and the first frame as many; the second frame writes the last
+/// 512 and, in the 512 left, the whole of the image behind it. Each paints its own texels from the
+/// frame it is resident in, and the frames before ask for another. A device lost after the first
+/// frame starts both again, so they land on the third frame of the next: 1024, 1024, 512 + 512.
+#[test]
+fn streamed_images_land_a_share_a_frame_and_start_again_after_a_loss() {
+    struct Streams {
+        handles: Vec<ImageHandle>,
+    }
+
+    impl App for Streams {
+        fn record(&mut self, _window: WindowToken, ui: &mut Ui) {
+            for (idx, handle) in self.handles.iter().enumerate() {
+                let at = Rect::new(8.0 * idx as f32, 0.0, 8.0, 8.0);
+                ui.add_shape(Shape::rect().at(at), ImagePaint::new(handle.clone()));
+            }
+        }
+    }
+
+    let colors = [SrgbaU8::hex(0xd23f7a), SrgbaU8::hex(0x46c46c)];
+    let streamed = |host: &OffscreenHost| {
+        let handles = [2560, 512].iter().zip(colors).map(|(&rows, color)| {
+            let mut image = Image::blank(UVec2::new(2048, rows));
+            image.texels_mut().fill(color);
+            host.ui().stream_image(image).unwrap()
+        });
+        Streams {
+            handles: handles.collect(),
+        }
+    };
+    let size = UVec2::new(16, 8);
+    for loss in [false, true] {
+        let first = isolated_headless_test_gpu();
+        let mut host = OffscreenHost::builder(first.handles())
+            .shaper(TextShaper::test_mono())
+            .build();
+        let mut app = streamed(&host);
+        let mut target = first.target("palantir.test.recovery.stream", size);
+        let mut frames = Vec::new();
+        for frame in 0..5 {
+            if loss && frame == 1 {
+                first.lose();
+                let second = headless_test_gpu();
+                host.recover(second.handles());
+                target = second.target("palantir.test.recovery.stream", size);
+            }
+            let report = host.frame(target.as_target(), &mut app);
+            let resident = app.handles.iter().map(ImageHandle::is_resident);
+            frames.push((resident.collect::<Vec<_>>(), report.repaint_requested));
+            let pixels = target.read_back();
+            let shown = colors.map(|color| pixels.texels().contains(&color));
+            assert_eq!(
+                shown.to_vec(),
+                frames[frame].0,
+                "loss {loss}, frame {frame}: an image paints once it is resident"
+            );
+        }
+        let landing = (vec![false; 2], true);
+        let landed = (vec![true; 2], false);
+        let last = if loss { 3 } else { 1 };
+        for (frame, state) in frames.iter().enumerate() {
+            let expected = if frame < last { &landing } else { &landed };
+            assert_eq!(state, expected, "loss {loss}, frame {frame}: {frames:?}");
+        }
+    }
+}

@@ -7,6 +7,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::ui::Ui;
 use crate::ui::inspected_widget::InspectedWidget;
 use crate::window::screenshot::Screenshot;
+use std::time::Duration;
 
 /// A window of the app `A` an agent drives as a person at it would: a [`Remote`](crate::Remote) on
 /// a live window, or a [`HarnessSession`](crate::HarnessSession) on a [`Harness`](crate::Harness)
@@ -30,6 +31,16 @@ pub trait AgentWindow<A> {
     ///
     /// The [`PlayError`] that kept it from settling.
     fn settle(&mut self) -> Result<u32, PlayError>;
+
+    /// [`Self::settle`] for at most `limit` of real time, for a caller that has to look up while
+    /// the app works: past it the window goes on, and a later settle picks up where this one left.
+    /// It runs a frame at least where the caller runs the frames.
+    ///
+    /// # Errors
+    ///
+    /// [`PlayError::StillBusy`] at `limit`, whatever the window still waits for, and what
+    /// [`Self::settle`] fails with before it.
+    fn settle_within(&mut self, limit: Duration) -> Result<u32, PlayError>;
 
     /// A picture of `region`, the whole window for none, as a later frame paints it.
     ///

@@ -2,6 +2,7 @@ use crate::host::harness::Harness;
 use crate::input::capture::DRAG_THRESHOLD;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
+use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
@@ -477,11 +478,11 @@ fn canvas_rearranges_with_dragged_child_position() {
     assert_eq!(a.pos.x, 130.0, "pos = anchor(40) + delta(90)");
 }
 
-/// A capture evicted because its widget left the tree still ends through a release edge.
-/// Dropping the press alone would lose the commit of `Slider` and `DragValue`, which commit on
-/// `drag.stopped()`, when a widget skips a frame mid-drag.
+/// A capture evicted because its widget left the tree still ends through an edge, and not a
+/// release's. Dropping the press alone would lose the commit of `Slider` and `DragValue`, which
+/// commit on the drag's end, when a widget skips a frame mid-drag.
 #[test]
-fn a_capture_evicted_mid_drag_still_ends_with_its_stop_edge() {
+fn a_capture_evicted_mid_drag_ends_cut() {
     let mut h = Harness::mono(UVec2::new(200, 200));
     h.frame(build_clickable);
     h.press(Vec2::new(40.0, 40.0), PointerButton::Left);
@@ -494,8 +495,7 @@ fn a_capture_evicted_mid_drag_still_ends_with_its_stop_edge() {
     h.frame(|_| {});
 
     let r = h.response_in(id(), build_clickable);
-    assert!(r.left.drag.stopped(), "eviction owes the stop edge");
-    assert!(!r.left.drag.is_live(), "and the drag itself is over");
+    assert_eq!(r.left.drag, Drag::Cut, "eviction owes the end edge");
     assert_eq!(
         r.left.click_count(),
         0,
@@ -512,7 +512,7 @@ fn a_capture_evicted_before_the_drag_threshold_reports_no_click() {
 
     let r = h.response_in(id(), build_clickable);
     assert_eq!(r.left.click_count(), 0, "no click without a release on it");
-    assert!(!r.left.drag.stopped(), "and no drag to stop");
+    assert_eq!(r.left.drag, Drag::None, "and no drag to end");
     assert!(!r.left.held(), "the capture is gone");
 }
 
@@ -530,7 +530,11 @@ fn surface_focus_loss_ends_every_capture_and_clears_modifiers() {
 
     h.on_input(InputEvent::SurfaceFocusLost);
     let r = h.response_in(id(), build_clickable);
-    assert!(r.left.drag.stopped(), "the drag gets its commit edge");
+    assert_eq!(
+        r.left.drag,
+        Drag::Cut,
+        "the drag ends, and nobody released it"
+    );
     assert!(!r.left.held(), "and the press is no longer latched");
     assert_eq!(
         h.ui().input().keyboard.modifiers,

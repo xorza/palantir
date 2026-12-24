@@ -21,12 +21,17 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
 - **A harness read mirrors a `Ui` read under its name**, as test sugar: `Harness::rect` and
   `Harness::layout_rect` read a `Response`'s `rect` and `layout_rect`. Refused: a name of the
   harness's own for a read the `Ui` already names, which a reader maps back.
+- **A test asks a close as the desktop does**, `Harness::request_close`, and the app answers it
+  through `Ui::keep_open`, so what an app does with unsaved work has a test. Refused: a close that
+  skips the app, which no desktop makes.
 - **A step acts as a person does**: a locator hits what the input reaches, and a step settles,
   spaces presses, refuses to pass with no sign and returns an error an agent reads
   ([Playwright actionability](https://playwright.dev/docs/actionability)). It changes the
   modifiers only when it names some, so a key a person holds stays held.
 - **A settle waits for what the window owes now, within a bound**, as Flutter's `pumpAndSettle`.
-  Refused: waiting out timers, or a busy app with no limit.
+  Refused: waiting out timers, or a busy app with no limit. A caller that must look up meanwhile
+  names its own limit, `settle_within`, as `pumpAndSettle` takes a `timeout`. Refused: a callback
+  that says to give up, which each host's loop would have to poll.
 - **No MCP server in palantir**: an async runtime and a fast-moving dependency, or a protocol to
   keep by hand. A second app with a server would argue for a `palantir-mcp` crate.
 - **The visual suite stays on `OffscreenHost` with a theme of its own**, as it tests presentation

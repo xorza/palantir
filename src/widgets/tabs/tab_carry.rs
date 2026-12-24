@@ -5,8 +5,9 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::ui::Ui;
 
 /// The tab a drag carries, by `K`, the key its owner finds it by: a strip's reorder and a dock's
-/// move keep one each, so the lifecycle is written once. A carry ends at its release, at Escape,
-/// or where its chip has no drag left ([`Self::follow`]).
+/// move keep one each, so the lifecycle is written once. A carry ends at its release, and with no
+/// drop at Escape, where its drag was cut off, or where its chip has none left
+/// ([`Self::follow`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct TabCarry<K>(Option<K>);
 
@@ -42,7 +43,7 @@ impl<K: Copy + PartialEq> TabCarry<K> {
         let tab = self.0?;
         match drag(tab) {
             Drag::Started { .. } | Drag::Active { .. } => None,
-            Drag::None => {
+            Drag::Cut | Drag::None => {
                 self.0 = None;
                 None
             }
@@ -67,7 +68,7 @@ mod tests {
     use glam::Vec2;
 
     /// A carry begins only from none, lasts while its chip's drag is live, ends without a release
-    /// where the chip has no drag, and releases once where the drag stopped.
+    /// where the chip has no drag or its drag was cut off, and releases once where the drag stopped.
     #[test]
     fn a_carry_begins_from_none_and_follows_its_drag() {
         let delta = Vec2::new(5.0, 0.0);
@@ -78,6 +79,7 @@ mod tests {
             (Drag::Started { delta }, None, Some(1)),
             (Drag::Active { delta }, None, Some(1)),
             (Drag::Stopped, Some(1), None),
+            (Drag::Cut, None, None),
             (Drag::None, None, None),
         ] {
             carry.begin(Some(1));

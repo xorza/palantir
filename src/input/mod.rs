@@ -876,8 +876,7 @@ impl Input {
         // `modifiers` persists: a held shift must stay `true` across frames.
         //
         // Eviction ends a capture through the same call a release does; dropping the
-        // press alone would skip `Drag::Stopped`, losing the commit of `Slider` and
-        // `DragValue`.
+        // press alone would skip `Drag::Cut`, losing the commit of `Slider` and `DragValue`.
         for cap in &mut self.pointer.captures {
             let vanished = cap
                 .pressed_on()

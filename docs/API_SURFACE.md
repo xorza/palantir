@@ -35,6 +35,7 @@ AgentWindow
     trait AgentWindow<A>
         fn play<X: Locate<A>>(&mut self, actions: &[Action<X>]) -> Result<u32, StepError>
         fn settle(&mut self) -> Result<u32, PlayError>
+        fn settle_within(&mut self, limit: Duration) -> Result<u32, PlayError>
         fn shot(&mut self, region: Option<Rect>) -> Result<Screenshot, PlayError>
         fn read<R: Send + 'static>(&mut self, f: impl FnOnce(&A, &Ui) -> R + Send + 'static) -> Result<R, PlayError>
         fn query<R: Send + 'static>(&mut self, f: impl FnOnce(&mut A, &mut Ui) -> R + Send + 'static) -> Result<R, PlayError>
@@ -695,6 +696,7 @@ Drag
         Started { delta: Vec2 }
         Active { delta: Vec2 }
         Stopped
+        Cut
         pub const fn delta(self) -> Option<Vec2>
         pub const fn is_live(self) -> bool
         pub const fn started(self) -> bool
@@ -1160,6 +1162,7 @@ Harness
         pub fn advance_frames(&mut self, frames: u32, dt: Duration, record: impl FnMut(&mut Ui))
         pub fn advance_past_double_click(&mut self) -> &mut Self
         pub fn resize(&mut self, size: UVec2) -> &mut Self
+        pub const fn request_close(&mut self) -> &mut Self
         pub fn set_system_scale(&mut self, scale: SystemScale) -> &mut Self
         pub fn set_refresh_millihertz(&mut self, millihertz: Option<NonZeroU32>) -> &mut Self
         pub fn set_system_color_scheme(&mut self, scheme: Option<ColorScheme>) -> &mut Self
@@ -3279,6 +3282,7 @@ Ui
         pub fn add_shape<S: PaintedBy<P>, P>(&mut self, shape: S, paint: P) -> Option<AddedShape<'_>>
         pub fn load_icons(&self, table: IconTable) -> IconSet
         pub fn load_image(&self, image: &Image) -> Result<ImageHandle, ImageSizeError>
+        pub fn stream_image(&self, image: Image) -> Result<ImageHandle, ImageSizeError>
         pub fn load_font(&self, source: impl Into<FontSource>) -> Result<FontFamily, FontLoadError>
         pub fn load_effect<U: EffectParams, K: EffectKind>(&self, name: EffectName<U, K>, source: EffectSource<U, K>) -> Result<(), EffectError>
         pub fn has_effect<U: EffectParams, K: EffectKind>(&self, name: EffectName<U, K>) -> bool

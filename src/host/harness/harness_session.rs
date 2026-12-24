@@ -66,7 +66,11 @@ impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
     /// window asks for frames or screenshots of a lost device, and [`PlayError::GpuTimedOut`] when
     /// the device does not finish the copy of a screenshot it asks for.
     fn settle(&mut self) -> Result<u32, PlayError> {
-        self.harness.settle_frames_of(self.app)
+        self.harness.settle_frames_of(self.app, Duration::MAX)
+    }
+
+    fn settle_within(&mut self, limit: Duration) -> Result<u32, PlayError> {
+        self.harness.settle_frames_of(self.app, limit)
     }
 
     /// A picture of `region`, the whole window for none, as the frame after those held input owes
@@ -167,7 +171,7 @@ impl<A: App, X: Locate<A>> Stage<X> for HarnessStage<'_, A> {
     }
 
     fn settle(&mut self) -> Result<(), PlayError> {
-        self.h.settle_frames_of(self.app).map(drop)
+        self.h.settle_frames_of(self.app, Duration::MAX).map(drop)
     }
 
     fn wait(&mut self, dt: Duration) -> Result<(), PlayError> {

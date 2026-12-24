@@ -180,7 +180,8 @@ pub enum PlayError {
     },
     /// The app stayed [busy](crate::App::is_busy) through `waited` of real time while it kept
     /// waking the window, past twenty of the settle's waits for a wake: its work runs on past one
-    /// step, which an agent waits for itself.
+    /// step, which an agent waits for itself. Also a window that did not settle within the limit of
+    /// a [`settle_within`](crate::AgentWindow::settle_within).
     StillBusy {
         /// The time waited.
         waited: Duration,

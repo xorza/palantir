@@ -16,8 +16,10 @@ use crate::primitives::paint::image::Image;
 use glam::UVec2;
 use rustc_hash::FxHashMap;
 use std::array;
-use std::cell::{Ref, RefCell, RefMut};
+use std::cell::{Cell, Ref, RefCell, RefMut};
+use std::collections::VecDeque;
 use std::ops::Range;
+use std::rc::Rc;
 
 /// The [`ImageStore`] a host's registry writes through and its backend draws
 /// from. They share one `Rc`, so the device side sits behind a `RefCell`; a draw takes
@@ -45,6 +47,21 @@ struct AttachedStore {
     /// Scratch for [`premultiply_into`], reused across updates and held to [`STAGED_BYTES`];
     /// opaque images skip it ([`WgpuImageStore::write`]).
     staged: Vec<SrgbaU8>,
+    /// The images still landing, the oldest first. Each is one the app holds a handle of.
+    streams: VecDeque<ImageStream>,
+    /// What this frame may still write of [`Self::streams`], of [`FRAME_SHARE_BYTES`].
+    share_left: u32,
+}
+
+/// An image on its way to the device, a band of rows a frame.
+#[derive(Debug)]
+struct ImageStream {
+    id: TextureId,
+    image: Image,
+    generation: Rc<Cell<u32>>,
+    /// `None` until its first band on this device.
+    texture: Option<ImageTexture>,
+    rows_written: u32,
 }
 
 #[derive(Debug)]
@@ -62,6 +79,12 @@ const ATTACHED: &str = "the host attaches a device before it draws or registers 
 /// so the upload's staging peak is the image.
 const STAGED_BYTES: u32 = 1 << 20;
 
+/// What the images that stream write in one frame, together: a copy of about a millisecond, and
+/// more than a row of the widest texture a device takes. As Unity's async upload pipeline moves
+/// textures within a time slice and a buffer a frame
+/// ([settings](https://docs.unity3d.com/ScriptReference/QualitySettings-asyncUploadTimeSlice.html)).
+const FRAME_SHARE_BYTES: u32 = 8 << 20;
+
 impl Default for WgpuImageStore {
     fn default() -> Self {
         Self {
@@ -73,14 +96,27 @@ impl Default for WgpuImageStore {
 
 impl WgpuImageStore {
     /// Hold textures on `gpu` from now on, bound through `binding`, the device's. The textures
-    /// of an earlier device drop: every image paints nothing until its next write.
+    /// of an earlier device drop: every image paints nothing until its next write, but one that was
+    /// streaming, which starts again where `gpu` takes its size.
     pub(crate) fn attach(&self, gpu: &Gpu, binding: TextureBinding) {
-        *self.attached.borrow_mut() = Some(AttachedStore {
+        let mut attached = self.attached.borrow_mut();
+        let mut streams = attached
+            .take()
+            .map_or_else(VecDeque::new, |earlier| earlier.streams);
+        let limit = TextureLimit::from_device(gpu.max_texture_dimension());
+        streams.retain_mut(|stream| {
+            stream.texture = None;
+            stream.rows_written = 0;
+            limit.accepts(stream.image.size).is_ok()
+        });
+        *attached = Some(AttachedStore {
             gpu: gpu.clone(),
             binding,
             textures: FxHashMap::default(),
             effect_groups: EffectImageGroups::default(),
             staged: Vec::new(),
+            streams,
+            share_left: FRAME_SHARE_BYTES,
         });
     }
 
@@ -97,7 +133,7 @@ impl WgpuImageStore {
             binding,
             textures,
             effect_groups,
-            staged: _,
+            ..
         } = &mut *attached;
         for set in images {
             effect_groups.ensure(set, frame, || {
@@ -154,23 +190,18 @@ fn create(gpu: &Gpu, binding: &TextureBinding, id: TextureId, size: UVec2) -> Im
     }
 }
 
-impl ImageStore for WgpuImageStore {
-    fn write(&self, id: TextureId, image: &Image) -> Result<(), ImageSizeError> {
-        let mut attached = self.attached_mut();
-        // Registration checks the device it ran on; a later device can be smaller.
-        TextureLimit::from_device(attached.gpu.max_texture_dimension()).accepts(image.size)?;
-        let AttachedStore {
-            gpu,
-            binding,
-            textures,
-            effect_groups: _,
-            staged,
-        } = &mut *attached;
-        let entry = textures
-            .entry(id)
-            .or_insert_with(|| create(gpu, binding, id, image.size));
+/// The rows of an image on their way to its texture.
+struct RowWriter<'a> {
+    gpu: &'a Gpu,
+    premultiply: &'a [[u8; 256]; 256],
+    staged: &'a mut Vec<SrgbaU8>,
+}
+
+impl RowWriter<'_> {
+    /// Write `rows` of `image` into `texture`, which is of its size.
+    fn write(&mut self, texture: &wgpu::Texture, image: &Image, rows: Range<u32>) {
         debug_assert_eq!(
-            texel::size(&entry.texture),
+            texel::size(texture),
             image.size,
             "a write matches the texture it lands in",
         );
@@ -179,9 +210,9 @@ impl ImageStore for WgpuImageStore {
         let row_bytes = image.size.x * 4;
         let write = |y: u32, data: &[u8]| {
             let rows = data.len() as u32 / row_bytes;
-            gpu.queue.write_texture(
+            self.gpu.queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
-                    texture: &entry.texture,
+                    texture,
                     mip_level: 0,
                     origin: texel::origin(UVec2::new(0, y)),
                     aspect: wgpu::TextureAspect::All,
@@ -195,20 +226,112 @@ impl ImageStore for WgpuImageStore {
                 texel::extent(UVec2::new(image.size.x, rows)),
             );
         };
-        // An image with no transparency is already premultiplied (scale by one), so
-        // it is written as is rather than copied into a second buffer.
-        let texels = image.texels();
-        if texels.iter().all(|texel| texel.a == u8::MAX) {
-            write(0, &image.pixels);
-            return Ok(());
-        }
         let width = image.size.x as usize;
-        for rows in bands(image.size) {
-            let band = &texels[rows.start as usize * width..rows.end as usize * width];
-            premultiply_into(&self.premultiply, band, staged);
-            write(rows.start, bytemuck::cast_slice(staged));
+        let texels = |rows: &Range<u32>| {
+            &image.texels()[rows.start as usize * width..rows.end as usize * width]
+        };
+        // Rows with no transparency are already premultiplied (scale by one), so they are written
+        // as they are rather than copied into a second buffer.
+        let whole = texels(&rows);
+        if whole.iter().all(|texel| texel.a == u8::MAX) {
+            write(rows.start, bytemuck::cast_slice(whole));
+            return;
         }
+        for rows in bands(image.size.x, rows) {
+            premultiply_into(self.premultiply, texels(&rows), self.staged);
+            write(rows.start, bytemuck::cast_slice(self.staged));
+        }
+    }
+}
+
+impl AttachedStore {
+    /// Write the bands this frame's share still has room for, the oldest image first. An image
+    /// whose last band this is holds its texture from here on.
+    fn pump(&mut self, premultiply: &[[u8; 256]; 256]) {
+        while let Some(stream) = self.streams.front_mut() {
+            let size = stream.image.size;
+            let row_bytes = size.x * 4;
+            let rows = (self.share_left / row_bytes).min(size.y - stream.rows_written);
+            if rows == 0 {
+                return;
+            }
+            self.share_left -= rows * row_bytes;
+            let texture = stream
+                .texture
+                .get_or_insert_with(|| create(&self.gpu, &self.binding, stream.id, size));
+            let written = stream.rows_written..stream.rows_written + rows;
+            stream.rows_written = written.end;
+            RowWriter {
+                gpu: &self.gpu,
+                premultiply,
+                staged: &mut self.staged,
+            }
+            .write(&texture.texture, &stream.image, written);
+            if stream.rows_written == size.y {
+                let landed = self.streams.pop_front().expect("the front was read");
+                let texture = landed.texture.expect("its bands were written");
+                self.textures.insert(landed.id, texture);
+                landed
+                    .generation
+                    .set(landed.generation.get().wrapping_add(1));
+            }
+        }
+    }
+}
+
+impl ImageStore for WgpuImageStore {
+    fn write(&self, id: TextureId, image: &Image) -> Result<(), ImageSizeError> {
+        let mut attached = self.attached_mut();
+        // Registration checks the device it ran on; a later device can be smaller.
+        TextureLimit::from_device(attached.gpu.max_texture_dimension()).accepts(image.size)?;
+        // A write is newer than the bands still to come.
+        attached.streams.retain(|stream| stream.id != id);
+        let AttachedStore {
+            gpu,
+            binding,
+            textures,
+            staged,
+            ..
+        } = &mut *attached;
+        let entry = textures
+            .entry(id)
+            .or_insert_with(|| create(gpu, binding, id, image.size));
+        RowWriter {
+            gpu,
+            premultiply: &self.premultiply,
+            staged,
+        }
+        .write(&entry.texture, image, 0..image.size.y);
         Ok(())
+    }
+
+    fn stream(&self, id: TextureId, image: Image, generation: Rc<Cell<u32>>) {
+        let mut attached = self.attached_mut();
+        attached.streams.push_back(ImageStream {
+            id,
+            image,
+            generation,
+            texture: None,
+            rows_written: 0,
+        });
+        attached.pump(&self.premultiply);
+    }
+
+    fn advance_streams(&self) {
+        let mut attached = self.attached_mut();
+        attached.share_left = FRAME_SHARE_BYTES;
+        if attached.streams.is_empty() || attached.gpu.is_lost() {
+            return;
+        }
+        attached.pump(&self.premultiply);
+        // A frame that changes nothing on screen submits nothing, and wgpu holds what the writes
+        // staged until a submit.
+        attached.gpu.queue.submit([]);
+    }
+
+    fn is_streaming(&self) -> bool {
+        let attached = self.attached();
+        !attached.streams.is_empty() && !attached.gpu.is_lost()
     }
 
     fn holds(&self, id: TextureId) -> bool {
@@ -217,16 +340,18 @@ impl ImageStore for WgpuImageStore {
 
     fn free(&self, id: TextureId) {
         let mut attached = self.attached_mut();
+        attached.streams.retain(|stream| stream.id != id);
         attached.textures.remove(&id);
         attached.effect_groups.forget(id);
     }
 }
 
-fn bands(size: UVec2) -> impl Iterator<Item = Range<u32>> {
-    let band = (STAGED_BYTES / (size.x * 4)).max(1);
-    (0..size.y)
-        .step_by(band as usize)
-        .map(move |start| start..(start + band).min(size.y))
+/// `rows` of an image `width` texels wide, in runs that [`AttachedStore::staged`] holds.
+fn bands(width: u32, rows: Range<u32>) -> impl Iterator<Item = Range<u32>> {
+    let band = (STAGED_BYTES / (width * 4)).max(1);
+    let end = rows.end;
+    rows.step_by(band as usize)
+        .map(move |start| start..(start + band).min(end))
 }
 
 /// `texels` with every color scaled by its own alpha, still sRGB-encoded: what the texture holds.
@@ -405,11 +530,13 @@ mod tests {
     /// image under one band writes in one.
     #[test]
     fn a_translucent_image_writes_in_bands_of_the_staging() {
-        let bands = |w, h| bands(UVec2::new(w, h)).collect::<Vec<_>>();
+        let bands = |w, h| bands(w, 0..h).collect::<Vec<_>>();
         assert_eq!(bands(1024, 300), [0..256, 256..300]);
         assert_eq!(bands(16384, 40), [0..16, 16..32, 32..40]);
         assert_eq!(bands(8, 8).len(), 1, "one band");
         assert_eq!(bands(8, 8).first(), Some(&(0..8)));
+        let part = super::bands(1024, 100..400).collect::<Vec<_>>();
+        assert_eq!(part, [100..356, 356..400], "a band from its own first row");
 
         let gpu = test_gpu::headless_test_gpu();
         let store = WgpuImageStore::default();

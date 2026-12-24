@@ -3,13 +3,15 @@
 use crate::image_registry::error::ImageSizeError;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
+use std::cell::Cell;
 use std::fmt::Debug;
+use std::rc::Rc;
 
 /// Where a registered image's texels go. The backend implements it over wgpu and owns every
 /// texture; a deviceless recorder has no store and discards texels. Methods take `&self` since
 /// handles share one store through an `Rc` (the wgpu side keeps its map in a `RefCell`).
 ///
-/// Immediate on every call: `write` creates the texture on first call and copies into staging
+/// Immediate on every call but [`Self::stream`]: `write` creates the texture on first call and copies into staging
 /// before returning, `free` drops it (wgpu destroys it once the GPU is done). The queue orders each
 /// before the next draw, so nothing waits for a frame boundary and no CPU copy is kept.
 pub(crate) trait ImageStore: Debug {
@@ -22,8 +24,20 @@ pub(crate) trait ImageStore: Debug {
     /// the one `id` registered on; the store keeps no texture for `id`.
     fn write(&self, id: TextureId, image: &Image) -> Result<(), ImageSizeError>;
 
-    /// Whether `id` has a texture on the device attached now; a new device holds none until the
-    /// next write.
+    /// Make `id`'s texture hold `image`'s texels a band of rows a frame, the first in this frame's
+    /// share: [`Self::holds`] answers once the last is written, which counts `generation` on, so a
+    /// shape recorded with the image before repaints. The store keeps `image` until then, and
+    /// starts again on a device attached meanwhile that takes its size.
+    fn stream(&self, id: TextureId, image: Image, generation: Rc<Cell<u32>>);
+
+    /// Open a window's frame: write the next bands of the images that stream.
+    fn advance_streams(&self);
+
+    /// Whether an image streams that the next frame carries on: none does on a lost device.
+    fn is_streaming(&self) -> bool;
+
+    /// Whether `id` has its whole texture on the device attached now; a new device holds none until
+    /// the next write.
     fn holds(&self, id: TextureId) -> bool;
 
     fn free(&self, id: TextureId);

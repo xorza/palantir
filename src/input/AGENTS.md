@@ -33,6 +33,11 @@ its only substitution.
   mouse's 5 px loses 12 of 20 double taps (`docs/research/2026-12-23-touch-slop.md`). Price: two
   quick taps up to 100 px apart on one widget are a double click. Refused: wider limits for both,
   which make a mouse's drag start late; the kind on every pointer event, which only a press reads.
+- **A drag cut off is not a release.** The surface losing focus, the widget leaving the tree and a
+  lost release end a drag as `Drag::Cut`. A widget whose value moved with the drag commits where it
+  got to; a gesture that acts on the release alone, as a carried tab, drops, as a web page drops one
+  at [`pointercancel`](https://www.w3.org/TR/pointerevents3/#the-pointercancel-event). Refused: one
+  end for both, with which a switch to another application in mid-stroke makes the edit.
 - **Activation**: Space and Enter fold into one left click, a toggle takes Space alone, as
   WAI-ARIA leaves Enter to the form; a focused widget takes those keys and no letter, as a Qt or
   GTK button accepts only the keys it acts on.

@@ -96,7 +96,7 @@ fn close_request_veto_protocol() {
     );
 
     // Host signals a close; an app that vetoes keeps the window open.
-    h.ui_mut().host.window_frame.facts.close_requested = true;
+    h.request_close();
     let requested = h.frame_value(|ui| {
         ui.keep_open();
         ui.close_requested()
@@ -112,7 +112,7 @@ fn close_request_veto_protocol() {
     );
 
     // Same signal, app ignores it: a real close.
-    h.ui_mut().host.window_frame.facts.close_requested = true;
+    h.request_close();
     assert!(h.frame_value(|ui| ui.close_requested()));
     assert!(
         matches!(h.window_commands(), [WindowCommand::Close(WindowToken(0))]),
@@ -131,7 +131,7 @@ fn the_ui_reads_the_hosts_facts_and_the_shared_clipboard() {
     h.frame(|_| {});
     h.ui_mut().host.window_frame.facts.restored_size = Some(Size::new(320.5, 180.5));
     assert!(!h.ui().close_requested());
-    h.ui_mut().host.window_frame.facts.close_requested = true;
+    h.request_close();
     assert!(h.ui().close_requested());
     assert_eq!(h.ui().window_geometry().inner_size, Size::new(320.5, 180.5),);
     h.ui_mut().host.window_frame.facts.close_requested = false;

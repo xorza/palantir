@@ -270,6 +270,13 @@ Facts and sources: `docs/research/2026-11-12-atlas-pools.md` and
   a window of frames; a cache shrinks to its budget once its live set fits. Refused: a high-water
   mark for the window's life, which one 4K glass material holds for good; an image streamed in
   bands through one buffer, a GPU wait per band to bound a peak that lasts one submit.
+- **A large image uploads over several frames where the app asks**, `Ui::stream_image` beside
+  `Ui::load_image`: at most 8 MiB a frame over every image that streams, so no frame copies a
+  photograph's 100 MiB, and nothing drawn from it until the last band. As Unity's async upload
+  pipeline bounds what a frame uploads
+  ([settings](https://docs.unity3d.com/ScriptReference/QualitySettings-asyncUploadTimeSlice.html)).
+  Refused: every image streamed, as a small one would flash in a frame late; a part of an image
+  painted as it lands; a thread that writes the queue, whose copies the next submit waits for.
 - **A read-back is one buffer, and the device takes the adapter's largest buffer size**, as the
   baseline's 256 MiB end at 64 Mpx of 4-byte texels. One past the limit panics with its size, as
   the caller chose it. Refused: bands across several buffers, a map state each on every capture
@@ -315,6 +322,8 @@ Facts and sources: `docs/research/2026-10-30-device-loss.md`.
 - **The app uploads an image again** when `ImageHandle::is_resident()` is false, one check for
   every window. Refused: a CPU copy of every image, which doubles the RAM of large images; a
   per-window signal, answered twice for one image.
+- **An image streamed in keeps its texels until its last band lands** (`Ui::stream_image`), and
+  starts again on the next device: they are its upload, not a copy kept beside it.
 - **`GpuPaint::init` runs again.** Refused: a `device_lost` hook, as Rust drops the old handles.
 - **`Gpu` owns the device's health.** Refused: callbacks set in each host; polling on the frame
   path. Cost: a loss in a blocking wait ends the process, as in Zed.

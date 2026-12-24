@@ -23,6 +23,7 @@ pub enum PointerEdge {
     },
     /// Travel passed the drag threshold, latching a drag on this widget.
     DragStarted,
-    /// A latched drag ended — the commit edge for drag gestures.
+    /// A latched drag ended, by its release or cut off; the widget's [`Drag`](crate::Drag) says
+    /// which.
     DragStopped,
 }

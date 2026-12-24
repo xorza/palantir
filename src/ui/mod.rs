@@ -780,7 +780,8 @@ impl Ui {
     }
 
     /// Load an image and get back an owning [`ImageHandle`]; dropping the last clone frees the GPU
-    /// texture. Keep `image` to refill it for [`ImageHandle::update`].
+    /// texture. Keep `image` to refill it for [`ImageHandle::update`]. The whole image uploads in the
+    /// frame that asks; [`Self::stream_image`] spreads a large one over several.
     ///
     /// # Errors
     ///
@@ -788,6 +789,23 @@ impl Ui {
     #[inline]
     pub fn load_image(&self, image: &Image) -> Result<ImageHandle, ImageSizeError> {
         self.resources.load_image(image)
+    }
+
+    /// [`Self::load_image`] in bands of rows, at most 8 MiB of texels a frame over every image that
+    /// streams, so no frame pays for a large one. The image paints nothing until the last band
+    /// lands, which [`ImageHandle::is_resident`] tells: draw a smaller one until then. While an
+    /// image streams, each window that frames asks for another frame, which records. One that fits
+    /// what the frame has left is resident at once.
+    ///
+    /// Takes the image, which it keeps until the last band lands: a device lost meanwhile starts it
+    /// again on the next, where one that is too small for it leaves it not resident.
+    ///
+    /// # Errors
+    ///
+    /// An image axis exceeds the device's 2D texture limit.
+    #[inline]
+    pub fn stream_image(&self, image: Image) -> Result<ImageHandle, ImageSizeError> {
+        self.resources.stream_image(image)
     }
 
     /// Register a font and return the [`FontFamily`] of its first face. Permanent (fontdb face ids

@@ -406,6 +406,31 @@ fn a_press_of_a_held_button_ends_the_lost_capture_without_a_click() {
     );
 }
 
+/// A drag whose release was lost ends cut off, not released, before the press that shows the loss.
+#[test]
+fn a_press_of_a_held_button_cuts_the_lost_drag() {
+    let mut h = Harness::mono(UVec2::new(200, 200));
+    h.prime(2, scene);
+    h.press(TARGET, PointerButton::Left);
+    h.step(scene);
+    h.drag_to(TARGET + Vec2::new(DRAG_THRESHOLD * 4.0, 0.0));
+    h.step(scene);
+    h.frames_mut().on_input(
+        InputEvent::PointerPressed {
+            button: PointerButton::Left,
+            kind: PointerKind::Mouse,
+        },
+        Duration::ZERO,
+    );
+    assert_eq!(
+        step_until_idle(&mut h),
+        [
+            PointerButtonState::new(PointerButtonPhase::Up { click: None }, Drag::Cut),
+            down(1),
+        ],
+    );
+}
+
 /// Losing surface focus right after a press waits a frame, so the press is seen before focus loss
 /// ends it.
 #[test]

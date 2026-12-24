@@ -2,6 +2,7 @@
 
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::Sizing;
@@ -75,6 +76,50 @@ fn pointer_leaving_surface_does_not_split_the_gesture() {
     let s = deferred_frame(&mut h, id, &mut canonical, SCRUB);
     assert!(s.a().committed && s.count_where(|e| e.committed) == 1);
     assert_eq!(canonical, 35.0, "one gesture, one commit, full travel");
+}
+
+/// A scrub shows its value as it runs, so losing the surface's focus commits it where it got to:
+/// 20 px from 10 at speed 1.
+#[test]
+fn a_scrub_cut_off_commits_where_it_got_to() {
+    let id = WidgetId::from_hash("dv-cut");
+    let mut h = Harness::mono(UVec2::new(300, 100));
+    let mut canonical = 10.0_f64;
+    deferred_frame(&mut h, id, &mut canonical, SCRUB);
+    h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
+    h.drag_to(Vec2::new(70.0, 20.0));
+    deferred_frame(&mut h, id, &mut canonical, SCRUB);
+    h.on_input(InputEvent::SurfaceFocusLost);
+    let s = deferred_frame(&mut h, id, &mut canonical, SCRUB);
+    assert_eq!(s.count_where(|e| e.committed), 1);
+    assert_eq!(canonical, 30.0);
+}
+
+/// A scrub back to where it began stores the value it began from, digits past the decimals and all,
+/// and commits nothing: 0.1234 out 5 px at 0.1 stores 0.62 at two decimals, back at 0 it is 0.1234.
+#[test]
+fn a_scrub_out_and_back_leaves_the_value() {
+    let id = WidgetId::from_hash("dv-out-and-back");
+    let mut h = Harness::mono(UVec2::new(300, 100));
+    let mut value = 0.1234_f64;
+    let mut frame = |h: &mut Harness| {
+        let shown = h.frame_value(|ui| {
+            let field = DragValue::new(&mut value).editable(false).speed(0.1);
+            let field = field.decimals(2).id(id);
+            field
+                .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                .show(ui)
+        });
+        (value, shown.changed, shown.committed)
+    };
+    assert_eq!(frame(&mut h), (0.1234, false, false));
+    h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
+    h.drag_to(Vec2::new(55.0, 20.0));
+    assert_eq!(frame(&mut h), (0.62, true, false));
+    h.hover(Vec2::new(50.0, 20.0));
+    assert_eq!(frame(&mut h), (0.1234, true, false));
+    h.release(PointerButton::Left);
+    assert_eq!(frame(&mut h), (0.1234, false, false));
 }
 
 #[test]

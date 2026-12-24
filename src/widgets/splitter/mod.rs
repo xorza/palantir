@@ -250,7 +250,7 @@ impl<'a> Splitter<'a> {
         *self.size = size;
         let changed = size.differs(input);
         let left = |from: Option<SplitSize>| from.is_some_and(|from| size.differs(from));
-        let released = divider.left.drag.stopped() && left(state.drag.map(|latched| latched.start));
+        let released = divider.left.drag.ended() && left(state.drag.map(|latched| latched.start));
         let landed = synced && left(state.sync.and_then(|sync| sync.commit_from));
         let committed = !response.disabled && (released || landed);
 

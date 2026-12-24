@@ -111,7 +111,7 @@ impl Capture {
 
     /// End the in-flight press and record how: the only way a press leaves a capture. Every end
     /// writes a [`Release`], which both downstream collations read; without one, a widget
-    /// committing on `drag.stopped()` never commits.
+    /// committing on its drag's end never commits.
     fn end_press(&mut self, kind: impl FnOnce(&Press) -> ReleaseKind) {
         let Some(press) = self.press.take() else {
             return;
@@ -237,21 +237,25 @@ impl Capture {
                 }
             }
             (Some(_), _) => Drag::None,
-            (None, Some(release)) if release.kind.ended_drag() => Drag::Stopped,
-            (None, _) => Drag::None,
+            (None, Some(release)) => match release.kind {
+                ReleaseKind::DragStopped => Drag::Stopped,
+                ReleaseKind::DragCut => Drag::Cut,
+                ReleaseKind::Click { .. } | ReleaseKind::Miss => Drag::None,
+            },
+            (None, None) => Drag::None,
         };
         PointerButtonState::new(phase, drag)
     }
 
-    /// End the press because the gesture was cut off (the widget left the tree, or the surface
-    /// lost focus). A latched drag still owes its commit edge; an unlatched press is a
-    /// [`ReleaseKind::Miss`].
+    /// End the press because the gesture was cut off (the widget left the tree, the surface lost
+    /// focus, or its release was lost). A latched drag still owes the edge that ends it; an
+    /// unlatched press is a [`ReleaseKind::Miss`].
     pub(super) fn abandon_press(&mut self) {
         self.end_press(|press| {
             if press.drag == PressDrag::None {
                 ReleaseKind::Miss
             } else {
-                ReleaseKind::DragStopped
+                ReleaseKind::DragCut
             }
         });
     }
@@ -297,8 +301,10 @@ pub(super) enum ReleaseKind {
     /// Released back on the captured widget with no drag latched; `count` is the press run's
     /// number, from [`Press::count`].
     Click { count: u8 },
-    /// A latched drag ended: the commit edge.
+    /// A latched drag was released: the commit edge.
     DragStopped,
+    /// A latched drag was cut off, with no release.
+    DragCut,
     /// Released off the widget with no drag latched (`PointerButtonPhase::Up`).
     Miss,
 }
@@ -309,12 +315,12 @@ impl ReleaseKind {
     pub(super) const fn click(self) -> Option<u8> {
         match self {
             Self::Click { count } => Some(count),
-            Self::DragStopped | Self::Miss => None,
+            Self::DragStopped | Self::DragCut | Self::Miss => None,
         }
     }
 
     const fn ended_drag(self) -> bool {
-        matches!(self, Self::DragStopped)
+        matches!(self, Self::DragStopped | Self::DragCut)
     }
 }
 

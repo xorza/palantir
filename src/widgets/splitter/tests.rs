@@ -4,6 +4,7 @@ use crate::host::harness::Harness;
 use crate::host::harness::internals::Passes;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::sizing::Sizing;
@@ -764,6 +765,22 @@ fn a_drag_and_a_reset_keep_a_fixed_split_fixed() {
             px: 200.0,
         }
     );
+}
+
+/// A divider drag that loses the surface's focus commits the seam where it got to: 100 px of the
+/// 400 px split, once.
+#[test]
+fn a_divider_drag_cut_off_commits() {
+    let mut h = Harness::mono(SURFACE);
+    let mut ratio = SplitSize::HALF;
+    frame_with(&mut h, &mut ratio);
+    frame_with(&mut h, &mut ratio);
+    h.press(Vec2::new(200.5, 50.0), PointerButton::Left);
+    h.hover(Vec2::new(300.5, 50.0));
+    let held = frame_with(&mut h, &mut ratio).count_where(|e| e.committed);
+    h.on_input(InputEvent::SurfaceFocusLost);
+    let cut = frame_with(&mut h, &mut ratio).count_where(|e| e.committed);
+    assert_eq!((ratio, held, cut), (SplitSize::Ratio(0.75), 0, 1));
 }
 
 /// A gesture that ends where it began commits nothing: the seam dragged 100 px out and back, and a

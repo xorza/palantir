@@ -19,8 +19,8 @@ impl PointerButtonState {
         drag: Drag::None,
     };
 
-    /// Pairs a phase with its drag, the one place the pairing rule lives: a live drag implies a live press, a
-    /// stopped one the click-less release that ended it. Every router value is built here, so impossible
+    /// Pairs a phase with its drag, the one place the pairing rule lives: a live drag implies a live press, an
+    /// ended one the click-less end of it. Every router value is built here, so impossible
     /// combinations are caught where introduced.
     #[inline]
     pub(crate) fn new(phase: PointerButtonPhase, drag: Drag) -> Self {
@@ -31,7 +31,7 @@ impl PointerButtonState {
                     phase,
                     PointerButtonPhase::Down { .. } | PointerButtonPhase::Held
                 ),
-                Drag::Stopped => phase == PointerButtonPhase::Up { click: None },
+                Drag::Stopped | Drag::Cut => phase == PointerButtonPhase::Up { click: None },
             },
             "{phase:?} cannot be driving {drag:?}",
         );
