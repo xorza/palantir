@@ -3,12 +3,15 @@
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::span::Span;
+use crate::layout::measure_cols::MeasureCols;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::layout::offer::OfferClass;
 use crate::primitives::math::float_hash::FloatHash;
 use crate::scene::tree::Tree;
 use crate::text::shaped_text::ShapedText;
-use std::hash::Hasher as _;
+use std::hash::{Hash as _, Hasher as _};
+use std::iter;
 
 /// Per-layer layout output: the SoA columns, indexed by `NodeId.0`, that the encoder and hit index
 /// read after layout. Intermediate scratch lives on `LayoutScratch`; capacity is reused across
@@ -16,6 +19,9 @@ use std::hash::Hasher as _;
 #[derive(Debug, Default)]
 pub(crate) struct PlaneLayout {
     pub(crate) rect: Vec<Rect>,
+    /// Per node, the class of the offer it was measured at: what the rects and the text inside it
+    /// follow from beside its authoring and its own rect.
+    pub(crate) offer_classes: Vec<OfferClass>,
     pub(crate) scroll_content: Vec<Size>,
     /// Flat per-frame buffer of shaped text runs, indexed via `text_spans[node]`. Leaf text appends
     /// during measure (it drives desired size); container text after arrange, against its final padded
@@ -23,9 +29,9 @@ pub(crate) struct PlaneLayout {
     pub(crate) text_shapes: Vec<ShapedText>,
     /// Per-node `Span` into `text_shapes`; empty for nodes that didn't shape text. Same length as `rect`.
     pub(crate) text_spans: Vec<Span>,
-    /// [`Self::rect_hash`], taken once the rects are final, so a run that
+    /// [`Self::output_hash`], taken once the rects are final, so a run that
     /// keeps its output keeps it too.
-    rect_hash: ContentHash,
+    output_hash: ContentHash,
 }
 
 impl PlaneLayout {
@@ -37,8 +43,9 @@ impl PlaneLayout {
             scroll_content,
             text_shapes,
             text_spans,
-            // Taken again by `hash_rects` once the rects are written.
-            rect_hash: _,
+            // Both written again by `finish` once the rects are.
+            offer_classes: _,
+            output_hash: _,
         } = self;
         rect.clear();
         rect.resize(n, Rect::ZERO);
@@ -50,24 +57,31 @@ impl PlaneLayout {
         text_spans.resize(n, Span::default());
     }
 
-    /// Summary of the arranged rects for the cascade key (`CascadeKey::new`): a cascade built against
-    /// other rects is neither skipped nor repaired in place.
-    pub(crate) const fn rect_hash(&self) -> ContentHash {
-        self.rect_hash
+    /// Summary of the arranged rects and offer classes for the cascade key (`CascadeKey::new`): a
+    /// cascade built against others is neither skipped nor repaired in place.
+    pub(crate) const fn output_hash(&self) -> ContentHash {
+        self.output_hash
     }
 
-    /// Takes [`Self::rect_hash`] from the rects as they stand; `LayoutEngine::run` calls it once a
-    /// layer's rects are final.
+    /// Fills [`Self::offer_classes`] from what `measure` left and hashes it with the final rects: the
+    /// one writer of both, which `LayoutEngine::run` calls once a plane's rects are final.
     ///
-    /// Under `FloatHash`'s visual canonicalization, the tolerance the cascade's per-node check
+    /// The rects under `FloatHash`'s visual canonicalization, the tolerance the cascade's per-node check
     /// (`CascadeInputHash::finish`) reads each rect under: a shift that check reads as held would
     /// only run a cascade that keeps every row.
-    pub(super) fn hash_rects(&mut self) {
+    pub(super) fn finish(&mut self, measure: &MeasureCols) {
+        debug_assert_eq!(measure.len(), self.rect.len());
+        self.offer_classes.clear();
+        self.offer_classes.extend(
+            iter::zip(&measure.stable_from, &measure.available)
+                .map(|(&stable_from, &available)| OfferClass::new(stable_from, available)),
+        );
         let mut h = Hasher::new();
         h.write_usize(self.rect.len());
-        for rect in &self.rect {
+        for (rect, class) in iter::zip(&self.rect, &self.offer_classes) {
             rect.hash_visual(&mut h);
+            class.hash(&mut h);
         }
-        self.rect_hash = ContentHash::finish(&h);
+        self.output_hash = ContentHash::finish(&h);
     }
 }

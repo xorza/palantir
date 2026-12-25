@@ -21,7 +21,7 @@ pub(crate) struct CascadeKey {
     /// Each plane and its `TreeFingerprint::cascade_static`, and each root's requested layer,
     /// which the root rows carry: the structural tables' source.
     structure: ContentHash,
-    /// Each plane's `PlaneLayout::rect_hash`.
+    /// Each plane's `PlaneLayout::output_hash`.
     rects: ContentHash,
     /// Every root's full subtree hash, in order.
     paint: ContentHash,
@@ -46,7 +46,7 @@ impl CascadeKey {
                     .get(),
             );
             tree.fingerprint.cascade_static.hash(&mut structure);
-            layout[plane].rect_hash().hash(&mut rects);
+            layout[plane].output_hash().hash(&mut rects);
             // Destructured, so a new root input fails to compile until the key names it.
             for &RootSlot {
                 first_node,

@@ -471,8 +471,8 @@ impl CascadeEngine {
     /// incremental path returns `false`, when a node's repaired paint span changes length and the
     /// caller must repack the plane.
     ///
-    /// **Incremental recompute.** A node whose [`CascadeInputHash`] (inherited state and own rect)
-    /// and subtree rollup both held keeps its rows; a moved transform or clip changes every child's
+    /// **Incremental recompute.** A node whose [`CascadeInputHash`] (inherited state and own rect),
+    /// offer class and subtree rollup all held keeps its rows; a moved transform or clip changes every child's
     /// prefix, so the change reaches exactly its subtree. A clean node is skipped with its
     /// subtree (`layout`'s module doc, "A subtree's rects follow from its node"). Movement within
     /// the zero tolerance of [`float_hash::canon_bits`] reads as held.
@@ -524,8 +524,10 @@ impl CascadeEngine {
             let outside = drivers::outside_input(tree, layout, id);
             let cascade_input =
                 CascadeInputHash::finish(parent_prefix, layout_rect, outside, invisible);
+            let offer_class = layout.offer_classes[idx];
             let clean = S::INCREMENTAL
                 && plane_cascade.cascade_inputs[idx] == cascade_input
+                && plane_cascade.offer_classes[idx] == offer_class
                 && plane_cascade.arena_hashes[idx] == subtree_hashes[idx];
             if clean {
                 if let Some(parent_frame) = self.stack.last_mut() {
@@ -601,6 +603,7 @@ impl CascadeEngine {
                 plane_cascade.subtree_ends[idx] = subtree_end;
             }
             plane_cascade.cascade_inputs[idx] = cascade_input;
+            plane_cascade.offer_classes[idx] = offer_class;
             plane_cascade.shape_scales[idx] = desc_transform.scale();
             sink.emit(
                 tree,

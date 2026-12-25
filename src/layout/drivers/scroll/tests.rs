@@ -257,17 +257,12 @@ fn hug_scroll_drives_the_hug_grid_column_it_sits_in() {
     );
 }
 
-/// **A scroll viewport takes the slot it is placed in, whichever driver places it.** Its
-/// `desired` follows the content, so a bounded parent can hand it a smaller slot; the viewport
-/// clips, so it must not overflow that slot as an ordinary node does.
-///
-/// One case per placing driver: a bare scroll node in a Grid or a stack's cross axis needs the
-/// clamp too, and `TextEdit` is such a node. A stack's *main* axis is the one placement
-/// `AxisPlacement` does not own (its flex solver shrinks against the zero min-content a panned
-/// scroll reports). Canvas is absent: its slot is the child's desired on a `Hug` axis and
-/// `inner` on a sized one, so the clamp is the identity.
+/// **A scroll viewport takes the slot it is placed in.** Its `desired` follows the content, so a
+/// parent that measured it at more can hand it a smaller slot; the viewport clips, so it must not
+/// overflow that slot as an ordinary node does. A grid's Hug rows do, as its cells are offered an
+/// unbounded height.
 #[test]
-fn a_scroll_viewport_takes_its_slot_under_every_driver_that_places_one() {
+fn a_scroll_viewport_takes_the_slot_a_grid_places_it_in() {
     const SLOT: Size = Size { w: 200.0, h: 100.0 };
     const CONTENT: Size = Size { w: 400.0, h: 400.0 };
 
@@ -278,35 +273,20 @@ fn a_scroll_viewport_takes_its_slot_under_every_driver_that_places_one() {
             |rec| rec.leaf("content", Widget::leaf().size((CONTENT.w, CONTENT.h))),
         );
     };
-    for driver in ["zstack", "hstack", "vstack", "grid"] {
-        let mut rig = LayoutRig::new();
-        rig.run(SURFACE, |rec| {
-            // **Hug capped by `max_size`, not `Fixed`.** A Hug axis measures children against
-            // `INFINITY`, so the cap makes the slot smaller than the desired; a Fixed parent
-            // bounds the measure instead and never reaches this placement.
-            let cap = |widget: Widget| widget.max_size((SLOT.w, SLOT.h));
-            match driver {
-                "zstack" => rec.node("parent", cap(Widget::zstack()), viewport),
-                "hstack" => rec.node("parent", cap(Widget::hstack()), viewport),
-                "vstack" => rec.node("parent", cap(Widget::vstack()), viewport),
-                _ => {
-                    let tracks = GridTracks {
-                        rows: &[Track::HUG],
-                        cols: &[Track::HUG],
-                    };
-                    rec.grid("parent", cap(Widget::grid()), tracks, viewport);
-                }
-            }
-        });
-        assert_eq!(
-            rig.rect("scroll").size,
-            SLOT,
-            "{driver}: a viewport measuring {CONTENT:?} must still take its {SLOT:?} slot",
-        );
-        assert_eq!(
-            rig.scroll_content("scroll"),
-            CONTENT,
-            "{driver}: and still record the full content extent for its bars",
-        );
-    }
+    let mut rig = LayoutRig::new();
+    rig.run(SURFACE, |rec| {
+        // Hug capped by `max_size`: the cells are measured at an unbounded height, the slot is not.
+        let tracks = GridTracks {
+            rows: &[Track::HUG],
+            cols: &[Track::HUG],
+        };
+        let grid = Widget::grid().max_size((SLOT.w, SLOT.h));
+        rec.grid("parent", grid, tracks, viewport);
+    });
+    assert_eq!(rig.rect("scroll").size, SLOT);
+    assert_eq!(
+        rig.scroll_content("scroll"),
+        CONTENT,
+        "and still records the full content extent for its bars",
+    );
 }

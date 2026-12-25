@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 15 batches, 101 items
+- [Part 2: Plan](#part-2-plan): 14 batches, 96 items
 
 # Part 1: Proposal
 
@@ -966,17 +966,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
   steps by whole pixels. Refused: no rounding while zoomed, soft at rest at most zooms; the look of
   today, which is Blink's order of snap and then transform, with each repaint and clip grown by the
   zoomed error, as it leaves boxes off the wires drawn to them.
-- **A wrap row and a Hug grid's Fill column offer the width they know** (`LAY-2`, `LAY-3`), so text in
-  them wraps or gets its ellipsis. WPF's `WrapPanel` measures each child with the panel's own constraint
-  ([source](https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Controls/WrapPanel.cs)),
-  and a Fill grid under a hugging parent already commits its columns here. Refused: the wrap row alone,
-  with which one text wraps in a stack and overflows in a grid; a document that asks for a width of its
-  own.
-- **A cut label keeps the width of its glyphs**, as the class of the offer already tells one cut from
-  another (`DMG-1`): with `LAY-1` alone in a throwaway tree, the four frames of stale pixels are gone
-  and the crate's 2929 unit tests pass. Refused: a label as wide as the offer it was cut to, which moves
-  what follows it by up to a glyph and a marker; the shaped key in the damage key of the label and of
-  every ancestor.
 - **A truncating label is one line, as its doc says** (`TXT-2`): `Truncate`, `Ellipsis` and
   `EllipsisMiddle` are each documented as a single line. Refused: a height for the lines it does not draw.
 - **A key that acts on a control shows its focus ring, and Tab enters the popup that blocks** (`OVL-3`,
@@ -994,16 +983,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
   0.2 ns a word on short runs and nothing on long ones. Refused: another hasher, which the module's doc
   measured against; folding in `Vec2` alone, as `Rect`, `SizeSpec` and `F16x4` pack words the same way;
   a fold by 32, which lays `x` on `y`, so a shape turned half round hashes as before.
-- **The offer enters a key as its class, not raw.** In a replay of 60,000 random trees at two widths the
-  class caught all 550 nodes that changed inside an unmoved rect, and walked 8 % of the rest for
-  nothing. Refused: the raw offer, which walks every subtree on each step of a resize; a hash of each
-  subtree's rects, a second pass over all nodes.
-- **The class is filled where the output is hashed**, by one loop over the finished measure. Refused: a
-  write in `measure` and another in the cache restore, where a third way to finish a node misses it.
-- **A node whose class alone moved damages its subtree's extent**, by the tier of a moved subtree. It
-  repaints up to that extent where one row may have changed. Refused: the class as a field of
-  `NodeSnapshot`, 8 bytes on each of its 40, to tell the two apart; the class in the subtree's key,
-  which walks each row of a pane that a resize only moved.
 - **Whether a press may drag is a state of its latch, not a flag beside it.** Refused: a second enum on
   `Press`, which can hold "keeps its click" beside a started drag.
 - **An end waits for the travel it ends.** Refused: a delta on `Drag::Stopped`, which changes the public
@@ -1082,8 +1061,7 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 6 Layout offers | nothing |
-| 7 The width that binds a run | 6 |
+| 7 The width that binds a run | nothing |
 | 8 Snapping and draw order | nothing |
 | 9 Strokes and thin shapes | 8 |
 | 10 Overlays | nothing |
@@ -1095,7 +1073,7 @@ aliases, from its folder; an item that changes a public signature or its documen
 | 16 Harness and driver | nothing |
 | 17 Device memory and timing | 13 |
 | 18 Backend structure, no behavior change | 17 |
-| 19 Oracle, order test, benches | 6, 7, 11, 12 |
+| 19 Oracle, order test, benches | 7, 11, 12 |
 | 20 Public surface | nothing |
 
 Two runs no test can stand in for remain beside their items: the image band bench on a desktop GPU
@@ -1103,44 +1081,6 @@ Two runs no test can stand in for remain beside their items: the image band benc
 close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
 another, on macOS, Windows and Linux. When the editor app takes this version, the doc of its
 `drag_handles` changes, as it says that the latch ignores the sense.
-
-## Batch 6: Layout offers
-
-Files: `layout/`, `primitives/layout/offer.rs`, `cascade/{cascade_input_hash,engine}.rs`,
-`damage/{plane_walk.rs,tests/}`, `ui/tests/oracle.rs`.
-
-- [ ] **LAY-1** `cascade/cascade_input_hash.rs:34`, `damage/plane_walk.rs:142`: a subtree is skipped
-  when its authoring and rect hold, though its inner rects also follow from the offer. **Seen:** with a
-  column beside it going from 100 to 130 px, a text's hit rect stays at x 144 while it is drawn at 104.
-  Target: `offer::class`, `PlaneLayout::{offer_class, finish}`, `CascadeInputHash::finish(..,
-  offer_class, ..)`, the class hashed by its bits, and `available` and `stable_from` restored on every
-  cache hit (`layout/layout_scratch.rs`). Rewrite the decision in `layout/mod.rs:8-17`, and the doc of
-  `Tier::SubtreeMoved`, whose rows may now differ inside the extent it damages. Tests: in an `HStack`, a
-  Hug column with a 250×10 block over a Fill row of the texts `aaaaaaaa bbbbbbbbb ccc` and `aaaaaaaaaaaa
-  bbbbbbbbb`, side widths 100, 130, 100 through the oracle: B at 144, 104, 144, and frames 2 and 3
-  damage something; `finish` differs for classes (300, 0) and (270, 0); a seeded sweep of stacks, grids
-  and wrapping text at two widths each. Measure `'^atomic/layout/cpu'` and
-  `'^integration/measure_cache/cpu'` before and after.
-- [ ] **DMG-1** `cascade/cascade_input_hash.rs:34`: a label cut in the middle can cut elsewhere at the same
-  width, and nothing repaints. **Seen:** 422 stale pixels in each of four frames, `integration_300s_L.xisf`
-  offered 128 to 131 px. The cause and the target are `LAY-1`'s, so this adds its test alone, on the font
-  shaper: in a row of 300, a block going from 210 to 150 a pixel a frame: each frame with another cut
-  damages the label's row, and the sweep meets at least one cut at an equal width.
-- [ ] **LAY-2** `layout/drivers/wrapstack/mod.rs:139`: children are offered an endless main axis.
-  **Seen:** text 248 wide in a wrap row of 200. Target: `pass.measure(c, inner_avail)`; the main bound is
-  `held_at(max_line_main, avail)` joined with the children's while one line holds, else `AT_OFFER_ONLY`.
-  Tests, at 16/16: 31 glyphs in 200 px give 136×32 in a stack of 200×32; at 260 px 248×16; the same with
-  `Ellipsis` stays within 200.
-- [ ] **LAY-3** `layout/drivers/grid/measure.rs:80,189`: a Hug grid's Fill column measures its cells
-  unbounded under a finite offer. **Seen:** a cell of 248×20 in a grid of 200. Target: `commit_fill`
-  wherever the offer is finite, `commits_fill_cols = cols.has_fill()`, and in `hold_resolved_extents` a
-  Fill column holds its min-content. Tests: the cell wraps as an `HStack`'s does;
-  `hug_grid_fill_col_does_not_grow_row_height_on_horizontal_resize` takes the values of a Fill grid, 42 px
-  at 200 and one line at 2000; `arrange_does_not_take_a_width_back` takes a `SingleLine` text of 343 px as
-  its wide child.
-- [ ] **LAY-4** `layout/drivers/scroll/tests.rs:270`: three of its four cases no longer reach the clamp.
-  Target: keep the grid's, delete the three, and extend
-  `a_share_reaches_through_a_zstack_and_a_grid` with the stacks.
 
 ## Batch 7: The width that binds a run
 
@@ -1612,3 +1552,7 @@ Files: `ui/mod.rs`, `primitives/input/`, `primitives/paint/material/mod.rs`, `th
 - **UI-1**, **OVL-6**: the count of carried frames starts again where something else brings the frame, in
   `carry_hover` and in `carry_relayout`, as a scroll of more than 8 frames under a still pointer is no loop.
 - **OVL-6**: an anchor is held only where the rect is the trigger's own, as no layout makes an app's copy true.
+- **LAY-1**: the class is a type of its own, `OfferClass`, kept beside `CascadeInputHash` in the cascade and
+  on `NodeSnapshot` (40 to 48 bytes). Folded into the input, as planned, it repainted every box around a
+  label whose text changed, as a Hug box's class moves with its content.
+- **LAY-3**: a Fill row holds its min-content as a Fill column does, as arrange shares both alike.

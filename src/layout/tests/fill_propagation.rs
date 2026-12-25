@@ -77,18 +77,30 @@ fn hug_zstack_does_not_recursively_size_to_fill_child() {
     assert_eq!(rig.rect("hug-z").size, Size::new(60.0, 40.0));
 }
 
-/// A `Hug` grid's Fill column collapses to 0 at arrange; its cells get `INFINITY` width so text stays single-line
-/// and row heights don't grow on horizontal resize.
+/// A `Hug` grid's Fill column offers its cells what it shares of the grid's offer, as a `Fill`
+/// grid's does: at 200, "Label:" leaves 158 and the paragraph takes three lines of 14, the widest
+/// 133, so the grid hugs 42 + 133. At 2000 it takes one line of 43 × 7 = 301.
 #[test]
-fn hug_grid_fill_col_does_not_grow_row_height_on_horizontal_resize() {
-    let value_h = |surface_w: f32| {
+fn hug_grid_fill_col_wraps_text_at_the_width_it_is_offered() {
+    let sizes = |surface_w: f32| {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(surface_w, 400.0), |rec| {
             label_value_rows(rec, Widget::grid(), &[("Label:", PARAGRAPH)]);
         });
-        rig.shaped_text("value0").extent.size.h
+        assert_eq!(
+            rig.rect("value0").size,
+            rig.shaped_text("value0").extent.size
+        );
+        (rig.rect("grid").size, rig.rect("value0").size)
     };
-    assert_eq!([value_h(2000.0), value_h(200.0)], [14.0; 2]);
+    assert_eq!(
+        sizes(200.0),
+        (Size::new(175.0, 42.0), Size::new(133.0, 42.0))
+    );
+    assert_eq!(
+        sizes(2000.0),
+        (Size::new(343.0, 14.0), Size::new(301.0, 14.0))
+    );
 }
 
 /// A `Fill` grid with a `Fill` column wraps text in it: measure and arrange agree on its width.

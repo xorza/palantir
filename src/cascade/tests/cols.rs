@@ -156,11 +156,11 @@ fn non_painting_sibling_does_not_origin_anchor_subtree_rollup() {
     );
 }
 
-/// `PlaneLayout::rect_hash` keys the cascade, which a held key skips whole, so it must
+/// `PlaneLayout::output_hash` keys the cascade, which a held key skips whole, so it must
 /// discriminate on geometry only: identical geometry hashes equal despite paint changes, any
 /// moved rect hashes differently.
 #[test]
-fn rect_hash_tracks_geometry_and_ignores_paint() {
+fn output_hash_tracks_geometry_and_ignores_paint() {
     fn build(size: f32, fill: RgbaF32) -> impl FnMut(&mut Ui) {
         move |ui: &mut Ui| {
             Panel::vstack()
@@ -178,12 +178,12 @@ fn rect_hash_tracks_geometry_and_ignores_paint() {
 
     let mut h = Harness::mono(UVec2::splat(300));
     h.frame(build(50.0, RgbaF32::srgb(1.0, 0.0, 0.0)));
-    let base = h.ui().plane_layout(Layer::Main).rect_hash();
+    let base = h.ui().plane_layout(Layer::Main).output_hash();
 
     // Same geometry, same paint.
     h.frame(build(50.0, RgbaF32::srgb(1.0, 0.0, 0.0)));
     assert_eq!(
-        h.ui().plane_layout(Layer::Main).rect_hash(),
+        h.ui().plane_layout(Layer::Main).output_hash(),
         base,
         "an identical frame must hash equal, or the cascade walks every node",
     );
@@ -191,23 +191,23 @@ fn rect_hash_tracks_geometry_and_ignores_paint() {
     // Same geometry, different paint: clean subtrees must still skip.
     h.frame(build(50.0, RgbaF32::srgb(0.0, 1.0, 0.0)));
     assert_eq!(
-        h.ui().plane_layout(Layer::Main).rect_hash(),
+        h.ui().plane_layout(Layer::Main).output_hash(),
         base,
-        "a paint-only change must not move the rect hash",
+        "a paint-only change must not move the output hash",
     );
 
     // Geometry moved: must invalidate.
     h.frame(build(80.0, RgbaF32::srgb(1.0, 0.0, 0.0)));
-    let moved = h.ui().plane_layout(Layer::Main).rect_hash();
+    let moved = h.ui().plane_layout(Layer::Main).output_hash();
     assert_ne!(
         moved, base,
-        "a resized child must move the rect hash, or its rows go stale under a clean ancestor",
+        "a resized child must move the output hash, or its rows go stale under a clean ancestor",
     );
 
     // A function of geometry, not a counter: the original size returns the original hash.
     h.frame(build(50.0, RgbaF32::srgb(1.0, 0.0, 0.0)));
     assert_eq!(
-        h.ui().plane_layout(Layer::Main).rect_hash(),
+        h.ui().plane_layout(Layer::Main).output_hash(),
         base,
         "the hash must be a pure function of the arranged rects",
     );

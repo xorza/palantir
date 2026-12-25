@@ -156,9 +156,10 @@ impl LayoutScratch {
                     }
                 }
             }
-            self.measure.available[subtree.clone()].copy_from_slice(&available[rows.clone()]);
-            self.measure.stable_from[subtree.clone()].copy_from_slice(&stable_from[rows]);
         }
+        // `PlaneLayout::finish` reads the class of every node, whether this run is captured or not.
+        self.measure.available[subtree.clone()].copy_from_slice(&available[rows.clone()]);
+        self.measure.stable_from[subtree.clone()].copy_from_slice(&stable_from[rows]);
         // Gated on `Tree::subtree_has_grid` so grid-free subtrees pay nothing.
         if tree.subtree_has_grid(subtree.start) {
             self.grid.track_state.restore_subtree(tree, subtree, tracks);

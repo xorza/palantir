@@ -250,7 +250,7 @@ const PINS: &[Pin] = &[
     pin::<TargetScrollDelta>("input::TargetScrollDelta", 48, 8),
     pin::<DamageRegion>("damage::DamageRegion", 132, 4),
     pin::<CollapsedDamage>("damage::CollapsedDamage", 136, 4),
-    pin::<NodeSnapshot>("damage::node_snapshot::NodeSnapshot", 40, 8),
+    pin::<NodeSnapshot>("damage::node_snapshot::NodeSnapshot", 48, 8),
     pin::<PushClipPayload>("payload::PushClipPayload", 24, 4),
     pin::<DrawClosedPayload<ClosedFill>>("payload::DrawClosedPayload<ClosedFill>", 68, 4),
     pin::<DrawShadowPayload>("payload::DrawShadowPayload", 44, 4),

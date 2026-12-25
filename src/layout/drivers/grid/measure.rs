@@ -69,15 +69,14 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
         }
     }
 
-    // Resolve column widths, giving every cell a committed `available.w`. Whether cells see the
-    // resolved Fill width or `INFINITY` depends on the grid's sizing: a Hug grid's slot is unknown
-    // here, so cells stay unbounded on Fill columns lest row heights commit to an unrelated
-    // width; for `Fill` / `Fixed` grids measure's `inner_avail.w` matches arrange's.
+    // Resolve column widths, giving every cell a committed `available.w`: the widths a Fill or Fixed
+    // grid is arranged at, and the most a Hug grid can be. Only under an unbounded offer do cells of
+    // a Fill column stay unbounded.
     let grid_sizing_w = tree.records.layout()[node.idx()].size.w();
     {
         let tracks = pass.grid_tracks_mut();
         tracks.resolve_axis(cols, inner_avail.w);
-        if !grid_sizing_w.is_hug() && inner_avail.w.is_finite() {
+        if inner_avail.w.is_finite() {
             tracks.commit_fill(cols.id, cols.tracks);
         }
         tracks.resolve_fixed(rows.id, rows.tracks);
@@ -91,9 +90,8 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
 
         let avail = {
             let tracks = &pass.grid_tracks_mut();
-            // `known_span_size` returns INFINITY if any spanned col is unresolved. Fill cols stay
-            // unresolved so their cells get INF: a different measure width would commit row
-            // heights arrange does not honor.
+            // INFINITY if any spanned track is unresolved: a Fill column under an unbounded offer,
+            // a row that is not Fixed.
             let avail_w = tracks.known_span_size(cols.id, cell.track_span(Axis::X), cols.gap);
             let avail_h = tracks.known_span_size(rows.id, cell.track_span(Axis::Y), rows.gap);
             Size::new(avail_w, avail_h)
@@ -184,11 +182,10 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
     let floor_h =
         (rows.floor(tracks.content_min(rows.id), tracks.sizes(rows.id)) + row_gaps).min(total_h);
     // Cells are offered their column widths and, down, Fixed rows or nothing, so the grid holds
-    // while its tracks do ([`FillShare::stable_from`]); Fill sizes reach no cell, except Fill
-    // columns a non-Hug grid commits.
-    let commits_fill_cols = !grid_sizing_w.is_hug() && cols.has_fill();
+    // while its tracks do ([`FillShare::stable_from`]). A Fill column's cells are offered its size,
+    // which every finite offer moves, and an unbounded one offers them no width.
     let stable_from = Size::new(
-        if commits_fill_cols {
+        if cols.has_fill() {
             offer::AT_OFFER_ONLY
         } else {
             fill_w.stable_from

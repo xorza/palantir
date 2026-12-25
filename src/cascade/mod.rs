@@ -496,6 +496,12 @@ pub(crate) mod internals {
                         at(),
                     );
                     assert_eq!(
+                        warm.offer_classes[node],
+                        full.offer_classes[node],
+                        "{label}: offer class of {}",
+                        at(),
+                    );
+                    assert_eq!(
                         warm.subtree_paint_rects[node],
                         full.subtree_paint_rects[node],
                         "{label}: subtree paint rect of {}",

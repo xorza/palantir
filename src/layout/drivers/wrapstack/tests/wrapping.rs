@@ -1,10 +1,11 @@
 //! Where the break falls on each axis, and what an oversize child does to its line.
 
-use crate::internals::layout_rig::{LayoutRig, NodeRecorder};
+use crate::internals::layout_rig::{LayoutRig, NodeRecorder, TextRun};
 use crate::layout::drivers::wrapstack::tests::support::{cell, outer};
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::sizing::Sizing;
+use crate::text::wrap::TextWrap;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 use glam::Vec2;
@@ -189,4 +190,32 @@ fn a_line_breaks_at_the_exact_extent() {
             "{padding}: b beside a"
         );
     }
+}
+
+/// A child is offered the row's own width, so text wider than a line wraps or cuts there: 31 glyphs
+/// of 8 px want 248, which a row of 200 breaks after 17, 136 wide on two lines, and a row of 260
+/// holds. An ellipsis cuts to 24 glyphs and the marker, 200 wide.
+#[test]
+fn a_child_wider_than_the_row_wraps_or_cuts_in_it() {
+    let run = |width: f32, wrap: TextWrap| {
+        let mut rig = LayoutRig::new();
+        rig.run(SURFACE, |rec| {
+            let row = Widget::wrap_hstack().size((Sizing::fixed(width), Sizing::HUG));
+            rec.node("w", row, |rec| {
+                let text = TextRun::new("aaaaaaaa bbbbbbbb ccccccccccccc", 16.0, wrap);
+                rec.text_leaf("text", Widget::leaf(), text);
+            });
+        });
+        assert_eq!(rig.rect("text").size, rig.shaped_text("text").extent.size);
+        (rig.rect("text").size, rig.rect("w").size)
+    };
+    assert_eq!(
+        run(200.0, TextWrap::Wrap),
+        (Size::new(136.0, 32.0), Size::new(200.0, 32.0))
+    );
+    assert_eq!(
+        run(260.0, TextWrap::Wrap),
+        (Size::new(248.0, 16.0), Size::new(260.0, 16.0))
+    );
+    assert_eq!(run(200.0, TextWrap::Ellipsis).0, Size::new(200.0, 16.0));
 }

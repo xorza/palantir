@@ -304,9 +304,7 @@ impl GridTrackStore {
         let GridAxis { id, tracks, gap } = axis;
         let r = self.range(id);
         self.sizes_pool[r.clone()].fill(0.0);
-        // Fixed and Hug get marked resolved as computed. Fill stays unresolved so cells in Fill
-        // columns see INF via `known_span_size`, else they would measure with a finite
-        // measure-time leftover that arrange may not assign to a Hug grid.
+        // Fixed and Hug get marked resolved as computed; Fill waits for `commit_fill`.
         self.resolved_pool[r.clone()].fill(false);
         let consumed = gap.gaps_between(tracks.len()) + self.resolve_fixed(id, tracks);
 
@@ -364,24 +362,27 @@ impl GridTrackStore {
         };
     }
 
-    /// Set what each track of `id` that does not Fill holds to its resolved size.
+    /// Set what each track of `id` that does not Fill holds to its resolved size, and raise a Fill
+    /// track to its min-content: arrange shares by it, so a grid that held less would take the rest
+    /// from the Hug tracks its cells were measured at.
     pub(super) fn hold_resolved_extents(&mut self, id: GridAxisId, tracks: &[Track]) {
         let r = self.range(id);
-        for ((extent, &size), t) in self.extents_pool[r.clone()]
+        for (((extent, &size), &min), t) in self.extents_pool[r.clone()]
             .iter_mut()
-            .zip(&self.sizes_pool[r])
+            .zip(&self.sizes_pool[r.clone()])
+            .zip(&self.min_pool[r])
             .zip(tracks)
         {
-            if t.sizing().fill_weight().is_none() {
-                *extent = size;
-            }
+            *extent = if t.sizing().fill_weight().is_none() {
+                size
+            } else {
+                extent.max(t.content_floor(min))
+            };
         }
     }
 
-    /// Phase 4 of [`Self::resolve_axis`], **Commit:** Fill tracks stay unresolved by default, so
-    /// cells in Fill columns see `INF` during measure. A grid that is non-Hug on this axis with a
-    /// finite slot has measure's `total` matching arrange's, so Fill commits up front and wrapped
-    /// text shapes correctly. Hug grids keep Fill unresolved (their arrange slot is unknown).
+    /// Phase 4 of [`Self::resolve_axis`], **Commit:** the Fill tracks a finite `total` shared out are
+    /// known too, so their cells measure at them. Under an unbounded one Fill has no size to offer.
     pub(super) fn commit_fill(&mut self, id: GridAxisId, tracks: &[Track]) {
         let r = self.range(id);
         for (resolved, t) in self.resolved_pool[r].iter_mut().zip(tracks) {

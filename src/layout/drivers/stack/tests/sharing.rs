@@ -131,20 +131,26 @@ fn siblings_give_way_in_proportion_to_what_they_can_give() {
     assert_eq!(rig.rect("second"), Rect::new(0.0, 60.0, 120.0, 60.0));
 }
 
-/// The share reaches a scroll through any container that hands a smaller slot down (zstack, grid): the scroll ends at the 70 its header leaves.
+/// The share reaches a scroll through any container that hands a smaller slot down (zstack, stacks, grid): the scroll ends at the 70 its header leaves.
 #[test]
-fn a_share_reaches_through_a_zstack_and_a_grid() {
-    let mut rig = LayoutRig::new();
-    rig.run(SURFACE, |rec| {
-        bounded(rec, |rec| {
-            header(rec, "header");
-            rec.node("zstack", Widget::zstack(), |rec| {
-                scroll(rec, "scroll", Sizing::HUG);
+fn a_share_reaches_through_a_zstack_the_stacks_and_a_grid() {
+    for (label, between) in [
+        ("zstack", Widget::zstack()),
+        ("hstack", Widget::hstack()),
+        ("vstack", Widget::vstack()),
+    ] {
+        let mut rig = LayoutRig::new();
+        rig.run(SURFACE, |rec| {
+            bounded(rec, |rec| {
+                header(rec, "header");
+                rec.node("between", between, |rec| {
+                    scroll(rec, "scroll", Sizing::HUG);
+                });
             });
         });
-    });
-    assert_eq!(rig.rect("zstack").size.h, 70.0);
-    assert_eq!(rig.rect("scroll").size.h, 70.0);
+        assert_eq!(rig.rect("between").size.h, 70.0, "{label}");
+        assert_eq!(rig.rect("scroll").size.h, 70.0, "{label}");
+    }
 
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
@@ -222,7 +228,7 @@ fn scroll_content_does_not_give_way_on_its_panned_axis() {
     }
 }
 
-/// A width is not taken back at arrange: a child keeps the width its text was shaped to and overflows. A Hug grid measures a Fill-column cell at unbounded width, so ten 4-letter words shape as one 343 px line (49 chars at 7 px); in a 200 px stack the cell still takes 343 though its floor is 28.
+/// A width is not taken back at arrange: a child keeps the width its text was shaped to and overflows. Ten 4-letter words on a single line are 343 px (49 chars at 7 px), and in a 200 px stack a Hug grid's cell still takes them.
 #[test]
 fn arrange_does_not_take_a_width_back() {
     let mut rig = LayoutRig::new();
@@ -237,7 +243,7 @@ fn arrange_does_not_take_a_width_back() {
                 rec.text_leaf(
                     "cell",
                     Widget::leaf(),
-                    TextRun::new(&["word"; 10].join(" "), 14.0, TextWrap::WrapWithOverflow),
+                    TextRun::new(&["word"; 10].join(" "), 14.0, TextWrap::SingleLine),
                 );
             });
         });

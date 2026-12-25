@@ -28,7 +28,6 @@ pub(super) struct MeasureCols {
     /// when its slot is smaller than `desired`.
     pub(super) floor: Vec<Size>,
     /// Each node's [`Measured::stable_from`].
-    /// Read by no pass after measure; kept for the next capture.
     pub(super) stable_from: Vec<Size>,
     pub(super) intrinsics: Vec<[f32; SLOT_COUNT]>,
     /// The offer each node was measured at; [`UNMEASURED`] where no measure reached it.

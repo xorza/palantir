@@ -6,6 +6,7 @@ use crate::layout::Layout;
 use crate::layout::cache::measure_snapshot::SubtreeKey;
 use crate::layout::cache::{CaptureTreeInput, MeasureCache};
 use crate::layout::layout_scratch::LayoutScratch;
+use crate::layout::measure_cols::MeasureCols;
 use crate::layout::pass::LayoutPass;
 use crate::layout::plane_input::PlaneInput;
 use crate::layout::text::text_shape_input::TextShapeInput;
@@ -118,7 +119,7 @@ impl LayoutEngine {
             let plane_out = &mut out[plane];
             plane_out.resize_for(tree);
             if tree.records.is_empty() {
-                plane_out.hash_rects();
+                plane_out.finish(&MeasureCols::default());
                 continue;
             }
             self.scratch.resize_for(tree);
@@ -176,7 +177,7 @@ impl LayoutEngine {
             if self.scratch.cache_rebuild {
                 self.cache.capture_container_text(tree, plane_out);
             }
-            out[plane].hash_rects();
+            out[plane].finish(&self.scratch.measure);
         }
         if self.scratch.cache_rebuild {
             self.cache.end_frame();

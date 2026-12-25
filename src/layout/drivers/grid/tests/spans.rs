@@ -567,3 +567,28 @@ fn a_grid_marks_the_axes_its_own_cells_span() {
     assert_eq!(spans("inner"), (false, true), "rows, from its tall cell");
     assert_eq!(spans("single"), (false, false));
 }
+
+/// A Hug grid holds a Fill column's min-content, by which arrange shares its width. In 200, a
+/// fixed 150 across a Hug column of 32 at least and an empty Fill column sets the Fill floor to 118,
+/// so the Hug column measures its text at 82 and keeps 82, with the Fill column after it.
+#[test]
+fn a_hug_grid_holds_the_floor_a_span_gives_its_fill_column() {
+    let mut rig = LayoutRig::new();
+    rig.run(Size::new(200.0, 100.0), |rec| {
+        let tracks = GridTracks {
+            rows: &[Track::HUG; 2],
+            cols: &[Track::HUG, Track::FILL],
+        };
+        rec.grid("grid", Widget::grid(), tracks, |rec| {
+            let text = TextRun::new("aaaa aaaa aaaa", 16.0, TextWrap::WrapWithOverflow);
+            rec.text_leaf("text", Widget::leaf().grid_cell((0, 0)), text);
+            let mark = Widget::leaf().grid_cell((0, 1)).size((10.0, 10.0));
+            rec.leaf("mark", mark);
+            let both = GridCell::at(1, 0).with_span(NonZeroU16::MIN, NonZeroU16::new(2).unwrap());
+            rec.leaf("across", Widget::leaf().grid_cell(both).size((150.0, 10.0)));
+        });
+    });
+    assert_eq!(rig.shaped_text("text").extent.size, Size::new(72.0, 32.0));
+    assert_eq!(rig.rect("mark").min.x, 82.0);
+    assert_eq!(rig.rect("grid").size.w, 200.0);
+}

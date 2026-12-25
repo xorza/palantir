@@ -9,6 +9,7 @@ use crate::common::non_max::NonMaxU32;
 use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::backdrop_key::BackdropKey;
+use crate::primitives::layout::offer::OfferClass;
 use crate::scene::tree::Tree;
 use crate::scene::tree::backdrop_entry::BackdropEntry;
 use crate::scene::tree::iter::{TreeItem, TreeItems};
@@ -25,8 +26,9 @@ use crate::shape::record::ShapeRecord;
 ///
 /// Per-node data is divided by who reads what together:
 ///
-/// - [`Self::cascade_inputs`] is the only per-node hot-path datum: at 8 B/node both the encoder
-///   and damage walks stay cache-dense.
+/// - [`Self::cascade_inputs`] is the only per-node datum both the encoder and damage walks read,
+///   at 8 B/node cache-dense.
+/// - [`Self::offer_classes`] is read beside it where a walk decides whether to skip a subtree.
 /// - [`Self::subtree_paint_rects`] answers "what does this subtree paint" for the encoder's cull
 ///   and damage's moved-subtree pushes, in one column so the answer cannot depend on the asker.
 /// - [`Self::subtree_ends`] serves
@@ -42,6 +44,11 @@ pub(crate) struct PlaneCascade {
     /// arranged rect hash, with the cascade-resolved `invisible` bit high (see
     /// [`CascadeInputHash`]).
     pub(crate) cascade_inputs: Vec<CascadeInputHash>,
+    /// Per-node class of the offer the node was measured at, from
+    /// [`PlaneLayout::offer_classes`]: what is inside the node follows from it, the node's own
+    /// rows do not. Refused: folding it into [`Self::cascade_inputs`], as a Hug box's class moves
+    /// with its content, and a new label would repaint each box around it.
+    pub(crate) offer_classes: Vec<OfferClass>,
     /// Per-node subtree paint rect: the node's own paint extent rolled up with every
     /// descendant's.
     ///
@@ -98,6 +105,7 @@ impl PlaneCascade {
     pub(super) fn reset_for(&mut self, node_count: usize, entries_base: u32) {
         self.cascade_inputs
             .resize(node_count, CascadeInputHash::default());
+        self.offer_classes.resize(node_count, OfferClass::default());
         self.subtree_paint_rects.resize(node_count, Rect::ZERO);
         self.subtree_ends.resize(node_count, 0);
         self.paint_arena.reset_for(node_count);

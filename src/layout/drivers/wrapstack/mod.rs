@@ -134,10 +134,10 @@ impl LayoutDriver for WrapStack {
         let tree = pass.tree();
         let panel = tree.panel(node);
         let line_gap = panel.gaps.line_gap();
-        let cross_avail = axis.cross(inner_avail);
 
-        // Each non-collapsed child is measured once, with `INF` on main and the committed cross
-        // (as Stack's non-Fill children), so wrap text shapes against `cross_avail`.
+        // Each non-collapsed child is measured once at the whole inner offer, as WPF's `WrapPanel`
+        // offers its own constraint: a child takes at most a line of its own, so text wider than
+        // the row wraps or cuts there.
         let mut max_line_main = 0.0f32;
         let mut total_cross = 0.0f32;
         let mut packer = LinePacker::new(axis, panel.gaps.gap(), inner_avail);
@@ -148,11 +148,10 @@ impl LayoutDriver for WrapStack {
             total_cross += line_cross;
             line_count += 1;
         };
-        // Every child is offered an unbounded main, so only the cross carries ranges.
-        let mut stable_cross = 0.0f32;
+        let mut children_stable = Size::ZERO;
         for c in tree.active_children(node) {
-            let d = pass.measure(c, axis.compose_size(f32::INFINITY, cross_avail));
-            stable_cross = stable_cross.max(axis.cross(d.stable_from));
+            let d = pass.measure(c, inner_avail);
+            children_stable = children_stable.max(d.stable_from);
             packer.push(ChildPack::on(axis, d.size), &mut complete_line);
         }
         if packer.line.occupied {
@@ -162,7 +161,7 @@ impl LayoutDriver for WrapStack {
         // One line stays one line under every budget past its length; a break was taken at this
         // budget and moves with it.
         let stable_main = if line_count <= 1 {
-            offer::held_at(max_line_main, axis.main(inner_avail))
+            offer::held_at(max_line_main, axis.main(inner_avail)).max(axis.main(children_stable))
         } else {
             offer::AT_OFFER_ONLY
         };
@@ -173,7 +172,7 @@ impl LayoutDriver for WrapStack {
         ContentMeasure {
             size,
             floor: size,
-            stable_from: axis.compose_size(stable_main, stable_cross),
+            stable_from: axis.compose_size(stable_main, axis.cross(children_stable)),
         }
     }
 

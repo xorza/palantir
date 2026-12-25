@@ -27,12 +27,13 @@ enum Tier {
     Untracked,
     /// No snapshot; everything this node paints is new.
     Added,
-    /// Authoring, cascade state and parent all match, so every descendant is bit-identical
+    /// Authoring, cascade state, offer class and parent all match, so every descendant is bit-identical
     /// (`layout`'s module doc, "A subtree's rects follow from its node") and the walk jumps the
     /// subtree. An idle frame takes this at the root.
     SubtreeUnchanged,
-    /// Authoring and parent match but `cascade_input` moved (scroll, pan, sibling shift). Rows are
-    /// unchanged, so damage is the subtree's prior extent ∪ current one, not the per-row flood.
+    /// Authoring and parent match but `cascade_input` moved (scroll, pan, sibling shift) or the
+    /// class of the offer did. Rows keep their content, or under another offer may differ inside the
+    /// extent, so damage is the subtree's prior extent ∪ current one, not the per-row flood.
     SubtreeMoved,
     /// This node is unchanged; a descendant is not. Only the rollup refreshes.
     DescendantChanged,
@@ -104,6 +105,7 @@ impl PlaneWalk<'_> {
             hash: self.frame.tree.rollups.node[i],
             subtree_hash: self.frame.tree.rollups.subtree[i],
             cascade_input: self.frame.cascade.cascade_inputs[i],
+            offer_class: self.frame.cascade.offer_classes[i],
             parent_key,
         }
     }
@@ -141,8 +143,11 @@ impl PlaneWalk<'_> {
         let same_parent = prev.parent_key == parent_key;
         let same_subtree = prev.subtree_hash == self.frame.tree.rollups.subtree[i];
         let same_cascade = prev.cascade_input == self.frame.cascade.cascade_inputs[i];
+        let same_offer = prev.offer_class == self.frame.cascade.offer_classes[i];
         match () {
-            () if same_parent && same_subtree && same_cascade => Tier::SubtreeUnchanged,
+            () if same_parent && same_subtree && same_cascade && same_offer => {
+                Tier::SubtreeUnchanged
+            }
             () if same_parent && same_subtree => Tier::SubtreeMoved,
             () if same_parent && same_cascade && prev.hash == self.frame.tree.rollups.node[i] => {
                 Tier::DescendantChanged
@@ -177,12 +182,13 @@ impl PlaneWalk<'_> {
 
     fn on_descendant_changed(&mut self, node: Visit) -> usize {
         // `classify` read this snapshot first, so the bucket exists; a miss would leave a stale
-        // subtree hash forever.
+        // subtree hash forever. The offer class reaches only what is inside the node.
         let snap = self
             .prev
             .get_mut(&node.widget_id)
             .expect("DescendantChanged is classified from this node's own snapshot");
         snap.subtree_hash = self.frame.tree.rollups.subtree[node.i];
+        snap.offer_class = self.frame.cascade.offer_classes[node.i];
         1
     }
 
@@ -257,7 +263,7 @@ impl PlaneWalk<'_> {
     /// then re-baseline every node in it.
     ///
     /// Equal `subtree_hash` pins each painting node's row count, so the in-place `copy_from_slice`
-    /// is sound and only `cascade_input` refreshes. A node the cascade made invisible has no rows
+    /// is sound and only `cascade_input` and `offer_class` refresh. A node the cascade made invisible has no rows
     /// and is evicted here. A node with no snapshot is inserted when a move brings its rows
     /// on-surface.
     fn on_subtree_moved(&mut self, i: usize) -> usize {
@@ -277,6 +283,7 @@ impl PlaneWalk<'_> {
             }
             if let Some(snap) = self.prev.get_mut(&widget_id) {
                 snap.cascade_input = self.frame.cascade.cascade_inputs[j];
+                snap.offer_class = self.frame.cascade.offer_classes[j];
                 let paint_span = snap.paint_span;
                 prev_extent =
                     prev_extent.union(self.paints.slots[paint_span.range()].union_screens());
