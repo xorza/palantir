@@ -286,6 +286,11 @@ impl Column {
         let panel = Panel::zstack().size(SizeSpec::FILL_W);
         panel.show(ui, |ui| {
             let shown = self.text(text, style).size(SizeSpec::FILL_W).show(ui);
+            // Read for its watch: a move over a text that senses nothing asks for no frame, and the
+            // caret would stay behind.
+            if ui.pointer_pos().is_none() {
+                return;
+            }
             let Some((pos, rect)) = shown.pointer_local.zip(shown.layout_rect) else {
                 return;
             };
