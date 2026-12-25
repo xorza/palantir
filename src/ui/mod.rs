@@ -677,7 +677,9 @@ impl Ui {
     /// # }
     /// ```
     ///
-    /// Always `false` headless.
+    /// An [`OffscreenHost`](crate::OffscreenHost) asks no close, so it is always `false` there; a
+    /// [`Harness`](crate::Harness) asks one through
+    /// [`request_close`](crate::Harness::request_close).
     #[inline]
     pub const fn close_requested(&self) -> bool {
         self.host.window_frame.edges.close_requested

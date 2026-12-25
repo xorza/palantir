@@ -136,8 +136,9 @@ pub struct Harness {
     windows: WindowLog,
 }
 
-/// The last frame's window commands, and the windows they hold open, an open of one already open
-/// left out, as a host ignores it. Bounded by the windows an app opens, each held once.
+/// The window commands filed since the last public call that ran frames began, and the windows they
+/// hold open, an open of one already open left out, as a host ignores it. Bounded by the windows an
+/// app opens and closes in one call.
 #[derive(Debug)]
 struct WindowLog {
     commands: Vec<WindowCommand>,
@@ -153,21 +154,35 @@ impl WindowLog {
         }
     }
 
-    /// Keep `commands`, a frame's, in place of the last frame's. Every close is kept: the
-    /// harness's own window can close and come back with no open, as an app launched again in it
-    /// does, and close again.
-    fn file(&mut self, commands: impl IntoIterator<Item = WindowCommand>) {
+    /// A public call that runs frames begins: what the calls before it filed goes.
+    fn begin(&mut self) {
         self.commands.clear();
+    }
+
+    /// Keep `commands`, a frame's, after the call's others. A window closes once a call, however
+    /// many of its frames ask it, until an open of it follows. The next call keeps its close again:
+    /// the harness's own window can close and come back with no open, as an app launched again in
+    /// it does.
+    fn file(&mut self, commands: impl IntoIterator<Item = WindowCommand>) {
         for command in commands {
             let token = command.token();
             let held = self.open.iter().position(|&open| open == token);
-            match (&command, held) {
-                (WindowCommand::Open { .. }, Some(_)) => continue,
-                (WindowCommand::Open { .. }, None) => self.open.push(token),
-                (WindowCommand::Close(_), Some(idx)) => {
-                    self.open.swap_remove(idx);
+            match &command {
+                WindowCommand::Open { .. } => {
+                    if held.is_some() {
+                        continue;
+                    }
+                    self.open.push(token);
                 }
-                (WindowCommand::Close(_), None) => {}
+                WindowCommand::Close(_) => {
+                    let last = self.commands.iter().rev().find(|c| c.token() == token);
+                    if matches!(last, Some(WindowCommand::Close(_))) {
+                        continue;
+                    }
+                    if let Some(idx) = held {
+                        self.open.swap_remove(idx);
+                    }
+                }
             }
             self.commands.push(command);
         }
@@ -273,12 +288,13 @@ impl Harness {
 
     /// [`Self::frame_app`] with the render plan and the passes behind its report.
     pub(crate) fn frame_app_recorded(&mut self, app: &mut impl App) -> RecordedFrame {
-        self.deliver_held_input(app);
-        self.drive(app)
+        self.windows.begin();
+        self.frame_after_held(app)
     }
 
     /// Exactly one frame, delivering nothing held.
     pub fn step(&mut self, mut record: impl FnMut(&mut Ui)) -> FrameReport {
+        self.windows.begin();
         self.drive(&mut record).report()
     }
 
@@ -288,11 +304,12 @@ impl Harness {
     ///
     /// When the frame ran no record pass (rule 9).
     pub fn frame_value<R>(&mut self, mut record: impl FnMut(&mut Ui) -> R) -> R {
+        self.windows.begin();
         self.deliver_held_input(&mut |ui: &mut Ui| {
             record(ui);
         });
         let mut first = None;
-        self.step(|ui| {
+        self.drive(&mut |ui: &mut Ui| {
             // `record` runs on every pass: skipping it would record an empty tree.
             let value = record(ui);
             if ui.record_pass() == RecordPass::First {
@@ -315,8 +332,9 @@ impl Harness {
 
     /// `frames` frames of `record` whose reports go unread; two is the usual least.
     pub fn prime(&mut self, frames: u32, mut record: impl FnMut(&mut Ui)) {
+        self.windows.begin();
         for _ in 0..frames {
-            self.frame(&mut record);
+            self.frame_after_held(&mut record);
         }
     }
 
@@ -342,9 +360,10 @@ impl Harness {
     /// short with no sign.
     pub fn advance_frames(&mut self, frames: u32, dt: Duration, mut record: impl FnMut(&mut Ui)) {
         Self::assert_frame_dt(dt);
+        self.windows.begin();
         for _ in 0..frames {
             self.advance(dt);
-            self.frame(&mut record);
+            self.frame_after_held(&mut record);
         }
     }
 
@@ -352,7 +371,18 @@ impl Harness {
     /// clicks. Runs no frame.
     pub fn advance_past_double_click(&mut self) -> &mut Self {
         let interval = self.ui().double_click_interval();
-        self.advance(interval + Duration::from_millis(1))
+        self.advance(interval + Duration::from_millis(1));
+        // A press from before the clock was set back lies ahead of it.
+        self.time = self.time.max(self.next_click_run().unwrap_or_default());
+        self
+    }
+
+    /// The first time a press starts a new run of clicks, past the double-click interval of the last
+    /// one; `None` before the first press.
+    fn next_click_run(&self) -> Option<Duration> {
+        let interval = self.ui().double_click_interval();
+        let pressed = self.last_press?;
+        Some(pressed + interval + Duration::from_millis(1))
     }
 
     /// Give the window `size` physical pixels from the next frame on, which reads the change as a
@@ -381,8 +411,8 @@ impl Harness {
     }
 
     /// Ask the window to close, as its close button does: the next frame reads
-    /// [`Ui::close_requested`], and [`Self::window_commands`] holds the close unless that frame calls
-    /// [`Ui::keep_open`].
+    /// [`Ui::close_requested`], and the [`Self::window_commands`] of the call that runs it hold the
+    /// close unless that frame calls [`Ui::keep_open`].
     pub const fn request_close(&mut self) -> &mut Self {
         self.window.frames.request_close();
         self
@@ -728,10 +758,11 @@ impl Harness {
         self.ui().state::<S>(id)
     }
 
-    /// The windows the last frame opened or closed, in the order called, as
-    /// [`OffscreenHost::window_commands`](crate::OffscreenHost::window_commands) reads them. A
-    /// harness has one window and records the rest; an open of a window already open is left out,
-    /// as a host ignores it.
+    /// The windows opened and closed by the frames of the last call that ran any, in the order
+    /// called: one call may run several, as [`Self::frame`] runs the frames held input owes, and a
+    /// [session](Self::session)'s play a frame for each edge. A harness has one window and records
+    /// the rest; an open of a window already open is left out, as a host ignores it, and a close
+    /// that repeats the last one in the same call.
     pub fn window_commands(&self) -> &[WindowCommand] {
         &self.windows.commands
     }
@@ -839,6 +870,7 @@ impl Harness {
         if !self.paint.paints() {
             return Err(PlayError::NoPixels);
         }
+        self.windows.begin();
         self.run_frame(app);
         let target = self
             .paint
@@ -855,6 +887,12 @@ impl Harness {
     /// The window's `Ui`, to change what no method here changes.
     pub const fn ui_mut(&mut self) -> &mut Ui {
         self.window.frames.ui_mut()
+    }
+
+    /// One frame of `app`, after those held input owes.
+    fn frame_after_held(&mut self, app: &mut impl App) -> RecordedFrame {
+        self.deliver_held_input(app);
+        self.drive(app)
     }
 
     fn deliver_held_input(&mut self, app: &mut impl App) {
@@ -903,9 +941,10 @@ impl Harness {
 
     /// Frames of `app` until it settles, as [a session's settle](crate::AgentWindow::settle) runs
     /// them; the frames recorded. Only a frame that asks for another counts against
-    /// [`settle_frames`](crate::HarnessBuilder::settle_frames): a frame a busy app's wake brought
-    /// is its progress, and the wait for the next wake starts again after each. Past `limit` of real
-    /// time it ends unsettled.
+    /// [`settle_frames`](crate::HarnessBuilder::settle_frames), and none while the app is busy,
+    /// whose work the frames wait on: one that asks as it works, as a progress spinner does, gets a
+    /// frame's time of real time for its next wake before each. Past `limit` of real time it ends
+    /// unsettled.
     fn settle_frames_of(&mut self, app: &mut impl App, limit: Duration) -> Result<u32, PlayError> {
         let first = self.ui().record_frame_idx();
         let began = Instant::now();
@@ -921,18 +960,27 @@ impl Harness {
                 if self.is_device_lost() {
                     return Err(PlayError::DeviceLost);
                 }
-                asking += 1;
-                if asking == self.pace.settle_frames.get() {
-                    return Err(PlayError::Unsettled {
-                        frames_recorded: play::frames_recorded(first, self.ui().record_frame_idx()),
-                    });
+                if !busy {
+                    asking += 1;
+                    if asking == self.pace.settle_frames.get() {
+                        return Err(PlayError::Unsettled {
+                            frames_recorded: play::frames_recorded(
+                                first,
+                                self.ui().record_frame_idx(),
+                            ),
+                        });
+                    }
                 }
                 if screenshots {
                     device_answered(self.wait_for_gpu())?;
                 }
                 let waited = began.elapsed();
-                if waited >= limit {
+                if waited >= limit || (busy && waited > busy_limit) {
                     return Err(PlayError::StillBusy { waited });
+                }
+                if busy {
+                    let wait = self.pace.frame_dt.min(limit - waited);
+                    self.window.wait_for_wake(wait);
                 }
                 continue;
             }
@@ -963,7 +1011,7 @@ impl Harness {
     /// One frame of `app`, one frame's time after the last.
     fn next_frame(&mut self, app: &mut impl App) -> FrameReport {
         self.advance(self.pace.frame_dt);
-        self.frame_app(app)
+        self.frame_after_held(app).report()
     }
 
     fn spec(&self) -> FrameSpec {
@@ -1279,6 +1327,7 @@ pub(crate) mod internals {
             &mut self,
             mut record: impl FnMut(&mut Ui) -> R,
         ) -> Passes<R> {
+            self.windows.begin();
             self.deliver_held_input(&mut |ui: &mut Ui| {
                 record(ui);
             });

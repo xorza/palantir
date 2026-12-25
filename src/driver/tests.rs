@@ -1,5 +1,6 @@
 use crate::driver::action::Action;
-use crate::driver::error::{LocateError, PlayError};
+use crate::driver::agent_window::AgentWindow;
+use crate::driver::error::{LocateError, PlayError, StepError};
 use crate::driver::locate_miss::LocateMiss;
 use crate::driver::locator::{Found, Locate, Locator, Reach};
 use crate::driver::play::{self, Stage};
@@ -7,16 +8,21 @@ use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
+use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
+use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
+use crate::widgets::block::Block;
 use crate::widgets::button::Button;
+use crate::widgets::modal::Modal;
 use crate::widgets::panel::Panel;
+use crate::widgets::scroll::Scroll;
 use crate::widgets::text::Text;
 use glam::{UVec2, Vec2};
 use std::cmp::Ordering;
@@ -226,6 +232,145 @@ fn a_locator_says_why_it_found_nothing() {
         text("One").point_for(&(), h.ui(), Reach::Press),
         Ok(Vec2::new(40.0, 20.0))
     );
+}
+
+/// An offset place is tested where it lands: a 200 × 40 row that clicks, with a button over its
+/// center (100, 20), is covered there, free at (10, 20), and covered at (180, 20) by a sibling over
+/// its last 40 px. Past its edge nothing covers it, as the place is beside it.
+#[test]
+fn an_offset_widget_is_reached_where_it_lands() {
+    let row = WidgetId::from_hash("row");
+    let mut h = Harness::new(UVec2::new(400, 300));
+    h.prime(2, |ui| {
+        Panel::canvas()
+            .auto_id()
+            .size(SizeSpec::FILL)
+            .show(ui, |ui| {
+                let block = |ui: &mut Ui, id, pos, size: (f32, f32)| {
+                    Block::new()
+                        .id(id)
+                        .sense(Sense::CLICK)
+                        .size(size)
+                        .at(pos)
+                        .show(ui);
+                };
+                block(ui, row, Vec2::ZERO, (200.0, 40.0));
+                let button = WidgetId::from_hash("button");
+                block(ui, button, Vec2::new(80.0, 10.0), (40.0, 20.0));
+                let sibling = WidgetId::from_hash("sibling");
+                block(ui, sibling, Vec2::new(160.0, 0.0), (40.0, 40.0));
+            });
+    });
+    for (x, reached) in [(0.0, false), (-90.0, true), (80.0, false), (110.0, true)] {
+        let locator = Locator::from(row).offset(Vec2::new(x, 0.0));
+        let point = Vec2::new(100.0 + x, 20.0);
+        let want = if reached {
+            Ok(Found {
+                rect: Rect::new(x, 0.0, 200.0, 40.0),
+                point,
+            })
+        } else {
+            Err(LocateError::Covered {
+                locator: format!("{locator:?}"),
+                point,
+            })
+        };
+        assert_eq!(find(&h, &locator), want, "{x}");
+    }
+}
+
+/// A widget that only scrolls is reached at its center, (50, 50), whatever lies inside it, a scroll
+/// of its own included, and under a widget that takes no scroll; a dialog takes the scroll from it,
+/// so a play that scrolls or pinches there fails at its step. One that only takes focus is covered
+/// by what a press lands on.
+#[test]
+fn a_scroll_under_a_dialog_is_covered() {
+    let list = WidgetId::from_hash("list");
+    let field = WidgetId::from_hash("field");
+    let scene = |ui: &mut Ui, nested: bool, label: bool, dialog: bool, press: bool| {
+        Panel::canvas()
+            .auto_id()
+            .size(SizeSpec::FILL)
+            .show(ui, |ui| {
+                Scroll::vertical().id(list).size(100.0).show(ui, |ui| {
+                    if nested {
+                        let inner = Scroll::vertical().id(WidgetId::from_hash("inner"));
+                        inner.size(100.0).show(ui, |ui| {
+                            Block::new().auto_id().size((50.0, 300.0)).show(ui);
+                        });
+                    }
+                    Block::new().auto_id().size((50.0, 300.0)).show(ui);
+                });
+                if label {
+                    let label = Block::new().auto_id().sense(Sense::CLICK);
+                    label.size(100.0).show(ui);
+                }
+                let at = Vec2::new(200.0, 0.0);
+                Block::new()
+                    .id(field)
+                    .focusable(true)
+                    .size(20.0)
+                    .at(at)
+                    .show(ui);
+                if press {
+                    let over = Block::new().auto_id().sense(Sense::CLICK);
+                    over.size(20.0).at(at).show(ui);
+                }
+            });
+        if dialog {
+            Modal::new().show(ui, |ui| {
+                Block::new().auto_id().size(20.0).show(ui);
+            });
+        }
+    };
+    let locator = Locator::from(list);
+    let covered = LocateError::Covered {
+        locator: format!("{locator:?}"),
+        point: Vec2::new(50.0, 50.0),
+    };
+    for (nested, label, dialog) in [
+        (false, false, false),
+        (true, false, false),
+        (false, true, false),
+        (false, false, true),
+    ] {
+        let mut h = Harness::new(UVec2::new(400, 300));
+        let mut app = |ui: &mut Ui| scene(ui, nested, label, dialog, false);
+        h.prime(3, app);
+        let found = find(&h, &locator).map(|found| found.point);
+        let played = [
+            Action::Scroll {
+                at: locator.clone(),
+                delta: WheelDelta::pixels(Vec2::new(0.0, 10.0)),
+            },
+            Action::Pinch {
+                at: locator.clone(),
+                factor: ZoomFactor::new(1.5).unwrap(),
+            },
+        ]
+        .map(|action| h.session(&mut app).play(&[action]).map(drop));
+        let label = format!("nested {nested}, label {label}, dialog {dialog}");
+        if dialog {
+            assert_eq!(found, Err(covered.clone()), "{label}");
+            let refused = Err(StepError {
+                step: 0,
+                source: PlayError::Locate(covered.clone()),
+            });
+            assert_eq!(played, [refused.clone(), refused], "{label}");
+        } else {
+            assert_eq!(found, Ok(Vec2::new(50.0, 50.0)), "{label}");
+            assert_eq!(played, [Ok(()), Ok(())], "{label}");
+        }
+    }
+    for press in [false, true] {
+        let mut h = Harness::new(UVec2::new(400, 300));
+        h.prime(2, |ui| scene(ui, false, false, false, press));
+        assert_eq!(
+            find(&h, &field.into()).is_ok(),
+            !press,
+            "a press over it: {press}"
+        );
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -487,10 +632,9 @@ fn a_failed_frame_releases_what_the_step_holds() {
         mods,
     };
     let plain_click = Action::click(at.clone());
-    let double = Action::DoubleClick(at);
     let hover = [MoveTo(10.0), Settle, Space];
     let one_click = [Press, Frame, Release, Frame];
-    let cases: [(&str, Action, Option<u64>, Vec<Seen>); 19] = [
+    let cases: [(&str, Action, Option<u64>, Vec<Seen>); 18] = [
         (
             "a key up",
             Action::KeyUp(chord),
@@ -661,16 +805,10 @@ fn a_failed_frame_releases_what_the_step_holds() {
             .concat(),
         ),
         (
-            "a double click's first click fails",
-            double.clone(),
-            Some(0),
-            [&hover[..], &[Press, Frame, Release, Noted]].concat(),
-        ),
-        (
-            "a double click's second click fails",
-            double,
-            Some(2),
-            [&hover[..], &one_click[..], &[Press, Frame, Release, Noted]].concat(),
+            "a double click, its four edges at once",
+            Action::DoubleClick(at),
+            None,
+            [&hover[..], &[Press, Release, Press, Release, Noted, Settle]].concat(),
         ),
     ];
     for (label, action, fail_from, want) in cases {

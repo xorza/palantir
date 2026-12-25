@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 5 batches, 35 items
+- [Part 2: Plan](#part-2-plan): 4 batches, 28 items
 
 # Part 1: Proposal
 
@@ -892,11 +892,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
 
 - **The damage sweep loses what no recorded decision reads** (`DMG-4`): the report without a GPU, the second
   score and one policy. Refused: the report alone kept, as a unit test pins the decisions it lists.
-- **The locator refuses what a person could not reach, and a call keeps every command it filed** (`HRN-1`,
-  `HRN-2`, `HRN-3`), a change of documented behavior and of no signature. Playwright acts only where the
-  target is "the hit target of the pointer event at the action point"
-  ([actionability](https://playwright.dev/docs/actionability#receives-events)). Refused: the limits as
-  lines of the docs, with which a test passes on input that never arrived.
 - **Only a wheel's notches, lines and pages turn sideways, never pixels** (`INP-5`). Flutter flips the
   axis for a physical mouse wheel alone, as "on a trackpad, all directional axes are available to the
   user"
@@ -1000,7 +995,6 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 16 Harness and driver | nothing |
 | 17 Device memory and timing | nothing |
 | 18 Backend structure, no behavior change | 17 |
 | 19 Oracle, order test, benches | nothing |
@@ -1011,35 +1005,6 @@ Two runs no test can stand in for remain beside their items: the image band benc
 close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
 another, on macOS, Windows and Linux. When the editor app takes this version, the doc of its
 `drag_handles` changes, as it says that the latch ignores the sense.
-
-## Batch 16: Harness and driver
-
-Files: `driver/`, `cascade/mod.rs`, `host/harness/`, `host/winit/remote/`, `ui/mod.rs`.
-
-- [ ] **HRN-1** `driver/locator.rs:145,264`: a locator with an offset checks the widget's center.
-  **Seen:** a free point refused as `Covered (100, 20)`. Target: `reached` takes the offset, and tests the
-  moved point while it is inside. Tests: a row with a button at its center, offset (−90, 0): found at (10,
-  20); a sibling over (160, 0), offset (80, 0): `Covered { (180, 20) }`.
-- [ ] **HRN-2** `driver/locator.rs:270`: a scroll or a pinch over a covered list passes and does nothing,
-  **seen**. Target: `Cascade::is_covered` for a widget with no click or hover route. Tests: free is `Ok` at
-  (50, 50); under a dialog `Covered`; with a nested scroll at its center `Ok`; `play` fails at step 0.
-- [ ] **HRN-3** `host/harness/mod.rs:159,898`: one public call may run several frames, and each clears the
-  commands of the one before. **Seen:** a close is lost. Target: `WindowLog::begin` once a public call, one
-  close kept a token and call; correct the docs at `:384` and `:730`. Tests: a click, a close request and
-  a frame give the close; `play` of a Quit button too; `keep_open` gives none; two buttons that open a
-  window each give both.
-- [ ] **HRN-4** `driver/play.rs:95,229`: a remote double click waits two frames between its presses, so on
-  frames of 260 ms it is two clicks. Target: all four edges, then one settle. `HarnessStage` repeats
-  `HarnessSession` and goes in the same change. Tests: the order
-  `[MoveTo, Settle, Space, Press, Release, Press, Release, Noted, Settle]`; an interval of 1 ms still
-  counts 2.
-- [ ] **HRN-5** `host/harness/mod.rs:918`: a busy app that also asks for frames settles on a remote and
-  fails on a harness. Target: in the asking arm wait up to a frame for a wake while busy, uncounted, under
-  the same limit. Tests: busy for 50 ms with 2 settle frames is `Ok`; an endless one is `StillBusy`.
-- [ ] **HRN-7** `host/harness/harness_session.rs:185`: after the clock is set back, a played click may count
-  as a double. Target: `time.max(pressed + interval + 1 ms)`. Test: press at 10 s, set 5 s: a count of 1.
-- [ ] **HRN-6** `ui/mod.rs:639` says a headless host is never asked to close. A `Harness` is, by
-  `request_close`.
 
 ## Batch 17: Device memory and timing
 

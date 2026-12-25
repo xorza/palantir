@@ -10,6 +10,7 @@ use crate::gpu::test_gpu::{
 };
 use crate::host::harness::harness_builder::HarnessDepth;
 use crate::host::harness::{Harness, device_answered};
+use crate::input::capture::DOUBLE_CLICK_INTERVAL;
 use crate::internals::panic_probe::assert_panics_with;
 use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
@@ -36,6 +37,7 @@ use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
 use crate::window::screenshot::MAX_PENDING_SCREENSHOTS;
 use crate::window::window_commands::WindowCommand;
+use crate::window::window_commands::internals::Seen;
 use crate::window::window_config::WindowConfig;
 use crate::window::window_token::WindowToken;
 use glam::{UVec2, Vec2};
@@ -46,7 +48,7 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn tile(ui: &mut Ui) {
     Block::new()
@@ -170,6 +172,83 @@ fn each_frame_shows_the_window_commands_it_filed() {
             [WindowCommand::Close(WindowToken(0))]
         ));
     }
+}
+
+/// One call may run several frames, as a frame after a click runs the press and the release, and a
+/// play a frame an edge: what any of them opened or closed stands until the next call. A close an
+/// app repeats each frame shows once a call, and one the app vetoes shows nowhere.
+#[test]
+fn a_call_keeps_the_window_commands_of_all_its_frames() {
+    let quit = |ui: &mut Ui| {
+        let quit = Button::new().id(WidgetId::from_hash("quit")).label("Quit");
+        if quit.show(ui).clicked() {
+            ui.close_window(Harness::WINDOW);
+        }
+    };
+    let close = [Seen::Close(Harness::WINDOW)];
+    let size = UVec2::new(200, 100);
+
+    // The close is asked for the first of the two frames, the press's.
+    let mut h = Harness::mono(size);
+    h.prime(2, quit);
+    h.click(Vec2::new(150.0, 80.0));
+    h.request_close();
+    h.frame(quit);
+    assert_eq!(Seen::all(h.window_commands()), close);
+    h.frame(quit);
+    assert_eq!(
+        Seen::all(h.window_commands()),
+        [],
+        "the next call files its own"
+    );
+    h.request_close();
+    h.prime(3, quit);
+    assert_eq!(Seen::all(h.window_commands()), close, "a prime is one call");
+    h.request_close();
+    h.frame(|ui: &mut Ui| ui.keep_open());
+    assert_eq!(Seen::all(h.window_commands()), []);
+    h.advance_frames(3, Duration::from_millis(16), |ui: &mut Ui| {
+        ui.close_window(Harness::WINDOW);
+    });
+    assert_eq!(
+        Seen::all(h.window_commands()),
+        close,
+        "asked each frame, closed once"
+    );
+    h.step(quit);
+    assert_eq!(Seen::all(h.window_commands()), []);
+
+    let mut app = quit;
+    h.session(&mut app).play(&[Action::click("Quit")]).unwrap();
+    assert_eq!(
+        Seen::all(h.window_commands()),
+        close,
+        "the settle after it runs on"
+    );
+    h.session(&mut app).settle().unwrap();
+    assert_eq!(Seen::all(h.window_commands()), []);
+
+    let mut app = |ui: &mut Ui| {
+        Panel::hstack().auto_id().show(ui, |ui| {
+            for (label, token) in [("A", WindowToken(3)), ("B", WindowToken(4))] {
+                let button = Button::new().id(WidgetId::from_hash(label)).label(label);
+                if button.show(ui).clicked() {
+                    ui.open_window(token, WindowConfig::new(label));
+                }
+            }
+        });
+    };
+    let mut h = Harness::mono(size);
+    h.prime(2, app);
+    let clicks = [Action::click("A"), Action::click("B")];
+    h.session(&mut app).play(&clicks).unwrap();
+    assert_eq!(
+        Seen::all(h.window_commands()),
+        [
+            Seen::Open(WindowToken(3), "A"),
+            Seen::Open(WindowToken(4), "B")
+        ]
+    );
 }
 
 /// The app a person plays: buttons 80 × 24 on a canvas, "One" at (10, 10) and two "Twin" at
@@ -313,6 +392,34 @@ fn play_acts_as_a_person() {
         .play(&[Action::<Infallible>::DoubleClick("One".into())])
         .unwrap();
     assert_eq!(app.double, 1, "one double click");
+
+    // Its two presses go in at once, so an interval shorter than one of the harness's frames, as
+    // slow frames are on a live window, still finds them one run.
+    h.window
+        .cpu
+        .resources
+        .settings()
+        .set_double_click_interval(Duration::from_millis(1));
+    h.session(&mut app)
+        .play(&[Action::<Infallible>::DoubleClick("One".into())])
+        .unwrap();
+    assert_eq!(app.double, 2, "a double click over slow frames");
+    h.window
+        .cpu
+        .resources
+        .settings()
+        .set_double_click_interval(DOUBLE_CLICK_INTERVAL);
+
+    // A clock set back leaves the last press ahead of it, which a played click still waits out.
+    h.advance_past_double_click();
+    h.set_time(Duration::from_secs(10));
+    h.click("One");
+    h.frame_app(&mut app);
+    h.set_time(Duration::from_secs(5));
+    let before = (app.one, app.double);
+    h.session(&mut app).play(&[Action::click("One")]).unwrap();
+    assert_eq!((app.one, app.double), (before.0 + 1, before.1));
+    app.double = 1;
 
     // A press of the harness's own counts too: the played one waits it out.
     h.advance_past_double_click();
@@ -606,6 +713,55 @@ fn a_settle_waits_for_a_busy_apps_wake() {
         }
         other => panic!("an endless busy app holds the settle to its bound: {other:?}"),
     }
+}
+
+/// An app that asks a frame each time it works, as one with a progress spinner does, settles once
+/// its work ends, though the frames it asks for pass the two that bound a settle; work that never
+/// ends fails the settle at twenty background waits, as work that asks for none does. The spinner
+/// that turns on after the work is an animation that never ends.
+#[test]
+fn a_busy_app_that_asks_for_frames_settles_when_its_work_ends() {
+    #[derive(Debug)]
+    struct Spinner {
+        ends: Option<Instant>,
+        turns_on: bool,
+    }
+
+    impl App for Spinner {
+        fn record(&mut self, _window: WindowToken, ui: &mut Ui) {
+            tile(ui);
+            if self.is_busy() || self.turns_on {
+                ui.request_repaint();
+            }
+        }
+
+        fn is_busy(&self) -> bool {
+            self.ends.is_none_or(|ends| Instant::now() < ends)
+        }
+    }
+
+    let settle = |work: Option<Duration>, turns_on: bool| {
+        let mut h = Harness::builder(UVec2::new(64, 32))
+            .mono()
+            .settle_frames(NonZeroU32::new(2).unwrap())
+            .background_wait(Duration::from_millis(5))
+            .build();
+        let mut app = Spinner {
+            ends: work.map(|work| Instant::now() + work),
+            turns_on,
+        };
+        h.session(&mut app).settle()
+    };
+    let work = Duration::from_millis(50);
+    let settled = settle(Some(work), false);
+    assert!(settled.is_ok(), "{settled:?}");
+    let on = settle(Some(work), true);
+    assert!(matches!(on, Err(PlayError::Unsettled { .. })), "{on:?}");
+    let endless = settle(None, false);
+    assert!(
+        matches!(endless, Err(PlayError::StillBusy { waited }) if waited > 2 * work),
+        "{endless:?}"
+    );
 }
 
 /// A settle with a limit ends still busy there, whatever keeps the window from settling: work that

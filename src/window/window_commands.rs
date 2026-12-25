@@ -110,15 +110,21 @@ pub(crate) mod internals {
         Close(WindowToken),
     }
 
-    impl WindowCommands {
-        pub(crate) fn seen(&self) -> Vec<Seen<'_>> {
-            self.ops
+    impl<'a> Seen<'a> {
+        pub(crate) fn all(commands: &'a [WindowCommand]) -> Vec<Self> {
+            commands
                 .iter()
-                .map(|op| match op {
-                    WindowCommand::Open { token, config } => Seen::Open(*token, &config.title),
-                    WindowCommand::Close(token) => Seen::Close(*token),
+                .map(|command| match command {
+                    WindowCommand::Open { token, config } => Self::Open(*token, &config.title),
+                    WindowCommand::Close(token) => Self::Close(*token),
                 })
                 .collect()
+        }
+    }
+
+    impl WindowCommands {
+        pub(crate) fn seen(&self) -> Vec<Seen<'_>> {
+            Seen::all(&self.ops)
         }
 
         pub(crate) const fn capacity(&self) -> usize {

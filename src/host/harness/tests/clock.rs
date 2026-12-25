@@ -60,6 +60,13 @@ fn one_clock_stamps_both_frames_and_input() {
     harness.double_click(INSIDE);
     let sixth = harness.response_in(support::target(), support::button);
     assert!(sixth.left.double_clicked(), "one call is one double click");
+
+    // Set back, the clock still moves past the press that lies ahead of it.
+    harness.set_time(Duration::ZERO).advance_past_double_click();
+    harness.click(INSIDE);
+    let seventh = harness.response_in(support::target(), support::button);
+    assert!(seventh.left.clicked());
+    assert_eq!(seventh.left.click_count(), 1, "a new run after a set back");
 }
 
 #[test]

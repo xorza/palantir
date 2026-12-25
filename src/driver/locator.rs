@@ -122,7 +122,8 @@ impl<X> Locator<X> {
         self
     }
 
-    /// This place moved by `by` logical pixels, after the pick; offsets add.
+    /// This place moved by `by` logical pixels, after the pick; offsets add. A widget must be
+    /// reached at the moved point while that is inside it, and not at all once it is outside.
     #[must_use]
     pub fn offset(mut self, by: Vec2) -> Self {
         self.offset += by;
@@ -130,7 +131,9 @@ impl<X> Locator<X> {
     }
 
     /// The one place this names in the last frame `ui` ran of `app`. A widget must be visible
-    /// and the topmost interactive widget at its center, so a press there reaches it.
+    /// and take the input at its center, moved by the [offset](Self::offset): the topmost there
+    /// that clicks, or hovers, as it does, and for one that only scrolls or takes focus, with
+    /// nothing over it that would take that input.
     ///
     /// # Errors
     ///
@@ -206,7 +209,7 @@ impl<X> Locator<X> {
                     if widget.clipped {
                         hidden = true;
                     } else {
-                        match reached(ui, widget, locator) {
+                        match reached(ui, widget, self.offset, locator) {
                             Ok(found) => out.push(found),
                             Err(error) => covered = covered.or(Some(error)),
                         }
@@ -237,7 +240,7 @@ impl<X> Locator<X> {
                 if widget.clipped {
                     return Err(LocateError::OffScreen { locator: locator() });
                 }
-                out.push(reached(ui, widget, locator)?);
+                out.push(reached(ui, widget, self.offset, locator)?);
             }
             Target::App(place) => {
                 place
@@ -259,24 +262,35 @@ impl<X> Locator<X> {
     }
 }
 
-/// `widget` pressed at its center, when the input it senses reaches it there by its
-/// [routing](Sense::routing).
+/// `widget` at its center, when the input it senses reaches it at the center moved by `offset`. A
+/// point outside it is a place beside it, which nothing about the widget covers.
 fn reached(
     ui: &Ui,
     widget: &InspectedWidget,
+    offset: Vec2,
     locator: impl Fn() -> String,
 ) -> Result<Found, LocateError> {
     let found = Found::center_of(widget.rect);
-    let Some(routes) = widget.sense.routing() else {
+    let point = found.point + offset;
+    if !widget.rect.contains(point) {
         return Ok(found);
-    };
-    match ui.cascade().hit_row(found.point, routes) {
-        Some(top) if top.widget_id == widget.id => Ok(found),
-        _ => Err(LocateError::Covered {
-            locator: locator(),
-            point: found.point,
-        }),
     }
+    let (cascade, sense) = (ui.cascade(), widget.sense);
+    let covered = if let Some(routes) = sense.routing() {
+        cascade.hit_test(point, routes) != Some(widget.id)
+    } else if sense == Sense::NONE {
+        // It only takes focus, which a press gives to what stands over it.
+        cascade.is_covered(point, widget.id, Sense::clicks)
+    } else {
+        cascade.is_covered(point, widget.id, |over| over.intersects(sense))
+    };
+    if covered {
+        return Err(LocateError::Covered {
+            locator: locator(),
+            point,
+        });
+    }
+    Ok(found)
 }
 
 impl<X: Debug> Debug for Locator<X> {

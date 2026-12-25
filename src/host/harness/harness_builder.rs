@@ -176,7 +176,7 @@ impl HarnessBuilder {
 
     /// The frames that ask for another a session's [settle](crate::AgentWindow::settle) runs
     /// before the window reads as unsettled; 600 by default, ten seconds at 60 frames a second.
-    /// Frames a busy app's wakes bring do not count.
+    /// Frames of a busy app, those its wakes bring and those it asks for, do not count.
     pub const fn settle_frames(mut self, frames: NonZeroU32) -> Self {
         self.pace.settle_frames = frames;
         self
@@ -184,7 +184,7 @@ impl HarnessBuilder {
 
     /// How long, in real time, a session's [settle](crate::AgentWindow::settle) waits for a
     /// [wake](crate::Waker) while the app [is busy](crate::App::is_busy) and asks no frame; 30 s by
-    /// default.
+    /// default. Twenty of it bound the settle of an app that stays busy.
     pub const fn background_wait(mut self, wait: Duration) -> Self {
         self.pace.background_wait = wait;
         self

@@ -24,10 +24,16 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
 - **A test asks a close as the desktop does**, `Harness::request_close`, and the app answers it
   through `Ui::keep_open`, so what an app does with unsaved work has a test. Refused: a close that
   skips the app, which no desktop makes.
-- **A step acts as a person does**: a locator hits what the input reaches, and a step settles,
-  spaces presses, refuses to pass with no sign and returns an error an agent reads
-  ([Playwright actionability](https://playwright.dev/docs/actionability)). It changes the
+- **A step acts as a person does**: a locator hits what the input reaches, at the point its offset
+  names and for a scroll or a pinch too, and a step settles, spaces presses, refuses to pass with no
+  sign and returns an error an agent reads. Playwright acts only where the target is "the hit target
+  of the pointer event at the action point"
+  ([actionability](https://playwright.dev/docs/actionability#receives-events)). Refused: the limits
+  as lines of the docs, with which a test passes on input that never arrived. It changes the
   modifiers only when it names some, so a key a person holds stays held.
+- **A call keeps every window command its frames filed**, until the next call that runs one, as a
+  click or a play runs a frame for each edge and a close filed in an early one would be lost.
+  Refused: the last frame's alone, which reads as an app that never closed.
 - **A settle waits for what the window owes now, within a bound**, as Flutter's `pumpAndSettle`.
   Refused: waiting out timers, or a busy app with no limit. A caller that must look up meanwhile
   names its own limit, `settle_within`, as `pumpAndSettle` takes a `timeout`. Refused: a callback

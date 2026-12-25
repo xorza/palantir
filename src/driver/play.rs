@@ -96,10 +96,16 @@ pub(crate) fn play<X: Debug>(
             let point = stage.point(at, Reach::Press)?;
             hover(stage, point)?;
             stage.space_press()?;
-            let clicked = press_and_release(stage, PointerButton::Left, ShortcutMods::NONE)
-                .and_then(|()| press_and_release(stage, PointerButton::Left, ShortcutMods::NONE));
+            // All four edges at once, which the window plays a frame each: their times are when
+            // they came, so slow frames between them cannot part the two presses.
+            for _ in 0..2 {
+                stage.input(InputEvent::PointerPressed {
+                    button: PointerButton::Left,
+                    kind: PointerKind::Mouse,
+                });
+                stage.input(InputEvent::PointerReleased(PointerButton::Left));
+            }
             stage.note_press();
-            clicked?;
         }
         Action::Drag {
             from,

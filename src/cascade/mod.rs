@@ -216,6 +216,19 @@ impl Cascade {
         self.hit_row(pos, filter).map(|row| row.widget_id)
     }
 
+    /// Whether a row over `widget` at `pos`, not inside it, passes `filter`, so the input it names
+    /// goes there and not to `widget`, which stands under `pos`.
+    pub(crate) fn is_covered(
+        &self,
+        pos: Vec2,
+        widget: WidgetId,
+        filter: impl Fn(Sense) -> bool,
+    ) -> bool {
+        self.hits_under(pos)
+            .take_while(|row| row.widget_id != widget)
+            .any(|row| filter(row.sense) && !self.is_within(row.widget_id, widget))
+    }
+
     /// One reverse walk finding the topmost hover, scroll and pinch targets;
     /// [`Self::hit_test_press`] is the press twin. The walk stops once all slots are filled.
     pub(crate) fn hit_test_targets(&self, pos: Vec2) -> HitTargets {

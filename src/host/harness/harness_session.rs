@@ -36,13 +36,10 @@ impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
     /// [`StepError`], naming the step it stopped at.
     fn play<X: Locate<A>>(&mut self, actions: &[Action<X>]) -> Result<u32, StepError> {
         let first = self.harness.ui().record_frame_idx();
+        self.harness.windows.begin();
         // A locator reads the last frame, and a step's own input needs the room.
         self.harness.deliver_held_input(self.app);
-        let mut stage = HarnessStage {
-            h: self.harness,
-            app: self.app,
-        };
-        play::play_all(&mut stage, actions)?;
+        play::play_all(self, actions)?;
         Ok(play::frames_recorded(
             first,
             self.harness.ui().record_frame_idx(),
@@ -59,17 +56,18 @@ impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
     /// # Errors
     ///
     /// [`PlayError::Unsettled`] when the window still asks after the builder's
-    /// [`settle_frames`](crate::HarnessBuilder::settle_frames) frames that ask,
+    /// [`settle_frames`](crate::HarnessBuilder::settle_frames) frames that ask and no work brings,
     /// [`PlayError::Busy`] when a busy app sends no wake in its
     /// [`background_wait`](crate::HarnessBuilder::background_wait), [`PlayError::StillBusy`] when
-    /// it keeps waking the window past twenty of those waits, [`PlayError::DeviceLost`] when the
+    /// it is still at work past twenty of those waits, [`PlayError::DeviceLost`] when the
     /// window asks for frames or screenshots of a lost device, and [`PlayError::GpuTimedOut`] when
     /// the device does not finish the copy of a screenshot it asks for.
     fn settle(&mut self) -> Result<u32, PlayError> {
-        self.harness.settle_frames_of(self.app, Duration::MAX)
+        self.settle_within(Duration::MAX)
     }
 
     fn settle_within(&mut self, limit: Duration) -> Result<u32, PlayError> {
+        self.harness.windows.begin();
         self.harness.settle_frames_of(self.app, limit)
     }
 
@@ -96,6 +94,7 @@ impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
         }
         // Before the ask, as a picture stays for one frame and `next_frame` runs one for each held
         // event.
+        h.windows.begin();
         h.deliver_held_input(self.app);
         let asked = h.ui_mut().request_screenshot(region)?;
         // The frame paints the image; once the device's copy is back, the next frame lands it,
@@ -150,46 +149,38 @@ impl<A: App> AgentWindow<A> for HarnessSession<'_, A> {
     }
 }
 
-/// A harness and the app it plays, as a [`Stage`] on the harness's stepped clock.
-struct HarnessStage<'a, A> {
-    h: &'a mut Harness,
-    app: &'a mut A,
-}
-
-impl<A: App, X: Locate<A>> Stage<X> for HarnessStage<'_, A> {
+/// The session on the harness's stepped clock, as the shared rules play it.
+impl<A: App, X: Locate<A>> Stage<X> for HarnessSession<'_, A> {
     fn point(&mut self, at: &Locator<X>, reach: Reach) -> Result<Vec2, PlayError> {
-        Ok(at.point_for(self.app, self.h.ui(), reach)?)
+        Ok(at.point_for(self.app, self.harness.ui(), reach)?)
     }
 
     fn input(&mut self, event: InputEvent<'_>) {
-        self.h.on_input(event);
+        self.harness.on_input(event);
     }
 
     fn frame(&mut self) -> Result<(), PlayError> {
-        self.h.next_frame(self.app);
+        self.harness.next_frame(self.app);
         Ok(())
     }
 
     fn settle(&mut self) -> Result<(), PlayError> {
-        self.h.settle_frames_of(self.app, Duration::MAX).map(drop)
+        self.harness
+            .settle_frames_of(self.app, Duration::MAX)
+            .map(drop)
     }
 
     fn wait(&mut self, dt: Duration) -> Result<(), PlayError> {
-        let end = self.h.time + dt;
-        while self.h.time < end {
-            self.h.next_frame(self.app);
+        let end = self.harness.time + dt;
+        while self.harness.time < end {
+            self.harness.next_frame(self.app);
         }
         Ok(())
     }
 
     fn space_press(&mut self) -> Result<(), PlayError> {
-        let Some(pressed) = self.h.last_press else {
-            return Ok(());
-        };
-        let interval = self.h.ui().double_click_interval();
-        let since = self.h.time.saturating_sub(pressed);
-        if since <= interval {
-            self.h.advance(interval - since + Duration::from_millis(1));
+        if let Some(next_run) = self.harness.next_click_run() {
+            self.harness.time = self.harness.time.max(next_run);
         }
         Ok(())
     }

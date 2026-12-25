@@ -102,7 +102,7 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
     /// [`StepError`], naming the step it stopped at.
     fn play<X: Locate<T>>(&mut self, actions: &[Action<X>]) -> Result<u32, StepError> {
         let first = self.record_frame_idx();
-        play::play_all(&mut RemoteStage { remote: self }, actions)?;
+        play::play_all(self, actions)?;
         Ok(self.frames_since(first))
     }
 
@@ -371,32 +371,25 @@ enum Answer {
     InFrame,
 }
 
-/// A remote as the [`Stage`] the shared rules play on, in real time.
-struct RemoteStage<'a, T: 'static> {
-    remote: &'a mut Remote<T>,
-}
-
-impl<T: 'static, X: Locate<T>> Stage<X> for RemoteStage<'_, T> {
+/// The remote in real time, as the shared rules play it.
+impl<T: 'static, X: Locate<T>> Stage<X> for Remote<T> {
     fn point(&mut self, at: &Locator<X>, reach: Reach) -> Result<Vec2, PlayError> {
         let at = at.clone();
-        Ok(self
-            .remote
-            .read(move |app, ui| at.point_for(app, ui, reach))??)
+        Ok(self.read(move |app, ui| at.point_for(app, ui, reach))??)
     }
 
     fn input(&mut self, event: InputEvent<'_>) {
-        self.remote.count_sent(1);
-        self.remote
-            .handle
-            .send_input(self.remote.window, OwnedInputEvent::from(event));
+        self.count_sent(1);
+        self.handle
+            .send_input(self.window, OwnedInputEvent::from(event));
     }
 
     fn frame(&mut self) -> Result<(), PlayError> {
-        self.remote.wait_frame(Until::SawEvents)
+        self.wait_frame(Until::SawEvents)
     }
 
     fn settle(&mut self) -> Result<(), PlayError> {
-        self.remote.wait_frame(Until::Settled {
+        self.wait_frame(Until::Settled {
             limit: Duration::MAX,
         })
     }
@@ -407,10 +400,10 @@ impl<T: 'static, X: Locate<T>> Stage<X> for RemoteStage<'_, T> {
     }
 
     fn space_press(&mut self) -> Result<(), PlayError> {
-        let Some(pressed) = self.remote.last_press else {
+        let Some(pressed) = self.last_press else {
             return Ok(());
         };
-        let interval = self.remote.read(|_, ui| ui.double_click_interval())?;
+        let interval = self.read(|_, ui| ui.double_click_interval())?;
         let since = pressed.elapsed();
         if since <= interval {
             thread::sleep(interval - since + Duration::from_millis(1));
@@ -419,7 +412,7 @@ impl<T: 'static, X: Locate<T>> Stage<X> for RemoteStage<'_, T> {
     }
 
     fn note_press(&mut self) {
-        self.remote.last_press = Some(Instant::now());
+        self.last_press = Some(Instant::now());
     }
 }
 
