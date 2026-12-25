@@ -20,8 +20,34 @@ pub(crate) struct Entry {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum PageKind {
+    Feature(Feature),
     /// A page of the first showcase, until its feature has a stage.
     Old(Flow),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Feature {
+    pub(crate) group: Group,
+    /// API names the compiler checked, from [`api!`], which the search finds.
+    pub(crate) apis: &'static [&'static str],
+}
+
+/// What a person comes for: the features of one group are adjacent in [`Page::ALL`](crate::page::Page::ALL).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Group {
+    Arrange,
+    Paint,
+}
+
+impl Group {
+    pub(crate) const COUNT: usize = Self::Paint as usize + 1;
+
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Arrange => "Arrange",
+            Self::Paint => "Paint",
+        }
+    }
 }
 
 /// How the shell hosts an old page's body.
@@ -59,18 +85,44 @@ impl Display for Gesture {
 pub(crate) struct Source {
     /// From the repository's root.
     pub(crate) path: &'static str,
+    pub(crate) text: &'static str,
 }
 
 /// The [`Source`] at a path from the crate's root; a path no file has does not compile.
 macro_rules! source {
-    ($path:literal) => {{
-        let _ = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $path));
+    ($path:literal) => {
         $crate::entry::Source {
             path: concat!("palantir-showcase2/", $path),
+            text: include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $path)),
         }
-    }};
+    };
 }
 pub(crate) use source;
+
+/// The checked spelling of an API a page shows: expands to the path as text after the compiler
+/// resolves it, so a rename breaks the build.
+///
+/// - `api!(Ui::keep_open)`: a value path (function, method, associated const or unit variant).
+/// - `api!(Ui::animate as fn(&mut Ui, ..) -> Animated<f32>)`: a generic function; the pointer type fixes
+///   arguments a turbofish can't.
+/// - `api!(type TabbedView)`: a type, trait or module item, for a method whose generic receiver
+///   neither form can name.
+macro_rules! api {
+    ($head:ident $(:: $tail:ident)* as $signature:ty) => {{
+        let _: $signature = $head $(:: $tail)*;
+        concat!(stringify!($head) $(, "::", stringify!($tail))*)
+    }};
+    (type $head:ident $(:: $tail:ident)*) => {{
+        #[expect(unused_imports, reason = "the import is the check")]
+        use $head $(:: $tail)* as _;
+        concat!(stringify!($head) $(, "::", stringify!($tail))*)
+    }};
+    ($head:ident $(:: $tail:ident)*) => {{
+        let _ = $head $(:: $tail)*;
+        concat!(stringify!($head) $(, "::", stringify!($tail))*)
+    }};
+}
+pub(crate) use api;
 
 #[cfg(test)]
 mod tests {

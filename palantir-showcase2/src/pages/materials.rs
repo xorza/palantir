@@ -1,10 +1,10 @@
 //! Materials: palantir's stock materials over a page that keeps moving under them, and the same
 //! material under a popup's and a context menu's panel.
 
+use crate::entry::api;
 use crate::look::kit::Kit;
 use crate::scaffold;
 use crate::scaffold::CELL_PADDING;
-use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;

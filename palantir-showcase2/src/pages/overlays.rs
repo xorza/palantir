@@ -4,11 +4,11 @@
 use std::time::Duration;
 
 use crate::dialog::Dialog;
+use crate::entry::api;
 use crate::look::appearance::Appearance;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::scaffold;
-use crate::scaffold::api;
 use crate::scaffold::section::Section;
 use palantir::{
     Align, Anchor, AnchorAlign, Axis, Block, Button, Checkbox, Configure, Justify, Key, Menu,

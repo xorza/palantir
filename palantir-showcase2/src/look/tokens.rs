@@ -23,6 +23,8 @@ pub(crate) struct Tokens {
     pub(crate) ground: RgbaF32,
     pub(crate) surround: RgbaF32,
     pub(crate) raised: RgbaF32,
+    /// Under the row a list has picked, and a knob's value in the code.
+    pub(crate) picked: RgbaF32,
     pub(crate) border: RgbaF32,
     pub(crate) hairline: RgbaF32,
     pub(crate) ink: RgbaF32,
@@ -37,6 +39,7 @@ impl Tokens {
             ground: p.window_bg,
             surround: p.surround,
             raised: p.element,
+            picked: p.element_mid,
             border: p.border_mid(),
             hairline: p.border_soft(),
             ink: p.text,
@@ -67,6 +70,10 @@ impl Tokens {
             .with_color(self.ink)
     }
 
+    pub(crate) const fn strong(self) -> TextStyle {
+        self.body().with_weight(FontWeight::SEMI_BOLD)
+    }
+
     pub(crate) const fn dim(self) -> TextStyle {
         self.body().with_color(self.ink_dim)
     }
@@ -82,6 +89,12 @@ impl Tokens {
             .with_family(FontFamily::MONO)
             .with_font_size(M.text.caption)
             .with_color(color)
+    }
+
+    /// A plain part of a stage, raised off its card.
+    pub(crate) fn raised_box(self) -> Chrome {
+        Chrome::rounded(self.raised, Corners::all(M.radius.control))
+            .with_border(Border::new(self.border, M.stroke.hairline))
     }
 
     /// A card's frame: the ground, the default edge, the card radius.

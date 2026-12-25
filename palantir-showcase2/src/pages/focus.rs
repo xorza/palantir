@@ -1,11 +1,11 @@
 //! Keyboard focus end to end. Palantir's harness tests hold each behavior a section shows, so the
 //! page carries no list to check by hand.
 
+use crate::entry::api;
 use crate::look::appearance::Appearance;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::scaffold;
-use crate::scaffold::api;
 use crate::scaffold::section::Section;
 use palantir::{
     Axis, Button, Checkbox, ColorButton, ColorPicker, ComboBox, Configure, DragValue, FocusPolicy,

@@ -1,11 +1,11 @@
 //! Motion over time: `Ui::animate` value interpolation (easing bars), the drag lifecycle driving
 //! position (cards), and a paint animation's turn on every shape kind.
 
+use crate::entry::api;
 use crate::look::kit::{Kit, Swatches};
 use crate::look::tokens::M;
 use crate::made_image::MadeImage;
 use crate::scaffold;
-use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;

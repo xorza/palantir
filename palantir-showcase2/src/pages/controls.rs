@@ -2,13 +2,13 @@
 //! cascade-disables the network group, and Apply drives a fake sync through `Ui::animate`. The
 //! right column demos ButtonTheme styling and a progress bar; below, `Expander` disclosure.
 
+use crate::entry::api;
 use crate::look::appearance::Appearance;
 use crate::look::kit;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::scaffold;
 use crate::scaffold::Col;
-use crate::scaffold::api;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use palantir::{

@@ -5,9 +5,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::cube_renderer::CubeRenderer;
+use crate::entry::api;
 use crate::look::kit::Kit;
 use crate::scaffold;
-use crate::scaffold::api;
 use crate::scaffold::section::Section;
 use palantir::glam::{Mat4, Vec2};
 use palantir::{

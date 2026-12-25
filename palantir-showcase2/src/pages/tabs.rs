@@ -1,10 +1,10 @@
 //! The two tab widgets: a page view bound to an index, and the strip on its own with content of
 //! the app's, close buttons and overflow.
 
+use crate::entry::api;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::scaffold;
-use crate::scaffold::api;
 use crate::scaffold::section::Section;
 use palantir::{
     Block, Button, Chrome, Configure, Corners, Panel, SizeSpec, Sizing, TabChip, TabItem, TabKey,

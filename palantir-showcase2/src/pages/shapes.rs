@@ -1,7 +1,7 @@
 //! Filled shape primitives: triangles and meshes.
+use crate::entry::api;
 use crate::look::kit::{Kit, Swatches};
 use crate::scaffold;
-use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;

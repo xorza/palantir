@@ -8,6 +8,7 @@ use palantir::{
 
 use crate::look;
 use crate::look::per_scheme::PerScheme;
+use crate::look::quiet::Quiet;
 use crate::look::tokens::M;
 
 /// The accent seeds the rail offers: Tailwind's 500 step of blue, teal, green, orange, pink and
@@ -31,6 +32,8 @@ pub(crate) struct Appearance {
     ring_color: Option<RgbaF32>,
     ring_width: f32,
     palettes: PerScheme<Palette>,
+    /// The neutral controls over the palettes, built with them.
+    quiet: PerScheme<Quiet>,
     /// Each seed of [`SEEDS`] solved for each scheme, once, for the rail to show.
     seed_accents: PerScheme<[RgbaF32; SEEDS.len()]>,
     /// Moved by every edit; each window builds its themes once a generation.
@@ -45,6 +48,7 @@ impl Appearance {
             ring_color: None,
             ring_width: M.stroke.line,
             palettes: PerScheme::of(|scheme| Palette::stock(scheme).clone()),
+            quiet: PerScheme::of(|scheme| Quiet::from_parts(Palette::stock(scheme))),
             seed_accents: PerScheme::of(|scheme| SEEDS.map(|seed| accent_for(seed, scheme))),
             generation: 1,
         }
@@ -52,6 +56,10 @@ impl Appearance {
 
     pub(crate) const fn palette(&self, scheme: ColorScheme) -> &Palette {
         self.palettes.get(scheme)
+    }
+
+    pub(crate) const fn quiet(&self, scheme: ColorScheme) -> &Quiet {
+        self.quiet.get(scheme)
     }
 
     pub(crate) const fn seed(&self) -> Option<RgbaF32> {
@@ -74,6 +82,7 @@ impl Appearance {
             let palette = self.palettes.get_mut(scheme);
             palette.accent = accent;
             palette.border_focused = accent;
+            *self.quiet.get_mut(scheme) = Quiet::from_parts(palette);
         }
         self.edited();
     }

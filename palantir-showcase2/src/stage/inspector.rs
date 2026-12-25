@@ -1,0 +1,357 @@
+//! [`Inspector`]: a stage's knobs, each named as the field it sets.
+
+use std::fmt::{self, Display, Formatter};
+use std::ops::RangeInclusive;
+
+use palantir::{
+    Axis, BoundNum, ColorButton, ColorPicker, ComboBox, Configure, Justify, Panel, RadioGroup,
+    RadioLook, RgbaF32, SizeSpec, Sizing, Slider, SrgbaU8, Text, Ui, VAlign, fmt,
+};
+
+use crate::look::kit::Kit;
+use crate::look::quiet::Quiet;
+use crate::look::tokens::M;
+use crate::stage::Marked;
+
+/// The most characters a segmented row's labels take together; past it the choice is a list.
+const SEGMENTED_CHARS_MAX: usize = 28;
+const SEGMENT_H: f32 = 22.0;
+/// The width of a flag's two segments.
+const FLAG_W: f32 = 96.0;
+
+/// Draws a knob and notes its value for the code in one call, so the two cannot differ.
+#[derive(Debug)]
+pub(crate) struct Inspector<'a> {
+    pub(super) ui: &'a mut Ui,
+    pub(super) k: Kit,
+    pub(super) quiet: &'a Quiet,
+    pub(super) values: &'a mut Vec<Shown>,
+    pub(super) marked: &'a mut Marked,
+}
+
+impl Inspector<'_> {
+    /// A title over the knobs that follow.
+    pub(crate) fn group(&mut self, title: &'static str) {
+        let top = if self.values.is_empty() {
+            0.0
+        } else {
+            M.space.md
+        };
+        Text::new(title)
+            .id_salt(("group", title))
+            .style(&self.k.t.strong())
+            .margin((0.0, top, 0.0, 0.0))
+            .show(self.ui);
+    }
+
+    pub(crate) fn number(&mut self, field: &'static str, value: &mut f32, knob: Number) {
+        let decimals = knob.decimals();
+        let text = fmt!(self.ui, "{:.*}{}", decimals, *value, knob.unit);
+        self.slider(field, text.into(), &mut *value, knob.range, knob.step);
+        self.note(
+            field,
+            ShownValue::Number {
+                value: *value,
+                decimals,
+            },
+        );
+    }
+
+    #[expect(dead_code, reason = "the next pages of the plan count things")]
+    pub(crate) fn count(
+        &mut self,
+        field: &'static str,
+        value: &mut i32,
+        range: RangeInclusive<i32>,
+    ) {
+        let text = fmt!(self.ui, "{value}");
+        let range = f64::from(*range.start())..=f64::from(*range.end());
+        self.slider(field, text.into(), &mut *value, range, 1.0);
+        self.note(field, ShownValue::Count(*value));
+    }
+
+    /// One of `options`, side by side where their labels fit and in a list where they do not.
+    ///
+    /// # Panics
+    ///
+    /// When `value` is none of `options`.
+    pub(crate) fn choice<T: Copy + PartialEq>(
+        &mut self,
+        field: &'static str,
+        value: &mut T,
+        options: &[Choice<T>],
+    ) {
+        let chars: usize = options
+            .iter()
+            .map(|option| option.label.chars().count())
+            .sum();
+        let ink = self.ink(field);
+        let k = self.k;
+        let quiet = self.quiet;
+        let response = Panel::vstack()
+            .id_salt(field)
+            .size(SizeSpec::FILL_W)
+            .gap(M.space.xs)
+            .show(self.ui, |ui| {
+                Text::new(field).style(&k.t.body().with_color(ink)).show(ui);
+                if chars <= SEGMENTED_CHARS_MAX {
+                    RadioGroup::new(value)
+                        .look(RadioLook::Segment(Some(&quiet.segmented)))
+                        .axis(Axis::X)
+                        .size(SizeSpec::FILL_W)
+                        .show(ui, |ui, radio| {
+                            for option in options {
+                                radio
+                                    .option(option.value)
+                                    .label(option.label)
+                                    .size((Sizing::FILL, Sizing::fixed(SEGMENT_H)))
+                                    .show(ui);
+                            }
+                        })
+                } else {
+                    let values = options.iter().map(|option| option.value);
+                    ComboBox::labeled(value, values, |value| option_of(options, *value).label)
+                        .size(SizeSpec::FILL_W)
+                        .show(ui)
+                }
+            })
+            .inner;
+        if response.changed {
+            *self.marked = Marked::Knob(field);
+        }
+        self.note(field, ShownValue::Code(option_of(options, *value).code));
+    }
+
+    #[expect(dead_code, reason = "the next pages of the plan switch things")]
+    pub(crate) fn flag(&mut self, field: &'static str, value: &mut bool) {
+        let quiet = self.quiet;
+        let changed = self.row(field, |ui, _| {
+            RadioGroup::new(value)
+                .look(RadioLook::Segment(Some(&quiet.segmented)))
+                .axis(Axis::X)
+                .size((Sizing::fixed(FLAG_W), Sizing::HUG))
+                .show(ui, |ui, radio| {
+                    for (on, label) in [(false, "Off"), (true, "On")] {
+                        radio
+                            .option(on)
+                            .label(label)
+                            .size((Sizing::FILL, Sizing::fixed(SEGMENT_H)))
+                            .show(ui);
+                    }
+                })
+                .changed
+        });
+        if changed {
+            *self.marked = Marked::Knob(field);
+        }
+        self.note(field, ShownValue::Flag(*value));
+    }
+
+    pub(crate) fn color(&mut self, field: &'static str, value: &mut RgbaF32) {
+        let changed = self.row(field, |ui, _| {
+            ColorButton::new(ColorPicker::new(value)).show(ui).changed
+        });
+        if changed {
+            *self.marked = Marked::Knob(field);
+        }
+        self.note(field, ShownValue::Color(*value));
+    }
+
+    /// A name at the left, what `control` records at the right.
+    fn row<R>(&mut self, field: &'static str, control: impl FnOnce(&mut Ui, RgbaF32) -> R) -> R {
+        let ink = self.ink(field);
+        let name = self.k.t.body().with_color(ink);
+        Panel::hstack()
+            .id_salt(field)
+            .size(SizeSpec::FILL_W)
+            .justify(Justify::SpaceBetween)
+            .child_align(VAlign::Center)
+            .show(self.ui, |ui| {
+                Text::new(field).style(&name).show(ui);
+                control(ui, ink)
+            })
+            .inner
+    }
+
+    fn slider<'v>(
+        &mut self,
+        field: &'static str,
+        text: palantir::TextInput<'_>,
+        value: impl Into<BoundNum<'v>>,
+        range: RangeInclusive<f64>,
+        step: f64,
+    ) {
+        let k = self.k;
+        let quiet = self.quiet;
+        let ink = self.ink(field);
+        let changed = Panel::vstack()
+            .id_salt(field)
+            .size(SizeSpec::FILL_W)
+            .show(self.ui, |ui| {
+                Panel::hstack()
+                    .size(SizeSpec::FILL_W)
+                    .justify(Justify::SpaceBetween)
+                    .child_align(VAlign::Center)
+                    .show(ui, |ui| {
+                        Text::new(field).style(&k.t.body()).show(ui);
+                        Text::new(text).style(&k.t.mono(ink)).show(ui);
+                    });
+                Slider::new(value, range)
+                    .step(step)
+                    .style(&quiet.slider)
+                    .size(SizeSpec::FILL_W)
+                    .show(ui)
+                    .changed
+            })
+            .inner;
+        if changed {
+            *self.marked = Marked::Knob(field);
+        }
+    }
+
+    /// The ink of what a person changed last, or of the rest.
+    fn ink(&self, field: &'static str) -> RgbaF32 {
+        if self.marked.knob() == Some(field) {
+            self.k.t.accent
+        } else {
+            self.k.t.ink
+        }
+    }
+
+    fn note(&mut self, field: &'static str, value: ShownValue) {
+        debug_assert!(
+            self.values.iter().all(|shown| shown.field != field),
+            "two knobs set {field}"
+        );
+        self.values.push(Shown { field, value });
+    }
+}
+
+/// A slider's range, how far one step moves it, and the unit after its value.
+#[derive(Clone, Debug)]
+pub(crate) struct Number {
+    pub(crate) range: RangeInclusive<f64>,
+    pub(crate) step: f64,
+    pub(crate) unit: &'static str,
+}
+
+impl Number {
+    /// The decimals the step has, 3 at most, so the value never shows a digit the slider cannot
+    /// move: the fewest that make the step whole. The tolerance is f64's error in such a step,
+    /// under 1e-15 of it, well inside 1e-9.
+    fn decimals(&self) -> usize {
+        (0_u8..=3)
+            .find(|&d| {
+                let scaled = self.step * 10_f64.powi(i32::from(d));
+                (scaled - scaled.round()).abs() < 1e-9
+            })
+            .map_or(3, usize::from)
+    }
+}
+
+/// A named value of a choice, from [`choice!`], and the code that makes it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Choice<T> {
+    pub(crate) label: &'static str,
+    pub(crate) value: T,
+    pub(crate) code: &'static str,
+}
+
+fn option_of<T: Copy + PartialEq>(options: &[Choice<T>], value: T) -> &Choice<T> {
+    options
+        .iter()
+        .find(|option| option.value == value)
+        .expect("a choice holds one of its options")
+}
+
+/// `choice!("Fill", Sizing::FILL)`: a [`Choice`] whose code is the value's own tokens.
+macro_rules! choice {
+    ($label:literal, $value:expr) => {
+        $crate::stage::inspector::Choice {
+            label: $label,
+            value: $value,
+            code: stringify!($value),
+        }
+    };
+}
+pub(crate) use choice;
+
+/// A knob's value as the code shows it.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Shown {
+    pub(super) field: &'static str,
+    pub(super) value: ShownValue,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) enum ShownValue {
+    Number { value: f32, decimals: usize },
+    Count(i32),
+    Code(&'static str),
+    Flag(bool),
+    Color(RgbaF32),
+}
+
+/// The Rust literal or path that makes the value.
+impl Display for ShownValue {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Number { value, decimals } => write!(f, "{value:.*}", decimals.max(1)),
+            Self::Count(count) => count.fmt(f),
+            Self::Code(code) => f.write_str(code),
+            Self::Flag(on) => on.fmt(f),
+            Self::Color(color) => {
+                let SrgbaU8 { r, g, b, a } = color.to_srgba8();
+                if a == u8::MAX {
+                    write!(f, "RgbaF32::hex(0x{r:02x}{g:02x}{b:02x})")
+                } else {
+                    write!(f, "RgbaF32::hexa(0x{r:02x}{g:02x}{b:02x}{a:02x})")
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use palantir::RgbaF32;
+
+    use crate::stage::inspector::{Number, ShownValue};
+
+    /// A knob shows as many decimals as its step has, and no more: 1 and 50 none, 0.5 one, 0.05
+    /// and 0.25 two.
+    #[test]
+    fn a_number_shows_its_step_s_decimals() {
+        let decimals = |step| {
+            Number {
+                range: 0.0..=1.0,
+                step,
+                unit: "",
+            }
+            .decimals()
+        };
+        assert_eq!([1.0, 50.0, 0.5, 0.05, 0.25].map(decimals), [0, 0, 1, 2, 2]);
+    }
+
+    /// Each value reads as the Rust that makes it: a float keeps a decimal its step has not, and a
+    /// color names its alpha only where it has one.
+    #[test]
+    fn a_value_reads_as_code() {
+        let number = |value, decimals| ShownValue::Number { value, decimals }.to_string();
+        assert_eq!(number(18.0, 0), "18.0");
+        assert_eq!(number(0.35, 2), "0.35");
+        assert_eq!(number(-4.0, 0), "-4.0");
+        assert_eq!(ShownValue::Count(3).to_string(), "3");
+        assert_eq!(ShownValue::Flag(false).to_string(), "false");
+        assert_eq!(ShownValue::Code("Sizing::FILL").to_string(), "Sizing::FILL");
+        let color = RgbaF32::hex(0x0a82f6);
+        assert_eq!(
+            ShownValue::Color(color).to_string(),
+            "RgbaF32::hex(0x0a82f6)"
+        );
+        assert_eq!(
+            ShownValue::Color(color.with_alpha(0.0)).to_string(),
+            "RgbaF32::hexa(0x0a82f600)"
+        );
+    }
+}

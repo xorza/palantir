@@ -4,22 +4,86 @@
 use palantir::{
     Align, Axis, Block, Border, Button, ButtonTheme, Checkbox, Chrome, ColorScheme, Configure,
     Corners, FontFamily, Grid, GridCell, IconHandle, IconSet, IconTable, Justify, Palette, Panel,
-    PopupTrigger, Preference, RadioGroup, RadioLook, Reduction, SegmentedTheme, Sense, SizeSpec,
-    Sizing, Spacing, Text, Theme, Tooltip, Track, Ui, UiPreferences, VAlign, Vsync, WidgetId, fmt,
+    PopupTrigger, Preference, RadioGroup, RadioLook, Reduction, SegmentedTheme, Sense, Separator,
+    Shortcut, SizeSpec, Sizing, Spacing, Text, Theme, Tooltip, Track, Ui, UiPreferences, VAlign,
+    Vsync, WidgetId, fmt,
 };
 
 use crate::look::appearance::{Appearance, SEEDS};
 use crate::look::kit::Kit;
 use crate::look::tokens::{M, Tokens};
-use crate::shell::rail::INSET;
-use crate::shell::shortcuts::{SCALE_DOWN, SCALE_RESET, SCALE_UP};
+use crate::shell::shortcuts::{
+    DAMAGE_RECTS, DIM_UNDAMAGED, FRAME_STATS, SCALE_DOWN, SCALE_RESET, SCALE_UP,
+};
 
-/// The edge of an accent swatch in the rail's footer.
+/// The edge of an accent swatch.
 const SWATCH: f32 = 20.0;
+/// The dot of the accent in the rail's row.
+const DOT: f32 = 12.0;
+
+/// The panel's width: a name's column, whose longest, "Transparency", takes 78 px, beside tracks of
+/// three segments.
+const PANEL_W: f32 = 300.0;
+
+/// The rail's last row: the scheme that shows and the accent, and behind it everything a person sets
+/// for the whole tour.
+pub(super) fn show(ui: &mut Ui, look: &mut Appearance, k: Kit, row: &ButtonTheme) {
+    let scheme = ui.color_scheme();
+    Panel::zstack()
+        .id_salt("appearance")
+        .size(SizeSpec::FILL_W)
+        .show(ui, |ui| {
+            let trigger = Button::new()
+                .id(row_id())
+                .label("Appearance")
+                .style(row)
+                .text_align(Align::LEFT)
+                .size((Sizing::FILL, Sizing::fixed(28.0)))
+                .show(ui);
+            Panel::hstack()
+                .id_salt("shown")
+                .align(Align::RIGHT)
+                .margin((0.0, 0.0, M.space.md, 0.0))
+                .gap(M.space.sm)
+                .child_align(VAlign::Center)
+                .show(ui, |ui| {
+                    Text::new(match scheme {
+                        ColorScheme::Light => "Light",
+                        ColorScheme::Dark => "Dark",
+                    })
+                    .style(&k.t.caption())
+                    .show(ui);
+                    Block::new()
+                        .size((DOT, DOT))
+                        .chrome(Chrome::rounded(k.t.accent, DOT / 2.0))
+                        .show(ui);
+                });
+            PopupTrigger::on(&trigger)
+                .padding(M.space.lg)
+                .gap(M.space.md)
+                .show(ui, |ui| {
+                    Panel::vstack()
+                        .size((Sizing::fixed(PANEL_W), Sizing::HUG))
+                        .gap(M.space.md)
+                        .show(ui, |ui| {
+                            preferences(ui, k.t);
+                            accent_row(ui, k, look);
+                            ui_scale_row(ui, k);
+                            Separator::horizontal().show(ui);
+                            diagnostics(ui);
+                        });
+                });
+        });
+}
+
+/// The rail's Appearance row.
+pub(super) fn row_id() -> WidgetId {
+    WidgetId::from_hash("showcase::rail::appearance")
+}
 
 /// The stock accent, then each seed of [`SEEDS`], as the shown scheme solves it; the one in use
 /// is ringed in the ink.
-pub(super) fn accent_row(ui: &mut Ui, k: Kit, look: &mut Appearance) {
+fn accent_row(ui: &mut Ui, k: Kit, look: &mut Appearance) {
     let scheme = ui.color_scheme();
     let cur = look.seed();
     let mut picked = cur;
@@ -62,7 +126,7 @@ pub(super) fn accent_id(idx: usize) -> WidgetId {
 
 /// The UI-scale stepper: `−  100%  +`. The readout only reads: a scrubbable value would
 /// re-lay-out under the pointer mid-drag.
-pub(super) fn ui_scale_row(ui: &mut Ui, k: Kit) {
+fn ui_scale_row(ui: &mut Ui, k: Kit) {
     let scale = ui.user_scale();
     let title = &ui.theme().menu_bar.title;
     let step = ButtonTheme {
@@ -78,7 +142,6 @@ pub(super) fn ui_scale_row(ui: &mut Ui, k: Kit) {
         .show(ui, |ui| {
             Text::new("UI scale")
                 .style(&k.t.caption())
-                .margin((INSET, 0.0, 0.0, 0.0))
                 .size(SizeSpec::FILL_W)
                 .show(ui);
             if Button::new().style(&step).label("−").show(ui).clicked() {
@@ -111,40 +174,32 @@ pub(super) fn ui_scale_row(ui: &mut Ui, k: Kit) {
     ui.set_user_scale(next);
 }
 
-/// The debug overlays and vsync, behind one button, each switch mirroring its key.
-pub(super) fn diagnostics(ui: &mut Ui) {
-    let trigger = Button::new()
-        .id_salt("diagnostics")
-        .label("Diagnostics ▾")
-        .size(SizeSpec::FILL_W)
-        .show(ui);
+/// The debug overlays and vsync, each overlay with its key.
+fn diagnostics(ui: &mut Ui) {
     let mut overlay = ui.debug_overlay();
     let mut vsync_on = ui.vsync() == Vsync::On;
-    PopupTrigger::on(&trigger)
-        .padding(M.space.md)
-        .gap(M.space.sm)
-        .show(ui, |ui| {
-            Checkbox::new(&mut overlay.damage_rect)
-                .label("damage rects  F12")
-                .show(ui);
-            Checkbox::new(&mut overlay.dim_undamaged)
-                .label("dim undamaged  F10")
-                .show(ui);
-            Checkbox::new(&mut overlay.frame_stats)
-                .label("frame stats  F9")
-                .show(ui);
-            // Turning vsync off shows in `frame stats` as the rate leaving the refresh cap.
-            Checkbox::new(&mut vsync_on).label("vsync").show(ui);
-        });
+    let rects = fmt!(ui, "Damage rects  {}", Shortcut::key(DAMAGE_RECTS));
+    Checkbox::new(&mut overlay.damage_rect)
+        .label(rects)
+        .show(ui);
+    let dim = fmt!(ui, "Dim undamaged  {}", Shortcut::key(DIM_UNDAMAGED));
+    Checkbox::new(&mut overlay.dim_undamaged)
+        .label(dim)
+        .show(ui);
+    let stats = fmt!(ui, "Frame stats  {}", Shortcut::key(FRAME_STATS));
+    Checkbox::new(&mut overlay.frame_stats)
+        .label(stats)
+        .show(ui);
+    // Turning vsync off shows in the frame stats as the rate leaving the refresh cap.
+    Checkbox::new(&mut vsync_on).label("Vsync").show(ui);
     ui.set_vsync(if vsync_on { Vsync::On } else { Vsync::Off });
     ui.set_debug_overlay(overlay);
 }
 
 /// The tour's five preferences (scheme, motion, transparency, power, frame rate), each a grid row
 /// of its name beside a [`Segmented`] track. The names' column hugs the longest, so the tracks
-/// share both edges. A press sets one for every window. Kept apart from the pages, so no demo
-/// reads as one of them.
-pub(super) fn preferences(ui: &mut Ui, t: Tokens) {
+/// share both edges. A press sets one for every window.
+fn preferences(ui: &mut Ui, t: Tokens) {
     Grid::new()
         .id_salt("preferences")
         .cols([Track::HUG, Track::FILL])
@@ -316,7 +371,6 @@ impl Segmented {
         Text::new(label)
             .id_salt(label)
             .style(&self.t.caption())
-            .margin((INSET, 0.0, 0.0, 0.0))
             .grid_cell(GridCell::at(row, 0))
             .align(VAlign::Center)
             .show(ui);

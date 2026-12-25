@@ -102,7 +102,7 @@ Checks by hand move to one page at the rail's foot.
 - **Appearance is one row at the rail's foot** that opens a popover: scheme, accent, motion,
   transparency, power, frame rate, scale, diagnostics.
 - **Fewer boxes.** Stage, inspector and code are the only surfaces; a page has one line of prose.
-- **Search finds APIs too**: `with_spread` finds Shadows.
+- **Search finds APIs too**: `ShadowKind` finds Shadows.
 
 ### Where the old pages go
 
@@ -544,34 +544,23 @@ the only channels between a page and what surrounds it, and each is a field of t
   screen nobody opens; the old and new screens timed side by side once. Cost: frame numbers from before
   the cutover compare with none after it.
 
-## Not proven yet
+## Changed
 
-- **Zero allocation with a listing on the page.** Values go through `fmt!` into the frame's arena, so
-  it should hold; the gate decides in batch 4.
+- **`Feature::seen_in` comes with the samples**, in batch 8: before, every list would be empty.
+- **`Quiet` holds the presets' look too**, so the page's own controls share one type.
+- **The lexer is `stage/lexer.rs`** and the rulers a stage measures itself with are `stage/ruler.rs`,
+  each apart from the `Listing` and the demos that call them.
+- **The code box takes a third of what the page has, 260 px at most.** At 680 px of window height a
+  fixed 260 px left the stage 200.
 
 # Part 2: Plan
 
 Each batch leaves the gate green and the copy a whole app. Paths are in `palantir-showcase2/` unless the
 item names the old crate. Until batch 10 the benches run on the old showcase, which takes no change of
-its own but what palantir forces on it, and it is never removed. After batch 4 there is something to look at: a good point to
-stop and judge the direction before 29 more features follow.
+its own but what palantir forces on it, and it is never removed.
 
 Each batch from 4 on deletes the old page files it replaces, and each helper of `src/scaffold/` with its
 last caller.
-
-## 4. The new shell and two features
-
-- [ ] `look::Quiet` and `Appearance::quiet`; a test that a quiet slider and segment hold 3:1 on the
-  surround in both schemes and wear no accent.
-- [ ] `shell`: the narrow rail; its groups, with a test each for a click, a jump and a search; search over
-  APIs; the appearance popover; the window's minimum size.
-- [ ] `stage`, with the demos Sizing and Shadows in place of the old pages.
-- [ ] Tests over the features of `Page::ALL`: each listing cuts, and each knob's field is in it; each of
-  its `apis` is in its source; each preset records; a changed knob changes its own run of the listing
-  and no other. The copied tests that draw every page in both schemes go on over `Page::ALL`,
-  and `CENSUS` changes its rows with the pages, in each batch.
-- [ ] `Listing` tests on hand-written source: nested braces, a brace in a string, in a `char` and in a
-  comment, a lifetime, a missing function, 40 and 41 lines, a float and a count.
 
 ## 5. Paint and Light
 

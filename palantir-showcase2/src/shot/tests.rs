@@ -497,12 +497,7 @@ fn a_shot_compares_with_an_earlier_run() {
 #[test]
 fn page_opens_the_window_on_a_page() {
     let mode = |args: &[&str]| Mode::of(args.iter().map(|&arg| arg.to_owned()));
-    assert!(matches!(
-        mode(&[]),
-        Ok(Mode::Window {
-            page: Page::Controls
-        })
-    ));
+    assert!(matches!(mode(&[]), Ok(Mode::Window { page: Page::Sizing })));
     assert!(matches!(
         mode(&["--page", "OVERLAYS"]),
         Ok(Mode::Window {
@@ -560,31 +555,31 @@ fn every_page_draws_in_dark() {
 /// index buffers.
 #[rustfmt::skip]
 const CENSUS: [(Page, [u32; 7]); 24] = [
-    //                    draws  pipes  groups  scissors  viewports  vertex  index
-    (Page::Controls,         [    6,     3,      2,        3,         1,      4,     2]),
-    (Page::Colors,           [   10,     5,      9,        1,         3,      5,     2]),
-    (Page::Tabs,             [    4,     3,      2,        1,         1,      4,     2]),
-    (Page::Dock,             [    4,     3,      2,        1,         1,      4,     2]),
-    (Page::CustomWidget,    [    4,     3,      2,        1,         1,      4,     2]),
-    (Page::Overlays,         [    9,     6,      6,        4,         3,      7,     3]),
-    (Page::TextInput,       [    5,     2,      2,        3,         1,      3,     1]),
-    (Page::FocusRing, [    4,     3,      2,        1,         1,      4,     2]),
-    (Page::Sizing, [    6,     3,      2,        3,         1,      4,     2]),
-    (Page::Containers,       [    5,     2,      2,        3,         1,      3,     1]),
-    (Page::Text,             [    3,     2,      2,        1,         1,      3,     1]),
-    (Page::Clip, [    9,     3,      2,        6,         1,      4,     2]),
-    (Page::Scroll,    [    8,     2,      2,        6,         1,      3,     1]),
-    (Page::Shapes,           [    6,     4,      2,        3,         1,      3,     1]),
-    (Page::Strokes,          [    6,     3,      2,        3,         1,      4,     2]),
-    (Page::Gradients,        [    4,     3,      2,        1,         1,      3,     1]),
-    (Page::Shadows,          [   15,    13,      2,        3,         1,      7,     1]),
-    (Page::Materials,        [   18,    17,     26,        8,        13,     18,     7]),
-    (Page::Effects,          [    7,     4,      3,        4,         2,      4,     1]),
-    (Page::Icons,            [    3,     2,      2,        1,         1,      3,     1]),
-    (Page::Images,           [    6,     5,      5,        1,         3,      5,     2]),
-    (Page::Motion,           [   12,     9,      2,        5,         1,      9,     7]),
-    (Page::GpuView,         [    4,     4,      4,        1,         3,      4,     1]),
-    (Page::Windows,    [    5,     2,      2,        3,         1,      3,     1]),
+    //                   draws  pipes  groups  scissors  viewports  vertex  index
+    (Page::Sizing,       [   11,     9,      2,        5,         1,      9,     3]),
+    (Page::Shadows,      [   22,    20,      2,        5,         1,     19,     1]),
+    (Page::Controls,     [    5,     3,      2,        3,         1,      3,     2]),
+    (Page::Colors,       [    9,     4,      9,        1,         3,      4,     2]),
+    (Page::Tabs,         [    3,     3,      2,        1,         1,      3,     2]),
+    (Page::Dock,         [    3,     3,      2,        1,         1,      3,     2]),
+    (Page::CustomWidget, [    3,     3,      2,        1,         1,      3,     2]),
+    (Page::Overlays,     [    8,     6,      6,        4,         3,      6,     3]),
+    (Page::TextInput,    [    4,     2,      2,        3,         1,      2,     1]),
+    (Page::FocusRing,    [    3,     3,      2,        1,         1,      3,     2]),
+    (Page::Containers,   [    2,     2,      2,        1,         1,      2,     1]),
+    (Page::Text,         [    4,     2,      2,        3,         1,      2,     1]),
+    (Page::Clip,         [    8,     3,      2,        6,         1,      3,     2]),
+    (Page::Scroll,       [    7,     2,      2,        6,         1,      2,     1]),
+    (Page::Shapes,       [    3,     3,      2,        1,         1,      2,     1]),
+    (Page::Strokes,      [    3,     3,      2,        1,         1,      3,     2]),
+    (Page::Gradients,    [    5,     4,      2,        3,         1,      2,     1]),
+    (Page::Materials,    [   17,    17,     26,        8,        13,     17,     7]),
+    (Page::Effects,      [    7,     5,      3,        3,         3,      4,     1]),
+    (Page::Icons,        [    6,     2,      2,        4,         1,      3,     1]),
+    (Page::Images,       [    7,     4,      5,        3,         3,      4,     2]),
+    (Page::Motion,       [   12,     8,      2,        8,         1,      8,     7]),
+    (Page::GpuView,      [    3,     3,      3,        1,         2,      3,     1]),
+    (Page::Windows,      [    4,     2,      2,        3,         1,      2,     1]),
 ];
 
 /// The census: the calls each page's main pass records, at the bench window's logical size,

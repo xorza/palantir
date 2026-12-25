@@ -5,11 +5,11 @@
 
 use crate::app_state::AppState;
 use crate::dialog::Dialog;
+use crate::entry::api;
 use crate::job::Job;
 use crate::look::appearance::Appearance;
 use crate::look::kit::Kit;
 use crate::scaffold;
-use crate::scaffold::api;
 use crate::scaffold::section::Section;
 use crate::shell;
 use palantir::{

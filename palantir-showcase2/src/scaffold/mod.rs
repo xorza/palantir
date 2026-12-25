@@ -10,31 +10,6 @@ pub(crate) mod demo_cell;
 pub(crate) mod knob;
 pub(crate) mod section;
 
-/// The checked spelling of an API a page shows: expands to the path as text after the compiler
-/// resolves it, so a rename breaks the build.
-///
-/// - `api!(Ui::keep_open)`: a value path (function, method, associated const or unit variant).
-/// - `api!(Ui::animate as fn(&mut Ui, ..) -> Animated<f32>)`: a generic function; the pointer type fixes
-///   arguments a turbofish can't.
-/// - `api!(type TabbedView)`: a type, trait or module item, for a method whose generic receiver
-///   neither form can name.
-macro_rules! api {
-    ($head:ident $(:: $tail:ident)* as $signature:ty) => {{
-        let _: $signature = $head $(:: $tail)*;
-        concat!(stringify!($head) $(, "::", stringify!($tail))*)
-    }};
-    (type $head:ident $(:: $tail:ident)*) => {{
-        #[expect(unused_imports, reason = "the import is the check")]
-        use $head $(:: $tail)* as _;
-        concat!(stringify!($head) $(, "::", stringify!($tail))*)
-    }};
-    ($head:ident $(:: $tail:ident)*) => {{
-        let _ = $head $(:: $tail)*;
-        concat!(stringify!($head) $(, "::", stringify!($tail))*)
-    }};
-}
-pub(crate) use api;
-
 use std::panic::Location;
 
 use palantir::{
@@ -47,9 +22,6 @@ use crate::look::tokens::M;
 use crate::look::tokens::MEASURE;
 
 use crate::look::kit::Kit;
-
-/// Bright demo surface, for drop shadows and dark strokes, in either scheme.
-const LIGHT_WELL: RgbaF32 = RgbaF32::hex(0xc8ccd2);
 
 pub(crate) const PAGE_GAP: f32 = 2.0 * M.space.lg;
 const TITLE_GAP: f32 = M.space.md;
@@ -71,10 +43,6 @@ pub(crate) const fn section_style(k: Kit) -> TextStyle {
 
 pub(crate) fn swatch_chrome(c: RgbaF32) -> Chrome {
     Chrome::rounded(c, Corners::all(M.radius.control))
-}
-
-fn light_well_chrome() -> Chrome {
-    Chrome::rounded(LIGHT_WELL, Corners::all(RADIUS))
 }
 
 /// Raised chrome: popup bodies, right-click targets, menu surfaces.

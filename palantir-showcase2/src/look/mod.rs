@@ -6,6 +6,7 @@
 pub(crate) mod appearance;
 pub(crate) mod kit;
 pub(crate) mod per_scheme;
+pub(crate) mod quiet;
 pub(crate) mod tokens;
 
 /// The least `x` in `0..=1` that `reaches` holds for, `reaches` turning true once as `x` rises

@@ -3,6 +3,8 @@
 /// A page of the tour, in the rail's order.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Page {
+    Sizing,
+    Shadows,
     Controls,
     Colors,
     Tabs,
@@ -11,7 +13,6 @@ pub enum Page {
     Overlays,
     TextInput,
     FocusRing,
-    Sizing,
     Containers,
     Text,
     Clip,
@@ -19,7 +20,6 @@ pub enum Page {
     Shapes,
     Strokes,
     Gradients,
-    Shadows,
     Materials,
     Effects,
     Icons,
@@ -31,6 +31,8 @@ pub enum Page {
 
 impl Page {
     pub const ALL: [Self; 24] = [
+        Self::Sizing,
+        Self::Shadows,
         Self::Controls,
         Self::Colors,
         Self::Tabs,
@@ -39,7 +41,6 @@ impl Page {
         Self::Overlays,
         Self::TextInput,
         Self::FocusRing,
-        Self::Sizing,
         Self::Containers,
         Self::Text,
         Self::Clip,
@@ -47,7 +48,6 @@ impl Page {
         Self::Shapes,
         Self::Strokes,
         Self::Gradients,
-        Self::Shadows,
         Self::Materials,
         Self::Effects,
         Self::Icons,

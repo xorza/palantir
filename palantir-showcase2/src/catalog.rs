@@ -2,13 +2,18 @@
 
 use palantir::{Key, Shortcut, ShortcutMods};
 
+use crate::demos::arrange::sizing::SizingDemo;
+use crate::demos::paint::shadows::Shadows;
 use crate::entry::{Entry, Flow, Gesture, PageKind, source};
 use crate::page::Page;
 use crate::pages;
+use crate::stage::Demo;
 
 /// `page`'s content.
 pub(crate) const fn entry(page: Page) -> &'static Entry {
     match page {
+        Page::Sizing => SizingDemo::ENTRY,
+        Page::Shadows => Shadows::ENTRY,
         Page::Controls => {
             const {
                 &Entry {
@@ -145,18 +150,6 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
                 }
             }
         }
-        Page::Sizing => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
-                    label: "Sizing & spacing",
-                    blurb: "Sizing, justification, alignment, padding, margin, gap and visibility.",
-                    gestures: &[],
-                    source: source!("src/pages/sizing.rs"),
-                    show: |ui, _, k| pages::sizing::build(ui, k),
-                }
-            }
-        }
         Page::Containers => {
             const {
                 &Entry {
@@ -245,18 +238,6 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
                     gestures: &[],
                     source: source!("src/pages/gradients.rs"),
                     show: |ui, _, k| pages::gradients::build(ui, k),
-                }
-            }
-        }
-        Page::Shadows => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
-                    label: "Shadows",
-                    blurb: "Drop and inset shadows, as shapes and as widget chrome.",
-                    gestures: &[],
-                    source: source!("src/pages/shadows.rs"),
-                    show: |ui, _, k| pages::shadows::build(ui, k),
                 }
             }
         }
@@ -361,12 +342,21 @@ pub(crate) fn find(label: &str) -> Option<Page> {
         .find(|&page| entry(page).label.eq_ignore_ascii_case(label))
 }
 
-/// The pages `query` finds, in the rail's order: by label or blurb, ignoring ASCII case; an
-/// empty query finds every page.
+/// The pages `query` finds, in the rail's order: by label, blurb or the APIs a feature shows,
+/// ignoring ASCII case; an empty query finds every page.
 pub(crate) fn matching(query: &str) -> impl DoubleEndedIterator<Item = Page> {
     Page::ALL.into_iter().filter(move |&page| {
-        let Entry { label, blurb, .. } = entry(page);
-        contains_ignoring_case(label, query) || contains_ignoring_case(blurb, query)
+        let Entry {
+            kind, label, blurb, ..
+        } = entry(page);
+        let apis = match kind {
+            PageKind::Feature(feature) => feature.apis,
+            PageKind::Old(_) => &[],
+        };
+        [label, blurb]
+            .into_iter()
+            .chain(apis)
+            .any(|text| contains_ignoring_case(text, query))
     })
 }
 
@@ -383,17 +373,22 @@ fn contains_ignoring_case(haystack: &str, needle: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use crate::catalog;
+    use crate::demos::arrange::sizing::SizingDemo;
+    use crate::demos::paint::shadows::Shadows;
+    use crate::entry::{Group, PageKind};
     use crate::page::Page;
+    use crate::stage::test_internals::DemoCheck;
 
-    /// A query finds a page by its label or blurb, ASCII case ignored: "WINDOW" finds App &
-    /// windows, "MESH" Shapes by "meshes", "béz" Strokes' "béziers"; the empty query finds all.
+    /// A query finds a page by its label, its blurb or an API it shows, ASCII case ignored: "MESH"
+    /// Shapes by "meshes", "béz" Strokes' "béziers", "kind::ins" Shadows; the empty query finds
+    /// all.
     #[test]
-    fn a_query_finds_pages_by_label_or_blurb() {
+    fn a_query_finds_pages_by_label_blurb_or_api() {
         let found = |query: &str| -> Vec<Page> { catalog::matching(query).collect() };
         assert_eq!(found(""), Page::ALL);
-        assert_eq!(found("WINDOW"), [Page::Windows]);
         assert_eq!(found("MESH"), [Page::Shapes]);
         assert_eq!(found("grad"), [Page::Gradients]);
+        assert_eq!(found("kind::ins"), [Page::Shadows]);
         assert_eq!(found("béz"), [Page::Strokes]);
         assert_eq!(found("BÉZ"), [], "only ASCII letters fold");
         assert_eq!(found("no such page"), []);
@@ -408,5 +403,37 @@ mod tests {
             assert_eq!(catalog::find(&label.to_uppercase()), Some(page));
         }
         assert_eq!(catalog::find("nowhere"), None);
+    }
+
+    /// The pages of one kind and group are adjacent, as the rail lists each group once.
+    #[test]
+    fn a_group_s_pages_are_adjacent() {
+        let mut groups: Vec<Option<Group>> = Page::ALL
+            .into_iter()
+            .map(|page| match catalog::entry(page).kind {
+                PageKind::Feature(feature) => Some(feature.group),
+                PageKind::Old(_) => None,
+            })
+            .collect();
+        groups.dedup();
+        assert_eq!(groups, [Some(Group::Arrange), Some(Group::Paint), None]);
+    }
+
+    /// Each feature's code cuts and names every knob it draws in every preset, and uses each API it
+    /// lists.
+    #[test]
+    fn each_feature_s_code_shows_its_knobs_and_apis() {
+        let checks = [DemoCheck::of::<SizingDemo>(), DemoCheck::of::<Shadows>()];
+        let mut checks = checks.into_iter();
+        for page in Page::ALL {
+            let entry = catalog::entry(page);
+            if !matches!(entry.kind, PageKind::Feature(_)) {
+                continue;
+            }
+            let check = checks.next().expect("a check for each feature, in order");
+            assert_eq!(check.entry.label, entry.label);
+            (check.check)(page);
+        }
+        assert_eq!(checks.count(), 0);
     }
 }

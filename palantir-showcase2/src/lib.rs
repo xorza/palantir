@@ -11,6 +11,7 @@ mod app_state;
 pub mod bench;
 mod catalog;
 pub mod cube_renderer;
+mod demos;
 mod dialog;
 mod entry;
 mod error;
@@ -22,6 +23,7 @@ mod pages;
 mod scaffold;
 mod shell;
 mod shot;
+mod stage;
 
 use std::env;
 use std::io::{self, Write};
@@ -69,7 +71,11 @@ pub fn run() -> ExitCode {
 
 fn window(page: Page) -> Result<(), RunError> {
     Ok(WinitHost::builder(MAIN_WINDOW)
-        .window(WindowConfig::new("palantir showcase").with_inner_size(Size::new(1600.0, 1000.0)))
+        .window(
+            WindowConfig::new("palantir showcase")
+                .with_inner_size(Size::new(1600.0, 1000.0))
+                .with_min_inner_size(Size::new(1000.0, 680.0)),
+        )
         .build(move |_ui, _handle| Shell::open(page))
         .and_then(WinitHost::run)?)
 }

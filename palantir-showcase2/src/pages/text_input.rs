@@ -3,9 +3,9 @@
 //!
 //! Buffers live in one [`Page`] row lent by `Ui::with_state`, so they survive page switches.
 
+use crate::entry::api;
 use crate::look::kit::Kit;
 use crate::scaffold;
-use crate::scaffold::api;
 use crate::scaffold::section::Section;
 use palantir::{
     Align, Button, ComboBox, Configure, DragValue, EditEnd, EditableLabel, HAlign, SizeSpec,

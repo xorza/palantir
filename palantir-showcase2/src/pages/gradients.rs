@@ -1,10 +1,10 @@
 //! Gradient brushes. Each tile paints a `Block` whose `Chrome.fill` carries one gradient variant.
 //! Vivid stops make spread and interpolation differences read at a glance.
 
+use crate::entry::api;
 use crate::look::kit::Kit;
 use crate::scaffold;
 use crate::scaffold::TILE;
-use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;

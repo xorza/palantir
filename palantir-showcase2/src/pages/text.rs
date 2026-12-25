@@ -3,11 +3,11 @@
 //! Grid Auto under constraint, a property grid, and a chat row whose Fill message column reflows
 //! live.
 
+use crate::entry::api;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::scaffold;
 use crate::scaffold::Col;
-use crate::scaffold::api;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use palantir::{

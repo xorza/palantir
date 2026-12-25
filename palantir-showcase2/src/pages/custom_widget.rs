@@ -4,10 +4,10 @@
 //! The showcase names only what `palantir` exports; its tests turn on `internals`, so the listing
 //! beside the demo is what shows it reaches no further.
 
+use crate::entry::api;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::scaffold;
-use crate::scaffold::api;
 use crate::scaffold::section::Section;
 use crate::scaffold::{Col, RADIUS, ROW_GAP};
 use palantir::glam::Vec2;

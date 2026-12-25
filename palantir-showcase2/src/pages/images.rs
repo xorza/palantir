@@ -7,10 +7,10 @@
     reason = "the showcase casts non-negative sizes, ids and color channels"
 )]
 
+use crate::entry::api;
 use crate::look::kit::Kit;
 use crate::made_image::MadeImage;
 use crate::scaffold;
-use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::section::Section;
 use palantir::glam::{UVec2, Vec2};

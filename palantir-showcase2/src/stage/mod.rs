@@ -1,0 +1,271 @@
+//! A feature's page: one large stage, an inspector at its side, presets under it, and its own code
+//! with the values in it.
+
+pub(crate) mod inspector;
+pub(crate) mod lexer;
+pub(crate) mod listing;
+pub(crate) mod ruler;
+
+use std::fmt::{self, Debug, Formatter};
+use std::num::NonZeroU16;
+
+use palantir::{
+    Align, Button, Chrome, Configure, Corners, Grid, GridCell, Panel, Scroll, SizeSpec, Track, Ui,
+    WidgetId,
+};
+
+use crate::app_state::AppState;
+use crate::entry::Entry;
+use crate::look::kit::Kit;
+use crate::look::quiet::Quiet;
+use crate::look::tokens::M;
+use crate::stage::inspector::{Inspector, Shown};
+use crate::stage::listing::Listing;
+
+/// The code box's most height: twelve lines and its padding.
+const CODE_H_MAX: f32 = 260.0;
+const CODE: &str = "showcase::stage::code";
+const INSPECTOR_W: f32 = 264.0;
+
+/// A feature: what its stage shows, and the knobs that set it, which are its fields.
+pub(crate) trait Demo: Default + Debug + 'static {
+    const ENTRY: &'static Entry;
+    /// The first is what the page opens on; one alone shows no row of presets.
+    const PRESETS: &'static [Preset<Self>];
+
+    fn knobs(&mut self, inspector: &mut Inspector<'_>);
+
+    /// What the page shows, and the code under it, word for word.
+    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit);
+}
+
+/// A named setting of a demo's knobs, every one of them.
+pub(crate) struct Preset<D> {
+    pub(crate) name: &'static str,
+    pub(crate) set: fn(&mut D),
+}
+
+impl<D> Debug for Preset<D> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Preset")
+            .field("name", &self.name)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What the person did last: picked a preset, or changed a knob.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Marked {
+    Preset(usize),
+    Knob(&'static str),
+}
+
+impl Marked {
+    const fn knob(self) -> Option<&'static str> {
+        match self {
+            Self::Knob(field) => Some(field),
+            Self::Preset(_) => None,
+        }
+    }
+}
+
+/// One demo's state in its window's `Ui`.
+#[derive(Debug)]
+struct StageState<D> {
+    demo: D,
+    listing: Listing,
+    /// The knobs' values, as this frame's inspector drew them.
+    values: Vec<Shown>,
+    marked: Marked,
+}
+
+impl<D: Demo> Default for StageState<D> {
+    fn default() -> Self {
+        const { assert!(!D::PRESETS.is_empty(), "a page opens on its first preset") };
+        let mut demo = D::default();
+        (D::PRESETS[0].set)(&mut demo);
+        Self {
+            demo,
+            listing: Listing::of(D::ENTRY.source, "stage"),
+            values: Vec::new(),
+            marked: Marked::Preset(0),
+        }
+    }
+}
+
+impl<D: Demo> StageState<D> {
+    /// The presets and the knobs record before the stage, each in its own cell, so a change shows
+    /// in the frame that made it.
+    fn show(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
+        let scheme = ui.color_scheme();
+        Grid::new()
+            .id_salt(D::ENTRY.label)
+            .size(SizeSpec::FILL)
+            .cols([Track::FILL, Track::fixed(INSPECTOR_W)])
+            .rows([
+                Track::fill(2.0),
+                Track::HUG,
+                Track::FILL.with_max(CODE_H_MAX),
+            ])
+            .gap(M.space.lg)
+            .line_gap(M.space.md)
+            .show(ui, |ui| {
+                let quiet = app.appearance.quiet(scheme);
+                self.presets(ui, quiet);
+                self.inspector(ui, k, quiet);
+                // A canvas that fills has no least size, so a demo too wide for its stage is cut
+                // there and leaves the page as it is.
+                Panel::canvas()
+                    .id_salt("stage")
+                    .grid_cell(GridCell::at(0, 0))
+                    .size(SizeSpec::FILL)
+                    .chrome(surface(k))
+                    .clip_rounded()
+                    .show(ui, |ui| {
+                        Panel::zstack()
+                            .size(SizeSpec::FILL)
+                            .child_align(Align::CENTER)
+                            .show(ui, |ui| self.demo.stage(ui, app, k));
+                    });
+                Panel::zstack()
+                    .id(WidgetId::from_hash(CODE))
+                    .grid_cell(GridCell::at(2, 0).with_span(NonZeroU16::MIN, BOTH))
+                    .size(SizeSpec::FILL)
+                    .show(ui, |ui| {
+                        self.listing.show(ui, k, &self.values, self.marked.knob());
+                    });
+            });
+    }
+
+    fn presets(&mut self, ui: &mut Ui, quiet: &Quiet) {
+        if D::PRESETS.len() == 1 {
+            return;
+        }
+        Panel::wrap_hstack()
+            .id_salt("presets")
+            .grid_cell(GridCell::at(1, 0))
+            .size(SizeSpec::FILL_W)
+            .gap(M.space.sm)
+            .line_gap(M.space.sm)
+            .show(ui, |ui| {
+                for (idx, preset) in D::PRESETS.iter().enumerate() {
+                    let picked = Button::new()
+                        .id_salt(preset.name)
+                        .label(preset.name)
+                        .style(&quiet.preset)
+                        .selected(self.marked == Marked::Preset(idx))
+                        .show(ui)
+                        .clicked();
+                    if picked {
+                        (preset.set)(&mut self.demo);
+                        self.marked = Marked::Preset(idx);
+                    }
+                }
+            });
+    }
+
+    fn inspector(&mut self, ui: &mut Ui, k: Kit, quiet: &Quiet) {
+        self.values.clear();
+        Scroll::vertical()
+            .id_salt("inspector")
+            .grid_cell(GridCell::at(0, 1).with_span(BOTH, NonZeroU16::MIN))
+            .size(SizeSpec::FILL)
+            .overlay_bars()
+            .chrome(surface(k))
+            .padding(M.space.lg)
+            .gap(M.space.md)
+            .show(ui, |ui| {
+                self.demo.knobs(&mut Inspector {
+                    ui,
+                    k,
+                    quiet,
+                    values: &mut self.values,
+                    marked: &mut self.marked,
+                });
+            });
+    }
+}
+
+const BOTH: NonZeroU16 = NonZeroU16::new(2).expect("two is not zero");
+
+fn surface(k: Kit) -> Chrome {
+    Chrome::rounded(k.t.surround, Corners::all(M.radius.card))
+}
+
+/// Demo `D`'s page, its state kept in the window's `Ui`.
+pub(crate) fn show<D: Demo>(ui: &mut Ui, app: &mut AppState, k: Kit) {
+    ui.with_singleton::<StageState<D>, _>(|ui, state| state.show(ui, app, k));
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use palantir::glam::UVec2;
+    use palantir::{App, Harness, Ui, WidgetId};
+
+    use crate::entry::{Entry, PageKind};
+    use crate::page::Page;
+    use crate::shell::{MAIN_WINDOW, Shell};
+    use crate::stage::{CODE, Demo, StageState};
+
+    /// What every feature holds, checked on a demo of any type.
+    #[derive(Clone, Copy, Debug)]
+    pub(crate) struct DemoCheck {
+        pub(crate) entry: &'static Entry,
+        /// Panics where the demo of the page breaks it.
+        pub(crate) check: fn(Page),
+    }
+
+    impl DemoCheck {
+        pub(crate) const fn of<D: Demo>() -> Self {
+            Self {
+                entry: D::ENTRY,
+                check: check::<D>,
+            }
+        }
+    }
+
+    /// The code uses each API the entry lists, and in every preset it names every knob drawn.
+    fn check<D: Demo>(page: Page) {
+        let label = D::ENTRY.label;
+        let PageKind::Feature(feature) = D::ENTRY.kind else {
+            panic!("{label} is no feature");
+        };
+        for &api in feature.apis {
+            let name = api.rsplit("::").next().expect("a split has a part");
+            // Outside `api!`'s own spelling of it.
+            let used = D::ENTRY
+                .source
+                .text
+                .lines()
+                .any(|line| line.contains(name) && !line.contains("api!("));
+            assert!(used, "{label} lists {api} and never uses it");
+        }
+        // The window's least size.
+        let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
+        let mut shell = Shell::open(page);
+        let state = |ui: &mut Ui, read: &mut dyn FnMut(&mut StageState<D>)| {
+            ui.with_singleton::<StageState<D>, _>(|_, state| read(state));
+        };
+        for preset in D::PRESETS {
+            h.frame(|ui| {
+                state(ui, &mut |state| (preset.set)(&mut state.demo));
+                shell.record(MAIN_WINDOW, ui);
+                state(ui, &mut |state| {
+                    assert!(!state.values.is_empty(), "{label} has no knob");
+                    for shown in &state.values {
+                        assert!(
+                            state.listing.fields().any(|field| field == shown.field),
+                            "{label}: {}'s knob {} is not in the code",
+                            preset.name,
+                            shown.field
+                        );
+                    }
+                });
+            });
+            let code = h.ui().response_for(WidgetId::from_hash(CODE));
+            let code = code.layout_rect.expect("the page laid out");
+            // The rail's 232 px and the page's 24 px of padding at each side.
+            assert_eq!(code.size.w, 720.0, "{label}: {} is too wide", preset.name);
+        }
+    }
+}

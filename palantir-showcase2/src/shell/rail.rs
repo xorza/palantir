@@ -1,115 +1,297 @@
-//! The rail the tour picks its pages from, on one inset grid: the band keeps every block
-//! [`INSET`] from its edges, and an item's text sits [`INSET`] inside its pill, so every text of
-//! the rail starts at twice the inset. The list's scrollbar paints in a gutter outside the pills
+//! [`Rail`]: the list the tour picks its pages from, on one inset grid: the band keeps every block
+//! [`INSET`] from its edges, and an item's text sits [`INSET`] inside its pill, so every text of the
+//! rail starts at twice the inset. The list's scrollbar paints in a gutter outside the pills
 //! ([Apple HIG, Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars)).
 
 use palantir::{
-    Align, Axis, Button, ButtonTheme, Chrome, Configure, Corners, FontWeight, Panel, Scroll,
-    SizeSpec, Sizing, SlotDefaults, Spacing, StatefulLook, Text, TextStyleOverrides, Theme, Ui,
-    WidgetId, WidgetLook,
+    Align, Axis, Button, ButtonTheme, Chrome, Configure, Corners, EditEnd, FontWeight, Panel,
+    RgbaF32, Scroll, Separator, SizeSpec, Sizing, SlotDefaults, Spacing, StatefulLook, Text,
+    TextEdit, TextStyleOverrides, Theme, Ui, WidgetId, WidgetLook, fmt,
 };
 
+use crate::app_state::AppState;
+use crate::catalog;
+use crate::entry::{Group, PageKind};
+use crate::look::kit::Kit;
 use crate::look::tokens::{M, Tokens};
 use crate::page::Page;
+use crate::shell::{appearance_panel, shortcuts};
 
-/// The rail's width: room for a preference row's name beside its track. The longest
-/// name, "Transparency", takes 78 px at the caption size; the track takes the rest,
-/// 312 − 3 × [`INSET`] − 78 − 8 = 190 px: three segments of 62 px inside 2 px padding,
-/// leaving 5.8 px each side of the Theme row's "Light" (32 px, after its 14.4 px icon and 4 px
-/// gap).
-pub(super) const WIDTH: f32 = 312.0;
+const WIDTH: f32 = 232.0;
 /// The inset of the rail's blocks from its edges, and of an item's text from its pill.
-pub(super) const INSET: f32 = M.space.md;
+const INSET: f32 = M.space.md;
+/// How much further in a page of a group stands than the group's row.
+const NEST: f32 = M.space.lg;
 /// An item's height: macOS's medium sidebar row.
 const ROW: f32 = 28.0;
-/// How much of the accent tints the open item's pill at rest, hovered and pressed.
-const PILL_TINT: [f32; 3] = [0.16, 0.22, 0.28];
 
-/// The rail: a surround band of [`WIDTH`] holding `body` on the inset grid. Its right edge has
-/// no inset, so the list's gutter reaches it; every other block takes [`block`]'s margin.
-pub(super) fn show(ui: &mut Ui, t: Tokens, body: impl FnOnce(&mut Ui)) {
-    Panel::vstack()
-        .id_salt("rail")
-        .size((Sizing::fixed(WIDTH), Sizing::FILL))
-        .padding((INSET, M.space.lg, 0.0, INSET))
-        .gap(INSET)
-        .chrome(Chrome::new(t.surround))
-        .show(ui, body);
+/// The rail's search field.
+pub(super) const SEARCH: &str = "showcase::rail::search";
+/// The rail's scrolling list, which an item scrolls into view in.
+pub(super) const LIST: &str = "showcase::rail::list";
+
+#[derive(Debug, Default)]
+pub(super) struct Rail {
+    /// The search: the pages it finds are the ones the rail lists.
+    pub(super) query: String,
+    /// The open page waits to be scrolled into view.
+    reveal: bool,
+    /// The groups a person has open, by `Group as usize`; a search lists its finds and leaves it.
+    open: [bool; Group::COUNT],
 }
 
-/// A block of the rail outside the list, held off the right edge as the list's pills are. Its
-/// controls span the pills' column; a label in it takes [`label`] to sit on the items' text.
-#[track_caller]
-pub(super) fn block(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
+impl Rail {
+    pub(super) fn show(&mut self, ui: &mut Ui, page: Page, app: &mut AppState, k: Kit) {
+        let look = RowLook::new(ui.theme(), k.t);
+        let mut list = Scroll::vertical()
+            .id(WidgetId::from_hash(LIST))
+            .size(SizeSpec::FILL)
+            .overlay_bars()
+            // The gutter the scrollbar paints in, outside the pills.
+            .padding((0.0, 0.0, INSET, 0.0))
+            .gap(M.space.xxs)
+            .arrow_focus(Axis::Y);
+        if let Some(item) = self.reveal_target(ui, page) {
+            list = list.reveal(item);
+        }
+        Panel::vstack()
+            .id_salt("rail")
+            .size((Sizing::fixed(WIDTH), Sizing::FILL))
+            // The right edge has no inset, so the list's gutter reaches it.
+            .padding((INSET, M.space.lg, 0.0, INSET))
+            .gap(INSET)
+            .chrome(Chrome::new(k.t.surround))
+            .show(ui, |ui| {
+                Text::new("palantir")
+                    .style(
+                        &k.t.body()
+                            .with_font_size(M.text.title)
+                            .with_weight(FontWeight::BOLD),
+                    )
+                    .margin((INSET, 0.0, 0.0, 0.0))
+                    .show(ui);
+                block("search", ui, |ui| self.search(ui, app));
+                list.show(ui, |ui| self.items(ui, page, app, k, &look));
+                block("foot", ui, |ui| {
+                    Separator::horizontal().show(ui);
+                    appearance_panel::show(ui, &mut app.appearance, k, &look.theme);
+                });
+            });
+    }
+
+    /// Open the group of `page` and scroll its row into view.
+    pub(super) const fn reveal(&mut self, page: Page) {
+        self.reveal = true;
+        if let PageKind::Feature(feature) = catalog::entry(page).kind {
+            self.open[feature.group as usize] = true;
+        }
+    }
+
+    /// Start a new search, empty and focused.
+    pub(super) fn start_search(&mut self, ui: &mut Ui) {
+        self.query.clear();
+        ui.set_focus(WidgetId::from_hash(SEARCH));
+    }
+
+    /// The search field: Enter opens the first page it finds and hands focus to its item, so
+    /// the arrows walk the found list and Alt+arrows the pages, which the field would keep;
+    /// Escape empties it.
+    fn search(&mut self, ui: &mut Ui, app: &mut AppState) {
+        let hint = fmt!(ui, "Find a page or an API  {}", shortcuts::SEARCH);
+        let response = TextEdit::new(&mut self.query)
+            .id(WidgetId::from_hash(SEARCH))
+            .placeholder(hint)
+            .size(SizeSpec::FILL_W)
+            .show(ui);
+        match response.ended {
+            Some(EditEnd::Submitted) => {
+                if let Some(page) = catalog::matching(&self.query).next() {
+                    app.goto(page);
+                    ui.set_focus(item_id(page));
+                }
+            }
+            Some(EditEnd::Canceled) => self.query.clear(),
+            _ => {}
+        }
+    }
+
+    fn items(&mut self, ui: &mut Ui, page: Page, app: &mut AppState, k: Kit, look: &RowLook) {
+        let searching = !self.query.is_empty();
+        let mut above = None;
+        for found in catalog::matching(&self.query) {
+            let entry = catalog::entry(found);
+            let row = Row {
+                label: entry.label,
+                nest: 0.0,
+                picked: found == page,
+            };
+            let section = Section::of(entry.kind);
+            if above != Some(section) {
+                if above.map(Section::title) != Some(section.title()) {
+                    heading(ui, k.t, section.title());
+                }
+                if let Section::Features(group) = section {
+                    let open = searching || self.open[group as usize];
+                    if group_row(ui, k, look, group, open, &self.query) && !searching {
+                        self.open[group as usize] = !open;
+                    }
+                }
+                above = Some(section);
+            }
+            let row = match section {
+                Section::Features(group) => {
+                    if !searching && !self.open[group as usize] {
+                        continue;
+                    }
+                    Row { nest: NEST, ..row }
+                }
+                Section::Old => row,
+            };
+            if look.row(ui, item_id(found), row) {
+                app.goto(found);
+            }
+        }
+        if above.is_none() {
+            Text::new("No page matches")
+                .style(&k.t.caption())
+                .margin((INSET, 0.0, 0.0, 0.0))
+                .show(ui);
+        }
+    }
+
+    /// The open page's item while it waits to come into view. [`Scroll::reveal`] pans to it once
+    /// both laid out; until then each frame asks for the next.
+    fn reveal_target(&mut self, ui: &mut Ui, page: Page) -> Option<WidgetId> {
+        if !self.reveal {
+            return None;
+        }
+        if !catalog::matching(&self.query).any(|found| found == page) {
+            // The search hides the item, so there is nothing to bring into view.
+            self.reveal = false;
+            return None;
+        }
+        let item = item_id(page);
+        let laid_out = |id| ui.response_for(id).layout_rect.is_some();
+        if laid_out(WidgetId::from_hash(LIST)) && laid_out(item) {
+            self.reveal = false;
+        } else {
+            ui.request_repaint();
+        }
+        Some(item)
+    }
+}
+
+/// The run of the list a page stands in.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Section {
+    Features(Group),
+    Old,
+}
+
+impl Section {
+    const fn of(kind: PageKind) -> Self {
+        match kind {
+            PageKind::Feature(feature) => Self::Features(feature.group),
+            PageKind::Old(_) => Self::Old,
+        }
+    }
+
+    const fn title(self) -> &'static str {
+        match self {
+            Self::Features(_) => "Features",
+            Self::Old => "To rework",
+        }
+    }
+}
+
+/// The list's item of `page`.
+pub(super) fn item_id(page: Page) -> WidgetId {
+    WidgetId::from_hash(("showcase::rail", page))
+}
+
+/// The list's row of `group`.
+fn group_id(group: Group) -> WidgetId {
+    WidgetId::from_hash(("showcase::rail::group", group as u8))
+}
+
+/// A block of the rail outside the list, held off the right edge as the list's pills are.
+fn block(salt: &'static str, ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     Panel::vstack()
-        .auto_id()
+        .id_salt(salt)
         .size(SizeSpec::FILL_W)
         .margin((0.0, 0.0, INSET, 0.0))
         .gap(M.space.sm)
         .show(ui, body);
 }
 
-/// A small-caps label of a block, on the items' text column.
-pub(super) fn label(ui: &mut Ui, t: Tokens, text: &'static str) {
-    Text::new(text)
-        .id_salt(text)
+fn heading(ui: &mut Ui, t: Tokens, title: &'static str) {
+    Text::new(title)
+        .id_salt(title)
         .style(&t.heading())
-        .margin((INSET, 0.0, 0.0, 0.0))
+        .margin((INSET, M.space.md, 0.0, M.space.xs))
         .show(ui);
 }
 
-/// The tour's name and what it is, its text on the items' column.
-pub(super) fn brand(ui: &mut Ui, t: Tokens, title: &'static str, subtitle: &'static str) {
-    Panel::vstack()
-        .id_salt("brand")
+/// `group`'s row, with the count of its pages that `query` finds while it is closed; whether it was
+/// clicked.
+fn group_row(ui: &mut Ui, k: Kit, look: &RowLook, group: Group, open: bool, query: &str) -> bool {
+    Panel::zstack()
+        .id_salt(("group", group as u8))
         .size(SizeSpec::FILL_W)
-        .padding((INSET, 0.0, INSET, 0.0))
-        .gap(M.space.xxs)
         .show(ui, |ui| {
-            Text::new(title)
-                .style(
-                    &t.body()
-                        .with_font_size(M.text.title)
-                        .with_weight(FontWeight::BOLD),
-                )
-                .show(ui);
-            Text::new(subtitle).style(&t.caption()).show(ui);
-        });
+            let row = Row {
+                label: group.label(),
+                nest: 0.0,
+                picked: false,
+            };
+            let clicked = look.row(ui, group_id(group), row);
+            if !open {
+                let count = catalog::matching(query)
+                    .filter(|&page| {
+                        Section::of(catalog::entry(page).kind) == Section::Features(group)
+                    })
+                    .count();
+                let count = fmt!(ui, "{count}");
+                Text::new(count)
+                    .style(&k.t.caption())
+                    .align(Align::RIGHT)
+                    .margin((0.0, 0.0, INSET, 0.0))
+                    .show(ui);
+            }
+            clicked
+        })
+        .inner
 }
 
-/// The scrolling list of items under `id`, an arrow group so one Tab lands in it. Its right
-/// padding is the gutter the overlay scrollbar paints in, outside the pills.
-pub(super) fn list(id: WidgetId) -> Scroll<'static> {
-    Scroll::vertical()
-        .id(id)
-        .size(SizeSpec::FILL)
-        .overlay_bars()
-        .padding((0.0, 0.0, INSET, 0.0))
-        .gap(M.space.xxs)
-        .arrow_focus(Axis::Y)
+#[derive(Clone, Copy, Debug)]
+struct Row {
+    label: &'static str,
+    nest: f32,
+    picked: bool,
 }
 
-/// The looks of the list's items: the menu bar's flat titles at rest, and the open one on a
-/// pill the accent tints, in the ink.
+/// How the list's rows look: the menu bar's flat titles at rest, and the open page on a pill in the
+/// ink, with no accent, which marks what a person changed.
 #[derive(Debug)]
-pub(super) struct Navigation {
+struct RowLook {
     theme: ButtonTheme,
 }
 
-impl Navigation {
-    pub(super) fn new(theme: &Theme, t: Tokens) -> Self {
-        let pill = |tint: f32| WidgetLook {
-            chrome: Chrome::rounded(t.accent.with_alpha(tint), Corners::all(M.radius.control)),
-            text: TextStyleOverrides::NONE.with_color(t.ink),
+impl RowLook {
+    fn new(theme: &Theme, t: Tokens) -> Self {
+        let pill = |fill: RgbaF32| WidgetLook {
+            chrome: Chrome::rounded(fill, Corners::all(M.radius.control)),
+            text: TextStyleOverrides::NONE
+                .with_color(t.ink)
+                .with_weight(FontWeight::SEMI_BOLD),
         };
-        let [rest, hovered, pressed] = PILL_TINT;
         let unselected = theme.menu_bar.title.unselected.clone();
         Self {
             theme: ButtonTheme {
                 selected: StatefulLook {
-                    normal: pill(rest),
-                    hovered: pill(hovered),
-                    active: pill(pressed),
+                    normal: pill(t.picked),
+                    hovered: pill(t.picked),
+                    active: pill(t.picked),
                     disabled: unselected.disabled.clone(),
                 },
                 unselected,
@@ -121,21 +303,80 @@ impl Navigation {
         }
     }
 
-    /// One item of `label` under `id`, on its pill while `open`; whether it was clicked.
-    pub(super) fn item(&self, ui: &mut Ui, id: WidgetId, label: &'static str, open: bool) -> bool {
+    /// `row` under `id`; whether it was clicked.
+    fn row(&self, ui: &mut Ui, id: WidgetId, row: Row) -> bool {
         Button::new()
             .id(id)
-            .label(label)
+            .label(row.label)
             .style(&self.theme)
-            .selected(open)
+            .selected(row.picked)
             .text_align(Align::LEFT)
+            .padding((INSET + row.nest, 0.0, INSET, 0.0))
             .size((Sizing::FILL, Sizing::fixed(ROW)))
             .show(ui)
             .clicked()
     }
 }
 
-/// The list's item of `page`.
-pub(super) fn item_id(page: Page) -> WidgetId {
-    WidgetId::from_hash(("showcase::rail", page))
+#[cfg(test)]
+mod tests {
+    use palantir::glam::UVec2;
+    use palantir::{AgentWindow, Harness, Key, Shortcut};
+
+    use crate::entry::Group;
+    use crate::page::Page;
+    use crate::shell::Shell;
+    use crate::shell::rail::{group_id, item_id};
+
+    fn settle(h: &mut Harness, shell: &mut Shell) {
+        h.session(shell).settle().expect("the frames settle");
+    }
+
+    fn listed(h: &Harness, page: Page) -> bool {
+        h.ui().response_for(item_id(page)).layout_rect.is_some()
+    }
+
+    /// The tour opens with the open page's group alone; a click on a group's row opens it in place
+    /// and leaves the page, and a second one closes it. A jump to a page opens its group, and
+    /// closes none.
+    #[test]
+    fn a_group_opens_by_a_click_and_by_a_jump() {
+        let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
+        let mut shell = Shell::open(Page::Sizing);
+        settle(&mut h, &mut shell);
+        assert!(listed(&h, Page::Sizing));
+        assert!(!listed(&h, Page::Shadows));
+
+        h.click(group_id(Group::Paint));
+        settle(&mut h, &mut shell);
+        assert!(listed(&h, Page::Shadows));
+        assert_eq!(shell.page, Page::Sizing);
+        h.click(group_id(Group::Paint));
+        settle(&mut h, &mut shell);
+        assert!(!listed(&h, Page::Shadows));
+
+        shell.app.goto(Page::Shadows);
+        settle(&mut h, &mut shell);
+        assert_eq!(shell.page, Page::Shadows);
+        assert!(listed(&h, Page::Shadows));
+        assert!(listed(&h, Page::Sizing));
+    }
+
+    /// A search lists what it finds in a closed group, and the group is closed again after it.
+    #[test]
+    fn a_search_looks_into_closed_groups() {
+        let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
+        let mut shell = Shell::open(Page::Sizing);
+        settle(&mut h, &mut shell);
+        h.key(Shortcut::ctrl('K'));
+        settle(&mut h, &mut shell);
+        h.type_text("kind::ins");
+        settle(&mut h, &mut shell);
+        assert!(listed(&h, Page::Shadows));
+        assert!(!listed(&h, Page::Sizing));
+        h.key(Key::Escape);
+        settle(&mut h, &mut shell);
+        assert!(!listed(&h, Page::Shadows));
+        assert!(listed(&h, Page::Sizing));
+    }
 }

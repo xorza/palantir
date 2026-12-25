@@ -2,9 +2,9 @@
 //! polyline colors, béziers and circular arcs in solid and ramped colors. Every tile pushes raw
 //! `Shape`s through `ui.add_shape` onto the GPU curve pipeline, with no CPU tessellation.
 
+use crate::entry::api;
 use crate::look::kit::Kit;
 use crate::scaffold;
-use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;

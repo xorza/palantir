@@ -4,15 +4,13 @@ use palantir::{Configure, Panel, Sizing, Text, TextWrap, Ui};
 
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::scaffold::{CAPTION_H, CELL_PADDING, TILE, light_well_chrome};
+use crate::scaffold::{CAPTION_H, CELL_PADDING, TILE};
 
 /// What a [`DemoCell`]'s body sits on.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Surface {
     /// A padded well of the ground.
     Well,
-    /// A padded [`LIGHT_WELL`](crate::scaffold::LIGHT_WELL), for drop shadows and dark strokes.
-    LightWell,
     /// Nothing: the body fills the cell edge to edge.
     Bare,
 }
@@ -60,7 +58,6 @@ impl DemoCell {
                 let cell = Panel::zstack().size((Sizing::FILL, Sizing::fixed(self.h)));
                 let cell = match self.surface {
                     Surface::Well => cell.padding(CELL_PADDING).chrome(k.t.card()),
-                    Surface::LightWell => cell.padding(CELL_PADDING).chrome(light_well_chrome()),
                     Surface::Bare => cell,
                 };
                 cell.show(ui, body);

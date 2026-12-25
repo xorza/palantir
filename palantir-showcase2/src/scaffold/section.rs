@@ -8,7 +8,7 @@ use crate::scaffold::chip::Chip;
 use crate::scaffold::{TITLE_GAP, section_style};
 
 /// A titled block of demo content: a title, a chip per demonstrated API, then the body. A
-/// [`note`](crate::scaffold::note) may name an API only when one of the section's [`api!`](crate::scaffold::api) chips checks it.
+/// [`note`](crate::scaffold::note) may name an API only when one of the section's [`api!`](crate::entry::api) chips checks it.
 #[derive(Debug)]
 #[must_use]
 pub(crate) struct Section<'a> {
@@ -21,7 +21,7 @@ impl<'a> Section<'a> {
         Self { title, apis: &[] }
     }
 
-    /// The APIs the section demonstrates, each spelled by [`api!`](crate::scaffold::api).
+    /// The APIs the section demonstrates, each spelled by [`api!`](crate::entry::api).
     pub(crate) const fn apis(mut self, apis: &'a [&'static str]) -> Self {
         self.apis = apis;
         self
