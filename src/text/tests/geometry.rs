@@ -609,6 +609,56 @@ fn cursor_xy_on_empty_line_respects_right_align() {
     );
 }
 
+/// The lines of a run no width binds align against the widest of them. `"wide enough"` is bytes
+/// 0..11, the empty line 12, `"tail"` 13..17.
+#[test]
+fn the_lines_of_an_unbounded_run_align_against_the_widest() {
+    let m = TextShaper::new();
+    let run = |wrap, align| TextRun {
+        text: "wide enough\n\ntail",
+        font: ui_shape(16.0).font,
+        wrap,
+        align,
+        max_width: None,
+    };
+    for wrap in [TextWrap::SingleLine, TextWrap::Wrap] {
+        let left = m.layout(&run(wrap, Align::LEFT)).size();
+        // Three lines of 19.203125 are 57.609375, in whole pixels.
+        assert_eq!(left.h, 58.0, "{wrap:?}");
+        for align in [Align::LEFT, Align::CENTER, Align::RIGHT] {
+            let probe = m.layout(&run(wrap, align));
+            assert_eq!(probe.size(), left, "{wrap:?} {align:?}");
+            let [wide_end, tail, tail_end] = [11, 13, 17].map(|byte| probe.caret_at(byte).x);
+            match align.halign() {
+                HAlign::Right => assert_eq!(tail_end, wide_end, "{wrap:?}"),
+                HAlign::Center => assert!(
+                    (tail + tail_end - wide_end).abs() <= 1.0 / 64.0,
+                    "{wrap:?}: {tail} and {tail_end} center on {wide_end} / 2",
+                ),
+                _ => assert_eq!(tail, 0.0, "{wrap:?}"),
+            }
+        }
+    }
+}
+
+/// A Hebrew line reads from the right edge, so with no width each of its lines starts there.
+#[test]
+fn unbounded_hebrew_lines_share_their_right_edge() {
+    let m = TextShaper::new();
+    m.load_font(HEBREW).expect("the Hebrew test face loads");
+    // Two bytes a letter: the second line's two letters are bytes 11..15.
+    let probe = m.layout(&TextRun {
+        text: "\u{5d0}\u{5d1}\u{5d2}\u{5d3}\u{5d4}\n\u{5d5}\u{5d6}",
+        font: ui_shape(16.0).font,
+        wrap: TextWrap::SingleLine,
+        align: Align::default(),
+        max_width: None,
+    });
+    assert_eq!(probe.caret_at(11).x, probe.caret_at(0).x);
+    // The size is in whole pixels.
+    assert_eq!(probe.caret_at(0).x.ceil(), probe.size().w);
+}
+
 /// A width-bounded run measures its glyphs, not the distance from the wrap target's left edge.
 /// Cosmic anchors a line where alignment and direction put it, so the gap before a
 /// non-left-aligned run would count as width (200 px for 43 px of glyphs). The RTL row is

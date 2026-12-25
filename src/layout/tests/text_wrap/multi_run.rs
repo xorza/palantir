@@ -115,7 +115,7 @@ fn multi_shape_text_per_leaf_round_trips_through_measure_cache() {
     );
 }
 
-/// A `Fill` text child costs one bounded reshape per frame of a resize drag, through the real layout stack. `WrapSlot` caches one width-bounded resolve per reuse row, so a driver measuring a node at two widths would evict it and `supersede` a buffer it was about to reuse; the 1-shape count pins that. `supersede` is also the only signal that makes the probation window reachable.
+/// A `Fill` text child costs one bounded reshape per frame of a resize drag, through the real layout stack. A reuse row caches one width-bounded resolve, so a driver measuring a node at two widths would evict it and `supersede` a buffer it was about to reuse; the 1-shape count pins that. `supersede` is also the only signal that makes the probation window reachable.
 #[test]
 fn a_resize_drag_costs_one_reshape_a_frame_and_stays_bounded() {
     const FRAMES: u32 = 12;

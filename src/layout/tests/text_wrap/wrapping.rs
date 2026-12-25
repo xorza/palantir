@@ -193,3 +193,38 @@ fn an_ellipsized_label_lays_out_as_cosmic_cuts_it() {
         "the mono model fills it"
     );
 }
+
+/// A truncating run is one line wherever a newline cuts it: 2 chars of 8 px, 16 high, in a stack
+/// that offers a width, in a wrap row that offers none, and as an intrinsic. A run of the single
+/// line policy cuts nothing and keeps its two.
+#[test]
+fn a_truncating_run_of_two_lines_is_one_line_high() {
+    for (wrap, height) in [
+        (TextWrap::Truncate, 16.0),
+        (TextWrap::Ellipsis, 16.0),
+        (TextWrap::EllipsisMiddle, 16.0),
+        (TextWrap::SingleLine, 32.0),
+    ] {
+        let run = TextRun::new("ab\ncd", 16.0, wrap);
+        let mut rig = LayoutRig::new();
+        rig.run(Size::new(400.0, 400.0), |rec| {
+            rec.node("root", Widget::vstack(), |rec| {
+                rec.text_leaf("stacked", Widget::leaf(), run);
+                rec.node("wrap row", Widget::wrap_hstack(), |rec| {
+                    rec.text_leaf("wrapped", Widget::leaf(), run);
+                });
+            });
+        });
+        let one = Size::new(16.0, height);
+        for id in ["stacked", "wrapped"] {
+            assert_eq!(rig.rect(id).size, one, "{wrap:?} {id}");
+            assert_eq!(rig.shaped_text(id).extent.size, one, "{wrap:?} {id}");
+            for req in [LenReq::MinContent, LenReq::MaxContent] {
+                let least = rig.intrinsic(id, Axis::Y, req);
+                assert_eq!(least, height, "{wrap:?} {id} {req:?}");
+            }
+            let natural = rig.intrinsic(id, Axis::X, LenReq::MaxContent);
+            assert_eq!(natural, 16.0, "{wrap:?} {id}");
+        }
+    }
+}

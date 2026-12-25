@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 14 batches, 96 items
+- [Part 2: Plan](#part-2-plan): 13 batches, 92 items
 
 # Part 1: Proposal
 
@@ -966,8 +966,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
   steps by whole pixels. Refused: no rounding while zoomed, soft at rest at most zooms; the look of
   today, which is Blink's order of snap and then transform, with each repaint and clip grown by the
   zoomed error, as it leaves boxes off the wires drawn to them.
-- **A truncating label is one line, as its doc says** (`TXT-2`): `Truncate`, `Ellipsis` and
-  `EllipsisMiddle` are each documented as a single line. Refused: a height for the lines it does not draw.
 - **A key that acts on a control shows its focus ring, and Tab enters the popup that blocks** (`OVL-3`,
   `OVL-10`). Selectors 4 shows focus once a person uses the keyboard, though focus itself did not move
   ([`:focus-visible`](https://drafts.csswg.org/selectors-4/#the-focus-visible-pseudo)). Refused: a second
@@ -1061,7 +1059,6 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 7 The width that binds a run | nothing |
 | 8 Snapping and draw order | nothing |
 | 9 Strokes and thin shapes | 8 |
 | 10 Overlays | nothing |
@@ -1073,7 +1070,7 @@ aliases, from its folder; an item that changes a public signature or its documen
 | 16 Harness and driver | nothing |
 | 17 Device memory and timing | 13 |
 | 18 Backend structure, no behavior change | 17 |
-| 19 Oracle, order test, benches | 7, 11, 12 |
+| 19 Oracle, order test, benches | 11, 12 |
 | 20 Public surface | nothing |
 
 Two runs no test can stand in for remain beside their items: the image band bench on a desktop GPU
@@ -1081,35 +1078,6 @@ Two runs no test can stand in for remain beside their items: the image band benc
 close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
 another, on macOS, Windows and Linux. When the editor app takes this version, the doc of its
 `drag_handles` changes, as it says that the latch ignores the sense.
-
-## Batch 7: The width that binds a run
-
-Files: `text/{system,shaper}.rs`, `text/wrap/`, `text/probe/`, `layout/intrinsic/`,
-`cascade/{mod,paint_rect}.rs`, `internals/oracle.rs`, `damage/tests/`.
-
-- [ ] **TXT-2** `text/system.rs:195`, `text/wrap/mod.rs:126`: a truncating label with a newline takes the
-  height of all its lines, and draws them all where no width binds. **Seen:** 39 px for one line of 20, in
-  a stack and in a wrap row. Target: `TextWrap::commit(Option<f32>, ..)`, `WrapBound::WIDEST`,
-  `TextSystem::natural`, `TextReuseEntry::natural`; `FittedWrap` goes. Tests for the three truncating
-  policies over `"ab\ncd"` at 16/16: arranged 16 high in a `VStack` of 400, shaped 16×16 in a wrap row,
-  least height 16, natural size (16, 16); `SingleLine` stays (16, 32); `Ellipsis` unbounded and at 400
-  show `"ab…"`.
-- [ ] **TXT-3** `text/cosmic/mod.rs:400`, `text/key.rs:73`: with no width bound, the lines of a run
-  ignore their alignment. **Seen:** right-aligned, the second line ends at x 22 where the first ends at
-  98. Target: the `Bound(root width + 1)` rows of `commit`. Tests, `"wide enough\n\ntail"` at 16/19.2:
-  Right `caret_at(17).x == caret_at(11).x`; Center `caret_at(13).x + caret_at(17).x == caret_at(11).x`
-  within 1/64; Left `caret_at(13).x == 0`; one size and 3 rows for each; Hebrew under `Auto` ends flush
-  right.
-- [ ] **DMG-2** `cascade/paint_rect.rs:239`: a padding change moves a run whose clipped row looks the
-  same. **Seen:** no damage from 4 to 8 px. Target: `run_state` in the text row's hash. Test: in a 100×50
-  clip, 60 glyphs of 7 px at x −50 with padding 4, then 8: the damage is the one row, 100 wide; a third,
-  equal frame damages nothing.
-- [ ] **DMG-3** `internals/oracle.rs`, `damage/tests/support.rs`: the oracle compares the cascade's own
-  hashes, runs on the mono shaper alone, and most damage tests never call it. Target:
-  `OwnedPaint::truth`, compared under `hash_visual`'s tolerance; `Rig` drives each damage test. Two tests
-  cannot fail: `shadow_overhang_inside_clipped_parent_is_clamped` recolors the shadow and expects
-  `[(0, 0, 60, 60)]`; `direct_shape_on_clipped_node_clips_to_own_mask` expects (0, 0, 80, 20). Prove it by
-  running the new oracle once without `LAY-1` and `DMG-2`.
 
 ## Batch 8: Snapping and draw order
 

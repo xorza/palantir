@@ -200,7 +200,7 @@ impl<'a> IntrinsicPass<'a> {
         let mut min_content = Size::ZERO;
         let mut max_content = Size::ZERO;
         for text in TextShapeInput::on_leaf(tree, interned_text, node) {
-            let unbounded = self.engine.text.root(
+            let natural = self.engine.text.natural(
                 TextRunSlot {
                     widget_id,
                     ordinal: text.ordinal,
@@ -209,10 +209,10 @@ impl<'a> IntrinsicPass<'a> {
                 text.wrap,
             );
             if query.includes(LenReq::MinContent) {
-                min_content = min_content.max(text.wrap.min_content(&unbounded));
+                min_content = min_content.max(text.wrap.min_content(&natural));
             }
             if query.includes(LenReq::MaxContent) {
-                max_content = max_content.max(text.wrap.max_content(&unbounded));
+                max_content = max_content.max(text.wrap.max_content(&natural));
             }
         }
         let axis = query.axis();

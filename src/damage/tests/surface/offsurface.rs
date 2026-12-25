@@ -4,8 +4,7 @@ use crate::cascade::paint::Paint;
 use crate::cascade::paint::PaintRows;
 use crate::damage::Damage;
 use crate::damage::region::{DamageRegion, MergePolicy};
-use crate::damage::tests::support::{BLUE, DISPLAY, RED, frame};
-use crate::host::harness::Harness;
+use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -96,8 +95,8 @@ fn off_surface_first_seen_node_skips_prev_insert() {
         "the union can cross the surface even though no paint row does",
     );
 
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| {
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| {
         // `Panel::transform` applies to the body, so the chrome lands wholly off a 200×200 surface.
         Panel::canvas()
             .id(WidgetId::from_hash("outer"))
@@ -113,7 +112,8 @@ fn off_surface_first_seen_node_skips_prev_insert() {
     });
 
     assert!(
-        !h.frames()
+        !rig.h
+            .frames()
             .damage()
             .prev()
             .contains_key(&WidgetId::from_hash("off")),
@@ -122,7 +122,7 @@ fn off_surface_first_seen_node_skips_prev_insert() {
          node that contributes nothing visible",
     );
     assert!(
-        h.damage_region().is_empty(),
+        rig.h.damage_region().is_empty(),
         "no visible widgets means no damage rects on the second-frame \
          diff (first frame is Full and walks differently)",
     );
@@ -135,7 +135,7 @@ fn off_surface_first_seen_node_skips_prev_insert() {
 /// old position, a content change lands its rect, and removal clears its pixels.
 #[test]
 fn offscreen_node_scrolling_into_view_is_covered_and_stays_sound() {
-    let mut h = Harness::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical);
     // "c" starts at x = 200, exactly off-surface (edge-touching rects don't intersect).
     let build = |dx: f32, c_fill: Option<RgbaF32>, ui: &mut Ui| {
         Panel::hstack()
@@ -157,10 +157,10 @@ fn offscreen_node_scrolling_into_view_is_covered_and_stays_sound() {
                     });
             });
     };
-    frame(&mut h, |ui| build(0.0, Some(RED), ui));
+    rig.frame(|ui| build(0.0, Some(RED), ui));
 
     // Scroll left: "c" enters at 100..200; the push covers it and the insert snapshots it.
-    let damage = frame(&mut h, |ui| build(-100.0, Some(RED), ui));
+    let damage = rig.frame(|ui| build(-100.0, Some(RED), ui));
     let region = Damage::expect_partial(damage);
     let covers_c = region
         .iter_rects()
@@ -170,11 +170,11 @@ fn offscreen_node_scrolling_into_view_is_covered_and_stays_sound() {
         "curr-extent push must cover the newly revealed node. region = {region:?}",
     );
 
-    let damage = frame(&mut h, |ui| build(-100.0, Some(RED), ui));
+    let damage = rig.frame(|ui| build(-100.0, Some(RED), ui));
     assert_eq!(damage, None, "still frame after the move");
 
     // Second move: "c" at 0..100; its snapshot joins the prev-extent fold, repainting 100..200.
-    let damage = frame(&mut h, |ui| build(-200.0, Some(RED), ui));
+    let damage = rig.frame(|ui| build(-200.0, Some(RED), ui));
     let region = Damage::expect_partial(damage);
     for (label, probe) in [
         ("old", Rect::new(150.0, 0.0, 10.0, 40.0)),
@@ -186,7 +186,7 @@ fn offscreen_node_scrolling_into_view_is_covered_and_stays_sound() {
         );
     }
 
-    let damage = frame(&mut h, |ui| build(-200.0, Some(BLUE), ui));
+    let damage = rig.frame(|ui| build(-200.0, Some(BLUE), ui));
     let region = Damage::expect_partial(damage);
     let rects: Vec<Rect> = region.iter_rects().collect();
     assert_eq!(
@@ -195,7 +195,7 @@ fn offscreen_node_scrolling_into_view_is_covered_and_stays_sound() {
         "content change on the revealed node damages its rect",
     );
 
-    let damage = frame(&mut h, |ui| build(-200.0, None, ui));
+    let damage = rig.frame(|ui| build(-200.0, None, ui));
     let covers_removed = match damage {
         Some(Damage::Full) => true,
         Some(Damage::Partial(damage)) => damage

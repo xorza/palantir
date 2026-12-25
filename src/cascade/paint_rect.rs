@@ -2,11 +2,13 @@
 
 use crate::cascade::paint::Paint;
 use crate::common::content_hash::ContentHash;
+use crate::common::hash::Hasher;
 use crate::common::span::Span;
 use crate::layout::plane_layout::PlaneLayout;
 use crate::layout::text::text_runs::TextRuns;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::paint::antialias::AA_HALF_WIDTH;
 use crate::primitives::paint::line_style::LineCap;
@@ -20,7 +22,9 @@ use crate::shape::paint::closed_paint::ClosedPaint;
 use crate::shape::record::{ShapeRecord, TextAnchor};
 use crate::shape::stroke_bounds::{StrokeJoints, StrokeReach};
 use crate::text;
+use crate::text::shaped_text::ShapedText;
 use glam::Vec2;
+use std::hash::Hash;
 
 /// How an owner-local rect reaches screen space: translate by the owner's arranged `origin`, then
 /// apply `transform`, the parent's for chrome and the shape transform for shapes.
@@ -68,6 +72,18 @@ fn inflate_text_damage(screen: Rect, inked: Size, display_scale: f32, clip: Opti
         },
     };
     clip_screen(inflated, clip)
+}
+
+/// What a run's pixels follow from that its content hash leaves out, and its clipped rect may hide:
+/// the padding that places an anchored run, and the shape measure gave it.
+#[inline]
+fn run_state(anchor: TextAnchor, padding: Spacing, shaped: ShapedText) -> ContentHash {
+    let mut state = Hasher::new();
+    shaped.key.hash(&mut state);
+    if anchor.local_origin.is_none() {
+        padding.hash(&mut state);
+    }
+    ContentHash::finish(&state)
 }
 
 /// One node's rows as they are pushed, and the screen union of those that produce pixels.
@@ -249,6 +265,7 @@ impl PaintRectCtx<'_> {
                 // Every direct text shape has one layout-derived entry, handed out by the cursor
                 // the encoder walks the column with.
                 let shaped = text_runs.shaped(s, layout);
+                let mut hash = shape_hashes[idx as usize].xor(own_state);
                 // A native stroke's reach: its centerline grown by its width, cap and the AA
                 // fringe, or its cap's dot.
                 let native_screen = |place: PlacedStroke, cap: LineCap, width: f32| match place {
@@ -281,6 +298,7 @@ impl PaintRectCtx<'_> {
                             local_origin: *local_origin,
                             align: *align,
                         };
+                        hash = hash.xor(run_state(anchor, padding, shaped));
                         let inked = anchor
                             .bbox_local(layout_rect.size, padding, shaped.extent.size)
                             .inflated_by(shaped.extent.ink);
@@ -410,7 +428,7 @@ impl PaintRectCtx<'_> {
                         shape_clip,
                     ),
                 };
-                span.push(screen, shape_hashes[idx as usize].xor(own_state));
+                span.push(screen, hash);
             }
             debug_assert!(
                 text_runs.is_drained(),

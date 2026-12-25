@@ -2,8 +2,7 @@
 
 use crate::animation::paint_curve::PaintCurve;
 use crate::cascade::blur_plan::BlurPlan;
-use crate::damage::tests::support::{BLUE, DISPLAY, RED, frame};
-use crate::host::harness::Harness;
+use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::backdrop_key::BackdropKey;
@@ -101,14 +100,14 @@ fn key(i: usize) -> BackdropKey {
 
 /// Two frames of `before` then `after`; the backdrops the second found stale, and its raw rects.
 fn second(before: Scene, after: Scene) -> (Vec<BackdropKey>, Vec<Rect>) {
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| before.record(ui));
-    frame(&mut h, |ui| after.record(ui));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| before.record(ui));
+    rig.frame(|ui| after.record(ui));
     let dirty = (0..after.backdrops.len())
         .map(key)
-        .filter(|&k| h.frames().damage().dirty_backdrops().contains(k))
+        .filter(|&k| rig.h.frames().damage().dirty_backdrops().contains(k))
         .collect();
-    (dirty, h.frames().damage().raw_rects().to_vec())
+    (dirty, rig.h.frames().damage().raw_rects().to_vec())
 }
 
 const ONE: Scene = Scene {
@@ -190,12 +189,12 @@ fn stacked_backdrops_go_stale_in_one_walk() {
 #[test]
 fn a_blink_inside_a_backdrop_leaves_it() {
     let scene = Scene { blink: true, ..ONE };
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| scene.record(ui));
-    h.advance(Duration::from_millis(600));
-    let damage = frame(&mut h, |ui| scene.record(ui));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| scene.record(ui));
+    rig.h.advance(Duration::from_millis(600));
+    let damage = rig.frame(|ui| scene.record(ui));
     assert!(damage.is_some(), "the blink flipped");
-    assert!(!h.frames().damage().dirty_backdrops().contains(key(0)));
+    assert!(!rig.h.frames().damage().dirty_backdrops().contains(key(0)));
 }
 
 /// A blink that a clip hides, painted before a backdrop, damages nothing when it flips and leaves
@@ -224,13 +223,13 @@ fn a_clipped_blink_before_a_backdrop_leaves_it() {
                     });
             });
     };
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, record);
-    h.advance(Duration::from_millis(600));
-    let damage = frame(&mut h, record);
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(record);
+    rig.h.advance(Duration::from_millis(600));
+    let damage = rig.frame(record);
     assert_eq!(damage, None, "the hidden blink damages nothing");
-    assert!(h.frames().damage().raw_rects().is_empty());
-    assert!(!h.frames().damage().dirty_backdrops().contains(key(0)));
+    assert!(rig.h.frames().damage().raw_rects().is_empty());
+    assert!(!rig.h.frames().damage().dirty_backdrops().contains(key(0)));
 }
 
 /// A row removed before a backdrop on its canvas, outside the backdrop's footprint, gives the
@@ -258,17 +257,17 @@ fn a_backdrop_whose_row_moves_is_stale() {
         owner: WidgetId::from_hash("moved"),
         shape: 0,
     };
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, record(true));
-    frame(&mut h, record(false));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(record(true));
+    rig.frame(record(false));
     assert!(
-        h.frames().damage().dirty_backdrops().contains(moved),
+        rig.h.frames().damage().dirty_backdrops().contains(moved),
         "moved"
     );
-    assert!(h.frames().damage().raw_rects().contains(&BACKDROP));
-    frame(&mut h, record(false));
+    assert!(rig.h.frames().damage().raw_rects().contains(&BACKDROP));
+    rig.frame(record(false));
     assert!(
-        !h.frames().damage().dirty_backdrops().contains(moved),
+        !rig.h.frames().damage().dirty_backdrops().contains(moved),
         "still"
     );
 }
@@ -299,13 +298,13 @@ fn a_child_canvas_change_under_a_later_ancestor_backdrop_stales_it() {
                 });
         }
     };
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, record(BLUE));
-    frame(&mut h, record(BLUE));
-    let backdrops = &h.ui().cascade().planes[Plane::MAIN].backdrops;
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(record(BLUE));
+    rig.frame(record(BLUE));
+    let backdrops = &rig.h.ui().cascade().planes[Plane::MAIN].backdrops;
     let (inner, outer) = (backdrops[0].key, backdrops[1].key);
-    frame(&mut h, record(RED));
-    let dirty = h.frames().damage().dirty_backdrops();
+    rig.frame(record(RED));
+    let dirty = rig.h.frames().damage().dirty_backdrops();
     assert!(
         dirty.contains(outer),
         "the square under the outer backdrop changed"
@@ -339,9 +338,9 @@ fn backdrops_out_of_row_order_walk_quietly() {
                 ui.add_shape(Shape::rect().at(OUTER), Material::blur(SIGMA));
             });
     };
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, record);
-    let backdrops = &h.ui().cascade().planes[Plane::MAIN].backdrops;
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(record);
+    let backdrops = &rig.h.ui().cascade().planes[Plane::MAIN].backdrops;
     let rows: Vec<u32> = backdrops.iter().map(|backdrop| backdrop.row).collect();
     assert_eq!(rows.len(), 2);
     assert!(
@@ -351,13 +350,13 @@ fn backdrops_out_of_row_order_walk_quietly() {
     let outer = backdrops[1].key;
     let inner = backdrops[0].key;
 
-    frame(&mut h, record);
+    rig.frame(record);
     assert!(
-        !h.frames().damage().dirty_backdrops().contains(outer),
+        !rig.h.frames().damage().dirty_backdrops().contains(outer),
         "still"
     );
     assert!(
-        !h.frames().damage().dirty_backdrops().contains(inner),
+        !rig.h.frames().damage().dirty_backdrops().contains(inner),
         "still"
     );
 }

@@ -217,7 +217,7 @@ fn text_wrap_policy_resolves_shape_and_layout_sizes_together() {
     for (ordinal, case) in cases.into_iter().enumerate() {
         let request = params.unbounded_request("aa bbbb");
         let slot = slot_at(widget_id, ordinal as u16);
-        let unbounded = text.root(slot, request, case.wrap);
+        let unbounded = text.natural(slot, request, case.wrap);
         let binding = |available_width| RunBinding {
             wrap: case.wrap,
             halign: HAlign::Auto,
@@ -388,13 +388,13 @@ fn the_wrap_floor_is_scanned_on_demand_and_backfilled_for_a_later_policy() {
     let content = "a extraordinarily b";
     let request = shape(16.0).leading(19.2).unbounded_request(content);
 
-    let plain = text.root(slot_at(widget_id, 0), request, TextWrap::Wrap);
+    let plain = text.natural(slot_at(widget_id, 0), request, TextWrap::Wrap);
     assert_eq!(
         plain.intrinsic_min, None,
         "Wrap must not pay for a floor it never reads",
     );
 
-    let overflow = text.root(slot_at(widget_id, 1), request, TextWrap::WrapWithOverflow);
+    let overflow = text.natural(slot_at(widget_id, 1), request, TextWrap::WrapWithOverflow);
     let floor = overflow.wrap_floor();
     assert_eq!(overflow.extent.size.w, 137.0);
     assert_eq!(
@@ -404,13 +404,13 @@ fn the_wrap_floor_is_scanned_on_demand_and_backfilled_for_a_later_policy() {
     );
 
     let fresh = TextSystem::cosmic()
-        .root(slot_at(widget_id, 0), request, TextWrap::WrapWithOverflow)
+        .natural(slot_at(widget_id, 0), request, TextWrap::WrapWithOverflow)
         .wrap_floor();
     assert_eq!(floor, fresh, "backfilled floor must equal a fresh scan");
 
     // A policy change on the same slot is picked up too: the row's key is unchanged, so only the
     // floor's absence triggers the refill.
-    let same_slot = text.root(slot_at(widget_id, 0), request, TextWrap::WrapWithOverflow);
+    let same_slot = text.natural(slot_at(widget_id, 0), request, TextWrap::WrapWithOverflow);
     assert_eq!(same_slot.wrap_floor(), fresh, "same-slot policy change");
 
     // WrapWithOverflow floors its shaping width at the floor, so a committed width below it must

@@ -1,7 +1,7 @@
 //! What a clip and an overhang do to the region that comes out.
 
-use crate::damage::tests::support::{BLUE, DISPLAY, RED, frame};
-use crate::host::harness::Harness;
+use crate::damage::Damage;
+use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
@@ -15,9 +15,10 @@ use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
 use crate::scene::tree::node_id::NodeId;
 use crate::shape::Shape;
+use crate::text::wrap::TextWrap;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
-use crate::widgets::{block::Block, panel::Panel};
+use crate::widgets::{block::Block, panel::Panel, text::Text};
 use glam::{UVec2, Vec2};
 
 /// A child whose layout rect overflows a clipped panel (e.g. a scrolled-away row in a `Scroll`)
@@ -25,12 +26,12 @@ use glam::{UVec2, Vec2};
 /// `FULL_REPAINT_THRESHOLD` every frame.
 #[test]
 fn child_overflowing_clipped_parent_damage_clipped_to_viewport() {
-    let mut h = Harness::mono(UVec2::new(400, 400));
+    let mut rig = Rig::mono(UVec2::new(400, 400));
     let mut child_node = None;
     let viewport_size = 100.0;
     let child_size = 200.0;
-    let build = |fill: RgbaF32, h: &mut Harness, child: &mut Option<NodeId>| {
-        h.frame(|ui| {
+    let build = |fill: RgbaF32, rig: &mut Rig, child: &mut Option<NodeId>| {
+        rig.frame(|ui| {
             // Root hstack so the inner zstack honors its `Fixed` size; root nodes are stretched to
             // the surface anchor, which would defeat the clip.
             Panel::hstack()
@@ -54,12 +55,12 @@ fn child_overflowing_clipped_parent_damage_clipped_to_viewport() {
         });
     };
 
-    build(BLUE, &mut h, &mut child_node);
+    build(BLUE, &mut rig, &mut child_node);
     // Authoring change on the child only (fill flips). Its layout rect is far past the clip, but
     // the damage rect must stay inside the parent's clip.
-    build(RED, &mut h, &mut child_node);
+    build(RED, &mut rig, &mut child_node);
 
-    let region = h.damage_region();
+    let region = rig.h.damage_region();
     let damage_rect = region
         .iter_rects()
         .next()
@@ -117,13 +118,14 @@ fn drop_shadow_overhang_contributes_to_damage_on_remove() {
         }),
     ];
     for (label, build) in cases {
-        let mut h = Harness::mono(DISPLAY.physical);
-        frame(&mut h, |ui| {
+        let mut rig = Rig::mono(DISPLAY.physical);
+        rig.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("root"))
                 .show(ui, build);
         });
-        let prev_rect = h
+        let prev_rect = rig
+            .h
             .frames()
             .damage()
             .prev_paint_rect(WidgetId::from_hash("card"))
@@ -134,12 +136,12 @@ fn drop_shadow_overhang_contributes_to_damage_on_remove() {
             "[{label}] offset moves the paint bbox without enlarging it",
         );
 
-        frame(&mut h, |ui| {
+        rig.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("root"))
                 .show(ui, |_| {});
         });
-        let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
+        let rects: Vec<Rect> = rig.h.damage_region().iter_rects().collect();
         // `DamageEngine::prev` stores the raw paint_rect including the halo, which extends off the
         // top-left of the 200x200 surface. The damage region clips each rect to the surface in
         // `collapse_from`, so the damage is the visible part.
@@ -162,9 +164,9 @@ fn shadow_overhang_inside_clipped_parent_is_clamped() {
     let card = 40.0;
     let blur = 8.0;
 
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    let build = |fill: RgbaF32, h: &mut Harness| {
-        h.frame(|ui| {
+    let mut rig = Rig::mono(UVec2::new(200, 200));
+    let build = |halo: RgbaF32, rig: &mut Rig| {
+        rig.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("host"))
                 .show(ui, |ui| {
@@ -176,12 +178,12 @@ fn shadow_overhang_inside_clipped_parent_is_clamped() {
                             Panel::hstack()
                                 .id(WidgetId::from_hash("card"))
                                 .size((Sizing::fixed(card), Sizing::fixed(card)))
-                                .chrome(Chrome::new(fill))
+                                .chrome(Chrome::new(BLUE))
                                 .show(ui, |ui| {
                                     ui.add_shape(
                                         Shape::rect().corners(0.0),
                                         Shadow {
-                                            color: RgbaF32::srgba(0.0, 0.0, 0.0, 0.5),
+                                            color: halo,
                                             offset: Vec2::ZERO,
                                             blur,
                                             spread: 0.0,
@@ -194,15 +196,11 @@ fn shadow_overhang_inside_clipped_parent_is_clamped() {
         });
     };
 
-    build(BLUE, &mut h);
-    build(RED, &mut h);
+    build(RgbaF32::srgba(0.0, 0.0, 0.0, 0.5), &mut rig);
+    build(RgbaF32::srgba(0.0, 0.0, 0.0, 0.9), &mut rig);
 
-    for r in h.damage_region().iter_rects() {
-        assert!(
-            r.size.w <= viewport + 0.5 && r.size.h <= viewport + 0.5,
-            "shadow halo damage must stay inside the {viewport}px clip; got {r:?}",
-        );
-    }
+    let damage: Vec<Rect> = rig.h.damage_region().iter_rects().collect();
+    assert_eq!(damage, [Rect::new(0.0, 0.0, viewport, viewport)]);
 }
 
 /// A direct shape on a clipped node has its per-shape rect (the column the damage diff reads)
@@ -216,7 +214,7 @@ fn shadow_overhang_inside_clipped_parent_is_clamped() {
 fn direct_shape_on_clipped_node_clips_to_own_mask() {
     // The host is 80x40 and its direct shape extends to x=400; after the cascade walk the
     // shape's paint row must be clipped to the host's deflated mask.
-    let mut h = Harness::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical);
     let host_id = WidgetId::from_hash("clip-host");
     let build = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
@@ -233,15 +231,14 @@ fn direct_shape_on_clipped_node_clips_to_own_mask() {
                 });
         });
     };
-    frame(&mut h, build);
-    frame(&mut h, build);
+    rig.frame(build);
+    rig.frame(build);
 
     // The host node's first shape's cascaded screen rect must be clamped to
     // (host_width - padding-fold), not span 400 px.
-    let cascade = h.ui().cascade();
+    let cascade = rig.h.ui().cascade();
     let host_endpoint = cascade.endpoint(host_id).expect("host node recorded");
-    let host_rect = cascade.entry(host_endpoint).rect;
-    let tree = h.ui().tree(Layer::Main);
+    let tree = rig.h.ui().tree(Layer::Main);
     let shape_span = tree.records.shape_span()[host_endpoint.node.idx()];
     assert_eq!(shape_span.len, 1, "the fixture adds one shape to the host");
     // Row 0 is the host's chrome `Paint` (the BLUE fill), whose screen is always the 80x40
@@ -250,11 +247,7 @@ fn direct_shape_on_clipped_node_clips_to_own_mask() {
     let node_span = paint_arena.node_spans[host_endpoint.node.idx()];
     assert_eq!(node_span.len, 2, "chrome row + shape row");
     let shape_rect = paint_arena.rows[node_span.start as usize + 1].screen;
-    assert!(
-        shape_rect.size.w <= host_rect.size.w + 0.5,
-        "direct shape rect must be clipped to the host's own mask; \
-         host_rect = {host_rect:?}, shape_rect = {shape_rect:?}",
-    );
+    assert_eq!(shape_rect, Rect::new(0.0, 0.0, 80.0, 20.0));
 }
 
 /// A transparent container with a rounded clip keeps a chrome row only so the mask can read its
@@ -285,11 +278,11 @@ fn a_transparent_rounded_clip_damages_nothing_of_its_own() {
                 });
         });
     };
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| build(ui, false));
-    frame(&mut h, |ui| build(ui, true));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| build(ui, false));
+    rig.frame(|ui| build(ui, true));
 
-    let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
+    let rects: Vec<Rect> = rig.h.damage_region().iter_rects().collect();
     assert_eq!(rects, [Rect::new(0.0, 0.0, CHILD, CHILD)]);
 }
 
@@ -301,11 +294,11 @@ fn a_transparent_rounded_clip_damages_nothing_of_its_own() {
 fn growing_scroll_content_damages_the_thumb_it_moves() {
     use crate::widgets::scroll::Scroll;
 
-    let mut h = Harness::mono(UVec2::new(200, 200));
+    let mut rig = Rig::mono(UVec2::new(200, 200));
     let scroll = WidgetId::from_hash("scroll");
     let thumb = scroll.with("viewport").with("vthumb");
-    let build = |h: &mut Harness, content: f32| {
-        frame(h, |ui| {
+    let build = |rig: &mut Rig, content: f32| {
+        rig.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("host"))
                 .show(ui, |ui| {
@@ -322,11 +315,11 @@ fn growing_scroll_content_damages_the_thumb_it_moves() {
                 });
         });
     };
-    build(&mut h, 300.0);
-    build(&mut h, 300.0);
-    let before = h.rect(thumb).expect("the thumb shows on overflow");
-    build(&mut h, 400.0);
-    let after = h.rect(thumb).expect("the thumb shows on overflow");
+    build(&mut rig, 300.0);
+    build(&mut rig, 300.0);
+    let before = rig.h.rect(thumb).expect("the thumb shows on overflow");
+    build(&mut rig, 400.0);
+    let after = rig.h.rect(thumb).expect("the thumb shows on overflow");
     assert!(after.size.h < before.size.h, "{before:?} → {after:?}");
     let moved = Rect::new(
         before.min.x,
@@ -334,7 +327,7 @@ fn growing_scroll_content_damages_the_thumb_it_moves() {
         before.size.w,
         before.max().y - after.max().y,
     );
-    let region = h.damage_region();
+    let region = rig.h.damage_region();
     assert!(
         region.iter_rects().any(|rect| rect.contains_rect(moved)),
         "the strip the thumb left, {moved:?}, is damaged: {:?}",
@@ -380,11 +373,11 @@ fn a_clip_that_rounds_damages_its_mask() {
         (None, ClipMode::Rounded, ClipMode::Rect),
         (Some(ClipMode::Rounded), ClipMode::Rect, ClipMode::Rounded),
     ] {
-        let mut h = Harness::mono(DISPLAY.physical);
-        frame(&mut h, |ui| build(ui, outer, from));
-        frame(&mut h, |ui| build(ui, outer, to));
+        let mut rig = Rig::mono(DISPLAY.physical);
+        rig.frame(|ui| build(ui, outer, from));
+        rig.frame(|ui| build(ui, outer, to));
 
-        let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
+        let rects: Vec<Rect> = rig.h.damage_region().iter_rects().collect();
         assert_eq!(
             rects,
             [Rect::new(0.0, 0.0, 100.0, 100.0)],
@@ -426,9 +419,9 @@ impl ClipHost {
 
 /// What the change from `from` to `to` damages, over one `body`, in a 150x150 rect clip.
 fn clip_change(from: ClipHost, to: ClipHost, body: impl Fn(&mut Ui)) -> Vec<Rect> {
-    let mut h = Harness::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical);
     for host in [from, to] {
-        frame(&mut h, |ui| {
+        rig.frame(|ui| {
             Panel::hstack().auto_id().show(ui, |ui| {
                 Panel::canvas()
                     .id(WidgetId::from_hash("window"))
@@ -438,7 +431,7 @@ fn clip_change(from: ClipHost, to: ClipHost, body: impl Fn(&mut Ui)) -> Vec<Rect
             });
         });
     }
-    h.damage_region().iter_rects().collect()
+    rig.h.damage_region().iter_rects().collect()
 }
 
 /// A clip's arcs move with no row of its subtree changing, and damage covers what they cut:
@@ -519,4 +512,40 @@ fn a_clip_whose_arcs_move_damages_its_own_nodes_shapes() {
         ),
         [Rect::new(10.0, 10.0, 80.0, 80.0)]
     );
+}
+
+/// A run wider than its clip on both sides keeps its clipped rect and its content while a new
+/// padding moves it, and is damaged all the same: sixty glyphs of 7 px (14 px over 2) from x −50
+/// reach past both sides of a clip 100 px wide.
+#[test]
+fn a_padding_moves_a_run_its_clip_cuts_on_both_sides() {
+    const RUN: &str = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefgh";
+    assert_eq!(RUN.len(), 60);
+    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut frame = |padding: f32| {
+        rig.frame(|ui| {
+            Panel::canvas()
+                .id(WidgetId::from_hash("viewport"))
+                .size((100.0, 50.0))
+                .clip_rect()
+                .show(ui, |ui| {
+                    Text::new(RUN)
+                        .id(WidgetId::from_hash("run"))
+                        .font_size(14.0)
+                        .text_wrap(TextWrap::SingleLine)
+                        .at((-50.0, 10.0))
+                        .size((480.0, 30.0))
+                        .padding((padding, 0.0))
+                        .show(ui);
+                });
+        })
+    };
+    let _warm = [frame(4.0), frame(4.0)];
+    let Some(Damage::Partial(collapsed)) = frame(8.0) else {
+        panic!("the run moved 4 px");
+    };
+    let damage: Vec<Rect> = collapsed.region.iter_rects().collect();
+    assert_eq!(damage.len(), 1, "{damage:?}");
+    assert_eq!((damage[0].min.x, damage[0].size.w), (0.0, 100.0));
+    assert_eq!(frame(8.0), None, "an equal frame damages nothing");
 }

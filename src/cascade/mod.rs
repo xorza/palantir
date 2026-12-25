@@ -408,9 +408,17 @@ impl Cascade {
 pub(crate) mod internals {
     use crate::cascade::Cascade;
     #[cfg(test)]
+    use crate::cascade::plane_cascade::internals::OwnedPaints;
+    #[cfg(test)]
     use crate::common::content_hash::ContentHash;
     #[cfg(test)]
+    use crate::display::Display;
+    #[cfg(test)]
+    use crate::layout::Layout;
+    #[cfg(test)]
     use crate::primitives::geometry::rect::Rect;
+    #[cfg(test)]
+    use crate::primitives::geometry::translate_scale::TranslateScale;
     #[cfg(test)]
     use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
     #[cfg(test)]
@@ -425,6 +433,10 @@ pub(crate) mod internals {
         pub(crate) owner: WidgetId,
         pub(crate) screen: Rect,
         pub(crate) hash: ContentHash,
+        /// What the pixels follow from, taken past the row's own hash: the screen rect no clip has
+        /// cut, and a text row's shaped key. Under `hash_visual`'s tolerance, as a move no pixel
+        /// shows is no change.
+        pub(crate) truth: ContentHash,
         pub(crate) rank: u32,
     }
 
@@ -443,10 +455,23 @@ pub(crate) mod internals {
 
         /// Append every painting row with its widget in encoder draw order. Child markers are left out.
         #[cfg(test)]
-        pub(crate) fn owned_paints(&self, forest: &Forest, out: &mut Vec<OwnedPaint>) {
+        pub(crate) fn owned_paints(
+            &self,
+            forest: &Forest,
+            layout: &Layout,
+            display: Display,
+            out: &mut Vec<OwnedPaint>,
+        ) {
             for (plane, tree) in forest.trees.iter_paint_order() {
+                let mut walk = OwnedPaints {
+                    plane: &self.planes[plane],
+                    tree,
+                    layout: &layout[plane],
+                    display_scale: display.scale_factor(),
+                    out: &mut *out,
+                };
                 for slot in &tree.roots {
-                    self.planes[plane].owned_paints_of(tree, slot.first_node, out);
+                    walk.subtree(slot.first_node, TranslateScale::IDENTITY);
                 }
             }
         }

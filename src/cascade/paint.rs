@@ -16,7 +16,7 @@ pub(crate) struct Paint {
     /// Screen-space rect after the transform the row paints under and its clip.
     /// Child markers carry `Rect::ZERO`.
     pub(crate) screen: Rect,
-    /// Authoring hash: the chrome row hash, the shape hash with its panel's own transform, or for
+    /// Authoring hash: the chrome row hash, the shape hash with its panel's own transform and a run's state, or for
     /// a child marker the child's `WidgetId` bits.
     pub(crate) hash: ContentHash,
 }

@@ -1,7 +1,7 @@
 //! Per-window text coordinator: `(WidgetId, ordinal)` reuse slots and width-bounded fit
 //! resolution over the shared [`TextShaper`].
 //!
-//! [`TextSystem::root`] answers "what does this run want" ([`TextRoot`], from which `TextWrap`'s
+//! [`TextSystem::natural`] answers "what does this run want" ([`TextRoot`], from which `TextWrap`'s
 //! min/max-content demands follow); [`TextSystem::measure`] answers "how big is it here"
 //! ([`RunMeasure`] holding a [`ShapedText`]). Neither carries the other's fields, so a bounded
 //! resolve can't pass for a wrapping floor it never scanned for.
@@ -135,8 +135,10 @@ impl TextSystem {
         }
     }
 
+    /// The run as an intrinsic query sees it: its root, or the one line a truncating run of
+    /// several shows of it where no width binds.
     #[inline]
-    pub(crate) fn root(
+    pub(crate) fn natural(
         &mut self,
         slot: TextRunSlot,
         request: TextShapeRequest<'_>,
@@ -148,12 +150,22 @@ impl TextSystem {
             request,
             floor: wrap_policy.floor_scan(),
         };
-        Self::refresh(&mut self.entries, &self.shaper, row, self.run).root
+        let entry = Self::refresh(&mut self.entries, &self.shaper, row, self.run);
+        if !wrap_policy.truncates() {
+            return entry.root;
+        }
+        match wrap_policy.commit(None, HAlign::Auto, || entry.root) {
+            WrapCommit::Root { .. } => entry.root,
+            WrapCommit::Bound(bound) => TextRoot {
+                extent: entry.natural.resolve(&self.shaper, request, bound),
+                intrinsic_min: None,
+                single_line: true,
+            },
+        }
     }
 
     /// The run's extent at a committed width plus the key of the shaped buffer the renderer
-    /// replays. A width-bounded policy resolves its [`LineFit`](crate::text::wrap::LineFit)
-    /// against the reuse root and caches the result; otherwise the root's shape stands in.
+    /// replays, as [`TextWrap::commit`] decides it from the reuse root.
     #[inline]
     pub(crate) fn measure(
         &mut self,
@@ -184,53 +196,41 @@ impl TextSystem {
             floor: wrap_policy.floor_scan(),
         };
         let entry = Self::refresh(entries, shaper, row, *run);
+        if !wrap_policy.truncates() {
+            entry.natural.release(shaper, request.key);
+        }
 
-        let Some(fitted) = wrap_policy.fitted() else {
-            entry.release_bound(shaper);
-            return RunMeasure {
-                shaped: shaped(shapes_buffers, request.key, entry.root.extent),
-                stable_from_w: 0.0,
-            };
+        let stable_from_w = if wrap_policy.line_fit().is_some() {
+            offer::AT_OFFER_ONLY
+        } else {
+            0.0
         };
-        let Some(width) = available_width else {
-            // Unbounded, a truncating fit keeps the root, as under every width it fits.
-            entry.release_bound(shaper);
-            let stable_from_w = if fitted
-                .fit()
-                .resolves_to_unbounded(&entry.root, f32::INFINITY)
-            {
-                entry.root.extent.size.w
-            } else {
-                offer::AT_OFFER_ONLY
-            };
-            return RunMeasure {
-                shaped: shaped(shapes_buffers, request.key, entry.root.extent),
-                stable_from_w,
-            };
-        };
-        // The same decision as the probe path; the root is already refreshed.
-        let bound = match fitted.commit(width, halign, || entry.root) {
-            WrapCommit::Unbounded { extent } => {
-                entry.release_bound(shaper);
-                // The fit test is monotone in width.
+        let bound = match wrap_policy.commit(available_width, halign, || entry.root) {
+            WrapCommit::Root { extent } => {
+                entry.wrap.release(shaper, request.key);
+                let stable_from_w = if wrap_policy.truncates() {
+                    // The fit test is monotone in width.
+                    extent.size.w.min(available_width.unwrap_or(f32::INFINITY))
+                } else {
+                    stable_from_w
+                };
                 return RunMeasure {
                     shaped: shaped(shapes_buffers, request.key, extent),
-                    stable_from_w: extent.size.w.min(width),
+                    stable_from_w,
                 };
             }
             WrapCommit::Bound(bound) => bound,
         };
-        let extent = if let Some(slot) = entry.wrap.filter(|slot| slot.bound == bound) {
-            slot.extent
+        // One slot for each question, as a layout run asks a truncating run both.
+        let slot = if wrap_policy.truncates() && available_width.is_none() {
+            &mut entry.natural
         } else {
-            let extent = shaper.resolve(request.with_bound(bound));
-            entry.release_bound(shaper);
-            entry.wrap = Some(WrapSlot { bound, extent });
-            extent
+            &mut entry.wrap
         };
+        let extent = slot.resolve(shaper, request, bound);
         RunMeasure {
             shaped: shaped(shapes_buffers, request.key.with_bound(bound), extent),
-            stable_from_w: offer::AT_OFFER_ONLY,
+            stable_from_w,
         }
     }
 
@@ -251,7 +251,8 @@ impl TextSystem {
             key: request.key,
             text: request.text.to_owned(),
             root: shaper.root(request, floor),
-            wrap: None,
+            natural: BoundSlot::default(),
+            wrap: BoundSlot::default(),
             verified_in: run,
         });
         let verified = entry.verified_in == run && entry.key == request.key;
@@ -297,9 +298,9 @@ struct ReuseRow<'a> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RunMeasure {
     pub(crate) shaped: ShapedText,
-    /// The least finite width from which `shaped` is the answer: zero for a policy that
-    /// never binds, the root's width (or the offer, if less) for a truncating fit its
-    /// text fits, [`offer::AT_OFFER_ONLY`] for a run bound to its width.
+    /// The least finite width from which `shaped` is the answer: zero for a policy that reads no
+    /// offer, the root's width (or the offer, if less) for a truncating fit its text fits,
+    /// [`offer::AT_OFFER_ONLY`] for a run cut or wrapped, or that a finite width would.
     pub(crate) stable_from_w: f32,
 }
 
@@ -310,27 +311,19 @@ struct TextReuseEntry {
     /// share a hash. Refilled in place, so a row allocates only for a longer text than it held.
     text: String,
     root: TextRoot,
-    /// `None` until the row has answered a bounded width. An `Option`, not a reserved bound: an
-    /// "empty" bound re-attached via [`TextShapeKey::with_bound`] becomes the row's root key, and
-    /// `supersede` would demote the unbounded probe a drag re-reads every frame.
-    wrap: Option<WrapSlot>,
+    /// A truncating run's one line where no width binds it ([`TextSystem::natural`]).
+    natural: BoundSlot,
+    /// The run at the last width that bound it.
+    wrap: BoundSlot,
     /// The layout run this row was last verified in ([`TextSystem::begin_run`]).
     verified_in: u64,
 }
 
 impl TextReuseEntry {
-    /// Gives the bounded slot up, demoting its buffer. The one demotion path: that buffer has no
-    /// other reference, so every way a row stops answering through the slot owes the same
-    /// `supersede`, or it is stranded on the protected window.
-    fn release_bound(&mut self, shaper: &TextShaper) {
-        if let Some(slot) = self.wrap.take() {
-            shaper.supersede(self.key.with_bound(slot.bound));
-        }
-    }
-
     /// Demote every buffer this row was the last reference to, as it moves to another run.
     fn retire(&mut self, shaper: &TextShaper) {
-        self.release_bound(shaper);
+        self.natural.release(shaper, self.key);
+        self.wrap.release(shaper, self.key);
         shaper.supersede(self.key);
     }
 
@@ -339,10 +332,44 @@ impl TextReuseEntry {
     }
 }
 
+/// The last bounded shape a row answered one question with; `None` until it has. An `Option`, not a
+/// reserved bound: an "empty" bound re-attached via [`TextShapeKey::with_bound`] becomes the row's
+/// root key, and `supersede` would demote the unbounded probe a drag re-reads every frame.
+#[derive(Debug, Default)]
+struct BoundSlot(Option<BoundShape>);
+
 #[derive(Clone, Copy, Debug)]
-struct WrapSlot {
+struct BoundShape {
     bound: WrapBound,
     extent: TextExtent,
+}
+
+impl BoundSlot {
+    /// `request`'s extent at `bound`, from this slot where it holds that bound, else shaped, with
+    /// the buffer it held before demoted.
+    fn resolve(
+        &mut self,
+        shaper: &TextShaper,
+        request: TextShapeRequest<'_>,
+        bound: WrapBound,
+    ) -> TextExtent {
+        if let Some(shape) = self.0.filter(|shape| shape.bound == bound) {
+            return shape.extent;
+        }
+        let extent = shaper.resolve(request.with_bound(bound));
+        self.release(shaper, request.key);
+        self.0 = Some(BoundShape { bound, extent });
+        extent
+    }
+
+    /// Gives up the shape of the row under `key`, demoting its buffer. The one demotion path: that
+    /// buffer has no other reference, so every way a row stops answering through the slot owes the
+    /// same `supersede`, or it is stranded on the protected window.
+    fn release(&mut self, shaper: &TextShaper, key: TextShapeKey) {
+        if let Some(shape) = self.0.take() {
+            shaper.supersede(key.with_bound(shape.bound));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -374,7 +401,7 @@ pub(crate) mod internals {
             wrap_policy: TextWrap,
         ) -> TestMeasure {
             let request = shape.unbounded_request_in(&self.shaper().family_keys(), text);
-            let root = self.root(slot, request, wrap_policy);
+            let root = self.natural(slot, request, wrap_policy);
             let shaped = self.measure(
                 slot,
                 request,

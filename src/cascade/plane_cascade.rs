@@ -235,43 +235,97 @@ fn after_children(tree: &Tree, cascade: &PlaneCascade, entry: &BackdropEntry) ->
 #[cfg(test)]
 pub(crate) mod internals {
     use crate::cascade::internals::OwnedPaint;
+    use crate::cascade::paint_rect::PaintRectCtx;
     use crate::cascade::plane_cascade::PlaneCascade;
+    use crate::common::content_hash::ContentHash;
+    use crate::common::hash::Hasher;
+    use crate::layout::plane_layout::PlaneLayout;
+    use crate::layout::text::text_runs::TextRuns;
+    use crate::primitives::geometry::translate_scale::TranslateScale;
+    use crate::primitives::math::float_hash::FloatHash;
     use crate::scene::tree::Tree;
     use crate::scene::tree::iter::TreeItem;
     use crate::scene::tree::node_id::NodeId;
+    use std::hash::Hash;
 
-    impl PlaneCascade {
-        /// Append `node`'s painting rows and its descendants' with their widgets, in encoder draw order.
-        pub(crate) fn owned_paints_of(&self, tree: &Tree, node: NodeId, out: &mut Vec<OwnedPaint>) {
-            let arena = &self.paint_arena;
+    /// The walk that lists a plane's painting rows with their widgets, in encoder draw order.
+    #[derive(Debug)]
+    pub(crate) struct OwnedPaints<'a> {
+        pub(crate) plane: &'a PlaneCascade,
+        pub(crate) tree: &'a Tree,
+        pub(crate) layout: &'a PlaneLayout,
+        pub(crate) display_scale: f32,
+        pub(crate) out: &'a mut Vec<OwnedPaint>,
+    }
+
+    impl OwnedPaints<'_> {
+        /// Append the rows of `node`, which paints under `transform`, and its descendants'.
+        pub(crate) fn subtree(&mut self, node: NodeId, transform: TranslateScale) {
+            let (tree, layout) = (self.tree, self.layout);
+            let arena = &self.plane.paint_arena;
             let span = arena.node_spans[node.idx()];
             // An invisible node's span is empty, and so is every one under it.
             if span.len == 0 {
                 return;
             }
+            let rect = layout.rect[node.idx()];
+            let inner = tree
+                .anchored_transform(node, rect)
+                .map_or(transform, |own| transform.compose(own));
+            let mut unclipped = Vec::new();
+            PaintRectCtx {
+                tree,
+                layout,
+                node,
+                visible_rect: transform.apply_rect(rect),
+                parent_transform: transform,
+                parent_clip: None,
+                shape_clip: None,
+                shape_transform: inner,
+                own_clip: ContentHash::default(),
+                display_scale: self.display_scale,
+                clips: false,
+                has_children: true,
+                invisible: false,
+            }
+            .compute_paint_rect(&mut unclipped);
+            assert_eq!(
+                unclipped.len(),
+                span.len as usize,
+                "a clip takes no row away"
+            );
+
             let owner = tree.records.widget_id()[node.idx()];
-            let mut row = span.start as usize;
-            let push = |row: usize, out: &mut Vec<OwnedPaint>| {
-                let paint = arena.rows[row];
-                out.push(OwnedPaint {
+            let mut runs = TextRuns::new(layout.text_spans[node.idx()]);
+            let rows = &arena.rows[span.range()];
+            let owned = |row: usize, key, rank| {
+                let mut truth = Hasher::new();
+                unclipped[row].screen.hash_visual(&mut truth);
+                Hash::hash(&key, &mut truth);
+                OwnedPaint {
                     owner,
-                    screen: paint.screen,
-                    hash: paint.hash,
-                    rank: out.len() as u32,
-                });
+                    screen: rows[row].screen,
+                    hash: rows[row].hash,
+                    truth: ContentHash::finish(&truth),
+                    rank,
+                }
             };
+            let mut row = 0;
             if tree.chrome(node).is_some() {
-                push(row, out);
+                self.out.push(owned(row, None, self.out.len() as u32));
                 row += 1;
             }
             for item in tree.tree_items(node) {
                 match item {
-                    TreeItem::ShapeRecord(..) => push(row, out),
-                    TreeItem::Child(child) => self.owned_paints_of(tree, child.id, out),
+                    TreeItem::ShapeRecord(_, record) => {
+                        let key = runs.shaped(record, layout).map(|shaped| shaped.key);
+                        self.out.push(owned(row, key, self.out.len() as u32));
+                    }
+                    TreeItem::Child(child) => self.subtree(child.id, inner),
                 }
                 row += 1;
             }
-            debug_assert_eq!(row, span.range().end, "rows out of sync with the span");
+            assert_eq!(row, rows.len(), "rows out of sync with the span");
         }
     }
 }

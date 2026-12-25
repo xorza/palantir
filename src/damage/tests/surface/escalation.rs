@@ -3,7 +3,7 @@
 use crate::cascade::cascade_input_hash::CascadeInputHash;
 use crate::common::hash::Hasher;
 use crate::damage::Damage;
-use crate::damage::tests::support::{BLUE, DISPLAY, RED, frame, frame_without_baseline, one_frame};
+use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig, one_frame};
 use crate::display::system_scale::SystemScale;
 use crate::display::user_scale::UserScale;
 use crate::host::harness::Harness;
@@ -46,37 +46,37 @@ fn display_change_forces_full_repaint() {
         }),
     ];
     for (label, mutated) in cases {
-        let mut h = Harness::mono(DISPLAY.physical);
+        let mut rig = Rig::mono(DISPLAY.physical);
         let mut build = |ui: &mut Ui| {
             one_frame(ui, BLUE);
         };
 
-        let f1 = frame_without_baseline(&mut h, &mut build);
+        let f1 = rig.frame_without_baseline(&mut build);
         assert!(matches!(f1, Some(Damage::Full)), "case: {label} f1");
-        let f2 = frame(&mut h, &mut build);
+        let f2 = rig.frame(&mut build);
         assert!(f2.is_none(), "case: {label} f2 must Skip");
         assert!(
-            h.frames().damage().counters().dirty().is_empty(),
+            rig.h.frames().damage().counters().dirty().is_empty(),
             "case: {label} steady"
         );
-        mutated(&mut h);
-        let mutated_plan = frame(&mut h, &mut build);
+        mutated(&mut rig.h);
+        let mutated_plan = rig.frame(&mut build);
         assert!(
             matches!(mutated_plan, Some(Damage::Full)),
             "case: {label} display change"
         );
         assert!(
-            !h.frames().damage().counters().dirty().is_empty(),
+            !rig.h.frames().damage().counters().dirty().is_empty(),
             "case: {label} display change should mark some nodes dirty (rects shifted)",
         );
 
-        let stable = frame(&mut h, &mut build);
+        let stable = rig.frame(&mut build);
         assert!(
             stable.is_none(),
             "case: {label} post-mutation steady must Skip",
         );
         assert!(
-            h.frames().damage().counters().dirty().is_empty(),
+            rig.h.frames().damage().counters().dirty().is_empty(),
             "case: {label} post-mutation dirty empty"
         );
     }
@@ -87,7 +87,7 @@ fn display_change_forces_full_repaint() {
 /// clear. A Fixed-size root keeps descendant rects stable, so the `prev` nudge is the only damage.
 #[test]
 fn small_damage_with_surface_change_forces_full_repaint() {
-    let mut h = Harness::mono(UVec2::new(2000, 2000));
+    let mut rig = Rig::mono(UVec2::new(2000, 2000));
     // Two Fixed children in a Fixed VStack, both inside the 2000×2000 surface
     // (the Vacant arm skips off-surface widgets). "small" ends at (0, 60, 50, 60).
     let mut scene = |ui: &mut Ui| {
@@ -108,13 +108,15 @@ fn small_damage_with_surface_change_forces_full_repaint() {
             });
     };
 
-    h.prime(2, &mut scene);
-    assert!(h.frames().damage().counters().dirty().is_empty());
+    rig.frame(&mut scene);
+    rig.frame(&mut scene);
+    assert!(rig.h.frames().damage().counters().dirty().is_empty());
 
     // Change "small"'s prev `cascade_input`, its visibility kept: 3000 of 4M area, far below the
     // full-repaint threshold.
     let target_widget_id = WidgetId::from_hash("small");
-    let snap = h
+    let snap = rig
+        .h
         .frames_mut()
         .damage_mut()
         .prev_mut()
@@ -127,7 +129,8 @@ fn small_damage_with_surface_change_forces_full_repaint() {
         snap.cascade_input.invisible(),
     );
 
-    let resize_plan = frame_without_baseline(h.resize(UVec2::new(1999, 2000)), &mut scene);
+    rig.h.resize(UVec2::new(1999, 2000));
+    let resize_plan = rig.frame_without_baseline(&mut scene);
 
     assert!(
         matches!(resize_plan, Some(Damage::Full)),
@@ -141,17 +144,17 @@ fn small_damage_with_surface_change_forces_full_repaint() {
 /// repaint would never apply.
 #[test]
 fn stable_surface_does_not_short_circuit() {
-    let mut h = Harness::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical);
     let build = |ui: &mut Ui, color: RgbaF32| {
         one_frame(ui, color);
     };
 
-    h.frame(|ui| build(ui, BLUE));
-    let warm = frame(&mut h, |ui| build(ui, BLUE));
+    rig.frame(|ui| build(ui, BLUE));
+    let warm = rig.frame(|ui| build(ui, BLUE));
     assert!(warm.is_none(), "warm steady-state must Skip");
-    assert!(h.frames().damage().counters().dirty().is_empty());
+    assert!(rig.h.frames().damage().counters().dirty().is_empty());
     // Frame 3: one leaf changes color; `Partial` proves the short-circuit didn't fire.
-    let changed = frame(&mut h, |ui| build(ui, RED));
+    let changed = rig.frame(|ui| build(ui, RED));
     let Some(Damage::Partial(damage)) = changed else {
         panic!(
             "stable surface + one-leaf change should produce a partial \
@@ -168,16 +171,16 @@ fn stable_surface_does_not_short_circuit() {
 /// partial frame only pre-fills scissors, so a new color escalates once.
 #[test]
 fn a_new_clear_color_forces_full_damage() {
-    let mut h = Harness::mono(DISPLAY.physical);
-    h.frame(|ui| one_frame(ui, BLUE));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| one_frame(ui, BLUE));
     assert!(
-        frame(&mut h, |ui| one_frame(ui, BLUE)).is_none(),
+        rig.frame(|ui| one_frame(ui, BLUE)).is_none(),
         "premise: an unchanged scene skips",
     );
 
-    h.ui_mut().theme_mut().window_bg = RED;
+    rig.h.ui_mut().theme_mut().window_bg = RED;
     assert_eq!(
-        h.frame_recorded(|ui| one_frame(ui, BLUE)).plan,
+        rig.frame_plan(|ui| one_frame(ui, BLUE)),
         Some(RenderPlan {
             clear: RED,
             damage: Damage::Full,
@@ -187,17 +190,17 @@ fn a_new_clear_color_forces_full_damage() {
     );
 
     assert!(
-        frame(&mut h, |ui| one_frame(ui, BLUE)).is_none(),
+        rig.frame(|ui| one_frame(ui, BLUE)).is_none(),
         "the color the last frame presented under is the baseline now",
     );
 }
 
 #[test]
 fn invalid_prior_output_forces_full_damage() {
-    let mut h = Harness::mono(DISPLAY.physical);
-    h.frame(|ui| one_frame(ui, BLUE));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| one_frame(ui, BLUE));
 
-    let next = frame_without_baseline(&mut h, |ui| one_frame(ui, RED));
+    let next = rig.frame_without_baseline(|ui| one_frame(ui, RED));
     assert!(
         matches!(next, Some(Damage::Full)),
         "invalid output must discard the incremental baseline: {next:?}",
@@ -206,13 +209,13 @@ fn invalid_prior_output_forces_full_damage() {
 
 #[test]
 fn valid_skip_preserves_incremental_damage_baseline() {
-    let mut h = Harness::mono(DISPLAY.physical);
-    let first = frame_without_baseline(&mut h, |ui| one_frame(ui, BLUE));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    let first = rig.frame_without_baseline(|ui| one_frame(ui, BLUE));
     assert!(matches!(first, Some(Damage::Full)));
-    let skip = frame(&mut h, |ui| one_frame(ui, BLUE));
+    let skip = rig.frame(|ui| one_frame(ui, BLUE));
     assert!(skip.is_none(), "identical content must Skip");
 
-    let next = frame(&mut h, |ui| one_frame(ui, RED));
+    let next = rig.frame(|ui| one_frame(ui, RED));
     assert!(
         matches!(next, Some(Damage::Partial(..))),
         "valid skip must retain the incremental baseline: {next:?}",

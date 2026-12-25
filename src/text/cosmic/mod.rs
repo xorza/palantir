@@ -632,7 +632,7 @@ impl CosmicMeasure {
         let probe_key = unbounded.key;
         debug_assert!(
             !fit.resolves_to_unbounded(&root, width),
-            "a run that fits whole keeps its unbounded shape, as `FittedWrap::commit` decides"
+            "a run that fits whole keeps its unbounded shape, as `TextWrap::commit` decides"
         );
         let Recycled {
             mut buffer,
@@ -860,7 +860,7 @@ pub(crate) mod internals {
             }
         }
 
-        /// `text` under `fit`, bound to the shape's width through `FittedWrap::commit` as
+        /// `text` under `fit`, bound to the shape's width through `TextWrap::commit` as
         /// production binds it, so a run that fits whole keeps its unbounded shape; the unbounded
         /// probe it cuts from must be resident.
         #[cfg(test)]
@@ -884,11 +884,10 @@ pub(crate) mod internals {
                 LineFit::EllipsisMiddle => TextWrap::EllipsisMiddle,
                 LineFit::Wrap => TextWrap::Wrap,
             };
-            let fitted = wrap.fitted().expect("every fit binds");
-            match fitted.commit(width, shape.halign, || {
+            match wrap.commit(Some(width), shape.halign, || {
                 self.root(unbounded, WrapFloor::Skip)
             }) {
-                WrapCommit::Unbounded { .. } => self.measure_with_fit_key(unbounded),
+                WrapCommit::Root { .. } => self.measure_with_fit_key(unbounded),
                 WrapCommit::Bound(bound) => self.measure_with_fit_key(unbounded.with_bound(bound)),
             }
         }

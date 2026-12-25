@@ -405,14 +405,14 @@ fn a_reuse_row_is_verified_against_the_bytes() {
     let keys = text.shaper().family_keys();
     let first = face.unbounded_request_in(&keys, "short");
     text.begin_run();
-    let short = text.root(s, first, TextWrap::Wrap);
+    let short = text.natural(s, first, TextWrap::Wrap);
     let other = "a much longer text";
     let forged = TextShapeRequest {
         text: other,
         key: first.key,
     };
     text.begin_run();
-    let long = text.root(s, forged, TextWrap::Wrap);
+    let long = text.natural(s, forged, TextWrap::Wrap);
     let fresh = CosmicMeasure::default().measure(other, face);
     assert_ne!(short.extent.size, long.extent.size, "fixture: two widths");
     assert_eq!(
@@ -433,12 +433,12 @@ fn a_reuse_row_answers_one_text_a_run() {
     let keys = text.shaper().family_keys();
     let first = face.unbounded_request_in(&keys, "short");
     text.begin_run();
-    let _ = text.root(s, first, TextWrap::Wrap);
+    let _ = text.natural(s, first, TextWrap::Wrap);
     let forged = TextShapeRequest {
         text: "a much longer text",
         key: first.key,
     };
-    let _ = text.root(s, forged, TextWrap::Wrap);
+    let _ = text.natural(s, forged, TextWrap::Wrap);
 }
 
 /// A key carries a hash of its text, so two texts can share one. A hit compares the bytes, and a

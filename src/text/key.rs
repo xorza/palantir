@@ -321,6 +321,10 @@ pub(super) struct WrapBound {
 }
 
 impl WrapBound {
+    /// The largest width a key holds, whose 64ths still fit its `u32`: it cuts nothing, and a
+    /// truncating run bound to it still keeps to one line.
+    pub(super) const WIDEST: f32 = 67_108_860.0;
+
     pub(super) fn new(max_width: f32, halign: HAlign, fit: LineFit) -> Self {
         debug_assert!(max_width.is_finite(), "text wrap width must be finite");
         let align = match fit {

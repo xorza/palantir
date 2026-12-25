@@ -3,27 +3,26 @@
 use crate::damage::Damage;
 use crate::damage::engine::DamageEngine;
 use crate::damage::region::{DamageRegion, MergePolicy};
-use crate::damage::tests::support::{BLUE, DISPLAY, RED, TEST_SURFACE, frame, one_frame};
-use crate::host::harness::Harness;
+use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig, TEST_SURFACE, one_frame};
 use crate::primitives::geometry::rect::Rect;
 
 /// A single-leaf fill flip stays partial: far below the full-repaint threshold.
 #[test]
 fn damage_filter_returns_partial_when_small() {
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| {
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| {
         one_frame(ui, BLUE);
     });
-    frame(&mut h, |ui| {
+    rig.frame(|ui| {
         one_frame(ui, RED);
     });
-    let region = h.damage_region();
+    let region = rig.h.damage_region();
     let r = region
         .iter_rects()
         .next()
         .expect("single-leaf change → some damage");
     assert_eq!(
-        Damage::expect_partial(Damage::new(h.collapsed_damage())),
+        Damage::expect_partial(Damage::new(rig.h.collapsed_damage())),
         r.into()
     );
 }

@@ -31,7 +31,7 @@ pub struct TextRun<'a> {
     ///
     /// The one field `TextShape` lacks: a painted run's width comes from the arranged rect, so a
     /// probe must say which width (the inner width) it means. Inert for [`TextWrap`] policies
-    /// that keep their unbounded shape (e.g. `SingleLine`) and for a non-finite width.
+    /// that read no width (e.g. `SingleLine`) and for a non-finite width.
     pub max_width: Option<f32>,
 }
 

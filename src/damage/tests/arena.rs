@@ -8,8 +8,7 @@
 use crate::cascade::paint::Paint;
 use crate::common::counters::CounterSet;
 use crate::common::span::Span;
-use crate::damage::tests::support::{BLUE, DISPLAY, RED, frame, one_frame};
-use crate::host::harness::Harness;
+use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig, one_frame};
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -41,20 +40,23 @@ fn canvas(ui: &mut Ui, id: &'static str, shapes: u32) {
         });
 }
 
-fn arena_len(h: &Harness) -> usize {
-    h.frames().damage().paints().slots.len()
+fn arena_len(rig: &Rig) -> usize {
+    rig.h.frames().damage().paints().slots.len()
 }
 
-fn free_classes(h: &Harness) -> usize {
-    h.frames().damage().paints().classes_with_free_blocks()
+fn free_classes(rig: &Rig) -> usize {
+    rig.h.frames().damage().paints().classes_with_free_blocks()
 }
 
-fn span_of(h: &Harness, id: &'static str) -> Span {
-    h.frames().damage().prev()[&WidgetId::from_hash(id)].paint_span
+fn span_of(rig: &Rig, id: &'static str) -> Span {
+    rig.h.frames().damage().prev()[&WidgetId::from_hash(id)].paint_span
 }
 
-fn rows_of<'h>(h: &'h Harness, id: &'static str) -> &'h [Paint] {
-    h.frames().damage().prev_paint_rows(WidgetId::from_hash(id))
+fn rows_of<'h>(rig: &'h Rig, id: &'static str) -> &'h [Paint] {
+    rig.h
+        .frames()
+        .damage()
+        .prev_paint_rows(WidgetId::from_hash(id))
 }
 
 /// A node whose paint-row count changes every frame reaches a steady state where storage stops
@@ -63,40 +65,40 @@ fn rows_of<'h>(h: &'h Harness, id: &'static str) -> &'h [Paint] {
 fn a_toggling_shape_count_trades_two_blocks_forever() {
     const FRAMES: u32 = 200;
 
-    let mut h = Harness::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical);
     let build = |shapes: u32| move |ui: &mut Ui| canvas(ui, "canvas", shapes);
 
     // 3 shapes is 4 rows, behind the root panel's child-marker row.
-    frame(&mut h, build(3));
-    let three = span_of(&h, "canvas");
+    rig.frame(build(3));
+    let three = span_of(&rig, "canvas");
     assert_eq!((three.start, three.len), (1, 4));
-    assert_eq!(arena_len(&h), 5, "one row plus four, and no slack");
+    assert_eq!(arena_len(&rig), 5, "one row plus four, and no slack");
 
     // 4 shapes is 5 rows, a different class, so a second block; the 4-row one is parked.
-    frame(&mut h, build(4));
-    let four = span_of(&h, "canvas");
+    rig.frame(build(4));
+    let four = span_of(&rig, "canvas");
     assert_eq!((four.start, four.len), (5, 5));
-    let settled = arena_len(&h);
+    let settled = arena_len(&rig);
     assert_eq!(settled, 10);
-    assert_eq!(free_classes(&h), 1, "the 4-row block is parked");
+    assert_eq!(free_classes(&rig), 1, "the 4-row block is parked");
 
-    let before = h.frames().damage().paints().counters.counts();
+    let before = rig.h.frames().damage().paints().counters.counts();
     for f in 0..FRAMES {
-        frame(&mut h, build(3 + f % 2));
+        rig.frame(build(3 + f % 2));
         assert_eq!(
-            arena_len(&h),
+            arena_len(&rig),
             settled,
             "frame {f} extended the arena — the toggle stopped recycling",
         );
         assert_eq!(
-            span_of(&h, "canvas"),
+            span_of(&rig, "canvas"),
             if f % 2 == 0 { three } else { four },
             "frame {f} must land back on the block its own class parked",
         );
-        assert_eq!(free_classes(&h), 1, "exactly one block sits idle");
+        assert_eq!(free_classes(&rig), 1, "exactly one block sits idle");
     }
 
-    let delta = h.frames().damage().paints().counters.counts() - before;
+    let delta = rig.h.frames().damage().paints().counters.counts() - before;
     assert_eq!(
         (delta.allocs, delta.reuses),
         (0, FRAMES),
@@ -108,8 +110,8 @@ fn a_toggling_shape_count_trades_two_blocks_forever() {
 /// granule of one is measured: coarser slack costs cache density in the diff's span reads.
 #[test]
 fn a_span_occupies_exactly_its_row_count() {
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| {
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| {
         canvas(ui, "a", 2);
         canvas(ui, "b", 7);
         canvas(ui, "c", 11);
@@ -120,15 +122,15 @@ fn a_span_occupies_exactly_its_row_count() {
     let root = 3;
     let canvases: u32 = [2u32, 7, 11].iter().map(|s| 1 + s).sum();
     assert_eq!(
-        arena_len(&h),
+        arena_len(&rig),
         root + canvases as usize,
         "every block is exactly its span, so the arena is the row count",
     );
     for (id, shapes) in [("a", 2u32), ("b", 7), ("c", 11)] {
-        assert_eq!(span_of(&h, id).len, 1 + shapes, "{id}");
+        assert_eq!(span_of(&rig, id).len, 1 + shapes, "{id}");
     }
     assert_eq!(
-        free_classes(&h),
+        free_classes(&rig),
         0,
         "nothing was released, so nothing is parked"
     );
@@ -138,7 +140,7 @@ fn a_span_occupies_exactly_its_row_count() {
 /// happens when a widget leaves with no walking pass or ordering constraint.
 #[test]
 fn a_quiet_node_keeps_its_span_while_a_neighbor_churns() {
-    let mut h = Harness::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical);
     let build = |shapes: u32| {
         move |ui: &mut Ui| {
             canvas(ui, "quiet", 3);
@@ -146,22 +148,22 @@ fn a_quiet_node_keeps_its_span_while_a_neighbor_churns() {
         }
     };
 
-    frame(&mut h, build(4));
-    frame(&mut h, build(4));
-    let quiet_span = span_of(&h, "quiet");
-    let quiet_rows = rows_of(&h, "quiet").to_vec();
+    rig.frame(build(4));
+    rig.frame(build(4));
+    let quiet_span = span_of(&rig, "quiet");
+    let quiet_rows = rows_of(&rig, "quiet").to_vec();
     assert_eq!(quiet_span.len, 4, "chrome plus three shapes");
 
     for round in 0..40 {
-        frame(&mut h, build(4 + round % 16));
+        rig.frame(build(4 + round % 16));
         assert_eq!(
-            span_of(&h, "quiet"),
+            span_of(&rig, "quiet"),
             quiet_span,
             "round {round} relocated a span nothing asked to move",
         );
     }
     assert_eq!(
-        rows_of(&h, "quiet"),
+        rows_of(&rig, "quiet"),
         quiet_rows,
         "and its rows are byte-identical, not merely at the same index",
     );
@@ -174,15 +176,15 @@ fn a_quiet_node_keeps_its_span_while_a_neighbor_churns() {
 /// frame's arrivals. The high-water mark is the live set plus one frame's departures.
 #[test]
 fn swapping_one_widget_for_another_settles_at_a_single_spare_block() {
-    let mut h = Harness::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical);
     let build = |which: &'static str| move |ui: &mut Ui| canvas(ui, which, 5);
 
-    frame(&mut h, build("first"));
-    let one_widget = arena_len(&h);
+    rig.frame(build("first"));
+    let one_widget = arena_len(&rig);
     // The first swap overlaps: "second" is stored before "first" is reclaimed,
     // buying the spare block.
-    frame(&mut h, build("second"));
-    let settled = arena_len(&h);
+    rig.frame(build("second"));
+    let settled = arena_len(&rig);
     assert_eq!(
         settled,
         one_widget + 6,
@@ -195,16 +197,17 @@ fn swapping_one_widget_for_another_settles_at_a_single_spare_block() {
         } else {
             ("second", "first")
         };
-        frame(&mut h, build(arriving));
+        rig.frame(build(arriving));
         assert!(
-            !h.frames()
+            !rig.h
+                .frames()
                 .damage()
                 .prev()
                 .contains_key(&WidgetId::from_hash(departing)),
             "round {round}: {departing} must be out of the snapshot map",
         );
         assert_eq!(
-            arena_len(&h),
+            arena_len(&rig),
             settled,
             "round {round} bought a block instead of reusing the spare",
         );
@@ -215,26 +218,37 @@ fn swapping_one_widget_for_another_settles_at_a_single_spare_block() {
 /// stale class heads would hand out indices into someone else's rows.
 #[test]
 fn a_forced_full_frame_resets_the_arena_without_stale_free_heads() {
-    let mut h = Harness::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical);
     let build = |shapes: u32| move |ui: &mut Ui| canvas(ui, "canvas", shapes);
 
     // Straddle the class boundary so a block is parked when the reset lands.
-    frame(&mut h, build(3));
-    frame(&mut h, build(4));
-    assert_eq!(free_classes(&h), 1, "the fixture must leave a block parked");
+    rig.frame(build(3));
+    rig.frame(build(4));
+    assert_eq!(
+        free_classes(&rig),
+        1,
+        "the fixture must leave a block parked"
+    );
 
     // A frame whose prior output was never presented forces a full repaint, swapping in a
     // different tree.
-    h.frame_without_baseline(|ui| one_frame(ui, RED));
-    assert_eq!(free_classes(&h), 0, "the free lists went with the storage");
+    rig.frame_without_baseline(|ui| one_frame(ui, RED));
     assert_eq!(
-        arena_len(&h),
-        h.frames().damage().prev().len(),
+        free_classes(&rig),
+        0,
+        "the free lists went with the storage"
+    );
+    assert_eq!(
+        arena_len(&rig),
+        rig.h.frames().damage().prev().len(),
         "every snapshot in the rebuilt map holds one single-row block and \
          nothing else is allocated",
     );
 
-    let span = span_of(&h, "a");
+    let span = span_of(&rig, "a");
     assert_eq!(span.len, 1, "the 50x50 frame contributes its chrome row");
-    assert_eq!(rows_of(&h, "a")[0].screen, Rect::new(0.0, 0.0, 50.0, 50.0),);
+    assert_eq!(
+        rows_of(&rig, "a")[0].screen,
+        Rect::new(0.0, 0.0, 50.0, 50.0),
+    );
 }

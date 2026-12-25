@@ -427,7 +427,12 @@ fn a_nested_overlay_records_one_plane_above_its_opener() {
             "{label}: the deepest overlay takes the press",
         );
         let mut paints = Vec::new();
-        cascade.owned_paints(h.ui().forest(), &mut paints);
+        cascade.owned_paints(
+            h.ui().forest(),
+            h.ui().layout(),
+            h.ui().display(),
+            &mut paints,
+        );
         let painted: Vec<WidgetId> = paints.iter().map(|paint| paint.owner).collect();
         let nested: Vec<WidgetId> = (0..kinds.len())
             .map(|depth| WidgetId::from_hash(("nested", depth)))

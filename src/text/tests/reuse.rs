@@ -206,7 +206,7 @@ fn resize_drag_retains_only_the_probation_window() {
 
 /// A run that stops answering through its bounded slot demotes the buffer it named. Three ways to
 /// stop: the width moving, a truncating run whose box grows until the text fits
-/// (`WrapCommit::Unbounded`), and a policy that stopped binding.
+/// (`WrapCommit::Root`), and a policy that stopped binding.
 #[test]
 fn a_run_that_stops_binding_demotes_the_buffer_its_bound_named() {
     const BODY: &str = "a rather long label that will not fit";

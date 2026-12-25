@@ -50,7 +50,7 @@ impl LineFit {
     /// Whether resolving this fit at `target_width_px` reproduces the unbounded root, so the
     /// caller can skip the second shape.
     ///
-    /// Decided once, in `FittedWrap::commit`: a truncating cut is not a no-op on a run that fits,
+    /// Decided once, in `TextWrap::commit`: a truncating cut is not a no-op on a run that fits,
     /// as it reserves the ellipsis and may drop a cluster. Never true for [`Self::Wrap`], whose
     /// buffers bake in per-line halign offsets.
     ///
@@ -66,19 +66,20 @@ impl LineFit {
 /// Text shaping and overflow policy.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TextWrap {
-    /// Single line shaped once at unbounded width. Its natural width is also its minimum content
+    /// Never wrapped: a line of the text is a line of the run. Its natural width is also its minimum content
     /// width, so it overflows a narrower slot instead of truncating.
     #[default]
     SingleLine,
-    /// Single line shaped at unbounded width with zero minimum content width.
+    /// Never wrapped, as [`Self::SingleLine`], with zero minimum content width.
     /// The owner clips and scrolls the complete run.
     Scroll,
-    /// Single line hard-truncated to the committed width without a marker.
+    /// The first line of the text alone, cut to the committed width without a marker.
     Truncate,
-    /// Single line truncated to the committed width with a trailing ellipsis.
+    /// The first line of the text alone, cut to the committed width with a trailing ellipsis, which
+    /// also stands for the lines after it.
     Ellipsis,
-    /// Single line truncated to the committed width with an ellipsis in the middle, keeping the
-    /// run's start and end: a file name keeps its extension, as macOS's
+    /// The first line of the text alone, cut to the committed width with an ellipsis in the middle,
+    /// which keeps the start and the end: a file name keeps its extension, as macOS's
     /// `NSLineBreakByTruncatingMiddle`, Qt's `ElideMiddle` and Pango's `ELLIPSIZE_MIDDLE` cut.
     EllipsisMiddle,
     /// Wrap at word boundaries, falling back to character boundaries when one word cannot fit.
@@ -91,7 +92,7 @@ pub enum TextWrap {
 /// Every layout consequence of a wrap policy is a pure function of the unbounded root
 /// measurement (and, for `content_size`, the resolved one).
 impl TextWrap {
-    /// Width-bounded shaping mode, or `None` for the policies that keep the unbounded shape.
+    /// Width-bounded shaping mode, or `None` for the policies that read no width.
     pub(super) const fn line_fit(self) -> Option<LineFit> {
         match self {
             Self::SingleLine | Self::Scroll => None,
@@ -102,11 +103,61 @@ impl TextWrap {
         }
     }
 
-    /// This policy with its [`LineFit`], or `None` where [`Self::line_fit`] is.
-    pub(super) const fn fitted(self) -> Option<FittedWrap> {
-        match self.line_fit() {
-            Some(fit) => Some(FittedWrap { wrap: self, fit }),
-            None => None,
+    /// Whether this policy cuts its run to one line.
+    pub(super) const fn truncates(self) -> bool {
+        matches!(self, Self::Truncate | Self::Ellipsis | Self::EllipsisMiddle)
+    }
+
+    /// What a run offered `offered_px` shapes at, `None` where no width binds it.
+    ///
+    /// The one implementation of the binding sequence, shared by `TextShaper::layout` and layout's
+    /// `TextSystem::measure`, so a caret never answers against a buffer wrapped at a different
+    /// width.
+    ///
+    /// Several lines that nothing wraps are bound all the same, a pixel past the widest of them,
+    /// as cosmic aligns the lines of a bounded buffer alone. The pixel keeps a line whose float
+    /// sum lands on the bound from wrapping, and moves nothing, as every reader subtracts the
+    /// block's left edge.
+    ///
+    /// `root` is a thunk because [`Self::Wrap`] under an offer does not read it.
+    pub(super) fn commit(
+        self,
+        offered_px: Option<f32>,
+        halign: HAlign,
+        root: impl FnOnce() -> TextRoot,
+    ) -> WrapCommit {
+        // Canonicalized once: the fit test compares against it and `WrapBound::new` keys on it.
+        let offered = offered_px.map(F32Px::canonical_px);
+        let bound = |width, fit| WrapCommit::Bound(WrapBound::new(width, halign, fit));
+        let keeps_root = |root: TextRoot| WrapCommit::Root {
+            extent: root.extent,
+        };
+        match (self.line_fit(), offered) {
+            (Some(LineFit::Wrap), Some(width)) => {
+                // The wrap floor is a measured extent, so `WrapBound::new` still quantizes it.
+                let target = match self.floor_scan() {
+                    WrapFloor::Scan => self.target_width(width, &root()),
+                    WrapFloor::Skip => width,
+                };
+                bound(target, LineFit::Wrap)
+            }
+            (None | Some(LineFit::Wrap), _) => {
+                let root = root();
+                if root.single_line {
+                    keeps_root(root)
+                } else {
+                    bound(root.extent.size.w + 1.0, LineFit::Wrap)
+                }
+            }
+            (Some(fit), _) => {
+                let root = root();
+                let width = offered.unwrap_or(WrapBound::WIDEST);
+                if fit.resolves_to_unbounded(&root, width) {
+                    keeps_root(root)
+                } else {
+                    bound(width, fit)
+                }
+            }
         }
     }
 
@@ -178,55 +229,11 @@ impl TextWrap {
     }
 }
 
-/// A policy that binds to a width, with the [`LineFit`] it binds under; from [`TextWrap::fitted`].
-#[derive(Clone, Copy, Debug)]
-pub(super) struct FittedWrap {
-    wrap: TextWrap,
-    fit: LineFit,
-}
-
-impl FittedWrap {
-    pub(super) const fn fit(self) -> LineFit {
-        self.fit
-    }
-
-    /// What a run bound to `available_width_px` actually shapes at.
-    ///
-    /// The one implementation of the binding sequence, shared by `TextShaper::layout` and layout's
-    /// `TextSystem::measure`, so a caret never answers against a buffer wrapped at a different
-    /// width.
-    ///
-    /// `root` is a thunk because only `WrapWithOverflow` (floor) and truncating fits read it.
-    pub(super) fn commit(
-        self,
-        available_width_px: f32,
-        halign: HAlign,
-        root: impl FnOnce() -> TextRoot,
-    ) -> WrapCommit {
-        let Self { wrap, fit } = self;
-        // Canonicalized once: the fit test compares against it and `WrapBound::new` keys on it.
-        let available = available_width_px.canonical_px();
-        let committed = if wrap.floor_scan() == WrapFloor::Scan || fit != LineFit::Wrap {
-            let root = root();
-            if fit.resolves_to_unbounded(&root, available) {
-                return WrapCommit::Unbounded {
-                    extent: root.extent,
-                };
-            }
-            // The wrap floor is a measured extent, so `WrapBound::new` still quantizes it.
-            wrap.target_width(available, &root)
-        } else {
-            available
-        };
-        WrapCommit::Bound(WrapBound::new(committed, halign, fit))
-    }
-}
-
-/// What [`FittedWrap::commit`] decided a width-bounded run shapes at.
+/// What [`TextWrap::commit`] decided a run shapes at.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum WrapCommit {
-    /// The root's own unbounded shape stands (a truncating fit whose text already fits).
-    Unbounded { extent: TextExtent },
+    /// The root's own unbounded shape stands: one line that nothing cuts.
+    Root { extent: TextExtent },
     /// Resolve at this bound.
     Bound(WrapBound),
 }

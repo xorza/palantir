@@ -2,8 +2,7 @@
 
 use crate::damage::Damage;
 use crate::damage::region::{DamageRegion, MergePolicy};
-use crate::damage::tests::support::{BLUE, RED};
-use crate::host::harness::Harness;
+use crate::damage::tests::support::{BLUE, RED, Rig};
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -22,10 +21,10 @@ use glam::{UVec2, Vec2};
 #[test]
 fn child_under_transformed_parent_damage_in_screen_space() {
     let translate = Vec2::new(100.0, 0.0);
-    let mut h = Harness::mono(UVec2::new(400, 400));
+    let mut rig = Rig::mono(UVec2::new(400, 400));
     let mut child_node = None;
-    let build = |fill: RgbaF32, h: &mut Harness, child: &mut Option<NodeId>| {
-        h.frame(|ui| {
+    let build = |fill: RgbaF32, rig: &mut Rig, child: &mut Option<NodeId>| {
+        rig.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("outer"))
                 .transform(TranslateScale::from_translation(translate))
@@ -42,15 +41,15 @@ fn child_under_transformed_parent_damage_in_screen_space() {
         });
     };
 
-    build(RgbaF32::srgb(0.2, 0.4, 0.8), &mut h, &mut child_node);
-    build(RgbaF32::srgb(0.9, 0.4, 0.8), &mut h, &mut child_node);
+    build(RgbaF32::srgb(0.2, 0.4, 0.8), &mut rig, &mut child_node);
+    build(RgbaF32::srgb(0.9, 0.4, 0.8), &mut rig, &mut child_node);
 
-    let child_layout_rect = h.ui().arranged_rect(Layer::Main, child_node.unwrap());
+    let child_layout_rect = rig.h.ui().arranged_rect(Layer::Main, child_node.unwrap());
     let expected_screen_rect = Rect {
         min: child_layout_rect.min + translate,
         size: child_layout_rect.size,
     };
-    let region = h.damage_region();
+    let region = rig.h.damage_region();
     let damage_rect = region
         .iter_rects()
         .next()
@@ -62,10 +61,10 @@ fn child_under_transformed_parent_damage_in_screen_space() {
 /// Damage must cover both prev and curr rects, or old pixels streak through `LoadOp::Load`.
 #[test]
 fn animated_parent_transform_unions_old_and_new_positions() {
-    let mut h = Harness::mono(UVec2::new(400, 400));
+    let mut rig = Rig::mono(UVec2::new(400, 400));
     let mut child_node = None;
-    let build = |dx: f32, h: &mut Harness, child: &mut Option<NodeId>| {
-        h.frame(|ui| {
+    let build = |dx: f32, rig: &mut Rig, child: &mut Option<NodeId>| {
+        rig.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("outer"))
                 .transform(TranslateScale::from_translation(Vec2::new(dx, 0.0)))
@@ -82,14 +81,14 @@ fn animated_parent_transform_unions_old_and_new_positions() {
         });
     };
 
-    build(0.0, &mut h, &mut child_node);
-    build(50.0, &mut h, &mut child_node);
+    build(0.0, &mut rig, &mut child_node);
+    build(50.0, &mut rig, &mut child_node);
 
     // Layout unchanged; the transform shifted by (50, 0). Prev (0,0,40,40), curr (50,0,40,40), gap
     // 10 px: bbox 90×40 = 3600, sum = 3200, waste 400 is under the budget, so the merge collapses
     // to one bbox (a far larger distance stays split; see
     // `transform_animation_keeps_far_positions_split`).
-    let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
+    let rects: Vec<Rect> = rig.h.damage_region().iter_rects().collect();
     let prev = Rect::new(0.0, 0.0, 40.0, 40.0);
     let cur = Rect::new(50.0, 0.0, 40.0, 40.0);
     assert_eq!(
@@ -99,13 +98,14 @@ fn animated_parent_transform_unions_old_and_new_positions() {
     );
     // The child is dirty: its screen rect moved. The parent's changed-paints arm emits nothing, so
     // all damage comes from the child.
-    let dirty_widget_ids: Vec<WidgetId> = h
+    let dirty_widget_ids: Vec<WidgetId> = rig
+        .h
         .frames()
         .damage()
         .counters()
         .dirty()
         .iter()
-        .map(|n| h.ui().tree(Layer::Main).records.widget_id()[n.idx()])
+        .map(|n| rig.h.ui().tree(Layer::Main).records.widget_id()[n.idx()])
         .collect();
     assert_eq!(
         dirty_widget_ids,
@@ -117,10 +117,10 @@ fn animated_parent_transform_unions_old_and_new_positions() {
 /// split.
 #[test]
 fn transform_animation_keeps_far_positions_split() {
-    let mut h = Harness::mono(UVec2::new(400, 400));
+    let mut rig = Rig::mono(UVec2::new(400, 400));
     let mut child_node = None;
-    let build = |dx: f32, h: &mut Harness, child: &mut Option<NodeId>| {
-        h.frame(|ui| {
+    let build = |dx: f32, rig: &mut Rig, child: &mut Option<NodeId>| {
+        rig.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("outer"))
                 .transform(TranslateScale::from_translation(Vec2::new(dx, 0.0)))
@@ -137,15 +137,15 @@ fn transform_animation_keeps_far_positions_split() {
         });
     };
 
-    build(0.0, &mut h, &mut child_node);
-    build(200.0, &mut h, &mut child_node);
+    build(0.0, &mut rig, &mut child_node);
+    build(200.0, &mut rig, &mut child_node);
 
     // prev (0,0,40,40) area 1600; curr (200,0,40,40) area 1600. bbox 240×40 =
     // 9600, waste 6400; a budget of 0 keeps them apart whatever the default.
     let rects: Vec<Rect> = DamageRegion::collapse_from(
-        h.frames().damage().raw_rects(),
+        rig.h.frames().damage().raw_rects(),
         MergePolicy::with_budget(0.0),
-        h.ui().display().logical_rect(),
+        rig.h.ui().display().logical_rect(),
     )
     .region
     .iter_rects()
@@ -166,9 +166,9 @@ fn transform_animation_keeps_far_positions_split() {
 /// but `cascade_input` shifts each pan frame.
 #[test]
 fn transform_shifted_direct_shape_with_invariant_clipped_paint_rect_contributes_damage() {
-    let mut h = Harness::mono(UVec2::new(100, 100));
-    let build = |dx: f32, h: &mut Harness| {
-        h.frame(|ui| {
+    let mut rig = Rig::mono(UVec2::new(100, 100));
+    let build = |dx: f32, rig: &mut Rig| {
+        rig.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("clip"))
                 .clip_rect()
@@ -194,9 +194,9 @@ fn transform_shifted_direct_shape_with_invariant_clipped_paint_rect_contributes_
                 });
         });
     };
-    build(0.0, &mut h);
-    build(5.0, &mut h);
-    let region = h.damage_region();
+    build(0.0, &mut rig);
+    build(5.0, &mut rig);
+    let region = rig.h.damage_region();
     let covered = region.iter_rects().any(|r| {
         r.min.x <= 0.5 && r.min.y <= 0.5 && r.max().x >= 50.0 - 0.5 && r.max().y >= 50.0 - 0.5
     });
@@ -212,9 +212,9 @@ fn transform_shifted_direct_shape_with_invariant_clipped_paint_rect_contributes_
 /// trip `FULL_REPAINT_THRESHOLD` for a pan of a modestly sized clip-saturated node.
 #[test]
 fn pan_with_invariant_clipped_paint_rect_stays_partial() {
-    let mut h = Harness::mono(UVec2::new(100, 100));
-    let build = |dx: f32, h: &mut Harness| {
-        h.frame(|ui| {
+    let mut rig = Rig::mono(UVec2::new(100, 100));
+    let build = |dx: f32, rig: &mut Rig| {
+        rig.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("clip"))
                 .clip_rect()
@@ -238,10 +238,10 @@ fn pan_with_invariant_clipped_paint_rect_stays_partial() {
                 });
         });
     };
-    build(0.0, &mut h);
+    build(0.0, &mut rig);
     for dx in [3.0, 6.0, 9.0, 12.0] {
-        build(dx, &mut h);
-        let collapsed = h.collapsed_damage();
+        build(dx, &mut rig);
+        let collapsed = rig.h.collapsed_damage();
         let damage = Damage::new(collapsed);
         assert!(
             matches!(damage, Some(Damage::Partial(_))),
@@ -258,9 +258,9 @@ fn pan_with_invariant_clipped_paint_rect_stays_partial() {
 /// shapes shifts its own transform every pan frame.
 #[test]
 fn self_transform_shift_damages_direct_shapes() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    let build = |dx: f32, h: &mut Harness| {
-        h.frame(|ui| {
+    let mut rig = Rig::mono(UVec2::new(200, 200));
+    let build = |dx: f32, rig: &mut Rig| {
+        rig.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("root"))
                 .size(SizeSpec::FILL)
@@ -278,9 +278,9 @@ fn self_transform_shift_damages_direct_shapes() {
                 });
         });
     };
-    build(0.0, &mut h);
-    build(20.0, &mut h);
-    let region = h.damage_region();
+    build(0.0, &mut rig);
+    build(20.0, &mut rig);
+    let region = rig.h.damage_region();
 
     // Translating self by dx=20 moves the shape's pixels from [40, 70] × [40, 70] to [60, 90] ×
     // [40, 70], and the two overlap, so one rect covers [40, 90] × [40, 70].
@@ -303,9 +303,9 @@ fn self_transform_shift_with_invariant_clipped_paint_rect_contributes_damage() {
         ),
         (moved, TranslateScale::IDENTITY),
     ] {
-        let mut h = Harness::mono(UVec2::new(100, 100));
-        let build = |transform: TranslateScale, h: &mut Harness| {
-            h.frame(|ui| {
+        let mut rig = Rig::mono(UVec2::new(100, 100));
+        let build = |transform: TranslateScale, rig: &mut Rig| {
+            rig.frame(|ui| {
                 Panel::hstack()
                     .id(WidgetId::from_hash("clip"))
                     .clip_rect()
@@ -324,17 +324,17 @@ fn self_transform_shift_with_invariant_clipped_paint_rect_contributes_damage() {
                     });
             });
         };
-        build(from, &mut h);
-        build(to, &mut h);
-        let region = h.damage_region();
+        build(from, &mut rig);
+        build(to, &mut rig);
+        let region = rig.h.damage_region();
         let rects: Vec<Rect> = region.iter_rects().collect();
         assert_eq!(
             rects,
             [Rect::new(0.0, 0.0, 100.0, 100.0)],
             "{from:?} to {to:?}"
         );
-        build(to, &mut h);
-        assert_eq!(h.damage_region().iter_rects().count(), 0, "{to:?} held");
+        build(to, &mut rig);
+        assert_eq!(rig.h.damage_region().iter_rects().count(), 0, "{to:?} held");
     }
 }
 
@@ -343,9 +343,9 @@ fn self_transform_shift_with_invariant_clipped_paint_rect_contributes_damage() {
 /// and y 10..15, and not the 100 × 100 fill.
 #[test]
 fn self_transform_shift_leaves_the_panels_own_chrome_alone() {
-    let mut h = Harness::mono(UVec2::new(100, 100));
-    let build = |dx: f32, h: &mut Harness| {
-        h.frame(|ui| {
+    let mut rig = Rig::mono(UVec2::new(100, 100));
+    let build = |dx: f32, rig: &mut Rig| {
+        rig.frame(|ui| {
             Panel::canvas()
                 .id(WidgetId::from_hash("xform"))
                 .transform(TranslateScale::from_translation(Vec2::new(dx, 0.0)))
@@ -359,9 +359,9 @@ fn self_transform_shift_leaves_the_panels_own_chrome_alone() {
                 });
         });
     };
-    build(0.0, &mut h);
-    build(1.0, &mut h);
-    let region = h.damage_region();
+    build(0.0, &mut rig);
+    build(1.0, &mut rig);
+    let region = rig.h.damage_region();
     let rects: Vec<Rect> = region.iter_rects().collect();
     assert_eq!(rects, [Rect::new(10.0, 10.0, 6.0, 5.0)]);
 }
@@ -376,9 +376,9 @@ fn self_transform_shift_leaves_the_panels_own_chrome_alone() {
 ///   at the subtree root).
 #[test]
 fn moved_subtree_damages_extents_and_refreshes_snapshots() {
-    let mut h = Harness::mono(UVec2::new(400, 400));
-    let build = |dx: f32, h: &mut Harness| {
-        h.frame(|ui| {
+    let mut rig = Rig::mono(UVec2::new(400, 400));
+    let build = |dx: f32, rig: &mut Rig| {
+        rig.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("outer"))
                 .transform(TranslateScale::from_translation(Vec2::new(dx, 0.0)))
@@ -398,14 +398,14 @@ fn moved_subtree_damages_extents_and_refreshes_snapshots() {
         });
     };
 
-    build(0.0, &mut h);
+    build(0.0, &mut rig);
 
     // Tick 1: dx 0 → 30. "outer"'s transform rides its node_hash, so it takes the changed-paints
     // arm (child marker matches, no damage); "inner"'s authoring is untouched but its cascade
     // prefix moved, so it takes the moved-subtree tier. Extent = prev (0,0,80,40) and curr
     // (30,0,80,40), intersecting, merged into one bbox.
-    build(30.0, &mut h);
-    let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
+    build(30.0, &mut rig);
+    let rects: Vec<Rect> = rig.h.damage_region().iter_rects().collect();
     assert_eq!(
         rects,
         vec![Rect::new(0.0, 0.0, 110.0, 40.0)],
@@ -414,8 +414,8 @@ fn moved_subtree_damages_extents_and_refreshes_snapshots() {
 
     // Tick 2: dx 30 → 60. Damage must anchor at the tick-1 position (left
     // edge 30, not 0), proving the refresh copied the rows' screens.
-    build(60.0, &mut h);
-    let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
+    build(60.0, &mut rig);
+    let rects: Vec<Rect> = rig.h.damage_region().iter_rects().collect();
     assert_eq!(
         rects,
         vec![Rect::new(30.0, 0.0, 110.0, 40.0)],
@@ -423,13 +423,13 @@ fn moved_subtree_damages_extents_and_refreshes_snapshots() {
     );
 
     // Still frame: identical dx, tier 1 skips at the root: no dirty nodes, clean Skip.
-    build(60.0, &mut h);
+    build(60.0, &mut rig);
     assert!(
-        h.frames().damage().counters().dirty().is_empty(),
+        rig.h.frames().damage().counters().dirty().is_empty(),
         "still frame after motion must not dirty any node",
     );
     assert_eq!(
-        Damage::new(h.collapsed_damage()),
+        Damage::new(rig.h.collapsed_damage()),
         None,
         "still frame after motion",
     );
@@ -439,9 +439,9 @@ fn moved_subtree_damages_extents_and_refreshes_snapshots() {
 /// (`subtree_hash` differs): the per-row diff gives leaf-tight damage.
 #[test]
 fn content_change_under_constant_transform_stays_row_tight() {
-    let mut h = Harness::mono(UVec2::new(400, 400));
-    let build = |fill: RgbaF32, h: &mut Harness| {
-        h.frame(|ui| {
+    let mut rig = Rig::mono(UVec2::new(400, 400));
+    let build = |fill: RgbaF32, rig: &mut Rig| {
+        rig.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("outer"))
                 .transform(TranslateScale::from_translation(Vec2::new(30.0, 0.0)))
@@ -463,11 +463,11 @@ fn content_change_under_constant_transform_stays_row_tight() {
                 });
         });
     };
-    build(BLUE, &mut h);
-    build(RED, &mut h);
+    build(BLUE, &mut rig);
+    build(RED, &mut rig);
     // Only "a" changed: damage is its screen rect (layout 0..40 plus the 30 px transform), not the
     // inner extent, which would reach x = 110 and cover "b".
-    let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
+    let rects: Vec<Rect> = rig.h.damage_region().iter_rects().collect();
     assert_eq!(
         rects,
         vec![Rect::new(30.0, 0.0, 40.0, 40.0)],

@@ -231,7 +231,12 @@ fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
             "{fit:?}"
         );
         let mut rows = Vec::new();
-        h.ui().cascade().owned_paints(h.ui().forest(), &mut rows);
+        h.ui().cascade().owned_paints(
+            h.ui().forest(),
+            h.ui().layout(),
+            h.ui().display(),
+            &mut rows,
+        );
         let screens: Vec<Rect> = rows
             .iter()
             .filter(|row| row.owner == WidgetId::from_hash("frame"))
@@ -359,7 +364,12 @@ fn the_cascade_bounds_a_triangles_image_as_its_triangle() {
             });
     });
     let mut rows = Vec::new();
-    h.ui().cascade().owned_paints(h.ui().forest(), &mut rows);
+    h.ui().cascade().owned_paints(
+        h.ui().forest(),
+        h.ui().layout(),
+        h.ui().display(),
+        &mut rows,
+    );
     let screens: Vec<Rect> = rows
         .iter()
         .filter(|row| row.owner == WidgetId::from_hash("frame"))

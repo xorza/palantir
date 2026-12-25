@@ -2,8 +2,7 @@
 
 use crate::common::content_hash::ContentHash;
 use crate::damage::Damage;
-use crate::damage::tests::support::{BLUE, DISPLAY, RED, frame};
-use crate::host::harness::Harness;
+use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -46,11 +45,11 @@ fn removing_canvas_child_does_not_redamage_sibling_shapes() {
             });
     };
 
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| canvas(ui, 2));
-    frame(&mut h, |ui| canvas(ui, 1));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| canvas(ui, 2));
+    rig.frame(|ui| canvas(ui, 1));
 
-    let region = h.damage_region();
+    let region = rig.h.damage_region();
     assert!(
         region.any_intersects(REMOVED_CHILD),
         "the vacated child's footprint must be damaged",
@@ -87,14 +86,14 @@ fn reordering_nodes_does_not_damage_unchanged_leaves() {
 
     let a = ("a", (10.0, 10.0));
     let b = ("b", (120.0, 120.0));
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| canvas(ui, [a, b]));
-    frame(&mut h, |ui| canvas(ui, [b, a]));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| canvas(ui, [a, b]));
+    rig.frame(|ui| canvas(ui, [b, a]));
 
     assert!(
-        h.damage_region().is_empty(),
+        rig.h.damage_region().is_empty(),
         "reordering nodes must not damage unchanged leaves; region = {:?}",
-        h.damage_region(),
+        rig.h.damage_region(),
     );
 }
 
@@ -144,11 +143,11 @@ fn raising_an_overlapping_node_redamages_only_the_overlap() {
     let arrangements: [(&str, Record<'_>); 2] =
         [("canvas children", &canvas), ("layer roots", &roots)];
     for (label, record) in arrangements {
-        let mut h = Harness::mono(DISPLAY.physical);
-        frame(&mut h, |ui| record(ui, [a, b, c]));
-        frame(&mut h, |ui| record(ui, [b, c, a]));
+        let mut rig = Rig::mono(DISPLAY.physical);
+        rig.frame(|ui| record(ui, [a, b, c]));
+        rig.frame(|ui| record(ui, [b, c, a]));
 
-        let region = h.damage_region();
+        let region = rig.h.damage_region();
         let rects = region.iter_rects().collect::<Vec<_>>();
         assert!(
             region.any_intersects(OVERLAP),
@@ -163,11 +162,11 @@ fn raising_an_overlapping_node_redamages_only_the_overlap() {
             "{label}: the non-overlapping node `c` must stay clean; region = {rects:?}",
         );
 
-        frame(&mut h, |ui| record(ui, [b, c, a]));
+        rig.frame(|ui| record(ui, [b, c, a]));
         assert!(
-            h.damage_region().is_empty(),
+            rig.h.damage_region().is_empty(),
             "{label}: a settled reorder must re-damage nothing; region = {:?}",
-            h.damage_region(),
+            rig.h.damage_region(),
         );
     }
 }
@@ -196,15 +195,15 @@ fn offscreen_text_nodes_reorder_cast_no_edge_shadow() {
 
     let a = ("a", 40.0);
     let b = ("b", 44.0);
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| canvas(ui, [a, b]));
-    frame(&mut h, |ui| canvas(ui, [b, a]));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| canvas(ui, [a, b]));
+    rig.frame(|ui| canvas(ui, [b, a]));
 
     assert!(
-        h.damage_region().is_empty(),
+        rig.h.damage_region().is_empty(),
         "off-screen text must not fabricate edge-of-window damage on \
          reorder; region = {:?}",
-        h.damage_region(),
+        rig.h.damage_region(),
     );
 }
 
@@ -230,11 +229,11 @@ fn reordering_a_stack_is_damaged_by_the_position_diff() {
 
     let a = ("a", BLUE);
     let b = ("b", RED);
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| stack(ui, [a, b])); // a in the top slot, b below
-    frame(&mut h, |ui| stack(ui, [b, a])); // swapped
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| stack(ui, [a, b])); // a in the top slot, b below
+    rig.frame(|ui| stack(ui, [b, a])); // swapped
 
-    let region = h.damage_region();
+    let region = rig.h.damage_region();
     assert!(
         region.any_intersects(Rect::new(0.0, 5.0, 40.0, 5.0))
             && region.any_intersects(Rect::new(0.0, 25.0, 40.0, 5.0)),
@@ -282,11 +281,11 @@ fn shape_crossing_child_boundary_is_redamaged() {
             });
     };
 
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, over);
-    frame(&mut h, under);
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(over);
+    rig.frame(under);
 
-    let region = h.damage_region();
+    let region = rig.h.damage_region();
     assert!(
         region.any_intersects(PROBE),
         "the shape's overlap with the child must be re-damaged when the \
@@ -318,11 +317,11 @@ fn overlapping_direct_shape_swap_is_redamaged() {
                 line(ui, second);
             });
     };
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| canvas(ui, BLUE, RED));
-    frame(&mut h, |ui| canvas(ui, RED, BLUE));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| canvas(ui, BLUE, RED));
+    rig.frame(|ui| canvas(ui, RED, BLUE));
 
-    let region = h.damage_region();
+    let region = rig.h.damage_region();
     assert!(
         region.any_intersects(PROBE),
         "swapping two overlapping direct shapes must damage their \
@@ -360,11 +359,11 @@ fn inserting_a_child_does_not_redamage_unmoved_later_shapes() {
                 );
             });
     };
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| canvas(ui, false));
-    frame(&mut h, |ui| canvas(ui, true));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| canvas(ui, false));
+    rig.frame(|ui| canvas(ui, true));
 
-    let region = h.damage_region();
+    let region = rig.h.damage_region();
     assert!(
         region.any_intersects(CHILD_B),
         "the inserted child must be damaged; region = {region:?}",
@@ -399,11 +398,11 @@ fn rekeying_a_child_damages_only_the_child() {
                 );
             });
     };
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| canvas(ui, "k1"));
-    frame(&mut h, |ui| canvas(ui, "k2"));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| canvas(ui, "k1"));
+    rig.frame(|ui| canvas(ui, "k2"));
 
-    let region = h.damage_region();
+    let region = rig.h.damage_region();
     assert!(
         region.any_intersects(CHILD),
         "a re-keyed child must be damaged (evict + re-add); region = {region:?}",
@@ -420,7 +419,7 @@ fn rekeying_a_child_damages_only_the_child() {
 fn shape_removed_from_middle_evicts_trailing_ordinals() {
     use crate::shape::Shape;
 
-    let mut h = Harness::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical);
     let build = |include_middle: bool, ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("canvas"))
@@ -443,10 +442,11 @@ fn shape_removed_from_middle_evicts_trailing_ordinals() {
             });
     };
 
-    frame(&mut h, |ui| build(true, ui));
-    frame(&mut h, |ui| build(true, ui)); // settle
+    rig.frame(|ui| build(true, ui));
+    rig.frame(|ui| build(true, ui)); // settle
 
-    let prev_shapes = h
+    let prev_shapes = rig
+        .h
         .frames()
         .damage()
         .prev_paint_rows(WidgetId::from_hash("canvas"));
@@ -454,15 +454,15 @@ fn shape_removed_from_middle_evicts_trailing_ordinals() {
     let prev_middle_rect = prev_shapes[1].screen;
     let prev_blue_rect = prev_shapes[2].screen;
 
-    frame(&mut h, |ui| build(false, ui));
+    rig.frame(|ui| build(false, ui));
 
-    let post = h.frames().damage().prev()[&WidgetId::from_hash("canvas")];
+    let post = rig.h.frames().damage().prev()[&WidgetId::from_hash("canvas")];
     assert_eq!(
         post.paint_span.len, 2,
         "snapshot tail must be trimmed to the new paint count",
     );
 
-    let region = h.damage_region();
+    let region = rig.h.damage_region();
     let rects: Vec<_> = region.iter_rects().collect();
     let intersects = |r: Rect| rects.iter().any(|d| d.intersects(r));
 
@@ -483,7 +483,7 @@ fn shape_removed_from_middle_evicts_trailing_ordinals() {
 fn shape_added_in_middle_damages_only_new() {
     use crate::shape::Shape;
 
-    let mut h = Harness::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical);
     let red_rect = Rect::new(0.0, 0.0, 20.0, 20.0);
     let green_rect = Rect::new(60.0, 0.0, 20.0, 20.0);
     let blue_rect = Rect::new(120.0, 0.0, 20.0, 20.0);
@@ -500,10 +500,11 @@ fn shape_added_in_middle_damages_only_new() {
             });
     };
 
-    frame(&mut h, |ui| build(false, ui)); // red + blue
-    frame(&mut h, |ui| build(false, ui)); // settle
+    rig.frame(|ui| build(false, ui)); // red + blue
+    rig.frame(|ui| build(false, ui)); // settle
 
-    let prev_shapes: Vec<_> = h
+    let prev_shapes: Vec<_> = rig
+        .h
         .frames()
         .damage()
         .prev_paint_rows(WidgetId::from_hash("canvas"))
@@ -512,17 +513,18 @@ fn shape_added_in_middle_damages_only_new() {
     let prev_red_screen = prev_shapes[0].screen;
     let prev_blue_screen = prev_shapes[1].screen;
 
-    frame(&mut h, |ui| build(true, ui)); // insert green between
+    rig.frame(|ui| build(true, ui)); // insert green between
 
-    let post = h.frames().damage().prev()[&WidgetId::from_hash("canvas")];
+    let post = rig.h.frames().damage().prev()[&WidgetId::from_hash("canvas")];
     assert_eq!(post.paint_span.len, 3);
 
-    let cur_shapes: Vec<_> = h
+    let cur_shapes: Vec<_> = rig
+        .h
         .frames()
         .damage()
         .prev_paint_rows(WidgetId::from_hash("canvas"))
         .to_vec();
-    let region = h.damage_region();
+    let region = rig.h.damage_region();
     let rects: Vec<_> = region.iter_rects().collect();
     let intersects = |r: Rect| rects.iter().any(|d| d.intersects(r));
 
@@ -582,15 +584,15 @@ fn reparent_fixture(ui: &mut Ui, under_b: bool, hidden: bool) {
 fn reparent_at_same_rect_damages_moved_subtree() {
     const LEAF_PROBE: Rect = Rect::new(10.0, 10.0, 2.0, 2.0);
     let build = |ui: &mut Ui, under_b: bool| reparent_fixture(ui, under_b, false);
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| build(ui, false));
-    let damage = frame(&mut h, |ui| build(ui, true));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| build(ui, false));
+    let damage = rig.frame(|ui| build(ui, true));
     let region = Damage::expect_partial(damage);
     assert!(
         region.any_intersects(LEAF_PROBE),
         "moved leaf's extent must be damaged; region = {region:?}",
     );
-    let settled = frame(&mut h, |ui| build(ui, true));
+    let settled = rig.frame(|ui| build(ui, true));
     assert_eq!(settled, None, "reparent damage must not repeat");
 }
 
@@ -607,21 +609,21 @@ fn a_root_moved_to_another_plane_damages_its_extent() {
                 .show(ui);
         });
     };
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| build(ui, Layer::Popup));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| build(ui, Layer::Popup));
     assert_eq!(
-        frame(&mut h, |ui| build(ui, Layer::Popup)),
+        rig.frame(|ui| build(ui, Layer::Popup)),
         None,
         "a root that stays damages nothing",
     );
-    let damage = frame(&mut h, |ui| build(ui, Layer::Tooltip));
+    let damage = rig.frame(|ui| build(ui, Layer::Tooltip));
     let region = Damage::expect_partial(damage);
     assert!(
         region.any_intersects(PROBE),
         "the moved root's extent must be damaged; region = {region:?}",
     );
     assert_eq!(
-        frame(&mut h, |ui| build(ui, Layer::Tooltip)),
+        rig.frame(|ui| build(ui, Layer::Tooltip)),
         None,
         "the move must not damage again",
     );
@@ -640,10 +642,10 @@ fn a_root_moved_to_another_plane_damages_its_extent() {
 #[test]
 fn reparenting_a_hidden_subtree_damages_nothing() {
     let build = |ui: &mut Ui, under_b: bool| reparent_fixture(ui, under_b, true);
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| build(ui, false));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| build(ui, false));
     assert_eq!(
-        frame(&mut h, |ui| build(ui, true)),
+        rig.frame(|ui| build(ui, true)),
         None,
         "a subtree that paints nothing costs nothing to move",
     );
@@ -676,9 +678,9 @@ fn front_insert_damages_only_the_new_shape() {
                 line(ui, 40.0);
             });
     };
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| build(ui, false));
-    let damage = frame(&mut h, |ui| build(ui, true));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| build(ui, false));
+    let damage = rig.frame(|ui| build(ui, true));
     let region = Damage::expect_partial(damage);
     assert!(
         region.any_intersects(NEW_PROBE),
@@ -696,8 +698,8 @@ fn a_hidden_container_takes_no_snapshot() {
     let hidden = WidgetId::from_hash("hidden-box");
     let hidden_child = WidgetId::from_hash("hidden-child");
     let shown = WidgetId::from_hash("shown-box");
-    let mut h = Harness::cold(DISPLAY.physical);
-    frame(&mut h, |ui| {
+    let mut rig = Rig::cold(DISPLAY.physical);
+    rig.frame(|ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
             .show(ui, |ui| {
@@ -716,15 +718,15 @@ fn a_hidden_container_takes_no_snapshot() {
             });
     });
     assert!(
-        h.frames().damage().prev().contains_key(&shown),
+        rig.h.frames().damage().prev().contains_key(&shown),
         "a painting sibling is in the map, so the frame filled it",
     );
     assert!(
-        !h.frames().damage().prev().contains_key(&hidden),
+        !rig.h.frames().damage().prev().contains_key(&hidden),
         "a rowless container must not take a snapshot",
     );
     assert!(
-        !h.frames().damage().prev().contains_key(&hidden_child),
+        !rig.h.frames().damage().prev().contains_key(&hidden_child),
         "a `Visible` child under it is rowless for the same reason",
     );
 }
@@ -760,9 +762,9 @@ fn hiding_a_chromeless_container_evicts_its_painted_descendants() {
             });
     };
     for vis in [Visibility::Hidden, Visibility::Collapsed] {
-        let mut h = Harness::mono(DISPLAY.physical);
-        frame(&mut h, |ui| build(ui, Visibility::Visible));
-        let hide = Damage::expect_partial(frame(&mut h, |ui| build(ui, vis)));
+        let mut rig = Rig::mono(DISPLAY.physical);
+        rig.frame(|ui| build(ui, Visibility::Visible));
+        let hide = Damage::expect_partial(rig.frame(|ui| build(ui, vis)));
         for (probe, what) in [(CHILD_PROBE, "child"), (GRANDCHILD_PROBE, "grandchild")] {
             assert!(
                 hide.any_intersects(probe),
@@ -771,11 +773,11 @@ fn hiding_a_chromeless_container_evicts_its_painted_descendants() {
         }
         for (widget_id, what) in [(child, "child"), (grandchild, "grandchild")] {
             assert!(
-                !h.frames().damage().prev().contains_key(&widget_id),
+                !rig.h.frames().damage().prev().contains_key(&widget_id),
                 "{vis:?}: the {what} paints nothing now, so its snapshot must go",
             );
         }
-        let show = Damage::expect_partial(frame(&mut h, |ui| build(ui, Visibility::Visible)));
+        let show = Damage::expect_partial(rig.frame(|ui| build(ui, Visibility::Visible)));
         for (probe, what) in [(CHILD_PROBE, "child"), (GRANDCHILD_PROBE, "grandchild")] {
             assert!(
                 show.any_intersects(probe),
@@ -805,10 +807,10 @@ fn reversing_a_deck_pushes_one_rect_per_card() {
                 }
             });
     };
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| deck(ui, false));
-    frame(&mut h, |ui| deck(ui, true));
-    let raw = h.frames().damage().raw_rects();
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| deck(ui, false));
+    rig.frame(|ui| deck(ui, true));
+    let raw = rig.h.frames().damage().raw_rects();
     assert_eq!(raw.len(), 199, "{raw:?}");
     assert!(raw.iter().all(|&r| r == CARD));
 }

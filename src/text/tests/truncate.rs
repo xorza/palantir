@@ -58,6 +58,25 @@ fn fitting_truncate_returns_the_unbounded_root_without_reshaping() {
     assert_eq!(multiline.size.h, one_line_h(fitting));
 }
 
+/// A second line is cut away under every width, none and a wide one alike, and the mark says so:
+/// the run measures as `"ab…"` does.
+#[test]
+fn an_ellipsis_marks_a_second_line_under_any_width() {
+    let m = TextShaper::new();
+    let run = |text, wrap, max_width| TextRun {
+        text,
+        font: ui_shape(16.0).font,
+        wrap,
+        align: Align::LEFT,
+        max_width,
+    };
+    let marked = m.layout(&run("ab…", TextWrap::SingleLine, None)).size();
+    for width in [None, Some(400.0)] {
+        let cut = m.layout(&run("ab\ncd", TextWrap::Ellipsis, width)).size();
+        assert_eq!(cut, marked, "at {width:?}");
+    }
+}
+
 /// Both truncating fits cut an over-wide label to one line within the committed width, differing
 /// only in the marker (`Ellipsis` reserves `…`, `Clip` cuts flush). Pins "labels never overflow
 /// their box", which Button relies on.

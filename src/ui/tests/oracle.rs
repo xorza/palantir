@@ -374,7 +374,8 @@ fn a_new_label_repaints_itself_alone() {
 }
 
 /// Trees of stacks, wrap rows, grids and wrapping text, each beside a block that takes two widths,
-/// so a box that holds its rect under another offer holds what it kept inside it.
+/// so a box that holds its rect under another offer holds what it kept inside it, in the mono face and
+/// the bundled ones.
 #[test]
 fn random_trees_hold_under_two_offers() {
     fn node(ui: &mut Ui, rng: &mut SeededRng, depth: u32) {
@@ -427,35 +428,40 @@ fn random_trees_hold_under_two_offers() {
         }
     }
 
-    let mut h = Harness::mono(SURFACE);
-    let mut oracle = Oracle::default();
-    let mut unmoved = 0;
-    for seed in 1..=300_u64 {
-        let [first, second] = {
-            let mut rng = SeededRng::new(seed);
-            [(); 2].map(|()| f32::from(rng.within(20, 300)))
+    for face in ["mono", "bundled"] {
+        let mut h = match face {
+            "mono" => Harness::mono(SURFACE),
+            _ => Harness::new(SURFACE),
         };
-        let tree = WidgetId::from_hash("tree");
-        let mut prev = None;
-        for side in [first, second, first] {
-            let report = h.frame_recorded(|ui| {
-                Panel::hstack().auto_id().show(ui, |ui| {
-                    Panel::vstack().id(tree).show(ui, |ui| {
-                        node(ui, &mut SeededRng::new(seed), 3);
+        let mut oracle = Oracle::default();
+        let mut unmoved = 0;
+        for seed in 1..=300_u64 {
+            let [first, second] = {
+                let mut rng = SeededRng::new(seed);
+                [(); 2].map(|()| f32::from(rng.within(20, 300)))
+            };
+            let tree = WidgetId::from_hash("tree");
+            let mut prev = None;
+            for side in [first, second, first] {
+                let report = h.frame_recorded(|ui| {
+                    Panel::hstack().auto_id().show(ui, |ui| {
+                        Panel::vstack().id(tree).show(ui, |ui| {
+                            node(ui, &mut SeededRng::new(seed), 3);
+                        });
+                        Block::new().auto_id().size((side, 10.0)).show(ui);
                     });
-                    Block::new().auto_id().size((side, 10.0)).show(ui);
                 });
-            });
-            oracle.check_frame(&h, &report);
-            let rect = h.rect(tree);
-            unmoved += u32::from(prev == Some(rect));
-            prev = Some(rect);
+                oracle.check_frame(&h, &report);
+                let rect = h.rect(tree);
+                unmoved += u32::from(prev == Some(rect));
+                prev = Some(rect);
+            }
         }
+        assert!(
+            unmoved >= 100,
+            "premise: {unmoved} {face} frames held the tree's rect"
+        );
     }
-    assert!(
-        unmoved >= 100,
-        "premise: {unmoved} frames held the tree's rect"
-    );
 }
 
 /// A label cut in its middle can cut elsewhere at the same width, which repaints. In a row of 300

@@ -2,7 +2,7 @@
 
 use crate::animation::animation_spec::AnimationSpec;
 use crate::damage::Damage;
-use crate::damage::tests::support::{BLUE, DISPLAY, RED, frame, one_frame};
+use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig, one_frame};
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
@@ -27,62 +27,62 @@ use glam::{UVec2, Vec2};
 /// stays out of `dirty`/`region`.
 #[test]
 fn first_frame_marks_every_painting_node_dirty() {
-    let mut h = Harness::cold(DISPLAY.physical);
-    frame(&mut h, |ui| {
+    let mut rig = Rig::cold(DISPLAY.physical);
+    rig.frame(|ui| {
         one_frame(ui, BLUE);
     });
-    let painting = h.ui().cascade().planes[Plane::MAIN]
+    let painting = rig.h.ui().cascade().planes[Plane::MAIN]
         .paint_arena
         .node_spans
         .iter()
         .filter(|s| s.len > 0)
         .count();
-    assert_eq!(h.frames().damage().counters().dirty().len(), painting);
-    assert!(h.frames().damage().raw_rects().is_empty());
+    assert_eq!(rig.h.frames().damage().counters().dirty().len(), painting);
+    assert!(rig.h.frames().damage().raw_rects().is_empty());
 }
 
 /// Re-recording identical authoring gives zero dirty nodes and no damage rect.
 #[test]
 fn unchanged_authoring_produces_no_damage() {
-    let mut h = Harness::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical);
     let build = |ui: &mut Ui| {
         one_frame(ui, BLUE);
     };
-    frame(&mut h, build);
-    frame(&mut h, build);
+    rig.frame(build);
+    rig.frame(build);
 
-    assert!(h.frames().damage().counters().dirty().is_empty());
-    assert!(h.damage_region().is_empty());
-    assert_eq!(Damage::new(h.collapsed_damage()), None);
+    assert!(rig.h.frames().damage().counters().dirty().is_empty());
+    assert!(rig.h.damage_region().is_empty());
+    assert_eq!(Damage::new(rig.h.collapsed_damage()), None);
 }
 
 /// An authoring change on one leaf dirties just that leaf; the unchanged parent stays clean.
 #[test]
 fn fill_change_marks_only_the_changed_leaf() {
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| {
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| {
         one_frame(ui, BLUE);
     });
-    frame(&mut h, |ui| {
+    rig.frame(|ui| {
         one_frame(ui, RED);
     });
 
-    assert_eq!(h.frames().damage().counters().dirty().len(), 1);
-    let dirty_id = h.frames().damage().counters().dirty()[0];
+    assert_eq!(rig.h.frames().damage().counters().dirty().len(), 1);
+    let dirty_id = rig.h.frames().damage().counters().dirty()[0];
     assert_eq!(
-        h.ui().tree(Layer::Main).records.widget_id()[dirty_id.idx()],
+        rig.h.ui().tree(Layer::Main).records.widget_id()[dirty_id.idx()],
         WidgetId::from_hash("a")
     );
     assert_eq!(
-        h.damage_region().iter_rects().next(),
-        Some(h.ui().arranged_rect(Layer::Main, dirty_id))
+        rig.h.damage_region().iter_rects().next(),
+        Some(rig.h.ui().arranged_rect(Layer::Main, dirty_id))
     );
 }
 
 /// A sibling reflow shifts downstream rects, so neighbors are dirty by rect comparison.
 #[test]
 fn sibling_reflow_marks_downstream_neighbor_dirty() {
-    let mut h = Harness::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical);
     let build = |a_size: f32, ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
@@ -99,17 +99,18 @@ fn sibling_reflow_marks_downstream_neighbor_dirty() {
                     .show(ui);
             });
     };
-    frame(&mut h, |ui| build(50.0, ui));
-    frame(&mut h, |ui| build(80.0, ui));
+    rig.frame(|ui| build(50.0, ui));
+    rig.frame(|ui| build(80.0, ui));
 
     // `a` changed authoring; `b`'s x shifts 50 -> 80. Both are dirty.
-    let dirty_ids: Vec<WidgetId> = h
+    let dirty_ids: Vec<WidgetId> = rig
+        .h
         .frames()
         .damage()
         .counters()
         .dirty()
         .iter()
-        .map(|n| h.ui().tree(Layer::Main).records.widget_id()[n.idx()])
+        .map(|n| rig.h.ui().tree(Layer::Main).records.widget_id()[n.idx()])
         .collect();
     assert!(dirty_ids.contains(&WidgetId::from_hash("a")));
     assert!(dirty_ids.contains(&WidgetId::from_hash("b")));
@@ -118,8 +119,8 @@ fn sibling_reflow_marks_downstream_neighbor_dirty() {
 /// A widget that disappears contributes its previous rect to damage.
 #[test]
 fn removed_widget_contributes_prev_rect_to_damage() {
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| {
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
             .show(ui, |ui| {
@@ -129,32 +130,33 @@ fn removed_widget_contributes_prev_rect_to_damage() {
                     .show(ui);
             });
     });
-    let prev_button_rect = h
+    let prev_button_rect = rig
+        .h
         .frames()
         .damage()
         .prev_paint_rect(WidgetId::from_hash("gone"))
         .expect("gone painted last frame");
 
-    frame(&mut h, |ui| {
+    rig.frame(|ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
             .show(ui, |_| {});
     });
 
-    let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
+    let rects: Vec<Rect> = rig.h.damage_region().iter_rects().collect();
     assert_eq!(rects, vec![prev_button_rect]);
 }
 
 /// An added widget contributes its current rect and lands in the dirty list.
 #[test]
 fn added_widget_contributes_current_rect_to_damage() {
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| {
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
             .show(ui, |_| {});
     });
-    frame(&mut h, |ui| {
+    rig.frame(|ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
             .show(ui, |ui| {
@@ -166,16 +168,17 @@ fn added_widget_contributes_current_rect_to_damage() {
             });
     });
 
-    let dirty_ids: Vec<WidgetId> = h
+    let dirty_ids: Vec<WidgetId> = rig
+        .h
         .frames()
         .damage()
         .counters()
         .dirty()
         .iter()
-        .map(|n| h.ui().tree(Layer::Main).records.widget_id()[n.idx()])
+        .map(|n| rig.h.ui().tree(Layer::Main).records.widget_id()[n.idx()])
         .collect();
     assert!(dirty_ids.contains(&WidgetId::from_hash("new")));
-    let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
+    let rects: Vec<Rect> = rig.h.damage_region().iter_rects().collect();
     assert_eq!(rects, [Rect::new(0.0, 0.0, 50.0, 50.0)]);
 }
 
@@ -185,9 +188,10 @@ fn added_widget_contributes_current_rect_to_damage() {
 /// settle before the move is asserted, as hit-test lags a frame.
 #[test]
 fn button_hover_and_unhover_damage_cover_only_the_button() {
-    let build = |h: &mut Harness| {
-        h.frame_value(|ui| {
-            Panel::vstack()
+    let build = |rig: &mut Rig| {
+        let mut hot = None;
+        rig.frame(|ui| {
+            let shown = Panel::vstack()
                 .id(WidgetId::from_hash("root"))
                 .show(ui, |ui| {
                     let hot = Button::new()
@@ -200,50 +204,51 @@ fn button_hover_and_unhover_damage_cover_only_the_button() {
                         .label("Quiet")
                         .show(ui);
                     hot
-                })
-                .inner
-        })
+                });
+            hot = Some(shown.inner);
+        });
+        hot.expect("the frame recorded")
     };
     for entering in [true, false] {
         let dir = if entering { "hover" } else { "unhover" };
-        let mut h = Harness::mono(UVec2::new(400, 400));
-        h.ui_mut().theme_mut().button.defaults.transition = AnimationSpec::SNAP;
-        let hot = build(&mut h);
-        let hot_rect = h.ui().arranged_rect(Layer::Main, hot);
+        let mut rig = Rig::mono(UVec2::new(400, 400));
+        rig.h.ui_mut().theme_mut().button.defaults.transition = AnimationSpec::SNAP;
+        let hot = build(&mut rig);
+        let hot_rect = rig.h.ui().arranged_rect(Layer::Main, hot);
         let (off, on) = (Vec2::new(380.0, 380.0), hot_rect.min + Vec2::new(5.0, 5.0));
         let (from, to) = if entering { (off, on) } else { (on, off) };
 
-        h.hover(from);
-        build(&mut h);
-        build(&mut h);
+        rig.h.hover(from);
+        build(&mut rig);
+        build(&mut rig);
         assert!(
-            h.frames().damage().counters().dirty().is_empty(),
+            rig.h.frames().damage().counters().dirty().is_empty(),
             "{dir}: the pointer settles before it moves"
         );
 
-        h.hover(to);
-        build(&mut h);
-        let dirty: Vec<_> = h.frames().damage().counters().dirty().to_vec();
+        rig.h.hover(to);
+        build(&mut rig);
+        let dirty: Vec<_> = rig.h.frames().damage().counters().dirty().to_vec();
         assert_eq!(dirty.len(), 1, "{dir}: only the button is dirty");
         assert_eq!(
-            h.ui().tree(Layer::Main).records.widget_id()[dirty[0].idx()],
+            rig.h.ui().tree(Layer::Main).records.widget_id()[dirty[0].idx()],
             WidgetId::from_hash("hot"),
             "{dir}"
         );
         assert_eq!(
-            h.damage_region().iter_rects().next(),
+            rig.h.damage_region().iter_rects().next(),
             Some(hot_rect),
             "{dir}"
         );
         assert_eq!(
-            Damage::expect_partial(Damage::new(h.collapsed_damage())),
+            Damage::expect_partial(Damage::new(rig.h.collapsed_damage())),
             hot_rect.into(),
             "{dir}: small per-button damage must not trip the full-repaint heuristic",
         );
 
-        build(&mut h);
+        build(&mut rig);
         assert!(
-            h.frames().damage().counters().dirty().is_empty(),
+            rig.h.frames().damage().counters().dirty().is_empty(),
             "{dir}: a settled pointer damages nothing more"
         );
     }
@@ -294,8 +299,8 @@ fn a_turning_shape_is_damaged_against_the_square_it_sweeps() {
         // The swept square's scale-step slack, and a pixel of the raster's grid at scale 1.
         (Kind::Text, 2.0 * r * 0.0025 + RASTER_SLACK_PX),
     ] {
-        let mut h = Harness::cold(DISPLAY.physical);
-        frame(&mut h, |ui| {
+        let mut rig = Rig::cold(DISPLAY.physical);
+        rig.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("root"))
                 .show(ui, |ui| {
@@ -351,14 +356,17 @@ fn a_turning_shape_is_damaged_against_the_square_it_sweeps() {
                 });
         });
 
-        let owner = h.rect(owner_id).expect("the owner arranged");
-        let node_idx = h.ui().cascade().endpoint(owner_id).unwrap().node.idx();
-        let span = h.ui().cascade().planes[Plane::MAIN].paint_arena.node_spans[node_idx];
+        let owner = rig.h.rect(owner_id).expect("the owner arranged");
+        let node_idx = rig.h.ui().cascade().endpoint(owner_id).unwrap().node.idx();
+        let span = rig.h.ui().cascade().planes[Plane::MAIN]
+            .paint_arena
+            .node_spans[node_idx];
         assert_eq!(
             span.len, 1,
             "{kind:?}: the owner paints the one animated shape"
         );
-        let row = h.ui().cascade().planes[Plane::MAIN].paint_arena.rows[span.start as usize].screen;
+        let row =
+            rig.h.ui().cascade().planes[Plane::MAIN].paint_arena.rows[span.start as usize].screen;
 
         let pivot = owner.min + Vec2::new(40.0, 20.0);
         let want = Rect::from_center_size(pivot, Size::from(2.0 * r)).inflated(pad);
@@ -471,9 +479,10 @@ fn a_shape_that_changes_inside_its_box_repaints_it() {
                         .show(ui, |ui| draw(ui, kind, points));
                 });
         };
-        let mut h = Harness::mono(DISPLAY.physical);
-        frame(&mut h, |ui| record(ui, &before));
-        let was: Vec<Rect> = h
+        let mut rig = Rig::mono(DISPLAY.physical);
+        rig.frame(|ui| record(ui, &before));
+        let was: Vec<Rect> = rig
+            .h
             .frames()
             .damage()
             .prev_paint_rows(owner_id)
@@ -481,11 +490,11 @@ fn a_shape_that_changes_inside_its_box_repaints_it() {
             .map(|row| row.screen)
             .collect();
         assert_eq!(was.len(), 1, "{label}: one shape");
-        frame(&mut h, |ui| record(ui, &after));
-        let now = h.frames().damage().prev_paint_rows(owner_id)[0].screen;
+        rig.frame(|ui| record(ui, &after));
+        let now = rig.h.frames().damage().prev_paint_rows(owner_id)[0].screen;
         assert_eq!(now, was[0], "{label}: the fixture's boxes must agree");
         assert_eq!(
-            h.damage_region().iter_rects().collect::<Vec<_>>(),
+            rig.h.damage_region().iter_rects().collect::<Vec<_>>(),
             was,
             "{label}"
         );
@@ -497,8 +506,8 @@ fn a_shape_that_changes_inside_its_box_repaints_it() {
 #[test]
 fn node_snapshot_decomposition_matches_cascade() {
     use crate::shape::Shape;
-    let mut h = Harness::cold(DISPLAY.physical);
-    frame(&mut h, |ui| {
+    let mut rig = Rig::cold(DISPLAY.physical);
+    rig.frame(|ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("multi"))
             .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
@@ -515,15 +524,16 @@ fn node_snapshot_decomposition_matches_cascade() {
             });
     });
     let plane = Plane::MAIN;
-    let node_idx = h
+    let node_idx = rig
+        .h
         .ui()
         .cascade()
         .endpoint(WidgetId::from_hash("multi"))
         .unwrap()
         .node
         .idx();
-    let node_span = h.ui().cascade().planes[plane].paint_arena.node_spans[node_idx];
-    let layer_paints = &h.ui().cascade().planes[plane].paint_arena.rows;
+    let node_span = rig.h.ui().cascade().planes[plane].paint_arena.node_spans[node_idx];
+    let layer_paints = &rig.h.ui().cascade().planes[plane].paint_arena.rows;
 
     let chrome_paint = layer_paints[node_span.start as usize];
     assert!(
@@ -531,7 +541,8 @@ fn node_snapshot_decomposition_matches_cascade() {
         "chrome panel must have non-zero chrome rect",
     );
 
-    let snap_paints = h
+    let snap_paints = rig
+        .h
         .frames()
         .damage()
         .prev_paint_rows(WidgetId::from_hash("multi"));
@@ -548,7 +559,7 @@ fn node_snapshot_decomposition_matches_cascade() {
         );
     }
 
-    assert!(h.frames().damage().raw_rects().is_empty());
+    assert!(rig.h.frames().damage().raw_rects().is_empty());
 
     let two_lines = |ui: &mut Ui| {
         ui.add_shape(
@@ -560,7 +571,7 @@ fn node_snapshot_decomposition_matches_cascade() {
             Stroke::new(RgbaF32::srgb(0.0, 1.0, 0.0), 1.0),
         );
     };
-    frame(&mut h, |ui| {
+    rig.frame(|ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("multi"))
             .size((Sizing::fixed(50.0), Sizing::fixed(50.0)))
@@ -572,18 +583,28 @@ fn node_snapshot_decomposition_matches_cascade() {
             .chrome(Chrome::new(BLUE))
             .show(ui, |ui| two_lines(ui));
     });
-    let snap2_paints = h
+    let snap2_paints = rig
+        .h
         .frames()
         .damage()
         .prev_paint_rows(WidgetId::from_hash("multi2"));
     assert_eq!(
-        h.frames().damage().raw_rects().len(),
+        rig.h.frames().damage().raw_rects().len(),
         3,
         "incremental Vacant insert pushes one rect per paint row",
     );
-    assert_eq!(h.frames().damage().raw_rects()[0], snap2_paints[0].screen);
-    assert_eq!(h.frames().damage().raw_rects()[1], snap2_paints[1].screen);
-    assert_eq!(h.frames().damage().raw_rects()[2], snap2_paints[2].screen);
+    assert_eq!(
+        rig.h.frames().damage().raw_rects()[0],
+        snap2_paints[0].screen
+    );
+    assert_eq!(
+        rig.h.frames().damage().raw_rects()[1],
+        snap2_paints[1].screen
+    );
+    assert_eq!(
+        rig.h.frames().damage().raw_rects()[2],
+        snap2_paints[2].screen
+    );
 }
 
 /// A multi-shape owner with disjoint shapes pushes only the moved shape's rect pair.
@@ -591,7 +612,7 @@ fn node_snapshot_decomposition_matches_cascade() {
 fn per_shape_damage_only_pushes_changed_shapes() {
     use crate::shape::Shape;
 
-    let mut h = Harness::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical);
     let build = |moving_y: f32, ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("canvas"))
@@ -613,25 +634,27 @@ fn per_shape_damage_only_pushes_changed_shapes() {
             });
     };
 
-    frame(&mut h, |ui| build(120.0, ui));
-    frame(&mut h, |ui| build(120.0, ui));
+    rig.frame(|ui| build(120.0, ui));
+    rig.frame(|ui| build(120.0, ui));
     assert!(
-        h.frames().damage().counters().dirty().is_empty(),
+        rig.h.frames().damage().counters().dirty().is_empty(),
         "steady frame must produce no diff"
     );
 
     // Frame 3 nudges shape 2's y: only its prev (y=120) and curr (y=140) rects enter damage.
-    let prev_snap = h.frames().damage().prev()[&WidgetId::from_hash("canvas")];
-    let prev_arena_len = h.frames().damage().paints().slots.len();
-    let prev_shape2_rect = h
+    let prev_snap = rig.h.frames().damage().prev()[&WidgetId::from_hash("canvas")];
+    let prev_arena_len = rig.h.frames().damage().paints().slots.len();
+    let prev_shape2_rect = rig
+        .h
         .frames()
         .damage()
         .prev_paint_rows(WidgetId::from_hash("canvas"))[1 + 2]
         .screen;
-    frame(&mut h, |ui| build(140.0, ui));
+    rig.frame(|ui| build(140.0, ui));
 
-    let canvas_snap = h.frames().damage().prev()[&WidgetId::from_hash("canvas")];
-    let cur_shape2_rect = h
+    let canvas_snap = rig.h.frames().damage().prev()[&WidgetId::from_hash("canvas")];
+    let cur_shape2_rect = rig
+        .h
         .frames()
         .damage()
         .prev_paint_rows(WidgetId::from_hash("canvas"))[1 + 2]
@@ -641,12 +664,12 @@ fn per_shape_damage_only_pushes_changed_shapes() {
         "same-count paint changes must refresh the existing arena span",
     );
     assert_eq!(
-        h.frames().damage().paints().slots.len(),
+        rig.h.frames().damage().paints().slots.len(),
         prev_arena_len,
         "an in-place refresh must not touch the allocator at all",
     );
 
-    let region = h.damage_region();
+    let region = rig.h.damage_region();
     let intersects = |r: Rect| region.iter_rects().any(|d| d.intersects(r));
     assert!(
         intersects(prev_shape2_rect),
@@ -671,7 +694,7 @@ fn per_shape_damage_only_pushes_changed_shapes() {
 /// A chrome authoring change (same rect) must push the chrome rect: it is row 0 and carries its own hash via `Paint.hash`.
 #[test]
 fn chrome_authoring_change_pushes_chrome_paint_row() {
-    let mut h = Harness::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical);
     let build = |fill: RgbaF32, ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("c"))
@@ -679,16 +702,17 @@ fn chrome_authoring_change_pushes_chrome_paint_row() {
             .chrome(Chrome::new(fill))
             .show(ui, |_| {});
     };
-    frame(&mut h, |ui| build(BLUE, ui));
-    frame(&mut h, |ui| build(BLUE, ui)); // settle
-    let snap_rect = h
+    rig.frame(|ui| build(BLUE, ui));
+    rig.frame(|ui| build(BLUE, ui)); // settle
+    let snap_rect = rig
+        .h
         .frames()
         .damage()
         .prev_paint_rows(WidgetId::from_hash("c"))[0]
         .screen;
 
-    frame(&mut h, |ui| build(RED, ui));
-    let rects: Vec<Rect> = h.damage_region().iter_rects().collect();
+    rig.frame(|ui| build(RED, ui));
+    let rects: Vec<Rect> = rig.h.damage_region().iter_rects().collect();
     assert_eq!(rects, [snap_rect]);
 }
 
@@ -699,7 +723,7 @@ fn a_focus_ring_damages_only_its_node() {
     use crate::widgets::block::Block;
 
     let [a, b] = ["a", "b"].map(WidgetId::from_hash);
-    let mut h = Harness::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical);
     let build = |ui: &mut Ui| {
         Panel::hstack().auto_id().gap(20.0).show(ui, |ui| {
             for id in [a, b] {
@@ -711,14 +735,14 @@ fn a_focus_ring_damages_only_its_node() {
             }
         });
     };
-    frame(&mut h, build);
-    frame(&mut h, build); // settle
-    h.key(Key::Tab);
-    frame(&mut h, build);
-    assert_eq!(h.ui().focus(), Some(a));
-    let a_rect = h.frames().damage().prev_paint_rows(a)[0].screen;
-    let b_rect = h.ui().response_for(b).rect.expect("b arranged");
-    let region = h.damage_region();
+    rig.frame(build);
+    rig.frame(build); // settle
+    rig.h.key(Key::Tab);
+    rig.frame(build);
+    assert_eq!(rig.h.ui().focus(), Some(a));
+    let a_rect = rig.h.frames().damage().prev_paint_rows(a)[0].screen;
+    let b_rect = rig.h.ui().response_for(b).rect.expect("b arranged");
+    let region = rig.h.damage_region();
     let rects: Vec<_> = region.iter_rects().collect();
     assert!(!rects.is_empty(), "the ring damages something");
     assert!(
@@ -735,7 +759,7 @@ fn a_focus_ring_damages_only_its_node() {
 /// `DamageEngine::compute`'s removal tail leaves pixels unrepainted.
 #[test]
 fn chrome_only_owner_has_nonzero_paint_span() {
-    let mut h = Harness::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical);
     let build = |ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("chrome_only"))
@@ -743,18 +767,18 @@ fn chrome_only_owner_has_nonzero_paint_span() {
             .chrome(Chrome::new(BLUE))
             .show(ui, |_| {});
     };
-    frame(&mut h, build);
-    frame(&mut h, build); // settle prev
+    rig.frame(build);
+    rig.frame(build); // settle prev
 
     let widget_id = WidgetId::from_hash("chrome_only");
-    let snap = h.frames().damage().prev()[&widget_id];
+    let snap = rig.h.frames().damage().prev()[&widget_id];
     assert_eq!(
         snap.paint_span.len, 1,
         "chrome-only owner must contribute exactly one Paint row (chrome)",
     );
 
     #[expect(clippy::iter_over_hash_type, reason = "each entry is checked alone")]
-    for (k, s) in h.frames().damage().prev() {
+    for (k, s) in rig.h.frames().damage().prev() {
         assert!(
             s.paint_span.len > 0,
             "prev entry {k:?} has zero-len paint_span, violating painting-only invariant",
@@ -774,7 +798,7 @@ fn text_content_change_damages_shaped_extent_not_just_origin() {
     const FONT: f32 = 14.0;
     const ORIGIN: Vec2 = Vec2::new(10.0, 10.0);
 
-    let mut h = Harness::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical);
     let leaf_id = WidgetId::from_hash("text-host");
     let build = |text: &'static str, ui: &mut Ui| {
         Panel::hstack()
@@ -800,10 +824,10 @@ fn text_content_change_damages_shaped_extent_not_just_origin() {
             });
     };
 
-    frame(&mut h, |ui| build("abc", ui));
-    frame(&mut h, |ui| build("abc", ui));
+    rig.frame(|ui| build("abc", ui));
+    rig.frame(|ui| build("abc", ui));
     assert!(
-        h.frames().damage().counters().dirty().is_empty(),
+        rig.h.frames().damage().counters().dirty().is_empty(),
         "steady frame must produce no diff"
     );
 
@@ -811,22 +835,22 @@ fn text_content_change_damages_shaped_extent_not_just_origin() {
     // pixel of the raster's grid a side at scale 1 (the cascade's `inflate_text_damage`).
     let inflate = 1.0 + TEXT_SCALE_STEP;
     let grid = 2.0 * RASTER_SLACK_PX;
-    let prev_text_rect = h.frames().damage().prev_paint_rows(leaf_id)[0].screen;
+    let prev_text_rect = rig.h.frames().damage().prev_paint_rows(leaf_id)[0].screen;
     let prev_size_short = Size::new(FONT * 0.5 * 3.0 * inflate + grid, FONT * inflate + grid);
     assert_eq!(
         prev_text_rect.size, prev_size_short,
         "the short text's damage size"
     );
 
-    frame(&mut h, |ui| build("abcdef", ui));
-    let cur_text_rect = h.frames().damage().prev_paint_rows(leaf_id)[0].screen;
+    rig.frame(|ui| build("abcdef", ui));
+    let cur_text_rect = rig.h.frames().damage().prev_paint_rows(leaf_id)[0].screen;
     let cur_size_long = Size::new(FONT * 0.5 * 6.0 * inflate + grid, FONT * inflate + grid);
     assert_eq!(
         cur_text_rect.size, cur_size_long,
         "the long text's damage size"
     );
 
-    let region = h.damage_region();
+    let region = rig.h.damage_region();
     let intersects = |r: Rect| region.iter_rects().any(|d| d.intersects(r));
 
     // Probe at origin.x + 30: inside the new "abcdef" rect (42px) but past the old "abc" (21px).
@@ -856,9 +880,9 @@ fn a_text_run_damages_its_ink_past_the_block() {
     use crate::text::font_slant::FontSlant;
     use crate::text::wrap::TextWrap;
     use crate::widget_core::widget::Widget;
-    let mut h = Harness::new(DISPLAY.physical);
+    let mut rig = Rig::of(Harness::new(DISPLAY.physical));
     let leaf_id = WidgetId::from_hash("text-host");
-    frame(&mut h, |ui| {
+    rig.frame(|ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
             .size((Sizing::fixed(200.0), Sizing::fixed(100.0)))
@@ -882,7 +906,7 @@ fn a_text_run_damages_its_ink_past_the_block() {
             });
     });
 
-    let shaped = h.ui().plane_layout(Layer::Main).text_shapes[0];
+    let shaped = rig.h.ui().plane_layout(Layer::Main).text_shapes[0];
     let [left, top, right, bottom] = shaped.extent.ink.to_array();
     assert!(
         left > 0.0 && right > 0.0,
@@ -894,13 +918,13 @@ fn a_text_run_damages_its_ink_past_the_block() {
     );
     let pad = Vec2::new(inked.w, inked.h) * (TEXT_SCALE_STEP * 0.5) + Vec2::splat(RASTER_SLACK_PX);
     assert_eq!(
-        h.frames().damage().prev_paint_rows(leaf_id)[0].screen,
+        rig.h.frames().damage().prev_paint_rows(leaf_id)[0].screen,
         Rect {
             min: ORIGIN - Vec2::new(left, top) - pad,
             size: Size::new(inked.w + 2.0 * pad.x, inked.h + 2.0 * pad.y),
         },
     );
-    let paint = h.encode_paint();
+    let paint = rig.h.encode_paint();
     assert_eq!(paint.calls[0].as_text().unwrap().ink, shaped.extent.ink);
 }
 
@@ -924,9 +948,9 @@ fn visibility_flip_with_coincident_shape_change_damages_whole_node() {
             );
         });
     };
-    let mut h = Harness::mono(DISPLAY.physical);
-    frame(&mut h, |ui| node(ui, false, BLUE));
-    let damage = frame(&mut h, |ui| node(ui, true, RED));
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(|ui| node(ui, false, BLUE));
+    let damage = rig.frame(|ui| node(ui, true, RED));
     let region = Damage::expect_partial(damage);
     assert!(
         region.any_intersects(LINE_PROBE),

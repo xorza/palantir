@@ -204,27 +204,22 @@ impl TextShaper {
             };
             return TextProbe::new(run, shape, inner);
         };
-        let shape = match (run.wrap_width(), run.wrap.fitted()) {
-            (Some(width), Some(fitted)) => {
-                let floor = run.wrap.floor_scan();
-                match fitted.commit(width, halign, || inner.root(unbounded, floor)) {
-                    WrapCommit::Unbounded { extent } => ProbedShape {
-                        size: extent.size,
-                        key: Some(unbounded.key),
-                    },
-                    WrapCommit::Bound(bound) => {
-                        let bound = unbounded.with_bound(bound);
-                        ProbedShape {
-                            size: inner.resolve(bound).size,
-                            key: Some(bound.key),
-                        }
-                    }
-                }
-            }
-            _ => ProbedShape {
-                size: inner.root(unbounded, WrapFloor::Skip).extent.size,
+        let floor = run.wrap.floor_scan();
+        let commit = run
+            .wrap
+            .commit(run.wrap_width(), halign, || inner.root(unbounded, floor));
+        let shape = match commit {
+            WrapCommit::Root { extent } => ProbedShape {
+                size: extent.size,
                 key: Some(unbounded.key),
             },
+            WrapCommit::Bound(bound) => {
+                let bound = unbounded.with_bound(bound);
+                ProbedShape {
+                    size: inner.resolve(bound).size,
+                    key: Some(bound.key),
+                }
+            }
         };
         TextProbe::new(run, shape, inner)
     }

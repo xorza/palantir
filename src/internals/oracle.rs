@@ -39,12 +39,15 @@ impl Oracle {
         self.check_damage(h, recorded);
     }
 
-    /// Rows in one frame and not the other, and overlaps whose paint order flipped, must sit inside the painted damage; compared per owner as a multiset of `(hash, screen)`.
+    /// Rows in one frame and not the other, and overlaps whose paint order flipped, must sit inside the painted damage; compared per owner as a multiset of [`RowKey`]s.
     fn check_damage(&mut self, h: &Harness, recorded: &RecordedFrame) {
         self.cur.clear();
-        h.ui()
-            .cascade()
-            .owned_paints(h.ui().forest(), &mut self.cur);
+        h.ui().cascade().owned_paints(
+            h.ui().forest(),
+            h.ui().layout(),
+            h.ui().display(),
+            &mut self.cur,
+        );
         if self.primed {
             let surface = h.ui().display().logical_rect();
             let margin = repaint_scissors::cull_margin(h.ui().display().scale_factor());
@@ -156,11 +159,13 @@ fn sort_rows(rows: &mut [OwnedPaint]) {
     rows.sort_unstable_by_key(row_key);
 }
 
-/// The order two frames' rows merge in: owner, content, exact screen rect.
+/// The order two frames' rows merge in: owner, content by the cascade's hash and by
+/// [`OwnedPaint::truth`], exact screen rect.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct RowKey {
     owner: ContentHash,
     hash: ContentHash,
+    truth: ContentHash,
     screen: [u32; 4],
 }
 
@@ -168,6 +173,7 @@ fn row_key(row: &OwnedPaint) -> RowKey {
     RowKey {
         owner: row.owner.as_hash(),
         hash: row.hash,
+        truth: row.truth,
         screen: [
             row.screen.min.x.to_bits(),
             row.screen.min.y.to_bits(),
