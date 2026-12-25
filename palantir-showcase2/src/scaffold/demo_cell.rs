@@ -6,17 +6,8 @@ use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::scaffold::{CAPTION_H, CELL_PADDING, TILE};
 
-/// What a [`DemoCell`]'s body sits on.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Surface {
-    /// A padded well of the ground.
-    Well,
-    /// Nothing: the body fills the cell edge to edge.
-    Bare,
-}
-
-/// A paint demo captioned under its tile, as a gallery labels a plate: [`TILE`] square on a
-/// [`Surface::Well`] unless set otherwise. Keyed by its label, so cells in one row need distinct
+/// A paint demo captioned under its tile, as a gallery labels a plate: [`TILE`] square on a padded
+/// well of the ground unless sized otherwise. Keyed by its label, so cells in one row need distinct
 /// labels.
 #[derive(Debug)]
 #[must_use]
@@ -24,7 +15,6 @@ pub(crate) struct DemoCell {
     label: &'static str,
     w: f32,
     h: f32,
-    surface: Surface,
 }
 
 impl DemoCell {
@@ -33,7 +23,6 @@ impl DemoCell {
             label,
             w: TILE,
             h: TILE,
-            surface: Surface::Well,
         }
     }
 
@@ -44,11 +33,6 @@ impl DemoCell {
         self
     }
 
-    pub(crate) const fn surface(mut self, surface: Surface) -> Self {
-        self.surface = surface;
-        self
-    }
-
     pub(crate) fn show(self, ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
         Panel::vstack()
             .id_salt(self.label)
@@ -56,11 +40,7 @@ impl DemoCell {
             .gap(M.space.sm)
             .show(ui, |ui| {
                 let cell = Panel::zstack().size((Sizing::FILL, Sizing::fixed(self.h)));
-                let cell = match self.surface {
-                    Surface::Well => cell.padding(CELL_PADDING).chrome(k.t.card()),
-                    Surface::Bare => cell,
-                };
-                cell.show(ui, body);
+                cell.padding(CELL_PADDING).chrome(k.t.card()).show(ui, body);
                 Text::new(self.label)
                     .style(&k.t.caption())
                     .size((Sizing::FILL, Sizing::fixed(CAPTION_H)))

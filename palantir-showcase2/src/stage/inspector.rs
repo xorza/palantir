@@ -65,7 +65,6 @@ impl Inspector<'_> {
         );
     }
 
-    #[expect(dead_code, reason = "the next pages of the plan count things")]
     pub(crate) fn count(
         &mut self,
         field: &'static str,

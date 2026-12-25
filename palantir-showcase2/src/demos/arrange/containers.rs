@@ -1,0 +1,327 @@
+//! Containers: the same six sheets in each kind of panel, a grid's tracks, and a splitter's halves.
+
+use std::num::NonZeroU16;
+
+use palantir::{
+    Align, Block, Chrome, Configure, Corners, Grid, GridCell, Justify, Panel, SizeSpec, Sizing,
+    SplitHalf, SplitSize, Splitter, Text, Track, Ui, VAlign,
+};
+
+use crate::app_state::AppState;
+use crate::entry::{Entry, Feature, Group, PageKind, api, source};
+use crate::look::kit::Kit;
+use crate::look::kit::on_swatch_style;
+use crate::look::tokens::M;
+use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::{self, Demo, Preset};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Layout {
+    Row,
+    Column,
+    WrappingRow,
+    WrappingColumn,
+    Layers,
+    Canvas,
+    Grid,
+    Splitter,
+}
+const LAYOUTS: [Choice<Layout>; 8] = [
+    choice!("Row", Layout::Row),
+    choice!("Column", Layout::Column),
+    choice!("Wrapping row", Layout::WrappingRow),
+    choice!("Wrapping column", Layout::WrappingColumn),
+    choice!("Layers", Layout::Layers),
+    choice!("Canvas", Layout::Canvas),
+    choice!("Grid", Layout::Grid),
+    choice!("Splitter", Layout::Splitter),
+];
+const JUSTIFY: [Choice<Justify>; 5] = [
+    choice!("Start", Justify::Start),
+    choice!("Center", Justify::Center),
+    choice!("End", Justify::End),
+    choice!("Space between", Justify::SpaceBetween),
+    choice!("Space around", Justify::SpaceAround),
+];
+const ALIGNS: [Choice<Align>; 3] = [
+    choice!("Start", Align::TOP_LEFT),
+    choice!("Center", Align::CENTER),
+    choice!("End", Align::BOTTOM_RIGHT),
+];
+const TRACKS: [Choice<Track>; 4] = [
+    choice!("Fixed", Track::fixed(96.0)),
+    choice!("Hug", Track::HUG),
+    choice!("Fill", Track::FILL),
+    choice!("Fill, 160 at most", Track::FILL.with_max(160.0)),
+];
+
+#[derive(Debug)]
+pub(crate) struct Containers {
+    layout: Layout,
+    width: f32,
+    height: f32,
+    gap: f32,
+    line_gap: f32,
+    justify: Justify,
+    align: Align,
+    nav: Track,
+    split: SplitSize,
+}
+
+impl Default for Containers {
+    fn default() -> Self {
+        Self {
+            layout: Layout::WrappingRow,
+            width: 400.0,
+            height: 280.0,
+            gap: 8.0,
+            line_gap: 8.0,
+            justify: Justify::Start,
+            align: Align::TOP_LEFT,
+            nav: Track::fixed(96.0),
+            split: SplitSize::Ratio(0.35),
+        }
+    }
+}
+
+impl Demo for Containers {
+    const ENTRY: &'static Entry = &Entry {
+        kind: PageKind::Feature(Feature {
+            group: Group::Arrange,
+            apis: &[
+                api!(Panel::hstack),
+                api!(Panel::vstack),
+                api!(Panel::wrap_hstack),
+                api!(Panel::wrap_vstack),
+                api!(Panel::zstack),
+                api!(Panel::canvas),
+                api!(Panel::line_gap),
+                api!(type Grid),
+                api!(type Track),
+                api!(GridCell::with_span),
+                api!(Splitter::row),
+            ],
+        }),
+        label: "Containers",
+        blurb: "Rows, columns, wrapping lines, layers, free places, grids and splits, all sized in one pass.",
+        gestures: &[],
+        source: source!("src/demos/arrange/containers.rs"),
+        show: stage::show::<Self>,
+    };
+    const PRESETS: &'static [Preset<Self>] = &[
+        Preset {
+            name: "Wrapping row",
+            set: |d| *d = Self::default(),
+        },
+        Preset {
+            name: "Row",
+            set: |d| {
+                *d = Self {
+                    layout: Layout::Row,
+                    width: 680.0,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Column",
+            set: |d| {
+                *d = Self {
+                    layout: Layout::Column,
+                    height: 440.0,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Wrapping column",
+            set: |d| {
+                *d = Self {
+                    layout: Layout::WrappingColumn,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Centered lines",
+            set: |d| {
+                *d = Self {
+                    justify: Justify::Center,
+                    align: Align::CENTER,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Layers",
+            set: |d| {
+                *d = Self {
+                    layout: Layout::Layers,
+                    align: Align::CENTER,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Canvas",
+            set: |d| {
+                *d = Self {
+                    layout: Layout::Canvas,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Grid",
+            set: |d| {
+                *d = Self {
+                    layout: Layout::Grid,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Splitter",
+            set: |d| {
+                *d = Self {
+                    layout: Layout::Splitter,
+                    ..Self::default()
+                }
+            },
+        },
+    ];
+
+    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+        let px = |range| Number {
+            range,
+            step: 4.0,
+            unit: " px",
+        };
+        inspector.choice("layout", &mut self.layout, &LAYOUTS);
+        inspector.number("width", &mut self.width, px(120.0..=800.0));
+        inspector.number("height", &mut self.height, px(80.0..=480.0));
+        inspector.number("gap", &mut self.gap, px(0.0..=32.0));
+        inspector.number("line_gap", &mut self.line_gap, px(0.0..=32.0));
+        inspector.group("Stacks");
+        inspector.choice("justify", &mut self.justify, &JUSTIFY);
+        inspector.choice("align", &mut self.align, &ALIGNS);
+        inspector.group("Grid");
+        inspector.choice("nav", &mut self.nav, &TRACKS);
+    }
+
+    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+        let size = SizeSpec::new(Sizing::fixed(self.width), Sizing::fixed(self.height));
+        let panel = match self.layout {
+            Layout::Row => Panel::hstack(),
+            Layout::Column => Panel::vstack(),
+            Layout::WrappingRow => Panel::wrap_hstack(),
+            Layout::WrappingColumn => Panel::wrap_vstack(),
+            Layout::Layers => Panel::zstack(),
+            Layout::Canvas => Panel::canvas(),
+            Layout::Grid => {
+                Grid::new()
+                    .cols([self.nav, Track::FILL, Track::HUG])
+                    .rows([Track::fixed(40.0), Track::FILL])
+                    .gap(self.gap)
+                    .line_gap(self.line_gap)
+                    .size(size)
+                    .show(ui, |ui| window(ui, k));
+                return;
+            }
+            Layout::Splitter => {
+                Splitter::row(&mut self.split)
+                    .min_pane(48.0)
+                    .size(size)
+                    .show(ui, |ui, half| pane(ui, k, half));
+                return;
+            }
+        };
+        panel
+            .size(size)
+            .padding(16.0)
+            .gap(self.gap)
+            .line_gap(self.line_gap)
+            .justify(self.justify)
+            .child_align(self.align)
+            .chrome(k.t.card())
+            .show(ui, |ui| sheets(ui, k));
+    }
+}
+
+/// Paper sizes, each half of the one before.
+const SHEETS: [(&str, f32, f32); 6] = [
+    ("A3", 168.0, 119.0),
+    ("A4", 119.0, 84.0),
+    ("A5", 84.0, 59.5),
+    ("A6", 59.5, 42.0),
+    ("A7", 42.0, 29.75),
+    ("A8", 29.75, 21.0),
+];
+
+/// The sheets in order; each holds a point of its own too, which a canvas alone reads.
+fn sheets(ui: &mut Ui, k: Kit) {
+    const AT: [(f32, f32); 6] = [
+        (0.0, 0.0),
+        (134.0, 84.0),
+        (274.0, 24.0),
+        (24.0, 154.0),
+        (290.0, 160.0),
+        (230.0, 214.0),
+    ];
+    let colors = [k.swatch.teal, k.swatch.orange, k.swatch.lime];
+    for (((label, width, height), at), color) in
+        SHEETS.into_iter().zip(AT).zip(colors.into_iter().cycle())
+    {
+        Panel::zstack()
+            .id_salt(label)
+            .at(at)
+            .size((Sizing::fixed(width), Sizing::fixed(height)))
+            .padding((6.0, 3.0))
+            .chrome(Chrome::rounded(color, Corners::all(M.radius.control)))
+            .show(ui, |ui| name(ui, label));
+    }
+}
+
+fn name(ui: &mut Ui, name: &'static str) {
+    Text::new(name).style(&on_swatch_style()).show(ui);
+}
+
+/// An app's window: a bar over all three columns, then each one's own cell.
+fn window(ui: &mut Ui, k: Kit) {
+    let bar = GridCell::at(0, 0).with_span(NonZeroU16::MIN, const { NonZeroU16::new(3).unwrap() });
+    for (label, cell, color) in [
+        ("Bar, spans 3", bar, k.swatch.orange),
+        ("Library", GridCell::at(1, 0), k.swatch.lime),
+        ("Page, Fill", GridCell::at(1, 1), k.swatch.teal),
+        ("Notes, Hug", GridCell::at(1, 2), k.swatch.violet),
+    ] {
+        Panel::zstack()
+            .id_salt(label)
+            .grid_cell(cell)
+            .size(SizeSpec::FILL)
+            .padding(M.space.md)
+            .chrome(Chrome::rounded(color, Corners::all(M.radius.control)))
+            .show(ui, |ui| name(ui, label));
+    }
+}
+
+/// A half of the splitter; the divider between them drags.
+fn pane(ui: &mut Ui, k: Kit, half: SplitHalf) {
+    let (label, color) = match half {
+        SplitHalf::First => ("First", k.swatch.lime),
+        SplitHalf::Second => ("Second", k.swatch.teal),
+    };
+    Panel::hstack()
+        .size(SizeSpec::FILL)
+        .padding(M.space.md)
+        .gap(M.space.sm)
+        .child_align(VAlign::Center)
+        .chrome(k.t.card())
+        .show(ui, |ui| {
+            Block::new()
+                .size(12.0)
+                .chrome(Chrome::rounded(color, Corners::all(6.0)))
+                .show(ui);
+            Text::new(label).style(&k.t.body()).show(ui);
+        });
+}

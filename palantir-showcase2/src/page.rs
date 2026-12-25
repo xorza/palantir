@@ -4,6 +4,10 @@
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Page {
     Sizing,
+    Containers,
+    Text,
+    Scroll,
+    Clip,
     Shapes,
     Strokes,
     Gradients,
@@ -21,10 +25,6 @@ pub enum Page {
     Overlays,
     TextInput,
     FocusRing,
-    Containers,
-    Text,
-    Clip,
-    Scroll,
     Motion,
     Windows,
 }
@@ -32,6 +32,10 @@ pub enum Page {
 impl Page {
     pub const ALL: [Self; 24] = [
         Self::Sizing,
+        Self::Containers,
+        Self::Text,
+        Self::Scroll,
+        Self::Clip,
         Self::Shapes,
         Self::Strokes,
         Self::Gradients,
@@ -49,10 +53,6 @@ impl Page {
         Self::Overlays,
         Self::TextInput,
         Self::FocusRing,
-        Self::Containers,
-        Self::Text,
-        Self::Clip,
-        Self::Scroll,
         Self::Motion,
         Self::Windows,
     ];

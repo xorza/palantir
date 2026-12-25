@@ -557,6 +557,10 @@ fn every_page_draws_in_dark() {
 const CENSUS: [(Page, [u32; 7]); 24] = [
     //                   draws  pipes  groups  scissors  viewports  vertex  index
     (Page::Sizing,       [   11,     9,      2,        5,         1,      9,     3]),
+    (Page::Containers,   [   12,    12,      2,        3,         1,     12,     5]),
+    (Page::Text,         [   13,    13,      2,        3,         1,     13,     3]),
+    (Page::Scroll,       [   10,     8,      2,        5,         1,      8,     1]),
+    (Page::Clip,         [   20,    20,      2,        5,         1,     16,     1]),
     (Page::Shapes,       [   17,    16,      2,        5,         1,     16,     3]),
     (Page::Strokes,      [   17,    17,      2,        3,         1,     17,     3]),
     (Page::Gradients,    [   18,    15,      2,        5,         1,     14,     1]),
@@ -574,10 +578,6 @@ const CENSUS: [(Page, [u32; 7]); 24] = [
     (Page::Overlays,     [    8,     6,      6,        4,         3,      6,     3]),
     (Page::TextInput,    [    4,     2,      2,        3,         1,      2,     1]),
     (Page::FocusRing,    [    3,     3,      2,        1,         1,      3,     2]),
-    (Page::Containers,   [    2,     2,      2,        1,         1,      2,     1]),
-    (Page::Text,         [    4,     2,      2,        3,         1,      2,     1]),
-    (Page::Clip,         [    8,     3,      2,        6,         1,      3,     2]),
-    (Page::Scroll,       [    7,     2,      2,        6,         1,      2,     1]),
     (Page::Motion,       [   12,     8,      2,        8,         1,      8,     7]),
     (Page::Windows,      [    4,     2,      2,        3,         1,      2,     1]),
 ];

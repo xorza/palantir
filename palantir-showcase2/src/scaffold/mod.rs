@@ -13,9 +13,9 @@ pub(crate) mod section;
 use std::panic::Location;
 
 use palantir::{
-    Axis, Block, Border, Checkbox, Chrome, Configure, Corners, Expander, FontWeight, Panel,
-    RadioGroup, RadioOptions, RgbaF32, SizeSpec, Text, TextInput, TextStyle, TextWrap, Ui, VAlign,
-    WidgetId, fmt,
+    Axis, Border, Checkbox, Chrome, Configure, Corners, Expander, FontWeight, Panel, RadioGroup,
+    RadioOptions, RgbaF32, SizeSpec, Text, TextInput, TextStyle, TextWrap, Ui, VAlign, WidgetId,
+    fmt,
 };
 
 use crate::look::tokens::M;
@@ -170,11 +170,6 @@ pub(crate) fn checklist(ui: &mut Ui, items: &[&'static str]) {
 
 #[derive(Default, Debug)]
 struct Ticks(u32);
-
-/// A plain color swatch: a `Block` over [`swatch_chrome`], for the caller to key and size.
-pub(crate) fn swatch(c: RgbaF32) -> Block {
-    Block::new().chrome(swatch_chrome(c))
-}
 
 #[track_caller]
 pub(crate) fn tiles(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {

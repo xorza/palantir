@@ -2,7 +2,11 @@
 
 use palantir::{Key, Shortcut, ShortcutMods};
 
+use crate::demos::arrange::clip::Clip;
+use crate::demos::arrange::containers::Containers;
+use crate::demos::arrange::scroll::ScrollDemo;
 use crate::demos::arrange::sizing::SizingDemo;
+use crate::demos::arrange::text::Texts;
 use crate::demos::light::gpu_view::Cubes;
 use crate::demos::light::materials::Materials;
 use crate::demos::light::shaders::Shaders;
@@ -21,6 +25,10 @@ use crate::stage::Demo;
 pub(crate) const fn entry(page: Page) -> &'static Entry {
     match page {
         Page::Sizing => SizingDemo::ENTRY,
+        Page::Containers => Containers::ENTRY,
+        Page::Text => Texts::ENTRY,
+        Page::Scroll => ScrollDemo::ENTRY,
+        Page::Clip => Clip::ENTRY,
         Page::Shapes => Shapes::ENTRY,
         Page::Strokes => Strokes::ENTRY,
         Page::Gradients => Gradients::ENTRY,
@@ -166,61 +174,6 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
                 }
             }
         }
-        Page::Containers => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
-                    label: "Containers",
-                    blurb: "Stacks, wrapping flow, and grid tracks.",
-                    gestures: &[Gesture::Act("drag"), Gesture::Act("resize window")],
-                    source: source!("src/pages/containers.rs"),
-                    show: |ui, _, k| pages::containers::build(ui, k),
-                }
-            }
-        }
-        Page::Text => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
-                    label: "Text",
-                    blurb: "Wrapping, and text inside Hug and Fill layouts.",
-                    gestures: &[Gesture::Act("drag")],
-                    source: source!("src/pages/text.rs"),
-                    show: |ui, _, k| pages::text::build(ui, k),
-                }
-            }
-        }
-        Page::Clip => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
-                    label: "Clip & transform",
-                    blurb: "Clip modes against an overflowing child, and transforms on whole subtrees.",
-                    gestures: &[],
-                    source: source!("src/pages/clip.rs"),
-                    show: |ui, _, k| pages::clip::build(ui, k),
-                }
-            }
-        }
-        Page::Scroll => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Fill),
-                    label: "Scroll & zoom",
-                    blurb: "Scroll viewports on three axes in resizable splitter panes; the two-axis one zooms \
-                about the pointer.",
-                    gestures: &[
-                        Gesture::Wheel(ShortcutMods::NONE),
-                        Gesture::Wheel(ShortcutMods::CTRL),
-                        Gesture::Act("pinch"),
-                        Gesture::Act("drag bar"),
-                        Gesture::Act("double-click bar"),
-                    ],
-                    source: source!("src/pages/scroll.rs"),
-                    show: |ui, _, k| pages::scroll::build(ui, k),
-                }
-            }
-        }
         Page::Motion => {
             const {
                 &Entry {
@@ -290,7 +243,11 @@ fn contains_ignoring_case(haystack: &str, needle: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use crate::catalog;
+    use crate::demos::arrange::clip::Clip;
+    use crate::demos::arrange::containers::Containers;
+    use crate::demos::arrange::scroll::ScrollDemo;
     use crate::demos::arrange::sizing::SizingDemo;
+    use crate::demos::arrange::text::Texts;
     use crate::demos::light::gpu_view::Cubes;
     use crate::demos::light::materials::Materials;
     use crate::demos::light::shaders::Shaders;
@@ -370,6 +327,10 @@ mod tests {
     fn each_feature_s_code_shows_its_knobs_and_apis() {
         let mut checks = [
             DemoCheck::of::<SizingDemo>(),
+            DemoCheck::of::<Containers>(),
+            DemoCheck::of::<Texts>(),
+            DemoCheck::of::<ScrollDemo>(),
+            DemoCheck::of::<Clip>(),
             DemoCheck::of::<Shapes>(),
             DemoCheck::of::<Strokes>(),
             DemoCheck::of::<Gradients>(),
