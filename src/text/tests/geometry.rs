@@ -3,7 +3,7 @@ use crate::primitives::geometry::urect::URect;
 use crate::primitives::math::domain::MAX_LANE;
 use crate::text::font_scope::internals::INTER;
 use crate::text::font_source::FontSource;
-use crate::text::hard_lines::{HardLine, hard_lines};
+use crate::text::hard_lines::hard_lines;
 use crate::text::probe::{Caret, TextProbe};
 use crate::text::run_placement::RunPlacement;
 use std::ops;
@@ -298,35 +298,66 @@ fn a_selection_inside_an_rtl_ligature_follows_its_carets() {
 }
 
 /// A shaped buffer breaks where `hard_lines` does, whichever of the two split it: every text of up
-/// to five of a letter, a `\r` and a `\n`.
+/// to five of a letter, a `\r`, a `\n` and a separator cosmic does not split at.
 #[test]
 fn a_buffer_breaks_where_hard_lines_does() {
     let m = TextShaper::new();
     for len in 1..=5 {
-        for code in 0..3_usize.pow(len) {
+        for code in 0..4_usize.pow(len) {
             let text: String = (0..len)
-                .map(|at| ['a', '\r', '\n'][code / 3_usize.pow(at) % 3])
+                .map(|at| ['a', '\r', '\n', '\u{2029}'][code / 4_usize.pow(at) % 4])
                 .collect();
             m.probe_layout(&text, ui_shape(16.0), |probe| {
                 let buffer = probe.buffer_for_test().unwrap();
-                let lines: Vec<_> = buffer
-                    .lines
-                    .iter()
-                    .map(|line| HardLine {
-                        text: line.text(),
-                        ending: line.ending(),
-                    })
-                    .collect();
+                let lines: Vec<_> = buffer.lines.iter().map(BufferLine::text).collect();
                 assert_eq!(lines, hard_lines(&text).collect::<Vec<_>>(), "{text:?}");
             });
         }
     }
 }
 
+/// A hard line holds one bidi paragraph, whichever character ends it: cosmic refuses a line whose
+/// paragraphs run in two directions, and a paragraph with no letter runs left to right. Unbounded,
+/// a line a paragraph, the empty ones too; cut, the first line alone.
+#[test]
+fn every_paragraph_separator_ends_a_line() {
+    let m = TextShaper::new();
+    let font = ui_shape(16.0).font;
+    for (text, want) in [
+        ("\u{5d0}\u{2029}hello", 2),
+        ("a\u{2029}\u{5d0}", 2),
+        ("\u{85}\u{5d0}", 2),
+        ("\u{5d0}\u{2029}\u{2029}", 3),
+        ("abc\u{1c}\u{5d0}", 2),
+        ("a\u{2028}b", 2),
+        ("a\u{b}b\u{c}c", 3),
+    ] {
+        let rows = |wrap: TextWrap, max_width: Option<f32>| {
+            let probe = m.layout(&TextRun {
+                text,
+                font,
+                wrap,
+                align: Align::LEFT,
+                max_width,
+            });
+            probe.buffer_for_test().unwrap().layout_runs().count()
+        };
+        assert_eq!(rows(TextWrap::Wrap, None), want, "{text:?} unbounded");
+        assert_eq!(rows(TextWrap::Wrap, Some(40.0)), want, "{text:?} wrapped");
+        for wrap in [
+            TextWrap::Truncate,
+            TextWrap::Ellipsis,
+            TextWrap::EllipsisMiddle,
+        ] {
+            assert_eq!(rows(wrap, Some(20.0)), 1, "{text:?} {wrap:?}");
+        }
+    }
+}
+
 /// Byte offsets map to cosmic cursors through the shaped buffer's own lines, so every ending
-/// (`\n`, `\r`, `\r\n`) starts a line there, and a `\n\r` is two. Rows are
-/// `(offset, line, idx, back)`: the cursor an offset maps to and the offset it maps back to. An
-/// offset inside a two-byte ending sits at its line's end; one past the text clamps to the end.
+/// (`\n`, `\r`, `\r\n`, a separator of three bytes) starts a line there, and a `\n\r` is two. Rows
+/// are `(offset, line, idx, back)`: the cursor an offset maps to and the offset it maps back to. An
+/// offset inside a longer ending sits at its line's end; one past the text clamps to the end.
 #[test]
 fn byte_offsets_map_through_cosmic_lines() {
     // (offset, line, index, back)
@@ -357,6 +388,16 @@ fn byte_offsets_map_through_cosmic_lines() {
         (
             "a\n\r\nb",
             &[(1, 0, 1, 1), (2, 1, 0, 2), (3, 1, 0, 2), (4, 2, 0, 4)],
+        ),
+        (
+            "ab\u{2029}cd",
+            &[
+                (2, 0, 2, 2),
+                (3, 0, 2, 2),
+                (5, 1, 0, 5),
+                (7, 1, 2, 7),
+                (99, 1, 2, 7),
+            ],
         ),
         (
             "ab\ncd",

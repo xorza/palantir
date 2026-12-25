@@ -25,7 +25,7 @@ use crate::text::font_scope::FontScope;
 use crate::text::font_slant::FontSlant;
 use crate::text::font_source::FontSource;
 use crate::text::font_weight::FontWeight;
-use crate::text::hard_lines::{HardLine, hard_lines};
+use crate::text::hard_lines::{hard_lines, is_hard_break};
 use crate::text::key::{LineAlign, TextShapeKey};
 use crate::text::placed_glyph::{GlyphRasterKey, PlacedGlyph};
 use crate::text::request::TextShapeRequest;
@@ -34,7 +34,7 @@ use crate::text::run_placement::RunPlacement;
 use crate::text::wrap::{LineFit, WrapFloor};
 use cosmic_text::{
     Align as CosmicAlign, Attrs, AttrsList, Buffer, BufferLine, CacheKey, CacheKeyFlags, Family,
-    FontSystem, Metrics, Scroll, Shaping, Style, Weight, Wrap, fontdb,
+    FontSystem, LineEnding, Metrics, Scroll, Shaping, Style, Weight, Wrap, fontdb,
 };
 use glam::{IVec2, Vec2};
 use skrifa::GlyphId;
@@ -419,17 +419,17 @@ impl CosmicMeasure {
             let family = self.family_of(key);
             let attrs = attrs_named(family.name(), key.weight(), key.slant());
             buffer.set_text(request.text, &attrs, Shaping::Advanced, alignment);
-            // The one text cosmic splits elsewhere than `hard_lines`.
-            if request.text.contains("\n\r") {
+            // The texts cosmic splits elsewhere than `hard_lines`.
+            let cosmic_misses = |c| is_hard_break(c) && !matches!(c, '\n' | '\r');
+            if request.text.contains("\n\r") || request.text.contains(cosmic_misses) {
                 buffer.lines.clear();
-                buffer
-                    .lines
-                    .extend(hard_lines(request.text).map(|HardLine { text, ending }| {
-                        let attrs = AttrsList::new(&attrs);
-                        let mut line = BufferLine::new(text, ending, attrs, Shaping::Advanced);
-                        line.set_align(alignment);
-                        line
-                    }));
+                buffer.lines.extend(hard_lines(request.text).map(|text| {
+                    let attrs = AttrsList::new(&attrs);
+                    let mut line =
+                        BufferLine::new(text, LineEnding::None, attrs, Shaping::Advanced);
+                    line.set_align(alignment);
+                    line
+                }));
             }
         }
         buffer.shape_until_scroll(&mut self.font_system, false);

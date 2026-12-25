@@ -1,3 +1,4 @@
+use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::pointer::PointerButton;
 use crate::widgets::text_edit::tests::*;
 
@@ -33,6 +34,20 @@ fn single_line_enter_does_not_insert_newline() {
     apply_key(&mut text, &mut state, press(Key::Enter));
     assert_eq!(text, "abc", "single-line Enter is ignored");
     assert_eq!(state.caret.byte, 3);
+}
+
+/// A line separator is no control character, so a key's text can hold one.
+#[test]
+fn a_typed_line_separator_is_a_space_in_one_line() {
+    let mut text = String::from("abc");
+    let mut state = EditState {
+        caret: TextPos::downstream(3),
+        ..EditState::default()
+    };
+    let mut typed = press(Key::Other);
+    typed.text = KeyText::new("d\u{2028}e");
+    apply_key(&mut text, &mut state, typed);
+    assert_eq!((text.as_str(), state.caret.byte), ("abcd e", 6));
 }
 
 #[test]

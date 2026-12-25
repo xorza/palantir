@@ -460,7 +460,8 @@ impl<'a> Editor<'a> {
     /// Type `text` over the selection or at the caret. A whole string, as one press can
     /// produce two characters (an uncomposed dead-key sequence) that belong in one undo step.
     pub(super) fn insert_str(&mut self, text: &str) {
-        self.replace_selection(text, EditKind::Typing);
+        let typed = self.sanitized(text);
+        self.replace_selection(&typed, EditKind::Typing);
     }
 
     /// Delete the live selection, or the span between the caret and `target` when none is.

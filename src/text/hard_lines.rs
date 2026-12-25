@@ -1,70 +1,99 @@
-//! Where text breaks into hard lines, for every metric.
+//! Where text breaks into hard lines, for every metric, the byte map and the text field.
+//!
+//! **The breaks are the mandatory ones of UAX #14
+//! ([LB4](https://www.unicode.org/reports/tr14/#LB4)) and the paragraph separators of UAX #9
+//! ([P1](https://www.unicode.org/reports/tr9/#P1))**, so a line holds one bidi paragraph, which
+//! cosmic asserts. Refused: `\n` and `\r` alone, as cosmic's `LineIter` splits; a separator kept at
+//! the end of its line's text, which would shape as a glyph and let the caret stand after it.
 //!
 //! **A `\n\r` is two breaks**, as UAX #14 keeps a `\r\n` alone together
 //! ([LB5](https://www.unicode.org/reports/tr14/#LB5)) and the grapheme clusters a caret steps by do
 //! ([GB3](https://www.unicode.org/reports/tr29/#GB3)). Refused: cosmic's `LineIter`, which reads it
 //! as one, so in `\n\r\n` a line starts inside the `\r\n`.
 
-use cosmic_text::LineEnding;
 use std::iter;
 
-/// One hard line and what ends it, [`LineEnding::None`] on the last alone.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct HardLine<'a> {
-    pub(super) text: &'a str,
-    pub(super) ending: LineEnding,
+/// Whether `c` ends a hard line.
+pub(crate) const fn is_hard_break(c: char) -> bool {
+    matches!(
+        c,
+        '\n' | '\u{b}' | '\u{c}' | '\r' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+    )
 }
 
-/// The hard lines of `text`, split at `\n`, `\r` and `\r\n`; the line after a final break is kept
-/// though empty.
-pub(super) fn hard_lines(text: &str) -> impl Iterator<Item = HardLine<'_>> {
+/// The hard break `text` starts with, a `\r\n` whole; empty where it starts with none.
+pub(super) fn leading_break(text: &str) -> &str {
+    let len = match text.chars().next() {
+        Some('\r') if text[1..].starts_with('\n') => 2,
+        Some(c) if is_hard_break(c) => c.len_utf8(),
+        _ => 0,
+    };
+    &text[..len]
+}
+
+/// The hard lines of `text`, each without its break; the line after a final break is kept though
+/// empty.
+pub(super) fn hard_lines(text: &str) -> impl Iterator<Item = &str> {
     let mut rest = Some(text);
     iter::from_fn(move || {
-        let line = rest?;
-        let Some(at) = line.find(['\r', '\n']) else {
-            rest = None;
-            return Some(HardLine {
-                text: line,
-                ending: LineEnding::None,
-            });
-        };
-        let after = &line[at..];
-        let ending = if after.starts_with("\r\n") {
-            LineEnding::CrLf
-        } else if after.starts_with('\r') {
-            LineEnding::Cr
-        } else {
-            LineEnding::Lf
-        };
-        rest = Some(&after[ending.as_str().len()..]);
-        Some(HardLine {
-            text: &line[..at],
-            ending,
-        })
+        let from = rest?;
+        let (line, after) = from.split_at(from.find(is_hard_break).unwrap_or(from.len()));
+        let ending = leading_break(after);
+        rest = (!ending.is_empty()).then(|| &after[ending.len()..]);
+        Some(line)
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::text::hard_lines::{HardLine, hard_lines};
-    use cosmic_text::LineEnding::{self, Cr, CrLf, Lf, None};
+    use crate::text::hard_lines::{hard_lines, is_hard_break, leading_break};
+
+    /// Every character that ends a line, by a scan of them all.
+    #[test]
+    fn the_hard_breaks_are_these() {
+        let breaks: String = (0..=u32::from(char::MAX))
+            .filter_map(char::from_u32)
+            .filter(|&c| is_hard_break(c))
+            .collect();
+        assert_eq!(
+            breaks,
+            "\n\u{b}\u{c}\r\u{1c}\u{1d}\u{1e}\u{85}\u{2028}\u{2029}"
+        );
+    }
+
+    #[test]
+    fn a_leading_break_is_one_character_or_a_crlf() {
+        for (text, want) in [
+            ("", ""),
+            ("a\n", ""),
+            ("\na", "\n"),
+            ("\n\r", "\n"),
+            ("\r", "\r"),
+            ("\r\r\n", "\r"),
+            ("\r\n\n", "\r\n"),
+            ("\u{85}a", "\u{85}"),
+            ("\u{2029}\u{2029}", "\u{2029}"),
+        ] {
+            assert_eq!(leading_break(text), want, "{text:?}");
+        }
+    }
 
     #[test]
     fn hard_lines_keep_a_crlf_whole_alone() {
-        let cases: [(&str, &[(&str, LineEnding)]); 7] = [
-            ("", &[("", None)]),
-            ("a\nb", &[("a", Lf), ("b", None)]),
-            ("a\r\nb\n", &[("a", CrLf), ("b", Lf), ("", None)]),
-            ("x\r", &[("x", Cr), ("", None)]),
-            ("one\n\rtwo", &[("one", Lf), ("", Cr), ("two", None)]),
-            ("a\n\r\nb", &[("a", Lf), ("", CrLf), ("b", None)]),
-            ("\r\r\n", &[("", Cr), ("", CrLf), ("", None)]),
+        let cases: [(&str, &[&str]); 10] = [
+            ("", &[""]),
+            ("a\nb", &["a", "b"]),
+            ("a\r\nb\n", &["a", "b", ""]),
+            ("x\r", &["x", ""]),
+            ("one\n\rtwo", &["one", "", "two"]),
+            ("a\n\r\nb", &["a", "", "b"]),
+            ("\r\r\n", &["", "", ""]),
+            ("a\u{85}", &["a", ""]),
+            ("a\u{2029}b", &["a", "b"]),
+            ("a\u{1c}\u{2028}b", &["a", "", "b"]),
         ];
         for (text, want) in cases {
-            let lines: Vec<_> = hard_lines(text)
-                .map(|HardLine { text, ending }| (text, ending))
-                .collect();
-            assert_eq!(lines, want, "{text:?}");
+            assert_eq!(hard_lines(text).collect::<Vec<_>>(), want, "{text:?}");
         }
     }
 }

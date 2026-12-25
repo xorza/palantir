@@ -443,17 +443,18 @@ fn a_reuse_row_answers_one_text_a_run() {
 
 /// A key carries a hash of its text, so two texts can share one. A hit compares the bytes, and a
 /// lookup that finds another text's buffer evicts it and shapes its own. Forged here by pairing one
-/// key with two texts: each line ending is part of the bytes. A truncated entry compares the source
-/// it was cut from, not the `prefix + "…"` its buffer holds.
+/// key with two texts: where each line ends is compared, and not which break ends it. A truncated
+/// entry compares the source it was cut from, not the `prefix + "…"` its buffer holds.
 #[test]
 fn a_hit_is_verified_against_the_bytes() {
     let face = shape(14.0).leading(18.0);
     for (text, other) in [
         ("hello", "world"),
-        ("a\nb", "a\r\nb"),
         ("a\r\nb\n", "a\r\nb"),
-        ("x\r", "x\n"),
         ("one\n\rtwo", "one\ntwo"),
+        ("a\nb", "ab"),
+        ("a\nb", "a\nbc"),
+        ("ab", "a\nb"),
     ] {
         let mut c = CosmicMeasure::default();
         let key = c.measure(text, face).buffer_key();
@@ -478,6 +479,20 @@ fn a_hit_is_verified_against_the_bytes() {
         assert_eq!(root.extent.size, fresh.size, "{other:?}");
         assert!(c.shaped_run(forged).is_some());
         assert!(c.shaped_run(TextShapeRequest { text, key }).is_none());
+    }
+
+    // The same lines, whichever break ends them, are one shape.
+    for (text, other) in [("a\nb", "a\r\nb"), ("x\r", "x\u{2029}")] {
+        let mut c = CosmicMeasure::default();
+        let key = c.measure(text, face).buffer_key();
+        let before = c.cache_counts();
+        c.root(TextShapeRequest { text: other, key }, WrapFloor::Skip);
+        let counts = c.cache_counts() - before;
+        assert_eq!(
+            (counts.hits, counts.shapes, counts.collisions),
+            (1, 0, 0),
+            "{other:?} under {text:?}'s key"
+        );
     }
 
     let long = "a label far too long for its slot";

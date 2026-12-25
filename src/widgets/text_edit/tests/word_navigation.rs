@@ -92,6 +92,19 @@ fn line_range_at_takes_the_hard_line() {
         assert_eq!(line_range_at(text, byte), want, "at {byte}");
     }
     assert_eq!(line_range_at("", 0), 0..0);
+    // Each break ends a line, `\r\n` as one: the byte between its two is on the line before it.
+    for (text, byte, want) in [
+        ("ab\r\ncd", 1, 0..2),
+        ("ab\r\ncd", 2, 0..2),
+        ("ab\r\ncd", 3, 0..2),
+        ("ab\r\ncd", 4, 4..6),
+        ("ab\rcd", 4, 3..5),
+        ("ab\n\rcd", 3, 3..3),
+        ("ab\u{2029}cd", 2, 0..2),
+        ("ab\u{2029}cd", 6, 5..7),
+    ] {
+        assert_eq!(line_range_at(text, byte), want, "{text:?} at {byte}");
+    }
 }
 
 /// A triple-click selects the hard line in a multi-line field and the whole buffer in a

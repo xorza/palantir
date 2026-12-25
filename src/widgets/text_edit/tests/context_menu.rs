@@ -234,6 +234,8 @@ fn paste_strips_newlines() {
         ("ab\r\ncd", "ab cd"),
         ("ab\n\ncd", "ab cd"),
         ("\nab\n", " ab "),
+        ("a\u{2029}b", "a b"),
+        ("a\r\n\u{85}b\u{2028}", "a b "),
         ("no breaks", "no breaks"),
     ];
     for (input, expected) in cases {

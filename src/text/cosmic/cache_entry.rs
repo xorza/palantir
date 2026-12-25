@@ -5,6 +5,7 @@ use crate::text::cosmic::glyph_ink::LineOverhang;
 use crate::text::cosmic::shaped_buffer_cache::ShapedRun;
 use crate::text::cosmic::text_cut::TextCut;
 use crate::text::extent::TextExtent;
+use crate::text::hard_lines::leading_break;
 use crate::text::root::TextRoot;
 use cosmic_text::{Buffer, BufferLine};
 
@@ -52,7 +53,8 @@ impl ShapedBuffer {
     }
 
     /// Whether this buffer was shaped from `text`; the bytes decide, as two texts can share a
-    /// hash. An untruncated buffer holds its source as its lines and their endings.
+    /// hash. An untruncated buffer holds its source as its hard lines, each without its break: two
+    /// texts that differ in the kind of a break alone shape alike.
     pub(super) fn holds(&self, text: &str) -> bool {
         if self.cut.is_some() {
             return self.source == text;
@@ -61,17 +63,23 @@ impl ShapedBuffer {
     }
 }
 
+/// Whether `lines` are the hard lines of `text`.
 pub(super) fn lines_hold(lines: &[BufferLine], text: &str) -> bool {
-    let mut rest = text.as_bytes();
-    for line in lines {
-        for part in [line.text(), line.ending().as_str()] {
-            let Some(tail) = rest.strip_prefix(part.as_bytes()) else {
-                return false;
-            };
-            rest = tail;
+    let Some((last, ended)) = lines.split_last() else {
+        return text.is_empty();
+    };
+    let mut rest = text;
+    for line in ended {
+        let Some(after) = rest.strip_prefix(line.text()) else {
+            return false;
+        };
+        let ending = leading_break(after);
+        if ending.is_empty() {
+            return false;
         }
+        rest = &after[ending.len()..];
     }
-    rest.is_empty()
+    rest == last.text()
 }
 
 /// What one cached buffer measured to: an **unbounded** buffer is a [`TextRoot`], a **bounded**

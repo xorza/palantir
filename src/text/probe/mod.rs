@@ -8,6 +8,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::align::HAlign;
 use crate::text::cosmic::text_cut::{CutSuffix, TextCut};
+use crate::text::hard_lines::leading_break;
 use crate::text::key::TextShapeKey;
 use crate::text::probe::text_row::{PlacedGrapheme, TextRow};
 use crate::text::request::TextShapeRequest;
@@ -16,6 +17,7 @@ use crate::text::shaper::ShaperInner;
 use crate::text::text_pos::{TextAffinity, TextPos};
 use glam::Vec2;
 use std::cell::RefMut;
+use std::iter;
 use std::ops::Range;
 
 /// Geometry queries over one shaped run, minted by [`Ui::probe_text`](crate::Ui::probe_text).
@@ -309,13 +311,15 @@ struct Shaped<'a> {
 }
 
 /// Byte offsets into a run's source text and cosmic `Cursor`s into its buffer,
-/// mapped through the buffer's own lines ([`hard_lines`](crate::text::hard_lines)).
-/// A truncated run shapes `prefix + "…"`, or `prefix + "…" + suffix` for a middle cut, so the
-/// shown text matches the source up to [`Self::shown`] and again along [`Self::suffix`]; an
-/// offset in between maps to the end of the prefix.
+/// mapped through the buffer's lines, which are the text's
+/// [`hard_lines`](crate::text::hard_lines), and the breaks the text holds between them.
+/// A truncated run is one line and shapes `prefix + "…"`, or `prefix + "…" + suffix` for a middle
+/// cut, so the shown text matches the source up to [`Self::shown`] and again along
+/// [`Self::suffix`]; an offset in between maps to the end of the prefix.
 #[derive(Clone, Copy, Debug)]
 struct LineMap<'a> {
     buffer: &'a cosmic_text::Buffer,
+    text: &'a str,
     /// Source bytes the buffer shows from the start, on a char boundary.
     shown: usize,
     /// The source's first line kept after a middle cut's `…`.
@@ -324,11 +328,15 @@ struct LineMap<'a> {
 
 impl<'a> LineMap<'a> {
     /// The map over `buffer`, whose truncating fit kept `cut` of `text`; with no cut the
-    /// buffer was set from `text` whole, its lines and endings the source's bytes in order.
-    fn new(buffer: &'a cosmic_text::Buffer, text: &str, cut: Option<TextCut>) -> Self {
+    /// buffer was set from `text` whole.
+    fn new(buffer: &'a cosmic_text::Buffer, text: &'a str, cut: Option<TextCut>) -> Self {
+        if cut.is_some() {
+            debug_assert_eq!(buffer.lines.len(), 1, "a cut keeps one line");
+        }
         let (shown, suffix) = cut.map_or((text.len(), None), |cut| (cut.prefix_end, cut.suffix));
         Self {
             buffer,
+            text,
             shown,
             suffix,
         }
@@ -341,17 +349,31 @@ impl<'a> LineMap<'a> {
             }
             _ => byte_offset.min(self.shown),
         };
-        let last = self.buffer.lines.len().saturating_sub(1);
-        let mut start = 0;
-        for (idx, line) in self.buffer.lines.iter().enumerate() {
-            let len = line.text().len();
-            let next = start + len + line.ending().as_str().len();
-            if byte_offset < next || idx == last {
-                return cosmic_text::Cursor::new(idx, (byte_offset - start).min(len));
+        let (mut line, mut start) = (0, 0);
+        for (idx, next) in self.starts().enumerate().skip(1) {
+            if byte_offset < next {
+                break;
             }
-            start = next;
+            (line, start) = (idx, next);
         }
-        cosmic_text::Cursor::new(0, 0)
+        cosmic_text::Cursor::new(line, (byte_offset - start).min(self.line_len(line)))
+    }
+
+    /// The byte each of the buffer's lines starts at.
+    fn starts(&self) -> impl Iterator<Item = usize> {
+        let mut start = 0;
+        iter::once(0).chain(self.buffer.lines.windows(2).map(move |pair| {
+            let end = start + pair[0].text().len();
+            start = end + leading_break(&self.text[end..]).len();
+            start
+        }))
+    }
+
+    fn line_len(&self, line: usize) -> usize {
+        self.buffer
+            .lines
+            .get(line)
+            .map_or(0, |line| line.text().len())
     }
 
     /// The row of `cursor`'s hard line that shows its index: the last that starts at or before it,
@@ -387,16 +409,11 @@ impl<'a> LineMap<'a> {
     }
 
     fn byte(&self, cursor: cosmic_text::Cursor) -> usize {
-        let mut start = 0;
-        for line in self.buffer.lines.iter().take(cursor.line) {
-            start += line.text().len() + line.ending().as_str().len();
-        }
-        let len = self
-            .buffer
-            .lines
-            .get(cursor.line)
-            .map_or(0, |line| line.text().len());
-        let byte_offset = start + cursor.index.min(len);
+        let start = self
+            .starts()
+            .nth(cursor.line)
+            .expect("the cursor names a line of the buffer");
+        let byte_offset = start + cursor.index.min(self.line_len(cursor.line));
         match self.suffix {
             Some(suffix) if byte_offset >= suffix.buf_start => {
                 suffix.src_start + (byte_offset - suffix.buf_start)

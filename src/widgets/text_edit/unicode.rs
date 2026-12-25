@@ -1,12 +1,13 @@
 //! Unicode helpers for the edit buffer: grapheme and word boundaries, the double-click word range, and the single-line scrub.
 
+use crate::text::hard_lines::is_hard_break;
 use std::borrow::Cow;
 use std::ops;
 use unicode_segmentation::UnicodeSegmentation;
 
-/// Replaces line breaks with spaces so a single-line field never holds `\n` or `\r`; borrows when break-free.
+/// Replaces line breaks with spaces so a single-line field never holds one; borrows when break-free.
 pub(super) fn sanitize_single_line(s: &str) -> Cow<'_, str> {
-    if !s.contains(['\n', '\r']) {
+    if !s.contains(is_hard_break) {
         return Cow::Borrowed(s);
     }
     let mut out = String::with_capacity(s.len());
@@ -16,13 +17,13 @@ pub(super) fn sanitize_single_line(s: &str) -> Cow<'_, str> {
 
 /// [`sanitize_single_line`] of `s` onto the end of `out`.
 pub(super) fn push_single_line(out: &mut String, s: &str) {
-    if !s.contains(['\n', '\r']) {
+    if !s.contains(is_hard_break) {
         out.push_str(s);
         return;
     }
     let mut prev_was_break = false;
     for ch in s.chars() {
-        if ch == '\n' || ch == '\r' {
+        if is_hard_break(ch) {
             if !prev_was_break {
                 out.push(' ');
             }
@@ -116,7 +117,7 @@ fn scan_run<'a>(
 
 /// Forward word boundary: skips whitespace, then one run; `text.len()` if only whitespace remains.
 ///
-/// Both ways segment from the edge of the hard line, where UAX #29 always breaks (WB3a, WB3b), as
+/// Both ways segment from the edge of the hard line, which no word crosses (UAX #29 WB3a, WB3b), as
 /// a cut at `from` would read half a word: the `.14` of `3.14` starts with a lone mark.
 pub(super) fn next_word_boundary(text: &str, from: usize) -> usize {
     let start = line_range_at(text, from).start;
@@ -136,12 +137,21 @@ pub(super) fn prev_word_boundary(text: &str, from: usize) -> usize {
     scan_run(segments, |i, _| i).unwrap_or(0)
 }
 
-/// The hard line holding `byte`, from the `\n` before it to the one after, neither included: what
-/// a triple-click selects in a multi-line field, as in cosmic-text and Firefox's `<textarea>`.
+/// The hard line holding `byte`, its break not included: what a triple-click selects in a
+/// multi-line field, as in cosmic-text and Firefox's `<textarea>`. A byte inside a `\r\n` is on the
+/// line before it.
 pub(super) fn line_range_at(text: &str, byte: usize) -> ops::Range<usize> {
-    let byte = byte.min(text.len());
-    let start = text[..byte].rfind('\n').map_or(0, |at| at + 1);
-    let end = text[byte..].find('\n').map_or(text.len(), |at| byte + at);
+    let mut byte = byte.min(text.len());
+    if text[..byte].ends_with('\r') && text[byte..].starts_with('\n') {
+        byte -= 1;
+    }
+    let start = text[..byte]
+        .char_indices()
+        .rfind(|&(_, c)| is_hard_break(c))
+        .map_or(0, |(at, c)| at + c.len_utf8());
+    let end = text[byte..]
+        .find(is_hard_break)
+        .map_or(text.len(), |at| byte + at);
     start..end
 }
 

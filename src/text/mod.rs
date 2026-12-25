@@ -41,7 +41,7 @@ pub(crate) mod font_source;
 pub(crate) mod font_weight;
 pub(crate) mod glyph_font;
 pub(crate) mod glyphs;
-mod hard_lines;
+pub(crate) mod hard_lines;
 pub(crate) mod key;
 #[cfg(feature = "internals")]
 mod mono;

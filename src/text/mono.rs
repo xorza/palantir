@@ -72,7 +72,7 @@ pub(super) fn resolve(request: TextShapeRequest<'_>) -> TextExtent {
         LineFit::Clip | LineFit::Ellipsis | LineFit::EllipsisMiddle => {
             let first = hard_lines(text)
                 .next()
-                .map_or(0, |line| line.text.chars().count());
+                .map_or(0, |line| line.chars().count());
             Size::new(
                 (first as f32 * glyph_w).min(max),
                 extent::block_height(line_h, 1),
@@ -109,7 +109,7 @@ impl Lines {
             count: 0,
             widest: 0,
         };
-        for line in hard_lines(text).map(|line| line.text) {
+        for line in hard_lines(text) {
             let Some(per_line) = per_line else {
                 lines.push(line.chars().count());
                 continue;
@@ -152,19 +152,20 @@ impl Lines {
 /// [`wrap::break_offsets`] with trailing whitespace dropped (the break sits after a space).
 /// Ceil'd like its twin, as `WrapWithOverflow` floors a committed width at this.
 fn intrinsic_min_width(text: &str, glyph_w: f32) -> f32 {
-    let mut widest = 0usize;
-    let mut start = 0usize;
-    for next in wrap::break_offsets(text) {
-        widest = widest.max(text[start..next].trim_end().chars().count());
-        start = next;
+    let mut widest = 0;
+    for line in hard_lines(text) {
+        let mut start = 0;
+        for end in wrap::break_offsets(line).chain(iter::once(line.len())) {
+            widest = widest.max(line[start..end].trim_end().chars().count());
+            start = end;
+        }
     }
-    widest = widest.max(text[start..].trim_end().chars().count());
     (widest as f32 * glyph_w).ceil()
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::text::mono::Lines;
+    use crate::text::mono::{Lines, intrinsic_min_width};
 
     /// Unbounded, a line per hard break, trailing spaces counted; wrapped, trailing whitespace
     /// hangs and an over-wide segment splits by glyphs.
@@ -187,6 +188,21 @@ mod tests {
                 want,
                 "{text:?} at {per_line}"
             );
+        }
+    }
+
+    /// The widest segment in cells of 8: a hard break ends one, U+001C too, at which UAX #14 has no
+    /// break.
+    #[test]
+    fn the_floor_is_the_widest_segment_of_any_hard_line() {
+        for (text, cells) in [
+            ("", 0.0),
+            ("ab cde f", 3.0),
+            ("ab\ncd", 2.0),
+            ("ab\u{1c}cd", 2.0),
+            ("ab\u{2029}cde", 3.0),
+        ] {
+            assert_eq!(intrinsic_min_width(text, 8.0), cells * 8.0, "{text:?}");
         }
     }
 }

@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 19 batches, 125 items
+- [Part 2: Plan](#part-2-plan): 18 batches, 124 items
 
 # Part 1: Proposal
 
@@ -42,9 +42,8 @@ Ordered by what they cost a person using an app.
    layout before. When the new one moves them, the frame ends and no other is asked for. (UI-1,
    DOC-1, DOC-2, DOC-5, OVL-6)
 4. **"No width binds" is taken for "the natural shape is right".** It is right for a run of one line
-   only. The same gap in the drivers offers an endless width where a finite one is known. Beside it,
-   the text path and the bidi algorithm disagree on what ends a paragraph, which panics. (TXT-1,
-   TXT-2, TXT-3, LAY-2, LAY-3)
+   only. The same gap in the drivers offers an endless width where a finite one is known. (TXT-2,
+   TXT-3, LAY-2, LAY-3)
 5. **The host's close waits for something the system need not send**: a redraw of a hidden window, or
    an event macOS never raises. Input composition has the same gap between two fields. (WIN-1, WIN-2,
    WIN-3)
@@ -272,18 +271,9 @@ struct StripState {
 `last` always holds the scrolls of the layout being read. A chip counts as shown only when the band
 that panned to it is the band that was drawn.
 
-### Text: hard lines and the width that binds
+### Text: the width that binds
 
 ```rust
-// src/text/hard_lines.rs
-/// Whether `c` ends a hard line: a UAX #14 mandatory break or a UAX #9 paragraph separator.
-pub(crate) const fn is_hard_break(c: char) -> bool;   // LF VT FF CR, U+001C..=U+001E, U+0085, U+2028, U+2029
-pub(super) struct HardLine<'a> {
-    pub(super) text: &'a str,
-    /// The break's own bytes: empty on the last line alone, `"\r\n"` whole.
-    pub(super) ending: &'a str,
-}
-
 // src/text/wrap/mod.rs
 pub(super) enum WrapCommit { /** One line that nothing cuts. */ Root, Bound(WrapBound) }
 impl WrapBound {
@@ -1242,17 +1232,17 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 2 Hard lines, 3 Close and quit, 4 Press and release | nothing |
+| 3 Close and quit, 4 Press and release | nothing |
 | 5 Reads of the last layout | 4 |
 | 6 Layout offers | nothing |
-| 7 The width that binds a run | 2, 6 |
+| 7 The width that binds a run | 6 |
 | 8 Snapping and draw order | nothing |
 | 9 Strokes and thin shapes | 8 |
 | 10 Overlays | 4, 5 |
 | 11 Shared resources | nothing |
 | 12 Moves | nothing |
 | 13 Frame runtime and host seam | 3, 11, 12 |
-| 14 Fields and numbers | 2, 4 |
+| 14 Fields and numbers | 4 |
 | 15 Scroll, splitter, dock | 5 |
 | 16 Harness and driver | 4 |
 | 17 Device memory and timing | 13 |
@@ -1264,24 +1254,6 @@ Five runs no test can stand in for remain, each beside its item: a quit from the
 macOS (`WIN-1`); a close of a covered Wayland window and of a minimized Windows one, before and after
 (`WIN-2`); composing in one field, then clicking another, on macOS, Windows and Linux (`WIN-3`); the
 image band bench on a desktop GPU (`GPU-1`); the glass goldens with the pixel dropped (`ATL-5`).
-
-## Batch 2: Hard lines
-
-Files: `text/hard_lines.rs`, `text/cosmic/{mod,cache_entry}.rs`, `text/probe/mod.rs`, `text/tests/`,
-`widgets/text_edit/unicode.rs`.
-
-- [ ] **TXT-1** `text/hard_lines.rs:20` splits at `\r` and `\n` alone, while the bidi algorithm ends a
-  paragraph at five more characters, and cosmic asserts that a line holds one direction. **Seen:**
-  `"\u{5d0}\u{2029}hello"` and four like it panic the app from a plain `Text`, and `"a\u{2028}b"` is
-  drawn on one line. A paste reaches it too. Target: `is_hard_break` and `HardLine { text, ending }`,
-  read by `shape_wrapped`, by `LineMap` and `lines_hold` in place of cosmic's `LineEnding`, and by
-  `sanitize_single_line`, `push_single_line` and `line_range_at`, which today misses a lone `\r` and
-  keeps the `\r` of a `\r\n`. `set_text` stays the path for a text with `\n`, `\r` and `\r\n` alone and
-  no `\n\r`. Tests: `"a\u{85}"` splits to `("a", "\u{85}"), ("", "")`; the five strings shape
-  unbounded, at 40 px `Wrap` and under each truncating policy at 20 px, with 2, 2, 2, 3 and 2 lines
-  unbounded; in `"ab\u{2029}cd"` byte 3 maps to (0, 2) and back to 2, byte 5 to (1, 0);
-  `sanitize_single_line("a\u{2029}b") == "a b"`; `line_range_at("ab\r\ncd", 1)` is 0..2 and at 4 it is
-  4..6. `a_hit_is_verified_against_the_bytes` changes for the pairs that differ in their break alone.
 
 ## Batch 3: Close and quit
 
