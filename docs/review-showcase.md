@@ -555,15 +555,6 @@ stop and judge the direction before 29 more features follow.
 Each batch from 4 on deletes the old page files it replaces, and each helper of `src/scaffold/` with its
 last caller.
 
-## 1. Copy the showcase (no change in behavior)
-
-`palantir-showcase2/`, `Cargo.toml`, `.cargo/config.toml`, the old crate's `Cargo.toml`.
-
-- [ ] `Cargo.toml` and `src/` of the old crate, verbatim but for the crate's name; its benches, tests and
-  examples stay where they are.
-- [ ] The copy left out of the three nowinit lanes beside the old crate; a `shot2` alias.
-- [ ] The old crate dev-depends on the copy, with `internals`.
-
 ## 2. Sort the copy's files (no change in behavior)
 
 - [ ] `src/appearance.rs`, `src/scaffold/{kit,per_scheme,tokens}.rs` and `bisect` → `src/look/`.
@@ -584,7 +575,7 @@ last caller.
   crate's `src/shell.rs:191,284,351,539,765` → `Gesture` and `Shortcut`'s `Display`; a test of the
   labels, whose text differs by system.
 - [ ] The old crate's `tests/alloc/gates/mod.rs` and `tests/visual/fixtures/page_oracle.rs` also run each
-  page of the copy.
+  page of the copy, which that crate dev-depends on from here, with `internals`.
 
 ## 4. The new shell and two features
 

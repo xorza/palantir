@@ -1843,6 +1843,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "palantir-showcase2"
+version = "1.0.0"
+dependencies = [
+ "bytemuck",
+ "palantir",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "parking_lot"
 version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

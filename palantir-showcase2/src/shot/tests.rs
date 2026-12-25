@@ -1,0 +1,616 @@
+use std::path::PathBuf;
+use std::time::Duration;
+use std::{env, fs, process};
+
+use palantir::glam::{UVec2, Vec2};
+use palantir::internals::{headless_test_gpu, main_pass_counts};
+use palantir::{
+    Action, AgentWindow, ColorScheme, ErrorChain, Harness, HarnessDepth, Image, Key, Locator,
+    Palette, PointerButton, Rect, Shortcut, ShortcutMods, SystemScale, WheelDelta, ZoomFactor,
+};
+
+use crate::error::RunError;
+use crate::shell::Shell;
+use crate::shot;
+use crate::shot::script::{
+    Header, Instruction, ParseError, ParseErrorKind, Region, Script, StepKind,
+};
+use crate::shot::{Folders, Mode, ShotError};
+use std::num::NonZeroU32;
+
+fn steps(text: &str) -> Vec<StepKind> {
+    Script::parse(text)
+        .unwrap_or_else(|error| panic!("{error}"))
+        .steps
+        .into_iter()
+        .map(|step| step.kind)
+        .collect()
+}
+
+fn error(text: &str) -> ParseError {
+    Script::parse(text).expect_err("the script is refused")
+}
+
+fn text(text: &str) -> Locator {
+    Locator::text(text.to_owned())
+}
+
+/// The header takes each setting, the default naming the rest; a comment and a blank line are
+/// skipped.
+#[test]
+fn the_header_sets_the_window() {
+    let script = Script::parse(
+        "// a comment\n\nsize 800x600\nscale 1.5\npage \"overlays\"\nmax-side 1024\nscheme light\n",
+    )
+    .unwrap();
+    assert_eq!(
+        script.header,
+        Header {
+            size: UVec2::new(800, 600),
+            scale: SystemScale::new(1.5).unwrap(),
+            page: Some("overlays".to_owned()),
+            max_side: NonZeroU32::new(1024).unwrap(),
+            scheme: Some(ColorScheme::Light),
+        }
+    );
+    assert!(script.steps.is_empty());
+    assert_eq!(Script::parse("").unwrap().header, Header::default());
+}
+
+/// Each locator form: text, text with an index, a point, and either moved by an offset; a text
+/// with the escapes a report writes.
+#[test]
+fn locators_read_each_form() {
+    let point = Vec2::new(10.0, 20.5);
+    let by = Vec2::new(-3.0, 4.0);
+    for (word, want) in [
+        ("\"Open popup\"", text("Open popup")),
+        ("\"Twin\"#2", text("Twin").nth(2)),
+        ("10,20.5", Locator::point(point)),
+        ("\"Twin\"#1+-3,4", text("Twin").nth(1).offset(by)),
+        ("10,20.5+-3,4", Locator::point(point).offset(by)),
+        ("\"say \\\"hi\\\"\"", text("say \"hi\"")),
+    ] {
+        assert_eq!(
+            steps(&format!("hover {word}")),
+            [StepKind::Act(Action::Hover(want))],
+            "{word}"
+        );
+    }
+    // A label as a report quotes it, through `Debug`, reads back whole.
+    for label in [
+        "two\nlines",
+        "a\ttab",
+        "a bell\u{7}",
+        "back\\slash \"quoted\"",
+    ] {
+        assert_eq!(
+            steps(&format!("hover {label:?}")),
+            [StepKind::Act(Action::Hover(text(label)))],
+            "{label:?}"
+        );
+    }
+}
+
+/// Each action and read, with their options.
+#[test]
+fn each_instruction_reads_its_words() {
+    let at = || text("A");
+    let script = "click \"A\"\n\
+                  click \"A\" button right mods ctrl+shift\n\
+                  double-click \"A\"\n\
+                  drag \"A\" to 5,6 mods alt\n\
+                  scroll-pixels \"A\" 0,-40\n\
+                  pinch \"A\" 1.25\n\
+                  key ctrl+z\n\
+                  type \"hello world\"\n\
+                  wait 300ms\n\
+                  wait 2s\n\
+                  shot whole\n\
+                  shot part region 1,2,30,40 zoom 4\n\
+                  shot item region \"A\"\n\
+                  probe 3,4\n\
+                  widgets\n\
+                  widgets \"Save as\"\n";
+    assert_eq!(
+        steps(script),
+        [
+            StepKind::Act(Action::click("A")),
+            StepKind::Act(Action::Click {
+                at: at(),
+                button: PointerButton::Right,
+                mods: ShortcutMods::CTRL | ShortcutMods::SHIFT,
+            }),
+            StepKind::Act(Action::DoubleClick(at())),
+            StepKind::Act(Action::Drag {
+                from: at(),
+                to: Locator::point(Vec2::new(5.0, 6.0)),
+                button: PointerButton::Left,
+                mods: ShortcutMods::ALT,
+                steps: Action::DRAG_STEPS,
+            }),
+            StepKind::Act(Action::Scroll {
+                at: at(),
+                delta: WheelDelta::pixels(Vec2::new(0.0, -40.0)),
+            }),
+            StepKind::Act(Action::Pinch {
+                at: at(),
+                factor: ZoomFactor::new(1.25).unwrap(),
+            }),
+            StepKind::Act(Action::Key(Shortcut::ctrl('z'))),
+            StepKind::Act(Action::Type("hello world".to_owned())),
+            StepKind::Act(Action::Wait(Duration::from_millis(300))),
+            StepKind::Act(Action::Wait(Duration::from_secs(2))),
+            StepKind::Shot {
+                name: "whole".to_owned(),
+                region: None,
+                zoom: NonZeroU32::MIN,
+            },
+            StepKind::Shot {
+                name: "part".to_owned(),
+                region: Some(Region::Rect(Rect::new(1.0, 2.0, 30.0, 40.0))),
+                zoom: NonZeroU32::new(4).unwrap(),
+            },
+            StepKind::Shot {
+                name: "item".to_owned(),
+                region: Some(Region::At(at())),
+                zoom: NonZeroU32::MIN,
+            },
+            StepKind::Probe(Vec2::new(3.0, 4.0)),
+            StepKind::Widgets(None),
+            StepKind::Widgets(Some("Save as".to_owned())),
+        ]
+    );
+    assert_eq!(
+        steps("key enter"),
+        [StepKind::Act(Action::Key(Shortcut::key(Key::Enter)))]
+    );
+}
+
+#[test]
+fn each_refusal_names_its_line() {
+    for (script, line, kind) in [
+        ("jump 1,2", 1, ParseErrorKind::Unknown("jump".to_owned())),
+        (
+            "\nclick \"A\"\nsize 10x10",
+            3,
+            ParseErrorKind::LateHeader("size".to_owned()),
+        ),
+        (
+            "click",
+            1,
+            ParseErrorKind::Missing("a place: \"text\", \"text\"#2 or x,y, with +dx,dy to move it"),
+        ),
+        (
+            "size 0x10",
+            1,
+            ParseErrorKind::Bad {
+                expected: "a size WxH in physical pixels",
+                found: "0x10".to_owned(),
+            },
+        ),
+        ("hover 1,2 now", 1, ParseErrorKind::Extra("now".to_owned())),
+        (
+            "click \"A\" button left button right",
+            1,
+            ParseErrorKind::Extra("button".to_owned()),
+        ),
+        (
+            "click \"A\" mods ctrl button left mods shift",
+            1,
+            ParseErrorKind::Extra("mods".to_owned()),
+        ),
+        (
+            "shot a zoom 2 region 1,2,3,4 zoom 3",
+            1,
+            ParseErrorKind::Extra("zoom".to_owned()),
+        ),
+        (
+            "shot a region 1,2,3,4 region 1,2,3,4",
+            1,
+            ParseErrorKind::Extra("region".to_owned()),
+        ),
+        ("type \"open", 1, ParseErrorKind::OpenQuote),
+        (
+            "key ctrl+banana",
+            1,
+            ParseErrorKind::Bad {
+                expected: "a key, as ctrl+z or enter",
+                found: "ctrl+banana".to_owned(),
+            },
+        ),
+        (
+            "click \"A\" button side",
+            1,
+            ParseErrorKind::Bad {
+                expected: "left, right or middle",
+                found: "side".to_owned(),
+            },
+        ),
+        (
+            "shot a zoom 0",
+            1,
+            ParseErrorKind::Bad {
+                expected: "a zoom of 1 or more",
+                found: "0".to_owned(),
+            },
+        ),
+        (
+            "scale 0",
+            1,
+            ParseErrorKind::Bad {
+                expected: "a scale of 2e-4 or more",
+                found: "0".to_owned(),
+            },
+        ),
+        (
+            "wait soon",
+            1,
+            ParseErrorKind::Bad {
+                expected: "a time as 300ms or 2s",
+                found: "soon".to_owned(),
+            },
+        ),
+        (
+            "wait 1e300s",
+            1,
+            ParseErrorKind::Bad {
+                expected: "a time as 300ms or 2s",
+                found: "1e300s".to_owned(),
+            },
+        ),
+        (
+            "wait -1s",
+            1,
+            ParseErrorKind::Bad {
+                expected: "a time as 300ms or 2s",
+                found: "-1s".to_owned(),
+            },
+        ),
+        (
+            "scheme dusk",
+            1,
+            ParseErrorKind::Bad {
+                expected: "`light` or `dark`",
+                found: "dusk".to_owned(),
+            },
+        ),
+    ] {
+        assert_eq!(error(script), ParseError { line, kind }, "{script:?}");
+    }
+    assert_eq!(
+        error("jump").to_string(),
+        "line 1: unknown instruction `jump`; expected size, scale, page, max-side, scheme, click, \
+         double-click, hover, drag, scroll-pixels, scroll-lines, pinch, key, type, wait, shot, \
+         probe or widgets"
+    );
+    // Each instruction reads back from its word, the header's five first.
+    for instruction in Instruction::ALL {
+        assert_eq!(instruction.word().parse::<Instruction>(), Ok(instruction));
+    }
+    let headers: Vec<bool> = Instruction::ALL.map(Instruction::is_header).to_vec();
+    assert_eq!(headers, [vec![true; 5], vec![false; 13]].concat());
+}
+
+/// A folder of its own under the system's temporary one, removed when it drops.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Self {
+        let dir = env::temp_dir().join(format!("palantir-shot-{name}-{}", process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+}
+
+/// Pictures into `out`, compared with the ones in `earlier`.
+fn against<'a>(out: &'a Scratch, earlier: &'a Scratch) -> Folders<'a> {
+    Folders {
+        out: &out.0,
+        against: Some(&earlier.0),
+    }
+}
+
+/// Pictures into `scratch`, compared with none.
+fn folders(scratch: &Scratch) -> Folders<'_> {
+    Folders {
+        out: &scratch.0,
+        against: None,
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+/// A script that opens the overlays page, opens the popup and shoots writes a PNG of the window's
+/// physical size, 640 × 400 at scale 1, whose legend lists the popup's items; an unknown page and
+/// a failed step are refused, the step by its line.
+#[test]
+fn a_script_shoots_the_open_popup() {
+    let gpu = headless_test_gpu();
+    let scratch = Scratch::new("popup");
+    let script =
+        Script::parse("size 640x400\npage \"OVERLAYS\"\nclick \"Edit ▾\"\nshot popup\nprobe 1,1\n")
+            .unwrap();
+    let mut report = Vec::new();
+    shot::play(gpu.handles(), &script, folders(&scratch), &mut report).unwrap();
+    let report = String::from_utf8(report).unwrap();
+    let path = scratch.0.join("popup.png");
+    let png = Image::from_png(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(png.size(), UVec2::new(640, 400));
+    let head = format!("shot {} 640x400 region 0,0,640,400 scale 1", path.display());
+    assert!(report.starts_with(&head), "{report}");
+    for item in ["Copy", "Paste", "Delete"] {
+        assert!(
+            report.contains(&format!("  \"{item}\" ")),
+            "{item}: {report}"
+        );
+    }
+    assert!(
+        report.lines().any(|line| line.starts_with("probe 1,1 #")),
+        "{report}"
+    );
+
+    let unknown = Script::parse("page \"nowhere\"").unwrap();
+    let refused = shot::play(gpu.handles(), &unknown, folders(&scratch), &mut Vec::new());
+    assert!(matches!(refused, Err(ShotError::Page(_))));
+    assert!(
+        refused.unwrap_err().to_string().contains("\"Overlays\""),
+        "an unknown page lists the pages"
+    );
+
+    // A failed line names itself, and the chain prints why under it once.
+    let missing = Script::parse("size 640x400\nclick \"Nothing here\"").unwrap();
+    let refused =
+        shot::play(gpu.handles(), &missing, folders(&scratch), &mut Vec::new()).unwrap_err();
+    let ShotError::Play { line: 2, source } = &refused else {
+        panic!("{refused:?}");
+    };
+    let why = source.to_string();
+    assert_eq!(
+        ErrorChain(&RunError::from(refused)).to_string(),
+        format!("line 2 failed\ncaused by: {why}")
+    );
+}
+
+/// A script shot twice against itself reports the same picture; shot again on another page it
+/// reports the pixels that moved and writes the marked difference beside the picture. A run into
+/// the folder it compares with, by any name, is refused with the earlier picture untouched.
+#[test]
+fn a_shot_compares_with_an_earlier_run() {
+    let gpu = headless_test_gpu();
+    let first = Scratch::new("first");
+    let second = Scratch::new("second");
+    let script =
+        |page: &str| Script::parse(&format!("size 480x200\npage \"{page}\"\nshot view\n")).unwrap();
+    shot::play(
+        gpu.handles(),
+        &script("controls"),
+        folders(&first),
+        &mut Vec::new(),
+    )
+    .unwrap();
+
+    let mut report = Vec::new();
+    shot::play(
+        gpu.handles(),
+        &script("controls"),
+        against(&second, &first),
+        &mut report,
+    )
+    .unwrap();
+    let report = String::from_utf8(report).unwrap();
+    let earlier = first.0.join("view.png");
+    assert!(
+        report.contains(&format!("  against {}: the same", earlier.display())),
+        "{report}"
+    );
+    assert!(!second.0.join("view.diff.png").exists());
+
+    let mut report = Vec::new();
+    shot::play(
+        gpu.handles(),
+        &script("colors"),
+        against(&second, &first),
+        &mut report,
+    )
+    .unwrap();
+    let report = String::from_utf8(report).unwrap();
+    assert!(report.contains("pixels differ, by at most"), "{report}");
+    assert!(second.0.join("view.diff.png").exists());
+
+    // The same picture again leaves no difference of the run before.
+    shot::play(
+        gpu.handles(),
+        &script("controls"),
+        against(&second, &first),
+        &mut Vec::new(),
+    )
+    .unwrap();
+    assert!(!second.0.join("view.diff.png").exists());
+
+    let mut report = Vec::new();
+    let other = Script::parse("size 160x100\nshot view\n").unwrap();
+    shot::play(gpu.handles(), &other, against(&second, &first), &mut report).unwrap();
+    let report = String::from_utf8(report).unwrap();
+    assert!(report.contains(": 480x200, another size"), "{report}");
+    let mut report = Vec::new();
+    let unseen = Script::parse("size 160x100\nshot unseen\n").unwrap();
+    shot::play(
+        gpu.handles(),
+        &unseen,
+        against(&second, &first),
+        &mut report,
+    )
+    .unwrap();
+    assert!(String::from_utf8(report).unwrap().contains(": missing"));
+
+    let kept = fs::read(&earlier).unwrap();
+    let respelled = second.0.join("..").join(first.0.file_name().unwrap());
+    for out in [&first.0, &respelled] {
+        let refused = shot::play(
+            gpu.handles(),
+            &script("colors"),
+            Folders {
+                out,
+                against: Some(&first.0),
+            },
+            &mut Vec::new(),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(&refused, ShotError::SameFolder(path) if path == out),
+            "{refused:?}"
+        );
+    }
+    assert!(fs::read(&earlier).unwrap() == kept, "the earlier picture");
+    let absent = Folders {
+        out: &second.0,
+        against: Some(&first.0.join("absent")),
+    };
+    shot::play(gpu.handles(), &unseen, absent, &mut Vec::new()).unwrap();
+
+    // An earlier picture that is not a PNG is a read failure that names it, not a missing one
+    // or a failed write.
+    let broken = first.0.join("broken.png");
+    fs::write(&broken, b"not a png").unwrap();
+    let broken_script = Script::parse("size 160x100\nshot broken\n").unwrap();
+    let refused = shot::play(
+        gpu.handles(),
+        &broken_script,
+        against(&second, &first),
+        &mut Vec::new(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(&refused, ShotError::Read { path, .. } if *path == broken),
+        "{refused:?}"
+    );
+}
+
+/// The window opens on the first page, or on the one `--page` names, ignoring case; a page no
+/// page has and a flag with no page are refused before any window opens.
+#[test]
+fn page_opens_the_window_on_a_page() {
+    let mode = |args: &[&str]| Mode::of(args.iter().map(|&arg| arg.to_owned()));
+    assert!(matches!(mode(&[]), Ok(Mode::Window { page: 0 })));
+    // "overlays" is the sixth page.
+    assert!(matches!(
+        mode(&["--page", "OVERLAYS"]),
+        Ok(Mode::Window { page: 5 })
+    ));
+    let unknown = mode(&["--page", "nowhere"]).expect_err("no such page");
+    assert!(matches!(unknown, RunError::UnknownPage(_)), "{unknown:?}");
+    assert!(
+        unknown.to_string().starts_with("no page \"nowhere\""),
+        "{unknown}"
+    );
+    assert!(
+        matches!(mode(&["--page"]), Err(RunError::Usage)),
+        "no page named"
+    );
+    assert!(
+        matches!(mode(&["--page", "tabs", "more"]), Err(RunError::Usage)),
+        "one page"
+    );
+    assert!(matches!(mode(&["--frobnicate"]), Err(RunError::Usage)));
+}
+
+/// Every page settles and draws in `scheme`, over the rail's surround at the top-left texel and
+/// the page's ground at the top-right one, so a regression of one scheme fails on its own.
+fn draws_every_page(scheme: ColorScheme) {
+    let gpu = headless_test_gpu();
+    let mut h = Harness::builder(UVec2::new(480, 320))
+        .depth(HarnessDepth::gpu(gpu.handles()))
+        .build();
+    h.set_system_color_scheme(Some(scheme));
+    let palette = Palette::stock(scheme);
+    for (page, label) in Shell::page_labels().enumerate() {
+        let mut shell = Shell::open(page);
+        h.session(&mut shell).settle().unwrap();
+        let shot = h.session(&mut shell).shot(None).unwrap();
+        let texels = shot.image().texels();
+        let w = usize::try_from(shot.image().size().x).unwrap();
+        assert_eq!(texels[0], palette.surround.to_srgba8(), "{label}");
+        assert_eq!(texels[w - 1], palette.window_bg.to_srgba8(), "{label}");
+    }
+}
+
+#[test]
+fn every_page_draws_in_light() {
+    draws_every_page(ColorScheme::Light);
+}
+
+#[test]
+fn every_page_draws_in_dark() {
+    draws_every_page(ColorScheme::Dark);
+}
+
+/// Each page's census: draws, pipelines, bind groups, scissors, viewport pushes, vertex buffers and
+/// index buffers.
+#[rustfmt::skip]
+const CENSUS: [(&str, [u32; 7]); 24] = [
+    //                    draws  pipes  groups  scissors  viewports  vertex  index
+    ("Controls",         [    6,     3,      2,        3,         1,      4,     2]),
+    ("Colors",           [   10,     5,      9,        1,         3,      5,     2]),
+    ("Tabs",             [    4,     3,      2,        1,         1,      4,     2]),
+    ("Dock",             [    4,     3,      2,        1,         1,      4,     2]),
+    ("Custom widget",    [    4,     3,      2,        1,         1,      4,     2]),
+    ("Overlays",         [    9,     6,      6,        4,         3,      7,     3]),
+    ("Text input",       [    5,     2,      2,        3,         1,      3,     1]),
+    ("Focus & keyboard", [    4,     3,      2,        1,         1,      4,     2]),
+    ("Sizing & spacing", [    6,     3,      2,        3,         1,      4,     2]),
+    ("Containers",       [    5,     2,      2,        3,         1,      3,     1]),
+    ("Text",             [    3,     2,      2,        1,         1,      3,     1]),
+    ("Clip & transform", [    9,     3,      2,        6,         1,      4,     2]),
+    ("Scroll & zoom",    [    8,     2,      2,        6,         1,      3,     1]),
+    ("Shapes",           [    6,     4,      2,        3,         1,      3,     1]),
+    ("Strokes",          [    6,     3,      2,        3,         1,      4,     2]),
+    ("Gradients",        [    4,     3,      2,        1,         1,      3,     1]),
+    ("Shadows",          [   15,    13,      2,        3,         1,      7,     1]),
+    ("Materials",        [   18,    17,     26,        8,        13,     18,     7]),
+    ("Effects",          [    7,     4,      3,        4,         2,      4,     1]),
+    ("Icons",            [    3,     2,      2,        1,         1,      3,     1]),
+    ("Images",           [    6,     5,      5,        1,         3,      5,     2]),
+    ("Motion",           [   12,     9,      2,        5,         1,      9,     7]),
+    ("GPU view",         [    4,     4,      4,        1,         3,      4,     1]),
+    ("App & windows",    [    5,     2,      2,        3,         1,      3,     1]),
+];
+
+/// The census: the calls each page's main pass records, at the bench window's logical size,
+/// repainted whole by a resize of 2 px, as `docs/research/2026-11-10-draw-calls.md` counts them:
+/// a change to batching moves these. At scale 1, which draws what scale 2 does over a quarter of
+/// the pixels.
+#[test]
+fn every_page_records_its_census() {
+    let gpu = headless_test_gpu();
+    let size = UVec2::new(1280, 720);
+    let mut h = Harness::builder(size)
+        .depth(HarnessDepth::gpu(gpu.handles()))
+        .build();
+    let mut census = Vec::new();
+    for (page, label) in Shell::page_labels().enumerate() {
+        h.resize(size);
+        let mut shell = Shell::open(page);
+        h.session(&mut shell).settle().unwrap();
+        h.resize(size + UVec2::new(2, 0));
+        h.session(&mut shell).settle().unwrap();
+        let counts = main_pass_counts(h.ui());
+        census.push((
+            label,
+            [
+                counts.draws,
+                counts.pipelines,
+                counts.groups,
+                counts.scissors,
+                counts.viewports,
+                counts.vertex_buffers,
+                counts.index_buffers,
+            ],
+        ));
+    }
+    assert_eq!(census, CENSUS);
+}

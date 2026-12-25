@@ -4,18 +4,18 @@
 rustflags = ["-C", "target-cpu=x86-64-v3"]
 
 [alias]
-# The nowinit lanes leave the showcase out: it needs winit, which would turn the feature on for
+# The nowinit lanes leave both showcases out: they need winit, which would turn the feature on for
 # palantir too.
 # `build.warnings` denies cargo's own lints, as `unused_dependencies`, which clippy's `-D warnings`
 # leaves out.
 gate-lint = "clippy --workspace --all-targets --all-features --keep-going --config build.warnings=\"deny\" -- -D warnings"
-gate-lint-nowinit = "clippy --workspace --exclude palantir-showcase --all-targets --no-default-features --features internals --keep-going --config build.warnings=\"deny\" -- -D warnings"
+gate-lint-nowinit = "clippy --workspace --exclude palantir-showcase --exclude palantir-showcase2 --all-targets --no-default-features --features internals --keep-going --config build.warnings=\"deny\" -- -D warnings"
 gate-ship = "clippy --workspace --release --keep-going --config build.warnings=\"deny\" -- -D warnings"
-gate-ship-nowinit = "clippy --workspace --exclude palantir-showcase --release --no-default-features --keep-going --config build.warnings=\"deny\" -- -D warnings"
+gate-ship-nowinit = "clippy --workspace --exclude palantir-showcase --exclude palantir-showcase2 --release --no-default-features --keep-going --config build.warnings=\"deny\" -- -D warnings"
 # The visual suite's `#[ignore]`d tests hold a golden, which is local to an adapter, or take
 # seconds: `visual` runs them too.
 gate-test = "test --workspace --lib --test alloc --test visual --example reel --no-fail-fast --features internals,png,gpu-debug-markers"
-gate-test-nowinit = "test --workspace --exclude palantir-showcase --lib --no-default-features --features internals --no-fail-fast"
+gate-test-nowinit = "test --workspace --exclude palantir-showcase --exclude palantir-showcase2 --lib --no-default-features --features internals --no-fail-fast"
 # `-D warnings` through a `cfg(all())` entry, as an env `RUSTDOCFLAGS` would replace the x86-64-v3
 # flags. A build directory of its own, as cargo locks one for each command and this lane runs
 # rustdoc on one core for most of a minute beside the others, as rust-analyzer's `cargo.targetDir`
@@ -24,6 +24,7 @@ gate-doc = 'doc --workspace --no-deps --document-private-items --all-features --
 gate-doctest = "test --workspace --doc --no-fail-fast --features internals,png,gpu-debug-markers"
 visual = "test --workspace --features internals,png,gpu-debug-markers --test visual -- --include-ignored"
 shot = "run -p palantir-showcase -- --shot"
+shot2 = "run -p palantir-showcase2 -- --shot"
 reel = "run -p palantir-showcase --example reel --profile release-dev --features internals --"
 # One bench target: the criterion cases, or the study its first argument names, as
 # `damage-sweep` and `atlas-memory` pass theirs. `--bench *`, not `--benches`, which also selects

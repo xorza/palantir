@@ -138,7 +138,7 @@ inherits = "release"
 lto = false
 
 [workspace]
-members = ["palantir-derive", "palantir-showcase"]
+members = ["palantir-derive", "palantir-showcase", "palantir-showcase2"]
 
 [workspace.dependencies]
 backtrace = { version = "0.3", default-features = false, features = ["std"] }

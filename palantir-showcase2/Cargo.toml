@@ -1,0 +1,36 @@
+[package]
+name = "palantir-showcase2"
+version = "1.0.0"
+authors = ["xxorza <xxorza@gmail.com>"]
+edition = "2024"
+license = "(MIT OR Apache-2.0) AND OFL-1.1"
+publish = false
+repository = "https://github.com/xorza/palantir"
+description = """
+The next tour of palantir's widgets, reworked page by page beside `palantir-showcase` until it
+takes its place
+"""
+
+[lib]
+bench = false
+
+[[bin]]
+bench = false
+name = "palantir-showcase2"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+bytemuck = { workspace = true }
+palantir = { workspace = true, features = ["winit", "png"] }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+palantir = { workspace = true, features = ["internals"] }
+
+[features]
+internals = ["palantir/internals"]
+profile-with-tracy = ["palantir/profile-with-tracy"]
+
+[lints]
+workspace = true
