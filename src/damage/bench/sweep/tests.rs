@@ -1,5 +1,6 @@
 //! A sweep's decisions, arms and scores on hand-worked inputs.
 
+use crate::bench::backends::Backends;
 use crate::bench::scene::{BENCH_DPR, BENCH_SURFACE, Scene};
 use crate::damage::bench::POLICY_CASES;
 use crate::damage::bench::sweep::args::SweepArgs;
@@ -11,8 +12,8 @@ use crate::damage::bench::sweep::policy::{Decision, FrameFacts, Policy, Promote}
 use crate::damage::bench::sweep::report::beating;
 use crate::damage::bench::sweep::scenario::{REFERENCE, Scope, catalog, named};
 use crate::damage::bench::sweep::score::{ArmCost, ArmSamples, PolicyScore, ScenarioCosts, score};
-use crate::damage::bench::sweep::selected;
 use crate::damage::bench::sweep::stage::Stage;
+use crate::damage::bench::sweep::{run_args, selected};
 use crate::damage::region::{DAMAGE_RECT_CAP, MergePolicy};
 use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
@@ -864,4 +865,15 @@ fn a_session_records_what_its_script_damages() {
     {
         assert!(window.contains_rect(*rect), "{rect:?}");
     }
+}
+
+/// A sweep of a run with no GPU fails; listing its cases needs none.
+#[test]
+fn a_sweep_without_a_gpu_fails_and_its_list_does_not() {
+    let swept = |args: &[&str]| {
+        let args = SweepArgs::parse(args.iter().map(|&arg| arg.to_owned())).unwrap();
+        run_args::<SmallScene>(&args, Backends::none, &mut Vec::new())
+    };
+    assert!(matches!(swept(&["scene/"]), Err(SweepError::NoGpu)));
+    swept(&["scene/", "--list"]).unwrap();
 }

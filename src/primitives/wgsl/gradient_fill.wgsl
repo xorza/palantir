@@ -1,7 +1,7 @@
-// A gradient fill at a point of a shape's own 0..1 frame: the kind's parameter, spread, and the
-// LUT's color times the fill. The includer includes `gradient_lut.wgsl`.
+// A gradient fill at a point of a shape's own 0..1 frame: the kind's parameter and the LUT's
+// color times the fill. The includer includes `gradient_lut.wgsl`.
 
-// Divide-by-zero guard on object-local axes (a quad's size, a gradient's span, a radial radius).
+// Divide-by-zero guard on object-local axes (a quad's size, a radial radius).
 // A gradient of anything smaller is degenerate.
 const PALANTIR_ZERO_EPS: f32 = 1e-6;
 
@@ -19,7 +19,7 @@ const PALANTIR_FILL_RADIAL:       u32 = /*{FILL_RADIAL}*/;
 const PALANTIR_SPREAD_SHIFT: u32 = /*{SPREAD_SHIFT}*/;
 const PALANTIR_SPREAD_MASK: u32 = /*{SPREAD_MASK}*/;
 
-// Spread mode, only meaningful for gradients; `Pad` is the fallback below.
+// Spread mode, a radial gradient's; `Pad` is the fallback below.
 const PALANTIR_SPREAD_REPEAT:  u32 = /*{SPREAD_REPEAT}*/;
 const PALANTIR_SPREAD_REFLECT: u32 = /*{SPREAD_REFLECT}*/;
 const PALANTIR_TAU: f32 = 6.2831853;
@@ -37,6 +37,12 @@ fn palantir_apply_spread(t: f32, mode: u32) -> f32 {
     return clamp(t, 0.0, 1.0);
 }
 
+// A linear gradient's parameter at `local01`, `axis` its direction and the projections of its two
+// ends. They span the box, so only the antialiased rim reads past them: it takes the end stop.
+fn palantir_linear_t(local01: vec2<f32>, axis: vec4<f32>) -> f32 {
+    return clamp((dot(local01, axis.xy) - axis.z) / (axis.w - axis.z), 0.0, 1.0);
+}
+
 // A radial gradient's parameter at `local01`, spread: 1 on the ellipse of center `axis.xy` and radii
 // `axis.zw`. An ellipse of no area ends at its center, so every point lies past the last stop,
 // whatever the spread, as SVG 2 paints a radius of 0.
@@ -51,17 +57,11 @@ fn palantir_radial_t(local01: vec2<f32>, axis: vec4<f32>, spread: u32) -> f32 {
 // The gradient of `fill_kind` at `local01`, a point of the quad's own 0..1 frame, times `fill`.
 fn palantir_gradient_fill(local01: vec2<f32>, fill_kind: u32, fill_axis: vec4<f32>, lut_row: u32, fill: vec4<f32>) -> vec4<f32> {
     let kind = fill_kind & PALANTIR_FILL_TAG_MASK;
-    let spread  = (fill_kind >> PALANTIR_SPREAD_SHIFT) & PALANTIR_SPREAD_MASK;
     var t: f32;
     if (kind == PALANTIR_FILL_LINEAR) {
-        let axis = fill_axis.xy;
-        let t0   = fill_axis.z;
-        let t1   = fill_axis.w;
-        let raw  = dot(local01, axis);
-        let span = t1 - t0;
-        let span_safe = select(1.0, span, abs(span) > PALANTIR_ZERO_EPS);
-        t = palantir_apply_spread((raw - t0) / span_safe, spread);
+        t = palantir_linear_t(local01, fill_axis);
     } else if (kind == PALANTIR_FILL_RADIAL) {
+        let spread = (fill_kind >> PALANTIR_SPREAD_SHIFT) & PALANTIR_SPREAD_MASK;
         t = palantir_radial_t(local01, fill_axis, spread);
     } else {
         // Conic, the remaining kind (`FillBrush::of`): clockwise on screen, as y points down.
@@ -70,7 +70,7 @@ fn palantir_gradient_fill(local01: vec2<f32>, fill_kind: u32, fill_axis: vec4<f3
         let start_angle = fill_axis.z;
         let p           = local01 - center;
         let theta       = atan2(p.y, p.x);
-        t = palantir_apply_spread(fract((theta - start_angle) / PALANTIR_TAU + 1.0), spread);
+        t = fract((theta - start_angle) / PALANTIR_TAU + 1.0);
     }
     // `fill` multiplies the straight sample, channel by channel. It is white for every gradient,
     // with its alpha scaled by a paint animation's fade. See `BrushSource::gpu_fill`.

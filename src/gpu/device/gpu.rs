@@ -1,5 +1,6 @@
 //! The device and queue Palantir draws with.
 
+use crate::common::executor;
 use crate::gpu::device::backbuffer_out::BackbufferOut;
 use crate::gpu::device::copy_pitch::CopyPitch;
 use crate::gpu::device::device_health::DeviceHealth;
@@ -167,6 +168,21 @@ impl Gpu {
         self.health.is_lost()
     }
 
+    /// Run `call` and give back the validation error it raised, which else is a caller's bug and
+    /// panics: for a call the platform itself may refuse. `None` on a lost device, whose errors
+    /// say nothing.
+    #[cfg_attr(
+        all(not(feature = "winit"), not(test)),
+        expect(dead_code, reason = "only a window's swapchain is refused")
+    )]
+    pub(crate) fn refusal_of(&self, call: impl FnOnce()) -> Option<wgpu::Error> {
+        let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        call();
+        // A native device answers at once.
+        let error = executor::block_on(scope.pop());
+        error.filter(|_| !self.is_lost())
+    }
+
     /// Run the map and work-done callbacks of the submissions the device has finished, without
     /// blocking.
     ///
@@ -320,6 +336,39 @@ mod tests {
         invalid_buffer(&gpu.device);
         gpu.wait();
         gpu.poll();
+    }
+
+    /// The error of a refused call comes back and ends nothing: a texture of no width, which wgpu
+    /// refuses. A call that raises none gives `None`, and so does the refused one on a lost device.
+    #[test]
+    fn a_refusal_comes_back_and_a_lost_device_has_none() {
+        let gpu = isolated_headless_test_gpu();
+        let empty_texture = || {
+            let _ = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("palantir.test.empty"),
+                size: wgpu::Extent3d {
+                    width: 0,
+                    height: 4,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            });
+        };
+        let refusal = gpu.refusal_of(empty_texture);
+        assert!(
+            matches!(refusal, Some(wgpu::Error::Validation { .. })),
+            "{refusal:?}"
+        );
+        assert!(!gpu.is_lost());
+        assert!(gpu.refusal_of(|| ()).is_none());
+        gpu.lose();
+        assert!(gpu.refusal_of(empty_texture).is_none());
     }
 
     /// A predicate that never holds, a map no one started, ends the wait at its bound (20 ms here)

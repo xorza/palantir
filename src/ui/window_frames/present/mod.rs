@@ -344,8 +344,7 @@ impl WindowFrames {
     }
 
     /// Encode and compose the frame `plan` paints, under the ledger's tickets, its gradients in
-    /// `rows`, and list every `GpuView` the window records as the backend's retention roster:
-    /// recorded, not painted, so a culled unchanged view keeps its texture.
+    /// `rows`.
     fn build(&self, frontend: &mut Frontend, rows: &mut RowTable, plan: RenderPlan) {
         frontend.build(
             self.ui.frame_scene(),

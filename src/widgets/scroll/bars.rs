@@ -145,7 +145,7 @@ impl Bars {
 ///   overflow, so a Hug ancestor doesn't shift when overflow toggles.
 /// - [`Self::Overlay`]: no gutter; the bar paints **over** the content's
 ///   far-edge strip on overflow (macOS-style).
-/// - [`Self::Hidden`]: no bar, no gutter; wheel / touchpad / drag still pan, for
+/// - [`Self::Hidden`]: no bar, no gutter; wheel, touchpad and keys still pan, for
 ///   canvas-style scopes.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub enum BarMode {

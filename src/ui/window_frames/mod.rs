@@ -31,6 +31,7 @@ use crate::scene::node::Node;
 use crate::ui::Ui;
 use crate::ui::app::{App, RecordPass};
 use crate::ui::frame_report::{FramePaint, FrameProcessing, RecordedFrame};
+use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::frame_runtime::{FrameClassifyInput, FramePlan, RecordBaseline};
 use crate::ui::frame_stats_readout;
 use crate::ui::resources::UiResources;
@@ -147,9 +148,9 @@ impl WindowFrames {
 
     /// Have the next frame record what another window's frame, or a change made outside every
     /// frame, did to the app. It outlives a skipped frame.
-    #[cfg(feature = "winit")]
-    pub(crate) const fn request_follow(&mut self) {
-        self.ui.frame_runtime.request_follow();
+    #[cfg(any(test, feature = "winit"))]
+    pub(crate) fn request_follow(&mut self, cause: FrameCause) {
+        self.ui.frame_runtime.request_follow(cause);
     }
 
     /// Feed an event that arrived at `now`. The winit host stamps it on an input clock of its
@@ -205,14 +206,11 @@ impl WindowFrames {
         drained
     }
 
-    /// The scale the current cascade was laid out at; a host divides event
-    /// positions by it. `None` before the first frame.
+    /// The scale the current cascade was laid out at; a host divides event positions by it. `None`
+    /// before the first frame.
     #[cfg(any(test, feature = "winit"))]
-    pub(crate) fn laid_out_scale(&self) -> Option<f32> {
-        self.ui
-            .frame_runtime
-            .prev_stamp
-            .map(|stamp| stamp.display.scale_factor())
+    pub(crate) fn arranged_scale(&self) -> Option<f32> {
+        self.ui.input.arranged_scale()
     }
 
     /// Set the last frame's stamp. `Some` makes the next frame warm (skips warmup); `None` is a
@@ -269,19 +267,12 @@ impl WindowFrames {
         // Before the theme moves on, so a transition it starts reads this frame's motion.
         self.ui.frame_runtime.preferences = self.ui.resources.settings().resolve();
         self.ui.advance_theme();
-        if let Some(themes) = self.ui.window_theme.take_replaced() {
-            let effects = self.ui.resources.effects();
-            for theme in themes {
-                theme.press_effects(|name| effects.want(name));
-                theme.materials(|material| effects.want_material(material.effect));
-            }
-        }
         self.ui.frame_runtime.take_frame_slot();
         self.ui
             .frame_runtime
             .tick_text_clock(self.ui.resources.text());
         let display_frame = self.ui.resources.text().frame();
-        self.ui.resources.images().advance_streams(display_frame);
+        self.ui.resources.images().open_frame(display_frame);
         if self.target_marks.outlives(self.ui.debug_overlay()) {
             self.damage_base = DamageBase::Discarded;
         }
@@ -347,9 +338,7 @@ impl WindowFrames {
         }
         // Pass B is the frame's last, so a relayout it asks for takes the next frame. Refused:
         // dropping the ask, which leaves the frame stale until input.
-        if self.ui.frame_runtime.carry_relayout() {
-            self.ui.frame_runtime.request_repaint();
-        }
+        self.ui.frame_runtime.carry_relayout();
         self.finalize_frame();
         if double_layout {
             FrameProcessing::DoubleLayout
@@ -358,9 +347,18 @@ impl WindowFrames {
         }
     }
 
-    /// The frame's exit on every path: its damage, the next paint-animation wake, the clock's and
-    /// the input's frame boundaries, and the report.
+    /// The frame's exit on every path: the effects its themes name, its damage, the next
+    /// paint-animation wake, the clock's and the input's frame boundaries, and the report.
     fn close_frame(&mut self, plan: FramePlan, processing: FrameProcessing) -> RecordedFrame {
+        // After the app ran, so a theme it set in this frame is wanted before the frame is built, and
+        // a stock theme it replaced in the warmup builds nothing.
+        if let Some(themes) = self.ui.window_theme.take_replaced() {
+            let effects = self.ui.resources.effects();
+            for theme in themes {
+                theme.press_effects(|name| effects.want(name));
+                theme.materials(|material| effects.want_material(material.effect));
+            }
+        }
         let surface = self.ui.frame_runtime.stamp().display.logical_rect();
         let prev_time = self.ui.frame_runtime.prev_stamp.map(|s| s.time);
         let baseline = FrameBaseline {
@@ -407,11 +405,15 @@ impl WindowFrames {
         }
 
         // A frame that only follows leads none, but where it changed an image another window draws.
-        let leads = matches!(plan, FramePlan::FullRecord { leads: true, .. })
-            || self
-                .ui
-                .frame_runtime
-                .images_moved(self.ui.resources.images().epoch());
+        let images_moved = self
+            .ui
+            .frame_runtime
+            .images_moved(self.ui.resources.images().epoch());
+        let leads = match plan {
+            _ if images_moved => Some(FrameCause::Driven),
+            FramePlan::PaintOnly => None,
+            FramePlan::FullRecord { leads, .. } => leads,
+        };
 
         RecordedFrame {
             repaint_requested: self.ui.frame_runtime.repaint_requested(),
@@ -526,15 +528,23 @@ impl WindowFrames {
             self.ui.frame_runtime.stamp().display.logical_rect(),
             &mut self.ui.input.arranged.layout,
         );
+        let display = self.ui.frame_runtime.stamp().display;
+        let arranged_at = self.ui.input.arranged_scale();
         self.cascade.run(
             CascadeSource {
                 forest: &self.ui.forest,
                 layout: &self.ui.input.arranged.layout,
-                display: self.ui.frame_runtime.stamp().display,
+                display,
                 font_epoch: self.ui.resources.text().font_epoch(),
             },
             &mut self.ui.input.arranged.cascade,
         );
+        let scale = display.scale_factor();
+        if let Some(arranged_at) = arranged_at
+            && arranged_at != scale
+        {
+            self.ui.input.restate_scale(arranged_at, scale);
+        }
         if self.ui.layout_reads.is_stale(&self.ui.input.arranged) {
             self.ui.frame_runtime.request_relayout();
         }
@@ -552,9 +562,7 @@ impl WindowFrames {
             .sweep(removed, self.ui.frame_runtime.render_frame_idx);
 
         let hover_moved = self.ui.input.settle();
-        if self.ui.frame_runtime.carry_hover(hover_moved) {
-            self.ui.frame_runtime.request_repaint();
-        }
+        self.ui.frame_runtime.carry_hover(hover_moved);
     }
 }
 

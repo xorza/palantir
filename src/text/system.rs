@@ -9,10 +9,11 @@
 //! The slots are a measurement cache in front of the shaper's content-keyed one. A row answers
 //! its run's root and last bounded extent without the shaper, even once the shaped buffer is
 //! evicted, which is why it holds its own copy of the text to verify a request against. It also
-//! holds the last bounded key its run answered, the only record of which buffer to
-//! [demote](TextShaper::supersede) when the row stops answering through it; supersession makes
-//! the shaped-buffer cache's probation window reachable (`PROBATION_KEEP_FRAMES`) and so bounds
-//! a resize drag.
+//! [holds](TextShaper::hold) the keys it answers through, at most three: its root's and each
+//! [`BoundSlot`]'s. A buffer that painted stays while a row holds it. A row that moves on gives the
+//! old key up [demoted](TextShaper::supersede), which makes the shaped-buffer cache's probation
+//! window reachable (`PROBATION_KEEP_FRAMES`) and so bounds a resize drag; one whose widget left
+//! [releases](TextShaper::release) all three.
 //!
 //! A row is verified once per layout run ([`TextSystem::begin_run`]): a run asks each slot for
 //! one text, its intrinsic query first and its measure after, so the second ask compares the key
@@ -86,16 +87,25 @@ impl TextSystem {
     /// Drops every reuse row when the font database has moved, reporting whether it did; the
     /// caller owes the layout measure cache the same. A font load changes a row's answer without
     /// changing its key (see [`TextShaper::font_epoch`]). Pulled once per layout run so
-    /// `Ui::load_font` stays `&self`. Rows are dropped, not
-    /// [superseded](TextShaper::supersede), as their buffers are gone.
+    /// `Ui::load_font` stays `&self`.
     pub(crate) fn sync_fonts(&mut self) -> bool {
         let epoch = self.shaper.font_epoch();
         if self.font_epoch == epoch {
             return false;
         }
         self.font_epoch = epoch;
-        self.entries.clear();
+        self.drop_rows();
         true
+    }
+
+    fn drop_rows(&mut self) {
+        #[expect(
+            clippy::iter_over_hash_type,
+            reason = "each row gives up its own keys, so the order changes nothing"
+        )]
+        for (_, row) in self.entries.drain() {
+            row.release(&self.shaper);
+        }
     }
 
     /// Drops every row belonging to a widget that vanished.
@@ -121,17 +131,14 @@ impl TextSystem {
 
     /// Drops the rows `widget_id` no longer records: ordinals `count` and up. Called only by
     /// the pass that just measured the widget; one the measure cache short-circuited keeps every
-    /// row. Dropped, not [retired](TextReuseEntry::retire): a list that shrank may grow back, and
+    /// row. Released, not [retired](TextReuseEntry::retire): a list that shrank may grow back, and
     /// demoting its buffers would cost a reshape.
     pub(crate) fn trim_rows(&mut self, widget_id: WidgetId, count: u16) {
         for ordinal in count..=u16::MAX {
-            if self
-                .entries
-                .remove(&TextRunSlot { widget_id, ordinal })
-                .is_none()
-            {
+            let Some(row) = self.entries.remove(&TextRunSlot { widget_id, ordinal }) else {
                 return;
-            }
+            };
+            row.release(&self.shaper);
         }
     }
 
@@ -197,7 +204,7 @@ impl TextSystem {
         };
         let entry = Self::refresh(entries, shaper, row, *run);
         if !wrap_policy.truncates() {
-            entry.natural.release(shaper, request.key);
+            entry.natural.supersede(shaper, request.key);
         }
 
         let stable_from_w = if wrap_policy.line_fit().is_some() {
@@ -207,7 +214,7 @@ impl TextSystem {
         };
         let bound = match wrap_policy.commit(available_width, halign, || entry.root) {
             WrapCommit::Root { extent } => {
-                entry.wrap.release(shaper, request.key);
+                entry.wrap.supersede(shaper, request.key);
                 let stable_from_w = if wrap_policy.truncates() {
                     // The fit test is monotone in width.
                     extent.size.w.min(available_width.unwrap_or(f32::INFINITY))
@@ -247,13 +254,17 @@ impl TextSystem {
             request,
             floor,
         } = row;
-        let entry = entries.entry(slot).or_insert_with(|| TextReuseEntry {
-            key: request.key,
-            text: request.text.to_owned(),
-            root: shaper.root(request, floor),
-            natural: BoundSlot::default(),
-            wrap: BoundSlot::default(),
-            verified_in: run,
+        let entry = entries.entry(slot).or_insert_with(|| {
+            let root = shaper.root(request, floor);
+            shaper.hold(request.key);
+            TextReuseEntry {
+                key: request.key,
+                text: request.text.to_owned(),
+                root,
+                natural: BoundSlot::default(),
+                wrap: BoundSlot::default(),
+                verified_in: run,
+            }
         });
         let verified = entry.verified_in == run && entry.key == request.key;
         debug_assert!(
@@ -263,6 +274,7 @@ impl TextSystem {
         entry.verified_in = run;
         if !verified && !entry.answers(request) {
             entry.retire(shaper);
+            shaper.hold(request.key);
             entry.key = request.key;
             entry.text.clear();
             entry.text.push_str(request.text);
@@ -320,11 +332,21 @@ struct TextReuseEntry {
 }
 
 impl TextReuseEntry {
-    /// Demote every buffer this row was the last reference to, as it moves to another run.
+    /// Give up every key, as this row moves to another run.
     fn retire(&mut self, shaper: &TextShaper) {
-        self.natural.release(shaper, self.key);
-        self.wrap.release(shaper, self.key);
+        self.natural.supersede(shaper, self.key);
+        self.wrap.supersede(shaper, self.key);
         shaper.supersede(self.key);
+    }
+
+    /// Give up every key, as this row's widget left.
+    fn release(self, shaper: &TextShaper) {
+        for BoundSlot(shape) in [self.natural, self.wrap] {
+            if let Some(shape) = shape {
+                shaper.release(self.key.with_bound(shape.bound));
+            }
+        }
+        shaper.release(self.key);
     }
 
     fn answers(&self, request: TextShapeRequest<'_>) -> bool {
@@ -346,7 +368,7 @@ struct BoundShape {
 
 impl BoundSlot {
     /// `request`'s extent at `bound`, from this slot where it holds that bound, else shaped, with
-    /// the buffer it held before demoted.
+    /// the key it held before given up.
     fn resolve(
         &mut self,
         shaper: &TextShaper,
@@ -356,19 +378,25 @@ impl BoundSlot {
         if let Some(shape) = self.0.filter(|shape| shape.bound == bound) {
             return shape.extent;
         }
-        let extent = shaper.resolve(request.with_bound(bound));
-        self.release(shaper, request.key);
+        let bounded = request.with_bound(bound);
+        let extent = shaper.resolve(bounded);
+        shaper.hold(bounded.key);
+        self.supersede(shaper, request.key);
         self.0 = Some(BoundShape { bound, extent });
         extent
     }
 
-    /// Gives up the shape of the row under `key`, demoting its buffer. The one demotion path: that
-    /// buffer has no other reference, so every way a row stops answering through the slot owes the
-    /// same `supersede`, or it is stranded on the protected window.
-    fn release(&mut self, shaper: &TextShaper, key: TextShapeKey) {
+    /// Gives up the shape of the row under `key`, as the row moves on from it.
+    fn supersede(&mut self, shaper: &TextShaper, key: TextShapeKey) {
         if let Some(shape) = self.0.take() {
             shaper.supersede(key.with_bound(shape.bound));
         }
+    }
+}
+
+impl Drop for TextSystem {
+    fn drop(&mut self) {
+        self.drop_rows();
     }
 }
 

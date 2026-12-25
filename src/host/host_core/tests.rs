@@ -26,7 +26,7 @@ use crate::primitives::paint::shadow::Shadow;
 use crate::shape::Shape;
 use crate::shape::icon_paint::IconPaint;
 use crate::shape::image_paint::ImagePaint;
-use crate::shape::paint_animation::{PaintAnimation, PaintRepeat};
+use crate::shape::paint_animation::PaintAnimation;
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::ui::Ui;
@@ -643,11 +643,7 @@ fn a_replaced_icon_set_stops_no_window_that_turns_it() {
         move |ui: &mut Ui| {
             ui.add_shape(Shape::rect(), IconPaint::new(mark))
                 .unwrap()
-                .animate(
-                    PaintAnimation::turn(0.0, 1.0)
-                        .with_repeat(PaintRepeat::Forever)
-                        .with_motion(MotionRole::Essential),
-                );
+                .animate(PaintAnimation::turn(0.0, 1.0).with_motion(MotionRole::Essential));
         }
     };
     let step = Duration::from_millis(100);
@@ -693,8 +689,7 @@ fn an_updated_image_changes_in_a_window_that_only_blinks() {
         .animate(
             PaintAnimation::alpha(0.0, 1.0)
                 .with_period(half * 2)
-                .with_steps(NonZeroU32::new(2).unwrap())
-                .with_repeat(PaintRepeat::Forever),
+                .with_steps(NonZeroU32::new(2).unwrap()),
         );
     };
     let far = |pair: &Pair| pair.targets[1].read_back().texel(UVec2::splat(12));

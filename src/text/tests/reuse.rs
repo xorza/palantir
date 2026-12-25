@@ -344,26 +344,55 @@ fn scrolled_away_run_keeps_the_protected_window() {
         "the bounded buffer must survive the scroll — only the root reshapes",
     );
 
+    frame_end_removing(&mut text, &WidgetIdSet::from_iter([widget_id]));
     idle(
         &mut text,
         RENDERED_RUN_KEEP_FRAMES + RENDERED_RUN_KEEP_SPREAD_MASK + 1,
     );
-    assert!(
-        !text.shaper().has_cosmic_buffer(key),
-        "premise: the window lapsed"
-    );
+    assert!(!text.shaper().has_cosmic_buffer(key), "the window lapsed");
+}
+
+/// A calm frame replays its encoded runs and reads no shape, so a run on screen keeps its buffer
+/// for as long as a row holds it, however many frames that is. Its widget gone, the buffer goes
+/// after the protected window, at most 120 + 15 + 1 frames, and its lines 120 + 1 frames later.
+#[test]
+fn a_run_on_screen_keeps_its_shape_and_loses_it_after_its_widget() {
+    let mut text = TextSystem::cosmic();
+    let widget_id = WidgetId::from_hash("calm");
+    let key = text.drive_visible(slot(widget_id), "calm content", 200.0);
+
+    idle(&mut text, 332);
     let before = text.shaper().cache_counts();
+    text.shaper()
+        .render_ensure(TextShapeRequest::for_key("calm content", key).unwrap());
     assert_eq!(
-        text.drive_visible(slot(widget_id), "row content", 200.0),
-        key
+        text.drive(slot(widget_id), "calm content", 200.0),
+        key,
+        "the row answers for layout"
     );
-    assert_eq!(
-        (text.shaper().cache_counts() - before).shapes,
-        1,
-        "a cold return rebuilds the buffer the renderer replays — and only \
-         that: the reuse row still holds both measurements, so layout asks \
-         for nothing",
-    );
+    assert_eq!((text.shaper().cache_counts() - before).shapes, 0);
+
+    frame_end_removing(&mut text, &WidgetIdSet::from_iter([widget_id]));
+    idle(&mut text, RENDERED_RUN_KEEP_FRAMES - 1);
+    assert_eq!(text.shaper().cosmic_cache_len(), 1, "it may return");
+    idle(&mut text, 257 - RENDERED_RUN_KEEP_FRAMES);
+    assert_eq!(text.shaper().cosmic_cache_len(), 0);
+    assert_eq!(text.shaper().cosmic_kept_len(), 0);
+}
+
+/// Two windows share one shaper. A window that closes gives its keys up, and the buffer stays for
+/// the row of the other.
+#[test]
+fn a_closed_window_leaves_a_shared_buffer_to_the_other() {
+    let mut kept = TextSystem::cosmic();
+    let mut closed = TextSystem::new(kept.shaper().clone());
+    let s = slot(WidgetId::from_hash("title"));
+    let key = kept.drive_visible(s, "shared", 200.0);
+    assert_eq!(closed.drive_visible(s, "shared", 200.0), key);
+
+    drop(closed);
+    idle(&mut kept, 300);
+    assert!(kept.shaper().has_cosmic_buffer(key));
 }
 
 /// Demotion, not eviction: a label alternating between widths, or a drag reversing, returns inside
@@ -450,11 +479,10 @@ fn typing_supersedes_both_the_root_and_its_bounded_resolve() {
     );
 }
 
-/// Known cost, pinned: two slots can hold one key (repeated cell text) and supersession is
-/// per-slot, so one moving on demotes a buffer the other uses. Worst case one reshape, accepted
-/// over refcounting.
+/// Two slots can hold one key, as repeated cell text does: one that moves on leaves the buffer to
+/// the other, and the last one to move on demotes it.
 #[test]
-fn shared_key_demotes_early_and_costs_at_most_one_reshape() {
+fn a_shared_key_is_demoted_by_the_last_row_to_leave_it() {
     let mut text = TextSystem::cosmic();
     let (a, b) = (
         slot(WidgetId::from_hash("cell a")),
@@ -468,18 +496,11 @@ fn shared_key_demotes_early_and_costs_at_most_one_reshape() {
 
     text.drive_visible(a, "12.5", 60.0);
     idle(&mut text, PROBATION_KEEP_FRAMES + 2);
-    assert!(
-        !text.shaper().has_cosmic_buffer(shared),
-        "premise: the shared buffer is demoted by a's move",
-    );
-
-    // Bounded at one reshape: `b` recovers on its next ask.
     let before = text.shaper().cache_counts();
-    let recovered = text.drive_visible(b, "—", 60.0);
-    assert_eq!(recovered, shared);
-    assert_eq!(
-        (text.shaper().cache_counts() - before).shapes,
-        1,
-        "recovery costs one reshape — no more",
-    );
+    assert_eq!(text.drive_visible(b, "—", 60.0), shared);
+    assert_eq!((text.shaper().cache_counts() - before).shapes, 0);
+
+    text.drive_visible(b, "12.5", 60.0);
+    idle(&mut text, PROBATION_KEEP_FRAMES + 1);
+    assert!(!text.shaper().has_cosmic_buffer(shared));
 }

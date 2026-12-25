@@ -42,6 +42,7 @@ mod frame_present;
 mod frame_summary;
 pub(crate) mod handle;
 mod input;
+mod loop_next;
 mod native;
 mod owned_input_event;
 #[cfg_attr(target_os = "macos", path = "platform/macos.rs")]
@@ -88,13 +89,14 @@ use std::time::Instant;
 use glam::UVec2;
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::window::WindowId;
 
 use crate::host::winit::config::WinitHostConfig;
 use crate::host::winit::error::WinitHostError;
 use crate::host::winit::frame_present::FramePresent;
 use crate::host::winit::handle::HostHandle;
+use crate::host::winit::loop_next::LoopNext;
 use crate::host::winit::runtime::WinitRuntime;
 use crate::host::winit::user_event::{MainTask, UserEvent};
 use crate::host::winit::window::FrameTurn;
@@ -130,7 +132,8 @@ impl<T: 'static> fmt::Debug for Bootstrap<T> {
 enum HostPhase<T: 'static> {
     Bootstrap(Bootstrap<T>),
     Running(Box<WinitRuntime<T>>),
-    Failed(WinitHostError),
+    /// The loop ends with this: a failure, or a quit before the first window.
+    Ended(Result<(), WinitHostError>),
 }
 
 impl<T: 'static> fmt::Debug for HostPhase<T> {
@@ -138,7 +141,7 @@ impl<T: 'static> fmt::Debug for HostPhase<T> {
         match self {
             Self::Bootstrap(bootstrap) => f.debug_tuple("Bootstrap").field(bootstrap).finish(),
             Self::Running(runtime) => f.debug_tuple("Running").field(runtime).finish(),
-            Self::Failed(error) => f.debug_tuple("Failed").field(error).finish(),
+            Self::Ended(result) => f.debug_tuple("Ended").field(result).finish(),
         }
     }
 }
@@ -205,7 +208,7 @@ where
     /// A lost device is replaced before the next frame: every window keeps its UI state and paints
     /// whole, and every registered image is not [resident](crate::ImageHandle::is_resident), as
     /// its texture went with the old device. [`WinitHostError::DeviceLost`] when no new device
-    /// opens.
+    /// opens, [`WinitHostError::DeviceKeptLost`] when the new ones are lost too.
     pub fn run(self) -> Result<(), WinitHostError> {
         let Self {
             event_loop,
@@ -213,11 +216,11 @@ where
         } = self;
         let event_loop_result = event_loop.run_app(&mut driver);
         driver.handle.frame_log.clear();
-        let failure = match driver.phase {
-            HostPhase::Failed(error) => Some(error),
-            HostPhase::Bootstrap(_) | HostPhase::Running(_) => None,
+        let ended = match driver.phase {
+            HostPhase::Ended(result) => result,
+            HostPhase::Bootstrap(_) | HostPhase::Running(_) => Ok(()),
         };
-        finish_run(failure, event_loop_result)
+        finish_run(ended, event_loop_result)
     }
 }
 
@@ -225,31 +228,36 @@ impl<T: App + 'static> HostDriver<T> {
     fn running(&mut self) -> Option<&mut WinitRuntime<T>> {
         match &mut self.phase {
             HostPhase::Running(runtime) => Some(runtime),
-            HostPhase::Bootstrap(_) | HostPhase::Failed(_) => None,
+            HostPhase::Bootstrap(_) | HostPhase::Ended(_) => None,
         }
     }
 
-    fn fail(&mut self, event_loop: &ActiveEventLoop, error: WinitHostError) {
-        self.phase = HostPhase::Failed(error);
-        event_loop.exit();
+    fn fail(&mut self, error: WinitHostError) {
+        self.phase = HostPhase::Ended(Err(error));
+    }
+
+    /// End a host whose first window has not opened. One that ended already keeps its result.
+    fn quit_before_first_window(&mut self) {
+        if matches!(self.phase, HostPhase::Bootstrap(_)) {
+            self.phase = HostPhase::Ended(Ok(()));
+        }
     }
 }
 
+/// What a run answers: how the host ended, then how the loop did.
 fn finish_run(
-    failure: Option<WinitHostError>,
+    ended: Result<(), WinitHostError>,
     event_loop_result: Result<(), EventLoopError>,
 ) -> Result<(), WinitHostError> {
-    match failure {
-        Some(error) => Err(error),
-        None => event_loop_result.map_err(|source| WinitHostError::RunEventLoop { source }),
-    }
+    ended?;
+    event_loop_result.map_err(|source| WinitHostError::RunEventLoop { source })
 }
 
 impl<T> ApplicationHandler<UserEvent<T>> for HostDriver<T>
 where
     T: App + 'static,
 {
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent<T>) {
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent<T>) {
         match event {
             UserEvent::System(report) => {
                 if let Some(runtime) = self.running() {
@@ -264,13 +272,13 @@ where
             UserEvent::CloseRequested(reply) => match self.running() {
                 Some(runtime) => match runtime.request_close_all() {
                     Ok(answer) => reply.give(answer),
-                    Err(error) => self.fail(event_loop, error),
+                    Err(error) => self.fail(error),
                 },
-                None => event_loop.exit(),
+                None => self.quit_before_first_window(),
             },
             UserEvent::Quit => match self.running() {
                 Some(runtime) => runtime.close_all_windows(),
-                None => event_loop.exit(),
+                None => self.quit_before_first_window(),
             },
             UserEvent::Repaint(token, latch) => {
                 latch.lower();
@@ -315,7 +323,7 @@ where
                     task(&mut runtime.app);
                     runtime.follow_all();
                 }
-                HostPhase::Failed(_) => {}
+                HostPhase::Ended(_) => {}
             },
         }
     }
@@ -327,32 +335,21 @@ where
         };
         match WinitRuntime::new(event_loop, bootstrap, handle) {
             Ok(runtime) => self.phase = HostPhase::Running(Box::new(runtime)),
-            Err(error) => self.fail(event_loop, error),
+            Err(error) => self.fail(error),
         }
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let now = Instant::now();
-        let Some(runtime) = self.running() else {
-            event_loop.set_control_flow(ControlFlow::Wait);
-            return;
+        let next = match &mut self.phase {
+            HostPhase::Bootstrap(_) => LoopNext::Wait,
+            HostPhase::Ended(_) => LoopNext::Exit,
+            HostPhase::Running(runtime) => runtime.next(event_loop, now),
         };
-        // Wait one iteration so winit processes dropped Wayland windows before this callback;
-        // the final `run_on_demand` round trip then clears them before app teardown.
-        if runtime.has_no_windows() {
-            event_loop.exit();
-            return;
-        }
-        runtime.drain_window_requests(event_loop);
-        if runtime.has_no_windows() {
-            event_loop.set_control_flow(ControlFlow::Poll);
-            return;
-        }
-        runtime.repaint_on_shared_change();
-        runtime.schedule(event_loop, now);
+        next.apply(event_loop);
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, _event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let Some(runtime) = self.running() else {
             return;
         };
@@ -374,7 +371,7 @@ where
                     FrameTurn::Redraw
                 };
                 if let Err(error) = runtime.draw(slot, turn) {
-                    self.fail(event_loop, error);
+                    self.fail(error);
                     return;
                 }
             }

@@ -1,4 +1,4 @@
-use crate::internals::layout_rig::{GridTracks, LayoutRig, TextRun};
+use crate::internals::layout_rig::{GridTracks, LayoutRig, NodeRecorder, TextRun};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::align::{HAlign, VAlign};
@@ -81,6 +81,41 @@ fn canvas_fill_axis_has_no_floor() {
     assert_eq!((canvas.min.y, canvas.size.h), (50.0, 150.0));
     let tall = rig.rect("tall");
     assert_eq!((tall.min.y, tall.size.h), (70.0, 300.0));
+}
+
+/// A Fill canvas beside a panel of 50 in a row of 200 takes the 150 left, though its child is 300
+/// wide, in the row itself and inside a Hug stack there. The narrower child of 100 leaves it as is.
+/// One rig runs both widths of the row, so a kept measure of the wide canvas is not served to the
+/// narrow one: 400 less 50 is 350.
+#[test]
+fn a_wide_child_does_not_widen_a_fill_canvas() {
+    for nested in [false, true] {
+        for child in [300.0, 100.0] {
+            let mut rig = LayoutRig::new();
+            for row in [200.0, 400.0, 200.0] {
+                rig.run(SURFACE, |rec| {
+                    let sized = Widget::hstack().size((Sizing::fixed(row), Sizing::HUG));
+                    rec.node("row", sized, |rec| {
+                        let canvas = |rec: &mut NodeRecorder<'_>| {
+                            rec.node("canvas", Widget::canvas().size(SizeSpec::FILL_W), |rec| {
+                                rec.leaf("wide", Widget::leaf().size((child, 20.0)));
+                            });
+                        };
+                        if nested {
+                            rec.node("stack", Widget::vstack().size(SizeSpec::FILL_W), canvas);
+                        } else {
+                            canvas(rec);
+                        }
+                        rec.leaf("panel", Widget::leaf().size((50.0, 20.0)));
+                    });
+                });
+                let label = format!("nested {nested}, child {child}, row {row}");
+                assert_eq!(rig.rect("canvas").size.w, row - 50.0, "{label}");
+                assert_eq!(rig.rect("panel").min.x, row - 50.0, "{label}");
+                assert_eq!(rig.rect("wide").size.w, child, "{label}");
+            }
+        }
+    }
 }
 
 #[test]

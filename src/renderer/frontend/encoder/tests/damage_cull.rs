@@ -12,7 +12,7 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::renderer::frontend::encoder::tests::support::{drawn_fills, screen_rects_by_fill};
 use crate::scene::layer::Layer;
 use crate::shape::Shape;
-use crate::shape::paint_animation::PaintAnimation;
+use crate::shape::paint_animation::{PaintAnimation, PaintRepeat};
 use crate::text::glyph_font::GlyphFont;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
@@ -157,7 +157,6 @@ fn viewport_and_damage_culls_advance_the_sparse_paint_animation_cursor() {
     use crate::display::Display;
 
     use crate::animation::paint_curve::PaintCurve;
-    use crate::shape::paint_animation::PaintRepeat;
     use std::time::Duration;
 
     const HALF: Duration = Duration::from_millis(500);
@@ -198,10 +197,12 @@ fn viewport_and_damage_culls_advance_the_sparse_paint_animation_cursor() {
                                 ) {
                                     shape.animate(
                                         PaintAnimation::alpha(0.0, 1.0)
-                                            .with_started_at(started_at)
                                             .with_period(HALF * 2)
                                             .with_steps(NonZeroU32::new(2).unwrap())
-                                            .with_repeat(PaintRepeat::Settle(Duration::MAX))
+                                            .with_repeat(PaintRepeat::Settle {
+                                                started_at,
+                                                after: Duration::MAX,
+                                            })
                                             .with_curve(PaintCurve::SQUARE),
                                     );
                                 }
@@ -363,7 +364,7 @@ fn a_partial_frame_skips_a_nodes_shapes_outside_its_damage() {
                     .size(10.0)
                     .show(ui);
                 if let Some(shape) = ui.add_shape(square(40.0), b) {
-                    shape.animate(PaintAnimation::alpha(0.5, 0.5));
+                    shape.animate(PaintAnimation::alpha(0.5, 0.5).with_repeat(PaintRepeat::Held));
                 }
                 ui.add_shape(square(80.0), c);
                 label(ui, "three", 50.0);

@@ -58,10 +58,17 @@ impl CubicBezier {
         }
     }
 
-    /// Whether every control point meets the first, so the curve has no length.
+    /// Whether every control point meets the first within the UI epsilon, so a placed curve has no
+    /// length that shows.
     pub(crate) const fn is_point(self) -> bool {
         let Self { p0, p1, p2, p3 } = self;
         vec2::approx_eq(p0, p1) && vec2::approx_eq(p0, p2) && vec2::approx_eq(p0, p3)
+    }
+
+    /// Whether every control point is the first exactly, so no fit gives the curve a length.
+    pub(crate) fn is_one_point(self) -> bool {
+        let Self { p0, p1, p2, p3 } = self;
+        p0 == p1 && p0 == p2 && p0 == p3
     }
 
     /// Tight bbox of the curve trace, not its control polygon (which overstates the extent). Solve `B'(t) = 0` per axis, keep roots in `(0, 1)`, combine with the endpoints.

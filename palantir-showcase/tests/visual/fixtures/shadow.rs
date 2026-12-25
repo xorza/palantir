@@ -2,11 +2,10 @@
 use palantir::Image;
 use palantir::glam::{IVec2, UVec2, Vec2};
 use palantir::{
-    Border, Chrome, ClipMode, Configure, Corners, FramePaint, PaintAnimation, Panel, Rect, RgbaF32,
-    Shadow, ShadowKind, Shape, Sizing, SrgbaU8, Ui,
+    Border, Chrome, ClipMode, Configure, Corners, FramePaint, PaintAnimation, PaintRepeat, Panel,
+    Rect, RgbaF32, Shadow, ShadowKind, Shape, Sizing, SrgbaU8, Ui,
 };
 use std::f64::consts::SQRT_2;
-use std::time::Duration;
 
 use crate::fixtures;
 use crate::goldens;
@@ -746,9 +745,9 @@ fn a_quarter_turned_shadow_takes_its_tables() {
                                     .corners(Corners::all(8.0)),
                                 Shadow::drop(INK, Vec2::ZERO, 4.0),
                             ) {
-                                // Of no length, so settled, and no damage of its own.
+                                // Held, so no damage of its own.
                                 shape.animate(
-                                    PaintAnimation::turn(0.25, 0.25).with_period(Duration::ZERO),
+                                    PaintAnimation::turn(0.25, 0.25).with_repeat(PaintRepeat::Held),
                                 );
                             }
                         });

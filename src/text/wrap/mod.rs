@@ -114,10 +114,8 @@ impl TextWrap {
     /// `TextSystem::measure`, so a caret never answers against a buffer wrapped at a different
     /// width.
     ///
-    /// Several lines that nothing wraps are bound all the same, a pixel past the widest of them,
-    /// as cosmic aligns the lines of a bounded buffer alone. The pixel keeps a line whose float
-    /// sum lands on the bound from wrapping, and moves nothing, as every reader subtracts the
-    /// block's left edge.
+    /// Several lines that nothing wraps are bound all the same, at the widest of them, as cosmic
+    /// aligns the lines of a bounded buffer alone.
     ///
     /// `root` is a thunk because [`Self::Wrap`] under an offer does not read it.
     pub(super) fn commit(
@@ -146,7 +144,7 @@ impl TextWrap {
                 if root.single_line {
                     keeps_root(root)
                 } else {
-                    bound(root.extent.size.w + 1.0, LineFit::Wrap)
+                    bound(root.extent.size.w, LineFit::Wrap)
                 }
             }
             (Some(fit), _) => {

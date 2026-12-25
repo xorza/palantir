@@ -6,7 +6,7 @@ use crate::primitives::math::lerp::Lerp;
 use crate::primitives::math::nan::NanCheck;
 
 /// What a backdrop effect paints in its place while transparency is reduced
-/// ([`Ui::reductions`](crate::Reductions::transparency)): a [`Material`](crate::Material)'s box
+/// ([`Reductions::transparency`](crate::Reductions::transparency)): a [`Material`](crate::Material)'s box
 /// draws as a plain one, this its fill, with its border and shadow as they are and no capture,
 /// blur or effect; a backdrop [`EffectPaint`](crate::EffectPaint) paints it over its shape alike.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]

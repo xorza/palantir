@@ -2,8 +2,8 @@
 
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
-    Border, ColorScheme, Configure, Corners, Lens, Material, Paint, PaintAnimation, Panel,
-    PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Text, Ui, WidgetId,
+    Border, ColorScheme, Configure, Corners, Lens, Material, Paint, PaintAnimation, PaintRepeat,
+    Panel, PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Text, Ui, WidgetId,
 };
 use palantir_showcase::internals::{self, PageScene};
 
@@ -122,7 +122,10 @@ fn triangle_materials_match_golden() {
                             .radius(8.0_f32),
                             Material::blur(8.0),
                         ) {
-                            shape.animate(PaintAnimation::turn(1.0 / 12.0, 1.0 / 12.0));
+                            shape.animate(
+                                PaintAnimation::turn(1.0 / 12.0, 1.0 / 12.0)
+                                    .with_repeat(PaintRepeat::Held),
+                            );
                         }
                     });
             });
@@ -149,7 +152,9 @@ fn a_turned_material_matches_golden() {
                         .with_border(Border::new(RgbaF32::WHITE, 2.0))
                         .with_material(Material::blur(8.0)),
                 ) {
-                    shape.animate(PaintAnimation::turn(1.0 / 12.0, 1.0 / 12.0));
+                    shape.animate(
+                        PaintAnimation::turn(1.0 / 12.0, 1.0 / 12.0).with_repeat(PaintRepeat::Held),
+                    );
                 }
             });
     });

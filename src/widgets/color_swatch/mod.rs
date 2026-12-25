@@ -1,6 +1,7 @@
 //! A color chip over a checker for translucent colors.
 
 use crate::primitives::color::RgbaF32;
+use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::sizing::Sizing;
@@ -38,8 +39,13 @@ pub struct ColorSwatch<'a> {
 
 impl<'a> ColorSwatch<'a> {
     /// A chip showing `color`.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `color` is a [color](crate::widget::domain::is_color).
     #[track_caller]
     pub fn new(color: RgbaF32) -> Self {
+        color.validate();
         Self {
             widget: Widget::leaf().sense(Sense::CLICK).focusable(true),
             color,
@@ -51,6 +57,15 @@ impl<'a> ColorSwatch<'a> {
     pub fn style(mut self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self {
         self.style = s.into();
         self
+    }
+
+    pub(crate) const fn color(mut self, color: RgbaF32) -> Self {
+        self.color = color;
+        self
+    }
+
+    pub(crate) fn resolve(&mut self, ui: &mut Ui) -> WidgetId {
+        self.widget.resolve(ui)
     }
 
     /// Record the chip and report whether it was clicked.
@@ -91,6 +106,33 @@ impl Configure for ColorSwatch<'_> {
     #[inline]
     fn configure(&mut self) -> Configurator<'_> {
         self.widget.configure()
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::host::harness::Harness;
+    use crate::primitives::color::rgba_f16::RgbaF16;
+    use crate::primitives::identity::widget_id::WidgetId;
+    use crate::shape::paint::closed_paint::ClosedPaint;
+    use crate::shape::paint::lowered_brush::LoweredBrush;
+    use crate::shape::record::ShapeRecord;
+
+    /// The color the chip `id` shows, its last shape.
+    pub(crate) fn color_of(h: &Harness, id: WidgetId) -> RgbaF16 {
+        let chip = h.node_of(id).expect("the chip recorded");
+        let tree = h.ui().tree(chip.plane.layer);
+        let Some(ShapeRecord::Closed {
+            paint: ClosedPaint::Fill(paint),
+            ..
+        }) = tree.shapes_of(chip.node).last()
+        else {
+            panic!("a chip's last shape is its color");
+        };
+        let LoweredBrush::Solid(color) = paint.fill else {
+            panic!("a chip shows one color");
+        };
+        color
     }
 }
 

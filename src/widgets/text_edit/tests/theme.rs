@@ -1,4 +1,7 @@
 use crate::animation::animation_spec::AnimationSpec;
+use crate::internals::panic_probe;
+use crate::primitives::math::domain;
+
 use crate::shape::geometry::box_geometry::BoxGeometry;
 use crate::shape::geometry::closed_geometry::ClosedGeometry;
 use crate::shape::paint::closed_paint::ClosedPaint;
@@ -119,8 +122,42 @@ fn text_widget_color_override_wins_over_theme() {
     assert_eq!(RgbaF32::from(color), RgbaF32::srgb(0.0, 1.0, 0.0));
 }
 
+/// A size or leading of a theme's own that is no length stops the frame that reads it, in a label
+/// and in a field.
 #[test]
-fn invalid_runtime_metrics_record_no_text_or_shaping_state() {
+fn a_face_that_is_no_length_panics() {
+    use crate::widgets::text::Text;
+
+    for (font_size, line_height_factor) in [
+        (-1.0, 1.2),
+        (f32::NAN, 1.2),
+        (f32::INFINITY, 1.2),
+        (16.0, -1.0),
+        (16.0, f32::NAN),
+        (16.0, f32::INFINITY),
+    ] {
+        let style = TextStyle {
+            font_size,
+            line_height_factor,
+            ..TextStyle::stock(ColorScheme::Dark)
+        };
+        panic_probe::assert_panics_with(domain::LENGTH_RULE, || {
+            Harness::mono(NARROW).frame(|ui| {
+                Text::new("label").auto_id().style(&style).show(ui);
+            });
+        });
+        panic_probe::assert_panics_with(domain::LENGTH_RULE, || {
+            let mut h = Harness::mono(NARROW);
+            h.ui_mut().theme_mut().text = style;
+            h.frame(|ui| {
+                TextEdit::new(&mut String::new()).auto_id().show(ui);
+            });
+        });
+    }
+}
+
+#[test]
+fn a_face_too_small_to_draw_records_no_text_or_shaping_state() {
     use crate::primitives::math::domain::EPS;
     use crate::shape::record::ShapeRecord;
     use crate::widgets::text::Text;
@@ -128,17 +165,11 @@ fn invalid_runtime_metrics_record_no_text_or_shaping_state() {
 
     let cases = [
         ("zero font", 0.0, 1.2),
-        ("negative font", -1.0, 1.2),
         ("sub-epsilon font", EPS * 0.5, 1.2),
         ("epsilon font", EPS, 1.2),
-        ("NaN font", f32::NAN, 1.2),
-        ("infinite font", f32::INFINITY, 1.2),
         ("zero line height", 16.0, 0.0),
-        ("negative line height", 16.0, -1.0),
         ("sub-epsilon line height", 16.0, EPS / 32.0),
         ("epsilon line height", 16.0, EPS / 16.0),
-        ("NaN line height", 16.0, f32::NAN),
-        ("infinite line height", 16.0, f32::INFINITY),
     ];
 
     for (label, font_size, line_height_factor) in cases {

@@ -23,8 +23,8 @@ pub(crate) mod app_settings;
 mod shared_device;
 
 /// One `Rc` over what a host shares, cloned onto each window's `Ui`. Refused: a `HostCpu` that owns
-/// them, as `&mut Ui` has no lifetime and lending them needs `Ui<'res>` at each of the 356 widget
-/// signatures; an `Rc` per resource, for one concept. Handles an app holds or drops, a
+/// them, as `&mut Ui` has no lifetime and lending them needs `Ui<'res>` at every widget's signature;
+/// an `Rc` per resource, for one concept. Handles an app holds or drops, a
 /// `TextShaper` two hosts may share, a `Theme` too costly to copy and what a thread or wgpu
 /// callback reads keep refcounts of their own.
 #[derive(Clone, Debug)]
@@ -48,7 +48,6 @@ struct SharedResources {
 /// How many font and effect loads the host's shaper and registry took. A host that reads another
 /// count than it last read has every window follow the load. Refused: a signal the shaper and the
 /// registry raise, a second source beside the epochs a frame's baseline reads.
-#[cfg(any(test, feature = "winit"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct LoadEpochs {
     font: u32,
@@ -101,7 +100,6 @@ impl UiResources {
         self.0.device.attach(texture_limit);
     }
 
-    #[cfg(any(test, feature = "winit"))]
     pub(crate) fn load_epochs(&self) -> LoadEpochs {
         LoadEpochs {
             font: self.0.text.font_epoch(),

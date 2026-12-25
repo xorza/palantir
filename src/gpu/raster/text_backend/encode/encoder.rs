@@ -3,14 +3,17 @@
 
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::raster::raster_atlas::Found;
+use crate::gpu::raster::raster_atlas::format_of;
 use crate::gpu::raster::raster_pass::{Filed, RasterPass};
 use crate::gpu::raster::text_backend::TextBatchInput;
 use crate::gpu::raster::text_backend::encode::EncodedRunKey;
 use crate::gpu::raster::text_backend::encode::cache::{EncodeCoverage, EncodedCache, EncodedGlyph};
+use crate::primitives::paint::content_type::ContentType;
 use crate::renderer::render_buffer::clip_chain::ClipChain;
 use crate::renderer::render_buffer::text_draw_row::TextClip;
 use crate::text::glyphs::TextGlyphs;
 use crate::text::placed_glyph::{GlyphRasterKey, PlacedGlyph};
+use crate::text::raster_edge_max::RasterEdgeMax;
 use crate::text::request::TextShapeRequest;
 use crate::text::run_placement::RunPlacement;
 use crate::text::shaper::TextShaper;
@@ -130,12 +133,21 @@ impl TextEncoder {
         // The same for a glyph the atlas had no room for.
         let mut starved = false;
 
+        let page_edge = |content| pool.list(format_of(content)).page_edge();
+        let edge_max = RasterEdgeMax {
+            mask: page_edge(ContentType::Mask),
+            color: page_edge(ContentType::Color),
+        };
         // Rasters drawn this frame are not eviction candidates, so a mid-walk eviction cannot
         // invalidate a template.
         for g in placed.iter() {
             let found = match pass.atlas.find(pool, &g.raster_key) {
                 Some(found) => found,
-                None => match pass.file(pool, g.raster_key, glyphs.rasterize(g.raster_key)) {
+                None => match pass.file(
+                    pool,
+                    g.raster_key,
+                    glyphs.rasterize_within(g.raster_key, edge_max),
+                ) {
                     Filed::Found(found) => found,
                     Filed::Full => {
                         starved = true;

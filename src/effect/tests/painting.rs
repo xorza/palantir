@@ -657,9 +657,10 @@ fn effect_draws(h: &Harness) -> Vec<(EffectId, f32)> {
 fn an_effect_reads_its_time_each_frame_and_wakes_while_it_moves() {
     let ms = Duration::from_millis;
     let looping = PaintAnimation::clock()
-        .with_started_at(ms(1000))
         .with_period(ms(2000))
-        .with_repeat(PaintRepeat::Forever);
+        .with_repeat(PaintRepeat::Forever {
+            started_at: ms(1000),
+        });
     let record = |ui: &mut Ui| {
         ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE));
         if let Some(shape) = ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE)) {
@@ -697,10 +698,10 @@ fn an_effect_reads_its_time_each_frame_and_wakes_while_it_moves() {
 #[test]
 fn reduced_motion_holds_a_decorative_effect() {
     let ms = Duration::from_millis;
-    let looping = PaintAnimation::clock()
-        .with_period(ms(2000))
-        .with_repeat(PaintRepeat::Forever);
-    let once = PaintAnimation::clock().with_period(ms(2000));
+    let looping = PaintAnimation::clock().with_period(ms(2000));
+    let once = looping.with_repeat(PaintRepeat::Once {
+        started_at: Duration::ZERO,
+    });
     let progress = looping.with_motion(MotionRole::Essential);
     let mut h = blend_window();
     h.set_system_reductions(Reductions {
@@ -838,9 +839,7 @@ fn effect(input: EffectInput, params: Params) -> EffectOutput {
 }
 ";
     h.ui().load_effect(BLEND, EffectSource::new(timed)).unwrap();
-    let looping = PaintAnimation::clock()
-        .with_period(Duration::from_secs(2))
-        .with_repeat(PaintRepeat::Forever);
+    let looping = PaintAnimation::clock().with_period(Duration::from_secs(2));
     h.set_time(Duration::from_millis(1500)).prime(2, |ui| {
         if let Some(shape) = ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE)) {
             shape.animate(looping);
@@ -856,9 +855,7 @@ fn effect(input: EffectInput, params: Params) -> EffectOutput {
 /// 0.5 px reach.
 #[test]
 fn a_moving_effect_damages_its_rect_alone() {
-    let looping = PaintAnimation::clock()
-        .with_period(Duration::from_secs(2))
-        .with_repeat(PaintRepeat::Forever);
+    let looping = PaintAnimation::clock().with_period(Duration::from_secs(2));
     let record = |ui: &mut Ui| {
         if let Some(shape) = ui.add_shape(
             Shape::rect().at(Rect::new(2.0, 2.0, 6.0, 6.0)),
@@ -884,9 +881,7 @@ fn a_moving_effect_damages_its_rect_alone() {
 /// and `4 + 2 · 3 + 2 · 0.5`.
 #[test]
 fn a_moving_halo_damages_its_reach() {
-    let looping = PaintAnimation::clock()
-        .with_period(Duration::from_secs(2))
-        .with_repeat(PaintRepeat::Forever);
+    let looping = PaintAnimation::clock().with_period(Duration::from_secs(2));
     let record = |ui: &mut Ui| {
         if let Some(shape) = ui.add_shape(
             Shape::rect().at(Rect::new(6.0, 6.0, 4.0, 4.0)),
@@ -1307,12 +1302,8 @@ fn a_backdrop_effect_paints_its_fallback_while_transparency_is_reduced() {
     );
     // The fallback is still, so a clock over it runs no frame, though a channel over it does; over
     // the effect itself the clock runs each one.
-    let clock = PaintAnimation::clock()
-        .with_period(Duration::from_secs(2))
-        .with_repeat(PaintRepeat::Forever);
-    let alpha = PaintAnimation::alpha(0.4, 1.0)
-        .with_period(Duration::from_secs(2))
-        .with_repeat(PaintRepeat::Forever);
+    let clock = PaintAnimation::clock().with_period(Duration::from_secs(2));
+    let alpha = PaintAnimation::alpha(0.4, 1.0).with_period(Duration::from_secs(2));
     let now = Duration::from_millis(500);
     for (transparency, animation, wake) in [
         (Reduction::Reduced, alpha, Some(now)),
@@ -1562,7 +1553,7 @@ fn a_turn_turns_an_effect_as_a_quad() {
             Shape::rect().at(Rect::new(0.0, 14.0, 32.0, 4.0)),
             EffectPaint::new(BLEND, BLUE),
         ) {
-            shape.animate(PaintAnimation::turn(0.25, 0.25));
+            shape.animate(PaintAnimation::turn(0.25, 0.25).with_repeat(PaintRepeat::Held));
         }
     });
     let image = h.read_back();
@@ -1629,7 +1620,7 @@ fn a_turned_backdrop_effect_reads_through_its_turn() {
             Shape::rect().at(Rect::new(0.0, 14.0, 32.0, 4.0)),
             EffectPaint::new(SHIFT, SHARP),
         ) {
-            shape.animate(PaintAnimation::turn(0.25, 0.25));
+            shape.animate(PaintAnimation::turn(0.25, 0.25).with_repeat(PaintRepeat::Held));
         }
     });
     assert_eq!(

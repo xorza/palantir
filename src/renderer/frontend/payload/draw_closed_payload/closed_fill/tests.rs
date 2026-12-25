@@ -1,5 +1,4 @@
 use crate::primitives::brush::fill_kind::FillKind;
-use crate::primitives::brush::gradient::Spread;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::corners::Corners;
@@ -143,7 +142,7 @@ fn a_fade_reaches_the_solid_alpha_and_the_gradients_multiplier() {
     let gradient = quad(BrushSource::Gradient(ResolvedGradient {
         axis: FillAxis::ZERO,
         lut_row: LutRow::FALLBACK,
-        kind: FillKind::linear(Spread::Pad),
+        kind: FillKind::LINEAR,
     }));
     assert_eq!(
         gradient.paint.fill.color,
@@ -184,7 +183,7 @@ fn only_a_solid_box_is_a_solid_box() {
         BrushSource::Gradient(ResolvedGradient {
             axis: FillAxis::ZERO,
             lut_row: LutRow::FALLBACK,
-            kind: FillKind::linear(Spread::Pad),
+            kind: FillKind::LINEAR,
         }),
         LoweredBorder::NONE,
     );

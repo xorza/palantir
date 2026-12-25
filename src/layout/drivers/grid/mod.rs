@@ -153,6 +153,14 @@ impl LayoutDriver for Grid {
             return IntrinsicRange::ZERO;
         }
         let axis = query.axis();
+        // A span can grow a track's least past its most, which the most then follows
+        // ([`GridAxis::settle`]), so a grid with spans reads both.
+        let spanned = tree.grid_defs[usize::from(self.def)].has_spans(axis);
+        let query = if spanned && query.includes(LenReq::MaxContent) {
+            IntrinsicQuery::range(axis)
+        } else {
+            query
+        };
         let grid_axis = self.axis(tree, axis);
         let GridAxis { tracks, gap, .. } = grid_axis;
         let track_count = tracks.len();
@@ -179,18 +187,19 @@ impl LayoutDriver for Grid {
                 continue;
             }
             let track_idx = cell_span.start as usize;
-            let t = &tracks[track_idx];
-            if t.sizing().fixed_value().is_some() {
+            if tracks[track_idx].sizing().fixed_value().is_some() {
                 continue;
             }
             let child = pass.query(c, query);
             if wants_min {
-                let slot = &mut pass.grid_track_aggregator().since(base)[min_base + track_idx];
-                *slot = slot.max(t.content_floor(child.min));
+                let extents =
+                    &mut pass.grid_track_aggregator().since(base)[min_base..][..track_count];
+                grid_axis.raise(track_idx, child.min, extents);
             }
             if wants_max {
-                let slot = &mut pass.grid_track_aggregator().since(base)[max_base + track_idx];
-                *slot = slot.max(t.content_floor(child.max));
+                let extents =
+                    &mut pass.grid_track_aggregator().since(base)[max_base..][..track_count];
+                grid_axis.raise(track_idx, child.max, extents);
             }
         }
 
@@ -206,6 +215,12 @@ impl LayoutDriver for Grid {
                     &mut pass.grid_track_aggregator().since(base)[max_base..max_base + track_count];
                 grid_axis.distribute_span(cell_span, child.max, extents);
             }
+        }
+
+        if wants_min && wants_max {
+            let extents = pass.grid_track_aggregator().since(base);
+            let (min, max) = extents.split_at_mut(track_count);
+            GridAxis::settle(min, max);
         }
 
         let gaps = gap.gaps_between(track_count);

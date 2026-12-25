@@ -65,7 +65,7 @@ fn same_authoring_produces_same_hash() {
 }
 
 #[test]
-fn polyline_hash_uses_visual_points_and_lowered_colors() {
+fn polyline_hash_uses_exact_points_and_lowered_colors() {
     fn build(ui: &mut Ui, points: &[Vec2], color: RgbaF32) -> NodeId {
         Panel::canvas()
             .id(WidgetId::from_hash("polyline"))
@@ -77,7 +77,7 @@ fn polyline_hash_uses_visual_points_and_lowered_colors() {
     }
 
     let base_points = [Vec2::ZERO, Vec2::new(10.0, 0.0)];
-    let noisy_points = [Vec2::new(EPS * 0.5, -EPS * 0.5), Vec2::new(10.0, 0.0)];
+    let signed_points = [Vec2::new(-0.0, 0.0), Vec2::new(10.0, 0.0)];
     let color_a = RgbaF32::new(0.5, 0.25, 0.75, 1.0);
     let color_b = RgbaF32::new(0.5001, 0.2501, 0.7501, 1.0);
     assert_ne!(color_a, color_b);
@@ -86,18 +86,24 @@ fn polyline_hash_uses_visual_points_and_lowered_colors() {
     let baseline = support::record(|ui| build(ui, &base_points, color_a)).node;
     assert_eq!(
         baseline,
-        support::record(|ui| build(ui, &noisy_points, color_a)).node,
+        support::record(|ui| build(ui, &signed_points, color_a)).node,
     );
     assert_eq!(
         baseline,
         support::record(|ui| build(ui, &base_points, color_b)).node
     );
-    // The same comparison does see a move and a color change it can show.
-    let moved = [Vec2::ZERO, Vec2::new(11.0, 0.0)];
-    assert_ne!(
-        baseline,
-        support::record(|ui| build(ui, &moved, color_a)).node
-    );
+    // The same comparison does see a move of any size, which a fit may scale to one that shows,
+    // and a color change it can show.
+    for moved in [
+        [Vec2::ZERO, Vec2::new(11.0, 0.0)],
+        [Vec2::new(EPS * 0.5, 0.0), Vec2::new(10.0, 0.0)],
+    ] {
+        assert_ne!(
+            baseline,
+            support::record(|ui| build(ui, &moved, color_a)).node,
+            "{moved:?}"
+        );
+    }
     let recolored = RgbaF32::new(0.6, 0.25, 0.75, 1.0);
     assert_ne!(
         baseline,

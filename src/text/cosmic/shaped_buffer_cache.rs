@@ -8,6 +8,13 @@
 //! settles what came due; the [`ExpiryWheel`] contract ([`crate::common::expiry_wheel`]) holds
 //! only if all four agree.
 //!
+//! A buffer that painted stays for as long as a widget's reuse row answers through it
+//! ([`ShapedBufferCache::hold`]): a calm frame replays its encoded run and reads no shape, so by
+//! age alone the next whole repaint would shape every run on screen at once. The ages serve what
+//! no row holds. The price is the buffers of what is on screen, about 4 KB for a short label.
+//! Refused: a renewal at each replay, which loses every run outside the damage; a longer window,
+//! which moves the frame it fails on; a count of encoded entries ([`PROBATION_KEEP_FRAMES`]).
+//!
 //! A shape outlives its size. Shaping runs unhinted, so glyphs are in em units and a
 //! [`TextShapeKey`] of another size, leading or width shapes the same text alike:
 //! [`ShapedBufferCache::donor_lines`] hands a miss the shaped lines of a resident buffer of its
@@ -28,6 +35,7 @@ use crate::text::{PROBATION_KEEP_FRAMES, RENDERED_RUN_KEEP_FRAMES, RENDERED_RUN_
 use cosmic_text::{Buffer, BufferLine};
 use rustc_hash::FxHashMap;
 use std::collections::hash_map::Entry;
+use std::thread;
 
 /// Frames a pooled buffer must sit untouched before the pool lets it go: long against the pauses
 /// in a resize drag, short against a session.
@@ -85,7 +93,18 @@ pub(super) struct ShapedBufferCache {
     /// changing every frame would re-pin that minimum and walk the whole map each frame.
     expiry: ExpiryWheel<TextShapeKey>,
     recycle_pool: RecyclePool,
+    /// How many reuse rows answer through each key, over every window's. No key is here at zero.
+    held: FxHashMap<TextShapeKey, u32>,
     pub(super) counters: CacheCounters,
+}
+
+impl Drop for ShapedBufferCache {
+    fn drop(&mut self) {
+        debug_assert!(
+            self.held.is_empty() || thread::panicking(),
+            "every reuse row gave its keys up before the last `TextSystem` went"
+        );
+    }
 }
 
 impl Default for ShapedBufferCache {
@@ -96,6 +115,7 @@ impl Default for ShapedBufferCache {
             frame: 0,
             expiry: ExpiryWheel::with_keep(KEEP_FRAMES),
             recycle_pool: RecyclePool::default(),
+            held: FxHashMap::default(),
             counters: CacheCounters::default(),
         }
     }
@@ -137,9 +157,46 @@ impl ShapedBufferCache {
             return None;
         }
         let entry = slot.into_mut();
-        entry.dies_at = self.frame + RENDERED_RUN_KEEP_FRAMES + key.keep_spread() + 1;
+        entry.promote(key, self.frame);
         self.counters.hits.bump();
         Some(entry)
+    }
+
+    /// The resident run under `key`, promoted as a [`Self::hit`] promotes it: an encoder paints
+    /// it, whether it was resident or was shaped for that just now.
+    pub(super) fn paint(&mut self, key: TextShapeKey) -> Option<ShapedRun<'_>> {
+        let entry = self.entries.get_mut(&key)?;
+        entry.promote(key, self.frame);
+        Some(entry.shaped.run())
+    }
+
+    /// A reuse row begins to answer through `key`.
+    pub(super) fn hold(&mut self, key: TextShapeKey) {
+        *self.held.entry(key).or_insert(0) += 1;
+    }
+
+    /// One row fewer answers through `key`; whether none does now.
+    fn let_go(&mut self, key: TextShapeKey) -> bool {
+        let Entry::Occupied(mut rows) = self.held.entry(key) else {
+            panic!("a row gives up only a key it held");
+        };
+        *rows.get_mut() -= 1;
+        let last = *rows.get() == 0;
+        if last {
+            rows.remove();
+        }
+        last
+    }
+
+    /// The widget of a row that answered through `key` left the tree. A buffer that painted, once
+    /// no row holds it, stays its protected window from now, as the widget may return.
+    pub(super) fn release(&mut self, key: TextShapeKey) {
+        if self.let_go(key)
+            && let Some(entry) = self.entries.get_mut(&key)
+            && entry.rendered
+        {
+            entry.promote(key, self.frame);
+        }
     }
 
     /// The cached unbounded shape a truncating fit cuts from; does not promote.
@@ -180,6 +237,7 @@ impl ShapedBufferCache {
                 shaped,
                 dies_at,
                 ticket_seq,
+                rendered: false,
             },
         );
         debug_assert!(
@@ -202,15 +260,19 @@ impl ShapedBufferCache {
         self.frame + PROBATION_KEEP_FRAMES + 1
     }
 
-    /// Demotes `key` to the probation window: its reuse slot now answers another key. Only
-    /// shortens a deadline, filing a second ticket for the earlier frame. Silent on a
-    /// non-resident key.
+    /// A reuse row that answered through `key` now answers another key: where no row holds it any
+    /// more, demotes it to the probation window. Only shortens a deadline, filing a second ticket
+    /// for the earlier frame. Silent on a non-resident key.
     pub(super) fn supersede(&mut self, key: TextShapeKey) {
+        if !self.let_go(key) {
+            return;
+        }
         let dies_at = self.probation_dies_at();
         let Some(entry) = self.entries.get_mut(&key) else {
             return;
         };
         self.counters.supersedes.bump();
+        entry.rendered = false;
         // Never extends a life: an entry already closer to expiry keeps its deadline.
         if entry.dies_at > dies_at {
             entry.dies_at = dies_at;
@@ -221,8 +283,9 @@ impl ShapedBufferCache {
     }
 
     /// Advances the shared frame clock one frame, the one place it moves, and drops every buffer
-    /// whose deadline has passed. A ticket is a hint: [`Self::hit`] pushes a deadline out and
-    /// files nothing, so the real `dies_at` is re-read and a live entry re-filed.
+    /// whose deadline has passed, but one that painted and that a row holds. A ticket is a hint:
+    /// [`Self::hit`] pushes a deadline out and files nothing, so the real `dies_at` is re-read and
+    /// a live entry re-filed.
     pub(super) fn tick_frame(&mut self) {
         self.frame += 1;
         let frame = self.frame;
@@ -230,16 +293,20 @@ impl ShapedBufferCache {
         let shapes = &mut self.shapes;
         let recycle_pool = &mut self.recycle_pool;
         let counters = &mut self.counters;
+        let held = &self.held;
         self.expiry.retire(frame, |key, seq| {
             // Retired already: a demote leaves two tickets outstanding, and the first may have
             // evicted this entry. `get`, not `entry`, which reserves on a vacant key and could
             // rehash the map on a frame that shapes nothing.
-            let entry = entries.get(&key)?;
+            let entry = entries.get_mut(&key)?;
             // Supplanted by a later `supersede`: the live ticket is still outstanding, so
             // this one dies. Re-filing it would grow the ticket count for as long as the entry
             // lived.
             if seq != entry.ticket_seq {
                 return None;
+            }
+            if entry.dies_at <= frame && entry.rendered && held.contains_key(&key) {
+                entry.promote(key, frame);
             }
             if entry.dies_at > frame {
                 // Re-filed under the same serial, so the entry's stamp still names it.

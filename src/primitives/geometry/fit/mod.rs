@@ -2,7 +2,6 @@
 
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
-use crate::primitives::math::domain::is_invisible;
 use glam::Vec2;
 
 /// How content of its own extent fills a rect: an image's texels, an icon's artwork or a point
@@ -15,7 +14,8 @@ use glam::Vec2;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Fit {
     /// Unscaled. Content with a size of its own, an image or an icon, centers in the rect, as
-    /// CSS `object-fit: none` and Flutter's `BoxFit.none` center it; a point shape's points stay as
+    /// CSS `object-fit: none` and Flutter's `BoxFit.none` center it, an image cropped to the rect
+    /// as under [`Self::Cover`]; a point shape's points stay as
     /// given, as WPF's `Stretch.None` leaves a `Polygon`. Named for what it keeps, as `None` would
     /// shadow `Option::None`.
     Natural = 0,
@@ -68,12 +68,17 @@ impl Fit {
     /// The map that fits geometry spanning `extent` into `rect`. An axis of no extent takes no
     /// part in the scale: under [`Self::Fill`] it keeps scale 1, and it centers in the rect, as a
     /// horizontal line fills a rect's width at its middle height.
+    ///
+    /// An axis has no extent where it spans no more than its coordinates' own rounding, 4 steps of
+    /// the largest. A tolerance in px would judge the points before the fit gives them their size.
     pub(crate) fn map(self, extent: Rect, rect: Rect) -> FitMap {
-        let ratio = |rect_len: f32, extent_len: f32| {
-            (!is_invisible(extent_len)).then_some(rect_len / extent_len)
+        let ratio = |rect_len: f32, extent_len: f32, min: f32| {
+            let largest = min.abs().max((min + extent_len).abs());
+            let ratio = rect_len / extent_len;
+            (extent_len > 4.0 * f32::EPSILON * largest && ratio.is_finite()).then_some(ratio)
         };
-        let sx = ratio(rect.size.w, extent.size.w);
-        let sy = ratio(rect.size.h, extent.size.h);
+        let sx = ratio(rect.size.w, extent.size.w, extent.min.x);
+        let sy = ratio(rect.size.h, extent.size.h, extent.min.y);
         let uniform = |pick: fn(f32, f32) -> f32| match (sx, sy) {
             (Some(x), Some(y)) => pick(x, y),
             (Some(s), None) | (None, Some(s)) => s,

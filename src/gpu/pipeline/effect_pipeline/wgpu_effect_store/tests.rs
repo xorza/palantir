@@ -29,7 +29,10 @@ use crate::text::shaper::TextShaper;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::look::press_effect::PressEffect;
+use crate::theme::metrics::Metrics;
+use crate::theme::palette::Palette;
 use crate::ui::Ui;
+use crate::ui::app::RecordPass;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
 
@@ -251,6 +254,39 @@ fn a_window_theme_builds_its_press_effects_at_the_next_record() {
     assert_eq!(ripples(&host), [false, false]);
     host.frame(target.as_target(), &mut fill);
     assert_eq!(ripples(&host), [true, true]);
+}
+
+/// A theme set for both schemes in the warmup alone is wanted in the frame the warmup opens: its
+/// press effect, the ripple (id 0), and not the frost (2) of the stock themes it replaced.
+#[test]
+fn a_theme_set_in_the_warmup_is_the_one_whose_effects_build() {
+    let (mut host, target) = host();
+    host.frame(target.as_target(), &mut |ui: &mut Ui| {
+        if ui.record_pass() == RecordPass::Warmup {
+            for scheme in ColorScheme::ALL {
+                let opaque = Metrics {
+                    float_material: None,
+                    ..Metrics::DEFAULT
+                };
+                let mut theme = Theme::from_parts(Palette::stock(scheme), &opaque);
+                theme.transition = AnimationSpec::SNAP;
+                theme.button.defaults.press = Some(PressEffect {
+                    effect: EffectName::RIPPLE,
+                    color: RgbaF32::WHITE,
+                    highlight: RgbaF32::WHITE,
+                    enter: Duration::ZERO,
+                    exit: Duration::ZERO,
+                });
+                ui.set_scheme_theme(scheme, theme).unwrap();
+            }
+        }
+        ui.add_shape(Shape::rect(), RgbaF32::WHITE);
+    });
+    assert_eq!(
+        host.effect_store()
+            .built_effects(ShapeForm::Box, Clipping::Off)[..3],
+        [true, false, false]
+    );
 }
 
 /// A store lives as long as its device: a load, a loss and a recovery onto another device build

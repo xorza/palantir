@@ -39,12 +39,13 @@ impl PanelExtras {
         );
     }
 
-    /// Feed the transform under visual canonicalization. Callers feed nothing for an identity
-    /// transform, which is what a node without a panel row carries.
+    /// Feed the transform: its translation under visual canonicalization, its scale exactly, as it
+    /// multiplies distances. Callers feed nothing for an identity transform, which is what a node
+    /// without a panel row carries.
     #[inline]
     pub(crate) fn hash_transform<H: hash::Hasher>(&self, h: &mut H) {
         self.transform.translation().hash_visual(h);
-        (self.transform.scale() - 1.0).hash_visual(h);
+        self.transform.scale().hash_eq(h);
     }
 
     /// The transform on its own, what a direct shape's paint row folds in; the default hash for an
@@ -86,7 +87,8 @@ mod tests {
     use crate::scene::node::panel_extras::PanelExtras;
     use glam::Vec2;
 
-    /// No transform leaves a row's hash as it is, and a move and a scale each read as their own.
+    /// No transform leaves a row's hash as it is, and a move and a scale each read as their own, a
+    /// scale 8e-5 off 1 among them.
     #[test]
     fn transform_hash_is_the_default_for_identity_alone() {
         let hash = |transform| {
@@ -102,5 +104,8 @@ mod tests {
         assert_ne!(moved, ContentHash::default());
         assert_ne!(scaled, ContentHash::default());
         assert_ne!(moved, scaled);
+        let nudged = hash(TranslateScale::new(Vec2::ZERO, 1.00008));
+        assert_ne!(nudged, ContentHash::default());
+        assert_ne!(nudged, hash(TranslateScale::new(Vec2::ZERO, 1.00004)));
     }
 }

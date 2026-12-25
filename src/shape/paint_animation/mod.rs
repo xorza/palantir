@@ -75,18 +75,35 @@ pub enum PaintSteps {
     Steps(NonZeroU32),
 }
 
-/// What happens after one pass of the curve.
+/// When the first pass of the curve begins and what follows it. A start is an absolute time of the
+/// frame clock ([`Ui::now`](crate::Ui::now)); before it the phase is zero.
+///
+/// Each repeat holds its own start, so a single pass cannot be made without one: from time zero it
+/// would have ended before most frames. As Web Animations leaves a start time "unresolved" until it
+/// is given ([start time](https://drafts.csswg.org/web-animations-1/#animation-start-time)).
+/// Refused: a start beside the repeat, zero unless set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PaintRepeat {
     /// One pass, then hold the end value.
-    Once,
+    Once {
+        /// When the pass begins.
+        started_at: Duration,
+    },
     /// Repeat while the shape is recorded.
-    Forever,
-    /// Repeat until this much has elapsed, then paint as if unanimated.
+    Forever {
+        /// When the first pass begins: zero keeps shapes of one period in step.
+        started_at: Duration,
+    },
+    /// Repeat, then paint as if unanimated.
     ///
     /// Evaluated here because a paint-only wake runs no widget code, so a record-time cutoff
     /// would never fire.
-    Settle(Duration),
+    Settle {
+        /// When the first pass begins.
+        started_at: Duration,
+        /// How long after the start the passes stop.
+        after: Duration,
+    },
     /// No pass runs: the end of one pass holds at every time, and an effect reads the period as
     /// its time. What reduced motion makes of a decorative `Once`, as Android's animator duration
     /// scale of 0 ends each animation at once
@@ -94,15 +111,25 @@ pub enum PaintRepeat {
     Held,
 }
 
+impl PaintRepeat {
+    /// When the first pass begins; `None` where no pass runs.
+    const fn started_at(self) -> Option<Duration> {
+        match self {
+            Self::Once { started_at }
+            | Self::Forever { started_at }
+            | Self::Settle { started_at, .. } => Some(started_at),
+            Self::Held => None,
+        }
+    }
+}
+
 /// When an animation runs, and how finely.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PaintTiming {
-    /// Absolute time the first pass begins, in the frame clock's epoch.
-    pub started_at: Duration,
     /// One pass of the curve. A zero period finishes each pass instantly: `Once` holds the end
     /// value, a repeat the start value.
     pub period: Duration,
-    /// How many passes run, and whether they settle.
+    /// When the passes begin, how many run, and whether they settle.
     pub repeat: PaintRepeat,
     /// Continuous, or quantized.
     pub steps: PaintSteps,
@@ -119,16 +146,18 @@ pub struct PaintTiming {
 /// # use palantir::Easing;
 /// # use palantir::{PaintAnimation, PaintCurve, PaintRepeat};
 /// # use std::time::Duration;
-/// // Fade in over 240 ms, easing out, and stay.
+/// # fn demo(shown_at: Duration) {
+/// // Fade in over 240 ms from the frame the shape showed on, easing out, and stay.
 /// let fade = PaintAnimation::alpha(0.0, 1.0)
 ///     .with_period(Duration::from_millis(240))
+///     .with_repeat(PaintRepeat::Once { started_at: shown_at })
 ///     .with_curve(Easing::OutCubic);
 ///
 /// // Breathe, forever.
 /// let pulse = PaintAnimation::alpha(0.4, 1.0)
 ///     .with_period(Duration::from_secs(2))
-///     .with_repeat(PaintRepeat::Forever)
 ///     .with_curve(PaintCurve::SINE);
+/// # }
 /// ```
 ///
 /// No `PartialEq`: curves compare by address. Compare [`Self::channels`] and [`Self::timing`].
@@ -151,23 +180,22 @@ impl PaintAnimation {
     pub(crate) fn hash_static(&self, h: &mut impl hash::Hasher) {
         let PaintChannels { alpha, turn } = self.channels;
         let PaintTiming {
-            started_at,
             period,
             repeat,
             steps,
         } = self.timing;
-        let (repeat, settle) = match repeat {
-            PaintRepeat::Once => (0, None),
-            PaintRepeat::Forever => (1, None),
-            PaintRepeat::Settle(after) => (2, Some(after)),
-            PaintRepeat::Held => (3, None),
+        let (repeat, times) = match repeat {
+            PaintRepeat::Once { started_at } => (0, [Some(started_at), None]),
+            PaintRepeat::Forever { started_at } => (1, [Some(started_at), None]),
+            PaintRepeat::Settle { started_at, after } => (2, [Some(started_at), Some(after)]),
+            PaintRepeat::Held => (3, [None; 2]),
         };
         let steps = match steps {
             PaintSteps::Continuous => 0,
             PaintSteps::Steps(n) => n.get(),
         };
-        // What follows is told by the leading word: which channels animate and whether a settle
-        // time comes.
+        // What follows is told by the leading word: which channels animate and which times the
+        // repeat holds.
         h.write_u64(
             Word::new()
                 .bit(alpha.is_some())
@@ -184,10 +212,9 @@ impl PaintAnimation {
                     .get(),
             );
         }
-        h.write_u128(started_at.as_nanos());
         h.write_u128(period.as_nanos());
-        if let Some(after) = settle {
-            h.write_u128(after.as_nanos());
+        for time in times.into_iter().flatten() {
+            h.write_u128(time.as_nanos());
         }
         hash::Hash::hash(&self.curve, h);
     }
@@ -196,9 +223,10 @@ impl PaintAnimation {
         Self {
             channels,
             timing: PaintTiming {
-                started_at: Duration::ZERO,
                 period: Duration::from_secs(1),
-                repeat: PaintRepeat::Once,
+                repeat: PaintRepeat::Forever {
+                    started_at: Duration::ZERO,
+                },
                 steps: PaintSteps::Continuous,
             },
             curve: PaintCurve::LINEAR,
@@ -250,13 +278,7 @@ impl PaintAnimation {
         self
     }
 
-    /// Begin at this absolute time; before it the phase is zero.
-    pub const fn with_started_at(mut self, at: Duration) -> Self {
-        self.timing.started_at = at;
-        self
-    }
-
-    /// How many passes run. Default one.
+    /// When the passes begin and how many run. By default they repeat from time zero.
     pub const fn with_repeat(mut self, repeat: PaintRepeat) -> Self {
         self.timing.repeat = repeat;
         self
@@ -286,16 +308,17 @@ impl PaintAnimation {
     pub(crate) const fn reduced(self) -> Option<Self> {
         match (self.motion, self.timing.repeat) {
             (MotionRole::Essential, _) | (MotionRole::Decorative, PaintRepeat::Held) => Some(self),
-            (MotionRole::Decorative, PaintRepeat::Once) => Some(Self {
+            (MotionRole::Decorative, PaintRepeat::Once { .. }) => Some(Self {
                 timing: PaintTiming {
-                    started_at: Duration::ZERO,
                     period: self.timing.period,
                     repeat: PaintRepeat::Held,
                     steps: PaintSteps::Continuous,
                 },
                 ..self
             }),
-            (MotionRole::Decorative, PaintRepeat::Forever | PaintRepeat::Settle(_)) => None,
+            (MotionRole::Decorative, PaintRepeat::Forever { .. } | PaintRepeat::Settle { .. }) => {
+                None
+            }
         }
     }
 
@@ -342,26 +365,28 @@ impl PaintTiming {
     /// division, so a long run reads as precisely as the first pass.
     #[inline]
     fn phase(self, now: Duration) -> Option<f64> {
-        let elapsed = now.saturating_sub(self.started_at);
-        match self.repeat {
-            PaintRepeat::Held => return Some(1.0),
-            PaintRepeat::Settle(after) if elapsed >= after => return None,
-            PaintRepeat::Once | PaintRepeat::Forever | PaintRepeat::Settle(_) => {}
+        let Some(started_at) = self.repeat.started_at() else {
+            return Some(1.0);
+        };
+        let elapsed = now.saturating_sub(started_at);
+        if matches!(self.repeat, PaintRepeat::Settle { after, .. } if elapsed >= after) {
+            return None;
         }
+        let once = matches!(self.repeat, PaintRepeat::Once { .. });
         if self.period.is_zero() {
             // A single pass holds its end from the start, a repeat its start.
-            let ended = self.repeat == PaintRepeat::Once && now >= self.started_at;
+            let ended = once && now >= started_at;
             return Some(if ended { 1.0 } else { 0.0 });
         }
         if let PaintSteps::Steps(n) = self.steps {
             let step = Step::of(self.period, n, elapsed);
-            if self.repeat == PaintRepeat::Once && step.pass >= 1 {
+            if once && step.pass >= 1 {
                 return Some(1.0);
             }
             return Some(step.idx as f64 / f64::from(n.get()));
         }
         let (elapsed, period) = (elapsed.as_nanos(), self.period.as_nanos());
-        if self.repeat == PaintRepeat::Once && elapsed >= period {
+        if once && elapsed >= period {
             return Some(1.0);
         }
         Some((elapsed % period) as f64 / period as f64)
@@ -370,10 +395,10 @@ impl PaintTiming {
     #[inline]
     const fn settles_at(self) -> Option<Duration> {
         match self.repeat {
-            PaintRepeat::Once => Some(self.started_at.saturating_add(self.period)),
-            PaintRepeat::Forever => None,
-            PaintRepeat::Settle(after) => Some(self.started_at.saturating_add(after)),
-            // Settled before any time, whatever its start.
+            PaintRepeat::Once { started_at } => Some(started_at.saturating_add(self.period)),
+            PaintRepeat::Forever { .. } => None,
+            PaintRepeat::Settle { started_at, after } => Some(started_at.saturating_add(after)),
+            // Settled before any time.
             PaintRepeat::Held => Some(Duration::ZERO),
         }
     }
@@ -385,8 +410,9 @@ impl PaintTiming {
         if settles_at.is_some_and(|at| now >= at) {
             return None;
         }
-        if now < self.started_at {
-            return Some(self.started_at);
+        let started_at = self.repeat.started_at()?;
+        if now < started_at {
+            return Some(started_at);
         }
         if self.period.is_zero() {
             // Every pass ends instantly; only the settle is left.
@@ -395,10 +421,10 @@ impl PaintTiming {
         let wake = match self.steps {
             PaintSteps::Continuous => now,
             PaintSteps::Steps(n) => {
-                let elapsed = now.checked_sub(self.started_at).unwrap();
+                let elapsed = now.checked_sub(started_at).unwrap();
                 let step = Step::of(self.period, n, elapsed);
                 let next = step.start_of_next(self.period, n);
-                self.started_at.saturating_add(Duration::new(
+                started_at.saturating_add(Duration::new(
                     u64::try_from(next / NANOS_PER_SEC).unwrap_or(u64::MAX),
                     u32::try_from(next % NANOS_PER_SEC).unwrap(),
                 ))

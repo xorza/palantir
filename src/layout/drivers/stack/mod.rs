@@ -136,7 +136,7 @@ impl Stack {
         let shares_from = axis_share::solve(
             hug.since(hug_start),
             fill.since(fill_start),
-            (main_avail - total_gap).max(0.0),
+            main_avail - total_gap,
         );
         fill.truncate(fill_start);
         WidthShare {
@@ -228,11 +228,12 @@ impl LayoutDriver for Stack {
             axis_share::solve(
                 hug.since(hug_start),
                 fill.since(fill_start),
-                (main_avail - total_gap).max(0.0),
+                main_avail - total_gap,
             );
         }
 
-        let mut fill_main = 0.0f32;
+        // Summed as the sizes are, so rounding cannot lift the floors over them.
+        let (mut fill_main, mut floor_fill_main) = (0.0_f32, 0.0_f32);
         for i in fill_start..fill_end {
             let entry = pass.stack_scratch_mut().fill.at(i);
             let fill_avail = if main_finite {
@@ -243,7 +244,7 @@ impl LayoutDriver for Stack {
             let desired = pass.measure(entry.key, axis.compose_size(fill_avail, cross_avail));
             fill_main += axis.main(desired.size);
             max_cross = max_cross.max(axis.cross(desired.size));
-            floor_main += axis.main(desired.floor);
+            floor_fill_main += axis.main(desired.floor);
             floor_cross = floor_cross.max(axis.cross(desired.floor));
             stable_cross = stable_cross.max(axis.cross(desired.stable_from));
         }
@@ -266,7 +267,7 @@ impl LayoutDriver for Stack {
 
         ContentMeasure {
             size: axis.compose_size(sum_non_fill_main + fill_main + total_gap, max_cross),
-            floor: axis.compose_size(floor_main + total_gap, floor_cross),
+            floor: axis.compose_size(floor_main + floor_fill_main + total_gap, floor_cross),
             stable_from: axis.compose_size(stable_main, stable_cross),
         }
     }
@@ -305,7 +306,7 @@ impl LayoutDriver for Stack {
         axis_share::solve(
             hug.since(hug_start),
             fill.since(fill_start),
-            (main_total - total_gap).max(0.0),
+            main_total - total_gap,
         );
         let sum_main_arranged = hug
             .since(hug_start)

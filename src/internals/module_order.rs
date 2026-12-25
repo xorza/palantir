@@ -142,21 +142,26 @@ fn relative_paths(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Each module under the path `prefix` that the shipped code of `text` names, and `{` for a grouped
-/// path, which hides the modules it names.
+/// Each module under the path `prefix` that the shipped code of `text` names, and `{` for a path
+/// that hides the modules it names: a grouped one, and an import of the prefix's own module, whose
+/// name then leads to them.
 fn named_modules<'a>(prefix: &str, text: &'a str) -> impl Iterator<Item = &'a str> {
+    let parent = prefix.trim_end_matches("::");
     shipped(text)
         .flat_map(move |line| {
-            line.match_indices(prefix)
-                .map(move |(at, _)| &line[at + prefix.len()..])
+            line.match_indices(parent)
+                .map(move |(at, _)| &line[at + parent.len()..])
         })
-        .map(|path| {
+        .filter_map(|rest| {
+            let Some(path) = rest.strip_prefix("::") else {
+                let imported = rest.starts_with(';') || rest.starts_with(" as ");
+                return imported.then_some("{");
+            };
             if path.starts_with('{') {
-                return "{";
+                return Some("{");
             }
             path.split(|c: char| !c.is_alphanumeric() && c != '_')
                 .next()
-                .unwrap_or("")
         })
 }
 
@@ -423,14 +428,17 @@ fn a_circle_is_named_by_its_modules_alone() {
     }
 }
 
-/// The gpu scan reads paths under `crate::gpu::` alone: an edge to a later submodule, and none to
-/// an earlier one or past the module.
+/// The gpu scan reads paths under `crate::gpu` alone: an edge to a later submodule, the module
+/// itself imported, which hides one, and none to an earlier submodule or past the module.
 #[test]
 fn the_gpu_scan_finds_an_edge_against_its_order() {
     let text = "use crate::gpu::resource::a::A;\n\
                 use crate::gpu::wgpu_backend::B;\n\
                 use crate::renderer::c::C;\n";
     assert_eq!(edges_against_order(GPU, "atlas", text), ["wgpu_backend"]);
+    for hidden in ["use crate::gpu;\n", "use crate::gpu as device;\n"] {
+        assert_eq!(edges_against_order(GPU, "atlas", hidden), ["{"], "{hidden}");
+    }
     let text = "use crate::gpu::test_gpu::TestGpu;\n";
     assert_eq!(edges_against_order(GPU, "atlas", text), ["test_gpu"]);
 }

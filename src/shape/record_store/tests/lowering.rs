@@ -4,6 +4,8 @@ use crate::internals::panic_probe;
 use crate::primitives::brush::Brush;
 use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
+use crate::primitives::brush::gradient::gradient_geometry::GradientGeometry;
+use crate::primitives::brush::gradient::radial_geometry::RadialGeometry;
 use crate::primitives::brush::gradient::stops::Stop;
 use crate::primitives::brush::gradient::{Interpolation, Spread};
 use crate::primitives::color::{self, RgbaF32};
@@ -343,10 +345,7 @@ fn gradient_interning_identity_covers_geometry_kind_spread_and_interpolation() {
     let colors = [RgbaF32::hex(0x1a1a2e), RgbaF32::hex(0x4c5cdb)];
     let base = Gradient::linear(0.25, [colors[0], colors[1]]);
     let first = gradient_id(&mut store, &Brush::Gradient(base.clone()));
-    assert_eq!(
-        gradient_id(&mut store, &Brush::Gradient(base.clone())),
-        first
-    );
+    assert_eq!(gradient_id(&mut store, &Brush::Gradient(base)), first);
 
     let changed_geometry = gradient_id(
         &mut store,
@@ -359,11 +358,16 @@ fn gradient_interning_identity_covers_geometry_kind_spread_and_interpolation() {
         for interpolation in [Interpolation::Oklab, Interpolation::Linear] {
             let id = gradient_id(
                 &mut store,
-                &Brush::Gradient(
-                    base.clone()
-                        .with_spread(spread)
-                        .with_interpolation(interpolation),
-                ),
+                &Gradient::new(
+                    GradientGeometry::Radial(RadialGeometry {
+                        center: Vec2::splat(0.5),
+                        radius: Vec2::splat(0.5),
+                        spread,
+                    }),
+                    [colors[0], colors[1]],
+                )
+                .with_interpolation(interpolation)
+                .into(),
             );
             assert!(
                 mode_ids.insert(id),
@@ -381,8 +385,8 @@ fn gradient_interning_identity_covers_geometry_kind_spread_and_interpolation() {
         &mut store,
         &Gradient::centered_conic([colors[0], colors[1]]).into(),
     );
-    assert!(!mode_ids.contains(&radial));
+    assert!(mode_ids.contains(&radial), "padded, in Oklab");
+    assert!(!mode_ids.contains(&first));
     assert!(!mode_ids.contains(&conic));
-    assert_ne!(radial, conic);
     assert_eq!(store.gradients.records.len(), 9);
 }

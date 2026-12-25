@@ -51,3 +51,24 @@ fn an_image_split_over_frames_paints_as_a_whole_one() {
     assert_eq!(rows.len(), 8, "each row has a color of its own");
     assert_eq!(painted[1], painted[0]);
 }
+
+/// An app that updates an image it never draws paints nothing after its first frame, so no submit
+/// of its own takes the writes along; the next frame's opening does, and one image's 64 × 32 × 4 =
+/// 8192 bytes at most wait.
+#[test]
+fn an_image_updated_out_of_sight_waits_for_one_frame() {
+    let gpu = headless_test_gpu();
+    let mut host = OffscreenHost::builder(gpu.handles())
+        .shaper(TextShaper::test_mono())
+        .build();
+    let image = Image::blank(UVec2::new(64, 32));
+    let hidden = host.ui().load_image(&image).unwrap();
+    let target = gpu.target("palantir.test.image_streams", UVec2::splat(16));
+    let waiting = [(); 3].map(|()| {
+        host.frame(target.as_target(), &mut |_: &mut Ui| {
+            hidden.update(&image).unwrap();
+        });
+        host.device.backend().image_store().unsubmitted_bytes()
+    });
+    assert_eq!(waiting, [0, 8192, 8192]);
+}

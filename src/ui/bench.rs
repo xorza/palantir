@@ -244,10 +244,16 @@ impl Arm {
         }
     }
 
-    /// The paint a settled frame `n` plans, cycling by `n`: pinned before the arm is measured,
-    /// since a regression to another plan still prints a number.
-    const fn paints(self) -> &'static [FramePaint] {
+    /// The paint a settled frame `n` plans on `backend`, cycling by `n`: pinned before the arm is
+    /// measured, since a regression to another plan still prints a number. The device presents
+    /// through `PresentStrategy::DirectAdaptive`, which paints a partial frame whole after one
+    /// drawn direct, as its backbuffer is stale, and where the damage passes the promote share, as
+    /// a theme's does.
+    const fn paints(self, backend: Backend) -> &'static [FramePaint] {
         match self {
+            Self::Alternating | Self::Theming if matches!(backend, Backend::Gpu) => {
+                &[FramePaint::Full, FramePaint::Full]
+            }
             Self::Alternating => &[FramePaint::Full, FramePaint::Partial],
             Self::Cached => &[FramePaint::Skip],
             Self::Hovering | Self::Partial | Self::Typing => &[FramePaint::Partial],
@@ -384,7 +390,7 @@ impl Arm {
             for _ in 0..SETTLE_FRAMES {
                 step();
             }
-            for &want in self.paints() {
+            for &want in self.paints(backend) {
                 let (paint, typed) = step();
                 assert_eq!(
                     paint,
@@ -620,7 +626,12 @@ fn main_pass<S: Scene>(c: &mut Criterion, backends: &Backends) {
             for _ in 0..SETTLE_FRAMES {
                 frame();
             }
-            assert_eq!(frame().0, arm.paints()[0], "main_pass/{}", arm.label());
+            assert_eq!(
+                frame().0,
+                arm.paints(backend)[0],
+                "main_pass/{}",
+                arm.label()
+            );
             let mut time = || frame().1;
             fixture::settle_timestamps(&mut time);
             b.iter_custom(|iters| fixture::device_time(iters, &mut time));

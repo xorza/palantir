@@ -13,6 +13,12 @@ pub(super) struct HeldKey {
     pub(super) physical: Key,
 }
 
+impl HeldKey {
+    fn same_keys(self, other: Self) -> bool {
+        self.physical == other.physical && self.key.same_key(other.key)
+    }
+}
+
 /// What the keyboard leaves behind between events, and this frame's edges.
 #[derive(Debug, Default)]
 pub(super) struct Keyboard {
@@ -32,15 +38,15 @@ pub(super) struct Keyboard {
 impl Keyboard {
     /// Note `held` down, unless the press repeats or the pair is down already.
     pub(super) fn hold(&mut self, held: HeldKey, repeat: bool) {
-        if !repeat && !self.held.contains(&held) {
+        if !repeat && !self.held.iter().any(|other| other.same_keys(held)) {
             self.held.push(held);
         }
     }
 
-    /// End one hold of `key`, and say whether that made an edge: it was held, and `watches` names
-    /// it.
+    /// End one hold of `key`, whatever Shift did to its letter since the press, and say whether that
+    /// made an edge: it was held, and `watches` names it.
     pub(super) fn release(&mut self, key: Key, watches: &Watches) -> bool {
-        let Some(idx) = self.held.iter().position(|held| held.key == key) else {
+        let Some(idx) = self.held.iter().position(|held| held.key.same_key(key)) else {
             return false;
         };
         self.held.swap_remove(idx);

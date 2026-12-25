@@ -17,6 +17,7 @@ use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
+use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
@@ -367,6 +368,43 @@ fn play_acts_as_a_person() {
             source: PlayError::Locate(LocateError::Disabled { .. }),
         })
     ));
+    // With the pointer already on "One", a click whose move is dropped would click it.
+    let nowhere = Vec2::new(f32::NAN, 20.0);
+    let to_nowhere = Action::<Infallible>::Drag {
+        from: "One".into(),
+        to: Locator::point(nowhere),
+        button: PointerButton::Left,
+        mods: ShortcutMods::NONE,
+        steps: Action::DRAG_STEPS,
+    };
+    for step in [
+        Action::click(Locator::point(nowhere)),
+        Action::click(Locator::from("One").offset(nowhere)),
+        to_nowhere,
+    ] {
+        assert!(
+            matches!(
+                h.session(&mut app)
+                    .play(&[Action::Hover("One".into()), step.clone()]),
+                Err(StepError {
+                    step: 1,
+                    source: PlayError::Locate(LocateError::NotFinite { .. }),
+                })
+            ),
+            "{step:?}"
+        );
+    }
+    assert_eq!(
+        h.session(&mut app).play(&[Action::<Infallible>::Scroll {
+            at: "One".into(),
+            delta: WheelDelta::pixels(nowhere),
+        }]),
+        Err(StepError {
+            step: 0,
+            source: PlayError::NotFinite,
+        })
+    );
+    assert_eq!(app.one, 1, "no refused step clicked");
     let short = Action::<Infallible>::Drag {
         from: "One".into(),
         to: Locator::from("One").offset(Vec2::new(2.0, 0.0)),

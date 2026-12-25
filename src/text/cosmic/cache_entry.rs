@@ -1,16 +1,17 @@
 //! One entry in the shaped-buffer cache, and its two-tier retention state.
 
 use crate::common::expiry_wheel::TicketSeq;
+use crate::text::RENDERED_RUN_KEEP_FRAMES;
 use crate::text::cosmic::glyph_ink::LineOverhang;
 use crate::text::cosmic::shaped_buffer_cache::ShapedRun;
 use crate::text::cosmic::text_cut::TextCut;
 use crate::text::extent::TextExtent;
 use crate::text::hard_lines::leading_break;
+use crate::text::key::TextShapeKey;
 use crate::text::root::TextRoot;
 use cosmic_text::{Buffer, BufferLine};
 
-/// A shaped buffer in the cache, looked up by its
-/// [`TextShapeKey`](crate::text::key::TextShapeKey), and how long it stays.
+/// A shaped buffer in the cache, looked up by its [`TextShapeKey`], and how long it stays.
 #[derive(Debug)]
 pub(super) struct CacheEntry {
     pub(super) shaped: ShapedBuffer,
@@ -23,6 +24,17 @@ pub(super) struct CacheEntry {
     /// [`ShapedBufferCache::supersede`](crate::text::cosmic::shaped_buffer_cache::ShapedBufferCache::supersede)
     /// and dies in the sweep, so demote/promote cycles don't accumulate tickets.
     pub(super) ticket_seq: TicketSeq,
+    /// Read since it was inserted or last demoted, as a run that painted is.
+    pub(super) rendered: bool,
+}
+
+impl CacheEntry {
+    /// Give this entry, `key`'s, the protected window from `frame`: being asked for is the evidence
+    /// of reuse. Files no ticket, as the one outstanding comes due before the new deadline.
+    pub(super) const fn promote(&mut self, key: TextShapeKey, frame: u64) {
+        self.dies_at = frame + RENDERED_RUN_KEEP_FRAMES + key.keep_spread() + 1;
+        self.rendered = true;
+    }
 }
 
 #[derive(Debug)]

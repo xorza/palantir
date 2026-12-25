@@ -1,7 +1,8 @@
 use super::*;
 use crate::primitives::geometry::corners::Corners;
+use crate::primitives::math::domain::test_internals::assert_close;
 use crate::shape::geometry::box_geometry::PlacedBox;
-use std::f32::consts::PI;
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 const OWNER: Size = Size::new(40.0, 20.0);
 
@@ -70,4 +71,39 @@ fn an_arc_of_no_radius_paints_its_cap_at_the_center() {
             corners: Corners::ZERO,
         }),
     );
+}
+
+/// A start angle many turns round draws the arc a turn would: 1e9 rad is 0.5774 rad past a whole
+/// turn, so in 200 × 200 a quarter from it runs from 100 + 100 (cos, sin) = (183.79, 154.58) over
+/// the bottom to (45.42, 183.79), and a whole turn from it fills the box.
+#[test]
+fn a_huge_start_angle_keeps_its_sweep() {
+    let bounds = |start_angle, sweep| {
+        let arc = ArcGeometry {
+            local_rect: None,
+            start_angle,
+            extent: ArcExtent::Sweep(sweep),
+        };
+        match arc.place(Size::new(200.0, 200.0), LineCap::Butt, 2.0) {
+            PlacedStroke::Curve(CurveBasis::Arc(arc)) => arc.bbox(),
+            other => panic!("{other:?} is no arc"),
+        }
+    };
+    let quarter = bounds(1e9, FRAC_PI_2);
+    let turned = "an f32 angle within one turn is 2.4e-7 off, 2.4e-5 px on a radius of 100";
+    for (got, want) in [
+        (quarter.min.x, 45.416),
+        (quarter.min.y, 154.584),
+        (quarter.max().x, 183.789),
+        (quarter.max().y, 200.0),
+    ] {
+        assert_close(got, want, 1e-3, turned);
+    }
+    for start in [1000.0, -1000.0, 1e9, -1e9, 1e30, -1e30] {
+        assert_eq!(
+            bounds(start, TAU),
+            Rect::new(0.0, 0.0, 200.0, 200.0),
+            "{start}"
+        );
+    }
 }

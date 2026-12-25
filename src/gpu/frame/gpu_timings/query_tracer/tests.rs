@@ -5,6 +5,7 @@ use crate::gpu::frame::gpu_timings::query_tracer::{
     BACKDROP_IDX, COPY_OUT_IDX, LAG_FRAMES, MAX_TIMESTAMPS, Publisher, QUERY_COUNT, QueryTracer,
     SlotState, maps_landed,
 };
+use crate::gpu::frame::gpu_timings::{BackdropPhase, Mark};
 use crate::gpu::frame::main_segment::MainSegment;
 use crate::gpu::resource::map_state::MapState;
 use crate::gpu::test_gpu;
@@ -117,7 +118,7 @@ fn backdrops_publish_their_sums_or_clear() {
     ticks[base..base + 6].copy_from_slice(&[100, 110, 150, 200, 230, 290]);
     let bytes = timestamp_bytes(&ticks);
     let period_ns = 1.0;
-    publisher(period_ns, &mut sink).backdrops(&bytes, 2);
+    publisher(period_ns, &mut sink).backdrops(&bytes, Some(2));
     assert_eq!(
         sink.backdrops,
         BackdropTimes {
@@ -125,8 +126,77 @@ fn backdrops_publish_their_sums_or_clear() {
             blurs: Some(Duration::from_nanos(100)),
         }
     );
-    publisher(period_ns, &mut sink).backdrops(&bytes, 0);
-    assert_eq!(sink.backdrops, BackdropTimes::default());
+    for untimed in [Some(0), None] {
+        sink.backdrops.captures = Some(Duration::ZERO);
+        publisher(period_ns, &mut sink).backdrops(&bytes, untimed);
+        assert_eq!(sink.backdrops, BackdropTimes::default());
+    }
+}
+
+/// A frame's breaks publish their times up to the eight its queries hold; a ninth writes no
+/// timestamp and leaves the frame none to publish. Skipped on an adapter without encoder
+/// timestamps.
+#[test]
+fn a_ninth_break_publishes_no_backdrop_times() {
+    let gpu = test_gpu::headless_test_gpu();
+    let features = gpu.device.features() & DeviceRequirements::GPU_STATS_FEATURES;
+    if !features.contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS) {
+        return;
+    }
+    let mut tracer = QueryTracer::new(&gpu, gpu.queue.get_timestamp_period(), features);
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    for at in 0..9 {
+        for phase in [
+            BackdropPhase::CaptureStart,
+            BackdropPhase::BlurStart,
+            BackdropPhase::BlurEnd,
+        ] {
+            tracer.encoder_mark(&mut encoder, Mark::Backdrop { at, phase });
+        }
+        let timed = (at < 8).then_some(at as u32 + 1);
+        assert_eq!(tracer.cursor.record.backdrop_breaks(), timed);
+    }
+}
+
+/// A frame changes category 30 times beside its first and last timestamp; one more has no room and
+/// voids the kinds, as the last would take its time for its own. Skipped on an adapter without
+/// in-pass timestamps.
+#[test]
+fn a_change_of_category_with_no_room_voids_the_kinds() {
+    let test_gpu = test_gpu::headless_test_gpu();
+    let features = test_gpu.device.features() & DeviceRequirements::GPU_STATS_FEATURES;
+    if !features.contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES) {
+        return;
+    }
+    let gpu = &*test_gpu;
+    let mut tracer = QueryTracer::new(gpu, gpu.queue.get_timestamp_period(), features);
+    let target = test_gpu.target("palantir.test.query_tracer", glam::UVec2::splat(64));
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    for (changes, void) in [(30, false), (31, true)] {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target.view(),
+                resolve_target: None,
+                depth_slice: None,
+                ops: wgpu::Operations::default(),
+            })],
+            ..Default::default()
+        });
+        tracer.segment_begin(&mut pass, MainSegment::Whole);
+        for i in 0..changes {
+            let kind = [BatchKind::Quads, BatchKind::Text][i % 2];
+            tracer.mark(&mut pass, kind);
+        }
+        tracer.segment_end(&mut pass, MainSegment::Whole);
+        drop(pass);
+        assert_eq!(tracer.cursor.kinds_void, void, "{changes} changes");
+        assert_eq!(tracer.cursor.next_idx, MAX_TIMESTAMPS);
+        tracer.finish(&mut encoder);
+    }
 }
 
 #[test]

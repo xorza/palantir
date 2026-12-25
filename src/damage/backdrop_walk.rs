@@ -13,6 +13,12 @@
 //!   a row removed before it gives it a new key and no held capture, while the row matcher sees
 //!   the same row and damages nothing. Stale, its rect joins the damage and its footprint the
 //!   encode filter, so the capture it takes reads every draw under it.
+//! - **A frame that reordered recaptures each backdrop its damage touches.** A place says what is
+//!   under a backdrop now, and paint that left from under it, by a swap or a move to another
+//!   parent, has one above it. Refused: a floor on the marks inside each reordered subtree, which
+//!   saves a little and adds a range to carry through the walk.
+//! - **A swap damages what one side's blur reads of the other**, not their overlap alone
+//!   ([`BackdropWalk::reach`]).
 
 use crate::cascade::Cascade;
 use crate::cascade::plane_backdrop::PlaneBackdrop;
@@ -37,7 +43,8 @@ struct RawMark {
 /// footprint far from a run skips its rects.
 #[derive(Clone, Debug)]
 struct MarkRun {
-    /// The mark's position plus one, or `0` for the rects before every mark: a run counts for a
+    /// The mark's position plus one, or `0` for the rects before every mark and for every run of a
+    /// frame that reordered: a run counts for a
     /// backdrop at `pos` when `key <= pos`. A mark at [`BackdropWalk::BEFORE_EVERY`]
     /// keys 1, at or below every row's position.
     key: u64,
@@ -58,6 +65,10 @@ pub(super) struct BackdropWalk {
     keys: BackdropKeys,
     /// The backdrops this frame's damage left stale.
     dirty: DirtyBackdrops,
+    /// Paint changed its order or its parent this frame, so no place says what stood under a
+    /// backdrop in the last one, and every raw rect counts as before each.
+    reordered: bool,
+    reach: f32,
 }
 
 impl BackdropWalk {
@@ -84,11 +95,23 @@ impl BackdropWalk {
     /// backdrop.
     pub(super) fn start_frame(&mut self, cascade: &Cascade) {
         self.next_keys(&cascade.backdrop_keys);
+        self.reach = cascade
+            .planes
+            .iter_paint_order()
+            .flat_map(|(_, plane)| &plane.backdrops)
+            .map(|backdrop| {
+                let before = backdrop.rect.min - backdrop.footprint.min;
+                let after = backdrop.footprint.max() - backdrop.rect.max();
+                before.max(after).max_element()
+            })
+            .fold(0.0, f32::max);
     }
 
     fn next_keys(&mut self, keys: &BackdropKeys) {
         self.marks.clear();
         self.dirty.clear();
+        self.reordered = false;
+        self.reach = 0.0;
         mem::swap(&mut self.held, &mut self.keys);
         self.keys.clone_from(keys);
     }
@@ -100,6 +123,18 @@ impl BackdropWalk {
 
     pub(super) const fn is_on(&self) -> bool {
         !self.keys.is_empty()
+    }
+
+    /// Note that paint left its place for one the marks cannot tell: two rows or two roots swapped,
+    /// or a node changed its parent or plane.
+    pub(super) const fn note_reorder(&mut self) {
+        self.reordered = true;
+    }
+
+    /// How far past its rect a backdrop of this frame reads at most, in the raw rects' px; 0 with
+    /// none.
+    pub(super) const fn reach(&self) -> f32 {
+        self.reach
     }
 
     pub(super) const fn dirty(&self) -> &DirtyBackdrops {
@@ -213,7 +248,7 @@ impl BackdropWalk {
                 .get(i + 1)
                 .map_or(rects.len(), |next| next.start as usize);
             self.runs.push(MarkRun {
-                key: mark.pos + 1,
+                key: if self.reordered { 0 } else { mark.pos + 1 },
                 rects: mark.start..end as u32,
                 bounds: bounds(mark.start as usize..end),
                 prefix_bounds: Rect::ZERO,

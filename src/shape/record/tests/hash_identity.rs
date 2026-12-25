@@ -20,6 +20,9 @@ use crate::shape::paint::lowered_brush::LoweredBrush;
 use crate::shape::paint::lowered_paint::LoweredPaint;
 use crate::shape::paint::lowered_shadow::LoweredShadow;
 use crate::shape::record::*;
+use crate::shape::record_store::RecordStore;
+use crate::shape::sealed::DrawWith;
+use crate::shape::{self, Shape};
 use crate::text::family_keys::FamilyKey;
 use crate::text::font_slant::FontSlant;
 use crate::text::font_weight::FontWeight;
@@ -430,4 +433,34 @@ fn text_shape_hash_matches_when_inputs_match() {
         hash_shape(&text_shape(19.2, FontWeight::REGULAR, None)),
         hash_shape(&text_shape(19.2, FontWeight::REGULAR, None)),
     );
+}
+
+/// The points of a curve, a triangle and a polyline take a fit after the hash, so a step below the
+/// px tolerance, 2e-5 to 9e-5, tells two apart, and only the sign of a zero does not.
+#[test]
+fn an_authored_point_hashes_exactly() {
+    fn drawn<S: DrawWith<P>, P>(pair: (S, P)) -> ContentHash {
+        let record = shape::test_internals::record(&mut RecordStore::default(), pair);
+        record.unwrap().content_hash()
+    }
+    let hashes = |x: f32| {
+        let stroke = Stroke::new(RgbaF32::WHITE, 2.0);
+        let at = Vec2::new(x, 0.0);
+        let cubic = CubicBezier {
+            p0: Vec2::ZERO,
+            p1: at,
+            p2: Vec2::X,
+            p3: Vec2::ONE,
+        };
+        [
+            drawn((Shape::line(at, Vec2::ONE), stroke)),
+            drawn((Shape::cubic_bezier(cubic), stroke)),
+            drawn((Shape::polyline(&[at, Vec2::ONE]), stroke)),
+            drawn((Shape::triangle(at, Vec2::X, Vec2::Y), RgbaF32::WHITE)),
+        ]
+    };
+    for (near, far) in hashes(2e-5).into_iter().zip(hashes(9e-5)) {
+        assert_ne!(near, far);
+    }
+    assert_eq!(hashes(0.0), hashes(-0.0));
 }

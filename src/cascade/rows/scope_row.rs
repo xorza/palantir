@@ -11,7 +11,7 @@ use crate::scene::plane::Plane;
 /// per frame, and containment is answered by
 /// [`Cascade::is_within`](crate::cascade::Cascade::is_within). Cleared on a full rebuild and
 /// refilled by that walk; a refresh keeps it as is, as the cascade key proves it unchanged.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ScopeRow {
     pub(crate) plane: Plane,
     pub(crate) id: WidgetId,

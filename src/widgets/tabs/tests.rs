@@ -448,6 +448,29 @@ fn a_chip_click_reports_its_slot() {
     );
 }
 
+/// A strip recorded disabled on the frame of an arrow key switches no tab.
+#[test]
+fn a_strip_disabled_on_the_keys_frame_does_not_travel() {
+    for disabled in [false, true] {
+        let mut h = Harness::mono(SURFACE);
+        h.prime(2, |ui| {
+            let items = items(ui);
+            let strip = TabStrip::new(&items).id(strip_id()).selected_idx(0);
+            strip.show(ui, |ui, chip| chip.show_label(ui));
+        });
+        h.ui_mut().set_focus(strip_id());
+        strip_frame(&mut h, 0);
+        h.key(Key::ArrowRight);
+        let activated = h.frame_value(|ui| {
+            let items = items(ui);
+            let strip = TabStrip::new(&items).id(strip_id()).selected_idx(0);
+            let strip = strip.disabled(disabled);
+            strip.show(ui, |ui, chip| chip.show_label(ui)).activated
+        });
+        assert_eq!(activated, (!disabled).then_some(1), "disabled: {disabled}");
+    }
+}
+
 /// Keyboard travel (WAI-ARIA tabs), reported apart from a pointer click.
 #[test]
 fn arrows_home_and_end_travel_and_wrap() {

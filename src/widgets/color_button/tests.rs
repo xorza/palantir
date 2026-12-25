@@ -22,6 +22,7 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::color_button::ColorButton;
 use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_picker::swatch_row::SwatchRow;
+use crate::widgets::color_swatch;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
 use glam::{UVec2, Vec2};
 
@@ -284,4 +285,48 @@ fn the_button_styles_the_popup_and_the_picker_keeps_its_own() {
     let padding = custom.popup.padding.sums().h - stock.popup.padding.sums().h;
     assert_eq!(button.height - plain.height, padding);
     assert_eq!(picker.height - plain.height, 30.0);
+}
+
+/// The chip records before the panel, and shows the color a press inside made in the press's frame,
+/// for a caller that adopts each color and one that adopts on the commit; the panel closed, it shows
+/// the bound one.
+#[test]
+fn the_chip_shows_what_the_panel_picks() {
+    let id = WidgetId::from_hash("color-button-chip");
+    let start = RgbaF32::hex(0x4cd3ff);
+    for deferred in [false, true] {
+        let mut h = harness();
+        let mut color = start;
+        let mut last = start;
+        let mut frame = |h: &mut Harness| {
+            h.frame(|ui| {
+                let mut draft = color;
+                let edit = ColorButton::new(ColorPicker::new(&mut draft))
+                    .id(id)
+                    .show(ui);
+                last = draft;
+                if edit.committed || !deferred {
+                    color = draft;
+                }
+            });
+            last
+        };
+        let chip = |h: &Harness| color_swatch::test_internals::color_of(h, id);
+        let _ = frame(&mut h);
+        click_chip(&mut h, |h| {
+            let _ = frame(h);
+        });
+        assert_eq!(chip(&h), start.to_f16(), "{deferred}: premise");
+
+        h.press(id.with("picker").with("hue"), PointerButton::Left);
+        let pressed = frame(&mut h);
+        assert_ne!(pressed, start, "{deferred}: premise");
+        assert_eq!(chip(&h), pressed.to_f16(), "{deferred}");
+
+        ColorButton::close(h.ui_mut(), id);
+        let _ = frame(&mut h);
+        let _ = frame(&mut h);
+        let bound = if deferred { start } else { pressed };
+        assert_eq!(chip(&h), bound.to_f16(), "{deferred}: closed");
+    }
 }

@@ -113,6 +113,13 @@ fn a_letter_reads_whatever_shift_does_to_it() {
     h.hold_modifiers(Modifiers::NONE);
     h.key_up(Key::Char('W'));
     assert_eq!(states(&mut h, w), [false, false, true]);
+
+    // Shift let go before the letter: its release comes as the small one.
+    h.key_down(Key::Char('W'));
+    states(&mut h, w);
+    h.key_up(w);
+    assert_eq!(states(&mut h, w), [false, false, true]);
+    assert_eq!(states(&mut h, w), [false, false, false]);
 }
 
 #[test]

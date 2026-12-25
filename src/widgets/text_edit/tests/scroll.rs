@@ -380,3 +380,54 @@ fn a_lone_field_with_overflowing_text_pans_on_a_vertical_wheel() {
         assert_eq!(state.view.scroll.offset(), Vec2::new(x, 0.0), "{turn:?}");
     }
 }
+
+/// The box of a field narrows in the frame that types into it, as a block beside it appears: the
+/// caret, brought into sight for the wider box, is brought in again. The field fills a row of
+/// 280 px, 262 inside its padding and stroke, and the 101 chars are 808 px, so the caret's end lies
+/// at 809.5 less the 260.5 shown: 549. The block of 40 px makes that 589. A view the wheel moved
+/// away stays where it is as the box changes.
+#[test]
+fn a_caret_stays_in_sight_as_the_box_narrows() {
+    let id = WidgetId::from_hash("narrowing");
+    let body = |ui: &mut Ui, buf: &mut String, wide: bool| {
+        Panel::hstack()
+            .auto_id()
+            .size((Sizing::fixed(280.0), Sizing::HUG))
+            .show(ui, |ui| {
+                TextEdit::new(buf)
+                    .id(id)
+                    .size((Sizing::FILL, Sizing::fixed(40.0)))
+                    .show(ui);
+                if !wide {
+                    Block::new().auto_id().size((40.0, 40.0)).show(ui);
+                }
+            });
+    };
+    let offset = |h: &Harness| h.state::<TextEditState>(id).unwrap().view.scroll.offset().x;
+
+    let mut h = Harness::mono(NARROW);
+    let mut buf = "a".repeat(100);
+    h.frame(|ui| body(ui, &mut buf, true));
+    h.ui_mut().set_focus(id);
+    h.key(Key::End);
+    h.frame(|ui| body(ui, &mut buf, true));
+    assert_eq!(offset(&h), 541.0, "premise");
+    h.key(Key::Char('a'));
+    h.frame(|ui| {
+        let wide = buf.len() <= 100;
+        body(ui, &mut buf, wide);
+    });
+    h.frame(|ui| body(ui, &mut buf, false));
+    assert_eq!(offset(&h), 589.0);
+
+    h.hover(id);
+    h.on_input(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(
+        -5000.0, 0.0,
+    ))));
+    h.frame(|ui| body(ui, &mut buf, false));
+    assert_eq!(offset(&h), 0.0, "premise: the wheel moved it");
+    h.frame(|ui| body(ui, &mut buf, true));
+    h.frame(|ui| body(ui, &mut buf, false));
+    h.frame(|ui| body(ui, &mut buf, false));
+    assert_eq!(offset(&h), 0.0, "the wheel's place stands");
+}

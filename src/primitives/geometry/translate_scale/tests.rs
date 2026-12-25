@@ -5,9 +5,8 @@ use crate::primitives::math::domain;
 use crate::primitives::math::domain::EPS;
 use glam::Vec2;
 
-/// A transform is the identity when its bits are, or each part is within
-/// `EPS` of it. `-0.0` and lerp drift take the `EPS` fallback; one pixel or
-/// a 1.5 scale is past it.
+/// A transform is the identity when its scale is 1 and its translation is within `EPS` of none, as
+/// `-0.0` and a lerp's drift are; a scale half an `EPS` off 1 is none.
 #[test]
 fn is_identity_within_eps() {
     let cases = [
@@ -20,8 +19,13 @@ fn is_identity_within_eps() {
         ),
         (
             "half-EPS drift",
-            TranslateScale::new(Vec2::splat(EPS * 0.5), 1.0 + EPS * 0.5),
+            TranslateScale::from_translation(Vec2::splat(EPS * 0.5)),
             true,
+        ),
+        (
+            "half-EPS scale",
+            TranslateScale::from_scale(1.0 + EPS * 0.5),
+            false,
         ),
         (
             "one pixel",
@@ -75,31 +79,27 @@ fn construction_rejects_non_finite_translation_and_non_positive_or_non_finite_sc
     }
 }
 
-/// The type's own arithmetic is held to the same contract, in debug only:
-/// `from_parts` is where `compose` lands, per node per frame. Overflow is
-/// how a derived transform breaks.
-#[cfg(debug_assertions)]
+/// What a derived transform overflows or underflows saturates. The pivot of a scale of 1e37 at
+/// 100 is `100 · (1 − 1e37) = −1e39`, past the largest `f32`, 3.4e38.
 #[test]
-fn derived_transforms_reject_the_overflow_their_arithmetic_produces() {
-    const TRANSLATION: &str = domain::OFFSET_RULE;
-    const SCALE: &str = domain::POSITIVE_RULE;
-    // Pivot arithmetic that overflows translation.
-    panic_probe::assert_panics_with(TRANSLATION, || {
-        TranslateScale::from_scale(f32::MAX).anchored_at(Vec2::splat(f32::MAX))
-    });
-    // Composition that overflows scale.
-    panic_probe::assert_panics_with(SCALE, || {
-        TranslateScale::from_scale(f32::MAX).compose(TranslateScale::from_scale(2.0))
-    });
-    // Composition that underflows scale to zero.
-    panic_probe::assert_panics_with(SCALE, || {
-        TranslateScale::from_scale(f32::from_bits(1)).compose(TranslateScale::from_scale(0.5))
-    });
-    // Composition that overflows translation.
-    panic_probe::assert_panics_with(TRANSLATION, || {
-        let transform = TranslateScale::from_translation(Vec2::splat(f32::MAX));
-        transform.compose(transform)
-    });
+fn derived_transforms_saturate() {
+    let huge = TranslateScale::from_scale(1e37).anchored_at(Vec2::splat(100.0));
+    assert_eq!(huge.translation(), Vec2::splat(-f32::MAX));
+    assert_eq!(huge.scale(), 1e37);
+    let rect = TranslateScale::from_scale(1e37).apply_rect(Rect::new(100.0, -100.0, 1.0, 2.0));
+    assert_eq!(rect, Rect::new(f32::MAX, -f32::MAX, 1e37, 2e37));
+    let largest = TranslateScale::from_scale(f32::MAX);
+    assert_eq!(
+        largest.compose(TranslateScale::from_scale(2.0)).scale(),
+        f32::MAX
+    );
+    let least = TranslateScale::from_scale(f32::MIN_POSITIVE);
+    assert_eq!(
+        least.compose(TranslateScale::from_scale(0.5)).scale(),
+        f32::MIN_POSITIVE
+    );
+    let far = TranslateScale::from_translation(Vec2::new(f32::MAX, -f32::MAX));
+    assert_eq!(far.compose(far), far);
 }
 
 /// `composed` maps `p` to `8p + (17, 27)`, so `inverse_point` takes `(33, 51)` back to `(2, 3)`

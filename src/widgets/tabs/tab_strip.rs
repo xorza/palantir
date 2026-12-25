@@ -365,7 +365,9 @@ impl<'a> TabStrip<'a> {
             if let Some(slot) = caret {
                 pass.caret(ui, slot);
             }
-            pass.keyboard_travel(ui);
+            if !response.disabled {
+                pass.keyboard_travel(ui);
+            }
         });
         let StripPass {
             chips:

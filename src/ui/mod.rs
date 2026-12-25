@@ -351,7 +351,7 @@ impl Ui {
     /// epoch, so the frame records again under it. A frame that snaps motion
     /// (`Self::motion_snaps`) snaps the theme; a scheme change starts its transition at the theme
     /// shown. The frame a running transition owes is asked for after the frame's plan takes this
-    /// one's requests (`WindowFrames::frame`).
+    /// one's requests (`WindowFrames::open_frame`).
     fn advance_theme(&mut self) {
         let motion = self.theme_motion();
         self.window_theme.advance(
@@ -473,11 +473,11 @@ impl Ui {
         self.input.acted_by_key();
     }
 
-    /// [`Input::class_pressed_at`] read inside `reader`, as [`Self::shortcut_pressed_as`] is.
+    /// [`Input::class_struck_at`] read inside `reader`, as [`Self::shortcut_pressed_as`] is.
     #[inline]
-    pub(crate) fn class_pressed_as(&mut self, reader: WidgetId, class: KeyClass) -> bool {
+    pub(crate) fn class_struck_as(&mut self, reader: WidgetId, class: KeyClass) -> bool {
         let reader = self.key_reader_as(reader);
-        self.input.class_pressed_at(reader, class)
+        self.input.class_struck_at(reader, class)
     }
 
     fn key_reader(&self) -> KeyReader {
@@ -515,8 +515,7 @@ impl Ui {
         self.frame_runtime.request_relayout();
     }
 
-    /// Record this frame again if its layout leaves less for `hold`'s offset than the scroll was
-    /// clamped to.
+    /// Record this frame again if `hold`'s offset does not rest where it is in this frame's layout.
     pub(crate) fn hold_scroll(&mut self, hold: ScrollHold) {
         self.layout_reads.hold_scroll(hold);
     }
@@ -784,7 +783,8 @@ impl Ui {
     /// # Panics
     ///
     /// When `paint` holds a value outside its kind, as [`Paint`](crate::Paint) lists, or draws
-    /// what the shape's pipeline cannot, as [`PaintedBy`] lists; when it is an
+    /// what the shape's pipeline cannot, as [`PaintedBy`] lists; when a text's font size or line
+    /// height is not a [length](crate::widget::domain::is_length); when it is an
     /// [`EffectPaint`](crate::EffectPaint) whose effect is not loaded, or loaded with other
     /// parameters or kind; while power is reduced, the same for the alternative it paints instead.
     ///
@@ -798,7 +798,6 @@ impl Ui {
     ///     shape.animate(
     ///         PaintAnimation::alpha(0.4, 1.0)
     ///             .with_period(Duration::from_secs(2))
-    ///             .with_repeat(PaintRepeat::Forever)
     ///             .with_curve(PaintCurve::SINE),
     ///     );
     /// }
@@ -1388,6 +1387,13 @@ impl Ui {
         self.frame_runtime.stamp().display
     }
 
+    /// The scale the arranged layout and what [`Self::response_for`] reads are in: the display's
+    /// once a pass has laid out at it.
+    #[inline]
+    pub(crate) fn arranged_scale(&self) -> Option<f32> {
+        self.input.arranged_scale()
+    }
+
     /// The application's own scale, multiplied onto the platform's; `UserScale::ONE` until set.
     #[inline]
     pub fn user_scale(&self) -> UserScale {
@@ -1453,13 +1459,20 @@ impl Ui {
     }
 
     /// Shape `run` and return its geometry (caret positions, click-to-offset, selection rects).
+    ///
+    /// # Panics
+    ///
+    /// Unless the run's font size and line height are each a
+    /// [length](crate::widget::domain::is_length).
     #[inline]
+    #[track_caller]
     #[expect(
         clippy::needless_pass_by_ref_mut,
         reason = "an overlapping second probe is a compile error, not a runtime panic: the probe \
                   holds the shaper's exclusive lease"
     )]
     pub fn probe_text<'a>(&'a mut self, run: TextRun<'a>) -> TextProbe<'a> {
+        run.font.validate();
         self.resources.text().layout(&run)
     }
 

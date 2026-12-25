@@ -200,12 +200,12 @@ impl Response {
     }
 
     /// Where the primary button's gesture sits across the widget, a `0..1` share per axis, on the
-    /// press, every drag frame and the release; `None` otherwise, while disabled, and before
-    /// arrangement.
+    /// press, every drag frame and the release; `None` otherwise, while disabled, before
+    /// arrangement, and in a rect with no extent on an axis, as a collapsed widget's.
     ///
     /// `band` is the width of a centered knob that comes off each end (zero when the pointer is
     /// the position), see [`domain::band_fraction`](crate::widget::domain::band_fraction).
-    /// Clamped.
+    /// Clamped; an axis reads 0 where `band` leaves no travel or is not finite.
     #[inline]
     pub fn press_fraction(&self, band: f32) -> Option<Vec2> {
         let in_gesture = self.is_pressed() || self.left.drag.is_live() || self.left.released();
@@ -213,7 +213,7 @@ impl Response {
             return None;
         }
         let local = self.pointer_local?;
-        let rect = self.layout_rect?;
+        let rect = self.layout_rect.filter(|rect| !rect.is_paint_empty())?;
         Some(vec2::fraction_or(
             vec2::band_fraction(local, rect.size.into(), Vec2::splat(band)),
             Vec2::ZERO,

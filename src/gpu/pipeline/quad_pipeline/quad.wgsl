@@ -36,7 +36,7 @@ struct VertexOut {
     @location(10) @interpolate(flat) core: vec4<f32>,
     // The rounded clips that cut the quad (`ClipChain`).
     @location(11) @interpolate(flat) chain: u32,
-    // How deep the shape's deepest point lies inside every edge.
+    // How deep the shape's deepest point lies inside it.
     @location(12) @interpolate(flat) inradius: f32,
 };
 

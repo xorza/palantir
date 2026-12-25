@@ -11,10 +11,10 @@ pub(crate) struct TreeFingerprint {
     /// visibility, Tab order key). Geometry and paint stay out, so a change here forces a full
     /// rebuild, and only one here.
     pub(crate) cascade_static: ContentHash,
-    /// Counts of stored shapes, chrome rows and nodes folded together, so any move in how many
-    /// paint rows nodes emit changes the hash. It lets `CascadeKey::reuse` foresee that the
+    /// Counts of stored shapes, chrome rows and nodes folded together, so most moves in how many
+    /// paint rows the nodes emit change the hash. It lets `CascadeKey::reuse` foresee that the
     /// incremental walk, which repairs paint rows only in place, would bail (a widget adding a
-    /// shape without moving, e.g. a caret). It can miss or over-fire; the per-node length check
-    /// stays the correctness backstop.
+    /// shape without moving, e.g. a caret). It misses a row that moves between nodes, and it can
+    /// over-fire; the per-node length check stays the correctness backstop.
     pub(crate) paint_counts: ContentHash,
 }

@@ -92,6 +92,11 @@ impl TextBackend {
         self.pass.flush(ctx, textures);
     }
 
+    /// [`RasterPass::purge`].
+    pub(crate) fn purge(&mut self) {
+        self.pass.purge();
+    }
+
     pub(crate) fn render_batch<'a>(
         &'a self,
         rec: &mut PassRecorder<'a>,
@@ -115,6 +120,12 @@ pub(crate) mod internals {
             self.drop_evicted(pool);
             self.end_frame(pool);
             self.shaper.tick_frame();
+        }
+
+        /// [`Self::tick_frame`] of a frame that never flushed: its queued rasters go with it.
+        pub(crate) fn tick_unflushed_frame(&mut self, pool: &mut AtlasPool) {
+            self.tick_frame(pool);
+            self.pass.discard_uploads();
         }
     }
 }

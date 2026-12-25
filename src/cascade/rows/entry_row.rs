@@ -20,4 +20,6 @@ pub(crate) struct EntryRow {
     /// Effective disabled (self or any ancestor). `Response::merge_disabled` empties a disabled
     /// widget's response.
     pub(crate) disabled: bool,
+    /// Hidden or collapsed, itself or by any ancestor.
+    pub(crate) invisible: bool,
 }

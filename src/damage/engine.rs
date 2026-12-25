@@ -125,8 +125,13 @@ impl DamageEngine {
             } else {
                 self.backdrops
                     .mark(self.raw_rects.len(), BackdropWalk::pos(order, 0));
-                self.root_order
-                    .diff(frame, &mut self.inversions, &mut self.raw_rects);
+                let reach = self.backdrops.reach();
+                if self
+                    .root_order
+                    .diff(frame, &mut self.inversions, &mut self.raw_rects, reach)
+                {
+                    self.backdrops.note_reorder();
+                }
             }
         }
 

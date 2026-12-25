@@ -3,8 +3,8 @@
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
     Border, Configure, Corners, Fit, GlyphFont, Gradient, IconPaint, Image, ImageHandle,
-    ImagePaint, LineCap, Mesh, Paint, PaintAnimation, Panel, Rect, RgbaF32, Shadow, Shape, Sizing,
-    Stroke, Ui, WidgetId,
+    ImagePaint, LineCap, Mesh, Paint, PaintAnimation, PaintRepeat, Panel, Rect, RgbaF32, Shadow,
+    Shape, Sizing, Stroke, Ui, WidgetId,
 };
 
 use crate::fixtures::icon;
@@ -13,7 +13,7 @@ use crate::visual_rig::VisualRig;
 
 /// A twelfth of a turn, 30°, from the first frame on.
 fn thirty_degrees() -> PaintAnimation {
-    PaintAnimation::turn(1.0 / 12.0, 1.0 / 12.0)
+    PaintAnimation::turn(1.0 / 12.0, 1.0 / 12.0).with_repeat(PaintRepeat::Held)
 }
 
 /// A 100×100 owner whose center (50, 50) is the pivot, with `body` recorded inside it.

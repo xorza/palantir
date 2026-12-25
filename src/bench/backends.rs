@@ -46,7 +46,7 @@ impl Backends {
     pub fn probe() -> Self {
         if env::var_os(Self::NO_GPU).is_some_and(|value| !value.is_empty()) {
             eprintln!("palantir benches: {} is set, so no GPU cases", Self::NO_GPU);
-            return Self::of(None);
+            return Self::none();
         }
         let adapter = BenchGpu::probe();
         match adapter {
@@ -74,6 +74,11 @@ impl Backends {
             }
         }
         Self::of(adapter)
+    }
+
+    /// The CPU alone.
+    pub(crate) const fn none() -> Self {
+        Self::of(None)
     }
 
     const fn of(adapter: Option<BenchAdapter>) -> Self {

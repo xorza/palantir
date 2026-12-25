@@ -69,17 +69,19 @@ impl ExpanderTheme {
     /// A header transparent at rest, picking up a surface fill on hover.
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let radius = Corners::all(m.radius.control);
+        // Rounded at rest too, as the focus ring takes the corners.
+        let clear = Chrome::NONE.with_corners(radius);
         // Rounding by 1.5 keeps the edges and trims 1.85 px off each axis of this
         // triangle, so the painted arrow reads 9 px.
         let arrow_size = Size::new(11.0, 11.0);
         let gap = m.space.sm;
         Self {
             looks: StatefulLook {
-                normal: WidgetLook::new(Chrome::NONE),
+                normal: WidgetLook::new(clear.clone()),
                 hovered: WidgetLook::new(Chrome::rounded(p.element_mid, radius)),
                 active: WidgetLook::new(Chrome::rounded(p.element_strong, radius)),
                 disabled: WidgetLook {
-                    chrome: Chrome::NONE,
+                    chrome: clear,
                     text: TextStyleOverrides::NONE.with_color(p.text_disabled),
                 },
             },

@@ -6,6 +6,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::{KeyClass, KeyFilter};
 use crate::primitives::input::keyboard::key::Key;
@@ -97,9 +98,23 @@ struct Scrub {
     origin: Num,
     speed: f64,
     travel: f32,
+    /// What the drag's own travel lacks after a change of scale: the drag keeps what it carries
+    /// under the pointer, and the value stands where it was.
+    carried: f32,
+    /// The scale `travel` was read at.
+    scale: Option<f32>,
 }
 
 impl Scrub {
+    /// Read the drag's own travel `dragged`, in the px of the arranged `scale`.
+    fn follow(&mut self, dragged: f32, scale: Option<f32>) {
+        if self.scale != scale {
+            self.carried = self.travel - dragged;
+            self.scale = scale;
+        }
+        self.travel = dragged + self.carried;
+    }
+
     /// Store where the scrub stands, back at its start the value it began from, untouched: a store
     /// would round away its digits past the decimals. Returns whether the stored value changed.
     fn store(self, value: &mut BoundNum<'_>, rule: StoreRule) -> bool {
@@ -505,6 +520,7 @@ impl DragValue<'_> {
         }
         let rule = self.rule();
         let live = !response.disabled;
+        let scale = ui.arranged_scale();
         ui.with_state::<DragValueState, _>(id, |_, state| {
             let scrub = match mem::take(state) {
                 DragValueState::Editing(draft) => {
@@ -526,12 +542,15 @@ impl DragValue<'_> {
                 origin: self.value.stored(),
                 speed: self.speed,
                 travel: 0.0,
+                carried: 0.0,
+                scale,
             });
-            let Some(mut scrub) = begun.or(scrub) else {
+            // With no drag left it ended while the chip was disabled, which drops it.
+            let Some(mut scrub) = begun.or(scrub).filter(|_| !live || drag != Drag::None) else {
                 return;
             };
             if live && let Some(delta) = drag.delta() {
-                scrub.travel = delta.x;
+                scrub.follow(delta.x, scale);
                 settled.changed |= scrub.store(&mut self.value, rule);
             }
             if !opens && !drag.ended() {

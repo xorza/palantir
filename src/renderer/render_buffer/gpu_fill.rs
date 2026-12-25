@@ -13,7 +13,7 @@ pub(crate) struct GpuFill {
     /// Linear-RGB, straight alpha. A solid's color, or the multiplier on the color sampled at
     /// [`Self::lut_row`]; either way the paint is invisible exactly when this alpha is zero.
     pub(crate) color: RgbaF16,
-    /// Low byte is the kind tag; bits 8..16 carry `Spread` for gradients.
+    /// Low byte is the kind tag; bits 8..16 carry a radial gradient's `Spread`.
     pub(crate) kind: FillKind,
     /// The row of a gradient or ramp, else [`LutRow::FALLBACK`].
     pub(crate) lut_row: LutRow,

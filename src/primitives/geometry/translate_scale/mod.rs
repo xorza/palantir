@@ -12,7 +12,8 @@ use glam::Vec2;
 /// rounded-rect SDF shader unchanged. Mirroring is excluded: it needs a full affine and min/max
 /// handling throughout layout, hit-testing and paint.
 ///
-/// Translation is finite and scale positive and finite. `compose(p) = self(other(p))`.
+/// Translation is finite and scale positive and finite; what the operations compute saturates
+/// there. `compose(p) = self(other(p))`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[must_use]
 pub struct TranslateScale {
@@ -27,22 +28,14 @@ impl TranslateScale {
         scale: 1.0,
     };
 
-    /// True when this transform won't visibly move or scale descendants.
-    ///
-    /// Gates a fast path rather than painting: a NaN lane reports `false` and avoids the shortcut,
-    /// where a paint no-op reports `true` and drops the draw. Bitwise equality with `IDENTITY` is
-    /// the fast path; the fallback treats sub-`EPS` drift (from animation or lerping) as identity.
+    /// True when this transform won't visibly move descendants: its scale is 1 and its translation
+    /// within the UI epsilon of none, as animation or a lerp leaves it. The scale has no tolerance,
+    /// as content far from the origin moves by its distance times it.
     #[inline]
     pub const fn is_identity(self) -> bool {
-        if self.translation.x.to_bits() == Self::IDENTITY.translation.x.to_bits()
-            && self.translation.y.to_bits() == Self::IDENTITY.translation.y.to_bits()
-            && self.scale.to_bits() == Self::IDENTITY.scale.to_bits()
-        {
-            return true;
-        }
-        is_approx_zero(self.translation.x)
+        self.scale == 1.0
+            && is_approx_zero(self.translation.x)
             && is_approx_zero(self.translation.y)
-            && is_approx_zero(self.scale - 1.0)
     }
 
     /// Construct a validated transform. `translation` is an *offset* per axis, `scale` *positive*.
@@ -60,11 +53,12 @@ impl TranslateScale {
         }
     }
 
-    /// Build from parts already known good. The invariant is closed under the operations below,
-    /// short of overflow (two finite scales multiplying to `inf`), so the checks [`Self::new`]
-    /// makes in release are debug-only here: `compose` runs per node per frame in the cascade and
-    /// per shape in the composer.
+    /// Build from the parts the operations below compute, which saturate: two finite scales can
+    /// multiply past the largest `f32` or below the least, and a pivot can overflow a translation.
+    /// Such a transform puts all it holds outside any window.
     const fn from_parts(translation: Vec2, scale: f32) -> Self {
+        let translation = saturated(translation);
+        let scale = scale.clamp(f32::MIN_POSITIVE, f32::MAX);
         debug_assert!(vec2::is_offset(translation), "{}", domain::OFFSET_RULE);
         debug_assert!(domain::is_positive(scale), "{}", domain::POSITIVE_RULE);
         Self { translation, scale }
@@ -143,13 +137,14 @@ impl TranslateScale {
         )
     }
 
-    /// Map a point through this transform. For a direction or offset, which
+    /// Map a point through this transform, saturated as the transform is, so two far points differ by
+    /// a number. For a direction or offset, which
     /// translation does not apply to, use [`Self::apply_vector`].
     pub const fn apply_point(self, p: Vec2) -> Vec2 {
-        Vec2::new(
+        saturated(Vec2::new(
             p.x * self.scale + self.translation.x,
             p.y * self.scale + self.translation.y,
-        )
+        ))
     }
 
     /// Undo this transform for a point: the `q` that [`Self::apply_point`] maps to `p`.
@@ -174,13 +169,18 @@ impl TranslateScale {
     /// [`Self::apply_point`] for a whole rect: origin and extent.
     pub const fn apply_rect(self, r: Rect) -> Rect {
         Rect {
-            min: Vec2::new(
-                r.min.x * self.scale + self.translation.x,
-                r.min.y * self.scale + self.translation.y,
-            ),
+            min: self.apply_point(r.min),
             size: Size::new(r.size.w * self.scale, r.size.h * self.scale),
         }
     }
+}
+
+/// `v` within the finite `f32`s; a NaN stays one.
+const fn saturated(v: Vec2) -> Vec2 {
+    Vec2::new(
+        v.x.clamp(-f32::MAX, f32::MAX),
+        v.y.clamp(-f32::MAX, f32::MAX),
+    )
 }
 
 impl Default for TranslateScale {

@@ -137,6 +137,9 @@ pub(crate) fn play<X: Debug>(
             released?;
         }
         Action::Scroll { at, delta } => {
+            if !delta.is_finite() {
+                return Err(PlayError::NotFinite);
+            }
             let point = stage.point(at, Reach::Hover)?;
             hover(stage, point)?;
             stage.input(InputEvent::Scroll(*delta));

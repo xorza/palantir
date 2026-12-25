@@ -654,20 +654,23 @@ fn a_press_or_escape_dismisses_until_the_pointer_leaves() {
 /// A tooltip stays warm from the frame that hides it, however long it was read: the next trigger
 /// shows its own at once, recorded before the last one or after it, and for the theme's second of
 /// warmup after the pointer left for empty space. A trigger that left the tree while its tooltip
-/// showed warms nothing.
+/// showed, or stays with no tooltip attached, warms nothing.
 #[test]
 fn a_tooltip_read_for_long_keeps_the_next_one_warm() {
     let ms = Duration::from_millis;
     let [a, b] = ["warm-a", "warm-b"].map(WidgetId::from_hash);
     let empty = Vec2::new(350.0, 250.0);
-    let record = |ui: &mut Ui, ids: &[WidgetId]| {
+    let record_some = |ui: &mut Ui, ids: &[WidgetId], attached: &[WidgetId]| {
         Panel::hstack().auto_id().gap(20.0).show(ui, |ui| {
             for &id in ids {
                 let trigger = Button::new().id(id).label("x").show(ui);
-                Tooltip::on(&trigger, "tip").show(ui);
+                if attached.contains(&id) {
+                    Tooltip::on(&trigger, "tip").show(ui);
+                }
             }
         });
     };
+    let record = |ui: &mut Ui, ids: &[WidgetId]| record_some(ui, ids, ids);
     let visible = |h: &Harness, id: WidgetId| {
         h.ui()
             .state::<TooltipState>(id)
@@ -690,7 +693,10 @@ fn a_tooltip_read_for_long_keeps_the_next_one_warm() {
         assert_eq!([a, b].map(|id| visible(&h, id)), [false, true]);
         assert_eq!(
             h.ui().singleton(),
-            Some(&LastTooltip::Shown(b)),
+            Some(&LastTooltip::Shown {
+                trigger: b,
+                bubble: Tooltip::bubble_id(b)
+            }),
             "the one it left does not take the claim back"
         );
 
@@ -709,4 +715,13 @@ fn a_tooltip_read_for_long_keeps_the_next_one_warm() {
     h.hover(b);
     h.set_time(ms(3016)).frame(|ui| record(ui, &[b]));
     assert!(!visible(&h, b), "the trigger that showed it is gone");
+
+    let mut h = shown(&[a, b]);
+    let detached = |ui: &mut Ui| record_some(ui, &[a, b], &[b]);
+    h.set_time(ms(3000)).frame(detached);
+    h.hover(b);
+    for (at, want) in [(5000, false), (5499, false), (5500, true)] {
+        h.set_time(ms(at)).frame(detached);
+        assert_eq!(visible(&h, b), want, "over a tooltip detached, at {at} ms");
+    }
 }

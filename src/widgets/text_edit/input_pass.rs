@@ -14,7 +14,7 @@ use crate::widgets::text_edit::edit_action::EditAction;
 use crate::widgets::text_edit::edit_end::EditEnd;
 use crate::widgets::text_edit::edit_state::EditState;
 use crate::widgets::text_edit::editor::{CaretMove, EditRules, Editor};
-use crate::widgets::text_edit::history::EditKind;
+use crate::widgets::text_edit::history::{self, EditKind};
 use crate::widgets::text_edit::text_layout::TextLayout;
 use glam::Vec2;
 
@@ -57,6 +57,8 @@ pub(super) struct InputPass<'a> {
     pub(super) layout: &'a TextLayout,
     pub(super) policy: AcceptPolicy,
     pub(super) edit: &'a mut EditState,
+    /// Scratch for one run of typed presses.
+    pub(super) typed: &'a mut String,
     /// Last frame's scroll offset.
     pub(super) scroll: Vec2,
     /// The last pass's, which is what a press this frame was aimed at.
@@ -76,6 +78,7 @@ impl InputPass<'_> {
             layout,
             policy,
             edit,
+            typed,
             scroll,
             composition,
         } = self;
@@ -156,6 +159,15 @@ impl InputPass<'_> {
             // A key taken mid-press acts on the caret the press placed; selecting all on the
             // release would discard it.
             editor.disarm_select_all_on_release();
+            if types(press) {
+                // A new word opens an undo step of its own.
+                if history::starts_word(typed, press.text.as_str()) {
+                    insert_typed(&mut editor, typed);
+                }
+                typed.push_str(press.text.as_str());
+                continue;
+            }
+            insert_typed(&mut editor, typed);
             if !editor.multiline() && press.key == Key::Enter && !press.mods.has_command() {
                 ended = Some(EditEnd::Submitted);
                 assert_only_repeats_after(ui.keyboard_events(KeyboardWake::NONE), i);
@@ -177,6 +189,7 @@ impl InputPass<'_> {
                 KeyOutcome::None => editor.clear_goal(),
             }
         }
+        insert_typed(&mut editor, typed);
 
         // The next frame's drag reads the pointer against what these keys changed, and would
         // select what they typed and undo where they moved the caret.
@@ -188,6 +201,36 @@ impl InputPass<'_> {
             ended,
             edited: editor.edited(),
         }
+    }
+}
+
+/// Whether `press` types its text. The keys with a meaning of their own in a field answer first.
+/// Command chords type nothing even if the platform reports text, as macOS does for Cmd+A
+/// (`KeyPress::types_text`).
+pub(super) fn types(press: KeyPress) -> bool {
+    press.types_text()
+        && !matches!(
+            press.key,
+            Key::Enter
+                | Key::Escape
+                | Key::Backspace
+                | Key::Delete
+                | Key::Home
+                | Key::End
+                | Key::ArrowLeft
+                | Key::ArrowRight
+                | Key::ArrowUp
+                | Key::ArrowDown
+        )
+}
+
+/// Insert the run of presses `typed` at once and clear it: a grapheme cluster of several
+/// characters, as an emoji is, arrives as one press for each, and a cap must judge it whole.
+fn insert_typed(editor: &mut Editor<'_>, typed: &mut String) {
+    if !typed.is_empty() {
+        editor.insert_str(typed);
+        editor.clear_goal();
+        typed.clear();
     }
 }
 
@@ -241,11 +284,6 @@ pub(super) fn apply_key(editor: &mut Editor<'_>, keypress: KeyPress) -> KeyOutco
             if !had_selection {
                 return KeyOutcome::Blur;
             }
-        }
-        // Named keys above answer first. Command chords type nothing even if the platform
-        // reports text, as macOS does for Cmd+A (`KeyPress::types_text`).
-        _ if keypress.types_text() => {
-            editor.insert_str(keypress.text.as_str());
         }
         _ => {}
     }

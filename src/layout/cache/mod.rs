@@ -95,6 +95,9 @@ pub(crate) struct MeasureCache {
     /// Snapshot-map rebuilds so far, so a test can prove the reuse gate in [`Self::end_frame`]
     /// fires and busts. Accumulates; readers take a delta.
     pub(crate) snapshot_rebuilds: BenchOnly<u32>,
+    /// Subtrees measure restored from the snapshot so far, for a bench to tell its arms apart; a
+    /// test reads which in `LayoutCounters::cache_hits`.
+    pub(crate) restores: BenchOnly<u32>,
 }
 
 impl MeasureCache {

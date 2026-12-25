@@ -446,7 +446,7 @@ mod output_validity_tests {
             earliest_repaint_at: None,
             plan,
             processing: FrameProcessing::SingleLayout,
-            leads: true,
+            leads: None,
         }
     }
 

@@ -70,6 +70,10 @@ jobs:
         timeout-minutes: 30
         with:
           command: WGPU_BACKEND=gl cargo --locked gate-test
+      # Each bench case that opens no device, once, so what a case asserts of its own scene holds.
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        timeout-minutes: 30
+        run: PALANTIR_BENCH_NO_GPU=1 cargo --locked bench-once
       - if: ${{ !cancelled() }}
         run: cargo --locked gate-test-nowinit --no-run
       - uses: xorza/rust-ci/test@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1

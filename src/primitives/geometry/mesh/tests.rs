@@ -132,11 +132,12 @@ fn content_hash_stable_for_identical_input() {
     let make = |first| Mesh::filled_polygon(&[first, Vec2::X, Vec2::Y], RgbaF32::WHITE);
     assert_eq!(
         make(Vec2::ZERO).content_hash(),
-        make(Vec2::new(domain::EPS * 0.5, -domain::EPS * 0.5)).content_hash(),
+        make(Vec2::new(-0.0, 0.0)).content_hash(),
     );
     assert_ne!(
-        make(Vec2::ZERO).content_hash(),
-        make(Vec2::new(domain::EPS * 2.0, 0.0)).content_hash(),
+        make(Vec2::new(2e-5, 0.0)).content_hash(),
+        make(Vec2::new(9e-5, 0.0)).content_hash(),
+        "a fit scales a step of any size to one that shows"
     );
 }
 

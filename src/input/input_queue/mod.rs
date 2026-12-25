@@ -7,15 +7,15 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use glam::Vec2;
 use std::collections::VecDeque;
 use std::time::Duration;
 
 /// The most events the queue holds. With moves and scroll deltas merged, at most one of each sits
-/// between two discrete events a person made, so the queue fills only while frames stall: 1024 is
-/// about five seconds of typing at 100 keys a second, a move between each. A full queue flushes
-/// ([`InputQueue::is_full`]).
+/// between two discrete events a person made, and one more move a press, so the queue fills only
+/// while frames stall: 1024 is about five seconds of typing at 100 keys a second, a move between
+/// each. A full queue flushes ([`InputQueue::is_full`]).
 pub(crate) const MAX_HELD: usize = 1024;
 
 /// Events held back for a later frame, and what the current frame already changed.
@@ -25,6 +25,11 @@ pub(crate) const MAX_HELD: usize = 1024;
 /// event. An event that would change one of those levels under an earlier event of the frame waits,
 /// and so does everything behind it. A modifier change waits rather than each pointer event
 /// carrying its own set, because a frame's summed scroll delta has no single set.
+///
+/// A move behind a scroll or a pinch is the exception: it applies in the same frame, which reads the
+/// delta at the later place. Refused: a wait there too, as a wheel turned while the mouse moves
+/// would then pay a frame for each move. A pointer that leaves behind one does wait, as with no
+/// place left a zoom would pivot about the center.
 ///
 /// So a frame holds one change of a button at most: its press, its drag's start or its end. A full
 /// queue alone breaks this, as its flush lands every held event in one frame
@@ -39,11 +44,16 @@ pub(crate) struct InputQueue {
     traveled: [bool; PointerButton::COUNT],
     /// This frame's command key (typed nothing, not a bare modifier); repeats ride along.
     command_key: Option<Key>,
+    /// A click or a drag's end landed this frame: the app may move focus as it answers, so keys
+    /// wait.
+    acted: bool,
     /// The frame holds a key press, read by the widget focused at record: a focus move waits.
     key_pressed: bool,
     /// The frame holds a pointer edge or a scroll or pinch delta, read under the modifiers held
     /// at record: a modifier change waits.
     pointer_edge: bool,
+    /// The presses, applied or held, that no move has taken past their drag threshold yet.
+    open: [Option<PressOrigin>; PointerButton::COUNT],
     /// Text of every held IME event, end to end; each holds its span. Text before the oldest held
     /// span is reclaimed once it is half the buffer, so the buffer holds at most about twice the
     /// held text.
@@ -55,6 +65,15 @@ pub(super) struct HeldEvent {
     pub(super) event: InputEvent<'static>,
     pub(super) text: Span,
     pub(super) at: Duration,
+    /// The move took a press past its drag threshold, so no later move replaces it.
+    crossed: bool,
+}
+
+/// Where a press came in, and what made it.
+#[derive(Clone, Copy, Debug)]
+struct PressOrigin {
+    pos: Vec2,
+    kind: PointerKind,
 }
 
 pub(super) fn is_bare_modifier(key: Key, text: KeyText) -> bool {
@@ -105,14 +124,19 @@ impl InputQueue {
             InputEvent::PointerReleased(button) | InputEvent::PointerCanceled(button) => {
                 !self.buttons[button.idx()] && !self.traveled[button.idx()]
             }
-            InputEvent::KeyDown { key, repeat, .. } => match self.command_key {
-                Some(held) => repeat && key == held,
-                // It moves focus before any widget reads the keys typed ahead of it.
-                None => !self.key_pressed || !moves_focus(key),
-            },
+            InputEvent::KeyDown { key, repeat, .. } => {
+                !self.acted
+                    && match self.command_key {
+                        Some(held) => repeat && key == held,
+                        // It moves focus before any widget reads the keys typed ahead of it.
+                        None => !self.key_pressed || !moves_focus(key),
+                    }
+            }
             // Committed text is typed text, and a composition goes to the widget focused as it
-            // starts, which a command key may move.
-            InputEvent::ImeCommit(_) | InputEvent::ImePreedit(_) => self.command_key.is_none(),
+            // starts, which a command key or a click may move.
+            InputEvent::ImeCommit(_) | InputEvent::ImePreedit(_) => {
+                !self.acted && self.command_key.is_none()
+            }
             InputEvent::ModifiersChanged(_) => !self.pointer_edge,
             // A lost surface clears the modifiers and ends every capture.
             InputEvent::SurfaceFocusLost => !self.pointer_edge && !self.traveled.contains(&true),
@@ -121,7 +145,8 @@ impl InputQueue {
             // fast typist a frame per key.
             InputEvent::KeyUp { .. } | InputEvent::Scroll(_) | InputEvent::Pinch(_) => true,
             // A press or a release is read at the position it came in at.
-            InputEvent::PointerMoved(_) | InputEvent::PointerLeft => !self.buttons.contains(&true),
+            InputEvent::PointerMoved(_) => !self.buttons.contains(&true),
+            InputEvent::PointerLeft => !self.buttons.contains(&true) && !self.pointer_edge,
         }
     }
 
@@ -130,6 +155,45 @@ impl InputQueue {
     pub(super) const fn note_capture(&mut self, button: PointerButton) {
         self.buttons[button.idx()] = true;
         self.pointer_edge = true;
+    }
+
+    /// A press ended as an app acts on: a click, or a drag's end.
+    pub(super) const fn note_action(&mut self) {
+        self.acted = true;
+    }
+
+    /// Follow each press from its arrival, applied or held, with `live` where the pointer is
+    /// now, and say whether `event` is a move that takes one past its drag threshold. Call it once
+    /// for each event, before it applies or is held. Refused: the origins of the applied presses
+    /// alone, which miss a press that is itself held.
+    pub(super) fn note_arrival(&mut self, event: &InputEvent<'_>, live: Option<Vec2>) -> bool {
+        match *event {
+            InputEvent::PointerPressed { button, kind } => {
+                self.open[button.idx()] = self
+                    .pointer_pos_after(live)
+                    .map(|pos| PressOrigin { pos, kind });
+                false
+            }
+            InputEvent::PointerReleased(button) | InputEvent::PointerCanceled(button) => {
+                self.open[button.idx()] = None;
+                false
+            }
+            InputEvent::SurfaceFocusLost => {
+                self.open = [None; PointerButton::COUNT];
+                false
+            }
+            InputEvent::PointerMoved(to) => {
+                let mut crossed = false;
+                for open in &mut self.open {
+                    if open.is_some_and(|press| press.kind.is_drag(to - press.pos)) {
+                        *open = None;
+                        crossed = true;
+                    }
+                }
+                crossed
+            }
+            _ => false,
+        }
     }
 
     /// A move carried `button`'s drag, latched in an earlier frame.
@@ -158,18 +222,20 @@ impl InputQueue {
         self.key_pressed = true;
     }
 
-    /// Hold `event` behind the held ones. A move right behind a held move replaces it, and a
-    /// scroll delta right behind one of its kind adds to it, as Qt's
+    /// Hold `event` behind the held ones, `crossed` as [`Self::note_arrival`] answered for it. A
+    /// move right behind a held move replaces it, unless that one took a press past its drag
+    /// threshold: a drag that comes back to its start inside one frame is still a drag. A scroll
+    /// delta right behind one of its kind adds to it, as Qt's
     /// `AA_CompressHighFrequencyEvents` merges them
     /// (<https://doc.qt.io/qt-6/qt.html#ApplicationAttribute-enum>): adjacent held events apply in
     /// one frame at one pointer position, so every level and the frame's summed deltas read the
     /// same. A reader of [`Ui::pointer_events`](crate::Ui::pointer_events) sees one move or scroll
     /// where several arrived; only events held behind a discrete one merge.
-    pub(super) fn defer(&mut self, event: InputEvent<'_>, now: Duration) {
+    pub(super) fn defer(&mut self, event: InputEvent<'_>, now: Duration, crossed: bool) {
         debug_assert!(!self.is_full(), "a full queue flushes before it holds more");
         if let Some(last) = self.pending.back_mut() {
             let merged = match (last.event, &event) {
-                (InputEvent::PointerMoved(_), &InputEvent::PointerMoved(pos)) => {
+                (InputEvent::PointerMoved(_), &InputEvent::PointerMoved(pos)) if !last.crossed => {
                     Some(InputEvent::PointerMoved(pos))
                 }
                 (InputEvent::Scroll(held), &InputEvent::Scroll(delta)) => {
@@ -180,6 +246,7 @@ impl InputQueue {
             if let Some(merged) = merged {
                 last.event = merged;
                 last.at = now;
+                last.crossed = crossed;
                 return;
             }
         }
@@ -192,6 +259,7 @@ impl InputQueue {
             event: event.with_text(""),
             text: Span::try_from(start..self.text.len()).unwrap(),
             at: now,
+            crossed,
         });
     }
 
@@ -212,10 +280,23 @@ impl InputQueue {
         }
     }
 
+    /// Every held position times `ratio`, as the logical px they are in became others.
+    pub(super) fn restate(&mut self, ratio: f32) {
+        for held in &mut self.pending {
+            if let InputEvent::PointerMoved(pos) = &mut held.event {
+                *pos *= ratio;
+            }
+        }
+        for press in self.open.iter_mut().flatten() {
+            press.pos *= ratio;
+        }
+    }
+
     pub(super) const fn next_frame(&mut self) {
         self.buttons = [false; PointerButton::COUNT];
         self.traveled = [false; PointerButton::COUNT];
         self.command_key = None;
+        self.acted = false;
         self.key_pressed = false;
         self.pointer_edge = false;
     }

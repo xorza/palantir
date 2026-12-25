@@ -1,10 +1,12 @@
 //! How a glyph's scaler is instanced on a variable face, including one whose `wght` axis is out
 //! of order.
 
+use crate::primitives::paint::raster_image::{RasterImage, RasterOutcome};
 use crate::text::cosmic::glyph_face::GlyphFace;
 use crate::text::cosmic::glyph_raster::{GlyphRaster, GlyphRequest};
 use crate::text::cosmic::stem_darkening::StemDarkening;
 use crate::text::font_scope::test_internals::MONO;
+use crate::text::raster_edge_max::RasterEdgeMax;
 use cosmic_text::{Font, FontSystem, Weight, fontdb};
 use glam::Vec2;
 use std::sync::Arc;
@@ -75,19 +77,23 @@ fn faces<const N: usize>(fonts: [Vec<u8>; N]) -> [Arc<Font>; N] {
 /// undarkened.
 fn render(raster: &mut GlyphRaster, font: &Font, weight: u16) -> Vec<u8> {
     let face = mono_face(font, Weight(weight));
-    let image = raster
-        .render(
-            &face,
-            GlyphRequest {
-                glyph: face.glyph_of('M'),
-                ppem: 48.0,
-                darkening: StemDarkening::NONE,
-                skew: None,
-                offset: Vec2::ZERO,
-            },
-        )
-        .expect("an outline glyph renders");
-    image.data.to_vec()
+    let request = GlyphRequest {
+        glyph: face.glyph_of('M'),
+        ppem: 48.0,
+        darkening: StemDarkening::NONE,
+        skew: None,
+        offset: Vec2::ZERO,
+        edge_max: RasterEdgeMax::FOREIGN,
+    };
+    raster_image(raster.render(&face, request)).data.to_vec()
+}
+
+/// The image of a glyph that draws one.
+pub(super) fn raster_image(outcome: RasterOutcome<'_>) -> RasterImage<'_> {
+    match outcome {
+        RasterOutcome::Image(image) => image,
+        other => panic!("{other:?} is no image"),
+    }
 }
 
 /// An axis with inverted bounds takes no coordinate (`f32::clamp` would panic), so every weight
@@ -145,7 +151,8 @@ pub(super) fn two_layer_color_font() -> Vec<u8> {
     color_font_with_second_layer_in(1)
 }
 
-/// [`two_layer_color_font`] with its second layer at `palette_idx` of the two-color palette.
+/// [`two_layer_color_font`] with its second layer at `palette_idx` of the two-color palette 0. A
+/// palette 1 of two greens follows it, as a font with a dark palette holds one.
 pub(super) fn color_font_with_second_layer_in(palette_idx: u16) -> Vec<u8> {
     let be16 = |v: u16| v.to_be_bytes();
     let be32 = |v: u32| v.to_be_bytes();
@@ -209,16 +216,19 @@ pub(super) fn color_font_with_second_layer_in(palette_idx: u16) -> Vec<u8> {
         &be16(palette_idx),
     ]
     .concat();
-    // Records in BGRA: opaque red, then blue at alpha 128.
+    // Records in BGRA: opaque red, then blue at alpha 128, then palette 1.
     let cpal = [
         &be16(0)[..],
         &be16(2),
-        &be16(1),
         &be16(2),
-        &be32(14),
+        &be16(4),
+        &be32(16),
         &be16(0),
+        &be16(2),
         &[0, 0, 255, 255],
         &[255, 0, 0, 128],
+        &[0, 255, 0, 255],
+        &[0, 128, 0, 255],
     ]
     .concat();
     // "Test" as its family name and its PostScript name, for Windows in UTF-16BE, which a font

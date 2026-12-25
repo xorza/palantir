@@ -15,12 +15,13 @@ use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::image::Image;
+use crate::primitives::paint::material::Material;
 use crate::primitives::paint::shadow::{Shadow, ShadowKind};
 use crate::primitives::paint::stroke::Stroke;
 use crate::scene::layer::Layer;
 use crate::shape::Shape;
 use crate::shape::image_paint::ImagePaint;
-use crate::shape::paint_animation::{PaintAnimation, PaintRepeat};
+use crate::shape::paint_animation::PaintAnimation;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel, text::Text};
@@ -53,6 +54,11 @@ pub struct Knobs {
     pan: Vec2,
     /// Small cards whose shadows share one cutout key ([`shadows`]).
     cards: usize,
+    /// The scale of a canvas whose content lies 50,000 px out ([`far`]).
+    zoom: f32,
+    /// `front` is a blurring material, and so is one of two panes side by side ([`panes`]).
+    glass: bool,
+    swap_panes: bool,
     /// The clock the window stands at, which the turning line reads.
     pub at: Duration,
 }
@@ -76,6 +82,9 @@ impl Knobs {
         clip_padding: 5.0,
         pan: Vec2::ZERO,
         cards: 4,
+        zoom: 1.0,
+        glass: false,
+        swap_panes: false,
         at: Duration::ZERO,
     };
 }
@@ -111,6 +120,13 @@ const DIALOG: Knobs = Knobs {
 
 const WIDE_ARCS: Knobs = Knobs {
     clip_radius: 24.0,
+    ..Knobs::BASE
+};
+
+/// `front` stands half off `back`, so its blur shows whichever paints first.
+const GLASS: Knobs = Knobs {
+    glass: true,
+    front_shift: 30.0,
     ..Knobs::BASE
 };
 
@@ -251,6 +267,45 @@ pub const SCRIPTS: &[Script] = &[
         steps: &[SWAPPED, NESTED, SWAPPED],
         escalated: &[],
     },
+    // A step of the scale too small to see at the origin moves the far content by 4 px.
+    Script {
+        name: "a_far_canvas_zooms_by_a_hair",
+        steps: &[
+            Knobs {
+                zoom: 1.00008,
+                ..Knobs::BASE
+            },
+            Knobs {
+                zoom: 1.00016,
+                ..Knobs::BASE
+            },
+            Knobs::BASE,
+        ],
+        escalated: &[],
+    },
+    // What a blur reads changes with the paint order alone: its overlay goes under its sibling and
+    // a plane above it, and its pane under the one beside it.
+    Script {
+        name: "glass_reorders",
+        steps: &[
+            GLASS,
+            Knobs {
+                swap_roots: true,
+                ..GLASS
+            },
+            Knobs {
+                nest_front: true,
+                ..GLASS
+            },
+            GLASS,
+            Knobs {
+                swap_panes: true,
+                ..GLASS
+            },
+            GLASS,
+        ],
+        escalated: &[],
+    },
 ];
 
 /// The scene as `k` sets it, over [`picture`]'s image.
@@ -292,10 +347,7 @@ pub fn record(ui: &mut Ui, k: Knobs, picture: &ImageHandle) {
                     if k.spin {
                         if let Some(shape) = ui.add_shape(line, stroke) {
                             shape.animate(
-                                PaintAnimation::turn(0.0, 1.0)
-                                    .with_started_at(Duration::ZERO)
-                                    .with_period(Duration::from_secs(4))
-                                    .with_repeat(PaintRepeat::Forever),
+                                PaintAnimation::turn(0.0, 1.0).with_period(Duration::from_secs(4)),
                             );
                         }
                     } else {
@@ -326,8 +378,8 @@ pub fn record(ui: &mut Ui, k: Knobs, picture: &ImageHandle) {
             maybe.show(ui);
         });
     if k.nest_front {
-        overlay(ui, "back", 0.0, |ui| {
-            overlay(ui, "front", k.front_shift, |_| {});
+        overlay(ui, "back", k, |ui| {
+            overlay(ui, "front", k, |_| {});
         });
     } else {
         let order = if k.swap_roots {
@@ -336,29 +388,69 @@ pub fn record(ui: &mut Ui, k: Knobs, picture: &ImageHandle) {
             ["back", "front"]
         };
         for name in order {
-            let shift = if name == "front" { k.front_shift } else { 0.0 };
-            overlay(ui, name, shift, |_| {});
+            overlay(ui, name, k, |_| {});
         }
     }
     clipped(ui, k);
+    far(ui, k);
     shadows(ui, k);
+    if k.glass {
+        panes(ui, k);
+    }
     if k.dialog {
         dialog(ui);
     }
 }
 
-/// A 60 px popup block named `name` at (220 + `shift`, 30), with `body` recorded in its layer
-/// scope after the block.
-fn overlay(ui: &mut Ui, name: &'static str, shift: f32, body: impl FnOnce(&mut Ui)) {
-    let color = if name == "front" {
-        RgbaF32::srgb(1.0, 0.5, 0.0)
+/// A 60 px popup block named `name` at (220, 30), `front` moved by its shift, with `body` recorded
+/// in its layer scope after the block.
+fn overlay(ui: &mut Ui, name: &'static str, k: Knobs, body: impl FnOnce(&mut Ui)) {
+    let (shift, color) = if name == "front" {
+        (k.front_shift, RgbaF32::srgb(1.0, 0.5, 0.0))
     } else {
-        RgbaF32::srgb(0.0, 0.5, 1.0)
+        (0.0, RgbaF32::srgb(0.0, 0.5, 1.0))
     };
     let at = Vec2::new(220.0 + shift, 30.0);
     ui.layer(Layer::Popup).at(at).show(|ui| {
-        square(name, 60.0, color).show(ui);
+        if name == "front" && k.glass {
+            glass(ui, name, Rect::new(0.0, 0.0, 60.0, 60.0));
+        } else {
+            square(name, 60.0, color).show(ui);
+        }
         body(ui);
+    });
+}
+
+fn glass(ui: &mut Ui, name: &'static str, at: Rect) {
+    Panel::zstack()
+        .id(WidgetId::from_hash(name))
+        .at(at.min)
+        .size(at.size)
+        .show(ui, |ui| {
+            ui.add_shape(Shape::rect(), Material::blur(4.0));
+        });
+}
+
+/// A solid pane and one of glass 4 px beside it, inside its blur's reach, in either order.
+fn panes(ui: &mut Ui, k: Knobs) {
+    let at = Vec2::new(120.0, 230.0);
+    ui.layer(Layer::Popup).at(at).show(|ui| {
+        Panel::canvas()
+            .id(WidgetId::from_hash("panes"))
+            .show(ui, |ui| {
+                let order = if k.swap_panes {
+                    ["glass", "solid"]
+                } else {
+                    ["solid", "glass"]
+                };
+                for name in order {
+                    if name == "glass" {
+                        glass(ui, name, Rect::new(24.0, 0.0, 20.0, 20.0));
+                    } else {
+                        square(name, 20.0, RgbaF32::srgb(0.9, 0.9, 0.1)).show(ui);
+                    }
+                }
+            });
     });
 }
 
@@ -407,6 +499,23 @@ fn clipped(ui: &mut Ui, k: Knobs) {
                         .show(ui);
                 });
         });
+}
+
+/// A canvas panned to a block 50,000 px out.
+fn far(ui: &mut Ui, k: Knobs) {
+    let at = Vec2::new(10.0, 260.0);
+    ui.layer(Layer::Popup).at(at).show(|ui| {
+        Panel::canvas()
+            .id(WidgetId::from_hash("far"))
+            .size((Sizing::fixed(60.0), Sizing::fixed(20.0)))
+            .clip(ClipMode::Rect)
+            .transform(TranslateScale::new(Vec2::new(-50_000.0, 0.0), k.zoom))
+            .show(ui, |ui| {
+                square("far-block", 20.0, RgbaF32::srgb(0.6, 0.9, 0.3))
+                    .at((50_000.0, 0.0))
+                    .show(ui);
+            });
+    });
 }
 
 /// Shadows above the scene, each in its own node, so a partial frame culls those its damage misses

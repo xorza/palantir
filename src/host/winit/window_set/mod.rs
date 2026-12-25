@@ -3,6 +3,7 @@
 use crate::host::winit::frame_pace::FramePace;
 use crate::host::winit::frame_present::FramePresent;
 use crate::host::winit::window::Window;
+use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::window::window_token::WindowToken;
 use std::slice;
 use std::time::Instant;
@@ -15,8 +16,9 @@ use winit::window::WindowId;
 pub(super) trait Paced {
     fn pace(&self) -> FramePace;
     fn pace_mut(&mut self) -> &mut FramePace;
-    /// Ask for a frame that shows what changed in the app outside this window's own frames.
-    fn follow(&mut self);
+    /// Ask for a frame that shows what changed in the app outside this window's own frames, for
+    /// the `cause` of the frame it changed in.
+    fn follow(&mut self, cause: FrameCause);
     fn request_redraw(&self);
 }
 
@@ -29,8 +31,8 @@ impl Paced for Window {
         &mut self.pace
     }
 
-    fn follow(&mut self) {
-        self.frames.request_follow();
+    fn follow(&mut self, cause: FrameCause) {
+        self.frames.request_follow(cause);
         self.pace.next = FramePresent::Immediate;
     }
 
@@ -99,22 +101,27 @@ impl<W: Paced> WindowSet<W> {
         &mut self.windows[slot.0]
     }
 
-    /// Run `frame` on the window at `slot`, which sets that window's next frame and answers whether
-    /// the other windows follow it; a skipped frame answers `false`. A frame that only follows
-    /// leads none unless it updated an image, so two windows cannot keep each other running.
+    /// Run `frame` on the window at `slot`, which sets that window's next frame and answers the
+    /// cause the other windows follow it for; a skipped frame answers `None`. A frame that only
+    /// follows leads none unless it updated an image, and one that only carries on has the others
+    /// carry on, so two windows cannot keep each other running.
     ///
     /// Every window follows each frame another window runs, as iced rebuilds every window's view
     /// after each update: the host cannot see what a frame changed in the app. Refused: a repaint
     /// the app asks of each window it changes (egui's `request_repaint_of`), or a revision it
     /// bumps (Druid's `Data` diff), which a missed call leaves stale with no sign. Cost: a record
     /// and a layout of each other window a frame, where damage paints what changed.
-    pub(super) fn run(&mut self, slot: WindowSlot, frame: impl FnOnce(&mut W) -> bool) {
-        if !frame(&mut self.windows[slot.0]) {
+    pub(super) fn run(
+        &mut self,
+        slot: WindowSlot,
+        frame: impl FnOnce(&mut W) -> Option<FrameCause>,
+    ) {
+        let Some(cause) = frame(&mut self.windows[slot.0]) else {
             return;
-        }
+        };
         for (idx, win) in self.windows.iter_mut().enumerate() {
             if idx != slot.0 {
-                win.follow();
+                win.follow(cause);
             }
         }
     }
@@ -127,7 +134,7 @@ impl<W: Paced> WindowSet<W> {
 
     pub(super) fn follow_all(&mut self) {
         for win in &mut self.windows {
-            win.follow();
+            win.follow(FrameCause::Driven);
         }
     }
 

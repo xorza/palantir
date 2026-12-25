@@ -7,22 +7,29 @@ const START: Duration = Duration::from_secs(1);
 /// Long enough that no test reaches it, isolating phase from the settle.
 const NO_STOP: Duration = Duration::MAX;
 
+const FOREVER: PaintRepeat = PaintRepeat::Forever { started_at: START };
+
+const fn settle(after: Duration) -> PaintRepeat {
+    PaintRepeat::Settle {
+        started_at: START,
+        after,
+    }
+}
+
 /// A blink that runs forever, for the cases about phase alone.
 fn blink() -> PaintAnimation {
     PaintAnimation::alpha(0.0, 1.0)
-        .with_started_at(START)
         .with_period(HALF_PERIOD * 2)
         .with_steps(NonZeroU32::new(2).unwrap())
-        .with_repeat(PaintRepeat::Settle(NO_STOP))
+        .with_repeat(settle(NO_STOP))
         .with_curve(PaintCurve::SQUARE)
 }
 
 /// A turn at `speed` radians per second that never stops.
 fn spinning(speed: f32) -> PaintAnimation {
     PaintAnimation::turn(0.0, 1.0)
-        .with_started_at(START)
         .with_period(Duration::from_secs_f32(TAU / speed))
-        .with_repeat(PaintRepeat::Forever)
+        .with_repeat(PaintRepeat::Forever { started_at: START })
         .with_curve(PaintCurve::LINEAR)
 }
 
@@ -70,10 +77,9 @@ fn next_wake_aligns_with_next_boundary() {
     // `u32::MAX` (4 294 967 295); at 4 ns a step is 2 ns, and 1 ns into one leaves 1 ns.
     let fine = |period| {
         PaintAnimation::alpha(0.0, 1.0)
-            .with_started_at(START)
             .with_period(Duration::from_nanos(period))
             .with_steps(NonZeroU32::new(2).unwrap())
-            .with_repeat(PaintRepeat::Forever)
+            .with_repeat(PaintRepeat::Forever { started_at: START })
     };
     let late = START + Duration::from_secs(5);
     assert_eq!(
@@ -102,10 +108,9 @@ fn every_wake_samples_the_next_step() {
     ]);
     for (n, period) in cases {
         let timing = PaintAnimation::alpha(0.0, 1.0)
-            .with_started_at(START)
             .with_period(period)
             .with_steps(NonZeroU32::new(n).unwrap())
-            .with_repeat(PaintRepeat::Forever)
+            .with_repeat(PaintRepeat::Forever { started_at: START })
             .timing;
         let step = |k: u32| f64::from(k % n) / f64::from(n);
         let mut now = START;
@@ -130,10 +135,9 @@ fn every_wake_samples_the_next_step() {
     // start at ⌈3k/5⌉ ns = 0, 1, 2, 2, 3 for k = 0..4: the wakes at 1 and 2 ns show steps 1 and 3,
     // and the one at 3 ns opens the next pass.
     let timing = PaintAnimation::alpha(0.0, 1.0)
-        .with_started_at(START)
         .with_period(Duration::from_nanos(3))
         .with_steps(NonZeroU32::new(5).unwrap())
-        .with_repeat(PaintRepeat::Forever)
+        .with_repeat(PaintRepeat::Forever { started_at: START })
         .timing;
     let mut now = START;
     for (ns, phase) in [(1, 0.2), (2, 0.6), (3, 0.0)] {
@@ -161,21 +165,23 @@ fn a_zero_period_settles_to_the_right_value() {
     let settled = START + SETTLE;
     let cases = [
         (
-            PaintRepeat::Once,
+            PaintRepeat::Once { started_at: START },
             [(0.0, Some(START)), (1.0, None), (1.0, None)],
         ),
         (
-            PaintRepeat::Forever,
+            PaintRepeat::Forever { started_at: START },
             [(0.0, Some(START)), (0.0, None), (0.0, None)],
         ),
         (
-            PaintRepeat::Settle(SETTLE),
+            PaintRepeat::Settle {
+                started_at: START,
+                after: SETTLE,
+            },
             [(0.0, Some(START)), (0.0, Some(settled)), (1.0, None)],
         ),
     ];
     for (repeat, expected) in cases {
         let a = PaintAnimation::alpha(0.0, 1.0)
-            .with_started_at(START)
             .with_period(Duration::ZERO)
             .with_repeat(repeat)
             .with_curve(PaintCurve::LINEAR);
@@ -193,9 +199,8 @@ fn a_zero_period_settles_to_the_right_value() {
 fn spin_angle_is_elapsed_times_speed_wrapped() {
     let speed = 4.0; // rad/s
     let a = PaintAnimation::turn(0.0, 1.0)
-        .with_started_at(START)
         .with_period(Duration::from_secs_f32(TAU / speed))
-        .with_repeat(PaintRepeat::Forever)
+        .with_repeat(PaintRepeat::Forever { started_at: START })
         .with_curve(PaintCurve::LINEAR);
     // Pre-start clamps to 0 (no negative elapsed).
     assert_eq!(a.sample(START - Duration::from_secs(1)).rotation, 0.0);
@@ -231,7 +236,7 @@ fn spin_wakes_every_frame() {
 fn blink_settles_solid_after_stop_and_stops_waking() {
     // Stop at 4 half-periods: boundaries at +1..+4 HALF_PERIOD, then solid.
     let stop = HALF_PERIOD * 4;
-    let a = blink().with_repeat(PaintRepeat::Settle(stop));
+    let a = blink().with_repeat(settle(stop));
 
     // Before the stop the phase alternates; odd multiples of HALF_PERIOD are hidden.
     assert_eq!(a.sample(START + HALF_PERIOD).alpha, 0.0);
@@ -258,7 +263,7 @@ fn blink_settles_solid_after_stop_and_stops_waking() {
     // flip to paint. At 3.5 HALF_PERIOD the phase is hidden (n = 3), so boundary-only wakes
     // would strand the caret invisible.
     let ragged = HALF_PERIOD * 3 + HALF_PERIOD / 2;
-    let b = blink().with_repeat(PaintRepeat::Settle(ragged));
+    let b = blink().with_repeat(settle(ragged));
     assert_eq!(b.sample(START + HALF_PERIOD * 3).alpha, 0.0);
     assert_eq!(b.sample(START + ragged).alpha, 1.0);
     assert_eq!(b.next_wake(START + HALF_PERIOD * 3), Some(START + ragged));
@@ -274,9 +279,9 @@ fn samples_are_coerced_where_they_are_read() {
     let linear = |alpha: (f32, f32), turn: (f32, f32), curve: PaintCurve| {
         PaintAnimation::alpha(alpha.0, alpha.1)
             .with_turn(turn.0, turn.1)
-            .with_started_at(START)
             .with_period(Duration::from_secs(1))
             .with_curve(curve)
+            .with_repeat(PaintRepeat::Once { started_at: START })
             .sample(half)
     };
     let fine = linear((-1.0, 3.0), (0.0, 0.5), PaintCurve::LINEAR);
@@ -306,9 +311,9 @@ fn a_custom_curve_drives_both_channels_and_holds_at_the_end() {
 
     let a = PaintAnimation::alpha(0.2, 1.0)
         .with_turn(0.0, 0.5)
-        .with_started_at(START)
         .with_period(Duration::from_secs(1))
-        .with_curve(PaintCurve::new(squared));
+        .with_curve(PaintCurve::new(squared))
+        .with_repeat(PaintRepeat::Once { started_at: START });
 
     let mid = a.sample(START + Duration::from_millis(500));
     assert_eq!(mid.alpha, 0.4, "alpha {}", mid.alpha);
@@ -329,9 +334,11 @@ fn a_custom_curve_drives_both_channels_and_holds_at_the_end() {
 #[test]
 fn a_settled_animation_stops_modifying_the_shape() {
     let a = PaintAnimation::alpha(0.0, 0.25)
-        .with_started_at(START)
         .with_period(Duration::from_millis(100))
-        .with_repeat(PaintRepeat::Settle(Duration::from_millis(250)));
+        .with_repeat(PaintRepeat::Settle {
+            started_at: START,
+            after: Duration::from_millis(250),
+        });
 
     assert_eq!(
         a.sample(START + Duration::from_millis(200)).alpha,
@@ -375,7 +382,13 @@ fn hash_static_covers_channel_timing_and_curve() {
                 ..base
             },
         ),
-        ("started_at", base.with_started_at(START + HALF_PERIOD)),
+        (
+            "started_at",
+            base.with_repeat(PaintRepeat::Settle {
+                started_at: START + HALF_PERIOD,
+                after: NO_STOP,
+            }),
+        ),
         ("period", base.with_period(HALF_PERIOD)),
         (
             "both channels",
@@ -397,11 +410,8 @@ fn hash_static_covers_channel_timing_and_curve() {
                 ..base
             },
         ),
-        (
-            "settle time",
-            base.with_repeat(PaintRepeat::Settle(HALF_PERIOD)),
-        ),
-        ("repeat", base.with_repeat(PaintRepeat::Forever)),
+        ("settle time", base.with_repeat(settle(HALF_PERIOD))),
+        ("repeat", base.with_repeat(FOREVER)),
         ("held", base.with_repeat(PaintRepeat::Held)),
         ("steps", base.with_steps(NonZeroU32::new(3).unwrap())),
         ("curve", base.with_curve(PaintCurve::LINEAR)),
@@ -424,8 +434,8 @@ fn reduced_motion_keeps_progress_and_lands_decoration() {
     assert!(blink().reduced().is_none(), "a settling blink");
 
     let fade = PaintAnimation::alpha(0.25, 1.0)
-        .with_started_at(START)
-        .with_period(HALF_PERIOD);
+        .with_period(HALF_PERIOD)
+        .with_repeat(PaintRepeat::Once { started_at: START });
     let landed = fade.reduced().expect("a single pass lands");
     assert_eq!(landed.timing.repeat, PaintRepeat::Held);
     assert_eq!(
@@ -439,21 +449,33 @@ fn reduced_motion_keeps_progress_and_lands_decoration() {
         "an effect reads the end of the 500 ms pass"
     );
     assert_eq!(landed.next_wake(Duration::ZERO), None);
-    let held_later = landed.with_started_at(START);
-    assert_eq!(
-        (
-            held_later.sample(Duration::ZERO),
-            held_later.next_wake(Duration::ZERO)
-        ),
-        (landed.sample(Duration::ZERO), None),
-        "a held pass ignores its start: it neither waits for it nor wakes at it"
-    );
     let again = landed.reduced().expect("a held pass stays");
     assert_eq!(again.timing, landed.timing);
     assert_ne!(
         fade.sample(START).alpha,
         1.0,
         "unreduced, it starts at 0.25"
+    );
+}
+
+/// A fade told to start as its shape shows runs from there, however late that is: over 240 ms from
+/// 5 s it reads 0 at 5 s, 0.5 at 5.12 s and 1 from 5.24 s on. An animation told nothing repeats
+/// from time zero.
+#[test]
+fn a_single_pass_runs_from_the_start_it_is_given() {
+    let ms = Duration::from_millis;
+    let fade = PaintAnimation::alpha(0.0, 1.0).with_period(ms(240));
+    let once = fade.with_repeat(PaintRepeat::Once {
+        started_at: ms(5000),
+    });
+    for (now, alpha) in [(5000, 0.0), (5120, 0.5), (5240, 1.0), (9000, 1.0)] {
+        assert_eq!(once.sample(ms(now)).alpha, alpha, "at {now} ms");
+    }
+    assert_eq!(
+        fade.timing.repeat,
+        PaintRepeat::Forever {
+            started_at: Duration::ZERO
+        }
     );
 }
 
@@ -470,14 +492,13 @@ fn an_effect_reads_the_time_into_its_pass() {
     let ms = Duration::from_millis;
     let clock = |repeat| {
         PaintAnimation::clock()
-            .with_started_at(START)
             .with_period(Duration::from_secs(2))
             .with_repeat(repeat)
     };
-    let looping = clock(PaintRepeat::Forever);
-    let once = clock(PaintRepeat::Once);
-    let stepped = clock(PaintRepeat::Forever).with_steps(NonZeroU32::new(4).unwrap());
-    let settling = clock(PaintRepeat::Settle(Duration::from_secs(3)));
+    let looping = clock(FOREVER);
+    let once = clock(PaintRepeat::Once { started_at: START });
+    let stepped = clock(FOREVER).with_steps(NonZeroU32::new(4).unwrap());
+    let settling = clock(settle(Duration::from_secs(3)));
     let cases = [
         (looping, START - ms(200), 0.0),
         (looping, START + ms(500), 0.5),
@@ -507,9 +528,7 @@ fn an_effect_reads_the_time_into_its_pass() {
 /// hold only 7 digits past the point, so a phase taken from them lands ulps away.
 #[test]
 fn a_long_run_keeps_the_time_into_its_pass_exact() {
-    let looping = PaintAnimation::clock()
-        .with_period(Duration::from_secs(1))
-        .with_repeat(PaintRepeat::Forever);
+    let looping = PaintAnimation::clock().with_period(Duration::from_secs(1));
     let now = Duration::new(1_000_000_000, 123_456_789);
     // `as` rounds to the nearest f32, as the sample's own conversion does.
     let exact = 0.123_456_789_f64 as f32;

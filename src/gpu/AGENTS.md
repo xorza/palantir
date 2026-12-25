@@ -175,6 +175,11 @@ Facts and sources: `docs/research/2026-11-12-atlas-pools.md` and
   an idle one goes; the app's frame sets how many. Refused: exact sizes, which make a texture each
   frame of a growing animation; a hard cap that refuses an item, which would leave a backdrop the
   frame draws blank.
+- **A glyph larger than a page draws nothing**, 2048 px an edge for a mask and 1024 for a color
+  glyph, and it is refused before its pixels are filled: a mask of 8192² takes 320 MiB of scratch
+  that would then be dropped. Refused: a scratch texture, as only a tenant that draws an item on
+  its own takes one, and a run of glyphs is one draw; a smaller raster magnified, as an icon past
+  512 px, which makes the clip of a quad inexact, for a size no app was found to reach.
 - **A backdrop's composite binds the one texture its result lies in**, a page or a scratch
   texture, so a draw splits where that texture changes, as WebRender binds each batch's
   textures: the composite reads one texture, as before the pool. Refused: the pages and a scratch
@@ -271,6 +276,11 @@ Facts and sources: `docs/research/2026-11-12-atlas-pools.md` and
   a window of frames; a cache shrinks to its budget once its live set fits. Refused: a high-water
   mark for the window's life, which one 4K glass material holds for good; an image streamed in
   bands through one buffer, a GPU wait per band to bound a peak that lasts one submit.
+- **What was written to an image is submitted by the next display frame**, ahead of the bands that
+  frame writes, which go with its own submit: wgpu holds a write's staging until the queue's next
+  submit ([`write_buffer`](https://docs.rs/wgpu/latest/wgpu/struct.Queue.html#method.write_buffer)),
+  and a frame that changes nothing on screen has none, so a video updated out of sight would keep
+  every frame of it. Refused: a submit inside each write.
 - **A large image uploads over several frames where the app asks**, `Ui::stream_image` beside
   `Ui::load_image`: at most 8 MiB a display frame over every window and every image that
   streams, so no frame copies a photograph's 100 MiB, and nothing drawn from it until the last
@@ -309,6 +319,10 @@ Facts and sources: `docs/research/2026-10-29-swapchain.md`.
 - **Nothing is keyed by an acquired image**, as wgpu does not stop a stale view after a
   reconfigure.
 - **`configure` runs only on a change**, as it waits for the device to idle.
+- **A configure the platform refuses loses the surface, not the app.** It answers through an error
+  scope alone ([`push_error_scope`](https://docs.rs/wgpu/latest/wgpu/struct.Device.html#method.push_error_scope)),
+  as `configure` has no result of its own (`Gpu::refusal_of`). Refused: an uncaptured-error handler
+  that lets validation errors pass, which hides a caller's bug.
 - **A present names the pixels its frame changed** (`PresentDamage`): a partial frame its repaint
   scissors, any other frame, or one whose debug overlay reaches past them, the whole target, as
   GTK hands Vulkan and EGL the region it painted; Mesa passes it on as a Wayland buffer damage or an
@@ -326,6 +340,16 @@ Facts and sources: `docs/research/2026-10-30-device-loss.md`.
 - **A recovery runs the first attach again** through the calls startup makes, and device-bound
   state is made again by its constructors. Refused: a recovery path of its own, or a `reset` on
   each type, which drift (Zed PR #54349, DirectX DeviceResources).
+- **A minute takes at most three new devices** (`RecoveryBackoff`), each counted as it is attached:
+  a frame that hangs the GPU is painted again on each, and Windows crashes the computer past 5 resets
+  in 60 s
+  ([TDR registry keys](https://learn.microsoft.com/windows-hardware/drivers/display/tdr-registry-keys)).
+  Refused: a device counted as held after some frames, as the frame that hangs may be any.
+- **A recovery takes a CPU device only on the attempt that ends its 5 s wait** (`DeviceFloor`), as
+  Chromium leaves the GPU only after repeated crashes, "usually 3 crashes in a short timeframe"
+  ([GPU process fallback](https://chromium.googlesource.com/chromium/src/+/main/content/browser/gpu/fallback.md)).
+  Cost: a machine whose GPU is gone shows still windows that long. Refused: the first device found,
+  which can leave the session on the CPU after one search while the driver resets.
 - **The app uploads an image again** when `ImageHandle::is_resident()` is false, one check for
   every window. Refused: a CPU copy of every image, which doubles the RAM of large images; a
   per-window signal, answered twice for one image.

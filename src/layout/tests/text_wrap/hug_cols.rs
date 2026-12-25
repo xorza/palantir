@@ -1,16 +1,21 @@
 //! Non-wrapping labels in hug columns, which must never shrink below their
 //! full width.
 
+use crate::host::harness::Harness;
 use crate::internals::layout_rig::{GridTracks, LayoutRig, TextRun};
 use crate::layout::intrinsic::len_req::LenReq;
 use crate::layout::tests::support::PARAGRAPH;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
+use crate::text::font_family::FontFamily;
 use crate::text::wrap::TextWrap;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
+use crate::widgets::{grid::Grid, text::Text};
+use glam::UVec2;
 
 const HUG_COLS: GridTracks<'static> = GridTracks {
     rows: &[Track::HUG],
@@ -117,5 +122,34 @@ fn two_hug_cols_label_cell_never_shrinks_below_label_full_width() {
                  surface_w={surface_w}",
             );
         }
+    }
+}
+
+/// A hug column takes the width its run reports, so the run keeps its line there: twenty cells of
+/// 8.4 px, whose sum over words lands past 168 (`a_run_fits_the_width_it_reports`).
+#[test]
+fn a_wrapping_run_keeps_its_line_in_a_hug_column() {
+    for wrap in [TextWrap::Wrap, TextWrap::WrapWithOverflow] {
+        let mut h = Harness::new(UVec2::new(400, 200));
+        let id = WidgetId::from_hash("run");
+        h.frame(|ui| {
+            Grid::new()
+                .auto_id()
+                .rows([Track::HUG])
+                .cols([Track::HUG])
+                .show(ui, |ui| {
+                    Text::new("abcde abcdefghijklmn")
+                        .id(id)
+                        .font_size(14.0)
+                        .line_height_factor(1.2)
+                        .family(FontFamily::MONO)
+                        .text_wrap(wrap)
+                        .grid_cell((0, 0))
+                        .show(ui);
+                });
+        });
+        let rect = h.layout_rect(id).expect("laid out");
+        assert_eq!(rect.size.w, 169.0, "{wrap:?}");
+        assert_eq!(rect.size.h, 17.0, "one line of 16.8 px, {wrap:?}");
     }
 }

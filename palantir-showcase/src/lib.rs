@@ -38,7 +38,6 @@ pub fn run() -> ExitCode {
         )
         .with_writer(io::stderr)
         .init();
-    let mut stderr = io::stderr().lock();
     let result = match Mode::of(env::args().skip(1)) {
         Ok(Mode::Window { page }) => window(page),
         Ok(Mode::Shot {
@@ -57,7 +56,7 @@ pub fn run() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            writeln!(stderr, "showcase: {}", ErrorChain(&error)).ok();
+            writeln!(io::stderr(), "showcase: {}", ErrorChain(&error)).ok();
             ExitCode::FAILURE
         }
     }

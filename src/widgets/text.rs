@@ -164,7 +164,6 @@ impl<'a> Text<'a> {
             .apply(self.style.unwrap_or_else(|| &ui.theme().text));
         let color = style.color;
         let font = style.font();
-        // No metrics guard: `add_shape` drops a run of non-finite size or leading.
         self.widget
             .show(ui, None, |ui| {
                 ui.add_shape(

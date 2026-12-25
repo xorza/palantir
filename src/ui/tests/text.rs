@@ -7,10 +7,12 @@ use crate::host::harness::Harness;
 use crate::image_registry::ImageRegistry;
 use crate::internals::panic_probe;
 use crate::primitives::color::RgbaF32;
+use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::align::Align;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::track::Track;
+use crate::primitives::math::domain;
 use crate::primitives::text::interned_str::InternedStr;
 use crate::renderer::frontend::Frontend;
 use crate::scene::layer::Layer;
@@ -25,6 +27,7 @@ use crate::text::font_scope::test_internals::{INTER, MONO};
 use crate::text::font_slant::FontSlant;
 use crate::text::font_weight::FontWeight;
 use crate::text::glyph_font::GlyphFont;
+use crate::text::run::TextRun;
 use crate::text::shaper::TextShaper;
 use crate::text::wrap::TextWrap;
 use crate::theme::color_scheme::ColorScheme;
@@ -284,10 +287,12 @@ fn blinking_text(ui: &mut Ui, text: &str) {
         ) {
             shape.animate(
                 PaintAnimation::alpha(0.0, 1.0)
-                    .with_started_at(HALF)
                     .with_period(HALF * 2)
                     .with_steps(NonZeroU32::new(2).unwrap())
-                    .with_repeat(PaintRepeat::Settle(Duration::MAX))
+                    .with_repeat(PaintRepeat::Settle {
+                        started_at: HALF,
+                        after: Duration::MAX,
+                    })
                     .with_curve(PaintCurve::SQUARE),
             );
         }
@@ -806,4 +811,21 @@ fn a_nodes_recorded_text_counts_its_subtrees_bytes() {
         forest.text_len_of(Plane::MAIN, WidgetId::from_hash("absent")),
         0
     );
+}
+
+/// A probe refuses a size or a leading that is no length, where a caller's arithmetic went wrong;
+/// one of 0 is a length, and its run has no extent.
+#[test]
+fn a_probe_refuses_a_size_that_is_no_length() {
+    let mut h = Harness::mono(SURFACE);
+    let mut probe = |font: GlyphFont| h.ui_mut().probe_text(TextRun::new("text", font)).size();
+    assert_eq!(probe(GlyphFont::new(0.0)), Size::ZERO);
+    for bad in [f32::NAN, f32::INFINITY, -1.0] {
+        for font in [
+            GlyphFont::new(bad).with_line_height(16.0),
+            GlyphFont::new(16.0).with_line_height(bad),
+        ] {
+            panic_probe::assert_panics_with(domain::LENGTH_RULE, || probe(font));
+        }
+    }
 }

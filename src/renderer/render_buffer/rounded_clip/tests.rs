@@ -248,6 +248,30 @@ fn a_clips_distance_is_its_rounded_rects() {
     );
 }
 
+/// An arc counts past the middle of its box: on (0, 0, 40 x 20) with both top corners 20, the point
+/// (0.5, 10.5) lies `√(19.5² + 9.5²) - 20 = 1.691` past the arc about (20, 20), below the middle at
+/// 10. A rect from (1, 10.5) reaches out past it, `√(19² + 9.5²) - 20 = 1.24`, so the clip does not
+/// hold it. In a leaf of 20, the arcs of whose two round corners overlap, the point (12, 2) lies
+/// `√(12² + 2²) - 20 = -7.83` inside the arc about the origin and `√(8² + 18²) - 20 = -0.30`
+/// inside the other, whose distance is the larger.
+#[test]
+fn an_arc_past_half_a_side_counts_past_the_middle() {
+    let half_disk = RoundedClip {
+        mask_rect: Rect::new(0.0, 0.0, 40.0, 20.0),
+        corners: Corners::top(20.0),
+    };
+    let past = Vec2::new(19.5, 9.5).length() - 20.0;
+    assert_eq!(half_disk.distance(Vec2::new(0.5, 10.5)), past);
+    assert!((past - 1.691).abs() < 5e-4);
+    assert!(!half_disk.holds(Rect::new(1.0, 10.5, 30.0, 5.0)));
+    let leaf = RoundedClip {
+        mask_rect: Rect::new(0.0, 0.0, 20.0, 20.0),
+        corners: Corners::new(20.0, 0.0, 20.0, 0.0),
+    };
+    let nearer = Vec2::new(8.0, 18.0).length() - 20.0;
+    assert_eq!(leaf.distance(Vec2::new(12.0, 2.0)), nearer);
+}
+
 /// A clip holds a rect whose every point lies the reach and the slack, `0.5 + 1/64 = 33/64`,
 /// inside it: on (0, 0, 20 × 10) of radius 4 a point at y = 33/64 below the top edge's middle lies
 /// just that deep and is held; one at y = 0.5 is not. A rect into a corner past the arc is not held
@@ -291,15 +315,21 @@ fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
 
 /// The CPU's distance follows the GPU's within 1/128 px, the bound `RoundedClip::SLACK_PX` takes
 /// twice over: at the center, on each edge, on each arc and past each corner of a clip of unequal
-/// radii, one corner sharp, at a coordinate near 2^12.
+/// radii, one corner sharp, at a coordinate near 2^12; and over a half disk and a leaf, whose arcs
+/// pass the middle, by a point every quarter of a side from outside to outside.
 #[test]
 fn the_cpu_distance_follows_the_shader() {
-    let clip = RoundedClip {
-        mask_rect: Rect::new(4000.25, 4.0, 20.0, 24.0),
-        corners: Corners::new(8.0, 2.0, 0.0, 5.0),
+    let clip = |size: (f32, f32), corners: Corners| RoundedClip {
+        mask_rect: Rect::new(4000.25, 4.0, size.0, size.1),
+        corners,
     };
-    let min = clip.mask_rect.min;
-    let points: Vec<Vec2> = [
+    let grid = |size: (f32, f32)| -> Vec<(f32, f32)> {
+        (-1..=5)
+            .flat_map(|y| (-1..=5).map(move |x| (x as f32, y as f32)))
+            .map(|(x, y)| (x * size.0 / 4.0, y * size.1 / 4.0))
+            .collect()
+    };
+    let on_edges = vec![
         (10.0, 12.0),
         (0.0, 12.0),
         (20.0, 12.0),
@@ -314,23 +344,37 @@ fn the_cpu_distance_follows_the_shader() {
         (22.0, 26.0),
         (-2.0, 27.0),
         (2.34, 2.34),
-    ]
-    .into_iter()
-    .map(|(x, y)| min + Vec2::new(x, y))
-    .collect();
-    let inputs: Vec<SdfIn> = points
-        .iter()
-        .map(|&p| SdfIn {
-            p: p.to_array(),
-            min: min.to_array(),
-            size: [clip.mask_rect.size.w, clip.mask_rect.size.h],
-            pad: [0.0; 2],
-            radius: clip.corners.to_array(),
-        })
-        .collect();
-    let gpu: Vec<f32> = QuadPipeline::SHADER.probe(SDF_PROBE, &inputs);
-    for (p, g) in points.iter().zip(gpu) {
-        let c = clip.distance(*p);
-        assert!((c - g).abs() <= 1.0 / 128.0, "at {p}: cpu {c}, gpu {g}");
+    ];
+    for (clip, points) in [
+        (
+            clip((20.0, 24.0), Corners::new(8.0, 2.0, 0.0, 5.0)),
+            on_edges,
+        ),
+        (clip((40.0, 20.0), Corners::top(20.0)), grid((40.0, 20.0))),
+        (
+            clip((20.0, 20.0), Corners::new(20.0, 0.0, 20.0, 0.0)),
+            grid((20.0, 20.0)),
+        ),
+    ] {
+        let min = clip.mask_rect.min;
+        let points: Vec<Vec2> = points
+            .into_iter()
+            .map(|(x, y)| min + Vec2::new(x, y))
+            .collect();
+        let inputs: Vec<SdfIn> = points
+            .iter()
+            .map(|&p| SdfIn {
+                p: p.to_array(),
+                min: min.to_array(),
+                size: [clip.mask_rect.size.w, clip.mask_rect.size.h],
+                pad: [0.0; 2],
+                radius: clip.corners.to_array(),
+            })
+            .collect();
+        let gpu: Vec<f32> = QuadPipeline::SHADER.probe(SDF_PROBE, &inputs);
+        for (p, g) in points.iter().zip(gpu) {
+            let c = clip.distance(*p);
+            assert!((c - g).abs() <= 1.0 / 128.0, "at {p}: cpu {c}, gpu {g}");
+        }
     }
 }

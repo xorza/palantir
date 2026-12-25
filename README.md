@@ -223,7 +223,7 @@ interaction test costs microseconds, so UI behavior stays a plain `cargo test`.
 
 - **Act like a user** — `click("Save")` by text, `click(id)` by id or
   `click(point)`, `right_click`, `drag_to`, `scroll_notches`, `pinch`,
-  `type_text("hi")`, `key("ctrl+z".parse()?)`, `hold_modifiers`.
+  `type_text("hi")`, `key(Shortcut::ctrl('z'))`, `hold_modifiers`.
 - **Ask what happened** — a widget's arranged rect and response, the widget at
   a point, the visible widgets and their text, and the clipboard.
 - **Own the clock** — step animations frame by frame, or move past the
@@ -236,7 +236,7 @@ interaction test costs microseconds, so UI behavior stays a plain `cargo test`.
 
 ```rust
 use palantir::glam::UVec2;
-use palantir::{Button, Configure, Harness, Ui, WidgetId};
+use palantir::{Button, Configure, Harness, Shortcut, Ui, WidgetId};
 
 let inc = WidgetId::from_hash("inc");
 let mut clicks = 0_u32;
@@ -244,11 +244,18 @@ let mut screen = |ui: &mut Ui| {
     if Button::new().id(inc).label("click me").show(ui).clicked() {
         clicks += 1;
     }
+    if ui.shortcut_pressed(Shortcut::ctrl('z')) {
+        clicks -= 1;
+    }
 };
 
 let mut h = Harness::new(UVec2::new(400, 200));
 h.prime(2, &mut screen);
-h.click("click me");
+for _ in 0..2 {
+    h.click("click me");
+    h.frame(&mut screen);
+}
+h.key(Shortcut::ctrl('z'));
 h.frame(&mut screen);
 
 assert_eq!(clicks, 1);

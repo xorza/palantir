@@ -6,6 +6,7 @@ use crate::common::non_max::NonMaxU32;
 use crate::common::span::Span;
 use crate::damage;
 use crate::damage::backdrop_walk::BackdropWalk;
+use crate::damage::inverted_overlaps;
 use crate::primitives::geometry::rect::Rect;
 use std::cmp::Ordering;
 
@@ -133,7 +134,7 @@ impl RowMatcher {
         };
         ChangedLeg {
             span,
-            order_inverted: self.has_order_inversion(),
+            order_inverted: inverted_overlaps::is_inverted(&self.matched_pos),
         }
     }
 
@@ -277,7 +278,9 @@ impl RowMatcher {
 
     /// The place of prev row `prev_row`, gone this frame, for the backdrops' walk: its earliest
     /// possible one, just after the last current row matched exactly to a prev row before it, else
-    /// before every current row. A backdrop it could have been under counts it as before.
+    /// before every current row. A backdrop it could have been under counts it as before. It holds
+    /// where the matched rows kept their order: a frame where they did not reads no place
+    /// ([`BackdropWalk::note_reorder`]).
     ///
     /// A backdrop now at `prev_row` is the exception: it takes the gone row's own place, so a
     /// backdrop that changed in place is not under itself.
@@ -289,17 +292,6 @@ impl RowMatcher {
         }
         self.last_matched_before[prev_row as usize]
             .map_or_else(|| of.gone(), |cur_row| of.row(cur_row.get()) + 1)
-    }
-
-    /// True when matched prev positions are not non-decreasing in curr order. Each prev row is
-    /// claimed once, so equal neighbors cannot occur and `is_sorted` is exact.
-    fn has_order_inversion(&self) -> bool {
-        !self
-            .matched_pos
-            .iter()
-            .flatten()
-            .map(|pos| pos.get())
-            .is_sorted()
     }
 }
 

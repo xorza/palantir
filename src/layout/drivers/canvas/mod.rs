@@ -9,6 +9,7 @@ use crate::layout::pass::LayoutPass;
 use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::layout::offer;
 use crate::scene::tree::Tree;
 use crate::scene::tree::node_id::NodeId;
 
@@ -31,10 +32,13 @@ impl LayoutDriver for Canvas {
     /// Children sit at their `bounds.pos` (parent-inner coords), each measured against the room
     /// past where it sits; see [`per_axis_hug::measure`].
     ///
-    /// A `Hug` axis reports `max(child_pos + child_desired)`; a `Fill` axis `max(child_desired)`,
-    /// so `.at(...)` cannot inflate the canvas past its available and flicker `Damage::Full`
-    /// while dragging. Negative positions render outside `inner` (the running max starts at 0);
-    /// build scrollable negative-origin canvases on [`crate::widgets::scroll::Scroll`].
+    /// A `Hug` axis reports `max(child_pos + child_desired)`; a bounded one `max(child_desired)`, no
+    /// further than its offer, as WPF's `Canvas.MeasureOverride` asks for nothing: no child widens
+    /// the canvas or moves what stands beside it. An offer the children fill holds alone, a smaller
+    /// one giving less. Refused: a canvas that keeps its content's width and gives way at arrange
+    /// alone, as the row beside it measures that width. Negative positions render outside `inner` (the
+    /// running max starts at 0); build scrollable negative-origin canvases on
+    /// [`crate::widgets::scroll::Scroll`].
     ///
     /// A bounded axis has no floor: a child larger than the canvas overflows it, as in CSS scroll
     /// containers and WPF's Canvas. A floor would rise through every `Fill` parent and push a
@@ -45,9 +49,28 @@ impl LayoutDriver for Canvas {
             .hug_mask();
         let measured =
             per_axis_hug::measure(pass, self.node, inner_avail, |tree, c| tree.bounds(c).pos);
+        let bounded = |size: f32, offer: f32, from: f32| {
+            if size > offer {
+                offer::AT_OFFER_ONLY
+            } else {
+                from.max(size)
+            }
+        };
+        let ContentMeasure {
+            size,
+            floor,
+            stable_from,
+        } = measured;
         ContentMeasure {
-            floor: measured.floor.select(hug, Size::ZERO),
-            ..measured
+            size: size.select(hug, size.min(inner_avail)),
+            floor: floor.select(hug, Size::ZERO),
+            stable_from: stable_from.select(
+                hug,
+                Size::new(
+                    bounded(size.w, inner_avail.w, stable_from.w),
+                    bounded(size.h, inner_avail.h, stable_from.h),
+                ),
+            ),
         }
     }
 

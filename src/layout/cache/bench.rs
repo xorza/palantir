@@ -150,6 +150,13 @@ fn build_grid_intrinsics(ui: &mut Ui) {
         });
 }
 
+/// The subtrees `frame` restores from the cache.
+fn restored(h: &mut Harness, frame: impl FnOnce(&mut Harness)) -> u32 {
+    let before = h.frames_mut().layout_mut().cache.restores.count();
+    frame(h);
+    h.frames_mut().layout_mut().cache.restores.count() - before
+}
+
 fn bench_cache_pair(
     group: &mut CaseGroup<'_>,
     name: &str,
@@ -159,19 +166,23 @@ fn bench_cache_pair(
     group.bench_function(Backend::Cpu.case(&format!("{name}/cached")), |b| {
         let mut h = make_ui();
         let _ = h.frame(build);
-        b.iter(|| {
+        let frame = |h: &mut Harness| {
             h.frames_mut().layout_mut().forget_last_run();
             black_box(h.frame(build));
-        });
+        };
+        assert_eq!(restored(&mut h, frame), 1, "{name}/cached: the whole tree");
+        b.iter(|| frame(&mut h));
     });
 
     group.bench_function(Backend::Cpu.case(&format!("{name}/forced_miss")), |b| {
         let mut h = make_ui();
         let _ = h.frame(build);
-        b.iter(|| {
+        let frame = |h: &mut Harness| {
             h.frames_mut().layout_mut().cache.forget_all();
             black_box(h.frame(build));
-        });
+        };
+        assert_eq!(restored(&mut h, frame), 0, "{name}/forced_miss: none");
+        b.iter(|| frame(&mut h));
     });
 }
 

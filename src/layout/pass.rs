@@ -181,13 +181,20 @@ impl LayoutPass<'_> {
 impl LayoutPass<'_> {
     /// Bottom-up measure dispatcher; drivers call back here to recurse. Stores each node's
     /// resolved size and floor.
+    ///
+    /// `available` is margin-inclusive, so a node a negative margin pulls out past its own size is
+    /// offered an extent under zero, no lower than that margin. Refused: an offer floored at zero,
+    /// which hands such a node the room its margin takes back, and its row overflows by it.
     pub(super) fn measure(&mut self, node: NodeId, available: Size) -> Measured {
         let tree = self.input.tree;
         let layout = tree.records.layout()[node.idx()];
-        debug_assert!(
-            available.w >= 0.0 && available.h >= 0.0,
-            "negative available: {available:?}"
-        );
+        for axis in [Axis::X, Axis::Y] {
+            debug_assert!(
+                axis.main(available) >= axis.spacing(layout.margin).min(0.0),
+                "{available:?} leaves less than nothing inside the margin {:?}",
+                layout.margin
+            );
+        }
         self.engine.scratch.measure.available[node.idx()] = available;
         // `is_collapsed`, not `!is_visible`: a `Hidden` node keeps its slot, so its extent is still
         // measured. The container-text pass in `LayoutEngine::run` is the opposite: its runs are
@@ -223,10 +230,12 @@ impl LayoutPass<'_> {
                         plane: self.out,
                     },
                 );
+                let root = hit.root;
+                self.engine.cache.restores.bump();
                 // Recorded under this offer, not the one restored with the subtree: one captured
                 // under a stale offer would miss every later lookup.
                 self.engine.scratch.measure.available[cur_start] = available;
-                return hit.root;
+                return root;
             }
         }
 

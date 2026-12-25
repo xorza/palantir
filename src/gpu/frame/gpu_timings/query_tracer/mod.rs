@@ -33,13 +33,14 @@ use std::time::Duration;
 const BYTES_PER_U64: u64 = 8;
 
 /// Max timestamps per frame: two reserved for pass begin/end, the rest for per-batch transitions;
-/// excess transitions fold into the surrounding category.
+/// a frame of more publishes no category ([`Cursor::kinds_void`]).
 const MAX_TIMESTAMPS: u32 = 32;
 
 /// Where the copy-out's timestamps sit, past every main-pass slot: a query resolve must land on a
 /// `QUERY_RESOLVE_BUFFER_ALIGNMENT` offset, which the main pass's slots fill exactly.
 const COPY_OUT_IDX: u32 = MAX_TIMESTAMPS;
 const COPY_OUT_OFFSET: u64 = COPY_OUT_IDX as u64 * BYTES_PER_U64;
+/// The breaks a frame times; one of more publishes none ([`FrameRecord::backdrop_breaks`]).
 const MAX_TIMED_BREAKS: u32 = 8;
 /// Where the breaks' timestamps start, at the resolve alignment past the copy-out's: three each
 /// (the captures' start, their end which starts the blurs, and the blurs' end).
@@ -105,12 +106,16 @@ struct SlotStats {
 
 /// What a frame records beside its timestamps: the cursor fills one, and `finish()` swaps it into
 /// the frame's slot, so neither copies nor allocates.
+///
+/// A frame past the capacity of a set of queries publishes nothing of it, as a part would read as
+/// the whole.
 #[derive(Debug)]
 struct FrameRecord {
     /// Kind of the segment between timestamps `i` and `i+1`, `None` for a break between passes;
     /// empty in basic mode.
     segment_kinds: Vec<Option<BatchKind>>,
     copied_out: bool,
+    /// The breaks whose blurs ended, counting those past [`MAX_TIMED_BREAKS`].
     backdrop_breaks: u32,
     /// The passes that opened a pipeline-statistics query, counting those past
     /// [`MAX_STATS_PASSES`].
@@ -143,6 +148,15 @@ impl FrameRecord {
             None
         }
     }
+
+    /// The breaks whose times publish; `None` when the frame had more than [`MAX_TIMED_BREAKS`].
+    const fn backdrop_breaks(&self) -> Option<u32> {
+        if self.backdrop_breaks <= MAX_TIMED_BREAKS {
+            Some(self.backdrop_breaks)
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -152,6 +166,8 @@ struct Cursor {
     /// [`BatchKind::Setup`]).
     cur_kind: Option<BatchKind>,
     broken: bool,
+    /// Whether a change of category or a break found no room for its timestamps, so what the set
+    /// holds is no category's whole time.
     kinds_void: bool,
     record: FrameRecord,
 }
@@ -326,8 +342,7 @@ impl QueryTracer {
     }
 
     /// Marks a category boundary: no-op if `kind` is active, else writes a timestamp and records
-    /// the closed segment. Once the set is full minus the pass-end slot, transitions fold into the
-    /// current kind.
+    /// the closed segment. A change with no room beside the pass-end slot voids the kinds.
     pub(super) fn mark(&mut self, pass: &mut wgpu::RenderPass<'_>, kind: BatchKind) {
         let Some(set) = writing_set(&self.slots, self.writing).filter(|_| self.inside_passes)
         else {
@@ -335,7 +350,11 @@ impl QueryTracer {
         };
         let cursor = &mut self.cursor;
         let cur = cursor.cur_kind;
-        if cur == Some(kind) || cursor.next_idx >= MAX_TIMESTAMPS - 1 {
+        if cur == Some(kind) {
+            return;
+        }
+        if cursor.next_idx >= MAX_TIMESTAMPS - 1 {
+            cursor.kinds_void = true;
             return;
         }
         cursor.write_segment_end(pass, set, Some(cur.unwrap_or(BatchKind::Setup)));
@@ -378,11 +397,12 @@ impl QueryTracer {
                 COPY_OUT_IDX + 1
             }
             Mark::Backdrop { at, phase } => {
-                let Some(at) = u32::try_from(at).ok().filter(|&b| b < MAX_TIMED_BREAKS) else {
-                    return;
-                };
+                let at = u32::try_from(at).expect("a frame's breaks fit 32 bits");
                 if phase == BackdropPhase::BlurEnd {
                     self.cursor.record.backdrop_breaks = at + 1;
+                }
+                if at >= MAX_TIMED_BREAKS {
+                    return;
                 }
                 BACKDROP_IDX + 3 * at + phase as u32
             }
@@ -524,11 +544,8 @@ impl Slot {
         if record.copied_out {
             copy(COPY_OUT_IDX..COPY_OUT_IDX + 2, COPY_OUT_OFFSET);
         }
-        if record.backdrop_breaks > 0 {
-            copy(
-                BACKDROP_IDX..BACKDROP_IDX + 3 * record.backdrop_breaks,
-                BACKDROP_OFFSET,
-            );
+        if let Some(breaks) = record.backdrop_breaks().filter(|&breaks| breaks > 0) {
+            copy(BACKDROP_IDX..BACKDROP_IDX + 3 * breaks, BACKDROP_OFFSET);
         }
         if let (Some(stats), Some(resolve), Some(passes)) = (
             &self.stats,
@@ -586,7 +603,7 @@ impl Slot {
                 self.timestamps_count as usize,
             );
             publisher.copy_out(timestamps, record.copied_out);
-            publisher.backdrops(timestamps, record.backdrop_breaks);
+            publisher.backdrops(timestamps, record.backdrop_breaks());
         });
         if let Some(stats) = &self.stats {
             stats
@@ -639,9 +656,10 @@ impl Publisher<'_> {
         self.sink.copy_out = time;
     }
 
-    /// The sums of `breaks` backdrop breaks' capture and blur times; a frame with none clears
-    /// both.
-    fn backdrops(&mut self, timestamps: &[u8], breaks: u32) {
+    /// The sums of `breaks` backdrop breaks' capture and blur times; a frame with none, or with
+    /// more than its queries hold, clears both.
+    fn backdrops(&mut self, timestamps: &[u8], breaks: Option<u32>) {
+        let breaks = breaks.unwrap_or(0);
         let at = |at: u32, phase: u32| (BACKDROP_IDX + 3 * at + phase) as usize;
         let sum = |from: u32, to: u32| {
             (0..breaks)

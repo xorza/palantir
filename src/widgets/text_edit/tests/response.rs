@@ -337,16 +337,19 @@ fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
         Focus,
         Type(char),
         Press(Key),
+        /// Backspace.
+        Erase,
+        SelectAll,
         Blur,
         Value(&'static str),
     }
-    use Step::{Blur, Focus, Press, Type, Value};
+    use Step::{Blur, Erase, Focus, Press, SelectAll, Type, Value};
     type Case = (
         &'static str,
         &'static [Step],
         &'static [Option<&'static str>],
     );
-    let cases: [Case; 8] = [
+    let cases: [Case; 12] = [
         (
             "an edit commits on Enter",
             &[Focus, Type('x'), Press(Key::Enter)],
@@ -383,6 +386,26 @@ fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
             "a focused field keeps its draft over a new value",
             &[Focus, Type('x'), Value("z"), Press(Key::Enter)],
             &[None, None, None, Some("xa")],
+        ),
+        (
+            "a focused field nothing was typed in takes a new value and commits nothing",
+            &[Focus, Value("z"), Blur],
+            &[None, None, None],
+        ),
+        (
+            "an edit after a new value is of that one",
+            &[Focus, Value("z"), Type('x'), Press(Key::Enter)],
+            &[None, None, None, Some("xz")],
+        ),
+        (
+            "an edit taken back leaves none, so the field takes a new value",
+            &[Focus, Type('x'), Erase, Value("z"), Blur],
+            &[None, None, None, None, None],
+        ),
+        (
+            "a text selected whole is selected anew, and the first key replaces it",
+            &[Focus, SelectAll, Value("zz"), Type('x'), Press(Key::Enter)],
+            &[None, None, None, None, Some("x")],
         ),
         (
             "a line break in the value shows as a space and is no edit",
@@ -422,13 +445,21 @@ fn a_buffered_field_hands_over_a_changed_draft_on_commit() {
                     Press(key) => {
                         h.key(key);
                     }
+                    Erase => {
+                        h.key(Key::Backspace);
+                    }
+                    SelectAll => {
+                        h.hold_modifiers(Modifiers::CTRL);
+                        h.key(Key::Char('a'));
+                        h.hold_modifiers(Modifiers::NONE);
+                    }
                     Blur => h.ui_mut().clear_focus(),
                     Value(value) => cur = value,
                 }
                 let edited = frame(&mut h, cur);
                 assert_eq!(
                     edited.changed,
-                    matches!(step, Type(_)),
+                    matches!(step, Type(_) | Erase),
                     "{label}: {step:?} edits only by typing"
                 );
                 edited.committed_text

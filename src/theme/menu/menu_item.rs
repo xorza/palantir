@@ -72,16 +72,17 @@ impl MenuItemTheme {
         // Hover is one surface step brighter (`element_mid`), as `ButtonTheme::subtle`; `active`
         // keeps it since a click closes the menu. The chip radius stays under the panel's so it
         // nests in the corner.
-        let hovered = WidgetLook::new(Chrome::rounded(
-            p.element_mid,
-            Corners::all(m.radius.control),
-        ));
+        let radius = Corners::all(m.radius.control);
+        let hovered = WidgetLook::new(Chrome::rounded(p.element_mid, radius));
+        // Rounded at rest too, as corners do not tween: the focus ring takes them, and the hover
+        // fades out in them.
+        let clear = Chrome::NONE.with_corners(radius);
         let unselected = StatefulLook {
-            normal: WidgetLook::default(),
+            normal: WidgetLook::new(clear.clone()),
             active: hovered.clone(),
             hovered,
             disabled: WidgetLook {
-                chrome: Chrome::NONE,
+                chrome: clear,
                 text: TextStyleOverrides::NONE.with_color(p.text_disabled),
             },
         };

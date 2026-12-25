@@ -139,6 +139,39 @@ fn a_drag_inside_one_frame_shows_its_press_its_start_and_its_stop() {
     );
 }
 
+/// A drag that goes out and comes back to 1 px from its press inside one frame is a drag, with its
+/// start at the first move past the threshold, and no click; also where the press itself waits,
+/// behind a click of another button.
+#[test]
+fn a_drag_out_and_back_inside_one_frame_is_no_click() {
+    for behind_a_click in [false, true] {
+        let mut h = Harness::mono(UVec2::new(200, 200));
+        h.prime(2, scene);
+        if behind_a_click {
+            h.right_click(TARGET);
+        }
+        h.press(TARGET, PointerButton::Left);
+        for x in [2.0, 30.0, 20.0, 1.0] {
+            h.on_input(InputEvent::PointerMoved(TARGET + Vec2::new(x, 0.0)));
+        }
+        h.release(PointerButton::Left);
+        let idle = PointerButtonState::new(PointerButtonPhase::Idle, Drag::None);
+        let frames = step_until_idle(&mut h);
+        let frames: Vec<_> = frames.into_iter().filter(|&left| left != idle).collect();
+        let delta = |x| Vec2::new(x, 0.0);
+        assert_eq!(
+            frames,
+            [
+                down(1),
+                held(Drag::Started { delta: delta(30.0) }),
+                held(Drag::Active { delta: delta(1.0) }),
+                up(Drag::Stopped),
+            ],
+            "behind a click: {behind_a_click}"
+        );
+    }
+}
+
 fn held(drag: Drag) -> PointerButtonState {
     PointerButtonState::new(PointerButtonPhase::Held, drag)
 }

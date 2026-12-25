@@ -28,14 +28,18 @@ impl ShapedGeometry {
     /// Width is `right - left` across every line, not `right`: cosmic anchors a
     /// line by alignment and direction, so `right` alone includes the leading gap.
     /// Glyphless lines are skipped, or a zero-width span at 0 would drag `left` to
-    /// the origin.
+    /// the origin. The width is no less than cosmic's own sum of a line, `LayoutRun::line_w`, which
+    /// it adds word by word, the order it wraps by, so a run offered its width keeps its lines.
+    /// Refused: a sub-pixel slack, a tolerance that lets a line pass its offer.
     pub(super) fn of(buffer: &Buffer, floor: WrapFloor, scratch: &mut SegmentScratch) -> Self {
         let mut left = f32::INFINITY;
         let mut right = f32::NEG_INFINITY;
+        let mut line_w = 0.0_f32;
         let mut total_h = 0.0_f32;
         let mut runs = 0usize;
         for run in buffer.layout_runs() {
             runs += 1;
+            line_w = line_w.max(run.line_w);
             total_h = total_h.max(run.line_top + run.line_height);
             for glyph in run.glyphs {
                 left = left.min(glyph.x);
@@ -50,7 +54,7 @@ impl ShapedGeometry {
         );
         // No glyphs anywhere (empty, or only newlines): an empty block at the origin.
         let (left, width) = if left <= right {
-            (left, right - left)
+            (left, line_w.max(right - left))
         } else {
             (0.0, 0.0)
         };

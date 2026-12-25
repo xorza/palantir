@@ -177,7 +177,7 @@ fn a_stale_ticket_grows_no_map() {
     idle_frames(&mut c, PROBATION_KEEP_FRAMES + 1);
 
     let stale = keys.remove(0);
-    c.supersede(stale);
+    move_on(&mut c, stale);
     for _ in 0..=PROBATION_KEEP_FRAMES {
         hit_all(&mut c, &keys);
         idle_frames(&mut c, 1);
@@ -198,6 +198,12 @@ fn a_stale_ticket_grows_no_map() {
     }
     assert_eq!(c.cache_len(), room, "the map stayed full");
     assert_eq!(c.entries_capacity(), room);
+}
+
+/// A reuse row that answered through `key` moves on to another.
+fn move_on(c: &mut CosmicMeasure, key: TextShapeKey) {
+    c.hold(key);
+    c.supersede(key);
 }
 
 fn idle_frames(c: &mut CosmicMeasure, n: u64) {
@@ -339,7 +345,7 @@ fn demote_and_promote_churn_keeps_the_ticket_count_flat() {
         for run in 0..RUNS {
             c.measure(BODY, distinct_width_shape(idx(run, width) as u32));
             if frame > 0 {
-                c.supersede(keys[idx(run, prev)]);
+                move_on(&mut c, keys[idx(run, prev)]);
             }
         }
         c.tick_frame();
@@ -388,7 +394,7 @@ fn a_demote_still_evicts_on_time_with_an_older_ticket_outstanding() {
     idle_frames(&mut c, PROBATION_KEEP_FRAMES + 1);
     assert_eq!(c.cache_len(), 1, "promoted, so it outlives probation");
 
-    c.supersede(keys[0]);
+    move_on(&mut c, keys[0]);
     idle_frames(&mut c, PROBATION_KEEP_FRAMES);
     assert_eq!(c.cache_len(), 1, "still inside the probation window");
     idle_frames(&mut c, 1);
@@ -409,7 +415,7 @@ fn a_supplanted_ticket_does_not_evict_an_entry_promoted_since() {
     c.ensure_buffer(TextShapeRequest::for_key(BODY, keys[0]).unwrap());
     idle_frames(&mut c, PROBATION_KEEP_FRAMES + 1);
 
-    c.supersede(keys[0]);
+    move_on(&mut c, keys[0]);
     idle_frames(&mut c, PROBATION_KEEP_FRAMES);
     c.ensure_buffer(TextShapeRequest::for_key(BODY, keys[0]).unwrap());
 

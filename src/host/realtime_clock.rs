@@ -17,7 +17,12 @@ impl RealtimeClock {
     }
 
     pub(crate) fn now(&self) -> Duration {
-        self.origin.elapsed()
+        self.at(Instant::now())
+    }
+
+    /// Frame time at `now`, zero before the origin.
+    pub(crate) fn at(&self, now: Instant) -> Duration {
+        now.saturating_duration_since(self.origin)
     }
 
     /// Advance the origin by `hidden`, so resuming from occlusion emits no giant animation `dt`.

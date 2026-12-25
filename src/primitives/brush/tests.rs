@@ -128,6 +128,7 @@ fn gradient_hash_moves_with_each_field() {
                 GradientGeometry::Radial(RadialGeometry {
                     center: Vec2::new(0.25, 0.5),
                     radius: Vec2::splat(0.5),
+                    spread: Spread::Pad,
                 }),
             ),
         ),
@@ -139,6 +140,7 @@ fn gradient_hash_moves_with_each_field() {
                 GradientGeometry::Radial(RadialGeometry {
                     center: Vec2::splat(0.5),
                     radius: Vec2::new(0.5, 0.25),
+                    spread: Spread::Pad,
                 }),
             ),
         ),
@@ -171,8 +173,15 @@ fn gradient_hash_moves_with_each_field() {
         ),
         (
             "spread",
-            &linear,
-            linear.clone().with_spread(Spread::Reflect),
+            &radial,
+            with_geometry(
+                &radial,
+                GradientGeometry::Radial(RadialGeometry {
+                    center: Vec2::splat(0.5),
+                    radius: Vec2::splat(0.5),
+                    spread: Spread::Reflect,
+                }),
+            ),
         ),
     ];
     for (label, base, other) in cases {
@@ -306,8 +315,8 @@ fn a_bad_gradient_panics_at_the_call_site() {
     }
 }
 
-/// Each kind's two-color gradient runs 0 → 1 with `Spread::Pad`; Oklab for every kind, as CSS
-/// Color 4 interpolates every gradient. It paints unless both stops are transparent, is never
+/// Each kind's two-color gradient runs 0 → 1; Oklab for every kind, as CSS Color 4 interpolates
+/// every gradient, and a radial one pads. It paints unless both stops are transparent, is never
 /// solid, and setters change only what they name.
 #[test]
 fn a_two_color_gradient_takes_its_kind_defaults() {
@@ -319,11 +328,7 @@ fn a_two_color_gradient_takes_its_kind_defaults() {
         let g = of_colors(RgbaF32::BLACK, RgbaF32::WHITE);
         let offsets = [g.ramp.stops[0].offset(), g.ramp.stops[1].offset()];
         assert_eq!((g.ramp.stops.len(), offsets), (2, [0.0, 1.0]), "{kind}");
-        assert_eq!(
-            (g.spread, g.ramp.interpolation),
-            (Spread::Pad, interpolation),
-            "{kind}"
-        );
+        assert_eq!(g.ramp.interpolation, interpolation, "{kind}");
         let brush = Brush::from(g.clone());
         assert!(!brush.is_noop(), "{kind}");
         assert_eq!(brush.as_solid(), None, "{kind}");
@@ -335,15 +340,8 @@ fn a_two_color_gradient_takes_its_kind_defaults() {
             Interpolation::Linear => Interpolation::Oklab,
             Interpolation::Oklab => Interpolation::Linear,
         };
-        let overridden = g
-            .clone()
-            .with_spread(Spread::Repeat)
-            .with_interpolation(other);
-        assert_eq!(
-            (overridden.spread, overridden.ramp.interpolation),
-            (Spread::Repeat, other),
-            "{kind}"
-        );
+        let overridden = g.clone().with_interpolation(other);
+        assert_eq!(overridden.ramp.interpolation, other, "{kind}");
         assert_eq!(overridden.ramp.stops, g.ramp.stops, "{kind}");
         assert_eq!(overridden.geometry, g.geometry, "{kind}");
     }
@@ -375,6 +373,7 @@ fn a_two_color_gradient_takes_its_kind_defaults() {
         GradientGeometry::Radial(RadialGeometry {
             center: Vec2::new(0.25, 0.75),
             radius: Vec2::new(0.5, 0.125),
+            spread: Spread::Pad,
         })
     );
     assert_eq!(radial.axis().lanes(), [0.25, 0.75, 0.5, 0.125]);
@@ -447,15 +446,15 @@ fn every_gradient_variant_round_trips_and_files_refuse_bad_geometry() {
         assert_eq!(decoded, document);
     }
 
-    let ramp = r##"ramp:(stops:[(offset:0.0,color:"#000000"),(offset:1.0,color:"#ffffff")],interpolation:Oklab),spread:Pad"##;
+    let ramp = r##"ramp:(stops:[(offset:0.0,color:"#000000"),(offset:1.0,color:"#ffffff")],interpolation:Oklab)"##;
     for (geometry, rule) in [
         ("Linear((angle:inf))", domain::ANGLE_RULE),
         (
-            "Radial((center:(NaN,0.5),radius:(0.5,0.5)))",
+            "Radial((center:(NaN,0.5),radius:(0.5,0.5),spread:Pad))",
             domain::FILE_OFFSET_RULE,
         ),
         (
-            "Radial((center:(0.5,0.5),radius:(-0.5,0.5)))",
+            "Radial((center:(0.5,0.5),radius:(-0.5,0.5),spread:Pad))",
             domain::FILE_LENGTH_RULE,
         ),
         (
@@ -477,7 +476,7 @@ fn every_gradient_variant_round_trips_and_files_refuse_bad_geometry() {
         BrushDocument {
             brush: Gradient::linear(0.25, [RgbaF32::BLACK, RgbaF32::WHITE]).into()
         },
-        "the file's shape is the type's: geometry, ramp and spread by name",
+        "the file's shape is the type's: geometry and ramp by name",
     );
 }
 
@@ -491,7 +490,6 @@ fn gradient_builders_preserve_geometry_stops_and_options() {
             Stop::new(2.0, RgbaF32::hex(0xffffff)),
         ],
     )
-    .with_spread(Spread::Reflect)
     .with_interpolation(Interpolation::Linear);
     assert_eq!(
         linear.geometry,
@@ -501,7 +499,6 @@ fn gradient_builders_preserve_geometry_stops_and_options() {
     assert_eq!(linear.ramp.stops[0].offset(), 0.0);
     assert_eq!(linear.ramp.stops[1].offset(), 128.0 / 255.0);
     assert_eq!(linear.ramp.stops[2].offset(), 1.0);
-    assert_eq!(linear.spread, Spread::Reflect);
     assert_eq!(linear.ramp.interpolation, Interpolation::Linear);
 
     let center = Vec2::new(0.25, 0.75);
@@ -509,7 +506,11 @@ fn gradient_builders_preserve_geometry_stops_and_options() {
     let radial = Gradient::radial(center, radius, [RgbaF32::BLACK, RgbaF32::WHITE]);
     assert_eq!(
         radial.geometry,
-        GradientGeometry::Radial(RadialGeometry { center, radius })
+        GradientGeometry::Radial(RadialGeometry {
+            center,
+            radius,
+            spread: Spread::Pad,
+        })
     );
     assert_eq!(radial.ramp.interpolation, Interpolation::Oklab);
 

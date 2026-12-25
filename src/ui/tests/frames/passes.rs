@@ -18,6 +18,7 @@ use crate::ui::app::{App, RecordPass};
 use crate::ui::frame_report::FrameProcessing;
 use crate::ui::frame_runtime::MAX_ANIMATION_DT;
 use crate::ui::frame_runtime::{MAX_CARRIED_HOVERS, MAX_CARRIED_RELAYOUTS};
+use crate::ui::resources::UiResources;
 use crate::ui::tests::support::{self, SURFACE};
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, button::Button, panel::Panel, scroll::Scroll};
@@ -452,6 +453,8 @@ fn a_widget_that_hides_while_hovered_stops_asking() {
         }
     });
     assert!(logged.is_empty(), "{logged:?}");
+    // The last ask above drives this one, so it does not count.
+    h.step(scene);
     let ((), logged) = captured(|| {
         for frame in 1..=MAX_CARRIED_HOVERS {
             assert!(h.step(scene).repaint_requested, "frame {frame}");
@@ -460,6 +463,73 @@ fn a_widget_that_hides_while_hovered_stops_asking() {
     });
     assert_eq!(logged.len(), 1, "{logged:?}");
     assert!(logged[0].message.starts_with("a hover loop"), "{logged:?}");
+}
+
+/// A list that moves up one row a frame under a still pointer moves the hover in each, and each
+/// frame has a cause from outside: a wake, or a new size. So each asks for the frame that shows its
+/// hover, past [`MAX_CARRIED_HOVERS`] too, and no loop is logged.
+#[test]
+fn a_hover_moved_by_a_wake_or_a_resize_is_no_loop() {
+    const FRAMES: u8 = 3 * MAX_CARRIED_HOVERS;
+    for resized in [false, true] {
+        let scene = |ui: &mut Ui, first: u8| {
+            Panel::vstack().auto_id().show(ui, |ui| {
+                for idx in first..first + 3 {
+                    let block = Block::new().id(WidgetId::from_hash(("row", idx)));
+                    block.size((100.0, 50.0)).sense(Sense::HOVER).show(ui);
+                }
+            });
+        };
+        let mut h = Harness::mono(SURFACE);
+        h.prime(2, |ui| scene(ui, 0));
+        h.hover(Vec2::new(50.0, 25.0));
+        h.step(|ui| scene(ui, 0));
+        let ((), logged) = captured(|| {
+            for frame in 1..=FRAMES {
+                if resized {
+                    h.resize(SURFACE + UVec2::new(u32::from(frame), 0));
+                } else {
+                    h.ui().waker().wake();
+                }
+                let report = h.step(|ui| scene(ui, frame));
+                assert!(report.repaint_requested, "resized {resized}: frame {frame}");
+            }
+        });
+        assert!(logged.is_empty(), "resized {resized}: {logged:?}");
+    }
+}
+
+/// Two windows of one app that ask a relayout in every pass follow each other's frames, as the
+/// windowed host drives them. A follow of a frame that only carries on is no cause of its own, so
+/// each window counts its loop to the end: neither owes a frame after it, and each logs one error.
+#[test]
+fn two_windows_in_one_loop_stop_each_other() {
+    const ROUNDS: usize = 40;
+    let resources = UiResources::isolated_mono();
+    let mut windows: Vec<_> = (0..2)
+        .map(|_| Harness::from_resources(resources.clone(), SURFACE))
+        .collect();
+    let mut owed = [true; 2];
+    let ((), logged) = captured(|| {
+        for round in 0..ROUNDS {
+            for at in 0..windows.len() {
+                if !owed[at] {
+                    continue;
+                }
+                let frame = windows[at].step_recorded(Ui::request_relayout);
+                owed[at] = frame.repaint_requested;
+                if let Some(cause) = frame.leads {
+                    windows[1 - at].frames_mut().request_follow(cause);
+                    owed[1 - at] = true;
+                }
+            }
+            assert!(round < ROUNDS - 1 || owed == [false; 2], "they still run");
+        }
+    });
+    let loops = logged
+        .iter()
+        .filter(|record| record.message.starts_with("a relayout loop"));
+    assert_eq!(loops.count(), 2, "{logged:?}");
 }
 
 /// A click that swaps the widget under the pointer reads the new one hovered in the pass it causes.

@@ -22,7 +22,10 @@ fn last_shape_registry() -> PaintAnimations {
         animation: PaintAnimation::alpha(0.0, 1.0)
             .with_period(Duration::from_secs(1))
             .with_steps(NonZeroU32::new(2).unwrap())
-            .with_repeat(PaintRepeat::Settle(Duration::MAX))
+            .with_repeat(PaintRepeat::Settle {
+                started_at: Duration::ZERO,
+                after: Duration::MAX,
+            })
             .with_curve(PaintCurve::SQUARE),
         shape_idx: SHAPE_COUNT - 1,
         row: 0,

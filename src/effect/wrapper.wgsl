@@ -42,7 +42,7 @@ struct PalantirVarying {
     @location(7) edge_coords: vec2<f32>,
     @location(8) @interpolate(flat) ring_r: f32,
     @location(9) @interpolate(flat) chain: u32,
-    // How deep the shape's deepest point lies inside every edge.
+    // How deep the shape's deepest point lies inside it.
     @location(10) @interpolate(flat) inradius: f32,
 }
 

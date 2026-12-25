@@ -271,20 +271,54 @@ fn external_buffer_replacement_repairs_offsets_before_edit_and_navigation() {
     }
 }
 
-/// Type one char via the real (cap-aware) `apply_key`.
+/// Type a run of one char, as the input pass inserts one, under the cap `max`.
 fn type_char(s: &mut String, state: &mut EditState, c: char, max: Option<usize>) {
-    apply_editor_key(
-        &mut Editor::new(
-            s,
-            state,
-            EditRules {
-                multiline: false,
-                max_chars: max,
-            },
-            Duration::ZERO,
-        ),
-        press(Key::Char(c)),
-    );
+    let rules = EditRules {
+        multiline: false,
+        max_chars: max,
+    };
+    Editor::new(s, state, rules, Duration::ZERO).insert_str(c.encode_utf8(&mut [0; 4]));
+}
+
+/// An emoji of several characters arrives as one press for each and is one grapheme cluster, which
+/// the cap judges whole: the family is 5 characters, so a cap of 3 or 4 drops it and 5 takes it.
+/// Two words typed in one frame stay two undo steps.
+#[test]
+fn a_run_of_typed_presses_is_inserted_at_once() {
+    const FAMILY: &str = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
+    let id = WidgetId::from_hash("typed-run");
+    let record = |ui: &mut Ui, buf: &mut String, cap: usize| {
+        TextEdit::new(buf)
+            .id(id)
+            .max_chars(cap)
+            .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+            .show(ui);
+    };
+    for (cap, want) in [(3, ""), (4, ""), (5, FAMILY)] {
+        let mut h = Harness::mono(SMALL);
+        let mut buf = String::new();
+        h.frame(|ui| record(ui, &mut buf, cap));
+        h.ui_mut().set_focus(id);
+        for c in FAMILY.chars() {
+            h.key(Key::Char(c));
+        }
+        h.frame(|ui| record(ui, &mut buf, cap));
+        assert_eq!(buf, want, "cap {cap}");
+    }
+
+    let mut h = Harness::mono(SMALL);
+    let mut buf = String::new();
+    h.frame(|ui| record(ui, &mut buf, 20));
+    h.ui_mut().set_focus(id);
+    for c in "ab cd".chars() {
+        h.key(Key::Char(c));
+    }
+    h.frame(|ui| record(ui, &mut buf, 20));
+    assert_eq!(buf, "ab cd");
+    h.hold_modifiers(Modifiers::CTRL);
+    h.key(Key::Char('z'));
+    h.frame(|ui| record(ui, &mut buf, 20));
+    assert_eq!(buf, "ab ", "undo takes the second word");
 }
 
 /// The cap reaches the widget through `show`: typed keys stop at `max_chars` and a paste

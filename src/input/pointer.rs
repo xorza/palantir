@@ -26,6 +26,14 @@ impl Pointer {
         self.captures.each_mut().map(|cap| cap.travel_to(p))
     }
 
+    /// Every position times `ratio`, as the logical px they are in became others.
+    pub(super) fn restate(&mut self, ratio: f32) {
+        self.pos = self.pos.map(|pos| pos * ratio);
+        for cap in &mut self.captures {
+            cap.restate(ratio);
+        }
+    }
+
     pub(super) const fn capture(&self, b: PointerButton) -> &Capture {
         &self.captures[b.idx()]
     }

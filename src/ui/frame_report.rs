@@ -3,6 +3,7 @@
 
 use crate::damage::Damage;
 use crate::renderer::render_plan::RenderPlan;
+use crate::ui::frame_runtime::frame_cause::FrameCause;
 use std::time::Duration;
 
 /// How `WindowFrames::frame` resolved this frame: which passes ran. Crate-private; consumers read
@@ -58,8 +59,8 @@ pub(crate) struct RecordedFrame {
     pub(crate) earliest_repaint_at: Option<Duration>,
     pub(crate) plan: Option<RenderPlan>,
     pub(crate) processing: FrameProcessing,
-    /// Whether the other windows follow this frame: it ran the app, for more than a follow of
-    /// another window's, or updated an image in one.
+    /// The cause the other windows follow this frame for, which ran the app; `None` where they do
+    /// not, as it only followed another window's and changed no image.
     #[cfg_attr(
         all(not(feature = "winit"), not(test)),
         expect(
@@ -67,7 +68,7 @@ pub(crate) struct RecordedFrame {
             reason = "only the windowed host drives more than one window, and the tests"
         )
     )]
-    pub(crate) leads: bool,
+    pub(crate) leads: Option<FrameCause>,
 }
 
 impl RecordedFrame {
@@ -130,7 +131,7 @@ mod tests {
                 earliest_repaint_at: None,
                 plan,
                 processing: FrameProcessing::SingleLayout,
-                leads: true,
+                leads: None,
             };
             assert_eq!(frame.report().paint, expected);
         }

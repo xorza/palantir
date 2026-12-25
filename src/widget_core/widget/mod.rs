@@ -36,7 +36,7 @@ use crate::scene::scrollbars_def::ScrollbarsDef;
 use crate::scene::seen_ids::ResolvedId;
 use crate::shape::Shape;
 use crate::shape::effect_paint::EffectPaint;
-use crate::shape::paint_animation::PaintAnimation;
+use crate::shape::paint_animation::{PaintAnimation, PaintRepeat};
 use crate::theme::look::animated_look::AnimatedLook;
 use crate::theme::look::look_plan::LookPlan;
 use crate::theme::look::press_edge::PressEdge;
@@ -234,7 +234,11 @@ impl Widget {
     /// click, so `clicked()` reads the same from the pointer and the keyboard. Only those keys'
     /// classes ([`KeyFilter::SPACE`], and [`KeyFilter::ENTER`] for a button) join the
     /// [`input_scope`](Configure::input_scope), so letter shortcuts still reach an enclosing
-    /// scope, as a Qt or GTK button accepts only the keys it acts on.
+    /// scope, as a Qt or GTK button accepts only the keys it acts on. A held key activates once, as
+    /// Qt's buttons act where `!e->isAutoRepeat()`
+    /// ([`qabstractbutton.cpp`](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qabstractbutton.cpp)).
+    /// Refused: what browsers do for a held Enter on a button, as here the repeat runs the first row
+    /// of the menu the press opened.
     pub fn activation_response(&mut self, ui: &mut Ui, activation: Activation) -> Response {
         let keys = match activation {
             Activation::Button => KeyFilter::SPACE.union(KeyFilter::ENTER),
@@ -246,9 +250,9 @@ impl Widget {
         if !response.disabled && ui.is_focus_within(response.id) {
             // By class, the classes the scope takes: a chord read would need exact modifiers,
             // and the scope would swallow a Shift+Space that acts on nothing.
-            let space = ui.class_pressed_as(response.id, KeyClass::Space);
+            let space = ui.class_struck_as(response.id, KeyClass::Space);
             let enter = activation == Activation::Button
-                && ui.class_pressed_as(response.id, KeyClass::Enter);
+                && ui.class_struck_as(response.id, KeyClass::Enter);
             if space || enter {
                 ui.activate_by_key(&mut response);
             }
@@ -636,11 +640,11 @@ fn draw_presses(ui: &mut Ui, id: WidgetId, chrome: Option<&Chrome>) {
             Shape::rect().corners(corners),
             EffectPaint::new(press.effect, input),
         ) {
-            shape.animate(
-                PaintAnimation::clock()
-                    .with_started_at(live.pressed_at)
-                    .with_period(period),
-            );
+            shape.animate(PaintAnimation::clock().with_period(period).with_repeat(
+                PaintRepeat::Once {
+                    started_at: live.pressed_at,
+                },
+            ));
         }
     }
     ui.set_state(id, presses);

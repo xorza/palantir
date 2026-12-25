@@ -16,7 +16,7 @@ use crate::scene::layer::Layer;
 use crate::shape::Shape;
 use crate::shape::geometry::arc_geometry::ArcGeometry;
 use crate::shape::geometry::stroke_geometry::StrokeGeometry;
-use crate::shape::paint_animation::{PaintAnimation, PaintRepeat};
+use crate::shape::paint_animation::PaintAnimation;
 use crate::shape::record::ShapeRecord;
 use crate::theme::spinner::SpinnerTheme;
 use crate::ui::Ui;
@@ -434,9 +434,7 @@ fn a_spinner_turns_under_reduced_motion_and_decoration_does_not() {
                 .size(10.0)
                 .show(ui, |ui| {
                     if let Some(shape) = ui.add_shape(Shape::rect(), RgbaF32::WHITE) {
-                        shape.animate(
-                            PaintAnimation::turn(0.0, 1.0).with_repeat(PaintRepeat::Forever),
-                        );
+                        shape.animate(PaintAnimation::turn(0.0, 1.0));
                     }
                 });
         });

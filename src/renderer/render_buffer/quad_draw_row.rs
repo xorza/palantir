@@ -37,7 +37,7 @@ pub(crate) enum QuadKey {
 
 impl QuadKey {
     /// Whether a quad of `header` holds the shape its pipeline draws: a box's points and inradius
-    /// are its rect's; a triangle holds its own, and a shadow draws no template.
+    /// are its rect's and radii's; a triangle holds its own, and a shadow draws no template.
     pub(crate) fn holds_shape(self, header: &ShapeHeader) -> bool {
         match self {
             Self::Fill(form) => form.shape() == ShapeForm::Triangle || header.is_box(),
@@ -52,7 +52,7 @@ impl QuadKey {
 /// **Solid fill:** `fill_kind` is [`FillKind::SOLID`], `fill` is the color, `fill_lut_row` and
 /// `fill_axis` are ignored.
 ///
-/// **Linear-gradient fill:** `fill_kind` is [`FillKind::linear`], `fill_lut_row` indexes the
+/// **Linear-gradient fill:** `fill_kind` is [`FillKind::LINEAR`], `fill_lut_row` indexes the
 /// gradient row, `fill_axis = (dir_x, dir_y, t0, t1)` gives the projection axis and range; `fill`
 /// is white, the shader's multiplier on the ramp, so its alpha carries a fade.
 ///

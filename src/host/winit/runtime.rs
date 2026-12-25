@@ -3,17 +3,19 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use winit::event_loop::{ActiveEventLoop, ControlFlow};
+use winit::event_loop::ActiveEventLoop;
 use winit::window::{Window as WinitWindow, WindowId};
 
 use crate::common::tracy;
 use crate::display::system_scale::SystemScale;
+use crate::gpu::device::device_floor::DeviceFloor;
 use crate::gpu::error::SurfaceStartError;
 use crate::gpu::surface::surface_manager::{FirstWindow, SurfaceManager, SurfaceStartup};
 use crate::gpu::surface::window_surface::WindowSurface;
 use crate::host::host_core::HostCore;
 use crate::host::winit::error::WinitHostError;
 use crate::host::winit::handle::HostHandle;
+use crate::host::winit::loop_next::LoopNext;
 use crate::host::winit::native::CreatedWindow;
 use crate::host::winit::quit_answer::QuitAnswer;
 use crate::host::winit::recovery_backoff::RecoveryBackoff;
@@ -253,8 +255,7 @@ impl<T: App + 'static> WinitRuntime<T> {
     ///
     /// # Errors
     ///
-    /// No device opened and held in [`RecoveryBackoff`]'s window, or the window's new surface
-    /// failed.
+    /// [`Self::recover`]'s.
     pub(super) fn draw(&mut self, slot: WindowSlot, turn: FrameTurn) -> Result<(), WinitHostError> {
         if self.core.device.gpu().is_lost() {
             self.recover()?;
@@ -262,9 +263,7 @@ impl<T: App + 'static> WinitRuntime<T> {
         let single_window = self.windows.len() == 1;
         self.windows.run(slot, |win| {
             let commands = &mut self.pending_commands;
-            let Some(ran) = win.frame(turn, &mut self.core, &mut self.app, commands) else {
-                return false;
-            };
+            let ran = win.frame(turn, &mut self.core, &mut self.app, commands)?;
             self.handle
                 .frame_log
                 .record(win.frames.token(), ran.summary);
@@ -285,20 +284,37 @@ impl<T: App + 'static> WinitRuntime<T> {
     }
 
     /// Attach a new device, unless a failed attempt still backs off; on success every window
-    /// paints whole. A device lost again as it was attached counts as a failed attempt.
+    /// paints whole. A device lost again as it was attached counts as a failed attempt, and so does
+    /// a CPU one before the last attempt ([`RecoveryBackoff::floor`]).
+    ///
+    /// # Errors
+    ///
+    /// As many devices as [`RecoveryBackoff`] allows a span were attached inside it, or attempts
+    /// failed for its whole window.
     fn recover(&mut self) -> Result<(), WinitHostError> {
         let now = Instant::now();
         if self.recovery.wait_left(now).is_some() {
             return Ok(());
         }
-        let failure = match self.attach_new_device() {
-            Ok(()) if !self.core.device.gpu().is_lost() => {
-                log::info!("graphics device lost: a new one is attached");
-                self.recovery.succeeded();
-                self.follow_all();
+        if self.recovery.keeps_losing(now) {
+            return Err(WinitHostError::DeviceKeptLost);
+        }
+        let failure = match self.attach_new_device(self.recovery.floor(now)) {
+            Ok(true) => {
+                self.recovery.note_attached(now);
+                if !self.core.device.gpu().is_lost() {
+                    log::info!("graphics device lost: a new one is attached");
+                    self.recovery.succeeded();
+                    self.follow_all();
+                    return Ok(());
+                }
+                WinitHostError::DeviceKeptLost
+            }
+            Ok(false) => {
+                log::warn!("no graphics device but the CPU's yet");
+                self.recovery.failed(now);
                 return Ok(());
             }
-            Ok(()) => WinitHostError::DeviceKeptLost,
             Err(error) => error,
         };
         if self.recovery.exhausted(now) {
@@ -318,17 +334,21 @@ impl<T: App + 'static> WinitRuntime<T> {
 
     /// Attach a new device in place of the lost one, through the steps startup took: the first
     /// window's new surface picks the adapter ([`SurfaceManager::reopen`]), the host core builds
-    /// its device half on it, and every other window gets a new surface.
-    fn attach_new_device(&mut self) -> Result<(), WinitHostError> {
+    /// its device half on it, and every other window gets a new surface. `false` where the machine
+    /// offers only devices under `floor`.
+    fn attach_new_device(&mut self, floor: DeviceFloor) -> Result<bool, WinitHostError> {
         let first = self.windows.iter_mut().next().expect("a window draws");
         let token = first.frames.token();
         let gpu = self
             .surfaces
-            .reopen(&first.window, &mut first.surface)
+            .reopen(&first.window, &mut first.surface, floor)
             .map_err(|error| match error {
                 SurfaceStartError::Gpu { source } => WinitHostError::DeviceLost { source },
                 SurfaceStartError::Surface { source } => WinitHostError::Surface { token, source },
             })?;
+        let Some(gpu) = gpu else {
+            return Ok(false);
+        };
         self.core.device.attach(
             gpu,
             &mut self.core.cpu,
@@ -337,7 +357,7 @@ impl<T: App + 'static> WinitRuntime<T> {
         for win in self.windows.iter_mut().skip(1) {
             renew_surface(&self.surfaces, win);
         }
-        Ok(())
+        Ok(true)
     }
 
     /// Every window shows a change made outside the windows' frames: the app's, a setting, a new
@@ -348,7 +368,7 @@ impl<T: App + 'static> WinitRuntime<T> {
 
     /// Apply every window's queued opens and closes in order. A window that fails to open is
     /// logged and left closed.
-    pub(super) fn drain_window_requests(&mut self, event_loop: &ActiveEventLoop) {
+    fn drain_window_requests(&mut self, event_loop: &ActiveEventLoop) {
         // Taken out so the creates below can borrow `self`; put back to keep the buffer.
         let mut commands = mem::take(&mut self.pending_commands);
         for command in commands.drain() {
@@ -390,13 +410,25 @@ impl<T: App + 'static> WinitRuntime<T> {
         }
     }
 
-    pub(super) const fn has_no_windows(&self) -> bool {
-        self.windows.is_empty()
+    /// What the loop does at `now`, once the windows' requests are applied and a shared change has
+    /// asked its frames.
+    pub(super) fn next(&mut self, event_loop: &ActiveEventLoop, now: Instant) -> LoopNext {
+        if self.windows.is_empty() {
+            return LoopNext::Exit;
+        }
+        self.drain_window_requests(event_loop);
+        // One more turn, so winit processes the dropped Wayland windows before the loop exits: the
+        // final `run_on_demand` round trip then clears them before app teardown.
+        if self.windows.is_empty() {
+            return LoopNext::Again;
+        }
+        self.repaint_on_shared_change();
+        self.schedule(now)
     }
 
     /// Have every window follow a setting written, or a font or an effect loaded, since the last
     /// call: in a frame no window follows, or outside every frame.
-    pub(super) fn repaint_on_shared_change(&mut self) {
+    fn repaint_on_shared_change(&mut self) {
         let resources = &self.core.cpu.resources;
         let settings_moved = resources.settings().take_change();
         let loads = resources.load_epochs();
@@ -406,12 +438,11 @@ impl<T: App + 'static> WinitRuntime<T> {
         }
     }
 
-    /// Fold every window's next frame into one [`ControlFlow`]; the nearest deadline wins.
-    pub(super) fn schedule(&self, event_loop: &ActiveEventLoop, now: Instant) {
-        event_loop.set_control_flow(match self.windows.wake(now) {
-            Some(at) => ControlFlow::WaitUntil(at),
-            None => ControlFlow::Wait,
-        });
+    /// Every window's next frame as one wait; the nearest deadline wins.
+    fn schedule(&self, now: Instant) -> LoopNext {
+        self.windows
+            .wake(now)
+            .map_or(LoopNext::Wait, LoopNext::Until)
     }
 
     fn spawn_window(

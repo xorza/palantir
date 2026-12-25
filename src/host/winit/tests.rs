@@ -14,9 +14,10 @@ use winit::window::WindowAttributes;
 
 #[test]
 fn run_result_preserves_normal_exit_and_prioritizes_host_failure() {
-    assert!(finish_run(None, Ok(())).is_ok());
+    assert!(finish_run(Ok(()), Ok(())).is_ok());
 
-    let loop_failure = finish_run(None, Err(error::EventLoopError::RecreationAttempt)).unwrap_err();
+    let loop_failure =
+        finish_run(Ok(()), Err(error::EventLoopError::RecreationAttempt)).unwrap_err();
     assert!(matches!(
         loop_failure,
         WinitHostError::RunEventLoop {
@@ -25,7 +26,7 @@ fn run_result_preserves_normal_exit_and_prioritizes_host_failure() {
     ));
 
     let host_failure = finish_run(
-        Some(WinitHostError::Gpu {
+        Err(WinitHostError::Gpu {
             source: GpuRequestError::NoBackend,
         }),
         Err(error::EventLoopError::RecreationAttempt),

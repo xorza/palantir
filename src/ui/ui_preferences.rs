@@ -21,15 +21,15 @@ pub struct UiPreferences {
     /// reports one.
     pub scheme: Preference<ColorScheme>,
     /// Whether motion is reduced, from every window's next frame
-    /// ([`Ui::reductions`](crate::Reductions::motion)); under reduced [`Self::power`],
+    /// ([`Reductions::motion`](crate::Reductions::motion)); under reduced [`Self::power`],
     /// `System` also snaps value transitions.
     pub motion: Preference<Reduction>,
     /// Whether transparency is reduced, from every window's next frame
-    /// ([`Ui::reductions`](crate::Reductions::transparency)); `System` also reduces
+    /// ([`Reductions::transparency`](crate::Reductions::transparency)); `System` also reduces
     /// it under reduced [`Self::power`].
     pub transparency: Preference<Reduction>,
     /// Whether power use is reduced, from every window's next frame
-    /// ([`Ui::reductions`](crate::Reductions::power)).
+    /// ([`Reductions::power`](crate::Reductions::power)).
     pub power: Preference<Reduction>,
     /// Whether the frame rate is reduced, from every window's next frame
     /// ([`Ui::is_frame_rate_reduced`](crate::Ui::is_frame_rate_reduced)); `System` reduces it

@@ -86,7 +86,7 @@ pub(crate) struct Input {
     /// [`Ui::response_for`](crate::Ui::response_for) can skip the interaction half. Taken per
     /// record pass; `false` before the first fill.
     frame_quiescent: bool,
-    /// What [`Self::hovered`] was as the last record pass opened.
+    /// What [`Self::hovered`] and [`Self::drop_target`] were as the last record pass opened.
     hover_read: HoverState,
     scopes: Scopes,
     policies: Policies,
@@ -110,7 +110,14 @@ struct Policies {
 #[derive(Clone, Copy, Debug)]
 struct Traversal {
     domain: TabDomain,
-    dir: TabDir,
+    to: TraversalMove,
+}
+
+/// Where a traversal moves focus in its domain.
+#[derive(Clone, Copy, Debug)]
+enum TraversalMove {
+    Step(TabDir),
+    End(TabEnd),
 }
 
 impl Input {
@@ -143,25 +150,29 @@ impl Input {
         self.traverse_focus();
         self.snapshot_frame_quiescent();
         self.hover_read = self.hover_state();
+        self.focus.begin_pass();
     }
 
     /// Move focus for each unclaimed Tab and Shift+Tab ([`KeyClass::Focus`]), removing those
-    /// presses from the key stream, and for arrows inside an arrow group
+    /// presses from the key stream, and for arrows, Home and End inside an arrow group
     /// ([`Configure::arrow_focus`](crate::Configure::arrow_focus)) no scope takes. Scopes resolve
     /// again after each move.
     fn traverse_focus(&mut self) {
         let mut i = 0;
         while i < self.keyboard.presses.len() {
             let press = self.keyboard.presses[i];
-            let Some(Traversal { domain, dir }) = self.traversal(press) else {
+            let Some(Traversal { domain, to }) = self.traversal(press) else {
                 i += 1;
                 continue;
             };
-            if let Some(next) =
-                self.arranged
-                    .cascade
-                    .next_tab_stop(domain, self.focus.focused(), dir)
-            {
+            let cascade = &self.arranged.cascade;
+            let next = match to {
+                TraversalMove::Step(dir) => {
+                    cascade.next_tab_stop(domain, self.focus.focused(), dir)
+                }
+                TraversalMove::End(end) => cascade.tab_stop_at(domain, end),
+            };
+            if let Some(next) = next {
                 self.focus.move_to(Some(next), FocusCause::Keyboard);
             }
             self.keyboard.presses.remove(i);
@@ -182,7 +193,7 @@ impl Input {
                 Some(Traversal {
                     domain: cascade
                         .tab_domain(self.focus.focused(), self.scopes.blocking_root(cascade)),
-                    dir,
+                    to: TraversalMove::Step(dir),
                 })
             }
             KeyClass::Caret if press.mods == Modifiers::NONE => {
@@ -192,9 +203,15 @@ impl Input {
                     return None;
                 }
                 let group = cascade.arrow_group_of(focused)?;
-                let dir = match (group.axis, press.key) {
-                    (Axis::Y, Key::ArrowDown) | (Axis::X, Key::ArrowRight) => TabDir::Next,
-                    (Axis::Y, Key::ArrowUp) | (Axis::X, Key::ArrowLeft) => TabDir::Prev,
+                let to = match (group.axis, press.key) {
+                    (Axis::Y, Key::ArrowDown) | (Axis::X, Key::ArrowRight) => {
+                        TraversalMove::Step(TabDir::Next)
+                    }
+                    (Axis::Y, Key::ArrowUp) | (Axis::X, Key::ArrowLeft) => {
+                        TraversalMove::Step(TabDir::Prev)
+                    }
+                    (_, Key::Home) => TraversalMove::End(TabEnd::First),
+                    (_, Key::End) => TraversalMove::End(TabEnd::Last),
                     _ => return None,
                 };
                 let claimed = self
@@ -202,7 +219,7 @@ impl Input {
                     .path_takes_within(KeyClass::Caret, group.id, cascade);
                 (!claimed).then_some(Traversal {
                     domain: TabDomain::Within(group.id),
-                    dir,
+                    to,
                 })
             }
             _ => None,
@@ -431,10 +448,12 @@ impl Input {
         self.granted_press(reader, |press| press.key.same_key(key))
     }
 
-    /// Whether a press of `class` came this frame, whatever its key and modifiers, and is granted
-    /// to the scope `reader`'s parent sits in. Watches nothing, as its reader is focused.
-    pub(crate) fn class_pressed_at(&mut self, reader: KeyReader, class: KeyClass) -> bool {
-        self.granted_press(reader, |press| press.class() == class)
+    /// Whether a key of `class` went down this frame, whatever its key and modifiers, and is
+    /// granted to the scope `reader`'s parent sits in. An OS repeat is no strike: a held key
+    /// activates once, though the scope still takes its repeats. Watches nothing, as its reader is
+    /// focused.
+    pub(crate) fn class_struck_at(&mut self, reader: KeyReader, class: KeyClass) -> bool {
+        self.granted_press(reader, |press| !press.repeat && press.class() == class)
     }
 
     fn granted_press(&mut self, reader: KeyReader, matches: impl Fn(KeyPress) -> bool) -> bool {
@@ -554,6 +573,7 @@ impl Input {
         if !event.is_valid() {
             return InputDelta::default();
         }
+        let crossed = self.queue.note_arrival(&event, self.pointer.pos);
         if self.queue.is_empty() {
             if self.ready(&event) {
                 return self.apply(event, double_click, now);
@@ -569,7 +589,7 @@ impl Input {
             self.cut_lost_release(&event);
             self.apply(event, double_click, now);
         } else {
-            self.queue.defer(event, now);
+            self.queue.defer(event, now, crossed);
         }
         InputDelta {
             repaint_requested: true,
@@ -603,10 +623,18 @@ impl Input {
         let Some(kind) = self.pointer.capture_mut(button).abandon_press() else {
             return EventOutcome::default();
         };
-        self.queue.note_capture(button);
+        self.note_release(button, kind);
         EventOutcome {
             repaint: true,
             settles: kind.is_action(),
+        }
+    }
+
+    /// `button`'s press ended this frame as `kind`.
+    const fn note_release(&mut self, button: PointerButton, kind: ReleaseKind) {
+        self.queue.note_capture(button);
+        if kind.is_action() {
+            self.queue.note_action();
         }
     }
 
@@ -642,8 +670,8 @@ impl Input {
         // An eviction's release edge (see `settle`) belongs to the frame starting now, so that
         // button's next change waits a frame, as after any release.
         for button in PointerButton::ALL {
-            if self.pointer.capture(button).has_edge() {
-                self.queue.note_capture(button);
+            if let Some(kind) = self.pointer.capture(button).ended() {
+                self.note_release(button, kind);
             }
         }
         while let Some(held) = self.queue.front() {
@@ -796,15 +824,14 @@ impl Input {
 
     fn on_pointer_released(&mut self, button: PointerButton) -> EventOutcome {
         let pointer_pos = self.pointer.pos;
-        let was_captured = self.pointer.capture(button).is_pressed();
-        if was_captured {
-            self.queue.note_capture(button);
-        }
         let cascade = &self.arranged.cascade;
         let kind = self
             .pointer
             .capture_mut(button)
             .release_on(|| Some(cascade.hit_test_press(pointer_pos?).click?.id));
+        if let Some(kind) = kind {
+            self.note_release(button, kind);
+        }
         let buttons_watched = self.push_pointer_event(PointerWake::BUTTONS, pointer_pos, |pos| {
             PointerEvent::Released { pos, button }
         });
@@ -812,7 +839,7 @@ impl Input {
             self.queue.note_delta();
         }
         EventOutcome {
-            repaint: was_captured || buttons_watched,
+            repaint: kind.is_some() || buttons_watched,
             settles: kind.is_some_and(ReleaseKind::is_action) || buttons_watched,
         }
     }
@@ -909,8 +936,24 @@ impl Input {
         self.pointer.retarget(&self.arranged.cascade);
     }
 
+    /// The scale the arranged layout and every position kept here are in; `None` before the first
+    /// layout.
+    pub(crate) fn arranged_scale(&self) -> Option<f32> {
+        Some(self.arranged.cascade.key?.scale_factor())
+    }
+
+    /// The arranged layout went from `from` to `to` physical px a logical one: say every position
+    /// kept in logical px again in the new ones, as the pointer stands still on the surface.
+    /// Refused: a move fed before the frame, which reads a new point against the old layout and
+    /// turns a still press into a drag.
+    pub(crate) fn restate_scale(&mut self, from: f32, to: f32) {
+        let ratio = from / to;
+        self.pointer.restate(ratio);
+        self.queue.restate(ratio);
+    }
+
     /// Once-per-frame close-out after the final record pass: recompute hover, drop transient flags,
-    /// evict captured widgets that left the tree. Returns whether the pointer now hovers another
+    /// cut a press on a widget that left the tree or shows no more, as focus drops it. Returns whether the pointer now hovers another
     /// widget than that pass read, or in a drag lies over another drop target, as its own layout
     /// moved what lies under it.
     #[must_use]
@@ -919,12 +962,12 @@ impl Input {
         self.scopes.end_frame();
         // `modifiers` persists: a held shift must stay `true` across frames.
         //
-        // Eviction ends a capture through the same call a release does; dropping the
-        // press alone would skip `Drag::Cut`, losing the commit of `Slider` and `DragValue`.
+        // The cut ends a capture through the same call a release does; dropping the press alone
+        // would skip `Drag::Cut`, losing the commit of `Slider` and `DragValue`.
         for cap in &mut self.pointer.captures {
             let vanished = cap
                 .pressed_on()
-                .is_some_and(|target| !self.arranged.cascade.contains(target));
+                .is_some_and(|target| !self.arranged.cascade.shows(target));
             if vanished && let Some(kind) = cap.abandon_press() {
                 // The release edge belongs to the next frame; raise the signal so it records
                 // instead of dropping the edge.
@@ -981,7 +1024,7 @@ impl Input {
                 .pointer
                 .captures
                 .iter()
-                .all(|c| !c.is_pressed() && !c.has_edge());
+                .all(|c| !c.is_pressed() && c.ended().is_none());
     }
 
     /// `id`'s response, where the arranged frame holds it, which the reading pass resolved at

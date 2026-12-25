@@ -32,7 +32,7 @@ impl GradientGeometry {
     pub(crate) const fn is_valid(&self) -> bool {
         match self {
             Self::Linear(g) => domain::is_angle(g.angle),
-            Self::Radial(RadialGeometry { center, radius }) => {
+            Self::Radial(RadialGeometry { center, radius, .. }) => {
                 domain::are_lanes([center.x, center.y])
                     & domain::are_length_lanes([radius.x, radius.y])
             }

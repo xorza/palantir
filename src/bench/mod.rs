@@ -50,10 +50,14 @@ use std::process::ExitCode;
 /// criterion case, or with no argument at all, as `cargo bench-once` runs it, every case and then
 /// every study once. Criterion reads its own arguments.
 pub fn main<S: Scene>() -> ExitCode {
+    // The host's adapters are listed here once; the devices the cases open drop with it, before a
+    // study opens its own.
     let cases = || {
+        let backends = Backends::probe();
         let mut c = Criterion::default().configure_from_args();
-        run::<S>(&mut c);
+        run::<S>(&mut c, &backends);
         c.final_summary();
+        backends.gpu()
     };
     match Invocation::of(env::args().skip(1)) {
         Invocation::Study(study, args) => study.run::<S>(args),
@@ -62,55 +66,49 @@ pub fn main<S: Scene>() -> ExitCode {
             ExitCode::SUCCESS
         }
         Invocation::Everything => {
-            cases();
-            let failed = Study::ALL
-                .into_iter()
-                .map(|study| study.run::<S>(Vec::new()))
-                .find(|&code| code != ExitCode::SUCCESS);
-            failed.unwrap_or(ExitCode::SUCCESS)
+            let gpu = cases();
+            Study::run_all(gpu, |study| study.run::<S>(Vec::new()))
         }
     }
 }
 
-/// Every case, atomic first, those that run a whole screen over `S`. The host's adapters are listed
-/// once here; no device opens, as [`Backends::device`] refuses to open one between cases. The
-/// devices drop with `backends`, when the run ends.
-fn run<S: Scene>(c: &mut Criterion) {
+/// Every case, atomic first, those that run a whole screen over `S`. No device opens here, as
+/// [`Backends::device`] refuses to open one between cases.
+fn run<S: Scene>(c: &mut Criterion, backends: &Backends) {
     let _between = BetweenCases::set(true);
-    let backends = Backends::probe();
 
     animation::bench::atomic(c);
-    backdrop::bench::atomic::<S>(c, &backends);
-    backdrop_blur::bench::atomic(c, &backends);
+    backdrop::bench::atomic::<S>(c, backends);
+    backdrop_blur::bench::atomic(c, backends);
     color_field::bench::atomic(c);
     composer::bench::atomic(c);
-    curve_pipeline::bench::atomic(c, &backends);
-    cutout_tables::bench::atomic(c, &backends);
+    curve_pipeline::bench::atomic(c, backends);
+    cutout_tables::bench::atomic(c, backends);
     damage::bench::atomic(c);
-    effect_pipeline::bench::atomic(c, &backends);
+    effect_pipeline::bench::atomic(c, backends);
     frontend::bench::atomic::<S>(c);
     row_table::bench::atomic(c);
     half_simd::bench::atomic(c);
     cascade::bench::atomic::<S>(c);
-    image_pipeline::bench::atomic(c, &backends);
+    image_pipeline::bench::atomic(c, backends);
     input::bench::atomic(c);
     layout::bench::atomic::<S>(c);
     paint_animations::bench::atomic(c);
-    gpu::bench::atomic(c, &backends);
-    gpu::resource::bench::atomic(c, &backends);
+    gpu::bench::atomic(c, backends);
+    gpu::resource::bench::atomic(c, backends);
     gpu::resource::shelf_packer::bench::atomic(c);
-    rounded_clip::bench::atomic(c, &backends);
+    rounded_clip::bench::atomic(c, backends);
     schedule::bench::atomic(c);
-    text_backend::bench::atomic(c, &backends);
+    text_backend::bench::atomic(c, backends);
     text_edit::bench::atomic(c);
     text::bench::atomic(c);
-    ui::bench::atomic::<S>(c, &backends);
+    ui::bench::atomic::<S>(c, backends);
 
-    backdrop::bench::integration::<S>(c, &backends);
+    backdrop::bench::integration::<S>(c, backends);
     damage::bench::integration(c);
-    damage::bench::policy::<S>(c, &backends);
-    ui::bench::integration::<S>(c, &backends);
-    rounded_clip::bench::integration(c, &backends);
+    damage::bench::policy::<S>(c, backends);
+    ui::bench::integration::<S>(c, backends);
+    rounded_clip::bench::integration(c, backends);
     frontend::bench::integration(c);
     measure_cache::bench::integration(c);
 }

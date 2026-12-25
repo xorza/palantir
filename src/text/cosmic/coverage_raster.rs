@@ -7,7 +7,7 @@
 
 use crate::primitives::math::num::unit_to_u8;
 use crate::text::cosmic::glyph_outline::{GlyphOutline, Verb};
-use glam::Vec2;
+use glam::{UVec2, Vec2};
 use std::ops::Range;
 
 /// The most a chord of a flattened curve strays from the curve, in pixels. A second derivative
@@ -20,9 +20,6 @@ const FLATTEN_TOLERANCE: f32 = 1.0 / 32.0;
 /// The most segments one curve flattens to, bounding a malformed font's absurd curve; one that
 /// wants more draws coarser.
 const MAX_SEGMENTS: usize = 256;
-
-/// The longest edge of a mask in pixels; a glyph past it draws nothing, as no atlas page holds it.
-pub(super) const MAX_MASK_EDGE: u32 = 8192;
 
 /// Where a mask lies against the pen and how big it is: `left` and `top` from the pen to its
 /// top-left pixel, `x` right and `y` up, as the atlas's bearing reads them.
@@ -45,6 +42,15 @@ impl Placement {
     pub(super) const fn pixels(self) -> usize {
         self.width as usize * self.height as usize
     }
+}
+
+/// Where a glyph's pixels go, known before any is filled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RasterFit {
+    Placed(Placement),
+    Nothing,
+    /// Of this size, past the longest edge its caller has room for.
+    Oversized(UVec2),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -113,30 +119,26 @@ impl CoverageRaster {
         first..self.lines.len()
     }
 
-    /// The pixel grid holding every edge added since [`Self::begin`]. [`Placement::EMPTY`] for
-    /// none; `None` for edges past [`MAX_MASK_EDGE`] or at no finite place, which draw nothing.
-    #[expect(
-        clippy::cast_sign_loss,
-        reason = "a size is the greatest corner's ceiling less the least corner's floor"
-    )]
-    pub(super) fn placement(&self) -> Option<Placement> {
+    /// The pixel grid holding every edge added since [`Self::begin`], of `edge_max` at most:
+    /// [`Placement::EMPTY`] for no edge, and nothing for edges at no finite place.
+    pub(super) fn placement(&self, edge_max: u32) -> RasterFit {
         if !self.finite {
-            return None;
+            return RasterFit::Nothing;
         }
         if self.lines.is_empty() {
-            return Some(Placement::EMPTY);
+            return RasterFit::Placed(Placement::EMPTY);
         }
         let min = self.min.floor();
         let max = self.max.ceil();
-        let size = max - min;
-        if size.max_element() > MAX_MASK_EDGE as f32 {
-            return None;
+        let size = (max - min).as_uvec2();
+        if size.max_element() > edge_max {
+            return RasterFit::Oversized(size);
         }
-        Some(Placement {
+        RasterFit::Placed(Placement {
             left: min.x as i32,
             top: max.y as i32,
-            width: size.x as u32,
-            height: size.y as u32,
+            width: size.x,
+            height: size.y,
         })
     }
 
@@ -289,9 +291,9 @@ fn accumulate(acc: &mut [f32], width: usize, height: usize, p0: Vec2, p1: Vec2) 
 
 #[cfg(test)]
 mod tests {
-    use crate::text::cosmic::coverage_raster::{CoverageRaster, MAX_MASK_EDGE, Placement};
+    use crate::text::cosmic::coverage_raster::{CoverageRaster, Placement, RasterFit};
     use crate::text::cosmic::glyph_outline::GlyphOutline;
-    use glam::Vec2;
+    use glam::{UVec2, Vec2};
     use skrifa::outline::OutlinePen as _;
 
     fn polygon(points: &[[f32; 2]]) -> GlyphOutline {
@@ -309,7 +311,9 @@ mod tests {
         let mut raster = CoverageRaster::default();
         raster.begin();
         let lines = raster.add(outline, offset);
-        let placement = raster.placement().expect("a finite outline");
+        let RasterFit::Placed(placement) = raster.placement(64) else {
+            panic!("a finite outline within 64 px");
+        };
         let mut mask = Vec::new();
         raster.fill(lines, placement, &mut mask);
         (placement, mask)
@@ -419,27 +423,36 @@ mod tests {
         assert!((area - 64.0 / 3.0).abs() < 0.25, "{area}");
     }
 
-    /// No edges give an empty placement and mask; edges past the largest mask, or at a place no
-    /// float names, give none.
+    /// No edges give an empty placement and mask; edges at a place no float names give none. A grid
+    /// one pixel past the limit on either axis is refused by its size, and one at the limit placed.
     #[test]
     fn no_edges_place_nothing_and_unplaceable_edges_draw_nothing() {
         let (placement, mask) = fill(&GlyphOutline::default(), Vec2::ZERO);
         assert_eq!(placement, Placement::EMPTY);
         assert!(mask.is_empty());
 
-        let edge = MAX_MASK_EDGE as f32 + 1.0;
         let mut raster = CoverageRaster::default();
-        raster.begin();
-        raster.add(
-            &polygon(&[[0.0, 0.0], [edge, 0.0], [edge, 1.0]]),
-            Vec2::ZERO,
-        );
-        assert_eq!(raster.placement(), None);
+        for size in [UVec2::new(2049, 1), UVec2::new(1, 2049)] {
+            let corner = size.as_vec2();
+            raster.begin();
+            raster.add(
+                &polygon(&[[0.0, 0.0], [corner.x, 0.0], [corner.x, corner.y]]),
+                Vec2::ZERO,
+            );
+            assert_eq!(raster.placement(2048), RasterFit::Oversized(size));
+            let placement = Placement {
+                left: 0,
+                top: size.y as i32,
+                width: size.x,
+                height: size.y,
+            };
+            assert_eq!(raster.placement(2049), RasterFit::Placed(placement));
+        }
         raster.begin();
         raster.add(
             &polygon(&[[0.0, 0.0], [f32::NAN, 0.0], [1.0, 1.0]]),
             Vec2::ZERO,
         );
-        assert_eq!(raster.placement(), None);
+        assert_eq!(raster.placement(2048), RasterFit::Nothing);
     }
 }

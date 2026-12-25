@@ -39,6 +39,7 @@ mod timeline;
 use std::env;
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
+use std::num::NonZeroU64;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, Stdio};
@@ -57,7 +58,7 @@ use crate::timeline::{frame_time, whole_bars};
 enum Mode {
     Preview { out: PathBuf },
     Final { dir: PathBuf },
-    Png { dir: PathBuf, every: u64 },
+    Png { dir: PathBuf, every: NonZeroU64 },
 }
 
 #[derive(Clone, Debug)]
@@ -78,7 +79,7 @@ fn parse() -> Result<Args, String> {
         },
         Some("png") => Mode::Png {
             dir: words.next().ok_or("png takes a folder")?.into(),
-            every: 1,
+            every: NonZeroU64::MIN,
         },
         _ => return Err("usage: reel preview|final|png DIR [--slide K] [--audio FILE]".into()),
     };
@@ -89,7 +90,9 @@ fn parse() -> Result<Args, String> {
             ("--out", Mode::Preview { out }) => *out = value()?.into(),
             ("--out-dir", Mode::Final { dir }) => *dir = value()?.into(),
             ("--every", Mode::Png { every, .. }) => {
-                *every = value()?.parse().map_err(|_| "--every takes a count")?;
+                *every = value()?
+                    .parse()
+                    .map_err(|_| "--every takes a count of 1 or more")?;
             }
             ("--slide", _) => {
                 let k: usize = value()?.parse().map_err(|_| "--slide takes a number")?;
@@ -260,7 +263,7 @@ enum Sink {
     Preview(Encoder),
     Png {
         dir: PathBuf,
-        every: u64,
+        every: NonZeroU64,
     },
     Final {
         sub: Linear,
@@ -317,7 +320,7 @@ impl Sink {
         match self {
             Self::Preview(encoder) => encoder.write(pixels),
             Self::Png { dir, every } => {
-                if n.is_multiple_of(*every) {
+                if n.is_multiple_of(every.get()) {
                     let path = dir.join(format!("{n:05}.png"));
                     let size = Render::PREVIEW.size();
                     let image = Image::from_srgba8(size, pixels.to_vec())

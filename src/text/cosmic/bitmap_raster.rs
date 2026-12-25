@@ -3,7 +3,7 @@
 
 use crate::primitives::math::num::unit_to_u8;
 use crate::primitives::paint::image::png_rgba;
-use crate::text::cosmic::coverage_raster::{MAX_MASK_EDGE, Placement};
+use crate::text::cosmic::coverage_raster::{Placement, RasterFit};
 use glam::UVec2;
 use skrifa::bitmap::{BitmapData, BitmapGlyph, Origin};
 
@@ -30,6 +30,16 @@ pub(super) struct BitmapRaster {
     tap_starts: Vec<usize>,
 }
 
+/// What a strike's bitmap is drawn to.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct StrikeTarget {
+    /// Scales an `sbix` glyph's outline bearings.
+    pub(super) units_per_em: u16,
+    pub(super) ppem: f32,
+    /// The longest edge its caller has room for.
+    pub(super) edge_max: u32,
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Tap {
     at: usize,
@@ -37,9 +47,8 @@ struct Tap {
 }
 
 impl BitmapRaster {
-    /// Draws `bitmap` at `ppem` into `out` (cleared first) as straight sRGB RGBA8 and returns its
-    /// placement against the pen. `units_per_em` scales an `sbix` glyph's outline bearings.
-    /// `None` where the data does not decode, holds no color, or scales past the largest mask.
+    /// Draws `bitmap` to `target` into `out` (cleared first) as straight sRGB RGBA8 and returns its
+    /// placement against the pen: nothing where the data does not decode or holds no color.
     #[expect(
         clippy::cast_sign_loss,
         reason = "a decoded size and a positive scale make a non-negative product"
@@ -47,25 +56,28 @@ impl BitmapRaster {
     pub(super) fn render(
         &mut self,
         bitmap: &BitmapGlyph<'_>,
-        units_per_em: u16,
-        ppem: f32,
+        target: StrikeTarget,
         out: &mut Vec<u8>,
-    ) -> Option<Placement> {
+    ) -> RasterFit {
+        let StrikeTarget {
+            units_per_em,
+            ppem,
+            edge_max,
+        } = target;
         out.clear();
-        let size = self.decode(bitmap)?;
-        if size.min_element() == 0 {
-            return None;
-        }
+        let Some(size) = self.decode(bitmap).filter(|size| size.min_element() > 0) else {
+            return RasterFit::Nothing;
+        };
         let (width, height) = (size.x, size.y);
         let strike_ppem = bitmap.ppem_y;
         if !(strike_ppem > 0.0 && ppem > 0.0) || units_per_em == 0 {
-            return None;
+            return RasterFit::Nothing;
         }
         let scale = ppem / strike_ppem;
         let target_w = (width as f32 * scale) as u32;
         let target_h = (height as f32 * scale) as u32;
-        if target_w.max(target_h) > MAX_MASK_EDGE {
-            return None;
+        if target_w.max(target_h) > edge_max {
+            return RasterFit::Oversized(UVec2::new(target_w, target_h));
         }
         // Bearings in strike pixels: `sbix` sits by its outline's left side bearing and its box's
         // bottom (font units), then its own offset; `CBDT` by its top-left bearing alone, as
@@ -89,7 +101,7 @@ impl BitmapRaster {
         } else {
             self.resample([width, height], [target_w, target_h], out);
         }
-        Some(placement)
+        RasterFit::Placed(placement)
     }
 
     /// Decodes `bitmap` into [`Self::decoded`] and returns its size; `None` for data that does
@@ -236,9 +248,26 @@ fn unpremultiply(premultiplied: [f32; 4]) -> [u8; 4] {
 
 #[cfg(test)]
 mod tests {
-    use crate::text::cosmic::bitmap_raster::{BitmapRaster, mitchell};
-    use crate::text::cosmic::coverage_raster::Placement;
+    use crate::text::cosmic::bitmap_raster::{BitmapRaster, StrikeTarget, mitchell};
+    use crate::text::cosmic::coverage_raster::{Placement, RasterFit};
+    use glam::UVec2;
     use skrifa::bitmap::{BitmapData, BitmapGlyph, MaskData, Origin};
+
+    /// A 1000-unit em drawn at `ppem`, 64 px an edge at most.
+    fn at(ppem: f32) -> StrikeTarget {
+        StrikeTarget {
+            units_per_em: 1000,
+            ppem,
+            edge_max: 64,
+        }
+    }
+
+    fn placed(fit: RasterFit) -> Placement {
+        match fit {
+            RasterFit::Placed(placement) => placement,
+            other => panic!("{other:?} places no strike"),
+        }
+    }
 
     fn glyph(
         data: BitmapData<'_>,
@@ -281,14 +310,11 @@ mod tests {
         let bgra = [40, 20, 10, 128, 0, 0, 255, 255];
         let mut out = Vec::new();
         let mut raster = BitmapRaster::default();
-        let placement = raster
-            .render(
-                &glyph(BitmapData::Bgra(&bgra), 2, 1, 20.0, Origin::TopLeft),
-                1000,
-                20.0,
-                &mut out,
-            )
-            .expect("a BGRA strike");
+        let placement = placed(raster.render(
+            &glyph(BitmapData::Bgra(&bgra), 2, 1, 20.0, Origin::TopLeft),
+            at(20.0),
+            &mut out,
+        ));
         assert_eq!(placement.width, 2);
         assert_eq!(placement.height, 1);
         assert_eq!(out, [20, 40, 80, 128, 255, 0, 0, 255]);
@@ -301,18 +327,18 @@ mod tests {
             .write_image_data(&[1, 2, 3, 255, 10, 20, 30, 3])
             .unwrap();
         writer.finish().unwrap();
-        raster
-            .render(
-                &glyph(BitmapData::Png(&png), 2, 1, 20.0, Origin::TopLeft),
-                1000,
-                20.0,
-                &mut out,
-            )
-            .expect("a PNG strike");
+        placed(raster.render(
+            &glyph(BitmapData::Png(&png), 2, 1, 20.0, Origin::TopLeft),
+            at(20.0),
+            &mut out,
+        ));
         assert_eq!(out, [1, 2, 3, 255, 10, 20, 30, 3]);
 
         let short = glyph(BitmapData::Bgra(&bgra[..4]), 2, 1, 20.0, Origin::TopLeft);
-        assert_eq!(raster.render(&short, 1000, 20.0, &mut out), None);
+        assert_eq!(
+            raster.render(&short, at(20.0), &mut out),
+            RasterFit::Nothing
+        );
         let mask = glyph(
             BitmapData::Mask(MaskData {
                 bpp: 8,
@@ -324,9 +350,12 @@ mod tests {
             20.0,
             Origin::TopLeft,
         );
-        assert_eq!(raster.render(&mask, 1000, 20.0, &mut out), None);
+        assert_eq!(raster.render(&mask, at(20.0), &mut out), RasterFit::Nothing);
         let empty = glyph(BitmapData::Bgra(&[]), 0, 0, 20.0, Origin::TopLeft);
-        assert_eq!(raster.render(&empty, 1000, 20.0, &mut out), None);
+        assert_eq!(
+            raster.render(&empty, at(20.0), &mut out),
+            RasterFit::Nothing
+        );
     }
 
     /// Halving a strike filters each target pixel over the four source columns the stretched
@@ -347,28 +376,22 @@ mod tests {
         }
         let mut out = Vec::new();
         let mut raster = BitmapRaster::default();
-        let placement = raster
-            .render(
-                &glyph(BitmapData::Bgra(&bgra), 4, 4, 20.0, Origin::TopLeft),
-                1000,
-                10.0,
-                &mut out,
-            )
-            .expect("a strike");
+        let placement = placed(raster.render(
+            &glyph(BitmapData::Bgra(&bgra), 4, 4, 20.0, Origin::TopLeft),
+            at(10.0),
+            &mut out,
+        ));
         assert_eq!([placement.width, placement.height], [2, 2]);
         assert_eq!(out, [108, 108, 108, 255, 147, 147, 147, 255].repeat(2));
 
         // Premultiplied R 60, G 30, B 15 at alpha 120: straight 127.5, 63.75 and 31.875 of 255.
         let uniform: Vec<u8> = [15, 30, 60, 120].repeat(9);
         for (ppem, edge) in [(10.0, 1), (40.0, 6)] {
-            let placement = raster
-                .render(
-                    &glyph(BitmapData::Bgra(&uniform), 3, 3, 20.0, Origin::TopLeft),
-                    1000,
-                    ppem,
-                    &mut out,
-                )
-                .expect("a strike");
+            let placement = placed(raster.render(
+                &glyph(BitmapData::Bgra(&uniform), 3, 3, 20.0, Origin::TopLeft),
+                at(ppem),
+                &mut out,
+            ));
             assert_eq!(
                 [placement.width, placement.height],
                 [edge, edge],
@@ -378,6 +401,12 @@ mod tests {
                 assert_eq!(*px, [128, 64, 32, 120], "ppem {ppem}");
             }
         }
+
+        // 3 · 440 / 20 = 66 px, past the 64 of `at`: refused with nothing drawn.
+        let strike = glyph(BitmapData::Bgra(&uniform), 3, 3, 20.0, Origin::TopLeft);
+        let fit = raster.render(&strike, at(440.0), &mut out);
+        assert_eq!(fit, RasterFit::Oversized(UVec2::splat(66)));
+        assert!(out.is_empty());
     }
 
     /// `CBDT` sits by its top-left bearing; `sbix` by its outline's left side bearing and bottom
@@ -394,8 +423,8 @@ mod tests {
         cbdt.inner_bearing_x = 1.0;
         cbdt.inner_bearing_y = 5.0;
         assert_eq!(
-            raster.render(&cbdt, 1000, 20.0, &mut out),
-            Some(Placement {
+            raster.render(&cbdt, at(20.0), &mut out),
+            RasterFit::Placed(Placement {
                 left: 1,
                 top: 5,
                 width: 2,
@@ -409,8 +438,8 @@ mod tests {
         sbix.inner_bearing_x = 1.0;
         sbix.inner_bearing_y = 3.0;
         assert_eq!(
-            raster.render(&sbix, 1000, 20.0, &mut out),
-            Some(Placement {
+            raster.render(&sbix, at(20.0), &mut out),
+            RasterFit::Placed(Placement {
                 left: 3,
                 top: 3,
                 width: 2,
@@ -418,8 +447,8 @@ mod tests {
             })
         );
         assert_eq!(
-            raster.render(&sbix, 1000, 40.0, &mut out),
-            Some(Placement {
+            raster.render(&sbix, at(40.0), &mut out),
+            RasterFit::Placed(Placement {
                 left: 6,
                 top: 6,
                 width: 4,
@@ -446,8 +475,12 @@ mod tests {
             let data = BitmapData::Png(&bytes);
             let strike = glyph(data, width, 2048, 2048.0, Origin::TopLeft);
             // 2 px of a strike of 2048.
-            let placement = raster.render(&strike, 1000, 2.0, &mut out);
-            assert_eq!(placement.map(|at| at.width), drawn, "{width} px");
+            let fit = raster.render(&strike, at(2.0), &mut out);
+            let placed = match fit {
+                RasterFit::Placed(placement) => Some(placement.width),
+                RasterFit::Nothing | RasterFit::Oversized(_) => None,
+            };
+            assert_eq!(placed, drawn, "{width} px");
         }
     }
 }

@@ -28,6 +28,25 @@ pub(super) struct FillShare {
 }
 
 impl GridAxis<'_> {
+    /// Raise track `i` of `extents` to hold `need`, no further than its `max`. A Fixed track holds
+    /// its own size whatever it is given.
+    ///
+    /// The one fold of a cell into its track, for measure and intrinsic alike: a cell a capped
+    /// track cannot hold leaves its rest to the tracks a span crosses with it.
+    pub(super) const fn raise(self, i: usize, need: f32, extents: &mut [f32]) {
+        let track = &self.tracks[i];
+        if track.sizing().fixed_value().is_none() {
+            extents[i] = extents[i].max(track.content_floor(need));
+        }
+    }
+
+    /// Raise each track's most to its least, as spans can grow the least of a track further.
+    pub(super) fn settle(min: &[f32], max: &mut [f32]) {
+        for (max, &min) in max.iter_mut().zip(min) {
+            *max = max.max(min);
+        }
+    }
+
     /// The flexible fraction the Fill tracks need to hold their `extents`, each at least its
     /// track's `min`, as CSS Grid finds an `fr` for indefinite free space (§12.7.1): the largest
     /// extent over its track's weight. `0` with no Fill track.

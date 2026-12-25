@@ -5,38 +5,19 @@ use std::mem;
 use glam::Vec2;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, Touch, TouchPhase, WindowEvent};
 use winit::keyboard::{ModifiersState, PhysicalKey};
+use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 
 use crate::common::platform::Platform;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::input::{
-    KeyDownFacts, Press, ime_event, key_down, normalize_modifiers, shift_wheel, wheel_lines,
+    KeyDownFacts, Press, ime_event, key_down, logical_key, normalize_modifiers, shift_wheel,
+    wheel_lines,
 };
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::zoom_factor::ZoomFactor;
-
-/// The pointer's **physical** position, kept across events because a scale change invalidates the
-/// logical one.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum PointerTrace {
-    Unchanged,
-    At(Vec2),
-    Gone,
-}
-
-impl PointerTrace {
-    /// The trace of `event`, in logical px at `scale`, as the translator would report the OS
-    /// event it came from. A position the input screen refuses moves nothing.
-    pub(crate) fn of_input(event: InputEvent<'_>, scale: f32) -> Self {
-        match event {
-            InputEvent::PointerMoved(logical) if event.is_valid() => Self::At(logical * scale),
-            InputEvent::PointerLeft => Self::Gone,
-            _ => Self::Unchanged,
-        }
-    }
-}
 
 /// What translation carries from one event to the next.
 ///
@@ -92,13 +73,12 @@ impl Translator {
     }
 
     /// `scale_factor` is physical pixels per logical pixel in the current frame's layout space.
-    /// Returns the pointer's physical position the event reported, for `Window::resync_pointer`.
     pub(crate) fn translate<'e>(
         &mut self,
         event: &'e WindowEvent,
         scale_factor: f32,
         mut emit: impl FnMut(InputEvent<'e>),
-    ) -> PointerTrace {
+    ) {
         match event {
             WindowEvent::CursorMoved { .. }
             | WindowEvent::CursorLeft { .. }
@@ -106,15 +86,13 @@ impl Translator {
                 button: MouseButton::Left,
                 ..
             } if self.finger.is_some() => {}
-            WindowEvent::Touch(touch) => return self.touch(touch, scale_factor, emit),
+            WindowEvent::Touch(touch) => self.touch(touch, scale_factor, emit),
             WindowEvent::CursorMoved { position, .. } => {
                 let physical = Vec2::new(position.x as f32, position.y as f32);
                 emit(InputEvent::PointerMoved(physical / scale_factor));
-                return PointerTrace::At(physical);
             }
             WindowEvent::CursorLeft { .. } => {
                 emit(InputEvent::PointerLeft);
-                return PointerTrace::Gone;
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 // A fourth [`PointerButton`] costs every app per-widget state and a capture slot.
@@ -124,7 +102,7 @@ impl Translator {
                     MouseButton::Right => PointerButton::Right,
                     MouseButton::Middle => PointerButton::Middle,
                     MouseButton::Back | MouseButton::Forward | MouseButton::Other(_) => {
-                        return PointerTrace::Unchanged;
+                        return;
                     }
                 };
                 emit(match state {
@@ -170,12 +148,14 @@ impl Translator {
                 }) = key_down(
                     KeyDownFacts {
                         logical: &event.logical_key,
+                        unmodified: logical_key(&event.key_without_modifiers()),
                         physical: &event.physical_key,
                         text: event.text.as_deref(),
                         repeat: event.repeat,
                         is_synthetic: *is_synthetic,
                     },
                     self.modifiers,
+                    self.platform,
                 ) {
                     if let InputEvent::KeyDown {
                         key, repeat: false, ..
@@ -212,7 +192,6 @@ impl Translator {
                 // touch is not ignored.
                 if self.finger.take().is_some() {
                     emit(InputEvent::PointerLeft);
-                    return PointerTrace::Gone;
                 }
             }
             WindowEvent::Ime(ime) => {
@@ -222,7 +201,6 @@ impl Translator {
             }
             _ => {}
         }
-        PointerTrace::Unchanged
     }
 
     fn touch<'e>(
@@ -230,9 +208,8 @@ impl Translator {
         touch: &Touch,
         scale_factor: f32,
         mut emit: impl FnMut(InputEvent<'e>),
-    ) -> PointerTrace {
-        let physical = Vec2::new(touch.location.x as f32, touch.location.y as f32);
-        let logical = physical / scale_factor;
+    ) {
+        let logical = Vec2::new(touch.location.x as f32, touch.location.y as f32) / scale_factor;
         let held = self.finger == Some(touch.id);
         match touch.phase {
             // Moved before pressed, as the press hit-tests where the pointer is and
@@ -250,11 +227,9 @@ impl Translator {
                     button: PointerButton::Left,
                     kind: PointerKind::Touch,
                 });
-                PointerTrace::At(physical)
             }
             TouchPhase::Moved if held => {
                 emit(InputEvent::PointerMoved(logical));
-                PointerTrace::At(physical)
             }
             // Released where the finger lifted, so a tap is a click; then left, as a
             // lifted finger hovers nothing.
@@ -263,16 +238,14 @@ impl Translator {
                 emit(InputEvent::PointerMoved(logical));
                 emit(InputEvent::PointerReleased(PointerButton::Left));
                 emit(InputEvent::PointerLeft);
-                PointerTrace::Gone
             }
             // Left first, as an end holds a move behind it for a frame.
             TouchPhase::Cancelled if held => {
                 self.finger = None;
                 emit(InputEvent::PointerLeft);
                 emit(InputEvent::PointerCanceled(PointerButton::Left));
-                PointerTrace::Gone
             }
-            _ => PointerTrace::Unchanged,
+            _ => {}
         }
     }
 }

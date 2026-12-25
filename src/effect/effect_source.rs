@@ -110,7 +110,7 @@ impl<U: EffectParams, K: EffectKind> EffectSource<U, K> {
     }
 
     /// What paints in place of the effect while motion is reduced
-    /// ([`Ui::reductions`](crate::Reductions::motion)); [`ReducedEffect::Same`] by default, where
+    /// ([`Reductions::motion`](crate::Reductions::motion)); [`ReducedEffect::Same`] by default, where
     /// the effect's paint animation alone holds still, as [`MotionRole`](crate::MotionRole) says.
     /// It wins over [`Self::power_saver`].
     pub const fn reduced_motion(mut self, paint: ReducedEffect<U, K>) -> Self {
@@ -119,7 +119,7 @@ impl<U: EffectParams, K: EffectKind> EffectSource<U, K> {
     }
 
     /// What paints in place of the effect while power is reduced
-    /// ([`Ui::reductions`](crate::Reductions::power)); [`ReducedEffect::Same`] by default.
+    /// ([`Reductions::power`](crate::Reductions::power)); [`ReducedEffect::Same`] by default.
     pub const fn power_saver(mut self, paint: ReducedEffect<U, K>) -> Self {
         self.power_saver = paint;
         self

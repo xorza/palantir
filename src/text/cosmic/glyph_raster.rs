@@ -3,12 +3,13 @@
 
 use crate::primitives::math::num::unit_to_u8;
 use crate::primitives::paint::content_type::ContentType;
-use crate::primitives::paint::raster_image::RasterImage;
-use crate::text::cosmic::bitmap_raster::BitmapRaster;
-use crate::text::cosmic::coverage_raster::{CoverageRaster, Placement};
+use crate::primitives::paint::raster_image::{RasterImage, RasterOutcome};
+use crate::text::cosmic::bitmap_raster::{BitmapRaster, StrikeTarget};
+use crate::text::cosmic::coverage_raster::{CoverageRaster, RasterFit};
 use crate::text::cosmic::glyph_face::{ColorLayer, GlyphFace};
 use crate::text::cosmic::glyph_outline::GlyphOutline;
 use crate::text::cosmic::stem_darkening::StemDarkening;
+use crate::text::raster_edge_max::RasterEdgeMax;
 use glam::{IVec2, UVec2, Vec2};
 use skrifa::GlyphId;
 use skrifa::instance::Size;
@@ -23,6 +24,7 @@ pub(super) struct GlyphRequest {
     /// A synthetic italic's lean (tangent), applied after the dilation as cosmic-text does.
     pub(super) skew: Option<f32>,
     pub(super) offset: Vec2,
+    pub(super) edge_max: RasterEdgeMax,
 }
 
 /// Scratch every glyph draws through, kept between glyphs, and the pixels of the last one drawn.
@@ -38,39 +40,45 @@ pub(super) struct GlyphRaster {
 }
 
 impl GlyphRaster {
-    /// Draws `request` from `face`: its COLR v0 glyph, else its color bitmap, else its outline;
-    /// `None` where the face draws none. The pixels stay here until the next glyph.
+    /// Draws `request` from `face`: its COLR v0 glyph, else its color bitmap, else its outline.
+    /// One past `request.edge_max` fills no pixel. The pixels stay here until the next glyph.
     pub(super) fn render(
         &mut self,
         face: &GlyphFace<'_>,
         request: GlyphRequest,
-    ) -> Option<RasterImage<'_>> {
-        let (content, placement) = if let Some(placement) = self.color_outline(face, request) {
-            (ContentType::Color, placement)
-        } else if let Some(placement) = self.color_bitmap(face, request) {
-            (ContentType::Color, placement)
-        } else {
-            (ContentType::Mask, self.outline(face, request)?)
-        };
-        Some(RasterImage {
-            content,
-            size: UVec2::new(placement.width, placement.height),
-            bearing: IVec2::new(placement.left, placement.top),
-            data: &self.pixels,
-        })
+    ) -> RasterOutcome<'_> {
+        let mut content = ContentType::Color;
+        let mut fit = self.color_outline(face, request);
+        if fit == RasterFit::Nothing {
+            fit = self.color_bitmap(face, request);
+        }
+        if fit == RasterFit::Nothing {
+            content = ContentType::Mask;
+            fit = self.outline(face, request);
+        }
+        match fit {
+            RasterFit::Placed(placement) => RasterOutcome::Image(RasterImage {
+                content,
+                size: UVec2::new(placement.width, placement.height),
+                bearing: IVec2::new(placement.left, placement.top),
+                data: &self.pixels,
+            }),
+            RasterFit::Nothing => RasterOutcome::Nothing,
+            RasterFit::Oversized(size) => RasterOutcome::Oversized(size),
+        }
     }
 
     /// The glyph's COLR v0 layers, each filled over one grid holding them all and laid over the
     /// last in its color, straight alpha over straight alpha.
-    fn color_outline(&mut self, face: &GlyphFace<'_>, request: GlyphRequest) -> Option<Placement> {
+    fn color_outline(&mut self, face: &GlyphFace<'_>, request: GlyphRequest) -> RasterFit {
         if !face.color_layers_into(request.glyph, &mut self.layers) {
-            return None;
+            return RasterFit::Nothing;
         }
         self.coverage.begin();
         self.layer_lines.clear();
         for layer in &self.layers {
             if !face.outline_into(layer.glyph, Size::new(request.ppem), &mut self.outline) {
-                return None;
+                return RasterFit::Nothing;
             }
             if let Some(tan) = request.skew {
                 self.outline.skew(tan);
@@ -78,25 +86,34 @@ impl GlyphRaster {
             self.layer_lines
                 .push(self.coverage.add(&self.outline, request.offset));
         }
-        let placement = self.coverage.placement()?;
+        let fit = self.coverage.placement(request.edge_max.color);
+        let RasterFit::Placed(placement) = fit else {
+            return fit;
+        };
         self.pixels.clear();
         self.pixels.resize(placement.pixels() * 4, 0);
         for (layer, lines) in self.layers.iter().zip(&self.layer_lines) {
             self.coverage.fill(lines.clone(), placement, &mut self.mask);
             source_over(&mut self.pixels, &self.mask, layer.rgba);
         }
-        Some(placement)
+        fit
     }
 
-    fn color_bitmap(&mut self, face: &GlyphFace<'_>, request: GlyphRequest) -> Option<Placement> {
-        let bitmap = face.color_bitmap(request.glyph, request.ppem)?;
-        self.bitmap
-            .render(&bitmap, face.units_per_em(), request.ppem, &mut self.pixels)
+    fn color_bitmap(&mut self, face: &GlyphFace<'_>, request: GlyphRequest) -> RasterFit {
+        let Some(bitmap) = face.color_bitmap(request.glyph, request.ppem) else {
+            return RasterFit::Nothing;
+        };
+        let target = StrikeTarget {
+            units_per_em: face.units_per_em(),
+            ppem: request.ppem,
+            edge_max: request.edge_max.color,
+        };
+        self.bitmap.render(&bitmap, target, &mut self.pixels)
     }
 
-    fn outline(&mut self, face: &GlyphFace<'_>, request: GlyphRequest) -> Option<Placement> {
+    fn outline(&mut self, face: &GlyphFace<'_>, request: GlyphRequest) -> RasterFit {
         if !face.outline_into(request.glyph, Size::new(request.ppem), &mut self.outline) {
-            return None;
+            return RasterFit::Nothing;
         }
         request.darkening.dilate(&mut self.outline);
         if let Some(tan) = request.skew {
@@ -104,9 +121,11 @@ impl GlyphRaster {
         }
         self.coverage.begin();
         let lines = self.coverage.add(&self.outline, request.offset);
-        let placement = self.coverage.placement()?;
-        self.coverage.fill(lines, placement, &mut self.pixels);
-        Some(placement)
+        let fit = self.coverage.placement(request.edge_max.mask);
+        if let RasterFit::Placed(placement) = fit {
+            self.coverage.fill(lines, placement, &mut self.pixels);
+        }
+        fit
     }
 }
 
@@ -132,12 +151,14 @@ fn source_over(pixels: &mut [u8], mask: &[u8], rgba: [u8; 4]) {
 #[cfg(test)]
 mod tests {
     use crate::primitives::paint::content_type::ContentType;
+    use crate::primitives::paint::raster_image::RasterOutcome;
     use crate::text::cosmic::glyph_face::{ColorLayer, GlyphFace};
     use crate::text::cosmic::glyph_raster::{GlyphRaster, GlyphRequest, source_over};
     use crate::text::cosmic::stem_darkening::StemDarkening;
     use crate::text::cosmic::tests::{
-        color_font_with_second_layer_in, mono, mono_face, two_layer_color_font,
+        color_font_with_second_layer_in, mono, mono_face, raster_image, two_layer_color_font,
     };
+    use crate::text::raster_edge_max::RasterEdgeMax;
     use cosmic_text::Weight;
     use glam::Vec2;
     use glam::{IVec2, UVec2};
@@ -157,10 +178,9 @@ mod tests {
             darkening,
             skew: None,
             offset: Vec2::ZERO,
+            edge_max: RasterEdgeMax::FOREIGN,
         };
-        GlyphRaster::default()
-            .render(&face, request)
-            .expect("`n` has an outline")
+        raster_image(GlyphRaster::default().render(&face, request))
             .data
             .to_vec()
     }
@@ -214,9 +234,10 @@ mod tests {
             !face.color_layers_into(GlyphId::new(1), &mut layers),
             "a layer is no color glyph"
         );
-        // Index 0xFFFF, the text's color, and index 5, past the two-color palette, both take the
-        // neutral gray a shared raster draws for the text's color.
-        for idx in [0xFFFF, 5] {
+        // Index 0xFFFF, the text's color, and one past the two-color palette, 2 in the next
+        // palette's records and 5 past them all, take the neutral gray a shared raster draws for
+        // the text's color.
+        for idx in [0xFFFF, 2, 5] {
             let font = color_font_with_second_layer_in(idx);
             let face = GlyphFace::new(&font, 0, Weight::NORMAL).expect("the face parses");
             assert!(face.color_layers_into(GlyphId::new(0), &mut layers));
@@ -224,18 +245,15 @@ mod tests {
         }
 
         let mut raster = GlyphRaster::default();
-        let image = raster
-            .render(
-                &face,
-                GlyphRequest {
-                    glyph: GlyphId::new(0),
-                    ppem: 10.0,
-                    darkening: StemDarkening::at_ppem(10.0),
-                    skew: None,
-                    offset: Vec2::ZERO,
-                },
-            )
-            .expect("a color glyph");
+        let request = GlyphRequest {
+            glyph: GlyphId::new(0),
+            ppem: 10.0,
+            darkening: StemDarkening::at_ppem(10.0),
+            skew: None,
+            offset: Vec2::ZERO,
+            edge_max: RasterEdgeMax::FOREIGN,
+        };
+        let image = raster_image(raster.render(&face, request));
         assert_eq!(image.content, ContentType::Color);
         assert_eq!(image.size, UVec2::new(10, 10));
         assert_eq!(image.bearing, IVec2::new(0, 10));
@@ -247,20 +265,50 @@ mod tests {
         assert_eq!(image.data, row.repeat(10), "undarkened, as artwork");
 
         // Glyph 1 alone draws as a plain outline, a coverage mask of its five columns, darkened.
-        let mask = raster
-            .render(
-                &face,
-                GlyphRequest {
-                    glyph: GlyphId::new(1),
-                    ppem: 10.0,
-                    darkening: StemDarkening::NONE,
-                    skew: None,
-                    offset: Vec2::ZERO,
-                },
-            )
-            .expect("an outline");
+        let plain = GlyphRequest {
+            glyph: GlyphId::new(1),
+            darkening: StemDarkening::NONE,
+            ..request
+        };
+        let mask = raster_image(raster.render(&face, plain));
         assert_eq!(mask.content, ContentType::Mask);
         assert_eq!(mask.size, UVec2::new(5, 10));
         assert_eq!(mask.data, [255; 50]);
+    }
+
+    /// A glyph past its limit is refused before a pixel is filled, each content by its own limit:
+    /// the outline, half as wide as the em, is 1025 × 2049 px at 2049 ppem against 2048, and the
+    /// color glyph 1025² at 1025 ppem against 1024. A step smaller each draws.
+    #[test]
+    fn a_glyph_past_its_limit_fills_nothing() {
+        let font = two_layer_color_font();
+        let face = GlyphFace::new(&font, 0, Weight::NORMAL).expect("the face parses");
+        let request = |glyph, ppem| GlyphRequest {
+            glyph: GlyphId::new(glyph),
+            ppem,
+            darkening: StemDarkening::NONE,
+            skew: None,
+            offset: Vec2::ZERO,
+            edge_max: RasterEdgeMax {
+                mask: 2048,
+                color: 1024,
+            },
+        };
+        let mut raster = GlyphRaster::default();
+        for (glyph, ppem, size) in [
+            (1, 2049.0, UVec2::new(1025, 2049)),
+            (0, 1025.0, UVec2::splat(1025)),
+        ] {
+            match raster.render(&face, request(glyph, ppem)) {
+                RasterOutcome::Oversized(refused) => assert_eq!(refused, size),
+                other => panic!("{other:?} at {ppem} ppem"),
+            }
+        }
+        assert_eq!((raster.pixels.capacity(), raster.mask.capacity()), (0, 0));
+
+        let mask = raster_image(raster.render(&face, request(1, 2048.0)));
+        assert_eq!(mask.size, UVec2::new(1024, 2048));
+        let color = raster_image(raster.render(&face, request(0, 1024.0)));
+        assert_eq!(color.size, UVec2::splat(1024));
     }
 }

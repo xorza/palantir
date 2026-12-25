@@ -53,8 +53,7 @@ impl ClosedPaintPayload for ClosedImage {
     }
 
     /// Paints nothing: an image rect of no extent, a transparent tint, or a null handle with no
-    /// view. The shape is not read: a `Natural` image in an owner of no size still lies at its
-    /// own size.
+    /// view. The shape is not read: the image rect lies inside it.
     #[inline]
     fn is_noop(&self, _geometry: PlacedClosed) -> bool {
         self.rect.is_paint_empty()

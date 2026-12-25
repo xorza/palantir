@@ -33,20 +33,27 @@ impl RoundedClip {
     }
 
     /// The signed distance of `p` to the clip's edge, negative inside: the CPU twin of
-    /// `palantir_sdf_rounded_rect`, the same f32 steps, each corner's radius picked by the side of
-    /// the center `p` lies on.
+    /// `palantir_sdf_rounded_rect`, the same f32 steps.
     pub(crate) fn distance(self, p: Vec2) -> f32 {
-        let half = Vec2::from(self.mask_rect.size) * 0.5;
-        let q = p - self.mask_rect.min - half;
+        let near = p - self.mask_rect.min;
+        let far = Vec2::from(self.mask_rect.size) - near;
+        let edge = (-near).max(-far).max_element();
         let [tl, tr, br, bl] = self.corners.to_array();
-        let r = match (q.x >= 0.0, q.y >= 0.0) {
-            (false, false) => tl,
-            (true, false) => tr,
-            (true, true) => br,
-            (false, true) => bl,
-        };
-        let d = q.abs() - (half - Vec2::splat(r));
-        d.x.max(d.y).min(0.0) + d.max(Vec2::ZERO).length() - r
+        [
+            (tl, near),
+            (tr, Vec2::new(far.x, near.y)),
+            (br, far),
+            (bl, Vec2::new(near.x, far.y)),
+        ]
+        .into_iter()
+        .fold(edge, |d, (r, inset)| {
+            let q = Vec2::splat(r) - inset;
+            if q.min_element() > 0.0 {
+                d.max(q.length() - r)
+            } else {
+                d
+            }
+        })
     }
 
     /// Whether every point of `rect` lies at least the antialiasing reach and [`Self::SLACK_PX`]

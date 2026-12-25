@@ -12,8 +12,8 @@ use palantir::glam::Vec2;
 use palantir::{
     Align, BackdropEffect, BackdropFallback, Border, Button, Chrome, Configure, Corners,
     EffectName, EffectPaint, GlyphFont, Gradient, Lens, Material, Menu, MenuItem, MenuTheme,
-    MotionRole, Paint, PaintAnimation, PaintRepeat, Panel, PopupTheme, PopupTrigger, Rect, RgbaF32,
-    Shape, SizeSpec, Sizing, Switch, Text, Theme, Ui, WidgetId, fmt,
+    MotionRole, Paint, PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, RgbaF32, Shape,
+    SizeSpec, Sizing, Switch, Text, Theme, Ui, WidgetId, fmt,
 };
 use std::time::Duration;
 
@@ -260,7 +260,6 @@ fn page(ui: &mut Ui, k: Kit, size: Vec2) {
     // Essential: the page turns under reduced motion too, as each backdrop shows it.
     let spin = PaintAnimation::turn(0.0, 1.0)
         .with_period(Duration::from_secs(8))
-        .with_repeat(PaintRepeat::Forever)
         .with_motion(MotionRole::Essential);
     let arm = size.min_element() * 0.8;
     let bar = size.min_element() * 0.12;

@@ -22,10 +22,10 @@ use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
 use crate::gpu::resource::gpu_ctx::{GpuCtx, RowCopy};
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::math::libm_ext::LibmVec2;
-use crate::primitives::paint::raster_image::RasterImage;
+use crate::primitives::paint::raster_image::RasterOutcome;
 use crate::renderer::render_buffer::clip_chain::ClipChain;
 use crate::renderer::render_buffer::row_spin::RowSpin;
-use glam::Vec2;
+use glam::{UVec2, Vec2};
 use std::fmt::Debug;
 use std::hash::Hash;
 use std::ops::Range;
@@ -127,9 +127,10 @@ impl RasterUploads {
     }
 
     /// Drain the queue into `textures`' pages, once per frame after the pool's commit and before
-    /// any pass draws, through [`GpuCtx::copy_rows`]: the bytes stage once, and no buffer of this
-    /// tenant's own holds the peak frame's worth. A raster's placement is the one it was filed at,
-    /// as no decay or purge runs between a submit's inserts and its flush.
+    /// any pass draws, through [`GpuCtx::copy_rows`]: the bytes stage once, and no GPU buffer of
+    /// this tenant's own holds the peak frame's worth, as [`Self::pixels`] does until a purge. A
+    /// raster's placement is the one it was filed at, as no decay or purge runs between a submit's
+    /// inserts and its flush.
     fn flush(&mut self, ctx: &mut GpuCtx<'_>, textures: &AtlasTextures) {
         if self.copies.is_empty() {
             return;
@@ -236,7 +237,7 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
         }
     }
 
-    /// File `image`, rasterized for `key`, which [`RasterAtlas::find`] missed: on a page, its
+    /// File `raster`, what `key` rasterized to, which [`RasterAtlas::find`] missed: on a page, its
     /// pixels queued for the commit, or as drawing nothing where no frame could place it, so the
     /// key is a hit and its rasterizer runs once. Nothing to draw: no image, one that covers no
     /// pixels, extents or a bearing past what a slot carries, or wider than a page, which
@@ -246,12 +247,16 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
         &mut self,
         pool: &mut AtlasPool,
         key: K,
-        image: Option<RasterImage<'_>>,
+        raster: RasterOutcome<'_>,
     ) -> Filed {
         let frame = pool.frame();
-        let Some(image) = image else {
-            self.atlas.insert_unplaced(key, frame);
-            return Filed::Found(Found::Nothing);
+        let image = match raster {
+            RasterOutcome::Image(image) => image,
+            RasterOutcome::Nothing => {
+                self.atlas.insert_unplaced(key, frame);
+                return Filed::Found(Found::Nothing);
+            }
+            RasterOutcome::Oversized(size) => return self.skip_oversized(key, size, frame),
         };
         let Some(metadata) = PackedMetadata::new(image.size, image.bearing) else {
             log::warn!(
@@ -279,22 +284,26 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
                 self.uploads.push(format, placed.placement, image.data);
                 Filed::Found(Found::Raster(placed))
             }
-            Err(AtlasError::Oversized { size, edge }) => {
-                self.atlas.counters.oversized.bump();
-                log::warn!(
-                    "{}: skipping raster {key:?} of {}x{}, past the atlas page edge of {edge}",
-                    self.stem,
-                    size.x,
-                    size.y,
-                );
-                self.atlas.insert_unplaced(key, frame);
-                Filed::Found(Found::Nothing)
-            }
+            Err(AtlasError::Oversized { size, .. }) => self.skip_oversized(key, size, frame),
             Err(AtlasError::Full) => {
                 self.note_atlas_starved(pool);
                 Filed::Full
             }
         }
+    }
+
+    /// File `key`, whose raster of `size` no page holds, as drawing nothing.
+    #[cold]
+    fn skip_oversized(&mut self, key: K, size: UVec2, frame: u64) -> Filed {
+        self.atlas.counters.oversized.bump();
+        log::warn!(
+            "{}: skipping raster {key:?} of {}x{}, larger than an atlas page",
+            self.stem,
+            size.x,
+            size.y,
+        );
+        self.atlas.insert_unplaced(key, frame);
+        Filed::Found(Found::Nothing)
     }
 
     /// Report the first starved raster of an episode, so a full atlas shows in a log.
@@ -453,6 +462,11 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
         self.uploads.flush(ctx, textures);
     }
 
+    /// Give back what the largest frame's uploads left, between two frames.
+    pub(super) fn purge(&mut self) {
+        self.uploads.pixels.shrink_to_fit();
+    }
+
     /// Whether this frame's quads turn a raster, which draws through the spun pipeline.
     pub(super) const fn turns(&self) -> bool {
         !self.spun.is_empty()
@@ -515,16 +529,29 @@ pub(crate) mod test_internals {
     }
 }
 
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
+    use crate::gpu::raster::raster_pass::RasterPass;
+
+    impl<K> RasterPass<K> {
+        /// Drop the queued rasters unwritten, for a bench that prepares with no flush.
+        pub(crate) fn discard_uploads(&mut self) {
+            self.uploads.pixels.clear();
+            self.uploads.copies.clear();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::gpu::atlas::AtlasPool;
     use crate::gpu::atlas::atlas_format::AtlasFormat;
-
+    use crate::gpu::atlas::atlas_textures::AtlasTextures;
     use crate::gpu::raster::raster_atlas::Found;
     use crate::gpu::raster::raster_pass::{Filed, RasterPass, RasterTenant, Starvation};
     use crate::gpu::test_gpu::headless_test_gpu;
     use crate::primitives::paint::content_type::ContentType;
-    use crate::primitives::paint::raster_image::RasterImage;
+    use crate::primitives::paint::raster_image::{RasterImage, RasterOutcome};
     use glam::{I16Vec2, IVec2, U16Vec2, UVec2};
 
     /// An image files on a page of its content's list, its pixels queued for that list, or as
@@ -549,7 +576,7 @@ mod tests {
         let m = raster(pass.file(
             &mut pool,
             1,
-            Some(image(ContentType::Mask, UVec2::new(10, 12), &mask)),
+            RasterOutcome::Image(image(ContentType::Mask, UVec2::new(10, 12), &mask)),
         ));
         assert_eq!(
             (
@@ -570,19 +597,30 @@ mod tests {
         let c = raster(pass.file(
             &mut pool,
             2,
-            Some(image(ContentType::Color, UVec2::splat(4), &color)),
+            RasterOutcome::Image(image(ContentType::Color, UVec2::splat(4), &color)),
         ));
         assert_eq!(c.content(), ContentType::Color);
         let nothing = Filed::Found(Found::Nothing);
-        assert_eq!(pass.file(&mut pool, 3, None), nothing);
+        assert_eq!(pass.file(&mut pool, 3, RasterOutcome::Nothing), nothing);
         let empty = image(ContentType::Mask, UVec2::ZERO, &[]);
-        assert_eq!(pass.file(&mut pool, 4, Some(empty)), nothing);
+        assert_eq!(
+            pass.file(&mut pool, 4, RasterOutcome::Image(empty)),
+            nothing
+        );
         let past_slot = image(ContentType::Mask, UVec2::new(1 << 16, 1), &[]);
-        assert_eq!(pass.file(&mut pool, 5, Some(past_slot)), nothing);
+        assert_eq!(
+            pass.file(&mut pool, 5, RasterOutcome::Image(past_slot)),
+            nothing
+        );
         let past_page = image(ContentType::Mask, UVec2::new(33, 1), &mask[..33]);
-        assert_eq!(pass.file(&mut pool, 6, Some(past_page)), nothing);
-        assert_eq!(pass.atlas.counters.oversized.count(), 1);
-        for key in 3..=6 {
+        assert_eq!(
+            pass.file(&mut pool, 6, RasterOutcome::Image(past_page)),
+            nothing
+        );
+        let undrawn = RasterOutcome::Oversized(UVec2::new(33, 1));
+        assert_eq!(pass.file(&mut pool, 7, undrawn), nothing);
+        assert_eq!(pass.atlas.counters.oversized.count(), 2);
+        for key in 3..=7 {
             assert_eq!(pass.atlas.find(&mut pool, &key), Some(Found::Nothing));
         }
         let queued: Vec<(AtlasFormat, U16Vec2)> = pass
@@ -604,7 +642,7 @@ mod tests {
             let filed = pass.file(
                 &mut pool,
                 key,
-                Some(image(ContentType::Mask, UVec2::splat(32), &full)),
+                RasterOutcome::Image(image(ContentType::Mask, UVec2::splat(32), &full)),
             );
             if key < 13 {
                 raster(filed);
@@ -613,6 +651,30 @@ mod tests {
             }
         }
         assert_eq!(pass.uploads.copies.len(), 2 + 3);
+    }
+
+    /// A purge gives back the bytes the largest frame queued: a mask of 32² files 1024, which the
+    /// flush clears and keeps room for.
+    #[test]
+    fn a_purge_drops_what_the_uploads_grew_to() {
+        let gpu = headless_test_gpu();
+        let mut pass = RasterPass::<u16>::new(&gpu, RasterTenant::Glyphs);
+        let mut pool = AtlasPool::uniform(32, 32, 0);
+        let mut textures = AtlasTextures::new(&gpu);
+        let image = RasterImage {
+            content: ContentType::Mask,
+            size: UVec2::splat(32),
+            bearing: IVec2::ZERO,
+            data: &[0; 32 * 32],
+        };
+        pass.file(&mut pool, 1, RasterOutcome::Image(image));
+        gpu.frame(|ctx| {
+            textures.commit(ctx, &mut pool);
+            pass.flush(ctx, &textures);
+        });
+        assert!(pass.uploads.pixels.capacity() >= 1024);
+        pass.purge();
+        assert_eq!(pass.uploads.pixels.capacity(), 0);
     }
 
     /// The episode's life: reported once on the first starved raster, held open while starvation

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use glam::UVec2;
 use wgpu::rwh::HasDisplayHandle;
 
+use crate::gpu::device::device_floor::DeviceFloor;
 use crate::gpu::device::device_requirements::DeviceRequirements;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::device::gpu_instance::GpuInstance;
@@ -94,7 +95,8 @@ impl SurfaceManager {
             instance,
             surface,
             gpu: RequestedGpu { adapter, gpu },
-        } = Opened::on(&display, window, config)?;
+        } = Opened::on(&display, window, config, DeviceFloor::Any)?
+            .expect("a search for any device opens one or says why not");
         let surfaces = Self {
             display,
             instance,
@@ -119,25 +121,37 @@ impl SurfaceManager {
     /// A new instance, so nothing the lost device's instance read of its adapters outlives a
     /// driver update or a removed GPU. Every other window's surface is made again on it
     /// ([`Self::renew`]).
+    ///
+    /// It takes no device under `floor`, and answers `None` where the machine offers only such;
+    /// a host whose device already draws on the CPU takes any.
     pub(crate) fn reopen<W>(
         &mut self,
         window: &Arc<W>,
         surface: &mut WindowSurface,
-    ) -> Result<Gpu, SurfaceStartError>
+        floor: DeviceFloor,
+    ) -> Result<Option<Gpu>, SurfaceStartError>
     where
         W: wgpu::DisplayAndWindowHandle + fmt::Debug + 'static,
     {
         surface.release();
-        let Opened {
+        let floor = if DeviceFloor::Gpu.takes(self.adapter.get_info().device_type) {
+            floor
+        } else {
+            DeviceFloor::Any
+        };
+        let Some(Opened {
             instance,
             surface: raw,
             gpu: RequestedGpu { adapter, gpu },
-        } = Opened::on(&self.display, window, self.config)?;
+        }) = Opened::on(&self.display, window, self.config, floor)?
+        else {
+            return Ok(None);
+        };
         self.instance = instance;
         self.adapter = adapter;
         self.max_extent = gpu.max_texture_dimension();
         *surface = self.rebuilt(raw, surface)?;
-        Ok(gpu)
+        Ok(Some(gpu))
     }
 }
 
@@ -149,17 +163,18 @@ struct Opened {
 }
 
 impl Opened {
-    /// Open a device that presents to `window`. A search that fails drops its surface before the
+    /// Open a device that presents to `window`; `None` where only ones under `floor` do. A search that fails drops its surface before the
     /// next makes one, as a platform may refuse a second surface on one window.
     fn on<W>(
         display: &Arc<dyn InstanceDisplay>,
         window: &Arc<W>,
         config: HostGpuConfig,
-    ) -> Result<Self, SurfaceStartError>
+        floor: DeviceFloor,
+    ) -> Result<Option<Self>, SurfaceStartError>
     where
         W: wgpu::DisplayAndWindowHandle + fmt::Debug + 'static,
     {
-        GpuInstance::windowed(display, |instance| {
+        GpuInstance::windowed(display, floor, |instance| {
             let surface = create_surface(instance.raw(), window)?;
             let gpu = open_device(&instance, config, &surface)?;
             Ok(gpu.map(|gpu| Self {

@@ -615,6 +615,39 @@ fn invisible_or_disabled_focusable_refuses_focus() {
     }
 }
 
+/// A focus set after its widget recorded in the last pass takes the next frame, which shows its
+/// ring and caret, and that one owes none. A focus set in each record on a widget that can take
+/// none leaves the frame as it found it, so it asks for nothing.
+#[test]
+fn a_frame_shows_a_focus_its_own_record_moved() {
+    let field = WidgetId::from_hash("field");
+    let scene = |ui: &mut Ui, visibility: Visibility, asks: bool| {
+        Panel::hstack().auto_id().show(ui, |ui| {
+            fixed_button(field)
+                .focusable(true)
+                .visibility(visibility)
+                .show(ui);
+        });
+        if asks {
+            ui.set_focus(field);
+        }
+    };
+    for (visibility, first, held) in [
+        (Visibility::Visible, true, Some(field)),
+        (Visibility::Hidden, false, None),
+    ] {
+        let mut h = Harness::mono(BUTTON_SURFACE);
+        h.prime(2, |ui| scene(ui, visibility, false));
+        let report = h.step(|ui| scene(ui, visibility, true));
+        assert_eq!(report.repaint_requested, first, "{visibility:?}");
+        assert_eq!(h.ui().focus(), held, "{visibility:?}");
+        for frame in 1..=3 {
+            let report = h.step(|ui| scene(ui, visibility, true));
+            assert!(!report.repaint_requested, "{visibility:?}: frame {frame}");
+        }
+    }
+}
+
 #[test]
 fn post_record_clears_keys_but_preserves_modifiers() {
     let mut state = Input::new();

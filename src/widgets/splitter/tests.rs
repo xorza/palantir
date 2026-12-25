@@ -975,3 +975,29 @@ fn a_seam_held_by_content_moves_from_where_it_is_drawn() {
         assert!(!size.differs(want), "{label}: {size:?} != {want:?}");
     }
 }
+
+/// A drag whose splitter was disabled is over: enabled again under the held press, the seam stays
+/// at the 300 of 400 the drag had moved it to.
+#[test]
+fn a_drag_does_not_come_back_with_the_splitter() {
+    let mut h = Harness::mono(SURFACE);
+    let mut size = SplitSize::HALF;
+    let mut frame = |h: &mut Harness, disabled: bool| {
+        h.frame(|ui| {
+            Splitter::row(&mut size)
+                .id(split_id())
+                .size((Sizing::fixed(401.0), Sizing::fixed(100.0)))
+                .disabled(disabled)
+                .show(ui, |_, _| {});
+        });
+        size
+    };
+    frame(&mut h, false);
+    h.press(Vec2::new(200.5, 50.0), PointerButton::Left);
+    h.drag_to(Vec2::new(300.5, 50.0));
+    frame(&mut h, false);
+    for disabled in [true, true, false, false, false] {
+        frame(&mut h, disabled);
+    }
+    assert_eq!(frame(&mut h, false), SplitSize::Ratio(0.75));
+}

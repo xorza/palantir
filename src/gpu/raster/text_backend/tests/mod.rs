@@ -1,6 +1,7 @@
 //! Text-backend tests: GPU regression coverage for the encoded-glyph cache (liveness, clipping) and
 //! the atlas empty-entry sweep. GPU-wire layout pins live in `raster_atlas::raster_quad`.
 
+use crate::common::counters::CounterSet as _;
 use crate::common::span::Span;
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
@@ -572,4 +573,21 @@ fn a_replayed_run_keeps_a_whole_window_from_its_frame() {
     );
     rig.tick();
     assert_eq!(rig.backend.encoder.cache().rows(), 0, "gone at the next");
+}
+
+/// A glyph larger than a page draws nothing and is tried once: at 250 times 14 px an `H` is past
+/// the 2048 px a mask page holds, so its key is cached as drawing nothing, counted once over two
+/// frames, and no page opens.
+#[test]
+fn a_glyph_past_a_page_draws_nothing_and_is_tried_once() {
+    let mut rig = TextRig::new();
+    let runs = [rig.row("H", 14.0 * 1.2, Vec2::ZERO)];
+    for frame in 0..2 {
+        rig.frame(250.0, &[&runs]);
+        assert_eq!(rig.backend.pass.instance_count(), 0, "frame {frame}");
+        assert_eq!(rig.backend.pass.atlas.cached_len(), 1, "frame {frame}");
+        assert_eq!(rig.backend.pass.atlas.counters.counts().oversized, 1);
+        rig.tick();
+    }
+    assert!(rig.pool.list(AtlasFormat::R8).page(0).is_none());
 }

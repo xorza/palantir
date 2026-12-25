@@ -38,6 +38,11 @@ API", hold here too.
   ([`leaf.rs`](https://github.com/Adanos020/egui_dock/blob/main/src/widgets/dock_area/show/leaf.rs)).
   A tab switched away from starts afresh, as state that no record shows is swept. Refused: a salt
   asked of the app, which leaves the state behind when a tab moves.
+- **A scroll that zooms comes back only where no part of its content shows**, into the zoom's rubber
+  band: a zoom about the pointer leaves small content anywhere in the view, and a view that shows
+  some of it does not jump. Refused: a clamp at every change, as Flutter's
+  [`InteractiveViewer`](https://api.flutter.dev/flutter/widgets/InteractiveViewer/boundaryMargin.html)
+  has; the app's own `set_offset`, which each app must think of.
 - **A scroll key goes to the innermost scroll around focus that can move along its axis**, the one
   the wheel would reach, as a browser chains both. Refused: the innermost alone, whose keys die
   where its content fits or lies across them.
@@ -140,6 +145,13 @@ API", hold here too.
 - **A step is a snap and the arrow unit**, from `min` or from zero, as HTML's step base
   ([HTML `step`](https://html.spec.whatwg.org/multipage/input.html#the-step-attribute)), applied
   where every write passes.
+- **What a picker records before the control that moved it shows the move in a second pass**, the
+  crate's rule for a widget that records too early. Refused: reading the bars' presses before the
+  field records, which leaves the channel chips.
+- **A press on a color surface that ends the edit of a value acts one pass later**, held in the
+  picker's state, as one pass reports one commit and the value's is of the color before the press.
+  Refused: dropping the write and letting the held press write again, which loses a click whose
+  release comes in the same frame.
 - **A disabled color surface lies under a veil** of the panel's color, as its data colors no look
   can dim, as libadwaita dims with `filter: opacity`
   ([libadwaita !307](https://gitlab.gnome.org/GNOME/libadwaita/-/merge_requests/307)). Refused: a

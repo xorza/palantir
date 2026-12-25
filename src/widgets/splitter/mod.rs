@@ -4,6 +4,7 @@
 pub(crate) mod split_half;
 pub(crate) mod split_size;
 
+use crate::common::content_hash::ContentHash;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::sense::Sense;
@@ -46,11 +47,14 @@ pub struct Splitter<'a> {
     axis: Axis,
     min_pane: f32,
     min_ratio: f32,
+    of: Option<ContentHash>,
     style: Option<&'a SplitterTheme>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct SplitterState {
+    /// The split this records ([`Splitter::split_key`]).
+    of: Option<ContentHash>,
     drag: Option<SeamDrag>,
     sync: Option<PendingSync>,
 }
@@ -96,6 +100,7 @@ impl<'a> Splitter<'a> {
             axis,
             min_pane: 0.0,
             min_ratio: 0.0,
+            of: None,
             style: None,
         }
     }
@@ -125,6 +130,14 @@ impl<'a> Splitter<'a> {
         assert!(ratio >= 0.0, "a ratio floor must be at least 0.0");
         assert!(ratio <= 0.5, "a ratio floor must be at most 0.5");
         self.min_ratio = ratio;
+        self
+    }
+
+    /// Name the split, for an owner whose ids can pass from one split to another: a drag and a
+    /// size to write back that began under another name are dropped. Refused: a divider id from the
+    /// name, a public change for the same result.
+    pub(crate) const fn split_key(mut self, key: ContentHash) -> Self {
+        self.of = Some(key);
         self
     }
 
@@ -178,7 +191,12 @@ impl<'a> Splitter<'a> {
             axis,
         };
 
-        let state = ui.state::<SplitterState>(id).copied().unwrap_or_default();
+        let row = ui.state::<SplitterState>(id).copied();
+        let empty = SplitterState {
+            of: self.of,
+            ..SplitterState::default()
+        };
+        let state = row.filter(|row| row.of == self.of).unwrap_or(empty);
         // The panes as last frame arranged them, which the drag, the keys and the size written
         // back all read.
         let seam = panes.seam(ui, self.min_pane, self.min_ratio);
@@ -197,11 +215,16 @@ impl<'a> Splitter<'a> {
         };
         if !response.disabled {
             if let Some(travel) = divider.left.drag.delta() {
-                // Kept through a frame whose panes have no extent, as the travel is from the press.
-                drag = state.drag.or_else(|| {
-                    let first = seam?.first;
-                    Some(SeamDrag { first, start: size })
-                });
+                // Latched where the drag starts alone, as the travel is from the press: later, the
+                // seam has moved by a part of it. Kept through a frame whose panes have no extent.
+                drag = if divider.left.drag.started() {
+                    seam.map(|seam| SeamDrag {
+                        first: seam.first,
+                        start: size,
+                    })
+                } else {
+                    state.drag
+                };
                 if let (Some(latched), Some(seam)) = (drag, seam) {
                     layout_size = seam.size_at(size, latched.first + axis.main_v(travel));
                     sync = Some(sync.unwrap_or(PendingSync { commit_from: None }));
@@ -248,10 +271,14 @@ impl<'a> Splitter<'a> {
         let landed = synced && left(state.sync.and_then(|sync| sync.commit_from));
         let committed = !response.disabled && (released || landed);
 
-        // Written only on a change against `state` (an absent row reads as the
-        // default), so a splitter that never resizes mints no row.
-        let next = SplitterState { drag, sync };
-        if next != state {
+        // Written only on a change (an absent row reads as empty), so a splitter that never
+        // resizes mints no row.
+        let next = SplitterState {
+            of: self.of,
+            drag,
+            sync,
+        };
+        if next != row.unwrap_or(empty) {
             ui.with_state::<SplitterState, _>(id, |_, s| *s = next);
         }
 

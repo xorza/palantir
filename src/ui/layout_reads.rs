@@ -6,7 +6,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::math::domain::EPS;
-use crate::scene::scrollbars_def::ScrollbarsDef;
+use crate::scene::scrollbars_def::{PanBand, ScrollbarsDef};
 
 /// What this pass took from the layout before it that its own layout may leave false. Cleared as a
 /// pass opens, capacity kept. At most one hold a scroll away from its start, one anchor an open
@@ -19,14 +19,15 @@ pub(crate) struct LayoutReads {
     fits: Vec<FitRead>,
 }
 
-/// A settled scroll recorded away from its start: the offset its bars hold, which was clamped to
-/// the box and the content of the layout before.
+/// A scroll recorded away from its start: the offset its bars hold, which was settled in the box
+/// and on the content of the layout before.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ScrollHold {
     /// The widget whose box the bars were given.
     pub(crate) outer: WidgetId,
     pub(crate) bars: ScrollbarsDef,
     pub(crate) content_margin: Spacing,
+    pub(crate) band: PanBand,
 }
 
 /// Where an open overlay hung from; `None` where its trigger had no rect yet.
@@ -124,10 +125,8 @@ impl ScrollHold {
         self.bars
             .bounds(outer, content, self.content_margin)
             .is_some_and(|bounds| {
-                self.bars
-                    .offset
-                    .cmpgt(bounds.farthest(self.bars.zoom))
-                    .any()
+                let ScrollbarsDef { offset, zoom, .. } = self.bars;
+                bounds.settled(offset, zoom, self.band) != offset
             })
     }
 }

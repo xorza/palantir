@@ -676,7 +676,7 @@ struct ShadowPixel {
 
 // The source's own coverage at `s` from its center, as the quad that fills it takes it.
 fn source_coverage(in: ShadowOut, s: vec2<f32>) -> f32 {
-    let d = palantir_sdf_rounded_box_centered(s, in.source_half, in.source_radius);
+    let d = palantir_sdf_rounded_rect(s + in.source_half, 2.0 * in.source_half, in.source_radius);
     return palantir_shape_coverage(d, min(in.source_half.x, in.source_half.y));
 }
 

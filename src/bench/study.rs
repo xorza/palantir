@@ -2,6 +2,7 @@
 //! with command lines of their own that share the target and so its one release link, and how a
 //! command line picks a run.
 
+use crate::bench::backends::Backend;
 use crate::bench::scene::Scene;
 use crate::damage;
 use crate::gpu::atlas_memory;
@@ -17,7 +18,7 @@ pub(super) enum Study {
 }
 
 impl Study {
-    pub(super) const ALL: [Self; 2] = [Self::DamageSweep, Self::AtlasMemory];
+    const ALL: [Self; 2] = [Self::DamageSweep, Self::AtlasMemory];
 
     const fn name(self) -> &'static str {
         match self {
@@ -33,6 +34,25 @@ impl Study {
             Self::AtlasMemory => atlas_memory::bench::study::<S>(&args),
         }
     }
+
+    /// Every study once through `run`, to the first that fails. Each measures a device, so a run
+    /// whose cases had no `gpu` leaves them out and says so on stderr, where one asked for by name
+    /// fails.
+    #[expect(
+        clippy::print_stderr,
+        reason = "the notice is what keeps missing studies from reading as a full run"
+    )]
+    pub(super) fn run_all(gpu: Option<Backend>, run: impl FnMut(Self) -> ExitCode) -> ExitCode {
+        if gpu.is_none() {
+            eprintln!("palantir benches: no GPU, so no study");
+            return ExitCode::SUCCESS;
+        }
+        Self::ALL
+            .into_iter()
+            .map(run)
+            .find(|&code| code != ExitCode::SUCCESS)
+            .unwrap_or(ExitCode::SUCCESS)
+    }
 }
 
 /// What one run of the bench target does, from its command line.
@@ -42,7 +62,8 @@ pub(super) enum Invocation {
     Study(Study, Vec<String>),
     /// The criterion cases, which read the arguments themselves.
     Cases,
-    /// No argument at all, as `cargo test` runs the target: every case once, then every study once.
+    /// No argument at all, as `cargo test` runs the target: every case once, then every study once
+    /// where the run has a GPU.
     Everything,
 }
 
@@ -71,10 +92,34 @@ impl Invocation {
 
 #[cfg(test)]
 mod tests {
+    use crate::bench::backends::Backend;
     use crate::bench::study::{Invocation, Study};
+    use std::process::ExitCode;
 
     fn of(args: &[&str]) -> Invocation {
         Invocation::of(args.iter().map(|&arg| arg.to_owned()))
+    }
+
+    /// With a GPU the studies run in order to the first failure; with none, none does and the run
+    /// succeeds.
+    #[test]
+    fn a_run_without_a_gpu_leaves_the_studies_out() {
+        const DONE: ExitCode = ExitCode::SUCCESS;
+        const FAILED: ExitCode = ExitCode::FAILURE;
+        let run = |gpu, code| {
+            let mut ran = Vec::new();
+            let answer = Study::run_all(gpu, |study| {
+                ran.push(study);
+                code
+            });
+            (ran, answer)
+        };
+        assert_eq!(run(Some(Backend::Gpu), DONE), (Study::ALL.to_vec(), DONE));
+        assert_eq!(
+            run(Some(Backend::Gpu), FAILED),
+            (vec![Study::DamageSweep], FAILED)
+        );
+        assert_eq!(run(None, FAILED), (Vec::new(), DONE));
     }
 
     /// A study's name, first past `--bench` and any `--`, selects it and leaves the rest:

@@ -50,8 +50,18 @@ fn lower<S: DrawWith<P>, P>(pair: (S, P)) -> Option<ShapeRecord> {
     test_internals::record(&mut RecordStore::default(), pair)
 }
 
+/// Corners exactly on one line drop at record, under no winding's bias. A sliver keeps its record,
+/// as a fit may widen it, and places nothing as given where its twice-area is at most 1e-4 of its
+/// longest edge squared.
 #[test]
-fn triangle_noop_rejects_scale_relative_zero_area_without_winding_bias() {
+fn a_triangle_drops_where_it_has_no_area_at_record_or_once_placed() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Drops {
+        AtRecord,
+        Placed,
+        Never,
+    }
+
     #[derive(Clone, Copy, Debug)]
     struct Case {
         label: &'static str,
@@ -59,7 +69,7 @@ fn triangle_noop_rejects_scale_relative_zero_area_without_winding_bias() {
         b: Vec2,
         c: Vec2,
         radius: f32,
-        expected_noop: bool,
+        drops: Drops,
     }
 
     let cases = [
@@ -69,7 +79,7 @@ fn triangle_noop_rejects_scale_relative_zero_area_without_winding_bias() {
             b: Vec2::new(100.0, 0.0),
             c: Vec2::new(0.0, 100.0),
             radius: 0.0,
-            expected_noop: false,
+            drops: Drops::Never,
         },
         Case {
             label: "clockwise",
@@ -77,7 +87,7 @@ fn triangle_noop_rejects_scale_relative_zero_area_without_winding_bias() {
             b: Vec2::new(0.0, 100.0),
             c: Vec2::new(100.0, 0.0),
             radius: 0.0,
-            expected_noop: false,
+            drops: Drops::Never,
         },
         Case {
             label: "collinear",
@@ -85,7 +95,7 @@ fn triangle_noop_rejects_scale_relative_zero_area_without_winding_bias() {
             b: Vec2::new(40.0, 40.0),
             c: Vec2::new(100.0, 100.0),
             radius: 0.0,
-            expected_noop: true,
+            drops: Drops::AtRecord,
         },
         Case {
             label: "repeated_vertex",
@@ -93,7 +103,7 @@ fn triangle_noop_rejects_scale_relative_zero_area_without_winding_bias() {
             b: Vec2::new(10.0, 20.0),
             c: Vec2::new(100.0, 100.0),
             radius: 0.0,
-            expected_noop: true,
+            drops: Drops::AtRecord,
         },
         Case {
             label: "near_degenerate_unit_scale",
@@ -101,7 +111,7 @@ fn triangle_noop_rejects_scale_relative_zero_area_without_winding_bias() {
             b: Vec2::new(1.0, 0.0),
             c: Vec2::new(1.0, 0.00005),
             radius: 0.0,
-            expected_noop: true,
+            drops: Drops::Placed,
         },
         Case {
             label: "near_degenerate_hundred_scale",
@@ -109,7 +119,7 @@ fn triangle_noop_rejects_scale_relative_zero_area_without_winding_bias() {
             b: Vec2::new(100.0, 0.0),
             c: Vec2::new(100.0, 0.005),
             radius: 0.0,
-            expected_noop: true,
+            drops: Drops::Placed,
         },
         Case {
             label: "above_threshold_unit_scale",
@@ -117,7 +127,7 @@ fn triangle_noop_rejects_scale_relative_zero_area_without_winding_bias() {
             b: Vec2::new(1.0, 0.0),
             c: Vec2::new(1.0, 0.0002),
             radius: 0.0,
-            expected_noop: false,
+            drops: Drops::Never,
         },
         Case {
             label: "above_threshold_hundred_scale",
@@ -125,7 +135,7 @@ fn triangle_noop_rejects_scale_relative_zero_area_without_winding_bias() {
             b: Vec2::new(100.0, 0.0),
             c: Vec2::new(100.0, 0.02),
             radius: 0.0,
-            expected_noop: false,
+            drops: Drops::Never,
         },
         Case {
             label: "collinear_rounded",
@@ -133,7 +143,7 @@ fn triangle_noop_rejects_scale_relative_zero_area_without_winding_bias() {
             b: Vec2::new(40.0, 40.0),
             c: Vec2::new(100.0, 100.0),
             radius: 3.0,
-            expected_noop: true,
+            drops: Drops::AtRecord,
         },
         Case {
             label: "near_degenerate_hundred_scale_rounded",
@@ -141,7 +151,7 @@ fn triangle_noop_rejects_scale_relative_zero_area_without_winding_bias() {
             b: Vec2::new(100.0, 0.0),
             c: Vec2::new(50.0, 0.004),
             radius: 3.0,
-            expected_noop: true,
+            drops: Drops::Placed,
         },
         Case {
             label: "point",
@@ -149,7 +159,7 @@ fn triangle_noop_rejects_scale_relative_zero_area_without_winding_bias() {
             b: Vec2::new(10.0, 10.0),
             c: Vec2::new(10.0, 10.0),
             radius: 0.0,
-            expected_noop: true,
+            drops: Drops::AtRecord,
         },
         Case {
             label: "point_rounded",
@@ -157,18 +167,21 @@ fn triangle_noop_rejects_scale_relative_zero_area_without_winding_bias() {
             b: Vec2::new(10.0, 10.0),
             c: Vec2::new(10.0, 10.0),
             radius: 3.0,
-            expected_noop: true,
+            drops: Drops::AtRecord,
         },
     ];
 
     for case in cases {
         let shape = Shape::triangle(case.a, case.b, case.c).radius(case.radius);
-        assert_eq!(
-            lower((shape, RgbaF32::WHITE)).is_none(),
-            case.expected_noop,
-            "case: {}",
-            case.label
-        );
+        let drops = match lower((shape, RgbaF32::WHITE)) {
+            None => Drops::AtRecord,
+            Some(ShapeRecord::Closed { geometry, .. }) => match geometry.place(Rect::ZERO) {
+                None => Drops::Placed,
+                Some(_) => Drops::Never,
+            },
+            other => panic!("{}: a triangle records {other:?}", case.label),
+        };
+        assert_eq!(drops, case.drops, "case: {}", case.label);
     }
 }
 
@@ -407,24 +420,18 @@ fn typed_builders_set_the_fields_they_name() {
 }
 
 #[test]
-fn text_noop_rejects_invalid_metrics() {
+fn a_text_too_small_to_draw_records_nothing() {
     use crate::primitives::math::domain::EPS;
 
     let mut store = RecordStore::default();
     let cases = [
         ("valid", 16.0, 19.2, false),
         ("zero font", 0.0, 19.2, true),
-        ("negative font", -1.0, 19.2, true),
         ("sub-epsilon font", EPS * 0.5, 19.2, true),
         ("epsilon font", EPS, 19.2, true),
-        ("NaN font", f32::NAN, 19.2, true),
-        ("infinite font", f32::INFINITY, 19.2, true),
         ("zero line height", 16.0, 0.0, true),
-        ("negative line height", 16.0, -1.0, true),
         ("sub-epsilon line height", 16.0, EPS * 0.5, true),
         ("epsilon line height", 16.0, EPS, true),
-        ("NaN line height", 16.0, f32::NAN, true),
-        ("infinite line height", 16.0, f32::INFINITY, true),
     ];
 
     // `local_origin` is the one Text scalar `GlyphFont::metrics_valid` doesn't cover; `at_origin`
@@ -723,6 +730,11 @@ fn a_curve_of_no_length_paints_its_cap_alone() {
         "a butt cap has no extent"
     );
     assert!(lower((dot, wide)).is_none(), "nor on a cubic");
+    let near = Shape::line(at, at + Vec2::new(3e-5, 0.0));
+    assert!(
+        lower((near, wide)).is_some(),
+        "a fit may give a short line its length"
+    );
 }
 
 /// A rect shape's paint bbox takes in its drop shadow's halo and stays its rect under an inset

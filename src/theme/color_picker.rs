@@ -22,8 +22,7 @@ use crate::theme::text_style_overrides::TextStyleOverrides;
 /// [`crate::ColorStrip`], [`crate::ColorSwatch`], [`crate::ColorButton`]); one bundle because they
 /// are one control.
 ///
-/// The field and bars are sized here, not by layout: they paint a CPU-built texture whose size
-/// must be known at record time.
+/// The sizes here are the default ones of the field and the bars; a caller's `size` wins.
 #[derive(
     Clone,
     Debug,

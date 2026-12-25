@@ -62,7 +62,8 @@ impl<'a> TextRun<'a> {
         self
     }
 
-    /// The width the run is shaped against ([`Self::max_width`]).
+    /// The width the run is shaped against ([`Self::max_width`]): one that is not finite shapes it
+    /// unbounded, and a negative one reads as 0.
     #[must_use]
     pub const fn with_max_width(mut self, max_width: f32) -> Self {
         self.max_width = Some(max_width);

@@ -7,12 +7,14 @@ use glam::{UVec2, Vec2};
 use crate::animation::animation_spec::AnimationSpec;
 use crate::host::harness::Harness;
 use crate::primitives::geometry::arrow;
+use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain::test_internals::assert_close;
+use crate::scene::layer::Layer;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::expander::ExpanderTheme;
 use crate::theme::look::slot_defaults::SlotDefaults;
@@ -381,6 +383,21 @@ fn space_and_enter_toggle_a_focused_header() {
         assert!(frame(&mut h, false), "{key:?} clicks a focused header");
         assert!(h.rect(body()).is_some(), "{key:?} opened a focused header");
     }
+}
+
+/// A header the keyboard focuses wears its ring in the control's corners, 4 px on the stock theme,
+/// though it draws nothing else at rest.
+#[test]
+fn a_focused_header_at_rest_takes_a_round_ring() {
+    let mut h = Harness::mono(SURFACE);
+    frame(&mut h, false);
+    h.key(Key::Tab);
+    frame(&mut h, false);
+    assert_eq!(h.ui().focus(), Some(header()));
+    let node = h.node_of(header()).expect("the header records").node;
+    let row = h.ui().tree(Layer::Main).chrome(node).expect("a ringed row");
+    assert!(row.ring);
+    assert_eq!(row.corners, Corners::all(4.0));
 }
 
 /// A quarter turn takes the dropdown `v` to the disclosure `>`.

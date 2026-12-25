@@ -43,9 +43,12 @@ enum TooltipState {
 /// bubble asks for no frame, so the time counts from the frame that hides it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum LastTooltip {
-    /// The one on this trigger, as long as its row says so: a trigger that left the tree shows
-    /// none.
-    Shown(WidgetId),
+    /// The one on `trigger`, as long as the last pass recorded its bubble: a trigger that left the
+    /// tree, or lost its tooltip, shows none.
+    Shown {
+        trigger: WidgetId,
+        bubble: WidgetId,
+    },
     HiddenAt(Duration),
 }
 
@@ -55,12 +58,7 @@ impl LastTooltip {
         match ui.singleton::<Self>() {
             None => false,
             Some(&Self::HiddenAt(at)) => now.saturating_sub(at) < warmup,
-            Some(&Self::Shown(trigger)) => {
-                !warmup.is_zero()
-                    && ui
-                        .state::<TooltipState>(trigger)
-                        .is_some_and(|state| *state == TooltipState::Visible)
-            }
+            Some(&Self::Shown { bubble, .. }) => !warmup.is_zero() && ui.cascade().contains(bubble),
         }
     }
 }
@@ -204,6 +202,13 @@ impl<'a> Tooltip<'a> {
                 barrier: Barrier::None,
             };
             let scope = OverlayScope::claim(ui, spec, &mut bubble);
+            if prev != TooltipState::Visible {
+                let bubble = bubble.resolve(ui);
+                ui.set_singleton(LastTooltip::Shown {
+                    trigger: trigger_id,
+                    bubble,
+                });
+            }
             let _ = scope.record(ui, |ui| {
                 bubble.record_box(ui, panel, |ui| {
                     Text::new(label)
@@ -215,11 +220,10 @@ impl<'a> Tooltip<'a> {
         }
 
         if state != prev {
-            let shown = LastTooltip::Shown(trigger_id);
-            if visible {
-                ui.set_singleton(shown);
-            } else if prev == TooltipState::Visible && ui.singleton() == Some(&shown) {
-                // A neighbour that showed first this frame keeps its claim.
+            // A neighbor that showed first this frame keeps its claim.
+            if prev == TooltipState::Visible
+                && matches!(ui.singleton(), Some(&LastTooltip::Shown { trigger, .. }) if trigger == trigger_id)
+            {
                 ui.set_singleton(LastTooltip::HiddenAt(now));
             }
             ui.with_state::<TooltipState, _>(trigger_id, |_, s| *s = state);

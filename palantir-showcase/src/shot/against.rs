@@ -1,6 +1,7 @@
 //! `--against DIR`: each shot compared with the picture of the same name an earlier run wrote,
 //! at zero tolerance, so a change shows as the pixels it moved.
 
+use std::fs;
 use std::io::{self, ErrorKind, Write};
 use std::path::Path;
 
@@ -23,14 +24,23 @@ pub(crate) enum Comparison {
 }
 
 /// Compare `picture` with `earlier`'s PNG, writing the marked difference to `diff` when a pixel
-/// differs. A missing earlier picture is [`Comparison::Missing`]; one that does not read is
-/// [`ShotError::Read`], and a difference that does not write [`ShotError::Write`], each naming
-/// its own file.
+/// differs; what an earlier run left there goes first, so a `diff` stands only for a difference
+/// this run found. A missing earlier picture is [`Comparison::Missing`]; one that does not read is
+/// [`ShotError::Read`], and a difference that does not write, or an old one that does not go,
+/// [`ShotError::Write`], each naming its own file.
 pub(crate) fn compare(
     picture: &Image,
     earlier: &Path,
     diff: &Path,
 ) -> Result<Comparison, ShotError> {
+    let unwritten = |source| ShotError::Write {
+        path: diff.to_path_buf(),
+        source,
+    };
+    match fs::remove_file(diff) {
+        Err(source) if source.kind() != ErrorKind::NotFound => return Err(unwritten(source)),
+        _ => {}
+    }
     let earlier = match read_png(earlier) {
         Ok(earlier) => earlier,
         Err(source) if source.kind() == ErrorKind::NotFound => return Ok(Comparison::Missing),
@@ -48,10 +58,7 @@ pub(crate) fn compare(
     }
     let report = Tolerance::EXACT.diff(picture, &earlier);
     if report.differing_pixels > 0 {
-        write_png(&report.diff_image, diff).map_err(|source| ShotError::Write {
-            path: diff.to_path_buf(),
-            source,
-        })?;
+        write_png(&report.diff_image, diff).map_err(unwritten)?;
     }
     Ok(Comparison::Diff {
         pixels: report.differing_pixels,

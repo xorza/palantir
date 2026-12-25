@@ -19,7 +19,7 @@ use std::ops::Range;
 pub(crate) const CONSTANT: ShaderConstant =
     ShaderConstant::uint("ARC_SEGMENTS", wgsl::ARC_SEGMENTS);
 
-// `palantir_template_point` writes the arc's directions as closed forms for two segments.
+// `palantir_outer_point` writes the arc's directions as closed forms for two segments.
 const _: () = assert!(wgsl::ARC_SEGMENTS == 2);
 
 /// The triangles of the template of `n` corners: each corner's ring, each edge's band, and the

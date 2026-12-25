@@ -15,6 +15,8 @@ use crate::widget_core::configure::Configure;
 use crate::widget_core::value_response::ValueResponse;
 use crate::widgets::color_picker::swatch_row::SwatchRow;
 use crate::widgets::color_picker::{ColorPicker, PickerState};
+use crate::widgets::color_surface::ColorSurface;
+use crate::widgets::color_swatch;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::text_edit::TextEdit;
 use glam::{UVec2, Vec2};
@@ -369,6 +371,19 @@ fn the_hex_field_commits_a_typed_color_and_nothing_else() {
     );
     assert_eq!(color, RgbaF32::hex(0x4cd3ff));
 
+    // A press on the hex field, then one on the color field: nothing was typed, so the press moves
+    // the color, in one commit.
+    h.click(hex);
+    frame(&mut h, id, &mut color);
+    assert_eq!(h.ui().focus(), Some(hex), "premise");
+    h.click(id.with("field"));
+    let picked = h.frame_passes(|ui| ColorPicker::new(&mut color).alpha(true).id(id).show(ui));
+    assert_eq!(picked.count_where(|edit| edit.committed), 1);
+    let want = ColorCoords::from_color(RgbaF32::hex(0x4cd3ff), ColorModel::Okhsv, 0.0)
+        .with_saturation(0.5)
+        .with_value(0.5);
+    assert_eq!(color, want.to_color(), "the center of the field");
+
     assert!(retype(&mut h, &mut color, "#ff8800", Key::Enter).committed);
     assert_eq!(color.to_srgba8(), RgbaF32::hex(0xff8800).to_srgba8());
 
@@ -679,5 +694,113 @@ fn a_chip_scrubbed_out_and_back_leaves_the_color() {
             coords,
             "{label}"
         );
+    }
+}
+
+/// A press on a surface that ends the edit of a value is an edit of its own, after the value's
+/// commit: R typed as 12 over (76, 211, 255) and a press on the center of the field commit
+/// (12, 211, 255), then that color's hue at half the saturation and value, and an opacity typed
+/// before a press on the hue bar stays. The release comes in the press's frame or in a later one.
+#[test]
+fn a_press_that_ends_a_value_edit_commits_after_it() {
+    let id = WidgetId::from_hash("picker-press-ends-edit");
+    let start = RgbaF32::hex(0x4cd3ff);
+    for one_frame in [true, false] {
+        for (chip, surface) in [("R", "field"), ("A", "hue")] {
+            let label = format!("{chip} then {surface}, in one frame: {one_frame}");
+            let mut h = harness();
+            let mut color = start;
+            let mut commits = Vec::new();
+            let mut frame = |h: &mut Harness| {
+                h.frame(|ui| {
+                    if ColorPicker::new(&mut color)
+                        .alpha(true)
+                        .id(id)
+                        .show(ui)
+                        .committed
+                    {
+                        commits.push(color);
+                    }
+                });
+            };
+            frame(&mut h);
+            h.ui_mut().set_focus(id.with(chip).with("value"));
+            for digit in ['1', '2'] {
+                h.key(Key::Char(digit));
+                frame(&mut h);
+            }
+            h.press(id.with(surface), PointerButton::Left);
+            if !one_frame {
+                frame(&mut h);
+                frame(&mut h);
+            }
+            h.release(PointerButton::Left);
+            frame(&mut h);
+            frame(&mut h);
+
+            let typed = if chip == "R" {
+                let red = RgbaF32::from_srgba8(SrgbaU8::rgb(12, 0, 0)).r;
+                RgbaF32::new(red, start.g, start.b, 1.0)
+            } else {
+                start.with_alpha(0.12)
+            };
+            let coords = ColorCoords::from_color(typed, ColorModel::Okhsv, 0.0);
+            let pressed = match surface {
+                "field" => coords.with_saturation(0.5).with_value(0.5),
+                _ => coords.with_hue(0.5),
+            };
+            let want = [typed, pressed.to_color().with_alpha(typed.a)];
+            assert_eq!(commits, want, "{label}");
+        }
+    }
+}
+
+/// What records before a control shows what the control wrote in the same frame: a press on the hue
+/// bar leaves the field built at the new hue and the preview in the new color, for a caller that
+/// adopts each color and one that adopts on the commit. A drag cut off by the panel's disabling
+/// gives the second one its color back, and the next frame asks for no other.
+#[test]
+fn a_press_shows_in_what_records_before_it() {
+    let id = WidgetId::from_hash("picker-shows-press");
+    let start = RgbaF32::hex(0x4cd3ff);
+    for deferred in [false, true] {
+        let mut h = harness();
+        let mut color = start;
+        let mut last = start;
+        let mut frame = |h: &mut Harness, disabled: bool| {
+            h.frame(|ui| {
+                let mut draft = color;
+                let edit = ColorPicker::new(&mut draft)
+                    .id(id)
+                    .disabled(disabled)
+                    .show(ui);
+                last = draft;
+                if edit.committed || !deferred {
+                    color = draft;
+                }
+            });
+            last
+        };
+        let hue_of = |h: &Harness| {
+            h.state::<ColorSurface<(ColorModel, f32)>>(id.with("field"))
+                .and_then(ColorSurface::built_key)
+                .expect("the field built its texture")
+                .1
+        };
+        let _ = frame(&mut h, false);
+        assert_ne!(hue_of(&h), 0.5, "premise");
+
+        h.press(id.with("hue"), PointerButton::Left);
+        let pressed = frame(&mut h, false);
+        let want = ColorCoords::from_color(start, ColorModel::Okhsv, 0.0).with_hue(0.5);
+        assert_eq!(pressed, want.to_color(), "{deferred}");
+        assert_eq!(hue_of(&h), 0.5, "{deferred}");
+        let preview = color_swatch::test_internals::color_of(&h, id.with("preview"));
+        assert_eq!(preview, pressed.to_f16(), "{deferred}");
+
+        let cut = frame(&mut h, true);
+        assert_eq!(cut, if deferred { start } else { pressed }, "{deferred}");
+        h.release(PointerButton::Left);
+        assert_eq!(frame(&mut h, false), cut, "{deferred}");
     }
 }

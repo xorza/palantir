@@ -4,13 +4,22 @@ use crate::primitives::geometry::rect::Rect;
 
 /// `matched` as last frame's positions, `None` for an added item, through `overlaps`.
 fn damage(overlaps: &mut InvertedOverlaps, matched: &[Option<u32>], extents: &[Rect]) -> Vec<Rect> {
+    damage_within(overlaps, matched, extents, 0.0)
+}
+
+fn damage_within(
+    overlaps: &mut InvertedOverlaps,
+    matched: &[Option<u32>],
+    extents: &[Rect],
+    reach: f32,
+) -> Vec<Rect> {
     let matched: Vec<_> = matched
         .iter()
         .map(|pos| pos.map(|pos| NonMaxU32::new(pos).unwrap()))
         .collect();
     overlaps.cleared_extents().extend_from_slice(extents);
     let mut out = Vec::new();
-    overlaps.push(&mut out, &matched);
+    overlaps.push(&mut out, &matched, reach);
     out
 }
 
@@ -101,4 +110,26 @@ fn the_union_damages_a_superset() {
     assert_eq!(out, [wide]);
     assert!(out[0].contains_rect(tall.clamp_to(wide)));
     assert!(far.clamp_to(wide).is_paint_empty(), "premise: far misses");
+}
+
+/// Two items 2 px apart swap: a reach of 5 damages the 3 px of the later one it holds, a reach of 2
+/// ends where that one starts, and items that kept their order damage nothing at any reach.
+#[test]
+fn a_reach_damages_a_swap_beside_an_item() {
+    let a = Rect::new(0.0, 0.0, 10.0, 10.0);
+    let b = Rect::new(12.0, 0.0, 10.0, 10.0);
+    let swapped = [Some(1), Some(0)];
+    let kept = [Some(0), Some(1)];
+    for (matched, reach, expected) in [
+        (swapped, 5.0, vec![Rect::new(12.0, 0.0, 3.0, 10.0)]),
+        (swapped, 2.0, vec![]),
+        (kept, 50.0, vec![]),
+    ] {
+        let overlaps = &mut InvertedOverlaps::default();
+        assert_eq!(
+            damage_within(overlaps, &matched, &[a, b], reach),
+            expected,
+            "{matched:?} at {reach}"
+        );
+    }
 }

@@ -7,9 +7,8 @@ const START: Duration = Duration::from_secs(1);
 fn spinning(shape_idx: u32, speed: f32) -> PaintAnimationEntry {
     PaintAnimationEntry {
         animation: PaintAnimation::turn(0.0, 1.0)
-            .with_started_at(START)
             .with_period(Duration::from_secs_f32(TAU / speed))
-            .with_repeat(PaintRepeat::Forever),
+            .with_repeat(PaintRepeat::Forever { started_at: START }),
         shape_idx,
         row: 0,
         node: NodeId(0),

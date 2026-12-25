@@ -616,6 +616,39 @@ fn split_depth_is_capped_without_losing_the_tab() {
     );
 }
 
+/// A drop is judged in the tree the tab's leaving makes: at a cap of 1, a lone viewer beside the
+/// main pane moves under it, as its pane goes and the split over it. The preferences beside the
+/// viewer keep their pane, so a split of the main one would be the second level.
+#[test]
+fn a_lone_tab_turns_its_split_at_the_cap() {
+    let mut d = seeded().with_max_depth(1);
+    let primary = d.primary().id;
+    split_off(&mut d, viewer(1), primary, SplitSide::Right);
+    assert_eq!(root_split(&d).split.axis, Axis::X, "premise");
+    let mut kept = d.clone();
+    let right = d.focused();
+    kept.insert_into(viewer(2), right);
+    let before = kept.clone();
+    split_off(&mut kept, viewer(1), primary, SplitSide::Bottom);
+    assert_eq!(kept, before, "a pane that stays keeps its split");
+
+    split_off(&mut d, viewer(1), primary, SplitSide::Bottom);
+    d.validate().unwrap();
+    let RootSplit {
+        split,
+        first,
+        second,
+    } = root_split(&d);
+    assert_eq!(split.axis, Axis::Y);
+    let tabs = |node: &DockNode<Tab>| match node {
+        DockNode::Group(group) => group.tabs.clone(),
+        DockNode::Split(_) => panic!("one split"),
+    };
+    assert_eq!(tabs(first), [Tab::Main, Tab::Preferences]);
+    assert_eq!(tabs(second), [viewer(1)]);
+    assert!(!d.can_split(primary), "the cap still holds for a new pane");
+}
+
 /// A lower cap refuses sooner, in the model as well as the widget, or a drag
 /// would offer a drop `apply` then dropped. The split directions are the view's alone, which
 /// `PaneGeometry::classify` holds to.
@@ -1147,6 +1180,50 @@ fn an_over_dragged_divider_keeps_its_width_through_the_release() {
         "no frame moves the divider: {widths:?}",
     );
     assert_eq!(root_split(&d).split.size(), SplitSize::Ratio(RATIO_MIN));
+}
+
+/// A pane closed under a held divider hands the split's place, and so its splitter's id, to the
+/// split beside it, which keeps its own size: neither the drag nor the size it owed is that one's.
+#[test]
+fn a_drag_does_not_pass_to_the_split_that_takes_its_place() {
+    let mut d = seeded();
+    let primary = d.primary().id;
+    d.insert_into(viewer(2), primary);
+    split_off(&mut d, viewer(1), primary, SplitSide::Left);
+    d.apply(DockOperation::MoveTab {
+        tab: viewer(2),
+        to: DockDrop::Split {
+            group: primary,
+            side: SplitSide::Right,
+            size: SplitSize::Ratio(0.3),
+        },
+    });
+    let mut h = Harness::mono(SURFACE);
+    let mut tabs = Labels;
+    let mut run = |h: &mut Harness, d: &mut DockState<Tab>| {
+        h.frame(|ui| {
+            DockView::new(dock(), d).show(ui, &mut tabs);
+        });
+    };
+    for _ in 0..3 {
+        run(&mut h, &mut d);
+    }
+    h.press(
+        DockPath::ROOT.splitter_id(dock()).with("divider"),
+        PointerButton::Left,
+    );
+    run(&mut h, &mut d);
+    h.drag_to(Vec2::new(450.0, 200.0));
+    run(&mut h, &mut d);
+    assert_ne!(root_split(&d).split.size(), SplitSize::HALF, "premise");
+    d.apply(DockOperation::CloseTab { tab: viewer(1) });
+    for _ in 0..2 {
+        run(&mut h, &mut d);
+    }
+    h.drag_to(Vec2::new(400.0, 200.0));
+    run(&mut h, &mut d);
+    run(&mut h, &mut d);
+    assert_eq!(root_split(&d).split.size(), SplitSize::Ratio(0.3));
 }
 
 /// A tab carried over a strip marks its slot with the strip's caret and washes nothing; over
@@ -2002,6 +2079,102 @@ fn a_tabs_body_keeps_its_own_state_wherever_it_shows() {
     assert_eq!(frames(&mut d, None), [(active, 100.0)]);
     d.apply(DockOperation::ActivateTab { tab: other });
     assert_eq!(frames(&mut d, None), [(other, 0.0)]);
+}
+
+/// [`Labels`], each body one focusable field.
+#[derive(Debug)]
+struct Fields;
+
+impl Fields {
+    fn field(tab: Tab) -> WidgetId {
+        WidgetId::from_hash(("field", tab))
+    }
+}
+
+impl DockTabs for Fields {
+    type Tab = Tab;
+
+    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+        Labels.label(ui, tab)
+    }
+
+    fn body(&mut self, ui: &mut Ui, tab: Tab, _size: Option<Size>) {
+        Block::new()
+            .id(Self::field(tab))
+            .size(20.0)
+            .focusable(true)
+            .show(ui);
+    }
+}
+
+/// Keyboard focus in a body goes to its pane as the pane shows another tab, activated or left as
+/// the active one closes, in a view that applies its operations and in one that hands them out. A
+/// tab moved to another pane keeps the focus in its body, whether the pane it leaves stays or goes.
+#[test]
+fn focus_in_a_body_stays_with_the_pane_or_goes_with_the_tab() {
+    let mut d = seeded();
+    let primary = d.primary().id;
+    d.apply(DockOperation::ActivateTab { tab: viewer(1) });
+    let split = |tab: Tab, group: TabGroupId| DockOperation::MoveTab {
+        tab,
+        to: DockDrop::Split {
+            group,
+            side: SplitSide::Right,
+            size: SplitSize::HALF,
+        },
+    };
+    let pane = Some(primary.pane_id(dock()));
+    let field = Some(Fields::field(viewer(1)));
+    let join = DockOperation::MoveTab {
+        tab: viewer(1),
+        to: DockDrop::Join {
+            group: primary,
+            idx: 0,
+        },
+    };
+    for emitting in [false, true] {
+        let frame = |h: &mut Harness, d: &mut DockState<Tab>| {
+            h.frame(|ui| {
+                if emitting {
+                    let mut operations = Vec::new();
+                    DockView::scan(ui, dock(), d, &mut operations);
+                    DockView::emitting(dock(), d, &mut operations).show(ui, &mut Fields);
+                    for operation in operations {
+                        d.apply(operation);
+                    }
+                } else {
+                    DockView::new(dock(), d).show(ui, &mut Fields);
+                }
+            });
+        };
+        for (operations, want) in [
+            (&[DockOperation::ActivateTab { tab: Tab::Main }][..], pane),
+            (&[DockOperation::CloseTab { tab: viewer(1) }], pane),
+            (&[split(viewer(1), primary)], field),
+            (&[split(viewer(1), primary), join], field),
+        ] {
+            let mut d = d.clone();
+            let mut h = Harness::mono(SURFACE);
+            frame(&mut h, &mut d);
+            h.ui_mut().set_focus(Fields::field(viewer(1)));
+            frame(&mut h, &mut d);
+            for &operation in operations {
+                assert_eq!(h.ui().focus(), field, "premise, {operation:?}");
+                d.apply(operation);
+                for _ in 0..3 {
+                    frame(&mut h, &mut d);
+                }
+            }
+            assert_eq!(h.ui().focus(), want, "{operations:?}, emitting {emitting}");
+            assert_eq!(
+                d.focused(),
+                d.find_tab(viewer(1)).map_or(primary, |at| {
+                    if want == field { at.group } else { primary }
+                }),
+                "{operations:?}, emitting {emitting}"
+            );
+        }
+    }
 }
 
 /// Keyboard focus does not go with the pane that held it: whichever way its last tab closes, the

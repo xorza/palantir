@@ -101,6 +101,7 @@ fn widget_setters_check_their_kinds() {
     use crate::scene::layer::Layer;
     use crate::widgets::color_field::ColorField;
     use crate::widgets::color_strip::ColorStrip;
+    use crate::widgets::color_swatch::ColorSwatch;
     use crate::widgets::dock::dock_state::DockState;
     use crate::widgets::dock::dock_view::DockView;
     use crate::widgets::drag_value::DragValue;
@@ -152,6 +153,15 @@ fn widget_setters_check_their_kinds() {
     for set in color_cases {
         set(RgbaF32::new(2.0, 0.0, 0.0, 1.0));
         panic_probe::assert_panics_with(color::CHANNEL_RULE, || set(NAN_RED));
+    }
+    let shown_colors: [(u32, fn(RgbaF32)); 2] = [
+        (line!(), |c| drop(ColorSwatch::new(c))),
+        (line!(), |mut c| drop(ColorStrip::alpha(&mut c))),
+    ];
+    for (line, show) in shown_colors {
+        show(RgbaF32::new(2.0, 0.0, 0.0, 1.0));
+        let site = panic_probe::panic_site(color::CHANNEL_RULE, || show(NAN_RED));
+        assert_eq!(site, format!("{}:{line}", file!()), "at the caller");
     }
     let texel_cases: [fn(u32); 2] = [
         |n| {

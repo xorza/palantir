@@ -106,6 +106,11 @@ pub(crate) mod test_internals {
         pub(crate) fn built_size(&self) -> Option<UVec2> {
             self.built.as_ref().map(|built| built.image.size())
         }
+
+        /// What the texture was last filled from.
+        pub(crate) fn built_key(&self) -> Option<&K> {
+            self.built.as_ref().map(|built| &built.key)
+        }
     }
 }
 

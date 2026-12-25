@@ -31,7 +31,7 @@ the top `AGENTS.md`, "A shape is geometry, a paint what covers it"; how the GPU 
 - **One `Fit` for points, icons and images.** `Natural` is unscaled: content with a size of its
   own, an image or an icon, centers, as CSS `object-fit: none` and Flutter's `BoxFit.none` do,
   and points stay as given, as WPF's `Stretch.None` leaves a `Polygon` and centers an `Image`.
-  `Cover` crops an image by UV and lets a shape overflow. Tiling is no fit: `ImagePaint::tile`,
+  `Natural` and `Cover` crop an image by UV and let a shape overflow. Tiling is no fit: `ImagePaint::tile`,
   as `background-repeat` sits beside `object-fit`. Refused: a second enum for images, whose
   `Natural` placed differently under the same name.
 
@@ -40,12 +40,29 @@ the top `AGENTS.md`, "A shape is geometry, a paint what covers it"; how the GPU 
 - **Images, icons and effects are paints of a shape**, as Skia's `SkImageShader` and SwiftUI's
   `ImagePaint` fill one. Refused: a `Brush::Image`, as a brush is saved in theme files and
   tweened, which a handle cannot be; an effect as a shape kind with a rect of its own.
-- **A shape clips its image**, as CSS's `border-radius` clips an `object-fit` image. Refused: the
+- **Radii take the CSS fit**, scaled by one factor so no two beside each other overlap, which lets
+  one radius pass half a side ([corner overlap](https://www.w3.org/TR/css-backgrounds-3/#corner-overlap)):
+  a half disk, a leaf. Refused: each radius clamped to half the shorter side, which allows neither; a
+  smaller radius beside a sharp corner, which bends the shape by its border's width.
+- **A shape clips its image**, sharp corners or round, as CSS's `border-radius` clips an
+  `object-fit` image and Flutter's `BoxFit.none` does "discard any portions of the source that lie
+  outside the box" ([BoxFit](https://api.flutter.dev/flutter/painting/BoxFit.html)). Refused: the
   corners rounding the fitted image, as SwiftUI's `clipShape` after `aspectRatio`, which a
-  triangle's image could not follow.
+  triangle's image could not follow; a `Natural` image that overflows, which covers the neighbors.
 - **A gradient spans its shape's bounds**, turned with the shape, as SVG's `objectBoundingBox`.
   Refused: the owner's rect, which a triangle inside it does not fill; the screen's frame, which a
   turn leaves behind.
+- **A spread belongs to the radial geometry**, the one kind with an outside here: a linear axis
+  spans the box, a conic one a whole turn. Refused: a spread on every gradient, a setting two kinds
+  ignore; a start and an end for the linear one, as Flutter's
+  [`LinearGradient`](https://api.flutter.dev/flutter/painting/LinearGradient-class.html) and Qt's
+  [`QLinearGradient`](https://doc.qt.io/qt-6/qlineargradient.html) have, a feature with no caller
+  beside the angle.
+- **A font size or line height that is no length panics at the caller; zero draws nothing**, by the
+  rule that a wrong value never draws quietly. WPF throws too, for 0.001 and under as well
+  ([`TextElement.FontSize`](https://learn.microsoft.com/dotnet/api/system.windows.documents.textelement.fontsize)).
+  Refused: that floor, as text that shrinks to nothing would crash; a wrong size dropped, which
+  hides the computation behind it.
 - **A material is a shape's paint**: `MaterialPaint` is a box's `Paint` over a `Material`, which
   a rect, a circle and a triangle take; a node wears one as a shape in a frame around it, as a
   node's shapes paint inside its padding's clip. As SwiftUI's `.background(_:in:)` paints a

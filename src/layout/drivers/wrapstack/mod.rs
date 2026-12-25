@@ -44,6 +44,9 @@ impl ChildPack {
 #[derive(Clone, Copy, Debug, Default)]
 struct LinePack {
     main: f32,
+    /// The longest the line was as it filled. A child pulled back by a negative margin shortens the
+    /// line after others had to fit it, so this is the extent that keeps the line whole.
+    main_peak: f32,
     cross: f32,
     occupied: bool,
 }
@@ -82,15 +85,16 @@ impl LinePacker {
         self.line.occupied && self.line.main + self.gap + child_main > self.budget + FIT_TOLERANCE
     }
 
-    /// Advance the line by one child. On a wrap, `complete_line(line_main, line_cross)` runs for
-    /// the finished line and a fresh line starts with this child.
+    /// Advance the line by one child. On a wrap, `complete_line` runs for the finished line and a
+    /// fresh line starts with this child.
     #[inline]
-    fn push(&mut self, pack: ChildPack, mut complete_line: impl FnMut(f32, f32)) {
+    fn push(&mut self, pack: ChildPack, mut complete_line: impl FnMut(LinePack)) {
         let ChildPack { main, cross } = pack;
         if self.would_wrap(main) {
-            complete_line(self.line.main, self.line.cross);
+            complete_line(self.line);
             self.line = LinePack {
                 main,
+                main_peak: main,
                 cross,
                 occupied: true,
             };
@@ -100,6 +104,11 @@ impl LinePacker {
                 line.main += self.gap;
             }
             line.main += main;
+            line.main_peak = if line.occupied {
+                line.main_peak.max(line.main)
+            } else {
+                line.main
+            };
             line.cross = line.cross.max(cross);
             line.occupied = true;
         }
@@ -127,7 +136,7 @@ impl LayoutDriver for WrapStack {
         None
     }
 
-    /// Pack children into lines; return (max-line-main, sum line-cross plus line-gaps). Arrange
+    /// Pack children into lines; return (longest line, sum line-cross plus line-gaps). Arrange
     /// repeats the packing on the same `desired` values, so both passes agree.
     fn measure(self, pass: &mut LayoutPass<'_>, inner_avail: Size) -> ContentMeasure {
         let Self { node, axis } = self;
@@ -143,9 +152,9 @@ impl LayoutDriver for WrapStack {
         let mut packer = LinePacker::new(axis, panel.gaps.gap(), inner_avail);
         let mut line_count = 0usize;
 
-        let mut complete_line = |line_main: f32, line_cross: f32| {
-            max_line_main = max_line_main.max(line_main);
-            total_cross += line_cross;
+        let mut complete_line = |line: LinePack| {
+            max_line_main = max_line_main.max(line.main_peak);
+            total_cross += line.cross;
             line_count += 1;
         };
         let mut children_stable = Size::ZERO;
@@ -155,7 +164,7 @@ impl LayoutDriver for WrapStack {
             packer.push(ChildPack::on(axis, d.size), &mut complete_line);
         }
         if packer.line.occupied {
-            complete_line(packer.line.main, packer.line.cross);
+            complete_line(packer.line);
         }
         total_cross += line_gap.gaps_between(line_count);
         // One line stays one line under every budget past its length; a break was taken at this
@@ -197,8 +206,7 @@ impl LayoutDriver for WrapStack {
         let mut first_line = true;
 
         let place_line = |pass: &mut LayoutPass<'_>,
-                          line_main: f32,
-                          line_cross: f32,
+                          line: LinePack,
                           cross_cursor: &mut f32,
                           first_line: &mut bool| {
             let line_end = pass.wrap_scratch_mut().mark();
@@ -211,7 +219,7 @@ impl LayoutDriver for WrapStack {
             *first_line = false;
 
             let count = line_end - line_start;
-            let leftover = (main_avail - line_main).max(0.0);
+            let leftover = (main_avail - line.main).max(0.0);
             let JustifyOffsets {
                 start: start_offset,
                 gap: justified_gap,
@@ -232,7 +240,7 @@ impl LayoutDriver for WrapStack {
                 }
                 let main_size = axis.main(pass.desired(c));
                 // Cross axis within the line's extent, as Stack.
-                let cross_p = pass.placed(c).cross(axis, parent_child_align, line_cross);
+                let cross_p = pass.placed(c).cross(axis, parent_child_align, line.cross);
                 let child_rect = axis.compose_rect(
                     AxisExtent::new(main_cursor, main_size),
                     AxisExtent::new(*cross_cursor + cross_p.offset, cross_p.size),
@@ -240,7 +248,7 @@ impl LayoutDriver for WrapStack {
                 pass.arrange(c, child_rect);
                 main_cursor += main_size;
             }
-            *cross_cursor += line_cross;
+            *cross_cursor += line.cross;
             // Drop our line from the pool; recursive arranges may have extended and re-truncated
             // it past `line_end`.
             pass.wrap_scratch_mut().truncate(line_start);
@@ -257,25 +265,13 @@ impl LayoutDriver for WrapStack {
 
             let pack = ChildPack::on(axis, pass.desired(c));
             // On wrap, `push` places the finished line; the triggering child then starts the next.
-            packer.push(pack, |line_main, line_cross| {
-                place_line(
-                    pass,
-                    line_main,
-                    line_cross,
-                    &mut cross_cursor,
-                    &mut first_line,
-                );
+            packer.push(pack, |line| {
+                place_line(pass, line, &mut cross_cursor, &mut first_line);
             });
             pass.wrap_scratch_mut().push(c);
         }
         if packer.line.occupied {
-            place_line(
-                pass,
-                packer.line.main,
-                packer.line.cross,
-                &mut cross_cursor,
-                &mut first_line,
-            );
+            place_line(pass, packer.line, &mut cross_cursor, &mut first_line);
         }
     }
 
@@ -287,23 +283,25 @@ impl LayoutDriver for WrapStack {
             return pass.children_max_at_origin(self.node, query);
         }
         let tree = pass.tree();
+        let gap = tree.panel(self.node).gaps.gap();
         let mut range = IntrinsicRange::ZERO;
-        let mut count = 0_usize;
+        // Everything on one line, within-line gaps with it.
+        let mut packer = LinePacker::new(self.axis, gap, Size::INF);
         for c in tree.active_children(self.node) {
             let child = pass.query(c, query);
-            for (req, slot) in range.requested(query) {
-                *slot = match req {
-                    // The widest single child is the floor.
-                    LenReq::MinContent => slot.max(child.min),
-                    // Everything on one line.
-                    LenReq::MaxContent => *slot + child.max,
-                };
-            }
-            count += 1;
+            // The widest single child is the floor.
+            range.min = range.min.max(child.min);
+            packer.push(
+                ChildPack {
+                    main: child.max,
+                    cross: 0.0,
+                },
+                |_| {},
+            );
+            range.max = range.max.max(child.max);
         }
-        // Within-line gaps exist only on the single-line (max) reading.
         if query.includes(LenReq::MaxContent) {
-            range.max += tree.panel(self.node).gaps.gap().gaps_between(count);
+            range.max = range.max.max(packer.line.main_peak);
         }
         range
     }

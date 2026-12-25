@@ -363,22 +363,28 @@ impl GridTrackStore {
     }
 
     /// Set what each track of `id` that does not Fill holds to its resolved size, and raise a Fill
-    /// track to its min-content: arrange shares by it, so a grid that held less would take the rest
-    /// from the Hug tracks its cells were measured at.
+    /// track to its `min`, for the spans to grow from.
     pub(super) fn hold_resolved_extents(&mut self, id: GridAxisId, tracks: &[Track]) {
         let r = self.range(id);
-        for (((extent, &size), &min), t) in self.extents_pool[r.clone()]
+        for ((extent, &size), t) in self.extents_pool[r.clone()]
             .iter_mut()
-            .zip(&self.sizes_pool[r.clone()])
-            .zip(&self.min_pool[r])
+            .zip(&self.sizes_pool[r])
             .zip(tracks)
         {
             *extent = if t.sizing().fill_weight().is_none() {
                 size
             } else {
-                extent.max(t.content_floor(min))
+                extent.max(t.min())
             };
         }
+    }
+
+    /// Raise what each track of `id` holds to its min-content: arrange shares by it, so a grid that
+    /// held less would take the rest from the Hug tracks its cells were measured at. After the spans
+    /// grew it, as the most of a track settles, so the grid takes no more than its max-content.
+    pub(super) fn settle_extents(&mut self, id: GridAxisId) {
+        let r = self.range(id);
+        GridAxis::settle(&self.min_pool[r.clone()], &mut self.extents_pool[r]);
     }
 
     /// Phase 4 of [`Self::resolve_axis`], **Commit:** the Fill tracks a finite `total` shared out are

@@ -50,6 +50,12 @@ impl PointerKind {
         }
     }
 
+    /// Whether a press of this kind that traveled `travel` is a drag.
+    pub(super) fn is_drag(self, travel: Vec2) -> bool {
+        let threshold = self.drag_threshold();
+        travel.length_squared() >= threshold * threshold
+    }
+
     /// How far apart two presses of this kind land and still chain into one run, logical px.
     const fn double_click_radius(self) -> f32 {
         match self {
@@ -162,8 +168,7 @@ impl Capture {
                 PressMotion::Still
             };
         }
-        let threshold = press.kind.drag_threshold();
-        if travel.length_squared() < threshold * threshold {
+        if !press.kind.is_drag(travel) {
             return PressMotion::Still;
         }
         self.run = None;
@@ -173,6 +178,23 @@ impl Capture {
         }
         press.drag = PressDrag::Started;
         PressMotion::Latched
+    }
+
+    /// Every position times `ratio`, as the logical px they are in became others. A latched drag
+    /// keeps its origin: its reader adds the travel to a start in the old px, and what it drags
+    /// stays under the pointer.
+    pub(super) fn restate(&mut self, ratio: f32) {
+        if let Some(press) = &mut self.press {
+            if press.drag.is_latched() {
+                press.travel = (press.origin + press.travel) * ratio - press.origin;
+            } else {
+                press.origin *= ratio;
+                press.travel *= ratio;
+            }
+        }
+        if let Some(run) = &mut self.run {
+            run.pos *= ratio;
+        }
     }
 
     pub(super) const fn break_run(&mut self) {
@@ -197,8 +219,9 @@ impl Capture {
         self.press.map(|press| press.target)
     }
 
-    pub(super) const fn has_edge(&self) -> bool {
-        self.release.is_some()
+    /// How this frame's end of a press went, if one ended.
+    pub(super) fn ended(&self) -> Option<ReleaseKind> {
+        self.release.map(|release| release.kind)
     }
 
     /// This frame's edges of `button`'s capture, each on the widget it lands on: a fresh press, a

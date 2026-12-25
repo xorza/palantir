@@ -52,6 +52,7 @@ disallowed-types = [
     { path = "wgpu::DownlevelFlags", reason = "wgpu belongs to crate::gpu" },
     { path = "wgpu::DynamicOffset", reason = "wgpu belongs to crate::gpu" },
     { path = "wgpu::Error", reason = "wgpu belongs to crate::gpu" },
+    { path = "wgpu::ErrorFilter", reason = "wgpu belongs to crate::gpu" },
     { path = "wgpu::ExperimentalFeatures", reason = "wgpu belongs to crate::gpu" },
     { path = "wgpu::Extent3d", reason = "wgpu belongs to crate::gpu" },
     { path = "wgpu::Features", reason = "wgpu belongs to crate::gpu" },
@@ -236,6 +237,8 @@ disallowed-methods = [
     # whose error wgpu drops, and `Gpu::wait` is the one blocking poll, behind the health check.
     { path = "wgpu::Device::poll", reason = "poll through `Gpu::poll` or `Gpu::wait`" },
     { path = "wgpu::Instance::poll_all", reason = "poll through `Gpu::poll` or `Gpu::wait`" },
+    # winit's Windows loop waits by the control flow once more before it reads the exit.
+    { path = "winit::event_loop::ActiveEventLoop::exit", reason = "end the loop through `LoopNext::Exit`, which polls" },
     # A device has one of each, and `DeviceHealth` needs both to know of a loss.
     { path = "wgpu::Device::set_device_lost_callback", reason = "`DeviceHealth::watch` owns the device's lost callback" },
     { path = "wgpu::Device::on_uncaptured_error", reason = "`DeviceHealth::watch` owns the device's error handler" },

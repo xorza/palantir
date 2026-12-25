@@ -150,9 +150,8 @@ fn an_image_carries_the_shape_that_clips_it() {
     );
 }
 
-/// The cascade bounds an image by the rect the encoder draws under every fit, so an `Fit::Natural`
-/// image overflowing its node is damaged and culled where it paints. A 200×100 image in a 100×100
-/// node at (40, 40), no transform or clip.
+/// The cascade bounds an image by the rect the encoder draws under every fit, whatever the corners
+/// of its box. A 200×100 image in a 100×100 node at (40, 40), no transform or clip.
 #[test]
 fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
     use crate::primitives::geometry::fit::Fit;
@@ -181,13 +180,13 @@ fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
         ImagePlacement::TileOf { size } => paint.tile_of(size),
     };
     // Hand-computed: Contain scales min(100/200, 100/100) = 0.5 → 100×50, centered at y = 40 + 25;
-    // Natural paints 200×100 centered, x = 40 + (100 - 200)/2 = -10, y = 40.
+    // Natural shows the middle 100 of the 200, UV 0.25 to 0.75, over the node.
     let node = Rect::new(40.0, 40.0, 100.0, 100.0);
     let drawn = [
         node,
         Rect::new(40.0, 65.0, 100.0, 50.0),
         node,
-        Rect::new(-10.0, 40.0, 200.0, 100.0),
+        node,
         node,
         node,
     ];
@@ -196,7 +195,8 @@ fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
         .ui()
         .load_image(&Image::from_srgba8(UVec2::new(200, 100), vec![255; 200 * 100 * 4]).unwrap())
         .unwrap();
-    for (fit, expected) in fits.into_iter().zip(drawn) {
+    let rows = fits.into_iter().zip(drawn);
+    for ((fit, expected), corners) in rows.flat_map(|row| [(row, 0.0), (row, 4.0)]) {
         h.frame(|ui| {
             Panel::canvas()
                 .id(WidgetId::from_hash("root"))
@@ -208,7 +208,7 @@ fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
                         .size(node.size.w)
                         .show(ui, |ui| {
                             ui.add_shape(
-                                Shape::rect(),
+                                Shape::rect().corners(corners),
                                 placed(ImagePaint::new(handle.clone()), fit),
                             );
                         });
@@ -216,11 +216,14 @@ fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
         });
         let cmds = h.encode_paint_for(DamageRegion::from(Rect::new(0.0, 0.0, 300.0, 300.0)));
         assert_eq!(cmds.kinds(), ["Image"], "{fit:?}");
-        assert_eq!(
-            cmds.calls[0].as_image().unwrap().paint.rect,
-            expected,
-            "{fit:?} draw"
-        );
+        let image = &cmds.calls[0].as_image().unwrap().paint;
+        assert_eq!(image.rect, expected, "{fit:?}, corners {corners}: draw");
+        if fit == ImagePlacement::Fit(Fit::Natural) {
+            assert_eq!(
+                (image.uv_min, image.uv_size),
+                (Vec2::new(0.25, 0.0), Vec2::new(0.5, 1.0))
+            );
+        }
         let flags = cmds.calls[0].as_image().unwrap().paint.flags;
         assert_eq!(
             flags,

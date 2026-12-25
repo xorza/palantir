@@ -96,7 +96,7 @@ pub struct PipelineStats {
 }
 
 /// The last frame's backdrop work on the device: the sums over its breaks of their captures and
-/// of their blurs, `None` when it timed none.
+/// of their blurs, `None` when it had none or more than its timestamps hold.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct BackdropTimes {
     pub(crate) captures: Option<Duration>,
@@ -182,7 +182,8 @@ impl GpuPassStats {
 
     /// Per-category duration; `None` without `TIMESTAMP_QUERY_INSIDE_PASSES` or if the category did
     /// not run last frame. The captures and blurs between the passes the main pass breaks into
-    /// count in no category, and a frame of more breaks than its timestamps hold publishes none.
+    /// count in no category, and a frame of more breaks or changes of category than its timestamps
+    /// hold publishes none.
     pub const fn last_kind(&self, kind: BatchKind) -> Option<Duration> {
         self.kinds[kind.idx()]
     }

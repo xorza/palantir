@@ -1,5 +1,6 @@
 //! The drag gesture: what continues it, what ends it, and what never starts it.
 
+use crate::display::system_scale::SystemScale;
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
@@ -346,4 +347,64 @@ fn a_scrub_of_an_infinite_value_starts_at_zero_once_it_moves() {
         h.release(PointerButton::Left);
         assert_eq!(frame(&mut h), (want, false, moved), "{by}: released");
     }
+}
+
+/// A scrub that ended while its chip was disabled is over: a click later opens no gesture on the
+/// value the app set since.
+#[test]
+fn a_scrub_released_while_disabled_does_not_come_back() {
+    let id = WidgetId::from_hash("dv-late-click");
+    let mut h = Harness::mono(UVec2::new(300, 100));
+    let mut value = 10.0_f64;
+    let frame = |h: &mut Harness, value: &mut f64, disabled: bool| {
+        h.frame_passes(|ui| {
+            DragValue::new(&mut *value)
+                .editable(false)
+                .id(id)
+                .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                .disabled(disabled)
+                .show(ui)
+        })
+    };
+    frame(&mut h, &mut value, false);
+    h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
+    h.drag_to(Vec2::new(70.0, 20.0));
+    frame(&mut h, &mut value, false);
+    assert_eq!(value, 30.0, "premise");
+    frame(&mut h, &mut value, true);
+    h.release(PointerButton::Left);
+    frame(&mut h, &mut value, true);
+    value = 5.0;
+    frame(&mut h, &mut value, false);
+    frame(&mut h, &mut value, false);
+    h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
+    h.release(PointerButton::Left);
+    for _ in 0..2 {
+        let clicked = frame(&mut h, &mut value, false);
+        assert_eq!(clicked.count_where(|r| r.changed || r.committed), 0);
+    }
+    assert_eq!(value, 5.0);
+}
+
+/// A scrub keeps its value over a change of scale and goes on from there: 20 px from 10 is 30, the
+/// scale doubles, and 5 px of the new ones more is 35.
+#[test]
+fn a_scrub_stands_over_a_scale_change() {
+    let id = WidgetId::from_hash("dv-rescaled");
+    let mut h = Harness::mono(UVec2::new(600, 200));
+    let mut canonical = 10.0_f64;
+    deferred_frame(&mut h, id, &mut canonical, SCRUB);
+    h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
+    h.drag_to(Vec2::new(70.0, 20.0));
+    deferred_frame(&mut h, id, &mut canonical, SCRUB);
+    h.set_system_scale(SystemScale::new(2.0).unwrap());
+    for _ in 0..2 {
+        deferred_frame(&mut h, id, &mut canonical, SCRUB);
+    }
+    assert_eq!(h.ui().peek_pointer_pos(), Some(Vec2::new(35.0, 10.0)));
+    h.drag_to(Vec2::new(40.0, 10.0));
+    deferred_frame(&mut h, id, &mut canonical, SCRUB);
+    h.release(PointerButton::Left);
+    deferred_frame(&mut h, id, &mut canonical, SCRUB);
+    assert_eq!(canonical, 35.0);
 }

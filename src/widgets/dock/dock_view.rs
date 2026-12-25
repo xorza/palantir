@@ -1,5 +1,6 @@
 //! The dock widget: the split walk, one strip-over-content pane per group, and the drag-docking gesture.
 
+use crate::common::content_hash::ContentHash;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag::Drag;
@@ -229,6 +230,14 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
                 },
             );
         }
+        // A body this frame no longer shows takes the focus in it along, so its pane keeps it.
+        if focused_body(ui, id, state).is_none()
+            && let Some(group) = state
+                .groups()
+                .find(|group| ui.is_focus_within(group.id.content_id(id)))
+        {
+            ui.set_focus(group.id.pane_id(id));
+        }
         let carried = carried::<T>(ui, id);
         // Classified before the walk, so the strip it lands in records its caret, and kept for
         // the scan that sees the release: the drop lands where the frame showed it.
@@ -237,7 +246,7 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
                 allowed: allowed_splits,
                 edge_fraction,
             };
-            drop_target(ui, id, state, rules)
+            drop_target(ui, id, state, tab, rules)
                 .filter(|target| state.accepts_move(tab, target.drop()))
         });
         if let Some(tab) = carried {
@@ -279,10 +288,12 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
         operations: &mut Vec<DockOperation<T>>,
     ) {
         let focused = state.focused();
-        let held = state
-            .groups()
-            .map(|group| group.id)
-            .find(|group| ui.is_focus_within(group.pane_id(dock)));
+        let held = focused_body(ui, dock, state).or_else(|| {
+            state
+                .groups()
+                .map(|group| group.id)
+                .find(|group| ui.is_focus_within(group.pane_id(dock)))
+        });
         let last = ui.state::<DockFocus>(dock).copied();
         let mut asked = false;
         if let Some(group) = held.filter(|&group| group != focused) {
@@ -455,11 +466,12 @@ fn end_drag<T: DockTab>(ui: &mut Ui, dock: WidgetId) {
     ui.remove_state::<TabDrag<T>>(dock);
 }
 
-/// The drop the pointer indicates: the pane containing it, classified into a zone. Not a hover test, since an inert pane hovers nothing. `None` off the panes; a release there cancels, as it does over a drop [`DockState::accepts_move`] refuses.
+/// The drop of `tab` the pointer indicates: the pane containing it, classified into a zone. Not a hover test, since an inert pane hovers nothing. `None` off the panes; a release there cancels, as it does over a drop [`DockState::accepts_move`] refuses.
 fn drop_target<T: DockTab>(
     ui: &mut Ui,
     dock: WidgetId,
     state: &DockState<T>,
+    tab: T,
     rules: SplitRules,
 ) -> Option<DropTarget> {
     let SplitRules {
@@ -480,11 +492,25 @@ fn drop_target<T: DockTab>(
         strip,
         strip_slot: TabStrip::drop_slot(ui, strip_id, keys, p.x),
         tabs: group.tabs.len(),
-        can_split: state.can_split(group.id),
+        can_split: state.can_split_with(tab, group.id),
         allowed,
         edge_fraction,
     };
     Some(geometry.classify(p))
+}
+
+/// The body of `tab` in the dock `dock`, whose widgets' state is the tab's own.
+fn body_id(dock: WidgetId, tab: impl DockTab) -> WidgetId {
+    dock.with(("body", TabKey::of(tab)))
+}
+
+/// The group that shows the body keyboard focus is in, which a move of the tab takes to another
+/// pane than the one it was last arranged in.
+fn focused_body<T: DockTab>(ui: &Ui, dock: WidgetId, state: &DockState<T>) -> Option<TabGroupId> {
+    state
+        .groups()
+        .find(|group| ui.is_focus_within(body_id(dock, group.active_tab())))
+        .map(|group| group.id)
 }
 
 /// The arranged size of a group's content area, `None` before its first layout and while it has
@@ -568,6 +594,9 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                 };
                 let hit = Splitter::along(split.axis(), &mut live)
                     .id(path.splitter_id(self.dock))
+                    // The id is a place in the tree, which passes to another split as a pane
+                    // closes.
+                    .split_key(ContentHash::of(state.groups_at(split)))
                     .min_pane(self.min_pane)
                     .min_ratio(min_ratio)
                     .show(ui, |ui, half| {
@@ -603,7 +632,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                     .size(SizeSpec::FILL)
                     .show(ui, |ui| {
                         Panel::vstack()
-                            .id(dock.with(("body", TabKey::of(tab))))
+                            .id(body_id(dock, tab))
                             .size(SizeSpec::FILL)
                             .show(ui, |ui| tabs.body(ui, tab, size));
                     });

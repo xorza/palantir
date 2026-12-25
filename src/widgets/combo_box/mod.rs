@@ -206,13 +206,16 @@ where
         let selected = self.selected;
         let menu_gap = self.menu_style.unwrap_or(&theme.menu).gap;
         let pick = shown.map(|pick| option_id(list, pick));
-        // A dropdown is at least as wide as its trigger, an explicit set that outranks
-        // `MenuTheme::min_width`.
+        // A dropdown is at least as wide as its trigger, whole where a clip cuts it, an explicit set
+        // that outranks `MenuTheme::min_width`.
+        let trigger_w = response
+            .layout_rect
+            .map_or(0.0, |rect| rect.size.w * response.transform.scale());
         let menu = Menu::below(&response)
             .id(list)
             .style(self.menu_style)
             .landing(landing)
-            .min_size((response.rect.map_or(0.0, |rect| rect.size.w), 0.0))
+            .min_size((trigger_w, 0.0))
             .show_as::<ComboBoxList, _>(ui, |ui| {
                 let mut picked = false;
                 Scroll::vertical()

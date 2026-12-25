@@ -7,12 +7,16 @@ use crate::internals::oracle::Oracle;
 use crate::internals::oracle_scene::{self, Knobs, SCRIPTS, SURFACE};
 use crate::internals::seeded_rng::SeededRng;
 use crate::primitives::color::RgbaF32;
+use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::rect::Rect;
+use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::primitives::paint::chrome::Chrome;
+use crate::primitives::paint::stroke::Stroke;
 use crate::scene::layer::Layer;
+use crate::shape::Shape;
 use crate::text::wrap::TextWrap;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
@@ -254,4 +258,87 @@ fn a_label_cut_elsewhere_at_one_width_repaints() {
         prev = Some((rect, key));
     }
     assert!(recut > 0, "premise: a cut moved at one width");
+}
+
+/// Content 50,000 px out follows a scale a hair off 1: `50000 · 1.00008 − 50000 = 4`, from no
+/// transform's scale and from another's. Its screen rect and what a pointer finds move with it.
+#[test]
+fn a_hair_of_zoom_moves_far_content() {
+    let block = WidgetId::from_hash("far-block");
+    let mut h = Harness::mono(SURFACE);
+    let mut oracle = Oracle::default();
+    for (zoom, x) in [(1.0, 0.0), (1.0, 0.0), (1.00008, 4.0), (1.00016, 8.0)] {
+        oracle.step(&mut h, &format!("zoom {zoom}"), |ui| {
+            Panel::canvas()
+                .id(WidgetId::from_hash("far"))
+                .size(SizeSpec::FILL)
+                .transform(TranslateScale::new(Vec2::new(-50_000.0, 0.0), zoom))
+                .show(ui, |ui| {
+                    Block::new()
+                        .id(block)
+                        .at((50_000.0, 0.0))
+                        .size(20.0)
+                        .chrome(fill(RgbaF32::WHITE))
+                        .show(ui);
+                });
+        });
+        let rect = h.rect(block).unwrap();
+        // One step of an f32 at 50,000 is 1/256.
+        assert!((rect.min.x - x).abs() <= 1.0 / 128.0, "{zoom}: {rect:?}");
+    }
+}
+
+/// A scale past what an `f32` holds once pivoted leaves the frame standing.
+#[test]
+fn a_huge_scale_holds_the_frame() {
+    let mut h = Harness::mono(SURFACE);
+    let mut oracle = Oracle::default();
+    for scale in [1.0, 1e37, f32::MAX, 1.0] {
+        oracle.step(&mut h, &format!("scale {scale}"), |ui| {
+            let canvas = Panel::canvas().auto_id().size(SizeSpec::FILL);
+            canvas
+                .padding(10.0)
+                .transform(TranslateScale::from_scale(scale))
+                .show(ui, |ui| {
+                    let inner = Panel::canvas().auto_id().at((30.0, 5.0)).size(50.0);
+                    inner
+                        .transform(TranslateScale::from_scale(scale))
+                        .show(ui, |ui| {
+                            Text::new("far").auto_id().show(ui);
+                            let block = Block::new().auto_id().at((5.0, 7.0)).size(20.0);
+                            block.chrome(fill(RgbaF32::WHITE)).show(ui);
+                        });
+                });
+        });
+    }
+}
+
+/// A point moves under a fit that scales it: a line across 4e-5, the owner's 100 px, whose middle
+/// point goes from 2e-5 to 3e-5, 50 to 75 px, damages its node.
+#[test]
+fn a_fitted_point_that_moves_a_hair_repaints() {
+    let node = WidgetId::from_hash("fitted");
+    let mut h = Harness::mono(SURFACE);
+    let mut oracle = Oracle::default();
+    let mut frame = |x: f32| {
+        let report = h.frame_recorded(|ui| {
+            Panel::canvas().id(node).size(100.0).show(ui, |ui| {
+                let points = [Vec2::ZERO, Vec2::new(x, 1e-5), Vec2::new(4e-5, 0.0)];
+                let shape = Shape::polyline(&points).fit(Fit::Fill);
+                ui.add_shape(shape, Stroke::new(RgbaF32::WHITE, 2.0));
+            });
+        });
+        oracle.check_frame(&h, &report, &format!("at {x}"));
+        report.plan.map(|plan| plan.damage)
+    };
+    let _warm = [frame(2e-5), frame(2e-5)];
+    let Some(Damage::Partial(collapsed)) = frame(3e-5) else {
+        panic!("the moved point repaints its node");
+    };
+    let damage: Vec<Rect> = collapsed.region.iter_rects().collect();
+    assert_eq!(damage.len(), 1, "{damage:?}");
+    assert!(
+        damage[0].contains_rect(Rect::new(0.0, 0.0, 100.0, 100.0)),
+        "{damage:?}"
+    );
 }

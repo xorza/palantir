@@ -58,6 +58,15 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   keep by hand. A second app with a server would argue for a `palantir-mcp` crate.
 - **The visual suite stays on `OffscreenHost` with a theme of its own**, as it tests presentation
   paths and no recipe or palette may move a golden.
+- **A font or an effect loaded inside a frame asks its window for the next one, from the host that ran
+  it**: `HeadlessWindow` asks its one window, and the windowed host has each follow. Refused: the ask
+  in `Ui::load_font` and `Ui::load_effect`, with which on the windowed host the next frame leads and
+  wakes every other window twice.
+- **What the winit loop does next is one value**, `LoopNext`, and its `apply` alone ends the loop, as
+  winit's Windows loop waits by the control flow once more before it reads the exit: seen, an idle app
+  that called `exit()` under `Wait` had not returned 17 s later. A failure and a quit before the first
+  window are one phase of the host, `Ended`. Refused: `Poll` set beside each `exit()`, which the next
+  `about_to_wait` overwrites.
 - **A window's place has one owner and one unit a system**, the unit the desktop places windows in:
   points on macOS, whose monitors of any scale share one space of them, and pixels elsewhere.
   `SystemFacts` alone reads it, and a window that fills its screen states the rect it returns to, as

@@ -10,6 +10,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::grid_cell::GridCell;
 use crate::primitives::layout::offer;
+use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::scene::tree::Tree;
@@ -620,4 +621,94 @@ fn a_fill_share_holds_only_where_no_offer_can_cap_it() {
             "{sizing:?} at {avail}"
         );
     }
+}
+
+/// A cell a capped track cannot hold leaves its rest to the tracks a span crosses with it: 300 of
+/// its own in a track of 150 at most, and a span of 300 over it and the next, which takes the other
+/// 150, so the third starts at 300.
+#[test]
+fn a_capped_track_counts_no_more_than_its_max() {
+    let tracks = [Track::HUG.with_max(150.0), Track::HUG, Track::HUG];
+    let two = NonZeroU16::new(2).unwrap();
+    for axis in [Axis::X, Axis::Y] {
+        let cross = [Track::HUG; 2];
+        let (grid_tracks, own, span, last) = match axis {
+            Axis::X => (
+                GridTracks {
+                    rows: &cross,
+                    cols: &tracks,
+                },
+                GridCell::at(0, 0),
+                GridCell::at(1, 0).with_span(NonZeroU16::MIN, two),
+                GridCell::at(0, 2),
+            ),
+            Axis::Y => (
+                GridTracks {
+                    rows: &tracks,
+                    cols: &cross,
+                },
+                GridCell::at(0, 0),
+                GridCell::at(0, 1).with_span(two, NonZeroU16::MIN),
+                GridCell::at(2, 0),
+            ),
+        };
+        let mut rig = LayoutRig::new();
+        rig.run(Size::new(1000.0, 1000.0), |rec| {
+            rec.grid("grid", Widget::grid(), grid_tracks, |rec| {
+                let long = axis.compose_size(300.0, 10.0);
+                for (id, cell) in [("own", own), ("span", span)] {
+                    rec.leaf(id, Widget::leaf().grid_cell(cell).size((long.w, long.h)));
+                }
+                rec.leaf("last", Widget::leaf().grid_cell(last).size((10.0, 10.0)));
+            });
+        });
+        assert_eq!(axis.main_v(rig.rect("last").min), 300.0, "{axis:?}");
+    }
+}
+
+/// A Fill column of 100 at most counts 100 of its 200 wide cell, so what follows the grid in a row
+/// stands at 100.
+#[test]
+fn a_capped_fill_column_counts_no_more_than_its_max() {
+    let mut rig = LayoutRig::new();
+    rig.run(Size::new(300.0, 100.0), |rec| {
+        rec.node("row", Widget::hstack(), |rec| {
+            let tracks = GridTracks {
+                rows: &[Track::HUG],
+                cols: &[Track::FILL.with_max(100.0)],
+            };
+            rec.grid("grid", Widget::grid(), tracks, |rec| {
+                let cell = Widget::leaf().grid_cell((0, 0)).size((200.0, 10.0));
+                rec.leaf("cell", cell);
+            });
+            rec.leaf("beside", Widget::leaf().size((10.0, 10.0)));
+        });
+    });
+    assert_eq!(rig.rect("grid").size.w, 100.0);
+    assert_eq!(rig.rect("beside").min.x, 100.0);
+}
+
+/// A Fill column of 32 at most has that width under an endless offer too, so its text wraps in it:
+/// "aaaa bbbb cccc" at 8 px a character takes 3 lines of 32, the next column starts at 32, and the
+/// grid is 32 + 20 wide.
+#[test]
+fn a_capped_fill_column_wraps_its_text_under_an_endless_offer() {
+    let mut rig = LayoutRig::new();
+    rig.run(Size::new(400.0, 200.0), |rec| {
+        rec.node("pan", Widget::scroll(ScrollAxes::HORIZONTAL), |rec| {
+            let tracks = GridTracks {
+                rows: &[Track::HUG],
+                cols: &[Track::FILL.with_max(32.0), Track::fixed(20.0)],
+            };
+            rec.grid("grid", Widget::grid(), tracks, |rec| {
+                let text = TextRun::new("aaaa bbbb cccc", 16.0, TextWrap::Wrap);
+                rec.text_leaf("text", Widget::leaf().grid_cell((0, 0)), text);
+                let mark = Widget::leaf().grid_cell((0, 1)).size((10.0, 10.0));
+                rec.leaf("mark", mark);
+            });
+        });
+    });
+    assert_eq!(rig.shaped_text("text").extent.size, Size::new(32.0, 48.0));
+    assert_eq!(rig.rect("mark").min.x - rig.rect("grid").min.x, 32.0);
+    assert_eq!(rig.rect("grid").size.w, 52.0);
 }

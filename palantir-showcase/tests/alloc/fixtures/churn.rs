@@ -143,10 +143,8 @@ fn changing_label_text_stays_flat() {
     // Formatted into a retained buffer: a `String` per label would be the
     // fixture allocating.
     let mut buf = String::with_capacity(64);
-    // Explicit warmup: eight shaped buffers are inserted per frame and expire
-    // four frames later, so caches keep resizing past the probe's quiet frames.
     // Eight new-text runs at the ~10-per-run cosmic floor: the highest budget.
-    Audit::new().warmup(128).budget(112).run(move |ui| {
+    let report = Audit::new().text().budget(112).run(move |ui| {
         step += 1;
         Panel::vstack()
             .id_salt("ticker-root")
@@ -159,6 +157,12 @@ fn changing_label_text_stays_flat() {
                 }
             });
     });
+    // The scene allocates nothing of its own, so a block a run is its shaped buffer.
+    assert!(
+        report.mode >= u64::from(ROWS),
+        "a frame allocates {} blocks, too few to have shaped its {ROWS} runs",
+        report.mode
+    );
 }
 
 /// Text re-interned every frame: a handle is valid for the pass that minted

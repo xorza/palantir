@@ -199,6 +199,18 @@ fn builders_refuse_what_they_check() {
         check(&(Shape::line(Vec2::ZERO, Vec2::X), Stroke::new(white, -1.0)));
     });
 
+    // A text's size and leading are lengths, and 0 is one.
+    let text = |font: GlyphFont| check(&(Shape::text("t", font), white));
+    text(GlyphFont::new(0.0));
+    for bad in [N, f32::INFINITY, -1.0] {
+        for font in [
+            GlyphFont::new(bad).with_line_height(16.0),
+            GlyphFont::new(16.0).with_line_height(bad),
+        ] {
+            panic_probe::assert_panics_with(domain::LENGTH_RULE, || text(font));
+        }
+    }
+
     // Geometry is checked as offsets at every door; a varying polyline color as a color.
     let geometry: [fn(); 9] = [
         || check(&(Shape::rect().at(Rect::new(0.0, N, 8.0, 8.0)), Paint::NONE)),

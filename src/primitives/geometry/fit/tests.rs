@@ -105,3 +105,24 @@ fn artwork_places_by_hand() {
         Rect::new(60.0, 70.0, 0.0, 0.0)
     );
 }
+
+/// An extent of any size fills: (2, 5e-5) takes the whole 100 x 100 rect. One no wider than the
+/// rounding of its coordinates is none: 1000 + 2 steps of 6.1e-5 spans 1.2e-4, under
+/// `4 · 1.2e-7 · 1000 = 4.8e-4`, so it centers at 50; 16 steps, 9.8e-4, fill. So does one whose
+/// ratio overflows: 100 / 1e-38 is past the largest `f32`.
+#[test]
+fn an_axis_is_flat_by_its_own_rounding() {
+    let rect = Rect::new(0.0, 0.0, 100.0, 100.0);
+    let map = Fit::Fill.map(Rect::new(0.0, 0.0, 2.0, 5e-5), rect);
+    let end = map.apply(Vec2::new(2.0, 5e-5));
+    assert!(end.abs_diff_eq(Vec2::splat(100.0), 1e-4), "{end:?}");
+    let step = 1000.0 * f32::EPSILON / 2.0;
+    let far = |steps: f32| Fit::Fill.map(Rect::new(0.0, 1000.0, 2.0, steps * step), rect);
+    let flat = far(2.0);
+    assert_eq!(flat.scale, Vec2::new(50.0, 1.0));
+    assert_eq!(flat.apply(Vec2::new(0.0, 1000.0 + step)).y, 50.0);
+    assert_eq!(far(16.0).scale.y, 100.0 / (16.0 * step));
+    let tiny = Fit::Fill.map(Rect::new(0.0, 0.0, 2.0, 1e-38), rect);
+    assert_eq!(tiny.scale, Vec2::new(50.0, 1.0));
+    assert_eq!(tiny.apply(Vec2::ZERO), Vec2::new(0.0, 50.0));
+}

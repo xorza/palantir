@@ -13,7 +13,6 @@ use crate::primitives::paint::line_style::LineCap;
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::Shape;
 use crate::shape::paint_animation::PaintAnimation;
-use crate::shape::paint_animation::PaintRepeat;
 use crate::theme::spinner::SpinnerTheme;
 use crate::ui::Ui;
 use crate::widget_core::configurator::Configurator;
@@ -117,7 +116,6 @@ impl<'a> Spinner<'a> {
                     shape.animate(
                         PaintAnimation::turn(0.0, 1.0)
                             .with_period(period)
-                            .with_repeat(PaintRepeat::Forever)
                             .with_motion(MotionRole::Essential),
                     );
                 }

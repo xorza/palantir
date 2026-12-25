@@ -8,9 +8,9 @@ use crate::renderer::render_buffer::shape_form::ShapeForm;
 fn a_fill_takes_its_tags_brush() {
     for (kind, brush) in [
         (FillKind::SOLID, FillBrush::Solid),
-        (FillKind::linear(Spread::Pad), FillBrush::Gradient),
+        (FillKind::LINEAR, FillBrush::Gradient),
         (FillKind::radial(Spread::Repeat), FillBrush::Gradient),
-        (FillKind::conic(Spread::Reflect), FillBrush::Gradient),
+        (FillKind::CONIC, FillBrush::Gradient),
     ] {
         assert_eq!(FillBrush::of(kind), brush, "{kind:?}");
     }

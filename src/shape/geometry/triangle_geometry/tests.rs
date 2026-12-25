@@ -79,3 +79,27 @@ fn a_translation_moves_the_centers_and_their_box() {
     );
     assert_eq!(placed.bbox(), Rect::new(13.0, -5.0, 24.0, 24.0));
 }
+
+/// The fit gives a triangle its area: (0, 0), (43200, 1), (86400, 0), a day of seconds one unit
+/// high, fills 100 x 100 as (0, 0), (50, 100), (100, 0). As given, its twice-area 86400 over the
+/// square of its longest edge, 86400, is 1.2e-5, which paints nothing.
+#[test]
+fn a_thin_triangle_is_judged_where_it_is_placed() {
+    let place = |fit| {
+        TriangleGeometry {
+            corners: [Vec2::ZERO, Vec2::new(43200.0, 1.0), Vec2::new(86400.0, 0.0)],
+            radius: 0.0,
+            placement: PointPlacement {
+                local_rect: None,
+                fit,
+            },
+        }
+        .place(Size::new(100.0, 100.0))
+    };
+    let filled = place(Fit::Fill).unwrap();
+    let want = [Vec2::ZERO, Vec2::new(50.0, 100.0), Vec2::new(100.0, 0.0)];
+    for (corner, want) in filled.centers.into_iter().zip(want) {
+        assert!(corner.abs_diff_eq(want, 1e-4), "{filled:?}");
+    }
+    assert_eq!(place(Fit::Natural), None);
+}

@@ -110,7 +110,8 @@ impl Mesh {
         self.idxs.as_slice()
     }
 
-    /// Stable visual hash of vertices and indices, the same however the mesh was built.
+    /// Stable hash of vertices and indices, the same however the mesh was built. A vertex hashes
+    /// exactly, as a fit may scale any step of it to one that shows.
     pub fn content_hash(&self) -> ContentHash {
         let mut h = self.vertex_hash.clone();
         h.write_usize(self.vertices.len());
@@ -132,7 +133,7 @@ impl Mesh {
 
     #[inline]
     fn hash_vertex(&mut self, vertex: MeshVertex) {
-        vertex.pos.hash_visual(&mut self.vertex_hash);
+        vertex.pos.hash_eq(&mut self.vertex_hash);
         self.vertex_hash.write_u32(vertex.color.to_u32());
     }
 

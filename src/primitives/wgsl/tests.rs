@@ -188,6 +188,43 @@ fn a_spread_folds_the_parameter_past_its_ends() {
     }
 }
 
+const LINEAR_PROBE: &str = "
+@group(0) @binding(14) var<storage, read> probe_in: array<array<vec4<f32>, 2>>;
+@group(0) @binding(15) var<storage, read_write> probe_out: array<f32>;
+@compute @workgroup_size(1)
+fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
+    let q = probe_in[id.x];
+    probe_out[id.x] = palantir_linear_t(q[0].xy, q[1]);
+}
+";
+
+/// A linear gradient's parameter on the GPU holds its end stops past the box, where the antialiased
+/// rim reads: left to right, 1/400 of the box out is 0 on the left and 1 on the right. Right to
+/// left, the direction `(-1, 0)` runs from the projection -1 to 0, so 0.25 along the box reads
+/// `(-0.25 + 1) / 1 = 0.75`.
+#[test]
+fn a_linear_gradient_holds_its_ends_past_the_box() {
+    let (right, left) = ([1.0, 0.0, 0.0, 1.0], [-1.0, 0.0, -1.0, 0.0]);
+    let cases = [
+        (right, -0.0025, 0.0),
+        (right, 0.0, 0.0),
+        (right, 0.25, 0.25),
+        (right, 1.0, 1.0),
+        (right, 1.0025, 1.0),
+        (left, -0.0025, 1.0),
+        (left, 0.25, 0.75),
+        (left, 1.0025, 0.0),
+    ];
+    let inputs: Vec<[[f32; 4]; 2]> = cases
+        .iter()
+        .map(|&(axis, x, _)| [[x, 0.5, 0.0, 0.0], axis])
+        .collect();
+    let got: Vec<f32> = QuadPipeline::SHADER.probe(LINEAR_PROBE, &inputs);
+    for ((axis, x, want), got) in cases.iter().zip(got) {
+        assert_eq!(got, *want, "{axis:?} at {x}");
+    }
+}
+
 const RADIAL_PROBE: &str = "
 @group(0) @binding(14) var<storage, read> probe_in: array<array<vec4<f32>, 2>>;
 @group(0) @binding(15) var<storage, read_write> probe_out: array<f32>;

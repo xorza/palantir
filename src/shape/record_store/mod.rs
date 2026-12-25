@@ -208,7 +208,7 @@ impl RecordStore {
     /// its cap, as a fit can move its point. A butt cap on no length has no extent, so it drops.
     fn record_curve(&mut self, shape: &CurveShape, stroke: &Stroke) -> Option<ShapeRecord> {
         let CurveShape { bezier, placement } = *shape;
-        if stroke.is_noop() || (stroke.cap == LineCap::Butt && bezier.is_point()) {
+        if stroke.is_noop() || (stroke.cap == LineCap::Butt && bezier.is_one_point()) {
             return None;
         }
         Some(ShapeRecord::Stroke {
@@ -260,7 +260,7 @@ impl RecordStore {
         let mut h = Hasher::new();
         h.write_usize(points.len());
         for &point in points {
-            point.hash_visual(&mut h);
+            point.hash_eq(&mut h);
         }
         let (tag, span) = match staged.colors {
             PolylineColorSpan::Single => (0, Span::default()),

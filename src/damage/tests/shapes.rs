@@ -272,7 +272,6 @@ fn button_hover_and_unhover_damage_cover_only_the_button() {
 fn a_turning_shape_is_damaged_against_the_square_it_sweeps() {
     use crate::primitives::geometry::mesh::Mesh;
     use crate::shape::paint_animation::PaintAnimation;
-    use crate::shape::paint_animation::PaintRepeat;
     use std::f32::consts::TAU;
     use std::time::Duration;
 
@@ -310,9 +309,7 @@ fn a_turning_shape_is_damaged_against_the_square_it_sweeps() {
                         .size((Sizing::fixed(80.0), Sizing::fixed(40.0)))
                         .show(ui, |ui| {
                             let turn = PaintAnimation::turn(0.0, 1.0)
-                                .with_started_at(Duration::ZERO)
-                                .with_period(Duration::from_secs_f32(TAU / 1.0))
-                                .with_repeat(PaintRepeat::Forever);
+                                .with_period(Duration::from_secs_f32(TAU / 1.0));
                             match kind {
                                 Kind::Line => {
                                     if let Some(shape) = ui.add_shape(

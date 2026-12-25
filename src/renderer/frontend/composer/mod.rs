@@ -5,7 +5,7 @@
 //! are cut with.
 //!
 //! A turned draw is culled by its bound at this frame's angle: a rect's turned bound, a curve's
-//! turned control points or arc, a polyline's points turned. The cascade keeps the square a draw
+//! turned control points or arc, the turned box of a polyline's points. The cascade keeps the square a draw
 //! sweeps (`Rect::spun_cover`), as a paint rect must hold across an animation's frames. Refused:
 //! the swept square here, which admits draws that paint nothing in the damage.
 

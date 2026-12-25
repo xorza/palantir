@@ -239,9 +239,11 @@ impl Rect {
     }
 
     /// Largest axis-aligned rect inside `self` when it bounds a rounded-rect paint with the given
-    /// radii; each side is inset by `max(adjacent_radii) * (1 - 1/√2)`.
+    /// radii, fitted to `self` ([`Corners::fit_to`]); each side is inset by
+    /// `max(adjacent_radii) * (1 - 1/√2)`. Refused: a fit in here, a second one for each rounded
+    /// shape and clip of a frame.
     #[inline]
-    pub fn inscribed_for_corners(self, corners: Corners) -> Self {
+    pub(crate) fn inscribed_for_corners(self, corners: Corners) -> Self {
         // `1 - 1/√2 ≈ 0.2929`: inward offset to a quarter arc's 45° point per unit radius.
         const KAPPA: f32 = 1.0 - FRAC_1_SQRT_2;
 
@@ -249,16 +251,19 @@ impl Rect {
             return self;
         }
         let [tl, tr, br, bl] = corners.to_array();
+        // Each radius rounds to f16, by at most one part in 2048.
+        let fitted = |a: f32, b: f32, side: f32| a + b <= side * (1.0 + 1.0 / 2048.0) + domain::EPS;
+        debug_assert!(fitted(tl, tr, self.size.w), "{corners:?} on {self:?}");
+        debug_assert!(fitted(bl, br, self.size.w), "{corners:?} on {self:?}");
+        debug_assert!(fitted(tl, bl, self.size.h), "{corners:?} on {self:?}");
+        debug_assert!(fitted(tr, br, self.size.h), "{corners:?} on {self:?}");
         let top = tl.max(tr) * KAPPA;
         let bottom = bl.max(br) * KAPPA;
         let left = tl.max(bl) * KAPPA;
         let right = tr.max(br) * KAPPA;
         Self {
             min: Vec2::new(self.min.x + left, self.min.y + top),
-            size: Size::new(
-                (self.size.w - left - right).max(0.0),
-                (self.size.h - top - bottom).max(0.0),
-            ),
+            size: Size::new(self.size.w - left - right, self.size.h - top - bottom),
         }
     }
 

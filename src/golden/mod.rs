@@ -104,12 +104,13 @@ pub struct Goldens {
     adapter: Option<String>,
 }
 
-/// A comparison that failed: the two images and what [`Tolerance::diff`] measured.
+/// A comparison that failed: the two images and what [`Tolerance::diff`] measured, `None` for two
+/// of different sizes, which it does not compare.
 #[derive(Clone, Copy, Debug)]
 struct Failure<'a> {
     actual: &'a Image,
     expected: &'a Image,
-    report: &'a DiffReport,
+    report: Option<&'a DiffReport>,
 }
 
 impl Goldens {
@@ -208,8 +209,8 @@ impl Goldens {
     #[track_caller]
     pub fn assert_same(&self, name: &str, actual: &Image, expected: &Image) {
         let output = self.output_dir(name);
-        let report = self.tolerance.diff(actual, expected);
-        if report.passes() {
+        let report = self.compare(actual, expected);
+        if report.as_ref().is_some_and(DiffReport::passes) {
             Self::clear_output(&output);
             return;
         }
@@ -218,7 +219,7 @@ impl Goldens {
             Failure {
                 actual,
                 expected,
-                report: &report,
+                report: report.as_ref(),
             },
         );
         panic!("`{name}`: the two images differ:\n{stats}");
@@ -246,8 +247,7 @@ impl Goldens {
             self.check_adapter(name);
         }
         let expected = load(&golden);
-        let report =
-            (actual.size() == expected.size()).then(|| self.tolerance.diff(actual, &expected));
+        let report = self.compare(actual, &expected);
         let passes = report.as_ref().is_some_and(DiffReport::passes);
         if on_mismatch == OnMismatch::Rewrite {
             if !passes {
@@ -259,26 +259,23 @@ impl Goldens {
             Self::clear_output(&output);
             return;
         }
-        let Some(report) = report else {
-            panic!(
-                "`{name}` is {}, golden is {} — a golden is only meaningful at one size",
-                actual.size(),
-                expected.size()
-            );
-        };
-
         let stats = self.record_failure(
             &output,
             Failure {
                 actual,
                 expected: &expected,
-                report: &report,
+                report: report.as_ref(),
             },
         );
         panic!(
             "`{name}` does not match its golden:\n{stats}\n\
              Re-run with {UPDATE}=1 once the change is the one you wanted."
         );
+    }
+
+    /// What the tolerance measures between the two, `None` where their sizes differ.
+    fn compare(&self, actual: &Image, expected: &Image) -> Option<DiffReport> {
+        (actual.size() == expected.size()).then(|| self.tolerance.diff(actual, expected))
     }
 
     #[track_caller]
@@ -314,15 +311,28 @@ impl Goldens {
         recorded.unwrap_or_else(|error| panic!("record {}: {error}", record.display()));
     }
 
+    /// Writes the failure's images to `output`, in place of an earlier failure's, and words what was
+    /// measured.
     fn record_failure(&self, output: &Path, failure: Failure<'_>) -> String {
         let Failure {
             actual,
             expected,
             report,
         } = failure;
+        Self::clear_output(output);
         fs::create_dir_all(output).expect("create golden output directory");
         save(actual, &output.join("actual.png"));
         save(expected, &output.join("expected.png"));
+        let Some(report) = report else {
+            return format!(
+                "  its size          {}\n  \
+                 expected          {}\n  \
+                 written to        {}",
+                actual.size(),
+                expected.size(),
+                output.display(),
+            );
+        };
         save(&report.diff_image, &output.join("diff.png"));
         format!(
             "  max channel delta {}\n  \

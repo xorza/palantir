@@ -171,6 +171,12 @@ impl Cascade {
         &self.entries[(self.planes[at.plane].entries_base + at.node.0) as usize]
     }
 
+    /// Whether the latest run holds `id` in no hidden or collapsed subtree.
+    pub(crate) fn shows(&self, id: WidgetId) -> bool {
+        self.endpoint(id)
+            .is_some_and(|at| !self.entry(at).invisible)
+    }
+
     /// Where `id` stands on the surface, or `None` where the latest run holds no such widget.
     pub(crate) fn screen_rect(&self, id: WidgetId) -> Option<Rect> {
         self.endpoint(id).map(|at| self.entry(at).rect)
@@ -497,14 +503,7 @@ pub(crate) mod internals {
             );
             assert_eq!(self.entries, cold.entries, "{label}: entry rows");
             assert_eq!(self.hits, cold.hits, "{label}: hit rows");
-            let scopes = |cascade: &Self| {
-                cascade
-                    .scopes
-                    .iter()
-                    .map(|row| (row.plane, row.id, row.filter))
-                    .collect::<Vec<_>>()
-            };
-            assert_eq!(scopes(self), scopes(cold), "{label}: scope rows");
+            assert_eq!(self.scopes, cold.scopes, "{label}: scope rows");
             assert_eq!(self.tab_stops, cold.tab_stops, "{label}: tab stop rows");
             assert_eq!(self.roots, cold.roots, "{label}: root rows");
             assert_eq!(

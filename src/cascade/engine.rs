@@ -53,6 +53,7 @@ impl NodeRows {
             rect: self.visible_rect,
             transform: self.transform,
             disabled: self.disabled,
+            invisible: self.invisible,
         }
     }
 }
@@ -233,7 +234,7 @@ impl CascadeCtx {
         );
         h.write_u64(
             Word::new()
-                .u32(float_hash::canon_bits(self.transform.scale() - 1.0))
+                .u32(float_hash::eq_bits(self.transform.scale()))
                 .bit(clip_present)
                 .bit(self.inherited.disabled)
                 .bit(self.inherited.invisible)
@@ -474,8 +475,9 @@ impl CascadeEngine {
     /// **Incremental recompute.** A node whose [`CascadeInputHash`] (inherited state and own rect),
     /// offer class and subtree rollup all held keeps its rows; a moved transform or clip changes every child's
     /// prefix, so the change reaches exactly its subtree. A clean node is skipped with its
-    /// subtree (`layout`'s module doc, "A subtree's rects follow from its node"). Movement within
-    /// the zero tolerance of [`float_hash::canon_bits`] reads as held.
+    /// subtree (`layout`'s module doc, "A subtree's rects follow from its node"). A length within
+    /// the zero tolerance of [`float_hash::canon_bits`] reads as 0; a scale has no tolerance, as it
+    /// multiplies lengths of any size.
     fn run_tree<S: RowSink>(
         &mut self,
         source: TreeSource<'_>,

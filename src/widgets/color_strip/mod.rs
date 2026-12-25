@@ -45,8 +45,13 @@ impl<'a> ColorStrip<'a> {
     }
 
     /// An alpha bar over `color`.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `color` is a [color](crate::widget::domain::is_color).
     #[track_caller]
     pub fn alpha(color: &'a mut RgbaF32) -> Self {
+        color.validate();
         Self::new(StripKind::Alpha(color))
     }
 

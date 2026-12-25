@@ -6,6 +6,11 @@ study, a release link each, which cargo runs in parallel. Each driver sits in a 
 the code it measures, and `src/bench/mod.rs` states the rules: the kinds, the ids, one number a
 case, and the sampling policy.
 
+**CI runs each CPU case once, on Linux** (`PALANTIR_BENCH_NO_GPU=1 cargo bench-once`): 14 s to build
+after the tests and 1.4 s to run on a laptop, so a premise that no longer holds is found in the
+change that breaks it. Refused: the GPU cases too, on a software adapter; the other two systems,
+which run the same CPU code.
+
 ## Which cases
 
 The showcase's first page is the representative screen: `integration/frame` runs it whole, and
@@ -27,7 +32,8 @@ cargo bench-once                           # each case once, then each study, un
 - An id is `<kind>/<group>/<backend>/<rest…>`, and criterion's filter is a regex over it. A case
   builds its inputs in its own closure, so a filtered run pays only for what it times.
   `PALANTIR_BENCH_NO_GPU=1` skips the adapter probe and every GPU case; a host with no adapter
-  runs no GPU case.
+  runs no GPU case. `bench-once` then leaves the studies out too, as each measures a device; a
+  study asked for by name fails.
 - `--quick` while you iterate; report only a full run's numbers.
 - **The frame cases measure what the desktop pays**: they present as the winit host does, not
   through the screenshot path, which copies on every frame.

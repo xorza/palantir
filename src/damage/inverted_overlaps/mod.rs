@@ -5,7 +5,8 @@ use crate::damage;
 use crate::primitives::geometry::rect::Rect;
 
 /// For each item, damages where it overlaps the items that painted before it now but after it last
-/// frame, whose stacking flipped.
+/// frame, whose stacking flipped, each grown by the reach of the frame's backdrops: a blur reads
+/// what lies beside its rect, so a swap there shows too.
 ///
 /// One rect per item: its extent clamped to the union of those items' extents. This can exceed the
 /// exact union of pair overlaps, but the region merges into a few rects anyway and a superset only
@@ -35,8 +36,8 @@ impl InvertedOverlaps {
 
     /// Damage into `out` the inversions among items whose last-frame positions are `matched`
     /// (`None` if absent) and whose extents [`Self::cleared_extents`] was filled with, both in this
-    /// frame's paint order.
-    pub(crate) fn push(&mut self, out: &mut Vec<Rect>, matched: &[Option<NonMaxU32>]) {
+    /// frame's paint order; `reach` is how far a blur reads past its rect.
+    pub(crate) fn push(&mut self, out: &mut Vec<Rect>, matched: &[Option<NonMaxU32>], reach: f32) {
         debug_assert_eq!(matched.len(), self.extents.len());
         let Some(last) = matched.iter().flatten().map(|pos| pos.get()).max() else {
             return;
@@ -50,10 +51,19 @@ impl InvertedOverlaps {
             };
             // Reversed, so items that came later last frame are a prefix.
             let reversed = (last - pos.get()) as usize;
-            damage::push_screen(out, extent.clamp_to(prefix(unions, reversed)));
+            let flipped = prefix(unions, reversed);
+            if !flipped.is_paint_empty() {
+                damage::push_screen(out, extent.clamp_to(flipped.inflated(reach)));
+            }
             add(unions, reversed, extent);
         }
     }
+}
+
+/// True when the last-frame positions `matched` are not non-decreasing in this frame's order. Each
+/// last-frame item is matched once, so equal neighbors cannot occur and `is_sorted` is exact.
+pub(crate) fn is_inverted(matched: &[Option<NonMaxU32>]) -> bool {
+    !matched.iter().flatten().map(|pos| pos.get()).is_sorted()
 }
 
 /// The union of extents added at reversed positions below `end`, from the Fenwick tree `unions`.

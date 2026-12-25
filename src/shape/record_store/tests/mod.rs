@@ -31,7 +31,7 @@ fn gradient_interner_confirms_equality_across_hash_collisions_and_clears() {
     let ramp = ColorRamp::from([RgbaF32::BLACK, RgbaF32::WHITE]);
     let first = RecordedGradient {
         axis: FillAxis::from_lanes([1.0, 0.0, 0.0, 1.0]),
-        kind: FillKind::linear(Spread::Pad),
+        kind: FillKind::LINEAR,
         ramp,
     };
     let colliding = RecordedGradient {
@@ -64,7 +64,7 @@ fn gradient_interner_confirms_equality_across_hash_collisions_and_clears() {
     gradients.clear();
     let after_clear = RecordedGradient {
         axis: FillAxis::ZERO,
-        kind: FillKind::linear(Spread::Reflect),
+        kind: FillKind::radial(Spread::Reflect),
         ramp: ramp.with_interpolation(Interpolation::Linear),
     };
     let after_clear_id = gradients.intern(ContentHash::from_u64(7), after_clear.clone());
@@ -86,7 +86,7 @@ fn gradient_interner_dedups_at_every_table_width() {
     fn gradient(i: u64) -> RecordedGradient {
         RecordedGradient {
             axis: FillAxis::from_lanes([i as f32, 0.0, 0.0, 1.0]),
-            kind: FillKind::linear(Spread::Pad),
+            kind: FillKind::LINEAR,
             ramp: ColorRamp::from([RgbaF32::BLACK, RgbaF32::WHITE]),
         }
     }

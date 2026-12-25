@@ -30,6 +30,7 @@ use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
 use crate::ui::app::RecordPass;
 use crate::ui::frame_report::FrameProcessing;
+use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::resources::UiResources;
 use crate::ui::tests::support::{self, SURFACE};
 use crate::ui::ui_preferences::UiPreferences;
@@ -486,7 +487,7 @@ fn a_follow_beside_an_animation_wake_runs_the_app_once_and_leads_none() {
     let mut h = Harness::mono(SURFACE);
     let mut step = |k: u32, follow: bool| {
         if follow {
-            h.ui_mut().frame_runtime.request_follow();
+            h.ui_mut().frame_runtime.request_follow(FrameCause::Driven);
         }
         let frame = h.set_time(half * k).frame_recorded(|ui| {
             Panel::hstack().auto_id().show(ui, |ui| {
@@ -496,10 +497,11 @@ fn a_follow_beside_an_animation_wake_runs_the_app_once_and_leads_none() {
         assert!(!frame.repaint_requested, "step {k}: a follow owes no frame");
         (frame.processing, frame.leads)
     };
-    assert_eq!(step(0, false), (FrameProcessing::SingleLayout, true));
-    assert_eq!(step(1, false), (FrameProcessing::PaintOnly, false));
-    assert_eq!(step(2, true), (FrameProcessing::SingleLayout, false));
-    assert_eq!(step(3, false), (FrameProcessing::PaintOnly, false));
+    let driven = Some(FrameCause::Driven);
+    assert_eq!(step(0, false), (FrameProcessing::SingleLayout, driven));
+    assert_eq!(step(1, false), (FrameProcessing::PaintOnly, None));
+    assert_eq!(step(2, true), (FrameProcessing::SingleLayout, None));
+    assert_eq!(step(3, false), (FrameProcessing::PaintOnly, None));
 }
 
 /// A frame that only follows leads where it updated or freed an image, which another window may
@@ -511,14 +513,15 @@ fn a_followed_frame_leads_where_it_changed_an_image() {
     let held = h.ui().load_image(&image).unwrap();
     let mut spare = Some(h.ui().load_image(&image).unwrap());
     let mut follow = |app: &mut dyn FnMut()| {
-        h.ui_mut().frame_runtime.request_follow();
+        h.ui_mut().frame_runtime.request_follow(FrameCause::Driven);
         h.frame_recorded(|_| app()).leads
     };
-    assert!(!follow(&mut || ()));
-    assert!(follow(&mut || held.update(&image).unwrap()));
-    assert!(!follow(&mut || ()), "the update led once");
-    assert!(follow(&mut || drop(spare.take())));
-    assert!(!follow(&mut || ()));
+    let driven = Some(FrameCause::Driven);
+    assert_eq!(follow(&mut || ()), None);
+    assert_eq!(follow(&mut || held.update(&image).unwrap()), driven);
+    assert_eq!(follow(&mut || ()), None, "the update led once");
+    assert_eq!(follow(&mut || drop(spare.take())), driven);
+    assert_eq!(follow(&mut || ()), None);
 }
 
 /// At an anim-only wake the classifier picks `PaintOnly`. Under `InputPolicy::OnDelta` an inert

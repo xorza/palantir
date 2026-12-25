@@ -23,8 +23,8 @@ pub(crate) struct ShapeHeader {
     pub(crate) points: [Vec2; 4],
     /// A radius at each point, physical px.
     pub(crate) corners: Corners,
-    /// The radius of the largest circle inside the sharp polygon: half a box's shorter side, a
-    /// triangle's own inradius plus its growth.
+    /// The deepest any point lies inside the shape: [`Self::box_inradius`], or a triangle's own
+    /// inradius plus its growth.
     pub(crate) inradius: f32,
     /// A paint animation's turn about `rect`'s center, in radians; `0` for none. `rect` and every
     /// lane stay in the shape's own unturned frame.
@@ -39,7 +39,7 @@ impl ShapeHeader {
         Self {
             rect,
             points: Self::box_points(rect.size),
-            inradius: Self::box_inradius(rect.size),
+            inradius: Self::box_inradius(rect.size, Corners::ZERO),
             ..Self::default()
         }
     }
@@ -53,14 +53,58 @@ impl ShapeHeader {
         ]
     }
 
-    pub(crate) const fn box_inradius(size: Size) -> f32 {
-        0.5 * size.w.min(size.h)
+    /// The deepest any point lies inside a box of `size` with `radii` fitted to it: inside its edges
+    /// and its arcs. The largest circle inside touches either two opposite edges; a corner's arc and
+    /// the two edges across from it; or the arcs of two opposite corners. The last two take a radius
+    /// past half the shorter side.
+    ///
+    /// Refused: the edges alone, which reads a leaf as deeper than it is, so its interior turns
+    /// inside out under a thick border.
+    pub(crate) fn box_inradius(size: Size, radii: Corners) -> f32 {
+        let edges = 0.5 * size.w.min(size.h);
+        let [tl, tr, br, bl] = radii.to_array();
+        if tl.max(tr).max(br).max(bl) <= edges {
+            return edges;
+        }
+        // About the center `(w - ρ, h - ρ)` from the corner, `ρ` in from the edges across:
+        // `(a - ρ)² + (b - ρ)² = (r - ρ)²`, whose larger root has its center in the corner's square.
+        let of_corner = |r: f32| {
+            let (a, b) = (size.w - r, size.h - r);
+            if a >= r || b >= r {
+                return f32::INFINITY;
+            }
+            let inradius = a + b - r + (2.0 * (r - a) * (r - b)).sqrt();
+            if inradius >= a.max(b) {
+                inradius
+            } else {
+                f32::INFINITY
+            }
+        };
+        // Midway between the two arcs, on the line through their centers.
+        let of_opposite = |r1: f32, r2: f32| {
+            let between = Vec2::from(size) - Vec2::splat(r1 + r2);
+            if between.max_element() < 0.0 {
+                0.5 * (r1 + r2 - between.length())
+            } else {
+                f32::INFINITY
+            }
+        };
+        [
+            of_corner(tl),
+            of_corner(tr),
+            of_corner(br),
+            of_corner(bl),
+            of_opposite(tl, br),
+            of_opposite(tr, bl),
+        ]
+        .into_iter()
+        .fold(edges, f32::min)
     }
 
-    /// Whether the header holds the box its rect makes.
+    /// Whether the header holds the box its rect and radii make.
     pub(crate) fn is_box(&self) -> bool {
         self.points == Self::box_points(self.rect.size)
-            && self.inradius == Self::box_inradius(self.rect.size)
+            && self.inradius == Self::box_inradius(self.rect.size, self.corners)
     }
 
     /// The whole pixels a quad pipeline shades for a quad of this header, a fill's or a shadow's:
@@ -99,8 +143,38 @@ impl ShapeHeader {
 
 #[cfg(test)]
 mod tests {
+    use crate::primitives::geometry::corners::Corners;
     use crate::primitives::geometry::rect::Rect;
+    use crate::primitives::geometry::size::Size;
     use crate::renderer::render_buffer::shape_header::ShapeHeader;
+
+    /// How deep a box is, by hand: half its shorter side while no radius passes that. A half disk of
+    /// 40 x 20 is still 10 deep, as the circle in its middle touches the flat side and the top. A
+    /// quarter disk of 56 is `56 · (√2 - 1)`, from `(r - ρ)² = 2ρ²` about the center ρ in from both
+    /// flat sides. A leaf of 56 is `(56 + 56 - 56·√2) / 2 = 56 · (1 - √2 / 2)`, midway between its
+    /// two arcs.
+    #[test]
+    fn a_box_is_as_deep_as_its_edges_and_arcs_let_it() {
+        let root2 = 2f32.sqrt();
+        for (size, radii, want) in [
+            (Size::new(56.0, 20.0), Corners::ZERO, 10.0),
+            (Size::new(56.0, 20.0), Corners::all(10.0), 10.0),
+            (Size::new(40.0, 20.0), Corners::top(20.0), 10.0),
+            (
+                Size::new(56.0, 56.0),
+                Corners::new(56.0, 0.0, 0.0, 0.0),
+                56.0 * (root2 - 1.0),
+            ),
+            (
+                Size::new(56.0, 56.0),
+                Corners::new(0.0, 56.0, 0.0, 56.0),
+                56.0 * (1.0 - root2 / 2.0),
+            ),
+        ] {
+            let got = ShapeHeader::box_inradius(size, radii);
+            assert!((got - want).abs() <= 1e-5, "{size:?} {radii:?}: {got}");
+        }
+    }
 
     /// A rect on pixel boundaries shades itself; otherwise every pixel its edges cross:
     /// (10.25, 3)..(20.5, 8) is columns 10..21, rows 3..8.

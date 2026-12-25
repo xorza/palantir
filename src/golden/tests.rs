@@ -134,6 +134,19 @@ fn failures_leave_artifacts_updates_rewrite_and_passes_clear() {
         "and leaves its artifacts"
     );
     assert_eq!(stored(), far, "and keeps the golden");
+    assert!(output.join("diff.png").exists(), "the diff map among them");
+
+    let tall = solid(4, 5, SrgbaU8::rgb(10, 10, 10));
+    panic_probe::assert_panics_with("its size          [4, 5]", || {
+        goldens.check("g", &tall, OnMismatch::Fail);
+    });
+    for (file, written) in [("actual.png", &tall), ("expected.png", &far)] {
+        assert_eq!(load(&output.join(file)), *written, "{file}");
+    }
+    assert!(
+        !output.join("diff.png").exists(),
+        "two sizes have no diff map, and the last failure's is gone"
+    );
 
     panic_probe::assert_panics_with("no golden for `h`", || {
         goldens.check("h", &base, OnMismatch::Fail);
@@ -151,6 +164,10 @@ fn failures_leave_artifacts_updates_rewrite_and_passes_clear() {
         assert_eq!(load(&pair.join(file)), *written, "{file}");
     }
     assert!(pair.join("diff.png").exists(), "and the diff map");
+    panic_probe::assert_panics_with("expected          [4, 4]", || {
+        goldens.assert_same("pair", &tall, &base);
+    });
+    assert_eq!(load(&pair.join("actual.png")), tall);
     assert!(
         !goldens.golden_path("pair").exists(),
         "comparing two images writes no golden"

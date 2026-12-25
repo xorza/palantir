@@ -36,6 +36,7 @@ use crate::primitives::text::text_input::TextInput;
 use crate::text::font_family::FontFamily;
 use crate::text::font_slant::FontSlant;
 use crate::text::font_weight::FontWeight;
+use crate::text::text_pos::TextPos;
 use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::text_edit::TextEditTheme;
 use crate::theme::text_style_overrides::TextStyleOverrides;
@@ -71,13 +72,35 @@ struct TextEditState {
     composition: Composition,
     /// A [buffered](TextEdit::buffered) field's text.
     draft: String,
+    /// The draft holds an edit of this session; until it does, it follows the current value.
+    draft_edited: bool,
     /// A buffered field's current value, copied out like `placeholder`.
     cur: String,
+    /// One run of typed presses, joined before it is inserted.
+    typed: String,
+}
+
+impl TextEditState {
+    /// Bring an unedited draft to the current value. A text selected whole, as a field that selects
+    /// on focus shows it, is selected anew, so the first key still replaces it.
+    fn follow_cur(&mut self) {
+        if self.draft == self.cur {
+            return;
+        }
+        let whole =
+            !self.draft.is_empty() && self.edit.selection_range() == Some(0..self.draft.len());
+        self.draft.clone_from(&self.cur);
+        if whole {
+            self.edit.selection = Some(0);
+            self.edit.caret = TextPos::downstream(self.draft.len());
+        }
+    }
 }
 
 /// Editable text leaf: typing (see [`KeyText`](crate::KeyText)), caret motion, drag-select,
-/// multi-line, cut/copy/paste, undo/redo and escape-to-blur. [`Self::new`] borrows `&'a mut String`, the host's storage, and edits it
-/// live; [`Self::buffered`] edits a draft of its own and hands the result back on commit.
+/// multi-line, cut/copy/paste, undo/redo and escape-to-blur. [`Self::new`] borrows
+/// `&'a mut String`, the host's storage, and edits it live; [`Self::buffered`] edits a draft of its
+/// own and hands the result back on commit.
 ///
 /// While focused it asks for IME text ([`Ui::request_ime_area`]); the bound `String` changes only
 /// on commit. Commits type as keys do, so control characters (newlines included) are dropped.
@@ -124,8 +147,8 @@ impl<'a> TextEdit<'a> {
     }
 
     /// A single-line editor of a draft the field keeps under its id, for a value the caller
-    /// stores in another form or changes only on a whole edit. The draft resets to `cur`
-    /// while the field is idle and on Escape; on commit it comes back as
+    /// stores in another form or changes only on a whole edit. The draft follows `cur` until the
+    /// first edit, in a focused field too, and resets to it on Escape; on commit it comes back as
     /// [`TextEditResponse::committed_text`] when it differs from `cur`. A line break in
     /// `cur` shows as a space in a single-line field, which hands nothing back unless edited.
     /// The id must be stable across frames.
@@ -307,6 +330,13 @@ impl TextEdit<'static> {
         ui.focus() == Some(id) || Menu::is_open(ui, id)
     }
 
+    /// Whether the session the field `id` held in its last pass is over and its commit is due.
+    pub(crate) fn session_ending(ui: &Ui, id: WidgetId) -> bool {
+        ui.state::<TextEditState>(id)
+            .is_some_and(|state| state.session.was_held(ui.record_frame_idx()))
+            && !Self::in_session(ui, id)
+    }
+
     /// Take the focus from the field `id` and its menu, and close the menu, so the field's next
     /// pass ends the session.
     pub(crate) fn blur(ui: &mut Ui, id: WidgetId) {
@@ -336,29 +366,34 @@ impl EditField<'_> {
         id: WidgetId,
         cur: &TextInput<'_>,
     ) -> TextEditResponse {
-        let mut draft = mem::take(&mut state.draft);
-        let mut shown = mem::take(&mut state.cur);
-        shown.clear();
+        state.cur.clear();
         let cur = match cur {
             TextInput::Borrowed(text) => text,
             TextInput::Owned(text) => text.as_str(),
             TextInput::Interned(text) => ui.text(*text),
         };
         if self.multiline {
-            shown.push_str(cur);
+            state.cur.push_str(cur);
         } else {
-            unicode::push_single_line(&mut shown, cur);
+            unicode::push_single_line(&mut state.cur, cur);
         }
-        if !state.session.was_held(ui.record_frame_idx()) && draft != shown {
-            draft.clone_from(&shown);
+        state.draft_edited &= state.session.was_held(ui.record_frame_idx());
+        if !state.draft_edited {
+            state.follow_cur();
         }
+        // Out of the row, which the pass borrows whole.
+        let mut draft = mem::take(&mut state.draft);
         let mut outcome = self.pass(ui, state, id, &mut draft);
-        outcome.committed_text = (outcome.committed && draft != shown).then(|| draft.clone());
-        if outcome.ended == Some(EditEnd::Canceled) {
-            draft.clone_from(&shown);
+        let edited = draft != state.cur;
+        outcome.committed_text = (outcome.committed && edited).then(|| draft.clone());
+        if outcome.changed {
+            state.draft_edited = edited;
         }
         state.draft = draft;
-        state.cur = shown;
+        if outcome.ended == Some(EditEnd::Canceled) {
+            state.draft_edited = false;
+            state.follow_cur();
+        }
         outcome
     }
 
@@ -400,8 +435,9 @@ impl EditField<'_> {
         let mut look = self.widget.wear(ui, plan);
         // After the look animates, so a per-axis override outranks the theme in every state.
         look.text = self.overrides.apply(&look.text);
-        // A face the shaper cannot be asked for shapes nothing, and caret and selection derive
-        // from the face, so the layout below must not run.
+        look.text.font().validate();
+        // A face too small to draw shapes nothing, and caret and selection derive from the face,
+        // so the layout below must not run.
         if !look.text.metrics_valid() {
             // It records no menu, so none may stay open.
             Menu::close(ui, id);
@@ -453,6 +489,7 @@ impl EditField<'_> {
                 filter,
             },
             edit: &mut state.edit,
+            typed: &mut state.typed,
             scroll: state.view.scroll.offset(),
             composition: &state.composition,
         }

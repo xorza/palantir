@@ -1,21 +1,16 @@
 //! Where a backdrop cuts the frame, and what its row records.
-
-use crate::cascade::blur_plan::BlurPlan;
-use crate::cascade::plane_backdrop::PlaneBackdrop;
 use crate::common::span::Span;
 use crate::internals::compose_rig::ComposeRig;
 use crate::internals::paint_capture::PaintCapture;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::geometry::urect::URect;
-use crate::primitives::identity::backdrop_key::BackdropKey;
 use crate::primitives::identity::effect_id::EffectId;
-use crate::primitives::identity::widget_id::WidgetId;
-use crate::renderer::backdrop_captures::{BackdropTicket, TicketResult};
+use crate::renderer::backdrop_captures::TicketResult;
 use crate::renderer::frontend::composer::paint_order::test_internals::{Closes, GroupCloses};
 use crate::renderer::frontend::composer::tests::support::{
-    clip, draw, draw_marked, effect, listed, params, run, survivor_calls, text,
+    clip, draw, draw_marked, effect, listed, material, params, run, sharp, survivor_calls, text,
+    ticket, ticketed,
 };
 use crate::renderer::frontend::paint_sink::{DrawAnimation, PaintSink};
 use crate::renderer::frontend::payload::brush_source::BrushSource;
@@ -25,7 +20,7 @@ use crate::renderer::frontend::payload::draw_closed_payload::closed_effect::{
 };
 use crate::renderer::frontend::payload::draw_closed_payload::closed_fill::ClosedFill;
 use crate::renderer::render_buffer::RenderBuffer;
-use crate::renderer::render_buffer::backdrop_row::{BackdropCapture, BackdropSource};
+use crate::renderer::render_buffer::backdrop_row::BackdropSource;
 use crate::renderer::render_buffer::draw_run::Lane;
 use crate::renderer::render_buffer::effect_draw_row::{EffectInstance, EffectKey};
 use crate::renderer::render_buffer::paint_tier::PaintTier;
@@ -36,65 +31,7 @@ use crate::shape::geometry::closed_geometry::PlacedClosed;
 use crate::shape::geometry::triangle_geometry::PlacedTriangle;
 use crate::shape::paint::capture_params::CaptureReach;
 use crate::shape::paint::lowered_border::LoweredBorder;
-use crate::shape::paint::lowered_material::LoweredMaterial;
 use glam::{UVec2, Vec2};
-
-/// The ticket of backdrop `i` at `rect` and σ `sigma`, at scale 1, as the ledger writes it: its
-/// footprint the rect grown by the plan's reach and a pixel.
-fn ticket(i: u32, rect: Rect, sigma: f32, result: TicketResult) -> BackdropTicket {
-    let plan = BlurPlan::new(sigma);
-    let footprint = URect::covering(rect.inflated(PlaneBackdrop::reach(plan, 0)));
-    BackdropTicket {
-        capture: BackdropCapture {
-            key: BackdropKey {
-                owner: WidgetId::from_hash("backdrop"),
-                shape: i,
-            },
-            footprint,
-            plan,
-            region: plan
-                .region(footprint, footprint.max())
-                .expect("a test backdrop paints"),
-        },
-        result,
-    }
-}
-
-/// A material of σ 4 over `geometry` reading `read`, under a white fill at α 0.25 and `border`.
-fn material(
-    geometry: PlacedClosed,
-    read: EffectCaptureDraw,
-    border: LoweredBorder,
-) -> DrawClosedPayload<ClosedEffect> {
-    DrawClosedPayload {
-        geometry,
-        paint: ClosedEffect::material(
-            LoweredMaterial::fixture(4.0),
-            read,
-            BrushSource::Solid(RgbaF32::new(1.0, 1.0, 1.0, 0.25).to_f16()),
-            border,
-        ),
-    }
-}
-
-const fn sharp(rect: Rect) -> PlacedClosed {
-    PlacedClosed::Box(PlacedBox {
-        rect,
-        corners: Corners::ZERO,
-    })
-}
-
-/// A backdrop at `rect` under `ticket`, faded by `alpha`; the ticket holds its plan.
-fn ticketed(buf: &mut PaintCapture, rect: Rect, ticket: BackdropTicket, alpha: f32) {
-    let read = EffectCaptureDraw {
-        ticket,
-        reach: CaptureReach::Px(0.0),
-    };
-    buf.draw(
-        material(sharp(rect), read, LoweredBorder::NONE),
-        DrawAnimation { alpha, spin: None },
-    );
-}
 
 fn backdrop(buf: &mut PaintCapture, rect: Rect, sigma: f32, alpha: f32) {
     let i = buf.calls.len() as u32;

@@ -2,7 +2,9 @@ use crate::host::harness::Harness;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
+use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::scene::layer::Layer;
 use crate::shape::paint::lowered_brush::LoweredBrush;
@@ -200,6 +202,41 @@ fn dropdown_aligns_to_the_full_trigger_rect_when_flipped_above() {
         list.size.w,
         trigger.size.w,
     );
+}
+
+/// The list is as wide as its trigger where a clip leaves a part of it: 300 for a trigger of 300 in
+/// a clip of 60, and 150 for one that a transform shows at half its size.
+#[test]
+fn a_clipped_triggers_list_takes_its_whole_width() {
+    for (scale, want) in [(1.0, 300.0), (0.5, 150.0)] {
+        let id = WidgetId::from_hash("combo");
+        let mut selected = "A";
+        let mut h = Harness::mono(SURFACE);
+        // No floor of the theme's own, which is over 150.
+        h.ui_mut().theme_mut().menu.min_width = 0.0;
+        let mut build = |ui: &mut Ui| {
+            Panel::canvas()
+                .id(WidgetId::from_hash("clip"))
+                .size((Sizing::fixed(60.0), Sizing::fixed(60.0)))
+                .clip(ClipMode::Rect)
+                .transform(TranslateScale::from_scale(scale))
+                .show(ui, |ui| {
+                    ComboBox::new(&mut selected, ["A", "B"])
+                        .id(id)
+                        .size((Sizing::fixed(300.0), Sizing::fixed(30.0)))
+                        .show(ui);
+                });
+        };
+        h.frame(&mut build);
+        ComboBoxList::open(h.ui_mut(), id);
+        h.frame(&mut build);
+        assert!(h.rect(id).unwrap().size.w <= 60.0, "premise");
+        assert_eq!(
+            h.rect(ComboBoxList::menu_id(id)).unwrap().size.w,
+            want,
+            "at {scale}"
+        );
+    }
 }
 
 /// The trigger's shape comes from `Theme::combo_box`: the chevron from `arrow_size`, the gutter
@@ -680,8 +717,8 @@ fn the_list_and_a_context_menu_on_the_combo_do_not_collide() {
 }
 
 /// A list longer than the room beside its trigger scrolls: it stays inside the window and off the
-/// trigger, opens at the pick on its first frame, End brings its last row in and the wheel moves
-/// its rows. A short one takes the size its rows ask for.
+/// trigger, opens at the pick on its first frame, End focuses its last row and brings it in, and
+/// the wheel moves its rows. A short one takes the size its rows ask for.
 #[test]
 fn a_long_list_scrolls_and_opens_at_its_pick() {
     use crate::primitives::input::keyboard::key::Key;
@@ -740,12 +777,18 @@ fn a_long_list_scrolls_and_opens_at_its_pick() {
     h.key(Key::End);
     frame(&mut h, 0);
     frame(&mut h, 0);
+    assert_eq!(h.ui().focus(), Some(option_id(list, 39)));
     assert!(inside(&h, 39), "End brings the last row in");
-    h.key(Key::ArrowDown);
+    h.key(Key::ArrowUp);
+    frame(&mut h, 0);
+    h.key(Key::ArrowUp);
+    frame(&mut h, 0);
+    assert_eq!(h.ui().focus(), Some(option_id(list, 37)));
+    h.key(Key::Home);
     frame(&mut h, 0);
     frame(&mut h, 0);
-    assert_eq!(h.ui().focus(), Some(option_id(list, 1)));
-    assert!(inside(&h, 1), "and an arrow its own row");
+    assert_eq!(h.ui().focus(), Some(option_id(list, 0)));
+    assert!(inside(&h, 0), "and Home the first");
 
     for by_call in [false, true] {
         let h = open_by(30, by_call);

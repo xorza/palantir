@@ -187,7 +187,7 @@ fn rounded_clip_partially_offscreen_matches_golden() {
     GoldenName::RoundedClipPartiallyOffscreen.assert_matches(&rounded_clip_partially_offscreen());
 }
 
-/// Two rounded-clip renders at different sizes, across the backbuffer rebuild
+/// Two rounded-clip renders of a square child at different sizes, across the backbuffer rebuild
 /// a size change makes, probed where the clip decides the pixel.
 #[test]
 fn rounded_clip_survives_surface_resize() {
@@ -202,13 +202,20 @@ fn rounded_clip_survives_surface_resize() {
                     Corners::all(8.0),
                 ))
                 .clip_rounded()
-                .show(ui, |_| {});
+                .show(ui, |ui| {
+                    Block::new()
+                        .id_salt("square")
+                        .size(SizeSpec::FILL)
+                        .chrome(Chrome::new(RgbaF32::BLACK))
+                        .show(ui);
+                });
         });
     };
     // Each render draws: corner (10, 10) is 7.5*sqrt(2) ~ 10.6 px from the arc center (18, 18),
-    // outside the 8 px arc, so it reads clear; the center reads the fill.
+    // outside the 8 px arc, so the child is cut there and it reads clear; the center reads the
+    // child.
     let clear = DARK_BG.to_srgba8();
-    let fill = RgbaF32::srgb(0.2, 0.2, 0.3).to_srgba8();
+    let child = RgbaF32::BLACK.to_srgba8();
     for size in [UVec2::new(120, 120), UVec2::new(240, 200)] {
         let image = h.size(size).frame(scene).image;
         fixtures::assert_px(
@@ -218,7 +225,7 @@ fn rounded_clip_survives_surface_resize() {
         );
         fixtures::assert_px(
             image.texel(UVec2::new(size.x / 2, size.y / 2)),
-            fill,
+            child,
             format_args!("{size}: the panel's center"),
         );
     }

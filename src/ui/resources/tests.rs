@@ -1,11 +1,16 @@
 use crate::diagnostics::DebugOverlayConfig;
 use crate::effect::effect_source::EffectSource;
+use crate::gpu::test_gpu::headless_test_gpu;
+use crate::host::harness::Harness;
+use crate::host::offscreen::{OffscreenHost, OffscreenTime};
 use crate::image_registry::texture_limit::TextureLimit;
 use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
 use crate::text::font_scope::test_internals::INTER;
+use crate::text::shaper::TextShaper;
 use crate::ui::Ui;
+use crate::ui::app::RecordPass;
 use crate::ui::resources::{LoadEpochs, UiResources};
 use glam::UVec2;
 use std::num::NonZeroU32;
@@ -91,6 +96,50 @@ fn settings_are_shared_across_clones() {
         !ui.settings().take_change(),
         "and the ask lowers it for every clone"
     );
+}
+
+/// An app that loads a font or an effect it misses as it records gets the next frame, which reads
+/// it, on both headless hosts, and that frame asks for none. A load between two frames is read by
+/// the next one, which asks for none either.
+#[test]
+fn a_load_inside_a_frame_takes_the_next_one() {
+    const PLAIN: &str = "fn effect(input: EffectInput) -> EffectOutput {
+        return EffectOutput(vec4<f32>(1.0), vec4<f32>(0.0));
+    }";
+    let plain: EffectName<()> = EffectName::named("plain").unwrap();
+    let load_font = |ui: &Ui| {
+        ui.load_font(INTER).expect("the bundled Inter loads");
+    };
+    let load_effect = |ui: &Ui| ui.load_effect(plain, EffectSource::new(PLAIN)).unwrap();
+    let loads: [&dyn Fn(&Ui); 2] = [&load_font, &load_effect];
+
+    for (case, load) in loads.into_iter().enumerate() {
+        let mut harness = Harness::from_resources(UiResources::isolated_text(), UVec2::splat(64));
+        let gpu = headless_test_gpu();
+        let mut host = OffscreenHost::builder(gpu.handles())
+            .shaper(TextShaper::new())
+            .time(OffscreenTime::Manual)
+            .build();
+        let target = gpu.target("palantir.test.loads", UVec2::splat(64));
+        let mut frame = |loads: bool| {
+            let mut app = |ui: &mut Ui| {
+                if loads && ui.record_pass() == RecordPass::First {
+                    load(ui);
+                }
+            };
+            let recorded = harness.step(&mut app).repaint_requested;
+            (
+                recorded,
+                host.frame(target.as_target(), &mut app).repaint_requested,
+            )
+        };
+        frame(false);
+        assert_eq!(frame(true), (true, true), "load {case}");
+        assert_eq!(frame(false), (false, false), "load {case}: read");
+
+        load(harness.ui());
+        assert!(!harness.step(|_| {}).repaint_requested, "between frames");
+    }
 }
 
 /// A font load moves the font count alone and an effect load the effect count alone, each by one

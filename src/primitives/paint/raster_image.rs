@@ -20,3 +20,19 @@ pub struct RasterImage<'a> {
     /// [`ContentType::Mask`], four (RGBA) for [`ContentType::Color`].
     pub data: &'a [u8],
 }
+
+/// What rasterizing a key gave.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum RasterOutcome<'a> {
+    Image(RasterImage<'a>),
+    /// Its source draws nothing.
+    Nothing,
+    /// Of this size, past what its caller has room for, so it was not drawn.
+    Oversized(UVec2),
+}
+
+impl<'a> From<Option<RasterImage<'a>>> for RasterOutcome<'a> {
+    fn from(image: Option<RasterImage<'a>>) -> Self {
+        image.map_or(Self::Nothing, Self::Image)
+    }
+}

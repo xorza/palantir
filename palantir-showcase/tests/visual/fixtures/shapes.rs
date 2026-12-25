@@ -398,20 +398,30 @@ fn an_unsnapped_rect_covers_the_pixels_across_each_edge() {
     }
 }
 
+/// Boxes with a radius past half a side, whose arc ends at a neighbor too sharp to be as deep as
+/// their border: a half disk, a leaf, a tab's end, a half disk as wide as its corners, and a
+/// quarter beside corners of 6, 0 and 2.
+fn past_half() -> [(Vec2, Corners); 5] {
+    [
+        (Vec2::new(56.0, 28.0), Corners::top(28.0)),
+        (Vec2::new(56.0, 56.0), Corners::new(56.0, 0.0, 56.0, 0.0)),
+        (Vec2::new(6.0, 24.0), Corners::left(6.0)),
+        (Vec2::new(40.0, 20.0), Corners::top(20.0)),
+        (Vec2::new(56.0, 40.0), Corners::new(38.0, 6.0, 0.0, 2.0)),
+    ]
+}
+
 /// The cases of [`a_template_matches_the_one_quad_form`], one to a cell, all off the pixel grid
 /// and translucent, so a pixel shaded twice or missed moves its value.
 fn template_sweep(ui: &mut Ui) {
-    use palantir::{PaintAnimation, PaintRepeat};
+    use palantir::PaintAnimation;
     use std::time::Duration;
     const CELL: f32 = 72.0;
     const COLS: usize = 8;
     let fill = RgbaF32::srgba(0.2, 0.55, 0.9, 0.7);
     let border =
         |w: f32| Paint::from(fill).with_border(Border::new(RgbaF32::srgba(1.0, 0.6, 0.1, 0.8), w));
-    let turn = PaintAnimation::turn(0.07, 0.07)
-        .with_started_at(Duration::ZERO)
-        .with_period(Duration::from_secs(1))
-        .with_repeat(PaintRepeat::Forever);
+    let turn = PaintAnimation::turn(0.07, 0.07).with_period(Duration::from_secs(1));
     let cell = |i: usize, w: f32, h: f32| {
         let x = (i % COLS) as f32 * CELL + 6.3;
         let y = (i / COLS) as f32 * CELL + 6.6;
@@ -437,6 +447,16 @@ fn template_sweep(ui: &mut Ui) {
                 Shape::rect().at(cell(next(), 56.0, 56.0)).corners(corners),
                 border(w),
             );
+        }
+        for (size, corners) in past_half() {
+            for border_w in [0.0, 1.5] {
+                ui.add_shape(
+                    Shape::rect()
+                        .at(cell(next(), size.x, size.y))
+                        .corners(corners),
+                    border(border_w),
+                );
+            }
         }
         for (h, corners) in [(0.6, 0.0), (1.5, 0.0), (3.2, 1.0), (9.0, 4.5)] {
             ui.add_shape(
@@ -516,7 +536,7 @@ fn template_sweep(ui: &mut Ui) {
 /// levels, so the tolerance also proves the regions tile the shape.
 #[test]
 fn a_template_matches_the_one_quad_form() {
-    let size = UVec2::new(8 * 72, 5 * 72);
+    let size = UVec2::new(8 * 72, 6 * 72);
     let mut template = VisualRig::unsnapped(size);
     let mut one_quad = VisualRig::unsnapped(size);
     one_quad.host.disable_shape_template();
@@ -526,4 +546,81 @@ fn a_template_matches_the_one_quad_form() {
             .image
     });
     goldens::assert_within("template_against_one_quad", &template, &one_quad, 3);
+}
+
+/// Under a thick border the arc of a box with a radius past half a side meets its neighbor's edge
+/// deep in the shape. The template splits the two along a line where the points as near to the arc
+/// as to the edge lie on a parabola, so the pixels between them beside the border's inner tip and
+/// the sharp corner take the arc's distance: 8 of them on one GPU, over the 20 shapes. A border as wide as the shape is deep, 12 and 20 on most, leaves no fill inside.
+#[test]
+fn a_template_holds_a_thick_border_beside_an_arc_past_half_a_side() {
+    let size = UVec2::new(5 * 72, 4 * 72);
+    let mut template = VisualRig::unsnapped(size);
+    let mut one_quad = VisualRig::unsnapped(size);
+    one_quad.host.disable_shape_template();
+    let [template, one_quad] = [&mut template, &mut one_quad].map(|rig| {
+        rig.clear(RgbaF32::srgb(0.1, 0.1, 0.12))
+            .frame(|ui| {
+                fixtures::canvas(ui, |ui| {
+                    for (row, border_w) in [5.0_f32, 8.0, 12.0, 20.0].into_iter().enumerate() {
+                        for (col, (size, corners)) in past_half().into_iter().enumerate() {
+                            let min = Vec2::new(col as f32, row as f32) * 72.0 + 6.3;
+                            ui.add_shape(
+                                Shape::rect()
+                                    .at(Rect::from_min_max(min, min + size))
+                                    .corners(corners),
+                                Paint::from(RgbaF32::srgba(0.2, 0.55, 0.9, 0.7)).with_border(
+                                    Border::new(RgbaF32::srgba(1.0, 0.6, 0.1, 0.8), border_w),
+                                ),
+                            );
+                        }
+                    }
+                });
+            })
+            .image
+    });
+    let apart = template
+        .as_srgba8()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(one_quad.as_srgba8().as_chunks::<4>().0)
+        .enumerate()
+        .filter(|(_, (a, b))| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 3))
+        .map(|(i, _)| (i as u32 % size.x, i as u32 / size.x))
+        .collect::<Vec<_>>();
+    assert!(apart.len() <= 12, "{} apart: {apart:?}", apart.len());
+}
+
+/// The fill and the border of a half disk of 40 x 20 count once each along its flat side, which
+/// the arcs reach at both ends: pixel (20, 19) of a white fill at alpha 0.5 over black reads
+/// 0.5, and under a border of 12, deeper than the shape's 10, the border's own 0.25.
+#[test]
+fn a_half_disk_paints_its_flat_side_once() {
+    let white = |a: f32| RgbaF32::new(1.0, 1.0, 1.0, a);
+    for (paint, want) in [
+        (Paint::from(white(0.5)), 0.5),
+        (
+            Paint::from(RgbaF32::TRANSPARENT).with_border(Border::new(white(0.25), 12.0)),
+            0.25,
+        ),
+    ] {
+        let mut rig = VisualRig::new(UVec2::new(40, 20));
+        let image = rig
+            .clear(RgbaF32::BLACK)
+            .frame(|ui| {
+                fixtures::canvas(ui, |ui| {
+                    ui.add_shape(
+                        Shape::rect()
+                            .at(Rect::new(0.0, 0.0, 40.0, 20.0))
+                            .corners(Corners::top(20.0)),
+                        paint.clone(),
+                    );
+                });
+            })
+            .image;
+        let got = image.texel(UVec2::new(20, 19)).r;
+        let want = RgbaF32::new(want, want, want, 1.0).to_srgba8().r;
+        assert!(got.abs_diff(want) <= 1, "got {got}, want {want}");
+    }
 }

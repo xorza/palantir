@@ -6,7 +6,7 @@ use bytemuck::{Pod, Zeroable};
 
 /// Packed fill-brush metadata for `QuadInstance.fill_kind` and the matching paint-payload
 /// fields: **bits 0..8** the family tag (one of the `TAG_*`, via
-/// [`Self::tag`]), **bits 8..16** the `Spread` discriminant (gradient tags only).
+/// [`Self::tag`]), **bits 8..16** the `Spread` discriminant (the radial tag only).
 /// A brush alone: the shape's form and a shadow are the quad row's key (`QuadKey`). Refused: a
 /// paint word that carries geometry and composer flags, which the backend read back at upload.
 /// `repr(transparent)` over `u32` so the wire layout is a plain vertex attribute.
@@ -38,26 +38,18 @@ impl FillKind {
 
     pub(crate) const SOLID: Self = Self(Self::TAG_SOLID);
 
-    /// Linear-gradient marker with the spread in bits 8..16; the atlas row and axis ride in
-    /// `QuadInstance.fill_lut_row` / `fill_axis`.
-    pub(crate) const fn linear(spread: Spread) -> Self {
-        Self::gradient(Self::TAG_LINEAR, spread)
-    }
+    /// Linear-gradient marker; the atlas row and axis ride in `QuadInstance.fill_lut_row` /
+    /// `fill_axis`.
+    pub(crate) const LINEAR: Self = Self(Self::TAG_LINEAR);
 
-    /// Radial-gradient marker: `fill_axis` is `(cx, cy, rx, ry)` in object-space 0..1.
+    /// Radial-gradient marker with the spread in bits 8..16: `fill_axis` is `(cx, cy, rx, ry)` in
+    /// object-space 0..1.
     pub(crate) const fn radial(spread: Spread) -> Self {
-        Self::gradient(Self::TAG_RADIAL, spread)
+        Self(Self::TAG_RADIAL | ((spread as u32) << Self::SPREAD_SHIFT))
     }
 
-    pub(crate) const fn conic(spread: Spread) -> Self {
-        Self::gradient(Self::TAG_CONIC, spread)
-    }
-
-    /// A gradient tag with its spread packed in; the one place the halves are combined.
-    #[inline]
-    const fn gradient(tag: u32, spread: Spread) -> Self {
-        Self(tag | ((spread as u32) << Self::SPREAD_SHIFT))
-    }
+    /// Conic-gradient marker: `fill_axis` is `(cx, cy, start_angle, _)`.
+    pub(crate) const CONIC: Self = Self(Self::TAG_CONIC);
 
     /// Curve-ramp marker, read by the curve pipeline only; the atlas row rides in `fill_lut_row`,
     /// so there is no axis or spread.

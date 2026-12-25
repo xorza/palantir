@@ -1,6 +1,6 @@
 //! Field validators for file-borne scalars: the [`domain`] kinds applied to serde. A theme file is
-//! untrusted and its scalars reach asserting sinks (`Sizing::fixed`, `set_gap`,
-//! `Duration::from_secs_f32`), so each numeric field names one of these in
+//! untrusted and its scalars reach asserting sinks (`Sizing::fixed`,
+//! `set_gap`), so each numeric field names one of these in
 //! `#[serde(deserialize_with)]` and a bad value is a deserialization error. A length or an offset
 //! is also held to `domain::MAX_FILE_LENGTH`, which the packed stores and their sums need; a gap
 //! is a length here.
@@ -40,6 +40,11 @@ const LANE: Rule<f32> = Rule {
 const FACTOR: Rule<f32> = Rule {
     valid: domain::is_factor,
     text: domain::FACTOR_RULE,
+};
+
+const POSITIVE: Rule<f32> = Rule {
+    valid: domain::is_positive,
+    text: domain::POSITIVE_RULE,
 };
 
 /// The first of `rules` `value` breaks, as a deserialization error.
@@ -100,13 +105,7 @@ pub(crate) fn optional_font_size<'de, D: Deserializer<'de>>(
 
 /// A [positive](domain::positive) rate or divisor.
 pub(crate) fn positive<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    read(
-        deserializer,
-        &[Rule {
-            valid: domain::is_positive,
-            text: domain::POSITIVE_RULE,
-        }],
-    )
+    read(deserializer, &[POSITIVE])
 }
 
 /// An optional [factor](domain::factor) that packs into an f16 [lane](domain::lane), as a
@@ -150,6 +149,15 @@ pub(crate) fn size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Size, D
     let size = Size::deserialize(deserializer)?;
     check::<f32, D::Error>(size.w, &[FILE_LENGTH])?;
     check::<f32, D::Error>(size.h, &[FILE_LENGTH])?;
+    Ok(size)
+}
+
+/// A window's inner size: both axes [positive](domain::is_positive), so a file names both. Not held
+/// to `domain::MAX_FILE_LENGTH`, as a window spans several displays and no packed store holds it.
+pub(crate) fn window_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Size, D::Error> {
+    let size = Size::deserialize(deserializer)?;
+    check::<f32, D::Error>(size.w, &[POSITIVE])?;
+    check::<f32, D::Error>(size.h, &[POSITIVE])?;
     Ok(size)
 }
 

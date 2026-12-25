@@ -535,3 +535,26 @@ fn a_glyphless_line_takes_its_caret_from_the_run_not_the_key() {
     let center = shaper.layout(&run(HAlign::Center));
     assert_eq!(center.caret_at(empty_line_byte).x, block_w * 0.5);
 }
+
+/// A run offered the width it reports keeps its line. Twenty JetBrains Mono cells of 8.4 px are
+/// 168 px, and cosmic's sum over words, the one it wraps by, lands past that, so the run reports
+/// 169.
+#[test]
+fn a_run_fits_the_width_it_reports() {
+    let mut text = TextSystem::cosmic();
+    let s = slot(WidgetId::from_hash("fits"));
+    let mono = ui_shape(14.0).family(FontFamily::MONO);
+    let body = "abcde abcdefghijklmn";
+    let line = Size::new(169.0, one_line_h(mono));
+
+    assert_eq!(
+        text.shape_run(s, body, mono, TextWrap::SingleLine).size,
+        line
+    );
+    for wrap in [TextWrap::Wrap, TextWrap::WrapWithOverflow] {
+        let fitted = text.shape_run(s, body, mono.width(169.0), wrap);
+        assert_eq!(fitted.size, line, "{wrap:?}");
+    }
+    let cut = text.shape_run(s, body, mono.width(167.0), TextWrap::Wrap);
+    assert_eq!(cut.size.h, one_line_h(mono) * 2.0, "a px less breaks it");
+}

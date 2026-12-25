@@ -47,7 +47,8 @@ impl ImagePaint {
     }
 
     /// Fit the image in the rect by its intrinsic size; [`Fit::Fill`] by default. `Natural`
-    /// paints it unscaled and centered, `Cover` crops it by UV to the rect.
+    /// paints it unscaled and centered; what `Natural` or `Cover` leaves outside the rect is
+    /// cropped.
     pub const fn fit(mut self, fit: Fit) -> Self {
         self.placement = ImagePlacement::Fit(fit);
         self

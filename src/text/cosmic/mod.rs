@@ -6,7 +6,7 @@
 
 use crate::primitives::math::libm_ext::Libm as _;
 use crate::primitives::math::num::F32Px;
-use crate::primitives::paint::raster_image::RasterImage;
+use crate::primitives::paint::raster_image::RasterOutcome;
 use crate::text::cosmic::cache_entry::{CachedExtent, ShapedBuffer};
 use crate::text::cosmic::cluster_glyph::ClusterGlyph;
 use crate::text::cosmic::ellipsis_memo::EllipsisMemo;
@@ -28,6 +28,7 @@ use crate::text::font_weight::FontWeight;
 use crate::text::hard_lines::{hard_lines, is_hard_break};
 use crate::text::key::{LineAlign, TextShapeKey};
 use crate::text::placed_glyph::{GlyphRasterKey, PlacedGlyph};
+use crate::text::raster_edge_max::RasterEdgeMax;
 use crate::text::request::TextShapeRequest;
 use crate::text::root::TextRoot;
 use crate::text::run_placement::RunPlacement;
@@ -451,8 +452,9 @@ impl CosmicMeasure {
         extent
     }
 
-    /// Restores a missing shaped buffer from the retained source text and `key`'s parameters;
-    /// truncated runs restore their unbounded probe first.
+    /// The shaped buffer an encoder paints `request` from, restored from the retained source text
+    /// and `key`'s parameters where it is missing; truncated runs restore their unbounded probe
+    /// first.
     pub(super) fn ensure_buffer(&mut self, request: TextShapeRequest<'_>) -> ShapedRun<'_> {
         match request.key.max_width() {
             Some(_) => {
@@ -462,7 +464,8 @@ impl CosmicMeasure {
                 self.root(request, WrapFloor::Skip);
             }
         }
-        self.shaped_run(request)
+        self.cache
+            .paint(request.key)
             .expect("restored text buffer did not land under its own TextShapeKey")
     }
 
@@ -476,8 +479,16 @@ impl CosmicMeasure {
         recycled
     }
 
+    pub(super) fn hold(&mut self, key: TextShapeKey) {
+        self.cache.hold(key);
+    }
+
     pub(super) fn supersede(&mut self, key: TextShapeKey) {
         self.cache.supersede(key);
+    }
+
+    pub(super) fn release(&mut self, key: TextShapeKey) {
+        self.cache.release(key);
     }
 
     pub(super) const fn frame(&self) -> u64 {
@@ -553,20 +564,28 @@ impl CosmicMeasure {
         culled
     }
 
-    /// Rasterizes one glyph, uncached here (the renderer's atlas is the cache); `None` when its
-    /// face draws nothing. The pixels stay in [`Self::glyph_raster`] until the next call.
+    /// Rasterizes one glyph, uncached here (the renderer's atlas is the cache), unless it is past
+    /// `edge_max`. The pixels stay in [`Self::glyph_raster`] until the next call.
     /// Unhinted, as every run shapes with `DISABLE_HINTING` (`attrs_named`).
-    pub(super) fn rasterize_glyph(&mut self, key: GlyphRasterKey) -> Option<RasterImage<'_>> {
+    pub(super) fn rasterize_glyph(
+        &mut self,
+        key: GlyphRasterKey,
+        edge_max: RasterEdgeMax,
+    ) -> RasterOutcome<'_> {
         let cache_key = key.0;
         debug_assert!(
             cache_key.flags.contains(CacheKeyFlags::DISABLE_HINTING),
             "every run shapes through `attrs_named`, which turns hinting off"
         );
-        let font = self
-            .font_system
-            .get_font(cache_key.font_id, cache_key.font_weight)?;
-        let idx = self.font_system.db().face(cache_key.font_id)?.index;
-        let face = GlyphFace::new(font.data(), idx, cache_key.font_weight)?;
+        let weight = cache_key.font_weight;
+        let Some(font) = self.font_system.get_font(cache_key.font_id, weight) else {
+            return RasterOutcome::Nothing;
+        };
+        let info = self.font_system.db().face(cache_key.font_id);
+        let Some(face) = info.and_then(|info| GlyphFace::new(font.data(), info.index, weight))
+        else {
+            return RasterOutcome::Nothing;
+        };
         let ppem = f32::from_bits(cache_key.font_size_bits);
         let skew = cache_key
             .flags
@@ -581,6 +600,7 @@ impl CosmicMeasure {
                 skew,
                 // Whole rows alone: cosmic bins no fraction of y.
                 offset: Vec2::new(cache_key.x_bin.as_float(), 0.0),
+                edge_max,
             },
         )
     }
@@ -669,7 +689,13 @@ impl CosmicMeasure {
                 let head_w = cluster_glyph::span_advance(glyphs, 0..cut);
                 let tail =
                     cluster_glyph::fitting_suffix(glyphs, avail - head_w, min_start.max(cut));
-                (cut, tail)
+                // The two ends meet, so the line lost nothing and the mark stands for the lines
+                // after it.
+                if tail == Some(cut) && line_end < max_end {
+                    (line_end, None)
+                } else {
+                    (cut, tail)
+                }
             } else {
                 (cluster_glyph::fitting_prefix(glyphs, avail, max_end), None)
             };

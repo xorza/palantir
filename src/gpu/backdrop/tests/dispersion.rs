@@ -277,3 +277,54 @@ fn the_glint_fades_to_nothing_where_the_bezel_meets_the_flat_top() {
         );
     }
 }
+
+const EDGE_PROBE: &str = "
+@group(0) @binding(14) var<storage, read> probe_in: array<array<vec4<f32>, 2>>;
+@group(0) @binding(15) var<storage, read_write> probe_out: array<vec4<f32>>;
+@compute @workgroup_size(1)
+fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
+    let q = probe_in[id.x];
+    let edge = glass_edge(q[0].xy, q[0].zw, q[1]);
+    probe_out[id.x] = vec4<f32>(edge.distance, edge.outward, palantir_sdf_rounded_rect(q[0].xy, q[0].zw, q[1]));
+}
+";
+
+/// The bezel follows the edge or the arc that lies nearest, at the distance the fill takes. On a
+/// half disk of 40 x 20, below its middle, (3, 12) lies `20 - √(17² + 8²) = 1.21` inside the left
+/// arc about (20, 20) and leans out along `(-17, -8)`, and its mirror along `(17, -8)`; (20, 17)
+/// lies 3 above the flat side, and (20, 4) 4 below the top, straight over both arcs' centers. On a
+/// box of radius 4, (6, 2) lies under the straight top.
+#[test]
+fn a_glass_edge_leans_out_from_the_nearest_edge_or_arc() {
+    let half_disk = ([40.0_f32, 20.0], [20.0_f32, 20.0, 0.0, 0.0]);
+    let round = ([20.0, 20.0], [4.0; 4]);
+    let reach = 17f32.libm_hypot(8.0);
+    let cases = [
+        (
+            half_disk,
+            [3.0, 12.0],
+            reach - 20.0,
+            [-17.0 / reach, -8.0 / reach],
+        ),
+        (
+            half_disk,
+            [37.0, 12.0],
+            reach - 20.0,
+            [17.0 / reach, -8.0 / reach],
+        ),
+        (half_disk, [20.0, 17.0], -3.0, [0.0, 1.0]),
+        (half_disk, [20.0, 4.0], -4.0, [0.0, -1.0]),
+        (round, [6.0, 2.0], -2.0, [0.0, -1.0]),
+        (round, [18.0, 9.0], -2.0, [1.0, 0.0]),
+    ];
+    let inputs: Vec<[[f32; 4]; 2]> = cases
+        .iter()
+        .map(|&((size, radius), p, ..)| [[p[0], p[1], size[0], size[1]], radius])
+        .collect();
+    let got: Vec<[f32; 4]> = glass_shader().probe(EDGE_PROBE, &inputs);
+    for (&(_, p, distance, outward), [d, x, y, fill]) in cases.iter().zip(got) {
+        for (got, want) in [(d, distance), (x, outward[0]), (y, outward[1]), (d, fill)] {
+            assert!((got - want).abs() <= 1e-5, "at {p:?}: {got}, want {want}");
+        }
+    }
+}

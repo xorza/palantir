@@ -616,8 +616,9 @@ fn focus_entering_an_overlay_by_any_path_returns_as_it_closes() {
     }
 }
 
-/// Arrows along an arrow group walk and wrap its stops; across it, or with a modifier, they move nothing. A scope
-/// inside the group that takes arrows keeps them; one on the group's own node (an overlay's claim) does not.
+/// Arrows along an arrow group walk and wrap its stops, and End and Home go to its last and first; across it, or with
+/// a modifier, they move nothing. A scope inside the group that takes them keeps them; one on the group's own node (an
+/// overlay's claim) does not.
 #[test]
 fn arrows_walk_an_arrow_group() {
     use crate::primitives::layout::axis::Axis;
@@ -654,7 +655,21 @@ fn arrows_walk_an_arrow_group() {
             (Modifiers::NONE, Key::ArrowDown, "b"),
             (Modifiers::NONE, Key::ArrowRight, "b"),
             (Modifiers::SHIFT, Key::ArrowDown, "b"),
+            (Modifiers::NONE, Key::Home, "a"),
+            (Modifiers::NONE, Key::Home, "a"),
+            (Modifiers::SHIFT, Key::End, "a"),
+            (Modifiers::NONE, Key::ArrowDown, "b"),
             (Modifiers::NONE, Key::ArrowUp, "a"),
+            (Modifiers::NONE, Key::End, "field"),
+            (Modifiers::NONE, Key::Home, "field"),
+            (Modifiers::NONE, Key::ArrowDown, "field"),
+        ] {
+            arrow(&mut h, mods, key, &mut record);
+            assert_eq!(h.ui().focus(), Some(id(want)), "{own:?}: {mods:?} {key:?}");
+        }
+        h.ui_mut().set_focus(id("a"));
+        h.frame(&mut record);
+        for (mods, key, want) in [
             (Modifiers::NONE, Key::ArrowUp, "field"),
             (Modifiers::NONE, Key::ArrowDown, "field"),
         ] {

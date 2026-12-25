@@ -24,6 +24,7 @@
 //! | [`f64::bounds`] | neither end NaN, infinity allowed | panic; the ends ordered low to high |
 //! | [`fraction`] | `0..=1` | clamped; non-finite is `0` |
 //! | [`turn`] | `0..1` | wrapped; non-finite is `0` |
+//! | [`one_turn`] | `0..=2π` | wrapped; non-finite is NaN |
 //! | [`idx`] | `0..len` | clamped; no index when `len == 0` |
 //!
 //! Theme files are checked on load by the same predicates, and a file's lengths and offsets also
@@ -35,6 +36,10 @@
 
 pub(crate) mod f64;
 pub(crate) mod vec2;
+
+use std::f64::consts::TAU;
+// [`f64`](mod@f64) hides the type here.
+use std::primitive::f64 as Double;
 
 /// Float comparisons at UI tolerance, below 8-bit color precision and sub-pixel resolution.
 pub const EPS: f32 = 1.0e-4;
@@ -321,6 +326,19 @@ pub(crate) const fn turn(v: f32) -> f32 {
     let t = v - v.floor();
     // A hair under zero wraps to `1 - ε`, which rounds to `1.0`.
     if t.is_nan() || t >= 1.0 { 0.0 } else { t }
+}
+
+/// `v` radians wrapped into one turn, `0..=2π`, NaN when not finite: through f64, as a long run of
+/// turns adds up the 1.7e-7 f32's τ is off by. For an angle that enters an f32 sum or an f16 lane
+/// next, which are too coarse for a large one.
+#[inline]
+pub(crate) const fn one_turn(v: f32) -> f32 {
+    let past_whole_turns = v as Double % TAU;
+    if past_whole_turns < 0.0 {
+        (past_whole_turns + TAU) as f32
+    } else {
+        past_whole_turns as f32
+    }
 }
 
 /// `i` as an *index* into `len` items: clamped to the last, `None` when empty. Display only; the

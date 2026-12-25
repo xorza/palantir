@@ -45,19 +45,20 @@ impl Job {
         self.done.load(Ordering::Acquire)
     }
 
-    /// Whether the worker's thread still runs; one that stopped short reads as stopped, so a
-    /// settle never waits on it.
+    /// Whether steps are left and a thread to count them: the frame its last wake brings can come
+    /// before the thread ends, and no wake follows to show the end. One that stopped short reads as
+    /// stopped, so a settle never waits on it.
     pub(crate) fn is_running(&self) -> bool {
-        self.worker
-            .as_ref()
-            .is_some_and(|worker| !worker.is_finished())
+        self.done() < Self::STEPS
+            && self
+                .worker
+                .as_ref()
+                .is_some_and(|worker| !worker.is_finished())
     }
 
     /// Join the worker once its thread ended, so a panic in it surfaces here.
     pub(crate) fn reap(&mut self) {
-        if !self.is_running()
-            && let Some(worker) = self.worker.take()
-        {
+        if let Some(worker) = self.worker.take_if(|worker| worker.is_finished()) {
             worker.join().expect("the worker counts and never panics");
         }
     }
@@ -65,6 +66,9 @@ impl Job {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicU16;
+    use std::sync::{Arc, mpsc};
+    use std::thread;
     use std::time::Duration;
 
     use palantir::Harness;
@@ -80,5 +84,23 @@ mod tests {
         worker.join().expect("the worker counts and never panics");
         assert_eq!(job.done(), Job::STEPS);
         assert!(!job.is_running());
+    }
+
+    /// A worker held past its last store, as one its last wake overtook, has no step left to run;
+    /// held at a step before it, it runs.
+    #[test]
+    fn a_counted_job_no_longer_runs_while_its_thread_ends() {
+        for (done, running) in [(Job::STEPS, false), (Job::STEPS - 1, true)] {
+            let (release, held) = mpsc::channel::<()>();
+            let mut job = Job {
+                done: Arc::new(AtomicU16::new(done)),
+                worker: Some(thread::spawn(move || _ = held.recv())),
+            };
+            assert_eq!(job.is_running(), running, "{done} done");
+            job.reap();
+            let worker = job.worker.take().expect("a live thread is not joined");
+            drop(release);
+            worker.join().unwrap();
+        }
     }
 }

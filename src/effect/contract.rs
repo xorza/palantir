@@ -117,7 +117,7 @@ pub(crate) fn check(wgsl: &str, spec: ContractSpec) -> Result<EffectModule, Effe
         KindId::Color => "",
         KindId::Backdrop => BACKDROP,
     };
-    let contract = format!("{CONTRACT}{TURN}{reads}{}", images(image_slots));
+    let contract = format!("{CONTRACT}{TURN}{SDF}{reads}{}", images(image_slots));
     let app = parse_and_validate(
         format!("{wgsl}\n{contract}"),
         0..wgsl.len(),
@@ -252,10 +252,9 @@ fn wrapper(kind: KindId, params_struct: Option<&str>, fields: &[EffectParam]) ->
 }
 
 /// The frame group the pipelines bind, the gradient rows and the rounded clips, with the clip's
-/// coverage and the SDF it reads, its markers put in.
+/// coverage, its markers put in.
 fn frame() -> String {
-    [SDF, FRAME]
-        .concat()
+    FRAME
         .replace("/*{FRAME_GROUP}*/", &format!("{FRAME_GROUP}u"))
         .replace("/*{CLIP_DEPTH_BITS}*/", &format!("{CLIP_DEPTH_BITS}u"))
 }

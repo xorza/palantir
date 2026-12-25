@@ -1,54 +1,24 @@
 use std::time::{Duration, Instant};
 
-use glam::Vec2;
+use crate::host::realtime_clock::RealtimeClock;
+use crate::host::winit::window::visibility::Visibility;
 
-use crate::host::winit::input::translator::PointerTrace;
-use crate::host::winit::window::PointerAnchor;
-
-const AT: Vec2 = Vec2::new(300.0, 120.0);
-
-fn anchor(scale: f32) -> Option<PointerAnchor> {
-    PointerAnchor::after(None, PointerTrace::At(AT), scale)
-}
-
+/// A frame run 5 ms into a hidden span is stamped with the reading that restarts the span, so
+/// showing at 100 ms skips 95 ms and the clock goes on from the stamp exactly.
 #[test]
-fn a_trace_records_a_position_and_a_departure_clears_one() {
-    let held = anchor(2.0);
-    assert_eq!(held.map(|a| a.physical), Some(AT));
-
-    assert_eq!(
-        PointerAnchor::after(held, PointerTrace::Unchanged, 4.0),
-        held,
-        "an event carrying no position leaves the anchor alone, scale included",
-    );
-    assert_eq!(PointerAnchor::after(held, PointerTrace::Gone, 2.0), None);
-    assert_eq!(
-        PointerAnchor::after(None, PointerTrace::Unchanged, 2.0),
-        None,
-    );
-}
-
-/// The pointer sits at physical (300, 120). At scale 2 the recorder holds (150, 60); after a move
-/// to 2.5 it must hold (120, 48).
-#[test]
-fn a_scale_move_restates_the_position_once() {
-    let mut held = anchor(2.0).unwrap();
-    assert_eq!(held.restate_at(2.5), Some(Vec2::new(120.0, 48.0)));
-    assert_eq!(
-        held.restate_at(2.5),
-        None,
-        "the anchor adopted the scale, so the recorder is up to date",
-    );
-    assert_eq!(
-        held.restate_at(2.0),
-        Some(Vec2::new(150.0, 60.0)),
-        "and a move back restates the position it started at",
-    );
-}
-
-#[test]
-fn an_unmoved_scale_restates_nothing() {
-    assert_eq!(anchor(1.5).unwrap().restate_at(1.5), None);
+fn a_frame_in_a_hidden_window_leaves_the_clock_at_its_stamp() {
+    let mut clock = RealtimeClock::new();
+    let start = clock.deadline(Duration::ZERO).unwrap();
+    let at = |ms| start + Duration::from_millis(ms);
+    let mut visibility = Visibility::default();
+    assert_eq!(visibility.set_occluded(true, at(0)), None);
+    visibility.restart(at(5));
+    let stamp = clock.at(at(5));
+    assert_eq!(stamp, Duration::from_millis(5));
+    let hidden = visibility.set_occluded(false, at(100)).unwrap();
+    assert_eq!(hidden, Duration::from_millis(95));
+    clock.skip(hidden);
+    assert_eq!(clock.at(at(100)), stamp);
 }
 
 /// Hidden by occlusion at 0 s and shown at 3 s, the clock skips 3 s. A minimize during an
@@ -58,8 +28,6 @@ fn an_unmoved_scale_restates_nothing() {
 /// the next frame as shown again, once.
 #[test]
 fn a_hidden_span_ends_when_every_reason_clears() {
-    use crate::host::winit::window::visibility::Visibility;
-
     let t0 = Instant::now();
     let at = |s: u64| t0 + Duration::from_secs(s);
     let mut v = Visibility::default();

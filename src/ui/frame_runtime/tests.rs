@@ -12,6 +12,7 @@ use crate::ui::frame_runtime::FramePlan;
 use crate::ui::frame_runtime::FrameRuntime;
 use crate::ui::frame_runtime::MAX_ANIMATION_DT;
 use crate::ui::frame_runtime::RecordBaseline;
+use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::frame_runtime::wakes::{FiredWakes, Wakes};
 use crate::ui::resources::app_settings::ResolvedPreferences;
 use std::num::NonZeroU32;
@@ -23,12 +24,14 @@ struct Case {
     display_changed: bool,
     damage_base: DamageBase,
     fired: FiredWakes,
-    repaint_requested: bool,
-    follow_requested: bool,
+    asked: Option<FrameCause>,
+    followed: Option<FrameCause>,
     input_policy: InputPolicy,
     input_signal: InputSignal,
     close_requested: bool,
     recorded: Option<RecordBaseline>,
+    /// Whether what the frame carries counts as no loop.
+    driven: bool,
     expected: FramePlan,
 }
 
@@ -77,17 +80,20 @@ const QUIET: Case = Case {
     display_changed: false,
     damage_base: DamageBase::Prev,
     fired: STEP,
-    repaint_requested: false,
-    follow_requested: false,
+    asked: None,
+    followed: None,
     input_policy: InputPolicy::OnDelta,
     input_signal: InputSignal::None,
     close_requested: false,
     recorded: Some(BASELINE),
+    driven: false,
     expected: FramePlan::PaintOnly,
 };
 
-/// What each cause of a frame makes of it. A request and a follow each make a frame beside a due
-/// animation wake run the app, and every recorded frame leads but one a follow alone caused.
+/// What each cause of a frame makes of it. An ask and a follow each make a frame beside a due
+/// animation wake run the app. A recorded frame leads with its own cause, one a follow alone caused
+/// leads none, and one with neither leads as driven. A frame counts as driven for every cause but a
+/// carried one.
 #[test]
 fn frame_classification_covers_external_entry_facts() {
     let cases = [
@@ -97,17 +103,18 @@ fn frame_classification_covers_external_entry_facts() {
             fired: NONE,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Discarded,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
         Case {
             label: "display change",
+            driven: true,
             display_changed: true,
             fired: NONE,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Discarded,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
@@ -116,7 +123,7 @@ fn frame_classification_covers_external_entry_facts() {
             damage_base: DamageBase::Discarded,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Discarded,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
@@ -127,101 +134,155 @@ fn frame_classification_covers_external_entry_facts() {
         },
         Case {
             label: "record wake",
+            driven: true,
             fired: RECORD,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
         Case {
             label: "record wake beside an animation wake",
+            driven: true,
             fired: BOTH,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
         Case {
             label: "repaint request beside an animation wake",
-            repaint_requested: true,
+            driven: true,
+            asked: Some(FrameCause::Driven),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
         Case {
             label: "follow beside an animation wake",
-            follow_requested: true,
+            driven: true,
+            followed: Some(FrameCause::Driven),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: false,
+                leads: None,
             },
             ..QUIET
         },
         Case {
             label: "follow alone",
+            driven: true,
             fired: NONE,
-            follow_requested: true,
+            followed: Some(FrameCause::Driven),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: false,
+                leads: None,
             },
             ..QUIET
         },
         Case {
             label: "repaint request beside a follow",
+            driven: true,
             fired: NONE,
-            repaint_requested: true,
-            follow_requested: true,
+            asked: Some(FrameCause::Driven),
+            followed: Some(FrameCause::Driven),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
         Case {
             label: "record wake beside a follow",
+            driven: true,
             fired: RECORD,
-            follow_requested: true,
+            followed: Some(FrameCause::Driven),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
         Case {
             label: "input beside a follow",
+            driven: true,
             input_signal: InputSignal::Repaint,
-            follow_requested: true,
+            followed: Some(FrameCause::Driven),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
         Case {
             label: "close request beside a follow",
+            driven: true,
             close_requested: true,
-            follow_requested: true,
+            followed: Some(FrameCause::Driven),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
+            },
+            ..QUIET
+        },
+        Case {
+            label: "carried ask",
+            fired: NONE,
+            asked: Some(FrameCause::Carried),
+            expected: FramePlan::FullRecord {
+                base: DamageBase::Prev,
+                leads: Some(FrameCause::Carried),
+            },
+            ..QUIET
+        },
+        Case {
+            label: "carried follow",
+            fired: NONE,
+            followed: Some(FrameCause::Carried),
+            expected: FramePlan::FullRecord {
+                base: DamageBase::Prev,
+                leads: None,
+            },
+            ..QUIET
+        },
+        Case {
+            label: "carried ask beside a driven follow",
+            driven: true,
+            fired: NONE,
+            asked: Some(FrameCause::Carried),
+            followed: Some(FrameCause::Driven),
+            expected: FramePlan::FullRecord {
+                base: DamageBase::Prev,
+                leads: Some(FrameCause::Carried),
+            },
+            ..QUIET
+        },
+        Case {
+            label: "display change beside a carried ask and follow",
+            driven: true,
+            display_changed: true,
+            asked: Some(FrameCause::Carried),
+            followed: Some(FrameCause::Carried),
+            expected: FramePlan::FullRecord {
+                base: DamageBase::Discarded,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
         Case {
             label: "font loaded beside a follow",
-            follow_requested: true,
+            driven: true,
+            followed: Some(FrameCause::Driven),
             recorded: Some(RecordBaseline {
                 font_epoch: 6,
                 ..BASELINE
             }),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: false,
+                leads: None,
             },
             ..QUIET
         },
@@ -230,26 +291,28 @@ fn frame_classification_covers_external_entry_facts() {
             fired: NONE,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
         Case {
             label: "always input policy",
+            driven: true,
             input_policy: InputPolicy::Always,
             input_signal: InputSignal::Inert,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
         Case {
             label: "delta input policy",
+            driven: true,
             input_signal: InputSignal::Repaint,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
@@ -261,7 +324,7 @@ fn frame_classification_covers_external_entry_facts() {
             }),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
@@ -273,7 +336,7 @@ fn frame_classification_covers_external_entry_facts() {
             }),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
@@ -285,7 +348,7 @@ fn frame_classification_covers_external_entry_facts() {
             }),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
@@ -297,7 +360,7 @@ fn frame_classification_covers_external_entry_facts() {
             }),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
@@ -309,7 +372,7 @@ fn frame_classification_covers_external_entry_facts() {
             }),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
@@ -324,7 +387,7 @@ fn frame_classification_covers_external_entry_facts() {
             }),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
@@ -339,7 +402,7 @@ fn frame_classification_covers_external_entry_facts() {
             }),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
@@ -354,7 +417,7 @@ fn frame_classification_covers_external_entry_facts() {
             }),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
@@ -366,16 +429,17 @@ fn frame_classification_covers_external_entry_facts() {
             }),
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
         Case {
             label: "close request",
+            driven: true,
             close_requested: true,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
-                leads: true,
+                leads: Some(FrameCause::Driven),
             },
             ..QUIET
         },
@@ -393,8 +457,8 @@ fn frame_classification_covers_external_entry_facts() {
             prev_stamp: case
                 .prev
                 .then_some(FrameStamp::new(base_display, Duration::ZERO)),
-            repaint_requested: case.repaint_requested,
-            follow_requested: case.follow_requested,
+            asked: case.asked,
+            followed: case.followed,
             recorded: case.recorded,
             wakes: due(case.fired),
             ..FrameRuntime::default()
@@ -410,8 +474,9 @@ fn frame_classification_covers_external_entry_facts() {
         });
 
         assert_eq!(actual, case.expected, "{}", case.label);
-        assert!(!runtime.repaint_requested, "{}: consumed", case.label);
-        assert!(!runtime.follow_requested, "{}: consumed", case.label);
+        assert_eq!(runtime.driven, case.driven, "{}: driven", case.label);
+        assert_eq!(runtime.asked, None, "{}: consumed", case.label);
+        assert_eq!(runtime.followed, None, "{}: consumed", case.label);
         if actual != FramePlan::PaintOnly {
             assert_eq!(
                 runtime.recorded,

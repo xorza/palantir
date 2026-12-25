@@ -130,7 +130,12 @@ impl Measure<'_> {
     }
 }
 
-fn run_args<S: Scene>(args: &SweepArgs, out: &mut impl Write) -> Result<(), SweepError> {
+/// `probe` answers the run's backends, which listing asks nothing of.
+fn run_args<S: Scene>(
+    args: &SweepArgs,
+    probe: fn() -> Backends,
+    out: &mut impl Write,
+) -> Result<(), SweepError> {
     let captured = capture::<S>();
     writeln!(
         out,
@@ -148,7 +153,7 @@ fn run_args<S: Scene>(args: &SweepArgs, out: &mut impl Write) -> Result<(), Swee
         list::<S>(out, filter, &scenarios, &policies)?;
         return Ok(());
     }
-    let backends = Backends::probe();
+    let backends = probe();
     if backends.gpu().is_none() {
         return Err(SweepError::NoGpu);
     }
@@ -214,7 +219,7 @@ pub(crate) fn run<S: Scene>(args: Vec<String>) -> ExitCode {
         }
     };
     let mut out = io::stdout().lock();
-    match run_args::<S>(&args, &mut out) {
+    match run_args::<S>(&args, Backends::probe, &mut out) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             report_error(&error);

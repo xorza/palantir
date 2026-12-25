@@ -210,11 +210,14 @@ impl<'a> MenuBar<'a> {
         {
             let len = titles.len();
             let to = (if step > 0 { at + 1 } else { at + len - 1 }) % len;
-            if menu.carries_focus(ui) {
-                ui.move_focus_by_key(titles[to]);
+            // Past the only title there is nowhere to go, and focus stays on its row.
+            if to != at {
+                if menu.carries_focus(ui) {
+                    ui.move_focus_by_key(titles[to]);
+                }
+                menu.trigger.release(ui);
+                open = Some(OpenMenu::below(titles[to]));
             }
-            menu.trigger.release(ui);
-            open = Some(OpenMenu::below(titles[to]));
         }
         // Read only while a menu is open: the read wakes a frame on every pointer move.
         let pointer = open.and_then(|_| ui.pointer_pos());

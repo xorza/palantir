@@ -3,7 +3,6 @@
 use crate::common::content_hash::ContentHash;
 use crate::host::harness::Harness;
 use crate::primitives::brush::fill_kind::FillKind;
-use crate::primitives::brush::gradient::Spread;
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
@@ -42,7 +41,7 @@ use glam::{UVec2, Vec2};
 fn gradient_resolution_runs_once_per_id_and_restarts_each_encode() {
     let gradient = RecordedGradient {
         axis: FillAxis::from_lanes([1.0, 0.0, 0.0, 1.0]),
-        kind: FillKind::linear(Spread::Pad),
+        kind: FillKind::LINEAR,
         ramp: ColorRamp::from([RgbaF32::BLACK, RgbaF32::WHITE]),
     };
     let gradients = [gradient];

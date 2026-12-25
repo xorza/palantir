@@ -133,9 +133,11 @@ impl AxisSlot {
     /// [`Measured`]), given the driver's `inner_stable_from` and the padding-inclusive content and
     /// floor it answered.
     ///
-    /// A Fixed axis reads no offer. Otherwise the fold must hold (Fill does not read `available`;
-    /// Hug reads it only through its cap, free once the offer is past the content) and so must
-    /// the driver's: what the node hands its children must not fall below `inner_stable_from`.
+    /// A Fixed axis reads no offer, so it holds from none, and from the offer itself where a
+    /// negative margin past the node's own size left the offer under zero. Otherwise the fold must
+    /// hold (Fill does not read `available`; Hug reads it only through its cap, free once the offer
+    /// is past the content) and so must the driver's: what the node hands its children must not fall
+    /// below `inner_stable_from`.
     ///
     /// Finite offers only: an unbounded Hug axis skips its floors, so an `INFINITY` offer is
     /// served only where it was measured.
@@ -146,7 +148,7 @@ impl AxisSlot {
         inner_stable_from: f32,
     ) -> f32 {
         if self.sizing.fixed_value().is_some() {
-            return 0.0;
+            return offer::held_at(0.0, self.available);
         }
         let own = if self.sizing.is_hug() {
             let floors = floor_plus_padding.max(self.intrinsic_min - self.margin);
@@ -285,6 +287,18 @@ mod tests {
                 20.0,
                 AT,
                 0.0,
+            ),
+            // Pulled out 4 px past its own size, it is offered what it takes, -4.
+            (
+                "fixed, pulled out",
+                AxisSlot {
+                    margin: -54.0,
+                    ..slot(Sizing::fixed(50.0), -4.0, 0.0)
+                },
+                60.0,
+                20.0,
+                0.0,
+                -4.0,
             ),
             (
                 "fill, driver holds anywhere",

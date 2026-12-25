@@ -1,10 +1,12 @@
 use super::*;
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::math::domain::MAX_LANE;
+use crate::primitives::paint::raster_image::RasterOutcome;
 use crate::text::font_scope::test_internals::INTER;
 use crate::text::font_source::FontSource;
 use crate::text::hard_lines::hard_lines;
 use crate::text::probe::{Caret, TextProbe};
+use crate::text::raster_edge_max::RasterEdgeMax;
 use crate::text::run_placement::RunPlacement;
 use std::ops;
 
@@ -967,7 +969,8 @@ fn ink_outsets_cover_what_the_rasterizer_draws() {
             );
             let (mut lo, mut hi) = (glam::IVec2::MAX, glam::IVec2::MIN);
             for glyph in &placed {
-                let Some(image) = m.rasterize_glyph(glyph.raster_key) else {
+                let outcome = m.rasterize_glyph(glyph.raster_key, RasterEdgeMax::FOREIGN);
+                let RasterOutcome::Image(image) = outcome else {
                     continue;
                 };
                 let top_left = glam::IVec2::new(
@@ -1110,7 +1113,10 @@ fn a_line_the_y_cull_leaves_out_draws_nothing_in_the_clip() {
             placement.bounds = None;
             m.extract_glyphs(request, placement, &mut placed);
             let glyph = placed[0];
-            let image = m.rasterize_glyph(glyph.raster_key).unwrap();
+            let outcome = m.rasterize_glyph(glyph.raster_key, RasterEdgeMax::FOREIGN);
+            let RasterOutcome::Image(image) = outcome else {
+                panic!("{outcome:?} is no image");
+            };
             let y = glyph.physical_pos.y - image.bearing.y;
             let rows = y..y + image.size.y as i32;
             assert!(

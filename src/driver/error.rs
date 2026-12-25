@@ -10,7 +10,8 @@ use std::fmt::{self, Display, Formatter};
 use std::time::Duration;
 
 /// Why a [`Locator`](crate::Locator) found no one place in the last frame. Each case says what
-/// corrects the locator, as an agent or a script reads it. Non-exhaustive, as a locator may learn
+/// corrects the locator, as an agent or a script reads it; an `assert!` instead would end the host
+/// on an agent's number. Non-exhaustive, as a locator may learn
 /// a new way to miss.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -54,6 +55,11 @@ pub enum LocateError {
         locator: String,
         /// The matches the target has.
         count: usize,
+    },
+    /// The place is at no finite point, which no pointer can go to.
+    NotFinite {
+        /// The locator, as its `Debug` writes it.
+        locator: String,
     },
     /// The app names the place and cannot give it, for a reason of its own
     /// ([`LocateMiss::Refused`](crate::LocateMiss::Refused)).
@@ -106,6 +112,12 @@ impl Display for LocateError {
             Self::NoNth { locator, count } => {
                 write!(f, "{locator} picks past its last match; it has {count}")
             }
+            Self::NotFinite { locator } => {
+                write!(
+                    f,
+                    "{locator} is at no finite point; give it finite coordinates"
+                )
+            }
             Self::Refused { locator, reason } => write!(f, "{locator} has no place: {reason}"),
         }
     }
@@ -142,6 +154,8 @@ pub enum PlayError {
         /// The distance from the press to the release.
         travel: f32,
     },
+    /// A [`Scroll`](crate::Action::Scroll) step whose turn is not finite.
+    NotFinite,
     /// A picture of a region that holds no pixel of the window.
     EmptyRegion,
     /// A picture of a window that owes as many as it holds at once
@@ -208,6 +222,9 @@ impl Display for PlayError {
                  click; drag farther",
                 PointerKind::Mouse.drag_threshold()
             ),
+            Self::NotFinite => {
+                f.write_str("the wheel's turn is not finite; scroll by a finite one")
+            }
             Self::EmptyRegion => f.write_str("the region holds no pixel of the window"),
             Self::ScreenshotsFull => {
                 f.write_str("the window owes as many screenshots as it holds; try a frame later")

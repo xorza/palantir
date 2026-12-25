@@ -1,9 +1,11 @@
 use super::*;
 use crate::host::harness::Harness;
 use crate::primitives::geometry::spacing::Spacing;
+use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
 use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
 use crate::primitives::input::interaction::response::Response;
+use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::scene::layer::Layer;
@@ -282,6 +284,38 @@ fn the_arrows_move_between_menus_and_wrap() {
             }
         }
     }
+}
+
+/// Enter held on a title opens its menu and picks nothing: its repeats reach the first row, which
+/// they do not activate.
+#[test]
+fn a_held_enter_opens_a_menu_and_picks_nothing() {
+    let mut h = Harness::mono(SURFACE);
+    h.prime(2, |ui| {
+        build(ui);
+    });
+    h.key(Key::Tab);
+    frame(&mut h);
+    h.key_down(Key::Enter);
+    frame(&mut h);
+    for _ in 0..2 {
+        h.on_input(InputEvent::KeyDown {
+            key: Key::Enter,
+            repeat: true,
+            physical: Key::Enter,
+            text: KeyText::EMPTY,
+        });
+        assert_eq!(h.frame_value(build), None);
+    }
+    assert_eq!(open(&h), Some(0), "the menu stays open");
+    assert!(h.ui().is_focus_within(Menu::menu_id(title(0))), "premise");
+    h.key_up(Key::Enter);
+    h.key(Key::Enter);
+    assert_eq!(
+        h.frame_value(build),
+        Some("New"),
+        "a press of its own picks"
+    );
 }
 
 /// On a focused title, Down opens its menu on the first row and Up on the last, as the APG
@@ -665,5 +699,34 @@ fn a_title_under_a_dialog_the_menu_opened_switches_nothing() {
         }
         assert_eq!(open(&h), Some(u16::from(!shows)), "a dialog {shows}");
         assert_eq!(h.rect(dialog).is_some(), shows);
+    }
+}
+
+/// Left and Right in a bar of one title go nowhere: focus stays on the row it is on, and Escape in
+/// the next frame closes the menu.
+#[test]
+fn an_arrow_in_a_bar_of_one_title_keeps_focus_in_its_menu() {
+    for arrow in [Key::ArrowLeft, Key::ArrowRight] {
+        let mut h = Harness::mono(SURFACE);
+        let frame = |h: &mut Harness| {
+            h.frame(|ui| {
+                build_first(ui, 1);
+            });
+        };
+        frame(&mut h);
+        h.key(Key::Tab);
+        frame(&mut h);
+        h.key(Key::Enter);
+        frame(&mut h);
+        frame(&mut h);
+        let row = h.ui().focus();
+        assert!(h.ui().is_focus_within(Menu::menu_id(title(0))), "premise");
+        h.key(arrow);
+        frame(&mut h);
+        assert_eq!(h.ui().focus(), row, "{arrow:?}");
+        assert_eq!(open(&h), Some(0), "{arrow:?}");
+        h.key(Key::Escape);
+        frame(&mut h);
+        assert_eq!(open(&h), None, "{arrow:?}");
     }
 }

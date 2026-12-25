@@ -255,3 +255,30 @@ fn space_activates_a_focused_toggle() {
         }
     }
 }
+
+/// Space held on a focused toggle flips it once: the press does, its repeats do not.
+#[test]
+fn a_held_space_flips_a_toggle_once() {
+    use crate::primitives::input::input_event::InputEvent;
+    use crate::primitives::input::keyboard::key::Key;
+    use crate::primitives::input::keyboard::key_text::KeyText;
+
+    let kind = Toggle::Checkbox;
+    let mut h = Harness::mono(UVec2::new(300, 100));
+    let mut value = false;
+    h.frame_value(|ui| record_toggle(ui, kind, &mut value, false));
+    h.ui_mut()
+        .set_focus(row_id(kind, WidgetId::from_hash("toggle")));
+    let mut edges = Vec::new();
+    for repeat in [false, true, true] {
+        h.on_input(InputEvent::KeyDown {
+            key: Key::Char(' '),
+            repeat,
+            physical: Key::Char(' '),
+            text: KeyText::from_char(' '),
+        });
+        edges.push(h.frame_value(|ui| record_toggle(ui, kind, &mut value, false)));
+        assert!(value, "repeat {repeat}");
+    }
+    assert_eq!(edges, [[true, true], [false, false], [false, false]]);
+}

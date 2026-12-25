@@ -19,6 +19,7 @@
 - flexbox
 - custom panels
 - rich text edit
+- a pan of a scroll by a finger's drag
 - md viewer
 
 - check by hand, as no test can:
@@ -27,4 +28,6 @@
   - the glass goldens on adapters other than the ones they were drawn on
   - a close of a covered Wayland window and of a minimized Windows one
   - composing in one field, then clicking another, on Windows and Linux
+  - an Alt chord typed with Option on macOS, on a layout whose Option composes: Option+Z fires
+    Alt+Z, and the text still comes through
   - a touch the system takes back, on a touchscreen

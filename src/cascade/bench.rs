@@ -83,6 +83,7 @@ fn fixture(density: Density) -> Cascade {
             rect: Rect::new(0.0, 0.0, 1280.0, 800.0),
             transform: TranslateScale::IDENTITY,
             disabled: false,
+            invisible: false,
         });
     }
     cascade

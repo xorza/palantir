@@ -6,7 +6,7 @@ use winit::event::{
 use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 
 use crate::common::platform::{PLATFORM, Platform};
-use crate::host::winit::input::translator::{PointerTrace, Translator};
+use crate::host::winit::input::translator::Translator;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
@@ -101,70 +101,22 @@ fn pinch_translation_converts_and_drops_a_factor_no_zoom_can_be() {
     }
 }
 
-/// The recorder gets a logical position and the host the physical one it came from (what `Window::resync_pointer`
-/// re-divides on scale changes); a sent move traces as the OS move it would come from.
+/// A physical position reaches the recorder in the layout's logical px, (300, 120) at 2.5 as
+/// (120, 48), and a departure as one.
 #[test]
-fn a_move_emits_logical_and_traces_physical() {
+fn a_move_is_divided_by_the_scale() {
     let moved = cursor_moved(300.0, 120.0);
-    let mut emitted = Vec::new();
-    let trace = Translator::new(PLATFORM, WheelSteps::default).translate(&moved, 2.5, |event| {
-        emitted.push(event);
-    });
-
-    assert!(matches!(
-        emitted.as_slice(),
-        [InputEvent::PointerMoved(at)] if *at == Vec2::new(120.0, 48.0)
-    ));
-    assert_eq!(trace, PointerTrace::At(Vec2::new(300.0, 120.0)));
-    assert_eq!(PointerTrace::of_input(emitted[0], 2.5), trace);
-    assert_eq!(
-        PointerTrace::of_input(InputEvent::PointerMoved(Vec2::new(f32::NAN, 1.0)), 2.5),
-        PointerTrace::Unchanged,
-        "a move the input screen refuses moves no anchor",
-    );
-}
-
-/// A departure is traced as one, so the host drops a position it must not restate.
-#[test]
-fn a_departure_traces_gone_and_other_events_trace_nothing() {
     let left = WindowEvent::CursorLeft {
         device_id: DeviceId::dummy(),
     };
     let mut emitted = Vec::new();
-    assert_eq!(
-        Translator::new(PLATFORM, WheelSteps::default)
-            .translate(&left, 1.0, |event| emitted.push(event)),
-        PointerTrace::Gone,
-    );
-    assert!(matches!(emitted.as_slice(), [InputEvent::PointerLeft]));
-    assert_eq!(
-        PointerTrace::of_input(InputEvent::PointerLeft, 1.0),
-        PointerTrace::Gone
-    );
-    assert_eq!(
-        PointerTrace::of_input(
-            InputEvent::PointerPressed {
-                button: PointerButton::Left,
-                kind: PointerKind::Mouse
-            },
-            1.0
-        ),
-        PointerTrace::Unchanged,
-    );
-
-    assert_eq!(
-        Translator::new(PLATFORM, WheelSteps::default).translate(&pinch(0.5), 1.0, |_| {}),
-        PointerTrace::Unchanged,
-        "a gesture says nothing about where the pointer is",
-    );
-    assert_eq!(
-        Translator::new(PLATFORM, WheelSteps::default).translate(
-            &wheel(MouseScrollDelta::LineDelta(1.0, 1.0)),
-            1.0,
-            |_| {}
-        ),
-        PointerTrace::Unchanged,
-    );
+    let mut translator = Translator::new(PLATFORM, WheelSteps::default);
+    translator.translate(&moved, 2.5, |event| emitted.push(event));
+    translator.translate(&left, 2.5, |event| emitted.push(event));
+    assert!(matches!(
+        emitted.as_slice(),
+        [InputEvent::PointerMoved(at), InputEvent::PointerLeft] if *at == Vec2::new(120.0, 48.0)
+    ));
 }
 
 /// Each IME event as the crate's: preedit with ordered cursor, commit, disable as the empty preedit, enable as nothing.
@@ -221,9 +173,9 @@ fn feed<'e>(
     translator: &mut Translator,
     event: &'e WindowEvent,
     emitted: &mut Vec<InputEvent<'e>>,
-) -> PointerTrace {
+) {
     emitted.clear();
-    translator.translate(event, 2.0, |event| emitted.push(event))
+    translator.translate(event, 2.0, |event| emitted.push(event));
 }
 
 /// A tap is a click: one finger is the left button, pressed and released where it
@@ -252,10 +204,7 @@ fn one_finger_drives_the_pointer_and_holds_it() {
     let mut emitted = Vec::new();
 
     // Physical (200, 100) at scale 2 is logical (100, 50).
-    assert_eq!(
-        feed(&mut translator, &down, &mut emitted),
-        PointerTrace::At(Vec2::new(200.0, 100.0)),
-    );
+    feed(&mut translator, &down, &mut emitted);
     assert!(matches!(
         emitted.as_slice(),
         [
@@ -265,17 +214,10 @@ fn one_finger_drives_the_pointer_and_holds_it() {
     ));
 
     for event in &ignored {
-        assert_eq!(
-            feed(&mut translator, event, &mut emitted),
-            PointerTrace::Unchanged,
-            "{event:?}",
-        );
+        feed(&mut translator, event, &mut emitted);
         assert!(emitted.is_empty(), "{event:?} emitted {emitted:?}");
     }
-    assert_eq!(
-        feed(&mut translator, &right, &mut emitted),
-        PointerTrace::Unchanged,
-    );
+    feed(&mut translator, &right, &mut emitted);
     assert!(
         matches!(
             emitted.as_slice(),
@@ -287,15 +229,12 @@ fn one_finger_drives_the_pointer_and_holds_it() {
         "the right button is no part of the finger's press",
     );
 
-    assert_eq!(
-        feed(&mut translator, &moved, &mut emitted),
-        PointerTrace::At(Vec2::new(210.0, 100.0)),
-    );
+    feed(&mut translator, &moved, &mut emitted);
     assert!(matches!(
         emitted.as_slice(),
         [InputEvent::PointerMoved(p)] if *p == Vec2::new(105.0, 50.0)
     ));
-    assert_eq!(feed(&mut translator, &up, &mut emitted), PointerTrace::Gone);
+    feed(&mut translator, &up, &mut emitted);
     assert!(matches!(
         emitted.as_slice(),
         [
@@ -305,11 +244,7 @@ fn one_finger_drives_the_pointer_and_holds_it() {
         ] if *p == Vec2::new(105.0, 52.0)
     ));
 
-    assert_eq!(
-        feed(&mut translator, &mouse_back, &mut emitted),
-        PointerTrace::At(Vec2::new(40.0, 40.0)),
-        "the lifted finger gives the pointer back to the mouse",
-    );
+    feed(&mut translator, &mouse_back, &mut emitted);
     assert!(matches!(
         emitted.as_slice(),
         [InputEvent::PointerMoved(p)] if *p == Vec2::new(20.0, 20.0)
@@ -326,10 +261,7 @@ fn a_canceled_touch_cuts_its_press() {
     let mut emitted = Vec::new();
 
     feed(&mut translator, &down, &mut emitted);
-    assert_eq!(
-        feed(&mut translator, &cancel, &mut emitted),
-        PointerTrace::Gone
-    );
+    feed(&mut translator, &cancel, &mut emitted);
     assert!(matches!(
         emitted.as_slice(),
         [
@@ -337,11 +269,7 @@ fn a_canceled_touch_cuts_its_press() {
             InputEvent::PointerCanceled(PointerButton::Left),
         ]
     ));
-    assert_eq!(
-        feed(&mut translator, &next, &mut emitted),
-        PointerTrace::At(Vec2::new(8.0, 8.0)),
-        "the next finger takes the pointer",
-    );
+    feed(&mut translator, &next, &mut emitted);
 }
 
 /// A lost end does not leave touch dead: a start from the held finger cancels
@@ -357,18 +285,11 @@ fn a_lost_touch_end_does_not_hold_the_pointer() {
     let mut translator = Translator::new(PLATFORM, WheelSteps::default);
     let mut emitted = Vec::new();
 
-    assert_eq!(
-        feed(&mut translator, &blur, &mut emitted),
-        PointerTrace::Unchanged,
-        "with no finger down, focus loss says nothing about the pointer",
-    );
+    feed(&mut translator, &blur, &mut emitted);
     assert!(matches!(emitted.as_slice(), [InputEvent::SurfaceFocusLost]));
 
     feed(&mut translator, &down, &mut emitted);
-    assert_eq!(
-        feed(&mut translator, &restart, &mut emitted),
-        PointerTrace::At(Vec2::new(30.0, 30.0)),
-    );
+    feed(&mut translator, &restart, &mut emitted);
     assert!(matches!(
         emitted.as_slice(),
         [
@@ -379,27 +300,17 @@ fn a_lost_touch_end_does_not_hold_the_pointer() {
         ] if *p == Vec2::new(15.0, 15.0)
     ));
 
-    assert_eq!(
-        feed(&mut translator, &blur, &mut emitted),
-        PointerTrace::Gone
-    );
+    feed(&mut translator, &blur, &mut emitted);
     assert!(matches!(
         emitted.as_slice(),
         [InputEvent::SurfaceFocusLost, InputEvent::PointerLeft]
     ));
-    assert_eq!(
-        feed(&mut translator, &late_up, &mut emitted),
-        PointerTrace::Unchanged,
-    );
+    feed(&mut translator, &late_up, &mut emitted);
     assert!(
         emitted.is_empty(),
         "the forgotten finger emitted {emitted:?}"
     );
-    assert_eq!(
-        feed(&mut translator, &other, &mut emitted),
-        PointerTrace::At(Vec2::new(50.0, 50.0)),
-        "another finger takes the pointer",
-    );
+    feed(&mut translator, &other, &mut emitted);
 }
 
 /// A release names the logical key its press reported, by the physical key both came from:

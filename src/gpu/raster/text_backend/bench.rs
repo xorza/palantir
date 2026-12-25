@@ -347,7 +347,8 @@ impl Fixture {
         }
     }
 
-    /// `prepare` alone at `scale`: no flush, draw or submit.
+    /// `prepare` alone at `scale`: no flush, draw or submit, and what it queued for them dropped, so
+    /// a run's length costs its frames nothing.
     fn prepare(&mut self, scale: f32) {
         self.next_display_frame();
         self.backend.prepare_batch(
@@ -359,7 +360,7 @@ impl Fixture {
                 interned_text: self.store.text.interned(),
             },
         );
-        self.backend.tick_frame(&mut self.pool);
+        self.backend.tick_unflushed_frame(&mut self.pool);
     }
 
     /// Checks the atlas this fixture primed is recycling rectangles, the regime the churn arms
@@ -459,6 +460,7 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
         for step in 0..CHURN_SCALE_CYCLE {
             mixed.frame_batches(&batches(rung(step, TEXT_SCALE_STEP)));
         }
+        mixed.assert_evicting("mixed_stable_churn");
         let mut i = 0u32;
         b.iter(|| {
             mixed.frame_batches(&batches(churn_rung(i)));

@@ -190,6 +190,26 @@ fn each_refusal_names_its_line() {
             },
         ),
         ("hover 1,2 now", 1, ParseErrorKind::Extra("now".to_owned())),
+        (
+            "click \"A\" button left button right",
+            1,
+            ParseErrorKind::Extra("button".to_owned()),
+        ),
+        (
+            "click \"A\" mods ctrl button left mods shift",
+            1,
+            ParseErrorKind::Extra("mods".to_owned()),
+        ),
+        (
+            "shot a zoom 2 region 1,2,3,4 zoom 3",
+            1,
+            ParseErrorKind::Extra("zoom".to_owned()),
+        ),
+        (
+            "shot a region 1,2,3,4 region 1,2,3,4",
+            1,
+            ParseErrorKind::Extra("region".to_owned()),
+        ),
         ("type \"open", 1, ParseErrorKind::OpenQuote),
         (
             "key ctrl+banana",
@@ -401,6 +421,16 @@ fn a_shot_compares_with_an_earlier_run() {
     let report = String::from_utf8(report).unwrap();
     assert!(report.contains("pixels differ, by at most"), "{report}");
     assert!(second.0.join("view.diff.png").exists());
+
+    // The same picture again leaves no difference of the run before.
+    shot::play(
+        gpu.handles(),
+        &script("controls"),
+        against(&second, &first),
+        &mut Vec::new(),
+    )
+    .unwrap();
+    assert!(!second.0.join("view.diff.png").exists());
 
     let mut report = Vec::new();
     let other = Script::parse("size 160x100\nshot view\n").unwrap();

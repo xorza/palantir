@@ -21,12 +21,20 @@ its only substitution.
 - **A field takes the chords it binds and no others**, six of them, so an app's Ctrl+Shift+A
   reaches it past a focused field. Refused: every chord on an edit letter, which the field swallows
   and does nothing with.
+- **Home and End move an arrow group's focus to its first and last stop**, as the APG's listbox
+  does: "Moves visual focus to the first option"
+  ([select-only combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/)).
+  Refused: the keys in lists and menus alone, a setting on the group and two behaviors; the scroll
+  around the group, which leaves the focus on a row out of sight.
 - **A press focuses what it hit or a focusable ancestor of it**, never what lies under a cover.
 - **An event waits while one of its frame reads the state it changes.** A move waits for a press or
   release, a drag's end for the travel it came with, an arrow for typed keys, a composition for a
-  Tab. Cost: one frame, once a gesture.
+  Tab, a key for a click, as the app may move the focus by it. Cost: one frame, once a gesture.
   Refused: holding the pointer's leaving alone, with which a press reads the place a later move took
   it to.
+- **Held moves merge, but for the one that made a press a drag**, so a drag out and back inside one
+  frame is no click. The queue follows each press from its arrival. Refused: the origins of the
+  presses in flight, which miss a press that is itself held.
 - **A press says whether a mouse or a finger made it, and a finger has its own limits**, 18 px to a
   drag and 100 px between two taps, Flutter's
   [`kTouchSlop`](https://api.flutter.dev/flutter/gestures/kTouchSlop-constant.html) and
@@ -49,7 +57,10 @@ its only substitution.
   from a release with no position, which a mouse let go outside the window also is.
 - **Activation**: Space and Enter fold into one left click, a toggle takes Space alone, as
   WAI-ARIA leaves Enter to the form; a focused widget takes those keys and no letter, as a Qt or
-  GTK button accepts only the keys it acts on.
+  GTK button accepts only the keys it acts on. A held key activates once, its repeats taken and
+  read by none.
+- **A key under Option is the layout's own**, and its text what Option composed, so `alt+z` fires on
+  the key that types z. Refused: the composed character, which no chord names.
 - **A key that acts on a control shows its focus ring**, also where a click gave it the focus, so
   what the key opens takes the focus as after a Tab. Selectors 4 shows focus once a person uses the
   keyboard, though focus itself did not move

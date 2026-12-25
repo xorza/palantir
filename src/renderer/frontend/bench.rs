@@ -30,7 +30,11 @@ use std::hint::black_box;
 use std::time::Instant;
 
 const ROWS: usize = 1_024;
-const PHYSICAL: UVec2 = UVec2::new(128, 128);
+/// Blocks a row of the sheet, and a block's side: 32 × 32 blocks of 8 px, none over another, as
+/// blocks on one spot compose to the last alone.
+const SHEET_COLS: usize = 32;
+const BLOCK: f32 = 8.0;
+const PHYSICAL: UVec2 = UVec2::new(256, 256);
 
 #[derive(Clone, Copy, Debug)]
 enum FillCase {
@@ -80,13 +84,20 @@ impl ChromeBench {
         let chrome = fill_case.chrome();
         self.h.set_time(self.start.elapsed());
         let report = self.h.frame(|ui| {
-            for row in 0..ROWS {
-                Block::new()
-                    .id_salt(row)
-                    .size((8.0, 8.0))
-                    .chrome(chrome.clone())
-                    .show(ui);
-            }
+            Panel::canvas()
+                .id_salt("sheet")
+                .size(SizeSpec::FILL)
+                .show(ui, |ui| {
+                    for idx in 0..ROWS {
+                        let cell = Vec2::new((idx % SHEET_COLS) as f32, (idx / SHEET_COLS) as f32);
+                        Block::new()
+                            .id_salt(idx)
+                            .at(cell * BLOCK)
+                            .size((BLOCK, BLOCK))
+                            .chrome(chrome.clone())
+                            .show(ui);
+                    }
+                });
         });
         if report.paint == FramePaint::Skip {
             self.h.paint_full();
@@ -105,7 +116,7 @@ pub(crate) fn integration(c: &mut Criterion) {
         group.bench_function(Backend::Cpu.case(&case), |b| {
             let mut fixture = ChromeBench::new();
             for _ in 0..4 {
-                black_box(fixture.frame(fill_case));
+                assert_eq!(fixture.frame(fill_case), ROWS, "{case}: a quad a block");
             }
             let expected_gradients = match fill_case {
                 FillCase::Solid => 0,

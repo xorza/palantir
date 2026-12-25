@@ -194,6 +194,9 @@ impl PlaneWalk<'_> {
 
     fn on_evicted(&mut self, node: Visit, prev: NodeSnapshot) -> usize {
         // Rows → rowless: push everything the node was painting, then drop it.
+        if prev.parent_key != node.parent_key {
+            self.backdrops.note_reorder();
+        }
         self.raw_rects
             .extend(self.paints.slots[prev.paint_span.range()].screens());
         self.prev.remove(&node.widget_id);
@@ -236,6 +239,7 @@ impl PlaneWalk<'_> {
         // Exact-matched rows emit no content damage, but a pair whose paint order inverted still
         // flips its overlap; moved and added rows already cover theirs.
         if leg.order_inverted {
+            self.backdrops.note_reorder();
             self.emit_inverted_overlaps(node);
         }
 
@@ -249,6 +253,7 @@ impl PlaneWalk<'_> {
 
         // Reparent / plane move at identical content: damage the subtree's current extent.
         if prev.parent_key != parent_key {
+            self.backdrops.note_reorder();
             let extent = self.frame.cascade.subtree_paint_rects[i];
             damage::push_screen(self.raw_rects, extent);
         }
@@ -307,11 +312,14 @@ impl PlaneWalk<'_> {
     }
 
     /// Damage the overlap of every exact-matched row pair whose paint order inverted. Reached only
-    /// behind [`RowMatcher::has_order_inversion`](crate::damage::row_matcher::RowMatcher::has_order_inversion).
+    /// behind [`ChangedLeg::order_inverted`](crate::damage::row_matcher::ChangedLeg::order_inverted).
     fn emit_inverted_overlaps(&mut self, node: NodeId) {
         self.build_row_extents(node);
-        self.inversions
-            .push(self.raw_rects, self.matcher.matched_poss());
+        self.inversions.push(
+            self.raw_rects,
+            self.matcher.matched_poss(),
+            self.backdrops.reach(),
+        );
     }
 
     /// Screen extent per row of `node`'s paint span: chrome and shapes keep their `Paint.screen`; a

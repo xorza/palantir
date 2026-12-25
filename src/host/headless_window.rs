@@ -18,6 +18,7 @@ use crate::text::font_scope::FontScope;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::app::App;
 use crate::ui::frame_report::RecordedFrame;
+use crate::ui::resources::LoadEpochs;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::present::built_frame::CpuFrame;
 use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
@@ -118,8 +119,10 @@ impl HeadlessWindow {
         now: Duration,
     ) -> RecordedFrame {
         self.take_wake();
-        let recorded = self.frames.record(self.spec(target, now), app);
+        let before = self.cpu.resources.load_epochs();
+        let mut recorded = self.frames.record(self.spec(target, now), app);
         self.frames.finish_unpainted();
+        self.follow_loads(before, &mut recorded);
         record_window_commands(&mut self.frames, &mut self.commands);
         recorded
     }
@@ -150,12 +153,26 @@ impl HeadlessWindow {
         let HeadlessCanvas { device, target } = canvas;
         self.take_wake();
         let spec = self.spec(TargetKey::of(target), now);
-        let CpuFrame { recorded, built } = device.frame(&mut self.cpu, &mut self.frames, spec, app);
+        let before = self.cpu.resources.load_epochs();
+        let CpuFrame {
+            mut recorded,
+            built,
+        } = device.frame(&mut self.cpu, &mut self.frames, spec, app);
         if let Some(built) = device.to_submit(built) {
             let _ = device.submit(&mut self.frames, target, built);
         }
+        self.follow_loads(before, &mut recorded);
         record_window_commands(&mut self.frames, &mut self.commands);
         recorded
+    }
+
+    /// Ask for a frame where the one that ran loaded a font or an effect since `before`, as the
+    /// windowed host has every window follow a load.
+    fn follow_loads(&mut self, before: LoadEpochs, recorded: &mut RecordedFrame) {
+        if self.cpu.resources.load_epochs() != before {
+            self.frames.ui_mut().request_repaint();
+            recorded.repaint_requested = true;
+        }
     }
 
     fn take_wake(&mut self) {

@@ -12,8 +12,10 @@ use crate::host::winit::input::{
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
+use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 
 #[test]
 fn logical_keys_map_to_native_vocabulary() {
@@ -155,14 +157,15 @@ fn a_synthetic_press_is_dropped() {
     let physical = PhysicalKey::Code(KeyCode::Enter);
     let facts = |is_synthetic| KeyDownFacts {
         logical: &logical,
+        unmodified: logical_key(&logical),
         physical: &physical,
         text: Some("\r"),
         repeat: false,
         is_synthetic,
     };
-    assert!(key_down(facts(true), ModifiersState::empty()).is_none());
+    assert!(key_down(facts(true), ModifiersState::empty(), Platform::Linux).is_none());
     assert!(matches!(
-        key_down(facts(false), ModifiersState::empty()),
+        key_down(facts(false), ModifiersState::empty(), Platform::Linux),
         Some(Press {
             key_down: InputEvent::KeyDown {
                 key: Key::Enter,
@@ -173,6 +176,81 @@ fn a_synthetic_press_is_dropped() {
     ));
 }
 
+/// On macOS a key under Option alone is the layout's, and its text what Option composed: on a German
+/// layout Option+Z types Ω and Option+L types @. With Cmd held too, winit's logical key leaves
+/// Option out and Shift in, so it stands. Elsewhere Alt composes nothing, and the logical key stands.
+#[test]
+fn a_key_under_option_is_the_layouts_own() {
+    const ALT: ModifiersState = ModifiersState::ALT;
+    let cases = [
+        (Platform::Mac, ALT, "Ω", 'z', KeyCode::KeyY, 'z'),
+        (Platform::Mac, ALT, "@", 'l', KeyCode::KeyL, 'l'),
+        (
+            Platform::Mac,
+            ModifiersState::empty(),
+            "z",
+            'q',
+            KeyCode::KeyY,
+            'z',
+        ),
+        (
+            Platform::Mac,
+            ALT | ModifiersState::SUPER,
+            "+",
+            '=',
+            KeyCode::Equal,
+            '+',
+        ),
+        (
+            Platform::Mac,
+            ALT | ModifiersState::CONTROL,
+            "+",
+            '=',
+            KeyCode::Equal,
+            '+',
+        ),
+        (Platform::Linux, ALT, "Ω", 'z', KeyCode::KeyY, 'Ω'),
+    ];
+    for (platform, modifiers, logical, unmodified, code, want) in cases {
+        let facts = KeyDownFacts {
+            logical: &WinitKey::Character(logical.into()),
+            unmodified: Key::Char(unmodified),
+            physical: &PhysicalKey::Code(code),
+            text: Some(logical),
+            repeat: false,
+            is_synthetic: false,
+        };
+        let Some(Press {
+            key_down:
+                InputEvent::KeyDown {
+                    key,
+                    repeat,
+                    physical,
+                    text,
+                },
+            ..
+        }) = key_down(facts, modifiers, platform)
+        else {
+            panic!("{platform:?} {logical}: a press translates to a KeyDown");
+        };
+        assert_eq!(key, Key::Char(want), "{platform:?} {logical}");
+        let typed = if modifiers.super_key() { "" } else { logical };
+        assert_eq!(text.as_str(), typed, "{platform:?} {logical}");
+        if platform == Platform::Mac && modifiers == ALT {
+            let press = KeyPress {
+                key,
+                mods: normalize_modifiers(modifiers, platform),
+                repeat,
+                physical,
+                text,
+            };
+            let alt = |c| Shortcut::new(ShortcutMods::ALT, Key::Char(c));
+            assert!(alt(want).matches(press), "{logical}");
+            assert!(!alt('y').matches(press), "{logical}: not by its position");
+        }
+    }
+}
+
 /// Super has no `Modifiers` bit off macOS, so text typed under it is cleared; without Super it is kept.
 #[test]
 fn text_under_super_is_cleared() {
@@ -180,6 +258,7 @@ fn text_under_super_is_cleared() {
     let physical = PhysicalKey::Code(KeyCode::KeyL);
     let facts = KeyDownFacts {
         logical: &logical,
+        unmodified: logical_key(&logical),
         physical: &physical,
         text: Some("l"),
         repeat: false,
@@ -191,7 +270,7 @@ fn text_under_super_is_cleared() {
 }
 
 fn typed(facts: KeyDownFacts<'_>, modifiers: ModifiersState) -> KeyText {
-    match key_down(facts, modifiers) {
+    match key_down(facts, modifiers, Platform::Linux) {
         Some(Press {
             key_down: InputEvent::KeyDown { text, .. },
             ..
@@ -201,7 +280,7 @@ fn typed(facts: KeyDownFacts<'_>, modifiers: ModifiersState) -> KeyText {
 }
 
 fn overflow(facts: KeyDownFacts<'_>, modifiers: ModifiersState) -> Option<&str> {
-    key_down(facts, modifiers)
+    key_down(facts, modifiers, Platform::Linux)
         .expect("a press is input")
         .overflow
 }
@@ -217,6 +296,7 @@ fn text_past_a_key_overflows_into_committed_text() {
     let physical = PhysicalKey::Code(KeyCode::KeyA);
     let facts = |text| KeyDownFacts {
         logical: &logical,
+        unmodified: logical_key(&logical),
         physical: &physical,
         text: Some(text),
         repeat: false,

@@ -102,6 +102,13 @@ impl ShaperInner {
         self.cosmic.resolve(request)
     }
 
+    /// Runs `body` where measuring shapes buffers.
+    fn shaping(&mut self, body: impl FnOnce(&mut CosmicMeasure)) {
+        if !self.is_mono() {
+            body(&mut self.cosmic);
+        }
+    }
+
     #[inline]
     #[cfg_attr(
         not(feature = "internals"),
@@ -237,10 +244,31 @@ impl TextShaper {
         self.shared.inner.borrow_mut().resolve(request)
     }
 
-    /// Reports that `key` is no longer reachable through the reuse slot that owned it, so its
-    /// buffer ages on the short window. Silent for a non-resident key (every key under mono).
-    pub(crate) fn supersede(&self, key: TextShapeKey) {
-        self.shared.inner.borrow_mut().cosmic.supersede(key);
+    /// A reuse row begins to answer through `key`, which pairs with one [`Self::supersede`] or
+    /// [`Self::release`]. All three do nothing under mono, which shapes no buffer.
+    pub(super) fn hold(&self, key: TextShapeKey) {
+        self.shared
+            .inner
+            .borrow_mut()
+            .shaping(|cosmic| cosmic.hold(key));
+    }
+
+    /// A reuse row moved from `key` to another run or width, so where no other row holds it its
+    /// buffer ages on the short window.
+    pub(super) fn supersede(&self, key: TextShapeKey) {
+        self.shared
+            .inner
+            .borrow_mut()
+            .shaping(|cosmic| cosmic.supersede(key));
+    }
+
+    /// The widget of a reuse row that answered through `key` left, so where no other row holds it
+    /// its buffer ages as a rendered run does.
+    pub(super) fn release(&self, key: TextShapeKey) {
+        self.shared
+            .inner
+            .borrow_mut()
+            .shaping(|cosmic| cosmic.release(key));
     }
 
     pub(crate) fn shapes_buffers(&self) -> bool {
@@ -384,6 +412,10 @@ pub(crate) mod test_internals {
                 .cosmic
                 .resident_run(key)
                 .is_some()
+        }
+
+        pub(crate) fn cosmic_kept_len(&self) -> usize {
+            self.shared.inner.borrow().cosmic.kept_len()
         }
 
         pub(crate) fn drop_cosmic_buffers(&self) {

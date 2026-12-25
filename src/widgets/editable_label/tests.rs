@@ -161,6 +161,27 @@ fn a_double_click_opens_the_editor_and_enter_commits() {
     assert_eq!(h.ui().focus(), Some(id), "Enter gives the label the focus");
 }
 
+/// A double click and the text typed right behind it, all before one frame: the keys wait for the
+/// click to open the editor, so they replace its text.
+#[test]
+fn text_typed_right_behind_the_double_click_reaches_the_editor() {
+    let id = WidgetId::from_hash("label-typed-at-once");
+    let mut h = harness();
+    h.frame_value(|ui| record(ui, id, true));
+    h.double_click(id);
+    h.type_text("new");
+    h.key(Key::Enter);
+    let mut committed = None;
+    for _ in 0..8 {
+        h.step(|ui| {
+            if let Some(text) = record(ui, id, true).committed_text {
+                committed = Some(text);
+            }
+        });
+    }
+    assert_eq!(committed.as_deref(), Some("new"));
+}
+
 /// Enter and Escape leave the focus on the label, whose keys open the editor again, and on no
 /// label that takes none; an edit another widget's focus ends leaves it there.
 #[test]

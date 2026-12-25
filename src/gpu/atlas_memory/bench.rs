@@ -11,6 +11,7 @@ use crate::gpu::backdrop;
 use crate::gpu::bench_gpu::Timing;
 use crate::host::offscreen::OffscreenHost;
 use crate::ui;
+use std::fmt::Display;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
@@ -26,7 +27,7 @@ pub(crate) fn study<S: Scene>(args: &[String]) -> ExitCode {
     let frames = if timed { FRAMES } else { TEST_FRAMES };
     let backends = Backends::probe();
     if backends.gpu().is_none() {
-        return ExitCode::SUCCESS;
+        return report_error(&"it reads a GPU's atlases, and this run has none");
     }
     let gpu = backends.device(Timing::PassOnly);
     let mut report = Report::new(io::stdout().lock());
@@ -42,9 +43,9 @@ pub(crate) fn study<S: Scene>(args: &[String]) -> ExitCode {
 
 #[expect(
     clippy::print_stderr,
-    reason = "a study that cannot write its report says why where a person reads it"
+    reason = "a study that cannot run says why where a person reads it"
 )]
-fn report_error(error: &io::Error) -> ExitCode {
+fn report_error(error: &dyn Display) -> ExitCode {
     eprintln!("atlas memory: {error}");
     ExitCode::FAILURE
 }

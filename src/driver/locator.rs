@@ -138,11 +138,17 @@ impl<X> Locator<X> {
     /// # Errors
     ///
     /// [`LocateError`] when the target names no place, several and no pick, or fewer than the
-    /// pick.
+    /// pick, or when the point is not finite.
     pub fn find<A>(&self, app: &A, ui: &Ui) -> Result<Found, LocateError>
     where
         X: Locate<A>,
     {
+        let not_finite = || LocateError::NotFinite {
+            locator: format!("{self:?}"),
+        };
+        if !self.offset.is_finite() {
+            return Err(not_finite());
+        }
         let mut matches = Vec::new();
         self.find_each(app, ui, &mut matches)?;
         let found = match (self.nth, matches.as_slice()) {
@@ -158,12 +164,16 @@ impl<X> Locator<X> {
                 count: matches.len(),
             })?,
         };
+        let point = found.point + self.offset;
+        if !point.is_finite() {
+            return Err(not_finite());
+        }
         Ok(Found {
             rect: Rect {
                 min: found.rect.min + self.offset,
                 size: found.rect.size,
             },
-            point: found.point + self.offset,
+            point,
         })
     }
 

@@ -55,6 +55,24 @@ pub(crate) struct BarGeometry {
     pub(crate) max_offset: f32,
 }
 
+/// How far past its content a scroll lets its offset go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PanBand {
+    /// The overflow floored at zero, widened by the content margin: the band a settled offset is
+    /// clamped into.
+    Natural,
+    /// The raw endpoints a zoomable scroll pans between, keeping the underflow a pivot zoom leaves
+    /// on content smaller than the viewport.
+    ZoomRubberBand,
+}
+
+/// The least and the greatest offset, each axis on its own.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct OffsetBounds {
+    pub(crate) lo: Vec2,
+    pub(crate) hi: Vec2,
+}
+
 /// The box an offset is solved in: content, viewport, and how far past either edge the offset may
 /// roam.
 #[derive(Clone, Copy, Debug)]
@@ -72,14 +90,54 @@ impl ScrollBounds {
         Vec2::new(content.w - self.viewport.w, content.h - self.viewport.h)
     }
 
-    /// The farthest offset a settled scroll holds at `zoom`: its overflow, floored at zero, and the
-    /// margin past it.
+    /// The offsets a scroll pans between at `zoom` in `band`.
     ///
-    /// Floored first, so the margin only widens the range. The margin on the raw overflow would
-    /// put the far end before the near one once the content fits, shoving it sideways.
-    pub(crate) fn farthest(self, zoom: f32) -> Vec2 {
-        let [_, _, right, bottom] = self.content_margin.to_array();
-        self.overflow(zoom).max(Vec2::ZERO) + Vec2::new(right, bottom) * zoom
+    /// The natural overflow is floored at zero before the margin, so the margin only widens the
+    /// range: on the raw overflow it would put the far end before the near one once the content
+    /// fits, shoving it sideways. A pivot zoom may leave undersized content anywhere between the
+    /// two raw ends, so the rubber band takes them unfloored, in whichever order they fall.
+    pub(crate) fn offsets(self, zoom: f32, band: PanBand) -> OffsetBounds {
+        let [left, top, right, bottom] = self.content_margin.to_array();
+        let leading = Vec2::new(-left, -top) * zoom;
+        let trailing = Vec2::new(right, bottom) * zoom;
+        let overflow = self.overflow(zoom);
+        match band {
+            PanBand::Natural => OffsetBounds {
+                lo: leading,
+                hi: overflow.max(Vec2::ZERO) + trailing,
+            },
+            PanBand::ZoomRubberBand => OffsetBounds {
+                lo: leading.min(overflow + trailing),
+                hi: leading.max(overflow + trailing),
+            },
+        }
+    }
+
+    /// Where a scroll at `offset` rests: in the natural band, clamped into it. One that zooms keeps
+    /// its offset wherever some of the content shows, as a zoom about the pointer leaves it past
+    /// the band, and comes back into the band along an axis where none does.
+    pub(crate) fn settled(self, offset: Vec2, zoom: f32, band: PanBand) -> Vec2 {
+        let OffsetBounds { lo, hi } = self.offsets(zoom, band);
+        let along = |axis: Axis| {
+            let at = axis.main_v(offset);
+            let rests = match band {
+                PanBand::Natural => false,
+                PanBand::ZoomRubberBand => !self.strands(axis, at, zoom),
+            };
+            if rests {
+                at
+            } else {
+                at.clamp(axis.main_v(lo), axis.main_v(hi))
+            }
+        };
+        Vec2::new(along(Axis::X), along(Axis::Y))
+    }
+
+    /// Whether `offset` along `axis` leaves content that has a size wholly out of a view that has
+    /// one.
+    fn strands(self, axis: Axis, offset: f32, zoom: f32) -> bool {
+        let (content, view) = (axis.main(self.content) * zoom, axis.main(self.viewport));
+        content > 0.0 && view > 0.0 && (offset >= content || offset + view <= 0.0)
     }
 }
 
@@ -200,11 +258,12 @@ impl ScrollbarsDef {
 #[cfg(test)]
 mod tests {
     use crate::common::hash::Hasher;
+    use crate::primitives::geometry::size::Size;
     use crate::primitives::geometry::spacing::Spacing;
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::layout::scroll_axes::ScrollAxes;
     use crate::primitives::layout::sizing::{SizeSpec, Sizing};
-    use crate::scene::scrollbars_def::ScrollbarsDef;
+    use crate::scene::scrollbars_def::{PanBand, ScrollBounds, ScrollbarsDef};
     use glam::Vec2;
     use std::hash::Hasher as _;
 
@@ -291,5 +350,53 @@ mod tests {
             "the fit flag is set"
         );
         assert_eq!(hash(base), hash(fitted), "the fit flags stay out");
+    }
+
+    /// Content of 100 x 400 in a view of 200 x 200. The natural band is 0 across and 0..=200 down.
+    /// The rubber band is -100..=0 across, and a scroll that zooms leaves it freely until the
+    /// content's last pixel goes, at 100 past the start and at 200 short of it; then that axis
+    /// alone comes back. At zoom 2 content of 200 x 800 ends at 200 across, and its overflow down
+    /// is 600. Margins of 300 let content rest out of view; with no size there is nothing to show.
+    #[test]
+    fn a_scroll_rests_where_its_band_lets_it() {
+        let bounds = |w: f32, h: f32, margin: f32| ScrollBounds {
+            content: Size::new(w, h),
+            viewport: Size::new(200.0, 200.0),
+            content_margin: Spacing::all(margin),
+        };
+        let small = bounds(100.0, 400.0, 0.0);
+        let (natural, rubber) = (PanBand::Natural, PanBand::ZoomRubberBand);
+        for (bounds, zoom, band, offset, want) in [
+            (small, 1.0, natural, (50.0, 300.0), (0.0, 200.0)),
+            (small, 1.0, natural, (-50.0, 150.0), (0.0, 150.0)),
+            (small, 1.0, rubber, (99.0, 399.0), (99.0, 399.0)),
+            (small, 1.0, rubber, (100.0, 399.0), (0.0, 399.0)),
+            (small, 1.0, rubber, (99.0, 400.0), (99.0, 200.0)),
+            (small, 1.0, rubber, (-199.0, -199.0), (-199.0, -199.0)),
+            (small, 1.0, rubber, (-200.0, -200.0), (-100.0, 0.0)),
+            (small, 2.0, rubber, (199.0, 800.0), (199.0, 600.0)),
+            (small, 2.0, rubber, (200.0, 799.0), (0.0, 799.0)),
+            (
+                bounds(100.0, 400.0, 300.0),
+                1.0,
+                rubber,
+                (150.0, -250.0),
+                (150.0, -250.0),
+            ),
+            (
+                bounds(0.0, 0.0, 0.0),
+                1.0,
+                rubber,
+                (70.0, 70.0),
+                (70.0, 70.0),
+            ),
+        ] {
+            let got = bounds.settled(Vec2::from(offset), zoom, band);
+            assert_eq!(
+                got,
+                Vec2::from(want),
+                "{bounds:?} at {zoom}, {band:?}, {offset:?}"
+            );
+        }
     }
 }

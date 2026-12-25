@@ -1,5 +1,6 @@
 //! The chip that opens a color picker popup.
 
+use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::math::domain;
@@ -14,6 +15,14 @@ use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
 use crate::widgets::popup::trigger_state::{Opening, TriggerRow};
 use std::rc::Rc;
+
+/// The color the open panel left on its last pass, over the bound one it was given. A caller that
+/// adopts a color only on the commit gives that one again, and the chip shows what the panel does.
+#[derive(Clone, Copy, Debug)]
+struct Picked {
+    bound: RgbaF32,
+    color: RgbaF32,
+}
 
 /// A color chip that opens a [`ColorPicker`] popup when clicked.
 ///
@@ -61,8 +70,15 @@ impl<'a> ColorButton<'a> {
         let theme = Rc::clone(ui.theme());
         let slot = self.style.unwrap_or(&theme.color_picker);
         let side = domain::length_at_least(slot.chip_size, 1.0);
-        let response = self
-            .swatch
+        let bound = self.picker.color();
+        let mut swatch = self.swatch;
+        let id = swatch.resolve(ui);
+        let chip = ui
+            .state::<Picked>(id)
+            .filter(|picked| picked.bound == bound)
+            .map_or(bound, |picked| picked.color);
+        let response = swatch
+            .color(chip)
             .style(slot)
             .default_size((Sizing::fixed(side), Sizing::fixed(side)))
             .show(ui);
@@ -70,12 +86,25 @@ impl<'a> ColorButton<'a> {
         let picker = self.picker.default_id(response.id.with("picker"));
         let opened = PopupTrigger::on(&response)
             .style(&slot.popup)
-            .show_as::<ColorButton<'static>, _>(ui, |ui| picker.show(ui));
-        let picked = opened.map(|opened| opened.inner);
+            .show_as::<ColorButton<'static>, _>(ui, |ui| picker.show_panel(ui));
+        let Some(panel) = opened.map(|opened| opened.inner) else {
+            ui.remove_state::<Picked>(id);
+            return ValueResponse {
+                response,
+                changed: false,
+                committed: false,
+            };
+        };
+        let color = panel.color;
+        ui.set_state(id, Picked { bound, color });
+        if color != chip {
+            // The chip records before the panel that moves its color.
+            ui.request_relayout();
+        }
         ValueResponse {
             response,
-            changed: picked.is_some_and(|picked| picked.changed),
-            committed: picked.is_some_and(|picked| picked.committed),
+            changed: panel.edit.changed,
+            committed: panel.edit.committed,
         }
     }
 }

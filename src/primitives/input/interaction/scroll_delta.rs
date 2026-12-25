@@ -34,8 +34,14 @@ impl ScrollDelta {
 
     /// This frame's pan in logical pixels: the precision source plus the notched one at `line_height` and a page of
     /// `viewport`; each widget picks its own line height (`Scroll` the theme's, `TextEdit` its font's).
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `line_height` is a [length](crate::widget::domain::is_length).
     #[inline]
+    #[track_caller]
     pub const fn pan(self, line_height: f32, viewport: Size) -> Vec2 {
+        domain::length(line_height);
         let WheelDelta {
             pixels,
             lines,
@@ -74,10 +80,12 @@ impl Default for ScrollDelta {
 
 #[cfg(test)]
 mod tests {
+    use crate::internals::panic_probe;
     use crate::primitives::geometry::size::Size;
     use crate::primitives::input::interaction::scroll_delta::{ScrollDelta, page_step};
     use crate::primitives::input::interaction::wheel_delta::WheelDelta;
     use crate::primitives::input::zoom_factor::ZoomFactor;
+    use crate::primitives::math::domain;
     use glam::Vec2;
 
     /// A page keeps 40 px or an eighth of the view, whichever keeps less, and never reaches 0.
@@ -131,5 +139,8 @@ mod tests {
             delta.pan(20.0, Size::new(100.0, 800.0)),
             Vec2::new(61.0, 1602.0)
         );
+        panic_probe::assert_panics_with(domain::LENGTH_RULE, || {
+            delta.pan(f32::NAN, Size::new(100.0, 800.0))
+        });
     }
 }

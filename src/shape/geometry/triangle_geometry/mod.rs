@@ -81,18 +81,24 @@ impl TriangleGeometry {
         Some(PlacedTriangle::rounded(corners, self.radius))
     }
 
+    /// Whether the corners lie on one line exactly, which no fit takes them off.
+    pub(crate) fn is_collinear(self) -> bool {
+        let [a, b, c] = self.corners;
+        (b - a).perp_dot(c - a) == 0.0
+    }
+
     pub(crate) fn hash_into(self, h: &mut Hasher) {
         for corner in self.corners {
-            corner.hash_visual(h);
+            corner.hash_eq(h);
         }
         self.radius.hash_visual(h);
         self.placement.hash_into(h);
     }
 }
 
-/// Whether the triangle `corners` paints nothing: twice its area over its longest edge squared, a
+/// Whether the placed triangle `corners` paints nothing: twice its area over its longest edge squared, a
 /// measure no uniform scale moves, rounds to none. Rounding stays inside the triangle.
-pub(crate) fn area_is_paint_empty([a, b, c]: [Vec2; 3]) -> bool {
+fn area_is_paint_empty([a, b, c]: [Vec2; 3]) -> bool {
     let ab = b - a;
     let ac = c - a;
     let bc = c - b;

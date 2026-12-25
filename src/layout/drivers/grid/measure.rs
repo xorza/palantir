@@ -2,6 +2,7 @@
 
 use crate::primitives::layout::offer;
 
+use crate::layout::drivers::grid::grid_axis::GridAxis;
 use crate::layout::drivers::grid::{Grid, SpanRound};
 use crate::layout::intrinsic::len_req::LenReq;
 use crate::layout::measured::ContentMeasure;
@@ -51,12 +52,12 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
             if t.sizing().is_hug() {
                 let range = pass.intrinsic_range(c, Axis::X);
                 let col_ranges = pass.grid_tracks_mut().ranges_mut(cols.id);
-                col_ranges.min[i] = col_ranges.min[i].max(range.min);
-                col_ranges.max[i] = col_ranges.max[i].max(range.max);
+                cols.raise(i, range.min, col_ranges.min);
+                cols.raise(i, range.max, col_ranges.max);
             } else if t.sizing().fill_weight().is_some() {
                 let min = pass.intrinsic(c, Axis::X, LenReq::MinContent);
                 let col_ranges = pass.grid_tracks_mut().ranges_mut(cols.id);
-                col_ranges.min[i] = col_ranges.min[i].max(min);
+                cols.raise(i, min, col_ranges.min);
             }
         }
         // After every span-1 cell, so a spanning cell grows only what they leave short; spans that
@@ -67,18 +68,18 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
             cols.distribute_span(span, range.min, col_ranges.min);
             cols.distribute_span(span, range.max, col_ranges.max);
         }
+        let col_ranges = pass.grid_tracks_mut().ranges_mut(cols.id);
+        GridAxis::settle(col_ranges.min, col_ranges.max);
     }
 
     // Resolve column widths, giving every cell a committed `available.w`: the widths a Fill or Fixed
-    // grid is arranged at, and the most a Hug grid can be. Only under an unbounded offer do cells of
-    // a Fill column stay unbounded.
+    // grid is arranged at, and the most a Hug grid can be. Under an unbounded offer a Fill column with
+    // a `max` takes it, and only one with none leaves its cells unbounded.
     let grid_sizing_w = tree.records.layout()[node.idx()].size.w();
     {
         let tracks = pass.grid_tracks_mut();
         tracks.resolve_axis(cols, inner_avail.w);
-        if inner_avail.w.is_finite() {
-            tracks.commit_fill(cols.id, cols.tracks);
-        }
+        tracks.commit_fill(cols.id, cols.tracks);
         tracks.resolve_fixed(rows.id, rows.tracks);
     }
 
@@ -90,8 +91,8 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
 
         let avail = {
             let tracks = &pass.grid_tracks_mut();
-            // INFINITY if any spanned track is unresolved: a Fill column under an unbounded offer,
-            // a row that is not Fixed.
+            // INFINITY if a spanned track has no size yet, a row that is not Fixed, or has that as
+            // its size, a Fill column under an unbounded offer.
             let avail_w = tracks.known_span_size(cols.id, cell.track_span(Axis::X), cols.gap);
             let avail_h = tracks.known_span_size(rows.id, cell.track_span(Axis::Y), rows.gap);
             Size::new(avail_w, avail_h)
@@ -103,10 +104,9 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
             let tracks = pass.grid_tracks_mut();
             for (axis, grid_axis) in [(Axis::X, cols), (Axis::Y, rows)] {
                 let span = cell.track_span(axis);
-                let i = span.start as usize;
-                if span.len == 1 && grid_axis.tracks[i].sizing().fill_weight().is_some() {
-                    let extent = &mut tracks.extents_mut(grid_axis.id)[i];
-                    *extent = extent.max(axis.main(d.size));
+                if span.len == 1 {
+                    let extents = tracks.extents_mut(grid_axis.id);
+                    grid_axis.raise(span.start as usize, axis.main(d.size), extents);
                 }
             }
         }
@@ -119,14 +119,9 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
         let row_span = cell.track_span(Axis::Y);
         if row_span.len == 1 {
             let row = row_span.start as usize;
-            let sizing = rows.tracks[row].sizing();
-            if sizing.is_hug() || sizing.fill_weight().is_some() {
-                let row_ranges = pass.grid_tracks_mut().ranges_mut(rows.id);
-                row_ranges.min[row] = row_ranges.min[row].max(d.floor.h);
-                if sizing.is_hug() {
-                    row_ranges.max[row] = row_ranges.max[row].max(d.size.h);
-                }
-            }
+            let row_ranges = pass.grid_tracks_mut().ranges_mut(rows.id);
+            rows.raise(row, d.floor.h, row_ranges.min);
+            rows.raise(row, d.size.h, row_ranges.max);
         }
     }
 
@@ -138,6 +133,8 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
         rows.distribute_span(span, floor, row_ranges.min);
         rows.distribute_span(span, size, row_ranges.max);
     }
+    let row_ranges = pass.grid_tracks_mut().ranges_mut(rows.id);
+    GridAxis::settle(row_ranges.min, row_ranges.max);
 
     // Resolve row heights. Fill rows are left uncommitted: the `resolved` marking is inert here
     // (its reader already ran); only the recorded `sizes` matter.
@@ -160,6 +157,7 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> C
             let extents = pass.grid_tracks_mut().extents_mut(grid_axis.id);
             grid_axis.distribute_span(span, need, extents);
         }
+        pass.grid_tracks_mut().settle_extents(grid_axis.id);
     }
 
     // Returned content size: non-Fill track sizes, what the Fill tracks hold

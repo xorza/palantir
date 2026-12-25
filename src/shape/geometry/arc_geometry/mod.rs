@@ -4,7 +4,7 @@ use crate::common::hash::Hasher;
 use crate::primitives::geometry::circular_arc::{ArcExtent, CircularArc};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
-use crate::primitives::math::domain::is_invisible;
+use crate::primitives::math::domain::{self, is_invisible};
 use crate::primitives::math::float_hash::FloatHash;
 use crate::primitives::math::libm_ext::LibmVec2;
 use crate::primitives::math::nan::NanCheck;
@@ -26,10 +26,11 @@ pub(crate) struct ArcGeometry {
 
 impl ArcGeometry {
     /// What the arc draws in an owner of `owner_size`, ended by `cap`, `width` across; an arc of
-    /// no length, its radius or its sweep rounding to none, paints its cap.
+    /// no length, its radius or its sweep rounding to none, paints its cap. It starts within one
+    /// turn, so a large angle does not swallow the sweep in the sum that ends it.
     pub(crate) fn place(self, owner_size: Size, cap: LineCap, width: f32) -> PlacedStroke {
         let rect = geometry::layout_rect(self.local_rect, owner_size);
-        let arc = CircularArc::inscribed(rect, self.start_angle, self.extent);
+        let arc = CircularArc::inscribed(rect, domain::one_turn(self.start_angle), self.extent);
         let point = if is_invisible(arc.radius) {
             arc.center
         } else if is_invisible(arc.extent.sweep().abs()) {

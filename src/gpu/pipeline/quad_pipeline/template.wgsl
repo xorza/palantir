@@ -24,7 +24,7 @@ struct TemplateOut {
     @location(9) @interpolate(flat) fill_axis: vec4<f32>,
     @location(10) @interpolate(flat) inverse_size: vec2<f32>,
     @location(11) @interpolate(flat) chain: u32,
-    // How deep the shape's deepest point lies inside every edge.
+    // How deep the shape's deepest point lies inside it.
     @location(12) @interpolate(flat) inradius: f32,
 };
 

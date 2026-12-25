@@ -709,3 +709,24 @@ fn a_narrowed_or_dropped_config_coerces_the_stored_zoom() {
         "clamped by its range",
     );
 }
+
+/// A pointer that leaves right behind a pinch leaves the zoom its pivot, whether a frame ran between
+/// the two or not: doubled about (5, 5) from offset 0, the view moves by 5 * 2 - 5 = 5.
+#[test]
+fn a_pointer_that_leaves_behind_a_pinch_keeps_the_pivot() {
+    for frame_between in [false, true] {
+        let mut h = Harness::mono(SURFACE);
+        h.prime(2, |ui| zoom_driven(ui, &[]));
+        h.hover(Vec2::splat(5.0));
+        h.frame(|ui| zoom_driven(ui, &[]));
+        h.on_input(InputEvent::Pinch(ZoomFactor::new(2.0).unwrap()));
+        if frame_between {
+            h.frame(|ui| zoom_driven(ui, &[]));
+        }
+        h.on_input(InputEvent::PointerLeft);
+        h.frame(|ui| zoom_driven(ui, &[]));
+        let state = read_state(&h);
+        assert_eq!(state.zoom(), 2.0);
+        assert_eq!(state.offset(), Vec2::splat(5.0), "between: {frame_between}");
+    }
+}

@@ -57,9 +57,9 @@ pub(super) fn clip_screen(screen: Rect, clip: Option<Rect>) -> Rect {
 /// each glyph on the pixel grid, the cascade lifts at the unsnapped scale and the exact ink.
 #[inline]
 fn inflate_text_damage(screen: Rect, inked: Size, display_scale: f32, clip: Option<Rect>) -> Rect {
-    // `screen` is already clipped, so a fully-off-clip run has collapsed to zero on an axis.
-    // Padding it would re-grow it across the clip edge and fabricate a damage sliver for offscreen
-    // text. Leave a non-paintable box empty; `is_paint_empty` also covers NaN and near-zero.
+    // A run with no ink on screen has no slack. `screen` is already clipped, so one all past the
+    // clip has collapsed to no size on an axis, and the pad would grow it back over the clip's edge
+    // as damage for text no one sees.
     if screen.is_paint_empty() {
         return screen;
     }
@@ -366,8 +366,7 @@ impl PaintRectCtx<'_> {
                         spun_if_animated(paint.bbox_local(*geometry, layout_rect.size), idx),
                         shape_clip,
                     ),
-                    // Bounded by the rect the encoder draws, which overflows the base under
-                    // `Fit::Natural`.
+                    // Bounded by the rect the encoder draws.
                     ShapeRecord::Closed {
                         geometry: ClosedGeometry::Box(geometry),
                         paint:

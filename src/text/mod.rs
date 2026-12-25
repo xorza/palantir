@@ -47,6 +47,7 @@ pub(crate) mod key;
 mod mono;
 pub(crate) mod placed_glyph;
 pub(crate) mod probe;
+pub(crate) mod raster_edge_max;
 pub(crate) mod request;
 mod root;
 pub(crate) mod run;
@@ -90,10 +91,10 @@ pub(crate) fn paint_slack(inked: Size, display_scale: f32) -> Size {
     )
 }
 
-/// Frames a *rendered* run's shaped buffer survives untouched: the floor of the cache's protected
-/// tier (each entry adds its share of [`RENDERED_RUN_KEEP_SPREAD_MASK`]), and the ceiling the
-/// glyph-template window (`gpu::raster::text_backend::encode::cache::ENCODED_CACHE_KEEP_FRAMES`)
-/// must stay under.
+/// Frames a *rendered* run's shaped buffer survives untouched once no widget shows it: the floor
+/// of the cache's protected tier (each entry adds its share of [`RENDERED_RUN_KEEP_SPREAD_MASK`]),
+/// and the ceiling the glyph-template window
+/// (`gpu::raster::text_backend::encode::cache::ENCODED_CACHE_KEEP_FRAMES`) must stay under.
 ///
 /// Ordered, not equal: if the buffer expired first, a miss the encoder counted as cheap would
 /// reshape from source. Both count host frames off the cache's one clock. Lives here because
@@ -121,10 +122,11 @@ pub(crate) const RENDERED_RUN_KEEP_SPREAD_MASK: u64 = 15;
 /// (may return). It is a demotion: four frames of grace let an oscillating label or a reversing
 /// drag still hit.
 ///
-/// Refused: reference-counted retention. `EncodedKey` embeds [`key::TextShapeKey`], so a width
-/// drag mints an encoded entry per frame; holding its buffer strongly pins
-/// `runs × (window + 1)` buffers, holding it weakly leaves buffers dying under live entries, so
-/// the restore path (`ShapedTextRef`, `InternedText`, `CosmicMeasure::ensure_buffer`) must stay.
+/// Refused: counting the encoded runs that read a buffer beside the rows that hold it.
+/// `EncodedKey` embeds [`key::TextShapeKey`], so a width drag mints an encoded entry per frame;
+/// holding its buffer strongly pins `runs × (window + 1)` buffers, holding it weakly leaves
+/// buffers dying under live entries, so the restore path (`ShapedTextRef`, `InternedText`,
+/// `CosmicMeasure::ensure_buffer`) must stay.
 pub(crate) const PROBATION_KEEP_FRAMES: u64 = 4;
 
 #[cfg(feature = "internals")]

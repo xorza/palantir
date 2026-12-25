@@ -71,11 +71,10 @@ impl ImageRegistry {
         }
     }
 
-    /// Open a window's frame, of display frame `frame`, which carries every image that streams one
-    /// share on.
-    pub(crate) fn advance_streams(&self, frame: u64) {
+    /// [`ImageStore::open_frame`].
+    pub(crate) fn open_frame(&self, frame: u64) {
         if let Some(store) = &self.inner.store {
-            store.advance_streams(frame);
+            store.open_frame(frame);
         }
     }
 

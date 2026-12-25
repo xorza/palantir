@@ -25,7 +25,7 @@ use glam::{UVec2, Vec2};
 fn a_turned_strokes_payload_carries_its_pivot_in_the_logical_frame() {
     use crate::internals::paint_capture::PaintCall;
     use crate::shape::Shape;
-    use crate::shape::paint_animation::{PaintAnimation, PaintRepeat};
+    use crate::shape::paint_animation::PaintAnimation;
     use std::f32::consts::{PI, TAU};
     use std::time::Duration;
 
@@ -55,9 +55,7 @@ fn a_turned_strokes_payload_carries_its_pivot_in_the_logical_frame() {
                     .size((Sizing::fixed(80.0), Sizing::fixed(40.0)))
                     .show(ui, |ui| {
                         let turn = PaintAnimation::turn(0.0, 1.0)
-                            .with_started_at(Duration::ZERO)
-                            .with_period(Duration::from_secs_f32(TAU / 1.0))
-                            .with_repeat(PaintRepeat::Forever);
+                            .with_period(Duration::from_secs_f32(TAU / 1.0));
                         let shape = match spun {
                             Spun::Polyline => ui.add_shape(
                                 Shape::polyline(&[Vec2::new(10.0, 10.0), Vec2::new(70.0, 30.0)]),

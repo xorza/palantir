@@ -9,7 +9,7 @@ mod visibility;
 use std::sync::Arc;
 use std::time::Instant;
 
-use glam::{UVec2, Vec2};
+use glam::UVec2;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::WindowEvent;
 use winit::window::Window as WinitWindow;
@@ -26,7 +26,7 @@ use crate::host::realtime_clock::RealtimeClock;
 use crate::host::winit::frame_pace::FramePace;
 use crate::host::winit::frame_present::FramePresent;
 use crate::host::winit::frame_summary::FrameSummary;
-use crate::host::winit::input::translator::{PointerTrace, Translator};
+use crate::host::winit::input::translator::Translator;
 use crate::host::winit::remote::remote_end::RemoteEnd;
 use crate::host::winit::user_event::{LoseTask, QueryTask, ShotAsk};
 use crate::host::winit::window::applied_levels::{AppliedLevels, ImeChange};
@@ -39,6 +39,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::input::input_event::InputEvent;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::app::App;
+use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::present::built_frame::{BuiltFrame, CpuFrame};
 use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
@@ -75,34 +76,6 @@ impl FrameTurn {
     }
 }
 
-/// Where the pointer is, and the scale the recorder was last told it in: one fact, since
-/// staleness is noticed by comparing that scale with the current one.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct PointerAnchor {
-    physical: Vec2,
-    scale: f32,
-}
-
-impl PointerAnchor {
-    const fn after(held: Option<Self>, trace: PointerTrace, scale: f32) -> Option<Self> {
-        match trace {
-            PointerTrace::Unchanged => held,
-            PointerTrace::At(physical) => Some(Self { physical, scale }),
-            PointerTrace::Gone => None,
-        }
-    }
-
-    /// Adopt `scale`; returns the logical position to re-tell the recorder, or `None` if the
-    /// scale has not moved.
-    fn restate_at(&mut self, scale: f32) -> Option<Vec2> {
-        if self.scale == scale {
-            return None;
-        }
-        self.scale = scale;
-        Some(self.physical / scale)
-    }
-}
-
 /// The key of the texture `surface` hands a frame.
 pub(super) fn target_key(surface: &WindowSurface) -> TargetKey {
     TargetKey {
@@ -129,7 +102,6 @@ pub(super) struct Window {
     input_epoch: Instant,
     frame_set: FrameSet,
     facts: SystemFacts,
-    pointer: Option<PointerAnchor>,
     remote: RemoteEnd,
 }
 
@@ -172,7 +144,6 @@ impl Window {
             input_epoch: Instant::now(),
             frame_set: FrameSet::claim(),
             facts: SystemFacts::new(placement, inner_size),
-            pointer: None,
             remote: RemoteEnd::default(),
         };
         window.ask_frame();
@@ -198,20 +169,17 @@ impl Window {
         let now = self.input_epoch.elapsed();
         let frames = &mut self.frames;
         let mut repaint_requested = false;
-        let trace = self.translator.translate(event, scale, |input| {
+        self.translator.translate(event, scale, |input| {
             repaint_requested |= frames.on_input(input, now).repaint_requested;
         });
-        self.note_pointer(trace, scale);
         repaint_requested
     }
 
     /// Deliver `event`, in logical px, as [`Self::on_window_event`] does, then ask for a frame, so
     /// the sender sees one that ran after it.
     pub(super) fn on_sent_input(&mut self, event: InputEvent<'_>) {
-        let scale = self.translation_scale();
         let now = self.input_epoch.elapsed();
         self.frames.on_input(event, now);
-        self.note_pointer(PointerTrace::of_input(event, scale), scale);
         self.remote.note_sent();
         self.pace.next = FramePresent::Immediate;
     }
@@ -232,24 +200,8 @@ impl Window {
     /// The live scale would misplace a click queued before a user-scale write lands.
     fn translation_scale(&self) -> f32 {
         self.frames
-            .laid_out_scale()
+            .arranged_scale()
             .unwrap_or_else(|| self.effective_scale())
-    }
-
-    const fn note_pointer(&mut self, trace: PointerTrace, scale: f32) {
-        self.pointer = PointerAnchor::after(self.pointer, trace, scale);
-    }
-
-    /// Re-tell the recorder where the pointer is when the effective scale has moved: the pointer
-    /// outlives its event, so otherwise the new layout is hit-tested against an old point.
-    fn resync_pointer(&mut self) {
-        let scale = self.effective_scale();
-        if let Some(anchor) = &mut self.pointer
-            && let Some(logical) = anchor.restate_at(scale)
-        {
-            let now = self.input_epoch.elapsed();
-            self.frames.on_input(InputEvent::PointerMoved(logical), now);
-        }
     }
 
     /// Physical pixels per logical pixel as the app sees them (platform times app), read live
@@ -335,21 +287,21 @@ impl Window {
         );
 
         let ran = if runs {
-            // The close-request frame runs while hidden, and showing again skips the hidden span
-            // assuming no frame ran in it. Restart the span here, or a vetoed close lets the skip
-            // move the origin past this frame's stamp and the frame clock goes backwards.
-            self.visibility.restart(Instant::now());
-            // Before the display is minted, so a frame at a new scale hit-tests in the same space.
-            self.resync_pointer();
             // Before the record, which reads whether the target still holds the last frame.
             if self.surface.prepare(core.device.gpu()) == Prepared::Rebuilt {
                 self.frames.invalidate_target_contents();
             }
+            // One reading, after the rebuild above, which can wait on the device. The close-request
+            // frame runs while hidden, and showing again skips the hidden span assuming no frame ran
+            // in it: the span starts again at this frame's own stamp, or a vetoed close lets the
+            // skip move the origin past the stamp and the frame clock goes backwards.
+            let now = Instant::now();
+            self.visibility.restart(now);
             let spec = FrameSpec {
                 target: target_key(&self.surface),
                 system_scale: self.system_scale,
                 refresh_millihertz: facts.refresh_millihertz,
-                now: self.clock.now(),
+                now: self.clock.at(now),
             };
             let HostCore { cpu, device } = core;
             let frame = device.frame(cpu, &mut self.frames, spec, app);
@@ -512,12 +464,12 @@ impl Window {
     }
 }
 
-/// A frame a window ran: its summary, and whether the other windows follow it.
+/// A frame a window ran: its summary, and what the other windows follow it for.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RanFrame {
     pub(super) summary: FrameSummary,
     /// [`RecordedFrame::leads`](crate::ui::frame_report::RecordedFrame::leads).
-    pub(super) leads: bool,
+    pub(super) leads: Option<FrameCause>,
 }
 
 #[cfg(test)]

@@ -166,6 +166,9 @@ fn wheel_lines(
 #[derive(Clone, Copy, Debug)]
 struct KeyDownFacts<'a> {
     logical: &'a WinitKey,
+    /// The layout's key with no modifier applied
+    /// (`KeyEventExtModifierSupplement::key_without_modifiers`).
+    unmodified: Key,
     physical: &'a PhysicalKey,
     text: Option<&'a str>,
     repeat: bool,
@@ -202,15 +205,33 @@ struct Press<'a> {
 ///
 /// - A synthetic press is dropped: X11 and Windows send one per held key on
 ///   focus gain, which could submit a form nobody pressed a key at.
+/// - Where Option composes, the key under it is the layout's own and not the character it composed,
+///   as winit's `key_without_modifiers` is there "for key-bindings"
+///   ([docs](https://docs.rs/winit/0.30.13/winit/platform/modifier_supplement/trait.KeyEventExtModifierSupplement.html));
+///   the text is still the composed one. Under Cmd or Control winit leaves Option out itself, and
+///   Shift in. Refused: a retry in `Shortcut`, which cannot know the layout's letter.
 /// - Text typed with Super held is cleared: Super is a command modifier
 ///   everywhere (Cmd on macOS reaches `Modifiers::CTRL`), and `Modifiers` has
 ///   no Super bit on Windows and Linux.
 /// - Text past [`KeyText::CAPACITY`], as an emoji joined of several, overflows between two
 ///   characters into an [`InputEvent::ImeCommit`], which types it in place after the press.
-fn key_down(facts: KeyDownFacts<'_>, modifiers: ModifiersState) -> Option<Press<'_>> {
+fn key_down(
+    facts: KeyDownFacts<'_>,
+    modifiers: ModifiersState,
+    platform: Platform,
+) -> Option<Press<'_>> {
     if facts.is_synthetic {
         return None;
     }
+    let composed = platform.option_composes()
+        && modifiers.alt_key()
+        && !modifiers.super_key()
+        && !modifiers.control_key();
+    let key = if composed {
+        facts.unmodified
+    } else {
+        logical_key(facts.logical)
+    };
     // The platform's resolution of layout, dead keys and modifiers; `logical_key`
     // holds one character where a dead-key fallback produces two.
     let mut text = KeyText::EMPTY;
@@ -227,7 +248,7 @@ fn key_down(facts: KeyDownFacts<'_>, modifiers: ModifiersState) -> Option<Press<
     }
     Some(Press {
         key_down: InputEvent::KeyDown {
-            key: logical_key(facts.logical),
+            key,
             repeat: facts.repeat,
             physical: physical_key(*facts.physical),
             text,

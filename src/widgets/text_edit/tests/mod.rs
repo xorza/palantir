@@ -3,7 +3,7 @@ use crate::widgets::text_edit::edit_action::EditAction;
 use crate::widgets::text_edit::edit_state::EditState;
 use crate::widgets::text_edit::editor::{CaretMove, EditRules, Editor};
 use crate::widgets::text_edit::input_pass::{
-    KeyOutcome, ProbeMotion, ProbeTarget, apply_key as apply_editor_key,
+    KeyOutcome, ProbeMotion, ProbeTarget, apply_key as apply_editor_key, types,
 };
 use crate::widgets::text_edit::unicode::{
     line_range_at, next_grapheme_boundary, next_word_boundary, prev_grapheme_boundary,
@@ -64,6 +64,10 @@ impl FieldKeys {
         match EditAction::from_keypress(press) {
             Some(action) => {
                 action.exec(&mut editor, &self.clipboard);
+                false
+            }
+            None if types(press) => {
+                editor.insert_str(press.text.as_str());
                 false
             }
             None => apply_editor_key(&mut editor, press) == KeyOutcome::Blur,

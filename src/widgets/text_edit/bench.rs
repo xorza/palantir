@@ -58,6 +58,13 @@ fn settled(text: &mut String, case: &Case) -> Harness {
                     state.edit.caret = TextPos::downstream(text.len());
                 });
             run_frame(&mut h, text, case);
+            let lines = h
+                .ui_mut()
+                .with_state::<TextEditState, _>(editor_id(), |_, state| {
+                    assert_eq!(state.edit.selection_range(), Some(0..text.len()));
+                    state.selection_rects.len()
+                });
+            assert!(lines > 1, "{}: a selection of {lines} lines", case.name);
         }
     }
     h

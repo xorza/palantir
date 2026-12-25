@@ -162,8 +162,10 @@ fn a_layer_raised_from_an_unseen_scope_is_gone() {
         h.frame_value(record);
         h.frame_value(record);
         h.click(Vec2::new(20.0, 20.0));
+        let clicked = h.frame_value(record).0;
         h.key(Key::F5);
-        let read = h.frame_value(record);
+        let pressed = h.frame_value(record).1;
+        let read = (clicked, pressed);
         assert_eq!(read, (!seen, !seen), "{visibility:?}: what reaches Main");
         let hits = h.ui().cascade().hit_ids().any(|id| id == inside);
         assert_eq!(hits, seen, "{visibility:?}: the button takes hits");

@@ -128,12 +128,12 @@ const fn pin<T>(name: &'static str, want_size: usize, want_align: usize) -> Pin 
 
 /// Expected `size_of::<Ui>()` under `cfg(test)`, one value for both profiles: the scene's
 /// `cfg(debug_assertions)` check fields sit on each plane's `Tree`, which `Forest` heap-allocates.
-const UI_SIZE: usize = 3128;
+const UI_SIZE: usize = 3184;
 
 /// Expected `size_of::<WindowFrames>()` under `cfg(test)`, the only build this module compiles
 /// in. Test-only and bench-only cells are zero-sized in release, so read it as a drift tripwire,
 /// not the shipped footprint.
-const WINDOW_FRAMES_SIZE: usize = 6296;
+const WINDOW_FRAMES_SIZE: usize = 6360;
 
 /// The per-frame hot-struct inventory, one `pin::<Type>(name, size, align)` per row, driving
 /// [`print_hot_struct_sizes`] (`#[ignore]`; prints the live table) and
@@ -224,7 +224,7 @@ const PINS: &[Pin] = &[
     pin::<Text<'static>>("widgets::Text", 272, 8),
     pin::<Slider<'static>>("widgets::Slider", 192, 8),
     pin::<ProgressBar<'static>>("widgets::ProgressBar", 144, 8),
-    pin::<Splitter<'static>>("widgets::Splitter", 160, 8),
+    pin::<Splitter<'static>>("widgets::Splitter", 176, 8),
     pin::<Panel>("widgets::Panel", 256, 8),
     pin::<Block>("widgets::Block", 256, 8),
     pin::<Grid>("widgets::Grid", 256, 8),

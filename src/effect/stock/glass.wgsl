@@ -66,32 +66,38 @@ fn glass_lens(params: Params) -> GlassLens {
     );
 }
 
-// The rounded rect's signed distance at `p` from its top-left, and its outward unit normal there,
-// in its own frame. The distance gradient is in closed form: along the axis nearer the edge inside
-// the straight sides, from the corner's center within a rounded corner.
+// The rounded rect's signed distance at `p` from its top-left (`palantir_sdf_rounded_rect`), and
+// its outward unit normal there, in its own frame: the normal of the edge or the arc whose
+// distance is the largest.
 struct GlassEdge {
     distance: f32,
     outward: vec2<f32>,
 }
 
-fn glass_edge(p: vec2<f32>, size: vec2<f32>, radius: vec4<f32>) -> GlassEdge {
-    let half = size * 0.5;
-    let c = p - half;
-    let right = step(0.0, c.x);
-    let bottom = step(0.0, c.y);
-    let r = mix(mix(radius.x, radius.y, right), mix(radius.w, radius.z, right), bottom);
-    let q = abs(c) - (half - vec2<f32>(r));
-    let distance = min(max(q.x, q.y), 0.0) + length(max(q, vec2<f32>(0.0))) - r;
-    let side = select(vec2<f32>(-1.0), vec2<f32>(1.0), c >= vec2<f32>(0.0));
-    var outward: vec2<f32>;
-    if (q.x > 0.0 && q.y > 0.0) {
-        outward = side * normalize(q);
-    } else if (q.x > q.y) {
-        outward = vec2<f32>(side.x, 0.0);
-    } else {
-        outward = vec2<f32>(0.0, side.y);
+// `edge`, or the arc of radius `r` whose center lies `q` in from `p` toward `side`'s corner, where
+// `p` lies in that corner's square and the arc's distance is the larger.
+fn glass_arc(edge: GlassEdge, q: vec2<f32>, r: f32, side: vec2<f32>) -> GlassEdge {
+    let from_center = length(q);
+    if (min(q.x, q.y) > 0.0 && from_center - r > edge.distance) {
+        return GlassEdge(from_center - r, side * q / from_center);
     }
-    return GlassEdge(distance, outward);
+    return edge;
+}
+
+fn glass_edge(p: vec2<f32>, size: vec2<f32>, radius: vec4<f32>) -> GlassEdge {
+    let far = size - p;
+    let across = max(-p.x, -far.x);
+    let down = max(-p.y, -far.y);
+    var edge: GlassEdge;
+    if (across > down) {
+        edge = GlassEdge(across, vec2<f32>(select(-1.0, 1.0, p.x >= far.x), 0.0));
+    } else {
+        edge = GlassEdge(down, vec2<f32>(0.0, select(-1.0, 1.0, p.y >= far.y)));
+    }
+    edge = glass_arc(edge, radius.x - p, radius.x, vec2<f32>(-1.0, -1.0));
+    edge = glass_arc(edge, radius.y - vec2<f32>(far.x, p.y), radius.y, vec2<f32>(1.0, -1.0));
+    edge = glass_arc(edge, radius.z - far, radius.z, vec2<f32>(1.0, 1.0));
+    return glass_arc(edge, radius.w - vec2<f32>(p.x, far.y), radius.w, vec2<f32>(-1.0, 1.0));
 }
 
 // How far in a lens sends the sample `inward` in from its edge for light of index `index`: the

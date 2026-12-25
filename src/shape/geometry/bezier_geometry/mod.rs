@@ -36,7 +36,7 @@ impl BezierGeometry {
     pub(crate) fn hash_into(self, h: &mut Hasher) {
         let CubicBezier { p0, p1, p2, p3 } = self.bezier;
         for point in [p0, p1, p2, p3] {
-            point.hash_visual(h);
+            point.hash_eq(h);
         }
         self.placement.hash_into(h);
     }

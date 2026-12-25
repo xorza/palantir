@@ -24,7 +24,7 @@ use glam::UVec2;
 use glam::Vec2;
 
 #[test]
-fn cascade_input_hash_collapses_visual_zero_noise() {
+fn cascade_input_hash_collapses_visual_zero_noise_of_lengths_alone() {
     use crate::primitives::math::domain::EPS;
 
     let hash = |transform, rect| {
@@ -39,7 +39,7 @@ fn cascade_input_hash_collapses_visual_zero_noise() {
     assert_eq!(
         baseline,
         hash(
-            TranslateScale::new(Vec2::splat(EPS * 0.5), 1.0 + EPS * 0.5),
+            TranslateScale::from_translation(Vec2::splat(EPS * 0.5)),
             Rect::new(EPS * 0.5, -EPS * 0.5, EPS, -EPS),
         ),
     );
@@ -49,6 +49,11 @@ fn cascade_input_hash_collapses_visual_zero_noise() {
             TranslateScale::from_translation(Vec2::new(EPS * 2.0, 0.0)),
             Rect::ZERO,
         ),
+    );
+    assert_ne!(
+        baseline,
+        hash(TranslateScale::from_scale(1.0 + EPS * 0.5), Rect::ZERO),
+        "a scale multiplies lengths of any size"
     );
 }
 

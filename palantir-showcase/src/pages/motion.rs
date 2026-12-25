@@ -13,9 +13,9 @@ use palantir::glam::{UVec2, Vec2};
 use palantir::{
     AddedShape, Animated, AnimationRequest, AnimationSpec, Block, Border, Button, Chrome,
     Configure, Corners, Easing, Fit, GlyphFont, IconHandle, IconPaint, IconSet, IconTable, Image,
-    ImagePaint, LineCap, LineJoin, Mesh, MotionRole, Paint, PaintAnimation, PaintRepeat, Panel,
-    Rect, RgbaF32, Sense, Shadow, Shape, Size, SizeSpec, Sizing, Spinner, Stroke, Text,
-    TranslateScale, Ui, VAlign, WidgetId,
+    ImagePaint, LineCap, LineJoin, Mesh, MotionRole, Paint, PaintAnimation, Panel, Rect, RgbaF32,
+    Sense, Shadow, Shape, Size, SizeSpec, Sizing, Spinner, Stroke, Text, TranslateScale, Ui,
+    VAlign, WidgetId,
 };
 use std::array;
 use std::time::Duration;
@@ -156,7 +156,6 @@ fn turn(ui: &mut Ui, k: Kit) {
             // The page shows motion, so its turn is essential and runs under reduced motion.
             let spin = PaintAnimation::turn(0.0, 1.0)
                 .with_period(Duration::from_secs(6))
-                .with_repeat(PaintRepeat::Forever)
                 .with_motion(MotionRole::Essential);
             let source = Rect::new(20.0, 30.0, 60.0, 40.0);
             let mut mesh = Mesh::new();

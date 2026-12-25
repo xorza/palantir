@@ -1096,7 +1096,6 @@ Gradient
     struct Gradient: Clone, Debug, Deserialize<'de>, Hash, PartialEq, Serialize
         pub geometry: GradientGeometry
         pub ramp: ColorRamp
-        pub spread: Spread
         pub fn new(geometry: GradientGeometry, ramp: impl Into<ColorRamp>) -> Self
         pub fn linear(angle: f32, ramp: impl Into<ColorRamp>) -> Self
         pub fn horizontal(ramp: impl Into<ColorRamp>) -> Self
@@ -1105,7 +1104,6 @@ Gradient
         pub fn centered_radial(ramp: impl Into<ColorRamp>) -> Self
         pub fn conic(center: Vec2, start_angle: f32, ramp: impl Into<ColorRamp>) -> Self
         pub fn centered_conic(ramp: impl Into<ColorRamp>) -> Self
-        pub const fn with_spread(self, spread: Spread) -> Self
         pub const fn with_interpolation(self, interpolation: Interpolation) -> Self
         pub const fn is_noop(&self) -> bool
         impl From<Gradient> for Brush
@@ -1569,6 +1567,7 @@ LocateError
         Covered { locator: String, point: Vec2 }
         Disabled { locator: String }
         NoNth { locator: String, count: usize }
+        NotFinite { locator: String }
         Refused { locator: String, reason: String }
         impl From<LocateError> for PlayError
 
@@ -1887,7 +1886,6 @@ PaintAnimation
         pub const fn with_alpha(self, from: f32, to: f32) -> Self
         pub const fn with_turn(self, from: f32, to: f32) -> Self
         pub const fn with_period(self, period: Duration) -> Self
-        pub const fn with_started_at(self, at: Duration) -> Self
         pub const fn with_repeat(self, repeat: PaintRepeat) -> Self
         pub const fn with_steps(self, n: NonZeroU32) -> Self
         pub fn with_curve(self, curve: impl Into<PaintCurve>) -> Self
@@ -1913,9 +1911,9 @@ PaintRange
 
 PaintRepeat
     enum PaintRepeat: Clone, Copy, Debug, Eq, PartialEq
-        Once
-        Forever
-        Settle(Duration)
+        Once { started_at: Duration }
+        Forever { started_at: Duration }
+        Settle { started_at: Duration, after: Duration }
         Held
 
 PaintSteps
@@ -1925,7 +1923,6 @@ PaintSteps
 
 PaintTiming
     struct PaintTiming: Clone, Copy, Debug, Eq, PartialEq
-        pub started_at: Duration
         pub period: Duration
         pub repeat: PaintRepeat
         pub steps: PaintSteps
@@ -2035,6 +2032,7 @@ PlayError
         Unsettled { frames_recorded: u32 }
         Untypable { found: char }
         ShortDrag { travel: f32 }
+        NotFinite
         EmptyRegion
         ScreenshotsFull
         NoPixels
@@ -2216,6 +2214,7 @@ RadialGeometry
     struct RadialGeometry: Clone, Copy, Debug, Deserialize<'de>, PartialEq, Serialize
         pub center: Vec2
         pub radius: Vec2
+        pub spread: Spread
 
 RadioGroup
     struct RadioGroup<'a, T>: Configure, ConfigureDefaults (blanket)
@@ -2288,7 +2287,6 @@ Rect
         pub const fn contains_rect(self, other: Self) -> bool
         pub const fn inflated(self, amount: f32) -> Self
         pub const fn deflated(self, amount: f32) -> Self
-        pub fn inscribed_for_corners(self, corners: Corners) -> Self
         pub fn inflated_by(self, s: Spacing) -> Self
         pub fn deflated_by(self, s: Spacing) -> Self
         pub const fn intersects(self, other: Self) -> bool
@@ -3461,12 +3459,12 @@ WindowConfig
         pub fn with_app_id(self, app_id: impl Into<String>) -> Self
 
 WindowGeometry
-    struct WindowGeometry: Clone, Copy, Debug, PartialEq
+    struct WindowGeometry: Clone, Copy, Debug, Deserialize<'de>, PartialEq, Serialize
         pub inner_size: Size
         pub placement: WindowPlacement
 
 WindowPlacement
-    struct WindowPlacement: Clone, Copy, Debug, Default, Eq, PartialEq
+    struct WindowPlacement: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, PartialEq, Serialize
         pub desktop_pos: Option<IVec2>
         pub maximized: bool
 

@@ -22,6 +22,8 @@ pub(super) enum FocusCause {
 pub(super) struct Focus {
     focused: Option<WidgetId>,
     visible: bool,
+    /// What [`Self::shown`] was as the last record pass opened, which its widgets read.
+    read: Option<(WidgetId, bool)>,
     /// Where the last [`Self::reconcile`] left focus: what an entry into an overlay this frame
     /// returns to, whichever path moved it there.
     settled: Option<WidgetId>,
@@ -61,6 +63,10 @@ impl Focus {
     /// What a frame shows of the focus: the holder, and whether its ring is up.
     fn shown(&self) -> Option<(WidgetId, bool)> {
         self.focused.map(|id| (id, self.visible))
+    }
+
+    pub(super) fn begin_pass(&mut self) {
+        self.read = self.shown();
     }
 
     pub(super) const fn move_to(&mut self, next: Option<WidgetId>, cause: FocusCause) {
@@ -106,6 +112,7 @@ impl Focus {
         Self {
             focused: self.focused,
             visible: false,
+            read: None,
             settled: None,
             returns: Vec::new(),
             modal_root: None,
@@ -120,10 +127,10 @@ impl Focus {
 
     /// Settle focus against the frame's final cascade: drop a holder that can no longer take
     /// focus, give focus back from closed overlays, move it into a new dialog or a requested
-    /// subtree, and note where an overlay entry returns. Returns whether a frame shows it, as
-    /// [`Self::press`] does.
+    /// subtree, and note where an overlay entry returns. Returns whether the next frame shows
+    /// another holder or ring than the last pass read, whether the pass itself moved it or this
+    /// call.
     pub(super) fn reconcile(&mut self, cascade: &Cascade) -> bool {
-        let before = self.shown();
         // A holder that left the tree, or was disabled or hidden, drops focus, as HTML's focus
         // fixup and WPF's `IsEnabled` do; otherwise keystrokes route to a widget that answers none.
         if self.focused.is_some_and(|id| !cascade.is_focusable(id)) {
@@ -162,7 +169,7 @@ impl Focus {
             self.enter(overlay, self.settled, cascade);
         }
         self.settled = self.focused;
-        self.shown() != before
+        self.shown() != self.read
     }
 
     fn enter(&mut self, overlay: WidgetId, from: Option<WidgetId>, cascade: &Cascade) {

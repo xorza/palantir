@@ -6,7 +6,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::nan::NanCheck;
 use crate::shape::geometry::box_geometry::{BoxGeometry, PlacedBox};
-use crate::shape::geometry::triangle_geometry::{self, PlacedTriangle, TriangleGeometry};
+use crate::shape::geometry::triangle_geometry::{PlacedTriangle, TriangleGeometry};
 use std::hash::Hasher as _;
 
 /// The closed shape a paint covers, owner-relative. An image or an effect fits the shape's rect:
@@ -57,11 +57,12 @@ impl ClosedGeometry {
     }
 
     /// Whether the shape paints nothing wherever it is placed: a box's own rect of no size, or a
-    /// triangle of no area, which no fit gives one.
+    /// triangle of no area at all, which no fit gives one. A thin triangle a fit may widen is left
+    /// to [`Self::place`].
     pub(crate) fn is_paint_empty(self) -> bool {
         match self {
             Self::Box(geometry) => geometry.local_rect.is_some_and(Rect::is_paint_empty),
-            Self::Triangle(geometry) => triangle_geometry::area_is_paint_empty(geometry.corners),
+            Self::Triangle(geometry) => geometry.is_collinear(),
         }
     }
 

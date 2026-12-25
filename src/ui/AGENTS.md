@@ -68,9 +68,16 @@ Why a frame runs, and what may read one.
   ([`updateAllDevices`](https://api.flutter.dev/flutter/rendering/MouseTracker/updateAllDevices.html)).
   Refused: no bound, with which a widget that hides while hovered asks for ever; a second pass,
   inside which it would swing.
-- **A run of carried asks counts only the frames nothing else brings.** Input, a due wake, a follow
-  or an animation starts the count again. Refused: a count of frames alone, which takes a long
-  scroll under a still pointer for a loop, and leaves its last frame stale.
+- **An ask carries its cause** (`FrameCause`): a relayout or a hover carried from the frame before,
+  or anything else, and a follow takes the cause of the frame it follows. A run of carried asks
+  counts only the frames nothing drives, so a wake, a resize or a scroll starts the count again, and
+  two windows in one loop stop each other. Refused: a count of frames alone, which takes a long
+  scroll under a still pointer for a loop, and leaves its last frame stale; a `None` variant, with
+  which a window could be told to follow nothing; a carried frame that leads no window, as its record
+  reads the new hover, which another window may show.
+- **A frame owes the next one where the focus it leaves is not the one its last pass read**, whoever
+  moved it. Refused: comparing the focus around the settle alone, which misses a `set_focus` after
+  its widget recorded and counts one the settle takes back, for ever.
 - **`Ui::inspect` inside a record panics**, as the pass has cleared the widgets it reads. Refused:
   an empty list, which reads as "no widgets"; a copy of the last frame's tree, memory and a copy a
   frame for a call nobody makes.

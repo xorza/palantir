@@ -9,9 +9,11 @@ use crate::text::font_weight::FontWeight;
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[must_use]
 pub struct GlyphFont {
-    /// Font size in logical px.
+    /// Font size in logical px, a [length](crate::widget::domain::is_length); 0.0001 or less
+    /// draws nothing.
     pub font_size: f32,
-    /// Defaults to the size itself.
+    /// The distance between lines in logical px, ruled as the size is. Defaults to the size
+    /// itself.
     pub line_height: f32,
     /// Font family.
     pub family: FontFamily,
@@ -22,6 +24,15 @@ pub struct GlyphFont {
 }
 
 impl GlyphFont {
+    /// Panics unless the size and the line height are each a [length](domain::length). One too
+    /// small to draw is a length: a size that eases or scales to 0 shows nothing.
+    #[inline]
+    #[track_caller]
+    pub(crate) const fn validate(&self) {
+        domain::length(self.font_size);
+        domain::length(self.line_height);
+    }
+
     /// Whether `(font_size, leading)` names a face the shaper accepts, each a
     /// [font length](domain::is_font_length); scalars, so the theme can check a derived line
     /// height before a face exists.

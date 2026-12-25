@@ -310,8 +310,9 @@ const fn dies_at(last_use: u64) -> u64 {
     last_use + ENCODED_CACHE_KEEP_FRAMES + 1
 }
 
-/// A buffer must outlive the encoded entry that asks for it; crossing the
-/// constants silently costs a reshape per miss.
+/// A buffer no widget shows any more must outlive the encoded entry that asks for it; crossing the
+/// constants silently costs a reshape per miss. A run on screen needs no window, as its reuse row
+/// holds the buffer.
 const _: () = assert!(
     ENCODED_CACHE_KEEP_FRAMES <= RENDERED_RUN_KEEP_FRAMES,
     "the shaped-buffer window must cover the encoded-run window",

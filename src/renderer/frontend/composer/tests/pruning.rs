@@ -317,7 +317,6 @@ fn prune_steady_state_across_repeated_compose_calls() {
 fn clear_fold_absorbs_covers_and_rejects_non_qualifying() {
     type Build = fn(&mut PaintCapture);
 
-    use crate::primitives::brush::gradient::Spread;
     use crate::primitives::packed::fill_axis::FillAxis;
 
     let viewport = UVec2::new(200, 200);
@@ -371,7 +370,7 @@ fn clear_fold_absorbs_covers_and_rejects_non_qualifying() {
                     .brush(BrushSource::Gradient(ResolvedGradient {
                         axis: FillAxis::ZERO,
                         lut_row: LutRow::FALLBACK,
-                        kind: FillKind::linear(Spread::Pad),
+                        kind: FillKind::LINEAR,
                     }))
                     .draw(b);
             },

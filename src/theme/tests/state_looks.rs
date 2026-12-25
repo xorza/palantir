@@ -1,4 +1,5 @@
 use crate::primitives::color::RgbaF32;
+use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
@@ -490,5 +491,24 @@ fn the_stock_segment_pill_is_the_accent() {
         );
         assert_eq!(disabled.text.color, Some(p.on_accent.with_alpha8(128)));
         assert!(!theme.slide.is_instant(), "{scheme:?}: the pill slides");
+    }
+}
+
+/// A row and a close button keep their corners in every state, so a focus ring over one at rest is
+/// round and a hover fades out in the shape it came in: at a control radius of 13 each carries 13.
+#[test]
+fn a_look_transparent_at_rest_keeps_its_corners() {
+    let mut metrics = Metrics::default();
+    metrics.radius.control = 13.0;
+    let theme = Theme::from_parts(Palette::stock(ColorScheme::Dark), &metrics);
+    for (looks, name) in [
+        (&theme.menu.item.unselected, "menu row"),
+        (&theme.menu.item.selected, "picked menu row"),
+        (&theme.expander.looks, "expander header"),
+        (&theme.tabs.close, "tab close"),
+    ] {
+        for look in looks.clone().each_mut() {
+            assert_eq!(look.chrome.corners, Corners::all(13.0), "{name}");
+        }
     }
 }

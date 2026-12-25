@@ -1,6 +1,7 @@
 //! GPU textures and bind groups for registered images, created, rewritten and
 //! freed as the registry asks.
 
+use crate::common::counters::BenchOnly;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::resource::effect_image_groups::{EffectImageGroups, EffectImages};
 use crate::gpu::resource::texture_binding::TextureBinding;
@@ -51,6 +52,9 @@ struct AttachedStore {
     /// The images still landing, the oldest first. Each is one the app holds a handle of.
     streams: VecDeque<ImageStream>,
     share: FrameShare,
+    /// What the writes since the queue's last submit staged, which wgpu holds until the next.
+    unsubmitted_bytes: u64,
+    uploads: BenchOnly<u32>,
 }
 
 /// What display frame `frame` may still write of the images that stream, of [`FRAME_SHARE_BYTES`]:
@@ -140,7 +144,14 @@ impl WgpuImageStore {
                 frame: None,
                 left: FRAME_SHARE_BYTES,
             },
+            unsubmitted_bytes: 0,
+            uploads: BenchOnly::default(),
         });
+    }
+
+    /// Note a submit of the device's queue, which takes every write before it along.
+    pub(crate) fn note_submitted(&self) {
+        self.attached_mut().unsubmitted_bytes = 0;
     }
 
     /// Note that display frame `frame` draws each set of `images`, making the group of each set
@@ -219,6 +230,8 @@ struct RowWriter<'a> {
     gpu: &'a Gpu,
     premultiply: &'a [[u8; 256]; 256],
     staged: &'a mut Vec<SrgbaU8>,
+    unsubmitted_bytes: &'a mut u64,
+    uploads: &'a mut BenchOnly<u32>,
 }
 
 impl RowWriter<'_> {
@@ -229,9 +242,11 @@ impl RowWriter<'_> {
             image.size,
             "a write matches the texture it lands in",
         );
+        self.uploads.bump();
         // A pitch off `COPY_BYTES_PER_ROW_ALIGNMENT` is re-packed inside wgpu; padding the rows here
         // would not save that, as wgpu copies the whole into staging either way.
         let row_bytes = image.size.x * 4;
+        *self.unsubmitted_bytes += u64::from(rows.end - rows.start) * u64::from(row_bytes);
         let write = |y: u32, data: &[u8]| {
             let rows = data.len() as u32 / row_bytes;
             self.gpu.queue.write_texture(
@@ -295,6 +310,8 @@ impl AttachedStore {
                 gpu: &self.gpu,
                 premultiply,
                 staged: &mut self.staged,
+                unsubmitted_bytes: &mut self.unsubmitted_bytes,
+                uploads: &mut self.uploads,
             }
             .write(&texture.held.texture, &stream.image, written);
             if stream.rows_written == size.y {
@@ -321,6 +338,8 @@ impl ImageStore for WgpuImageStore {
             binding,
             textures,
             staged,
+            unsubmitted_bytes,
+            uploads,
             ..
         } = &mut *attached;
         let entry = textures
@@ -330,6 +349,8 @@ impl ImageStore for WgpuImageStore {
             gpu,
             premultiply: &self.premultiply,
             staged,
+            unsubmitted_bytes,
+            uploads,
         }
         .write(&entry.held.texture, image, 0..image.size.y);
         Ok(())
@@ -349,7 +370,7 @@ impl ImageStore for WgpuImageStore {
         }
     }
 
-    fn advance_streams(&self, frame: u64) {
+    fn open_frame(&self, frame: u64) {
         let mut attached = self.attached_mut();
         if attached.share.frame == Some(frame) {
             return;
@@ -358,13 +379,15 @@ impl ImageStore for WgpuImageStore {
             frame: Some(frame),
             left: FRAME_SHARE_BYTES,
         };
-        if !attached.is_streaming() {
+        if attached.gpu.is_lost() {
             return;
         }
+        // Ahead of the bands, which go with this frame's own submit where it paints.
+        if attached.unsubmitted_bytes > 0 {
+            attached.gpu.queue.submit([]);
+            attached.unsubmitted_bytes = 0;
+        }
         attached.pump(&self.premultiply);
-        // A frame that changes nothing on screen submits nothing, and wgpu holds what the writes
-        // staged until a submit.
-        attached.gpu.queue.submit([]);
     }
 
     fn is_streaming(&self) -> bool {
@@ -456,6 +479,24 @@ pub(crate) mod internals {
         pub(crate) fn resident(&self) -> usize {
             self.read().len()
         }
+
+        /// The writes of an image's rows on the attached device: one for an image written whole,
+        /// one a band for one that streams.
+        pub(crate) fn uploads(&self) -> u32 {
+            self.attached().uploads.count()
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::gpu::resource::wgpu_image_store::WgpuImageStore;
+
+    impl WgpuImageStore {
+        /// What the writes since the queue's last submit staged.
+        pub(crate) fn unsubmitted_bytes(&self) -> u64 {
+            self.attached().unsubmitted_bytes
+        }
     }
 }
 
@@ -463,7 +504,8 @@ pub(crate) mod internals {
 mod tests {
     use crate::gpu::resource::texture_binding::TextureBinding;
     use crate::gpu::resource::wgpu_image_store::{
-        STAGED_BYTES, WgpuImageStore, bands, premultiplied_bytes, premultiply_into,
+        FRAME_SHARE_BYTES, STAGED_BYTES, WgpuImageStore, bands, premultiplied_bytes,
+        premultiply_into,
     };
     use crate::gpu::test_gpu;
     use crate::image_registry::ImageRegistry;
@@ -576,7 +618,7 @@ mod tests {
         drop(dropped);
         assert!(!store.is_streaming());
 
-        store.advance_streams(1);
+        store.open_frame(1);
         let written = ImageHandle::stream(TextureId(2), image.clone(), registry);
         assert!(!written.is_resident());
         written.update(&image).unwrap();
@@ -584,7 +626,7 @@ mod tests {
             assert!(!store.is_streaming());
             assert!(written.is_resident());
             assert_eq!(written.generation(), 1, "the write alone counts");
-            store.advance_streams(frame);
+            store.open_frame(frame);
         }
         assert_eq!(store.resident(), 1);
     }
@@ -603,9 +645,43 @@ mod tests {
         let _image = ImageHandle::stream(TextureId(1), image, registry);
         assert_eq!(written(), 512);
         for (frame, rows) in [(1, 1024), (1, 1024), (2, 1536)] {
-            store.advance_streams(frame);
+            store.open_frame(frame);
             assert_eq!(written(), rows, "frame {frame}");
         }
+    }
+
+    /// The next display frame submits what was written since the last submit, whoever wrote it: two
+    /// writes of 1024 × 300 texels stage 2 · 1024 · 300 · 4 = 2,457,600 bytes, and a frame leaves
+    /// none. A second window of the same display frame submits nothing, and neither does a frame of
+    /// its own bands: an image of two shares keeps one staged until that frame's submit.
+    #[test]
+    fn the_next_display_frame_submits_what_was_written() {
+        let gpu = test_gpu::headless_test_gpu();
+        let store = Rc::new(WgpuImageStore::default());
+        store.attach(&gpu, TextureBinding::new(&gpu));
+        let image = Image::blank(UVec2::new(1024, 300));
+        for _ in 0..2 {
+            store.write(TextureId(1), &image).unwrap();
+        }
+        assert_eq!(store.unsubmitted_bytes(), 2_457_600);
+        store.open_frame(1);
+        assert_eq!(store.unsubmitted_bytes(), 0);
+        store.write(TextureId(1), &image).unwrap();
+        store.open_frame(1);
+        assert_eq!(store.unsubmitted_bytes(), 1_228_800);
+        store.note_submitted();
+        assert_eq!(store.unsubmitted_bytes(), 0);
+
+        store.open_frame(2);
+        let registry = ImageRegistry::new(Rc::clone(&store));
+        let streamed = Image::blank(UVec2::splat(2048));
+        let streamed = ImageHandle::stream(TextureId(2), streamed, registry);
+        for frame in 3..5 {
+            assert_eq!(store.unsubmitted_bytes(), u64::from(FRAME_SHARE_BYTES));
+            assert_eq!(streamed.is_resident(), frame == 4);
+            store.open_frame(frame);
+        }
+        assert_eq!(store.unsubmitted_bytes(), 0);
     }
 
     /// An image streamed after its device was lost, before a host attached the next, lands on that
@@ -626,7 +702,7 @@ mod tests {
         let next = test_gpu::test_internals::isolated_headless_test_gpu_capped(2048);
         store.attach(&next, TextureBinding::new(&next));
         assert!(store.is_streaming());
-        store.advance_streams(1);
+        store.open_frame(1);
         assert_eq!([&fits, &wide].map(ImageHandle::is_resident), [true, false]);
         assert!(!store.is_streaming());
     }

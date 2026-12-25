@@ -100,7 +100,8 @@ impl<'a> GlyphFace<'a> {
         let cpal = self.font.cpal().ok();
         let palette = cpal.as_ref().and_then(|cpal| {
             let first = usize::from(cpal.color_record_indices().first()?.get());
-            cpal.color_records_array()?.ok()?.get(first..)
+            let records = cpal.color_records_array()?.ok()?.get(first..)?;
+            records.get(..usize::from(cpal.num_palette_entries()))
         });
         for at in range {
             let Ok((layer, palette_idx)) = colr.v0_layer(at) else {

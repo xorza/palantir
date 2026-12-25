@@ -70,6 +70,11 @@ impl CascadeKey {
         }
     }
 
+    /// The scale the cascade was laid out at.
+    pub(crate) const fn scale_factor(&self) -> f32 {
+        f32::from_bits(self.scale)
+    }
+
     /// Whether a cascade built under `self` keeps its structural tables under `live`: the same
     /// planes, each with the same static fingerprint and its roots in the same layers, whatever
     /// the scale, the fonts and the rows.

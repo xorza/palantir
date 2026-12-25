@@ -10,8 +10,8 @@ use crate::scaffold::section::Section;
 use palantir::glam::Vec2;
 use palantir::{
     BackdropEffect, BackdropReach, Button, ButtonTheme, Configure, Corners, EffectError,
-    EffectName, EffectPaint, EffectParams, EffectSource, GlyphFont, PaintAnimation, PaintRepeat,
-    Panel, PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec, Ui,
+    EffectName, EffectPaint, EffectParams, EffectSource, GlyphFont, PaintAnimation, Panel,
+    PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec, Ui,
 };
 use std::time::Duration;
 
@@ -226,9 +226,7 @@ const RING_LOOP_S: u64 = 6;
 const WATER_LOOP_S: u64 = 4;
 
 const fn looping(period_s: u64) -> PaintAnimation {
-    PaintAnimation::clock()
-        .with_period(Duration::from_secs(period_s))
-        .with_repeat(PaintRepeat::Forever)
+    PaintAnimation::clock().with_period(Duration::from_secs(period_s))
 }
 
 /// The aurora's colors: the accent over the page's ground.

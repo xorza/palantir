@@ -6,10 +6,12 @@ pub(crate) mod glyph_line;
 
 use crate::primitives::geometry::size::Size;
 use crate::primitives::paint::raster_image::RasterImage;
+use crate::primitives::paint::raster_image::RasterOutcome;
 use crate::text::cosmic::CosmicMeasure;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::glyphs::glyph_line::GlyphLine;
 use crate::text::placed_glyph::{GlyphRasterKey, PlacedGlyph};
+use crate::text::raster_edge_max::RasterEdgeMax;
 use crate::text::request::TextShapeRequest;
 use crate::text::run_placement::RunPlacement;
 use crate::text::shaping_font::ShapingFont;
@@ -85,11 +87,23 @@ impl<'a> TextGlyphs<'a> {
         })
     }
 
-    /// The bitmap for one glyph, `None` where the face cannot produce one. Uncached here (the
-    /// caller's atlas is the cache); the pixels borrow the lease's scratch, so copy them before
-    /// the next glyph.
+    /// The bitmap for one glyph, `None` where the face cannot produce one or it is past 8192 px an
+    /// edge. Uncached here (the caller's atlas is the cache); the pixels borrow the lease's scratch,
+    /// so copy them before the next glyph.
     pub fn rasterize(&mut self, glyph: GlyphRasterKey) -> Option<RasterImage<'_>> {
-        self.cosmic.rasterize_glyph(glyph)
+        match self.rasterize_within(glyph, RasterEdgeMax::FOREIGN) {
+            RasterOutcome::Image(image) => Some(image),
+            RasterOutcome::Nothing | RasterOutcome::Oversized(_) => None,
+        }
+    }
+
+    /// [`Self::rasterize`] for an atlas whose pages hold `edge_max`, which fills no larger one.
+    pub(crate) fn rasterize_within(
+        &mut self,
+        glyph: GlyphRasterKey,
+        edge_max: RasterEdgeMax,
+    ) -> RasterOutcome<'_> {
+        self.cosmic.rasterize_glyph(glyph, edge_max)
     }
 }
 

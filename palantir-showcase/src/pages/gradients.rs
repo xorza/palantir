@@ -11,7 +11,8 @@ use crate::scaffold::section::Section;
 use palantir::glam::Vec2;
 use palantir::{
     Block, Brush, Chrome, ColorButton, ColorPicker, ComboBox, Configure, Corners, Gradient,
-    Interpolation, RgbaF32, SizeSpec, Sizing, Spread, Stop, Ui, WidgetId,
+    GradientGeometry, Interpolation, RadialGeometry, RgbaF32, SizeSpec, Sizing, Spread, Stop, Ui,
+    WidgetId,
 };
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 
@@ -221,17 +222,22 @@ fn conic_rotated(ui: &mut Ui) {
 
 /// Radial whose stops end at r = 0.25; everything beyond mirrors back in.
 fn reflect(ui: &mut Ui) {
-    let g = Gradient::radial(Vec2::splat(0.5), Vec2::splat(0.25), [BLUE, ORANGE])
-        .with_spread(Spread::Reflect);
-    gradient_frame(ui, filled(g));
+    let rings = past_radius(0.25, Spread::Reflect);
+    gradient_frame(ui, filled(Gradient::new(rings, [BLUE, ORANGE])));
 }
 
-/// Radial whose stops end at r = 0.125; past it the ramp starts over, giving rings. A linear axis
-/// spans the box exactly, so `t` never leaves 0..1 and no spread mode shows.
+/// Radial whose stops end at r = 0.125; past it the ramp starts over, giving rings.
 fn repeat(ui: &mut Ui) {
-    let g = Gradient::radial(Vec2::splat(0.5), Vec2::splat(0.125), [NAVY, BLUE])
-        .with_spread(Spread::Repeat);
-    gradient_frame(ui, filled(g));
+    let rings = past_radius(0.125, Spread::Repeat);
+    gradient_frame(ui, filled(Gradient::new(rings, [NAVY, BLUE])));
+}
+
+const fn past_radius(radius: f32, spread: Spread) -> GradientGeometry {
+    GradientGeometry::Radial(RadialGeometry {
+        center: Vec2::splat(0.5),
+        radius: Vec2::splat(radius),
+        spread,
+    })
 }
 
 /// Red to green in Oklab: no muddy gray midpoint as in a linear-RGB blend.

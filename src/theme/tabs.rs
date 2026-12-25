@@ -108,6 +108,9 @@ impl TabsTheme {
         let top = Corners::top(radius);
         let inactive_text = TextStyleOverrides::NONE.with_color(p.text_muted);
         let disabled_text = TextStyleOverrides::NONE.with_color(p.text_disabled);
+        // Rounded at rest too, as the hover fades out in the corners.
+        let close_corners = Corners::all(m.radius.control);
+        let close_clear = Chrome::NONE.with_corners(close_corners);
         let chip = |fill: RgbaF32, text: TextStyleOverrides| WidgetLook {
             chrome: Chrome::rounded(fill, top),
             text,
@@ -139,19 +142,16 @@ impl TabsTheme {
             max_width: 200.0,
             close: StatefulLook {
                 normal: WidgetLook {
-                    chrome: Chrome::NONE,
+                    chrome: close_clear.clone(),
                     text: inactive_text,
                 },
-                hovered: WidgetLook::new(Chrome::rounded(
-                    p.element_strong,
-                    Corners::all(m.radius.control),
-                )),
+                hovered: WidgetLook::new(Chrome::rounded(p.element_strong, close_corners)),
                 active: WidgetLook::new(
-                    Chrome::rounded(p.element_strong, Corners::all(m.radius.control))
+                    Chrome::rounded(p.element_strong, close_corners)
                         .with_border(Border::new(p.border_focused, m.stroke.hairline)),
                 ),
                 disabled: WidgetLook {
-                    chrome: Chrome::NONE,
+                    chrome: close_clear,
                     text: disabled_text,
                 },
             },

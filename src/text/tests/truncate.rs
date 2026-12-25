@@ -59,7 +59,7 @@ fn fitting_truncate_returns_the_unbounded_root_without_reshaping() {
 }
 
 /// A second line is cut away under every width, none and a wide one alike, and the mark says so:
-/// the run measures as `"ab…"` does.
+/// the run measures as `"ab…"` does, a middle cut too, whose line lost nothing to join over.
 #[test]
 fn an_ellipsis_marks_a_second_line_under_any_width() {
     let m = TextShaper::new();
@@ -74,6 +74,13 @@ fn an_ellipsis_marks_a_second_line_under_any_width() {
     for width in [None, Some(400.0)] {
         let cut = m.layout(&run("ab\ncd", TextWrap::Ellipsis, width)).size();
         assert_eq!(cut, marked, "at {width:?}");
+    }
+
+    let mut c = CosmicMeasure::default();
+    let shape = ui_shape(16.0);
+    for width in [marked.w, marked.w + 4.0, 400.0, WrapBound::WIDEST] {
+        let cut = c.measure_truncated("ab\ncd", shape.width(width), LineFit::EllipsisMiddle);
+        assert_eq!(shaped_text(&c, cut.buffer_key()), "ab…", "at {width}");
     }
 }
 

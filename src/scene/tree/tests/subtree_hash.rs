@@ -143,7 +143,7 @@ fn self_transform_change_flips_node_hash() {
     let identity = support::record(|ui| build(ui, TranslateScale::IDENTITY));
     assert_ne!(identity.node, a.node);
     assert_eq!(identity.layout_subtree, a.layout_subtree);
-    let visual_noop = TranslateScale::new(Vec2::splat(EPS * 0.5), 1.0 + EPS * 0.5);
+    let visual_noop = TranslateScale::from_translation(Vec2::splat(EPS * 0.5));
     assert_eq!(
         identity.node,
         support::record(|ui| build(ui, visual_noop)).node,

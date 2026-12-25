@@ -3,10 +3,11 @@
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::axis::Axis;
+use crate::scene::scrollbars_def::PanBand;
 use crate::ui::Ui;
 use crate::ui::app::RecordPass;
 use crate::widgets::scroll::ScrollFrame;
-use crate::widgets::scroll::scroll_state::{PanBand, ScrollState, WheelPan};
+use crate::widgets::scroll::scroll_state::{ScrollState, WheelPan};
 use glam::Vec2;
 use std::mem;
 

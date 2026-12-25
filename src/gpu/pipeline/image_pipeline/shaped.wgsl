@@ -17,7 +17,7 @@ struct ShapedOut {
     @location(7) local: vec2<f32>,
     @location(8) @interpolate(flat) decal: vec4<f32>,
     @location(9) @interpolate(flat) chain: u32,
-    // How deep the shape's deepest point lies inside every edge.
+    // How deep the shape's deepest point lies inside it.
     @location(10) @interpolate(flat) inradius: f32,
 };
 

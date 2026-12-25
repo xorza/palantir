@@ -312,6 +312,11 @@ impl PageList {
         open.next().is_none().then_some(first)
     }
 
+    /// The longest edge of an item its pages hold.
+    pub(crate) const fn page_edge(&self) -> u32 {
+        self.config.page_edge
+    }
+
     /// The bytes of the list's pages and scratch textures.
     pub(crate) fn bytes(&self) -> u64 {
         let pages: u64 = self.open_pages().map(|(_, page)| page.texels()).sum();

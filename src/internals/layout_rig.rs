@@ -96,6 +96,11 @@ impl LayoutRig {
         );
     }
 
+    /// Forget what the last run kept, so the next measures every node.
+    pub(crate) fn forget(&mut self) {
+        self.engine.forget_measures();
+    }
+
     /// Where the node recorded under `id` was arranged.
     ///
     /// # Panics

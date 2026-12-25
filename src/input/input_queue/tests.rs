@@ -7,6 +7,7 @@ use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
+use crate::primitives::input::zoom_factor::ZoomFactor;
 use glam::Vec2;
 use std::time::Duration;
 
@@ -32,16 +33,18 @@ fn typed(c: char) -> InputEvent<'static> {
     key(Key::Char(c), KeyText::from_char(c))
 }
 
-/// Admit `event` and, as a reader receiving it, note what it changed: a press or release lands on
-/// a widget and every key reaches one.
+/// Admit `event` and, as a reader receiving it, note what it changed: a press lands on a
+/// widget, a release clicks one and every key reaches one.
 fn admit(queue: &mut InputQueue, event: &InputEvent<'_>) -> bool {
     if !queue.admits(event) {
         return false;
     }
     match *event {
-        InputEvent::PointerPressed { button, .. }
-        | InputEvent::PointerReleased(button)
-        | InputEvent::PointerCanceled(button) => queue.note_capture(button),
+        InputEvent::PointerPressed { button, .. } => queue.note_capture(button),
+        InputEvent::PointerReleased(button) | InputEvent::PointerCanceled(button) => {
+            queue.note_capture(button);
+            queue.note_action();
+        }
         InputEvent::Scroll(_) | InputEvent::Pinch(_) => {
             queue.note_delta();
         }
@@ -241,6 +244,32 @@ fn a_frame_admits_only_events_that_keep_its_levels() {
             &[true, true],
         ),
         (
+            "a key after a click waits, as the app may move the focus by it",
+            &[InputEvent::PointerReleased(left), typed('x')],
+            &[true, false],
+        ),
+        (
+            "committed text and a composition wait for the click too",
+            &[
+                InputEvent::PointerReleased(left),
+                InputEvent::ImeCommit("x"),
+                InputEvent::ImePreedit(ImePreedit {
+                    text: "n",
+                    cursor: None,
+                }),
+            ],
+            &[true, false, false],
+        ),
+        (
+            "a pointer that leaves behind a pinch waits, so the zoom keeps its pivot; a move does not",
+            &[
+                InputEvent::Pinch(ZoomFactor::new(2.0).unwrap()),
+                InputEvent::PointerMoved(Vec2::ONE),
+                InputEvent::PointerLeft,
+            ],
+            &[true, true, false],
+        ),
+        (
             "a modifier change after a press waits, so the press reads the set it came under",
             &[
                 InputEvent::PointerPressed {
@@ -346,7 +375,7 @@ fn held_events_replay_in_order_one_frame_at_a_time() {
         ),
         (InputEvent::PointerReleased(left), 3),
     ] {
-        queue.defer(event, Duration::from_millis(ms));
+        queue.defer(event, Duration::from_millis(ms), false);
     }
     let held = queue.front().expect("held");
     assert!(
@@ -378,7 +407,7 @@ fn a_held_ime_event_keeps_its_own_text() {
     let mut queue = InputQueue::default();
     for text in ["かな", "x"] {
         let owned = String::from(text);
-        queue.defer(InputEvent::ImeCommit(&owned), Duration::ZERO);
+        queue.defer(InputEvent::ImeCommit(&owned), Duration::ZERO, false);
     }
     let owned = String::from("abc");
     queue.defer(
@@ -387,6 +416,7 @@ fn a_held_ime_event_keeps_its_own_text() {
             cursor: Some(Span::new(1, 1)),
         }),
         Duration::ZERO,
+        false,
     );
     drop(owned);
     let mut got = Vec::new();
@@ -405,7 +435,7 @@ fn a_held_ime_event_keeps_its_own_text() {
             "ImePreedit(ImePreedit { text: \"abc\", cursor: Some(Span { start: 1, len: 1 }) })",
         ],
     );
-    queue.defer(InputEvent::ImeCommit("z"), Duration::ZERO);
+    queue.defer(InputEvent::ImeCommit("z"), Duration::ZERO, false);
     let held = queue.front().expect("held");
     assert_eq!(&queue.text[held.text.range()], "z");
     assert_eq!(queue.text.len(), 1, "the buffer restarted rather than grew");
@@ -413,12 +443,12 @@ fn a_held_ime_event_keeps_its_own_text() {
     // A stream that never empties the queue: each pop leaves the read text behind until it is
     // half the buffer. "z" read with "ab" held: 1 read byte of 3 stays as "cd" joins; "ab" read
     // too: 3 read bytes of 5 go as "ef" joins, "cd" rebased to the start.
-    queue.defer(InputEvent::ImeCommit("ab"), Duration::ZERO);
+    queue.defer(InputEvent::ImeCommit("ab"), Duration::ZERO, false);
     queue.pop_front();
-    queue.defer(InputEvent::ImeCommit("cd"), Duration::ZERO);
+    queue.defer(InputEvent::ImeCommit("cd"), Duration::ZERO, false);
     assert_eq!(queue.text, "zabcd", "1 read byte of 3 stays");
     queue.pop_front();
-    queue.defer(InputEvent::ImeCommit("ef"), Duration::ZERO);
+    queue.defer(InputEvent::ImeCommit("ef"), Duration::ZERO, false);
     assert_eq!(queue.text, "cdef");
     let held: Vec<_> = queue
         .pending
@@ -441,20 +471,24 @@ fn held_moves_and_scroll_deltas_merge_into_their_neighbor() {
             kind: PointerKind::Mouse,
         },
         ms(1),
+        false,
     );
     for (i, x) in [10.0, 20.0, 30.0].into_iter().enumerate() {
         queue.defer(
             InputEvent::PointerMoved(Vec2::new(x, 5.0)),
             ms(2 + i as u64),
+            false,
         );
     }
     queue.defer(
         InputEvent::Scroll(WheelDelta::pixels(Vec2::new(0.0, 3.0))),
         ms(5),
+        false,
     );
     queue.defer(
         InputEvent::Scroll(WheelDelta::pixels(Vec2::new(1.0, 4.0))),
         ms(6),
+        false,
     );
     queue.defer(
         InputEvent::Scroll(WheelDelta {
@@ -464,6 +498,7 @@ fn held_moves_and_scroll_deltas_merge_into_their_neighbor() {
             ..WheelDelta::ZERO
         }),
         ms(7),
+        false,
     );
     queue.defer(
         InputEvent::Scroll(WheelDelta {
@@ -473,8 +508,9 @@ fn held_moves_and_scroll_deltas_merge_into_their_neighbor() {
             ..WheelDelta::ZERO
         }),
         ms(7),
+        false,
     );
-    queue.defer(InputEvent::PointerMoved(Vec2::new(40.0, 5.0)), ms(8));
+    queue.defer(InputEvent::PointerMoved(Vec2::new(40.0, 5.0)), ms(8), false);
 
     // `InputEvent` derives no `PartialEq`; its `Debug` prints every field.
     let held: Vec<_> = queue.pending.iter().map(|h| (h.event, h.at)).collect();

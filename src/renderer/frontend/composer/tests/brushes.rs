@@ -75,16 +75,15 @@ fn compose_solid_brush_emits_kind_zero_quad() {
 fn compose_linear_brush_emits_kind_one_with_table_row() {
     use crate::primitives::brush::fill_kind::FillKind;
     use crate::primitives::brush::gradient::Gradient;
-    use crate::primitives::brush::gradient::Spread;
     use crate::renderer::row_table::RowTable;
-    let g = Gradient::horizontal([RgbaF32::WHITE, RgbaF32::BLACK]).with_spread(Spread::Reflect);
+    let g = Gradient::horizontal([RgbaF32::WHITE, RgbaF32::BLACK]);
     let expected_axis = g.axis();
     let mut table = RowTable::default();
     let row = table.register(&g.ramp);
     let lowered = ResolvedGradient {
         axis: expected_axis,
         lut_row: row,
-        kind: FillKind::linear(g.spread),
+        kind: g.fill_kind(),
     };
     let mut buffer = PaintCapture::default();
     QuadBuilder::new(Rect::new(0.0, 0.0, 100.0, 100.0))
@@ -93,7 +92,7 @@ fn compose_linear_brush_emits_kind_one_with_table_row() {
     let mut rig = ComposeRig::new(params(1.0, UVec2::new(100, 100)));
     rig.compose(&buffer);
     let q = &rig.out.quads.instance()[0];
-    assert_eq!(q.fill_kind, FillKind::linear(Spread::Reflect));
+    assert_eq!(q.fill_kind, FillKind::LINEAR);
     assert_eq!(
         q.fill_lut_row,
         LutRow(1),
@@ -105,7 +104,6 @@ fn compose_linear_brush_emits_kind_one_with_table_row() {
 /// Two quads referencing the same gradient share a table row (content-hash addressing).
 #[test]
 fn compose_repeated_linear_brush_shares_table_row() {
-    use crate::primitives::brush::fill_kind::FillKind;
     use crate::primitives::brush::gradient::Gradient;
     use crate::renderer::row_table::RowTable;
     let g = Gradient::linear(0.5, [RgbaF32::hex(0x336699), RgbaF32::hex(0xddaa44)]);
@@ -113,7 +111,7 @@ fn compose_repeated_linear_brush_shares_table_row() {
     let lowered = ResolvedGradient {
         axis: g.axis(),
         lut_row: table.register(&g.ramp),
-        kind: FillKind::linear(g.spread),
+        kind: g.fill_kind(),
     };
     let mut buffer = PaintCapture::default();
     for _ in 0..3 {

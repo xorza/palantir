@@ -138,13 +138,13 @@ impl TemplateShape {
             && max.y.is_integral()
     }
 
-    const fn of_box(rect: ScaledRect, corners: Corners) -> Self {
+    fn of_box(rect: ScaledRect, corners: Corners) -> Self {
         let size = rect.physical.size;
         Self {
             rect,
             points: ShapeHeader::box_points(size),
             corners,
-            inradius: ShapeHeader::box_inradius(size),
+            inradius: ShapeHeader::box_inradius(size, corners),
             rotation: 0.0,
         }
     }

@@ -309,31 +309,6 @@ fn click_on_track_before_thumb_pages_back_after_pages_forward() {
     }
 }
 
-/// A non-zoomable scroll pulls its offset back into range when content *shrinks* with no input,
-/// else the viewport is stranded in the empty tail. The record-time clamp reads the previous
-/// frame's arranged content, so the correction lands a frame after the shrink.
-#[test]
-fn shrinking_content_unstrands_offset_without_input() {
-    let mut h = Harness::mono(SURFACE);
-    h.frame(|ui| build(ui, 200.0, 800.0));
-    h.scroll_pixels(Vec2::new(50.0, 50.0), Vec2::new(0.0, 10_000.0));
-    h.frame(|ui| build(ui, 200.0, 800.0));
-    assert_eq!(
-        read_state(&h).offset().y,
-        600.0,
-        "precondition: scrolled to max (800 - 200)",
-    );
-
-    // Content shrinks to 300px (new max = 100), NO input. Frame 1 records against the stale 800px
-    // content (offset stays 600); frame 2 clamps the stranded offset.
-    h.prime(2, |ui| build(ui, 200.0, 300.0));
-    assert_eq!(
-        read_state(&h).offset().y,
-        100.0,
-        "offset must clamp to the new max (300 - 200) after a passive content shrink",
-    );
-}
-
 /// Content that fits its viewport rests at offset zero even when a leading `content_margin` opens
 /// a band below it. The margin only widens the pannable range, never moves content at rest, and
 /// stays out of the recorded content size so bars track real content.
@@ -738,7 +713,9 @@ fn an_offset_set_before_the_first_frame_holds() {
 
 /// A frame that leaves less to scroll shows its own farthest offset, in a second pass: from 600 over
 /// 800 in a 200 view, content of 300 leaves 100 and a view of 400 leaves 400. A 40 px margin past
-/// the end adds its own, and a zoomable scroll holds what it had in one pass.
+/// the end adds its own. A zoomable scroll holds what it had in one pass while a row of its content
+/// shows, one of 601 from 600; none of 600, 400 or 100 does, which leaves the overflow of the first
+/// two, 400 and 200, and the third at its start.
 #[test]
 fn a_layout_that_leaves_less_to_scroll_is_clamped_in_its_own_frame() {
     let id = WidgetId::from_hash("scroll");
@@ -761,6 +738,10 @@ fn a_layout_that_leaves_less_to_scroll_is_clamped_in_its_own_frame() {
         (false, 40.0, 200.0, 300.0, 140.0, 2),
         (false, 0.0, 200.0, 800.0, 600.0, 1),
         (true, 0.0, 400.0, 800.0, 600.0, 1),
+        (true, 0.0, 200.0, 601.0, 600.0, 1),
+        (true, 0.0, 200.0, 600.0, 400.0, 2),
+        (true, 0.0, 200.0, 400.0, 200.0, 2),
+        (true, 0.0, 200.0, 100.0, 0.0, 2),
     ] {
         let label = format!("zoomable {zoomable}, margin {margin}, {content} in {view}");
         let mut h = Harness::mono(SURFACE);
@@ -1083,14 +1064,15 @@ fn a_reveal_pans_every_scroll_around_the_widget() {
     }
 }
 
-/// A zoomable scroll clamps no offset set on it, so the farthest there is stays finite on a display
-/// of scale 2, and one set after it holds.
+/// The farthest offset there is, set before a zoomable scroll has a box, stays finite on a display
+/// of scale 2 and comes back to where the content shows, 400 less the 188 of the view its bar
+/// leaves. One set past the start comes back to 0, and one that shows content holds.
 #[test]
-fn a_zoomable_scroll_takes_the_farthest_offset() {
+fn a_zoomable_scroll_comes_back_from_the_farthest_offset() {
     let id = WidgetId::from_hash("scroll");
     let mut h = Harness::mono(SURFACE);
     h.set_system_scale(SystemScale::new(2.0).unwrap());
-    for (set, want) in [(f32::MAX, 1e18), (-f32::MAX, -1e18), (40.0, 40.0)] {
+    for (set, want) in [(f32::MAX, 212.0), (-f32::MAX, 0.0), (40.0, 40.0)] {
         Scroll::set_offset(h.ui_mut(), id, Vec2::new(0.0, set));
         h.prime(2, |ui| {
             Scroll::both()
@@ -1103,4 +1085,30 @@ fn a_zoomable_scroll_takes_the_farthest_offset() {
         });
         assert_eq!(read_state(&h).offset().y, want, "set {set}");
     }
+}
+
+/// An offset goes with the axis it was on: (300, 100) under both axes is (0, 100) once the same
+/// scroll pans up and down alone, whatever its content's width.
+#[test]
+fn an_axis_a_scroll_no_longer_pans_holds_no_offset() {
+    let id = WidgetId::from_hash("scroll");
+    let scene = |ui: &mut Ui, both: bool| {
+        let scroll = if both {
+            Scroll::both()
+        } else {
+            Scroll::vertical()
+        };
+        scroll
+            .id(id)
+            .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
+            .show(ui, |ui| {
+                fixed_block(ui, WidgetId::from_hash("content"), 800.0, 800.0);
+            });
+    };
+    let mut h = Harness::mono(SURFACE);
+    Scroll::set_offset(h.ui_mut(), id, Vec2::new(300.0, 100.0));
+    h.prime(2, |ui| scene(ui, true));
+    assert_eq!(read_state(&h).offset(), Vec2::new(300.0, 100.0), "premise");
+    h.frame(|ui| scene(ui, false));
+    assert_eq!(read_state(&h).offset(), Vec2::new(0.0, 100.0));
 }

@@ -364,28 +364,61 @@ impl<T: DockTab> DockState<T> {
         if source.group == target && source_len == 1 {
             return false;
         }
-        !matches!(drop, DockDrop::Split { .. }) || self.can_split(target)
+        !matches!(drop, DockDrop::Split { .. }) || self.can_split_with(tab, target)
     }
 
     /// Whether a [`DockDrop::Split`] on `group` takes effect: `false` for a group at the
     /// [`Self::with_max_depth`] cap, whose split [`Self::apply`] ignores, and for a group the
     /// state does not hold. A menu item that splits a pane reads it to show disabled.
     pub fn can_split(&self, group: TabGroupId) -> bool {
-        self.group_depth(group).is_some_and(|d| d < self.max_depth)
+        self.splits_at(group, None)
     }
 
-    fn group_depth(&self, id: TabGroupId) -> Option<u32> {
-        self.depth_below(Self::ROOT, id)
+    /// [`Self::can_split`] as `tab` leaves its pane, which goes where that is its only tab, and
+    /// the split over it too.
+    pub(crate) fn can_split_with(&self, tab: T, group: TabGroupId) -> bool {
+        let gone = self
+            .groups()
+            .find(|source| source.id != group && source.tabs == [tab]);
+        self.splits_at(group, gone.map(|source| source.id))
     }
 
-    /// Number of splits between `idx` and `id`'s group, if the group is under `idx`.
-    fn depth_below(&self, idx: NodeIdx, id: TabGroupId) -> Option<u32> {
+    /// Whether `group` lies under the cap, in the tree without `gone`.
+    fn splits_at(&self, group: TabGroupId, gone: Option<TabGroupId>) -> bool {
+        self.depth_below(Self::ROOT, group, gone)
+            .is_some_and(|depth| depth < self.max_depth)
+    }
+
+    /// The two groups that meet at `split`: the last of its first child and the first of its
+    /// second. No other split of the tree has the same two.
+    pub(super) fn groups_at(&self, split: DockSplit) -> [TabGroupId; 2] {
+        [
+            (split.first, SplitHalf::Second),
+            (split.second, SplitHalf::First),
+        ]
+        .map(|(mut idx, toward)| {
+            loop {
+                match self.node(idx) {
+                    DockNode::Group(group) => return group.id,
+                    DockNode::Split(inner) => idx = inner.child(toward),
+                }
+            }
+        })
+    }
+
+    /// Number of splits between `idx` and `id`'s group, if the group is under `idx`, not counting
+    /// the one that goes with the group `gone`.
+    fn depth_below(&self, idx: NodeIdx, id: TabGroupId, gone: Option<TabGroupId>) -> Option<u32> {
         match self.node(idx) {
             DockNode::Group(g) => (g.id == id).then_some(0),
-            DockNode::Split(s) => self
-                .depth_below(s.first, id)
-                .or_else(|| self.depth_below(s.second, id))
-                .map(|depth| depth + 1),
+            DockNode::Split(s) => {
+                let dissolves = [s.first, s.second].into_iter().any(
+                    |half| matches!(self.node(half), DockNode::Group(g) if Some(g.id) == gone),
+                );
+                self.depth_below(s.first, id, gone)
+                    .or_else(|| self.depth_below(s.second, id, gone))
+                    .map(|depth| depth + u32::from(!dissolves))
+            }
         }
     }
 

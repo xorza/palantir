@@ -290,3 +290,17 @@ fn a_scroll_viewport_takes_the_slot_a_grid_places_it_in() {
         "and still records the full content extent for its bars",
     );
 }
+
+/// A scroll whose one child a negative margin pulls out past its own size holds nothing, not less.
+#[test]
+fn a_scroll_holds_no_less_than_nothing() {
+    let mut rig = LayoutRig::new();
+    rig.run(SURFACE, |rec| {
+        let pan = scroll(ScrollAxes::VERTICAL, (Sizing::HUG, Sizing::HUG));
+        rec.node("scroll", pan, |rec| {
+            let badge = Widget::leaf().size((16.0, 16.0));
+            rec.leaf("badge", badge.margin((-20.0, -20.0, 0.0, 0.0)));
+        });
+    });
+    assert_eq!(rig.desired("scroll"), Size::ZERO);
+}

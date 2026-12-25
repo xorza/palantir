@@ -44,12 +44,15 @@ impl LayoutDriver for Scroll {
             ScrollChildLayout::Flow(main) => Stack::new(node, main).measure(pass, child_avail),
         };
 
-        pass.set_scroll_content(node, raw.size);
+        // A child pulled out past its own size leaves an extent under zero, and there is nothing to
+        // scroll over.
+        let content = raw.size.max(Size::ZERO);
+        pass.set_scroll_content(node, content);
 
         // A panned axis gives way whatever it shows, so it floors at zero (peer of its zero min-content).
         ContentMeasure {
-            size: raw.size.select(axes.contributes_mask(), Size::ZERO),
-            floor: Size::ZERO.select(axes.pan_mask(), raw.floor),
+            size: content.select(axes.contributes_mask(), Size::ZERO),
+            floor: Size::ZERO.select(axes.pan_mask(), raw.floor.max(Size::ZERO)),
             stable_from: Size::ZERO.select(axes.pan_mask(), raw.stable_from),
         }
     }

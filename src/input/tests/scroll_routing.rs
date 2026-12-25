@@ -85,9 +85,10 @@ fn pointer_leave_after_scroll_keeps_the_pending_target_delta() {
     h.scroll_pixels(Vec2::new(50.0, 50.0), Vec2::new(7.0, 11.0));
     h.pointer_left();
 
-    let observed = h.frame_value(|ui| {
+    let mut observed = ScrollDelta::default();
+    h.step(|ui| {
         build_two_gesture_targets(ui);
-        ui.response_for(WidgetId::from_hash("a")).scroll
+        observed = ui.response_for(WidgetId::from_hash("a")).scroll;
     });
     assert_eq!(
         observed,

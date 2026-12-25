@@ -412,7 +412,7 @@ impl WgpuBackend {
 
         timings.finish(&mut encoder);
         self.staging.finish_and_recall_on_submit(&encoder);
-        self.gpu.queue.submit(iter::once(encoder.finish()));
+        self.send(encoder);
         // Every frame, timing on or off, as it costs two `Instant::now()` calls.
         let stats = submission.stats;
         stats.main_pass_cpu = Some(main_pass.cpu);
@@ -757,6 +757,8 @@ impl WgpuBackend {
         self.frame_group.follow(&self.gpu, self.gradient.row_view());
         self.drop_evicted();
         self.backdrops.drop_groups();
+        self.text.purge();
+        self.icon.purge();
     }
 
     /// Makes the atlas textures follow the pool between two frames, on the pool's display frame and
@@ -782,7 +784,13 @@ impl WgpuBackend {
                 .upload(&mut ctx, self.atlases.pool.rows_mut().flush()),
         }
         self.staging.finish_and_recall_on_submit(&encoder);
+        self.send(encoder);
+    }
+
+    /// Submit what `encoder` recorded, and with it every image write before it.
+    fn send(&self, encoder: wgpu::CommandEncoder) {
         self.gpu.queue.submit(iter::once(encoder.finish()));
+        self.image_store.note_submitted();
     }
 
     /// The display frame `owner`'s next submit will belong to, which a build of it that paints
@@ -903,6 +911,10 @@ pub(crate) mod internals {
 
         pub(crate) fn gpu_image_cache_len(&self) -> usize {
             self.image_store.resident()
+        }
+
+        pub(crate) fn gpu_image_uploads(&self) -> u32 {
+            self.image_store.uploads()
         }
 
         pub(crate) const fn backdrop_blurs(&self) -> usize {

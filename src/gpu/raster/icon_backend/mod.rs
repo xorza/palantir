@@ -72,7 +72,7 @@ impl IconBackend {
         let table = self.icons.get(key.icon.set);
         match self
             .pass
-            .file(pool, key, self.rasterizer.rasterize(&table, key))
+            .file(pool, key, self.rasterizer.rasterize(&table, key).into())
         {
             Filed::Found(found) => Some(found),
             Filed::Full => None,
@@ -115,6 +115,11 @@ impl IconBackend {
     /// Upload this frame's quads and any rasters queued for the pool's pages, after its commit.
     pub(crate) fn flush(&mut self, ctx: &mut GpuCtx<'_>, textures: &AtlasTextures) {
         self.pass.flush(ctx, textures);
+    }
+
+    /// [`RasterPass::purge`].
+    pub(crate) fn purge(&mut self) {
+        self.pass.purge();
     }
 
     pub(crate) fn render_batch<'a>(

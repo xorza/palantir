@@ -4,7 +4,7 @@
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
     Block, Chrome, Configure, Corners, CubicBezier, Fit, IconPaint, Image, ImagePaint, Mesh, Paint,
-    PaintAnimation, Panel, Rect, RgbaF32, Shadow, Shape, Sizing, Stroke, Text,
+    PaintAnimation, PaintRepeat, Panel, Rect, RgbaF32, Shadow, Shape, Sizing, Stroke, Text,
 };
 
 use crate::fixtures::{self, icon};
@@ -87,7 +87,10 @@ fn every_draw_kind_at_a_clip_edge_matches_golden() {
                         if let Some(shape) =
                             ui.add_shape(Shape::rect().at(Rect::new(110.0, -8.0, 40.0, 20.0)), INK)
                         {
-                            shape.animate(PaintAnimation::turn(1.0 / 12.0, 1.0 / 12.0));
+                            shape.animate(
+                                PaintAnimation::turn(1.0 / 12.0, 1.0 / 12.0)
+                                    .with_repeat(PaintRepeat::Held),
+                            );
                         }
                     });
             });

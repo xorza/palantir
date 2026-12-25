@@ -10,7 +10,7 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::math::domain;
-use crate::scene::scrollbars_def::{BarGeometry, ScrollBounds};
+use crate::scene::scrollbars_def::{BarGeometry, PanBand, ScrollBounds};
 use crate::widgets::scroll::zoom_config::ZoomConfig;
 use glam::Vec2;
 use std::ops::Range;
@@ -22,7 +22,7 @@ const HELD_MAX: f32 = 1e18;
 /// Where a viewport is scrolled to, and the interaction state that moves it.
 ///
 /// Every viewport stores its offset here, `Scroll` and `TextEdit`'s text viewport alike: the
-/// offset, the band [`Self::clamp_to_natural`] holds it in, and the content transform are one
+/// offset, the band [`Self::settle`] holds it in, and the content transform are one
 /// implementation.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ScrollState {
@@ -57,28 +57,12 @@ impl Default for ScrollState {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PanBand {
-    /// The overflow floored at zero, widened by the content margin: the band a settled offset is
-    /// clamped into.
-    Natural,
-    /// The raw endpoints a zoomable scroll pans between, keeping the underflow a pivot zoom leaves
-    /// on content smaller than the viewport.
-    ZoomRubberBand,
-}
-
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct WheelPan {
     pub(crate) bounds: ScrollBounds,
     pub(crate) axes: ScrollAxes,
     pub(crate) delta: Vec2,
     pub(crate) band: PanBand,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct OffsetBounds {
-    lo: Vec2,
-    hi: Vec2,
 }
 
 /// The offset range a scrollbar can express: `[0, max_off]`.
@@ -156,34 +140,20 @@ impl ScrollState {
         self.offset = offset.clamp(Vec2::splat(-HELD_MAX), Vec2::splat(HELD_MAX));
     }
 
-    /// The offset range the wheel and settle clamp work in: the overflow, floored at zero first,
-    /// then widened by `content_margin` each side.
-    fn natural_bounds(&self, bounds: ScrollBounds) -> OffsetBounds {
-        let [left, top, _, _] = bounds.content_margin.to_array();
-        OffsetBounds {
-            lo: Vec2::new(-left, -top) * self.zoom,
-            hi: bounds.farthest(self.zoom),
-        }
-    }
-
-    /// The wider band a zoomable scroll pans in, off the raw endpoints rather than
-    /// [`Self::natural_bounds`]' floored ones. Pivot zoom may leave undersized content between the
-    /// two, so the trailing end is not floored and the pair is taken as `min`/`max`: for content
-    /// that fits, the band is the inverted interval, which `natural_bounds` must not inherit.
-    fn zoom_rubber_band_bounds(&self, bounds: ScrollBounds) -> OffsetBounds {
-        let [left, top, right, bottom] = bounds.content_margin.to_array();
-        let leading = Vec2::new(-left, -top) * self.zoom;
-        let trailing = bounds.overflow(self.zoom) + Vec2::new(right, bottom) * self.zoom;
-        OffsetBounds {
-            lo: leading.min(trailing),
-            hi: leading.max(trailing),
-        }
-    }
-
     /// Bring the stored zoom inside what `config` allows, `1` without one, holding the content
     /// point at the viewport's corner still. A zoom outlives the config it was set under.
     pub(super) fn coerce_zoom(&mut self, config: Option<ZoomConfig>) {
         self.set_zoom(config.map_or(1.0, |config| config.clamp(self.zoom)));
+    }
+
+    /// Drop the offset along an axis `axes` does not pan. An offset outlives the axes it was set
+    /// under, as the zoom its config.
+    pub(super) fn coerce_axes(&mut self, axes: ScrollAxes) {
+        for (axis, offset) in [(Axis::X, &mut self.offset.x), (Axis::Y, &mut self.offset.y)] {
+            if !axes.pans(axis) {
+                *offset = 0.0;
+            }
+        }
     }
 
     pub(crate) fn set_zoom(&mut self, zoom: f32) {
@@ -224,7 +194,7 @@ impl ScrollState {
         axes: ScrollAxes,
         band: PanBand,
     ) -> Sense {
-        let range = self.natural_bounds(bounds);
+        let range = bounds.offsets(self.zoom, PanBand::Natural);
         let mut sense = Sense::NONE;
         for axis in [Axis::X, Axis::Y] {
             let moves = match band {
@@ -239,10 +209,7 @@ impl ScrollState {
     /// Move by `pan.delta` on each panned axis, clamped into `pan.band`. An offset already outside
     /// the band is not pulled in, only kept from going further out.
     pub(crate) fn apply_wheel_pan(&mut self, pan: WheelPan) {
-        let bounds = match pan.band {
-            PanBand::Natural => self.natural_bounds(pan.bounds),
-            PanBand::ZoomRubberBand => self.zoom_rubber_band_bounds(pan.bounds),
-        };
+        let bounds = pan.bounds.offsets(self.zoom, pan.band);
         if pan.axes.pans(Axis::X) && pan.delta.x != 0.0 {
             let lo = self.offset.x.min(bounds.lo.x);
             let hi = self.offset.x.max(bounds.hi.x);
@@ -276,10 +243,9 @@ impl ScrollState {
         *offset += reveal_pan(span, *offset, extent);
     }
 
-    pub(crate) fn clamp_to_natural(&mut self, bounds: ScrollBounds) {
-        let bounds = self.natural_bounds(bounds);
-        self.offset.x = self.offset.x.clamp(bounds.lo.x, bounds.hi.x);
-        self.offset.y = self.offset.y.clamp(bounds.lo.y, bounds.hi.y);
+    /// Hold the offset where `bounds` lets one rest in `band` ([`ScrollBounds::settled`]).
+    pub(crate) fn settle(&mut self, bounds: ScrollBounds, band: PanBand) {
+        self.offset = bounds.settled(self.offset, self.zoom, band);
     }
 
     /// The transform a viewport applies to its content: the offset negated, at the current zoom,

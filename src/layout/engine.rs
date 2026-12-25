@@ -254,6 +254,11 @@ pub(crate) mod test_internals {
             self.text.has_entry(widget_id, ordinal)
         }
 
+        /// Forget every kept measure, so the next run starts cold.
+        pub(crate) fn forget_measures(&mut self) {
+            self.cache.forget_all();
+        }
+
         /// Drop every cached intrinsic and zero the compute counter.
         pub(crate) fn forget_intrinsics(&mut self) {
             self.scratch.measure.intrinsics.fill([f32::NAN; SLOT_COUNT]);

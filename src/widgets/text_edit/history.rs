@@ -135,7 +135,7 @@ impl EditDelta {
 }
 
 /// Whether `next`, typed after `typed`, starts a word: a word character after a space.
-fn starts_word(typed: &str, next: &str) -> bool {
+pub(super) fn starts_word(typed: &str, next: &str) -> bool {
     typed.chars().next_back().is_some_and(char::is_whitespace)
         && next.chars().next().is_some_and(|c| !c.is_whitespace())
 }

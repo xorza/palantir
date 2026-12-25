@@ -9,6 +9,7 @@ use crate::primitives::identity::backdrop_key::BackdropKey;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::material::Material;
+use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
 use crate::shape::Shape;
 use crate::shape::paint_animation::PaintAnimation;
@@ -16,6 +17,7 @@ use crate::shape::rect::RectShape;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
+use glam::Vec2;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
@@ -359,4 +361,186 @@ fn backdrops_out_of_row_order_walk_quietly() {
         !rig.h.frames().damage().dirty_backdrops().contains(inner),
         "still"
     );
+}
+
+/// One node of a [`Stack`], painted in list order.
+#[derive(Clone, Copy, Debug)]
+enum Item {
+    /// The canvas of the name, holding the items.
+    Group(&'static str, &'static [Self]),
+    /// A blue square, on a canvas of its own.
+    Square(Rect),
+    /// The backdrop of [`key`] 0, on a canvas of its own.
+    Glass(Rect),
+}
+
+impl Item {
+    fn record(self, ui: &mut Ui) {
+        let canvas = |id| Panel::canvas().id(id).size(SizeSpec::FILL);
+        match self {
+            Self::Group(name, items) => {
+                canvas(WidgetId::from_hash(name)).show(ui, |ui| {
+                    for item in items {
+                        item.record(ui);
+                    }
+                });
+            }
+            Self::Square(rect) => {
+                canvas(WidgetId::from_hash("square")).show(ui, |ui| {
+                    ui.add_shape(Shape::rect().at(rect), BLUE);
+                });
+            }
+            Self::Glass(rect) => {
+                canvas(key(0).owner).show(ui, |ui| {
+                    ui.add_shape(Shape::rect().at(rect), Material::blur(SIGMA));
+                });
+            }
+        }
+    }
+}
+
+/// How a frame records its items: as siblings under one canvas, or each as a popup root.
+#[derive(Clone, Copy, Debug)]
+enum Stack {
+    Siblings,
+    Roots,
+}
+
+/// Whether a frame of `after` past two of `before` finds the backdrop stale, and its raw rects.
+fn restacked(stack: Stack, before: &[Item], after: &[Item]) -> (bool, Vec<Rect>) {
+    let frame = |items: &[Item], ui: &mut Ui| match stack {
+        Stack::Siblings => {
+            Panel::canvas()
+                .id(WidgetId::from_hash("stack"))
+                .size(SizeSpec::FILL)
+                .show(ui, |ui| {
+                    for item in items {
+                        item.record(ui);
+                    }
+                });
+        }
+        Stack::Roots => {
+            for &item in items {
+                ui.layer(Layer::Popup)
+                    .at(Vec2::ZERO)
+                    .show(|ui| item.record(ui));
+            }
+        }
+    };
+    let mut rig = Rig::mono(DISPLAY.physical);
+    for items in [before, before, after] {
+        rig.frame(|ui| frame(items, ui));
+    }
+    let damage = rig.h.frames().damage();
+    (
+        damage.dirty_backdrops().contains(key(0)),
+        damage.raw_rects().to_vec(),
+    )
+}
+
+/// Paint that leaves from under a backdrop with the row order, or with its parent, has a place
+/// above the backdrop now, and the capture holds it still: the backdrop is stale. So is one that
+/// itself moves over or under paint that stays.
+#[test]
+fn paint_reordered_out_from_under_a_backdrop_makes_it_stale() {
+    use Item::{Glass, Group, Square};
+    const PAINT: Item = Square(OVER);
+    const MOVED: Item = Square(Rect::new(140.0, 40.0, 10.0, 10.0));
+    const GLASS: Item = Glass(BACKDROP);
+    for (label, stack, before, after) in [
+        (
+            "two roots swap",
+            Stack::Roots,
+            &[PAINT, GLASS][..],
+            &[GLASS, PAINT][..],
+        ),
+        (
+            "siblings swap and one moves",
+            Stack::Siblings,
+            &[PAINT, GLASS],
+            &[GLASS, MOVED],
+        ),
+        (
+            "a block changes parent",
+            Stack::Siblings,
+            &[Group("low", &[PAINT]), GLASS, Group("high", &[])],
+            &[Group("low", &[]), GLASS, Group("high", &[PAINT])],
+        ),
+        (
+            "a block changes parent and moves",
+            Stack::Siblings,
+            &[Group("low", &[PAINT]), GLASS, Group("high", &[])],
+            &[Group("low", &[]), GLASS, Group("high", &[MOVED])],
+        ),
+        (
+            "the backdrop changes parent",
+            Stack::Siblings,
+            &[Group("low", &[]), PAINT, Group("high", &[GLASS])],
+            &[Group("low", &[GLASS]), PAINT, Group("high", &[])],
+        ),
+    ] {
+        assert!(restacked(stack, before, after).0, "{label}");
+    }
+}
+
+/// The rows `[square, x, backdrop]` become `[w, v, backdrop, square]`: the backdrop keeps its row
+/// and the square leaves from under it.
+#[test]
+fn a_row_moved_past_a_backdrop_of_its_node_makes_it_stale() {
+    let far = |x: f32| Rect::new(x, 0.0, 4.0, 4.0);
+    let owner = WidgetId::from_hash("rows");
+    let record = |after: bool| {
+        move |ui: &mut Ui| {
+            Panel::canvas()
+                .id(owner)
+                .size(SizeSpec::FILL)
+                .show(ui, |ui| {
+                    if after {
+                        ui.add_shape(Shape::rect().at(far(0.0)), RED);
+                        ui.add_shape(Shape::rect().at(far(6.0)), RED);
+                    } else {
+                        ui.add_shape(Shape::rect().at(OVER), BLUE);
+                        ui.add_shape(Shape::rect().at(far(12.0)), RED);
+                    }
+                    ui.add_shape(Shape::rect().at(BACKDROP), Material::blur(SIGMA));
+                    if after {
+                        ui.add_shape(Shape::rect().at(OVER), BLUE);
+                    }
+                });
+        }
+    };
+    let mut rig = Rig::mono(DISPLAY.physical);
+    rig.frame(record(false));
+    rig.frame(record(true));
+    let shape = BackdropKey { owner, shape: 2 };
+    assert!(rig.h.frames().damage().dirty_backdrops().contains(shape));
+}
+
+/// A blur reads past its rect, so a swap with paint beside it, inside its reach, damages both; one
+/// past the reach damages nothing. The square ends where the backdrop starts, so the two rects
+/// share no area, and 18 px off it is outside the footprint, 16 of reach and 1.
+#[test]
+fn a_swap_inside_a_backdrops_reach_damages_both() {
+    use Item::{Glass, Square};
+    const GLASS: Item = Glass(BACKDROP);
+    const NEAR: Item = Square(UNDER);
+    const FAR: Item = Square(Rect::new(12.0, 40.0, 10.0, 10.0));
+    for stack in [Stack::Roots, Stack::Siblings] {
+        assert_eq!(
+            restacked(stack, &[NEAR, GLASS], &[GLASS, NEAR]),
+            (true, vec![UNDER, BACKDROP]),
+            "{stack:?}"
+        );
+        let (stale, rects) = restacked(stack, &[GLASS, NEAR], &[NEAR, GLASS]);
+        assert!(stale, "{stack:?}");
+        assert_eq!(rects.last(), Some(&BACKDROP), "{stack:?}");
+        for order in [[FAR, GLASS], [GLASS, FAR]] {
+            let [first, second] = order;
+            assert_eq!(
+                restacked(stack, &order, &[second, first]),
+                (false, Vec::new()),
+                "{stack:?}"
+            );
+        }
+    }
 }

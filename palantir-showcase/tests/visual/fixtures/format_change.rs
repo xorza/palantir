@@ -88,7 +88,7 @@ fn image_scene(ui: &mut Ui, image: &ImageHandle) {
 }
 
 /// A format change rebuilds only the pipelines and keeps the uploaded image
-/// texture (`Rgba8UnormSrgb`): no drop or re-upload, identical pixels.
+/// texture (`Rgba8UnormSrgb`): one upload over both formats, identical pixels.
 #[test]
 fn images_survive_format_change_without_reupload() {
     let mut h = VisualRig::new(UVec2::new(128, 128));
@@ -100,20 +100,13 @@ fn images_survive_format_change_without_reupload() {
     let scene = |ui: &mut Ui| image_scene(ui, &image);
 
     let before = h.format(TextureFormat::Rgba8UnormSrgb).frame(scene).image;
-    assert_eq!(
-        h.host.gpu_image_cache_len(),
-        1,
-        "image should be resident in the GPU cache after the first render",
-    );
+    assert_eq!(h.host.gpu_image_uploads(), 1, "the image is uploaded once");
 
-    // The format-independent texture survives: cache count unchanged.
     let after = h.format(TextureFormat::Bgra8UnormSrgb).frame(scene).image;
     assert_eq!(
-        h.host.gpu_image_cache_len(),
+        h.host.gpu_image_uploads(),
         1,
-        "the uploaded image texture must survive a new format's pipeline build — \
-         a new format adds its own pipelines only, not sampled textures, so the \
-         cache must stay populated (no drop, no re-upload)",
+        "a new format builds pipelines, and samples the texture uploaded before it",
     );
     assert!(
         h.host

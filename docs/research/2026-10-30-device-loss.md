@@ -25,8 +25,10 @@ the cargo registry. Paths are relative to each crate's `src/`.
 
 ## What wgpu 30 does
 
-- **Every backend reports a loss.** `DeviceError::Lost` is returned by the Vulkan, DX12, Metal and
-  GL backends (wgpu-hal `vulkan/mod.rs`, `dx12/device.rs`, `metal/device.rs`, `gles/device.rs`).
+- **Every backend but GL reports a loss.** `DeviceError::Lost` is returned by the Vulkan, DX12 and
+  Metal backends (wgpu-hal `vulkan/mod.rs`, `dx12/device.rs`, `metal/device.rs`). GL returns it
+  only for a buffer that does not map and a shader it cannot link or remap (`gles/device.rs`,
+  `gles/adapter.rs`), and never asks the context whether it was reset (`glGetGraphicsResetStatus`).
 - **A loss runs the lost callback first.** wgpu-core `Device::handle_hal_error` calls `lose`
   (`device/resource.rs:5415`), which marks the device invalid and runs the callback set by
   `Device::set_device_lost_callback` (wgpu `api/device.rs:681`) with `DeviceLostReason::Unknown`.

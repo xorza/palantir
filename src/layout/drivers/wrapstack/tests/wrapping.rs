@@ -2,6 +2,7 @@
 
 use crate::internals::layout_rig::{LayoutRig, NodeRecorder, TextRun};
 use crate::layout::drivers::wrapstack::tests::support::{cell, outer};
+use crate::layout::intrinsic::len_req::LenReq;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::sizing::Sizing;
@@ -218,4 +219,29 @@ fn a_child_wider_than_the_row_wraps_or_cuts_in_it() {
         (Size::new(248.0, 16.0), Size::new(260.0, 16.0))
     );
     assert_eq!(run(200.0, TextWrap::Ellipsis).0, Size::new(200.0, 16.0));
+}
+
+/// A line is as long as it was at its longest, warm as cold: 100, a gap of 5 and an empty child make
+/// 105, and a 10 wide one pulled 20 back after another gap leaves 100. A Hug stack holds 105 and keeps
+/// its line in it; 102 holds the end of the line and not its middle, so it breaks after the 100.
+#[test]
+fn a_line_a_child_pulls_back_keeps_its_longest_extent() {
+    let mut warm = LayoutRig::new();
+    for (surface, width, second_y) in [(400.0, 105.0, 0.0), (102.0, 100.0, 20.0)] {
+        let mut cold = LayoutRig::new();
+        for (rig, label) in [(&mut cold, "cold"), (&mut warm, "warm")] {
+            rig.run(Size::new(surface, 400.0), |rec| {
+                rec.node("w", Widget::wrap_hstack().gap(5.0), |rec| {
+                    cell(rec, "wide", Size::new(100.0, 20.0));
+                    cell(rec, "empty", Size::new(0.0, 20.0));
+                    let back = Widget::leaf().size((10.0, 20.0));
+                    rec.leaf("back", back.margin((-20.0, 0.0, 0.0, 0.0)));
+                });
+            });
+            assert_eq!(rig.rect("w").size.w, width, "{label} at {surface}");
+            assert_eq!(rig.rect("empty").min.y, second_y, "{label} at {surface}");
+            let most = rig.intrinsic("w", Axis::X, LenReq::MaxContent);
+            assert_eq!(most, 105.0, "{label} at {surface}");
+        }
+    }
 }

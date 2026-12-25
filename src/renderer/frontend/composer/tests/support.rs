@@ -5,6 +5,8 @@
     reason = "test fixtures cast non-negative sizes, coordinates, indices and color channels"
 )]
 
+use crate::cascade::blur_plan::BlurPlan;
+use crate::cascade::plane_backdrop::PlaneBackdrop;
 use crate::common::span::Span;
 use crate::display::Display;
 use crate::image_registry::texture_limit::TextureLimit;
@@ -16,17 +18,20 @@ use crate::primitives::geometry::fit::FitMap;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::urect::URect;
+use crate::primitives::identity::backdrop_key::BackdropKey;
 use crate::primitives::identity::effect_id::EffectId;
 use crate::primitives::identity::icon_ref::IconRef;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::paint::line_style::{LineCap, LineJoin};
+use crate::renderer::backdrop_captures::{BackdropTicket, TicketResult};
 use crate::renderer::frontend::composer::tests::curve_builder::CurveBuilder;
 use crate::renderer::frontend::composer::tests::quad_builder::QuadBuilder;
 use crate::renderer::frontend::paint_sink::{DrawAnimation, PaintSink};
+use crate::renderer::frontend::payload::brush_source::BrushSource;
 use crate::renderer::frontend::payload::draw_closed_payload::DrawClosedPayload;
 use crate::renderer::frontend::payload::draw_closed_payload::closed_effect::{
-    ClosedEffect, EffectRead,
+    ClosedEffect, EffectCaptureDraw, EffectRead,
 };
 use crate::renderer::frontend::payload::draw_closed_payload::closed_image::{
     ClosedImage, GpuViewDraw,
@@ -40,11 +45,15 @@ use crate::renderer::frontend::payload::draw_text_payload::DrawTextPayload;
 use crate::renderer::frontend::payload::push_clip_payload::PushClipPayload;
 use crate::renderer::frontend::payload::spin::Spin;
 use crate::renderer::render_buffer::RenderBuffer;
+use crate::renderer::render_buffer::backdrop_row::BackdropCapture;
 use crate::renderer::render_buffer::draw_run::Lane;
 use crate::renderer::render_buffer::gpu_fill::GpuFill;
 use crate::renderer::render_buffer::image_flags::ImageFlags;
 use crate::shape::geometry::box_geometry::PlacedBox;
 use crate::shape::geometry::closed_geometry::PlacedClosed;
+use crate::shape::paint::capture_params::CaptureReach;
+use crate::shape::paint::lowered_border::LoweredBorder;
+use crate::shape::paint::lowered_material::LoweredMaterial;
 use crate::shape::polyline::PolylineColors;
 use crate::shape::record_store::RecordStore;
 use crate::text::key::TextShapeKey;
@@ -413,4 +422,61 @@ pub(super) fn effect_payload(rect: Rect) -> DrawClosedPayload<ClosedEffect> {
 
 pub(super) fn image(b: &mut PaintCapture, r: Rect) {
     b.draw(image_payload(r, TextureId(1)), DrawAnimation::STILL);
+}
+
+/// The ticket of backdrop `i` at `rect` and σ `sigma`, at scale 1, as the ledger writes it: its
+/// footprint the rect grown by the plan's reach and a pixel.
+pub(super) fn ticket(i: u32, rect: Rect, sigma: f32, result: TicketResult) -> BackdropTicket {
+    let plan = BlurPlan::new(sigma);
+    let footprint = URect::covering(rect.inflated(PlaneBackdrop::reach(plan, 0)));
+    BackdropTicket {
+        capture: BackdropCapture {
+            key: BackdropKey {
+                owner: WidgetId::from_hash("backdrop"),
+                shape: i,
+            },
+            footprint,
+            plan,
+            region: plan
+                .region(footprint, footprint.max())
+                .expect("a test backdrop paints"),
+        },
+        result,
+    }
+}
+
+/// A material of σ 4 over `geometry` reading `read`, under a white fill at α 0.25 and `border`.
+pub(super) fn material(
+    geometry: PlacedClosed,
+    read: EffectCaptureDraw,
+    border: LoweredBorder,
+) -> DrawClosedPayload<ClosedEffect> {
+    DrawClosedPayload {
+        geometry,
+        paint: ClosedEffect::material(
+            LoweredMaterial::fixture(4.0),
+            read,
+            BrushSource::Solid(RgbaF32::new(1.0, 1.0, 1.0, 0.25).to_f16()),
+            border,
+        ),
+    }
+}
+
+pub(super) const fn sharp(rect: Rect) -> PlacedClosed {
+    PlacedClosed::Box(PlacedBox {
+        rect,
+        corners: Corners::ZERO,
+    })
+}
+
+/// A backdrop at `rect` under `ticket`, faded by `alpha`; the ticket holds its plan.
+pub(super) fn ticketed(buf: &mut PaintCapture, rect: Rect, ticket: BackdropTicket, alpha: f32) {
+    let read = EffectCaptureDraw {
+        ticket,
+        reach: CaptureReach::Px(0.0),
+    };
+    buf.draw(
+        material(sharp(rect), read, LoweredBorder::NONE),
+        DrawAnimation { alpha, spin: None },
+    );
 }

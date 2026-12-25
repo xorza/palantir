@@ -27,7 +27,7 @@ use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::math::domain::{self, vec2};
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::node::Node;
-use crate::scene::scrollbars_def::{BarGeometry, ScrollBounds, ScrollbarsDef};
+use crate::scene::scrollbars_def::{BarGeometry, PanBand, ScrollBounds, ScrollbarsDef};
 use crate::theme::scrollbar::ScrollbarTheme;
 use crate::ui::Ui;
 use crate::ui::layout_reads::ScrollHold;
@@ -37,7 +37,7 @@ use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::{AxisEnd, AxisKeys};
 use crate::widgets::scroll::bars::{BarMode, Bars};
-use crate::widgets::scroll::scroll_state::{PanBand, ScrollState, WheelPan};
+use crate::widgets::scroll::scroll_state::{ScrollState, WheelPan};
 use crate::widgets::scroll::viewports::{PassStamp, Viewport, Viewports};
 use crate::widgets::scroll::zoom_config::{ZoomConfig, ZoomModifier, ZoomPivot};
 use glam::Vec2;
@@ -539,10 +539,11 @@ impl<'a> Scroll<'a> {
     }
 
     /// Fold one frame of routed input into the retained offset and zoom. Order matters: the
-    /// stored zoom is brought inside this frame's config first, the pivot-anchored zoom moves the
-    /// offset, so it runs before the pan, and the settled clamp applies only to a non-zoomable
-    /// scroll. With no box to clamp in, the offset is held as it is.
+    /// stored offset and zoom are brought inside what this frame authors first, then the
+    /// pivot-anchored zoom moves the offset, so it runs before the pan. With no box to settle in,
+    /// the offset is held as it is.
     fn apply_input(&self, state: &mut ScrollState, input: ScrollInput, geometry: ScrollGeometry) {
+        state.coerce_axes(self.axes);
         state.coerce_zoom(self.zoom);
         if let (Some(config), Some(pivot)) = (self.zoom, input.pivot) {
             state.apply_zoom(
@@ -562,9 +563,7 @@ impl<'a> Scroll<'a> {
             delta: input.pan_delta,
             band,
         });
-        if band == PanBand::Natural {
-            state.clamp_to_natural(bounds);
-        }
+        state.settle(bounds, band);
     }
 
     /// The outer/inner pair actually recorded. The gutter lives on `inner.margin`, not outer's
@@ -665,11 +664,12 @@ impl<'a> Scroll<'a> {
             }
             *state
         });
-        if self.band() == PanBand::Natural && state.offset() != Vec2::ZERO {
+        if state.offset() != Vec2::ZERO {
             ui.hold_scroll(ScrollHold {
                 outer: id,
                 bars: geometry.bars_at(&state),
                 content_margin: self.content_margin,
+                band: self.band(),
             });
         }
         let pans = if let Some(bounds) = bounds {
@@ -735,7 +735,8 @@ impl Scroll<'_> {
     /// Pan the scroll with id `id` to `offset`, read as [`Self::offset`] reads it, from its
     /// next frame. A scroll that does not zoom clamps it into the range its content allows, once it
     /// has a size to clamp in: one collapsed holds the offset, and clamps it the frame after it
-    /// shows.
+    /// shows. One that zooms does so only where none of its content would show. An axis the scroll
+    /// does not pan takes none.
     ///
     /// # Panics
     ///

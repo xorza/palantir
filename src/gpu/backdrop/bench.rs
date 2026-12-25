@@ -134,6 +134,8 @@ fn capture<S: Scene>(c: &mut Criterion, backends: &Backends, backend: Backend) {
             let mut frame = || {
                 state.scroll = (state.scroll + 1.0) % 64.0;
                 frames.frame(gpu, &target, |ui| state.record(ui));
+                let backdrops = frames.host.last_render_buffer().backdrops.len();
+                assert_eq!(backdrops, 1, "one backdrop");
                 let times = frames.host.ui().gpu_pass_stats().backdrops;
                 times.captures
             };

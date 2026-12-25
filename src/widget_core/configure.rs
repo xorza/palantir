@@ -304,9 +304,9 @@ pub trait Configure: Sized {
     }
 
     /// Make this node a group whose stops the arrow keys along `axis` move focus
-    /// between (menus, radio groups, toolbars), wrapping. Arrows no scope inside the
-    /// group claims are the framework's, so a text field in a toolbar keeps its caret
-    /// keys.
+    /// between (menus, radio groups, toolbars), wrapping, and Home and End move to the
+    /// first and the last of. Keys a scope inside the group claims are its own, so a
+    /// text field in a toolbar keeps its caret keys.
     #[inline]
     #[must_use]
     fn arrow_focus(mut self, axis: Axis) -> Self {

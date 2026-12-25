@@ -1,3 +1,4 @@
+use crate::display::system_scale::SystemScale;
 use crate::host::harness::Harness;
 use crate::internals::panic_probe;
 use crate::internals::size_trio::SizeTrio;
@@ -7,6 +8,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::layout::align::{Align, VAlign};
 use crate::primitives::layout::sizing::Sizing;
+use crate::primitives::layout::visibility::Visibility;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;
@@ -442,5 +444,74 @@ fn a_page_moves_at_least_one_step() {
             h.frame(&mut record);
         }
         assert_eq!((value, count), (stepped, whole), "{key:?}");
+    }
+}
+
+/// A slider collapsed while it is held keeps its value: the press ends cut off, with the one commit
+/// of what it wrote. On 218 px the 18 px knob leaves 200, so x 159 is `(159 - 9) / 200`, 75.
+#[test]
+fn a_slider_collapsed_under_a_press_keeps_its_value() {
+    let id = WidgetId::from_hash("collapsed-slider");
+    for drag in [false, true] {
+        let mut h = Harness::mono(UVec2::new(300, 40));
+        let mut value = 20.0_f64;
+        let mut commits = 0;
+        let mut frame = |h: &mut Harness, visibility| {
+            let shown = h.frame_passes(|ui| {
+                Slider::new(&mut value, 0.0..=100.0)
+                    .id(id)
+                    .size((218.0, 18.0))
+                    .visibility(visibility)
+                    .show(ui)
+            });
+            commits += shown.count_where(|r| r.committed);
+            (value, commits)
+        };
+        frame(&mut h, Visibility::Visible);
+        h.press(
+            Vec2::new(if drag { 100.0 } else { 159.0 }, 9.0),
+            PointerButton::Left,
+        );
+        frame(&mut h, Visibility::Visible);
+        if drag {
+            h.drag_to(Vec2::new(159.0, 9.0));
+            frame(&mut h, Visibility::Visible);
+        }
+        for (step, visibility) in [
+            ("collapsed", Visibility::Collapsed),
+            ("cut", Visibility::Collapsed),
+            ("back", Visibility::Visible),
+        ] {
+            let commits = usize::from(step != "collapsed");
+            assert_eq!(
+                frame(&mut h, visibility),
+                (75.0, commits),
+                "{step}, drag {drag}"
+            );
+        }
+        h.release(PointerButton::Left);
+        assert_eq!(frame(&mut h, Visibility::Visible), (75.0, 1), "drag {drag}");
+    }
+}
+
+/// A slider that fills its window, held at its middle, reads the middle at every scale.
+#[test]
+fn a_held_slider_keeps_its_value_over_a_scale_change() {
+    let mut h = Harness::mono(UVec2::new(400, 100));
+    let mut value = 0.0_f64;
+    let mut frame = |h: &mut Harness| {
+        h.frame(|ui| {
+            Slider::new(&mut value, 0.0..=1.0).auto_id().show(ui);
+        });
+        value
+    };
+    frame(&mut h);
+    h.press(Vec2::new(200.0, 9.0), PointerButton::Left);
+    assert_eq!(frame(&mut h), 0.5);
+    for scale in [2.0, 0.5, 1.0] {
+        h.set_system_scale(SystemScale::new(scale).unwrap());
+        for _ in 0..2 {
+            assert_eq!(frame(&mut h), 0.5, "at {scale}");
+        }
     }
 }

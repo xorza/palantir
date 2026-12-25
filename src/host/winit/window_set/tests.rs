@@ -4,17 +4,18 @@
 use crate::host::winit::frame_pace::FramePace;
 use crate::host::winit::frame_present::FramePresent;
 use crate::host::winit::window_set::{Paced, WindowSet, WindowSlot};
+use crate::ui::frame_runtime::frame_cause::FrameCause;
 use std::cell::Cell;
 use std::mem;
 use std::time::{Duration, Instant};
 
-/// A window that keeps its pace, and counts the redraws and the
-/// follows the pacing asks of it.
+/// A window that keeps its pace, counts the redraws the pacing asks of it, and keeps the cause of
+/// each follow.
 #[derive(Debug)]
 struct FakeWindow {
     pace: FramePace,
     redraws: Cell<u32>,
-    follows: u32,
+    follows: Vec<FrameCause>,
     /// Whether the next frame has a cause besides a follow.
     own_cause: bool,
 }
@@ -28,8 +29,8 @@ impl Paced for FakeWindow {
         &mut self.pace
     }
 
-    fn follow(&mut self) {
-        self.follows += 1;
+    fn follow(&mut self, cause: FrameCause) {
+        self.follows.push(cause);
         self.pace.next = FramePresent::Immediate;
     }
 
@@ -48,7 +49,7 @@ fn set(nexts: impl IntoIterator<Item = FramePresent>) -> WindowSet<FakeWindow> {
                     ..FramePace::IDLE
                 },
                 redraws: Cell::new(0),
-                follows: 0,
+                follows: Vec::new(),
                 own_cause: next == FramePresent::Immediate,
             })
             .collect(),
@@ -59,8 +60,8 @@ fn nexts(windows: &WindowSet<FakeWindow>) -> Vec<FramePresent> {
     windows.iter().map(|win| win.pace.next).collect()
 }
 
-fn follows(windows: &WindowSet<FakeWindow>) -> Vec<u32> {
-    windows.iter().map(|win| win.follows).collect()
+fn follows(windows: &WindowSet<FakeWindow>) -> Vec<usize> {
+    windows.iter().map(|win| win.follows.len()).collect()
 }
 
 fn redrawn(windows: &WindowSet<FakeWindow>) -> Vec<usize> {
@@ -158,7 +159,8 @@ fn a_reduced_power_hold_delays_each_due_frame_to_its_end() {
     assert_eq!(redrawn(&windows), [0]);
 }
 
-/// A frame that leads makes every other window follow it, due now whatever it waited for. The
+/// A frame that leads makes every other window follow it for its cause, due now whatever it waited
+/// for. The
 /// window that ran keeps the next frame its frame set, and follows nothing. A frame that leads
 /// none, as a skipped one, moves no other window.
 #[test]
@@ -170,23 +172,30 @@ fn a_frame_that_leads_makes_every_other_window_follow() {
         FramePresent::At(ms(t0, 50)),
         FramePresent::Immediate,
     ];
-    let run = |leads: bool| {
+    let run = |leads: Option<FrameCause>| {
         let mut windows = set(start);
         windows.run(WindowSlot(0), |win| {
             win.pace.next = FramePresent::Idle;
             leads
         });
-        (follows(&windows), nexts(&windows))
+        let causes: Vec<_> = windows.iter().map(|win| win.follows.clone()).collect();
+        (causes, nexts(&windows))
     };
     let due = FramePresent::Immediate;
+    for cause in [FrameCause::Carried, FrameCause::Driven] {
+        let followed = vec![cause];
+        assert_eq!(
+            run(Some(cause)),
+            (
+                vec![vec![], followed.clone(), followed.clone(), followed],
+                vec![FramePresent::Idle, due, due, due]
+            )
+        );
+    }
     assert_eq!(
-        run(true),
-        (vec![0, 1, 1, 1], vec![FramePresent::Idle, due, due, due])
-    );
-    assert_eq!(
-        run(false),
+        run(None),
         (
-            vec![0; 4],
+            vec![vec![]; 4],
             vec![FramePresent::Idle, start[1], start[2], start[3]]
         )
     );
@@ -200,7 +209,7 @@ fn frames_until_settled(
     windows: &mut WindowSet<FakeWindow>,
     ran_app: &[bool],
     rest: FramePresent,
-) -> Vec<(u32, u32)> {
+) -> Vec<(usize, usize)> {
     let mut frames = vec![0; ran_app.len()];
     for _ in 0..16 {
         let Some(due) = nexts(windows)
@@ -212,7 +221,7 @@ fn frames_until_settled(
         frames[due] += 1;
         windows.run(WindowSlot(due), |win| {
             win.pace.next = rest;
-            mem::take(&mut win.own_cause) && ran_app[due]
+            (mem::take(&mut win.own_cause) && ran_app[due]).then_some(FrameCause::Driven)
         });
     }
     panic!("the windows never settled: {frames:?}");

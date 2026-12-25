@@ -13,8 +13,8 @@ pub(crate) struct PlaneBackdrop {
     pub(crate) key: BackdropKey,
     pub(crate) row: u32,
     /// Where the backdrop stands in paint order, as a row of `paint_arena.rows`: every row below
-    /// it paints before the backdrop. Its own `row` for a chrome or a shape before its node's
-    /// children; for a shape after a child, the first row past that child's subtree. A row its
+    /// it paints before the backdrop. Its own `row` for a shape before its node's children;
+    /// for a shape after a child, the first row past that child's subtree. A row its
     /// node paints after the backdrop, lower than its children's, still reads as before it, which
     /// costs a recapture at worst.
     pub(crate) paint_row: u32,

@@ -15,7 +15,8 @@ use std::num::NonZeroU32;
 /// - `Contain`: scale min(2, 4) = 2 → 200×100, centered.
 /// - `Cover`: scale max(2, 4) = 4 → 400×200, painted 200×200 over the centered half of the width:
 ///   `uv_size.x = 0.5`, `uv_min.x = 0.25`.
-/// - `Natural`: intrinsic 100×50, centered.
+/// - `Natural`: intrinsic 100×50, centered; 300×100 crops to the middle 200 of its 300, so
+///   `uv_size.x = 2/3`, `uv_min.x = 1/6`, on one axis alone.
 /// - `Tile`: raw UV, full rect.
 /// - `TileOf` 12×10: the full rect, on 162×14 px 162 / 12 = 13.5 by 14 / 10 = 1.4 repeats from
 ///   its top left.
@@ -55,6 +56,13 @@ fn image_fit_modes_resolve_to_expected_rects_and_uv() {
             Rect::new(50.0, 75.0, 100.0, 50.0),
             Vec2::ZERO,
             Vec2::ONE,
+        ),
+        (
+            ImagePlacement::Fit(Fit::Natural),
+            Size::new(300.0, 100.0),
+            Rect::new(0.0, 50.0, 200.0, 100.0),
+            Vec2::new((1.0 - 200.0 / 300.0) * 0.5, 0.0),
+            Vec2::new(200.0 / 300.0, 1.0),
         ),
         (tile, image, base, Vec2::new(0.5, 0.25), Vec2::new(3.0, 2.0)),
         (

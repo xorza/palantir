@@ -288,6 +288,11 @@ pub(crate) mod internals {
             self.device.backend().gpu_image_cache_len()
         }
 
+        /// Texel writes into image textures so far, a band of a streamed image each one.
+        pub fn gpu_image_uploads(&self) -> u32 {
+            self.device.backend().gpu_image_uploads()
+        }
+
         /// The blurs the last frame ran, one per backdrop whose cached result went stale.
         pub(crate) const fn backdrop_blurs(&self) -> usize {
             self.device.backend().backdrop_blurs()

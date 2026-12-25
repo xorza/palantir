@@ -1,6 +1,7 @@
 //! Retained clock and scheduling state for the `Ui` frame lifecycle, and the plan the frame's
 //! entry decision produces. A frame's output lives in [`frame_report`](crate::ui::frame_report).
 
+pub(crate) mod frame_cause;
 mod wakes;
 
 use crate::damage::DamageBase;
@@ -13,6 +14,7 @@ use crate::primitives::reduction::Reductions;
 use crate::text::shaper::TextShaper;
 use crate::ui::app::RecordPass;
 use crate::ui::frame_report::FrameProcessing;
+use crate::ui::frame_runtime::frame_cause::FrameCause;
 use crate::ui::frame_runtime::wakes::Wakes;
 use crate::ui::resources::app_settings::ResolvedPreferences;
 use std::mem;
@@ -38,9 +40,12 @@ pub(super) enum FramePlan {
     /// cascade. Fired only by the anim-only fast path.
     PaintOnly,
     /// Run record, optional double-layout and finalize, diffing damage against `base`. The other
-    /// windows follow the frame when it `leads`: unless a follow of another window's frame is its
-    /// one cause.
-    FullRecord { base: DamageBase, leads: bool },
+    /// windows follow the frame for the cause it `leads` with; `None` where a follow of another
+    /// window's frame is its one cause.
+    FullRecord {
+        base: DamageBase,
+        leads: Option<FrameCause>,
+    },
 }
 
 /// What a recorded tree was built under besides its authoring: the theme, fonts, effects, icon
@@ -103,10 +108,11 @@ pub(crate) struct FrameRuntime {
     /// How many of [`Self::record_frame_idx`]'s frames needed a settling second pass; cumulative,
     /// so a caller reads the delta across a gesture. `PaintOnly` frames count in neither.
     settle_frames: u32,
-    repaint_requested: bool,
-    /// Whether another window's frame, or a change made outside every frame, may have changed the
-    /// app since this window last recorded. Not part of what a frame reports as owed.
-    follow_requested: bool,
+    /// What asked for the next frame, the strongest of it.
+    asked: Option<FrameCause>,
+    /// Another window's frame, by its cause, or a change made outside every frame, that may have
+    /// changed the app since this window last recorded. Not part of what a frame reports as owed.
+    followed: Option<FrameCause>,
     /// The shared text clock's reading when this window last framed; see
     /// [`Self::tick_text_clock`].
     text_frame: Option<u64>,
@@ -117,8 +123,7 @@ pub(crate) struct FrameRuntime {
     relayouts_carried: u8,
     /// How many frames in a row a moved hover asked for; see [`Self::carry_hover`].
     hovers_carried: u8,
-    /// Whether this frame has a cause besides an ask of the one before it: input, a due wake, a
-    /// follow. What such a frame carries is no loop.
+    /// Whether this frame's cause is [`FrameCause::Driven`]: what such a frame carries is no loop.
     driven: bool,
     /// The baseline the retained tree was last recorded under, `None` before the first record.
     recorded: Option<RecordBaseline>,
@@ -202,16 +207,21 @@ impl FrameRuntime {
     }
 
     pub(super) const fn request_repaint(&mut self) {
-        self.repaint_requested = true;
+        self.asked = Some(FrameCause::Driven);
+    }
+
+    /// Have the next frame settle what this one could not.
+    fn carry(&mut self) {
+        self.asked = self.asked.max(Some(FrameCause::Carried));
     }
 
     #[cfg(any(test, feature = "winit"))]
-    pub(super) const fn request_follow(&mut self) {
-        self.follow_requested = true;
+    pub(super) fn request_follow(&mut self, cause: FrameCause) {
+        self.followed = self.followed.max(Some(cause));
     }
 
     pub(super) const fn repaint_requested(&self) -> bool {
-        self.repaint_requested
+        self.asked.is_some()
     }
 
     pub(super) const fn request_relayout(&mut self) {
@@ -222,15 +232,20 @@ impl FrameRuntime {
         self.relayout_requested
     }
 
-    /// Whether the relayout this frame's last pass asked for takes the next frame. Past
+    /// Have the next frame run the relayout this frame's last pass asked for. Past
     /// [`MAX_CARRIED_RELAYOUTS`] frames in a row it is a loop, the app's own logic error: the build
     /// logs one error and asks no more frames, so the window keeps what its last pass recorded.
     /// Refused: an `assert!`, as in an app with `panic = "abort"` a false alarm costs unsaved work;
     /// a `debug_assert!`, which makes a build differ.
-    pub(super) fn carry_relayout(&mut self) -> bool {
-        if !self.relayout_requested || self.comes_anyway() {
+    pub(super) fn carry_relayout(&mut self) {
+        if !self.relayout_requested {
             self.relayouts_carried = 0;
-            return self.relayout_requested;
+            return;
+        }
+        if self.comes_anyway() {
+            self.relayouts_carried = 0;
+            self.carry();
+            return;
         }
         self.relayouts_carried = self.relayouts_carried.saturating_add(1);
         if self.relayouts_carried == MAX_CARRIED_RELAYOUTS + 1 {
@@ -240,16 +255,23 @@ impl FrameRuntime {
                 self.relayouts_carried,
             );
         }
-        self.relayouts_carried <= MAX_CARRIED_RELAYOUTS
+        if self.relayouts_carried <= MAX_CARRIED_RELAYOUTS {
+            self.carry();
+        }
     }
 
-    /// Whether a hover this frame's own layout moved, where `moved`, takes the next frame. Bounded
+    /// Have the next frame show a hover this frame's own layout moved, where it `moved`. Bounded
     /// by [`MAX_CARRIED_HOVERS`] as [`Self::carry_relayout`] is. Refused: a second pass, inside
     /// which a widget that hides while hovered would swing.
-    pub(super) fn carry_hover(&mut self, moved: bool) -> bool {
-        if !moved || self.comes_anyway() {
+    pub(super) fn carry_hover(&mut self, moved: bool) {
+        if !moved {
             self.hovers_carried = 0;
-            return moved;
+            return;
+        }
+        if self.comes_anyway() {
+            self.hovers_carried = 0;
+            self.carry();
+            return;
         }
         self.hovers_carried = self.hovers_carried.saturating_add(1);
         if self.hovers_carried == MAX_CARRIED_HOVERS + 1 {
@@ -259,13 +281,15 @@ impl FrameRuntime {
                 self.hovers_carried,
             );
         }
-        self.hovers_carried <= MAX_CARRIED_HOVERS
+        if self.hovers_carried <= MAX_CARRIED_HOVERS {
+            self.carry();
+        }
     }
 
-    /// Whether frames come one after another without what this one carries: it had a cause of its
-    /// own, or the next was asked for.
-    const fn comes_anyway(&self) -> bool {
-        self.driven || self.repaint_requested
+    /// Whether frames come one after another without what this one carries: something drove it, or
+    /// drives the next. A carried ask is not one, so two loops do not excuse each other.
+    fn comes_anyway(&self) -> bool {
+        self.driven || self.asked == Some(FrameCause::Driven)
     }
 
     pub(super) const fn begin_pass(&mut self, pass: RecordPass) {
@@ -276,7 +300,7 @@ impl FrameRuntime {
     /// Drop what a discarded pass asked for: a settling pass and another frame, now or later.
     pub(super) const fn withdraw_requests(&mut self) {
         self.relayout_requested = false;
-        self.repaint_requested = false;
+        self.asked = None;
         self.wakes.clear_record();
     }
 
@@ -334,15 +358,21 @@ impl FrameRuntime {
             first_frame || display_changed || input.damage_base == DamageBase::Discarded;
         // The policy names a cut on `InputSignal`'s ordered scale; the gate is the comparison.
         let input_forces_record = input.input_signal >= input.input_policy.record_threshold();
-        // Consumed like the wakes: a request drives exactly one frame.
-        let repaint_requested = mem::take(&mut self.repaint_requested);
-        let followed = mem::take(&mut self.follow_requested);
+        // Consumed like the wakes: an ask brings exactly one frame.
+        let asked = mem::take(&mut self.asked);
+        let followed = mem::take(&mut self.followed);
         // A moved baseline is no cause of its own: a settings write or a load moves every
         // window's, and the host has each follow it.
-        let own = repaint_requested || input_forces_record || input.close_requested || fired.record;
-        self.driven = input_forces_record || input.close_requested || fired.record || followed;
+        let own = if input_forces_record || input.close_requested || fired.record || display_changed
+        {
+            Some(FrameCause::Driven)
+        } else {
+            asked
+        };
+        self.driven = own.max(followed) == Some(FrameCause::Driven);
         let baseline_moved = self.recorded != Some(input.record_baseline);
-        let paint_only = !force_full && !baseline_moved && !own && !followed && fired.step;
+        let paint_only =
+            !force_full && !baseline_moved && own.is_none() && followed.is_none() && fired.step;
         if paint_only {
             FramePlan::PaintOnly
         } else {
@@ -354,7 +384,11 @@ impl FrameRuntime {
                 } else {
                     DamageBase::Prev
                 },
-                leads: own || !followed,
+                leads: match (own, followed) {
+                    // Neither, as a redraw the platform asks for: the app runs all the same.
+                    (None, None) => Some(FrameCause::Driven),
+                    (own, _) => own,
+                },
             }
         }
     }

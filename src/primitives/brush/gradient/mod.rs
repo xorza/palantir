@@ -27,7 +27,7 @@ pub(crate) mod stops;
     Clone, Copy, Debug, Default, PartialEq, Eq, Hash, ::serde::Serialize, ::serde::Deserialize,
 )]
 #[serde(deny_unknown_fields)]
-/// How a gradient fills past its ends.
+/// How a radial gradient fills past its radius.
 pub enum Spread {
     /// Clamp to nearest edge stop. CSS default.
     #[default]
@@ -55,9 +55,8 @@ pub enum Interpolation {
     Linear,
 }
 
-/// A gradient of any kind: `geometry` maps each fill point to a value, `spread` folds values
-/// outside `0..=1` back in, and `ramp` maps the value to a color. One type over an enum of the
-/// three geometries, as peniko's `Gradient` holds its `GradientKind`
+/// A gradient of any kind: `geometry` maps each fill point to a value in `0..=1`, and `ramp` maps
+/// the value to a color. One type over an enum of the three geometries, as peniko's `Gradient` holds its `GradientKind`
 /// ([peniko](https://docs.rs/peniko/latest/peniko/struct.Gradient.html)). Refused: a type per
 /// kind, generic over a sealed geometry trait, which exports a name per kind and gives `Brush` a
 /// variant per kind.
@@ -72,14 +71,12 @@ pub struct Gradient {
     pub geometry: GradientGeometry,
     /// The colors along that axis.
     pub ramp: ColorRamp,
-    /// What happens outside `0..=1`.
-    pub spread: Spread,
 }
 
 impl Gradient {
     /// A gradient over `geometry` through `ramp`: `ramp` an array of colors spread evenly, an
-    /// array of [`Stop`](crate::Stop)s placed where they say, or a [`ColorRamp`]. Spread
-    /// [`Spread::Pad`]; the kinds' constructors land here.
+    /// array of [`Stop`](crate::Stop)s placed where they say, or a [`ColorRamp`]. The
+    /// kinds' constructors land here.
     ///
     /// # Panics
     ///
@@ -89,7 +86,6 @@ impl Gradient {
         Self {
             geometry,
             ramp: ramp.into(),
-            spread: Spread::Pad,
         }
     }
 
@@ -123,7 +119,8 @@ impl Gradient {
         Self::linear(FRAC_PI_2, ramp)
     }
 
-    /// A radial gradient out from `center` to `radius` ([`RadialGeometry`]).
+    /// A radial gradient out from `center` to `radius`, padded past it; a [`RadialGeometry`] in
+    /// [`Self::new`] takes another [`Spread`].
     ///
     /// # Panics
     ///
@@ -131,7 +128,11 @@ impl Gradient {
     #[track_caller]
     pub fn radial(center: Vec2, radius: Vec2, ramp: impl Into<ColorRamp>) -> Self {
         Self::new(
-            GradientGeometry::Radial(RadialGeometry { center, radius }),
+            GradientGeometry::Radial(RadialGeometry {
+                center,
+                radius,
+                spread: Spread::Pad,
+            }),
             ramp,
         )
     }
@@ -173,12 +174,6 @@ impl Gradient {
         Self::conic(Vec2::splat(0.5), 0.0, ramp)
     }
 
-    /// Override how the gradient fills outside 0..1.
-    pub const fn with_spread(mut self, spread: Spread) -> Self {
-        self.spread = spread;
-        self
-    }
-
     /// Override the color space interpolation runs in.
     pub const fn with_interpolation(mut self, interpolation: Interpolation) -> Self {
         self.ramp.interpolation = interpolation;
@@ -197,9 +192,9 @@ impl Gradient {
 
     pub(crate) const fn fill_kind(&self) -> FillKind {
         match self.geometry {
-            GradientGeometry::Linear(_) => FillKind::linear(self.spread),
-            GradientGeometry::Radial(_) => FillKind::radial(self.spread),
-            GradientGeometry::Conic(_) => FillKind::conic(self.spread),
+            GradientGeometry::Linear(_) => FillKind::LINEAR,
+            GradientGeometry::Radial(RadialGeometry { spread, .. }) => FillKind::radial(spread),
+            GradientGeometry::Conic(_) => FillKind::CONIC,
         }
     }
 
@@ -207,15 +202,17 @@ impl Gradient {
     /// the stops; `bits` encodes every float.
     fn hash_bits<H: hash::Hasher>(&self, state: &mut H, bits: impl Fn(f32) -> u32) {
         let point = |p: Vec2| Word::new().u32(bits(p.x)).u32(bits(p.y)).get();
-        let head = Word::new()
-            .u8(self.ramp.interpolation as u8)
-            .u8(self.spread as u8);
+        let head = Word::new().u8(self.ramp.interpolation as u8);
         match self.geometry {
             GradientGeometry::Linear(LinearGeometry { angle }) => {
                 state.write_u64(head.u2(0).u32(bits(angle)).get());
             }
-            GradientGeometry::Radial(RadialGeometry { center, radius }) => {
-                state.write_u64(head.u2(1).get());
+            GradientGeometry::Radial(RadialGeometry {
+                center,
+                radius,
+                spread,
+            }) => {
+                state.write_u64(head.u2(1).u8(spread as u8).get());
                 state.write_u64(point(center));
                 state.write_u64(point(radius));
             }

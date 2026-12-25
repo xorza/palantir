@@ -336,21 +336,25 @@ fn read(
         Instruction::Shot => {
             let name = words.next_word("a shot name")?;
             let mut region = None;
-            let mut zoom = NonZeroU32::MIN;
+            let mut zoom = None;
             while let Some(option) = words.peek() {
                 match option {
-                    "region" => {
+                    "region" if region.is_none() => {
                         words.skip();
                         region = Some(words.region()?);
                     }
-                    "zoom" => {
+                    "zoom" if zoom.is_none() => {
                         words.skip();
-                        zoom = words.count("a zoom of 1 or more")?;
+                        zoom = Some(words.count("a zoom of 1 or more")?);
                     }
                     _ => break,
                 }
             }
-            Ok(Some(StepKind::Shot { name, region, zoom }))
+            Ok(Some(StepKind::Shot {
+                name,
+                region,
+                zoom: zoom.unwrap_or(NonZeroU32::MIN),
+            }))
         }
         Instruction::Probe => Ok(Some(StepKind::Probe(words.pair("a logical point x,y")?))),
         Instruction::Widgets => Ok(Some(StepKind::Widgets(
@@ -566,14 +570,13 @@ impl Words {
 
     /// `button left|right|middle` and `mods ctrl+shift`, in any order, each at most once.
     fn press(&mut self) -> Result<Press, ParseErrorKind> {
-        let mut button = PointerButton::Left;
-        let mut mods = ShortcutMods::NONE;
+        let (mut button, mut mods) = (None, None);
         while let Some(option) = self.peek() {
             match option {
-                "button" => {
+                "button" if button.is_none() => {
                     self.skip();
                     let word = self.next_word("left, right or middle")?;
-                    button = match word.as_str() {
+                    button = Some(match word.as_str() {
                         "left" => PointerButton::Left,
                         "right" => PointerButton::Right,
                         "middle" => PointerButton::Middle,
@@ -583,20 +586,23 @@ impl Words {
                                 found: word,
                             });
                         }
-                    };
+                    });
                 }
-                "mods" => {
+                "mods" if mods.is_none() => {
                     self.skip();
                     let word = self.next_word("modifiers, as ctrl+shift")?;
-                    mods = word.parse().map_err(|_| ParseErrorKind::Bad {
+                    mods = Some(word.parse().map_err(|_| ParseErrorKind::Bad {
                         expected: "modifiers, as ctrl+shift",
                         found: word,
-                    })?;
+                    })?);
                 }
                 _ => break,
             }
         }
-        Ok(Press { button, mods })
+        Ok(Press {
+            button: button.unwrap_or(PointerButton::Left),
+            mods: mods.unwrap_or(ShortcutMods::NONE),
+        })
     }
 }
 

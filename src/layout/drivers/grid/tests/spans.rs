@@ -6,7 +6,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::grid_cell::GridCell;
 use crate::primitives::layout::layout_mode::LayoutMode;
-use crate::primitives::layout::sizing::SizeSpec;
+use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::scene::plane::Plane;
 use crate::text::wrap::TextWrap;
@@ -419,8 +419,8 @@ fn a_span_over_a_fill_column_grows_only_its_fill_columns() {
 /// alike. A plain `fixed(300)` holds the span alone, so the other track stays at 0. Any track
 /// starts at its `min`, as CSS Grid starts a base size (§12.4): a Hug track `≥ 100` beside a bare
 /// one leaves `150` short, so each takes 75, to 175 and 75. A Hug grid of
-/// the yielding pair reads `100 + 150 = 250` at its least and `300 + 0` at its most; of the plain
-/// one, 300 at both.
+/// the yielding pair reads `100 + 150 = 250` at its least and `300 + 150` at its most, which it takes
+/// on a wide line, as a track's most is never under its least; of the plain one, 300 at both.
 #[test]
 fn a_span_starts_each_track_it_crosses_at_its_min() {
     let yielding = Track::fixed(300.0).with_min(100.0);
@@ -486,7 +486,7 @@ fn a_span_starts_each_track_it_crosses_at_its_min() {
     }
 
     for (cols, least, most) in [
-        ([yielding, Track::HUG], 250.0, 300.0),
+        ([yielding, Track::HUG], 250.0, 450.0),
         ([Track::fixed(300.0), Track::HUG], 300.0, 300.0),
     ] {
         let mut rig = LayoutRig::new();
@@ -514,6 +514,7 @@ fn a_span_starts_each_track_it_crosses_at_its_min() {
             most,
             "{cols:?}"
         );
+        assert_eq!(rig.desired("grid").w, most, "{cols:?} takes its most");
     }
 }
 
@@ -591,4 +592,34 @@ fn a_hug_grid_holds_the_floor_a_span_gives_its_fill_column() {
     assert_eq!(rig.shaped_text("text").extent.size, Size::new(72.0, 32.0));
     assert_eq!(rig.rect("mark").min.x, 82.0);
     assert_eq!(rig.rect("grid").size.w, 200.0);
+}
+
+/// What a grid takes and what it says it takes at most are one number. A span of 100 over a column
+/// that yields from 100 to 0 and a Hug one: at the least the Hug column holds all of it, and as its
+/// most is no less, the most is 100 + 100. In a row of 400 the text after the grid has 200 left, and
+/// its 29 characters of 8 px, 232, break on two lines of 16.
+#[test]
+fn a_grid_takes_no_more_than_its_max_content() {
+    let mut rig = LayoutRig::new();
+    rig.run(Size::new(400.0, 100.0), |rec| {
+        let row = Widget::hstack().size((Sizing::FILL, Sizing::HUG));
+        rec.node("row", row, |rec| {
+            let tracks = GridTracks {
+                rows: &[Track::HUG],
+                cols: &[Track::fixed(100.0).with_min(0.0), Track::HUG],
+            };
+            rec.grid("grid", Widget::grid(), tracks, |rec| {
+                let both =
+                    GridCell::at(0, 0).with_span(NonZeroU16::MIN, NonZeroU16::new(2).unwrap());
+                block(rec, "span", both, (100.0, 10.0));
+            });
+            let rest = Widget::leaf().size((Sizing::FILL, Sizing::HUG));
+            let text = "aaaa bbbb cccc dddd eeee ffff";
+            rec.text_leaf("rest", rest, TextRun::new(text, 16.0, TextWrap::Wrap));
+        });
+    });
+    assert_eq!(rig.intrinsic("grid", Axis::X, LenReq::MinContent), 100.0);
+    assert_eq!(rig.intrinsic("grid", Axis::X, LenReq::MaxContent), 200.0);
+    assert_eq!(rig.rect("grid").size.w, 200.0);
+    assert_eq!(rig.rect("rest").size, Size::new(200.0, 32.0));
 }

@@ -1,8 +1,10 @@
 use crate::internals::panic_probe;
 use crate::primitives::geometry::rect::Rect;
+use crate::primitives::math::domain::test_internals::assert_close;
 use crate::primitives::math::domain::{self, EPS, is_approx_zero, is_invisible, share_of, vec2};
 use glam::Vec2;
 use half::f16;
+use std::f32::consts::TAU;
 
 /// **The NaN audit.** Every paint no-op predicate must answer `true` for a NaN, or it poisons a
 /// bbox, damage rect or shader lane. `is_approx_zero` and `TranslateScale::is_identity` are
@@ -483,4 +485,26 @@ fn length_at_least_floors() {
     assert_eq!(domain::length_at_least(0.5, 1.0), 1.0);
     assert_eq!(domain::length_at_least(3.0, 1.0), 3.0);
     assert_eq!(domain::length_at_least(0.0, 0.0), 0.0);
+}
+
+/// An angle wraps into one turn whichever way it runs: 1e9 is 159 154 943 turns and 0.5774 rad,
+/// -1000 is 0.9735 rad past -159 turns, 2π − 0.9735 = 5.3096.
+#[test]
+fn one_turn_wraps_any_angle() {
+    for (angle, want) in [
+        (0.0, 0.0),
+        (1.0, 1.0),
+        (-1.0, TAU - 1.0),
+        (1e9, 0.577_395_5),
+        (-1000.0, 5.309_649),
+    ] {
+        let got = domain::one_turn(angle);
+        assert_close(
+            got,
+            want,
+            1e-6,
+            "f32 rounds an angle under a turn by 2.4e-7",
+        );
+    }
+    assert!(domain::one_turn(f32::NAN).is_nan());
 }

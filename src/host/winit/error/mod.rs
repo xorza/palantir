@@ -59,8 +59,10 @@ pub enum WinitHostError {
         /// Why the new device did not open.
         source: GpuRequestError,
     },
-    /// The graphics device was lost, and every device attached in its place during the
-    /// recovery's 5 s was lost again.
+    /// The graphics device was lost, and so was every device attached in its place: each as it was
+    /// attached, for 5 s of attempts, or three within a minute, however long each held. A fourth is
+    /// not attached, as a frame that hangs the GPU would hang it too, and Windows crashes the
+    /// computer at the fifth reset in a minute.
     DeviceKeptLost,
     /// A native window has no surface Palantir can present through.
     Surface {

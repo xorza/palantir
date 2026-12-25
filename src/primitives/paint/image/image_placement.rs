@@ -53,8 +53,8 @@ impl FitRect {
 
 impl ImagePlacement {
     /// Place an image of `intrinsic` logical px in `base`. The one resolver: the encoder draws with
-    /// it and the cascade bounds damage by its `rect`. `Cover` crops by UV, as an image has texels
-    /// to drop, where a shape's overflows.
+    /// it and the cascade bounds damage by its `rect`. `Cover` and `Natural` crop by UV, as an
+    /// image has texels to drop, where a shape's overflows, so an image never paints past `base`.
     ///
     /// An empty `intrinsic` or `base` paints `base` at full UV.
     pub(crate) const fn resolve(self, base: Rect, intrinsic: Size) -> FitRect {
@@ -80,7 +80,15 @@ impl ImagePlacement {
                     uv_size: Vec2::new(uv_w, uv_h),
                 }
             }
-            Self::Fit(Fit::Natural) => FitRect::whole(centered_in(base, intrinsic)),
+            Self::Fit(Fit::Natural) => {
+                let shown = Size::new(bw.min(iw), bh.min(ih));
+                let uv_size = Vec2::new(shown.w / iw, shown.h / ih);
+                FitRect {
+                    rect: centered_in(base, shown),
+                    uv_min: Vec2::new((1.0 - uv_size.x) * 0.5, (1.0 - uv_size.y) * 0.5),
+                    uv_size,
+                }
+            }
             // The shader wraps the raw UV with `fract`.
             Self::Tile { offset, scale } => FitRect {
                 rect: base,

@@ -3,6 +3,7 @@
 use crate::internals::layout_rig::{GridTracks, LayoutRig, NodeRecorder, TextRun};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
@@ -272,4 +273,59 @@ fn a_row_its_children_fill_exactly_holds_at_its_offer() {
     });
     assert_eq!(rig.rect("a").size.w, 1000.0);
     assert_eq!(rig.rect("b").size.w, children - 1000.0);
+}
+
+/// The floors of a stack sum as its sizes do, so rounding cannot lift one over the other: 10.2 of
+/// 200 leaves 189.8, halved between Fill children of at least 10 and 47.6.
+#[test]
+fn the_floors_of_fill_children_round_as_their_sizes_do() {
+    for axis in [Axis::X, Axis::Y] {
+        let mut rig = LayoutRig::new();
+        rig.run(axis.compose_size(200.0, 50.0), |rec| {
+            let stack = match axis {
+                Axis::X => Widget::hstack(),
+                Axis::Y => Widget::vstack(),
+            };
+            rec.node("stack", stack.size(SizeSpec::FILL), |rec| {
+                let rigid = axis.compose_size(10.2, 10.0);
+                rec.leaf("rigid", Widget::leaf().size((rigid.w, rigid.h)));
+                for (id, least) in [("a", 10.0), ("b", 47.6)] {
+                    let least = axis.compose_size(least, 0.0);
+                    let fill = Widget::leaf().size(SizeSpec::FILL);
+                    rec.leaf(id, fill.min_size((least.w, least.h)));
+                }
+            });
+        });
+        for id in ["a", "b"] {
+            assert_eq!(axis.main(rig.rect(id).size), 94.9, "{id} along {axis:?}");
+        }
+    }
+}
+
+/// A child a negative margin pulls out past its own size takes less than nothing of its row: 16 wide
+/// at -20 it hands back 4, so in a row too short for them the box after it stands at -4. A row its
+/// Fill child overflows offers its text nothing, not the 18 px the text's margin takes back.
+#[test]
+fn a_child_pulled_out_past_its_size_gives_its_row_room() {
+    let mut rig = LayoutRig::new();
+    rig.run(Size::new(40.0, 50.0), |rec| {
+        rec.node("row", Widget::hstack(), |rec| {
+            let badge = Widget::leaf().size((16.0, 16.0));
+            rec.leaf("badge", badge.margin((-20.0, 0.0, 0.0, 0.0)));
+            rec.leaf("box", Widget::leaf().size((60.0, 16.0)));
+        });
+    });
+    assert_eq!(rig.rect("badge"), Rect::new(-20.0, 0.0, 16.0, 16.0));
+    assert_eq!(rig.rect("box"), Rect::new(-4.0, 0.0, 60.0, 16.0));
+
+    rig.run(Size::new(100.0, 50.0), |rec| {
+        rec.node("row", Widget::hstack(), |rec| {
+            let wide = Widget::leaf().size((Sizing::FILL, Sizing::fixed(16.0)));
+            rec.leaf("wide", wide.min_size((120.0, 0.0)));
+            let text = Widget::leaf().margin((-18.0, 0.0, 0.0, 0.0));
+            rec.text_leaf("text", text, TextRun::new("aaaa", 16.0, TextWrap::Ellipsis));
+        });
+    });
+    assert_eq!(rig.rect("wide").size.w, 120.0);
+    assert_eq!(rig.rect("text").size.w, 0.0);
 }
