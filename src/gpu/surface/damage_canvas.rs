@@ -3,8 +3,8 @@
 //! ([`PassTraffic::WholeTarget`](crate::gpu::device::pass_traffic::PassTraffic::WholeTarget)).
 
 use crate::gpu::device::gpu::Gpu;
-use crate::gpu::texel;
-use crate::gpu::texel::TargetSpec;
+use crate::gpu::resource::viewed_texture::ViewedTexture;
+use crate::gpu::texel::{self, TargetSpec, TexelRegion};
 use crate::primitives::geometry::urect::URect;
 use glam::UVec2;
 
@@ -17,22 +17,19 @@ const TILE: u32 = 64;
 /// damage rect into the backbuffer: such a device's pass then loads nothing and stores the canvas
 /// alone, where a pass on the backbuffer loads and stores the whole surface.
 #[derive(Debug)]
-pub(crate) struct DamageCanvas {
-    texture: wgpu::Texture,
-    view: wgpu::TextureView,
-}
+pub(crate) struct DamageCanvas(ViewedTexture);
 
 impl DamageCanvas {
     pub(crate) fn new(gpu: &Gpu, format: wgpu::TextureFormat, size: UVec2) -> Self {
-        let texture = TargetSpec {
-            label: "palantir.renderer.damage_canvas",
-            size,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        }
-        .texture(gpu);
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        Self { texture, view }
+        Self(ViewedTexture::new(
+            gpu,
+            TargetSpec {
+                label: "palantir.renderer.damage_canvas",
+                size,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            },
+        ))
     }
 
     /// The surface rect a partial frame of `damage` paints through a canvas on `surface`: the
@@ -72,34 +69,26 @@ impl DamageCanvas {
         rect: URect,
         origin: UVec2,
     ) {
-        let at = rect.min - origin;
-        encoder.copy_texture_to_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &self.texture,
-                mip_level: 0,
-                origin: texel::origin(at),
-                aspect: wgpu::TextureAspect::All,
+        TexelRegion {
+            texture: self.texture(),
+            rect: URect {
+                min: rect.min - origin,
+                size: rect.size,
             },
-            wgpu::TexelCopyTextureInfo {
-                texture: backbuffer,
-                mip_level: 0,
-                origin: texel::origin(rect.min),
-                aspect: wgpu::TextureAspect::All,
-            },
-            texel::extent(rect.size),
-        );
+        }
+        .copy_onto(encoder, backbuffer, rect.min);
     }
 
     pub(crate) fn fits(&self, size: UVec2, format: wgpu::TextureFormat) -> bool {
-        texel::size(&self.texture) == size && self.texture.format() == format
+        texel::size(self.texture()) == size && self.texture().format() == format
     }
 
     pub(crate) const fn texture(&self) -> &wgpu::Texture {
-        &self.texture
+        &self.0.texture
     }
 
     pub(crate) const fn view(&self) -> &wgpu::TextureView {
-        &self.view
+        &self.0.view
     }
 }
 

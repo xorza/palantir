@@ -3,6 +3,7 @@
 
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::device::gpu_wait::GpuWait;
+use crate::gpu::resource::viewed_texture::ViewedTexture;
 use crate::gpu::surface::render_target::RenderTarget;
 use crate::gpu::surface::texel_readback::TexelReadback;
 use crate::gpu::texel::{self, TargetFormat, TargetSpec};
@@ -11,9 +12,8 @@ use glam::UVec2;
 /// A single-sample 2D texture and the device it lives on.
 #[derive(Debug)]
 pub struct OwnedTarget {
-    texture: wgpu::Texture,
-    /// The texture's default view, made once, so a frame into this target makes none.
-    view: wgpu::TextureView,
+    /// With its view, made once, so a frame into this target makes none.
+    held: ViewedTexture,
     gpu: Gpu,
     readback: Option<TexelReadback>,
 }
@@ -37,11 +37,8 @@ impl OwnedTarget {
             size.min_element() > 0 && size.max_element() <= max,
             "a target's size is 1..={max} physical pixels per side, got {size}",
         );
-        let texture = spec.texture(gpu);
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         Self {
-            texture,
-            view,
+            held: ViewedTexture::new(gpu, spec),
             gpu: gpu.clone(),
             readback: None,
         }
@@ -70,12 +67,12 @@ impl OwnedTarget {
     ///
     /// As [`RenderTarget::new`], for a texture that is not a render target.
     pub fn as_target(&self) -> RenderTarget<'_> {
-        RenderTarget::with_view(&self.texture, &self.view)
+        RenderTarget::with_view(&self.held.texture, &self.held.view)
     }
 
     /// Physical pixels.
     pub fn size(&self) -> UVec2 {
-        texel::size(&self.texture)
+        texel::size(&self.held.texture)
     }
 
     /// A target like this one, at `size`.
@@ -89,8 +86,8 @@ impl OwnedTarget {
             TargetSpec {
                 label,
                 size,
-                format: self.texture.format(),
-                usage: self.texture.usage(),
+                format: self.held.texture.format(),
+                usage: self.held.texture.usage(),
             },
         )
     }
@@ -105,8 +102,8 @@ impl OwnedTarget {
     /// As [`TexelReadback::new`].
     pub(crate) fn copy_texels(&mut self, texels: &mut Vec<u8>) -> GpuWait {
         self.readback
-            .get_or_insert_with(|| TexelReadback::new(&self.gpu, &self.texture))
-            .read(&self.gpu, &self.texture, texels)
+            .get_or_insert_with(|| TexelReadback::new(&self.gpu, &self.held.texture))
+            .read(&self.gpu, &self.held.texture, texels)
     }
 }
 
@@ -128,14 +125,14 @@ pub(crate) mod internals {
         /// is lost before the copy maps or does not finish it.
         pub fn read_back(&self) -> Image {
             const COPIED: &str = "the read-back copy comes back";
-            let format = self.texture.format();
+            let format = self.held.texture.format();
             let order = ChannelOrder::of(format)
                 .unwrap_or_else(|| panic!("a read-back of a {format:?} texture"));
             let size = self.size();
             let mut pixels = Vec::new();
-            let waited = TexelReadback::new(&self.gpu, &self.texture).read(
+            let waited = TexelReadback::new(&self.gpu, &self.held.texture).read(
                 &self.gpu,
-                &self.texture,
+                &self.held.texture,
                 &mut pixels,
             );
             assert_eq!(waited, GpuWait::Done, "{COPIED}");
@@ -144,12 +141,12 @@ pub(crate) mod internals {
         }
 
         pub(crate) const fn view(&self) -> &wgpu::TextureView {
-            &self.view
+            &self.held.view
         }
 
         #[cfg(test)]
         pub(crate) const fn texture(&self) -> &wgpu::Texture {
-            &self.texture
+            &self.held.texture
         }
     }
 }

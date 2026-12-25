@@ -16,9 +16,8 @@ use crate::gpu::resource::shader_body::{ShaderBody, ShaderConstant};
 use crate::gpu::resource::shelf_packer::ShelfPacker;
 use crate::gpu::resource::staging_target::StagingTarget;
 use crate::gpu::resource::texture_binding::{self, Filtering};
-use crate::gpu::texel;
-use crate::gpu::texel::TargetFormat;
-use crate::gpu::texel::TargetSpec;
+use crate::gpu::resource::viewed_texture::ViewedTexture;
+use crate::gpu::texel::{self, TargetFormat, TargetSpec, TexelRegion};
 use crate::primitives::geometry::urect::URect;
 use glam::{IVec2, UVec2};
 use std::ops::Range;
@@ -156,8 +155,7 @@ pub(crate) struct ResultTarget<'v> {
 
 #[derive(Debug)]
 struct Sampled {
-    texture: wgpu::Texture,
-    view: wgpu::TextureView,
+    held: ViewedTexture,
     group: wgpu::BindGroup,
 }
 
@@ -301,7 +299,7 @@ impl SourceLayouts {
             size,
             filtering,
         } = spec;
-        let texture = TargetSpec {
+        let spec = TargetSpec {
             label,
             size: size.max(UVec2::ONE),
             format,
@@ -309,15 +307,10 @@ impl SourceLayouts {
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::COPY_DST,
-        }
-        .texture(gpu);
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let group = self.group(gpu, &view, filtering);
-        Sampled {
-            texture,
-            view,
-            group,
-        }
+        };
+        let held = ViewedTexture::new(gpu, spec);
+        let group = self.group(gpu, &held.view, filtering);
+        Sampled { held, group }
     }
 }
 
@@ -774,25 +767,15 @@ impl BackdropBlur {
         );
         let into = footprint.min - layout.capture_origin;
         debug_assert!(
-            into.x + footprint.size.x <= capture.target().texture.width()
-                && into.y + footprint.size.y <= capture.target().texture.height(),
+            into.x + footprint.size.x <= capture.target().held.texture.width()
+                && into.y + footprint.size.y <= capture.target().held.texture.height(),
             "the capture holds its batch's footprints"
         );
-        encoder.copy_texture_to_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: color,
-                mip_level: 0,
-                origin: texel::origin(footprint.min),
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyTextureInfo {
-                texture: &capture.target().texture,
-                mip_level: 0,
-                origin: texel::origin(into),
-                aspect: wgpu::TextureAspect::All,
-            },
-            texel::extent(footprint.size),
-        );
+        TexelRegion {
+            texture: color,
+            rect: footprint,
+        }
+        .copy_onto(encoder, &capture.target().held.texture, into);
     }
 
     /// What prepared job `job` reads as level 0: the target where sampled, else its capture.
@@ -903,7 +886,7 @@ impl BackdropBlur {
                     size: laid.job.region.size,
                 },
             });
-            self.pass(encoder, &scratch.view, across);
+            self.pass(encoder, &scratch.held.view, across);
             let staged_rect = |laid: &LaidJob| URect {
                 min: laid.layout.scratch_origin,
                 size: laid.job.dst_rect().size,
@@ -968,7 +951,7 @@ impl BackdropBlur {
         let scratch_origin = layout.scratch_origin;
         let levels = plan.levels();
         let capture_max = self.target.as_ref().map_or_else(
-            || texel::size(&self.capture_of(format).target().texture),
+            || texel::size(&self.capture_of(format).target().held.texture),
             |target| target.size,
         );
         let mip_max = |level: u8| {
@@ -1159,9 +1142,9 @@ pub(crate) mod internals {
             let captures = self
                 .captures
                 .iter()
-                .map(|capture| &capture.target().texture);
+                .map(|capture| &capture.target().held.texture);
             let levels = self.levels.get().map(|levels| &levels.texture);
-            let scratch = self.scratch.get().map(|scratch| &scratch.texture);
+            let scratch = self.scratch.get().map(|scratch| &scratch.held.texture);
             AtlasUse::scratch(name, captures.chain(levels).chain(scratch))
         }
 
@@ -1184,7 +1167,7 @@ pub(crate) mod internals {
             size: UVec2,
         ) -> &wgpu::TextureView {
             let at = self.ensure_capture(gpu, format, size);
-            &self.captures[at].target().view
+            &self.captures[at].target().held.view
         }
 
         /// Blur each of `jobs` from its capture into its slot of `dst`, a `LEVEL_FORMAT` target

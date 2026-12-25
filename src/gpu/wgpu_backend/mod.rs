@@ -6,7 +6,7 @@
 //! [`WgpuBackend::submit`] runs two halves that cannot overlap: an upload phase
 //! (`&mut self`) recording every texture and dynamic-buffer write, then the render
 //! passes, which read `self.pipelines` through a shared borrow. The passes run as
-//! [`FramePasses`] plans them, and every step of a main pass records through one `DrawCtx`.
+//! [`FramePasses`] plans them, and every step of a main pass records through one [`FramePainter`].
 //!
 //! Each group's quads draw first, then its text, so a child quad declared after a
 //! label occludes it.
@@ -51,80 +51,68 @@
 //! publishes any earlier frame that landed.
 
 use crate::common::tracy;
-use crate::diagnostics::gpu_pass_stats::{BatchKind, PassCounts};
 use crate::effect::effect_registry::EffectRegistry;
-use crate::gpu::atlas::atlas_textures::AtlasTextures;
 use crate::gpu::atlas::page_list::PURGE_ROUNDS_MAX;
 use crate::gpu::atlas::row_texture::RowTexture;
-use crate::gpu::atlas::{AtlasPool, PoolConfig};
 use crate::gpu::backdrop::backdrops::{BackdropFrame, Backdrops};
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::device::pass_traffic::PassTraffic;
-use crate::gpu::frame::debug_overlay::{self, DebugOverlay, OverlayDraw};
-use crate::gpu::frame::frame_passes::{FramePasses, FrameShape, PassStep, TargetKind};
-use crate::gpu::frame::gpu_timings::{BackdropPhase, FrameTiming, GpuTimings, Mark};
-use crate::gpu::frame::main_segment::MainSegment;
-use crate::gpu::frame::schedule::ColorLoad;
-use crate::gpu::frame::schedule::{RenderStep, RunSpan, Schedule};
+use crate::gpu::frame::debug_overlay::{self, DebugOverlay};
+use crate::gpu::frame::frame_passes::{FramePasses, FrameShape};
+use crate::gpu::frame::gpu_timings::{FrameTiming, GpuTimings};
 use crate::gpu::frame::submission::{Route, Submission};
-use crate::gpu::pipeline::atlas_binding::ATLAS_GROUP;
-use crate::gpu::pipeline::atlas_binding::{AtlasGroup, AtlasSlots};
+use crate::gpu::pipeline::atlas_binding::AtlasSlots;
 use crate::gpu::pipeline::blit_pipeline::BlitPipeline;
-use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
+use crate::gpu::pipeline::clip_variant::Clipping;
 use crate::gpu::pipeline::curve_pipeline::CurvePipeline;
 use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::WgpuEffectStore;
-use crate::gpu::pipeline::effect_pipeline::{
-    EffectBatch, EffectPipeline, EffectStores, EffectUpload,
-};
+use crate::gpu::pipeline::effect_pipeline::{EffectPipeline, EffectStores, EffectUpload};
 use crate::gpu::pipeline::format_pipelines::{FormatPipelines, PipelineCensus, Programs};
 use crate::gpu::pipeline::frame_variant::FrameVariant;
-use crate::gpu::pipeline::image_pipeline::{ImageBatch, ImagePipeline, ImageTextures};
-use crate::gpu::pipeline::mesh_pipeline::{MeshBatch, MeshPipeline, MeshUpload};
-use crate::gpu::pipeline::pass_recorder::PassRecorder;
+use crate::gpu::pipeline::image_pipeline::ImagePipeline;
+use crate::gpu::pipeline::mesh_pipeline::{MeshPipeline, MeshUpload};
 use crate::gpu::pipeline::quad_pipeline::cutout_placements::{CutoutPlacements, CutoutPlacing};
 use crate::gpu::pipeline::quad_pipeline::quad_draw::QuadDraw;
-use crate::gpu::pipeline::quad_pipeline::{self, QuadExtras, QuadPipeline, QuadRun};
+use crate::gpu::pipeline::quad_pipeline::{self, QuadExtras, QuadPipeline};
 use crate::gpu::pipeline::raster_pipeline::{RasterDraws, RasterPipeline};
 use crate::gpu::pipeline::shape_template::TemplateIdxs;
 use crate::gpu::pipeline::viewport_push::ViewportPush;
 use crate::gpu::raster::icon_backend::IconBackend;
 use crate::gpu::raster::text_backend::{TextBackend, TextBatchInput};
 use crate::gpu::render_owner_id::RenderOwnerId;
-use crate::gpu::resource::color_pass;
 use crate::gpu::resource::frame_group::FrameGroup;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::gpu::resource::gpu_view_targets::{GpuViewTargets, ViewSubmitter};
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::gpu::resource::upload_staging::UploadStaging;
 use crate::gpu::resource::wgpu_image_store::WgpuImageStore;
-use crate::gpu::surface::backbuffer::Backbuffer;
 use crate::gpu::surface::capture::{Capture, CaptureBlit, CaptureSource, ChannelOrder};
 use crate::gpu::surface::damage_canvas::DamageCanvas;
 use crate::gpu::surface::render_target::RenderTarget;
 use crate::gpu::texel::TargetFormat;
+use crate::gpu::wgpu_backend::atlases::Atlases;
 use crate::gpu::wgpu_backend::backend_resources::BackendResources;
 use crate::gpu::wgpu_backend::display_frames::DisplayFrames;
+use crate::gpu::wgpu_backend::frame_painter::{FramePainter, FrameTarget};
 use crate::gpu::wgpu_backend::render_stream::{RenderStream, StreamPasses};
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::rgba_f16::RgbaF16;
-use crate::primitives::effect::effect_kind::KindId;
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::identity::backdrop_key::BackdropKey;
-use crate::primitives::wgsl::FRAME_GROUP;
 use crate::renderer::render_buffer::RenderBuffer;
-use crate::renderer::render_buffer::draw_run::{DrawRun, Lane};
+use crate::renderer::render_buffer::draw_run::Lane;
 use crate::renderer::render_buffer::fill_form::FillForm;
 use crate::renderer::render_buffer::paint_tier::PaintTier;
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::repaint_scissors::{PartialScissors, RepaintScissors};
-use glam::UVec2;
 use rustc_hash::FxHashMap;
 use std::iter;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 
+mod atlases;
 pub(crate) mod backend_resources;
 mod display_frames;
+mod frame_painter;
 pub(crate) mod render_stream;
 
 /// Wgpu renderer owning its device/queue handles, pipelines and text backend.
@@ -141,15 +129,10 @@ pub(crate) struct WgpuBackend {
     /// The texture of the pool's gradient rows, which the frame group every color pipeline reads
     /// binds.
     gradient: RowTexture,
-    /// The atlas pool's page lists, which glyphs and icons allocate from, its gradient rows, and the
-    /// textures behind them (`src/gpu/AGENTS.md`, Atlases).
-    atlas: AtlasPool,
-    atlas_textures: AtlasTextures,
+    atlases: Atlases,
     /// Where the mask pages hold each shadow cutout key's table, lent with the pool to each
     /// window's plan for the frame it plans.
     cutout_placements: CutoutPlacements,
-    /// The group the rasters and the shadows read the pool's mask and color pages through.
-    atlas_group: AtlasGroup,
     programs: Programs,
     backdrops: Backdrops,
     /// The registered images, written through the host's `ImageRegistry` over this `Rc`.
@@ -181,143 +164,11 @@ struct TimingSupport {
     features: wgpu::Features,
 }
 
-#[derive(Clone, Copy, Debug)]
-struct FrameDraw<'a> {
-    fmt: &'a FormatPipelines,
-    effects: &'a [ClipVariant],
-    effect_kinds: &'a [KindId],
-    blit: &'a wgpu::RenderPipeline,
-    buffer: &'a RenderBuffer,
-    variant: FrameVariant,
-    /// The surface's, which every pass but a main pass on a damage canvas pushes as it is.
-    viewport: ViewportPush,
-    /// The surface pixel the main pass's target pixel 0 is: zero, but on a damage canvas, where
-    /// the viewport and every scissor move by it.
-    origin: UVec2,
-}
-
-/// Where a frame's main pass paints, with what it paints through, built once per frame: the
-/// plan derives from its kind ([`FrameShape::target`]), and each step reads its own resources.
-/// Refused: the shape as bools beside an `Option` per resource, which each step took back out
-/// with an `expect`.
-#[derive(Clone, Copy, Debug)]
-enum FrameTarget<'a> {
-    Direct {
-        view: &'a wgpu::TextureView,
-        texture: &'a wgpu::Texture,
-    },
-    Backbuffer {
-        backbuffer: &'a Backbuffer,
-    },
-    /// A partial frame's damage into a canvas at surface pixel `origin`, then each of `rects` into
-    /// the backbuffer, then onto the target.
-    Canvas {
-        canvas: &'a DamageCanvas,
-        backbuffer: &'a Backbuffer,
-        origin: UVec2,
-        rects: &'a PartialScissors,
-    },
-}
-
-impl<'a> FrameTarget<'a> {
-    const fn kind(self) -> TargetKind {
-        match self {
-            Self::Direct { .. } => TargetKind::Direct,
-            Self::Backbuffer { .. } => TargetKind::Backbuffer,
-            Self::Canvas { .. } => TargetKind::Canvas,
-        }
-    }
-
-    const fn color_view(self) -> &'a wgpu::TextureView {
-        match self {
-            Self::Direct { view, .. } => view,
-            Self::Backbuffer { backbuffer } => backbuffer.view(),
-            Self::Canvas { canvas, .. } => canvas.view(),
-        }
-    }
-
-    /// The texture [`Self::color_view`] views, which a backdrop's capture copies out of.
-    const fn color(self) -> &'a wgpu::Texture {
-        match self {
-            Self::Direct { texture, .. } => texture,
-            Self::Backbuffer { backbuffer } => backbuffer.texture(),
-            Self::Canvas { canvas, .. } => canvas.texture(),
-        }
-    }
-
-    const fn origin(self) -> UVec2 {
-        match self {
-            Self::Direct { .. } | Self::Backbuffer { .. } => UVec2::ZERO,
-            Self::Canvas { origin, .. } => origin,
-        }
-    }
-
-    const fn backbuffer(self) -> Option<&'a Backbuffer> {
-        match self {
-            Self::Direct { .. } => None,
-            Self::Backbuffer { backbuffer } | Self::Canvas { backbuffer, .. } => Some(backbuffer),
-        }
-    }
-}
-
-/// The main pass's color target, clear color and repaint scissors, picked together per frame.
-#[derive(Clone, Copy, Debug)]
-struct MainPass<'a> {
-    /// What the pass paints into, whose texture a backdrop's capture copies out of; a damage
-    /// canvas moves the viewport onto the surface.
-    target: FrameTarget<'a>,
-    clear: wgpu::Color,
-    scissors: &'a RepaintScissors,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct MainPassRecord {
-    cpu: Duration,
-    counts: PassCounts,
-}
-
-#[derive(Debug)]
-struct SegmentPass<'a, 't> {
-    main: MainPass<'a>,
-    segment: MainSegment,
-    runs: RunSpan,
-    load: ColorLoad,
-    timings: &'t mut GpuTimings,
-}
-
-/// One pass's draws: the frame's, and the recorder they record through.
-#[derive(Debug)]
-struct DrawCtx<'a, 'p> {
-    draw: FrameDraw<'a>,
-    rec: &'p mut PassRecorder<'a>,
-    timings: &'p mut GpuTimings,
-}
-
-impl DrawCtx<'_, '_> {
-    /// Record `body`, a batch of `kind`, under its timing mark and its debug group.
-    fn batch(&mut self, kind: BatchKind, body: impl FnOnce(&mut Self)) {
-        self.timings.mark(self.rec, kind);
-        self.rec.push_marker(kind.label());
-        body(self);
-        self.rec.pop_marker();
-    }
-}
-
 /// The canvas a partial frame paints: its rect, and the frame's scissors, each copied out of it.
 #[derive(Clone, Copy, Debug)]
 struct CanvasCut<'a> {
     rect: URect,
     rects: &'a PartialScissors,
-}
-
-/// What [`WgpuBackend::run_steps`] records the frame's passes with.
-#[derive(Debug)]
-struct FrameSteps<'a, 't> {
-    draw: FrameDraw<'a>,
-    main: MainPass<'a>,
-    target: RenderTarget<'a>,
-    surface_view: Option<&'a wgpu::TextureView>,
-    timings: &'t mut GpuTimings,
 }
 
 /// What [`WgpuBackend::upload_frame`] uploads for: the submission, its stream, the target's
@@ -336,16 +187,11 @@ impl WgpuBackend {
         let image_store = Rc::clone(resources.image_store);
         let texture_binding = resources.texture_binding;
         let effect_store = WgpuEffectStore::new(&gpu, &texture_binding);
-        let atlas = AtlasPool::new(PoolConfig::of_device(
-            gpu.max_texture_dimension().get(),
-            gpu.pass_traffic(),
-        ));
-        let gradient = RowTexture::new(&gpu, atlas.rows().capacity());
+        let atlases = Atlases::new(&gpu);
+        let gradient = RowTexture::new(&gpu, atlases.pool.rows().capacity());
         let frame_group = FrameGroup::new(&gpu, texture_binding.clone(), gradient.row_view());
         let backdrops = Backdrops::new(&texture_binding);
-        let atlas_textures = AtlasTextures::new(&gpu);
-        let atlas_group = AtlasGroup::new(&gpu, &atlas_textures);
-        let layout = atlas_group.pipeline_layout(&gpu, &texture_binding);
+        let layout = atlases.group.pipeline_layout(&gpu, &texture_binding);
         let quad = QuadPipeline::new(&gpu, &layout);
         let mesh = MeshPipeline::new(&gpu, &layout);
         let image = ImagePipeline::new(&gpu, &texture_binding);
@@ -375,10 +221,8 @@ impl WgpuBackend {
             staging,
             frames: DisplayFrames::default(),
             gradient,
-            atlas,
-            atlas_textures,
+            atlases,
             cutout_placements: CutoutPlacements::default(),
-            atlas_group,
             programs: Programs {
                 quad,
                 mesh,
@@ -457,7 +301,7 @@ impl WgpuBackend {
         }
         stream.mark_painted(route);
         let frame = self.frames.advance(stream.owner());
-        self.atlas.advance_to(frame);
+        self.atlases.pool.advance_to(frame);
         let clipping = if buffer.clips_drawn {
             Clipping::On
         } else {
@@ -540,36 +384,31 @@ impl WgpuBackend {
         // After the upload, whose inserts open the pages this frame's draws read.
         let variant = FrameVariant {
             clipping,
-            slots: AtlasSlots::of(&self.atlas),
+            slots: AtlasSlots::of(&self.atlases.pool),
         };
         self.ensure_pipelines(format, buffer, variant);
-        let main_pass = self.run_steps(
-            FrameSteps {
-                draw: FrameDraw {
-                    fmt: &self.pipelines[&format],
-                    effects: &self
-                        .effect_store
-                        .for_format(format.get())
-                        .expect("a window notes its target's format before it records")
-                        .effects,
-                    effect_kinds: self.effect_store.kinds(),
-                    blit: self.blit.get(format.get()),
-                    buffer,
-                    variant,
-                    viewport: ViewportPush::for_buffer(buffer),
-                    origin: frame_target.origin(),
-                },
-                main: MainPass {
-                    target: frame_target,
-                    clear: wgpu_color(submission.clear),
-                    scissors: repaint_scissors,
-                },
-                target,
-                surface_view: surface_view.as_deref(),
-                timings: &mut *timings,
-            },
-            &mut encoder,
-        );
+        let effects = self
+            .effect_store
+            .for_format(format.get())
+            .expect("a window notes its target's format before it records");
+        let main_pass = FramePainter {
+            backend: self,
+            pipelines: self.pipelines[&format].for_frame(
+                variant,
+                &effects.effects,
+                self.atlases.group.group(),
+            ),
+            effect_kinds: self.effect_store.kinds(),
+            blit: self.blit.get(format.get()),
+            buffer,
+            viewport: ViewportPush::for_buffer(buffer),
+            target: frame_target,
+            out: target,
+            surface_view: surface_view.as_deref(),
+            clear: wgpu_color(submission.clear),
+            scissors: repaint_scissors,
+        }
+        .record(&mut encoder, timings);
 
         timings.finish(&mut encoder);
         self.staging.finish_and_recall_on_submit(&encoder);
@@ -582,20 +421,20 @@ impl WgpuBackend {
 
         // After the frame's draws, before the tenants drain, so they learn of the decay's
         // evictions this submit.
-        self.atlas.end_submit();
+        self.atlases.pool.end_submit();
         self.drop_evicted();
-        self.text.end_frame(&self.atlas);
-        self.icon.end_frame(&mut self.atlas);
+        self.text.end_frame(&self.atlases.pool);
+        self.icon.end_frame(&mut self.atlases.pool);
     }
 
     /// Hand every tenant the items the pool evicted since the last drain, each dropping the keys it
     /// held them under: at the end of each submit and after a purge, so no tenant decides on an
     /// item gone.
     fn drop_evicted(&mut self) {
-        self.text.drop_evicted(&mut self.atlas);
-        self.icon.drop_evicted(&mut self.atlas);
-        self.cutout_placements.drop_evicted(&mut self.atlas);
-        self.backdrops.drop_evicted(&mut self.atlas);
+        self.text.drop_evicted(&mut self.atlases.pool);
+        self.icon.drop_evicted(&mut self.atlases.pool);
+        self.cutout_placements.drop_evicted(&mut self.atlases.pool);
+        self.backdrops.drop_evicted(&mut self.atlases.pool);
     }
 
     /// Where a pass loads and stores its whole target, the canvas a partial frame paints the size
@@ -659,96 +498,6 @@ impl WgpuBackend {
             );
     }
 
-    /// Record the passes [`FramePasses`] planned, and return what recording the main pass cost and
-    /// the calls it recorded.
-    fn run_steps(
-        &self,
-        steps: FrameSteps<'_, '_>,
-        encoder: &mut wgpu::CommandEncoder,
-    ) -> MainPassRecord {
-        let FrameSteps {
-            draw,
-            main,
-            target,
-            surface_view,
-            timings,
-        } = steps;
-        let mut started = None;
-        let mut main_pass_cpu = None;
-        let mut counts = PassCounts::ZERO;
-        for &step in self.passes.steps() {
-            match step {
-                PassStep::Dim => self.run_dim_pass(draw, main.target.color_view(), encoder),
-                PassStep::Main {
-                    segment,
-                    runs,
-                    load,
-                } => {
-                    if segment.opens() {
-                        started = Some(Instant::now());
-                    }
-                    counts.add(self.run_main_segment(
-                        draw,
-                        SegmentPass {
-                            main,
-                            segment,
-                            runs,
-                            load,
-                            timings: &mut *timings,
-                        },
-                        encoder,
-                    ));
-                    if segment.closes() {
-                        let started = started.expect("a main pass opens before it closes");
-                        main_pass_cpu = Some(started.elapsed());
-                    }
-                }
-                PassStep::Break { at } => {
-                    let breaks = &self.backdrops.breaks()[at];
-                    let mark = |phase| Mark::Backdrop { at, phase };
-                    timings.encoder_mark(encoder, mark(BackdropPhase::CaptureStart));
-                    self.backdrops
-                        .copy_break(encoder, breaks, main.target.color());
-                    timings.encoder_mark(encoder, mark(BackdropPhase::BlurStart));
-                    self.backdrops
-                        .blur_break(encoder, breaks, &self.atlas_textures);
-                    timings.encoder_mark(encoder, mark(BackdropPhase::BlurEnd));
-                }
-                PassStep::CanvasOut => {
-                    let FrameTarget::Canvas {
-                        canvas,
-                        backbuffer,
-                        origin,
-                        rects,
-                    } = main.target
-                    else {
-                        unreachable!("the plan copies a canvas out only from a canvas");
-                    };
-                    for rect in rects {
-                        canvas.copy_into(encoder, backbuffer.texture(), rect, origin);
-                    }
-                }
-                PassStep::BackbufferOut => {
-                    let backbuffer = main
-                        .target
-                        .backbuffer()
-                        .expect("the plan puts a backbuffer out only through one");
-                    timings.encoder_mark(encoder, Mark::CopyOutStart);
-                    backbuffer.present_onto(encoder, target, draw.blit, self.gpu.backbuffer_out());
-                    timings.encoder_mark(encoder, Mark::CopyOutEnd);
-                }
-                PassStep::Overlay => {
-                    let view = surface_view.expect("the outline writes the target");
-                    self.run_overlay_pass(draw, view, encoder);
-                }
-            }
-        }
-        MainPassRecord {
-            cpu: main_pass_cpu.expect("every frame closes its main pass"),
-            counts,
-        }
-    }
-
     fn upload_frame(&mut self, encoder: &mut wgpu::CommandEncoder, upload: FrameUpload<'_, '_>) {
         let FrameUpload {
             submission,
@@ -772,7 +521,7 @@ impl WgpuBackend {
         let mut ctx = GpuCtx::new(&self.gpu, &mut self.staging, encoder, frame);
 
         self.gradient
-            .upload(&mut ctx, self.atlas.rows_mut().flush());
+            .upload(&mut ctx, self.atlases.pool.rows_mut().flush());
         self.frame_group
             .upload(&mut ctx, self.gradient.row_view(), &buffer.rounded_clips);
 
@@ -852,7 +601,7 @@ impl WgpuBackend {
                     None
                 },
             },
-            &mut self.atlas,
+            &mut self.atlases.pool,
         );
 
         {
@@ -867,7 +616,7 @@ impl WgpuBackend {
             let interned_text = store.text.interned();
             for run in buffer.runs.iter().filter(|run| run.lane == Lane::Text) {
                 self.text.prepare_batch(
-                    &mut self.atlas,
+                    &mut self.atlases.pool,
                     TextBatchInput {
                         idx: run.batch as usize,
                         runs: &buffer.texts[run.rows.range()],
@@ -885,7 +634,7 @@ impl WgpuBackend {
             );
             for run in buffer.runs.iter().filter(|run| run.lane == icons) {
                 self.icon.prepare_batch(
-                    &mut self.atlas,
+                    &mut self.atlases.pool,
                     run.batch as usize,
                     &buffer.icons[run.rows.range()],
                 );
@@ -895,284 +644,16 @@ impl WgpuBackend {
         // Both tenants' inserts are in, so the pages take their final size: the textures follow,
         // a grow's copy first, then the groups over them, then each tenant's quads and the rasters
         // it queued, staged through the belt.
-        self.atlas_textures.commit(&mut ctx, &mut self.atlas);
-        self.atlas_group.follow(ctx.gpu, &self.atlas_textures);
-        self.backdrops.follow(ctx.gpu, &self.atlas_textures);
+        self.atlases.commit(&mut ctx);
+        self.backdrops.follow(ctx.gpu, &self.atlases.textures);
         self.programs.quad.prepare_cutouts(
             &mut ctx,
             stream.cutouts(),
             &mut self.cutout_placements,
-            &self.atlas_textures,
+            &self.atlases.textures,
         );
-        self.text.flush(&mut ctx, &self.atlas_textures);
-        self.icon.flush(&mut ctx, &self.atlas_textures);
-    }
-
-    /// Full-viewport pass drawing a translucent black quad over the backbuffer when `dim_undamaged`
-    /// is on, in a pass of its own before the partial passes.
-    fn run_dim_pass(
-        &self,
-        draw: FrameDraw<'_>,
-        color_view: &wgpu::TextureView,
-        encoder: &mut wgpu::CommandEncoder,
-    ) {
-        let pass = color_pass::begin(
-            encoder,
-            "palantir.renderer.dim.pass",
-            color_view,
-            wgpu::LoadOp::Load,
-        );
-        self.overlay_draw(draw)
-            .quads(pass, self.programs.quad.dim());
-    }
-
-    const fn overlay_draw<'a>(&'a self, draw: FrameDraw<'a>) -> OverlayDraw<'a> {
-        OverlayDraw {
-            quad: &self.programs.quad,
-            pipeline: draw
-                .fmt
-                .for_frame(
-                    FrameVariant {
-                        clipping: Clipping::Off,
-                        ..draw.variant
-                    },
-                    draw.effects,
-                    self.atlas_group.group(),
-                )
-                .quad(QuadDraw::Fill(FillForm::BOX_SOLID)),
-            idxs: &self.programs.idxs,
-            frame_group: self.frame_group.group(),
-            atlas: self.atlas_group.group(),
-            viewport: draw.viewport,
-        }
-    }
-
-    /// One pass of the main pass: its runs, walked once per repaint scissor (once, unscissored,
-    /// on Full). The scissors are disjoint ([`RepaintScissors::new`]), as a later pass paints over
-    /// what the one before it left. Timestamps open with the first pass and close with the last,
-    /// the breaks between count in no category, and each pass adds its pipeline statistics.
-    fn run_main_segment(
-        &self,
-        draw: FrameDraw<'_>,
-        segment_pass: SegmentPass<'_, '_>,
-        encoder: &mut wgpu::CommandEncoder,
-    ) -> PassCounts {
-        tracy::zone!();
-        let SegmentPass {
-            main,
-            segment,
-            runs,
-            load,
-            timings,
-        } = segment_pass;
-        let MainPass {
-            target: pass_target,
-            clear,
-            scissors,
-        } = main;
-        let color_view = pass_target.color_view();
-        let canvas = pass_target.kind() == TargetKind::Canvas;
-        let load_op = match load {
-            ColorLoad::Clear => wgpu::LoadOp::Clear(clear),
-            ColorLoad::Load => wgpu::LoadOp::Load,
-        };
-        // The descriptor covers basic mode; with `TIMESTAMP_QUERY_INSIDE_PASSES` we write inline
-        // via `segment_begin` / `segment_end` for one gap-free stream.
-        let timestamp_writes = timings.pass_writes(segment);
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("palantir.renderer.main.pass"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: color_view,
-                resolve_target: None,
-                depth_slice: None,
-                ops: wgpu::Operations {
-                    load: load_op,
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        timings.segment_begin(&mut pass, segment);
-        if canvas {
-            // The surface's viewport, moved so its `origin` lands on the canvas's pixel 0: the
-            // same clip space as on the backbuffer, a whole number of pixels away.
-            let size = draw.viewport.size;
-            pass.set_viewport(
-                -(draw.origin.x as f32),
-                -(draw.origin.y as f32),
-                size.x,
-                size.y,
-                0.0,
-                1.0,
-            );
-        }
-        // One for the pass: what a scissor replay leaves bound stays bound for the next, the frame
-        // group first of all, which every pipeline of the pass reads at the same slot.
-        let mut rec = PassRecorder::new(pass, draw.viewport.with_origin(draw.origin));
-        rec.group(FRAME_GROUP, self.frame_group.group());
-        let mut ctx = DrawCtx {
-            draw,
-            rec: &mut rec,
-            timings: &mut *timings,
-        };
-        let schedule = |damage_scissor| Schedule {
-            buffer: draw.buffer,
-            damage_scissor,
-            runs,
-            load,
-        };
-        match scissors {
-            RepaintScissors::Full => self.render_runs(&mut ctx, schedule(None)),
-            RepaintScissors::Partial(rects) => {
-                for r in rects {
-                    self.render_runs(&mut ctx, schedule(Some(r)));
-                }
-            }
-        }
-        timings.segment_end(&mut rec, segment);
-        rec.counts()
-    }
-
-    /// Dispatch each step of `schedule` ([`Schedule::for_each_step`]) to the pass; ordering lives
-    /// in the schedule module so tests assert it without a GPU.
-    fn render_runs<'a>(&'a self, ctx: &mut DrawCtx<'a, '_>, schedule: Schedule<'a>) {
-        tracy::zone!();
-        let draw = ctx.draw;
-        let buffer = draw.buffer;
-        let images = self.image_store.read();
-        let effect_groups = self.image_store.read_effect_groups();
-        let textures = ImageTextures {
-            images: &images,
-            targets: &self.gpu_view_targets,
-        };
-        // Read at a raster draw, as a frame that draws none builds no raster pipeline.
-        let pipelines = draw
-            .fmt
-            .for_frame(draw.variant, draw.effects, self.atlas_group.group());
-        let raster = move || pipelines.raster();
-        let idxs = &self.programs.idxs;
-        // Every family over the main pass's shared layout reads the atlas group or binds it all the
-        // same, as its layout takes it; the recorder elides it while it stays bound, which an
-        // image's or an effect's group at its slot undoes.
-        let atlas = |rec: &mut PassRecorder<'a>| rec.group(ATLAS_GROUP, pipelines.atlas());
-        schedule.for_each_step(&mut |step| match step {
-            RenderStep::PreClear => ctx.batch(BatchKind::PreClear, |ctx| {
-                // Through the recorder, so the viewport is pushed before the draw; else the clear
-                // quad reads stale immediates (zero on a partial pass's first PreClear) and
-                // clears nothing.
-                let solid = pipelines.quad(QuadDraw::Fill(FillForm::BOX_SOLID));
-                atlas(ctx.rec);
-                self.programs.quad.draw_clear(ctx.rec, solid, idxs);
-            }),
-            RenderStep::SetScissor(r) => {
-                ctx.rec.scissor(URect {
-                    min: r.min - draw.origin,
-                    size: r.size,
-                });
-            }
-            RenderStep::Draw(DrawRun {
-                lane: Lane::Quad,
-                rows,
-                ..
-            }) => {
-                for run in self.programs.quad.runs(rows) {
-                    ctx.batch(run.key.batch_kind(), |ctx| {
-                        atlas(ctx.rec);
-                        self.programs.quad.draw_run(
-                            ctx.rec,
-                            pipelines,
-                            idxs,
-                            QuadRun {
-                                draw: run.key,
-                                instances: run.instances,
-                            },
-                        );
-                    });
-                }
-            }
-            RenderStep::Draw(DrawRun {
-                lane: Lane::Text,
-                batch,
-                ..
-            }) => ctx.batch(BatchKind::Text, |ctx| {
-                self.text.render_batch(ctx.rec, batch as usize, raster());
-            }),
-            RenderStep::Draw(DrawRun {
-                lane: Lane::Tier(tier),
-                rows: items,
-                batch,
-                ..
-            }) => {
-                // The timing bucket and label come from the tier, so a new tier cannot reach the
-                // pass untimed.
-                ctx.batch(batch_kind(tier), |ctx| match tier {
-                    PaintTier::Mesh => {
-                        atlas(ctx.rec);
-                        self.programs.mesh.draw_batch(
-                            ctx.rec,
-                            pipelines.mesh(),
-                            MeshBatch {
-                                draws: buffer.meshes.draw(),
-                                items,
-                            },
-                        );
-                    }
-                    PaintTier::Image => self.programs.image.draw_batch(
-                        ctx.rec,
-                        |form| pipelines.image(form),
-                        ImageBatch {
-                            ids: buffer.images.id(),
-                            keys: buffer.images.key(),
-                            items,
-                            idxs,
-                        },
-                        textures,
-                    ),
-                    PaintTier::Icon => self.icon.render_batch(ctx.rec, batch as usize, raster()),
-                    PaintTier::Curve => {
-                        atlas(ctx.rec);
-                        self.programs
-                            .curve
-                            .draw_batch(ctx.rec, pipelines.curve(), items);
-                    }
-                    PaintTier::Effect => self.programs.effect.draw_batch(
-                        ctx.rec,
-                        |key| pipelines.effect(key),
-                        EffectBatch {
-                            keys: buffer.effects.key(),
-                            instances: buffer.effects.instance(),
-                            kinds: draw.effect_kinds,
-                            items,
-                            groups: &effect_groups,
-                            backdrops: self.backdrops.groups(),
-                            idxs,
-                        },
-                    ),
-                });
-            }
-        });
-    }
-
-    /// Draw the damage-rect debug overlay onto the swapchain texture after the
-    /// backbuffer-to-surface copy, so it never lands on the backbuffer and leaves no
-    /// ghost stroke.
-    fn run_overlay_pass(
-        &self,
-        draw: FrameDraw<'_>,
-        surface_view: &wgpu::TextureView,
-        encoder: &mut wgpu::CommandEncoder,
-    ) {
-        let pass = color_pass::begin(
-            encoder,
-            "palantir.renderer.overlay.damage_rect",
-            surface_view,
-            wgpu::LoadOp::Load,
-        );
-        self.overlay_draw(draw)
-            .quads(pass, self.programs.quad.outlines());
+        self.text.flush(&mut ctx, &self.atlases.textures);
+        self.icon.flush(&mut ctx, &self.atlases.textures);
     }
 
     pub(crate) const fn gpu(&self) -> &Gpu {
@@ -1249,7 +730,7 @@ impl WgpuBackend {
         let owner = stream.owner();
         self.frames.retire(owner);
         self.gpu_view_targets.retire_owner(owner);
-        self.backdrops.retire(owner, &mut self.atlas);
+        self.backdrops.retire(owner, &mut self.atlases.pool);
         stream.release_cutouts(&mut self.cutout_placing());
     }
 
@@ -1265,7 +746,7 @@ impl WgpuBackend {
         self.commit_atlases(RowUpload::Skip);
         let mut more = true;
         for _ in 0..PURGE_ROUNDS_MAX {
-            more = self.atlas.purge();
+            more = self.atlases.pool.purge();
             if !more {
                 break;
             }
@@ -1274,7 +755,6 @@ impl WgpuBackend {
         debug_assert!(!more, "a purge lands within its rounds");
         self.commit_atlases(RowUpload::Upload);
         self.frame_group.follow(&self.gpu, self.gradient.row_view());
-        self.atlas_group.follow(&self.gpu, &self.atlas_textures);
         self.drop_evicted();
         self.backdrops.drop_groups();
     }
@@ -1292,14 +772,14 @@ impl WgpuBackend {
             &self.gpu,
             &mut self.staging,
             &mut encoder,
-            self.atlas.frame(),
+            self.atlases.pool.frame(),
         );
-        self.atlas_textures.commit(&mut ctx, &mut self.atlas);
+        self.atlases.commit(&mut ctx);
         match rows {
             RowUpload::Skip => {}
             RowUpload::Upload => self
                 .gradient
-                .upload(&mut ctx, self.atlas.rows_mut().flush()),
+                .upload(&mut ctx, self.atlases.pool.rows_mut().flush()),
         }
         self.staging.finish_and_recall_on_submit(&encoder);
         self.gpu.queue.submit(iter::once(encoder.finish()));
@@ -1316,7 +796,7 @@ impl WgpuBackend {
     pub(crate) const fn cutout_placing(&mut self) -> CutoutPlacing<'_> {
         CutoutPlacing {
             placements: &mut self.cutout_placements,
-            pool: &mut self.atlas,
+            pool: &mut self.atlases.pool,
         }
     }
 }
@@ -1327,18 +807,6 @@ impl WgpuBackend {
 enum RowUpload {
     Skip,
     Upload,
-}
-
-/// The timing bucket and debug label a [`PaintTier`] replay lands in; exhaustive, so a new tier
-/// cannot go untimed.
-const fn batch_kind(tier: PaintTier) -> BatchKind {
-    match tier {
-        PaintTier::Mesh => BatchKind::Mesh,
-        PaintTier::Image => BatchKind::Image,
-        PaintTier::Icon => BatchKind::Icon,
-        PaintTier::Curve => BatchKind::Curve,
-        PaintTier::Effect => BatchKind::Effect,
-    }
 }
 
 fn wgpu_color(clear: RgbaF16) -> wgpu::Color {
@@ -1396,24 +864,26 @@ pub(crate) mod internals {
 
         #[cfg(test)]
         pub(crate) const fn rows(&self) -> &RowTable {
-            self.atlas.rows()
+            self.atlases.pool.rows()
         }
 
         /// The pool's gradient row table, for a build outside a painted frame, which the next
         /// submit flushes.
         pub(crate) const fn rows_mut(&mut self) -> &mut RowTable {
-            self.atlas.rows_mut()
+            self.atlases.pool.rows_mut()
         }
 
         pub(crate) fn atlas_memory(&self) -> AtlasMemory {
-            let masks = self
-                .atlas_textures
-                .memory(&self.atlas, AtlasFormat::R8, "mask pages");
-            let colors = self
-                .atlas_textures
-                .memory(&self.atlas, AtlasFormat::Rgba8, "color pages");
-            let results = self.atlas_textures.memory(
-                &self.atlas,
+            let masks =
+                self.atlases
+                    .textures
+                    .memory(&self.atlases.pool, AtlasFormat::R8, "mask pages");
+            let colors =
+                self.atlases
+                    .textures
+                    .memory(&self.atlases.pool, AtlasFormat::Rgba8, "color pages");
+            let results = self.atlases.textures.memory(
+                &self.atlases.pool,
                 AtlasFormat::Rgba16F,
                 "half-float pages and scratch",
             );
@@ -1428,7 +898,7 @@ pub(crate) mod internals {
                     colors,
                     results,
                     blur,
-                    self.gradient.memory(self.atlas.rows().live_rows()),
+                    self.gradient.memory(self.atlases.pool.rows().live_rows()),
                     AtlasUse::scratch(
                         "page staging",
                         staging
@@ -1471,7 +941,7 @@ pub(crate) mod internals {
 
         #[cfg(test)]
         pub(crate) fn atlas_pages(&self, format: AtlasFormat) -> usize {
-            let list = self.atlas.list(format);
+            let list = self.atlases.pool.list(format);
             (0..MAX_PAGES)
                 .filter(|&idx| list.page(idx).is_some())
                 .count()
@@ -1496,12 +966,12 @@ pub(crate) mod internals {
         /// The texels of `format`'s scratch textures, held or idle.
         #[cfg(test)]
         pub(crate) fn atlas_scratch_texels(&self, format: AtlasFormat) -> u64 {
-            self.atlas.list(format).scratch().texels()
+            self.atlases.pool.list(format).scratch().texels()
         }
 
         #[cfg(test)]
         pub(crate) const fn atlas_decayed(&self) -> bool {
-            self.atlas.has_decayed()
+            self.atlases.pool.has_decayed()
         }
 
         /// Paint as a device whose passes move `traffic` paints, whatever the device is.

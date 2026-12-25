@@ -7,6 +7,7 @@
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::resource::frame_group::RowView;
 use crate::gpu::resource::gpu_ctx::{GpuCtx, Staged};
+use crate::gpu::resource::viewed_texture::ViewedTexture;
 use crate::gpu::texel::TargetSpec;
 use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::renderer::row_table::FlushedRows;
@@ -25,32 +26,28 @@ const _: () = assert!(
 pub(crate) struct RowTexture {
     /// 256 cols × N rows of `Rgba16Float` linear values (8-bit would band dark stops);
     /// [`Self::upload`] fills it and replaces it when the table grew or shrank.
-    texture: wgpu::Texture,
-    view: wgpu::TextureView,
+    held: ViewedTexture,
     generation: u64,
 }
 
 /// Allocates the row texture at `rows` rows; shaders read the height via `textureDimensions`. It
 /// gives copies, so the texture that replaces it takes the rows it holds by a copy.
-fn create_texture(gpu: &Gpu, rows: u32) -> wgpu::Texture {
-    TargetSpec {
+fn create_texture(gpu: &Gpu, rows: u32) -> ViewedTexture {
+    let spec = TargetSpec {
         label: "palantir.atlas.rows",
         size: UVec2::new(LUT_ROW_TEXELS as u32, rows),
         format: wgpu::TextureFormat::Rgba16Float,
         usage: wgpu::TextureUsages::TEXTURE_BINDING
             | wgpu::TextureUsages::COPY_DST
             | wgpu::TextureUsages::COPY_SRC,
-    }
-    .texture(gpu)
+    };
+    ViewedTexture::new(gpu, spec)
 }
 
 impl RowTexture {
     pub(crate) fn new(gpu: &Gpu, rows: u32) -> Self {
-        let texture = create_texture(gpu, rows);
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         Self {
-            texture,
-            view,
+            held: create_texture(gpu, rows),
             generation: 0,
         }
     }
@@ -59,7 +56,7 @@ impl RowTexture {
     /// or shrinks.
     pub(crate) const fn row_view(&self) -> RowView<'_> {
         RowView {
-            view: &self.view,
+            view: &self.held.view,
             generation: self.generation,
         }
     }
@@ -72,22 +69,19 @@ impl RowTexture {
     /// `WgpuBackend::submit` before the frame group binds the view, and after a purge. A lost
     /// device declines the staging, and then nothing is copied.
     pub(crate) fn upload(&mut self, ctx: &mut GpuCtx<'_>, rows: FlushedRows<'_>) {
-        let height = self.texture.height();
+        let height = self.held.texture.height();
         if height != rows.capacity {
             let made = create_texture(ctx.gpu, rows.capacity);
             ctx.encoder.copy_texture_to_texture(
-                self.texture.as_image_copy(),
-                made.as_image_copy(),
+                self.held.texture.as_image_copy(),
+                made.texture.as_image_copy(),
                 wgpu::Extent3d {
                     width: LUT_ROW_TEXELS as u32,
                     height: height.min(rows.capacity),
                     depth_or_array_layers: 1,
                 },
             );
-            self.texture = made;
-            self.view = self
-                .texture
-                .create_view(&wgpu::TextureViewDescriptor::default());
+            self.held = made;
             self.generation += 1;
         }
         let staged: u32 = rows.runs().iter().map(|run| run.end - run.start).sum();
@@ -128,7 +122,7 @@ impl RowTexture {
                         y: run.start,
                         z: 0,
                     },
-                    ..self.texture.as_image_copy()
+                    ..self.held.texture.as_image_copy()
                 },
                 wgpu::Extent3d {
                     width: LUT_ROW_TEXELS as u32,
@@ -150,7 +144,7 @@ pub(crate) mod internals {
             AtlasUse {
                 name: "gradient rows",
                 textures: 1,
-                bytes: atlas_memory::texture_bytes(&self.texture),
+                bytes: atlas_memory::texture_bytes(&self.held.texture),
                 live_bytes: Some(u64::from(live_rows) * u64::from(ROW_PITCH)),
             }
         }
@@ -175,8 +169,8 @@ mod tests {
         texture: &mut RowTexture,
     ) -> Vec<LutRowTexels> {
         gpu.frame(|ctx| texture.upload(ctx, table.flush()));
-        assert_eq!(texture.texture.height(), table.capacity());
-        let texels = gpu.read_texture(&texture.texture);
+        assert_eq!(texture.held.texture.height(), table.capacity());
+        let texels = gpu.read_texture(&texture.held.texture);
         let (rows, rest) = texels.as_chunks::<{ ROW_PITCH as usize }>();
         assert!(rest.is_empty(), "the texture reads back whole rows");
         rows.iter()

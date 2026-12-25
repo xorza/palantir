@@ -4,6 +4,7 @@
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::resource::effect_image_groups::{EffectImageGroups, EffectImages};
 use crate::gpu::resource::texture_binding::TextureBinding;
+use crate::gpu::resource::viewed_texture::ViewedTexture;
 use crate::gpu::texel;
 use crate::gpu::texel::TargetSpec;
 use crate::image_registry::error::ImageSizeError;
@@ -74,8 +75,7 @@ struct ImageStream {
 
 #[derive(Debug)]
 pub(crate) struct ImageTexture {
-    texture: wgpu::Texture,
-    view: wgpu::TextureView,
+    held: ViewedTexture,
     pub(crate) bind_group: wgpu::BindGroup,
 }
 
@@ -163,7 +163,7 @@ impl WgpuImageStore {
                 let views: Option<Vec<&wgpu::TextureView>> = set
                     .ids()
                     .iter()
-                    .map(|id| textures.get(id).map(|texture| &texture.view))
+                    .map(|id| textures.get(id).map(|texture| &texture.held.view))
                     .collect();
                 Some(binding.images_group(gpu, &views?))
             });
@@ -203,20 +203,15 @@ fn create(
     let raw_id = id.0;
     let texture_label = format!("palantir.image.texture.{raw_id:016x}");
     let bind_group_label = format!("palantir.image.texture.bind_group.{raw_id:016x}");
-    let texture = TargetSpec {
+    let spec = TargetSpec {
         label: &texture_label,
         size,
         format: wgpu::TextureFormat::Rgba8UnormSrgb,
         usage,
-    }
-    .texture(gpu);
-    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-    let bind_group = binding.texture_group(gpu, &view, &bind_group_label);
-    ImageTexture {
-        texture,
-        view,
-        bind_group,
-    }
+    };
+    let held = ViewedTexture::new(gpu, spec);
+    let bind_group = binding.texture_group(gpu, &held.view, &bind_group_label);
+    ImageTexture { held, bind_group }
 }
 
 /// The rows of an image on their way to its texture.
@@ -301,7 +296,7 @@ impl AttachedStore {
                 premultiply,
                 staged: &mut self.staged,
             }
-            .write(&texture.texture, &stream.image, written);
+            .write(&texture.held.texture, &stream.image, written);
             if stream.rows_written == size.y {
                 let landed = self.streams.pop_front().expect("the front was read");
                 let texture = landed.texture.expect("its bands were written");
@@ -336,7 +331,7 @@ impl ImageStore for WgpuImageStore {
             premultiply: &self.premultiply,
             staged,
         }
-        .write(&entry.texture, image, 0..image.size.y);
+        .write(&entry.held.texture, image, 0..image.size.y);
         Ok(())
     }
 

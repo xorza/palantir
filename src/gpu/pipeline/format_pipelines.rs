@@ -153,6 +153,17 @@ pub(crate) struct PassPipelines<'a> {
 }
 
 impl<'a> PassPipelines<'a> {
+    /// These for draws that name no rounded clip, as the debug overlays' do.
+    pub(crate) const fn unclipped(self) -> Self {
+        Self {
+            variant: FrameVariant {
+                clipping: Clipping::Off,
+                ..self.variant
+            },
+            ..self
+        }
+    }
+
     pub(crate) const fn quad(self, draw: QuadDraw) -> &'a Pipeline {
         self.fmt
             .quad

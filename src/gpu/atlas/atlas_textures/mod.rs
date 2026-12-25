@@ -11,8 +11,9 @@ use crate::gpu::atlas::scratch_cache::ScratchId;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::device::pass_traffic::PassTraffic;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
-use crate::gpu::texel;
-use crate::gpu::texel::TargetSpec;
+use crate::gpu::resource::viewed_texture::ViewedTexture;
+use crate::gpu::texel::{self, TargetSpec, TexelRegion};
+use crate::primitives::geometry::urect::URect;
 use glam::UVec2;
 
 /// The texture format of `format`'s pages: color pages are linear, the raster shader decoding
@@ -33,30 +34,15 @@ const USAGE: wgpu::TextureUsages = wgpu::TextureUsages::TEXTURE_BINDING
     .union(wgpu::TextureUsages::COPY_SRC)
     .union(wgpu::TextureUsages::COPY_DST);
 
-#[derive(Debug)]
-struct Bound {
-    texture: wgpu::Texture,
-    view: wgpu::TextureView,
-}
-
-impl Bound {
-    fn new(gpu: &Gpu, label: &str, format: AtlasFormat, size: UVec2) -> Self {
-        let texture = TargetSpec {
-            label,
-            size,
-            format: texture_format(format),
-            usage: USAGE,
-        }
-        .texture(gpu);
-        Self {
-            view: texture.create_view(&wgpu::TextureViewDescriptor::default()),
-            texture,
-        }
-    }
-
-    fn size(&self) -> UVec2 {
-        texel::size(&self.texture)
-    }
+/// A page or scratch texture of `format`.
+fn made(gpu: &Gpu, label: &str, format: AtlasFormat, size: UVec2) -> ViewedTexture {
+    let spec = TargetSpec {
+        label,
+        size,
+        format: texture_format(format),
+        usage: USAGE,
+    };
+    ViewedTexture::new(gpu, spec)
 }
 
 /// A page's texture and the slot opening it was made for ([`Page::epoch`]).
@@ -64,7 +50,7 @@ impl Bound {
 /// [`Page::epoch`]: crate::gpu::atlas::page_list::page::Page::epoch
 #[derive(Debug)]
 struct PageTexture {
-    bound: Bound,
+    bound: ViewedTexture,
     epoch: u32,
 }
 
@@ -72,9 +58,9 @@ struct PageTexture {
 struct ListTextures {
     format: AtlasFormat,
     pages: [Option<PageTexture>; MAX_PAGES],
-    scratch: Vec<Option<Bound>>,
+    scratch: Vec<Option<ViewedTexture>>,
     /// A 1 × 1 texture of the format, bound for a closed page or an empty scratch slot.
-    absent: Bound,
+    absent: ViewedTexture,
     /// Moves whenever a page's or scratch texture's view changes, so a consumer makes its group
     /// again.
     generation: u64,
@@ -86,7 +72,7 @@ impl ListTextures {
             format,
             pages: [const { None }; MAX_PAGES],
             scratch: Vec::new(),
-            absent: Bound::new(gpu, "palantir.atlas.absent", format, UVec2::ONE),
+            absent: made(gpu, "palantir.atlas.absent", format, UVec2::ONE),
             generation: 0,
         }
     }
@@ -118,14 +104,14 @@ impl ListTextures {
             let same = |held: &PageTexture| held.epoch == page.epoch();
             if held
                 .as_ref()
-                .is_some_and(|held| same(held) && held.bound.size().x == edge)
+                .is_some_and(|held| same(held) && texel::size(&held.bound.texture).x == edge)
             {
                 self.pages[idx] = held.take();
                 continue;
             }
-            let bound = Bound::new(gpu, "palantir.atlas.page", self.format, UVec2::splat(edge));
+            let bound = made(gpu, "palantir.atlas.page", self.format, UVec2::splat(edge));
             if let Some(held) = held.as_ref().filter(|held| same(held)) {
-                let old = held.bound.size();
+                let old = texel::size(&held.bound.texture);
                 debug_assert!(old.x < edge, "a page grows in its slot, never shrinks");
                 encoder.copy_texture_to_texture(
                     held.bound.texture.as_image_copy(),
@@ -156,16 +142,17 @@ impl ListTextures {
             Mover::Copy => {
                 for m in moves {
                     debug_assert_eq!(m.from.size, m.to.size, "a move keeps its item's size");
-                    encoder.copy_texture_to_texture(
-                        wgpu::TexelCopyTextureInfo {
-                            origin: texel::origin(m.from.origin.as_uvec2()),
-                            ..source(m).bound.texture.as_image_copy()
+                    TexelRegion {
+                        texture: &source(m).bound.texture,
+                        rect: URect {
+                            min: m.from.origin.as_uvec2(),
+                            size: m.from.size.as_uvec2(),
                         },
-                        wgpu::TexelCopyTextureInfo {
-                            origin: texel::origin(m.to.origin.as_uvec2()),
-                            ..dst(m).bound.texture.as_image_copy()
-                        },
-                        texel::extent(m.from.size.as_uvec2()),
+                    }
+                    .copy_onto(
+                        encoder,
+                        &dst(m).bound.texture,
+                        m.to.origin.as_uvec2(),
                     );
                 }
             }
@@ -182,7 +169,7 @@ impl ListTextures {
                     };
                     let to = dst(first);
                     debug_assert_eq!(
-                        to.bound.size().x,
+                        texel::size(&to.bound.texture).x,
                         list.page(page)
                             .expect("a move lands on an open page")
                             .edge(),
@@ -207,10 +194,10 @@ impl ListTextures {
         for (texture, size) in self.scratch.iter_mut().zip(sizes) {
             match (size, texture.as_ref()) {
                 (None, None) => continue,
-                (Some(size), Some(held)) if held.size() == size => continue,
+                (Some(size), Some(held)) if texel::size(&held.texture) == size => continue,
                 (None, Some(_)) => *texture = None,
                 (Some(size), _) => {
-                    *texture = Some(Bound::new(gpu, "palantir.atlas.scratch", self.format, size));
+                    *texture = Some(made(gpu, "palantir.atlas.scratch", self.format, size));
                 }
             }
             self.generation += 1;
@@ -312,7 +299,7 @@ impl AtlasTextures {
         self.scratch_bound(id).map(|bound| &bound.texture)
     }
 
-    fn scratch_bound(&self, id: ScratchId) -> Option<&Bound> {
+    fn scratch_bound(&self, id: ScratchId) -> Option<&ViewedTexture> {
         self.lists[id.format].scratch.get(id.idx as usize)?.as_ref()
     }
 }

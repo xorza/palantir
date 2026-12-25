@@ -145,7 +145,7 @@ fn blur_on(
 ) -> Vec<[f32; 4]> {
     let format = jobs[0].format;
     engine.capture_view(gpu, format, SURFACE);
-    let capture = &engine.captures[0].target().texture;
+    let capture = &engine.captures[0].target().held.texture;
     let linear: Vec<[f32; 4]> = pixels
         .iter()
         .map(|px| {
@@ -269,7 +269,7 @@ fn the_shared_textures_expire_after_idle() {
         engine
             .captures
             .iter()
-            .map(|c| texel::size(&c.target().texture))
+            .map(|c| texel::size(&c.target().held.texture))
             .collect::<Vec<_>>()
     };
     let large = UVec2::new(600, 400);
@@ -293,7 +293,7 @@ fn the_shared_textures_expire_after_idle() {
         "the frame that stepped it down bounds its reads by the texture it binds",
     );
     assert!(engine.levels.get().is_some() && engine.scratch.get().is_some());
-    let scratch = texel::size(&engine.scratch.get().unwrap().texture);
+    let scratch = texel::size(&engine.scratch.get().unwrap().held.texture);
     assert_eq!(scratch, UVec2::splat(256), "the scratch steps down too");
     for _ in 0..EXPIRY_FRAMES {
         prepare_on(&gpu, &mut engine, &[]);
@@ -712,7 +712,7 @@ fn a_batch_past_the_scratch_runs_in_rounds() {
         let mut engine = BackdropBlur::new(&gpu, TextureBinding::new(&gpu).sampler());
         engine.cap(u32::from(edge));
         let got = blur_on(&gpu, &mut engine, &pixels, &jobs, size);
-        let scratch = texel::size(&engine.scratch.get().unwrap().texture);
+        let scratch = texel::size(&engine.scratch.get().unwrap().held.texture);
         assert!(
             scratch.max_element() <= u32::from(edge),
             "{scratch} past {edge}"

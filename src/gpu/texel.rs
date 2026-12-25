@@ -1,6 +1,7 @@
 //! The texel geometry a texture copy and a texture descriptor name, and a target's texel format.
 
 use crate::gpu::device::gpu::Gpu;
+use crate::primitives::geometry::urect::URect;
 use glam::UVec2;
 
 /// What a texture is made as, an [`OwnedTarget`](crate::gpu::surface::owned_target::OwnedTarget)
@@ -98,6 +99,35 @@ impl TargetFormat {
             "a held format is sRGB or float"
         );
         Self(format)
+    }
+}
+
+/// The texels `rect` of a texture's first layer, which a copy takes.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TexelRegion<'a> {
+    pub(crate) texture: &'a wgpu::Texture,
+    pub(crate) rect: URect,
+}
+
+impl TexelRegion<'_> {
+    /// Copy these texels onto `to`, their first at `at`.
+    pub(crate) fn copy_onto(
+        self,
+        encoder: &mut wgpu::CommandEncoder,
+        to: &wgpu::Texture,
+        at: UVec2,
+    ) {
+        encoder.copy_texture_to_texture(
+            wgpu::TexelCopyTextureInfo {
+                origin: origin(self.rect.min),
+                ..self.texture.as_image_copy()
+            },
+            wgpu::TexelCopyTextureInfo {
+                origin: origin(at),
+                ..to.as_image_copy()
+            },
+            extent(self.rect.size),
+        );
     }
 }
 

@@ -5,7 +5,8 @@ use crate::common::expiry_window::ExpiryWindow;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::resource::color_pass;
 use crate::gpu::resource::decaying_texture::DecayingTexture;
-use crate::gpu::texel::{self, TargetSpec};
+use crate::gpu::resource::viewed_texture::ViewedTexture;
+use crate::gpu::texel::{TargetSpec, TexelRegion};
 use crate::primitives::geometry::urect::URect;
 use glam::UVec2;
 
@@ -22,14 +23,8 @@ use glam::UVec2;
 pub(crate) struct StagingTarget {
     label: &'static str,
     format: wgpu::TextureFormat,
-    target: DecayingTexture<Target>,
+    target: DecayingTexture<ViewedTexture>,
     window: ExpiryWindow,
-}
-
-#[derive(Debug)]
-struct Target {
-    texture: wgpu::Texture,
-    view: wgpu::TextureView,
 }
 
 impl StagingTarget {
@@ -45,10 +40,22 @@ impl StagingTarget {
     /// Hold at least `size` texels, made again larger, each edge rounded up to a granule and held
     /// to the device's edge, where it holds less.
     pub(crate) fn reserve(&mut self, gpu: &Gpu, size: UVec2) {
-        let (label, format) = (self.label, self.format);
+        let made = self.maker(gpu);
         let ceiling = gpu.max_texture_dimension().get();
-        self.target
-            .reserve(size, ceiling, |size| Target::new(gpu, label, format, size));
+        self.target.reserve(size, ceiling, made);
+    }
+
+    fn maker<'a>(&self, gpu: &'a Gpu) -> impl Fn(UVec2) -> ViewedTexture + use<'a> {
+        let (label, format) = (self.label, self.format);
+        move |size| {
+            let spec = TargetSpec {
+                label,
+                size,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            };
+            ViewedTexture::new(gpu, spec)
+        }
     }
 
     pub(crate) fn size(&self) -> UVec2 {
@@ -83,21 +90,11 @@ impl StagingTarget {
             .target
             .get()
             .expect("a staging is reserved before a copy");
-        encoder.copy_texture_to_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &target.texture,
-                mip_level: 0,
-                origin: texel::origin(from.min),
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyTextureInfo {
-                texture: to,
-                mip_level: 0,
-                origin: texel::origin(at),
-                aspect: wgpu::TextureAspect::All,
-            },
-            texel::extent(from.size),
-        );
+        TexelRegion {
+            texture: &target.texture,
+            rect: from,
+        }
+        .copy_onto(encoder, to, at);
     }
 
     /// At the end of the expiry window display frame `frame` closes, make the texture again at the
@@ -106,24 +103,9 @@ impl StagingTarget {
         if !self.window.ends(frame) {
             return;
         }
-        let (label, format) = (self.label, self.format);
+        let made = self.maker(gpu);
         let ceiling = gpu.max_texture_dimension().get();
-        self.target
-            .step_down(ceiling, |size| Target::new(gpu, label, format, size));
-    }
-}
-
-impl Target {
-    fn new(gpu: &Gpu, label: &'static str, format: wgpu::TextureFormat, size: UVec2) -> Self {
-        let texture = TargetSpec {
-            label,
-            size,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        }
-        .texture(gpu);
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        Self { texture, view }
+        self.target.step_down(ceiling, made);
     }
 }
 

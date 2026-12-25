@@ -4,9 +4,9 @@ use crate::gpu::device::backbuffer_out::BackbufferOut;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::pipeline::blit_pipeline;
 use crate::gpu::resource::texture_binding::TextureBinding;
+use crate::gpu::resource::viewed_texture::ViewedTexture;
 use crate::gpu::surface::render_target::RenderTarget;
-use crate::gpu::texel;
-use crate::gpu::texel::TargetSpec;
+use crate::gpu::texel::{self, TargetSpec};
 use glam::UVec2;
 
 /// Persistent off-screen color target for the backbuffer-copy path; keeping
@@ -15,8 +15,7 @@ use glam::UVec2;
 /// [`RenderStream`](crate::gpu::wgpu_backend::render_stream::RenderStream) keeps it.
 #[derive(Debug)]
 pub(crate) struct Backbuffer {
-    texture: wgpu::Texture,
-    view: wgpu::TextureView,
+    held: ViewedTexture,
     bind_group: wgpu::BindGroup,
 }
 
@@ -38,9 +37,9 @@ impl Backbuffer {
         );
         if out == BackbufferOut::Copy && target.takes_copy() {
             encoder.copy_texture_to_texture(
-                self.texture.as_image_copy(),
+                self.held.texture.as_image_copy(),
                 target.texture().as_image_copy(),
-                self.texture.size(),
+                self.held.texture.size(),
             );
         } else {
             blit_pipeline::draw(encoder, &self.bind_group, &target.view(), blit);
@@ -49,7 +48,7 @@ impl Backbuffer {
 
     /// `binding` is what targets without copy support draw through.
     pub(crate) fn new(gpu: &Gpu, binding: &TextureBinding, target: RenderTarget<'_>) -> Self {
-        let texture = TargetSpec {
+        let spec = TargetSpec {
             label: "palantir.renderer.backbuffer",
             size: texel::size(target.texture()),
             format: target.texture().format(),
@@ -58,32 +57,27 @@ impl Backbuffer {
                 | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::COPY_DST
                 | wgpu::TextureUsages::TEXTURE_BINDING,
-        }
-        .texture(gpu);
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        };
+        let held = ViewedTexture::new(gpu, spec);
         let bind_group =
-            binding.texture_group(gpu, &view, "palantir.renderer.backbuffer.bind_group");
-        Self {
-            texture,
-            view,
-            bind_group,
-        }
+            binding.texture_group(gpu, &held.view, "palantir.renderer.backbuffer.bind_group");
+        Self { held, bind_group }
     }
 
     pub(crate) const fn view(&self) -> &wgpu::TextureView {
-        &self.view
+        &self.held.view
     }
 
     pub(crate) const fn texture(&self) -> &wgpu::Texture {
-        &self.texture
+        &self.held.texture
     }
 
     pub(crate) fn size(&self) -> UVec2 {
-        texel::size(&self.texture)
+        texel::size(&self.held.texture)
     }
 
     pub(crate) fn fits(&self, target: RenderTarget<'_>) -> bool {
         let texture = target.texture();
-        self.texture.size() == texture.size() && self.texture.format() == texture.format()
+        self.held.texture.size() == texture.size() && self.held.texture.format() == texture.format()
     }
 }

@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 3 batches, 19 items
+- [Part 2: Plan](#part-2-plan): 2 batches, 15 items
 
 # Part 1: Proposal
 
@@ -983,7 +983,6 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 18 Backend structure, no behavior change | nothing |
 | 19 Oracle, order test, benches | nothing |
 | 20 Public surface | nothing |
 
@@ -992,23 +991,6 @@ Two runs no test can stand in for remain beside their items: the image band benc
 close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
 another, on macOS, Windows and Linux. When the editor app takes this version, the doc of its
 `drag_handles` changes, as it says that the latch ignores the sense.
-
-## Batch 18: Backend structure
-
-No behavior change. Files: `gpu/wgpu_backend/`, `gpu/resource/`, `gpu/surface/damage_canvas.rs`,
-`gpu/atlas/atlas_textures/`, `gpu/backdrop/backdrop_blur/`, `gpu/texel.rs`.
-
-- [ ] **GPU-3** `gpu/wgpu_backend/mod.rs:184-313`: four bundles carry one frame's context through six
-  methods, and one origin stands in two of them. Target: `FramePainter`; `DrawCtx` keeps `rec` and
-  `timings`. `cargo visual` holds it.
-- [ ] **OWN-8** `gpu/wgpu_backend/mod.rs:898,1264`: the order in which the pool, its textures and their
-  group commit is written twice. Target: `Atlases::commit`.
-- [ ] **OWN-6** `gpu/wgpu_backend/backend_resources.rs`: the backend clones two registries, holds one and is
-  lent one. Target: the reason in its doc, that a set's drop and the shaper need their own `Rc`.
-- [ ] **MOD-5** `gpu/surface/damage_canvas.rs:20`, `gpu/resource/staging_target.rs:30`,
-  `gpu/atlas/atlas_textures/mod.rs:37`: one texture with its view is declared three times, and one region
-  copy written three times. Target: `ViewedTexture`, `TexelRegion::copy_onto`. The four owners with more
-  fields may hold one.
 
 ## Batch 19: Oracle, order test, benches
 
