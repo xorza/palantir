@@ -2,8 +2,8 @@
 //! ([`editor`], [`edit_state`], [`history`]), keys and gestures ([`edit_action`],
 //! [`input_pass`]), the input method's composition ([`composition`]),
 //! placement and caret mapping ([`text_layout`], [`text_geometry`],
-//! [`paint_input`]), retained scroll and session ([`view_state`]), and
-//! grapheme/word walks ([`unicode`]).
+//! [`paint_input`]), the session and its commit ([`session`]), retained scroll
+//! ([`view_state`]), and grapheme/word walks ([`unicode`]).
 
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
@@ -15,6 +15,7 @@ mod editor;
 mod history;
 mod input_pass;
 mod paint_input;
+mod session;
 mod text_geometry;
 pub(crate) mod text_layout;
 mod unicode;
@@ -50,54 +51,28 @@ use crate::widgets::text_edit::editor::{EditRules, Editor};
 use crate::widgets::text_edit::history::EditKind;
 use crate::widgets::text_edit::input_pass::{AcceptPolicy, InputPass, InputResult};
 use crate::widgets::text_edit::paint_input::{CaretPaint, PaintInput};
+use crate::widgets::text_edit::session::{EditSession, SessionInput, SessionOutcome};
 use crate::widgets::text_edit::text_geometry::{GeometryInput, TextGeometry};
 use crate::widgets::text_edit::text_layout::{LayoutInput, TextLayout};
-use crate::widgets::text_edit::view_state::{SessionEdges, ViewState, ViewUpdateInput};
+use crate::widgets::text_edit::view_state::{ViewState, ViewUpdateInput};
 use glam::Vec2;
 use std::mem;
 
 #[derive(Clone, Default, Debug)]
 struct TextEditState {
     edit: EditState,
+    session: EditSession,
     view: ViewState,
     /// Selection wash, retained so a held drag allocates once. Kept here, not in [`ViewState`],
     /// so its borrow stays disjoint from `ViewState::update`.
     selection_rects: Vec<Rect>,
     /// An interned placeholder copied out of the arena, so the pass can measure it under `&mut Ui`.
     placeholder: String,
-    /// The session has an uncommitted result; stops a blur after Enter committing twice.
-    commit_pending: bool,
     composition: Composition,
     /// A [buffered](TextEdit::buffered) field's text.
     draft: String,
     /// A buffered field's current value, copied out like `placeholder`.
     cur: String,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct CommitPass {
-    session: SessionEdges,
-    changed: bool,
-    ended: Option<EditEnd>,
-    disabled: bool,
-}
-
-impl TextEditState {
-    const fn roll_commit(&mut self, pass: CommitPass) -> bool {
-        if pass.disabled || matches!(pass.ended, Some(EditEnd::Canceled)) {
-            self.commit_pending = false;
-            return false;
-        }
-        if pass.session.gained || pass.changed {
-            self.commit_pending = true;
-        }
-        let committed = matches!(pass.ended, Some(EditEnd::Submitted))
-            || (pass.session.lost && self.commit_pending);
-        if committed || pass.session.lost {
-            self.commit_pending = false;
-        }
-        committed
-    }
 }
 
 /// Editable text leaf: typing (see [`KeyText`](crate::KeyText)), caret motion, drag-select,
@@ -346,8 +321,7 @@ impl TextEdit<'static> {
         Menu::close(ui, id);
         if ui.state::<TextEditState>(id).is_some() {
             ui.with_state::<TextEditState, _>(id, |_, state| {
-                state.view.forget_session();
-                state.commit_pending = false;
+                state.session.forget();
             });
         }
     }
@@ -375,7 +349,7 @@ impl EditField<'_> {
         } else {
             unicode::push_single_line(&mut shown, cur);
         }
-        if !state.view.was_in_session(ui.record_frame_idx()) && draft != shown {
+        if !state.session.was_held(ui.record_frame_idx()) && draft != shown {
             draft.clone_from(&shown);
         }
         let mut outcome = self.pass(ui, state, id, &mut draft);
@@ -431,29 +405,13 @@ impl EditField<'_> {
         if !look.text.metrics_valid() {
             // It records no menu, so none may stay open.
             Menu::close(ui, id);
-            let in_session = TextEdit::in_session(ui, id);
-            response.focused = in_session;
-            let session = state.view.roll_session(in_session, ui.record_frame_idx());
-            let committed = state.roll_commit(CommitPass {
-                session,
-                changed: false,
-                ended: None,
-                disabled: response.disabled,
-            });
+            let session = Self::roll_session(ui, state, &mut response, false, None);
             let sense = self.widget.authored().sense();
             self.widget
                 .configure()
                 .sense(sense.difference(Sense::SCROLL));
             self.widget.record(ui, Some(&look.chrome), |_| {});
-            return TextEditResponse {
-                response,
-                changed: false,
-                committed,
-                committed_text: None,
-                ended: None,
-                focus_gained: session.gained,
-                focus_lost: session.lost,
-            };
+            return TextEditResponse::finish(response, false, None, session);
         }
         let font = look.text.font();
         // `Tree::open_node` folds chrome stroke width into the stored padding and the encoder's
@@ -483,6 +441,7 @@ impl EditField<'_> {
         let InputResult { ended, edited } = InputPass {
             response: &response,
             in_session,
+            was_in_session: state.session.was_held(ui.record_frame_idx()),
             takes_keys,
             text,
             layout: &layout,
@@ -492,7 +451,7 @@ impl EditField<'_> {
                 filter,
             },
             edit: &mut state.edit,
-            view: &state.view,
+            scroll: state.view.scroll.offset(),
             composition: &state.composition,
         }
         .run(ui);
@@ -508,9 +467,6 @@ impl EditField<'_> {
         };
         // After the menu, whose close may end the session or hand the focus back.
         let takes_keys = ui.focus() == Some(id);
-        let in_session = TextEdit::in_session(ui, id);
-        response.focused = in_session;
-        let session = state.view.roll_session(in_session, ui.record_frame_idx());
         let preedit = if takes_keys { ui.ime_preedit() } else { None };
         let CompositionPass { started, cursor } = state.composition.roll(preedit);
         let composing = cursor.is_some();
@@ -523,12 +479,8 @@ impl EditField<'_> {
             had_selection
         };
         let changed = edited || menu_edited || cleared;
-        let committed = state.roll_commit(CommitPass {
-            session,
-            changed,
-            ended,
-            disabled: response.disabled,
-        });
+        let session = Self::roll_session(ui, state, &mut response, changed, ended);
+        let in_session = response.focused;
         let caret_moved =
             caret_before != state.edit.caret || selection_before != state.edit.selection;
         let selection = state.edit.selection_range();
@@ -628,15 +580,25 @@ impl EditField<'_> {
             }),
         }
         .record(ui, self.widget);
-        TextEditResponse {
-            response,
+        TextEditResponse::finish(response, changed, ended, session)
+    }
+
+    /// Roll the session onto where the pass left the focus, which `response.focused` then reports.
+    fn roll_session(
+        ui: &Ui,
+        state: &mut TextEditState,
+        response: &mut Response,
+        changed: bool,
+        ended: Option<EditEnd>,
+    ) -> SessionOutcome {
+        response.focused = TextEdit::in_session(ui, response.id);
+        state.session.roll(SessionInput {
+            frame: ui.record_frame_idx(),
+            held: response.focused,
+            disabled: response.disabled,
             changed,
-            committed,
-            committed_text: None,
             ended,
-            focus_gained: session.gained,
-            focus_lost: session.lost,
-        }
+        })
     }
 }
 
@@ -673,6 +635,25 @@ pub struct TextEditResponse {
     /// The editor lost focus this frame (clicked away, another widget focused, or Escape); not to
     /// its own edit menu.
     pub focus_lost: bool,
+}
+
+impl TextEditResponse {
+    const fn finish(
+        response: Response,
+        changed: bool,
+        ended: Option<EditEnd>,
+        session: SessionOutcome,
+    ) -> Self {
+        Self {
+            response,
+            changed,
+            committed: session.committed,
+            committed_text: None,
+            ended,
+            focus_gained: session.gained,
+            focus_lost: session.lost,
+        }
+    }
 }
 
 #[cfg(test)]

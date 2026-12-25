@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 7 batches, 55 items
+- [Part 2: Plan](#part-2-plan): 7 batches, 54 items
 
 # Part 1: Proposal
 
@@ -1069,9 +1069,6 @@ Files: `widgets/{text_edit,drag_value,bound_num,editable_label,slider,color_pick
   alike. Tests, 8 px a glyph, `"ab\nabcd"`, inner `W`, caret `c`: the block is at `W − 32 − 2c` for the
   right, half of it plus `c` for the center, 0 for the left; an empty field's caret at the right is at
   `W − 2c`; End on a full row gives `x + c <= W`.
-- [ ] **EDT-12** `widgets/text_edit/view_state.rs:23`: one fact, the session, lives in three structs.
-  Target: `EditSession`; `InputPass` takes `scroll` and `was_in_session`; the path with no font metrics
-  and the normal one share `finish`. No behavior change, so it is a commit of its own, before EDT-9.
 - [ ] **EDT-9** `widgets/text_edit/input_pass.rs:108`: a drag while composing selects text the field does
   not show selected, and the commit deletes it. Target: while composing a press places the caret and arms
   no drag. Test: "hello" composing "n", a drag over 0..3, commit "ni": "nihello".

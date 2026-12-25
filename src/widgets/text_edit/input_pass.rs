@@ -16,7 +16,6 @@ use crate::widgets::text_edit::edit_state::EditState;
 use crate::widgets::text_edit::editor::{CaretMove, EditRules, Editor};
 use crate::widgets::text_edit::history::EditKind;
 use crate::widgets::text_edit::text_layout::TextLayout;
-use crate::widgets::text_edit::view_state::ViewState;
 use glam::Vec2;
 
 /// Edge signals `show()` folds into [`crate::widgets::text_edit::TextEditResponse`].
@@ -40,9 +39,8 @@ pub(super) struct AcceptPolicy {
     pub(super) filter: KeyFilter,
 }
 
-/// Everything one frame's input pass reads or writes. It reads the view only for last frame's
-/// scroll and focus. The edit state is a plain `&mut` because `Editor` holds it across the
-/// keyboard drain, which hands `&mut Ui` to each handler.
+/// Everything one frame's input pass reads or writes. The edit state is a plain `&mut` because
+/// `Editor` holds it across the keyboard drain, which hands `&mut Ui` to each handler.
 #[derive(Debug)]
 pub(super) struct InputPass<'a> {
     pub(super) response: &'a Response,
@@ -50,6 +48,8 @@ pub(super) struct InputPass<'a> {
     ///
     /// [`TextEdit::in_session`]: crate::widgets::text_edit::TextEdit::in_session
     pub(super) in_session: bool,
+    /// It was in one as its last pass ended.
+    pub(super) was_in_session: bool,
     /// The field itself holds the focus, so the keys are its own: an open menu, of this field or
     /// of another, is no reason to take them.
     pub(super) takes_keys: bool,
@@ -57,7 +57,8 @@ pub(super) struct InputPass<'a> {
     pub(super) layout: &'a TextLayout,
     pub(super) policy: AcceptPolicy,
     pub(super) edit: &'a mut EditState,
-    pub(super) view: &'a ViewState,
+    /// Last frame's scroll offset.
+    pub(super) scroll: Vec2,
     /// The last pass's, which is what a press this frame was aimed at.
     pub(super) composition: &'a Composition,
 }
@@ -69,12 +70,13 @@ impl InputPass<'_> {
         let InputPass {
             response,
             in_session,
+            was_in_session,
             takes_keys,
             text,
             layout,
             policy,
             edit,
-            view,
+            scroll,
             composition,
         } = self;
         let AcceptPolicy {
@@ -84,7 +86,6 @@ impl InputPass<'_> {
         } = policy;
         let mut ended = None;
 
-        let was_in_session = view.was_in_session(ui.record_frame_idx());
         // Repair persisted byte offsets: the caller may have replaced `*text`.
         edit.normalize(text);
         let mut editor = Editor::new(text, edit, rules, ui.now());
@@ -112,8 +113,8 @@ impl InputPass<'_> {
             // and block offset.
             let [pad_l, pad_t, _, _] = layout.padding.to_array();
             let block = layout.prev_block_offset;
-            let local_x = pointer_offset.x - pad_l - block.x + view.scroll.offset().x;
-            let local_y = pointer_offset.y - pad_t - block.y + view.scroll.offset().y;
+            let local_x = pointer_offset.x - pad_l - block.x + scroll.x;
+            let local_y = pointer_offset.y - pad_t - block.y + scroll.y;
             let point = Vec2::new(local_x, if layout.multiline { local_y } else { 0.0 });
             let hit = match composition.painted_over(editor.text()) {
                 Some(shown) => composition.buffer_pos(ui.probe_text(layout.run(shown)).hit(point)),

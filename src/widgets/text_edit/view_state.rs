@@ -23,10 +23,6 @@ const BLINK_STOP_AFTER_IDLE: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Default, Debug)]
 pub(super) struct ViewState {
-    /// Written only by [`Self::roll_session`], which also reads the edges out of it, and by
-    /// [`Self::forget_session`]. The frame makes a gap read as no session, for a field its caller
-    /// stops recording without saying so.
-    last_pass: SessionPass,
     /// The [`ScrollState`] a [`Scroll`](crate::Scroll) viewport keeps: a field is a scrolling
     /// viewport over its own text.
     pub(super) scroll: ScrollState,
@@ -39,32 +35,6 @@ pub(super) struct ViewState {
 }
 
 impl ViewState {
-    /// Whether the field's pass on the record frame before `frame` ended in a session; one that
-    /// did not record then was in none. The input pass needs it before this frame's session is
-    /// final.
-    pub(super) const fn was_in_session(&self, frame: u64) -> bool {
-        let SessionPass { held, frame: at } = self.last_pass;
-        // A second pass of one frame reads the first's.
-        held && (at == frame || at + 1 == frame)
-    }
-
-    /// Roll onto a session `held` or not as of record frame `frame` and report the edges crossed.
-    pub(super) const fn roll_session(&mut self, held: bool, frame: u64) -> SessionEdges {
-        let was = self.was_in_session(frame);
-        self.last_pass = SessionPass { held, frame };
-        SessionEdges {
-            gained: held && !was,
-            lost: was && !held,
-        }
-    }
-
-    pub(super) const fn forget_session(&mut self) {
-        self.last_pass = SessionPass {
-            held: false,
-            frame: 0,
-        };
-    }
-
     /// Fold this frame's wheel delta into the offset, then keep the caret visible. The field pans
     /// exactly one axis; the other is pinned by handing the solver no content on it. The caret
     /// pulls the view only when it moved, the buffer changed, or a session just began: following
@@ -175,50 +145,4 @@ pub(super) struct ViewUpdateInput {
     pub(super) changed: bool,
     pub(super) session_gained: bool,
     pub(super) now: Duration,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-struct SessionPass {
-    held: bool,
-    frame: u64,
-}
-
-/// Whether an edit session began or ended this pass; see [`ViewState::roll_session`].
-#[derive(Clone, Copy, Debug)]
-pub(super) struct SessionEdges {
-    pub(super) gained: bool,
-    pub(super) lost: bool,
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::widgets::text_edit::view_state::ViewState;
-
-    /// A session carries to the next record frame and to a second pass of the same one, and a frame
-    /// the field did not record reads as none: a field that resumes after a gap begins a session
-    /// again, and one that resumes in none sees no blur. A forgotten session is over at once.
-    #[test]
-    fn a_frame_the_field_skipped_reads_as_no_session() {
-        let mut view = ViewState::default();
-        let gained = view.roll_session(true, 5);
-        assert!(gained.gained && !gained.lost, "frame 5 gains");
-        assert!(view.was_in_session(5), "a second pass of frame 5");
-        assert!(view.was_in_session(6), "the next frame");
-        assert!(!view.was_in_session(7), "after a skipped frame");
-
-        let resumed = view.roll_session(true, 7);
-        assert!(
-            resumed.gained && !resumed.lost,
-            "a session after a gap is gained"
-        );
-        view.forget_session();
-        assert!(!view.was_in_session(7), "forgotten in its own frame");
-        assert!(view.roll_session(true, 8).gained, "the next is its own");
-        let mut view = ViewState::default();
-        view.roll_session(true, 5);
-        let unseen = view.roll_session(false, 9);
-        assert!(!unseen.gained && !unseen.lost, "no blur after a gap");
-        let kept = view.roll_session(false, 10);
-        assert!(!kept.lost, "still none");
-    }
 }
