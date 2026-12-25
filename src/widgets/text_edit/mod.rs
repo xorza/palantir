@@ -421,7 +421,7 @@ impl EditField<'_> {
             .chrome
             .fold_padding(self.widget.authored().padding().unwrap());
         // The text wraps, aligns and scrolls in the box of the last layout.
-        ui.hold_size(id, response.layout_rect.map(|rect| rect.size));
+        ui.tracked_size(id);
         let prev_block_offset = state.view.block_offset;
         let layout = TextLayout::resolve(LayoutInput {
             response_rect: response.layout_rect,

@@ -287,8 +287,7 @@ fn a_click_reads_in_the_first_pass_and_the_second_has_no_edge() {
 
 /// A tracked size is the widget's in the same frame: its first and one that resizes it record twice,
 /// a still one once, and none asks for another. The same size read from the response lags: it takes
-/// one pass and shows the last frame's. A widget no longer recorded reads its last size once, then
-/// none.
+/// one pass and shows the last frame's. A widget no longer recorded has none, in that frame too.
 #[test]
 fn a_tracked_size_is_the_one_of_its_own_frame() {
     let id = WidgetId::from_hash("tracked");
@@ -309,9 +308,14 @@ fn a_tracked_size_is_the_one_of_its_own_frame() {
         read
     };
     let (wide, narrow) = (Some(200.0), Some(120.0));
-    for (tracked, first, resized) in [
-        (true, vec![None, wide], vec![wide, narrow]),
-        (false, vec![None], vec![wide]),
+    for (tracked, first, resized, gone) in [
+        (
+            true,
+            vec![None, wide],
+            vec![wide, narrow],
+            vec![narrow, None],
+        ),
+        (false, vec![None], vec![wide], vec![narrow]),
     ] {
         let mut h = Harness::mono(UVec2::new(200, 100));
         assert_eq!(widths(&mut h, tracked, true), first, "tracked {tracked}");
@@ -319,11 +323,7 @@ fn a_tracked_size_is_the_one_of_its_own_frame() {
         h.resize(UVec2::new(120, 100));
         assert_eq!(widths(&mut h, tracked, true), resized, "tracked {tracked}");
         assert_eq!(widths(&mut h, tracked, true), [narrow], "tracked {tracked}");
-        assert_eq!(
-            widths(&mut h, tracked, false),
-            [narrow],
-            "tracked {tracked}"
-        );
+        assert_eq!(widths(&mut h, tracked, false), gone, "tracked {tracked}");
         assert_eq!(widths(&mut h, tracked, false), [None], "tracked {tracked}");
     }
 }

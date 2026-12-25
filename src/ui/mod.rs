@@ -530,12 +530,6 @@ impl Ui {
         }
     }
 
-    /// Record this frame again if its layout gives `widget` another size than `size`, which its
-    /// content is recorded for; `None` for content that waits for one.
-    pub(crate) fn hold_size(&mut self, widget: WidgetId, size: Option<Size>) {
-        self.layout_reads.size(widget, size);
-    }
-
     /// Whether `fit`'s content overflows its room; this frame records again if its layout answers
     /// otherwise.
     pub(crate) fn hold_fit(&mut self, fit: RowFit) -> bool {
@@ -1121,9 +1115,9 @@ impl Ui {
     }
 
     /// The size the last layout gave the widget `id`, for content drawn from it, as a background or
-    /// a layout that turns narrow; `None` before the first. Where this frame's layout gives the
-    /// widget another, the frame records again with the new one, so what is drawn fits in the same
-    /// frame. A size read from [`Response::layout_rect`] is the last frame's and asks for nothing.
+    /// a layout that turns narrow; `None` before the first and once the widget is gone. Where this
+    /// frame's layout answers otherwise, the frame records again with the new size, so what is drawn
+    /// fits in the same frame. A size read from [`Response::layout_rect`] is the last frame's and asks for nothing.
     ///
     /// Content that gives the widget another size each time has a relayout loop, bounded as
     /// [`Self::request_relayout`]'s: keep the widget's size apart from what is drawn for it.
@@ -1149,7 +1143,7 @@ impl Ui {
             "Ui::tracked_size outside a record pass: no frame records again for it"
         );
         let size = self.input.arranged.size(id);
-        self.hold_size(id, size);
+        self.layout_reads.size(id, size);
         size
     }
 

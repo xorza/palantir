@@ -519,8 +519,16 @@ impl OnQuery {
             match self.events.recv_timeout(left) {
                 Ok(QueryEvent::Answered(to, _)) if to != query => {}
                 Ok(QueryEvent::Answered(_, answer)) => return answer == QuitAnswer::Quits,
-                Ok(QueryEvent::Stopped) | Err(RecvTimeoutError::Disconnected) => return true,
+                Ok(QueryEvent::Stopped) => {
+                    // Kept for the next query, which may come before the message that ends the
+                    // thread.
+                    self.answers.send(QueryEvent::Stopped).ok();
+                    return true;
+                }
                 Err(RecvTimeoutError::Timeout) => return false,
+                Err(RecvTimeoutError::Disconnected) => {
+                    unreachable!("`answers` is a sender of its own")
+                }
             }
         }
     }
@@ -777,7 +785,7 @@ mod tests {
 
     /// The session ends as the app agrees, and where nobody is left to answer; an app that keeps a
     /// window open, or that does not answer in time, holds it, and its late answer is no later
-    /// query's. A stop ends the wait.
+    /// query's. A stop ends the wait of each query after it.
     #[test]
     fn the_session_ends_unless_the_app_holds_it() {
         let short = Duration::from_millis(20);
@@ -809,7 +817,9 @@ mod tests {
         query.timeout = long;
         answers.send(QueryEvent::Stopped).unwrap();
         let started = Instant::now();
-        assert!(query.agrees());
+        for query_after in 1..=2 {
+            assert!(query.agrees(), "query {query_after} after the stop");
+        }
         assert!(started.elapsed() < long);
     }
 

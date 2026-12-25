@@ -26,8 +26,7 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   skips the app, which no desktop makes.
 - **A system's request to quit is a close request to each window, and its answer is whether a window
   stays**: the quit Apple event on macOS, suspended until the answer, `WM_QUERYENDSESSION` on Windows,
-  the Inhibit portal's query on Linux. As
-  Qt asks inside the message and refuses where the app cancels
+  the Inhibit portal's query on Linux. As Qt asks inside the message and refuses where the app cancels
   ([`qwindowscontext.cpp`](https://github.com/qt/qtbase/blob/dev/src/plugins/platforms/windows/qwindowscontext.cpp))
   and GTK follows the portal
   ([`gtkapplication-dbus.c`](https://github.com/GNOME/gtk/blob/main/gtk/gtkapplication-dbus.c)).

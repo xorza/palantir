@@ -54,9 +54,9 @@ Why a frame runs, and what may read one.
   cascade works out after it; a guess of the widget an app's own rect came from, which an app that
   places a popup at one names (`Popup::anchor_widget`) and one that draws from a size asks for
   (`Ui::tracked_size`); every read of `Response::layout_rect` tracked, with which a hit test or a
-  drag that reads one records twice for nothing; the frame after for it, which nothing asks
-  for once the resize ends. Cost: such a widget's first frame, and each frame of a drag that resizes
-  one, records twice.
+  drag that reads one records twice for nothing; the frame after for it, which nothing asks for once
+  the resize ends. Cost: such a widget's first frame, and each frame of a drag that resizes one,
+  records twice.
 - **A hover the layout moved takes the next frame, at most 8 in a row.** Flutter hit-tests every
   mouse again after a frame, as "all objects have potentially moved"
   ([`updateAllDevices`](https://api.flutter.dev/flutter/rendering/MouseTracker/updateAllDevices.html)).

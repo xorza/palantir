@@ -36,7 +36,7 @@ struct AnchorRead {
     rect: Option<Rect>,
 }
 
-/// The size `widget`'s content was recorded for; `None` for none.
+/// The size `widget` had; `None` where that layout held no such widget.
 #[derive(Clone, Copy, Debug)]
 struct SizeRead {
     widget: WidgetId,
@@ -85,17 +85,17 @@ impl LayoutReads {
     }
 
     /// Whether the layout just made leaves any of them false. Compared exactly, as the next pass
-    /// reads the same values. A widget the layout does not hold shows no size to be wrong about.
+    /// reads the same values.
     pub(crate) fn is_stale(&self, arranged: &Arranged) -> bool {
         self.scrolls.iter().any(|hold| hold.is_stale(arranged))
             || self
                 .anchors
                 .iter()
                 .any(|read| arranged.cascade.screen_rect(read.widget) != read.rect)
-            || self.sizes.iter().any(|read| {
-                let size = arranged.size(read.widget);
-                size.is_some() && size != read.size
-            })
+            || self
+                .sizes
+                .iter()
+                .any(|read| arranged.size(read.widget) != read.size)
             || self
                 .fits
                 .iter()

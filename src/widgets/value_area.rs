@@ -141,8 +141,7 @@ impl ValueArea<'_> {
             .padding(Spacing::ZERO);
         let response = widget.response(ui);
         let id = response.id;
-        let size = response.layout_rect.map_or(themed, |r| r.size);
-        ui.hold_size(id, Some(size));
+        let size = ui.tracked_size(id).unwrap_or(themed);
 
         let before = value.value();
         let pressed = response
