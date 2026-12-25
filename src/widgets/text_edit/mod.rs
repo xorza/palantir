@@ -540,9 +540,8 @@ impl EditField<'_> {
             session_gained: session.gained,
             now,
         });
-        if takes_keys && let Some(layout_rect) = response.layout_rect {
-            // Caret in screen space for the IME candidate list: last arrange's box and block
-            // offset, and the scroll the caret follow just settled.
+        if takes_keys {
+            // The caret in the field's own space, at the scroll its follow just settled.
             let caret = geometry.caret_pos;
             let local = Rect::new(caret.x, caret.y_top, caret_width, caret.line_height);
             let scrolled = state
@@ -551,11 +550,12 @@ impl EditField<'_> {
                 .transform(Vec2::ZERO, ui.display())
                 .apply_rect(local);
             let [left, top, _, _] = layout.padding.to_array();
-            let origin = layout_rect.min + Vec2::new(left, top) + geometry.block_offset;
-            ui.request_ime_area(response.transform.apply_rect(Rect {
+            let origin = Vec2::new(left, top) + geometry.block_offset;
+            let caret = Rect {
                 min: scrolled.min + origin,
                 size: scrolled.size,
-            }));
+            };
+            ui.request_ime_area(id, caret);
         }
         let sense = self.widget.authored().sense();
         self.widget

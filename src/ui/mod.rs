@@ -106,12 +106,12 @@ use crate::ui::ui_preferences::UiPreferences;
 use crate::ui::window_theme::{Motion, WindowTheme};
 use crate::window::cursor_icon::CursorIcon;
 use crate::window::error::ScreenshotError;
+use crate::window::ime_area::{ImeArea, ImeRequest};
 use crate::window::screenshot::{Screenshot, ScreenshotId};
 use crate::window::vsync::Vsync;
 use crate::window::waker::Waker;
 use crate::window::window_config::WindowConfig;
 use crate::window::window_geometry::WindowGeometry;
-use crate::window::window_output::ImeArea;
 use crate::window::window_token::WindowToken;
 use glam::Vec2;
 use std::fmt;
@@ -1489,32 +1489,36 @@ impl Ui {
         self.input.clear_focus();
     }
 
-    /// Ask for IME text this frame, with `area` (logical px) the caret's rect, beside which the
-    /// platform places its candidate list. A level asked for every frame it is wanted; a frame with
-    /// no call turns IME off.
+    /// Ask for IME text for the widget `id` this frame, with `caret` the rect beside which the
+    /// platform places its candidate list, in logical px from the origin of the widget's
+    /// [layout rect](Response::layout_rect). The frame's own layout places it, so the list follows a
+    /// widget that moves in the same frame. A level asked for every frame it is wanted; a frame with
+    /// no call, or that does not record `id`, turns IME off.
     ///
     /// # Panics
     ///
-    /// Panics unless every component of `area` is an [offset](crate::widget::domain::is_offset).
+    /// Panics unless every component of `caret` is an [offset](crate::widget::domain::is_offset).
     #[inline]
     #[track_caller]
-    pub const fn request_ime_area(&mut self, area: Rect) {
-        area.validate();
-        self.host.window_requests.levels.ime_area = Some(ImeArea {
-            owner: self.input.focus(),
-            rect: area,
-        });
+    pub const fn request_ime_area(&mut self, id: WidgetId, caret: Rect) {
+        caret.validate();
+        self.host.window_requests.ime = Some(ImeRequest { owner: id, caret });
     }
 
-    /// The IME area requested so far this record pass, `None` for off. Frame-scoped, like
-    /// [`Self::cursor`]: a host that embeds the UI enables its input method while it is `Some`
-    /// after a frame; the winit host does it itself.
+    /// The caret asked for so far this record pass, on the surface as the newest layout places it;
+    /// `None` for off, and until a layout holds the widget. Frame-scoped, like [`Self::cursor`]: a
+    /// host that embeds the UI enables its input method while it is `Some` after a frame; the winit
+    /// host does it itself.
     #[inline]
-    pub const fn ime_area(&self) -> Option<Rect> {
-        match self.host.window_requests.levels.ime_area {
-            Some(area) => Some(area.rect),
-            None => None,
-        }
+    pub fn ime_area(&self) -> Option<Rect> {
+        self.placed_ime_area().map(|area| area.rect)
+    }
+
+    /// [`Self::ime_area`], with the widget that asked.
+    pub(crate) fn placed_ime_area(&self) -> Option<ImeArea> {
+        let ImeRequest { owner, caret } = self.host.window_requests.ime?;
+        let rect = self.input.arranged.on_surface(owner, caret)?;
+        Some(ImeArea { owner, rect })
     }
 
     /// The input method's uncommitted text, for the focused widget to draw at its caret: what its

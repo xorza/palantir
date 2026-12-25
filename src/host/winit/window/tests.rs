@@ -104,7 +104,7 @@ fn applied_levels_report_only_changes() {
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::theme::color_scheme::ColorScheme;
     use crate::window::cursor_icon::CursorIcon;
-    use crate::window::window_output::ImeArea;
+    use crate::window::ime_area::ImeArea;
 
     let mut levels = AppliedLevels::new(ColorScheme::Dark);
     for (cursor, changed) in [
@@ -121,7 +121,7 @@ fn applied_levels_report_only_changes() {
     let c = Rect::new(10.0, 60.0, 2.0, 16.0);
     let of = |owner: u64, rect| {
         Some(ImeArea {
-            owner: Some(WidgetId::from_hash(owner)),
+            owner: WidgetId::from_hash(owner),
             rect,
         })
     };

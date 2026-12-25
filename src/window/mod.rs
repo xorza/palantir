@@ -5,6 +5,7 @@
 
 pub(crate) mod cursor_icon;
 pub(crate) mod error;
+pub(crate) mod ime_area;
 pub(crate) mod screenshot;
 pub(crate) mod vsync;
 pub(crate) mod waker;

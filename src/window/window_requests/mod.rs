@@ -1,6 +1,7 @@
 //! Everything a frame's recorder asks of its window host.
 
 use crate::window::cursor_icon::CursorIcon;
+use crate::window::ime_area::ImeRequest;
 use crate::window::window_commands::WindowCommands;
 use crate::window::window_output::WindowOutput;
 use crate::window::window_token::WindowToken;
@@ -19,6 +20,9 @@ pub(crate) struct WindowRequests {
     /// [`Ui::vsync`](crate::Ui::vsync) answers truthfully from frame one. The host acts only on a
     /// real flip, since reconfiguring a swapchain is expensive.
     pub(crate) levels: WindowOutput,
+    /// The IME level, `None` for off: kept as asked, so whoever reads it places it by the newest
+    /// layout ([`Ui::placed_ime_area`](crate::Ui::placed_ime_area)).
+    pub(crate) ime: Option<ImeRequest>,
 }
 
 /// What [`WindowRequests::drain`] leaves the host to apply.
@@ -31,11 +35,11 @@ pub(crate) struct DrainedRequests {
 }
 
 impl WindowRequests {
-    /// Open a record pass: the levels a pass asserts afresh, the cursor and the IME area, start
+    /// Open a record pass: the levels a pass asserts afresh, the cursor and the IME request, start
     /// unset, so a pass that does not ask leaves the default.
     pub(crate) fn begin_pass(&mut self) {
         self.levels.cursor = CursorIcon::default();
-        self.levels.ime_area = None;
+        self.ime = None;
     }
 
     /// Move this frame's commands onto `out` and return the levels the host applies afterwards, and

@@ -5,11 +5,15 @@ use crate::display::user_scale::UserScale;
 use crate::host::harness::Harness;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::layout::sizing::Sizing;
+use crate::ui::Ui;
 use crate::ui::tests::support::SURFACE;
+use crate::widget_core::configure::Configure;
+use crate::widgets::panel::Panel;
+use crate::window::ime_area::ImeArea;
 use crate::window::window_commands::WindowCommand;
 use crate::window::window_frame_state::WindowPlace;
 use crate::window::window_geometry::WindowGeometry;
-use crate::window::window_output::ImeArea;
 use crate::window::window_placement::WindowPlacement;
 use crate::window::window_token::WindowToken;
 use glam::IVec2;
@@ -219,7 +223,10 @@ fn window_geometry_reports_the_platform_space_not_the_ui_space() {
     );
 }
 
-/// IME is a level asked for each pass, like the cursor; a non-offset caret panics where passed.
+/// IME is a level asked for each pass, like the cursor, by a caret in the asking widget's space,
+/// which the frame's own layout places: 10,20 in a widget 30 down is 10,50, and moves with it in the
+/// frame that moves it. A widget the frame does not record has it off; a non-offset caret panics
+/// where passed.
 #[test]
 fn request_ime_is_a_per_pass_level() {
     use crate::internals::panic_probe;
@@ -227,33 +234,50 @@ fn request_ime_is_a_per_pass_level() {
     use crate::primitives::math::domain;
 
     let caret = Rect::new(10.0, 20.0, 2.0, 16.0);
+    let down = |y: f32| Some(Rect::new(10.0, 20.0 + y, 2.0, 16.0));
+    let [a, b] = ["a", "b"].map(WidgetId::from_hash);
+    let record = |ui: &mut Ui, id: WidgetId, y: f32| {
+        Panel::zstack()
+            .id(id)
+            .size(Sizing::fixed(20.0))
+            .margin((0.0, y, 0.0, 0.0))
+            .show(ui, |_| {});
+    };
     let mut h = Harness::mono(SURFACE);
     h.frame(|ui| {
         assert_eq!(ui.ime_area(), None, "each pass starts with it off");
-        ui.request_ime_area(caret);
-        assert_eq!(ui.ime_area(), Some(caret));
+        ui.request_ime_area(a, caret);
+        assert_eq!(ui.ime_area(), None, "no layout holds the widget yet");
+        record(ui, a, 30.0);
     });
-    assert_eq!(h.ui().ime_area(), Some(caret), "it outlives the frame");
-    h.frame(|_| {});
+    assert_eq!(h.ui().ime_area(), down(30.0), "it outlives the frame");
+    h.frame(|ui| {
+        ui.request_ime_area(a, caret);
+        assert_eq!(ui.ime_area(), down(30.0), "the layout before places it");
+        record(ui, a, 45.0);
+    });
+    assert_eq!(h.ui().ime_area(), down(45.0), "this frame's layout does");
+    h.frame(|ui| record(ui, a, 45.0));
     assert_eq!(
         h.ui().ime_area(),
         None,
         "a pass that does not ask turns it off"
     );
+    h.frame(|ui| ui.request_ime_area(a, caret));
+    assert_eq!(h.ui().ime_area(), None, "the frame records no such widget");
 
-    // The owner is the widget focused at the ask, so the host sees a composition's field change.
-    for owner in [
-        Some(WidgetId::from_hash("a")),
-        Some(WidgetId::from_hash("b")),
-    ] {
-        h.ui_mut().set_focus(owner.unwrap());
-        h.frame(|ui| ui.request_ime_area(caret));
-        let area = h.ui().host.window_requests.levels.ime_area;
-        assert_eq!(area, Some(ImeArea { owner, rect: caret }));
+    // The host sees which widget composes.
+    for owner in [a, b] {
+        h.frame(|ui| {
+            record(ui, owner, 30.0);
+            ui.request_ime_area(owner, caret);
+        });
+        let rect = down(30.0).unwrap();
+        assert_eq!(h.ui().placed_ime_area(), Some(ImeArea { owner, rect }));
     }
 
     panic_probe::assert_panics_with(domain::OFFSET_RULE, || {
         let mut h = Harness::mono(SURFACE);
-        h.frame(|ui| ui.request_ime_area(Rect::new(f32::NAN, 0.0, 2.0, 16.0)));
+        h.frame(|ui| ui.request_ime_area(a, Rect::new(f32::NAN, 0.0, 2.0, 16.0)));
     });
 }

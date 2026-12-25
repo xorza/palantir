@@ -2,6 +2,7 @@
 
 use crate::cascade::Cascade;
 use crate::layout::Layout;
+use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 
@@ -20,6 +21,16 @@ impl Arranged {
         self.cascade
             .endpoint(id)
             .map(|at| self.layout.arranged_rect(at).size)
+    }
+
+    /// Where `local`, from the origin of `id`'s layout rect, stands on the surface, unclipped;
+    /// `None` where that pass holds no such widget.
+    pub(crate) fn on_surface(&self, id: WidgetId, local: Rect) -> Option<Rect> {
+        let at = self.cascade.endpoint(id)?;
+        Some(self.cascade.entry(at).transform.apply_rect(Rect {
+            min: self.layout.arranged_rect(at).min + local.min,
+            size: local.size,
+        }))
     }
 
     /// The content extent the scroll viewport `id` measured in that pass, before zoom;

@@ -57,6 +57,12 @@ Why a frame runs, and what may read one.
   drag that reads one records twice for nothing; the frame after for it, which nothing asks for once
   the resize ends. Cost: such a widget's first frame, and each frame of a drag that resizes one,
   records twice.
+- **The input method's caret is asked for in its widget's space, and the frame's own layout places
+  it** (`Ui::request_ime_area`), as Flutter gives the engine the caret beside the field's transform
+  after layout
+  ([`editable_text.dart`](https://github.com/flutter/flutter/blob/master/packages/flutter/lib/src/widgets/editable_text.dart)).
+  Refused: a surface rect from the widget, which stands where the layout before put it; a relayout
+  where the widget moved, which records each frame of a scroll twice.
 - **A hover the layout moved takes the next frame, at most 8 in a row.** Flutter hit-tests every
   mouse again after a frame, as "all objects have potentially moved"
   ([`updateAllDevices`](https://api.flutter.dev/flutter/rendering/MouseTracker/updateAllDevices.html)).

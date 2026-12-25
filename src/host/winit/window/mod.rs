@@ -42,10 +42,10 @@ use crate::ui::app::App;
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::present::built_frame::{BuiltFrame, CpuFrame};
 use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
+use crate::window::ime_area::ImeArea;
 use crate::window::vsync::Vsync;
 use crate::window::window_commands::WindowCommands;
 use crate::window::window_frame_state::{WindowEdges, WindowPlace};
-use crate::window::window_output::ImeArea;
 use crate::window::window_placement::WindowPlacement;
 use crate::window::window_requests::DrainedRequests;
 
@@ -465,7 +465,7 @@ impl Window {
             self.window.set_cursor(native::cursor(output.cursor));
         }
         self.set_vsync(output.vsync);
-        self.set_ime_area(output.ime_area);
+        self.set_ime_area(self.frames.ui().placed_ime_area());
         let color_scheme = self.frames.ui().color_scheme();
         if self.levels.set_color_scheme(color_scheme) {
             self.window

@@ -3,12 +3,14 @@
 use crate::common::span::Span;
 use crate::host::harness::Harness;
 use crate::primitives::geometry::rect::Rect;
+use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::ime_preedit::ImePreedit;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::layout::align::Align;
 use crate::primitives::layout::sizing::Sizing;
 use crate::scene::layer::Layer;
 use crate::shape::geometry::box_geometry::BoxGeometry;
@@ -20,9 +22,10 @@ use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
+use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::tests::{SMALL, block_of};
 use crate::widgets::text_edit::{TextEdit, TextEditState};
-use glam::Vec2;
+use glam::{UVec2, Vec2};
 
 fn field() -> WidgetId {
     WidgetId::from_hash("ime-edit")
@@ -260,4 +263,44 @@ fn a_focused_field_asks_for_ime_at_its_caret() {
         None,
         "an unfocused field asks for nothing"
     );
+}
+
+/// The area stands at the caret where the frame that moves the field lays it out, in one pass: down
+/// by a gap that opens above, left with the edge of a window that narrows, and in a zoomed
+/// ancestor's scale.
+#[test]
+fn the_ime_area_follows_the_field_in_the_frame_that_moves_it() {
+    let (mut h, mut buf) = focused_in(Harness::mono(UVec2::new(600, 400)), "abcd", 0);
+    let mut shown = |width: u32, gap: f32, zoom: f32| {
+        h.resize(UVec2::new(width, 400));
+        let mut passes = 0;
+        h.frame(|ui| {
+            passes += 1;
+            Panel::vstack()
+                .auto_id()
+                .size(Sizing::FILL)
+                .padding((0.0, gap, 0.0, 0.0))
+                .transform(TranslateScale::from_scale(zoom))
+                .show(ui, |ui| {
+                    TextEdit::new(&mut buf)
+                        .id(field())
+                        .size((Sizing::fixed(100.0), Sizing::fixed(30.0)))
+                        .align(Align::RIGHT)
+                        .show(ui);
+                });
+        });
+        (h.ui().ime_area().expect("a focused field asks"), passes)
+    };
+    let _ = shown(600, 0.0, 1.0);
+    let (rest, _) = shown(600, 0.0, 1.0);
+    for (width, gap, zoom, min, scale) in [
+        (600, 100.0, 1.0, rest.min + Vec2::new(0.0, 100.0), 1.0),
+        (500, 100.0, 1.0, rest.min + Vec2::new(-100.0, 100.0), 1.0),
+        (600, 0.0, 0.5, rest.min * 0.5, 0.5),
+        (600, 0.0, 1.0, rest.min, 1.0),
+    ] {
+        let size = rest.size.scaled_by(scale);
+        let want = (Rect { min, size }, 1);
+        assert_eq!(shown(width, gap, zoom), want, "{width}, {gap}, {zoom}");
+    }
 }

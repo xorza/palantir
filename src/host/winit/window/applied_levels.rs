@@ -4,7 +4,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::theme::color_scheme::ColorScheme;
 use crate::window::cursor_icon::CursorIcon;
-use crate::window::window_output::ImeArea;
+use crate::window::ime_area::ImeArea;
 
 /// The cursor, the IME area and the decorations' scheme the native window holds, so each reaches
 /// the platform only on a change.
@@ -21,7 +21,7 @@ pub(super) struct AppliedLevels {
 /// candidate list.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct AppliedIme {
-    owner: Option<WidgetId>,
+    owner: WidgetId,
     physical: Rect,
 }
 

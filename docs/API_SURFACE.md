@@ -3341,8 +3341,8 @@ Ui
         pub fn pointer_actions(&self) -> impl Iterator<Item = PointerAction> + '_
         pub const fn set_focus(&mut self, id: WidgetId)
         pub const fn clear_focus(&mut self)
-        pub const fn request_ime_area(&mut self, area: Rect)
-        pub const fn ime_area(&self) -> Option<Rect>
+        pub const fn request_ime_area(&mut self, id: WidgetId, caret: Rect)
+        pub fn ime_area(&self) -> Option<Rect>
         pub fn ime_preedit(&self) -> Option<ImePreedit<'_>>
         pub const fn is_focus_visible(&self) -> bool
         pub const fn focus_first_within(&mut self, ancestor: WidgetId)
