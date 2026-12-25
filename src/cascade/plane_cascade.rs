@@ -232,7 +232,7 @@ fn after_children(tree: &Tree, cascade: &PlaneCascade, entry: &BackdropEntry) ->
     end
 }
 
-#[cfg(test)]
+#[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::cascade::internals::OwnedPaint;
     use crate::cascade::paint_rect::PaintRectCtx;

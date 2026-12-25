@@ -17,6 +17,7 @@ mod image;
 mod layout;
 mod material;
 mod occlusion;
+mod page_oracle;
 mod scroll;
 mod shadow;
 mod shapes;

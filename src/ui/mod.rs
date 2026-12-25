@@ -1581,7 +1581,6 @@ pub(crate) mod internals {
     use crate::scene::tree::node_id::NodeId;
     #[cfg(test)]
     use crate::shape::record_store::RecordStore;
-    #[cfg(test)]
     use crate::text::shaper::TextShaper;
     use crate::ui::Ui;
     #[cfg(test)]
@@ -1602,6 +1601,11 @@ pub(crate) mod internals {
 
         pub(crate) const fn layout(&self) -> &Layout {
             &self.input.arranged.layout
+        }
+
+        /// The shaper the recorder measures and paints text with, for cache and measure probes.
+        pub(crate) fn shaper(&self) -> &TextShaper {
+            self.resources.text()
         }
 
         /// Close the input frame as the end of a frame does and return whether input owes another;
@@ -1641,11 +1645,6 @@ pub(crate) mod internals {
                 plane: plane.into(),
                 node,
             })
-        }
-
-        /// The shaper the recorder measures and paints text with, for cache and measure probes.
-        pub(crate) fn shaper(&self) -> &TextShaper {
-            self.resources.text()
         }
 
         pub(crate) fn animation_mut(&mut self) -> &mut AnimationMap {

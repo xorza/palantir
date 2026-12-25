@@ -486,6 +486,33 @@ fn focus_policy_routing() {
     );
 }
 
+/// Under `PreserveOnMiss` a press beside a Tab-focused button leaves its focus and hides its ring, so
+/// that press asks for a frame, and the next, which hides nothing, does not.
+#[test]
+fn a_press_that_hides_the_ring_asks_for_a_frame() {
+    let button = WidgetId::from_hash("editable");
+    let build = |ui: &mut Ui| {
+        Panel::hstack().auto_id().show(ui, |ui| {
+            fixed_button(button).focusable(true).show(ui);
+        });
+    };
+    let mut h = Harness::mono(BUTTON_SURFACE);
+    h.ui_mut().set_focus_policy(FocusPolicy::PreserveOnMiss);
+    h.frame(build);
+    h.key(Key::Tab);
+    h.frame(build);
+    assert_eq!(h.ui().focus(), Some(button));
+    assert!(h.ui().input().focus_visible(), "Tab shows the ring");
+    for asks in [true, false] {
+        let pressed = h.press(glam::Vec2::new(180.0, 5.0), PointerButton::Left);
+        h.release(PointerButton::Left);
+        h.frame(build);
+        assert_eq!(pressed.repaint_requested, asks);
+        assert_eq!(h.ui().focus(), Some(button));
+        assert!(!h.ui().input().focus_visible(), "a press hides the ring");
+    }
+}
+
 #[test]
 fn clicking_non_focusable_widget_preserves_focus_under_preserve_policy() {
     let surface = glam::UVec2::new(400, 80);

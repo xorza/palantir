@@ -435,27 +435,17 @@ impl Cascade {
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::cascade::Cascade;
-    #[cfg(test)]
     use crate::cascade::plane_cascade::internals::OwnedPaints;
-    #[cfg(test)]
     use crate::common::content_hash::ContentHash;
-    #[cfg(test)]
     use crate::display::Display;
-    #[cfg(test)]
     use crate::layout::Layout;
-    #[cfg(test)]
     use crate::primitives::geometry::rect::Rect;
-    #[cfg(test)]
     use crate::primitives::geometry::translate_scale::TranslateScale;
-    #[cfg(test)]
     use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
-    #[cfg(test)]
     use crate::scene::endpoint::Endpoint;
-    #[cfg(test)]
     use crate::scene::forest::Forest;
 
     /// One paint row with its owning widget; what the damage oracle diffs.
-    #[cfg(test)]
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub(crate) struct OwnedPaint {
         pub(crate) owner: WidgetId,
@@ -470,7 +460,6 @@ pub(crate) mod internals {
 
     impl Cascade {
         /// The id lookup, which an oracle compares with the forest's last frame.
-        #[cfg(test)]
         pub(crate) const fn by_id(&self) -> &WidgetIdMap<Endpoint> {
             &self.by_id
         }
@@ -482,7 +471,6 @@ pub(crate) mod internals {
         }
 
         /// Append every painting row with its widget in encoder draw order. Child markers are left out.
-        #[cfg(test)]
         pub(crate) fn owned_paints(
             &self,
             forest: &Forest,
@@ -508,7 +496,6 @@ pub(crate) mod internals {
         /// key, every table, and per plane every column that outlives the walk, as each node's
         /// contract reads it, each failure named after `label`. The id lookup is left out, as it
         /// snapshots the ids seen live.
-        #[cfg(test)]
         pub(crate) fn assert_same_as(&self, cold: &Self, forest: &Forest, label: &str) {
             assert_eq!(
                 self.key, cold.key,

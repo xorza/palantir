@@ -1,310 +1,61 @@
-//! A scene driven through one mutation per frame, each retained result checked against a cold
-//! one ([`Oracle`](crate::internals::oracle::Oracle)); one test per mutation.
+//! Scenes driven through a mutation per frame, each retained result checked against a cold one
+//! ([`Oracle`](crate::internals::oracle::Oracle)).
 
 use crate::damage::Damage;
 use crate::host::harness::Harness;
-use crate::image_registry::image_handle::ImageHandle;
 use crate::internals::oracle::Oracle;
+use crate::internals::oracle_scene::{self, Knobs, SCRIPTS, SURFACE};
 use crate::internals::seeded_rng::SeededRng;
 use crate::primitives::color::RgbaF32;
-use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::image::Image;
-use crate::primitives::paint::stroke::Stroke;
 use crate::scene::layer::Layer;
-use crate::shape::Shape;
-use crate::shape::image_paint::ImagePaint;
-use crate::shape::paint_animation::{PaintAnimation, PaintRepeat};
 use crate::text::wrap::TextWrap;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, grid::Grid, panel::Panel, text::Text};
 use glam::{UVec2, Vec2};
-use std::time::Duration;
-
-const SURFACE: UVec2 = UVec2::new(480, 360);
-
-#[derive(Clone, Copy, Debug)]
-struct Knobs {
-    fill: RgbaF32,
-    label: &'static str,
-    spin: bool,
-    swap_roots: bool,
-    fit_none: bool,
-    nudge: f32,
-    extra: bool,
-    hidden: bool,
-    nest_front: bool,
-    front_shift: f32,
-    dialog: bool,
-}
-
-impl Knobs {
-    const BASE: Self = Self {
-        fill: RgbaF32::srgb(0.2, 0.4, 0.8),
-        label: "status: ok",
-        spin: false,
-        swap_roots: false,
-        fit_none: false,
-        nudge: 10.0,
-        extra: false,
-        hidden: false,
-        nest_front: false,
-        front_shift: 0.0,
-        dialog: false,
-    };
-}
 
 fn fill(c: RgbaF32) -> Chrome {
     Chrome::new(c)
 }
 
-fn scene(ui: &mut Ui, k: Knobs, picture: &ImageHandle) {
-    Panel::vstack()
-        .id(WidgetId::from_hash("root"))
-        .size(SizeSpec::FILL)
-        .gap(4.0)
-        .show(ui, |ui| {
-            Block::new()
-                .id(WidgetId::from_hash("swatch"))
-                .size(40.0)
-                .chrome(fill(k.fill))
-                .show(ui);
-            Text::new(k.label).id(WidgetId::from_hash("label")).show(ui);
-            Panel::canvas()
-                .id(WidgetId::from_hash("canvas"))
-                .size((Sizing::fixed(200.0), Sizing::fixed(40.0)))
-                .show(ui, |ui| {
-                    Block::new()
-                        .id(WidgetId::from_hash("mover"))
-                        .at((k.nudge, 5.0))
-                        .size(20.0)
-                        .chrome(fill(RgbaF32::srgb(0.9, 0.2, 0.2)))
-                        .show(ui);
-                });
-            Panel::zstack()
-                .id(WidgetId::from_hash("spinner"))
-                .size((Sizing::fixed(80.0), Sizing::fixed(40.0)))
-                .show(ui, |ui| {
-                    let line = Shape::line(Vec2::new(10.0, 20.0), Vec2::new(70.0, 20.0));
-                    let stroke = Stroke::new(RgbaF32::WHITE, 2.0);
-                    if k.spin {
-                        if let Some(shape) = ui.add_shape(line, stroke) {
-                            shape.animate(
-                                PaintAnimation::turn(0.0, 1.0)
-                                    .with_started_at(Duration::ZERO)
-                                    .with_period(Duration::from_secs(4))
-                                    .with_repeat(PaintRepeat::Forever),
-                            );
-                        }
-                    } else {
-                        ui.add_shape(line, stroke);
-                    }
-                });
-            Panel::zstack()
-                .id(WidgetId::from_hash("picture"))
-                .size(40.0)
-                .show(ui, |ui| {
-                    let fit = if k.fit_none { Fit::Natural } else { Fit::Fill };
-                    ui.add_shape(Shape::rect(), ImagePaint::new(picture.clone()).fit(fit));
-                });
-            if k.extra {
-                Block::new()
-                    .id(WidgetId::from_hash("extra"))
-                    .size(30.0)
-                    .chrome(fill(RgbaF32::srgb(0.3, 0.8, 0.3)))
-                    .show(ui);
-            }
-            let mut maybe = Block::new()
-                .id(WidgetId::from_hash("maybe-hidden"))
-                .size(30.0)
-                .chrome(fill(RgbaF32::srgb(0.8, 0.8, 0.3)));
-            if k.hidden {
-                maybe = maybe.hidden();
-            }
-            maybe.show(ui);
-        });
-    let order = if k.swap_roots {
-        ["front", "back"]
-    } else {
-        ["back", "front"]
-    };
-    if k.nest_front {
-        overlay(ui, "back", 0.0, |ui| {
-            overlay(ui, "front", k.front_shift, |_| {});
-        });
-    } else {
-        for name in order {
-            let shift = if name == "front" { k.front_shift } else { 0.0 };
-            overlay(ui, name, shift, |_| {});
+#[test]
+fn every_script_holds_after_each_frame() {
+    for script in SCRIPTS {
+        let mut h = Harness::mono(SURFACE);
+        let picture = oracle_scene::picture(h.ui());
+        let mut oracle = Oracle::default();
+        let frames = [Knobs::BASE; 2].iter().chain(script.steps).enumerate();
+        for (frame, knobs) in frames {
+            h.set_time(knobs.at);
+            let label = format!("{} frame {frame}", script.name);
+            oracle.step(&mut h, &label, |ui| {
+                oracle_scene::record(ui, *knobs, &picture);
+            });
         }
     }
-    if k.dialog {
-        ui.layer(Layer::Modal)
-            .at(Vec2::new(40.0, 200.0))
-            .show(|ui| {
-                Block::new()
-                    .id(WidgetId::from_hash("dialog"))
-                    .size(80.0)
-                    .chrome(fill(RgbaF32::srgb(0.4, 0.4, 0.4)))
-                    .show(ui);
-                ui.layer(Layer::Popup)
-                    .at(Vec2::new(60.0, 220.0))
-                    .show(|ui| {
-                        Block::new()
-                            .id(WidgetId::from_hash("dialog-popup"))
-                            .size(50.0)
-                            .chrome(fill(RgbaF32::srgb(0.9, 0.1, 0.6)))
-                            .show(ui);
-                    });
-            });
-    }
-}
-
-/// A 60 px popup block named `name` at (300 + `shift`, 40), with `body` recorded in its layer
-/// scope after the block.
-fn overlay(ui: &mut Ui, name: &'static str, shift: f32, body: impl FnOnce(&mut Ui)) {
-    let color = if name == "front" {
-        RgbaF32::srgb(1.0, 0.5, 0.0)
-    } else {
-        RgbaF32::srgb(0.0, 0.5, 1.0)
-    };
-    ui.layer(Layer::Popup)
-        .at(Vec2::new(300.0 + shift, 40.0))
-        .show(|ui| {
-            Block::new()
-                .id(WidgetId::from_hash(name))
-                .size(60.0)
-                .chrome(fill(color))
-                .show(ui);
-            body(ui);
-        });
-}
-
-/// Run `script`, one knob set per frame, with every oracle after each; two primed frames warm the
-/// baselines.
-fn run(script: &[Knobs]) {
-    let mut h = Harness::mono(SURFACE);
-    let picture = h
-        .ui()
-        .load_image(&Image::from_srgba8(UVec2::new(100, 100), vec![200; 100 * 100 * 4]).unwrap())
-        .expect("a 100x100 image loads");
-    let mut oracle = Oracle::default();
-    for knobs in [Knobs::BASE, Knobs::BASE].iter().chain(script) {
-        let report = h.frame_recorded(|ui| scene(ui, *knobs, &picture));
-        oracle.check_frame(&h, &report);
-    }
-}
-
-#[test]
-fn color_change() {
-    run(&[Knobs {
-        fill: RgbaF32::srgb(0.9, 0.9, 0.1),
-        ..Knobs::BASE
-    }]);
-}
-
-#[test]
-fn text_change() {
-    run(&[Knobs {
-        label: "status: degraded since this morning",
-        ..Knobs::BASE
-    }]);
-}
-
-#[test]
-fn move_in_canvas() {
-    run(&[
-        Knobs {
-            nudge: 90.0,
-            ..Knobs::BASE
-        },
-        Knobs {
-            nudge: 30.0,
-            ..Knobs::BASE
-        },
-    ]);
-}
-
-#[test]
-fn add_and_remove_widget() {
-    run(&[
-        Knobs {
-            extra: true,
-            ..Knobs::BASE
-        },
-        Knobs::BASE,
-    ]);
-}
-
-#[test]
-fn hide_and_show() {
-    run(&[
-        Knobs {
-            hidden: true,
-            ..Knobs::BASE
-        },
-        Knobs::BASE,
-    ]);
-}
-
-#[test]
-fn shape_becomes_animated() {
-    run(&[
-        Knobs {
-            spin: true,
-            ..Knobs::BASE
-        },
-        Knobs::BASE,
-    ]);
-}
-
-/// A 100 px image in a 40 px node switches to `Fit::Natural` and back: damage covers the overflow
-/// both ways.
-#[test]
-fn image_fit_overflows_its_node() {
-    run(&[
-        Knobs {
-            fit_none: true,
-            ..Knobs::BASE
-        },
-        Knobs::BASE,
-    ]);
-}
-
-#[test]
-fn roots_swap_order() {
-    run(&[
-        Knobs {
-            swap_roots: true,
-            ..Knobs::BASE
-        },
-        Knobs::BASE,
-    ]);
 }
 
 #[test]
 fn resize_between_frames() {
     let mut h = Harness::mono(SURFACE);
-    let picture = h
-        .ui()
-        .load_image(&Image::from_srgba8(UVec2::new(100, 100), vec![200; 100 * 100 * 4]).unwrap())
-        .expect("a 100x100 image loads");
+    let picture = oracle_scene::picture(h.ui());
     let mut oracle = Oracle::default();
     for surface in [
         SURFACE,
         SURFACE,
-        UVec2::new(300, 360),
-        UVec2::new(301, 200),
+        UVec2::new(200, 300),
+        UVec2::new(201, 170),
         SURFACE,
     ] {
         h.resize(surface);
-        let report = h.frame_recorded(|ui| scene(ui, Knobs::BASE, &picture));
-        oracle.check_frame(&h, &report);
+        oracle.step(&mut h, &format!("at {surface}"), |ui| {
+            oracle_scene::record(ui, Knobs::BASE, &picture);
+        });
     }
 }
 
@@ -332,7 +83,7 @@ fn an_offer_moves_what_is_inside_an_unmoved_box() {
                 Block::new().auto_id().size((side, 10.0)).show(ui);
             });
         });
-        oracle.check_frame(&h, &report);
+        oracle.check_frame(&h, &report, &format!("beside {side}"));
         assert_eq!(h.rect(column).unwrap().size.w, 250.0, "beside {side}");
         (h.rect(b).unwrap().min.x, report.plan.is_some())
     };
@@ -451,7 +202,7 @@ fn random_trees_hold_under_two_offers() {
                         Block::new().auto_id().size((side, 10.0)).show(ui);
                     });
                 });
-                oracle.check_frame(&h, &report);
+                oracle.check_frame(&h, &report, &format!("{face} seed {seed} beside {side}"));
                 let rect = h.rect(tree);
                 unmoved += u32::from(prev == Some(rect));
                 prev = Some(rect);
@@ -503,67 +254,4 @@ fn a_label_cut_elsewhere_at_one_width_repaints() {
         prev = Some((rect, key));
     }
     assert!(recut > 0, "premise: a cut moved at one width");
-}
-
-/// `front` moves from beside `back` into its body, one plane up, and back out: same content and
-/// rects, so only the plane change tells the retained results apart.
-#[test]
-fn an_overlay_nests_inside_another_and_back() {
-    let nested = Knobs {
-        nest_front: true,
-        ..Knobs::BASE
-    };
-    run(&[nested, Knobs::BASE, nested]);
-}
-
-#[test]
-fn a_nested_overlay_moves() {
-    let nested = Knobs {
-        nest_front: true,
-        ..Knobs::BASE
-    };
-    run(&[
-        nested,
-        Knobs {
-            front_shift: 30.0,
-            ..nested
-        },
-        nested,
-    ]);
-}
-
-/// A dialog opens with a popup nested in it, which records on the plane above, and closes again.
-#[test]
-fn a_dialog_with_a_nested_popup_opens_and_closes() {
-    run(&[
-        Knobs {
-            dialog: true,
-            ..Knobs::BASE
-        },
-        Knobs::BASE,
-        Knobs {
-            dialog: true,
-            ..Knobs::BASE
-        },
-    ]);
-}
-
-/// `front` paints under `back` as a sibling, then opens inside `back`, one plane up and over it:
-/// the order of the overlap flips through the plane change alone, and the damage covers it.
-#[test]
-fn an_overlay_rises_a_plane_over_its_sibling() {
-    run(&[
-        Knobs {
-            swap_roots: true,
-            ..Knobs::BASE
-        },
-        Knobs {
-            nest_front: true,
-            ..Knobs::BASE
-        },
-        Knobs {
-            swap_roots: true,
-            ..Knobs::BASE
-        },
-    ]);
 }

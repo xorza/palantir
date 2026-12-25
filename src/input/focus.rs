@@ -58,6 +58,11 @@ impl Focus {
         self.visible
     }
 
+    /// What a frame shows of the focus: the holder, and whether its ring is up.
+    fn shown(&self) -> Option<(WidgetId, bool)> {
+        self.focused.map(|id| (id, self.visible))
+    }
+
     pub(super) const fn move_to(&mut self, next: Option<WidgetId>, cause: FocusCause) {
         self.focused = next;
         match cause {
@@ -75,20 +80,22 @@ impl Focus {
 
     /// Move focus as a left press on `pressed` does, to `next`. A press on an overlay that focuses
     /// nothing notes the holder it takes focus from, which gets it back as the overlay closes.
-    /// Refused: keeping the focus on such a press, which loses the commit a field makes as it
-    /// blurs.
+    /// Returns whether a frame shows it: the focus moved, or its ring went. Refused: keeping the
+    /// focus on such a press, which loses the commit a field makes as it blurs.
     pub(super) fn press(
         &mut self,
         next: Option<WidgetId>,
         pressed: Option<WidgetId>,
         cascade: &Cascade,
-    ) {
+    ) -> bool {
+        let before = self.shown();
         if next.is_none()
             && let Some(overlay) = pressed.and_then(|id| cascade.overlay_root_of(id))
         {
             self.enter(overlay, self.focused, cascade);
         }
         self.move_to(next, FocusCause::Pointer);
+        self.shown() != before
     }
 
     pub(super) const fn enter_within(&mut self, entry: FocusEntry) {
@@ -113,9 +120,10 @@ impl Focus {
 
     /// Settle focus against the frame's final cascade: drop a holder that can no longer take
     /// focus, give focus back from closed overlays, move it into a new dialog or a requested
-    /// subtree, and note where an overlay entry returns. Returns whether focus moved.
+    /// subtree, and note where an overlay entry returns. Returns whether a frame shows it, as
+    /// [`Self::press`] does.
     pub(super) fn reconcile(&mut self, cascade: &Cascade) -> bool {
-        let before = self.focused;
+        let before = self.shown();
         // A holder that left the tree, or was disabled or hidden, drops focus, as HTML's focus
         // fixup and WPF's `IsEnabled` do; otherwise keystrokes route to a widget that answers none.
         if self.focused.is_some_and(|id| !cascade.is_focusable(id)) {
@@ -154,7 +162,7 @@ impl Focus {
             self.enter(overlay, self.settled, cascade);
         }
         self.settled = self.focused;
-        self.focused != before
+        self.shown() != before
     }
 
     fn enter(&mut self, overlay: WidgetId, from: Option<WidgetId>, cascade: &Cascade) {

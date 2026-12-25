@@ -1,12 +1,8 @@
 //! What a sweep prints and writes.
 
-use crate::damage::bench::sweep::arms::visible;
 use crate::damage::bench::sweep::error::SweepError;
-use crate::damage::bench::sweep::policy::{Decision, FrameFacts, Policy, union_area};
-use crate::damage::bench::sweep::scenario::{Ranqd1, Scenario};
+use crate::damage::bench::sweep::policy::{Decision, Policy, union_area};
 use crate::damage::bench::sweep::score::{PolicyScore, StageResults};
-use crate::damage::bench::sweep::stage::Stage;
-use crate::primitives::geometry::rect::Rect;
 use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, Write};
@@ -87,129 +83,6 @@ fn budget_text(budget_px: f32) -> String {
     }
 }
 
-/// A share as a percent of two digits, `<0.01` where those would read as nothing changed.
-fn percent(share: f32) -> String {
-    let percent = share * 100.0;
-    if percent > 0.0 && percent < 0.01 {
-        "<0.01".into()
-    } else {
-        format!("{percent:.2}")
-    }
-}
-
-/// How many distinct decisions `raw` ends in over the orders a fold can take it: every order up to
-/// four rects, past that a fixed set of shuffles, as the orders outgrow any run.
-pub(super) fn order_outcomes(raw: &[Rect], policy: &Policy, facts: &FrameFacts) -> usize {
-    const SHUFFLES: u32 = 24;
-    fn permutations(rects: &mut Vec<Rect>, from: usize, each: &mut impl FnMut(&[Rect])) {
-        if from + 1 >= rects.len() {
-            each(rects);
-            return;
-        }
-        for at in from..rects.len() {
-            rects.swap(from, at);
-            permutations(rects, from + 1, each);
-            rects.swap(from, at);
-        }
-    }
-    let mut seen: Vec<Decision> = Vec::new();
-    let mut note = |rects: &[Rect]| {
-        let decision = policy.decide(rects, facts);
-        if !seen.contains(&decision) {
-            seen.push(decision);
-        }
-    };
-    let mut rects = raw.to_vec();
-    if rects.len() <= 4 {
-        permutations(&mut rects, 0, &mut note);
-    } else {
-        let mut sequence = Ranqd1::new(0x9E37_79B9);
-        for _ in 0..SHUFFLES {
-            for at in (1..rects.len()).rev() {
-                rects.swap(at, sequence.next_bits() as usize % (at + 1));
-            }
-            note(&rects);
-        }
-    }
-    seen.len()
-}
-
-/// The surface `raw` changes, each pixel once, as a share: what lies off it changes no pixel.
-fn changed_share(raw: &[Rect], surface: Rect) -> f32 {
-    union_area(&visible(raw, surface)) / surface.area()
-}
-
-/// The surface a decision repaints, each pixel once, as a share.
-fn repaint_share(decision: &Decision, surface: Rect) -> f32 {
-    match decision {
-        Decision::Full => 1.0,
-        Decision::Partial(rects) => union_area(rects) / surface.area(),
-    }
-}
-
-/// Print what [`Policy::PRODUCTION`] decides for each scenario on `stage`, with no device.
-pub(super) fn decisions(
-    out: &mut impl Write,
-    stage: Stage,
-    facts: &FrameFacts,
-    scenarios: &[Scenario],
-) -> io::Result<()> {
-    let surface = facts.surface;
-    let production = Policy::PRODUCTION;
-    let mut rows: Vec<Vec<String>> = Vec::new();
-    for scenario in scenarios {
-        let frames = stage.raw_frames(scenario);
-        for (pos, raw) in frames.iter().enumerate() {
-            // A run of one frame reads once, under the position it starts at.
-            if pos > 0 && frames[pos - 1] == *raw {
-                continue;
-            }
-            let decision = production.decide(raw, facts);
-            rows.push(vec![
-                if pos == 0 {
-                    scenario.name.clone()
-                } else {
-                    format!("  +{pos}")
-                },
-                raw.len().to_string(),
-                match &decision {
-                    Decision::Full => "full".to_owned(),
-                    Decision::Partial(rects) => rects.len().to_string(),
-                },
-                percent(changed_share(raw, surface)),
-                percent(repaint_share(&decision, surface)),
-                order_outcomes(raw, &production, facts).to_string(),
-            ]);
-        }
-    }
-    writeln!(
-        out,
-        "\nwhat production decides on {}: budget {} px², cap {}, promote {}, {:.0} rows per Mpx",
-        stage.name,
-        budget_text(production.merge.budget_px),
-        production.merge.rect_cap,
-        production.promote,
-        facts.rows_per_mpx,
-    )?;
-    writeln!(
-        out,
-        "changed %: the pixels that changed. repainted %: what the decision repaints. orders: \
-         distinct decisions over input orders."
-    )?;
-    table(
-        out,
-        &[
-            ("scenario", Align::Left),
-            ("raw", Align::Right),
-            ("out", Align::Right),
-            ("changed %", Align::Right),
-            ("repainted %", Align::Right),
-            ("orders", Align::Right),
-        ],
-        &rows,
-    )
-}
-
 /// Print each scenario's production arm against its best arm on `stage`.
 pub(super) fn arms_table(out: &mut impl Write, results: &StageResults) -> io::Result<()> {
     let rows: Vec<Vec<String>> = results
@@ -218,24 +91,24 @@ pub(super) fn arms_table(out: &mut impl Write, results: &StageResults) -> io::Re
         .zip(&results.arms)
         .map(|(costs, arms)| {
             let picked = costs.of_policy[results.production];
-            let standing = costs.sum();
+            let standing = &costs.standing;
             let best = standing.best;
             let whole = arms
                 .iter()
                 .position(|arm| arm.frames.iter().all(|frame| *frame == Decision::Full))
                 .expect("a scenario has a whole repaint");
             let regret = standing.regrets[picked].regret;
-            let percent = regret.as_secs_f64() / costs.costs[best].sum().mean.as_secs_f64() * 100.0;
+            let percent = regret.as_secs_f64() / costs.costs[best].mean.as_secs_f64() * 100.0;
             vec![
                 costs.name.clone(),
                 arms.len().to_string(),
                 arms[picked].label.clone(),
-                us(costs.costs[picked].sum().mean),
+                us(costs.costs[picked].mean),
                 us(costs.costs[picked].cpu),
                 arms[best].label.clone(),
-                us(costs.costs[best].sum().mean),
+                us(costs.costs[best].mean),
                 us(costs.costs[best].cpu),
-                us(costs.costs[whole].sum().mean),
+                us(costs.costs[whole].mean),
                 regret_text(regret),
                 if regret.is_zero() {
                     String::new()
@@ -277,7 +150,6 @@ fn policy_row(policy: &Policy, score: &PolicyScore, results: &StageResults) -> V
             .map_or_else(String::new, |idx| results.costs[idx].name.clone()),
         us(score.mean_regret),
         format!("{:.2}", score.mean_regret_percent),
-        format!("{:.2}", score.mean_longer_percent),
         if *policy == Policy::PRODUCTION {
             "production".into()
         } else {
@@ -286,7 +158,7 @@ fn policy_row(policy: &Policy, score: &PolicyScore, results: &StageResults) -> V
     ]
 }
 
-const POLICY_HEADS: [(&str, Align); 9] = [
+const POLICY_HEADS: [(&str, Align); 8] = [
     ("budget px²", Align::Right),
     ("cap", Align::Right),
     ("promote", Align::Right),
@@ -294,7 +166,6 @@ const POLICY_HEADS: [(&str, Align); 9] = [
     ("at", Align::Left),
     ("mean µs", Align::Right),
     ("mean %", Align::Right),
-    ("longer %", Align::Right),
     ("", Align::Left),
 ];
 
@@ -380,9 +251,8 @@ impl Csv {
         let stage = results.stage;
         for (costs, arms) in results.costs.iter().zip(&results.arms) {
             for (idx, (arm, cost)) in arms.iter().zip(&costs.costs).enumerate() {
-                let standing = costs.sum();
-                for (pos, (pos_time, frame)) in cost.sum().poss.iter().zip(&arm.frames).enumerate()
-                {
+                let standing = &costs.standing;
+                for (pos, (pos_time, frame)) in cost.poss.iter().zip(&arm.frames).enumerate() {
                     let (rect_count, rect_area) = match frame {
                         Decision::Full => (0, 0.0),
                         Decision::Partial(rects) => (rects.len(), union_area(rects)),
@@ -398,7 +268,7 @@ impl Csv {
                         idx == standing.best,
                         pos,
                         us_cell(*pos_time),
-                        us_cell(cost.sum().mean),
+                        us_cell(cost.mean),
                         us_cell(cost.cpu),
                         us_cell(cost.gpu),
                         us_cell(standing.regrets[idx].regret),
@@ -411,7 +281,7 @@ impl Csv {
         for (policy, score) in policies.iter().zip(&results.scores) {
             writeln!(
                 self.policies,
-                "{},{},{},{},{},{:.2},{},{},{:.3},{:.3}",
+                "{},{},{},{},{},{:.2},{},{},{:.3}",
                 stage.name,
                 budget_text(policy.merge.budget_px),
                 policy.merge.rect_cap,
@@ -423,7 +293,6 @@ impl Csv {
                     .map_or("", |idx| results.costs[idx].name.as_str()),
                 us_cell(score.mean_regret),
                 score.mean_regret_percent,
-                score.mean_longer_percent,
             )
             .expect("a string takes every write");
         }
@@ -444,7 +313,7 @@ impl Csv {
         )?;
         write(
             "policies.csv",
-            "stage,budget_px,rect_cap,promote,worst_regret_us,worst_regret_percent,worst_scenario,mean_regret_us,mean_regret_percent,mean_longer_percent",
+            "stage,budget_px,rect_cap,promote,worst_regret_us,worst_regret_percent,worst_scenario,mean_regret_us,mean_regret_percent",
             &self.policies,
         )
     }
@@ -456,11 +325,9 @@ mod tests {
     use crate::damage::bench::sweep::error::SweepError;
     use crate::damage::bench::sweep::policy::{Decision, Policy, Promote};
     use crate::damage::bench::sweep::report::{
-        Align, Csv, budget_text, changed_share, percent, ranked, regret_text, table, us, us_cell,
+        Align, Csv, budget_text, ranked, regret_text, table, us, us_cell,
     };
-    use crate::damage::bench::sweep::score::{
-        ArmCost, MetricCost, PolicyScore, ScenarioCosts, StageResults,
-    };
+    use crate::damage::bench::sweep::score::{ArmCost, PolicyScore, ScenarioCosts, StageResults};
     use crate::damage::bench::sweep::stage::Stage;
     use crate::damage::region::{DAMAGE_RECT_CAP, MergePolicy};
     use crate::primitives::geometry::rect::Rect;
@@ -491,14 +358,10 @@ mod tests {
         );
     }
 
-    /// What must not read as something else: a caret's 0.004 % as nothing, a regret inside the
-    /// noise as measured to be none, an endless budget as a number.
+    /// What must not read as something else: a regret inside the noise as measured to be none, an
+    /// endless budget as a number.
     #[test]
     fn a_cell_reads_what_it_measured() {
-        assert_eq!(percent(36.0 / 921_600.0), "<0.01");
-        assert_eq!(percent(0.0), "0.00");
-        assert_eq!(percent(0.0001), "0.01");
-        assert_eq!(percent(1.0), "100.00");
         assert_eq!(regret_text(Duration::ZERO), "tie");
         assert_eq!(regret_text(Duration::from_nanos(32_740)), "32.7");
         assert_eq!(us(Duration::from_nanos(99_940)), "99.9");
@@ -506,19 +369,6 @@ mod tests {
         assert_eq!(us_cell(Duration::from_nanos(1_234)), "1.23");
         assert_eq!(budget_text(20_000.0), "20000");
         assert_eq!(budget_text(f32::INFINITY), "inf");
-    }
-
-    /// A rect half off the window counts its half, and a repeat once: 10 × 20 of a 100 × 100 window
-    /// is 2 %, whatever lies past its edge.
-    #[test]
-    fn a_change_counts_what_is_on_the_window() {
-        let window = Rect::new(0.0, 0.0, 100.0, 100.0);
-        let half_off = Rect::new(90.0, 0.0, 20.0, 20.0);
-        assert_eq!(changed_share(&[half_off, half_off], window), 0.02);
-        assert_eq!(
-            changed_share(&[Rect::new(500.0, 0.0, 9.0, 9.0)], window),
-            0.0
-        );
     }
 
     /// The lowest worst first, the mean only between equals, however low it is elsewhere.
@@ -530,7 +380,6 @@ mod tests {
             worst_scenario: None,
             mean_regret: Duration::from_micros(mean_us),
             mean_regret_percent: 0.0,
-            mean_longer_percent: 0.0,
         };
         assert_eq!(
             ranked(&[of(5, 2), of(4, 9), of(5, 1), of(6, 0)]),
@@ -569,17 +418,12 @@ mod tests {
     #[test]
     fn the_csv_holds_each_position_and_policy() {
         let us = Duration::from_micros;
-        let cost = |poss: [u64; 2], mean_us: u64, cpu_us: u64| {
-            let metric = MetricCost {
-                poss: poss.map(us).to_vec(),
-                mean: us(mean_us),
-                rounds: vec![us(mean_us)],
-            };
-            ArmCost {
-                metrics: [metric.clone(), metric],
-                cpu: us(cpu_us),
-                gpu: us(mean_us - cpu_us),
-            }
+        let cost = |poss: [u64; 2], mean_us: u64, cpu_us: u64| ArmCost {
+            poss: poss.map(us).to_vec(),
+            mean: us(mean_us),
+            rounds: vec![us(mean_us)],
+            cpu: us(cpu_us),
+            gpu: us(mean_us - cpu_us),
         };
         let arm = |label: &str, frames| Arm {
             label: label.to_owned(),
@@ -591,7 +435,10 @@ mod tests {
                 budget_px: f32::INFINITY,
                 rect_cap: DAMAGE_RECT_CAP,
             },
-            promote: Promote::Coverage(0.5),
+            promote: Promote {
+                half_rows_per_mpx: 500.0,
+                backdrop_rows_per_mpx: 0.0,
+            },
         };
         let results = StageResults {
             stage: Stage::SCENE,
@@ -616,7 +463,6 @@ mod tests {
                     worst_scenario: Some(0),
                     mean_regret: us(7),
                     mean_regret_percent: 53.846,
-                    mean_longer_percent: 53.846,
                 },
                 PolicyScore {
                     worst_regret: Duration::ZERO,
@@ -624,7 +470,6 @@ mod tests {
                     worst_scenario: None,
                     mean_regret: Duration::ZERO,
                     mean_regret_percent: 0.0,
-                    mean_longer_percent: 0.0,
                 },
             ],
             rows_per_mpx: 800.0,
@@ -640,8 +485,8 @@ mod tests {
         );
         assert_eq!(
             csv.policies,
-            "scene,5000,8,d400p300,7.00,53.85,seq/a,7.00,53.846,53.846\n\
-             scene,inf,8,0.5,0.00,0.00,,0.00,0.000,0.000\n"
+            "scene,5000,8,d400p300,7.00,53.85,seq/a,7.00,53.846\n\
+             scene,inf,8,d500p0,0.00,0.00,,0.00,0.000\n"
         );
     }
 }

@@ -4,7 +4,7 @@
 //! `palantir-showcase/tests/visual/output/<name>/`.
 //!
 //! Both directories are gitignored, so baselines are local, and a test that draws a golden is
-//! `#[ignore]`d: `cargo gate-test` runs the others, `cargo visual` all. A fresh checkout has no
+//! `#[ignore]`d, as one of over a second is: `cargo gate-test` runs the others, `cargo visual` all. A fresh checkout has no
 //! golden: the first `cargo visual` writes each and fails it, so someone looks before it becomes
 //! the reference.
 //!

@@ -532,12 +532,17 @@ fn stale_resolved_id(id: WidgetId) -> ! {
     panic!("record_endpoint given {id:?}, which was not resolved this pass")
 }
 
-#[cfg(test)]
+#[cfg(feature = "internals")]
 pub(crate) mod internals {
-    use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
+    #[cfg(test)]
+    use crate::primitives::identity::widget_id::WidgetId;
+    use crate::primitives::identity::widget_id::WidgetIdMap;
     use crate::scene::endpoint::Endpoint;
+    #[cfg(test)]
     use crate::scene::id_recipe::IdKind;
-    use crate::scene::seen_ids::{ResolvedId, SeenIds};
+    #[cfg(test)]
+    use crate::scene::seen_ids::ResolvedId;
+    use crate::scene::seen_ids::SeenIds;
 
     impl SeenIds {
         /// The ids the last finished frame recorded, with their endpoints.
@@ -548,7 +553,10 @@ pub(crate) mod internals {
                 .filter_map(|entry| Some((entry.id, entry.slot.endpoint()?)))
                 .collect()
         }
+    }
 
+    #[cfg(test)]
+    impl SeenIds {
         /// [`Self::resolve`] then [`Self::record_endpoint`], as a widget pairs them; the in-step
         /// fast path needs `cur` filled between resolves.
         pub(crate) fn open(

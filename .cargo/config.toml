@@ -12,8 +12,8 @@ gate-lint = "clippy --workspace --all-targets --all-features --keep-going --conf
 gate-lint-nowinit = "clippy --workspace --exclude palantir-showcase --all-targets --no-default-features --features internals --keep-going --config build.warnings=\"deny\" -- -D warnings"
 gate-ship = "clippy --workspace --release --keep-going --config build.warnings=\"deny\" -- -D warnings"
 gate-ship-nowinit = "clippy --workspace --exclude palantir-showcase --release --no-default-features --keep-going --config build.warnings=\"deny\" -- -D warnings"
-# The visual suite's `#[ignore]`d tests hold a golden, which is local to an adapter: `visual` runs
-# them too.
+# The visual suite's `#[ignore]`d tests hold a golden, which is local to an adapter, or take
+# seconds: `visual` runs them too.
 gate-test = "test --workspace --lib --test alloc --test visual --example reel --no-fail-fast --features internals,png,gpu-debug-markers"
 gate-test-nowinit = "test --workspace --exclude palantir-showcase --lib --no-default-features --features internals --no-fail-fast"
 # `-D warnings` through a `cfg(all())` entry, as an env `RUSTDOCFLAGS` would replace the x86-64-v3

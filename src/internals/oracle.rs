@@ -1,4 +1,6 @@
-//! Differential oracles: each retained result (measure cache, incremental cascade, damage diff) checked against one computed from scratch, since a gate that misses an input paints stale pixels silently. [`Oracle::check_frame`] runs them after a frame.
+//! Differential oracles: each retained result (measure cache, incremental cascade, damage diff)
+//! checked against one computed from scratch, since a gate that misses an input paints stale pixels
+//! silently. [`Oracle::step`] runs a frame and then all of them.
 
 use crate::cascade::Cascade;
 use crate::cascade::cascade_source::CascadeSource;
@@ -13,13 +15,14 @@ use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::geometry::rect::Rect;
 use crate::renderer::repaint_scissors;
 use crate::text::shaped_text::ShapedText;
-use crate::ui::frame_report::RecordedFrame;
+use crate::ui::Ui;
+use crate::ui::frame_report::{FrameReport, RecordedFrame};
 use std::cmp;
 use std::mem;
 
 /// The previous frame's paint rows, and the scratch the next check fills.
 #[derive(Debug, Default)]
-pub(crate) struct Oracle {
+pub struct Oracle {
     prev: Vec<OwnedPaint>,
     cur: Vec<OwnedPaint>,
     /// Whether `prev` holds a frame yet; the first checked frame has nothing to diff.
@@ -27,20 +30,36 @@ pub(crate) struct Oracle {
 }
 
 impl Oracle {
-    /// Run every oracle against the frame `h` just ran, recorded as `recorded`.
+    /// Run exactly one frame of `record` on `h`, as [`Harness::step`] does, and every oracle over
+    /// it. The oracle sees each frame of `h`: one run past it leaves changes this one's damage does
+    /// not hold.
     ///
     /// # Panics
     ///
-    /// Panics, naming the node or row, when a retained result differs
-    /// from its cold counterpart or the damage misses a changed row.
-    pub(crate) fn check_frame(&mut self, h: &Harness, recorded: &RecordedFrame) {
-        assert_layout_matches_cold(h, "the retained layout");
-        assert_cascade_matches_cold(h);
-        self.check_damage(h, recorded);
+    /// When a retained result differs from its cold counterpart or the damage misses a changed
+    /// row, naming `label` and the node or row.
+    pub fn step(
+        &mut self,
+        h: &mut Harness,
+        label: &str,
+        record: impl FnMut(&mut Ui),
+    ) -> FrameReport {
+        let recorded = h.step_recorded(record);
+        self.check_frame(h, &recorded, label);
+        recorded.report()
     }
 
-    /// Rows in one frame and not the other, and overlaps whose paint order flipped, must sit inside the painted damage; compared per owner as a multiset of [`RowKey`]s.
-    fn check_damage(&mut self, h: &Harness, recorded: &RecordedFrame) {
+    /// Run every oracle against the frame `h` just ran, recorded as `recorded`; panics as
+    /// [`Self::step`].
+    pub(crate) fn check_frame(&mut self, h: &Harness, recorded: &RecordedFrame, label: &str) {
+        assert_layout_matches_cold(h, label);
+        assert_cascade_matches_cold(h, label);
+        self.check_damage(h, recorded, label);
+    }
+
+    /// Rows in one frame and not the other, and overlaps whose paint order flipped, must sit inside
+    /// the painted damage; compared per owner as a multiset of [`RowKey`]s.
+    fn check_damage(&mut self, h: &Harness, recorded: &RecordedFrame, label: &str) {
         self.cur.clear();
         h.ui().cascade().owned_paints(
             h.ui().forest(),
@@ -69,7 +88,7 @@ impl Oracle {
                 };
                 assert!(
                     covered(visible, &damage),
-                    "{side} paint row of {:?} at {:?} (hash {:?}) changed but lies outside \
+                    "{label}: {side} paint row of {:?} at {:?} (hash {:?}) changed but lies outside \
                      this frame's damage {damage:?}",
                     row.owner,
                     row.screen,
@@ -90,7 +109,7 @@ impl Oracle {
                     };
                     assert!(
                         covered(visible, &damage),
-                        "rows at {:?} and {:?} swapped paint order but their overlap \
+                        "{label}: rows at {:?} and {:?} swapped paint order but their overlap \
                          {visible:?} lies outside this frame's damage {damage:?}",
                         a.screen,
                         b.screen,
@@ -106,15 +125,15 @@ impl Oracle {
 /// Lay `h`'s forest out again with a cold engine, no measure cache and no last run, and assert
 /// every plane's result equals the last frame's: each node's arranged rect and scroll content, and
 /// each shaped run's extent and buffer key, as a stale measure can arrange at the right rect while
-/// it paints the text it was shaped to. `message` names the failure.
-pub(crate) fn assert_layout_matches_cold(h: &Harness, message: &str) {
+/// it paints the text it was shaped to. `label` names the failure.
+pub(crate) fn assert_layout_matches_cold(h: &Harness, label: &str) {
     let mut engine = LayoutEngine::new(h.ui().shaper().clone());
     let mut cold = Layout::default();
     engine.run(h.ui().forest(), h.ui().display().logical_rect(), &mut cold);
     for (plane, tree) in h.ui().forest().trees.iter_paint_order() {
-        let (warm, cold) = (h.ui().plane_layout(plane), &cold[plane]);
+        let (warm, cold) = (&h.ui().layout()[plane], &cold[plane]);
         for (node, id) in tree.records.widget_id().iter().enumerate() {
-            let at = || format!("{message}: {plane:?} node {node} ({id:?})");
+            let at = || format!("{label}: {plane:?} node {node} ({id:?})");
             assert_eq!(warm.rect[node], cold.rect[node], "rect of {}", at());
             assert_eq!(
                 warm.scroll_content[node],
@@ -133,8 +152,9 @@ pub(crate) fn assert_layout_matches_cold(h: &Harness, message: &str) {
     }
 }
 
-/// Rebuild the cascade in full over the frame's layout and assert the retained one equals it; the layout oracle reports layout disagreements.
-fn assert_cascade_matches_cold(h: &Harness) {
+/// Rebuild the cascade in full over the frame's layout and assert the retained one equals it; the
+/// layout oracle reports layout disagreements.
+fn assert_cascade_matches_cold(h: &Harness, label: &str) {
     let mut cold = Cascade::default();
     CascadeEngine::default().run(
         CascadeSource {
@@ -147,11 +167,11 @@ fn assert_cascade_matches_cold(h: &Harness) {
     );
     h.ui()
         .cascade()
-        .assert_same_as(&cold, h.ui().forest(), "the retained cascade");
+        .assert_same_as(&cold, h.ui().forest(), label);
     assert_eq!(
         *h.ui().cascade().by_id(),
         h.ui().forest().ids.last_frame(),
-        "id lookup"
+        "{label}: id lookup"
     );
 }
 
@@ -169,7 +189,7 @@ struct RowKey {
     screen: [u32; 4],
 }
 
-fn row_key(row: &OwnedPaint) -> RowKey {
+const fn row_key(row: &OwnedPaint) -> RowKey {
     RowKey {
         owner: row.owner.as_hash(),
         hash: row.hash,
@@ -266,6 +286,7 @@ fn covered(rect: Rect, cover: &[Rect]) -> bool {
     pieces.into_iter().all(|piece| covered(piece, rest))
 }
 
+#[cfg(test)]
 mod tests {
     use super::*;
 

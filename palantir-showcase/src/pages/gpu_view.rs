@@ -83,17 +83,22 @@ fn view(ui: &mut Ui, k: Kit, cube: &Rc<RefCell<Cube>>) {
             Switch::new(&mut spinning).label("Spin").show(ui);
             cube.borrow_mut().spinning = spinning;
         });
-    if cube.borrow().spinning {
-        // A GpuView re-renders on every painted frame, so keep frames coming to animate the spin.
+    let spinning = cube.borrow().spinning;
+    if spinning {
         ui.request_repaint();
     }
 
-    // GpuView doesn't sense by default: opt into drag so `Response` reports the orbit delta.
-    let response = GpuView::new(cube)
+    let id = WidgetId::from_hash("showcase::gpu_view::view");
+    let dragged = ui.response_for(id).left.drag.delta();
+    if let Some(delta) = dragged {
+        cube.borrow_mut().orbit(delta.x * 0.05, delta.y * 0.05);
+    }
+    // GpuView doesn't sense by default: opt into drag so `Response` reports the orbit delta. A cube
+    // at rest keeps its texture through a frame something else brings.
+    GpuView::new(cube)
+        .id(id)
+        .repaint(spinning || dragged.is_some())
         .sense(Sense::DRAG)
         .size(SizeSpec::FILL)
         .show(ui);
-    if let Some(delta) = response.left.drag.delta() {
-        cube.borrow_mut().orbit(delta.x * 0.05, delta.y * 0.05);
-    }
 }

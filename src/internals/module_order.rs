@@ -4,10 +4,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::iter;
 use std::path::{Path, PathBuf};
 
 /// The order, each tier importing only the tiers before it, as `AGENTS.md` draws it.
-const ORDER: [&[&str]; 17] = [
+const ORDER: [&[&str]; 14] = [
     &["common"],
     &["primitives"],
     &[
@@ -20,19 +21,16 @@ const ORDER: [&[&str]; 17] = [
         "diagnostics",
         "effect",
     ],
-    &["shape"],
-    &["icons"],
+    &["shape", "icons"],
     &["scene"],
     &["layout"],
     &["cascade"],
     &["damage", "input"],
     &["renderer"],
-    &["gpu"],
-    &["theme"],
+    &["gpu", "theme"],
     &["ui"],
     &["widget_core"],
-    &["widgets"],
-    &["driver"],
+    &["widgets", "driver"],
     &["host"],
 ];
 
@@ -111,34 +109,43 @@ impl Order {
     }
 }
 
-/// The lines of a file that ship: those before its gated tail, an inline `mod internals` or
-/// `mod tests`, which may reach past the order as a bench and a test do. Only the inline forms
-/// close a file: a gated `mod tests;` may sit above code that ships. By lines, so a checkout with
-/// CRLF line endings, as a Windows runner's is, reads as any other.
-fn shipped(text: &str) -> Vec<&str> {
-    const TAILS: [[&str; 2]; 3] = [
-        ["#[cfg(test)]", "mod tests {"],
-        ["#[cfg(test)]", "pub(crate) mod internals {"],
-        [
-            "#[cfg(feature = \"internals\")]",
-            "pub(crate) mod internals {",
-        ],
-    ];
-    let lines: Vec<&str> = text.lines().collect();
-    let tail = lines.windows(2).position(|pair| {
-        TAILS
-            .iter()
-            .any(|[gate, item]| pair[0] == *gate && pair[1].starts_with(item))
-    });
-    lines[..tail.unwrap_or(lines.len())].to_vec()
+/// The lines of code of a file that ship: all but its comments and its gated inline modules, a
+/// `mod internals` or a `mod tests`, which may reach past the order as a bench and a test do. A
+/// gated module ends at the brace `rustfmt` puts at the start of its line. By lines, so a checkout
+/// with CRLF line endings, as a Windows runner's is, reads as any other.
+fn shipped(text: &str) -> impl Iterator<Item = &str> {
+    let mut lines = text.lines();
+    let mut gated = false;
+    iter::from_fn(move || {
+        loop {
+            let line = lines.next()?;
+            let item = line.strip_prefix("pub(crate) ").unwrap_or(line);
+            if gated && item.starts_with("mod ") && item.ends_with('{') {
+                lines.find(|line| *line == "}");
+            }
+            gated = ["#[cfg(test)]", "#[cfg(feature = \"internals\")]"].contains(&line);
+            if !line.trim_start().starts_with("//") {
+                return Some(line);
+            }
+        }
+    })
+}
+
+/// The shipped lines that name a module past the order's sight: `super::` and `palantir::`.
+fn relative_paths(text: &str) -> Vec<&str> {
+    shipped(text)
+        .filter(|line| {
+            ["super::", "palantir::"]
+                .iter()
+                .any(|path| line.contains(path))
+        })
+        .collect()
 }
 
 /// Each module under the path `prefix` that the shipped code of `text` names, and `{` for a grouped
 /// path, which hides the modules it names.
 fn named_modules<'a>(prefix: &str, text: &'a str) -> impl Iterator<Item = &'a str> {
     shipped(text)
-        .into_iter()
-        .filter(|line| !line.trim_start().starts_with("//"))
         .flat_map(move |line| {
             line.match_indices(prefix)
                 .map(move |(at, _)| &line[at + prefix.len()..])
@@ -153,14 +160,13 @@ fn named_modules<'a>(prefix: &str, text: &'a str) -> impl Iterator<Item = &'a st
         })
 }
 
-/// Each module of `order` that `module`'s code `text` names and may not, and `{` for a grouped
-/// path.
+/// Each target of `order`'s paths that `module`'s code `text` names and may not: a module not
+/// before it, `{` for a grouped path, and one with no place in the order, as an item `lib.rs`
+/// re-exports, whose module the path hides.
 fn edges_against_order<'a>(order: Order, module: &str, text: &'a str) -> Vec<&'a str> {
     let from = order.tier(module).expect("a module of the order");
     named_modules(order.prefix, text)
-        .filter(|target| {
-            *target == "{" || (*target != module && order.tier(target).is_some_and(|to| to >= from))
-        })
+        .filter(|target| *target != module && order.tier(target).is_none_or(|to| to >= from))
         .collect()
 }
 
@@ -221,9 +227,9 @@ fn rust_files(root: &Path) -> Vec<PathBuf> {
     files
 }
 
-/// The scan names what it should: an edge to the right of a module and an edge inside a tier, and
-/// not an edge to the left, one of the module itself, a crate-root item, a comment or a gated
-/// tail.
+/// The scan names what it should: an edge to the right of a module, an edge inside a tier and a
+/// target with no place in the order, and not an edge to the left, one of the module itself, a
+/// comment or a gated module.
 #[test]
 fn the_scan_finds_an_edge_against_the_order() {
     let text = "use crate::widget_core::a::A;\n\
@@ -232,15 +238,24 @@ fn the_scan_finds_an_edge_against_the_order() {
                 use crate::App;\n\
                 // crate::host::c\n\
                 fn f() { crate::driver::d(); }\n\
-                #[cfg(test)]\nmod tests { use crate::widgets::e::E; }\n";
+                #[cfg(test)]\nmod tests {\n    use crate::widgets::e::E;\n}\n";
     assert_eq!(
         edges_against_order(CRATE, "ui", text),
-        ["widget_core", "driver"]
+        ["widget_core", "App", "driver"]
     );
-    assert_eq!(
-        edges_against_order(CRATE, "damage", "use crate::input::f::F;\n"),
-        ["input"]
-    );
+    for (module, text, against) in [
+        ("damage", "use crate::input::f::F;\n", "input"),
+        ("theme", "use crate::gpu::a::A;\n", "gpu"),
+        ("driver", "use crate::widgets::a::A;\n", "widgets"),
+        ("icons", "use crate::shape::a::A;\n", "shape"),
+        ("primitives", "use crate::Theme;\n", "Theme"),
+    ] {
+        assert_eq!(
+            edges_against_order(CRATE, module, text),
+            [against],
+            "{module}"
+        );
+    }
     assert_eq!(
         edges_against_order(CRATE, "ui", "use crate::{host::g::G, common::h::H};\n"),
         ["{"]
@@ -259,10 +274,11 @@ fn the_scan_finds_an_edge_against_the_order() {
             CRATE,
             "ui",
             "use crate::widget_core::j::J;\r\n\
-             #[cfg(test)]\r\nmod tests { use crate::host::k::K; }\r\n"
+             #[cfg(test)]\r\nmod tests {\r\n    use crate::host::k::K;\r\n}\r\n\
+             use crate::driver::d::D;\r\n"
         ),
-        ["widget_core"],
-        "CRLF line endings close a file too"
+        ["widget_core", "driver"],
+        "CRLF line endings end a gated module too, and what follows it ships"
     );
     assert_eq!(
         edges_against_order(
@@ -272,7 +288,7 @@ fn the_scan_finds_an_edge_against_the_order() {
              use crate::host::l::L;\r\n}\r\n"
         ),
         Vec::<&str>::new(),
-        "and so does each other tail"
+        "and each other gated module is left out"
     );
 }
 
@@ -320,6 +336,12 @@ fn no_module_imports_against_the_order() {
             }
             files += 1;
             let text = fs::read_to_string(&path).unwrap();
+            assert_eq!(
+                relative_paths(&text),
+                Vec::<&str>::new(),
+                "{} hides a module from the order",
+                relative.display()
+            );
             let against = edges_against_order(order, module, &text);
             assert!(
                 against.is_empty(),
@@ -409,4 +431,19 @@ fn the_gpu_scan_finds_an_edge_against_its_order() {
                 use crate::gpu::wgpu_backend::B;\n\
                 use crate::renderer::c::C;\n";
     assert_eq!(edges_against_order(GPU, "atlas", text), ["wgpu_backend"]);
+    let text = "use crate::gpu::test_gpu::TestGpu;\n";
+    assert_eq!(edges_against_order(GPU, "atlas", text), ["test_gpu"]);
+}
+
+/// A path that hides its module is found in code, and not in a comment or a gated module.
+#[test]
+fn a_relative_path_is_found_in_shipped_code() {
+    let text = "use super::a::A;\n\
+                // as super::b does\n\
+                fn f() { palantir::c(); }\n\
+                #[cfg(test)]\nmod tests {\n    use super::*;\n}\n";
+    assert_eq!(
+        relative_paths(text),
+        ["use super::a::A;", "fn f() { palantir::c(); }"]
+    );
 }

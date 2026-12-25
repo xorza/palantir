@@ -24,14 +24,14 @@ rendering**.
 
 Each frame rebuilds the tree and runs **record → layout → cascade → damage → encode + compose →
 paint**, one top-level module per step. Color is linear-RGB f32 on the CPU; the GPU encodes sRGB
-at the swapchain write. A top-level module imports only modules to its left
-(`internals::module_order` tests it):
+at the swapchain write. A top-level module imports only modules to its left, by its full
+`crate::` path (`internals::module_order` tests it):
 
 ```text
 common → primitives → {animation, text, display, window, clipboard, image_registry,
                        diagnostics, effect}
-       → shape → icons → scene → layout → cascade → {damage, input}
-       → renderer → gpu → theme → ui → widget_core → widgets → driver → host
+       → {shape, icons} → scene → layout → cascade → {damage, input}
+       → renderer → {gpu, theme} → ui → widget_core → {widgets, driver} → host
 ```
 
 and so do the submodules of `primitives`:

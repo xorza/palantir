@@ -8,11 +8,9 @@ use crate::damage::bench::sweep::capture::{Captured, SeenFrames, kept, note, ses
 use crate::damage::bench::sweep::error::SweepError;
 use crate::damage::bench::sweep::player::{FrameTime, Turns, arm_of_turn, played_frames};
 use crate::damage::bench::sweep::policy::{Decision, FrameFacts, Policy, Promote};
-use crate::damage::bench::sweep::report::{beating, order_outcomes};
-use crate::damage::bench::sweep::scenario::{REFERENCE, Scope, catalog, named, pair_grid};
-use crate::damage::bench::sweep::score::{
-    ArmCost, ArmSamples, MetricCost, PolicyScore, ScenarioCosts, score,
-};
+use crate::damage::bench::sweep::report::beating;
+use crate::damage::bench::sweep::scenario::{REFERENCE, Scope, catalog, named};
+use crate::damage::bench::sweep::score::{ArmCost, ArmSamples, PolicyScore, ScenarioCosts, score};
 use crate::damage::bench::sweep::selected;
 use crate::damage::bench::sweep::stage::Stage;
 use crate::damage::region::{DAMAGE_RECT_CAP, MergePolicy};
@@ -75,17 +73,6 @@ fn the_catalog_lies_on_its_window() {
     for case in POLICY_CASES {
         assert!(names.contains(case), "{case}");
     }
-}
-
-/// 3 ratios × 4 aspects × 6 relations, plus `contained` where B fits inside the 200 × 200 A: the
-/// square at every ratio (3), wide and tall below ratio 1 (4), and thin at 1:100 alone, whose side
-/// `sqrt(400 × 32)` = 113 fits where `sqrt(4000 × 32)` = 357 does not.
-#[test]
-fn the_pair_grid_is_the_full_product() {
-    let grid = pair_grid();
-    assert_eq!(grid.len(), 3 * 4 * 6 + 3 + 4 + 1);
-    let names: HashSet<&str> = grid.iter().map(|s| s.name.as_str()).collect();
-    assert_eq!(names.len(), grid.len());
 }
 
 /// Rects in logical px on a 1280 × 720 window (921,600 px²), under a 5,000 px² budget and a
@@ -181,11 +168,6 @@ fn each_knob_moves_a_decision() {
         decide("pair/icons_gap1000", merge(5_000.0, 1), &FACTS),
         partial(&[Rect::new(20.0, 8.0, 1088.0, 44.0)])
     );
-    let one_share = Policy {
-        promote: Promote::Coverage(0.3),
-        ..Policy::PRODUCTION
-    };
-    assert_eq!(decide("one/block_35", one_share, &FACTS), Decision::Full);
     let thin = FrameFacts {
         rows_per_mpx: 40.0,
         ..FACTS
@@ -198,7 +180,7 @@ fn each_knob_moves_a_decision() {
         ..thin
     };
     let no_backdrops = Policy {
-        promote: Promote::Density {
+        promote: Promote {
             half_rows_per_mpx: 400.0,
             backdrop_rows_per_mpx: 0.0,
         },
@@ -217,7 +199,7 @@ fn each_knob_moves_a_decision() {
         Decision::Full
     );
     let wider_half = Policy {
-        promote: Promote::Density {
+        promote: Promote {
             half_rows_per_mpx: 8.0,
             backdrop_rows_per_mpx: 0.0,
         },
@@ -240,7 +222,7 @@ fn each_knob_moves_a_decision() {
 #[test]
 fn the_grid_holds_production_and_every_combination() {
     let grid = Policy::grid();
-    assert_eq!(grid.len(), 9 * 4 * (9 + 10 * 7));
+    assert_eq!(grid.len(), 9 * 4 * 10 * 7);
     assert_eq!(grid.iter().filter(|p| **p == Policy::PRODUCTION).count(), 1);
 }
 
@@ -409,66 +391,50 @@ fn a_cycle_names_its_frames_in_runs() {
     assert_eq!(arms.arms[arms.of_policy[production]].label, "A*15/full");
 }
 
-/// Medians of [3, 1, 2] and [10, 20] µs are 2 and 15, whose mean is 8.5. The rounds stay as they
-/// are, for a pair across arms.
+/// An arm's frames, the two halves of each added. Two positions of three rounds: 3 + 1, 2 + 0 and
+/// 1 + 2 µs add to 4, 2 and 3, of median 3, and 2 + 5, 1 + 5 and 4 + 5 to 7, 6 and 9, of median 7,
+/// whose mean is 5. The rounds stay in order, for a pair across arms: (4 + 7) / 2, (2 + 6) / 2 and
+/// (3 + 9) / 2. The CPU halves 3, 2, 2, 1, 1, 4 and the GPU halves 1, 5, 0, 5, 2, 5 have their
+/// medians at 2 and at (2 + 5) / 2.
 #[test]
-fn a_metric_cost_reads_medians_of_its_positions() {
-    let rounds = vec![us(4), us(1), us(3), us(2)];
-    let cost = MetricCost::of(
-        &mut [vec![3_000, 1_000, 2_000], vec![10_000, 20_000]],
-        rounds.clone(),
-    );
+fn samples_read_each_position_and_each_half() {
+    let turns = Turns {
+        rounds: 3,
+        frames: 2,
+    };
+    let mut samples = ArmSamples::new(2, turns);
+    for round in [[(3, 1), (2, 5)], [(2, 0), (1, 5)], [(1, 2), (4, 5)]] {
+        samples.start_round();
+        for (pos, (cpu_us, gpu_us)) in round.into_iter().enumerate() {
+            let time = FrameTime {
+                cpu: us(cpu_us),
+                gpu: us(gpu_us),
+            };
+            samples.push(pos, time);
+        }
+    }
     assert_eq!(
-        cost,
-        MetricCost {
-            poss: vec![us(2), us(15)],
-            mean: Duration::from_nanos(8_500),
-            rounds,
+        samples.cost(),
+        ArmCost {
+            poss: vec![us(3), us(7)],
+            mean: us(5),
+            rounds: vec![Duration::from_nanos(5_500), us(4), us(6)],
+            cpu: us(2),
+            gpu: Duration::from_nanos(3_500),
         }
     );
-}
-
-/// An arm's frames under each metric. A frame of 3 µs CPU and 1 µs GPU, then 2 and 5, adds to 4 and
-/// 7 and reads 3 and 5 at its longer half, over one round of two positions; its medians of each
-/// half are 2.5 and 3.
-#[test]
-fn samples_read_each_metric_and_each_half() {
-    let time = |cpu_us, gpu_us| FrameTime {
-        cpu: us(cpu_us),
-        gpu: us(gpu_us),
-    };
-    let mut samples = ArmSamples::new(
-        2,
-        Turns {
-            rounds: 1,
-            frames: 2,
-        },
-    );
-    samples.start_round();
-    samples.push(0, time(3, 1));
-    samples.push(1, time(2, 5));
-    let cost = samples.cost();
-    assert_eq!(cost.metrics[0].poss, [us(4), us(7)]);
-    assert_eq!(cost.metrics[0].rounds, [Duration::from_nanos(5_500)]);
-    assert_eq!(cost.metrics[1].poss, [us(3), us(5)]);
-    assert_eq!(cost.metrics[1].rounds, [us(4)]);
-    assert_eq!(cost.cpu, Duration::from_nanos(2_500));
-    assert_eq!(cost.gpu, us(3));
 }
 
 const fn us(micros: u64) -> Duration {
     Duration::from_micros(micros)
 }
 
-/// An arm with a mean and each round's mean in µs, alike under both metrics.
+/// An arm with a mean and each round's mean in µs.
 fn cost(mean_us: u64, rounds_us: &[u64]) -> ArmCost {
-    let metric = MetricCost {
+    ArmCost {
         poss: vec![us(mean_us)],
         mean: us(mean_us),
         rounds: rounds_us.iter().copied().map(us).collect(),
-    };
-    ArmCost {
-        metrics: [metric.clone(), metric],
         cpu: us(mean_us),
         gpu: Duration::ZERO,
     }
@@ -506,7 +472,6 @@ fn a_policy_scores_its_worst_and_weighted_mean_regret() {
                 worst_scenario: Some(1),
                 mean_regret: Duration::from_nanos(2_250),
                 mean_regret_percent: 1.125,
-                mean_longer_percent: 1.125,
             },
             PolicyScore {
                 worst_regret: us(10),
@@ -514,7 +479,6 @@ fn a_policy_scores_its_worst_and_weighted_mean_regret() {
                 worst_scenario: Some(0),
                 mean_regret: Duration::from_nanos(2_500),
                 mean_regret_percent: 2.5,
-                mean_longer_percent: 2.5,
             },
         ]
     );
@@ -536,14 +500,14 @@ fn a_regret_pairs_rounds_and_a_gap_inside_the_noise_reads_as_none() {
         )
     };
     let steady = of(&[100, 200, 300], &[102, 202, 302]);
-    assert_eq!(steady.sum().regrets[1].regret, us(2));
-    assert_eq!(steady.sum().regrets[1].noise, Duration::ZERO);
-    assert_eq!(steady.sum().regrets[0].regret, Duration::ZERO);
+    assert_eq!(steady.standing.regrets[1].regret, us(2));
+    assert_eq!(steady.standing.regrets[1].noise, Duration::ZERO);
+    assert_eq!(steady.standing.regrets[0].regret, Duration::ZERO);
     let noisy = of(&[100, 100, 100, 100], &[96, 104, 102, 102]);
-    assert_eq!(noisy.sum().regrets[1].noise, us(3));
-    assert_eq!(noisy.sum().regrets[1].regret, Duration::ZERO);
+    assert_eq!(noisy.standing.regrets[1].noise, us(3));
+    assert_eq!(noisy.standing.regrets[1].regret, Duration::ZERO);
     let faster = of(&[100, 100, 100], &[90, 90, 90]);
-    assert_eq!(faster.sum().regrets[1].regret, Duration::ZERO);
+    assert_eq!(faster.standing.regrets[1].regret, Duration::ZERO);
     assert_eq!(
         score(&[noisy], 1),
         [PolicyScore {
@@ -552,7 +516,6 @@ fn a_regret_pairs_rounds_and_a_gap_inside_the_noise_reads_as_none() {
             worst_scenario: None,
             mean_regret: Duration::ZERO,
             mean_regret_percent: 0.0,
-            mean_longer_percent: 0.0,
         }]
     );
 }
@@ -566,42 +529,11 @@ fn only_a_strictly_better_score_beats_a_policy() {
         worst_scenario: None,
         mean_regret: us(mean_us),
         mean_regret_percent: 0.0,
-        mean_longer_percent: 0.0,
     };
     let scores = [of(5, 2), of(5, 2), of(5, 1), of(4, 9), of(6, 0)];
     assert_eq!(beating(&scores, 0), 2);
     assert_eq!(beating(&scores, 3), 0);
     assert_eq!(beating(&scores, 4), 4);
-}
-
-/// Under a budget of 30, `a` joins `b` and `b` joins `c`, each wasting 20, while `a` and `c`, or a
-/// pair and the third, waste 164 or more: whichever pair folds first holds, so the three end two ways.
-/// Rects in one row at equal gaps chain whatever the order, and end one way.
-#[test]
-fn order_outcomes_finds_a_fold_that_depends_on_its_order() {
-    let policy = Policy {
-        merge: MergePolicy {
-            budget_px: 30.0,
-            rect_cap: DAMAGE_RECT_CAP,
-        },
-        promote: Promote::Coverage(0.9),
-    };
-    let facts = FrameFacts {
-        surface: Rect::new(0.0, 0.0, 100.0, 100.0),
-        ..FACTS
-    };
-    let hook = [
-        Rect::new(0.0, 0.0, 10.0, 10.0),
-        Rect::new(12.0, 0.0, 10.0, 10.0),
-        Rect::new(12.0, 12.0, 10.0, 10.0),
-    ];
-    assert_eq!(order_outcomes(&hook, &policy, &facts), 2);
-    let row = [
-        Rect::new(0.0, 0.0, 10.0, 10.0),
-        Rect::new(12.0, 0.0, 10.0, 10.0),
-        Rect::new(24.0, 0.0, 10.0, 10.0),
-    ];
-    assert_eq!(order_outcomes(&row, &policy, &facts), 1);
 }
 
 /// The dense stage at 4K holds the reference window at 1.5×, the 1× one at 1×. A glass frame's rect

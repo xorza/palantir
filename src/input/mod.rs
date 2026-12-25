@@ -758,19 +758,18 @@ impl Input {
         }
         // Focus updates on the left button only, via a separate hit test (focusability is
         // independent of clickability).
-        let prev_focus = self.focus.focused();
-        if button == PointerButton::Left {
+        let focus_shown = button == PointerButton::Left && {
             let next = match (targets.and_then(|t| t.focus), self.policies.focus) {
                 (Some(id), _) => Some(id),
                 (None, FocusPolicy::ClearOnMiss) => None,
-                (None, FocusPolicy::PreserveOnMiss) => prev_focus,
+                (None, FocusPolicy::PreserveOnMiss) => self.focus.focused(),
             };
             self.focus
-                .press(next, hit.map(|target| target.id), &self.arranged.cascade);
-        }
+                .press(next, hit.map(|target| target.id), &self.arranged.cascade)
+        };
         // A press on inert surface is a no-op, so `OnDelta` stays on the paint-anim path.
         EventOutcome {
-            repaint: hit.is_some() || self.focus.focused() != prev_focus || buttons_watched,
+            repaint: hit.is_some() || focus_shown || buttons_watched,
             settles: buttons_watched,
         }
     }

@@ -57,43 +57,32 @@ pub(crate) struct FrameFacts {
     pub(crate) backdrop_share: f32,
 }
 
-/// The coverage past which a frame repaints whole.
+/// The coverage past which a frame repaints whole: `d / (d + half)` of the density `d`, the rows
+/// that draw per million physical pixels, and `backdrop_rows_per_mpx` for all the surface held by
+/// backdrop footprints, as a whole frame captures and blurs every backdrop and a partial one only
+/// those its change reached.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Promote {
-    Coverage(f32),
-    /// `d / (d + half)` of the density `d`: the rows that draw per million physical pixels, and
-    /// `backdrop_rows_per_mpx` for all the surface held by backdrop footprints, as a whole frame
-    /// captures and blurs every backdrop and a partial one only those its change reached.
-    Density {
-        half_rows_per_mpx: f32,
-        backdrop_rows_per_mpx: f32,
-    },
+pub(crate) struct Promote {
+    pub(crate) half_rows_per_mpx: f32,
+    pub(crate) backdrop_rows_per_mpx: f32,
 }
 
 impl Promote {
     fn share(self, facts: &FrameFacts) -> f32 {
-        match self {
-            Self::Coverage(share) => share,
-            Self::Density {
-                half_rows_per_mpx,
-                backdrop_rows_per_mpx,
-            } => density_share(
-                facts.rows_per_mpx + backdrop_rows_per_mpx * facts.backdrop_share,
-                half_rows_per_mpx,
-            ),
-        }
+        density_share(
+            facts.rows_per_mpx + self.backdrop_rows_per_mpx * facts.backdrop_share,
+            self.half_rows_per_mpx,
+        )
     }
 }
 
 impl fmt::Display for Promote {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Coverage(share) => write!(f, "{share:.1}"),
-            Self::Density {
-                half_rows_per_mpx,
-                backdrop_rows_per_mpx,
-            } => write!(f, "d{half_rows_per_mpx:.0}p{backdrop_rows_per_mpx:.0}"),
-        }
+        write!(
+            f,
+            "d{:.0}p{:.0}",
+            self.half_rows_per_mpx, self.backdrop_rows_per_mpx
+        )
     }
 }
 
@@ -108,7 +97,7 @@ impl Policy {
     /// What the desktop ships.
     pub(crate) const PRODUCTION: Self = Self {
         merge: MergePolicy::DEFAULT,
-        promote: Promote::Density {
+        promote: Promote {
             half_rows_per_mpx: PROMOTE_HALF_ROWS_PER_MPX,
             backdrop_rows_per_mpx: PROMOTE_BACKDROP_ROWS_PER_MPX,
         },
@@ -130,8 +119,6 @@ impl Policy {
 
     /// The caps a grid sweeps: one rect, as WebRender; and up to the shipped storage.
     const RECT_CAPS: [usize; 4] = [1, 2, 4, DAMAGE_RECT_CAP];
-
-    const SHARES: [f32; 9] = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
 
     /// The densities a promote reads one half at, the shipped one among them.
     const HALVES: [f32; 10] = [
@@ -161,24 +148,18 @@ impl Policy {
 
     /// Every combination of the knob values, [`Self::PRODUCTION`] among them.
     pub(super) fn grid() -> Vec<Self> {
-        let densities = Self::HALVES.into_iter().flat_map(|half_rows_per_mpx| {
+        let promotes = Self::HALVES.into_iter().flat_map(|half_rows_per_mpx| {
             Self::BACKDROP_ROWS
                 .into_iter()
-                .map(move |backdrop_rows_per_mpx| Promote::Density {
+                .map(move |backdrop_rows_per_mpx| Promote {
                     half_rows_per_mpx,
                     backdrop_rows_per_mpx,
                 })
         });
-        let promotes: Vec<Promote> = Self::SHARES
-            .into_iter()
-            .map(Promote::Coverage)
-            .chain(densities)
-            .collect();
-        let mut grid =
-            Vec::with_capacity(Self::BUDGETS_PX.len() * Self::RECT_CAPS.len() * promotes.len());
+        let mut grid = Vec::new();
         for budget_px in Self::BUDGETS_PX {
             for rect_cap in Self::RECT_CAPS {
-                for &promote in &promotes {
+                for promote in promotes.clone() {
                     grid.push(Self {
                         merge: MergePolicy {
                             budget_px,

@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 2 batches, 15 items
+- [Part 2: Plan](#part-2-plan): 1 batch, 9 items
 
 # Part 1: Proposal
 
@@ -890,8 +890,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
 
 ### Taken
 
-- **The damage sweep loses what no recorded decision reads** (`DMG-4`): the report without a GPU, the second
-  score and one policy. Refused: the report alone kept, as a unit test pins the decisions it lists.
 - **Only a wheel's notches, lines and pages turn sideways, never pixels** (`INP-5`). Flutter flips the
   axis for a physical mouse wheel alone, as "on a trackpad, all directional axes are available to the
   user"
@@ -944,9 +942,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
   ([text-input-unstable-v3](https://wayland.app/protocols/text-input-unstable-v3)).
 - **A scroll key belongs to the innermost scroll that can move on its axis**, the rule the wheel follows
   here. Refused: the innermost scroll whatever its axes, where the key dies.
-- **The oracle reads the layout, not the cascade's own hash**, so an input a hash misses is seen.
-- **The order test refuses what it cannot place.** A path through a re-export, `super::` or
-  `palantir::` hides its module.
 
 ### Looked at and refused
 
@@ -983,7 +978,6 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 19 Oracle, order test, benches | nothing |
 | 20 Public surface | nothing |
 
 Two runs no test can stand in for remain beside their items: the image band bench on a desktop GPU
@@ -991,32 +985,6 @@ Two runs no test can stand in for remain beside their items: the image band benc
 close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
 another, on macOS, Windows and Linux. When the editor app takes this version, the doc of its
 `drag_handles` changes, as it says that the latch ignores the sense.
-
-## Batch 19: Oracle, order test, benches
-
-Files: `internals/`, `ui/tests/oracle.rs`, `ps/tests/`, `damage/bench/sweep/`, `AGENTS.md`.
-
-- [ ] **API-6** `ui/tests/oracle.rs:28`, `ps/tests/visual/fixtures/damage_oracle.rs:23`: the oracle's scene
-  exists twice and has drifted. Target: `internals/oracle_scene.rs` with the knobs of both.
-- [ ] **API-2** `internals/oracle.rs`: the strongest check runs over one made scene with no input. Target:
-  gate it on `internals`, and `ps/tests/visual/fixtures/page_oracle.rs`: for each page and a fixed seed,
-  `Step`s with `check_frame` after each frame and the seed and step in the message, under 1 s; a long run
-  is `#[ignore]`d. Prove once by hand that it fails when a damage row is skipped.
-- [ ] **API-3** `input/mod.rs:630`: nothing checks that an event reported as inert is inert. Target: in the
-  same walk, where an event answers `false`, a frame under `InputPolicy::Always` damages nothing. The
-  no-op line in `keydown_wakes_only_when_focus_or_watch_exists` goes.
-- [ ] **MOD-1** `internals/module_order.rs:118-228`: the order test passes on a re-export, on `super::`, on
-  `palantir::` and on shipped code below a gated tail, and one of its tests asserts the first. Target: an
-  unplaced target is an edge; `relative_paths`; each item after the tail is a gated `mod`, by brace depth.
-  Tests: `use crate::Theme` in `primitives` yields `Theme`; `crate::gpu::test_gpu` in `gpu::atlas` yields
-  `test_gpu`; of three lines with one comment, 2 are returned. The tree has none today.
-- [ ] **MOD-2** `internals/module_order.rs:11`, `AGENTS.md`: the stated order allows three dependencies the
-  tree does not have. Target: the merged tiers in both. Tests: `theme` naming `gpu`, `driver` naming
-  `widgets` and `icons` naming `shape` are each reported.
-- [ ] **DMG-4** `damage/bench/sweep/`: about 375 of its 3936 lines serve no recorded decision. Target: drop
-  the run without a GPU, `Metric::Longer` and `Promote::Coverage` with their tests; without a GPU
-  `cargo damage-sweep` fails with its own error; update `ps/benches/AGENTS.md` and check
-  `docs/PERF.md:570`.
 
 ## Batch 20: Public surface
 
@@ -1067,5 +1035,10 @@ Files: `ui/mod.rs`, `primitives/input/`, `primitives/paint/material/mod.rs`, `th
   tile the plane in f32 too. The cap bits tell a joint from an end, in place of a zero normal.
 - **ATL-1**, **ATL-3**: a butt end's bounds take in the corner its antialiasing reaches, and the clip and the
   shadow's source take the same two-edge coverage as a box, as both had the defect.
+- **MOD-1**: a gated inline module is skipped wherever it stands, and all else is held to the order, so code
+  below a gated tail is checked rather than refused.
+- **API-2**: the walk runs a frame through `Oracle::step`, which takes the label its panic names, as a frame
+  outside the oracle's sight leaves changes the next one's damage does not hold. It found one inert event that
+  was not: a press under `PreserveOnMiss` hid the focus ring and asked for no frame.
 - **ATL-4**: `ArcExtent` sits beside `CircularArc`, as `primitives` may not import `shape`.
 - **OVL-10**: `tab_domain` takes the blocking overlay's root alone, as the root names its plane.

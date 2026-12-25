@@ -17,15 +17,14 @@ pub(crate) mod layout_rig;
 pub(crate) mod log_capture;
 #[cfg(test)]
 mod module_order;
-#[cfg(test)]
-pub(crate) mod oracle;
+pub mod oracle;
+pub mod oracle_scene;
 pub(crate) mod paint_capture;
 #[cfg(test)]
 pub(crate) mod panic_probe;
 #[cfg(test)]
 pub(crate) mod scratch_report;
-#[cfg(test)]
-pub(crate) mod seeded_rng;
+pub mod seeded_rng;
 #[cfg(test)]
 pub(crate) mod size_trio;
 #[cfg(test)]

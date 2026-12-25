@@ -154,7 +154,6 @@ fn modifiers_wake_only_for_a_watcher() {
 fn keydown_wakes_only_when_focus_or_watch_exists() {
     use crate::primitives::input::keyboard::key::Key;
 
-    use crate::primitives::input::watch::PointerWake;
     let mut h = Harness::mono(UVec2::new(400, 400));
     h.frame(build_hover_target);
 
@@ -174,7 +173,6 @@ fn keydown_wakes_only_when_focus_or_watch_exists() {
     h.frame(|ui| {
         build_hover_target(ui);
         ui.watch_shortcut(Key::Escape);
-        let _ = PointerWake::BUTTONS;
     });
     let delta = h.key_down(Key::Escape);
     assert!(delta.repaint_requested);

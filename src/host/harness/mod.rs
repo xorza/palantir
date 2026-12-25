@@ -293,9 +293,14 @@ impl Harness {
     }
 
     /// Exactly one frame, delivering nothing held.
-    pub fn step(&mut self, mut record: impl FnMut(&mut Ui)) -> FrameReport {
+    pub fn step(&mut self, record: impl FnMut(&mut Ui)) -> FrameReport {
+        self.step_recorded(record).report()
+    }
+
+    /// [`Self::step`] with the render plan and the passes behind its report.
+    pub(crate) fn step_recorded(&mut self, mut record: impl FnMut(&mut Ui)) -> RecordedFrame {
         self.windows.begin();
-        self.drive(&mut record).report()
+        self.drive(&mut record)
     }
 
     /// The value pass A of one frame of `record` returned.

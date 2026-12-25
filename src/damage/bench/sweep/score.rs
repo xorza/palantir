@@ -34,39 +34,15 @@ fn half_iqr(values: &mut [i64]) -> i64 {
     (values[rank(3)] - values[rank(1)]) / 2
 }
 
-/// How a frame's two halves count: both are real work, and which one a frame waits for depends on
-/// what the host is short of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Metric {
-    /// CPU and GPU added, the work a frame costs, and the time when they do not overlap.
-    Sum,
-    /// The longer half, what a frame rate follows when they overlap, as in a real window.
-    Longer,
-}
-
-impl Metric {
-    pub(super) const ALL: [Self; 2] = [Self::Sum, Self::Longer];
-
-    const fn idx(self) -> usize {
-        self as usize
-    }
-
-    fn of(self, time: FrameTime) -> Duration {
-        match self {
-            Self::Sum => time.cpu + time.gpu,
-            Self::Longer => time.cpu.max(time.gpu),
-        }
-    }
-}
-
-/// What a sampled arm holds until its cost is read.
+/// What a sampled arm holds until its cost is read. A frame counts as its CPU and GPU time added, the
+/// work it costs, and the time when the two do not overlap.
 #[derive(Debug)]
 pub(super) struct ArmSamples {
     round_frames: u32,
-    /// Per metric, each frame position's samples.
-    poss: [Vec<Vec<i64>>; Metric::ALL.len()],
-    /// Per metric, each round's frames added.
-    rounds: [Vec<Duration>; Metric::ALL.len()],
+    /// Each frame position's samples.
+    poss: Vec<Vec<i64>>,
+    /// Each round's frames added.
+    rounds: Vec<Duration>,
     cpu: Vec<i64>,
     gpu: Vec<i64>,
 }
@@ -76,76 +52,41 @@ impl ArmSamples {
         let round_frames = played_frames(turns.frames, cycle_len);
         let round_count = turns.rounds as usize;
         let per_pos = round_frames / cycle_len * round_count;
-        let poss = || vec![Vec::with_capacity(per_pos); cycle_len];
         Self {
             round_frames: u32::try_from(round_frames).expect("a turn plays a few frames"),
-            poss: [poss(), poss()],
-            rounds: [
-                Vec::with_capacity(round_count),
-                Vec::with_capacity(round_count),
-            ],
+            poss: vec![Vec::with_capacity(per_pos); cycle_len],
+            rounds: Vec::with_capacity(round_count),
             cpu: Vec::with_capacity(round_frames * round_count),
             gpu: Vec::with_capacity(round_frames * round_count),
         }
     }
 
     pub(super) fn start_round(&mut self) {
-        for round in &mut self.rounds {
-            round.push(Duration::ZERO);
-        }
+        self.rounds.push(Duration::ZERO);
     }
 
     pub(super) fn push(&mut self, pos: usize, time: FrameTime) {
-        for metric in Metric::ALL {
-            let frame = metric.of(time);
-            self.poss[metric.idx()][pos].push(nanos(frame));
-            *self.rounds[metric.idx()]
-                .last_mut()
-                .expect("a round started") += frame;
-        }
+        let frame = time.cpu + time.gpu;
+        self.poss[pos].push(nanos(frame));
+        *self.rounds.last_mut().expect("a round started") += frame;
         self.cpu.push(nanos(time.cpu));
         self.gpu.push(nanos(time.gpu));
     }
 
     pub(super) fn cost(&mut self) -> ArmCost {
-        let round_frames = self.round_frames;
-        let mut read = |metric: Metric| {
-            let idx = metric.idx();
-            let rounds = self.rounds[idx]
-                .iter()
-                .map(|total| *total / round_frames)
-                .collect();
-            MetricCost::of(&mut self.poss[idx], rounds)
-        };
-        ArmCost {
-            metrics: [read(Metric::Sum), read(Metric::Longer)],
-            cpu: time_of(median(&mut self.cpu)),
-            gpu: time_of(median(&mut self.gpu)),
-        }
-    }
-}
-
-/// One arm's time under one metric.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct MetricCost {
-    pub(super) poss: Vec<Duration>,
-    /// The mean of [`Self::poss`]: one frame of the cycle, on average.
-    pub(super) mean: Duration,
-    /// Each round's mean frame, in round order, which [`ScenarioCosts`] pairs across arms.
-    pub(super) rounds: Vec<Duration>,
-}
-
-impl MetricCost {
-    pub(super) fn of(poss: &mut [Vec<i64>], rounds: Vec<Duration>) -> Self {
-        let poss: Vec<Duration> = poss
-            .iter_mut()
-            .map(|samples| time_of(median(samples)))
-            .collect();
+        let mut medians = |samples: &mut Vec<i64>| time_of(median(samples));
+        let poss: Vec<Duration> = self.poss.iter_mut().map(&mut medians).collect();
         let count = u32::try_from(poss.len()).expect("a cycle has a few frames");
-        Self {
+        ArmCost {
             mean: poss.iter().sum::<Duration>() / count,
             poss,
-            rounds,
+            rounds: self
+                .rounds
+                .iter()
+                .map(|total| *total / self.round_frames)
+                .collect(),
+            cpu: medians(&mut self.cpu),
+            gpu: medians(&mut self.gpu),
         }
     }
 }
@@ -153,15 +94,14 @@ impl MetricCost {
 /// One arm's time on one stage.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct ArmCost {
-    pub(super) metrics: [MetricCost; Metric::ALL.len()],
+    /// The median frame at each position of the cycle.
+    pub(super) poss: Vec<Duration>,
+    /// The mean of [`Self::poss`]: one frame of the cycle, on average.
+    pub(super) mean: Duration,
+    /// Each round's mean frame, in round order, which [`ScenarioCosts`] pairs across arms.
+    pub(super) rounds: Vec<Duration>,
     pub(super) cpu: Duration,
     pub(super) gpu: Duration,
-}
-
-impl ArmCost {
-    pub(super) const fn sum(&self) -> &MetricCost {
-        &self.metrics[Metric::Sum.idx()]
-    }
 }
 
 /// What an arm costs past the best, round for round.
@@ -174,7 +114,7 @@ pub(super) struct Regret {
     pub(super) noise: Duration,
 }
 
-/// A scenario's arms under one metric: the cheapest, and each against it.
+/// A scenario's arms: the cheapest, and each against it.
 #[derive(Debug)]
 pub(super) struct Standing {
     pub(super) best: usize,
@@ -185,22 +125,20 @@ impl Standing {
     /// Each arm's gap to the best is read round by round, as arms run side by side in a round: a
     /// device that changes speed between rounds, as a mobile GPU's clock does, moves both alike,
     /// where each arm's own median would read the change as a gap.
-    fn of(costs: &[ArmCost], metric: Metric) -> Self {
-        let of_metric: Vec<&MetricCost> =
-            costs.iter().map(|arm| &arm.metrics[metric.idx()]).collect();
-        let best = of_metric
+    fn of(costs: &[ArmCost]) -> Self {
+        let best = costs
             .iter()
             .enumerate()
             .min_by_key(|(_, arm)| arm.mean)
             .map(|(idx, _)| idx)
             .expect("a scenario has an arm");
-        let regrets = of_metric
+        let regrets = costs
             .iter()
             .map(|arm| {
                 let mut gaps: Vec<i64> = arm
                     .rounds
                     .iter()
-                    .zip(&of_metric[best].rounds)
+                    .zip(&costs[best].rounds)
                     .map(|(arm, best)| nanos(*arm) - nanos(*best))
                     .collect();
                 let gap = median(&mut gaps);
@@ -226,7 +164,7 @@ pub(super) struct ScenarioCosts {
     pub(super) weight: u32,
     pub(super) costs: Vec<ArmCost>,
     pub(super) of_policy: Vec<usize>,
-    pub(super) standings: [Standing; Metric::ALL.len()],
+    pub(super) standing: Standing,
 }
 
 impl ScenarioCosts {
@@ -236,22 +174,13 @@ impl ScenarioCosts {
         costs: Vec<ArmCost>,
         of_policy: Vec<usize>,
     ) -> Self {
-        let standings = [
-            Standing::of(&costs, Metric::Sum),
-            Standing::of(&costs, Metric::Longer),
-        ];
         Self {
             name,
             weight,
+            standing: Standing::of(&costs),
             costs,
             of_policy,
-            standings,
         }
-    }
-
-    /// The standing frames are judged by first.
-    pub(super) const fn sum(&self) -> &Standing {
-        &self.standings[Metric::Sum.idx()]
     }
 }
 
@@ -282,8 +211,6 @@ pub(super) struct PolicyScore {
     /// Each scenario's regret as a percent of its best frame, weighed alike: what compares across
     /// hosts, whose frames differ by a factor of 20.
     pub(super) mean_regret_percent: f64,
-    /// [`Self::mean_regret_percent`] under [`Metric::Longer`].
-    pub(super) mean_longer_percent: f64,
 }
 
 fn percent(part: Duration, whole: Duration) -> f64 {
@@ -301,14 +228,13 @@ pub(super) fn score(scenarios: &[ScenarioCosts], policy_count: usize) -> Vec<Pol
                 worst_scenario: None,
                 mean_regret: Duration::ZERO,
                 mean_regret_percent: 0.0,
-                mean_longer_percent: 0.0,
             };
             for (idx, scenario) in scenarios.iter().enumerate() {
                 let arm = scenario.of_policy[policy];
                 let weight = f64::from(scenario.weight);
-                let standing = scenario.sum();
+                let standing = &scenario.standing;
                 let regret = standing.regrets[arm].regret;
-                let regret_percent = percent(regret, scenario.costs[standing.best].sum().mean);
+                let regret_percent = percent(regret, scenario.costs[standing.best].mean);
                 out.mean_regret += regret * scenario.weight;
                 out.mean_regret_percent += regret_percent * weight;
                 if regret > out.worst_regret {
@@ -316,15 +242,9 @@ pub(super) fn score(scenarios: &[ScenarioCosts], policy_count: usize) -> Vec<Pol
                     out.worst_regret_percent = regret_percent;
                     out.worst_scenario = Some(idx);
                 }
-                let longer = &scenario.standings[Metric::Longer.idx()];
-                out.mean_longer_percent += percent(
-                    longer.regrets[arm].regret,
-                    scenario.costs[longer.best].metrics[Metric::Longer.idx()].mean,
-                ) * weight;
             }
             out.mean_regret /= total_weight;
             out.mean_regret_percent /= f64::from(total_weight);
-            out.mean_longer_percent /= f64::from(total_weight);
             out
         })
         .collect()

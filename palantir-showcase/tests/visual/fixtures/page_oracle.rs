@@ -1,0 +1,198 @@
+//! Random sessions over the tour's pages: after every frame each retained result equals one
+//! computed from scratch, and an event that asked for no frame changes nothing when it gets one.
+
+use std::time::Duration;
+
+use palantir::glam::{UVec2, Vec2};
+use palantir::internals::oracle::Oracle;
+use palantir::internals::seeded_rng::SeededRng;
+use palantir::{
+    App, FramePaint, FrameReport, Harness, InputDelta, InputEvent, InputPolicy, Key, PointerButton,
+    PointerKind, WheelDelta,
+};
+use palantir_showcase::{MAIN_WINDOW, Shell};
+
+/// Small, so a page scrolls and wraps.
+const SURFACE: UVec2 = UVec2::new(1000, 700);
+
+/// One step of a session drawn from a [`SeededRng`].
+#[derive(Clone, Copy, Debug)]
+enum Step {
+    Hover(Vec2),
+    Press(PointerButton),
+    Release(PointerButton),
+    Wheel(WheelDelta),
+    Key(Key),
+    Resize(UVec2),
+    Advance(Duration),
+}
+
+impl Step {
+    /// The next step, `held` the button a step before it left down.
+    fn draw(rng: &mut SeededRng, held: Option<PointerButton>) -> Self {
+        const KEYS: [Key; 12] = [
+            Key::Tab,
+            Key::Tab,
+            Key::Enter,
+            Key::Escape,
+            Key::ArrowLeft,
+            Key::ArrowRight,
+            Key::ArrowUp,
+            Key::ArrowDown,
+            Key::Home,
+            Key::Backspace,
+            Key::Char(' '),
+            Key::Char('a'),
+        ];
+        const SIZES: [UVec2; 3] = [SURFACE, UVec2::new(1001, 640), UVec2::new(820, SURFACE.y)];
+        match rng.below(16) {
+            0..=4 => Self::Hover(Vec2::new(
+                f32::from(rng.within(0, SURFACE.x as u16)),
+                f32::from(rng.within(0, SURFACE.y as u16)),
+            )),
+            5..=8 => match held {
+                Some(button) => Self::Release(button),
+                None if rng.below(5) == 0 => Self::Press(PointerButton::Right),
+                None => Self::Press(PointerButton::Left),
+            },
+            9 => Self::Wheel(WheelDelta::pixels(Vec2::new(
+                0.0,
+                f32::from(rng.within(0, 400)) - 200.0,
+            ))),
+            10 | 11 => Self::Key(KEYS[rng.below(KEYS.len() as u64) as usize]),
+            12 => Self::Resize(SIZES[rng.below(SIZES.len() as u64) as usize]),
+            _ => Self::Advance(Duration::from_millis(rng.below(400))),
+        }
+    }
+}
+
+/// The tour open on one page, every frame of it checked. It records on every event, so an inert one
+/// gets its frame.
+#[derive(Debug)]
+struct Session {
+    h: Harness,
+    shell: Shell,
+    oracle: Oracle,
+    held: Option<PointerButton>,
+    /// When the next frame runs: the harness's clock, or later where a reduced frame rate holds it.
+    now: Duration,
+    /// Whether the last frame left nothing to show: it painted nothing, asked for no other, and no
+    /// job runs. One that painted may owe more unsaid, as an app that hangs an overlay from a rect
+    /// it read shows a move a frame late.
+    settled: bool,
+    /// The inert events whose frame was held to paint nothing.
+    inert: usize,
+}
+
+impl Session {
+    fn open(page: usize) -> Self {
+        let mut h = Harness::new(SURFACE);
+        h.ui_mut().set_input_policy(InputPolicy::Always);
+        Self {
+            h,
+            shell: Shell::open(page),
+            oracle: Oracle::default(),
+            held: None,
+            now: Duration::ZERO,
+            settled: false,
+            inert: 0,
+        }
+    }
+
+    /// Apply `step`: what the event it sends asked for, `None` where it sends none.
+    fn apply(&mut self, step: Step) -> Option<InputDelta> {
+        let event = match step {
+            Step::Hover(at) => InputEvent::PointerMoved(at),
+            Step::Press(button) => {
+                self.held = Some(button);
+                InputEvent::PointerPressed {
+                    button,
+                    kind: PointerKind::Mouse,
+                }
+            }
+            Step::Release(button) => {
+                self.held = None;
+                InputEvent::PointerReleased(button)
+            }
+            Step::Wheel(delta) => InputEvent::Scroll(delta),
+            Step::Key(key) => return Some(self.h.key(key)),
+            Step::Resize(size) => {
+                self.h.resize(size);
+                return None;
+            }
+            Step::Advance(by) => {
+                self.now += by;
+                self.h.set_time(self.now);
+                return None;
+            }
+        };
+        Some(self.h.on_input(event))
+    }
+
+    fn frame(&mut self, label: &str) -> FrameReport {
+        let shell = &mut self.shell;
+        let report = self
+            .oracle
+            .step(&mut self.h, label, |ui| shell.record(MAIN_WINDOW, ui));
+        self.now = self.now.max(report.earliest_repaint_at.unwrap_or_default());
+        let due = report.repaint_at.is_some_and(|at| at <= self.now);
+        self.settled = report.paint == FramePaint::Skip
+            && !report.repaint_requested
+            && !due
+            && !self.shell.is_busy()
+            && !self.h.has_pending_wake();
+        report
+    }
+
+    #[expect(
+        clippy::print_stdout,
+        reason = "a failure shows the session that led to it"
+    )]
+    fn run(&mut self, rng: &mut SeededRng, steps: usize, label: &str) {
+        for warm in 0..2 {
+            self.frame(&format!("{label}, warm frame {warm}"));
+        }
+        for idx in 0..steps {
+            let step = Step::draw(rng, self.held);
+            let label = format!("{label}, step {idx} {step:?}");
+            let settled = self.settled;
+            let asked = self.apply(step);
+            let report = self.frame(&label);
+            println!("{label}: asked {asked:?}, {report:?}");
+            if settled && asked.is_some_and(|delta| !delta.repaint_requested) {
+                assert_eq!(
+                    (report.paint, report.repaint_requested),
+                    (FramePaint::Skip, false),
+                    "{label}: an inert event moved the frame"
+                );
+                self.inert += 1;
+            }
+        }
+    }
+}
+
+/// A session of `steps` on each page for each of `seeds`; the inert events checked.
+fn walk(seeds: &[u64], steps: usize) -> usize {
+    let mut inert = 0;
+    for page in 0..Shell::PAGE_COUNT {
+        for &seed in seeds {
+            let mut session = Session::open(page);
+            let label = format!("page {page} seed {seed}");
+            session.run(&mut SeededRng::new(seed), steps, &label);
+            inert += session.inert;
+        }
+    }
+    inert
+}
+
+#[test]
+fn each_page_holds_through_a_session() {
+    let inert = walk(&[1], 20);
+    assert!(inert >= 100, "premise: {inert} inert events checked");
+}
+
+#[test]
+#[ignore = "takes ten seconds"]
+fn each_page_holds_through_long_sessions() {
+    walk(&[2, 3, 4, 5], 400);
+}

@@ -69,7 +69,7 @@ impl Rig {
     }
 
     fn checked(&mut self, recorded: RecordedFrame) -> Option<RenderPlan> {
-        self.oracle.check_frame(&self.h, &recorded);
+        self.oracle.check_frame(&self.h, &recorded, "the frame");
         recorded.plan
     }
 }

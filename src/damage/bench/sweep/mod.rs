@@ -14,6 +14,9 @@
 //!   of its rounds, as a GPU's clock moves arms alike between rounds and only a paired gap cancels
 //!   it. A policy reads as its worst regret first, as a frame is judged by its worst case, then as
 //!   its mean per frame and as a percent of each best frame, which compares across hosts.
+//! - **A frame counts as its CPU and GPU time added**, and a frame repaints whole by its density, as
+//!   production does. Refused: a second score by the longer half and a fixed share of coverage,
+//!   which no decision read.
 //! - **Scenarios weigh what happens.** A made scenario counts as one frame, and a scripted session
 //!   adds its frequent frames by count, so a mean reflects use and the catalog keeps the rare
 //!   frames a mean would hide.
@@ -46,7 +49,7 @@ use crate::damage::bench::sweep::error::SweepError;
 use crate::damage::bench::sweep::player::{PlayedFrame, Player, Turns};
 use crate::damage::bench::sweep::policy::Policy;
 use crate::damage::bench::sweep::report::Csv;
-use crate::damage::bench::sweep::scenario::{Scenario, catalog, pair_grid};
+use crate::damage::bench::sweep::scenario::{Scenario, catalog};
 use crate::damage::bench::sweep::score::{ScenarioCosts, StageResults, score};
 use crate::damage::bench::sweep::stage::Stage;
 use crate::gpu::bench_gpu::BenchGpu;
@@ -147,13 +150,7 @@ fn run_args<S: Scene>(args: &SweepArgs, out: &mut impl Write) -> Result<(), Swee
     }
     let backends = Backends::probe();
     if backends.gpu().is_none() {
-        scenarios.extend(pair_grid());
-        let chosen: Vec<Scenario> = selected(Stage::SCENE, &scenarios, filter)
-            .into_iter()
-            .cloned()
-            .collect();
-        report::decisions(out, Stage::SCENE, &Stage::SCENE.facts::<S>(), &chosen)?;
-        return Ok(());
+        return Err(SweepError::NoGpu);
     }
     let measure = Measure {
         gpu: backends.device(TIMING),

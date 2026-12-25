@@ -24,8 +24,8 @@ const ROUNDS: u32 = 12;
 /// Frames of a turn in a real run.
 const FRAMES: u32 = 8;
 
-pub(super) const USAGE: &str = "cargo damage-sweep -- [FILTER] [--rounds N] [--frames N] [--list] [--csv DIR]\n\
-     PALANTIR_BENCH_NO_GPU=1 prints each decision and times nothing.";
+pub(super) const USAGE: &str =
+    "cargo damage-sweep -- [FILTER] [--rounds N] [--frames N] [--list] [--csv DIR]";
 
 impl SweepArgs {
     pub(super) fn parse(args: impl IntoIterator<Item = String>) -> Result<Self, SweepError> {

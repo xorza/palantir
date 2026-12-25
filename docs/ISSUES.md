@@ -9,3 +9,9 @@
   app registers with no session manager.
 - A close request the app vetoes in a minimized window leaves that window minimized (`host/winit`), so the
   prompt it opens there is not seen; Quit in the Dock on macOS then looks as if it did nothing.
+- The pane size `DockView` hands a tab's body is the one of the frame before (`widgets/dock`), and nothing
+  asks for another frame, so what a body draws from it, as the showcase's readouts, stays stale after a
+  resize until the next input.
+- A `Popup` anchored by a rect the app read from a `Response` stands where that rect was before the frame's
+  layout, and nothing asks for another frame, so after a resize it stays off its anchor until the next input,
+  as on the showcase's Overlays page.

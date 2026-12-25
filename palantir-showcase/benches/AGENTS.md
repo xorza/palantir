@@ -75,7 +75,6 @@ cargo damage-sweep                            # every stage
 cargo damage-sweep -- scene/pair/             # one `<stage>/<scenario>`
 cargo damage-sweep -- --list                  # each case and its arms
 cargo damage-sweep -- --rounds 24 --csv tmp/damage-sweep
-PALANTIR_BENCH_NO_GPU=1 cargo damage-sweep    # each decision, no timing
 ```
 
 - **A cost holds for one GPU**: run it on each GPU class, and a knob the classes disagree on wants
