@@ -1,9 +1,9 @@
 //! A live dock: drag a chip to another pane's edge to split, into its strip to join, onto a
 //! divider to resize.
 
+use crate::look::kit::Kit;
+use crate::look::tokens::M;
 use crate::scaffold;
-use crate::scaffold::kit::Kit;
-use crate::scaffold::tokens::M;
 use palantir::{
     Block, Button, Chrome, ColorPicker, Configure, Corners, DockDrop, DockOperation, DockState,
     DockTabMenu, DockTabs, DockView, InternedStr, MenuItem, Panel, RgbaF32, Size, SizeSpec, Sizing,

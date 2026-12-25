@@ -2,9 +2,9 @@
 
 use palantir::{Configure, Panel, SizeSpec, Text, Ui, VAlign};
 
+use crate::look::kit::Kit;
+use crate::look::tokens::M;
 use crate::scaffold::chip::Chip;
-use crate::scaffold::kit::Kit;
-use crate::scaffold::tokens::M;
 use crate::scaffold::{TITLE_GAP, section_style};
 
 /// A titled block of demo content: a title, a chip per demonstrated API, then the body. A

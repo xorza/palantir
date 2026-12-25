@@ -1,8 +1,8 @@
 //! Filled shape primitives: triangles and meshes.
+use crate::look::kit::{Kit, Swatches};
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
-use crate::scaffold::kit::{Kit, Swatches};
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use palantir::glam::Vec2;
@@ -212,8 +212,8 @@ mod tests {
     use palantir::glam::UVec2;
     use palantir::{ColorScheme, Harness, Palette};
 
+    use crate::look::kit::Kits;
     use crate::pages::shapes::retained_mesh;
-    use crate::scaffold::kit::Kits;
 
     /// A held mesh is built when it first shows and again when the scheme's swatches change, not
     /// on a frame that keeps them.

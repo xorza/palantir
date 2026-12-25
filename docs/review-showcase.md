@@ -1,6 +1,7 @@
 # A new showcase
 
-`palantir-showcase` rebuilt from the ground: what it shows, how it looks, and the code under it. The
+`palantir-showcase` rebuilt from the ground as a second crate, `palantir-showcase2`, and kept beside
+it: what it shows, how it looks, and the code under it. The
 target first, then the work in batches. Nothing here changes palantir's public API. Mockups of
 Home, a sample and two feature pages go with this file.
 
@@ -480,12 +481,15 @@ the only channels between a page and what surrounds it, and each is a field of t
 
 - **A copy, `palantir-showcase2`, reworked page by page.** It runs whole from the first day: a page's
   entry is a `fn` of the signature today's pages have, so old pages and new ones stand in one table
-  until the last old one goes. The old crate stays as it is, the scene of the benches and the tests,
-  until the cutover. Cost: about 8,000 lines exist twice until then, so a change palantir forces on the
-  showcase lands in both. The copy takes `src` alone; the old crate's tests, which hold the allocator
-  and the oracle, depend on the copy and run its pages too. Refused: a fresh crate that the old one
+  until the last old one goes. Cost: about 8,000 lines exist twice at the start, and what both keep
+  after that, so a change palantir forces on the showcase lands in
+  both. The copy takes `src` alone; the old crate's tests, which hold the allocator and the oracle,
+  depend on the copy and run its pages too. Refused: a fresh crate that the old one
   borrows from, nothing twice but no whole app until late; a rework in place, which breaks the benches
   and the goldens page by page.
+- **Both showcases stay.** The old crate keeps its name, its pages and the tests and benches it holds;
+  the new one stays `palantir-showcase2`. Refused: the new one in the old one's place and under its
+  name, as first planned. Cost: two tours to build, lint and test for good.
 - **Whole apps beside single features.** Flutter calls its Gallery
   [deprecated](https://raw.githubusercontent.com/flutter/gallery/main/README.md) and recommends
   Wonderous first, which
@@ -549,19 +553,11 @@ the only channels between a page and what surrounds it, and each is a field of t
 
 Each batch leaves the gate green and the copy a whole app. Paths are in `palantir-showcase2/` unless the
 item names the old crate. Until batch 10 the benches run on the old showcase, which takes no change of
-its own but what palantir forces on it. After batch 4 there is something to look at: a good point to
+its own but what palantir forces on it, and it is never removed. After batch 4 there is something to look at: a good point to
 stop and judge the direction before 29 more features follow.
 
 Each batch from 4 on deletes the old page files it replaces, and each helper of `src/scaffold/` with its
 last caller.
-
-## 2. Sort the copy's files (no change in behavior)
-
-- [ ] `src/appearance.rs`, `src/scaffold/{kit,per_scheme,tokens}.rs` and `bisect` → `src/look/`.
-- [ ] `src/scaffold/dialog.rs` → `src/dialog.rs`.
-- [ ] `src/shell.rs`, 1,066 lines that hold the page table, the rail, the search, the preferences and the
-  shortcuts → `src/shell/{mod,rail,appearance_panel,shortcuts}.rs`, `src/scaffold/rail.rs` with
-  them, and the table → `src/catalog.rs`.
 
 ## 3. Pages by name
 
@@ -626,26 +622,22 @@ last caller.
 - [ ] Develop, its picture made in code as `MadeImage` does.
 - [ ] Patchbay.
 
-## 10. Cutover
+## 10. Benches and tests on the new showcase
 
-The old crate's benches, tests and examples, on the copy alone.
+The old crate stays whole, its pages under its tests as today; what it holds of benches, tests and
+examples reaches the new one too.
 
-- [ ] `benches/palantir.rs`: the copy's `bench::Showcase`.
-- [ ] `tests/alloc/gates/{mod,on_gpu,backdrop}.rs`, `tests/visual/fixtures/page_oracle.rs`: the copy's
-  `Page::ALL` alone; `Shell::open(0)` as the still tree becomes `Page::Settings`.
-- [ ] `tests/visual/fixtures/{gradient,material}.rs`: `internals::PageScene` over `Page` and the popup
-  button's id, in the copy; the goldens `showcase_gradients_page` and `showcase_materials_page`
-  made again and looked at.
-- [ ] `examples/reel/cube.rs`: `CubeRenderer` from the copy.
+- [ ] `benches/palantir.rs`: the new crate's `bench::Showcase`, and the old one's, which nothing calls by
+  then, goes.
+- [ ] `tests/alloc/gates/{mod,on_gpu,backdrop}.rs`: `Shell::open(0)` as the still tree becomes
+  `Page::Settings`; the old pages stay in the sweeps beside the new ones.
+- [ ] `tests/visual/fixtures/{gradient,material}.rs`: a golden of the new Gradients and Materials pages
+  beside the old, through `internals::PageScene` over `Page`, made and looked at.
 - [ ] "The showcase's first page" becomes the Settings sample in `AGENTS.md`, `benches/AGENTS.md`,
-  `benches/palantir.rs`, `README.md` and `docs/PERF.md`, with a new
-  baseline, which `docs/PERF.md` says compares with no earlier run, and a new
-  `docs/media/frame_bench.png`; the links to `pages/custom_widget.rs` in `README.md` and `src/lib.rs`.
+  `benches/palantir.rs` and `docs/PERF.md`, with a new baseline, which `docs/PERF.md` says compares
+  with no earlier run, and a new `docs/media/frame_bench.png`.
+- [ ] `README.md` and `src/lib.rs` name both showcases and point first to the new one.
 
-## 11. Take the name (no change in behavior)
+## 11. Finish
 
-- [ ] The old crate's benches, tests and examples move into the copy verbatim, and the rest of it, which
-  nothing calls by then, goes. In one batch, as a package with neither a library nor a binary does not
-  build.
-- [ ] `palantir-showcase2` becomes `palantir-showcase`: the workspace, the aliases, the nowinit lanes.
-- [ ] The lasting decisions above into `AGENTS.md`, and this file deleted.
+- [ ] The lasting decisions above into `AGENTS.md`, two showcases among them, and this file deleted.

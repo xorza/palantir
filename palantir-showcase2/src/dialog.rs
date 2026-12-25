@@ -4,9 +4,9 @@ use palantir::{
     Configure, Justify, Modal, OverlayResponse, Panel, SizeSpec, Sizing, Text, TextWrap, Ui,
 };
 
-use crate::scaffold::kit::Kit;
+use crate::look::kit::Kit;
+use crate::look::tokens::M;
 use crate::scaffold::section_style;
-use crate::scaffold::tokens::M;
 
 /// A modal dialog: a title, a line of why, and a row of answers at the end, the confirming one
 /// last, as macOS puts the default button at the trailing end.

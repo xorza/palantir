@@ -2,8 +2,8 @@
 
 use palantir::RgbaF32;
 
-use crate::appearance::Appearance;
 use crate::job::Job;
+use crate::look::appearance::Appearance;
 
 /// The app's state: the host threads `&mut AppState` into the record call beside `&mut Ui`, so
 /// any page, and the inspector window, reads and writes it without a global.

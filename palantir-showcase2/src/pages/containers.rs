@@ -1,13 +1,14 @@
 //! Container drivers: stacks, Canvas, wrap stacks and Grid with fixed, fill, hug and clamped
 //! tracks plus spanning.
 
+use crate::look::kit;
+use crate::look::kit::Kit;
+use crate::look::tokens::M;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
-use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
-use crate::scaffold::tokens::M;
 use palantir::{
     Align, Block, Border, Chrome, Configure, Corners, Grid, GridCell, Justify, Panel, RgbaF32,
     SizeSpec, Sizing, Text, Track, Ui, WidgetId,
@@ -317,7 +318,7 @@ impl GridTile {
         }
         tile.show(ui, |ui| {
             Text::new(self.label)
-                .style(&scaffold::on_swatch_style().with_font_size(11.0))
+                .style(&kit::on_swatch_style().with_font_size(11.0))
                 .show(ui);
         });
     }

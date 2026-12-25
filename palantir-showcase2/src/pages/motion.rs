@@ -1,14 +1,14 @@
 //! Motion over time: `Ui::animate` value interpolation (easing bars), the drag lifecycle driving
 //! position (cards), and a paint animation's turn on every shape kind.
 
+use crate::look::kit::{Kit, Swatches};
+use crate::look::tokens::M;
 use crate::made_image::MadeImage;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
-use crate::scaffold::kit::{Kit, Swatches};
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
-use crate::scaffold::tokens::M;
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
     AddedShape, Animated, AnimationRequest, AnimationSpec, Block, Border, Button, Chrome,

@@ -7,11 +7,11 @@
     reason = "the showcase casts non-negative sizes, ids and color channels"
 )]
 
+use crate::look::kit::Kit;
 use crate::made_image::MadeImage;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
-use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
@@ -379,8 +379,8 @@ mod tests {
     use palantir::internals::headless_test_gpu;
     use palantir::{ColorScheme, Harness, HarnessDepth, ImageHandle, Palette, Ui};
 
+    use crate::look::kit::Kits;
     use crate::pages::images::{Sources, build, sources_id};
-    use crate::scaffold::kit::Kits;
 
     /// A new device holds none of the demo images, and the next frame fills each one again.
     #[test]

@@ -1,11 +1,11 @@
 //! App-written effects: a background, the two stock press ripples, a ring past a card's edge and
 //! water over a picture, each a WGSL `fn effect` the page loads once.
 
+use crate::look::kit::Kit;
 use crate::scaffold;
 use crate::scaffold::CELL_PADDING;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
-use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use palantir::glam::Vec2;
 use palantir::{

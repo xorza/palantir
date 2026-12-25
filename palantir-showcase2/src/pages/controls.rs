@@ -2,14 +2,15 @@
 //! cascade-disables the network group, and Apply drives a fake sync through `Ui::animate`. The
 //! right column demos ButtonTheme styling and a progress bar; below, `Expander` disclosure.
 
-use crate::appearance::Appearance;
+use crate::look::appearance::Appearance;
+use crate::look::kit;
+use crate::look::kit::Kit;
+use crate::look::tokens::M;
 use crate::scaffold;
 use crate::scaffold::Col;
 use crate::scaffold::api;
-use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
-use crate::scaffold::tokens::M;
 use palantir::{
     Animated, AnimationRequest, AnimationSpec, Axis, Border, Button, ButtonTheme, Checkbox, Chrome,
     ComboBox, Configure, Corners, DragValue, Expander, ExpanderTheme, Panel, ProgressBar,
@@ -422,7 +423,7 @@ fn outlined_style(k: Kit, base: &ButtonTheme) -> ButtonTheme {
 /// palantir's accent button does, so it sizes a label as the stock button does.
 fn danger_style(k: Kit, base: &ButtonTheme) -> ButtonTheme {
     let red = k.swatch.red;
-    let ink = scaffold::on_swatch_style().color;
+    let ink = kit::on_swatch_style().color;
     let look = |toward_white: f32| {
         let fill = RgbaF32::new(
             red.r + (1.0 - red.r) * toward_white,

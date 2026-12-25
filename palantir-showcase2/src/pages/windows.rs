@@ -4,12 +4,12 @@
 //! `Ui::keep_open`) sits behind an unsaved-changes toggle.
 
 use crate::app_state::AppState;
-use crate::appearance::Appearance;
+use crate::dialog::Dialog;
 use crate::job::Job;
+use crate::look::appearance::Appearance;
+use crate::look::kit::Kit;
 use crate::scaffold;
 use crate::scaffold::api;
-use crate::scaffold::dialog::Dialog;
-use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use crate::shell;
 use palantir::{

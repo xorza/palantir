@@ -4,8 +4,8 @@ use std::ops::RangeInclusive;
 
 use palantir::{Configure, Panel, Sizing, Slider, Text, Ui, VAlign, fmt};
 
-use crate::scaffold::kit::Kit;
-use crate::scaffold::tokens::M;
+use crate::look::kit::Kit;
+use crate::look::tokens::M;
 
 /// One knob of a stage: a label, a slider over `range` in `step`s, and the value in `unit`.
 #[derive(Debug)]

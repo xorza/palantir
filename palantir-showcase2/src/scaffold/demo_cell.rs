@@ -2,8 +2,8 @@
 
 use palantir::{Configure, Panel, Sizing, Text, TextWrap, Ui};
 
-use crate::scaffold::kit::Kit;
-use crate::scaffold::tokens::M;
+use crate::look::kit::Kit;
+use crate::look::tokens::M;
 use crate::scaffold::{CAPTION_H, CELL_PADDING, TILE, light_well_chrome};
 
 /// What a [`DemoCell`]'s body sits on.

@@ -2,8 +2,8 @@
 
 use palantir::{Border, Chrome, Configure, Corners, Panel, RgbaF32, Text, Ui};
 
-use crate::scaffold::tokens::M;
-use crate::scaffold::tokens::Tokens;
+use crate::look::tokens::M;
+use crate::look::tokens::Tokens;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Chip {

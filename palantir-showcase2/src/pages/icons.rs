@@ -4,10 +4,10 @@
 //! The set is built at startup from the sources below: `IconTable::from_svgs` derives each icon's
 //! viewBox and tintability from the artwork, so a demo page states only its SVGs.
 
+use crate::look::kit::Kit;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::DemoCell;
-use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use palantir::{

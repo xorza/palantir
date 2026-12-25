@@ -5,9 +5,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::cube_renderer::CubeRenderer;
+use crate::look::kit::Kit;
 use crate::scaffold;
 use crate::scaffold::api;
-use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
 use palantir::glam::{Mat4, Vec2};
 use palantir::{
@@ -138,8 +138,8 @@ mod tests {
         SizeSpec, Ui,
     };
 
+    use crate::look::kit::Kits;
     use crate::pages::gpu_view::{Cube, Turn, view, view_id};
-    use crate::scaffold::kit::Kits;
 
     /// A drag of (100, -20) px turns the cube by its travel, 0.01 rad a px, from yaw 0.6 to 1.6
     /// and pitch 0.5 to 0.3, in one frame or in ten; frames with the pointer still turn it no

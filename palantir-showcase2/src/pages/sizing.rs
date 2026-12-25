@@ -6,13 +6,14 @@
     reason = "the showcase casts non-negative sizes, ids and color channels"
 )]
 
+use crate::look::kit;
+use crate::look::kit::Kit;
+use crate::look::tokens::M;
 use crate::scaffold;
 use crate::scaffold::Col;
 use crate::scaffold::api;
-use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
-use crate::scaffold::tokens::M;
 use palantir::{
     Align, Block, ComboBox, Configure, HAlign, Justify, Panel, RgbaF32, SizeSpec, Sizing, Spacing,
     Text, Ui, VAlign, Visibility, WidgetId,
@@ -386,7 +387,7 @@ fn playground(ui: &mut Ui, k: Kit) {
                                 .child_align(VAlign::Center)
                                 .chrome(scaffold::swatch_chrome(color))
                                 .show(ui, |ui| {
-                                    Text::new(name).style(&scaffold::on_swatch_style()).show(ui);
+                                    Text::new(name).style(&kit::on_swatch_style()).show(ui);
                                 });
                         }
                     });

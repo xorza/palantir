@@ -1,18 +1,20 @@
 //! The palantir widget tour. `run` wires the winit host, open on the first page or on
 //! `--page PAGE`, or with `--shot SCRIPT [--out DIR] [--against DIR]` plays a script on a window
-//! with no desktop (`shot`); the rail and the page table are in `shell`, pages in `pages`, the
-//! look in `scaffold`.
+//! with no desktop (`shot`); the rail is in `shell`, the page table in `catalog`, pages in `pages`,
+//! the look in `look`.
 //!
 //! A library, as egui's `egui_demo_lib`: it reaches palantir's public API alone, so the tour shows
 //! what an application can write.
 
 mod app_state;
-mod appearance;
 #[cfg(feature = "internals")]
 pub mod bench;
+mod catalog;
 pub mod cube_renderer;
+mod dialog;
 mod error;
 mod job;
+mod look;
 mod made_image;
 mod pages;
 mod scaffold;
@@ -75,9 +77,9 @@ pub mod internals {
     use palantir::{ColorScheme, Configure, Palette, Panel, Ui, WidgetId};
 
     use crate::app_state::AppState;
+    use crate::look::kit::Kits;
     use crate::pages::materials;
     use crate::scaffold::PAGE_GAP;
-    use crate::scaffold::kit::Kits;
     use crate::shell::Shell;
 
     /// One page of the tour, its body recorded as [`Shell`]'s card records it.

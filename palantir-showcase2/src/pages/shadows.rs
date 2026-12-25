@@ -2,11 +2,11 @@
 //! (`Chrome { paint: Paint { shadow } }`), side by side. Tiles sit on a bright surface;
 //! black-on-dark shadows don't read.
 
+use crate::look::kit::Kit;
 use crate::scaffold;
 use crate::scaffold::CELL_PADDING;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::{DemoCell, Surface};
-use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use palantir::glam::Vec2;

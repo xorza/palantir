@@ -6,9 +6,9 @@ use palantir::{
     WidgetId,
 };
 
-use crate::scaffold;
-use crate::scaffold::per_scheme::PerScheme;
-use crate::scaffold::tokens::M;
+use crate::look;
+use crate::look::per_scheme::PerScheme;
+use crate::look::tokens::M;
 
 /// The accent seeds the rail offers: Tailwind's 500 step of blue, teal, green, orange, pink and
 /// violet (<https://tailwindcss.com/docs/colors>).
@@ -170,14 +170,14 @@ pub(crate) fn accent_for(seed: RgbaF32, scheme: ColorScheme) -> RgbaF32 {
     if p.on_accent.luminance() < p.accent.luminance() {
         if holds(at(s, 1.0)) {
             let rise = |x: f32| v + (1.0 - v) * x;
-            at(s, rise(scaffold::bisect(|x| holds(at(s, rise(x))))))
+            at(s, rise(look::bisect(|x| holds(at(s, rise(x))))))
         } else {
             let cut = |x: f32| s * (1.0 - x);
-            at(cut(scaffold::bisect(|x| holds(at(cut(x), 1.0)))), 1.0)
+            at(cut(look::bisect(|x| holds(at(cut(x), 1.0)))), 1.0)
         }
     } else {
         let fall = |x: f32| v * (1.0 - x);
-        at(s, fall(scaffold::bisect(|x| holds(at(s, fall(x))))))
+        at(s, fall(look::bisect(|x| holds(at(s, fall(x))))))
     }
 }
 
@@ -188,7 +188,7 @@ mod tests {
         ColorCoords, ColorModel, ColorScheme, Harness, Metrics, Palette, RgbaF32, Theme,
     };
 
-    use crate::appearance::{Appearance, SEEDS, accent_for, holds_floors};
+    use crate::look::appearance::{Appearance, SEEDS, accent_for, holds_floors};
 
     /// Any seed, solved for a scheme, holds the floors and keeps its hue; one that holds them
     /// stays as given, and one that does not moves no further than the floors ask (a thousandth

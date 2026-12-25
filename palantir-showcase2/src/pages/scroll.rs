@@ -2,9 +2,9 @@
 //! right half splits vertically into a horizontal strip and a two-axis grid of buttons that zooms
 //! about the pointer, `Scroll::both().zoomable()`, its clicks hit-tested through the zoom.
 
+use crate::look::kit::Kit;
+use crate::look::tokens::M;
 use crate::scaffold;
-use crate::scaffold::kit::Kit;
-use crate::scaffold::tokens::M;
 use palantir::glam::Vec2;
 use palantir::{
     Border, Button, Chrome, Configure, Corners, DragValue, Panel, Scroll, SizeSpec, Sizing,
@@ -225,8 +225,8 @@ mod tests {
     use palantir::glam::UVec2;
     use palantir::{ColorScheme, Harness, Metrics, Palette, Scroll, Ui};
 
+    use crate::look::kit::Kits;
     use crate::pages::scroll::{State, build, list_id, state_id};
-    use crate::scaffold::kit::Kits;
 
     /// Reveal pans the list the least that shows item 20, the field's start: its end, at
     /// 20 × (28 + 4) + 28 = 668 px down the content, meets the viewport's bottom. Item 0, above

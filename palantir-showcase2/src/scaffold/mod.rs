@@ -1,8 +1,5 @@
 //! The showcase's look outside palantir's widgets: tokens read from the live palette, the type
-//! ramp, chips and the rail, the [`Kit`] a page paints with and its specimen
-//! swatches, and the page scaffolding.
-//!
-//! [`Kit`]: kit::Kit
+//! ramp, chips and the page scaffolding.
 //!
 //! Every scaffold color is a role of the palette the shown scheme wears, so the tour shows the
 //! stock look in either scheme. Pages never paint their own root or header; they emit `Section`s,
@@ -10,13 +7,8 @@
 
 pub(crate) mod chip;
 pub(crate) mod demo_cell;
-pub(crate) mod dialog;
-pub(crate) mod kit;
 pub(crate) mod knob;
-pub(crate) mod per_scheme;
-pub(crate) mod rail;
 pub(crate) mod section;
-pub(crate) mod tokens;
 
 /// The checked spelling of an API a page shows: expands to the path as text after the compiler
 /// resolves it, so a rename breaks the build.
@@ -46,22 +38,18 @@ pub(crate) use api;
 use std::panic::Location;
 
 use palantir::{
-    Axis, Block, Border, Checkbox, Chrome, ColorScheme, Configure, Corners, Expander, FontWeight,
-    Panel, RadioGroup, RadioOptions, RgbaF32, SizeSpec, Text, TextInput, TextStyle, TextWrap, Ui,
-    VAlign, WidgetId, fmt,
+    Axis, Block, Border, Checkbox, Chrome, Configure, Corners, Expander, FontWeight, Panel,
+    RadioGroup, RadioOptions, RgbaF32, SizeSpec, Text, TextInput, TextStyle, TextWrap, Ui, VAlign,
+    WidgetId, fmt,
 };
 
-use crate::scaffold::tokens::M;
-use crate::scaffold::tokens::MEASURE;
+use crate::look::tokens::M;
+use crate::look::tokens::MEASURE;
 
-use crate::scaffold::kit::Kit;
+use crate::look::kit::Kit;
 
 /// Bright demo surface, for drop shadows and dark strokes, in either scheme.
 const LIGHT_WELL: RgbaF32 = RgbaF32::hex(0xc8ccd2);
-
-/// The ink on a swatch, in either scheme: [`Swatches::solve`](kit::Swatches::solve) holds every
-/// swatch to it.
-const SWATCH_INK: RgbaF32 = RgbaF32::hex(0x14161a);
 
 pub(crate) const PAGE_GAP: f32 = 2.0 * M.space.lg;
 const TITLE_GAP: f32 = M.space.md;
@@ -75,17 +63,10 @@ pub(crate) const CELL_PADDING: f32 = M.space.sm;
 pub(crate) const RADIUS: f32 = M.radius.card;
 
 /// A section's title: `Metrics`' 16 px title, semibold, as Fluent 2's Subtitle 2.
-const fn section_style(k: Kit) -> TextStyle {
+pub(crate) const fn section_style(k: Kit) -> TextStyle {
     k.t.body()
         .with_font_size(M.text.title)
         .with_weight(FontWeight::SEMI_BOLD)
-}
-
-/// [`SWATCH_INK`] at the caption size, for a label on a swatch fill.
-pub(crate) const fn on_swatch_style() -> TextStyle {
-    TextStyle::stock(ColorScheme::Dark)
-        .with_font_size(M.text.caption)
-        .with_color(SWATCH_INK)
 }
 
 pub(crate) fn swatch_chrome(c: RgbaF32) -> Chrome {
@@ -235,21 +216,6 @@ pub(crate) fn tiles(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
         .gap(TILE_GAP)
         .line_gap(TILE_GAP)
         .show(ui, body);
-}
-
-/// The least `x` in `0..=1` that `reaches` holds for, `reaches` turning true once as `x` rises
-/// and holding at 1: 24 halvings, as many as an f32 mantissa holds bits.
-pub(crate) fn bisect(reaches: impl Fn(f32) -> bool) -> f32 {
-    let (mut lo, mut hi) = (0.0_f32, 1.0_f32);
-    for _ in 0..24 {
-        let mid = f32::midpoint(lo, hi);
-        if reaches(mid) {
-            hi = mid;
-        } else {
-            lo = mid;
-        }
-    }
-    hi
 }
 
 #[cfg(test)]

@@ -34,7 +34,7 @@ impl<T> PerScheme<T> {
 
 #[cfg(test)]
 mod tests {
-    use crate::scaffold::per_scheme::PerScheme;
+    use crate::look::per_scheme::PerScheme;
     use palantir::ColorScheme;
 
     /// Each scheme reads and writes its own value: made from the scheme, a write to dark leaves

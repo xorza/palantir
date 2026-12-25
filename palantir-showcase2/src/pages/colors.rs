@@ -4,12 +4,12 @@
 //! The field and both bars are exact per texel, so the Okhsv square keeps one brightness across
 //! the hue circle where HSV does not; switch the model under the panel to compare.
 
-use crate::appearance::Appearance;
+use crate::look::appearance::Appearance;
+use crate::look::kit::{Kit, Swatches};
+use crate::look::tokens::M;
 use crate::scaffold;
 use crate::scaffold::api;
-use crate::scaffold::kit::{Kit, Swatches};
 use crate::scaffold::section::Section;
-use crate::scaffold::tokens::M;
 use palantir::{
     Button, ColorButton, ColorCoords, ColorField, ColorModel, ColorPicker, ColorStrip, ColorSwatch,
     Configure, Panel, RgbaF32, Sizing, SwatchRow, Ui, VAlign, WidgetId,

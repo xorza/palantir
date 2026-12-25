@@ -7,8 +7,8 @@ license = "(MIT OR Apache-2.0) AND OFL-1.1"
 publish = false
 repository = "https://github.com/xorza/palantir"
 description = """
-The next tour of palantir's widgets, reworked page by page beside `palantir-showcase` until it
-takes its place
+The second tour of palantir, beside `palantir-showcase`: whole sample apps, and one large stage for
+each feature with its code
 """
 
 [lib]

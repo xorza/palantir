@@ -3,13 +3,13 @@
 
 use std::time::Duration;
 
-use crate::appearance::Appearance;
+use crate::dialog::Dialog;
+use crate::look::appearance::Appearance;
+use crate::look::kit::Kit;
+use crate::look::tokens::M;
 use crate::scaffold;
 use crate::scaffold::api;
-use crate::scaffold::dialog::Dialog;
-use crate::scaffold::kit::Kit;
 use crate::scaffold::section::Section;
-use crate::scaffold::tokens::M;
 use palantir::{
     Align, Anchor, AnchorAlign, Axis, Block, Button, Checkbox, Configure, Justify, Key, Menu,
     MenuBar, MenuItem, MenuSeparator, MenuTheme, Modal, Panel, Popup, PopupTrigger, Response,

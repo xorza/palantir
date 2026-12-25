@@ -2,10 +2,10 @@
 //! negative margins; the clip mode decides what survives, and padding moves the boundary to the
 //! content rect. `TranslateScale` applies to whole subtrees, stroke widths included.
 
+use crate::look::kit::Kit;
 use crate::scaffold;
 use crate::scaffold::api;
 use crate::scaffold::demo_cell::{DemoCell, Surface};
-use crate::scaffold::kit::Kit;
 use crate::scaffold::knob::Knob;
 use crate::scaffold::section::Section;
 use palantir::glam::Vec2;
