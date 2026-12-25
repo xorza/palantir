@@ -298,13 +298,13 @@ pub(crate) use choice;
 
 /// A knob's value as the code shows it.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Shown {
+pub(crate) struct Shown {
     pub(super) field: &'static str,
     pub(super) value: ShownValue,
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) enum ShownValue {
+pub(crate) enum ShownValue {
     Number { value: f32, decimals: usize },
     Count(i32),
     Code(&'static str),

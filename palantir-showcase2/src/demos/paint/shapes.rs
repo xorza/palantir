@@ -8,6 +8,7 @@ use palantir::{Border, Configure, Mesh, Paint, Panel, Rect, RgbaF32, Shape, Sizi
 use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
+use crate::page::Page;
 use crate::stage::inspector::{Choice, Inspector, Number, choice};
 use crate::stage::{self, Demo, Preset};
 
@@ -63,7 +64,7 @@ impl Demo for Shapes {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Paint,
-            seen_in: &[],
+            seen_in: &[Page::Telemetry],
             apis: &[
                 api!(Shape::rect),
                 api!(Shape::circle),

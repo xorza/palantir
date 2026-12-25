@@ -577,6 +577,10 @@ the only channels between a page and what surrounds it, and each is a field of t
   widget's id: a pin reads the last frame's rect and floats over a scroll's edge.
 - **Settings is a telescope mount's**, checked and saved as one, so forms and validation have a reason.
 - **A sample's header has no button to its code**, as it names the source file already.
+- **Telemetry names Strokes, Shapes, Containers and Frames as its parts**, not Motion: a clock that asks
+  for a frame each frame while it plays, and for none else, is what Frames is about.
+- **Home marks no line of the counter's code**, as the count stands above it. Under 900 px of page the
+  example goes below the pitch and the page scrolls, as the code does not fit beside it.
 
 # Part 2: Plan
 
@@ -586,13 +590,6 @@ its own but what palantir forces on it, and it is never removed.
 
 Each batch from 4 on deletes the old page files it replaces, and each helper of `src/scaffold/` with its
 last caller.
-
-## 8. Home, Settings and Telemetry
-
-- [ ] Telemetry.
-- [ ] Home. The trails are paint-only, so the page asks one record at their end through
-  `Ui::request_repaint_after` to bring the count up to date. Tests: no frame follows that one, and
-  reduced motion paints the trails at their end from the start.
 
 ## 9. Develop and Patchbay
 

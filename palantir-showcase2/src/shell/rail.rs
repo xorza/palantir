@@ -127,8 +127,10 @@ impl Rail {
             };
             let section = Section::of(entry.kind);
             if above != Some(section) {
-                if above.map(Section::title) != Some(section.title()) {
-                    heading(ui, k.t, section.title());
+                if let Some(title) = section.title()
+                    && above.and_then(Section::title) != Some(title)
+                {
+                    heading(ui, k.t, title);
                 }
                 if let Section::Features(group) = section {
                     let open = searching || self.open[group as usize];
@@ -145,7 +147,7 @@ impl Rail {
                     }
                     Row { nest: NEST, ..row }
                 }
-                Section::Samples | Section::Checks => row,
+                Section::Home | Section::Samples | Section::Checks => row,
             };
             if look.row(ui, item_id(found), row) {
                 app.goto(found);
@@ -184,6 +186,7 @@ impl Rail {
 /// The run of the list a page stands in.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Section {
+    Home,
     Samples,
     Features(Group),
     Checks,
@@ -192,17 +195,20 @@ enum Section {
 impl Section {
     const fn of(kind: PageKind) -> Self {
         match kind {
+            PageKind::Home => Self::Home,
             PageKind::Sample => Self::Samples,
             PageKind::Feature(feature) => Self::Features(feature.group),
             PageKind::Checks => Self::Checks,
         }
     }
 
-    const fn title(self) -> &'static str {
+    /// What stands over its rows; Home, one row at the top, needs nothing.
+    const fn title(self) -> Option<&'static str> {
         match self {
-            Self::Samples => "Samples",
-            Self::Features(_) => "Features",
-            Self::Checks => "By hand",
+            Self::Home => None,
+            Self::Samples => Some("Samples"),
+            Self::Features(_) => Some("Features"),
+            Self::Checks => Some("By hand"),
         }
     }
 }

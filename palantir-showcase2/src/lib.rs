@@ -16,6 +16,7 @@ mod demos;
 mod dialog;
 mod entry;
 mod error;
+mod home;
 mod job;
 mod look;
 mod made_image;

@@ -101,7 +101,7 @@ impl Listing {
         Self { lines, runs }
     }
 
-    pub(super) fn show(&self, ui: &mut Ui, k: Kit, values: &[Shown], marked: Option<&str>) {
+    pub(crate) fn show(&self, ui: &mut Ui, k: Kit, values: &[Shown], marked: Option<&str>) {
         Panel::zstack()
             .id_salt("code")
             .size(SizeSpec::FILL)

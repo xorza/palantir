@@ -33,14 +33,17 @@ use crate::demos::respond::focus::Focus;
 use crate::demos::respond::motion::Motion;
 use crate::demos::respond::windows::Windows;
 use crate::entry::{Entry, PageKind};
+use crate::home;
 use crate::page::Page;
-use crate::samples::settings;
+use crate::samples::{settings, telemetry};
 use crate::stage::Demo;
 
 /// `page`'s content.
 pub(crate) const fn entry(page: Page) -> &'static Entry {
     match page {
+        Page::Home => home::ENTRY,
         Page::Settings => settings::ENTRY,
+        Page::Telemetry => telemetry::ENTRY,
         Page::Sizing => SizingDemo::ENTRY,
         Page::Containers => Containers::ENTRY,
         Page::Text => Texts::ENTRY,
@@ -92,7 +95,7 @@ pub(crate) fn matching(query: &str) -> impl DoubleEndedIterator<Item = Page> {
         } = entry(page);
         let apis = match kind {
             PageKind::Feature(feature) => feature.apis,
-            PageKind::Sample | PageKind::Checks => &[],
+            PageKind::Home | PageKind::Sample | PageKind::Checks => &[],
         };
         [label, blurb]
             .into_iter()
@@ -182,7 +185,7 @@ mod tests {
             .into_iter()
             .map(|page| match catalog::entry(page).kind {
                 PageKind::Feature(feature) => Some(feature.group),
-                PageKind::Sample | PageKind::Checks => None,
+                PageKind::Home | PageKind::Sample | PageKind::Checks => None,
             })
             .collect();
         groups.dedup();

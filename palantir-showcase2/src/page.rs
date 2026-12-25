@@ -3,7 +3,9 @@
 /// A page of the tour, in the rail's order.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Page {
+    Home,
     Settings,
+    Telemetry,
     Sizing,
     Containers,
     Text,
@@ -39,8 +41,10 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 35] = [
+        Self::Home,
         Self::Settings,
+        Self::Telemetry,
         Self::Sizing,
         Self::Containers,
         Self::Text,

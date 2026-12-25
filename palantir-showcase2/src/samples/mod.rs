@@ -2,6 +2,7 @@
 
 pub(crate) mod part;
 pub(crate) mod settings;
+pub(crate) mod telemetry;
 
 use palantir::{Configure, Panel, Sizing, Text, Ui, VAlign};
 

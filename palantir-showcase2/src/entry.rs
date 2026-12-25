@@ -21,6 +21,7 @@ pub(crate) struct Entry {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum PageKind {
+    Home,
     /// A small app of its own.
     Sample,
     Feature(Feature),

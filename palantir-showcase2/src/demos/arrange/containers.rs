@@ -12,6 +12,7 @@ use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::kit::on_swatch_style;
 use crate::look::tokens::M;
+use crate::page::Page;
 use crate::stage::inspector::{Choice, Inspector, Number, choice};
 use crate::stage::{self, Demo, Preset};
 
@@ -88,7 +89,7 @@ impl Demo for Containers {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Arrange,
-            seen_in: &[],
+            seen_in: &[Page::Telemetry],
             apis: &[
                 api!(Panel::hstack),
                 api!(Panel::vstack),

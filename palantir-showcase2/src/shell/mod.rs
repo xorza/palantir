@@ -107,6 +107,10 @@ impl Shell {
     /// The page, on the window's ground: its header, then its body.
     fn card(&mut self, ui: &mut Ui, k: Kit) {
         let entry = catalog::entry(self.page);
+        if matches!(entry.kind, PageKind::Home) {
+            (entry.show)(ui, &mut self.app, k);
+            return;
+        }
         Panel::vstack()
             .size(SizeSpec::FILL)
             .padding(M.space.xl)
@@ -115,7 +119,9 @@ impl Shell {
                 header(ui, entry, &mut self.app, k);
                 // Keyed by page so scroll offsets don't carry over.
                 match entry.kind {
-                    PageKind::Sample | PageKind::Feature(_) => (entry.show)(ui, &mut self.app, k),
+                    PageKind::Home | PageKind::Sample | PageKind::Feature(_) => {
+                        (entry.show)(ui, &mut self.app, k);
+                    }
                     PageKind::Checks => {
                         Scroll::vertical()
                             .id_salt(entry.label)
@@ -195,7 +201,7 @@ fn header(ui: &mut Ui, entry: &Entry, app: &mut AppState, k: Kit) {
                             app.shows_parts = !app.shows_parts;
                         }
                     }
-                    PageKind::Checks => {}
+                    PageKind::Home | PageKind::Checks => {}
                 }
             });
             line("blurb").show(ui, |ui| {

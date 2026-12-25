@@ -129,7 +129,7 @@ mod tests {
                 .into_iter()
                 .filter(|&page| match catalog::entry(page).kind {
                     PageKind::Feature(feature) => feature.seen_in.contains(&sample),
-                    PageKind::Sample | PageKind::Checks => false,
+                    PageKind::Home | PageKind::Sample | PageKind::Checks => false,
                 })
                 .collect();
             assert!(!seen.is_empty(), "{sample:?}");

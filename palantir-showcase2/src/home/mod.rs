@@ -1,0 +1,435 @@
+//! Home: what palantir is, in a sky the GPU draws, a counter beside its own code, and the samples.
+
+use std::time::Duration;
+
+use palantir::glam::Vec2;
+use palantir::{
+    Axis, Button, Chrome, ColorEffect, Configure, CubicBezier, EffectName, EffectPaint,
+    EffectParams, EffectSource, Justify, LineCap, PaintAnimation, PaintRepeat, Panel, Rect,
+    Reduction, RgbaF32, Scroll, Shape, Size, SizeSpec, Sizing, Stroke, Text, TextStyle, TextWrap,
+    Ui, VAlign, WidgetId, fmt,
+};
+
+use crate::app_state::AppState;
+use crate::catalog;
+use crate::entry::{Entry, PageKind, source};
+use crate::look::kit::Kit;
+use crate::look::tokens::M;
+use crate::page::Page;
+use crate::stage::listing::Listing;
+
+pub(crate) const ENTRY: &Entry = &Entry {
+    kind: PageKind::Home,
+    label: "Home",
+    blurb: "What palantir is, and small apps made with it.",
+    gestures: &[],
+    source: source!("src/home/mod.rs"),
+    show,
+};
+
+#[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable, EffectParams)]
+#[repr(C)]
+struct Sky {
+    pole: Vec2,
+    spacing: f32,
+    words: f32,
+    ink: RgbaF32,
+    cool: RgbaF32,
+    warm: RgbaF32,
+    accent: RgbaF32,
+}
+
+const TRAILS: EffectName<Sky, ColorEffect> =
+    EffectName::named("showcase2.trails").expect("the name fits");
+/// `DRAW_S` of `trails.wgsl`.
+const DRAW: Duration = Duration::from_secs(8);
+
+#[derive(Debug)]
+struct Home {
+    counter: Counter,
+    code: Listing,
+    opened: Option<Opened>,
+}
+
+impl Default for Home {
+    fn default() -> Self {
+        Self {
+            counter: Counter::default(),
+            code: Listing::of(ENTRY.source, "record"),
+            opened: None,
+        }
+    }
+}
+
+/// When the page opened, and the frames there had been.
+#[derive(Clone, Copy, Debug)]
+struct Opened {
+    at: Duration,
+    recorded: u64,
+    painted: u64,
+}
+
+/// The app of palantir's own first example, its code shown beside it.
+#[derive(Debug, Default)]
+struct Counter {
+    clicks: u32,
+}
+
+impl Counter {
+    fn record(&mut self, ui: &mut Ui) {
+        let clicks = fmt!(ui, "clicks: {}", self.clicks);
+        Text::new(clicks).show(ui);
+        if Button::new().label("click me").show(ui).clicked() {
+            self.clicks += 1;
+        }
+    }
+}
+
+fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
+    if !ui.has_effect(TRAILS) {
+        let trails = EffectSource::new(include_str!("trails.wgsl"));
+        ui.load_effect(TRAILS, trails)
+            .expect("the page's effect meets the contract");
+    }
+    ui.with_singleton::<Home, _>(|ui, home| {
+        let opened = *home.opened.get_or_insert_with(|| Opened {
+            at: ui.now(),
+            recorded: ui.record_frame_idx(),
+            painted: ui.render_frame_idx(),
+        });
+        let id = WidgetId::from_hash("showcase::home::page");
+        let narrow = ui.tracked_size(id).is_some_and(|size| size.w < NARROW);
+        if narrow {
+            Scroll::vertical()
+                .id(id)
+                .size(SizeSpec::FILL)
+                .show(ui, |ui| {
+                    Panel::vstack().size(SizeSpec::FILL_W).show(ui, |ui| {
+                        hero(ui, app, k, home, opened, Axis::Y);
+                        samples(ui, app, k, opened);
+                    });
+                });
+        } else {
+            Panel::vstack().id(id).size(SizeSpec::FILL).show(ui, |ui| {
+                hero(ui, app, k, home, opened, Axis::X);
+                samples(ui, app, k, opened);
+            });
+        }
+    });
+}
+
+/// The page's width under which the example goes below the pitch and the page scrolls.
+const NARROW: f32 = 900.0;
+
+/// The pitch and the example over the sky, side by side along x or one under the other along y.
+fn hero(ui: &mut Ui, app: &mut AppState, k: Kit, home: &mut Home, opened: Opened, axis: Axis) {
+    let (stack, height, words) = match axis {
+        Axis::X => (Panel::hstack(), Sizing::FILL, 0.5),
+        Axis::Y => (Panel::vstack(), Sizing::HUG, 0.66),
+    };
+    Panel::zstack()
+        .id_salt("hero")
+        .size((Sizing::FILL, height))
+        .clip_rect()
+        .show(ui, |ui| {
+            let sky = Sky {
+                pole: Vec2::new(0.66, 0.46),
+                spacing: 15.0,
+                words,
+                ink: k.t.ink,
+                cool: k.swatch.teal,
+                warm: k.swatch.orange,
+                accent: k.t.accent,
+            };
+            // The painter keeps the clock: no frame records while the trails draw. Under reduced
+            // motion they stand drawn from the start.
+            if let Some(trails) = ui.add_shape(Shape::rect(), EffectPaint::new(TRAILS, sky)) {
+                let once = PaintRepeat::Once {
+                    started_at: opened.at,
+                };
+                trails.animate(PaintAnimation::clock().with_period(DRAW).with_repeat(once));
+            }
+            stack
+                .id_salt("over the sky")
+                .size((Sizing::FILL, height))
+                .padding(2.0 * M.space.xl)
+                .gap(2.0 * M.space.xl)
+                .child_align(VAlign::Center)
+                .show(ui, |ui| {
+                    pitch(ui, app, k);
+                    example(ui, k, home);
+                });
+        });
+}
+
+fn pitch(ui: &mut Ui, app: &mut AppState, k: Kit) {
+    Panel::vstack()
+        .id_salt("pitch")
+        .size(SizeSpec::FILL_W)
+        .gap(M.space.lg)
+        .show(ui, |ui| {
+            Text::new("See it, change it, read the code that drew it")
+                .style(&k.t.title().with_font_size(40.0))
+                .size(SizeSpec::FILL_W)
+                .max_size((460.0, f32::INFINITY))
+                .text_wrap(TextWrap::WrapWithOverflow)
+                .show(ui);
+            let what = "palantir is an immediate-mode GUI library for Rust. This window is made \
+                        with it, down to the star trails.";
+            Text::new(what)
+                .style(&k.t.dim().with_font_size(M.text.title))
+                .size(SizeSpec::FILL_W)
+                .max_size((460.0, f32::INFINITY))
+                .text_wrap(TextWrap::WrapWithOverflow)
+                .show(ui);
+            Panel::hstack().gap(M.space.md).show(ui, |ui| {
+                let accent = app.appearance.accent_button(ui.color_scheme());
+                let sample = Button::new().label("Open a sample").style(&accent);
+                if sample.show(ui).clicked() {
+                    app.goto(Page::Telemetry);
+                }
+                if Button::new().label("Try a feature").show(ui).clicked() {
+                    app.goto(Page::Shadows);
+                }
+            });
+            Text::new("cargo add palantir")
+                .style(&k.t.mono(k.t.ink_dim))
+                .show(ui);
+        });
+}
+
+/// The counter over the code it was recorded by.
+fn example(ui: &mut Ui, k: Kit, home: &mut Home) {
+    let card = k.t.card();
+    let fill = k.t.ground.with_alpha(0.86);
+    Panel::vstack()
+        .id_salt("example")
+        .size((Sizing::fill(1.0), Sizing::HUG))
+        .max_size((560.0, f32::INFINITY))
+        .padding(M.space.lg)
+        .gap(M.space.lg)
+        .chrome(card.with_fill(fill))
+        .show(ui, |ui| {
+            Panel::vstack()
+                .id_salt("counter")
+                .gap(M.space.md)
+                .show(ui, |ui| home.counter.record(ui));
+            Panel::zstack()
+                .id_salt("code")
+                .size((Sizing::FILL, Sizing::fixed(CODE_H)))
+                .show(ui, |ui| home.code.show(ui, k, &[], None));
+        });
+}
+
+/// The counter's five lines and the listing's own padding.
+const CODE_H: f32 = 132.0;
+
+const SAMPLES: [Sample; 2] = [
+    Sample {
+        page: Page::Settings,
+        line: "Forms and a dialog",
+        picture: settings,
+    },
+    Sample {
+        page: Page::Telemetry,
+        line: "Charts on one clock",
+        picture: telemetry,
+    },
+];
+
+#[derive(Debug)]
+struct Sample {
+    page: Page,
+    line: &'static str,
+    /// Draws in [`PICTURE`].
+    picture: fn(&mut Ui, Pens),
+}
+
+fn samples(ui: &mut Ui, app: &mut AppState, k: Kit, opened: Opened) {
+    Panel::vstack()
+        .id_salt("samples")
+        .size(SizeSpec::FILL_W)
+        .padding(M.space.xl)
+        .gap(M.space.lg)
+        .chrome(Chrome::new(k.t.ground))
+        .show(ui, |ui| {
+            Panel::hstack()
+                .size(SizeSpec::FILL_W)
+                .justify(Justify::SpaceBetween)
+                .child_align(VAlign::Center)
+                .show(ui, |ui| {
+                    Text::new("Small apps to take apart")
+                        .style(&k.t.subtitle())
+                        .show(ui);
+                    count(ui, k, opened);
+                });
+            Panel::hstack()
+                .id_salt("cards")
+                .size(SizeSpec::FILL_W)
+                .gap(M.space.lg)
+                .show(ui, |ui| {
+                    for sample in &SAMPLES {
+                        if card(ui, app, k, sample) {
+                            app.goto(sample.page);
+                        }
+                    }
+                });
+        });
+}
+
+/// What the trails cost: frames painted, none of them recorded. A record comes once, as they end, to
+/// bring the count up to date.
+fn count(ui: &mut Ui, k: Kit, opened: Opened) {
+    let ends = opened.at + DRAW;
+    let line = if ui.reductions().motion == Reduction::Reduced {
+        ui.intern("The trails stand still, as the system asks.")
+    } else if ui.now() < ends {
+        ui.request_repaint_after(ends - ui.now());
+        ui.intern("The trails are drawn as they are painted: nothing records.")
+    } else {
+        let painted = ui.render_frame_idx() - opened.painted;
+        let recorded = ui.record_frame_idx() - opened.recorded;
+        fmt!(ui, "Frames painted: {painted}, recorded: {recorded}.")
+    };
+    Text::new(line).style(&k.t.caption()).show(ui);
+}
+
+const CARD_H: f32 = 136.0;
+/// Where a card's picture lies.
+const PICTURE: Rect = Rect::new(16.0, 16.0, 132.0, 60.0);
+
+/// A sample's card, one button; whether it was clicked.
+fn card(ui: &mut Ui, app: &AppState, k: Kit, sample: &Sample) -> bool {
+    let entry = catalog::entry(sample.page);
+    let look = &app.appearance.quiet(ui.color_scheme()).preset;
+    Button::new()
+        .id(WidgetId::from_hash(("showcase::home", sample.page)))
+        .style(look)
+        .size((Sizing::FILL, Sizing::fixed(CARD_H)))
+        .padding(0.0)
+        .show_with(ui, |ui, _| {
+            let pens = Pens {
+                ink: k.t.ink,
+                dim: k.t.ink_faint,
+                ground: k.t.ground,
+            };
+            (sample.picture)(ui, pens);
+            let mut say = |text: &'static str, style: TextStyle, y: f32| {
+                let text = Shape::text(text, style.font());
+                ui.add_shape(text.at_origin(Vec2::new(PICTURE.min.x, y)), style.color);
+            };
+            say(entry.label, k.t.strong(), 90.0);
+            say(sample.line, k.t.caption(), 110.0);
+        })
+        .response
+        .clicked()
+}
+
+/// What a picture is drawn with: its subject, and what stands around it.
+#[derive(Clone, Copy, Debug)]
+struct Pens {
+    ink: RgbaF32,
+    dim: RgbaF32,
+    ground: RgbaF32,
+}
+
+impl Pens {
+    const fn subject(self) -> Stroke {
+        Stroke::new(self.ink, 2.0).with_cap(LineCap::Round)
+    }
+
+    const fn around(self) -> Stroke {
+        Stroke::new(self.dim, 2.0).with_cap(LineCap::Round)
+    }
+}
+
+/// A point of a picture, from its top-left corner.
+fn at(x: f32, y: f32) -> Vec2 {
+    PICTURE.min + Vec2::new(x, y)
+}
+
+fn dot(ui: &mut Ui, color: RgbaF32, center: Vec2, radius: f32) {
+    let round = Rect::from_center_size(center, Size::new(2.0 * radius, 2.0 * radius));
+    ui.add_shape(Shape::circle().at(round), color);
+}
+
+/// Three settings, each a line and a switch.
+fn settings(ui: &mut Ui, pens: Pens) {
+    for (y, length, on) in [(8.0, 62.0, true), (30.0, 78.0, false), (52.0, 48.0, true)] {
+        ui.add_shape(Shape::line(at(0.0, y), at(length, y)), pens.around());
+        let track = Stroke::new(if on { pens.ink } else { pens.dim }, 14.0);
+        let (left, right) = (at(105.0, y), at(117.0, y));
+        ui.add_shape(Shape::line(left, right), track.with_cap(LineCap::Round));
+        dot(ui, pens.ground, if on { right } else { left }, 4.0);
+    }
+}
+
+/// A night's seeing over its hours.
+fn telemetry(ui: &mut Ui, pens: Pens) {
+    let curve = CubicBezier {
+        p0: at(0.0, 44.0),
+        p1: at(40.0, -30.0),
+        p2: at(70.0, 78.0),
+        p3: at(132.0, 8.0),
+    };
+    ui.add_shape(Shape::cubic_bezier(curve), pens.subject());
+    ui.add_shape(Shape::line(at(0.0, 58.0), at(132.0, 58.0)), pens.around());
+    for tick in 0..=5_u8 {
+        let x = 26.4 * f32::from(tick);
+        ui.add_shape(Shape::line(at(x, 54.0), at(x, 58.0)), pens.around());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use palantir::glam::UVec2;
+    use palantir::{Harness, Preference, Reduction, UiPreferences};
+
+    use crate::home::DRAW;
+    use crate::page::Page;
+    use crate::shell::Shell;
+
+    /// The trails' clock ends when their WGSL has drawn them.
+    #[test]
+    fn the_wgsl_draws_for_as_long_as_the_clock_runs() {
+        let held = format!("const DRAW_S: f32 = {}.0;", DRAW.as_secs());
+        assert!(include_str!("trails.wgsl").contains(&held), "{held}");
+    }
+
+    /// The page asks for one record, as the trails end, and for no frame after it.
+    #[test]
+    fn no_frame_follows_the_trails() {
+        let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
+        let mut shell = Shell::open(Page::Home);
+        h.frame_app(&mut shell);
+        let report = h.frame_app(&mut shell);
+        assert!(!report.repaint_requested);
+        assert!(report.repaint_at.is_some(), "the trails draw on");
+        h.advance(DRAW);
+        h.frame_app(&mut shell);
+        let after = h.frame_app(&mut shell);
+        assert!(!after.repaint_requested);
+        assert_eq!(after.repaint_at, None, "nothing wakes the window again");
+    }
+
+    /// Under reduced motion the trails stand from the start: no frame is asked for at all.
+    #[test]
+    fn reduced_motion_draws_the_trails_at_once() {
+        let mut h = Harness::builder(UVec2::new(1440, 900)).mono().build();
+        let mut shell = Shell::open(Page::Home);
+        h.frame_app(&mut shell);
+        h.ui_mut().set_preferences(UiPreferences {
+            motion: Preference::Fixed(Reduction::Reduced),
+            ..UiPreferences::default()
+        });
+        for _ in 0..3 {
+            h.advance(Duration::from_millis(16));
+            h.frame_app(&mut shell);
+        }
+        let report = h.frame_app(&mut shell);
+        assert!(!report.repaint_requested);
+        assert_eq!(report.repaint_at, None);
+    }
+}

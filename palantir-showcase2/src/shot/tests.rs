@@ -498,12 +498,7 @@ fn a_shot_compares_with_an_earlier_run() {
 #[test]
 fn page_opens_the_window_on_a_page() {
     let mode = |args: &[&str]| Mode::of(args.iter().map(|&arg| arg.to_owned()));
-    assert!(matches!(
-        mode(&[]),
-        Ok(Mode::Window {
-            page: Page::Settings
-        })
-    ));
+    assert!(matches!(mode(&[]), Ok(Mode::Window { page: Page::Home })));
     assert!(matches!(
         mode(&["--page", "OVERLAYS"]),
         Ok(Mode::Window {
@@ -560,9 +555,11 @@ fn every_page_draws_in_dark() {
 /// Each page's census: draws, pipelines, bind groups, scissors, viewport pushes, vertex buffers and
 /// index buffers.
 #[rustfmt::skip]
-const CENSUS: [(Page, [u32; 7]); 33] = [
+const CENSUS: [(Page, [u32; 7]); 35] = [
     //                   draws  pipes  groups  scissors  viewports  vertex  index
+    (Page::Home,         [   11,    11,      3,        1,         3,     11,     8]),
     (Page::Settings,     [    3,     3,      2,        1,         1,      3,     2]),
+    (Page::Telemetry,    [    7,     7,      2,        1,         1,      7,     6]),
     (Page::Sizing,       [   11,     9,      2,        5,         1,      9,     3]),
     (Page::Containers,   [   12,    12,      2,        3,         1,     12,     5]),
     (Page::Text,         [   13,    13,      2,        3,         1,     13,     3]),
