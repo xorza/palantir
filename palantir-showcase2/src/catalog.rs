@@ -35,7 +35,7 @@ use crate::demos::respond::windows::Windows;
 use crate::entry::{Entry, PageKind};
 use crate::home;
 use crate::page::Page;
-use crate::samples::{develop, settings, telemetry};
+use crate::samples::{develop, patchbay, settings, telemetry};
 use crate::stage::Demo;
 
 /// `page`'s content.
@@ -45,6 +45,7 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
         Page::Settings => settings::ENTRY,
         Page::Develop => develop::ENTRY,
         Page::Telemetry => telemetry::ENTRY,
+        Page::Patchbay => patchbay::ENTRY,
         Page::Sizing => SizingDemo::ENTRY,
         Page::Containers => Containers::ENTRY,
         Page::Text => Texts::ENTRY,

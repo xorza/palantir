@@ -2,6 +2,7 @@
 
 pub(crate) mod develop;
 pub(crate) mod part;
+pub(crate) mod patchbay;
 pub(crate) mod settings;
 pub(crate) mod telemetry;
 

@@ -13,6 +13,7 @@ use crate::demos::extend::stepper::Stepper;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
+use crate::page::Page;
 use crate::stage::inspector::{Inspector, Number};
 use crate::stage::{self, Demo, Preset};
 
@@ -42,7 +43,7 @@ impl Demo for CustomWidget {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Extend,
-            seen_in: &[],
+            seen_in: &[Page::Patchbay],
             apis: &[
                 api!(Widget::leaf),
                 api!(Widget::response),

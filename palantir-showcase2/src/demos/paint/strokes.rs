@@ -113,7 +113,7 @@ impl Demo for Strokes {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Paint,
-            seen_in: &[Page::Telemetry],
+            seen_in: &[Page::Telemetry, Page::Patchbay],
             apis: &[
                 api!(Shape::polyline),
                 api!(Shape::cubic_bezier),

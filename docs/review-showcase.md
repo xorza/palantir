@@ -582,6 +582,9 @@ the only channels between a page and what surrounds it, and each is a field of t
 - **Develop's picture is developed on the CPU** through a table a channel, once a frame at most, and
   not by an effect: the histogram needs every texel counted. Its channels' curves are the Tabs part.
 - **`Part::show` hands the app on to its body**, as a part can hold others, a dock's panes for one.
+- **Patchbay works in Wave, Noise, Mix, Fold and Out**, a dial in each and one for Out beside the
+  monitor. A node holds what its inputs read, so no input has two wires, and a wire that would close a
+  ring is refused. Its signals are a still picture of one turn: nothing plays, so it asks for no frame.
 - **Home marks no line of the counter's code**, as the count stands above it. Under 900 px of page the
   example goes below the pitch and the page scrolls, as the code does not fit beside it.
 
@@ -593,10 +596,6 @@ its own but what palantir forces on it, and it is never removed.
 
 Each batch from 4 on deletes the old page files it replaces, and each helper of `src/scaffold/` with its
 last caller.
-
-## 9. Develop and Patchbay
-
-- [ ] Patchbay.
 
 ## 10. Benches and tests on the new showcase
 

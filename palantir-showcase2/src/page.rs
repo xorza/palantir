@@ -7,6 +7,7 @@ pub enum Page {
     Settings,
     Develop,
     Telemetry,
+    Patchbay,
     Sizing,
     Containers,
     Text,
@@ -42,11 +43,12 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 37] = [
         Self::Home,
         Self::Settings,
         Self::Develop,
         Self::Telemetry,
+        Self::Patchbay,
         Self::Sizing,
         Self::Containers,
         Self::Text,

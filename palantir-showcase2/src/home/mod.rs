@@ -4,10 +4,10 @@ use std::time::Duration;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Axis, Button, Chrome, ColorEffect, Configure, CubicBezier, EffectName, EffectPaint,
-    EffectParams, EffectSource, Justify, LineCap, PaintAnimation, PaintRepeat, Panel, Rect,
-    Reduction, RgbaF32, Scroll, Shape, Size, SizeSpec, Sizing, Stroke, Text, TextStyle, TextWrap,
-    Ui, VAlign, WidgetId, fmt,
+    Axis, Border, Button, Chrome, ColorEffect, Configure, CubicBezier, EffectName, EffectPaint,
+    EffectParams, EffectSource, Justify, LineCap, LineJoin, PaintAnimation, PaintRepeat, Panel,
+    Rect, Reduction, RgbaF32, Scroll, Shape, Size, SizeSpec, Sizing, Stroke, Text, TextStyle,
+    TextWrap, Ui, VAlign, WidgetId, fmt,
 };
 
 use crate::app_state::AppState;
@@ -224,16 +224,26 @@ fn example(ui: &mut Ui, k: Kit, home: &mut Home) {
 /// The counter's five lines and the listing's own padding.
 const CODE_H: f32 = 132.0;
 
-const SAMPLES: [Sample; 2] = [
+const SAMPLES: [Sample; 4] = [
     Sample {
         page: Page::Settings,
         line: "Forms and a dialog",
         picture: settings,
     },
     Sample {
+        page: Page::Develop,
+        line: "Panes and a curve",
+        picture: develop,
+    },
+    Sample {
         page: Page::Telemetry,
         line: "Charts on one clock",
         picture: telemetry,
+    },
+    Sample {
+        page: Page::Patchbay,
+        line: "Nodes and wires",
+        picture: patchbay,
     },
 ];
 
@@ -258,7 +268,7 @@ fn samples(ui: &mut Ui, app: &mut AppState, k: Kit, opened: Opened) {
                 .justify(Justify::SpaceBetween)
                 .child_align(VAlign::Center)
                 .show(ui, |ui| {
-                    Text::new("Small apps to take apart")
+                    Text::new("Four small apps to take apart")
                         .style(&k.t.subtitle())
                         .show(ui);
                     count(ui, k, opened);
@@ -361,6 +371,49 @@ fn settings(ui: &mut Ui, pens: Pens) {
         let (left, right) = (at(105.0, y), at(117.0, y));
         ui.add_shape(Shape::line(left, right), track.with_cap(LineCap::Round));
         dot(ui, pens.ground, if on { right } else { left }, 4.0);
+    }
+}
+
+/// A picture of the sun over hills, and the panes beside it.
+fn develop(ui: &mut Ui, pens: Pens) {
+    let frame = Rect::new(PICTURE.min.x, PICTURE.min.y, 88.0, 60.0);
+    let corners = M.radius.control;
+    ui.add_shape(
+        Shape::rect().at(frame).corners(corners),
+        Border::new(pens.dim, 2.0),
+    );
+    let hills = [
+        at(4.0, 52.0),
+        at(28.0, 26.0),
+        at(46.0, 44.0),
+        at(58.0, 34.0),
+        at(84.0, 52.0),
+    ];
+    let line = pens.subject().with_join(LineJoin::Round);
+    ui.add_shape(Shape::polyline(&hills), line);
+    dot(ui, pens.ink, at(66.0, 16.0), 6.0);
+    for (y, knob) in [(8.0, 108.0), (30.0, 122.0), (52.0, 114.0)] {
+        ui.add_shape(Shape::line(at(100.0, y), at(132.0, y)), pens.around());
+        dot(ui, pens.ink, at(knob, y), 4.0);
+    }
+}
+
+/// Two nodes wired into a third.
+fn patchbay(ui: &mut Ui, pens: Pens) {
+    for (from, to) in [(12.0, 24.0), (48.0, 36.0)] {
+        let wire = CubicBezier {
+            p0: at(40.0, from),
+            p1: at(68.0, from),
+            p2: at(64.0, to),
+            p3: at(92.0, to),
+        };
+        ui.add_shape(Shape::cubic_bezier(wire), pens.subject());
+    }
+    for (x, y) in [(0.0, 0.0), (0.0, 36.0), (92.0, 18.0)] {
+        let min = at(x, y);
+        let node = Rect::new(min.x, min.y, 40.0, 24.0);
+        let node = Shape::rect().at(node).corners(M.radius.control);
+        ui.add_shape(node, Border::new(pens.dim, 2.0));
     }
 }
 

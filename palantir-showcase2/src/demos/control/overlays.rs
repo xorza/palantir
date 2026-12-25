@@ -98,7 +98,7 @@ impl Demo for Overlays {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Control,
-            seen_in: &[Page::Settings],
+            seen_in: &[Page::Settings, Page::Patchbay],
             apis: &[
                 api!(PopupTrigger::on),
                 api!(Popup::anchor_widget),
