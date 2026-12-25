@@ -61,8 +61,11 @@ impl Listing {
     pub(crate) fn of(source: Source, function: &str) -> Self {
         let body = lexer::body(source.text, function)
             .unwrap_or_else(|| panic!("{} has no fn {function}", source.path));
-        // From the first line's indent, which the others are measured against, to the last text.
-        let body = source.text[body].trim_end().trim_start_matches('\n');
+        // From the first line's indent, which the others are measured against, to the last text. A
+        // checkout on Windows ends its lines in CRLF.
+        let body = source.text[body]
+            .trim_end()
+            .trim_start_matches(['\r', '\n']);
         let common = body
             .lines()
             .filter(|line| !line.trim().is_empty())
@@ -269,7 +272,8 @@ impl Demo for Made {
 
     /// The body alone comes out, at its own indent: the brace in the string and in the `char` close
     /// nothing. A field shows its knob's value, a float with a decimal and a count with none; one
-    /// no knob sets, a method and a name in a comment or a string stay as they are.
+    /// no knob sets, a method and a name in a comment or a string stay as they are. A file whose
+    /// lines end in CRLF gives the same.
     #[test]
     fn a_body_is_cut_and_holds_the_values() {
         let shown = |field, value| Shown { field, value };
@@ -292,6 +296,8 @@ impl Demo for Made {
         assert_eq!(listing.text(&values), text("4.0"), "one knob, its own run");
         values[1].value = ShownValue::Count(4);
         assert_eq!(listing.text(&values), text("4"));
+        let crlf = Box::leak(SHADOW.replace('\n', "\r\n").into_boxed_str());
+        assert_eq!(self::listing(crlf).text(&values), text("4"), "CRLF");
         let fields: Vec<_> = listing.fields().collect();
         assert_eq!(fields, ["color", "offset", "on", "layers"]);
     }
