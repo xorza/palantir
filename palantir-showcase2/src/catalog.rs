@@ -7,6 +7,14 @@ use crate::demos::arrange::containers::Containers;
 use crate::demos::arrange::scroll::ScrollDemo;
 use crate::demos::arrange::sizing::SizingDemo;
 use crate::demos::arrange::text::Texts;
+use crate::demos::control::buttons::Buttons;
+use crate::demos::control::choices::Choices;
+use crate::demos::control::color::ColorDemo;
+use crate::demos::control::dock::DockDemo;
+use crate::demos::control::overlays::Overlays;
+use crate::demos::control::tabs::Tabs;
+use crate::demos::control::text_field::TextFields;
+use crate::demos::control::values::Values;
 use crate::demos::light::gpu_view::Cubes;
 use crate::demos::light::materials::Materials;
 use crate::demos::light::shaders::Shaders;
@@ -16,7 +24,7 @@ use crate::demos::paint::images::Images;
 use crate::demos::paint::shadows::Shadows;
 use crate::demos::paint::shapes::Shapes;
 use crate::demos::paint::strokes::Strokes;
-use crate::entry::{Entry, Flow, Gesture, PageKind, source};
+use crate::entry::{Entry, Gesture, PageKind, source};
 use crate::page::Page;
 use crate::pages;
 use crate::stage::Demo;
@@ -29,6 +37,14 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
         Page::Text => Texts::ENTRY,
         Page::Scroll => ScrollDemo::ENTRY,
         Page::Clip => Clip::ENTRY,
+        Page::Buttons => Buttons::ENTRY,
+        Page::Choices => Choices::ENTRY,
+        Page::Values => Values::ENTRY,
+        Page::TextField => TextFields::ENTRY,
+        Page::Color => ColorDemo::ENTRY,
+        Page::Overlays => Overlays::ENTRY,
+        Page::Tabs => Tabs::ENTRY,
+        Page::Dock => DockDemo::ENTRY,
         Page::Shapes => Shapes::ENTRY,
         Page::Strokes => Strokes::ENTRY,
         Page::Gradients => Gradients::ENTRY,
@@ -41,7 +57,7 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
         Page::Controls => {
             const {
                 &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
+                    kind: PageKind::Old,
                     label: "Controls",
                     blurb: "Form controls wired together, button themes, and disclosure sections.",
                     gestures: &[
@@ -55,59 +71,10 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
                 }
             }
         }
-        Page::Colors => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
-                    label: "Colors",
-                    blurb: "The color picker, its parts on their own, and the chip that opens it.",
-                    gestures: &[
-                        Gesture::Act("drag"),
-                        Gesture::Chord(Shortcut::key(Key::Escape)),
-                    ],
-                    source: source!("src/pages/colors.rs"),
-                    show: |ui, app, k| pages::colors::build(ui, k, &mut app.appearance),
-                }
-            }
-        }
-        Page::Tabs => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
-                    label: "Tabs",
-                    blurb: "A page view bound to an index, the chip strip on its own, and overflow.",
-                    gestures: &[
-                        Gesture::Act("←→"),
-                        Gesture::Chord(Shortcut::key(Key::Home)),
-                        Gesture::Chord(Shortcut::key(Key::End)),
-                        Gesture::Chord(Shortcut::new(ShortcutMods::CTRL, Key::Tab)),
-                        Gesture::Wheel(ShortcutMods::NONE),
-                    ],
-                    source: source!("src/pages/tabs.rs"),
-                    show: |ui, _, k| pages::tabs::build(ui, k),
-                }
-            }
-        }
-        Page::Dock => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Fill),
-                    label: "Dock",
-                    blurb: "Tabbed panes that split, join and resize by drag.",
-                    gestures: &[
-                        Gesture::Act("drag chip"),
-                        Gesture::Act("drag divider"),
-                        Gesture::Act("right-click"),
-                    ],
-                    source: source!("src/pages/dock.rs"),
-                    show: |ui, _, k| pages::dock::build(ui, k),
-                }
-            }
-        }
         Page::CustomWidget => {
             const {
                 &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
+                    kind: PageKind::Old,
                     label: "Custom widget",
                     blurb: "A widget written against the public authoring API and nothing else.",
                     gestures: &[
@@ -120,45 +87,10 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
                 }
             }
         }
-        Page::Overlays => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
-                    label: "Overlays",
-                    blurb: "Popups, anchors, a modal, tooltips, context menus and a menu bar, above the main tree.",
-                    gestures: &[
-                        Gesture::Act("click"),
-                        Gesture::Act("hover"),
-                        Gesture::Act("right-click"),
-                        Gesture::Chord(Shortcut::key(Key::Escape)),
-                    ],
-                    source: source!("src/pages/overlays.rs"),
-                    show: |ui, app, k| pages::overlays::build(ui, k, &app.appearance),
-                }
-            }
-        }
-        Page::TextInput => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
-                    label: "Text input",
-                    blurb: "Single- and multi-line editors, the edges they report, and IME composition.",
-                    gestures: &[
-                        Gesture::Act("type"),
-                        Gesture::Chord(Shortcut::key(Key::Enter)),
-                        Gesture::Chord(Shortcut::key(Key::Escape)),
-                        Gesture::Act("Shift+arrows"),
-                        Gesture::Act("IME"),
-                    ],
-                    source: source!("src/pages/text_input.rs"),
-                    show: |ui, _, k| pages::text_input::build(ui, k),
-                }
-            }
-        }
         Page::FocusRing => {
             const {
                 &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
+                    kind: PageKind::Old,
                     label: "Focus & keyboard",
                     blurb: "Tab traversal, the focus ring, arrow groups, and focus that stays inside an overlay.",
                     gestures: &[
@@ -177,7 +109,7 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
         Page::Motion => {
             const {
                 &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
+                    kind: PageKind::Old,
                     label: "Motion",
                     blurb: "Easing curves, and drag handling with no tracking code.",
                     gestures: &[Gesture::Act("click"), Gesture::Act("drag")],
@@ -189,7 +121,7 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
         Page::Windows => {
             const {
                 &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
+                    kind: PageKind::Old,
                     label: "App & windows",
                     blurb: "App state passed through the record closure, a second OS window that shares it, \
                 and a window close the app can veto.",
@@ -221,7 +153,7 @@ pub(crate) fn matching(query: &str) -> impl DoubleEndedIterator<Item = Page> {
         } = entry(page);
         let apis = match kind {
             PageKind::Feature(feature) => feature.apis,
-            PageKind::Old(_) => &[],
+            PageKind::Old => &[],
         };
         [label, blurb]
             .into_iter()
@@ -248,6 +180,14 @@ mod tests {
     use crate::demos::arrange::scroll::ScrollDemo;
     use crate::demos::arrange::sizing::SizingDemo;
     use crate::demos::arrange::text::Texts;
+    use crate::demos::control::buttons::Buttons;
+    use crate::demos::control::choices::Choices;
+    use crate::demos::control::color::ColorDemo;
+    use crate::demos::control::dock::DockDemo;
+    use crate::demos::control::overlays::Overlays;
+    use crate::demos::control::tabs::Tabs;
+    use crate::demos::control::text_field::TextFields;
+    use crate::demos::control::values::Values;
     use crate::demos::light::gpu_view::Cubes;
     use crate::demos::light::materials::Materials;
     use crate::demos::light::shaders::Shaders;
@@ -294,7 +234,7 @@ mod tests {
             .into_iter()
             .map(|page| match catalog::entry(page).kind {
                 PageKind::Feature(feature) => Some(feature.group),
-                PageKind::Old(_) => None,
+                PageKind::Old => None,
             })
             .collect();
         groups.dedup();
@@ -302,6 +242,7 @@ mod tests {
             groups,
             [
                 Some(Group::Arrange),
+                Some(Group::Control),
                 Some(Group::Paint),
                 Some(Group::Light),
                 None
@@ -331,6 +272,14 @@ mod tests {
             DemoCheck::of::<Texts>(),
             DemoCheck::of::<ScrollDemo>(),
             DemoCheck::of::<Clip>(),
+            DemoCheck::of::<Buttons>(),
+            DemoCheck::of::<Choices>(),
+            DemoCheck::of::<Values>(),
+            DemoCheck::of::<TextFields>(),
+            DemoCheck::of::<ColorDemo>(),
+            DemoCheck::of::<Overlays>(),
+            DemoCheck::of::<Tabs>(),
+            DemoCheck::of::<DockDemo>(),
             DemoCheck::of::<Shapes>(),
             DemoCheck::of::<Strokes>(),
             DemoCheck::of::<Gradients>(),

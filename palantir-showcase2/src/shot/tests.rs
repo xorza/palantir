@@ -327,28 +327,29 @@ impl Drop for Scratch {
 }
 
 /// A script that opens the overlays page, opens the popup and shoots writes a PNG of the window's
-/// physical size, 640 × 400 at scale 1, whose legend lists the popup's items; an unknown page and
+/// physical size, 1000 × 680 at scale 1, whose legend lists the popup's items; an unknown page and
 /// a failed step are refused, the step by its line.
 #[test]
 fn a_script_shoots_the_open_popup() {
     let gpu = headless_test_gpu();
     let scratch = Scratch::new("popup");
-    let script =
-        Script::parse("size 640x400\npage \"OVERLAYS\"\nclick \"Edit ▾\"\nshot popup\nprobe 1,1\n")
-            .unwrap();
+    let script = Script::parse(
+        "size 1000x680\npage \"OVERLAYS\"\nclick \"Edit ▾\"\nshot popup\nprobe 1,1\n",
+    )
+    .unwrap();
     let mut report = Vec::new();
     shot::play(gpu.handles(), &script, folders(&scratch), &mut report).unwrap();
     let report = String::from_utf8(report).unwrap();
     let path = scratch.0.join("popup.png");
     let png = Image::from_png(&fs::read(&path).unwrap()).unwrap();
-    assert_eq!(png.size(), UVec2::new(640, 400));
-    let head = format!("shot {} 640x400 region 0,0,640,400 scale 1", path.display());
+    assert_eq!(png.size(), UVec2::new(1000, 680));
+    let head = format!(
+        "shot {} 1000x680 region 0,0,1000,680 scale 1",
+        path.display()
+    );
     assert!(report.starts_with(&head), "{report}");
-    for item in ["Copy", "Paste", "Delete"] {
-        assert!(
-            report.contains(&format!("  \"{item}\" ")),
-            "{item}: {report}"
-        );
+    for item in ["Copy", "Cut", "Paste"] {
+        assert!(report.contains(&format!("  \"{item} ")), "{item}: {report}");
     }
     assert!(
         report.lines().any(|line| line.starts_with("probe 1,1 #")),
@@ -414,7 +415,7 @@ fn a_shot_compares_with_an_earlier_run() {
     let mut report = Vec::new();
     shot::play(
         gpu.handles(),
-        &script("colors"),
+        &script("color"),
         against(&second, &first),
         &mut report,
     )
@@ -454,7 +455,7 @@ fn a_shot_compares_with_an_earlier_run() {
     for out in [&first.0, &respelled] {
         let refused = shot::play(
             gpu.handles(),
-            &script("colors"),
+            &script("color"),
             Folders {
                 out,
                 against: Some(&first.0),
@@ -554,13 +555,21 @@ fn every_page_draws_in_dark() {
 /// Each page's census: draws, pipelines, bind groups, scissors, viewport pushes, vertex buffers and
 /// index buffers.
 #[rustfmt::skip]
-const CENSUS: [(Page, [u32; 7]); 24] = [
+const CENSUS: [(Page, [u32; 7]); 27] = [
     //                   draws  pipes  groups  scissors  viewports  vertex  index
     (Page::Sizing,       [   11,     9,      2,        5,         1,      9,     3]),
     (Page::Containers,   [   12,    12,      2,        3,         1,     12,     5]),
     (Page::Text,         [   13,    13,      2,        3,         1,     13,     3]),
     (Page::Scroll,       [   10,     8,      2,        5,         1,      8,     1]),
     (Page::Clip,         [   20,    20,      2,        5,         1,     16,     1]),
+    (Page::Buttons,      [    5,     5,      2,        1,         1,      5,     3]),
+    (Page::Choices,      [    9,     9,      2,        3,         1,      9,     3]),
+    (Page::Values,       [   17,    17,      2,        5,         1,     17,     3]),
+    (Page::TextField,    [   11,    11,      2,        3,         1,     11,     3]),
+    (Page::Color,        [   15,    12,      7,        3,         3,     10,     3]),
+    (Page::Overlays,     [    5,     5,      2,        1,         1,      5,     3]),
+    (Page::Tabs,         [   11,    11,      2,        3,         1,     11,     3]),
+    (Page::Dock,         [   13,     8,      5,        5,         3,      8,     3]),
     (Page::Shapes,       [   17,    16,      2,        5,         1,     16,     3]),
     (Page::Strokes,      [   17,    17,      2,        3,         1,     17,     3]),
     (Page::Gradients,    [   18,    15,      2,        5,         1,     14,     1]),
@@ -571,12 +580,7 @@ const CENSUS: [(Page, [u32; 7]); 24] = [
     (Page::Shaders,      [   12,    12,      3,        3,         3,     12,     3]),
     (Page::GpuView,      [    7,     7,      4,        1,         3,      7,     1]),
     (Page::Controls,     [    5,     3,      2,        3,         1,      3,     2]),
-    (Page::Colors,       [    9,     4,      9,        1,         3,      4,     2]),
-    (Page::Tabs,         [    3,     3,      2,        1,         1,      3,     2]),
-    (Page::Dock,         [    3,     3,      2,        1,         1,      3,     2]),
     (Page::CustomWidget, [    3,     3,      2,        1,         1,      3,     2]),
-    (Page::Overlays,     [    8,     6,      6,        4,         3,      6,     3]),
-    (Page::TextInput,    [    4,     2,      2,        3,         1,      2,     1]),
     (Page::FocusRing,    [    3,     3,      2,        1,         1,      3,     2]),
     (Page::Motion,       [   12,     8,      2,        8,         1,      8,     7]),
     (Page::Windows,      [    4,     2,      2,        3,         1,      2,     1]),

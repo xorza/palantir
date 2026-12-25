@@ -118,10 +118,6 @@ impl Swatches {
             red,
         }
     }
-
-    pub(crate) const fn all(self) -> [RgbaF32; 5] {
-        [self.teal, self.orange, self.lime, self.violet, self.red]
-    }
 }
 
 #[cfg(test)]
@@ -171,7 +167,14 @@ mod tests {
         ] {
             let ground = Palette::stock(scheme).window_bg;
             let ink = on_swatch_style().color;
-            let swatches = Swatches::solve(scheme).all();
+            let solved = Swatches::solve(scheme);
+            let swatches = [
+                solved.teal,
+                solved.orange,
+                solved.lime,
+                solved.violet,
+                solved.red,
+            ];
             for ((swatch, hue), want) in swatches
                 .into_iter()
                 .zip([0.62, 0.18, 0.34, 0.87, 0.09])

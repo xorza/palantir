@@ -22,7 +22,7 @@ pub(crate) struct Entry {
 pub(crate) enum PageKind {
     Feature(Feature),
     /// A page of the first showcase, until its feature has a stage.
-    Old(Flow),
+    Old,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -36,6 +36,7 @@ pub(crate) struct Feature {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Group {
     Arrange,
+    Control,
     Paint,
     Light,
 }
@@ -46,19 +47,11 @@ impl Group {
     pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::Arrange => "Arrange",
+            Self::Control => "Control",
             Self::Paint => "Paint",
             Self::Light => "Light",
         }
     }
-}
-
-/// How the shell hosts an old page's body.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Flow {
-    /// Wrapped in a vertical `Scroll`, so it may exceed the window.
-    Scroll,
-    /// Handed the card's leftover height, for pages whose demo is a viewport.
-    Fill,
 }
 
 /// A key, a wheel or a move of the pointer; its `Display` is the platform's label.
@@ -107,12 +100,17 @@ pub(crate) use source;
 /// - `api!(Ui::keep_open)`: a value path (function, method, associated const or unit variant).
 /// - `api!(Ui::animate as fn(&mut Ui, ..) -> Animated<f32>)`: a generic function; the pointer type fixes
 ///   arguments a turbofish can't.
+/// - `api!(DockState::<Tab>::apply)`: an item of a generic type, its arguments left out of the text.
 /// - `api!(type TabbedView)`: a type, trait or module item, for a method whose generic receiver
 ///   neither form can name.
 macro_rules! api {
     ($head:ident $(:: $tail:ident)* ::<$($args:ty),+>) => {{
         let _ = $head $(:: $tail)* ::<$($args),+>;
         concat!(stringify!($head) $(, "::", stringify!($tail))*)
+    }};
+    ($head:ident ::<$($args:ty),+>:: $tail:ident) => {{
+        let _ = $head::<$($args),+>::$tail;
+        concat!(stringify!($head), "::", stringify!($tail))
     }};
     ($head:ident $(:: $tail:ident)* as $signature:ty) => {{
         let _: $signature = $head $(:: $tail)*;

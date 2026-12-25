@@ -1,0 +1,206 @@
+//! Values: a camera's exposure, slid, dragged or typed, and shown as it runs.
+
+use palantir::{
+    Configure, DragValue, Panel, ProgressBar, SizeSpec, Sizing, Slider, Spinner, Text, Ui, fmt,
+};
+
+use crate::app_state::AppState;
+use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
+use crate::look::kit::Kit;
+use crate::look::tokens::M;
+use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::{self, Demo, Preset};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Control {
+    Slider,
+    DragValue,
+    Progress,
+    Spinner,
+}
+const CONTROLS: [Choice<Control>; 4] = [
+    choice!("Slider", Control::Slider),
+    choice!("Number field", Control::DragValue),
+    choice!("Progress bar", Control::Progress),
+    choice!("Spinner", Control::Spinner),
+];
+
+#[derive(Debug)]
+pub(crate) struct Values {
+    control: Control,
+    seconds: f32,
+    most: f32,
+    step: f32,
+    speed: f32,
+    range_fill: bool,
+    disabled: bool,
+}
+
+impl Default for Values {
+    fn default() -> Self {
+        Self {
+            control: Control::Slider,
+            seconds: 120.0,
+            most: 300.0,
+            step: 1.0,
+            speed: 1.0,
+            range_fill: false,
+            disabled: false,
+        }
+    }
+}
+
+impl Demo for Values {
+    const ENTRY: &'static Entry = &Entry {
+        kind: PageKind::Feature(Feature {
+            group: Group::Control,
+            apis: &[
+                api!(type Slider),
+                api!(Slider::step),
+                api!(type DragValue),
+                api!(DragValue::speed),
+                api!(DragValue::range_fill),
+                api!(ProgressBar::new),
+                api!(Spinner::new),
+            ],
+        }),
+        label: "Values",
+        blurb: "A number to slide along, drag through or type, and how far a job has got.",
+        gestures: &[
+            Gesture::Act("drag"),
+            Gesture::Act("click to type"),
+            Gesture::Act("←→"),
+        ],
+        source: source!("src/demos/control/values.rs"),
+        show: stage::show::<Self>,
+    };
+    const PRESETS: &'static [Preset<Self>] = &[
+        Preset {
+            name: "Slider",
+            set: |d| *d = Self::default(),
+        },
+        Preset {
+            name: "In steps of 30",
+            set: |d| {
+                *d = Self {
+                    step: 30.0,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Number field",
+            set: |d| {
+                *d = Self {
+                    control: Control::DragValue,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Filled field",
+            set: |d| {
+                *d = Self {
+                    control: Control::DragValue,
+                    range_fill: true,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Progress bar",
+            set: |d| {
+                *d = Self {
+                    control: Control::Progress,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Spinner",
+            set: |d| {
+                *d = Self {
+                    control: Control::Spinner,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Disabled",
+            set: |d| {
+                *d = Self {
+                    disabled: true,
+                    ..Self::default()
+                }
+            },
+        },
+    ];
+
+    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+        let seconds = |range, step| Number {
+            range,
+            step,
+            unit: " s",
+        };
+        inspector.choice("control", &mut self.control, &CONTROLS);
+        inspector.number("most", &mut self.most, seconds(60.0..=600.0, 30.0));
+        inspector.number("step", &mut self.step, seconds(0.5..=60.0, 0.5));
+        inspector.flag("disabled", &mut self.disabled);
+        inspector.group("Number field");
+        let speed = Number {
+            range: 0.1..=10.0,
+            step: 0.1,
+            unit: " s/px",
+        };
+        inspector.number("speed", &mut self.speed, speed);
+        inspector.flag("range_fill", &mut self.range_fill);
+    }
+
+    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+        let seconds = &mut self.seconds;
+        let range = 0.0..=f64::from(self.most);
+        let share = (*seconds / self.most).min(1.0);
+        let reading = fmt!(ui, "{seconds:.1} s of {:.0}", self.most);
+        exposure_card(ui, k, self.disabled, |ui| {
+            match self.control {
+                Control::Slider => {
+                    Slider::new(seconds, range)
+                        .step(f64::from(self.step))
+                        .size(SizeSpec::FILL_W)
+                        .show(ui);
+                }
+                Control::DragValue => {
+                    DragValue::new(seconds)
+                        .range(range)
+                        .step(f64::from(self.step))
+                        .speed(f64::from(self.speed))
+                        .decimals(1)
+                        .suffix(" s")
+                        .range_fill(self.range_fill)
+                        .size((Sizing::fixed(160.0), Sizing::HUG))
+                        .show(ui);
+                }
+                Control::Progress => {
+                    ProgressBar::new(share).show(ui);
+                }
+                Control::Spinner => {
+                    Spinner::new().size(32.0).show(ui);
+                }
+            }
+            Text::new(reading).style(&k.t.mono(k.t.ink_dim)).show(ui);
+        });
+    }
+}
+
+fn exposure_card(ui: &mut Ui, k: Kit, disabled: bool, body: impl FnOnce(&mut Ui)) {
+    Panel::vstack()
+        .size((Sizing::fixed(360.0), Sizing::HUG))
+        .padding(M.space.xl)
+        .gap(M.space.lg)
+        .chrome(k.t.card())
+        .disabled(disabled)
+        .show(ui, |ui| {
+            Text::new("Exposure").style(&k.t.strong()).show(ui);
+            body(ui);
+        });
+}

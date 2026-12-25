@@ -1,0 +1,294 @@
+//! Text field: a target's name, typed on one line or several, bound live or kept until Enter.
+
+use palantir::{
+    Align, Button, Configure, EditEnd, EditableLabel, Key, Panel, Shortcut, SizeSpec, Sizing, Text,
+    TextEdit, TextEditResponse, TextWrap, Ui, WidgetId, fmt,
+};
+
+use crate::app_state::AppState;
+use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
+use crate::look::kit::Kit;
+use crate::look::tokens::M;
+use crate::stage::inspector::{Choice, Inspector, choice};
+use crate::stage::{self, Demo, Preset};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Field {
+    Bound,
+    Buffered,
+    Rename,
+}
+const FIELDS: [Choice<Field>; 3] = [
+    choice!("Bound", Field::Bound),
+    choice!("Buffered", Field::Buffered),
+    choice!("Label that edits", Field::Rename),
+];
+const ALIGNS: [Choice<Align>; 3] = [
+    choice!("Left", Align::TOP_LEFT),
+    choice!("Center", Align::TOP),
+    choice!("Right", Align::TOP_RIGHT),
+];
+
+#[derive(Debug)]
+pub(crate) struct TextFields {
+    field: Field,
+    multiline: bool,
+    most_chars: i32,
+    align: Align,
+    select_all: bool,
+    name: String,
+    edges: Edges,
+}
+
+impl Default for TextFields {
+    fn default() -> Self {
+        Self {
+            field: Field::Bound,
+            multiline: false,
+            most_chars: 60,
+            align: Align::TOP_LEFT,
+            select_all: false,
+            name: String::from("Ring Nebula"),
+            edges: Edges::default(),
+        }
+    }
+}
+
+impl Demo for TextFields {
+    const ENTRY: &'static Entry = &Entry {
+        kind: PageKind::Feature(Feature {
+            group: Group::Control,
+            apis: &[
+                api!(TextEdit::new),
+                api!(TextEdit::buffered as fn(&'static str) -> TextEdit<'static>),
+                api!(TextEdit::multiline),
+                api!(TextEdit::max_chars),
+                api!(TextEdit::select_all_on_focus),
+                api!(type EditableLabel),
+                api!(type TextEditResponse),
+                api!(Ui::clipboard),
+            ],
+        }),
+        label: "Text field",
+        blurb: "Edits the app's String as you type, or keeps its own text until Enter.",
+        gestures: &[
+            Gesture::Act("type"),
+            Gesture::Chord(Shortcut::key(Key::Enter)),
+            Gesture::Chord(Shortcut::key(Key::Escape)),
+        ],
+        source: source!("src/demos/control/text_field.rs"),
+        show: stage::show::<Self>,
+    };
+    const PRESETS: &'static [Preset<Self>] = &[
+        Preset {
+            name: "Bound",
+            set: |d| *d = Self::default(),
+        },
+        Preset {
+            name: "Buffered",
+            set: |d| {
+                *d = Self {
+                    field: Field::Buffered,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Label that edits",
+            set: |d| {
+                *d = Self {
+                    field: Field::Rename,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Several lines",
+            set: |d| {
+                *d = Self {
+                    multiline: true,
+                    most_chars: 400,
+                    name: String::from(
+                        "Clear since ten, no wind.\nThe Ring Nebula first, then the Veil.",
+                    ),
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Centered, 12 at most",
+            set: |d| {
+                *d = Self {
+                    most_chars: 12,
+                    align: Align::TOP,
+                    select_all: true,
+                    ..Self::default()
+                }
+            },
+        },
+    ];
+
+    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+        inspector.choice("field", &mut self.field, &FIELDS);
+        inspector.count("most_chars", &mut self.most_chars, 1..=400);
+        inspector.group("Bound and buffered");
+        inspector.flag("multiline", &mut self.multiline);
+        inspector.choice("align", &mut self.align, &ALIGNS);
+        inspector.flag("select_all", &mut self.select_all);
+    }
+
+    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+        let height = if self.multiline {
+            Sizing::fixed(96.0)
+        } else {
+            Sizing::HUG
+        };
+        let most = usize::try_from(self.most_chars).expect("the knob holds a count");
+        form(ui, k, |ui| {
+            let committed = match self.field {
+                Field::Rename => {
+                    let label = EditableLabel::new(self.name.as_str()).max_chars(most);
+                    label.id(field_id()).show(ui).committed_text
+                }
+                field => {
+                    let edit = match field {
+                        Field::Buffered => TextEdit::buffered(self.name.as_str()),
+                        _ => TextEdit::new(&mut self.name),
+                    };
+                    let edited = edit
+                        .id(field_id())
+                        .placeholder("a name")
+                        .max_chars(most)
+                        .multiline(self.multiline)
+                        .text_align(self.align)
+                        .select_all_on_focus(self.select_all)
+                        .size((Sizing::FILL, height))
+                        .show(ui);
+                    self.edges.record(&edited);
+                    edited.committed_text
+                }
+            };
+            if let Some(name) = committed {
+                self.name = name;
+            }
+            held(ui, k, &mut self.name);
+            self.edges.show(ui, k);
+        });
+    }
+}
+
+fn form(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
+    Panel::vstack()
+        .size((Sizing::fixed(400.0), Sizing::HUG))
+        .padding(M.space.xl)
+        .gap(M.space.md)
+        .chrome(k.t.card())
+        .show(ui, |ui| {
+            Text::new("Target").style(&k.t.strong()).show(ui);
+            body(ui);
+        });
+}
+
+/// What the app holds, with the clipboard beside it.
+fn held(ui: &mut Ui, k: Kit, name: &mut String) {
+    let line = fmt!(ui, "{name:?}, {} chars", name.chars().count());
+    Text::new(line)
+        .style(&k.t.mono(k.t.ink_dim))
+        .size(SizeSpec::FILL_W)
+        .text_wrap(TextWrap::Ellipsis)
+        .show(ui);
+    Panel::hstack().gap(M.space.sm).show(ui, |ui| {
+        if Button::new().label("Copy it").show(ui).clicked() {
+            ui.clipboard().set_text(name);
+        }
+        if Button::new().label("Paste over it").show(ui).clicked()
+            && let Ok(Some(text)) = ui.clipboard().text()
+        {
+            *name = text;
+        }
+    });
+}
+
+/// The last edges the field reported, the newest first.
+#[derive(Debug, Default)]
+struct Edges([Option<&'static str>; 5]);
+
+impl Edges {
+    fn record(&mut self, edited: &TextEditResponse) {
+        for (fired, edge) in [
+            (edited.focus_gained, "focus gained"),
+            (edited.changed, "changed"),
+            (edited.ended == Some(EditEnd::Submitted), "submitted"),
+            (edited.ended == Some(EditEnd::Canceled), "canceled"),
+            (edited.committed, "committed"),
+            (edited.focus_lost, "focus lost"),
+        ] {
+            // Typing changes the text at each key, which one line says as well as ten.
+            if fired && self.0[0] != Some(edge) {
+                self.0.rotate_right(1);
+                self.0[0] = Some(edge);
+            }
+        }
+    }
+
+    fn show(&self, ui: &mut Ui, k: Kit) {
+        let [Some(newest), ..] = self.0 else {
+            Text::new("No edge yet: click the field")
+                .style(&k.t.caption())
+                .show(ui);
+            return;
+        };
+        Panel::hstack().gap(M.space.md).show(ui, |ui| {
+            let older = self.0[1..].iter().flatten();
+            Text::new(newest).style(&k.t.mono(k.t.ink)).show(ui);
+            for (idx, edge) in older.enumerate() {
+                Text::new(*edge)
+                    .id_salt(idx)
+                    .style(&k.t.mono(k.t.ink_faint))
+                    .show(ui);
+            }
+        });
+    }
+}
+
+fn field_id() -> WidgetId {
+    WidgetId::from_hash("showcase::text_field::field")
+}
+
+#[cfg(test)]
+mod tests {
+    use palantir::glam::UVec2;
+    use palantir::{App, Harness, Key};
+
+    use crate::demos::control::text_field::{TextFields, field_id};
+    use crate::page::Page;
+    use crate::shell::{MAIN_WINDOW, Shell};
+    use crate::stage::test_internals::{demo, set_preset};
+
+    /// Typed text reaches the app's String at once from a bound field, and on Enter alone from a
+    /// buffered one.
+    #[test]
+    fn a_buffered_field_keeps_its_text_until_enter() {
+        for (preset, while_typing) in [("Bound", "Ring NebulaX"), ("Buffered", "Ring Nebula")] {
+            let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
+            let mut shell = Shell::open(Page::TextField);
+            h.frame(|ui| {
+                set_preset::<TextFields>(ui, preset);
+                shell.record(MAIN_WINDOW, ui);
+            });
+            h.frame_app(&mut shell);
+            let name =
+                |h: &mut Harness| demo::<TextFields, _>(h.ui_mut(), |fields| fields.name.clone());
+            let field = h.ui().response_for(field_id()).layout_rect.unwrap();
+            h.click(field.center());
+            h.frame_app(&mut shell);
+            h.key(Key::End);
+            h.type_text("X");
+            h.frame_app(&mut shell);
+            assert_eq!(name(&mut h), while_typing, "{preset}");
+            h.key(Key::Enter);
+            h.frame_app(&mut shell);
+            assert_eq!(name(&mut h), "Ring NebulaX", "{preset}");
+        }
+    }
+}

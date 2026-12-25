@@ -192,7 +192,7 @@ impl Section {
     const fn of(kind: PageKind) -> Self {
         match kind {
             PageKind::Feature(feature) => Self::Features(feature.group),
-            PageKind::Old(_) => Self::Old,
+            PageKind::Old => Self::Old,
         }
     }
 

@@ -556,6 +556,14 @@ the only channels between a page and what surrounds it, and each is a field of t
   the Appearance panel's row does it, and the page has a knob for the fallback.
 - **Each demo's test also sets every knob at random**, at an end or the middle of its range, as a knob
   could reach a setting the library refuses.
+- **The splitter is a layout of Containers**, not of Scroll & zoom, as it shares a pane between two
+  children and scrolls nothing.
+- **The rounded clip cases and the input method's checklist wait for Checks**, as each is a case to
+  look at, not a thing to learn.
+- **A menu in a theme of its own is left to Theme**, which holds every theme a page changes; Overlays
+  keeps one preset for each kind.
+- **`api!` names an item of a generic type**, `api!(DockState::<Tab>::apply)`, which the three forms
+  before it could not.
 
 # Part 2: Plan
 
@@ -565,11 +573,6 @@ its own but what palantir forces on it, and it is never removed.
 
 Each batch from 4 on deletes the old page files it replaces, and each helper of `src/scaffold/` with its
 last caller.
-
-## 6. Arrange and Control
-
-- [ ] Containers, Text (with a loaded font and a text probe), Scroll & zoom, Clip & transform.
-- [ ] Buttons, Choices, Values, Text field (with a buffered one), Color, Overlays, Tabs, Dock.
 
 ## 7. Respond and Extend
 

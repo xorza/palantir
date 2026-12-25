@@ -13,7 +13,7 @@ pub(crate) mod section;
 use std::panic::Location;
 
 use palantir::{
-    Axis, Border, Checkbox, Chrome, Configure, Corners, Expander, FontWeight, Panel, RadioGroup,
+    Axis, Checkbox, Chrome, Configure, Corners, Expander, FontWeight, Panel, RadioGroup,
     RadioOptions, RgbaF32, SizeSpec, Text, TextInput, TextStyle, TextWrap, Ui, VAlign, WidgetId,
     fmt,
 };
@@ -43,12 +43,6 @@ pub(crate) const fn section_style(k: Kit) -> TextStyle {
 
 pub(crate) fn swatch_chrome(c: RgbaF32) -> Chrome {
     Chrome::rounded(c, Corners::all(M.radius.control))
-}
-
-/// Raised chrome: popup bodies, right-click targets, menu surfaces.
-pub(crate) fn raised_chrome(k: Kit) -> Chrome {
-    Chrome::rounded(k.t.raised, Corners::all(RADIUS))
-        .with_border(Border::new(k.t.border, M.stroke.hairline))
 }
 
 /// Wrapping prose for demos whose rules can't be read off them, capped at a readable measure.

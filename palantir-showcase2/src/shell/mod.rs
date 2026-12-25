@@ -12,7 +12,7 @@ use palantir::{
 
 use crate::app_state::AppState;
 use crate::catalog;
-use crate::entry::{Entry, Flow, PageKind};
+use crate::entry::{Entry, PageKind};
 use crate::job::Job;
 use crate::look::kit::{Kit, Kits};
 use crate::look::tokens::{M, Tokens};
@@ -131,7 +131,7 @@ impl Shell {
                 // Keyed by page so scroll offsets don't carry over.
                 match entry.kind {
                     PageKind::Feature(_) => (entry.show)(ui, &mut self.app, k),
-                    PageKind::Old(Flow::Scroll) => {
+                    PageKind::Old => {
                         Scroll::vertical()
                             .id_salt(entry.label)
                             .size(SizeSpec::FILL)
@@ -145,13 +145,6 @@ impl Shell {
                                     .gap(PAGE_GAP)
                                     .show(ui, |ui| (entry.show)(ui, &mut self.app, k));
                             });
-                    }
-                    PageKind::Old(Flow::Fill) => {
-                        Panel::vstack()
-                            .id_salt(entry.label)
-                            .size(SizeSpec::FILL)
-                            .gap(PAGE_GAP)
-                            .show(ui, |ui| (entry.show)(ui, &mut self.app, k));
                     }
                 }
             });
