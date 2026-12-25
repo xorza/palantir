@@ -552,6 +552,10 @@ the only channels between a page and what surrounds it, and each is a field of t
   each apart from the `Listing` and the demos that call them.
 - **The code box takes a third of what the page has, 260 px at most.** At 680 px of window height a
   fixed 260 px left the stage 200.
+- **Reduced transparency is no preset of Materials.** A preset would change the whole tour's preference:
+  the Appearance panel's row does it, and the page has a knob for the fallback.
+- **Each demo's test also sets every knob at random**, at an end or the middle of its range, as a knob
+  could reach a setting the library refuses.
 
 # Part 2: Plan
 
@@ -561,11 +565,6 @@ its own but what palantir forces on it, and it is never removed.
 
 Each batch from 4 on deletes the old page files it replaces, and each helper of `src/scaffold/` with its
 last caller.
-
-## 5. Paint and Light
-
-- [ ] Shapes, Strokes (with dashes), Gradients, Images (with a streamed one), Icons, Materials, Shaders,
-  GPU view: each old tile a preset, or dropped with a line in the commit that says why.
 
 ## 6. Arrange and Control
 

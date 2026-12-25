@@ -13,8 +13,9 @@ use crate::look::quiet::Quiet;
 use crate::look::tokens::M;
 use crate::stage::Marked;
 
-/// The most characters a segmented row's labels take together; past it the choice is a list.
-const SEGMENTED_CHARS_MAX: usize = 28;
+/// The most characters a segmented row has room for at the inspector's width, each segment as wide as
+/// the longest label; past it the choice is a list.
+const SEGMENTED_CHARS_MAX: usize = 27;
 const SEGMENT_H: f32 = 22.0;
 /// The width of a flag's two segments.
 const FLAG_W: f32 = 96.0;
@@ -27,6 +28,9 @@ pub(crate) struct Inspector<'a> {
     pub(super) quiet: &'a Quiet,
     pub(super) values: &'a mut Vec<Shown>,
     pub(super) marked: &'a mut Marked,
+    /// Sets each knob in place of a person, to find a setting the stage cannot take.
+    #[cfg(test)]
+    pub(super) shake: Option<&'a mut test_internals::Shake>,
 }
 
 impl Inspector<'_> {
@@ -45,6 +49,10 @@ impl Inspector<'_> {
     }
 
     pub(crate) fn number(&mut self, field: &'static str, value: &mut f32, knob: Number) {
+        #[cfg(test)]
+        if let Some(shake) = &mut self.shake {
+            *value = shake.number(&knob.range);
+        }
         let decimals = knob.decimals();
         let text = fmt!(self.ui, "{:.*}{}", decimals, *value, knob.unit);
         self.slider(field, text.into(), &mut *value, knob.range, knob.step);
@@ -64,6 +72,10 @@ impl Inspector<'_> {
         value: &mut i32,
         range: RangeInclusive<i32>,
     ) {
+        #[cfg(test)]
+        if let Some(shake) = &mut self.shake {
+            *value = shake.count(&range);
+        }
         let text = fmt!(self.ui, "{value}");
         let range = f64::from(*range.start())..=f64::from(*range.end());
         self.slider(field, text.into(), &mut *value, range, 1.0);
@@ -81,10 +93,12 @@ impl Inspector<'_> {
         value: &mut T,
         options: &[Choice<T>],
     ) {
-        let chars: usize = options
-            .iter()
-            .map(|option| option.label.chars().count())
-            .sum();
+        #[cfg(test)]
+        if let Some(shake) = &mut self.shake {
+            *value = options[shake.below(options.len())].value;
+        }
+        let label_chars = options.iter().map(|option| option.label.chars().count());
+        let chars = options.len() * label_chars.max().unwrap_or(0);
         let ink = self.ink(field);
         let k = self.k;
         let quiet = self.quiet;
@@ -122,8 +136,11 @@ impl Inspector<'_> {
         self.note(field, ShownValue::Code(option_of(options, *value).code));
     }
 
-    #[expect(dead_code, reason = "the next pages of the plan switch things")]
     pub(crate) fn flag(&mut self, field: &'static str, value: &mut bool) {
+        #[cfg(test)]
+        if let Some(shake) = &mut self.shake {
+            *value = shake.below(2) == 1;
+        }
         let quiet = self.quiet;
         let changed = self.row(field, |ui, _| {
             RadioGroup::new(value)
@@ -148,6 +165,10 @@ impl Inspector<'_> {
     }
 
     pub(crate) fn color(&mut self, field: &'static str, value: &mut RgbaF32) {
+        #[cfg(test)]
+        if let Some(shake) = &mut self.shake {
+            *value = shake.color();
+        }
         let changed = self.row(field, |ui, _| {
             ColorButton::new(ColorPicker::new(value)).show(ui).changed
         });
@@ -308,6 +329,49 @@ impl Display for ShownValue {
                     write!(f, "RgbaF32::hexa(0x{r:02x}{g:02x}{b:02x}{a:02x})")
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+pub(super) mod test_internals {
+    use std::ops::RangeInclusive;
+
+    use palantir::{RgbaF32, SrgbaU8};
+
+    /// A run of settings that is always the same: xorshift64 from a fixed seed.
+    #[derive(Debug)]
+    pub(crate) struct Shake(u64);
+
+    impl Default for Shake {
+        fn default() -> Self {
+            Self(0x2545_f491_4f6c_dd1d)
+        }
+    }
+
+    impl Shake {
+        pub(super) fn below(&mut self, count: usize) -> usize {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            usize::try_from(self.0 >> 32).expect("32 bits fit") % count
+        }
+
+        /// Either end of the range or its middle, where a stage breaks if it does.
+        #[expect(clippy::cast_possible_truncation, reason = "a knob holds an f32")]
+        pub(super) fn number(&mut self, range: &RangeInclusive<f64>) -> f32 {
+            let (start, end) = (*range.start(), *range.end());
+            [start, f64::midpoint(start, end), end][self.below(3)] as f32
+        }
+
+        pub(super) fn count(&mut self, range: &RangeInclusive<i32>) -> i32 {
+            let (start, end) = (*range.start(), *range.end());
+            [start, i32::midpoint(start, end), end][self.below(3)]
+        }
+
+        pub(super) fn color(&mut self) -> RgbaF32 {
+            let alpha = [0, 128, 255][self.below(3)];
+            RgbaF32::from_srgba8(SrgbaU8::new(40, 120, 200, alpha))
         }
     }
 }

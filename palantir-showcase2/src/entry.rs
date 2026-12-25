@@ -37,15 +37,17 @@ pub(crate) struct Feature {
 pub(crate) enum Group {
     Arrange,
     Paint,
+    Light,
 }
 
 impl Group {
-    pub(crate) const COUNT: usize = Self::Paint as usize + 1;
+    pub(crate) const COUNT: usize = Self::Light as usize + 1;
 
     pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::Arrange => "Arrange",
             Self::Paint => "Paint",
+            Self::Light => "Light",
         }
     }
 }
@@ -108,6 +110,10 @@ pub(crate) use source;
 /// - `api!(type TabbedView)`: a type, trait or module item, for a method whose generic receiver
 ///   neither form can name.
 macro_rules! api {
+    ($head:ident $(:: $tail:ident)* ::<$($args:ty),+>) => {{
+        let _ = $head $(:: $tail)* ::<$($args),+>;
+        concat!(stringify!($head) $(, "::", stringify!($tail))*)
+    }};
     ($head:ident $(:: $tail:ident)* as $signature:ty) => {{
         let _: $signature = $head $(:: $tail)*;
         concat!(stringify!($head) $(, "::", stringify!($tail))*)

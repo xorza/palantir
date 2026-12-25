@@ -6,8 +6,7 @@ struct Params {
     color_b: vec4<f32>,
     reach: f32,
     glow: f32,
-    pad0: f32,
-    pad1: f32,
+    pad: vec2<f32>,
 }
 
 const TURN: f32 = 6.2831853;

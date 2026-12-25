@@ -87,9 +87,9 @@ pub mod internals {
 
     use crate::app_state::AppState;
     use crate::catalog;
+    use crate::demos::light::materials;
     use crate::look::kit::Kits;
     use crate::page::Page;
-    use crate::pages::materials;
     use crate::scaffold::PAGE_GAP;
 
     /// One page of the tour, its body recorded as [`Shell`](crate::Shell)'s card records it.

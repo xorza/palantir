@@ -5,8 +5,7 @@ struct Params {
     tint: vec4<f32>,
     amplitude: f32,
     wavelength: f32,
-    pad0: f32,
-    pad1: f32,
+    pad: vec2<f32>,
 }
 
 const TURN: f32 = 6.2831853;

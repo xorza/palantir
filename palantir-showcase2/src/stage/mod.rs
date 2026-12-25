@@ -77,6 +77,8 @@ struct StageState<D> {
     /// The knobs' values, as this frame's inspector drew them.
     values: Vec<Shown>,
     marked: Marked,
+    #[cfg(test)]
+    shake: Option<inspector::test_internals::Shake>,
 }
 
 impl<D: Demo> Default for StageState<D> {
@@ -89,6 +91,8 @@ impl<D: Demo> Default for StageState<D> {
             listing: Listing::of(D::ENTRY.source, "stage"),
             values: Vec::new(),
             marked: Marked::Preset(0),
+            #[cfg(test)]
+            shake: None,
         }
     }
 }
@@ -181,6 +185,8 @@ impl<D: Demo> StageState<D> {
                     quiet,
                     values: &mut self.values,
                     marked: &mut self.marked,
+                    #[cfg(test)]
+                    shake: self.shake.as_mut(),
                 });
             });
     }
@@ -222,6 +228,20 @@ pub(crate) mod test_internals {
                 check: check::<D>,
             }
         }
+    }
+
+    /// What `read` finds in the open page's demo.
+    pub(crate) fn demo<D: Demo, R>(ui: &mut Ui, read: impl FnOnce(&mut D) -> R) -> R {
+        ui.with_singleton::<StageState<D>, _>(|_, state| read(&mut state.demo))
+    }
+
+    /// Set demo `D` as its preset `name` does.
+    pub(crate) fn set_preset<D: Demo>(ui: &mut Ui, name: &str) {
+        let preset = D::PRESETS
+            .iter()
+            .find(|preset| preset.name == name)
+            .expect("the demo has the preset");
+        demo(ui, preset.set);
     }
 
     /// The code uses each API the entry lists, and in every preset it names every knob drawn.
@@ -266,6 +286,15 @@ pub(crate) mod test_internals {
             let code = code.layout_rect.expect("the page laid out");
             // The rail's 232 px and the page's 24 px of padding at each side.
             assert_eq!(code.size.w, 720.0, "{label}: {} is too wide", preset.name);
+        }
+        // Any setting a person can reach draws: 64 of them, each knob at an end or its middle.
+        for _ in 0..64 {
+            h.frame(|ui| {
+                state(ui, &mut |state| {
+                    state.shake.get_or_insert_default();
+                });
+                shell.record(MAIN_WINDOW, ui);
+            });
         }
     }
 }

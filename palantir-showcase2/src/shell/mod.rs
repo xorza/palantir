@@ -225,6 +225,7 @@ mod tests {
         ShortcutMods, UiPreferences, WidgetId,
     };
 
+    use crate::catalog;
     use crate::look::appearance::{SEEDS, accent_for};
     use crate::page::Page;
     use crate::shell::appearance_panel::accent_id;
@@ -241,7 +242,7 @@ mod tests {
     #[test]
     fn the_keyboard_searches_and_steps_through_the_pages() {
         let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(Page::Sizing);
+        let mut shell = Shell::open(Page::ALL[0]);
         let settle = |h: &mut Harness, shell: &mut Shell| {
             h.session(shell).settle().expect("the frames settle");
         };
@@ -250,30 +251,34 @@ mod tests {
 
         h.key(alt(Key::ArrowDown));
         settle(&mut h, &mut shell);
-        assert_eq!(shell.page, Page::Shadows);
+        assert_eq!(shell.page, Page::ALL[1]);
         h.key(alt(Key::ArrowUp));
         h.key(alt(Key::ArrowUp));
         settle(&mut h, &mut shell);
-        assert_eq!(shell.page, Page::Sizing, "nothing before the first page");
+        assert_eq!(shell.page, Page::ALL[0], "nothing before the first page");
 
+        let found: Vec<Page> = catalog::matching("color").collect();
+        assert!(found.len() > 1);
         h.key(Shortcut::ctrl('K'));
         settle(&mut h, &mut shell);
         assert_eq!(h.ui().focus(), Some(WidgetId::from_hash(SEARCH)));
-        h.type_text("image");
+        h.type_text("color");
         h.key(Key::Enter);
         settle(&mut h, &mut shell);
-        assert_eq!(shell.page, Page::Images, "Enter opens the first page found");
+        assert_eq!(shell.page, found[0], "Enter opens the first page found");
         assert_eq!(
             h.ui().focus(),
-            Some(rail::item_id(Page::Images)),
+            Some(rail::item_id(found[0])),
             "and focuses its item"
         );
+        for &next in &found[1..] {
+            h.key(alt(Key::ArrowDown));
+            settle(&mut h, &mut shell);
+            assert_eq!(shell.page, next, "the next found, past the rest");
+        }
         h.key(alt(Key::ArrowDown));
         settle(&mut h, &mut shell);
-        assert_eq!(shell.page, Page::GpuView, "the next found, past the rest");
-        h.key(alt(Key::ArrowDown));
-        settle(&mut h, &mut shell);
-        assert_eq!(shell.page, Page::GpuView, "nothing past the last found");
+        assert_eq!(Some(&shell.page), found.last(), "nothing past the last");
 
         h.key(Shortcut::ctrl('K'));
         settle(&mut h, &mut shell);
@@ -402,9 +407,10 @@ mod tests {
     #[test]
     fn a_page_opened_from_the_keyboard_scrolls_into_view() {
         let mut h = Harness::builder(UVec2::new(1280, 480)).mono().build();
-        let mut shell = Shell::open(Page::GpuView);
+        let [.., before_last, last] = Page::ALL;
+        let mut shell = Shell::open(before_last);
         h.session(&mut shell).settle().expect("the frames settle");
-        let item = rail::item_id(Page::Windows);
+        let item = rail::item_id(last);
         let list = WidgetId::from_hash(LIST);
         let shown = |h: &mut Harness| h.ui().response_for(item).rect.map(|rect| rect.size.h);
         assert_ne!(
@@ -415,7 +421,7 @@ mod tests {
         let before = Scroll::offset(h.ui(), list).y;
         h.key(Shortcut::new(ShortcutMods::ALT, Key::ArrowDown));
         h.session(&mut shell).settle().expect("the frames settle");
-        assert_eq!(shell.page, Page::Windows);
+        assert_eq!(shell.page, last);
         assert!(Scroll::offset(h.ui(), list).y > before, "the list scrolled");
         assert_eq!(shown(&mut h), Some(28.0), "the whole item shows");
     }

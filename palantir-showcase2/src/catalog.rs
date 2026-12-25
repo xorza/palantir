@@ -3,7 +3,15 @@
 use palantir::{Key, Shortcut, ShortcutMods};
 
 use crate::demos::arrange::sizing::SizingDemo;
+use crate::demos::light::gpu_view::Cubes;
+use crate::demos::light::materials::Materials;
+use crate::demos::light::shaders::Shaders;
+use crate::demos::paint::gradients::Gradients;
+use crate::demos::paint::icons::Icons;
+use crate::demos::paint::images::Images;
 use crate::demos::paint::shadows::Shadows;
+use crate::demos::paint::shapes::Shapes;
+use crate::demos::paint::strokes::Strokes;
 use crate::entry::{Entry, Flow, Gesture, PageKind, source};
 use crate::page::Page;
 use crate::pages;
@@ -13,7 +21,15 @@ use crate::stage::Demo;
 pub(crate) const fn entry(page: Page) -> &'static Entry {
     match page {
         Page::Sizing => SizingDemo::ENTRY,
+        Page::Shapes => Shapes::ENTRY,
+        Page::Strokes => Strokes::ENTRY,
+        Page::Gradients => Gradients::ENTRY,
         Page::Shadows => Shadows::ENTRY,
+        Page::Images => Images::ENTRY,
+        Page::Icons => Icons::ENTRY,
+        Page::Materials => Materials::ENTRY,
+        Page::Shaders => Shaders::ENTRY,
+        Page::GpuView => Cubes::ENTRY,
         Page::Controls => {
             const {
                 &Entry {
@@ -205,93 +221,6 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
                 }
             }
         }
-        Page::Shapes => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
-                    label: "Shapes",
-                    blurb: "SDF triangles and raw meshes.",
-                    gestures: &[],
-                    source: source!("src/pages/shapes.rs"),
-                    show: |ui, _, k| pages::shapes::build(ui, k),
-                }
-            }
-        }
-        Page::Strokes => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
-                    label: "Strokes",
-                    blurb: "Lines, polylines, béziers and arcs: widths, joins, caps and color.",
-                    gestures: &[],
-                    source: source!("src/pages/strokes.rs"),
-                    show: |ui, _, k| pages::strokes::build(ui, k),
-                }
-            }
-        }
-        Page::Gradients => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
-                    label: "Gradients",
-                    blurb: "Linear, radial and conic brushes, spread modes and interpolation spaces.",
-                    gestures: &[],
-                    source: source!("src/pages/gradients.rs"),
-                    show: |ui, _, k| pages::gradients::build(ui, k),
-                }
-            }
-        }
-        Page::Materials => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
-                    label: "Materials",
-                    blurb: "Materials: blur, frosted glass and glass, palantir's stock backdrop effects, on shapes and chrome.",
-                    gestures: &[],
-                    source: source!("src/pages/materials.rs"),
-                    show: |ui, _, k| pages::materials::build(ui, k),
-                }
-            }
-        }
-        Page::Effects => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
-                    label: "Effects",
-                    blurb: "App-written WGSL effects: a background, press ripples, a ring and water.",
-                    gestures: &[],
-                    source: source!("src/pages/effects/mod.rs"),
-                    show: |ui, _, k| pages::effects::build(ui, k),
-                }
-            }
-        }
-        Page::Icons => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
-                    label: "Icons",
-                    blurb: "SVG icons rasterized at the exact physical size they land on.",
-                    gestures: &[
-                        Gesture::Chord(Shortcut::ctrl('+')),
-                        Gesture::Chord(Shortcut::ctrl('-')),
-                    ],
-                    source: source!("src/pages/icons.rs"),
-                    show: |ui, _, k| pages::icons::build(ui, k),
-                }
-            }
-        }
-        Page::Images => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Scroll),
-                    label: "Images",
-                    blurb: "Fit modes, tint, tiling, and sampling under magnification and minification.",
-                    gestures: &[],
-                    source: source!("src/pages/images.rs"),
-                    show: |ui, _, k| pages::images::build(ui, k),
-                }
-            }
-        }
         Page::Motion => {
             const {
                 &Entry {
@@ -301,18 +230,6 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
                     gestures: &[Gesture::Act("click"), Gesture::Act("drag")],
                     source: source!("src/pages/motion.rs"),
                     show: |ui, _, k| pages::motion::build(ui, k),
-                }
-            }
-        }
-        Page::GpuView => {
-            const {
-                &Entry {
-                    kind: PageKind::Old(Flow::Fill),
-                    label: "GPU view",
-                    blurb: "Raw wgpu inside a widget, composited as an ordinary image.",
-                    gestures: &[Gesture::Act("drag")],
-                    source: source!("src/pages/gpu_view.rs"),
-                    show: |ui, _, k| pages::gpu_view::build(ui, k),
                 }
             }
         }
@@ -374,7 +291,15 @@ fn contains_ignoring_case(haystack: &str, needle: &str) -> bool {
 mod tests {
     use crate::catalog;
     use crate::demos::arrange::sizing::SizingDemo;
+    use crate::demos::light::gpu_view::Cubes;
+    use crate::demos::light::materials::Materials;
+    use crate::demos::light::shaders::Shaders;
+    use crate::demos::paint::gradients::Gradients;
+    use crate::demos::paint::icons::Icons;
+    use crate::demos::paint::images::Images;
     use crate::demos::paint::shadows::Shadows;
+    use crate::demos::paint::shapes::Shapes;
+    use crate::demos::paint::strokes::Strokes;
     use crate::entry::{Group, PageKind};
     use crate::page::Page;
     use crate::stage::test_internals::DemoCheck;
@@ -416,15 +341,46 @@ mod tests {
             })
             .collect();
         groups.dedup();
-        assert_eq!(groups, [Some(Group::Arrange), Some(Group::Paint), None]);
+        assert_eq!(
+            groups,
+            [
+                Some(Group::Arrange),
+                Some(Group::Paint),
+                Some(Group::Light),
+                None
+            ]
+        );
+    }
+
+    /// A feature's blurb holds to the one line its header has for it on a window of 1440 px.
+    #[test]
+    fn a_feature_s_blurb_is_one_line() {
+        for page in Page::ALL {
+            let entry = catalog::entry(page);
+            if matches!(entry.kind, PageKind::Feature(_)) {
+                let chars = entry.blurb.chars().count();
+                assert!(chars <= 110, "{}: {chars} characters", entry.label);
+            }
+        }
     }
 
     /// Each feature's code cuts and names every knob it draws in every preset, and uses each API it
     /// lists.
     #[test]
     fn each_feature_s_code_shows_its_knobs_and_apis() {
-        let checks = [DemoCheck::of::<SizingDemo>(), DemoCheck::of::<Shadows>()];
-        let mut checks = checks.into_iter();
+        let mut checks = [
+            DemoCheck::of::<SizingDemo>(),
+            DemoCheck::of::<Shapes>(),
+            DemoCheck::of::<Strokes>(),
+            DemoCheck::of::<Gradients>(),
+            DemoCheck::of::<Shadows>(),
+            DemoCheck::of::<Images>(),
+            DemoCheck::of::<Icons>(),
+            DemoCheck::of::<Materials>(),
+            DemoCheck::of::<Shaders>(),
+            DemoCheck::of::<Cubes>(),
+        ]
+        .into_iter();
         for page in Page::ALL {
             let entry = catalog::entry(page);
             if !matches!(entry.kind, PageKind::Feature(_)) {

@@ -557,7 +557,15 @@ fn every_page_draws_in_dark() {
 const CENSUS: [(Page, [u32; 7]); 24] = [
     //                   draws  pipes  groups  scissors  viewports  vertex  index
     (Page::Sizing,       [   11,     9,      2,        5,         1,      9,     3]),
+    (Page::Shapes,       [   17,    16,      2,        5,         1,     16,     3]),
+    (Page::Strokes,      [   17,    17,      2,        3,         1,     17,     3]),
+    (Page::Gradients,    [   18,    15,      2,        5,         1,     14,     1]),
     (Page::Shadows,      [   22,    20,      2,        5,         1,     19,     1]),
+    (Page::Images,       [   21,    20,      4,        3,         3,     20,     3]),
+    (Page::Icons,        [    5,     4,      2,        1,         1,      5,     1]),
+    (Page::Materials,    [   20,    19,      6,        4,         3,     19,     2]),
+    (Page::Shaders,      [   12,    12,      3,        3,         3,     12,     3]),
+    (Page::GpuView,      [    7,     7,      4,        1,         3,      7,     1]),
     (Page::Controls,     [    5,     3,      2,        3,         1,      3,     2]),
     (Page::Colors,       [    9,     4,      9,        1,         3,      4,     2]),
     (Page::Tabs,         [    3,     3,      2,        1,         1,      3,     2]),
@@ -570,15 +578,7 @@ const CENSUS: [(Page, [u32; 7]); 24] = [
     (Page::Text,         [    4,     2,      2,        3,         1,      2,     1]),
     (Page::Clip,         [    8,     3,      2,        6,         1,      3,     2]),
     (Page::Scroll,       [    7,     2,      2,        6,         1,      2,     1]),
-    (Page::Shapes,       [    3,     3,      2,        1,         1,      2,     1]),
-    (Page::Strokes,      [    3,     3,      2,        1,         1,      3,     2]),
-    (Page::Gradients,    [    5,     4,      2,        3,         1,      2,     1]),
-    (Page::Materials,    [   17,    17,     26,        8,        13,     17,     7]),
-    (Page::Effects,      [    7,     5,      3,        3,         3,      4,     1]),
-    (Page::Icons,        [    6,     2,      2,        4,         1,      3,     1]),
-    (Page::Images,       [    7,     4,      5,        3,         3,      4,     2]),
     (Page::Motion,       [   12,     8,      2,        8,         1,      8,     7]),
-    (Page::GpuView,      [    3,     3,      3,        1,         2,      3,     1]),
     (Page::Windows,      [    4,     2,      2,        3,         1,      2,     1]),
 ];
 
