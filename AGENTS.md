@@ -79,10 +79,11 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 - **wgpu comes patched from [a fork](https://github.com/xorza/wgpu)** through `[patch.crates-io]`,
   with fixes of its GL backend that no release holds yet: immediates lost on a pipeline switch,
   every draw lost once a second device closes, unclipped depth and line polygons left on by another
-  device, 32-bit float formats refused as targets and for filtering, and `WM_CLOSE` to the hidden
-  window. The patch goes with the first release that holds them. Refused: `git` beside `version` on
-  the dependency, as an app that uses wgpu too then holds two of it. Cost: cargo reads a patch from
-  the root workspace alone, so an app that runs on OpenGL states it too.
+  device, 32-bit float formats refused as targets and for filtering, `WM_CLOSE` to the hidden
+  window, an NVIDIA context held at OpenGL 3.3, which has no compute, and textures with mips refused
+  as targets below OpenGL 4.2. The patch goes with the first release that holds them. Refused: `git`
+  beside `version` on the dependency, as an app that uses wgpu too then holds two of it. Cost: cargo
+  reads a patch from the root workspace alone, so an app that runs on OpenGL states it too.
 - **Vulkan, Metal and GL; no Direct3D 12.** A machine with neither Vulkan nor GL compute gets a
   refusal that names why; CI runs Mesa's lavapipe on Windows, as
   [wgpu's CI](https://github.com/gfx-rs/wgpu/blob/trunk/.github/actions/install-mesa/action.yml)

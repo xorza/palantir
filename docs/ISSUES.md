@@ -10,3 +10,7 @@
   `SurfaceError::Lost` to `wgpu-core`, and `wgpu` drops that status, so the window keeps its last frame; on WGL it is
   `SurfaceError::Other`, which `wgpu` raises as a validation error, and that panics. Read from the source; no driver was
   made to fail.
+- **On NVIDIA's OpenGL a frame that is waited for takes about 170 ms**, an empty one too by the time of the whole test:
+  `gates::on_gpu::still_tree_frame_costs_the_empty_floor` draws 544 frames at 1280 x 800 in 94 s there, against under
+  1 s on Mesa's software OpenGL and 1 s on the same GPU's Vulkan. The time goes to the driver spinning on a clock. It is
+  the same with `WGPU_DEBUG=0` and `WGPU_VALIDATION=0`. Whether a window's frames are as slow is not tested.
