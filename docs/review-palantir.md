@@ -16,8 +16,8 @@ documented behavior.
 
 The crate's shape is right and stays: no import runs against the stated module order, no counted pointer forms a
 cycle, one frame path serves every host, and no shared handle has to go. What is wrong are single facts read
-where they no longer hold. Twelve decisions wait for the owner, under [Open decisions](#open-decisions); each has
-a pick, and the target is drawn for the picks.
+where they no longer hold. No decision is open: those of the
+owner are marked so under [Decisions](#decisions), and the target is drawn for them.
 
 ## Root causes
 
@@ -76,9 +76,20 @@ impl LoopNext {
 pub(super) fn schedule(&self, now: Instant) -> LoopNext;   // Until or Wait; no event loop
 ```
 
-*The one way out of `about_to_wait`.* Enforced by the enum: an exit that leaves a blocking control flow cannot be
-written. `about_to_wait` computes one value: `Failed` and no windows give `Exit`, windows drained in this call
-`Again`, else `schedule`.
+```rust
+// host/winit/mod.rs
+enum HostPhase<T: 'static> {
+    Bootstrap(Bootstrap<T>),
+    Running(Box<WinitRuntime<T>>),
+    /// The loop ends with this: a failure, or a quit before the first window.
+    Ended(Result<(), WinitHostError>),          // was Failed(WinitHostError)
+}
+```
+
+*`LoopNext::apply` is the one caller of `ActiveEventLoop::exit`*, which `clippy.toml` refuses elsewhere, so an exit
+that leaves a blocking control flow cannot be written. A failure and a quit before the first window set
+`HostPhase::Ended` and call nothing. `about_to_wait` computes one value: `Ended` and no windows give `Exit`,
+windows drained in this call `Again`, `Bootstrap` `Wait`, else `schedule`.
 
 ```rust
 // host/winit/recovery_backoff.rs
@@ -93,14 +104,15 @@ pub(super) struct RecoveryBackoff {
     attached: [Option<Instant>; RECOVERIES_MAX],
 }
 impl RecoveryBackoff {
-    pub(super) fn succeeded(&mut self, now: Instant);
+    /// Note a device attached at `now`, whether it holds or is lost again at once: each loss is a reset.
+    pub(super) fn note_attached(&mut self, now: Instant);
     /// Whether as many devices as a span may take were all attached inside it.
     pub(super) fn keeps_losing(&self, now: Instant) -> bool;
-    /// `Any` on the attempt that ends the wait, `Gpu` before it (open decision 11).
+    /// `Any` on the attempt that ends the wait, `Gpu` before it.
     pub(super) fn floor(&self, now: Instant) -> DeviceFloor;
 }
 
-// gpu/device/device_floor.rs (new, open decision 11)
+// gpu/device/device_floor.rs (new)
 /// The least device a search may settle on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DeviceFloor { Gpu, Any }
@@ -117,17 +129,16 @@ pub(crate) fn at(&self, now: Instant) -> Duration;   // `now()` delegates to it
 ```
 
 *`RecoveryBackoff` bounds the devices a minute takes*, not only the failed attaches; the array's length is the
-bound. *`refusal_of` is the one place a platform's refusal is not a panic.*
+bound. `succeeded` stays as it is and ends the failures alone.
+*`refusal_of` is the one place a platform's refusal is not a panic.*
 
 ### Why a frame runs
 
 ```rust
 // ui/frame_runtime/frame_cause.rs (new)
-/// What asks for a frame, the weaker first.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+/// What asks for a frame, the weaker first. No ask is `None` of an `Option`, which orders below both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum FrameCause {
-    #[default]
-    None,
     /// A frame before it left a relayout or a hover unsettled.
     Carried,
     /// Anything else: input, a wake, a resize, an animation, the app.
@@ -135,25 +146,25 @@ pub(crate) enum FrameCause {
 }
 
 // ui/frame_runtime/mod.rs: FrameRuntime
-asked: FrameCause,      // was `repaint_requested: bool`
-followed: FrameCause,   // was `follow_requested: bool`
-pub(super) const fn request_repaint(&mut self);                 // asked = Driven
-fn carry(&mut self);                                            // asked = max(asked, Carried)
+asked: Option<FrameCause>,      // was `repaint_requested: bool`
+followed: Option<FrameCause>,   // was `follow_requested: bool`
+pub(super) const fn request_repaint(&mut self);                 // asked = Some(Driven)
+fn carry(&mut self);                                            // asked = asked.max(Some(Carried))
 pub(crate) fn request_follow(&mut self, cause: FrameCause);     // keeps the stronger
-pub(super) const fn repaint_requested(&self) -> bool;           // asked != None
+pub(super) const fn repaint_requested(&self) -> bool;           // asked.is_some()
 
 // FramePlan::FullRecord, RecordedFrame
-leads: FrameCause,      // was `bool`; None: no window follows
+leads: Option<FrameCause>,      // was `bool`; None: no window follows. `RanFrame::leads` too
 
 // host/winit/window_set/mod.rs
 trait Paced { fn follow(&mut self, cause: FrameCause); /* the rest as it is */ }
-pub(super) fn run(&mut self, slot: WindowSlot, frame: impl FnOnce(&mut W) -> FrameCause);
+pub(super) fn run(&mut self, slot: WindowSlot, frame: impl FnOnce(&mut W) -> Option<FrameCause>);
 ```
 
 *An ask carries its cause to the frame it brings and to the windows that follow that frame.* `driven` is set by a
 `Driven` ask or follow, input, a close, a due record wake, or a display that changed; `comes_anyway` is
-`driven || asked == Driven`. `carry_relayout` and `carry_hover` call `carry` themselves, so their callers no longer
-ask. A frame leads with its own cause, or with `Driven` where neither an ask nor a follow brought it; one that only
+`driven || asked == Some(Driven)`. `carry_relayout` and `carry_hover` call `carry` themselves, so their callers no
+longer ask. A frame leads with its own cause, or with `Driven` where neither an ask nor a follow brought it; one that only
 follows leads `None`, one that moved an image `Driven`. A follow of a carried frame is `Carried` and resets no
 count, so two windows cannot keep each other running.
 
@@ -186,25 +197,31 @@ pub(crate) fn class_struck_at(&mut self, reader: KeyReader, class: KeyClass) -> 
 /// A click or a drag's end landed this frame: the app may move the focus as it answers, so keys wait.
 acted: bool,
 pub(super) const fn note_action(&mut self);
-/// `origins` holds each press in flight with its drag threshold; a held move past one is kept, not merged.
-pub(super) fn defer(&mut self, event: InputEvent<'_>, now: Duration, origins: &[PressOrigin]);
+/// Presses no move has taken past their drag threshold yet, held presses among them, each where it came in.
+open: [Option<PressOrigin>; PointerButton::COUNT],
+/// Note `event` as it arrives, applied or held: a press opens its button at the pointer's place, and a release, a
+/// cancel, a lost surface or a move past the threshold closes it. Whether `event` is such a move.
+pub(super) fn note_arrival(&mut self, event: &InputEvent<'_>, live: Option<Vec2>) -> bool;
+/// HeldEvent: the move took a press past its threshold, so a later move does not replace it.
+crossed: bool,
 
 // input/input_queue/mod.rs
 #[derive(Clone, Copy, Debug)]
-pub(super) struct PressOrigin { pub(super) pos: Vec2, pub(super) threshold: f32 }
+struct PressOrigin { pos: Vec2, threshold: f32 }
 
 // host/winit/input/mod.rs: KeyDownFacts
 /// The layout's key with no modifier applied (`KeyEventExtModifierSupplement::key_without_modifiers`).
 unmodified: &'a WinitKey,
 fn key_down(facts: KeyDownFacts<'_>, modifiers: ModifiersState, platform: Platform) -> Option<Press<'_>>;
 
-// input/mod.rs (open decision 5)
+// input/mod.rs
 enum TraversalMove { Step(TabDir), End(TabEnd) }
 struct Traversal { domain: TabDomain, to: TraversalMove }
 ```
 
-*`acted` holds later keys a frame*, as `command_key` does for a command; `next_frame` clears it. `defer` keeps at
-most one more event a press, so `MAX_HELD`'s reasoning stands.
+*`acted` holds later keys a frame*, as `command_key` does for a command; `next_frame` clears it. *`open` is told at
+arrival alone*, once an event, so a press that is itself held behind a click keeps its crossing move too. The queue
+keeps at most one more event a press, so `MAX_HELD`'s reasoning stands.
 
 ### Gestures
 
@@ -218,8 +235,9 @@ impl Input {
     /// The arranged layout went from `from` to `to` physical px a logical one: every position kept in logical px
     /// is said again in the new ones.
     pub(crate) fn restate_scale(&mut self, from: f32, to: f32);
-    /// The scale the arranged layout and every kept position are in.
-    pub(crate) fn arranged_scale(&self) -> f32;
+    /// The scale the arranged layout and every kept position are in; `None` before the first layout, which restates
+    /// nothing. In place of `WindowFrames::laid_out_scale`.
+    pub(crate) fn arranged_scale(&self) -> Option<f32>;
 }
 impl Capture {
     /// A press not latched yet, and the press run, move with the pointer: no travel was made.
@@ -251,6 +269,8 @@ pub(crate) fn split_key(self, key: ContentHash) -> Self;    // Splitter; a row k
 after `cascade.run`, on every host, where the scale of the cascade's key moved. `Window` loses `PointerAnchor`,
 `note_pointer` and `resync_pointer`, and the translator its `PointerTrace`. A latched drag's origin is not
 restated. *A gesture ends when its widget is hidden*, as focus does.
+`press_fraction` answers `None` where the widget's rect is empty on an axis, not where the knob leaves no travel: a
+slider's knob is as tall as the slider, so its `y` never has any.
 
 ### Text kept by presence
 
@@ -269,8 +289,9 @@ rendered: bool,
 
 *A shaped buffer that painted and that a recorded widget still answers through does not expire*: `tick_frame` files
 a due entry again while it is `rendered` and held. The age windows serve only what no row holds. A `TextSystem`
-row holds at most three keys (root, `natural`, `wrap`) and gives one up where it moves; `sync_fonts` clears `held`
-with the rows, and a dropped `TextSystem` releases its own. A debug check that `held` is empty once every
+row holds at most three keys (root, `natural`, `wrap`) and gives one up where it moves; `sync_fonts` releases
+the keys of each row it drops, as a dropped `TextSystem` does its own: the count is over every window's rows, so no
+window clears it. A debug check that `held` is empty once every
 `TextSystem` is gone enforces the pairing.
 
 ```rust
@@ -361,13 +382,26 @@ fn palantir_sdf_rounded_rect(p: vec2<f32>, size: vec2<f32>, radius: vec4<f32>) -
 fn palantir_corner_deep(s: PalantirShape, j: u32, depth: f32) -> vec2<f32>
 ```
 
+```rust
+// renderer/render_buffer/shape_header.rs
+/// The deepest any point lies inside a box of `size` with `radii` fitted: inside its edges and its arcs.
+pub(crate) fn box_inradius(size: Size, radii: Corners) -> f32;      // was the edges alone
+```
+
 *A corner's arc counts where the point lies in its square, and the distance is the largest of the edges' and the
 arcs'.* Two opposite squares may overlap, so it is a maximum and not a pick. `RoundedClip::distance` takes the same
 steps in the same order, which `the_cpu_distance_follows_the_shader` holds. In the template, for a sharp corner `j`
 beside a corner `i` with `r_i >= depth`, `r_j < depth` and `r_i + depth > side`: `R = r_i - depth`,
-`f = side_ij - r_i - depth`, `sag = R - sqrt(R² - f²)`, and `deep(j)` is today's point less `sag · normal(ij)`,
-summed over both neighbours. The end of `i`'s inner chain that faces `j` *is* `deep(j)`, so ring, band and
-interior share their vertices.
+`f = side_ij - r_i - depth`, `sag = R - sqrt(max(R² - f², 0))`, and `deep(j)` is today's point less
+`sag · normal(ij)`, summed over both neighbours. The end of `i`'s inner chain that faces `j` *is* `deep(j)`, so ring,
+band and interior share their vertices.
+
+*Here `depth` is `min(border_width + AA_HALF_WIDTH, inradius)` for every point of the inner outline*, taken once at the
+top of `palantir_template_vertex`: past half the shorter side `f² > R²`, and the point would be no number. The inradius
+counts the arcs, else a border wider than it draws the interior inside out. For a box it is the least of
+`min(w, h) / 2`; for each corner of radius `r`, with `a = w - r`, `b = h - r`, `s = a + b - r`, the root
+`s + sqrt(s² - (a² + b² - r²))` where its circle's center lies in the corner's square; and for two opposite corners
+whose squares overlap, `(r₁ + r₂ - |c₁c₂|) / 2`. A box with no radius past half its shorter side skips the last two.
 
 ### Containers and overlays
 
@@ -380,7 +414,7 @@ fn body_id(dock: WidgetId, tab: impl DockTab) -> WidgetId;
 pub(crate) fn can_split_with(&self, tab: T, group: TabGroupId) -> bool;
 fn depth_below(&self, idx: NodeIdx, id: TabGroupId, gone: Option<TabGroupId>) -> Option<u32>;
 
-// scene/scrollbars_def.rs: ScrollBounds (open decision 4)
+// scene/scrollbars_def.rs: ScrollBounds
 /// Whether an offset leaves content that has a size wholly out of view on an axis.
 pub(crate) fn strands(self, offset: Vec2, zoom: f32) -> bool;
 // widgets/scroll/scroll_state.rs
@@ -412,12 +446,13 @@ pub(crate) fn purge(&mut self);                     // RasterPass: drops the upl
 const fn backdrop_breaks(&self) -> Option<u32>;
 ```
 
-*What a frame staged is submitted by the next display frame, whoever wrote it.*
+*What a frame staged is submitted by the next display frame, whoever wrote it.* The submit comes before the streams
+are pumped, so a band goes with the frame's own submit and a streaming app that paints makes no second one.
 
 ### Public surface
 
 ```rust
-// shape/paint_animation/mod.rs (open decision 1)
+// shape/paint_animation/mod.rs
 pub enum PaintRepeat {
     Forever { started_at: Duration },       // the default, at zero
     Once { started_at: Duration },
@@ -426,16 +461,16 @@ pub enum PaintRepeat {
 }
 pub struct PaintTiming { pub period: Duration, pub repeat: PaintRepeat, pub steps: PaintSteps }
 
-// primitives/brush/gradient (open decision 2)
+// primitives/brush/gradient
 pub struct RadialGeometry { pub center: Vec2, pub radius: Vec2, pub spread: Spread }
 pub struct Gradient { pub geometry: GradientGeometry, pub ramp: ColorRamp }
 impl RadialGeometry { pub const fn with_spread(self, spread: Spread) -> Self; }
 
-// driver/error.rs (open decision 9); both enums are #[non_exhaustive]
+// driver/error.rs; both enums are #[non_exhaustive]
 LocateError::NotFinite { locator: String }
 PlayError::NotFinite
 
-// window/window_geometry.rs, window/window_placement.rs (open decision 8)
+// window/window_geometry.rs, window/window_placement.rs
 #[derive(Serialize, Deserialize)]           // deny_unknown_fields; WindowGeometry through a mirror
 pub struct WindowGeometry { .. }            // that refuses a size not positive on both axes
 ```
@@ -455,7 +490,7 @@ WinitHost<T>
    ├─ handle HostHandle<T>
    │  ├─ channel EventLoopProxy → main thread    winit's queue; Repaint held to one a window by WakeLatch
    │  └─ shared Arc<FrameLog { Mutex, Condvar }>
-   └─ owns HostPhase<T> = Bootstrap | Running(Box<WinitRuntime<T>>) | Failed(WinitHostError)
+   └─ owns HostPhase<T> = Bootstrap | Running(Box<WinitRuntime<T>>) | Ended(Result) (changed)
       └─ WinitRuntime<T>
          ├─ owns T, the app
          ├─ owns SurfaceManager ─ shared Arc<dyn InstanceDisplay>; owns the wgpu instance and adapter
@@ -499,7 +534,8 @@ WinitHost<T>
          │        │  ├─ owns Input { Arranged { Layout, Cascade }, Pointer { [Capture; 3] }, Keyboard, Ime,
          │        │  │              Focus (changed), Scopes, Policies, Watches,
          │        │  │              InputQueue (changed; at most 1024 events) }
-         │        │  ├─ owns FrameRuntime (changed) { asked, followed: FrameCause (new), Wakes, RecordBaseline }
+         │        │  ├─ owns FrameRuntime (changed) { asked, followed: Option<FrameCause>,
+         │        │  │                                Wakes, RecordBaseline }
          │        │  ├─ owns LayoutReads, OverlayStack, HostSeam ─ shared Waker(Arc<dyn Fn>)
          │        │  └─ shared UiResources
          │        ├─ owns LayoutEngine { LayoutScratch, MeasureCache, TextSystem ─ shared TextShaper }
@@ -599,7 +635,7 @@ Each entry point the target touches, through the target's functions. `◄` marks
 
 ```text
 HostDriver::about_to_wait(&ActiveEventLoop)                                   host/winit/mod.rs
-├─ Failed, or no window left                → LoopNext::Exit ◄
+├─ Ended, or no window left                 → LoopNext::Exit ◄
 ├─ WinitRuntime::drain_window_requests      → LoopNext::Again where the last window went ◄
 ├─ WinitRuntime::repaint_on_shared_change   → Paced::follow(FrameCause::Driven) on each window ◄
 ├─ WinitRuntime::schedule(&self, Instant) -> LoopNext ◄                       host/winit/runtime.rs
@@ -609,8 +645,9 @@ WinitRuntime::draw(slot, FrameTurn) -> Result<(), WinitHostError>             ho
 ├─ recover(&mut self) -> Result<(), WinitHostError>                           [I/O: GPU]
 │  ├─ RecoveryBackoff::keeps_losing(Instant) → Err(DeviceKeptLost) ◄
 │  ├─ attach_new_device → SurfaceManager::reopen(.., DeviceFloor) ◄ → HostDevice::attach
-│  └─ RecoveryBackoff::succeeded(Instant) ◄ | failed(Instant)
-└─ WindowSet::run(slot, |window| -> FrameCause) ◄                             host/winit/window_set
+│  ├─ RecoveryBackoff::note_attached(Instant) ◄, before the device's health is read
+│  └─ RecoveryBackoff::succeeded() | failed(Instant)
+└─ WindowSet::run(slot, |window| -> Option<FrameCause>) ◄                          host/winit/window_set
    ├─ Window::frame
    │  ├─ WindowSurface::prepare(&Gpu) -> Prepared                             [I/O: GPU]
    │  │  └─ Gpu::refusal_of(|| surface.configure(..)) -> Option<wgpu::Error> ◄   refused: release, so the
@@ -618,7 +655,7 @@ WinitRuntime::draw(slot, FrameTurn) -> Result<(), WinitHostError>             ho
    │  ├─ let now = Instant::now(): Visibility::restart(now), RealtimeClock::at(now) ◄
    │  ├─ HostDevice::frame → "One frame"
    │  └─ present
-   └─ Paced::follow(leads) on each other window, where leads != None ◄
+   └─ Paced::follow(cause) on each other window, where leads is Some(cause) ◄
 
 HeadlessWindow::record_frame | paint_frame                                    host/headless_window.rs
 ├─ UiResources::load_epochs() -> LoadEpochs ◄
@@ -626,10 +663,10 @@ HeadlessWindow::record_frame | paint_frame                                    ho
 └─ follow_loads(before, &mut RecordedFrame) ◄
 
 One frame                                                                     ui/window_frames/mod.rs
-WindowFrames::frame(FrameStamp, &mut impl App) -> RecordedFrame { leads: FrameCause, .. }
+WindowFrames::frame(FrameStamp, &mut impl App) -> RecordedFrame { leads: Option<FrameCause>, .. }
 ├─ open_frame -> FramePlan
 │  ├─ ImageRegistry::open_frame(frame) → WgpuImageStore::open_frame           [I/O: GPU]
-│  │    pump the streams, then submit where unsubmitted_bytes > 0 ◄
+│  │    submit where unsubmitted_bytes > 0, then pump the streams ◄
 │  └─ FrameRuntime::take_frame_plan: takes asked, followed; sets driven ◄
 ├─ record_frame
 │  ├─ record_pass
@@ -649,9 +686,10 @@ WindowFrames::frame(FrameStamp, &mut impl App) -> RecordedFrame { leads: FrameCa
    └─ Input::admit_held
 
 An input event                                                                input/mod.rs
-Input::on_input(InputEvent, Duration) -> InputDelta
+Input::on_input(InputEvent, double_click, now) -> InputDelta
+├─ InputQueue::note_arrival(&event, pointer) -> bool ◄
 ├─ InputQueue::admits(&event): a key waits while acted ◄, a leave behind a delta waits ◄
-│  └─ else InputQueue::defer(event, now, &[PressOrigin]) ◄
+│  └─ else InputQueue::defer(event, now): a crossed move is not merged over ◄
 └─ apply
    ├─ on_pointer_released | cut_gesture → InputQueue::note_action() ◄
    └─ on_key_down ← Translator ← key_down(KeyDownFacts { unmodified, .. }) ◄  host/winit/input
@@ -698,64 +736,6 @@ No module's rank moves. The new edges: `host → ui::frame_runtime` (`FrameCause
 level sits inside one concept (`driver::{error, locate_miss, locator}`, `gpu::atlas::{page_list, page_slots}` and
 the like) and stays.
 
-## Open decisions
-
-Each changes the public API, what a person sees, or trades two priorities. The pick is what the plan is written for.
-
-1. **What starts a one-shot paint animation (API-1, PUBLIC).** `PaintAnimation::alpha(0.0, 1.0)` starts at the
-   window's time zero, so the example in its own doc never plays. **Pick:** the repeat that needs a start holds it,
-   `PaintRepeat::Once { started_at }`; about 25 sites move. Or: keep the types, state the zero start and fix the
-   example, which leaves the trap.
-2. **Where a gradient's spread sits (PNT-2, PUBLIC).** It has no meaning on a linear or conic gradient here, and
-   `Repeat` on a turned linear one paints a dotted line along its edge. **Pick:** move it to `RadialGeometry`; a
-   theme file with a gradient writes it elsewhere. Or: lower both kinds with `Pad` and say so, two lines, with a
-   setting that is ignored. Qt keeps a spread on its linear gradient because its start and stop points stand apart
-   from the painted box ([QLinearGradient](https://doc.qt.io/qt-6/qlineargradient.html)); here the axis is the box.
-3. **Does a shape cut a `Fit::Natural` image (S3, PUBLIC in behavior)?** A sharp rect lets it overflow, any corner
-   radius cuts it. **Pick:** cut, as `shape/AGENTS.md` says and as Flutter's `BoxFit.none` does: "discard any
-   portions of the source that lie outside the box"
-   ([BoxFit](https://api.flutter.dev/flutter/painting/BoxFit.html)). Or: overflow on purpose, which changes the
-   rounded path and the recorded rule.
-4. **Does a zoomable scroll come back when its content leaves the view (SCR-1)?** **Seen:** content that shrinks
-   from 2000 to 100 px leaves the offset at (1500, 1500) over an empty view with no bar. **Pick:** bring it to the
-   zoom's rubber band only where no part of the content shows; a pivot zoom never gets there by itself. Flutter's
-   `InteractiveViewer` stops any transform at its boundary
-   ([boundaryMargin](https://api.flutter.dev/flutter/widgets/InteractiveViewer/boundaryMargin.html)). Or: leave it
-   to the app's `set_offset`.
-5. **Home and End in an arrow group (OVL-3).** In a long combo list they scroll it and leave the focus on a row out
-   of sight, which Enter then picks. **Pick:** they move to the group's first and last stop, as the APG's listbox
-   does: "Moves visual focus to the first option"
-   ([select-only combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/)).
-   Every `arrow_focus` group gains the keys. Or: leave them to the scroll.
-6. **What a font size that is no length does (API-4, PUBLIC).** NaN, infinite and negative sizes draw nothing, by a
-   test, against the rule that a wrong value never draws quietly. **Pick:** they panic in `Ui::add_shape` and
-   `Ui::probe_text`; a size at or under 1e-4 still draws nothing, and the docs say so. Or: document the drop.
-7. **A glyph larger than an atlas page (ATL-2).** Past 2048 px, 1024 for a color glyph, it is not drawn. **Pick:**
-   record the limit in `gpu/AGENTS.md` and refuse such a glyph before its raster is filled (TXT-3), as no app was
-   found that reaches it. Or: rasterize smaller and magnify, as the icons do past 512 px; about five sites, and
-   `RasterQuad::clipped` stops being exact.
-8. **Serde for `WindowGeometry` and `WindowPlacement` (API-2, PUBLIC).** The type is "for persisting and
-   restoring" and cannot be. **Pick:** derive both, with a checked way in. Or: change the doc, and each app keeps
-   a mirror as the editor does.
-9. **A new error for a step that is not finite (IN-2, PUBLIC).** **Seen:** `click(Vec2::NAN)` clicks the widget
-   the pointer was on. **Pick:** `LocateError::NotFinite` and `PlayError::NotFinite`; both enums are
-   `#[non_exhaustive]`. Or: `assert!` in `Locator::point`, which misses a point from an app's own `Locate`.
-10. **`Rect::inscribed_for_corners` (PRM-3, PUBLIC).** With a radius past half a side it answers a point outside
-    the rect. **Pick:** make it `pub(crate)`, as no caller was found outside the renderer. Or: fit inside it, twice
-    on the compose path.
-11. **What a recovery may settle on (DEV-4, PUBLIC).** A search during a GPU reset can open a software renderer,
-    which then stays for the session. That a driver in reset refuses its adapter for a moment is what the backoff
-    rests on; it was not observed here. **Pick:** a recovery takes a software device only on the attempt that ends
-    its 5 s wait, with `GpuRequestError::OnlyCpu` for the ones before. Or: leave it, as nobody has reported it.
-
-12. **Benches in CI (SC-9).** Each bench asserts that its scene does what its name says, and no lane runs them, so a
-    change that breaks a premise is found at the next measurement. **Pick:** each CPU case once on the Linux runner,
-    if the time measured there is worth it. Or: leave them to whoever changes a bench.
-
-One trade is taken in the plan and worth a word. COST-1 holds a shaped buffer for each run on screen, by estimate
-about 4 KB for a short label, so about 12 MB for 3,000 runs, where today it falls to nothing after 257 frames. It
-buys a frame of about 1 ms in place of 24.
-
 ## Decisions
 
 ### Taken
@@ -764,13 +744,64 @@ buys a frame of about 1 ms in place of 24.
   its check of the exit, in 0.30.13. **Seen** on Windows: 3 of 3 runs had not returned 17 s after `quit()`; with
   `Poll` set before `exit()`, 3 of 3 returned within 30 ms. Refused: `Poll` in `quit` alone, as a failure in
   `resumed` leaves by the same door.
+- **A search that finds a CPU device alone answers `None`**, inside the crate. Refused: a public
+  `GpuRequestError::OnlyCpu`, which no app could ever receive, as the last attempt takes any device.
+- **A paint animation's repeat holds its start** (API-1, the owner's choice, PUBLIC): `Once`, `Forever` and `Settle`
+  each carry `started_at`, so a one-shot without one does not compile, as the Web Animations model keeps a start
+  "unresolved" until it is given ([start time](https://drafts.csswg.org/web-animations-1/#animation-start-time)).
+  Refused: the field beside the repeat, zero unless set, with a corrected example, which leaves the trap.
+- **A spread belongs to the radial geometry** (PNT-2, the owner's choice, PUBLIC), the one kind with an outside here.
+  Refused: `Pad` for the other two whatever is set, a setting that is ignored; a start and an end for the linear one, as
+  Flutter's [`LinearGradient`](https://api.flutter.dev/flutter/painting/LinearGradient-class.html) and Qt's
+  [`QLinearGradient`](https://doc.qt.io/qt-6/qlineargradient.html) have, a feature with no caller beside the angle.
+- **A shape cuts a `Fit::Natural` image** (S3, the owner's choice, PUBLIC in behavior), as `shape/AGENTS.md` rules and
+  as Flutter's `BoxFit.none` does: "discard any portions of the source that lie outside the box"
+  ([BoxFit](https://api.flutter.dev/flutter/painting/BoxFit.html)). Refused: an overflow on purpose, which covers the
+  neighbors and turns the rounded path and the rule around.
+- **A font size or line height that is no length panics at the caller; zero draws nothing** (API-4, the owner's choice,
+  PUBLIC in behavior), by the rule that a wrong value never draws quietly. WPF throws too, for 0.001 and under as well
+  ([`TextElement.FontSize`](https://learn.microsoft.com/dotnet/api/system.windows.documents.textelement.fontsize)).
+  Refused: that floor, as text that shrinks to nothing would crash; the documented drop, which hides a wrong
+  computation.
+- **A zoomable scroll comes back only where no part of its content shows** (SCR-1, the owner's choice), into the zoom's
+  rubber band; a zoom about the pointer never gets there by itself. Refused: a clamp at every change, as Flutter's
+  [`InteractiveViewer`](https://api.flutter.dev/flutter/widgets/InteractiveViewer/boundaryMargin.html) has, which makes
+  a view that still shows its content jump; the app's own `set_offset`, which each app must think of.
+- **Home and End move an arrow group's focus to its first and last stop** (OVL-3, the owner's choice), as the APG's
+  listbox does: "Moves visual focus to the first option"
+  ([select-only combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/)). Refused:
+  the keys in lists and menus alone, a setting on the group and two behaviors; the scroll, which leaves the focus on a
+  row out of sight.
+- **A recovery takes a software device only on the attempt that ends its 5 s wait** (DEV-4, the owner's choice), as
+  Chromium leaves the GPU only after repeated crashes, "usually 3 crashes in a short timeframe"
+  ([GPU process fallback](https://chromium.googlesource.com/chromium/src/+/main/content/browser/gpu/fallback.md)).
+  Cost: a machine whose GPU is gone shows still windows that long. Refused: the first device found, which can leave the
+  session on the CPU after one unlucky search.
+- **CI runs each CPU bench case once, on Linux** (SC-9). Measured on a laptop: 14 s to build after the tests, 1.4 s to
+  run all 183 cases, so a premise that no longer holds is found in the change that breaks it. Refused: the GPU cases
+  too, on a software adapter; the other two systems, which run the same CPU code.
+- **`WindowGeometry` and `WindowPlacement` are saved as they are** (API-2, the owner's choice, PUBLIC), the first read
+  through a mirror that refuses a size not positive on both axes, as egui-winit derives serde on its
+  [`WindowSettings`](https://docs.rs/egui-winit/latest/egui_winit/struct.WindowSettings.html). Refused: a doc that
+  sends each app to a copy of its own.
+- **A driver step that is not finite is an error**, `LocateError::NotFinite` or `PlayError::NotFinite` (IN-2, the
+  owner's choice, PUBLIC), by the rule that data from outside the program gets a `Result`; both enums are
+  `#[non_exhaustive]`. Refused: an `assert!` in `Locator::point`, which ends the host on an agent's number and misses a
+  point from an app's own `Locate`.
+- **`Rect::inscribed_for_corners` is the renderer's own** (PRM-3, the owner's choice, PUBLIC): its radii must be fitted,
+  and the fit is `pub(crate)`, so no caller outside can meet that. Refused: a second fit inside it, for each rounded
+  shape and clip of a frame.
+- **A shaped buffer lives as long as a widget shows it** (COST-1), a trade of memory for the worst frame: by estimate
+  about 4 KB for a short label, 12 MB for 3,000, where today it falls to nothing after 257 frames, for a frame of
+  about 1 ms in place of 24.
 - **A minute takes at most three new devices.** Windows crashes the computer past 5 resets in 60 s
   ([TDR registry keys](https://learn.microsoft.com/windows-hardware/drivers/display/tdr-registry-keys)). Refused:
   counting a device as held after N frames, as the frame that hangs may be any.
 - **A configure runs in an error scope.** An error scope captures what else reaches the uncaptured handler
   ([`push_error_scope`](https://docs.rs/wgpu/latest/wgpu/struct.Device.html#method.push_error_scope)), and a
   configure has no result of its own. Refused: a handler that lets validation errors pass, which hides a caller's bug.
-- **An ask carries its cause**, an ordered enum and not a second bool. Refused: a carried frame that leads no
+- **An ask carries its cause**, an `Option` of an ordered enum and not a second bool. Refused: a `None` variant, with
+  which `Paced::follow` could be told to follow nothing. Refused too: a carried frame that leads no
   window, as its record reads the new hover, which another window may show.
 - **A load asks from the window that ran it**, not in `Ui::load_*`: on the windowed host the next frame would then
   lead and wake every other window twice.
@@ -783,7 +814,7 @@ buys a frame of about 1 ms in place of 24.
 - **A scale change restates positions where the layout is replaced**, on every host. Refused: a synthetic move
   before the frame, which reads a new point against the old layout; restating a latched drag, whose reader adds
   travel to a start in the old px, so the object would leave the pointer.
-- **A hidden widget loses its press**, as it loses the focus, and `press_fraction` answers `None` with no extent.
+- **A hidden widget loses its press**, as it loses the focus, and `press_fraction` answers `None` for an empty rect.
   Refused: the eviction alone, as the cut frame reads the fraction once more.
 - **A splitter's row names its split by content**, the last group of its first child and the first group of its
   second. Refused: `DockPath::splitter_id` from the groups, a public change for the same result.
@@ -805,6 +836,17 @@ buys a frame of about 1 ms in place of 24.
 - **An image write is submitted by the next display frame.** wgpu starts a write only "on the next call to
   `Queue::submit()`" ([`write_buffer`](https://docs.rs/wgpu/latest/wgpu/struct.Queue.html#method.write_buffer)).
   Refused: a submit inside each write.
+- **A glyph larger than an atlas page is refused before its raster is filled**, and `gpu/AGENTS.md` records the limit:
+  2048 px, 1024 for a color glyph. Such a glyph is not drawn today either, so nothing a person sees changes. Refused:
+  a smaller raster magnified, as the icons do past 512 px, about five sites and an inexact `RasterQuad::clipped` for a
+  size no app was found to reach.
+- **A quit and a failure are one phase of the host**, and one call leaves the loop. Refused: `Poll` beside each
+  `exit()`, which the next `about_to_wait` overwrites while the host has no window yet.
+- **The inradius of a box counts its arcs**, in closed form; it agrees with a numeric search over 1,500 random boxes.
+  Refused: the edges' alone, which reads a leaf as deeper than it is, so its interior turns inside out under a thick
+  border.
+- **The queue follows each press from its arrival.** Refused: the origins of the presses in flight passed to `defer`,
+  which miss a press that is itself held.
 - **A frame past a timing's capacity publishes `None`**, as its statistics do. Refused: a part under the name of
   the whole.
 - **A second pass where a picker's control moved what an earlier one showed**, by the crate's rule for a widget
@@ -860,8 +902,8 @@ the `AGENTS.md` or doc comment of the system it governs.
 | 13 Overlays | 3 |
 | 14 GPU memory and timing | 4 |
 | 15 Looks and arcs | nothing |
-| 16 Public surface | the open decisions |
-| 17 What a recovery settles on | 1, open decision 11 |
+| 16 Public surface | nothing |
+| 17 What a recovery settles on | 1 |
 | 18 Showcase | nothing |
 | 19 Tests and benches | 7, 11 |
 | 20 On another system first | nothing |
@@ -872,13 +914,14 @@ Files: `host/winit/{mod,runtime,loop_next,recovery_backoff}.rs`, `host/winit/err
 `host/winit/window/mod.rs`, `host/realtime_clock.rs`, `gpu/device/gpu.rs`, `gpu/surface/window_surface.rs`,
 `clippy.toml`.
 
-- [ ] **WINIT-1** `host/winit/mod.rs:342`, `:335`: `about_to_wait` calls `exit()` and leaves the old control flow,
-  and winit's Windows loop waits by it before it reads the exit. **Seen** on Windows: after `HostHandle::quit()` on
-  an idle app the windows are gone and `run` had not returned 17 s later, 3 of 3; with `Poll` set before `exit()`,
-  about 25 ms, 3 of 3. A failure in `resumed` leaves by the same door; that path was not run. Target: `LoopNext`,
-  one value from each `about_to_wait`; `WinitRuntime::schedule(&self, Instant) -> LoopNext`. Keep the extra turn
-  after a drain. Test: `Exit` and `Again` give `Poll`, `Until(t)` `WaitUntil(t)`, `Wait` `Wait`. Then quit an idle
-  app on Windows by hand, as no test holds an `ActiveEventLoop`.
+- [ ] **WINIT-1** `host/winit/mod.rs:342`, `:335`: `about_to_wait` calls `exit()` and leaves the old control flow, and
+  winit's Windows loop waits by it before it reads the exit. **Seen** on Windows: after `HostHandle::quit()` on an
+  idle app the windows are gone and `run` had not returned 17 s later, 3 of 3; with `Poll` set before `exit()`, about
+  25 ms, 3 of 3. A failure in `resumed` leaves by the same door; that path was not run. A quit before the first window
+  (`:269`, `:273`) is a third. Target: `LoopNext`, one value from each `about_to_wait`; `HostPhase::Ended`;
+  `WinitRuntime::schedule(&self, Instant) -> LoopNext`; `ActiveEventLoop::exit` goes into `clippy.toml`. Keep the
+  extra turn after a drain. Test: `Exit` and `Again` give `Poll`, `Until(t)` `WaitUntil(t)`, `Wait` `Wait`. Then quit
+  an idle app on Windows by hand, as no test holds an `ActiveEventLoop`.
 - [ ] **DEV-2** `gpu/surface/window_surface.rs:142`: a swapchain the platform refuses to configure raises a
   validation error, and the handler panics an app whose device is healthy. The same loss one call later, at the
   acquire, is handled. Target: `Gpu::refusal_of` around the configure; on a refusal warn, `release()`, return
@@ -886,12 +929,13 @@ Files: `host/winit/{mod,runtime,loop_next,recovery_backoff}.rs`, `host/winit/err
   goes into `clippy.toml`, which `gpu/tests.rs` asks for. Test, on an isolated device: a texture of 0 x 4 inside
   `refusal_of` gives `Some(Validation)` with the device healthy; an empty call `None`; after `gpu.lose()` `None`.
 - [ ] **DEV-1** `host/winit/runtime.rs:289`, `recovery_backoff.rs:58`: an attach counts as a recovery before a frame
-  ran on the device, so a frame that hangs the GPU is replayed on new devices with no wait and no end, toward the
-  5 resets a minute after which Windows crashes the computer. Target: `RecoveryBackoff::attached`,
-  `succeeded(now)`, `keeps_losing(now)`; `recover` answers `DeviceKeptLost` before it attaches a fourth in 60 s.
-  **PUBLIC**, doc only: `DeviceKeptLost` names both ways it comes, and `AgentWindow::lose_device` that a fourth call
-  in a minute ends the host. Test: attached at 0, 10 and 20 s; `keeps_losing` is false at 19 s before the third,
-  true at 20 and 59 s, false at 60 s.
+  ran on the device, so a frame that hangs the GPU is replayed on new devices with no wait and no end, toward the 5
+  resets a minute after which Windows crashes the computer. A device lost again as it attaches is a reset too, and the
+  backoff alone lets nine attempts into its 5 s. Target: `RecoveryBackoff::attached`, `note_attached(now)` on
+  every device that attached, `keeps_losing(now)`; `recover` answers `DeviceKeptLost` before it attaches a fourth in
+  60 s. **PUBLIC**, doc only: `DeviceKeptLost` names both ways it comes, and `AgentWindow::lose_device` that a fourth
+  call in a minute ends the host. Test: attached at 0, 10 and 20 s; `keeps_losing` is false at 19 s before the third,
+  true at 20 and 59 s, false at 60 s; the same with a `failed` after each.
 - [ ] **WINIT-3** `host/winit/window/mod.rs:341,352`: a frame in a hidden window reads the clock twice, before and
   after a possible swapchain rebuild, so the next frame can be stamped earlier than this one. Target: one
   `Instant::now()` after `prepare`, for `visibility.restart(now)` and `RealtimeClock::at(now)`. Test: hidden at 0,
@@ -910,7 +954,7 @@ Files: `ui/frame_runtime/`, `ui/window_frames/`, `ui/{mod,ui_preferences}.rs`, `
   row a wake for 24 wakes asks after each and logs nothing; the same by a new size each frame.
   `a_widget_that_hides_while_hovered_stops_asking` needs one uncounted step between its halves.
 - [ ] **UI-2** `ui/frame_runtime/mod.rs:357`, `host/winit/window_set/mod.rs:111`: two windows that show the same loop
-  reset each other's count, so both record for ever and no error is logged. Target: `leads: FrameCause`,
+  reset each other's count, so both record for ever and no error is logged. Target: `leads: Option<FrameCause>`,
   `request_follow(cause)`, `Paced::follow(cause)`. Test: two harnesses driven as `WindowSet::run` does, each asking a
   relayout in every pass: after 40 rounds neither owes a frame, and two "a relayout loop" errors stand, one a window.
 - [ ] **FLOW-3** `input/focus.rs:126`: `reconcile` compares the focus with itself after the record moved it.
@@ -962,9 +1006,10 @@ Files: `input/{mod,keyboard}.rs`, `input/input_queue/`, `ui/mod.rs`, `widget_cor
 - [ ] **IN-5** `input/keyboard.rs`, `release`: a key pressed as `Z` and released as `z` stays held. **Seen**, through
   the driver. Target: `same_key`. Test: `key_down('W')`, a frame, `key_up('w')` reads released, then not held.
 - [ ] **IN-3** `input/input_queue/mod.rs:168`: merging held moves keeps the last one alone, so a drag that went out
-  and came back inside one frame is a click. **Seen.** Target: `defer(.., origins)` keeps the first move past a
-  press's threshold and merges the rest; its doc says so. Test: press at 50, moves to 150 and 51, release, all in one
-  batch, reads `Started`, `Active`, `Stopped` and no click.
+  and came back inside one frame is a click. **Seen.** Target: `InputQueue::open`, `note_arrival`,
+  `HeldEvent::crossed`: the first move past a press's threshold stays and the rest merge; the doc of `defer` says so.
+  Test: press at 50, moves to 150 and 51, release, all in one batch, reads `Started`, `Active`, `Stopped` and no
+  click; the same behind a click of another button, so that the press is held too.
 
 ## Batch 4: Text
 
@@ -1030,10 +1075,11 @@ Files: `primitives/input/interaction/response.rs`, `cascade/{mod,engine}.rs`, `c
 `input/{mod,capture}.rs`, `input/input_queue/mod.rs`, `ui/window_frames/mod.rs`, `host/winit/window/mod.rs`,
 `host/winit/input/translator/`, `widgets/drag_value/mod.rs`, `widgets/splitter/mod.rs`, `widgets/dock/dock_view.rs`.
 
-- [ ] **FLOW-2** `primitives/input/interaction/response.rs:210`, `input/mod.rs:925`: a slider collapsed while it is held
-  goes to its minimum and commits it. **Seen:** 75 becomes 0. Target: `press_fraction` answers `None` with no extent;
-  `Cascade::shows`, `EntryRow::invisible`, and `settle` cuts a press on a target not shown. A sentence in the doc of
-  `Visibility`. Test: held at 75, collapsed for two frames, released: 75 throughout, one commit.
+- [ ] **FLOW-2** `primitives/input/interaction/response.rs:210`, `input/mod.rs:925`: a slider collapsed while it is
+  held goes to its minimum and commits it. **Seen:** 75 becomes 0. Target: `press_fraction` answers `None` for a rect
+  empty on an axis; `Cascade::shows`, `EntryRow::invisible`, and `settle` cuts a press on a target not shown. A
+  sentence in the doc of `Visibility`. Test: held at 75, collapsed for two frames, released: 75 throughout, one
+  commit.
 - [ ] **FLOW-1** `host/winit/window/mod.rs:245,343`: a scale change is told to the input as a pointer move, before the
   new layout. A still press turns into a drag, a scrub throws its value, a filling slider reads 0.238 for 0.5; the
   headless hosts tell it nothing, so they hit-test another widget than a window does. Target:
@@ -1139,7 +1185,8 @@ Files: `layout/drivers/{canvas,scroll,stack}/mod.rs`, `layout/drivers/grid/{mod,
 
 ## Batch 11: Rounded shapes
 
-Files: `primitives/wgsl/{sdf,frame,shape_template}.wgsl`, `renderer/render_buffer/rounded_clip/`,
+Files: `primitives/wgsl/{sdf,frame,shape_template}.wgsl`, `renderer/render_buffer/{rounded_clip/,shape_header.rs}`,
+`renderer/frontend/composer/template_shape.rs`,
 `gpu/pipeline/quad_pipeline/{shadow,reference}.wgsl`, `effect/stock/glass.wgsl`, `ps/tests/visual/fixtures/shapes.rs`.
 
 - [ ] **PIPE-1** `primitives/wgsl/sdf.wgsl:5`, `rounded_clip/mod.rs:38`, `effect/stock/glass.wgsl:77`: the distance picks a
@@ -1150,11 +1197,15 @@ Files: `primitives/wgsl/{sdf,frame,shape_template}.wgsl`, `renderer/render_buffe
   the CPU and the shader both read 1.691 there, and the clip does not hold (1, 10.5, 30, 5).
 - [ ] **PIPE-2** `primitives/wgsl/shape_template.wgsl:101,169`: where an arc reaches a sharp neighbour, the template
   folds over itself. After PIPE-1. **Seen:** a fill of alpha 0.5 reads 0.875 along the flat side, and a border is
-  painted over. Target: `palantir_corner_deep` with `sag`; the end of the arc's inner chain is that point. Limit the
-  arc's middle point to `depth` inside the box as well, for a bar 6 px wide. Tests: `template_sweep` with
-  `Corners::top(28)` at 56 x 28, a leaf at 56 x 56 and `Corners::left(6)` at 6 x 24; pixel (20, 19) reads 0.5, and the
-  border's color under a border. Measure the vertex cost on a tiled single-board GPU; if it shows, pin the condition
-  per form as `PALANTIR_TRIANGLE` is.
+  painted over. Target: `palantir_corner_deep` with `sag`; the end of the arc's inner chain is that point; `depth`
+  limited to the inradius; `box_inradius` counts the arcs, and `is_box` compares with it. Limit the arc's middle point
+  to `depth` inside the box as well. A replay of the target over 9 shapes and 6 borders, and 150 random ones, leaves
+  no overlap and no gap; with the edges' inradius alone a leaf of 56 under a 24 px border keeps 114 px² wrong. Tests:
+  `template_sweep` with `Corners::top(28)` at 56 x 28, a leaf at 56 x 56, `Corners::left(6)` at 6 x 24, and
+  `Corners::top(20)` at 40 x 20 under borders of 12 and 20; `box_inradius` is 10 for that box, `56 * (√2 - 1)` for a
+  quarter circle of 56 and `56 * (1 - √2 / 2)` for the leaf; pixel (20, 19) reads 0.5, and the border's color under a
+  border. Measure the vertex cost on a tiled single-board GPU; if it shows, pin the condition per form as
+  `PALANTIR_TRIANGLE` is.
 
 ## Batch 12: Dock and scroll
 
@@ -1164,9 +1215,10 @@ Files: `widgets/dock/{dock_view,dock_state}.rs`, `widgets/scroll/{mod,scroll_sta
 - [ ] **DCK-1** `widgets/dock/dock_view.rs:275`: the focus is lost when the tab that holds it closes or is switched away
   in a pane that stays. **Seen.** Target: `body_id`, and in `scan` the focus goes to the pane where no shown body holds
   it. Tests: activate a sibling, close the active tab: the focus is on the pane; a tab moved into a split keeps it.
-- [ ] **SCR-1** `widgets/scroll/mod.rs:545`: open decision 4. **Seen:** an empty view at offset 1500. Target:
-  `ScrollBounds::strands`, `recover_stranded`, `ScrollHold::band`. Test: the frame that shrinks the content ends at
-  (0, 0); the two pinned pivot tests hold.
+- [ ] **SCR-1** `widgets/scroll/mod.rs:545`: a zoomable scroll whose content shrinks can end over nothing. **Seen:**
+  2000 px of content become 100, and the offset stays at (1500, 1500) with no bar. Target: `ScrollBounds::strands`,
+  `recover_stranded`, `ScrollHold::band`. Test: the frame that shrinks the content ends at (0, 0); the two pinned
+  pivot tests hold.
 - [ ] **SCR-2** `widgets/scroll/scroll_state.rs:279`: an offset stays on an axis that no longer pans. **Seen:** (300, 100)
   for (0, 100). Target: `coerce_axes` beside `coerce_zoom`. **PUBLIC**, one line in the doc of `set_offset`. Test:
   `both()` at (300, 100), then `vertical()` under the same id: (0, 100).
@@ -1186,8 +1238,9 @@ Files: `widgets/menu_bar/mod.rs`, `widgets/combo_box/mod.rs`, `widgets/tooltip/m
 - [ ] **OVL-2** `widgets/menu_bar/mod.rs:208`: with one title, Left or Right pulls the focus out of its open menu, and an
   Escape in the next frame does nothing. **Seen.** Target: `if to != at`. Tests: the focus stays on the row; Escape
   closes the menu.
-- [ ] **OVL-3** `input/mod.rs:188`: open decision 5. Target: `TraversalMove::End` for Home and End, by
-  `Cascade::tab_stop_at`, behind the `claimed` check. Test: a combo of 40 in a 300 px window: End focuses the last.
+- [ ] **OVL-3** `input/mod.rs:188`: Home and End in a long combo list scroll it and leave the focus on a row out of
+  sight, which Enter then picks. Target: `TraversalMove::End` for Home and End, by `Cascade::tab_stop_at`, behind the
+  `claimed` check. Test: a combo of 40 in a 300 px window: End focuses the last.
 - [ ] **OVL-4** `widgets/combo_box/mod.rs:215`: the list's least width is the visible part of its trigger. **Seen:** 96 for
   300. Target: the width of `layout_rect` times the transform's scale; the anchor keeps `rect`. Test: a combo of 300 in
   a clip of 60: the list is 300 wide.
@@ -1209,7 +1262,7 @@ Files: `gpu/resource/wgpu_image_store.rs`, `image_registry/{image_store,mod,test
   that is never freed, and then dropped. Target: `RasterEdgeMax`, `RasterOutcome::Oversized` before the fill;
   `MAX_MASK_EDGE`'s doc says that it bounds a caller's own atlas. Test: at a limit of 2048, an outline 2049 wide is
   `Oversized` and the scratch does not grow; 2048 draws.
-- [ ] **ATL-2** Open decision 7: the limit goes into `gpu/AGENTS.md` with its reason, in the commit of TXT-3.
+- [ ] **ATL-2** The limit goes into `gpu/AGENTS.md` with its reason, in the commit of TXT-3.
 - [ ] **ATL-3** `gpu/raster/raster_pass.rs:129`: the upload bytes keep the largest frame's capacity, and the doc says that
   none does. Target: the doc, and `RasterPass::purge` from `purge_atlases`. Test: a 32 x 32 mask, flushed and purged:
   capacity 0.
@@ -1235,43 +1288,56 @@ Files: `theme/{expander,tabs}.rs`, `theme/menu/menu_item.rs`, `primitives/math/d
 
 ## Batch 16: Public surface
 
-Every item waits for a yes: the ones with a number for their open decision, the others for the go-ahead a public
-change needs. Files: `shape/paint_animation/mod.rs`, `primitives/brush/gradient/`, `primitives/wgsl/gradient_fill.wgsl`,
+The owner has agreed to every item here, and to the **PUBLIC** docs in the other batches.
+Files: `shape/paint_animation/mod.rs`, `primitives/brush/gradient/`, `primitives/wgsl/gradient_fill.wgsl`,
 `primitives/paint/image/image_placement.rs`, `window/{window_geometry,window_placement}.rs`, `driver/`,
 `widgets/{color_strip,color_swatch}/mod.rs`, `primitives/geometry/rect/mod.rs`, `README.md`, `docs/API_SURFACE.md`.
 
-- [ ] **API-1** `shape/paint_animation/mod.rs:118,195`: open decision 1. **Seen:** the doc's own fade shows at full alpha
-  at once. Tests: `Once` from 5 s over 240 ms gives 0.0 at 5 s, 0.5 at 5.12 s, 1.0 at 5.24 s.
-- [ ] **IN-2** `driver/locator.rs`, `driver/play.rs`: open decision 9. **Seen:** a click at NaN clicks "One". Target: the
-  check in `Locator::find`, and for a wheel in `play` before any input. Test: the step errs and nothing is clicked.
-- [ ] **S3** `primitives/paint/image/image_placement.rs:83`: open decision 3. Target: `resolve` crops `Natural` by UV on
-  each axis past the base. Tests: 200 x 100 in 100 x 100 at (40, 40) keeps the base with UV (0.25, 0) and size
-  (0.5, 1); the encoder emits equal rects for corners 0 and 4.
-- [ ] **PNT-2** `primitives/brush/gradient/mod.rs:200`, `gradient_fill.wgsl:29`: open decision 2. The shader clamps a
-  linear's parameter. Test: at -0.0025 and 1.0025 it reads 0 and 1.
-- [ ] **API-4** `primitives/math/domain/mod.rs:155`, `shape/record_store/mod.rs`, `text/shaper.rs`: open decision 6. Tests:
-  a NaN size panics in `add_shape` and `probe_text`; 0.0 draws nothing.
-- [ ] **API-2** `window/window_geometry.rs:6`: open decision 8. Tests: a round trip through RON; widths 0, -1 and NaN each
-  err.
+- [ ] **API-1** `shape/paint_animation/mod.rs:118,195`: a one-shot starts at time zero unless told. **Seen:** the
+  doc's own fade shows at full alpha at once. Target: `PaintRepeat` with its starts; `with_started_at` and
+  `PaintTiming::started_at` go, the constructors begin with `Forever { started_at: ZERO }`, and `reduced` turns a
+  `Once` into `Held` as today. About 25 sites. Tests: `Once` from 5 s over 240 ms gives 0.0 at 5 s, 0.5 at 5.12 s, 1.0
+  at 5.24 s.
+- [ ] **IN-2** `driver/locator.rs`, `driver/play.rs`: a step at a point that is not finite drops the move and plays
+  the rest. **Seen:** a click at NaN clicks "One". Target: the check in `Locator::find`, and for a wheel in `play`
+  before any input. Test: the step errs and nothing is clicked.
+- [ ] **S3** `primitives/paint/image/image_placement.rs:83`: a sharp rect lets a `Fit::Natural` image overflow, any
+  corner radius cuts it. Target: `resolve` crops `Natural` by UV on each axis past the base. Tests: 200 x 100 in 100 x
+  100 at (40, 40) keeps the base with UV (0.25, 0) and size (0.5, 1); the encoder emits equal rects for corners 0 and
+  4.
+- [ ] **PNT-2** `primitives/brush/gradient/mod.rs:200`, `gradient_fill.wgsl:29`: a spread is accepted where it has no
+  meaning. Target: `RadialGeometry::spread`; `Gradient::spread` and `with_spread` go, `FillKind::linear` and `conic`
+  take none, and the shader clamps a linear's parameter. Test: at -0.0025 and 1.0025 it reads 0 and 1.
+- [ ] **API-4** `primitives/math/domain/mod.rs:155`, `shape/record_store/mod.rs`, `text/shaper.rs`: a size that is
+  NaN, infinite or negative draws nothing, held by a test. Target: `domain::length` on the size and the line height in
+  `Ui::add_shape` and `Ui::probe_text`, `#[track_caller]`, with a `# Panics`; `is_font_length` still decides whether a
+  glyph draws, and the docs state its 1e-4. Tests: NaN, infinity and -1 each panic in both, for the size and for the
+  line height; 0.0 draws nothing.
+- [ ] **API-2** `window/window_geometry.rs:6`: a type for persisting that cannot be persisted. Target: serde on both,
+  as declared. Tests: a round trip through RON; widths 0, -1 and NaN each err.
 - [ ] **API-3** `widgets/color_strip/mod.rs:49`, `widgets/color_swatch/mod.rs:42`: `ColorStrip::alpha` draws a NaN color as
   a black bar, and `ColorSwatch::new` panics later, at palantir's line. Target: `color.validate()` in both, with a
   `# Panics`. Test: both panic at the caller.
-- [ ] **PRM-3** `primitives/geometry/rect/mod.rs:244`: open decision 10. Target: `pub(crate)`, with "radii fitted to
-  `self`" and a debug assert.
-- [ ] **API-6** `primitives/input/interaction/scroll_delta.rs:38`, `response.rs:210` beside it, `text/run.rs:67`: a parameter's kind is not named. Target: `pan`
-  checks its line height as a length; the other two docs state their coercion. Test: `pan(NaN, ..)` panics.
+- [ ] **PRM-3** `primitives/geometry/rect/mod.rs:244`: with a radius past half a side that no fit made smaller it
+  answers a point outside the rect. Target: `pub(crate)`, with "radii fitted to `self`" and a debug assert.
+- [ ] **API-6** `primitives/input/interaction/scroll_delta.rs:38`, `response.rs:210` beside it, `text/run.rs:67`: a
+  parameter's kind is not named. Target: `pan` checks its line height as a length; the other two docs state their
+  coercion. Test: `pan(NaN, ..)` panics.
 - [ ] **API-5** `README.md:226`: `key("ctrl+z".parse()?)` leaves its type open, by type reasoning. Target:
   `key(Shortcut::ctrl('z'))`, inside the README's harness doctest, so that it stays compiled.
 
 ## Batch 17: What a recovery settles on
 
-Files: `gpu/device/{device_floor,gpu_instance}.rs`, `gpu/error.rs`, `gpu/surface/surface_manager/mod.rs`,
+Files: `gpu/device/{device_floor,gpu_instance}.rs`, `gpu/surface/surface_manager/mod.rs`,
 `host/winit/{runtime,recovery_backoff}.rs`.
 
-- [ ] **DEV-4** `gpu/surface/surface_manager/mod.rs:122`: open decision 11, **PUBLIC**. Not observed: that a driver in
-  reset refuses its adapter. Target: `DeviceFloor`, `reopen(.., floor)`, `RecoveryBackoff::floor`,
-  `GpuRequestError::OnlyCpu`; `Any` where the lost device was a CPU one. Tests: a search with only a CPU adapter errs
-  under `Gpu` and opens under `Any`; the floor is `Gpu` at the first failure and `Any` 5 s on.
+- [ ] **DEV-4** `gpu/surface/surface_manager/mod.rs:122`: a search while the driver resets can settle on a software
+  renderer for the session. Not observed: that a driver in reset refuses its adapter. Target: `DeviceFloor`,
+  `reopen(.., floor) -> Result<Option<Gpu>, SurfaceStartError>`, `RecoveryBackoff::floor`; `GpuSearch::run` answers
+  `None` where its last search leaves every adapter, in place of its `expect`; `None` is a machine that offers a CPU
+  device alone, which `recover` takes as a failed attempt; `Any` where the lost device was a CPU one. Tests: a search
+  with only a CPU adapter answers `None` under `Gpu` and opens under `Any`; the floor is `Gpu` at the first failure
+  and `Any` 5 s on.
 
 ## Batch 18: Showcase
 
@@ -1294,7 +1360,7 @@ Files: `ps/src/{lib,job}.rs`, `ps/src/pages/gpu_view.rs`, `ps/src/shot/{script,a
 
 Files: `ps/tests/{alloc,visual}/`, `input/bench.rs`, `renderer/frontend/bench.rs`, `gpu/raster/`, `gpu/backdrop/bench.rs`,
 `widgets/text_edit/bench.rs`, `layout/cache/bench.rs`, `golden/`, `internals/module_order.rs`,
-`renderer/frontend/composer/`, `.github/workflows/ci.yml`. No shipped behavior changes.
+`renderer/frontend/composer/`, `src/bench/mod.rs`, `.github/workflows/ci.yml`. No shipped behavior changes.
 
 - [ ] **SC-3** `ps/tests/alloc/fixtures/churn.rs:141`: the test of the shaped-buffer cache runs on the mono shaper and
   never reaches it. Target: `.text()`, a measured budget, and an assert that buffers were shaped.
@@ -1310,7 +1376,12 @@ Files: `ps/tests/{alloc,visual}/`, `input/bench.rs`, `renderer/frontend/bench.rs
   grows with its run. Target: a bench-only `RasterUploads::discard`, called after each tick.
 - [ ] **SC-10** Benches that do not check the state they name: the selection in `text_edit/bench.rs:50`, the eviction in
   `text_backend/bench.rs:443`, one backdrop in `backdrop/bench.rs:122`, the restores in `layout/cache/bench.rs:150`.
-- [ ] **SC-9** Open decision 12. Time `PALANTIR_BENCH_NO_GPU=1 cargo --locked bench-once` on the CI's Linux runner first.
+- [ ] **SC-9** `.github/workflows/ci.yml`, `src/bench/mod.rs:64`: no lane runs a bench, and one without a GPU could not:
+  **seen**, `PALANTIR_BENCH_NO_GPU=1 cargo bench-once` runs its 183 cases, then ends with status 1, as the damage sweep
+  that follows them needs a device. Target: `Invocation::Everything` leaves out a study that times a GPU where the run
+  has none, and says so; the study asked for by name still fails. The Linux job runs the command after the tests.
+  Last in this batch, so the premises SC-5 to SC-10 assert run there too. Test: `Everything` without a GPU ends in
+  success, `damage-sweep` without one in failure.
 - [ ] **REN-1** `renderer/frontend/composer/tests/draw_order.rs:66`: the random order test draws nothing opaque and no
   backdrop, so prune, join and barriers meet only by hand. Target: `Drawn::cover`, a quarter of the quads opaque,
   `Kind::Backdrop` through `ticketed`, and an assert that counts both. Under 1 s.
