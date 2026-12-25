@@ -17,6 +17,9 @@ pub trait DockTabs {
     fn label(&mut self, ui: &mut Ui, tab: Self::Tab) -> InternedStr;
 
     /// The tab's body, recorded into the pane's content area; `size` is its arranged size, `None` on the one frame before the pane's first layout.
+    ///
+    /// Its widgets' state is the tab's own: it follows the tab from pane to pane, and goes with the
+    /// widgets when another tab of the pane shows.
     fn body(&mut self, ui: &mut Ui, tab: Self::Tab, size: Option<Size>);
 
     /// Whether the chip carries a close button. Not asked for the pinned tab, which has none.

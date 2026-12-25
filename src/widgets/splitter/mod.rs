@@ -58,10 +58,9 @@ struct SplitterState {
 /// A live drag, as it latched.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct SeamDrag {
-    /// The seam's center along the axis, in the splitter's px: the seam follows the drag's travel
-    /// from it, so a press off the seam's center keeps its grab offset, as a scroll thumb's drag
-    /// does.
-    from_px: f32,
+    /// The first pane's extent, px: it follows the drag's travel from there, so a press off the
+    /// seam's center keeps its grab offset, as a scroll thumb's drag does.
+    first: f32,
     /// What the release commits a change from.
     start: SplitSize,
 }
@@ -180,7 +179,13 @@ impl<'a> Splitter<'a> {
         };
 
         let state = ui.state::<SplitterState>(id).copied().unwrap_or_default();
-        let synced_size = state.sync.and_then(|_| panes.arranged_size(ui, input));
+        // The panes as last frame arranged them, which the drag, the keys and the size written
+        // back all read.
+        let seam = panes.seam(ui, self.min_pane, self.min_ratio);
+        let synced_size = state
+            .sync
+            .and(seam)
+            .map(|seam| input.with_first(seam.first, seam.span));
         let synced = synced_size.is_some();
         let size = synced_size.unwrap_or_else(|| input.sanitized());
         let mut layout_size = size;
@@ -190,34 +195,23 @@ impl<'a> Splitter<'a> {
         let step_sync = PendingSync {
             commit_from: sync.and_then(|sync| sync.commit_from).or(Some(size)),
         };
-        // The axis as last frame arranged it, which both the drag and the keys map through.
-        let seam = response
-            .layout_rect
-            .zip(panes.seam_center(ui, rule_thickness))
-            .map(|(rect, center)| Seam {
-                extent: axis.main(rect.size),
-                center,
-                reserved: rule_thickness,
-                min_pane: self.min_pane,
-                min_ratio: self.min_ratio,
-            });
         if !response.disabled {
-            if let Some(travel) = divider.left.drag.delta()
-                && let Some(seam) = seam
-            {
-                let latched = state.drag.unwrap_or(SeamDrag {
-                    from_px: seam.center,
-                    start: size,
+            if let Some(travel) = divider.left.drag.delta() {
+                // Kept through a frame whose panes have no extent, as the travel is from the press.
+                drag = state.drag.or_else(|| {
+                    let first = seam?.first;
+                    Some(SeamDrag { first, start: size })
                 });
-                drag = Some(latched);
-                layout_size = seam.size_at(size, latched.from_px + axis.main_v(travel));
-                sync = Some(sync.unwrap_or(PendingSync { commit_from: None }));
+                if let (Some(latched), Some(seam)) = (drag, seam) {
+                    layout_size = seam.size_at(size, latched.first + axis.main_v(travel));
+                    sync = Some(sync.unwrap_or(PendingSync { commit_from: None }));
+                }
             }
             if divider.double_clicked() {
                 layout_size = match (size, seam) {
                     (SplitSize::Fixed { half, .. }, Some(seam)) => SplitSize::Fixed {
                         half,
-                        px: seam.span() * 0.5,
+                        px: seam.span * 0.5,
                     },
                     (SplitSize::Fixed { .. }, None) => size,
                     (SplitSize::Ratio(_), _) => SplitSize::HALF,
@@ -236,13 +230,13 @@ impl<'a> Splitter<'a> {
                 let travel = keys.read(&mut divider_widget, ui);
                 let target = match travel.end {
                     Some(AxisEnd::Start) => Some(0.0),
-                    Some(AxisEnd::End) => Some(seam.extent),
+                    Some(AxisEnd::End) => Some(seam.span),
                     None => {
-                        (travel.steps != 0).then_some(seam.center + travel.steps as f32 * KEY_STEP)
+                        (travel.steps != 0).then_some(seam.first + travel.steps as f32 * KEY_STEP)
                     }
                 };
-                if let Some(pos) = target {
-                    layout_size = seam.size_at(size, pos);
+                if let Some(first) = target {
+                    layout_size = seam.size_at(size, first);
                     sync = Some(step_sync);
                 }
             }
@@ -340,61 +334,48 @@ impl Panes {
             .record(ui, None, body);
     }
 
-    /// The center along the axis, in the splitter's px, of the seam where the panes were arranged:
-    /// past a content floor, that is not where the bound size puts it.
-    fn seam_center(self, ui: &Ui, rule: f32) -> Option<f32> {
-        let first = ui.response_for(self.first).layout_rect?;
-        Some(self.axis.main(first.size) + rule * 0.5)
-    }
-
-    /// The size, of `shape`'s shape, the panes were arranged at once layout applied both
-    /// panes' content floors.
-    fn arranged_size(self, ui: &Ui, shape: SplitSize) -> Option<SplitSize> {
-        let first = ui.response_for(self.first).layout_rect?;
-        let second = ui.response_for(self.second).layout_rect?;
-        let first_extent = self.axis.main(first.size);
-        let span = first_extent + self.axis.main(second.size);
-        (!domain::is_invisible(span)).then(|| shape.with_first(first_extent, span))
+    /// The seam where the panes were arranged: past a content floor, that is not where the bound
+    /// size puts it. `None` before their first layout, and while they have no extent to share.
+    fn seam(self, ui: &Ui, min_pane: f32, min_ratio: f32) -> Option<Seam> {
+        let extent = |pane| {
+            let rect = ui.response_for(pane).layout_rect?;
+            Some(self.axis.main(rect.size))
+        };
+        let first = extent(self.first)?;
+        let span = first + extent(self.second)?;
+        (!domain::is_invisible(span)).then_some(Seam {
+            first,
+            span,
+            min_pane,
+            min_ratio,
+        })
     }
 }
 
 const KEY_STEP: f32 = 10.0;
 
-/// The split axis as the divider maps it: the container's `extent`, the seam's `center` in it, the
-/// rule's `reserved` share of it, and the floors both panes keep while dragging, as a length
-/// and as a share.
+/// The split as the divider moves it: the first pane's extent in the `span` both panes share, and
+/// the floors both keep, as a length and as a share.
 #[derive(Clone, Copy, Debug)]
 struct Seam {
-    extent: f32,
-    center: f32,
-    reserved: f32,
+    first: f32,
+    span: f32,
     min_pane: f32,
     min_ratio: f32,
 }
 
 impl Seam {
-    fn span(self) -> f32 {
-        self.extent - self.reserved
-    }
-
-    /// `shape`'s shape with the seam at the container-local `pos`, through [`Self::ratio_at`]'s
-    /// floors.
-    fn size_at(self, shape: SplitSize, pos: f32) -> SplitSize {
-        let span = self.span();
-        shape.with_first(self.ratio_at(pos) * span, span)
-    }
-
-    /// Map a container-local coordinate `pos` to the first pane's share of the free
-    /// space (`extent − reserved`); the seam center follows `pos` and the larger of
-    /// `min_pane` and `min_ratio` floors both panes, collapsing to a centered clamp when
-    /// two floors do not fit. Degenerate extents pin to `0.5`.
-    fn ratio_at(self, pos: f32) -> f32 {
-        let span = self.extent - self.reserved;
-        if domain::is_invisible(span) {
-            return 0.5;
-        }
-        let floor = (self.min_pane / span).max(self.min_ratio).min(0.5);
-        domain::band_fraction(pos, self.extent, self.reserved).clamp(floor, 1.0 - floor)
+    /// `shape`'s shape with the first pane at `first`, held to the larger of the two floors, which
+    /// meet at the center where the span cannot hold both.
+    fn size_at(self, shape: SplitSize, first: f32) -> SplitSize {
+        let Self {
+            first: _,
+            span,
+            min_pane,
+            min_ratio,
+        } = self;
+        let floor = min_pane.max(min_ratio * span).min(span * 0.5);
+        shape.with_first(first.clamp(floor, span - floor), span)
     }
 }
 

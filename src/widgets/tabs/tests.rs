@@ -43,6 +43,7 @@ use crate::widgets::tabs::tab_strip::internals::insertion_slot;
 use crate::widgets::tabs::tab_strip::{TabOverflow, TabStrip};
 use crate::widgets::tabs::tabbed_view::{TabbedView, TabbedViewResponse};
 use crate::widgets::text::Text;
+use std::cell::Cell;
 use std::iter;
 
 const SURFACE: UVec2 = UVec2::new(600, 200);
@@ -948,6 +949,36 @@ fn a_tabbed_view_writes_its_binding_and_shows_the_new_page() {
             .is_none(),
         "closable(false) records no close button",
     );
+}
+
+/// Each page's body has the widget state of its own page, though both record the same widgets: the
+/// first's scroll at 100 is no place of the second's, which starts at 0.
+#[test]
+fn two_pages_share_no_widget_state() {
+    let offsets = Cell::new((0, 0.0));
+    let mut h = Harness::mono(SURFACE);
+    let mut frames = |page: usize, set: Option<f32>| {
+        let mut page = page;
+        h.prime(2, |ui| {
+            TabbedView::new(&mut page, &PAGES)
+                .id(WidgetId::from_hash("test.state"))
+                .show(ui, |ui, idx| {
+                    let scroll = Scroll::vertical().id_salt("list").size(SizeSpec::FILL);
+                    let shown = scroll.show(ui, |ui| {
+                        Block::new().id_salt("tall").size((20.0, 2000.0)).show(ui);
+                    });
+                    let id = shown.response.id;
+                    if let Some(offset) = set {
+                        Scroll::set_offset(ui, id, Vec2::new(0.0, offset));
+                    }
+                    offsets.set((idx, Scroll::offset(ui, id).y));
+                });
+        });
+        offsets.get()
+    };
+    assert_eq!(frames(0, Some(100.0)), (0, 100.0));
+    assert_eq!(frames(0, None), (0, 100.0), "premise: it stays there");
+    assert_eq!(frames(1, None), (1, 0.0));
 }
 
 /// An out-of-range page index shows the last page without rewriting the binding;

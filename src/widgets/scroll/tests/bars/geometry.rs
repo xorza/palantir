@@ -139,7 +139,7 @@ fn thumb_size_and_offset_cases() {
         match (want, got) {
             (None, None) => {}
             (Some(want), Some(g)) => {
-                assert_eq!(g.track, *viewport, "case: {label} track");
+                assert_eq!((g.view, g.length), (*viewport, *viewport), "case: {label}");
                 assert_eq!(g.max_offset, content - viewport, "case: {label} max_offset");
                 if let Some(s) = want.thumb_size {
                     assert_eq!(g.thumb_size, s, "case: {label} thumb_size");
@@ -176,8 +176,13 @@ fn the_def_deflates_scales_and_skips_axes_it_does_not_pan() {
         .thumb(Axis::Y, outer, content)
         .expect("720 overflows 180");
     assert_eq!(
-        (thumb.track, thumb.thumb_size, thumb.max_offset),
-        (180.0, 45.0, 540.0)
+        (
+            thumb.start,
+            thumb.length,
+            thumb.thumb_size,
+            thumb.max_offset
+        ),
+        (6.0, 180.0, 45.0, 540.0)
     );
     // Zoom 0.5 halves the content to 360: 180² / 360 = 90, over a 180 range.
     let zoomed = ScrollbarsDef { zoom: 0.5, ..def }
@@ -196,7 +201,101 @@ fn the_def_deflates_scales_and_skips_axes_it_does_not_pan() {
     let across = both
         .thumb(Axis::X, outer, content)
         .expect("1000 overflows 278");
-    assert_eq!((across.track, across.thumb_size), (278.0, 77.0));
+    assert_eq!(
+        (across.start, across.length, across.thumb_size),
+        (4.0, 278.0, 77.0)
+    );
+}
+
+/// Where both bars show, each track ends where the other bar begins; what the gutter and the far
+/// padding already keep clear of it is not taken twice. An 8 px bar over a 200 px box of 800 px
+/// content: with nothing kept clear the track is 200 − 8 = 192 and its thumb 200 / 800 · 192 = 48;
+/// a far padding of 5 leaves 3 to give, 195 − 3 = 192; a gutter of 12 none, 188. The other bar gone,
+/// as content fits across, the track takes the view back.
+#[test]
+fn two_overlay_bars_leave_the_corner_between_them() {
+    let content = Size::new(800.0, 800.0);
+    let outer = Size::new(200.0, 200.0);
+    let both = ScrollbarsDef {
+        axes: ScrollAxes::BOTH,
+        ..vertical_def(0.0)
+    };
+    let far = |edge| Spacing::new(0.0, 0.0, edge, edge);
+    let cases = [
+        ("bare", both, content, (200.0, 192.0)),
+        (
+            "padded",
+            ScrollbarsDef {
+                padding: far(5.0),
+                ..both
+            },
+            content,
+            (195.0, 192.0),
+        ),
+        (
+            "gutter",
+            ScrollbarsDef {
+                reserve: far(12.0),
+                ..both
+            },
+            content,
+            (188.0, 188.0),
+        ),
+        ("one bar", both, Size::new(200.0, 800.0), (200.0, 200.0)),
+    ];
+    for (label, def, content, want) in cases {
+        let bar = def.thumb(Axis::Y, outer, content).expect(label);
+        assert_eq!((bar.view, bar.length), want, "{label}");
+        assert_eq!(bar.start, 0.0, "{label}");
+    }
+    for axis in [Axis::X, Axis::Y] {
+        let bar = both.thumb(axis, outer, content).unwrap();
+        assert_eq!((bar.thumb_size, bar.travel), (48.0, 144.0), "{axis:?}");
+        assert_eq!(
+            bar.max_offset, 600.0,
+            "{axis:?}: the view's, not the track's"
+        );
+    }
+}
+
+/// A track runs along the viewport, inside the scroll's padding: 16 px around in a 200 px box
+/// gives one from 16, 168 long. At the far corner the two thumbs of overlay bars do not meet, with
+/// padding or without.
+#[test]
+fn overlay_tracks_start_at_the_padding_and_never_cross() {
+    let scroll = WidgetId::from_hash("scroll");
+    for (padding, start, length) in [(16.0, 16.0, 168.0), (0.0, 0.0, 200.0 - theme().thickness)] {
+        let build = |ui: &mut Ui| {
+            let scroll = Scroll::both().overlay_bars().padding(padding);
+            boxed(ui, scroll, Size::new(800.0, 800.0));
+        };
+        let mut h = Harness::mono(UVec2::new(400, 400));
+        h.prime(2, build);
+        let outer = h.layout_rect(scroll).unwrap();
+        let track = |tag| {
+            let rect = h.layout_rect(scroll.with("viewport").with(tag)).unwrap();
+            (rect.min - outer.min, rect.size)
+        };
+        let (vertical, v_size) = track("vtrack");
+        let (horizontal, h_size) = track("htrack");
+        assert_eq!((vertical.y, v_size.h), (start, length), "padding {padding}");
+        assert_eq!(
+            (horizontal.x, h_size.w),
+            (start, length),
+            "padding {padding}"
+        );
+
+        Scroll::set_offset(h.ui_mut(), scroll, Vec2::splat(10_000.0));
+        h.prime(2, build);
+        let thumbs = thumb_rects(h.ui(), "scroll");
+        assert_eq!(thumbs.len(), 2, "padding {padding}");
+        assert_eq!(thumbs[0].max().y, start + length, "at the track's end");
+        assert_eq!(thumbs[1].max().x, start + length, "at the track's end");
+        assert!(
+            !thumbs[0].intersects(thumbs[1]),
+            "padding {padding}: {thumbs:?}"
+        );
+    }
 }
 
 /// A traveling thumb must not change length on screen: physical snapping rounds min and max

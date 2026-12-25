@@ -616,19 +616,26 @@ fn zoom_modifier_picks_which_wheel_zooms() {
     }
 }
 
-/// A 2× pinch at (50, 50) over 200×200: offset 50 under `Pointer`, 100 under `Center`.
+/// A 2× pinch at (50, 50) over 200×200: offset 50 under `Pointer`, and under `Center` the center of
+/// the viewport, which a gutter of 12 leaves 188 of: 94. Padding of 20 around leaves 148, and the
+/// offset is the 74 from where the content starts.
 #[test]
 fn zoom_pivot_picks_the_point_a_step_holds() {
     use crate::widgets::scroll::zoom_config::ZoomPivot;
 
     let id = WidgetId::from_hash("pivoted");
-    for (pivot, want) in [(ZoomPivot::Pointer, 50.0), (ZoomPivot::Center, 100.0)] {
+    for (pivot, padding, want) in [
+        (ZoomPivot::Pointer, 0.0, 50.0),
+        (ZoomPivot::Center, 0.0, 94.0),
+        (ZoomPivot::Center, 20.0, 74.0),
+    ] {
         let mut h = Harness::mono(SURFACE);
         let config = ZoomConfig::default().with_pivot(pivot);
         let build = |ui: &mut Ui| {
             Scroll::both()
                 .id(id)
                 .zoom_config(config)
+                .padding(padding)
                 .size((Sizing::fixed(200.0), Sizing::fixed(200.0)))
                 .show(ui, |ui| {
                     fixed_block(ui, WidgetId::from_hash("pivoted-content"), 800.0, 800.0);

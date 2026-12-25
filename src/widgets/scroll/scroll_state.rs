@@ -5,6 +5,7 @@ use crate::display::Display;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::scroll_delta::page_step;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
@@ -205,20 +206,33 @@ impl ScrollState {
         }
     }
 
-    /// The wheel axes a viewport panning `axes` can move along inside `bounds`: where content
-    /// overflows at this zoom, or a content margin widens the range. An axis it cannot pan lets
-    /// the wheel reach the container behind.
-    pub(crate) fn wheel_sense(&self, bounds: ScrollBounds, axes: ScrollAxes) -> Sense {
+    /// The wheel sense of `axis` alone.
+    pub(super) const fn sense_along(axis: Axis) -> Sense {
+        match axis {
+            Axis::X => Sense::SCROLL_X,
+            Axis::Y => Sense::SCROLL_Y,
+        }
+    }
+
+    /// The wheel axes a viewport panning `axes` in `band` can move along inside `bounds`: where
+    /// content overflows at this zoom, or a content margin widens the range. An axis it cannot pan
+    /// lets the wheel reach the container behind. One that zooms takes every axis it pans, as the
+    /// wheel zooms it whatever fits.
+    pub(crate) fn wheel_sense(
+        &self,
+        bounds: ScrollBounds,
+        axes: ScrollAxes,
+        band: PanBand,
+    ) -> Sense {
         let range = self.natural_bounds(bounds);
         let mut sense = Sense::NONE;
-        sense.set(
-            Sense::SCROLL_X,
-            axes.pans(Axis::X) && range.hi.x > range.lo.x,
-        );
-        sense.set(
-            Sense::SCROLL_Y,
-            axes.pans(Axis::Y) && range.hi.y > range.lo.y,
-        );
+        for axis in [Axis::X, Axis::Y] {
+            let moves = match band {
+                PanBand::ZoomRubberBand => true,
+                PanBand::Natural => axis.main_v(range.hi) > axis.main_v(range.lo),
+            };
+            sense.set(Self::sense_along(axis), axes.pans(axis) && moves);
+        }
         sense
     }
 
@@ -312,16 +326,17 @@ impl ScrollState {
         }
     }
 
-    /// A click at `click_main` along the track of the bar `thumb` pages toward it by one
-    /// track length; a click on the thumb does nothing.
+    /// A click at `click_main` along the track of the bar `thumb` pages toward it as Page Up and
+    /// Down do; a click on the thumb does nothing.
     pub(super) fn apply_track_page(&mut self, axis: Axis, thumb: BarGeometry, click_main: f32) {
         let cur = axis.main_v(self.offset);
         // Both directions clamp through the bar domain so the thumb can follow.
         let domain = BarDomain::new(thumb.max_offset);
+        let page = page_step(thumb.view);
         let next = if click_main < thumb.thumb_offset {
-            domain.clamp(cur - thumb.track)
+            domain.clamp(cur - page)
         } else if click_main > thumb.thumb_offset + thumb.thumb_size {
-            domain.clamp(cur + thumb.track)
+            domain.clamp(cur + page)
         } else {
             cur
         };

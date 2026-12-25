@@ -2,6 +2,7 @@
 
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::layout::axis::Axis;
 use crate::ui::Ui;
 use crate::ui::app::RecordPass;
 use crate::widgets::scroll::ScrollFrame;
@@ -44,6 +45,20 @@ pub(super) struct Viewport {
     pub(super) band: PanBand,
 }
 
+impl Viewport {
+    /// Whether the scroll, as last arranged, has a range to move in along `axis`.
+    fn moves_along(self, ui: &Ui, axis: Axis) -> bool {
+        let Self { id, frame, band } = self;
+        let geometry = frame.measure(ui, id, ui.response_for(id).layout_rect);
+        let state = ui.state::<ScrollState>(id).copied().unwrap_or_default();
+        geometry.bounds().is_some_and(|bounds| {
+            state
+                .wheel_sense(bounds, geometry.bars.axes, band)
+                .contains(ScrollState::sense_along(axis))
+        })
+    }
+}
+
 impl Viewports {
     /// Note a scroll before its body, in the pass `stamp`. The first note of a new pass makes the
     /// noted rows the last one's.
@@ -56,14 +71,15 @@ impl Viewports {
         self.cur.push(viewport);
     }
 
-    /// The innermost scroll that holds focus, itself or within it, which alone takes the scroll
-    /// keys, as a browser scrolls the innermost scroller around focus.
-    pub(super) fn innermost(&self, ui: &Ui) -> Option<WidgetId> {
+    /// The innermost scroll around focus that can move along `axis`, as the wheel would reach it,
+    /// which alone takes that axis's keys: a browser scrolls the innermost scroller around focus
+    /// that has somewhere to go.
+    pub(super) fn key_owner(&self, ui: &Ui, axis: Axis) -> Option<WidgetId> {
         self.last
             .iter()
             .rev()
+            .find(|row| ui.is_focus_within(row.id) && row.moves_along(ui, axis))
             .map(|row| row.id)
-            .find(|&id| ui.is_focus_within(id))
     }
 
     /// Pan each scroll that stands between `scroll` and `child`, innermost first, to show `child`,

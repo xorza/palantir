@@ -32,19 +32,24 @@ pub(crate) struct ScrollbarsDef {
     pub(crate) min_thumb: f32,
 }
 
-/// One bar along its axis, in logical pixels from the track's start. Thumb size and offset are
-/// whole pixels, so paint and pointer mapping cannot disagree by a rounding.
+/// One bar along its axis, in logical pixels. Thumb size and offset are whole pixels, so paint and
+/// pointer mapping cannot disagree by a rounding.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub(crate) struct BarGeometry {
-    /// The track's length: the viewport's extent on this axis, and one page of a track click.
-    pub(crate) track: f32,
+    /// The viewport's extent on this axis, which the thumb is the share of.
+    pub(crate) view: f32,
+    /// Where the track starts in the overlay: the viewport's leading edge.
+    pub(crate) start: f32,
+    /// The track's length: [`Self::view`], less what the other axis's bar covers of it.
+    pub(crate) length: f32,
     pub(crate) thumb_size: f32,
+    /// The thumb's start, from the track's.
     pub(crate) thumb_offset: f32,
     /// How far the thumb can slide: the track floored to whole pixels, less the thumb. Carried
-    /// because the reader has only the unfloored [`Self::track`], which put a drag up to a pixel
+    /// because the reader has only the unfloored [`Self::length`], which put a drag up to a pixel
     /// off the thumb's real travel.
     pub(crate) travel: f32,
-    /// The largest offset the bar shows, where the content's far edge meets the track's; the thumb
+    /// The largest offset the bar shows, where the content's far edge meets the view's; the thumb
     /// covers `0.0..=max_offset`. A wheel can go past into a
     /// [`Scroll::content_margin`](crate::Scroll::content_margin) band the thumb does not show.
     pub(crate) max_offset: f32,
@@ -107,36 +112,63 @@ impl ScrollbarsDef {
         )
     }
 
+    /// Where the viewport starts in the overlay: past the leading gutter and padding.
+    pub(crate) fn content_origin(&self) -> Vec2 {
+        let leading = |spacing: Spacing| {
+            let [left, top, _, _] = spacing.to_array();
+            Vec2::new(left, top)
+        };
+        leading(self.padding) + leading(self.reserve)
+    }
+
+    /// Whether `axis` has a bar over a `viewport` of content that measured `content` before zoom:
+    /// it pans, the viewport is not empty, and the content overflows it.
+    fn shows(&self, axis: Axis, viewport: Size, content: Size) -> bool {
+        let view = axis.main(viewport);
+        self.axes.pans(axis) && view > 0.0 && axis.main(content) * self.zoom > view
+    }
+
     /// The bar on `axis` over content that measured `content` before zoom
     /// ([`Ui::scroll_content`](crate::Ui::scroll_content)); `None` when the axis does not pan, the
     /// viewport is empty, or the content fits.
     ///
-    /// The track is the viewport's extent on `axis`: the ratio the thumb expresses and, floored to
-    /// whole logical pixels, the length it slides along.
+    /// The track runs along the viewport, short of the strip the other axis's bar takes at the
+    /// overlay's far edge, so two bars never cross. The thumb is the viewport's share of the
+    /// content in it, and slides along its length floored to whole logical pixels.
     pub(crate) fn thumb(&self, axis: Axis, outer: Size, content: Size) -> Option<BarGeometry> {
-        if !self.axes.pans(axis) {
+        let viewport = self.viewport(outer);
+        if !self.shows(axis, viewport, content) {
             return None;
         }
-        let track = axis.main(self.viewport(outer));
-        let content = axis.main(content) * self.zoom;
-        if track <= 0.0 || content <= track {
-            return None;
-        }
+        let view = axis.main(viewport);
+        let content_main = axis.main(content) * self.zoom;
+        let covered = if self.shows(axis.other(), viewport, content) {
+            let trailing = |spacing: Spacing| {
+                let [_, _, right, bottom] = spacing.to_array();
+                axis.main_v(Vec2::new(right, bottom))
+            };
+            (self.bar_thickness - trailing(self.reserve) - trailing(self.padding)).max(0.0)
+        } else {
+            0.0
+        };
+        let length = (view - covered).max(0.0);
         // Quantized here, not at paint, so the grabbed bar is the drawn bar. Whole logical pixels
         // because physical snapping rounds a rect's min and max independently
         // (`Rect::scaled_by`), so a thumb on fractional coordinates would change length as it
         // travels. `travel` comes off the same floored length the thumb clamps into: flooring
         // them separately lets a sub-pixel track take the 1 px minimum thumb and place it at -1.
-        let floored = track.floor().max(1.0);
-        let thumb_size = (track / content * track)
+        let floored = length.floor().max(1.0);
+        let thumb_size = (view / content_main * length)
             .max(self.min_thumb)
             .fast_round()
             .clamp(1.0, floored);
         let travel = floored - thumb_size;
-        let max_offset = content - track;
+        let max_offset = content_main - view;
         let fraction = domain::share_of(axis.main_v(self.offset), max_offset).clamp(0.0, 1.0);
         Some(BarGeometry {
-            track,
+            view,
+            start: axis.main_v(self.content_origin()),
+            length,
             thumb_size,
             thumb_offset: (fraction * travel).fast_round(),
             travel,

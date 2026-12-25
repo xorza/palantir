@@ -33,6 +33,14 @@ API", hold here too.
 - **A tab strip pans to its selected chip once, whoever selected it**, so a wheel away from it
   stays. Refused: a reveal tied to the strip's own keys and menu, which leaves a tab the app opened
   out of sight.
+- **The body of a tab is identified by its dock and its tab, never by its pane**, so its state is
+  its own and follows it between panes, as egui_dock builds the body's id from the same two
+  ([`leaf.rs`](https://github.com/Adanos020/egui_dock/blob/main/src/widgets/dock_area/show/leaf.rs)).
+  A tab switched away from starts afresh, as state that no record shows is swept. Refused: a salt
+  asked of the app, which leaves the state behind when a tab moves.
+- **A scroll key goes to the innermost scroll around focus that can move along its axis**, the one
+  the wheel would reach, as a browser chains both. Refused: the innermost alone, whose keys die
+  where its content fits or lies across them.
 - **A value commits a change**, as HTML's `change` event fires: a release commits when it leaves
   the value apart from where its press found it, a key when it moved the value, so a click on the
   spot the value holds and a key at a bound commit nothing. A text edit commits its session

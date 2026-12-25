@@ -503,38 +503,138 @@ fn a_splitter_disabled_mid_drag_lets_go() {
 }
 
 #[test]
-fn ratio_at_maps_center_edges_and_floors() {
-    // extent 406, reserved 6 → span 400; pointer 203 → first = 200 → ratio 0.5.
+fn a_seam_sizes_the_first_pane_within_the_floors() {
+    // Of a 400 span: the first pane asked for, the two floors, and the extent it gets.
     let cases = [
-        (203.0, 406.0, 6.0, 0.0, 0.0, 0.5),
-        (3.0, 406.0, 6.0, 0.0, 0.0, 0.0),   // at the left stop
-        (403.0, 406.0, 6.0, 0.0, 0.0, 1.0), // at the right stop
-        (-50.0, 406.0, 6.0, 0.0, 0.0, 0.0), // past the ends clamps
-        (999.0, 406.0, 6.0, 0.0, 0.0, 1.0),
-        (103.0, 406.0, 6.0, 0.0, 0.0, 0.25),   // quarter point
-        (10.0, 406.0, 6.0, 50.0, 0.0, 0.125),  // min_pane floors first: 50/400
-        (395.0, 406.0, 6.0, 50.0, 0.0, 0.875), // …and second: 350/400
-        (10.0, 406.0, 6.0, 0.0, 0.1, 0.1),     // min_ratio floors first
-        (395.0, 406.0, 6.0, 0.0, 0.1, 0.9),    // …and second: 1 − 0.1
-        (10.0, 406.0, 6.0, 50.0, 0.1, 0.125),  // the larger floor wins: 50/400 > 0.1
-        (10.0, 406.0, 6.0, 20.0, 0.1, 0.1),    // …and here 0.1 > 20/400
-        (7.0, 406.0, 6.0, 300.0, 0.0, 0.5),    // floors can't both fit → center
-        (10.0, 4.0, 6.0, 0.0, 0.0, 0.5),       // degenerate extent
+        (200.0, 0.0, 0.0, 200.0),
+        (0.0, 0.0, 0.0, 0.0),
+        (400.0, 0.0, 0.0, 400.0),
+        (-50.0, 0.0, 0.0, 0.0), // past the ends clamps
+        (999.0, 0.0, 0.0, 400.0),
+        (7.0, 50.0, 0.0, 50.0),    // min_pane floors first
+        (392.0, 50.0, 0.0, 350.0), // …and second: 400 − 50
+        (7.0, 0.0, 0.25, 100.0),   // min_ratio floors first: 0.25 · 400
+        (392.0, 0.0, 0.25, 300.0), // …and second
+        (7.0, 150.0, 0.25, 150.0), // the larger floor wins
+        (7.0, 20.0, 0.25, 100.0),
+        (7.0, 300.0, 0.0, 200.0), // floors that cannot both hold meet at the center
     ];
-    for (pos, extent, thickness, min_pane, min_ratio, want) in cases {
+    for (first, min_pane, min_ratio, want) in cases {
         let seam = Seam {
-            extent,
-            center: 0.0,
-            reserved: thickness,
+            first: 0.0,
+            span: 400.0,
             min_pane,
             min_ratio,
         };
-        let got = seam.ratio_at(pos);
+        let label = format!("{first} of 400, floors {min_pane} and {min_ratio}");
         assert_eq!(
-            got, want,
-            "p2r({pos},{extent},{thickness},{min_pane},{min_ratio})={got} want {want}"
+            seam.size_at(SplitSize::HALF, first),
+            SplitSize::Ratio(want / 400.0),
+            "{label}"
+        );
+        let fixed = |px| SplitSize::Fixed {
+            half: SplitHalf::Second,
+            px,
+        };
+        assert_eq!(
+            seam.size_at(fixed(1.0), first),
+            fixed(400.0 - want),
+            "{label}"
         );
     }
+}
+
+/// A splitter's own padding is no part of what its panes share: 421 wide with a padding of 10 and
+/// a 1 px rule leaves 400, the panes from 10. `HALF` draws its seam at 210.5, and 10 px of drag
+/// make the first pane 210, 210 / 400 = 0.525. `Fixed { Second, 100 }` draws it at 310.5, and 10
+/// px to the left make the pane 110. A double-click sets a fixed pane to half of the 400, and End
+/// gives the first pane all of it.
+#[test]
+fn a_padded_splitter_drags_by_the_pointers_travel() {
+    use crate::primitives::input::keyboard::key::Key;
+
+    let fixed = |px| SplitSize::Fixed {
+        half: SplitHalf::Second,
+        px,
+    };
+    let frame = |h: &mut Harness, size: &mut SplitSize| {
+        h.frame(|ui| {
+            Splitter::row(size)
+                .id(split_id())
+                .size((Sizing::fixed(421.0), Sizing::fixed(100.0)))
+                .padding(10.0)
+                .show(ui, |_, _| {});
+        });
+        h.layout_rect(split_id().with("first")).unwrap().size.w
+    };
+    for (start, from, to, first, want) in [
+        (
+            SplitSize::HALF,
+            210.5,
+            220.5,
+            210.0,
+            SplitSize::Ratio(0.525),
+        ),
+        (fixed(100.0), 310.5, 300.5, 290.0, fixed(110.0)),
+    ] {
+        let mut h = Harness::mono(SURFACE);
+        let mut size = start;
+        frame(&mut h, &mut size);
+        frame(&mut h, &mut size);
+        h.press(Vec2::new(from, 50.0), PointerButton::Left);
+        h.drag_to(Vec2::new(to, 50.0));
+        // A `Fill` pair splits the span by two rounded shares, so a hair off the whole pixel.
+        assert_eq!(frame(&mut h, &mut size).round(), first, "{start:?}");
+        h.release(PointerButton::Left);
+        frame(&mut h, &mut size);
+        assert!(!size.differs(want), "{size:?} != {want:?}");
+    }
+
+    let mut h = Harness::mono(SURFACE);
+    let mut size = fixed(100.0);
+    frame(&mut h, &mut size);
+    frame(&mut h, &mut size);
+    h.double_click(Vec2::new(310.5, 50.0));
+    frame(&mut h, &mut size);
+    frame(&mut h, &mut size);
+    assert_eq!(size, fixed(200.0), "a reset");
+    h.ui_mut().set_focus(split_id().with("divider"));
+    h.key(Key::End);
+    frame(&mut h, &mut size);
+    frame(&mut h, &mut size);
+    assert_eq!(size, fixed(0.0), "End");
+}
+
+/// A splitter with no extent to share keeps its size through a drag, and the drag goes on from its
+/// press once there is one: 100 px of travel from `HALF` of 400 is 300, 0.75.
+#[test]
+fn a_drag_through_a_collapsed_frame_goes_on_from_its_press() {
+    let mut h = Harness::mono(SURFACE);
+    let mut size = SplitSize::HALF;
+    let frame = |h: &mut Harness, size: &mut SplitSize, width: f32| {
+        h.frame(|ui| {
+            Splitter::row(size)
+                .id(split_id())
+                .size((Sizing::fixed(width), Sizing::fixed(100.0)))
+                .show(ui, |_, _| {});
+        });
+    };
+    frame(&mut h, &mut size, 401.0);
+    frame(&mut h, &mut size, 401.0);
+    h.press(Vec2::new(200.5, 50.0), PointerButton::Left);
+    h.drag_to(Vec2::new(250.5, 50.0));
+    frame(&mut h, &mut size, 401.0);
+    for travel in [260.5, 270.5] {
+        h.drag_to(Vec2::new(travel, 50.0));
+        frame(&mut h, &mut size, 1.0);
+    }
+    for travel in [280.5, 290.5, 300.5] {
+        h.drag_to(Vec2::new(travel, 50.0));
+        frame(&mut h, &mut size, 401.0);
+    }
+    h.release(PointerButton::Left);
+    frame(&mut h, &mut size, 401.0);
+    assert_eq!(size, SplitSize::Ratio(0.75));
 }
 
 /// A ratio sanitizes to a share, centered when not finite; pixels to a length, zero when not one.

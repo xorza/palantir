@@ -19,6 +19,7 @@ use crate::theme::close_shown::CloseShown;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
+use crate::widgets::block::Block;
 use crate::widgets::dock::allowed_splits::AllowedSplits;
 use crate::widgets::dock::dock_layout::DockLayout;
 use crate::widgets::dock::dock_node::{DockNode, DockSplit, NodeIdx};
@@ -34,6 +35,7 @@ use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
+use crate::widgets::scroll::Scroll;
 use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::tabs::tab_key::TabKey;
@@ -784,7 +786,7 @@ fn loading_rejects_each_corruption() {
         ),
         (
             "group counter has nowhere left to count",
-            |layout| layout.next_group = u64::MAX,
+            |layout| layout.next_group = u64::MAX / 2,
             "cannot mint a fresh id",
         ),
         (
@@ -947,6 +949,11 @@ fn a_drop_classifies_into_strip_slots_join_and_wedges() {
     );
     let none = geometry(true, AllowedSplits::NONE, 0.25).classify(at);
     assert_eq!(none.drop(), DockDrop::Join { group, idx: 2 });
+
+    // A refused edge gives its wedge to the join, not to an edge out of reach: (20, 165) is halfway
+    // down, 0.5 of the height from the top and from the bottom.
+    let beside = geometry(true, AllowedSplits::COL, 0.25).classify(Vec2::new(20.0, 165.0));
+    assert_eq!(beside.drop(), DockDrop::Join { group, idx: 2 });
 }
 
 #[derive(Debug, Default)]
@@ -1881,4 +1888,157 @@ fn an_operation_that_focuses_a_group_takes_keyboard_focus_along() {
         Some(outside),
         "focus outside the dock stays"
     );
+}
+
+/// [`Labels`], each body a list whose scroll offset it reports, and sets where asked.
+#[derive(Debug, Default)]
+struct Lists {
+    set: Option<f32>,
+    shown: Vec<(Tab, f32)>,
+}
+
+impl DockTabs for Lists {
+    type Tab = Tab;
+
+    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+        Labels.label(ui, tab)
+    }
+
+    fn body(&mut self, ui: &mut Ui, tab: Tab, _size: Option<Size>) {
+        let shown = Scroll::vertical()
+            .id_salt("list")
+            .size(SizeSpec::FILL)
+            .show(ui, |ui| {
+                Block::new().id_salt("tall").size((20.0, 2000.0)).show(ui);
+            });
+        let id = shown.response.id;
+        if let Some(offset) = self.set {
+            Scroll::set_offset(ui, id, Vec2::new(0.0, offset));
+        }
+        self.shown.push((tab, Scroll::offset(ui, id).y));
+    }
+}
+
+/// A body's widget state is its tab's: scrolled to 100 in one tab, the next tab of the pane shows
+/// at 0, and a tab moved to a pane of its own keeps its 100 there.
+#[test]
+fn a_tabs_body_keeps_its_own_state_wherever_it_shows() {
+    let mut d = seeded();
+    let primary = d.primary().id;
+    let mut h = Harness::mono(SURFACE);
+    let mut frames = |d: &mut DockState<Tab>, set: Option<f32>| {
+        let mut tabs = Lists {
+            set,
+            ..Lists::default()
+        };
+        h.prime(2, |ui| {
+            tabs.shown.clear();
+            DockView::new(dock(), d).show(ui, &mut tabs);
+        });
+        tabs.shown
+    };
+    let active = d.primary().active_tab();
+    assert_eq!(frames(&mut d, Some(100.0)), [(active, 100.0)]);
+
+    split_off(&mut d, active, primary, SplitSide::Right);
+    let other = group_of(&d, primary).active_tab();
+    assert_ne!(other, active, "premise");
+    assert_eq!(frames(&mut d, None), [(other, 0.0), (active, 100.0)]);
+
+    d.apply(DockOperation::MoveTab {
+        tab: active,
+        to: DockDrop::Join {
+            group: primary,
+            idx: 0,
+        },
+    });
+    assert_eq!(frames(&mut d, None), [(active, 100.0)]);
+    d.apply(DockOperation::ActivateTab { tab: other });
+    assert_eq!(frames(&mut d, None), [(other, 0.0)]);
+}
+
+/// Keyboard focus does not go with the pane that held it: whichever way its last tab closes, the
+/// focused group's pane takes it, also in a dock inside an overlay. Focus elsewhere stays.
+#[test]
+fn a_closed_pane_hands_its_keyboard_focus_to_the_focused_one() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Close {
+        Button,
+        Operation,
+        LateOperation,
+    }
+
+    let outside = WidgetId::from_hash("outside");
+    for in_overlay in [false, true] {
+        for close in [Close::Button, Close::Operation, Close::LateOperation] {
+            for held in [true, false] {
+                let label = format!("{close:?}, held {held}, in an overlay {in_overlay}");
+                let mut d = seeded();
+                let left = d.primary().id;
+                split_off(&mut d, viewer(1), left, SplitSide::Right);
+                let right = d.focused();
+                let mut h = Harness::mono(SURFACE);
+                h.ui_mut().theme_mut().tabs.close_shown = CloseShown::Always;
+                let mut operations = Vec::new();
+                let content = |ui: &mut Ui, d: &mut DockState<Tab>, late: &mut Vec<_>| {
+                    Panel::vstack()
+                        .auto_id()
+                        .size((Sizing::fixed(500.0), Sizing::fixed(300.0)))
+                        .show(ui, |ui| {
+                            Block::new()
+                                .id(outside)
+                                .size((Sizing::FILL, 20.0))
+                                .focusable(true)
+                                .show(ui);
+                            if close == Close::LateOperation {
+                                ui.request_relayout();
+                                DockView::scan(ui, dock(), d, late);
+                                DockView::emitting(dock(), d, late).show(ui, &mut Labels);
+                            } else {
+                                DockView::new(dock(), d).show(ui, &mut Labels);
+                            }
+                        });
+                };
+                let mut frames = |h: &mut Harness, d: &mut DockState<Tab>, count: u32| {
+                    for _ in 0..count {
+                        h.frame(|ui| {
+                            if in_overlay {
+                                Popup::new()
+                                    .id(WidgetId::from_hash("overlay"))
+                                    .anchor(Anchor::at_point(Vec2::ZERO))
+                                    .show(ui, |ui| content(ui, d, &mut operations));
+                            } else {
+                                content(ui, d, &mut operations);
+                            }
+                        });
+                        for operation in mem::take(&mut operations) {
+                            d.apply(operation);
+                        }
+                    }
+                };
+                frames(&mut h, &mut d, 2);
+                h.ui_mut().set_focus(right.pane_id(dock()));
+                frames(&mut h, &mut d, 2);
+                assert_eq!(d.focused(), right, "{label}: premise");
+                if !held {
+                    h.ui_mut().set_focus(outside);
+                    frames(&mut h, &mut d, 2);
+                }
+                if close == Close::Button {
+                    let strip = right.strip_id(dock());
+                    h.click(TabStrip::close_id(strip, TabKey::of(viewer(1))));
+                    if !held {
+                        h.ui_mut().set_focus(outside);
+                    }
+                } else {
+                    d.apply(DockOperation::CloseTab { tab: viewer(1) });
+                }
+                frames(&mut h, &mut d, 3);
+                assert!(d.group(right).is_none(), "{label}: premise");
+                let want = if held { left.pane_id(dock()) } else { outside };
+                assert_eq!(h.ui().focus(), Some(want), "{label}");
+                assert_eq!(d.focused(), left, "{label}");
+            }
+        }
+    }
 }

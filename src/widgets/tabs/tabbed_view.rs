@@ -69,6 +69,9 @@ pub struct TabbedViewResponse<R> {
 /// A drag shows the strip's insertion caret, and Escape cancels it. Chips are keyed
 /// by index unless [`keyed`](Self::keyed) names a key per page, which a list that
 /// closes or reorders pages needs.
+///
+/// A body records under its page's key, so two pages share no widget state. The state of a page
+/// switched away from goes with its widgets, and the page starts afresh.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct TabbedView<'a, S, L, K = fn(usize, &S) -> TabKey> {
@@ -110,8 +113,8 @@ impl<'a, S, L: Fn(&S) -> &str> TabbedView<'a, S, L> {
         }
     }
 
-    /// Key each page's chip by `key(page)` rather than by index, so hover and
-    /// animation follow the page when pages close or reorder; keys unique.
+    /// Key each page by `key(page)` rather than by index, so hover, animation and the
+    /// body's state follow the page when pages close or reorder; keys unique.
     pub fn keyed<H: Hash>(
         self,
         key: impl Fn(&S) -> H,
@@ -228,7 +231,15 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
             let inner = Panel::vstack()
                 .id(response.id.with("content"))
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| shown.map(|page| body(ui, page)))
+                .show(ui, |ui| {
+                    let page = shown?;
+                    let key = key(page, &options[page]);
+                    let body = Panel::vstack()
+                        .id(response.id.with(("body", key)))
+                        .size(SizeSpec::FILL)
+                        .show(ui, |ui| body(ui, page));
+                    Some(body.inner)
+                })
                 .inner;
             ViewPass {
                 strip,

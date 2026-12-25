@@ -62,8 +62,11 @@ impl LayoutDriver for Scrollbars {
             // The bar sits in the far-edge strip of the outer extent that `reserve` set aside.
             let cross = AxisExtent::new(axis.cross(inner) - def.bar_thickness, def.bar_thickness);
             Some(BarRects {
-                track: axis.compose_rect(AxisExtent::new(0.0, bar.track), cross),
-                thumb: axis.compose_rect(AxisExtent::new(bar.thumb_offset, bar.thumb_size), cross),
+                track: axis.compose_rect(AxisExtent::new(bar.start, bar.length), cross),
+                thumb: axis.compose_rect(
+                    AxisExtent::new(bar.start + bar.thumb_offset, bar.thumb_size),
+                    cross,
+                ),
             })
         };
         let vertical = bar_rects(Axis::Y);

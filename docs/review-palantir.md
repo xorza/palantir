@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 6 batches, 43 items
+- [Part 2: Plan](#part-2-plan): 5 batches, 35 items
 
 # Part 1: Proposal
 
@@ -897,11 +897,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
   target is "the hit target of the pointer event at the action point"
   ([actionability](https://playwright.dev/docs/actionability#receives-events)). Refused: the limits as
   lines of the docs, with which a test passes on input that never arrived.
-- **The body of a tab is identified by its dock and its tab, never by its pane** (`DOC-10`), so its state is
-  its own and follows it between panes. egui_dock builds the body's id from the same two for this reason
-  ([`leaf.rs`](https://github.com/Adanos020/egui_dock/blob/main/src/widgets/dock_area/show/leaf.rs)). A tab
-  switched away from starts afresh, as state that no record shows is swept. Refused: a line of the doc that
-  asks the app for a salt, which leaves the state behind when a tab moves.
 - **Only a wheel's notches, lines and pages turn sideways, never pixels** (`INP-5`). Flutter flips the
   axis for a physical mouse wheel alone, as "on a trackpad, all directional axes are available to the
   user"
@@ -1005,7 +1000,6 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 15 Scroll, splitter, dock | nothing |
 | 16 Harness and driver | nothing |
 | 17 Device memory and timing | nothing |
 | 18 Backend structure, no behavior change | 17 |
@@ -1017,40 +1011,6 @@ Two runs no test can stand in for remain beside their items: the image band benc
 close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
 another, on macOS, Windows and Linux. When the editor app takes this version, the doc of its
 `drag_handles` changes, as it says that the latch ignores the sense.
-
-## Batch 15: Scroll, splitter, dock
-
-Files: `widgets/{scroll,splitter,tabs,dock}/`, `layout/drivers/scrollbars/`, `scene/scrollbars_def.rs`.
-
-- [ ] **DOC-3** `widgets/scroll/mod.rs:626`: scroll keys die in a nested scroll that cannot use them,
-  **seen**. Target: `Viewports::key_owner(ui, axis)`; Home and End go sideways only where nothing around
-  focus moves vertically. Tests: an outer 220×120 vertical over an inner horizontal: Page Down gives 105,
-  Right moves the inner by a line; an inner vertical that fits passes Down to the outer.
-- [ ] **DOC-4** `widgets/splitter/mod.rs:194,343`: a splitter with padding drags wrong. **Seen:** the ratio
-  stays 0.5 after 10 px. Target: `Seam { first, span, .. }`, `SeamDrag { first, start }`. Tests, 421 wide
-  with padding 10: `HALF` dragged +10 is `Ratio(0.525)` and 210 px; `Fixed { Second, 100 }` dragged −10 is
-  110; a double click is 200.
-- [ ] **DOC-6** `widgets/dock/dock_view.rs:281`: closing a pane's last tab leaves the keyboard nowhere.
-  Target: when the group that held focus is gone and the focus went with it, focus the active group's
-  pane. Tests: by its close button and by `apply(CloseTab)`, focus is the primary's pane; focus on a live
-  widget outside stays.
-- [ ] **DOC-7** `widgets/dock/pane_geometry.rs:87`: a refused split takes a far edge. Target: only edges
-  nearer than `edge_fraction`; the center box goes. Test: `COL` at (20, 165) joins at index 2; (20, 60)
-  stays `Top`.
-- [ ] **DOC-10** `widgets/dock/dock_view.rs:584`, `widgets/tabs/tabbed_view.rs:228`: two tabs of a pane
-  share the widget state of their bodies. Target: the body inside the content node under an id of its tab
-  key. Test: scroll the first to 100, show the second: 0.
-- [ ] **DOC-8** `layout/drivers/scrollbars/mod.rs:66`, `scene/scrollbars_def.rs:69`: bars ignore the leading
-  padding, and two overlay bars cross in the corner. Target: a track starts at the padding's edge;
-  `BarGeometry` splits its track into `view` and `length`, less a bar where both show and reserve
-  nothing. Tests: padding 16 in 200 gives a track from 16 of 168; at the far corner the two thumbs do not
-  meet. Look at it before and after with `cargo shot`.
-- [ ] **DOC-9** `widgets/scroll/mod.rs:482`: `ZoomPivot::Center` is the box's center, gutter included.
-  Target: the viewport's. Test: 94 in a box of 200 with a gutter of 12.
-- [ ] **DOC-11** `widgets/scroll/scroll_state.rs:341`: a click on the track pages by a whole view, Page Down
-  by `page_step`; `widgets/dock/dock_state.rs:297,514`: a loaded `next_group` may stand one short of its
-  end. Target: `page_step` for both; refuse a counter at or above `u64::MAX / 2`. Tests: 175 in place of
-  200; that value gives `GroupAllocator`.
 
 ## Batch 16: Harness and driver
 

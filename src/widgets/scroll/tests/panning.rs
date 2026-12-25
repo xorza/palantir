@@ -227,15 +227,16 @@ fn drag_thumb_pans_proportionally() {
 #[test]
 fn click_on_track_before_thumb_pages_back_after_pages_forward() {
     // Both axes share a code path; pin both so the symmetric helper can't drift.
-    // Click the far end of the track to page forward one viewport, the near end to page back.
+    // Click the far end of the track to page forward as Page Down does, by the larger of 87.5 % of
+    // the 200 px view and 200 − 40, so 175; the near end to page back.
     #[derive(Debug)]
     enum AxisCase {
         V,
         H,
     }
     let cases: &[(&str, AxisCase, &str, &str, f32)] = &[
-        ("vertical", AxisCase::V, "scroll", "vtrack", 200.0),
-        ("horizontal", AxisCase::H, "hscroll", "htrack", 200.0),
+        ("vertical", AxisCase::V, "scroll", "vtrack", 175.0),
+        ("horizontal", AxisCase::H, "hscroll", "htrack", 175.0),
     ];
     for scale in [0.5, 1.0, 2.0] {
         for (label, axis, scroll_key, track_suffix, page_step) in cases {
@@ -892,6 +893,78 @@ fn the_innermost_scroll_around_focus_takes_the_keys() {
         .state::<ScrollState>(WidgetId::from_hash("outer"))
         .map_or(Vec2::ZERO, ScrollState::offset);
     assert_eq!(outer.y, 0.0, "the outer holds");
+}
+
+/// A scroll around focus that cannot move along a key's axis leaves it to the one behind, as it
+/// leaves the wheel. In a 220 × 120 vertical scroll:
+/// - Around a horizontal inner one, Page Down pages the outer, max(0.875 · 120, 120 − 40) = 105,
+///   Right moves the inner a line, and End goes to the outer's end and not sideways. With the outer
+///   content fitting, nothing moves up and down, and End goes to the inner's end: 600 − 200 = 400.
+/// - Around a vertical inner one whose content fits, Down moves the outer a line.
+#[test]
+fn a_scroll_that_cannot_move_leaves_its_keys_to_the_one_behind() {
+    let (outer, inner) = (WidgetId::from_hash("outer"), WidgetId::from_hash("scroll"));
+    let inside = WidgetId::from_hash("inside");
+    let scene = |ui: &mut Ui, wide: bool, below: f32| {
+        Scroll::vertical()
+            .id(outer)
+            .hidden_bars()
+            .size((Sizing::fixed(220.0), Sizing::fixed(120.0)))
+            .show(ui, |ui| {
+                let scroll = if wide {
+                    Scroll::horizontal()
+                } else {
+                    Scroll::vertical()
+                };
+                scroll
+                    .id(inner)
+                    .hidden_bars()
+                    .size((Sizing::fixed(200.0), Sizing::fixed(40.0)))
+                    .show(ui, |ui| {
+                        Block::new()
+                            .id(inside)
+                            .focusable(true)
+                            .size((if wide { 600.0 } else { 200.0 }, 40.0))
+                            .show(ui);
+                    });
+                fixed_block(ui, WidgetId::from_hash("below"), 200.0, below);
+            });
+    };
+    let line = Harness::mono(SURFACE).ui().theme().text.font().line_height;
+    for (wide, below, key, want) in [
+        (
+            true,
+            500.0,
+            Key::PageDown,
+            [Vec2::ZERO, Vec2::new(0.0, 105.0)],
+        ),
+        (
+            true,
+            500.0,
+            Key::ArrowRight,
+            [Vec2::new(line, 0.0), Vec2::ZERO],
+        ),
+        (true, 500.0, Key::End, [Vec2::ZERO, Vec2::new(0.0, 420.0)]),
+        (true, 20.0, Key::End, [Vec2::new(400.0, 0.0), Vec2::ZERO]),
+        (
+            false,
+            500.0,
+            Key::ArrowDown,
+            [Vec2::ZERO, Vec2::new(0.0, line)],
+        ),
+    ] {
+        let mut h = Harness::mono(SURFACE);
+        h.prime(2, |ui| scene(ui, wide, below));
+        h.ui_mut().set_focus(inside);
+        h.prime(2, |ui| scene(ui, wide, below));
+        h.key(key);
+        h.prime(2, |ui| scene(ui, wide, below));
+        assert_eq!(
+            [inner, outer].map(|id| Scroll::offset(h.ui(), id)),
+            want,
+            "{key:?}, wide {wide}, below {below}"
+        );
+    }
 }
 
 /// A reveal aligns as CSSOM's `nearest` does, over a view 0..100 at offset 0: a span inside it

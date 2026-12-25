@@ -510,8 +510,9 @@ impl<T: DockTab> DockState<T> {
             }
         }
         // The id counter is document state: check it here, not at the split that spends
-        // it. It must name an id no group holds and have room left to count.
-        if self.layout.next_group == u64::MAX
+        // it. It must name an id no group holds and have room left to count: past half its range
+        // only a corrupt file stands, and below it no session of splits reaches the end.
+        if self.layout.next_group >= u64::MAX / 2
             || seen_groups.iter().any(|g| g.0 >= self.layout.next_group)
         {
             return Err(DockError::GroupAllocator {

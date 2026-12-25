@@ -53,7 +53,7 @@ pub enum DockError<T> {
         /// The id focus points at.
         group: TabGroupId,
     },
-    /// The group-id counter can't mint a fresh id: it would repeat one in use, or has counted to the end of its range.
+    /// The group-id counter can't mint a fresh id: it would repeat one in use, or stands past half its range, where no dock counts to.
     GroupAllocator {
         /// The id the counter would mint next.
         next_group: u64,

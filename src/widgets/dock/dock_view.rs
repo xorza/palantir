@@ -267,8 +267,8 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
     }
 
     /// Navigation-phase scan: the focused group follows keyboard focus into a pane, and keyboard
-    /// focus follows an operation that focused another group out of the pane it left, never into
-    /// the dock from outside it; then chip responses (close beats activation, then drag arming),
+    /// focus follows an operation that focused another group, or closed the pane it was in, out of
+    /// the pane it left, never into the dock from outside it; then chip responses (close beats activation, then drag arming),
     /// then the drag lifecycle.
     ///
     /// **Run before [`Self::show`], and apply what it emits.**
@@ -293,11 +293,27 @@ impl<'a, T: DockTab> DockView<'a, T, Emitting<'a, T>> {
                 asked = true;
             }
         }
+        let mut now = DockFocus { held, asked };
+        let closed = last
+            .and_then(|last| last.held)
+            .filter(|&group| held.is_none() && state.group(group).is_none());
+        let overlay = |id| ui.cascade().overlay_root_of(id);
         let in_overlay = ui
             .focus()
-            .is_some_and(|focus| ui.cascade().overlay_root_of(focus).is_some());
-        let now = DockFocus { held, asked };
-        if last != Some(now) && !in_overlay {
+            .is_some_and(|focus| overlay(focus) != overlay(dock));
+        // Focus on a widget the last pass did not record goes to nobody or stays when this frame
+        // ends, and only then can its closed pane tell.
+        let undecided = closed.is_some()
+            && ui
+                .focus()
+                .is_some_and(|focus| !ui.cascade().contains(focus));
+        if let Some(closed) = closed
+            && (ui.focus().is_none() || ui.is_focus_within(closed.pane_id(dock)))
+        {
+            ui.set_focus(focused.pane_id(dock));
+            now.held = Some(focused);
+        }
+        if last != Some(now) && !in_overlay && !undecided {
             ui.set_state(dock, now);
         }
         let mut carry = TabCarry::new(carried::<T>(ui, dock));
@@ -418,8 +434,8 @@ impl<'a, T, M> DockView<'a, T, M> {
     }
 }
 
-/// The group whose pane held keyboard focus at the last scan with focus outside an overlay, whose
-/// close gives focus back to the pane it came from. Where it still does and another group is
+/// The group whose pane held keyboard focus at the last scan with focus outside an overlay over the
+/// dock, whose close gives focus back to the pane it came from. Where it still does and another group is
 /// focused, an operation moved the focused group; where it does not, keyboard focus moved.
 /// Refused: the focused group the last scan saw, which reads the same after a press that focuses
 /// one group and an operation that focuses the first again, both between two scans.
@@ -584,7 +600,12 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                 Panel::vstack()
                     .id(group.id.content_id(dock))
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui| tabs.body(ui, tab, size));
+                    .show(ui, |ui| {
+                        Panel::vstack()
+                            .id(dock.with(("body", TabKey::of(tab))))
+                            .size(SizeSpec::FILL)
+                            .show(ui, |ui| tabs.body(ui, tab, size));
+                    });
             });
     }
 

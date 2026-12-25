@@ -91,7 +91,7 @@ impl ViewState {
             }
         }
         self.scroll.clamp_to_natural(bounds);
-        self.scroll.wheel_sense(bounds, axes)
+        self.scroll.wheel_sense(bounds, axes, PanBand::Natural)
     }
 
     pub(super) fn update(&mut self, input: ViewUpdateInput) -> ViewUpdate {

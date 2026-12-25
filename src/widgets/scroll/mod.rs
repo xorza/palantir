@@ -101,7 +101,7 @@ impl ScrollGeometry {
     /// The layout-space corner of the content at offset 0, of a scroll that has [`Self::bounds`].
     fn corner(&self) -> Vec2 {
         let outer = self.outer.expect("bounds come from an arranged box");
-        outer.min + self.content_origin()
+        outer.min + self.bars.content_origin()
     }
 
     /// Where `rect`, in layout space, starts in the content scaled by the zoom.
@@ -154,11 +154,10 @@ impl ScrollGeometry {
         Vec2::new(left, top)
     }
 
-    /// Where the content starts inside the outer box (past the gutter): the origin a widget-local
-    /// pivot is measured from.
-    fn content_origin(&self) -> Vec2 {
-        let [left, top, _, _] = self.bars.reserve.to_array();
-        self.content_inset() + Vec2::new(left, top)
+    /// The viewport's center in the outer box, `None` before the scroll's first layout.
+    fn viewport_center(&self) -> Option<Vec2> {
+        let viewport = self.bars.viewport(self.outer?.size);
+        Some(self.bars.content_origin() + Vec2::from(viewport) * 0.5)
     }
 
     fn thumb(&self, axis: Axis, state: &ScrollState) -> Option<BarGeometry> {
@@ -172,6 +171,32 @@ struct ScrollInput {
     pan_delta: Vec2,
     zoom_delta: f32,
     pivot: Option<Vec2>,
+}
+
+/// The keys one scroll takes this frame, along each axis it is the one to move.
+#[derive(Copy, Clone, Debug, Default)]
+struct ScrollKeys {
+    x: Option<AxisKeys>,
+    y: Option<AxisKeys>,
+}
+
+impl ScrollKeys {
+    /// The keys of the scroll `id`. Home and End go sideways only where nothing around focus moves
+    /// up and down.
+    fn of(ui: &Ui, viewports: &Viewports, id: WidgetId) -> Self {
+        if !ui.is_focus_within(id) {
+            return Self::default();
+        }
+        let down = viewports.key_owner(ui, Axis::Y);
+        let sideways = match down {
+            Some(_) => AxisKeys::SCROLL_X,
+            None => AxisKeys::SCROLL_X_ALONE,
+        };
+        Self {
+            x: (viewports.key_owner(ui, Axis::X) == Some(id)).then_some(sideways),
+            y: (down == Some(id)).then_some(AxisKeys::SCROLL_Y),
+        }
+    }
 }
 
 /// The two `Widget`s a `Scroll` records: an outer `ZStack` (sizing, placement, interaction
@@ -410,26 +435,21 @@ impl<'a> Scroll<'a> {
         self.add_sense(Sense::PINCH)
     }
 
-    /// The pan this frame's keys ask of a scroll with focus within it: on each panned axis a line
-    /// a step, the wheel's line, a page a page, and the end keys past the farthest offset, which
-    /// the clamp lands on. A page is Chromium's `ScrollableArea::PageStep`, the larger of 87.5 %
-    /// of the view and the view less 40 px.
+    /// The pan this frame's `keys` ask of a scroll with focus within it: along each axis a line a
+    /// step, the wheel's line, a page a page, and the end keys past the farthest offset, which the
+    /// clamp lands on. A page is Chromium's `ScrollableArea::PageStep`, the larger of 87.5 % of the
+    /// view and the view less 40 px.
     ///
     /// Read as presses no scope on the focus path claims, so a focused field or arrow group keeps
     /// its arrows. Refused: a scope of the scroll's own, which takes a key class whole and so
     /// would swallow an app's Alt+arrow chords whenever focus sat inside a scroll.
-    fn key_pan(&mut self, ui: &mut Ui, bounds: ScrollBounds, zoom: f32) -> Vec2 {
+    fn key_pan(&mut self, ui: &mut Ui, keys: ScrollKeys, bounds: ScrollBounds, zoom: f32) -> Vec2 {
         let line_px = ui.theme().text.font().line_height;
         let margins = bounds.content_margin.sums();
         let mut pan = Vec2::ZERO;
-        for axis in [Axis::X, Axis::Y] {
-            if !self.axes.pans(axis) {
+        for (axis, keys) in [(Axis::X, keys.x), (Axis::Y, keys.y)] {
+            let Some(keys) = keys else {
                 continue;
-            }
-            let keys = match axis {
-                Axis::Y => AxisKeys::SCROLL_Y,
-                Axis::X if self.axes.pans(Axis::Y) => AxisKeys::SCROLL_X,
-                Axis::X => AxisKeys::SCROLL_X_ALONE,
             };
             let travel = keys.read(&mut self.widget, ui);
             let view = axis.main(bounds.viewport);
@@ -447,12 +467,14 @@ impl<'a> Scroll<'a> {
     /// Route this frame's wheel / trackpad / pinch input into a pan delta and zoom step. The
     /// wheel pans or zooms, never both: a matching modifier turns notches into a zoom factor
     /// (positive `notches.y` zooms out) and suppresses the pan. `pivot` resolves only when a step
-    /// lands, falling back to the viewport center when the pointer is off the widget or there is
-    /// no rect yet.
-    fn read_input(&self, ui: &Ui, response: &Response, viewport: Size) -> ScrollInput {
+    /// lands, falling back to the viewport center when the pointer is off the widget.
+    fn read_input(&self, ui: &Ui, response: &Response, geometry: ScrollGeometry) -> ScrollInput {
         // Line step for wheel to pixel conversion, from the theme's default text size.
         let line_px = ui.theme().text.font().line_height;
         let scroll = response.scroll;
+        let viewport = geometry
+            .bounds()
+            .map_or(Size::ZERO, |bounds| bounds.viewport);
         let pan_raw = scroll.pan(line_px, viewport);
         // A theme with no line metric contributes no notches.
         let notches_per_px = domain::share_of(1.0, line_px);
@@ -472,9 +494,7 @@ impl<'a> Scroll<'a> {
         let pan_delta = pan_delta + self.pan_request;
         let zoom_delta = scroll.zoom.combine(wheel_factor).combine(self.zoom_request);
 
-        let center = response
-            .layout_rect
-            .map(|r| Vec2::new(r.size.w * 0.5, r.size.h * 0.5));
+        let center = geometry.viewport_center();
         let zoom_changed = !domain::is_approx_zero(zoom_delta.get() - 1.0);
         let pivot = zoom_changed
             .then(
@@ -528,7 +548,11 @@ impl<'a> Scroll<'a> {
     fn apply_input(&self, state: &mut ScrollState, input: ScrollInput, geometry: ScrollGeometry) {
         state.coerce_zoom(self.zoom);
         if let (Some(config), Some(pivot)) = (self.zoom, input.pivot) {
-            state.apply_zoom(config, pivot - geometry.content_origin(), input.zoom_delta);
+            state.apply_zoom(
+                config,
+                pivot - geometry.bars.content_origin(),
+                input.zoom_delta,
+            );
         }
         let Some(bounds) = geometry.bounds() else {
             state.pan_boxless(self.axes, input.pan_delta);
@@ -616,24 +640,22 @@ impl<'a> Scroll<'a> {
             frame,
             band: self.band(),
         };
-        let takes_keys = ui.with_singleton::<Viewports, _>(|ui, viewports| {
+        let keys = ui.with_singleton::<Viewports, _>(|ui, viewports| {
             viewports.note(PassStamp::now(ui), viewport);
             if let Some(child) = self.reveal
                 && let Some(rect) = viewports.reveal_between(ui, id, child)
             {
                 self.pan_request += geometry.reveal_pan(rect);
             }
-            ui.is_focus_within(id) && viewports.innermost(ui) == Some(id)
+            ScrollKeys::of(ui, viewports, id)
         });
-        if takes_keys
-            && !response.disabled
+        if !response.disabled
             && let Some(bounds) = bounds
         {
-            let keyed = self.key_pan(ui, bounds, geometry.bars.zoom);
+            let keyed = self.key_pan(ui, keys, bounds, geometry.bars.zoom);
             self.pan_request += keyed;
         }
-        let page = bounds.map_or(Size::ZERO, |bounds| bounds.viewport);
-        let input = self.read_input(ui, &response, page);
+        let input = self.read_input(ui, &response, geometry);
         let bars = (self.bar_mode != BarMode::Hidden)
             .then(|| Bars::read(ui, &response, self.bars_theme(ui)));
 
@@ -653,16 +675,15 @@ impl<'a> Scroll<'a> {
                 content_margin: self.content_margin,
             });
         }
-        // The wheel senses only pannable axes; a zoomable viewport, or one with no box, keeps both.
-        let pans = match bounds {
-            _ if self.zoom.is_some() => Sense::SCROLL,
-            Some(bounds) => state.wheel_sense(bounds, self.axes),
-            None => {
-                let mut declared = Sense::NONE;
-                declared.set(Sense::SCROLL_X, self.axes.pans(Axis::X));
-                declared.set(Sense::SCROLL_Y, self.axes.pans(Axis::Y));
-                declared
+        let pans = if let Some(bounds) = bounds {
+            state.wheel_sense(bounds, self.axes, self.band())
+        } else {
+            // With no box to tell what overflows, every axis the scroll pans.
+            let mut declared = Sense::NONE;
+            for axis in [Axis::X, Axis::Y] {
+                declared.set(ScrollState::sense_along(axis), self.axes.pans(axis));
             }
+            declared
         };
         let sense = self.widget.authored().sense();
         self.widget

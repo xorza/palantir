@@ -54,8 +54,9 @@ impl DropTarget {
 }
 
 impl PaneGeometry {
-    /// Classifies pointer `p` (known to be over this pane): strip band inserts, inner box joins,
-    /// outer band splits toward the nearest offered edge; at the nesting cap or without one it joins.
+    /// Classifies pointer `p` (known to be over this pane): the strip band inserts, an offered edge
+    /// nearer than [`Self::edge_fraction`] splits, the nearest of them, and all else joins, as
+    /// everything does at the nesting cap.
     pub(super) fn classify(&self, p: Vec2) -> DropTarget {
         let Self {
             group,
@@ -84,12 +85,11 @@ impl PaneGeometry {
             drop: DockDrop::Join { group, idx: tabs },
             wash: content,
         };
-        if !can_split || center_box(content, edge_fraction).contains(p) {
+        if !can_split {
             return join;
         }
 
-        // Outer band: nearest offered edge by normalized distance, so a wide pane does not bias
-        // top/bottom.
+        // By normalized distance, so a wide pane does not bias top/bottom.
         let w = content.size.w.max(1.0);
         let h = content.size.h.max(1.0);
         let edges = [
@@ -100,7 +100,7 @@ impl PaneGeometry {
         ];
         let nearest = edges
             .into_iter()
-            .filter(|(side, _)| allowed.allows(*side))
+            .filter(|&(side, distance)| allowed.allows(side) && distance < edge_fraction)
             .min_by(|a, b| a.1.total_cmp(&b.1));
         match nearest {
             Some((side, _)) => DropTarget::Region {
@@ -114,15 +114,6 @@ impl PaneGeometry {
             None => join,
         }
     }
-}
-
-fn center_box(content: Rect, f: f32) -> Rect {
-    Rect::new(
-        content.min.x + content.size.w * f,
-        content.min.y + content.size.h * f,
-        content.size.w * (1.0 - 2.0 * f),
-        content.size.h * (1.0 - 2.0 * f),
-    )
 }
 
 fn half_rect(content: Rect, side: SplitSide) -> Rect {
