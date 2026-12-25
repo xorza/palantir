@@ -26,5 +26,5 @@
     (`docs/research/2026-12-25-image-bands.md`)
   - the glass goldens on adapters other than the ones they were drawn on
   - a close of a covered Wayland window and of a minimized Windows one
-  - composing in one field, then clicking another, on macOS, Windows and Linux
+  - composing in one field, then clicking another, on Windows and Linux
   - a touch the system takes back, on a touchscreen
