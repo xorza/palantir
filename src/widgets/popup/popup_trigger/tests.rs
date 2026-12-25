@@ -138,6 +138,17 @@ fn a_keyboard_open_moves_focus_in_and_a_click_open_does_not() {
         Some(trigger_id()),
         "a click's open leaves focus"
     );
+    // The focus a click gave shows no ring; the key that then opens the popup makes it show.
+    h.key(Key::Escape);
+    h.frame(record);
+    h.frame(record);
+    assert!(!PopupTrigger::is_open(h.ui(), trigger_id()));
+    assert_eq!(h.ui().focus(), Some(trigger_id()));
+    assert!(!h.ui().is_focus_visible(), "a click shows no ring");
+    h.key(Key::Enter);
+    h.frame(record);
+    assert_eq!(h.ui().focus(), Some(item), "the key's open moves focus in");
+    assert!(h.ui().is_focus_visible(), "and its ring shows");
 }
 
 /// A popup and a context menu on one trigger keep a row each, and a close from outside gives the

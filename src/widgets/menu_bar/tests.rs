@@ -633,3 +633,37 @@ fn an_opening_modal_closes_the_menu_and_its_open_look_in_its_frame() {
         assert_eq!(title_fill(&h), closed, "the closed look");
     }
 }
+
+/// The titles track the pointer only where it is over the open menu's barrier: a dialog the menu
+/// opened lies over them, so a move onto a title below it leaves the menu, and the dialog with it.
+#[test]
+fn a_title_under_a_dialog_the_menu_opened_switches_nothing() {
+    use crate::widgets::modal::Modal;
+
+    let dialog = WidgetId::from_hash("dialog");
+    let record = |ui: &mut Ui, shows: bool| {
+        MenuBar::new().id(bar()).show(ui, |menus| {
+            for (label, _) in MENUS {
+                menus.menu(label, |ui| {
+                    if shows && label == MENUS[0].0 {
+                        Modal::new().id(dialog).show(ui, |_| {});
+                    }
+                });
+            }
+        });
+    };
+    for shows in [true, false] {
+        let mut h = Harness::mono(SURFACE);
+        h.prime(2, |ui| record(ui, shows));
+        h.click(title(0));
+        h.prime(2, |ui| record(ui, shows));
+        assert_eq!(open(&h), Some(0), "premise: File is open");
+        let edit = h.center_of(title(1));
+        for step in 0..2_u8 {
+            h.hover(edit + Vec2::new(f32::from(step), 0.0));
+            h.prime(2, |ui| record(ui, shows));
+        }
+        assert_eq!(open(&h), Some(u16::from(!shows)), "a dialog {shows}");
+        assert_eq!(h.rect(dialog).is_some(), shows);
+    }
+}

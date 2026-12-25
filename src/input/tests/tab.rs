@@ -198,6 +198,61 @@ fn tab_walks_the_stops_of_its_domain_in_order() {
     }
 }
 
+/// A popup that takes the keys takes Tab: from the control it opened over, or from no focus, Tab
+/// enters it and stays in it, and Escape gives the focus back. One that takes none lets Tab walk
+/// what is behind it.
+#[test]
+fn tab_enters_the_popup_that_blocks_and_escape_gives_focus_back() {
+    use crate::widget_core::click_outside::ClickOutside;
+    use crate::widgets::popup::Popup;
+
+    for (blocks, from, presses, after) in [
+        (
+            true,
+            Some("c"),
+            &[(false, "p1"), (false, "p2"), (false, "p1"), (true, "p2")][..],
+            Some("c"),
+        ),
+        (true, None, &[(false, "p1")], None),
+        (true, None, &[(true, "p2")], None),
+        (false, Some("c"), &[(false, "d"), (false, "a")], Some("a")),
+    ] {
+        let label = format!("blocks {blocks}, from {from:?}");
+        let mut open = true;
+        let mut record = |ui: &mut Ui| {
+            Panel::vstack().auto_id().show(ui, |ui| {
+                for name in ["a", "c", "d"] {
+                    stop(ui, name);
+                }
+            });
+            if open {
+                open = !Popup::new()
+                    .id(id("popup"))
+                    .click_outside(blocks.then_some(ClickOutside::Dismiss))
+                    .show(ui, |ui| {
+                        stop(ui, "p1");
+                        stop(ui, "p2");
+                    })
+                    .closed();
+            }
+        };
+        let mut h = Harness::mono(SURFACE);
+        h.frame(&mut record);
+        if let Some(from) = from {
+            h.ui_mut().set_focus(id(from));
+        }
+        h.frame(&mut record);
+        for (step, &(back, want)) in presses.iter().enumerate() {
+            press(&mut h, back, &mut record);
+            assert_eq!(h.ui().focus(), Some(id(want)), "{label}: press {step}");
+        }
+        h.hold_modifiers(Modifiers::NONE);
+        h.key(Key::Escape);
+        h.prime(2, &mut record);
+        assert_eq!(h.ui().focus(), after.map(id), "{label}: after Escape");
+    }
+}
+
 /// A control out of the Tab order still takes focus from a press, as `tab_stop(false)` promises:
 /// Tab passes it by, and a click on it lands.
 #[test]

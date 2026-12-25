@@ -173,7 +173,8 @@ impl Input {
                     TabDir::Next
                 };
                 Some(Traversal {
-                    domain: cascade.tab_domain(self.focus.focused()),
+                    domain: cascade
+                        .tab_domain(self.focus.focused(), self.scopes.blocking_root(cascade)),
                     dir,
                 })
             }
@@ -223,6 +224,11 @@ impl Input {
     /// [`Self::set_focus`] for a key a widget read as a move of focus.
     pub(crate) const fn move_focus_by_key(&mut self, id: WidgetId) {
         self.focus.move_to(Some(id), FocusCause::Keyboard);
+    }
+
+    /// See [`Focus::acted_by_key`].
+    pub(crate) const fn acted_by_key(&mut self) {
+        self.focus.acted_by_key();
     }
 
     /// Currently focused widget id, or `None`. See [`Ui::focus`](crate::Ui::focus).
@@ -387,6 +393,15 @@ impl Input {
     pub(crate) fn shortcut_pressed_at(&mut self, reader: KeyReader, shortcut: Shortcut) -> bool {
         self.watches.watch_shortcut(shortcut);
         self.granted_press(reader, |press| shortcut.matches(press))
+    }
+
+    /// Whether `shortcut` was pressed and granted to `owner` itself ([`Scopes::grants`]).
+    pub(crate) fn shortcut_granted_to(&mut self, owner: WidgetId, shortcut: Shortcut) -> bool {
+        self.watches.watch_shortcut(shortcut);
+        self.keyboard
+            .presses
+            .iter()
+            .any(|press| shortcut.matches(*press) && self.scopes.grants(press.class(), owner))
     }
 
     /// Whether `key` was pressed, whatever the modifiers, and granted to the scope `reader`'s

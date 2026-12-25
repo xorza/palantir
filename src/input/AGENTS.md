@@ -50,3 +50,12 @@ its only substitution.
 - **Activation**: Space and Enter fold into one left click, a toggle takes Space alone, as
   WAI-ARIA leaves Enter to the form; a focused widget takes those keys and no letter, as a Qt or
   GTK button accepts only the keys it acts on.
+- **A key that acts on a control shows its focus ring**, also where a click gave it the focus, so
+  what the key opens takes the focus as after a Tab. Selectors 4 shows focus once a person uses the
+  keyboard, though focus itself did not move
+  ([`:focus-visible`](https://drafts.csswg.org/selectors-4/#the-focus-visible-pseudo)). Refused: a
+  second flag for "opened by key", a fact to keep in step that hides from a person which control the
+  key acted on.
+- **Tab enters the overlay that takes the keys**, from what lies under it or from no focus, and
+  Escape gives the focus back. Refused: Tab walking on under it, out of sight; Tab as the one way
+  in, which leaves a popup a key opened with no focus.

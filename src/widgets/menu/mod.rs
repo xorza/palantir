@@ -87,18 +87,31 @@ pub struct Menu<'a, O = TriggerOwned> {
 /// and [`Menu::for_id`] build one: its `show` answers `None` while closed.
 #[derive(Clone, Copy, Debug)]
 pub struct TriggerOwned {
-    frame: TriggerFrame,
+    trigger: TriggerSource,
     /// A right-click on the trigger this frame, which opens the menu at the pointer.
     at_pointer: bool,
+}
+
+/// What a menu knows of its trigger as it is built.
+#[derive(Clone, Copy, Debug)]
+enum TriggerSource {
+    /// The trigger's response, read this frame.
+    Response(TriggerFrame),
+    /// Its id alone: its rect and whether it is disabled are read as the menu shows.
+    Id(WidgetId),
 }
 
 impl TriggerOwned {
     /// The trigger's frame with what it opened this frame.
     fn opened(self, ui: &mut Ui) -> TriggerFrame {
         let Self {
-            mut frame,
+            trigger,
             at_pointer,
         } = self;
+        let mut frame = match trigger {
+            TriggerSource::Response(frame) => frame,
+            TriggerSource::Id(id) => TriggerFrame::resting(&ui.response_for(id)),
+        };
         if at_pointer {
             frame.opened = ui.pointer_pos().map(|p| Opening::At(vec2::offset(p)));
         }
@@ -116,29 +129,15 @@ impl Menu<'_, TriggerOwned> {
     /// is [`Self::menu_id`] of the trigger's unless its `Configure` names another, settled here
     /// because the popup's `#[track_caller]` id would resolve to this line for every menu.
     pub fn for_id(trigger: WidgetId) -> Self {
-        Self::on_trigger(
-            TriggerFrame {
-                for_id: trigger,
-                toggled: false,
-                opened: None,
-                disabled: false,
-                rect: None,
-            },
-            false,
-        )
+        Self::on_trigger(trigger, TriggerSource::Id(trigger), false)
     }
 
     /// A context menu on the trigger whose response is `trigger`: `show` opens it at the pointer
     /// on a right-click.
     pub fn context(trigger: &Response) -> Self {
         Self::on_trigger(
-            TriggerFrame {
-                for_id: trigger.id,
-                toggled: false,
-                opened: None,
-                disabled: trigger.disabled,
-                rect: None,
-            },
+            trigger.id,
+            TriggerSource::Response(TriggerFrame::resting(trigger)),
             trigger.right.clicked(),
         )
     }
@@ -147,14 +146,18 @@ impl Menu<'_, TriggerOwned> {
     /// second closes it. It hangs from the trigger's rect each frame and flips above when it does
     /// not fit below.
     pub fn below(trigger: &Response) -> Self {
-        Self::on_trigger(TriggerFrame::below(trigger), false)
+        let frame = TriggerSource::Response(TriggerFrame::below(trigger));
+        Self::on_trigger(trigger.id, frame, false)
     }
 
-    fn on_trigger(frame: TriggerFrame, at_pointer: bool) -> Self {
+    fn on_trigger(id: WidgetId, trigger: TriggerSource, at_pointer: bool) -> Self {
         Self {
-            opener: TriggerOwned { frame, at_pointer },
+            opener: TriggerOwned {
+                trigger,
+                at_pointer,
+            },
             landing: MenuLanding::First,
-            popup: Popup::new().default_id(Menu::menu_id(frame.for_id)),
+            popup: Popup::new().default_id(Menu::menu_id(id)),
             style: None,
         }
     }

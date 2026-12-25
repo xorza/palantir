@@ -523,6 +523,42 @@ fn the_keys_open_a_closed_list_and_change_no_pick() {
     assert!(h.rect(ComboBoxList::menu_id(id)).is_some());
 }
 
+/// A key opens a combo a click focused as it does one Tab did, though the click showed no ring: End
+/// lands on the last row and Home on the first. The click alone leaves focus on the combo.
+#[test]
+fn a_key_opens_a_combo_a_click_focused_on_its_row() {
+    use crate::primitives::input::keyboard::key::Key;
+
+    let id = WidgetId::from_hash("combo-clicked");
+    let list = ComboBoxList::menu_id(id);
+    let mut selected = "B";
+    let mut record = |ui: &mut Ui| {
+        ComboBox::new(&mut selected, ["A", "B", "C"])
+            .id(id)
+            .show(ui);
+    };
+    for (key, row) in [(Key::End, 2), (Key::Home, 0)] {
+        let mut h = Harness::mono(SURFACE);
+        h.prime(2, &mut record);
+        h.click(id);
+        h.prime(2, &mut record);
+        assert!(ComboBoxList::is_open(h.ui(), id));
+        assert_eq!(
+            h.ui().focus(),
+            Some(id),
+            "a click leaves focus on the combo"
+        );
+        assert!(!h.ui().is_focus_visible(), "a click shows no ring");
+        h.key(Key::Escape);
+        h.prime(2, &mut record);
+        assert!(!ComboBoxList::is_open(h.ui(), id));
+        h.key(key);
+        h.prime(2, &mut record);
+        assert_eq!(h.ui().focus(), Some(option_id(list, row)), "{key:?}");
+        assert!(h.ui().is_focus_visible(), "{key:?}: the ring shows");
+    }
+}
+
 /// Keyboard path: Enter on the focused combo opens it with focus on the first row; Tab and arrows
 /// walk the rows in the list it traps; Enter picks and closes; focus returns to the combo.
 #[test]

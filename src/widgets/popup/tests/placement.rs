@@ -349,3 +349,33 @@ fn an_open_popup_stays_where_it_landed() {
         "asked elsewhere"
     );
 }
+
+/// A menu a click opens low on the surface keeps to the 350 above it on every frame, clear of the
+/// pointer: 600 of rows on a 400 tall surface, clicked at y 350, measure to 350 and start at 0.
+#[test]
+fn a_point_popup_that_opened_upward_keeps_its_height_limit() {
+    let id = WidgetId::from_hash("tall-menu");
+    let mut h = Harness::mono(SURFACE);
+    for frame in 1..=3 {
+        h.frame(|ui| {
+            Popup::new()
+                .anchor(Anchor::at_point(Vec2::new(20.0, 350.0)))
+                .id(id)
+                .padding(0.0)
+                .chrome(Chrome::NONE)
+                .show(ui, |ui| {
+                    Scroll::vertical()
+                        .id(WidgetId::from_hash("rows"))
+                        .size((Sizing::HUG, Sizing::HUG))
+                        .show(ui, |ui| {
+                            Panel::vstack()
+                                .id(WidgetId::from_hash("content"))
+                                .size((Sizing::fixed(100.0), Sizing::fixed(600.0)))
+                                .show(ui, |_| {});
+                        });
+                });
+        });
+        let body = body_rect(&h, id);
+        assert_eq!((body.min.y, body.size.h), (0.0, 350.0), "frame {frame}");
+    }
+}

@@ -116,20 +116,19 @@ impl<'a> Modal<'a> {
             .default_padding(theme_padding)
             .default_min_size(Size::new(theme_min_width, 0.0));
 
-        // The root dims the surface; the panel re-senses `Sense::ABSORB_POINTER`.
+        // The root dims the surface and takes the press outside the panel.
         let mut root = Widget::zstack()
             .id(root_id)
             .size(SizeSpec::FILL)
             .child_align(Align::CENTER)
-            .sense(Sense::ABSORB_POINTER);
+            .sense(Barrier::SENSE);
         let spec = OverlaySpec {
             layer: Layer::Modal,
             anchor: None,
             barrier: Barrier::Root(self.click_outside),
         };
         let scope = OverlayScope::claim(ui, spec, &mut root);
-        // One nobody sees, in a hidden panel, closes no menu.
-        if scope.opened() && !ui.recording_inherited().invisible {
+        if scope.opened() {
             ui.overlays().arm_cancel(root_id);
         }
         scope.record(ui, |ui| {

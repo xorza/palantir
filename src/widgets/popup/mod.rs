@@ -177,7 +177,8 @@ struct Landing {
 
 impl Popup<'_> {
     /// The anchor the popup `id` records at. A point anchor (a context menu at the pointer) sits
-    /// at `asked` on its first frame, then at the point that frame landed it: the window shifts
+    /// at `asked` on its first frame, then at the point that frame landed it
+    /// ([`Anchor::held_at`]): the window shifts
     /// an anchored body to fit each frame, so a body that grows or shrinks would move under the
     /// pointer. Held there, it moves only when it stops fitting or is asked elsewhere. Win32's
     /// `TrackPopupMenu` places a menu at a point once
@@ -206,7 +207,7 @@ impl Popup<'_> {
             None => None,
         };
         ui.set_state(id, Landing { asked, landed });
-        landed.map_or(asked, Anchor::at_point)
+        landed.map_or(asked, |point| asked.held_at(point))
     }
 
     pub(crate) const fn arrow_entry(mut self, landing: MenuLanding) -> Self {

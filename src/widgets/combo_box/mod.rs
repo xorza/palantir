@@ -159,7 +159,7 @@ where
                 && !response.clicked()
                 && !TriggerRow::<ComboBoxList>::is_open(ui, id)
             {
-                response.activate();
+                ui.activate_by_key(&mut response);
             }
         }
 

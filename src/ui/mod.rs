@@ -454,6 +454,25 @@ impl Ui {
         self.input.shortcut_pressed_at(reader, shortcut.into())
     }
 
+    /// Whether a press this frame matches `shortcut` and was granted to the scope `owner` itself:
+    /// for an overlay that acts on the key, which one with no scope yet, as on the frame it opens,
+    /// must not read as the content around it. Watches the chord, as [`Self::shortcut_pressed`]
+    /// does.
+    pub(crate) fn shortcut_granted_to(
+        &mut self,
+        owner: WidgetId,
+        shortcut: impl Into<Shortcut>,
+    ) -> bool {
+        self.input.shortcut_granted_to(owner, shortcut.into())
+    }
+
+    /// A key activated the focused control `response` answers for: it reads as a click, and the
+    /// control's focus ring shows. The one way a key activates a control.
+    pub(crate) fn activate_by_key(&mut self, response: &mut Response) {
+        response.activate();
+        self.input.acted_by_key();
+    }
+
     /// [`Input::class_pressed_at`] read inside `reader`, as [`Self::shortcut_pressed_as`] is.
     #[inline]
     pub(crate) fn class_pressed_as(&mut self, reader: WidgetId, class: KeyClass) -> bool {

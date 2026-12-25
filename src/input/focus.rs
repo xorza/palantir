@@ -67,6 +67,12 @@ impl Focus {
         }
     }
 
+    /// A key acted on the focused widget: its ring shows, though focus did not move
+    /// (`src/input/AGENTS.md`).
+    pub(super) const fn acted_by_key(&mut self) {
+        self.visible = true;
+    }
+
     /// Move focus as a left press on `pressed` does, to `next`. A press on an overlay that focuses
     /// nothing notes the holder it takes focus from, which gets it back as the overlay closes.
     /// Refused: keeping the focus on such a press, which loses the commit a field makes as it

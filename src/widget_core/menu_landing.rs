@@ -45,8 +45,8 @@ impl MenuLanding {
         if ui.is_focus_within(menu) {
             return;
         }
-        let down = ui.shortcut_pressed_as(menu, Key::ArrowDown);
-        let up = ui.shortcut_pressed_as(menu, Key::ArrowUp);
+        let down = ui.shortcut_granted_to(menu, Key::ArrowDown);
+        let up = ui.shortcut_granted_to(menu, Key::ArrowUp);
         if !down && !up {
             return;
         }

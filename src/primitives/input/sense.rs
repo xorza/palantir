@@ -32,8 +32,10 @@ impl Sense {
 
     /// Every routed pointer interaction, so none reaches widgets underneath.
     ///
-    /// The scrim sense of `Popup` and `Modal`. Watch streams bypass the hit
-    /// index; an overlay's [`input_scope`](crate::Configure::input_scope) cuts those off.
+    /// The sense of a `Modal`'s panel. The barrier under a `Popup` or a `Modal`
+    /// takes all of it but `DRAG`, so a press on it that slips before it lifts
+    /// is still the click that closes. Watch streams bypass the hit index; an
+    /// overlay's [`input_scope`](crate::Configure::input_scope) cuts those off.
     pub const ABSORB_POINTER: Self = Self::CLICK
         .union(Self::DRAG)
         .union(Self::SCROLL)

@@ -30,6 +30,11 @@ pub enum Barrier {
 }
 
 impl Barrier {
+    /// What a barrier senses: every pointer interaction, so pan, scroll and pinch cannot leak to
+    /// the host, but no drag, so a press on it never latches one and is a click however far it
+    /// slips, while it lifts over the barrier too.
+    pub(crate) const SENSE: Sense = Sense::ABSORB_POINTER.difference(Sense::DRAG);
+
     /// What a press on the barrier and Escape do; `None` with no barrier to press.
     const fn click_outside(self) -> Option<ClickOutside> {
         match self {
@@ -63,7 +68,7 @@ pub struct OverlaySpec {
 pub struct OverlayScope {
     owner: WidgetId,
     spec: OverlaySpec,
-    /// The owner recorded no rect last frame, so the overlay opens this frame.
+    /// The overlay shows now and did not in the last pass, not recorded or in a hidden owner.
     opened: bool,
     /// A modal that opened after this light-dismiss overlay closes it this pass (`OverlayStack`).
     cancelled: bool,
@@ -86,10 +91,12 @@ impl OverlayScope {
     pub fn claim(ui: &mut Ui, spec: OverlaySpec, root: &mut Widget) -> Self {
         assert!(spec.layer != Layer::Main, "{}", Layer::MAIN_IS_NO_OVERLAY);
         let owner = root.resolve(ui);
-        let opened = ui.response_for(owner).rect.is_none();
+        let shown = Self::was_shown(ui, owner);
+        let seen = !ui.recording_inherited().invisible && root.authored().visibility().is_visible();
+        let opened = seen && !shown;
         let dismissible = matches!(spec.barrier, Barrier::Surface(_, ClickOutside::Dismiss));
         let cancelled = dismissible && Self::cancelled(ui, owner);
-        if dismissible && !opened && !cancelled {
+        if dismissible && seen && shown && !cancelled {
             ui.overlays().note_recorded(owner);
         }
         if cancelled {
@@ -107,10 +114,15 @@ impl OverlayScope {
         }
     }
 
+    /// Whether the last pass showed the overlay `owner`: it recorded, and its root is visible.
+    fn was_shown(ui: &Ui, owner: WidgetId) -> bool {
+        ui.cascade().root_of(owner).is_some()
+    }
+
     /// Whether a modal's cancel closes the light-dismiss overlay `owner` now: it was open before
     /// this frame, and the modal did not open inside it.
     pub(crate) fn cancelled(ui: &mut Ui, owner: WidgetId) -> bool {
-        ui.response_for(owner).rect.is_some() && ui.overlays().cancels(owner)
+        Self::was_shown(ui, owner) && ui.overlays().cancels(owner)
     }
 
     /// Whether the overlay opens this frame.
@@ -125,12 +137,11 @@ impl OverlayScope {
     /// [`Modal`](crate::Modal) that opened after a light-dismiss overlay and not inside it
     /// (`OverlayStack`).
     ///
-    /// Escape is read here as the overlay's own scope, before the layer closes: afterwards the
-    /// ambient scope sits below this overlay's and would silence it. Only a
+    /// Escape is read as the overlay's own scope, so the one that opened it, with no scope to be
+    /// granted to yet, does not close it, nor any while its owner is hidden. Only a
     /// [`ClickOutside::Dismiss`] turn asks, as a read that closes nothing would re-arm a wake
     /// every frame. The barrier goes down first so it paints *under* the body (hit-testing runs
-    /// in reverse, so the body still wins); it senses all four pointer interactions so pan,
-    /// scroll and pinch cannot leak to the host, and only `Sense::CLICK` dismisses.
+    /// in reverse, so the body still wins).
     ///
     /// An overlay that closed gives its scope back here. **The current pass is unaffected**:
     /// scope paths resolve against a cascade a frame old, so merely ceasing to record would keep
@@ -149,7 +160,7 @@ impl OverlayScope {
                 Widget::leaf()
                     .id(id)
                     .size(SizeSpec::FILL)
-                    .sense(Sense::ABSORB_POINTER)
+                    .sense(Barrier::SENSE)
                     .record(ui, None, |_| {});
             });
         }
@@ -160,12 +171,8 @@ impl OverlayScope {
             Some(anchor) => scope.anchor(anchor),
             None => scope,
         };
-        let mut escape_pressed = false;
-        let inner = scope.show(|ui| {
-            let inner = body(ui);
-            escape_pressed = dismisses && ui.shortcut_pressed_as(self.owner, Key::Escape);
-            inner
-        });
+        let inner = scope.show(body);
+        let escape_pressed = dismisses && ui.shortcut_granted_to(self.owner, Key::Escape);
         let requested = ui.overlays().leave();
         let dismissed =
             self.cancelled || (dismisses && (escape_pressed || self.barrier_clicked(ui)));
@@ -181,9 +188,8 @@ impl OverlayScope {
         }
     }
 
-    /// Whether a press landed on the barrier, a disabled overlay's too, as Escape does; all four
-    /// pointer interactions are absorbed, so a secondary press counts (see
-    /// `Response::any_clicked`).
+    /// Whether a press of any button landed on the barrier and lifted there, a disabled overlay's
+    /// too, as Escape does.
     fn barrier_clicked(&self, ui: &Ui) -> bool {
         let id = match self.spec.barrier {
             Barrier::None => return false,
@@ -208,7 +214,9 @@ mod tests {
     use crate::widget_core::overlay_response::{OverlayClose, OverlayResponse};
     use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
     use crate::widget_core::widget::Widget;
+    use crate::widgets::modal::Modal;
     use crate::widgets::panel::Panel;
+    use crate::widgets::popup::Popup;
     use glam::{UVec2, Vec2};
 
     fn overlay(ui: &mut Ui, click_outside: ClickOutside, close: bool) -> OverlayResponse<()> {
@@ -272,6 +280,42 @@ mod tests {
                 got.close, want,
                 "{click_outside:?}, Escape {escape}, close {close}"
             );
+        }
+    }
+
+    /// The Escape that opens an overlay does not close it, in whichever pass it lands: the overlay
+    /// has no scope to be granted it yet. The next one does.
+    #[test]
+    fn the_escape_that_opens_an_overlay_does_not_close_it() {
+        for popup in [false, true] {
+            let id = WidgetId::from_hash("test.escaped");
+            let mut open = false;
+            let mut record = |ui: &mut Ui| {
+                Panel::vstack().auto_id().show(ui, |ui| {
+                    if !open {
+                        open = ui.shortcut_pressed(Key::Escape);
+                    }
+                    if open {
+                        let close = if popup {
+                            Popup::new().id(id).show(ui, |_| {}).close
+                        } else {
+                            Modal::new().id(id).show(ui, |_| {}).close
+                        };
+                        open = close.is_none();
+                    }
+                });
+                open
+            };
+            let mut h = Harness::mono(UVec2::new(200, 100));
+            h.prime(2, |ui| {
+                record(ui);
+            });
+            for want in [true, false, true] {
+                h.key(Key::Escape);
+                let read = h.frame_value(&mut record);
+                assert_eq!(read, want, "popup {popup}: open after Escape");
+                assert_eq!(h.rect(id).is_some(), want, "popup {popup}: shown");
+            }
         }
     }
 

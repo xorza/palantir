@@ -132,3 +132,22 @@ fn a_point_is_what_at_point_makes_not_an_empty_rect() {
         collapsed.resolve(BODY, BOUNDS)
     );
 }
+
+/// A held body stays at its point while it fits, shifts in across the side, and lands as asked once
+/// it fits no more along it; its room stays the asked rect's. Asked at (380, 250) on 400 × 300, 250
+/// is left above and 50 below. Held at (320, 150): a 60 × 100 body stays; 100 wide it shifts to
+/// `400 - 100 = 300`; 200 tall it would end at 350, so it lands above, at `250 - 200 = 50`.
+#[test]
+fn a_held_body_stays_while_it_fits_and_keeps_the_asked_room() {
+    let asked = Anchor::at_point(Vec2::new(380.0, 250.0));
+    let held = asked.held_at(Vec2::new(320.0, 150.0));
+    assert_eq!(held.available(BOUNDS), Size::new(400.0, 250.0));
+    assert_eq!(held.available(BOUNDS), asked.available(BOUNDS));
+    for (size, origin) in [
+        (Size::new(60.0, 100.0), Vec2::new(320.0, 150.0)),
+        (Size::new(100.0, 100.0), Vec2::new(300.0, 150.0)),
+        (Size::new(60.0, 200.0), Vec2::new(320.0, 50.0)),
+    ] {
+        assert_eq!(held.resolve(size, BOUNDS), origin, "{size:?}");
+    }
+}

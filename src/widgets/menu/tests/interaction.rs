@@ -564,3 +564,50 @@ fn an_open_menu_stills_the_arrow_group_under_it() {
         assert_eq!(h.ui().focus(), Some(want), "menu open {open}");
     }
 }
+
+/// `Menu::open` drops the menu from its trigger's lower left corner whichever constructor shows it,
+/// and a trigger that turns disabled closes it. The trigger sits at (10, 10), 60 × 20.
+#[test]
+fn an_outside_open_drops_the_menu_from_its_trigger_whoever_shows_it() {
+    #[derive(Clone, Copy, Debug)]
+    enum Shown {
+        ForId,
+        Context,
+        Below,
+    }
+    for shown in [Shown::ForId, Shown::Context, Shown::Below] {
+        let record = |ui: &mut Ui, disabled: bool| {
+            Panel::vstack().auto_id().padding(10.0).show(ui, |ui| {
+                let trigger = Button::new()
+                    .id(trigger_id())
+                    .size((60.0, 20.0))
+                    .disabled(disabled)
+                    .show(ui);
+                let menu = match shown {
+                    Shown::ForId => Menu::for_id(trigger_id()),
+                    Shown::Context => Menu::context(&trigger),
+                    Shown::Below => Menu::below(&trigger),
+                };
+                menu.show(ui, |ui| {
+                    MenuItem::new("Row").show(ui);
+                });
+            });
+        };
+        let mut h = Harness::mono(SURFACE);
+        h.prime(2, |ui| record(ui, false));
+        Menu::open(h.ui_mut(), trigger_id());
+        h.frame(|ui| record(ui, false));
+        let menu = Menu::menu_id(trigger_id());
+        assert_eq!(
+            h.rect(menu).map(|rect| rect.min),
+            Some(Vec2::new(10.0, 30.0)),
+            "{shown:?}"
+        );
+        h.prime(2, |ui| record(ui, true));
+        assert!(
+            !menu_open(h.ui()),
+            "{shown:?}: a disabled trigger closes it"
+        );
+        assert_eq!(h.rect(menu), None, "{shown:?}");
+    }
+}

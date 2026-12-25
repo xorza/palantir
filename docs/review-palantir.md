@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 11 batches, 82 items
+- [Part 2: Plan](#part-2-plan): 10 batches, 73 items
 
 # Part 1: Proposal
 
@@ -961,17 +961,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
   record can matter, as the record it starts asks again, and an animation has one next step. Refused:
   the sorted list of 64 with its merging and its fold, whose later entries nothing would ever read.
   Cost: two asks less than a refresh apart in one record may take two frames in place of one.
-- **A key that acts on a control shows its focus ring, and Tab enters the popup that blocks** (`OVL-3`,
-  `OVL-10`). Selectors 4 shows focus once a person uses the keyboard, though focus itself did not move
-  ([`:focus-visible`](https://drafts.csswg.org/selectors-4/#the-focus-visible-pseudo)). Refused: a second
-  flag for "opened by key", a fact to keep in step that hides from a person which control the key acted on;
-  Tab alone, which leaves a popup opened by a key with no focus.
-- **A press outside that slips still closes a popup** (`OVL-7`), when the release is outside too. HTML's
-  [light dismiss](https://html.spec.whatwg.org/multipage/popover.html) compares what was under the press
-  and under the release and sets no distance. The barrier senses no `DRAG`, so the slipped press is a click
-  by the rule every widget follows; a press still stops at it, as a press goes to the topmost widget that
-  clicks or drags. Refused: the 4 px limit; a drag that stopped over the barrier read as a second kind of
-  click.
 - **The hash keeps FxHasher and folds each word first.** On one laptop processor the fold costs up to
   0.2 ns a word on short runs and nothing on long ones. Refused: another hasher, which the module's doc
   measured against; folding in `Vec2` alone, as `Rect`, `SizeSpec` and `F16x4` pack words the same way;
@@ -1051,7 +1040,6 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 10 Overlays | nothing |
 | 11 Shared resources | nothing |
 | 12 Moves | nothing |
 | 13 Frame runtime and host seam | 11, 12 |
@@ -1068,50 +1056,6 @@ Two runs no test can stand in for remain beside their items: the image band benc
 close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
 another, on macOS, Windows and Linux. When the editor app takes this version, the doc of its
 `drag_handles` changes, as it says that the latch ignores the sense.
-
-## Batch 10: Overlays
-
-Files: `widget_core/{overlay_scope,menu_landing}.rs`, `widget_core/widget/mod.rs`,
-`input/{scopes,focus,mod}.rs`, `cascade/mod.rs`, `widgets/{popup,menu,menu_bar,modal,combo_box}/`,
-`primitives/layout/anchor/`, `ui/tests/overlay_placement.rs`.
-
-- [ ] **OVL-1** `widget_core/overlay_scope.rs:166`: an overlay with no scope yet reads Escape as ordinary
-  content. **Seen:** a dialog opened by Escape closes in the same pass, and a hidden one is dismissed.
-  Target: `Scopes::grants`, `Ui::shortcut_granted_to`, still watched each frame, for `record` alone.
-  Tests: Escape opens it, the next Escape closes it, for `Modal` and `Popup`; a dismissible popup in a
-  hidden and in a collapsed owner answers `None`, in a visible one `Dismissed`.
-- [ ] **OVL-2** `widgets/menu/mod.rs:118-144,207`: `Menu::open` on a `for_id` or `context` menu reports
-  open and shows nothing, **seen**, and a disabled `for_id` trigger does not close it. Target:
-  `TriggerSource`; `context` passes its trigger's rect. Test over `for_id`, `context` and `below`: the
-  menu's corner is the trigger's lower left; a disabled trigger reads closed.
-- [ ] **OVL-3** `widget_core/widget/mod.rs:237`, `widgets/combo_box/mod.rs:158`,
-  `widgets/menu_bar/mod.rs:318`: a popup opened by a key takes no focus if a click focused its trigger,
-  **seen**. Target: `Ui::activate_by_key` at the three places. Then `menu_landing.rs:48` moves to the
-  strict read. Tests: click, Escape, Enter: focus is the first stop inside and its ring shows; in a combo
-  of 3, click, Escape, End lands on row 2 and Home on row 0; a click alone keeps focus on the trigger.
-- [ ] **OVL-10** `cascade/mod.rs:363`, `input/mod.rs:164`: Tab under a popup walks the window behind it,
-  **seen**. Target: `tab_domain(focused, blocking)`; a layer with no claim keeps its rule. Tests: a popup
-  of `p1, p2` opened from `c`: Tab gives p1, p2, p1, Shift+Tab p2, Escape `c`.
-- [ ] **OVL-4** `widget_core/overlay_scope.rs:89`: "opened" means "had no rect", so a dialog that turns
-  visible does not cancel an open menu. **Seen:** `opened` is true on a hidden frame and false on the one
-  that shows. Target: seen now and `root_of(owner)` was `None`; `Modal` drops its own test; `note_recorded`
-  only where seen. Test: a hidden owner turns visible with a menu open: the menu closes, and `opened` is
-  true in that frame alone.
-- [ ] **OVL-7** `widget_core/overlay_scope.rs:187`: a press outside that slips 4 px dismisses nothing.
-  Target: the barrier of `record` and the root of `Modal` sense `Sense::ABSORB_POINTER` less `DRAG`, so the
-  press never latches and `barrier_clicked` stays as it is; correct the docs of `record` and of
-  `ABSORB_POINTER`, which name the barrier's sense. Tests: press, move 10 px, release on the barrier
-  dismisses; on the panel it does not; a press on the panel never does; a press the system cancels does
-  not; a widget below the barrier that drags gets no edge.
-- [ ] **OVL-8** `widgets/popup/mod.rs:188`: a point menu that opened upward forgets its height limit and
-  covers the pointer. Target: `Anchor::held_at`. Test: surface 400, a click at 350, 600 of rows: frames 1
-  to 3 give y 0 and height 350.
-- [ ] **OVL-9** `widgets/menu_bar/mod.rs:256`: titles switch menus through what lies over them, so a dialog
-  opened from a menu goes with it. Target: keep unless the pointer is over the open menu's barrier. Test:
-  menu 0 with a dialog in its body, the pointer onto title 1: menu 0 and the dialog stay.
-- [ ] **UI-3** `widget_core/widget/mod.rs:283`: a press survives in `PressList` while its theme names no
-  press effect, and fades out minutes later. Target: a `None` arm that drops the row when the edge is not
-  `Idle`. Test: hold, swap to a theme without, release, swap back: no press effect is recorded.
 
 ## Batch 11: Shared resources
 
@@ -1459,3 +1403,4 @@ Files: `ui/mod.rs`, `primitives/input/`, `primitives/paint/material/mod.rs`, `th
 - **ATL-1**, **ATL-3**: a butt end's bounds take in the corner its antialiasing reaches, and the clip and the
   shadow's source take the same two-edge coverage as a box, as both had the defect.
 - **ATL-4**: `ArcExtent` sits beside `CircularArc`, as `primitives` may not import `shape`.
+- **OVL-10**: `tab_domain` takes the blocking overlay's root alone, as the root names its plane.

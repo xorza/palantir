@@ -239,9 +239,10 @@ fn focused_title(ui: &Ui, titles: &[WidgetId]) -> Option<WidgetId> {
 }
 
 /// Where the open menu `open` goes. Focus moved to another title opens that one's menu. Then
-/// the pointer: a click on the open title closes it and one on another title opens that one,
-/// both landing on the open menu's barrier; a move onto another title opens it. A pointer
-/// resting where it was when the menu opened moves nothing.
+/// the pointer, while it is over the open menu's barrier and nothing covers that, as a dialog the
+/// menu opened does: a click on the open title closes it and one on another title opens that one;
+/// a move onto another title opens it. A pointer resting where it was when the menu opened moves
+/// nothing.
 fn switch(ui: &mut Ui, row: &MenuBarRow, open: WidgetId) -> Switch {
     // A modal opened after the menu closes it before its title records, so the title drops its
     // open look in the same pass.
@@ -264,7 +265,11 @@ fn switch(ui: &mut Ui, row: &MenuBarRow, open: WidgetId) -> Switch {
     }) else {
         return Switch::Keep;
     };
-    let press = ui.response_for(Popup::barrier_id(Menu::menu_id(open))).left;
+    let barrier = ui.response_for(Popup::barrier_id(Menu::menu_id(open)));
+    if !barrier.pointer_over {
+        return Switch::Keep;
+    }
+    let press = barrier.left;
     let moved = row.pointer.is_some_and(|was| was != at);
     let to = if press.clicked() && over == open {
         Switch::Close
@@ -322,7 +327,7 @@ impl MenuBarMenus<'_> {
                 landing = MenuLanding::Last;
             }
             if (down || up) && !response.clicked() {
-                response.activate();
+                ui.activate_by_key(&mut response);
             }
         }
         let plan =

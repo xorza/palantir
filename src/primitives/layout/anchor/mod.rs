@@ -36,10 +36,12 @@ impl AnchorSide {
 }
 
 /// What an anchor places the body beside: a rect it keeps clear, or a point, as the pointer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum AnchorTarget {
     Rect,
     Point,
+    /// A body that landed here holds this origin while it fits ([`Anchor::held_at`]).
+    Held(Vec2),
 }
 
 /// Where an anchored body sits across its anchored side; it still shifts back inside the surface if pushed off.
@@ -111,6 +113,16 @@ impl Anchor {
     /// Whether [`Self::at_point`] made the anchor. A rect that collapsed to no size stays a rect.
     pub(crate) const fn is_point(self) -> bool {
         matches!(self.target, AnchorTarget::Point)
+    }
+
+    /// The anchor of a body that landed with its origin at `point`: it stays there while it fits
+    /// the bounds, else lands as this one places it. It measures to the room this one gives, as
+    /// the point says nothing of which side it landed on.
+    pub(crate) const fn held_at(self, point: Vec2) -> Self {
+        Self {
+            target: AnchorTarget::Held(point),
+            ..self
+        }
     }
 
     /// Above `rect`, falling back to below it.
@@ -204,7 +216,7 @@ impl Anchor {
         )
     }
 
-    /// The body's near edge along the side axis: the requested side if a body of `extent` fits
+    /// The body's near edge along the side axis: where it is held, else the requested side if a body of `extent` fits
     /// inside `bounds`, else the opposite side, else the roomier side shifted inside, as Floating
     /// UI's [`flip`](https://floating-ui.com/docs/flip) falls back to its best fit. Refused: a
     /// tolerance in the fit, which a body capped to its room can miss by a rounding step.
@@ -213,6 +225,11 @@ impl Anchor {
         let lo = axis.main_v(bounds.min);
         let hi = axis.main_v(bounds.max());
         let fits = |pos: f32| pos >= lo && pos + extent <= hi;
+        if let AnchorTarget::Held(point) = self.target
+            && fits(axis.main_v(point))
+        {
+            return axis.main_v(point);
+        }
         let preferred = self.side_pos(self.side, extent);
         if fits(preferred) {
             return preferred;
@@ -240,14 +257,17 @@ impl Anchor {
         }
     }
 
-    /// The body's near edge across the side axis: aligned on the rect, then shifted inside `bounds`.
+    /// The body's near edge across the side axis: where it is held or aligned on the rect, then
+    /// shifted inside `bounds`.
     fn cross_pos(self, extent: f32, bounds: Rect) -> f32 {
         let axis = self.side.axis();
-        let pos = axis.cross_v(self.rect.min)
-            + self
-                .align
-                .axis_align()
-                .offset_in(axis.cross(self.rect.size), extent);
+        let pos = match self.target {
+            AnchorTarget::Held(point) => axis.cross_v(point),
+            AnchorTarget::Rect | AnchorTarget::Point => {
+                let align = self.align.axis_align();
+                axis.cross_v(self.rect.min) + align.offset_in(axis.cross(self.rect.size), extent)
+            }
+        };
         let lo = axis.cross_v(bounds.min);
         let hi = axis.cross_v(bounds.max());
         pos.clamp(lo, (hi - extent).max(lo))

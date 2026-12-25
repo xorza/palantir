@@ -39,6 +39,7 @@ use crate::shape::effect_paint::EffectPaint;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::theme::look::animated_look::AnimatedLook;
 use crate::theme::look::look_plan::LookPlan;
+use crate::theme::look::press_edge::PressEdge;
 use crate::theme::look::slot_defaults::SlotDefaults;
 use crate::ui::Ui;
 use crate::widget_core::activation::Activation;
@@ -249,7 +250,7 @@ impl Widget {
             let enter = activation == Activation::Button
                 && ui.class_pressed_as(response.id, KeyClass::Enter);
             if space || enter {
-                response.activate();
+                ui.activate_by_key(&mut response);
             }
         }
         response
@@ -280,19 +281,26 @@ impl Widget {
             .default_margin(margin);
         let resolved = self.resolved(ui);
         let id = resolved.id();
-        if let Some(press) = press {
-            let list = match ui.remove_state::<PressList>(id) {
-                Some(list) => Some(list),
-                None if edge.starts() => Some(PressList::new(press)),
-                None => None,
-            };
-            if let Some(mut list) = list {
-                list.note(edge, ui.now(), press);
-                if !list.is_empty() {
-                    ui.set_state(id, list);
-                    self.ident = Ident::Pressed(resolved);
+        match press {
+            Some(press) => {
+                let list = match ui.remove_state::<PressList>(id) {
+                    Some(list) => Some(list),
+                    None if edge.starts() => Some(PressList::new(press)),
+                    None => None,
+                };
+                if let Some(mut list) = list {
+                    list.note(edge, ui.now(), press);
+                    if !list.is_empty() {
+                        ui.set_state(id, list);
+                        self.ident = Ident::Pressed(resolved);
+                    }
                 }
             }
+            // The list missed this edge, so a theme that draws presses again would play it late.
+            None if !matches!(edge, PressEdge::Idle) => {
+                ui.remove_state::<PressList>(id);
+            }
+            None => {}
         }
         let mut request = AnimationRequest::new(id, Self::LOOK_SLOT, target).with_key(key);
         // Settled or not, the value is in the request; `animate_in_place` owes the repaint.

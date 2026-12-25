@@ -2,6 +2,7 @@
 
 use crate::host::harness::Harness;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
@@ -199,4 +200,83 @@ fn a_clicked_row_closes_the_overlay_it_sits_in() {
     let at = h.center_of(row);
     h.click(at);
     assert_eq!(h.frame_value(&mut record), [false, true]);
+}
+
+/// Where a press that slips lifts, and how it ends.
+#[derive(Clone, Copy, Debug)]
+struct Slip {
+    label: &'static str,
+    from: Vec2,
+    to: Vec2,
+    canceled: bool,
+    dismisses: bool,
+}
+
+/// A press outside is a click however far it slips, while it lifts outside too: from the barrier to
+/// the barrier it dismisses, a popup and a modal alike; onto the panel, from it, or cut off by the
+/// system it does not. A slider under the barrier hears no part of it.
+#[test]
+fn a_press_outside_that_slips_still_dismisses() {
+    use crate::primitives::input::input_event::InputEvent;
+    use crate::widgets::block::Block;
+    use crate::widgets::modal::Modal;
+
+    let under = WidgetId::from_hash("under");
+    let content = WidgetId::from_hash("content");
+    // Both bodies cover the center; the corners are the barrier's.
+    let [corner, center] = [Vec2::new(20.0, 20.0), Vec2::new(200.0, 200.0)];
+    let slipped = corner + Vec2::new(10.0, 0.0);
+    let case = |label, from, to, canceled, dismisses| Slip {
+        label,
+        from,
+        to,
+        canceled,
+        dismisses,
+    };
+    for modal in [false, true] {
+        for slip in [
+            case("outside to outside", corner, slipped, false, true),
+            case("outside to the panel", corner, center, false, false),
+            case("the panel to outside", center, corner, false, false),
+            case("canceled", corner, slipped, true, false),
+        ] {
+            let what = format!("modal {modal}, {}", slip.label);
+            let record = |ui: &mut Ui| {
+                let edge = Block::new()
+                    .id(under)
+                    .size(SizeSpec::FILL)
+                    .sense(Sense::CLICK.union(Sense::DRAG))
+                    .show(ui)
+                    .left;
+                let body = |ui: &mut Ui| {
+                    Block::new().id(content).size(100.0).show(ui);
+                };
+                let close = if modal {
+                    Modal::new().show(ui, body).close
+                } else {
+                    Popup::new()
+                        .anchor(Anchor::at_point(Vec2::new(150.0, 150.0)))
+                        .show(ui, body)
+                        .close
+                };
+                let heard = edge.held() || edge.clicked() || edge.drag != Drag::None;
+                (close, heard)
+            };
+            let mut h = Harness::mono(SURFACE);
+            h.prime(2, |ui| {
+                record(ui);
+            });
+            h.press(slip.from, PointerButton::Left);
+            assert_eq!(h.frame_value(record), (None, false), "{what}: the press");
+            h.hover(slip.to);
+            assert_eq!(h.frame_value(record), (None, false), "{what}: the slip");
+            if slip.canceled {
+                h.on_input(InputEvent::PointerCanceled(PointerButton::Left));
+            } else {
+                h.release(PointerButton::Left);
+            }
+            let want = slip.dismisses.then_some(OverlayClose::Dismissed);
+            assert_eq!(h.frame_value(record), (want, false), "{what}: the end");
+        }
+    }
 }

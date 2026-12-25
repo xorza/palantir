@@ -189,6 +189,22 @@ impl Scopes {
             .or(self.outermost)
     }
 
+    /// Whether `owner` itself holds the grant of `class`: false for a scope the cascade does not hold
+    /// yet, which [`Self::reader`] would answer as what is around it.
+    pub(super) fn grants(&self, class: KeyClass, owner: WidgetId) -> bool {
+        self.grant(class) == Some(owner)
+    }
+
+    /// The overlay that blocks: the root the last claim on the blocking plane sits in.
+    pub(super) fn blocking_root(&self, cascade: &Cascade) -> Option<WidgetId> {
+        let blocking = self.blocking_plane?;
+        let claim = self
+            .live
+            .iter()
+            .rfind(|row| row.blocks_below && row.plane == blocking)?;
+        cascade.root_of(claim.id).map(|root| root.id)
+    }
+
     /// Whether a press of `class` reaches a read that speaks for `reader` ([`Self::reader`]): the
     /// scope it is granted to, or, outside every scope, a press no scope on the path claims. A
     /// read outside the outermost scope is not inside it, so an app with no scope of its own does

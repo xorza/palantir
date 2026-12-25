@@ -126,8 +126,16 @@ impl TriggerFrame {
     /// it.
     pub(crate) const fn below(trigger: &Response) -> Self {
         Self {
-            for_id: trigger.id,
             toggled: trigger.clicked(),
+            ..Self::resting(trigger)
+        }
+    }
+
+    /// The frame of a popup `trigger` neither opens nor closes by a click.
+    pub(crate) const fn resting(trigger: &Response) -> Self {
+        Self {
+            for_id: trigger.id,
+            toggled: false,
             opened: None,
             disabled: trigger.disabled,
             rect: trigger.rect,

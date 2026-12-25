@@ -375,15 +375,30 @@ impl Cascade {
             .copied()
     }
 
-    /// The stops a Tab press from `focused` may reach, by priority:
+    /// The stops a Tab press from `focused` may reach, where `blocking` is the root of the overlay
+    /// whose claim cuts the planes below it off the keyboard, by priority:
     ///
+    /// - The overlay that blocks, where focus sits below it or nowhere: Tab enters what holds the
+    ///   keys, though a press opened it.
     /// - A `Menu` root holding the focus traps it.
     /// - Otherwise the topmost open `Modal` traps it, pulling focus in.
-    /// - Otherwise a `Popup` root holding the focus traps it, unless a dialog sits above it; one that does not hold focus (an autocomplete list) takes nothing.
+    /// - Otherwise a `Popup` root holding the focus traps it, unless a dialog sits above it; one that claims nothing and does not hold focus (an autocomplete list) takes nothing.
     /// - Otherwise every stop in `Main`.
     ///
     /// Each root is read by the layer it asked for, not its plane's: a dropdown nested in a dialog records on a `Modal` plane and still traps as a popup.
-    pub(crate) fn tab_domain(&self, focused: Option<WidgetId>) -> TabDomain {
+    pub(crate) fn tab_domain(
+        &self,
+        focused: Option<WidgetId>,
+        blocking: Option<WidgetId>,
+    ) -> TabDomain {
+        if let Some(root) = blocking
+            && let Some(blocks) = self.endpoint(root)
+            && focused
+                .and_then(|id| self.endpoint(id))
+                .is_none_or(|at| at.plane < blocks.plane)
+        {
+            return TabDomain::Root(root);
+        }
         let modal = self.modal_root();
         if let Some(root) = focused.and_then(|id| self.root_of(id)) {
             let traps = match root.layer {

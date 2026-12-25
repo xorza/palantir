@@ -17,8 +17,9 @@ pub struct OverlayResponse<R> {
     /// The node the overlay records its body under; what
     /// [`Ui::focus_first_within`](crate::Ui::focus_first_within) takes to move focus into it.
     pub id: WidgetId,
-    /// The overlay shows this frame and did not the frame before: the frame to give its default
-    /// control the focus, as a dialog's default button takes it.
+    /// The overlay shows this frame and did not the frame before, not recorded or in a hidden
+    /// panel: the frame to give its default control the focus, as a dialog's default button takes
+    /// it.
     pub opened: bool,
     /// How the overlay closed this frame, if it did.
     pub close: Option<OverlayClose>,

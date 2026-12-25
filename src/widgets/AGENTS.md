@@ -79,6 +79,10 @@ API", hold here too.
   so no key reaches the layer under it and a person can leave it. As an HTML popover's
   [close watcher](https://html.spec.whatwg.org/multipage/popover.html) is enabled whatever its
   element's state. Refused: an overlay only the app can close, whose own buttons are dead.
+- **A press outside that slips still dismisses**, where it lifts outside too. HTML's
+  [light dismiss](https://html.spec.whatwg.org/multipage/popover.html) compares what was under the
+  press and under the release and sets no distance. Refused: the drag threshold as a limit; a drag
+  that stopped over the barrier read as a second kind of click.
 - **The first arrow enters a menu the pointer opened**, at the first row, the last, or a combo's
   pick, as Qt's [`QMenu`](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qmenu.cpp) does
   with no current action. Refused: focus on every open, as the

@@ -9,6 +9,7 @@ use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::scene::layer::Layer;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
+use crate::widget_core::overlay_response::OverlayClose;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
 use glam::{UVec2, Vec2};
@@ -167,6 +168,26 @@ fn a_layer_raised_from_an_unseen_scope_is_gone() {
         let hits = h.ui().cascade().hit_ids().any(|id| id == inside);
         assert_eq!(hits, seen, "{visibility:?}: the button takes hits");
 
+        // An Escape dismisses the popup a person sees, and none in a hidden or collapsed owner.
+        let mut h = Harness::mono(SURFACE);
+        let record = |ui: &mut Ui| {
+            Panel::vstack()
+                .id(WidgetId::from_hash("owner"))
+                .visibility(visibility)
+                .show(ui, |ui| {
+                    Popup::new()
+                        .id(WidgetId::from_hash("popup"))
+                        .show(ui, |_| {})
+                        .close
+                })
+                .inner
+        };
+        h.frame_value(record);
+        h.frame_value(record);
+        h.key(Key::Escape);
+        let want = seen.then_some(OverlayClose::Dismissed);
+        assert_eq!(h.frame_value(record), want, "{visibility:?}: Escape");
+
         // A dialog nobody sees closes no popup open before it.
         let mut h = Harness::mono(SURFACE);
         let record = |ui: &mut Ui, dialog: bool| {
@@ -192,6 +213,60 @@ fn a_layer_raised_from_an_unseen_scope_is_gone() {
         let mut closed = false;
         h.frame(|ui| closed |= record(ui, true));
         assert_eq!(closed, seen, "{visibility:?}: the dialog closes the popup");
+    }
+}
+
+/// An overlay opens on the frame a person first sees it: one its owner hid opens as the owner turns
+/// visible, there alone, and a dialog that opens so closes the menu open before it.
+#[test]
+fn an_overlay_opens_as_its_hidden_owner_turns_visible() {
+    use crate::primitives::layout::visibility::Visibility;
+    use crate::widgets::modal::Modal;
+
+    for hidden in [Visibility::Hidden, Visibility::Collapsed] {
+        let mut h = Harness::mono(SURFACE);
+        let mut menu_open = true;
+        // Whether the dialog opened, over the passes of a frame, and whether the menu stays open.
+        let mut frame = |visibility: Visibility| {
+            let mut opened = false;
+            h.frame(|ui| {
+                if menu_open {
+                    menu_open = !Popup::new()
+                        .id(WidgetId::from_hash("menu"))
+                        .layer(Layer::Menu)
+                        .show(ui, |_| {})
+                        .closed();
+                }
+                Panel::vstack()
+                    .id(WidgetId::from_hash("owner"))
+                    .visibility(visibility)
+                    .show(ui, |ui| {
+                        opened |= Modal::new()
+                            .id(WidgetId::from_hash("dialog"))
+                            .show(ui, |_| {})
+                            .opened;
+                    });
+            });
+            (opened, menu_open)
+        };
+        assert_eq!(frame(hidden), (false, true), "{hidden:?}: first");
+        assert_eq!(frame(hidden), (false, true), "{hidden:?}: at rest");
+        assert_eq!(
+            frame(Visibility::Visible),
+            (true, false),
+            "{hidden:?}: seen"
+        );
+        assert_eq!(
+            frame(Visibility::Visible),
+            (false, false),
+            "{hidden:?}: after"
+        );
+        assert_eq!(frame(hidden), (false, false), "{hidden:?}: hidden again");
+        assert_eq!(
+            frame(Visibility::Visible),
+            (true, false),
+            "{hidden:?}: again"
+        );
     }
 }
 
