@@ -2,7 +2,8 @@
 //! once a quarter or less is held, and in a purge every row the frame did not draw.
 
 use crate::common::counters::CounterSet;
-use crate::renderer::row_table::tests::support::{baked, fill_rows, ramp, runs, table};
+use crate::renderer::row_table::test_internals::{baked, ramp, table};
+use crate::renderer::row_table::tests::support::{fill_rows, runs};
 use crate::renderer::row_table::*;
 
 /// A table of 4 rows, soft at 8, that 20 ramps grew to 32 in frame 0, its frames registering ramps

@@ -5,9 +5,8 @@ use crate::primitives::brush::gradient::Interpolation;
 use crate::primitives::brush::gradient::stops::Stop;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
-use crate::renderer::row_table::tests::support::{
-    assert_real_row, distinct_gradient, fill_rows, magenta, runs,
-};
+use crate::renderer::row_table::test_internals::{distinct_gradient, magenta};
+use crate::renderer::row_table::tests::support::{assert_real_row, fill_rows, runs};
 use crate::renderer::row_table::*;
 use std::collections::HashSet;
 

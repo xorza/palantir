@@ -97,25 +97,6 @@ impl ReadbackStaging {
 }
 
 #[cfg(test)]
-mod tests {
-    use crate::gpu::resource::readback_staging::ReadbackStaging;
-    use crate::gpu::test_gpu::headless_test_gpu;
-    use crate::internals::panic_probe;
-    use glam::UVec2;
-
-    /// A read-back past the device's largest buffer names its size and its bytes, 2²⁰ rows of
-    /// 4 · 2²⁰ = 2⁴² bytes, rather than fail in the device.
-    #[test]
-    fn a_read_back_past_the_device_names_its_size() {
-        let gpu = headless_test_gpu();
-        let read_back = "a read-back of 1048576x1048576 takes 4398046511104 bytes";
-        panic_probe::assert_panics_with(read_back, || {
-            ReadbackStaging::new(&gpu, "test.read_back", UVec2::splat(1 << 20), 4)
-        });
-    }
-}
-
-#[cfg(test)]
 pub(crate) mod test_internals {
     use crate::gpu::device::gpu::Gpu;
     use crate::gpu::resource::read_buffer::ReadBuffer;
@@ -131,5 +112,24 @@ pub(crate) mod test_internals {
                 ..staging
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::gpu::resource::readback_staging::ReadbackStaging;
+    use crate::gpu::test_gpu::headless_test_gpu;
+    use crate::internals::panic_probe;
+    use glam::UVec2;
+
+    /// A read-back past the device's largest buffer names its size and its bytes, 2²⁰ rows of
+    /// 4 · 2²⁰ = 2⁴² bytes, rather than fail in the device.
+    #[test]
+    fn a_read_back_past_the_device_names_its_size() {
+        let gpu = headless_test_gpu();
+        let read_back = "a read-back of 1048576x1048576 takes 4398046511104 bytes";
+        panic_probe::assert_panics_with(read_back, || {
+            ReadbackStaging::new(&gpu, "test.read_back", UVec2::splat(1 << 20), 4)
+        });
     }
 }

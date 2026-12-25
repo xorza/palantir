@@ -9,7 +9,7 @@ use crate::renderer::row_table::{FlushedRows, RowTable, ramp_hash, row_idx};
 mod decay;
 mod eviction;
 mod residency;
-pub(crate) mod support;
+mod support;
 mod upload;
 
 impl RowTable {

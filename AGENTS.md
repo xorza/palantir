@@ -283,11 +283,11 @@ itself: the edge made cargo build each crate's unit tests after its library.
 - **A reach-in to private items** sits at the end of its file, in the module its callers name:
   `internals` under `#[cfg(feature = "internals")]` for a bench or another crate's test,
   `test_internals` under `#[cfg(test)]` for tests of other files, and the private `tests` where the
-  file's own tests alone call it; never `any(…)`. A method of a helper type stays with its type.
-  Refused: one module with a gate on each test-only item, which puts one on each `use` behind it
-  too; one `internals` under the feature for both, as a helper that reads a `TestOnly` counter does
-  not compile in a bench build; every helper in `tests`, which opens it to the crate and leaves
-  files a `tests` that holds no test.
+  file's own tests alone call it; never `any(…)`. The methods of a helper type stay together, unless
+  one needs the other gate. Refused: one module with a gate on each test-only item, which puts one
+  on each `use` behind it too; one `internals` under the feature for both, as a helper that reads a
+  `TestOnly` counter does not compile in a bench build; every helper in `tests`, which opens it to
+  the crate and leaves files a `tests` that holds no test.
 - **`crate::internals`** holds the shared fixtures, **`bench.rs`** sits beside the code it
   measures, and **`crate::golden`** compares images under `feature = "png"`. The test and
   bench GPUs sit in `gpu`, which `clippy.toml` keeps the wgpu types in; a process holds one test

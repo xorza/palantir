@@ -1,9 +1,8 @@
 //! The dirty runs a flush hands the GPU, and how often a steady frame rebakes.
 
 use crate::common::counters::CounterSet;
-use crate::renderer::row_table::tests::support::{
-    assert_real_row, baked, distinct_gradient, fill_rows, ramp, runs,
-};
+use crate::renderer::row_table::test_internals::{baked, distinct_gradient, ramp};
+use crate::renderer::row_table::tests::support::{assert_real_row, fill_rows, runs};
 use crate::renderer::row_table::*;
 use std::collections::HashSet;
 

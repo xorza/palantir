@@ -3,9 +3,8 @@
 
 use crate::common::counters::CounterSet;
 use crate::primitives::brush::gradient::Gradient;
-use crate::renderer::row_table::tests::support::{
-    assert_real_row, baked, distinct_gradient, fill_rows, magenta, ramp, runs, table,
-};
+use crate::renderer::row_table::test_internals::{baked, distinct_gradient, magenta, ramp, table};
+use crate::renderer::row_table::tests::support::{assert_real_row, fill_rows, runs};
 use crate::renderer::row_table::*;
 use std::collections::HashSet;
 

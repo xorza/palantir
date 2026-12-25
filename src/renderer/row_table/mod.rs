@@ -458,7 +458,13 @@ pub(crate) mod internals {
 #[cfg(test)]
 pub(crate) mod test_internals {
     use crate::common::counters::CounterSet;
-    use crate::renderer::row_table::RowTable;
+    use crate::primitives::brush::gradient::Gradient;
+    use crate::primitives::brush::gradient::color_ramp::ColorRamp;
+    use crate::primitives::color::RgbaF32;
+    use crate::primitives::color::rgba_f16::RgbaF16;
+    use crate::primitives::color::srgba_u8::SrgbaU8;
+    use crate::renderer::row_table::bake::{self, LutRowTexels};
+    use crate::renderer::row_table::{RowTable, RowTableConfig};
 
     impl RowTable {
         pub(crate) const fn max_rows(&self) -> u32 {
@@ -470,7 +476,43 @@ pub(crate) mod test_internals {
             self.counters.counts().registrations
         }
     }
+
+    /// Row 0's texel: linear (1, 0, 1, 1), which the sRGB framebuffer encodes to `#ff00ff`.
+    pub(crate) fn magenta() -> RgbaF16 {
+        RgbaF16::new(1.0, 0.0, 1.0, 1.0)
+    }
+
+    /// A gradient whose stops are distinct for every `i` below 2^24 (`i`'s three low bytes are the
+    /// first stop's color). Only the ramp keys a row, so varying geometry would silently reuse one.
+    pub(crate) fn distinct_gradient(i: u32) -> Gradient {
+        assert!(i < 1 << 24, "{i} does not fit three color bytes");
+        let [r, g, b, _] = i.to_le_bytes();
+        Gradient::horizontal([
+            SrgbaU8::rgb(r, g, b).into(),
+            RgbaF32::new(0.0, 1.0, 0.0, 1.0),
+        ])
+    }
+
+    /// [`distinct_gradient`]'s ramp.
+    pub(crate) fn ramp(i: u32) -> ColorRamp {
+        distinct_gradient(i).ramp
+    }
+
+    /// `ramp`'s row, as a flush bakes it.
+    pub(crate) fn baked(ramp: &ColorRamp) -> LutRowTexels {
+        let mut row = [RgbaF16::TRANSPARENT; bake::LUT_ROW_TEXELS];
+        bake::row(ramp, &mut row);
+        row
+    }
+
+    pub(crate) fn table(first: u32, soft: u32, max: u32) -> RowTable {
+        RowTable::new(RowTableConfig {
+            first_rows: first,
+            soft_rows: soft,
+            max_rows: max,
+        })
+    }
 }
 
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;

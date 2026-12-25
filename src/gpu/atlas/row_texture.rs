@@ -159,7 +159,7 @@ mod tests {
     use crate::primitives::color::rgba_f16::RgbaF16;
     use crate::renderer::row_table::RowTable;
     use crate::renderer::row_table::bake::LutRowTexels;
-    use crate::renderer::row_table::tests::support::{baked, magenta, ramp, table};
+    use crate::renderer::row_table::test_internals::{baked, magenta, ramp, table};
 
     /// Uploads what `table` owes into `texture` on a frame's encoder of its own, waits for it, and
     /// reads back each row.
