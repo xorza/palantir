@@ -15,6 +15,7 @@ use crate::host::host_core::HostCore;
 use crate::host::winit::error::WinitHostError;
 use crate::host::winit::handle::HostHandle;
 use crate::host::winit::native::CreatedWindow;
+use crate::host::winit::quit_answer::QuitAnswer;
 use crate::host::winit::recovery_backoff::RecoveryBackoff;
 use crate::host::winit::system_follow::SystemFollow;
 use crate::host::winit::system_report::SystemReport;
@@ -89,8 +90,8 @@ impl<T: App + 'static> WinitRuntime<T> {
                 move || {
                     warnings.send(UserEvent::MemoryPressure).ok();
                 },
-                move || {
-                    quits.send(UserEvent::CloseRequested).ok();
+                move |reply| {
+                    quits.send(UserEvent::CloseRequested(reply)).ok();
                 },
             )
         };
@@ -364,16 +365,22 @@ impl<T: App + 'static> WinitRuntime<T> {
     }
 
     /// Ask every window to close, each through its own frame, where the app may veto it. A window
-    /// that does not closes as its commands drain.
+    /// that does not closes as its commands drain. The app quits where those commands leave no
+    /// window.
     ///
     /// # Errors
     ///
     /// [`Self::draw`]'s.
-    pub(super) fn request_close_all(&mut self) -> Result<(), WinitHostError> {
+    pub(super) fn request_close_all(&mut self) -> Result<QuitAnswer, WinitHostError> {
         for slot in self.windows.slots() {
             self.draw(slot, FrameTurn::Close)?;
         }
-        Ok(())
+        let open = self.windows.iter().map(|win| win.frames.token());
+        Ok(if self.pending_commands.leave_none(open) {
+            QuitAnswer::Quits
+        } else {
+            QuitAnswer::KeepsOpen
+        })
     }
 
     /// Close every window, unasked.

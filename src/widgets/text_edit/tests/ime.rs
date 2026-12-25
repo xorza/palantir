@@ -92,6 +92,54 @@ fn a_composition_shows_in_place_and_types_on_commit() {
     assert_eq!(painted(&h, caret_width), ("ab仮名cd".to_owned(), 0));
 }
 
+/// A composition shows what its commit types: no control character, and in a single-line field a
+/// space for a run of line breaks, so the field keeps its height. The input method's cursor keeps its
+/// place in the text: the caret, after `ab` at rest, stands 8 px further for each character the
+/// composition shows before the cursor.
+#[test]
+fn a_composition_shows_what_its_commit_types() {
+    let caret_width = Theme::stock(ColorScheme::Dark).text_edit.caret_width;
+    // (preedit, its cursor's byte, single line: shown and characters the caret moves past,
+    // multiline: shown)
+    for (text, cursor, single, caret_chars, multi) in [
+        ("x\ny", Some(2), "abxycd", 1.0, "abxycd"),
+        ("x\ty", None, "abxycd", 2.0, "abxycd"),
+        (
+            "x\u{2028}\u{2029}y",
+            Some(4),
+            "abx ycd",
+            2.0,
+            "abx\u{2028}\u{2029}ycd",
+        ),
+        ("\n", None, "abcd", 0.0, "abcd"),
+    ] {
+        for (multiline, want) in [(false, single), (true, multi)] {
+            let at = format!("{text:?}, multiline {multiline}");
+            let record = |ui: &mut Ui, buf: &mut String| {
+                TextEdit::new(buf).id(field()).multiline(multiline).show(ui);
+            };
+            let (mut h, mut buf) = focused_in(Harness::mono(SMALL), "abcd", 2);
+            h.frame(|ui| record(ui, &mut buf));
+            let height = h.rect(field()).unwrap().size.h;
+            let caret_x = |h: &Harness| h.ui().ime_area().expect("focused").min.x;
+            let rest = caret_x(&h);
+            h.on_input(InputEvent::ImePreedit(ImePreedit {
+                text,
+                cursor: cursor.map(|at| Span::new(at, 0)),
+            }));
+            h.frame(|ui| record(ui, &mut buf));
+            assert_eq!(painted(&h, caret_width).0, want, "{at}");
+            if !multiline {
+                assert_eq!(h.rect(field()).unwrap().size.h, height, "{at}");
+                assert_eq!(caret_x(&h), rest + caret_chars * 8.0, "{at}");
+            }
+            h.insert_text(text);
+            h.frame(|ui| record(ui, &mut buf));
+            assert_eq!(buf, want, "{at}: committed");
+        }
+    }
+}
+
 /// A click while composing lands where it was aimed on the run the field painted. `abかなcd` takes
 /// 8 px a character past 8 px of padding: the edge after `c`, five characters in, is byte 3 of
 /// `abcd`, one inside the preedit is byte 2, where it is spliced in, and one before it is its own.

@@ -98,7 +98,7 @@ use crate::ui::frame_runtime::FrameRuntime;
 use crate::ui::host_seam::HostSeam;
 use crate::ui::inspected_widget::InspectedWidget;
 use crate::ui::layer_scope::LayerScope;
-use crate::ui::layout_reads::{LayoutReads, ScrollHold};
+use crate::ui::layout_reads::{LayoutReads, RowFit, ScrollHold};
 use crate::ui::memory::Memory;
 use crate::ui::overlay_stack::OverlayStack;
 use crate::ui::resources::UiResources;
@@ -526,8 +526,28 @@ impl Ui {
     /// it true.
     pub(crate) fn hold_anchor(&mut self, trigger: WidgetId, rect: Option<Rect>) {
         if self.input.arranged.cascade.screen_rect(trigger) == rect {
-            self.layout_reads.anchor(trigger, rect);
+            self.hold_widget(trigger);
         }
+    }
+
+    /// Record this frame again if its layout gives `widget` another size than `size`, which its
+    /// content is recorded for; `None` for content that waits for one.
+    pub(crate) fn hold_size(&mut self, widget: WidgetId, size: Option<Size>) {
+        self.layout_reads.size(widget, size);
+    }
+
+    /// Whether `fit`'s content overflows its room; this frame records again if its layout answers
+    /// otherwise.
+    pub(crate) fn hold_fit(&mut self, fit: RowFit) -> bool {
+        let overflows = fit.overflows(&self.input.arranged);
+        self.layout_reads.fit(fit, overflows);
+        overflows
+    }
+
+    /// Record this frame again if its layout moves `widget`, which an overlay hangs from.
+    pub(crate) fn hold_widget(&mut self, widget: WidgetId) {
+        let rect = self.input.arranged.cascade.screen_rect(widget);
+        self.layout_reads.anchor(widget, rect);
     }
 
     /// Monotonic time of the current frame, accumulated from host `dt`s. Pair with
@@ -657,8 +677,9 @@ impl Ui {
         self.host.window_requests.commands.close(token);
     }
 
-    /// `true` for the frame where the OS asked to close this window, or on macOS to quit the app,
-    /// which asks every window. It auto-closes after the frame unless you call [`Self::keep_open`]:
+    /// `true` for the frame where the OS asked to close this window, or to quit the app, as Quit on
+    /// macOS and the end of the session do, which asks every window. It auto-closes after the frame
+    /// unless you call [`Self::keep_open`]:
     ///
     /// ```
     /// # use palantir::{Ui, WindowToken};
@@ -683,7 +704,9 @@ impl Ui {
         self.host.window_frame.edges.close_requested
     }
 
-    /// Veto the auto-close pending from [`Self::close_requested`].
+    /// Veto the auto-close pending from [`Self::close_requested`]. A window the person is not in
+    /// comes to the front, or asks for attention under Wayland, so what the app asks in it is seen,
+    /// and the end of the session waits, as far as the system lets an app hold it.
     #[inline]
     pub const fn keep_open(&mut self) {
         self.host.window_requests.close_vetoed = true;
@@ -1097,6 +1120,39 @@ impl Ui {
         response
     }
 
+    /// The size the last layout gave the widget `id`, for content drawn from it, as a background or
+    /// a layout that turns narrow; `None` before the first. Where this frame's layout gives the
+    /// widget another, the frame records again with the new one, so what is drawn fits in the same
+    /// frame. A size read from [`Response::layout_rect`] is the last frame's and asks for nothing.
+    ///
+    /// Content that gives the widget another size each time has a relayout loop, bounded as
+    /// [`Self::request_relayout`]'s: keep the widget's size apart from what is drawn for it.
+    ///
+    /// ```
+    /// # use palantir::{Configure, Panel, Sizing, Text, Ui, WidgetId};
+    /// # fn record(ui: &mut Ui) {
+    /// let pane = WidgetId::from_hash("pane");
+    /// let narrow = ui.tracked_size(pane).is_some_and(|size| size.w < 300.0);
+    /// Panel::vstack().id(pane).size(Sizing::FILL).show(ui, |ui| {
+    ///     Text::new(if narrow { "Go" } else { "Go to the next page" }).show(ui);
+    /// });
+    /// # }
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics outside a record pass, which has no frame to record again.
+    #[track_caller]
+    pub fn tracked_size(&mut self, id: WidgetId) -> Option<Size> {
+        assert!(
+            self.forest.is_recording(),
+            "Ui::tracked_size outside a record pass: no frame records again for it"
+        );
+        let size = self.input.arranged.size(id);
+        self.hold_size(id, size);
+        size
+    }
+
     /// [`Self::response_for`] of an overlay's barrier, whose interaction a disabled overlay keeps:
     /// disabling takes what the body does, not the way out of it.
     pub(crate) fn barrier_response(&self, id: WidgetId) -> Response {
@@ -1467,7 +1523,8 @@ impl Ui {
         }
     }
 
-    /// The input method's uncommitted text, for the focused widget to draw at its caret.
+    /// The input method's uncommitted text, for the focused widget to draw at its caret: what its
+    /// commit types, so without control characters.
     #[inline]
     pub fn ime_preedit(&self) -> Option<ImePreedit<'_>> {
         self.input.ime_preedit()

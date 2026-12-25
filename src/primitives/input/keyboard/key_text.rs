@@ -40,9 +40,14 @@ impl KeyText {
         out
     }
 
+    /// Whether `c` is text a person types: a control character is a key.
+    pub(crate) const fn takes(c: char) -> bool {
+        !c.is_control()
+    }
+
     /// Append `c` unless it is a control character; `false` when it does not fit (where an IME commit splits).
     pub(crate) fn push(&mut self, c: char) -> bool {
-        if c.is_control() {
+        if !Self::takes(c) {
             return true;
         }
         let mut buf = [0u8; 4];

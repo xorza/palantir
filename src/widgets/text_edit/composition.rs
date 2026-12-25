@@ -2,13 +2,14 @@
 
 use crate::primitives::input::ime_preedit::ImePreedit;
 use crate::text::text_pos::{TextAffinity, TextPos};
+use crate::widgets::text_edit::unicode;
 use std::ops::Range;
 
 /// What the input method is composing, copied out of `Ui` so the pass can show it while
 /// holding `&mut Ui`, and the buffer shown with it.
 #[derive(Clone, Default, Debug)]
 pub(super) struct Composition {
-    /// The uncommitted text; stale when not composing.
+    /// The uncommitted text, as a commit would type it; stale when not composing.
     preedit: String,
     /// The buffer with the preedit spliced in at the caret: the run a composing field shapes.
     display: String,
@@ -23,7 +24,7 @@ pub(super) struct CompositionPass {
     /// A composition starts this pass. It types nothing until it commits, but deletes the
     /// selection first, as browsers do.
     pub(super) started: bool,
-    /// The input method's cursor in the preedit, as a byte offset; `None` when not
+    /// The input method's cursor in the preedit as shown, as a byte offset; `None` when not
     /// composing.
     pub(super) cursor: Option<usize>,
 }
@@ -38,13 +39,24 @@ pub(super) struct Shown<'a> {
 
 impl Composition {
     /// Roll onto this pass's `preedit`, `None` when the field is not composing.
-    pub(super) fn roll(&mut self, preedit: Option<ImePreedit<'_>>) -> CompositionPass {
+    pub(super) fn roll(
+        &mut self,
+        preedit: Option<ImePreedit<'_>>,
+        multiline: bool,
+    ) -> CompositionPass {
         let cursor = preedit.map(|preedit| {
-            self.preedit.clear();
-            self.preedit.push_str(preedit.text);
-            preedit
+            let end = preedit
                 .cursor
-                .map_or(preedit.text.len(), |cursor| cursor.range().end)
+                .map_or(preedit.text.len(), |cursor| cursor.range().end);
+            self.preedit.clear();
+            if multiline {
+                self.preedit.push_str(preedit.text);
+                end
+            } else {
+                unicode::push_single_line(&mut self.preedit, preedit.text);
+                // The text up to the cursor shows as the start of the whole does.
+                unicode::sanitize_single_line(&preedit.text[..end]).len()
+            }
         });
         let composing = cursor.is_some();
         let started = composing && !self.active;

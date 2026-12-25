@@ -45,7 +45,7 @@ use crate::window::window_commands::WindowCommands;
 use crate::window::window_frame_state::WindowEdges;
 #[cfg(feature = "winit")]
 use crate::window::window_frame_state::WindowPlace;
-use crate::window::window_output::WindowOutput;
+use crate::window::window_requests::DrainedRequests;
 use crate::window::window_token::WindowToken;
 use std::mem;
 use std::time::Duration;
@@ -191,18 +191,18 @@ impl WindowFrames {
         self.ui.host.window_requests.levels.vsync = vsync;
     }
 
-    /// Drain this frame's window scratch into `commands` and return the levels the host applies
+    /// Drain this frame's window scratch into `commands` and return what the host applies
     /// afterwards; see
     /// [`WindowRequests::drain`](crate::window::window_requests::WindowRequests::drain).
-    pub(crate) fn drain_window_output(&mut self, commands: &mut WindowCommands) -> WindowOutput {
+    pub(crate) fn drain_window_output(&mut self, commands: &mut WindowCommands) -> DrainedRequests {
         let close_requested = self.ui.host.window_frame.edges.close_requested;
-        let levels = self
+        let drained = self
             .ui
             .host
             .window_requests
             .drain(self.token, close_requested, commands);
         self.ui.host.window_frame.edges = WindowEdges::default();
-        levels
+        drained
     }
 
     /// The scale the current cascade was laid out at; a host divides event

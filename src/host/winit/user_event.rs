@@ -9,6 +9,7 @@ use std::sync::mpsc::SyncSender;
 use crate::driver::error::PlayError;
 use crate::gpu::device::gpu::Gpu;
 use crate::host::winit::owned_input_event::OwnedInputEvent;
+use crate::host::winit::quit_answer::QuitReply;
 use crate::host::winit::system_report::SystemReport;
 use crate::host::winit::wake_latch::WakeLatch;
 use crate::primitives::geometry::rect::Rect;
@@ -45,8 +46,9 @@ pub(crate) enum UserEvent<T> {
     LoseDevice(WindowToken, LoseTask),
     System(SystemReport),
     MemoryPressure,
-    /// The system asks the app to quit: every window gets a close request, which the app may veto.
-    CloseRequested,
+    /// The system asks the app to quit: every window gets a close request, which the app may veto,
+    /// and the reply takes the answer.
+    CloseRequested(QuitReply),
     /// The app quits: every window closes, unasked.
     Quit,
 }
@@ -69,7 +71,7 @@ impl<T> fmt::Debug for UserEvent<T> {
                 .finish_non_exhaustive(),
             Self::System(report) => f.debug_tuple("System").field(report).finish(),
             Self::MemoryPressure => f.write_str("MemoryPressure"),
-            Self::CloseRequested => f.write_str("CloseRequested"),
+            Self::CloseRequested(reply) => f.debug_tuple("CloseRequested").field(reply).finish(),
             Self::Quit => f.write_str("Quit"),
         }
     }
@@ -114,6 +116,7 @@ impl<R> Asked<R> {
 
 #[cfg(test)]
 mod tests {
+    use crate::host::winit::quit_answer::QuitReply;
     use crate::host::winit::user_event::UserEvent;
     use crate::host::winit::wake_latch::WakeLatch;
     use crate::primitives::input::input_event::InputEvent;
@@ -123,14 +126,14 @@ mod tests {
     fn user_event_debug_formats_every_variant_without_an_app_bound() {
         let repaint: UserEvent<()> = UserEvent::Repaint(WindowToken(7), WakeLatch::default());
         let task = UserEvent::RunOnMain(Box::new(|(): &mut ()| {}));
-        let close: UserEvent<()> = UserEvent::CloseRequested;
+        let close: UserEvent<()> = UserEvent::CloseRequested(QuitReply::new(|_| {}));
         let quit: UserEvent<()> = UserEvent::Quit;
         let input: UserEvent<()> =
             UserEvent::Input(WindowToken(2), InputEvent::ImeCommit("ok").into());
 
         assert_eq!(format!("{repaint:?}"), "Repaint(WindowToken(7), ..)");
         assert_eq!(format!("{task:?}"), "RunOnMain(..)");
-        assert_eq!(format!("{close:?}"), "CloseRequested");
+        assert_eq!(format!("{close:?}"), "CloseRequested(QuitReply { .. })");
         assert_eq!(format!("{quit:?}"), "Quit");
         assert_eq!(
             format!("{input:?}"),

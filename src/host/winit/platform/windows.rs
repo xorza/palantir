@@ -1,9 +1,11 @@
 //! The windowed host on Windows.
 
+use std::cell::Cell;
 use std::ffi::c_void;
 use std::ptr;
 use std::slice;
 use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -29,11 +31,12 @@ use windows::Win32::UI::Input::Ime::{
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DestroyWindow, DispatchMessageW,
-    MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PBT_POWERSETTINGCHANGE, PM_REMOVE,
-    PeekMessageW, PostThreadMessageW, QS_ALLINPUT, RegisterClassW, SPI_GETWHEELSCROLLCHARS,
-    SPI_GETWHEELSCROLLLINES, SYSTEM_PARAMETERS_INFO_ACTION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    GWLP_USERDATA, GetWindowLongPtrW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx,
+    PBT_POWERSETTINGCHANGE, PM_REMOVE, PeekMessageW, PostThreadMessageW, QS_ALLINPUT,
+    RegisterClassW, SPI_GETWHEELSCROLLCHARS, SPI_GETWHEELSCROLLLINES,
+    SYSTEM_PARAMETERS_INFO_ACTION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowLongPtrW,
     SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_POWERBROADCAST,
-    WM_QUIT, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED, WNDCLASSW,
+    WM_QUERYENDSESSION, WM_QUIT, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED, WNDCLASSW,
 };
 use windows::core::{Error, GUID, PCWSTR, w};
 use winit::dpi::{PhysicalPosition, Position};
@@ -44,6 +47,7 @@ use winit::window::{Window as WinitWindow, WindowAttributes};
 use crate::common::thread;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::handoff::Handoff;
+use crate::host::winit::quit_answer::{QuitAnswer, QuitReply};
 use crate::host::winit::system_report::DesktopSettings;
 use crate::primitives::reduction::Reduction;
 use crate::theme::color_scheme::ColorScheme;
@@ -117,6 +121,11 @@ pub(super) fn discard_composition(window: &WinitWindow) {
     }
 }
 
+/// Bring `window`, not minimized, before the person.
+pub(super) fn bring_to_front(window: &WinitWindow) {
+    window.focus_window();
+}
+
 fn wheel_setting(setting: SYSTEM_PARAMETERS_INFO_ACTION) -> u32 {
     let mut value = STOCK_WHEEL_SETTING;
     // SAFETY: `value` is a local of the `u32` the setting is read as.
@@ -173,11 +182,11 @@ const WM_STOP_WATCH: u32 = WM_APP + 2;
 /// The watch's window class, registered once a process.
 const WINDOW_CLASS: PCWSTR = w!("PalantirSystemWatch");
 
-/// Follows the system's settings and its memory pressure on one thread of its own, which waits on
-/// the low-memory notification ([`LowMemory`]) beside its messages. The desktop's settings
-/// ([`read_desktop`]) are read at first and at each message that tells of a change. The window is
-/// a hidden top-level one, as a message-only window "does not receive broadcast messages"
-/// (<https://learn.microsoft.com/windows/win32/winmsg/window-features#message-only-windows>).
+/// Follows the system's settings, its memory pressure and the end of the session ([`OnQuery`]) on
+/// one thread of its own, which waits on the low-memory notification ([`LowMemory`]) beside its
+/// messages. The desktop's settings ([`read_desktop`]) are read at first and at each message that
+/// tells of a change. The window is a hidden top-level one, as a message-only window "does not
+/// receive broadcast messages" (<https://learn.microsoft.com/windows/win32/winmsg/window-features#message-only-windows>).
 /// Refused: `UISettings`' own events, of which `AnimationsEnabledChanged` needs Windows 10 2004
 /// and none covers the double-click time; a hook on the app's windows, which sees each message
 /// sent to them.
@@ -200,6 +209,9 @@ const WINDOW_CLASS: PCWSTR = w!("PalantirSystemWatch");
 pub(super) struct SystemWatch {
     /// The thread's id, filed once it has a message queue.
     thread_id: Arc<Handoff<u32>>,
+    /// Told of the stop by the drop, which ends a wait for the app's answer: the message that
+    /// stops the thread comes after it.
+    queries: Sender<QueryEvent>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -256,22 +268,34 @@ impl SystemWatch {
     /// Follow the settings: `on_desktop` runs on the watch's thread with the desktop's, and
     /// `on_power` with the mode as the registrations answer at once; then each with every change.
     /// `on_low_memory` runs there too while memory is low, at most once a [`LOW_MEMORY_COOLDOWN`].
-    /// `on_quit` never runs: a sign-out asks through a window message winit does not handle.
+    /// `on_quit` runs there as a sign-out or a shutdown asks, and the answer holds it.
     pub(super) fn follow(
         on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
         on_power: impl Fn(Reduction) + Send + Sync + 'static,
         on_low_memory: impl Fn() + Send + Sync + 'static,
-        _on_quit: impl Fn() + 'static,
+        on_quit: impl Fn(QuitReply) + Send + 'static,
     ) -> Self {
         let thread_id = Arc::new(Handoff::new());
         let held = Arc::clone(&thread_id);
+        let (queries, events) = mpsc::channel();
+        let answers = queries.clone();
         let thread = thread::spawn("palantir-system", move || {
-            if let Err(error) = follow_system(&held, &on_desktop, &on_power, &on_low_memory) {
+            let on_query = OnQuery {
+                on_quit: Box::new(on_quit),
+                answers,
+                events,
+                asked: Cell::new(0),
+                timeout: QUERY_TIMEOUT,
+            };
+            if let Err(error) =
+                follow_system(&held, &on_query, &on_desktop, &on_power, &on_low_memory)
+            {
                 log::debug!("the system's settings are not followed: {error}");
             }
         });
         Self {
             thread_id,
+            queries,
             thread: Some(thread),
         }
     }
@@ -279,6 +303,8 @@ impl SystemWatch {
 
 impl Drop for SystemWatch {
     fn drop(&mut self) {
+        // Refused by a thread that ended by itself.
+        self.queries.send(QueryEvent::Stopped).ok();
         if let Some(thread_id) = self.thread_id.close() {
             // A thread that ended by itself refuses the message, and its id is no other's while
             // its handle is held.
@@ -295,6 +321,7 @@ impl Drop for SystemWatch {
 /// read, so no change falls between the two.
 fn follow_system(
     held: &Handoff<u32>,
+    on_query: &OnQuery,
     on_desktop: &impl Fn(DesktopSettings),
     on_power: &impl Fn(Reduction),
     on_low_memory: &impl Fn(),
@@ -306,6 +333,15 @@ fn follow_system(
         // SAFETY: this thread made the window.
         return unsafe { DestroyWindow(window) };
     }
+    // SAFETY: this thread made the window and destroys it below, while `on_query` is borrowed; the
+    // procedure alone reads the pointer, on this thread.
+    unsafe {
+        SetWindowLongPtrW(
+            window,
+            GWLP_USERDATA,
+            ptr::from_ref(on_query).expose_provenance().cast_signed(),
+        )
+    };
     let ui = UISettings::new()
         .inspect_err(|error| log::debug!("the desktop's settings are not read: {error}"))
         .ok();
@@ -434,6 +470,62 @@ fn open_window() -> Result<HWND, Error> {
     }
 }
 
+/// How long a sign-out waits for the app's answer: the time Windows gives an app before it shows the
+/// person that one holds the shutdown
+/// (<https://learn.microsoft.com/previous-versions/windows/desktop/mpc/application-shutdown-changes-in-windows-vista>).
+const QUERY_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// What the watch's window answers `WM_QUERYENDSESSION` with, which Windows sends each top-level
+/// window, a hidden one too, before a sign-out or a shutdown; winit passes it to
+/// `DefWindowProcW`, which agrees. A refusal has Windows name the app to the person, who then goes
+/// back to it or ends it. As Qt asks the app inside the message and answers with what it said
+/// ([`qwindowscontext.cpp`](https://github.com/qt/qtbase/blob/dev/src/plugins/platforms/windows/qwindowscontext.cpp)).
+/// Cost: a window with nothing to keep closes as Windows asks, though another app may yet refuse, as
+/// on macOS. Refused: `WM_ENDSESSION`, which comes once nothing can stop the end; a hook on the app's
+/// windows, as winit's sees posted messages alone; `ShutdownBlockReasonCreate`, whose text a person
+/// reads and palantir writes none.
+struct OnQuery {
+    on_quit: Box<dyn Fn(QuitReply)>,
+    answers: Sender<QueryEvent>,
+    /// At most an answer a query, and the stop.
+    events: Receiver<QueryEvent>,
+    /// How many queries were put to the app, the number of the last.
+    asked: Cell<u32>,
+    timeout: Duration,
+}
+
+/// What ends the wait for the app's answer.
+#[derive(Clone, Copy, Debug)]
+enum QueryEvent {
+    /// The answer to the query of that number, which may come once the query has timed out.
+    Answered(u32, QuitAnswer),
+    /// The watch's owner drops it.
+    Stopped,
+}
+
+impl OnQuery {
+    /// Whether the session may end. An app that does not answer in time may hold unsaved work, so it
+    /// refuses; a watch that stops has no app left to ask, so it agrees.
+    fn agrees(&self) -> bool {
+        let query = self.asked.get() + 1;
+        self.asked.set(query);
+        let answers = self.answers.clone();
+        (self.on_quit)(QuitReply::new(move |answer| {
+            answers.send(QueryEvent::Answered(query, answer)).ok();
+        }));
+        let deadline = Instant::now() + self.timeout;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.events.recv_timeout(left) {
+                Ok(QueryEvent::Answered(to, _)) if to != query => {}
+                Ok(QueryEvent::Answered(_, answer)) => return answer == QuitAnswer::Quits,
+                Ok(QueryEvent::Stopped) | Err(RecvTimeoutError::Disconnected) => return true,
+                Err(RecvTimeoutError::Timeout) => return false,
+            }
+        }
+    }
+}
+
 /// Post one of the watch's messages to its thread, `thread_id`; one that has ended takes none.
 fn post_to_thread(thread_id: u32, message: u32, wparam: WPARAM, lparam: LPARAM) {
     // SAFETY: the message carries no pointer.
@@ -484,6 +576,16 @@ unsafe extern "system" fn window_proc(
     }
     if message == WM_CLOSE {
         return LRESULT(0);
+    }
+    if message == WM_QUERYENDSESSION {
+        // SAFETY: null until `follow_system` files its `OnQuery`, which then outlives the window.
+        let on_query = unsafe {
+            ptr::with_exposed_provenance::<OnQuery>(
+                GetWindowLongPtrW(window, GWLP_USERDATA).cast_unsigned(),
+            )
+            .as_ref()
+        };
+        return LRESULT(on_query.is_none_or(OnQuery::agrees).into());
     }
     // SAFETY: the arguments are the procedure's own.
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
@@ -588,42 +690,46 @@ pub(super) mod internals {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
     use windows::UI::Color;
-    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::SystemServices::GUID_POWER_SAVING_STATUS;
     use windows::Win32::System::Threading::{CreateEventW, GetCurrentThreadId};
     use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
     use windows::Win32::UI::WindowsAndMessaging::{
         FindWindowExW, GetWindowThreadProcessId, MSG, PM_REMOVE, PeekMessageW, PostMessageW,
-        PostThreadMessageW, SendMessageW, WM_APP, WM_CLOSE, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE,
-        WM_THEMECHANGED,
+        PostThreadMessageW, SendMessageW, WM_APP, WM_CLOSE, WM_QUERYENDSESSION, WM_SETTINGCHANGE,
+        WM_SYSCOLORCHANGE, WM_THEMECHANGED,
     };
     use windows::core::{GUID, PCWSTR};
 
     use crate::host::winit::input::wheel_steps::WheelSteps;
     use crate::host::winit::platform::{
-        GUID_ENERGY_SAVER_STATUS, LowMemory, OwnedHandle, SaverSetting, SaverStatuses, SystemWatch,
-        WHEEL_PAGESCROLL, WINDOW_CLASS, WM_DESKTOP_SETTINGS, WM_SAVER_SETTING, WM_STOP_WATCH, Woke,
-        scheme_of, steps_of,
+        GUID_ENERGY_SAVER_STATUS, LowMemory, OnQuery, OwnedHandle, QueryEvent, SaverSetting,
+        SaverStatuses, SystemWatch, WHEEL_PAGESCROLL, WINDOW_CLASS, WM_DESKTOP_SETTINGS,
+        WM_SAVER_SETTING, WM_STOP_WATCH, Woke, scheme_of, steps_of,
     };
+    use crate::host::winit::quit_answer::{QuitAnswer, QuitReply};
     use crate::primitives::reduction::Reduction;
     use crate::theme::color_scheme::ColorScheme;
 
     /// The watch reports the desktop's settings as it starts and at each message that tells of a
     /// change; a request to close neither reports nor ends it, and its drop does. Another
     /// program's messages under the watch's own numbers, a setting past the list, one before it
-    /// and a stop, leave it running. The double-click time is the system's.
+    /// and a stop, leave it running. The end of the session gets the app's answer. The double-click
+    /// time is the system's.
     #[test]
     fn the_watch_reports_at_each_message_of_a_change() {
         let (sent, reports) = mpsc::channel();
+        let (answer, answers) = mpsc::channel();
         let watch = SystemWatch::follow(
             move |settings| sent.send(settings).unwrap(),
             |_| {},
             || {},
-            || {},
+            move |reply| reply.give(answers.recv().unwrap()),
         );
         let wait = Duration::from_secs(5);
         let first = reports.recv_timeout(wait).unwrap();
@@ -639,10 +745,13 @@ mod tests {
             .expect("the thread is filed before the first report");
         let window = window_of(thread_id);
         // SAFETY: `window` is the watch's live window, and the messages carry no pointer.
-        let send = |message| unsafe {
-            SendMessageW(window, message, Some(WPARAM(0)), Some(LPARAM(0)));
-        };
+        let send =
+            |message| unsafe { SendMessageW(window, message, Some(WPARAM(0)), Some(LPARAM(0))) };
         send(WM_CLOSE);
+        for (said, agrees) in [(QuitAnswer::KeepsOpen, 0), (QuitAnswer::Quits, 1)] {
+            answer.send(said).unwrap();
+            assert_eq!(send(WM_QUERYENDSESSION), LRESULT(agrees), "{said:?}");
+        }
         for message in [WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED] {
             send(message);
             assert_eq!(reports.recv_timeout(wait), Ok(first), "{message:#x}");
@@ -664,6 +773,44 @@ mod tests {
         }
         drop(watch);
         assert!(reports.recv().is_err(), "no report but the eight");
+    }
+
+    /// The session ends as the app agrees, and where nobody is left to answer; an app that keeps a
+    /// window open, or that does not answer in time, holds it, and its late answer is no later
+    /// query's. A stop ends the wait.
+    #[test]
+    fn the_session_ends_unless_the_app_holds_it() {
+        let short = Duration::from_millis(20);
+        // Far over any stall of the machine, so an end before it is no timeout.
+        let long = Duration::from_secs(60);
+        let (asked, asks) = mpsc::channel();
+        let (answers, events) = mpsc::channel();
+        let mut query = OnQuery {
+            on_quit: Box::new(|reply| reply.give(QuitAnswer::Quits)),
+            answers: answers.clone(),
+            events,
+            asked: Cell::new(0),
+            timeout: long,
+        };
+        assert!(query.agrees());
+        query.on_quit = Box::new(|reply| reply.give(QuitAnswer::KeepsOpen));
+        assert!(!query.agrees());
+        query.on_quit = Box::new(drop);
+        assert!(query.agrees());
+
+        query.on_quit = Box::new(move |reply| asked.send(reply).unwrap());
+        query.timeout = short;
+        assert!(!query.agrees());
+        // Late, so it answers no later query.
+        let late: QuitReply = asks.recv().unwrap();
+        late.give(QuitAnswer::Quits);
+        assert!(!query.agrees());
+
+        query.timeout = long;
+        answers.send(QueryEvent::Stopped).unwrap();
+        let started = Instant::now();
+        assert!(query.agrees());
+        assert!(started.elapsed() < long);
     }
 
     /// The watch's window that the thread `thread_id` made, as other watches of the process have

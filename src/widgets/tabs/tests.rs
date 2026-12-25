@@ -1509,8 +1509,8 @@ fn a_partly_clipped_chip_raises_the_overflow_chevron() {
 
 /// Whether the chevron shows depends on the strip's width alone, not on whether it showed: a strip
 /// as wide as its chips shows none, come to from half that width, where it shows one, and from
-/// twice it; a pixel less shows one from either. One that fits its chips shows none on the frame it
-/// comes back from collapsed.
+/// twice it; a pixel less shows one from either. It shows in the frame that gives the strip its
+/// width, the first and the one it comes back from collapsed among them.
 #[test]
 fn the_overflow_chevron_goes_where_the_chips_fit_without_it() {
     let recorded = |h: &mut Harness, frames: u32, width: f32, visibility: Visibility| {
@@ -1526,7 +1526,7 @@ fn the_overflow_chevron_goes_where_the_chips_fit_without_it() {
         });
         h.rect(strip_id().with("overflow")).is_some()
     };
-    let frame = |h: &mut Harness, width: f32| recorded(h, 3, width, Visibility::Visible);
+    let frame = |h: &mut Harness, width: f32| recorded(h, 1, width, Visibility::Visible);
     let chip = |h: &Harness, key: u64| {
         h.layout_rect(TabStrip::chip_id(strip_id(), TabKey::of(key)))
             .unwrap()
@@ -1541,8 +1541,12 @@ fn the_overflow_chevron_goes_where_the_chips_fit_without_it() {
         frame(&mut h, from);
         assert!(frame(&mut h, exact - 1.0), "a pixel short, from {from}");
     }
-    recorded(&mut h, 3, exact, Visibility::Collapsed);
-    assert!(!recorded(&mut h, 1, exact, Visibility::Visible));
+    for (width, shows) in [(exact, false), (exact - 1.0, true)] {
+        recorded(&mut h, 3, width, Visibility::Collapsed);
+        assert_eq!(frame(&mut h, width), shows, "{width}, back from collapsed");
+        let mut fresh = Harness::mono(SURFACE);
+        assert_eq!(frame(&mut fresh, width), shows, "{width}, the first frame");
+    }
 }
 
 /// The tab that first overflows a strip opens whole, beside the chevron it brings: a strip as wide

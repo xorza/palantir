@@ -487,10 +487,11 @@ fn drop_target<T: DockTab>(
     Some(geometry.classify(p))
 }
 
-/// The arranged size of a group's content area, `None` before its first layout.
-fn content_size(ui: &Ui, dock: WidgetId, group: TabGroupId) -> Option<Size> {
-    let size = ui.response_for(group.content_id(dock)).layout_rect?.size;
-    (size.w > 0.0 && size.h > 0.0).then_some(size)
+/// The arranged size of a group's content area, `None` before its first layout and while it has
+/// none.
+fn content_size(ui: &mut Ui, dock: WidgetId, group: TabGroupId) -> Option<Size> {
+    ui.tracked_size(group.content_id(dock))
+        .filter(|size| size.w > 0.0 && size.h > 0.0)
 }
 
 impl<T, M> Configure for DockView<'_, T, M> {

@@ -21,6 +21,15 @@ pub(crate) struct WindowRequests {
     pub(crate) levels: WindowOutput,
 }
 
+/// What [`WindowRequests::drain`] leaves the host to apply.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct DrainedRequests {
+    pub(crate) levels: WindowOutput,
+    /// The window was asked to close and stays: app code vetoed the request, and closed the window
+    /// by no command of its own.
+    pub(crate) kept_open: bool,
+}
+
 impl WindowRequests {
     /// Open a record pass: the levels a pass asserts afresh, the cursor and the IME area, start
     /// unset, so a pass that does not ask leaves the default.
@@ -29,9 +38,10 @@ impl WindowRequests {
         self.levels.ime_area = None;
     }
 
-    /// Move this frame's commands onto `out` and return the levels the host applies afterwards.
-    /// Settles the pending close first: a `close_requested` that app code did not veto becomes
-    /// `token`'s close command, for every host alike.
+    /// Move this frame's commands onto `out` and return the levels the host applies afterwards, and
+    /// whether the window outlives a close request. Settles the pending close first: a
+    /// `close_requested` that app code did not veto becomes `token`'s close command, for every host
+    /// alike.
     ///
     /// The levels are copied, not taken: the recorder keeps them and reads `vsync` back through
     /// [`Ui::vsync`](crate::Ui::vsync). Uses [`WindowCommands::append`] so the recorder keeps its
@@ -44,13 +54,17 @@ impl WindowRequests {
         token: WindowToken,
         close_requested: bool,
         out: &mut WindowCommands,
-    ) -> WindowOutput {
+    ) -> DrainedRequests {
         if close_requested && !self.close_vetoed {
             self.commands.close(token);
         }
+        let kept_open = close_requested && !self.commands.closes(token);
         out.append(&mut self.commands);
         self.close_vetoed = false;
-        self.levels
+        DrainedRequests {
+            levels: self.levels,
+            kept_open,
+        }
     }
 }
 

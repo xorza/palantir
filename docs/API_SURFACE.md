@@ -2133,6 +2133,7 @@ Popup
         pub const fn layer(self, layer: Layer) -> Self
         pub fn click_outside(self, click_outside: impl Into<Option<ClickOutside>>) -> Self
         pub const fn anchor(self, anchor: Anchor) -> Self
+        pub const fn anchor_widget(self, widget: WidgetId) -> Self
         pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> OverlayResponse<R>
         pub const fn chrome(self, chrome: Chrome) -> Self
 
@@ -3314,6 +3315,7 @@ Ui
         pub fn close_overlay(&mut self)
         pub fn withdraw_input_scope(&mut self, id: WidgetId)
         pub fn response_for(&self, id: WidgetId) -> Response
+        pub fn tracked_size(&mut self, id: WidgetId) -> Option<Size>
         pub fn state<S: 'static>(&self, id: WidgetId) -> Option<&S>
         pub fn with_state<S: Default + 'static, R>(&mut self, id: WidgetId, body: impl FnOnce(&mut Self, &mut S) -> R) -> R
         pub fn with_state_or_insert_with<S: 'static, R>(&mut self, id: WidgetId, init: impl FnOnce(&mut Self) -> S, body: impl FnOnce(&mut Self, &mut S) -> R) -> R

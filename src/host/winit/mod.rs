@@ -69,6 +69,7 @@ mod owned_input_event;
     path = "platform/other.rs"
 )]
 mod platform;
+mod quit_answer;
 mod recovery_backoff;
 pub(crate) mod remote;
 mod runtime;
@@ -260,12 +261,11 @@ where
                     runtime.purge();
                 }
             }
-            UserEvent::CloseRequested => match self.running() {
-                Some(runtime) => {
-                    if let Err(error) = runtime.request_close_all() {
-                        self.fail(event_loop, error);
-                    }
-                }
+            UserEvent::CloseRequested(reply) => match self.running() {
+                Some(runtime) => match runtime.request_close_all() {
+                    Ok(answer) => reply.give(answer),
+                    Err(error) => self.fail(event_loop, error),
+                },
                 None => event_loop.exit(),
             },
             UserEvent::Quit => match self.running() {

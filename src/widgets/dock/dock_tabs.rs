@@ -16,7 +16,7 @@ pub trait DockTabs {
     /// The tab's name, for the overflow menu and [`TabChip::show_label`]; intern through [`Ui::intern`] or [`fmt!`](crate::fmt).
     fn label(&mut self, ui: &mut Ui, tab: Self::Tab) -> InternedStr;
 
-    /// The tab's body, recorded into the pane's content area; `size` is its arranged size, `None` on the one frame before the pane's first layout.
+    /// The tab's body, recorded into the pane's content area; `size` is its arranged size, `None` before the pane's first layout and while the pane has no room. A frame whose layout changes the size records again with the new one.
     ///
     /// Its widgets' state is the tab's own: it follows the tab from pane to pane, and goes with the
     /// widgets when another tab of the pane shows.

@@ -119,6 +119,26 @@ fn the_preedit_is_a_level_for_the_focused_widget() {
     );
     assert_eq!(buf, "", "a preedit types nothing");
 
+    // Without the control characters its commit drops, its cursor on the text it was on: `な`, from
+    // byte 5 of the event's text and 3 of what is left, and nothing where nothing is.
+    for (text, cursor, want) in [
+        (
+            "か\t\nな\r",
+            Span::new(5, 3),
+            Some(("かな", Span::new(3, 3))),
+        ),
+        ("か\tな", Span::new(3, 1), Some(("かな", Span::new(3, 0)))),
+        ("\t", Span::new(1, 0), None),
+    ] {
+        h.on_input(InputEvent::ImePreedit(ImePreedit {
+            text,
+            cursor: Some(cursor),
+        }));
+        h.frame(|ui| record(ui, &mut buf));
+        let shown = h.ui().ime_preedit().map(|p| (p.text, p.cursor));
+        assert_eq!(shown, want.map(|(text, at)| (text, Some(at))), "{text:?}");
+    }
+
     h.insert_text("仮名");
     h.frame(|ui| record(ui, &mut buf));
     assert_eq!(h.ui().ime_preedit(), None, "a commit ends it");

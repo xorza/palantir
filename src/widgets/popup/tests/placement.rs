@@ -12,6 +12,7 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
+use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::tests::support::SURFACE;
@@ -377,5 +378,51 @@ fn a_point_popup_that_opened_upward_keeps_its_height_limit() {
         });
         let body = body_rect(&h, id);
         assert_eq!((body.min.y, body.size.h), (0.0, 350.0), "frame {frame}");
+    }
+}
+
+/// A popup at a rect the app read moves with the widget it names: a surface that narrows from 400 to
+/// 300 moves the target 100 px, and the popup in the same frame, in a second pass; the target's first
+/// frame shows it in place too. One that names no widget keeps to the rect the app read, a frame
+/// behind.
+#[test]
+fn a_popup_follows_the_widget_it_names() {
+    let (target, body) = (
+        WidgetId::from_hash("popup-target"),
+        WidgetId::from_hash("popup-follows"),
+    );
+    let frame = |h: &mut Harness, named: bool| {
+        let mut passes = 0;
+        let report = h.step(|ui| {
+            passes += 1;
+            Panel::hstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
+                Block::new().auto_id().size((Sizing::FILL, 10.0)).show(ui);
+                let target = Block::new().id(target).size((40.0, 20.0)).show(ui);
+                let mut popup = Popup::new()
+                    .anchor(Anchor::below(target.rect.unwrap_or_default()))
+                    .id(body)
+                    .padding(0.0)
+                    .chrome(Chrome::NONE)
+                    .size((30.0, 30.0));
+                if named {
+                    popup = popup.anchor_widget(target.id);
+                }
+                popup.show(ui, |_| ());
+            });
+        });
+        assert!(!report.repaint_requested);
+        (passes, h.rect(body).expect("the popup shows").min.x)
+    };
+    // The target's left edge is the surface's width less its own 40.
+    for (named, opened, narrowed) in [
+        (true, (2, 360.0), (2, 260.0)),
+        (false, (1, 0.0), (1, 270.0)),
+    ] {
+        let mut h = Harness::mono(LOW_SURFACE);
+        assert_eq!(frame(&mut h, named), opened, "named {named}: opened");
+        assert_eq!(frame(&mut h, named), (1, 360.0), "named {named}: still");
+        h.resize(UVec2::new(300, 300));
+        assert_eq!(frame(&mut h, named), narrowed, "named {named}: narrowed");
+        assert_eq!(frame(&mut h, named), (1, 260.0), "named {named}: settled");
     }
 }

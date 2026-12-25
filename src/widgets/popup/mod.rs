@@ -43,6 +43,8 @@ use std::rc::Rc;
 #[must_use = "a widget records nothing until `show`"]
 pub struct Popup<'a> {
     anchor: Option<Anchor>,
+    /// The widget `anchor`'s rect was read from.
+    anchor_widget: Option<WidgetId>,
     click_outside: Option<ClickOutside>,
     layer: Layer,
     /// Where the first Up or Down moves focus in a menu the pointer opened; `None` for a popup
@@ -68,6 +70,7 @@ impl<'a> Popup<'a> {
     pub fn new() -> Self {
         Self {
             anchor: None,
+            anchor_widget: None,
             click_outside: Some(ClickOutside::Dismiss),
             layer: Layer::Popup,
             arrow_entry: None,
@@ -109,9 +112,33 @@ impl<'a> Popup<'a> {
         self
     }
 
-    /// Where the popup sits; the surface origin when unset.
+    /// Where the popup sits; the surface origin when unset. A rect read from a widget's
+    /// [`Response`](crate::Response) is the last layout's; [`Self::anchor_widget`] keeps the popup
+    /// beside a widget that moves.
     pub const fn anchor(mut self, anchor: Anchor) -> Self {
         self.anchor = Some(anchor);
+        self
+    }
+
+    /// The widget [`Self::anchor`]'s rect was read from: a frame whose layout moves it records
+    /// again, so the popup moves with it. A widget has no rect before its first layout, and any
+    /// stands in for it there, as that frame records again too:
+    ///
+    /// ```
+    /// # use palantir::{Anchor, Block, Configure, Popup, Text, Ui};
+    /// # fn demo(ui: &mut Ui) {
+    /// let target = Block::new().size((140.0, 48.0)).show(ui);
+    /// Popup::new()
+    ///     .anchor(Anchor::above(target.rect.unwrap_or_default()))
+    ///     .anchor_widget(target.id)
+    ///     .click_outside(None)
+    ///     .show(ui, |ui| Text::new("…").show(ui));
+    /// # }
+    /// ```
+    ///
+    /// A [`PopupTrigger`](crate::PopupTrigger)'s popup follows its trigger by itself.
+    pub const fn anchor_widget(mut self, widget: WidgetId) -> Self {
+        self.anchor_widget = Some(widget);
         self
     }
 
@@ -119,6 +146,7 @@ impl<'a> Popup<'a> {
     pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> OverlayResponse<R> {
         let Self {
             anchor,
+            anchor_widget,
             click_outside,
             layer,
             arrow_entry,
@@ -129,6 +157,9 @@ impl<'a> Popup<'a> {
         // Resolved before the layer switch so the body and barrier ids are scoped to the
         // trigger's site, not the side layer's root.
         let id = widget.resolve(ui);
+        if let Some(anchor_widget) = anchor_widget {
+            ui.hold_widget(anchor_widget);
+        }
         let margin = widget.authored().margin().unwrap_or(Spacing::ZERO);
         let anchor = anchor.map(|anchor| Self::landed(ui, id, anchor, margin));
         let barrier_id = Self::barrier_id(id);

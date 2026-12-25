@@ -8,6 +8,7 @@ use winit::event_loop::EventLoopBuilder;
 use winit::window::{Window as WinitWindow, WindowAttributes};
 
 use crate::host::winit::input::wheel_steps::WheelSteps;
+use crate::host::winit::quit_answer::QuitReply;
 use crate::host::winit::system_report::DesktopSettings;
 use crate::primitives::reduction::Reduction;
 
@@ -43,6 +44,11 @@ pub(super) fn wheel_steps() -> WheelSteps {
 /// Nothing to do: turning winit's input method off is all that is known to end a composition.
 pub(super) const fn discard_composition(_window: &WinitWindow) {}
 
+/// Bring `window`, not minimized, before the person.
+pub(super) fn bring_to_front(window: &WinitWindow) {
+    window.focus_window();
+}
+
 /// No system setting or memory pressure is read here: the watch reports none and holds nothing.
 #[derive(Debug)]
 pub(super) struct SystemWatch;
@@ -53,7 +59,7 @@ impl SystemWatch {
         _on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
         _on_power: impl Fn(Reduction) + Send + Sync + 'static,
         _on_low_memory: impl Fn() + Send + Sync + 'static,
-        _on_quit: impl Fn() + 'static,
+        _on_quit: impl Fn(QuitReply) + Send + 'static,
     ) -> Self {
         Self
     }

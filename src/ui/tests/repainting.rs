@@ -624,6 +624,14 @@ fn request_relayout_between_frames_is_a_caller_error() {
     h.ui_mut().request_relayout();
 }
 
+/// So is a tracked size, which would be tracked by no pass.
+#[test]
+#[should_panic(expected = "Ui::tracked_size outside a record pass")]
+fn a_tracked_size_between_frames_is_a_caller_error() {
+    let mut h = Harness::mono(SURFACE);
+    h.ui_mut().tracked_size(WidgetId::from_hash("tracked"));
+}
+
 #[test]
 fn request_relayout_during_record_is_honored() {
     let mut h = Harness::mono(SURFACE);

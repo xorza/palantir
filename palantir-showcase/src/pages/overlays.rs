@@ -118,7 +118,11 @@ fn popup_section(ui: &mut Ui, k: Kit, s: &mut State) {
 
 fn anchor_section(ui: &mut Ui, k: Kit, s: &mut State) {
     Section::new("Anchors")
-        .apis(&[api!(Anchor::below), api!(Anchor::with_align)])
+        .apis(&[
+            api!(Anchor::below),
+            api!(Anchor::with_align),
+            api!(Popup::anchor_widget),
+        ])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -160,9 +164,10 @@ fn anchor_section(ui: &mut Ui, k: Kit, s: &mut State) {
                         .size((Sizing::fixed(140.0), Sizing::fixed(48.0)))
                         .chrome(scaffold::swatch_chrome(k.swatch.teal))
                         .show(ui);
-                    if s.anchored
-                        && let Some(rect) = target.rect
-                    {
+                    if s.anchored {
+                        // The target has no rect in the frame that first shows it, which then
+                        // records again, as `anchor_widget` asks.
+                        let rect = target.rect.unwrap_or_default();
                         let anchor = match s.side {
                             Side::Below => Anchor::below(rect),
                             Side::Above => Anchor::above(rect),
@@ -171,6 +176,7 @@ fn anchor_section(ui: &mut Ui, k: Kit, s: &mut State) {
                         };
                         Popup::new()
                             .anchor(anchor.with_align(s.align).with_gap(6.0))
+                            .anchor_widget(target.id)
                             .click_outside(None)
                             .padding((10.0, 6.0))
                             .show(ui, |ui| {

@@ -1062,6 +1062,53 @@ fn a_split_dock_tiles_its_panes_and_strips() {
     assert_eq!(chip_rect, Rect::new(76.0, 4.0, 80.0, strip.size.h - 4.0));
 }
 
+/// A tab that notes the size each record hands its body.
+#[derive(Debug, Default)]
+struct Sizes(Vec<Option<Size>>);
+
+impl DockTabs for Sizes {
+    type Tab = Tab;
+
+    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+        Labels.label(ui, tab)
+    }
+
+    fn body(&mut self, ui: &mut Ui, tab: Tab, size: Option<Size>) {
+        self.0.push(size);
+        Labels.body(ui, tab, size);
+    }
+}
+
+/// A body draws from the size its pane has in the same frame: the frame that opens the dock and each
+/// that resizes it records again with the new one, and a still one records once. The pane is the
+/// surface less the 40 px strip; one with no room, a surface as low as the strip, has no size, and
+/// asks for no more records than another.
+#[test]
+fn a_body_gets_the_size_its_pane_has_in_that_frame() {
+    let mut d = DockState::new(Tab::Main);
+    let mut h = Harness::mono(SURFACE);
+    let mut handed = |h: &mut Harness| {
+        let mut tabs = Sizes::default();
+        let report = h.step(|ui| {
+            DockView::new(dock(), &mut d).show(ui, &mut tabs);
+        });
+        assert!(!report.repaint_requested);
+        tabs.0
+    };
+    let mut held = None;
+    for (surface, size) in [
+        (SURFACE, Some(Size::new(600.0, 360.0))),
+        (UVec2::new(400, 300), Some(Size::new(400.0, 260.0))),
+        (UVec2::new(400, 40), None),
+        (UVec2::new(500, 300), Some(Size::new(500.0, 260.0))),
+    ] {
+        h.resize(surface);
+        assert_eq!(handed(&mut h), [held, size], "{surface}");
+        assert_eq!(handed(&mut h), [size], "{surface}, still");
+        held = size;
+    }
+}
+
 /// A divider dragged past the split clamp stops at it, so the release keeps what the drag drew:
 /// the left pane holds `RATIO_MIN` of the 599 px free span on every frame.
 #[test]

@@ -420,6 +420,8 @@ impl EditField<'_> {
         let padding = look
             .chrome
             .fold_padding(self.widget.authored().padding().unwrap());
+        // The text wraps, aligns and scrolls in the box of the last layout.
+        ui.hold_size(id, response.layout_rect.map(|rect| rect.size));
         let prev_block_offset = state.view.block_offset;
         let layout = TextLayout::resolve(LayoutInput {
             response_rect: response.layout_rect,
@@ -468,7 +470,7 @@ impl EditField<'_> {
         // After the menu, whose close may end the session or hand the focus back.
         let takes_keys = ui.focus() == Some(id);
         let preedit = if takes_keys { ui.ime_preedit() } else { None };
-        let CompositionPass { started, cursor } = state.composition.roll(preedit);
+        let CompositionPass { started, cursor } = state.composition.roll(preedit, self.multiline);
         let composing = cursor.is_some();
         let cleared = started && {
             let mut editor = Editor::new(text, &mut state.edit, rules, ui.now());

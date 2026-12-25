@@ -38,7 +38,7 @@ pub struct Response {
     pub id: WidgetId,
     /// Last frame's *visible* rect in surface space, after ancestor transforms and clipping; `None` on the first frame. See [`Self::layout_rect`] for untrimmed geometry.
     pub rect: Option<Rect>,
-    /// Pre-transform, unclipped layout rect in world coords: a widget's true position regardless of parent scroll or clip.
+    /// Pre-transform, unclipped layout rect in world coords: a widget's true position regardless of parent scroll or clip. Last frame's; content drawn from a widget's size reads [`Ui::tracked_size`](crate::Ui::tracked_size).
     pub layout_rect: Option<Rect>,
     /// Cumulative ancestor transform mapping `layout_rect` into unclipped surface space; identity under none.
     pub transform: TranslateScale,

@@ -19,10 +19,12 @@ use zbus::{Connection, OwnedVariant, Proxy};
 use crate::common::thread;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::stop::Stop;
+use crate::host::winit::quit_answer::QuitReply;
 use crate::host::winit::system_report::DesktopSettings;
 use crate::primitives::reduction::Reduction;
 
 mod desktop_portal;
+mod session_end;
 mod stop;
 
 pub(super) const fn configure_event_loop<T: 'static>(_builder: &mut EventLoopBuilder<T>) {}
@@ -63,6 +65,11 @@ pub(super) fn wheel_steps() -> WheelSteps {
 /// input context on X11, which each end its composition.
 pub(super) const fn discard_composition(_window: &WinitWindow) {}
 
+/// Bring `window`, not minimized, before the person.
+pub(super) fn bring_to_front(window: &WinitWindow) {
+    window.focus_window();
+}
+
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 
@@ -77,12 +84,13 @@ const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const MEMORY_MONITOR: &str = "org.freedesktop.portal.MemoryMonitor";
 const LOW_MEMORY_WARNING: &str = "LowMemoryWarning";
 
-/// Follows the system's settings and its memory pressure through three portals, on one thread and
-/// one session-bus connection: the desktop's through [`desktop_portal`], the power-saver profile
-/// through `power-saver-enabled`, and the pressure through `LowMemoryWarning`. Each is a future of
-/// its own ([`all`]), so one that is missing or slow holds up no other. The thread reads the
-/// first values itself, as GLib's portal monitor once did not and missed a mode set before the app
-/// started (<https://gitlab.gnome.org/GNOME/glib/-/issues/2481>). A desktop with no session bus or
+/// Follows the system's settings, its memory pressure and the end of the session through four
+/// portals, on one thread and one session-bus connection: the desktop's settings through
+/// [`desktop_portal`], the power-saver profile through `power-saver-enabled`, the pressure through
+/// `LowMemoryWarning`, and a logout through [`session_end`]. Each is a future of its own ([`all`]),
+/// so one that is missing or slow holds up no other. The thread reads the first values itself, as
+/// GLib's portal monitor once did not and missed a mode set before the app started
+/// (<https://gitlab.gnome.org/GNOME/glib/-/issues/2481>). A desktop with no session bus or
 /// none of a portal reports nothing of it. Refused: a thread and a connection for each portal;
 /// `ashpd`, a package for a few reads; GLib's split, power-profiles-daemon's `ActiveProfile` on
 /// the system bus outside a sandbox and the portal inside one
@@ -99,16 +107,15 @@ pub(super) struct SystemWatch {
 }
 
 impl SystemWatch {
-    /// Follow the settings and the pressure: each closure runs on the watch's thread, the first two
-    /// with their value once the portal answers and then with each change, and `on_low_memory` at
-    /// each warning. A closure drops once its portal is not followed. `on_quit` never runs: no
-    /// session manager is followed, so a logout asks through the close requests a desktop sends its
-    /// windows alone, as Plasma does (<https://bugs.kde.org/show_bug.cgi?id=461176>).
+    /// Follow the settings, the pressure and the session: each closure runs on the watch's thread,
+    /// the first two with their value once the portal answers and then with each change,
+    /// `on_low_memory` at each warning, and `on_quit` as the session would end. A closure drops once
+    /// its portal is not followed.
     pub(super) fn follow(
         on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
         on_power: impl Fn(Reduction) + Send + Sync + 'static,
         on_low_memory: impl Fn() + Send + Sync + 'static,
-        _on_quit: impl Fn() + 'static,
+        on_quit: impl Fn(QuitReply) + Send + 'static,
     ) -> Self {
         let stop = Arc::new(Stop::default());
         let held = Arc::clone(&stop);
@@ -132,6 +139,9 @@ impl SystemWatch {
                     })),
                     Box::pin(noted("the memory pressure", async move {
                         follow_memory_pressure(connection, &on_low_memory).await
+                    })),
+                    Box::pin(noted("the end of the session", async move {
+                        session_end::follow(connection, &on_quit).await
                     })),
                 ])
                 .await;

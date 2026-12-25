@@ -12,6 +12,7 @@ use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::sense::Sense;
+use crate::primitives::layout::sizing::Sizing;
 use crate::ui::Ui;
 use crate::ui::app::{App, RecordPass};
 use crate::ui::frame_report::FrameProcessing;
@@ -282,6 +283,49 @@ fn a_click_reads_in_the_first_pass_and_the_second_has_no_edge() {
     let report = h.frame_app_recorded(&mut app);
     assert_eq!(app.reads, [(RecordPass::First, false)]);
     assert_eq!(report.processing, FrameProcessing::SingleLayout);
+}
+
+/// A tracked size is the widget's in the same frame: its first and one that resizes it record twice,
+/// a still one once, and none asks for another. The same size read from the response lags: it takes
+/// one pass and shows the last frame's. A widget no longer recorded reads its last size once, then
+/// none.
+#[test]
+fn a_tracked_size_is_the_one_of_its_own_frame() {
+    let id = WidgetId::from_hash("tracked");
+    let widths = |h: &mut Harness, tracked: bool, recorded: bool| {
+        let mut read = Vec::new();
+        let report = h.step(|ui| {
+            let size = if tracked {
+                ui.tracked_size(id)
+            } else {
+                ui.response_for(id).layout_rect.map(|rect| rect.size)
+            };
+            read.push(size.map(|size| size.w));
+            if recorded {
+                Block::new().id(id).size((Sizing::FILL, 10.0)).show(ui);
+            }
+        });
+        assert!(!report.repaint_requested);
+        read
+    };
+    let (wide, narrow) = (Some(200.0), Some(120.0));
+    for (tracked, first, resized) in [
+        (true, vec![None, wide], vec![wide, narrow]),
+        (false, vec![None], vec![wide]),
+    ] {
+        let mut h = Harness::mono(UVec2::new(200, 100));
+        assert_eq!(widths(&mut h, tracked, true), first, "tracked {tracked}");
+        assert_eq!(widths(&mut h, tracked, true), [wide], "tracked {tracked}");
+        h.resize(UVec2::new(120, 100));
+        assert_eq!(widths(&mut h, tracked, true), resized, "tracked {tracked}");
+        assert_eq!(widths(&mut h, tracked, true), [narrow], "tracked {tracked}");
+        assert_eq!(
+            widths(&mut h, tracked, false),
+            [narrow],
+            "tracked {tracked}"
+        );
+        assert_eq!(widths(&mut h, tracked, false), [None], "tracked {tracked}");
+    }
 }
 
 /// A relayout asked in the last pass takes the next frame, so the ask is not lost. A frame that

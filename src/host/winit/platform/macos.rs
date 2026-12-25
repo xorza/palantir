@@ -11,7 +11,7 @@ use objc2::rc::Retained;
 use objc2::{
     AllocAnyThread as _, DeclaredClass as _, MainThreadMarker, define_class, msg_send, sel,
 };
-use objc2_app_kit::{NSView, NSWindow, NSWindowStyleMask};
+use objc2_app_kit::{NSApplication, NSView, NSWindow, NSWindowStyleMask};
 use objc2_foundation::{
     NSNotificationCenter, NSObject, NSPoint, NSProcessInfo,
     NSProcessInfoPowerStateDidChangeNotification, NSRect, NSSize,
@@ -27,6 +27,7 @@ use crate::common::thread;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::desktop_watch::DesktopWatch;
 use crate::host::winit::platform::quit_requests::QuitRequests;
+use crate::host::winit::quit_answer::QuitReply;
 use crate::host::winit::system_report::DesktopSettings;
 use crate::primitives::reduction::Reduction;
 
@@ -81,6 +82,30 @@ pub(super) fn wheel_steps() -> WheelSteps {
 /// off clears winit's copy of the marked text alone, and the method would carry its own into the
 /// next field. On the main thread.
 pub(super) fn discard_composition(window: &WinitWindow) {
+    if let Some(input) = view_of(window).inputContext() {
+        input.discardMarkedText();
+    }
+}
+
+/// Bring `window`, not minimized, before the person, out of an app hidden with ⌘H too. Refused:
+/// winit's `focus_window`, which does nothing for a window not on screen, as one of a hidden app is
+/// until after the unhide returns. On the main thread.
+pub(super) fn bring_to_front(window: &WinitWindow) {
+    let mtm = MainThreadMarker::new().expect("a window is brought back on the main thread");
+    let app = NSApplication::sharedApplication(mtm);
+    app.unhide(None);
+    #[expect(
+        deprecated,
+        reason = "`activate` needs macOS 14, and asks other apps to yield, which none does here"
+    )]
+    app.activateIgnoringOtherApps(true);
+    if let Some(window) = view_of(window).window() {
+        window.makeKeyAndOrderFront(None);
+    }
+}
+
+/// The view winit made for `window`. On the main thread.
+fn view_of(window: &WinitWindow) -> &NSView {
     let handle = window
         .window_handle()
         .expect("an open window has its handle on the main thread")
@@ -90,10 +115,7 @@ pub(super) fn discard_composition(window: &WinitWindow) {
     };
     // SAFETY: the handle holds the view of a window that is open while it is borrowed, on the main
     // thread.
-    let view = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
-    if let Some(input) = view.inputContext() {
-        input.discardMarkedText();
-    }
+    unsafe { handle.ns_view.cast::<NSView>().as_ref() }
 }
 
 /// Follows the system's settings, its memory pressure and its requests to quit: the desktop's
@@ -117,7 +139,7 @@ impl SystemWatch {
         on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
         on_power: impl Fn(Reduction) + Send + Sync + 'static,
         on_low_memory: impl Fn() + Send + Sync + 'static,
-        on_quit: impl Fn() + 'static,
+        on_quit: impl Fn(QuitReply) + Send + 'static,
     ) -> Self {
         Self {
             _desktop: DesktopWatch::follow(on_desktop),

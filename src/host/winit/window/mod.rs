@@ -2,6 +2,7 @@
 
 mod applied_levels;
 mod present_schedule;
+mod recall;
 mod system_facts;
 mod visibility;
 
@@ -30,6 +31,7 @@ use crate::host::winit::remote::remote_end::RemoteEnd;
 use crate::host::winit::user_event::{LoseTask, QueryTask, ShotAsk};
 use crate::host::winit::window::applied_levels::{AppliedLevels, ImeChange};
 use crate::host::winit::window::present_schedule::{AcquireOutcome, PresentSchedule, Wake};
+use crate::host::winit::window::recall::Recall;
 use crate::host::winit::window::system_facts::SystemFacts;
 use crate::host::winit::window::visibility::Visibility;
 use crate::host::winit::{native, platform};
@@ -45,6 +47,7 @@ use crate::window::window_commands::WindowCommands;
 use crate::window::window_frame_state::{WindowEdges, WindowPlace};
 use crate::window::window_output::ImeArea;
 use crate::window::window_placement::WindowPlacement;
+use crate::window::window_requests::DrainedRequests;
 
 /// Why a window's frame runs now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -451,9 +454,13 @@ impl Window {
 
     /// Settle what the frame produced: drain the recorder's window commands (an un-vetoed close
     /// request becomes this window's close command), push the cursor, IME area and decorations'
-    /// scheme, and apply a vsync change.
+    /// scheme, and apply a vsync change. A window the app keeps open against a close request comes
+    /// before the person ([`Recall`]).
     fn finish(&mut self, commands: &mut WindowCommands) {
-        let output = self.frames.drain_window_output(commands);
+        let DrainedRequests {
+            levels: output,
+            kept_open,
+        } = self.frames.drain_window_output(commands);
         if self.levels.set_cursor(output.cursor) {
             self.window.set_cursor(native::cursor(output.cursor));
         }
@@ -463,6 +470,9 @@ impl Window {
         if self.levels.set_color_scheme(color_scheme) {
             self.window
                 .set_theme(Some(native::color_scheme(color_scheme)));
+        }
+        if kept_open {
+            Recall::run(&self.window);
         }
     }
 

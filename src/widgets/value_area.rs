@@ -142,6 +142,7 @@ impl ValueArea<'_> {
         let response = widget.response(ui);
         let id = response.id;
         let size = response.layout_rect.map_or(themed, |r| r.size);
+        ui.hold_size(id, Some(size));
 
         let before = value.value();
         let pressed = response
@@ -174,6 +175,7 @@ mod tests {
     use crate::host::harness::Harness;
     use crate::primitives::color::RgbaF32;
     use crate::primitives::color::color_coords::ColorCoords;
+    use crate::primitives::color::color_model::ColorModel;
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::geometry::size::Size;
     use crate::primitives::identity::widget_id::WidgetId;
@@ -186,6 +188,7 @@ mod tests {
     use crate::widget_core::value_response::ValueResponse;
     use crate::widgets::color_field::ColorField;
     use crate::widgets::color_strip::ColorStrip;
+    use crate::widgets::color_surface::ColorSurface;
     use glam::UVec2;
 
     /// One area of `surface` over `value`, shown by `show` (disabled when its flag is set) and
@@ -298,5 +301,32 @@ mod tests {
                 .show(ui);
         });
         assert_eq!(handle(&h), Rect::new(50.0, 25.0, 0.0, 0.0));
+    }
+
+    /// The texture has the texels of the size the area takes in that same frame, one for each 4 px,
+    /// on its first frame and on one that resizes it.
+    #[test]
+    fn a_texture_fits_the_area_of_its_own_frame() {
+        let id = WidgetId::from_hash("value-area");
+        let mut h = Harness::mono(UVec2::new(400, 200));
+        for (size, texels) in [
+            ((200.0, 100.0), UVec2::new(50, 25)),
+            ((400.0, 200.0), UVec2::new(100, 50)),
+            ((80.0, 40.0), UVec2::new(20, 10)),
+        ] {
+            let report = h.step(|ui| {
+                ColorField::new(&mut ColorCoords::default())
+                    .id(id)
+                    .size(size)
+                    .show(ui);
+            });
+            assert!(!report.repaint_requested, "{size:?}");
+            let surface = h.state::<ColorSurface<(ColorModel, f32)>>(id);
+            assert_eq!(
+                surface.and_then(ColorSurface::built_size),
+                Some(texels),
+                "{size:?}"
+            );
+        }
     }
 }

@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use crate::host::system_preferences::SystemPreferences;
 use crate::host::winit::platform::{self, SystemWatch};
+use crate::host::winit::quit_answer::QuitReply;
 use crate::host::winit::system_report::{DesktopSettings, SystemReport};
 use crate::primitives::reduction::Reductions;
 
@@ -19,11 +20,11 @@ use crate::primitives::reduction::Reductions;
 /// five cold reads bound a portal that is still starting.
 const FIRST_READ_TIMEOUT: Duration = Duration::from_millis(100);
 
-/// The winit host's following of the system's settings and memory pressure, which the same watch
-/// tells of: the platform's watch, which stops when this drops, and the settings as its last
-/// reports left them, each report updating its own part. Refused: the watch sending a whole
-/// [`SystemPreferences`], as the two parts come apart, on macOS from two threads, and each would
-/// undo the other's last report.
+/// The winit host's following of the system's settings, and of the memory pressure and the requests
+/// to quit, which the same watch tells of: the platform's watch, which stops when this drops, and
+/// the settings as its last reports left them, each report updating its own part. Refused: the
+/// watch sending a whole [`SystemPreferences`], as the two parts come apart, on macOS from two
+/// threads, and each would undo the other's last report.
 #[derive(Debug)]
 pub(super) struct SystemFollow {
     held: SystemPreferences,
@@ -39,13 +40,14 @@ struct Started<W> {
 
 impl SystemFollow {
     /// Follow the settings; `send` runs with each report, the first included, on the thread it
-    /// comes on, `on_low_memory` at each warning of low memory, and `on_quit` on this thread as the
-    /// system asks the app to quit. Waits at most [`FIRST_READ_TIMEOUT`] for the first report. On
-    /// the main thread and in the running event loop, as AppKit asks.
+    /// comes on, `on_low_memory` at each warning of low memory, and `on_quit` as the system asks the
+    /// app to quit, on macOS on this thread, with where the answer goes. Waits at most
+    /// [`FIRST_READ_TIMEOUT`] for the first report. On the main thread and in the running event
+    /// loop, as AppKit asks.
     pub(super) fn start(
         send: impl Fn(SystemReport) + Clone + Send + Sync + 'static,
         on_low_memory: impl Fn() + Send + Sync + 'static,
-        on_quit: impl Fn() + 'static,
+        on_quit: impl Fn(QuitReply) + Send + 'static,
     ) -> Self {
         let power = send.clone();
         let Started { held, watch } = started(FIRST_READ_TIMEOUT, send, |on_desktop| {

@@ -62,13 +62,26 @@ impl WindowCommands {
         {
             self.ops.remove(idx);
         }
-        if !self
-            .ops
-            .iter()
-            .any(|op| matches!(op, WindowCommand::Close(t) if *t == token))
-        {
+        if !self.closes(token) {
             self.ops.push(WindowCommand::Close(token));
         }
+    }
+
+    /// Whether a close of `token` is among the commands.
+    pub(crate) fn closes(&self, token: WindowToken) -> bool {
+        self.ops
+            .iter()
+            .any(|op| matches!(op, WindowCommand::Close(t) if *t == token))
+    }
+
+    /// Whether no window is left of those `open` once these apply.
+    #[cfg(feature = "winit")]
+    pub(crate) fn leave_none(&self, open: impl IntoIterator<Item = WindowToken>) -> bool {
+        let opens = self
+            .ops
+            .iter()
+            .any(|op| matches!(op, WindowCommand::Open { .. }));
+        !opens && open.into_iter().all(|token| self.closes(token))
     }
 
     /// Move `source`'s commands behind these, as if each were called again here; `source` keeps
@@ -154,6 +167,27 @@ mod tests {
                 }
                 Call::Close(token) => commands.close(WindowToken(token)),
             }
+        }
+    }
+
+    /// With windows 7 and 8 open: both must close, and an open keeps the app, of a window that closes
+    /// too, unless a close drops it.
+    #[cfg(feature = "winit")]
+    #[test]
+    fn no_window_is_left_once_each_closes_and_none_opens() {
+        use Call::{Close, Open};
+        for (calls, none) in [
+            (&[][..], false),
+            (&[Close(7)], false),
+            (&[Close(7), Close(8)], true),
+            (&[Close(7), Close(8), Open(9, "new")], false),
+            (&[Close(7), Close(8), Open(7, "again")], false),
+            (&[Close(7), Open(9, "new"), Close(8), Close(9)], true),
+        ] {
+            let mut commands = WindowCommands::default();
+            record(&mut commands, calls);
+            let open = [WindowToken(7), WindowToken(8)];
+            assert_eq!(commands.leave_none(open), none, "{calls:?}");
         }
     }
 

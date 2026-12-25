@@ -513,7 +513,7 @@ impl<'a> Scroll<'a> {
         self.style.unwrap_or_else(|| &ui.theme().scrollbar)
     }
 
-    fn viewport_id(id: WidgetId) -> WidgetId {
+    pub(crate) fn viewport_id(id: WidgetId) -> WidgetId {
         id.with("viewport")
     }
 

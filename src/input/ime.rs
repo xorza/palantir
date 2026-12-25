@@ -1,8 +1,11 @@
 //! [`Ime`]: the input method's composition.
 
+use std::ops::Range;
+
 use crate::common::span::Span;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::ime_preedit::ImePreedit;
+use crate::primitives::input::keyboard::key_text::KeyText;
 
 /// The input method's uncommitted text, its cursor, and the widget focused when it arrived.
 #[derive(Debug, Default)]
@@ -14,11 +17,23 @@ pub(super) struct Ime {
 }
 
 impl Ime {
-    /// Take `preedit` as the composition of `owner`, the widget focused now.
+    /// Take `preedit` as the composition of `owner`, the widget focused now. Its commit types what
+    /// [`KeyText::takes`] alone, so that is what it holds, and the cursor moves with it.
     pub(super) fn compose(&mut self, preedit: ImePreedit<'_>, owner: Option<WidgetId>) {
         self.text.clear();
-        self.text.push_str(preedit.text);
-        self.cursor = preedit.cursor;
+        self.text
+            .extend(preedit.text.chars().filter(|&c| KeyText::takes(c)));
+        let kept = |until: usize| {
+            preedit.text[..until]
+                .chars()
+                .filter(|&c| KeyText::takes(c))
+                .map(char::len_utf8)
+                .sum::<usize>()
+        };
+        self.cursor = preedit.cursor.map(|cursor| {
+            let Range { start, end } = cursor.range();
+            Span::try_from(kept(start)..kept(end)).expect("no longer than the cursor it was")
+        });
         self.owner = owner;
     }
 

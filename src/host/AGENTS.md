@@ -24,6 +24,23 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
 - **A test asks a close as the desktop does**, `Harness::request_close`, and the app answers it
   through `Ui::keep_open`, so what an app does with unsaved work has a test. Refused: a close that
   skips the app, which no desktop makes.
+- **A system's request to quit is a close request to each window, and its answer is whether a window
+  stays**: the quit Apple event on macOS, suspended until the answer, `WM_QUERYENDSESSION` on Windows,
+  the Inhibit portal's query on Linux. As
+  Qt asks inside the message and refuses where the app cancels
+  ([`qwindowscontext.cpp`](https://github.com/qt/qtbase/blob/dev/src/plugins/platforms/windows/qwindowscontext.cpp))
+  and GTK follows the portal
+  ([`gtkapplication-dbus.c`](https://github.com/GNOME/gtk/blob/main/gtk/gtkapplication-dbus.c)).
+  Refused: an event of its own for the end of a session, which each app would have to answer as it
+  answers a close; a reason for holding it, as palantir writes no text a person reads. Cost: a window
+  with nothing to keep closes though another app may yet stop the logout.
+- **A request to quit is answered once, and one dropped unanswered agrees** (`QuitReply`), so a host
+  that ends leaves no system waiting. Refused: the wait's timeout for it, which holds a watch's own
+  shutdown for as long.
+- **A window kept open against a close comes before the person**, out of a minimize, a hidden app or
+  from behind others, as the app's prompt shows in it; under Wayland, where no window may raise
+  itself, one without the focus asks for attention. Refused: a call the app makes, which each app
+  would forget until a person saw nothing.
 - **A step acts as a person does**: a locator hits what the input reaches, at the point its offset
   names and for a scroll or a pinch too, and a step settles, spaces presses, refuses to pass with no
   sign and returns an error an agent reads. Playwright acts only where the target is "the hit target

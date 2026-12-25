@@ -264,3 +264,36 @@ fn a_caret_that_changes_its_side_alone_is_followed() {
     );
     assert_eq!(frame_at(&mut h, 3), (TextPos::upstream(n), 0.0, 3));
 }
+
+/// A field wraps for the width it takes in that same frame. 40 characters of 8 px are 320 px: one
+/// line in a field 500 px wide, two in one of 260, the second line as high as the first.
+#[test]
+fn a_field_wraps_for_the_width_of_its_own_frame() {
+    let id = WidgetId::from_hash("wraps");
+    let height = |h: &mut Harness| {
+        h.step(|ui| {
+            TextEdit::new(&mut "aaaa ".repeat(8))
+                .id(id)
+                .multiline(true)
+                .size((Sizing::FILL, Sizing::HUG))
+                .show(ui);
+        });
+        h.rect(id).unwrap().size.h
+    };
+    let settled = |width: u32| {
+        let mut h = Harness::mono(UVec2::new(width, 200));
+        let first = height(&mut h);
+        for _ in 0..3 {
+            assert_eq!(height(&mut h), first, "{width} from the first frame");
+        }
+        first
+    };
+    let (one, two) = (settled(500), settled(260));
+    let mut h = Harness::mono(UVec2::new(500, 200));
+    height(&mut h);
+    for (width, want) in [(260, two), (500, one)] {
+        h.resize(UVec2::new(width, 200));
+        assert_eq!(height(&mut h), want, "resized to {width}");
+    }
+    assert_eq!((one, two), (30.0, 49.0));
+}

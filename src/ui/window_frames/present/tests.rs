@@ -371,7 +371,7 @@ mod output_validity_tests {
         frames.ui.request_cursor(CursorIcon::Pointer);
         frames.ui.window_frame_mut().edges.close_requested = true;
 
-        let output = frames.drain_window_output(&mut commands);
+        let output = frames.drain_window_output(&mut commands).levels;
         assert_eq!(output.cursor, CursorIcon::Pointer);
         assert_eq!(
             output.vsync,
@@ -414,20 +414,29 @@ mod output_validity_tests {
         let mut commands = WindowCommands::default();
 
         assert_eq!(frames.ui.vsync(), Vsync::On, "vsync is on unless asked off");
-        assert_eq!(frames.drain_window_output(&mut commands).vsync, Vsync::On);
+        assert_eq!(
+            frames.drain_window_output(&mut commands).levels.vsync,
+            Vsync::On
+        );
 
         frames.ui.set_vsync(Vsync::Off);
         assert_eq!(frames.ui.vsync(), Vsync::Off, "the setter reads back");
-        assert_eq!(frames.drain_window_output(&mut commands).vsync, Vsync::Off);
         assert_eq!(
-            frames.drain_window_output(&mut commands).vsync,
+            frames.drain_window_output(&mut commands).levels.vsync,
+            Vsync::Off
+        );
+        assert_eq!(
+            frames.drain_window_output(&mut commands).levels.vsync,
             Vsync::Off,
             "the level survives the drain that delivered it",
         );
 
         frames.ui.set_vsync(Vsync::On);
         frames.ui.set_vsync(Vsync::Off);
-        assert_eq!(frames.drain_window_output(&mut commands).vsync, Vsync::Off);
+        assert_eq!(
+            frames.drain_window_output(&mut commands).levels.vsync,
+            Vsync::Off
+        );
     }
 
     fn recorded(plan: Option<RenderPlan>) -> RecordedFrame {

@@ -15,6 +15,13 @@ pub(crate) struct Arranged {
 }
 
 impl Arranged {
+    /// The size the layout gave `id`, or `None` where that pass holds no such widget.
+    pub(crate) fn size(&self, id: WidgetId) -> Option<Size> {
+        self.cascade
+            .endpoint(id)
+            .map(|at| self.layout.arranged_rect(at).size)
+    }
+
     /// The content extent the scroll viewport `id` measured in that pass, before zoom;
     /// `Size::ZERO` for a non-viewport or a widget not yet laid out.
     #[inline]
