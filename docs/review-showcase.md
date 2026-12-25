@@ -50,8 +50,9 @@ Read from the code and from pictures of all 24 pages at 1600 × 1000, scale 1, d
 ### Three kinds of page
 
 - **Home** says what palantir is in one sentence, runs the README's counter beside its own source, and
-  opens the samples. Star trails turn behind it, drawn by a WGSL effect, and stop; the line under them
-  then says how many frames were drawn and that none have been since.
+  opens the samples. Star trails turn behind it, drawn by a WGSL effect, and stop. A line under them
+  counts the frames drawn, and says that a window where nothing moves draws none: the count stands
+  still until the pointer or a key brings a frame.
 - **Samples** are four small apps, each whole, each made of many features. *Show parts* pins a label
   on each part that opens its feature page.
 - **Features** are 31 pages in six groups, one stage each.
@@ -84,6 +85,9 @@ Checks by hand move to one page at the rail's foot.
   becomes one, so a feature is shown once and any variant can be taken further.
 - **The code** under that is the stage's own source with the knobs' values in it. The value changed
   last is marked, in the inspector and in the code.
+- **The page itself does not scroll.** The stage takes the height the presets and the code leave; the
+  inspector and the code each scroll in their own box, the code at 260 px. The window opens at
+  1600 × 1000 and goes down to 1000 × 680.
 
 ### Look
 
@@ -91,8 +95,9 @@ Checks by hand move to one page at the rail's foot.
 - **The accent marks two things**: the value changed last with its place in the code, and Home's one
   main action. The inspector's sliders and segments are neutral; a stock widget *on* the stage keeps
   its stock look.
-- **A rail of 232 px, not 312.** Groups are closed to their name and page count, and the open page's
-  group is open, so every group shows at a window height of 900 px.
+- **A rail of 232 px, not 312.** A group is one row with its page count; a click opens or closes it in
+  place, and going to a page opens its group. At a window height of 900 px every group's row shows with
+  any one group open.
 - **Appearance is one row at the rail's foot** that opens a popover: scheme, accent, motion,
   transparency, power, frame rate, scale, diagnostics.
 - **Fewer boxes.** Stage, inspector and code are the only surfaces; a page has one line of prose.
@@ -128,8 +133,9 @@ New: Frames (what a change repaints, what a pass costs, read from `gpu_pass_stat
 
 ### Data structures
 
-Types kept as they are: `Appearance`, `PerScheme`, `Kit`, `Kits`, `Swatches`, `Tokens`, `Job`,
-`MadeImage`, `CubeRenderer`, `Script`.
+Types kept as they are: `PerScheme`, `Kit`, `Kits`, `Swatches`, `Tokens`, `Job`, `MadeImage`,
+`CubeRenderer`, `Script`, `UnknownPage`, `RunError`, `Dialog`, and the windows page's `ExitState`.
+Every type below derives `Debug`, by hand where a field is generic, as the workspace's lints ask.
 
 ```rust
 // src/page.rs
@@ -140,24 +146,36 @@ impl Page {
 }
 
 // src/entry.rs
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum PageKind { Home, Sample, Feature(Group), Checks }
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Group { Arrange, Control, Paint, Light, Respond, Extend }
-
 #[derive(Debug)]
 pub(crate) struct Entry {
     pub(crate) kind: PageKind,
     pub(crate) label: &'static str,
     pub(crate) blurb: &'static str,
-    /// Checked API names, from `api!`.
-    pub(crate) apis: &'static [&'static str],
-    /// Samples this feature is a part of.
-    pub(crate) seen_in: &'static [Page],
+    /// What the page answers to, shown as keycaps in its header.
+    pub(crate) gestures: &'static [Gesture],
     pub(crate) source: Source,
     pub(crate) show: fn(&mut Ui, &mut AppState, Kit),
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum PageKind { Home, Sample, Feature(Feature), Checks }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Feature {
+    pub(crate) group: Group,
+    /// Checked API names, from `api!`, which the search finds.
+    pub(crate) apis: &'static [&'static str],
+    /// The samples this feature is a part of.
+    pub(crate) seen_in: &'static [Page],
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Group { Arrange, Control, Paint, Light, Respond, Extend }
+impl Group { pub(crate) const COUNT: usize = 6; }
+
+/// Its `Display` is the platform's label.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Gesture { Chord(Shortcut), Wheel(ShortcutMods), Act(&'static str) }
 
 /// A file of the crate, from `source!("src/demos/paint/shadows.rs")`.
 #[derive(Clone, Copy, Debug)]
@@ -166,6 +184,9 @@ pub(crate) struct Source { pub(crate) path: &'static str, pub(crate) text: &'sta
 
 - `Page` names a page. A link to a page that does not exist fails to compile, where today a label is
   compared at run time.
+- `PageKind` holds what only a feature has, so Home cannot name a group or a sample its APIs.
+- `Gesture` prints a chord through palantir's own label, so a page shows `⌘K` on macOS and `Ctrl+K`
+  elsewhere. `Act` is a word that no key names: "drag", "pinch".
 - `Source` holds a path and that file's text; `source!` builds both from one literal through
   `include_str!`, so a wrong path fails to compile.
 
@@ -177,13 +198,13 @@ pub(crate) fn matching(query: &str) -> impl Iterator<Item = Page>;
 ```
 
 - The one table from a page to its content, an exhaustive `match`, so a page with no entry fails to
-  compile.
+  compile. `find` ignores case, for `--page` and a script's `page`.
 
 ```rust
 // src/stage/mod.rs
 pub(crate) trait Demo: Default + 'static {
     const ENTRY: &'static Entry;
-    /// The first is what the page opens on.
+    /// The first is what the page opens on; one alone shows no row of presets.
     const PRESETS: &'static [Preset<Self>];
     fn knobs(&mut self, inspector: &mut Inspector<'_>);
     fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit);
@@ -207,33 +228,38 @@ enum Marked { Preset(usize), Knob(&'static str) }
 pub(crate) fn show<D: Demo>(ui: &mut Ui, app: &mut AppState, k: Kit);
 ```
 
+- An empty `PRESETS` fails to compile, by a `const` assert in `StageState::default`.
 - `StageState` starts at the first preset, so the opening state is written once. `Marked` holds one of
   the two: changing a knob clears the preset's mark, and picking a preset clears the knob's.
 
 ```rust
 // src/stage/inspector.rs
 pub(crate) struct Inspector<'a> {
-    ui: &'a mut Ui,
-    k: Kit,
-    quiet: &'a Quiet,
-    values: &'a mut Vec<Shown>,
-    marked: &'a mut Marked,
+    pub(super) ui: &'a mut Ui,
+    pub(super) k: Kit,
+    pub(super) quiet: &'a Quiet,
+    pub(super) values: &'a mut Vec<Shown>,
+    pub(super) marked: &'a mut Marked,
 }
 impl Inspector<'_> {
     pub(crate) fn group(&mut self, title: &'static str);
     pub(crate) fn number(&mut self, field: &'static str, value: &mut f32, knob: Number);
+    pub(crate) fn count(&mut self, field: &'static str, value: &mut i32, range: RangeInclusive<i32>);
     pub(crate) fn choice<T: Copy + PartialEq>(
-        &mut self, field: &'static str, value: &mut T, options: &'static [Choice<T>]);
+        &mut self, field: &'static str, value: &mut T, options: &[Choice<T>]);
     pub(crate) fn flag(&mut self, field: &'static str, value: &mut bool);
     pub(crate) fn color(&mut self, field: &'static str, value: &mut RgbaF32);
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct Number {
-    pub(crate) range: RangeInclusive<f32>,
-    pub(crate) step: f32,
-    pub(crate) decimals: usize,
+    pub(crate) range: RangeInclusive<f64>,
+    pub(crate) step: f64,
     pub(crate) unit: &'static str,
+}
+impl Number {
+    /// The decimals the step has, 3 at most, as `Knob::decimals` finds them today.
+    fn decimals(&self) -> usize;
 }
 
 /// From `choice!("Fill", Sizing::FILL)`, which takes `code` from the value's own tokens.
@@ -246,12 +272,20 @@ pub(crate) struct Choice<T> {
 
 /// A knob's value as the code shows it.
 #[derive(Clone, Copy, Debug)]
-struct Shown { field: &'static str, value: ShownValue }
+pub(super) struct Shown { pub(super) field: &'static str, pub(super) value: ShownValue }
 #[derive(Clone, Copy, Debug)]
-enum ShownValue { Number { value: f32, decimals: usize }, Code(&'static str), Flag(bool), Color(RgbaF32) }
+pub(super) enum ShownValue {
+    Number { value: f32, decimals: usize },
+    Count(i32),
+    Code(&'static str),
+    Flag(bool),
+    Color(RgbaF32),
+}
 ```
 
 - `Inspector` draws a knob and notes its value for the code in one call, so the two cannot differ.
+- `Number` holds no count of decimals beside its step, which already says it. In the code a `Number` has
+  one decimal at least, as an `f32` literal does; a `Count` has none.
 
 ```rust
 // src/stage/listing.rs
@@ -270,8 +304,8 @@ impl Listing {
     ///
     /// When `source` has no such function, or its body is over 40 lines.
     pub(crate) fn of(source: Source, function: &str) -> Self;
-    fn show(&self, ui: &mut Ui, k: Kit, values: &[Shown], marked: Option<&str>);
-    fn text(&self, values: &[Shown]) -> String;
+    pub(super) fn show(&self, ui: &mut Ui, k: Kit, values: &[Shown], marked: Option<&str>);
+    pub(super) fn text(&self, values: &[Shown]) -> String;
 }
 ```
 
@@ -281,7 +315,11 @@ impl Listing {
 ```rust
 // src/look/quiet.rs
 #[derive(Debug)]
-pub struct Quiet { pub slider: SliderTheme, pub segmented: SegmentedTheme }
+pub(crate) struct Quiet { pub(crate) slider: SliderTheme, pub(crate) segmented: SegmentedTheme }
+
+// src/look/appearance.rs, added
+quiet: PerScheme<Quiet>,
+pub(crate) const fn quiet(&self, scheme: ColorScheme) -> &Quiet;
 
 // src/app_state.rs, fields added
 pub(crate) show_parts: bool,
@@ -297,22 +335,43 @@ pub(crate) fn mark(ui: &mut Ui, app: &mut AppState, k: Kit, on: WidgetId, page: 
 
 // src/shell/mod.rs
 #[derive(Debug)]
-pub struct Shell { page: Page, app: AppState, kits: Kits, search: Search, preferences_set: bool }
+pub struct Shell { page: Page, app: AppState, kits: Kits, rail: Rail, preferences_set: bool }
 impl Shell { pub fn open(page: Page) -> Self; }
 
-// src/shell/search.rs
+// src/shell/rail.rs
 #[derive(Debug, Default)]
-struct Search { query: String, reveal: bool }
+pub(super) struct Rail {
+    pub(super) query: String,
+    /// The open page waits to be scrolled into view.
+    reveal: bool,
+    /// The groups a person has open, by `Group as usize`.
+    open: [bool; Group::COUNT],
+}
+impl Rail {
+    pub(super) fn show(&mut self, ui: &mut Ui, page: Page, app: &mut AppState, k: Kit);
+    /// Open the group of `page` and scroll its row into view.
+    pub(super) fn reveal(&mut self, page: Page);
+}
 
-// src/shot/mod.rs: the shot tool names no page table of its own
-pub trait Tour: App + Sized {
-    fn labels() -> impl Iterator<Item = &'static str>;
-    fn open(label: Option<&str>) -> Option<Self>;
+// src/shell/appearance_panel.rs
+pub(super) fn show(ui: &mut Ui, look: &mut Appearance, k: Kit);
+
+// src/shell/shortcuts.rs
+pub(super) fn handle(ui: &mut Ui, page: Page, rail: &mut Rail, app: &mut AppState);
+
+// src/shot/mod.rs, changed
+pub(crate) enum Mode {
+    Window { page: Page },
+    Shot { script: PathBuf, out: PathBuf, against: Option<PathBuf> },
 }
 ```
 
-- `Appearance` owns a `PerScheme<Quiet>`, built with its themes, once an edit.
-- `Shell` applies `goto` after the page is recorded, so a page never changes under itself.
+- `Appearance` builds `quiet` with its palettes, once an edit.
+- A search lists every match under its group's row and leaves `open` alone, so clearing it brings the
+  list back as it was. Alt+↑ and Alt+↓ step through what it finds, or through every page.
+- `AppState::goto` is the one way to a page, for the rail, a shortcut, a card of Home, a link and a part's
+  label. `Shell` applies it between the rail and the page, so a page never changes under itself; one
+  asked by the page itself waits for the next frame, which `Shell` asks for.
 
 ### Ownership
 
@@ -320,7 +379,7 @@ pub trait Tour: App + Sized {
 WinitHost
 └─ owns Shell
    ├─ owns Page (the open one)
-   ├─ owns Search
+   ├─ owns Rail
    ├─ owns Kits
    └─ owns AppState
       ├─ owns Appearance ─ owns PerScheme<Quiet>
@@ -334,15 +393,16 @@ Ui (one per window)
 │  │  └─ GPU view only: shared Rc<RefCell<Cube>> → the frame's paint callback
 │  ├─ owns Listing ─ borrows &'static str of the source
 │  └─ owns Vec<Shown>
-└─ owns one state per sample opened (Settings, Develop, Telemetry, Patchbay)
+├─ owns one state per sample opened (Settings, Develop, Telemetry, Patchbay)
+└─ owns ExitState, of the Windows page's close question
 
 Inspector<'_>: borrows Ui, Quiet of Appearance, and StageState's values and mark, for one record
 ```
 
 Every shared owner in the crate, with its verdict:
 
-- **`Rc<RefCell<Cube>>`** (`src/pages/gpu_view.rs`): kept. `GpuView::new` takes the renderer this way,
-  as the framework calls it after the app's record returned.
+- **`Rc<RefCell<Cube>>`** (`src/pages/gpu_view.rs`, now a field of the GPU view's demo): kept.
+  `GpuView::new` takes the renderer this way, as the framework calls it after the app's record returned.
 - **`Arc<AtomicU16>`** (`src/job.rs`): kept. The worker and the frame overlap, neither outlives the
   other for certain, and the frame wants the latest count alone. Refused: a channel, which queues
   counts nobody reads.
@@ -351,10 +411,13 @@ Every shared owner in the crate, with its verdict:
 
 ```
 Shell::record(&mut self, WindowToken, &mut Ui)
+├─ shortcuts::handle(&mut Ui, Page, &mut Rail, &mut AppState)
+├─ Ui::set_focus_policy(FocusPolicy::default())           Focus & keys sets its own after it
 ├─ Appearance::apply(&self, &mut Ui)                      builds themes once an edit
-├─ rail::show(&mut Ui, &mut Shell parts, Kit)
+├─ Rail::show(&mut self, &mut Ui, Page, &mut AppState, Kit)
 │  ├─ catalog::matching(&str) -> impl Iterator<Item = Page>
 │  └─ appearance_panel::show(&mut Ui, &mut Appearance, Kit)
+├─ AppState::take_goto(&mut self) -> Option<Page>          then Rail::reveal(&mut self, Page)
 ├─ catalog::entry(Page) -> &'static Entry
 ├─ header(&mut Ui, &Entry, Kit)
 ├─ (entry.show)(&mut Ui, &mut AppState, Kit)
@@ -367,12 +430,13 @@ Shell::record(&mut self, WindowToken, &mut Ui)
 │     ├─ D::stage(&mut self, &mut Ui, &mut AppState, Kit)
 │     ├─ presets(&mut Ui, &[Preset<D>], &mut Marked)
 │     └─ Listing::show(&self, &mut Ui, Kit, &[Shown], Option<&str>)
-└─ AppState::take_goto(&mut self) -> Option<Page>
+├─ demos::windows::intercept(&mut Ui, Kit, &Appearance)    on every page: it answers the window's close
+└─ Appearance::apply(&self, &mut Ui)                      an edit of this frame builds its theme now
 
 run() -> ExitCode
-├─ Mode::of::<Shell>(args) -> Result<Mode, RunError>
+├─ Mode::of(args) -> Result<Mode, RunError>
 ├─ WinitHost::run                                          [I/O: window, GPU]
-└─ shot::shots::<Shell>(&Path, Folders) -> Result<(), RunError>   [I/O: files, GPU]
+└─ shot::shots(&Path, Folders) -> Result<(), RunError>   [I/O: files, GPU]
 ```
 
 The knobs are recorded before the stage, in explicit grid cells, so a change shows in the frame that
@@ -382,9 +446,10 @@ made it and no page needs `request_relayout`.
 
 ```
 src/
-├─ lib.rs, main.rs, error.rs, app_state.rs, job.rs, made_image.rs, cube_renderer.rs
+├─ lib.rs, main.rs, error.rs, app_state.rs, job.rs, made_image.rs, cube_renderer.rs,
+│  dialog.rs
 ├─ page.rs            Page
-├─ entry.rs           Entry, PageKind, Group, Source, api!, source!
+├─ entry.rs           Entry, PageKind, Feature, Group, Gesture, Source, api!, source!
 ├─ catalog.rs         entry, find, matching
 ├─ look/              appearance, kit, per_scheme, tokens, quiet
 ├─ stage/             mod (Demo, Preset, StageState, show), inspector, listing
@@ -392,14 +457,14 @@ src/
 ├─ samples/           settings, develop, telemetry, patchbay, part
 ├─ home/              mod, trails.wgsl
 ├─ checks.rs
-├─ shell/             mod (Shell), rail, search, appearance_panel, shortcuts
-├─ shot/              as today, over Tour
+├─ shell/             mod (Shell), rail (Rail), appearance_panel, shortcuts
+├─ shot/              as today
 └─ bench.rs
 ```
 
 ```
-lib ─→ shell, shot        bench ─→ shell
-shell ─→ shot (Tour), catalog
+lib ─→ shell, shot        bench ─→ shell        shot ─→ shell, catalog
+shell ─→ catalog
 catalog ─→ home, samples, demos, checks
 home, samples, demos, checks ─→ stage, samples::part, entry
 stage, samples::part ─→ entry ─→ app_state ─→ page, look, job
@@ -413,12 +478,14 @@ the only channels between a page and what surrounds it, and each is a field of t
 
 ## Decisions
 
-- **A new crate, `palantir-showcase2`, beside the old one, renamed at the end.** It takes what survives
-  (look, job, images, cube, shot tool) from the old crate as a dependency, so nothing exists twice, and
-  the benches, goldens and gates keep running on the old screens until the cutover. Refused: a copy of
-  the crate, 8,000 lines whose structure is what has to go; a second tree in one crate, which gives one
-  package two shells and two `Kit`s to tell apart; a rewrite in place, which breaks the benches and
-  the goldens page by page.
+- **A copy, `palantir-showcase2`, reworked page by page.** It runs whole from the first day: a page's
+  entry is a `fn` of the signature today's pages have, so old pages and new ones stand in one table
+  until the last old one goes. The old crate stays as it is, the scene of the benches and the tests,
+  until the cutover. Cost: about 8,000 lines exist twice until then, so a change palantir forces on the
+  showcase lands in both. The copy takes `src` alone; the old crate's tests, which hold the allocator
+  and the oracle, depend on the copy and run its pages too. Refused: a fresh crate that the old one
+  borrows from, nothing twice but no whole app until late; a rework in place, which breaks the benches
+  and the goldens page by page.
 - **Whole apps beside single features.** Flutter calls its Gallery
   [deprecated](https://raw.githubusercontent.com/flutter/gallery/main/README.md) and recommends
   Wonderous first, which
@@ -442,6 +509,14 @@ the only channels between a page and what surrounds it, and each is a field of t
 - **Two levels, and no third.** NN/g finds that designs beyond two disclosure levels
   "[typically have low usability](https://www.nngroup.com/articles/progressive-disclosure/)". A group
   opens in the rail, a page has no tabs of its own.
+- **A group opens and closes in place**, as WinUI's NavigationView "[will expand or collapse the
+  subtree](https://learn.microsoft.com/en-us/windows/apps/design/controls/navigationview)" of an item.
+  Refused: only the open page's group open, where a look into another group leaves the page; every page
+  listed, about 1,500 px of rows, which scrolls the striking pages out of sight again. Cost: two clicks
+  to a page in a closed group.
+- **The switch waits for all four samples**, so the first version shows docks, images, drag and custom
+  widgets in use. Refused: Settings and Telemetry first, or alone. Cost: the two crates stand side by
+  side longer.
 - **Groups are named for what a person does**, as Diátaxis asks of a guide:
   "[from the perspective of the user, not of the machinery](https://diataxis.fr/how-to-guides/)".
   Refused: Widgets, Input, Layout, Paint, Runtime, the framework's own parts.
@@ -449,111 +524,137 @@ the only channels between a page and what surrounds it, and each is a field of t
   "[tells users that it's important](https://www.nngroup.com/articles/progressive-disclosure/)".
 - **A page is an enum, not an index or a label.** Links between samples and features are the design's
   spine, and a broken one should not compile.
+- **What a kind of page has sits in its variant.** `apis` and `seen_in` belong to `Feature`. Refused: the
+  same fields on every entry, empty where they mean nothing.
+- **Testing runs its `Harness` inside the page's own frame**, on a click. Tried in a scratch crate on the
+  public API: a harness built, clicked and dropped inside another's record found its click, in 2 to
+  3.5 ms unoptimized. Refused: a thread for it.
 - **Generic over the demo, not `dyn`.** The set is closed and each page is a `fn` pointer in the table
   already, so `stage::show::<Shadows>` costs nothing and needs no downcast for its state.
-- **The benches name the Settings sample, not "the first page".** It holds still, has a field and two
-  hover targets, and is a screen a person opens. Cost: frame numbers start a new baseline at the
-  cutover.
+- **The tour opens in the stock accent**, lime on dark and amber on light: what an app gets without a
+  setting. Refused: one of the tour's six seeds, a first look no app made from its code would have; a
+  new stock accent, which changes every app on the stock theme. Cost: a stage of stock controls stays
+  loud.
+- **The benches run on the Settings sample, with a new baseline.** It holds still, has a field and two
+  hover targets, and is a screen a person opens. Refused: the old screen kept for the benches alone, a
+  screen nobody opens; the old and new screens timed side by side once. Cost: frame numbers from before
+  the cutover compare with none after it.
 
 ## Not proven yet
 
-- **A `Harness` inside a running app's frame**, for Testing. It is public and runs with no GPU; that
-  one can run while another `Ui` records has not been tried. If it cannot, the page runs it on a thread
-  and shows the result through the waker, as Background work does.
 - **Zero allocation with a listing on the page.** Values go through `fmt!` into the frame's arena, so
-  it should hold; the gate decides in batch 3.
-
-## Open
-
-| Question | Options | Pick |
-|---|---|---|
-| Where the work happens | a new crate over the old one's survivors; a copy; in place | the new crate |
-| The tour's default accent | the stock lime and amber; a calmer one of the tour's own | stock: it is what an app gets |
-| How many samples before the cutover | Settings and Telemetry, then the rest; all four | all four, as two leave Dock and Custom widget with no app to point at |
-| The frame bench's screen | the Settings sample, a new baseline; the old screen kept for the bench alone | the sample |
+  it should hold; the gate decides in batch 4.
 
 # Part 2: Plan
 
-Each batch leaves the gate green. Until batch 9 the old showcase stays what the benches and tests
-run. After batch 3 there is something to look at: a good point to stop and judge the direction
-before 29 more pages follow it.
+Each batch leaves the gate green and the copy a whole app. Paths are in `palantir-showcase2/` unless the
+item names the old crate. Until batch 10 the benches run on the old showcase, which takes no change of
+its own but what palantir forces on it. After batch 4 there is something to look at: a good point to
+stop and judge the direction before 29 more features follow.
 
-## 1. Move the look into its own module (old crate, no change in behavior)
+Each batch from 4 on deletes the old page files it replaces, and each helper of `src/scaffold/` with its
+last caller.
 
-- [ ] `src/appearance.rs`, `src/scaffold/{kit,per_scheme,tokens}.rs`, and `bisect` of
-  `src/scaffold/mod.rs` → `src/look/`, `pub`.
-- [ ] `src/job.rs`, `src/made_image.rs`, `src/shot/`, `src/error.rs`: `pub`, for the new crate alone.
+## 1. Copy the showcase (no change in behavior)
 
-## 2. Free the shot tool from the page table (old crate)
+`palantir-showcase2/`, `Cargo.toml`, `.cargo/config.toml`, the old crate's `Cargo.toml`.
 
-- [ ] `src/shot/mod.rs:39,41,281`: `UnknownPage`, `Mode::of` and `play` reach `Shell` by name →
-  generic over `Tour`, which `Shell` implements.
-- [ ] `src/shot/tests.rs`: a page by label, not by the indices 0 and 5.
+- [ ] `Cargo.toml` and `src/` of the old crate, verbatim but for the crate's name; its benches, tests and
+  examples stay where they are.
+- [ ] The copy left out of the three nowinit lanes beside the old crate; a `shot2` alias.
+- [ ] The old crate dev-depends on the copy, with `internals`.
 
-## 3. The new crate, its shell and two features
+## 2. Sort the copy's files (no change in behavior)
 
-`palantir-showcase2/`, `Cargo.toml`, `.cargo/config.toml`.
+- [ ] `src/appearance.rs`, `src/scaffold/{kit,per_scheme,tokens}.rs` and `bisect` → `src/look/`.
+- [ ] `src/scaffold/dialog.rs` → `src/dialog.rs`.
+- [ ] `src/shell.rs`, 1,066 lines that hold the page table, the rail, the search, the preferences and the
+  shortcuts → `src/shell/{mod,rail,appearance_panel,shortcuts}.rs`, `src/scaffold/rail.rs` with
+  them, and the table → `src/catalog.rs`.
 
-- [ ] The crate, with the old one its dependency; left out of the three nowinit lanes; a `shot2` alias.
-- [ ] `page`, `entry`, `catalog`, `app_state`, `look::Quiet`, `stage`, and `shell` with rail, search and the
-  appearance popover.
-- [ ] Shortcut labels from `Shortcut`'s `Display`, in place of the typed `Ctrl+K`, `Ctrl+Tab`,
-  `Ctrl+wheel`, `Ctrl +`, `Ctrl −` of `src/shell.rs:191,284,351,539,765,929`; a wheel's modifier and a
-  held key take the same platform name.
-- [ ] Demos Shadows and Sizing.
-- [ ] Tests, table-driven over `Page::ALL`: each page settles and draws in both schemes; each feature's
-  listing cuts, and each knob's field is in it; each `apis` name is in its page's source; each preset
-  records; a changed knob changes its run of the listing and no other.
-- [ ] `Listing` tests by hand-written source: nested braces, a brace in a string and in a comment, a
-  lifetime beside a `char`, a missing function, 40 and 41 lines.
-- [ ] The zero-allocation gate over the new pages, in the new crate's `tests/alloc`.
+## 3. Pages by name
 
-## 4. Paint and Light
+- [ ] `PAGES` and its indices (`Shell::open(usize)`, `page_idx`, `page_labels`, `PAGE_COUNT`) → `Page`,
+  `Entry`, `catalog`, `AppState::goto`. Today's pages come in as `PageKind::Old(Flow)`, a variant and a
+  rail group that exist until batch 8; `Page` gains a variant with each new page and loses one with
+  each old one.
+- [ ] `src/shot/mod.rs:39,41,281` and `src/shot/tests.rs:497`: a `Page` through `catalog::find`, not the
+  indices 0 and 5.
+- [ ] The typed `Ctrl+K`, `Ctrl+Tab`, `Ctrl+wheel`, `Ctrl +`, `Ctrl −` of the old
+  crate's `src/shell.rs:191,284,351,539,765` → `Gesture` and `Shortcut`'s `Display`; a test of the
+  labels, whose text differs by system.
+- [ ] The old crate's `tests/alloc/gates/mod.rs` and `tests/visual/fixtures/page_oracle.rs` also run each
+  page of the copy.
+
+## 4. The new shell and two features
+
+- [ ] `look::Quiet` and `Appearance::quiet`; a test that a quiet slider and segment hold 3:1 on the
+  surround in both schemes and wear no accent.
+- [ ] `shell`: the narrow rail; its groups, with a test each for a click, a jump and a search; search over
+  APIs; the appearance popover; the window's minimum size.
+- [ ] `stage`, with the demos Sizing and Shadows in place of the old pages.
+- [ ] Tests over the features of `Page::ALL`: each listing cuts, and each knob's field is in it; each of
+  its `apis` is in its source; each preset records; a changed knob changes its own run of the listing
+  and no other. The copied tests that draw every page in both schemes go on over `Page::ALL`,
+  and `CENSUS` changes its rows with the pages, in each batch.
+- [ ] `Listing` tests on hand-written source: nested braces, a brace in a string, in a `char` and in a
+  comment, a lifetime, a missing function, 40 and 41 lines, a float and a count.
+
+## 5. Paint and Light
 
 - [ ] Shapes, Strokes (with dashes), Gradients, Images (with a streamed one), Icons, Materials, Shaders,
   GPU view: each old tile a preset, or dropped with a line in the commit that says why.
 
-## 5. Arrange and Control
+## 6. Arrange and Control
 
 - [ ] Containers, Text (with a loaded font and a text probe), Scroll & zoom, Clip & transform.
 - [ ] Buttons, Choices, Values, Text field (with a buffered one), Color, Overlays, Tabs, Dock.
 
-## 6. Respond and Extend
+## 7. Respond and Extend
 
 - [ ] Motion (with springs), Drag (with a drop target), Focus & keys, Windows, Background work.
-- [ ] Custom widget, Theme, Frames.
-- [ ] Testing, after a trial of a `Harness` inside a frame.
+- [ ] Custom widget, Theme.
+- [ ] Frames; `run` asks the host for `collect_gpu_stats`, without which `gpu_pass_stats` is empty.
+- [ ] Testing.
 - [ ] Checks, with the cases the tour drops.
 
-## 7. Home, Settings and Telemetry
+## 8. Home, Settings and Telemetry
 
-- [ ] `samples::part` and `Entry::seen_in`; a test that records each sample with its parts showing and
-  holds its marks to the features that name it.
-- [ ] Settings, holding still at rest, with a field and two hover targets for the `Scene`.
+- [ ] `samples::part` and `Feature::seen_in`; a test that records each sample with its parts showing and
+  holds its marks to the features that name it. Each feature's `seen_in` is filled as its sample lands.
+- [ ] Settings, holding still at rest, and `src/bench.rs` over it: a field and two hover targets, with
+  today's test that they answer on the bench surface. The Controls page, the copy's scene until here,
+  goes, and `PageKind::Old`, `Flow` and `src/scaffold/` with it.
 - [ ] Telemetry.
-- [ ] Home; a test that its frames stop once the trails do, and that reduced motion draws none of them.
+- [ ] Home. The trails are paint-only, so the page asks one record at their end through
+  `Ui::request_repaint_after` to bring the count up to date. Tests: no frame follows that one, and
+  reduced motion paints the trails at their end from the start.
 
-## 8. Develop and Patchbay
+## 9. Develop and Patchbay
 
 - [ ] Develop, its picture made in code as `MadeImage` does.
 - [ ] Patchbay.
 
-## 9. Cutover
+## 10. Cutover
 
-- [ ] `benches/palantir.rs`, `src/bench.rs`: the `Scene` is `Page::Settings`.
-- [ ] `tests/alloc/gates/{mod,on_gpu,backdrop}.rs`, `tests/visual/fixtures/page_oracle.rs`: over
-  `Page::ALL`; `Shell::open(0)` as the still tree becomes `Page::Settings`.
-- [ ] `tests/visual/fixtures/{gradient,material}.rs`: `PageScene` over `Page`; the goldens
-  `showcase_gradients_page` and `showcase_materials_page` made again and looked at.
-- [ ] `src/shot/tests.rs`: `CENSUS` over the new pages.
-- [ ] `examples/reel/cube.rs`: from the new crate.
-- [ ] The old `src/pages`, `src/scaffold` and `src/shell.rs` deleted.
+The old crate's benches, tests and examples, on the copy alone.
+
+- [ ] `benches/palantir.rs`: the copy's `bench::Showcase`.
+- [ ] `tests/alloc/gates/{mod,on_gpu,backdrop}.rs`, `tests/visual/fixtures/page_oracle.rs`: the copy's
+  `Page::ALL` alone; `Shell::open(0)` as the still tree becomes `Page::Settings`.
+- [ ] `tests/visual/fixtures/{gradient,material}.rs`: `internals::PageScene` over `Page` and the popup
+  button's id, in the copy; the goldens `showcase_gradients_page` and `showcase_materials_page`
+  made again and looked at.
+- [ ] `examples/reel/cube.rs`: `CubeRenderer` from the copy.
 - [ ] "The showcase's first page" becomes the Settings sample in `AGENTS.md`, `benches/AGENTS.md`,
-  `README.md` and `docs/PERF.md`, with a new baseline and a new `docs/media/frame_bench.png`; the links
-  to `pages/custom_widget.rs` in `README.md` and `src/lib.rs`.
+  `benches/palantir.rs`, `README.md` and `docs/PERF.md`, with a new
+  baseline, which `docs/PERF.md` says compares with no earlier run, and a new
+  `docs/media/frame_bench.png`; the links to `pages/custom_widget.rs` in `README.md` and `src/lib.rs`.
+
+## 11. Take the name (no change in behavior)
+
+- [ ] The old crate's benches, tests and examples move into the copy verbatim, and the rest of it, which
+  nothing calls by then, goes. In one batch, as a package with neither a library nor a binary does not
+  build.
+- [ ] `palantir-showcase2` becomes `palantir-showcase`: the workspace, the aliases, the nowinit lanes.
 - [ ] The lasting decisions above into `AGENTS.md`, and this file deleted.
-
-## 10. Take the name (no change in behavior)
-
-- [ ] The survivors, the benches, the tests and the reel move into the new crate verbatim; the old crate
-  goes; `palantir-showcase2` becomes `palantir-showcase`, in the workspace and the aliases.
