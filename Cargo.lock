@@ -1839,6 +1839,7 @@ dependencies = [
  "bytemuck",
  "half",
  "palantir",
+ "palantir-showcase2",
  "tracing-subscriber",
 ]
 

@@ -53,7 +53,7 @@ impl Default for State {
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, look: &mut Appearance) {
+pub(crate) fn build(ui: &mut Ui, k: Kit, look: &Appearance) {
     let state_id = WidgetId::from_hash("showcase::overlays::state");
     ui.with_state::<State, _>(state_id, |ui, s| {
         popup_section(ui, k, s);

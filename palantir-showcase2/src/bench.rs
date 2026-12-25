@@ -3,6 +3,7 @@
 use palantir::bench::scene::Scene;
 use palantir::{App, Ui, WidgetId};
 
+use crate::page::Page;
 use crate::pages::controls;
 use crate::shell::{MAIN_WINDOW, Shell};
 
@@ -15,7 +16,7 @@ pub struct Showcase {
 impl Default for Showcase {
     fn default() -> Self {
         Self {
-            shell: Shell::open(Shell::page_idx("Controls").expect("the tour has a Controls page")),
+            shell: Shell::open(Page::Controls),
         }
     }
 }

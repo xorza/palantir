@@ -3,6 +3,7 @@
 //! | gate | covers | budget |
 //! |---|---|---|
 //! | [`full_tree_cpu_frame_alloc_free`] | record through compose over each of the showcase's pages, real cosmic shaping, deviceless | strict zero |
+//! | [`second_showcase_cpu_frame_alloc_free`] | the same over each page of `palantir-showcase2` | strict zero |
 //! | [`backdrop::backdrop_cpu_frames_alloc_free`] | the same with three materials over it, plain, frosted and glass, still and with a material going stale every frame | strict zero |
 //! | [`on_gpu::still_tree_frame_costs_the_empty_floor`] | a whole frame through `OffscreenHost::frame` over a still tree | an empty scene's cost through the same target |
 //! | [`on_gpu::scale_ramp_rasterizes_at_a_flat_cost_per_frame`] | a frame under continuous zoom: full damage, glyph and icon rasterization | the measured miss cost |
@@ -18,6 +19,7 @@ use palantir::bench::scene::{BENCH_DPR, BENCH_SURFACE};
 use palantir::{App, Harness, HarnessDepth};
 use palantir::{FramePaint, FrameReport};
 use palantir_showcase::{MAIN_WINDOW, Shell};
+use palantir_showcase2::Page;
 use std::time::Duration;
 
 use crate::harness::Audit;
@@ -33,19 +35,31 @@ const MEASURE_FRAMES: usize = 256;
 #[test]
 fn full_tree_cpu_frame_alloc_free() {
     for page in 0..Shell::PAGE_COUNT {
-        println!("page {page}");
-        let mut shell = Shell::open(page);
-        let mut recorded = 0;
-        audit_compose_frames(|frontend| {
-            frontend.frame(|ui| {
-                recorded += 1;
-                shell.record(MAIN_WINDOW, ui);
-            })
-        });
-        // A page with a paint-only animation, as Materials and Motion, records in its first frames
-        // alone, and the window audits its paint.
-        assert!(recorded > 0, "page {page} recorded no frame");
+        audit_page(&format!("page {page}"), Shell::open(page));
     }
+}
+
+/// The same over the second showcase's pages, a stage's inspector and code beside it.
+#[test]
+fn second_showcase_cpu_frame_alloc_free() {
+    for page in Page::ALL {
+        audit_page(&format!("{page:?}"), palantir_showcase2::Shell::open(page));
+    }
+}
+
+#[expect(clippy::print_stdout, reason = "a failure shows the page it came from")]
+fn audit_page(label: &str, mut shell: impl App) {
+    println!("{label}");
+    let mut recorded = 0;
+    audit_compose_frames(|frontend| {
+        frontend.frame(|ui| {
+            recorded += 1;
+            shell.record(MAIN_WINDOW, ui);
+        })
+    });
+    // A page with a paint-only animation, as Materials and Motion, records in its first frames
+    // alone, and the window audits its paint.
+    assert!(recorded > 0, "{label} recorded no frame");
 }
 
 /// `frame` audited on a composing harness at the bench surface, [`WARMUP_FRAMES`] warmed, then

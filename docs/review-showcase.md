@@ -559,20 +559,6 @@ stop and judge the direction before 29 more features follow.
 Each batch from 4 on deletes the old page files it replaces, and each helper of `src/scaffold/` with its
 last caller.
 
-## 3. Pages by name
-
-- [ ] `PAGES` and its indices (`Shell::open(usize)`, `page_idx`, `page_labels`, `PAGE_COUNT`) → `Page`,
-  `Entry`, `catalog`, `AppState::goto`. Today's pages come in as `PageKind::Old(Flow)`, a variant and a
-  rail group that exist until batch 8; `Page` gains a variant with each new page and loses one with
-  each old one.
-- [ ] `src/shot/mod.rs:39,41,281` and `src/shot/tests.rs:497`: a `Page` through `catalog::find`, not the
-  indices 0 and 5.
-- [ ] The typed `Ctrl+K`, `Ctrl+Tab`, `Ctrl+wheel`, `Ctrl +`, `Ctrl −` of the old
-  crate's `src/shell.rs:191,284,351,539,765` → `Gesture` and `Shortcut`'s `Display`; a test of the
-  labels, whose text differs by system.
-- [ ] The old crate's `tests/alloc/gates/mod.rs` and `tests/visual/fixtures/page_oracle.rs` also run each
-  page of the copy, which that crate dev-depends on from here, with `internals`.
-
 ## 4. The new shell and two features
 
 - [ ] `look::Quiet` and `Appearance::quiet`; a test that a quiet slider and segment hold 3:1 on the

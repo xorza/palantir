@@ -1,4 +1,4 @@
-//! Random sessions over the tour's pages: after every frame each retained result equals one
+//! Random sessions over both tours' pages: after every frame each retained result equals one
 //! computed from scratch, and an event that asked for no frame changes nothing when it gets one.
 
 use std::time::Duration;
@@ -11,6 +11,7 @@ use palantir::{
     PointerKind, WheelDelta,
 };
 use palantir_showcase::{MAIN_WINDOW, Shell};
+use palantir_showcase2::Page;
 
 /// Small, so a page scrolls and wraps.
 const SURFACE: UVec2 = UVec2::new(1000, 700);
@@ -69,9 +70,9 @@ impl Step {
 /// The tour open on one page, every frame of it checked. It records on every event, so an inert one
 /// gets its frame.
 #[derive(Debug)]
-struct Session {
+struct Session<S> {
     h: Harness,
-    shell: Shell,
+    shell: S,
     oracle: Oracle,
     held: Option<PointerButton>,
     /// When the next frame runs: the harness's clock, or later where a reduced frame rate holds it.
@@ -84,13 +85,13 @@ struct Session {
     inert: usize,
 }
 
-impl Session {
-    fn open(page: usize) -> Self {
+impl<S: App> Session<S> {
+    fn open(shell: S) -> Self {
         let mut h = Harness::new(SURFACE);
         h.ui_mut().set_input_policy(InputPolicy::Always);
         Self {
             h,
-            shell: Shell::open(page),
+            shell,
             oracle: Oracle::default(),
             held: None,
             now: Duration::ZERO,
@@ -171,28 +172,57 @@ impl Session {
     }
 }
 
-/// A session of `steps` on each page for each of `seeds`; the inert events checked.
-fn walk(seeds: &[u64], steps: usize) -> usize {
-    let mut inert = 0;
-    for page in 0..Shell::PAGE_COUNT {
-        for &seed in seeds {
-            let mut session = Session::open(page);
-            let label = format!("page {page} seed {seed}");
+/// A session of `steps` on the page `open` makes, for each of `seeds`; the inert events checked.
+fn walk<S: App>(open: impl Fn() -> S, page: &str, seeds: &[u64], steps: usize) -> usize {
+    seeds
+        .iter()
+        .map(|&seed| {
+            let mut session = Session::open(open());
+            let label = format!("{page} seed {seed}");
             session.run(&mut SeededRng::new(seed), steps, &label);
-            inert += session.inert;
-        }
-    }
-    inert
+            session.inert
+        })
+        .sum()
+}
+
+/// [`walk`] over each page of the first tour.
+fn walk_first(seeds: &[u64], steps: usize) -> usize {
+    (0..Shell::PAGE_COUNT)
+        .map(|page| walk(|| Shell::open(page), &format!("page {page}"), seeds, steps))
+        .sum()
+}
+
+/// [`walk`] over each page of the second tour.
+fn walk_second(seeds: &[u64], steps: usize) -> usize {
+    Page::ALL
+        .into_iter()
+        .map(|page| {
+            let open = || palantir_showcase2::Shell::open(page);
+            walk(open, &format!("{page:?}"), seeds, steps)
+        })
+        .sum()
 }
 
 #[test]
 fn each_page_holds_through_a_session() {
-    let inert = walk(&[1], 20);
+    let inert = walk_first(&[1], 20);
+    assert!(inert >= 100, "premise: {inert} inert events checked");
+}
+
+#[test]
+fn each_page_of_the_second_tour_holds_through_a_session() {
+    let inert = walk_second(&[1], 20);
     assert!(inert >= 100, "premise: {inert} inert events checked");
 }
 
 #[test]
 #[ignore = "takes ten seconds"]
 fn each_page_holds_through_long_sessions() {
-    walk(&[2, 3, 4, 5], 400);
+    walk_first(&[2, 3, 4, 5], 400);
+}
+
+#[test]
+#[ignore = "takes ten seconds"]
+fn each_page_of_the_second_tour_holds_through_long_sessions() {
+    walk_second(&[2, 3, 4, 5], 400);
 }

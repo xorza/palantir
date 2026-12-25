@@ -4,6 +4,7 @@ use palantir::RgbaF32;
 
 use crate::job::Job;
 use crate::look::appearance::Appearance;
+use crate::page::Page;
 
 /// The app's state: the host threads `&mut AppState` into the record call beside `&mut Ui`, so
 /// any page, and the inspector window, reads and writes it without a global.
@@ -16,6 +17,8 @@ pub(crate) struct AppState {
     pub(crate) appearance: Appearance,
     /// The windows page's background job, while one runs or since it finished.
     pub(crate) job: Option<Job>,
+    /// The page asked for, until the shell opens it.
+    goto: Option<Page>,
 }
 
 impl AppState {
@@ -26,6 +29,21 @@ impl AppState {
             color: RgbaF32::hex(0x3b82f6),
             appearance: Appearance::new(),
             job: None,
+            goto: None,
         }
+    }
+
+    /// Ask for `page`; the shell opens it between two pages' records, never under one.
+    pub(crate) const fn goto(&mut self, page: Page) {
+        self.goto = Some(page);
+    }
+
+    /// Whether a page asked for waits to be opened.
+    pub(crate) const fn wants_page(&self) -> bool {
+        self.goto.is_some()
+    }
+
+    pub(crate) const fn take_goto(&mut self) -> Option<Page> {
+        self.goto.take()
     }
 }

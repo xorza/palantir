@@ -15,7 +15,9 @@ use std::path::{Path, PathBuf};
 
 use palantir::{AgentWindow, Gpu, Harness, HarnessDepth, Image, PlayError, Rect, RequestedGpu};
 
+use crate::catalog;
 use crate::error::RunError;
+use crate::page::Page;
 use crate::shell::Shell;
 use crate::shot::report::Legend;
 use crate::shot::script::{ParseError, Region, Script, StepKind};
@@ -31,14 +33,14 @@ pub(crate) struct UnknownPage {
 }
 
 impl UnknownPage {
-    /// The index of `label` among the tour's pages, ignoring case; the first page for none.
-    fn find(label: Option<&str>) -> Result<usize, Self> {
+    /// The page labelled `label`, ignoring case; the first page for none.
+    fn find(label: Option<&str>) -> Result<Page, Self> {
         let Some(label) = label else {
-            return Ok(0);
+            return Ok(Page::ALL[0]);
         };
-        Shell::page_idx(label).ok_or_else(|| Self {
+        catalog::find(label).ok_or_else(|| Self {
             label: label.to_owned(),
-            pages: Shell::page_labels().collect(),
+            pages: Page::ALL.map(|page| catalog::entry(page).label).to_vec(),
         })
     }
 }
@@ -59,8 +61,8 @@ impl error::Error for UnknownPage {}
 /// What the command line asks.
 #[derive(Debug)]
 pub(crate) enum Mode {
-    /// The window, open on the page at `page`, an index into [`Shell::page_labels`].
-    Window { page: usize },
+    /// The window, open on `page`.
+    Window { page: Page },
     /// A script played with no desktop, its pictures written into `out` and compared with the ones
     /// in `against`.
     Shot {
@@ -74,7 +76,7 @@ impl Mode {
     /// The mode `args` ask, or why they are refused: the usage, or a page the tour lacks.
     pub(crate) fn of(mut args: impl Iterator<Item = String>) -> Result<Self, RunError> {
         let Some(first) = args.next() else {
-            return Ok(Self::Window { page: 0 });
+            return Ok(Self::Window { page: Page::ALL[0] });
         };
         if first == "--page" {
             let label = args.next().ok_or(RunError::Usage)?;

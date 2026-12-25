@@ -9,9 +9,8 @@ use palantir::{
     WidgetId, WidgetLook,
 };
 
-use crate::catalog::Group;
-use crate::look::kit::Kit;
 use crate::look::tokens::{M, Tokens};
+use crate::page::Page;
 
 /// The rail's width: room for a preference row's name beside its track. The longest
 /// name, "Transparency", takes 78 px at the caption size; the track takes the rest,
@@ -136,12 +135,7 @@ impl Navigation {
     }
 }
 
-/// A group's heading, on the items' text column; the first sits closer to the search above it.
-pub(super) fn group_heading(ui: &mut Ui, k: Kit, group: Group, first: bool) {
-    let top = if first { M.space.xs } else { M.space.lg };
-    Text::new(group.heading())
-        .id_salt(group.heading())
-        .style(&k.t.heading())
-        .margin((INSET, top, 0.0, M.space.xs))
-        .show(ui);
+/// The list's item of `page`.
+pub(super) fn item_id(page: Page) -> WidgetId {
+    WidgetId::from_hash(("showcase::rail", page))
 }

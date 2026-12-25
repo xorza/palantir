@@ -1,6 +1,8 @@
 //! The chips a page's header and a section's title row wear.
 
-use palantir::{Border, Chrome, Configure, Corners, Panel, RgbaF32, Text, Ui};
+use std::hash::Hash;
+
+use palantir::{Border, Chrome, Configure, Corners, Panel, RgbaF32, Text, TextInput, Ui};
 
 use crate::look::tokens::M;
 use crate::look::tokens::Tokens;
@@ -14,7 +16,13 @@ pub(crate) enum Chip {
 }
 
 impl Chip {
-    pub(crate) fn show(self, ui: &mut Ui, t: Tokens, text: &'static str) {
+    pub(crate) fn show<'a>(
+        self,
+        ui: &mut Ui,
+        t: Tokens,
+        salt: impl Hash,
+        text: impl Into<TextInput<'a>>,
+    ) {
         let corners = Corners::all(M.radius.control);
         let (chrome, ink) = match self {
             Self::Key => (
@@ -29,7 +37,7 @@ impl Chip {
             ),
         };
         Panel::hstack()
-            .id_salt(text)
+            .id_salt(salt)
             .padding((M.space.sm, M.space.xxs))
             .chrome(chrome)
             .show(ui, |ui| {

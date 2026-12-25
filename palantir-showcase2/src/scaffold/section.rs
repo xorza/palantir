@@ -47,7 +47,7 @@ impl<'a> Section<'a> {
                             .margin((0.0, 0.0, M.space.xs, 0.0))
                             .show(ui);
                         for &api in self.apis {
-                            Chip::Tag.show(ui, k.t, api);
+                            Chip::Tag.show(ui, k.t, api, api);
                         }
                     });
                 body(ui);

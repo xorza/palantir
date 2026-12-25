@@ -12,6 +12,7 @@ use crate::look::appearance::{Appearance, SEEDS};
 use crate::look::kit::Kit;
 use crate::look::tokens::{M, Tokens};
 use crate::shell::rail::INSET;
+use crate::shell::shortcuts::{SCALE_DOWN, SCALE_RESET, SCALE_UP};
 
 /// The edge of an accent swatch in the rail's footer.
 const SWATCH: f32 = 20.0;
@@ -95,7 +96,17 @@ pub(super) fn ui_scale_row(ui: &mut Ui, k: Kit) {
             if clicked {
                 next = scale.stepped_up();
             }
-            Tooltip::on(&up, "UI scale — Ctrl +/− · Ctrl 0 resets").show(ui);
+            Tooltip::on(
+                &up,
+                fmt!(
+                    ui,
+                    "UI scale: {} and {}, {} resets",
+                    SCALE_UP,
+                    SCALE_DOWN,
+                    SCALE_RESET
+                ),
+            )
+            .show(ui);
         });
     ui.set_user_scale(next);
 }

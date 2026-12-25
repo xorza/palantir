@@ -12,10 +12,12 @@ pub mod bench;
 mod catalog;
 pub mod cube_renderer;
 mod dialog;
+mod entry;
 mod error;
 mod job;
 mod look;
 mod made_image;
+mod page;
 mod pages;
 mod scaffold;
 mod shell;
@@ -29,6 +31,7 @@ use palantir::{ErrorChain, Size, WindowConfig, WinitHost};
 use tracing_subscriber::EnvFilter;
 
 use crate::error::RunError;
+pub use crate::page::Page;
 pub use crate::shell::{MAIN_WINDOW, Shell};
 use crate::shot::Mode;
 
@@ -64,7 +67,7 @@ pub fn run() -> ExitCode {
     }
 }
 
-fn window(page: usize) -> Result<(), RunError> {
+fn window(page: Page) -> Result<(), RunError> {
     Ok(WinitHost::builder(MAIN_WINDOW)
         .window(WindowConfig::new("palantir showcase").with_inner_size(Size::new(1600.0, 1000.0)))
         .build(move |_ui, _handle| Shell::open(page))
@@ -77,15 +80,16 @@ pub mod internals {
     use palantir::{ColorScheme, Configure, Palette, Panel, Ui, WidgetId};
 
     use crate::app_state::AppState;
+    use crate::catalog;
     use crate::look::kit::Kits;
+    use crate::page::Page;
     use crate::pages::materials;
     use crate::scaffold::PAGE_GAP;
-    use crate::shell::Shell;
 
-    /// One page of the tour, its body recorded as [`Shell`]'s card records it.
+    /// One page of the tour, its body recorded as [`Shell`](crate::Shell)'s card records it.
     #[derive(Debug)]
     pub struct PageScene {
-        page: usize,
+        page: Page,
         app: AppState,
         kits: Kits,
         scheme: ColorScheme,
@@ -93,14 +97,9 @@ pub mod internals {
     }
 
     impl PageScene {
-        /// The page labelled `label`.
-        ///
-        /// # Panics
-        ///
-        /// When no page has the label.
-        pub fn new(label: &str, scheme: ColorScheme, palette: Palette) -> Self {
+        pub fn new(page: Page, scheme: ColorScheme, palette: Palette) -> Self {
             Self {
-                page: Shell::page_idx(label).expect("the tour has the page"),
+                page,
                 app: AppState::new(),
                 kits: Kits::default(),
                 scheme,
@@ -110,10 +109,9 @@ pub mod internals {
 
         pub fn record(&mut self, ui: &mut Ui) {
             let k = self.kits.kit(self.scheme, &self.palette);
-            Panel::vstack()
-                .auto_id()
-                .gap(PAGE_GAP)
-                .show(ui, |ui| Shell::page_body(self.page, ui, &mut self.app, k));
+            Panel::vstack().auto_id().gap(PAGE_GAP).show(ui, |ui| {
+                (catalog::entry(self.page).show)(ui, &mut self.app, k);
+            });
         }
     }
 
