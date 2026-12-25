@@ -56,6 +56,11 @@ impl Tokens {
             .with_color(self.ink)
     }
 
+    /// A part's title: `Metrics`' 16 px title, semibold, as Fluent 2's Subtitle 2.
+    pub(crate) const fn subtitle(self) -> TextStyle {
+        self.strong().with_font_size(M.text.title)
+    }
+
     /// A small-caps group label: the caption size, semibold, in the faint ink.
     pub(crate) const fn heading(self) -> TextStyle {
         TextStyle::stock(ColorScheme::Dark)

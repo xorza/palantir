@@ -6,7 +6,6 @@ use palantir::{
 
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::scaffold::section_style;
 
 /// A modal dialog: a title, a line of why, and a row of answers at the end, the confirming one
 /// last, as macOS puts the default button at the trailing end.
@@ -30,7 +29,7 @@ impl Dialog {
                 .size((Sizing::fixed(DIALOG_W), Sizing::HUG))
                 .gap(M.space.md)
                 .show(ui, |ui| {
-                    Text::new(self.title).style(&section_style(k)).show(ui);
+                    Text::new(self.title).style(&k.t.subtitle()).show(ui);
                     Text::new(self.body)
                         .style(&k.t.dim())
                         .size(SizeSpec::FILL_W)

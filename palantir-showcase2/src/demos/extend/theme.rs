@@ -1,0 +1,263 @@
+//! Theme: a set of controls in a theme made here, from an accent and a few sizes.
+
+use std::time::Duration;
+
+use palantir::{
+    AnimationSpec, Axis, Button, ButtonTheme, Checkbox, ColorScheme, Configure, Easing,
+    FocusRingTheme, Metrics, Palette, Panel, ProgressBar, RadioGroup, RadioLook, RgbaF32, SizeSpec,
+    Sizing, Slider, Switch, Text, TextEdit, Theme, ThemeEffectError, Ui, VAlign,
+};
+
+use crate::app_state::AppState;
+use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
+use crate::look::appearance;
+use crate::look::kit::Kit;
+use crate::look::tokens::M;
+use crate::stage::inspector::{Inspector, Number};
+use crate::stage::{self, Demo, Preset};
+
+#[derive(Debug)]
+pub(crate) struct Themes {
+    accent: RgbaF32,
+    radius: f32,
+    border: f32,
+    fade_ms: f32,
+    ring: f32,
+    kept: Option<Kept>,
+    planet: Planet,
+}
+
+impl Default for Themes {
+    fn default() -> Self {
+        Self {
+            accent: RgbaF32::hex(0x3b82f6),
+            radius: 10.0,
+            border: 1.0,
+            fade_ms: 120.0,
+            ring: M.stroke.line,
+            kept: None,
+            planet: Planet::default(),
+        }
+    }
+}
+
+impl Demo for Themes {
+    const ENTRY: &'static Entry = &Entry {
+        kind: PageKind::Feature(Feature {
+            group: Group::Extend,
+            apis: &[
+                api!(type Palette),
+                api!(type Metrics),
+                api!(Theme::from_parts),
+                api!(ButtonTheme::accent),
+                api!(type FocusRingTheme),
+                api!(Ui::theme),
+                api!(
+                    Ui::set_scheme_theme
+                        as fn(&mut Ui, ColorScheme, Theme) -> Result<(), ThemeEffectError>
+                ),
+            ],
+        }),
+        label: "Theme",
+        blurb: "A palette and a few sizes make every widget's look; one can wear its own.",
+        gestures: &[Gesture::Act("click"), Gesture::Act("Tab")],
+        source: source!("src/demos/extend/theme.rs"),
+        show: stage::show::<Self>,
+    };
+    const PRESETS: &'static [Preset<Self>] = &[
+        Preset {
+            name: "Soft",
+            set: |d| *d = Self::default(),
+        },
+        Preset {
+            name: "Square",
+            set: |d| {
+                *d = Self {
+                    accent: RgbaF32::hex(0xf97316),
+                    radius: 0.0,
+                    border: 2.0,
+                    fade_ms: 0.0,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Pills",
+            set: |d| {
+                *d = Self {
+                    accent: RgbaF32::hex(0xec4899),
+                    radius: 16.0,
+                    border: 0.0,
+                    fade_ms: 240.0,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Wide focus ring",
+            set: |d| {
+                *d = Self {
+                    ring: 4.0,
+                    ..Self::default()
+                }
+            },
+        },
+    ];
+
+    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+        let px = |range| Number {
+            range,
+            step: 0.5,
+            unit: " px",
+        };
+        inspector.color("accent", &mut self.accent);
+        inspector.number("radius", &mut self.radius, px(0.0..=16.0));
+        inspector.number("border", &mut self.border, px(0.0..=3.0));
+        let fade = Number {
+            range: 0.0..=600.0,
+            step: 20.0,
+            unit: " ms",
+        };
+        inspector.number("fade_ms", &mut self.fade_ms, fade);
+        inspector.group("The whole window");
+        inspector.number("ring", &mut self.ring, px(0.0..=4.0));
+    }
+
+    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
+        let made = Made {
+            scheme: ui.color_scheme(),
+            accent: self.accent,
+            radius: self.radius,
+            border: self.border,
+            fade_ms: self.fade_ms,
+        };
+        // Built when a value changes and kept, not built at each record.
+        if self.kept.as_ref().is_none_or(|kept| kept.made != made) {
+            // Moved to where white or black text on it can be read.
+            let accent = appearance::accent_for(made.accent, made.scheme);
+            let mut palette = Palette::stock(made.scheme).clone();
+            palette.accent = accent;
+            palette.border_focused = accent;
+            let mut metrics = Metrics::DEFAULT;
+            metrics.radius.control = made.radius;
+            metrics.stroke.hairline = made.border;
+            let fade = Duration::from_secs_f32(made.fade_ms / 1000.0);
+            metrics.transition = AnimationSpec::duration(fade, Easing::OutCubic);
+            self.kept = Some(Kept {
+                theme: Theme::from_parts(&palette, &metrics),
+                accent: ButtonTheme::accent(&palette, &metrics),
+                made,
+            });
+        }
+        // An app hands its theme to `Ui::set_scheme_theme` and every widget wears it; here each
+        // takes its slot by `style`, and the page around them stays as it is.
+        let kept = self.kept.as_ref().expect("built above");
+        controls(ui, k, kept, &mut self.planet);
+        // The framework draws the ring, from the window's theme: the tour's own.
+        app.appearance.set_ring_width(self.ring);
+    }
+}
+
+/// What the theme was built from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Made {
+    scheme: ColorScheme,
+    accent: RgbaF32,
+    radius: f32,
+    border: f32,
+    fade_ms: f32,
+}
+
+#[derive(Debug)]
+struct Kept {
+    made: Made,
+    theme: Theme,
+    accent: ButtonTheme,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Filter {
+    Clear,
+    Red,
+    Blue,
+}
+
+/// What the controls set.
+#[derive(Debug)]
+struct Planet {
+    name: String,
+    filter: Filter,
+    gain: f32,
+    tracks: bool,
+    darks: bool,
+}
+
+impl Default for Planet {
+    fn default() -> Self {
+        Self {
+            name: String::from("Jupiter"),
+            filter: Filter::Red,
+            gain: 0.6,
+            tracks: true,
+            darks: true,
+        }
+    }
+}
+
+fn controls(ui: &mut Ui, k: Kit, kept: &Kept, planet: &mut Planet) {
+    let Kept { theme, accent, .. } = kept;
+    Panel::vstack()
+        .size((Sizing::fixed(380.0), Sizing::HUG))
+        .padding(M.space.xl)
+        .gap(M.space.lg)
+        .chrome(k.t.card())
+        .show(ui, |ui| {
+            Text::new("Planet session").style(&k.t.strong()).show(ui);
+            TextEdit::new(&mut planet.name)
+                .style(&theme.text_edit)
+                .size(SizeSpec::FILL_W)
+                .show(ui);
+            RadioGroup::new(&mut planet.filter)
+                .look(RadioLook::Segment(Some(&theme.segmented)))
+                .axis(Axis::X)
+                .size(SizeSpec::FILL_W)
+                .show(ui, |ui, options| {
+                    for (filter, label) in [
+                        (Filter::Clear, "Clear"),
+                        (Filter::Red, "Red"),
+                        (Filter::Blue, "Blue"),
+                    ] {
+                        options.option(filter).label(label).show(ui);
+                    }
+                });
+            Slider::new(&mut planet.gain, 0.0..=1.0)
+                .style(&theme.slider)
+                .size(SizeSpec::FILL_W)
+                .show(ui);
+            ProgressBar::new(planet.gain)
+                .style(&theme.progress_bar)
+                .show(ui);
+            row(ui, "marks", |ui| {
+                Switch::new(&mut planet.tracks)
+                    .style(&theme.switch)
+                    .label("Track it")
+                    .show(ui);
+                Checkbox::new(&mut planet.darks)
+                    .style(&theme.checkbox)
+                    .label("Take darks")
+                    .show(ui);
+            });
+            row(ui, "answers", |ui| {
+                Button::new().label("Start").style(accent).show(ui);
+                Button::new().label("Preview").style(&theme.button).show(ui);
+            });
+        });
+}
+
+fn row(ui: &mut Ui, salt: &'static str, body: impl FnOnce(&mut Ui)) {
+    Panel::hstack()
+        .id_salt(salt)
+        .gap(M.space.md)
+        .child_align(VAlign::Center)
+        .show(ui, body);
+}

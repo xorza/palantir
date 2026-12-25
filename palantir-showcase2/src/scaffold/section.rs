@@ -4,8 +4,8 @@ use palantir::{Configure, Panel, SizeSpec, Text, Ui, VAlign};
 
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
+use crate::scaffold::TITLE_GAP;
 use crate::scaffold::chip::Chip;
-use crate::scaffold::{TITLE_GAP, section_style};
 
 /// A titled block of demo content: a title, a chip per demonstrated API, then the body. A
 /// [`note`](crate::scaffold::note) may name an API only when one of the section's [`api!`](crate::entry::api) chips checks it.
@@ -43,7 +43,7 @@ impl<'a> Section<'a> {
                     .child_align(VAlign::Center)
                     .show(ui, |ui| {
                         Text::new(self.title)
-                            .style(&section_style(k))
+                            .style(&k.t.subtitle())
                             .margin((0.0, 0.0, M.space.xs, 0.0))
                             .show(ui);
                         for &api in self.apis {

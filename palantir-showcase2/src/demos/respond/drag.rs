@@ -1,0 +1,345 @@
+//! Drag: a night's pictures, carried to the tray that keeps them or the one that does not.
+
+use palantir::glam::Vec2;
+use palantir::{
+    Align, Block, Border, Chrome, Configure, Corners, CursorIcon, Drag, Panel, RgbaF32, Sense,
+    Sizing, Text, Ui, WidgetId, fmt,
+};
+
+use crate::app_state::AppState;
+use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
+use crate::look::kit::Kit;
+use crate::look::tokens::M;
+use crate::stage::inspector::{Choice, Inspector, Number, choice};
+use crate::stage::{self, Demo, Preset};
+
+/// Which way a picture moves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Along {
+    Both,
+    X,
+    Y,
+}
+const ALONGS: [Choice<Along>; 3] = [
+    choice!("Both", Along::Both),
+    choice!("X", Along::X),
+    choice!("Y", Along::Y),
+];
+
+#[derive(Debug)]
+pub(crate) struct DragDemo {
+    along: Along,
+    snap: f32,
+    returns: bool,
+    cursor: bool,
+    shots: [Shot; 4],
+}
+
+impl Default for DragDemo {
+    fn default() -> Self {
+        Self {
+            along: Along::Both,
+            snap: 0.0,
+            returns: true,
+            cursor: true,
+            shots: [
+                Shot::at(0.0, 0.0),
+                Shot::at(104.0, 0.0),
+                Shot::at(0.0, 96.0),
+                Shot::at(104.0, 96.0),
+            ],
+        }
+    }
+}
+
+impl Demo for DragDemo {
+    const ENTRY: &'static Entry = &Entry {
+        kind: PageKind::Feature(Feature {
+            group: Group::Respond,
+            apis: &[
+                api!(Sense::DRAG),
+                api!(Drag::Stopped),
+                api!(Ui::drop_target),
+                api!(Ui::response_for),
+                api!(Ui::request_cursor),
+                api!(CursorIcon::Grabbing),
+            ],
+        }),
+        label: "Drag",
+        blurb: "What a widget is carried by since the press, and what lies under the pointer to take it.",
+        gestures: &[Gesture::Act("drag")],
+        source: source!("src/demos/respond/drag.rs"),
+        show: stage::show::<Self>,
+    };
+    const PRESETS: &'static [Preset<Self>] = &[
+        Preset {
+            name: "To a tray",
+            set: |d| *d = Self::default(),
+        },
+        Preset {
+            name: "Anywhere",
+            set: |d| {
+                *d = Self {
+                    returns: false,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "On a grid",
+            set: |d| {
+                *d = Self {
+                    returns: false,
+                    snap: 24.0,
+                    ..Self::default()
+                }
+            },
+        },
+        Preset {
+            name: "Along one axis",
+            set: |d| {
+                *d = Self {
+                    along: Along::X,
+                    ..Self::default()
+                }
+            },
+        },
+    ];
+
+    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+        inspector.choice("along", &mut self.along, &ALONGS);
+        let snap = Number {
+            range: 0.0..=48.0,
+            step: 8.0,
+            unit: " px",
+        };
+        inspector.number("snap", &mut self.snap, snap);
+        inspector.flag("returns", &mut self.returns);
+        inspector.flag("cursor", &mut self.cursor);
+    }
+
+    fn stage(&mut self, ui: &mut Ui, _app: &mut AppState, k: Kit) {
+        // A hover stays with the widget that holds the press; this is what lies under the pointer.
+        let over = Tray::of(ui.drop_target(), &self.shots);
+        let board = Panel::canvas().size((Sizing::fixed(BOARD.x), Sizing::fixed(BOARD.y)));
+        board.show(ui, |ui| {
+            let carrying = self.shots.iter().any(|shot| shot.carried.is_some());
+            for tray in Tray::ALL {
+                let held = self.shots.iter().filter(|shot| shot.tray == Some(tray));
+                tray.show(ui, k, held.count(), carrying && over == Some(tray));
+            }
+            for (idx, shot) in self.shots.iter_mut().enumerate() {
+                let picture = picture(ui, k, idx, shot);
+                match picture.left.drag {
+                    Drag::Started { delta } | Drag::Active { delta } => {
+                        let delta = match self.along {
+                            Along::Both => delta,
+                            Along::X => Vec2::new(delta.x, 0.0),
+                            Along::Y => Vec2::new(0.0, delta.y),
+                        };
+                        shot.carried = Some(snapped(shot.at + delta, self.snap));
+                    }
+                    Drag::Stopped => {
+                        let to = shot.carried.take();
+                        if let Some(to) = to.filter(|_| over.is_some() || !self.returns) {
+                            (shot.at, shot.tray) = (to, over);
+                        }
+                    }
+                    Drag::Cut | Drag::None => shot.carried = None,
+                }
+                if self.cursor && picture.is_pressed() {
+                    ui.request_cursor(CursorIcon::Grabbing);
+                } else if self.cursor && picture.hovered() {
+                    ui.request_cursor(CursorIcon::Grab);
+                }
+            }
+            ghost(ui, k, &self.shots);
+        });
+    }
+}
+
+const BOARD: Vec2 = Vec2::new(480.0, 260.0);
+const PICTURE: Vec2 = Vec2::new(92.0, 72.0);
+const TRAY: Vec2 = Vec2::new(200.0, 122.0);
+
+/// One picture of the night.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Shot {
+    at: Vec2,
+    /// Where it would land now, while it is carried.
+    carried: Option<Vec2>,
+    tray: Option<Tray>,
+}
+
+impl Shot {
+    const fn at(x: f32, y: f32) -> Self {
+        Self {
+            at: Vec2::new(x, y),
+            carried: None,
+            tray: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Tray {
+    Keep,
+    Reject,
+}
+
+impl Tray {
+    const ALL: [Self; 2] = [Self::Keep, Self::Reject];
+
+    fn id(self) -> WidgetId {
+        WidgetId::from_hash(("showcase::drag::tray", self as u8))
+    }
+
+    /// The tray that `under` is, or that the picture `under` lies in.
+    fn of(under: Option<WidgetId>, shots: &[Shot]) -> Option<Self> {
+        let under = under?;
+        let lies_in = || {
+            let shot = (0..shots.len()).find(|&idx| shot_id(idx) == under)?;
+            shots[shot].tray
+        };
+        Self::ALL
+            .into_iter()
+            .find(|tray| tray.id() == under)
+            .or_else(lies_in)
+    }
+
+    fn show(self, ui: &mut Ui, k: Kit, count: usize, lit: bool) {
+        let (name, y) = match self {
+            Self::Keep => ("Keep", 0.0),
+            Self::Reject => ("Reject", BOARD.y - TRAY.y),
+        };
+        let border = if lit { k.t.ink } else { k.t.border };
+        let chrome = Chrome::rounded(k.t.ground, Corners::all(M.radius.card));
+        Panel::zstack()
+            .id(self.id())
+            .at(Vec2::new(BOARD.x - TRAY.x, y))
+            .size((Sizing::fixed(TRAY.x), Sizing::fixed(TRAY.y)))
+            .padding(M.space.sm)
+            .child_align(Align::BOTTOM_LEFT)
+            .sense(Sense::HOVER)
+            .chrome(chrome.with_border(Border::new(border, M.stroke.fine)))
+            .show(ui, |ui| {
+                let label = fmt!(ui, "{name} {count}");
+                Text::new(label).style(&k.t.caption()).show(ui);
+            });
+    }
+}
+
+fn shot_id(idx: usize) -> WidgetId {
+    WidgetId::from_hash(("showcase::drag::shot", idx))
+}
+
+/// Inside the board, on the nearest line of a grid `snap` wide.
+fn snapped(to: Vec2, snap: f32) -> Vec2 {
+    let on_grid = if snap > 0.0 {
+        (to / snap).round() * snap
+    } else {
+        to
+    };
+    on_grid.clamp(Vec2::ZERO, BOARD - PICTURE)
+}
+
+/// The picture where it lies, faint while it is carried.
+fn picture(ui: &mut Ui, k: Kit, idx: usize, shot: &Shot) -> palantir::Response {
+    let alpha = if shot.carried.is_some() { 0.25 } else { 1.0 };
+    Block::new()
+        .id(shot_id(idx))
+        .at(shot.at)
+        .size((Sizing::fixed(PICTURE.x), Sizing::fixed(PICTURE.y)))
+        .sense(Sense::DRAG)
+        .chrome(face(k, idx, alpha))
+        .show(ui)
+}
+
+/// The picture on its way, over the others. It senses nothing, so the pointer meets what it is
+/// carried over.
+fn ghost(ui: &mut Ui, k: Kit, shots: &[Shot]) {
+    for (idx, shot) in shots.iter().enumerate() {
+        if let Some(to) = shot.carried {
+            Block::new()
+                .id_salt(("ghost", idx))
+                .at(to)
+                .size((Sizing::fixed(PICTURE.x), Sizing::fixed(PICTURE.y)))
+                .chrome(face(k, idx, 1.0).with_border(Border::new(k.t.ink, M.stroke.line)))
+                .show(ui);
+        }
+    }
+}
+
+fn face(k: Kit, idx: usize, alpha: f32) -> Chrome {
+    let hues: [RgbaF32; 4] = [
+        k.swatch.teal,
+        k.swatch.orange,
+        k.swatch.violet,
+        k.swatch.lime,
+    ];
+    let hue = hues[idx % hues.len()];
+    Chrome::rounded(
+        hue.with_alpha(hue.a * alpha),
+        Corners::all(M.radius.control),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use palantir::glam::{UVec2, Vec2};
+    use palantir::{AgentWindow, Harness, PointerButton};
+
+    use crate::demos::respond::drag::{DragDemo, Shot, Tray, shot_id, snapped};
+    use crate::page::Page;
+    use crate::shell::Shell;
+    use crate::stage::test_internals::demo;
+
+    fn first(h: &mut Harness) -> Shot {
+        demo::<DragDemo, _>(h.ui_mut(), |drag| drag.shots[0])
+    }
+
+    /// Dropped on a tray a picture stays there, also on one that lies in it; dropped on the open
+    /// board it goes back.
+    #[test]
+    fn a_picture_stays_where_a_tray_takes_it() {
+        let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
+        let mut shell = Shell::open(Page::Drag);
+        h.session(&mut shell).settle().unwrap();
+        let center = |h: &Harness, id| h.ui().response_for(id).layout_rect.unwrap().center();
+        let open = center(&h, Tray::Keep.id()) - Vec2::new(125.0, 0.0);
+        for (from, to, tray) in [
+            (0, open, None),
+            (0, center(&h, Tray::Reject.id()), Some(Tray::Reject)),
+            (0, center(&h, Tray::Keep.id()), Some(Tray::Keep)),
+        ] {
+            let before = first(&mut h);
+            let start = center(&h, shot_id(from));
+            h.press(start, PointerButton::Left);
+            h.frame_app(&mut shell);
+            h.hover(to);
+            h.frame_app(&mut shell);
+            assert!(first(&mut h).carried.is_some(), "{tray:?}: on its way");
+            h.release(PointerButton::Left);
+            h.session(&mut shell).settle().unwrap();
+            let after = first(&mut h);
+            assert_eq!((after.tray, after.carried), (tray, None));
+            if tray.is_none() {
+                assert_eq!(after.at, before.at, "it goes back");
+            }
+        }
+        let shots = demo::<DragDemo, _>(h.ui_mut(), |drag| drag.shots);
+        assert_eq!(Tray::of(Some(shot_id(0)), &shots), Some(Tray::Keep));
+        assert_eq!(Tray::of(Some(shot_id(1)), &shots), None);
+        assert_eq!(Tray::of(None, &shots), None);
+    }
+
+    /// The board is 480 × 260 and a picture 92 × 72, so its corner goes to 388 × 188 at most.
+    #[test]
+    fn a_picture_lands_on_the_grid_inside_the_board() {
+        let to = Vec2::new(29.0, 47.0);
+        assert_eq!(snapped(to, 0.0), to);
+        assert_eq!(snapped(to, 24.0), Vec2::new(24.0, 48.0));
+        let far = Vec2::new(900.0, -30.0);
+        assert_eq!(snapped(far, 24.0), Vec2::new(388.0, 0.0));
+    }
+}

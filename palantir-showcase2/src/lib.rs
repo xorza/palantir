@@ -10,6 +10,7 @@ mod app_state;
 #[cfg(feature = "internals")]
 pub mod bench;
 mod catalog;
+mod checks;
 pub mod cube_renderer;
 mod demos;
 mod dialog;
@@ -32,9 +33,10 @@ use std::process::ExitCode;
 use palantir::{ErrorChain, Size, WindowConfig, WinitHost};
 use tracing_subscriber::EnvFilter;
 
+pub use crate::app_state::MAIN_WINDOW;
 use crate::error::RunError;
 pub use crate::page::Page;
-pub use crate::shell::{MAIN_WINDOW, Shell};
+pub use crate::shell::Shell;
 use crate::shot::Mode;
 
 pub fn run() -> ExitCode {
@@ -76,6 +78,8 @@ fn window(page: Page) -> Result<(), RunError> {
                 .with_inner_size(Size::new(1600.0, 1000.0))
                 .with_min_inner_size(Size::new(1000.0, 680.0)),
         )
+        // The Frames page shows what a pass costs.
+        .collect_gpu_stats(true)
         .build(move |_ui, _handle| Shell::open(page))
         .and_then(WinitHost::run)?)
 }

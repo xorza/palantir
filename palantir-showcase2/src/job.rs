@@ -8,28 +8,23 @@ use std::time::Duration;
 
 use palantir::Waker;
 
-/// A worker counting to [`Job::STEPS`], one step a [`Job::STEP`].
+/// A worker counting to [`Self::steps`].
 #[derive(Debug)]
 pub(crate) struct Job {
     /// Steps the worker finished; it writes, the frame reads.
     done: Arc<AtomicU16>,
+    steps: u16,
     worker: Option<JoinHandle<()>>,
 }
 
 impl Job {
-    pub(crate) const STEPS: u16 = 40;
-    const STEP: Duration = Duration::from_millis(50);
-
-    /// Start the worker; `waker` asks the window for a frame after each step.
-    pub(crate) fn start(waker: Waker) -> Self {
-        Self::stepping(waker, Self::STEP)
-    }
-
-    fn stepping(waker: Waker, step: Duration) -> Self {
+    /// Start the worker on `steps` steps, each `step` long; `waker` asks the window for a frame
+    /// after each.
+    pub(crate) fn start(waker: Waker, steps: u16, step: Duration) -> Self {
         let done = Arc::new(AtomicU16::new(0));
         let counted = Arc::clone(&done);
         let worker = thread::spawn(move || {
-            for finished in 1..=Self::STEPS {
+            for finished in 1..=steps {
                 thread::sleep(step);
                 counted.store(finished, Ordering::Release);
                 waker.wake();
@@ -37,8 +32,13 @@ impl Job {
         });
         Self {
             done,
+            steps,
             worker: Some(worker),
         }
+    }
+
+    pub(crate) const fn steps(&self) -> u16 {
+        self.steps
     }
 
     pub(crate) fn done(&self) -> u16 {
@@ -49,7 +49,7 @@ impl Job {
     /// before the thread ends, and no wake follows to show the end. One that stopped short reads as
     /// stopped, so a settle never waits on it.
     pub(crate) fn is_running(&self) -> bool {
-        self.done() < Self::STEPS
+        self.done() < self.steps
             && self
                 .worker
                 .as_ref()
@@ -76,13 +76,15 @@ mod tests {
 
     use crate::job::Job;
 
+    const STEPS: u16 = 40;
+
     #[test]
     fn the_worker_counts_every_step() {
         let h = Harness::builder(UVec2::new(16, 16)).mono().build();
-        let mut job = Job::stepping(h.ui().waker(), Duration::ZERO);
+        let mut job = Job::start(h.ui().waker(), STEPS, Duration::ZERO);
         let worker = job.worker.take().expect("a started job holds its worker");
         worker.join().expect("the worker counts and never panics");
-        assert_eq!(job.done(), Job::STEPS);
+        assert_eq!(job.done(), STEPS);
         assert!(!job.is_running());
     }
 
@@ -90,10 +92,11 @@ mod tests {
     /// held at a step before it, it runs.
     #[test]
     fn a_counted_job_no_longer_runs_while_its_thread_ends() {
-        for (done, running) in [(Job::STEPS, false), (Job::STEPS - 1, true)] {
+        for (done, running) in [(STEPS, false), (STEPS - 1, true)] {
             let (release, held) = mpsc::channel::<()>();
             let mut job = Job {
                 done: Arc::new(AtomicU16::new(done)),
+                steps: STEPS,
                 worker: Some(thread::spawn(move || _ = held.recv())),
             };
             assert_eq!(job.is_running(), running, "{done} done");

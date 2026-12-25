@@ -25,15 +25,21 @@ pub enum Page {
     Materials,
     Shaders,
     GpuView,
-    Controls,
-    CustomWidget,
-    FocusRing,
     Motion,
+    Drag,
+    Focus,
     Windows,
+    Background,
+    CustomWidget,
+    Theme,
+    Frames,
+    Testing,
+    Checks,
+    Controls,
 }
 
 impl Page {
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 33] = [
         Self::Sizing,
         Self::Containers,
         Self::Text,
@@ -56,11 +62,17 @@ impl Page {
         Self::Materials,
         Self::Shaders,
         Self::GpuView,
-        Self::Controls,
-        Self::CustomWidget,
-        Self::FocusRing,
         Self::Motion,
+        Self::Drag,
+        Self::Focus,
         Self::Windows,
+        Self::Background,
+        Self::CustomWidget,
+        Self::Theme,
+        Self::Frames,
+        Self::Testing,
+        Self::Checks,
+        Self::Controls,
     ];
 }
 
@@ -71,5 +83,5 @@ const _: () = {
         assert!(Page::ALL[idx] as usize == idx);
         idx += 1;
     }
-    assert!(Page::ALL.len() == Page::Windows as usize + 1);
+    assert!(Page::ALL.len() == Page::Controls as usize + 1);
 };

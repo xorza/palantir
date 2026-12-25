@@ -208,9 +208,10 @@ pub(crate) mod test_internals {
     use palantir::glam::UVec2;
     use palantir::{App, Harness, Ui, WidgetId};
 
+    use crate::app_state::MAIN_WINDOW;
     use crate::entry::{Entry, PageKind};
     use crate::page::Page;
-    use crate::shell::{MAIN_WINDOW, Shell};
+    use crate::shell::Shell;
     use crate::stage::{CODE, Demo, StageState};
 
     /// What every feature holds, checked on a demo of any type.

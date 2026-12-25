@@ -35,7 +35,7 @@ const MEASURE_FRAMES: usize = 256;
 #[test]
 fn full_tree_cpu_frame_alloc_free() {
     for page in 0..Shell::PAGE_COUNT {
-        audit_page(&format!("page {page}"), Shell::open(page));
+        audit_page(&format!("page {page}"), 0, Shell::open(page));
     }
 }
 
@@ -43,15 +43,22 @@ fn full_tree_cpu_frame_alloc_free() {
 #[test]
 fn second_showcase_cpu_frame_alloc_free() {
     for page in Page::ALL {
-        audit_page(&format!("{page:?}"), palantir_showcase2::Shell::open(page));
+        // Frames counts the frames, two new texts a record, and shaping new text allocates, as
+        // `fixtures::churn` holds.
+        let budget = if page == Page::Frames { 28 } else { 0 };
+        audit_page(
+            &format!("{page:?}"),
+            budget,
+            palantir_showcase2::Shell::open(page),
+        );
     }
 }
 
 #[expect(clippy::print_stdout, reason = "a failure shows the page it came from")]
-fn audit_page(label: &str, mut shell: impl App) {
+fn audit_page(label: &str, budget: u64, mut shell: impl App) {
     println!("{label}");
     let mut recorded = 0;
-    audit_compose_frames(|frontend| {
+    audit_compose_frames(budget, |frontend| {
         frontend.frame(|ui| {
             recorded += 1;
             shell.record(MAIN_WINDOW, ui);
@@ -65,7 +72,7 @@ fn audit_page(label: &str, mut shell: impl App) {
 /// `frame` audited on a composing harness at the bench surface, [`WARMUP_FRAMES`] warmed, then
 /// [`MEASURE_FRAMES`] measured, 16 ms apart, so an animated scene composes at a new angle each frame;
 /// a frame that paints less than the whole is composed whole after it.
-fn audit_compose_frames(mut frame: impl FnMut(&mut Harness) -> FrameReport) {
+fn audit_compose_frames(budget: u64, mut frame: impl FnMut(&mut Harness) -> FrameReport) {
     let mut frontend = Harness::builder(BENCH_SURFACE)
         .system_scale(BENCH_DPR)
         .depth(HarnessDepth::Compose)
@@ -73,6 +80,7 @@ fn audit_compose_frames(mut frame: impl FnMut(&mut Harness) -> FrameReport) {
     Audit::new()
         .warmup(WARMUP_FRAMES)
         .frames(MEASURE_FRAMES)
+        .budget(budget)
         .run_frames(|| {
             frontend.advance(Duration::from_millis(16));
             if frame(&mut frontend).paint != FramePaint::Full {

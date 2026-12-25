@@ -21,6 +21,8 @@ pub(crate) struct Entry {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum PageKind {
     Feature(Feature),
+    /// What a person checks by hand.
+    Checks,
     /// A page of the first showcase, until its feature has a stage.
     Old,
 }
@@ -39,10 +41,12 @@ pub(crate) enum Group {
     Control,
     Paint,
     Light,
+    Respond,
+    Extend,
 }
 
 impl Group {
-    pub(crate) const COUNT: usize = Self::Light as usize + 1;
+    pub(crate) const COUNT: usize = Self::Extend as usize + 1;
 
     pub(crate) const fn label(self) -> &'static str {
         match self {
@@ -50,6 +54,8 @@ impl Group {
             Self::Control => "Control",
             Self::Paint => "Paint",
             Self::Light => "Light",
+            Self::Respond => "Respond",
+            Self::Extend => "Extend",
         }
     }
 }

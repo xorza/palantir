@@ -369,9 +369,10 @@ mod tests {
     use palantir::internals::headless_test_gpu;
     use palantir::{App, Harness, HarnessDepth};
 
+    use crate::app_state::MAIN_WINDOW;
     use crate::demos::paint::images::{Images, Pictures, pictures_id, sprite, stars};
     use crate::page::Page;
-    use crate::shell::{MAIN_WINDOW, Shell};
+    use crate::shell::Shell;
     use crate::stage::test_internals::set_preset;
 
     #[test]

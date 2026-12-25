@@ -260,9 +260,10 @@ mod tests {
     use palantir::glam::UVec2;
     use palantir::{App, Harness, Key};
 
+    use crate::app_state::MAIN_WINDOW;
     use crate::demos::control::text_field::{TextFields, field_id};
     use crate::page::Page;
-    use crate::shell::{MAIN_WINDOW, Shell};
+    use crate::shell::Shell;
     use crate::stage::test_internals::{demo, set_preset};
 
     /// Typed text reaches the app's String at once from a bound field, and on Enter alone from a

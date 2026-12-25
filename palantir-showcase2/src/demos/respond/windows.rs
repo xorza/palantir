@@ -1,0 +1,219 @@
+//! Windows: a second window over the same state, and one that asks before it closes.
+
+use palantir::{
+    Align, App, Button, ColorButton, ColorPicker, Configure, Panel, Size, SizeSpec, Sizing, Text,
+    TextEdit, Ui, VAlign, WindowConfig, fmt,
+};
+
+use crate::app_state::{AppState, MAIN_WINDOW, SECOND_WINDOW};
+use crate::dialog::Dialog;
+use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
+use crate::look::kit::Kit;
+use crate::look::tokens::M;
+use crate::stage::inspector::{Inspector, Number};
+use crate::stage::{self, Demo, Preset};
+
+#[derive(Debug)]
+pub(crate) struct Windows {
+    width: f32,
+    height: f32,
+    unsaved: bool,
+}
+
+impl Default for Windows {
+    fn default() -> Self {
+        Self {
+            width: 420.0,
+            height: 260.0,
+            unsaved: false,
+        }
+    }
+}
+
+impl Demo for Windows {
+    const ENTRY: &'static Entry = &Entry {
+        kind: PageKind::Feature(Feature {
+            group: Group::Respond,
+            apis: &[
+                api!(type App),
+                api!(Ui::open_window),
+                api!(Ui::is_window_open),
+                api!(Ui::close_window),
+                api!(Ui::close_requested),
+                api!(Ui::keep_open),
+                api!(WindowConfig::with_inner_size),
+            ],
+        }),
+        label: "Windows",
+        blurb: "Windows over the app's one state, and a close that can wait for an answer.",
+        gestures: &[Gesture::Act("click")],
+        source: source!("src/demos/respond/windows.rs"),
+        show: stage::show::<Self>,
+    };
+    const PRESETS: &'static [Preset<Self>] = &[
+        Preset {
+            name: "Second window",
+            set: |d| *d = Self::default(),
+        },
+        Preset {
+            name: "Asks before it closes",
+            set: |d| {
+                *d = Self {
+                    unsaved: true,
+                    ..Self::default()
+                }
+            },
+        },
+    ];
+
+    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+        inspector.flag("unsaved", &mut self.unsaved);
+        inspector.group("Second window, as it opens");
+        let px = |range| Number {
+            range,
+            step: 20.0,
+            unit: " px",
+        };
+        inspector.number("width", &mut self.width, px(320.0..=800.0));
+        inspector.number("height", &mut self.height, px(200.0..=600.0));
+    }
+
+    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
+        // The app answers the close itself, on every page: see `App::record`.
+        app.unsaved = self.unsaved;
+        card(ui, k, |ui| {
+            // Both windows record this from the app's state, so a change here shows there.
+            shared(ui, k, app);
+            // Asked, not kept: its own close button closes it without a word to the app.
+            let open = ui.is_window_open(SECOND_WINDOW);
+            let label = if open {
+                "Close the second"
+            } else {
+                "Open a second"
+            };
+            if Button::new().label(label).show(ui).clicked() {
+                if open {
+                    ui.close_window(SECOND_WINDOW);
+                } else {
+                    let size = Size::new(self.width, self.height);
+                    let config = WindowConfig::new("second window").with_inner_size(size);
+                    ui.open_window(SECOND_WINDOW, config);
+                }
+            }
+            if self.unsaved {
+                let hint = "Close this window: it asks first.";
+                Text::new(hint).style(&k.t.caption()).show(ui);
+            }
+        });
+    }
+}
+
+fn card(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
+    Panel::vstack()
+        .size((Sizing::fixed(380.0), Sizing::HUG))
+        .padding(M.space.xl)
+        .gap(M.space.lg)
+        .chrome(k.t.card())
+        .show(ui, body);
+}
+
+/// What both windows show and set.
+pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &mut AppState) {
+    Panel::hstack()
+        .id_salt("counter")
+        .gap(M.space.sm)
+        .child_align(VAlign::Center)
+        .show(ui, |ui| {
+            for (sign, by) in [("−", -1), ("+", 1)] {
+                let step = Button::new().id_salt(sign).label(sign);
+                if step.min_size((44.0, 0.0)).show(ui).clicked() {
+                    app.counter += by;
+                }
+                if by < 0 {
+                    let count = fmt!(ui, "{}", app.counter);
+                    Text::new(count)
+                        .style(&k.t.mono(k.t.ink).with_font_size(M.text.title))
+                        .min_size((56.0, 0.0))
+                        .text_align(Align::CENTER)
+                        .show(ui);
+                }
+            }
+        });
+    Panel::hstack()
+        .id_salt("note")
+        .size(SizeSpec::FILL_W)
+        .gap(M.space.sm)
+        .child_align(VAlign::Center)
+        .show(ui, |ui| {
+            TextEdit::new(&mut app.note).size(SizeSpec::FILL_W).show(ui);
+            ColorButton::new(ColorPicker::new(&mut app.color)).show(ui);
+        });
+}
+
+/// Answer the main window's close, after the page: with work unsaved it stays, and a dialog asks.
+pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &mut AppState) {
+    if ui.close_requested() && app.unsaved {
+        ui.keep_open();
+        app.asks_to_close = true;
+    }
+    if !app.asks_to_close {
+        return;
+    }
+    let accent = app.appearance.accent_button(ui.color_scheme());
+    let dialog = Dialog {
+        title: "Close with work unsaved?",
+        body: "It is only pretend: the page's knob says so.",
+    };
+    let shown = dialog.show(ui, k, |ui| {
+        if Button::new().label("Cancel").show(ui).clicked() {
+            ui.close_overlay();
+        }
+        if Button::new()
+            .label("Close")
+            .style(&accent)
+            .show(ui)
+            .clicked()
+        {
+            ui.close_overlay();
+            ui.close_window(MAIN_WINDOW);
+        }
+    });
+    if shown.closed() {
+        app.asks_to_close = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use palantir::glam::UVec2;
+    use palantir::{AgentWindow, App, Harness, WindowCommand};
+
+    use crate::app_state::MAIN_WINDOW;
+    use crate::demos::respond::windows::Windows;
+    use crate::page::Page;
+    use crate::shell::Shell;
+    use crate::stage::test_internals::set_preset;
+
+    /// With work unsaved a close brings the dialog up, from which Cancel stays and Close closes.
+    #[test]
+    fn a_close_with_work_unsaved_asks_first() {
+        for (answer, closes) in [("Cancel", false), ("Close", true)] {
+            let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
+            let mut shell = Shell::open(Page::Windows);
+            h.frame(|ui| {
+                set_preset::<Windows>(ui, "Asks before it closes");
+                shell.record(MAIN_WINDOW, ui);
+            });
+            h.session(&mut shell).settle().unwrap();
+            h.request_close();
+            h.session(&mut shell).settle().unwrap();
+            h.click(answer);
+            h.frame_app(&mut shell);
+            let closed = h
+                .window_commands()
+                .iter()
+                .any(|command| matches!(command, WindowCommand::Close(MAIN_WINDOW)));
+            assert_eq!(closed, closes, "{answer}");
+        }
+    }
+}

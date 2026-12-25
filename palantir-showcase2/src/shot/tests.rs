@@ -555,7 +555,7 @@ fn every_page_draws_in_dark() {
 /// Each page's census: draws, pipelines, bind groups, scissors, viewport pushes, vertex buffers and
 /// index buffers.
 #[rustfmt::skip]
-const CENSUS: [(Page, [u32; 7]); 27] = [
+const CENSUS: [(Page, [u32; 7]); 33] = [
     //                   draws  pipes  groups  scissors  viewports  vertex  index
     (Page::Sizing,       [   11,     9,      2,        5,         1,      9,     3]),
     (Page::Containers,   [   12,    12,      2,        3,         1,     12,     5]),
@@ -579,11 +579,17 @@ const CENSUS: [(Page, [u32; 7]); 27] = [
     (Page::Materials,    [   20,    19,      6,        4,         3,     19,     2]),
     (Page::Shaders,      [   12,    12,      3,        3,         3,     12,     3]),
     (Page::GpuView,      [    7,     7,      4,        1,         3,      7,     1]),
+    (Page::Motion,       [   14,    14,      2,        6,         1,     14,     5]),
+    (Page::Drag,         [    4,     4,      2,        1,         1,      4,     1]),
+    (Page::Focus,        [    6,     6,      2,        3,         1,      6,     1]),
+    (Page::Windows,      [    6,     6,      2,        1,         1,      6,     1]),
+    (Page::Background,   [    8,     8,      2,        3,         1,      8,     1]),
+    (Page::CustomWidget, [    7,     7,      2,        1,         1,      7,     5]),
+    (Page::Theme,        [   13,    13,      2,        3,         1,     13,     3]),
+    (Page::Frames,       [   12,    12,      2,        3,         1,     12,     5]),
+    (Page::Testing,      [   12,    12,      2,        5,         1,     12,     1]),
+    (Page::Checks,       [    4,     2,      2,        3,         1,      2,     1]),
     (Page::Controls,     [    5,     3,      2,        3,         1,      3,     2]),
-    (Page::CustomWidget, [    3,     3,      2,        1,         1,      3,     2]),
-    (Page::FocusRing,    [    3,     3,      2,        1,         1,      3,     2]),
-    (Page::Motion,       [   12,     8,      2,        8,         1,      8,     7]),
-    (Page::Windows,      [    4,     2,      2,        3,         1,      2,     1]),
 ];
 
 /// The census: the calls each page's main pass records, at the bench window's logical size,

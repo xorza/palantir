@@ -55,7 +55,7 @@ fn backdrop_cpu_frames_alloc_free() {
         for flips in [false, true] {
             let mut shell = Shell::open(0);
             let mut odd = false;
-            audit_compose_frames(|frontend| {
+            audit_compose_frames(0, |frontend| {
                 odd = flips && !odd;
                 let under = if odd {
                     RgbaF32::srgb(1.0, 0.3, 0.1)

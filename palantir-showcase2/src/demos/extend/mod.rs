@@ -1,0 +1,7 @@
+//! What an app adds to palantir, and how it looks inside.
+
+pub(crate) mod custom_widget;
+pub(crate) mod frames;
+pub(crate) mod stepper;
+pub(crate) mod testing;
+pub(crate) mod theme;

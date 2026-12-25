@@ -2,7 +2,3 @@
 //! emits `scaffold::Section`s into the vstack it is handed.
 
 pub(crate) mod controls;
-pub(crate) mod custom_widget;
-pub(crate) mod focus;
-pub(crate) mod motion;
-pub(crate) mod windows;

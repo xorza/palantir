@@ -2,11 +2,10 @@
 
 use palantir::{Key, Shortcut, ShortcutMods, Ui, UserScale};
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, MAIN_WINDOW};
 use crate::catalog;
 use crate::page::Page;
 use crate::shell::rail::Rail;
-use crate::shell::{MAIN_WINDOW, toggle_inspector};
 
 pub(super) const SEARCH: Shortcut = Shortcut::ctrl('K');
 pub(super) const DAMAGE_RECTS: Key = Key::F12;
@@ -24,9 +23,8 @@ enum Step {
 }
 
 /// Ctrl+K starts a new search; Alt+↑ and Alt+↓ step through the pages it finds, as Storybook binds
-/// them. ⌘Q / Ctrl+Q quits (palantir drops winit's default macOS menu, and with it the native ⌘Q). F8
-/// opens or closes the inspector window; F9 / F10 / F12 the diagnostics switches; Ctrl+`-` / `=` /
-/// `0` the UI-scale stepper.
+/// them. ⌘Q / Ctrl+Q quits (palantir drops winit's default macOS menu, and with it the native ⌘Q).
+/// F9 / F10 / F12 are the diagnostics switches; Ctrl+`-` / `=` / `0` the UI-scale stepper.
 pub(super) fn handle(ui: &mut Ui, page: Page, rail: &mut Rail, app: &mut AppState) {
     if ui.shortcut_pressed(SEARCH) {
         rail.start_search(ui);
@@ -40,9 +38,6 @@ pub(super) fn handle(ui: &mut Ui, page: Page, rail: &mut Rail, app: &mut AppStat
     }
     if ui.shortcut_pressed(Shortcut::ctrl('Q')) {
         ui.close_window(MAIN_WINDOW);
-    }
-    if ui.shortcut_pressed(Key::F8) {
-        toggle_inspector(ui);
     }
     let mut overlay = ui.debug_overlay();
     overlay.damage_rect ^= ui.shortcut_pressed(DAMAGE_RECTS);

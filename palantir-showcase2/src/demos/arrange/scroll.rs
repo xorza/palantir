@@ -267,9 +267,10 @@ mod tests {
     use palantir::glam::{UVec2, Vec2};
     use palantir::{Harness, Metrics, Scroll};
 
+    use crate::app_state::MAIN_WINDOW;
     use crate::demos::arrange::scroll::{ScrollDemo, object_id, scroll_id};
     use crate::page::Page;
-    use crate::shell::{MAIN_WINDOW, Shell};
+    use crate::shell::Shell;
     use crate::stage::test_internals::{demo, set_preset};
 
     fn opened(preset: &str) -> (Harness, Shell) {

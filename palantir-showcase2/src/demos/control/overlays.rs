@@ -331,9 +331,10 @@ mod tests {
     use palantir::glam::UVec2;
     use palantir::{AgentWindow, App, Harness, Key, Shortcut};
 
+    use crate::app_state::MAIN_WINDOW;
     use crate::demos::control::overlays::Overlays;
     use crate::page::Page;
-    use crate::shell::{MAIN_WINDOW, Shell};
+    use crate::shell::Shell;
     use crate::stage::test_internals::{demo, set_preset};
 
     /// The page at `preset`, settled.

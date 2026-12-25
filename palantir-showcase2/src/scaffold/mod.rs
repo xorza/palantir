@@ -2,48 +2,20 @@
 //! ramp, chips and the page scaffolding.
 //!
 //! Every scaffold color is a role of the palette the shown scheme wears, so the tour shows the
-//! stock look in either scheme. Pages never paint their own root or header; they emit `Section`s,
-//! with fixed `TILE`-square `DemoCell`s for paint demos.
+//! stock look in either scheme. Pages never paint their own root or header; they emit `Section`s.
 
 pub(crate) mod chip;
-pub(crate) mod demo_cell;
 pub(crate) mod knob;
 pub(crate) mod section;
 
-use std::panic::Location;
-
-use palantir::{
-    Axis, Checkbox, Chrome, Configure, Corners, Expander, FontWeight, Panel, RadioGroup,
-    RadioOptions, RgbaF32, SizeSpec, Text, TextInput, TextStyle, TextWrap, Ui, VAlign, WidgetId,
-    fmt,
-};
-
-use crate::look::tokens::M;
-use crate::look::tokens::MEASURE;
+use palantir::{Configure, Panel, SizeSpec, Text, TextWrap, Ui, VAlign};
 
 use crate::look::kit::Kit;
+use crate::look::tokens::{M, MEASURE};
 
 pub(crate) const PAGE_GAP: f32 = 2.0 * M.space.lg;
 const TITLE_GAP: f32 = M.space.md;
 pub(crate) const ROW_GAP: f32 = M.space.sm;
-pub(crate) const TILE_GAP: f32 = M.space.md;
-/// Edge of a square paint demo, a [`DemoCell`](demo_cell::DemoCell)'s default size.
-pub(crate) const TILE: f32 = 168.0;
-/// Height reserved for a tile caption; fixed so a two-line label doesn't misalign its tile.
-const CAPTION_H: f32 = 30.0;
-pub(crate) const CELL_PADDING: f32 = M.space.sm;
-pub(crate) const RADIUS: f32 = M.radius.card;
-
-/// A section's title: `Metrics`' 16 px title, semibold, as Fluent 2's Subtitle 2.
-pub(crate) const fn section_style(k: Kit) -> TextStyle {
-    k.t.body()
-        .with_font_size(M.text.title)
-        .with_weight(FontWeight::SEMI_BOLD)
-}
-
-pub(crate) fn swatch_chrome(c: RgbaF32) -> Chrome {
-    Chrome::rounded(c, Corners::all(M.radius.control))
-}
 
 /// Wrapping prose for demos whose rules can't be read off them, capped at a readable measure.
 #[track_caller]
@@ -62,21 +34,6 @@ pub(crate) fn row(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     Panel::hstack()
         .auto_id()
         .size(SizeSpec::FILL_W)
-        .gap(ROW_GAP)
-        .child_align(VAlign::Center)
-        .show(ui, body);
-}
-
-/// A [`RadioGroup`] laid out as a [`row`]: its options left to right, spaced alike.
-#[track_caller]
-pub(crate) fn radio_row<T: PartialEq>(
-    ui: &mut Ui,
-    cur: &mut T,
-    body: impl FnOnce(&mut Ui, &mut RadioOptions<'_, T>),
-) {
-    RadioGroup::new(cur)
-        .auto_id()
-        .axis(Axis::X)
         .gap(ROW_GAP)
         .child_align(VAlign::Center)
         .show(ui, body);
@@ -114,64 +71,6 @@ pub(crate) fn well(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
         .padding(M.space.lg)
         .gap(M.space.md)
         .chrome(k.t.card())
-        .show(ui, body);
-}
-
-/// One line of live state: a dim label and a monospace value.
-#[track_caller]
-pub(crate) fn readout<'a>(
-    ui: &mut Ui,
-    k: Kit,
-    label: &'static str,
-    value: impl Into<TextInput<'a>>,
-) {
-    Panel::hstack()
-        .auto_id()
-        .size(SizeSpec::FILL_W)
-        .gap(M.space.sm)
-        .show(ui, |ui| {
-            Text::new(label)
-                .style(&k.t.caption())
-                .min_size((READOUT_LABEL_W, 0.0))
-                .show(ui);
-            Text::new(value).style(&k.t.mono(k.t.ink)).show(ui);
-        });
-}
-
-const READOUT_LABEL_W: f32 = 96.0;
-
-/// The checks a page leaves to a person, folded under one "Check by hand (n)" disclosure. The
-/// ticks are keyed by call site and kept for the `Ui`'s life. At most 32 items (one bit each).
-#[track_caller]
-pub(crate) fn checklist(ui: &mut Ui, items: &[&'static str]) {
-    debug_assert!(items.len() <= 32, "a checklist holds at most 32 items");
-    let at = Location::caller();
-    let title = fmt!(ui, "Check by hand ({})", items.len());
-    Expander::new(title)
-        .id(WidgetId::from_hash(("showcase::checklist", at)))
-        .show(ui, |ui| {
-            let ticks = WidgetId::from_hash(("showcase::checklist::ticks", at));
-            ui.with_state::<Ticks, _>(ticks, |ui, ticks| {
-                for (i, &item) in items.iter().enumerate() {
-                    let bit = 1 << i;
-                    let mut done = ticks.0 & bit != 0;
-                    Checkbox::new(&mut done).id_salt(i).label(item).show(ui);
-                    ticks.0 = if done { ticks.0 | bit } else { ticks.0 & !bit };
-                }
-            });
-        });
-}
-
-#[derive(Default, Debug)]
-struct Ticks(u32);
-
-#[track_caller]
-pub(crate) fn tiles(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
-    Panel::wrap_hstack()
-        .auto_id()
-        .size(SizeSpec::FILL_W)
-        .gap(TILE_GAP)
-        .line_gap(TILE_GAP)
         .show(ui, body);
 }
 

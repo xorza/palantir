@@ -1,4 +1,4 @@
-//! The tour's look a person sets: the accent, and the focus page's ring, over the stock palettes,
+//! The tour's look a person sets: the accent, and the theme page's focus ring, over the stock palettes,
 //! built into each window's themes once an edit.
 
 use palantir::{
@@ -28,8 +28,7 @@ pub(crate) const SEEDS: [RgbaF32; 6] = [
 pub(crate) struct Appearance {
     /// The accent's seed; `None` is each palette's own accent.
     seed: Option<RgbaF32>,
-    /// The focus page's ring: its outer band's color, `None` for the palette's, and its width.
-    ring_color: Option<RgbaF32>,
+    /// The focus ring's outer band, in the palette's color.
     ring_width: f32,
     palettes: PerScheme<Palette>,
     /// The neutral controls over the palettes, built with them.
@@ -45,7 +44,6 @@ impl Appearance {
     pub(crate) fn new() -> Self {
         Self {
             seed: None,
-            ring_color: None,
             ring_width: M.stroke.line,
             palettes: PerScheme::of(|scheme| Palette::stock(scheme).clone()),
             quiet: PerScheme::of(|scheme| Quiet::from_parts(Palette::stock(scheme))),
@@ -87,33 +85,16 @@ impl Appearance {
         self.edited();
     }
 
-    pub(crate) fn ring(&self, scheme: ColorScheme) -> FocusRingTheme {
-        let stock = FocusRingTheme::from_parts(self.palette(scheme), &M);
+    pub(crate) const fn ring(&self, scheme: ColorScheme) -> FocusRingTheme {
         FocusRingTheme {
-            color: self.ring_color.unwrap_or(stock.color),
             width: self.ring_width,
-            ..stock
-        }
-    }
-
-    pub(crate) fn set_ring_color(&mut self, color: RgbaF32) {
-        if self.ring_color != Some(color) {
-            self.ring_color = Some(color);
-            self.edited();
+            ..FocusRingTheme::from_parts(self.palette(scheme), &M)
         }
     }
 
     pub(crate) fn set_ring_width(&mut self, width: f32) {
         if self.ring_width != width {
             self.ring_width = width;
-            self.edited();
-        }
-    }
-
-    pub(crate) fn reset_ring(&mut self) {
-        let width = self.ring_width != M.stroke.line;
-        self.ring_width = M.stroke.line;
-        if self.ring_color.take().is_some() || width {
             self.edited();
         }
     }
@@ -198,6 +179,7 @@ mod tests {
     };
 
     use crate::look::appearance::{Appearance, SEEDS, accent_for, holds_floors};
+    use crate::look::tokens::M;
 
     /// Any seed, solved for a scheme, holds the floors and keeps its hue; one that holds them
     /// stays as given, and one that does not moves no further than the floors ask (a thousandth
@@ -249,7 +231,7 @@ mod tests {
     }
 
     /// A seed or a ring edit moves the generation, so each window builds both themes once; the
-    /// ring follows the accent until a color of its own is set.
+    /// ring follows the accent.
     #[test]
     fn an_edit_builds_the_themes_once() {
         let mut h = Harness::builder(UVec2::new(64, 64)).mono().build();
@@ -269,14 +251,12 @@ mod tests {
         assert_eq!(look.palette(scheme).border_focused, accent);
         assert_eq!(h.ui().theme().focus_ring.color, accent);
 
-        let red = RgbaF32::hex(0xff0000);
-        look.set_ring_color(red);
         look.set_ring_width(3.0);
         look.apply(h.ui_mut());
-        assert_eq!(h.ui().theme().focus_ring.color, red);
+        assert_eq!(h.ui().theme().focus_ring.color, accent);
         assert_eq!(h.ui().theme().focus_ring.width, 3.0);
 
-        look.reset_ring();
+        look.set_ring_width(M.stroke.line);
         look.set_seed(None);
         look.apply(h.ui_mut());
         assert_eq!(h.ui().theme().focus_ring, look.ring(scheme));

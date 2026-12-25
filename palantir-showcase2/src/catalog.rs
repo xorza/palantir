@@ -1,7 +1,8 @@
 //! The one table from a page to its content, and the search over it.
 
-use palantir::{Key, Shortcut, ShortcutMods};
+use palantir::{Key, Shortcut};
 
+use crate::checks;
 use crate::demos::arrange::clip::Clip;
 use crate::demos::arrange::containers::Containers;
 use crate::demos::arrange::scroll::ScrollDemo;
@@ -15,6 +16,10 @@ use crate::demos::control::overlays::Overlays;
 use crate::demos::control::tabs::Tabs;
 use crate::demos::control::text_field::TextFields;
 use crate::demos::control::values::Values;
+use crate::demos::extend::custom_widget::CustomWidget;
+use crate::demos::extend::frames::Frames;
+use crate::demos::extend::testing::Testing;
+use crate::demos::extend::theme::Themes;
 use crate::demos::light::gpu_view::Cubes;
 use crate::demos::light::materials::Materials;
 use crate::demos::light::shaders::Shaders;
@@ -24,6 +29,11 @@ use crate::demos::paint::images::Images;
 use crate::demos::paint::shadows::Shadows;
 use crate::demos::paint::shapes::Shapes;
 use crate::demos::paint::strokes::Strokes;
+use crate::demos::respond::background::Background;
+use crate::demos::respond::drag::DragDemo;
+use crate::demos::respond::focus::Focus;
+use crate::demos::respond::motion::Motion;
+use crate::demos::respond::windows::Windows;
 use crate::entry::{Entry, Gesture, PageKind, source};
 use crate::page::Page;
 use crate::pages;
@@ -54,6 +64,16 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
         Page::Materials => Materials::ENTRY,
         Page::Shaders => Shaders::ENTRY,
         Page::GpuView => Cubes::ENTRY,
+        Page::Motion => Motion::ENTRY,
+        Page::Drag => DragDemo::ENTRY,
+        Page::Focus => Focus::ENTRY,
+        Page::Windows => Windows::ENTRY,
+        Page::Background => Background::ENTRY,
+        Page::CustomWidget => CustomWidget::ENTRY,
+        Page::Theme => Themes::ENTRY,
+        Page::Frames => Frames::ENTRY,
+        Page::Testing => Testing::ENTRY,
+        Page::Checks => checks::ENTRY,
         Page::Controls => {
             const {
                 &Entry {
@@ -68,69 +88,6 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
                     ],
                     source: source!("src/pages/controls.rs"),
                     show: |ui, app, k| pages::controls::build(ui, k, &app.appearance),
-                }
-            }
-        }
-        Page::CustomWidget => {
-            const {
-                &Entry {
-                    kind: PageKind::Old,
-                    label: "Custom widget",
-                    blurb: "A widget written against the public authoring API and nothing else.",
-                    gestures: &[
-                        Gesture::Act("click"),
-                        Gesture::Chord(Shortcut::key(Key::Tab)),
-                        Gesture::Act("↑↓"),
-                    ],
-                    source: source!("src/pages/custom_widget.rs"),
-                    show: |ui, _, k| pages::custom_widget::build(ui, k),
-                }
-            }
-        }
-        Page::FocusRing => {
-            const {
-                &Entry {
-                    kind: PageKind::Old,
-                    label: "Focus & keyboard",
-                    blurb: "Tab traversal, the focus ring, arrow groups, and focus that stays inside an overlay.",
-                    gestures: &[
-                        Gesture::Chord(Shortcut::key(Key::Tab)),
-                        Gesture::Chord(Shortcut::new(ShortcutMods::SHIFT, Key::Tab)),
-                        Gesture::Act("←→↑↓"),
-                        Gesture::Chord(Shortcut::key(Key::Enter)),
-                        Gesture::Chord(Shortcut::key(Key::Char(' '))),
-                        Gesture::Chord(Shortcut::key(Key::Escape)),
-                    ],
-                    source: source!("src/pages/focus.rs"),
-                    show: |ui, app, k| pages::focus::build(ui, k, &mut app.appearance),
-                }
-            }
-        }
-        Page::Motion => {
-            const {
-                &Entry {
-                    kind: PageKind::Old,
-                    label: "Motion",
-                    blurb: "Easing curves, and drag handling with no tracking code.",
-                    gestures: &[Gesture::Act("click"), Gesture::Act("drag")],
-                    source: source!("src/pages/motion.rs"),
-                    show: |ui, _, k| pages::motion::build(ui, k),
-                }
-            }
-        }
-        Page::Windows => {
-            const {
-                &Entry {
-                    kind: PageKind::Old,
-                    label: "App & windows",
-                    blurb: "App state passed through the record closure, a second OS window that shares it, \
-                and a window close the app can veto.",
-                    gestures: &[
-                        Gesture::Chord(Shortcut::key(Key::F8)),
-                        Gesture::Act("close window"),
-                    ],
-                    source: source!("src/pages/windows.rs"),
-                    show: |ui, app, k| pages::windows::build(ui, k, app),
                 }
             }
         }
@@ -153,7 +110,7 @@ pub(crate) fn matching(query: &str) -> impl DoubleEndedIterator<Item = Page> {
         } = entry(page);
         let apis = match kind {
             PageKind::Feature(feature) => feature.apis,
-            PageKind::Old => &[],
+            PageKind::Checks | PageKind::Old => &[],
         };
         [label, blurb]
             .into_iter()
@@ -188,6 +145,10 @@ mod tests {
     use crate::demos::control::tabs::Tabs;
     use crate::demos::control::text_field::TextFields;
     use crate::demos::control::values::Values;
+    use crate::demos::extend::custom_widget::CustomWidget;
+    use crate::demos::extend::frames::Frames;
+    use crate::demos::extend::testing::Testing;
+    use crate::demos::extend::theme::Themes;
     use crate::demos::light::gpu_view::Cubes;
     use crate::demos::light::materials::Materials;
     use crate::demos::light::shaders::Shaders;
@@ -197,6 +158,11 @@ mod tests {
     use crate::demos::paint::shadows::Shadows;
     use crate::demos::paint::shapes::Shapes;
     use crate::demos::paint::strokes::Strokes;
+    use crate::demos::respond::background::Background;
+    use crate::demos::respond::drag::DragDemo;
+    use crate::demos::respond::focus::Focus;
+    use crate::demos::respond::motion::Motion;
+    use crate::demos::respond::windows::Windows;
     use crate::entry::{Group, PageKind};
     use crate::page::Page;
     use crate::stage::test_internals::DemoCheck;
@@ -234,7 +200,7 @@ mod tests {
             .into_iter()
             .map(|page| match catalog::entry(page).kind {
                 PageKind::Feature(feature) => Some(feature.group),
-                PageKind::Old => None,
+                PageKind::Checks | PageKind::Old => None,
             })
             .collect();
         groups.dedup();
@@ -245,6 +211,8 @@ mod tests {
                 Some(Group::Control),
                 Some(Group::Paint),
                 Some(Group::Light),
+                Some(Group::Respond),
+                Some(Group::Extend),
                 None
             ]
         );
@@ -289,6 +257,15 @@ mod tests {
             DemoCheck::of::<Materials>(),
             DemoCheck::of::<Shaders>(),
             DemoCheck::of::<Cubes>(),
+            DemoCheck::of::<Motion>(),
+            DemoCheck::of::<DragDemo>(),
+            DemoCheck::of::<Focus>(),
+            DemoCheck::of::<Windows>(),
+            DemoCheck::of::<Background>(),
+            DemoCheck::of::<CustomWidget>(),
+            DemoCheck::of::<Themes>(),
+            DemoCheck::of::<Frames>(),
+            DemoCheck::of::<Testing>(),
         ]
         .into_iter();
         for page in Page::ALL {

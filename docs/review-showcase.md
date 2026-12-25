@@ -564,6 +564,15 @@ the only channels between a page and what surrounds it, and each is a field of t
   keeps one preset for each kind.
 - **`api!` names an item of a generic type**, `api!(DockState::<Tab>::apply)`, which the three forms
   before it could not.
+- **F8 is gone, and the second window opens from the Windows page.** Its size is a knob there, and a
+  key for one page's window told nobody it was there.
+- **Custom widget is a dial, the stepper beside it on the same value**: a drag, arcs and the keys show
+  more of a widget's making than two buttons.
+- **The close dialog's state is `AppState`'s**, not `ExitState`, as the shell answers a close on every
+  page.
+- **Frames counts records and paints on its stage; the damage overlays stay keys and rows of
+  Appearance**, one place to set each. The allocator's test gives the page a budget for its two new
+  texts a record.
 
 # Part 2: Plan
 
@@ -573,14 +582,6 @@ its own but what palantir forces on it, and it is never removed.
 
 Each batch from 4 on deletes the old page files it replaces, and each helper of `src/scaffold/` with its
 last caller.
-
-## 7. Respond and Extend
-
-- [ ] Motion (with springs), Drag (with a drop target), Focus & keys, Windows, Background work.
-- [ ] Custom widget, Theme.
-- [ ] Frames; `run` asks the host for `collect_gpu_stats`, without which `gpu_pass_stats` is empty.
-- [ ] Testing.
-- [ ] Checks, with the cases the tour drops.
 
 ## 8. Home, Settings and Telemetry
 

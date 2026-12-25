@@ -1,0 +1,132 @@
+//! Background work: frames stacked on a thread of its own, which wakes the window after each.
+
+use std::time::Duration;
+
+use palantir::glam::Vec2;
+use palantir::{
+    Button, Configure, Corners, Panel, ProgressBar, Rect, Shape, Sizing, Text, Ui, Waker, fmt,
+};
+
+use crate::app_state::AppState;
+use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
+use crate::job::Job;
+use crate::look::kit::Kit;
+use crate::look::tokens::M;
+use crate::stage::inspector::{Inspector, Number};
+use crate::stage::{self, Demo, Preset};
+
+#[derive(Debug)]
+pub(crate) struct Background {
+    frames: i32,
+    step_ms: f32,
+}
+
+impl Default for Background {
+    fn default() -> Self {
+        Self {
+            frames: 40,
+            step_ms: 50.0,
+        }
+    }
+}
+
+impl Demo for Background {
+    const ENTRY: &'static Entry = &Entry {
+        kind: PageKind::Feature(Feature {
+            group: Group::Respond,
+            apis: &[api!(Ui::waker), api!(Waker::wake), api!(ProgressBar::new)],
+        }),
+        label: "Background work",
+        blurb: "A thread wakes the window when there is news; no frame is spent asking.",
+        gestures: &[Gesture::Act("click")],
+        source: source!("src/demos/respond/background.rs"),
+        show: stage::show::<Self>,
+    };
+    const PRESETS: &'static [Preset<Self>] = &[
+        Preset {
+            name: "40 frames",
+            set: |d| *d = Self::default(),
+        },
+        Preset {
+            name: "Slow, 10 frames",
+            set: |d| {
+                *d = Self {
+                    frames: 10,
+                    step_ms: 400.0,
+                }
+            },
+        },
+        Preset {
+            name: "Fast, 200 frames",
+            set: |d| {
+                *d = Self {
+                    frames: 200,
+                    step_ms: 10.0,
+                }
+            },
+        },
+    ];
+
+    fn knobs(&mut self, inspector: &mut Inspector<'_>) {
+        inspector.count("frames", &mut self.frames, 1..=200);
+        let step = Number {
+            range: 10.0..=500.0,
+            step: 10.0,
+            unit: " ms",
+        };
+        inspector.number("step_ms", &mut self.step_ms, step);
+    }
+
+    fn stage(&mut self, ui: &mut Ui, app: &mut AppState, k: Kit) {
+        if let Some(job) = &mut app.job {
+            job.reap();
+        }
+        let running = app.job.as_ref().is_some_and(Job::is_running);
+        card(ui, k, |ui| {
+            let start = Button::new().label("Stack the frames").disabled(running);
+            if start.show(ui).clicked() {
+                let frames = u16::try_from(self.frames).expect("the knob holds a count");
+                let step = Duration::from_secs_f32(self.step_ms / 1000.0);
+                // The thread keeps the waker and calls `Waker::wake` after each frame it stacks.
+                app.job = Some(Job::start(ui.waker(), frames, step));
+            }
+            let Some(job) = &app.job else {
+                Text::new("not started").style(&k.t.caption()).show(ui);
+                return;
+            };
+            let (done, of) = (job.done(), job.steps());
+            ProgressBar::new(f32::from(done) / f32::from(of)).show(ui);
+            stacked(ui, k, done, of);
+            let line = fmt!(ui, "{done} of {of}");
+            Text::new(line).style(&k.t.mono(k.t.ink_dim)).show(ui);
+        });
+    }
+}
+
+const CARD_W: f32 = 400.0;
+
+fn card(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
+    Panel::vstack()
+        .size((Sizing::fixed(CARD_W), Sizing::HUG))
+        .padding(M.space.xl)
+        .gap(M.space.lg)
+        .chrome(k.t.card())
+        .show(ui, body);
+}
+
+/// A square for each frame, those stacked in the ink.
+fn stacked(ui: &mut Ui, k: Kit, done: u16, of: u16) {
+    const COLS: u16 = 20;
+    const PITCH: f32 = (CARD_W - 2.0 * M.space.xl) / COLS as f32;
+    let rows = of.div_ceil(COLS);
+    Panel::canvas()
+        .size((Sizing::FILL, Sizing::fixed(f32::from(rows) * PITCH)))
+        .show(ui, |ui| {
+            for frame in 0..of {
+                let at = PITCH * Vec2::new(f32::from(frame % COLS), f32::from(frame / COLS));
+                let square = Rect::new(at.x, at.y, PITCH - 4.0, PITCH - 4.0);
+                let ink = if frame < done { k.t.ink } else { k.t.hairline };
+                ui.add_shape(Shape::rect().at(square).corners(Corners::all(3.0)), ink);
+            }
+        });
+}

@@ -3,9 +3,10 @@
 use palantir::bench::scene::Scene;
 use palantir::{App, Ui, WidgetId};
 
+use crate::app_state::MAIN_WINDOW;
 use crate::page::Page;
 use crate::pages::controls;
-use crate::shell::{MAIN_WINDOW, Shell};
+use crate::shell::Shell;
 
 /// The Controls page, the rail beside it, as a person opens the tour.
 #[derive(Debug)]

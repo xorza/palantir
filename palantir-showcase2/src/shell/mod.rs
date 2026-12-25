@@ -7,33 +7,20 @@ mod shortcuts;
 
 use palantir::{
     App, Configure, FocusPolicy, Panel, Preference, Reduction, Scroll, SizeSpec, Text, TextWrap,
-    Ui, UiPreferences, VAlign, WindowConfig, WindowToken, fmt,
+    Ui, UiPreferences, VAlign, WindowToken, fmt,
 };
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, SECOND_WINDOW};
 use crate::catalog;
+use crate::demos::respond::windows;
 use crate::entry::{Entry, PageKind};
 use crate::job::Job;
 use crate::look::kit::{Kit, Kits};
 use crate::look::tokens::{M, Tokens};
 use crate::page::Page;
-use crate::pages;
 use crate::scaffold::PAGE_GAP;
 use crate::scaffold::chip::Chip;
 use crate::shell::rail::Rail;
-
-pub const MAIN_WINDOW: WindowToken = WindowToken(0);
-/// Optional second window mirroring the windows page's counter.
-pub(crate) const INSPECTOR_WINDOW: WindowToken = WindowToken(1);
-
-/// Open the inspector, or close it if up; the live window set decides.
-pub(crate) fn toggle_inspector(ui: &mut Ui) {
-    if ui.is_window_open(INSPECTOR_WINDOW) {
-        ui.close_window(INSPECTOR_WINDOW);
-    } else {
-        ui.open_window(INSPECTOR_WINDOW, WindowConfig::new("inspector"));
-    }
-}
 
 /// The widest a scrolling page's content runs, so a wide window does not strand its stages on
 /// the left and stretch its rows to the right.
@@ -97,7 +84,7 @@ impl Shell {
             }
         });
 
-        pages::windows::intercept(ui, k, &self.app.appearance);
+        windows::intercept(ui, k, &mut self.app);
         // An edit made in this frame builds its theme now; palantir asks for the frame that
         // shows it, which no input may otherwise wake.
         self.app.appearance.apply(ui);
@@ -131,7 +118,7 @@ impl Shell {
                 // Keyed by page so scroll offsets don't carry over.
                 match entry.kind {
                     PageKind::Feature(_) => (entry.show)(ui, &mut self.app, k),
-                    PageKind::Old => {
+                    PageKind::Checks | PageKind::Old => {
                         Scroll::vertical()
                             .id_salt(entry.label)
                             .size(SizeSpec::FILL)
@@ -154,14 +141,14 @@ impl Shell {
 impl App for Shell {
     fn record(&mut self, win: WindowToken, ui: &mut Ui) {
         match win {
-            INSPECTOR_WINDOW => {
+            SECOND_WINDOW => {
                 self.app.appearance.apply(ui);
                 let k = self.kit(ui);
                 Panel::vstack()
                     .padding(M.space.lg)
                     .gap(M.space.md)
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui| pages::windows::shared(ui, k, &mut self.app));
+                    .show(ui, |ui| windows::shared(ui, k, &mut self.app));
             }
             _ => self.build(ui),
         }

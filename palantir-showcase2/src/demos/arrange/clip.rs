@@ -217,9 +217,10 @@ mod tests {
     use palantir::glam::UVec2;
     use palantir::{App, Harness};
 
+    use crate::app_state::MAIN_WINDOW;
     use crate::demos::arrange::clip::{Clip, hut_id};
     use crate::page::Page;
-    use crate::shell::{MAIN_WINDOW, Shell};
+    use crate::shell::Shell;
     use crate::stage::test_internals::demo;
 
     /// The hut's button takes a click where the card shows it, and none where the clip cut it.
