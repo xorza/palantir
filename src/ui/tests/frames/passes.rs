@@ -16,11 +16,11 @@ use crate::primitives::input::sense::Sense;
 use crate::ui::Ui;
 use crate::ui::app::{App, RecordPass};
 use crate::ui::frame_report::FrameProcessing;
-use crate::ui::frame_runtime::MAX_CARRIED_RELAYOUTS;
 use crate::ui::frame_runtime::wake::WakeReasons;
+use crate::ui::frame_runtime::{MAX_CARRIED_HOVERS, MAX_CARRIED_RELAYOUTS};
 use crate::ui::tests::support::{self, SURFACE};
 use crate::widget_core::configure::Configure;
-use crate::widgets::{block::Block, button::Button, panel::Panel};
+use crate::widgets::{block::Block, button::Button, panel::Panel, scroll::Scroll};
 use crate::window::window_token::WindowToken;
 use glam::{UVec2, Vec2};
 use std::cell::{Cell, RefCell};
@@ -336,7 +336,114 @@ fn a_relayout_in_the_last_pass_takes_the_next_frame_and_a_loop_is_an_error() {
     assert_eq!(errors.len(), 1, "one error: {logged:?}");
     assert!(errors[0].starts_with("a relayout loop"), "{logged:?}");
     assert!(!h.step(|_| {}).repaint_requested);
+    let ((), logged) = captured(|| {
+        for _ in 0..3 * MAX_CARRIED_RELAYOUTS {
+            h.step(|ui| {
+                ui.request_repaint();
+                ui.request_relayout();
+            });
+        }
+    });
+    assert!(logged.is_empty(), "an animation runs anyway: {logged:?}");
     assert!(h.step(asking).repaint_requested, "the count starts again");
+}
+
+/// Rows of 50 px in a 100 px scroll with the pointer at (50, 25), on row 0: a wheel of 50 px puts row
+/// 1 there. The frame that pans records before its layout, so it asks for one more, which reads row
+/// 1 hovered and asks for none.
+#[test]
+fn a_hover_the_layout_moved_takes_the_next_frame() {
+    let row = |idx: usize| WidgetId::from_hash(("row", idx));
+    let scene = |ui: &mut Ui| -> Vec<bool> {
+        let mut hovered = Vec::new();
+        Scroll::vertical()
+            .id_salt("rows")
+            .size((100.0, 100.0))
+            .show(ui, |ui| {
+                for idx in 0..6 {
+                    let block = Block::new().id(row(idx)).size((100.0, 50.0));
+                    hovered.push(block.sense(Sense::HOVER).show(ui).hovered());
+                }
+            });
+        hovered
+    };
+    let hovered_row = |h: &mut Harness| {
+        let mut rows = Vec::new();
+        let report = h.step(|ui| rows = scene(ui));
+        let row = rows.iter().position(|&hovered| hovered);
+        (row, report.repaint_requested)
+    };
+    let mut h = Harness::mono(SURFACE);
+    h.prime(2, |ui| {
+        scene(ui);
+    });
+    let at = Vec2::new(50.0, 25.0);
+    h.hover(at);
+    assert_eq!(hovered_row(&mut h), (Some(0), false));
+    h.scroll_pixels(at, Vec2::new(0.0, 50.0));
+    assert_eq!(hovered_row(&mut h), (Some(0), true));
+    assert_eq!(hovered_row(&mut h), (Some(1), false));
+}
+
+/// A widget that hides while hovered moves the hover in each frame. With nothing else asking for
+/// frames that is a loop: [`MAX_CARRIED_HOVERS`] frames, then one error and no more. Beside an
+/// animation, which asks for each frame anyway, it is none.
+#[test]
+fn a_widget_that_hides_while_hovered_stops_asking() {
+    let id = WidgetId::from_hash("shy");
+    let scene = |ui: &mut Ui| {
+        if !ui.is_hover_within(id) {
+            let block = Block::new().id(id).size((100.0, 100.0));
+            block.sense(Sense::HOVER).show(ui);
+        }
+    };
+    let mut h = Harness::mono(SURFACE);
+    h.step(scene);
+    h.hover(Vec2::new(50.0, 50.0));
+    let ((), logged) = captured(|| {
+        for _ in 0..3 * MAX_CARRIED_HOVERS {
+            h.step(|ui| {
+                ui.request_repaint();
+                scene(ui);
+            });
+        }
+    });
+    assert!(logged.is_empty(), "{logged:?}");
+    let ((), logged) = captured(|| {
+        for frame in 1..=MAX_CARRIED_HOVERS {
+            assert!(h.step(scene).repaint_requested, "frame {frame}");
+        }
+        assert!(!h.step(scene).repaint_requested, "the loop stops");
+    });
+    assert_eq!(logged.len(), 1, "{logged:?}");
+    assert!(logged[0].message.starts_with("a hover loop"), "{logged:?}");
+}
+
+/// A click that swaps the widget under the pointer reads the new one hovered in the pass it causes.
+#[test]
+fn a_second_pass_hovers_what_the_first_laid_out() {
+    let (before, after) = (WidgetId::from_hash("before"), WidgetId::from_hash("after"));
+    let mut swapped = false;
+    let mut reads = Vec::new();
+    let mut scene = |ui: &mut Ui| {
+        swapped |= ui.response_for(before).left.clicked();
+        let id = if swapped { after } else { before };
+        let block = Block::new().id(id).size((100.0, 100.0)).sense(Sense::CLICK);
+        let response = block.show(ui);
+        reads.push((id == after, response.hovered()));
+    };
+    let mut h = Harness::mono(SURFACE);
+    h.prime(2, &mut scene);
+    h.press(Vec2::splat(50.0), PointerButton::Left);
+    h.frame(&mut scene);
+    h.release(PointerButton::Left);
+    let _ = h.step(&mut scene);
+    let _ = h.step(&mut scene);
+    let tail = reads.len() - 4..;
+    assert_eq!(
+        reads[tail],
+        [(false, true), (true, false), (true, true), (true, true)]
+    );
 }
 
 /// A relayout request forces a second record pass; `frame_value` returns pass A's value, which

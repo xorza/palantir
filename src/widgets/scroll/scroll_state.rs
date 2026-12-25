@@ -2,8 +2,6 @@
 //! [`ScrollBounds`], not retained state.
 
 use crate::display::Display;
-use crate::primitives::geometry::size::Size;
-use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag::Drag;
@@ -11,7 +9,7 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::math::domain;
-use crate::scene::scrollbars_def::BarGeometry;
+use crate::scene::scrollbars_def::{BarGeometry, ScrollBounds};
 use crate::widgets::scroll::zoom_config::ZoomConfig;
 use glam::Vec2;
 use std::ops::Range;
@@ -56,15 +54,6 @@ impl Default for ScrollState {
             first_revealed: false,
         }
     }
-}
-
-/// The box an offset is solved in: content, viewport, and how far past either edge the offset may
-/// roam.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct ScrollBounds {
-    pub(crate) content: Size,
-    pub(crate) viewport: Size,
-    pub(crate) content_margin: Spacing,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -166,26 +155,13 @@ impl ScrollState {
         self.offset = offset.clamp(Vec2::splat(-HELD_MAX), Vec2::splat(HELD_MAX));
     }
 
-    /// How far the content reaches past the viewport at this zoom, per axis, before any
-    /// fits-in-viewport policy. Both bands start here.
-    #[inline]
-    fn raw_overflow(&self, bounds: ScrollBounds) -> Vec2 {
-        let content = bounds.content.scaled_by(self.zoom);
-        Vec2::new(content.w - bounds.viewport.w, content.h - bounds.viewport.h)
-    }
-
     /// The offset range the wheel and settle clamp work in: the overflow, floored at zero first,
     /// then widened by `content_margin` each side.
-    ///
-    /// Flooring first keeps `lo <= 0 <= hi`, so the margin only widens the range. Taking
-    /// `trailing.max(leading)` off the raw endpoints would collapse the band to `-left * zoom`
-    /// once content fit, shoving it sideways by the margin.
     fn natural_bounds(&self, bounds: ScrollBounds) -> OffsetBounds {
-        let [left, top, right, bottom] = bounds.content_margin.to_array();
-        let overflow = self.raw_overflow(bounds).max(Vec2::ZERO);
+        let [left, top, _, _] = bounds.content_margin.to_array();
         OffsetBounds {
             lo: Vec2::new(-left, -top) * self.zoom,
-            hi: overflow + Vec2::new(right, bottom) * self.zoom,
+            hi: bounds.farthest(self.zoom),
         }
     }
 
@@ -196,7 +172,7 @@ impl ScrollState {
     fn zoom_rubber_band_bounds(&self, bounds: ScrollBounds) -> OffsetBounds {
         let [left, top, right, bottom] = bounds.content_margin.to_array();
         let leading = Vec2::new(-left, -top) * self.zoom;
-        let trailing = self.raw_overflow(bounds) + Vec2::new(right, bottom) * self.zoom;
+        let trailing = bounds.overflow(self.zoom) + Vec2::new(right, bottom) * self.zoom;
         OffsetBounds {
             lo: leading.min(trailing),
             hi: leading.max(trailing),

@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 16 batches, 106 items
+- [Part 2: Plan](#part-2-plan): 15 batches, 101 items
 
 # Part 1: Proposal
 
@@ -1006,17 +1006,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
   which walks each row of a pane that a resize only moved.
 - **Whether a press may drag is a state of its latch, not a flag beside it.** Refused: a second enum on
   `Press`, which can hold "keeps its click" beside a started drag.
-- **A stale read of the last layout asks for a relayout, in one place.** Flutter does the same for a
-  scroll: `applyContentDimensions` returns false and the viewport is
-  [laid out again](https://api.flutter.dev/flutter/widgets/ScrollPosition/applyContentDimensions.html).
-  Refused: clamping in the cascade, which leaves the state, the bars and the hit test on another
-  offset; resolving an anchor in layout, as a trigger's screen rect holds the scroll and zoom the
-  cascade works out after it.
-- **A hover that content moved takes the next frame, at most 8 in a row.** Flutter hit-tests every mouse
-  again after a frame, as "all objects have potentially moved"
-  ([`updateAllDevices`](https://api.flutter.dev/flutter/rendering/MouseTracker/updateAllDevices.html)).
-  Refused: a signal with no bound, which a widget that hides while hovered turns into a loop; a second
-  pass, inside which it would swing.
 - **An end waits for the travel it ends.** Refused: a delta on `Drag::Stopped`, which changes the public
   type and makes every reader handle it twice.
 - **A full queue still applies at once.** 1024 held events are a stalled window, and a release and a
@@ -1093,17 +1082,16 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 5 Reads of the last layout | nothing |
 | 6 Layout offers | nothing |
 | 7 The width that binds a run | 6 |
 | 8 Snapping and draw order | nothing |
 | 9 Strokes and thin shapes | 8 |
-| 10 Overlays | 5 |
+| 10 Overlays | nothing |
 | 11 Shared resources | nothing |
 | 12 Moves | nothing |
 | 13 Frame runtime and host seam | 11, 12 |
 | 14 Fields and numbers | nothing |
-| 15 Scroll, splitter, dock | 5 |
+| 15 Scroll, splitter, dock | nothing |
 | 16 Harness and driver | nothing |
 | 17 Device memory and timing | 13 |
 | 18 Backend structure, no behavior change | 17 |
@@ -1115,45 +1103,6 @@ Two runs no test can stand in for remain beside their items: the image band benc
 close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
 another, on macOS, Windows and Linux. When the editor app takes this version, the doc of its
 `drag_handles` changes, as it says that the latch ignores the sense.
-
-## Batch 5: Reads of the last layout
-
-Files: `ui/{layout_reads,mod}.rs`, `ui/window_frames/mod.rs`, `ui/frame_runtime/`, `input/mod.rs`,
-`scene/scrollbars_def.rs`, `widgets/scroll/`, `widgets/tabs/tab_strip.rs`, `widgets/popup/trigger_state.rs`,
-`widgets/tooltip/`.
-
-- [ ] **UI-1** `input/mod.rs:873`: `settle` finds that the pointer hovers another widget after the layout
-  moved, and tells nobody. **Seen:** content scrolled 40 px under a still pointer leaves the old row lit,
-  and a move inside the new one repaints nothing. A tooltip stays over a popup a key opened for the same
-  reason. Target: `settle -> bool`, `carry_hover`, and `refresh_pointer_targets` before the second pass
-  (`ui/window_frames/mod.rs:331`); `Ui::end_input_frame` follows. Correct `ui/mod.rs:1280`. Compare
-  `hovered()` alone: scroll targets paint nothing. Tests: rows of 50 px in a 100 px scroll, pointer at
-  (50, 25), a wheel of 50 px: that frame asks for one more, which reads row 1 hovered and asks for none; a
-  block recorded only while not hovered asks 8 times, then stops with one error; a click that swaps the
-  widget under the pointer reads the new one hovered in the second pass.
-- [ ] **DOC-1** `widgets/scroll/mod.rs:598`: a scroll clamps to the box and content of the last layout
-  and asks for nothing when this one breaks the clamp. **Seen:** content that shrinks to 300 leaves the
-  offset at 600 over an empty view, with no frame asked. Target: `LayoutReads::hold_scroll` for a
-  settled scroll away from its start, `ScrollbarsDef::farthest`, `is_stale` after the cascade. The
-  special ask at `:656-660` goes. Compare exactly, as the second pass clamps by the same function.
-  Tests: the shrink in one `h.frame` gives 100 in two passes, and the next frame records once; 800 of
-  content at 600, a window from 200 to 400 high, one frame: 400; the same zoomable keeps 600 in one pass; in
-  `an_offset_set_before_the_first_frame_holds` the row (800, 400, 400) records once.
-- [ ] **OVL-6** `widgets/popup/trigger_state.rs:133,187`, `widgets/tooltip/mod.rs:143`: an overlay hangs
-  from where its trigger was. **Seen:** after a resize that moves the trigger the popup is 2 px off and
-  no frame is asked. Target: `LayoutReads::anchor` for each open overlay, `None` included, so a popup
-  opened before its trigger has a rect shows in its own frame. Tests: a trigger at the right edge, a
-  surface from 400 to 300 wide, one frame: the popup stands where a fresh window of 300 puts it; a still
-  trigger takes one pass.
-- [ ] **DOC-5** `widgets/scroll/viewports.rs:13`: rows turn over by the frame, rects by the pass, so a
-  reveal in the frame that mounts a nested scroll pans the outer one instead. Target: `PassStamp`; the
-  search and the truncate go. Test: the scene of `a_reveal_pans_every_scroll_around_the_widget` mounted
-  with a reveal and a relayout gives offsets `[140, 0]`, inner first.
-- [ ] **DOC-2** `widgets/tabs/tab_strip.rs:286,642`: the chevron is decided after the band recorded, so
-  the tab that first overflows a `TabOverflow::Menu` strip opens cut off. **Seen:** 84 of 112 px show,
-  for good. Target: `overflows` before the band, `StripState::chevron` in the settled test. Test: a
-  width that fits three chips exactly, then a fourth selected: after two frames the chevron is there and
-  chip 3 is in sight.
 
 ## Batch 6: Layout offers
 
@@ -1655,3 +1604,11 @@ Files: `ui/mod.rs`, `primitives/input/`, `primitives/paint/material/mod.rs`, `th
   of `Ui::request_relayout`; `PopupTrigger` in the `chrome()` list of `lib.rs:69`; `# Panics` on
   `EffectPaint::images` and `Goldens::assert_matches`; `OverlayResponse` and `TooltipResponse` in
   `widgets/tests/responses.rs`; `Ui::set_focus` says the ring keeps its state.
+
+## Changed
+
+- **DOC-1**: the one formula is `ScrollBounds::farthest`, and `ScrollBounds` moved from the scroll widget to
+  `scene/scrollbars_def.rs`, as `TextEdit` clamps by it too and has no `ScrollbarsDef`.
+- **UI-1**, **OVL-6**: the count of carried frames starts again where something else brings the frame, in
+  `carry_hover` and in `carry_relayout`, as a scroll of more than 8 frames under a still pointer is no loop.
+- **OVL-6**: an anchor is held only where the rect is the trigger's own, as no layout makes an app's copy true.

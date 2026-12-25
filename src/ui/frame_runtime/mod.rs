@@ -23,6 +23,10 @@ use std::time::Duration;
 /// settles in one; the room past it is for a few such edits on consecutive frames.
 pub(crate) const MAX_CARRIED_RELAYOUTS: u8 = 8;
 
+/// [`MAX_CARRIED_RELAYOUTS`] of the frames a moved hover asks for, as a widget that hides while
+/// hovered moves it in each.
+pub(crate) const MAX_CARRIED_HOVERS: u8 = 8;
+
 /// What `WindowFrames::frame` does this frame, decided at entry from fired wake reasons, input
 /// state and prior-frame validity. A paint-only frame with a discarded damage base is
 /// unrepresentable.
@@ -110,6 +114,11 @@ pub(crate) struct FrameRuntime {
     relayout_requested: bool,
     /// How many frames in a row a last pass asked for a relayout; see [`Self::carry_relayout`].
     relayouts_carried: u8,
+    /// How many frames in a row a moved hover asked for; see [`Self::carry_hover`].
+    hovers_carried: u8,
+    /// Whether this frame has a cause besides an ask of the one before it: input, a due wake, a
+    /// follow. What such a frame carries is no loop.
+    driven: bool,
     /// The baseline the retained tree was last recorded under, `None` before the first record.
     recorded: Option<RecordBaseline>,
     /// The preferences this frame runs under, resolved once at its start
@@ -197,18 +206,44 @@ impl FrameRuntime {
     /// Refused: an `assert!`, as in an app with `panic = "abort"` a false alarm costs unsaved work;
     /// a `debug_assert!`, which makes a build differ.
     pub(super) fn carry_relayout(&mut self) -> bool {
-        if !self.relayout_requested {
+        if !self.relayout_requested || self.comes_anyway() {
             self.relayouts_carried = 0;
-            return false;
+            return self.relayout_requested;
         }
         self.relayouts_carried = self.relayouts_carried.saturating_add(1);
         if self.relayouts_carried == MAX_CARRIED_RELAYOUTS + 1 {
             log::error!(
-                "a relayout loop: Ui::request_relayout in the last pass of each of {} frames",
+                "a relayout loop: the last pass of each of {} frames asked for another, by \
+                 Ui::request_relayout or by a layout that moved what the pass read",
                 self.relayouts_carried,
             );
         }
         self.relayouts_carried <= MAX_CARRIED_RELAYOUTS
+    }
+
+    /// Whether a hover this frame's own layout moved, where `moved`, takes the next frame. Bounded
+    /// by [`MAX_CARRIED_HOVERS`] as [`Self::carry_relayout`] is. Refused: a second pass, inside
+    /// which a widget that hides while hovered would swing.
+    pub(super) fn carry_hover(&mut self, moved: bool) -> bool {
+        if !moved || self.comes_anyway() {
+            self.hovers_carried = 0;
+            return moved;
+        }
+        self.hovers_carried = self.hovers_carried.saturating_add(1);
+        if self.hovers_carried == MAX_CARRIED_HOVERS + 1 {
+            log::error!(
+                "a hover loop: what each of {} frames recorded moved another widget under the \
+                 pointer",
+                self.hovers_carried,
+            );
+        }
+        self.hovers_carried <= MAX_CARRIED_HOVERS
+    }
+
+    /// Whether frames come one after another without what this one carries: it had a cause of its
+    /// own, or the next was asked for.
+    const fn comes_anyway(&self) -> bool {
+        self.driven || self.repaint_requested
     }
 
     pub(super) const fn begin_pass(&mut self, pass: RecordPass) {
@@ -291,6 +326,8 @@ impl FrameRuntime {
             || input_forces_record
             || input.close_requested
             || fired_reasons.has_real();
+        self.driven =
+            input_forces_record || input.close_requested || fired_reasons.has_real() || followed;
         let baseline_moved = self.recorded != Some(input.record_baseline);
         let paint_only = !force_full
             && !baseline_moved

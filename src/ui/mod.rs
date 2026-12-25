@@ -12,6 +12,7 @@ mod frame_stats_readout;
 mod host_seam;
 pub(crate) mod inspected_widget;
 pub(crate) mod layer_scope;
+pub(crate) mod layout_reads;
 mod memory;
 mod overlay_stack;
 pub(crate) mod resources;
@@ -98,6 +99,7 @@ use crate::ui::frame_runtime::wake::WakeReasons;
 use crate::ui::host_seam::HostSeam;
 use crate::ui::inspected_widget::InspectedWidget;
 use crate::ui::layer_scope::LayerScope;
+use crate::ui::layout_reads::{LayoutReads, ScrollHold};
 use crate::ui::memory::Memory;
 use crate::ui::overlay_stack::OverlayStack;
 use crate::ui::resources::UiResources;
@@ -137,6 +139,7 @@ pub struct Ui {
     frame_runtime: FrameRuntime,
     host: HostSeam,
     overlays: OverlayStack,
+    layout_reads: LayoutReads,
 }
 
 /// Widget-facing authoring API; mostly one-line delegations to sealed subsystems. The host's side
@@ -152,6 +155,7 @@ impl Ui {
             frame_runtime: FrameRuntime::default(),
             host: HostSeam::default(),
             overlays: OverlayStack::default(),
+            layout_reads: LayoutReads::default(),
         }
     }
 
@@ -492,6 +496,21 @@ impl Ui {
              frame's record, so there is nothing for it to retry",
         );
         self.frame_runtime.request_relayout();
+    }
+
+    /// Record this frame again if its layout leaves less for `hold`'s offset than the scroll was
+    /// clamped to.
+    pub(crate) fn hold_scroll(&mut self, hold: ScrollHold) {
+        self.layout_reads.hold_scroll(hold);
+    }
+
+    /// Record this frame again if its layout moves `trigger`, whose [`Response`] an overlay hangs
+    /// from. A rect that is not the one `trigger` has now came from elsewhere, and no layout makes
+    /// it true.
+    pub(crate) fn hold_anchor(&mut self, trigger: WidgetId, rect: Option<Rect>) {
+        if self.input.arranged.cascade.screen_rect(trigger) == rect {
+            self.layout_reads.anchor(trigger, rect);
+        }
     }
 
     /// Monotonic time of the current frame, accumulated from host `dt`s. Pair with
@@ -1281,8 +1300,8 @@ impl Ui {
 
     /// True when the pointer's hover target is `ancestor` or in its subtree. Occlusion-aware,
     /// empty while another widget holds a press of any button, as
-    /// [`Response::hovered`](crate::Response::hovered) reads, and changes only when a repaint is
-    /// already scheduled.
+    /// [`Response::hovered`](crate::Response::hovered) reads. A change of it asks for a frame,
+    /// also one that a layout made by moving what lies under a still pointer.
     #[inline]
     pub fn is_hover_within(&self, ancestor: WidgetId) -> bool {
         self.input.is_hover_within(ancestor)
@@ -1571,8 +1590,8 @@ pub(crate) mod internals {
         /// Close the input frame as the end of a frame does and return whether input owes another;
         /// for a caller streaming input with no frame recorded between.
         pub(crate) fn end_input_frame(&mut self) -> bool {
-            self.input.settle();
-            self.input.admit_held(self.double_click_interval())
+            let hover_moved = self.input.settle();
+            self.input.admit_held(self.double_click_interval()) || hover_moved
         }
     }
 

@@ -3,7 +3,7 @@
 //! one merged module, a cycle through `scene`, which imports `Sense`, and `cascade`, which this
 //! imports.
 
-mod arranged;
+pub(crate) mod arranged;
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
 pub(crate) mod capture;
@@ -79,6 +79,8 @@ pub(crate) struct Input {
     /// [`Ui::response_for`](crate::Ui::response_for) can skip the interaction half. Taken per
     /// record pass; `false` before the first fill.
     frame_quiescent: bool,
+    /// What [`Self::hovered`] was as the last record pass opened.
+    hover_read: Option<WidgetId>,
     scopes: Scopes,
     policies: Policies,
     /// Whether any event this pass wrote state an earlier-recorded widget could have
@@ -113,6 +115,7 @@ impl Input {
             ime: Ime::default(),
             focus: Focus::default(),
             frame_quiescent: false,
+            hover_read: None,
             scopes: Scopes::default(),
             policies: Policies::default(),
             frame_had_action: false,
@@ -132,6 +135,7 @@ impl Input {
             .resolve(self.focus.focused(), &self.arranged.cascade);
         self.traverse_focus();
         self.snapshot_frame_quiescent();
+        self.hover_read = self.hovered();
     }
 
     /// Move focus for each unclaimed Tab and Shift+Tab ([`KeyClass::Focus`]), removing those
@@ -872,8 +876,10 @@ impl Input {
     }
 
     /// Once-per-frame close-out after the final record pass: recompute hover, drop transient flags,
-    /// evict captured widgets that left the tree.
-    pub(crate) fn settle(&mut self) {
+    /// evict captured widgets that left the tree. Returns whether the pointer now hovers another
+    /// widget than that pass read, as its own layout moved what lies under it.
+    #[must_use]
+    pub(crate) fn settle(&mut self) -> bool {
         self.clear_edges();
         self.scopes.end_frame();
         // `modifiers` persists: a held shift must stay `true` across frames.
@@ -901,6 +907,7 @@ impl Input {
             self.ime.retire();
         }
         self.refresh_pointer_targets();
+        self.hovered() != self.hover_read
     }
 
     /// True when focus sits on `ancestor` or in its subtree, per the arranged frame.

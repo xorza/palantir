@@ -284,15 +284,16 @@ impl<'a> TabStrip<'a> {
             key.hash(&mut order);
         }
         let order = ContentHash::finish(&order);
+        let chevron = overflow == TabOverflow::Menu && overflows(ui, id, items, t);
         let selected_key = selected.map(|slot| items[slot].key);
         // A chip whoever selected it is revealed until it was, once, so a wheel away from it stays.
         let reveal = selected_key.filter(|_| selected_key != last.shown);
         let mut shown = selected_key;
         if let Some(key) = reveal {
             let chip = ui.response_for(Self::chip_id(id, key)).layout_rect;
-            // Last frame's rects are another list's where a tab came, went or moved with the
-            // selection.
-            let settled = chip.is_some() && last.order == order;
+            // The last pass's rects are another list's where a tab came, went or moved with the
+            // selection, and another band's where the chevron came or went beside it.
+            let settled = chip.is_some() && last.order == order && last.chevron == chevron;
             if !settled || chip.is_some_and(|chip| chip.size.w <= 0.0) {
                 shown = last.shown;
             }
@@ -344,7 +345,7 @@ impl<'a> TabStrip<'a> {
                         pass.chip(ui, slot, &mut content);
                     }
                 });
-                if overflow == TabOverflow::Menu {
+                if chevron {
                     pass.overflow_menu(ui);
                 }
             });
@@ -385,6 +386,7 @@ impl<'a> TabStrip<'a> {
             carried: carry,
             shown,
             order,
+            chevron,
         };
         if state != last {
             ui.set_state(id, state);
@@ -432,6 +434,29 @@ struct StripState {
     shown: Option<TabKey>,
     /// The chips last recorded, by key and in order.
     order: ContentHash,
+    /// Whether the overflow chevron was recorded beside them, which narrows their band.
+    chevron: bool,
+}
+
+/// Whether the chips do not fit `strip` without its overflow chevron, or the chevron's menu is
+/// open. The room is taken without the chevron, so whether it shows cannot turn on whether it did.
+/// A new chip has no rect for a pass, and is left out of it.
+fn overflows(ui: &Ui, strip: WidgetId, items: &[TabItem], theme: &TabsTheme) -> bool {
+    let Some(row) = ui.response_for(strip.with("row")).layout_rect else {
+        return false;
+    };
+    let room = (row.size.w - theme.strip_padding.sums().w).max(0.0);
+    let (start, end) = items
+        .iter()
+        .filter_map(|item| {
+            ui.response_for(TabStrip::chip_id(strip, item.key))
+                .layout_rect
+        })
+        .fold((f32::INFINITY, f32::NEG_INFINITY), |(start, end), chip| {
+            (start.min(chip.min.x), end.max(chip.max().x))
+        });
+    // Compared at `EPS` so an exact fit can't flicker the chevron.
+    end - start > room + EPS || Menu::is_open(ui, strip.with("overflow"))
 }
 
 /// The slot an insertion at `x` addresses: the count of chips whose center it has passed; `chips.len()` appends.
@@ -636,32 +661,13 @@ impl StripPass<'_> {
             });
     }
 
-    /// The trailing chevron and its menu, recorded only while the chips do not fit the strip
-    /// without it. The menu lists every chip: visibility comes from last frame's rects, so listing
-    /// only hidden ones would add and drop rows under the open menu.
+    /// The trailing chevron and its menu, recorded only while the chips overflow ([`overflows`]). The menu
+    /// lists every chip: visibility comes from the last pass's rects, so listing only hidden ones
+    /// would add and drop rows under the open menu.
     fn overflow_menu(&mut self, ui: &mut Ui) {
         let strip = self.strip;
         let items = self.items;
-        let Some(row) = ui.response_for(strip.with("row")).layout_rect else {
-            return;
-        };
-        // The room without the chevron, so whether it shows cannot turn on whether it did. A new
-        // chip has no rect for a frame, and is left out of it.
-        let room = (row.size.w - self.theme.strip_padding.sums().w).max(0.0);
-        let (start, end) = items
-            .iter()
-            .filter_map(|item| {
-                ui.response_for(TabStrip::chip_id(strip, item.key))
-                    .layout_rect
-            })
-            .fold((f32::INFINITY, f32::NEG_INFINITY), |(start, end), chip| {
-                (start.min(chip.min.x), end.max(chip.max().x))
-            });
         let button_id = strip.with("overflow");
-        // Compared at `EPS` so an exact fit can't flicker the chevron.
-        if end - start <= room + EPS && !Menu::is_open(ui, button_id) {
-            return;
-        }
         let chevron = self.glyph_button(ui, button_id);
         let t = self.theme;
         let [_, _, band_r, band_b] = t.strip_padding.to_array();

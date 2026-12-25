@@ -707,12 +707,12 @@ fn the_end_keys_reach_past_zoomed_margins() {
 
 /// An offset set before there is a box to clamp it in holds until there is one: over 800 of content
 /// in a 200 view, 400 stays and 9999 comes to 600, and 100 of content leaves 0, all on the first
-/// frame, which records again for it. The farthest offset there is comes to 600 as well, on a
-/// display of scale 2. A scroll at 0 records once.
+/// frame, which records again where the offset moves. The farthest offset there is comes to 600 as
+/// well, on a display of scale 2.
 #[test]
 fn an_offset_set_before_the_first_frame_holds() {
     for (content, set, want, passes) in [
-        (800.0, 400.0, 400.0, 2),
+        (800.0, 400.0, 400.0, 1),
         (800.0, 9999.0, 600.0, 2),
         (800.0, f32::MAX, 600.0, 2),
         (100.0, 400.0, 0.0, 2),
@@ -732,6 +732,51 @@ fn an_offset_set_before_the_first_frame_holds() {
         });
         assert_eq!(read_state(&h).offset().y, want, "{set} over {content}");
         assert_eq!(recorded, passes, "{set} over {content}");
+    }
+}
+
+/// A frame that leaves less to scroll shows its own farthest offset, in a second pass: from 600 over
+/// 800 in a 200 view, content of 300 leaves 100 and a view of 400 leaves 400. A 40 px margin past
+/// the end adds its own, and a zoomable scroll holds what it had in one pass.
+#[test]
+fn a_layout_that_leaves_less_to_scroll_is_clamped_in_its_own_frame() {
+    let id = WidgetId::from_hash("scroll");
+    let scene = |ui: &mut Ui, zoomable: bool, margin: f32, view: f32, content: f32| {
+        let scroll = if zoomable {
+            Scroll::both().zoomable().hidden_bars()
+        } else {
+            Scroll::vertical().content_margin((0.0, 0.0, 0.0, margin))
+        };
+        scroll
+            .id(id)
+            .size((Sizing::fixed(200.0), Sizing::fixed(view)))
+            .show(ui, |ui| {
+                fixed_block(ui, WidgetId::from_hash("content"), 200.0, content);
+            });
+    };
+    for (zoomable, margin, view, content, want, passes) in [
+        (false, 0.0, 200.0, 300.0, 100.0, 2),
+        (false, 0.0, 400.0, 800.0, 400.0, 2),
+        (false, 40.0, 200.0, 300.0, 140.0, 2),
+        (false, 0.0, 200.0, 800.0, 600.0, 1),
+        (true, 0.0, 400.0, 800.0, 600.0, 1),
+    ] {
+        let label = format!("zoomable {zoomable}, margin {margin}, {content} in {view}");
+        let mut h = Harness::mono(SURFACE);
+        h.prime(2, |ui| scene(ui, zoomable, margin, 200.0, 800.0));
+        Scroll::set_offset(h.ui_mut(), id, Vec2::new(0.0, 600.0));
+        h.prime(2, |ui| scene(ui, zoomable, margin, 200.0, 800.0));
+        assert_eq!(read_state(&h).offset().y, 600.0, "premise, {label}");
+        for passes in [passes, 1] {
+            let mut recorded = 0;
+            let report = h.step(|ui| {
+                recorded += 1;
+                scene(ui, zoomable, margin, view, content);
+            });
+            assert_eq!(read_state(&h).offset().y, want, "{label}");
+            assert_eq!(recorded, passes, "{label}");
+            assert!(!report.repaint_requested, "{label}");
+        }
     }
 }
 
@@ -940,6 +985,16 @@ fn a_reveal_pans_every_scroll_around_the_widget() {
             h.frame(|ui| scene(ui, above, zoom, true, true));
             assert_eq!(offsets(&h), want, "it settles, {label}");
         }
+
+        // Mounted with a reveal: the relayout it asks finds the inner scroll in the pass before.
+        let mut h = Harness::mono(SURFACE);
+        h.prime(3, |ui| scene(ui, above, zoom, false, false));
+        Scroll::set_zoom(h.ui_mut(), inner, zoom);
+        h.frame(|ui| {
+            ui.request_relayout();
+            scene(ui, above, zoom, true, true);
+        });
+        assert_eq!(offsets(&h), want, "mounted with a reveal, {label}");
 
         let mut h = Harness::mono(SURFACE);
         Scroll::set_zoom(h.ui_mut(), inner, zoom);

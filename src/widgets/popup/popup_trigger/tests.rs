@@ -1,9 +1,13 @@
 use crate::host::harness::Harness;
+use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::layout::sizing::Sizing;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::overlay_response::OverlayResponse;
+use crate::widgets::block::Block;
 use crate::widgets::button::Button;
+use crate::widgets::panel::Panel;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
 use glam::{UVec2, Vec2};
 
@@ -313,4 +317,68 @@ fn a_menu_reopened_by_its_own_row_stands() {
         let menu = h.rect(Menu::menu_id(id)).map(|rect| rect.min);
         assert_eq!(menu, Some(point), "frame {frame}");
     }
+}
+
+/// An overlay hangs from where its trigger is in the frame's own layout: a trigger at the right edge
+/// of a surface that narrows from 400 to 300 holds the popup where a fresh window of 300 puts it, in
+/// a second pass. A trigger that stands still takes one, and a popup open before its trigger has a
+/// rect shows in that frame.
+#[test]
+fn a_popup_follows_its_trigger_in_the_frame_that_moves_it() {
+    let body = WidgetId::from_hash("popup-body");
+    let scene = |ui: &mut Ui| {
+        Panel::hstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
+            Block::new().auto_id().size((Sizing::FILL, 10.0)).show(ui);
+            let trigger = Button::new().id(trigger_id()).size((40.0, 20.0)).show(ui);
+            PopupTrigger::on(&trigger).show(ui, |ui| {
+                Block::new().id(body).size((30.0, 30.0)).show(ui);
+            });
+        });
+    };
+    let passes = |h: &mut Harness| {
+        let mut passes = 0;
+        let report = h.step(|ui| {
+            passes += 1;
+            scene(ui);
+        });
+        assert!(!report.repaint_requested);
+        passes
+    };
+    let narrow = UVec2::new(300, 300);
+    let mut fresh = Harness::mono(narrow);
+    PopupTrigger::open(fresh.ui_mut(), trigger_id());
+    assert_eq!(passes(&mut fresh), 2, "the trigger got its first rect");
+    let want = fresh.rect(body).expect("the popup shows at once");
+    assert_eq!(passes(&mut fresh), 1);
+    assert_eq!(fresh.rect(body), Some(want));
+
+    let mut h = Harness::mono(SURFACE);
+    passes(&mut h);
+    PopupTrigger::open(h.ui_mut(), trigger_id());
+    assert_eq!(passes(&mut h), 1);
+    assert_eq!(h.rect(body).unwrap().min.x, want.min.x + 100.0);
+    h.resize(narrow);
+    assert_eq!(passes(&mut h), 2);
+    assert_eq!(h.rect(body), Some(want));
+}
+
+/// A trigger whose rect no layout gives, here a copy an app moved, asks for no pass.
+#[test]
+fn a_trigger_rect_of_the_apps_own_asks_for_no_pass() {
+    let mut h = Harness::mono(SURFACE);
+    let mut passes = 0;
+    let mut scene = |ui: &mut Ui| {
+        passes += 1;
+        let mut trigger = Button::new().id(trigger_id()).size((40.0, 20.0)).show(ui);
+        trigger.rect = Some(Rect::new(200.0, 100.0, 10.0, 10.0));
+        PopupTrigger::on(&trigger).show(ui, |ui| {
+            Block::new().auto_id().size((30.0, 30.0)).show(ui);
+        });
+    };
+    h.frame(&mut scene);
+    PopupTrigger::open(h.ui_mut(), trigger_id());
+    for _ in 0..3 {
+        assert!(!h.step(&mut scene).repaint_requested);
+    }
+    assert_eq!(passes, 4);
 }

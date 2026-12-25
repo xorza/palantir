@@ -50,7 +50,54 @@ pub(crate) struct BarGeometry {
     pub(crate) max_offset: f32,
 }
 
+/// The box an offset is solved in: content, viewport, and how far past either edge the offset may
+/// roam.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ScrollBounds {
+    pub(crate) content: Size,
+    pub(crate) viewport: Size,
+    pub(crate) content_margin: Spacing,
+}
+
+impl ScrollBounds {
+    /// How far the content reaches past the viewport at `zoom`, per axis, before any
+    /// fits-in-viewport policy.
+    pub(crate) fn overflow(self, zoom: f32) -> Vec2 {
+        let content = self.content.scaled_by(zoom);
+        Vec2::new(content.w - self.viewport.w, content.h - self.viewport.h)
+    }
+
+    /// The farthest offset a settled scroll holds at `zoom`: its overflow, floored at zero, and the
+    /// margin past it.
+    ///
+    /// Floored first, so the margin only widens the range. The margin on the raw overflow would
+    /// put the far end before the near one once the content fits, shoving it sideways.
+    pub(crate) fn farthest(self, zoom: f32) -> Vec2 {
+        let [_, _, right, bottom] = self.content_margin.to_array();
+        self.overflow(zoom).max(Vec2::ZERO) + Vec2::new(right, bottom) * zoom
+    }
+}
+
 impl ScrollbarsDef {
+    /// The box an offset is solved in, of a scroll arranged at `outer`; `None` where there is none
+    /// to hold it, as while the scroll has no size on a panned axis.
+    pub(crate) fn bounds(
+        &self,
+        outer: Size,
+        content: Size,
+        content_margin: Spacing,
+    ) -> Option<ScrollBounds> {
+        let flat = |axis: Axis| self.axes.pans(axis) && axis.main(outer) <= 0.0;
+        if flat(Axis::X) || flat(Axis::Y) {
+            return None;
+        }
+        Some(ScrollBounds {
+            content,
+            viewport: self.viewport(outer),
+            content_margin,
+        })
+    }
+
     /// The strip the content occupies in an overlay of size `outer`: less gutter and padding.
     pub(crate) fn viewport(&self, outer: Size) -> Size {
         let (reserve, padding) = (self.reserve.sums(), self.padding.sums());

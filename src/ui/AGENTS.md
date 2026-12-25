@@ -38,6 +38,21 @@ Why a frame runs, and what may read one.
   unless a follow is its one cause. Refused: letting any frame that recorded lead, with which two
   spinner windows wake each other for ever; a moved baseline as a cause, with which windows that
   share one settings write would each lead the others.
+- **A stale read of the last layout asks for a relayout, in one place** (`LayoutReads`): a scroll's
+  clamp and an overlay's anchor are checked against the layout the pass made. Flutter does the same
+  for a scroll, whose viewport is laid out again where `applyContentDimensions` returns false
+  ([docs](https://api.flutter.dev/flutter/widgets/ScrollPosition/applyContentDimensions.html)).
+  Refused: clamping in the cascade, which leaves the state, the bars and the hit test on another
+  offset; resolving an anchor in layout, as a trigger's screen rect holds the scroll and zoom the
+  cascade works out after it.
+- **A hover the layout moved takes the next frame, at most 8 in a row.** Flutter hit-tests every
+  mouse again after a frame, as "all objects have potentially moved"
+  ([`updateAllDevices`](https://api.flutter.dev/flutter/rendering/MouseTracker/updateAllDevices.html)).
+  Refused: no bound, with which a widget that hides while hovered asks for ever; a second pass,
+  inside which it would swing.
+- **A run of carried asks counts only the frames nothing else brings.** Input, a due wake, a follow
+  or an animation starts the count again. Refused: a count of frames alone, which takes a long
+  scroll under a still pointer for a loop, and leaves its last frame stale.
 - **`Ui::inspect` inside a record panics**, as the pass has cleared the widgets it reads. Refused:
   an empty list, which reads as "no widgets"; a copy of the last frame's tree, memory and a copy a
   frame for a call nobody makes.

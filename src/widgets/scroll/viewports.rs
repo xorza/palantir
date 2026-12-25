@@ -1,25 +1,42 @@
-//! [`Viewports`]: the scrolls a frame recorded, by which one scroll finds those nested in it.
+//! [`Viewports`]: the scrolls a pass recorded, by which one scroll finds those nested in it.
 
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::ui::Ui;
+use crate::ui::app::RecordPass;
 use crate::widgets::scroll::ScrollFrame;
 use crate::widgets::scroll::scroll_state::{PanBand, ScrollState, WheelPan};
 use glam::Vec2;
 use std::mem;
 
-/// The scrolls the last frame recorded and those this one has so far, each noted before its body,
-/// so an outer one stands before the ones inside it.
+/// The scrolls of the pass whose layout is read and those this pass has so far, each noted before
+/// its body, so an outer one stands before the ones inside it.
 #[derive(Debug, Default)]
 pub(super) struct Viewports {
-    frame: u64,
+    stamp: PassStamp,
     cur: Vec<Viewport>,
     last: Vec<Viewport>,
 }
 
+/// One record pass, told from every other.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct PassStamp {
+    render_frame: u64,
+    pass: RecordPass,
+}
+
+impl PassStamp {
+    pub(super) const fn now(ui: &Ui) -> Self {
+        Self {
+            render_frame: ui.render_frame_idx(),
+            pass: ui.record_pass(),
+        }
+    }
+}
+
 /// One noted scroll. It holds what the scroll authored, never what it measured: a geometry noted
-/// last frame came from the layout of the frame before, and from the offset before that frame's
-/// pan.
+/// in the last pass came from the layout of the pass before, and from the offset before that
+/// pass's pan.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Viewport {
     pub(super) id: WidgetId,
@@ -28,17 +45,13 @@ pub(super) struct Viewport {
 }
 
 impl Viewports {
-    /// Note a scroll before its body. The first note of a new `render_frame` makes the noted rows
-    /// the last frame's; a second pass over a frame notes its scrolls again, each dropping the rows
-    /// from its own on.
-    pub(super) fn note(&mut self, render_frame: u64, viewport: Viewport) {
-        if self.frame != render_frame {
+    /// Note a scroll before its body, in the pass `stamp`. The first note of a new pass makes the
+    /// noted rows the last one's.
+    pub(super) fn note(&mut self, stamp: PassStamp, viewport: Viewport) {
+        if self.stamp != stamp {
             mem::swap(&mut self.cur, &mut self.last);
             self.cur.clear();
-            self.frame = render_frame;
-        }
-        if let Some(at) = self.cur.iter().position(|row| row.id == viewport.id) {
-            self.cur.truncate(at);
+            self.stamp = stamp;
         }
         self.cur.push(viewport);
     }

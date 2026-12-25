@@ -52,7 +52,7 @@ fn end_frame_clears_target_deltas_without_releasing_capacity() {
     assert_eq!(state.pointer.target_deltas.len(), 8);
     let capacity = state.pointer.target_deltas.capacity();
 
-    state.settle();
+    let _ = state.settle();
     assert!(state.pointer.target_deltas.is_empty());
     assert_eq!(state.pointer.target_deltas.capacity(), capacity);
 

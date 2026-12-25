@@ -1,7 +1,8 @@
 //! The scrolling viewport: the widget, its retained offset and zoom ([`scroll_state`]), bar
 //! geometry and drag handling ([`bars`]), and zoom policy ([`zoom_config`]).
 //!
-//! Every frame resolves against the previous frame's arranged geometry ([`ScrollGeometry`]).
+//! Every pass resolves against the arranged geometry of the one before ([`ScrollGeometry`]), and a
+//! settled offset its own layout leaves out of reach takes another ([`ScrollHold`]).
 
 pub(crate) mod bars;
 pub(crate) mod scroll_state;
@@ -26,18 +27,18 @@ use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::math::domain::{self, vec2};
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::node::Node;
-use crate::scene::scrollbars_def::BarGeometry;
-use crate::scene::scrollbars_def::ScrollbarsDef;
+use crate::scene::scrollbars_def::{BarGeometry, ScrollBounds, ScrollbarsDef};
 use crate::theme::scrollbar::ScrollbarTheme;
 use crate::ui::Ui;
+use crate::ui::layout_reads::ScrollHold;
 use crate::widget_core::configurator::Configurator;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::widget::Widget;
 use crate::widgets::axis_keys::{AxisEnd, AxisKeys};
 use crate::widgets::scroll::bars::{BarMode, Bars};
-use crate::widgets::scroll::scroll_state::{PanBand, ScrollBounds, ScrollState, WheelPan};
-use crate::widgets::scroll::viewports::{Viewport, Viewports};
+use crate::widgets::scroll::scroll_state::{PanBand, ScrollState, WheelPan};
+use crate::widgets::scroll::viewports::{PassStamp, Viewport, Viewports};
 use crate::widgets::scroll::zoom_config::{ZoomConfig, ZoomModifier, ZoomPivot};
 use glam::Vec2;
 
@@ -93,16 +94,8 @@ impl ScrollGeometry {
     /// The box an offset is solved in, `None` where there is none to hold it: before the first
     /// layout, and while the scroll has no size on a panned axis, as a collapsed one.
     fn bounds(&self) -> Option<ScrollBounds> {
-        let outer = self.outer?.size;
-        let flat = |axis: Axis| self.bars.axes.pans(axis) && axis.main(outer) <= 0.0;
-        if flat(Axis::X) || flat(Axis::Y) {
-            return None;
-        }
-        Some(ScrollBounds {
-            content: self.content,
-            viewport: self.bars.viewport(outer),
-            content_margin: self.content_margin,
-        })
+        self.bars
+            .bounds(self.outer?.size, self.content, self.content_margin)
     }
 
     /// The layout-space corner of the content at offset 0, of a scroll that has [`Self::bounds`].
@@ -624,7 +617,7 @@ impl<'a> Scroll<'a> {
             band: self.band(),
         };
         let takes_keys = ui.with_singleton::<Viewports, _>(|ui, viewports| {
-            viewports.note(ui.render_frame_idx(), viewport);
+            viewports.note(PassStamp::now(ui), viewport);
             if let Some(child) = self.reveal
                 && let Some(rect) = viewports.reveal_between(ui, id, child)
             {
@@ -653,10 +646,12 @@ impl<'a> Scroll<'a> {
             }
             *state
         });
-        // An offset held from before the first layout is clamped in a second pass, once there is a
-        // box. Not asked for a collapsed scroll, whose rect has no size in any pass.
-        if response.layout_rect.is_none() && state.offset() != Vec2::ZERO {
-            ui.request_relayout();
+        if self.band() == PanBand::Natural && state.offset() != Vec2::ZERO {
+            ui.hold_scroll(ScrollHold {
+                outer: id,
+                bars: geometry.bars_at(&state),
+                content_margin: self.content_margin,
+            });
         }
         // The wheel senses only pannable axes; a zoomable viewport, or one with no box, keeps both.
         let pans = match bounds {

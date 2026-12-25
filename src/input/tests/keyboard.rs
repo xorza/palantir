@@ -596,7 +596,7 @@ fn post_record_clears_keys_but_preserves_modifiers() {
     state.feed(InputEvent::key_down(Key::ArrowLeft));
     let buf_cap_before = state.keyboard.presses.capacity();
 
-    state.settle();
+    let _ = state.settle();
 
     assert!(state.keyboard.presses.is_empty());
     assert_eq!(state.keyboard.presses.capacity(), buf_cap_before);

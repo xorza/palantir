@@ -1496,6 +1496,46 @@ fn the_overflow_chevron_goes_where_the_chips_fit_without_it() {
     assert!(!recorded(&mut h, 1, exact, Visibility::Visible));
 }
 
+/// The tab that first overflows a strip opens whole, beside the chevron it brings: a strip as wide
+/// as its three chips gets a fourth, selected, and shows all of it from the second frame on.
+#[test]
+fn the_chip_that_brings_the_chevron_is_shown_whole() {
+    let frame = |h: &mut Harness, width: f32, count: usize| {
+        h.step(|ui| {
+            let mut items = items(ui);
+            items.push(TabItem::new(TabKey::of(40_u64), ui.intern("delta delta")));
+            items.truncate(count);
+            TabStrip::new(&items)
+                .id(strip_id())
+                .selected_idx(count - 1)
+                .overflow(TabOverflow::Menu)
+                .size((Sizing::fixed(width), Sizing::HUG))
+                .show(ui, |ui, chip| chip.show_label(ui));
+        });
+    };
+    let chip = |key: u64| TabStrip::chip_id(strip_id(), TabKey::of(key));
+    let mut h = Harness::mono(SURFACE);
+    for _ in 0..3 {
+        frame(&mut h, SURFACE.x as f32, 3);
+    }
+    let padding = h.ui().theme().tabs.strip_padding.sums().w;
+    let edge = |h: &Harness, key: u64| h.layout_rect(chip(key)).unwrap();
+    let exact = edge(&h, 30).max().x - edge(&h, 10).min.x + padding;
+    for _ in 0..3 {
+        frame(&mut h, exact, 3);
+    }
+    let chevron = strip_id().with("overflow");
+    assert!(h.rect(chevron).is_none(), "premise: three chips fit");
+    for frames in 1..=4 {
+        frame(&mut h, exact, 4);
+        if frames >= 2 {
+            assert!(h.rect(chevron).is_some(), "after {frames}");
+            let whole = h.layout_rect(chip(40)).unwrap().size.w;
+            assert_eq!(h.rect(chip(40)).unwrap().size.w, whole, "after {frames}");
+        }
+    }
+}
+
 /// The builders set no size the caller did not: `show` lays the fill under the caller's.
 #[test]
 fn a_new_strip_and_view_have_no_authored_size() {

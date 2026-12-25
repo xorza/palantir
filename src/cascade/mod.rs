@@ -171,6 +171,11 @@ impl Cascade {
         &self.entries[(self.planes[at.plane].entries_base + at.node.0) as usize]
     }
 
+    /// Where `id` stands on the surface, or `None` where the latest run holds no such widget.
+    pub(crate) fn screen_rect(&self, id: WidgetId) -> Option<Rect> {
+        self.endpoint(id).map(|at| self.entry(at).rect)
+    }
+
     /// [`Self::endpoint`], answered with no probe when this cascade's pass resolved `id` at
     /// `resolved_at`, the position the reading pass resolved it at. An id names one entry of a
     /// pass, so a match there is the answer, an endpoint or none.

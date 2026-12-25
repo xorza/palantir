@@ -183,6 +183,9 @@ impl TriggerFrame {
         body: impl FnOnce(&mut Ui) -> R,
     ) -> Settled<R> {
         let mut open = self.opening(state.open);
+        if open == Some(Opening::Below) {
+            ui.hold_anchor(self.for_id, self.rect);
+        }
         let anchor = match open {
             Some(Opening::Below) => self.rect.map(Anchor::below),
             Some(Opening::At(point)) => Some(Anchor::at_point(point)),

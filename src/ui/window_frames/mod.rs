@@ -329,6 +329,7 @@ impl WindowFrames {
                 }
             );
             self.ui.input.clear_edges();
+            self.ui.input.refresh_pointer_targets();
             let _ = self.record_pass(app, RecordPass::Second);
             // A modal that first recorded in pass B cancelled an overlay past the frame's last
             // pass: the next frame applies it.
@@ -501,11 +502,13 @@ impl WindowFrames {
         self.ui.input.pre_record();
         self.ui.host.window_requests.begin_pass();
         self.ui.overlays.begin_pass();
+        self.ui.layout_reads.clear();
     }
 
-    /// Record half of a pass: finalize hashes, measure, arrange, cascade. Cascade runs here so
-    /// pass B of a `request_relayout` frame reads pass A's rects via [`Ui::response_for`]. Stale
-    /// cache entries can't match live keys and are reaped in `finalize_frame`.
+    /// Record half of a pass: finalize hashes, measure, arrange, cascade, and ask for a relayout
+    /// where the pass read the layout before it for what this one no longer holds. Cascade runs
+    /// here so pass B of a `request_relayout` frame reads pass A's rects via [`Ui::response_for`].
+    /// Stale cache entries can't match live keys and are reaped in `finalize_frame`.
     fn post_record(&mut self) {
         tracy::zone!("WindowFrames::post_record");
         self.ui.forest.post_record();
@@ -523,6 +526,9 @@ impl WindowFrames {
             },
             &mut self.ui.input.arranged.cascade,
         );
+        if self.ui.layout_reads.is_stale(&self.ui.input.arranged) {
+            self.ui.frame_runtime.request_relayout();
+        }
     }
 
     /// The frame's sweep: diffs seen ids against the last frame, fans `removed` out to per-widget
@@ -536,7 +542,10 @@ impl WindowFrames {
             .memory
             .sweep(removed, self.ui.frame_runtime.render_frame_idx);
 
-        self.ui.input.settle();
+        let hover_moved = self.ui.input.settle();
+        if self.ui.frame_runtime.carry_hover(hover_moved) {
+            self.ui.frame_runtime.request_repaint();
+        }
     }
 }
 

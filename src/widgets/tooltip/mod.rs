@@ -184,6 +184,9 @@ impl<'a> Tooltip<'a> {
         };
         let visible = state == TooltipState::Visible;
 
+        if visible {
+            ui.hold_anchor(trigger_id, trigger_rect);
+        }
         if visible && let Some(trigger_rect) = trigger_rect {
             let anchor = Anchor::below(trigger_rect).with_gap(gap);
             let label = self.label;
