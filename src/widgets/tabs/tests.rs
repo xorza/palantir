@@ -996,17 +996,17 @@ fn a_stale_strip_selection_caps_the_last_chip() {
 
 /// A drag release over another slot reports the move (the view can't reorder
 /// a shared slice) and moves the bound index with it; gaps beside the chip
-/// are no move, off-strip is no drop.
+/// are no move, off-strip is no drop. A view that is not draggable carries nothing.
 #[test]
 fn a_draggable_view_reports_the_slot_a_drag_released_over() {
     type Release = fn(&Harness, WidgetId) -> Vec2;
 
     let view = WidgetId::from_hash("test.reorder");
     let strip = view.with("strip");
-    let record = |ui: &mut Ui, page: &mut usize| -> Edges {
+    let record = |ui: &mut Ui, page: &mut usize, draggable: bool| -> Edges {
         TabbedView::new(page, &PAGES)
             .id(view)
-            .draggable(true)
+            .draggable(draggable)
             .show(ui, |ui, _| {
                 Panel::vstack()
                     .id_salt("page")
@@ -1020,18 +1020,22 @@ fn a_draggable_view_reports_the_slot_a_drag_released_over() {
         reordered: Some(TabMove { from: 0, to: 3 }),
         ..Edges::default()
     };
-    let rows: [(&str, Release, Edges, usize); 3] = [
+    let past_the_last: Release = |h, strip| {
+        let onto = h.center_of(TabStrip::chip_id(strip, TabKey::of(2_u64)));
+        Vec2::new(onto.x + 4.0, onto.y)
+    };
+    let rows: [(&str, bool, Release, Edges, usize); 4] = [
+        ("not draggable", false, past_the_last, Edges::default(), 0),
         (
             "past the last center: the append",
-            |h, strip| {
-                let onto = h.center_of(TabStrip::chip_id(strip, TabKey::of(2_u64)));
-                Vec2::new(onto.x + 4.0, onto.y)
-            },
+            true,
+            past_the_last,
             reordered,
             2,
         ),
         (
             "just past its own center: the gap beside it",
+            true,
             |h, strip| {
                 let own = h.center_of(TabStrip::chip_id(strip, TabKey::of(0_u64)));
                 Vec2::new(own.x + 4.0, own.y)
@@ -1041,6 +1045,7 @@ fn a_draggable_view_reports_the_slot_a_drag_released_over() {
         ),
         (
             "deep in the page: off the strip",
+            true,
             |h, strip| {
                 let onto = h.center_of(TabStrip::chip_id(strip, TabKey::of(2_u64)));
                 Vec2::new(onto.x + 4.0, onto.y + 120.0)
@@ -1049,11 +1054,11 @@ fn a_draggable_view_reports_the_slot_a_drag_released_over() {
             0,
         ),
     ];
-    for (label, release, want, page_after) in rows {
+    for (label, draggable, release, want, page_after) in rows {
         let mut h = Harness::mono(SURFACE);
         let mut page = 0usize;
         h.prime(2, |ui| {
-            record(ui, &mut page);
+            record(ui, &mut page, draggable);
         });
         h.press(
             TabStrip::chip_id(strip, TabKey::of(0_u64)),
@@ -1061,10 +1066,10 @@ fn a_draggable_view_reports_the_slot_a_drag_released_over() {
         );
         h.drag_to(release(&h, strip));
         h.frame(|ui| {
-            record(ui, &mut page);
+            record(ui, &mut page, draggable);
         });
         h.release(PointerButton::Left);
-        let action = h.frame_value(|ui| record(ui, &mut page));
+        let action = h.frame_value(|ui| record(ui, &mut page, draggable));
         assert_eq!(action, want, "{label}");
         assert_eq!(page, page_after, "{label}: the bound page");
     }

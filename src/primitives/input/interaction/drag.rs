@@ -18,11 +18,12 @@ use glam::Vec2;
 /// release, as a stroke's or a carried tab's, drops it, as at a web page's
 /// [`pointercancel`](https://www.w3.org/TR/pointerevents3/#the-pointercancel-event).
 ///
-/// A same-frame stop-and-relatch (release + press + threshold-crossing move in one event batch)
-/// reports the fresh `Started`: the new gesture supersedes the stale stop edge.
+/// Only a widget that senses [`Sense::DRAG`](crate::Sense::DRAG) drags; on another, a press that
+/// slips is a click where it is released on the widget.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Drag {
-    /// No drag on this button: nothing pressed, or a press that hasn't passed the latch threshold.
+    /// No drag on this button: nothing pressed, or a press that hasn't passed the latch threshold
+    /// or whose widget senses no drag.
     #[default]
     None,
     /// One-frame edge: the drag latched this frame; snapshot anchors here.
@@ -39,7 +40,7 @@ pub enum Drag {
     /// One-frame edge: the latched drag ended this frame (release).
     Stopped,
     /// One-frame edge: the latched drag ended this frame with no release: the surface lost focus,
-    /// the widget left the tree, or the release was lost.
+    /// the widget left the tree, the system took the press back, or the release was lost.
     Cut,
 }
 

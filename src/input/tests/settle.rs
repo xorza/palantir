@@ -1,5 +1,5 @@
-//! Which pointer edges buy a same-frame settle (a second record pass): click, drag stop/latch and
-//! `PointerWake::BUTTONS` subscribers do; a bare press and `ReleaseKind::Miss` do not.
+//! Which pointer edges buy a same-frame settle (a second record pass): click, a drag's latch and
+//! end, and `PointerWake::BUTTONS` subscribers do; a bare press and `ReleaseKind::Miss` do not.
 
 use std::time::Duration;
 
@@ -7,9 +7,14 @@ use glam::{UVec2, Vec2};
 
 use crate::host::harness::Harness;
 use crate::input::capture::DRAG_THRESHOLD;
+use crate::input::input_queue::MAX_HELD;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::input_event::InputEvent;
+use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::keyboard::modifiers::Modifiers;
+use crate::primitives::input::pointer::{PointerButton, PointerKind};
+use crate::primitives::input::sense::Sense;
 use crate::primitives::input::watch::PointerWake;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
@@ -26,6 +31,7 @@ fn button(ui: &mut Ui) {
         .id(button_id())
         .label("x")
         .size((100.0, 100.0))
+        .sense(Sense::CLICK | Sense::DRAG)
         .show(ui);
 }
 
@@ -162,22 +168,76 @@ fn a_sustained_drag_tallies_one_settle_for_its_latch_and_none_after() {
     );
 }
 
+/// The button of [`warm`] with a drag latched and settled, the pointer still on it.
+fn dragging() -> Warm {
+    let mut warm = warm(button);
+    let origin = warm.button.center();
+    warm.h.press(origin, PointerButton::Left);
+    assert_eq!(passes(&mut warm.h, button), 1, "a press settles nothing");
+    // Crossing the threshold latches the drag, its own settle arm (`PointerMoved`).
+    warm.h.hover(origin + Vec2::new(DRAG_THRESHOLD + 1.0, 0.0));
+    assert_eq!(passes(&mut warm.h, button), 2, "the latch settles");
+    warm
+}
+
+/// Apps act on a drag's end however it ends, so each settles, with no latch in the batch to mask
+/// it; a press cut before it drags is a miss and does not. A press of the held button shows its
+/// release was lost, and lands a frame after the cut, which adds one pass.
 #[test]
-fn a_drag_settles_on_its_latch_and_again_on_its_stop() {
+fn a_drag_settles_on_its_latch_and_again_on_its_end() {
+    let left = PointerButton::Left;
+    let press = InputEvent::PointerPressed {
+        button: left,
+        kind: PointerKind::Mouse,
+    };
+    for (end, want) in [
+        (InputEvent::PointerReleased(left), 2),
+        (InputEvent::PointerCanceled(left), 2),
+        (InputEvent::SurfaceFocusLost, 2),
+        (press, 3),
+    ] {
+        let Warm { mut h, .. } = dragging();
+        h.frames_mut().on_input(end, Duration::ZERO);
+        assert_eq!(passes(&mut h, button), want, "{end:?}");
+    }
+
+    let Warm { mut h, .. } = dragging();
+    h.frame(|_| {});
+    assert_eq!(passes(&mut h, button), 2, "the widget left the tree");
+
     let Warm {
         mut h,
         button: rect,
     } = warm(button);
-    let origin = rect.center();
+    h.press(rect.center(), left);
+    let _ = passes(&mut h, button);
+    h.on_input(InputEvent::PointerCanceled(left));
+    assert_eq!(passes(&mut h, button), 1, "a cut press settles nothing");
+}
 
-    h.press(origin, PointerButton::Left);
-    assert_eq!(passes(&mut h, button), 1, "a press settles nothing");
-
-    // Crossing the threshold latches the drag, its own settle arm (`PointerMoved`).
-    h.hover(origin + Vec2::new(DRAG_THRESHOLD + 1.0, 0.0));
-    assert_eq!(passes(&mut h, button), 2, "the latch settles");
-
-    // The release is `DragStopped` with no latch in the batch to mask it.
-    h.release(PointerButton::Left);
-    assert_eq!(passes(&mut h, button), 2, "the drag stop settles");
+/// The press that flushes a full queue cuts the drag whose release was lost, and that end settles
+/// as any other. A right press on the button holds back the modifier changes that fill the queue,
+/// and the last held event takes the pointer off the surface, so the left press lands on nothing.
+#[test]
+fn a_drag_cut_by_a_flush_settles() {
+    let Warm {
+        mut h,
+        button: rect,
+    } = dragging();
+    h.press(rect.center(), PointerButton::Right);
+    for idx in 1..MAX_HELD {
+        let mods = [Modifiers::NONE, Modifiers::SHIFT][idx % 2];
+        h.on_input(InputEvent::ModifiersChanged(mods));
+    }
+    h.on_input(InputEvent::PointerLeft);
+    assert_eq!(h.ui().input().held_input_room(), 0, "the queue is full");
+    let press = InputEvent::PointerPressed {
+        button: PointerButton::Left,
+        kind: PointerKind::Mouse,
+    };
+    h.frames_mut().on_input(press, Duration::ZERO);
+    assert!(!h.ui().input().has_held_input(), "the full queue flushed");
+    let left = h.ui().response_for(button_id()).left;
+    assert_eq!(left.drag, Drag::Cut);
+    assert_eq!(passes(&mut h, button), 2);
 }

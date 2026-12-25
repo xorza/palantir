@@ -435,7 +435,9 @@ impl Harness {
                 self.held[button.idx()] = Some(PressOrigin { at, kind });
                 self.last_press = Some(self.time);
             }
-            InputEvent::PointerReleased(button) => self.held[button.idx()] = None,
+            InputEvent::PointerReleased(button) | InputEvent::PointerCanceled(button) => {
+                self.held[button.idx()] = None;
+            }
             InputEvent::SurfaceFocusLost => self.held = [None; PointerButton::COUNT],
             _ => {}
         }

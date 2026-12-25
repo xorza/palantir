@@ -8,8 +8,7 @@ use crate::window::window_placement::WindowPlacement;
 use glam::IVec2;
 
 /// Per-window options for [`Ui::open_window`](crate::Ui::open_window) and the first window of
-/// [`WinitHostBuilder`](crate::WinitHostBuilder). Sizes are [`Size`] in logical pixels; a
-/// position is physical.
+/// [`WinitHostBuilder`](crate::WinitHostBuilder). Sizes are [`Size`] in logical pixels.
 #[derive(Clone, Debug, Default)]
 #[must_use]
 pub struct WindowConfig {

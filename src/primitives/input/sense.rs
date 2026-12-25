@@ -10,7 +10,7 @@ flag_set! {
         const HOVER  = 1 << 0;
         /// Captures press and release.
         const CLICK  = 1 << 1;
-        /// Threshold-latched drag gestures.
+        /// Threshold-latched drag gestures: a press on a widget without it never drags.
         const DRAG   = 1 << 2;
         /// Horizontal wheel/touchpad scroll deltas.
         ///

@@ -1359,6 +1359,7 @@ InputEvent
         PointerLeft
         PointerPressed { button: PointerButton, kind: PointerKind }
         PointerReleased(PointerButton)
+        PointerCanceled(PointerButton)
         Scroll(WheelDelta)
         Pinch(ZoomFactor)
         KeyDown { key: Key, repeat: bool, physical: Key, text: KeyText }

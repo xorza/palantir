@@ -160,7 +160,7 @@ fn hits_track_only_sensing_or_focusable_rows_in_paint_order() {
     // One walk must agree with the two separate filters (the press path resolves both from one
     // scan). `focus` is empty: the press stopped at the disabled row.
     let press = h.ui().cascade().hit_test_press(pos);
-    assert_eq!(press.click, Some(disabled));
+    assert_eq!(press.click.map(|target| target.id), Some(disabled));
     assert_eq!(
         press.focus, None,
         "a disabled press focuses nothing under it"

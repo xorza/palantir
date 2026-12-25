@@ -23,7 +23,8 @@ its only substitution.
   and does nothing with.
 - **A press focuses what it hit or a focusable ancestor of it**, never what lies under a cover.
 - **An event waits while one of its frame reads the state it changes.** A move waits for a press or
-  release, an arrow for typed keys, a composition for a Tab. Cost: one frame, once a gesture.
+  release, a drag's end for the travel it came with, an arrow for typed keys, a composition for a
+  Tab. Cost: one frame, once a gesture.
   Refused: holding the pointer's leaving alone, with which a press reads the place a later move took
   it to.
 - **A press says whether a mouse or a finger made it, and a finger has its own limits**, 18 px to a
@@ -33,12 +34,19 @@ its only substitution.
   mouse's 5 px loses 12 of 20 double taps (`docs/research/2026-12-23-touch-slop.md`). Price: two
   quick taps up to 100 px apart on one widget are a double click. Refused: wider limits for both,
   which make a mouse's drag start late; the kind on every pointer event, which only a press reads.
-- **A drag cut off is not a release.** The surface losing focus, the widget leaving the tree and a
-  lost release end a drag as `Drag::Cut` and `PointerEdge::DragCut`. A widget whose value moved with
+- **Only a widget that senses `DRAG` latches a drag.** A press on any other that slips is a click if
+  it is released on the widget, as Qt's button clicks wherever inside it the release lands
+  ([`qabstractbutton.cpp`](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qabstractbutton.cpp)).
+  Refused: a check in each click-only widget that reads a drag, which leaves the lost clicks; a
+  click bounded by distance, as egui's `max_click_dist`.
+- **A drag cut off is not a release.** The surface losing focus, the widget leaving the tree, a lost
+  release and a touch the system takes back (`InputEvent::PointerCanceled`) end a drag as
+  `Drag::Cut` and `PointerEdge::DragCut`. A widget whose value moved with
   the drag commits where it got to; a gesture that acts on the release alone, as a carried tab,
   drops, as a web page drops one at
   [`pointercancel`](https://www.w3.org/TR/pointerevents3/#the-pointercancel-event). Refused: one end
-  for both, with which a switch to another application in mid-stroke makes the edit.
+  for both, with which a switch to another application in mid-stroke makes the edit; a cancel read
+  from a release with no position, which a mouse let go outside the window also is.
 - **Activation**: Space and Enter fold into one left click, a toggle takes Space alone, as
   WAI-ARIA leaves Enter to the form; a focused widget takes those keys and no letter, as a Qt or
   GTK button accepts only the keys it acts on.

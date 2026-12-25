@@ -1,5 +1,6 @@
 //! [`Keyboard`]: the keys down, this frame's presses and releases, and the modifiers.
 
+use crate::input::watches::Watches;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::key_text::KeyText;
@@ -21,6 +22,8 @@ pub(super) struct Keyboard {
     /// of one pair is a lost release and holds nothing more, so a host that drops releases
     /// cannot grow the list past its keyboard. Persists across frames.
     pub(super) held: Vec<HeldKey>,
+    /// This frame's releases of the keys watched: a release no one watches wakes no frame, so kept
+    /// it would read as one of some later frame.
     pub(super) released: Vec<Key>,
     /// Persists across frames; updated only on `ModifiersChanged` and a focus loss.
     pub(super) modifiers: Modifiers,
@@ -34,21 +37,29 @@ impl Keyboard {
         }
     }
 
-    pub(super) fn release(&mut self, key: Key) -> bool {
+    /// End one hold of `key`, and say whether that made an edge: it was held, and `watches` names
+    /// it.
+    pub(super) fn release(&mut self, key: Key, watches: &Watches) -> bool {
         let Some(idx) = self.held.iter().position(|held| held.key == key) else {
             return false;
         };
         self.held.swap_remove(idx);
-        self.released.push(key);
-        true
+        let watched = watches.watches_key(key);
+        if watched {
+            self.released.push(key);
+        }
+        watched
     }
 
-    /// The surface lost the keyboard: no modifier is down, and every held key ends, with its
-    /// release edge, as Bevy's `ButtonInput` reports it.
-    pub(super) fn lose_surface(&mut self) {
+    /// The surface lost the keyboard: no modifier is down, and every held key ends, as Bevy's
+    /// `ButtonInput` reports it. Says whether that made an edge, as [`Self::release`] does.
+    pub(super) fn lose_surface(&mut self, watches: &Watches) -> bool {
         self.modifiers = Modifiers::NONE;
+        let before = self.released.len();
+        let ended = self.held.drain(..).map(|held| held.key);
         self.released
-            .extend(self.held.drain(..).map(|held| held.key));
+            .extend(ended.filter(|&key| watches.watches_key(key)));
+        self.released.len() > before
     }
 
     /// Type `text` in place among the presses as if each character had its own key, a piece of

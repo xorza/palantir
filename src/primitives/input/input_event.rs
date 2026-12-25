@@ -30,6 +30,9 @@ pub enum InputEvent<'a> {
     },
     /// A button came back up.
     PointerReleased(PointerButton),
+    /// The system took the press back, as it cancels a touch: the gesture is cut, not released
+    /// ([`Drag::Cut`](crate::Drag::Cut)), and nothing is clicked.
+    PointerCanceled(PointerButton),
     /// A wheel or touchpad turn: pixel-precise (`MouseScrollDelta::PixelDelta`) or notched
     /// (`MouseScrollDelta::LineDelta`), negated so positive `y` scrolls content *down*; the
     /// consuming widget applies its line and page steps.
@@ -91,6 +94,7 @@ impl<'a> InputEvent<'a> {
             Self::PointerLeft => InputEvent::PointerLeft,
             Self::PointerPressed { button, kind } => InputEvent::PointerPressed { button, kind },
             Self::PointerReleased(button) => InputEvent::PointerReleased(button),
+            Self::PointerCanceled(button) => InputEvent::PointerCanceled(button),
             Self::Scroll(delta) => InputEvent::Scroll(delta),
             Self::Pinch(factor) => InputEvent::Pinch(factor),
             Self::KeyDown {
@@ -124,6 +128,7 @@ impl<'a> InputEvent<'a> {
             | Self::PointerLeft
             | Self::PointerPressed { .. }
             | Self::PointerReleased(_)
+            | Self::PointerCanceled(_)
             | Self::KeyDown { .. }
             | Self::KeyUp { .. }
             | Self::ModifiersChanged(_)
@@ -207,6 +212,7 @@ mod tests {
                 kind: PointerKind::Mouse,
             },
             InputEvent::PointerReleased(PointerButton::Right),
+            InputEvent::PointerCanceled(PointerButton::Left),
             InputEvent::KeyDown {
                 key: Key::Char('a'),
                 repeat: false,
@@ -233,7 +239,7 @@ mod tests {
         }
         // No `_` arm: a new variant fails to compile until indexed, and the count
         // fails until it has a case.
-        let mut covered = [false; 12];
+        let mut covered = [false; 13];
         for event in ok {
             assert!(event.is_valid(), "{event:?}");
             let idx = match event {
@@ -249,6 +255,7 @@ mod tests {
                 InputEvent::ImePreedit(_) => 9,
                 InputEvent::ImeCommit(_) => 10,
                 InputEvent::KeyUp { .. } => 11,
+                InputEvent::PointerCanceled(_) => 12,
             };
             covered[idx] = true;
         }

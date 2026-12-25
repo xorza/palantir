@@ -242,7 +242,7 @@ impl Translator {
                 // where it lifted, so its press ends as a cancel does.
                 if held {
                     emit(InputEvent::PointerLeft);
-                    emit(InputEvent::PointerReleased(PointerButton::Left));
+                    emit(InputEvent::PointerCanceled(PointerButton::Left));
                 }
                 self.finger = Some(touch.id);
                 emit(InputEvent::PointerMoved(logical));
@@ -265,13 +265,11 @@ impl Translator {
                 emit(InputEvent::PointerLeft);
                 PointerTrace::Gone
             }
-            // Left first, so the release hit-tests nothing and the press ends as a
-            // gesture cut off does (`Capture::abandon_press`): no click, but a drag
-            // under way still stops.
+            // Left first, as an end holds a move behind it for a frame.
             TouchPhase::Cancelled if held => {
                 self.finger = None;
                 emit(InputEvent::PointerLeft);
-                emit(InputEvent::PointerReleased(PointerButton::Left));
+                emit(InputEvent::PointerCanceled(PointerButton::Left));
                 PointerTrace::Gone
             }
             _ => PointerTrace::Unchanged,

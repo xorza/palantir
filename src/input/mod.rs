@@ -20,7 +20,7 @@ mod watches;
 
 use crate::cascade::{TabDir, TabDomain};
 use crate::input::arranged::Arranged;
-use crate::input::capture::ReleaseKind;
+use crate::input::capture::{PressMotion, ReleaseKind};
 use crate::input::event_outcome::EventOutcome;
 use crate::input::focus::{Focus, FocusCause, FocusEntry};
 use crate::input::ime::Ime;
@@ -79,7 +79,6 @@ pub(crate) struct Input {
     /// [`Ui::response_for`](crate::Ui::response_for) can skip the interaction half. Taken per
     /// record pass; `false` before the first fill.
     frame_quiescent: bool,
-    held_text: String,
     scopes: Scopes,
     policies: Policies,
     /// Whether any event this pass wrote state an earlier-recorded widget could have
@@ -114,7 +113,6 @@ impl Input {
             ime: Ime::default(),
             focus: Focus::default(),
             frame_quiescent: false,
-            held_text: String::new(),
             scopes: Scopes::default(),
             policies: Policies::default(),
             frame_had_action: false,
@@ -272,7 +270,7 @@ impl Input {
     /// The widget the pointer hovers, under every button's capture ([`Pointer::hovered`]).
     #[inline]
     pub(crate) fn hovered(&self) -> Option<WidgetId> {
-        self.pointer.hovered()
+        self.pointer.hovered(&self.arranged.cascade)
     }
 
     #[inline]
@@ -425,9 +423,8 @@ impl Input {
     }
 
     /// Every edge the pointer produced this frame, widget by widget, from the same capture state
-    /// as [`Ui::response_for`](crate::Ui::response_for). Three slots per button, at most two
-    /// filled. A widget the arranged frame holds disabled has none: the press still latched on
-    /// it, so nothing behind it takes the input.
+    /// as [`Ui::response_for`](crate::Ui::response_for). A widget the arranged frame holds disabled
+    /// has none: the press still latched on it, so nothing behind it takes the input.
     #[inline]
     pub(crate) fn pointer_actions(&self) -> impl Iterator<Item = PointerAction> + '_ {
         let cascade = &self.arranged.cascade;
@@ -527,10 +524,10 @@ impl Input {
         if self.queue.is_full() {
             while let Some(held) = self.queue.front() {
                 self.queue.pop_front();
-                self.cut_held_press(&held.event);
+                self.cut_lost_release(&held.event);
                 self.apply_held(held, double_click);
             }
-            self.cut_held_press(&event);
+            self.cut_lost_release(&event);
             self.apply(event, double_click, now);
         } else {
             self.queue.defer(event, now);
@@ -540,12 +537,12 @@ impl Input {
         }
     }
 
-    /// Before a flush applies `event` unready ([`InputQueue::is_full`]): a press after a lost
-    /// release cuts its gesture off, as [`Self::wait_out_lost_release`] does, though the cut and
-    /// the press then share a frame, so the cut notes no edge of its own.
-    fn cut_held_press(&mut self, event: &InputEvent<'_>) {
+    /// Where `event` shows a lost release, cut that gesture off. A flush does so as it applies
+    /// `event` ([`InputQueue::is_full`]), so the cut and the press share a frame.
+    fn cut_lost_release(&mut self, event: &InputEvent<'_>) {
         if let Some(button) = self.lost_release(event) {
-            self.pointer.capture_mut(button).abandon_press();
+            let outcome = self.cut_gesture(button);
+            self.raise(outcome);
         }
     }
 
@@ -561,34 +558,36 @@ impl Input {
         }
     }
 
-    /// End `button`'s held press as a cut-off gesture, not as a release that hit-tests a click
-    /// nobody made; its end is an edge of the frame it lands in.
-    fn cut_gesture(&mut self, button: PointerButton) {
-        self.pointer.capture_mut(button).abandon_press();
+    /// End `button`'s held press, if any, as a cut-off gesture, not as a release that hit-tests a
+    /// click nobody made; its end is an edge of the frame it lands in.
+    fn cut_gesture(&mut self, button: PointerButton) -> EventOutcome {
+        let Some(kind) = self.pointer.capture_mut(button).abandon_press() else {
+            return EventOutcome::default();
+        };
         self.queue.note_capture(button);
+        EventOutcome {
+            repaint: true,
+            settles: kind.is_action(),
+        }
     }
 
-    /// Where `event`, which [`Self::ready`] refused, shows a lost release: cut that gesture now,
-    /// so the frame the press waits for sees its end first.
+    /// [`Self::cut_lost_release`] for an `event` [`Self::ready`] refused, as soon as a cancel may
+    /// land, so the frame before the one `event` waits for sees the gesture's end.
     fn wait_out_lost_release(&mut self, event: &InputEvent<'_>) {
-        if self.queue.admits(event)
-            && let Some(button) = self.lost_release(event)
+        if self
+            .lost_release(event)
+            .is_some_and(|button| self.queue.admits(&InputEvent::PointerCanceled(button)))
         {
-            self.cut_gesture(button);
-            self.signal_since_last_frame.raise(InputSignal::Repaint);
+            self.cut_lost_release(event);
         }
     }
 
     fn apply_held(&mut self, held: HeldEvent, double_click: Duration) {
-        if held.event.text().is_none() {
-            self.apply(held.event, double_click, held.at);
-            return;
-        }
-        let mut text = mem::take(&mut self.held_text);
-        text.clear();
-        text.push_str(self.queue.text(held.text));
-        self.apply(held.event.with_text(&text), double_click, held.at);
-        self.held_text = text;
+        // Out for the call: `apply` holds no event, so it writes no text.
+        let text = mem::take(&mut self.queue.text);
+        let event = held.event.with_text(&text[held.text.range()]);
+        self.apply(event, double_click, held.at);
+        self.queue.text = text;
     }
 
     /// Whether `event` applies this frame (see [`InputQueue`]): the queue admits it, and it is no
@@ -616,7 +615,8 @@ impl Input {
             self.queue.pop_front();
             self.apply_held(held, double_click);
         }
-        self.signal_since_last_frame != InputSignal::None || !self.queue.is_empty()
+        self.signal_since_last_frame >= self.policies.input.record_threshold()
+            || !self.queue.is_empty()
     }
 
     /// Apply `event`, which the queue admitted, and say whether it asks for a frame.
@@ -636,6 +636,7 @@ impl Input {
                 self.on_pointer_pressed(button, kind, double_click, now)
             }
             InputEvent::PointerReleased(button) => self.on_pointer_released(button),
+            InputEvent::PointerCanceled(button) => self.cut_gesture(button),
             InputEvent::Scroll(wheel) => self.on_scroll(wheel),
             InputEvent::Pinch(factor) => self.on_pinch(factor),
             InputEvent::KeyDown {
@@ -656,10 +657,7 @@ impl Input {
                 EventOutcome::repaint(self.ime.owner.is_some())
             }
             InputEvent::KeyUp { key } => {
-                if !self.keyboard.release(key) {
-                    return InputDelta::default();
-                }
-                EventOutcome::repaint(self.watches.watches_key(key))
+                EventOutcome::repaint(self.keyboard.release(key, &self.watches))
             }
             InputEvent::SurfaceFocusLost => self.on_surface_focus_lost(),
             InputEvent::ModifiersChanged(m) => {
@@ -667,28 +665,34 @@ impl Input {
                 EventOutcome::repaint(self.watches.keyboard_mask.contains(KeyboardWake::MODIFIER))
             }
         };
-        if outcome.repaint {
-            self.signal_since_last_frame.raise(InputSignal::Repaint);
-        }
-        self.frame_had_action |= outcome.settles;
+        self.raise(outcome);
         InputDelta {
             repaint_requested: outcome.repaint,
         }
     }
 
+    fn raise(&mut self, outcome: EventOutcome) {
+        if outcome.repaint {
+            self.signal_since_last_frame.raise(InputSignal::Repaint);
+        }
+        self.frame_had_action |= outcome.settles;
+    }
+
     fn on_pointer_moved(&mut self, p: Vec2) -> EventOutcome {
         let prev = self.pointer.targets;
-        let latched = self.pointer.move_to(p);
+        let motions = self.pointer.move_to(p);
         for button in PointerButton::ALL {
-            if latched[button.idx()] {
-                self.queue.note_capture(button);
+            match motions[button.idx()] {
+                PressMotion::Still => {}
+                PressMotion::Latched => self.queue.note_capture(button),
+                PressMotion::Traveled => self.queue.note_travel(button),
             }
         }
         self.refresh_pointer_targets();
         let move_watched = self.push_pointer_event(PointerWake::MOVE, Some(p), PointerEvent::Moved);
         EventOutcome {
             repaint: self.pointer.targets != prev || self.pointer.any_press() || move_watched,
-            settles: latched.contains(&true),
+            settles: motions.contains(&PressMotion::Latched),
         }
     }
 
@@ -730,6 +734,9 @@ impl Input {
             }
             None => cap.break_run(),
         }
+        if buttons_watched {
+            self.queue.note_delta();
+        }
         // Focus updates on the left button only, via a separate hit test (focusability is
         // independent of clickability).
         let prev_focus = self.focus.focused();
@@ -739,7 +746,8 @@ impl Input {
                 (None, FocusPolicy::ClearOnMiss) => None,
                 (None, FocusPolicy::PreserveOnMiss) => prev_focus,
             };
-            self.focus.press(next, hit, &self.arranged.cascade);
+            self.focus
+                .press(next, hit.map(|target| target.id), &self.arranged.cascade);
         }
         // A press on inert surface is a no-op, so `OnDelta` stays on the paint-anim path.
         EventOutcome {
@@ -758,16 +766,16 @@ impl Input {
         let kind = self
             .pointer
             .capture_mut(button)
-            .release_on(|| cascade.hit_test_press(pointer_pos?).click);
-        // A `Miss` tears down a capture only one widget reads, which the settle rule
-        // excludes; `Click` and `DragStopped` are edges apps act on, so they settle.
-        let settles = kind.is_some_and(|kind| kind != ReleaseKind::Miss);
+            .release_on(|| Some(cascade.hit_test_press(pointer_pos?).click?.id));
         let buttons_watched = self.push_pointer_event(PointerWake::BUTTONS, pointer_pos, |pos| {
             PointerEvent::Released { pos, button }
         });
+        if buttons_watched {
+            self.queue.note_delta();
+        }
         EventOutcome {
             repaint: was_captured || buttons_watched,
-            settles: settles || buttons_watched,
+            settles: kind.is_some_and(ReleaseKind::is_action) || buttons_watched,
         }
     }
 
@@ -809,7 +817,7 @@ impl Input {
             || self.watches.keyboard_mask.contains(KeyboardWake::KEY);
         if observable {
             self.keyboard.presses.push(press);
-            self.queue.note_key(key, text);
+            self.queue.note_key(press);
         }
         EventOutcome::settle(observable)
     }
@@ -828,23 +836,18 @@ impl Input {
     fn on_surface_focus_lost(&mut self) -> EventOutcome {
         // The platform stops reporting modifiers while another surface is focused, so a
         // stale value is not observable.
-        let observable = self.keyboard.modifiers != Modifiers::NONE
-            || self.pointer.any_press()
-            || !self.ime.text.is_empty()
-            || self
-                .keyboard
-                .held
-                .iter()
-                .any(|held| self.watches.watches_key(held.key));
-        self.keyboard.lose_surface();
+        let mut outcome = EventOutcome::repaint(
+            self.keyboard.modifiers != Modifiers::NONE || !self.ime.text.is_empty(),
+        );
+        outcome.repaint |= self.keyboard.lose_surface(&self.watches);
         for button in PointerButton::ALL {
-            if self.pointer.capture(button).is_pressed() {
-                self.cut_gesture(button);
-            }
+            let cut = self.cut_gesture(button);
+            outcome.repaint |= cut.repaint;
+            outcome.settles |= cut.settles;
         }
         // The input method's composition belongs to the surface that had the keyboard.
         self.ime.retire();
-        EventOutcome::repaint(observable)
+        outcome
     }
 
     /// Read and reset [`Self::frame_had_action`]; the frame loop uses it to decide on a discarded
@@ -881,11 +884,11 @@ impl Input {
             let vanished = cap
                 .pressed_on()
                 .is_some_and(|target| !self.arranged.cascade.contains(target));
-            if vanished {
-                cap.abandon_press();
+            if vanished && let Some(kind) = cap.abandon_press() {
                 // The release edge belongs to the next frame; raise the signal so it records
                 // instead of dropping the edge.
                 self.signal_since_last_frame.raise(InputSignal::Repaint);
+                self.frame_had_action |= kind.is_action();
             }
         }
         if self.focus.reconcile(&self.arranged.cascade) {
@@ -969,7 +972,7 @@ impl Input {
             return state;
         }
 
-        state.pointer_over = self.pointer.hovered() == Some(id);
+        state.pointer_over = self.pointer.hovers(id, &self.arranged.cascade);
 
         for button in PointerButton::ALL {
             *state.button_mut(button) = self.pointer.capture(button).button_state(id, transform);

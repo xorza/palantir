@@ -42,24 +42,23 @@ fn keydown_pushes_onto_frame_keys_with_current_modifiers() {
     let mut state = Input::new();
     state.set_focus(forged_focus());
 
-    state.feed(InputEvent::ModifiersChanged(Modifiers::CTRL));
-    state.feed(InputEvent::key_down(Key::Char('a')));
-    state.feed(InputEvent::ModifiersChanged(Modifiers::NONE));
     state.feed(InputEvent::KeyDown {
         key: Key::Char('b'),
         repeat: true,
         physical: Key::Other,
         text: KeyText::from_char('b'),
     });
+    state.feed(InputEvent::ModifiersChanged(Modifiers::CTRL));
+    state.feed(InputEvent::key_down(Key::Char('a')));
 
     let presses = &state.keyboard.presses;
     assert_eq!(presses.len(), 2);
-    assert_eq!(presses[0].key, Key::Char('a'));
-    assert!(presses[0].mods.contains(Modifiers::CTRL));
-    assert!(!presses[0].repeat);
-    assert_eq!(presses[1].key, Key::Char('b'));
-    assert!(!presses[1].mods.contains(Modifiers::CTRL));
-    assert!(presses[1].repeat);
+    assert_eq!(presses[0].key, Key::Char('b'));
+    assert!(!presses[0].mods.contains(Modifiers::CTRL));
+    assert!(presses[0].repeat);
+    assert_eq!(presses[1].key, Key::Char('a'));
+    assert!(presses[1].mods.contains(Modifiers::CTRL));
+    assert!(!presses[1].repeat);
 }
 
 /// An app that declares **no scope at all** reads every chord: routing a chord to "the scope the

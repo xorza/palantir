@@ -154,3 +154,17 @@ fn a_read_key_wakes_on_its_press_and_release() {
         "a key no one reads"
     );
 }
+
+/// A release no one watches wakes no frame, so a later frame that runs for another reason reads
+/// none: Q goes down and up, or the surface loses the keyboard, while nothing reads Q.
+#[test]
+fn an_unwatched_release_is_forgotten() {
+    let q = Key::Char('q');
+    for end in [InputEvent::KeyUp { key: q }, InputEvent::SurfaceFocusLost] {
+        let mut h = Harness::mono(UVec2::new(64, 48));
+        h.frame(|_| {});
+        assert!(!h.key_down(q).repaint_requested, "{end:?}: the press");
+        assert!(!h.on_input(end).repaint_requested, "{end:?}");
+        assert_eq!(states(&mut h, q), [false, false, false], "{end:?}");
+    }
+}

@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 17 batches, 117 items
+- [Part 2: Plan](#part-2-plan): 16 batches, 106 items
 
 # Part 1: Proposal
 
@@ -34,9 +34,7 @@ Ordered by what they cost a person using an app.
    does before a zoom. (LAY-1, DMG-1, DMG-2, REN-1, SHP-1, SHP-2, SHP-3; DMG-3, API-2, API-3, API-6
    and REN-3 are why no test saw them)
 2. **The end of a gesture shares a frame with what it ends.** A frame shows one state a button, so a
-   release that lands with a move hides the move, a canceled touch reads as a release, and a close
-   filed in the first of two frames is overwritten by the second. The latch itself asks nobody
-   whether the widget drags. (INP-1, INP-2, INP-3, INP-8, INP-9, API-1, EDT-3, EDT-5, HRN-3, HRN-4)
+   close filed in the first of two frames is overwritten by the second. (EDT-3, EDT-5, HRN-3, HRN-4)
 3. **A pass reads the last layout, and nothing asks whether this one kept it true.** Hover, a
    scroll's clamp, a popup's anchor, a strip's overflow and a nested scroll's place all come from the
    layout before. When the new one moves them, the frame ends and no other is asked for. (UI-1,
@@ -146,61 +144,6 @@ fn run_state(anchor: TextAnchor, padding: Spacing, shaped: ShapedText) -> Conten
 ```
 
 `truth` exists for the oracle alone, so a wrong row hash is no longer wrong on both sides.
-
-### Input: presses, their travel and their end
-
-```rust
-// src/cascade/mod.rs
-pub(crate) struct PressTarget { pub(crate) id: WidgetId, pub(crate) sense: Sense }
-pub(crate) struct PressTargets { pub(crate) click: Option<PressTarget>, pub(crate) focus: Option<WidgetId> }
-
-// src/input/capture.rs
-struct Press { target: WidgetId, drag: PressDrag, /* … */ }
-/// Where a press stands on the way to a drag.
-enum PressDrag {
-    /// Its target senses no `DRAG`: travel ends the multi-click run and nothing else.
-    Never,
-    /// Not past the threshold yet.
-    Pending,
-    Started,
-    Active,
-}
-/// What one pointer move did to a button's press.
-pub(super) enum PressMotion {
-    Still,
-    /// It latched the drag now.
-    Latched,
-    /// It carried a drag latched before.
-    Traveled,
-}
-impl Capture {
-    pub(super) fn begin_press(&mut self, target: PressTarget, pos: Vec2, kind: PointerKind,
-                              now: Duration, interval: Duration);
-    pub(super) fn travel_to(&mut self, pos: Vec2) -> PressMotion;
-}
-
-// src/input/input_queue/mod.rs
-pub(crate) struct InputQueue {
-    /// Buttons whose latched drag moved this frame: its end waits, so the travel is read first.
-    traveled: [bool; PointerButton::COUNT],
-    // …
-}
-impl InputQueue {
-    pub(super) const fn note_travel(&mut self, button: PointerButton);
-    pub(super) fn note_key(&mut self, press: KeyPress);       // a command is `!press.types_text()`
-}
-
-// src/primitives/input/…: pub enum InputEvent                                   (public)
-    /// The system took the press back, as it cancels a touch: the gesture is cut, not released.
-    PointerCanceled(PointerButton),
-```
-
-A press latches a drag only when its target senses `DRAG`; `begin_press` is the one place that reads the
-sense, as it picks `Never` or `Pending`. A press that may not drag and one that did are thus one enum,
-and cannot both hold. Past the threshold a `Never` press ends its run and takes the count 1, so a
-slipped second press is no double click. `traveled` holds back a release, a cancel and a lost focus,
-never a move, so a drag still takes all its moves of a frame. `Input::held_text` goes: `apply_held`
-takes `queue.text` out for the call and puts it back.
 
 ### What a pass read from the layout before it
 
@@ -668,7 +611,6 @@ WinitHost<T>
          │        │  ├─ owns Memory { StateMap, AnimationMap, GpuViews ─ shared GpuPaintRef }
          │        │  ├─ owns Input { Arranged { Layout, Cascade }, Pointer { captures }, Keyboard, Ime,
          │        │  │              Focus, Scopes, Policies, Watches, InputQueue (at most 1024 events) }
-         │        │  │                                               held_text: gone
          │        │  ├─ owns LayoutReads (new)
          │        │  ├─ owns FrameRuntime { Wakes: 2 times (new), RecordBaseline }
          │        │  ├─ owns OverlayStack
@@ -795,14 +737,14 @@ window_event(WindowId, WindowEvent)                                             
 ├─ Window::on_window_event(..) -> bool ─ Translator::translate ─ WindowFrames::on_input
 │  └─ Input::on_input(InputEvent) -> InputDelta                                   input
 │     ├─ InputQueue::admits(&InputEvent) -> bool      a release, a cancel and a lost focus wait for
-│     │                                               `traveled` too (new)
+│     │                                               `traveled` too
 │     └─ apply
-│        ├─ on_pointer_pressed ─ Cascade::hit_test_press(Vec2) -> PressTargets { click: PressTarget } (new)
-│        │  └─ Capture::begin_press(PressTarget, ..) (new)
-│        ├─ on_pointer_moved ─ Pointer::move_to(Vec2) -> [PressMotion; N] (new)
-│        │  └─ InputQueue::note_capture | note_travel(PointerButton) (new)
+│        ├─ on_pointer_pressed ─ Cascade::hit_test_press(Vec2) -> PressTargets { click: PressTarget }
+│        │  └─ Capture::begin_press(PressTarget, ..)
+│        ├─ on_pointer_moved ─ Pointer::move_to(Vec2) -> [PressMotion; N]
+│        │  └─ InputQueue::note_capture | note_travel(PointerButton)
 │        ├─ on_pointer_released ─ Capture::release_on(..) -> Option<ReleaseKind>
-│        └─ on_pointer_canceled ─ cut_gesture (new)
+│        └─ on_pointer_canceled ─ cut_gesture
 ├─ CloseRequested   ─ WinitRuntime::draw(slot, FrameTurn::Close)        ─┐
 └─ RedrawRequested  ─ WinitRuntime::draw(slot, FrameTurn::Redraw)        ─┤       [f]
    WinitRuntime::draw(..) -> Result<(), WinitHostError> <─────────────────┘
@@ -850,7 +792,7 @@ WindowFrames::record(FrameSpec, &mut T) -> RecordedFrame                        
 └─ close_frame(FramePlan, ..) -> RecordedFrame
    ├─ DamageEngine::compute(..) | compute_paint_only(..) -> Option<Damage>
    ├─ Cascade::min_paint_animation_wake ─ Wakes::set_step(Option<Duration>) (new)
-   ├─ Input::admit_held(Duration) -> bool            asks only at the policy's threshold (new)
+   ├─ Input::admit_held(Duration) -> bool            asks only at the policy's threshold
    └─ leads: the plan leads, or ImageRegistry::epoch moved in the record (new)
 
 LayoutEngine::run, one node                                                       layout
@@ -1048,15 +990,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
   by the rule every widget follows; a press still stops at it, as a press goes to the topmost widget that
   clicks or drags. Refused: the 4 px limit; a drag that stopped over the barrier read as a second kind of
   click.
-- **`InputEvent::PointerCanceled(PointerButton)`** (`INP-2`), a new public variant: a touch the system takes
-  back cuts its gesture. [Pointer Events](https://www.w3.org/TR/pointerevents3/) keeps `pointercancel`
-  apart from `pointerup`. Refused: reading it from a release with no position, which a mouse let go outside
-  the window also is.
-- **Only a widget that senses `DRAG` latches a drag** (`API-1`). Travel leaves a click-only press a click if
-  it is released on the widget, as Qt's button clicks wherever inside it the release lands
-  ([`qabstractbutton.cpp`](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qabstractbutton.cpp)).
-  Refused: a check in the tab alone, which leaves the lost clicks and asks one of each click-only widget
-  that reads a drag; a click bounded by distance, as egui's `max_click_dist`.
 - **The hash keeps FxHasher and folds each word first.** On one laptop processor the fold costs up to
   0.2 ns a word on short runs and nothing on long ones. Refused: another hasher, which the module's doc
   measured against; folding in `Vec2` alone, as `Rect`, `SizeSpec` and `F16x4` pack words the same way;
@@ -1160,19 +1093,18 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 4 Press and release | nothing |
-| 5 Reads of the last layout | 4 |
+| 5 Reads of the last layout | nothing |
 | 6 Layout offers | nothing |
 | 7 The width that binds a run | 6 |
 | 8 Snapping and draw order | nothing |
 | 9 Strokes and thin shapes | 8 |
-| 10 Overlays | 4, 5 |
+| 10 Overlays | 5 |
 | 11 Shared resources | nothing |
 | 12 Moves | nothing |
 | 13 Frame runtime and host seam | 11, 12 |
-| 14 Fields and numbers | 4 |
+| 14 Fields and numbers | nothing |
 | 15 Scroll, splitter, dock | 5 |
-| 16 Harness and driver | 4 |
+| 16 Harness and driver | nothing |
 | 17 Device memory and timing | 13 |
 | 18 Backend structure, no behavior change | 17 |
 | 19 Oracle, order test, benches | 6, 7, 11, 12 |
@@ -1181,59 +1113,8 @@ aliases, from its folder; an item that changes a public signature or its documen
 Two runs no test can stand in for remain beside their items: the image band bench on a desktop GPU
 (`GPU-1`); the glass goldens with the pixel dropped (`ATL-5`). Two more check work that has landed: a
 close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
-another, on macOS, Windows and Linux.
-
-## Batch 4: Press and release
-
-Files: `input/`, `cascade/mod.rs`, `primitives/input/`, `host/winit/input/translator/`,
-`widgets/text_edit/mod.rs`, `widgets/tabs/tests.rs`, `window/window_config.rs`.
-
-- [ ] **INP-1** `input/input_queue/mod.rs:97`, `input/mod.rs:679`: a release that shares a frame with a
-  move of a drag latched before hides that move. **Seen:** a value dragged to 50 commits 30. It reaches
-  every reader of `Drag::delta`. Target: `traveled`, `note_travel`, `PressMotion`; a cut for a lost
-  release (`wait_out_lost_release`) waits the same way. Tests in `input/tests/trickle.rs`: latch at +10,
-  idle, then +280 and the release together read `Active((280, 0))`, then `Stopped`; with
-  `SurfaceFocusLost`, then `Cut`; a second move of a frame lands in it. A `DragValue` at speed 1 ends at
-  280 with one commit.
-- [ ] **API-1** `input/capture.rs:75,147`, `cascade/mod.rs:238`: a drag latches on a widget that senses
-  clicks alone. **Seen:** a 4 px slip loses a button's click, and a default `TabbedView` dragged from
-  page 0 shows page 2. Target: `PressTarget`, `PressDrag::{Never, Pending}`; a slipped press counts 1. A
-  `DRAG`-only widget keeps its still release as a click, on which the splitter's double click rests.
-  `TextEdit` adds `DRAG` (`widgets/text_edit/mod.rs:169`), as it selects while held. Tests on a 100×40
-  target, press (50, 20): `CLICK` released at (54, 20) clicks with `Drag::None`; `CLICK | DRAG` stops
-  and does not click; `CLICK` released at (200, 20) does not click. A `draggable: false` row in
-  `a_draggable_view_reports_the_slot_a_drag_released_over` gives no edge and page 0; a dock whose
-  `draggable` says no emits no `MoveTab`. `host/harness/tests/input.rs:274`,
-  `widgets/button/tests.rs:264` and `input/tests/drag.rs`'s `build_clickable` move to a target that
-  drags. A second press slipped 4 px within the interval clicks with count 1. In the editor app, the doc
-  of `drag_handles` says that the latch ignores the sense; it changes when the app takes this version.
-- [ ] **INP-2** `host/winit/input/translator/mod.rs:243,271`: a canceled touch is sent as a release, so
-  the tab it carries drops. Target: `InputEvent::PointerCanceled`, admitted as a release, applied through
-  `cut_gesture`; the comments there become true. Tests: a latched drag canceled reads `Drag::Cut` and
-  `[DragCut]`; an unlatched press reads no click and no edge.
-- [ ] **INP-3** `input/keyboard.rs:42,50`: a release nobody watches is kept until some frame runs.
-  **Seen:** a later, unrelated frame reads `key_released` as true. Target: keep only keys
-  `Watches::watches_key` names. Test: no reader, Q down and up, then a frame reads
-  `[false, false, false]`; the same with the focus lost.
-- [ ] **INP-4** `input/pointer.rs:42`: pressing a widget over its own `HOVER` child drops the widget's
-  hover, **seen**. Target: under a capture by `T` the hover is `T` when the hover target is `T` or inside
-  it. Test: `is_hover_within(parent)` stays true through the press, and the child's `hovered()` is false.
-- [ ] **INP-6** `input/input_queue/mod.rs:130`: a key with text under Alt is not taken for a command, so
-  a key typed after `Alt+D` goes to the old focus. Target: `note_key` over `types_text`. Test: `Alt+D`,
-  then `x`: two frames of one press each.
-- [ ] **INP-8** `input/mod.rs:527`: the documents of `capture.rs:187`, `drag.rs`, `pointer_edge.rs` and
-  `pointer_button_phase.rs` disagree on whether one frame can hold an end and a press. Target: one
-  statement on `InputQueue`, that only a full queue of 1024 does so, and links to it.
-- [ ] **INP-9** `input/mod.rs:726,754`: a watched press or release on nothing does not hold back a
-  modifier change. Target: `note_delta` where `buttons_watched` and nothing was hit. Test: a press on
-  empty surface, then Ctrl: the first frame reads no modifier, the second Ctrl.
-- [ ] **INP-10** `input/mod.rs:619`: a held event that changes nothing asks for a full record. Target: ask
-  at `policies.input.record_threshold()` or with a queue left. Test: a click and then a move over inert
-  surface cost one frame fewer under `OnDelta`, the same under `Always`.
-- [ ] **INP-11** `input/mod.rs:82,582`: `held_text` copies each held text for the borrow checker alone.
-  Target: take `queue.text` for the call and put it back.
-- [ ] **INP-12** `window/window_config.rs:11` says a position is physical, which is false on macOS. Drop
-  the clause.
+another, on macOS, Windows and Linux. When the editor app takes this version, the doc of its
+`drag_handles` changes, as it says that the latch ignores the sense.
 
 ## Batch 5: Reads of the last layout
 
@@ -1432,7 +1313,7 @@ Files: `widget_core/{overlay_scope,menu_landing}.rs`, `widget_core/widget/mod.rs
   true in that frame alone.
 - [ ] **OVL-7** `widget_core/overlay_scope.rs:187`: a press outside that slips 4 px dismisses nothing.
   Target: the barrier of `record` and the root of `Modal` sense `Sense::ABSORB_POINTER` less `DRAG`, so the
-  press never latches (`API-1`) and `barrier_clicked` stays as it is; correct the docs of `record` and of
+  press never latches and `barrier_clicked` stays as it is; correct the docs of `record` and of
   `ABSORB_POINTER`, which name the barrier's sense. Tests: press, move 10 px, release on the barrier
   dismisses; on the panel it does not; a press on the panel never does; a press the system cancels does
   not; a widget below the barrier that drags gets no edge.

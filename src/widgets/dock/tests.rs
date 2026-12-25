@@ -952,6 +952,26 @@ fn a_drop_classifies_into_strip_slots_join_and_wedges() {
 #[derive(Debug, Default)]
 struct Labels;
 
+/// [`Labels`], with no tab draggable.
+#[derive(Debug)]
+struct Fixed;
+
+impl DockTabs for Fixed {
+    type Tab = Tab;
+
+    fn label(&mut self, ui: &mut Ui, tab: Tab) -> InternedStr {
+        Labels.label(ui, tab)
+    }
+
+    fn body(&mut self, ui: &mut Ui, tab: Tab, size: Option<Size>) {
+        Labels.body(ui, tab, size);
+    }
+
+    fn draggable(&mut self, _tab: Tab) -> bool {
+        false
+    }
+}
+
 impl DockTabs for Labels {
     type Tab = Tab;
 
@@ -1564,6 +1584,35 @@ fn a_tab_moved_to_another_group_mid_drag_ends_its_carry() {
             assert_eq!(d.layout().nodes, moved.layout().nodes, "nothing moved");
         }
     }
+}
+
+/// A tab dropped on the pane's right wedge splits it, and one its application keeps in place is not
+/// carried and moves nothing.
+#[test]
+fn only_a_draggable_tab_moves() {
+    fn drop_right(mut tabs: impl DockTabs<Tab = Tab>) -> usize {
+        let mut d = seeded();
+        let mut h = Harness::mono(SURFACE);
+        let strip = d.primary().id.strip_id(dock());
+        let mut record = |h: &mut Harness| {
+            h.prime(2, |ui| {
+                DockView::new(dock(), &mut d).show(ui, &mut tabs);
+            });
+        };
+        record(&mut h);
+        h.press(
+            TabStrip::chip_id(strip, TabKey::of(Tab::Preferences)),
+            PointerButton::Left,
+        );
+        record(&mut h);
+        h.drag_to(Vec2::new(SURFACE.x as f32 - 4.0, 200.0));
+        record(&mut h);
+        h.release(PointerButton::Left);
+        record(&mut h);
+        d.groups().count()
+    }
+    assert_eq!(drop_right(Labels), 2);
+    assert_eq!(drop_right(Fixed), 1);
 }
 
 /// A chip drag's carried tab is kept on the dock's own id and leaves with it.

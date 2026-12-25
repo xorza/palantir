@@ -281,6 +281,8 @@ fn a_copy_mid_drag_leaves_the_drag_going() {
     h.frame(Field::PADDED.scene(&mut buf));
     assert_eq!(buf, "helQld");
     h.release(PointerButton::Left);
+    let left = h.response_in(editor, Field::PADDED.scene(&mut buf)).left;
+    assert!(!left.clicked(), "a drag across the text clicks nothing");
 }
 
 #[test]

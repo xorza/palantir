@@ -98,8 +98,15 @@ pub(crate) enum TabDomain {
 /// the press, so `focus` is whatever sat above it, `None` if nothing did.
 #[derive(Default, Clone, Copy, Debug)]
 pub(crate) struct PressTargets {
-    pub(crate) click: Option<WidgetId>,
+    pub(crate) click: Option<PressTarget>,
     pub(crate) focus: Option<WidgetId>,
+}
+
+/// The widget a press lands on, and what it senses, which decides whether the press may drag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PressTarget {
+    pub(crate) id: WidgetId,
+    pub(crate) sense: Sense,
 }
 
 /// Topmost interactive row under a point for each independent sense filter
@@ -239,7 +246,10 @@ impl Cascade {
         let mut targets = PressTargets::default();
         for row in self.hits_under(pos) {
             if targets.click.is_none() && Sense::clicks(row.sense) {
-                targets.click = Some(row.widget_id);
+                targets.click = Some(PressTarget {
+                    id: row.widget_id,
+                    sense: row.sense,
+                });
                 if row.disabled {
                     break;
                 }
@@ -248,7 +258,7 @@ impl Cascade {
                 && row.focusable
                 && targets
                     .click
-                    .is_none_or(|click| self.is_within(click, row.widget_id))
+                    .is_none_or(|click| self.is_within(click.id, row.widget_id))
             {
                 targets.focus = Some(row.widget_id);
             }

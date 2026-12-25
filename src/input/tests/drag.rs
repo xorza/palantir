@@ -3,6 +3,8 @@ use crate::input::capture::DRAG_THRESHOLD;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::drag::Drag;
+use crate::primitives::input::interaction::pointer_button_phase::PointerButtonPhase;
+use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
 use crate::primitives::input::interaction::pointer_edge::PointerEdge;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
@@ -174,12 +176,12 @@ fn held_is_rect_independent_unlike_pressed() {
 fn a_drag_survives_the_pointer_leaving_the_surface() {
     let s = UVec2::new(200, 200);
     let mut h = Harness::mono(s);
-    h.frame(build_clickable);
+    h.frame(build_draggable);
     h.press(Vec2::new(40.0, 40.0), PointerButton::Left);
     h.drag_to(Vec2::new(90.0, 40.0));
     h.pointer_left();
 
-    let r = h.response_in(id(), build_clickable);
+    let r = h.response_in(id(), build_draggable);
     assert_eq!(r.left.drag.delta(), Some(Vec2::new(50.0, 0.0)));
     assert!(r.left.drag.is_live(), "the capture is still latched");
     assert!(
@@ -190,12 +192,12 @@ fn a_drag_survives_the_pointer_leaving_the_surface() {
     // Re-entering with the button held resumes the same drag; the real release
     // fires the stop edge.
     h.hover(Vec2::new(100.0, 40.0));
-    let r = h.response_in(id(), build_clickable);
+    let r = h.response_in(id(), build_draggable);
     assert_eq!(r.left.drag.delta(), Some(Vec2::new(60.0, 0.0)));
     assert!(!r.left.drag.started(), "re-entry resumes, not re-latches");
 
     h.release(PointerButton::Left);
-    let r = h.response_in(id(), build_clickable);
+    let r = h.response_in(id(), build_draggable);
     assert!(r.left.drag.stopped());
 }
 
@@ -494,19 +496,24 @@ fn the_pointer_edges_tell_a_release_from_a_cut() {
             Drag::Cut,
             PointerEdge::DragCut,
         ),
+        (
+            InputEvent::PointerCanceled(PointerButton::Left),
+            Drag::Cut,
+            PointerEdge::DragCut,
+        ),
     ] {
         let mut h = Harness::mono(UVec2::new(200, 200));
-        h.frame(build_clickable);
+        h.frame(build_draggable);
         h.press(Vec2::new(40.0, 40.0), PointerButton::Left);
-        h.frame(build_clickable);
+        h.frame(build_draggable);
         h.drag_to(Vec2::new(80.0, 40.0));
-        h.frame(build_clickable);
+        h.frame(build_draggable);
         h.on_input(end);
         let mut read = || {
             let passes = h.frame_passes(|ui| {
                 let edges = ui.pointer_actions().map(|action| (action.id, action.edge));
                 let read = (edges.collect::<Vec<_>>(), ui.response_for(id()).left.drag);
-                build_clickable(ui);
+                build_draggable(ui);
                 read
             });
             passes.a().clone()
@@ -516,23 +523,114 @@ fn the_pointer_edges_tell_a_release_from_a_cut() {
     }
 }
 
+/// The system taking back a press that has not dragged clicks nothing, and a cancel of a button not
+/// held is nothing.
+#[test]
+fn a_canceled_press_clicks_nothing() {
+    let mut h = Harness::mono(UVec2::new(200, 200));
+    h.frame(build_draggable);
+    let read = |h: &mut Harness| {
+        let passes = h.frame_passes(|ui| {
+            build_draggable(ui);
+            (ui.pointer_actions().count(), ui.response_for(id()).left)
+        });
+        *passes.a()
+    };
+    let cancel = InputEvent::PointerCanceled(PointerButton::Left);
+    assert!(!h.on_input(cancel).repaint_requested, "nothing was held");
+    h.press(Vec2::new(40.0, 40.0), PointerButton::Left);
+    h.frame(build_draggable);
+    assert!(h.on_input(cancel).repaint_requested);
+    let missed = PointerButtonState::new(PointerButtonPhase::Up { click: None }, Drag::None);
+    assert_eq!(read(&mut h), (0, missed));
+    h.press(Vec2::new(40.0, 40.0), PointerButton::Left);
+    assert!(read(&mut h).1.held(), "the harness forgot the press too");
+}
+
+/// Only a widget that senses `DRAG` drags. A press at (50, 20) on a 100×40 target, moved the 4 px
+/// threshold or 150 px off it, then released there:
+#[test]
+fn only_a_widget_that_senses_a_drag_drags() {
+    let (click, both) = (Sense::CLICK, Sense::CLICK | Sense::DRAG);
+    let started = |x: f32| Drag::Started {
+        delta: Vec2::new(x, 0.0),
+    };
+    for (sense, travel, drag, click, stopped) in [
+        (click, 4.0, Drag::None, Some(1), Drag::None),
+        (click, 150.0, Drag::None, None, Drag::None),
+        (both, 4.0, started(4.0), None, Drag::Stopped),
+        (both, 3.99, Drag::None, Some(1), Drag::None),
+        (Sense::DRAG, 0.0, Drag::None, Some(1), Drag::None),
+        (Sense::DRAG, 4.0, started(4.0), None, Drag::Stopped),
+    ] {
+        let label = format!("{sense:?} moved {travel}");
+        let target = |ui: &mut Ui| {
+            Panel::hstack().auto_id().show(ui, |ui| {
+                Panel::hstack()
+                    .id(id())
+                    .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                    .sense(sense)
+                    .show(ui, |_| {});
+            });
+        };
+        let mut h = Harness::mono(UVec2::new(400, 200));
+        h.frame(target);
+        let press = Vec2::new(50.0, 20.0);
+        h.press(press, PointerButton::Left);
+        h.frame(target);
+        h.hover(press + Vec2::new(travel, 0.0));
+        assert_eq!(h.response_in(id(), target).left.drag, drag, "{label}");
+        h.release(PointerButton::Left);
+        assert_eq!(
+            h.response_in(id(), target).left,
+            PointerButtonState::new(PointerButtonPhase::Up { click }, stopped),
+            "{label}: the end"
+        );
+    }
+}
+
+/// A second press that slips past the threshold clicks as a first one, not as a double click, and
+/// the press after it starts a run of its own. All land in one double-click interval.
+#[test]
+fn a_slipped_second_press_is_no_double_click() {
+    let mut h = Harness::mono(UVec2::new(200, 200));
+    h.frame(build_clickable);
+    let at = Vec2::new(50.0, 50.0);
+    let clicked = |h: &mut Harness| {
+        h.release(PointerButton::Left);
+        h.response_in(id(), build_clickable).left.click_count()
+    };
+    h.press(at, PointerButton::Left);
+    h.frame(build_clickable);
+    assert_eq!(clicked(&mut h), 1);
+    h.press(at, PointerButton::Left);
+    let left = h.response_in(id(), build_clickable).left;
+    assert_eq!(left.press_count(), 2, "premise: the press chains");
+    h.hover(at + Vec2::new(4.0, 0.0));
+    h.frame(build_clickable);
+    assert_eq!(clicked(&mut h), 1, "the slip ends the run");
+    h.press(at, PointerButton::Left);
+    let left = h.response_in(id(), build_clickable).left;
+    assert_eq!(left.press_count(), 1, "and the next press starts one");
+}
+
 /// A capture evicted because its widget left the tree still ends through an edge, and not a
 /// release's. Dropping the press alone would lose the commit of `Slider` and `DragValue`, which
 /// commit on the drag's end, when a widget skips a frame mid-drag.
 #[test]
 fn a_capture_evicted_mid_drag_ends_cut() {
     let mut h = Harness::mono(UVec2::new(200, 200));
-    h.frame(build_clickable);
+    h.frame(build_draggable);
     h.press(Vec2::new(40.0, 40.0), PointerButton::Left);
     h.drag_to(Vec2::new(90.0, 40.0));
     assert!(
-        h.response_in(id(), build_clickable).left.drag.is_live(),
+        h.response_in(id(), build_draggable).left.drag.is_live(),
         "the drag is live before the widget goes away",
     );
 
     h.frame(|_| {});
 
-    let r = h.response_in(id(), build_clickable);
+    let r = h.response_in(id(), build_draggable);
     assert_eq!(r.left.drag, Drag::Cut, "eviction owes the end edge");
     assert_eq!(
         r.left.click_count(),
@@ -544,11 +642,11 @@ fn a_capture_evicted_mid_drag_ends_cut() {
 #[test]
 fn a_capture_evicted_before_the_drag_threshold_reports_no_click() {
     let mut h = Harness::mono(UVec2::new(200, 200));
-    h.frame(build_clickable);
+    h.frame(build_draggable);
     h.press(Vec2::new(40.0, 40.0), PointerButton::Left);
     h.frame(|_| {});
 
-    let r = h.response_in(id(), build_clickable);
+    let r = h.response_in(id(), build_draggable);
     assert_eq!(r.left.click_count(), 0, "no click without a release on it");
     assert_eq!(r.left.drag, Drag::None, "and no drag to end");
     assert!(!r.left.held(), "the capture is gone");
@@ -561,13 +659,13 @@ fn surface_focus_loss_ends_every_capture_and_clears_modifiers() {
     use crate::primitives::input::keyboard::modifiers::Modifiers;
 
     let mut h = Harness::mono(UVec2::new(200, 200));
-    h.frame(build_clickable);
+    h.frame(build_draggable);
     h.on_input(InputEvent::ModifiersChanged(Modifiers::CTRL));
     h.press(Vec2::new(40.0, 40.0), PointerButton::Left);
     h.drag_to(Vec2::new(90.0, 40.0));
 
     h.on_input(InputEvent::SurfaceFocusLost);
-    let r = h.response_in(id(), build_clickable);
+    let r = h.response_in(id(), build_draggable);
     assert_eq!(
         r.left.drag,
         Drag::Cut,
@@ -582,5 +680,5 @@ fn surface_focus_loss_ends_every_capture_and_clears_modifiers() {
 
     // The harness's own record of the press ends with it, so the button presses again.
     h.press(Vec2::new(40.0, 40.0), PointerButton::Left);
-    assert!(h.response_in(id(), build_clickable).left.held());
+    assert!(h.response_in(id(), build_draggable).left.held());
 }

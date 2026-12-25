@@ -272,11 +272,15 @@ fn an_activation_key_under_a_held_press_keeps_the_gesture() {
     use crate::primitives::input::interaction::pointer_button_state::PointerButtonState;
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::pointer::PointerButton;
+    use crate::primitives::input::sense::Sense;
     use crate::ui::Ui;
     use glam::Vec2;
 
     let id = WidgetId::from_hash("button");
-    let record = |ui: &mut Ui| Button::new().id(id).size((80.0, 30.0)).show(ui).left;
+    let record = |ui: &mut Ui| {
+        let button = Button::new().id(id).size((80.0, 30.0));
+        button.sense(Sense::CLICK | Sense::DRAG).show(ui).left
+    };
     let mut h = Harness::mono(UVec2::new(200, 80));
     let _ = h.frame_value(record);
     let at = h.center_of(id);

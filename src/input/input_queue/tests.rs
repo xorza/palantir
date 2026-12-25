@@ -3,6 +3,7 @@ use crate::primitives::input::ime_preedit::ImePreedit;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
@@ -38,13 +39,24 @@ fn admit(queue: &mut InputQueue, event: &InputEvent<'_>) -> bool {
         return false;
     }
     match *event {
-        InputEvent::PointerPressed { button, .. } | InputEvent::PointerReleased(button) => {
-            queue.note_capture(button);
-        }
+        InputEvent::PointerPressed { button, .. }
+        | InputEvent::PointerReleased(button)
+        | InputEvent::PointerCanceled(button) => queue.note_capture(button),
         InputEvent::Scroll(_) | InputEvent::Pinch(_) => {
             queue.note_delta();
         }
-        InputEvent::KeyDown { key, text, .. } => queue.note_key(key, text),
+        InputEvent::KeyDown {
+            key,
+            repeat,
+            physical,
+            text,
+        } => queue.note_key(KeyPress {
+            key,
+            mods: Modifiers::NONE,
+            repeat,
+            physical,
+            text,
+        }),
         InputEvent::ImeCommit(_) => queue.note_text(),
         InputEvent::PointerMoved(_)
         | InputEvent::PointerLeft
@@ -382,7 +394,7 @@ fn a_held_ime_event_keeps_its_own_text() {
         && admit(&mut queue, &held.event)
     {
         queue.pop_front();
-        let event = held.event.with_text(queue.text(held.text));
+        let event = held.event.with_text(&queue.text[held.text.range()]);
         got.push(format!("{event:?}"));
     }
     assert_eq!(
@@ -395,7 +407,7 @@ fn a_held_ime_event_keeps_its_own_text() {
     );
     queue.defer(InputEvent::ImeCommit("z"), Duration::ZERO);
     let held = queue.front().expect("held");
-    assert_eq!(queue.text(held.text), "z");
+    assert_eq!(&queue.text[held.text.range()], "z");
     assert_eq!(queue.text.len(), 1, "the buffer restarted rather than grew");
 
     // A stream that never empties the queue: each pop leaves the read text behind until it is
@@ -411,7 +423,7 @@ fn a_held_ime_event_keeps_its_own_text() {
     let held: Vec<_> = queue
         .pending
         .iter()
-        .map(|held| queue.text(held.text))
+        .map(|held| &queue.text[held.text.range()])
         .collect();
     assert_eq!(held, ["cd", "ef"]);
 }

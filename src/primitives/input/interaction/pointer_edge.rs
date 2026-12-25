@@ -2,11 +2,8 @@
 
 /// What happened, as an *edge*: something that became true this frame.
 ///
-/// **A second walk, not a projection of [`PointerButtonPhase`].** A widget's phase is one value
-/// per frame, so press-release-press collapses to the live press there; here the release still
-/// reports its click. Both read one `ReleaseKind`.
-///
-/// [`PointerButtonPhase`]: crate::PointerButtonPhase
+/// The edges [`PointerButtonPhase`](crate::PointerButtonPhase) and [`Drag`](crate::Drag) show on
+/// one widget, for whoever asks about them all.
 ///
 /// **Edges only.** A drag's travel is a level, read off that widget's `Response`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

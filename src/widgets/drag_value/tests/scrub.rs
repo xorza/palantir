@@ -95,6 +95,29 @@ fn a_scrub_cut_off_commits_where_it_got_to() {
     assert_eq!(canonical, 30.0);
 }
 
+/// A flick commits where it was let go, not where the last frame saw it: latched at +10 from 0, then
+/// moved to +280 and released before the next frame, at a speed of 1 the value ends at 280, stored
+/// by one commit.
+#[test]
+fn a_flick_commits_the_travel_its_release_came_with() {
+    let id = WidgetId::from_hash("dv-flick");
+    let mut h = Harness::mono(UVec2::new(400, 100));
+    let mut canonical = 0.0_f64;
+    deferred_frame(&mut h, id, &mut canonical, SCRUB);
+    h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
+    h.drag_to(Vec2::new(60.0, 20.0));
+    deferred_frame(&mut h, id, &mut canonical, SCRUB);
+    deferred_frame(&mut h, id, &mut canonical, SCRUB);
+    h.drag_to(Vec2::new(330.0, 20.0));
+    h.release(PointerButton::Left);
+    let mut commits = 0;
+    for _ in 0..3 {
+        let s = deferred_frame(&mut h, id, &mut canonical, SCRUB);
+        commits += s.count_where(|e| e.committed);
+    }
+    assert_eq!((canonical, commits), (280.0, 1));
+}
+
 /// A scrub back to where it began stores the value it began from, digits past the decimals and all,
 /// and commits nothing: 0.1234 out 5 px at 0.1 stores 0.62 at two decimals, back at 0 it is 0.1234.
 #[test]

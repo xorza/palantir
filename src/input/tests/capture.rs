@@ -1,14 +1,22 @@
 //! The press-run rule on its own: whether a press chains onto the last one, at the interval's and
 //! the radius's edges.
 
-use crate::input::capture::{Capture, DOUBLE_CLICK_INTERVAL, DOUBLE_CLICK_RADIUS, PressRun};
+use crate::cascade::PressTarget;
+use crate::input::capture::{
+    Capture, DOUBLE_CLICK_INTERVAL, DOUBLE_CLICK_RADIUS, PressMotion, PressRun,
+};
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::pointer::PointerKind;
+use crate::primitives::input::sense::Sense;
 use glam::Vec2;
 use std::time::Duration;
 
 fn target() -> WidgetId {
     WidgetId::from_hash("target")
+}
+
+const fn sensing(id: WidgetId, sense: Sense) -> PressTarget {
+    PressTarget { id, sense }
 }
 
 /// Each row presses once after a run of `count` presses on `target` at the origin at time zero,
@@ -122,7 +130,13 @@ fn a_press_chains_inside_the_window_and_radius_on_the_same_target() {
             PointerKind::Mouse,
             count,
         ));
-        cap.begin_press(on, pos, PointerKind::Mouse, now, interval);
+        cap.begin_press(
+            sensing(on, Sense::CLICK),
+            pos,
+            PointerKind::Mouse,
+            now,
+            interval,
+        );
         assert_eq!(cap.press_count(), Some(want), "{label}");
         assert_eq!(
             cap.run(),
@@ -136,7 +150,7 @@ fn a_press_chains_inside_the_window_and_radius_on_the_same_target() {
 fn a_first_press_starts_a_run_at_one() {
     let mut cap = Capture::default();
     cap.begin_press(
-        target(),
+        sensing(target(), Sense::CLICK),
         Vec2::ONE,
         PointerKind::Mouse,
         Duration::from_secs(3),
@@ -151,7 +165,8 @@ fn a_first_press_starts_a_run_at_one() {
 fn a_finger_and_a_mouse_keep_their_own_limits() {
     let at = |x: f32| Vec2::new(x, 0.0);
     let press = |cap: &mut Capture, kind, x| {
-        cap.begin_press(target(), at(x), kind, Duration::ZERO, DOUBLE_CLICK_INTERVAL);
+        let on = sensing(target(), Sense::DRAG);
+        cap.begin_press(on, at(x), kind, Duration::ZERO, DOUBLE_CLICK_INTERVAL);
         cap.press_count()
     };
     for (x, mouse, finger) in [(5.0, 2, 2), (5.01, 1, 2), (100.0, 1, 2), (100.01, 1, 1)] {
@@ -175,6 +190,11 @@ fn a_finger_and_a_mouse_keep_their_own_limits() {
         for (kind, want) in [(PointerKind::Mouse, mouse), (PointerKind::Touch, finger)] {
             let mut cap = Capture::default();
             press(&mut cap, kind, 0.0);
+            let want = if want {
+                PressMotion::Latched
+            } else {
+                PressMotion::Still
+            };
             assert_eq!(cap.travel_to(at(x)), want, "{kind:?} travels {x} px");
         }
     }

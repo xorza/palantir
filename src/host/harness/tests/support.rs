@@ -12,7 +12,7 @@ pub(super) fn target() -> WidgetId {
     WidgetId::from_hash("harness-target")
 }
 
-/// A 100×40 button at the surface origin, so a press at (50, 20) lands
+/// A 100×40 button that drags as well, at the surface origin, so a press at (50, 20) lands
 /// inside it and (150, 100) does not.
 pub(super) fn button(ui: &mut Ui) {
     Panel::hstack().auto_id().show(ui, |ui| {
@@ -20,6 +20,7 @@ pub(super) fn button(ui: &mut Ui) {
             .id(target())
             .label("x")
             .size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+            .sense(Sense::CLICK | Sense::DRAG)
             .show(ui);
     });
 }

@@ -303,50 +303,55 @@ fn secondary_click_opens_text_edit_menu() {
 }
 
 #[test]
-fn open_menu_exclusively_owns_ordered_edit_shortcuts() {
-    let a_id = WidgetId::from_hash("focused-editor");
-    let b_id = WidgetId::from_hash("menu-editor");
-    let mut h = Harness::mono(UVec2::new(400, 120));
-    let mut a = String::from("focused");
-    let mut b = String::from("menu");
-    let body = |ui: &mut Ui, a: &mut String, b: &mut String| {
-        Panel::vstack().auto_id().show(ui, |ui| {
-            TextEdit::new(a)
-                .id(a_id)
-                .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
-                .show(ui);
-            TextEdit::new(b)
-                .id(b_id)
-                .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
-                .show(ui);
+fn open_menu_exclusively_owns_edit_shortcuts() {
+    for (key, b_after, copied) in [
+        (Key::Char('a'), "menu", None),
+        (Key::Char('x'), "", Some("menu")),
+    ] {
+        let a_id = WidgetId::from_hash("focused-editor");
+        let b_id = WidgetId::from_hash("menu-editor");
+        let mut h = Harness::mono(UVec2::new(400, 120));
+        let mut a = String::from("focused");
+        let mut b = String::from("menu");
+        let body = |ui: &mut Ui, a: &mut String, b: &mut String| {
+            Panel::vstack().auto_id().show(ui, |ui| {
+                TextEdit::new(a)
+                    .id(a_id)
+                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                    .show(ui);
+                TextEdit::new(b)
+                    .id(b_id)
+                    .size((Sizing::fixed(180.0), Sizing::fixed(40.0)))
+                    .show(ui);
+            });
+        };
+        h.frame(|ui| body(ui, &mut a, &mut b));
+        h.ui_mut().set_focus(a_id);
+        for (id, len) in [(a_id, a.len()), (b_id, b.len())] {
+            h.ui_mut().with_state::<TextEditState, _>(id, |_, state| {
+                state.edit.caret = TextPos::downstream(len);
+                state.edit.selection = Some(0);
+            });
+        }
+        Menu::open_at(h.ui_mut(), b_id, Vec2::new(200.0, 20.0));
+        h.frame(|ui| {
+            body(ui, &mut a, &mut b);
         });
-    };
-    h.frame(|ui| body(ui, &mut a, &mut b));
-    h.ui_mut().set_focus(a_id);
-    h.ui_mut().with_state::<TextEditState, _>(a_id, |_, state| {
-        state.edit.caret = TextPos::downstream(a.len());
-        state.edit.selection = Some(0);
-    });
-    Menu::open_at(h.ui_mut(), b_id, Vec2::new(200.0, 20.0));
-    h.frame(|ui| {
-        body(ui, &mut a, &mut b);
-    });
 
-    h.hold_modifiers(Modifiers::CTRL);
-    for key in [Key::Char('a'), Key::Char('x')] {
+        h.hold_modifiers(Modifiers::CTRL);
         h.key(key);
-    }
-    h.frame(|ui| {
-        body(ui, &mut a, &mut b);
-    });
+        h.frame(|ui| {
+            body(ui, &mut a, &mut b);
+        });
 
-    assert_eq!(
-        a, "focused",
-        "the focused editor must not see menu commands"
-    );
-    assert_eq!(b, "", "Select All then Cut must execute in arrival order");
-    assert_eq!(h.clipboard_text().as_deref(), Some("menu"));
-    assert!(!Menu::is_open(h.ui(), b_id));
+        assert_eq!(
+            a, "focused",
+            "{key:?}: the focused editor must not see menu commands"
+        );
+        assert_eq!(b, b_after, "{key:?}");
+        assert_eq!(h.clipboard_text().as_deref(), copied, "{key:?}");
+        assert!(!Menu::is_open(h.ui(), b_id), "{key:?}");
+    }
 }
 
 /// The widgets that hold an edit field.

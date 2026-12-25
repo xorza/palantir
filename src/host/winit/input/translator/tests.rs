@@ -316,10 +316,9 @@ fn one_finger_drives_the_pointer_and_holds_it() {
     ));
 }
 
-/// A cancelled touch leaves before it releases, so the release hit-tests nothing
-/// and the press ends as a gesture cut off does: no click.
+/// A canceled touch leaves, and its press ends as a gesture cut off, not as a release.
 #[test]
-fn a_cancelled_touch_leaves_before_it_releases() {
+fn a_canceled_touch_cuts_its_press() {
     let down = touch(1, TouchPhase::Started, 6.0, 4.0);
     let cancel = touch(1, TouchPhase::Cancelled, 6.0, 4.0);
     let next = touch(2, TouchPhase::Started, 8.0, 8.0);
@@ -335,7 +334,7 @@ fn a_cancelled_touch_leaves_before_it_releases() {
         emitted.as_slice(),
         [
             InputEvent::PointerLeft,
-            InputEvent::PointerReleased(PointerButton::Left),
+            InputEvent::PointerCanceled(PointerButton::Left),
         ]
     ));
     assert_eq!(
@@ -374,7 +373,7 @@ fn a_lost_touch_end_does_not_hold_the_pointer() {
         emitted.as_slice(),
         [
             InputEvent::PointerLeft,
-            InputEvent::PointerReleased(PointerButton::Left),
+            InputEvent::PointerCanceled(PointerButton::Left),
             InputEvent::PointerMoved(p),
             InputEvent::PointerPressed { button: PointerButton::Left, kind: PointerKind::Touch },
         ] if *p == Vec2::new(15.0, 15.0)

@@ -166,7 +166,7 @@ impl<'a> TextEdit<'a> {
         // narrower container scrolls instead of refusing to fit. `pass` narrows `SCROLL` to the
         // overflow axis before the node records.
         let widget = Widget::scroll(ScrollAxes::BOTH)
-            .sense(Sense::CLICK | Sense::SCROLL)
+            .sense(Sense::CLICK | Sense::DRAG | Sense::SCROLL)
             .focusable(true);
         Self {
             text,

@@ -4,6 +4,7 @@
 use crate::common::span::Span;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::keyboard::key::Key;
+use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
@@ -24,11 +25,18 @@ pub(crate) const MAX_HELD: usize = 1024;
 /// event. An event that would change one of those levels under an earlier event of the frame waits,
 /// and so does everything behind it. A modifier change waits rather than each pointer event
 /// carrying its own set, because a frame's summed scroll delta has no single set.
+///
+/// So a frame holds one change of a button at most: its press, its drag's start or its end. A full
+/// queue alone breaks this, as its flush lands every held event in one frame
+/// ([`Self::is_full`]); a new press then hides the end before it from
+/// [`Response`](crate::Response).
 #[derive(Debug, Default)]
 pub(crate) struct InputQueue {
     pending: VecDeque<HeldEvent>,
     /// Buttons whose capture began, latched a drag or ended this frame.
     buttons: [bool; PointerButton::COUNT],
+    /// Buttons whose latched drag moved this frame: its end waits, so the travel is read first.
+    traveled: [bool; PointerButton::COUNT],
     /// This frame's command key (typed nothing, not a bare modifier); repeats ride along.
     command_key: Option<Key>,
     /// The frame holds a key press, read by the widget focused at record: a focus move waits.
@@ -39,7 +47,7 @@ pub(crate) struct InputQueue {
     /// Text of every held IME event, end to end; each holds its span. Text before the oldest held
     /// span is reclaimed once it is half the buffer, so the buffer holds at most about twice the
     /// held text.
-    text: String,
+    pub(super) text: String,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -71,7 +79,7 @@ impl InputQueue {
     /// Whether the queue holds [`MAX_HELD`] events, so the next one flushes it: every held event
     /// applies at once, as Win32 refuses a post past its queue's limit
     /// (<https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-postmessagew>) but with
-    /// no event lost. Only the flushing frame reads a key against a later focus or modifier set.
+    /// no event lost. Only the flushing frame reads an event against a later one's change.
     pub(super) fn is_full(&self) -> bool {
         self.room() == 0
     }
@@ -94,7 +102,9 @@ impl InputQueue {
             InputEvent::PointerPressed { button, .. } => {
                 !self.buttons[button.idx()] && (button != PointerButton::Left || !self.key_pressed)
             }
-            InputEvent::PointerReleased(button) => !self.buttons[button.idx()],
+            InputEvent::PointerReleased(button) | InputEvent::PointerCanceled(button) => {
+                !self.buttons[button.idx()] && !self.traveled[button.idx()]
+            }
             InputEvent::KeyDown { key, repeat, .. } => match self.command_key {
                 Some(held) => repeat && key == held,
                 // It moves focus before any widget reads the keys typed ahead of it.
@@ -103,8 +113,9 @@ impl InputQueue {
             // Committed text is typed text, and a composition goes to the widget focused as it
             // starts, which a command key may move.
             InputEvent::ImeCommit(_) | InputEvent::ImePreedit(_) => self.command_key.is_none(),
+            InputEvent::ModifiersChanged(_) => !self.pointer_edge,
             // A lost surface clears the modifiers and ends every capture.
-            InputEvent::ModifiersChanged(_) | InputEvent::SurfaceFocusLost => !self.pointer_edge,
+            InputEvent::SurfaceFocusLost => !self.pointer_edge && !self.traveled.contains(&true),
             // A tap's press and release may share a frame, as they do in egui's: the key reads
             // pressed and released, and not held. Holding a release back a frame would cost every
             // fast typist a frame per key.
@@ -121,19 +132,25 @@ impl InputQueue {
         self.pointer_edge = true;
     }
 
+    /// A move carried `button`'s drag, latched in an earlier frame.
+    pub(super) const fn note_travel(&mut self, button: PointerButton) {
+        self.traveled[button.idx()] = true;
+    }
+
+    /// A reader received a scroll or pinch delta, or a button's edge that landed on no widget.
     pub(super) const fn note_delta(&mut self) {
         self.pointer_edge = true;
     }
 
-    /// A reader received the press of `key`. One that typed nothing is a command key: later
-    /// presses wait a frame, except its repeats.
-    pub(super) fn note_key(&mut self, key: Key, text: KeyText) {
-        if is_bare_modifier(key, text) {
+    /// A reader received `press`. One that typed nothing is a command key: later presses wait a
+    /// frame, except its repeats.
+    pub(super) fn note_key(&mut self, press: KeyPress) {
+        if is_bare_modifier(press.key, press.text) {
             return;
         }
         self.key_pressed = true;
-        if text.is_empty() {
-            self.command_key.get_or_insert(key);
+        if !press.types_text() {
+            self.command_key.get_or_insert(press.key);
         }
     }
 
@@ -195,12 +212,9 @@ impl InputQueue {
         }
     }
 
-    pub(super) fn text(&self, span: Span) -> &str {
-        &self.text[span.range()]
-    }
-
     pub(super) const fn next_frame(&mut self) {
         self.buttons = [false; PointerButton::COUNT];
+        self.traveled = [false; PointerButton::COUNT];
         self.command_key = None;
         self.key_pressed = false;
         self.pointer_edge = false;

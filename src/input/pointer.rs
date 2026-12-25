@@ -1,7 +1,7 @@
 //! [`Pointer`]: where the pointer is, what it routes to, and each button's capture.
 
 use crate::cascade::{Cascade, HitTargets};
-use crate::input::capture::Capture;
+use crate::input::capture::{Capture, PressMotion};
 use crate::input::target_scroll_delta::TargetScrollDelta;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
@@ -20,10 +20,8 @@ pub(super) struct Pointer {
 }
 
 impl Pointer {
-    /// Move to `p`, carrying every held press's travel; a press whose travel crosses its
-    /// kind's threshold latches a drag, a right-drag's latch suppressing its click too, and ends
-    /// its multi-click run. Returns the buttons whose press latched one.
-    pub(super) fn move_to(&mut self, p: Vec2) -> [bool; PointerButton::COUNT] {
+    /// Move to `p`, carrying every held press's travel, and say what that did to each button's.
+    pub(super) fn move_to(&mut self, p: Vec2) -> [PressMotion; PointerButton::COUNT] {
         self.pos = Some(p);
         self.captures.each_mut().map(|cap| cap.travel_to(p))
     }
@@ -36,15 +34,33 @@ impl Pointer {
         &mut self.captures[b.idx()]
     }
 
-    /// The widget the pointer hovers: the topmost under it, unless a held press of any button
-    /// belongs to another widget, as a pointer capture holds every button's gesture (W3C Pointer
-    /// Events, `setPointerCapture`). The one hover every reader reads.
-    pub(super) fn hovered(&self) -> Option<WidgetId> {
-        let hovered = self.targets.hover?;
-        self.captures
-            .iter()
-            .all(|cap| cap.pressed_on().is_none_or(|target| target == hovered))
-            .then_some(hovered)
+    /// The widget the pointer hovers: the topmost under it, or, under a held press of any button,
+    /// the widget that holds it while the topmost is that widget or inside it, as a pointer capture
+    /// makes its element the one hovered (W3C Pointer Events, `setPointerCapture`). None where two
+    /// widgets hold a press each. The one hover every reader reads.
+    pub(super) fn hovered(&self, cascade: &Cascade) -> Option<WidgetId> {
+        self.hover_candidate()
+            .filter(|&id| self.is_over(id, cascade))
+    }
+
+    /// Whether `id` is [`Self::hovered`], with no look into `cascade` for any widget but the one
+    /// that may be.
+    pub(super) fn hovers(&self, id: WidgetId, cascade: &Cascade) -> bool {
+        self.hover_candidate() == Some(id) && self.is_over(id, cascade)
+    }
+
+    fn hover_candidate(&self) -> Option<WidgetId> {
+        let mut holders = self.captures.iter().filter_map(Capture::pressed_on);
+        let Some(holder) = holders.next() else {
+            return self.targets.hover;
+        };
+        holders.all(|other| other == holder).then_some(holder)
+    }
+
+    fn is_over(&self, id: WidgetId, cascade: &Cascade) -> bool {
+        self.targets
+            .hover
+            .is_some_and(|hover| hover == id || cascade.is_within(hover, id))
     }
 
     /// Whether any button holds a live capture; a captured widget tracks the pointer wherever it

@@ -1,3 +1,4 @@
+use crate::cascade::PressTarget;
 use crate::host::harness::Harness;
 use crate::input::Input;
 use crate::input::capture::DOUBLE_CLICK_INTERVAL;
@@ -16,6 +17,7 @@ use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::pointer::{PointerButton, PointerKind};
 use crate::primitives::input::scroll_targets::ScrollTargets;
+use crate::primitives::input::sense::Sense;
 use crate::primitives::input::zoom_factor::ZoomFactor;
 use crate::primitives::layout::sizing::Sizing;
 use crate::ui::Ui;
@@ -187,7 +189,10 @@ fn frame_quiescent_predicate() {
     });
     let press = |s: &mut Input, button: PointerButton| {
         s.pointer.capture_mut(button).begin_press(
-            id,
+            PressTarget {
+                id,
+                sense: Sense::CLICK,
+            },
             Vec2::ZERO,
             PointerKind::Mouse,
             Duration::ZERO,
@@ -306,6 +311,55 @@ fn a_held_press_of_any_button_keeps_the_hover_off_other_widgets() {
     }
 }
 
+/// A press on a widget over its own hover-only child hovers the widget that holds it: the child
+/// covered nothing. Another widget under the pointer still hovers nothing, and two widgets that
+/// hold a press each hover neither.
+#[test]
+fn a_press_over_its_own_hover_child_keeps_the_hover() {
+    let (row, label, beside) = (
+        WidgetId::from_hash("row"),
+        WidgetId::from_hash("label"),
+        WidgetId::from_hash("beside"),
+    );
+    let block = |id: WidgetId, sense: Sense| Block::new().id(id).size((50.0, 40.0)).sense(sense);
+    let build = |ui: &mut Ui| {
+        Panel::hstack().auto_id().show(ui, |ui| {
+            Panel::hstack()
+                .id(row)
+                .size((100.0, 40.0))
+                .sense(Sense::CLICK)
+                .show(ui, |ui| {
+                    block(label, Sense::HOVER).show(ui);
+                });
+            block(beside, Sense::CLICK).show(ui);
+        });
+    };
+    let hovered = |h: &Harness| {
+        let ids = [row, label, beside];
+        let responses = ids.map(|id| h.ui().response_for(id).hovered());
+        assert_eq!(h.ui().is_hover_within(row), responses[0] || responses[1]);
+        responses
+    };
+    let (on_label, on_beside) = (Vec2::new(20.0, 20.0), Vec2::new(120.0, 20.0));
+    let mut h = Harness::mono(BUTTON_SURFACE);
+    h.frame(build);
+    h.hover(on_label);
+    h.frame(build);
+    assert_eq!(hovered(&h), [false, true, false]);
+    h.press(on_label, PointerButton::Left);
+    h.frame(build);
+    assert_eq!(hovered(&h), [true, false, false], "the press holds the row");
+    h.hover(on_beside);
+    h.frame(build);
+    assert_eq!(hovered(&h), [false; 3], "off the row that holds it");
+    h.press(on_beside, PointerButton::Right);
+    h.frame(build);
+    assert_eq!(hovered(&h), [false; 3], "two widgets hold one each");
+    h.release(PointerButton::Left);
+    h.frame(build);
+    assert_eq!(hovered(&h), [false, false, true]);
+}
+
 #[test]
 fn pointer_and_drag_vectors_are_scale_invariant() {
     let id = WidgetId::from_hash("scaled-button");
@@ -320,7 +374,8 @@ fn pointer_and_drag_vectors_are_scale_invariant() {
                 .transform(TranslateScale::from_scale(scale))
                 .size((Sizing::fixed(120.0), Sizing::fixed(60.0)))
                 .show(ui, |ui| {
-                    fixed_button(id).show(ui);
+                    let drags = Sense::CLICK | Sense::DRAG;
+                    fixed_button(id).sense(drags).show(ui);
                 });
         };
         h.frame(build);

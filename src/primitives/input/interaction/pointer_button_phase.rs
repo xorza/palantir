@@ -10,11 +10,8 @@
 /// count }` is the position in it and a completing click carries it in `Up { click }`, so
 /// `Up { click: Some(2) }` is the double-click.
 ///
-/// Collapsed batches: press+release gives `Up` (the click outranks the lost press edge);
-/// release+re-press gives `Down` (the live capture outranks the release).
-///
-/// [`PointerEdge`](crate::PointerEdge) reports the same edges frame-wide as a second walk: a batch
-/// that presses, releases and presses again yields two edges there but one phase here.
+/// A press and a release that arrive together land in a frame each, so every phase shows.
+/// [`PointerEdge`](crate::PointerEdge) reports the same edges frame-wide.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PointerButtonPhase {
     /// Not down on this widget; no edge this frame.

@@ -419,7 +419,10 @@ fn a_nested_overlay_records_one_plane_above_its_opener() {
         }
         let deepest = WidgetId::from_hash(("nested", kinds.len() - 1));
         assert_eq!(
-            cascade.hit_test_press(Vec2::splat(5.0)).click,
+            cascade
+                .hit_test_press(Vec2::splat(5.0))
+                .click
+                .map(|target| target.id),
             Some(deepest),
             "{label}: the deepest overlay takes the press",
         );
