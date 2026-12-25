@@ -7,9 +7,9 @@ expected value is derived by hand: a test that disagrees on its first run means 
 
 A path that starts at a module (`widgets/…`, `gpu/…`) is under `src/`; `ps/` is `palantir-showcase/`. A name such as
 `DMG-1` is an item of the plan and has one entry there. **PUBLIC** marks a change to the public API or its documented
-behavior, which waits for the owner's go-ahead.
+behavior; the owner approved each.
 
-- [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions, the ones still open
+- [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
 - [Part 2: Plan](#part-2-plan): 19 batches
 
 # Part 1: Proposal
@@ -65,8 +65,11 @@ pub(super) struct ChangedLeg {
     /// Some matched row has another index in its node than last frame.
     pub(super) rows_shifted: bool,
 }
-// damage/backdrop_walk.rs: BackdropWalk; its scratch holds the rect index of each backdrop walked, in paint order
+// damage/backdrop_walk.rs: BackdropWalk; `walked` is an ArrayVec<[u32; CAP]>, the rect index of each backdrop walked,
+// in paint order
 pub(super) fn drop_held(&mut self, owner: WidgetId);      // no capture of the owner's is held this frame
+// primitives/identity/backdrop_keys.rs: the keys sort by owner, so an owner's are one range
+impl BackdropKeys { pub(crate) fn drop_owner(&mut self, owner: WidgetId); }
 ```
 
 *A capture is held under a key only while the key names the same row*: a shift drops the owner's keys, the cost being
@@ -82,15 +85,19 @@ pub(crate) struct PlacedTriangle {
     inradius: f32,
 }
 impl PlacedTriangle {
-    pub(crate) fn new(corners: [Vec2; 3], radius: f32) -> Self;      // radius held to 0..=inradius
+    /// `radius` is held to 0..=inradius. Corners on one line have no inradius and are the caller's to drop, as
+    /// `TriangleGeometry::place` does: `debug_assert!(inradius > 0.0)`.
+    pub(crate) fn new(corners: [Vec2; 3], radius: f32) -> Self;
     pub(crate) const fn corners(&self) -> [Vec2; 3];
     pub(crate) const fn radius(&self) -> f32;
     pub(crate) const fn inradius(&self) -> f32;
-    pub(crate) fn bbox(&self) -> Rect;
+    pub(crate) fn translated(self, by: Vec2) -> Self;                // kept
+    pub(crate) fn bbox(&self) -> Rect;                               // the incenter comes from the side lengths
 }
 ```
 
-*`radius <= inradius`* is held by the one constructor. The polygon the template wants is the one it was given, so
+*`radius <= inradius`* is held by the one constructor. `inradius` is stored, as the composer reads it for each triangle
+of each frame and it costs three square roots. The polygon the template wants is the one it was given, so
 nothing is inset and grown back.
 
 ### Keys and focus
@@ -106,6 +113,8 @@ impl Input {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum KeyRole { Types, Commands }               // Commands: later presses wait a frame
 impl InputQueue { pub(super) fn note_key(&mut self, press: KeyPress, role: KeyRole); }
+// input/mod.rs: Input gains
+pointer_read: Option<Vec2>,       // where the pointer was as the last pass opened, set beside `hover_read`
 
 // cascade/rows/focus_row.rs, from tab_stop_row.rs: a row for each focusable node
 pub(crate) struct FocusRow {
@@ -116,20 +125,28 @@ pub(crate) struct FocusRow {
     /// Tab lands here, and does not only start here.
     pub(crate) stop: bool,
 }
+// cascade/mod.rs: `Cascade::tab_stops` becomes
+focus_rows: Vec<FocusRow>,
+fn has_tab_stop(&self) -> bool;                             // some row has `stop`: whether Tab wakes a frame
 // input/scopes.rs
-impl Scopes { pub(super) fn reclaim(&mut self, owner: WidgetId); }        // a claim after a close in one frame stands
+impl Scopes {
+    /// A claim after a close in one frame stands: takes `owner` out of `closing`, and the path is resolved again.
+    pub(super) fn reclaim(&mut self, owner: WidgetId);
+    /// The innermost scope of the focus path that takes Space takes no text, so a Space there acts.
+    pub(super) fn space_acts(&self) -> bool;
+}
 ```
 
 ### Gestures and drafts
 
 ```rust
-// widgets/press_gesture.rs, from press_start.rs; one state row a widget
-#[derive(Debug)]
-struct PressGesture<T> { start: T, at: Option<Vec2> }
-/// Where the press points: this frame's fraction, or the last one while the pointer has no position.
+// widgets/press_point.rs: new, beside `press_start.rs`, which stays; a state row of the widget while its press lasts
+/// Where the press last pointed, as `Response::press_fraction` answers.
+#[derive(Clone, Copy, Debug)]
+struct PressPoint(Vec2);
+/// This frame's fraction, kept while the button is held; the kept one where the pointer has no position. The release
+/// drops it, and a disabled widget has none.
 pub(crate) fn pointed(ui: &mut Ui, response: &Response, band: f32) -> Option<Vec2>;
-pub(crate) fn moved_since_press<T: Copy + PartialEq + 'static>(
-    ui: &mut Ui, response: &Response, before: T, after: T) -> bool;
 
 // widgets/scroll/scroll_state.rs
 struct DragAnchor {
@@ -140,6 +157,12 @@ struct DragAnchor {
     scale: Option<f32>,          // another than the frame's: the anchor starts again
 }
 const HELD_ZOOM: RangeInclusive<f32> = 1e-9..=1e9;
+impl ScrollState {
+    /// Where `scale` is another than the anchor's: starts again from the clamped offset and the drag's travel now.
+    fn apply_thumb_drag(&mut self, axis: Axis, drag: Drag, travel: Option<ThumbTravel>, scale: Option<f32>);
+}
+// widgets/scroll/mod.rs
+impl ScrollGeometry { fn holds(&self, pointer: Vec2) -> bool; }   // inside the outer box; false before a layout
 
 // widgets/text_edit/mod.rs, in place of `draft_edited: bool`
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -154,6 +177,9 @@ enum DraftHold {
 enum Toward { Previous, Next }
 fn move_grapheme(&mut self, toward: Toward, by: CaretMove);
 fn move_word(&mut self, toward: Toward, by: CaretMove);
+// widgets/text_edit/input_pass.rs: KeyOutcome gains, run in the press loop as `Probe` is, which has the layout
+Sideways { arrow: Toward, by: CaretUnit, motion: CaretMove },   // as in a line that runs right; `is_rtl` turns it
+enum CaretUnit { Grapheme, Word }
 // text/probe/mod.rs
 impl TextProbe<'_> { pub(crate) fn is_rtl(&self, pos: TextPos) -> bool; }     // of the hard line at `pos`
 
@@ -162,8 +188,13 @@ let away = match ui.focus() {
     Some(focus) => !ui.cascade().contains(focus) || overlay(focus) != overlay(dock),
     None => ui.focus_returns_into(dock),
 };
-// ui/mod.rs
+// ui/mod.rs, over input/focus.rs
 impl Ui { pub(crate) fn focus_returns_into(&self, ancestor: WidgetId) -> bool; }
+impl Focus { pub(super) fn returns_into(&self, ancestor: WidgetId, cascade: &Cascade) -> bool; }
+// widgets/tabs/tab_carry.rs; `strip` is the one the carried chip was picked from, `None` once it is gone
+impl TabCarry { pub(crate) fn cancel(&mut self, ui: &mut Ui, strip: Option<WidgetId>); }
+// widgets/tabs/tab_strip.rs: ChipDrag::Dock gains, for the strip whose chip the dock carries
+carrying: bool,
 // widgets/menu_bar/mod.rs: MenuBarRow gains
 focused: Option<WidgetId>,        // the title that held the focus as the last `show` ended
 ```
@@ -178,9 +209,11 @@ impl StoreRule {
     fn grid_anchor(self, step: f64, whole: bool) -> f64;
 }
 impl BoundNum<'_> {
-    /// `from` moved by `offset`, snapped and clamped by `rule`; `commit_drag` stores it, and `commit_travel` stores it
-    /// unless it lies against the offset's sign.
+    /// `from` moved by `offset`, snapped and clamped by `rule` to a value the target holds exactly.
     fn moved(&self, from: Num, offset: f64, rule: StoreRule) -> Num;
+    /// The one write, from `restore`: whether the target changed. Drags, travels, typed text and a restore end here;
+    /// a travel skips it where `moved` lies against the offset's sign.
+    fn store(&mut self, value: Num) -> bool;
 }
 fn decimal_digits(step: f64) -> Option<usize>;          // `None`: too small to round to
 
@@ -212,21 +245,33 @@ pub(super) struct PlacedChild<'a> {
     /// The axes whose parent scrolls, on which nothing gives way.
     pub(super) rigid: BVec2,
 }
+impl PlacedChild<'_> {
+    /// In place of the free fn `give_way_floor`: zero for a scroll node on an axis neither rigid nor `Fixed`, else the
+    /// extent it measured there where it is a scroll node, and `measured.floor` for any other.
+    fn give_way_floor(&self, axis: Axis) -> f32;
+}
 ```
 
 ### Motion
 
 ```rust
-// animation/animation_map_typed.rs
+// animation/pass_stamp.rs, in place of `widgets/scroll/viewports.rs`'s own `PassStamp`, 16 bytes for the same fact
 /// A record pass of a render frame: the frame in the high bits, the pass in the low two.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct PassStamp(u64);
 impl PassStamp {
     pub(crate) const fn new(render_frame_idx: u64, pass_idx: u8) -> Self;
-    pub(crate) const fn is_same_frame(self, other: Self) -> bool;
+    pub(crate) const fn render_frame_idx(self) -> u64;
 }
+// ui/mod.rs: the one maker outside tests, for `AnimationClock`, the sweep and `Viewports::note`
+impl Ui { pub(crate) const fn pass_stamp(&self) -> PassStamp; }
+// animation/animation_map_typed.rs; `AnimationRow::ticked_at` is a `PassStamp`: 8 bytes, as before
 pub(crate) struct AnimationClock { pub(crate) dt: f32, pub(crate) stamp: PassStamp }
-// `AnimationRow::ticked_at` is a `PassStamp`: 8 bytes, as before
+impl<T: Animatable> TypedStore<PassStamp> for AnimationMapTyped<T> {}     // was `u64`
+// ui/memory.rs; `GpuViews` takes the stamp's frame
+impl Memory { pub(super) fn sweep(&mut self, removed: &WidgetIdSet, last: PassStamp); }
+// ui/mod.rs; `changed_in` is the frame the change was made in
+const fn theme_motion(&self, changed_in: u64) -> Motion;
 
 // ui/frame_runtime/mod.rs
 const MAX_CARRIED_FRAMES: u8 = 8;
@@ -244,13 +289,15 @@ in `ui`, to the right of `animation`.
 
 ```rust
 // text/cosmic/cache_entry.rs: `rendered` becomes
-pub(super) painted: bool,                                       // set by ShapedBufferCache::paint alone
-impl CacheEntry { pub(super) fn touch(&mut self, frame: u64); }   // moves the deadline alone; what a hit does
+pub(super) painted: bool,                    // false as filed; set by ShapedBufferCache::paint alone, and never cleared
+// in place of `promote`: moves the deadline alone, spread by the key; what a hit does
+impl CacheEntry { pub(super) const fn touch(&mut self, key: TextShapeKey, frame: u64); }
 // gpu/raster/text_backend/encode/cache/mod.rs
-/// `Resumed`: replayed after a gap in which its shaped buffer may have gone.
+/// `Resumed`: replayed where the row's last use is before the frame before this one, a gap in which its shaped buffer
+/// may have been filed anew.
 pub(super) enum Replay { Missed, Replayed, Resumed }
 // text/glyphs/mod.rs
-impl TextGlyphs<'_> { pub(crate) fn keep(&mut self, key: TextShapeKey); }
+impl TextGlyphs<'_> { pub(crate) fn keep(&mut self, key: TextShapeKey); }     // paints it, if it is resident
 
 // gpu/atlas/page_list/mod.rs
 enum ShelfUse { Empty, Evictable { items: u32 }, Kept }
@@ -262,10 +309,15 @@ impl ShelfPacker { pub(super) const fn top(&self) -> u16; }      // rows claimed
 // gpu/backdrop, gpu/resource
 impl Backdrops { pub(crate) fn purge(&mut self); }               // calls BackdropBlur::purge
 impl BackdropBlur { pub(super) fn purge(&mut self); }
-impl DecayingTexture { pub(crate) fn purge(&mut self); }
+// as new: the window's peak goes too, or its end would make the texture again for a need that is past
+impl<T, E: Extent> DecayingTexture<T, E> { pub(crate) fn purge(&mut self); }
 impl StagingTarget { pub(crate) fn purge(&mut self); }
 // gpu/raster/raster_pass.rs: in place of `Starvation`
-starved_at: Option<u64>,                                         // the pool's display frame
+/// The pool's display frame of the last starved raster; one is reported where it is past the frame after this.
+starved_at: Option<u64>,
+// common/block_arena/mod.rs
+#[cfg(debug_assertions)]
+free: BitSet,                                 // a bit a granule, grown with `free_links` and emptied by `clear`
 ```
 
 ### Hosts
@@ -280,14 +332,29 @@ enum HostPhase<T: 'static> {
 }
 // host/winit/platform/session_query.rs, from windows.rs: OnQuery gains
 leaving: Cell<bool>,                       // the app agreed to the last query
-fn wait_out(&self);                        // until the watch's owner drops it, `timeout` at most, where `leaving`
+fn wait_out(&self);                        // until the watch's owner drops it, `timeout` at most, where `leaving`;
+                                           // called for a `WM_ENDSESSION` whose wParam is TRUE alone
 // host/winit/platform/session_end.rs
 /// `Answer`: held already, so nobody is asked again.
 enum Step { None, Ask, Answer, Release(OwnedObjectPath) }
 struct SessionEnd { last: SessionState, held: Option<OwnedObjectPath> }      // starts at `Running`, nothing held
 impl SessionEnd { fn on_state(&mut self, state: SessionState) -> Step; }
+/// `owed` takes the monitor whose query the app agreed to; the caller answers it once `follow` was dropped.
+pub(super) async fn follow(connection: &Connection, on_quit: &impl Fn(QuitReply),
+                           owed: &Cell<Option<OwnedObjectPath>>) -> zbus::Result<()>;
+pub(super) async fn answer(connection: &Connection, monitor: &OwnedObjectPath) -> zbus::Result<()>;
+// host/winit/platform/linux.rs
+struct SystemWatch {
+    stop: Arc<Stop>,
+    /// Nothing is sent: it disconnects as the watch's thread ends, which an owed answer goes out before.
+    ended: Receiver<Infallible>,
+}
+const OWED_ANSWER_TIMEOUT: Duration = Duration::from_secs(1);     // the drop raises `stop`, then waits on `ended`
 // host/winit/system_report.rs
+#[derive(Debug)]
 pub(crate) enum WatchEvent { Settings(SystemReport), LowMemory, QuitAsked(QuitReply) }
+// host/winit/user_event.rs: in place of `System`, `MemoryPressure` and `CloseRequested`, which the watch alone sends
+Watch(WatchEvent),
 // each platform/*.rs
 impl SystemWatch { fn follow(send: impl Fn(WatchEvent) + Clone + Send + Sync + 'static) -> Self; }
 // host/winit/user_event.rs: `LoseTask` goes
@@ -296,8 +363,37 @@ LoseDevice(WindowToken, Asked<()>),
 /// Whether the swapchain still holds what the last frame presented.
 #[must_use]
 pub(crate) enum TargetContents { Held, Gone }
+// host/winit/window/applied_levels.rs, host/winit/window/mod.rs
+impl AppliedLevels { pub(super) fn ime_area(&self) -> Option<Rect>; }        // physical px, `None` while IME is off
+impl Window {
+    pub(super) fn on_ime_enabled(&self);                                      // sends the area again, if there is one
+    fn place_ime(&self, area: Rect);                                          // the one caller of set_ime_cursor_area
+}
+// host/winit/platform/macos.rs, and in linux, windows and other `None`, where Alt composes nothing
+/// The character of the key press AppKit hands out now, `physical`, under Shift alone. `None` where the event at hand is
+/// another, as for one winit queued, or the key has none, as a dead key: `key_down` then takes winit's.
+pub(super) fn key_under_shift(physical: &PhysicalKey) -> Option<Key>;
+// host/winit/runtime.rs: `WindowSet::wake`, whose deadline `about_to_wait` alone reads
+impl<T> WinitRuntime<T> { pub(super) fn wake_due(&self, now: Instant); }
 // host/harness/mod.rs
-struct WindowLog { commands: Vec<WindowCommand>, own_closed: bool }
+struct WindowLog {
+    commands: Vec<WindowCommand>,
+    /// The harness's own window was closed and not opened since; kept from call to call, as `commands` is not.
+    own_closed: bool,
+}
+// ui/mod.rs
+impl Ui { pub fn request_close(&mut self, token: WindowToken); }              // deferred and ordered as `close_window`
+// window/window_commands.rs: WindowCommand gains
+/// Ask the window, which closes unless its app keeps it open.
+RequestClose(WindowToken),
+// window/window_commands.rs: one a token; none beside a close of the token, which stands
+impl WindowCommands { pub(crate) fn request_close(&mut self, token: WindowToken); }
+// host/winit/window/mod.rs: Window gains
+close_asked: bool,                            // set as the commands drain, taken by the close frame it causes
+// host/winit/runtime.rs
+fn next(&mut self, event_loop: &ActiveEventLoop, now: Instant) -> Result<LoopNext, WinitHostError>;
+// Harness gains, from the last frame's report, beside `earliest_repaint_at`
+repaint_at: Option<Duration>,
 ```
 
 *The app and the harness read one list of windows*, the `WindowDirectory`. *The two ends of a run have one order*:
@@ -307,7 +403,7 @@ windows close, the log clears, the app drops.
 
 ```rust
 // gpu/backdrop/backdrop_blur/blur_layout.rs, with LaidJob, JobLayout, BlurNeeds, LevelsExtent
-/// What a level-1 pass reads: a capture of the backbuffer, or the target itself.
+/// What a batch's first pass reads: a capture of the backbuffer, or the target itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum LevelZeroFrom { Capture, Target }        // new, in place of `target.is_some()`
 #[derive(Debug)]
@@ -316,12 +412,16 @@ impl BlurLayout {
     pub(super) fn within(ceiling: u32, traffic: PassTraffic) -> Self;
     pub(super) fn lay_out(&mut self, jobs: &[BlurJob], batches: impl Iterator<Item = Range<usize>>,
                           zero: LevelZeroFrom) -> BlurNeeds;
-    pub(super) fn jobs(&self, batch: Range<usize>) -> &[LaidJob];
+    pub(super) fn jobs(&self) -> &[LaidJob];
 }
+// JobLayout::first_slot stays: the running sum of each job's `levels + 2` parameter slots, a tent a level and the two
+// axes of the residual, which `BackdropBlur::write_params` asserts as it pushes them
 // widgets/color_picker/picker_state.rs
 impl PickerState {
-    pub(super) fn begin(&mut self, bound: &mut RgbaF32, model: ColorModel) -> Writes;      // seeds or resumes
-    pub(super) fn finish(&mut self, bound: &mut RgbaF32, writes: Writes) -> bool;          // whether it changed
+    /// Seeds from `bound`, or resumes a gesture `bound` was put back under, which `Writes::resumed` says.
+    pub(super) fn begin(&mut self, bound: &mut RgbaF32, model: ColorModel) -> Writes;
+    /// Folds the frame's writes into `bound`; whether the frame commits.
+    pub(super) fn finish(&mut self, bound: &mut RgbaF32, writes: Writes) -> bool;
 }
 // clipboard/clipboard_state.rs
 /// What the system clipboard showed when it refused a copy.
@@ -332,12 +432,37 @@ pub(super) struct Held { pub(super) content: OwnedContent, primary_then: Option<
 
 *`BlurLayout` sees no device*, so its rules are tested with plain numbers.
 
+### Seams of the widgets
+
+```rust
+// widget_core/widget/mod.rs
+impl Widget {
+    /// How often `shortcut` was pressed this frame, repeats included, as granted to this widget's scope.
+    /// Read by `AxisKeys::read` for its steps and pages, whose count of `coarse` and of plain presses add up.
+    pub(crate) fn presses_of(&mut self, ui: &mut Ui, shortcut: impl Into<Shortcut>) -> u32;
+    /// The live presses, for a widget that draws them over a part it paints; `record` then draws none.
+    pub(crate) fn take_presses(&mut self) -> Option<WornPresses>;
+}
+#[must_use]
+pub(crate) struct WornPresses(WidgetId);                       // names the `PressList` row, which stays where it is
+impl WornPresses { pub(crate) fn draw(self, ui: &mut Ui, corners: Corners); }       // the body of `draw_presses`
+// primitives/input/interaction/response.rs: Response gains
+by_key: bool,                                                  // private; set by `activate`, read by `press_fraction`
+// widgets/toggle_row/mod.rs: ToggleBox gains
+pub(crate) disabled: bool,
+// ps/src/shot/script.rs
+/// Letters, digits, spaces, `-` and `_`, at least one.
+struct ShotName(String);
+impl ShotName { fn checked(text: &str) -> Option<Self>; }
+```
+
 ### Public surface
 
-All wait for the owner's go-ahead. New: `EditableLabel::text_align(impl Into<Align>)`,
-`TextStyleOverrides::{bold, italic}`, `HarnessBuilder::cold()`, `SwitchTheme::knob_unchecked_disabled: RgbaF32`,
-`PartialEq` on `WindowCommand`, `WindowConfig` and `InputEvent`, `Clone` on `WindowCommand`. Gone:
-`DragValueTheme::placeholder`. The rest is behavior made to match its doc, or a doc made to match the behavior.
+All approved by the owner. New: `Ui::request_close(WindowToken)` with `WindowCommand::RequestClose`,
+`EditableLabel::text_align(impl Into<Align>)`, `TextStyleOverrides::{bold, italic}`, `HarnessBuilder::cold()`,
+`SwitchTheme::knob_unchecked_disabled: RgbaF32`, `PartialEq` on `WindowCommand`, `WindowConfig` and `InputEvent`,
+`Clone` on `WindowCommand`. Gone: `DragValueTheme::placeholder`. The rest is behavior made to match its doc, or a doc
+made to match the behavior.
 
 ## Ownership graph
 
@@ -393,7 +518,7 @@ WinitHost<T>
          │        │  ├─ owns WindowTheme { ThemePair, ThemeTransition } ─ shared Rc<Theme>
          │        │  ├─ owns Memory { StateMap, AnimationMap, GpuViews ─ shared GpuPaintRef }
          │        │  │  └─ StateMap rows: TextEditState { DraftHold (new) }, PickerState, ScrollState { DragAnchor
-         │        │  │     (changed) }, PressGesture (new), MenuBarRow (changed), TooltipState, DragValueState
+         │        │  │     (changed) }, PressPoint (new), MenuBarRow (changed), TooltipState, DragValueState
          │        │  ├─ owns Input { Arranged { Layout, Cascade }, Pointer { [Capture; 3] }, Keyboard, Ime,
          │        │  │              Focus, Scopes (changed), Policies, Watches,
          │        │  │              InputQueue (at most 1024 events) }
@@ -480,6 +605,7 @@ shipped code, no cycle of counted pointers, and no lock held across a wake.
 | `Retained<QuitObserver>` | host/winit/platform/quit_requests.rs:40 | `QuitRequests` | One owner |
 | Apple event suspension id | host/winit/platform/quit_requests.rs:118-122 | one reply | One owner: `QuitReply` answers once, in its drop at the latest |
 | `Arc<Stop>` | host/winit/platform/linux.rs:106; platform/stop.rs:12 | watch, its thread | Stands: wakes outside the lock |
+| `mpsc` of `Infallible` (new) | host/winit/platform/linux.rs | watch, its thread | Holds nothing: it disconnects as the thread ends, and the drop waits for that 1 s at most |
 | `Arc<Handoff<u32>>` | host/winit/platform/windows.rs:211; platform/handoff.rs:12 | watch, its thread | Stands |
 | `mpsc` of `QueryEvent`, `Cell<u32>` | host/winit/platform/windows.rs:214, :280, :489-493 | watch, window procedure, replies | Stands: unbounded by type, one event an ask in fact; the wait ends on an answer, a stop or 5 s |
 | raw `GWLP_USERDATA` | host/winit/platform/windows.rs:339-343, :590 | the hidden window | Stands: the value outlives the window on one stack |
@@ -526,7 +652,7 @@ A key press                                                                   in
 Input::on_input(InputEvent, ..) -> InputDelta
 ├─ InputQueue::admits(&event): Home and End move the focus too ◄
 └─ on_key_down
-   ├─ Scopes: which scope of the focus path takes the class
+   ├─ Scopes::space_acts() -> bool ◄
    └─ InputQueue::note_key(&mut self, KeyPress, KeyRole) ◄
 
 One frame                                                                     ui/window_frames/mod.rs
@@ -536,7 +662,7 @@ WindowFrames::frame(FrameStamp, &mut impl App) -> RecordedFrame
 │  ├─ App::record(token, &mut Ui)
 │  │  ├─ TextEdit::show → Input::holds_keys(id) -> bool ◄
 │  │  │  └─ InputPass::run → TextProbe::is_rtl(pos) -> bool ◄ → Editor::move_grapheme(Toward, CaretMove) ◄
-│  │  ├─ Slider | ValueArea → press_gesture::pointed(ui, &Response, band) -> Option<Vec2> ◄
+│  │  ├─ Slider | ValueArea → press_point::pointed(ui, &Response, band) -> Option<Vec2> ◄
 │  │  │  └─ BoundNum::commit_drag | commit_travel → BoundNum::moved(from, offset, StoreRule) -> Num ◄
 │  │  ├─ Scroll::show → ScrollState::apply_thumb_drag(.., arranged_scale) ◄
 │  │  │  └─ ScrollbarsDef::shows | thumb | bounds → overflow_past(content, zoom, view) -> f32 ◄
@@ -544,7 +670,7 @@ WindowFrames::frame(FrameStamp, &mut impl App) -> RecordedFrame
 │  │  ├─ DockView::scan → Ui::focus_returns_into(dock) -> bool ◄
 │  │  ├─ ColorPicker → PickerState::begin(bound, model) -> Writes ◄ … finish(bound, Writes) -> bool ◄
 │  │  └─ Ui::animate → AnimationMap::animate(.., AnimationClock { dt, PassStamp }) ◄
-│  └─ Ui::set_scheme_theme(..) → theme_motion(changed_in) -> AnimationSpec ◄
+│  └─ Ui::set_scheme_theme(..) → theme_motion(changed_in) -> Motion ◄
 ├─ LayoutEngine::run → PlacedChild::arrange, with `rigid` on the axes a scroll pans ◄
 ├─ CascadeEngine::run → a FocusRow for each focusable node ◄
 ├─ FrameRuntime::carry_relayout | carry_hover → CarriedRun::step(asked, comes_anyway) -> Carry ◄
@@ -569,19 +695,23 @@ HostDriver::window_event | user_event
 │     └─ Gone → WindowFrames::invalidate_target_contents ◄
 ├─ Err → HostDriver::fail(WinitHostError): close_all_windows, HostPhase::Ended { result, runtime } ◄
 └─ WinitRuntime::wake_due(&self, Instant) ◄                                   [I/O: a redraw ask a window due]
-Window::on_ime(Ime::Enabled) → AppliedLevels::ime_area() -> Option<Rect> → Window::place_ime(Rect) ◄   [I/O]
+WinitRuntime::next(..) -> Result<LoopNext, WinitHostError> ◄
+├─ drain_window_requests: WindowCommand::RequestClose → Window::close_asked ◄
+└─ each window asked → draw(slot, FrameTurn::Close) → LoopNext::Again, whose turn applies what those frames asked ◄
+Translator, on a key press → platform::key_under_shift(&PhysicalKey) -> Option<Key> ◄ → input::key_down      [I/O]
+Window::on_ime_enabled(&self) ◄ → AppliedLevels::ime_area() -> Option<Rect> → Window::place_ime(Rect) ◄   [I/O]
 WinitHost::run(self) -> Result<(), WinitHostError>
 └─ run_app → FrameLog::clear → take `result` → drop the runtime: T first, SystemFollow last ◄
 
 The end of the session                                                        host/winit/platform/
-SystemWatch::follow(send: impl Fn(WatchEvent)) ◄ → WatchEvent → UserEvent, in one match of the runtime
+SystemWatch::follow(send: impl Fn(WatchEvent)) ◄ → UserEvent::Watch(WatchEvent) ◄ → HostDriver::user_event
 ├─ Windows: WM_QUERYENDSESSION → OnQuery::agrees() -> bool; WM_ENDSESSION → OnQuery::wait_out() ◄      [I/O]
 └─ Linux: StateChanged → SessionEnd::on_state(SessionState) -> Step ◄
    └─ Ask → the app's answer; Quits: `QueryEndResponse` when the watch drops ◄                         [I/O: bus]
 
 A harness                                                                     host/harness/
 Harness::frame(..) → WindowLog::file(&WindowDirectory, WindowCommand) ◄
-HarnessSession::space_press → run_frame while repaint_at <= next_run -> Result<(), PlayError> ◄
+HarnessSession::space_press → Harness::run_frame while repaint_at <= next_run ◄
 ```
 
 Entry points that keep their calls: open and close a window, a screenshot, a recovery, `run_on_main`, `Remote`.
@@ -591,39 +721,22 @@ Entry points that keep their calls: open and close a window, a screenshot, a rec
 | file | holds | batch |
 |---|---|---|
 | `cascade/rows/focus_row.rs` | `FocusRow`, from `tab_stop_row.rs` | 3 |
-| `widgets/press_gesture.rs` | `PressGesture`, `pointed`, `moved_since_press`, from `press_start.rs` | 3 |
+| `widgets/press_point.rs` | `PressPoint`, `pointed` | 5 |
+| `animation/pass_stamp.rs` | `PassStamp`, for the animations and `Viewports` | 12 |
 | `host/winit/platform/session_query.rs` | `OnQuery`, `QueryEvent`, `QUERY_TIMEOUT`, from `windows.rs` | 3 |
 | `host/winit/platform/low_memory.rs` | `LowMemory`, `OwnedHandle`, `Woke`, from `windows.rs` | 3 |
 | `gpu/backdrop/backdrop_blur/blur_layout.rs` | `BlurLayout`, `LaidJob`, `JobLayout`, `BlurNeeds`, `LevelsExtent` | 16 |
 | `widgets/color_picker/picker_state.rs` | `PickerState`, `Writes` | 16 |
 
-Gone: `GrownTriangle`, `Starvation`, `Prepared`, `LoseTask`, `oklab::cbrt`, `window_commands::test_internals::Seen`.
+Gone: `GrownTriangle`, `Starvation`, `Prepared`, `LoseTask`, `ShelfAt`, `oklab::cbrt`, `give_way_floor` as a free fn,
+the `PassStamp` of `widgets/scroll/viewports.rs`, `UserEvent::{System, MemoryPressure, CloseRequested}`,
+`window_commands::test_internals::Seen`.
 
 No module's rank moves, and no edge joins two top-level modules that had none: `animation` takes a pass as a number, as
 `ui` stands to its right, and `BlurLayout` uses `gpu::resource` alone. `internals/module_order.rs` holds the order.
 Every cycle below the top level sits inside one concept, a parent and its children, and stays.
 
 ## Decisions
-
-### Open: the owner's
-
-Each stands in the plan with the option marked **pick**, and waits for a word. A batch leaves its open items out until
-then.
-
-| Question | Options and their cost | Sources |
-|---|---|---|
-| **Does a buffered field show a new value after Enter?** (TED-3, PUBLIC) It keeps the focus and the old draft, and the next edit writes the old text back. | **Pick: it follows once the value moves.** Or it follows at the commit, which flashes the old value in an app that applies a commit a frame later. Or as today, with a doc | **seen**, "z" overwritten by "xya" |
-| **Where do Left and Right go in Hebrew and Arabic?** (TED-4, PUBLIC) | **Pick: by the line's direction**, one probe an arrow press; inside a mixed line the caret may step against the arrow. Or by the glyphs drawn, exact in mixed lines, more code. Or as today, backwards in a whole line | cosmic-text swaps by the line's direction (`Motion::Left` in its `buffer.rs`); Qt's default steps logically, with a visual style beside it ([`cursorMoveStyle`](https://doc.qt.io/qt-6/qlineedit.html#cursorMoveStyle-prop)) |
-| **May a `Fixed` text field shrink below its size?** (LAY-2, PUBLIC) At 300 px in a column of 100 it is 100 wide, where every other leaf keeps 300 | **Pick: no.** `Fixed` then means one thing, and the field overflows as a leaf does. Or yes, and the doc of `arrange` says that a node that scrolls gives way | the doc of `arrange` says no today |
-| **What do Home and End do on a radio option?** (VAL-10) Today nothing, and the page does not scroll either | **Pick: first and last option**, as decided for the crate's other arrow groups; it checks the option it lands on. Or let them through to the page, which needs a key class for the arrows alone (PUBLIC) | the [APG's radio group](https://www.w3.org/WAI/ARIA/apg/patterns/radio/) names the arrows and is silent on both |
-| **Does a held arrow count each repeat that shares a frame?** (WGC-4, PUBLIC) | **Pick: yes**, so a slow frame does not slow a value; the speed is then the system's repeat rate. Or one step a frame, as today | **by reading** |
-| **Does a swatch without the click sense click by key?** (WGC-3, PUBLIC) | **Pick: no**, as its doc says "display only". Or yes, and the doc changes | the doc of `ColorSwatch` |
-| **Where does a press effect draw on a swatch and a toggle?** (WGC-2) No stock theme sets one | **Pick: over the swatch's color, and on the toggle's box.** Or these slots draw none, and their doc says so | the doc of `PressEffect` |
-| **How does an animated section open to a height that changed while it was closed?** (SCR-4) | **Pick: as today**, a jump at the end, and a comment that says so. Or a share of the height taken by layout, exact, with a factor in the layout tree and another first reveal (PUBLIC) | Flutter's [`Expansible`](https://github.com/flutter/flutter/blob/master/packages/flutter/lib/src/widgets/expansible.dart) takes the share |
-| **Which character does Option+Shift give a shortcut on macOS?** (WIN-3, PUBLIC) | **Pick: the key without Shift, stated in the docs.** Or the key under Shift, by a system call the crate does not make yet | winit asks for the key with no modifiers |
-| **A close that asks, for a Quit chord?** (SHW-2, PUBLIC) Each app with unsaved work writes it by hand | **Pick: `Ui::request_close(token)`**, which raises `close_requested` as the title bar does. Or nothing, and the showcase asks by itself | **by reading** |
-| **`Ui::with_singleton_or_insert_with`?** (SHW-5, PUBLIC) | **Pick: no**, until an app needs it: six showcase rows would use it. Or yes, for state with no `Default` | the crate's own pages |
-| **Every other PUBLIC item** of batches 4 to 15 | **Pick: go.** Each is a doc made true, a panic where a sibling panics, or one of the additions under [Public surface](#public-surface) | each item |
 
 ### Taken
 
@@ -641,14 +754,17 @@ then.
 - **Escape hides a tooltip and is taken from nobody.** WCAG asks for a way out "without moving pointer hover or keyboard
   focus" ([1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)). Refused: a scope for
   the tooltip, which would keep the key from the dialog under it.
-- **A press keeps its last point in the widget's gesture.** Refused: `Response::pointer_local` that answers off the
+- **A press keeps its last point in a row of its own.** Refused: one row with `PressStart<T>`, whose type parameter the
+  point does not have, so a reader could not name the row; `Response::pointer_local` that answers off the
   surface, which changes a public doc and every other reader.
+- **A number is written in one place**, after a fn that says what it would be. Refused: a store for each kind of number
+  and one more for a restore, five routes to one write.
 - **An arrow never moves a value the wrong way**, as HTML returns where a step would
   ([steps](https://html.spec.whatwg.org/multipage/input.html#dom-input-stepup)).
 - **Content past its view by 1/64 px or less fits.** An f32 step is 0.0078 at 100,000 px, and what a person can scroll
   is a px. Refused: the crate's 1e-4, which an f32 step passes at 8192 px.
-- **An animation row is stamped with its pass.** Refused: removing the row at a snap, a second route to what the sweep
-  does.
+- **An animation row is stamped with its pass**, by the stamp the scrolls already need, so one type says what a pass is.
+  Refused: removing the row at a snap, a second route to what the sweep does; a stamp for each of the two.
 - **`Fixed` and `Hug` keep what they measured on an axis their parent scrolls**, as the content's extent is that
   measure.
 - **A wrap stack packs against its longest child where that passes the offer**, so measure and arrange see one length.
@@ -666,12 +782,63 @@ then.
   fell from 12 and 16 MiB to 8, with no page opened past the budget. Refused: compaction, which moves live items in one
   frame.
 - **A memory warning frees every texture a next frame can make again**, the blur's too.
+- **One event of the watch goes through the loop whole.** Refused: a variant of `UserEvent` for each case, a second list
+  of the same three to keep in step.
+- **The blur's plan counts its parameter slots**, a sum over plans that needs no device. Refused: a second vector beside
+  the jobs, written by the device part, which must keep the same order.
 - **`libm`'s cube root is the only one.** It gives the same bits as the one written here for every `f32` that is a
   number (**seen**), in two thirds of the time. Refused: two routes to one result.
 - **The third face of the Okhsv gamut lies where `b > 0`**, which the fit's own conditions leave to rounding at blue's
   hue. Refused: a tolerance on either condition, which moves the edge for colors that are right.
 - **The blur's plan is a type with no device in it.** Refused: a split of the passes as well, which share the textures
   and the parameters.
+- **A buffered field follows its value again once the value moves after Enter** (TED-3). A refused commit stays on
+  screen until then, a blur or Escape. Refused: following at the commit, as a controlled input does, which flashes the
+  old value for a frame in an app that applies a commit a frame later; the draft held until the blur, which writes over
+  a value changed from elsewhere (**seen**: "z" became "xya").
+- **Left and Right go by the direction of the line** (TED-4), as cosmic-text's own editor does (`Motion::Left` in its
+  `buffer.rs`) and Qt's default logical style, which has a visual one beside it
+  ([`cursorMoveStyle`](https://doc.qt.io/qt-6/qlineedit.html#cursorMoveStyle-prop)). Price: inside a line of both
+  directions the caret may step against the arrow. Refused: the glyphs as drawn, for which the caret keeps a side at
+  each change of direction and a selection can jump.
+- **`Fixed` is exact on a scroll node too** (LAY-2), as the crate's sizing doc says of it: "an exact extent, allowed to
+  exceed the parent". A field that may shrink is `Fill` with a maximum. Refused: a scroll node that gives way whatever
+  its sizing, as a flex item does in CSS, which gives `Fixed` two meanings.
+- **Home and End check the first and last radio option** (VAL-10), as an arrow checks the one it lands on, and as they
+  move every other arrow group of the crate. The APG's [radio group](https://www.w3.org/WAI/ARIA/apg/patterns/radio/)
+  names neither. Refused: the focus alone, as
+  [Radix](https://github.com/radix-ui/primitives/blob/main/packages/react/radio-group/src/radio-group.tsx) moves it,
+  two kinds of key in one group; both keys left to the page, which takes a public key class for the arrows alone.
+- **Every repeat of an axis key counts, also those that share a frame** (WGC-4), so a held key goes at the system's rate
+  on a slow frame too, as egui sums its presses
+  ([`slider_core.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/widgets/slider_core.rs)). Price: after a
+  stall a value jumps by the repeats that queued. Refused: one step a frame, which also loses the second of two taps.
+- **A widget with no click sense takes no activation key** (WGC-3), so the key and the pointer agree and an enclosing
+  scope reads the key; it may stay a Tab stop. Refused: a doc that says the key clicks where the pointer does not.
+- **A swatch draws its press effect over its color, a toggle over its whole row** (WGC-2), the row being what a click
+  hits, as Compose shows an indication "when modified element is pressed"
+  ([`Toggleable.kt`](https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/selection/Toggleable.kt)).
+  Refused: the toggle's box, as Material Web's checkbox has its ripple, where a press on the label has no point in it;
+  no effect on either, which a theme cannot change.
+- **An animated section opens toward the height it had when it closed** (SCR-4), and drops at the end where its body
+  shrank meanwhile; the stock theme does not animate it. Refused, until animated sections matter: a share of the height
+  taken by layout, as Flutter's
+  [`Expansible`](https://github.com/flutter/flutter/blob/master/packages/flutter/lib/src/widgets/expansible.dart)
+  does, which is exact and puts a factor into the layout tree.
+- **An Option chord reads the key under the Shift that is held** (WIN-3), so `Alt+Shift+?` is one chord on every
+  system. AppKit gives it: `charactersIgnoringModifiers` is the characters "as if no modifier key (except for Shift)
+  applies" ([docs](https://developer.apple.com/documentation/appkit/nsevent/charactersignoringmodifiers)), which winit
+  reads itself under Cmd and Control. Refused: winit's `key_without_modifiers`, which leaves Shift out as well, with the
+  limit stated in the docs: one chord with two meanings.
+- **`Ui::request_close(token)` closes a window as its title bar does** (SHW-2): the app may keep it open, and a Quit
+  chord asks each window. egui has the pair as `Close` and `CancelClose`
+  ([`ViewportCommand`](https://docs.rs/egui/latest/egui/viewport/enum.ViewportCommand.html)). Refused: a
+  `request_quit`, which serves no "Close window" command; nothing, with which each app merges the two routes by hand and
+  one that forgets loses work.
+- **No `Ui::with_singleton_or_insert_with` until an app needs it** (SHW-5): six rows of the showcase would use it, and
+  an app can name an id or hold an `Option`.
+- **Every PUBLIC item of the plan goes ahead**, by the owner's word: each is a doc made true, behavior made to match its
+  doc, a panic where a sibling panics, or an addition under [Public surface](#public-surface).
 
 ### Looked at and refused
 
@@ -705,7 +872,7 @@ comment of the system it governs.
 | 2 Triangles and the shape template | nothing |
 | 3 Moves, no behavior change | nothing |
 | 4 Keys, focus and what a key may join | 3 |
-| 5 Number stores and value gestures | 3 |
+| 5 Number stores and value gestures | nothing |
 | 6 Editors | 4 |
 | 7 Scroll | nothing |
 | 8 Overlays | 4 |
@@ -724,8 +891,8 @@ comment of the system it governs.
 ## Batch 1: Backdrops under a change
 
 Files: `damage/{engine, row_matcher, backdrop_walk}.rs`, `renderer/backdrop_captures/mod.rs`,
-`cascade/blur_plan/mod.rs`, `internals/{oracle, oracle_scene}.rs`, `damage/tests/backdrops.rs`,
-`renderer/backdrop_captures/tests.rs`.
+`cascade/blur_plan/mod.rs`, `primitives/identity/backdrop_keys.rs`, `internals/{oracle, oracle_scene}.rs`,
+`damage/tests/backdrops.rs`, `renderer/backdrop_captures/tests.rs`.
 
 - [ ] **DMG-4** `internals/oracle.rs:62` (`check_damage`), `internals/oracle_scene.rs:424`: written first. The damage
   oracle compares paint rows, and a capture kept past its truth changes no row, so DMG-1 and DMG-2 pass it. Target: for
@@ -737,13 +904,15 @@ Files: `damage/{engine, row_matcher, backdrop_walk}.rs`, `renderer/backdrop_capt
   passes, as the check is one-sided.
 - [ ] **DMG-1** `damage/backdrop_walk.rs:215`, `damage/row_matcher.rs:287`, `renderer/backdrop_captures/mod.rs:155`: a
   `BackdropKey` is a row index, so a backdrop whose row shifts onto another's key counts as held and is painted from the
-  other's capture. Target: `ChangedLeg::rows_shifted`, true for any pair, exact or moved, with `prev_row != cur_row`;
-  `on_paints_changed` calls `BackdropWalk::drop_held(owner)` on it. Correct both module docs, which say it cannot happen
+  other's capture. Target: `ChangedLeg::rows_shifted`, true for any pair with `prev_row != cur_row`: the exact ones
+  `claim_exact` finds and the moves `emit_moves_and_adds` finds by hash, which `matched_pos` does not hold; false on the
+  fast path of equal rows. `on_paints_changed` calls `BackdropWalk::drop_held(owner)` on it, which does nothing while
+  the walk is off and else calls `BackdropKeys::drop_owner`. Correct both module docs, which say it cannot happen
   (`backdrop_walk.rs:12`, `backdrop_captures/mod.rs:21`). Test, in `damage/tests/backdrops.rs`: one canvas, σ 4, 200 x
-  200, frame A `[glass (40,40,40,40), square (50,50,10,10), glass (30,30,60,60)]` twice, then frame B
-  `[(0,0,4,4), (6,0,4,4), glass (40,40,40,40)]`: `(owner, 2)` is dirty and its rect is damage (**seen**: no backdrop
-  dirty). `[SMALL, BIG]` to `[far, SMALL, BIG]`: 1 and 2 both dirty (**seen**: 2 alone). With `HarnessDepth::Compose`,
-  the backdrop row of frame B is not `Held`.
+  200, frame A `[glass (40,40,40,40), square (50,50,10,10), glass (30,30,60,60)]` twice, then frame B `[(0,0,4,4),
+  (6,0,4,4), glass (40,40,40,40)]`: `(owner, 2)` is dirty and its rect is damage (**seen**: no backdrop dirty). `[SMALL,
+  BIG]` to `[far, SMALL, BIG]`: 1 and 2 both dirty (**seen**: 2 alone). With `HarnessDepth::Compose`, the backdrop row
+  of frame B is not `Held`.
 - [ ] **DMG-2** `damage/backdrop_walk.rs:212`: the walk filters the backdrops below the current one by `mark.pos < pos`,
   but positions tie after a child (`cascade/plane_cascade.rs:149`), so a stale one does not stale the one over it.
   Target: `walked` holds rect indices alone and needs no position, as the walk is in paint order already; the raw marks
@@ -772,8 +941,10 @@ paint_sink/mod, encoder/plane_ctx}.rs`, `ps/tests/visual/fixtures/shapes.rs`. CM
   and growing the polygon back divides 0 by 0. The doc of `Shape::triangle`'s `radius` promises the incircle. Target:
   `PlacedTriangle` keeps the sharp corners and is built checked; `GrownTriangle` goes; `TemplateShape::triangle` maps
   the corners to physical px, orders them clockwise and scales the inradius. `bbox()` keeps today's value: the bounds of
-  the corners moved toward the incenter by `radius / inradius`, grown by `radius`. About ten test sites that build the
-  struct by hand move to the constructor. Test: (0,0), (30,0), (0,40) at radius 25, scale 1: rect (0,0,20,20), points
+  the corners moved toward the incenter by `radius / inradius`, grown by `radius`. The 16 test sites that build the
+  struct by hand (`encoder/tests/fit.rs`, `composer/tests/{backdrops, scaling}.rs`, `closed_fill/tests.rs`,
+  `shape_form.rs`, `closed_geometry.rs`, `shape/tests/mod.rs`) give the inset centers, so each is derived again as sharp
+  corners for the constructor. Test: (0,0), (30,0), (0,40) at radius 25, scale 1: rect (0,0,20,20), points
   (0,0), (30,0), (0,40), (0,40), radii 10, 10, 10, 0, inradius 10 (**seen**: points and inradius NaN); the same at
   radius 10; at 9.999 the points are within 1e-3 of the corners (**seen**: 0.006 off). In `template_sweep`, a triangle
   past its inradius, and its incenter pixel painted (**seen**: 0 from radius 10 on, 255 at 9).
@@ -812,7 +983,6 @@ Names, paths, imports and visibility alone; moved code stays verbatim.
 
 - [ ] `cascade/rows/tab_stop_row.rs` to `focus_row.rs`, `TabStopRow` to `FocusRow`: batch 4 gives a row to every
   focusable node.
-- [ ] `widgets/press_start.rs` to `press_gesture.rs`: batch 5 keeps more than the start in it.
 - [ ] **STR-6** `host/winit/platform/windows.rs:487, 615`: `OnQuery`, `QueryEvent` and `QUERY_TIMEOUT` to
   `platform/session_query.rs`, `LowMemory`, `OwnedHandle` and `Woke` to `platform/low_memory.rs`, with their tests, as
   the two other systems have them in files of their own.
@@ -837,16 +1007,18 @@ Files: `input/{mod, focus, input_queue/mod}.rs`, `input/tests/tab.rs`, `cascade/
   focuses a field recorded after it hands the field the key that clicked it: Enter submits the field at once, or puts a
   line break in a multi-line one, and Space types a space. A field recorded before the button is right. Target:
   `Input::holds_keys(id)`, true where `id` holds the focus now and held it as the pass opened (`Focus::read`), in place
-  of both reads. Test: a button that focuses a field holding "x", the field after it and before it, single-line and
+  of both reads, and of the one at `widgets/drag_value/mod.rs:303`, where a chip that an app key focuses opens its
+  editor with that key's character. Test: an app that focuses a drag value recorded after it as `5` is pressed: the
+  value stays a chip; a button that focuses a field holding "x", the field after it and before it, single-line and
   multi-line, by Space and by Enter: the text stays "x" and nothing is committed (**seen**, field after: " x", a commit,
   "\nx"). With this change tried on a copy, all of these hold and the crate's unit tests pass.
 - [ ] **WGC-1**, with WGC-7. `input/input_queue/mod.rs` (`note_key`), `input/mod.rs:863` (`on_key_down`): a Space that
   activates counts as typed text, so two strikes in one frame are one click, and letters behind it are read by the old
-  focus. Target: where the innermost scope of the focus path that takes `SPACE` does not take `TEXT`, the press is noted
-  as `KeyRole::Commands` and later presses wait a frame; a text field takes both, so typing words costs no frame. Test:
-  a focused checkbox at `false`, Space twice before a frame, then the owed frames: `false` after two changes (**seen**:
-  `true` after one). A button whose click focuses an empty field, Space then "abc" before a frame: "abc". Queue level:
-  under a scope that takes `SPACE` alone two Spaces admit `[true, false]`, under a text field `[true, true]`.
+  focus. Target: where `Scopes::space_acts()`, the press is noted as `KeyRole::Commands` and later presses wait a frame;
+  a text field takes both, so typing words costs no frame. Test: a focused checkbox at `false`, Space twice before a
+  frame, then the owed frames: `false` after two changes (**seen**: `true` after one). A button whose click focuses an
+  empty field, Space then "abc" before a frame: "abc". Queue level: under a scope that takes `SPACE` alone two Spaces
+  admit `[true, false]`, under a text field `[true, true]`.
 - [ ] **TED-1, VAL-4** the openers and submits of an editor read a repeat as a press. A held Enter commits an
   `EditableLabel`, opens it again on the next repeat, and so on. Target: the openers (`editable_label/mod.rs:189`,
   `drag_value/mod.rs:329`) ask `Ui::class_struck_as(id, KeyClass::Enter)`, and `text_edit/input_pass.rs:171` takes a
@@ -855,16 +1027,17 @@ Files: `input/{mod, focus, input_queue/mod}.rs`, `input/tests/tab.rs`, `cascade/
   `DragValue` opened by Enter stays open under repeats (**seen**: open, closed, open, closed).
 - [ ] **SCN-1** `cascade/mod.rs:296` (`next_tab_stop`), `cascade/engine.rs:131`: Tab from a focused control that is no
   Tab stop goes to the first stop of the window, as only stops have a row. An unchecked radio option left by a press
-  that slid off is one. Target: a `FocusRow` for each focusable node, with `stop`; the search for the current one reads
-  all rows, the step only those with `stop`. **PUBLIC** (behavior of `Configure::tab_stop`; one sentence in its doc: Tab
-  goes on from where the control stands). Test: in `tab_walks_the_stops_of_its_domain_in_order`, from `no-stop` Tab
-  gives `d` and Shift+Tab `c`; `a`, `b`, `aside` (no stop), `c`: Tab from `aside` gives `c` (**seen**: `a`).
+  that slid off is one. Target: a `FocusRow` for each focusable node, with `stop`, in `Cascade::focus_rows`; the search
+  for the current one reads all rows, the step only those with `stop`; `input/mod.rs:878` asks `has_tab_stop`, so Tab
+  over focusable nodes with no stop wakes no frame. **PUBLIC** (behavior of `Configure::tab_stop`; one sentence in its
+  doc: Tab goes on from where the control stands). Test: in `tab_walks_the_stops_of_its_domain_in_order`, from `no-stop`
+  Tab gives `d` and Shift+Tab `c`; `a`, `b`, `aside` (no stop), `c`: Tab from `aside` gives `c` (**seen**: `a`).
 - [ ] **INP-2** `ui/window_frames/mod.rs:543`, `input/mod.rs:960` (`settle`): a scale change restates the pointer's
   position after the record read it, and no frame is asked, so a drag ghost stays off the pointer until it moves.
-  Target: keep the position the pass read beside `hover_read`; `settle` also answers true where it differs and a
-  `PointerWake::MOVE` watch stands or a button is held. Test: a block painted at `ui.pointer_pos()`, pointer at
-  (100,100), scale 1 to 1.25: a repaint is asked, the next record reads (80,80), the one after asks for none (**seen**:
-  none asked). With no reader and no press the scale's frame asks for none.
+  Target: `Input::pointer_read`, the position the pass read, set where `hover_read` is (`input/mod.rs:152`); `settle`
+  also answers true where it differs and a `PointerWake::MOVE` watch stands or a button is held. Test: a block painted
+  at `ui.pointer_pos()`, pointer at (100,100), scale 1 to 1.25: a repaint is asked, the next record reads (80,80), the
+  one after asks for none (**seen**: none asked). With no reader and no press the scale's frame asks for none.
 - [ ] **INP-3** `driver/play.rs:95`: a remote double click notes its press time before the window has stamped the
   presses, so the next click within the interval can count as the third. Target: the four edges, `stage.frame()`, then
   `note_press` whether or not the frame failed, as `Click` does. Test: `driver/tests.rs:808` expects `[.., Press,
@@ -872,13 +1045,13 @@ Files: `input/{mod, focus, input_queue/mod}.rs`, `input/tests/tab.rs`, `cascade/
 
 ## Batch 5: Number stores and value gestures
 
-Files: `widgets/{bound_num, slider, drag_value, value_area, color_picker, radio_group}`, `widgets/press_gesture.rs`,
+Files: `widgets/{bound_num, slider, drag_value, value_area, color_picker, radio_group}`, `widgets/press_point.rs`,
 `widgets/tests/deferred_commit.rs`, `primitives/color/{okhsv/mod, oklab}.rs`.
 
-- [ ] **VAL-1** `widgets/slider/mod.rs:109`, `widgets/value_area.rs:146`, `widgets/press_gesture.rs`: let go off the
+- [ ] **VAL-1** `widgets/slider/mod.rs:109`, `widgets/value_area.rs:146`: let go off the
   surface, a slider, a color field or a strip writes nothing that frame, so a caller that adopts on the commit loses the
-  edit. Target: `PressGesture<T>` keeps where the press last pointed; `press_gesture::pointed` answers it while the
-  button is held or released with no position, and drops it at the release. Test: a `PointerLeft` row after the last
+  edit. Target: `PressPoint` keeps where the press last pointed; `press_point::pointed` answers it while the button is
+  held or released with no position, and drops it at the release. Test: a `PointerLeft` row after the last
   drag in `deferred_commit.rs`, for the slider, the field and the strip: the frame after it still reports a change and
   no commit, and the release commits once, at 0.8, (0.75, 0.75) and 0.75. Slider 0..=1 of 118 px, press at 59, drag to
   79, leave, release: 0.7 and one commit (**seen**: 0 and none; without the leave 0.7 and one).
@@ -903,10 +1076,11 @@ Files: `widgets/{bound_num, slider, drag_value, value_area, color_picker, radio_
   `grid(f64::MIN, f64::MAX, 0.5).snapped(5.1)` is 5.0. Over 0.5..=10 by 1: from 2 Up 3 and Down 1; from 1 Down leaves 1
   and commits nothing.
 - [ ] **VAL-6** `widgets/bound_num/mod.rs:267` (`commit_travel`): an arrow toward a bound past the last grid point moves
-  the value back. Target: split `commit_drag` into `moved(&self, from, offset, rule) -> Num` and a store; the travel
-  stores nothing where the result lies against its sign, as HTML's `stepUp` returns
-  ([steps](https://html.spec.whatwg.org/multipage/input.html#dom-input-stepup)). Test: 255 over 0..=255 by 10: Up leaves
-  255 (**seen**: 250), Down gives 250. 10 over 0..=10 by 4: Up 10, Down 8.
+  the value back. Target: split `commit_drag` into `moved(&self, from, offset, rule) -> Num` and `store`, which is
+  `restore` renamed: `moved` answers what the target holds, so `store_int`, `store_f32`, `store_f64` and `store_whole`
+  fold into its rounding, and typed text goes the same way. The travel stores nothing where the result lies against its
+  sign, as HTML's `stepUp` returns ([steps](https://html.spec.whatwg.org/multipage/input.html#dom-input-stepup)). Test:
+  255 over 0..=255 by 10: Up leaves 255 (**seen**: 250), Down gives 250. 10 over 0..=10 by 4: Up 10, Down 8.
 - [ ] **VAL-7** `widgets/bound_num/mod.rs:301` (`arrow_step`): with no step a float slider moves by a hundredth of its
   range, which may be no whole number of the units it stores, so Right then Left drifts. Target:
   `unit * (free / unit).round().max(1.0)`, for the page too. Test: `arrow_step(None, 0.015, 2)` on an `f64` is 0.02;
@@ -916,8 +1090,10 @@ Files: `widgets/{bound_num, slider, drag_value, value_area, color_picker, radio_
   travel while the left button is down; `AreaValue::travel` splits its read from its write. Test: a drag value at 10,
   scrubbed 20 px and held, Up: no commit, 30; release: one commit, 30. A slider held at 0.5, Right: no commit, 0.5.
 - [ ] **VAL-2** `widgets/color_picker/mod.rs:142, 533, 794`: the model switch reads the panel's axes and not the bound
-  color. For an sRGB color both agree; for a channel past 1 they do not. Target: `Settled::coords_in(model)`, read from
-  the color wherever the model differs. Test: (2, 0.5, 0) switched to HSV has the hue of
+  color. For an sRGB color both agree; for a channel past 1 they do not. Target: `Settled::coords_in(&self, model) ->
+  ColorCoords`, its own axes in their model and else `ColorCoords::from_color(self.color, model, hue)`, in place of
+  `with_model` in `settled_coords` and as the panel opens; the switch files `Writes::model: Option<ColorModel>`, and the
+  axes are read from the color the frame ends on. Test: (2, 0.5, 0) switched to HSV has the hue of
   `ColorCoords::from_color(color, Hsv, _)`, 32.60° (**seen**: 32.23°).
 - [ ] **VAL-9** three small ones. `bound_num/mod.rs:484`: a step under 1e-15 rounds to 0; `decimal_digits` answers
   `Option<usize>`, and `None` leaves the sum as it is. `slider/mod.rs:109`: a click that moves a slider off NaN to 0
@@ -939,13 +1115,13 @@ Files: `widgets/text_edit/{mod, input_pass, editor, edit_state, text_geometry}.r
 - [ ] **TED-3** `widgets/text_edit/mod.rs:380`: after Enter hands an edit over, a buffered field that keeps the focus
   goes on showing its draft against a new value, and the next edit writes the old text back. Target: `DraftHold` in
   place of `draft_edited`: `Committed` follows as soon as the value moves. **PUBLIC**, behavior and doc of
-  `TextEdit::buffered`; the owner decides, see Decisions. Test, in the table of buffered fields: "a", type x, Enter,
+  `TextEdit::buffered`. Test, in the table of buffered fields: "a", type x, Enter,
   value "xa", value "z": the draft is "z" (**seen**: "xa"); type y, Enter: "zy" (**seen**: "xya"); a refused commit
   keeps "xa".
 - [ ] **TED-4** `widgets/text_edit/input_pass.rs:265`, `editor.rs:494`: Left and Right step by bytes, so in Hebrew or
   Arabic they go the wrong way. Target: `TextProbe::is_rtl(pos)`, the direction of the hard line, and
   `Editor::move_grapheme(Toward, CaretMove)` and `move_word(Toward, CaretMove)` in place of four methods. **PUBLIC** in
-  behavior; the owner decides, see Decisions. Test, over four U+05E9 of two bytes each: from byte 0 Left gives 2
+  behavior. Test, over four U+05E9 of two bytes each: from byte 0 Left gives 2
   (**seen**: 0) and Right 0; from 4 Right gives 2; a selection 2..6, Left gives 6. The Latin rows stand.
 - [ ] **TED-5** `widgets/editable_label/mod.rs:207`: a label longer than its box is as wide as its text, and its editor
   is not; a text with a line break stands two lines high and its editor one. Target: `TextWrap::Ellipsis` on the label,
@@ -983,8 +1159,8 @@ Files: `scene/scrollbars_def.rs`, `widgets/scroll/{mod, scroll_state, viewports,
   content of 800 in 200, offset 400, thumb pressed at 125 and dragged to 130: 420; the scale becomes 2 and two frames
   run: 420 (**seen**: 0); 7.6 px more: 490.
 - [ ] **SCR-4** `widgets/expander/mod.rs:181`: with a transition a section opens to the height it had when it closed,
-  then jumps to the one it has. Target: state it where the floor is set. The owner may choose the layout share instead,
-  see Decisions.
+  then jumps to the one it has where the body shrank meanwhile. Target: the comment at the floor of `body_panel` says
+  what the floor costs. No change in behavior.
 
 ## Batch 8: Overlays
 
@@ -1009,7 +1185,8 @@ Files: `widgets/{tooltip, menu_bar, combo_box}`, `widget_core/overlay_scope.rs`,
   (**seen**: File); File open, `open("Help")`, which the bar does not show: none is open (**seen**: File).
 - [ ] **OVL-4** `widget_core/overlay_scope.rs:180`, `input/scopes.rs` (`close`): an overlay that closes and reopens in
   one frame has no scope the next frame, so the next Escape does nothing and an app chord fires under it. Target:
-  `Scopes::reclaim(owner)`, called where `OverlayScope::claim` stamps the barrier: it takes the owner out of `closing`.
+  `Scopes::reclaim(owner)`, called where `OverlayScope::claim` stamps the barrier: it takes the owner out of `closing`
+  and clears `resolved_for`.
   Test: the menu of `a_menu_reopened_by_its_own_row_stands` opened and reopened by keyboard, then Escape: closed
   (**seen**: open until the second Escape).
 - [ ] **OVL-5** `input/mod.rs` (`on_pointer_pressed`): a right press leaves the focus ring up, so a context menu opened
@@ -1033,9 +1210,11 @@ Files: `widgets/dock/{dock_view, dock_path, dock_state, tests}.rs`, `widgets/tab
   between, the right tab activated, the overlay closed: the right group and its pane hold the focus (**seen**: the
   left). The same with a press on a part of the popup that takes no focus.
 - [ ] **DCK-2** `widgets/tabs/tab_carry.rs:33`: the Escape that gives up a tab drag also closes the dialog around the
-  strip (**seen**). Target: while a chip is carried the strip's scope takes `ESCAPE`, and `cancel` reads it as the
-  strip's own; a plain read stays for an app that moved the focus in mid-drag. Test: a `Modal` around a draggable
-  `TabbedView`: drag 60 px, Escape: the drag ends and `close` is `None`; a second Escape closes the dialog.
+  strip (**seen**). Target: while a chip is carried the strip's scope takes `ESCAPE`, and `TabCarry::cancel` reads it as
+  the strip's own (`Ui::shortcut_pressed_as`), then plainly, for an app that moved the focus in mid-drag. A dock finds
+  the strip by the carried tab's group and tells it by `ChipDrag::Dock { caret, carrying }`, as its own carry is empty.
+  Test: a `Modal` around a draggable `TabbedView`: drag 60 px, Escape: the drag ends and `close` is `None`; a second
+  Escape closes the dialog.
 - [ ] **DCK-3** `widgets/dock/dock_view.rs:495`: no test drags a lone tab at the depth cap, so the preview could lose
   `can_split_with` unseen. Test: in `a_lone_tab_turns_its_split_at_the_cap`, on a harness of 400 x 400 with a cap of 1,
   drag viewer(1)'s chip to 4 px above the bottom edge of main's content: one split on Y, main's tabs first.
@@ -1061,10 +1240,10 @@ Files: `layout/drivers/{stack/mod, wrapstack/mod}.rs`, `layout/placed_child.rs`,
   row 124 (**seen**: 124, 104, 124).
 - [ ] **LAY-2** `layout/placed_child.rs:76, 131` (`give_way_floor`): a bare scroll node, as `TextEdit` is, gives way to
   its slot also on an axis its parent scrolls, where content keeps what it measured. Target: `PlacedChild` gains
-  `rigid: BVec2`, set by `rigid_on`, and the floor of zero holds only where `rigid` is not set. Test: a Hug scroll over
+  `rigid: BVec2`, set by `rigid_on`, and the floor of zero holds only on an axis neither rigid nor `Fixed`. **PUBLIC**
+  in behavior: a `Fixed` text field or scroll overflows as a leaf does. Test: a Hug scroll over
   300 x 200 content inside a `Scroll::both` of 100 x 100: 300 x 200 (**seen**: 100 x 100, over a content extent of 300 x
-  200). A `Fixed` one, a `TextEdit` of 300 px in a column of 100, shrinks as well (**seen**: 100, where a plain leaf is
-  300) and the doc of `arrange` says it does not; whether it may is the owner's, see Decisions.
+  200); a `Fixed` `TextEdit` of 300 px in a column of 100: 300 (**seen**: 100); a `Fill` one with a maximum of 300: 100.
 - [ ] **LAY-3** `layout/drivers/wrapstack/mod.rs:152, 199`: a wrap stack that one child makes longer than its offer
   packs its lines again at arrange, against the longer box, so earlier lines join and leave a blank strip. Target: pack
   against `main_avail.max(longest child)`, held to the node's own `Fixed` or `max_size`; correct the doc that says both
@@ -1104,12 +1283,13 @@ Files: `shape/{record/mod, record_store/mod}.rs`, `shape/geometry/arc_geometry/m
 
 ## Batch 12: Motion
 
-Files: `animation/{mod, animation_map_typed, spring}.rs`, `ui/{mod, window_theme/mod, frame_runtime/mod,
-window_frames/mod}.rs`.
+Files: `animation/{mod, animation_map_typed, pass_stamp, spring}.rs`, `ui/{mod, memory, window_theme/mod,
+frame_runtime/mod, window_frames/mod}.rs`, `widgets/scroll/{mod, viewports}.rs`.
 
 - [ ] **SML-1** `animation/mod.rs:49`, `animation/animation_map_typed.rs:90, 176`: rows are stamped with the frame, so a
   row the first pass ticked outlives the snap of the second, and the next frame jumps back and slides. Target:
-  `PassStamp`, and the sweep keeps the rows of the pass that recorded last. Test, map level: 500 under `FAST` at rest;
+  `PassStamp`, and the sweep keeps the rows of the pass that recorded last; `Viewports` takes the same stamp from
+  `Ui::pass_stamp()` and its own type goes. Test, map level: 500 under `FAST` at rest;
   frame 2 ticks 500 `FAST`, then 0 `SNAP`; after the sweep the map is empty and frame 3 answers 0, settled (**seen**:
   one row, and 500, not settled).
 - [ ] **UIF-1** `ui/mod.rs:276, 355` (`theme_motion`): a scheme picked in the first frame, or answered by the system
@@ -1138,14 +1318,16 @@ Files: `gpu/atlas/page_list/mod.rs`, `gpu/backdrop/{backdrops/mod, backdrop_blur
   between idle shelves, so the page list opens a page past its budget, or refuses with most of its rows idle. Target: of
   each page's runs of adjacent shelves that are evictable or empty and together high enough, the last one with the
   unclaimed rows below it, take the one that evicts the fewest items, ties to the first page and row;
-  `ShelfUse::Evictable` carries its count, `ShelfPacker::top()` gives the rows claimed. It replaces both of today's
-  rules. Test: 32² pages at no budget with 32 items of 32 x 4, items 7, 15, 23, 31 drawn at frame 10, then a 32 x 8:
-  placed at (0, 0) of page 0, evicting items 0 and 1 (**seen**: `Full`); one page at its budget the same: 1024 bytes
-  (**seen**: 2048, a second page). In the seeded model run a `Full` is asserted to be true.
+  `ShelfUse::Evictable` carries its count, `ShelfPacker::top()` gives the rows claimed. The eviction loop takes the
+  items whose origin lies in `ShelfRun::rows`, and the packer joins the emptied shelves as it does today. It replaces
+  `ShelfAt` and both of today's rules. Test: 32² pages at no budget with 32 items of 32 x 4, items 7, 15, 23, 31 drawn
+  at frame 10, then a 32 x 8: placed at (0, 0) of page 0, evicting items 0 and 1 (**seen**: `Full`); one page at its
+  budget the same: 1024 bytes (**seen**: 2048, a second page). In the seeded model run a `Full` is asserted to be true.
   `a_tall_item_frees_bottom_shelves_until_rows_hold_it` now evicts items 0 to 7.
 - [ ] **BRS-1** `gpu/wgpu_backend/mod.rs` (`purge_atlases`): a memory warning frees the glass's result and none of the
   textures the blur made it from, up to about 80 MB for one full-window glass at 3840 x 2160. Target: `Backdrops::purge`
-  in place of `drop_groups`, calling `BackdropBlur::purge`, over `DecayingTexture::purge` and `StagingTarget::purge`,
+  in place of `drop_groups`, whose body it keeps, calling `BackdropBlur::purge`, which empties `captures` and runs
+  `DecayingTexture::purge` on the levels and the scratch and `StagingTarget::purge`,
   which `cutout_tables/mod.rs:96` calls too; add it to the bullet of `gpu/AGENTS.md`. Test, in
   `offscreen/tests/purge.rs`: the "backdrop blur" bytes are over 0 before the purge and 0 after (**seen**: 786,432 both
   times), and the next frame paints as with no purge.
@@ -1156,9 +1338,10 @@ Files: `gpu/atlas/page_list/mod.rs`, `gpu/backdrop/{backdrops/mod, backdrop_blur
   `rendered` means "read", so a run that paints from its encoded template is not protected and one that was only
   measured is. A visible label can lose its shape and be shaped again in one frame, and a cut label keeps the shape of
   its whole text. Target: `CacheEntry::touch` moves the deadline alone and is what a hit does; `painted` is set by
-  `ShapedBufferCache::paint` and left by `supersede`; `EncodedCache::emit_cached` returns `Replay`, and on `Resumed` the
-  encoder calls `TextGlyphs::keep(key)`. Test: "A" painted, "B" for frames 1 to 9, "A" again, then 332 idle frames: A's
-  buffer is held (**seen**: gone by frame 15). A cut label painted, then 332 idle frames: one buffer (**seen**: two).
+  `ShapedBufferCache::paint`, left by `supersede`, and read by `release` and `tick_frame` as `rendered` is;
+  `EncodedCache::emit_cached` returns `Replay`, and on `Resumed` the encoder calls `TextGlyphs::keep(key)`. Test: "A"
+  painted, "B" for frames 1 to 9, "A" again, then 332 idle frames: A's buffer is held (**seen**: gone by frame 15). A
+  cut label painted, then 332 idle frames: one buffer (**seen**: two).
 - [ ] **DUP-1** `text/cosmic/bitmap_raster.rs:77`: a scaled color glyph's size is cut to whole px where its bearings
   round, so an emoji is squeezed by up to 1 px a side and a tiny one draws nothing. Target:
   `((n as f32 * scale).round() as u32).max(1)` for both sides. Test: a strike of 136 x 128 at ppem 109 drawn at 16 is 20
@@ -1171,8 +1354,8 @@ Files: `gpu/atlas/page_list/mod.rs`, `gpu/backdrop/{backdrops/mod, backdrop_blur
   at once. Target: `clear` on the map, the arena, the texts and the expiry wheel. Test, offscreen: a text in a family
   that loads after the first frame reads back as on a host that loaded it before.
 - [ ] **COM-1** `common/block_arena/mod.rs:107`: the double-release check walks the free list, so a debug build that
-  drops 10,000 widgets in a frame stalls (**seen**: 78 ms). Target: a `free: BitSet` under `debug_assertions`. Test: a
-  block released, taken again and released again does not panic; a second release does.
+  drops 10,000 widgets in a frame stalls (**seen**: 78 ms). Target: a `free: BitSet` under `debug_assertions`, in place
+  of `is_free`. Test: a block released, taken again and released again does not panic; a second release does.
 - [ ] **ATL-3** `gpu/wgpu_backend/mod.rs:683`, `gpu/surface/capture.rs:161`: two submits go past `send`, so
   `unsubmitted_bytes` counts writes that have gone. Target: `copy_backbuffer_to_surface` ends in `self.send(encoder)`,
   and a capture calls `image_store.note_submitted()`. Test, if a skip that presents is reachable offscreen: a 64 x 32
@@ -1192,28 +1375,43 @@ Files: `gpu/atlas/page_list/mod.rs`, `gpu/backdrop/{backdrops/mod, backdrop_blur
 
 Files: `host/harness/{mod, harness_session, harness_builder}.rs`, `host/winit/{mod, runtime, user_event}.rs`,
 `host/winit/window/{mod, applied_levels, system_facts}.rs`, `host/winit/remote/{mod, remote_end}.rs`,
-`host/winit/platform/{windows, session_query, session_end}.rs`, `host/winit/input/translator/tests.rs`,
-`window/window_directory/mod.rs`, `gpu/surface/window_surface.rs`, `diagnostics/gpu_pass_stats.rs`,
+`host/winit/{system_follow, system_report}.rs`,
+`host/winit/platform/{linux, macos, windows, other, session_query, session_end}.rs`,
+`host/winit/input/{mod, translator/mod, translator/tests}.rs`, `host/{headless_window, offscreen/mod}.rs`, `ui/mod.rs`,
+`window/{window_commands, window_directory/mod}.rs`, `gpu/surface/window_surface.rs`, `diagnostics/gpu_pass_stats.rs`,
 `gpu/wgpu_backend/frame_painter.rs`, `ui/app.rs`, `ps/src/job.rs`. PLT and WIN items need a run by hand, see batch 19.
 
 - [ ] **HST-1** `host/harness/mod.rs:143, 946`: a harness keeps its own list of open windows beside the one
   `Ui::is_window_open` reads, so an app's toggle opens twice and its close is lost. Target: one list. `WindowLog` drops
   `open`; `file` reads the `WindowDirectory`, adds on a kept open and removes on a kept close, for every token but the
-  harness's own, whose open is kept only after a filed close of it. `Harness` removes what it added when it drops.
-  **PUBLIC** (what `Ui::is_window_open` answers in a harness), and the docs of `open_window` and `WindowDirectory`.
-  Test: a record that toggles window 3, three frames: `[Open 3]`, `[Close 3]`, `[Open 3]`, and `is_window_open(3)`
-  false, true, false (**seen**: `[Open 3]`, then nothing twice, and false each time).
+  harness's own, whose open is kept only while `own_closed`. The directory is the harness's own, so what it added goes
+  with it. **PUBLIC** (what `Ui::is_window_open` answers in a harness), and the docs of `open_window` and
+  `WindowDirectory`. Test: a record that toggles window 3, three frames: `[Open 3]`, `[Close 3]`, `[Open 3]`, and
+  `is_window_open(3)` false, true, false (**seen**: `[Open 3]`, then nothing twice, and false each time).
   `ui/tests/frames/window_output.rs:56` pins the old answer.
+- [ ] **SHW-2** `ui/mod.rs:669` (`Ui::close_window`): an app's own Quit chord has no way to ask, so it closes over
+  unsaved work. Target: `Ui::request_close(token)`, which files `WindowCommand::RequestClose`. The winit host notes the
+  ask on the window as it drains the commands, and once all are applied runs each such window's `FrameTurn::Close`; what
+  those frames file is applied in the next turn of the loop, so an app that asks again each time holds no turn. An error
+  of `draw` goes to `fail`. A `Harness` files the command, and one for its own window also does what
+  `Harness::request_close` does and raises the window's wake, so a settle runs the frame; an `OffscreenHost` records it.
+  `leave_none` counts no request as a close. **PUBLIC** (a method and a variant). Test, in the table of
+  `window_commands.rs`: request twice, one; request then close, the close; close then request, the close; request 7 and
+  open 8, both in order. In a harness: Ctrl+Q asks, the next frame reads `close_requested`, with `keep_open` no close is
+  filed and without it one.
 - [ ] **PLT-1** `host/winit/platform/windows.rs:588`: a sign-out may end the process while the app that agreed is still
   tearing down, as its answer goes out when the windows were asked and nothing holds `WM_ENDSESSION`. An export the
   app's `Drop` waits for is lost. Target: `OnQuery` notes that the app is `leaving` and `wait_out` holds `WM_ENDSESSION`
   until the watch's owner drops it, 5 s at most. **PUBLIC**, doc of `WinitHost::run`: work that must land goes in the
   app's `Drop` or its close frame, not after `run`. Test: with a limit of 60 s, after an agreed query a thread sends the
   stop when a channel tells it to, and `wait_out` returns only then; a later `agrees()` is still true. After a refused
-  query it returns at once. With a limit of 20 ms and no stop, after 20 ms.
+  query it returns at once, and a `WM_ENDSESSION` whose wParam is FALSE, as when another app refused, holds nothing.
+  With a limit of 20 ms and no stop, after 20 ms.
 - [ ] **PLT-2** `host/winit/platform/session_end.rs:93`: the same on Linux, where the answer to the portal lets the
-  session end. Target: on `Quits` the answer is owed, and goes out as the watch's owner drops it, which waits for that
-  send, 1 s at most, as the portal does. The decisions move into `SessionEnd::on_state`, which needs no bus. Test, a
+  session end. Target: on `Quits` the answer is owed, and goes out as the watch's owner drops it. The connection opens
+  outside the work the stop drops, so it is still there: the thread races the work against the stop, then sends what is
+  owed, then ends, and the drop waits for that end, 1 s at most, as the portal does. With nothing owed the thread ends
+  at once. The decisions move into `SessionEnd::on_state`, which needs no bus. Test, a
   table: `Running` first `None`; `QueryEnd` `Ask`; again `None`; with a request held `QueryEnd` after `Ending` gives
   `Answer`, `Running` `Release(path)`, then `None`; `QueryEnd` `Ask`; `Ending` `None`.
 - [ ] **WIN-1** `host/winit/mod.rs:342`: on Windows nothing asks for a frame while a title bar is held or a window is
@@ -1224,6 +1422,12 @@ Files: `host/harness/{mod, harness_session, harness_builder}.rs`, `host/winit/{m
   loses the caret's place each time the window gets the keyboard, as the platform forgets it and only a change is sent.
   Target: `AppliedLevels::ime_area()`, sent again on `Ime::Enabled` through `Window::place_ime`. Test, in
   `applied_levels_report_only_changes`: the scaled area after it is set, `None` after it is cleared.
+- [ ] **WIN-3** `host/winit/input/mod.rs:226`: on macOS an Option+Shift chord on a symbol key reads the key without
+  Shift, so Alt+Shift+`?` never fires. Target: `platform::key_under_shift`, from `NSApplication::currentEvent`, whose
+  key code must be the press's, and `charactersIgnoringModifiers`. The translator asks it where Option composes and
+  Shift is held and gives the answer, or else winit's, as `KeyDownFacts::unmodified`; `key_down` stays without a system
+  call. **PUBLIC** (behavior on macOS). Test: `key_down` under Alt and Shift with `unmodified` `?` gives `?`. By hand on
+  macOS: Option+Shift+`/` fires `Alt+Shift+?` and types what Option composed, see batch 19.
 - [ ] **OWN-1** `host/winit/mod.rs:235` (`fail`): when the device fails for good the app drops with its windows still
   open and still in the frame log, so an app that joins a worker inside a `Remote` wait hangs for 30 s. Target: one
   order for both ends of a run. `HostPhase::Ended { result, runtime }`: `fail` closes all windows and keeps the runtime;
@@ -1232,9 +1436,10 @@ Files: `host/harness/{mod, harness_session, harness_builder}.rs`, `host/winit/{m
 - [ ] **OWN-2** `host/winit/user_event.rs:46, 87`: `LoseTask` boxes a closure with one maker. Target:
   `UserEvent::LoseDevice(WindowToken, Asked<()>)`; `RemoteEnd::run_lose_device(&mut self, &Gpu, Asked<()>)`.
 - [ ] **STR-4** `host/winit/platform/{linux, macos, windows, other}.rs`, `system_follow.rs:54`, `runtime.rs:88`: a watch
-  takes four closures that all send to one queue. Target: `SystemWatch::follow(send)` over one `WatchEvent`, which the
-  runtime maps to `UserEvent` in one `match`. Test: in `a_start_waits_for_the_first_report` the watch sends `LowMemory`
-  first, and the start still waits for the desktop's report.
+  takes four closures that all send to one queue. Target: `SystemWatch::follow(send)` over one `WatchEvent`, which
+  `UserEvent::Watch` carries whole in place of the three variants the watch alone sends. Test: in
+  `a_start_waits_for_the_first_report` the watch sends `LowMemory` first, and the start still waits for the desktop's
+  report.
 - [ ] **DEV-1** `gpu/surface/window_surface.rs:141`, `host/winit/window/mod.rs:291`: a swapchain refused on a frame that
   paints nothing leaves the window with none until some later frame. Target: `prepare` answers `TargetContents`, `Gone`
   for a rebuilt, a refused and an absent surface, and the window then paints whole. Test: extend the ignored
@@ -1244,8 +1449,10 @@ Files: `host/harness/{mod, harness_session, harness_builder}.rs`, `host/winit/{m
   the work's result in, not until the work ends". The showcase's `Job` keeps the count its last record showed and is
   busy until it shows the last. Test: a `Job` at 40 of 40, last shown at 39, is busy, and idle after a record.
 - [ ] **HST-3** `host/harness/harness_session.rs:181` (`space_press`): between two clicks of a play the harness jumps
-  its clock past a timer a window would have run, so a test clicks what a person could not. Target: run the frames the
-  wait owes, as `repaint_at <= next_run` asks, bounded by `settle_frames`, then move the clock. Test: A's click asks a
+  its clock past a timer a window would have run, so a test clicks what a person could not. Target: while the last
+  frame's `repaint_at` is at most `next_run`, run a frame there, no sooner than one `frame_dt` after the last, then move
+  the clock. The step bounds the loop by the interval over `frame_dt`, 31 frames in the defaults, so it needs no limit
+  of its own and an endless animation fails no play. Test: A's click asks a
   frame 200 ms later that shows a panel over B; `play([A, B])` counts 0 clicks on B and 1 on the panel (by reading: 1
   and 0).
 - [ ] **HST-4** `host/harness/mod.rs:355` (`set_time`): under a reduced frame rate the clock cannot be set back. Target:
@@ -1291,10 +1498,10 @@ toggle_row, axis_keys, radio_group}`, `widget_core/widget/mod.rs`, `window/{wind
   refused "fresh", then an image on the primary: `image()` gives it and `text()` is `None` (today `None` and "fresh").
 - [ ] **THM-2** `theme/switch.rs:24`, `widgets/switch/mod.rs:127`: the knob of a disabled switch that is off keeps the
   full text ink and stands out more than an enabled one's. Target: `SwitchTheme::knob_unchecked_disabled` =
-  `text_disabled`, read through `ToggleBox::disabled`. **PUBLIC** (a new field of the theme file). Test: the knob's fill
-  in both states.
-- [ ] **THM-4** `theme/drag_value.rs:42`: `DragValueTheme::placeholder` paints nothing. Target: the field goes.
-  **PUBLIC**.
+  `text_disabled`, read through `ToggleBox::disabled`. **PUBLIC** (a new field, which each theme file must hold). Test:
+  the knob's fill in both states.
+- [ ] **THM-4** `theme/drag_value.rs:42`: `DragValueTheme::placeholder` paints nothing. Target: the field goes, and from
+  every theme, in a file or in code, of the crates that use it. **PUBLIC**.
 - [ ] **THM-3, WGC-5** panics that name a line of palantir for a caller's mistake. Target: `#[track_caller]` on
   `EffectRegistry::{load, insert, contains}` and on the `show` of button, checkbox, switch, color swatch, color button,
   progress bar, separator and spinner; and `let … else { panic!() }` or a `match` for each closure that panics, as the
@@ -1314,19 +1521,25 @@ toggle_row, axis_keys, radio_group}`, `widget_core/widget/mod.rs`, `window/{wind
   NaN. Target: both axes are checked as lengths, under `# Panics`. **PUBLIC**. Test: `Size::INF` panics with the length
   rule.
 - [ ] **WGC-2** `widgets/color_swatch/mod.rs:89`, `widgets/toggle_row/mod.rs:106`: a press effect a theme sets is hidden
-  under a swatch's color, and squares off over a toggle's whole row. Target: `Widget::take_presses` and
-  `WornPresses::draw`, by which the swatch draws it after its color and a toggle on its box. Test: an 80 x 30 swatch
-  with `RIPPLE`, pressed: the effect call follows the color's, with the chip's corners. The owner may refuse it, see
-  Decisions.
+  under a swatch's color, and fills a toggle's whole row, which no doc says. Target: `Widget::take_presses` and
+  `WornPresses::draw`, by which the swatch draws it after its color; the toggle stays as it is. **PUBLIC**, doc of
+  `PressEffect`: "over a swatch's color, and over the whole row of a checkbox, a switch or a radio option". Test: an
+  80 x 30 swatch with `RIPPLE`, pressed: the effect call follows the color's, with the chip's corners; without a press
+  effect in the theme no effect call.
 - [ ] **WGC-3** `widget_core/widget/mod.rs:242`: a swatch without the click sense still clicks by key, against its doc.
-  Target: `activation_response` takes its keys only where the authored sense has `CLICK`. **PUBLIC** (behavior). Test:
+  Target: `activation_response` adds its keys to the scope and reads them only where the authored sense has `CLICK`, for
+  each of its eight callers. **PUBLIC** (behavior; one sentence in the doc of `Widget::activation_response`). Test:
   under `Sense::NONE` Space does not click, and an enclosing scope reads it; with `Sense::CLICK` the two swap.
 - [ ] **WGC-4** `widgets/axis_keys.rs:166`: where key repeats share a slow frame, a held arrow moves a value by one step
-  a frame, not one a repeat. Target: `Widget::presses_of(ui, shortcut) -> u32`, and the travel counts them. Test: a
-  slider at 50 of 0..=100, ArrowRight and two repeats in one frame: 53 (today 51). The owner decides, see Decisions.
+  a frame, not one a repeat. Target: `Widget::presses_of(ui, shortcut) -> u32`, over `Ui::shortcut_presses_as` and
+  `Input::shortcut_presses_at`, which count where today's three stop at the first; `AxisKeys::read` adds the counts to
+  its steps and pages. **PUBLIC** (behavior of sliders, drag values, color strips, splitters and scrolls). Test: a
+  slider at 50 of 0..=100, ArrowRight and two repeats in one frame: 53 (today 51); with a Shift+ArrowRight before them
+  63, at ten steps a coarse one.
 - [ ] **VAL-10** `widgets/radio_group/mod.rs:76, 217`: a radio group takes Home and End, which come with the arrows in
   `KeyFilter::CARET`, and does nothing with them, so the page around it does not scroll either. Target: Home checks and
-  focuses the first option that can be reached, End the last. The owner decides, see Decisions. Test: three options, B
+  focuses the first option that can be reached, End the last, in `arrow_target`, renamed `key_target`. **PUBLIC**
+  (behavior; doc of `RadioGroup::show`: "by click, Space, arrow, Home or End"). Test: three options, B
   disabled, A checked: End gives C, Home A.
 - [ ] **API-2** `widgets/editable_label/mod.rs:197, 238`: a label whose text is not at the left jumps as its editor
   opens. Target: `EditableLabel::text_align(impl Into<Align>)`, read by both halves. **PUBLIC** (new method). Test: 200
@@ -1340,9 +1553,6 @@ toggle_row, axis_keys, radio_group}`, `widget_core/widget/mod.rs`, `window/{wind
 - [ ] **HST-5** `host/harness/harness_builder.rs`, `ui/app.rs:21`: an app that sets up in `RecordPass::Warmup`, as its
   doc says, is never set up in a harness. Target: `HarnessBuilder::cold()`, and the doc says that a harness starts warm.
   **PUBLIC** (new method). Test: `warm_constructors_run_one_pass_and_cold_runs_two` builds its cold one so.
-- [ ] **WIN-3** `host/winit/input/mod.rs:226`: on macOS an Option+Shift chord on a symbol key reads the key without
-  Shift, so Alt+Shift+`?` never fires. Target: say so in the docs of `key_down` and `Shortcut`; the owner may want the
-  key translated under Shift instead, see Decisions.
 - [ ] **PRB-6, SML-7, OWN-4, API-5, PRA-4, THM-5, SCN-3, DFB-2, DFA-3** docs that say what the code does not do.
   `Stop::new`: an offset outside 0..=1 is an error in a file. `IconTable` and `IconHandle::view_box`: the size the SVG
   was drawn at, its width and height, or its viewBox where it has none. `TextShaper::glyphs`: a `# Panics` that names
@@ -1367,9 +1577,10 @@ editable_label/mod, drag_value/mod}.rs`, `gpu/raster/text_backend/encode/cache/m
 
 - [ ] **STR-1** `gpu/backdrop/backdrop_blur/mod.rs:661` (`lay_out`): the largest file of the crate plans the blur's
   scratch and runs it, and the plan, which reads no device, can only be tested through a GPU. Target: `BlurLayout` as
-  declared; the parameters and passes stay. `first_slot` leaves `JobLayout` for the device part, which alone writes it.
-  Test, with no GPU: two level-0 jobs of 97 x 64: a ceiling of 128 gives round 0 at (0, 0) and (0, 64), one of 97 rounds
-  0 and 1 at (0, 0). Regions that start at (14, 9) with 1 level and at (5, 1) with 3: a levels' origin of (12, 4).
+  declared; the parameters and passes stay. `lay_out` also counts `first_slot`, which the parameters write today as they
+  go. Test, with no GPU: two level-0 jobs of 97 x 64: a ceiling of 128 gives round 0 at (0, 0) and (0, 64), one of 97
+  rounds 0 and 1 at (0, 0). Regions that start at (14, 9) with 1 level and at (5, 1) with 3: a levels' origin of (12,
+  4).
 - [ ] **STR-3** `widgets/color_picker/mod.rs:79, 282, 470, 845`: the picker's edit session, about 200 lines that need no
   `Ui`, stands in two halves 200 lines apart. Target: `PickerState::{begin, finish}` in `picker_state.rs`; `Writes`
   keeps whether the session resumed. Test: a settled red, the axes written with the settled coordinates and alpha 0.5:
@@ -1383,7 +1594,9 @@ editable_label/mod, drag_value/mod}.rs`, `gpu/raster/text_backend/encode/cache/m
   probes where a page of 10,000 nodes closes over 15 stores. Target: walk the smaller side. Test: rows a, b, c, d and a
   removed set of b, d and eight others: a and c stay; the same with b alone.
 - [ ] **HOT-3** `animation/animation_map_typed.rs:175`, after SML-1: the sweep reads every row on every recorded frame,
-  also where all were ticked. Target: a `ticked` count, and the walk only where it differs from the row count. Test: a
+  also where all were ticked. Target: `AnimationMapTyped` gains `pass: PassStamp` and `ticked: usize`, started again by
+  the first tick of a pass and raised where a row's stamp moves; the sweep clears the map where `pass` is not the last
+  one, and walks it only where `ticked` differs from the row count. Test: a
   and b ticked in frame 1; frame 2 ticks a twice: one row is left. Run `atomic/animation/cpu/steady` before and after,
   and drop the item if the count costs more than the sweep.
 - [ ] **HOT-4** `cascade/engine.rs:418`, `layout/cache/measure_snapshot.rs:96`: two maps are filled with a known count
@@ -1477,9 +1690,10 @@ holds what survives it, and what a new page must not copy.
   place if the old pages stay. A cube that adds up `GpuFrameCtx::dt` jumps by the whole rest when Spin is turned on (60
   s: 36 rad); its angle is a function of the `Ui` clock, `Spin { Still { angle }, Turning { from, since } }`, and the
   doc of `dt` says that it covers the frames sat out (**PUBLIC**, doc). Ctrl+Q closes one window with no question about
-  unsaved changes; one ask serves the chord and the title bar. The fake sync ends on a threshold and shows nothing under
-  reduced motion: `MotionRole::Essential`, `SNAP` back, end on `settled`. Page state goes through `Ui::with_singleton`,
-  not a hashed string. A menu rebuilt by hand is `Menu::below`. A stepper clamps both ends on each step. A mesh is kept
+  unsaved changes: `Ui::request_close` for both windows, so one ask serves the chord and the title bar. The fake sync
+  ends on a threshold and shows nothing under reduced motion: `MotionRole::Essential`, `SNAP` back, end on `settled`.
+  Page state whose type has a `Default` goes through `Ui::with_singleton`, not a hashed string; the rows built from a
+  value keep their ids. A menu rebuilt by hand is `Menu::below`. A stepper clamps both ends on each step. A mesh is kept
   in the page's state.
 
 ## Batch 19: On another system, or measured first
@@ -1489,6 +1703,8 @@ holds what survives it, and what a new page must not copy.
 - [ ] **WIN-1** by hand on Windows: an endless animation, the title bar held for 3 s and dragged. Does it move?
 - [ ] **WIN-2** by hand on Wayland with an input method: a focused field, switch away and back, open the candidate list.
   Does it open at the caret? The same for a window that opens with a field focused.
+- [ ] **WIN-3** by hand on macOS, on a US and a German layout: Option+Shift+`/` and Option+Shift+`7` fire a chord on the
+  character that Shift types there, and Option+Shift+`e` one on `e`.
 - [ ] **HOT-5** `gpu/wgpu_backend/mod.rs:465` (`ensure_pipelines`): the first rounded clip or shadow builds up to seven
   pipelines inside the frame that shows it. The time is not known. On a cold driver cache, time the first frame that
   adds one rounded clip and one shadow to a page of boxes, images and text. If it takes more than a refresh: build the
