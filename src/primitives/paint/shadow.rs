@@ -113,11 +113,15 @@ impl Shadow {
         self
     }
 
-    /// True when this shadow paints nothing: its color paints nothing or a scalar is NaN. Takes
-    /// `&self` because `Paint` names it in a `skip_serializing_if`.
+    /// True when this shadow paints nothing: its color paints nothing or a scalar is NaN.
     #[inline]
     pub const fn is_noop(&self) -> bool {
         self.color.is_noop() || self.has_nan()
+    }
+
+    /// Whether this is [`Self::NONE`], what a file leaves out.
+    pub(crate) fn is_none(&self) -> bool {
+        *self == Self::NONE
     }
 
     #[inline]

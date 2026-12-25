@@ -436,15 +436,17 @@ impl SeenIds {
         )
     }
 
-    /// Record the endpoint where `resolved` opens. `Some` when it completed a
-    /// [`PendingExplicitCollision`]. Panics if `resolved` was already recorded this pass or
+    /// Record the endpoint where `resolved` opens, and hand `collided` each
+    /// [`PendingExplicitCollision`] it completes: several where duplicates of one id opened before
+    /// its first. Panics if `resolved` was already recorded this pass or
     /// resolved in an earlier one.
     #[inline]
     pub(crate) fn record_endpoint(
         &mut self,
         resolved: ResolvedId,
         endpoint: Endpoint,
-    ) -> Option<CollisionRecord> {
+        mut collided: impl FnMut(CollisionRecord),
+    ) {
         let final_id = resolved.id();
         let entry = self
             .cur
@@ -460,20 +462,20 @@ impl SeenIds {
         entry.slot = IdSlot::Recorded(endpoint);
         // Scanned, not mapped: explicit collisions are caller bugs, so `pending` is usually
         // empty and a probe would cost every node.
-        let (idx, record) = self.pending.iter().enumerate().find_map(|(idx, p)| {
-            if p.second_final_id != final_id && p.first_raw_id != final_id {
-                return None;
+        let mut idx = 0;
+        while let Some(&pair) = self.pending.get(idx) {
+            idx += 1;
+            if pair.second_final_id != final_id && pair.first_raw_id != final_id {
+                continue;
             }
-            Some((
-                idx,
-                CollisionRecord {
-                    first: self.endpoint(p.first_raw_id)?,
-                    second: self.endpoint(p.second_final_id)?,
-                },
-            ))
-        })?;
-        self.pending.swap_remove(idx);
-        Some(record)
+            if let Some(first) = self.endpoint(pair.first_raw_id)
+                && let Some(second) = self.endpoint(pair.second_final_id)
+            {
+                idx -= 1;
+                self.pending.remove(idx);
+                collided(CollisionRecord { first, second });
+            }
+        }
     }
 
     /// Populate `self.removed` with widgets in `prev` but not `cur`, then swap. The returned
@@ -535,7 +537,7 @@ pub(crate) mod internals {
     use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
     use crate::scene::endpoint::Endpoint;
     use crate::scene::id_recipe::IdKind;
-    use crate::scene::seen_ids::SeenIds;
+    use crate::scene::seen_ids::{ResolvedId, SeenIds};
 
     impl SeenIds {
         /// The ids the last finished frame recorded, with their endpoints.
@@ -556,8 +558,21 @@ pub(crate) mod internals {
             endpoint: Endpoint,
         ) -> WidgetId {
             let resolved = self.resolve(raw_id, kind);
-            self.record_endpoint(resolved, endpoint);
+            self.record(resolved, endpoint);
             resolved.id()
+        }
+
+        /// [`Self::record_endpoint`], answering the pairs it completed.
+        pub(crate) fn record(
+            &mut self,
+            resolved: ResolvedId,
+            endpoint: Endpoint,
+        ) -> Vec<[Endpoint; 2]> {
+            let mut pairs = Vec::new();
+            self.record_endpoint(resolved, endpoint, |pair| {
+                pairs.push([pair.first, pair.second]);
+            });
+            pairs
         }
     }
 }

@@ -155,7 +155,8 @@ fn loading_a_fresh_atlas_every_frame_cycles_a_fixed_pair_of_slots() {
     assert_eq!(last, IconSetId::new(1, 31));
 }
 
-/// Sets released between two drains are reported in one call, not one per id.
+/// Sets released between two drains are reported in one call, not one per id, and move the epoch
+/// once; a load and an empty drain move it not.
 #[test]
 fn one_drain_reports_every_set_released_since_the_last() {
     let registry = IconRegistry::default();
@@ -168,17 +169,22 @@ fn one_drain_reports_every_set_released_since_the_last() {
         first.handle(IconId::new(0)).icon.set,
         second.handle(IconId::new(0)).icon.set,
     ];
+    registry.drain_released(|_| {});
+    assert_eq!(registry.epoch(), 0, "loads and an empty drain");
     drop((first, second));
+    assert_eq!(registry.epoch(), 0, "a queued set is still loaded");
 
     let mut batches: Vec<Vec<IconSetId>> = Vec::new();
     registry.drain_released(|released| batches.push(released.to_vec()));
     assert_eq!(batches, vec![ids.to_vec()], "one call, both ids, in order");
     assert_eq!(registry.resident_ids().len(), 1, "the held set stayed");
+    assert_eq!(registry.epoch(), 1, "one drain of two");
 
     // Nothing released: the closure never runs, keeping the every-frame drain free.
     let mut ran = false;
     registry.drain_released(|_| ran = true);
     assert!(!ran, "an empty drain must not call back");
+    assert_eq!(registry.epoch(), 1);
     drop(held);
 }
 

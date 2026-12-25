@@ -158,25 +158,11 @@ impl Forest {
             plane,
             node: node_id,
         };
-        if let Some(collision) = self.ids.record_endpoint(resolved, endpoint) {
-            self.report_explicit_collision(collision);
-        }
-    }
-
-    /// Outlined from [`Self::open_node`]: the `log::error!` expansion would enlarge its frame.
-    #[cold]
-    #[inline(never)]
-    fn report_explicit_collision(&mut self, collision: CollisionRecord) {
-        let CollisionRecord { first, second } = collision;
-        log::error!(
-            "explicit WidgetId collision between {:?} node {:?} and {:?} node {:?} — \
-             disambiguated; per-widget state will not survive between the colliding call sites",
-            first.plane,
-            first.node,
-            second.plane,
-            second.node,
-        );
-        self.collisions.push(collision);
+        let collisions = &mut self.collisions;
+        self.ids.record_endpoint(resolved, endpoint, |collision| {
+            report_explicit_collision(collision);
+            collisions.push(collision);
+        });
     }
 
     #[inline]
@@ -351,6 +337,21 @@ impl Forest {
             .last()
             .map(|f| tree.records.widget_id()[f.node.idx()])
     }
+}
+
+/// Outlined from [`Forest::open_node`]: the `log::error!` expansion would enlarge its frame.
+#[cold]
+#[inline(never)]
+fn report_explicit_collision(collision: CollisionRecord) {
+    let CollisionRecord { first, second } = collision;
+    log::error!(
+        "explicit WidgetId collision between {:?} node {:?} and {:?} node {:?} — \
+         disambiguated; per-widget state will not survive between the colliding call sites",
+        first.plane,
+        first.node,
+        second.plane,
+        second.node,
+    );
 }
 
 /// Where [`Forest::add_draw`] put a shape, which [`Forest::animate`] needs.

@@ -4,7 +4,7 @@
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap, WidgetIdSet};
 use crate::scene::endpoint::Endpoint;
 use crate::scene::id_recipe::IdKind;
-use crate::scene::seen_ids::{CollisionRecord, ResolvedId};
+use crate::scene::seen_ids::ResolvedId;
 use std::mem;
 
 /// An id one pass handed out and, once recorded, where.
@@ -108,29 +108,21 @@ impl Reference {
         &mut self,
         resolved: ResolvedId,
         endpoint: Endpoint,
-    ) -> Option<CollisionRecord> {
+    ) -> Vec<[Endpoint; 2]> {
         let id = resolved.id();
         let entry = &mut self.cur.entries[resolved.entry as usize];
         assert_eq!(*entry, Entry { id, endpoint: None });
         entry.endpoint = Some(endpoint);
-        let (idx, record) =
-            self.pending
-                .iter()
-                .enumerate()
-                .find_map(|(idx, &(first, second))| {
-                    if second != id && first != id {
-                        return None;
-                    }
-                    Some((
-                        idx,
-                        CollisionRecord {
-                            first: self.endpoint(first)?,
-                            second: self.endpoint(second)?,
-                        },
-                    ))
-                })?;
-        self.pending.swap_remove(idx);
-        Some(record)
+        // A pair completes as the later of its two opens, so what is complete now holds this id.
+        let pairs = mem::take(&mut self.pending);
+        let mut completed = Vec::new();
+        for (first, second) in pairs {
+            match (self.endpoint(first), self.endpoint(second)) {
+                (Some(first), Some(second)) => completed.push([first, second]),
+                _ => self.pending.push((first, second)),
+            }
+        }
+        completed
     }
 
     pub(super) fn rollover(&mut self) -> WidgetIdSet {

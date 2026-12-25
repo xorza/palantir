@@ -85,7 +85,9 @@ impl ImageHandle {
     }
 
     /// Overwrites the texture with `image`'s texels and repaints every shape drawing it, keeping
-    /// the id; call before recording the shape, in the frame the change must show.
+    /// the id; call before recording the shape, in the frame the change must show. Every window
+    /// runs another frame for an update, so with two windows that each update an image in every
+    /// frame, both keep running: update an image when its texels change.
     ///
     /// # Errors
     ///
@@ -107,6 +109,7 @@ impl ImageHandle {
         self.inner
             .generation
             .set(self.inner.generation.get().wrapping_add(1));
+        self.inner.registry.move_epoch();
         Ok(())
     }
 

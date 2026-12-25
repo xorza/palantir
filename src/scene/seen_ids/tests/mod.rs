@@ -71,7 +71,7 @@ fn resolve_queues_pending_only_for_explicit_collisions() {
 
     let y = WidgetId::from_hash("y");
     let first = ids.resolve(y, IdKind::Verbatim);
-    ids.record_endpoint(first, endpoint(3));
+    ids.record(first, endpoint(3));
     let second = ids.resolve(y, IdKind::Verbatim);
     assert_eq!(ids.pending.len(), 1);
     assert_eq!(ids.pending[0].first_raw_id, y);
@@ -83,13 +83,28 @@ fn record_endpoint_emits_collision_pair_for_explicit_only() {
     let mut ids = SeenIds::default();
     let x = WidgetId::from_hash("x");
     let first = ids.resolve(x, IdKind::Verbatim);
-    assert!(ids.record_endpoint(first, endpoint(1)).is_none());
+    assert!(ids.record(first, endpoint(1)).is_empty());
     let second = ids.resolve(x, IdKind::Verbatim);
-    let pair = ids
-        .record_endpoint(second, endpoint(2))
-        .expect("expected collision pair");
-    assert_eq!(pair.first, endpoint(1));
-    assert_eq!(pair.second, endpoint(2));
+    assert_eq!(
+        ids.record(second, endpoint(2)),
+        [[endpoint(1), endpoint(2)]]
+    );
+    assert!(ids.pending.is_empty());
+}
+
+/// Duplicates that open before the first widget of their id each complete a pair as it opens, in
+/// the order they resolved.
+#[test]
+fn the_first_widget_completes_every_pair_that_waits_on_it() {
+    let mut ids = SeenIds::default();
+    let x = WidgetId::from_hash("x");
+    let [first, second, third] = [(); 3].map(|()| ids.resolve(x, IdKind::Salt));
+    assert!(ids.record(third, endpoint(3)).is_empty());
+    assert!(ids.record(second, endpoint(2)).is_empty());
+    assert_eq!(
+        ids.record(first, endpoint(1)),
+        [[endpoint(1), endpoint(2)], [endpoint(1), endpoint(3)]]
+    );
     assert!(ids.pending.is_empty());
 }
 
@@ -98,9 +113,9 @@ fn record_endpoint_no_pair_for_auto_collisions() {
     let mut ids = SeenIds::default();
     let x = WidgetId::from_hash("x");
     let first = ids.resolve(x, IdKind::Auto);
-    ids.record_endpoint(first, endpoint(1));
+    ids.record(first, endpoint(1));
     let second = ids.resolve(x, IdKind::Auto);
-    assert!(ids.record_endpoint(second, endpoint(2)).is_none());
+    assert!(ids.record(second, endpoint(2)).is_empty());
 }
 
 #[test]
@@ -108,10 +123,10 @@ fn record_endpoint_rejects_duplicate_without_overwriting() {
     let mut ids = SeenIds::default();
     let x = WidgetId::from_hash("x");
     let resolved = ids.resolve(x, IdKind::Auto);
-    ids.record_endpoint(resolved, endpoint(1));
+    ids.record(resolved, endpoint(1));
 
     panic_probe::assert_panics_with("record_endpoint called twice", || {
-        ids.record_endpoint(resolved, endpoint(2))
+        ids.record(resolved, endpoint(2))
     });
     assert_eq!(ids.endpoint(x), Some(endpoint(1)));
 
@@ -122,14 +137,14 @@ fn record_endpoint_rejects_duplicate_without_overwriting() {
     let y = WidgetId::from_hash("y");
     let fresh = ids.resolve(y, IdKind::Auto);
     panic_probe::assert_panics_with("which was not resolved this pass", || {
-        ids.record_endpoint(stale, endpoint(1))
+        ids.record(stale, endpoint(1))
     });
     assert_eq!(
         ids.endpoint(y),
         None,
         "the entry the stale id named is untouched"
     );
-    assert!(ids.record_endpoint(fresh, endpoint(2)).is_none());
+    assert!(ids.record(fresh, endpoint(2)).is_empty());
 }
 
 /// Two widgets resolve the same raw auto id before either records (`.state(ui)` then `.show()`);
@@ -142,21 +157,18 @@ fn resolving_twice_before_recording_disambiguates() {
     let second = ids.resolve(x, IdKind::Auto);
     assert_eq!(first.id(), x);
     assert_eq!(second.id(), x.with(1));
-    assert!(ids.record_endpoint(second, endpoint(2)).is_none());
-    assert!(ids.record_endpoint(first, endpoint(1)).is_none());
+    assert!(ids.record(second, endpoint(2)).is_empty());
+    assert!(ids.record(first, endpoint(1)).is_empty());
 
     // Two of one salt do as well, in and out of step, and report their pair once both record.
     let mut ids = SeenIds::default();
     for frame in 0..3 {
         let [first, second] = [(); 2].map(|()| ids.resolve(x, IdKind::Salt));
         assert_eq!([first.id(), second.id()], [x, x.with(1)], "frame {frame}");
-        assert!(ids.record_endpoint(second, endpoint(2)).is_none());
-        let pair = ids
-            .record_endpoint(first, endpoint(1))
-            .expect("the pair completes");
+        assert!(ids.record(second, endpoint(2)).is_empty());
         assert_eq!(
-            [pair.first, pair.second],
-            [endpoint(1), endpoint(2)],
+            ids.record(first, endpoint(1)),
+            [[endpoint(1), endpoint(2)]],
             "frame {frame}"
         );
         ids.rollover();
@@ -171,7 +183,7 @@ fn resolving_twice_before_recording_disambiguates() {
         owner,
         "the reservation's owner claims it, entry and all"
     );
-    assert!(ids.record_endpoint(owner, endpoint(1)).is_none());
+    assert!(ids.record(owner, endpoint(1)).is_empty());
     assert_eq!(ids.resolve(x, IdKind::Verbatim).id(), x.with(1));
 
     ids.pre_record();
@@ -360,13 +372,9 @@ fn matches_the_per_pass_tables_over_random_frames() {
                     if !open.is_empty() && next(5) != 0 {
                         let resolved = open.swap_remove(next(open.len()));
                         node += 1;
-                        let got = ids.record_endpoint(resolved, endpoint(node));
+                        let got = ids.record(resolved, endpoint(node));
                         let want = model.record_endpoint(resolved, endpoint(node));
-                        assert_eq!(
-                            got.map(|pair| [pair.first, pair.second]),
-                            want.map(|pair| [pair.first, pair.second]),
-                            "collision pair, {at}",
-                        );
+                        assert_eq!(got, want, "collision pairs, {at}");
                     }
                 }
                 let recorded: Vec<_> = ids

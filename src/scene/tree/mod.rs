@@ -288,9 +288,13 @@ impl Tree {
             let mut paint_hasher = Hasher::new();
             layouts[i].hash_with_flags(attrs[i], &mut layout_hasher);
             let node_extras = extras[i];
+            // A row that layout reads as defaults hashes as no row, so a node that gains one for
+            // its transform or its Tab key keeps its ancestors' measure.
             let tab_idx = if let Some(s) = node_extras.bounds {
                 let bounds = &bounds_tab[s.idx()];
-                bounds.hash_visual(&mut layout_hasher);
+                if !bounds.is_layout_default() {
+                    bounds.hash_layout(&mut layout_hasher);
+                }
                 bounds.tab_idx
             } else {
                 0
@@ -299,7 +303,7 @@ impl Tree {
             // hitting under a pan; it still dirties `node_hash` (pinned by
             // `self_transform_change_flips_node_hash`).
             let panel = node_extras.panel.map(|s| &panel_tab[s.idx()]);
-            if let Some(panel) = panel {
+            if let Some(panel) = panel.filter(|panel| !panel.is_layout_default()) {
                 panel.hash_layout(&mut layout_hasher);
             }
             let transformed = panel.filter(|p| !p.transform.is_identity());

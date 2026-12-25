@@ -16,6 +16,7 @@ use crate::primitives::input::input_policy::InputSignal;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::paint::chrome::Chrome;
+use crate::primitives::paint::image::Image;
 use crate::primitives::preference::Preference;
 use crate::primitives::reduction::Reduction;
 use crate::renderer::frontend::encoder::Encoder;
@@ -34,7 +35,7 @@ use crate::ui::ui_preferences::UiPreferences;
 use crate::ui::window_frames::WindowFrames;
 use crate::widget_core::configure::Configure;
 use crate::widgets::{block::Block, panel::Panel, text::Text};
-use glam::Vec2;
+use glam::{UVec2, Vec2};
 use std::collections::HashSet;
 use std::num::NonZeroU32;
 use std::time::Duration;
@@ -511,6 +512,25 @@ fn a_follow_beside_an_animation_wake_runs_the_app_once_and_leads_none() {
     assert_eq!(step(1, false), (FrameProcessing::PaintOnly, false));
     assert_eq!(step(2, true), (FrameProcessing::SingleLayout, false));
     assert_eq!(step(3, false), (FrameProcessing::PaintOnly, false));
+}
+
+/// A frame that only follows leads where it updated or freed an image, which another window may
+/// draw, and not where it changed none.
+#[test]
+fn a_followed_frame_leads_where_it_changed_an_image() {
+    let image = Image::blank(UVec2::ONE);
+    let mut h = Harness::mono(SURFACE);
+    let held = h.ui().load_image(&image).unwrap();
+    let mut spare = Some(h.ui().load_image(&image).unwrap());
+    let mut follow = |app: &mut dyn FnMut()| {
+        h.ui_mut().frame_runtime.request_follow();
+        h.frame_recorded(|_| app()).leads
+    };
+    assert!(!follow(&mut || ()));
+    assert!(follow(&mut || held.update(&image).unwrap()));
+    assert!(!follow(&mut || ()), "the update led once");
+    assert!(follow(&mut || drop(spare.take())));
+    assert!(!follow(&mut || ()));
 }
 
 /// At an anim-only wake the classifier picks `PaintOnly`. Under `InputPolicy::OnDelta` an inert

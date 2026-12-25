@@ -52,11 +52,16 @@ impl Border {
 
     /// True when this border paints nothing: width within tolerance of zero (negative counts as
     /// zero) or fully transparent color. Animation lerps through `Border::NONE`, so a
-    /// bordered-to-borderless transition settles here. Takes `&self` for `Paint`'s
-    /// `skip_serializing_if`.
+    /// bordered-to-borderless transition settles here.
     #[inline]
     pub const fn is_noop(&self) -> bool {
         is_invisible(self.width) || self.color.is_noop()
+    }
+
+    /// Whether this is [`Self::NONE`], what a file leaves out. An invisible border of a width is
+    /// not: it takes its room.
+    pub(crate) fn is_none(&self) -> bool {
+        *self == Self::NONE
     }
 
     /// A border of `color` and `width`.

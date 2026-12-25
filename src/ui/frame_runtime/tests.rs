@@ -36,6 +36,8 @@ const BASELINE: RecordBaseline = RecordBaseline {
     theme_epoch: 3,
     font_epoch: 7,
     effect_epoch: 4,
+    icon_epoch: 2,
+    image_epoch: 5,
     device_epoch: 1,
     reductions: Reductions::NONE,
 };
@@ -251,6 +253,30 @@ fn frame_classification_covers_external_entry_facts() {
             label: "effect loaded since the record",
             recorded: Some(RecordBaseline {
                 effect_epoch: 3,
+                ..BASELINE
+            }),
+            expected: FramePlan::FullRecord {
+                base: DamageBase::Prev,
+                leads: true,
+            },
+            ..QUIET
+        },
+        Case {
+            label: "icon set freed since the record",
+            recorded: Some(RecordBaseline {
+                icon_epoch: 0,
+                ..BASELINE
+            }),
+            expected: FramePlan::FullRecord {
+                base: DamageBase::Prev,
+                leads: true,
+            },
+            ..QUIET
+        },
+        Case {
+            label: "image updated since the record",
+            recorded: Some(RecordBaseline {
+                image_epoch: 0,
                 ..BASELINE
             }),
             expected: FramePlan::FullRecord {

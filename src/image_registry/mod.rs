@@ -26,49 +26,77 @@ use std::rc::Rc;
 /// Cheap to clone: every clone reaches the one store. `Default` is a deviceless recorder's.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ImageRegistry {
+    inner: Rc<RegistryInner>,
+}
+
+#[derive(Debug, Default)]
+struct RegistryInner {
     /// Fixed at construction: the host builds the store before any recorder exists, and gives it
     /// each device it attaches.
     store: Option<Rc<dyn ImageStore>>,
+    /// Moved by every update and every free; see [`ImageRegistry::epoch`].
+    epoch: Cell<u32>,
 }
 
 impl ImageRegistry {
     pub(crate) fn new<S: ImageStore + 'static>(store: Rc<S>) -> Self {
-        Self { store: Some(store) }
+        Self {
+            inner: Rc::new(RegistryInner {
+                store: Some(store),
+                epoch: Cell::default(),
+            }),
+        }
+    }
+
+    /// The count of registered images rewritten or freed, wrapping. Every window's record baseline
+    /// carries it: a retained tree may draw an image as it was.
+    pub(crate) fn epoch(&self) -> u32 {
+        self.inner.epoch.get()
+    }
+
+    fn move_epoch(&self) {
+        self.inner.epoch.set(self.epoch().wrapping_add(1));
     }
 
     fn write(&self, id: TextureId, image: &Image) -> Result<(), ImageSizeError> {
-        self.store
+        self.inner
+            .store
             .as_ref()
             .map_or(Ok(()), |store| store.write(id, image))
     }
 
     fn stream(&self, id: TextureId, image: Image, generation: Rc<Cell<u32>>) {
-        if let Some(store) = &self.store {
+        if let Some(store) = &self.inner.store {
             store.stream(id, image, generation);
         }
     }
 
     /// Open a window's frame, which carries every image that streams one share on.
     pub(crate) fn advance_streams(&self) {
-        if let Some(store) = &self.store {
+        if let Some(store) = &self.inner.store {
             store.advance_streams();
         }
     }
 
     /// Whether an image streams, so the window whose frame ends asks for another.
     pub(crate) fn is_streaming(&self) -> bool {
-        self.store
+        self.inner
+            .store
             .as_ref()
             .is_some_and(|store| store.is_streaming())
     }
 
     /// A deviceless recorder holds every image it registered, as it draws none.
     fn holds(&self, id: TextureId) -> bool {
-        self.store.as_ref().is_none_or(|store| store.holds(id))
+        self.inner
+            .store
+            .as_ref()
+            .is_none_or(|store| store.holds(id))
     }
 
     fn free(&self, id: TextureId) {
-        if let Some(store) = &self.store {
+        self.move_epoch();
+        if let Some(store) = &self.inner.store {
             store.free(id);
         }
     }

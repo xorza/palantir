@@ -887,10 +887,10 @@ impl Ui {
     ///
     /// # Panics
     ///
-    /// When `name` was loaded before with another parameter type or kind; when an alternative
-    /// `source` names ([`ReducedEffect::Other`](crate::ReducedEffect::Other)) is not loaded yet,
-    /// or with other types or image slots; when a reload of `name` changes the image slots of an
-    /// effect that paints it in its place.
+    /// When `name` was loaded before with another parameter type, kind or count of image slots;
+    /// when an alternative `source` names
+    /// ([`ReducedEffect::Other`](crate::ReducedEffect::Other)) is not loaded yet, or with other
+    /// ones.
     #[inline]
     #[track_caller]
     #[expect(

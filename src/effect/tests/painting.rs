@@ -1048,27 +1048,47 @@ fn an_image_lost_with_its_device_paints_nothing_until_written_again() {
 }
 
 /// An effect paint binds as many images as its effect declares: one image for two slots panics
-/// with both counts as it is added; so does a power-saver alternative of other slots, at its
-/// namer's load, and a reload of the alternative to other slots, at that reload.
+/// with both counts as it is added, also where reduced power has the effect paint nothing; so does
+/// a power-saver alternative of other slots, at its namer's load, and a reload of any effect to
+/// other slots, at that reload.
 #[test]
 fn an_effect_paint_binds_as_many_images_as_its_effect_declares() {
-    let mut h = Harness::mono(UVec2::new(8, 8));
-    h.ui()
-        .load_effect(PAIR, EffectSource::new(PAIR_WGSL).image_slots(2))
-        .unwrap();
-    let red = h.ui().load_image(&solid(0xff0000)).unwrap();
-    assert_panics_with(
-        "`pair` paints an effect that binds 2 images, and the paint binds 1",
-        || {
-            h.frame(|ui| {
-                ui.add_shape(
-                    Shape::rect(),
-                    EffectPaint::new(PAIR, ()).images([red.clone()]),
-                );
-            })
-        },
-    );
+    let pair = || EffectSource::new(PAIR_WGSL).image_slots(2);
+    let nothing: EffectName<()> = EffectName::named("nothing").unwrap();
+    for power in [Reduction::Unreduced, Reduction::Reduced] {
+        for (name, panic) in [
+            (
+                PAIR,
+                "`pair` paints an effect that binds 2 images, and the paint binds 1",
+            ),
+            (
+                nothing,
+                "`nothing` paints an effect that binds 2 images, and the paint binds 1",
+            ),
+        ] {
+            let mut h = Harness::mono(UVec2::new(8, 8));
+            h.ui().load_effect(PAIR, pair()).unwrap();
+            h.ui()
+                .load_effect(nothing, pair().power_saver(ReducedEffect::Nothing))
+                .unwrap();
+            h.set_system_reductions(Reductions {
+                power,
+                ..Reductions::NONE
+            });
+            let red = h.ui().load_image(&solid(0xff0000)).unwrap();
+            assert_panics_with(panic, || {
+                h.frame(|ui| {
+                    ui.add_shape(
+                        Shape::rect(),
+                        EffectPaint::new(name, ()).images([red.clone()]),
+                    );
+                })
+            });
+        }
+    }
 
+    let h = Harness::mono(UVec2::new(8, 8));
+    h.ui().load_effect(PAIR, pair()).unwrap();
     let single: EffectName<()> = EffectName::named("single").unwrap();
     let one_image = "fn effect(input: EffectInput) -> EffectOutput {
         return effect_over(textureSample(effect_image0, effect_sampler, vec2<f32>(0.5)));
@@ -1079,28 +1099,17 @@ fn an_effect_paint_binds_as_many_images_as_its_effect_declares() {
     assert_panics_with(
         "effect `single` binds 1 images, and `pair`, which paints in its place, 2",
         || {
-            h.ui().load_effect(
-                PAIR,
-                EffectSource::new(PAIR_WGSL)
-                    .image_slots(2)
-                    .power_saver(ReducedEffect::Other(single)),
-            )
+            h.ui()
+                .load_effect(PAIR, pair().power_saver(ReducedEffect::Other(single)))
         },
     );
     let twin: EffectName<()> = EffectName::named("twin").unwrap();
+    h.ui().load_effect(twin, pair()).unwrap();
     h.ui()
-        .load_effect(twin, EffectSource::new(PAIR_WGSL).image_slots(2))
-        .unwrap();
-    h.ui()
-        .load_effect(
-            PAIR,
-            EffectSource::new(PAIR_WGSL)
-                .image_slots(2)
-                .power_saver(ReducedEffect::Other(twin)),
-        )
+        .load_effect(PAIR, pair().power_saver(ReducedEffect::Other(twin)))
         .unwrap();
     assert_panics_with(
-        "effect `pair` binds 2 images, and `twin`, which paints in its place, 1",
+        "effect `twin` was loaded with 2 images and is loaded again with 1",
         || {
             h.ui()
                 .load_effect(twin, EffectSource::new(one_image).image_slots(1))

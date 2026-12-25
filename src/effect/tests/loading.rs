@@ -427,6 +427,71 @@ fn a_load_replaces_and_a_refused_reload_keeps_the_last() {
     );
 }
 
+/// A reload of an effect that is wanted built has its new alternative built too, so the first press
+/// under reduced power finds it: the store reads the reload and the one new want. An effect
+/// nothing wants waits for its first paint, and its alternative with it.
+#[test]
+fn reloading_a_wanted_effect_wants_its_new_alternative() {
+    #[derive(Debug, PartialEq, Eq)]
+    enum Read {
+        Loaded(EffectId),
+        Wanted(EffectId),
+    }
+    let source = || ring(ring_wgsl(RING_PARAMS, RING_ENTRY));
+    for want in [true, false] {
+        let registry = EffectRegistry::default();
+        let drain = || {
+            let mut read = Vec::new();
+            registry.drain_changes(ChangesSince::LastRead, |change| {
+                read.push(match change {
+                    EffectChange::Loaded { id, .. } => Read::Loaded(id),
+                    EffectChange::Wanted(id) => Read::Wanted(id),
+                });
+            });
+            read
+        };
+        registry.load(RING, &source()).unwrap();
+        registry.load(THIN_RING, &source()).unwrap();
+        if want {
+            registry.want(RING);
+        }
+        drain();
+        registry
+            .load(RING, &source().power_saver(ReducedEffect::Other(THIN_RING)))
+            .unwrap();
+        let mut expected = vec![Read::Loaded(registry.id_of_name(RING))];
+        if want {
+            expected.push(Read::Wanted(registry.id_of_name(THIN_RING)));
+        }
+        assert_eq!(drain(), expected, "wanted: {want}");
+    }
+}
+
+/// A reload keeps the count of images, as every paint of the name binds it: one of another count
+/// panics at the load with both counts, and a material over the effect paints on.
+#[test]
+fn a_reload_keeps_the_image_count() {
+    let ours = EffectName::<FrostedParams, BackdropEffect>::named("ours").unwrap();
+    let source = || {
+        EffectSource::new(concat!(
+            include_str!("../stock/material.wgsl"),
+            include_str!("../stock/frosted.wgsl")
+        ))
+    };
+    let mut h = Harness::mono(UVec2::new(8, 8));
+    h.ui().load_effect(ours, source()).unwrap();
+    assert_panics_with(
+        "effect `ours` was loaded with 0 images and is loaded again with 1",
+        || h.ui().load_effect(ours, source().image_slots(1)),
+    );
+    let mut painted = false;
+    h.frame(|ui| {
+        let glazed = Paint::NONE.with_material(Material::new(ours, FrostedParams::DEFAULT));
+        painted = ui.add_shape(Shape::rect(), glazed).is_some();
+    });
+    assert!(painted);
+}
+
 /// Every registry holds the stock ripples, the sparkle saving power with the flat one, and no app
 /// load takes a name in their prefix, valid source or not.
 #[test]

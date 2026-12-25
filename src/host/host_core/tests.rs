@@ -1,3 +1,4 @@
+use crate::animation::motion_role::MotionRole;
 use crate::damage::Damage;
 use crate::diagnostics::DebugOverlayConfig;
 use crate::gpu::device::gpu::Gpu;
@@ -10,18 +11,25 @@ use crate::gpu::test_gpu::isolated_headless_test_gpu;
 use crate::gpu::texel::TargetFormat;
 use crate::host::host_core::HostCore;
 use crate::host::host_options::HostOptions;
+use crate::icons::icon_set::IconSet;
+use crate::icons::icon_table::IconTable;
+use crate::icons::internals::ONE_COLOR;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::paint::chrome::Chrome;
+use crate::primitives::paint::image::Image;
 use crate::primitives::paint::shadow::Shadow;
 use crate::shape::Shape;
+use crate::shape::icon_paint::IconPaint;
+use crate::shape::image_paint::ImagePaint;
+use crate::shape::paint_animation::{PaintAnimation, PaintRepeat};
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::ui::Ui;
-use crate::ui::frame_report::FramePaint;
+use crate::ui::frame_report::{FramePaint, FrameProcessing};
 use crate::ui::window_frames::WindowFrames;
 use crate::ui::window_frames::present::built_frame::CpuFrame;
 use crate::ui::window_frames::present::frame_spec::FrameSpec;
@@ -32,7 +40,9 @@ use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::window::window_token::WindowToken;
 use glam::UVec2;
+use std::num::NonZeroU32;
 use std::rc::Rc;
+use std::time::Duration;
 
 /// What every test core is built with: bundled fonts, no GPU timing.
 const OPTIONS: HostOptions = HostOptions::new(FontScope::Bundled);
@@ -508,4 +518,133 @@ fn two_windows_take_turns_on_one_backend() {
             }
         }
     }
+}
+
+/// Two windows of one app on one backend, 16 × 16 px each.
+struct Pair {
+    core: HostCore,
+    windows: [WindowFrames; 2],
+    targets: [OwnedTarget; 2],
+}
+
+impl Pair {
+    fn new() -> Self {
+        let gpu = headless_test_gpu();
+        let mut core = HostCore::new(gpu.handles(), &OPTIONS, TextShaper::test_mono());
+        let windows =
+            [0, 1].map(|token| core.open(WindowToken(token), PresentStrategy::BackbufferCopy));
+        let targets = [0, 1].map(|_| {
+            OwnedTarget::window(
+                &gpu,
+                "palantir.test.core.pair",
+                UVec2::splat(16),
+                TargetFormat::RGBA8_SRGB,
+            )
+        });
+        Self {
+            core,
+            windows,
+            targets,
+        }
+    }
+
+    fn frame(
+        &mut self,
+        window: usize,
+        now: Duration,
+        app: &mut impl FnMut(&mut Ui),
+    ) -> FrameProcessing {
+        let target = self.targets[window].as_target();
+        let spec = FrameSpec {
+            now,
+            ..FrameSpec::at_rest(TargetKey::of(target))
+        };
+        let frames = &mut self.windows[window];
+        let CpuFrame { recorded, built } =
+            self.core
+                .device
+                .frame(&mut self.core.cpu, frames, spec, app);
+        self.core.device.submit(frames, target, built);
+        recorded.processing
+    }
+}
+
+/// An icon set one window replaces is gone from the backend while the other window's retained tree
+/// still turns an icon of it: that window's next step runs the app, which draws the new set, and
+/// the step after paints alone again.
+#[test]
+fn a_replaced_icon_set_stops_no_window_that_turns_it() {
+    let table = || IconTable::from_svgs([("mark", ONE_COLOR)]).unwrap();
+    let mut pair = Pair::new();
+    let mut held = pair.windows[0].ui().load_icons(table());
+    let spinner = |icons: &IconSet| {
+        let mark = icons.by_name("mark").unwrap();
+        move |ui: &mut Ui| {
+            ui.add_shape(Shape::rect(), IconPaint::new(mark))
+                .unwrap()
+                .animate(
+                    PaintAnimation::turn(0.0, 1.0)
+                        .with_repeat(PaintRepeat::Forever)
+                        .with_motion(MotionRole::Essential),
+                );
+        }
+    };
+    let step = Duration::from_millis(100);
+    assert_eq!(
+        pair.frame(1, Duration::ZERO, &mut spinner(&held)),
+        FrameProcessing::SingleLayout
+    );
+    assert_eq!(
+        pair.frame(1, step, &mut spinner(&held)),
+        FrameProcessing::PaintOnly
+    );
+    pair.frame(0, step, &mut |ui| held = ui.load_icons(table()));
+    assert_eq!(
+        pair.frame(1, step * 2, &mut spinner(&held)),
+        FrameProcessing::SingleLayout
+    );
+    assert_eq!(
+        pair.frame(1, step * 3, &mut spinner(&held)),
+        FrameProcessing::PaintOnly
+    );
+}
+
+/// An image one window updates changes in the other at its caret's next step, over the whole image
+/// and not under the caret alone: red under a caret at (4, 4), 2 × 8, blinking each 500 ms, turns
+/// blue at (12, 12) too.
+#[test]
+fn an_updated_image_changes_in_a_window_that_only_blinks() {
+    let solid = |hex: u32| {
+        let mut image = Image::blank(UVec2::ONE);
+        image.texels_mut().fill(SrgbaU8::hex(hex));
+        image
+    };
+    let mut pair = Pair::new();
+    let image = pair.windows[0].ui().load_image(&solid(0xff_0000)).unwrap();
+    let half = Duration::from_millis(500);
+    let mut field = |ui: &mut Ui| {
+        ui.add_shape(Shape::rect(), ImagePaint::new(image.clone()));
+        ui.add_shape(
+            Shape::rect().at(Rect::new(4.0, 4.0, 2.0, 8.0)),
+            RgbaF32::WHITE,
+        )
+        .unwrap()
+        .animate(
+            PaintAnimation::alpha(0.0, 1.0)
+                .with_period(half * 2)
+                .with_steps(NonZeroU32::new(2).unwrap())
+                .with_repeat(PaintRepeat::Forever),
+        );
+    };
+    let far = |pair: &Pair| pair.targets[1].read_back().texel(UVec2::splat(12));
+    pair.frame(1, Duration::ZERO, &mut field);
+    assert_eq!(
+        pair.frame(1, half, &mut field),
+        FrameProcessing::PaintOnly,
+        "a caret's step"
+    );
+    assert_eq!(far(&pair), SrgbaU8::hex(0xff_0000));
+    pair.frame(0, half, &mut |_| image.update(&solid(0x00_00ff)).unwrap());
+    pair.frame(1, half * 2, &mut field);
+    assert_eq!(far(&pair), SrgbaU8::hex(0x00_00ff));
 }

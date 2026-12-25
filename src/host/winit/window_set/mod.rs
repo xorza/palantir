@@ -101,7 +101,7 @@ impl<W: Paced> WindowSet<W> {
 
     /// Run `frame` on the window at `slot`, which sets that window's next frame and answers whether
     /// the other windows follow it; a skipped frame answers `false`. A frame that only follows
-    /// leads none, so two windows cannot keep each other running.
+    /// leads none unless it updated an image, so two windows cannot keep each other running.
     ///
     /// Every window follows each frame another window runs, as iced rebuilds every window's view
     /// after each update: the host cannot see what a frame changed in the app. Refused: a repaint

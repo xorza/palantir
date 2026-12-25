@@ -409,15 +409,13 @@ impl RecordStore {
         // Resolved and checked in every mode and before the empty test, so a logic error panics
         // whatever is reduced and wherever it lies.
         let resolved = resolve.effects.resolve(name, resolve.reductions);
-        if let Some(resolved) = resolved {
-            let bound = images.iter().flatten().count();
-            assert!(
-                bound == usize::from(resolved.image_slots),
-                "`{}` paints an effect that binds {} images, and the paint binds {bound}",
-                name.name.as_str(),
-                resolved.image_slots,
-            );
-        }
+        let bound = images.iter().flatten().count();
+        assert!(
+            bound == usize::from(resolved.image_slots),
+            "`{}` paints an effect that binds {} images, and the paint binds {bound}",
+            name.name.as_str(),
+            resolved.image_slots,
+        );
         if let ErasedRead::Backdrop(BackdropRead { fallback, .. }) = read
             && resolve.reductions.transparency.is_reduced()
         {
@@ -429,11 +427,10 @@ impl RecordStore {
                 None,
             )));
         }
-        let resolved = resolved?;
+        let effect = resolved.paints?;
         if geometry.is_paint_empty() {
             return None;
         }
-        let effect = resolved.id;
         // How far a backdrop effect reads is its source's, from these parameters, as a
         // material's is.
         let read = match read {

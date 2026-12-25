@@ -90,7 +90,6 @@ impl LoadedModules<'_> {
 struct LoadedEffect {
     module: EffectModule,
     types: EffectTypes,
-    image_slots: u8,
     /// What paints in its place for each preference, in [`ReducedBy`]'s order.
     alternatives: [ReducedName; ReducedBy::COUNT],
     /// How many lanes a material over it holds; `None` for an effect no material wears.
@@ -184,7 +183,10 @@ impl ReducedBy {
 /// The effect a shape paints, as [`EffectRegistry::resolve`] finds it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ResolvedEffect {
-    pub(crate) id: EffectId,
+    /// The effect loaded under the name, or its alternative for a reduced preference; `None` where
+    /// that is nothing.
+    pub(crate) paints: Option<EffectId>,
+    /// How many images the effect binds, whichever paints.
     pub(crate) image_slots: u8,
 }
 
@@ -218,9 +220,8 @@ impl EffectRegistry {
     ///
     /// # Panics
     ///
-    /// When `name` was loaded before with another parameter type or kind; when an alternative its
-    /// source names is not loaded, or with other types or image slots; when a reload of `name`
-    /// changes the image slots of an alternative another effect paints in its place.
+    /// When `name` was loaded before with another parameter type, kind or count of image slots;
+    /// when an alternative its source names is not loaded, or with other ones.
     pub(crate) fn load<U: EffectParams, K: EffectKind>(
         &self,
         name: EffectName<U, K>,
@@ -254,9 +255,12 @@ impl EffectRegistry {
         self.record(*name, source, module.clone());
     }
 
-    /// Panics unless `name` takes the types it was loaded with, each alternative `source` names is
-    /// loaded with the same types and images, and a reload of `name` keeps the images of each
-    /// effect it paints in place of.
+    /// Panics unless `name` takes the types and images it was loaded with, and each alternative
+    /// `source` names is loaded with the same ones.
+    ///
+    /// The images are held as the types are, as every paint of the name binds them. Refused: an
+    /// [`EffectError`] case, which treats the app's own mistake as bad shader input; the panic of a
+    /// later frame, far from the load at fault.
     ///
     /// The alternative is held at the load, not where it paints: a missing one would panic only
     /// on a machine whose person reduces motion or power.
@@ -269,23 +273,15 @@ impl EffectRegistry {
         let types = EffectTypes::of::<U, K>();
         let effects = self.effects.borrow();
         if let Some(&id) = effects.ids.get(&name.erased()) {
-            assert_types(name.name(), effects.loaded[id.idx()].types, types);
-            // An effect that paints this one in its place bound the images it has now. One that
-            // names itself is checked below, by the source that replaces it.
-            for (namer, loaded) in effects.ids.iter().filter_map(|(namer, other)| {
-                let loaded = &effects.loaded[other.idx()];
-                (*other != id && loaded.alternatives.contains(&ReducedName::Other(id)))
-                    .then_some((namer, loaded))
-            }) {
-                assert!(
-                    loaded.image_slots == source.image_slots,
-                    "effect `{}` binds {} images, and `{}`, which paints in its place, {}",
-                    namer.as_str(),
-                    loaded.image_slots,
-                    name.name(),
-                    source.image_slots,
-                );
-            }
+            let loaded = &effects.loaded[id.idx()];
+            assert_types(name.name(), loaded.types, types);
+            assert!(
+                loaded.module.image_slots == source.image_slots,
+                "effect `{}` was loaded with {} images and is loaded again with {}",
+                name.name(),
+                loaded.module.image_slots,
+                source.image_slots,
+            );
         }
         for (by, paint) in ReducedBy::ALL.into_iter().zip(source.alternatives()) {
             // An effect that names itself paints the source loading now, which holds itself.
@@ -305,10 +301,10 @@ impl EffectRegistry {
             });
             assert_types(other.name(), loaded.types, types);
             assert!(
-                loaded.image_slots == source.image_slots,
+                loaded.module.image_slots == source.image_slots,
                 "effect `{}` binds {} images, and `{}`, which paints in its place, {}",
                 other.name(),
-                loaded.image_slots,
+                loaded.module.image_slots,
                 name.name(),
                 source.image_slots,
             );
@@ -327,7 +323,6 @@ impl EffectRegistry {
         let id = effects.insert(name.erased(), |ids| LoadedEffect {
             module,
             types: EffectTypes::of::<U, K>(),
-            image_slots: source.image_slots,
             alternatives: source.alternatives().map(|paint| match paint {
                 ReducedEffect::Same => ReducedName::Same,
                 ReducedEffect::Other(other) => ReducedName::Other(
@@ -342,8 +337,10 @@ impl EffectRegistry {
         let count = effects.loaded.len();
         effects.wanted.grow(count);
         note(&mut effects.changed.loaded, id);
+        let wanted = effects.wanted.contains(id.idx());
         drop(effects);
-        if source.prebuild {
+        // A wanted effect's new source may name an alternative nothing wanted yet.
+        if source.prebuild || wanted {
             self.want_id(id);
         }
         self.epoch.set(self.epoch.get().wrapping_add(1));
@@ -447,9 +444,7 @@ impl EffectRegistry {
         self.id_of(name.checked()).is_some()
     }
 
-    /// The effect a shape that names `name` paints: the effect loaded under `name`, or the
-    /// alternative its source names for the first preference `reductions` reduces that names one,
-    /// in [`ReducedBy`]'s order; `None` when that is nothing.
+    /// The effect a shape that names `name` paints ([`Self::painted`]), and the images it binds.
     ///
     /// # Panics
     ///
@@ -459,15 +454,14 @@ impl EffectRegistry {
         &self,
         name: CheckedEffectName,
         reductions: Reductions,
-    ) -> Option<ResolvedEffect> {
+    ) -> ResolvedEffect {
         let id = self
             .id_of(name)
             .unwrap_or_else(|| panic!("no effect is loaded under `{}`", name.name.as_str()));
-        let painted = self.painted(id, reductions)?;
-        Some(ResolvedEffect {
-            id: painted,
-            image_slots: self.effects.borrow().loaded[painted.idx()].image_slots,
-        })
+        ResolvedEffect {
+            paints: self.painted(id, reductions),
+            image_slots: self.effects.borrow().loaded[id.idx()].module.image_slots,
+        }
     }
 
     /// How `effect` fits the effect loaded under its name; for a name from a theme file.

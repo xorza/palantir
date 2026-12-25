@@ -55,6 +55,8 @@ struct Inner {
     slots: Vec<Slot>,
     free: Vec<u16>,
     released: Vec<IconSetId>,
+    /// Moved by every drain that frees a set; see [`IconRegistry::epoch`].
+    epoch: u32,
 }
 
 /// The icon sets a host has loaded, shared between the `Ui` and the backend that rasterizes from
@@ -128,6 +130,12 @@ impl IconRegistry {
         }))
     }
 
+    /// The count of drains that freed a set, wrapping. Every window's record baseline carries it: a
+    /// retained tree may draw a set freed since, which a paint-only frame would look up.
+    pub(crate) fn epoch(&self) -> u32 {
+        self.inner.borrow().epoch
+    }
+
     /// Free released sets' slots, then hand `forget` all their ids at once (the backend walks each
     /// store in full). Not called when nothing was released. `forget` must not re-enter the
     /// registry, whose borrow is held.
@@ -137,10 +145,12 @@ impl IconRegistry {
             slots,
             free,
             released,
+            epoch,
         } = &mut *inner;
         if released.is_empty() {
             return;
         }
+        *epoch = epoch.wrapping_add(1);
         for &id in released.iter() {
             let slot = &mut slots[usize::from(id.slot())];
             debug_assert_eq!(slot.generation, id.generation(), "double release");

@@ -139,12 +139,37 @@ fn self_transform_change_flips_node_hash() {
         "self transform must not change the cascade-static hash"
     );
 
-    let identity = TranslateScale::IDENTITY;
+    // As a scroll leaves its start: the node gains a row, and layout reads none of it.
+    let identity = support::record(|ui| build(ui, TranslateScale::IDENTITY));
+    assert_ne!(identity.node, a.node);
+    assert_eq!(identity.layout_subtree, a.layout_subtree);
     let visual_noop = TranslateScale::new(Vec2::splat(EPS * 0.5), 1.0 + EPS * 0.5);
     assert_eq!(
-        support::record(|ui| build(ui, identity)).node,
+        identity.node,
         support::record(|ui| build(ui, visual_noop)).node,
     );
+}
+
+/// A Tab key moves no rect: a node that gains one keeps the layout half, its bounds row or none,
+/// and moves the cascade-static hash, which the Tab order is built from. A position moves both.
+#[test]
+fn a_tab_key_leaves_the_layout_half() {
+    let build = |x: f32, tab_idx: i16| {
+        support::record(|ui| {
+            Block::new()
+                .id(WidgetId::from_hash("root"))
+                .at((x, 0.0))
+                .tab_idx(tab_idx)
+                .show(ui)
+                .node(ui)
+        })
+    };
+    for x in [0.0, 5.0] {
+        let (plain, keyed) = (build(x, 0), build(x, 3));
+        assert_eq!(plain.layout_subtree, keyed.layout_subtree, "x {x}");
+        assert_ne!(plain.cascade_static, keyed.cascade_static, "x {x}");
+    }
+    assert_ne!(build(0.0, 0).layout_subtree, build(5.0, 0).layout_subtree);
 }
 
 /// `LayoutMode::Grid(idx)` carries a frame-local arena slot; the node hash must depend only on def

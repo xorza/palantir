@@ -283,6 +283,8 @@ impl WindowFrames {
             theme_epoch: self.ui.window_theme.epoch(),
             font_epoch: self.ui.resources.text().font_epoch(),
             effect_epoch: self.ui.resources.effects().epoch(),
+            icon_epoch: self.ui.resources.icons().epoch(),
+            image_epoch: self.ui.resources.images().epoch(),
             device_epoch,
             reductions: self.ui.frame_runtime.preferences.reductions,
         };
@@ -404,6 +406,13 @@ impl WindowFrames {
             self.ui.frame_runtime.request_repaint();
         }
 
+        // A frame that only follows leads none, but where it changed an image another window draws.
+        let leads = matches!(plan, FramePlan::FullRecord { leads: true, .. })
+            || self
+                .ui
+                .frame_runtime
+                .images_moved(self.ui.resources.images().epoch());
+
         RecordedFrame {
             repaint_requested: self.ui.frame_runtime.repaint_requested(),
             repaint_at: self.ui.frame_runtime.next_wake(),
@@ -413,7 +422,7 @@ impl WindowFrames {
                 damage,
             }),
             processing,
-            leads: matches!(plan, FramePlan::FullRecord { leads: true, .. }),
+            leads,
         }
     }
 

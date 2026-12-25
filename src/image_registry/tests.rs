@@ -47,7 +47,8 @@ impl ImageStore for CallLog {
 }
 
 /// Every handle of a registry and its clones writes, updates and frees through the one store,
-/// in the order the handles ask.
+/// in the order the handles ask. The epoch counts what a retained tree may draw as it was: the one
+/// update and the three frees, no load.
 #[test]
 fn a_registry_and_its_clones_reach_one_store() {
     let store = Rc::new(CallLog::default());
@@ -56,11 +57,15 @@ fn a_registry_and_its_clones_reach_one_store() {
     let image = Image::blank(UVec2::ONE);
     let first = ImageHandle::new(TextureId(7), &image, registry.clone());
     let second = ImageHandle::new(TextureId(8), &image, registry.clone());
-    let streamed = ImageHandle::stream(TextureId(9), image.clone(), registry);
+    let streamed = ImageHandle::stream(TextureId(9), image.clone(), registry.clone());
+    assert_eq!(registry.epoch(), 0, "loads");
     drop(first);
+    assert_eq!(registry.epoch(), 1, "a free");
     second.update(&image).unwrap();
+    assert_eq!(registry.epoch(), 2, "an update");
     drop(second);
     drop(streamed);
+    assert_eq!(registry.epoch(), 4);
 
     assert_eq!(
         *store.calls.borrow(),

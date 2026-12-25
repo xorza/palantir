@@ -13,7 +13,9 @@ use std::time::Duration;
 use crate::animation::motion_role::MotionRole;
 use crate::effect::contract::{self, ContractSpec, ParamsLayout};
 use crate::effect::effect_module::EffectModule;
-use crate::effect::effect_registry::{EffectRegistry, MaterialFit, ReducedName};
+use crate::effect::effect_registry::{
+    ChangesSince, EffectChange, EffectRegistry, MaterialFit, ReducedName,
+};
 use crate::effect::effect_source::{EffectSource, ReducedEffect};
 use crate::effect::error::{EffectError, EntryMismatch, ParamMismatch};
 use crate::effect::stock;
@@ -45,6 +47,7 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::image::Image;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::material_effect::MaterialEffect;
+use crate::primitives::paint::paint::Paint;
 use crate::primitives::preference::Preference;
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::renderer::frontend::payload::draw_closed_payload::closed_effect::{

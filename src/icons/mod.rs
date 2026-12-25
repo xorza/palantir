@@ -10,13 +10,6 @@
 //! loaded set in sixteen `Copy` bytes (two ids plus the viewBox, so [`Fit`](crate::Fit) resolves
 //! without a lookup). It owns nothing: the set lives while an [`IconSet`](crate::IconSet) clone
 //! does.
-//! ([`IconRasterizer`](crate::icons::icon_rasterizer::IconRasterizer)) into an atlas, so icons are
-//! pixel-exact at every scale and zoom.
-//!
-//! [`IconHandle`](crate::primitives::identity::icon_handle::IconHandle) names one icon of one
-//! loaded set in sixteen `Copy` bytes (two ids plus the viewBox, so [`Fit`](crate::Fit) resolves
-//! without a lookup). It owns nothing: the set lives while an [`IconSet`](crate::IconSet) clone
-//! does.
 
 pub(crate) mod error;
 pub(crate) mod icon_raster_key;

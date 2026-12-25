@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 10 batches, 73 items
+- [Part 2: Plan](#part-2-plan): 9 batches, 64 items
 
 # Part 1: Proposal
 
@@ -893,9 +893,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
 
 ### Taken
 
-- **`Ui::load_effect` panics where a reload changes the image count** (`SHP-4`), as it does for other types:
-  the count is part of what every paint of the name binds. Refused: an `EffectError` case, which treats
-  the app's own mistake as bad shader input; the panic of a later frame, far from the load at fault.
 - **The damage sweep loses what no recorded decision reads** (`DMG-4`): the report without a GPU, the second
   score and one policy. Refused: the report alone kept, as a unit test pins the decisions it lists.
 - **The locator refuses what a person could not reach, and a call keeps every command it filed** (`HRN-1`,
@@ -903,12 +900,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
   target is "the hit target of the pointer event at the action point"
   ([actionability](https://playwright.dev/docs/actionability#receives-events)). Refused: the limits as
   lines of the docs, with which a test passes on input that never arrived.
-- **An image update reaches every window at once** (`SHP-2`). The windowed host already has each window
-  follow a frame another one leads, so the gap is a frame that only follows: one that rewrites or frees an
-  image now leads too. An app whose two windows each update an image in every record keeps both running;
-  with one window it still goes idle. Refused: another window at its next frame, which leaves an idle one
-  on the old picture; the count in `LoadEpochs`, with which an update in every record keeps even a single
-  window running, as a font loaded each frame does.
 - **An editable label takes the focus back after Enter and Escape** (`EDT-10`), as GTK ends an edit with
   `gtk_widget_grab_focus` for both
   ([source](https://github.com/GNOME/gtk/blob/main/gtk/gtkeditablelabel.c)). An edit that a click elsewhere
@@ -1040,15 +1031,14 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 11 Shared resources | nothing |
 | 12 Moves | nothing |
-| 13 Frame runtime and host seam | 11, 12 |
+| 13 Frame runtime and host seam | 12 |
 | 14 Fields and numbers | nothing |
 | 15 Scroll, splitter, dock | nothing |
 | 16 Harness and driver | nothing |
 | 17 Device memory and timing | 13 |
 | 18 Backend structure, no behavior change | 17 |
-| 19 Oracle, order test, benches | 11, 12 |
+| 19 Oracle, order test, benches | 12 |
 | 20 Public surface | nothing |
 
 Two runs no test can stand in for remain beside their items: the image band bench on a desktop GPU
@@ -1056,50 +1046,6 @@ Two runs no test can stand in for remain beside their items: the image band benc
 close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
 another, on macOS, Windows and Linux. When the editor app takes this version, the doc of its
 `drag_handles` changes, as it says that the latch ignores the sense.
-
-## Batch 11: Shared resources
-
-Files: `icons/`, `image_registry/`, `effect/`, `scene/tree/mod.rs`, `scene/node/panel_extras.rs`,
-`scene/seen_ids/mod.rs`, `shape/record_store/mod.rs`, `primitives/paint/`, `ui/frame_runtime/`,
-`ui/window_frames/mod.rs`, `ui/AGENTS.md`, `host/host_core/tests.rs`.
-
-- [ ] **SHP-1** `icons/icon_registry/mod.rs:114`, `ui/frame_runtime/mod.rs:43`: an app that replaces an
-  icon set panics on the next tick of a spinner drawn from the old one, in this window or another.
-  **Seen:** "icon set 0.0 is not loaded". Target: `Inner::epoch`, `RecordBaseline::icon_epoch`; not in
-  `LoadEpochs`, as the pixels on screen are right. Tests: epoch 0 after a load and an empty drain, 1
-  after a drain of two; an animation wake with the epoch moved plans `FullRecord { base: Prev, leads:
-  true }`; two windows, the second with the spinner, record and do not panic.
-- [ ] **SHP-2** `image_registry/image_handle.rs:83,101`: another window keeps the old image, and its
-  paint-only frame shows new texels inside the damage alone. This needs an update in a frame that only
-  follows, as every other window follows one that leads. Target: `RegistryInner { store, epoch }` and
-  `image_epoch`; `close_frame` sets `RecordedFrame::leads` also where the registry's epoch left the one the
-  frame was recorded under; `update`'s doc says that every window follows; the rule of who leads in
-  `src/ui/AGENTS.md` gains the case. Tests: a row for the epoch; a followed frame that updates an image
-  leads, and one that updates nothing does not; window B draws a red image under a blinking caret, A turns
-  it blue: B's next caret frame is blue outside the caret.
-- [ ] **SHP-3** `scene/tree/mod.rs:298`: a scroll that leaves or meets its start changes the layout hash up
-  to the root, so each ancestor misses the measure cache. **Seen:** the two hashes differ. Target:
-  `PanelExtras::is_layout_default`, and the same guard for the bounds row. Test:
-  `self_transform_change_flips_node_hash` gains the identity, whose layout half equals the moved one's.
-- [ ] **SHP-4** `effect/effect_registry.rs:254`: a reload may change the image count under a theme that
-  wears the effect, and a later frame panics. Target: `hold_types` asserts the count with the types; the
-  scan over namers goes. Test: the reload panics with both counts in its message, and the theme still
-  paints.
-- [ ] **SHP-5** `effect/effect_registry.rs:319`: reloading a wanted effect does not build its new
-  alternative, so the first press under power saving does. Target: `want_id` where the effect is wanted
-  or prebuilt. Test: the drain after the reload yields `Loaded(ours)` and `Wanted(flat)`.
-- [ ] **SHP-6** `shape/record_store/mod.rs:404`: a paint with the wrong image count passes while its effect
-  is reduced to nothing. Target: `ResolvedEffect`. Test: "binds 2 images, and the paint binds 1" at full
-  and at reduced power.
-- [ ] **SHP-7** `effect/effect_registry.rs:90`: `LoadedEffect::image_slots` copies `module.image_slots`. It
-  goes.
-- [ ] **SHP-8** `icons/mod.rs:13-19` repeats its doc; `scene/seen_ids/mod.rs:463` reports one collision a
-  call. Target: delete the lines; loop over `pending`. Test: two duplicates before the first widget: both
-  are marked.
-- [ ] **PRM-3** `primitives/paint/paint.rs:40,46`: a theme file drops a transparent border's width, so a
-  field grows on focus. **Seen:** width 2 loads as 0. Target: skip on `is_none`, equality with `NONE`, for
-  the border and the shadow. Test: a transparent border of 2 px goes through RON unchanged, and
-  `Paint::NONE` writes neither field.
 
 ## Batch 12: Moves
 

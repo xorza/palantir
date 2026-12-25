@@ -59,12 +59,17 @@ impl PanelExtras {
         ContentHash::finish(&h)
     }
 
+    /// Whether measure and arrange read nothing but defaults here; a transform is not theirs.
     #[inline]
-    pub(crate) fn is_default(&self) -> bool {
+    pub(crate) fn is_layout_default(&self) -> bool {
         self.gaps == Self::DEFAULT.gaps
             && self.justify == Self::DEFAULT.justify
             && self.child_align == Self::DEFAULT.child_align
-            && self.transform.is_identity()
+    }
+
+    #[inline]
+    pub(crate) fn is_default(&self) -> bool {
+        self.is_layout_default() && self.transform.is_identity()
     }
 }
 

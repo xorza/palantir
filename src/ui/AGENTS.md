@@ -38,6 +38,11 @@ Why a frame runs, and what may read one.
   unless a follow is its one cause. Refused: letting any frame that recorded lead, with which two
   spinner windows wake each other for ever; a moved baseline as a cause, with which windows that
   share one settings write would each lead the others.
+- **An image update reaches every window at once**: a frame that rewrites or frees an image leads,
+  even one that only follows. An app whose two windows each update an image in every record keeps
+  both running; with one window it still goes idle. Refused: another window at its next frame,
+  which leaves an idle one on the old picture; the images' epoch in `LoadEpochs`, with which an
+  update in every record keeps even a single window running, as a font loaded each frame does.
 - **A stale read of the last layout asks for a relayout, in one place** (`LayoutReads`): a scroll's
   clamp and an overlay's anchor are checked against the layout the pass made. Flutter does the same
   for a scroll, whose viewport is laid out again where `applyContentDimensions` returns false

@@ -41,8 +41,8 @@ pub(super) enum FramePlan {
     FullRecord { base: DamageBase, leads: bool },
 }
 
-/// What a recorded tree was built under besides its authoring: the theme, fonts, effects and
-/// device. None moves a key a paint-only frame checks, so a move forces a record.
+/// What a recorded tree was built under besides its authoring: the theme, fonts, effects, icon
+/// sets, images and device. None moves a key a paint-only frame checks, so a move forces a record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct RecordBaseline {
     /// Bumped by every write to the shown theme and every change of the shown scheme.
@@ -52,6 +52,11 @@ pub(super) struct RecordBaseline {
     /// `EffectRegistry::epoch`: retained records name effects by id, and a paint-only frame
     /// repaints only what animates.
     pub(super) effect_epoch: u32,
+    /// `IconRegistry::epoch`, moved by a set freed. Not in the damage baseline, as the pixels on
+    /// screen stay right.
+    pub(super) icon_epoch: u32,
+    /// `ImageRegistry::epoch`, moved by an image rewritten or freed.
+    pub(super) image_epoch: u32,
     /// `SharedDevice::epoch`: a new device makes the app upload its images again in the record,
     /// as `ImageHandle::is_resident` reads false.
     pub(super) device_epoch: u32,
@@ -347,6 +352,13 @@ impl FrameRuntime {
                 leads: own || !followed,
             }
         }
+    }
+
+    /// Whether the images left the state the last record was planned under, as the app updated or
+    /// freed one in it.
+    pub(super) fn images_moved(&self, image_epoch: u32) -> bool {
+        self.recorded
+            .is_some_and(|recorded| recorded.image_epoch != image_epoch)
     }
 
     /// Hold a wake at `deadline`, merged with one near it. A merge moves an ask later by less than

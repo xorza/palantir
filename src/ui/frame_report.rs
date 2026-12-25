@@ -59,7 +59,7 @@ pub(crate) struct RecordedFrame {
     pub(crate) plan: Option<RenderPlan>,
     pub(crate) processing: FrameProcessing,
     /// Whether the other windows follow this frame: it ran the app, for more than a follow of
-    /// another window's.
+    /// another window's, or updated an image in one.
     #[cfg_attr(
         all(not(feature = "winit"), not(test)),
         expect(

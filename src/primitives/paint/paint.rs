@@ -36,14 +36,14 @@ pub struct Paint {
     /// The interior's brush. [`Brush::TRANSPARENT`] fills nothing.
     pub fill: Brush,
     /// The edge band, painted inside the box. Layout adds a node's border width to its padding.
-    /// `Border::NONE` (the `Default`) is omitted from serialized output.
-    #[serde(default, skip_serializing_if = "Border::is_noop")]
+    /// `Border::NONE` (the `Default`) alone is omitted from serialized output.
+    #[serde(default, skip_serializing_if = "Border::is_none")]
     pub border: Border,
-    /// One drop or inset shadow; `Shadow::NONE` (the `Default`) means none and is omitted from
+    /// One drop or inset shadow; `Shadow::NONE` (the `Default`) means none and alone is omitted from
     /// serialized output. As in CSS `box-shadow`, a drop shadow paints under the fill and an inset
     /// one over it, inside the border; a stack of shadows is one shape added again with a paint of
     /// a shadow alone.
-    #[serde(default, skip_serializing_if = "Shadow::is_noop")]
+    #[serde(default, skip_serializing_if = "Shadow::is_none")]
     pub shadow: Shadow,
 }
 
@@ -174,5 +174,39 @@ impl From<Border> for Paint {
 impl From<Shadow> for Paint {
     fn from(shadow: Shadow) -> Self {
         Self::NONE.with_shadow(shadow)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::primitives::color::RgbaF32;
+    use crate::primitives::paint::border::Border;
+    use crate::primitives::paint::paint::Paint;
+    use crate::primitives::paint::shadow::Shadow;
+    use glam::Vec2;
+
+    /// A file leaves out a border and a shadow that are none, and no other: an invisible border
+    /// keeps the room its 2 px take, and an invisible shadow the shape a transition starts from.
+    #[test]
+    fn a_file_leaves_out_none_alone() {
+        let clear = RgbaF32::TRANSPARENT;
+        for (paint, border, shadow) in [
+            (Paint::NONE, false, false),
+            (
+                Paint::NONE.with_border(Border::new(clear, 2.0)),
+                true,
+                false,
+            ),
+            (
+                Paint::NONE.with_shadow(Shadow::drop(clear, Vec2::new(0.0, 3.0), 4.0)),
+                false,
+                true,
+            ),
+        ] {
+            let text = ron::to_string(&paint).unwrap();
+            assert_eq!(text.contains("border:"), border, "{text}");
+            assert_eq!(text.contains("shadow:"), shadow, "{text}");
+            assert_eq!(ron::from_str::<Paint>(&text).unwrap(), paint);
+        }
     }
 }
