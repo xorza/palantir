@@ -1,17 +1,9 @@
 //! Everything a frame's recorder asks of its window host.
 
-use crate::primitives::geometry::rect::Rect;
 use crate::window::cursor_icon::CursorIcon;
-use crate::window::error::ScreenshotError;
-use crate::window::screenshot::{ScreenshotId, ScreenshotRequest};
 use crate::window::window_commands::WindowCommands;
 use crate::window::window_output::WindowOutput;
 use crate::window::window_token::WindowToken;
-
-/// How many screenshots a window owes at once, asked and not painted or on their way back from
-/// the device. Each holds up to a whole window's pixels, 31.6 MiB at 4K, so the count is bounded;
-/// eight leave room for a burst of regions in one frame over the frames a readback takes.
-pub(crate) const MAX_PENDING_SCREENSHOTS: usize = 8;
 
 /// Deferred recorder output consumed by the window host after a frame. `commands` are one-shot
 /// edges a host that cannot service must say so rather than swallow; `levels` are retained
@@ -27,35 +19,9 @@ pub(crate) struct WindowRequests {
     /// [`Ui::vsync`](crate::Ui::vsync) answers truthfully from frame one. The host acts only on a
     /// real flip, since reconfiguring a swapchain is expensive.
     pub(crate) levels: WindowOutput,
-    /// The images this frame asked for, one per distinct region; `WindowFrames` takes them once
-    /// the frame is recorded.
-    pub(crate) screenshots: Vec<ScreenshotRequest>,
-    /// The asks of earlier frames the window still owes an image: asked and not painted, or on
-    /// their way back from the device. An image that lands or an ask dropped since leaves it high
-    /// until `WindowFrames` states it again, never low.
-    pub(crate) screenshots_owed: usize,
-    /// The id the next new ask takes; `None` before the first.
-    next_screenshot: Option<ScreenshotId>,
 }
 
 impl WindowRequests {
-    /// Ask for an image of the logical `region`, already clamped to the window and not empty.
-    /// Asking a region again in the same frame, as a replayed record pass does, returns the same
-    /// id; a new ask past [`MAX_PENDING_SCREENSHOTS`] owed is refused.
-    pub(crate) fn ask_screenshot(&mut self, region: Rect) -> Result<ScreenshotId, ScreenshotError> {
-        debug_assert!(!region.is_paint_empty(), "an empty region asks nothing");
-        if let Some(asked) = self.screenshots.iter().find(|asked| asked.region == region) {
-            return Ok(asked.id);
-        }
-        if self.screenshots_owed + self.screenshots.len() >= MAX_PENDING_SCREENSHOTS {
-            return Err(ScreenshotError::Full);
-        }
-        let id = self.next_screenshot.unwrap_or(ScreenshotId::FIRST);
-        self.next_screenshot = Some(id.next());
-        self.screenshots.push(ScreenshotRequest { region, id });
-        Ok(id)
-    }
-
     /// Open a record pass: the levels a pass asserts afresh, the cursor and the IME area, start
     /// unset, so a pass that does not ask leaves the default.
     pub(crate) fn begin_pass(&mut self) {

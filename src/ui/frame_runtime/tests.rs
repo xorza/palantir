@@ -12,7 +12,7 @@ use crate::ui::frame_runtime::FramePlan;
 use crate::ui::frame_runtime::FrameRuntime;
 use crate::ui::frame_runtime::MAX_ANIMATION_DT;
 use crate::ui::frame_runtime::RecordBaseline;
-use crate::ui::frame_runtime::wake::WakeReasons;
+use crate::ui::frame_runtime::wakes::{FiredWakes, Wakes};
 use crate::ui::resources::app_settings::ResolvedPreferences;
 use std::num::NonZeroU32;
 
@@ -22,7 +22,7 @@ struct Case {
     prev: bool,
     display_changed: bool,
     damage_base: DamageBase,
-    wake: WakeReasons,
+    fired: FiredWakes,
     repaint_requested: bool,
     follow_requested: bool,
     input_policy: InputPolicy,
@@ -42,13 +42,41 @@ const BASELINE: RecordBaseline = RecordBaseline {
     reductions: Reductions::NONE,
 };
 
+const NONE: FiredWakes = FiredWakes {
+    record: false,
+    step: false,
+};
+const RECORD: FiredWakes = FiredWakes {
+    record: true,
+    step: false,
+};
+const STEP: FiredWakes = FiredWakes {
+    record: false,
+    step: true,
+};
+const BOTH: FiredWakes = FiredWakes {
+    record: true,
+    step: true,
+};
+
+/// The wakes that fire as `fired` in a frame at 10 ms.
+fn due(fired: FiredWakes) -> Wakes {
+    let at = Duration::from_millis(10);
+    let mut wakes = Wakes::default();
+    if fired.record {
+        wakes.ask_record(at);
+    }
+    wakes.set_step(fired.step.then_some(at));
+    wakes
+}
+
 /// A warm frame with only an animation wake pending paints without recording.
 const QUIET: Case = Case {
     label: "quiet",
     prev: true,
     display_changed: false,
     damage_base: DamageBase::Prev,
-    wake: WakeReasons::ANIMATION,
+    fired: STEP,
     repaint_requested: false,
     follow_requested: false,
     input_policy: InputPolicy::OnDelta,
@@ -66,7 +94,7 @@ fn frame_classification_covers_external_entry_facts() {
         Case {
             label: "first frame",
             prev: false,
-            wake: WakeReasons::default(),
+            fired: NONE,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Discarded,
                 leads: true,
@@ -76,7 +104,7 @@ fn frame_classification_covers_external_entry_facts() {
         Case {
             label: "display change",
             display_changed: true,
-            wake: WakeReasons::default(),
+            fired: NONE,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Discarded,
                 leads: true,
@@ -98,8 +126,8 @@ fn frame_classification_covers_external_entry_facts() {
             ..QUIET
         },
         Case {
-            label: "real wake",
-            wake: WakeReasons::REAL,
+            label: "record wake",
+            fired: RECORD,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: true,
@@ -107,8 +135,8 @@ fn frame_classification_covers_external_entry_facts() {
             ..QUIET
         },
         Case {
-            label: "coalesced real and animation wake",
-            wake: WakeReasons::REAL.merge(WakeReasons::ANIMATION),
+            label: "record wake beside an animation wake",
+            fired: BOTH,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: true,
@@ -135,7 +163,7 @@ fn frame_classification_covers_external_entry_facts() {
         },
         Case {
             label: "follow alone",
-            wake: WakeReasons::default(),
+            fired: NONE,
             follow_requested: true,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
@@ -145,7 +173,7 @@ fn frame_classification_covers_external_entry_facts() {
         },
         Case {
             label: "repaint request beside a follow",
-            wake: WakeReasons::default(),
+            fired: NONE,
             repaint_requested: true,
             follow_requested: true,
             expected: FramePlan::FullRecord {
@@ -155,8 +183,8 @@ fn frame_classification_covers_external_entry_facts() {
             ..QUIET
         },
         Case {
-            label: "real wake beside a follow",
-            wake: WakeReasons::REAL,
+            label: "record wake beside a follow",
+            fired: RECORD,
             follow_requested: true,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
@@ -199,7 +227,7 @@ fn frame_classification_covers_external_entry_facts() {
         },
         Case {
             label: "no cause, as a redraw the platform asks",
-            wake: WakeReasons::default(),
+            fired: NONE,
             expected: FramePlan::FullRecord {
                 base: DamageBase::Prev,
                 leads: true,
@@ -368,11 +396,9 @@ fn frame_classification_covers_external_entry_facts() {
             repaint_requested: case.repaint_requested,
             follow_requested: case.follow_requested,
             recorded: case.recorded,
+            wakes: due(case.fired),
             ..FrameRuntime::default()
         };
-        if case.wake != WakeReasons::default() {
-            runtime.schedule_wake(Duration::from_millis(10), case.wake, None);
-        }
 
         let actual = runtime.take_frame_plan(FrameClassifyInput {
             display,
@@ -393,6 +419,7 @@ fn frame_classification_covers_external_entry_facts() {
                 "{}: a record adopts the baseline",
                 case.label
             );
+            assert_eq!(runtime.next_wake(), None, "{}: none left", case.label);
         }
     }
 }
@@ -419,61 +446,6 @@ fn a_frame_spends_its_wall_delta_inside_the_animation_bound() {
             assert_eq!(runtime.dt, step.as_secs_f32(), "{step:?}: frame {frame}");
         }
     }
-}
-
-/// A chain of asks closer than the coalesce period does not push its first one back: at 60 Hz,
-/// 16.67 ms, asks at 500 + 12k ms for k in 0..50 pair up, as a third would be 24 ms after its
-/// first, into 25 wakes at the later of each pair, 512 + 24k ms. An ask that joins a later wake is
-/// its first from then on: 508 joins 512, so 526, 14 ms past 512, is 18 ms past 508 and opens one.
-#[test]
-fn a_chain_of_near_wakes_fires_each_within_a_coalesce_period() {
-    let mut runtime = FrameRuntime::default();
-    let ms = |n: u64| Duration::from_millis(n);
-    for k in 0..50 {
-        runtime.schedule_wake(ms(500 + 12 * k), WakeReasons::REAL, NonZeroU32::new(60_000));
-    }
-    let deadlines: Vec<Duration> = runtime
-        .repaint_wakes
-        .iter()
-        .map(|wake| wake.deadline)
-        .collect();
-    let want: Vec<Duration> = (0..25).map(|k| ms(512 + 24 * k)).collect();
-    assert_eq!(deadlines, want);
-    assert_eq!(want.last(), Some(&ms(1088)));
-
-    let mut runtime = FrameRuntime::default();
-    for at in [512, 508, 526] {
-        runtime.schedule_wake(ms(at), WakeReasons::REAL, NonZeroU32::new(60_000));
-    }
-    let wakes = runtime.repaint_wakes.iter();
-    assert!(wakes.map(|wake| wake.deadline).eq([ms(512), ms(526)]));
-}
-
-/// Wakes past the cap fold into a neighbour that fires no later than asked: at 64 distinct
-/// deadlines a 65th, between two, pulls the later one forward to it, and one past them all rides
-/// the last. A wake pulled forward holds its new time as its first, so an ask 5 ms after it joins
-/// it. None fires a coalesce period late, and the count stays at the cap.
-#[test]
-fn wakes_past_the_cap_fold_without_firing_late() {
-    use crate::ui::frame_runtime::MAX_WAKES;
-    let mut runtime = FrameRuntime::default();
-    let ms = |n: u64| Duration::from_millis(n);
-    for n in 0..MAX_WAKES as u64 {
-        runtime.schedule_wake(ms(100 * (n + 1)), WakeReasons::REAL, None);
-    }
-    assert_eq!(runtime.repaint_wakes.len(), MAX_WAKES);
-    runtime.schedule_wake(ms(150), WakeReasons::REAL, None);
-    assert_eq!(runtime.repaint_wakes.len(), MAX_WAKES);
-    assert_eq!(runtime.repaint_wakes[1].deadline, ms(150), "pulled forward");
-    runtime.schedule_wake(ms(155), WakeReasons::REAL, None);
-    assert_eq!(runtime.repaint_wakes[1].deadline, ms(155), "joined");
-    runtime.schedule_wake(ms(100_000), WakeReasons::REAL, None);
-    assert_eq!(runtime.repaint_wakes.len(), MAX_WAKES);
-    assert_eq!(
-        runtime.repaint_wakes[MAX_WAKES - 1].deadline,
-        ms(100 * MAX_WAKES as u64),
-        "rides the last, which fires before it"
-    );
 }
 
 /// The reduced frame-rate grid at 60 Hz, interval 33_333_333 ns and slack 8_333_333 ns: a first

@@ -288,14 +288,16 @@ pub(crate) mod internals {
             &mut self,
             target: RenderTarget<'_>,
             app: &mut impl App,
-            between: impl FnOnce(&BuiltFrame<'_>, &WindowFrames) -> R,
+            between: impl FnOnce(Option<&BuiltFrame<'_>>, &WindowFrames) -> R,
         ) -> R {
             let spec = self.spec(target);
             let CpuFrame { built, .. } =
                 self.device
                     .frame(&mut self.window.cpu, &mut self.window.frames, spec, app);
-            let read = between(&built, &self.window.frames);
-            self.device.submit(&mut self.window.frames, target, built);
+            let read = between(built.as_ref(), &self.window.frames);
+            if let Some(built) = built {
+                let _ = self.device.submit(&mut self.window.frames, target, built);
+            }
             read
         }
 
@@ -312,7 +314,7 @@ pub(crate) mod internals {
             target: RenderTarget<'_>,
             app: &mut impl App,
         ) -> Option<PaintPath> {
-            self.halves(target, app, |built, _| built.path())
+            self.halves(target, app, |built, _| built.and_then(BuiltFrame::path))
         }
 
         /// Why the groups of the most recent [`OffscreenHost::frame`]'s draw list closed.

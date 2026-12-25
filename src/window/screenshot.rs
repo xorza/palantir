@@ -20,9 +20,16 @@ pub struct Screenshot {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ScreenshotId(u64);
 
+/// How many screenshots a window owes at once, asked and not painted or on their way back from
+/// the device. Each holds up to a whole window's pixels, 31.6 MiB at 4K, so the count is bounded;
+/// eight leave room for a burst of regions in one frame over the frames a readback takes.
+pub(crate) const MAX_PENDING_SCREENSHOTS: usize = 8;
+
+/// One ask, as the app made it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ScreenshotRequest {
-    pub(crate) region: Rect,
+    /// Logical, not clamped; `None` is the whole window of the frame that paints it.
+    pub(crate) region: Option<Rect>,
     pub(crate) id: ScreenshotId,
 }
 

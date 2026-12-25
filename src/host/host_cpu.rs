@@ -3,12 +3,14 @@
 use crate::effect::effect_registry::EffectRegistry;
 use crate::gpu::render_owner_id::RenderOwners;
 use crate::host::host_options::HostOptions;
+use crate::host::system_preferences::SystemPreferences;
 use crate::image_registry::ImageRegistry;
 use crate::image_registry::texture_limit::TextureLimit;
 use crate::renderer::frontend::Frontend;
 use crate::text::shaper::TextShaper;
 use crate::ui::resources::UiResources;
 use crate::ui::window_frames::WindowFrames;
+use crate::ui::window_frames::present::frame_spec::FrameSpec;
 use crate::ui::window_frames::present::present_strategy::PresentStrategy;
 use crate::ui::window_frames::window_spec::WindowSpec;
 use crate::window::window_token::WindowToken;
@@ -30,7 +32,11 @@ pub(super) struct HostCpu {
 impl HostCpu {
     /// The core of a host that paints nothing, over `shaper`. Its images go nowhere and its
     /// recorders read no texture ceiling, as no device holds them.
-    pub(super) fn new(options: &HostOptions, shaper: TextShaper) -> Self {
+    pub(super) fn new(
+        options: &HostOptions,
+        shaper: TextShaper,
+        preferences: SystemPreferences,
+    ) -> Self {
         Self::over(
             UiResources::new(
                 shaper,
@@ -39,13 +45,20 @@ impl HostCpu {
                 EffectRegistry::default(),
             ),
             options,
+            preferences,
         )
     }
 
-    /// The core over `resources`, which other cores may share.
-    pub(super) fn over(resources: UiResources, options: &HostOptions) -> Self {
+    /// The core over `resources`, which other cores may share, under the system's `preferences`: a
+    /// window opens in what they say, so its `Ui` answers them before any frame.
+    pub(super) fn over(
+        resources: UiResources,
+        options: &HostOptions,
+        preferences: SystemPreferences,
+    ) -> Self {
         let frontend = Frontend::new();
         resources.settings().set_pixel_snap(options.pixel_snap);
+        let _ = preferences.apply(&resources);
         Self {
             resources,
             frontend,
@@ -60,13 +73,20 @@ impl HostCpu {
         self.frontend.attach_device(texture_limit);
     }
 
-    /// The frames of the window `token`, presenting by `strategy`, with no render stream: a host
-    /// that paints gives it one ([`HostCore::open`](crate::host::host_core::HostCore::open)).
-    pub(super) fn open(&mut self, token: WindowToken, strategy: PresentStrategy) -> WindowFrames {
+    /// The frames of the window `token`, presenting by `strategy` and opening at `opens_at`
+    /// ([`WindowSpec::opens_at`]), with no render stream: a host that paints gives it one
+    /// ([`HostCore::open`](crate::host::host_core::HostCore::open)).
+    pub(super) fn open(
+        &mut self,
+        token: WindowToken,
+        strategy: PresentStrategy,
+        opens_at: Option<FrameSpec>,
+    ) -> WindowFrames {
         let spec = WindowSpec {
             token,
             owner: self.render_owners.reserve(),
             strategy,
+            opens_at,
         };
         WindowFrames::new(spec, &self.resources)
     }

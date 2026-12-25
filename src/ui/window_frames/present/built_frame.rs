@@ -21,8 +21,6 @@ use crate::ui::window_frames::present::present_facts::PaintPath;
     reason = "built once a frame on the stack; boxing it would allocate per frame"
 )]
 pub(crate) enum BuiltFrame<'f> {
-    /// Nothing to draw, and the target holds the last frame.
-    Still,
     /// Nothing to draw, and the target takes the backbuffer's copy of the last frame.
     CopyBackbuffer,
     Paint(PaintJob<'f>),
@@ -51,25 +49,33 @@ impl Fitted {
     }
 }
 
-/// The CPU half's result: the frame recorded, and what the GPU half does.
+/// The CPU half's result: the frame recorded, and what the GPU half does, `None` where nothing
+/// is to draw and the target holds the last frame.
 #[derive(Debug)]
 pub(crate) struct CpuFrame<'f> {
     pub(crate) recorded: RecordedFrame,
-    pub(crate) built: BuiltFrame<'f>,
+    pub(crate) built: Option<BuiltFrame<'f>>,
 }
 
 #[cfg(test)]
 mod internals {
-    use crate::ui::window_frames::present::built_frame::BuiltFrame;
+    use crate::ui::window_frames::present::built_frame::{BuiltFrame, CpuFrame};
     use crate::ui::window_frames::present::present_facts::PaintPath;
 
     impl BuiltFrame<'_> {
         /// The path of a frame that paints, for a test that reads it.
         pub(crate) const fn path(&self) -> Option<PaintPath> {
             match self {
-                Self::Still | Self::CopyBackbuffer => None,
+                Self::CopyBackbuffer => None,
                 Self::Paint(job) => Some(job.fitted.path),
             }
+        }
+    }
+
+    impl CpuFrame<'_> {
+        /// [`BuiltFrame::path`] of what the frame built, if anything.
+        pub(crate) fn path(&self) -> Option<PaintPath> {
+            self.built.as_ref().and_then(BuiltFrame::path)
         }
     }
 }

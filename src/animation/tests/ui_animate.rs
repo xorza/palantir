@@ -217,7 +217,7 @@ fn reduced_motion_and_a_hidden_span_snap_every_transition() {
     for role in [decorative, MotionRole::Essential] {
         let (mut h, id, moved) = retarget(false, false, Preference::System, role);
         assert_eq!(moved, (0.0, true), "in flight");
-        h.ui_mut().window_frame_mut().facts.shown_again = true;
+        h.ui_mut().window_frame_mut().edges.shown_again = true;
         assert_eq!(
             step(h.set_time(Duration::from_millis(32)), id, 1.0, role),
             (1.0, false)

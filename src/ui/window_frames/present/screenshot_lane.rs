@@ -7,7 +7,10 @@ use crate::gpu::wgpu_backend::WgpuBackend;
 use crate::gpu::wgpu_backend::render_stream::RenderStream;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::urect::URect;
-use crate::window::screenshot::{Screenshot, ScreenshotRequest};
+use crate::window::error::ScreenshotError;
+use crate::window::screenshot::{
+    MAX_PENDING_SCREENSHOTS, Screenshot, ScreenshotId, ScreenshotRequest,
+};
 use glam::UVec2;
 use std::collections::VecDeque;
 
@@ -35,35 +38,58 @@ fn physical_region(region: Rect, display: Display) -> URect {
     URect::from_min_max(min, max.max(min))
 }
 
-/// A [`Capture`] with the request it answers, its region clamped to its window.
+/// A [`Capture`] with the request it answers, and the logical region and scale it was taken at.
 #[derive(Debug)]
 pub(super) struct PendingScreenshot {
     pub(super) capture: Capture,
     pub(super) request: ScreenshotRequest,
+    pub(super) region: Rect,
     pub(super) scale: f32,
 }
 
-/// Where each screenshot of a window stands: asked and not yet painted, or on its way back from
-/// the device.
+/// Every image a window owes the app, at most [`MAX_PENDING_SCREENSHOTS`]: asked and not yet
+/// painted, or on its way back from the device. The app asks it directly and the frame's GPU half
+/// answers it, so no count has to say in one place what the other holds.
 #[derive(Debug, Default)]
 pub(crate) struct ScreenshotLane {
-    /// The images a recorded frame asked for, until a frame paints them. Ones the host did not
-    /// present (an outdated swapchain) carry to the next and resolve against the display of the
-    /// frame that paints them, so a resize in between cannot leave one outside.
-    pub(super) requests: Vec<ScreenshotRequest>,
+    /// The images asked for, one per distinct region, until a frame paints them. Each resolves
+    /// against the display of that frame, so one asked before a resize, or before a frame the host
+    /// did not present (an outdated swapchain), takes the window as it is then.
+    pub(super) asks: Vec<ScreenshotRequest>,
     /// Screenshots on their way back from the device, oldest first; one lands per frame.
     pub(super) pending: VecDeque<PendingScreenshot>,
+    /// The id the next new ask takes; `None` before the first.
+    next: Option<ScreenshotId>,
 }
 
 impl ScreenshotLane {
-    /// Whether the frame about to paint takes a screenshot.
-    pub(super) const fn is_capturing(&self) -> bool {
-        !self.requests.is_empty()
+    /// Ask for an image of the logical `region`, the whole window for `None`. A region equal to one
+    /// no frame painted yet, as a replayed record pass asks, takes that one's id.
+    ///
+    /// # Errors
+    ///
+    /// [`ScreenshotError::Full`] for a new ask past [`MAX_PENDING_SCREENSHOTS`].
+    pub(crate) fn ask(&mut self, region: Option<Rect>) -> Result<ScreenshotId, ScreenshotError> {
+        if let Some(asked) = self.asks.iter().find(|asked| asked.region == region) {
+            return Ok(asked.id);
+        }
+        if self.asks.len() + self.pending.len() >= MAX_PENDING_SCREENSHOTS {
+            return Err(ScreenshotError::Full);
+        }
+        let id = self.next.unwrap_or(ScreenshotId::FIRST);
+        self.next = Some(id.next());
+        self.asks.push(ScreenshotRequest { region, id });
+        Ok(id)
     }
 
-    /// How many asks the window owes an image: asked and not painted, or on their way back.
-    pub(super) const fn len(&self) -> usize {
-        self.requests.len() + self.pending.len()
+    /// Drop every ask no frame painted, for a host that paints none.
+    pub(super) fn drop_asks(&mut self) {
+        self.asks.clear();
+    }
+
+    /// Whether the frame about to paint takes a screenshot.
+    pub(super) const fn is_capturing(&self) -> bool {
+        !self.asks.is_empty()
     }
 
     /// Whether a screenshot is on its way back from the device, which a later frame lands.
@@ -86,14 +112,14 @@ impl ScreenshotLane {
     }
 
     /// What the window kept on an earlier device is gone with it: each screenshot on its way back
-    /// from that device goes back to the requests, ahead of the asks queued since.
+    /// from that device goes back to the asks, ahead of the asks queued since.
     pub(super) fn requeue_pending(&mut self) {
-        self.requests
+        self.asks
             .splice(0..0, self.pending.drain(..).map(|pending| pending.request));
     }
 
     /// The oldest screenshot the device has finished, or none. A copy the device failed, as only a
-    /// lost one does, goes back to the requests, and the next frame that paints takes it again; a
+    /// lost one does, goes back to the asks, and the next frame that paints takes it again; a
     /// copy a lost device never finishes goes back when a new device attaches.
     pub(super) fn take_landed(&mut self, gpu: &Gpu) -> Option<Screenshot> {
         if !self.pending.is_empty() {
@@ -110,12 +136,13 @@ impl ScreenshotLane {
             let PendingScreenshot {
                 capture,
                 request,
+                region,
                 scale,
             } = self.pending.pop_front().expect("the front one landed");
             if let Some(image) = capture.take() {
-                return Some(Screenshot::new(image, scale, request.region, request.id));
+                return Some(Screenshot::new(image, scale, region, request.id));
             }
-            self.requests.insert(requeued, request);
+            self.asks.insert(requeued, request);
             requeued += 1;
         }
         None
@@ -128,19 +155,20 @@ impl ScreenshotLane {
         stream: &RenderStream,
         display: Display,
     ) {
-        for request in self.requests.drain(..) {
-            let region = request.region.clamp_to(display.logical_rect());
-            // An ask made between frames, before the window shrank past its region, has
-            // no pixel left to copy: no image lands for it, as for an empty ask.
+        let window = display.logical_rect();
+        for request in self.asks.drain(..) {
+            let region = request
+                .region
+                .map_or(window, |region| region.clamp_to(window));
+            // An ask whose region the window shrank past, or never held, has no pixel to copy: no
+            // image lands for it, as for an empty ask.
             if region.is_paint_empty() {
                 continue;
             }
             self.pending.push_back(PendingScreenshot {
                 capture: backend.capture(stream, physical_region(region, display)),
-                request: ScreenshotRequest {
-                    region,
-                    id: request.id,
-                },
+                request,
+                region,
                 scale: display.scale_factor(),
             });
         }
@@ -156,10 +184,7 @@ mod tests {
     use crate::window::screenshot::{ScreenshotId, ScreenshotRequest};
 
     fn request(id: ScreenshotId) -> ScreenshotRequest {
-        ScreenshotRequest {
-            region: Rect::new(0.0, 0.0, 1.0, 1.0),
-            id,
-        }
+        ScreenshotRequest { region: None, id }
     }
 
     /// An ask owes a frame until a frame paints it, and a copy until it lands: each alone does. A
@@ -171,6 +196,7 @@ mod tests {
         let pending = |id| PendingScreenshot {
             capture: Capture::never_landing(&gpu),
             request: request(id),
+            region: Rect::new(0.0, 0.0, 1.0, 1.0),
             scale: 1.0,
         };
         let first = ScreenshotId::FIRST;
@@ -181,7 +207,7 @@ mod tests {
         assert!(!lane.owes_frame());
         assert!(lane.all_landed(), "no copy is owed");
 
-        lane.requests.push(request(third));
+        lane.asks.push(request(third));
         assert!(lane.is_capturing());
         assert!(!lane.has_pending());
         assert!(lane.owes_frame());
@@ -191,16 +217,13 @@ mod tests {
         lane.pending.push_back(pending(second));
         assert!(lane.has_pending());
         assert!(!lane.all_landed());
-        lane.requests.clear();
+        lane.asks.clear();
         assert!(!lane.is_capturing());
         assert!(lane.owes_frame());
 
-        lane.requests.push(request(third));
+        lane.asks.push(request(third));
         lane.requeue_pending();
-        assert_eq!(
-            lane.requests,
-            [request(first), request(second), request(third)]
-        );
+        assert_eq!(lane.asks, [request(first), request(second), request(third)]);
         assert!(!lane.has_pending());
     }
 }

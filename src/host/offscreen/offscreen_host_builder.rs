@@ -126,8 +126,9 @@ impl OffscreenHostBuilder {
         let options = &self.settings.options;
         let fonts = options.fonts;
         let shaper = options.shaper_or_else(|| TextShaper::with_fonts(fonts));
-        let mut core = HostCore::new(self.gpu, options, shaper);
-        let frames = core.open(OffscreenHost::WINDOW, self.strategy);
+        let mut core = HostCore::new(self.gpu, options, shaper, self.settings.preferences);
+        // No size: the host learns its target with the first frame.
+        let frames = core.open(OffscreenHost::WINDOW, self.strategy, None);
         let HostCore { cpu, device } = core;
         let window = HeadlessWindow::open(cpu, frames, &self.settings);
         let time = match self.time {

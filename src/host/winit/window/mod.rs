@@ -42,7 +42,7 @@ use crate::ui::window_frames::present::built_frame::{BuiltFrame, CpuFrame};
 use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
 use crate::window::vsync::Vsync;
 use crate::window::window_commands::WindowCommands;
-use crate::window::window_frame_state::WindowFacts;
+use crate::window::window_frame_state::{WindowEdges, WindowPlace};
 use crate::window::window_output::ImeArea;
 use crate::window::window_placement::WindowPlacement;
 
@@ -97,6 +97,15 @@ impl PointerAnchor {
         }
         self.scale = scale;
         Some(self.physical / scale)
+    }
+}
+
+/// The key of the texture `surface` hands a frame.
+pub(super) fn target_key(surface: &WindowSurface) -> TargetKey {
+    TargetKey {
+        physical: surface.size(),
+        format: surface.format(),
+        gives_copy: surface.gives_copy(),
     }
 }
 
@@ -311,12 +320,16 @@ impl Window {
         );
         // Also where the previous frame's veto is asserted spent.
         // `finish` is outside the occlusion branch, so every frame reaches the drain.
-        self.frames.set_window_facts(WindowFacts {
-            close_requested: turn == FrameTurn::Close,
-            placement: facts.placement,
-            restored_size: facts.restored_size,
-            shown_again: self.visibility.take_shown_again(),
-        });
+        self.frames.set_window_facts(
+            WindowEdges {
+                close_requested: turn == FrameTurn::Close,
+                shown_again: self.visibility.take_shown_again(),
+            },
+            WindowPlace {
+                placement: facts.placement,
+                restored_size: facts.restored_size,
+            },
+        );
 
         let ran = if runs {
             // The close-request frame runs while hidden, and showing again skips the hidden span
@@ -330,11 +343,7 @@ impl Window {
                 self.frames.invalidate_target_contents();
             }
             let spec = FrameSpec {
-                target: TargetKey {
-                    physical: self.surface.size(),
-                    format: self.surface.format(),
-                    gives_copy: self.surface.gives_copy(),
-                },
+                target: target_key(&self.surface),
                 system_scale: self.system_scale,
                 refresh_millihertz: facts.refresh_millihertz,
                 now: self.clock.now(),
@@ -371,10 +380,10 @@ impl Window {
         frame: CpuFrame<'_>,
     ) -> FramePresent {
         let CpuFrame { recorded, built } = frame;
-        let outcome = match turn {
-            _ if !device.will_submit(&built) => AcquireOutcome::Skipped,
-            FrameTurn::Redraw => self.acquire_and_present(device, built),
-            FrameTurn::Close => AcquireOutcome::Withheld,
+        let outcome = match (device.to_submit(built), turn) {
+            (None, _) => AcquireOutcome::Skipped,
+            (Some(built), FrameTurn::Redraw) => self.acquire_and_present(device, built),
+            (Some(_), FrameTurn::Close) => AcquireOutcome::Withheld,
         };
         let decision = self.schedule.after(outcome, &recorded.report());
         if decision.rebuild {
@@ -435,9 +444,7 @@ impl Window {
         frame: SurfaceFrame,
         built: BuiltFrame<'_>,
     ) {
-        let damage = device
-            .submit(&mut self.frames, frame.target(), built)
-            .expect("a frame that submits draws");
+        let damage = device.submit(&mut self.frames, frame.target(), built);
         self.window.pre_present_notify();
         frame.present(device.gpu(), &damage);
     }

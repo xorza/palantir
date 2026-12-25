@@ -7,6 +7,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::ui::tests::support::SURFACE;
 use crate::window::window_commands::WindowCommand;
+use crate::window::window_frame_state::WindowPlace;
 use crate::window::window_geometry::WindowGeometry;
 use crate::window::window_output::ImeArea;
 use crate::window::window_placement::WindowPlacement;
@@ -59,7 +60,7 @@ fn window_requests_reach_the_host_after_the_frame() {
         desktop_pos: Some(IVec2::new(-120, 48)),
         maximized: true,
     };
-    h.ui_mut().host.window_frame.facts.placement = placed;
+    h.ui_mut().host.window_frame.place.placement = placed;
     let geometry = h.ui().window_geometry();
     assert_eq!(
         geometry.inner_size,
@@ -68,7 +69,7 @@ fn window_requests_reach_the_host_after_the_frame() {
     );
     assert_eq!(geometry.placement, placed);
     // A maximized window persists the size it returns to, not the screen it fills.
-    h.ui_mut().host.window_frame.facts.restored_size = Some(Size::new(640.0, 360.0));
+    h.ui_mut().host.window_frame.place.restored_size = Some(Size::new(640.0, 360.0));
     let restored = h.ui().window_geometry();
     assert_eq!(restored.inner_size, Size::new(640.0, 360.0));
     let config = WindowConfig::new("restored").with_geometry(restored);
@@ -126,6 +127,38 @@ fn close_request_veto_protocol() {
     );
 }
 
+/// What a host says of one frame goes with it, and where the window sits stays: a maximized window
+/// that returns to 640 × 360 at (−120, 48) reads so after a frame that took a close request, and
+/// the request is gone.
+#[test]
+fn the_windows_place_outlasts_a_frame_and_its_edges_do_not() {
+    let mut h = Harness::mono(SURFACE);
+    let place = WindowPlace {
+        placement: WindowPlacement {
+            desktop_pos: Some(IVec2::new(-120, 48)),
+            maximized: true,
+        },
+        restored_size: Some(Size::new(640.0, 360.0)),
+    };
+    h.ui_mut().host.window_frame.place = place;
+    h.ui_mut().host.window_frame.edges.shown_again = true;
+    h.request_close();
+    let requested = h.frame_value(|ui| {
+        ui.keep_open();
+        ui.close_requested()
+    });
+    assert!(requested);
+    assert_eq!(
+        h.ui().window_geometry(),
+        WindowGeometry {
+            inner_size: Size::new(640.0, 360.0),
+            placement: place.placement,
+        }
+    );
+    assert!(!h.ui().close_requested());
+    assert!(!h.ui().host.window_frame.edges.shown_again);
+}
+
 /// The `Ui` reads the host's facts at a 2x scale, where 200 physical px are 100 logical, then a
 /// close, and the shared clipboard.
 #[test]
@@ -135,12 +168,12 @@ fn the_ui_reads_the_hosts_facts_and_the_shared_clipboard() {
         .system_scale(SystemScale::new(2.0).unwrap())
         .build();
     h.frame(|_| {});
-    h.ui_mut().host.window_frame.facts.restored_size = Some(Size::new(320.5, 180.5));
+    h.ui_mut().host.window_frame.place.restored_size = Some(Size::new(320.5, 180.5));
     assert!(!h.ui().close_requested());
     h.request_close();
     assert!(h.ui().close_requested());
     assert_eq!(h.ui().window_geometry().inner_size, Size::new(320.5, 180.5),);
-    h.ui_mut().host.window_frame.facts.close_requested = false;
+    h.ui_mut().host.window_frame.edges.close_requested = false;
 
     h.ui().clipboard().set_text("through the ui");
     assert_eq!(
@@ -162,9 +195,9 @@ fn window_geometry_reports_the_platform_space_not_the_ui_space() {
         .build();
     h.frame(|_| {});
     assert_eq!(h.ui().window_geometry().inner_size, Size::new(100.0, 100.0));
-    h.ui_mut().host.window_frame.facts.restored_size = Some(Size::new(320.5, 180.5));
+    h.ui_mut().host.window_frame.place.restored_size = Some(Size::new(320.5, 180.5));
     assert_eq!(h.ui().window_geometry().inner_size, Size::new(320.5, 180.5));
-    h.ui_mut().host.window_frame.facts.restored_size = None;
+    h.ui_mut().host.window_frame.place.restored_size = None;
 
     let mut zoomed = Harness::builder(SURFACE)
         .mono()

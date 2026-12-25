@@ -5,8 +5,7 @@ use std::time::Duration;
 
 /// Fallback repaint-wake coalesce floor when the refresh rate is unknown (headless, unmapped
 /// window, no rate, VRR); otherwise [`coalesce_dt_for_refresh`] derives it from
-/// `Display::refresh_millihertz`. 1/120 s doesn't throttle a 60 Hz panel and caps
-/// `request_repaint_after` bursts.
+/// `Display::refresh_millihertz`. 1/120 s doesn't throttle a 60 Hz panel.
 const DEFAULT_REPAINT_COALESCE_DT: Duration = Duration::from_nanos(1_000_000_000 / 120);
 
 /// Wake coalesce floor for a display at `refresh_millihertz` (Hz × 1000, winit's

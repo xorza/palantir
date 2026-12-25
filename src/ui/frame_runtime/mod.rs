@@ -1,7 +1,7 @@
 //! Retained clock and scheduling state for the `Ui` frame lifecycle, and the plan the frame's
 //! entry decision produces. A frame's output lives in [`frame_report`](crate::ui::frame_report).
 
-pub(crate) mod wake;
+mod wakes;
 
 use crate::damage::DamageBase;
 use crate::display::Display;
@@ -13,10 +13,9 @@ use crate::primitives::reduction::Reductions;
 use crate::text::shaper::TextShaper;
 use crate::ui::app::RecordPass;
 use crate::ui::frame_report::FrameProcessing;
-use crate::ui::frame_runtime::wake::{Wake, WakeReasons};
+use crate::ui::frame_runtime::wakes::Wakes;
 use crate::ui::resources::app_settings::ResolvedPreferences;
 use std::mem;
-use std::num::NonZeroU32;
 use std::time::Duration;
 
 /// Per-frame animation delta clamp: stalled frames freeze motion instead of teleporting.
@@ -30,7 +29,7 @@ pub(crate) const MAX_CARRIED_RELAYOUTS: u8 = 8;
 /// hovered moves it in each.
 pub(crate) const MAX_CARRIED_HOVERS: u8 = 8;
 
-/// What `WindowFrames::frame` does this frame, decided at entry from fired wake reasons, input
+/// What `WindowFrames::frame` does this frame, decided at entry from the wakes that fired, input
 /// state and prior-frame validity. A paint-only frame with a discarded damage base is
 /// unrepresentable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,10 +77,6 @@ pub(super) struct FrameClassifyInput {
     pub(super) close_requested: bool,
 }
 
-/// The distinct wake deadlines a frame runtime holds, one per deadline no nearby one covers. Past
-/// it, a wake folds into one that fires no later.
-const MAX_WAKES: usize = 64;
-
 /// Retained clock and scheduling state owned by [`Ui`](crate::Ui).
 #[derive(Debug, Default)]
 pub(crate) struct FrameRuntime {
@@ -115,9 +110,7 @@ pub(crate) struct FrameRuntime {
     /// The shared text clock's reading when this window last framed; see
     /// [`Self::tick_text_clock`].
     text_frame: Option<u64>,
-    /// Pending absolute wake deadlines, sorted ascending and coalesced, with merged
-    /// [`WakeReasons`]. At most [`MAX_WAKES`]; see [`Self::schedule_wake`].
-    repaint_wakes: Vec<Wake>,
+    wakes: Wakes,
     /// Whether the current frame needs one settling record pass; at most one per frame.
     relayout_requested: bool,
     /// How many frames in a row a last pass asked for a relayout; see [`Self::carry_relayout`].
@@ -139,6 +132,15 @@ pub(crate) struct FrameRuntime {
 }
 
 impl FrameRuntime {
+    /// The runtime of a window no frame ran in, under `preferences`, so what the `Ui` answers
+    /// before its first frame holds in it.
+    pub(super) fn new(preferences: ResolvedPreferences) -> Self {
+        Self {
+            preferences,
+            ..Self::default()
+        }
+    }
+
     /// Advance the shared text clock when this window frames again on the reading it last framed
     /// at. A window frames at most once per host frame, so framing again on the same reading
     /// proves a host frame passed; no host can forget the tick (see [`TextShaper::tick_frame`]).
@@ -183,8 +185,20 @@ impl FrameRuntime {
         self.settle_frames
     }
 
+    /// Ask for a record `after` this frame's time, unless this record asked for one sooner.
+    pub(super) fn ask_record_after(&mut self, after: Duration) {
+        self.wakes.ask_record(self.stamp.time.saturating_add(after));
+    }
+
+    /// Hold the next step of a paint animation, `None` where nothing animates.
+    pub(super) const fn set_animation_step(&mut self, at: Option<Duration>) {
+        self.wakes.set_step(at);
+    }
+
     pub(super) fn next_wake(&self) -> Option<Duration> {
-        self.repaint_wakes.first().map(|wake| wake.deadline)
+        self.wakes.next(frame_pacing::coalesce_dt_for_refresh(
+            self.stamp.display.refresh_millihertz,
+        ))
     }
 
     pub(super) const fn request_repaint(&mut self) {
@@ -259,10 +273,11 @@ impl FrameRuntime {
         self.relayout_requested = false;
     }
 
-    /// Drop what a discarded pass asked for: a settling pass and another frame.
+    /// Drop what a discarded pass asked for: a settling pass and another frame, now or later.
     pub(super) const fn withdraw_requests(&mut self) {
         self.relayout_requested = false;
         self.repaint_requested = false;
+        self.wakes.clear_record();
     }
 
     fn advance_clock(&mut self, now: Duration) {
@@ -306,17 +321,11 @@ impl FrameRuntime {
         self.prev_stamp.is_none()
     }
 
-    /// Decide what this frame does, consuming the wakes that fired by now. Named `take_` because a
-    /// reader may assume `classify_*` is pure.
+    /// Decide what this frame does, consuming the wakes that fired by now; one that runs the app
+    /// drops the rest, as the app asks again. Named `take_` because a reader may assume
+    /// `classify_*` is pure.
     pub(super) fn take_frame_plan(&mut self, input: FrameClassifyInput) -> FramePlan {
-        let fired_count = self
-            .repaint_wakes
-            .partition_point(|wake| wake.deadline <= self.stamp.time);
-        let fired_reasons = self
-            .repaint_wakes
-            .drain(..fired_count)
-            .fold(WakeReasons::default(), |acc, wake| acc.merge(wake.reasons));
-
+        let fired = self.wakes.take(self.stamp.time);
         let first_frame = self.is_first_frame();
         let display_changed = self
             .prev_stamp
@@ -330,22 +339,15 @@ impl FrameRuntime {
         let followed = mem::take(&mut self.follow_requested);
         // A moved baseline is no cause of its own: a settings write or a load moves every
         // window's, and the host has each follow it.
-        let own = repaint_requested
-            || input_forces_record
-            || input.close_requested
-            || fired_reasons.has_real();
-        self.driven =
-            input_forces_record || input.close_requested || fired_reasons.has_real() || followed;
+        let own = repaint_requested || input_forces_record || input.close_requested || fired.record;
+        self.driven = input_forces_record || input.close_requested || fired.record || followed;
         let baseline_moved = self.recorded != Some(input.record_baseline);
-        let paint_only = !force_full
-            && !baseline_moved
-            && !own
-            && !followed
-            && fired_reasons.is_animation_only();
+        let paint_only = !force_full && !baseline_moved && !own && !followed && fired.step;
         if paint_only {
             FramePlan::PaintOnly
         } else {
             self.recorded = Some(input.record_baseline);
+            self.wakes.clear();
             FramePlan::FullRecord {
                 base: if force_full {
                     DamageBase::Discarded
@@ -363,52 +365,6 @@ impl FrameRuntime {
         self.recorded
             .is_some_and(|recorded| recorded.image_epoch != image_epoch)
     }
-
-    /// Hold a wake at `deadline`, merged with one near it. A merge moves an ask later by less than
-    /// one coalesce period, never sooner; only the fold at [`MAX_WAKES`] fires one early.
-    pub(super) fn schedule_wake(
-        &mut self,
-        deadline: Duration,
-        reasons: WakeReasons,
-        refresh_millihertz: Option<NonZeroU32>,
-    ) {
-        let coalesce = frame_pacing::coalesce_dt_for_refresh(refresh_millihertz);
-        let pos = self
-            .repaint_wakes
-            .partition_point(|wake| wake.deadline < deadline);
-        if let Some(after) = self.repaint_wakes.get_mut(pos)
-            && after.deadline - deadline < coalesce
-        {
-            after.first = after.first.min(deadline);
-            after.reasons = after.reasons.merge(reasons);
-            return;
-        }
-        if let Some(before) = self.repaint_wakes[..pos].last_mut()
-            && deadline - before.first < coalesce
-        {
-            before.deadline = deadline;
-            before.reasons = before.reasons.merge(reasons);
-            return;
-        }
-        if self.repaint_wakes.len() == MAX_WAKES {
-            // Full: fold into a neighbour that fires no later than asked, so no wake is late. One
-            // that fires early records a frame, whose widgets ask again.
-            let at = pos.min(MAX_WAKES - 1);
-            let wake = &mut self.repaint_wakes[at];
-            wake.first = wake.first.min(deadline);
-            wake.deadline = wake.deadline.min(deadline);
-            wake.reasons = wake.reasons.merge(reasons);
-            return;
-        }
-        self.repaint_wakes.insert(
-            pos,
-            Wake {
-                first: deadline,
-                deadline,
-                reasons,
-            },
-        );
-    }
 }
 
 impl FrameRuntime {
@@ -421,18 +377,6 @@ impl FrameRuntime {
     /// Replace the display the next frame lays out at, as the window driver does.
     pub(crate) const fn set_display(&mut self, display: Display) {
         self.stamp.display = display;
-    }
-}
-
-#[cfg(test)]
-pub(crate) mod internals {
-    use crate::ui::frame_runtime::FrameRuntime;
-    use crate::ui::frame_runtime::wake::Wake;
-
-    impl FrameRuntime {
-        pub(crate) fn repaint_wakes(&self) -> &[Wake] {
-            &self.repaint_wakes
-        }
     }
 }
 

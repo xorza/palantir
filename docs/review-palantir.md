@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 8 batches, 62 items
+- [Part 2: Plan](#part-2-plan): 7 batches, 55 items
 
 # Part 1: Proposal
 
@@ -939,16 +939,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
   field, not flattened, as serde refuses `flatten` beside `deny_unknown_fields`
   ([container attributes](https://serde.rs/container-attrs.html#deny_unknown_fields)). Refused: one type
   whose docs say which toggle reads what, which still loads an inert line in silence.
-- **A frame that runs the app drops the delayed repaints asked before it** (`FRM-1`); the app asks again in
-  each record that still needs one. egui resets its delay to `Duration::MAX` as a pass begins and keeps the
-  least ask of the pass
-  ([`context.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/context.rs)). Refused: one-shot
-  wakes with an ask of an absolute boundary in each app, which leaves the trap in the obvious call;
-  replacing only an ask of the same delay, as two toasts of one second would lose the first.
-- **What wakes a window is two times, not a queue.** With the rule above only the soonest ask of a
-  record can matter, as the record it starts asks again, and an animation has one next step. Refused:
-  the sorted list of 64 with its merging and its fold, whose later entries nothing would ever read.
-  Cost: two asks less than a refresh apart in one record may take two frames in place of one.
 - **The hash keeps FxHasher and folds each word first.** On one laptop processor the fold costs up to
   0.2 ns a word on short runs and nothing on long ones. Refused: another hasher, which the module's doc
   measured against; folding in `Vec2` alone, as `Rect`, `SizeSpec` and `F16x4` pack words the same way;
@@ -1028,11 +1018,10 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 13 Frame runtime and host seam | nothing |
 | 14 Fields and numbers | nothing |
 | 15 Scroll, splitter, dock | nothing |
 | 16 Harness and driver | nothing |
-| 17 Device memory and timing | 13 |
+| 17 Device memory and timing | nothing |
 | 18 Backend structure, no behavior change | 17 |
 | 19 Oracle, order test, benches | nothing |
 | 20 Public surface | nothing |
@@ -1042,47 +1031,6 @@ Two runs no test can stand in for remain beside their items: the image band benc
 close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
 another, on macOS, Windows and Linux. When the editor app takes this version, the doc of its
 `drag_handles` changes, as it says that the latch ignores the sense.
-
-## Batch 13: Frame runtime and host seam
-
-Files: `ui/{mod,host_seam}.rs`, `ui/frame_runtime/`, `ui/window_frames/`, `window/`, `host/`.
-
-- [ ] **FRM-1** `ui/mod.rs:586`, `ui/frame_runtime/{mod.rs:268,wake.rs}`: a delayed repaint asked by
-  each record piles up. **Seen:** 5 records leave 5 timers, then 50 frames a second for a poll of 10.
-  Target: `Wakes` in place of `repaint_wakes`, `schedule_wake`, `Wake`, `WakeReasons` and `MAX_WAKES`;
-  `take_frame_plan` clears it as it returns `FullRecord`, and `withdraw_requests` clears `record`. A
-  frame is paint-only where `step` fired and `record` did not. The doc of `request_repaint_after` says
-  to ask in each record that still needs it. Tests: asks of 100 ms at 0, 20, 40, 60 and 80 leave one
-  wake at 180, then 10 frames up to 1080; a paint-only frame between keeps it; asks of 500 and 1500 ms
-  in one record give 500, and the record there, which asks nothing, gives none; a step at 500 and an ask
-  at 512 give one frame at 512 at 60 Hz, and at 240 Hz one at each. They replace the tests of the queue
-  in `ui/tests/repainting.rs:107-230` and `ui/frame_runtime/tests.rs:400-450`.
-- [ ] **FRM-2** `ui/mod.rs:556`, `window/screenshot.rs:24`: a screenshot's region is fixed at the ask.
-  **Seen:** the whole window asked at 100×100 lands as 100×100 after a resize to 200×150; before an
-  offscreen host's first frame the ask is refused as empty. Target: `ScreenshotRequest::region:
-  Option<Rect>`, resolved in `capture_all`; a requeue after a loss resolves again; a region wholly outside
-  is refused once a frame has run. Tests: the two cases land at 200×150 and at the target's size.
-- [ ] **OWN-4** `window/window_requests/mod.rs:29-50`: one queue in two owners, tied by a count restated in
-  three places. Target: `ScreenshotLane` in `HostSeam` with `ask`. An equal region asked again returns the
-  id of an ask not yet painted. Test: 8 regions pass, the 9th is `Full`, and one more passes between
-  frames after one lands.
-- [ ] **OWN-1** `ui/window_frames/mod.rs:192`: the drain clears the window's place with the frame's edges,
-  so `window_geometry` between frames is wrong. **Seen:** (−120, 48) and maximized read as `None` and
-  false. Target: `WindowEdges`, `WindowPlace`. Test: restored 640×360 at (−120, 48), maximized and a close
-  request: after a frame the geometry holds and `close_requested()` is false.
-- [ ] **OWN-2** `ui/mod.rs:144`, `host/headless_window.rs:84`, `host/winit/runtime.rs:111`: a window's `Ui`
-  opens on defaults. **Seen:** a light system reads Dark, and reduced motion reads none, before the first
-  frame; `window_geometry` in the app factory asserts. Target: `HostCpu` applies the `SystemPreferences`
-  before any window opens, `WindowSpec::opens_at`, `FrameRuntime::new(preferences)`; `prev_stamp` stays
-  `None`. An offscreen host has no size before its first frame: the doc says so, and the assert goes.
-  Tests: with no frame run, `color_scheme() == Light` and `reductions() == ALL`; opened at 200×100 and
-  scale 2 the logical size is 100×50 and `is_first_frame()`.
-- [ ] **FRM-4** `ui/window_frames/present/mod.rs:399`, `host/winit/window/mod.rs:416`: "nothing to paint"
-  is a variant each host filters, and one unwraps. Target: `built: Option<BuiltFrame>`, `to_submit`,
-  `submit -> PresentDamage`; `BuiltFrame::Still`, `will_submit` and the `expect` go.
-- [ ] **FRM-5** `ui/window_frames/present/mod.rs:172`: the report says `Partial` for a frame painted whole.
-  Target: `recorded.plan` is the plan the job paints. Test: after a whole direct frame, frame 1 reports
-  `Full` and frame 2 `Partial`; `host/offscreen/tests/canvas.rs:113` pins the wrong answer.
 
 ## Batch 14: Fields and numbers
 

@@ -8,10 +8,12 @@ use crate::gpu::resource::wgpu_image_store::WgpuImageStore;
 use crate::host::host_cpu::HostCpu;
 use crate::host::host_device::{BackendSpec, HostDevice};
 use crate::host::host_options::HostOptions;
+use crate::host::system_preferences::SystemPreferences;
 use crate::image_registry::ImageRegistry;
 use crate::text::shaper::TextShaper;
 use crate::ui::resources::UiResources;
 use crate::ui::window_frames::WindowFrames;
+use crate::ui::window_frames::present::frame_spec::FrameSpec;
 use crate::ui::window_frames::present::present_strategy::PresentStrategy;
 use crate::window::window_token::WindowToken;
 use std::rc::Rc;
@@ -27,7 +29,12 @@ pub(super) struct HostCore {
 impl HostCore {
     /// The CPU half over `shaper`, then the device half on `gpu`, as
     /// [`HostDevice::attach`] builds it again.
-    pub(super) fn new(gpu: Gpu, options: &HostOptions, shaper: TextShaper) -> Self {
+    pub(super) fn new(
+        gpu: Gpu,
+        options: &HostOptions,
+        shaper: TextShaper,
+        preferences: SystemPreferences,
+    ) -> Self {
         let image_store = Rc::new(WgpuImageStore::default());
         let mut cpu = HostCpu::over(
             UiResources::new(
@@ -37,6 +44,7 @@ impl HostCore {
                 EffectRegistry::default(),
             ),
             options,
+            preferences,
         );
         let spec = BackendSpec {
             image_store,
@@ -46,9 +54,14 @@ impl HostCore {
         Self { cpu, device }
     }
 
-    /// The frames of the window `token`, presenting by `strategy`, over a render stream of its own.
-    pub(super) fn open(&mut self, token: WindowToken, strategy: PresentStrategy) -> WindowFrames {
-        let mut frames = self.cpu.open(token, strategy);
+    /// [`HostCpu::open`] over a render stream of the window's own.
+    pub(super) fn open(
+        &mut self,
+        token: WindowToken,
+        strategy: PresentStrategy,
+        opens_at: Option<FrameSpec>,
+    ) -> WindowFrames {
+        let mut frames = self.cpu.open(token, strategy, opens_at);
         self.device.attach_window(&mut frames);
         frames
     }

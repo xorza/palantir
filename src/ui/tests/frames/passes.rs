@@ -16,7 +16,6 @@ use crate::ui::Ui;
 use crate::ui::app::{App, RecordPass};
 use crate::ui::frame_report::FrameProcessing;
 use crate::ui::frame_runtime::MAX_ANIMATION_DT;
-use crate::ui::frame_runtime::wake::WakeReasons;
 use crate::ui::frame_runtime::{MAX_CARRIED_HOVERS, MAX_CARRIED_RELAYOUTS};
 use crate::ui::tests::support::{self, SURFACE};
 use crate::widget_core::configure::Configure;
@@ -647,7 +646,7 @@ fn app_lifecycle_follows_frame_plan_and_each_pass_names_itself() {
     app.passes.clear();
     h.ui_mut()
         .frame_runtime
-        .schedule_wake(Duration::from_millis(32), WakeReasons::ANIMATION, None);
+        .set_animation_step(Some(Duration::from_millis(32)));
     let processing = h
         .set_time(Duration::from_millis(32))
         .frame_app_recorded(&mut app)
@@ -859,9 +858,7 @@ fn a_theme_or_font_move_records_where_an_animation_frame_would_only_paint() {
     let mut animation_frame = |h: &mut Harness| {
         ms += 16;
         let at = Duration::from_millis(ms);
-        h.ui_mut()
-            .frame_runtime
-            .schedule_wake(at, WakeReasons::ANIMATION, None);
+        h.ui_mut().frame_runtime.set_animation_step(Some(at));
         h.set_time(at).frame_recorded(record).processing
     };
     assert_eq!(

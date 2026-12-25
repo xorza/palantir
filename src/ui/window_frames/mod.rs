@@ -31,20 +31,20 @@ use crate::scene::node::Node;
 use crate::ui::Ui;
 use crate::ui::app::{App, RecordPass};
 use crate::ui::frame_report::{FramePaint, FrameProcessing, RecordedFrame};
-use crate::ui::frame_runtime::wake::WakeReasons;
 use crate::ui::frame_runtime::{FrameClassifyInput, FramePlan, RecordBaseline};
 use crate::ui::frame_stats_readout;
 use crate::ui::resources::UiResources;
 use crate::ui::window_frames::present::frame_spec::TargetKey;
 use crate::ui::window_frames::present::overlay_marks::OverlayMarks;
 use crate::ui::window_frames::present::present_strategy::PresentStrategy;
-use crate::ui::window_frames::present::screenshot_lane::ScreenshotLane;
 use crate::ui::window_frames::window_spec::WindowSpec;
 #[cfg(feature = "winit")]
 use crate::window::vsync::Vsync;
 use crate::window::waker::Waker;
 use crate::window::window_commands::WindowCommands;
-use crate::window::window_frame_state::WindowFacts;
+use crate::window::window_frame_state::WindowEdges;
+#[cfg(feature = "winit")]
+use crate::window::window_frame_state::WindowPlace;
 use crate::window::window_output::WindowOutput;
 use crate::window::window_token::WindowToken;
 use std::mem;
@@ -82,7 +82,6 @@ pub(crate) struct WindowFrames {
     target: Option<TargetKey>,
     /// The captures this window's backdrops hold, which decide what a frame captures again.
     backdrop_captures: BackdropCaptures,
-    screenshots: ScreenshotLane,
     /// What the next frame paints in place of its own damage, for a bench that measures a decision.
     #[cfg(feature = "internals")]
     forced: present::internals::ForcedFrame,
@@ -103,9 +102,10 @@ impl WindowFrames {
             token,
             owner,
             strategy,
+            opens_at,
         } = spec;
         resources.windows().add(token);
-        Self {
+        let mut frames = Self {
             ui: Ui::new(resources.clone()),
             layout: LayoutEngine::new(resources.text().clone()),
             cascade: CascadeEngine::default(),
@@ -117,10 +117,14 @@ impl WindowFrames {
             strategy,
             target: None,
             backdrop_captures: BackdropCaptures::default(),
-            screenshots: ScreenshotLane::default(),
             #[cfg(feature = "internals")]
             forced: present::internals::ForcedFrame::default(),
+        };
+        if let Some(opens_at) = opens_at {
+            let stamp = frames.stamp(&opens_at);
+            frames.set_display(stamp.display);
         }
+        frames
     }
 
     pub(crate) const fn ui(&self) -> &Ui {
@@ -162,20 +166,21 @@ impl WindowFrames {
         self.ui.host.waker = waker;
     }
 
-    /// Publish this frame's window-manager facts. Asserts the previous close veto
-    /// did not survive; [`Self::drain_window_output`] clears it.
+    /// Publish the edges of the frame to come, and where the window sits. Asserts the previous
+    /// close veto did not survive; [`Self::drain_window_output`] clears it.
     #[cfg(feature = "winit")]
-    pub(crate) fn set_window_facts(&mut self, facts: WindowFacts) {
+    pub(crate) fn set_window_facts(&mut self, edges: WindowEdges, place: WindowPlace) {
         debug_assert!(
             !self.ui.host.window_requests.close_vetoed,
             "a veto outlived the frame that raised it",
         );
-        self.ui.host.window_frame.facts = facts;
+        self.ui.host.window_frame.edges = edges;
+        self.ui.host.window_frame.place = place;
     }
 
-    /// Set the close fact alone, for a host with no desktop to publish the rest.
+    /// Set the close request alone, for a host with no desktop to publish the rest.
     pub(crate) const fn request_close(&mut self) {
-        self.ui.host.window_frame.facts.close_requested = true;
+        self.ui.host.window_frame.edges.close_requested = true;
     }
 
     /// Seed the pacing level from the swapchain the host opened, so a control
@@ -190,13 +195,13 @@ impl WindowFrames {
     /// afterwards; see
     /// [`WindowRequests::drain`](crate::window::window_requests::WindowRequests::drain).
     pub(crate) fn drain_window_output(&mut self, commands: &mut WindowCommands) -> WindowOutput {
-        let close_requested = self.ui.host.window_frame.facts.close_requested;
+        let close_requested = self.ui.host.window_frame.edges.close_requested;
         let levels = self
             .ui
             .host
             .window_requests
             .drain(self.token, close_requested, commands);
-        self.ui.host.window_frame.facts = WindowFacts::default();
+        self.ui.host.window_frame.edges = WindowEdges::default();
         levels
     }
 
@@ -379,19 +384,13 @@ impl WindowFrames {
             }
         };
 
-        // Re-queue the next paint-anim boundary on every path, else PaintOnly drains the ANIM
-        // wake and the caret freezes.
-        if let Some(min_wake) = self.ui.input.arranged.cascade.min_paint_animation_wake(
+        // On every path, as a paint-only frame spent the step it came for.
+        let step = self.ui.input.arranged.cascade.min_paint_animation_wake(
             &self.ui.forest,
             surface,
             self.ui.now(),
-        ) {
-            self.ui.frame_runtime.schedule_wake(
-                min_wake,
-                WakeReasons::ANIMATION,
-                self.ui.frame_runtime.stamp().display.refresh_millihertz,
-            );
-        }
+        );
+        self.ui.frame_runtime.set_animation_step(step);
 
         self.ui.frame_runtime.end_frame();
 

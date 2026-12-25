@@ -89,6 +89,9 @@ pub(crate) struct Player<'a, S> {
     host: OffscreenHost,
     target: OwnedTarget,
     scene: SceneFrame<S>,
+    /// Whether the last forced frame was whole: painted direct, it leaves the backbuffer stale, so a
+    /// partial frame after it paints whole too.
+    after_whole: bool,
 }
 
 impl<'a, S: Scene> Player<'a, S> {
@@ -100,6 +103,7 @@ impl<'a, S: Scene> Player<'a, S> {
             host: bench_host(gpu, OffscreenTime::Realtime),
             target,
             scene: SceneFrame::default(),
+            after_whole: true,
         };
         for n in 0..LOOK_FRAMES {
             settle_look(player.host.ui_mut(), n);
@@ -145,14 +149,14 @@ impl<'a, S: Scene> Player<'a, S> {
         let submitted = Instant::now();
         self.gpu.wait();
         let done = Instant::now();
-        let want = match frame.damage {
-            Damage::Full => FramePaint::Full,
-            Damage::Partial(_) => FramePaint::Partial,
+        let is_whole = matches!(frame.damage, Damage::Full);
+        let want = if is_whole || self.after_whole {
+            FramePaint::Full
+        } else {
+            FramePaint::Partial
         };
-        assert_eq!(
-            paint, want,
-            "the frame planned another paint than its arm's"
-        );
+        self.after_whole = is_whole;
+        assert_eq!(paint, want, "the frame painted another way than its arm's");
         FrameTime {
             cpu: submitted - start,
             gpu: done - submitted,

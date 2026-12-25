@@ -119,20 +119,19 @@ impl HostDevice {
         )
     }
 
-    /// Whether `built` has a target to reach: it draws something, on a device that lives. A lost
-    /// device paints nothing, and its recovery wakes the window again.
-    pub(super) fn will_submit(&self, built: &BuiltFrame<'_>) -> bool {
-        !matches!(built, BuiltFrame::Still) && !self.gpu().is_lost()
+    /// `built` where it has a target to reach: a frame that draws something, on a device that
+    /// lives. A lost device paints nothing, and its recovery wakes the window again.
+    pub(super) fn to_submit<'f>(&self, built: Option<BuiltFrame<'f>>) -> Option<BuiltFrame<'f>> {
+        built.filter(|_| !self.gpu().is_lost())
     }
 
-    /// The GPU half: draw `built` into `target`, and answer what it changed there, `None` for a
-    /// frame that draws nothing.
+    /// The GPU half: draw `built` into `target`, and answer what it changed there.
     pub(super) fn submit(
         &mut self,
         frames: &mut WindowFrames,
         target: RenderTarget<'_>,
         built: BuiltFrame<'_>,
-    ) -> Option<PresentDamage> {
+    ) -> PresentDamage {
         frames.submit(&mut self.backend, target, built)
     }
 

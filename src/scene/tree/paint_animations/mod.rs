@@ -3,7 +3,7 @@
 //!
 //! Widgets register one via `AddedShape::animate`; the encoder samples it at paint time and folds
 //! the [`PaintMod`] into the shape's brush. `Cascade::min_paint_animation_wake` feeds the
-//! `next_wake` of each one that shows on the surface to the wake queue, so widgets never call
+//! `next_wake` of each one that shows on the surface to the frame runtime, so widgets never call
 //! `request_repaint_after` for them. The registry stores only live entries, sorted by shape index.
 
 #[cfg(feature = "internals")]

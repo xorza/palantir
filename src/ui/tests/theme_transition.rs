@@ -406,7 +406,7 @@ fn a_change_snaps_where_nothing_should_move() {
     h.ui_mut()
         .set_scheme_theme(Dark, Rc::clone(&light))
         .unwrap();
-    h.ui_mut().host.window_frame.facts.shown_again = true;
+    h.ui_mut().host.window_frame.edges.shown_again = true;
     h.advance(QUARTER).frame(record);
     assert!(shows(&h, &light), "a frame after a hidden span");
 }

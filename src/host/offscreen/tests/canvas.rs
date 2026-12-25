@@ -75,8 +75,8 @@ fn scene(ui: &mut Ui, tile: RgbaF32, mesh: &Mesh) {
         });
 }
 
-/// Five frames whose tile turns each time: the first whole, the rest partial, the first of them
-/// through the backbuffer whole, as a direct frame left it stale. Painted as a device whose pass
+/// Five frames whose tile turns each time: the first whole, the second through the backbuffer
+/// whole, as a direct frame left it stale, and the rest partial, as each report says. Painted as a device whose pass
 /// moves its whole target, they paint a canvas; as one whose pass moves what it draws, the
 /// backbuffer, which a device that draws it out puts on the target by a draw. Every frame's
 /// pixels match. Frames painted whole use no canvas, and the last of an expiry window of them drops
@@ -109,7 +109,7 @@ fn a_canvas_paints_what_the_backbuffer_paints() {
     for frame in 0..5 {
         tile.set(RgbaF32::srgba(1.0, 0.2 * frame as f32, 0.0, 0.5));
         let mut app = |ui: &mut Ui| scene(ui, tile.get(), &mesh);
-        let want = if frame == 0 {
+        let want = if frame < 2 {
             FramePaint::Full
         } else {
             FramePaint::Partial

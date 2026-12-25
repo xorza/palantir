@@ -1,14 +1,16 @@
 //! [`WinitRuntime`]: the running windowed host.
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
-use winit::window::WindowId;
+use winit::window::{Window as WinitWindow, WindowId};
 
 use crate::common::tracy;
+use crate::display::system_scale::SystemScale;
 use crate::gpu::error::SurfaceStartError;
 use crate::gpu::surface::surface_manager::{FirstWindow, SurfaceManager, SurfaceStartup};
+use crate::gpu::surface::window_surface::WindowSurface;
 use crate::host::host_core::HostCore;
 use crate::host::winit::error::WinitHostError;
 use crate::host::winit::handle::HostHandle;
@@ -19,7 +21,7 @@ use crate::host::winit::system_report::SystemReport;
 use crate::host::winit::user_event::UserEvent;
 use crate::host::winit::user_event::{LoseTask, QueryTask, ReadTask};
 use crate::host::winit::wake_latch::WakeLatch;
-use crate::host::winit::window::{FrameTurn, OpenedWindow, Window};
+use crate::host::winit::window::{self, FrameTurn, OpenedWindow, Window};
 use crate::host::winit::window_set::{WindowSet, WindowSlot};
 use crate::host::winit::{Bootstrap, native};
 use crate::text::font_scan::FontScan;
@@ -27,10 +29,12 @@ use crate::theme::color_scheme::ColorScheme;
 use crate::ui::app::App;
 use crate::ui::resources::LoadEpochs;
 use crate::ui::window_frames::WindowFrames;
+use crate::ui::window_frames::present::frame_spec::FrameSpec;
 use crate::ui::window_frames::present::present_strategy::PresentStrategy;
 use crate::window::waker::Waker;
 use crate::window::window_commands::{WindowCommand, WindowCommands};
 use crate::window::window_config::WindowConfig;
+use crate::window::window_frame_state::{WindowEdges, WindowPlace};
 use crate::window::window_token::WindowToken;
 use std::fmt;
 use std::mem;
@@ -111,10 +115,19 @@ impl<T: App + 'static> WinitRuntime<T> {
         })?;
         let shaper =
             options.shaper_or_else(|| scan.expect("a scan runs when no shaper is set").join());
-        let mut core = HostCore::new(gpu, options, shaper);
-        let _ = system.held().apply(&core.cpu.resources);
+        let mut core = HostCore::new(gpu, options, shaper, system.held());
+        let place = WindowPlace {
+            placement,
+            restored_size: config.window.inner_size,
+        };
         // Ahead of the app's factory, which can hand a handle to a thread that reads the window.
-        let mut frames = Self::open_frames(&mut core, &handle, token);
+        let mut frames = Self::open_frames(
+            &mut core,
+            &handle,
+            token,
+            opening_spec(&window, &first_surface),
+            place,
+        );
         let create_app = bootstrap
             .create_app
             .take()
@@ -151,14 +164,17 @@ impl<T: App + 'static> WinitRuntime<T> {
         Ok(runtime)
     }
 
-    /// The frames of the window `token`, which opens now: its waker set, and the handles told.
-    /// [`Self::retire`] is the other end.
+    /// The frames of the window `token`, which opens now at `opens_at` in `place`: its waker set,
+    /// and the handles told. [`Self::retire`] is the other end.
     fn open_frames(
         core: &mut HostCore,
         handle: &HostHandle<T>,
         token: WindowToken,
+        opens_at: FrameSpec,
+        place: WindowPlace,
     ) -> WindowFrames {
-        let mut frames = core.open(token, PresentStrategy::DirectAdaptive);
+        let mut frames = core.open(token, PresentStrategy::DirectAdaptive, Some(opens_at));
+        frames.set_window_facts(WindowEdges::default(), place);
         frames.set_waker(Self::waker(handle, token));
         handle.frame_log.open(token);
         frames
@@ -404,7 +420,17 @@ impl<T: App + 'static> WinitRuntime<T> {
             .surfaces
             .make_surface(&window, native::physical_size(&window))
             .map_err(|source| WinitHostError::Surface { token, source })?;
-        let frames = Self::open_frames(&mut self.core, &self.handle, token);
+        let place = WindowPlace {
+            placement,
+            restored_size: config.inner_size,
+        };
+        let frames = Self::open_frames(
+            &mut self.core,
+            &self.handle,
+            token,
+            opening_spec(&window, &surface),
+            place,
+        );
         self.windows.push(Window::new(OpenedWindow {
             window,
             surface,
@@ -440,6 +466,17 @@ impl<T: App + 'static> WinitRuntime<T> {
             1,
             "a closed window's native window is shared past its close"
         );
+    }
+}
+
+/// The first frame of a window that opens as `window` on `surface`. No refresh rate: Wayland names
+/// a window's monitor only once it shows.
+fn opening_spec(window: &WinitWindow, surface: &WindowSurface) -> FrameSpec {
+    FrameSpec {
+        target: window::target_key(surface),
+        system_scale: SystemScale::from_platform(window.scale_factor()),
+        refresh_millihertz: None,
+        now: Duration::ZERO,
     }
 }
 

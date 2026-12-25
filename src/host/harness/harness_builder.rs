@@ -16,6 +16,7 @@ use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::window_frames::WindowFrames;
+use crate::ui::window_frames::present::frame_spec::TargetKey;
 use crate::ui::window_frames::present::present_strategy::PresentStrategy;
 use crate::window::window_token::WindowToken;
 use glam::UVec2;
@@ -200,19 +201,21 @@ impl HarnessBuilder {
         let options = &self.settings.options;
         let shaper = options.shaper_or_else(|| TextShaper::with_fonts(options.fonts));
         let token = Harness::WINDOW;
+        let preferences = self.settings.preferences;
         match &self.depth {
             HarnessDepth::Record => {
-                let cpu = HostCpu::new(options, shaper);
+                let cpu = HostCpu::new(options, shaper, preferences);
                 self.open_cpu(cpu, token, None)
             }
             HarnessDepth::Compose => {
-                let cpu = HostCpu::new(options, shaper);
+                let cpu = HostCpu::new(options, shaper, preferences);
                 self.open_cpu(cpu, token, Some(RowTable::default()))
             }
             HarnessDepth::Gpu { gpu, format } => {
                 let target = OwnedTarget::window(gpu, TARGET_LABEL, self.size, *format);
-                let mut core = HostCore::new(gpu.clone(), options, shaper);
-                let frames = core.open(token, self.strategy);
+                let mut core = HostCore::new(gpu.clone(), options, shaper, preferences);
+                let opens_at = self.settings.opening(TargetKey::of(target.as_target()));
+                let frames = core.open(token, self.strategy, Some(opens_at));
                 let HostCore { cpu, device } = core;
                 self.open(cpu, frames, HarnessPaint::Gpu { target, device })
             }
@@ -222,8 +225,9 @@ impl HarnessBuilder {
     /// Open the window with no device, whose draw list, where it builds one, takes its gradients in
     /// `rows`.
     fn open_cpu(self, mut cpu: HostCpu, token: WindowToken, rows: Option<RowTable>) -> Harness {
-        let frames = cpu.open(token, self.strategy);
         let size = self.size;
+        let opens_at = self.settings.opening(HarnessPaint::unpainted(size));
+        let frames = cpu.open(token, self.strategy, Some(opens_at));
         self.open(cpu, frames, HarnessPaint::Cpu { size, rows })
     }
 
@@ -277,7 +281,7 @@ pub(crate) mod internals {
     #[cfg(test)]
     impl HarnessBuilder {
         pub(crate) fn build_over(self, resources: UiResources, token: WindowToken) -> Harness {
-            let cpu = HostCpu::over(resources, &self.settings.options);
+            let cpu = HostCpu::over(resources, &self.settings.options, self.settings.preferences);
             let rows = match self.depth {
                 HarnessDepth::Record => None,
                 HarnessDepth::Compose => Some(RowTable::default()),

@@ -28,6 +28,7 @@ use crate::scene::plane::Plane;
 use crate::shape::Shape;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
+use crate::ui::app::RecordPass;
 use crate::ui::frame_report::FrameProcessing;
 use crate::ui::resources::UiResources;
 use crate::ui::tests::support::{self, SURFACE};
@@ -102,133 +103,120 @@ fn frame_stats_overlay_records_partial_damage() {
     );
 }
 
-/// Distinct deadlines coexist in the queue, surface in ascending order, and each fires on a frame
-/// at or past it.
+/// The soonest delayed repaint a record asks for is the one that wakes, as the record it starts
+/// asks again: of 500 and 1500 ms, 500, and the record there, which asks nothing, leaves none. Nor
+/// does one asked between frames, or in the discarded warmup, outlast the record after it.
 #[test]
-fn request_repaint_after_queues_distinct_deadlines() {
+fn a_record_wakes_at_its_soonest_ask_and_drops_the_rest() {
+    let ms = Duration::from_millis;
     let mut h = Harness::mono(SURFACE);
     let report = h.frame(|ui| {
-        ui.request_repaint_after(Duration::from_secs_f32(0.5));
-        ui.request_repaint_after(Duration::from_secs_f32(1.5));
+        ui.request_repaint_after(ms(1500));
+        ui.request_repaint_after(ms(500));
     });
-    assert_eq!(
-        report.repaint_at,
-        Some(Duration::from_secs_f32(0.5)),
-        "FrameReport must surface the earliest pending wake",
-    );
-    assert_eq!(
-        h.ui().frame_runtime.repaint_wakes().len(),
-        2,
-        "both distinct deadlines stay queued"
-    );
+    assert_eq!(report.repaint_at, Some(ms(500)));
+    assert_eq!(h.set_time(ms(500)).frame(|_| {}).repaint_at, None);
 
-    let report = h.set_time(Duration::from_secs_f32(0.5)).frame(|_| {});
-    assert_eq!(
-        report.repaint_at,
-        Some(Duration::from_secs_f32(1.5)),
-        "second deadline survives the first frame's drain",
-    );
-    assert_eq!(h.ui().frame_runtime.repaint_wakes().len(), 1);
+    h.ui_mut().request_repaint_after(ms(100));
+    assert_eq!(h.set_time(ms(510)).frame(|_| {}).repaint_at, None);
 
-    let report = h.set_time(Duration::from_secs_f32(1.5)).frame(|_| {});
-    assert_eq!(report.repaint_at, None);
-    assert!(h.ui().frame_runtime.repaint_wakes().is_empty());
-}
-
-/// Re-requesting a queued deadline in one frame is a no-op. Asks within
-/// `DEFAULT_REPAINT_COALESCE_DT` (1/120 s) of the first of a wake collapse onto the later one, and
-/// one beyond it opens a wake: 504 joins 500, 512 is 12 ms past it, 508 joins 512.
-#[test]
-fn request_repaint_after_dedups_within_frame() {
-    let mut h = Harness::mono(SURFACE);
-    h.frame(|ui| {
-        for _ in 0..10 {
-            ui.request_repaint_after(Duration::from_secs_f32(0.5));
+    let mut cold = Harness::cold(SURFACE);
+    let report = cold.frame(|ui| {
+        if ui.record_pass() == RecordPass::Warmup {
+            ui.request_repaint_after(ms(100));
         }
-        ui.request_repaint_after(Duration::from_secs_f32(0.5));
     });
-    assert_eq!(
-        h.ui().frame_runtime.repaint_wakes().len(),
-        1,
-        "exact duplicate deadlines collapse to one entry",
-    );
-
-    let mut h = Harness::mono(SURFACE);
-    h.frame(|ui| {
-        ui.request_repaint_after(Duration::from_secs_f32(0.500));
-        ui.request_repaint_after(Duration::from_secs_f32(0.504));
-        ui.request_repaint_after(Duration::from_secs_f32(0.512));
-        ui.request_repaint_after(Duration::from_secs_f32(0.508));
-        ui.request_repaint_after(Duration::from_secs_f32(0.600));
-    });
-    let deadlines: Vec<Duration> = h
-        .ui()
-        .frame_runtime
-        .repaint_wakes()
-        .iter()
-        .map(|w| w.deadline)
-        .collect();
-    assert_eq!(
-        deadlines,
-        vec![
-            Duration::from_secs_f32(0.504),
-            Duration::from_secs_f32(0.512),
-            Duration::from_secs_f32(0.600),
-        ],
-        "near-duplicate wakes collapse onto the later deadline",
-    );
+    assert_eq!(report.repaint_at, None);
 }
 
-/// The coalesce floor tracks `Display::refresh_millihertz`: wakes 12 ms apart stay distinct at the
-/// 120 Hz fallback (8.33 ms) but collapse at 60 Hz (16.67 ms).
+/// A poll that asks for 100 ms in every record is one wake, 100 ms after the last record: records
+/// at 0, 20, 40, 60 and 80 ms leave one at 180, and then ten frames, each a delay after the last,
+/// end at 1080.
 #[test]
-fn coalesce_floor_follows_refresh_rate() {
-    let schedule_pair = |h: &mut Harness| {
-        h.frame(|ui| {
-            ui.request_repaint_after(Duration::from_millis(500));
-            ui.request_repaint_after(Duration::from_millis(512));
+fn a_poll_asked_in_every_record_wakes_once_a_delay() {
+    let ms = Duration::from_millis;
+    let poll = |ui: &mut Ui| ui.request_repaint_after(ms(100));
+    let mut h = Harness::mono(SURFACE);
+    for at in [0, 20, 40, 60, 80] {
+        h.ui_mut().request_repaint();
+        assert_eq!(
+            h.set_time(ms(at)).frame(poll).repaint_at,
+            Some(ms(at + 100))
+        );
+    }
+    let mut wake = ms(180);
+    let mut frames = Vec::new();
+    while wake <= ms(1080) {
+        frames.push(wake);
+        wake = h
+            .set_time(wake)
+            .frame(poll)
+            .repaint_at
+            .expect("the poll asks again");
+    }
+    let want: Vec<Duration> = (1..=10).map(|n| ms(80 + 100 * n)).collect();
+    assert_eq!(frames, want);
+}
+
+/// A paint-only frame runs no record, so it keeps the delayed repaint the last record asked for:
+/// beside a caret that turns every 50 ms, an ask of 120 ms waits through the steps at 50 and 100.
+#[test]
+fn a_paint_only_frame_keeps_the_delayed_repaint() {
+    let ms = Duration::from_millis;
+    let mut h = Harness::mono(SURFACE);
+    let mut frame = |at: u64| {
+        let recorded = h.set_time(ms(at)).frame_recorded(|ui| {
+            support::add_blink_shape(ui, ms(50));
+            if ui.now() == Duration::ZERO {
+                ui.request_repaint_after(ms(120));
+            }
         });
+        (recorded.processing, recorded.repaint_at)
     };
-
-    let mut h = Harness::mono(SURFACE);
-    schedule_pair(&mut h);
-    assert_eq!(
-        h.ui().frame_runtime.repaint_wakes().len(),
-        2,
-        "120 Hz fallback: 12 ms-apart wakes stay distinct",
-    );
-
-    let mut h = Harness::builder(SURFACE)
-        .mono()
-        .refresh_millihertz(NonZeroU32::new(60_000).unwrap())
-        .build();
-    schedule_pair(&mut h);
-    assert_eq!(
-        h.ui().frame_runtime.repaint_wakes().len(),
-        1,
-        "60 Hz floor: 12 ms-apart wakes collapse",
-    );
-    assert_eq!(
-        h.ui().frame_runtime.repaint_wakes()[0].deadline,
-        Duration::from_millis(512),
-        "the later deadline survives the collapse",
-    );
+    assert_eq!(frame(0), (FrameProcessing::SingleLayout, Some(ms(50))));
+    assert_eq!(frame(50), (FrameProcessing::PaintOnly, Some(ms(100))));
+    assert_eq!(frame(100), (FrameProcessing::PaintOnly, Some(ms(120))));
+    assert_eq!(frame(120), (FrameProcessing::SingleLayout, Some(ms(150))));
 }
 
-/// Entries with `deadline <= now` drain at the top of the next frame; later ones survive.
+/// An animation's step and a delayed repaint less than one refresh apart are one frame, at the
+/// later of them: a step at 500 ms beside an ask at 512 is a record at 512 at 60 Hz, 16.67 ms, and
+/// a painted frame and then a record at 240 Hz, 4.17 ms. An ask at 490, ahead of the step, waits
+/// for it at 60 Hz.
 #[test]
-fn request_repaint_after_drains_fired_entries() {
-    let mut h = Harness::mono(SURFACE);
-    h.frame(|ui| {
-        ui.request_repaint_after(Duration::from_secs_f32(0.5));
-        ui.request_repaint_after(Duration::from_secs_f32(1.0));
-        ui.request_repaint_after(Duration::from_secs_f32(2.0));
-    });
-    assert_eq!(h.ui().frame_runtime.repaint_wakes().len(), 3);
-
-    let report = h.set_time(Duration::from_secs_f32(1.0)).frame(|_| {});
-    assert_eq!(h.ui().frame_runtime.repaint_wakes().len(), 1);
-    assert_eq!(report.repaint_at, Some(Duration::from_secs_f32(2.0)));
+fn a_step_and_a_delayed_repaint_within_a_refresh_are_one_frame() {
+    let ms = Duration::from_millis;
+    let frames = |hz: u32, after: u64| {
+        let mut h = Harness::builder(SURFACE)
+            .mono()
+            .refresh_millihertz(NonZeroU32::new(hz * 1000).unwrap())
+            .build();
+        let mut frame = |at: Duration| {
+            h.set_time(at).frame_recorded(|ui| {
+                support::add_blink_shape(ui, ms(500));
+                if ui.now() == Duration::ZERO {
+                    ui.request_repaint_after(ms(after));
+                }
+            })
+        };
+        let mut woke = Vec::new();
+        let mut next = frame(Duration::ZERO).repaint_at;
+        while let Some(at) = next.filter(|&at| at < ms(1000)) {
+            let recorded = frame(at);
+            woke.push((at, recorded.processing));
+            next = recorded.repaint_at;
+        }
+        woke
+    };
+    assert_eq!(frames(60, 512), [(ms(512), FrameProcessing::SingleLayout)]);
+    assert_eq!(
+        frames(240, 512),
+        [
+            (ms(500), FrameProcessing::PaintOnly),
+            (ms(512), FrameProcessing::SingleLayout)
+        ]
+    );
+    assert_eq!(frames(60, 490), [(ms(500), FrameProcessing::SingleLayout)]);
 }
 
 /// Anim-only fast path: a lone paint-anim quantum wake skips record and post-record and emits

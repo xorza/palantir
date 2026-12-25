@@ -1,7 +1,7 @@
 //! [`ScreenshotError`]: why [`Ui::request_screenshot`](crate::Ui::request_screenshot) took no
 //! ask.
 
-use crate::window::window_requests::MAX_PENDING_SCREENSHOTS;
+use crate::window::screenshot::MAX_PENDING_SCREENSHOTS;
 use std::error;
 use std::fmt;
 

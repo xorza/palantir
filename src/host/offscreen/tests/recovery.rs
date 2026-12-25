@@ -383,7 +383,8 @@ fn a_loss_inside_a_frame_that_grows_a_buffer_submits_nothing_that_panics() {
 }
 
 /// A screenshot whose copy is on its way back when the device is lost lands after the recovery,
-/// taken again from the first frame on the new device: its image is that frame's pixels.
+/// taken again from the first frame on the new device: its image is that frame's pixels, and the
+/// whole window, asked at 16 × 12, is the 20 × 16 that frame paints.
 #[test]
 fn a_screenshot_asked_before_the_loss_lands_after_it() {
     let first = isolated_headless_test_gpu();
@@ -400,7 +401,8 @@ fn a_screenshot_asked_before_the_loss_lands_after_it() {
             .chrome(Chrome::new(RgbaF32::hex(0xd23f7a)))
             .show(ui);
         if asked.borrow().is_none() {
-            *asked.borrow_mut() = ui.request_screenshot(Some(region)).ok();
+            *asked.borrow_mut() =
+                Some([Some(region), None].map(|region| ui.request_screenshot(region).unwrap()));
         }
     };
     let size = UVec2::new(16, 12);
@@ -410,12 +412,12 @@ fn a_screenshot_asked_before_the_loss_lands_after_it() {
             .as_target(),
         &mut app,
     );
-    let id = asked.borrow().expect("the ask holds pixels");
+    let [id, whole] = asked.borrow().expect("both asks hold pixels");
     first.lose();
 
     let second = headless_test_gpu();
     host.recover(second.handles());
-    let target = second.target("palantir.test.recovery.shot", size);
+    let target = second.target("palantir.test.recovery.shot", UVec2::new(20, 16));
     host.frame(target.as_target(), &mut app);
     assert!(
         host.ui().screenshot_taken(id).is_none(),
@@ -432,6 +434,9 @@ fn a_screenshot_asked_before_the_loss_lands_after_it() {
         *shot.image(),
         pixels.cropped(UVec2::new(2, 2), UVec2::new(8, 6))
     );
+    host.frame(target.as_target(), &mut app);
+    let shot = host.ui().screenshot_taken(whole).expect("the next one");
+    assert_eq!(*shot.image(), pixels);
 }
 
 /// A recovery onto a smaller device takes its limit: `max_image_dimension` reads 2048, the floor

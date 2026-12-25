@@ -44,6 +44,7 @@ fn new_frames(token: WindowToken, shared: &UiResources, config: FramesConfig) ->
         token,
         owner: RenderOwners::default().reserve(),
         strategy: config.strategy,
+        opens_at: None,
     };
     let mut frames = WindowFrames::new(spec, shared);
     frames.disable_cutout_tables();
@@ -368,7 +369,7 @@ mod output_validity_tests {
             .ui
             .open_window(opened, WindowConfig::new("inspector"));
         frames.ui.request_cursor(CursorIcon::Pointer);
-        frames.ui.window_frame_mut().facts.close_requested = true;
+        frames.ui.window_frame_mut().edges.close_requested = true;
 
         let output = frames.drain_window_output(&mut commands);
         assert_eq!(output.cursor, CursorIcon::Pointer);
@@ -387,7 +388,7 @@ mod output_validity_tests {
         let capacity = frames.ui.window_requests().commands.capacity();
         assert!(capacity > 0);
 
-        frames.ui.window_frame_mut().facts.close_requested = true;
+        frames.ui.window_frame_mut().edges.close_requested = true;
         frames.ui.keep_open();
         let mut vetoed = WindowCommands::default();
         frames.drain_window_output(&mut vetoed);
@@ -515,18 +516,17 @@ mod output_validity_tests {
         let _ = frames.record(spec(UVec2::new(100, 80), 1.0), &mut app);
         assert!(asked.is_some());
         assert!(!frames.output_valid(), "a first target discards the base");
-        assert_eq!(frames.ui.window_requests().screenshots.len(), 1);
+        assert_eq!(frames.ui.host.screenshots.asks.len(), 1);
 
         frames.finish_unpainted();
 
         assert!(frames.output_valid());
-        assert_eq!(frames.ui.window_requests().screenshots.len(), 0);
-        assert_eq!(frames.screenshots.requests.len(), 0);
+        assert_eq!(frames.ui.host.screenshots.asks.len(), 0);
     }
 
-    /// A window owes at most `MAX_PENDING_SCREENSHOTS`, 8, images: asks a built frame took count
-    /// against the next frame's until a frame lands or drops them, and a region asked again in
-    /// one frame takes no room.
+    /// A window owes at most `MAX_PENDING_SCREENSHOTS`, 8, images: asks of an earlier frame no
+    /// frame painted count against the next one's until a frame drops them, and a region asked
+    /// again takes no room.
     #[test]
     fn screenshot_asks_past_the_bound_are_refused_until_room_frees() {
         let shared = UiResources::isolated_mono();
@@ -537,7 +537,7 @@ mod output_validity_tests {
         assert!(first[..6].iter().all(Result::is_ok), "{first:?}");
         assert_eq!(first[6], first[0]);
         let _ = frames.build_alone(&mut frontend, recorded(None));
-        assert_eq!(frames.screenshots.len(), 6, "a built frame takes its asks");
+        assert_eq!(frames.ui.host.screenshots.asks.len(), 6, "none is painted");
 
         // 2 fit beside the 6 owed; the third is refused.
         let second = ask_regions(&mut frames, 10..13);
@@ -547,7 +547,7 @@ mod output_validity_tests {
 
         // A frame below paint drops what the window owed, which frees the room at once.
         frames.finish_unpainted();
-        assert_eq!(frames.screenshots.len(), 0);
+        assert_eq!(frames.ui.host.screenshots.asks.len(), 0);
         let third = ask_regions(&mut frames, 20..28);
         assert!(third.iter().all(Result::is_ok), "{third:?}");
     }
@@ -619,10 +619,7 @@ mod output_validity_tests {
                 damage: Damage::Full,
             })),
         );
-        assert_eq!(
-            paint.built.path().map(|path| path.route),
-            Some(Route::Direct)
-        );
+        assert_eq!(paint.path().map(|path| path.route), Some(Route::Direct));
         assert!(
             !frames.output_valid(),
             "paint stays pending until acquire and submit complete"
@@ -633,7 +630,7 @@ mod output_validity_tests {
         frames.damage_base = DamageBase::Prev;
 
         let skip = frames.build_alone(&mut frontend, recorded(None));
-        assert!(matches!(skip.built, BuiltFrame::Still));
+        assert!(skip.built.is_none());
         assert!(
             frames.output_valid(),
             "a still frame preserves valid target pixels"
@@ -645,27 +642,33 @@ mod output_validity_tests {
 
         // A screenshot still on the device keeps the frames coming, as nothing else wakes the
         // host when it lands; a still frame asks for nothing once it has.
-        frames.screenshots.pending.push_back(PendingScreenshot {
-            capture: Capture::never_landing(&headless_test_gpu()),
-            request: ScreenshotRequest {
+        frames
+            .ui
+            .host
+            .screenshots
+            .pending
+            .push_back(PendingScreenshot {
+                capture: Capture::never_landing(&headless_test_gpu()),
+                request: ScreenshotRequest {
+                    region: None,
+                    id: ScreenshotId::FIRST,
+                },
                 region: Rect::new(0.0, 0.0, 1.0, 1.0),
-                id: ScreenshotId::FIRST,
-            },
-            scale: 1.0,
-        });
+                scale: 1.0,
+            });
         let waiting = frames.build_alone(&mut frontend, recorded(None));
-        assert!(matches!(waiting.built, BuiltFrame::Still));
+        assert!(waiting.built.is_none());
         assert!(
             waiting.recorded.repaint_requested,
             "a pending screenshot asks for the next frame"
         );
-        frames.screenshots.pending.clear();
+        frames.ui.host.screenshots.pending.clear();
         let landed = frames.build_alone(&mut frontend, recorded(None));
         assert!(!landed.recorded.repaint_requested);
 
         frames.strategy = PresentStrategy::BackbufferCopy;
         let skip_copy = frames.build_alone(&mut frontend, recorded(None));
-        assert!(matches!(skip_copy.built, BuiltFrame::CopyBackbuffer));
+        assert!(matches!(skip_copy.built, Some(BuiltFrame::CopyBackbuffer)));
         assert!(
             !frames.output_valid(),
             "a copy stays pending until it is submitted"
@@ -676,11 +679,39 @@ mod output_validity_tests {
 /// What a window's frames own while they exist: its place in the app-global window directory
 /// and a render-owner id no sibling shares.
 mod lifecycle_tests {
+    use crate::gpu::render_owner_id::RenderOwners;
+    use crate::primitives::geometry::size::Size;
     use crate::ui::resources::UiResources;
+    use crate::ui::window_frames::WindowFrames;
     use crate::ui::window_frames::present::present_strategy::PresentStrategy;
     use crate::ui::window_frames::present::tests::config;
     use crate::ui::window_frames::present::tests::new_frames;
+    use crate::ui::window_frames::present::tests::spec;
+    use crate::ui::window_frames::window_spec::WindowSpec;
     use crate::window::window_token::WindowToken;
+    use glam::UVec2;
+
+    /// A window opened at 200 × 100 physical px and scale 2 answers 100 × 50 logical before any
+    /// frame ran, and one whose host does not know its target yet, a zero size.
+    #[test]
+    fn a_window_answers_the_display_it_opens_on_before_its_first_frame() {
+        let shared = UiResources::isolated_mono();
+        let opens_at = spec(UVec2::new(200, 100), 2.0);
+        for (opens_at, logical) in [(Some(opens_at), Size::new(100.0, 50.0)), (None, Size::ZERO)] {
+            let frames = WindowFrames::new(
+                WindowSpec {
+                    token: WindowToken(4),
+                    owner: RenderOwners::default().reserve(),
+                    strategy: PresentStrategy::DirectAdaptive,
+                    opens_at,
+                },
+                &shared,
+            );
+            assert!(frames.is_first_frame());
+            assert_eq!(frames.ui().display().logical_size(), logical);
+            assert_eq!(frames.ui().window_geometry().inner_size, logical);
+        }
+    }
 
     /// The directory entry belongs to the frames: `new` mints it and `Drop` retires it, as a
     /// retirement left to the host would need remembering on two close paths.
@@ -1049,6 +1080,7 @@ mod cutout_census_tests {
             token: WindowToken(1),
             owner: RenderOwners::default().reserve(),
             strategy: PresentStrategy::BackbufferCopy,
+            opens_at: None,
         };
         let mut frames = WindowFrames::new(spec, &shared);
         frames.attach(RenderStream::detached(frames.render_owner()));
@@ -1104,7 +1136,7 @@ mod cutout_census_tests {
             };
             let frame = frames.build_paint(ctx, report);
             frames.damage_base = DamageBase::Prev;
-            let path = frame.built.path().expect("a painting frame");
+            let path = frame.path().expect("a painting frame");
             assert_eq!(path.route, Route::ViaBackbuffer);
             path.plan.damage
         };
@@ -1345,6 +1377,28 @@ mod screenshot_tests {
         }
         let shot = scene.capture(None);
         assert_eq!(*shot.image(), scene.target());
+    }
+
+    /// The bound of 8 counts what the window owes at the ask: 8 regions pass and the 9th is
+    /// refused, also once the frame that paints them has their copies under way; as the first
+    /// lands, one more passes between frames, and the next is refused again.
+    #[test]
+    fn a_landed_screenshot_frees_its_room_at_once() {
+        let mut scene = Scene::new(wgpu::TextureFormat::Rgba8UnormSrgb, 1.0);
+        let ask = |scene: &mut Scene, idx: usize| {
+            let region = Rect::new(4.0 * idx as f32, 0.0, 4.0, 4.0);
+            scene.window.ui_mut().request_screenshot(Some(region))
+        };
+        for idx in 0..8 {
+            assert!(ask(&mut scene, idx).is_ok(), "{idx}");
+        }
+        assert_eq!(ask(&mut scene, 8), Err(ScreenshotError::Full));
+        scene.frame(Frame::Still);
+        assert_eq!(ask(&mut scene, 8), Err(ScreenshotError::Full));
+        scene.window.wait_for_gpu();
+        scene.frame(Frame::Still);
+        assert!(ask(&mut scene, 8).is_ok());
+        assert_eq!(ask(&mut scene, 9), Err(ScreenshotError::Full));
     }
 
     /// Two regions asked in one frame are two images, each landing in a frame of its own under
@@ -1771,7 +1825,6 @@ mod capture_path_tests {
         let stamp = frames.stamp(&spec);
         frames
             .paint_at(&mut frontend, stamp, &mut app)
-            .built
             .path()
             .expect("a first frame paints")
     }

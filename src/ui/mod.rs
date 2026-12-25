@@ -95,7 +95,6 @@ use crate::theme::error::ThemeEffectError;
 use crate::ui::added_shape::AddedShape;
 use crate::ui::app::RecordPass;
 use crate::ui::frame_runtime::FrameRuntime;
-use crate::ui::frame_runtime::wake::WakeReasons;
 use crate::ui::host_seam::HostSeam;
 use crate::ui::inspected_widget::InspectedWidget;
 use crate::ui::layer_scope::LayerScope;
@@ -146,13 +145,14 @@ pub struct Ui {
 /// is on `WindowFrames`.
 impl Ui {
     fn new(resources: UiResources) -> Self {
+        let preferences = resources.settings().resolve();
         Self {
             forest: Forest::new(resources.text().family_keys()),
-            window_theme: WindowTheme::new(resources.settings().resolve().scheme),
+            window_theme: WindowTheme::new(preferences.scheme),
             resources,
             memory: Memory::default(),
             input: Input::new(),
-            frame_runtime: FrameRuntime::default(),
+            frame_runtime: FrameRuntime::new(preferences),
             host: HostSeam::default(),
             overlays: OverlayStack::default(),
             layout_reads: LayoutReads::default(),
@@ -287,7 +287,7 @@ impl Ui {
     /// span, where a motion that ran unseen would finish late.
     #[inline]
     const fn motion_snaps(&self, role: MotionRole) -> bool {
-        self.host.window_frame.facts.shown_again
+        self.host.window_frame.edges.shown_again
             || (matches!(role, MotionRole::Decorative)
                 && self.frame_runtime.preferences.transitions.is_reduced())
     }
@@ -570,20 +570,20 @@ impl Ui {
         self.frame_runtime.request_repaint();
     }
 
-    /// Ask for an image of this frame: the whole window for `None`, else `region` in logical
-    /// pixels, clamped to the window, and get the id to read the image by. The image arrives
-    /// through [`Self::screenshot_taken`] in a frame after the device finishes the copy; on an
-    /// [`OffscreenHost`](crate::OffscreenHost),
+    /// Ask for an image of this frame, or between frames of the next that paints: the whole window
+    /// for `None`, else `region` in logical pixels, clamped to the window that frame paints, and
+    /// get the id to read the image by. The image arrives through [`Self::screenshot_taken`] in a
+    /// frame after the device finishes the copy; on an [`OffscreenHost`](crate::OffscreenHost),
     /// [`wait_for_gpu`](crate::OffscreenHost::wait_for_gpu) and then one frame lands it. A frame
-    /// paints in full when it asks. Asking a region again in the same frame, as a replayed record
-    /// pass does, returns the same id.
+    /// paints in full when it asks. Asking a region again before a frame painted it, as a replayed
+    /// record pass does, returns the same id.
     ///
     /// # Errors
     ///
     /// [`ScreenshotError::EmptyRegion`] for an empty region, or one wholly outside the window,
     /// and [`ScreenshotError::Full`] while the window owes eight images already; no image lands
-    /// for either. An ask whose region the window shrinks past before the next frame lands
-    /// nothing either.
+    /// for either. An ask whose region lies outside the window of the frame that paints it, as one
+    /// the window shrank past, lands nothing either.
     ///
     /// # Panics
     ///
@@ -596,16 +596,20 @@ impl Ui {
         &mut self,
         region: Option<Rect>,
     ) -> Result<ScreenshotId, ScreenshotError> {
-        let window = self.frame_runtime.stamp().display.logical_rect();
-        let region = region.map_or(window, |region| {
+        if let Some(region) = region {
             vec2::offset(region.min);
             vec2::offset(Vec2::new(region.size.w, region.size.h));
-            region.clamp_to(window)
-        });
-        if region.is_paint_empty() {
-            return Err(ScreenshotError::EmptyRegion);
+            let window = self.frame_runtime.stamp().display.logical_rect();
+            let holds_none = if window.is_paint_empty() {
+                region.is_paint_empty()
+            } else {
+                region.clamp_to(window).is_paint_empty()
+            };
+            if holds_none {
+                return Err(ScreenshotError::EmptyRegion);
+            }
         }
-        let id = self.host.window_requests.ask_screenshot(region)?;
+        let id = self.host.screenshots.ask(region)?;
         self.frame_runtime.request_repaint();
         Ok(id)
     }
@@ -621,14 +625,12 @@ impl Ui {
             .filter(|screenshot| screenshot.id() == id)
     }
 
-    /// Schedule a one-shot wake at `now + after`. Duplicate deadlines collapse.
+    /// Ask for a frame at `now + after` that runs the app, though nothing else asks one. The
+    /// soonest ask holds, and only until a frame runs the app, for whatever cause: ask in each
+    /// record that still needs the wake. A poll that asks for 100 ms in every record then wakes
+    /// 100 ms after the last one.
     pub fn request_repaint_after(&mut self, after: Duration) {
-        let deadline = self.frame_runtime.stamp().time.saturating_add(after);
-        self.frame_runtime.schedule_wake(
-            deadline,
-            WakeReasons::REAL,
-            self.frame_runtime.stamp().display.refresh_millihertz,
-        );
+        self.frame_runtime.ask_record_after(after);
     }
 
     /// Open a top-level OS window addressed by `token`, unique among live windows. Deferred to the
@@ -678,7 +680,7 @@ impl Ui {
     /// Always `false` headless.
     #[inline]
     pub const fn close_requested(&self) -> bool {
-        self.host.window_frame.facts.close_requested
+        self.host.window_frame.edges.close_requested
     }
 
     /// Veto the auto-close pending from [`Self::close_requested`].
@@ -691,22 +693,16 @@ impl Ui {
     /// maximized or full screen, its live ones while it is neither. Position is `None` where the
     /// platform reports none (Wayland). The size is in the window manager's logical pixels (see
     /// [`Display::system_logical_size`]), since the platform never hears about
-    /// [`Self::set_user_scale`].
+    /// [`Self::set_user_scale`]. An [`OffscreenHost`](crate::OffscreenHost) learns its size with
+    /// its first frame, so before that the size is zero, which
+    /// [`WindowConfig::with_geometry`] refuses.
     pub fn window_geometry(&self) -> WindowGeometry {
-        let display = self.frame_runtime.stamp().display;
-        let facts = &self.host.window_frame.facts;
-        let inner_size = facts
-            .restored_size
-            .unwrap_or_else(|| display.system_logical_size());
-        // A window skips its frames while hidden, so one that records has an extent, as
-        // `WindowConfig::with_geometry` asks.
-        debug_assert!(
-            inner_size.w > 0.0 && inner_size.h > 0.0,
-            "a recording window has a size: {inner_size:?}"
-        );
+        let place = self.host.window_frame.place;
         WindowGeometry {
-            inner_size,
-            placement: facts.placement,
+            inner_size: place
+                .restored_size
+                .unwrap_or_else(|| self.display().system_logical_size()),
+            placement: place.placement,
         }
     }
 

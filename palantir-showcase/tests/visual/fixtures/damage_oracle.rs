@@ -233,20 +233,27 @@ fn picture(h: &VisualRig) -> ImageHandle {
 
 /// Run `script` over [`scene`] after two primed frames, as [`compare`] does.
 fn run(name: &str, script: &[Knobs]) {
+    run_escalating(name, script, &[]);
+}
+
+/// [`run`] where each frame of `escalated` repaints whole, whatever its damage.
+fn run_escalating(name: &str, script: &[Knobs], escalated: &[usize]) {
     let frames: Vec<_> = [Knobs::BASE; 2]
         .iter()
         .chain(script)
         .map(|k| (k.at, *k))
         .collect();
-    compare(name, &frames, scene);
+    compare(name, &frames, escalated, scene);
 }
 
 /// Record `scene` for each of `frames`, a clock and what it draws, and compare every frame: the
 /// first paints whole, the second changes nothing, and each after repaints in part, else it would
-/// compare a whole frame with a whole frame.
+/// compare a whole frame with a whole frame, but one of `escalated`, whose damage is partial and
+/// whose kept pixels would be wrong.
 fn compare<K: Copy>(
     name: &str,
     frames: &[(Duration, K)],
+    escalated: &[usize],
     mut scene: impl FnMut(&mut Ui, K, &ImageHandle),
 ) {
     let mut partial = VisualRig::new(SURFACE);
@@ -262,6 +269,7 @@ fn compare<K: Copy>(
         let expected = match frame {
             0 => FramePaint::Full,
             1 => FramePaint::Skip,
+            _ if escalated.contains(&frame) => FramePaint::Full,
             _ => FramePaint::Partial,
         };
         assert_eq!(paint, expected, "{name}: frame {frame}");
@@ -388,9 +396,11 @@ fn a_rounded_clip_changes() {
     );
 }
 
+/// Three cards shade their shadow's key and four pay for its table, so the frame that takes a card
+/// away, 2, and the one that adds it, 4, repaint whole, as the cards they keep change form.
 #[test]
 fn a_shadow_key_stops_and_starts_paying() {
-    run(
+    run_escalating(
         "damage_oracle_a_shadow_key_stops_and_starts_paying",
         &[
             Knobs {
@@ -404,6 +414,7 @@ fn a_shadow_key_stops_and_starts_paying() {
             },
             Knobs::BASE,
         ],
+        &[2, 4],
     );
 }
 
@@ -425,6 +436,7 @@ fn a_zoomed_block_changes() {
     compare(
         "damage_oracle_a_zoomed_block_changes",
         &frames,
+        &[],
         |ui, fill, _| {
             Panel::canvas()
                 .id_salt("zoomed")

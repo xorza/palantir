@@ -65,3 +65,13 @@ Why a frame runs, and what may read one.
   its kept pixels carry, and discards its baseline once the flag is off. Refused: the marks in the
   damage baseline, which repaints whole when a flag turns on too, and so hides the partial frame
   the flag is there to show.
+- **A frame that runs the app drops the delayed repaints asked before it**; the app asks again in
+  each record that still needs one, so a poll that asks in every record is one wake. egui resets
+  its delay to `Duration::MAX` as a pass begins and keeps the least ask of the pass
+  ([`context.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/context.rs)). Refused:
+  one-shot wakes with an ask of an absolute time in each app, which leaves the trap in the obvious
+  call; replacing only an ask of the same delay, as two toasts of one second would lose the first.
+- **What wakes a window is two times, not a queue**: the soonest ask of the last record, as the
+  record it starts asks again, and the next step of what animates. Refused: a sorted list with
+  merging and a cap, whose later entries nothing would read. Cost: two asks less than a refresh
+  apart in one record may take two frames in place of one.

@@ -256,7 +256,6 @@ impl Harness {
             pace,
             windows: WindowLog::new(),
         };
-        harness.sync_display();
         harness.mark_warm();
         harness
     }

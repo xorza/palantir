@@ -26,6 +26,7 @@ use crate::widget_core::configure::Configure;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::window::cursor_icon::CursorIcon;
+use crate::window::error::ScreenshotError;
 use crate::window::vsync::Vsync;
 use crate::window::window_commands::WindowCommands;
 use crate::window::window_config::WindowConfig;
@@ -38,6 +39,7 @@ fn frames(token: WindowToken, shared: &UiResources) -> WindowFrames {
         token,
         owner: RenderOwners::default().reserve(),
         strategy: PresentStrategy::BackbufferCopy,
+        opens_at: None,
     };
     WindowFrames::new(spec, shared)
 }
@@ -350,6 +352,7 @@ fn the_gpu_half_completes_what_the_cpu_half_leaves_pending() {
 
     for (frame, paints) in [(0, true), (1, false)] {
         host.halves(texture.as_target(), &mut app, |built, frames| {
+            let built = built.expect("this host's target always takes something");
             assert_eq!(built.path().is_some(), paints, "frame {frame}");
             if !paints {
                 assert!(
@@ -422,6 +425,53 @@ fn a_screenshot_request_carries_to_the_frame_that_paints_it() {
     );
 }
 
+/// The whole window is the window of the frame that paints it: asked before the host's first
+/// frame it lands at the target's 100 × 100, and asked between frames, at the 200 × 150 the next
+/// one paints. Before that first frame no region is outside a window yet, but an empty one asks
+/// nothing; after it, one outside is refused.
+#[test]
+fn a_whole_window_ask_takes_the_window_that_paints_it() {
+    let gpu = headless_test_gpu();
+    let mut host = OffscreenHost::builder(gpu.handles())
+        .shaper(TextShaper::test_mono())
+        .build();
+    let mut app = |ui: &mut Ui| {
+        Block::new()
+            .id_salt("tile")
+            .at((18.0, 8.0))
+            .size(10.0)
+            .chrome(Chrome::new(RgbaF32::hex(0xd23f7a)))
+            .show(ui);
+    };
+    let empty = Rect::new(4.0, 4.0, 0.0, 3.0);
+    assert_eq!(
+        host.ui_mut().request_screenshot(Some(empty)),
+        Err(ScreenshotError::EmptyRegion)
+    );
+    for size in [UVec2::new(100, 100), UVec2::new(200, 150)] {
+        let asked = host
+            .ui_mut()
+            .request_screenshot(None)
+            .expect("room for one");
+        let target = gpu.target("palantir.offscreen.capture.whole", size);
+        host.frame(target.as_target(), &mut app);
+        let pixels = target.read_back();
+        host.wait_for_gpu();
+        host.frame(target.as_target(), &mut app);
+        let shot = host.ui().screenshot_taken(asked).expect("it lands");
+        assert_eq!(
+            shot.region(),
+            Rect::new(0.0, 0.0, size.x as f32, size.y as f32)
+        );
+        assert_eq!(*shot.image(), pixels, "{size}");
+    }
+    let outside = Rect::new(200.0, 0.0, 10.0, 10.0);
+    assert_eq!(
+        host.ui_mut().request_screenshot(Some(outside)),
+        Err(ScreenshotError::EmptyRegion)
+    );
+}
+
 /// A carried request whose region the window shrank wholly past has no pixel to copy: the
 /// frame that resolves it copies nothing, and no image lands. (40, 30) + 10 × 10 is inside
 /// 64 × 48 and outside 32 × 24.
@@ -478,6 +528,9 @@ fn the_system_facts_seed_at_build_and_change_by_setter() {
         .system_color_scheme(ColorScheme::Light)
         .system_reductions(Reductions::ALL)
         .build();
+    // Before any frame, as an app reads them to set itself up.
+    assert_eq!(host.ui().color_scheme(), ColorScheme::Light);
+    assert_eq!(host.ui().reductions(), Reductions::ALL);
     let texture = gpu.target("palantir.offscreen.facts", UVec2::new(8, 8));
     let mut app = |_: &mut Ui| {};
     host.frame(texture.as_target(), &mut app);

@@ -175,8 +175,6 @@ impl<'a> Tooltip<'a> {
                     TooltipState::Visible
                 }
                 Some(since) => {
-                    // Asked every frame: a full wake queue folds a wake early, and the delay may
-                    // have moved since the last.
                     ui.request_repaint_after(delay.saturating_sub(now.saturating_sub(since)));
                     TooltipState::Hovering { since }
                 }

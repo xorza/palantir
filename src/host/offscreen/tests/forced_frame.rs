@@ -53,7 +53,8 @@ fn partial(rects: &[Rect]) -> Damage {
 }
 
 /// A still screen plans no paint, and each forced frame paints as forced and no longer: partial
-/// past any coverage a promote would read, as it holds none, and whole. Its pixels stay the
+/// past any coverage a promote would read, as it holds none, and whole. The first one paints whole
+/// all the same, and says so, as the direct frame before it left the backbuffer stale. Its pixels stay the
 /// screen's: over rects that overlap too, which the scissors keep disjoint, so nothing composites
 /// twice.
 #[test]
@@ -80,6 +81,11 @@ fn a_forced_frame_paints_its_decision_and_keeps_the_screen() {
         Rect::new(10.0, 10.0, 60.0, 60.0),
         Rect::new(40.0, 20.0, 60.0, 60.0),
     ];
+    host.force_next_frame(partial(&most), &most);
+    assert_eq!(
+        host.frame(target.as_target(), &mut app).paint,
+        FramePaint::Full
+    );
     for rects in [&most[..], &overlapping[..]] {
         host.force_next_frame(partial(rects), rects);
         let forced = host.frame(target.as_target(), &mut app).paint;

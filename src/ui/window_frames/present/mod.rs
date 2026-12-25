@@ -50,7 +50,7 @@ impl WindowFrames {
     /// Draw through `stream`, the window's on a device the host attached, at startup and after a
     /// loss alike. What the window kept on an earlier device is gone with it: the backdrop ledger
     /// starts over, the target's contents read invalid, and each screenshot on its way back goes
-    /// back to the requests, ahead of the asks queued since.
+    /// back to the asks, ahead of those queued since.
     pub(crate) fn attach(&mut self, stream: RenderStream) {
         debug_assert_eq!(
             stream.owner(),
@@ -60,7 +60,7 @@ impl WindowFrames {
         self.stream = stream;
         self.backdrop_captures = BackdropCaptures::default();
         self.invalidate_target_contents();
-        self.screenshots.requeue_pending();
+        self.ui.host.screenshots.requeue_pending();
     }
 
     /// The stamp of the frame `spec` describes, as [`Self::record`] runs it.
@@ -79,13 +79,13 @@ impl WindowFrames {
     }
 
     pub(crate) const fn has_pending_screenshots(&self) -> bool {
-        self.screenshots.has_pending()
+        self.ui.host.screenshots.has_pending()
     }
 
     /// Whether the device's copy of every screenshot owed has landed, or failed, so the next frame
     /// hands the oldest over.
     pub(crate) fn screenshots_landed(&self) -> bool {
-        self.screenshots.all_landed()
+        self.ui.host.screenshots.all_landed()
     }
 
     /// Declare the target of the frame `spec` describes. A change invalidates retained pixels and
@@ -116,8 +116,6 @@ impl WindowFrames {
     pub(crate) fn record<T: App>(&mut self, spec: FrameSpec, app: &mut T) -> RecordedFrame {
         tracy::zone!();
         self.note_target(&spec);
-        // What landed or was dropped since the last frame took its asks leaves room for this one's.
-        self.ui.host.window_requests.screenshots_owed = self.screenshots.len();
         let stamp = self.stamp(&spec);
         self.frame(stamp, app)
     }
@@ -126,9 +124,7 @@ impl WindowFrames {
     /// baseline, as no target exists to lose it, and drops the screenshots asked in it; no image
     /// lands for them.
     pub(crate) fn finish_unpainted(&mut self) {
-        self.ui.host.window_requests.screenshots.clear();
-        self.screenshots.requests.clear();
-        self.ui.host.window_requests.screenshots_owed = self.screenshots.len();
+        self.ui.host.screenshots.drop_asks();
         self.damage_base = DamageBase::Prev;
     }
 
@@ -160,7 +156,7 @@ impl WindowFrames {
     /// Hand the next frame the oldest screenshot the device has finished, or none; the image is
     /// an edge of exactly that frame.
     pub(crate) fn deliver_screenshot(&mut self, gpu: &Gpu) {
-        let landed = self.screenshots.take_landed(gpu);
+        let landed = self.ui.host.screenshots.take_landed(gpu);
         if landed.is_some() {
             self.ui.frame_runtime.request_repaint();
         }
@@ -168,7 +164,8 @@ impl WindowFrames {
     }
 
     /// Decide how the frame `recorded` reaches its target, and build its draw list. Seals the
-    /// [`BuiltFrame`]: a promoted or resynced Partial builds a Full list.
+    /// [`BuiltFrame`], `None` where the target holds the last frame and nothing changed; a promoted
+    /// or resynced Partial builds a Full list, and the report says so.
     pub(crate) fn build_paint<'f>(
         &mut self,
         ctx: BuildCtx<'f, '_>,
@@ -177,11 +174,7 @@ impl WindowFrames {
         tracy::zone!();
         #[cfg(feature = "internals")]
         self.apply_forced(&mut recorded);
-        self.screenshots
-            .requests
-            .append(&mut self.ui.host.window_requests.screenshots);
-        self.ui.host.window_requests.screenshots_owed = self.screenshots.len();
-        let capturing = self.screenshots.is_capturing();
+        let capturing = self.ui.host.screenshots.is_capturing();
         if capturing {
             recorded.plan = Some(recorded.plan.map_or_else(
                 || RenderPlan {
@@ -205,22 +198,24 @@ impl WindowFrames {
                     scene.stamp.display.physical,
                 )
             });
-            BuiltFrame::Paint(self.build_painted(ctx, path, facts))
+            let job = self.build_painted(ctx, path, facts);
+            recorded.plan = Some(job.fitted.path.plan);
+            Some(BuiltFrame::Paint(job))
         } else if self.strategy == PresentStrategy::BackbufferCopy {
-            BuiltFrame::CopyBackbuffer
+            Some(BuiltFrame::CopyBackbuffer)
         } else {
             debug_assert_eq!(
                 self.damage_base,
                 DamageBase::Prev,
                 "a discarded base paints whole, so a frame with nothing to draw holds the last"
             );
-            BuiltFrame::Still
+            None
         };
-        if !matches!(built, BuiltFrame::Still) {
+        if built.is_some() {
             self.damage_base = DamageBase::Discarded;
         }
         // In the report, as an offscreen caller has no other sign that the window owes a frame.
-        if self.screenshots.owes_frame() {
+        if self.ui.host.screenshots.owes_frame() {
             recorded.repaint_requested = true;
         }
         CpuFrame { recorded, built }
@@ -393,15 +388,14 @@ impl WindowFrames {
         backend.retire_stream(&mut self.stream);
     }
 
-    /// The GPU half: draw `built` into `target`, and answer what it changed there, `None` for a
-    /// frame that draws nothing. Whatever `built` holds, the target then holds this frame, so the
-    /// next frame's damage diffs against it.
+    /// The GPU half: draw `built` into `target`, and answer what it changed there. The target then
+    /// holds this frame, so the next frame's damage diffs against it.
     pub(crate) fn submit(
         &mut self,
         backend: &mut WgpuBackend,
         target: RenderTarget<'_>,
         built: BuiltFrame<'_>,
-    ) -> Option<PresentDamage> {
+    ) -> PresentDamage {
         tracy::zone!();
         let size = target.size();
         let display_physical = self.ui.display().physical;
@@ -428,15 +422,14 @@ impl WindowFrames {
             self.target,
         );
         let damage = match built {
-            BuiltFrame::Still => None,
             BuiltFrame::CopyBackbuffer => {
                 // Nothing to draw implies the previous frame painted at this size and format, so
                 // the backbuffer exists and matches.
                 backend.copy_backbuffer_to_surface(&self.stream, target);
                 self.target_marks.outlined = false;
-                Some(PresentDamage::Whole)
+                PresentDamage::Whole
             }
-            BuiltFrame::Paint(job) => Some(self.submit_paint(backend, target, job)),
+            BuiltFrame::Paint(job) => self.submit_paint(backend, target, job),
         };
         self.damage_base = DamageBase::Prev;
         damage
@@ -494,11 +487,14 @@ impl WindowFrames {
             },
         );
         debug_assert!(
-            route == Route::ViaBackbuffer || !self.screenshots.is_capturing(),
+            route == Route::ViaBackbuffer || !self.ui.host.screenshots.is_capturing(),
             "a frame with a screenshot request paints through the backbuffer"
         );
         let display = self.ui.display();
-        self.screenshots.capture_all(backend, &self.stream, display);
+        self.ui
+            .host
+            .screenshots
+            .capture_all(backend, &self.stream, display);
         PresentDamage::of(&scissors, overlay, was_outlined)
     }
 }

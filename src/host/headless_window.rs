@@ -62,6 +62,16 @@ impl HeadlessSettings {
             preferences: SystemPreferences::NONE,
         }
     }
+
+    /// The first frame of a window that opens on `target`.
+    pub(super) const fn opening(&self, target: TargetKey) -> FrameSpec {
+        FrameSpec {
+            target,
+            system_scale: self.system_scale,
+            refresh_millihertz: self.refresh_millihertz,
+            now: Duration::ZERO,
+        }
+    }
 }
 
 /// What a [`HeadlessWindow`]'s composed frame builds for and with: the target it is laid out for,
@@ -88,7 +98,6 @@ impl HeadlessWindow {
     ) -> Self {
         let wake = Arc::<WakeSignal>::default();
         frames.set_waker(wake.waker());
-        let _ = settings.preferences.apply(&cpu.resources);
         Self {
             cpu,
             frames,
@@ -142,8 +151,8 @@ impl HeadlessWindow {
         self.take_wake();
         let spec = self.spec(TargetKey::of(target), now);
         let CpuFrame { recorded, built } = device.frame(&mut self.cpu, &mut self.frames, spec, app);
-        if device.will_submit(&built) {
-            device.submit(&mut self.frames, target, built);
+        if let Some(built) = device.to_submit(built) {
+            let _ = device.submit(&mut self.frames, target, built);
         }
         record_window_commands(&mut self.frames, &mut self.commands);
         recorded
