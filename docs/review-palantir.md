@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 20 batches, 129 items
+- [Part 2: Plan](#part-2-plan): 20 batches, 128 items
 
 # Part 1: Proposal
 
@@ -21,8 +21,8 @@ tree with no cycle, no shared handle has to go, and one frame path serves every 
 is smaller and repeats: a fact is read from the wrong moment, or a key leaves out what it stands for.
 The target gives each such fact one place where it is checked. It moves no layer.
 
-**Seventeen decisions wait for an answer**, as each changes the public API or what a person sees.
-They stand first under [Decisions](#decisions), each with a pick; the plan is written for the picks.
+**No decision waits for an answer.** The ones that change the public API or what a person sees were put
+to the owner and stand with the others under [Decisions](#decisions).
 
 ## Root causes
 
@@ -193,7 +193,7 @@ pub(super) enum PressMotion {
     /// It latched the drag now.
     Latched,
     /// It carried a drag latched before.
-    Travelled,
+    Traveled,
 }
 impl Capture {
     pub(super) fn begin_press(&mut self, target: PressTarget, pos: Vec2, kind: PointerKind,
@@ -204,7 +204,7 @@ impl Capture {
 // src/input/input_queue/mod.rs
 pub(crate) struct InputQueue {
     /// Buttons whose latched drag moved this frame: its end waits, so the travel is read first.
-    travelled: [bool; PointerButton::COUNT],
+    traveled: [bool; PointerButton::COUNT],
     // …
 }
 impl InputQueue {
@@ -220,7 +220,7 @@ impl InputQueue {
 A press latches a drag only when its target senses `DRAG`; `begin_press` is the one place that reads the
 sense, as it picks `Never` or `Pending`. A press that may not drag and one that did are thus one enum,
 and cannot both hold. Past the threshold a `Never` press ends its run and takes the count 1, so a
-slipped second press is no double click. `travelled` holds back a release, a cancel and a lost focus,
+slipped second press is no double click. `traveled` holds back a release, a cancel and a lost focus,
 never a move, so a drag still takes all its moves of a frame. `Input::held_text` goes: `apply_held`
 takes `queue.text` out for the call and puts it back.
 
@@ -385,8 +385,23 @@ pub(crate) struct WindowSpec {
 }
 impl FrameRuntime {
     pub(super) fn new(preferences: ResolvedPreferences) -> Self;
-    /// Coalesces by its own stamp's refresh rate.
-    pub(super) fn schedule_wake(&mut self, deadline: Duration, reasons: WakeReasons);
+}
+// src/ui/frame_runtime/wakes.rs                                    in place of wake.rs
+/// When the window next frames with nobody asking.
+pub(super) struct Wakes {
+    /// The soonest `request_repaint_after` of the last record: a full record. The next one clears it.
+    record: Option<Duration>,
+    /// The next step of a paint animation: a paint-only frame. Set as each frame closes.
+    step: Option<Duration>,
+}
+pub(super) struct FiredWakes { pub(super) record: bool, pub(super) step: bool }
+impl Wakes {
+    pub(super) fn ask_record(&mut self, at: Duration);              // the sooner one stays
+    pub(super) const fn set_step(&mut self, at: Option<Duration>);
+    /// The later of the two where they stand less than `refresh` apart, so one frame serves both.
+    pub(super) fn next(&self, refresh: Duration) -> Option<Duration>;
+    pub(super) fn take(&mut self, now: Duration) -> FiredWakes;
+    pub(super) const fn clear(&mut self);
 }
 
 // src/ui/window_frames/present/mod.rs
@@ -654,15 +669,16 @@ struct Seam { /** The first pane as arranged. */ first: f32, /** Both panes' ext
 impl Seam { fn size_at(self, shape: SplitSize, first: f32) -> SplitSize; }
 struct SeamDrag { first: f32, start: SplitSize }
 
-// src/theme/toggle.rs                                                            (public)
+// src/theme/{toggle,checkbox,radio,switch}.rs                                    (public)
 pub struct ToggleTheme { pub unchecked: StatefulLook, pub checked: StatefulLook, pub indicator: RgbaF32,
                          pub box_size: f32, pub gap: f32, pub defaults: SlotDefaults }
 pub struct CheckboxTheme { pub toggle: ToggleTheme, pub check_width: f32, pub check_points: [Vec2; 3] }
 pub struct RadioTheme { pub toggle: ToggleTheme, pub dot_inset: f32 }
 pub struct SwitchTheme { pub toggle: ToggleTheme, pub knob_unchecked: RgbaF32, pub knob_inset: f32, pub track_aspect: f32 }
+//   each of the three: `from_parts(&Palette, &Metrics)`, in place of `ToggleTheme::{checkbox, radio, switch}`
 ```
 
-### The public additions, each waiting for a yes
+### The public additions
 
 ```rust
 impl Ui { /** The topmost widget that senses the pointer where it is, a held press or not. */ pub fn drop_target(&self) -> Option<WidgetId>; }
@@ -753,7 +769,7 @@ WinitHost<T>
          │        │  │              Focus, Scopes, Policies, Watches, InputQueue (at most 1024 events) }
          │        │  │                                               held_text: gone
          │        │  ├─ owns LayoutReads (new)
-         │        │  ├─ owns FrameRuntime { at most 64 wakes, RecordBaseline }
+         │        │  ├─ owns FrameRuntime { Wakes: 2 times (new), RecordBaseline }
          │        │  ├─ owns OverlayStack
          │        │  ├─ owns HostSeam
          │        │  │  ├─ owns WindowRequests { commands, veto, levels }
@@ -878,7 +894,7 @@ window_event(WindowId, WindowEvent)                                             
 ├─ Window::on_window_event(..) -> bool ─ Translator::translate ─ WindowFrames::on_input
 │  └─ Input::on_input(InputEvent) -> InputDelta                                   input
 │     ├─ InputQueue::admits(&InputEvent) -> bool      a release, a cancel and a lost focus wait for
-│     │                                               `travelled` too (new)
+│     │                                               `traveled` too (new)
 │     └─ apply
 │        ├─ on_pointer_pressed ─ Cascade::hit_test_press(Vec2) -> PressTargets { click: PressTarget } (new)
 │        │  └─ Capture::begin_press(PressTarget, ..) (new)
@@ -919,7 +935,7 @@ WindowFrames::record(FrameSpec, &mut T) -> RecordedFrame                        
 │  │                                                                               a display frame]
 │  └─ FrameRuntime::take_frame_plan(FrameClassifyInput) -> FramePlan
 │     ├─ RecordBaseline { .., icon_epoch, image_epoch } (new)
-│     └─ FullRecord: clears repaint_wakes (new); PaintOnly: keeps those not fired
+│     └─ Wakes::take(now) -> FiredWakes; FullRecord: Wakes::clear, PaintOnly: `record` stays (new)
 ├─ record_frame                                                                   unless PaintOnly
 │  ├─ warmup                                                                      [c]
 │  ├─ record_pass(app, First), and Second on an action, a relayout or an overlay
@@ -932,8 +948,9 @@ WindowFrames::record(FrameSpec, &mut T) -> RecordedFrame                        
 │  └─ finalize_frame ─ Input::settle -> bool (new) ─ FrameRuntime::carry_hover(bool) -> bool (new)
 └─ close_frame(FramePlan, ..) -> RecordedFrame
    ├─ DamageEngine::compute(..) | compute_paint_only(..) -> Option<Damage>
-   ├─ schedule_wake(deadline, WakeReasons) (new shape)
-   └─ Input::admit_held(Duration) -> bool            asks only at the policy's threshold (new)
+   ├─ Cascade::min_paint_animation_wake ─ Wakes::set_step(Option<Duration>) (new)
+   ├─ Input::admit_held(Duration) -> bool            asks only at the policy's threshold (new)
+   └─ leads: the plan leads, or ImageRegistry::epoch moved in the record (new)
 
 LayoutEngine::run, one node                                                       layout
 ├─ MeasureCache lookup ─ hit: restore_after_cache_hit, `available` and `stable_from` on each (new)
@@ -963,7 +980,8 @@ in one record, a widget at a time
 │  └─ OverlayScope::claim ─ record ─ Ui::shortcut_granted_to(owner, Escape) (new)
 ├─ TextEdit::show ─ EditSession::roll -> SessionOutcome (new) ─ InputPass::run ─ Editor ─ finish (new)
 ├─ DragValue::show ─ Scrub::end -> ScrubEnd (new) ─ BoundNum::{parse, arrow_step} (new)
-└─ any control ─ Ui::activate_by_key(&mut Response) (new)
+├─ any control ─ Ui::activate_by_key(&mut Response) (new)
+└─ Ui::request_repaint_after(Duration) ─ Wakes::ask_record(Duration) (new)
 
 OffscreenHost::frame(RenderTarget, &mut impl App) -> FrameReport
 └─ HeadlessWindow::paint_frame ─ HostDevice::{frame, to_submit, submit}           the same path
@@ -1000,6 +1018,7 @@ Files that appear, move or go; every other file keeps its place:
 new
 src/ui/layout_reads.rs                          LayoutReads, ScrollHold, AnchorRead                  batch 5
 src/host/winit/platform/quit_requests.rs        QuitRequests, QuitObserver (macOS)                   batch 3
+src/ui/frame_runtime/wakes.rs                   Wakes, FiredWakes                                    batch 13
 src/widgets/text_edit/session.rs                EditSession, SessionOutcome                          batch 14
 src/gpu/wgpu_backend/frame_painter.rs           FramePainter, Segment, FrameTarget, MainPassRecord   batch 18
 src/gpu/wgpu_backend/atlases.rs                 Atlases                                              batch 18
@@ -1007,11 +1026,12 @@ src/gpu/resource/viewed_texture.rs              ViewedTexture                   
 src/gpu/pipeline/curve_pipeline/tests.rs        stroke coverage                                      batch 9
 src/internals/oracle_scene.rs                   the oracle's scene and its knobs                     batch 19
 ps/tests/visual/fixtures/page_oracle.rs         the seeded walk over the showcase's pages            batch 19
+src/theme/{checkbox,radio,switch}.rs            CheckboxTheme, RadioTheme, SwitchTheme              batch 20
 moved
 src/common/time/mod.rs → src/display/frame_pacing.rs, its tests along; MAX_ANIMATION_DT → ui/frame_runtime
 f16x4_lanes! → src/primitives/packed/f16x4_lanes.rs                                                  batch 12
 gone
-src/common/time/
+src/common/time/, src/ui/frame_runtime/wake.rs
 ```
 
 `frame_pacing` sits in `display` as three of its functions take `Display::refresh_millihertz`; only
@@ -1029,57 +1049,76 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
 
 ## Decisions
 
-### Waiting for an answer
-
-Each changes the public API, a file format or what a person sees. The pick is first; the plan is
-written for it.
-
-- **Q1. A frame that runs the app drops the delayed repaints asked before it** (`FRM-1`).
-  `request_repaint_after(100 ms)` asked in each record leaves one timer a record, and each then starts
-  a chain of its own: **seen**, 50 frames in a second for a 10 Hz poll. *Pick:* a full record clears
-  them, and the app asks again in each record that still needs one, as egui resets its delay to
-  `Duration::MAX` as a pass begins and keeps the least ask of the pass
-  ([`context.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/context.rs)). *Else:* keep
-  one-shot wakes and have each app ask for an absolute boundary of `ui.now()`, which leaves the trap.
-  Refused: replacing only an ask of the same delay, as two toasts of one second would lose the first.
-- **Q9. An image update reaches another window at its next frame** (`SHP-2`). *Pick:* the paint-only
-  frame alone is fixed, and `update`'s doc says so; an app that updates an image in each record can
-  still go idle. *Else:* every window follows each update, as for a font, and such an app never idles.
-- **Q10. A tab's body keeps its own widget state** (`DOC-10`). Two documents drawn by one code share a
-  scroll offset and a caret today. *Pick:* the body's id follows the tab, so state moves with it
-  between panes; a tab switched away from starts afresh, as state not recorded is swept. *Else:* state
-  in the doc that the app must salt.
-- **Q11. A number field whose text stops parsing goes back to where it began** (`EDT-6`). `12x` commits
-  12, **seen**, though the doc says unparseable text leaves the value alone. *Pick:* restore. *Else:*
-  keep the last number that parsed, and say so.
-- **Q12. An editable label takes focus back after its edit** (`EDT-10`). *Pick:* yes on Enter and
-  Escape, as GTK ends an edit with `gtk_widget_grab_focus`
-  ([source](https://github.com/GNOME/gtk/blob/main/gtk/gtkeditablelabel.c)); a click elsewhere keeps
-  the focus it moved. *Else:* as now, with no focus anywhere.
-- **Q13. The locator refuses what a person could not reach, and a call keeps every command it filed**
-  (`HRN-1`, `HRN-2`, `HRN-3`). Each is **seen**: a free point refused as covered, a scroll under a
-  dialog that passes and does nothing, a close that is lost. *Pick:* all three, as documented behavior
-  of public calls. *Else:* document the limits.
-- **Q14. `Theme::{checkbox, radio, switch}` get a type each** (`THM-3`). `ToggleTheme` holds nine
-  settings that do nothing where they are set, so a theme file loads a line that has no effect. *Pick:*
-  a shared part and three types; theme files and three public fields change shape. *Else:* leave it,
-  as it breaks nothing.
-- **Q15. Public additions and one removal**: `Ui::drop_target` (`API-4`), as finding a drop target by
-  rects ignores what lies on top; `Drag::ended` (`API-5`), as `stopped` misses a cut drag;
-  `Display for ShortcutMods` (`API-9`); `ScrollDelta::wheel_zoom` (`API-10`), as a trackpad gets no zoom
-  from `from_wheel`. `Animatable for Option<Material>` goes (`PRM-4`): its zero is not zero, **seen**,
-  and nothing springs a material. *Pick:* all five.
-- **Q16. Keys and the wheel** (`INP-5`, `INP-7`). A vertical touchpad swipe over a horizontal row pans
-  it by fits; `Ctrl+Shift+1` never fires on a US keyboard, where the key arrives as `!`. *Pick:* only
-  wheel notches turn sideways, never pixels, so such a swipe pans nothing; a chord with a command key,
-  Shift and a digit also tries the physical key. *Else:* as now, and refuse such a chord where it is
-  built.
-- **Q17. `Ui::load_effect` panics when a reload changes the image count** (`SHP-4`), and the damage
-  sweep loses its report without a GPU (`DMG-4`). *Pick:* both. The first moves a panic from a later
-  frame to the call at fault; the second drops about 375 lines that no recorded decision reads.
-
 ### Taken
 
+- **`Ui::load_effect` panics where a reload changes the image count** (`SHP-4`), as it does for other types:
+  the count is part of what every paint of the name binds. Refused: an `EffectError` case, which treats
+  the app's own mistake as bad shader input; the panic of a later frame, far from the load at fault.
+- **The damage sweep loses what no recorded decision reads** (`DMG-4`): the report without a GPU, the second
+  score and one policy. Refused: the report alone kept, as a unit test pins the decisions it lists.
+- **The locator refuses what a person could not reach, and a call keeps every command it filed** (`HRN-1`,
+  `HRN-2`, `HRN-3`), a change of documented behavior and of no signature. Playwright acts only where the
+  target is "the hit target of the pointer event at the action point"
+  ([actionability](https://playwright.dev/docs/actionability#receives-events)). Refused: the limits as
+  lines of the docs, with which a test passes on input that never arrived.
+- **An image update reaches every window at once** (`SHP-2`). The windowed host already has each window
+  follow a frame another one leads, so the gap is a frame that only follows: one that rewrites or frees an
+  image now leads too. An app whose two windows each update an image in every record keeps both running;
+  with one window it still goes idle. Refused: another window at its next frame, which leaves an idle one
+  on the old picture; the count in `LoadEpochs`, with which an update in every record keeps even a single
+  window running, as a font loaded each frame does.
+- **An editable label takes the focus back after Enter and Escape** (`EDT-10`), as GTK ends an edit with
+  `gtk_widget_grab_focus` for both
+  ([source](https://github.com/GNOME/gtk/blob/main/gtk/gtkeditablelabel.c)). An edit that a click elsewhere
+  ends leaves the focus where the click put it. In the editor app a renamed node then keeps its words at
+  any zoom until the focus leaves. Refused: no focus anywhere, where Tab starts over and no key reopens the
+  name.
+- **A number field whose text is no number holds the value its edit began with** (`EDT-6`), as its doc
+  promises, so a live and a re-seeding caller agree. Godot's `SpinBox` by default writes nothing where the
+  submitted text does not parse
+  ([`spin_box.cpp`](https://github.com/godotengine/godot/blob/master/scene/gui/spin_box.cpp)). Refused: the
+  last number that parsed, which egui's `DragValue` keeps
+  ([`drag_value.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/widgets/drag_value.rs)): a
+  half-typed number becomes the answer, and an emptied field commits a digit.
+- **The body of a tab is identified by its dock and its tab, never by its pane** (`DOC-10`), so its state is
+  its own and follows it between panes. egui_dock builds the body's id from the same two for this reason
+  ([`leaf.rs`](https://github.com/Adanos020/egui_dock/blob/main/src/widgets/dock_area/show/leaf.rs)). A tab
+  switched away from starts afresh, as state that no record shows is swept. Refused: a line of the doc that
+  asks the app for a salt, which leaves the state behind when a tab moves.
+- **Only a wheel's notches, lines and pages turn sideways, never pixels** (`INP-5`). Flutter flips the
+  axis for a physical mouse wheel alone, as "on a trackpad, all directional axes are available to the
+  user"
+  ([`scrollable.dart`](https://github.com/flutter/flutter/blob/master/packages/flutter/lib/src/widgets/scrollable.dart)).
+  A vertical swipe over a tab strip then pans nothing. Refused: an axis held for the whole swipe, a
+  state with a rule of its own where no phase arrives; the turn decided per event, which jitters.
+- **A chord with a command key, Shift and a digit also tries the physical key** (`INP-7`), as Qt always
+  counts the unshifted key with the held modifiers as a match
+  ([`possibleKeyCombinations`](https://github.com/qt/qtbase/blob/dev/src/plugins/platforms/windows/qwindowskeymapper.cpp)).
+  One press can then match a chord on `1` and one on `!`. Refused: such a chord as an error where it is
+  built, which takes it from layouts where Shift types the digit; the limit as a line of the doc.
+- **Four public additions and one removal, each accepted.** `Ui::drop_target` (`API-4`), as a drop target
+  found by rects ignores what lies on top; `Drag::ended` (`API-5`), as `stopped` misses a cut drag;
+  `Display for ShortcutMods` (`API-9`), which parses today and does not print; `ScrollDelta::wheel_zoom`
+  (`API-10`), as `ZoomFactor::from_wheel` alone gives a trackpad no zoom. `Animatable for Option<Material>`
+  goes (`PRM-4`), as its zero is not zero and nothing springs a material; `Lerp` stays. Refused: each
+  caller's own workaround, of which two are already in the editor app and in `Scroll`.
+- **`Theme::{checkbox, radio, switch}` get a type each, over one shared part** (`THM-3`), so a setting that
+  does nothing cannot be written. Flutter splits them the same way
+  ([`CheckboxThemeData`](https://api.flutter.dev/flutter/material/CheckboxThemeData-class.html),
+  [`SwitchThemeData`](https://api.flutter.dev/flutter/material/SwitchThemeData-class.html)). The part is a
+  field, not flattened, as serde refuses `flatten` beside `deny_unknown_fields`
+  ([container attributes](https://serde.rs/container-attrs.html#deny_unknown_fields)). Refused: one type
+  whose docs say which toggle reads what, which still loads an inert line in silence.
+- **A frame that runs the app drops the delayed repaints asked before it** (`FRM-1`); the app asks again in
+  each record that still needs one. egui resets its delay to `Duration::MAX` as a pass begins and keeps the
+  least ask of the pass
+  ([`context.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/context.rs)). Refused: one-shot
+  wakes with an ask of an absolute boundary in each app, which leaves the trap in the obvious call;
+  replacing only an ask of the same delay, as two toasts of one second would lose the first.
+- **What wakes a window is two times, not a queue.** With the rule above only the soonest ask of a
+  record can matter, as the record it starts asks again, and an animation has one next step. Refused:
+  the sorted list of 64 with its merging and its fold, whose later entries nothing would ever read.
+  Cost: two asks less than a refresh apart in one record may take two frames in place of one.
 - **Box edges land on whole pixels at the zoomed scale** (`REN-1`), so an edge is at most half a pixel
   off at any zoom, which is what the repaint and the cull already allow. In a continuous zoom an edge
   steps by whole pixels. Refused: no rounding while zoomed, soft at rest at most zooms; the look of
@@ -1236,7 +1275,7 @@ aliases, from its folder; an item that changes a public signature or its documen
 | 17 Device memory and timing | 13 |
 | 18 Backend structure, no behavior change | 17 |
 | 19 Oracle, order test, benches | 6, 7, 11, 12 |
-| 20 Public surface | the answers to Q14, Q15 and Q16 |
+| 20 Public surface | nothing |
 
 Five runs no test can stand in for remain, each beside its item: a quit from the Dock and a script on
 macOS (`WIN-1`); a close of a covered Wayland window and of a minimized Windows one, before and after
@@ -1253,9 +1292,8 @@ Files: `common/hash/`, `shape/record_store/`, `primitives/geometry/mesh/`, `prim
   **Seen:** a mirrored line hashes equal, 1024 step waves give 465 hashes, and a frame that mirrors a
   polyline damages nothing. By the hash's arithmetic a triangle and a mesh quad do the same. Target:
   `folded` in `write_u64` and `write_usize`, and `write_u128` as two `write_u64`, so no writer is left out.
-  Tests: the four mirrored shapes hash apart; the step waves
-  with `y` in {0, 16} at ten points give 1024 hashes; a frame with the line and then one with its mirror
-  damages the line's paint rect.
+  Tests: the four mirrored shapes hash apart; the step waves with `y` in {0, 16} at ten points give 1024
+  hashes; a frame with the line and then one with its mirror damages the line's paint rect.
 - [ ] **PRM-2** `common/hash/mod.rs:44` starts from 0, so leading zero words leave no trace;
   `shape/record_store/mod.rs:258` and `primitives/geometry/mesh/mod.rs:114` hash no count. **Seen:**
   dropping a box's first edge at (0, 0) damages nothing, and `from_hash((0, 5)) == from_hash(5)`, so two
@@ -1331,7 +1369,7 @@ Files: `input/`, `cascade/mod.rs`, `primitives/input/`, `host/winit/input/transl
 
 - [ ] **INP-1** `input/input_queue/mod.rs:97`, `input/mod.rs:679`: a release that shares a frame with a
   move of a drag latched before hides that move. **Seen:** a value dragged to 50 commits 30. It reaches
-  every reader of `Drag::delta`. Target: `travelled`, `note_travel`, `PressMotion`; a cut for a lost
+  every reader of `Drag::delta`. Target: `traveled`, `note_travel`, `PressMotion`; a cut for a lost
   release (`wait_out_lost_release`) waits the same way. Tests in `input/tests/trickle.rs`: latch at +10,
   idle, then +280 and the release together read `Active((280, 0))`, then `Stopped`; with
   `SurfaceFocusLost`, then `Cut`; a second move of a frame lands in it. A `DragValue` at speed 1 ends at
@@ -1591,7 +1629,7 @@ Files: `widget_core/{overlay_scope,menu_landing}.rs`, `widget_core/widget/mod.rs
 
 Files: `icons/`, `image_registry/`, `effect/`, `scene/tree/mod.rs`, `scene/node/panel_extras.rs`,
 `scene/seen_ids/mod.rs`, `shape/record_store/mod.rs`, `primitives/paint/`, `ui/frame_runtime/`,
-`ui/window_frames/mod.rs`, `host/host_core/tests.rs`.
+`ui/window_frames/mod.rs`, `ui/AGENTS.md`, `host/host_core/tests.rs`.
 
 - [ ] **SHP-1** `icons/icon_registry/mod.rs:114`, `ui/frame_runtime/mod.rs:43`: an app that replaces an
   icon set panics on the next tick of a spinner drawn from the old one, in this window or another.
@@ -1600,9 +1638,13 @@ Files: `icons/`, `image_registry/`, `effect/`, `scene/tree/mod.rs`, `scene/node/
   after a drain of two; an animation wake with the epoch moved plans `FullRecord { base: Prev, leads:
   true }`; two windows, the second with the spinner, record and do not panic.
 - [ ] **SHP-2** `image_registry/image_handle.rs:83,101`: another window keeps the old image, and its
-  paint-only frame shows new texels inside the damage alone. Target: `RegistryInner { store, epoch }`,
-  `image_epoch`, and the sentence in `update`'s doc. Tests: a row for the epoch; window B draws a red
-  image under a blinking caret, A turns it blue: B's next caret frame is blue outside the caret. (Q9)
+  paint-only frame shows new texels inside the damage alone. This needs an update in a frame that only
+  follows, as every other window follows one that leads. Target: `RegistryInner { store, epoch }` and
+  `image_epoch`; `close_frame` sets `RecordedFrame::leads` also where the registry's epoch left the one the
+  frame was recorded under; `update`'s doc says that every window follows; the rule of who leads in
+  `src/ui/AGENTS.md` gains the case. Tests: a row for the epoch; a followed frame that updates an image
+  leads, and one that updates nothing does not; window B draws a red image under a blinking caret, A turns
+  it blue: B's next caret frame is blue outside the caret.
 - [ ] **SHP-3** `scene/tree/mod.rs:298`: a scroll that leaves or meets its start changes the layout hash up
   to the root, so each ancestor misses the measure cache. **Seen:** the two hashes differ. Target:
   `PanelExtras::is_layout_default`, and the same guard for the bounds row. Test:
@@ -1610,7 +1652,7 @@ Files: `icons/`, `image_registry/`, `effect/`, `scene/tree/mod.rs`, `scene/node/
 - [ ] **SHP-4** `effect/effect_registry.rs:254`: a reload may change the image count under a theme that
   wears the effect, and a later frame panics. Target: `hold_types` asserts the count with the types; the
   scan over namers goes. Test: the reload panics with both counts in its message, and the theme still
-  paints. (Q17)
+  paints.
 - [ ] **SHP-5** `effect/effect_registry.rs:319`: reloading a wanted effect does not build its new
   alternative, so the first press under power saving does. Target: `want_id` where the effect is wanted
   or prebuilt. Test: the drain after the reload yields `Loaded(ours)` and `Wanted(flat)`.
@@ -1643,12 +1685,16 @@ No behavior change. Files: `common/{mod,flag_set,time}`, `display/`, `primitives
 
 Files: `ui/{mod,host_seam}.rs`, `ui/frame_runtime/`, `ui/window_frames/`, `window/`, `host/`.
 
-- [ ] **FRM-1** `ui/mod.rs:586`, `ui/frame_runtime/mod.rs:268`: a delayed repaint asked by each record piles
-  up. **Seen:** 5 records leave 5 timers, then 50 frames a second for a poll of 10. Target:
-  `take_frame_plan` clears `repaint_wakes` as it returns `FullRecord`, and `withdraw_requests` does too; a
-  paint-only frame keeps those not fired. The doc says to ask in each record that needs it. Tests: asks
-  of 100 ms at 0, 20, 40, 60 and 80 leave one wake at 180, then 10 frames up to 1080; a paint-only frame
-  between keeps it; `ui/tests/repainting.rs:107,219` ask in each frame. (Q1)
+- [ ] **FRM-1** `ui/mod.rs:586`, `ui/frame_runtime/{mod.rs:268,wake.rs}`: a delayed repaint asked by
+  each record piles up. **Seen:** 5 records leave 5 timers, then 50 frames a second for a poll of 10.
+  Target: `Wakes` in place of `repaint_wakes`, `schedule_wake`, `Wake`, `WakeReasons` and `MAX_WAKES`;
+  `take_frame_plan` clears it as it returns `FullRecord`, and `withdraw_requests` clears `record`. A
+  frame is paint-only where `step` fired and `record` did not. The doc of `request_repaint_after` says
+  to ask in each record that still needs it. Tests: asks of 100 ms at 0, 20, 40, 60 and 80 leave one
+  wake at 180, then 10 frames up to 1080; a paint-only frame between keeps it; asks of 500 and 1500 ms
+  in one record give 500, and the record there, which asks nothing, gives none; a step at 500 and an ask
+  at 512 give one frame at 512 at 60 Hz, and at 240 Hz one at each. They replace the tests of the queue
+  in `ui/tests/repainting.rs:107-230` and `ui/frame_runtime/tests.rs:400-450`.
 - [ ] **FRM-2** `ui/mod.rs:556`, `window/screenshot.rs:24`: a screenshot's region is fixed at the ask.
   **Seen:** the whole window asked at 100×100 lands as 100×100 after a resize to 200×150; before an
   offscreen host's first frame the ask is refused as empty. Target: `ScreenshotRequest::region:
@@ -1675,9 +1721,6 @@ Files: `ui/{mod,host_seam}.rs`, `ui/frame_runtime/`, `ui/window_frames/`, `windo
 - [ ] **FRM-5** `ui/window_frames/present/mod.rs:172`: the report says `Partial` for a frame painted whole.
   Target: `recorded.plan` is the plan the job paints. Test: after a whole direct frame, frame 1 reports
   `Full` and frame 2 `Partial`; `host/offscreen/tests/canvas.rs:113` pins the wrong answer.
-- [ ] **MOD-4** `ui/frame_runtime/mod.rs:317`: `schedule_wake` takes its own receiver's refresh rate. Drop
-  the argument at both callers and in 9 test calls. Test: asks at 500 and 512 ms make 1 wake at 60 Hz and 2
-  at 240 Hz.
 
 ## Batch 14: Fields and numbers
 
@@ -1706,7 +1749,7 @@ Files: `widgets/{text_edit,drag_value,bound_num,editable_label,slider,color_pick
 - [ ] **EDT-6** `widgets/drag_value/mod.rs:475`: text that stops parsing commits its last good prefix,
   **seen**. Target: `BoundNum::parse`, and `restore(base)` on `None`; digits past `decimals` stay where
   there is no step. Test: base 5, `12x`, empty and `abc`, Enter: 5 and no commit, for a live and for a
-  re-seeding caller. (Q11)
+  re-seeding caller.
 - [ ] **EDT-7** `widgets/bound_num/mod.rs:342`: past `i64` a number is refused where a smaller overflow
   clamps. Target: the overflow kinds map to the ends in `parse`. Tests: `99999999999999999999` in an
   `i32` is 2147483647; `9223372036854775808` in an `i64` is its maximum; the negatives give the minima.
@@ -1724,7 +1767,7 @@ Files: `widgets/{text_edit,drag_value,bound_num,editable_label,slider,color_pick
   no drag. Test: "hello" composing "n", a drag over 0..3, commit "ni": "nihello".
 - [ ] **EDT-10** `widgets/editable_label/mod.rs:269`: focus goes nowhere when the edit ends. Target:
   `set_focus(id)` after Enter and Escape where the label takes focus. Check the editor app first: a
-  focused title takes keys that reach the canvas today. (Q12)
+  focused title takes keys that reach the canvas today.
 - [ ] **EDT-13** `widgets/text_edit/history.rs:48`: undo is bounded by 128 entries and not by bytes, up to
   256 MiB a field. Target: a byte total and a stated cap of 8 MiB, evicting the oldest while more than
   one is held. Test: a cap of 10 bytes and three inserts of 4: depth 2.
@@ -1750,7 +1793,7 @@ Files: `widgets/{scroll,splitter,tabs,dock}/`, `layout/drivers/scrollbars/`, `sc
   stays `Top`.
 - [ ] **DOC-10** `widgets/dock/dock_view.rs:584`, `widgets/tabs/tabbed_view.rs:228`: two tabs of a pane
   share the widget state of their bodies. Target: the body inside the content node under an id of its tab
-  key. Test: scroll the first to 100, show the second: 0. (Q10)
+  key. Test: scroll the first to 100, show the second: 0.
 - [ ] **DOC-8** `layout/drivers/scrollbars/mod.rs:66`, `scene/scrollbars_def.rs:69`: bars ignore the leading
   padding, and two overlay bars cross in the corner. Target: a track starts at the padding's edge;
   `BarGeometry` splits its track into `view` and `length`, less a bar where both show and reserve
@@ -1770,16 +1813,15 @@ Files: `driver/`, `cascade/mod.rs`, `host/harness/`, `host/winit/remote/`, `ui/m
 - [ ] **HRN-1** `driver/locator.rs:145,264`: a locator with an offset checks the widget's center.
   **Seen:** a free point refused as `Covered (100, 20)`. Target: `reached` takes the offset, and tests the
   moved point while it is inside. Tests: a row with a button at its center, offset (−90, 0): found at (10,
-  20); a sibling over (160, 0), offset (80, 0): `Covered { (180, 20) }`. (Q13)
+  20); a sibling over (160, 0), offset (80, 0): `Covered { (180, 20) }`.
 - [ ] **HRN-2** `driver/locator.rs:270`: a scroll or a pinch over a covered list passes and does nothing,
   **seen**. Target: `Cascade::is_covered` for a widget with no click or hover route. Tests: free is `Ok` at
   (50, 50); under a dialog `Covered`; with a nested scroll at its center `Ok`; `play` fails at step 0.
-  (Q13)
 - [ ] **HRN-3** `host/harness/mod.rs:159,898`: one public call may run several frames, and each clears the
   commands of the one before. **Seen:** a close is lost. Target: `WindowLog::begin` once a public call, one
   close kept a token and call; correct the docs at `:384` and `:730`. Tests: a click, a close request and
   a frame give the close; `play` of a Quit button too; `keep_open` gives none; two buttons that open a
-  window each give both. (Q13)
+  window each give both.
 - [ ] **HRN-4** `driver/play.rs:95,229`: a remote double click waits two frames between its presses, so on
   frames of 260 ms it is two clicks. Target: all four edges, then one settle. `HarnessStage` repeats
   `HarnessSession` and goes in the same change. Tests: the order
@@ -1877,7 +1919,7 @@ Files: `internals/`, `ui/tests/oracle.rs`, `ps/tests/`, `damage/bench/sweep/`, `
 - [ ] **DMG-4** `damage/bench/sweep/`: about 375 of its 3936 lines serve no recorded decision. Target: drop
   the run without a GPU, `Metric::Longer` and `Promote::Coverage` with their tests; without a GPU
   `cargo damage-sweep` fails with its own error; update `ps/benches/AGENTS.md` and check
-  `docs/PERF.md:570`. (Q17)
+  `docs/PERF.md:570`.
 
 ## Batch 20: Public surface
 
@@ -1885,27 +1927,27 @@ Files: `ui/mod.rs`, `primitives/input/`, `primitives/paint/material/mod.rs`, `th
 `widgets/{checkbox,radio_group,switch,toggle_row,scroll}/`, `host/harness/`, `docs/API_SURFACE.md`.
 
 - [ ] **THM-3** `theme/toggle.rs:28`: nine settings do nothing where they are set. Target: `ToggleTheme`
-  with `CheckboxTheme`, `RadioTheme` and `SwitchTheme`; `ToggleFace` gains `type Theme`. Tests: a radio
-  with `check_points` fails to load and names the field; the three join
-  `an_unknown_field_fails_the_load_in_every_struct`. (Q14)
+  with `CheckboxTheme`, `RadioTheme` and `SwitchTheme`, a file each; `ToggleFace` gains `type Theme`. The
+  editor app names two of the fields, in a test of its theme. Tests: a radio with `check_points` fails to
+  load and names the field; the three join `an_unknown_field_fails_the_load_in_every_struct`.
 - [ ] **PRM-4** `primitives/paint/material/mod.rs:391`: `Animatable for Option<Material>` has a zero that
-  doubles every parameter, **seen**. Target: the impl goes; `Lerp` stays. (Q15)
+  doubles every parameter, **seen**. Target: the impl goes; `Lerp` stays.
 - [ ] **API-4** `input/pointer.rs:39`: no read says what lies under the pointer in a drag. Target:
   `Ui::drop_target`; correct `Response::pointer_over`, which is false under another widget's press. Test:
-  two overlapping targets, a press on a third dragged over both: the upper one. (Q15)
+  two overlapping targets, a press on a third dragged over both: the upper one.
 - [ ] **API-5** `primitives/input/interaction/drag.rs`: `ended` is crate-private, so an outside widget that
   commits on `stopped` loses a cut edit. Target: `pub`; correct the doc of `released()`. Test: true for
-  `Stopped` and `Cut` alone. (Q15)
+  `Stopped` and `Cut` alone.
 - [ ] **API-9** `primitives/input/shortcut/mod.rs:363`: `ShortcutMods` parses and does not print. Target:
-  `Display`, sharing the label's writer. Tests: `Ctrl+Shift`, the two symbols on macOS, and empty. (Q15)
+  `Display`, sharing the label's writer. Tests: `Ctrl+Shift`, the two symbols on macOS, and empty.
 - [ ] **API-10** `widgets/scroll/mod.rs:462`: each caller folds notches and pixels into a zoom by hand.
-  Target: `ScrollDelta::wheel_zoom`. Test: one notch and `line_px` pixels give one factor. (Q15)
+  Target: `ScrollDelta::wheel_zoom`. Test: one notch and `line_px` pixels give one factor.
 - [ ] **INP-5** `primitives/input/scroll_targets/mod.rs`: a vertical touchpad swipe over a horizontal row
   pans it by fits: (0, 5), (1, 5), (0, 5) pans 5, 1, 5. Target: only an event with no pixels turns
-  sideways. Test: that swipe pans 0, 1, 0; `primitives/input/scroll_targets/tests.rs:69` changes. (Q16)
+  sideways. Test: that swipe pans 0, 1, 0; `primitives/input/scroll_targets/tests.rs:69` changes.
 - [ ] **INP-7** `primitives/input/keyboard/key_press.rs:50`: `Ctrl+Shift+1` never fires on a US keyboard.
   Target: with a command key and Shift, also try the physical digit. Test: logical `!`, physical `1`
-  matches; without a command key it does not. (Q16)
+  matches; without a command key it does not.
 - [ ] **API-11** Documents and callers. `#[track_caller]` on `Harness::{frame_value, advance_frames, resize,
   recover}`, `HarnessBuilder::build`, `Theme::scale_text` and `DockState::with_max_depth`; the first line
   of `Ui::request_relayout`; `PopupTrigger` in the `chrome()` list of `lib.rs:69`; `# Panics` on
