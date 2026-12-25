@@ -311,6 +311,70 @@ fn a_held_press_of_any_button_keeps_the_hover_off_other_widgets() {
     }
 }
 
+/// A drag from one block over two that overlap: `drop_target` is the upper one, disabled or not, the
+/// lower where it lies alone, and none off all three, while no hover leaves the block that holds the
+/// press. Where the upper one goes from under a still pointer, the frame that lays it out asks for
+/// one more, which reads the lower.
+#[test]
+fn a_drag_reads_what_lies_under_the_pointer() {
+    let ids = ["source", "lower", "upper"].map(WidgetId::from_hash);
+    let [source, lower, upper] = ids;
+    let scene = |ui: &mut Ui, upper_x: f32, disabled: bool| {
+        Panel::canvas()
+            .id_salt("board")
+            .size((400.0, 40.0))
+            .show(ui, |ui| {
+                for (id, x) in [(source, 0.0), (lower, 100.0), (upper, upper_x)] {
+                    Block::new()
+                        .id(id)
+                        .at((x, 0.0))
+                        .size((60.0, 40.0))
+                        .sense(Sense::DRAG)
+                        .disabled(disabled && id == upper)
+                        .show(ui);
+                }
+            });
+        ui.drop_target()
+    };
+    let hovered = |h: &Harness| ids.map(|id| h.ui().response_for(id).pointer_over);
+    let on_both = Vec2::new(150.0, 20.0);
+    let mut h = Harness::mono(UVec2::new(400, 100));
+    for disabled in [false, true] {
+        let read = |h: &mut Harness| h.frame_value(|ui| scene(ui, 130.0, disabled));
+        assert_eq!(read(&mut h), None);
+        h.hover(on_both);
+        assert_eq!(read(&mut h), Some(upper));
+        assert_eq!(hovered(&h), [false, false, true]);
+        h.press(Vec2::new(20.0, 20.0), PointerButton::Left);
+        assert_eq!(read(&mut h), Some(source));
+        for (at, target) in [
+            (Vec2::new(110.0, 20.0), Some(lower)),
+            (on_both, Some(upper)),
+            (Vec2::new(300.0, 20.0), None),
+        ] {
+            h.hover(at);
+            assert_eq!(read(&mut h), target, "{at}, disabled {disabled}");
+            assert_eq!(hovered(&h), [false; 3], "the source holds the press");
+        }
+        h.release(PointerButton::Left);
+        h.pointer_left();
+    }
+
+    h.press(Vec2::new(20.0, 20.0), PointerButton::Left);
+    h.hover(on_both);
+    h.frame(|ui| {
+        scene(ui, 130.0, false);
+    });
+    let mut step = |upper_x: f32| {
+        let mut target = None;
+        let report = h.step(|ui| target = scene(ui, upper_x, false));
+        (target, report.repaint_requested)
+    };
+    assert_eq!(step(130.0), (Some(upper), false));
+    assert_eq!(step(200.0), (Some(upper), true));
+    assert_eq!(step(200.0), (Some(lower), false));
+}
+
 /// A press on a widget over its own hover-only child hovers the widget that holds it: the child
 /// covered nothing. Another widget under the pointer still hovers nothing, and two widgets that
 /// hold a press each hover neither.

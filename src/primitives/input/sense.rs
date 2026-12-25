@@ -18,7 +18,8 @@ flag_set! {
         ///
         /// Each axis routes to the topmost row that senses it. A row with this
         /// bit and not [`Self::SCROLL_Y`] also takes a plain vertical wheel
-        /// turn while no row under the pointer senses `SCROLL_Y`.
+        /// turn while no row under the pointer senses `SCROLL_Y`; a touchpad's
+        /// swipe never turns.
         const SCROLL_X = 1 << 3;
         /// Vertical scroll deltas, routed like [`Self::SCROLL_X`].
         const SCROLL_Y = 1 << 4;

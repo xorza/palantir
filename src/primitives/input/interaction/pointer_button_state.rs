@@ -60,7 +60,8 @@ impl PointerButtonState {
         matches!(self.phase, PointerButtonPhase::Up { click: Some(_) })
     }
 
-    /// One-frame edge: the press ended this frame (click or latched-drag release); where `committed` reports.
+    /// One-frame edge: the press ended this frame, whatever ended it: a click, a release off the
+    /// widget, or a drag's end, cut off among them. [`Drag::ended`](crate::Drag::ended) tells a drag's end alone.
     #[inline]
     pub const fn released(self) -> bool {
         matches!(self.phase, PointerButtonPhase::Up { .. })

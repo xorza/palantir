@@ -143,12 +143,20 @@ fn text_pairs(p: &Palette) -> Vec<Pair> {
             &subtle_button.unselected,
             TextOn::Fill(page),
         ),
-        ("checkbox", &checkbox.unchecked, TextOn::Beside(page)),
-        ("checkbox, checked", &checkbox.checked, TextOn::Beside(page)),
-        ("radio", &radio.unchecked, TextOn::Beside(page)),
-        ("radio, checked", &radio.checked, TextOn::Beside(page)),
-        ("switch", &switch.unchecked, TextOn::Beside(page)),
-        ("switch, on", &switch.checked, TextOn::Beside(page)),
+        ("checkbox", &checkbox.toggle.unchecked, TextOn::Beside(page)),
+        (
+            "checkbox, checked",
+            &checkbox.toggle.checked,
+            TextOn::Beside(page),
+        ),
+        ("radio", &radio.toggle.unchecked, TextOn::Beside(page)),
+        (
+            "radio, checked",
+            &radio.toggle.checked,
+            TextOn::Beside(page),
+        ),
+        ("switch", &switch.toggle.unchecked, TextOn::Beside(page)),
+        ("switch, on", &switch.toggle.checked, TextOn::Beside(page)),
         (
             "segment",
             &segmented.segment.unselected,
@@ -378,7 +386,7 @@ fn stock_picks_each_built_in_palette() {
 fn stock_themes_wear_their_scheme_palette() {
     let light = Theme::stock(ColorScheme::Light);
     assert_eq!(light.window_bg, Palette::LIGHT.window_bg);
-    assert_eq!(light.switch.indicator, Palette::LIGHT.on_accent);
+    assert_eq!(light.switch.toggle.indicator, Palette::LIGHT.on_accent);
     assert_eq!(
         light.tooltip.panel.paint.shadow,
         Palette::LIGHT.float_shadow(&Metrics::DEFAULT)

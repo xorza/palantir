@@ -151,7 +151,7 @@ fn every_recipe_reads_its_geometry_from_the_metrics() {
         ("tab gap", t.tabs.gap, 1.0),
         ("tab label gap", t.tabs.label_gap, 3.0),
         ("tab trailing inset", t.tabs.trailing_inset, 1.0),
-        ("checkbox gap", t.checkbox.gap, 3.0),
+        ("checkbox gap", t.checkbox.toggle.gap, 3.0),
         ("expander gap", t.expander.gap, 3.0),
         ("expander indent", t.expander.indent, 11.0 + 3.0),
         ("combo gap", t.combo_box.gap, 5.0),
@@ -190,7 +190,7 @@ fn every_recipe_reads_its_geometry_from_the_metrics() {
         ("focus ring", t.focus_ring.width, 0.75),
         ("tab cap", t.tabs.cap_thickness, 0.75),
         ("tab caret", t.tabs.drop_mark_width, 0.75),
-        ("check mark", t.checkbox.indicator_width, 0.75),
+        ("check mark", t.checkbox.check_width, 0.75),
     ];
     for (slot, got, want) in lengths {
         assert_eq!(got, want, "{slot}");
@@ -241,7 +241,12 @@ fn every_recipe_reads_its_geometry_from_the_metrics() {
     let chromes = [
         ("button", &t.button.unselected.normal.chrome, 13.0, 0.25),
         ("text edit", &t.text_edit.looks.normal.chrome, 13.0, 0.25),
-        ("checkbox", &t.checkbox.unchecked.normal.chrome, 13.0, 0.25),
+        (
+            "checkbox",
+            &t.checkbox.toggle.unchecked.normal.chrome,
+            13.0,
+            0.25,
+        ),
         ("tooltip", &t.tooltip.panel, 13.0, 0.25),
         ("menu", &t.menu.panel, 17.0, 0.25),
         ("picker popup", &t.color_picker.popup.panel, 17.0, 0.25),

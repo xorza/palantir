@@ -40,7 +40,8 @@ fn a_held_set_reads_as_its_chord_twin() {
 /// Which presses a chord matches. The command modifier matches either case of its letter and
 /// beside a held macOS Control; an extra or other modifier refuses it, and macOS Control refuses a
 /// bare key. A non-Latin layout reaches a command chord through the physical key, which neither
-/// an ASCII logical key nor a press without a command modifier consults.
+/// an ASCII letter nor a press without a command modifier consults. A digit whose Shift types a
+/// symbol reaches one too, and the chord on the symbol still matches.
 #[test]
 fn a_chord_matches_by_its_modifiers_and_key() {
     let press = |key: Key, mods: Modifiers, physical: Key, text: char| KeyPress {
@@ -51,6 +52,8 @@ fn a_chord_matches_by_its_modifiers_and_key() {
         text: KeyText::from_char(text),
     };
     let non_latin_z = |mods| press(Key::Char('ζ'), mods, Key::Char('z'), 'ζ');
+    let shifted_one = |mods| press(Key::Char('!'), mods, Key::Char('1'), '!');
+    let command_shift = |key| Shortcut::new(ShortcutMods::CTRL | ShortcutMods::SHIFT, key);
     let cut = Shortcut::ctrl('X');
     let undo = Shortcut::ctrl('Z');
     let cases = [
@@ -118,6 +121,42 @@ fn a_chord_matches_by_its_modifiers_and_key() {
             "Dvorak semicolon at physical Z",
             undo,
             press(Key::Char(';'), primary_mod(), Key::Char('z'), ';'),
+            false,
+        ),
+        (
+            "command, Shift and a digit",
+            command_shift(Key::Char('1')),
+            shifted_one(primary_shift_mod()),
+            true,
+        ),
+        (
+            "the symbol Shift types",
+            command_shift(Key::Char('!')),
+            shifted_one(primary_shift_mod()),
+            true,
+        ),
+        (
+            "another digit",
+            command_shift(Key::Char('2')),
+            shifted_one(primary_shift_mod()),
+            false,
+        ),
+        (
+            "Shift and a digit, no command",
+            Shortcut::new(ShortcutMods::SHIFT, Key::Char('1')),
+            shifted_one(Modifiers::SHIFT),
+            false,
+        ),
+        (
+            "command and a digit key that types a symbol, no Shift",
+            Shortcut::ctrl('1'),
+            press(Key::Char('&'), primary_mod(), Key::Char('1'), '&'),
+            false,
+        ),
+        (
+            "command, Shift and a letter on another key",
+            command_shift(Key::Char('z')),
+            press(Key::Char('Y'), primary_shift_mod(), Key::Char('z'), 'Y'),
             false,
         ),
     ];
@@ -208,6 +247,24 @@ fn the_label_follows_each_platforms_convention() {
             native,
             "`Display` is this build's label"
         );
+    }
+
+    let shifted = ShortcutMods::CTRL | ShortcutMods::SHIFT;
+    for (mods, mac, windows, linux) in [
+        (shifted, "⇧⌘", "Ctrl+Shift", "Ctrl+Shift"),
+        (meta, "⌘", "Win", "Super"),
+        (
+            all | meta,
+            "⌥⇧⌘",
+            "Ctrl+Shift+Alt+Win",
+            "Ctrl+Shift+Alt+Super",
+        ),
+        (ShortcutMods::NONE, "", "", ""),
+    ] {
+        let labels = [Platform::Mac, Platform::Windows, Platform::Linux]
+            .map(|platform| mods.label(platform).to_string());
+        assert_eq!(labels, [mac, windows, linux]);
+        assert_eq!(mods.to_string(), mods.label(PLATFORM).to_string());
     }
 }
 

@@ -37,7 +37,7 @@ fn route_splits_by_axis_and_moves_only_a_pure_vertical_turn() {
         x: Some(row),
         y: Some(page),
     };
-    let cases: [Case; 8] = [
+    let cases: [Case; 9] = [
         (
             "diagonal pixels, two rows",
             split,
@@ -66,11 +66,18 @@ fn route_splits_by_axis_and_moves_only_a_pure_vertical_turn() {
             ],
         ),
         (
-            "a pure vertical turn with no y row pans the x row",
+            "a vertical wheel turn with no y row pans the x row",
+            row_x,
+            [0.0, 0.0],
+            [0.0, 2.0],
+            [at(row, [0.0, 0.0], [2.0, 0.0]), None],
+        ),
+        (
+            "a vertical swipe with no y row pans nothing",
             row_x,
             [0.0, 5.0],
-            [0.0, 2.0],
-            [at(row, [5.0, 0.0], [2.0, 0.0]), None],
+            [0.0, 0.0],
+            [None, None],
         ),
         (
             "a horizontal turn reaches the x row as it came",

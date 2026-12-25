@@ -75,7 +75,32 @@ impl Drag {
     /// One-frame edge: the latched drag ended, by its release or cut off: the commit edge of a
     /// widget whose value moved as it was dragged.
     #[inline]
-    pub(crate) const fn ended(self) -> bool {
+    pub const fn ended(self) -> bool {
         matches!(self, Self::Stopped | Self::Cut)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::primitives::input::interaction::drag::Drag;
+    use glam::Vec2;
+
+    /// Each phase answers to its own reads: a live one has a delta, and an end is a release or a
+    /// cut.
+    #[test]
+    fn each_phase_answers_its_reads() {
+        let delta = Vec2::new(3.0, 4.0);
+        // The phase, then `is_live`, `started`, `stopped` and `ended`.
+        for (drag, reads) in [
+            (Drag::None, [false; 4]),
+            (Drag::Started { delta }, [true, true, false, false]),
+            (Drag::Active { delta }, [true, false, false, false]),
+            (Drag::Stopped, [false, false, true, true]),
+            (Drag::Cut, [false, false, false, true]),
+        ] {
+            let got = [drag.is_live(), drag.started(), drag.stopped(), drag.ended()];
+            assert_eq!(got, reads, "{drag:?}");
+            assert_eq!(drag.delta(), reads[0].then_some(delta), "{drag:?}");
+        }
     }
 }

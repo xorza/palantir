@@ -68,6 +68,14 @@ impl ShortcutMods {
         }
     }
 
+    /// The label `platform` shows, as [`Shortcut::label`] is.
+    const fn label(self, platform: Platform) -> ModsLabel {
+        ModsLabel {
+            mods: self,
+            platform,
+        }
+    }
+
     /// The modifiers a person holds on this platform to press this chord, as a host reports them.
     pub(crate) const fn held(self) -> Modifiers {
         Modifiers::from_bits_truncate(self.held_on(PLATFORM).0)
@@ -107,6 +115,13 @@ impl Shortcut {
     /// which never matches ASCII. For a **non-ASCII** `Char` with a command modifier, retry
     /// against the layout-independent [physical key] ([`KeyPress::physical`]); Dvorak / AZERTY
     /// still produce ASCII and are untouched.
+    ///
+    /// **Shift over a digit:** on many layouts it types a symbol, so `Ctrl+Shift+1` arrives as `!`.
+    /// With a command modifier and Shift, the physical digit is tried too, as Qt counts a key
+    /// unshifted
+    /// ([`possibleKeyCombinations`](https://github.com/qt/qtbase/blob/dev/src/plugins/platforms/windows/qwindowskeymapper.cpp)),
+    /// so one press can match a chord on `1` and one on `!`. Refused: such a chord as an error where
+    /// it is built, which takes it from layouts whose Shift types the digit.
     pub fn matches(self, press: KeyPress) -> bool {
         self.matches_on(press, PLATFORM)
     }
@@ -125,7 +140,7 @@ impl Shortcut {
         }
         chord.mods.has_command()
             && press
-                .layout_retry()
+                .physical_retry()
                 .is_some_and(|physical| chord.matches_key(physical, press.mods))
     }
 
@@ -359,6 +374,53 @@ impl fmt::Display for Shortcut {
     }
 }
 
+/// The modifiers as [`Shortcut`]'s label writes them before its key: `⇧⌘` on macOS, else
+/// `Ctrl+Shift`; [`ShortcutMods::NONE`] writes nothing.
+impl fmt::Display for ShortcutMods {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.label(PLATFORM).fmt(f)
+    }
+}
+
+/// What [`ShortcutMods::label`] returns.
+#[derive(Clone, Copy, Debug)]
+struct ModsLabel {
+    mods: ShortcutMods,
+    platform: Platform,
+}
+
+impl fmt::Display for ModsLabel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mods = self.mods.held_on(self.platform);
+        if self.platform.labels_with_symbols() {
+            // Canonical macOS order ⌥ ⇧ ⌘ <key>; the primary modifier is Cmd there,
+            // so it sits last.
+            let symbols = [
+                (ShortcutMods::ALT, "⌥"),
+                (ShortcutMods::SHIFT, "⇧"),
+                (ShortcutMods::CTRL, "⌘"),
+            ];
+            return symbols
+                .into_iter()
+                .filter(|&(flag, _)| mods.contains(flag))
+                .try_for_each(|(_, symbol)| f.write_str(symbol));
+        }
+        let names = [
+            (ShortcutMods::CTRL, "Ctrl"),
+            (ShortcutMods::SHIFT, "Shift"),
+            (ShortcutMods::ALT, "Alt"),
+            (ShortcutMods::META, self.platform.super_label()),
+        ];
+        let mut separator = "";
+        for (_, name) in names.into_iter().filter(|&(flag, _)| mods.contains(flag)) {
+            f.write_str(separator)?;
+            f.write_str(name)?;
+            separator = "+";
+        }
+        Ok(())
+    }
+}
+
 /// What [`Shortcut::label`] returns.
 #[derive(Clone, Copy, Debug)]
 struct ShortcutLabel {
@@ -369,46 +431,10 @@ struct ShortcutLabel {
 impl fmt::Display for ShortcutLabel {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Shortcut { mods, key } = self.shortcut;
-        let mods = mods.held_on(self.platform);
-        if self.platform.labels_with_symbols() {
-            // Canonical macOS order ⌥ ⇧ ⌘ <key>; the primary modifier is Cmd there,
-            // so it sits last.
-            if mods.contains(ShortcutMods::ALT) {
-                f.write_str("⌥")?;
-            }
-            if mods.contains(ShortcutMods::SHIFT) {
-                f.write_str("⇧")?;
-            }
-            if mods.contains(ShortcutMods::CTRL) {
-                f.write_str("⌘")?;
-            }
-            return write_key(f, key, self.platform);
+        mods.label(self.platform).fmt(f)?;
+        if !mods.is_empty() && !self.platform.labels_with_symbols() {
+            f.write_str("+")?;
         }
-        let mut first = true;
-        let separator = |f: &mut fmt::Formatter<'_>, first: &mut bool| -> fmt::Result {
-            if !*first {
-                f.write_str("+")?;
-            }
-            *first = false;
-            Ok(())
-        };
-        if mods.contains(ShortcutMods::CTRL) {
-            separator(f, &mut first)?;
-            f.write_str("Ctrl")?;
-        }
-        if mods.contains(ShortcutMods::SHIFT) {
-            separator(f, &mut first)?;
-            f.write_str("Shift")?;
-        }
-        if mods.contains(ShortcutMods::ALT) {
-            separator(f, &mut first)?;
-            f.write_str("Alt")?;
-        }
-        if mods.contains(ShortcutMods::META) {
-            separator(f, &mut first)?;
-            f.write_str(self.platform.super_label())?;
-        }
-        separator(f, &mut first)?;
         write_key(f, key, self.platform)
     }
 }

@@ -1,679 +1,110 @@
 # Review: palantir
 
-The whole crate, its derive crate and its showcase, at `146e1eabd`, with most weight on who owns what and
-on what calls what. Each shipped module was read, a few large files in part, and many tests by name alone,
-so nothing here says that those are strong. Each defect marked **seen** was reproduced at that commit by a
-throwaway test, and the number beside it is what the test printed. An unmarked one comes from reading and
-a hand trace, and its test is written first and must fail before the fix. An expected value is derived by
-hand: a test that disagrees on its first run means the value is derived again, not pasted.
-
-Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `gpu/…`) is under
-`src/`, and `ps/` is `palantir-showcase/`. A name such as `UI-1` is an item of the plan, and each
-has one entry there.
-
-- [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 1 batch, 9 items
-
-# Part 1: Proposal
-
-The crate's shape is right and stays. No import runs against the stated module order, ownership is a
-tree with no cycle, no shared handle has to go, and one frame path serves every host. What is wrong
-is smaller and repeats: a fact is read from the wrong moment, or a key leaves out what it stands for.
-The target gives each such fact one place where it is checked. It moves no layer.
-
-**No decision waits for an answer.** The ones that change the public API or what a person sees were put
-to the owner and stand with the others under [Decisions](#decisions).
-
-## Root causes
-
-Ordered by what they cost a person using an app.
-
-1. **What a key names is not what is painted.** Damage, the cascade skip and the paint-only frame
-   each compare a key and trust it. The skip leaves out the offer a node was measured at, a run's cut
-   and its padding, the icon set and the image a retained tree draws, and the rounding the composer
-   does before a zoom. (LAY-1, DMG-1, DMG-2, REN-1, SHP-1, SHP-2, SHP-3; DMG-3, API-2, API-3, API-6
-   and REN-3 are why no test saw them)
-2. **The end of a gesture shares a frame with what it ends.** A frame shows one state a button, so a
-   close filed in the first of two frames is overwritten by the second. (EDT-3, EDT-5, HRN-3, HRN-4)
-3. **A pass reads the last layout, and nothing asks whether this one kept it true.** Hover, a
-   scroll's clamp, a popup's anchor, a strip's overflow and a nested scroll's place all come from the
-   layout before. When the new one moves them, the frame ends and no other is asked for. (UI-1,
-   DOC-1, DOC-2, DOC-5, OVL-6)
-4. **"No width binds" is taken for "the natural shape is right".** It is right for a run of one line
-   only. The same gap in the drivers offers an endless width where a finite one is known. (TXT-2,
-   TXT-3, LAY-2, LAY-3)
-5. **A fact about an overlay is inferred from a stand-in**: "Escape is mine" from "no scope claims
-   it", "opened" from "had no rect", "the keyboard opened it" from "the ring shows". Each is wrong in
-   a case a person reaches. (OVL-1, OVL-2, OVL-3, OVL-4, OVL-9, OVL-10)
-6. **A value is fixed when it is asked for, or kept at the wrong scope.** A delayed repaint asked by
-   each record piles up; a screenshot takes the size of the ask; the per-host image share is reset per
-   window; window facts of a frame and of the window share one life. (FRM-1, FRM-2, OWN-1, OWN-2,
-   OWN-3, OWN-4)
-7. **Shader ends and seams have no coverage test**, so goldens record what is drawn, right or not.
-   (ATL-1, ATL-3, ATL-4, REN-2, PRM-5)
-8. **A value widget writes more than it was given.** It rebuilds a whole color from bytes, rounds a
-   step away, or stores a stand-in for a value it cannot show. (THM-1, THM-2, EDT-4, EDT-5, EDT-6,
-   EDT-7, PRM-3, PRM-4)
-
-The rest are single faults with no common cause; the plan holds them beside the code they touch.
-
-## Data structures
-
-Every type below is new or changed. A field not shown is unchanged, and `// …` stands for those. No
-type here is `pub` unless it says so. Derives follow the neighbors in the file: `Debug` on all,
-`Clone, Copy, PartialEq` on the plain ones.
-
-### Keys that name what is painted
-
-```rust
-// src/primitives/layout/offer.rs
-/// The offers one measure answers alike under, as one value: the bound it holds from, or the offer
-/// itself where it holds at that alone or is unbounded.
-pub(crate) const fn class(stable_from: f32, offer: f32) -> f32;
-
-// src/layout/plane_layout.rs
-pub(crate) struct PlaneLayout {
-    pub(crate) rect: Vec<Rect>,
-    /// Per node, the `offer::class` it was measured at, per axis.
-    pub(crate) offer_class: Vec<Size>,
-    /// Over `rect` and `offer_class`.
-    output_hash: ContentHash,           // was rect_hash
-    // …
-}
-impl PlaneLayout {
-    /// Fills `offer_class` from what the measure left and hashes it with the final rects: the one
-    /// writer of both.
-    pub(super) fn finish(&mut self, measure: &MeasureCols);        // was hash_rects
-}
-
-// src/cascade/cascade_input_hash.rs
-impl CascadeInputHash {
-    pub(crate) fn finish(prefix: &Hasher, layout_rect: Rect, offer_class: Size,
-                         outside: Option<Size>, invisible: bool) -> Self;
-}
-```
-
-A node's inner rects follow from its authoring, its own rect **and the class of its offer**.
-`PlaneLayout::finish` writes the whole column in the loop that hashes the rects, from
-`MeasureCols::{stable_from, available}`, so no node keeps a stale class. For that
-`restore_after_cache_hit` brings the two columns back on every hit, not under `cache_rebuild` alone. A
-node below a collapsed one was never measured; its class is the NaN of `UNMEASURED`, the same bits each
-frame, as the column is hashed by its bits.
-
-```rust
-// src/ui/frame_runtime/mod.rs
-pub(super) struct RecordBaseline {
-    /// Sets freed: a retained tree may draw one.
-    pub(super) icon_epoch: u32,
-    /// Registered images rewritten or freed.
-    pub(super) image_epoch: u32,
-    // …
-}
-
-// src/icons/icon_registry/mod.rs
-struct Inner { slots: Vec<Slot>, free: Vec<u16>, released: Vec<IconSetId>, epoch: u32 }
-impl IconRegistry { pub(crate) fn epoch(&self) -> u32; }      // counts drains that freed a set, wrapping
-
-// src/image_registry/mod.rs
-pub(crate) struct ImageRegistry { inner: Rc<RegistryInner> }
-struct RegistryInner { store: Option<Rc<dyn ImageStore>>, epoch: Cell<u32> }
-impl ImageRegistry { pub(crate) fn epoch(&self) -> u32; }     // counts `ImageHandle::update` and frees
-
-// src/scene/node/panel_extras.rs
-impl PanelExtras {
-    /// Whether measure and arrange read nothing but defaults here; a transform is not theirs.
-    pub(crate) fn is_layout_default(&self) -> bool;
-}
-```
-
-A paint-only frame runs only under an unmoved baseline, and `take_frame_plan` compares the whole
-struct, so a field added there cannot be forgotten.
-
-```rust
-// src/cascade/mod.rs
-pub(crate) struct OwnedPaint {
-    /// What the pixels follow from, taken past the row's own hash: a text row's shaped key and its
-    /// block's unclipped screen rect, any other row's unclipped screen rect.
-    pub(crate) truth: ContentHash,
-    // …
-}
-// src/cascade/paint_rect.rs
-/// What a run's pixels follow from that its content hash leaves out: the padding that places an
-/// anchored run, and the shape measure gave it.
-fn run_state(anchor: TextAnchor, padding: Spacing, shaped: ShapedText) -> ContentHash;
-```
-
-`truth` exists for the oracle alone, so a wrong row hash is no longer wrong on both sides.
-
-### What a pass read from the layout before it
-
-```rust
-// src/ui/layout_reads.rs
-/// What this pass took from the layout before it, checked against the layout it made. Cleared as a
-/// pass opens, capacity kept.
-#[derive(Default)]
-pub(crate) struct LayoutReads { scrolls: Vec<ScrollHold>, anchors: Vec<AnchorRead> }
-impl LayoutReads {
-    pub(crate) fn clear(&mut self);
-    pub(crate) fn hold_scroll(&mut self, hold: ScrollHold);
-    pub(crate) fn anchor(&mut self, widget: WidgetId, rect: Option<Rect>);
-    /// Whether the layout just made leaves any of them false.
-    pub(crate) fn is_stale(&self, arranged: &Arranged) -> bool;
-}
-/// A settled scroll recorded away from its start.
-pub(crate) struct ScrollHold { outer: WidgetId, bars: ScrollbarsDef, content_margin: Spacing }
-/// Where an open overlay hung from; `None` where its trigger had no rect yet.
-struct AnchorRead { widget: WidgetId, rect: Option<Rect> }
-
-// src/scene/scrollbars_def.rs
-impl ScrollbarsDef {
-    /// The farthest settled offset over `content` in a box `outer`, `margin` past its far edges.
-    /// The one formula: `ScrollState::natural_bounds` calls it too.
-    pub(crate) fn farthest(&self, outer: Size, content: Size, margin: Spacing) -> Vec2;
-}
-
-// src/input/mod.rs
-impl Input {
-    /// Whether the pointer hovers another widget than the last record pass read.
-    #[must_use]
-    pub(crate) fn settle(&mut self) -> bool;
-}
-// src/ui/frame_runtime/mod.rs
-pub(crate) struct FrameRuntime { hovers_carried: u8, /* … */ }
-impl FrameRuntime {
-    /// Whether a hover this frame's own layout moved takes the next frame; at most
-    /// `MAX_CARRIED_HOVERS` = 8 in a row, then an error in the log.
-    pub(super) fn carry_hover(&mut self, moved: bool) -> bool;
-}
-```
-
-One list a window and one check a pass. A stale read asks for a relayout, the route that exists and
-is bounded by `MAX_CARRIED_RELAYOUTS`. Hover takes the next frame and not a second pass, as a widget
-that hides while hovered would otherwise swing inside one frame. Bounds: a hold for each scroll away
-from its start, an anchor for each open overlay.
-
-```rust
-// src/widgets/scroll/viewports.rs
-pub(super) struct Viewports { stamp: PassStamp, cur: Vec<Viewport>, last: Vec<Viewport> }
-struct PassStamp { frame: u64, pass: RecordPass }
-impl Viewports {
-    /// The innermost scroll around focus that can move along `axis`, as the wheel would reach it.
-    pub(super) fn key_owner(&self, ui: &Ui, axis: Axis) -> Option<WidgetId>;
-}
-// src/widgets/tabs/tab_strip.rs
-struct StripState {
-    /// Whether the chevron stood beside the band the rects were read from.
-    chevron: bool,
-    // …
-}
-```
-
-`last` always holds the scrolls of the layout being read. A chip counts as shown only when the band
-that panned to it is the band that was drawn.
-
-### Text: the width that binds
-
-```rust
-// src/text/wrap/mod.rs
-pub(super) enum WrapCommit { /** One line that nothing cuts. */ Root, Bound(WrapBound) }
-impl WrapBound {
-    /// The largest width a key holds: cuts nothing, and still keeps to one line.
-    pub(super) const WIDEST: f32;
-}
-impl TextWrap {
-    /// What a run shapes at under `offered_px`, `None` where nothing binds.
-    pub(super) fn commit(self, offered_px: Option<f32>, halign: HAlign,
-                         root: impl FnOnce() -> TextRoot) -> WrapCommit;
-}
-
-// src/text/system.rs
-struct TextReuseEntry { natural: Option<WrapSlot>, /* … */ }
-impl TextSystem {
-    /// The run as an intrinsic query sees it: the root, or a truncating run's first line.
-    pub(crate) fn natural(&mut self, slot: TextRunSlot, request: TextShapeRequest<'_>,
-                          wrap: TextWrap) -> TextRoot;
-}
-```
-
-`commit` is the one decision, for layout and for the probe:
-
-| policy | offer | root | answer |
-|---|---|---|---|
-| truncating | any | one line that fits | `Root` |
-| truncating | `Some(w)` | else | `Bound(w)`, as now |
-| truncating | `None` | several lines | `Bound(WIDEST)` |
-| `SingleLine`, `Scroll` | any | one line | `Root` |
-| `SingleLine`, `Scroll` | any | several lines | `Bound(root width + 1)`, fit `Wrap` |
-| wrapping | `Some(w)` | any | as now |
-| wrapping | `None` | one line, several | `Root`, `Bound(root width + 1)` |
-
-The extra pixel keeps a line whose float sum lands on the bound from wrapping, and moves nothing, as
-queries subtract the run's left edge. `FittedWrap`, `TextWrap::fitted` and `TextSystem::root` go.
-
-```rust
-// src/text/subpixel_origin.rs
-pub(crate) struct SubpixelOrigin { /** `y` is the nearest row. */ pub(crate) pixel: IVec2, pub(crate) x_bin: u8 }
-```
-
-### Frames, window facts and screenshots
-
-```rust
-// src/window/window_frame_state.rs
-/// What holds for one frame; cleared as its output drains.
-pub(crate) struct WindowEdges { pub(crate) close_requested: bool, pub(crate) shown_again: bool }
-/// Where the window sits, as of the last frame the host tried.
-pub(crate) struct WindowPlace { pub(crate) placement: WindowPlacement, pub(crate) restored_size: Option<Size> }
-pub(crate) struct WindowFrameState {
-    pub(crate) edges: WindowEdges,
-    pub(crate) place: WindowPlace,
-    pub(crate) screenshot: Option<Box<Screenshot>>,
-}
-
-// src/window/screenshot.rs
-pub(crate) struct ScreenshotRequest {
-    /// Logical, as asked; `None` is the whole window of the frame that paints it.
-    pub(crate) region: Option<Rect>,
-    pub(crate) id: ScreenshotId,
-}
-// src/ui/window_frames/present/screenshot_lane.rs
-/// Every image the window owes, asked or on its way back: at most `MAX_PENDING_SCREENSHOTS`.
-pub(crate) struct ScreenshotLane {
-    asks: Vec<ScreenshotRequest>,
-    pending: VecDeque<PendingScreenshot>,
-    next: Option<ScreenshotId>,
-}
-impl ScreenshotLane {
-    pub(crate) fn ask(&mut self, region: Option<Rect>) -> Result<ScreenshotId, ScreenshotError>;
-}
-
-// src/ui/host_seam.rs
-pub(crate) struct HostSeam { screenshots: ScreenshotLane, /* … */ }
-
-// src/ui/window_frames/mod.rs
-pub(crate) struct WindowSpec {
-    /// The first frame's target and scale where the host knows them; `None` for an offscreen host.
-    pub(crate) opens_at: Option<FrameSpec>,
-    // …
-}
-impl FrameRuntime {
-    pub(super) fn new(preferences: ResolvedPreferences) -> Self;
-}
-// src/ui/frame_runtime/wakes.rs                                    in place of wake.rs
-/// When the window next frames with nobody asking.
-pub(super) struct Wakes {
-    /// The soonest `request_repaint_after` of the last record: a full record. The next one clears it.
-    record: Option<Duration>,
-    /// The next step of a paint animation: a paint-only frame. Set as each frame closes.
-    step: Option<Duration>,
-}
-pub(super) struct FiredWakes { pub(super) record: bool, pub(super) step: bool }
-impl Wakes {
-    pub(super) fn ask_record(&mut self, at: Duration);              // the sooner one stays
-    pub(super) const fn set_step(&mut self, at: Option<Duration>);
-    /// The later of the two where they stand less than `refresh` apart, so one frame serves both.
-    pub(super) fn next(&self, refresh: Duration) -> Option<Duration>;
-    pub(super) fn take(&mut self, now: Duration) -> FiredWakes;
-    pub(super) const fn clear(&mut self);
-}
-
-// src/ui/window_frames/present/mod.rs
-pub(crate) struct CpuFrame<'f> { pub(crate) recorded: RecordedFrame, pub(crate) built: Option<BuiltFrame<'f>> }
-pub(crate) enum BuiltFrame<'f> { CopyBackbuffer, Paint(PaintJob<'f>) }
-// src/host/host_device.rs
-impl HostDevice {
-    /// `None` where nothing paints or the device is lost.
-    pub(crate) fn to_submit<'f>(&self, built: Option<BuiltFrame<'f>>) -> Option<BuiltFrame<'f>>;
-    pub(crate) fn submit(..) -> PresentDamage;                // no longer an `Option`
-}
-```
-
-The drain clears `edges` and leaves `place`. The bound of 8 is `asks.len() + pending.len()`, so
-`WindowRequests::{screenshots, screenshots_owed, next_screenshot}` go with the three places that
-restated the count. A frame with nothing to paint is `built: None`, not a variant each host filters.
-
-### Overlays
-
-```rust
-// src/input/scopes.rs
-impl Scopes {
-    /// Whether `owner` itself holds the grant; never the answer for content outside every scope.
-    pub(super) fn grants(&self, class: KeyClass, owner: WidgetId) -> bool;
-    /// The last recorded root on the blocking plane.
-    pub(super) fn blocking_root(&self, cascade: &Cascade) -> Option<WidgetId>;
-}
-// src/input/focus.rs
-impl Focus { /** A key acted on the focused widget: its ring shows. */ pub(super) const fn acted_by_key(&mut self); }
-// src/cascade/mod.rs
-impl Cascade {
-    /// Focus below the blocking plane, or none, enters the overlay that blocks.
-    pub(crate) fn tab_domain(&self, focused: Option<WidgetId>, blocking: Option<(Plane, WidgetId)>) -> TabDomain;
-    /// Whether a row over `widget` at `pos`, not inside it, passes `filter`.
-    pub(crate) fn is_covered(&self, pos: Vec2, widget: WidgetId, filter: impl Fn(Sense) -> bool) -> bool;
-}
-// src/ui/mod.rs
-impl Ui {
-    pub(crate) fn shortcut_granted_to(&mut self, owner: WidgetId, shortcut: impl Into<Shortcut>) -> bool;
-    /// The one way a key activates a control.
-    pub(crate) fn activate_by_key(&mut self, response: &mut Response);
-}
-// src/widgets/menu/mod.rs
-pub struct TriggerOwned { trigger: TriggerSource, at_pointer: bool }              // private fields, as now
-/// `Id` is resolved as the menu shows, so its rect and its disabled state are this frame's.
-enum TriggerSource { Response(TriggerFrame), Id(WidgetId) }
-// src/primitives/layout/anchor/mod.rs
-impl Anchor { /** Placed at `point`, with the room the asked rect gives. */ pub(crate) fn held_at(self, point: Vec2) -> Self; }
-```
-
-"Opened" has one definition, in `OverlayScope::claim`: seen now, and `Cascade::root_of(owner)` is
-`None` from the last pass.
-
-### Strokes, coverage and the zoom
-
-```rust
-// src/renderer/frontend/composer/transform_stack.rs
-impl TransformStack {
-    /// `rect` scaled by the zoom and the display and landed per `edges`, then moved exactly.
-    pub(super) fn physical_rect(&self, rect: Rect, edges: EdgeRounding) -> Rect;   // signature as now
-}
-// src/shape/geometry/arc_geometry/mod.rs
-pub(crate) struct ArcGeometry { pub(crate) local_rect: Option<Rect>, pub(crate) start_angle: f32, pub(crate) extent: ArcExtent }
-/// A closed arc has no ends, so an undashed stroke of it takes no cap.
-pub(crate) enum ArcExtent { Sweep(f32), Closed }
-```
-
-```wgsl
-// curve_pipeline/shader.wgsl, in place of cap_t: the signed distance past each end along the tangent,
-// negative inside, -1e4 for an end this instance does not have.
-@location(1) ends: vec2<f32>,
-@location(n) @interpolate(flat) cap_reach: f32,       // 0 for butt, half the width for square and round
-// primitives/wgsl/antialias.wgsl: coverage at `d` from the edge of a shape whose half-width is `half_width`.
-fn palantir_shape_coverage(d: f32, half_width: f32) -> f32
-```
-
-A polyline joint tiles the plane with half-open regions, tested at the exact pixel center. With `x` the
-pixel from the joint, `d_a` the direction into it, `d_b` out of it and `n = d_a + d_b`:
-
-| piece | keeps |
-|---|---|
-| the segment that ends there | `dot(x, d_a) <= 0` and `dot(x, n) <= 0` |
-| the segment that starts there | `dot(x, d_b) > 0` and `dot(x, n) > 0` |
-| the join | `dot(x, d_a) > 0` and `dot(x, d_b) <= 0` |
-
-`CurveInstance`'s `t0, t1` lanes hold the segment's own unit direction for `CurveKind::SEGMENT`, whose
-range is always 0 to 1, so both sides test one f32 value.
-
-### The device
-
-```rust
-// src/gpu/resource/wgpu_image_store.rs
-/// What one display frame may still write, over every window.
-struct FrameShare { frame: u64, left: u32 }
-// ImageStore::advance_streams(&self, frame: u64): `frame` is the shared text clock's reading.
-
-// src/gpu/atlas/scratch_cache/mod.rs
-impl ScratchCache {
-    /// Whether a texture of `held` serves an item of `size`: covers it within `REUSE_AREA_FACTOR`.
-    fn serves(&self, held: UVec2, size: UVec2) -> bool;
-    pub(crate) fn holds(&self, id: ScratchId, size: UVec2) -> bool;
-}
-impl AtlasPool { /** False too where `size` now belongs on a page. */ pub(crate) fn scratch_holds(&self, id: ScratchId, size: UVec2) -> bool; }
-
-// src/gpu/wgpu_backend/render_stream.rs
-impl RenderStream { /** Drop what no coming frame reads: a stale backbuffer, the canvases. */ pub(crate) fn purge(&mut self); }
-
-// src/gpu/frame/gpu_timings/mod.rs
-impl GpuTimings { /** `Off` on a device that writes no timestamps. */ pub(crate) fn new(gpu: &Gpu, period_ns: f32, features: wgpu::Features) -> Self; }
-//   the `WallClock` variant and `for_runs` move behind `internals`; `query_tracer::Slot` gains `frame: u64`
-
-// src/gpu/gpu_paint/gpu_views.rs
-pub(crate) struct GpuViewEntry { recorded_at: u64, /* … */ }
-impl GpuViews { pub(crate) fn sweep(&mut self, removed: &WidgetIdSet, frame: u64); }
-
-// src/gpu/wgpu_backend/frame_painter.rs
-/// One frame's passes, recorded: the backend read, and what the frame fixes for all of them.
-pub(super) struct FramePainter<'a> {
-    backend: &'a WgpuBackend,
-    pipelines: PassPipelines<'a>,
-    effect_kinds: &'a [KindId],
-    blit: &'a wgpu::RenderPipeline,
-    buffer: &'a RenderBuffer,
-    viewport: ViewportPush,
-    target: FrameTarget<'a>,
-    out: RenderTarget<'a>,
-    surface_view: Option<&'a wgpu::TextureView>,
-    clear: wgpu::Color,
-    scissors: &'a RepaintScissors,
-}
-struct Segment { segment: MainSegment, runs: RunSpan, load: ColorLoad }
-impl<'a> FramePainter<'a> {
-    pub(super) fn record(&self, encoder: &mut wgpu::CommandEncoder, timings: &mut GpuTimings) -> MainPassRecord;
-}
-// src/gpu/wgpu_backend/atlases.rs
-/// The pool, its textures and the group that binds them, committed in one order.
-pub(super) struct Atlases { pool: AtlasPool, textures: AtlasTextures, group: AtlasGroup }
-impl Atlases { pub(super) fn commit(&mut self, ctx: &mut GpuCtx<'_>); }
-
-// src/gpu/resource/viewed_texture.rs
-/// A texture and its default view, made together and replaced together.
-pub(crate) struct ViewedTexture { pub(crate) texture: wgpu::Texture, pub(crate) view: wgpu::TextureView }
-impl ViewedTexture { pub(crate) fn new(gpu: &Gpu, spec: TargetSpec<'_>) -> Self; }
-// src/gpu/texel.rs
-pub(crate) struct TexelRegion<'a> { pub(crate) texture: &'a wgpu::Texture, pub(crate) rect: URect }
-impl TexelRegion<'_> { pub(crate) fn copy_onto(self, encoder: &mut wgpu::CommandEncoder, to: &wgpu::Texture, at: UVec2); }
-```
-
-`FrameSteps`, `FrameDraw`, `MainPass`, `SegmentPass`, `staging_target::Target` and
-`atlas_textures::Bound` go.
-
-### Effects
-
-```rust
-// src/effect/effect_registry.rs
-/// The effect a shape paints; `paints` is `None` where its alternative is nothing.
-pub(crate) struct ResolvedEffect { pub(crate) paints: Option<EffectId>, pub(crate) image_slots: u8 }
-impl EffectRegistry { pub(crate) fn resolve(&self, name: CheckedEffectName, reductions: Reductions) -> ResolvedEffect; }
-// LoadedEffect::image_slots goes; `module.image_slots` is the one copy, and a name keeps it as it
-// keeps its types.
-```
-
-### Fields, numbers and colors
-
-```rust
-// src/widgets/bound_num/mod.rs
-impl BoundNum<'_> {
-    /// Past the slot's range it is the nearest end; `None` for text that is no number.
-    fn parse(&self, text: &str) -> Option<Num>;
-    /// What one arrow moves this value by: `step`, at least 1 on an integer; with no step `free`, at
-    /// least one unit of the last decimal.
-    pub(crate) fn arrow_step(&self, step: Option<f64>, free: f64, decimals: usize) -> f64;
-}
-// src/widgets/drag_value/mod.rs
-struct Scrub { /** The stored bits the scrub began from. */ origin: Num, speed: f64, travel: f32 }
-struct ScrubEnd { changed: bool, committed: bool }
-impl Scrub {
-    /// End the scrub where it stands. The release and the editor's opening both call it.
-    fn end(self, value: &mut BoundNum<'_>, rule: StoreRule) -> ScrubEnd;
-}
-// src/widgets/text_edit/session.rs
-/// Whether the field is in a session, and what the session owes: the one copy.
-pub(super) struct EditSession { last: SessionPass, commit_pending: bool }
-/// What one pass tells the session: `held` is focus or the field's own open menu.
-pub(super) struct SessionInput { frame: u64, held: bool, disabled: bool, changed: bool, ended: Option<EditEnd> }
-pub(super) struct SessionOutcome { pub(super) gained: bool, pub(super) lost: bool, pub(super) committed: bool }
-impl EditSession {
-    fn was_held(&self, frame: u64) -> bool;
-    fn roll(&mut self, pass: SessionInput) -> SessionOutcome;
-    fn forget(&mut self);
-}
-// src/widgets/color_picker/mod.rs
-/// `settled` itself where it reads as `number`, so a scrub back keeps the digits the chip hides.
-fn named(number: i64, top: f32, settled: f32) -> f32;
-fn with_channel(shown: RgbaF32, settled: RgbaF32, channel: usize, byte: u8) -> RgbaF32;
-// src/widgets/splitter/mod.rs
-struct Seam { /** The first pane as arranged. */ first: f32, /** Both panes' extents. */ span: f32, min_pane: f32, min_ratio: f32 }
-impl Seam { fn size_at(self, shape: SplitSize, first: f32) -> SplitSize; }
-struct SeamDrag { first: f32, start: SplitSize }
-
-// src/theme/{toggle,checkbox,radio,switch}.rs                                    (public)
-pub struct ToggleTheme { pub unchecked: StatefulLook, pub checked: StatefulLook, pub indicator: RgbaF32,
-                         pub box_size: f32, pub gap: f32, pub defaults: SlotDefaults }
-pub struct CheckboxTheme { pub toggle: ToggleTheme, pub check_width: f32, pub check_points: [Vec2; 3] }
-pub struct RadioTheme { pub toggle: ToggleTheme, pub dot_inset: f32 }
-pub struct SwitchTheme { pub toggle: ToggleTheme, pub knob_unchecked: RgbaF32, pub knob_inset: f32, pub track_aspect: f32 }
-//   each of the three: `from_parts(&Palette, &Metrics)`, in place of `ToggleTheme::{checkbox, radio, switch}`
-```
-
-### The public additions
-
-```rust
-impl Ui { /** The topmost widget that senses the pointer where it is, a held press or not. */ pub fn drop_target(&self) -> Option<WidgetId>; }
-impl Drag { /** Stopped or cut. */ pub const fn ended(self) -> bool; }            // today crate-private
-impl fmt::Display for ShortcutMods {}
-impl ScrollDelta { pub fn wheel_zoom(self, step: f32, line_px: f32) -> ZoomFactor; }
-```
-
-### The harness and the checks
-
-```rust
-// src/driver/locator.rs
-/// Where `widget` takes the input: its center moved by `offset`, tested there while it is inside.
-fn reached(ui: &Ui, widget: &InspectedWidget, offset: Vec2, locator: impl Fn() -> String) -> Result<Found, LocateError>;
-// src/host/harness/mod.rs
-/// The commands filed since the last public call that ran frames began; one close a token and call.
-struct WindowLog { commands: Vec<WindowCommand>, open: Vec<WindowToken> }
-impl WindowLog { fn begin(&mut self); fn file(&mut self, commands: impl IntoIterator<Item = WindowCommand>); }
-
-// src/internals/oracle_scene.rs: the one scene of the damage oracle, with the knobs of both today's copies
-// src/damage/tests/support.rs
-/// A window whose every frame the oracle checks.
-pub(super) struct Rig { pub(super) h: Harness, oracle: Oracle }
-// ps/tests/visual/fixtures/page_oracle.rs
-/// One step of a session drawn from a `SeededRng`.
-enum Step { Hover(Vec2), Press(PointerButton), Release(PointerButton), Wheel(WheelDelta), Key(Key), Resize(UVec2), Advance(Duration) }
-// src/internals/module_order.rs
-/// The lines that name a module past the order's sight: `super::` and `palantir::`.
-fn relative_paths(text: &str) -> Vec<&str>;
-```
-
-## Ownership graph
-
-One thread owns every frame, and no lock is taken in it. `(new)` marks what the target adds, `(gone)`
-what it removes; a line without a mark is as it stands.
-
-```text
-main thread
-WinitHost<T>
-├─ owns event_loop: EventLoop
-└─ owns driver: HostDriver                       run() splits the two, so the loop borrows only this
-   ├─ owns HostHandle<T>
-   │  ├─ channel EventLoopProxy → main thread    winit's queue; Repaint held to one a window by WakeLatch
-   │  └─ shared Arc<FrameLog { Mutex, Condvar }>
-   └─ owns HostPhase   Bootstrap | Failed | Running(Box<WinitRuntime<T>>)
-      └─ WinitRuntime<T>        drops in this order: app, surfaces, core, windows, handle, system
-         ├─ owns app: T
-         ├─ owns SurfaceManager ─ shared Arc<dyn InstanceDisplay>
-         ├─ owns HostCore
-         │  ├─ owns HostCpu     takes SystemPreferences before any window opens (new)
-         │  │  ├─ shared UiResources = Rc<SharedResources>
-         │  │  │  ├─ owns TextShaper ─ shared Rc<{ RefCell<ShaperInner>, Cell epoch }> ─ shared FamilyKeys
-         │  │  │  ├─ owns ImageRegistry ─ shared Rc<RegistryInner { store, Cell epoch }> (new)
-         │  │  │  │       └─ shared Rc<dyn ImageStore>
-         │  │  │  ├─ owns IconRegistry ─ shared Rc<RefCell<Inner { slots, epoch (new) }>>
-         │  │  │  ├─ owns EffectRegistry { RefCell<Effects>, Cell epoch }
-         │  │  │  ├─ owns SharedDevice { 2 Cells }, AppSettings { 8 Cells }
-         │  │  │  ├─ owns Clipboard ─ shared Rc<RefCell<ClipboardState>>
-         │  │  │  └─ owns WindowDirectory { RefCell<Vec<WindowToken>> }
-         │  │  ├─ owns Frontend { Encoder, Composer, RenderBuffer }     one a host, refilled each build
-         │  │  └─ owns RenderOwners
-         │  └─ owns HostDevice
-         │     ├─ owns BackendSpec ─ shared Rc<WgpuImageStore>
-         │     └─ owns WgpuBackend                                     rebuilt whole after a device loss
-         │        ├─ owns Gpu { device, queue } ─ shared DeviceHealth(Arc<AtomicBool>)
-         │        ├─ owns Atlases { AtlasPool, AtlasTextures, AtlasGroup } (new)
-         │        ├─ owns RowTexture, CutoutPlacements, Backdrops
-         │        │      handle AtlasHandle → AtlasPool, its generation tells a stale one
-         │        ├─ owns UploadStaging, DisplayFrames, FramePasses, pipelines, WgpuEffectStore, GpuViewTargets
-         │        ├─ owns TextBackend ─ shared TextShaper
-         │        ├─ owns IconBackend ─ shared IconRegistry
-         │        └─ shared Rc<WgpuImageStore { RefCell<Option<AttachedStore { textures, streams,
-         │                                       share: FrameShare (new) }>> }>
-         ├─ owns pending_commands, RecoveryBackoff, LoadEpochs
-         ├─ owns WindowSet(Vec<Window>)          handle WindowSlot, an index good for one event
-         │  └─ Window
-         │     ├─ shared Arc<WinitWindow>        the wgpu surface is the other holder
-         │     ├─ owns WindowSurface { config, applied, Extent }
-         │     ├─ owns FramePace { next, earliest_redraw_at }, PresentSchedule, Visibility
-         │     ├─ owns AppliedLevels, SystemFacts, Translator, RealtimeClock, PointerAnchor, RemoteEnd
-         │     └─ owns WindowFrames              its drop takes the token out of WindowDirectory
-         │        ├─ owns Ui                     opens at `WindowSpec::opens_at` (new)
-         │        │  ├─ owns Forest { a Tree a plane, RecordStore ─ shared FamilyKeys, SeenIds }
-         │        │  ├─ owns WindowTheme { ThemePair, ThemeTransition } ─ shared Rc<Theme>
-         │        │  ├─ owns Memory { StateMap, AnimationMap, GpuViews ─ shared GpuPaintRef }
-         │        │  ├─ owns Input { Arranged { Layout, Cascade }, Pointer { captures }, Keyboard, Ime,
-         │        │  │              Focus, Scopes, Policies, Watches, InputQueue (at most 1024 events) }
-         │        │  ├─ owns LayoutReads (new)
-         │        │  ├─ owns FrameRuntime { Wakes: 2 times (new), RecordBaseline }
-         │        │  ├─ owns OverlayStack
-         │        │  ├─ owns HostSeam
-         │        │  │  ├─ owns WindowRequests { commands, veto, levels }
-         │        │  │  ├─ owns WindowFrameState { WindowEdges (new), WindowPlace (new), screenshot }
-         │        │  │  ├─ owns ScreenshotLane (moved here; at most 8 asked and pending)
-         │        │  │  └─ owns GpuPassStats, Waker ─ shared Arc<dyn Fn>
-         │        │  └─ shared UiResources
-         │        ├─ owns LayoutEngine { LayoutScratch, MeasureCache, TextSystem ─ shared TextShaper }
-         │        ├─ owns CascadeEngine, DamageEngine, DamageBase, OverlayMarks
-         │        ├─ owns BackdropCaptures, TargetKey
-         │        └─ owns RenderStream { Backbuffer, 2 canvases, CutoutPlan, GpuTimings }
-         └─ owns SystemFollow { held } ─ owns SystemWatch ─ the platform threads below
-                                          macOS: owns QuitRequests ─ shared Retained<QuitObserver>
-
-OffscreenHost { HeadlessWindow, HostDevice, HostTime }
-Harness { HeadlessWindow, HarnessPaint: Cpu | Gpu { OwnedTarget, HostDevice }, held presses, time, WindowLog }
-└─ HeadlessWindow { HostCpu, WindowFrames, shared Arc<WakeSignal>, WindowCommands }
-
-held by the app
-└─ ImageHandle ─ shared Rc<ImageToken>; IconSet ─ shared Rc<IconSetToken>; Clipboard; TextShaper;
-   Rc<Theme>; Rc<RefCell<dyn GpuPaint>>; Waker; HostHandle; Remote
-
-for one call, borrowed and dropped
-├─ BuildCtx, PaintJob<'f>                  borrows Frontend until the submit, so no window builds over it
-├─ FramePainter<'a> (new)                  borrows WgpuBackend and one Submission for one submit
-├─ LayoutPass, IntrinsicPass, PlaneWalk, TreeSink, ComposeSession
-└─ Widget and its builders, Editor, InputPass, HarnessSession
-
-threads
-├─ palantir-fonts    owns FontScan; hands its FontSystem back through join, before the first record
-├─ palantir-system   Linux: shared Arc<Stop>, ends itself. Windows: shared Arc<Handoff<u32>>, joined in drop
-├─ palantir-power    macOS: shared Retained<PowerSaverObserver>, joined in drop
-└─ app threads       hold HostHandle, Remote, Waker; each reaches the main thread through EventLoopProxy
-                     alone, and an answer comes back over sync_channel(1), with a time limit
-```
-
-Two drop orders matter. `Window::retire` drops the frames, then the surface, then the native window,
-and asserts that it held the last share. `QuitRequests` unregisters before its observer goes, as the
-event manager keeps no share of it. The app drops first and frees its handles through their own `Rc`s,
-so it needs no field of the host alive.
-
-### What was asked of the foundation
-
-- **`Ui` is a facade, not a god object**: nine sealed parts after the target, each with one job. The
-  weak spot was what a `Ui` answers *between* frames, which `OWN-1` and `OWN-2` close.
-- **`WgpuBackend` is broad and right.** Its fields share one life, the device's. `Atlases` groups the
-  three that are always committed together, `FramePainter` takes out the recording half.
-- **`HostCpu`, `HostDevice` and `HostCore` earn their split**: a harness with no device holds the first
-  alone.
-- **`Arranged` inside `Input` stays.** About 17 methods of `Input` read it and about 12 places outside
-  do; moving it threads two arguments through 27 signatures.
-- **No borrow is split by a clone.** Four places move a buffer out and back; `Input::held_text`, the
-  one copy made only for the borrow checker, goes.
-
-### Every shared case in shipped code
+The whole crate, its derive crate and its showcase were reviewed at `146e1eabd`. Every item of the plan has
+landed, none was declined, and what the crate does now is in its code and documents. This file keeps the
+decisions behind the items, where an item differs from its target, and what no test could check. A name such as
+`UI-1` is an item of the plan. Paths are under `src/`.
+
+## Left to check by hand
+
+- The image band bench on a desktop GPU (`GPU-1`).
+- The glass goldens with the pixel dropped, on adapters other than the ones they were drawn on (`ATL-5`).
+- A close of a covered Wayland window and of a minimized Windows one.
+- Composing in one field, then clicking another, on macOS, Windows and Linux.
+- A touch the system takes back, on a touchscreen.
+
+When the editor app takes this version, the doc of its `drag_handles` changes, as it says that the latch
+ignores the sense; a test of its theme names the two looks of a checkbox, now under `toggle`.
+
+## Changed
+
+- **DOC-1**: the one formula is `ScrollBounds::farthest`, and `ScrollBounds` moved from the scroll widget to
+  `scene/scrollbars_def.rs`, as `TextEdit` clamps by it too and has no `ScrollbarsDef`.
+- **UI-1**, **OVL-6**: the count of carried frames starts again where something else brings the frame, in
+  `carry_hover` and in `carry_relayout`, as a scroll of more than 8 frames under a still pointer is no loop.
+- **OVL-6**: an anchor is held only where the rect is the trigger's own, as no layout makes an app's copy true.
+- **LAY-1**: the class is a type of its own, `OfferClass`, kept beside `CascadeInputHash` in the cascade and
+  on `NodeSnapshot` (40 to 48 bytes). Folded into the input, as planned, it repainted every box around a
+  label whose text changed, as a Hug box's class moves with its content.
+- **LAY-3**: a Fill row holds its min-content as a Fill column does, as arrange shares both alike.
+- **REN-2**: a segment's lanes hold the directions of the segments it joins, and the bisector test adds the two
+  dots its faces take, in place of a dot with the rounded sum of the directions, so the three regions of a joint
+  tile the plane in f32 too. The cap bits tell a joint from an end, in place of a zero normal.
+- **ATL-1**, **ATL-3**: a butt end's bounds take in the corner its antialiasing reaches, and the clip and the
+  shadow's source take the same two-edge coverage as a box, as both had the defect.
+- **MOD-1**: a gated inline module is skipped wherever it stands, and all else is held to the order, so code
+  below a gated tail is checked rather than refused.
+- **API-2**: the walk runs a frame through `Oracle::step`, which takes the label its panic names, as a frame
+  outside the oracle's sight leaves changes the next one's damage does not hold. It found one inert event that
+  was not: a press under `PreserveOnMiss` hid the focus ring and asked for no frame.
+- **ATL-4**: `ArcExtent` sits beside `CircularArc`, as `primitives` may not import `shape`.
+- **OVL-10**: `tab_domain` takes the blocking overlay's root alone, as the root names its plane.
+
+## Decisions
+
+### Taken
+
+- **The hash keeps FxHasher and folds each word first.** On one laptop processor the fold costs up to
+  0.2 ns a word on short runs and nothing on long ones. Refused: another hasher, which the module's doc
+  measured against; folding in `Vec2` alone, as `Rect`, `SizeSpec` and `F16x4` pack words the same way;
+  a fold by 32, which lays `x` on `y`, so a shape turned half round hashes as before.
+- **Whether a press may drag is a state of its latch, not a flag beside it.** Refused: a second enum on
+  `Press`, which can hold "keeps its click" beside a started drag.
+- **An end waits for the travel it ends.** Refused: a delta on `Drag::Stopped`, which changes the public
+  type and makes every reader handle it twice.
+- **A full queue still applies at once.** 1024 held events are a stalled window, and a release and a
+  new press of one button may then share a frame. It is stated once, on `InputQueue`.
+- **One set of characters ends a line**: the mandatory breaks of
+  [UAX #14](https://www.unicode.org/reports/tr14/) and the paragraph separators of
+  [UAX #9](https://www.unicode.org/reports/tr9/), which cosmic asserts it never sees inside a line.
+  Refused: keeping the separator in the line, where it draws a box and End lands after it; replacing it,
+  which breaks the byte map.
+- **A quit from the system is a close request to each window**, as GLFW answers
+  `applicationShouldTerminate`
+  ([`cocoa_init.m`](https://github.com/glfw/glfw/blob/master/src/cocoa_init.m)). Refused: another
+  delegate, as winit panics on one; a method added to winit's class, which breaks when winit adds it.
+- **A close runs its frame where it arrives and presents nothing.** eframe paints a hidden or minimized
+  window directly for the same reason
+  ([`run.rs`](https://github.com/emilk/egui/blob/main/crates/eframe/src/native/run.rs)). Refused: a
+  timer that runs the frame when the redraw is late.
+- **A new field restarts the input method.** Wayland asks for it: `enable` "must be issued every time
+  the focused text input changes to a new one, including within the current surface"
+  ([text-input-unstable-v3](https://wayland.app/protocols/text-input-unstable-v3)).
+- **A scroll key belongs to the innermost scroll that can move on its axis**, the rule the wheel follows
+  here. Refused: the innermost scroll whatever its axes, where the key dies.
+
+### Looked at and refused
+
+- **Lending the shared resources for a pass** in place of `Rc<SharedResources>`, or moving them in and
+  out. The table of shared cases gives the reasons. egui holds everything behind one shared pointer
+  ([`context.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/context.rs)); Masonry lends
+  its state to [contexts](https://github.com/linebender/xilem/blob/main/masonry_core/src/core/contexts.rs)
+  born with a lifetime, which fits where state is one a root.
+- **Splitting `Ui`, `WgpuBackend` or `Window` further.** Each part has one life and one writer.
+- **Lending text, images and icons to the backend as effects are.** It drops two counts and widens
+  `Submission`.
+- **`Bootstrap::create_app` as an `Option`** has the smell of the event loop's, but taking it by value
+  needs a placeholder phase.
+- **A bar on idle time for a stale backbuffer.** It goes on the memory warning alone; expiring it makes
+  33 MiB again in a window that mixes whole and partial frames.
+- **Autoscroll while a selection drag rests past a field's edge.** The new text view of
+  `docs/proposals/rich-text-editor.md` plans it, and `TextEdit` moves onto that core.
+- **Publishing focus moves by key**, as the last review refused widget hooks. `Ui::set_focus`'s
+  doc says that the ring keeps its state.
+- **Folding case past ASCII in a chord.** The type documents ASCII, and `É` for `é` holds only
+  on some layouts.
+- **Merging the small copies in WGSL**: the full-screen triangle, the luma weights in a stock effect,
+  `RasterTenant`. Each costs a shared include for a few lines.
+- **A second reach check after a hover settles**, a shared settings builder for the headless hosts, a
+  boxed dock tree, and a cull a polyline segment: no wrong result and no workload shows a need.
+
+## Every shared case in shipped code
 
 Searched by text for `Rc`, `Arc`, `Weak`, `RefCell`, `Cell`, `OnceCell`, `Mutex`, `RwLock`, `Condvar`,
 `OnceLock`, `LazyLock`, atomics, `static`, `Retained` and channels, tests and benches left out. There
-is no `Weak`, no `RwLock` and no cycle. Every case stays; one gains a field, one is new.
+is no `Weak`, no `RwLock` and no cycle. Every case stays.
 
-#### One thread
+### One thread
 
 | Case | Holders | Why no single owner can exist |
 |---|---|---|
@@ -695,7 +126,7 @@ is no `Weak`, no `RwLock` and no cycle. Every case stays; one gains a field, one
 | `Rc<RefCell<ClipboardState>>`, `clipboard/mod.rs:20` | resources, the app's handles | a borrow lasts one call |
 | `TestOnly<Cell<u32>>`, two in the composer | counters | zero-sized outside tests |
 
-#### Across threads
+### Across threads
 
 | Case | Holders | Verdict |
 |---|---|---|
@@ -718,7 +149,7 @@ is no `Weak`, no `RwLock` and no cycle. Every case stays; one gains a field, one
 | `Arc<[u8]>` font bytes, `text/font_scope.rs` | fontdb | keep: the shape `fontdb::Source` takes. `TXT-4` adds one mapped file a font file |
 | `Arc<ThreadWaker>`, `common/executor.rs:14` | `block_on`, wgpu's futures | keep: `std::task::Wake`'s shape |
 
-#### Statics
+### Statics
 
 `IdCounter` for texture ids and text epochs, as a handle carried to another host must not collide; the
 checked stock effects in a `LazyLock`; Tracy's frame names under its feature; one `extern` of
@@ -877,168 +308,3 @@ src/ui/frame_runtime/wake.rs
 `ui` and `host` use it, and both import `display` already. Cycles exist only inside one concept: the
 recursive layout drivers, `shape` through `draw`, `text`'s wrap and root, `widget_core`'s configurator.
 None is worth cutting.
-
-### Agreement
-
-Each new owner edge above is a field of a type declared in *Data structures*, and each new call has its
-signature there. `FramePainter<'a>` borrows the backend whole while `submit` holds `&mut self`; it is
-dropped before the staging belt and the atlas are written again. `LayoutReads` holds ids and rects, no
-borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` reaches it through
-`Ui`'s seam. `QuitObserver` sends an event and holds no window.
-
-## Decisions
-
-### Taken
-
-- **Only a wheel's notches, lines and pages turn sideways, never pixels** (`INP-5`). Flutter flips the
-  axis for a physical mouse wheel alone, as "on a trackpad, all directional axes are available to the
-  user"
-  ([`scrollable.dart`](https://github.com/flutter/flutter/blob/master/packages/flutter/lib/src/widgets/scrollable.dart)).
-  A vertical swipe over a tab strip then pans nothing. Refused: an axis held for the whole swipe, a
-  state with a rule of its own where no phase arrives; the turn decided per event, which jitters.
-- **A chord with a command key, Shift and a digit also tries the physical key** (`INP-7`), as Qt always
-  counts the unshifted key with the held modifiers as a match
-  ([`possibleKeyCombinations`](https://github.com/qt/qtbase/blob/dev/src/plugins/platforms/windows/qwindowskeymapper.cpp)).
-  One press can then match a chord on `1` and one on `!`. Refused: such a chord as an error where it is
-  built, which takes it from layouts where Shift types the digit; the limit as a line of the doc.
-- **Four public additions and one removal, each accepted.** `Ui::drop_target` (`API-4`), as a drop target
-  found by rects ignores what lies on top; `Drag::ended` (`API-5`), as `stopped` misses a cut drag;
-  `Display for ShortcutMods` (`API-9`), which parses today and does not print; `ScrollDelta::wheel_zoom`
-  (`API-10`), as `ZoomFactor::from_wheel` alone gives a trackpad no zoom. `Animatable for Option<Material>`
-  goes (`PRM-4`), as its zero is not zero and nothing springs a material; `Lerp` stays. Refused: each
-  caller's own workaround, of which two are already in the editor app and in `Scroll`.
-- **`Theme::{checkbox, radio, switch}` get a type each, over one shared part** (`THM-3`), so a setting that
-  does nothing cannot be written. Flutter splits them the same way
-  ([`CheckboxThemeData`](https://api.flutter.dev/flutter/material/CheckboxThemeData-class.html),
-  [`SwitchThemeData`](https://api.flutter.dev/flutter/material/SwitchThemeData-class.html)). The part is a
-  field, not flattened, as serde refuses `flatten` beside `deny_unknown_fields`
-  ([container attributes](https://serde.rs/container-attrs.html#deny_unknown_fields)). Refused: one type
-  whose docs say which toggle reads what, which still loads an inert line in silence.
-- **The hash keeps FxHasher and folds each word first.** On one laptop processor the fold costs up to
-  0.2 ns a word on short runs and nothing on long ones. Refused: another hasher, which the module's doc
-  measured against; folding in `Vec2` alone, as `Rect`, `SizeSpec` and `F16x4` pack words the same way;
-  a fold by 32, which lays `x` on `y`, so a shape turned half round hashes as before.
-- **Whether a press may drag is a state of its latch, not a flag beside it.** Refused: a second enum on
-  `Press`, which can hold "keeps its click" beside a started drag.
-- **An end waits for the travel it ends.** Refused: a delta on `Drag::Stopped`, which changes the public
-  type and makes every reader handle it twice.
-- **A full queue still applies at once.** 1024 held events are a stalled window, and a release and a
-  new press of one button may then share a frame. It is stated once, on `InputQueue`.
-- **One set of characters ends a line**: the mandatory breaks of
-  [UAX #14](https://www.unicode.org/reports/tr14/) and the paragraph separators of
-  [UAX #9](https://www.unicode.org/reports/tr9/), which cosmic asserts it never sees inside a line.
-  Refused: keeping the separator in the line, where it draws a box and End lands after it; replacing it,
-  which breaks the byte map.
-- **A quit from the system is a close request to each window**, as GLFW answers
-  `applicationShouldTerminate`
-  ([`cocoa_init.m`](https://github.com/glfw/glfw/blob/master/src/cocoa_init.m)). Refused: another
-  delegate, as winit panics on one; a method added to winit's class, which breaks when winit adds it.
-- **A close runs its frame where it arrives and presents nothing.** eframe paints a hidden or minimized
-  window directly for the same reason
-  ([`run.rs`](https://github.com/emilk/egui/blob/main/crates/eframe/src/native/run.rs)). Refused: a
-  timer that runs the frame when the redraw is late.
-- **A new field restarts the input method.** Wayland asks for it: `enable` "must be issued every time
-  the focused text input changes to a new one, including within the current surface"
-  ([text-input-unstable-v3](https://wayland.app/protocols/text-input-unstable-v3)).
-- **A scroll key belongs to the innermost scroll that can move on its axis**, the rule the wheel follows
-  here. Refused: the innermost scroll whatever its axes, where the key dies.
-
-### Looked at and refused
-
-- **Lending the shared resources for a pass** in place of `Rc<SharedResources>`, or moving them in and
-  out. The table of shared cases gives the reasons. egui holds everything behind one shared pointer
-  ([`context.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/context.rs)); Masonry lends
-  its state to [contexts](https://github.com/linebender/xilem/blob/main/masonry_core/src/core/contexts.rs)
-  born with a lifetime, which fits where state is one a root.
-- **Splitting `Ui`, `WgpuBackend` or `Window` further.** Each part has one life and one writer.
-- **Lending text, images and icons to the backend as effects are.** It drops two counts and widens
-  `Submission`. The doc of `BackendResources` gets the reason in one line, in batch 18.
-- **`Bootstrap::create_app` as an `Option`** has the smell of the event loop's, but taking it by value
-  needs a placeholder phase.
-- **A bar on idle time for a stale backbuffer.** It goes on the memory warning alone; expiring it makes
-  33 MiB again in a window that mixes whole and partial frames.
-- **Autoscroll while a selection drag rests past a field's edge.** The new text view of
-  `docs/proposals/rich-text-editor.md` plans it, and `TextEdit` moves onto that core.
-- **Publishing focus moves by key**, as the last review refused widget hooks. `Ui::set_focus`'s
-  doc says that the ring keeps its state.
-- **Folding case past ASCII in a chord.** The type documents ASCII, and `É` for `é` holds only
-  on some layouts.
-- **Merging the small copies in WGSL**: the full-screen triangle, the luma weights in a stock effect,
-  `RasterTenant`. Each costs a shared include for a few lines.
-- **A second reach check after a hover settles**, a shared settings builder for the headless hosts, a
-  boxed dock tree, and a cull a polyline segment: no wrong result and no workload shows a need.
-
-# Part 2: Plan
-
-The most harmful first, each batch after the ones it needs. A batch leaves the gate green. Its new tests
-are written first and must fail on the old code. Whoever finishes an item deletes it. A type whose size
-`internals/hot_struct_sizes.rs` pins changes there in the same batch. Commands are the crate's own
-aliases, from its folder; an item that changes a public signature or its documented behavior also runs
-`cargo surface`. A batch named *moves* or *no behavior change* holds nothing else.
-
-| batch | needs |
-|---|---|
-| 20 Public surface | nothing |
-
-Two runs no test can stand in for remain beside their items: the image band bench on a desktop GPU
-(`GPU-1`); the glass goldens with the pixel dropped (`ATL-5`). Two more check work that has landed: a
-close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
-another, on macOS, Windows and Linux. When the editor app takes this version, the doc of its
-`drag_handles` changes, as it says that the latch ignores the sense.
-
-## Batch 20: Public surface
-
-Files: `ui/mod.rs`, `primitives/input/`, `primitives/paint/material/mod.rs`, `theme/`,
-`widgets/{checkbox,radio_group,switch,toggle_row,scroll}/`, `host/harness/`, `docs/API_SURFACE.md`.
-
-- [ ] **THM-3** `theme/toggle.rs:28`: nine settings do nothing where they are set. Target: `ToggleTheme`
-  with `CheckboxTheme`, `RadioTheme` and `SwitchTheme`, a file each; `ToggleFace` gains `type Theme`. The
-  editor app names two of the fields, in a test of its theme. Tests: a radio with `check_points` fails to
-  load and names the field; the three join `an_unknown_field_fails_the_load_in_every_struct`.
-- [ ] **PRM-4** `primitives/paint/material/mod.rs:391`: `Animatable for Option<Material>` has a zero that
-  doubles every parameter, **seen**. Target: the impl goes; `Lerp` stays.
-- [ ] **API-4** `input/pointer.rs:39`: no read says what lies under the pointer in a drag. Target:
-  `Ui::drop_target`; correct `Response::pointer_over`, which is false under another widget's press. Test:
-  two overlapping targets, a press on a third dragged over both: the upper one.
-- [ ] **API-5** `primitives/input/interaction/drag.rs`: `ended` is crate-private, so an outside widget that
-  commits on `stopped` loses a cut edit. Target: `pub`; correct the doc of `released()`. Test: true for
-  `Stopped` and `Cut` alone.
-- [ ] **API-9** `primitives/input/shortcut/mod.rs:363`: `ShortcutMods` parses and does not print. Target:
-  `Display`, sharing the label's writer. Tests: `Ctrl+Shift`, the two symbols on macOS, and empty.
-- [ ] **API-10** `widgets/scroll/mod.rs:462`: each caller folds notches and pixels into a zoom by hand.
-  Target: `ScrollDelta::wheel_zoom`. Test: one notch and `line_px` pixels give one factor.
-- [ ] **INP-5** `primitives/input/scroll_targets/mod.rs`: a vertical touchpad swipe over a horizontal row
-  pans it by fits: (0, 5), (1, 5), (0, 5) pans 5, 1, 5. Target: only an event with no pixels turns
-  sideways. Test: that swipe pans 0, 1, 0; `primitives/input/scroll_targets/tests.rs:69` changes.
-- [ ] **INP-7** `primitives/input/keyboard/key_press.rs:50`: `Ctrl+Shift+1` never fires on a US keyboard.
-  Target: with a command key and Shift, also try the physical digit. Test: logical `!`, physical `1`
-  matches; without a command key it does not.
-- [ ] **API-11** Documents and callers. `#[track_caller]` on `Harness::{frame_value, advance_frames, resize,
-  recover}`, `HarnessBuilder::build`, `Theme::scale_text` and `DockState::with_max_depth`; the first line
-  of `Ui::request_relayout`; `PopupTrigger` in the `chrome()` list of `lib.rs:69`; `# Panics` on
-  `EffectPaint::images` and `Goldens::assert_matches`; `OverlayResponse` and `TooltipResponse` in
-  `widgets/tests/responses.rs`; `Ui::set_focus` says the ring keeps its state.
-
-## Changed
-
-- **DOC-1**: the one formula is `ScrollBounds::farthest`, and `ScrollBounds` moved from the scroll widget to
-  `scene/scrollbars_def.rs`, as `TextEdit` clamps by it too and has no `ScrollbarsDef`.
-- **UI-1**, **OVL-6**: the count of carried frames starts again where something else brings the frame, in
-  `carry_hover` and in `carry_relayout`, as a scroll of more than 8 frames under a still pointer is no loop.
-- **OVL-6**: an anchor is held only where the rect is the trigger's own, as no layout makes an app's copy true.
-- **LAY-1**: the class is a type of its own, `OfferClass`, kept beside `CascadeInputHash` in the cascade and
-  on `NodeSnapshot` (40 to 48 bytes). Folded into the input, as planned, it repainted every box around a
-  label whose text changed, as a Hug box's class moves with its content.
-- **LAY-3**: a Fill row holds its min-content as a Fill column does, as arrange shares both alike.
-- **REN-2**: a segment's lanes hold the directions of the segments it joins, and the bisector test adds the two
-  dots its faces take, in place of a dot with the rounded sum of the directions, so the three regions of a joint
-  tile the plane in f32 too. The cap bits tell a joint from an end, in place of a zero normal.
-- **ATL-1**, **ATL-3**: a butt end's bounds take in the corner its antialiasing reaches, and the clip and the
-  shadow's source take the same two-edge coverage as a box, as both had the defect.
-- **MOD-1**: a gated inline module is skipped wherever it stands, and all else is held to the order, so code
-  below a gated tail is checked rather than refused.
-- **API-2**: the walk runs a frame through `Oracle::step`, which takes the label its panic names, as a frame
-  outside the oracle's sight leaves changes the next one's damage does not hold. It found one inert event that
-  was not: a press under `PreserveOnMiss` hid the focus ring and asked for no frame.
-- **ATL-4**: `ArcExtent` sits beside `CircularArc`, as `primitives` may not import `shape`.
-- **OVL-10**: `tab_domain` takes the blocking overlay's root alone, as the root names its plane.

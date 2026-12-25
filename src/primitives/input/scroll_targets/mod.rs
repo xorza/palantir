@@ -45,11 +45,18 @@ impl ScrollTargets {
         self.x.is_some() || self.y.is_some()
     }
 
-    /// Split one wheel event between the rows: at most one delivery per axis, none for an axis the event doesn't move. A purely vertical event with no vertical row goes to the horizontal row on its x lanes (a mouse wheel only turns vertically); a diagonal touchpad swipe keeps its axes apart.
+    /// Split one wheel event between the rows: at most one delivery per axis, none for an axis the event doesn't move. A vertical turn with no
+    /// vertical row goes to the horizontal row on its x lanes, as a mouse wheel turns one way
+    /// alone. Only a wheel's notches, lines and pages turn, never pixels: a touchpad reaches both
+    /// axes, so a vertical swipe pans no horizontal row, as in Flutter
+    /// ([`scrollable.dart`](https://github.com/flutter/flutter/blob/master/packages/flutter/lib/src/widgets/scrollable.dart)).
+    /// Refused: an axis held for the whole swipe, a state with a rule of its own where no phase
+    /// arrives; the turn decided for each event of a swipe, which jitters.
     pub(crate) fn route(self, delta: WheelDelta) -> [Option<WheelDelivery>; 2] {
         let moves_x = any_lane(delta, |lane| lane.x);
         let moves_y = any_lane(delta, |lane| lane.y);
-        if !moves_x && moves_y && self.y.is_none() {
+        let wheel = delta.pixels == Vec2::ZERO;
+        if wheel && !moves_x && moves_y && self.y.is_none() {
             let sideways = self.x.map(|target| WheelDelivery {
                 target,
                 delta: each_lane(delta, |lane| Vec2::new(lane.y, 0.0)),

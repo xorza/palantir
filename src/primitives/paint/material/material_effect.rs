@@ -126,15 +126,6 @@ impl MaterialEffect {
         bytemuck::cast_slice(self.params())
     }
 
-    /// Each lane mapped by `f`, the name and count kept: the spring arithmetic.
-    pub(crate) fn map(self, mut f: impl FnMut(f32) -> f32) -> Self {
-        let mut lanes = self.lanes;
-        for lane in &mut lanes[..usize::from(self.count)] {
-            *lane = f(*lane);
-        }
-        Self { lanes, ..self }
-    }
-
     /// Each lane of `self` and `other` combined by `f`, the name and count `self`'s; a lane
     /// `other` lacks reads 0.
     pub(crate) fn zip(self, other: &Self, mut f: impl FnMut(f32, f32) -> f32) -> Self {

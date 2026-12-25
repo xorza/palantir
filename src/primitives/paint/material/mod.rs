@@ -85,7 +85,6 @@ use crate::primitives::effect::effect_params::EffectParams;
 use crate::primitives::effect::frosted_params::FrostedParams;
 use crate::primitives::effect::glass_params::GlassParams;
 use crate::primitives::effect::lens::Lens;
-use crate::primitives::math::animatable::{Animatable, PX_SETTLE_EPS};
 use crate::primitives::math::domain;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::math::nan::NanCheck;
@@ -383,90 +382,6 @@ impl Lerp for Option<Material> {
             (Some(a), Some(b)) => Some(Material::lerp(a, b, t)),
             (Some(a), None) => Some(Material::lerp(a, &a.clone().at_rest(), t)),
             (None, Some(b)) => Some(Material::lerp(&b.clone().at_rest(), b, t)),
-        }
-    }
-}
-
-/// The blur and each parameter lane spring; the rest takes the target at once.
-impl Animatable for Option<Material> {
-    #[inline]
-    fn sub(&self, other: &Self) -> Self {
-        let (a, b) = match (self, other) {
-            (None, None) => return None,
-            (Some(a), Some(b)) => (a.clone(), b.clone()),
-            (Some(a), None) => (a.clone(), a.clone().at_rest()),
-            (None, Some(b)) => (b.clone().at_rest(), b.clone()),
-        };
-        Some(Material {
-            backdrop_blur: a.backdrop_blur - b.backdrop_blur,
-            effect: a.effect.zip(&b.effect, |a, b| a - b),
-            ..a
-        })
-    }
-    #[inline]
-    fn add(&self, other: &Self) -> Self {
-        let Some(offset) = other else {
-            return self.clone();
-        };
-        let base = self.clone().unwrap_or_else(|| offset.clone().at_rest());
-        Some(Material {
-            backdrop_blur: base.backdrop_blur + offset.backdrop_blur,
-            effect: base.effect.zip(&offset.effect, |a, b| a + b),
-            ..base
-        })
-    }
-    #[inline]
-    fn scale(&self, k: f32) -> Self {
-        self.clone().map(|m| Material {
-            backdrop_blur: m.backdrop_blur * k,
-            effect: m.effect.map(|lane| lane * k),
-            ..m
-        })
-    }
-    #[inline]
-    fn magnitude_squared(&self) -> f32 {
-        self.as_ref().map_or(0.0, |m| {
-            m.backdrop_blur * m.backdrop_blur
-                + m.effect
-                    .params()
-                    .iter()
-                    .map(|lane| lane * lane)
-                    .sum::<f32>()
-        })
-    }
-    /// The blur a length in logical pixels, each lane a plain number.
-    #[inline]
-    fn settle_distance_squared(&self) -> f32 {
-        self.as_ref().map_or(0.0, |m| {
-            let blur = m.backdrop_blur / PX_SETTLE_EPS;
-            let lanes = m.effect.params().iter();
-            blur * blur + lanes.map(Animatable::settle_distance_squared).sum::<f32>()
-        })
-    }
-    #[inline]
-    fn zero() -> Self {
-        None
-    }
-    #[inline]
-    fn from_motion(motion: Self) -> Self {
-        motion.map(|mut m| {
-            m.coerce();
-            m
-        })
-    }
-    /// A retarget onto a material over another effect snaps the effect, as a tween does, and the
-    /// velocity's lanes start from rest. The blur keeps springing.
-    #[inline]
-    fn normalize_for_spring(&mut self, target: &Self, velocity: &mut Self) {
-        let (Some(value), Some(target)) = (self.as_mut(), target) else {
-            return;
-        };
-        if value.effect.blends_with(&target.effect) {
-            return;
-        }
-        value.effect = target.effect;
-        if let Some(velocity) = velocity {
-            velocity.effect = target.effect.map(|_| 0.0);
         }
     }
 }

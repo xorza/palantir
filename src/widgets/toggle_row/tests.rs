@@ -30,9 +30,9 @@ fn theme_spacing_reaches_every_toggle_row_and_explicit_wins() {
     let mut h = Harness::mono(UVec2::new(400, 300));
     let theme = h.ui_mut().theme_mut();
     let kinds = [
-        (Toggle::Checkbox, &mut theme.checkbox, spacing(7.0)),
-        (Toggle::Radio, &mut theme.radio, spacing(23.0)),
-        (Toggle::Switch, &mut theme.switch, spacing(41.0)),
+        (Toggle::Checkbox, &mut theme.checkbox.toggle, spacing(7.0)),
+        (Toggle::Radio, &mut theme.radio.toggle, spacing(23.0)),
+        (Toggle::Switch, &mut theme.switch.toggle, spacing(41.0)),
     ]
     .map(|(kind, slot, (padding, margin, gap))| {
         slot.defaults.padding = padding;

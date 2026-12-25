@@ -476,9 +476,6 @@ impl<'a> Scroll<'a> {
             .bounds()
             .map_or(Size::ZERO, |bounds| bounds.viewport);
         let pan_raw = scroll.pan(line_px, viewport);
-        // A theme with no line metric contributes no notches.
-        let notches_per_px = domain::share_of(1.0, line_px);
-        let notches = scroll.wheel.notches + scroll.wheel.pixels * notches_per_px;
         // `CTRL` is the primary command modifier: Cmd on macOS, Ctrl elsewhere.
         let mods = ui.peek_modifiers();
         let wheel_zooms = self.zoom.is_some_and(|config| match config.modifier() {
@@ -487,7 +484,7 @@ impl<'a> Scroll<'a> {
             ZoomModifier::PinchOnly => false,
         });
         let (pan_delta, wheel_factor) = match self.zoom.filter(|_| wheel_zooms) {
-            Some(config) => (Vec2::ZERO, ZoomFactor::from_wheel(config.step(), notches.y)),
+            Some(config) => (Vec2::ZERO, scroll.wheel_zoom(config.step(), line_px)),
             None => (pan_raw, ZoomFactor::ONE),
         };
         // Authored requests join the pointer's; a zooming wheel leaves `pan_delta` zero.

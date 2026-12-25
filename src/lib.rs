@@ -67,7 +67,8 @@
 //! The third door exists only where an axis has one meaning: [`Separator`] draws one rule, but
 //! [`Slider`] has a track, fill and knob and [`Button`] a color per state, so those take the
 //! bundle. [`Chrome`] follows the same rule: widgets with one panel behind them have `chrome()`
-//! ([`Panel`], [`Grid`], [`Block`], [`Scroll`], [`Popup`], [`Modal`], [`Tooltip`], [`Menu`]).
+//! ([`Panel`], [`Grid`], [`Block`], [`Scroll`], [`Popup`],
+//! [`PopupTrigger`], [`Modal`], [`Tooltip`], [`Menu`]).
 //!
 //! # Feature flags
 //!
@@ -394,6 +395,7 @@ pub use text::shaper::TextShaper;
 pub use text::wrap::TextWrap;
 pub use theme::Theme;
 pub use theme::button::ButtonTheme;
+pub use theme::checkbox::CheckboxTheme;
 pub use theme::close_shown::CloseShown;
 pub use theme::color_picker::ColorPickerTheme;
 pub use theme::color_scheme::ColorScheme;
@@ -423,12 +425,14 @@ pub use theme::modal::ModalTheme;
 pub use theme::palette::Palette;
 pub use theme::popup::PopupTheme;
 pub use theme::progress_bar::ProgressBarTheme;
+pub use theme::radio::RadioTheme;
 pub use theme::scrollbar::ScrollbarTheme;
 pub use theme::segmented::SegmentedTheme;
 pub use theme::separator::SeparatorTheme;
 pub use theme::slider::{SliderColors, SliderTheme};
 pub use theme::spinner::SpinnerTheme;
 pub use theme::splitter::SplitterTheme;
+pub use theme::switch::SwitchTheme;
 pub use theme::tabs::TabsTheme;
 pub use theme::text_edit::TextEditTheme;
 pub use theme::text_style::TextStyle;

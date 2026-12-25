@@ -5,6 +5,7 @@
 
 pub(crate) mod button;
 pub(crate) mod check_state;
+pub(crate) mod checkbox;
 pub(crate) mod close_shown;
 pub(crate) mod color_picker;
 pub(crate) mod color_scheme;
@@ -24,6 +25,7 @@ pub(crate) mod modal;
 pub(crate) mod palette;
 pub(crate) mod popup;
 pub(crate) mod progress_bar;
+pub(crate) mod radio;
 pub(crate) mod scrollbar;
 pub(crate) mod segmented;
 pub(crate) mod selection;
@@ -31,6 +33,7 @@ pub(crate) mod separator;
 pub(crate) mod slider;
 pub(crate) mod spinner;
 pub(crate) mod splitter;
+pub(crate) mod switch;
 pub(crate) mod tabs;
 pub(crate) mod text_edit;
 pub(crate) mod text_style;
@@ -51,6 +54,7 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::ink_bound::fallback_alpha;
 use crate::theme::button::ButtonTheme;
+use crate::theme::checkbox::CheckboxTheme;
 use crate::theme::color_picker::ColorPickerTheme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::combo_box::ComboBoxTheme;
@@ -68,18 +72,19 @@ use crate::theme::modal::ModalTheme;
 use crate::theme::palette::Palette;
 use crate::theme::popup::PopupTheme;
 use crate::theme::progress_bar::ProgressBarTheme;
+use crate::theme::radio::RadioTheme;
 use crate::theme::scrollbar::ScrollbarTheme;
 use crate::theme::segmented::SegmentedTheme;
 use crate::theme::separator::SeparatorTheme;
 use crate::theme::slider::SliderTheme;
 use crate::theme::spinner::SpinnerTheme;
 use crate::theme::splitter::SplitterTheme;
+use crate::theme::switch::SwitchTheme;
 use crate::theme::tabs::TabsTheme;
 use crate::theme::text_edit::TextEditTheme;
 use crate::theme::text_style::TextStyle;
 use crate::theme::text_style_overrides::TextStyleOverrides;
 use crate::theme::theme_walk::{ThemeText, ThemeTextRef, ThemeWalk};
-use crate::theme::toggle::ToggleTheme;
 use crate::theme::tooltip::TooltipTheme;
 use ::serde::de::Error as _;
 
@@ -111,15 +116,15 @@ pub struct Theme {
     /// What every [`crate::Button`] wears; [`crate::ComboBox`] and [`crate::DragValue`] derive
     /// from it.
     pub button: ButtonTheme,
-    /// Toggle widgets share a theme type, not a slot.
-    pub checkbox: ToggleTheme,
-    /// The pips of a [`crate::RadioGroup`]; see [`Self::checkbox`].
-    pub radio: ToggleTheme,
+    /// The box and tick of every [`crate::Checkbox`].
+    pub checkbox: CheckboxTheme,
+    /// The pips of a [`crate::RadioGroup`].
+    pub radio: RadioTheme,
     /// The track and segments of a [`crate::RadioGroup`] in
     /// [`RadioLook::Segment`](crate::RadioLook::Segment).
     pub segmented: SegmentedTheme,
-    /// See [`Self::checkbox`].
-    pub switch: ToggleTheme,
+    /// The track and knob of every [`crate::Switch`].
+    pub switch: SwitchTheme,
     /// Track, thumb and gutter of every [`crate::Scroll`].
     pub scrollbar: ScrollbarTheme,
     /// What every [`crate::TextEdit`] wears; a stock [`Self::drag_value`] takes its caret,
@@ -213,6 +218,7 @@ impl Theme {
     ///
     /// Panics if `factor` is not finite and positive, or would push a font size or line height
     /// outside what the shaper accepts. Checked before the first write.
+    #[track_caller]
     pub fn scale_text(&mut self, factor: f32) {
         assert!(text_scale_is_valid(factor), "{TEXT_SCALE_ERROR}");
         assert!(self.faces_valid(factor), "{SCALED_TEXT_METRICS_ERROR}");
@@ -375,10 +381,10 @@ impl Theme {
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let theme = Self {
             button: ButtonTheme::from_parts(p, m),
-            checkbox: ToggleTheme::checkbox(p, m),
-            radio: ToggleTheme::radio(p, m),
+            checkbox: CheckboxTheme::from_parts(p, m),
+            radio: RadioTheme::from_parts(p, m),
             segmented: SegmentedTheme::from_parts(p, m),
-            switch: ToggleTheme::switch(p, m),
+            switch: SwitchTheme::from_parts(p, m),
             scrollbar: ScrollbarTheme::from_parts(p, m),
             text_edit: TextEditTheme::from_parts(p, m),
             drag_value: DragValueTheme::from_parts(p, m),
@@ -437,10 +443,10 @@ fn material_fallback(p: &Palette, m: &Metrics) -> RgbaF32 {
 #[serde(remote = "Theme")]
 struct UncheckedTheme {
     button: ButtonTheme,
-    checkbox: ToggleTheme,
-    radio: ToggleTheme,
+    checkbox: CheckboxTheme,
+    radio: RadioTheme,
     segmented: SegmentedTheme,
-    switch: ToggleTheme,
+    switch: SwitchTheme,
     scrollbar: ScrollbarTheme,
     text_edit: TextEditTheme,
     drag_value: DragValueTheme,

@@ -1,11 +1,11 @@
 //! The box-and-label boolean toggle and its pair of click responses.
 
 use crate::primitives::identity::icon_handle::IconHandle;
-use crate::primitives::math::domain;
 use crate::primitives::paint::line_style::{LineCap, LineJoin};
 use crate::primitives::paint::stroke::Stroke;
 use crate::primitives::text::text_input::TextInput;
 use crate::shape::Shape;
+use crate::theme::checkbox::CheckboxTheme;
 use crate::theme::toggle::ToggleTheme;
 use crate::ui::Ui;
 use crate::widget_core::configurator::Configurator;
@@ -18,13 +18,13 @@ use std::rc::Rc;
 ///
 /// An HStack of [box, label], one `Sense::CLICK` target; the parts are `id.with("box")` and
 /// `id.with("label")`, stable across sibling insertions. Visuals come from `theme.checkbox`
-/// ([`crate::ToggleTheme`]).
+/// ([`crate::CheckboxTheme`]).
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Checkbox<'a> {
     row: ToggleRow<'a>,
     value: &'a mut bool,
-    style: Option<&'a ToggleTheme>,
+    style: Option<&'a CheckboxTheme>,
 }
 
 impl<'a> Checkbox<'a> {
@@ -45,7 +45,7 @@ impl<'a> Checkbox<'a> {
     }
 
     /// Per-instance override of [`Theme::checkbox`](crate::Theme::checkbox).
-    pub fn style(mut self, s: impl Into<Option<&'a ToggleTheme>>) -> Self {
+    pub fn style(mut self, s: impl Into<Option<&'a CheckboxTheme>>) -> Self {
         self.style = s.into();
         self
     }
@@ -72,20 +72,25 @@ impl Configure for Checkbox<'_> {
 struct Check<'a>(&'a mut bool);
 
 impl ToggleFace for Check<'_> {
+    type Theme = CheckboxTheme;
+
+    fn shared(theme: &CheckboxTheme) -> &ToggleTheme {
+        &theme.toggle
+    }
+
     fn settle(self, activated: bool) -> Settled {
         Settled::flip(self.0, activated)
     }
 
-    fn pill(_: &ToggleTheme) -> Option<f32> {
+    fn pill(_: &CheckboxTheme) -> Option<f32> {
         None
     }
 
-    fn paint(ui: &mut Ui, ToggleBox { slot, checked, .. }: ToggleBox<'_>) {
+    fn paint(ui: &mut Ui, ToggleBox { theme, checked, .. }: ToggleBox<'_, CheckboxTheme>) {
         if checked {
-            let width = domain::length_at_least(slot.indicator_width, 0.0);
             ui.add_shape(
-                Shape::polyline(&slot.check_polyline()),
-                Stroke::new(slot.indicator, width)
+                Shape::polyline(&theme.check_polyline()),
+                Stroke::new(theme.toggle.indicator, theme.check_stroke())
                     .with_cap(LineCap::Round)
                     .with_join(LineJoin::Round),
             );

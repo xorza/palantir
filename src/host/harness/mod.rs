@@ -308,6 +308,7 @@ impl Harness {
     /// # Panics
     ///
     /// When the frame ran no record pass (rule 9).
+    #[track_caller]
     pub fn frame_value<R>(&mut self, mut record: impl FnMut(&mut Ui) -> R) -> R {
         self.windows.begin();
         self.deliver_held_input(&mut |ui: &mut Ui| {
@@ -363,6 +364,7 @@ impl Harness {
     ///
     /// When `dt` is past the longest step an animation integrates, 0.1 s, which would end it
     /// short with no sign.
+    #[track_caller]
     pub fn advance_frames(&mut self, frames: u32, dt: Duration, mut record: impl FnMut(&mut Ui)) {
         Self::assert_frame_dt(dt);
         self.windows.begin();
@@ -397,6 +399,7 @@ impl Harness {
     ///
     /// At [`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu), when either side is zero or past the device's
     /// largest 2D texture.
+    #[track_caller]
     pub fn resize(&mut self, size: UVec2) -> &mut Self {
         match &mut self.paint {
             HarnessPaint::Cpu { size: held, .. } => {
@@ -840,6 +843,7 @@ impl Harness {
     /// either side of the window's physical size is past `gpu`'s largest 2D texture, which a
     /// smaller GPU can hold, as [`HarnessBuilder::build`] and [`Self::resize`] panic past it; and
     /// if `gpu` cannot run Palantir's pipelines, as [`HarnessBuilder::build`] says.
+    #[track_caller]
     pub fn recover(&mut self, gpu: Gpu) {
         let HarnessPaint::Gpu { target, device } = &mut self.paint else {
             panic!("a harness below HarnessDepth::Gpu paints with no device to recover");

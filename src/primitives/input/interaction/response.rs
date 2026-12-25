@@ -45,7 +45,9 @@ pub struct Response {
     /// Cursor position in widget-local logical coordinates relative to [`Self::layout_rect`]'s origin; `None` when off-surface or unarranged.
     pub pointer_local: Option<Vec2>,
     /// Pointer is over this widget's visible rect and nothing above took it (previous frame's
-    /// cascade).
+    /// cascade). False while another widget holds a press of any button, as a drag's hover stays
+    /// with the widget it began on; [`Ui::drop_target`](crate::Ui::drop_target) says what lies under
+    /// the pointer then.
     ///
     /// **The observation; [`Self::hovered`] is the reaction.** A disabled widget still covers what
     /// is behind it, which a tooltip explaining why it is disabled needs, so this survives the

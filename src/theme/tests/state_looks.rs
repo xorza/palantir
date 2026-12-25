@@ -166,7 +166,7 @@ fn a_flat_text_edit_keeps_only_its_text_and_caret() {
 /// `Pick` is load-bearing).
 #[test]
 fn toggle_theme_pick_selects_pack_then_state() {
-    let theme = Theme::stock(ColorScheme::Dark).checkbox;
+    let theme = Theme::stock(ColorScheme::Dark).checkbox.toggle;
     let cases: &[(Response, CheckState, &WidgetLook, &str)] = &[
         (
             response(false, false, false),

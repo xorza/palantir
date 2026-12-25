@@ -61,6 +61,13 @@ fn pointer_in_widget_space(pointer: Vec2, layout_origin: Vec2, transform: Transl
     transform.inverse_vector(pointer - surface_origin)
 }
 
+/// What a record pass reads of the pointer's place.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct HoverState {
+    hovered: Option<WidgetId>,
+    drop_target: Option<WidgetId>,
+}
+
 /// What input leaves behind between events: the pointer and what it routes to, each button's
 /// capture, focus, modifiers and IME composition, plus this frame's edges for the record passes.
 /// [`Ui`](crate::Ui) is its public face.
@@ -80,7 +87,7 @@ pub(crate) struct Input {
     /// record pass; `false` before the first fill.
     frame_quiescent: bool,
     /// What [`Self::hovered`] was as the last record pass opened.
-    hover_read: Option<WidgetId>,
+    hover_read: HoverState,
     scopes: Scopes,
     policies: Policies,
     /// Whether any event this pass wrote state an earlier-recorded widget could have
@@ -115,7 +122,7 @@ impl Input {
             ime: Ime::default(),
             focus: Focus::default(),
             frame_quiescent: false,
-            hover_read: None,
+            hover_read: HoverState::default(),
             scopes: Scopes::default(),
             policies: Policies::default(),
             frame_had_action: false,
@@ -135,7 +142,7 @@ impl Input {
             .resolve(self.focus.focused(), &self.arranged.cascade);
         self.traverse_focus();
         self.snapshot_frame_quiescent();
-        self.hover_read = self.hovered();
+        self.hover_read = self.hover_state();
     }
 
     /// Move focus for each unclaimed Tab and Shift+Tab ([`KeyClass::Focus`]), removing those
@@ -281,6 +288,19 @@ impl Input {
     #[inline]
     pub(crate) fn hovered(&self) -> Option<WidgetId> {
         self.pointer.hovered(&self.arranged.cascade)
+    }
+
+    /// What [`Ui::drop_target`](crate::Ui::drop_target) reads.
+    #[inline]
+    pub(crate) const fn drop_target(&self) -> Option<WidgetId> {
+        self.pointer.drop_target()
+    }
+
+    fn hover_state(&self) -> HoverState {
+        HoverState {
+            hovered: self.hovered(),
+            drop_target: self.drop_target(),
+        }
     }
 
     #[inline]
@@ -891,7 +911,8 @@ impl Input {
 
     /// Once-per-frame close-out after the final record pass: recompute hover, drop transient flags,
     /// evict captured widgets that left the tree. Returns whether the pointer now hovers another
-    /// widget than that pass read, as its own layout moved what lies under it.
+    /// widget than that pass read, or in a drag lies over another drop target, as its own layout
+    /// moved what lies under it.
     #[must_use]
     pub(crate) fn settle(&mut self) -> bool {
         self.clear_edges();
@@ -921,7 +942,7 @@ impl Input {
             self.ime.retire();
         }
         self.refresh_pointer_targets();
-        self.hovered() != self.hover_read
+        self.hover_state() != self.hover_read
     }
 
     /// True when focus sits on `ancestor` or in its subtree, per the arranged frame.

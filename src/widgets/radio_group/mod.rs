@@ -16,6 +16,7 @@ use crate::primitives::math::domain;
 use crate::primitives::text::text_input::TextInput;
 use crate::scene::node::node_mode::NodeMode;
 use crate::shape::Shape;
+use crate::theme::radio::RadioTheme;
 use crate::theme::segmented::SegmentedTheme;
 use crate::theme::text_style::TextStyle;
 use crate::theme::toggle::ToggleTheme;
@@ -37,7 +38,7 @@ use std::rc::Rc;
 #[derive(Clone, Copy, Debug)]
 pub enum RadioLook<'a> {
     /// A round pip beside each label, in [`Theme::radio`](crate::Theme::radio) unless overridden.
-    Pip(Option<&'a ToggleTheme>),
+    Pip(Option<&'a RadioTheme>),
     /// The labels as equal segments of one track, a pill sliding under the checked one, in
     /// [`Theme::segmented`](crate::Theme::segmented) unless overridden, as Ark UI's segment group
     /// and Mantine's segmented control are radio groups. The options record straight into the
@@ -271,7 +272,7 @@ impl GroupMemory {
 
 #[derive(Clone, Copy, Debug)]
 enum OptionLook<'s> {
-    Pip(&'s ToggleTheme),
+    Pip(&'s RadioTheme),
     Segment {
         slot: &'s SegmentedTheme,
         /// The pill's place along the track this frame, in segments from the first; `None` while
@@ -342,7 +343,7 @@ pub struct RadioOption<'o, 'g, T> {
 enum OptionWidget<'o> {
     Pip {
         row: ToggleRow<'o>,
-        slot: &'o ToggleTheme,
+        slot: &'o RadioTheme,
     },
     Segment(SegmentOption<'o>),
 }
@@ -468,6 +469,12 @@ impl<T: PartialEq> Pick<'_, T> {
 }
 
 impl<T: PartialEq> ToggleFace for Pick<'_, T> {
+    type Theme = RadioTheme;
+
+    fn shared(theme: &RadioTheme) -> &ToggleTheme {
+        &theme.toggle
+    }
+
     /// An option latches: picking the checked one moves nothing.
     fn settle(self, activated: bool) -> Settled {
         let checked = self.shows_checked();
@@ -482,20 +489,20 @@ impl<T: PartialEq> ToggleFace for Pick<'_, T> {
         }
     }
 
-    fn pill(slot: &ToggleTheme) -> Option<f32> {
-        Some(slot.box_side() * 0.5)
+    fn pill(theme: &RadioTheme) -> Option<f32> {
+        Some(theme.toggle.box_side() * 0.5)
     }
 
-    fn paint(ui: &mut Ui, ToggleBox { slot, checked, .. }: ToggleBox<'_>) {
+    fn paint(ui: &mut Ui, ToggleBox { theme, checked, .. }: ToggleBox<'_, RadioTheme>) {
         if checked {
-            let pip = slot.box_side();
-            let inset = domain::length_at_least(slot.indicator_inset, 0.0);
+            let pip = theme.toggle.box_side();
+            let inset = domain::length_at_least(theme.dot_inset, 0.0);
             let dot = domain::length_at_least(pip - 2.0 * inset, 0.0);
             ui.add_shape(
                 Shape::rect()
                     .at(Rect::new(inset, inset, dot, dot))
                     .corners(dot * 0.5),
-                slot.indicator,
+                theme.toggle.indicator,
             );
         }
     }

@@ -7,13 +7,13 @@ use std::time::Duration;
 
 use palantir::glam::Vec2;
 use palantir::{
-    AnimationSpec, Border, ButtonTheme, Chrome, ClipMode, CloseShown, ColorPickerTheme,
-    ColorScheme, ComboBoxTheme, Corners, DockTheme, DragValueTheme, Easing, ExpanderTheme,
-    FocusRingTheme, FontFamily, FontSlant, FontWeight, MenuBarTheme, MenuItemTheme, MenuTheme,
-    ModalTheme, Palette, PopupTheme, ProgressBarTheme, RgbaF32, ScrollbarTheme, SegmentedTheme,
-    SeparatorTheme, Shadow, Size, SliderColors, SliderTheme, SlotDefaults, Spacing, SpinnerTheme,
-    SplitterTheme, StatefulLook, TabsTheme, TextEditTheme, TextStyle, TextStyleOverrides, Theme,
-    ToggleTheme, TooltipTheme, WidgetLook,
+    AnimationSpec, Border, ButtonTheme, CheckboxTheme, Chrome, ClipMode, CloseShown,
+    ColorPickerTheme, ColorScheme, ComboBoxTheme, Corners, DockTheme, DragValueTheme, Easing,
+    ExpanderTheme, FocusRingTheme, FontFamily, FontSlant, FontWeight, MenuBarTheme, MenuItemTheme,
+    MenuTheme, ModalTheme, Palette, PopupTheme, ProgressBarTheme, RadioTheme, RgbaF32,
+    ScrollbarTheme, SegmentedTheme, SeparatorTheme, Shadow, Size, SliderColors, SliderTheme,
+    SlotDefaults, Spacing, SpinnerTheme, SplitterTheme, StatefulLook, SwitchTheme, TabsTheme,
+    TextEditTheme, TextStyle, TextStyleOverrides, Theme, ToggleTheme, TooltipTheme, WidgetLook,
 };
 
 use crate::visual_rig::{FIXTURE_PALETTE, LIGHT_FIXTURE_PALETTE};
@@ -130,119 +130,112 @@ fn theme(scheme: &FixtureScheme) -> Theme {
                 press: None,
             },
         },
-        checkbox: ToggleTheme {
-            unchecked: StatefulLook {
-                normal: WidgetLook::new(
-                    Chrome::rounded(p.element_mid, Corners::all(4.0))
-                        .with_border(Border::new(alpha(p.text_muted, 0x59), 1.0)),
-                ),
-                hovered: WidgetLook::new(
-                    Chrome::rounded(p.element_strong, Corners::all(4.0))
-                        .with_border(Border::new(alpha(p.text_muted, 0x59), 1.0)),
-                ),
-                active: WidgetLook::new(
-                    Chrome::rounded(p.element_strong, Corners::all(4.0))
-                        .with_border(Border::new(p.border_focused, 1.0)),
-                ),
-                disabled: WidgetLook {
-                    chrome: Chrome::rounded(p.element, Corners::all(4.0))
-                        .with_border(Border::new(alpha(p.text_muted, 0x2e), 1.0)),
-                    text: TextStyleOverrides {
-                        color: Some(p.text_disabled),
-                        ..TextStyleOverrides::NONE
+        checkbox: CheckboxTheme {
+            toggle: ToggleTheme {
+                unchecked: StatefulLook {
+                    normal: WidgetLook::new(
+                        Chrome::rounded(p.element_mid, Corners::all(4.0))
+                            .with_border(Border::new(alpha(p.text_muted, 0x59), 1.0)),
+                    ),
+                    hovered: WidgetLook::new(
+                        Chrome::rounded(p.element_strong, Corners::all(4.0))
+                            .with_border(Border::new(alpha(p.text_muted, 0x59), 1.0)),
+                    ),
+                    active: WidgetLook::new(
+                        Chrome::rounded(p.element_strong, Corners::all(4.0))
+                            .with_border(Border::new(p.border_focused, 1.0)),
+                    ),
+                    disabled: WidgetLook {
+                        chrome: Chrome::rounded(p.element, Corners::all(4.0))
+                            .with_border(Border::new(alpha(p.text_muted, 0x2e), 1.0)),
+                        text: TextStyleOverrides {
+                            color: Some(p.text_disabled),
+                            ..TextStyleOverrides::NONE
+                        },
                     },
                 },
-            },
-            checked: StatefulLook {
-                normal: WidgetLook::new(Chrome::rounded(p.accent, Corners::all(4.0))),
-                hovered: WidgetLook::new(Chrome::rounded(p.accent, Corners::all(4.0))),
-                active: WidgetLook::new(
-                    Chrome::rounded(p.accent, Corners::all(4.0))
-                        .with_border(Border::new(p.border_focused, 1.0)),
-                ),
-                disabled: WidgetLook {
-                    chrome: Chrome::rounded(alpha(p.accent, 0x73), Corners::all(4.0)),
-                    text: TextStyleOverrides {
-                        color: Some(p.text_disabled),
-                        ..TextStyleOverrides::NONE
+                checked: StatefulLook {
+                    normal: WidgetLook::new(Chrome::rounded(p.accent, Corners::all(4.0))),
+                    hovered: WidgetLook::new(Chrome::rounded(p.accent, Corners::all(4.0))),
+                    active: WidgetLook::new(
+                        Chrome::rounded(p.accent, Corners::all(4.0))
+                            .with_border(Border::new(p.border_focused, 1.0)),
+                    ),
+                    disabled: WidgetLook {
+                        chrome: Chrome::rounded(alpha(p.accent, 0x73), Corners::all(4.0)),
+                        text: TextStyleOverrides {
+                            color: Some(p.text_disabled),
+                            ..TextStyleOverrides::NONE
+                        },
                     },
                 },
+                indicator: p.on_accent,
+                box_size: 16.0,
+                gap: 8.0,
+                defaults: SlotDefaults {
+                    padding: Spacing::all(0.0),
+                    margin: Spacing::all(0.0),
+                    transition: AnimationSpec::SNAP,
+                    press: None,
+                },
             },
-            indicator: p.on_accent,
-            indicator_unchecked: p.text,
-            box_size: 16.0,
-            indicator_width: 2.0,
+            check_width: 2.0,
             check_points: [
                 Vec2::new(0.21875, 0.53125),
                 Vec2::new(0.4375, 0.75),
                 Vec2::new(0.78125, 0.28125),
             ],
-            indicator_inset: 4.0,
-            gap: 8.0,
-            track_aspect: 1.0,
-            defaults: SlotDefaults {
-                padding: Spacing::all(0.0),
-                margin: Spacing::all(0.0),
-                transition: AnimationSpec::SNAP,
-                press: None,
-            },
         },
-        radio: ToggleTheme {
-            unchecked: StatefulLook {
-                normal: WidgetLook::new(
-                    Chrome::rounded(p.element_mid, Corners::all(8.0))
-                        .with_border(Border::new(alpha(p.text_muted, 0x59), 1.0)),
-                ),
-                hovered: WidgetLook::new(
-                    Chrome::rounded(p.element_strong, Corners::all(8.0))
-                        .with_border(Border::new(alpha(p.text_muted, 0x59), 1.0)),
-                ),
-                active: WidgetLook::new(
-                    Chrome::rounded(p.element_strong, Corners::all(8.0))
-                        .with_border(Border::new(p.border_focused, 1.0)),
-                ),
-                disabled: WidgetLook {
-                    chrome: Chrome::rounded(p.element, Corners::all(8.0))
-                        .with_border(Border::new(alpha(p.text_muted, 0x2e), 1.0)),
-                    text: TextStyleOverrides {
-                        color: Some(p.text_disabled),
-                        ..TextStyleOverrides::NONE
+        radio: RadioTheme {
+            toggle: ToggleTheme {
+                unchecked: StatefulLook {
+                    normal: WidgetLook::new(
+                        Chrome::rounded(p.element_mid, Corners::all(8.0))
+                            .with_border(Border::new(alpha(p.text_muted, 0x59), 1.0)),
+                    ),
+                    hovered: WidgetLook::new(
+                        Chrome::rounded(p.element_strong, Corners::all(8.0))
+                            .with_border(Border::new(alpha(p.text_muted, 0x59), 1.0)),
+                    ),
+                    active: WidgetLook::new(
+                        Chrome::rounded(p.element_strong, Corners::all(8.0))
+                            .with_border(Border::new(p.border_focused, 1.0)),
+                    ),
+                    disabled: WidgetLook {
+                        chrome: Chrome::rounded(p.element, Corners::all(8.0))
+                            .with_border(Border::new(alpha(p.text_muted, 0x2e), 1.0)),
+                        text: TextStyleOverrides {
+                            color: Some(p.text_disabled),
+                            ..TextStyleOverrides::NONE
+                        },
                     },
                 },
-            },
-            checked: StatefulLook {
-                normal: WidgetLook::new(Chrome::rounded(p.accent, Corners::all(8.0))),
-                hovered: WidgetLook::new(Chrome::rounded(p.accent, Corners::all(8.0))),
-                active: WidgetLook::new(
-                    Chrome::rounded(p.accent, Corners::all(8.0))
-                        .with_border(Border::new(p.border_focused, 1.0)),
-                ),
-                disabled: WidgetLook {
-                    chrome: Chrome::rounded(alpha(p.accent, 0x73), Corners::all(8.0)),
-                    text: TextStyleOverrides {
-                        color: Some(p.text_disabled),
-                        ..TextStyleOverrides::NONE
+                checked: StatefulLook {
+                    normal: WidgetLook::new(Chrome::rounded(p.accent, Corners::all(8.0))),
+                    hovered: WidgetLook::new(Chrome::rounded(p.accent, Corners::all(8.0))),
+                    active: WidgetLook::new(
+                        Chrome::rounded(p.accent, Corners::all(8.0))
+                            .with_border(Border::new(p.border_focused, 1.0)),
+                    ),
+                    disabled: WidgetLook {
+                        chrome: Chrome::rounded(alpha(p.accent, 0x73), Corners::all(8.0)),
+                        text: TextStyleOverrides {
+                            color: Some(p.text_disabled),
+                            ..TextStyleOverrides::NONE
+                        },
                     },
                 },
+                indicator: p.on_accent,
+                box_size: 16.0,
+                gap: 8.0,
+                defaults: SlotDefaults {
+                    padding: Spacing::all(0.0),
+                    margin: Spacing::all(0.0),
+                    transition: AnimationSpec::SNAP,
+                    press: None,
+                },
             },
-            indicator: p.on_accent,
-            indicator_unchecked: p.text,
-            box_size: 16.0,
-            indicator_width: 2.0,
-            check_points: [
-                Vec2::new(0.21875, 0.53125),
-                Vec2::new(0.4375, 0.75),
-                Vec2::new(0.78125, 0.28125),
-            ],
-            indicator_inset: 4.0,
-            gap: 8.0,
-            track_aspect: 1.0,
-            defaults: SlotDefaults {
-                padding: Spacing::all(0.0),
-                margin: Spacing::all(0.0),
-                transition: AnimationSpec::SNAP,
-                press: None,
-            },
+            dot_inset: 4.0,
         },
         segmented: SegmentedTheme {
             track: Chrome::rounded(p.element_mid, Corners::all(4.0)),
@@ -319,62 +312,58 @@ fn theme(scheme: &FixtureScheme) -> Theme {
                 },
             },
         },
-        switch: ToggleTheme {
-            unchecked: StatefulLook {
-                normal: WidgetLook::new(
-                    Chrome::rounded(p.element_mid, Corners::all(10.0))
-                        .with_border(Border::new(alpha(p.text_muted, 0x59), 1.0)),
-                ),
-                hovered: WidgetLook::new(
-                    Chrome::rounded(p.element_strong, Corners::all(10.0))
-                        .with_border(Border::new(alpha(p.text_muted, 0x59), 1.0)),
-                ),
-                active: WidgetLook::new(
-                    Chrome::rounded(p.element_strong, Corners::all(10.0))
-                        .with_border(Border::new(p.border_focused, 1.0)),
-                ),
-                disabled: WidgetLook {
-                    chrome: Chrome::rounded(p.element, Corners::all(10.0))
-                        .with_border(Border::new(alpha(p.text_muted, 0x2e), 1.0)),
-                    text: TextStyleOverrides {
-                        color: Some(p.text_disabled),
-                        ..TextStyleOverrides::NONE
+        switch: SwitchTheme {
+            toggle: ToggleTheme {
+                unchecked: StatefulLook {
+                    normal: WidgetLook::new(
+                        Chrome::rounded(p.element_mid, Corners::all(10.0))
+                            .with_border(Border::new(alpha(p.text_muted, 0x59), 1.0)),
+                    ),
+                    hovered: WidgetLook::new(
+                        Chrome::rounded(p.element_strong, Corners::all(10.0))
+                            .with_border(Border::new(alpha(p.text_muted, 0x59), 1.0)),
+                    ),
+                    active: WidgetLook::new(
+                        Chrome::rounded(p.element_strong, Corners::all(10.0))
+                            .with_border(Border::new(p.border_focused, 1.0)),
+                    ),
+                    disabled: WidgetLook {
+                        chrome: Chrome::rounded(p.element, Corners::all(10.0))
+                            .with_border(Border::new(alpha(p.text_muted, 0x2e), 1.0)),
+                        text: TextStyleOverrides {
+                            color: Some(p.text_disabled),
+                            ..TextStyleOverrides::NONE
+                        },
                     },
                 },
-            },
-            checked: StatefulLook {
-                normal: WidgetLook::new(Chrome::rounded(p.accent, Corners::all(10.0))),
-                hovered: WidgetLook::new(Chrome::rounded(p.accent, Corners::all(10.0))),
-                active: WidgetLook::new(
-                    Chrome::rounded(p.accent, Corners::all(10.0))
-                        .with_border(Border::new(p.border_focused, 1.0)),
-                ),
-                disabled: WidgetLook {
-                    chrome: Chrome::rounded(alpha(p.accent, 0x73), Corners::all(10.0)),
-                    text: TextStyleOverrides {
-                        color: Some(p.text_disabled),
-                        ..TextStyleOverrides::NONE
+                checked: StatefulLook {
+                    normal: WidgetLook::new(Chrome::rounded(p.accent, Corners::all(10.0))),
+                    hovered: WidgetLook::new(Chrome::rounded(p.accent, Corners::all(10.0))),
+                    active: WidgetLook::new(
+                        Chrome::rounded(p.accent, Corners::all(10.0))
+                            .with_border(Border::new(p.border_focused, 1.0)),
+                    ),
+                    disabled: WidgetLook {
+                        chrome: Chrome::rounded(alpha(p.accent, 0x73), Corners::all(10.0)),
+                        text: TextStyleOverrides {
+                            color: Some(p.text_disabled),
+                            ..TextStyleOverrides::NONE
+                        },
                     },
                 },
+                indicator: p.on_accent,
+                box_size: 20.0,
+                gap: 8.0,
+                defaults: SlotDefaults {
+                    padding: Spacing::all(0.0),
+                    margin: Spacing::all(0.0),
+                    transition: scheme.motion.spring(),
+                    press: None,
+                },
             },
-            indicator: p.on_accent,
-            indicator_unchecked: p.text,
-            box_size: 20.0,
-            indicator_width: 2.0,
-            check_points: [
-                Vec2::new(0.21875, 0.53125),
-                Vec2::new(0.4375, 0.75),
-                Vec2::new(0.78125, 0.28125),
-            ],
-            indicator_inset: 3.0,
-            gap: 8.0,
+            knob_unchecked: p.text,
+            knob_inset: 3.0,
             track_aspect: 1.75,
-            defaults: SlotDefaults {
-                padding: Spacing::all(0.0),
-                margin: Spacing::all(0.0),
-                transition: scheme.motion.spring(),
-                press: None,
-            },
         },
         scrollbar: ScrollbarTheme {
             thickness: 8.0,

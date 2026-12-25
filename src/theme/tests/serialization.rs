@@ -94,6 +94,9 @@ fn an_unknown_field_fails_the_load_in_every_struct() {
     for widget in [
         "button: (",
         "checkbox: (",
+        "radio: (",
+        "switch: (",
+        "toggle: (",
         "tabs: (",
         "text_edit: (",
         "menu_bar: (",
@@ -109,6 +112,12 @@ fn an_unknown_field_fails_the_load_in_every_struct() {
     assert_ne!(renamed, file, "the stock theme holds a material");
     let error = ron::from_str::<Theme>(&renamed).expect_err("a renamed field loaded");
     assert!(error.to_string().contains("`blur`"), "{error}");
+
+    // A setting of one toggle is no setting of another.
+    let radio = file.replacen("dot_inset:", "check_points:", 1);
+    assert_ne!(radio, file, "the stock radio holds a dot");
+    let error = ron::from_str::<Theme>(&radio).expect_err("a radio's tick loaded");
+    assert!(error.to_string().contains("`check_points`"), "{error}");
 }
 
 #[test]

@@ -242,7 +242,7 @@ fn progress_bar_half_matches_golden() {
 fn toggle_switch_states_matches_golden() {
     let mut style = theme::fixture(ColorScheme::Dark).switch;
     // At the rest position, with no first-frame transient.
-    style.defaults.transition = AnimationSpec::SNAP;
+    style.toggle.defaults.transition = AnimationSpec::SNAP;
     GoldenName::ToggleSwitchStates.assert_scene(UVec2::new(220, 110), |ui| {
         Panel::vstack()
             .auto_id()

@@ -246,8 +246,15 @@ Checkbox
     struct Checkbox<'a>: Configure, ConfigureDefaults (blanket), Debug
         pub fn new(value: &'a mut bool) -> Self
         pub fn label(self, label: impl Into<TextInput<'a>>) -> Self
-        pub fn style(self, s: impl Into<Option<&'a ToggleTheme>>) -> Self
+        pub fn style(self, s: impl Into<Option<&'a CheckboxTheme>>) -> Self
         pub fn show(self, ui: &mut Ui) -> ValueResponse
+
+CheckboxTheme
+    struct CheckboxTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+        pub toggle: ToggleTheme
+        pub check_width: f32
+        pub check_points: [Vec2; 3]
+        pub fn from_parts(p: &Palette, m: &Metrics) -> Self
 
 Chrome
     struct Chrome: Animatable, Clone, Debug, Default, Deserialize<'de>, From<Border>, From<Brush>, From<Gradient>, From<Paint>, From<RgbaF32>, From<Shadow>, From<SrgbaU8>, Lerp, PartialEq, Serialize
@@ -701,6 +708,7 @@ Drag
         pub const fn is_live(self) -> bool
         pub const fn started(self) -> bool
         pub const fn stopped(self) -> bool
+        pub const fn ended(self) -> bool
 
 DragValue
     struct DragValue<'a>: Configure, ConfigureDefaults (blanket), Debug
@@ -2219,7 +2227,7 @@ RadioGroup
 
 RadioLook
     enum RadioLook<'a>: Clone, Copy, Debug
-        Pip(Option<&'a ToggleTheme>)
+        Pip(Option<&'a RadioTheme>)
         Segment(Option<&'a SegmentedTheme>)
 
 RadioOption
@@ -2236,6 +2244,12 @@ RadioOptions
         impl<'g, T: PartialEq> RadioOptions<'g, T>
             pub fn option(&mut self, value: T) -> RadioOption<'_, 'g, T>
         impl<'g, T: Debug> Debug for RadioOptions<'g, T>
+
+RadioTheme
+    struct RadioTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+        pub toggle: ToggleTheme
+        pub dot_inset: f32
+        pub fn from_parts(p: &Palette, m: &Metrics) -> Self
 
 RadiusSteps
     struct RadiusSteps: Clone, Copy, Debug, Deserialize<'de>, PartialEq, Serialize
@@ -2420,6 +2434,7 @@ ScrollDelta
         pub zoom: ZoomFactor
         pub const NONE: Self
         pub const fn pan(self, line_height: f32, viewport: Size) -> Vec2
+        pub fn wheel_zoom(self, step: f32, line_px: f32) -> ZoomFactor
 
 ScrollbarTheme
     struct ScrollbarTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -2528,7 +2543,7 @@ Shortcut
         pub fn matches(self, press: KeyPress) -> bool
 
 ShortcutMods
-    struct ShortcutMods: BitOr, Clone, Copy, Debug, Default, DockTab (blanket), Eq, FromStr, Hash, PartialEq
+    struct ShortcutMods: BitOr, Clone, Copy, Debug, Default, Display, DockTab (blanket), Eq, FromStr, Hash, PartialEq
         pub const CTRL: Self
         pub const SHIFT: Self
         pub const ALT: Self
@@ -2797,8 +2812,16 @@ Switch
     struct Switch<'a>: Configure, ConfigureDefaults (blanket), Debug
         pub fn new(value: &'a mut bool) -> Self
         pub fn label(self, label: impl Into<TextInput<'a>>) -> Self
-        pub fn style(self, s: impl Into<Option<&'a ToggleTheme>>) -> Self
+        pub fn style(self, s: impl Into<Option<&'a SwitchTheme>>) -> Self
         pub fn show(self, ui: &mut Ui) -> ValueResponse
+
+SwitchTheme
+    struct SwitchTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+        pub toggle: ToggleTheme
+        pub knob_unchecked: RgbaF32
+        pub knob_inset: f32
+        pub track_aspect: f32
+        pub fn from_parts(p: &Palette, m: &Metrics) -> Self
 
 SystemScale
     struct SystemScale: Clone, Copy, Debug, Default, PartialEq, PartialOrd
@@ -3119,10 +3142,10 @@ TextWrap
 Theme
     struct Theme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
         pub button: ButtonTheme
-        pub checkbox: ToggleTheme
-        pub radio: ToggleTheme
+        pub checkbox: CheckboxTheme
+        pub radio: RadioTheme
         pub segmented: SegmentedTheme
-        pub switch: ToggleTheme
+        pub switch: SwitchTheme
         pub scrollbar: ScrollbarTheme
         pub text_edit: TextEditTheme
         pub drag_value: DragValueTheme
@@ -3166,17 +3189,9 @@ ToggleTheme
         pub unchecked: StatefulLook
         pub checked: StatefulLook
         pub indicator: RgbaF32
-        pub indicator_unchecked: RgbaF32
         pub box_size: f32
-        pub indicator_width: f32
-        pub check_points: [Vec2; 3]
-        pub indicator_inset: f32
         pub gap: f32
-        pub track_aspect: f32
         pub defaults: SlotDefaults
-        pub fn checkbox(p: &Palette, m: &Metrics) -> Self
-        pub fn radio(p: &Palette, m: &Metrics) -> Self
-        pub fn switch(p: &Palette, m: &Metrics) -> Self
 
 Tooltip
     struct Tooltip<'a>: Configure, ConfigureDefaults (blanket), Debug
@@ -3312,6 +3327,7 @@ Ui
         pub const fn focus(&self) -> Option<WidgetId>
         pub fn is_focus_within(&self, ancestor: WidgetId) -> bool
         pub fn is_hover_within(&self, ancestor: WidgetId) -> bool
+        pub const fn drop_target(&self) -> Option<WidgetId>
         pub const fn display(&self) -> Display
         pub fn user_scale(&self) -> UserScale
         pub fn set_user_scale(&mut self, scale: UserScale)

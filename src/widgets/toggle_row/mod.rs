@@ -31,24 +31,27 @@ pub(crate) struct ToggleRow<'a> {
 /// What sets one toggle apart from its siblings: how an activation moves its bound value, its box
 /// and what paints inside the box.
 pub(crate) trait ToggleFace {
+    type Theme;
+    /// The part of `theme` every toggle has.
+    fn shared(theme: &Self::Theme) -> &ToggleTheme;
     fn settle(self, activated: bool) -> Settled;
     /// The box child; [`ToggleRow::show`] stamps its id and chrome onto it. A square of the
     /// [box's side](ToggleTheme::box_side) unless the toggle draws another shape.
-    fn boxed(slot: &ToggleTheme) -> Widget {
-        let side = Sizing::fixed(slot.box_side());
+    fn boxed(theme: &Self::Theme) -> Widget {
+        let side = Sizing::fixed(Self::shared(theme).box_side());
         Widget::leaf().size((side, side))
     }
     /// Corner radius forced onto the box chrome so the radio pip and the switch track read as
     /// pills whatever the theme sets; `None` keeps the theme's.
-    fn pill(slot: &ToggleTheme) -> Option<f32>;
-    fn paint(ui: &mut Ui, toggle: ToggleBox<'_>);
+    fn pill(theme: &Self::Theme) -> Option<f32>;
+    fn paint(ui: &mut Ui, toggle: ToggleBox<'_, Self::Theme>);
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct ToggleBox<'a> {
+pub(crate) struct ToggleBox<'a, T> {
     /// The box's id derives from it.
     pub(crate) id: WidgetId,
-    pub(crate) slot: &'a ToggleTheme,
+    pub(crate) theme: &'a T,
     /// The box's resolved chrome, as the switch insets its knob by the animating border width.
     pub(crate) chrome: &'a Chrome,
     pub(crate) checked: bool,
@@ -82,13 +85,13 @@ impl ToggleRow<'_> {
         }
     }
 
-    /// Records the row for `face` in the look of `slot`, with `glyph` between the box and the label
+    /// Records the row for `face` in the look of `theme`, with `glyph` between the box and the label
     /// (a radio option shows one). A click or Space activates it, and a move commits at once
     /// (`committed == changed`).
     pub(crate) fn show<F: ToggleFace>(
         self,
         ui: &mut Ui,
-        slot: &ToggleTheme,
+        theme: &F::Theme,
         face: F,
         glyph: impl Glyph,
     ) -> ValueResponse {
@@ -98,9 +101,10 @@ impl ToggleRow<'_> {
         let Settled { checked, changed } = face.settle(response.clicked());
 
         let ambient = ui.theme().text;
+        let slot = F::shared(theme);
         let plan = slot.plan(&response, CheckState::from(checked), ambient);
         let mut look = widget.wear(ui, plan);
-        if let Some(radius) = F::pill(slot) {
+        if let Some(radius) = F::pill(theme) {
             look.chrome.corners = Corners::all(radius);
         }
         widget
@@ -109,14 +113,14 @@ impl ToggleRow<'_> {
             .default_child_align(VAlign::Center);
 
         widget.record(ui, None, |ui| {
-            F::boxed(slot)
+            F::boxed(theme)
                 .id(id.with("box"))
                 .record(ui, Some(&look.chrome), |ui| {
                     F::paint(
                         ui,
                         ToggleBox {
                             id,
-                            slot,
+                            theme,
                             chrome: &look.chrome,
                             checked,
                         },

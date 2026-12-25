@@ -8,7 +8,7 @@ over several frames where the app asks* and `BAND_USAGE` in `src/gpu/resource/wg
   ([`clear.rs`](https://docs.rs/crate/wgpu-core/31.0.1/source/src/command/clear.rs), read at
   31.0.1).
 
-## `atomic/image_band`, two runs on an Apple laptop, Metal
+## `atomic/image_band`, two runs on one laptop's integrated GPU, Metal
 
 One band of 8 MiB, written, submitted and waited for, into a texture that is only sampled and into
 one that is a render target too; wall time.

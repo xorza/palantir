@@ -43,6 +43,11 @@ impl Pointer {
             .filter(|&id| self.is_over(id, cascade))
     }
 
+    /// The topmost widget under the pointer that senses it, a held press or not.
+    pub(super) const fn drop_target(&self) -> Option<WidgetId> {
+        self.targets.hover
+    }
+
     /// Whether `id` is [`Self::hovered`], with no look into `cascade` for any widget but the one
     /// that may be.
     pub(super) fn hovers(&self, id: WidgetId, cascade: &Cascade) -> bool {

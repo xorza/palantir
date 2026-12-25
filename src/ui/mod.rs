@@ -494,11 +494,9 @@ impl Ui {
         }
     }
 
-    /// A widget's first record has no rect, so what reads it takes this pass, as egui's `Grid` takes
-    /// through `request_discard`.
-    ///
     /// Re-record this frame after measure, once at most (roughly a 2x frame); prefer a layout
-    /// driver. Asked in the frame's second pass, it asks for the next frame. An app that asks in
+    /// driver. A widget's first record has no rect, so what reads it takes this pass, as egui's
+    /// `Grid` takes through `request_discard`. Asked in the frame's second pass, it asks for the next frame. An app that asks in
     /// every pass has a relayout loop: after a few frames, it logs an error and asks no more
     /// frames.
     ///
@@ -1324,6 +1322,16 @@ impl Ui {
         self.input.is_hover_within(ancestor)
     }
 
+    /// The topmost widget that senses the pointer where it is, a held press or not: what a carried
+    /// item drops on. In a drag a [hover](Self::is_hover_within) stays with the widget that holds
+    /// the press, so this alone says what lies under the pointer; a target found by its rect ignores
+    /// what lies on top. A disabled widget is one too, as it covers what is behind it; one that senses
+    /// nothing is passed through, so a carried item's own ghost senses nothing. A change of it asks for a frame, as a change of the hover does.
+    #[inline]
+    pub const fn drop_target(&self) -> Option<WidgetId> {
+        self.input.drop_target()
+    }
+
     /// Active `Display` (physical surface size and both scale factors).
     #[inline]
     pub const fn display(&self) -> Display {
@@ -1418,7 +1426,8 @@ impl Ui {
     /// Move keyboard focus to `id` now, bypassing [`FocusPolicy`]. Key-class routing moves next
     /// record pass, so a widget that blurs on Escape does not also hand it to the overlay around
     /// it. A widget that cannot take focus (not focusable, disabled or hidden) loses it as the
-    /// frame ends.
+    /// frame ends. The focus ring keeps its state: shown after a key moved the focus, hidden after a
+    /// press.
     #[inline]
     pub const fn set_focus(&mut self, id: WidgetId) {
         self.input.set_focus(id);

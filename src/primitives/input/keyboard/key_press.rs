@@ -44,11 +44,15 @@ impl KeyPress {
         }
     }
 
-    /// The layout-independent key to retry a chord against when the logical key is not Latin.
-    /// Dvorak and AZERTY already produce ASCII, so retrying there would fire the wrong chord.
-    /// Shared by [`Shortcut::matches`](crate::Shortcut::matches) and `KeyClass`'s edit chords.
-    pub(crate) fn layout_retry(self) -> Option<Key> {
-        matches!(self.key, Key::Char(c) if !c.is_ascii()).then_some(self.physical)
+    /// The physical key [`Shortcut::matches`](crate::Shortcut::matches) tries a command chord
+    /// against after the logical one: where that is not Latin, or where Shift turned a digit into
+    /// a symbol. Dvorak and AZERTY already produce ASCII letters, so retrying those would fire the
+    /// wrong chord.
+    pub(crate) fn physical_retry(self) -> Option<Key> {
+        let non_latin = matches!(self.key, Key::Char(c) if !c.is_ascii());
+        let shifted_digit =
+            self.mods.contains(Modifiers::SHIFT) && matches!(self.physical, Key::Char('0'..='9'));
+        (non_latin || shifted_digit).then_some(self.physical)
     }
 
     /// Whether this press typed its [`Self::text`], the one rule the key classifier and text fields share.
@@ -66,8 +70,8 @@ pub(crate) mod internals {
 
     impl KeyPress {
         /// A first press of `key` under `mods`, typing what the key types on a plain layout;
-        /// `physical` is [`Key::Other`] (only a non-ASCII `Char` under a command modifier
-        /// consults it).
+        /// `physical` is [`Key::Other`] (only a chord with a command modifier consults
+        /// it).
         pub(crate) fn with(key: Key, mods: Modifiers) -> Self {
             Self {
                 key,

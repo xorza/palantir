@@ -1,4 +1,4 @@
-//! What the three two-state toggles wear; one theme serves checkbox, radio and switch.
+//! What the three two-state toggles share of their looks.
 
 use crate::animation::animation_spec::AnimationSpec;
 use crate::primitives::color::RgbaF32;
@@ -17,10 +17,16 @@ use crate::theme::look::theme_slot::ThemeSlot;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 use crate::theme::text_style_overrides::TextStyleOverrides;
-use glam::Vec2;
 
-/// Visuals for [`crate::Checkbox`], the pips of [`crate::RadioGroup`] and [`crate::Switch`]: a
-/// 4-state look pack per checked branch plus geometry knobs.
+/// The part that [`CheckboxTheme`](crate::CheckboxTheme), [`RadioTheme`](crate::RadioTheme) and
+/// [`SwitchTheme`](crate::SwitchTheme) share: a 4-state look pack per checked branch, the box and
+/// its gap to the label. What one toggle alone reads is a field of its own theme, so a setting
+/// that does nothing cannot be written, as Flutter splits
+/// [`CheckboxThemeData`](https://api.flutter.dev/flutter/material/CheckboxThemeData-class.html) from
+/// [`SwitchThemeData`](https://api.flutter.dev/flutter/material/SwitchThemeData-class.html). A field
+/// of theirs and not flattened, as serde refuses `flatten` beside `deny_unknown_fields`
+/// ([container attributes](https://serde.rs/container-attrs.html#deny_unknown_fields)). Refused: one
+/// type whose docs say which toggle reads what, which loads an inert line in silence.
 #[derive(
     Clone,
     Debug,
@@ -36,30 +42,14 @@ pub struct ToggleTheme {
     pub unchecked: StatefulLook,
     /// Look when checked.
     pub checked: StatefulLook,
-    /// Color of the check polyline, the radio dot, or the switch knob over the `checked` chrome.
+    /// Color of the mark over the `checked` chrome: the tick, the dot or the knob.
     pub indicator: RgbaF32,
-    /// Color of the switch knob over the `unchecked` chrome ([`crate::Switch`] only; a checkbox
-    /// and a radio paint no mark when off).
-    pub indicator_unchecked: RgbaF32,
-    /// Box side.
+    /// The box's side; a switch's track is this tall.
     #[serde(deserialize_with = "crate::primitives::file::length")]
     pub box_size: f32,
-    /// Stroke width of the indicator.
-    #[serde(deserialize_with = "crate::primitives::file::length")]
-    pub indicator_width: f32,
-    /// The check polyline's three points (Checkbox only) as fractions of [`Self::box_size`].
-    #[serde(deserialize_with = "crate::primitives::file::offset_points3")]
-    pub check_points: [Vec2; 3],
-    /// Inset of the filled dot inside a radio pip; dot side is `box_size - 2 * indicator_inset`.
-    #[serde(deserialize_with = "crate::primitives::file::length")]
-    pub indicator_inset: f32,
     /// Gap between box and label.
     #[serde(deserialize_with = "crate::primitives::file::length")]
     pub gap: f32,
-    /// Track width as a multiple of its height (~7:4 for [`crate::Switch`]); `1.0` for the square
-    /// checkbox and radio.
-    #[serde(deserialize_with = "crate::primitives::file::length")]
-    pub track_aspect: f32,
     /// Spacing and transition spec, see [`SlotDefaults`].
     pub defaults: SlotDefaults,
 }
@@ -69,67 +59,21 @@ impl ToggleTheme {
     pub(crate) const fn box_side(&self) -> f32 {
         domain::length_at_least(self.box_size, 1.0)
     }
-
-    /// [`Self::check_points`] scaled to the [box's side](Self::box_side), in box-local pixels.
-    pub(crate) fn check_polyline(&self) -> [Vec2; 3] {
-        let side = self.box_side();
-        self.check_points.map(|p| p * side)
-    }
-
-    /// [`Checkbox`](crate::Checkbox)'s recipe over `p` and `m`: a 16 px box, control-rounded.
-    pub fn checkbox(p: &Palette, m: &Metrics) -> Self {
-        ToggleGeometry {
-            corner: m.radius.control,
-            box_size: 16.0,
-            indicator_inset: 4.0,
-        }
-        .theme(p, m)
-    }
-
-    /// [`RadioGroup`](crate::RadioGroup)'s pips over `p` and `m`: 16 px with pill radius.
-    pub fn radio(p: &Palette, m: &Metrics) -> Self {
-        ToggleGeometry {
-            corner: 8.0,
-            box_size: 16.0,
-            indicator_inset: 4.0,
-        }
-        .theme(p, m)
-    }
-
-    /// [`Switch`](crate::Switch)'s recipe over `p` and `m`: a 20 px-tall pill track whose knob
-    /// wears `on_accent` when on and `text` when off.
-    pub fn switch(p: &Palette, m: &Metrics) -> Self {
-        let mut t = ToggleGeometry {
-            corner: 10.0,
-            box_size: 20.0,
-            indicator_inset: 3.0,
-        }
-        .theme(p, m);
-        t.track_aspect = 1.75;
-        t.defaults.transition = AnimationSpec::SPRING;
-        t
-    }
 }
 
-/// A toggle's three same-typed lengths, named so no two swap; [`Self::theme`] builds the theme
-/// from them.
+/// A toggle's two same-typed lengths, named so they cannot swap; [`Self::theme`] builds the shared
+/// part from them.
 #[derive(Clone, Copy, Debug)]
-struct ToggleGeometry {
-    /// Corner radius of the box/pip chrome; `box_size / 2` makes the pill.
-    corner: f32,
-    box_size: f32,
-    indicator_inset: f32,
+pub(crate) struct ToggleGeometry {
+    /// Corner radius of the box chrome; `box_size / 2` makes the pill.
+    pub(crate) corner: f32,
+    pub(crate) box_size: f32,
 }
 
 impl ToggleGeometry {
-    /// The toggle theme of this geometry: its mark in `on_accent` over the accent, and a switch's
-    /// knob in `text` over the unchecked track.
-    fn theme(self, p: &Palette, m: &Metrics) -> ToggleTheme {
-        let Self {
-            corner,
-            box_size,
-            indicator_inset,
-        } = self;
+    /// The shared part of this geometry: its mark in `on_accent` over the accent.
+    pub(crate) fn theme(self, p: &Palette, m: &Metrics) -> ToggleTheme {
+        let Self { corner, box_size } = self;
         let radius = Corners::all(corner);
         let edge = p.border_strong();
         let hairline = m.stroke.hairline;
@@ -162,17 +106,8 @@ impl ToggleGeometry {
             unchecked,
             checked,
             indicator: p.on_accent,
-            indicator_unchecked: p.text,
             box_size,
-            indicator_width: m.stroke.line,
-            indicator_inset,
-            check_points: [
-                Vec2::new(3.5 / 16.0, 8.5 / 16.0),
-                Vec2::new(7.0 / 16.0, 12.0 / 16.0),
-                Vec2::new(12.5 / 16.0, 4.5 / 16.0),
-            ],
             gap: m.space.sm,
-            track_aspect: 1.0,
             defaults: SlotDefaults {
                 padding: Spacing::ZERO,
                 margin: Spacing::ZERO,

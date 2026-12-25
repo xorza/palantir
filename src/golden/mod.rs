@@ -184,6 +184,11 @@ impl Goldens {
     /// A missing golden is written and then *failed*, so a checkout with no goldens cannot report
     /// success. With `UPDATE_GOLDEN` set, a missing or failing golden is rewritten and passes. A
     /// pass clears an earlier failure's output.
+    ///
+    /// # Panics
+    ///
+    /// Panics when a file cannot be read or written; and, with no `UPDATE_GOLDEN`, when the images
+    /// differ beyond the tolerance or in size, or the golden is missing or drawn on another adapter.
     #[track_caller]
     pub fn assert_matches(&self, name: &str, actual: &Image) {
         let on_mismatch = if env::var_os(UPDATE).is_some_and(|value| !value.is_empty()) {

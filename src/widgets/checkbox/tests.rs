@@ -7,17 +7,18 @@ use crate::widgets::checkbox::Checkbox;
 use crate::widgets::panel::Panel;
 use glam::{UVec2, Vec2};
 
-/// The tick is themed: `ToggleTheme::check_points` holds it in unit space and `check_polyline`
+/// The tick is themed: `CheckboxTheme::check_points` holds it in unit space and `check_polyline`
 /// scales it by the box's side, `box_size` held to a pixel, so the drawn polyline tracks both and
 /// stays inside the box.
 #[test]
 fn checkmark_polyline_is_themed_and_scales_with_box_size() {
     use crate::scene::layer::Layer;
     use crate::shape::record::ShapeRecord;
+    use crate::theme::checkbox::CheckboxTheme;
     use crate::theme::color_scheme::ColorScheme;
     use crate::theme::toggle::ToggleTheme;
 
-    fn drawn(theme: ToggleTheme) -> Vec<Vec2> {
+    fn drawn(theme: CheckboxTheme) -> Vec<Vec2> {
         let mut h = Harness::mono(UVec2::new(200, 100));
         h.ui_mut().theme_mut().checkbox = theme;
         let mut v = true;
@@ -48,7 +49,7 @@ fn checkmark_polyline_is_themed_and_scales_with_box_size() {
 
     // Stock 16 px box: unit coords land on the hand-tuned pixels (3.5/16 * 16 = 3.5).
     let stock = Theme::stock(ColorScheme::Dark).checkbox;
-    assert_eq!(stock.box_size, 16.0);
+    assert_eq!(stock.toggle.box_size, 16.0);
     assert_eq!(
         drawn(stock.clone()),
         vec![
@@ -59,10 +60,14 @@ fn checkmark_polyline_is_themed_and_scales_with_box_size() {
     );
 
     // Double the box, double every coordinate: the tick keeps its proportions.
-    let big = ToggleTheme {
-        box_size: 32.0,
+    let sized = |box_size| CheckboxTheme {
+        toggle: ToggleTheme {
+            box_size,
+            ..stock.toggle.clone()
+        },
         ..stock.clone()
     };
+    let big = sized(32.0);
     assert_eq!(
         drawn(big),
         vec![
@@ -74,11 +79,8 @@ fn checkmark_polyline_is_themed_and_scales_with_box_size() {
 
     // A box below a pixel paints at a pixel, and the tick scales by that pixel, inside the box:
     // `3.5 / 16`, `7 / 16` and `12.5 / 16` of one px, not of the quarter px the theme asks.
-    let tiny = ToggleTheme {
-        box_size: 0.25,
-        ..stock.clone()
-    };
-    assert_eq!(tiny.box_side(), 1.0);
+    let tiny = sized(0.25);
+    assert_eq!(tiny.toggle.box_side(), 1.0);
     assert_eq!(
         drawn(tiny),
         vec![
@@ -89,7 +91,7 @@ fn checkmark_polyline_is_themed_and_scales_with_box_size() {
     );
 
     // Retheme the shape itself: a straight diagonal, not a tick.
-    let diagonal = ToggleTheme {
+    let diagonal = CheckboxTheme {
         check_points: [
             Vec2::new(0.0, 0.0),
             Vec2::new(0.5, 0.5),

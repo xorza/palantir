@@ -197,6 +197,7 @@ impl HarnessBuilder {
     /// As each setter says; at [`HarnessDepth::Gpu`], when either side of the size is zero or past
     /// the device's largest 2D texture, or the device cannot run Palantir's pipelines
     /// ([`DeviceRequirements`](crate::DeviceRequirements)).
+    #[track_caller]
     pub fn build(self) -> Harness {
         let options = &self.settings.options;
         let shaper = options.shaper_or_else(|| TextShaper::with_fonts(options.fonts));

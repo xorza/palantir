@@ -66,6 +66,11 @@ impl<U: EffectParams, K: EffectKind> EffectPaint<U, K> {
     /// [`EffectSource::MAX_IMAGE_SLOTS`](crate::EffectSource::MAX_IMAGE_SLOTS). The effect reads
     /// them as `effect_image0` and on. An image not on the device paints nothing, as an
     /// [`ImagePaint`](crate::ImagePaint) does.
+    ///
+    /// # Panics
+    ///
+    /// Here never: [`Ui::add_shape`](crate::Ui::add_shape) panics when the effect declares another
+    /// number of slots. More than the most does not compile.
     pub fn images<const N: usize>(mut self, images: [ImageHandle; N]) -> Self {
         const {
             assert!(

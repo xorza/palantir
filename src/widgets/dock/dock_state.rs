@@ -120,6 +120,7 @@ impl<T: DockTab> DockState<T> {
     /// # Panics
     ///
     /// Panics if `depth` exceeds what a [`DockPath`] can address.
+    #[track_caller]
     pub fn with_max_depth(mut self, depth: u32) -> Self {
         assert!(
             depth <= DockPath::CAPACITY,

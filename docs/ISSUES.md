@@ -15,3 +15,6 @@
 - A `Popup` anchored by a rect the app read from a `Response` stands where that rect was before the frame's
   layout, and nothing asks for another frame, so after a resize it stays off its anchor until the next input,
   as on the showcase's Overlays page.
+- `one_state_serves_each_map_of_its_buffer` (`gpu/resource/map_state.rs`) fails now and then: it holds a
+  map to be pending right after it was asked for, and another test on the shared device may poll it landed
+  by then.

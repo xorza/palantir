@@ -654,17 +654,29 @@ fn in_sight(h: &Harness, key: u64) -> bool {
 }
 
 /// An overflowing strip pans on horizontal wheel (and Shift+wheel), passes
-/// vertical wheel to a scrollable page, and otherwise turns it horizontal.
+/// vertical wheel to a scrollable page, and otherwise turns it horizontal. A vertical swipe never
+/// turns.
 #[test]
 fn an_overflowing_strip_pans_sideways_and_chains_a_vertical_wheel() {
     let page = WidgetId::from_hash("page");
     let band = strip_id().with("band");
-    // (case, page content height, page offset and band offset after a 25 px vertical turn)
-    let cases: [(&str, f32, f32, f32); 2] = [
-        ("the page scrolls, so it takes y", 600.0, 25.0, 30.0),
-        ("the page fits, so the strip takes y", 50.0, 0.0, 55.0),
+    // One line a notch.
+    let line = 19.203125;
+    // (case, page content height, page offset and band offset after a 25 px vertical swipe, and
+    // after a vertical notch)
+    let cases = [
+        (
+            "the page scrolls, so it takes y",
+            600.0,
+            [(25.0, 30.0), (25.0 + line, 30.0)],
+        ),
+        (
+            "the page fits, so the strip takes the wheel",
+            50.0,
+            [(0.0, 30.0), (0.0, 30.0 + line)],
+        ),
     ];
-    for (label, filler_h, page_y, band_x) in cases {
+    for (label, filler_h, offsets) in cases {
         let build = |ui: &mut Ui| {
             let items = items(ui);
             Scroll::vertical()
@@ -702,18 +714,24 @@ fn an_overflowing_strip_pans_sideways_and_chains_a_vertical_wheel() {
             "{label}: Shift+wheel"
         );
 
-        h.on_input(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(0.0, 25.0))));
-        h.frame(build);
-        assert_eq!(
-            h.state::<ScrollState>(page).unwrap().offset().y,
-            page_y,
-            "{label}: page"
-        );
-        assert_eq!(
-            h.state::<ScrollState>(band).unwrap().offset().x,
-            band_x,
-            "{label}: band"
-        );
+        let turns = [
+            WheelDelta::pixels(Vec2::new(0.0, 25.0)),
+            WheelDelta::notches(Vec2::new(0.0, 1.0)),
+        ];
+        for (turn, (page_y, band_x)) in turns.into_iter().zip(offsets) {
+            h.on_input(InputEvent::Scroll(turn));
+            h.frame(build);
+            assert_eq!(
+                h.state::<ScrollState>(page).unwrap().offset().y,
+                page_y,
+                "{label}: page, {turn:?}"
+            );
+            assert_eq!(
+                h.state::<ScrollState>(band).unwrap().offset().x,
+                band_x,
+                "{label}: band, {turn:?}"
+            );
+        }
     }
 }
 

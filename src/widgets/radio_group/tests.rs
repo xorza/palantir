@@ -368,10 +368,10 @@ fn an_option_refuses_an_id_of_its_own() {
 #[test]
 fn each_look_reads_its_own_slot_over_the_themes() {
     let mut h = Harness::mono(UVec2::new(400, 200));
-    h.ui_mut().theme_mut().radio.gap = 5.0;
+    h.ui_mut().theme_mut().radio.toggle.gap = 5.0;
     h.ui_mut().theme_mut().segmented.track_padding = Spacing::all(3.0);
     let mut pip = h.ui().theme().radio.clone();
-    pip.gap = 17.0;
+    pip.toggle.gap = 17.0;
     let mut segment = h.ui().theme().segmented.clone();
     segment.track_padding = Spacing::all(11.0);
 
@@ -621,7 +621,7 @@ fn an_option_shows_its_icon_before_its_label() {
         let theme = h.ui().theme();
         let line = theme.text.line_height();
         let gap = match look {
-            RadioLook::Pip(_) => theme.radio.gap,
+            RadioLook::Pip(_) => theme.radio.toggle.gap,
             RadioLook::Segment(_) => theme.segmented.gap,
         };
         assert_eq!((icon.size.w, icon.size.h), (line, line), "{look:?}");
@@ -673,7 +673,7 @@ fn show_with_paints_a_glyph_in_the_labels_ink() {
         let theme = h.ui().theme();
         let ink = match look {
             RadioLook::Segment(_) => theme.segmented.segment.selected.normal.text.color,
-            RadioLook::Pip(_) => theme.radio.unchecked.normal.text.color,
+            RadioLook::Pip(_) => theme.radio.toggle.unchecked.normal.text.color,
         };
         assert_eq!(Some(text.color), ink.or(Some(theme.text.color)), "{look:?}");
     }

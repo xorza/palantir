@@ -369,14 +369,14 @@ fn a_lone_field_with_overflowing_text_pans_on_a_vertical_wheel() {
             y: None,
         },
     );
-    h.on_input(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(0.0, 50.0))));
-    h.frame(|ui| body(ui, &mut long));
-    assert_eq!(
-        h.state::<TextEditState>(edit_id)
-            .unwrap()
-            .view
-            .scroll
-            .offset(),
-        Vec2::new(50.0, 0.0),
-    );
+    // One line a notch; a swipe never turns.
+    for (turn, x) in [
+        (WheelDelta::pixels(Vec2::new(0.0, 50.0)), 0.0),
+        (WheelDelta::notches(Vec2::new(0.0, 1.0)), 19.203125),
+    ] {
+        h.on_input(InputEvent::Scroll(turn));
+        h.frame(|ui| body(ui, &mut long));
+        let state = h.state::<TextEditState>(edit_id).unwrap();
+        assert_eq!(state.view.scroll.offset(), Vec2::new(x, 0.0), "{turn:?}");
+    }
 }
