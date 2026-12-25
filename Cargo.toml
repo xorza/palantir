@@ -188,6 +188,8 @@ features = [
     "NSApplication",
     "NSEvent",
     "NSResponder",
+    "NSTextInputContext",
+    "NSView",
     "NSWindow",
     "NSWorkspace",
 ]
@@ -197,6 +199,7 @@ version = "0.3.2"
 default-features = false
 features = [
     "std",
+    "NSAppleEventManager",
     "NSArray",
     "NSDictionary",
     "NSGeometry",
@@ -237,6 +240,7 @@ features = [
     "Win32_System_Power",
     "Win32_System_SystemServices",
     "Win32_System_Threading",
+    "Win32_UI_Input_Ime",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ]

@@ -1,5 +1,6 @@
 //! The live windows a running host drives, and how an event finds one.
 
+use crate::host::winit::frame_pace::FramePace;
 use crate::host::winit::frame_present::FramePresent;
 use crate::host::winit::window::Window;
 use crate::window::window_token::WindowToken;
@@ -7,40 +8,34 @@ use std::slice;
 use std::time::Instant;
 use winit::window::WindowId;
 
-/// What a window set's pacing reads and moves of each window: its next frame, a follow of another
-/// window's, the instant before which it starts none, and the redraw a frame due now asks the
-/// platform for. A trait so the pacing runs on a test's windows and clock, with no winit window or
-/// event loop. Refused: the next frames moved into a column of the set, which every window method
-/// that asks for a frame would have had to hand back.
+/// What a window set's pacing reads and moves of each window: its pace, a follow of another
+/// window's frame, and the redraw a frame due now asks the platform for. A trait so the pacing runs
+/// on a test's windows and clock, with no winit window or event loop. Refused: the paces moved into
+/// a column of the set, which every window method that asks for a frame would have had to hand back.
 pub(super) trait Paced {
-    fn next(&self) -> FramePresent;
-    fn set_next(&mut self, next: FramePresent);
+    fn pace(&self) -> FramePace;
+    fn pace_mut(&mut self) -> &mut FramePace;
     /// Ask for a frame that shows what changed in the app outside this window's own frames.
     fn follow(&mut self);
     fn request_redraw(&self);
-    fn earliest_redraw_at(&self) -> Option<Instant>;
 }
 
 impl Paced for Window {
-    fn next(&self) -> FramePresent {
-        self.next
+    fn pace(&self) -> FramePace {
+        self.pace
     }
 
-    fn set_next(&mut self, next: FramePresent) {
-        self.next = next;
+    fn pace_mut(&mut self) -> &mut FramePace {
+        &mut self.pace
     }
 
     fn follow(&mut self) {
         self.frames.request_follow();
-        self.next = FramePresent::Immediate;
+        self.pace.next = FramePresent::Immediate;
     }
 
     fn request_redraw(&self) {
         self.window.request_redraw();
-    }
-
-    fn earliest_redraw_at(&self) -> Option<Instant> {
-        self.earliest_redraw_at
     }
 }
 
@@ -124,29 +119,33 @@ impl<W: Paced> WindowSet<W> {
         }
     }
 
+    /// Where each window sits, for a walk that needs the rest of the host too and changes no
+    /// window's place.
+    pub(super) fn slots(&self) -> impl Iterator<Item = WindowSlot> + use<W> {
+        (0..self.windows.len()).map(WindowSlot)
+    }
+
     pub(super) fn follow_all(&mut self) {
         for win in &mut self.windows {
             win.follow();
         }
     }
 
-    /// Every window's next frame at `at`, as a device recovery waits out its backoff.
+    /// Every window's next frame at `at` and none before, as a device recovery waits out its
+    /// backoff.
     pub(super) fn hold_until(&mut self, at: Instant) {
         for win in &mut self.windows {
-            win.set_next(FramePresent::At(at));
+            let pace = win.pace_mut();
+            pace.next = FramePresent::Immediate;
+            pace.hold_until(at);
         }
     }
 
     /// Ask a redraw of every window due at `now`, and return the nearest deadline ahead. A
-    /// window's next frame waits out its reduced-power interval first.
+    /// window's next frame waits out its hold first.
     pub(super) fn wake(&self, now: Instant) -> Option<Instant> {
         earliest_wake(
-            self.windows.iter().map(|win| {
-                (
-                    win,
-                    win.next().held_until(win.earliest_redraw_at()).resolve(now),
-                )
-            }),
+            self.windows.iter().map(|win| (win, win.pace().due(now))),
             Paced::request_redraw,
         )
     }

@@ -37,6 +37,7 @@
 mod config;
 pub(crate) mod error;
 mod frame_log;
+mod frame_pace;
 mod frame_present;
 mod frame_summary;
 pub(crate) mod handle;
@@ -95,6 +96,7 @@ use crate::host::winit::frame_present::FramePresent;
 use crate::host::winit::handle::HostHandle;
 use crate::host::winit::runtime::WinitRuntime;
 use crate::host::winit::user_event::{MainTask, UserEvent};
+use crate::host::winit::window::FrameTurn;
 use crate::host::winit::winit_host_builder::WinitHostBuilder;
 use crate::ui::Ui;
 use crate::ui::app::App;
@@ -141,20 +143,34 @@ impl<T: 'static> fmt::Debug for HostPhase<T> {
 }
 
 /// Top-level winit-driven runtime. Owns the app `T: App` and calls its update/record lifecycle
-/// once per redraw, per window. `HostPhase` makes bootstrap and running ownership mutually
-/// exclusive.
+/// once per redraw, per window.
 pub struct WinitHost<T: 'static> {
-    phase: HostPhase<T>,
-    event_loop: Option<EventLoop<UserEvent<T>>>,
-    handle: HostHandle<T>,
+    event_loop: EventLoop<UserEvent<T>>,
+    driver: HostDriver<T>,
 }
 
 impl<T: 'static> fmt::Debug for WinitHost<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("WinitHost")
+            .field("event_loop", &self.event_loop)
+            .field("driver", &self.driver)
+            .finish()
+    }
+}
+
+/// The [`ApplicationHandler`]: what the event loop calls into while [`WinitHost::run`] owns the
+/// loop itself. `HostPhase` makes bootstrap and running ownership mutually exclusive.
+struct HostDriver<T: 'static> {
+    phase: HostPhase<T>,
+    handle: HostHandle<T>,
+}
+
+impl<T: 'static> fmt::Debug for HostDriver<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HostDriver")
             .field("phase", &self.phase)
-            .field("event_loop", &self.event_loop.is_some())
-            .finish_non_exhaustive()
+            .field("handle", &self.handle)
+            .finish()
     }
 }
 
@@ -174,7 +190,7 @@ where
     /// A cheap-to-clone, `Send` handle for cross-thread repaint requests and run-on-main
     /// scheduling.
     pub fn handle(&self) -> HostHandle<T> {
-        self.handle.clone()
+        self.driver.handle.clone()
     }
 
     /// Drive the event loop to completion.
@@ -189,17 +205,22 @@ where
     /// whole, and every registered image is not [resident](crate::ImageHandle::is_resident), as
     /// its texture went with the old device. [`WinitHostError::DeviceLost`] when no new device
     /// opens.
-    pub fn run(mut self) -> Result<(), WinitHostError> {
-        let event_loop = self.event_loop.take().expect("event loop already consumed");
-        let event_loop_result = event_loop.run_app(&mut self);
-        self.handle.frame_log.clear();
-        let failure = match self.phase {
+    pub fn run(self) -> Result<(), WinitHostError> {
+        let Self {
+            event_loop,
+            mut driver,
+        } = self;
+        let event_loop_result = event_loop.run_app(&mut driver);
+        driver.handle.frame_log.clear();
+        let failure = match driver.phase {
             HostPhase::Failed(error) => Some(error),
             HostPhase::Bootstrap(_) | HostPhase::Running(_) => None,
         };
         finish_run(failure, event_loop_result)
     }
+}
 
+impl<T: App + 'static> HostDriver<T> {
     fn running(&mut self) -> Option<&mut WinitRuntime<T>> {
         match &mut self.phase {
             HostPhase::Running(runtime) => Some(runtime),
@@ -223,7 +244,7 @@ fn finish_run(
     }
 }
 
-impl<T> ApplicationHandler<UserEvent<T>> for WinitHost<T>
+impl<T> ApplicationHandler<UserEvent<T>> for HostDriver<T>
 where
     T: App + 'static,
 {
@@ -239,6 +260,14 @@ where
                     runtime.purge();
                 }
             }
+            UserEvent::CloseRequested => match self.running() {
+                Some(runtime) => {
+                    if let Err(error) = runtime.request_close_all() {
+                        self.fail(event_loop, error);
+                    }
+                }
+                None => event_loop.exit(),
+            },
             UserEvent::Quit => match self.running() {
                 Some(runtime) => runtime.close_all_windows(),
                 None => event_loop.exit(),
@@ -292,7 +321,7 @@ where
     }
 
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        let handle = self.handle();
+        let handle = self.handle.clone();
         let HostPhase::Bootstrap(bootstrap) = &mut self.phase else {
             return;
         };
@@ -333,23 +362,21 @@ where
         let win = runtime.window(slot);
 
         if win.on_window_event(&event) {
-            win.next = FramePresent::Immediate;
+            win.pace.next = FramePresent::Immediate;
         }
         let was_hidden = win.is_hidden();
 
         match event {
-            WindowEvent::RedrawRequested => {
-                if let Err(error) = runtime.draw(slot) {
+            WindowEvent::RedrawRequested | WindowEvent::CloseRequested => {
+                let turn = if event == WindowEvent::CloseRequested {
+                    FrameTurn::Close
+                } else {
+                    FrameTurn::Redraw
+                };
+                if let Err(error) = runtime.draw(slot, turn) {
                     self.fail(event_loop, error);
                     return;
                 }
-            }
-
-            WindowEvent::CloseRequested => {
-                // Flag it and force a frame instead of removing the window, so `Window::frame`
-                // surfaces `Ui::close_requested` and the app can veto with `Ui::keep_open`.
-                win.close_requested = true;
-                win.next = FramePresent::Immediate;
             }
 
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
@@ -368,13 +395,7 @@ where
                 if win.set_minimized(false) {
                     win.ask_frame();
                 }
-                let size = UVec2::new(new.width, new.height);
-                win.note_resized(size);
-                // Stash the new size only; `Window::frame` reconfigures the surface before the
-                // next acquire. Painting inline lags on Wayland (blocks on FIFO vsync).
-                if win.surface.resize(size) {
-                    win.ask_frame();
-                }
+                win.resize(UVec2::new(new.width, new.height));
             }
             WindowEvent::Occluded(occluded) => {
                 win.set_occluded(occluded);

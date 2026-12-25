@@ -4,9 +4,11 @@ use crate::display::system_scale::SystemScale;
 use crate::display::user_scale::UserScale;
 use crate::host::harness::Harness;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::identity::widget_id::WidgetId;
 use crate::ui::tests::support::SURFACE;
 use crate::window::window_commands::WindowCommand;
 use crate::window::window_geometry::WindowGeometry;
+use crate::window::window_output::ImeArea;
 use crate::window::window_placement::WindowPlacement;
 use crate::window::window_token::WindowToken;
 use glam::IVec2;
@@ -205,6 +207,17 @@ fn request_ime_is_a_per_pass_level() {
         None,
         "a pass that does not ask turns it off"
     );
+
+    // The owner is the widget focused at the ask, so the host sees a composition's field change.
+    for owner in [
+        Some(WidgetId::from_hash("a")),
+        Some(WidgetId::from_hash("b")),
+    ] {
+        h.ui_mut().set_focus(owner.unwrap());
+        h.frame(|ui| ui.request_ime_area(caret));
+        let area = h.ui().host.window_requests.levels.ime_area;
+        assert_eq!(area, Some(ImeArea { owner, rect: caret }));
+    }
 
     panic_probe::assert_panics_with(domain::OFFSET_RULE, || {
         let mut h = Harness::mono(SURFACE);

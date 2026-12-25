@@ -19,7 +19,7 @@ use crate::host::winit::system_report::SystemReport;
 use crate::host::winit::user_event::UserEvent;
 use crate::host::winit::user_event::{LoseTask, QueryTask, ReadTask};
 use crate::host::winit::wake_latch::WakeLatch;
-use crate::host::winit::window::{OpenedWindow, Window};
+use crate::host::winit::window::{FrameTurn, OpenedWindow, Window};
 use crate::host::winit::window_set::{WindowSet, WindowSlot};
 use crate::host::winit::{Bootstrap, native};
 use crate::text::font_scan::FontScan;
@@ -77,13 +77,16 @@ impl<T: App + 'static> WinitRuntime<T> {
             .then(|| FontScan::spawn(options.fonts));
         // Read while the font scan runs, so the first window opens in the system's scheme.
         let system = {
-            let (reports, warnings) = (handle.clone(), handle.clone());
+            let (reports, warnings, quits) = (handle.clone(), handle.clone(), handle.clone());
             SystemFollow::start(
                 move |report| {
                     reports.send(UserEvent::System(report)).ok();
                 },
                 move || {
                     warnings.send(UserEvent::MemoryPressure).ok();
+                },
+                move || {
+                    quits.send(UserEvent::CloseRequested).ok();
                 },
             )
         };
@@ -223,22 +226,22 @@ impl<T: App + 'static> WinitRuntime<T> {
             .set_hidden(win.frames.token(), win.is_hidden());
     }
 
-    /// Paint one window, draining its commands into the pending queue. A lost device is replaced
-    /// first ([`Self::recover`]). While none holds, the frame runs the app and paints nothing, so
-    /// a close request and its veto still run.
+    /// Run one window's frame for `turn`, draining its commands into the pending queue. A lost
+    /// device is replaced first ([`Self::recover`]). While none holds, a frame that runs paints
+    /// nothing, so a close request and its veto still run.
     ///
     /// # Errors
     ///
     /// No device opened and held in [`RecoveryBackoff`]'s window, or the window's new surface
     /// failed.
-    pub(super) fn draw(&mut self, slot: WindowSlot) -> Result<(), WinitHostError> {
+    pub(super) fn draw(&mut self, slot: WindowSlot, turn: FrameTurn) -> Result<(), WinitHostError> {
         if self.core.device.gpu().is_lost() {
             self.recover()?;
         }
         let single_window = self.windows.len() == 1;
         self.windows.run(slot, |win| {
-            let Some(ran) = win.frame(&mut self.core, &mut self.app, &mut self.pending_commands)
-            else {
+            let commands = &mut self.pending_commands;
+            let Some(ran) = win.frame(turn, &mut self.core, &mut self.app, commands) else {
                 return false;
             };
             self.handle
@@ -285,7 +288,7 @@ impl<T: App + 'static> WinitRuntime<T> {
         Ok(())
     }
 
-    /// Wake every window when the next recovery attempt may run.
+    /// Hold every window until the next recovery attempt may run.
     fn wake_for_recovery(&mut self) {
         let now = Instant::now();
         self.windows
@@ -340,6 +343,20 @@ impl<T: App + 'static> WinitRuntime<T> {
         self.pending_commands = commands;
     }
 
+    /// Ask every window to close, each through its own frame, where the app may veto it. A window
+    /// that does not closes as its commands drain.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::draw`]'s.
+    pub(super) fn request_close_all(&mut self) -> Result<(), WinitHostError> {
+        for slot in self.windows.slots() {
+            self.draw(slot, FrameTurn::Close)?;
+        }
+        Ok(())
+    }
+
+    /// Close every window, unasked.
     pub(super) fn close_all_windows(&mut self) {
         while let Some(win) = self.windows.pop() {
             self.retire(win);

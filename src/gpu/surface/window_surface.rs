@@ -79,7 +79,7 @@ impl WindowSurface {
     }
 
     /// The size the host last asked for, which the device may not back.
-    pub(super) const fn wanted(&self) -> UVec2 {
+    pub(crate) const fn wanted(&self) -> UVec2 {
         self.extent.wanted
     }
 

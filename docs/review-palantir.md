@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 18 batches, 124 items
+- [Part 2: Plan](#part-2-plan): 17 batches, 117 items
 
 # Part 1: Proposal
 
@@ -44,19 +44,16 @@ Ordered by what they cost a person using an app.
 4. **"No width binds" is taken for "the natural shape is right".** It is right for a run of one line
    only. The same gap in the drivers offers an endless width where a finite one is known. (TXT-2,
    TXT-3, LAY-2, LAY-3)
-5. **The host's close waits for something the system need not send**: a redraw of a hidden window, or
-   an event macOS never raises. Input composition has the same gap between two fields. (WIN-1, WIN-2,
-   WIN-3)
-6. **A fact about an overlay is inferred from a stand-in**: "Escape is mine" from "no scope claims
+5. **A fact about an overlay is inferred from a stand-in**: "Escape is mine" from "no scope claims
    it", "opened" from "had no rect", "the keyboard opened it" from "the ring shows". Each is wrong in
    a case a person reaches. (OVL-1, OVL-2, OVL-3, OVL-4, OVL-9, OVL-10)
-7. **A value is fixed when it is asked for, or kept at the wrong scope.** A delayed repaint asked by
+6. **A value is fixed when it is asked for, or kept at the wrong scope.** A delayed repaint asked by
    each record piles up; a screenshot takes the size of the ask; the per-host image share is reset per
-   window; window facts of a frame and of the window share one life. (FRM-1, FRM-2, FRM-3, OWN-1,
-   OWN-2, OWN-3, OWN-4)
-8. **Shader ends and seams have no coverage test**, so goldens record what is drawn, right or not.
+   window; window facts of a frame and of the window share one life. (FRM-1, FRM-2, OWN-1, OWN-2,
+   OWN-3, OWN-4)
+7. **Shader ends and seams have no coverage test**, so goldens record what is drawn, right or not.
    (ATL-1, ATL-3, ATL-4, REN-2, PRM-5)
-9. **A value widget writes more than it was given.** It rebuilds a whole color from bytes, rounds a
+8. **A value widget writes more than it was given.** It rebuilds a whole color from bytes, rounds a
    step away, or stores a stand-in for a value it cannot show. (THM-1, THM-2, EDT-4, EDT-5, EDT-6,
    EDT-7, PRM-3, PRM-4)
 
@@ -391,73 +388,6 @@ The drain clears `edges` and leaves `place`. The bound of 8 is `asks.len() + pen
 `WindowRequests::{screenshots, screenshots_owed, next_screenshot}` go with the three places that
 restated the count. A frame with nothing to paint is `built: None`, not a variant each host filters.
 
-### The winit host
-
-```rust
-// src/host/winit/mod.rs
-pub struct WinitHost<T: 'static> { event_loop: EventLoop<UserEvent<T>>, driver: HostDriver<T> }
-/// The `ApplicationHandler`: what the loop calls into while `run` owns the loop itself.
-struct HostDriver<T: 'static> { phase: HostPhase<T>, handle: HostHandle<T> }
-
-// src/host/winit/user_event.rs: UserEvent
-    /// The system asks the app to quit: every window gets a close request, which it may veto.
-    CloseRequested,
-
-// src/host/winit/window/mod.rs
-/// Why a window's frame runs now.
-pub(super) enum FrameTurn {
-    /// The platform's redraw: skipped while hidden or before `earliest_redraw_at`.
-    Redraw,
-    /// The platform asks the window to close: always runs, as only the app can veto, and presents
-    /// nothing, as a hidden window's redraw may never come and its acquire may block.
-    Close,
-}
-impl FrameTurn { fn runs(self, hidden: bool, held: bool) -> bool; }
-impl Window {
-    pub(super) fn frame<T: App>(&mut self, turn: FrameTurn, core: &mut HostCore, app: &mut T,
-                                commands: &mut WindowCommands) -> Option<RanFrame>;
-}
-// src/host/winit/runtime.rs
-impl<T: App> WinitRuntime<T> {
-    pub(super) fn draw(&mut self, slot: WindowSlot, turn: FrameTurn) -> Result<(), WinitHostError>;
-    /// Ask every window to close, each through its own frame.
-    pub(super) fn request_close_all(&mut self) -> Result<(), WinitHostError>;
-}
-
-// src/host/winit/window/present_schedule.rs
-pub(super) enum AcquireOutcome { /** Drawn and not presented. */ Withheld, /* … */ }
-pub(super) enum Wake { Now, At(Duration), Idle }              // `After` goes
-pub(super) struct PresentDecision {
-    pub(super) rebuild: bool,
-    pub(super) wake: Wake,
-    /// The least wait before the next frame, whatever asks for it.
-    pub(super) retry_after: Option<Duration>,
-}
-
-// src/window/window_output.rs
-/// Where the input method shows its candidates, and the widget it composes for.
-pub(crate) struct ImeArea { pub(crate) owner: Option<WidgetId>, pub(crate) rect: Rect }
-pub(crate) struct WindowOutput { pub(crate) ime_area: Option<ImeArea>, /* … */ }
-// src/host/winit/window/applied_levels.rs
-enum ImeChange { Enable(Rect), Move(Rect), Restart(Rect), Disable }
-
-// src/host/winit/platform/quit_requests.rs                                       macOS alone
-/// Answers the quit Apple event in place of AppKit, whose handler ends the process.
-pub(super) struct QuitRequests { observer: Retained<QuitObserver> }
-/// An Objective-C class of its own, holding `on_quit`; its one method is the event's handler.
-struct QuitObserver;
-impl QuitRequests { pub(super) fn follow(on_quit: impl Fn() + 'static) -> Self; }   // Drop unregisters
-// every platform file
-/// End the input method's composition in `window`, committing nothing.
-pub(super) fn discard_composition(window: &WinitWindow);
-```
-
-`Window::{close_requested, inner}` go: the first is `turn == FrameTurn::Close`, the second is
-`WindowSurface::wanted`. A frame withheld was built, so `build_paint` left `DamageBase::Discarded` and
-the next one paints whole, as after a failed acquire. `earliest_redraw_at` is the one floor, the later
-of the reduced-rate slot and `retry_after`. `next` never carries a wait that must hold.
-`SystemWatch::follow` takes `on_quit` on every platform; Linux and Windows never call it.
-
 ### Overlays
 
 ```rust
@@ -690,8 +620,8 @@ what it removes; a line without a mark is as it stands.
 ```text
 main thread
 WinitHost<T>
-├─ owns event_loop: EventLoop (the Option around it: gone)
-└─ owns driver: HostDriver (new)                 run() splits the two, so the loop borrows only this
+├─ owns event_loop: EventLoop
+└─ owns driver: HostDriver                       run() splits the two, so the loop borrows only this
    ├─ owns HostHandle<T>
    │  ├─ channel EventLoopProxy → main thread    winit's queue; Repaint held to one a window by WakeLatch
    │  └─ shared Arc<FrameLog { Mutex, Condvar }>
@@ -728,10 +658,9 @@ WinitHost<T>
          ├─ owns WindowSet(Vec<Window>)          handle WindowSlot, an index good for one event
          │  └─ Window
          │     ├─ shared Arc<WinitWindow>        the wgpu surface is the other holder
-         │     ├─ owns WindowSurface { config, applied, Extent }      Window.inner: gone
-         │     ├─ owns next: FramePresent, earliest_redraw_at, PresentSchedule, Visibility
+         │     ├─ owns WindowSurface { config, applied, Extent }
+         │     ├─ owns FramePace { next, earliest_redraw_at }, PresentSchedule, Visibility
          │     ├─ owns AppliedLevels, SystemFacts, Translator, RealtimeClock, PointerAnchor, RemoteEnd
-         │     │                                                      close_requested: gone
          │     └─ owns WindowFrames              its drop takes the token out of WindowDirectory
          │        ├─ owns Ui                     opens at `WindowSpec::opens_at` (new)
          │        │  ├─ owns Forest { a Tree a plane, RecordStore ─ shared FamilyKeys, SeenIds }
@@ -754,7 +683,7 @@ WinitHost<T>
          │        ├─ owns BackdropCaptures, TargetKey
          │        └─ owns RenderStream { Backbuffer, 2 canvases, CutoutPlan, GpuTimings }
          └─ owns SystemFollow { held } ─ owns SystemWatch ─ the platform threads below
-                                          macOS: owns QuitRequests ─ shared Retained<QuitObserver> (new)
+                                          macOS: owns QuitRequests ─ shared Retained<QuitObserver>
 
 OffscreenHost { HeadlessWindow, HostDevice, HostTime }
 Harness { HeadlessWindow, HarnessPaint: Cpu | Gpu { OwnedTarget, HostDevice }, held presses, time, WindowLog }
@@ -837,7 +766,7 @@ is no `Weak`, no `RwLock` and no cycle. Every case stays; one gains a field, one
 | `Mutex<DesktopSettings>`, `desktop_watch.rs:105`; `Mutex<()>`, `macos.rs:166` | an observer and its caller | keep: held through a report on purpose, for its order |
 | `Arc<Stop>`, `linux.rs:94`; `Arc<Handoff<u32>>`, `windows.rs:172` | a watch and its thread | keep: one lock each, the wake happens outside it |
 | `Retained<PowerSaverObserver>`, `macos.rs` | watch, the notification center's thread | keep: joined in drop |
-| `Retained<QuitObserver>` **(new)** | `QuitRequests`; the event manager holds it unretained | an Objective-C object is reference counted, and one owner holds the only share. It runs on the main thread |
+| `Retained<QuitObserver>` | `QuitRequests`; the event manager holds it unretained | an Objective-C object is reference counted, and one owner holds the only share. It runs on the main thread |
 | `Arc<AtomicBool>`, `gpu/device/device_health.rs:11` | each `Gpu`, wgpu's callbacks | keep: wgpu wants `'static + Send` |
 | `Arc<AtomicU32>`, `gpu/resource/map_state.rs:23` | a buffer, its map callback | keep, same reason; a generation stops a stale callback |
 | `Arc<AtomicBool>`, `gpu/frame/gpu_timings/query_tracer/mod.rs:94` | a slot, its callback | keep, same reason |
@@ -860,7 +789,7 @@ warmup no step allocates; `LayoutReads` and `offer_class` keep their capacity.
 
 ```text
 WinitHost::run(self) -> Result<(), WinitHostError>                                host/winit
-└─ EventLoop::run_app(&mut HostDriver) (new shape)
+└─ EventLoop::run_app(&mut HostDriver)
 
 window_event(WindowId, WindowEvent)                                               an event
 ├─ Window::on_window_event(..) -> bool ─ Translator::translate ─ WindowFrames::on_input
@@ -874,13 +803,13 @@ window_event(WindowId, WindowEvent)                                             
 │        │  └─ InputQueue::note_capture | note_travel(PointerButton) (new)
 │        ├─ on_pointer_released ─ Capture::release_on(..) -> Option<ReleaseKind>
 │        └─ on_pointer_canceled ─ cut_gesture (new)
-├─ CloseRequested   ─ WinitRuntime::draw(slot, FrameTurn::Close) (new)  ─┐
+├─ CloseRequested   ─ WinitRuntime::draw(slot, FrameTurn::Close)        ─┐
 └─ RedrawRequested  ─ WinitRuntime::draw(slot, FrameTurn::Redraw)        ─┤       [f]
    WinitRuntime::draw(..) -> Result<(), WinitHostError> <─────────────────┘
    ├─ recover(..) -> Result<(), WinitHostError>                                   [c] [I/O: GPU]
    └─ WindowSet::run(slot, frame)
       ├─ Window::frame(FrameTurn, &mut HostCore, &mut T, &mut WindowCommands) -> Option<RanFrame>
-      │  ├─ FrameTurn::runs(hidden, held) -> bool (new)
+      │  ├─ FrameTurn::runs(hidden, held) -> bool
       │  ├─ SystemFacts::read(..) -> FrameFacts                                   [I/O: window system, when stale]
       │  ├─ WindowFrames::set_window_facts(WindowEdges, WindowPlace) (new)
       │  ├─ WindowSurface::prepare(&Gpu) -> Prepared                              [I/O: GPU, on a change]
@@ -891,14 +820,14 @@ window_event(WindowId, WindowEvent)                                             
       │  │     ├─ ScreenshotLane::capture_all(display)      resolves each region here (new)
       │  │     └─ Frontend::build ─ Encoder ─ ComposeSession                      [p]
       │  │        └─ TransformStack::physical_rect            lands at the painted scale (new)
-      │  ├─ Window::present(..) -> FramePresent                                   Close: Withheld (new)
+      │  ├─ Window::present(..) -> FramePresent                                   Close: Withheld
       │  │  ├─ HostDevice::to_submit(Option<BuiltFrame>) -> Option<BuiltFrame> (new)
       │  │  ├─ WindowSurface::acquire -> Acquired                                 [p] [I/O: may block on vsync]
       │  │  ├─ HostDevice::submit(..) -> PresentDamage (new)                      [p] [I/O: GPU]
       │  │  │  └─ WgpuBackend::submit ─ uploads ─ Atlases::commit (new) ─ FramePainter::record (new)
-      │  │  └─ PresentSchedule::after(..) -> PresentDecision { rebuild, wake, retry_after (new) }
-      │  │     └─ earliest_redraw_at = the later of the reduced slot and retry_after (new)
-      │  └─ finish ─ drain_window_output ─ AppliedLevels ─ ImeChange (new) ─ platform::discard_composition (new)
+      │  │  └─ PresentSchedule::after(..) -> PresentDecision { rebuild, wake, retry_after }
+      │  │     └─ earliest_redraw_at = the later of the reduced slot and retry_after
+      │  └─ finish ─ drain_window_output ─ AppliedLevels ─ ImeChange ─ platform::discard_composition
       └─ if it leads: Window::follow on every other window
 
 WindowFrames::record(FrameSpec, &mut T) -> RecordedFrame                          ui/window_frames
@@ -934,7 +863,7 @@ LayoutEngine::run, once a plane's rects are final ─ PlaneLayout::finish(&Measu
 
 user_event(UserEvent<T>)                                                          from any thread
 ├─ Repaint, Input, Query, Read, Shot, RunOnMain, System   as now
-└─ CloseRequested ─ WinitRuntime::request_close_all -> Result<(), WinitHostError> (new)
+└─ CloseRequested ─ WinitRuntime::request_close_all -> Result<(), WinitHostError>
    └─ draw(slot, FrameTurn::Close) for each window
    from: QuitObserver (macOS) ─ EventLoopProxy                                    platform/quit_requests.rs
 
@@ -989,7 +918,6 @@ Files that appear, move or go; every other file keeps its place:
 ```text
 new
 src/ui/layout_reads.rs                          LayoutReads, ScrollHold, AnchorRead                  batch 5
-src/host/winit/platform/quit_requests.rs        QuitRequests, QuitObserver (macOS)                   batch 3
 src/ui/frame_runtime/wakes.rs                   Wakes, FiredWakes                                    batch 13
 src/widgets/text_edit/session.rs                EditSession, SessionOutcome                          batch 14
 src/gpu/wgpu_backend/frame_painter.rs           FramePainter, Segment, FrameTarget, MainPassRecord   batch 18
@@ -1232,7 +1160,7 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 3 Close and quit, 4 Press and release | nothing |
+| 4 Press and release | nothing |
 | 5 Reads of the last layout | 4 |
 | 6 Layout offers | nothing |
 | 7 The width that binds a run | 6 |
@@ -1241,7 +1169,7 @@ aliases, from its folder; an item that changes a public signature or its documen
 | 10 Overlays | 4, 5 |
 | 11 Shared resources | nothing |
 | 12 Moves | nothing |
-| 13 Frame runtime and host seam | 3, 11, 12 |
+| 13 Frame runtime and host seam | 11, 12 |
 | 14 Fields and numbers | 4 |
 | 15 Scroll, splitter, dock | 5 |
 | 16 Harness and driver | 4 |
@@ -1250,49 +1178,10 @@ aliases, from its folder; an item that changes a public signature or its documen
 | 19 Oracle, order test, benches | 6, 7, 11, 12 |
 | 20 Public surface | nothing |
 
-Five runs no test can stand in for remain, each beside its item: a quit from the Dock and a script on
-macOS (`WIN-1`); a close of a covered Wayland window and of a minimized Windows one, before and after
-(`WIN-2`); composing in one field, then clicking another, on macOS, Windows and Linux (`WIN-3`); the
-image band bench on a desktop GPU (`GPU-1`); the glass goldens with the pixel dropped (`ATL-5`).
-
-## Batch 3: Close and quit
-
-Files: `host/winit/{mod,runtime,user_event,system_follow}.rs`, `host/winit/window/`,
-`host/winit/window_set/`, `host/winit/platform/`, `gpu/surface/window_surface.rs`,
-`window/window_output.rs`, `ui/mod.rs`.
-
-- [ ] **WIN-1** `host/winit/platform/macos.rs:33`: Quit in the Dock, a logout and a script's `quit` end
-  the process with no close request, so unsaved work goes with no prompt. Target: `QuitRequests` over
-  `NSAppleEventManager` for the event `aevt`/`quit`, sent by `msg_send!`, installed in
-  `SystemFollow::start`, which runs after AppKit has set its own handler; `UserEvent::CloseRequested`;
-  `request_close_all`. `UserEvent::Quit` still asks nobody. Test: the observer's selector counts 0, 1, 2.
-  By hand, in a test app of its own: quit from the Dock and by `osascript` prompts, and Cancel keeps it.
-- [ ] **WIN-2** `host/winit/mod.rs:348`, `host/winit/window/mod.rs:278-304`: a close waits for a redraw.
-  Wayland sends none to a covered window that has a frame callback pending, and the reduced frame rate
-  delays it. Target: `FrameTurn`, `draw(slot, turn)` for both arms, `AcquireOutcome::Withheld`;
-  `Window::close_requested` goes. Commands still drain in `about_to_wait`. Tests: `FrameTurn::runs` over
-  its 8 cases, `Close` true in all 4 and `Redraw` for `(false, false)` alone; in
-  `the_schedule_follows_each_acquire_outcome`, `Withheld` on a still report gives `Now` and no rebuild,
-  after one `Validation` it keeps `retry_after` at 16 ms, and the next `Validation` gives 32; a frame
-  built and not submitted is followed by one of `Damage::Full`.
-- [ ] **FRM-3** `host/winit/window/present_schedule.rs:101`, `host/winit/window_set/mod.rs:33`: the wait
-  after a failed acquire lives in `next`, which any input or a follow overwrites, so a window that waits
-  500 ms builds a whole draw list 60 times a second. Target: `PresentDecision::retry_after`, folded into
-  `earliest_redraw_at`; `Wake::After` goes. Test: a window held to +500 ms and then followed is not drawn
-  at +16 ms and is at +500; `Validation` with `repaint_at` 2 s gives 16 ms, then 32.
-- [ ] **WIN-3** `host/winit/window/applied_levels.rs:53`: when focus goes from one field to another, only
-  the candidate area moves, so the input method carries the first field's text into the second. Target:
-  `ImeArea { owner, rect }`, filled by `Ui::request_ime_area` from the focus; `ImeChange::Restart`;
-  `discard_composition` on `Restart` and `Disable` (`discardMarkedText` on macOS, `ImmNotifyIME` with
-  `CPS_CANCEL` on Windows, nothing on Linux, where the toggle does it). This turns on one feature each of
-  `objc2-app-kit` and `windows`, no crate. Tests: `(1, a)` enables, `(1, b)` moves, `(2, c)` restarts,
-  `(3, c)` restarts, `None` disables; the drained owner is A's id, then B's.
-- [ ] **OWN-5** `host/winit/mod.rs:147`: `event_loop` is an `Option` that is always `Some`. Target:
-  `WinitHost { event_loop, driver: HostDriver }`.
-- [ ] **OWN-7** `host/winit/window/mod.rs:91`: `inner` repeats `WindowSurface`'s wanted size. Target:
-  widen `wanted` to `pub(crate)`, read it, drop the field.
-- [ ] **WIN-4** Add to `docs/ISSUES.md`: signing out of Windows asks no window to close, as winit 0.30.13
-  does not handle `WM_QUERYENDSESSION`.
+Two runs no test can stand in for remain beside their items: the image band bench on a desktop GPU
+(`GPU-1`); the glass goldens with the pixel dropped (`ATL-5`). Two more check work that has landed: a
+close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
+another, on macOS, Windows and Linux.
 
 ## Batch 4: Press and release
 

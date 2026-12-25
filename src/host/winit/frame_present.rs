@@ -1,4 +1,4 @@
-//! [`FramePresent`]: when a window runs its next frame, which the window sets and its set paces.
+//! [`FramePresent`]: when a window asks its next frame to run.
 
 use std::time::Instant;
 
@@ -17,18 +17,6 @@ impl FramePresent {
         match self {
             Self::At(t) if t <= now => Self::Immediate,
             other => other,
-        }
-    }
-
-    /// This frame as the reduced-power interval holds it: due no sooner than `earliest_redraw_at`.
-    pub(super) fn held_until(self, earliest_redraw_at: Option<Instant>) -> Self {
-        let Some(at) = earliest_redraw_at else {
-            return self;
-        };
-        match self {
-            Self::Immediate => Self::At(at),
-            Self::At(due) => Self::At(due.max(at)),
-            Self::Idle => Self::Idle,
         }
     }
 }

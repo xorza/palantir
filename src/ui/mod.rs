@@ -110,6 +110,7 @@ use crate::window::vsync::Vsync;
 use crate::window::waker::Waker;
 use crate::window::window_config::WindowConfig;
 use crate::window::window_geometry::WindowGeometry;
+use crate::window::window_output::ImeArea;
 use crate::window::window_token::WindowToken;
 use glam::Vec2;
 use std::fmt;
@@ -618,8 +619,8 @@ impl Ui {
         self.host.window_requests.commands.close(token);
     }
 
-    /// `true` for the frame where the OS asked to close this window. It auto-closes after the
-    /// frame unless you call [`Self::keep_open`]:
+    /// `true` for the frame where the OS asked to close this window, or on macOS to quit the app,
+    /// which asks every window. It auto-closes after the frame unless you call [`Self::keep_open`]:
     ///
     /// ```
     /// # use palantir::{Ui, WindowToken};
@@ -1404,7 +1405,10 @@ impl Ui {
     #[track_caller]
     pub const fn request_ime_area(&mut self, area: Rect) {
         area.validate();
-        self.host.window_requests.levels.ime_area = Some(area);
+        self.host.window_requests.levels.ime_area = Some(ImeArea {
+            owner: self.input.focus(),
+            rect: area,
+        });
     }
 
     /// The IME area requested so far this record pass, `None` for off. Frame-scoped, like
@@ -1412,7 +1416,10 @@ impl Ui {
     /// after a frame; the winit host does it itself.
     #[inline]
     pub const fn ime_area(&self) -> Option<Rect> {
-        self.host.window_requests.levels.ime_area
+        match self.host.window_requests.levels.ime_area {
+            Some(area) => Some(area.rect),
+            None => None,
+        }
     }
 
     /// The input method's uncommitted text, for the focused widget to draw at its caret.

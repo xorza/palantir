@@ -11,7 +11,7 @@ use glam::IVec2;
 use winit::dpi::{PhysicalPosition, Position};
 use winit::event_loop::EventLoopBuilder;
 use winit::platform::wayland::WindowAttributesExtWayland as _;
-use winit::window::WindowAttributes;
+use winit::window::{Window as WinitWindow, WindowAttributes};
 use zbus::export::futures_core::Stream;
 use zbus::proxy::{Builder, CacheProperties};
 use zbus::{Connection, OwnedVariant, Proxy};
@@ -59,6 +59,10 @@ pub(super) fn wheel_steps() -> WheelSteps {
     WheelSteps::default()
 }
 
+/// Nothing to do: turning winit's input method off disables the text input on Wayland and drops the
+/// input context on X11, which each end its composition.
+pub(super) const fn discard_composition(_window: &WinitWindow) {}
+
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 
@@ -97,11 +101,14 @@ pub(super) struct SystemWatch {
 impl SystemWatch {
     /// Follow the settings and the pressure: each closure runs on the watch's thread, the first two
     /// with their value once the portal answers and then with each change, and `on_low_memory` at
-    /// each warning. A closure drops once its portal is not followed.
+    /// each warning. A closure drops once its portal is not followed. `on_quit` never runs: no
+    /// session manager is followed, so a logout asks through the close requests a desktop sends its
+    /// windows alone, as Plasma does (<https://bugs.kde.org/show_bug.cgi?id=461176>).
     pub(super) fn follow(
         on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
         on_power: impl Fn(Reduction) + Send + Sync + 'static,
         on_low_memory: impl Fn() + Send + Sync + 'static,
+        _on_quit: impl Fn() + 'static,
     ) -> Self {
         let stop = Arc::new(Stop::default());
         let held = Arc::clone(&stop);

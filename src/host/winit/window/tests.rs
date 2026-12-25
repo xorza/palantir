@@ -51,19 +51,6 @@ fn an_unmoved_scale_restates_nothing() {
     assert_eq!(anchor(1.5).unwrap().restate_at(1.5), None);
 }
 
-/// The IME caret goes to the platform in physical px: every component times the scale (10, 20, 2,
-/// 16 at 1.5 → 15, 30, 3, 24).
-#[test]
-fn the_ime_caret_scales_to_physical_px() {
-    use crate::host::winit::window::physical_rect;
-    use crate::primitives::geometry::rect::Rect;
-
-    assert_eq!(
-        physical_rect(Rect::new(10.0, 20.0, 2.0, 16.0), 1.5),
-        Rect::new(15.0, 30.0, 3.0, 24.0),
-    );
-}
-
 /// Hidden by occlusion at 0 s and shown at 3 s, the clock skips 3 s. A minimize during an
 /// occlusion keeps the window hidden past the un-occlude, so the span ends only when both clear
 /// (at 10 s, after 4 s). A frame run while hidden at 12 s restarts the span, so showing at 14 s
@@ -106,14 +93,18 @@ fn a_hidden_span_ends_when_every_reason_clears() {
 }
 
 /// Each level reaches the platform only on a change: the IME turns on with its first area, moves
-/// with a new one, stays for a repeat, and turns off once; the decorations' scheme moves only away
-/// from the one the window opened in.
+/// with a new one of the same widget, starts again for another widget's, at the same caret too,
+/// stays for a repeat, and turns off once. Its area goes in physical px, every component times the
+/// scale (10, 20, 2, 16 at 1.5 → 15, 30, 3, 24), so a new scale moves it. The decorations' scheme
+/// moves only away from the one the window opened in.
 #[test]
 fn applied_levels_report_only_changes() {
     use crate::host::winit::window::applied_levels::{AppliedLevels, ImeChange};
     use crate::primitives::geometry::rect::Rect;
+    use crate::primitives::identity::widget_id::WidgetId;
     use crate::theme::color_scheme::ColorScheme;
     use crate::window::cursor_icon::CursorIcon;
+    use crate::window::window_output::ImeArea;
 
     let mut levels = AppliedLevels::new(ColorScheme::Dark);
     for (cursor, changed) in [
@@ -127,16 +118,32 @@ fn applied_levels_report_only_changes() {
 
     let a = Rect::new(10.0, 20.0, 2.0, 16.0);
     let b = Rect::new(30.0, 20.0, 2.0, 16.0);
-    for (area, change) in [
-        (None, None),
-        (Some(a), Some(ImeChange::Enable(a))),
-        (Some(a), None),
-        (Some(b), Some(ImeChange::Move(b))),
-        (None, Some(ImeChange::Disable)),
-        (None, None),
-        (Some(b), Some(ImeChange::Enable(b))),
+    let c = Rect::new(10.0, 60.0, 2.0, 16.0);
+    let of = |owner: u64, rect| {
+        Some(ImeArea {
+            owner: Some(WidgetId::from_hash(owner)),
+            rect,
+        })
+    };
+    let scaled = Rect::new(15.0, 30.0, 3.0, 24.0);
+    for (area, scale, change) in [
+        (None, 1.0, None),
+        (of(1, a), 1.0, Some(ImeChange::Enable(a))),
+        (of(1, a), 1.0, None),
+        (of(1, a), 1.5, Some(ImeChange::Move(scaled))),
+        (of(1, a), 1.5, None),
+        (of(1, b), 1.0, Some(ImeChange::Move(b))),
+        (of(2, c), 1.0, Some(ImeChange::Restart(c))),
+        (of(3, c), 1.0, Some(ImeChange::Restart(c))),
+        (None, 1.0, Some(ImeChange::Disable)),
+        (None, 1.0, None),
+        (of(3, c), 1.0, Some(ImeChange::Enable(c))),
     ] {
-        assert_eq!(levels.set_ime_area(area), change, "{area:?}");
+        assert_eq!(
+            levels.set_ime_area(area, scale),
+            change,
+            "{area:?} at {scale}"
+        );
     }
 
     // Opened dark: a repeat of the opening scheme tells the platform nothing.
@@ -150,12 +157,35 @@ fn applied_levels_report_only_changes() {
     }
 }
 
+/// A redraw runs in a window that shows and is past its hold, and in no other; a close request runs
+/// in each, as skipping it would close a hidden document with no prompt, or leave it open.
+#[test]
+fn a_close_request_runs_where_a_redraw_is_skipped() {
+    use crate::host::winit::window::FrameTurn;
+
+    for hidden in [false, true] {
+        for held in [false, true] {
+            assert_eq!(
+                FrameTurn::Redraw.runs(hidden, held),
+                !hidden && !held,
+                "hidden {hidden}, held {held}",
+            );
+            assert!(
+                FrameTurn::Close.runs(hidden, held),
+                "hidden {hidden}, held {held}"
+            );
+        }
+    }
+}
+
 /// How each acquire outcome schedules the next frame. A validation failure backs off from 16 ms,
-/// doubling to the 500 ms ceiling (16, 32, 64, 128, 256, 500, 500), ahead of any repaint the
-/// frame asked for; a lost surface backs off the same way and reconfigures nothing, as the host
-/// makes a new one; any other outcome clears the back-off. A suboptimal swapchain rebuilds once
-/// per size, an outdated one every time; a present in between lets the size rebuild again, as an
-/// output or transform change makes a swapchain of a size seen before suboptimal.
+/// doubling to the 500 ms ceiling (16, 32, 64, 128, 256, 500, 500), ahead of any repaint the frame
+/// asked for or a wake it is due at; a frame withheld asks for the next at once and leaves the
+/// back-off where it stands, so it neither resets nor grows; a lost surface backs off the same way
+/// and reconfigures nothing, as the host makes a new one; any other outcome clears the back-off. A
+/// suboptimal swapchain rebuilds once per size, an outdated one every time; a present in between
+/// lets the size rebuild again, as an output or transform change makes a swapchain of a size seen
+/// before suboptimal.
 #[test]
 fn the_schedule_follows_each_acquire_outcome() {
     use crate::host::winit::window::present_schedule::{
@@ -177,10 +207,17 @@ fn the_schedule_follows_each_acquire_outcome() {
     let wake = |wake| PresentDecision {
         rebuild: false,
         wake,
+        retry_after: None,
     };
     let rebuild = |wake| PresentDecision {
         rebuild: true,
         wake,
+        retry_after: None,
+    };
+    let retry = |delay| PresentDecision {
+        rebuild: false,
+        wake: Wake::Now,
+        retry_after: Some(delay),
     };
 
     for (label, outcome, report, want) in [
@@ -201,6 +238,12 @@ fn the_schedule_follows_each_acquire_outcome() {
             O::Presented,
             report(false, Some(due)),
             wake(Wake::At(due)),
+        ),
+        (
+            "withheld",
+            O::Withheld,
+            report(false, None),
+            wake(Wake::Now),
         ),
         (
             "a hidden window",
@@ -260,43 +303,49 @@ fn the_schedule_follows_each_acquire_outcome() {
             "rejected",
             O::Validation,
             report(true, Some(due)),
-            wake(Wake::After(ms(16))),
+            retry(ms(16)),
+        ),
+        (
+            "withheld between two",
+            O::Withheld,
+            report(false, None),
+            retry(ms(16)),
         ),
         (
             "rejected twice",
             O::Validation,
             report(false, None),
-            wake(Wake::After(ms(32))),
+            retry(ms(32)),
         ),
         (
             "three times",
             O::Validation,
             report(false, None),
-            wake(Wake::After(ms(64))),
+            retry(ms(64)),
         ),
         (
             "four times",
             O::Validation,
             report(false, None),
-            wake(Wake::After(ms(128))),
+            retry(ms(128)),
         ),
         (
             "five times",
             O::Validation,
             report(false, None),
-            wake(Wake::After(ms(256))),
+            retry(ms(256)),
         ),
         (
             "six times",
             O::Validation,
             report(false, None),
-            wake(Wake::After(ms(500))),
+            retry(ms(500)),
         ),
         (
             "at the ceiling",
             O::Validation,
             report(false, None),
-            wake(Wake::After(ms(500))),
+            retry(ms(500)),
         ),
         (
             "presented again",
@@ -308,7 +357,7 @@ fn the_schedule_follows_each_acquire_outcome() {
             "rejected anew",
             O::Validation,
             report(false, None),
-            wake(Wake::After(ms(16))),
+            retry(ms(16)),
         ),
         (
             "a still frame clears it",
@@ -320,14 +369,9 @@ fn the_schedule_follows_each_acquire_outcome() {
             "a lost surface",
             O::Lost,
             report(false, None),
-            wake(Wake::After(ms(16))),
+            retry(ms(16)),
         ),
-        (
-            "lost again",
-            O::Lost,
-            report(true, None),
-            wake(Wake::After(ms(32))),
-        ),
+        ("lost again", O::Lost, report(true, None), retry(ms(32))),
         (
             "made again and presented",
             O::Presented,

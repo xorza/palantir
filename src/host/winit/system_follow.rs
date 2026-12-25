@@ -39,11 +39,13 @@ struct Started<W> {
 
 impl SystemFollow {
     /// Follow the settings; `send` runs with each report, the first included, on the thread it
-    /// comes on, and `on_low_memory` at each warning of low memory. Waits at most
-    /// [`FIRST_READ_TIMEOUT`] for the first report. On the main thread, as AppKit asks.
+    /// comes on, `on_low_memory` at each warning of low memory, and `on_quit` on this thread as the
+    /// system asks the app to quit. Waits at most [`FIRST_READ_TIMEOUT`] for the first report. On
+    /// the main thread and in the running event loop, as AppKit asks.
     pub(super) fn start(
         send: impl Fn(SystemReport) + Clone + Send + Sync + 'static,
         on_low_memory: impl Fn() + Send + Sync + 'static,
+        on_quit: impl Fn() + 'static,
     ) -> Self {
         let power = send.clone();
         let Started { held, watch } = started(FIRST_READ_TIMEOUT, send, |on_desktop| {
@@ -51,6 +53,7 @@ impl SystemFollow {
                 on_desktop,
                 move |mode| power(SystemReport::PowerSaver(mode)),
                 on_low_memory,
+                on_quit,
             )
         });
         Self {

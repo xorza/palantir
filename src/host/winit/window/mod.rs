@@ -22,6 +22,7 @@ use crate::gpu::surface::window_surface::{Acquired, Prepared, SurfaceFrame, Wind
 use crate::host::host_core::HostCore;
 use crate::host::host_device::HostDevice;
 use crate::host::realtime_clock::RealtimeClock;
+use crate::host::winit::frame_pace::FramePace;
 use crate::host::winit::frame_present::FramePresent;
 use crate::host::winit::frame_summary::FrameSummary;
 use crate::host::winit::input::translator::{PointerTrace, Translator};
@@ -32,7 +33,6 @@ use crate::host::winit::window::present_schedule::{AcquireOutcome, PresentSchedu
 use crate::host::winit::window::system_facts::SystemFacts;
 use crate::host::winit::window::visibility::Visibility;
 use crate::host::winit::{native, platform};
-use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::input::input_event::InputEvent;
 use crate::theme::color_scheme::ColorScheme;
@@ -43,7 +43,34 @@ use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
 use crate::window::vsync::Vsync;
 use crate::window::window_commands::WindowCommands;
 use crate::window::window_frame_state::WindowFacts;
+use crate::window::window_output::ImeArea;
 use crate::window::window_placement::WindowPlacement;
+
+/// Why a window's frame runs now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FrameTurn {
+    /// The platform's redraw: skipped while the window is hidden, and while its
+    /// [`FramePace`] holds it.
+    Redraw,
+    /// The platform asks the window to close: always runs, as only the app can veto, and presents
+    /// nothing, as a hidden window's redraw may never come and its acquire may block. Refused: a
+    /// redraw asked for the request, which a Wayland compositor withholds from a covered window
+    /// with a frame callback pending; a timer that runs a late redraw's frame, as eframe's, a
+    /// delay and a second route
+    /// (<https://github.com/emilk/egui/blob/main/crates/eframe/src/native/run.rs>).
+    Close,
+}
+
+impl FrameTurn {
+    /// Whether a frame runs for this in a window that is `hidden`, or `held` by its
+    /// [`FramePace`].
+    const fn runs(self, hidden: bool, held: bool) -> bool {
+        match self {
+            Self::Redraw => !hidden && !held,
+            Self::Close => true,
+        }
+    }
+}
 
 /// Where the pointer is, and the scale the recorder was last told it in: one fact, since
 /// staleness is noticed by comparing that scale with the current one.
@@ -79,12 +106,7 @@ pub(super) struct Window {
     pub(super) surface: WindowSurface,
     pub(super) frames: WindowFrames,
     pub(super) system_scale: SystemScale,
-    pub(super) next: FramePresent,
-    /// The wall-clock instant before which the window starts no frame, from the last frame's
-    /// [`FrameReport::earliest_repaint_at`](crate::FrameReport::earliest_repaint_at) less a
-    /// [`time::reduced_frame_slack`]; `None` while the frame rate is full.
-    pub(super) earliest_redraw_at: Option<Instant>,
-    pub(super) close_requested: bool,
+    pub(super) pace: FramePace,
     levels: AppliedLevels,
     visibility: Visibility,
     schedule: PresentSchedule,
@@ -93,7 +115,6 @@ pub(super) struct Window {
     /// Origin of the input clock. Not the frame clock, which skips a hidden span: two presses
     /// either side would read as a double-click.
     input_epoch: Instant,
-    inner: UVec2,
     frame_set: FrameSet,
     facts: SystemFacts,
     pointer: Option<PointerAnchor>,
@@ -126,14 +147,11 @@ impl Window {
         // Seed the recorder's pacing level so `Ui::vsync` is truthful before any frame.
         frames.seed_vsync(surface.vsync());
         let mut window = Self {
-            inner: native::physical_size(&window),
             window,
             surface,
             frames,
             system_scale,
-            next: FramePresent::Idle,
-            earliest_redraw_at: None,
-            close_requested: false,
+            pace: FramePace::IDLE,
             levels: AppliedLevels::new(decorations),
             visibility: Visibility::default(),
             schedule: PresentSchedule::default(),
@@ -153,12 +171,12 @@ impl Window {
     /// read, which the other windows then follow.
     pub(super) const fn ask_frame(&mut self) {
         self.frames.ui_mut().request_repaint();
-        self.next = FramePresent::Immediate;
+        self.pace.next = FramePresent::Immediate;
     }
 
     pub(super) fn ask_shot(&mut self, ask: ShotAsk) {
         self.remote.ask_shot(self.frames.ui_mut(), ask);
-        self.next = FramePresent::Immediate;
+        self.pace.next = FramePresent::Immediate;
     }
 
     /// Translate `event` into the recorder's input; returns whether it asks for a repaint.
@@ -183,19 +201,19 @@ impl Window {
         self.frames.on_input(event, now);
         self.note_pointer(PointerTrace::of_input(event, scale), scale);
         self.remote.note_sent();
-        self.next = FramePresent::Immediate;
+        self.pace.next = FramePresent::Immediate;
     }
 
     /// Run `task` with `&mut` `app` and this window's `Ui`, then ask for a frame that records.
     pub(super) fn on_query<T>(&mut self, app: &mut T, task: QueryTask<T>) {
         self.remote.run_query(app, self.frames.ui_mut(), task);
-        self.next = FramePresent::Immediate;
+        self.pace.next = FramePresent::Immediate;
     }
 
     /// Run `task` with `gpu`, the host's device, which loses it, then ask for a frame.
     pub(super) fn on_lose_device(&mut self, gpu: &Gpu, task: LoseTask) {
         self.remote.run_lose_device(gpu, task);
-        self.next = FramePresent::Immediate;
+        self.pace.next = FramePresent::Immediate;
     }
 
     /// The scale an event's position is divided by: the one the current cascade was laid out at.
@@ -235,10 +253,13 @@ impl Window {
     }
 
     /// The content is now `inner` physical px, not zero; whether the window is maximized may have
-    /// changed too.
-    pub(super) const fn note_resized(&mut self, inner: UVec2) {
-        self.inner = inner;
+    /// changed too. [`Self::frame`] rebuilds the swapchain: a paint here would block in a FIFO
+    /// acquire and lag a live resize on Wayland.
+    pub(super) fn resize(&mut self, inner: UVec2) {
         self.facts.note_resized();
+        if self.surface.resize(inner) {
+            self.ask_frame();
+        }
     }
 
     pub(super) const fn is_hidden(&self) -> bool {
@@ -261,50 +282,43 @@ impl Window {
         changed
     }
 
-    /// Run one application/UI frame, acquire the swapchain texture, present it, then drain
-    /// window-host output into `commands`. Stores the schedule on [`Self::next`]. Returns the
-    /// frame's [`RanFrame`], or `None` when a hidden window or the reduced-power interval skipped
-    /// it.
+    /// Run one application/UI frame for `turn`, present it unless the turn is a close request's,
+    /// then drain window-host output into `commands`. Stores the schedule on [`Self::pace`]. Returns the frame's [`RanFrame`], or `None` for a turn
+    /// [skipped](FrameTurn::runs).
     pub(super) fn frame<T: App>(
         &mut self,
+        turn: FrameTurn,
         core: &mut HostCore,
         app: &mut T,
         commands: &mut WindowCommands,
     ) -> Option<RanFrame> {
         tracy::zone!("Window::frame");
 
-        // A redraw the platform asks for inside the reduced-power interval, as an expose or a live
-        // resize does: the frame it owes runs at the slot.
-        if self
-            .earliest_redraw_at
-            .is_some_and(|at| Instant::now() < at)
-        {
-            self.next = FramePresent::Immediate;
+        let held = self.pace.is_held(Instant::now());
+        let runs = turn.runs(self.visibility.is_hidden(), held);
+        // A redraw the platform asks for inside the hold, as an expose or a live resize does: the
+        // frame it owes runs at its end.
+        if held && !runs {
+            self.pace.next = FramePresent::Immediate;
             return None;
         }
 
         let facts = self.facts.read(
             &*self.window,
-            self.inner,
+            self.surface.wanted(),
             self.system_scale,
             self.visibility.is_minimized(),
         );
         // Also where the previous frame's veto is asserted spent.
         // `finish` is outside the occlusion branch, so every frame reaches the drain.
         self.frames.set_window_facts(WindowFacts {
-            close_requested: self.close_requested,
+            close_requested: turn == FrameTurn::Close,
             placement: facts.placement,
             restored_size: facts.restored_size,
             shown_again: self.visibility.take_shown_again(),
         });
 
-        // A hidden window skips its frame except the one carrying a close request: only
-        // `App::record` can veto, and skipping would close a minimized document past its "save
-        // changes?" prompt. One-shot.
-        let ran = if self.visibility.is_hidden() && !self.close_requested {
-            self.next = FramePresent::Idle;
-            None
-        } else {
+        let ran = if runs {
             // The close-request frame runs while hidden, and showing again skips the hidden span
             // assuming no frame ran in it. Restart the span here, or a vetoed close lets the skip
             // move the origin past this frame's stamp and the frame clock goes backwards.
@@ -332,12 +346,15 @@ impl Window {
                     .after_frame(self.frames.ui(), &frame.recorded.report(), app.is_busy());
             let leads = frame.recorded.leads;
             let slack = time::reduced_frame_slack(facts.refresh_millihertz);
-            self.earliest_redraw_at = frame
+            self.pace.earliest_redraw_at = frame
                 .recorded
                 .earliest_repaint_at
                 .and_then(|slot| self.clock.deadline(slot.saturating_sub(slack)));
-            self.next = self.present(device, frame);
+            self.pace.next = self.present(turn, device, frame);
             Some(RanFrame { summary, leads })
+        } else {
+            self.pace.next = FramePresent::Idle;
+            None
         };
 
         self.finish(commands);
@@ -347,26 +364,33 @@ impl Window {
         ran
     }
 
-    fn present(&mut self, device: &mut HostDevice, frame: CpuFrame<'_>) -> FramePresent {
+    fn present(
+        &mut self,
+        turn: FrameTurn,
+        device: &mut HostDevice,
+        frame: CpuFrame<'_>,
+    ) -> FramePresent {
         let CpuFrame { recorded, built } = frame;
-        let outcome = if device.will_submit(&built) {
-            self.acquire_and_present(device, built)
-        } else {
-            AcquireOutcome::Skipped
+        let outcome = match turn {
+            _ if !device.will_submit(&built) => AcquireOutcome::Skipped,
+            FrameTurn::Redraw => self.acquire_and_present(device, built),
+            FrameTurn::Close => AcquireOutcome::Withheld,
         };
         let decision = self.schedule.after(outcome, &recorded.report());
         if decision.rebuild {
             self.surface.mark_stale();
         }
-        let due = match decision.wake {
-            Wake::Now => return FramePresent::Immediate,
-            Wake::After(delay) => self.clock.now() + delay,
-            Wake::At(due) => due,
-            Wake::Idle => return FramePresent::Idle,
-        };
-        self.clock
-            .deadline(due)
-            .map_or(FramePresent::Idle, FramePresent::At)
+        if let Some(delay) = decision.retry_after {
+            self.pace.hold_until(Instant::now() + delay);
+        }
+        match decision.wake {
+            Wake::Now => FramePresent::Immediate,
+            Wake::At(due) => self
+                .clock
+                .deadline(due)
+                .map_or(FramePresent::Idle, FramePresent::At),
+            Wake::Idle => FramePresent::Idle,
+        }
     }
 
     /// Acquire the swapchain image and, if it came, draw `built` into it and present.
@@ -420,7 +444,7 @@ impl Window {
 
     /// Settle what the frame produced: drain the recorder's window commands (an un-vetoed close
     /// request becomes this window's close command), push the cursor, IME area and decorations'
-    /// scheme, apply a vsync change, and consume the one-shot close request.
+    /// scheme, and apply a vsync change.
     fn finish(&mut self, commands: &mut WindowCommands) {
         let output = self.frames.drain_window_output(commands);
         if self.levels.set_cursor(output.cursor) {
@@ -433,25 +457,27 @@ impl Window {
             self.window
                 .set_theme(Some(native::color_scheme(color_scheme)));
         }
-        self.close_requested = false;
     }
 
-    /// Turn the platform's input method on beside `caret` (logical px), or off for `None`; only
-    /// on a change.
-    fn set_ime_area(&mut self, caret: Option<Rect>) {
+    /// Turn the platform's input method on beside `area`'s caret (logical px), or off for `None`;
+    /// only on a change. A composition ends with its owner: what a widget left behind must not
+    /// land in the next one.
+    fn set_ime_area(&mut self, area: Option<ImeArea>) {
         let scale = self.translation_scale();
-        let physical = caret.map(|rect| physical_rect(rect, scale));
-        let area = match self.levels.set_ime_area(physical) {
-            None => return,
-            Some(ImeChange::Disable) => {
-                self.window.set_ime_allowed(false);
-                return;
-            }
-            Some(ImeChange::Enable(rect)) => {
+        let Some(change) = self.levels.set_ime_area(area, scale) else {
+            return;
+        };
+        if matches!(change, ImeChange::Restart(_) | ImeChange::Disable) {
+            platform::discard_composition(&self.window);
+            self.window.set_ime_allowed(false);
+        }
+        let area = match change {
+            ImeChange::Disable => return,
+            ImeChange::Enable(rect) | ImeChange::Restart(rect) => {
                 self.window.set_ime_allowed(true);
                 rect
             }
-            Some(ImeChange::Move(rect)) => rect,
+            ImeChange::Move(rect) => rect,
         };
         self.window.set_ime_cursor_area(
             PhysicalPosition::new(f64::from(area.min.x), f64::from(area.min.y)),
@@ -464,7 +490,7 @@ impl Window {
     /// no next frame.
     fn set_vsync(&mut self, vsync: Vsync) {
         if self.surface.set_vsync(vsync) {
-            self.next = FramePresent::Immediate;
+            self.pace.next = FramePresent::Immediate;
         }
     }
 }
@@ -475,14 +501,6 @@ pub(super) struct RanFrame {
     pub(super) summary: FrameSummary,
     /// [`RecordedFrame::leads`](crate::ui::frame_report::RecordedFrame::leads).
     pub(super) leads: bool,
-}
-
-/// `rect` in logical px as physical px at `scale`.
-fn physical_rect(rect: Rect, scale: f32) -> Rect {
-    Rect {
-        min: rect.min * scale,
-        size: rect.size.scaled_by(scale),
-    }
 }
 
 #[cfg(test)]

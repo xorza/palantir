@@ -12,7 +12,7 @@ use crate::host::winit::config::WinitHostConfig;
 use crate::host::winit::error::WinitHostError;
 use crate::host::winit::handle::{EventSender, HostHandle};
 use crate::host::winit::user_event::UserEvent;
-use crate::host::winit::{Bootstrap, HostPhase, WinitHost, platform};
+use crate::host::winit::{Bootstrap, HostDriver, HostPhase, WinitHost, platform};
 use crate::text::font_scope::FontScope;
 use crate::text::shaper::TextShaper;
 use crate::ui::Ui;
@@ -130,14 +130,16 @@ where
         let token = self.first_token;
         let config = self.config;
         Ok(WinitHost {
-            phase: HostPhase::Bootstrap(Bootstrap {
-                token,
-                config,
-                create_app: Some(Box::new(create_app)),
-                pending_tasks: Vec::new(),
-            }),
-            event_loop: Some(event_loop),
-            handle,
+            event_loop,
+            driver: HostDriver {
+                phase: HostPhase::Bootstrap(Bootstrap {
+                    token,
+                    config,
+                    create_app: Some(Box::new(create_app)),
+                    pending_tasks: Vec::new(),
+                }),
+                handle,
+            },
         })
     }
 }

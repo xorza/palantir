@@ -11,7 +11,7 @@ use objc2::rc::Retained;
 use objc2::{
     AllocAnyThread as _, DeclaredClass as _, MainThreadMarker, define_class, msg_send, sel,
 };
-use objc2_app_kit::{NSWindow, NSWindowStyleMask};
+use objc2_app_kit::{NSView, NSWindow, NSWindowStyleMask};
 use objc2_foundation::{
     NSNotificationCenter, NSObject, NSPoint, NSProcessInfo,
     NSProcessInfoPowerStateDidChangeNotification, NSRect, NSSize,
@@ -19,19 +19,23 @@ use objc2_foundation::{
 use winit::dpi::{LogicalPosition, Position};
 use winit::event_loop::EventLoopBuilder;
 use winit::platform::macos::EventLoopBuilderExtMacOS;
-use winit::window::WindowAttributes;
+use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+use winit::window::{Window as WinitWindow, WindowAttributes};
 
 use crate::common::sync::MutexExt as _;
 use crate::common::thread;
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::desktop_watch::DesktopWatch;
+use crate::host::winit::platform::quit_requests::QuitRequests;
 use crate::host::winit::system_report::DesktopSettings;
 use crate::primitives::reduction::Reduction;
 
 mod desktop_watch;
+mod quit_requests;
 
 /// Drops winit's default menu, which binds ⌘Q to `terminate:` and kills the process before the app
-/// can veto `CloseRequested`; ⌘Q then arrives as an ordinary key event.
+/// can veto `CloseRequested`; ⌘Q then arrives as an ordinary key event. The quits that come from
+/// outside the app are [`QuitRequests`]'s.
 pub(super) fn configure_event_loop<T: 'static>(builder: &mut EventLoopBuilder<T>) {
     builder.with_default_menu(false);
 }
@@ -73,30 +77,53 @@ pub(super) fn wheel_steps() -> WheelSteps {
     WheelSteps::default()
 }
 
-/// Follows the system's settings and its memory pressure: the desktop's settings through AppKit and
-/// Low Power Mode through Foundation, each with an observer of its own, as they join on different
-/// threads, and the pressure through libdispatch. No thread of the watch's outlives its start.
+/// End the input method's composition in `window`, committing nothing: turning winit's input method
+/// off clears winit's copy of the marked text alone, and the method would carry its own into the
+/// next field. On the main thread.
+pub(super) fn discard_composition(window: &WinitWindow) {
+    let handle = window
+        .window_handle()
+        .expect("an open window has its handle on the main thread")
+        .as_raw();
+    let RawWindowHandle::AppKit(handle) = handle else {
+        unreachable!("a window on macOS is AppKit's");
+    };
+    // SAFETY: the handle holds the view of a window that is open while it is borrowed, on the main
+    // thread.
+    let view = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+    if let Some(input) = view.inputContext() {
+        input.discardMarkedText();
+    }
+}
+
+/// Follows the system's settings, its memory pressure and its requests to quit: the desktop's
+/// settings through AppKit and Low Power Mode through Foundation, each with an observer of its own,
+/// as they join on different threads, the pressure through libdispatch, and the requests through
+/// Apple events. No thread of the watch's outlives its start.
 #[derive(Debug)]
 pub(super) struct SystemWatch {
     _desktop: DesktopWatch,
     _power_saver: PowerSaverWatch,
     _memory: MemoryPressureWatch,
+    _quits: QuitRequests,
 }
 
 impl SystemWatch {
     /// Follow the settings, on the main thread: `on_desktop` runs with the desktop's before this
     /// returns, and `on_power` with the mode once its observer has joined; then each with every
     /// change, on the thread that posts it. `on_low_memory` runs on a libdispatch queue at each
-    /// warning.
+    /// warning, and `on_quit` on the main thread at each request.
     pub(super) fn follow(
         on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
         on_power: impl Fn(Reduction) + Send + Sync + 'static,
         on_low_memory: impl Fn() + Send + Sync + 'static,
+        on_quit: impl Fn() + 'static,
     ) -> Self {
         Self {
             _desktop: DesktopWatch::follow(on_desktop),
             _power_saver: PowerSaverWatch::follow(on_power),
             _memory: MemoryPressureWatch::follow(on_low_memory),
+            _quits: QuitRequests::follow(on_quit),
         }
     }
 }

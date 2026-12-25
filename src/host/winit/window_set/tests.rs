@@ -1,18 +1,18 @@
 //! The pacing of a window set, on windows and a clock of the test's own: no winit window, no event
 //! loop, and every instant an offset from one start.
 
+use crate::host::winit::frame_pace::FramePace;
 use crate::host::winit::frame_present::FramePresent;
 use crate::host::winit::window_set::{Paced, WindowSet, WindowSlot};
 use std::cell::Cell;
 use std::mem;
 use std::time::{Duration, Instant};
 
-/// A window that keeps its next frame and its reduced-power hold, and counts the redraws and the
+/// A window that keeps its pace, and counts the redraws and the
 /// follows the pacing asks of it.
 #[derive(Debug)]
 struct FakeWindow {
-    next: FramePresent,
-    earliest_redraw_at: Option<Instant>,
+    pace: FramePace,
     redraws: Cell<u32>,
     follows: u32,
     /// Whether the next frame has a cause besides a follow.
@@ -20,25 +20,21 @@ struct FakeWindow {
 }
 
 impl Paced for FakeWindow {
-    fn next(&self) -> FramePresent {
-        self.next
+    fn pace(&self) -> FramePace {
+        self.pace
     }
 
-    fn set_next(&mut self, next: FramePresent) {
-        self.next = next;
+    fn pace_mut(&mut self) -> &mut FramePace {
+        &mut self.pace
     }
 
     fn follow(&mut self) {
         self.follows += 1;
-        self.next = FramePresent::Immediate;
+        self.pace.next = FramePresent::Immediate;
     }
 
     fn request_redraw(&self) {
         self.redraws.set(self.redraws.get() + 1);
-    }
-
-    fn earliest_redraw_at(&self) -> Option<Instant> {
-        self.earliest_redraw_at
     }
 }
 
@@ -47,8 +43,10 @@ fn set(nexts: impl IntoIterator<Item = FramePresent>) -> WindowSet<FakeWindow> {
         windows: nexts
             .into_iter()
             .map(|next| FakeWindow {
-                next,
-                earliest_redraw_at: None,
+                pace: FramePace {
+                    next,
+                    ..FramePace::IDLE
+                },
                 redraws: Cell::new(0),
                 follows: 0,
                 own_cause: next == FramePresent::Immediate,
@@ -58,7 +56,7 @@ fn set(nexts: impl IntoIterator<Item = FramePresent>) -> WindowSet<FakeWindow> {
 }
 
 fn nexts(windows: &WindowSet<FakeWindow>) -> Vec<FramePresent> {
-    windows.iter().map(|win| win.next).collect()
+    windows.iter().map(|win| win.pace.next).collect()
 }
 
 fn follows(windows: &WindowSet<FakeWindow>) -> Vec<u32> {
@@ -119,7 +117,8 @@ fn a_wake_redraws_what_is_due_and_returns_the_nearest_deadline() {
 
 /// A reduced-power hold delays a window due now or before its end to the end, and a deadline past
 /// it stays; an idle window stays idle, and a window with no hold redraws now. Each window's own
-/// next frame stays as it was.
+/// next frame stays as it was. A follow ends no hold: a window held to 500 ms after a failed
+/// acquire and then followed is not drawn at 16 ms and is at 500.
 #[test]
 fn a_reduced_power_hold_delays_each_due_frame_to_its_end() {
     let t0 = Instant::now();
@@ -133,7 +132,7 @@ fn a_reduced_power_hold_delays_each_due_frame_to_its_end() {
     let held = || {
         let mut windows = set(presents);
         for win in windows.iter_mut().take(4) {
-            win.earliest_redraw_at = Some(ms(t0, 10));
+            win.pace.earliest_redraw_at = Some(ms(t0, 10));
         }
         windows
     };
@@ -145,6 +144,18 @@ fn a_reduced_power_hold_delays_each_due_frame_to_its_end() {
     let windows = held();
     assert_eq!(windows.wake(ms(t0, 10)), Some(ms(t0, 30)));
     assert_eq!(redrawn(&windows), [0, 1, 4], "the hold ended");
+
+    let mut windows = set([FramePresent::Immediate]);
+    windows.at(WindowSlot(0)).pace.earliest_redraw_at = Some(ms(t0, 500));
+    windows.follow_all();
+    assert_eq!(windows.wake(ms(t0, 16)), Some(ms(t0, 500)));
+    assert_eq!(
+        redrawn(&windows),
+        Vec::<usize>::new(),
+        "followed, still held"
+    );
+    assert_eq!(windows.wake(ms(t0, 500)), None);
+    assert_eq!(redrawn(&windows), [0]);
 }
 
 /// A frame that leads makes every other window follow it, due now whatever it waited for. The
@@ -162,7 +173,7 @@ fn a_frame_that_leads_makes_every_other_window_follow() {
     let run = |leads: bool| {
         let mut windows = set(start);
         windows.run(WindowSlot(0), |win| {
-            win.next = FramePresent::Idle;
+            win.pace.next = FramePresent::Idle;
             leads
         });
         (follows(&windows), nexts(&windows))
@@ -200,7 +211,7 @@ fn frames_until_settled(
         };
         frames[due] += 1;
         windows.run(WindowSlot(due), |win| {
-            win.next = rest;
+            win.pace.next = rest;
             mem::take(&mut win.own_cause) && ran_app[due]
         });
     }
@@ -271,8 +282,9 @@ fn windows_settle_after_one_follow_each() {
 }
 
 /// A device recovery holds every window until its backoff ends, whatever each was due for: a wake
-/// before then redraws none and waits for the end, and the wake at it redraws all. A recovery that
-/// holds then follows: each window due now.
+/// before then redraws none and waits for the end, a follow in between included, and the wake at it
+/// redraws all; a window with a later hold of its own keeps it. A recovery that holds then follows:
+/// each window due now.
 #[test]
 fn a_recovery_holds_every_window_then_each_follows() {
     let t0 = Instant::now();
@@ -282,10 +294,20 @@ fn a_recovery_holds_every_window_then_each_follows() {
         FramePresent::At(ms(t0, 500)),
     ]);
     windows.hold_until(ms(t0, 100));
+    windows.follow_all();
     assert_eq!(windows.wake(ms(t0, 99)), Some(ms(t0, 100)));
     assert_eq!(redrawn(&windows), Vec::<usize>::new(), "held");
     assert_eq!(windows.wake(ms(t0, 100)), None);
     assert_eq!(redrawn(&windows), [0, 1, 2], "the backoff ended");
+    windows.at(WindowSlot(1)).pace.earliest_redraw_at = Some(ms(t0, 300));
+    windows.hold_until(ms(t0, 200));
+    assert_eq!(
+        windows
+            .iter()
+            .map(|win| win.pace.earliest_redraw_at)
+            .collect::<Vec<_>>(),
+        [200, 300, 200].map(|at| Some(ms(t0, at))),
+    );
 
     let mut windows = set([
         FramePresent::Immediate,

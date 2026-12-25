@@ -15,6 +15,9 @@ const ACQUIRE_RETRY_MAX: Duration = Duration::from_millis(500);
 pub(super) enum AcquireOutcome {
     /// The frame painted nothing, so it acquired nothing.
     Skipped,
+    /// Drawn and not presented, so the next frame paints whole; nothing acquired, so the history of
+    /// the acquires stands.
+    Withheld,
     Presented,
     /// Presented from a stale swapchain of this size.
     Suboptimal(UVec2),
@@ -33,8 +36,6 @@ pub(super) enum AcquireOutcome {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Wake {
     Now,
-    /// This long from now.
-    After(Duration),
     /// At this frame time.
     At(Duration),
     Idle,
@@ -46,6 +47,8 @@ pub(super) struct PresentDecision {
     /// Rebuild the swapchain before the next acquire.
     pub(super) rebuild: bool,
     pub(super) wake: Wake,
+    /// The least wait before the next frame, whatever asks for it.
+    pub(super) retry_after: Option<Duration>,
 }
 
 /// The acquire history a window's next frames depend on.
@@ -76,6 +79,10 @@ impl PresentSchedule {
                 self.suboptimal_handled = None;
                 report.repaint_requested
             }
+            AcquireOutcome::Withheld => {
+                self.acquire_retry = retry;
+                true
+            }
             AcquireOutcome::Suboptimal(size) => {
                 if self.suboptimal_handled != Some(size) {
                     self.suboptimal_handled = Some(size);
@@ -99,16 +106,17 @@ impl PresentSchedule {
             }
             AcquireOutcome::Occluded => false,
         };
-        // Ahead of `repaint`, which every failing acquire asks for: the delay paces it.
-        let wake = if let Some(delay) = self.acquire_retry {
-            Wake::After(delay)
-        } else if repaint {
+        let wake = if repaint {
             Wake::Now
         } else if let Some(due) = report.repaint_at {
             Wake::At(due)
         } else {
             Wake::Idle
         };
-        PresentDecision { rebuild, wake }
+        PresentDecision {
+            rebuild,
+            wake,
+            retry_after: self.acquire_retry,
+        }
     }
 }

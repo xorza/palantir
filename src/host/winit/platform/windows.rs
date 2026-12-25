@@ -1,5 +1,7 @@
 //! The windowed host on Windows.
 
+use std::ffi::c_void;
+use std::ptr;
 use std::slice;
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -21,6 +23,9 @@ use windows::Win32::System::Power::{
 };
 use windows::Win32::System::SystemServices::GUID_POWER_SAVING_STATUS;
 use windows::Win32::System::Threading::{GetCurrentThreadId, INFINITE};
+use windows::Win32::UI::Input::Ime::{
+    CPS_CANCEL, ImmGetContext, ImmNotifyIME, ImmReleaseContext, NI_COMPOSITIONSTR,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DestroyWindow, DispatchMessageW,
@@ -33,7 +38,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{Error, GUID, PCWSTR, w};
 use winit::dpi::{PhysicalPosition, Position};
 use winit::event_loop::EventLoopBuilder;
-use winit::window::WindowAttributes;
+use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+use winit::window::{Window as WinitWindow, WindowAttributes};
 
 use crate::common::thread;
 use crate::host::winit::input::wheel_steps::WheelSteps;
@@ -85,6 +91,30 @@ pub(super) fn wheel_steps() -> WheelSteps {
         wheel_setting(SPI_GETWHEELSCROLLLINES),
         wheel_setting(SPI_GETWHEELSCROLLCHARS),
     )
+}
+
+/// End the input method's composition in `window`, committing nothing: turning winit's input method
+/// off takes the window's context away with the composition still in it. On the window's thread.
+pub(super) fn discard_composition(window: &WinitWindow) {
+    let handle = window
+        .window_handle()
+        .expect("an open window has its handle on its own thread")
+        .as_raw();
+    let RawWindowHandle::Win32(handle) = handle else {
+        unreachable!("a window on Windows is Win32's");
+    };
+    let hwnd = HWND(ptr::with_exposed_provenance_mut::<c_void>(
+        handle.hwnd.get().cast_unsigned(),
+    ));
+    // SAFETY: the window is open and this thread's own, and its context is released once, after its
+    // last use. A cancel that fails leaves nothing else to try.
+    unsafe {
+        let context = ImmGetContext(hwnd);
+        if !context.is_invalid() {
+            let _ = ImmNotifyIME(context, NI_COMPOSITIONSTR, CPS_CANCEL, 0);
+            let _ = ImmReleaseContext(hwnd, context);
+        }
+    }
 }
 
 fn wheel_setting(setting: SYSTEM_PARAMETERS_INFO_ACTION) -> u32 {
@@ -226,10 +256,12 @@ impl SystemWatch {
     /// Follow the settings: `on_desktop` runs on the watch's thread with the desktop's, and
     /// `on_power` with the mode as the registrations answer at once; then each with every change.
     /// `on_low_memory` runs there too while memory is low, at most once a [`LOW_MEMORY_COOLDOWN`].
+    /// `on_quit` never runs: a sign-out asks through a window message winit does not handle.
     pub(super) fn follow(
         on_desktop: impl Fn(DesktopSettings) + Send + Sync + 'static,
         on_power: impl Fn(Reduction) + Send + Sync + 'static,
         on_low_memory: impl Fn() + Send + Sync + 'static,
+        _on_quit: impl Fn() + 'static,
     ) -> Self {
         let thread_id = Arc::new(Handoff::new());
         let held = Arc::clone(&thread_id);
@@ -587,8 +619,12 @@ mod tests {
     #[test]
     fn the_watch_reports_at_each_message_of_a_change() {
         let (sent, reports) = mpsc::channel();
-        let watch =
-            SystemWatch::follow(move |settings| sent.send(settings).unwrap(), |_| {}, || {});
+        let watch = SystemWatch::follow(
+            move |settings| sent.send(settings).unwrap(),
+            |_| {},
+            || {},
+            || {},
+        );
         let wait = Duration::from_secs(5);
         let first = reports.recv_timeout(wait).unwrap();
         // SAFETY: `GetDoubleClickTime` takes no argument.
