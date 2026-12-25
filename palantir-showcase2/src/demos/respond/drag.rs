@@ -10,6 +10,7 @@ use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
+use crate::page::Page;
 use crate::stage::inspector::{Choice, Inspector, Number, choice};
 use crate::stage::{self, Demo, Preset};
 
@@ -56,7 +57,7 @@ impl Demo for DragDemo {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Respond,
-            seen_in: &[],
+            seen_in: &[Page::Develop],
             apis: &[
                 api!(Sense::DRAG),
                 api!(Drag::Stopped),

@@ -579,6 +579,9 @@ the only channels between a page and what surrounds it, and each is a field of t
 - **A sample's header has no button to its code**, as it names the source file already.
 - **Telemetry names Strokes, Shapes, Containers and Frames as its parts**, not Motion: a clock that asks
   for a frame each frame while it plays, and for none else, is what Frames is about.
+- **Develop's picture is developed on the CPU** through a table a channel, once a frame at most, and
+  not by an effect: the histogram needs every texel counted. Its channels' curves are the Tabs part.
+- **`Part::show` hands the app on to its body**, as a part can hold others, a dock's panes for one.
 - **Home marks no line of the counter's code**, as the count stands above it. Under 900 px of page the
   example goes below the pitch and the page scrolls, as the code does not fit beside it.
 
@@ -593,7 +596,6 @@ last caller.
 
 ## 9. Develop and Patchbay
 
-- [ ] Develop, its picture made in code as `MadeImage` does.
 - [ ] Patchbay.
 
 ## 10. Benches and tests on the new showcase

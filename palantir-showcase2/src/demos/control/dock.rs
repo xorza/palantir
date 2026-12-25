@@ -11,6 +11,7 @@ use crate::app_state::AppState;
 use crate::entry::{Entry, Feature, Gesture, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
+use crate::page::Page;
 use crate::stage::inspector::{Choice, Inspector, Number, choice};
 use crate::stage::{self, Demo, Preset};
 
@@ -102,7 +103,7 @@ impl Demo for DockDemo {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Control,
-            seen_in: &[],
+            seen_in: &[Page::Develop],
             apis: &[
                 api!(DockState::<Tab>::new),
                 api!(DockState::<Tab>::apply),

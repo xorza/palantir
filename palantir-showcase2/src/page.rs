@@ -5,6 +5,7 @@
 pub enum Page {
     Home,
     Settings,
+    Develop,
     Telemetry,
     Sizing,
     Containers,
@@ -41,9 +42,10 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 36] = [
         Self::Home,
         Self::Settings,
+        Self::Develop,
         Self::Telemetry,
         Self::Sizing,
         Self::Containers,

@@ -103,7 +103,7 @@ fn show(ui: &mut Ui, app: &mut AppState, k: Kit) {
         {
             state.seek(Chart::along(rect.size.w, at.x) * HOURS);
         }
-        Part::of(Page::Frames, SizeSpec::FILL_W).show(ui, app, k, |ui| transport(ui, k, state));
+        Part::of(Page::Frames, SizeSpec::FILL_W).show(ui, app, k, |ui, _| transport(ui, k, state));
 
         let body = WidgetId::from_hash("showcase::telemetry::body");
         let paired = ui.tracked_size(body).is_none_or(|size| size.w >= PAIRED_W);
@@ -231,7 +231,7 @@ impl Head {
                 });
         };
         match part {
-            Some(page) => Part::of(page, size).show(ui, app, k, |ui| card(ui, SizeSpec::FILL)),
+            Some(page) => Part::of(page, size).show(ui, app, k, |ui, _| card(ui, SizeSpec::FILL)),
             None => card(ui, size.into()),
         }
     }

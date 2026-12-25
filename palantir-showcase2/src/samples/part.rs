@@ -23,7 +23,20 @@ const CLEAR: f32 = 28.0;
 pub(crate) struct Part {
     page: Page,
     size: SizeSpec,
-    rise: f32,
+    place: Place,
+}
+
+/// Where a part's label stands, always at its right end.
+#[derive(Clone, Copy, Debug)]
+enum Place {
+    /// On the part's top edge.
+    Edge,
+    /// Over the part, clear of one no larger than a label.
+    Clear,
+    /// In the top corner, for a part that something around it would cut.
+    Corner,
+    /// In the bottom corner, where the top one holds something to reach.
+    Foot,
 }
 
 impl Part {
@@ -31,22 +44,40 @@ impl Part {
         Self {
             page,
             size: size.into(),
-            rise: RISE,
+            place: Place::Edge,
         }
     }
 
     /// Its label clear of the part, for one no larger than a label.
     pub(crate) const fn small(mut self) -> Self {
-        self.rise = CLEAR;
+        self.place = Place::Clear;
         self
     }
 
-    pub(crate) fn show(self, ui: &mut Ui, app: &mut AppState, k: Kit, body: impl FnOnce(&mut Ui)) {
+    /// Its label inside the part's corner, for one that something around it would cut.
+    pub(crate) const fn inside(mut self) -> Self {
+        self.place = Place::Corner;
+        self
+    }
+
+    /// As [`Self::inside`], in the corner at its foot.
+    pub(crate) const fn inside_foot(mut self) -> Self {
+        self.place = Place::Foot;
+        self
+    }
+
+    pub(crate) fn show(
+        self,
+        ui: &mut Ui,
+        app: &mut AppState,
+        k: Kit,
+        body: impl FnOnce(&mut Ui, &mut AppState),
+    ) {
         Panel::zstack()
             .id_salt(self.page)
             .size(self.size)
             .show(ui, |ui| {
-                body(ui);
+                body(ui, app);
                 if app.shows_parts && self.label(ui, k) {
                     app.goto(self.page);
                 }
@@ -55,13 +86,20 @@ impl Part {
 
     fn label(&self, ui: &mut Ui, k: Kit) -> bool {
         let theme = label_theme(k, &ui.theme().button);
+        let inset = M.space.sm;
+        let (align, right, top, bottom) = match self.place {
+            Place::Edge => (Align::TOP_RIGHT, 0.0, -RISE, 0.0),
+            Place::Clear => (Align::TOP_RIGHT, 0.0, -CLEAR, 0.0),
+            Place::Corner => (Align::TOP_RIGHT, inset, inset, 0.0),
+            Place::Foot => (Align::BOTTOM_RIGHT, inset, 0.0, inset),
+        };
         Button::new()
             .id(label_id(self.page))
             .label(catalog::entry(self.page).label)
             .style(&theme)
-            .align(Align::TOP_RIGHT)
+            .align(align)
             // Taken out of its own width, so the label never widens a part that hugs.
-            .margin((-LABEL_W_MAX, -self.rise, 0.0, 0.0))
+            .margin((-LABEL_W_MAX, top, right, bottom))
             .show(ui)
             .clicked()
     }

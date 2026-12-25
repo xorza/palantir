@@ -11,6 +11,7 @@ use crate::entry::{Entry, Feature, Group, PageKind, api, source};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
 use crate::made_image::MadeImage;
+use crate::page::Page;
 use crate::stage::inspector::{Choice, Inspector, Number, choice};
 use crate::stage::{self, Demo, Preset};
 
@@ -74,7 +75,7 @@ impl Demo for Images {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Paint,
-            seen_in: &[],
+            seen_in: &[Page::Develop],
             apis: &[
                 api!(Ui::stream_image),
                 api!(ImagePaint::fit),

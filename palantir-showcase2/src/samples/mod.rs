@@ -1,5 +1,6 @@
 //! Small whole apps, each made of the features the tour shows one at a time.
 
+pub(crate) mod develop;
 pub(crate) mod part;
 pub(crate) mod settings;
 pub(crate) mod telemetry;

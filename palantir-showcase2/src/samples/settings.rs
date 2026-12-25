@@ -179,13 +179,13 @@ fn cards(ui: &mut Ui, app: &mut AppState, k: Kit, draft: &mut Config) {
         .show(ui, |ui| {
             column("who").show(ui, |ui| {
                 Part::of(Page::TextField, SizeSpec::FILL_W)
-                    .show(ui, app, k, |ui| mount(ui, k, draft));
+                    .show(ui, app, k, |ui, _| mount(ui, k, draft));
                 Part::of(Page::Values, SizeSpec::FILL_W)
-                    .show(ui, app, k, |ui| motion(ui, k, draft));
+                    .show(ui, app, k, |ui, _| motion(ui, k, draft));
             });
             column("how").show(ui, |ui| {
                 Part::of(Page::Choices, SizeSpec::FILL_W)
-                    .show(ui, app, k, |ui| connection(ui, k, draft));
+                    .show(ui, app, k, |ui, _| connection(ui, k, draft));
                 card(ui, k, "Upkeep", Sizing::HUG, |ui| upkeep(ui, k, draft));
             });
         });
@@ -322,7 +322,7 @@ fn footer(ui: &mut Ui, app: &mut AppState, k: Kit, settings: &mut Settings) {
         .show(ui, |ui| {
             Part::of(Page::Overlays, SizeSpec::HUG)
                 .small()
-                .show(ui, app, k, |ui| {
+                .show(ui, app, k, |ui, _| {
                     let reset = Button::new().id(reset_id()).label("Reset…").show(ui);
                     settings.asks |= reset.clicked();
                     Tooltip::on(
@@ -339,7 +339,7 @@ fn footer(ui: &mut Ui, app: &mut AppState, k: Kit, settings: &mut Settings) {
             let accent = app.appearance.accent_button(ui.color_scheme());
             Part::of(Page::Buttons, SizeSpec::HUG)
                 .small()
-                .show(ui, app, k, |ui| {
+                .show(ui, app, k, |ui, _| {
                     Panel::hstack().gap(M.space.sm).show(ui, |ui| {
                         let discard = Button::new()
                             .label("Discard")
