@@ -82,10 +82,11 @@ impl Hasher {
 }
 /// The high half folded into the low one: FxHasher's step carries a difference upward only.
 const fn folded(word: u64) -> u64;      // word ^ (word >> 32); `write_u64` and `write_usize` use it
+//   `write_u128` writes its two halves through `write_u64`
 ```
 
 The hash that every retained key goes through. The fold is a bijection, so no difference of one word
-is lost; `folded` inside the two writers is what enforces it for every caller. A stream of unknown
+is lost; `folded` inside the writers is what enforces it for every caller. A stream of unknown
 length writes its count first: `RecordStore::record_polyline` and `Mesh::content_hash`.
 
 ```rust
@@ -97,11 +98,16 @@ pub(crate) const fn class(stable_from: f32, offer: f32) -> f32;
 // src/layout/plane_layout.rs
 pub(crate) struct PlaneLayout {
     pub(crate) rect: Vec<Rect>,
-    /// Per node, the `offer::class` it was measured at, per axis; `ZERO` for a collapsed one.
+    /// Per node, the `offer::class` it was measured at, per axis.
     pub(crate) offer_class: Vec<Size>,
-    /// Over `rect` and `offer_class`, taken once both are final.
+    /// Over `rect` and `offer_class`.
     output_hash: ContentHash,           // was rect_hash
     // …
+}
+impl PlaneLayout {
+    /// Fills `offer_class` from what the measure left and hashes it with the final rects: the one
+    /// writer of both.
+    pub(super) fn finish(&mut self, measure: &MeasureCols);        // was hash_rects
 }
 
 // src/cascade/cascade_input_hash.rs
@@ -112,8 +118,11 @@ impl CascadeInputHash {
 ```
 
 A node's inner rects follow from its authoring, its own rect **and the class of its offer**.
-`LayoutPass::measure` writes the column beside `set_measured`, and `restore_after_cache_hit` fills it
-for the whole subtree on every hit, so no node keeps a stale class.
+`PlaneLayout::finish` writes the whole column in the loop that hashes the rects, from
+`MeasureCols::{stable_from, available}`, so no node keeps a stale class. For that
+`restore_after_cache_hit` brings the two columns back on every hit, not under `cache_rebuild` alone. A
+node below a collapsed one was never measured; its class is the NaN of `UNMEASURED`, the same bits each
+frame, as the column is hashed by its bits.
 
 ```rust
 // src/ui/frame_runtime/mod.rs
@@ -168,9 +177,16 @@ pub(crate) struct PressTarget { pub(crate) id: WidgetId, pub(crate) sense: Sense
 pub(crate) struct PressTargets { pub(crate) click: Option<PressTarget>, pub(crate) focus: Option<WidgetId> }
 
 // src/input/capture.rs
-struct Press { target: WidgetId, travels: PressTravel, /* … */ }
-/// What travel past the threshold does to a press.
-enum PressTravel { LatchesDrag, KeepsClick }
+struct Press { target: WidgetId, drag: PressDrag, /* … */ }
+/// Where a press stands on the way to a drag.
+enum PressDrag {
+    /// Its target senses no `DRAG`: travel ends the multi-click run and nothing else.
+    Never,
+    /// Not past the threshold yet.
+    Pending,
+    Started,
+    Active,
+}
 /// What one pointer move did to a button's press.
 pub(super) enum PressMotion {
     Still,
@@ -196,15 +212,17 @@ impl InputQueue {
     pub(super) fn note_key(&mut self, press: KeyPress);       // a command is `!press.types_text()`
 }
 
-// src/primitives/input/…: pub enum InputEvent                                   (public, needs a yes)
+// src/primitives/input/…: pub enum InputEvent                                   (public)
     /// The system took the press back, as it cancels a touch: the gesture is cut, not released.
-    PointerCancelled(PointerButton),
+    PointerCanceled(PointerButton),
 ```
 
-A press latches a drag only when its target senses `DRAG`; `begin_press` is the one place that reads
-the sense. `travelled` holds back a release, a cancel and a lost focus, never a move, so a drag still
-takes all its moves of a frame. `Input::held_text` goes: `apply_held` takes `queue.text` out for the
-call and puts it back.
+A press latches a drag only when its target senses `DRAG`; `begin_press` is the one place that reads the
+sense, as it picks `Never` or `Pending`. A press that may not drag and one that did are thus one enum,
+and cannot both hold. Past the threshold a `Never` press ends its run and takes the count 1, so a
+slipped second press is no double click. `travelled` holds back a release, a cancel and a lost focus,
+never a move, so a drag still takes all its moves of a frame. `Input::held_text` goes: `apply_held`
+takes `queue.text` out for the call and puts it back.
 
 ### What a pass read from the layout before it
 
@@ -294,16 +312,9 @@ impl TextWrap {
     /// What a run shapes at under `offered_px`, `None` where nothing binds.
     pub(super) fn commit(self, offered_px: Option<f32>, halign: HAlign,
                          root: impl FnOnce() -> TextRoot) -> WrapCommit;
-    /// What a run resolved at `bound_px` adds to its leaf; a cut run takes the width it was cut to.
-    pub(crate) fn content_size(self, resolved: Size, root: &TextRoot, bound_px: Option<f32>) -> Size;
 }
 
 // src/text/system.rs
-pub(crate) struct RunMeasure {
-    pub(crate) shaped: ShapedText,
-    pub(crate) content: Size,
-    pub(crate) stable_from_w: f32,
-}
 struct TextReuseEntry { natural: Option<WrapSlot>, /* … */ }
 impl TextSystem {
     /// The run as an intrinsic query sees it: the root, or a truncating run's first line.
@@ -325,8 +336,7 @@ impl TextSystem {
 | wrapping | `None` | one line, several | `Root`, `Bound(root width + 1)` |
 
 The extra pixel keeps a line whose float sum lands on the bound from wrapping, and moves nothing, as
-queries subtract the run's left edge. `FittedWrap`, `TextWrap::fitted` and `TextSystem::root` go. A
-bound of `WIDEST` passes `None` to `content_size`.
+queries subtract the run's left edge. `FittedWrap`, `TextWrap::fitted` and `TextSystem::root` go.
 
 ```rust
 // src/text/subpixel_origin.rs
@@ -456,9 +466,10 @@ pub(super) fn discard_composition(window: &WinitWindow);
 ```
 
 `Window::{close_requested, inner}` go: the first is `turn == FrameTurn::Close`, the second is
-`WindowSurface::wanted`. `earliest_redraw_at` is the one floor, the later of the reduced-rate slot and
-`retry_after`. `next` never carries a wait that must hold. `SystemWatch::follow` takes `on_quit` on
-every platform; Linux and Windows never call it.
+`WindowSurface::wanted`. A frame withheld was built, so `build_paint` left `DamageBase::Discarded` and
+the next one paints whole, as after a failed acquire. `earliest_redraw_at` is the one floor, the later
+of the reduced-rate slot and `retry_after`. `next` never carries a wait that must hold.
+`SystemWatch::follow` takes `on_quit` on every platform; Linux and Windows never call it.
 
 ### Overlays
 
@@ -643,7 +654,7 @@ struct Seam { /** The first pane as arranged. */ first: f32, /** Both panes' ext
 impl Seam { fn size_at(self, shape: SplitSize, first: f32) -> SplitSize; }
 struct SeamDrag { first: f32, start: SplitSize }
 
-// src/theme/toggle.rs                                                            (public, needs a yes)
+// src/theme/toggle.rs                                                            (public)
 pub struct ToggleTheme { pub unchecked: StatefulLook, pub checked: StatefulLook, pub indicator: RgbaF32,
                          pub box_size: f32, pub gap: f32, pub defaults: SlotDefaults }
 pub struct CheckboxTheme { pub toggle: ToggleTheme, pub check_width: f32, pub check_points: [Vec2; 3] }
@@ -874,7 +885,7 @@ window_event(WindowId, WindowEvent)                                             
 │        ├─ on_pointer_moved ─ Pointer::move_to(Vec2) -> [PressMotion; N] (new)
 │        │  └─ InputQueue::note_capture | note_travel(PointerButton) (new)
 │        ├─ on_pointer_released ─ Capture::release_on(..) -> Option<ReleaseKind>
-│        └─ on_pointer_cancelled ─ cut_gesture (new)
+│        └─ on_pointer_canceled ─ cut_gesture (new)
 ├─ CloseRequested   ─ WinitRuntime::draw(slot, FrameTurn::Close) (new)  ─┐
 └─ RedrawRequested  ─ WinitRuntime::draw(slot, FrameTurn::Redraw)        ─┤       [f]
    WinitRuntime::draw(..) -> Result<(), WinitHostError> <─────────────────┘
@@ -925,11 +936,12 @@ WindowFrames::record(FrameSpec, &mut T) -> RecordedFrame                        
    └─ Input::admit_held(Duration) -> bool            asks only at the policy's threshold (new)
 
 LayoutEngine::run, one node                                                       layout
-├─ MeasureCache lookup ─ hit: restore_after_cache_hit, offer_class for the subtree (new)
+├─ MeasureCache lookup ─ hit: restore_after_cache_hit, `available` and `stable_from` on each (new)
 └─ LayoutPass::measure(NodeId, Size) -> Measured ─ a driver ─ children
    ├─ wrap stack: measure(child, inner_avail) (new); Hug grid: commit_fill under a finite offer (new)
-   ├─ shape_text_runs ─ TextSystem::measure(..) -> RunMeasure { content (new) } ─ TextWrap::commit (new)
+   ├─ shape_text_runs ─ TextSystem::measure(..) -> RunMeasure ─ TextWrap::commit (new)
    └─ intrinsics ─ TextSystem::natural(..) -> TextRoot (new)
+LayoutEngine::run, once a plane's rects are final ─ PlaneLayout::finish(&MeasureCols) (new)
 
 user_event(UserEvent<T>)                                                          from any thread
 ├─ Repaint, Input, Query, Read, Shot, RunOnMain, System   as now
@@ -1030,44 +1042,6 @@ written for it.
   ([`context.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/context.rs)). *Else:* keep
   one-shot wakes and have each app ask for an absolute boundary of `ui.now()`, which leaves the trap.
   Refused: replacing only an ask of the same delay, as two toasts of one second would lose the first.
-- **Q2. Only a widget that senses `DRAG` latches a drag** (`API-1`). A 4 px slip on a button loses the
-  click, and a tab that is not draggable can be dragged onto another page, both **seen**. *Pick:*
-  travel past the threshold leaves a click-only press a click if it is released on the widget, as Qt's
-  button toggles only when the pointer crosses its edge and clicks where the release is inside
-  ([`qabstractbutton.cpp`](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qabstractbutton.cpp)).
-  *Else:* fix the tab alone and keep the lost clicks, as egui does with its `max_click_dist`.
-- **Q3. `InputEvent::PointerCancelled(PointerButton)`** (`INP-2`), a new public variant. A canceled
-  touch drops the tab it carries today. *Pick:* add it, as
-  [Pointer Events](https://www.w3.org/TR/pointerevents3/) keeps `pointercancel` apart from
-  `pointerup`. *Else:* infer it from a release with no position, which a mouse let go outside the
-  window also is.
-- **Q4. Boxes land on whole pixels at the zoomed scale** (`REN-1`). Rounding comes before the zoom
-  today, so an edge moves up to half the zoom in pixels, past what damage repaints: **seen**, 188 stale
-  pixels at zoom 8 and 1472 at 16. *Pick:* round at the scale the draw lands at. Boxes then meet the
-  wires drawn to them; in a continuous zoom an edge steps by whole pixels. *Else:* keep the look and
-  widen every row's damage by the error, which leaves boxes off their wires.
-- **Q5. A key that acts on a control shows its focus ring, and Tab enters an open popup** (`OVL-3`,
-  `OVL-10`). After a click, Enter opens a popup whose content no key can reach, and Tab walks the window
-  behind it, both **seen**. *Pick:* both, after Selectors 4, which shows focus once a person
-  uses the keyboard, though focus itself did not move
-  ([`:focus-visible`](https://drafts.csswg.org/selectors-4/#the-focus-visible-pseudo)). *Else:* a
-  second flag for "opened by key", which leaves the ring hidden.
-- **Q6. A press outside that slips still closes a popup** (`OVL-7`). *Pick:* yes, when the release is
-  also outside, as HTML's [light dismiss](https://html.spec.whatwg.org/multipage/popover.html) compares
-  what was under the press and under the release and sets no distance. *Else:* keep the 4 px limit.
-- **Q7. A label that truncates is one line high and as wide as its offer** (`TXT-2`, `DMG-1`). Such a
-  label with a newline is 39 px high in place of 20, **seen**; one cut in the middle can change its
-  text at the same width and keep 422 stale pixels, **seen**. *Pick:* one line always, and a cut label
-  takes the width it was cut to, which is
-  [CSS's fit-content](https://drafts.csswg.org/css-sizing-3/) size. What follows such a label stands up
-  to a glyph and a marker further right. *Else:* put the shaped key in the damage key of the label and
-  of every ancestor.
-- **Q8. Text in a wrap row, and in a default grid's Fill column, wraps** (`LAY-2`, `LAY-3`). Both are
-  offered an endless width and overflow: **seen**, 248 px of text in 200. *Pick:* offer what is known.
-  WPF's `WrapPanel` measures each child with the panel's own constraint
-  ([source](https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Controls/WrapPanel.cs)),
-  and a Fill grid under a hugging parent already commits its columns here. Two tests that pin the grid's
-  behavior change. *Else:* the wrap row alone.
 - **Q9. An image update reaches another window at its next frame** (`SHP-2`). *Pick:* the paint-only
   frame alone is fixed, and `update`'s doc says so; an app that updates an image in each record can
   still go idle. *Else:* every window follows each update, as for a font, and such an app never idles.
@@ -1106,6 +1080,44 @@ written for it.
 
 ### Taken
 
+- **Box edges land on whole pixels at the zoomed scale** (`REN-1`), so an edge is at most half a pixel
+  off at any zoom, which is what the repaint and the cull already allow. In a continuous zoom an edge
+  steps by whole pixels. Refused: no rounding while zoomed, soft at rest at most zooms; the look of
+  today, which is Blink's order of snap and then transform, with each repaint and clip grown by the
+  zoomed error, as it leaves boxes off the wires drawn to them.
+- **A wrap row and a Hug grid's Fill column offer the width they know** (`LAY-2`, `LAY-3`), so text in
+  them wraps or gets its ellipsis. WPF's `WrapPanel` measures each child with the panel's own constraint
+  ([source](https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Controls/WrapPanel.cs)),
+  and a Fill grid under a hugging parent already commits its columns here. Refused: the wrap row alone,
+  with which one text wraps in a stack and overflows in a grid; a document that asks for a width of its
+  own.
+- **A cut label keeps the width of its glyphs**, as the class of the offer already tells one cut from
+  another (`DMG-1`): with `LAY-1` alone in a throwaway tree, the four frames of stale pixels are gone
+  and the crate's 2929 unit tests pass. Refused: a label as wide as the offer it was cut to, which moves
+  what follows it by up to a glyph and a marker; the shaped key in the damage key of the label and of
+  every ancestor.
+- **A truncating label is one line, as its doc says** (`TXT-2`): `Truncate`, `Ellipsis` and
+  `EllipsisMiddle` are each documented as a single line. Refused: a height for the lines it does not draw.
+- **A key that acts on a control shows its focus ring, and Tab enters the popup that blocks** (`OVL-3`,
+  `OVL-10`). Selectors 4 shows focus once a person uses the keyboard, though focus itself did not move
+  ([`:focus-visible`](https://drafts.csswg.org/selectors-4/#the-focus-visible-pseudo)). Refused: a second
+  flag for "opened by key", a fact to keep in step that hides from a person which control the key acted on;
+  Tab alone, which leaves a popup opened by a key with no focus.
+- **A press outside that slips still closes a popup** (`OVL-7`), when the release is outside too. HTML's
+  [light dismiss](https://html.spec.whatwg.org/multipage/popover.html) compares what was under the press
+  and under the release and sets no distance. The barrier senses no `DRAG`, so the slipped press is a click
+  by the rule every widget follows; a press still stops at it, as a press goes to the topmost widget that
+  clicks or drags. Refused: the 4 px limit; a drag that stopped over the barrier read as a second kind of
+  click.
+- **`InputEvent::PointerCanceled(PointerButton)`** (`INP-2`), a new public variant: a touch the system takes
+  back cuts its gesture. [Pointer Events](https://www.w3.org/TR/pointerevents3/) keeps `pointercancel`
+  apart from `pointerup`. Refused: reading it from a release with no position, which a mouse let go outside
+  the window also is.
+- **Only a widget that senses `DRAG` latches a drag** (`API-1`). Travel leaves a click-only press a click if
+  it is released on the widget, as Qt's button clicks wherever inside it the release lands
+  ([`qabstractbutton.cpp`](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qabstractbutton.cpp)).
+  Refused: a check in the tab alone, which leaves the lost clicks and asks one of each click-only widget
+  that reads a drag; a click bounded by distance, as egui's `max_click_dist`.
 - **The hash keeps FxHasher and folds each word first.** On one laptop processor the fold costs up to
   0.2 ns a word on short runs and nothing on long ones. Refused: another hasher, which the module's doc
   measured against; folding in `Vec2` alone, as `Rect`, `SizeSpec` and `F16x4` pack words the same way.
@@ -1113,6 +1125,14 @@ written for it.
   class caught all 550 nodes that changed inside an unmoved rect, and walked 8 % of the rest for
   nothing. Refused: the raw offer, which walks every subtree on each step of a resize; a hash of each
   subtree's rects, a second pass over all nodes.
+- **The class is filled where the output is hashed**, by one loop over the finished measure. Refused: a
+  write in `measure` and another in the cache restore, where a third way to finish a node misses it.
+- **A node whose class alone moved damages its subtree's extent**, by the tier of a moved subtree. It
+  repaints up to that extent where one row may have changed. Refused: the class as a field of
+  `NodeSnapshot`, 8 bytes on each of its 40, to tell the two apart; the class in the subtree's key,
+  which walks each row of a pane that a resize only moved.
+- **Whether a press may drag is a state of its latch, not a flag beside it.** Refused: a second enum on
+  `Press`, which can hold "keeps its click" beside a started drag.
 - **A stale read of the last layout asks for a relayout, in one place.** Flutter does the same for a
   scroll: `applyContentDimensions` returns false and the viewport is
   [laid out again](https://api.flutter.dev/flutter/widgets/ScrollPosition/applyContentDimensions.html).
@@ -1232,7 +1252,8 @@ Files: `common/hash/`, `shape/record_store/`, `primitives/geometry/mesh/`, `prim
   difference upward only. An even number of sign flips in `y` cancels, and round `y` values collide.
   **Seen:** a mirrored line hashes equal, 1024 step waves give 465 hashes, and a frame that mirrors a
   polyline damages nothing. By the hash's arithmetic a triangle and a mesh quad do the same. Target:
-  `folded` in `write_u64` and `write_usize`. Tests: the four mirrored shapes hash apart; the step waves
+  `folded` in `write_u64` and `write_usize`, and `write_u128` as two `write_u64`, so no writer is left out.
+  Tests: the four mirrored shapes hash apart; the step waves
   with `y` in {0, 16} at ten points give 1024 hashes; a frame with the line and then one with its mirror
   damages the line's paint rect.
 - [ ] **PRM-2** `common/hash/mod.rs:44` starts from 0, so leading zero words leave no trace;
@@ -1282,7 +1303,8 @@ Files: `host/winit/{mod,runtime,user_event,system_follow}.rs`, `host/winit/windo
   `Window::close_requested` goes. Commands still drain in `about_to_wait`. Tests: `FrameTurn::runs` over
   its 8 cases, `Close` true in all 4 and `Redraw` for `(false, false)` alone; in
   `the_schedule_follows_each_acquire_outcome`, `Withheld` on a still report gives `Now` and no rebuild,
-  after one `Validation` it keeps `retry_after` at 16 ms, and the next `Validation` gives 32.
+  after one `Validation` it keeps `retry_after` at 16 ms, and the next `Validation` gives 32; a frame
+  built and not submitted is followed by one of `Damage::Full`.
 - [ ] **FRM-3** `host/winit/window/present_schedule.rs:101`, `host/winit/window_set/mod.rs:33`: the wait
   after a failed acquire lives in `next`, which any input or a follow overwrites, so a window that waits
   500 ms builds a whole draw list 60 times a second. Target: `PresentDecision::retry_after`, folded into
@@ -1316,18 +1338,20 @@ Files: `input/`, `cascade/mod.rs`, `primitives/input/`, `host/winit/input/transl
   280 with one commit.
 - [ ] **API-1** `input/capture.rs:75,147`, `cascade/mod.rs:238`: a drag latches on a widget that senses
   clicks alone. **Seen:** a 4 px slip loses a button's click, and a default `TabbedView` dragged from
-  page 0 shows page 2. Target: `PressTarget`, `PressTravel`; a slipped press counts 1. A `DRAG`-only
-  widget keeps its still release as a click, on which the splitter's double click rests. `TextEdit`
-  adds `DRAG` (`widgets/text_edit/mod.rs:169`), as it selects while held. Tests on a 100×40 target,
-  press (50, 20): `CLICK` released at (54, 20) clicks with `Drag::None`; `CLICK | DRAG` stops and does
-  not click; `CLICK` released at (200, 20) does not click. A `draggable: false` row in
+  page 0 shows page 2. Target: `PressTarget`, `PressDrag::{Never, Pending}`; a slipped press counts 1. A
+  `DRAG`-only widget keeps its still release as a click, on which the splitter's double click rests.
+  `TextEdit` adds `DRAG` (`widgets/text_edit/mod.rs:169`), as it selects while held. Tests on a 100×40
+  target, press (50, 20): `CLICK` released at (54, 20) clicks with `Drag::None`; `CLICK | DRAG` stops
+  and does not click; `CLICK` released at (200, 20) does not click. A `draggable: false` row in
   `a_draggable_view_reports_the_slot_a_drag_released_over` gives no edge and page 0; a dock whose
-  `draggable` says no emits no `MoveTab`. `host/harness/tests/input.rs:274`, `widgets/button/tests.rs:264`
-  and `input/tests/drag.rs`'s `build_clickable` move to a target that drags. (Q2)
+  `draggable` says no emits no `MoveTab`. `host/harness/tests/input.rs:274`,
+  `widgets/button/tests.rs:264` and `input/tests/drag.rs`'s `build_clickable` move to a target that
+  drags. A second press slipped 4 px within the interval clicks with count 1. In the editor app, the doc
+  of `drag_handles` says that the latch ignores the sense; it changes when the app takes this version.
 - [ ] **INP-2** `host/winit/input/translator/mod.rs:243,271`: a canceled touch is sent as a release, so
-  the tab it carries drops. Target: `InputEvent::PointerCancelled`, admitted as a release, applied through
+  the tab it carries drops. Target: `InputEvent::PointerCanceled`, admitted as a release, applied through
   `cut_gesture`; the comments there become true. Tests: a latched drag canceled reads `Drag::Cut` and
-  `[DragCut]`; an unlatched press reads no click and no edge. (Q3)
+  `[DragCut]`; an unlatched press reads no click and no edge.
 - [ ] **INP-3** `input/keyboard.rs:42,50`: a release nobody watches is kept until some frame runs.
   **Seen:** a later, unrelated frame reads `key_released` as true. Target: keep only keys
   `Watches::watches_key` names. Test: no reader, Q down and up, then a frame reads
@@ -1394,36 +1418,44 @@ Files: `ui/{layout_reads,mod}.rs`, `ui/window_frames/mod.rs`, `ui/frame_runtime/
 ## Batch 6: Layout offers
 
 Files: `layout/`, `primitives/layout/offer.rs`, `cascade/{cascade_input_hash,engine}.rs`,
-`damage/plane_walk.rs`, `ui/tests/oracle.rs`.
+`damage/{plane_walk.rs,tests/}`, `ui/tests/oracle.rs`.
 
-- [ ] **LAY-1** `cascade/cascade_input_hash.rs:34`, `damage/plane_walk.rs:142`: a subtree is skipped when
-  its authoring and rect hold, though its inner rects also follow from the offer. **Seen:** with a column
-  beside it going from 100 to 130 px, a text's hit rect stays at x 144 while it is drawn at 104. Target:
-  `offer::class`, `PlaneLayout::offer_class`, `finish(.., offer_class, ..)`, `hash_output`; hash it by its
-  bits. Rewrite the decision in `layout/mod.rs:8-17`. Tests: in an `HStack`, a Hug column with a 250×10
-  block over a Fill row of the texts `aaaaaaaa bbbbbbbbb ccc` and `aaaaaaaaaaaa bbbbbbbbb`, side widths
-  100, 130, 100 through the oracle: B at 144, 104, 144, and frames 2 and 3 damage something; `finish`
-  differs for classes (300, 0) and (270, 0); a seeded sweep of stacks, grids and wrapping text at two
-  widths each. Measure `'^atomic/layout/cpu'` and `'^integration/measure_cache/cpu'` before and after.
+- [ ] **LAY-1** `cascade/cascade_input_hash.rs:34`, `damage/plane_walk.rs:142`: a subtree is skipped
+  when its authoring and rect hold, though its inner rects also follow from the offer. **Seen:** with a
+  column beside it going from 100 to 130 px, a text's hit rect stays at x 144 while it is drawn at 104.
+  Target: `offer::class`, `PlaneLayout::{offer_class, finish}`, `CascadeInputHash::finish(..,
+  offer_class, ..)`, the class hashed by its bits, and `available` and `stable_from` restored on every
+  cache hit (`layout/layout_scratch.rs`). Rewrite the decision in `layout/mod.rs:8-17`, and the doc of
+  `Tier::SubtreeMoved`, whose rows may now differ inside the extent it damages. Tests: in an `HStack`, a
+  Hug column with a 250×10 block over a Fill row of the texts `aaaaaaaa bbbbbbbbb ccc` and `aaaaaaaaaaaa
+  bbbbbbbbb`, side widths 100, 130, 100 through the oracle: B at 144, 104, 144, and frames 2 and 3
+  damage something; `finish` differs for classes (300, 0) and (270, 0); a seeded sweep of stacks, grids
+  and wrapping text at two widths each. Measure `'^atomic/layout/cpu'` and
+  `'^integration/measure_cache/cpu'` before and after.
+- [ ] **DMG-1** `cascade/cascade_input_hash.rs:34`: a label cut in the middle can cut elsewhere at the same
+  width, and nothing repaints. **Seen:** 422 stale pixels in each of four frames, `integration_300s_L.xisf`
+  offered 128 to 131 px. The cause and the target are `LAY-1`'s, so this adds its test alone, on the font
+  shaper: in a row of 300, a block going from 210 to 150 a pixel a frame: each frame with another cut
+  damages the label's row, and the sweep meets at least one cut at an equal width.
 - [ ] **LAY-2** `layout/drivers/wrapstack/mod.rs:139`: children are offered an endless main axis.
   **Seen:** text 248 wide in a wrap row of 200. Target: `pass.measure(c, inner_avail)`; the main bound is
   `held_at(max_line_main, avail)` joined with the children's while one line holds, else `AT_OFFER_ONLY`.
   Tests, at 16/16: 31 glyphs in 200 px give 136×32 in a stack of 200×32; at 260 px 248×16; the same with
-  `Ellipsis` stays within 200. (Q8)
+  `Ellipsis` stays within 200.
 - [ ] **LAY-3** `layout/drivers/grid/measure.rs:80,189`: a Hug grid's Fill column measures its cells
   unbounded under a finite offer. **Seen:** a cell of 248×20 in a grid of 200. Target: `commit_fill`
   wherever the offer is finite, `commits_fill_cols = cols.has_fill()`, and in `hold_resolved_extents` a
   Fill column holds its min-content. Tests: the cell wraps as an `HStack`'s does;
   `hug_grid_fill_col_does_not_grow_row_height_on_horizontal_resize` takes the values of a Fill grid, 42 px
   at 200 and one line at 2000; `arrange_does_not_take_a_width_back` takes a `SingleLine` text of 343 px as
-  its wide child. (Q8)
+  its wide child.
 - [ ] **LAY-4** `layout/drivers/scroll/tests.rs:270`: three of its four cases no longer reach the clamp.
   Target: keep the grid's, delete the three, and extend
   `a_share_reaches_through_a_zstack_and_a_grid` with the stacks.
 
 ## Batch 7: The width that binds a run
 
-Files: `text/{system,shaper}.rs`, `text/wrap/`, `text/probe/`, `layout/pass.rs`, `layout/intrinsic/`,
+Files: `text/{system,shaper}.rs`, `text/wrap/`, `text/probe/`, `layout/intrinsic/`,
 `cascade/{mod,paint_rect}.rs`, `internals/oracle.rs`, `damage/tests/`.
 
 - [ ] **TXT-2** `text/system.rs:195`, `text/wrap/mod.rs:126`: a truncating label with a newline takes the
@@ -1432,20 +1464,13 @@ Files: `text/{system,shaper}.rs`, `text/wrap/`, `text/probe/`, `layout/pass.rs`,
   `TextSystem::natural`, `TextReuseEntry::natural`; `FittedWrap` goes. Tests for the three truncating
   policies over `"ab\ncd"` at 16/16: arranged 16 high in a `VStack` of 400, shaped 16×16 in a wrap row,
   least height 16, natural size (16, 16); `SingleLine` stays (16, 32); `Ellipsis` unbounded and at 400
-  show `"ab…"`. (Q7)
+  show `"ab…"`.
 - [ ] **TXT-3** `text/cosmic/mod.rs:400`, `text/key.rs:73`: with no width bound, the lines of a run
   ignore their alignment. **Seen:** right-aligned, the second line ends at x 22 where the first ends at
   98. Target: the `Bound(root width + 1)` rows of `commit`. Tests, `"wide enough\n\ntail"` at 16/19.2:
   Right `caret_at(17).x == caret_at(11).x`; Center `caret_at(13).x + caret_at(17).x == caret_at(11).x`
   within 1/64; Left `caret_at(13).x == 0`; one size and 3 rows for each; Hebrew under `Auto` ends flush
   right.
-- [ ] **DMG-1** `layout/pass.rs:433`: a label cut in the middle can cut elsewhere at the same width, and
-  nothing repaints. **Seen:** 422 stale pixels in each of four frames, `integration_300s_L.xisf` offered
-  128 to 131 px. Target: `RunMeasure::content`, `content_size(resolved, root, bound_px)`.
-  `ShapedText::extent` stays the glyphs'. Tests: each bound below the root's width gives that width, past
-  it the root's; in a row of 300, a block going from 210 to 150 a pixel a frame: each frame with another
-  cut damages the label's row, and the sweep meets at least one cut at an equal width. Look at the goldens
-  of cut labels. (Q7)
 - [ ] **DMG-2** `cascade/paint_rect.rs:239`: a padding change moves a run whose clipped row looks the
   same. **Seen:** no damage from 4 to 8 px. Target: `run_state` in the text row's hash. Test: in a 100×50
   clip, 60 glyphs of 7 px at x −50 with padding 4, then 8: the damage is the one row, 100 wide; a third,
@@ -1455,7 +1480,7 @@ Files: `text/{system,shaper}.rs`, `text/wrap/`, `text/probe/`, `layout/pass.rs`,
   `OwnedPaint::truth`, compared under `hash_visual`'s tolerance; `Rig` drives each damage test. Two tests
   cannot fail: `shadow_overhang_inside_clipped_parent_is_clamped` recolors the shadow and expects
   `[(0, 0, 60, 60)]`; `direct_shape_on_clipped_node_clips_to_own_mask` expects (0, 0, 80, 20). Prove it by
-  running the new oracle once without the two fixes above.
+  running the new oracle once without `LAY-1` and `DMG-2`.
 
 ## Batch 8: Snapping and draw order
 
@@ -1468,7 +1493,7 @@ Files: `renderer/frontend/composer/`, `display/mod.rs`, `ps/tests/visual/fixture
   Correct the docs of `Display::pixel_snap` and `physical_rect`. Tests: in
   `compose_snaps_quad_edges_only_under_pixel_snap` the 2× row becomes (31, 32, 61, 16), and zoom 10 over
   (10.4, 0, 10, 10) gives (104, 0, 100, 100); in the visual damage oracle, a canvas at scale 8 with a block
-  at (2.45, 1.45) of 5 px that changes its fill, and a neighbor: partial equals whole, bit for bit. (Q4)
+  at (2.45, 1.45) of 5 px that changes its fill, and a neighbor: partial equals whole, bit for bit.
 - [ ] **REN-3** `renderer/frontend/composer/tests/batching.rs` holds hand-made lists alone. Target:
   `overlapping_draws_keep_their_order`: 2000 seeded lists of 2 to 40 draws of every kind on 128×128 under
   nested clips, some turned, some lists past 32 rects a kind. Each visible draw is in one run; of two that
@@ -1538,18 +1563,20 @@ Files: `widget_core/{overlay_scope,menu_landing}.rs`, `widget_core/widget/mod.rs
   **seen**. Target: `Ui::activate_by_key` at the three places. Then `menu_landing.rs:48` moves to the
   strict read. Tests: click, Escape, Enter: focus is the first stop inside and its ring shows; in a combo
   of 3, click, Escape, End lands on row 2 and Home on row 0; a click alone keeps focus on the trigger.
-  (Q5)
 - [ ] **OVL-10** `cascade/mod.rs:363`, `input/mod.rs:164`: Tab under a popup walks the window behind it,
   **seen**. Target: `tab_domain(focused, blocking)`; a layer with no claim keeps its rule. Tests: a popup
-  of `p1, p2` opened from `c`: Tab gives p1, p2, p1, Shift+Tab p2, Escape `c`. (Q5)
+  of `p1, p2` opened from `c`: Tab gives p1, p2, p1, Shift+Tab p2, Escape `c`.
 - [ ] **OVL-4** `widget_core/overlay_scope.rs:89`: "opened" means "had no rect", so a dialog that turns
   visible does not cancel an open menu. **Seen:** `opened` is true on a hidden frame and false on the one
   that shows. Target: seen now and `root_of(owner)` was `None`; `Modal` drops its own test; `note_recorded`
   only where seen. Test: a hidden owner turns visible with a menu open: the menu closes, and `opened` is
   true in that frame alone.
 - [ ] **OVL-7** `widget_core/overlay_scope.rs:187`: a press outside that slips 4 px dismisses nothing.
-  Target: also a drag that stopped with the pointer over the barrier, never a cut one. Tests: press, move
-  10 px, release on the barrier dismisses; on the panel it does not; a press on the panel never does. (Q6)
+  Target: the barrier of `record` and the root of `Modal` sense `Sense::ABSORB_POINTER` less `DRAG`, so the
+  press never latches (`API-1`) and `barrier_clicked` stays as it is; correct the docs of `record` and of
+  `ABSORB_POINTER`, which name the barrier's sense. Tests: press, move 10 px, release on the barrier
+  dismisses; on the panel it does not; a press on the panel never does; a press the system cancels does
+  not; a widget below the barrier that drags gets no edge.
 - [ ] **OVL-8** `widgets/popup/mod.rs:188`: a point menu that opened upward forgets its height limit and
   covers the pointer. Target: `Anchor::held_at`. Test: surface 400, a click at 350, 600 of rows: frames 1
   to 3 give y 0 and height 350.
