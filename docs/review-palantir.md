@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 9 batches, 64 items
+- [Part 2: Plan](#part-2-plan): 8 batches, 62 items
 
 # Part 1: Proposal
 
@@ -869,11 +869,8 @@ src/gpu/pipeline/curve_pipeline/tests.rs        stroke coverage                 
 src/internals/oracle_scene.rs                   the oracle's scene and its knobs                     batch 19
 ps/tests/visual/fixtures/page_oracle.rs         the seeded walk over the showcase's pages            batch 19
 src/theme/{checkbox,radio,switch}.rs            CheckboxTheme, RadioTheme, SwitchTheme              batch 20
-moved
-src/common/time/mod.rs → src/display/frame_pacing.rs, its tests along; MAX_ANIMATION_DT → ui/frame_runtime
-f16x4_lanes! → src/primitives/packed/f16x4_lanes.rs                                                  batch 12
 gone
-src/common/time/, src/ui/frame_runtime/wake.rs
+src/ui/frame_runtime/wake.rs
 ```
 
 `frame_pacing` sits in `display` as three of its functions take `Display::refresh_millihertz`; only
@@ -1031,14 +1028,13 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 12 Moves | nothing |
-| 13 Frame runtime and host seam | 12 |
+| 13 Frame runtime and host seam | nothing |
 | 14 Fields and numbers | nothing |
 | 15 Scroll, splitter, dock | nothing |
 | 16 Harness and driver | nothing |
 | 17 Device memory and timing | 13 |
 | 18 Backend structure, no behavior change | 17 |
-| 19 Oracle, order test, benches | 12 |
+| 19 Oracle, order test, benches | nothing |
 | 20 Public surface | nothing |
 
 Two runs no test can stand in for remain beside their items: the image band bench on a desktop GPU
@@ -1046,18 +1042,6 @@ Two runs no test can stand in for remain beside their items: the image band benc
 close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
 another, on macOS, Windows and Linux. When the editor app takes this version, the doc of its
 `drag_handles` changes, as it says that the latch ignores the sense.
-
-## Batch 12: Moves
-
-No behavior change. Files: `common/{mod,flag_set,time}`, `display/`, `primitives/`, `lib.rs` and callers.
-
-- [ ] **MOD-3** `common/time/` holds the frame pacing policy in the leaf module. Target:
-  `display/frame_pacing.rs` with its tests; `MAX_ANIMATION_DT` to `ui/frame_runtime/mod.rs`,
-  `pub(crate)`.
-- [ ] **MOD-6** `lib.rs:95`, `common/mod.rs`, `primitives/mod.rs:13`: internal macros are reached in three
-  ways, and the comment names two. Target: by path for all, `pub(crate) use flag_set;`, and
-  `f16x4_lanes!` in `primitives/packed/f16x4_lanes.rs`; each macro names itself by `$crate::…`; both
-  `#[macro_use]` and the comment go.
 
 ## Batch 13: Frame runtime and host seam
 

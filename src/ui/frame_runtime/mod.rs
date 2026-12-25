@@ -3,9 +3,9 @@
 
 pub(crate) mod wake;
 
-use crate::common::time::{self, MAX_ANIMATION_DT};
 use crate::damage::DamageBase;
 use crate::display::Display;
+use crate::display::frame_pacing;
 use crate::display::frame_stamp::FrameStamp;
 use crate::primitives::input::input_policy::{InputPolicy, InputSignal};
 use crate::primitives::math::domain::EPS;
@@ -18,6 +18,9 @@ use crate::ui::resources::app_settings::ResolvedPreferences;
 use std::mem;
 use std::num::NonZeroU32;
 use std::time::Duration;
+
+/// Per-frame animation delta clamp: stalled frames freeze motion instead of teleporting.
+pub(crate) const MAX_ANIMATION_DT: f32 = 0.1;
 
 /// The frames in a row a last pass may ask for a relayout before it counts as a loop. A real ask
 /// settles in one; the room past it is for a few such edits on consecutive frames.
@@ -279,8 +282,8 @@ impl FrameRuntime {
     }
 
     /// Take this frame's slot on the reduced frame-rate grid, and hold the next a
-    /// [`time::reduced_frame_interval`] after it, as a game loop's frame limiter schedules each
-    /// frame from the last one's target. A frame at most a [`time::reduced_frame_slack`] before
+    /// [`frame_pacing::reduced_frame_interval`] after it, as a game loop's frame limiter schedules each
+    /// frame from the last one's target. A frame at most a [`frame_pacing::reduced_frame_slack`] before
     /// the held slot takes it, so the grid keeps whole refresh periods through a timer's jitter.
     /// A later or sooner frame starts the grid again at its own time, so it never runs ahead of the
     /// clock. Refused: spacing each frame from the last one's start, which a frame woken a slack
@@ -288,13 +291,13 @@ impl FrameRuntime {
     pub(super) fn take_frame_slot(&mut self) {
         let now = self.stamp.time;
         let refresh = self.stamp.display.refresh_millihertz;
-        let slack = time::reduced_frame_slack(refresh);
+        let slack = frame_pacing::reduced_frame_slack(refresh);
         self.earliest_repaint_at = self.preferences.frame_rate.is_reduced().then(|| {
             let slot = self
                 .earliest_repaint_at
                 .filter(|&held| (held.saturating_sub(slack)..=held).contains(&now))
                 .unwrap_or(now);
-            slot + time::reduced_frame_interval(refresh)
+            slot + frame_pacing::reduced_frame_interval(refresh)
         });
     }
 
@@ -369,7 +372,7 @@ impl FrameRuntime {
         reasons: WakeReasons,
         refresh_millihertz: Option<NonZeroU32>,
     ) {
-        let coalesce = time::coalesce_dt_for_refresh(refresh_millihertz);
+        let coalesce = frame_pacing::coalesce_dt_for_refresh(refresh_millihertz);
         let pos = self
             .repaint_wakes
             .partition_point(|wake| wake.deadline < deadline);

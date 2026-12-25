@@ -7,7 +7,7 @@ pub(crate) mod app;
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
 pub(crate) mod frame_report;
-mod frame_runtime;
+pub(crate) mod frame_runtime;
 mod frame_stats_readout;
 mod host_seam;
 pub(crate) mod inspected_widget;

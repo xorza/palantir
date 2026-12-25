@@ -2,7 +2,6 @@
 
 use crate::theme::color_scheme::ColorScheme;
 
-use crate::common::time::MAX_ANIMATION_DT;
 use crate::host::harness::Harness;
 use crate::internals::log_capture::captured;
 use crate::primitives::geometry::rect::Rect;
@@ -16,6 +15,7 @@ use crate::primitives::input::sense::Sense;
 use crate::ui::Ui;
 use crate::ui::app::{App, RecordPass};
 use crate::ui::frame_report::FrameProcessing;
+use crate::ui::frame_runtime::MAX_ANIMATION_DT;
 use crate::ui::frame_runtime::wake::WakeReasons;
 use crate::ui::frame_runtime::{MAX_CARRIED_HOVERS, MAX_CARRIED_RELAYOUTS};
 use crate::ui::tests::support::{self, SURFACE};

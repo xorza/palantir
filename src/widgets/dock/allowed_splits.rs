@@ -1,5 +1,6 @@
 //! Which splits a dock offers.
 
+use crate::common::flag_set::flag_set;
 use crate::primitives::layout::axis::Axis;
 use crate::widgets::dock::split_side::SplitSide;
 

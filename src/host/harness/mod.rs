@@ -58,7 +58,6 @@
 pub(crate) mod harness_builder;
 pub(crate) mod harness_session;
 
-use crate::common::time::MAX_ANIMATION_DT;
 use crate::display::system_scale::SystemScale;
 use crate::driver::error::PlayError;
 use crate::driver::locator::Locator;
@@ -88,6 +87,7 @@ use crate::theme::color_scheme::ColorScheme;
 use crate::ui::Ui;
 use crate::ui::app::{App, RecordPass};
 use crate::ui::frame_report::{FrameReport, RecordedFrame};
+use crate::ui::frame_runtime::MAX_ANIMATION_DT;
 use crate::ui::inspected_widget::InspectedWidget;
 use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
 use crate::window::window_commands::WindowCommand;

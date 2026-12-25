@@ -1,10 +1,7 @@
-//! Timing constants for animation, repaint scheduling and frame pacing.
+//! How close two frames may come: the wake coalesce floor, and the reduced frame rate's grid.
 
 use std::num::{NonZeroU32, NonZeroU64};
 use std::time::Duration;
-
-/// Per-frame animation delta clamp: stalled frames freeze motion instead of teleporting.
-pub(crate) const MAX_ANIMATION_DT: f32 = 0.1;
 
 /// Fallback repaint-wake coalesce floor when the refresh rate is unknown (headless, unmapped
 /// window, no rate, VRR); otherwise [`coalesce_dt_for_refresh`] derives it from

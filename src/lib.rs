@@ -92,11 +92,6 @@
 
 extern crate self as palantir;
 
-// A subsystem's macro is declared at the top of the `mod.rs` that owns it: `macro_rules!`
-// without `#[macro_export]` is textually scoped to that subtree. `common::flag_set` is the
-// exception: `#[macro_use]` and declared first.
-
-#[macro_use]
 pub(crate) mod common;
 
 pub(crate) mod animation;

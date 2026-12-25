@@ -3,6 +3,7 @@
 //! A scope declares which [`KeyClass`]es it takes via [`KeyFilter`], so a focused editor can own
 //! `Ctrl+Z` while `Ctrl+S` reaches the app.
 
+use crate::common::flag_set::flag_set;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};

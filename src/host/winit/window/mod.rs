@@ -14,8 +14,8 @@ use winit::event::WindowEvent;
 use winit::window::Window as WinitWindow;
 
 use crate::common::platform::PLATFORM;
-use crate::common::time;
 use crate::common::tracy::{self, FrameSet};
+use crate::display::frame_pacing;
 use crate::display::system_scale::SystemScale;
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::surface::window_surface::{Acquired, Prepared, SurfaceFrame, WindowSurface};
@@ -345,7 +345,7 @@ impl Window {
                 self.remote
                     .after_frame(self.frames.ui(), &frame.recorded.report(), app.is_busy());
             let leads = frame.recorded.leads;
-            let slack = time::reduced_frame_slack(facts.refresh_millihertz);
+            let slack = frame_pacing::reduced_frame_slack(facts.refresh_millihertz);
             self.pace.earliest_redraw_at = frame
                 .recorded
                 .earliest_repaint_at

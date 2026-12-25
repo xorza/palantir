@@ -3,7 +3,6 @@ use std::time::Duration;
 
 use glam::UVec2;
 
-use crate::common::time::MAX_ANIMATION_DT;
 use crate::damage::DamageBase;
 use crate::display::Display;
 use crate::display::frame_stamp::FrameStamp;
@@ -11,6 +10,7 @@ use crate::primitives::input::input_policy::{InputPolicy, InputSignal};
 use crate::ui::frame_runtime::FrameClassifyInput;
 use crate::ui::frame_runtime::FramePlan;
 use crate::ui::frame_runtime::FrameRuntime;
+use crate::ui::frame_runtime::MAX_ANIMATION_DT;
 use crate::ui::frame_runtime::RecordBaseline;
 use crate::ui::frame_runtime::wake::WakeReasons;
 use crate::ui::resources::app_settings::ResolvedPreferences;

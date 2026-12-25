@@ -3,6 +3,7 @@
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::domain;
 use crate::primitives::math::num::Number;
+use crate::primitives::packed::f16x4_lanes::f16x4_lanes;
 use crate::primitives::packed::half_simd::F16x4;
 use crate::primitives::packed::serde::TwoNode;
 use std::{array, ops};

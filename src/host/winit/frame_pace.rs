@@ -12,7 +12,7 @@ pub(super) struct FramePace {
     /// The instant before which the window starts no frame but a close request's; `None` for no
     /// wait. A frame that runs sets it to its
     /// [`FrameReport::earliest_repaint_at`](crate::FrameReport::earliest_repaint_at) less a
-    /// [`reduced_frame_slack`](crate::common::time::reduced_frame_slack); a failed acquire and a
+    /// [`reduced_frame_slack`](crate::display::frame_pacing::reduced_frame_slack); a failed acquire and a
     /// device recovery then [hold](Self::hold_until) the window.
     pub(super) earliest_redraw_at: Option<Instant>,
 }

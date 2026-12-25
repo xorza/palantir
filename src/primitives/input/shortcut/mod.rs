@@ -10,6 +10,7 @@
 //!
 //! [`KeyPress`]: crate::KeyPress
 
+use crate::common::flag_set::flag_set;
 use crate::common::platform::{PLATFORM, Platform};
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::keyboard::key::Key;

@@ -6,13 +6,13 @@ use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::easing::Easing;
 use crate::animation::paint_curve::PaintCurve;
 use crate::animation::tests::support::{self, SLOT};
-use crate::common::time::MAX_ANIMATION_DT;
 use crate::internals::panic_probe;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::domain;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::math::libm_ext::Libm;
+use crate::ui::frame_runtime::MAX_ANIMATION_DT;
 use glam::Vec2;
 use std::time::Duration;
 

@@ -1,6 +1,8 @@
 //! Which pointer interactions a widget takes part in — the declaration
 //! that decides whether hit-testing considers it at all.
 
+use crate::common::flag_set::flag_set;
+
 flag_set! {
     /// Which pointer interactions a widget participates in. `NONE` is
     /// skipped by hit-testing, so input passes through to what is beneath.

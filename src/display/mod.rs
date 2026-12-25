@@ -9,6 +9,7 @@
 //! carries its range in its type, and the two ranges keep the product finite and at
 //! least `1e-4`.
 
+pub(crate) mod frame_pacing;
 pub(crate) mod frame_stamp;
 pub(crate) mod system_scale;
 pub(crate) mod user_scale;

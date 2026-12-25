@@ -1,5 +1,6 @@
 //! Which modifier keys are held: a level the input state carries, not an edge.
 
+use crate::common::flag_set::flag_set;
 use crate::common::platform::Platform;
 
 flag_set! {

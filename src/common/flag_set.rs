@@ -9,9 +9,6 @@
 ///
 /// Replaces `bitflags`, whose public `from_bits_retain`, `iter` and `Flags` impl leaked its types
 /// into palantir's surface. Every value is a union of declared bits by construction.
-///
-/// `#[macro_use]` on `common` and on this module carries it, so it is declared before the
-/// modules that use it.
 macro_rules! flag_set {
     (@packed $name:ident, $repr:ty, packed) => {
         impl $name {
@@ -108,7 +105,7 @@ macro_rules! flag_set {
             }
         }
 
-        $(flag_set!(@packed $name, $repr, $packed);)?
+        $($crate::common::flag_set::flag_set!(@packed $name, $repr, $packed);)?
 
         impl std::ops::BitOr for $name {
             type Output = Self;
@@ -140,6 +137,8 @@ macro_rules! flag_set {
         }
     };
 }
+
+pub(crate) use flag_set;
 
 #[cfg(test)]
 mod tests {

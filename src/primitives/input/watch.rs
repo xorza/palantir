@@ -3,6 +3,8 @@
 //! next outside click. Events are queued in [`Input`](crate::input::Input) only while a relevant
 //! watch is active.
 
+use crate::common::flag_set::flag_set;
+
 flag_set! {
     /// Wake-gate categories, granular so a click watcher doesn't wake on every move.
     pub struct PointerWake: u8 {
