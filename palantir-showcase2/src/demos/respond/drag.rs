@@ -56,6 +56,7 @@ impl Demo for DragDemo {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Respond,
+            seen_in: &[],
             apis: &[
                 api!(Sense::DRAG),
                 api!(Drag::Stopped),

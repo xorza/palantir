@@ -62,6 +62,7 @@ impl Demo for ScrollDemo {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Arrange,
+            seen_in: &[],
             apis: &[
                 api!(Scroll::vertical),
                 api!(Scroll::horizontal),

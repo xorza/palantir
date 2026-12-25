@@ -1,14 +1,14 @@
-//! The tour's first page as the scene palantir's frame-level benches run.
+//! The Settings sample as the scene palantir's frame-level benches run.
 
 use palantir::bench::scene::Scene;
 use palantir::{App, Ui, WidgetId};
 
 use crate::app_state::MAIN_WINDOW;
 use crate::page::Page;
-use crate::pages::controls;
+use crate::samples::settings;
 use crate::shell::Shell;
 
-/// The Controls page, the rail beside it, as a person opens the tour.
+/// The Settings sample, the rail beside it, as a person opens the tour.
 #[derive(Debug)]
 pub struct Showcase {
     shell: Shell,
@@ -17,7 +17,7 @@ pub struct Showcase {
 impl Default for Showcase {
     fn default() -> Self {
         Self {
-            shell: Shell::open(Page::Controls),
+            shell: Shell::open(Page::Settings),
         }
     }
 }
@@ -28,11 +28,11 @@ impl Scene for Showcase {
     }
 
     fn hover_targets(&self) -> [WidgetId; 2] {
-        [controls::metered_id(), controls::apply_id()]
+        [settings::remote_id(), settings::reset_id()]
     }
 
     fn field(&self) -> WidgetId {
-        controls::device_name_id()
+        settings::owner_id()
     }
 }
 
@@ -70,7 +70,7 @@ mod tests {
                 .expect("the field shows")
                 .text
         };
-        assert_eq!(field_text(&h), "", "the field starts empty");
+        assert_eq!(field_text(&h), "optional", "the empty field shows its hint");
         h.ui_mut().set_focus(field);
         h.frame(|ui| scene.record(ui));
         h.key(Key::Char('x'));

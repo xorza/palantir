@@ -145,7 +145,7 @@ impl Rail {
                     }
                     Row { nest: NEST, ..row }
                 }
-                Section::Checks | Section::Old => row,
+                Section::Samples | Section::Checks => row,
             };
             if look.row(ui, item_id(found), row) {
                 app.goto(found);
@@ -184,25 +184,25 @@ impl Rail {
 /// The run of the list a page stands in.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Section {
+    Samples,
     Features(Group),
     Checks,
-    Old,
 }
 
 impl Section {
     const fn of(kind: PageKind) -> Self {
         match kind {
+            PageKind::Sample => Self::Samples,
             PageKind::Feature(feature) => Self::Features(feature.group),
             PageKind::Checks => Self::Checks,
-            PageKind::Old => Self::Old,
         }
     }
 
     const fn title(self) -> &'static str {
         match self {
+            Self::Samples => "Samples",
             Self::Features(_) => "Features",
             Self::Checks => "By hand",
-            Self::Old => "To rework",
         }
     }
 }

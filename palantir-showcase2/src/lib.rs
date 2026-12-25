@@ -20,8 +20,7 @@ mod job;
 mod look;
 mod made_image;
 mod page;
-mod pages;
-mod scaffold;
+mod samples;
 mod shell;
 mod shot;
 mod stage;
@@ -94,7 +93,7 @@ pub mod internals {
     use crate::demos::light::materials;
     use crate::look::kit::Kits;
     use crate::page::Page;
-    use crate::scaffold::PAGE_GAP;
+    use crate::shell::PAGE_GAP;
 
     /// One page of the tour, its body recorded as [`Shell`](crate::Shell)'s card records it.
     #[derive(Debug)]

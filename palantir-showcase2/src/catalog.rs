@@ -1,7 +1,5 @@
 //! The one table from a page to its content, and the search over it.
 
-use palantir::{Key, Shortcut};
-
 use crate::checks;
 use crate::demos::arrange::clip::Clip;
 use crate::demos::arrange::containers::Containers;
@@ -34,14 +32,15 @@ use crate::demos::respond::drag::DragDemo;
 use crate::demos::respond::focus::Focus;
 use crate::demos::respond::motion::Motion;
 use crate::demos::respond::windows::Windows;
-use crate::entry::{Entry, Gesture, PageKind, source};
+use crate::entry::{Entry, PageKind};
 use crate::page::Page;
-use crate::pages;
+use crate::samples::settings;
 use crate::stage::Demo;
 
 /// `page`'s content.
 pub(crate) const fn entry(page: Page) -> &'static Entry {
     match page {
+        Page::Settings => settings::ENTRY,
         Page::Sizing => SizingDemo::ENTRY,
         Page::Containers => Containers::ENTRY,
         Page::Text => Texts::ENTRY,
@@ -74,23 +73,6 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
         Page::Frames => Frames::ENTRY,
         Page::Testing => Testing::ENTRY,
         Page::Checks => checks::ENTRY,
-        Page::Controls => {
-            const {
-                &Entry {
-                    kind: PageKind::Old,
-                    label: "Controls",
-                    blurb: "Form controls wired together, button themes, and disclosure sections.",
-                    gestures: &[
-                        Gesture::Act("click"),
-                        Gesture::Act("drag"),
-                        Gesture::Chord(Shortcut::key(Key::Char(' '))),
-                        Gesture::Act("←→"),
-                    ],
-                    source: source!("src/pages/controls.rs"),
-                    show: |ui, app, k| pages::controls::build(ui, k, &app.appearance),
-                }
-            }
-        }
     }
 }
 
@@ -110,7 +92,7 @@ pub(crate) fn matching(query: &str) -> impl DoubleEndedIterator<Item = Page> {
         } = entry(page);
         let apis = match kind {
             PageKind::Feature(feature) => feature.apis,
-            PageKind::Checks | PageKind::Old => &[],
+            PageKind::Sample | PageKind::Checks => &[],
         };
         [label, blurb]
             .into_iter()
@@ -200,13 +182,14 @@ mod tests {
             .into_iter()
             .map(|page| match catalog::entry(page).kind {
                 PageKind::Feature(feature) => Some(feature.group),
-                PageKind::Checks | PageKind::Old => None,
+                PageKind::Sample | PageKind::Checks => None,
             })
             .collect();
         groups.dedup();
         assert_eq!(
             groups,
             [
+                None,
                 Some(Group::Arrange),
                 Some(Group::Control),
                 Some(Group::Paint),

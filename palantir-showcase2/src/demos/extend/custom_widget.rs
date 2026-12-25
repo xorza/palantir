@@ -42,6 +42,7 @@ impl Demo for CustomWidget {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Extend,
+            seen_in: &[],
             apis: &[
                 api!(Widget::leaf),
                 api!(Widget::response),

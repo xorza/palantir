@@ -64,6 +64,7 @@ impl Demo for Tabs {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Control,
+            seen_in: &[],
             apis: &[
                 api!(type TabbedView),
                 api!(TabStrip::new),

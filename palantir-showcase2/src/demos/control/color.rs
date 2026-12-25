@@ -85,6 +85,7 @@ impl Demo for ColorDemo {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Control,
+            seen_in: &[],
             apis: &[
                 api!(ColorPicker::new),
                 api!(ColorPicker::alpha),

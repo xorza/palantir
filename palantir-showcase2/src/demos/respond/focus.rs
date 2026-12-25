@@ -52,6 +52,7 @@ impl Demo for Focus {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Respond,
+            seen_in: &[],
             apis: &[
                 api!(Ui::focus),
                 api!(Ui::is_focus_visible),

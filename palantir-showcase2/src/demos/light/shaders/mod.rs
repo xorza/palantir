@@ -97,6 +97,7 @@ impl Demo for Shaders {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Light,
+            seen_in: &[],
             apis: &[
                 api!(Ui::load_effect::<Sky, ColorEffect>),
                 api!(EffectPaint::outside as fn(EffectPaint<Ring>, f32) -> EffectPaint<Ring>),

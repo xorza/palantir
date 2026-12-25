@@ -87,6 +87,7 @@ impl Demo for Icons {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Paint,
+            seen_in: &[],
             apis: &[
                 api!(type IconTable),
                 api!(Ui::load_icons as fn(&Ui, IconTable) -> IconSet),

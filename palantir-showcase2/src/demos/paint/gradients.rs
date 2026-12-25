@@ -77,6 +77,7 @@ impl Demo for Gradients {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Paint,
+            seen_in: &[],
             apis: &[
                 api!(GradientGeometry::Linear),
                 api!(GradientGeometry::Radial),

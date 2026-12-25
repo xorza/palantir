@@ -102,6 +102,7 @@ impl Demo for DockDemo {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Control,
+            seen_in: &[],
             apis: &[
                 api!(DockState::<Tab>::new),
                 api!(DockState::<Tab>::apply),

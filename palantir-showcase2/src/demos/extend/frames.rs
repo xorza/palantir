@@ -54,6 +54,7 @@ impl Demo for Frames {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Extend,
+            seen_in: &[],
             apis: &[
                 api!(Ui::request_repaint),
                 api!(Ui::request_repaint_after),

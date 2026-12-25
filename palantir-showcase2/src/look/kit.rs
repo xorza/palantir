@@ -1,18 +1,47 @@
 //! [`Kit`]: what a page paints with this frame, and the specimen swatches each scheme solves.
 
-use palantir::{ColorCoords, ColorModel, ColorScheme, Palette, RgbaF32, TextStyle};
+use palantir::{
+    Border, ButtonTheme, Chrome, ColorCoords, ColorModel, ColorScheme, Corners, Palette, RgbaF32,
+    StatefulLook, TextStyle, TextStyleOverrides, WidgetLook,
+};
 
 use crate::look::bisect;
 use crate::look::per_scheme::PerScheme;
 use crate::look::tokens::{M, Tokens};
 
-/// What a page paints with this frame: the scaffold's tokens and the shown scheme's swatches.
+/// What a page paints with this frame: the tour's tokens and the shown scheme's swatches.
 /// Pages take it as a parameter. Refused: a kit in a state row or a static, which hides what a
 /// page paints with.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Kit {
     pub(crate) t: Tokens,
     pub(crate) swatch: Swatches,
+}
+
+impl Kit {
+    /// A button for what cannot be undone: the red swatch under the swatch ink, which it holds
+    /// 4.5:1 against; hovered and pressed it moves toward white, which only raises that contrast.
+    pub(crate) fn danger_button(self, base: &ButtonTheme) -> ButtonTheme {
+        let look = |toward_white: f32| {
+            let red = self.swatch.red;
+            let lift = |channel: f32| channel + (1.0 - channel) * toward_white;
+            let fill = RgbaF32::new(lift(red.r), lift(red.g), lift(red.b), 1.0);
+            WidgetLook {
+                chrome: Chrome::rounded(fill, Corners::all(M.radius.control))
+                    .with_border(Border::new(fill, M.stroke.hairline)),
+                text: TextStyleOverrides::NONE.with_color(SWATCH_INK),
+            }
+        };
+        ButtonTheme {
+            unselected: StatefulLook {
+                normal: look(0.0),
+                hovered: look(0.12),
+                active: look(0.24),
+                disabled: base.unselected.disabled.clone(),
+            },
+            ..base.clone()
+        }
+    }
 }
 
 /// Both schemes' swatches, solved once, and the kit of whichever scheme shows.

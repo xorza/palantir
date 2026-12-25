@@ -76,6 +76,7 @@ impl Demo for Cubes {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Light,
+            seen_in: &[],
             apis: &[
                 api!(GpuView::new::<Cube>),
                 api!(GpuView::repaint),

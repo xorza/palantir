@@ -34,6 +34,7 @@ impl Demo for Windows {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Respond,
+            seen_in: &[],
             apis: &[
                 api!(type App),
                 api!(Ui::open_window),

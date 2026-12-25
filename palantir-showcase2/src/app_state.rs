@@ -24,6 +24,8 @@ pub(crate) struct AppState {
     /// Whether the main window asks before it closes, and whether it is asking.
     pub(crate) unsaved: bool,
     pub(crate) asks_to_close: bool,
+    /// Whether a sample names the features its parts are made with.
+    pub(crate) shows_parts: bool,
     /// The page asked for, until the shell opens it.
     goto: Option<Page>,
 }
@@ -38,6 +40,7 @@ impl AppState {
             job: None,
             unsaved: false,
             asks_to_close: false,
+            shows_parts: false,
             goto: None,
         }
     }

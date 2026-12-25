@@ -112,6 +112,7 @@ impl Demo for Strokes {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Paint,
+            seen_in: &[],
             apis: &[
                 api!(Shape::polyline),
                 api!(Shape::cubic_bezier),

@@ -6,6 +6,7 @@ use palantir::{Shortcut, ShortcutMods, Ui};
 
 use crate::app_state::AppState;
 use crate::look::kit::Kit;
+use crate::page::Page;
 
 #[derive(Debug)]
 pub(crate) struct Entry {
@@ -20,11 +21,11 @@ pub(crate) struct Entry {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum PageKind {
+    /// A small app of its own.
+    Sample,
     Feature(Feature),
     /// What a person checks by hand.
     Checks,
-    /// A page of the first showcase, until its feature has a stage.
-    Old,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -32,9 +33,11 @@ pub(crate) struct Feature {
     pub(crate) group: Group,
     /// API names the compiler checked, from [`api!`], which the search finds.
     pub(crate) apis: &'static [&'static str],
+    /// The samples this feature is a part of.
+    pub(crate) seen_in: &'static [Page],
 }
 
-/// What a person comes for: the features of one group are adjacent in [`Page::ALL`](crate::page::Page::ALL).
+/// What a person comes for: the features of one group are adjacent in [`Page::ALL`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Group {
     Arrange,

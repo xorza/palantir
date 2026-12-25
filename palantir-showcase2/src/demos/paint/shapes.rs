@@ -63,6 +63,7 @@ impl Demo for Shapes {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Paint,
+            seen_in: &[],
             apis: &[
                 api!(Shape::rect),
                 api!(Shape::circle),

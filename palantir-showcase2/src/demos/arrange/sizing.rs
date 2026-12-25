@@ -64,6 +64,7 @@ impl Demo for SizingDemo {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Arrange,
+            seen_in: &[],
             apis: &[
                 api!(Sizing::fixed),
                 api!(Sizing::HUG),

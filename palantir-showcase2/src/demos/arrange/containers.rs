@@ -88,6 +88,7 @@ impl Demo for Containers {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Arrange,
+            seen_in: &[],
             apis: &[
                 api!(Panel::hstack),
                 api!(Panel::vstack),

@@ -34,6 +34,7 @@ impl Demo for Background {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Respond,
+            seen_in: &[],
             apis: &[api!(Ui::waker), api!(Waker::wake), api!(ProgressBar::new)],
         }),
         label: "Background work",

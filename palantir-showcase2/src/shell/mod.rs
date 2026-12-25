@@ -6,8 +6,8 @@ mod rail;
 mod shortcuts;
 
 use palantir::{
-    App, Configure, FocusPolicy, Panel, Preference, Reduction, Scroll, SizeSpec, Text, TextWrap,
-    Ui, UiPreferences, VAlign, WindowToken, fmt,
+    App, Border, Button, Chrome, Configure, Corners, FocusPolicy, InternedStr, Panel, Preference,
+    Reduction, Scroll, SizeSpec, Text, TextWrap, Ui, UiPreferences, VAlign, WindowToken, fmt,
 };
 
 use crate::app_state::{AppState, SECOND_WINDOW};
@@ -18,8 +18,6 @@ use crate::job::Job;
 use crate::look::kit::{Kit, Kits};
 use crate::look::tokens::{M, Tokens};
 use crate::page::Page;
-use crate::scaffold::PAGE_GAP;
-use crate::scaffold::chip::Chip;
 use crate::shell::rail::Rail;
 
 /// The widest a scrolling page's content runs, so a wide window does not strand its stages on
@@ -114,11 +112,11 @@ impl Shell {
             .padding(M.space.xl)
             .gap(M.space.lg)
             .show(ui, |ui| {
-                header(ui, entry, k.t);
+                header(ui, entry, &mut self.app, k);
                 // Keyed by page so scroll offsets don't carry over.
                 match entry.kind {
-                    PageKind::Feature(_) => (entry.show)(ui, &mut self.app, k),
-                    PageKind::Checks | PageKind::Old => {
+                    PageKind::Sample | PageKind::Feature(_) => (entry.show)(ui, &mut self.app, k),
+                    PageKind::Checks => {
                         Scroll::vertical()
                             .id_salt(entry.label)
                             .size(SizeSpec::FILL)
@@ -160,8 +158,13 @@ impl App for Shell {
     }
 }
 
-/// What the page is, and at the right what it answers to over where its source is.
-fn header(ui: &mut Ui, entry: &Entry, t: Tokens) {
+/// The space between the parts of a scrolling page.
+pub(crate) const PAGE_GAP: f32 = 2.0 * M.space.lg;
+
+/// What the page is, where else it shows, and at the right what it answers to over where its
+/// source is.
+fn header(ui: &mut Ui, entry: &Entry, app: &mut AppState, k: Kit) {
+    let t = k.t;
     let line = |salt: &'static str| {
         Panel::hstack()
             .id_salt(salt)
@@ -181,7 +184,18 @@ fn header(ui: &mut Ui, entry: &Entry, t: Tokens) {
                     .show(ui);
                 for (idx, gesture) in entry.gestures.iter().enumerate() {
                     let label = fmt!(ui, "{gesture}");
-                    Chip::Key.show(ui, t, idx, label);
+                    keycap(ui, t, idx, label);
+                }
+                match entry.kind {
+                    PageKind::Feature(feature) => seen_in(ui, app, k, feature.seen_in),
+                    PageKind::Sample => {
+                        let look = &app.appearance.quiet(ui.color_scheme()).preset;
+                        let parts = Button::new().label("Show parts").style(look);
+                        if parts.selected(app.shows_parts).show(ui).clicked() {
+                            app.shows_parts = !app.shows_parts;
+                        }
+                    }
+                    PageKind::Checks => {}
                 }
             });
             line("blurb").show(ui, |ui| {
@@ -194,6 +208,43 @@ fn header(ui: &mut Ui, entry: &Entry, t: Tokens) {
                     .style(&t.mono(t.ink_faint))
                     .show(ui);
             });
+        });
+}
+
+/// A way to each sample a feature is a part of.
+fn seen_in(ui: &mut Ui, app: &mut AppState, k: Kit, samples: &[Page]) {
+    if samples.is_empty() {
+        return;
+    }
+    Panel::hstack()
+        .id_salt("seen in")
+        .gap(M.space.sm)
+        .child_align(VAlign::Center)
+        .show(ui, |ui| {
+            Text::new("Seen in").style(&k.t.caption()).show(ui);
+            for &sample in samples {
+                let look = &app.appearance.quiet(ui.color_scheme()).preset;
+                let way = Button::new()
+                    .id_salt(sample)
+                    .label(catalog::entry(sample).label)
+                    .style(look);
+                if way.show(ui).clicked() {
+                    app.goto(sample);
+                }
+            }
+        });
+}
+
+/// A key or a gesture, filled and edged as a keyboard's cap.
+fn keycap(ui: &mut Ui, t: Tokens, idx: usize, text: InternedStr) {
+    let cap = Chrome::rounded(t.raised, Corners::all(M.radius.control))
+        .with_border(Border::new(t.border, M.stroke.hairline));
+    Panel::hstack()
+        .id_salt(idx)
+        .padding((M.space.sm, M.space.xxs))
+        .chrome(cap)
+        .show(ui, |ui| {
+            Text::new(text).style(&t.mono(t.ink)).show(ui);
         });
 }
 
@@ -280,7 +331,7 @@ mod tests {
     #[test]
     fn a_pressed_segment_sets_its_rows_preference() {
         let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(Page::Controls);
+        let mut shell = Shell::open(Page::Settings);
         h.session(&mut shell).settle().expect("the frames settle");
         let preferences = |h: &Harness| h.ui().preferences();
         assert_eq!(
@@ -329,7 +380,7 @@ mod tests {
     #[test]
     fn a_picked_accent_reaches_the_theme() {
         let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(Page::Controls);
+        let mut shell = Shell::open(Page::Settings);
         h.session(&mut shell).settle().expect("the frames settle");
         open_appearance(&mut h, &mut shell);
         h.click(accent_id(1));
@@ -352,7 +403,7 @@ mod tests {
     #[test]
     fn a_scheme_pick_blends_after_an_edit() {
         let mut h = Harness::builder(UVec2::new(1280, 800)).mono().build();
-        let mut shell = Shell::open(Page::Controls);
+        let mut shell = Shell::open(Page::Settings);
         h.session(&mut shell).settle().expect("the frames settle");
         open_appearance(&mut h, &mut shell);
         let pick_the_other_scheme = |h: &mut Harness, shell: &mut Shell| {

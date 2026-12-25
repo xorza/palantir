@@ -63,6 +63,7 @@ impl Demo for Materials {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Light,
+            seen_in: &[],
             apis: &[
                 api!(Material::blur),
                 api!(Material::frosted),

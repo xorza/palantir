@@ -1,4 +1,4 @@
-//! The scaffold's colors and type ramp.
+//! The tour's colors and type ramp.
 
 use palantir::{
     Border, Chrome, ColorScheme, Corners, FontFamily, FontWeight, Metrics, Palette, RgbaF32,
@@ -15,8 +15,8 @@ const PAGE_TITLE_PX: f32 = 24.0;
 /// The longest line of prose, so a wide window does not stretch a paragraph past easy reading.
 pub(crate) const MEASURE: f32 = 680.0;
 
-/// The scaffold's colors this frame: roles of the palette the shown scheme wears, so a scheme
-/// switch or an edit restyles the scaffold with palantir's widgets. A text style sets its ink
+/// The tour's colors this frame: roles of the palette the shown scheme wears, so a scheme
+/// switch or an edit restyles the tour with palantir's widgets. A text style sets its ink
 /// from here, as `TextStyle::stock` holds one scheme's ink whatever the window shows.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Tokens {

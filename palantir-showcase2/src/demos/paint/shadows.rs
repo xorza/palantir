@@ -57,6 +57,7 @@ impl Demo for Shadows {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Paint,
+            seen_in: &[],
             apis: &[
                 api!(ShadowKind::Drop),
                 api!(ShadowKind::Inset),

@@ -573,6 +573,10 @@ the only channels between a page and what surrounds it, and each is a field of t
 - **Frames counts records and paints on its stage; the damage overlays stay keys and rows of
   Appearance**, one place to set each. The allocator's test gives the page a budget for its two new
   texts a record.
+- **A part's label is laid out with the part**, `Part::of(page, size)` around its body, not pinned to a
+  widget's id: a pin reads the last frame's rect and floats over a scroll's edge.
+- **Settings is a telescope mount's**, checked and saved as one, so forms and validation have a reason.
+- **A sample's header has no button to its code**, as it names the source file already.
 
 # Part 2: Plan
 
@@ -585,11 +589,6 @@ last caller.
 
 ## 8. Home, Settings and Telemetry
 
-- [ ] `samples::part` and `Feature::seen_in`; a test that records each sample with its parts showing and
-  holds its marks to the features that name it. Each feature's `seen_in` is filled as its sample lands.
-- [ ] Settings, holding still at rest, and `src/bench.rs` over it: a field and two hover targets, with
-  today's test that they answer on the bench surface. The Controls page, the copy's scene until here,
-  goes, and `PageKind::Old`, `Flow` and `src/scaffold/` with it.
 - [ ] Telemetry.
 - [ ] Home. The trails are paint-only, so the page asks one record at their end through
   `Ui::request_repaint_after` to bring the count up to date. Tests: no frame follows that one, and

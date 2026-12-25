@@ -390,7 +390,7 @@ fn a_shot_compares_with_an_earlier_run() {
         |page: &str| Script::parse(&format!("size 480x200\npage \"{page}\"\nshot view\n")).unwrap();
     shot::play(
         gpu.handles(),
-        &script("controls"),
+        &script("settings"),
         folders(&first),
         &mut Vec::new(),
     )
@@ -399,7 +399,7 @@ fn a_shot_compares_with_an_earlier_run() {
     let mut report = Vec::new();
     shot::play(
         gpu.handles(),
-        &script("controls"),
+        &script("settings"),
         against(&second, &first),
         &mut report,
     )
@@ -427,7 +427,7 @@ fn a_shot_compares_with_an_earlier_run() {
     // The same picture again leaves no difference of the run before.
     shot::play(
         gpu.handles(),
-        &script("controls"),
+        &script("settings"),
         against(&second, &first),
         &mut Vec::new(),
     )
@@ -498,7 +498,12 @@ fn a_shot_compares_with_an_earlier_run() {
 #[test]
 fn page_opens_the_window_on_a_page() {
     let mode = |args: &[&str]| Mode::of(args.iter().map(|&arg| arg.to_owned()));
-    assert!(matches!(mode(&[]), Ok(Mode::Window { page: Page::Sizing })));
+    assert!(matches!(
+        mode(&[]),
+        Ok(Mode::Window {
+            page: Page::Settings
+        })
+    ));
     assert!(matches!(
         mode(&["--page", "OVERLAYS"]),
         Ok(Mode::Window {
@@ -557,6 +562,7 @@ fn every_page_draws_in_dark() {
 #[rustfmt::skip]
 const CENSUS: [(Page, [u32; 7]); 33] = [
     //                   draws  pipes  groups  scissors  viewports  vertex  index
+    (Page::Settings,     [    3,     3,      2,        1,         1,      3,     2]),
     (Page::Sizing,       [   11,     9,      2,        5,         1,      9,     3]),
     (Page::Containers,   [   12,    12,      2,        3,         1,     12,     5]),
     (Page::Text,         [   13,    13,      2,        3,         1,     13,     3]),
@@ -589,7 +595,6 @@ const CENSUS: [(Page, [u32; 7]); 33] = [
     (Page::Frames,       [   12,    12,      2,        3,         1,     12,     5]),
     (Page::Testing,      [   12,    12,      2,        5,         1,     12,     1]),
     (Page::Checks,       [    4,     2,      2,        3,         1,      2,     1]),
-    (Page::Controls,     [    5,     3,      2,        3,         1,      3,     2]),
 ];
 
 /// The census: the calls each page's main pass records, at the bench window's logical size,

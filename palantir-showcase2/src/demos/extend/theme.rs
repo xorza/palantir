@@ -45,6 +45,7 @@ impl Demo for Themes {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Extend,
+            seen_in: &[],
             apis: &[
                 api!(type Palette),
                 api!(type Metrics),

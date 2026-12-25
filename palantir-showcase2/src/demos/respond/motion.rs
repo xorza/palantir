@@ -66,6 +66,7 @@ impl Demo for Motion {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Respond,
+            seen_in: &[],
             apis: &[
                 api!(
                     Ui::animate

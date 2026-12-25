@@ -3,6 +3,7 @@
 /// A page of the tour, in the rail's order.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Page {
+    Settings,
     Sizing,
     Containers,
     Text,
@@ -35,11 +36,11 @@ pub enum Page {
     Frames,
     Testing,
     Checks,
-    Controls,
 }
 
 impl Page {
     pub const ALL: [Self; 33] = [
+        Self::Settings,
         Self::Sizing,
         Self::Containers,
         Self::Text,
@@ -72,7 +73,6 @@ impl Page {
         Self::Frames,
         Self::Testing,
         Self::Checks,
-        Self::Controls,
     ];
 }
 
@@ -83,5 +83,5 @@ const _: () = {
         assert!(Page::ALL[idx] as usize == idx);
         idx += 1;
     }
-    assert!(Page::ALL.len() == Page::Controls as usize + 1);
+    assert!(Page::ALL.len() == Page::Checks as usize + 1);
 };

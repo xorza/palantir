@@ -74,6 +74,7 @@ impl Demo for Images {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Paint,
+            seen_in: &[],
             apis: &[
                 api!(Ui::stream_image),
                 api!(ImagePaint::fit),

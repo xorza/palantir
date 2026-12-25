@@ -100,6 +100,7 @@ impl Demo for Texts {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Arrange,
+            seen_in: &[],
             apis: &[
                 api!(Text::text_wrap),
                 api!(Text::text_align as fn(Text<'static>, Align) -> Text<'static>),

@@ -39,6 +39,7 @@ impl Demo for Testing {
     const ENTRY: &'static Entry = &Entry {
         kind: PageKind::Feature(Feature {
             group: Group::Extend,
+            seen_in: &[],
             apis: &[
                 api!(Harness::new),
                 api!(Harness::frame as fn(&mut Harness, fn(&mut Ui)) -> FrameReport),
