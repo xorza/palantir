@@ -2,9 +2,10 @@
 
 What the optimization runs learned: how to measure on the hosts, where the time goes, what was
 refused and why, and what is open or waits for a measurement. What was kept is in the commits,
-each with its numbers per host. Runs 1 to 10 measured the old frame fixture, 1,245 nodes; the
-showcase's first page, 246 nodes, replaced it, so only run 11's numbers compare with a new run, and
-an older number here reads as a share, not a time.
+each with its numbers per host. Three scenes were measured: runs 1 to 10 the old frame fixture,
+1,245 nodes; run 11 the first showcase's first page, 246 nodes; and since 2026-12-25 the frame cases
+run the new showcase's Settings sample, 160 nodes. So no number here compares with a new run, and
+each reads as a share, not a time. The new scene's baseline is the README's table.
 
 ## Measuring
 

@@ -1,9 +1,9 @@
-//! Backdrops over the showcase's first page add no allocation to a steady frame.
+//! Backdrops over the Settings sample add no allocation to a steady frame.
 
 use palantir::{
     App, Configure, Lens, Material, MaterialPaint, Paint, Panel, Rect, RgbaF32, Shape, SizeSpec, Ui,
 };
-use palantir_showcase::{MAIN_WINDOW, Shell};
+use palantir_showcase2::{MAIN_WINDOW, Page, Shell};
 
 use crate::gates::audit_compose_frames;
 
@@ -53,7 +53,7 @@ fn backdrops(ui: &mut Ui, shell: &mut Shell, look: Look, under: RgbaF32) {
 fn backdrop_cpu_frames_alloc_free() {
     for look in [Look::Plain, Look::Frosted, Look::Glass] {
         for flips in [false, true] {
-            let mut shell = Shell::open(0);
+            let mut shell = Shell::open(Page::Settings);
             let mut odd = false;
             audit_compose_frames(0, |frontend| {
                 odd = flips && !odd;

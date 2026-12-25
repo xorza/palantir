@@ -22,6 +22,9 @@
 - a pan of a scroll by a finger's drag
 - md viewer
 
+- the README's frame table on the Raspberry Pi 5, the Steam Deck and an NVIDIA laptop: their numbers
+  were of the first showcase's screen, and went with it
+
 - check by hand, as no test can:
   - the bench `atomic/image_band` on a desktop GPU
     (`docs/research/2026-12-25-image-bands.md`)

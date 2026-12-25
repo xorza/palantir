@@ -8,8 +8,6 @@
 
 mod app_state;
 mod appearance;
-#[cfg(feature = "internals")]
-pub mod bench;
 pub mod cube_renderer;
 mod error;
 mod job;

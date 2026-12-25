@@ -14,7 +14,7 @@ use palantir::internals::{TEXT_SCALE_STEP, TestGpu, isolated_headless_test_gpu};
 use palantir::{
     App, Configure, Grid, IconPaint, Panel, Shape, SizeSpec, Track, TranslateScale, Ui,
 };
-use palantir_showcase::{MAIN_WINDOW, Shell};
+use palantir_showcase2::{MAIN_WINDOW, Page, Shell};
 
 use crate::fixtures::parked_icons::ParkedIcons;
 use crate::gates::{MEASURE_FRAMES, WARMUP_FRAMES};
@@ -76,7 +76,7 @@ fn still_tree_frame_costs_the_empty_floor() {
         RENDER_SURFACE,
     );
     let floor = empty_floor(&gpu, &mut target);
-    let mut shell = Shell::open(0);
+    let mut shell = Shell::open(Page::Settings);
     let tree = device_frames(&gpu, &mut target, |ui| {
         shell.record(MAIN_WINDOW, ui);
     });
@@ -128,7 +128,7 @@ fn scale_ramp_rasterizes_at_a_flat_cost_per_frame() {
     );
 
     let mut icons = ParkedIcons::new();
-    let mut shell = Shell::open(0);
+    let mut shell = Shell::open(Page::Settings);
     let mut zoom = 1.0f32;
 
     let floor = empty_floor(&gpu, &mut target);

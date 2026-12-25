@@ -138,6 +138,10 @@ pub(crate) fn remote_id() -> WidgetId {
     WidgetId::from_hash("showcase::settings::remote")
 }
 
+pub(crate) fn parks_id() -> WidgetId {
+    WidgetId::from_hash("showcase::settings::parks")
+}
+
 pub(crate) fn reset_id() -> WidgetId {
     WidgetId::from_hash("showcase::settings::reset")
 }
@@ -309,6 +313,7 @@ fn upkeep(ui: &mut Ui, k: Kit, draft: &mut Config) {
             });
     });
     Switch::new(&mut draft.parks)
+        .id(parks_id())
         .label("Park the mount at dawn")
         .show(ui);
 }

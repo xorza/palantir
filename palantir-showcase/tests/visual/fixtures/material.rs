@@ -6,6 +6,8 @@ use palantir::{
     Panel, PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Text, Ui, WidgetId,
 };
 use palantir_showcase::internals::{self, PageScene};
+use palantir_showcase2::Page;
+use palantir_showcase2::internals::{self as tour, PageScene as TourScene};
 
 use crate::golden_name::GoldenName;
 use crate::visual_rig::FIXTURE_PALETTE;
@@ -210,6 +212,17 @@ fn showcase_materials_page_matches_golden() {
     let mut page = PageScene::new("Materials", ColorScheme::Dark, FIXTURE_PALETTE);
     GoldenName::ShowcaseMaterialsPage.assert_settled_scene(UVec2::new(760, 760), 2, |ui| {
         PopupTrigger::open(ui, internals::materials_popup_button());
+        page.record(ui);
+    });
+}
+
+/// The second tour's materials page, its popup open over the stage.
+#[test]
+#[ignore = "its golden is local to an adapter: cargo visual"]
+fn showcase2_materials_page_matches_golden() {
+    let mut page = TourScene::new(Page::Materials, ColorScheme::Dark, FIXTURE_PALETTE);
+    GoldenName::Showcase2MaterialsPage.assert_settled_scene(UVec2::new(900, 720), 2, |ui| {
+        PopupTrigger::open(ui, tour::materials_popup_button());
         page.record(ui);
     });
 }

@@ -87,12 +87,13 @@ fn window(page: Page) -> Result<(), RunError> {
 /// What the visual tests reach: a page recorded as its card records its body.
 #[cfg(feature = "internals")]
 pub mod internals {
-    use palantir::{ColorScheme, Configure, Palette, Panel, Ui, WidgetId};
+    use palantir::{ColorScheme, Configure, Palette, Panel, SizeSpec, Ui, WidgetId};
 
     use crate::app_state::AppState;
     use crate::catalog;
     use crate::demos::light::materials;
     use crate::look::kit::Kits;
+    use crate::look::tokens::M;
     use crate::page::Page;
     use crate::shell::PAGE_GAP;
 
@@ -119,9 +120,14 @@ pub mod internals {
 
         pub fn record(&mut self, ui: &mut Ui) {
             let k = self.kits.kit(self.scheme, &self.palette);
-            Panel::vstack().auto_id().gap(PAGE_GAP).show(ui, |ui| {
-                (catalog::entry(self.page).show)(ui, &mut self.app, k);
-            });
+            Panel::vstack()
+                .auto_id()
+                .size(SizeSpec::FILL)
+                .padding(M.space.xl)
+                .gap(PAGE_GAP)
+                .show(ui, |ui| {
+                    (catalog::entry(self.page).show)(ui, &mut self.app, k);
+                });
         }
     }
 

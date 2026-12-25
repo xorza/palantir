@@ -28,7 +28,7 @@ impl Scene for Showcase {
     }
 
     fn hover_targets(&self) -> [WidgetId; 2] {
-        [settings::remote_id(), settings::reset_id()]
+        [settings::remote_id(), settings::parks_id()]
     }
 
     fn field(&self) -> WidgetId {
@@ -45,7 +45,8 @@ mod tests {
     use crate::bench::Showcase;
 
     /// What the frame cases aim at answers on their surface: a pointer at the middle of a hover
-    /// target hovers it, as one under the page's fold would not, and a key reaches the field.
+    /// target hovers it, as one under the page's fold would not, a click on each leaves the field
+    /// uncovered, and a key reaches it.
     /// The field's text is what its widget records, as the inspection reads it.
     #[test]
     fn the_targets_answer_on_the_bench_surface() {
@@ -59,8 +60,13 @@ mod tests {
             h.hover(Locator::point(rect.center()));
             h.frame(|ui| scene.record(ui));
             assert!(h.ui().response_for(id).hovered(), "{id:?}");
+            h.click(id);
+            h.frame(|ui| scene.record(ui));
         }
         let field = scene.field();
+        h.click(field);
+        h.frame(|ui| scene.record(ui));
+        assert_eq!(h.ui().focus(), Some(field), "the click focuses it");
         let field_text = |h: &Harness| {
             let mut widgets = Vec::new();
             h.ui().inspect(&mut widgets);
@@ -71,8 +77,6 @@ mod tests {
                 .text
         };
         assert_eq!(field_text(&h), "optional", "the empty field shows its hint");
-        h.ui_mut().set_focus(field);
-        h.frame(|ui| scene.record(ui));
         h.key(Key::Char('x'));
         h.frame(|ui| scene.record(ui));
         assert_eq!(field_text(&h), "x", "the key lands");

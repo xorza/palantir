@@ -1667,8 +1667,8 @@ Files: the tests and benches named, `ps/clippy.toml`, `bench/fixture.rs`.
 
 ## Batch 18: Showcase
 
-`docs/review-showcase.md` rebuilds the pages and the shell and keeps the shot tool, the job and the reel. So this batch
-holds what survives it, and what a new page must not copy.
+`palantir-showcase2` rebuilt the pages and the shell, and took the shot tool and the job as they were; the old crate
+stays. So this batch holds what is in both, and what a new page must not copy.
 
 - [ ] **SHW-3** `ps/src/shot/script.rs:337`: a shot's name is not checked: quotes land in the file name, `../x` leaves
   the folder and a second shot of one name overwrites the first. Target: `ShotName`, and

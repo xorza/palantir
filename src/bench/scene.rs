@@ -1,7 +1,7 @@
 //! The screen the frame-level cases run over, and what they add around it.
 //!
-//! palantir's benches take the screen as a parameter: the one they run is the showcase's first
-//! page, a crate that depends on this one, as a real application does.
+//! palantir's benches take the screen as a parameter: the one they run is the
+//! showcase's Settings sample, in a crate that depends on this one, as a real application does.
 
 use crate::display::system_scale::SystemScale;
 use crate::fmt;
@@ -31,7 +31,8 @@ pub trait Scene: Default + Debug {
     /// Record the screen into `ui`, which it fills.
     fn record(&mut self, ui: &mut Ui);
 
-    /// Two widgets on screen the `hovering` case moves the pointer between.
+    /// Two widgets on screen the `hovering` case moves the pointer between and the damage sweep
+    /// clicks. A click on one opens nothing over [`Self::field`], which the sweep clicks after.
     fn hover_targets(&self) -> [WidgetId; 2];
 
     /// A text field on screen, empty at the start, the `typing` case types into.

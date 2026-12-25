@@ -90,6 +90,8 @@ golden_names! {
     ScrollVerticalOverflow => "scroll_vertical_overflow",
     ScrollWithUserPadding => "scroll_with_user_padding",
     ScrollXyOverflow => "scroll_xy_overflow",
+    Showcase2GradientsPage => "showcase2_gradients_page",
+    Showcase2MaterialsPage => "showcase2_materials_page",
     ShowcaseGradientsPage => "showcase_gradients_page",
     ShowcaseMaterialsPage => "showcase_materials_page",
     SliderThirtyPercent => "slider_thirty_percent",

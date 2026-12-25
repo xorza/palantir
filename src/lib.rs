@@ -163,7 +163,7 @@ macro_rules! fmt {
 }
 
 /// Authoring a widget: the node, its look and its overlays, which only a widget of your own names
-/// (see `palantir-showcase/src/pages/custom_widget.rs`). A type sits here only when no
+/// (see `palantir-showcase2/src/demos/extend/custom_widget.rs`). A type sits here only when no
 /// root-exported method takes or returns it, or only a root trait's methods name it, for the
 /// trait's implementors; a trait that only bounds a root method's parameter
 /// ([`Animatable`](widget::Animatable) on [`Ui::animate`]) sits here too, as an app names it only

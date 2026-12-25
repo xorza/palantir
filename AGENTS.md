@@ -64,6 +64,7 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 | `src/ui/AGENTS.md` | reduced motion, transparency, power and frame rate; why a frame runs |
 | `src/host/AGENTS.md` | hosts and the harness |
 | `palantir-showcase/benches/AGENTS.md` | benches, measuring, profiling |
+| `palantir-showcase2/AGENTS.md` | the new showcase's pages, stages and samples |
 
 ## Platforms
 
@@ -273,8 +274,8 @@ another copy of the crates.
   or hold one render to another, the only check that a partial repaint equals a full one pixel for
   pixel. A test that draws a golden is `#[ignore]`d. Refused: a Windows lane without them, a second
   gate to keep, for the time a software adapter takes there.
-- **A change a user can see** ends with `cargo shot SCRIPT`, `--against DIR` marking what moved;
-  goldens are a test, never a viewer.
+- **A change a user can see** ends with `cargo shot2 SCRIPT` over the new showcase, or `cargo shot
+  SCRIPT` over the old, `--against DIR` marking what moved; goldens are a test, never a viewer.
 - **A bench change** runs `cargo bench-once`; read `palantir-showcase/benches/AGENTS.md` before
   measuring.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, x64 at x86-64-v3 as a local
@@ -310,11 +311,17 @@ itself: the edge made cargo build each crate's unit tests after its library.
   bench GPUs sit in `gpu`, which `clippy.toml` keeps the wgpu types in; a process holds one test
   GPU instance (`gpu::test_gpu`).
 - **Items code outside the crate calls are `pub`**; the rest are `pub(crate)`.
-- **The showcase is a crate**, `palantir-showcase`, as egui's
+- **A showcase is a crate**, as egui's
   [`egui_demo_lib`](https://docs.rs/crate/egui_demo_lib/0.34.0/source/README.md): it reaches the
-  public API alone and holds the benches and the integration tests; the nowinit lanes leave it out.
-  Refused: the tour in `src` behind a feature, which reaches crate privates.
-- **The frame benches run over the showcase's first page**, so a number comes from a screen a
-  person opens; the page holds no bench code.
+  public API alone, and the nowinit lanes leave it out. Refused: the tour in `src` behind a feature,
+  which reaches crate privates.
+- **Two showcases stay side by side.** `palantir-showcase2` is the tour a person is sent to: sample
+  apps, and a stage for each feature. `palantir-showcase` keeps its pages, each a wall of variants,
+  and holds the benches and the integration tests, which run both crates' pages. Refused: the new one
+  in the old one's place, which gives up its pages as test scenes. Cost: a change palantir forces on
+  a tour lands in both.
+- **The frame benches run over the new showcase's Settings sample**, so a number comes from a screen
+  a person opens; it holds still at rest, and has a field and two widgets to hover. The page holds no
+  bench code. Refused: a screen kept for the benches alone, which nobody opens.
 - **One oracle per property**, over every column it covers, and **one fixture per costly
   resource**, built once per test. No real sleep where the code takes a clock or a waker.

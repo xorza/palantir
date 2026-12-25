@@ -33,20 +33,6 @@ enum Updates {
     Never,
 }
 
-/// The form's field, its checkbox and its first button, on screen at the first scroll, which a
-/// bench's input aims at.
-pub(crate) fn device_name_id() -> WidgetId {
-    WidgetId::from_hash("showcase::controls::device_name")
-}
-
-pub(crate) fn metered_id() -> WidgetId {
-    WidgetId::from_hash("showcase::controls::metered")
-}
-
-pub(crate) fn apply_id() -> WidgetId {
-    WidgetId::from_hash("showcase::controls::apply")
-}
-
 fn state_id() -> WidgetId {
     WidgetId::from_hash("showcase::controls::state")
 }
@@ -196,7 +182,6 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
         .show(ui, |ui| {
             group(ui, k, "DEVICE");
             TextEdit::new(&mut s.device_name)
-                .id(device_name_id())
                 .size(SizeSpec::FILL_W)
                 .show(ui);
 
@@ -211,7 +196,6 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
                     Switch::new(&mut s.wifi).label("Wi-Fi").show(ui);
                     Switch::new(&mut s.bluetooth).label("Bluetooth").show(ui);
                     Checkbox::new(&mut s.metered)
-                        .id(metered_id())
                         .label("Treat as metered")
                         .show(ui);
                     scaffold::row(ui, |ui| {
@@ -265,7 +249,6 @@ fn form(ui: &mut Ui, k: Kit, s: &mut State, themes: &Themes) {
             Separator::horizontal().show(ui);
             Panel::hstack().gap(M.space.sm).show(ui, |ui| {
                 if Button::new()
-                    .id(apply_id())
                     .label("Apply")
                     .style(&themes.accent)
                     .show(ui)
