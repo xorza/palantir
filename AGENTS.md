@@ -67,6 +67,10 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 
 ## Platforms
 
+- **OpenGL is a must-have fallback**: palantir runs on single-board computers whose GPU has no
+  Vulkan driver, so a frame draws the same there as on Vulkan, and a fault of wgpu's GL backend is
+  fixed in wgpu, not avoided by dropping the backend. Refused: Vulkan and Metal alone, which spares
+  every Vulkan machine the GL instance and leaves those boards with no window.
 - **Vulkan, Metal and GL; no Direct3D 12.** A machine with neither Vulkan nor GL compute gets a
   refusal that names why; CI runs Mesa's lavapipe on Windows, as
   [wgpu's CI](https://github.com/gfx-rs/wgpu/blob/trunk/.github/actions/install-mesa/action.yml)
