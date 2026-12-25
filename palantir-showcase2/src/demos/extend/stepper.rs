@@ -63,10 +63,16 @@ impl<'a> Stepper<'a> {
         let minus = ui.response_for(minus_id);
         let plus = ui.response_for(plus_id);
         if minus.clicked() {
-            *self.value = self.value.saturating_sub(self.step).max(self.min);
+            *self.value = self
+                .value
+                .saturating_sub(self.step)
+                .clamp(self.min, self.max);
         }
         if plus.clicked() {
-            *self.value = self.value.saturating_add(self.step).min(self.max);
+            *self.value = self
+                .value
+                .saturating_add(self.step)
+                .clamp(self.min, self.max);
         }
         if ui.is_focus_within(id) {
             // Sampled, not short-circuited: each read also subscribes its chord.
@@ -75,10 +81,16 @@ impl<'a> Stepper<'a> {
             let home = widget.shortcut_pressed(ui, Key::Home);
             let end = widget.shortcut_pressed(ui, Key::End);
             if up {
-                *self.value = self.value.saturating_add(self.step).min(self.max);
+                *self.value = self
+                    .value
+                    .saturating_add(self.step)
+                    .clamp(self.min, self.max);
             }
             if down {
-                *self.value = self.value.saturating_sub(self.step).max(self.min);
+                *self.value = self
+                    .value
+                    .saturating_sub(self.step)
+                    .clamp(self.min, self.max);
             }
             if home {
                 *self.value = self.min;

@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use palantir::glam::{Mat4, Vec2};
 use palantir::{
@@ -20,8 +21,6 @@ use crate::stage::{self, Demo, Preset};
 struct Cube {
     renderer: CubeRenderer,
     turn: Turn,
-    /// How fast it turns on its own, radians a second.
-    speed: f32,
 }
 
 /// How far the cube is turned, in radians.
@@ -56,8 +55,6 @@ impl GpuPaint for Cube {
     }
 
     fn paint(&mut self, ctx: &mut GpuFrameCtx<'_>) {
-        // By the time that passed, which is none on the first paint.
-        self.turn.yaw += self.speed * ctx.dt.as_secs_f32();
         let Turn { yaw, pitch } = self.turn;
         let model = Mat4::from_rotation_y(yaw) * Mat4::from_rotation_x(pitch);
         self.renderer.paint(ctx, model);
@@ -70,6 +67,8 @@ pub(crate) struct Cubes {
     /// The turn at the press of the drag under way, which its travel adds to.
     pressed: Turn,
     speed: f32,
+    /// The frame it last turned in on its own, `None` at rest, so the rest counts for nothing.
+    turned: Option<Duration>,
 }
 
 impl Demo for Cubes {
@@ -117,10 +116,14 @@ impl Demo for Cubes {
         if let Some(travel) = drag.delta() {
             self.cube.borrow_mut().turn = self.pressed.by(travel);
         }
-        self.cube.borrow_mut().speed = self.speed;
         let turning = self.speed > 0.0;
         if turning {
+            let now = ui.now();
+            let passed = now - self.turned.replace(now).unwrap_or(now);
+            self.cube.borrow_mut().turn.yaw += self.speed * passed.as_secs_f32();
             ui.request_repaint();
+        } else {
+            self.turned = None;
         }
         GpuView::new(&self.cube)
             .id(view_id())
@@ -138,12 +141,41 @@ fn view_id() -> WidgetId {
 #[cfg(test)]
 mod tests {
     use palantir::glam::{UVec2, Vec2};
-    use palantir::{Harness, InputEvent, PointerButton, PointerKind};
+    use palantir::{App, Harness, InputEvent, PointerButton, PointerKind};
+    use std::time::Duration;
 
+    use crate::app_state::MAIN_WINDOW;
     use crate::demos::light::gpu_view::{Cubes, Turn, view_id};
     use crate::page::Page;
     use crate::shell::Shell;
-    use crate::stage::test_internals::demo;
+    use crate::stage::test_internals::{demo, set_preset};
+
+    /// At 0.6 rad a second from yaw 0.6: the first frame turns it by none, 500 ms on it stands at
+    /// 0.9, and after a minute at rest it goes on from there, at 1.2 another 500 ms in.
+    #[test]
+    fn a_rest_counts_for_no_turn() {
+        let mut h = Harness::builder(UVec2::new(1000, 800)).mono().build();
+        let mut shell = Shell::open(Page::GpuView);
+        let mut turned = |h: &mut Harness, preset: &str, after: Duration| {
+            h.advance(after);
+            h.frame(|ui| {
+                set_preset::<Cubes>(ui, preset);
+                shell.record(MAIN_WINDOW, ui);
+            });
+            demo::<Cubes, _>(h.ui_mut(), |cubes| cubes.cube.borrow().turn.yaw)
+        };
+        let half = Duration::from_millis(500);
+        for (preset, after, yaw) in [
+            ("Turning", Duration::ZERO, 0.6),
+            ("Turning", half, 0.9),
+            ("At rest", half, 0.9),
+            ("Turning", Duration::from_secs(60), 0.9),
+            ("Turning", half, 1.2),
+        ] {
+            let got = turned(&mut h, preset, after);
+            assert!((got - yaw).abs() < 1e-5, "{preset} after {after:?}: {got}");
+        }
+    }
 
     /// A drag of (100, -20) px turns the cube by its travel, 0.01 rad a px, from yaw 0.6 to 1.6
     /// and pitch 0.5 to 0.3, in one frame or in ten; frames with the pointer still turn it no

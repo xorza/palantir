@@ -151,6 +151,15 @@ pub(crate) fn shared(ui: &mut Ui, k: Kit, app: &mut AppState) {
         });
 }
 
+/// Close the main window as its title bar does: with work unsaved the dialog asks first.
+pub(crate) fn close_main(ui: &mut Ui, app: &mut AppState) {
+    if app.unsaved {
+        app.asks_to_close = true;
+    } else {
+        ui.close_window(MAIN_WINDOW);
+    }
+}
+
 /// Answer the main window's close, after the page: with work unsaved it stays, and a dialog asks.
 pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &mut AppState) {
     if ui.close_requested() && app.unsaved {
@@ -187,7 +196,7 @@ pub(crate) fn intercept(ui: &mut Ui, k: Kit, app: &mut AppState) {
 #[cfg(test)]
 mod tests {
     use palantir::glam::UVec2;
-    use palantir::{AgentWindow, App, Harness, WindowCommand};
+    use palantir::{AgentWindow, App, Harness, Shortcut, WindowCommand};
 
     use crate::app_state::MAIN_WINDOW;
     use crate::demos::respond::windows::Windows;
@@ -195,10 +204,16 @@ mod tests {
     use crate::shell::Shell;
     use crate::stage::test_internals::set_preset;
 
-    /// With work unsaved a close brings the dialog up, from which Cancel stays and Close closes.
+    /// With work unsaved a close, by the title bar or by Ctrl+Q, brings the dialog up, from which
+    /// Cancel stays and Close closes.
     #[test]
     fn a_close_with_work_unsaved_asks_first() {
-        for (answer, closes) in [("Cancel", false), ("Close", true)] {
+        for (by_key, answer, closes) in [
+            (false, "Cancel", false),
+            (false, "Close", true),
+            (true, "Cancel", false),
+            (true, "Close", true),
+        ] {
             let mut h = Harness::builder(UVec2::new(1000, 680)).mono().build();
             let mut shell = Shell::open(Page::Windows);
             h.frame(|ui| {
@@ -206,15 +221,20 @@ mod tests {
                 shell.record(MAIN_WINDOW, ui);
             });
             h.session(&mut shell).settle().unwrap();
-            h.request_close();
+            if by_key {
+                h.key(Shortcut::ctrl('Q'));
+            } else {
+                h.request_close();
+            }
             h.session(&mut shell).settle().unwrap();
+            assert!(h.window_commands().is_empty(), "it asks first");
             h.click(answer);
             h.frame_app(&mut shell);
             let closed = h
                 .window_commands()
                 .iter()
                 .any(|command| matches!(command, WindowCommand::Close(MAIN_WINDOW)));
-            assert_eq!(closed, closes, "{answer}");
+            assert_eq!(closed, closes, "{answer}, by a key: {by_key}");
         }
     }
 }

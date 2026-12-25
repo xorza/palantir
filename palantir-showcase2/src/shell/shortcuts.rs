@@ -2,8 +2,9 @@
 
 use palantir::{Key, Shortcut, ShortcutMods, Ui, UserScale};
 
-use crate::app_state::{AppState, MAIN_WINDOW};
+use crate::app_state::AppState;
 use crate::catalog;
+use crate::demos::respond::windows;
 use crate::page::Page;
 use crate::shell::rail::Rail;
 
@@ -37,7 +38,7 @@ pub(super) fn handle(ui: &mut Ui, page: Page, rail: &mut Rail, app: &mut AppStat
         }
     }
     if ui.shortcut_pressed(Shortcut::ctrl('Q')) {
-        ui.close_window(MAIN_WINDOW);
+        windows::close_main(ui, app);
     }
     let mut overlay = ui.debug_overlay();
     overlay.damage_rect ^= ui.shortcut_pressed(DAMAGE_RECTS);
