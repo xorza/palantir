@@ -57,7 +57,7 @@ impl<T: Copy> DepthScratch<T> {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::internals::scratch_report;
     use crate::layout::depth_scratch::DepthScratch;
 

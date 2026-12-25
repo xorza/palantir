@@ -32,7 +32,7 @@ pub(crate) struct ItemOwner {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::gpu::atlas::tenant::{ItemOwner, Tenant};
 
     impl Tenant {

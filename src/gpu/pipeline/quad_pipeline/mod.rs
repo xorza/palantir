@@ -548,29 +548,9 @@ const SHADER_CONSTANTS: &[ShaderConstant] = &[
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    #[cfg(test)]
-    use crate::gpu::atlas::page_slots::PageSlots;
-    #[cfg(test)]
-    use crate::gpu::pipeline::clip_variant::Clipping;
     use crate::gpu::pipeline::quad_pipeline::QuadPipeline;
-    #[cfg(test)]
-    use crate::gpu::pipeline::quad_pipeline::QuadVariants;
-    #[cfg(test)]
-    use crate::gpu::pipeline::quad_pipeline::quad_draw::QuadDraw;
     use crate::gpu::pipeline::quad_pipeline::quad_draw::ShapeCells;
     use crate::gpu::resource::staging_target::StagingTarget;
-
-    #[cfg(test)]
-    impl QuadVariants {
-        pub(crate) const fn is_built(
-            &self,
-            draw: QuadDraw,
-            clipping: Clipping,
-            slots: PageSlots,
-        ) -> bool {
-            self.variant(draw, slots).is_built(clipping)
-        }
-    }
 
     impl QuadPipeline {
         pub(crate) const fn cutout_staging(&self) -> &StagingTarget {
@@ -587,6 +567,25 @@ pub(crate) mod internals {
         /// pixel, the reference the template is compared with. Affects variants built afterwards.
         pub(crate) const fn disable_shape_template(&mut self) {
             self.shape_cells = ShapeCells::OneQuad;
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::gpu::atlas::page_slots::PageSlots;
+    use crate::gpu::pipeline::clip_variant::Clipping;
+    use crate::gpu::pipeline::quad_pipeline::QuadVariants;
+    use crate::gpu::pipeline::quad_pipeline::quad_draw::QuadDraw;
+
+    impl QuadVariants {
+        pub(crate) const fn is_built(
+            &self,
+            draw: QuadDraw,
+            clipping: Clipping,
+            slots: PageSlots,
+        ) -> bool {
+            self.variant(draw, slots).is_built(clipping)
         }
     }
 }

@@ -99,7 +99,7 @@ impl<K: PartialEq> ColorSurface<K> {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use super::*;
 
     impl<K> ColorSurface<K> {

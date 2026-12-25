@@ -148,7 +148,7 @@ impl<'de, T: LaneCodec> Visitor<'de> for LaneVisitor<T> {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use ron::ser;
     use serde::Serialize;
     use serde::de::DeserializeOwned;

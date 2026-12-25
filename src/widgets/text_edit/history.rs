@@ -211,7 +211,7 @@ impl History {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::widgets::text_edit::history::{EditKind, History};
 
     impl History {

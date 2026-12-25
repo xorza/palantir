@@ -534,14 +534,8 @@ fn stale_resolved_id(id: WidgetId) -> ! {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    #[cfg(test)]
-    use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::identity::widget_id::WidgetIdMap;
     use crate::scene::endpoint::Endpoint;
-    #[cfg(test)]
-    use crate::scene::id_recipe::IdKind;
-    #[cfg(test)]
-    use crate::scene::seen_ids::ResolvedId;
     use crate::scene::seen_ids::SeenIds;
 
     impl SeenIds {
@@ -552,35 +546,6 @@ pub(crate) mod internals {
                 .iter()
                 .filter_map(|entry| Some((entry.id, entry.slot.endpoint()?)))
                 .collect()
-        }
-    }
-
-    #[cfg(test)]
-    impl SeenIds {
-        /// [`Self::resolve`] then [`Self::record_endpoint`], as a widget pairs them; the in-step
-        /// fast path needs `cur` filled between resolves.
-        pub(crate) fn open(
-            &mut self,
-            raw_id: WidgetId,
-            kind: IdKind,
-            endpoint: Endpoint,
-        ) -> WidgetId {
-            let resolved = self.resolve(raw_id, kind);
-            self.record(resolved, endpoint);
-            resolved.id()
-        }
-
-        /// [`Self::record_endpoint`], answering the pairs it completed.
-        pub(crate) fn record(
-            &mut self,
-            resolved: ResolvedId,
-            endpoint: Endpoint,
-        ) -> Vec<[Endpoint; 2]> {
-            let mut pairs = Vec::new();
-            self.record_endpoint(resolved, endpoint, |pair| {
-                pairs.push([pair.first, pair.second]);
-            });
-            pairs
         }
     }
 }

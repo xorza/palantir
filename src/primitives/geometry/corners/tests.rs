@@ -2,7 +2,7 @@ use crate::internals::panic_probe;
 use crate::primitives::geometry::corners::*;
 use crate::primitives::math::domain::EPS;
 use crate::primitives::math::nan::NanCheck;
-use crate::primitives::packed::serde::internals::{from_ron, ron_text};
+use crate::primitives::packed::serde::test_internals::{from_ron, ron_text};
 
 #[test]
 fn to_array_reads_clockwise_from_the_top_left() {

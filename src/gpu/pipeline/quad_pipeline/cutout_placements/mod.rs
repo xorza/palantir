@@ -158,7 +158,7 @@ impl CutoutPlacements {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::gpu::atlas::atlas_format::AtlasFormat;
     use crate::gpu::pipeline::quad_pipeline::cutout_placements::{CutoutPlacements, CutoutPlacing};
     use crate::gpu::pipeline::quad_pipeline::cutout_plan::CutoutKey;

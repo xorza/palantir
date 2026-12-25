@@ -4,7 +4,7 @@
 use super::*;
 use crate::internals::log_capture::{CapturedRecord, captured};
 use crate::text::error::FontLoadError;
-use crate::text::font_scope::internals::{INTER, MONO};
+use crate::text::font_scope::test_internals::{INTER, MONO};
 
 // No face file is unregistered by the bundled scope, so the load cases start
 // from an empty database and introduce a bundled face.

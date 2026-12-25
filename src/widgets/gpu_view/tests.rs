@@ -5,7 +5,7 @@ use crate::shape::paint::closed_paint::ClosedPaint;
 
 use crate::damage::Damage;
 use crate::damage::region::DamageRegion;
-use crate::gpu::gpu_paint::gpu_paint_ref::internals::NoopPaint;
+use crate::gpu::gpu_paint::gpu_paint_ref::test_internals::NoopPaint;
 use crate::image_registry::texture_limit::TextureLimit;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;

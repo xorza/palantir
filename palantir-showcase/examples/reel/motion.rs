@@ -8,12 +8,6 @@ pub(crate) fn min_jerk(t: f64) -> f64 {
     t * t * t * (10.0 + t * (6.0 * t - 15.0))
 }
 
-/// [`min_jerk`]'s speed in shares a unit of time, `30t²(1 − t)²`.
-#[cfg(test)]
-fn min_jerk_speed(t: f64) -> f64 {
-    30.0 * t * t * (1.0 - t) * (1.0 - t)
-}
-
 /// A canvas point in `f64`: a glide's cosh and tanh lose a pixel in `f32` across a canvas of
 /// 6,000 px, and glam here has no `f64` vectors.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -142,7 +136,12 @@ impl Glide {
 
 #[cfg(test)]
 mod tests {
-    use crate::motion::{Glide, Point, View, min_jerk, min_jerk_speed};
+    use crate::motion::{Glide, Point, View, min_jerk};
+
+    /// [`min_jerk`]'s speed in shares a unit of time, `30t²(1 − t)²`.
+    fn min_jerk_speed(t: f64) -> f64 {
+        30.0 * t * t * (1.0 - t) * (1.0 - t)
+    }
 
     /// A reach starts at 0 and ends at 1 at rest, and its peak speed at the midpoint is 15/8 of
     /// its mean: `30 · (½)² · (½)² = 30/16`, as Flash and Hogan's model predicts.

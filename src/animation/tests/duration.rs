@@ -89,7 +89,7 @@ fn one_floor_animates_a_small_change_under_either_motion() {
             "duration" => f64::from(delta * 0.016),
             _ => f64::from(delta) * spring_travel,
         };
-        domain::internals::assert_close(
+        domain::test_internals::assert_close(
             moving.value,
             expected,
             1e-10,
@@ -122,7 +122,7 @@ fn one_floor_animates_a_small_change_under_either_motion() {
     let lightness = |c: RgbaF32| f64::from(c.r).libm_cbrt();
     let expected =
         (lightness(rest) + (lightness(hover) - lightness(rest)) * spring_travel).libm_powi(3);
-    domain::internals::assert_close(
+    domain::test_internals::assert_close(
         moving.value.r,
         expected,
         1e-8,

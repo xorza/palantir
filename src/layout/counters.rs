@@ -78,7 +78,7 @@ impl LayoutCounters {
 
 /// The probe's reads, for the crate's tests.
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::common::counters::CounterSet;
     use crate::layout::counters::LayoutCounters;
     use crate::layout::counters::ReplayCounts;

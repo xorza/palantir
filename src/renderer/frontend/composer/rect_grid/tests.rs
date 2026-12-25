@@ -5,6 +5,23 @@ use crate::renderer::frontend::composer::rect_grid::RectGrid;
 use crate::renderer::frontend::composer::tile_index::TILE_CAP;
 use glam::UVec2;
 
+impl RectGrid {
+    fn len(&self) -> usize {
+        self.rects.len()
+    }
+
+    /// Tile `tile`'s inline and chained rect counts, once every rect is indexed.
+    fn tile_load(&mut self, tile: usize) -> [usize; 2] {
+        self.index_pending();
+        self.tiles.tile_load(tile)
+    }
+
+    fn tile_capacity(&mut self) -> usize {
+        self.index_pending();
+        self.tiles.tile_capacity()
+    }
+}
+
 #[test]
 fn rect_grid_empty_returns_no_overlap() {
     let mut g = RectGrid::default();

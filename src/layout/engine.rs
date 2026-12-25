@@ -193,30 +193,35 @@ impl LayoutEngine {
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::layout::engine::LayoutEngine;
-    #[cfg(test)]
+
+    impl LayoutEngine {
+        /// Make the next run lay the forest out again while keeping the subtrees, to drive the
+        /// snapshot restore on an unchanged frame: every root's slot moves to a place no origin
+        /// equals.
+        pub(crate) fn forget_last_run(&mut self) {
+            for run in &mut self.last_roots {
+                run.slot.min = glam::Vec2::NAN;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::layout::engine::LayoutEngine;
     use crate::layout::intrinsic::intrinsic_pass::IntrinsicPass;
-    #[cfg(test)]
     use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
-    #[cfg(test)]
     use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
-    #[cfg(test)]
     use crate::layout::intrinsic::len_req::SLOT_COUNT;
-    #[cfg(test)]
     use crate::layout::plane_input::PlaneInput;
-    #[cfg(test)]
     use crate::primitives::geometry::size::Size;
-    #[cfg(test)]
     use crate::primitives::identity::widget_id::WidgetId;
-    #[cfg(test)]
     use crate::scene::forest::Forest;
-    #[cfg(test)]
     use crate::scene::plane::Plane;
-    #[cfg(test)]
     use crate::scene::tree::node_id::NodeId;
 
     impl LayoutEngine {
         /// [`IntrinsicPass::query`] on `forest`'s main tree, interning its text.
-        #[cfg(test)]
         pub(crate) fn main_intrinsic(
             &mut self,
             forest: &Forest,
@@ -231,39 +236,25 @@ pub(crate) mod internals {
             IntrinsicPass::new(self, input).query(node, query)
         }
 
-        /// Make the next run lay the forest out again while keeping the subtrees, to drive the
-        /// snapshot restore on an unchanged frame: every root's slot moves to a place no origin
-        /// equals.
-        pub(crate) fn forget_last_run(&mut self) {
-            for run in &mut self.last_roots {
-                run.slot.min = glam::Vec2::NAN;
-            }
-        }
-
-        #[cfg(test)]
         pub(crate) fn scratch_bytes(&self) -> usize {
             self.scratch.scratch_bytes()
         }
 
         /// Last run's measured `desired` column.
-        #[cfg(test)]
         pub(crate) fn captured_desired(&self) -> &[Size] {
             self.cache.captured_desired()
         }
 
         /// The widgets whose measure the last run restored from the cache, in walk order.
-        #[cfg(test)]
         pub(crate) fn cache_hits(&self) -> &[WidgetId] {
             self.scratch.counters.cache_hits()
         }
 
-        #[cfg(test)]
         pub(crate) fn has_text_entry(&self, widget_id: WidgetId, ordinal: u16) -> bool {
             self.text.has_entry(widget_id, ordinal)
         }
 
         /// Drop every cached intrinsic and zero the compute counter.
-        #[cfg(test)]
         pub(crate) fn forget_intrinsics(&mut self) {
             self.scratch.measure.intrinsics.fill([f32::NAN; SLOT_COUNT]);
             self.scratch.counters.reset_intrinsic_computes();

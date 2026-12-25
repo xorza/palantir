@@ -187,7 +187,7 @@ impl Shape {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::effect::effect_registry::EffectRegistry;
     use crate::image_registry::ImageRegistry;
     use crate::image_registry::image_handle::ImageHandle;

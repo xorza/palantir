@@ -129,22 +129,15 @@ fn specialize_source(body: &str, constants: &[ShaderConstant]) -> String {
     specialized
 }
 
-#[cfg(feature = "internals")]
-pub(crate) mod internals {
+#[cfg(test)]
+pub(crate) mod test_internals {
     use crate::gpu::resource::shader_body::ShaderBody;
-    #[cfg(test)]
     use crate::gpu::test_gpu::headless_test_gpu;
-    #[cfg(test)]
     use bytemuck::Pod;
-    #[cfg(test)]
     use naga::front::wgsl;
-    #[cfg(test)]
     use naga::proc::Layouter;
-    #[cfg(test)]
     use std::iter;
-    #[cfg(test)]
     use std::sync::mpsc;
-    #[cfg(test)]
     use wgpu::util::DeviceExt;
 
     impl ShaderBody {
@@ -152,7 +145,6 @@ pub(crate) mod internals {
         /// `probe` runs once per input, at `global_invocation_id.x`, and reads `array<I>` at
         /// `@group(0) @binding(14)` and writes one `O` per input to `array<O>` at
         /// `@group(0) @binding(15)`, so the body's functions run on the GPU as they draw.
-        #[cfg(test)]
         pub(crate) fn probe<I: Pod, O: Pod>(self, probe: &str, inputs: &[I]) -> Vec<O> {
             assert!(!inputs.is_empty(), "a probe runs on at least one input");
             let gpu = headless_test_gpu();
@@ -228,7 +220,6 @@ pub(crate) mod internals {
         }
 
         /// The specialized source, parsed as wgpu parses it.
-        #[cfg(test)]
         pub(crate) fn parse(self) -> naga::Module {
             wgsl::parse_str(&self.specialize())
                 .unwrap_or_else(|err| panic!("{} parses: {err}", self.label))
@@ -238,7 +229,6 @@ pub(crate) mod internals {
         /// `size` bytes with `members` in order, each a WGSL member's name and the offset of the
         /// Rust field that mirrors it.
         #[track_caller]
-        #[cfg(test)]
         pub(crate) fn assert_struct_layout(
             self,
             name: &str,

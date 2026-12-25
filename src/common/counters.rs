@@ -99,12 +99,6 @@ impl<T> TestOnly<Vec<T>> {
     pub(crate) fn clear(&mut self) {
         self.edit(Vec::clear);
     }
-
-    #[cfg(test)]
-    #[inline]
-    pub(crate) fn as_slice(&self) -> &[T] {
-        self.get()
-    }
 }
 
 impl TestOnly<Cell<u32>> {
@@ -119,12 +113,6 @@ impl TestOnly<Cell<u32>> {
     pub(crate) fn bump_shared(&self) {
         #[cfg(test)]
         self.value.set(self.value.get().saturating_add(1));
-    }
-
-    #[cfg(test)]
-    #[inline]
-    pub(crate) const fn count(&self) -> u32 {
-        self.value.get()
     }
 }
 
@@ -191,3 +179,21 @@ macro_rules! counter_snapshot {
 }
 
 pub(crate) use counter_snapshot;
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::common::counters::TestOnly;
+    use std::cell::Cell;
+
+    impl<T> TestOnly<Vec<T>> {
+        pub(crate) fn as_slice(&self) -> &[T] {
+            self.get()
+        }
+    }
+
+    impl TestOnly<Cell<u32>> {
+        pub(crate) const fn count(&self) -> u32 {
+            self.value.get()
+        }
+    }
+}

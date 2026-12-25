@@ -13,7 +13,7 @@ pub struct InnerResponse<R> {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::primitives::input::interaction::response::Response;
     use crate::scene::layer::Layer;
     use crate::scene::tree::node_id::NodeId;

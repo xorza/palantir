@@ -14,7 +14,7 @@ use crate::host::host_options::HostOptions;
 use crate::host::system_preferences::SystemPreferences;
 use crate::icons::icon_set::IconSet;
 use crate::icons::icon_table::IconTable;
-use crate::icons::internals::ONE_COLOR;
+use crate::icons::test_internals::ONE_COLOR;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::rect::Rect;

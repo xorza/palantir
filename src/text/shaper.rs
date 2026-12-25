@@ -279,22 +279,6 @@ impl TextShaper {
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use super::*;
-    #[cfg(test)]
-    use crate::primitives::layout::align::Align;
-    #[cfg(test)]
-    use crate::text::cosmic::counters::CacheCounts;
-    #[cfg(test)]
-    use crate::text::probe::Caret;
-    #[cfg(test)]
-    use crate::text::request::internals::TestShape;
-    #[cfg(test)]
-    use crate::text::shaped_text::ShapedText;
-    #[cfg(test)]
-    use crate::text::wrap::TextWrap;
-    #[cfg(test)]
-    use glam::Vec2;
-    #[cfg(test)]
-    use std::cell::Ref;
 
     impl TextShaper {
         /// Deterministic mono shaper for tests and headless tools: every glyph is
@@ -305,12 +289,35 @@ pub(crate) mod internals {
             shaper.shared.inner.borrow_mut().mono = true;
             shaper
         }
-    }
 
-    #[cfg(test)]
+        pub(crate) fn cosmic_cache_len(&self) -> usize {
+            self.shared.inner.borrow().cosmic.cache_len()
+        }
+
+        /// The lookup `TextEncoder::encode_run` performs on an encoded-cache miss: restore an
+        /// aged-out buffer, promote a resident one. Needed to model a rendered frame; layout only
+        /// inserts (`PROBATION_KEEP_FRAMES`).
+        pub(crate) fn render_ensure(&self, request: TextShapeRequest<'_>) {
+            self.shared.inner.borrow_mut().cosmic.ensure_buffer(request);
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use super::*;
+    use crate::primitives::layout::align::Align;
+    use crate::text::cosmic::counters::CacheCounts;
+    use crate::text::probe::Caret;
+    use crate::text::request::test_internals::TestShape;
+    use crate::text::shaped_text::ShapedText;
+    use crate::text::wrap::TextWrap;
+    use glam::Vec2;
+    use std::cell::Ref;
+
     impl TextShaper {
         /// The extent and the key of the buffer a layout probe shaped under ([`ShapedText`]); not
-        /// a [`TestMeasure`](crate::text::root::internals::TestMeasure), which would invent two
+        /// a [`TestMeasure`](crate::text::root::test_internals::TestMeasure), which would invent two
         /// of the probe's fields.
         pub(crate) fn measure(&self, text: &str, shape: TestShape) -> ShapedText {
             let mut shaped = self.probe_layout(text, shape, |probe| ShapedText {
@@ -382,28 +389,13 @@ pub(crate) mod internals {
         pub(crate) fn drop_cosmic_buffers(&self) {
             self.shared.inner.borrow_mut().cosmic.drop_all_buffers();
         }
-    }
 
-    impl TextShaper {
         /// A shaper over an empty font database, so a case can watch a family arrive.
-        #[cfg(test)]
         pub(crate) fn with_no_fonts() -> Self {
             Self::over(CosmicMeasure::with_no_fonts())
         }
-
-        pub(crate) fn cosmic_cache_len(&self) -> usize {
-            self.shared.inner.borrow().cosmic.cache_len()
-        }
-
-        /// The lookup `TextEncoder::encode_run` performs on an encoded-cache miss: restore an
-        /// aged-out buffer, promote a resident one. Needed to model a rendered frame; layout only
-        /// inserts (`PROBATION_KEEP_FRAMES`).
-        pub(crate) fn render_ensure(&self, request: TextShapeRequest<'_>) {
-            self.shared.inner.borrow_mut().cosmic.ensure_buffer(request);
-        }
     }
 
-    #[cfg(test)]
     #[derive(Debug)]
     pub(crate) struct ShaperLease<'a> {
         _inner: Ref<'a, ShaperInner>,

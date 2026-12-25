@@ -14,7 +14,7 @@ pub(crate) struct ShapedText {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::text::key::TextShapeKey;
     use crate::text::shaped_text::ShapedText;
 

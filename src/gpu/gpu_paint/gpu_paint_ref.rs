@@ -36,7 +36,7 @@ impl PartialEq for GpuPaintRef {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::gpu::gpu_paint::GpuPaint;
     use crate::gpu::gpu_paint::gpu_frame_ctx::GpuFrameCtx;
     use crate::gpu::gpu_paint::gpu_paint_ref::GpuPaintRef;

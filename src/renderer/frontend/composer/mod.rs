@@ -89,11 +89,7 @@ pub(crate) mod internals {
     //! Replay driver for the composer tests and the compose bench.
 
     use crate::internals::paint_capture::PaintCapture;
-    #[cfg(test)]
-    use crate::renderer::frontend::composer::Composer;
     use crate::renderer::frontend::composer::compose_session::ComposeSession;
-    #[cfg(test)]
-    use crate::renderer::frontend::composer::paint_order::internals::GroupCloses;
 
     impl ComposeSession<'_> {
         /// Replays a recorded paint stream into this session and finishes it.
@@ -102,8 +98,13 @@ pub(crate) mod internals {
             self.finish();
         }
     }
+}
 
-    #[cfg(test)]
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::renderer::frontend::composer::Composer;
+    use crate::renderer::frontend::composer::paint_order::test_internals::GroupCloses;
+
     impl Composer {
         pub(crate) fn group_closes(&self) -> GroupCloses {
             self.order.group_closes()

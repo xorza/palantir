@@ -7,6 +7,12 @@ use super::*;
 use crate::gpu::atlas::tenant::Tenant;
 use crate::gpu::device::pass_traffic::PassTraffic;
 
+impl PageList {
+    fn draining(&self) -> Option<usize> {
+        self.draining.map(|drain| usize::from(drain.page))
+    }
+}
+
 fn list(first: u32, page: u32, soft: u64) -> PageList {
     PageList::new(
         AtlasFormat::R8,

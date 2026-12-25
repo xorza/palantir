@@ -253,7 +253,7 @@ impl AtlasPool {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::gpu::atlas::Evictions;
     use crate::gpu::atlas::atlas_format::{AtlasFormat, PerFormat};
     use crate::gpu::atlas::atlas_handle::{AtlasHandle, Evicted};

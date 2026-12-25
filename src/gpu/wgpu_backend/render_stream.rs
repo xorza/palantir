@@ -224,13 +224,18 @@ pub(crate) mod internals {
         pub(crate) fn disable_cutout_tables(&mut self) {
             self.cutouts = CutoutPlan::shading();
         }
+    }
+}
 
-        #[cfg(test)]
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::gpu::wgpu_backend::render_stream::RenderStream;
+
+    impl RenderStream {
         pub(crate) const fn holds_canvas(&self) -> bool {
             self.canvases[0].is_some()
         }
 
-        #[cfg(test)]
         pub(crate) const fn assume_backbuffer_fresh(&mut self) {
             self.backbuffer_fresh = true;
         }

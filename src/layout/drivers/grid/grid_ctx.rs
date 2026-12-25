@@ -13,7 +13,7 @@ pub(crate) struct GridCtx {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::layout::drivers::grid::grid_ctx::GridCtx;
 
     impl GridCtx {

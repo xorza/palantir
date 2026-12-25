@@ -10,7 +10,7 @@ use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::text::glyph_font::GlyphFont;
-use crate::text::request::internals::TestShape;
+use crate::text::request::test_internals::TestShape;
 use crate::text::system::{TextRunSlot, TextSystem};
 use crate::text::wrap::TextWrap;
 use crate::widget_core::configure::Configure;

@@ -5,7 +5,6 @@ use crate::primitives::paint::stroke::Stroke;
 use crate::shape::Shape;
 use crate::shape::geometry::stroke_geometry::{PolylineColorSpan, StrokeGeometry};
 use crate::shape::image_paint::ImagePaint;
-use crate::shape::internals;
 use crate::shape::paint::closed_paint::ClosedPaint;
 use crate::shape::paint::image_source::ImageSource;
 use crate::shape::polyline::PolylineShape;
@@ -13,6 +12,7 @@ use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::RecordStore;
 use crate::shape::sealed::DrawWith;
 use crate::shape::shapes::Shapes;
+use crate::shape::test_internals;
 use glam::UVec2;
 use glam::Vec2;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -148,7 +148,7 @@ fn image_dimensions_above_u16_survive_lowering() {
             &mut shapes,
             (
                 Shape::rect(),
-                ImagePaint::new(internals::image_handle(WIDTH))
+                ImagePaint::new(test_internals::image_handle(WIDTH))
             ),
             &mut store
         ),
@@ -180,10 +180,10 @@ fn an_image_keeps_the_shape_that_clips_it() {
 
     let mut shapes = Shapes::default();
     let mut store = RecordStore::default();
-    let paint_of = |side| ImagePaint::new(internals::image_handle(side));
+    let paint_of = |side| ImagePaint::new(test_internals::image_handle(side));
     let rounded = Shape::rect().corners(Corners::new(1.0, 2.0, 3.0, 4.0));
     let paint = paint_of(4);
-    let _ = internals::check(&rounded, paint.clone());
+    let _ = test_internals::check(&rounded, paint.clone());
     assert_eq!(add(&mut shapes, (rounded, paint), &mut store), Some(0));
     let ShapeRecord::Closed {
         geometry,
@@ -203,7 +203,7 @@ fn an_image_keeps_the_shape_that_clips_it() {
     // nothing.
     let corners = [Vec2::ZERO, Vec2::new(4.0, 0.0), Vec2::new(0.0, 4.0)];
     let triangle = Shape::triangle(corners[0], corners[1], corners[2]).radius(1.0);
-    let _ = internals::check(&triangle, paint_of(4));
+    let _ = test_internals::check(&triangle, paint_of(4));
     assert_eq!(
         add(&mut shapes, (triangle, paint_of(4)), &mut store),
         Some(1)
@@ -228,7 +228,7 @@ fn an_image_keeps_the_shape_that_clips_it() {
     // A circle takes an image as a round box; one at a rect of no size paints nothing.
     let at = Rect::new(1.0, 2.0, 8.0, 4.0);
     let circle = Shape::circle().at(at);
-    let _ = internals::check(&circle, paint_of(4));
+    let _ = test_internals::check(&circle, paint_of(4));
     assert_eq!(add(&mut shapes, (circle, paint_of(4)), &mut store), Some(2));
     let ShapeRecord::Closed {
         geometry,
@@ -253,7 +253,7 @@ fn add<S: DrawWith<P>, P>(
     pair: (S, P),
     store: &mut RecordStore,
 ) -> Option<u32> {
-    internals::record(store, pair).map(|record| shapes.push(record))
+    test_internals::record(store, pair).map(|record| shapes.push(record))
 }
 
 /// A shadow the crate derives past the lanes, as an animated chrome's tween overshoots, saturates

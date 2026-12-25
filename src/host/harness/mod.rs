@@ -1086,40 +1086,6 @@ pub(crate) mod internals {
     use crate::ui::frame_report::RecordedFrame;
     use crate::ui::window_frames::WindowFrames;
 
-    /// The ambient font size this crate's unit tests frame at, pinned so the default text size
-    /// can move without their hand-computed text metrics moving with it, as the visual suite pins
-    /// its palette. Every other harness keeps the stock theme, as a host does.
-    #[cfg(test)]
-    const FIXTURE_FONT_SIZE: f32 = 16.0;
-
-    #[cfg(test)]
-    use std::time::Duration;
-
-    #[cfg(test)]
-    use crate::{
-        gpu::atlas::atlas_format::AtlasFormat,
-        internals::paint_capture::PaintCapture,
-        primitives::geometry::rect::Rect,
-        primitives::geometry::translate_scale::TranslateScale,
-        primitives::identity::widget_id::WidgetId,
-        primitives::input::input_event::InputEvent,
-        primitives::input::interaction::input_delta::InputDelta,
-        primitives::layout::sizing::SizeSpec,
-        primitives::math::animatable::Animatable,
-        renderer::frontend::Frontend,
-        renderer::frontend::encoder::Encoder,
-        scene::endpoint::Endpoint,
-        scene::layer::Layer,
-        scene::tree::node_id::NodeId,
-        ui::app::{App, RecordPass},
-        ui::resources::UiResources,
-        widget_core::configure::Configure,
-        widgets::panel::Panel,
-        window::window_token::WindowToken,
-    };
-    #[cfg(test)]
-    use glam::{UVec2, Vec2};
-
     impl HarnessPaint {
         /// The row table a build outside a painted frame registers its gradients in: the device
         /// pool's where the harness paints, which its next submit flushes, else its own.
@@ -1140,17 +1106,6 @@ pub(crate) mod internals {
     impl Harness {
         pub(crate) fn frame_recorded(&mut self, mut record: impl FnMut(&mut Ui)) -> RecordedFrame {
             self.frame_app_recorded(&mut record)
-        }
-
-        #[cfg(test)]
-        pub(crate) fn set_pixel_snap(&mut self, pixel_snap: bool) -> &mut Self {
-            self.window
-                .cpu
-                .resources
-                .settings()
-                .set_pixel_snap(pixel_snap);
-            self.sync_display();
-            self
         }
 
         pub(crate) const fn render_buffer(&self) -> &RenderBuffer {
@@ -1220,44 +1175,55 @@ pub(crate) mod internals {
             self.collapsed_damage().region
         }
     }
+}
 
-    /// The values one frame's record closure returned, one per record pass in run order, warmup
-    /// left out. Pass A sees the one-frame edges; pass B, when one runs, runs after they are
-    /// drained.
-    #[cfg(test)]
-    #[derive(Debug)]
-    pub(crate) struct Passes<R> {
-        values: Vec<R>,
-        recorded: RecordedFrame,
-    }
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::damage::Damage;
+    use crate::damage::region::DamageRegion;
+    use crate::gpu::atlas::atlas_format::AtlasFormat;
+    use crate::host::harness::{Harness, HarnessPaint};
+    use crate::internals::paint_capture::PaintCapture;
+    use crate::primitives::geometry::rect::Rect;
+    use crate::primitives::geometry::translate_scale::TranslateScale;
+    use crate::primitives::identity::widget_id::WidgetId;
+    use crate::primitives::input::input_event::InputEvent;
+    use crate::primitives::input::interaction::input_delta::InputDelta;
+    use crate::primitives::layout::sizing::SizeSpec;
+    use crate::primitives::math::animatable::Animatable;
+    use crate::renderer::frontend::Frontend;
+    use crate::renderer::frontend::encoder::Encoder;
+    use crate::renderer::render_plan::RenderPlan;
+    use crate::renderer::row_table::RowTable;
+    use crate::scene::endpoint::Endpoint;
+    use crate::scene::layer::Layer;
+    use crate::scene::tree::node_id::NodeId;
+    use crate::ui::Ui;
+    use crate::ui::app::{App, RecordPass};
+    use crate::ui::frame_report::RecordedFrame;
+    use crate::ui::resources::UiResources;
+    use crate::widget_core::configure::Configure;
+    use crate::widgets::panel::Panel;
+    use crate::window::window_token::WindowToken;
+    use glam::{UVec2, Vec2};
+    use std::time::Duration;
 
-    #[cfg(test)]
-    impl<R> Passes<R> {
-        pub(crate) const fn recorded(&self) -> &RecordedFrame {
-            &self.recorded
-        }
+    /// The ambient font size this crate's unit tests frame at, pinned so the default text size
+    /// can move without their hand-computed text metrics moving with it, as the visual suite pins
+    /// its palette. Every other harness keeps the stock theme, as a host does.
+    const FIXTURE_FONT_SIZE: f32 = 16.0;
 
-        pub(crate) fn a(&self) -> &R {
-            self.values.first().expect("the frame ran no record pass")
-        }
-
-        pub(crate) fn b(&self) -> Option<&R> {
-            self.values.get(1)
-        }
-
-        pub(crate) const fn len(&self) -> usize {
-            self.values.len()
-        }
-
-        /// How many passes returned a value matching `predicate`, so a signal both reported reads
-        /// as a double fire.
-        pub(crate) fn count_where(&self, predicate: impl Fn(&R) -> bool) -> usize {
-            self.values.iter().filter(|value| predicate(value)).count()
-        }
-    }
-
-    #[cfg(test)]
     impl Harness {
+        pub(crate) fn set_pixel_snap(&mut self, pixel_snap: bool) -> &mut Self {
+            self.window
+                .cpu
+                .resources
+                .settings()
+                .set_pixel_snap(pixel_snap);
+            self.sync_display();
+            self
+        }
+
         pub(crate) const fn frontend(&self) -> &Frontend {
             &self.window.cpu.frontend
         }
@@ -1442,6 +1408,39 @@ pub(crate) mod internals {
                 damage,
             };
             Encoder::default().capture(self.ui().frame_scene(), plan, &mut RowTable::default())
+        }
+    }
+
+    /// The values one frame's record closure returned, one per record pass in run order, warmup
+    /// left out. Pass A sees the one-frame edges; pass B, when one runs, runs after they are
+    /// drained.
+    #[derive(Debug)]
+    pub(crate) struct Passes<R> {
+        values: Vec<R>,
+        recorded: RecordedFrame,
+    }
+
+    impl<R> Passes<R> {
+        pub(crate) const fn recorded(&self) -> &RecordedFrame {
+            &self.recorded
+        }
+
+        pub(crate) fn a(&self) -> &R {
+            self.values.first().expect("the frame ran no record pass")
+        }
+
+        pub(crate) fn b(&self) -> Option<&R> {
+            self.values.get(1)
+        }
+
+        pub(crate) const fn len(&self) -> usize {
+            self.values.len()
+        }
+
+        /// How many passes returned a value matching `predicate`, so a signal both reported reads
+        /// as a double fire.
+        pub(crate) fn count_where(&self, predicate: impl Fn(&R) -> bool) -> usize {
+            self.values.iter().filter(|value| predicate(value)).count()
         }
     }
 }

@@ -12,13 +12,12 @@ use crate::gpu::gpu_paint::gpu_frame_ctx::GpuFrameCtx;
 use crate::gpu::gpu_paint::gpu_init_ctx::GpuInitCtx;
 use crate::gpu::resource::color_pass;
 use crate::gpu::surface::owned_target::OwnedTarget;
-use crate::gpu::test_gpu::{
-    TestGpu, headless_test_gpu, isolated_headless_test_gpu, isolated_headless_test_gpu_capped,
-};
+use crate::gpu::test_gpu::test_internals::isolated_headless_test_gpu_capped;
+use crate::gpu::test_gpu::{TestGpu, headless_test_gpu, isolated_headless_test_gpu};
 use crate::host::offscreen::{OffscreenHost, OffscreenTime};
 use crate::icons::icon_set::IconSet;
 use crate::icons::icon_table::IconTable;
-use crate::icons::internals::{ONE_COLOR, TWO_COLORS};
+use crate::icons::test_internals::{ONE_COLOR, TWO_COLORS};
 use crate::image_registry::error::ImageSizeError;
 use crate::image_registry::image_handle::ImageHandle;
 use crate::primitives::brush::gradient::Gradient;

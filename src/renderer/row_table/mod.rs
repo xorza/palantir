@@ -445,67 +445,27 @@ fn row_hash(rows: &[Row]) -> impl Fn(&u32) -> u64 {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    #[cfg(test)]
-    use crate::common::counters::CounterSet;
-    #[cfg(test)]
-    use crate::primitives::brush::gradient::color_ramp::ColorRamp;
-    #[cfg(test)]
-    use crate::primitives::color::rgba_f16::RgbaF16;
     use crate::renderer::row_table::RowTable;
-    #[cfg(test)]
-    use crate::renderer::row_table::bake::{LUT_ROW_TEXELS, LutRowTexels};
-    #[cfg(test)]
-    use crate::renderer::row_table::lut_row::LutRow;
-    #[cfg(test)]
-    use crate::renderer::row_table::{FlushedRows, ramp_hash, row_idx};
 
     impl RowTable {
         /// The rows that hold a ramp, row 0's fallback among them.
         pub(crate) fn live_rows(&self) -> u32 {
             self.held() + 1
         }
+    }
+}
 
-        /// Row `row`'s texels as a flush bakes them.
-        #[cfg(test)]
-        pub(crate) fn row_texels(&mut self, row: u32) -> LutRowTexels {
-            let mut out = [RgbaF16::TRANSPARENT; LUT_ROW_TEXELS];
-            let Self { rows, capacity, .. } = self;
-            FlushedRows {
-                runs: &[],
-                rows,
-                capacity: *capacity,
-            }
-            .bake(row, &mut out);
-            out
-        }
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::common::counters::CounterSet;
+    use crate::renderer::row_table::RowTable;
 
-        /// The row `ramp` holds, if one does, with no registration.
-        #[cfg(test)]
-        pub(crate) fn resident_row(&self, ramp: &ColorRamp) -> Option<LutRow> {
-            self.index
-                .find(ramp_hash(ramp), |&id| self.rows[row_idx(id)].ramp == *ramp)
-                .map(|&id| LutRow(id))
-        }
-
-        /// The display frame row `row` was last registered in.
-        #[cfg(test)]
-        pub(crate) fn last_use(&self, row: LutRow) -> u64 {
-            self.rows[row_idx(row.0)].last_use
-        }
-
-        /// Live index entries, one per held row.
-        #[cfg(test)]
-        pub(crate) fn index_len(&self) -> usize {
-            self.index.len()
-        }
-
-        #[cfg(test)]
+    impl RowTable {
         pub(crate) const fn max_rows(&self) -> u32 {
             self.config.max_rows
         }
 
         /// `register` calls so far, accumulated for the table's life; read a delta.
-        #[cfg(test)]
         pub(crate) fn registrations(&self) -> u32 {
             self.counters.counts().registrations
         }

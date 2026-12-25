@@ -1617,38 +1617,11 @@ fn singleton_id<S: 'static>() -> WidgetId {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    use crate::theme::Theme;
-
-    #[cfg(test)]
-    use crate::animation::AnimationMap;
-    #[cfg(test)]
-    use crate::input::Input;
     use crate::layout::Layout;
-    #[cfg(test)]
-    use crate::layout::plane_layout::PlaneLayout;
-    #[cfg(test)]
-    use crate::primitives::geometry::rect::Rect;
-    #[cfg(test)]
-    use crate::primitives::input::pointer::PointerEvent;
-    #[cfg(test)]
-    use crate::scene::endpoint::Endpoint;
     use crate::scene::forest::Forest;
-    #[cfg(test)]
-    use crate::scene::plane::Plane;
-    #[cfg(test)]
-    use crate::scene::tree::Tree;
-    #[cfg(test)]
-    use crate::scene::tree::node_id::NodeId;
-    #[cfg(test)]
-    use crate::shape::record_store::RecordStore;
     use crate::text::shaper::TextShaper;
+    use crate::theme::Theme;
     use crate::ui::Ui;
-    #[cfg(test)]
-    use crate::ui::frame_runtime::FrameRuntime;
-    #[cfg(test)]
-    use crate::window::window_frame_state::WindowFrameState;
-    #[cfg(test)]
-    use crate::window::window_requests::WindowRequests;
 
     impl Ui {
         pub(crate) const fn forest(&self) -> &Forest {
@@ -1674,9 +1647,38 @@ pub(crate) mod internals {
             let hover_moved = self.input.settle();
             self.input.admit_held(self.double_click_interval()) || hover_moved
         }
-    }
 
-    #[cfg(test)]
+        /// How many explicit-id collisions this frame outlined in magenta, for a scene's own test.
+        pub const fn explicit_id_collision_count(&self) -> usize {
+            self.forest.collisions.len()
+        }
+
+        /// The shown theme, for in-place edits. Gated: apps build a [`Theme`] and call
+        /// [`set_scheme_theme`](Ui::set_scheme_theme). Copy-on-write, so a handle from [`Ui::theme`]
+        /// keeps its values.
+        pub fn theme_mut(&mut self) -> &mut Theme {
+            self.window_theme.edit()
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::animation::AnimationMap;
+    use crate::input::Input;
+    use crate::layout::plane_layout::PlaneLayout;
+    use crate::primitives::geometry::rect::Rect;
+    use crate::primitives::input::pointer::PointerEvent;
+    use crate::scene::endpoint::Endpoint;
+    use crate::scene::plane::Plane;
+    use crate::scene::tree::Tree;
+    use crate::scene::tree::node_id::NodeId;
+    use crate::shape::record_store::RecordStore;
+    use crate::ui::Ui;
+    use crate::ui::frame_runtime::FrameRuntime;
+    use crate::window::window_frame_state::WindowFrameState;
+    use crate::window::window_requests::WindowRequests;
+
     impl Ui {
         pub(crate) const fn record_store(&self) -> &RecordStore {
             &self.forest.record_store
@@ -1721,20 +1723,6 @@ pub(crate) mod internals {
 
         pub(crate) fn captured_pointer_events(&self) -> &[PointerEvent] {
             self.input.pointer_events_at(self.forest.cur_plane())
-        }
-    }
-
-    impl Ui {
-        /// How many explicit-id collisions this frame outlined in magenta, for a scene's own test.
-        pub const fn explicit_id_collision_count(&self) -> usize {
-            self.forest.collisions.len()
-        }
-
-        /// The shown theme, for in-place edits. Gated: apps build a [`Theme`] and call
-        /// [`set_scheme_theme`](Ui::set_scheme_theme). Copy-on-write, so a handle from [`Ui::theme`]
-        /// keeps its values.
-        pub fn theme_mut(&mut self) -> &mut Theme {
-            self.window_theme.edit()
         }
     }
 }

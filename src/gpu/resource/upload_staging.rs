@@ -68,20 +68,8 @@ impl UploadStaging {
         })
     }
 
-    /// Unmap the belt's chunks and the oversize buffers for the submit; the copy commands keep the
-    /// buffers alive. For a bench that recalls on its own; the backend recalls on submit.
-    #[cfg(feature = "internals")]
-    pub(crate) fn finish(&mut self) {
-        self.belt.finish();
-        self.unmap_oversize();
-    }
-
-    #[cfg(feature = "internals")]
-    pub(crate) fn recall(&mut self) {
-        self.belt.recall();
-    }
-
-    /// [`Self::finish`], and recall the belt's chunks when the submit of `encoder` completes.
+    /// Unmap the belt's chunks and the oversize buffers for the submit, and recall the chunks when
+    /// the submit of `encoder` completes; the copy commands keep the buffers alive.
     pub(crate) fn finish_and_recall_on_submit(&mut self, encoder: &wgpu::CommandEncoder) {
         self.unmap_oversize();
         self.belt.finish_and_recall_on_submit(encoder);
@@ -91,6 +79,24 @@ impl UploadStaging {
     fn unmap_oversize(&mut self) {
         for buffer in self.oversize.drain(..) {
             buffer.unmap();
+        }
+    }
+}
+
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
+    use crate::gpu::resource::upload_staging::UploadStaging;
+
+    impl UploadStaging {
+        /// Unmap the belt's chunks and the oversize buffers for the submit; the copy commands keep the
+        /// buffers alive. For a bench that recalls on its own; the backend recalls on submit.
+        pub(crate) fn finish(&mut self) {
+            self.belt.finish();
+            self.unmap_oversize();
+        }
+
+        pub(crate) fn recall(&mut self) {
+            self.belt.recall();
         }
     }
 }

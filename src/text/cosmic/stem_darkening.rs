@@ -234,7 +234,7 @@ fn bisector_shift(edges: Edges) -> Vec2 {
 }
 
 #[cfg(test)]
-mod internals {
+mod test_internals {
     use super::*;
 
     impl StemDarkening {

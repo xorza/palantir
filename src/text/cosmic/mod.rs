@@ -787,25 +787,6 @@ pub(super) fn first_family(
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use super::*;
-    #[cfg(test)]
-    use crate::text::cosmic::counters::CacheCounts;
-    #[cfg(test)]
-    use crate::text::glyph_font::GlyphFont;
-    #[cfg(test)]
-    use crate::text::request::internals::TestShape;
-    #[cfg(test)]
-    use crate::text::root::internals::TestMeasure;
-    #[cfg(test)]
-    use crate::text::shaping_font::ShapingFont;
-    #[cfg(test)]
-    use crate::text::wrap::{TextWrap, WrapCommit};
-
-    #[cfg(test)]
-    #[derive(Debug)]
-    pub(crate) struct Truncated {
-        pub(crate) fitted: TestMeasure,
-        pub(crate) unbounded: TestMeasure,
-    }
 
     impl Default for CosmicMeasure {
         fn default() -> Self {
@@ -814,33 +795,51 @@ pub(crate) mod internals {
     }
 
     impl CosmicMeasure {
+        pub(crate) fn cache_len(&self) -> usize {
+            self.cache.len()
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use super::*;
+    use crate::text::cosmic::counters::CacheCounts;
+    use crate::text::glyph_font::GlyphFont;
+    use crate::text::request::test_internals::TestShape;
+    use crate::text::root::test_internals::TestMeasure;
+    use crate::text::shaping_font::ShapingFont;
+    use crate::text::wrap::{TextWrap, WrapCommit};
+
+    #[derive(Debug)]
+    pub(crate) struct Truncated {
+        pub(crate) fitted: TestMeasure,
+        pub(crate) unbounded: TestMeasure,
+    }
+
+    impl CosmicMeasure {
         /// A load whose every family name `named` refuses, as a font whose names are all too
         /// long loads.
-        #[cfg(test)]
         pub(crate) fn load_font_unnamed(&mut self, source: FontSource) -> FontLoadError {
             self.load_font_as(source, |_| None)
                 .expect_err("no name is admitted")
         }
 
-        #[cfg(test)]
         pub(crate) fn face_count(&self) -> usize {
             self.font_system.db().len()
         }
 
         /// The run resident under `key`, whatever text it holds, for a test that watches
         /// residency.
-        #[cfg(test)]
         pub(crate) fn resident_run(&self, key: TextShapeKey) -> Option<ShapedRun<'_>> {
             self.cache.resident_run(key)
         }
 
-        #[cfg(test)]
         pub(crate) fn measure(&mut self, text: &str, shape: TestShape) -> TestMeasure {
             let request = shape.request_in(&self.families, text, LineFit::Wrap);
             self.measure_with_fit_key(request)
         }
 
-        #[cfg(test)]
         fn measure_with_fit_key(&mut self, request: TextShapeRequest<'_>) -> TestMeasure {
             let key = request.key;
             match key.max_width() {
@@ -856,7 +855,6 @@ pub(crate) mod internals {
         /// `text` under `fit`, bound to the shape's width through `TextWrap::commit` as
         /// production binds it, so a run that fits whole keeps its unbounded shape; the unbounded
         /// probe it cuts from must be resident.
-        #[cfg(test)]
         pub(crate) fn measure_with_fit(
             &mut self,
             text: &str,
@@ -886,7 +884,6 @@ pub(crate) mod internals {
         }
 
         /// `text` under `fit`, after the unbounded probe it cuts from.
-        #[cfg(test)]
         pub(crate) fn truncate(&mut self, text: &str, shape: TestShape, fit: LineFit) -> Truncated {
             let unbounded = self.measure(text, shape.unbounded());
             let fitted = self.measure_with_fit(text, shape, fit);
@@ -894,7 +891,6 @@ pub(crate) mod internals {
         }
 
         /// [`Self::truncate`]'s fitted measure alone.
-        #[cfg(test)]
         pub(crate) fn measure_truncated(
             &mut self,
             text: &str,
@@ -904,23 +900,16 @@ pub(crate) mod internals {
             self.truncate(text, shape, fit).fitted
         }
 
-        pub(crate) fn cache_len(&self) -> usize {
-            self.cache.len()
-        }
-
-        #[cfg(test)]
         pub(crate) fn pending_tickets(&self) -> usize {
             self.cache.pending_tickets()
         }
 
-        #[cfg(test)]
         pub(crate) fn cached_extent(&self, key: TextShapeKey) -> Option<TextExtent> {
             self.cache.extent(key)
         }
 
         /// A measurer over an empty database, so a case can watch a family go from unresolvable to
         /// resolved.
-        #[cfg(test)]
         pub(crate) fn with_no_fonts() -> Self {
             Self::over(FontSystem::new_with_locale_and_db(
                 "en-US".to_owned(),
@@ -928,39 +917,32 @@ pub(crate) mod internals {
             ))
         }
 
-        #[cfg(test)]
         pub(crate) fn recycle_pool_len(&self) -> usize {
             self.cache.recycle_pool_len()
         }
 
-        #[cfg(test)]
         pub(crate) fn entries_capacity(&self) -> usize {
             self.cache.entries_capacity()
         }
 
-        #[cfg(test)]
         pub(crate) fn kept_capacity(&self) -> usize {
             self.cache.kept_capacity()
         }
 
-        #[cfg(test)]
         pub(crate) fn recycle_pool_capacity(&self) -> usize {
             self.cache.recycle_pool_capacity()
         }
 
-        #[cfg(test)]
         pub(crate) fn kept_len(&self) -> usize {
             self.cache.kept_len()
         }
 
-        #[cfg(test)]
         pub(crate) fn cache_counts(&self) -> CacheCounts {
             self.cache.counts()
         }
 
         /// The face cosmic-text shaped `text` with, as its database id; widths can't prove a font
         /// mapping since two faces can share an advance.
-        #[cfg(test)]
         fn shaped_face(&mut self, text: &str, face: GlyphFont) -> Option<fontdb::ID> {
             let face = ShapingFont::new(face, &self.families);
             let key = TextShapeKey::for_text(text, face).expect("a fixture face is usable");
@@ -972,7 +954,6 @@ pub(crate) mod internals {
             Some(buf.layout_runs().next()?.glyphs.first()?.font_id)
         }
 
-        #[cfg(test)]
         pub(crate) fn resolved_family(&mut self, text: &str, face: GlyphFont) -> Option<String> {
             let id = self.shaped_face(text, face)?;
             self.font_system
@@ -982,7 +963,6 @@ pub(crate) mod internals {
         }
 
         /// The PostScript name of [`Self::shaped_face`]: which file won.
-        #[cfg(test)]
         pub(crate) fn resolved_post_script_name(
             &mut self,
             text: &str,

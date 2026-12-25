@@ -375,7 +375,7 @@ pub(super) struct PressRun {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::input::capture::{Capture, PressRun};
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::input::pointer::PointerKind;

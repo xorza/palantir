@@ -61,11 +61,11 @@ fn a_material_out_of_its_kinds_panics_where_it_enters() {
     ] {
         for entry in ["rect", "circle", "triangle"] {
             let panic = std::panic::catch_unwind(|| match entry {
-                "rect" => _ = shape::internals::check(&Shape::rect(), material.clone()),
-                "circle" => _ = shape::internals::check(&Shape::circle(), material.clone()),
+                "rect" => _ = shape::test_internals::check(&Shape::rect(), material.clone()),
+                "circle" => _ = shape::test_internals::check(&Shape::circle(), material.clone()),
                 _ => {
                     let triangle = Shape::triangle(Vec2::ZERO, Vec2::X, Vec2::Y);
-                    _ = shape::internals::check(&triangle, material.clone());
+                    _ = shape::test_internals::check(&triangle, material.clone());
                 }
             })
             .expect_err(entry);

@@ -62,7 +62,7 @@ impl KeyPress {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::keyboard::key_press::KeyPress;
     use crate::primitives::input::keyboard::key_text::KeyText;

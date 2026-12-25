@@ -104,20 +104,10 @@ impl TextBackend {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    #[cfg(test)]
-    use crate::common::counters::CounterSet;
     use crate::gpu::atlas::AtlasPool;
-    #[cfg(test)]
-    use crate::gpu::raster::raster_atlas::counters::AtlasCounts;
     use crate::gpu::raster::text_backend::TextBackend;
 
     impl TextBackend {
-        /// The glyph atlas's eviction and growth counts so far.
-        #[cfg(test)]
-        pub(crate) fn atlas_counts(&self) -> AtlasCounts {
-            self.pass.atlas.counters.counts()
-        }
-
         /// One frame boundary as a window's submit and its next record pass drive it, for harnesses
         /// with no `Ui`: the drain and this side's sweep at the clock the frame prepared at, then
         /// the shared text clock ticks.
@@ -125,6 +115,20 @@ pub(crate) mod internals {
             self.drop_evicted(pool);
             self.end_frame(pool);
             self.shaper.tick_frame();
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::common::counters::CounterSet;
+    use crate::gpu::raster::raster_atlas::counters::AtlasCounts;
+    use crate::gpu::raster::text_backend::TextBackend;
+
+    impl TextBackend {
+        /// The glyph atlas's eviction and growth counts so far.
+        pub(crate) fn atlas_counts(&self) -> AtlasCounts {
+            self.pass.atlas.counters.counts()
         }
     }
 }

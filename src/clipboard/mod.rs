@@ -74,9 +74,9 @@ impl Clipboard {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::clipboard::Clipboard;
-    use crate::clipboard::clipboard_state::{Content, Held, OwnedContent, Primary};
+    use crate::clipboard::clipboard_state::{Content, Primary};
     use crate::clipboard::error::ClipboardError;
     use crate::primitives::paint::image::Image;
     use std::cell::RefCell;
@@ -131,16 +131,6 @@ pub(crate) mod internals {
     }
 
     impl Clipboard {
-        pub(crate) fn buffer_has_image(&self) -> bool {
-            matches!(
-                self.state.borrow().held,
-                Some(Held {
-                    content: OwnedContent::Image(_),
-                    ..
-                })
-            )
-        }
-
         pub(crate) fn over_scripted(primary: Scripted) -> Self {
             Self::new(Some(Primary::Scripted(primary)))
         }

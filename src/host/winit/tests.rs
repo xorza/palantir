@@ -48,7 +48,7 @@ fn run_result_preserves_normal_exit_and_prioritizes_host_failure() {
 #[ignore = "opens native windows, which a headless machine has none of"]
 fn a_surface_configured_on_a_lost_device_refuses_to_acquire() {
     let mut builder = EventLoop::builder();
-    platform::internals::any_thread(&mut builder);
+    platform::test_internals::any_thread(&mut builder);
     let event_loop = builder.build().unwrap();
     let window = || {
         #[expect(

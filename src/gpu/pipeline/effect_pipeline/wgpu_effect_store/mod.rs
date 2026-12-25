@@ -232,46 +232,4 @@ const fn halves(clipped: bool) -> &'static [Clipping] {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
-    use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
-    use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::{
-        FormatEffects, WgpuEffectStore,
-    };
-    use crate::primitives::identity::effect_id::EffectId;
-    use crate::renderer::render_buffer::effect_draw_row::EffectKey;
-    use crate::renderer::render_buffer::shape_form::ShapeForm;
-    use crate::renderer::render_buffer::template_cover::TemplateCover;
-
-    impl WgpuEffectStore {
-        /// Whether each loaded effect's pipeline of `form` has the half `clipping` binds built.
-        pub(crate) fn built_effects(&self, form: ShapeForm, clipping: Clipping) -> Vec<bool> {
-            (0..self.kinds.len())
-                .map(|idx| {
-                    let key = EffectKey {
-                        effect: EffectId::from_idx(idx),
-                        form,
-                        cover: TemplateCover::Whole,
-                    };
-                    self.built_alike(|format| &format.effects[key.slot()], clipping)
-                })
-                .collect()
-        }
-
-        /// Whether the half `clipping` binds of the pipeline `of` picks is built in every format.
-        fn built_alike(
-            &self,
-            of: impl Fn(&FormatEffects) -> &ClipVariant,
-            clipping: Clipping,
-        ) -> bool {
-            let formats = &self.formats;
-            assert!(!formats.is_empty(), "a frame drew to a format");
-            let built = |format| of(format).is_built(clipping);
-            let first = built(&formats[0]);
-            assert!(formats.iter().all(|format| built(format) == first));
-            first
-        }
-    }
-}
-
-#[cfg(test)]
 mod tests;

@@ -595,7 +595,7 @@ impl Ordering<'_> {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::renderer::frontend::composer::paint_order::{
         BatchState, CloseTally, ClosedText, GroupClose, PaintOrder, TierRun,
     };

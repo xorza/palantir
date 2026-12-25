@@ -101,7 +101,7 @@ impl Encoder {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::internals::paint_capture::PaintCapture;
     use crate::internals::scratch_report;
     use crate::renderer::backdrop_captures::{BackdropCaptures, BackdropDamage};

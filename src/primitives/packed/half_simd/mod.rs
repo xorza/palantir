@@ -182,17 +182,6 @@ impl hash::Hash for F16x4 {
     }
 }
 
-#[cfg(test)]
-pub(crate) mod internals {
-    use crate::primitives::packed::half_simd::F16x4;
-
-    impl F16x4 {
-        pub(crate) const fn from_bits(bits: [u16; 4]) -> Self {
-            Self(bits)
-        }
-    }
-}
-
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
 #[cfg(test)]

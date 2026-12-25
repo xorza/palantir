@@ -37,17 +37,22 @@ impl DamageCounters {
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::damage::counters::DamageCounters;
-    #[cfg(test)]
+
+    impl DamageCounters {
+        pub(crate) const fn subtree_skips(&self) -> u32 {
+            self.subtree_skips.count()
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::damage::counters::DamageCounters;
     use crate::scene::tree::node_id::NodeId;
 
     impl DamageCounters {
-        #[cfg(test)]
         pub(crate) fn dirty(&self) -> &[NodeId] {
             self.dirty.as_slice()
-        }
-
-        pub(crate) const fn subtree_skips(&self) -> u32 {
-            self.subtree_skips.count()
         }
     }
 }

@@ -232,8 +232,6 @@ impl BackdropWalk {
 pub(crate) mod internals {
     use crate::cascade::plane_backdrop::PlaneBackdrop;
     use crate::damage::backdrop_walk::BackdropWalk;
-    #[cfg(test)]
-    use crate::internals::scratch_report;
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::identity::backdrop_key::BackdropKey;
     use crate::primitives::identity::backdrop_keys::BackdropKeys;
@@ -252,14 +250,6 @@ pub(crate) mod internals {
             );
         }
 
-        #[cfg(test)]
-        pub(crate) fn scratch_bytes(&self) -> usize {
-            scratch_report::vec_bytes(&self.marks)
-                + scratch_report::vec_bytes(&self.runs)
-                + self.held.scratch_bytes()
-                + self.keys.scratch_bytes()
-        }
-
         /// [`Self::start_frame`] over `keys`, for a bench without a cascade.
         pub(crate) fn start_over(&mut self, keys: &BackdropKeys) {
             self.next_keys(keys);
@@ -275,6 +265,21 @@ pub(crate) mod internals {
                 backdrops.iter().map(|(at, backdrop)| (*at, backdrop)),
                 rects,
             )
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::damage::backdrop_walk::BackdropWalk;
+    use crate::internals::scratch_report;
+
+    impl BackdropWalk {
+        pub(crate) fn scratch_bytes(&self) -> usize {
+            scratch_report::vec_bytes(&self.marks)
+                + scratch_report::vec_bytes(&self.runs)
+                + self.held.scratch_bytes()
+                + self.keys.scratch_bytes()
         }
     }
 }

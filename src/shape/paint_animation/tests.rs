@@ -206,7 +206,7 @@ fn spin_angle_is_elapsed_times_speed_wrapped() {
     // 2 s in → 8.0 rad, wrapped into [0, TAU): 8 - TAU ≈ 1.7168.
     let wrapped = a.sample(START + Duration::from_secs(2)).rotation;
     let expect = 8.0_f32.rem_euclid(TAU);
-    domain::internals::assert_close(
+    domain::test_internals::assert_close(
         wrapped,
         expect,
         1e-6,

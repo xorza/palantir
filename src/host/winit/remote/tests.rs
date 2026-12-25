@@ -42,6 +42,14 @@ use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::window::window_token::WindowToken;
 
+impl<T: 'static> Remote<T> {
+    /// Check each wait every `tick`, so a test that outlasts one waits a few milliseconds.
+    const fn with_tick(mut self, tick: Duration) -> Self {
+        self.tick = tick;
+        self
+    }
+}
+
 const WINDOW: WindowToken = WindowToken(0);
 const SIZE: UVec2 = UVec2::new(320, 200);
 const TICK: Duration = Duration::from_millis(5);

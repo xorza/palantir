@@ -4,7 +4,7 @@ use crate::image_registry::texture_limit::TextureLimit;
 use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
-use crate::text::font_scope::internals::INTER;
+use crate::text::font_scope::test_internals::INTER;
 use crate::ui::Ui;
 use crate::ui::resources::{LoadEpochs, UiResources};
 use glam::UVec2;

@@ -39,7 +39,7 @@ use crate::widgets::tabs::reindex;
 use crate::widgets::tabs::tab_item::TabItem;
 use crate::widgets::tabs::tab_key::TabKey;
 use crate::widgets::tabs::tab_move::TabMove;
-use crate::widgets::tabs::tab_strip::internals::insertion_slot;
+use crate::widgets::tabs::tab_strip::test_internals::insertion_slot;
 use crate::widgets::tabs::tab_strip::{TabOverflow, TabStrip};
 use crate::widgets::tabs::tabbed_view::{TabbedView, TabbedViewResponse};
 use crate::widgets::text::Text;

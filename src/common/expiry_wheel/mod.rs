@@ -275,19 +275,19 @@ pub(crate) mod internals {
         pub(crate) const fn slots_for_keep(keep_frames: u64) -> u64 {
             Self::slots_for_horizon(keep_frames + 2)
         }
+    }
+}
 
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use super::*;
+
+    impl<K: Copy + Debug> ExpiryWheel<K> {
         /// Outstanding tickets across the ring. Violating the owner protocol still expires
         /// correctly but grows this and the per-frame drain without bound; `EncodedCache`'s and
         /// `CosmicMeasure`'s tests assert against it.
-        #[cfg(test)]
         pub(crate) fn pending(&self) -> usize {
             self.links.iter().map(|link| usize::from(link.len)).sum()
-        }
-
-        /// Chunks the pool has made, held by a bucket or free.
-        #[cfg(test)]
-        pub(crate) const fn chunks(&self) -> usize {
-            self.links.len()
         }
     }
 }

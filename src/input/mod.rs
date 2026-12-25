@@ -1058,7 +1058,7 @@ impl Input {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::input::Input;
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::input::scroll_targets::ScrollTargets;

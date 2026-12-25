@@ -659,10 +659,6 @@ pub(crate) mod internals {
     use crate::cascade::cascade_key::CascadeKey;
     use crate::cascade::cascade_source::CascadeSource;
     use crate::cascade::engine::{CascadeEngine, seal};
-    #[cfg(test)]
-    use crate::cascade::paint::Paint;
-    #[cfg(test)]
-    use crate::internals::scratch_report;
 
     impl CascadeEngine {
         /// Rebuilds every row from `source`, whatever the cascade holds.
@@ -670,14 +666,21 @@ pub(crate) mod internals {
             self.rebuild(source, cascade);
             seal(source.forest, CascadeKey::new(source), cascade);
         }
+    }
+}
 
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::cascade::engine::CascadeEngine;
+    use crate::cascade::paint::Paint;
+    use crate::internals::scratch_report;
+
+    impl CascadeEngine {
         /// The last node's rows the incremental walk recomputed.
-        #[cfg(test)]
         pub(crate) fn paint_rows(&self) -> &[Paint] {
             &self.paint_rows
         }
 
-        #[cfg(test)]
         pub(crate) fn scratch_bytes(&self) -> usize {
             let Self {
                 stack,

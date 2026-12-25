@@ -1024,23 +1024,14 @@ fn edge_u16(edge: u32) -> u16 {
     u16::try_from(edge).expect("a page edge fits the packer's")
 }
 
-#[cfg(feature = "internals")]
-pub(crate) mod internals {
-    #[cfg(test)]
+#[cfg(test)]
+pub(crate) mod test_internals {
     use crate::gpu::atlas::atlas_handle::AtlasHandle;
-    #[cfg(test)]
-    use crate::gpu::atlas::page_list::PageList;
-    #[cfg(test)]
-    use crate::gpu::atlas::page_list::PageListConfig;
+    use crate::gpu::atlas::page_list::{PageList, PageListConfig};
 
-    #[cfg(test)]
     impl PageList {
         pub(crate) const fn config(&self) -> PageListConfig {
             self.config
-        }
-
-        pub(crate) fn draining(&self) -> Option<usize> {
-            self.draining.map(|drain| usize::from(drain.page))
         }
 
         pub(crate) fn last_use(&self, handle: AtlasHandle) -> Option<u64> {

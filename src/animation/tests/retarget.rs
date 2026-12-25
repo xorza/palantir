@@ -128,7 +128,7 @@ fn each_target_starts_the_model_it_comes_with() {
     );
     let t = f64::from(0.016_f32);
     let from_rest = 2.0 - 1.625 * (-13.0 * t).libm_exp() * (t.libm_cos() + 13.0 * t.libm_sin());
-    domain::internals::assert_close(
+    domain::test_internals::assert_close(
         spring_result.value,
         from_rest,
         2.4e-7,

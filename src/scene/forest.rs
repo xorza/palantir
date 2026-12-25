@@ -368,20 +368,46 @@ pub(crate) struct AddedSlot {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    #[cfg(test)]
+    use crate::primitives::identity::widget_id::WidgetId;
+    use crate::scene::forest::Forest;
+    use crate::scene::plane::Plane;
+    use crate::shape::record::ShapeRecord;
+
+    impl Forest {
+        /// The bytes of text the node carrying `id` on `plane` recorded this pass, its
+        /// descendants' included; 0 where no node carries it.
+        pub(crate) fn text_len_of(&self, plane: impl Into<Plane>, id: WidgetId) -> usize {
+            let tree = &self.trees[plane.into()];
+            let Some(node) = tree
+                .records
+                .widget_id()
+                .iter()
+                .position(|node_id| *node_id == id)
+            else {
+                return 0;
+            };
+            tree.shapes.records[tree.records.shape_span()[node].range()]
+                .iter()
+                .map(|record| match record {
+                    ShapeRecord::Text { text, .. } => text.span.len as usize,
+                    _ => 0,
+                })
+                .sum()
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
     use crate::internals::scratch_report;
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::scene::forest::Forest;
     use crate::scene::plane::Plane;
-    #[cfg(test)]
     use crate::scene::tree::node_id::NodeId;
-    #[cfg(test)]
     use crate::scene::tree::recording_scratch::RecordingScratch;
-    use crate::shape::record::ShapeRecord;
 
     impl Forest {
         /// Record's ancestor stacks and plane stack; the rest is what record hands later phases.
-        #[cfg(test)]
         pub(crate) fn scratch_bytes(&self) -> usize {
             let Self {
                 trees: _,
@@ -403,28 +429,6 @@ pub(crate) mod internals {
             open_frames + scratch_report::vec_bytes(plane_stack)
         }
 
-        /// The bytes of text the node carrying `id` on `plane` recorded this pass, its
-        /// descendants' included; 0 where no node carries it.
-        pub(crate) fn text_len_of(&self, plane: impl Into<Plane>, id: WidgetId) -> usize {
-            let tree = &self.trees[plane.into()];
-            let Some(node) = tree
-                .records
-                .widget_id()
-                .iter()
-                .position(|node_id| *node_id == id)
-            else {
-                return 0;
-            };
-            tree.shapes.records[tree.records.shape_span()[node].range()]
-                .iter()
-                .map(|record| match record {
-                    ShapeRecord::Text { text, .. } => text.span.len as usize,
-                    _ => 0,
-                })
-                .sum()
-        }
-
-        #[cfg(test)]
         pub(crate) fn node_for_widget_id(&self, plane: impl Into<Plane>, id: WidgetId) -> NodeId {
             let idx = self.trees[plane.into()]
                 .records

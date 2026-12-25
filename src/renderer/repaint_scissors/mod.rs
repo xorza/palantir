@@ -154,7 +154,7 @@ fn logical_rect_to_physical_scissor(r: Rect, display: &Display) -> Option<URect>
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::primitives::geometry::urect::URect;
     use crate::renderer::repaint_scissors::{PartialScissors, RepaintScissors};
     use tinyvec::ArrayVec;

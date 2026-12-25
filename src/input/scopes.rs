@@ -256,7 +256,7 @@ fn live_scopes<'a>(
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::input::scopes::Scopes;
 
     impl Scopes {

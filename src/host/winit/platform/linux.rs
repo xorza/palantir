@@ -295,7 +295,7 @@ fn portal_change(
 }
 
 #[cfg(test)]
-pub(super) mod internals {
+pub(super) mod test_internals {
     use winit::event_loop::EventLoopBuilder;
     use winit::platform::wayland::EventLoopBuilderExtWayland;
     use winit::platform::x11::EventLoopBuilderExtX11;

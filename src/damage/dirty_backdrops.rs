@@ -29,7 +29,7 @@ impl DirtyBackdrops {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::damage::dirty_backdrops::DirtyBackdrops;
     use crate::primitives::identity::backdrop_key::BackdropKey;
 

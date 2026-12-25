@@ -275,7 +275,7 @@ fn kernel_variance(radius: usize, sigma: f64) -> KernelVariance {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::cascade::blur_plan::BlurPlan;
     use crate::primitives::math::libm_ext::Libm;
 
@@ -344,7 +344,7 @@ pub(crate) mod internals {
         usize::try_from(if m < n { m } else { 2 * n - 1 - m }).unwrap()
     }
 
-    pub(crate) fn cubic_bspline(t: f64) -> f64 {
+    fn cubic_bspline(t: f64) -> f64 {
         let t = t.abs();
         if t < 1.0 {
             (4.0 - 6.0 * t * t + 3.0 * t * t * t) / 6.0

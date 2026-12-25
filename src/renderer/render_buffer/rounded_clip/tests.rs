@@ -5,7 +5,7 @@ use crate::gpu::test_gpu::headless_test_gpu;
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
 use crate::icons::icon_table::IconTable;
-use crate::icons::internals::ONE_COLOR;
+use crate::icons::test_internals::ONE_COLOR;
 use crate::image_registry::image_handle::ImageHandle;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;

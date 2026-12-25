@@ -1,5 +1,5 @@
-use crate::clipboard::internals;
-use crate::host::harness::internals::Passes;
+use crate::clipboard::test_internals;
+use crate::host::harness::test_internals::Passes;
 use crate::primitives::input::pointer::PointerButton;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::editable_label::EditableLabel;
@@ -183,11 +183,11 @@ fn clipboard_shortcuts_apply_keypresses() {
     assert_eq!(text2, typed, "non-primary must not paste");
 
     // A system clipboard that refuses the copy leaves it in process, so a cut still cuts.
-    let refusing = internals::ScriptedState {
+    let refusing = test_internals::ScriptedState {
         reject_writes: true,
-        ..internals::ScriptedState::default()
+        ..test_internals::ScriptedState::default()
     };
-    let refusing = FieldKeys::new(Clipboard::over_scripted(internals::Scripted(Rc::new(
+    let refusing = FieldKeys::new(Clipboard::over_scripted(test_internals::Scripted(Rc::new(
         RefCell::new(refusing),
     ))));
     let mut cut_text = String::from("hello");
@@ -202,11 +202,11 @@ fn clipboard_shortcuts_apply_keypresses() {
 
     // A clipboard that cannot answer is not empty: a system clipboard refusing every read, with
     // nothing copied in process to answer for it.
-    let unreadable = internals::ScriptedState {
+    let unreadable = test_internals::ScriptedState {
         reject_reads: true,
-        ..internals::ScriptedState::default()
+        ..test_internals::ScriptedState::default()
     };
-    let rejecting = FieldKeys::new(Clipboard::over_scripted(internals::Scripted(Rc::new(
+    let rejecting = FieldKeys::new(Clipboard::over_scripted(test_internals::Scripted(Rc::new(
         RefCell::new(unreadable),
     ))));
     let mut rejected_text = String::from("hello");

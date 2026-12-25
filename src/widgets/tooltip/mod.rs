@@ -278,23 +278,4 @@ pub struct TooltipResponse {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
-    use crate::widgets::tooltip::TooltipState;
-    use std::time::Duration;
-
-    impl TooltipState {
-        pub(crate) const fn is_visible(&self) -> bool {
-            matches!(self, Self::Visible)
-        }
-
-        pub(crate) const fn hover_started_at(&self) -> Option<Duration> {
-            match self {
-                Self::Hovering { since } => Some(*since),
-                Self::Idle | Self::Visible | Self::Dismissed => None,
-            }
-        }
-    }
-}
-
-#[cfg(test)]
 mod tests;

@@ -13,7 +13,7 @@ use crate::primitives::identity::backdrop_key::BackdropKey;
 use crate::primitives::identity::effect_id::EffectId;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::renderer::backdrop_captures::{BackdropTicket, TicketResult};
-use crate::renderer::frontend::composer::paint_order::internals::{Closes, GroupCloses};
+use crate::renderer::frontend::composer::paint_order::test_internals::{Closes, GroupCloses};
 use crate::renderer::frontend::composer::tests::support::{
     clip, draw, draw_marked, effect, listed, params, run, survivor_calls, text,
 };

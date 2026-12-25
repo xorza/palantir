@@ -1,5 +1,12 @@
 use super::*;
 
+impl<K: Copy + Debug> ExpiryWheel<K> {
+    /// Chunks the pool has made, held by a bucket or free.
+    const fn chunks(&self) -> usize {
+        self.links.len()
+    }
+}
+
 /// Keys alone, in fire order; serials have their own cases.
 fn fired(wheel: &mut ExpiryWheel<u32>, frame: u64) -> Vec<u32> {
     fired_with_serials(wheel, frame)

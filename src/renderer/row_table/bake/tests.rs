@@ -14,7 +14,7 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::color::oklab::Oklab;
 use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::math::domain;
-use crate::primitives::math::domain::internals::assert_close;
+use crate::primitives::math::domain::test_internals::assert_close;
 use crate::primitives::math::libm_ext::Libm;
 use crate::renderer::row_table::bake::{self, LUT_ROW_TEXELS, LutRowTexels};
 use std::collections::HashSet;

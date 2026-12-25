@@ -88,7 +88,7 @@ pub(crate) enum Drained {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::common::typed_stores::TypedStores;
 
     impl<F: ?Sized> TypedStores<F> {

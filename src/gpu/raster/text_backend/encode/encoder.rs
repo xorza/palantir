@@ -166,7 +166,7 @@ impl TextEncoder {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::gpu::raster::text_backend::encode::cache::EncodedCache;
     use crate::gpu::raster::text_backend::encode::encoder::TextEncoder;
 

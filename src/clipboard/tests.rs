@@ -1,12 +1,25 @@
+use crate::clipboard::clipboard_state::{Held, OwnedContent};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::clipboard::Clipboard;
 use crate::clipboard::error::ClipboardError;
-use crate::clipboard::internals::{Scripted, ScriptedState};
+use crate::clipboard::test_internals::{Scripted, ScriptedState};
 use crate::primitives::paint::image::Image;
 use glam::UVec2;
 use std::error;
+
+impl Clipboard {
+    fn buffer_has_image(&self) -> bool {
+        matches!(
+            self.state.borrow().held,
+            Some(Held {
+                content: OwnedContent::Image(_),
+                ..
+            })
+        )
+    }
+}
 
 #[test]
 fn memory_clipboards_roundtrip_and_are_isolated() {

@@ -365,7 +365,7 @@ impl Drop for MemoryPressureWatch {
 }
 
 #[cfg(test)]
-pub(super) mod internals {
+pub(super) mod test_internals {
     use winit::event_loop::EventLoopBuilder;
 
     /// Nothing to allow: AppKit runs an event loop on the main thread alone, so a test that

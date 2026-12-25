@@ -5,9 +5,8 @@ use crate::driver::agent_window::AgentWindow;
 use crate::driver::error::{LocateError, PlayError, StepError};
 use crate::driver::locator::{Found, Locator};
 use crate::gpu::device::gpu_wait::GpuWait;
-use crate::gpu::test_gpu::{
-    headless_test_gpu, isolated_headless_test_gpu, isolated_headless_test_gpu_capped,
-};
+use crate::gpu::test_gpu::test_internals::isolated_headless_test_gpu_capped;
+use crate::gpu::test_gpu::{headless_test_gpu, isolated_headless_test_gpu};
 use crate::host::harness::harness_builder::HarnessDepth;
 use crate::host::harness::{Harness, device_answered};
 use crate::input::capture::DOUBLE_CLICK_INTERVAL;
@@ -37,7 +36,7 @@ use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
 use crate::window::screenshot::MAX_PENDING_SCREENSHOTS;
 use crate::window::window_commands::WindowCommand;
-use crate::window::window_commands::internals::Seen;
+use crate::window::window_commands::test_internals::Seen;
 use crate::window::window_config::WindowConfig;
 use crate::window::window_token::WindowToken;
 use glam::{UVec2, Vec2};

@@ -248,21 +248,9 @@ impl HarnessBuilder {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    #[cfg(test)]
-    use crate::host::harness::Harness;
     use crate::host::harness::harness_builder::HarnessBuilder;
-    #[cfg(test)]
-    use crate::host::harness::harness_builder::HarnessDepth;
-    #[cfg(test)]
-    use crate::host::host_cpu::HostCpu;
-    #[cfg(test)]
-    use crate::renderer::row_table::RowTable;
     use crate::text::shaper::TextShaper;
-    #[cfg(test)]
-    use crate::ui::resources::UiResources;
     use crate::ui::window_frames::present::present_strategy::PresentStrategy;
-    #[cfg(test)]
-    use crate::window::window_token::WindowToken;
 
     impl HarnessBuilder {
         /// Shape with the mono fallback: deterministic metrics that tests compute by hand, wrong
@@ -278,8 +266,17 @@ pub(crate) mod internals {
             self
         }
     }
+}
 
-    #[cfg(test)]
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::host::harness::Harness;
+    use crate::host::harness::harness_builder::{HarnessBuilder, HarnessDepth};
+    use crate::host::host_cpu::HostCpu;
+    use crate::renderer::row_table::RowTable;
+    use crate::ui::resources::UiResources;
+    use crate::window::window_token::WindowToken;
+
     impl HarnessBuilder {
         pub(crate) fn build_over(self, resources: UiResources, token: WindowToken) -> Harness {
             let cpu = HostCpu::over(resources, &self.settings.options, self.settings.preferences);

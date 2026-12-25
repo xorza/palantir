@@ -6,7 +6,7 @@ use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::atlas::tenant::Tenant;
 use crate::gpu::pipeline::raster_pipeline::raster_quad::RasterQuad;
-use crate::gpu::raster::raster_atlas::internals::unplaced_dies_at;
+use crate::gpu::raster::raster_atlas::test_internals::unplaced_dies_at;
 use crate::gpu::raster::raster_pass::RasterDraw;
 use crate::gpu::raster::text_backend::TextBackend;
 use crate::gpu::raster::text_backend::encode::cache::{ENCODED_CACHE_KEEP_FRAMES, EncodedGlyph};

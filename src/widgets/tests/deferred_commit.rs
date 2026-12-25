@@ -3,7 +3,7 @@
 //! the final value.
 
 use crate::host::harness::Harness;
-use crate::host::harness::internals::Passes;
+use crate::host::harness::test_internals::Passes;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::identity::widget_id::WidgetId;

@@ -1,7 +1,7 @@
 //! Splitter divider drag: pointer→ratio mapping, clamping at stops, pane re-layout, resize cursor.
 
 use crate::host::harness::Harness;
-use crate::host::harness::internals::Passes;
+use crate::host::harness::test_internals::Passes;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;

@@ -2,7 +2,7 @@ use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::easing::Easing;
 use crate::driver::agent_window::AgentWindow;
 use crate::host::harness::Harness;
-use crate::primitives::math::domain::internals::assert_close;
+use crate::primitives::math::domain::test_internals::assert_close;
 use crate::primitives::math::lerp::Lerp;
 use crate::theme::Theme;
 

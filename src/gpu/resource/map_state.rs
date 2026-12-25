@@ -86,7 +86,7 @@ impl MapState {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::gpu::resource::map_state::{FAILED, MAPPED, MapState, PENDING};
     use std::sync::Arc;
     use std::sync::atomic::AtomicU32;

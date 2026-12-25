@@ -21,7 +21,7 @@ use crate::shape::paint_animation::PaintRepeat;
 use crate::shape::record::ShapeRecord;
 use crate::text::RENDERED_RUN_KEEP_FRAMES;
 use crate::text::font_family::FontFamily;
-use crate::text::font_scope::internals::{INTER, MONO};
+use crate::text::font_scope::test_internals::{INTER, MONO};
 use crate::text::font_slant::FontSlant;
 use crate::text::font_weight::FontWeight;
 use crate::text::glyph_font::GlyphFont;

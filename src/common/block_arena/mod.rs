@@ -176,7 +176,7 @@ counter_snapshot! {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use super::*;
 
     impl<T, const GRANULE: u32> BlockArena<T, GRANULE> {

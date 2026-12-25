@@ -126,10 +126,6 @@ impl Frontend {
 pub(crate) mod internals {
     use crate::image_registry::texture_limit::TextureLimit;
     use crate::renderer::frontend::BuildPlan;
-    #[cfg(test)]
-    use crate::renderer::frontend::composer::paint_order::internals::GroupCloses;
-    #[cfg(test)]
-    use crate::renderer::frontend::{FrameScene, Frontend};
     use crate::renderer::render_plan::RenderPlan;
     use crate::renderer::row_table::RowTable;
     use std::num::NonZeroU32;
@@ -149,8 +145,16 @@ pub(crate) mod internals {
             }
         }
     }
+}
 
-    #[cfg(test)]
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::renderer::frontend::composer::paint_order::test_internals::GroupCloses;
+    use crate::renderer::frontend::internals::TEST_TEXTURE_LIMIT;
+    use crate::renderer::frontend::{BuildPlan, FrameScene, Frontend};
+    use crate::renderer::render_plan::RenderPlan;
+    use crate::renderer::row_table::RowTable;
+
     impl Frontend {
         /// A frontend attached at [`TEST_TEXTURE_LIMIT`].
         pub(crate) fn for_test() -> Self {

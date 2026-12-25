@@ -27,7 +27,6 @@ use crate::shape::geometry::placed_stroke::PlacedStroke;
 use crate::shape::geometry::point_placement::PointPlacement;
 use crate::shape::geometry::stroke_geometry::StrokeGeometry;
 use crate::shape::geometry::triangle_geometry::PlacedTriangle;
-use crate::shape::internals;
 use crate::shape::paint::closed_paint::ClosedPaint;
 use crate::shape::paint::curve_ramp::CurveRamp;
 use crate::shape::paint::lowered_brush::LoweredBrush;
@@ -36,6 +35,7 @@ use crate::shape::paint::lowered_stroke::LoweredStroke;
 use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::RecordStore;
 use crate::shape::sealed::DrawWith;
+use crate::shape::test_internals;
 use crate::text::font_slant::FontSlant;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::wrap::TextWrap;
@@ -47,7 +47,7 @@ mod builders;
 
 /// The record a shape and its paint lower to, in a store of its own.
 fn lower<S: DrawWith<P>, P>(pair: (S, P)) -> Option<ShapeRecord> {
-    internals::record(&mut RecordStore::default(), pair)
+    test_internals::record(&mut RecordStore::default(), pair)
 }
 
 #[test]
@@ -177,12 +177,12 @@ fn triangle_noop_rejects_scale_relative_zero_area_without_winding_bias() {
 fn a_triangle_records_its_gradient_as_a_rect_does() {
     let gradient = Gradient::linear(0.5, [RgbaF32::WHITE, RgbaF32::BLACK]);
     let triangle = Shape::triangle(Vec2::ZERO, Vec2::X * 4.0, Vec2::Y * 4.0);
-    let _ = internals::check(&triangle, gradient.clone());
+    let _ = test_internals::check(&triangle, gradient.clone());
     let mut store = RecordStore::default();
     let Some(ShapeRecord::Closed {
         geometry: ClosedGeometry::Triangle(_),
         paint: ClosedPaint::Fill(LoweredPaint { fill, .. }),
-    }) = internals::record(&mut store, (triangle, gradient.clone()))
+    }) = test_internals::record(&mut store, (triangle, gradient.clone()))
     else {
         panic!("a triangle of a gradient records a triangle quad");
     };
@@ -191,7 +191,7 @@ fn a_triangle_records_its_gradient_as_a_rect_does() {
         paint: ClosedPaint::Fill(LoweredPaint {
             fill: rect_fill, ..
         }),
-    }) = internals::record(&mut store, (Shape::rect(), gradient))
+    }) = test_internals::record(&mut store, (Shape::rect(), gradient))
     else {
         panic!("a rect of a gradient records a box");
     };
@@ -220,14 +220,14 @@ fn a_triangle_refuses_the_shadow_a_rect_casts() {
     ));
     let triangle = Shape::triangle(Vec2::ZERO, Vec2::X, Vec2::Y);
     let rect = Shape::rect();
-    let _ = internals::check(&rect, shadowed.clone());
-    let _ = internals::check(&rect, shadowed.clone().with_material(Material::blur(4.0)));
-    let _ = internals::check(&triangle, Paint::from(RgbaF32::WHITE));
+    let _ = test_internals::check(&rect, shadowed.clone());
+    let _ = test_internals::check(&rect, shadowed.clone().with_material(Material::blur(4.0)));
+    let _ = test_internals::check(&triangle, Paint::from(RgbaF32::WHITE));
     panic_probe::assert_panics_with("a triangle casts no shadow", || {
-        let _ = internals::check(&triangle, shadowed.clone());
+        let _ = test_internals::check(&triangle, shadowed.clone());
     });
     panic_probe::assert_panics_with("a triangle casts no shadow", || {
-        let _ = internals::check(
+        let _ = test_internals::check(
             &triangle,
             shadowed.clone().with_material(Material::blur(4.0)),
         );
@@ -243,7 +243,7 @@ fn a_triangle_wears_a_material_as_a_rect_does() {
 
     let paint = MaterialPaint::from(Material::blur(4.0));
     let triangle = Shape::triangle(Vec2::ZERO, Vec2::X * 4.0, Vec2::Y * 4.0);
-    let _ = internals::check(&triangle, paint.clone());
+    let _ = test_internals::check(&triangle, paint.clone());
     let Some(record) = lower((triangle, paint.clone())) else {
         panic!("a triangle of a material records it");
     };
@@ -310,7 +310,7 @@ fn triangle_rounding_keeps_the_edges() {
     for (radius, centers, clamped, expected_bbox) in cases {
         let shape =
             Shape::triangle(Vec2::ZERO, Vec2::new(30.0, 0.0), Vec2::new(0.0, 40.0)).radius(radius);
-        let record = internals::record(&mut store, (shape, RgbaF32::WHITE));
+        let record = test_internals::record(&mut store, (shape, RgbaF32::WHITE));
         let Some(ShapeRecord::Closed {
             geometry: ClosedGeometry::Triangle(geometry),
             paint: ClosedPaint::Fill(LoweredPaint { .. }),
@@ -445,14 +445,14 @@ fn text_noop_rejects_invalid_metrics() {
             None => shape,
         };
         assert!(
-            internals::record(&mut store, (shape, RgbaF32::WHITE)).is_some(),
+            test_internals::record(&mut store, (shape, RgbaF32::WHITE)).is_some(),
             "{label}: a visible run does not stop painting over its origin",
         );
     }
 
     let mut run = |text: &str, color| {
         let shape = Shape::text(text, GlyphFont::new(16.0));
-        internals::record(&mut store, (shape, color))
+        test_internals::record(&mut store, (shape, color))
     };
     assert!(
         run("hidden", RgbaF32::TRANSPARENT).is_some(),
@@ -475,7 +475,7 @@ fn text_noop_rejects_invalid_metrics() {
         .wrap(TextWrap::SingleLine)
         .align(Align::TOP_LEFT);
         assert_eq!(
-            internals::record(&mut store, (shape.clone(), RgbaF32::WHITE)).is_none(),
+            test_internals::record(&mut store, (shape.clone(), RgbaF32::WHITE)).is_none(),
             expected_noop,
             "{label}"
         );
@@ -494,7 +494,7 @@ fn text_records_each_input_form_as_one_run() {
     let mut store = RecordStore::default();
     let interned = store.text.intern("run");
     let font = GlyphFont::new(16.0);
-    let mut recorded = |text: TextInput<'_>| match internals::record(
+    let mut recorded = |text: TextInput<'_>| match test_internals::record(
         &mut store,
         (Shape::text(text, font), RgbaF32::WHITE),
     ) {
@@ -764,15 +764,15 @@ fn a_box_takes_each_paint_part_alone() {
     assert_eq!(Paint::from(border), Paint::NONE.with_border(border));
     assert_eq!(Paint::from(shadow), Paint::NONE.with_shadow(shadow));
     assert_eq!(
-        internals::check(&Shape::rect(), border),
+        test_internals::check(&Shape::rect(), border),
         Paint::NONE.with_border(border)
     );
     assert_eq!(
-        internals::check(&Shape::rect(), shadow),
+        test_internals::check(&Shape::rect(), shadow),
         Paint::NONE.with_shadow(shadow)
     );
     assert_eq!(
-        internals::check(&Shape::circle(), material.clone()),
+        test_internals::check(&Shape::circle(), material.clone()),
         Paint::NONE.with_material(material)
     );
     assert!(lower((Shape::rect(), border)).is_some(), "a border paints");

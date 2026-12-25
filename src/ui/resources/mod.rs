@@ -145,7 +145,7 @@ impl UiResources {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::clipboard::Clipboard;
     use crate::effect::effect_registry::EffectRegistry;
     use crate::image_registry::ImageRegistry;

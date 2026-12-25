@@ -192,7 +192,7 @@ impl Capture {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::gpu::device::gpu::Gpu;
     use crate::gpu::resource::readback_staging::ReadbackStaging;
     use crate::gpu::surface::capture::{Capture, ChannelOrder};

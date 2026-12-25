@@ -112,7 +112,7 @@ impl WindowCommands {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::window::window_commands::{WindowCommand, WindowCommands};
     use crate::window::window_token::WindowToken;
 
@@ -149,7 +149,7 @@ pub(crate) mod internals {
 #[cfg(test)]
 mod tests {
     use crate::window::window_commands::WindowCommands;
-    use crate::window::window_commands::internals::Seen;
+    use crate::window::window_commands::test_internals::Seen;
     use crate::window::window_config::WindowConfig;
     use crate::window::window_token::WindowToken;
 

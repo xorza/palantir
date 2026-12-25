@@ -29,7 +29,7 @@ const WRAP_FLOOR_ERROR: &str = "the wrap floor was never scanned for this shape:
      and the policy asking for it have drifted apart";
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use super::*;
     use crate::primitives::geometry::size::Size;
     use crate::text::key::TextShapeKey;

@@ -464,12 +464,6 @@ pub(crate) mod internals {
             &self.by_id
         }
 
-        /// Every interactive row's widget in paint order, for tests asserting what reached the hit table.
-        #[cfg(test)]
-        pub(crate) fn hit_ids(&self) -> impl Iterator<Item = WidgetId> + '_ {
-            self.hits.iter().map(|row| row.widget_id)
-        }
-
         /// Append every painting row with its widget in encoder draw order. Child markers are left out.
         pub(crate) fn owned_paints(
             &self,
@@ -579,6 +573,19 @@ pub(crate) mod internals {
                     );
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::cascade::Cascade;
+    use crate::primitives::identity::widget_id::WidgetId;
+
+    impl Cascade {
+        /// Every interactive row's widget in paint order, for tests asserting what reached the hit table.
+        pub(crate) fn hit_ids(&self) -> impl Iterator<Item = WidgetId> + '_ {
+            self.hits.iter().map(|row| row.widget_id)
         }
     }
 }

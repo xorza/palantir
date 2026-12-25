@@ -373,10 +373,10 @@ impl BoundSlot {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::primitives::identity::widget_id::WidgetId;
-    use crate::text::request::internals::TestShape;
-    use crate::text::root::internals::TestMeasure;
+    use crate::text::request::test_internals::TestShape;
+    use crate::text::root::test_internals::TestMeasure;
     use crate::text::shaper::TextShaper;
     use crate::text::system::{RunBinding, TextRunSlot, TextSystem};
     use crate::text::wrap::TextWrap;

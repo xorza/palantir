@@ -356,7 +356,7 @@ pub(crate) const fn length_at_least(v: f32, min: f32) -> f32 {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     /// Asserts `actual` is within `tolerance` of `expected`; `why` names the inexactness.
     #[track_caller]
     pub(crate) fn assert_close(

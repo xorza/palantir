@@ -2,7 +2,7 @@ use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::easing::Easing;
 use crate::host::harness::Harness;
 use crate::icons::icon_table::IconTable;
-use crate::icons::internals::ONE_COLOR;
+use crate::icons::test_internals::ONE_COLOR;
 use crate::internals::panic_probe;
 use crate::primitives::brush::Brush;
 use crate::primitives::geometry::rect::Rect;

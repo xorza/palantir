@@ -38,7 +38,7 @@ impl PartialOrd for BackdropKey {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::primitives::identity::backdrop_key::BackdropKey;
     use crate::primitives::identity::widget_id::WidgetId;
 

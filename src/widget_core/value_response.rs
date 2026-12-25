@@ -57,7 +57,7 @@ impl ValueResponse {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::widget_core::value_response::ValueResponse;
 
     impl ValueResponse {

@@ -180,7 +180,7 @@ mod tests {
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::pointer::PointerButton;
-    use crate::primitives::math::domain::internals::assert_close;
+    use crate::primitives::math::domain::test_internals::assert_close;
     use crate::scene::layer::Layer;
     use crate::ui::Ui;
     use crate::widget_core::configure::Configure;

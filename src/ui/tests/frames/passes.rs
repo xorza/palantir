@@ -884,7 +884,7 @@ fn a_tab_before_the_first_frame_moves_a_set_focus_in_its_first_pass() {
 /// colors and text.
 #[test]
 fn a_theme_or_font_move_records_where_an_animation_frame_would_only_paint() {
-    use crate::text::font_scope::internals::INTER;
+    use crate::text::font_scope::test_internals::INTER;
     use crate::ui::resources::UiResources;
 
     let resources = UiResources::isolated_text();

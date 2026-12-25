@@ -1,5 +1,8 @@
 //! The offscreen host's frames, targets and screenshots.
 
+use crate::renderer::frontend::composer::paint_order::test_internals::GroupCloses;
+use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
+use crate::ui::window_frames::present::present_facts::PaintPath;
 use std::cell::Cell;
 
 use super::*;
@@ -31,6 +34,47 @@ use crate::window::vsync::Vsync;
 use crate::window::window_commands::WindowCommands;
 use crate::window::window_config::WindowConfig;
 use glam::UVec2;
+
+impl OffscreenHost {
+    /// The frame `target` describes at the host's time, as [`Self::frame`] runs it.
+    fn spec(&self, target: RenderTarget<'_>) -> FrameSpec {
+        self.window.spec(TargetKey::of(target), self.time.now())
+    }
+
+    /// The CPU half of a frame that paints, for a test of a frame that is never presented.
+    fn record(&mut self, spec: FrameSpec, app: &mut impl App) -> CpuFrame<'_> {
+        self.device
+            .frame(&mut self.window.cpu, &mut self.window.frames, spec, app)
+    }
+
+    /// Both halves of a frame onto `target`, with `between` run after the first.
+    fn halves<R>(
+        &mut self,
+        target: RenderTarget<'_>,
+        app: &mut impl App,
+        between: impl FnOnce(Option<&BuiltFrame<'_>>, &WindowFrames) -> R,
+    ) -> R {
+        let spec = self.spec(target);
+        let CpuFrame { built, .. } =
+            self.device
+                .frame(&mut self.window.cpu, &mut self.window.frames, spec, app);
+        let read = between(built.as_ref(), &self.window.frames);
+        if let Some(built) = built {
+            let _ = self.device.submit(&mut self.window.frames, target, built);
+        }
+        read
+    }
+
+    /// A frame's path onto `target`, `None` where it draws nothing.
+    fn frame_path(&mut self, target: RenderTarget<'_>, app: &mut impl App) -> Option<PaintPath> {
+        self.halves(target, app, |built, _| built.and_then(BuiltFrame::path))
+    }
+
+    /// Why the groups of the most recent [`OffscreenHost::frame`]'s draw list closed.
+    fn group_closes(&self) -> GroupCloses {
+        self.window.cpu.frontend.group_closes()
+    }
+}
 
 /// The frames of this host's one window as it opens them, over `shared`, on a stream with no
 /// device.

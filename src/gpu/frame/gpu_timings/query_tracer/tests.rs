@@ -8,7 +8,25 @@ use crate::gpu::frame::gpu_timings::query_tracer::{
 use crate::gpu::frame::main_segment::MainSegment;
 use crate::gpu::resource::map_state::MapState;
 use crate::gpu::test_gpu;
+use std::sync::atomic::Ordering::Acquire;
 use std::time::Duration;
+
+impl QueryTracer {
+    /// Whether every callback the tracer asked the queue for has landed: each submitted
+    /// frame's work-done and each resolving slot's maps. A slot `finish` closed and no submit
+    /// sent yet asked for none. Another thread's poll can run them after a wait on the device
+    /// returns, so a test waits for this through `Gpu::wait_until`.
+    fn callbacks_landed(&self) -> bool {
+        self.slots
+            .iter()
+            .enumerate()
+            .all(|(at, slot)| match slot.state {
+                SlotState::Submitted => self.submitted == Some(at) || slot.done.load(Acquire),
+                SlotState::Resolving => slot.timestamps.map().is_idle() || slot.maps_landed(),
+                SlotState::Free | SlotState::Writing => true,
+            })
+    }
+}
 
 fn timestamp_bytes(ticks: &[u64]) -> Vec<u8> {
     ticks.iter().flat_map(|t| t.to_le_bytes()).collect()

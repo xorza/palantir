@@ -270,7 +270,7 @@ fn assert_color_close(got: RgbaF32, want: [f64; 4], tolerance: f64, why: &str) {
         .zip(want)
         .enumerate()
     {
-        domain::internals::assert_close(g, w, tolerance, &format!("{why}, lane {lane}"));
+        domain::test_internals::assert_close(g, w, tolerance, &format!("{why}, lane {lane}"));
     }
 }
 
@@ -356,7 +356,7 @@ fn an_overshoot_toward_a_nearly_transparent_color_stays_bounded() {
     ] {
         let got = Lerp::lerp(&red, &faint_blue, t);
         for (lane, (channel, want)) in [got.r, got.g, got.b].into_iter().zip(painted).enumerate() {
-            domain::internals::assert_close(
+            domain::test_internals::assert_close(
                 channel * got.a,
                 want,
                 1e-6,

@@ -637,7 +637,7 @@ fn assert_types(name: &str, loaded: EffectTypes, named: EffectTypes) {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::effect::effect_registry::{EffectRegistry, ReducedBy, ReducedName};
     use crate::primitives::effect::effect_kind::EffectKind;
     use crate::primitives::effect::effect_name::EffectName;

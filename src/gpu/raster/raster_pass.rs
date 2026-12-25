@@ -503,7 +503,7 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::gpu::pipeline::raster_pipeline::raster_quad::RasterQuad;
     use crate::gpu::raster::raster_pass::RasterPass;
 

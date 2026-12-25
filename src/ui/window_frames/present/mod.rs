@@ -515,8 +515,6 @@ impl WindowFrames {
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::damage::Damage;
-    #[cfg(test)]
-    use crate::damage::DamageBase;
     use crate::primitives::geometry::rect::Rect;
     use crate::renderer::render_plan::RenderPlan;
     use crate::ui::frame_report::RecordedFrame;
@@ -571,15 +569,21 @@ pub(crate) mod internals {
         pub(crate) fn disable_cutout_tables(&mut self) {
             self.stream.disable_cutout_tables();
         }
+    }
+}
 
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::damage::DamageBase;
+    use crate::ui::window_frames::WindowFrames;
+
+    impl WindowFrames {
         /// Whether the target holds this window's last output; read by offscreen tests.
-        #[cfg(test)]
         pub(crate) const fn output_valid(&self) -> bool {
             matches!(self.damage_base, DamageBase::Prev)
         }
 
         /// Whether a partial frame of this window painted a damage canvas.
-        #[cfg(test)]
         pub(crate) const fn holds_canvas(&self) -> bool {
             self.stream.holds_canvas()
         }

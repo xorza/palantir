@@ -49,7 +49,7 @@ impl<T> Handoff<T> {
 }
 
 #[cfg(test)]
-pub(super) mod internals {
+pub(super) mod test_internals {
     use crate::common::sync::MutexExt as _;
     use crate::host::winit::platform::handoff::{Handoff, State};
 

@@ -129,7 +129,7 @@ impl GradientIndex {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::shape::record_store::recorded_gradients::RecordedGradients;
 
     impl RecordedGradients {

@@ -37,7 +37,7 @@ impl PageSlots {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::gpu::atlas::page_slots::PageSlots;
 
     impl PageSlots {

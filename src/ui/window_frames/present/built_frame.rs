@@ -58,7 +58,7 @@ pub(crate) struct CpuFrame<'f> {
 }
 
 #[cfg(test)]
-mod internals {
+mod test_internals {
     use crate::ui::window_frames::present::built_frame::{BuiltFrame, CpuFrame};
     use crate::ui::window_frames::present::present_facts::PaintPath;
 

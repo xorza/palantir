@@ -57,7 +57,7 @@ impl<'a> TextShapeRequest<'a> {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use super::*;
     use crate::primitives::layout::align::HAlign;
     use crate::text::family_keys::FamilyKeys;

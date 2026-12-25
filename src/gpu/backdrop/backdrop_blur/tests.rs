@@ -1,5 +1,5 @@
 use crate::cascade::blur_plan::BlurPlan;
-use crate::cascade::blur_plan::internals::{mirror, reference_tent};
+use crate::cascade::blur_plan::test_internals::{mirror, reference_tent};
 use crate::common::expiry_window::EXPIRY_FRAMES;
 use crate::gpu::backdrop::backdrop_blur::{
     BackdropBlur, BlurJob, BlurParams, JobLayout, LEVEL_FORMAT, LevelsExtent, ResidualLoop,
@@ -8,6 +8,7 @@ use crate::gpu::backdrop::backdrop_blur::{
 use crate::gpu::device::pass_traffic::PassTraffic;
 use crate::gpu::pipeline::effect_pipeline::backdrop_groups::ResultTexture;
 use crate::gpu::resource::decaying_texture::Extent;
+use crate::gpu::resource::shelf_packer::ShelfPacker;
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::gpu::test_gpu::{TestGpu, headless_test_gpu};
 use crate::gpu::texel;
@@ -19,6 +20,14 @@ use glam::{IVec2, UVec2};
 use half::f16;
 use std::mem::offset_of;
 use std::ops::Range;
+
+impl BackdropBlur {
+    /// Hold every texture to an edge of `ceiling` texels, as a device of that limit does.
+    fn cap(&mut self, ceiling: u32) {
+        self.ceiling = ceiling;
+        self.scratch_packer = ShelfPacker::within(ceiling);
+    }
+}
 
 /// Odd on one side, so a level's last texel straddles the surface's edge.
 const SURFACE: UVec2 = UVec2::new(97, 64);

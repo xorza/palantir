@@ -95,7 +95,7 @@ impl BackdropSource {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::cascade::blur_plan::BlurPlan;
     use crate::primitives::geometry::urect::URect;
     use crate::primitives::identity::backdrop_key::BackdropKey;

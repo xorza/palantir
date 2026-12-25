@@ -55,7 +55,7 @@ impl PresentDamage {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::gpu::frame::submission::FrameOverlay;
     use crate::gpu::surface::present_damage::PresentDamage;
     use crate::primitives::geometry::urect::URect;

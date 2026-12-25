@@ -225,9 +225,14 @@ pub(crate) mod internals {
             }
         }
     }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::damage::region::{DamageRegion, MergePolicy};
+    use crate::primitives::geometry::rect::Rect;
 
     impl MergePolicy {
-        #[cfg(test)]
         pub(crate) const fn with_budget(budget_px: f32) -> Self {
             Self {
                 budget_px,
@@ -237,7 +242,6 @@ pub(crate) mod internals {
     }
 
     /// Wrap a single rect with the default budget.
-    #[cfg(test)]
     impl From<Rect> for DamageRegion {
         fn from(r: Rect) -> Self {
             Self::from_rects(&[r])

@@ -164,7 +164,7 @@ impl IconRasterizer {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::icons::icon_rasterizer::IconRasterizer;
 
     impl IconRasterizer {

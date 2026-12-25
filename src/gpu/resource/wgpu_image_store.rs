@@ -623,7 +623,7 @@ mod tests {
         });
         assert!(!store.is_streaming(), "no frame carries it on");
 
-        let next = test_gpu::isolated_headless_test_gpu_capped(2048);
+        let next = test_gpu::test_internals::isolated_headless_test_gpu_capped(2048);
         store.attach(&next, TextureBinding::new(&next));
         assert!(store.is_streaming());
         store.advance_streams(1);

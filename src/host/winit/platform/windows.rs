@@ -686,7 +686,7 @@ impl LowMemory {
 }
 
 #[cfg(test)]
-pub(super) mod internals {
+pub(super) mod test_internals {
     use winit::event_loop::EventLoopBuilder;
     use winit::platform::windows::EventLoopBuilderExtWindows as _;
 

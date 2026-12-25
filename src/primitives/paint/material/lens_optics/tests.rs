@@ -1,8 +1,45 @@
 use crate::primitives::math::libm_ext::Libm;
-use crate::primitives::paint::material::lens_optics::SPECTRUM_VIOLET;
 use crate::primitives::paint::material::lens_optics::{
-    LINE_C, LINE_D, LINE_F, LensOptics, cauchy_offset,
+    LINE_C, LINE_D, LINE_F, LensOptics, SPECTRUM_VIOLET, cauchy_offset,
 };
+
+/// The closed form the composite shades with, in `f32` as the shader runs it, which the tests
+/// check against Snell's law by angles and against the reach.
+impl LensOptics {
+    fn height(self, inward: f32) -> f32 {
+        let x = (inward / self.bezel).clamp(0.0, 1.0);
+        self.thickness * (1.0 - (1.0 - x).libm_powi(4)).libm_powf(0.25)
+    }
+
+    /// The height's slope against the inward distance: `thickness / bezel` times the squircle's
+    /// derivative `(1 − x)³ · (1 − (1 − x)⁴)^(−¾)`, vertical at the edge and zero past the bezel.
+    fn slope(self, inward: f32) -> f32 {
+        let x = (inward / self.bezel).clamp(0.0, 1.0);
+        if x >= 1.0 {
+            return 0.0;
+        }
+        let g = 1.0 - x;
+        let rise = (1.0 - g.libm_powi(4)).max(f32::MIN_POSITIVE);
+        self.thickness / self.bezel * g.libm_powi(3) * rise.libm_powf(-0.75)
+    }
+
+    /// How far, in px, the backdrop the glass shows `inward` px in from the edge lies further
+    /// in, for light of index `index`: the refracted ray, by Snell's law in vector form,
+    /// carried from the glass's top down to the plane under it.
+    fn displacement(self, inward: f32, index: f32) -> f32 {
+        let slope = self.slope(inward);
+        // The outward-tilted normal, (slope, 1) normalized, against light falling along −z.
+        let norm = slope.libm_hypot(1.0);
+        let (nx, nz) = (slope / norm, 1.0 / norm);
+        let eta = 1.0 / index;
+        let cos_in = nz;
+        let k = 1.0 - eta * eta * (1.0 - cos_in * cos_in);
+        let along = eta * cos_in - k.sqrt();
+        let (tx, tz) = (along * nx, -eta + along * nz);
+        // `tx` points outward when negative is inward: the sample moves in by its size.
+        self.height(inward) * -tx / -tz
+    }
+}
 
 const LENS: LensOptics = LensOptics {
     bezel: 24.0,

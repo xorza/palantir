@@ -3,6 +3,12 @@ use crate::primitives::math::libm_ext::Libm;
 use crate::primitives::packed::half_simd::{F16x4, arch};
 use half::f16;
 
+impl F16x4 {
+    const fn from_bits(bits: [u16; 4]) -> Self {
+        Self(bits)
+    }
+}
+
 /// The SWAR sign test, checked exhaustively against the scalar form: all 65 536 patterns in each
 /// lane position, beside neighbors at `-0.0` and at `0x7FFF`, which a carry out of a lane or a
 /// sign read alone would flip.

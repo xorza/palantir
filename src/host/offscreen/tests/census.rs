@@ -13,7 +13,7 @@ use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::stroke::Stroke;
-use crate::renderer::frontend::composer::paint_order::internals::{Closes, GroupCloses};
+use crate::renderer::frontend::composer::paint_order::test_internals::{Closes, GroupCloses};
 use crate::shape::Shape;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;

@@ -22,10 +22,10 @@ use crate::primitives::paint::stroke::Stroke;
 use crate::shape::Shape;
 use crate::shape::effect_paint::EffectPaint;
 use crate::shape::image_paint::ImagePaint;
-use crate::shape::internals;
 use crate::shape::paint::lowered_shadow::LoweredShadow;
 use crate::shape::polyline::COLOR_PRODUCT_RULE;
 use crate::shape::sealed::DrawWith;
+use crate::shape::test_internals;
 use crate::text::glyph_font::GlyphFont;
 use glam::{UVec2, Vec2};
 
@@ -292,7 +292,7 @@ fn builders_refuse_what_they_check() {
     let tile = |offset, scale| {
         check(&(
             Shape::rect(),
-            ImagePaint::new(internals::image_handle(1)).tile(offset, scale),
+            ImagePaint::new(test_internals::image_handle(1)).tile(offset, scale),
         ));
     };
     panic_probe::assert_panics_with(domain::OFFSET_RULE, || {
@@ -313,5 +313,5 @@ fn thin() -> Stroke {
 /// Check a shape and its paint as [`Ui::add_shape`](crate::Ui::add_shape) does.
 #[track_caller]
 fn check<S: DrawWith<P>, P: Clone>((shape, paint): &(S, P)) {
-    let _ = internals::check(shape, paint.clone());
+    let _ = test_internals::check(shape, paint.clone());
 }

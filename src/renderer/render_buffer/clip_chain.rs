@@ -43,7 +43,7 @@ impl ClipChain {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::common::span::Span;
     use crate::renderer::render_buffer::clip_chain::ClipChain;
 

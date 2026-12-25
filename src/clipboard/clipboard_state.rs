@@ -1,10 +1,10 @@
 //! [`ClipboardState`]: a clipboard's primary, and what this process holds in its place.
 
 use crate::clipboard::error::ClipboardError;
-#[cfg(test)]
-use crate::clipboard::internals::Scripted;
 #[cfg(feature = "system-clipboard")]
 use crate::clipboard::system_backend::SystemBackend;
+#[cfg(test)]
+use crate::clipboard::test_internals::Scripted;
 use crate::primitives::paint::image::Image;
 
 /// A clipboard: the primary, when there is one, and what this process holds in its place.

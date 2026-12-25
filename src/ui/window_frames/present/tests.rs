@@ -356,7 +356,7 @@ mod output_validity_tests {
     #[test]
     fn frame_drain_collects_commands_and_applies_close_veto() {
         use crate::window::cursor_icon::CursorIcon;
-        use crate::window::window_commands::internals::Seen;
+        use crate::window::window_commands::test_internals::Seen;
         use crate::window::window_config::WindowConfig;
 
         let shared = UiResources::isolated_mono();

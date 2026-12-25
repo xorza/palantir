@@ -348,7 +348,7 @@ impl ScrollState {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::widgets::scroll::scroll_state::ScrollState;
 
     impl ScrollState {

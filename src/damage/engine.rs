@@ -246,13 +246,6 @@ pub(crate) mod internals {
     use crate::damage::engine::DamageEngine;
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::identity::backdrop_key::BackdropKey;
-    #[cfg(test)]
-    use crate::{
-        cascade::paint::{Paint, PaintRows as _},
-        damage::node_snapshot::NodeSnapshot,
-        internals::scratch_report,
-        primitives::identity::widget_id::{WidgetId, WidgetIdMap},
-    };
 
     impl DamageEngine {
         pub(crate) fn raw_rects(&self) -> &[Rect] {
@@ -270,19 +263,28 @@ pub(crate) mod internals {
         pub(crate) const fn paints(&self) -> &PaintBlocks {
             &self.paints
         }
+    }
+}
 
-        #[cfg(test)]
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::cascade::paint::{Paint, PaintRows as _};
+    use crate::damage::engine::DamageEngine;
+    use crate::damage::node_snapshot::NodeSnapshot;
+    use crate::internals::scratch_report;
+    use crate::primitives::geometry::rect::Rect;
+    use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
+
+    impl DamageEngine {
         pub(crate) const fn prev(&self) -> &WidgetIdMap<NodeSnapshot> {
             &self.prev
         }
 
-        #[cfg(test)]
         pub(crate) const fn prev_mut(&mut self) -> &mut WidgetIdMap<NodeSnapshot> {
             &mut self.prev
         }
 
         /// The buffers no frame reads from an earlier one; `root_order` holds both kinds.
-        #[cfg(test)]
         pub(crate) fn scratch_bytes(&self) -> usize {
             let Self {
                 prev: _,
@@ -304,14 +306,12 @@ pub(crate) mod internals {
 
         /// Union of the paint screens retained for `widget_id` last frame; `None` if it didn't
         /// paint, [`Rect::ZERO`] if its rows painted nothing.
-        #[cfg(test)]
         pub(crate) fn prev_paint_rect(&self, widget_id: WidgetId) -> Option<Rect> {
             let snap = self.prev.get(&widget_id)?;
             Some(self.paints.slots[snap.paint_span.range()].union_screens())
         }
 
         /// The paint rows retained for `widget_id` last frame, in row order.
-        #[cfg(test)]
         pub(crate) fn prev_paint_rows(&self, widget_id: WidgetId) -> &[Paint] {
             let snap = self
                 .prev

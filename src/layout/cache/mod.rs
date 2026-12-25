@@ -340,7 +340,7 @@ impl MeasureCache {
 
 /// What the measure-cache tests reach.
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::layout::cache::MeasureCache;
     use crate::primitives::geometry::size::Size;
 

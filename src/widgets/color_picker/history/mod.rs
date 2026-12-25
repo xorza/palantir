@@ -62,7 +62,7 @@ impl History {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::primitives::color::RgbaF32;
     use crate::widgets::color_picker::history::History;
 

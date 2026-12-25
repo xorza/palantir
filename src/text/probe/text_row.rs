@@ -221,7 +221,7 @@ mod tests {
     use crate::text::font_weight::FontWeight;
     use crate::text::glyph_font::GlyphFont;
     use crate::text::probe::text_row::TextRow;
-    use crate::text::request::internals::TestShape;
+    use crate::text::request::test_internals::TestShape;
     use crate::text::shaper::TextShaper;
     use crate::text::text_pos::{TextAffinity, TextPos};
     use cosmic_text::{LayoutGlyph, LayoutRun};

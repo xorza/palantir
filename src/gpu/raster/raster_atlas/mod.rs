@@ -222,7 +222,7 @@ const fn unplaced_dies_at(last_use: u64) -> u64 {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::gpu::raster::raster_atlas::RasterAtlas;
     use crate::gpu::raster::raster_atlas::atlas_slot::AtlasSlot;
     use std::fmt::Debug;

@@ -101,23 +101,5 @@ fn push_screen(out: &mut Vec<Rect>, screen: Rect) {
     }
 }
 
-/// Gated on `test` alone: only the crate's unit tests call it.
-#[cfg(test)]
-pub(crate) mod internals {
-    use crate::damage::Damage;
-    use crate::damage::region::DamageRegion;
-
-    impl Damage {
-        /// The rects of a partial frame; panics on any other outcome. A `Damage` carries measured
-        /// coverage that rect literals cannot know, so cases compare rects.
-        pub(crate) fn expect_partial(damage: Option<Self>) -> DamageRegion {
-            match damage {
-                Some(Self::Partial(damage)) => damage.region,
-                other => panic!("expected partial damage, got {other:?}"),
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests;

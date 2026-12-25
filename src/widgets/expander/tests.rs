@@ -12,7 +12,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::layout::sizing::Sizing;
-use crate::primitives::math::domain::internals::assert_close;
+use crate::primitives::math::domain::test_internals::assert_close;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::expander::ExpanderTheme;
 use crate::theme::look::slot_defaults::SlotDefaults;

@@ -76,7 +76,7 @@ impl Reductions {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::primitives::reduction::{Reduction, Reductions};
 
     impl Reductions {

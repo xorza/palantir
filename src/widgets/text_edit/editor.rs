@@ -534,7 +534,7 @@ impl<'a> Editor<'a> {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::widgets::text_edit::editor::Editor;
 
     impl Editor<'_> {

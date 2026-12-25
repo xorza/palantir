@@ -67,16 +67,12 @@ impl AnimationMap {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::animation::AnimationMap;
     use crate::animation::animation_map_typed::AnimationMapTyped;
     use crate::primitives::math::animatable::Animatable;
 
     impl AnimationMap {
-        pub(crate) fn is_empty(&self) -> bool {
-            self.stores.is_empty()
-        }
-
         pub(crate) fn row_count<T: Animatable>(&self) -> usize {
             self.stores
                 .get::<AnimationMapTyped<T>>()

@@ -329,7 +329,7 @@ impl PaintKey {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::damage::row_matcher::RowMatcher;
     use crate::internals::scratch_report;
 

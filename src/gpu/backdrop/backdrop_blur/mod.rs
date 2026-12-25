@@ -1130,8 +1130,6 @@ pub(crate) mod internals {
     use crate::gpu::backdrop::backdrop_blur::{BackdropBlur, BlurJob, ResultTarget};
     use crate::gpu::device::gpu::Gpu;
     use crate::gpu::resource::gpu_ctx::GpuCtx;
-    #[cfg(test)]
-    use crate::gpu::resource::shelf_packer::ShelfPacker;
     use crate::gpu::resource::staging_target::StagingTarget;
     use crate::gpu::texel::TargetFormat;
     use glam::UVec2;
@@ -1150,13 +1148,6 @@ pub(crate) mod internals {
 
         pub(crate) const fn staging(&self) -> &StagingTarget {
             &self.staging
-        }
-
-        /// Hold every texture to an edge of `ceiling` texels, as a device of that limit does.
-        #[cfg(test)]
-        pub(crate) fn cap(&mut self, ceiling: u32) {
-            self.ceiling = ceiling;
-            self.scratch_packer = ShelfPacker::within(ceiling);
         }
 
         /// The capture a surface of `size` and `format` renders into, grown to fit.

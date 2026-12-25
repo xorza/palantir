@@ -4,7 +4,7 @@
 use crate::text::cosmic::glyph_face::GlyphFace;
 use crate::text::cosmic::glyph_raster::{GlyphRaster, GlyphRequest};
 use crate::text::cosmic::stem_darkening::StemDarkening;
-use crate::text::font_scope::internals::MONO;
+use crate::text::font_scope::test_internals::MONO;
 use cosmic_text::{Font, FontSystem, Weight, fontdb};
 use glam::Vec2;
 use std::sync::Arc;

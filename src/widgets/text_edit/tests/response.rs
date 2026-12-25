@@ -1,4 +1,4 @@
-use crate::host::harness::internals::Passes;
+use crate::host::harness::test_internals::Passes;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::widgets::text_edit::TextEditResponse;
 use crate::widgets::text_edit::edit_end::EditEnd;

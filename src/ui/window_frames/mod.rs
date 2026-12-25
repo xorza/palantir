@@ -560,11 +560,7 @@ impl WindowFrames {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    #[cfg(test)]
-    use crate::cascade::engine::CascadeEngine;
     use crate::damage::engine::DamageEngine;
-    #[cfg(test)]
-    use crate::gpu::gpu_paint::gpu_views::GpuViews;
     use crate::layout::Layout;
     use crate::layout::engine::LayoutEngine;
     use crate::primitives::geometry::rect::Rect;
@@ -572,33 +568,12 @@ pub(crate) mod internals {
     use crate::ui::window_frames::WindowFrames;
 
     impl WindowFrames {
-        /// Every `GpuView` this window records.
-        #[cfg(test)]
-        pub(crate) const fn gpu_views(&self) -> &GpuViews {
-            &self.ui.memory.gpu_views
-        }
-
-        #[cfg(test)]
-        pub(crate) const fn layout(&self) -> &LayoutEngine {
-            &self.layout
-        }
-
         pub(crate) const fn layout_mut(&mut self) -> &mut LayoutEngine {
             &mut self.layout
         }
 
-        #[cfg(test)]
-        pub(crate) const fn cascade(&self) -> &CascadeEngine {
-            &self.cascade
-        }
-
         pub(crate) const fn damage(&self) -> &DamageEngine {
             &self.damage
-        }
-
-        #[cfg(test)]
-        pub(crate) const fn damage_mut(&mut self) -> &mut DamageEngine {
-            &mut self.damage
         }
 
         /// One layout run over the recorded forest into `out`, as a bench times it alone.
@@ -611,6 +586,34 @@ pub(crate) mod internals {
         pub(crate) fn record_alone<T: App>(&mut self, app: &mut T) {
             let _ = self.record_user(app, RecordPass::First);
             self.ui.forest.post_record();
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::cascade::engine::CascadeEngine;
+    use crate::damage::engine::DamageEngine;
+    use crate::gpu::gpu_paint::gpu_views::GpuViews;
+    use crate::layout::engine::LayoutEngine;
+    use crate::ui::window_frames::WindowFrames;
+
+    impl WindowFrames {
+        /// Every `GpuView` this window records.
+        pub(crate) const fn gpu_views(&self) -> &GpuViews {
+            &self.ui.memory.gpu_views
+        }
+
+        pub(crate) const fn layout(&self) -> &LayoutEngine {
+            &self.layout
+        }
+
+        pub(crate) const fn cascade(&self) -> &CascadeEngine {
+            &self.cascade
+        }
+
+        pub(crate) const fn damage_mut(&mut self) -> &mut DamageEngine {
+            &mut self.damage
         }
     }
 }

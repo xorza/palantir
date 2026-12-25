@@ -106,7 +106,7 @@ impl RectGrid {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::internals::scratch_report;
     use crate::renderer::frontend::composer::rect_grid::RectGrid;
 
@@ -129,21 +129,6 @@ pub(crate) mod internals {
 
         pub(crate) fn intersect_tests(&self) -> u32 {
             self.intersect_tests.count()
-        }
-
-        pub(crate) fn len(&self) -> usize {
-            self.rects.len()
-        }
-
-        /// Tile `tile`'s inline and chained rect counts, once every rect is indexed.
-        pub(crate) fn tile_load(&mut self, tile: usize) -> [usize; 2] {
-            self.index_pending();
-            self.tiles.tile_load(tile)
-        }
-
-        pub(crate) fn tile_capacity(&mut self) -> usize {
-            self.index_pending();
-            self.tiles.tile_capacity()
         }
     }
 }

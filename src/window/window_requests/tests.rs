@@ -1,6 +1,6 @@
 use crate::window::vsync::Vsync;
 use crate::window::window_commands::WindowCommands;
-use crate::window::window_commands::internals::Seen;
+use crate::window::window_commands::test_internals::Seen;
 use crate::window::window_config::WindowConfig;
 use crate::window::window_output::WindowOutput;
 use crate::window::window_requests::{DrainedRequests, WindowRequests};

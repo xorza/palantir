@@ -2,7 +2,7 @@ use crate::common::span::Span;
 use crate::icons::icon_raster_key::IconRasterKey;
 use crate::icons::icon_rasterizer::{IconRasterizer, MAX_PARSED_TREES};
 use crate::icons::icon_table::{IconDefinition, IconTable};
-use crate::icons::internals::BROKEN;
+use crate::icons::test_internals::BROKEN;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::icon_id::IconId;
 use crate::primitives::identity::icon_ref::IconRef;

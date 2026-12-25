@@ -1,6 +1,6 @@
 use super::*;
 use crate::internals::srgb_reference;
-use crate::primitives::math::domain::internals::assert_close;
+use crate::primitives::math::domain::test_internals::assert_close;
 
 /// The standard's decode in `f64`, rounded to `f32` once.
 fn reference(c: f64) -> f32 {

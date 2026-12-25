@@ -68,7 +68,7 @@ impl GradientPass<'_> {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::internals::scratch_report;
     use crate::renderer::frontend::encoder::gradient_resolver::{GradientPass, GradientResolver};
     use crate::shape::record_store::recorded_gradients::GradientId;

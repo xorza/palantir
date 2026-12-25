@@ -14,7 +14,7 @@ pub(crate) struct StackScratch {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::layout::drivers::stack::stack_scratch::StackScratch;
 
     impl StackScratch {

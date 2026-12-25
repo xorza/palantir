@@ -84,7 +84,7 @@ impl TransformStack {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::internals::scratch_report;
     use crate::renderer::frontend::composer::transform_stack::TransformStack;
 

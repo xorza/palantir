@@ -647,7 +647,7 @@ fn draw_presses(ui: &mut Ui, id: WidgetId, chrome: Option<&Chrome>) {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::scene::id_recipe::IdRecipe;
     use crate::widget_core::widget::Ident;
 

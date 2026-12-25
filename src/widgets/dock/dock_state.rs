@@ -565,7 +565,7 @@ impl<T: DockTab> DockState<T> {
 }
 
 #[cfg(test)]
-mod internals {
+mod test_internals {
     use crate::widgets::dock::dock_state::DockState;
     use crate::widgets::dock::dock_tab::DockTab;
     use crate::widgets::dock::tab_group::TabGroupId;

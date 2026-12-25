@@ -164,7 +164,7 @@ impl IconRegistry {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::icons::icon_registry::IconRegistry;
     use crate::primitives::identity::icon_set_id::IconSetId;
 

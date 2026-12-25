@@ -168,7 +168,7 @@ impl LayoutScratch {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::internals::scratch_report;
     use crate::layout::layout_scratch::LayoutScratch;
 

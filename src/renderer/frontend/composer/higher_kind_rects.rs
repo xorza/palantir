@@ -60,7 +60,7 @@ impl HigherKindRects {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::renderer::frontend::composer::higher_kind_rects::HigherKindRects;
     use crate::renderer::frontend::composer::rect_grid::RectGrid;
 

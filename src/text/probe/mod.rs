@@ -424,7 +424,7 @@ impl<'a> LineMap<'a> {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use super::*;
 
     impl TextProbe<'_> {

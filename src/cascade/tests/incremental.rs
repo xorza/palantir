@@ -16,7 +16,7 @@ use crate::primitives::paint::line_style::LineCap;
 use crate::scene::layer::Layer;
 use crate::scene::plane::Plane;
 use crate::shape::Shape;
-use crate::text::font_scope::internals::INTER;
+use crate::text::font_scope::test_internals::INTER;
 use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::panel::Panel;

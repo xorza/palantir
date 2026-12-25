@@ -1,7 +1,7 @@
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::quadratic_bezier::QuadraticBezier;
 use crate::primitives::math::domain::EPS;
-use crate::primitives::math::domain::internals::assert_close;
+use crate::primitives::math::domain::test_internals::assert_close;
 use glam::Vec2;
 
 fn quadratic(p0: Vec2, p1: Vec2, p2: Vec2) -> QuadraticBezier {

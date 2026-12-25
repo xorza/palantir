@@ -27,7 +27,7 @@ const _: () = assert!(
 );
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::gpu::backdrop::backdrop_blur::BackdropBlur;
     use crate::gpu::pipeline::blit_pipeline::BlitPipeline;
     use crate::gpu::pipeline::curve_pipeline::CurvePipeline;

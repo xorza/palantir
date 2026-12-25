@@ -23,7 +23,7 @@ impl<'a> InternedText<'a> {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::primitives::text::interned_text::InternedText;
 
     impl<'a> InternedText<'a> {

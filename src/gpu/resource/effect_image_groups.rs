@@ -125,10 +125,16 @@ impl EffectImageGroups {
     pub(crate) fn forget(&mut self, id: TextureId) {
         self.groups.retain(|images, _| !images.ids().contains(&id));
     }
+}
 
-    #[cfg(test)]
-    pub(crate) fn len(&self) -> usize {
-        self.groups.len()
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::gpu::resource::effect_image_groups::EffectImageGroups;
+
+    impl EffectImageGroups {
+        pub(crate) fn len(&self) -> usize {
+            self.groups.len()
+        }
     }
 }
 

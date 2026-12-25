@@ -179,14 +179,6 @@ impl Gpu {
         }
     }
 
-    /// Block until the device has finished every submission made before the call, for at most
-    /// [`WAIT_TIMEOUT`]; at once on a lost device. A map callback can still be on its way when it
-    /// returns; see [`Self::wait_until`].
-    #[cfg(feature = "internals")]
-    pub(crate) fn wait(&self) {
-        let _ = self.drain(WAIT_TIMEOUT);
-    }
-
     /// Block until the device has finished every submission made before the call, then until
     /// `landed` holds: the wait for a map callback. The two waits share one bound,
     /// [`WAIT_TIMEOUT`] from the call, so a `landed` that never holds, a map no one started, times
@@ -254,30 +246,40 @@ impl Gpu {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    #[cfg(test)]
-    use crate::gpu::device::backbuffer_out::BackbufferOut;
     use crate::gpu::device::copy_pitch::CopyPitch;
-    use crate::gpu::device::gpu::Gpu;
-    #[cfg(test)]
-    use crate::gpu::device::pass_traffic::PassTraffic;
+    use crate::gpu::device::gpu::{Gpu, WAIT_TIMEOUT};
 
     impl Gpu {
-        /// This handle reads as a device whose passes move `traffic`; other clones keep their own.
-        #[cfg(test)]
-        pub(crate) const fn paint_as(&mut self, traffic: PassTraffic) {
-            self.pass_traffic = traffic;
-        }
-
-        /// This handle puts the backbuffer out by `out`; other clones keep their own.
-        #[cfg(test)]
-        pub(crate) const fn put_backbuffer_by(&mut self, out: BackbufferOut) {
-            self.backbuffer_out = out;
+        /// Block until the device has finished every submission made before the call, for at most
+        /// [`WAIT_TIMEOUT`]; at once on a lost device. A map callback can still be on its way when it
+        /// returns; see [`Self::wait_until`].
+        pub(crate) fn wait(&self) {
+            let _ = self.drain(WAIT_TIMEOUT);
         }
 
         /// This handle copies rows at `pitch`; other clones keep their own. Only
         /// [`CopyPitch::Aligned`] runs on every device.
         pub(crate) const fn copy_at(&mut self, pitch: CopyPitch) {
             self.copy_pitch = pitch;
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::gpu::device::backbuffer_out::BackbufferOut;
+    use crate::gpu::device::gpu::Gpu;
+    use crate::gpu::device::pass_traffic::PassTraffic;
+
+    impl Gpu {
+        /// This handle reads as a device whose passes move `traffic`; other clones keep their own.
+        pub(crate) const fn paint_as(&mut self, traffic: PassTraffic) {
+            self.pass_traffic = traffic;
+        }
+
+        /// This handle puts the backbuffer out by `out`; other clones keep their own.
+        pub(crate) const fn put_backbuffer_by(&mut self, out: BackbufferOut) {
+            self.backbuffer_out = out;
         }
     }
 }

@@ -182,10 +182,8 @@ impl<T: Animatable> TypedStore<u64> for AnimationMapTyped<T> {
     }
 }
 
-/// Reach-ins for the animation tests. `cfg(test)` alone, since benches compile under `internals`
-/// without the harness that reads the row count.
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::animation::animated::Animated;
     use crate::animation::animation_map_typed::{AnimationClock, AnimationMapTyped};
     use crate::animation::animation_request::AnimationRequest;

@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::math::domain::MAX_LANE;
-use crate::text::font_scope::internals::INTER;
+use crate::text::font_scope::test_internals::INTER;
 use crate::text::font_source::FontSource;
 use crate::text::hard_lines::hard_lines;
 use crate::text::probe::{Caret, TextProbe};

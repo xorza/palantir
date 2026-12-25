@@ -77,7 +77,7 @@ const fn add(unions: &mut [Rect], at: usize, extent: Rect) {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::damage::inverted_overlaps::InvertedOverlaps;
     use crate::internals::scratch_report;
 

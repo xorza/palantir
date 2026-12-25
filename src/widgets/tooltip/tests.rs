@@ -22,6 +22,19 @@ use crate::widgets::tooltip::{LastTooltip, Tooltip, TooltipState};
 use glam::{UVec2, Vec2};
 use std::time::Duration;
 
+impl TooltipState {
+    const fn is_visible(&self) -> bool {
+        matches!(self, Self::Visible)
+    }
+
+    const fn hover_started_at(&self) -> Option<Duration> {
+        match self {
+            Self::Hovering { since } => Some(*since),
+            Self::Idle | Self::Visible | Self::Dismissed => None,
+        }
+    }
+}
+
 const SURFACE: UVec2 = UVec2::new(400, 300);
 
 /// The response of a trigger at `rect` with the pointer over it.

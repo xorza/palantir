@@ -698,27 +698,4 @@ fn tick(bytes: &[u8], idx: usize) -> u64 {
 }
 
 #[cfg(test)]
-mod internals {
-    use crate::gpu::frame::gpu_timings::query_tracer::{QueryTracer, SlotState};
-    use std::sync::atomic::Ordering::Acquire;
-
-    impl QueryTracer {
-        /// Whether every callback the tracer asked the queue for has landed: each submitted
-        /// frame's work-done and each resolving slot's maps. A slot `finish` closed and no submit
-        /// sent yet asked for none. Another thread's poll can run them after a wait on the device
-        /// returns, so a test waits for this through `Gpu::wait_until`.
-        pub(super) fn callbacks_landed(&self) -> bool {
-            self.slots
-                .iter()
-                .enumerate()
-                .all(|(at, slot)| match slot.state {
-                    SlotState::Submitted => self.submitted == Some(at) || slot.done.load(Acquire),
-                    SlotState::Resolving => slot.timestamps.map().is_idle() || slot.maps_landed(),
-                    SlotState::Free | SlotState::Writing => true,
-                })
-        }
-    }
-}
-
-#[cfg(test)]
 mod tests;

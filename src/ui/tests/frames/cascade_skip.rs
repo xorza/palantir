@@ -5,7 +5,7 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
-use crate::text::font_scope::internals::INTER;
+use crate::text::font_scope::test_internals::INTER;
 use crate::ui::Ui;
 use crate::ui::tests::support::SURFACE;
 use crate::widget_core::configure::Configure;

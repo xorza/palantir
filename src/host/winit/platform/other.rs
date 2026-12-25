@@ -66,7 +66,7 @@ impl SystemWatch {
 }
 
 #[cfg(test)]
-pub(super) mod internals {
+pub(super) mod test_internals {
     use winit::event_loop::EventLoopBuilder;
 
     /// Nothing to allow: the platform's event loop takes no thread setting.

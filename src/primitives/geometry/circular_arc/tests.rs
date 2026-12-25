@@ -1,6 +1,6 @@
 use crate::primitives::geometry::circular_arc::{ArcExtent, CircularArc};
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::math::domain::internals::assert_close;
+use crate::primitives::math::domain::test_internals::assert_close;
 use crate::primitives::math::libm_ext::Libm;
 use glam::Vec2;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};

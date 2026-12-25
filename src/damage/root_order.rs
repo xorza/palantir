@@ -87,7 +87,7 @@ fn roots(tree: &Tree) -> impl Iterator<Item = WidgetId> + '_ {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::damage::root_order::RootOrder;
     use crate::internals::scratch_report;
 

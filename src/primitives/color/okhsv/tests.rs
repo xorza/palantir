@@ -3,7 +3,7 @@ use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::color::color_model::ColorModel;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::color::tests::hue_gap;
-use crate::primitives::math::domain::internals::assert_close;
+use crate::primitives::math::domain::test_internals::assert_close;
 
 /// Hue of each sRGB cube corner from the reference port; the test re-derives them.
 const CORNER_HUES: [f32; 6] = [

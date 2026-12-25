@@ -27,7 +27,7 @@ impl Plane {
 
 /// What tests name a plane by: a `Layer` is its base plane.
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::scene::layer::Layer;
     use crate::scene::plane::Plane;
 

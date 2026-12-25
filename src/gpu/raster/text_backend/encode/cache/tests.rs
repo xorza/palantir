@@ -2,10 +2,28 @@
 //! its own block.
 
 use super::*;
+use crate::common::block_arena::BlockArenaCounts;
 use crate::common::counters::CounterSet;
 use crate::common::generational_slab::SlabKey;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
+use crate::gpu::raster::text_backend::encode::cache::internals::ChurnBench;
+use crate::gpu::raster::text_backend::encoded_counters::EncodedCounts;
 use crate::text::key::TextShapeKey;
+
+impl ChurnBench {
+    fn rows(&self) -> usize {
+        self.cache.map.len()
+    }
+
+    fn counts(&self) -> EncodedCounts {
+        self.cache.counters.counts()
+    }
+
+    /// The arena's tallies: whether a saturated gesture still extends block storage.
+    fn block_counts(&self) -> BlockArenaCounts {
+        self.cache.arena.counters.counts()
+    }
+}
 
 /// The scale rung is this fixture's only axis, so one run identity stands for the text across every
 /// row.
@@ -314,7 +332,7 @@ fn a_gesture_frame_retains_a_full_keep_window_of_single_use_rows() {
 
     const RUNS: u32 = 8;
     const GLYPHS: u32 = 12;
-    let mut churn = internals::ChurnBench::new(RUNS, GLYPHS);
+    let mut churn = ChurnBench::new(RUNS, GLYPHS);
 
     for _ in 0..FRAMES {
         churn.churn_frame();
@@ -354,7 +372,7 @@ fn a_saturated_gesture_reaches_a_steady_state_where_no_frame_allocates() {
 
     const RUNS: u32 = 8;
     const GLYPHS: u32 = 12;
-    let mut churn = internals::ChurnBench::new(RUNS, GLYPHS);
+    let mut churn = ChurnBench::new(RUNS, GLYPHS);
 
     for _ in 0..ENCODED_CACHE_KEEP_FRAMES * 2 {
         churn.churn_frame();

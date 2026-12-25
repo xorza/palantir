@@ -417,18 +417,4 @@ impl<T: 'static, X: Locate<T>> Stage<X> for Remote<T> {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
-    use crate::host::winit::remote::Remote;
-    use std::time::Duration;
-
-    impl<T: 'static> Remote<T> {
-        /// Check each wait every `tick`, so a test that outlasts one waits a few milliseconds.
-        pub(crate) const fn with_tick(mut self, tick: Duration) -> Self {
-            self.tick = tick;
-            self
-        }
-    }
-}
-
-#[cfg(test)]
 mod tests;

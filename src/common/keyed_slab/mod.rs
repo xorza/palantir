@@ -113,7 +113,7 @@ impl<K: Copy + Eq + Hash, V> KeyedSlab<K, V> {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::common::keyed_slab::KeyedSlab;
     use std::hash::Hash;
 

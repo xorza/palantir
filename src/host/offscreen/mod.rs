@@ -246,81 +246,10 @@ pub(crate) mod internals {
     use crate::primitives::geometry::rect::Rect;
     use crate::renderer::render_buffer::RenderBuffer;
 
-    #[cfg(test)]
-    use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::WgpuEffectStore;
-    #[cfg(test)]
-    use crate::gpu::surface::render_target::RenderTarget;
-    #[cfg(test)]
-    use crate::renderer::frontend::composer::paint_order::internals::GroupCloses;
-    #[cfg(test)]
-    use crate::ui::app::App;
-    #[cfg(test)]
-    use crate::ui::window_frames::WindowFrames;
-    #[cfg(test)]
-    use crate::ui::window_frames::present::built_frame::{BuiltFrame, CpuFrame};
-    #[cfg(test)]
-    use crate::ui::window_frames::present::frame_spec::{FrameSpec, TargetKey};
-    #[cfg(test)]
-    use crate::ui::window_frames::present::present_facts::PaintPath;
-
     impl OffscreenHost {
         /// Have the next frame paint `damage` over a change of `changed`, whatever damage it finds.
         pub(crate) fn force_next_frame(&mut self, damage: Damage, changed: &[Rect]) {
             self.window.frames.force_next_frame(damage, changed);
-        }
-
-        /// The frame `target` describes at the host's time, as [`Self::frame`] runs it.
-        #[cfg(test)]
-        pub(super) fn spec(&self, target: RenderTarget<'_>) -> FrameSpec {
-            self.window.spec(TargetKey::of(target), self.time.now())
-        }
-
-        /// The CPU half of a frame that paints, for a test of a frame that is never presented.
-        #[cfg(test)]
-        pub(super) fn record(&mut self, spec: FrameSpec, app: &mut impl App) -> CpuFrame<'_> {
-            self.device
-                .frame(&mut self.window.cpu, &mut self.window.frames, spec, app)
-        }
-
-        /// Both halves of a frame onto `target`, with `between` run after the first.
-        #[cfg(test)]
-        pub(super) fn halves<R>(
-            &mut self,
-            target: RenderTarget<'_>,
-            app: &mut impl App,
-            between: impl FnOnce(Option<&BuiltFrame<'_>>, &WindowFrames) -> R,
-        ) -> R {
-            let spec = self.spec(target);
-            let CpuFrame { built, .. } =
-                self.device
-                    .frame(&mut self.window.cpu, &mut self.window.frames, spec, app);
-            let read = between(built.as_ref(), &self.window.frames);
-            if let Some(built) = built {
-                let _ = self.device.submit(&mut self.window.frames, target, built);
-            }
-            read
-        }
-
-        /// The store the host's effects build in.
-        #[cfg(test)]
-        pub(crate) const fn effect_store(&self) -> &WgpuEffectStore {
-            self.device.backend().effect_store()
-        }
-
-        /// A frame's path onto `target`, `None` where it draws nothing.
-        #[cfg(test)]
-        pub(super) fn frame_path(
-            &mut self,
-            target: RenderTarget<'_>,
-            app: &mut impl App,
-        ) -> Option<PaintPath> {
-            self.halves(target, app, |built, _| built.and_then(BuiltFrame::path))
-        }
-
-        /// Why the groups of the most recent [`OffscreenHost::frame`]'s draw list closed.
-        #[cfg(test)]
-        pub(crate) fn group_closes(&self) -> GroupCloses {
-            self.window.cpu.frontend.group_closes()
         }
 
         /// Draw list the most recent [`OffscreenHost::frame`] composed; the benchmark replays it.
@@ -367,6 +296,19 @@ pub(crate) mod internals {
         /// Paints the next frame in full, as after a swapchain reconfigure.
         pub const fn invalidate_target_contents(&mut self) {
             self.window.frames.invalidate_target_contents();
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::WgpuEffectStore;
+    use crate::host::offscreen::OffscreenHost;
+
+    impl OffscreenHost {
+        /// The store the host's effects build in.
+        pub(crate) const fn effect_store(&self) -> &WgpuEffectStore {
+            self.device.backend().effect_store()
         }
     }
 }

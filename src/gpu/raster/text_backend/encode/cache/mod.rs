@@ -320,45 +320,15 @@ const _: () = assert!(
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use super::*;
-    #[cfg(test)]
-    use crate::common::block_arena::BlockArenaCounts;
-    #[cfg(test)]
-    use crate::common::counters::CounterSet;
     use crate::common::generational_slab::SlabKey;
     use crate::gpu::atlas::atlas_format::AtlasFormat;
-    #[cfg(test)]
-    use crate::gpu::raster::text_backend::encoded_counters::EncodedCounts;
     use crate::text::key::TextShapeKey;
-
-    /// What a unit test outside this module may ask a live cache.
-    #[cfg(test)]
-    impl EncodedCache {
-        pub(crate) fn rows(&self) -> usize {
-            self.map.len()
-        }
-
-        pub(crate) fn arena_len(&self) -> usize {
-            self.arena.slots.len()
-        }
-
-        pub(crate) fn resident_rows(&self) -> impl Iterator<Item = (EncodedKey, Span)> + '_ {
-            self.map.iter().map(|(&key, entry)| (key, entry.span))
-        }
-
-        pub(crate) fn span_of(&self, key: &EncodedKey) -> Option<Span> {
-            self.map.get(key).map(|entry| entry.span)
-        }
-
-        pub(crate) fn templates(&self, span: Span) -> &[EncodedGlyph] {
-            &self.arena.slots[span.range()]
-        }
-    }
 
     /// Churn harness: `runs` rows re-keyed every frame, as a zoom (fresh `scale_q`) or resize drag
     /// (fresh `max_w_q`) does. Not modeled on `x_bin`: a pan cycles its 4 values and re-hits.
     #[derive(Debug, Default)]
     pub(crate) struct ChurnBench {
-        cache: EncodedCache,
+        pub(super) cache: EncodedCache,
         frame: u64,
         runs: u32,
         glyphs_per_row: u32,
@@ -404,24 +374,8 @@ pub(crate) mod internals {
             self.cache.map.len()
         }
 
-        #[cfg(test)]
-        pub(crate) fn rows(&self) -> usize {
-            self.cache.map.len()
-        }
-
         pub(crate) const fn arena_len(&self) -> usize {
             self.cache.arena.slots.len()
-        }
-
-        #[cfg(test)]
-        pub(crate) fn counts(&self) -> EncodedCounts {
-            self.cache.counters.counts()
-        }
-
-        /// The arena's tallies: whether a saturated gesture still extends block storage.
-        #[cfg(test)]
-        pub(crate) fn block_counts(&self) -> BlockArenaCounts {
-            self.cache.arena.counters.counts()
         }
     }
 
@@ -482,6 +436,34 @@ pub(crate) mod internals {
             self.frame += 1;
             self.cache.sweep(self.frame);
             self.cache.map.len()
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use super::*;
+
+    /// What a unit test outside this module may ask a live cache.
+    impl EncodedCache {
+        pub(crate) fn rows(&self) -> usize {
+            self.map.len()
+        }
+
+        pub(crate) fn arena_len(&self) -> usize {
+            self.arena.slots.len()
+        }
+
+        pub(crate) fn resident_rows(&self) -> impl Iterator<Item = (EncodedKey, Span)> + '_ {
+            self.map.iter().map(|(&key, entry)| (key, entry.span))
+        }
+
+        pub(crate) fn span_of(&self, key: &EncodedKey) -> Option<Span> {
+            self.map.get(key).map(|entry| entry.span)
+        }
+
+        pub(crate) fn templates(&self, span: Span) -> &[EncodedGlyph] {
+            &self.arena.slots[span.range()]
         }
     }
 }

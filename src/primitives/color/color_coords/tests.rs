@@ -3,7 +3,7 @@ use crate::primitives::color::color_coords::ColorCoords;
 use crate::primitives::color::color_model::ColorModel;
 use crate::primitives::color::tests::hue_gap;
 use crate::primitives::color::{self, RgbaF32};
-use crate::primitives::math::domain::internals::assert_close;
+use crate::primitives::math::domain::test_internals::assert_close;
 
 /// A model switch keeps the color and moves only the axes.
 #[test]

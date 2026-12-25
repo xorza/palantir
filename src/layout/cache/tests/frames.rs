@@ -4,7 +4,7 @@
 use crate::display::system_scale::SystemScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::paint::paint::Paint;
-use crate::text::font_scope::internals::INTER;
+use crate::text::font_scope::test_internals::INTER;
 use crate::text::wrap::TextWrap;
 use crate::theme::color_scheme::ColorScheme;
 

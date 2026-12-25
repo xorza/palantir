@@ -426,7 +426,7 @@ impl GridTrackStore {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::internals::scratch_report;
     use crate::layout::drivers::grid::grid_track_store::GridTrackStore;
 

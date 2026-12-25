@@ -59,14 +59,12 @@ impl<'a> IntoIterator for &'a BackdropKeys {
     }
 }
 
-#[cfg(feature = "internals")]
-pub(crate) mod internals {
-    #[cfg(test)]
+#[cfg(test)]
+pub(crate) mod test_internals {
     use crate::internals::scratch_report;
     use crate::primitives::identity::backdrop_keys::BackdropKeys;
 
     impl BackdropKeys {
-        #[cfg(test)]
         pub(crate) fn scratch_bytes(&self) -> usize {
             scratch_report::vec_bytes(&self.keys)
         }

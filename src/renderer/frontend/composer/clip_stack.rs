@@ -74,7 +74,7 @@ impl ClipStack {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::internals::scratch_report;
     use crate::renderer::frontend::composer::clip_stack::ClipStack;
 

@@ -343,7 +343,7 @@ impl RecyclePool {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use super::*;
     use crate::common::counters::CounterSet;
     use crate::text::cosmic::counters::CacheCounts;

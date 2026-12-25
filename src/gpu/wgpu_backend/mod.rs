@@ -822,51 +822,14 @@ fn wgpu_color(clear: RgbaF16) -> wgpu::Color {
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::gpu::atlas::atlas_format::AtlasFormat;
-    #[cfg(test)]
-    use crate::gpu::atlas::page_list::MAX_PAGES;
     use crate::gpu::atlas_memory::{AtlasMemory, AtlasUse};
-    #[cfg(test)]
-    use crate::gpu::device::backbuffer_out::BackbufferOut;
-    #[cfg(test)]
-    use crate::gpu::device::pass_traffic::PassTraffic;
-    #[cfg(test)]
-    use crate::gpu::frame::gpu_timings::FrameTiming;
-    #[cfg(test)]
-    use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::WgpuEffectStore;
     use crate::gpu::pipeline::format_pipelines::FormatPipelines;
-    #[cfg(test)]
-    use crate::gpu::raster::raster_atlas::counters::AtlasCounts;
     use crate::gpu::resource::staging_target::StagingTarget;
-    #[cfg(test)]
-    use crate::gpu::resource::wgpu_image_store::WgpuImageStore;
     use crate::gpu::texel::TargetFormat;
     use crate::gpu::wgpu_backend::WgpuBackend;
     use crate::renderer::row_table::RowTable;
-    #[cfg(test)]
-    use std::rc::Rc;
 
     impl WgpuBackend {
-        /// The registered images, which the next device's backend holds too.
-        #[cfg(test)]
-        pub(crate) const fn image_store(&self) -> &Rc<WgpuImageStore> {
-            &self.image_store
-        }
-
-        /// Whether this backend times frames, which the next device's does too.
-        #[cfg(test)]
-        pub(crate) const fn frame_timing(&self) -> FrameTiming {
-            if self.timing.is_some() {
-                FrameTiming::On
-            } else {
-                FrameTiming::Off
-            }
-        }
-
-        #[cfg(test)]
-        pub(crate) const fn rows(&self) -> &RowTable {
-            self.atlases.pool.rows()
-        }
-
         /// The pool's gradient row table, for a build outside a painted frame, which the next
         /// submit flushes.
         pub(crate) const fn rows_mut(&mut self) -> &mut RowTable {
@@ -934,58 +897,6 @@ pub(crate) mod internals {
             }
         }
 
-        #[cfg(test)]
-        pub(crate) fn text_atlas_counts(&self) -> AtlasCounts {
-            self.text.atlas_counts()
-        }
-
-        #[cfg(test)]
-        pub(crate) fn atlas_pages(&self, format: AtlasFormat) -> usize {
-            let list = self.atlases.pool.list(format);
-            (0..MAX_PAGES)
-                .filter(|&idx| list.page(idx).is_some())
-                .count()
-        }
-
-        #[cfg(test)]
-        pub(crate) const fn effect_store(&self) -> &WgpuEffectStore {
-            &self.effect_store
-        }
-
-        #[cfg(test)]
-        pub(crate) fn format_pipelines(&self, format: TargetFormat) -> &FormatPipelines {
-            &self.pipelines[&format]
-        }
-
-        /// The shadow cutout tables the mask pages hold baked in part or whole.
-        #[cfg(test)]
-        pub(crate) fn baked_cutout_tables(&self) -> usize {
-            self.cutout_placements.baked_len()
-        }
-
-        /// The texels of `format`'s scratch textures, held or idle.
-        #[cfg(test)]
-        pub(crate) fn atlas_scratch_texels(&self, format: AtlasFormat) -> u64 {
-            self.atlases.pool.list(format).scratch().texels()
-        }
-
-        #[cfg(test)]
-        pub(crate) const fn atlas_decayed(&self) -> bool {
-            self.atlases.pool.has_decayed()
-        }
-
-        /// Paint as a device whose passes move `traffic` paints, whatever the device is.
-        #[cfg(test)]
-        pub(crate) const fn paint_as(&mut self, traffic: PassTraffic) {
-            self.gpu.paint_as(traffic);
-        }
-
-        /// Put the backbuffer out by `out`, whatever the device is.
-        #[cfg(test)]
-        pub(crate) const fn put_backbuffer_by(&mut self, out: BackbufferOut) {
-            self.gpu.put_backbuffer_by(out);
-        }
-
         pub(crate) fn has_format_pipelines(&self, format: TargetFormat) -> bool {
             self.pipelines.contains_key(&format)
         }
@@ -996,6 +907,86 @@ pub(crate) mod internals {
 
         pub(crate) const fn backdrop_blurs(&self) -> usize {
             self.backdrops.blurs()
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::gpu::atlas::atlas_format::AtlasFormat;
+    use crate::gpu::atlas::page_list::MAX_PAGES;
+    use crate::gpu::device::backbuffer_out::BackbufferOut;
+    use crate::gpu::device::pass_traffic::PassTraffic;
+    use crate::gpu::frame::gpu_timings::FrameTiming;
+    use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::WgpuEffectStore;
+    use crate::gpu::pipeline::format_pipelines::FormatPipelines;
+    use crate::gpu::raster::raster_atlas::counters::AtlasCounts;
+    use crate::gpu::resource::wgpu_image_store::WgpuImageStore;
+    use crate::gpu::texel::TargetFormat;
+    use crate::gpu::wgpu_backend::WgpuBackend;
+    use crate::renderer::row_table::RowTable;
+    use std::rc::Rc;
+
+    impl WgpuBackend {
+        /// The registered images, which the next device's backend holds too.
+        pub(crate) const fn image_store(&self) -> &Rc<WgpuImageStore> {
+            &self.image_store
+        }
+
+        /// Whether this backend times frames, which the next device's does too.
+        pub(crate) const fn frame_timing(&self) -> FrameTiming {
+            if self.timing.is_some() {
+                FrameTiming::On
+            } else {
+                FrameTiming::Off
+            }
+        }
+
+        pub(crate) const fn rows(&self) -> &RowTable {
+            self.atlases.pool.rows()
+        }
+
+        pub(crate) fn text_atlas_counts(&self) -> AtlasCounts {
+            self.text.atlas_counts()
+        }
+
+        pub(crate) fn atlas_pages(&self, format: AtlasFormat) -> usize {
+            let list = self.atlases.pool.list(format);
+            (0..MAX_PAGES)
+                .filter(|&idx| list.page(idx).is_some())
+                .count()
+        }
+
+        pub(crate) const fn effect_store(&self) -> &WgpuEffectStore {
+            &self.effect_store
+        }
+
+        pub(crate) fn format_pipelines(&self, format: TargetFormat) -> &FormatPipelines {
+            &self.pipelines[&format]
+        }
+
+        /// The shadow cutout tables the mask pages hold baked in part or whole.
+        pub(crate) fn baked_cutout_tables(&self) -> usize {
+            self.cutout_placements.baked_len()
+        }
+
+        /// The texels of `format`'s scratch textures, held or idle.
+        pub(crate) fn atlas_scratch_texels(&self, format: AtlasFormat) -> u64 {
+            self.atlases.pool.list(format).scratch().texels()
+        }
+
+        pub(crate) const fn atlas_decayed(&self) -> bool {
+            self.atlases.pool.has_decayed()
+        }
+
+        /// Paint as a device whose passes move `traffic` paints, whatever the device is.
+        pub(crate) const fn paint_as(&mut self, traffic: PassTraffic) {
+            self.gpu.paint_as(traffic);
+        }
+
+        /// Put the backbuffer out by `out`, whatever the device is.
+        pub(crate) const fn put_backbuffer_by(&mut self, out: BackbufferOut) {
+            self.gpu.put_backbuffer_by(out);
         }
     }
 }

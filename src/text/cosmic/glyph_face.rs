@@ -139,9 +139,14 @@ impl<'a> GlyphFace<'a> {
 }
 
 #[cfg(test)]
-impl GlyphFace<'_> {
-    /// `.notdef` where the face has no glyph for `ch`.
-    pub(super) fn glyph_of(&self, ch: char) -> GlyphId {
-        self.font.charmap().map(ch).unwrap_or(GlyphId::NOTDEF)
+pub(crate) mod test_internals {
+    use crate::text::cosmic::glyph_face::GlyphFace;
+    use skrifa::{GlyphId, MetadataProvider as _};
+
+    impl GlyphFace<'_> {
+        /// `.notdef` where the face has no glyph for `ch`.
+        pub(crate) fn glyph_of(&self, ch: char) -> GlyphId {
+            self.font.charmap().map(ch).unwrap_or(GlyphId::NOTDEF)
+        }
     }
 }

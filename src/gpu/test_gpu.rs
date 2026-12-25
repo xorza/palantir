@@ -13,25 +13,11 @@ use std::mem;
 use std::ops::Deref;
 use std::sync::Mutex;
 
-#[cfg(test)]
-use crate::gpu::device::copy_pitch::CopyPitch;
 use crate::gpu::device::gpu::Gpu;
-#[cfg(test)]
-use crate::gpu::device::gpu_wait::GpuWait;
 use crate::gpu::device::requested_gpu::GpuRequest;
 use crate::gpu::error::GpuRequestError;
-#[cfg(test)]
-use crate::gpu::resource::color_pass;
-#[cfg(test)]
-use crate::gpu::resource::gpu_ctx::GpuCtx;
-#[cfg(test)]
-use crate::gpu::resource::upload_staging::UploadStaging;
 use crate::gpu::surface::owned_target::OwnedTarget;
-#[cfg(test)]
-use crate::gpu::surface::texel_readback::TexelReadback;
 use crate::gpu::texel::TargetFormat;
-#[cfg(test)]
-use crate::gpu::texel::TargetSpec;
 
 /// HighPerformance, as the benches use: with several adapters, goldens must record the one users
 /// see.
@@ -77,91 +63,9 @@ impl TestGpu {
         OwnedTarget::window(self, label, size, TargetFormat::RGBA8_SRGB)
     }
 
-    /// A 2D `Rgba8UnormSrgb` target of `size` that takes copies but gives none, as a texture an
-    /// app renders into may be.
-    #[cfg(test)]
-    pub(crate) fn uncopied_target(&self, label: &str, size: UVec2) -> OwnedTarget {
-        OwnedTarget::new(
-            self,
-            TargetSpec {
-                label,
-                size,
-                format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
-            },
-        )
-    }
-
     /// Block until every submission on the device has finished.
     pub fn wait(&self) {
         self.gpu.wait();
-    }
-
-    #[cfg(test)]
-    pub(crate) fn clear(&self, texture: &wgpu::Texture, color: wgpu::Color) {
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let mut encoder = self
-            .gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        drop(color_pass::begin(
-            &mut encoder,
-            "palantir.test.clear",
-            &view,
-            wgpu::LoadOp::Clear(color),
-        ));
-        self.gpu.queue.submit([encoder.finish()]);
-    }
-
-    /// A handle to the same device per pitch it copies rows at: [`CopyPitch::Aligned`], which
-    /// every device takes, then [`CopyPitch::Packed`] where the device has the feature.
-    #[cfg(test)]
-    pub(crate) fn at_each_copy_pitch(&self) -> Vec<Self> {
-        let pitches: &[_] = match self.gpu.copy_pitch() {
-            CopyPitch::Aligned => &[CopyPitch::Aligned],
-            CopyPitch::Packed => &[CopyPitch::Aligned, CopyPitch::Packed],
-        };
-        pitches
-            .iter()
-            .map(|&pitch| {
-                let mut gpu = self.gpu.clone();
-                gpu.copy_at(pitch);
-                Self::new(gpu)
-            })
-            .collect()
-    }
-
-    /// Run `encode` on an encoder and a staging belt of its own, then finish, submit and wait: one
-    /// frame of GPU work a test sets up alone. Returns what `encode` returns.
-    #[cfg(test)]
-    pub(crate) fn frame<R>(&self, encode: impl FnOnce(&mut GpuCtx<'_>) -> R) -> R {
-        let mut belt = UploadStaging::new(&self.gpu.device, 1 << 16);
-        let mut encoder = self
-            .gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let frame = self
-            .frames
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let encoded = encode(&mut GpuCtx::new(self, &mut belt, &mut encoder, frame));
-        belt.finish_and_recall_on_submit(&encoder);
-        self.gpu.queue.submit([encoder.finish()]);
-        self.wait();
-        encoded
-    }
-
-    /// Every texel of `texture`'s first layer, rows top to bottom with no padding, waited for.
-    ///
-    /// # Panics
-    ///
-    /// For a texture made without `COPY_SRC`, of a compressed or depth format, and when the copy
-    /// does not map.
-    #[cfg(test)]
-    pub(crate) fn read_texture(&self, texture: &wgpu::Texture) -> Vec<u8> {
-        let mut texels = Vec::new();
-        let read = TexelReadback::new(self, texture).read(self, texture, &mut texels);
-        assert_eq!(read, GpuWait::Done, "the read buffer maps");
-        texels
     }
 }
 
@@ -306,17 +210,6 @@ pub fn isolated_headless_test_gpu() -> TestGpu {
     on_open(|open| TestGpu::new(device_on(&open.adapter, u32::MAX)))
 }
 
-/// [`isolated_headless_test_gpu`] with its `max_texture_dimension_2d` capped at
-/// `max_texture_dimension`, as a device on a smaller GPU has.
-///
-/// # Panics
-///
-/// Panics if the process has no adapter or the device does not open.
-#[cfg(test)]
-pub(crate) fn isolated_headless_test_gpu_capped(max_texture_dimension: u32) -> TestGpu {
-    on_open(|open| TestGpu::new(device_on(&open.adapter, max_texture_dimension)))
-}
-
 /// The adapter every test device opens on, `name (backend, driver)`; golden suites record it.
 pub fn headless_test_adapter() -> String {
     on_open(|open| adapter_identity(&open.adapter.get_info()))
@@ -351,6 +244,109 @@ fn lock_gpu_process() -> File {
         .unwrap_or_else(|error| panic!("open Palantir GPU test lock {}: {error}", path.display()));
     file.lock().expect("lock Palantir GPU test process");
     file
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::gpu::device::copy_pitch::CopyPitch;
+    use crate::gpu::device::gpu_wait::GpuWait;
+    use crate::gpu::resource::color_pass;
+    use crate::gpu::resource::gpu_ctx::GpuCtx;
+    use crate::gpu::resource::upload_staging::UploadStaging;
+    use crate::gpu::surface::owned_target::OwnedTarget;
+    use crate::gpu::surface::texel_readback::TexelReadback;
+    use crate::gpu::test_gpu::{TestGpu, device_on, on_open};
+    use crate::gpu::texel::TargetSpec;
+    use glam::UVec2;
+
+    impl TestGpu {
+        /// A 2D `Rgba8UnormSrgb` target of `size` that takes copies but gives none, as a texture an
+        /// app renders into may be.
+        pub(crate) fn uncopied_target(&self, label: &str, size: UVec2) -> OwnedTarget {
+            OwnedTarget::new(
+                self,
+                TargetSpec {
+                    label,
+                    size,
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
+                },
+            )
+        }
+
+        pub(crate) fn clear(&self, texture: &wgpu::Texture, color: wgpu::Color) {
+            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            let mut encoder = self
+                .gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            drop(color_pass::begin(
+                &mut encoder,
+                "palantir.test.clear",
+                &view,
+                wgpu::LoadOp::Clear(color),
+            ));
+            self.gpu.queue.submit([encoder.finish()]);
+        }
+
+        /// A handle to the same device per pitch it copies rows at: [`CopyPitch::Aligned`], which
+        /// every device takes, then [`CopyPitch::Packed`] where the device has the feature.
+        pub(crate) fn at_each_copy_pitch(&self) -> Vec<Self> {
+            let pitches: &[_] = match self.gpu.copy_pitch() {
+                CopyPitch::Aligned => &[CopyPitch::Aligned],
+                CopyPitch::Packed => &[CopyPitch::Aligned, CopyPitch::Packed],
+            };
+            pitches
+                .iter()
+                .map(|&pitch| {
+                    let mut gpu = self.gpu.clone();
+                    gpu.copy_at(pitch);
+                    Self::new(gpu)
+                })
+                .collect()
+        }
+
+        /// Run `encode` on an encoder and a staging belt of its own, then finish, submit and wait: one
+        /// frame of GPU work a test sets up alone. Returns what `encode` returns.
+        pub(crate) fn frame<R>(&self, encode: impl FnOnce(&mut GpuCtx<'_>) -> R) -> R {
+            let mut belt = UploadStaging::new(&self.gpu.device, 1 << 16);
+            let mut encoder = self
+                .gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            let frame = self
+                .frames
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let encoded = encode(&mut GpuCtx::new(self, &mut belt, &mut encoder, frame));
+            belt.finish_and_recall_on_submit(&encoder);
+            self.gpu.queue.submit([encoder.finish()]);
+            self.wait();
+            encoded
+        }
+
+        /// Every texel of `texture`'s first layer, rows top to bottom with no padding, waited for.
+        ///
+        /// # Panics
+        ///
+        /// For a texture made without `COPY_SRC`, of a compressed or depth format, and when the copy
+        /// does not map.
+        pub(crate) fn read_texture(&self, texture: &wgpu::Texture) -> Vec<u8> {
+            let mut texels = Vec::new();
+            let read = TexelReadback::new(self, texture).read(self, texture, &mut texels);
+            assert_eq!(read, GpuWait::Done, "the read buffer maps");
+            texels
+        }
+    }
+
+    /// [`isolated_headless_test_gpu`](crate::gpu::test_gpu::isolated_headless_test_gpu) with its `max_texture_dimension_2d` capped at
+    /// `max_texture_dimension`, as a device on a smaller GPU has.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the process has no adapter or the device does not open.
+    pub(crate) fn isolated_headless_test_gpu_capped(max_texture_dimension: u32) -> TestGpu {
+        on_open(|open| TestGpu::new(device_on(&open.adapter, max_texture_dimension)))
+    }
 }
 
 #[cfg(test)]

@@ -77,7 +77,7 @@ fn snap_px(px: u32) -> u16 {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::icons::icon_raster_key::IconRasterKey;
     use crate::primitives::identity::icon_ref::IconRef;
     use glam::U16Vec2;

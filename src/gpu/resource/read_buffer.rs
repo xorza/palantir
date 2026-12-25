@@ -70,7 +70,7 @@ impl ReadBuffer {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::gpu::device::gpu::Gpu;
     use crate::gpu::resource::map_state::MapState;
     use crate::gpu::resource::read_buffer::ReadBuffer;

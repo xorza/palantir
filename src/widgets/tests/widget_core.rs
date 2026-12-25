@@ -1,7 +1,7 @@
 //! The node setters and ids as each bundled widget hands them to its `Widget`, which
 //! `widget_core`'s own tests cannot name.
 
-use crate::gpu::gpu_paint::gpu_paint_ref::internals::NoopPaint;
+use crate::gpu::gpu_paint::gpu_paint_ref::test_internals::NoopPaint;
 use crate::host::harness::Harness;
 use crate::internals::panic_probe;
 use crate::primitives::color::RgbaF32;

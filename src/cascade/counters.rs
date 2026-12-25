@@ -51,7 +51,7 @@ impl CascadeCounters {
 
 /// The probe's reads, for the crate's tests; gating them lets the counters be absent from shipping builds.
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::cascade::counters::CascadeCounters;
 
     impl CascadeCounters {

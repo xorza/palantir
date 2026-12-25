@@ -1,6 +1,6 @@
 use ::serde::de::value::{Error, MapDeserializer, SeqDeserializer};
 
-use crate::primitives::packed::serde::internals::{from_ron, ron_text};
+use crate::primitives::packed::serde::test_internals::{from_ron, ron_text};
 use crate::primitives::packed::serde::{LaneCodec, TwoNode, deserialize_lanes, serialize_lanes};
 use ::serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::iter;

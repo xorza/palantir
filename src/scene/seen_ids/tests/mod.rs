@@ -8,6 +8,25 @@ use std::panic::Location;
 
 mod reference;
 
+impl SeenIds {
+    /// [`Self::resolve`] then [`Self::record_endpoint`], as a widget pairs them; the in-step
+    /// fast path needs `cur` filled between resolves.
+    fn open(&mut self, raw_id: WidgetId, kind: IdKind, endpoint: Endpoint) -> WidgetId {
+        let resolved = self.resolve(raw_id, kind);
+        self.record(resolved, endpoint);
+        resolved.id()
+    }
+
+    /// [`Self::record_endpoint`], answering the pairs it completed.
+    fn record(&mut self, resolved: ResolvedId, endpoint: Endpoint) -> Vec<[Endpoint; 2]> {
+        let mut pairs = Vec::new();
+        self.record_endpoint(resolved, endpoint, |pair| {
+            pairs.push([pair.first, pair.second]);
+        });
+        pairs
+    }
+}
+
 fn endpoint(node: u32) -> Endpoint {
     Endpoint {
         plane: Plane::from(Layer::Main),

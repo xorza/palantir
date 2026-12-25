@@ -198,7 +198,24 @@ pub(crate) mod internals {
     use crate::renderer::frontend::composer::tile_index::{NO_OVERFLOW, TileIndex};
 
     impl TileIndex {
-        #[cfg(test)]
+        /// Ids listed inline in tile `tile`, and in its overflow chain.
+        pub(crate) fn tile_load(&self, tile: usize) -> [usize; 2] {
+            let mut chained = 0;
+            let mut link = self.overflow_heads[tile];
+            while link != NO_OVERFLOW {
+                chained += 1;
+                link = self.overflow[link as usize].next;
+            }
+            [usize::from(self.lens[tile]), chained]
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::renderer::frontend::composer::tile_index::TileIndex;
+
+    impl TileIndex {
         pub(crate) fn scratch_bytes(&self) -> usize {
             use crate::internals::scratch_report;
             let Self {
@@ -221,24 +238,12 @@ pub(crate) mod internals {
 
         /// Tiles the storage holds, the high-water mark of every viewport; `lens`, `slots` and
         /// `overflow_heads` stay parallel.
-        #[cfg(test)]
         pub(crate) fn tile_capacity(&self) -> usize {
             assert!(
                 self.lens.len() == self.slots.len()
                     && self.slots.len() == self.overflow_heads.len()
             );
             self.slots.len()
-        }
-
-        /// Ids listed inline in tile `tile`, and in its overflow chain.
-        pub(crate) fn tile_load(&self, tile: usize) -> [usize; 2] {
-            let mut chained = 0;
-            let mut link = self.overflow_heads[tile];
-            while link != NO_OVERFLOW {
-                chained += 1;
-                link = self.overflow[link as usize].next;
-            }
-            [usize::from(self.lens[tile]), chained]
         }
     }
 }

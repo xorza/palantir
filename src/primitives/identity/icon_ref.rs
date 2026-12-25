@@ -13,7 +13,7 @@ pub(crate) struct IconRef {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::primitives::identity::icon_id::IconId;
     use crate::primitives::identity::icon_ref::IconRef;
     use crate::primitives::identity::icon_set_id::IconSetId;

@@ -336,7 +336,7 @@ impl<X> From<Vec2> for Locator<X> {
 }
 
 #[cfg(test)]
-pub(crate) mod internals {
+pub(crate) mod test_internals {
     use crate::driver::locator::{Locator, Target};
     use glam::Vec2;
 
