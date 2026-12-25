@@ -157,12 +157,13 @@ impl Kept {
     }
 
     fn holds(self, pool: &AtlasPool, size: UVec2) -> bool {
-        let held = match self {
-            Self::Item(handle) => pool.placement(handle).map(|p| p.size.as_uvec2()),
-            Self::Scratch(id) => pool.scratch_size(id),
-            Self::Clear(_) => None,
-        };
-        held.is_some_and(|held| held.cmpge(size).all())
+        match self {
+            Self::Item(handle) => pool
+                .placement(handle)
+                .is_some_and(|held| held.size.as_uvec2().cmpge(size).all()),
+            Self::Scratch(id) => pool.scratch_holds(id, size),
+            Self::Clear(_) => false,
+        }
     }
 
     /// Give the result's texels back to `pool`; an evicted item is nothing to give.
@@ -555,23 +556,23 @@ impl Backdrops {
         self.forget_evicted(owner);
     }
 
-    /// Texels for a blur of `size` for backdrop `at`: its cached result's when they hold it, else
-    /// new ones rounded up to [`SLOT_GRANULE`], on a page or, past half a page or where this
-    /// frame's items fill the pages, a scratch texture, which only the device's edge refuses,
-    /// [`AtlasError::Oversized`].
+    /// Texels for a blur of `size` for backdrop `at`: its cached result's when they hold it, in a
+    /// scratch texture still near its size, else new ones rounded up to [`SLOT_GRANULE`], on a page
+    /// or, past half a page or where this frame's items fill the pages, a scratch texture, which
+    /// only the device's edge refuses, [`AtlasError::Oversized`].
     fn slot_for(
         &mut self,
         at: ResultKey,
         size: UVec2,
         pool: &mut AtlasPool,
     ) -> Result<Kept, AtlasError> {
+        let size = size.map(|edge| edge.next_multiple_of(SLOT_GRANULE));
         if let Some(&kept) = self.results.get(&at)
             && kept.holds(pool, size)
         {
             return Ok(kept);
         }
         self.drop_result(at, pool);
-        let size = size.map(|edge| edge.next_multiple_of(SLOT_GRANULE));
         let scratch = pool.list(RESULTS).prefers_scratch(size);
         let filed = self.results.try_insert_with(at, |tag| {
             let owner = ItemOwner {

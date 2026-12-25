@@ -13,7 +13,7 @@ fn key(scale_q: u32) -> EncodedKey {
     EncodedKey {
         text: TextShapeKey::fixture(),
         scale_q,
-        bins: 0,
+        x_bin: 0,
     }
 }
 

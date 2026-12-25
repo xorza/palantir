@@ -63,6 +63,19 @@ impl WindowFrames {
         self.ui.host.screenshots.requeue_pending();
     }
 
+    /// Give back what the window's render stream holds and no coming frame reads, as the system runs
+    /// short of memory.
+    #[cfg_attr(
+        not(feature = "winit"),
+        expect(
+            dead_code,
+            reason = "not `cfg`: the winit host is only the current caller, and an embedding host needs this entry point too"
+        )
+    )]
+    pub(crate) fn purge(&mut self) {
+        self.stream.purge();
+    }
+
     /// The stamp of the frame `spec` describes, as [`Self::record`] runs it.
     ///
     /// The one place the user scale and the host's pixel snapping reach a frame; either can move

@@ -98,6 +98,17 @@ impl RenderStream {
         self.backbuffer_fresh = route == Route::ViaBackbuffer;
     }
 
+    /// Drop what no coming frame reads, as the system runs short of memory: a stale backbuffer,
+    /// which the next frame through it resyncs whole, and the canvases, which it repaints. A fresh
+    /// one is what a skip shows and a partial keeps.
+    pub(crate) fn purge(&mut self) {
+        if !self.backbuffer_fresh {
+            self.backbuffer = None;
+            self.blur_source = None;
+        }
+        self.canvases = [None, None];
+    }
+
     pub(super) const fn backbuffer(&self) -> Option<&Backbuffer> {
         self.backbuffer.as_ref()
     }
@@ -228,10 +239,33 @@ pub(crate) mod internals {
 
 #[cfg(test)]
 mod tests {
+    use crate::gpu::frame::submission::Route;
     use crate::gpu::render_owner_id::RenderOwners;
+    use crate::gpu::resource::texture_binding::TextureBinding;
     use crate::gpu::test_gpu::headless_test_gpu;
     use crate::gpu::wgpu_backend::render_stream::RenderStream;
     use glam::UVec2;
+
+    /// A purge drops both canvases, and the backbuffer where a direct frame left it stale; one the
+    /// last frame painted through stays, as a skip shows it.
+    #[test]
+    fn a_purge_keeps_only_a_fresh_backbuffer() {
+        let gpu = headless_test_gpu();
+        let binding = TextureBinding::new(&gpu);
+        let size = UVec2::new(64, 64);
+        let target = gpu.target("palantir.test.render_stream", size);
+        for (route, kept) in [(Route::Direct, false), (Route::ViaBackbuffer, true)] {
+            let mut stream = RenderStream::detached(RenderOwners::default().reserve());
+            assert!(stream.ensure_backbuffer(&gpu, &binding, target.as_target()));
+            for size in [size, 2 * size] {
+                stream.ensure_canvas(&gpu, wgpu::TextureFormat::Rgba8UnormSrgb, size, 1);
+            }
+            stream.mark_painted(route);
+            stream.purge();
+            assert_eq!(stream.backbuffer().is_some(), kept, "{route:?}");
+            assert!(stream.canvases.iter().all(Option::is_none), "{route:?}");
+        }
+    }
 
     /// A stream keeps the canvases of its last two size classes: a class it holds comes back as
     /// the same texture, and a third class takes the place of the one used longest ago. After

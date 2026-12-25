@@ -591,11 +591,9 @@ fn record<S: Scene>(c: &mut Criterion) {
 
 /// `atomic/main_pass/gpu/<arm>`: the device time of the main pass alone over the scene, read back
 /// from its timestamps: `scrolling`, a whole repaint each frame, and `partial`, the counter's
-/// small rect. On Metal the pass time is the frame's wall time from submit to done
-/// ([`GpuTimings`](crate::gpu::frame::gpu_timings::GpuTimings)), so it also holds the frame's
-/// uploads, copies and the wake-up's latency.
+/// small rect.
 fn main_pass<S: Scene>(c: &mut Criterion, backends: &Backends) {
-    let Some(backend) = backends.gpu() else {
+    let Some(backend) = backends.pass_timed_gpu() else {
         return;
     };
     let mut group = Kind::Atomic.group(c, "main_pass", Scale::Frame);

@@ -266,7 +266,6 @@ impl WindowFrames {
     fn open_frame(&mut self, stamp: FrameStamp) -> FramePlan {
         let device_epoch = self.ui.resources.device().epoch();
         self.ui.frame_runtime.begin_frame(stamp);
-        self.ui.resources.images().advance_streams();
         // Before the theme moves on, so a transition it starts reads this frame's motion.
         self.ui.frame_runtime.preferences = self.ui.resources.settings().resolve();
         self.ui.advance_theme();
@@ -281,6 +280,8 @@ impl WindowFrames {
         self.ui
             .frame_runtime
             .tick_text_clock(self.ui.resources.text());
+        let display_frame = self.ui.resources.text().frame();
+        self.ui.resources.images().advance_streams(display_frame);
         if self.target_marks.outlives(self.ui.debug_overlay()) {
             self.damage_base = DamageBase::Discarded;
         }

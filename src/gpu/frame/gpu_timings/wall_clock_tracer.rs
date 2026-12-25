@@ -1,5 +1,5 @@
-//! The tracer of a device without usable timestamps: each frame timed on the CPU clock, from its
-//! submit to the queue's work-done callback.
+//! The tracer of a bench's run of passes on a device that writes no timestamps between them: timed
+//! on the CPU clock, from its submit to the queue's work-done callback, which the bench waits for.
 
 use crate::diagnostics::gpu_pass_stats::{BackdropTimes, BatchKind, GpuPassStats};
 use crate::gpu::device::gpu::Gpu;

@@ -1,25 +1,26 @@
-//! [`SubpixelOrigin`]: a run's origin as its glyphs' raster keys bin it.
+//! [`SubpixelOrigin`]: a run's origin as its glyphs land on it.
 
+use crate::primitives::math::num::F32Px;
 use cosmic_text::SubpixelBin;
 use glam::{IVec2, Vec2};
 
-/// A physical-px origin: integer part plus cosmic's packed subpixel bins.
+/// A physical-px origin on the grid glyphs draw at: quarter pixels across, whole rows down.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SubpixelOrigin {
+    /// The whole pixel `x_bin` counts from, and the row nearest the origin.
     pub(crate) pixel: IVec2,
-    /// Bits 0-1: `y_bin`; bits 2-3: `x_bin`.
-    pub(crate) bins: u8,
+    /// Quarter pixels past `pixel.x`, 0 to 3.
+    pub(crate) x_bin: u8,
 }
 
 impl SubpixelOrigin {
-    /// Splits `origin` with the binning `LayoutGlyph::physical` folds into each raster key, so the
+    /// Splits x with the binning `LayoutGlyph::physical` folds into each raster key, so the
     /// encoded-run identity cannot drift from cosmic's.
     pub(crate) fn of(origin: Vec2) -> Self {
         let (x, x_bin) = SubpixelBin::new(origin.x);
-        let (y, y_bin) = SubpixelBin::new(origin.y);
         Self {
-            pixel: IVec2::new(x, y),
-            bins: ((x_bin as u8) << 2) | (y_bin as u8),
+            pixel: IVec2::new(x, origin.y.fast_round() as i32),
+            x_bin: x_bin as u8,
         }
     }
 }

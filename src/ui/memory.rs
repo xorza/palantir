@@ -17,8 +17,8 @@ pub(super) struct Memory {
 }
 
 impl Memory {
-    /// Drop what each widget in `removed` kept, and each animation row frame `render_frame_idx`
-    /// did not touch.
+    /// Drop what each widget in `removed` kept, and each animation row and view frame
+    /// `render_frame_idx` did not touch.
     pub(super) fn sweep(&mut self, removed: &WidgetIdSet, render_frame_idx: u64) {
         let Self {
             state,
@@ -27,6 +27,6 @@ impl Memory {
         } = self;
         animation.sweep(render_frame_idx);
         state.sweep_removed(removed);
-        gpu_views.sweep_removed(removed);
+        gpu_views.sweep(removed, render_frame_idx);
     }
 }

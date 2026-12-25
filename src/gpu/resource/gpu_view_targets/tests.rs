@@ -192,7 +192,7 @@ fn a_submit_evicts_its_owners_dead_targets_alone() {
         ids
     };
     let sweep = |views: &mut GpuViews, gone: &RenderTargetDraw| {
-        views.sweep_removed(&[gone.owner].into_iter().collect::<WidgetIdSet>());
+        views.sweep(&[gone.owner].into_iter().collect::<WidgetIdSet>(), 1);
     };
     submit(a, &views_a, &[one, three]);
     assert_eq!(

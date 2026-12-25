@@ -6,6 +6,9 @@
 //!   against the pool's one instanced draw ([`MoveDraw`]), the two routes a device moves items
 //!   by (`src/gpu/AGENTS.md`, Atlases).
 //! - `atomic/atlas_page`: a page made and first written, what a pool pays to open one.
+//! - `atomic/image_band`: one frame's band of an image that streams, into a texture that is a
+//!   render target too and into one that is only sampled, the two routes wgpu clears it by
+//!   ([`BAND_USAGE`]).
 //! - `atomic/row_upload`: rasters staged and copied into a page at each copy pitch the device
 //!   takes, the 256-byte multiple every device copies at against packed rows.
 
@@ -20,12 +23,13 @@ use crate::gpu::device::gpu::Gpu;
 use crate::gpu::device::gpu_wait::GpuWait;
 use crate::gpu::resource::gpu_ctx::{GpuCtx, RowCopy};
 use crate::gpu::resource::upload_staging::UploadStaging;
+use crate::gpu::resource::wgpu_image_store::{BAND_USAGE, FRAME_SHARE_BYTES, USAGE};
 use crate::gpu::surface::texel_readback::TexelReadback;
 use crate::gpu::texel;
 use crate::gpu::texel::TargetSpec;
 use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::renderer::row_table::bake::LUT_ROW_TEXELS;
-use criterion::{Criterion, Throughput};
+use criterion::{BatchSize, Criterion, Throughput};
 use glam::UVec2;
 use std::ops::Range;
 
@@ -36,6 +40,7 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
     gradient_upload(c, backends, backend);
     atlas_move(c, backends, backend);
     atlas_page(c, backends, backend);
+    image_band(c, backends, backend);
     row_upload(c, backends, backend);
 }
 
@@ -451,6 +456,70 @@ fn atlas_page(c: &mut Criterion, backends: &Backends, backend: Backend) {
                     page
                 });
             });
+        }
+    }
+    group.finish();
+}
+
+/// The sides of the images `image_band` streams: one of two bands, and a photograph.
+const IMAGE_SIDES: [u32; 2] = [2048, 5120];
+
+/// `atomic/image_band/gpu/<sampled|target>/<first|later>/<side>`: the band one frame writes of a
+/// `side`² image, the first of a new texture or the one after, submitted and waited for; wall time.
+/// `target` is a texture made with [`BAND_USAGE`], `sampled` one made with [`USAGE`]. The first
+/// holds the clear wgpu runs over the whole texture before its first partial write.
+fn image_band(c: &mut Criterion, backends: &Backends, backend: Backend) {
+    let mut group = Kind::Atomic.group(c, "image_band", Scale::Sample);
+    let bytes = vec![0x55u8; FRAME_SHARE_BYTES as usize];
+    for (usage, usage_id) in [(USAGE, "sampled"), (BAND_USAGE, "target")] {
+        for (band, band_id) in [(0, "first"), (1, "later")] {
+            for side in IMAGE_SIDES {
+                let id = format!("{usage_id}/{band_id}/{side}");
+                group.bench_function(backend.case(&id), |b| {
+                    let bench = backends.device(Timing::Bare);
+                    let gpu = &bench.gpu;
+                    let row_bytes = side * 4;
+                    let rows = FRAME_SHARE_BYTES / row_bytes;
+                    let write = |texture: &wgpu::Texture, band: u32| {
+                        gpu.queue.write_texture(
+                            wgpu::TexelCopyTextureInfo {
+                                origin: texel::origin(UVec2::new(0, band * rows)),
+                                ..texture.as_image_copy()
+                            },
+                            &bytes,
+                            wgpu::TexelCopyBufferLayout {
+                                offset: 0,
+                                bytes_per_row: Some(row_bytes),
+                                rows_per_image: None,
+                            },
+                            texel::extent(UVec2::new(side, rows)),
+                        );
+                        gpu.queue.submit([]);
+                        bench.wait();
+                    };
+                    let made = || {
+                        let texture = TargetSpec {
+                            label: "palantir.bench.image_band",
+                            size: UVec2::splat(side),
+                            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                            usage,
+                        }
+                        .texture(gpu);
+                        for before in 0..band {
+                            write(&texture, before);
+                        }
+                        texture
+                    };
+                    b.iter_batched(
+                        made,
+                        |texture| {
+                            write(&texture, band);
+                            texture
+                        },
+                        BatchSize::PerIteration,
+                    );
+                });
+            }
         }
     }
     group.finish();

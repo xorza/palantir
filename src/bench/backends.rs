@@ -52,6 +52,12 @@ impl Backends {
         match adapter {
             None => eprintln!("palantir benches: no GPU adapter, so no GPU cases"),
             Some(adapter) => {
+                if !adapter.timestamps {
+                    eprintln!(
+                        "palantir benches: the adapter writes no timestamps, so no cases reading \
+                         a frame's pass time"
+                    );
+                }
                 if !adapter.pass_timestamps {
                     eprintln!(
                         "palantir benches: the adapter writes no in-pass timestamps, so no \
@@ -109,6 +115,14 @@ impl Backends {
     /// The backends a GPU-only case runs on: the GPU, when there is one.
     pub(crate) fn gpu(&self) -> Option<Backend> {
         self.adapter.map(|_| Backend::Gpu)
+    }
+
+    /// The backend a case reading a frame's pass time runs on: the GPU, when its adapter writes
+    /// timestamps, as a frame is timed by nothing else.
+    pub(crate) fn pass_timed_gpu(&self) -> Option<Backend> {
+        self.adapter
+            .filter(|adapter| adapter.timestamps)
+            .map(|_| Backend::Gpu)
     }
 
     /// The backend a case reading the frame's own backdrop timings runs on: the GPU, when its

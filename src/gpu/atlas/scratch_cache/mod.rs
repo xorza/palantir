@@ -97,6 +97,25 @@ impl ScratchCache {
         }
     }
 
+    /// The size a texture made for an item of `size` takes: its rung of the ladder, on the device.
+    fn rung(&self, size: UVec2) -> UVec2 {
+        UVec2::new(approx_side(size.x), approx_side(size.y)).min(UVec2::splat(self.edge))
+    }
+
+    /// Whether a texture of `held` serves an item of `size`: it covers the item's rung within
+    /// [`Self::REUSE_AREA_FACTOR`] of its area.
+    fn serves(&self, held: UVec2, size: UVec2) -> bool {
+        let want = self.rung(size);
+        let area = |size: UVec2| u64::from(size.x) * u64::from(size.y);
+        held.cmpge(want).all() && area(held) <= Self::REUSE_AREA_FACTOR * area(want)
+    }
+
+    /// Whether the texture `id` holds still [serves](Self::serves) its item at `size`, so one that
+    /// shrank gives a texture far past its need back.
+    pub(crate) fn holds(&self, id: ScratchId, size: UVec2) -> bool {
+        self.size(id).is_some_and(|held| self.serves(held, size))
+    }
+
     /// A texture for `owner`'s item of `size`, drawn at display frame `frame`: an idle one where
     /// one serves, else a new one on the ladder.
     pub(crate) fn acquire(
@@ -110,17 +129,13 @@ impl ScratchCache {
             return Err(AtlasError::Oversized { size, edge });
         }
         assert!(size.x > 0 && size.y > 0, "a scratch item holds a texel");
-        let want = UVec2::new(approx_side(size.x), approx_side(size.y)).min(UVec2::splat(edge));
-        let area = |size: UVec2| u64::from(size.x) * u64::from(size.y);
+        let want = self.rung(size);
         let reuse = self
             .textures
             .iter()
             .enumerate()
             .filter_map(|(idx, texture)| match texture.state {
-                ScratchState::Idle { since }
-                    if texture.size.cmpge(want).all()
-                        && area(texture.size) <= Self::REUSE_AREA_FACTOR * area(want) =>
-                {
+                ScratchState::Idle { since } if self.serves(texture.size, size) => {
                     Some((since, idx))
                 }
                 _ => None,

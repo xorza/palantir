@@ -252,7 +252,8 @@ Facts and sources: `docs/research/2026-11-12-atlas-pools.md` and
 - **The system's memory warnings purge the pool on every platform**, between frames: everything no
   one pins and the last frame did not draw goes, scratch held or idle that frame did not draw
   goes, as one full-window glass holds tens of MiB, every gradient row that frame did not draw
-  goes and the table compacts and shrinks, and the pages drain and shrink
+  goes and the table compacts and shrinks, each window's canvases and a backbuffer a direct frame
+  left stale go, a target's bytes each, and the pages drain and shrink
   with no budget, committed at once, round after round as each drain's moves land before the next
   is planned, after a commit of what waits, as a build whose submit was dropped may have opened a
   page with no texture yet, so the memory returns with no frame to wait for; a stutter traded for
@@ -271,11 +272,17 @@ Facts and sources: `docs/research/2026-11-12-atlas-pools.md` and
   mark for the window's life, which one 4K glass material holds for good; an image streamed in
   bands through one buffer, a GPU wait per band to bound a peak that lasts one submit.
 - **A large image uploads over several frames where the app asks**, `Ui::stream_image` beside
-  `Ui::load_image`: at most 8 MiB a frame over every image that streams, so no frame copies a
-  photograph's 100 MiB, and nothing drawn from it until the last band. As Unity's async upload
+  `Ui::load_image`: at most 8 MiB a display frame over every window and every image that
+  streams, so no frame copies a photograph's 100 MiB, and nothing drawn from it until the last
+  band. An image's first band costs more, as wgpu clears a texture whole before its first partial
+  write, by a pass where it is a render target and by copies of zeros where it is not
+  ([`clear.rs`](https://docs.rs/crate/wgpu-core/31.0.1/source/src/command/clear.rs)), so the
+  texture of an image that streams is a render target too
+  (`docs/research/2026-12-25-image-bands.md`). As Unity's async upload
   pipeline bounds what a frame uploads
   ([settings](https://docs.unity3d.com/ScriptReference/QualitySettings-asyncUploadTimeSlice.html)).
-  Refused: every image streamed, as a small one would flash in a frame late; a part of an image
+  Refused: every image streamed, as a small one would flash in a frame late; a buffer of the whole
+  image copied at its end, which moves the cost to the last frame; a part of an image
   painted as it lands; a thread that writes the queue, whose copies the next submit waits for.
 - **A read-back is one buffer, and the device takes the adapter's largest buffer size**, as the
   baseline's 256 MiB end at 64 Mpx of 4-byte texels. One past the limit panics with its size, as

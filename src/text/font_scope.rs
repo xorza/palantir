@@ -3,6 +3,7 @@
 use crate::text::cosmic;
 use crate::text::font_family::FontFamily;
 use cosmic_text::{FontSystem, fontdb};
+use rustc_hash::FxHashSet;
 use std::sync::Arc;
 
 /// Bundled faces: Inter and JetBrains Mono, each upright and italic variable-weight (`wght`); all
@@ -44,6 +45,7 @@ impl FontScope {
             Self::System => {
                 let mut font_system = FontSystem::new_with_fonts(sources);
                 hide_installed_bundled(font_system.db_mut());
+                share_files(font_system.db_mut());
                 font_system
             }
             Self::Bundled => {
@@ -86,6 +88,27 @@ fn hide_installed_bundled(db: &mut fontdb::Database) {
     }
 }
 
+/// Maps each font file `db` names once, for the process: a face left as its path opens the file at
+/// every read of it, and cosmic reads each at the first run of a weight, which cost that frame
+/// about 7 ms at 844 faces and under 0.4 ms mapped. A file that does not map stays a path. Refused:
+/// match keys warmed at more weights, which leaves the rest cold.
+fn share_files(db: &mut fontdb::Database) {
+    let mut paths = FxHashSet::default();
+    let files: Vec<fontdb::ID> = db
+        .faces()
+        .filter(|face| matches!(&face.source, fontdb::Source::File(path) if paths.insert(path)))
+        .map(|face| face.id)
+        .collect();
+    for id in files {
+        // SAFETY: the file must not change under its mapping, which nothing here can hold another
+        // process to. cosmic maps every face it draws with on the same terms
+        // (`FontSystem::get_font`), and a font is installed as a new file, not written in place.
+        unsafe {
+            db.make_shared_face_data(id);
+        }
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod internals {
     use crate::text::font_scope::BUNDLED;
@@ -109,8 +132,8 @@ pub(crate) mod internals {
 #[cfg(test)]
 mod tests {
     use crate::text::font_family::FontFamily;
-    use crate::text::font_scope::hide_installed_bundled;
     use crate::text::font_scope::internals::INTER;
+    use crate::text::font_scope::{hide_installed_bundled, share_files};
     use cosmic_text::fontdb::{self, Family, Query, Source};
     use std::path::Path;
     use std::sync::Arc;
@@ -139,5 +162,35 @@ mod tests {
         assert!(db.face(installed[0]).is_none());
         assert!(db.face(other[0]).is_some());
         assert_eq!(db.len(), 2);
+    }
+
+    /// Two faces of one file share one mapping, bytes in memory stay as they are, and a file that
+    /// is gone stays its path.
+    #[test]
+    fn each_font_file_is_mapped_once() {
+        let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/fonts/test");
+        let hebrew = fonts.join("NotoSansHebrew-Regular.ttf");
+        let mut db = fontdb::Database::new();
+        let first = db.load_font_source(Source::File(hebrew.clone()))[0];
+        let mut twin = db.face(first).unwrap().clone();
+        let mut gone = twin.clone();
+        twin.index = 1;
+        gone.source = Source::File(fonts.join("no-such-font.ttf"));
+        let twin = db.push_face_info(twin);
+        let gone = db.push_face_info(gone);
+        let bundled = db.load_font_source(Source::Binary(Arc::new(INTER)))[0];
+
+        share_files(&mut db);
+
+        let source = |id| &db.face(id).unwrap().source;
+        let mapped = |id| match source(id) {
+            Source::SharedFile(path, bytes) => (path, bytes),
+            Source::File(_) | Source::Binary(_) => panic!("the face's file is mapped"),
+        };
+        let ((path, bytes), (twin_path, twin_bytes)) = (mapped(first), mapped(twin));
+        assert_eq!((path, twin_path), (&hebrew, &hebrew));
+        assert!(Arc::ptr_eq(bytes, twin_bytes), "one mapping a file");
+        assert!(matches!(source(gone), Source::File(_)));
+        assert!(matches!(source(bundled), Source::Binary(_)));
     }
 }

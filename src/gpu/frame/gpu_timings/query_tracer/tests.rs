@@ -3,7 +3,7 @@ use crate::gpu::device::device_requirements::DeviceRequirements;
 use crate::gpu::device::gpu_wait::GpuWait;
 use crate::gpu::frame::gpu_timings::query_tracer::{
     BACKDROP_IDX, COPY_OUT_IDX, LAG_FRAMES, MAX_TIMESTAMPS, Publisher, QUERY_COUNT, QueryTracer,
-    maps_landed,
+    SlotState, maps_landed,
 };
 use crate::gpu::frame::main_segment::MainSegment;
 use crate::gpu::resource::map_state::MapState;
@@ -197,6 +197,39 @@ fn a_frame_publishes_after_the_next_frame_resolved_it() {
         sink.last_pass().is_some(),
         "the second frame resolved the first, which published"
     );
+}
+
+/// Two frames that land in one submit publish the later one, whichever slot each holds: frame 5
+/// at 2 ms in slot 0 and frame 4 at 1 ms in slot 3 read 2 ms, and the other way around too.
+/// Skipped on an adapter without timestamps.
+#[test]
+fn frames_that_land_together_publish_the_latest() {
+    let gpu = test_gpu::headless_test_gpu();
+    let features = wgpu::Features::TIMESTAMP_QUERY;
+    if !gpu.device.features().contains(features) {
+        return;
+    }
+    for (first, last) in [
+        ((5, 2_000_000), (4, 1_000_000)),
+        ((4, 1_000_000), (5, 2_000_000)),
+    ] {
+        let mut tracer = QueryTracer::new(&gpu, 1.0, features);
+        for (at, (frame, ns)) in [(0, first), (3, last)] {
+            let slot = &mut tracer.slots[at];
+            (slot.frame, slot.timestamps_count) = (frame, 2);
+            slot.state = SlotState::Resolving;
+            let ticks = timestamp_bytes(&[0, ns]);
+            gpu.queue.write_buffer(slot.timestamps.buffer(), 0, &ticks);
+        }
+        gpu.queue.submit([]);
+        let mut sink = GpuPassStats::default();
+        tracer.after_submit(&gpu, &mut sink);
+        assert_eq!(gpu.wait_until(&|| tracer.callbacks_landed()), GpuWait::Done);
+        tracer.after_submit(&gpu, &mut sink);
+        assert_eq!(sink.last_pass(), Some(Duration::from_millis(2)));
+        assert_eq!(tracer.slots[0].state, SlotState::Free);
+        assert_eq!(tracer.slots[3].state, SlotState::Free);
+    }
 }
 
 /// On the frame path the queue's callbacks run inside a submit alone, so a slot is busy from its

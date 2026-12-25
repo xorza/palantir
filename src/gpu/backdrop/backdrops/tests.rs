@@ -406,6 +406,33 @@ fn a_large_result_takes_a_scratch_texture_of_its_own() {
     assert_eq!(pool.list(RESULTS).scratch().texels(), 0);
 }
 
+/// A backdrop that shrinks gives back a scratch texture far past its need: from 3840 × 2160 at
+/// 1936 × 1088 it takes one of 2048 × 1536, which 1900 × 1000 keeps, as its own rung, 2048 × 1024,
+/// is within twice the area; at 200 × 100 it takes an item of a page, and an expiry window later no
+/// texture is left.
+#[test]
+fn a_backdrop_that_shrinks_gives_its_scratch_texture_back() {
+    let owner = RenderOwners::default().reserve();
+    let mut rig = Rig::new(AtlasPool::of_edge(16384));
+    let (pool, backdrops) = (&mut rig.pool, &mut rig.backdrops);
+    let at = ResultKey {
+        owner,
+        key: BackdropKey::fixture(0),
+    };
+    let mut kept = |w, h| backdrops.slot_for(at, UVec2::new(w, h), pool).unwrap();
+    let huge = kept(3840, 2160);
+    assert!(matches!(huge, Kept::Scratch(_)));
+    let large = kept(1936, 1088);
+    assert!(matches!(large, Kept::Scratch(_)));
+    assert_ne!(large, huge, "a texture four times its need goes back");
+    assert_eq!(kept(1900, 1000), large);
+    assert!(matches!(kept(200, 100), Kept::Item(_)));
+    assert_eq!(pool.list(RESULTS).scratch().held_texels(), 0);
+    pool.advance_to(EXPIRY_FRAMES);
+    pool.end_submit();
+    assert_eq!(pool.list(RESULTS).scratch().texels(), 0);
+}
+
 /// A frame whose own results fill four full pages keeps every one: sixteen 32² slots fill four 64²
 /// pages, and the seventeenth result, no larger, takes a scratch texture, evicting none, and shows
 /// what it blurred.

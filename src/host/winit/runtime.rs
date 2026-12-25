@@ -192,9 +192,13 @@ impl<T: App + 'static> WinitRuntime<T> {
         let _ = self.system.fold(report).apply(&self.core.cpu.resources);
     }
 
-    /// Give back what the device's caches can, as the system warns of low memory.
+    /// Give back what the device's caches and each window's stream can, as the system warns of low
+    /// memory.
     pub(super) fn purge(&mut self) {
         self.core.device.purge_atlases();
+        for win in &mut self.windows {
+            win.frames.purge();
+        }
     }
 
     pub(super) fn slot_of_id(&self, id: WindowId) -> Option<WindowSlot> {

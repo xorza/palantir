@@ -69,7 +69,7 @@ const CHURN_IDX_STRIDE: u32 = 37;
 const ROWS: u32 = 32;
 
 /// Distinct-text run count for the large-stable-key-set workload: the steady scene's runs collapse
-/// onto few cache rows (`EncodedKey` folds in only text key, quantized scale and subpixel bins),
+/// onto few cache rows (`EncodedKey` folds in only text key, quantized scale and subpixel bin),
 /// and maintenance scales with rows.
 const DISTINCT_RUNS: usize = 512;
 

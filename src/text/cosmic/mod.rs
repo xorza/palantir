@@ -31,10 +31,11 @@ use crate::text::placed_glyph::{GlyphRasterKey, PlacedGlyph};
 use crate::text::request::TextShapeRequest;
 use crate::text::root::TextRoot;
 use crate::text::run_placement::RunPlacement;
+use crate::text::subpixel_origin::SubpixelOrigin;
 use crate::text::wrap::{LineFit, WrapFloor};
 use cosmic_text::{
-    Align as CosmicAlign, Attrs, AttrsList, Buffer, BufferLine, CacheKey, CacheKeyFlags, Family,
-    FontSystem, LineEnding, Metrics, Scroll, Shaping, Style, Weight, Wrap, fontdb,
+    Align as CosmicAlign, Attrs, AttrsList, Buffer, BufferLine, CacheKeyFlags, Family, FontSystem,
+    LineEnding, Metrics, Scroll, Shaping, Style, Weight, Wrap, fontdb,
 };
 use glam::{IVec2, Vec2};
 use skrifa::GlyphId;
@@ -122,8 +123,10 @@ fn rewrap_lost_text(buffer: &mut Buffer, font_system: &mut FontSystem) {
 
 /// Builds the match keys for `families` at the weights and styles themes ask for; cosmic
 /// otherwise pays O(faces) on the frame that first draws a face (see [`FontScope::build`]).
-/// Takes families, not the interned table, which holds every name on the machine.
+/// Takes families, not the interned table, which holds every name on the machine. The default
+/// attributes are those cosmic shapes the ellipsis of every line in.
 pub(crate) fn warm_matches(font_system: &mut FontSystem, families: &[FontFamily]) {
+    font_system.get_font_matches(&Attrs::new());
     for &family in families {
         let present = family_present(font_system.db(), family.name());
         let face = shaping_family(family, present);
@@ -162,24 +165,13 @@ const fn cosmic_align(align: LineAlign) -> Option<CosmicAlign> {
     }
 }
 
-/// How far a line drawn past the clip may be off its exact ink, in physical px: half a pixel for
-/// the rounded baseline, under one for the whole-pixel part of the origin and under one for the
-/// raster rounded outward, 2.5 in all, up to a whole pixel.
+/// How far a line drawn past the clip may be off its exact ink, in physical px: half a pixel each
+/// for the baseline, the origin and a mark's offset rounded to a row, and under one for the raster
+/// rounded outward, 2.5 in all, up to a whole pixel.
 const CULL_SLACK_PX: f32 = 3.0;
 
 /// The angle a synthetic italic leans by, rasterized and measured alike; cosmic's own.
 const FAKE_ITALIC_SKEW_DEGREES: f32 = 14.0;
-
-/// The fractional pen offset `key` was binned at. A pixel font rounds its bins away: sub-pixel
-/// offsets would resample pixel-grid artwork.
-const fn subpixel_offset(key: CacheKey) -> Vec2 {
-    let (x, y) = (key.x_bin.as_float(), key.y_bin.as_float());
-    if key.flags.contains(CacheKeyFlags::PIXEL_FONT) {
-        Vec2::new(x.round(), y.round())
-    } else {
-        Vec2::new(x, y)
-    }
-}
 
 /// Real-shaping text measurer: owns a [`FontSystem`] per [`FontScope`] and the shaped-buffer cache.
 pub(super) struct CosmicMeasure {
@@ -247,6 +239,13 @@ impl CosmicMeasure {
         source: FontSource,
         named: impl Fn(&str) -> Option<FontFamily>,
     ) -> Result<FontFamily, FontLoadError> {
+        // The families already resolved are the ones on screen, warmed again as either outcome
+        // drops the match keys.
+        let mut warm: Vec<FontFamily> = (0u16..)
+            .zip(&self.resolved)
+            .filter(|(_, answer)| **answer != FamilyResolution::Unasked)
+            .map(|(key, _)| self.families.family(FamilyKey::from_raw(key)))
+            .collect();
         let source = fontdb::Source::Binary(Arc::new(source.bytes));
         let ids = self.font_system.db_mut().load_font_source(source);
         let mut names: Vec<String> = Vec::new();
@@ -262,18 +261,13 @@ impl CosmicMeasure {
                 for id in ids {
                     self.font_system.db_mut().remove_face(id);
                 }
+                warm_matches(&mut self.font_system, &warm);
                 return Err(refused);
             }
         };
 
         // Everything downstream of the database is stale: a family that resolved to SANS
-        // may answer now. The families already resolved are the ones on screen, so the
-        // re-warm covers them.
-        let mut warm: Vec<FontFamily> = (0u16..)
-            .zip(&self.resolved)
-            .filter(|(_, answer)| **answer != FamilyResolution::Unasked)
-            .map(|(key, _)| self.families.family(FamilyKey::from_raw(key)))
-            .collect();
+        // may answer now.
         if !warm.contains(&loaded) {
             warm.push(loaded);
         }
@@ -521,6 +515,7 @@ impl CosmicMeasure {
         // `origin` positions the measured block whose left edge is `left`; folding the pull-back
         // into the origin keeps subpixel binning consistent.
         let origin_x = origin.x - left * scale;
+        let origin_row = SubpixelOrigin::of(origin).pixel.y;
         let cull = bounds.map(|b| (b.min.y as f32, b.max().y as f32));
         let mut culled = false;
         for run in buffer.layout_runs() {
@@ -537,7 +532,7 @@ impl CosmicMeasure {
                     break;
                 }
             }
-            let line_y_px = (run.line_y * scale).fast_round() as i32;
+            let line_row = origin_row + (run.line_y * scale).fast_round() as i32;
             for glyph in run.glyphs {
                 // The renderer replays an encoded run in one color, the run's, valid only while
                 // cosmic produces no per-glyph override ([`attrs_named`] sets no per-span color).
@@ -545,10 +540,13 @@ impl CosmicMeasure {
                     glyph.color_opt.is_none(),
                     "a per-glyph color would need a color in each encoded template",
                 );
-                let physical = glyph.physical((origin_x, origin.y), scale);
+                let physical = glyph.physical((origin_x, 0.0), scale);
+                // A mark's offset from its line rounds alone, so no origin moves a mark against
+                // its letter; cosmic's row rounds toward zero.
+                let raise = (glyph.y - glyph.font_size * glyph.y_offset) * scale;
                 out.push(PlacedGlyph {
                     raster_key: GlyphRasterKey(physical.cache_key),
-                    physical_pos: IVec2::new(physical.x, line_y_px + physical.y),
+                    physical_pos: IVec2::new(physical.x, line_row + raise.fast_round() as i32),
                 });
             }
         }
@@ -570,12 +568,6 @@ impl CosmicMeasure {
         let idx = self.font_system.db().face(cache_key.font_id)?.index;
         let face = GlyphFace::new(font.data(), idx, cache_key.font_weight)?;
         let ppem = f32::from_bits(cache_key.font_size_bits);
-        // A pixel font's artwork sits on the pixel grid, which a dilation would blur.
-        let darkening = if cache_key.flags.contains(CacheKeyFlags::PIXEL_FONT) {
-            StemDarkening::NONE
-        } else {
-            StemDarkening::at_ppem(ppem)
-        };
         let skew = cache_key
             .flags
             .contains(CacheKeyFlags::FAKE_ITALIC)
@@ -585,9 +577,10 @@ impl CosmicMeasure {
             GlyphRequest {
                 glyph: GlyphId::from(cache_key.glyph_id),
                 ppem,
-                darkening,
+                darkening: StemDarkening::at_ppem(ppem),
                 skew,
-                offset: subpixel_offset(cache_key),
+                // Whole rows alone: cosmic bins no fraction of y.
+                offset: Vec2::new(cache_key.x_bin.as_float(), 0.0),
             },
         )
     }

@@ -49,8 +49,16 @@ struct AttachedStore {
     staged: Vec<SrgbaU8>,
     /// The images still landing, the oldest first. Each is one the app holds a handle of.
     streams: VecDeque<ImageStream>,
-    /// What this frame may still write of [`Self::streams`], of [`FRAME_SHARE_BYTES`].
-    share_left: u32,
+    share: FrameShare,
+}
+
+/// What display frame `frame` may still write of the images that stream, of [`FRAME_SHARE_BYTES`]:
+/// one share for every window, whose frames share the store.
+#[derive(Debug)]
+struct FrameShare {
+    /// `None` until a frame opens on the device: what an app streams before its first.
+    frame: Option<u64>,
+    left: u32,
 }
 
 /// An image on its way to the device, a band of rows a frame.
@@ -76,14 +84,26 @@ const ATTACHED: &str = "the host attaches a device before it draws or registers 
 /// The most [`AttachedStore::staged`] holds, at least one row high: a 64 MP translucent image
 /// staged whole would keep 256 MiB for the session, and in 1 MiB bands it costs the same copies.
 /// It bounds the CPU copy alone: wgpu stages each write in a buffer of its own until the submit,
-/// so the upload's staging peak is the image.
+/// so the staging peak is the whole image for one written at once, and a frame's share for one that
+/// streams.
 const STAGED_BYTES: u32 = 1 << 20;
 
 /// What the images that stream write in one frame, together: a copy of about a millisecond, and
-/// more than a row of the widest texture a device takes. As Unity's async upload pipeline moves
+/// more than a row of the widest texture a device takes. An image's first band costs more, as wgpu
+/// clears the whole texture before it ([`BAND_USAGE`]). As Unity's async upload pipeline moves
 /// textures within a time slice and a buffer a frame
 /// ([settings](https://docs.unity3d.com/ScriptReference/QualitySettings-asyncUploadTimeSlice.html)).
-const FRAME_SHARE_BYTES: u32 = 8 << 20;
+pub(super) const FRAME_SHARE_BYTES: u32 = 8 << 20;
+
+/// What an image's texture is used for: sampled, and written by the queue.
+pub(super) const USAGE: wgpu::TextureUsages =
+    wgpu::TextureUsages::TEXTURE_BINDING.union(wgpu::TextureUsages::COPY_DST);
+
+/// [`USAGE`] for a texture that fills in bands. wgpu clears a texture whole before its first partial
+/// write, through a pass where it is a render target and through copies of zeros where it is not,
+/// which take longer (`docs/research/2026-12-25-image-bands.md`).
+pub(super) const BAND_USAGE: wgpu::TextureUsages =
+    USAGE.union(wgpu::TextureUsages::RENDER_ATTACHMENT);
 
 impl Default for WgpuImageStore {
     fn default() -> Self {
@@ -116,7 +136,10 @@ impl WgpuImageStore {
             effect_groups: EffectImageGroups::default(),
             staged: Vec::new(),
             streams,
-            share_left: FRAME_SHARE_BYTES,
+            share: FrameShare {
+                frame: None,
+                left: FRAME_SHARE_BYTES,
+            },
         });
     }
 
@@ -170,7 +193,13 @@ impl WgpuImageStore {
 }
 
 /// An empty texture at `size` and its bind group; the write that follows fills it.
-fn create(gpu: &Gpu, binding: &TextureBinding, id: TextureId, size: UVec2) -> ImageTexture {
+fn create(
+    gpu: &Gpu,
+    binding: &TextureBinding,
+    id: TextureId,
+    size: UVec2,
+    usage: wgpu::TextureUsages,
+) -> ImageTexture {
     let raw_id = id.0;
     let texture_label = format!("palantir.image.texture.{raw_id:016x}");
     let bind_group_label = format!("palantir.image.texture.bind_group.{raw_id:016x}");
@@ -178,7 +207,7 @@ fn create(gpu: &Gpu, binding: &TextureBinding, id: TextureId, size: UVec2) -> Im
         label: &texture_label,
         size,
         format: wgpu::TextureFormat::Rgba8UnormSrgb,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        usage,
     }
     .texture(gpu);
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -257,14 +286,14 @@ impl AttachedStore {
         while let Some(stream) = self.streams.front_mut() {
             let size = stream.image.size;
             let row_bytes = size.x * 4;
-            let rows = (self.share_left / row_bytes).min(size.y - stream.rows_written);
+            let rows = (self.share.left / row_bytes).min(size.y - stream.rows_written);
             if rows == 0 {
                 return;
             }
-            self.share_left -= rows * row_bytes;
-            let texture = stream
-                .texture
-                .get_or_insert_with(|| create(&self.gpu, &self.binding, stream.id, size));
+            self.share.left -= rows * row_bytes;
+            let texture = stream.texture.get_or_insert_with(|| {
+                create(&self.gpu, &self.binding, stream.id, size, BAND_USAGE)
+            });
             let written = stream.rows_written..stream.rows_written + rows;
             stream.rows_written = written.end;
             RowWriter {
@@ -301,7 +330,7 @@ impl ImageStore for WgpuImageStore {
         } = &mut *attached;
         let entry = textures
             .entry(id)
-            .or_insert_with(|| create(gpu, binding, id, image.size));
+            .or_insert_with(|| create(gpu, binding, id, image.size, USAGE));
         RowWriter {
             gpu,
             premultiply: &self.premultiply,
@@ -325,9 +354,15 @@ impl ImageStore for WgpuImageStore {
         }
     }
 
-    fn advance_streams(&self) {
+    fn advance_streams(&self, frame: u64) {
         let mut attached = self.attached_mut();
-        attached.share_left = FRAME_SHARE_BYTES;
+        if attached.share.frame == Some(frame) {
+            return;
+        }
+        attached.share = FrameShare {
+            frame: Some(frame),
+            left: FRAME_SHARE_BYTES,
+        };
         if !attached.is_streaming() {
             return;
         }
@@ -546,17 +581,36 @@ mod tests {
         drop(dropped);
         assert!(!store.is_streaming());
 
-        store.advance_streams();
+        store.advance_streams(1);
         let written = ImageHandle::stream(TextureId(2), image.clone(), registry);
         assert!(!written.is_resident());
         written.update(&image).unwrap();
-        for _ in 0..2 {
+        for frame in 2..4 {
             assert!(!store.is_streaming());
             assert!(written.is_resident());
             assert_eq!(written.generation(), 1, "the write alone counts");
-            store.advance_streams();
+            store.advance_streams(frame);
         }
         assert_eq!(store.resident(), 1);
+    }
+
+    /// The windows of one display frame write one share together: a row of a 4096² image is 16 KiB,
+    /// so a frame writes 8 MiB / 16 KiB = 512 rows, the first as the stream begins, and a second
+    /// window opening the same frame adds none.
+    #[test]
+    fn a_display_frame_writes_one_share_over_its_windows() {
+        let gpu = test_gpu::headless_test_gpu();
+        let store = Rc::new(WgpuImageStore::default());
+        store.attach(&gpu, TextureBinding::new(&gpu));
+        let registry = ImageRegistry::new(Rc::clone(&store));
+        let written = || store.attached().streams[0].rows_written;
+        let image = Image::blank(UVec2::splat(4096));
+        let _image = ImageHandle::stream(TextureId(1), image, registry);
+        assert_eq!(written(), 512);
+        for (frame, rows) in [(1, 1024), (1, 1024), (2, 1536)] {
+            store.advance_streams(frame);
+            assert_eq!(written(), rows, "frame {frame}");
+        }
     }
 
     /// An image streamed after its device was lost, before a host attached the next, lands on that
@@ -577,7 +631,7 @@ mod tests {
         let next = test_gpu::isolated_headless_test_gpu_capped(2048);
         store.attach(&next, TextureBinding::new(&next));
         assert!(store.is_streaming());
-        store.advance_streams();
+        store.advance_streams(1);
         assert_eq!([&fits, &wide].map(ImageHandle::is_resident), [true, false]);
         assert!(!store.is_streaming());
     }

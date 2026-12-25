@@ -12,6 +12,9 @@ pub(crate) struct GpuViewEntry {
     /// Bumped only on a repaint request, so a static view's hash is stable and the encoder culls
     /// it.
     epoch: u64,
+    /// The last frame that recorded the view: another widget can take its id, so the id still
+    /// recorded does not say that the view is.
+    recorded_at: u64,
 }
 
 impl GpuViewEntry {
@@ -65,6 +68,7 @@ impl GpuViews {
                 let entry = e.into_mut();
                 let replaced = entry.paint != paint;
                 entry.paint = paint;
+                entry.recorded_at = frame;
                 if replaced {
                     entry.texture_id = TextureId::reserve();
                 }
@@ -78,6 +82,7 @@ impl GpuViews {
                     texture_id: TextureId::reserve(),
                     paint,
                     epoch: frame,
+                    recorded_at: frame,
                 })
                 .target(),
         }
@@ -90,14 +95,11 @@ impl GpuViews {
             .expect("a painted GpuView was recorded this frame")
     }
 
-    pub(crate) fn sweep_removed(&mut self, removed: &WidgetIdSet) {
-        #[expect(
-            clippy::iter_over_hash_type,
-            reason = "each row is dropped alone, so the order changes nothing"
-        )]
-        for id in removed {
-            self.entries.remove(id);
-        }
+    /// Drop each view frame `frame` did not record, and each whose widget is in `removed`, as one
+    /// its first pass recorded and its last did not.
+    pub(crate) fn sweep(&mut self, removed: &WidgetIdSet, frame: u64) {
+        self.entries
+            .retain(|id, view| view.recorded_at == frame && !removed.contains(id));
     }
 
     /// Fills `out` with every view *recorded*, unlike `frame_targets`, which culls unchanged
@@ -151,18 +153,32 @@ mod tests {
         assert_eq!(replaced.epoch, 3, "and it paints on the frame it arrived");
     }
 
+    /// A sweep keeps the views its frame recorded: one whose widget the frame removed goes, though
+    /// a pass of it recorded the view, and so does one whose id another widget took, which removes
+    /// no id.
     #[test]
-    fn sweeping_a_removed_view_keeps_its_sibling() {
+    fn a_sweep_keeps_the_views_its_frame_recorded() {
         let (gone, kept) = (WidgetId::from_hash("gone"), WidgetId::from_hash("kept"));
-        let mut views = GpuViews::default();
-        views.record(view(gone, GpuPaintRef::noop(), ViewContent::Changed), 1);
-        views.record(view(kept, GpuPaintRef::noop(), ViewContent::Changed), 1);
-        let target = views.view(kept).texture_id;
+        let removal: WidgetIdSet = [gone].into_iter().collect();
+        for (removed, recorded_again) in [(removal, true), (WidgetIdSet::default(), false)] {
+            let mut views = GpuViews::default();
+            let paint = GpuPaintRef::noop();
+            let mut live = Vec::new();
+            for id in [gone, kept] {
+                views.record(view(id, paint.clone(), ViewContent::Changed), 1);
+            }
+            views.sweep(&WidgetIdSet::default(), 1);
+            views.collect_live_targets(&mut live);
+            assert_eq!(live.len(), 2);
 
-        let removed: WidgetIdSet = [gone].into_iter().collect();
-        views.sweep_removed(&removed);
-        let mut live = Vec::new();
-        views.collect_live_targets(&mut live);
-        assert_eq!(live, vec![target]);
+            if recorded_again {
+                views.record(view(gone, paint.clone(), ViewContent::Unchanged), 2);
+            }
+            views.record(view(kept, paint, ViewContent::Unchanged), 2);
+            let target = views.view(kept).texture_id;
+            views.sweep(&removed, 2);
+            views.collect_live_targets(&mut live);
+            assert_eq!(live, [target], "removed: {recorded_again}");
+        }
     }
 }

@@ -1048,6 +1048,44 @@ fn the_y_cull_keeps_a_line_whose_ink_reaches_the_clip() {
     }
 }
 
+/// A mark keeps its place against its letter wherever the run goes: each glyph of a marked letter
+/// moves 200 rows from a run at 100 to one at -100, and an origin 0.4 px off a row draws where the
+/// row does.
+#[test]
+fn a_mark_keeps_its_row_against_its_letter() {
+    let mut m = CosmicMeasure::default();
+    for size in [16.0, 17.0, 23.0, 31.0] {
+        let request = shape(size)
+            .family(FontFamily::SANS)
+            .unbounded_request("X\u{301}x\u{301}\u{302}g\u{323}");
+        let mut rows = |y: f32| {
+            let mut placed = Vec::new();
+            m.extract_glyphs(
+                request,
+                RunPlacement {
+                    origin: Vec2::new(0.0, y),
+                    scale: 1.0,
+                    bounds: None,
+                },
+                &mut placed,
+            );
+            placed
+                .iter()
+                .map(|glyph| glyph.physical_pos.y)
+                .collect::<Vec<_>>()
+        };
+        let below = rows(100.0);
+        assert!(
+            below.iter().any(|row| *row != below[0]),
+            "premise: {below:?}"
+        );
+        for (y, moved) in [(-100.0, -200), (99.6, 0), (100.4, 0), (-100.4, -200)] {
+            let want: Vec<i32> = below.iter().map(|row| row + moved).collect();
+            assert_eq!(rows(y), want, "{size} px at {y}");
+        }
+    }
+}
+
 /// No line the y-cull leaves out draws a pixel in the clip, at any fraction of a pixel a scroll
 /// stops at: a `g` and an `Å` pass over both edges of a clip of rows 100 to 104 in steps of 0.3 px,
 /// at three scales.

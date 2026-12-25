@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 4 batches, 28 items
+- [Part 2: Plan](#part-2-plan): 3 batches, 19 items
 
 # Part 1: Proposal
 
@@ -931,16 +931,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
   [UAX #9](https://www.unicode.org/reports/tr9/), which cosmic asserts it never sees inside a line.
   Refused: keeping the separator in the line, where it draws a box and End lands after it; replacing it,
   which breaks the byte map.
-- **Every font file is mapped once, on the scan thread.** The first run at a new weight opens each file
-  again: about 7 ms in its frame with 844 installed faces, and under 0.4 ms once they are mapped, for
-  8 ms on the scan thread. cosmic maps each face it uses under the same condition. Refused: warming more
-  weights, which leaves the rest cold.
-- **A streamed image's texture is also a render target.** wgpu clears a texture before its first partial
-  write, by a pass where it is a target and by copies of zeros where it is not
-  ([`clear.rs`](https://docs.rs/crate/wgpu-core/31.0.1/source/src/command/clear.rs), read at 31.0.1). On
-  one laptop GPU the first 8 MiB band of a 5120² image took 5.6 ms as it is and 3.6 ms as a target; a
-  later band takes 1.1 ms. The rest of the cost stays and the documents say so. Refused: a buffer of the
-  whole image copied at the end, which moves the cost to the last frame.
 - **A quit from the system is a close request to each window**, as GLFW answers
   `applicationShouldTerminate`
   ([`cocoa_init.m`](https://github.com/glfw/glfw/blob/master/src/cocoa_init.m)). Refused: another
@@ -954,8 +944,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
   ([text-input-unstable-v3](https://wayland.app/protocols/text-input-unstable-v3)).
 - **A scroll key belongs to the innermost scroll that can move on its axis**, the rule the wheel follows
   here. Refused: the innermost scroll whatever its axes, where the key dies.
-- **A window's GPU time is a timestamp or nothing**, as its public doc says. Refused: a wall clock, which
-  reads the time to the next submit; a thread that polls, for a diagnostic.
 - **The oracle reads the layout, not the cascade's own hash**, so an input a hash misses is seen.
 - **The order test refuses what it cannot place.** A path through a re-export, `super::` or
   `palantir::` hides its module.
@@ -995,8 +983,7 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 17 Device memory and timing | nothing |
-| 18 Backend structure, no behavior change | 17 |
+| 18 Backend structure, no behavior change | nothing |
 | 19 Oracle, order test, benches | nothing |
 | 20 Public surface | nothing |
 
@@ -1005,49 +992,6 @@ Two runs no test can stand in for remain beside their items: the image band benc
 close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
 another, on macOS, Windows and Linux. When the editor app takes this version, the doc of its
 `drag_handles` changes, as it says that the latch ignores the sense.
-
-## Batch 17: Device memory and timing
-
-Files: `gpu/resource/`, `gpu/frame/gpu_timings/`, `gpu/backdrop/backdrops/`, `gpu/atlas/`,
-`gpu/gpu_paint/gpu_views.rs`, `gpu/wgpu_backend/render_stream.rs`, `ui/memory.rs`, `text/`, `gpu/AGENTS.md`.
-
-- [ ] **GPU-1** `gpu/resource/wgpu_image_store.rs:173`: wgpu clears the whole texture before a streamed
-  image's first band. **Seen** on one laptop GPU: 9.9 ms for the first band of an 8192² image and 1.1 ms for
-  the next. Target: add `RENDER_ATTACHMENT`, which gives 7.5; correct `STAGED_BYTES`, `FRAME_SHARE_BYTES`
-  and `gpu/AGENTS.md:273`, which say no frame touches the whole image. Bench
-  `atomic/image_band/gpu/<sampled|target>/<first|later>/<side>` at 2048 and 5120, on a desktop GPU too; the
-  numbers go to `docs/research/`. If a desktop GPU gains nothing, keep the old usage and the new texts.
-- [ ] **OWN-3** `gpu/resource/wgpu_image_store.rs:328`: the 8 MiB share of a frame is reset by each window.
-  Target: `FrameShare`, `advance_streams(frame)` after `tick_text_clock`. Test: a 4096² stream writes 512
-  rows, 1024 after `advance(1)`, 1024 after it again, 1536 after `advance(2)`.
-- [ ] **GPU-2** `gpu/frame/gpu_timings/wall_clock_tracer.rs:57`: without timestamps a window's GPU time is
-  the time to its next submit. Target: `Off`; the wall clock behind `internals`. The four benches that
-  read `last_pass` through a host (`ui/bench.rs`, `gpu/backdrop/bench.rs`, the `rounded_clip` and
-  `effect_pipeline` benches) take `for_runs` or skip. Test: no feature gives `Off`, `TIMESTAMP_QUERY`
-  gives `Queries`.
-- [ ] **GPU-5** `gpu/frame/gpu_timings/query_tracer/mod.rs:452`: two frames that land together publish in
-  slot order. Target: `Slot::frame`, publish the newest. Test: frame 5 at 2 ms in slot 0 and frame 4 at
-  1 ms in slot 3 read 2 ms.
-- [ ] **ATL-2** `gpu/backdrop/backdrops/mod.rs:159`: a backdrop keeps the largest scratch texture it ever
-  needed, 96 MiB for a panel that shrank from 4K. Target: `ScratchCache::{serves, holds}`,
-  `AtlasPool::scratch_holds`. Tests, pages of 1024: 1936×1088 takes a 2048×1536 scratch, 1900×1000 keeps
-  it, 200×100 takes a page item, and after the expiry no scratch is held.
-- [ ] **GPU-4** `gpu/wgpu_backend/render_stream.rs:97,200`: a memory warning leaves stale backbuffers and
-  idle canvases. Target: `RenderStream::purge` for each window. Tests: both canvases go; a backbuffer
-  marked `Direct` goes, one marked `ViaBackbuffer` stays.
-- [ ] **UI-2** `gpu/gpu_paint/gpu_views.rs:93`: a view's texture outlives the view when another widget takes
-  its id. Target: `GpuViewEntry::recorded_at`, `sweep(removed, frame)`. Test: A and B in frame 1, B in
-  frame 2, an empty `removed`: only B is live.
-- [ ] **TXT-4** `text/cosmic/mod.rs:126,259`, `text/font_scope.rs:44`: the first run at a new weight opens
-  each font file. **Seen:** about 7 ms with 844 faces, under 0.4 ms once mapped. Target: `share_files` on
-  the scan thread before `warm_matches`, a set of paths already shared, one `unsafe` block with the
-  condition cosmic states; warm again after a refused load. Tests: a file face becomes `SharedFile`, a
-  binary one stays; a refused load and then a Regular run builds no key.
-- [ ] **TXT-5** `text/cosmic/mod.rs:548`, `text/subpixel_origin.rs:19`: glyph rows round toward zero, so a
-  mark moves a pixel against its letter as a run crosses the top edge, and four vertical bins hold one
-  value. Target: `SubpixelOrigin { pixel: IVec2, x_bin }`; the two `PIXEL_FONT` branches go. Tests: y
-  10.75 is row 11, −0.75 is −1, 10.1 and 9.9 share a key; `"e\u{301}"` at 100 and −100 differs by 200 for
-  each glyph.
 
 ## Batch 18: Backend structure
 

@@ -355,7 +355,7 @@ pub(crate) mod internals {
     }
 
     /// Churn harness: `runs` rows re-keyed every frame, as a zoom (fresh `scale_q`) or resize drag
-    /// (fresh `max_w_q`) does. Not modeled on `bins`: a pan cycles its 16 values and re-hits.
+    /// (fresh `max_w_q`) does. Not modeled on `x_bin`: a pan cycles its 4 values and re-hits.
     #[derive(Debug, Default)]
     pub(crate) struct ChurnBench {
         cache: EncodedCache,
@@ -395,7 +395,7 @@ pub(crate) mod internals {
                 let key = EncodedKey {
                     text: TextShapeKey::fixture(),
                     scale_q: self.frame as u32 * self.runs + run,
-                    bins: 0,
+                    x_bin: 0,
                 };
                 self.cache
                     .settle(key, BENCH_TEXT, self.frame, EncodeCoverage::Complete);
@@ -459,7 +459,7 @@ pub(crate) mod internals {
                 let key = EncodedKey {
                     text: TextShapeKey::fixture(),
                     scale_q: row,
-                    bins: 0,
+                    x_bin: 0,
                 };
                 cache.settle(key, BENCH_TEXT, frame, EncodeCoverage::Complete);
                 // Park `last_use` beyond any frame the bench reaches: rows never expire and every

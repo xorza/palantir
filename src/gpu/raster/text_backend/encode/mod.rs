@@ -23,8 +23,8 @@ pub(crate) struct EncodedKey {
     text: TextShapeKey,
     /// `(scale * 65536).round() as u32`.
     scale_q: u32,
-    /// Packed subpixel bins, from [`crate::text::subpixel_origin::SubpixelOrigin::bins`].
-    bins: u8,
+    /// [`SubpixelOrigin::x_bin`].
+    x_bin: u8,
 }
 
 /// [`Self::for_row`]'s result: the key, the integer-pixel origin and the run's color.
@@ -40,11 +40,10 @@ impl EncodedRunKey {
         self.color
     }
 
-    /// The integer pixel plus each axis's subpixel bin; extracting from this, not the exact origin,
-    /// gives every origin in a bin the template its key caches.
+    /// The integer pixel plus the subpixel bin; extracting from this, not the exact origin, gives
+    /// every origin in a bin the template its key caches.
     pub(super) fn origin(&self) -> Vec2 {
-        let bin = |bits: u8| f32::from(bits & 0b11) * 0.25;
-        self.pixel.as_vec2() + Vec2::new(bin(self.key.bins >> 2), bin(self.key.bins))
+        self.pixel.as_vec2() + Vec2::new(f32::from(self.key.x_bin) * 0.25, 0.0)
     }
 
     /// The key for `row` at `frame_scale * row.scale`, plus its integer-pixel origin.
@@ -56,7 +55,7 @@ impl EncodedRunKey {
             key: EncodedKey {
                 text: row.text.key,
                 scale_q: (scale * 65536.0).fast_round() as u32,
-                bins: sub.bins,
+                x_bin: sub.x_bin,
             },
             pixel: sub.pixel,
             color: row.color,
@@ -77,16 +76,16 @@ mod tests {
     use glam::Vec2;
 
     fn key_at(x: f32) -> EncodedRunKey {
-        key_of(x, RgbaF32::WHITE)
+        key_of(Vec2::new(x, 3.0), RgbaF32::WHITE)
     }
 
-    fn key_of(x: f32, color: RgbaF32) -> EncodedRunKey {
+    fn key_of(origin: Vec2, color: RgbaF32) -> EncodedRunKey {
         let row = TextDrawRow {
             text: ShapedTextRef {
                 key: TextShapeKey::fixture(),
                 span: Span::default(),
             },
-            origin: Vec2::new(x, 3.0),
+            origin,
             bounds: URect::new(0, 0, 100, 100),
             color: color.to_f16(),
             scale: 1.0,
@@ -113,10 +112,30 @@ mod tests {
         assert_eq!(key_at(10.13).key, key_at(10.37).key, "one bin, one key");
     }
 
+    /// A run draws at the row nearest its origin, and no fraction of y keys a template.
+    #[test]
+    fn an_origin_extracts_at_the_row_nearest_it() {
+        let at = |y| key_of(Vec2::new(10.0, y), RgbaF32::WHITE);
+        for (y, row) in [
+            (10.1, 10.0),
+            (9.9, 10.0),
+            (10.75, 11.0),
+            (0.25, 0.0),
+            (-0.25, 0.0),
+            (-0.75, -1.0),
+        ] {
+            assert_eq!(at(y).origin(), Vec2::new(10.0, row), "{y}");
+            assert_eq!(at(y).key, at(0.0).key, "{y}");
+        }
+    }
+
     /// A run's color is no part of its template's key.
     #[test]
     fn a_runs_color_keys_no_template() {
-        let (white, black) = (key_of(10.0, RgbaF32::WHITE), key_of(10.0, RgbaF32::BLACK));
+        let (white, black) = (
+            key_of(Vec2::splat(10.0), RgbaF32::WHITE),
+            key_of(Vec2::splat(10.0), RgbaF32::BLACK),
+        );
         assert_eq!(white.key, black.key);
         assert_eq!(white.color(), RgbaF32::WHITE.to_f16());
         assert_eq!(black.color(), RgbaF32::BLACK.to_f16());

@@ -31,8 +31,9 @@ pub(crate) trait ImageStore: Debug {
     /// starts again on a device attached meanwhile that takes its size.
     fn stream(&self, id: TextureId, image: Image, generation: Rc<Cell<u32>>);
 
-    /// Open a window's frame: write the next bands of the images that stream.
-    fn advance_streams(&self);
+    /// Open a window's frame, of display frame `frame`: write the next bands of the images that
+    /// stream, once a display frame however many windows open one.
+    fn advance_streams(&self, frame: u64);
 
     /// Whether an image streams that the next frame carries on: none does on a lost device.
     fn is_streaming(&self) -> bool;

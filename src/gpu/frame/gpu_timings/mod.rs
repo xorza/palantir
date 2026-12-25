@@ -1,24 +1,20 @@
-//! The GPU time of a frame's work, published into [`GpuPassStats`]: one entity over the tracer
-//! the device takes, so the backend records the same calls on every platform.
+//! The GPU time of a frame's work, published into [`GpuPassStats`]: one entity over the
+//! [`QueryTracer`], `wgpu` timestamp and pipeline-statistics queries, so the backend records the
+//! same calls on every platform.
 //!
-//! - [`QueryTracer`]: `wgpu` timestamp and pipeline-statistics queries, on a device that writes
-//!   the timestamps the timing needs.
-//! - [`WallClockTracer`]: each frame from its submit to the queue's work-done callback, on the CPU
-//!   clock, on a device that does not.
-//!
-//! A step a tracer cannot take does nothing, and what it cannot measure publishes as absent. A
-//! frame publishes late: the query tracer's three frames after it, the wall clock's once the queue
-//! said it is done. Both ask the queue to call back once a frame's work is done, which wgpu
-//! boxes, an allocation per frame a frame pays only while it collects GPU statistics.
+//! A step the tracer cannot take does nothing, and what it cannot measure publishes as absent. A
+//! frame publishes three frames after it, and never after a later one. The tracer asks the queue to
+//! call back once a frame's work is done, which wgpu boxes, an allocation per frame a frame pays
+//! only while it collects GPU statistics.
 //!
 //! # Decisions
 //!
-//! - **One tracer per device, picked by what it writes.** A frame takes the query tracer on a
-//!   device with `TIMESTAMP_QUERY`, as it times its main pass by the pass's own timestamps; a run
-//!   of passes a bench times takes it with `TIMESTAMP_QUERY_INSIDE_ENCODERS`, as it times them
-//!   between passes. Otherwise both take the wall clock. As Flutter's Impeller keeps one GPU
-//!   tracer per backend behind one role. An enum, as the set is closed. Refused: a branch on the
-//!   platform; a trait object.
+//! - **A device that writes no timestamps times no frame**, and every time reads as absent. Refused:
+//!   the CPU clock from the submit to the queue's work-done callback, as wgpu runs the callback
+//!   inside the next submit, so an idle window read the time to its next frame. A bench, which
+//!   waits for its device, still times a run of passes so where the device writes no timestamp
+//!   between passes (`WallClockTracer`, under `internals`). An enum, as the set is closed. Refused:
+//!   a branch on the platform; a trait object.
 //! - **A frame's queries resolve after the queue said it is done.** On an Apple laptop a render
 //!   pass's end timestamp, resolved in the command buffer that wrote it or in one submitted at
 //!   once after, reads as zero or as the frame before's; resolved after the work-done callback,
@@ -29,12 +25,12 @@
 //!   empty passes bracketing the work, which Metal drops with their samples (Tracy PR 793).
 
 mod query_tracer;
+#[cfg(feature = "internals")]
 mod wall_clock_tracer;
 
 use crate::diagnostics::gpu_pass_stats::{BatchKind, GpuPassStats};
 use crate::gpu::device::gpu::Gpu;
 use crate::gpu::frame::gpu_timings::query_tracer::QueryTracer;
-use crate::gpu::frame::gpu_timings::wall_clock_tracer::WallClockTracer;
 use crate::gpu::frame::main_segment::MainSegment;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
 
@@ -79,33 +75,24 @@ pub(crate) enum Mark {
 }
 
 /// A render owner's GPU timings: the calls a frame records, the same on every device and with
-/// timing off, through the tracer the device takes. Held by value, so no call site asks whether
+/// timing off. Held by value, so no call site asks whether
 /// timing is on. The query tracer is boxed, as it holds its query sets and staging slots inline.
 #[derive(Debug)]
 pub(crate) enum GpuTimings {
     Off,
     Queries(Box<QueryTracer>),
-    WallClock(WallClockTracer),
+    #[cfg(feature = "internals")]
+    WallClock(wall_clock_tracer::WallClockTracer),
 }
 
 impl GpuTimings {
-    /// A frame's timings for `gpu`, at `period_ns` per timestamp tick, as `features` allow.
+    /// A frame's timings for `gpu`, at `period_ns` per timestamp tick, as `features` allow:
+    /// [`Self::Off`] on a device that writes no timestamps.
     pub(crate) fn new(gpu: &Gpu, period_ns: f32, features: wgpu::Features) -> Self {
-        Self::with_tracer(
-            gpu,
-            period_ns,
-            features,
-            features.contains(wgpu::Features::TIMESTAMP_QUERY),
-        )
-    }
-
-    /// The query tracer when `queries` says the device writes what the timing needs, else the wall
-    /// clock.
-    fn with_tracer(gpu: &Gpu, period_ns: f32, features: wgpu::Features, queries: bool) -> Self {
-        if queries {
+        if features.contains(wgpu::Features::TIMESTAMP_QUERY) {
             Self::Queries(Box::new(QueryTracer::new(gpu, period_ns, features)))
         } else {
-            Self::WallClock(WallClockTracer::new())
+            Self::Off
         }
     }
 
@@ -115,7 +102,9 @@ impl GpuTimings {
     ) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
         match self {
             Self::Queries(t) => t.pass_writes(segment),
-            Self::Off | Self::WallClock(_) => None,
+            Self::Off => None,
+            #[cfg(feature = "internals")]
+            Self::WallClock(_) => None,
         }
     }
 
@@ -148,6 +137,7 @@ impl GpuTimings {
         match self {
             Self::Off => {}
             Self::Queries(t) => t.finish(encoder),
+            #[cfg(feature = "internals")]
             Self::WallClock(t) => t.finish(encoder),
         }
     }
@@ -158,6 +148,7 @@ impl GpuTimings {
         match self {
             Self::Off => {}
             Self::Queries(t) => t.after_submit(gpu, sink),
+            #[cfg(feature = "internals")]
             Self::WallClock(t) => t.after_submit(gpu, sink),
         }
     }
@@ -167,6 +158,7 @@ impl GpuTimings {
 pub(crate) mod internals {
     use crate::gpu::device::gpu::Gpu;
     use crate::gpu::frame::gpu_timings::GpuTimings;
+    use crate::gpu::frame::gpu_timings::wall_clock_tracer::WallClockTracer;
 
     impl GpuTimings {
         /// The timings of a run of passes a bench times between [`Mark::RunStart`] and
@@ -176,12 +168,11 @@ pub(crate) mod internals {
         /// [`Mark::RunStart`]: crate::gpu::frame::gpu_timings::Mark::RunStart
         /// [`Mark::RunEnd`]: crate::gpu::frame::gpu_timings::Mark::RunEnd
         pub(crate) fn for_runs(gpu: &Gpu, period_ns: f32, features: wgpu::Features) -> Self {
-            Self::with_tracer(
-                gpu,
-                period_ns,
-                features,
-                features.contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS),
-            )
+            if features.contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS) {
+                Self::new(gpu, period_ns, features)
+            } else {
+                Self::WallClock(WallClockTracer::new())
+            }
         }
 
         /// Record the resolve of every frame the queue said is done into `encoder`, closing no
@@ -190,6 +181,26 @@ pub(crate) mod internals {
             if let Self::Queries(t) = self {
                 t.resolve_done(encoder);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::gpu::frame::gpu_timings::GpuTimings;
+    use crate::gpu::test_gpu::headless_test_gpu;
+
+    /// A device that writes no timestamps times no frame: what its queue says is done it says in the
+    /// next submit, so a wall clock read an idle window's time to its next frame. With them, the
+    /// queries. The second half is skipped on an adapter without timestamps.
+    #[test]
+    fn a_device_without_timestamps_times_no_frame() {
+        let gpu = headless_test_gpu();
+        let timings = |features| GpuTimings::new(&gpu, 1.0, features);
+        assert!(matches!(timings(wgpu::Features::empty()), GpuTimings::Off));
+        let timestamps = wgpu::Features::TIMESTAMP_QUERY;
+        if gpu.device.features().contains(timestamps) {
+            assert!(matches!(timings(timestamps), GpuTimings::Queries(_)));
         }
     }
 }

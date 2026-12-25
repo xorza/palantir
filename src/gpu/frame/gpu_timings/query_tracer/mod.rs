@@ -93,6 +93,8 @@ struct Slot {
     record: FrameRecord,
     done: Arc<AtomicBool>,
     state: SlotState,
+    /// The count of the frame it holds, by [`QueryTracer::frames`].
+    frame: u64,
 }
 
 #[derive(Debug)]
@@ -198,6 +200,11 @@ pub(crate) struct QueryTracer {
     /// leaves the frame unmeasured.
     writing: Option<usize>,
     submitted: Option<usize>,
+    /// The measured frames closed so far.
+    frames: u64,
+    /// The latest frame landed, which an earlier one that lands with it or later does not replace:
+    /// two frames can land in one submit, in the order of their slots.
+    landed: u64,
     period_ns: f32,
     cursor: Cursor,
 }
@@ -246,6 +253,7 @@ impl QueryTracer {
             } else {
                 SlotState::Free
             },
+            frame: 0,
         });
         Self {
             inside_passes,
@@ -259,6 +267,8 @@ impl QueryTracer {
             slots,
             writing: Some(0),
             submitted: None,
+            frames: 0,
+            landed: 0,
             period_ns,
             cursor: Cursor {
                 next_idx: 0,
@@ -401,6 +411,8 @@ impl QueryTracer {
             mem::swap(&mut slot.record, &mut self.cursor.record);
             slot.done.store(false, Release);
             slot.state = SlotState::Submitted;
+            self.frames += 1;
+            slot.frame = self.frames;
             self.submitted = Some(at);
         }
         self.cursor.record.reset();
@@ -433,7 +445,7 @@ impl QueryTracer {
 
     /// After `queue.submit` on `gpu`: the frame [`Self::finish`] closed waits for the queue's
     /// work-done callback, the slots resolved in it start to map, and each slot whose readback
-    /// landed publishes into `sink` and frees.
+    /// landed publishes into `sink`, unless a later frame did, and frees.
     pub(super) fn after_submit(&mut self, gpu: &Gpu, sink: &mut GpuPassStats) {
         if let Some(at) = self.submitted.take() {
             let done = Arc::clone(&self.slots[at].done);
@@ -456,10 +468,11 @@ impl QueryTracer {
             if !slot.maps_landed() {
                 continue;
             }
-            if slot.map_failed() {
+            if slot.map_failed() || slot.frame < self.landed {
                 slot.discard();
             } else {
                 slot.consume(&mut publisher);
+                self.landed = slot.frame;
             }
             slot.state = SlotState::Free;
         }

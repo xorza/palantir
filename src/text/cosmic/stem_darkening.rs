@@ -25,8 +25,6 @@ impl StemDarkening {
     const MAX_PX: f32 = 0.3;
     const MAX_PPEM: f32 = 72.0;
 
-    pub(super) const NONE: Self = Self { amount: Vec2::ZERO };
-
     pub(super) fn at_ppem(ppem: f32) -> Self {
         let amount = if ppem > Self::MAX_PPEM {
             Vec2::ZERO
@@ -233,6 +231,15 @@ fn bisector_shift(edges: Edges) -> Vec2 {
         }
     };
     Vec2::new(axis(shift.x, strength.x), axis(shift.y, strength.y))
+}
+
+#[cfg(test)]
+mod internals {
+    use super::*;
+
+    impl StemDarkening {
+        pub(crate) const NONE: Self = Self { amount: Vec2::ZERO };
+    }
 }
 
 #[cfg(test)]

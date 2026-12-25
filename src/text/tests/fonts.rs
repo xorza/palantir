@@ -2,6 +2,7 @@
 //! unknown family falls back to, and what the axes shape against.
 
 use super::*;
+use crate::internals::log_capture::{CapturedRecord, captured};
 use crate::text::error::FontLoadError;
 use crate::text::font_scope::internals::{INTER, MONO};
 
@@ -93,6 +94,22 @@ fn a_load_refused_for_its_names_leaves_the_database_as_it_was() {
         Some("Inter"),
         "a family the load did not register still falls back",
     );
+}
+
+/// A refused load leaves the match keys warm too: cosmic drops them as the database changes, and a
+/// run in a family already asked for builds none in its frame.
+#[test]
+fn a_refused_load_leaves_the_match_keys_warm() {
+    let mut c = CosmicMeasure::default();
+    c.measure("M", shape(16.0));
+    c.load_font_unnamed(MONO.into());
+    let (_, records) = captured(|| c.measure("Mm", shape(16.0)));
+    let built = |record: &CapturedRecord| record.message.starts_with("font matches for");
+    assert_eq!(records.iter().filter(|record| built(record)).count(), 0);
+
+    let medium = shape(16.0).weight(FontWeight::MEDIUM);
+    let (_, records) = captured(|| c.measure("Mm", medium));
+    assert!(records.iter().any(built), "premise: a built key is logged");
 }
 
 /// The encoded-run cache holds templates rasterized from whichever face resolved, so a load must

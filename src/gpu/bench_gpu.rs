@@ -23,6 +23,8 @@ const BENCH_POWER: PowerPreference = PowerPreference::HighPerformance;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct BenchAdapter {
+    /// Whether it writes timestamps, which a frame's pass time needs.
+    pub(crate) timestamps: bool,
     /// Whether it writes timestamps inside a render pass, which a batch's own GPU time needs.
     pub(crate) pass_timestamps: bool,
     /// Whether it writes timestamps between passes, which the frame's backdrop timings read.
@@ -89,6 +91,7 @@ impl BenchGpu {
         };
         let features = request.adapter(&instance).ok()?.features();
         Some(BenchAdapter {
+            timestamps: features.contains(wgpu::Features::TIMESTAMP_QUERY),
             pass_timestamps: features.contains(
                 wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES,
             ),

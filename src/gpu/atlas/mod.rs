@@ -235,6 +235,12 @@ impl AtlasPool {
         self.lists[id.format].scratch().size(id)
     }
 
+    /// Whether the texture `id` holds still serves its item at `size`; not where a page now does.
+    pub(crate) fn scratch_holds(&self, id: ScratchId, size: UVec2) -> bool {
+        let list = &self.lists[id.format];
+        list.prefers_scratch(size) && list.scratch().holds(id, size)
+    }
+
     pub(crate) fn stamp_scratch(&mut self, id: ScratchId) -> Option<UVec2> {
         let frame = self.frame;
         self.lists[id.format].scratch_mut().stamp(id, frame)

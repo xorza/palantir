@@ -286,7 +286,7 @@ pub(crate) fn atomic(c: &mut Criterion, backends: &Backends) {
 }
 
 fn effect_pass(c: &mut Criterion, backends: &Backends) {
-    let Some(backend) = backends.gpu() else {
+    let Some(backend) = backends.pass_timed_gpu() else {
         return;
     };
     let mut group = Kind::Atomic.group(c, "effect_pass", Scale::Frame);
