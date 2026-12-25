@@ -84,6 +84,17 @@ The default features carry the winit host and the OS clipboard. With
 `default-features = false` the only host left is `OffscreenHost`, the build
 for an app that already owns its window and event loop.
 
+Palantir draws with Vulkan or Metal, and with OpenGL on a machine that has
+neither, as a single-board computer without a Vulkan driver. wgpu 31.0.1 draws
+wrong on OpenGL, so an app for such a machine takes the fixed one in its root
+`Cargo.toml`:
+
+```toml
+[patch.crates-io]
+naga = { git = "https://github.com/xorza/wgpu", branch = "gl-fixes-31" }
+wgpu = { git = "https://github.com/xorza/wgpu", branch = "gl-fixes-31" }
+```
+
 ```rust no_run
 use palantir::{
     App, Button, Configure, Panel, Sizing, Text, Ui, WindowToken, WinitHost, WinitHostError, fmt,

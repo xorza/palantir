@@ -3,6 +3,7 @@
 use crate::common::executor;
 use crate::gpu::device::device_requirements::DeviceRequirements;
 use crate::gpu::device::gpu::Gpu;
+use crate::gpu::device::gpu_instance::GpuInstance;
 use crate::gpu::device::power_preference::PowerPreference;
 use crate::gpu::error::GpuRequestError;
 
@@ -31,20 +32,18 @@ impl RequestedGpu {
         power_preference: PowerPreference,
         optional: wgpu::Features,
     ) -> Result<Self, GpuRequestError> {
-        let instance = GpuRequest::instance()?;
-        GpuRequest {
+        let request = GpuRequest {
             label: "palantir.headless.device",
             power_preference,
             optional,
             compatible_surface: None,
-        }
-        .open(&instance)
+        };
+        GpuInstance::headless(|instance| request.open(&instance))
     }
 }
 
-/// What to ask a driver for, and the steps that ask it: backend check, instance, adapter,
-/// requirements negotiation, device. Shared by both hosts so they cannot drift; only the surface
-/// differs.
+/// What to ask a driver for, and the steps that ask it: adapter, requirements negotiation, device.
+/// Shared by both hosts so they cannot drift; only the surface differs.
 #[derive(Debug)]
 pub(crate) struct GpuRequest<'a> {
     pub(crate) label: &'static str,
@@ -54,52 +53,17 @@ pub(crate) struct GpuRequest<'a> {
 }
 
 impl GpuRequest<'_> {
-    /// The instance every host requests through, built from the environment so `WGPU_BACKEND`
-    /// selects a backend. Without a display handle, GLES falls back to
-    /// `EGL_MESA_platform_surfaceless`, which suits the offscreen and bench hosts. Separate from
-    /// [`Self::open`] because a windowed host needs the instance to create its surface first.
-    pub(crate) fn instance() -> Result<wgpu::Instance, GpuRequestError> {
-        Self::check_backend()?;
-        Ok(wgpu::Instance::new(
-            wgpu::InstanceDescriptor::new_without_display_handle_from_env(),
-        ))
-    }
-
-    /// The instance a windowed host requests through, carrying the display its windows live on.
-    /// GLES picks its EGL display from the handle; without it the adapter comes from a
-    /// surfaceless display and is rejected as incompatible with the window's surface. Other
-    /// backends ignore it.
-    #[cfg(feature = "winit")]
-    #[expect(
-        clippy::absolute_paths,
-        reason = "gated on `winit`, so it names the path inline instead of a cfg'd import"
-    )]
-    pub(crate) fn windowed_instance<D>(display: D) -> Result<wgpu::Instance, GpuRequestError>
-    where
-        D: wgpu::rwh::HasDisplayHandle + std::fmt::Debug + Send + Sync + 'static,
-    {
-        Self::check_backend()?;
-        Ok(wgpu::Instance::new(
-            wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(display)),
-        ))
-    }
-
-    const fn check_backend() -> Result<(), GpuRequestError> {
-        if wgpu::Instance::enabled_backend_features().is_empty() {
-            return Err(GpuRequestError::NoBackend);
-        }
-        Ok(())
-    }
-
     /// The adapters [`Self::open`] tries, best first, each with what it negotiates: those that
     /// present to the surface and meet [`DeviceRequirements`], in `power_preference`'s order
     /// ([`PowerPreference::rank`]). With none that meets them, the best one's refusal says why;
-    /// with no adapter at all, wgpu's own answer does.
+    /// with no adapter at all, wgpu's own answer does. Empty where the instance's search leaves
+    /// every adapter there is to a later one.
     fn candidates(
         &self,
-        instance: &wgpu::Instance,
+        instance: &GpuInstance,
     ) -> Result<Vec<(wgpu::Adapter, DeviceRequirements)>, GpuRequestError> {
-        let mut adapters = executor::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
+        let raw = instance.raw();
+        let mut adapters = executor::block_on(raw.enumerate_adapters(wgpu::Backends::all()));
         if let Some(surface) = self.compatible_surface {
             adapters.retain(|adapter| adapter.is_surface_supported(surface));
         }
@@ -107,7 +71,7 @@ impl GpuRequest<'_> {
         adapters.sort_by_key(|adapter| self.power_preference.rank(adapter.get_info().device_type));
         if adapters.is_empty() {
             // wgpu's error names what it searched; an adapter it finds after all is a candidate.
-            adapters.push(executor::block_on(instance.request_adapter(
+            adapters.push(executor::block_on(raw.request_adapter(
                 &wgpu::RequestAdapterOptions {
                     power_preference: self.power_preference.into(),
                     compatible_surface: self.compatible_surface,
@@ -116,6 +80,7 @@ impl GpuRequest<'_> {
                 },
             ))?);
         }
+        adapters.retain(|adapter| instance.takes(adapter.get_info().device_type));
         let mut refusal = None;
         let candidates: Vec<_> = adapters
             .into_iter()
@@ -131,31 +96,29 @@ impl GpuRequest<'_> {
             .collect();
         match refusal {
             Some(why) if candidates.is_empty() => Err(why.into()),
-            _ => {
-                debug_assert!(
-                    !candidates.is_empty(),
-                    "an adapter is a candidate or refused"
-                );
-                Ok(candidates)
-            }
+            _ => Ok(candidates),
         }
     }
 
     /// Open a device on the first adapter of [`Self::candidates`] that opens one; with none, the
-    /// first adapter's failure. Refused: wgpu's `request_adapter` and its one adapter, as a driver
-    /// can report what its device then refuses: NVIDIA's OpenGL 3.3 adapter claims compute
-    /// shaders, ranks over a Vulkan CPU one as an `Other` device, and fails every device it opens.
-    pub(crate) fn open(&self, instance: &wgpu::Instance) -> Result<RequestedGpu, GpuRequestError> {
+    /// first adapter's failure, and `None` where [`Self::candidates`] is empty. Refused: wgpu's
+    /// `request_adapter` and its one adapter, as a driver can report what its device then refuses:
+    /// NVIDIA's OpenGL 3.3 adapter claims compute shaders, ranks over a Vulkan CPU one as an
+    /// `Other` device, and fails every device it opens.
+    pub(crate) fn open(
+        &self,
+        instance: &GpuInstance,
+    ) -> Result<Option<RequestedGpu>, GpuRequestError> {
         let mut failure = None;
         for (adapter, requirements) in self.candidates(instance)? {
             match self.open_with(adapter, requirements) {
-                Ok(gpu) => return Ok(gpu),
+                Ok(gpu) => return Ok(Some(gpu)),
                 Err(why) => {
                     failure.get_or_insert(why);
                 }
             }
         }
-        Err(failure.expect("the candidates hold an adapter or answer why not"))
+        failure.map_or(Ok(None), Err)
     }
 
     /// Open a device on `adapter` with `requirements`, as [`DeviceRequirements::negotiate`]
@@ -201,20 +164,17 @@ impl GpuRequest<'_> {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
+    use crate::gpu::device::gpu_instance::GpuInstance;
     use crate::gpu::device::requested_gpu::GpuRequest;
     use crate::gpu::error::GpuRequestError;
 
     impl GpuRequest<'_> {
         pub(crate) fn adapter(
             &self,
-            instance: &wgpu::Instance,
-        ) -> Result<wgpu::Adapter, GpuRequestError> {
-            let (adapter, _) = self
-                .candidates(instance)?
-                .into_iter()
-                .next()
-                .expect("the candidates hold an adapter or answer why not");
-            Ok(adapter)
+            instance: &GpuInstance,
+        ) -> Result<Option<wgpu::Adapter>, GpuRequestError> {
+            let first = self.candidates(instance)?.into_iter().next();
+            Ok(first.map(|(adapter, _)| adapter))
         }
     }
 }

@@ -69,8 +69,19 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 
 - **OpenGL is a must-have fallback**: palantir runs on single-board computers whose GPU has no
   Vulkan driver, so a frame draws the same there as on Vulkan, and a fault of wgpu's GL backend is
-  fixed in wgpu, not avoided by dropping the backend. Refused: Vulkan and Metal alone, which spares
-  every Vulkan machine the GL instance and leaves those boards with no window.
+  fixed in wgpu, not avoided by dropping the backend. CI runs the tests on Mesa's software OpenGL
+  too, as `WGPU_BACKEND=gl cargo gate-test` does on Linux. Refused: Vulkan and Metal alone, which
+  leaves those boards with no window.
+- **OpenGL opens only where no other backend has a device on a GPU** (`GpuInstance`), as its
+  instance alone costs a driver's start and, on Windows, a hidden window that wgpu has crashed on
+  ([gfx-rs/wgpu#9760](https://github.com/gfx-rs/wgpu/issues/9760)). It opens before Vulkan on the
+  CPU is taken. Refused: one instance of every backend, which has each Vulkan machine pay for it.
+- **wgpu comes patched from [a fork](https://github.com/xorza/wgpu)** through `[patch.crates-io]`,
+  with fixes of its GL backend that no release holds yet: immediates lost on a pipeline switch,
+  every draw lost once a second device closes, 32-bit float targets refused, and `WM_CLOSE` to the
+  hidden window. The patch goes with the first release that holds them. Refused: `git` beside
+  `version` on the dependency, as an app that uses wgpu too then holds two of it. Cost: cargo reads
+  a patch from the root workspace alone, so an app that runs on OpenGL states it too.
 - **Vulkan, Metal and GL; no Direct3D 12.** A machine with neither Vulkan nor GL compute gets a
   refusal that names why; CI runs Mesa's lavapipe on Windows, as
   [wgpu's CI](https://github.com/gfx-rs/wgpu/blob/trunk/.github/actions/install-mesa/action.yml)

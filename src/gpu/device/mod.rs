@@ -6,6 +6,7 @@ pub(crate) mod copy_pitch;
 mod device_health;
 pub(crate) mod device_requirements;
 pub(crate) mod gpu;
+pub(crate) mod gpu_instance;
 pub(crate) mod gpu_wait;
 pub(crate) mod pass_traffic;
 pub(crate) mod power_preference;

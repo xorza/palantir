@@ -9,6 +9,7 @@ use wgpu::rwh::HasDisplayHandle;
 
 use crate::gpu::device::device_requirements::DeviceRequirements;
 use crate::gpu::device::gpu::Gpu;
+use crate::gpu::device::gpu_instance::GpuInstance;
 use crate::gpu::device::power_preference::PowerPreference;
 use crate::gpu::device::requested_gpu::{GpuRequest, RequestedGpu};
 use crate::gpu::error::{GpuRequestError, SurfaceError, SurfaceStartError};
@@ -89,9 +90,11 @@ impl SurfaceManager {
             size,
         } = first;
         let display: Arc<dyn InstanceDisplay> = Arc::new(display);
-        let instance = GpuRequest::windowed_instance(Arc::clone(&display))?;
-        let surface = create_surface(&instance, window)?;
-        let RequestedGpu { adapter, gpu } = open_device(&instance, config, &surface)?;
+        let Opened {
+            instance,
+            surface,
+            gpu: RequestedGpu { adapter, gpu },
+        } = Opened::on(&display, window, config)?;
         let surfaces = Self {
             display,
             instance,
@@ -125,9 +128,11 @@ impl SurfaceManager {
         W: wgpu::DisplayAndWindowHandle + fmt::Debug + 'static,
     {
         surface.release();
-        let instance = GpuRequest::windowed_instance(Arc::clone(&self.display))?;
-        let raw = create_surface(&instance, window)?;
-        let RequestedGpu { adapter, gpu } = open_device(&instance, self.config, &raw)?;
+        let Opened {
+            instance,
+            surface: raw,
+            gpu: RequestedGpu { adapter, gpu },
+        } = Opened::on(&self.display, window, self.config)?;
         self.instance = instance;
         self.adapter = adapter;
         self.max_extent = gpu.max_texture_dimension();
@@ -136,13 +141,43 @@ impl SurfaceManager {
     }
 }
 
+/// A device and the instance and surface it was found with.
+struct Opened {
+    instance: wgpu::Instance,
+    surface: wgpu::Surface<'static>,
+    gpu: RequestedGpu,
+}
+
+impl Opened {
+    /// Open a device that presents to `window`. A search that fails drops its surface before the
+    /// next makes one, as a platform may refuse a second surface on one window.
+    fn on<W>(
+        display: &Arc<dyn InstanceDisplay>,
+        window: &Arc<W>,
+        config: HostGpuConfig,
+    ) -> Result<Self, SurfaceStartError>
+    where
+        W: wgpu::DisplayAndWindowHandle + fmt::Debug + 'static,
+    {
+        GpuInstance::windowed(display, |instance| {
+            let surface = create_surface(instance.raw(), window)?;
+            let gpu = open_device(&instance, config, &surface)?;
+            Ok(gpu.map(|gpu| Self {
+                instance: instance.into_raw(),
+                surface,
+                gpu,
+            }))
+        })
+    }
+}
+
 /// Open a device on an adapter that presents to `surface`. Timing features are optional:
 /// `DeviceRequirements` drops those the adapter lacks rather than failing.
 fn open_device(
-    instance: &wgpu::Instance,
+    instance: &GpuInstance,
     config: HostGpuConfig,
     surface: &wgpu::Surface<'static>,
-) -> Result<RequestedGpu, GpuRequestError> {
+) -> Result<Option<RequestedGpu>, GpuRequestError> {
     GpuRequest {
         label: "palantir.device",
         power_preference: config.power_preference,

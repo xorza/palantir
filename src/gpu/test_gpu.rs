@@ -14,6 +14,7 @@ use std::ops::Deref;
 use std::sync::Mutex;
 
 use crate::gpu::device::gpu::Gpu;
+use crate::gpu::device::gpu_instance::GpuInstance;
 use crate::gpu::device::requested_gpu::GpuRequest;
 use crate::gpu::error::GpuRequestError;
 use crate::gpu::surface::owned_target::OwnedTarget;
@@ -157,7 +158,7 @@ impl OpenGpu {
         let process_lock = lock_gpu_process();
         // The adapter a device opened on, as a driver can report what its device then refuses; the
         // probe device closes before the shared one opens.
-        let adapter = test_request().open(&GpuRequest::instance()?)?.adapter;
+        let adapter = GpuInstance::headless(|instance| test_request().open(&instance))?.adapter;
         Ok(Self {
             shared: device_on(&adapter, u32::MAX),
             adapter,

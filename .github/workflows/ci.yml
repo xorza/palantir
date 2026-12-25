@@ -42,7 +42,8 @@ jobs:
           persist-credentials: false
       - uses: xorza/rust-ci/setup@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
         with:
-          apt-packages: libxkbcommon-dev
+          # Mesa's EGL and its software OpenGL, for the tests on the GL backend.
+          apt-packages: libxkbcommon-dev libegl1 libgl1-mesa-dri
       - uses: xorza/rust-ci/lavapipe@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
       - uses: xorza/rust-ci/crash-capture@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
       # The gate of AGENTS.md, one step per command, each run past an earlier failure, so one run
@@ -63,6 +64,12 @@ jobs:
         timeout-minutes: 30
         with:
           command: cargo --locked gate-test
+      # The same binaries on OpenGL, the fallback of a machine with no Vulkan.
+      - uses: xorza/rust-ci/test@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        timeout-minutes: 30
+        with:
+          command: WGPU_BACKEND=gl cargo --locked gate-test
       - if: ${{ !cancelled() }}
         run: cargo --locked gate-test-nowinit --no-run
       - uses: xorza/rust-ci/test@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1

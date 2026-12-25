@@ -6,6 +6,7 @@ use crate::diagnostics::gpu_pass_stats::GpuPassStats;
 use crate::gpu::device::copy_pitch::CopyPitch;
 use crate::gpu::device::device_requirements::DeviceRequirements;
 use crate::gpu::device::gpu::Gpu;
+use crate::gpu::device::gpu_instance::GpuInstance;
 use crate::gpu::device::power_preference::PowerPreference;
 use crate::gpu::device::requested_gpu::GpuRequest;
 use crate::gpu::device::requested_gpu::RequestedGpu;
@@ -82,14 +83,15 @@ impl BenchGpu {
     /// The adapter the bench devices open on, picked as [`Self::open`] does without opening a
     /// device; `None` when the host has none.
     pub(crate) fn probe() -> Option<BenchAdapter> {
-        let instance = GpuRequest::instance().ok()?;
         let request = GpuRequest {
             label: "palantir.bench.probe",
             power_preference: BENCH_POWER,
             optional: wgpu::Features::empty(),
             compatible_surface: None,
         };
-        let features = request.adapter(&instance).ok()?.features();
+        let features = GpuInstance::headless(|instance| request.adapter(&instance))
+            .ok()?
+            .features();
         Some(BenchAdapter {
             timestamps: features.contains(wgpu::Features::TIMESTAMP_QUERY),
             pass_timestamps: features.contains(
