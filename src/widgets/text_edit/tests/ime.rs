@@ -127,6 +127,34 @@ fn a_click_while_composing_lands_in_the_buffer() {
     }
 }
 
+/// A drag while composing only places the caret, as the field shows no selection the commit would
+/// replace: "hello" composing "n", pressed at its start and dragged past three characters, commits
+/// "ni" there and loses nothing.
+#[test]
+fn a_drag_while_composing_selects_nothing() {
+    let (mut h, mut buf) = focused_in(Harness::mono(SMALL), "hello", 0);
+    h.on_input(InputEvent::ImePreedit(ImePreedit {
+        text: "n",
+        cursor: None,
+    }));
+    // The second frame has the width the composition grew the field to.
+    h.prime(2, |ui| record(ui, &mut buf));
+    h.press(
+        h.point_in(field(), Vec2::new(8.0, 10.0)),
+        PointerButton::Left,
+    );
+    h.frame(|ui| record(ui, &mut buf));
+    h.drag_to(h.point_in(field(), Vec2::new(8.0 + 4.0 * 8.0, 10.0)));
+    h.frame(|ui| record(ui, &mut buf));
+    let edit = &h.state::<TextEditState>(field()).unwrap().edit;
+    assert_eq!((edit.caret.byte, edit.selection), (0, None));
+    h.release(PointerButton::Left);
+    h.frame(|ui| record(ui, &mut buf));
+    h.insert_text("ni");
+    h.frame(|ui| record(ui, &mut buf));
+    assert_eq!(buf, "nihello");
+}
+
 /// A composition starting over a selection deletes it once; later preedits delete nothing.
 #[test]
 fn a_composition_starting_over_a_selection_deletes_it() {

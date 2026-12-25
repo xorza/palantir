@@ -52,6 +52,11 @@ impl Composition {
         CompositionPass { started, cursor }
     }
 
+    /// Whether the last pass composed.
+    pub(super) const fn is_active(&self) -> bool {
+        self.active
+    }
+
     /// `text` with the preedit spliced in at `caret`: the caret lands at the input
     /// method's `cursor`, and the composition is the washed range.
     pub(super) fn splice(&mut self, text: &str, caret: usize, cursor: usize) -> Shown<'_> {

@@ -93,9 +93,10 @@ impl InputPass<'_> {
 
         // A press that lands focus places the caret first, so its release selects all; a
         // drag or a double click keeps what it selected, as Chrome's address bar and
-        // Godot's `LineEdit::select_all_on_focus` do.
+        // Godot's `LineEdit::select_all_on_focus` do. A press held from before the session, as a
+        // scrub's an editor opens under, is none of the field's.
         if select_all_on_focus && in_session && !was_in_session {
-            if response.left.held() {
+            if response.left.press_count() > 0 {
                 editor.arm_select_all_on_release();
             } else {
                 editor.select_all();
@@ -121,7 +122,14 @@ impl InputPass<'_> {
                 None => ui.probe_text(layout.run(editor.text())).hit(point),
             };
             let clicks = response.left.press_count();
-            if clicks > 0 {
+            if composition.is_active() {
+                // The field shows the composition's wash and no selection, which the commit would
+                // replace unseen: a press only places the caret.
+                editor.end_drag();
+                if clicks > 0 {
+                    editor.move_caret(hit, CaretMove::Collapse);
+                }
+            } else if clicks > 0 {
                 editor.press(hit, clicks, CaretMove::from(ui.peek_modifiers()));
             } else {
                 editor.drag_to(hit);

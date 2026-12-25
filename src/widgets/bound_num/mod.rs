@@ -4,6 +4,7 @@ use crate::primitives::math::libm_ext::Libm;
 use crate::primitives::text::interned_str::InternedStr;
 use crate::ui::Ui;
 use crate::widgets::axis_keys::{AxisEnd, Travel};
+use std::num::IntErrorKind;
 use std::ops::RangeInclusive;
 
 /// The numeric target a value widget writes through: an `f32`, `f64`, `i32` or `i64`, borrowed
@@ -52,6 +53,16 @@ impl Num {
             (Self::I64(a), Self::I64(b)) => a == b,
             (Self::F64(a), Self::F64(b)) => a.to_bits() == b.to_bits(),
             (Self::I64(_), Self::F64(_)) | (Self::F64(_), Self::I64(_)) => false,
+        }
+    }
+
+    /// This value where a gesture may start from it. A non-finite float is `0.0`, the neutral, so a
+    /// scrub or a step from it lands on a number inside the bounds; a NaN anchor in an unbounded
+    /// range would clamp to `-inf`.
+    const fn anchor(self) -> Self {
+        match self {
+            Self::F64(v) if !v.is_finite() => Self::F64(0.0),
+            num => num,
         }
     }
 
@@ -188,14 +199,9 @@ impl StoreRule {
 pub(crate) const MAX_DECIMALS: usize = 15;
 
 impl BoundNum<'_> {
-    /// The value a gesture moves from. A non-finite float reads as `0.0`, the neutral, so a
-    /// scrub or a step from a NaN or infinite binding lands on a number inside the bounds; a NaN
-    /// anchor in an unbounded range would clamp to `-inf`.
+    /// The value a gesture moves from; see [`Num::anchor`].
     pub(crate) fn read(&self) -> Num {
-        match self.stored() {
-            Num::F64(v) if !v.is_finite() => Num::F64(0.0),
-            num => num,
-        }
+        self.stored().anchor()
     }
 
     /// The stored value bit for bit, which [`Self::restore`] writes back.
@@ -208,12 +214,14 @@ impl BoundNum<'_> {
         }
     }
 
-    /// Commit a scrubbed value: `anchor` moved by `offset`, stored under `rule`. The
+    /// Commit a scrubbed value: `from` moved by `offset`, a non-finite one from [`Num::anchor`],
+    /// stored under `rule`. The
     /// integer target adds the nearest whole step; the float target snaps to
     /// `rule.decimals` (`1.98457…` at 3 → `1.985`). Under a step grid the sum lands on the grid,
     /// and the grid point is the value: no decimals round it off the grid (a step of 0.125 at 2
     /// decimals keeps 0.125). Returns whether the stored value changed.
-    pub(crate) fn commit_drag(&mut self, anchor: Num, offset: f64, rule: StoreRule) -> bool {
+    pub(crate) fn commit_drag(&mut self, from: Num, offset: f64, rule: StoreRule) -> bool {
+        let anchor = from.anchor();
         let range = match &self.0 {
             Repr::I32(_) => Some(I32_RANGE),
             Repr::I64(_) => Some(I64_RANGE),
@@ -281,10 +289,20 @@ impl BoundNum<'_> {
 
     /// One unit of the last shown digit: `1` for the integer target, `10^-decimals`
     /// for the float one.
-    pub(crate) fn unit(&self, decimals: usize) -> f64 {
+    fn unit(&self, decimals: usize) -> f64 {
         match &self.0 {
             Repr::I32(_) | Repr::I64(_) => 1.0,
             Repr::F32(_) | Repr::F64(_) => 1.0 / decimal_shift(decimals),
+        }
+    }
+
+    /// What one arrow moves this value by: `step`, at least 1 on an integer, or a half step would
+    /// round back to where it began; with no step `free`, at least one [unit](Self::unit).
+    pub(crate) fn arrow_step(&self, step: Option<f64>, free: f64, decimals: usize) -> f64 {
+        match (step, &self.0) {
+            (Some(step), Repr::I32(_) | Repr::I64(_)) => step.max(1.0),
+            (Some(step), Repr::F32(_) | Repr::F64(_)) => step,
+            (None, _) => free.max(self.unit(decimals)),
         }
     }
 
@@ -331,53 +349,58 @@ impl BoundNum<'_> {
         }
     }
 
-    /// Parse `text`, without the space around it, and write it clamped into `rule`'s bounds,
-    /// keeping the typed digits past `rule`'s decimals unless a step grid takes the value to its
-    /// nearest point. Unparseable or non-finite text leaves the value alone, since a committed NaN
-    /// would poison every later scrub.
-    pub(crate) fn parse_from(&mut self, text: &str, rule: StoreRule) -> bool {
+    /// `text`, without the space around it, as this target's number, one past what the target
+    /// holds as the nearest it does. `None` for text that is no number, NaN and infinity among it,
+    /// as a stored one would poison every later scrub.
+    pub(crate) fn parse(&self, text: &str) -> Option<Num> {
         let text = text.trim();
-        if rule.step.is_some() {
-            let parsed = match &self.0 {
-                Repr::I32(_) | Repr::I64(_) => text.parse::<i64>().ok().map(Num::I64),
-                Repr::F32(_) | Repr::F64(_) => text
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|n| n.is_finite())
-                    .map(Num::F64),
-            };
-            return parsed.is_some_and(|n| self.commit_drag(n, 0.0, rule));
+        match &self.0 {
+            // As `i64`: widening through `f64` would lose low bits past 2^53.
+            Repr::I32(_) | Repr::I64(_) => match text.parse::<i64>() {
+                Ok(n) => Some(Num::I64(n)),
+                Err(error) => match error.kind() {
+                    IntErrorKind::PosOverflow => Some(Num::I64(i64::MAX)),
+                    IntErrorKind::NegOverflow => Some(Num::I64(i64::MIN)),
+                    _ => None,
+                },
+            },
+            // Digits tell an overflow, which parses to infinity, from the word for one.
+            Repr::F32(_) | Repr::F64(_) => text
+                .parse::<f64>()
+                .ok()
+                .filter(|n| n.is_finite() || text.bytes().any(|b| b.is_ascii_digit()))
+                .map(|n| Num::F64(n.clamp(f64::MIN, f64::MAX))),
         }
-        match &mut self.0 {
-            // Parsed as `i64`: widening through `f64` would lose low bits past 2^53.
-            Repr::I32(v) => text
-                .parse::<i64>()
-                .is_ok_and(|n| store_int(*v, n, rule, I32_RANGE)),
-            Repr::I64(v) => text
-                .parse::<i64>()
-                .is_ok_and(|n| store_int(*v, n, rule, I64_RANGE)),
-            Repr::F32(v) => match text.parse::<f64>() {
-                Ok(n) if n.is_finite() => store_f32(v, n, rule),
-                _ => false,
-            },
-            Repr::F64(v) => match text.parse::<f64>() {
-                Ok(n) if n.is_finite() => store_f64(v, n, rule),
-                _ => false,
-            },
+    }
+
+    /// Store `typed`, a number [`Self::parse`] read, clamped into `rule`'s bounds: its digits past
+    /// `rule`'s decimals stay, unless a step grid takes it to its nearest point. Returns whether
+    /// the stored value changed.
+    pub(crate) fn commit_typed(&mut self, typed: Num, rule: StoreRule) -> bool {
+        if rule.step.is_some() {
+            return self.commit_drag(typed, 0.0, rule);
+        }
+        match (&mut self.0, typed) {
+            (Repr::I32(v), Num::I64(n)) => store_int(*v, n, rule, I32_RANGE),
+            (Repr::I64(v), Num::I64(n)) => store_int(*v, n, rule, I64_RANGE),
+            (Repr::F32(v), Num::F64(n)) => store_f32(v, n, rule),
+            (Repr::F64(v), Num::F64(n)) => store_f64(v, n, rule),
+            (_, typed) => unreachable!("{typed:?} typed into a binding of the other type"),
         }
     }
 }
 
 /// Store `next` clamped into `rule`'s bounds and the slot's own `range`, answering whether the
 /// value moved. The bounds close in to the integers inside them (`0.5..=10.0` stores no 0, where
-/// a truncating cast let it through); a range holding no integer clamps to the two either side.
+/// a truncating cast let it through); a range holding no integer clamps to the two either side, and
+/// one outside `range` to the end of `range` nearest it.
 fn store_int<T>(slot: &mut T, next: i64, rule: StoreRule, range: RangeInclusive<i64>) -> bool
 where
     T: Copy + PartialEq + TryFrom<i64>,
 {
     // The saturating casts pin an unbounded rule to the `i64` range.
-    let lo = (rule.lo.ceil() as i64).max(*range.start());
-    let hi = (rule.hi.floor() as i64).min(*range.end());
+    let lo = (rule.lo.ceil() as i64).clamp(*range.start(), *range.end());
+    let hi = (rule.hi.floor() as i64).clamp(*range.start(), *range.end());
     let next = next.clamp(lo.min(hi), hi.max(lo));
     let next = T::try_from(next)
         .ok()
@@ -392,9 +415,10 @@ const I32_RANGE: RangeInclusive<i64> = i32::MIN as i64..=i32::MAX as i64;
 const I64_RANGE: RangeInclusive<i64> = i64::MIN..=i64::MAX;
 
 /// The float half of [`store_int`]. `+ 0.0` turns `-0.0` into `+0.0`, which the clamp may
-/// pass through and print as "-0.00"; the comparison is bit-exact.
+/// pass through and print as "-0.00"; the comparison is bit-exact. A sum past the largest number
+/// stores that one, never an infinity.
 fn store_f64(slot: &mut f64, next: f64, rule: StoreRule) -> bool {
-    let next = rule.clamp(next) + 0.0;
+    let next = rule.clamp(next).clamp(f64::MIN, f64::MAX) + 0.0;
     let changed = slot.to_bits() != next.to_bits();
     *slot = next;
     changed
@@ -403,7 +427,8 @@ fn store_f64(slot: &mut f64, next: f64, rule: StoreRule) -> bool {
 /// [`store_f64`] for an `f32` slot: clamped and snapped in `f64`, then rounded to the nearest
 /// `f32`, as the slot holds no more.
 fn store_f32(slot: &mut f32, next: f64, rule: StoreRule) -> bool {
-    let next = (rule.clamp(next) + 0.0) as f32;
+    let held = f64::from(f32::MIN)..=f64::from(f32::MAX);
+    let next = (rule.clamp(next).clamp(*held.start(), *held.end()) + 0.0) as f32;
     let changed = slot.to_bits() != next.to_bits();
     *slot = next;
     changed

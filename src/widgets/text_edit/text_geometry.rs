@@ -65,7 +65,7 @@ impl TextGeometry {
         };
         // Same align, block box and lead as the block node, so next frame's hit-test offset
         // matches the placement.
-        let block = layout.block_align().place_in(
+        let block = layout.text_align.place_in(
             Rect {
                 min: Vec2::ZERO,
                 size: layout.inner_size(),

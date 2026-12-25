@@ -47,6 +47,10 @@ pub(super) enum HistoryStep {
 
 const UNDO_LIMIT: usize = 128;
 
+/// The most text, in bytes, the undo and redo stacks hold together, more only where the last edit
+/// alone is larger: a paste of a megabyte costs a megabyte, and 128 of them would cost 128.
+const HISTORY_BYTES_MAX: usize = 8 << 20;
+
 /// The pause that closes a group, so a typed paragraph undoes in runs, not whole: Zed's
 /// `Buffer::group_interval`, 300 ms.
 const GROUP_PAUSE: Duration = Duration::from_millis(300);
@@ -61,6 +65,8 @@ const GROUP_PAUSE: Duration = Duration::from_millis(300);
 pub(super) struct History {
     undo: VecDeque<EditDelta>,
     redo: Vec<EditDelta>,
+    /// [`EditDelta::bytes`] of both stacks.
+    bytes: usize,
     /// The last recorded edit, for coalescing; `None` once anything but an edit came between.
     last: Option<LastEdit>,
 }
@@ -81,6 +87,11 @@ impl EditDelta {
             before: parts.before,
             after: parts.after,
         }
+    }
+
+    /// The text it holds.
+    const fn bytes(&self) -> usize {
+        self.removed.len() + self.inserted.len()
     }
 
     /// Extend this delta with an abutting edit; reports whether it did.
@@ -131,7 +142,8 @@ fn starts_word(typed: &str, next: &str) -> bool {
 
 impl History {
     /// Record an edit made `at`, coalescing into the open group when it abuts one of the same
-    /// kind within [`GROUP_PAUSE`]. Clears redo.
+    /// kind within [`GROUP_PAUSE`]. Clears redo, and drops the oldest edits past
+    /// [`HISTORY_BYTES_MAX`].
     pub(super) fn record(&mut self, parts: EditParts<'_>, kind: EditKind, at: Duration) {
         let open = self
             .last
@@ -143,12 +155,25 @@ impl History {
                 .is_some_and(|prev| prev.coalesce(parts, kind));
         if !coalesced {
             if self.undo.len() == UNDO_LIMIT {
-                self.undo.pop_front();
+                self.drop_oldest();
             }
             self.undo.push_back(EditDelta::from_parts(parts));
         }
-        self.redo.clear();
+        self.bytes += parts.removed.len() + parts.inserted.len();
+        self.bytes -= self
+            .redo
+            .drain(..)
+            .map(|delta| delta.bytes())
+            .sum::<usize>();
+        while self.bytes > HISTORY_BYTES_MAX && self.undo.len() > 1 {
+            self.drop_oldest();
+        }
         self.last = Some(LastEdit { kind, at });
+    }
+
+    fn drop_oldest(&mut self) {
+        let oldest = self.undo.pop_front().expect("a full stack holds an edit");
+        self.bytes -= oldest.bytes();
     }
 
     /// Close the open group, so the next edit starts its own.
@@ -159,19 +184,23 @@ impl History {
     pub(super) fn clear(&mut self) {
         self.undo.clear();
         self.redo.clear();
+        self.bytes = 0;
         self.last = None;
     }
 
     /// Take the delta `step` replays. The caller applies it, then hands it to [`Self::stepped`].
     pub(super) fn take(&mut self, step: HistoryStep) -> Option<EditDelta> {
-        match step {
+        let delta = match step {
             HistoryStep::Undo => self.undo.pop_back(),
             HistoryStep::Redo => self.redo.pop(),
-        }
+        }?;
+        self.bytes -= delta.bytes();
+        Some(delta)
     }
 
     /// File an applied delta [`Self::take`] gave out on the opposite stack.
     pub(super) fn stepped(&mut self, step: HistoryStep, delta: EditDelta) {
+        self.bytes += delta.bytes();
         match step {
             HistoryStep::Undo => self.redo.push(delta),
             // It came off the undo stack, so the stack has room for it.

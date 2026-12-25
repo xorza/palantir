@@ -62,7 +62,7 @@ impl ViewState {
             input.caret != self.last_followed_caret || input.changed || input.session_gained;
         self.last_followed_caret = input.caret;
         let bounds = ScrollBounds {
-            // A single line reserves room for the caret past its last glyph.
+            // The caret's room past the last glyph scrolls with it.
             content: if layout.multiline {
                 Size::new(0.0, input.geometry.content_size.h)
             } else {

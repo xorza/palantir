@@ -47,7 +47,8 @@ pub(crate) mod swatch_row;
 ///
 /// Each control writes only the part of the color it owns; the picker never rebuilds the rest from
 /// its axes. A wedge of sRGB around pure blue lies outside the Okhsv cube (see
-/// [`ColorModel::Okhsv`]), so rebuilding on an opacity change would shift `#0000ff` to `#0037ff`.
+/// [`ColorModel::Okhsv`]), so rebuilding on an opacity change would shift `#0000ff` to `#0037ff`. A
+/// value brought back to the number its gesture began on brings back the color it began on, exactly.
 ///
 /// # Retained state
 ///
@@ -87,6 +88,13 @@ struct PickerState {
 struct Settled {
     color: RgbaF32,
     coords: ColorCoords,
+}
+
+impl PickerState {
+    /// The settled axes, read in the model the panel shows.
+    fn settled_coords(&self) -> ColorCoords {
+        self.settled.coords.with_model(self.coords.model())
+    }
 }
 
 impl<'a> ColorPicker<'a> {
@@ -279,7 +287,7 @@ struct CellWrite {
 struct ValueCell {
     caption: &'static str,
     cell: GridCell,
-    top: f64,
+    top: f32,
 }
 
 const OPACITY: ValueCell = ValueCell {
@@ -334,6 +342,39 @@ fn shown(state: &PickerState, bound: RgbaF32, writes: &Writes) -> RgbaF32 {
         bound
     };
     color.with_alpha(writes.alpha)
+}
+
+/// The number a chip whose range ends at `top` shows for `value`, a fraction of it.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a rounded fraction of a chip's top, at most 360"
+)]
+fn number_of(value: f32, top: f32) -> i64 {
+    (value * top).round() as i64
+}
+
+/// The fraction `number` names: `settled` itself where it reads as `number`, so a scrub back keeps
+/// the digits the chip hides.
+fn named(number: i64, top: f32, settled: f32) -> f32 {
+    if number_of(settled, top) == number {
+        settled
+    } else {
+        number as f32 / top
+    }
+}
+
+/// `shown` with its RGB `channel` at `byte`, the settled color's own value where that reads as
+/// `byte`, as [`named`].
+const fn with_channel(shown: RgbaF32, settled: RgbaF32, channel: usize, byte: u8) -> RgbaF32 {
+    let bytes = settled.to_srgba8();
+    let mut rgb = [shown.r, shown.g, shown.b];
+    rgb[channel] = if [bytes.r, bytes.g, bytes.b][channel] == byte {
+        [settled.r, settled.g, settled.b][channel]
+    } else {
+        RgbaF32::from_srgba8(SrgbaU8::rgb(byte, byte, byte)).r
+    };
+    let [r, g, b] = rgb;
+    RgbaF32::new(r, g, b, shown.a)
 }
 
 fn same_rgb(a: SrgbaU8, b: SrgbaU8) -> bool {
@@ -479,10 +520,12 @@ impl Rows<'_> {
             i64::from(quantized.g),
             i64::from(quantized.b),
         ];
-        let mut opacity = (self.writes.alpha * 100.0).round() as i64;
-        let mut hue = (self.state.coords.hue() * 360.0).round() as i64;
-        let mut saturation = (self.state.coords.saturation() * 100.0).round() as i64;
-        let mut value = (self.state.coords.value() * 100.0).round() as i64;
+        let mut opacity = number_of(self.writes.alpha, OPACITY.top);
+        let mut hue = number_of(self.state.coords.hue(), HUE.top);
+        let mut saturation = number_of(self.state.coords.saturation(), SATURATION.top);
+        let mut value = number_of(self.state.coords.value(), VALUE.top);
+        let settled = self.state.settled.color;
+        let settled_coords = self.state.settled_coords();
 
         Grid::new()
             .id(id.with("values"))
@@ -527,14 +570,15 @@ impl Rows<'_> {
                 if alpha_on {
                     let r = self.value_cell(ui, OPACITY, &mut opacity);
                     if r.edit.changed {
-                        self.writes.alpha = opacity as f32 / 100.0;
+                        self.writes.alpha = named(opacity, OPACITY.top, settled.a);
                         self.writes.alpha_moved = true;
                     }
                     self.writes.typed(&r);
                 } else {
                     let r = self.value_cell(ui, VALUE, &mut value);
                     if r.edit.changed {
-                        self.state.coords = self.state.coords.with_value(value as f32 / 100.0);
+                        let value = named(value, VALUE.top, settled_coords.value());
+                        self.state.coords = self.state.coords.with_value(value);
                         self.writes.axes = true;
                     }
                     self.writes.typed(&r);
@@ -542,7 +586,8 @@ impl Rows<'_> {
 
                 let r = self.value_cell(ui, HUE, &mut hue);
                 if r.edit.changed {
-                    self.state.coords = self.state.coords.with_hue(hue as f32 / 360.0);
+                    let hue = named(hue, HUE.top, settled_coords.hue());
+                    self.state.coords = self.state.coords.with_hue(hue);
                     self.writes.axes = true;
                 }
                 self.writes.typed(&r);
@@ -550,14 +595,10 @@ impl Rows<'_> {
                 for (channel, cell) in CHANNELS.into_iter().enumerate() {
                     let r = self.value_cell(ui, cell, &mut rgb[channel]);
                     if r.edit.changed {
-                        let byte = |v: i64| v.clamp(0, 255) as u8;
+                        let byte = rgb[channel].clamp(0, 255) as u8;
                         self.writes.exact = Some(
-                            RgbaF32::from_srgba8(SrgbaU8::rgb(
-                                byte(rgb[0]),
-                                byte(rgb[1]),
-                                byte(rgb[2]),
-                            ))
-                            .with_alpha(self.writes.alpha),
+                            with_channel(shown, settled, channel, byte)
+                                .with_alpha(self.writes.alpha),
                         );
                     }
                     self.writes.typed(&r);
@@ -565,8 +606,8 @@ impl Rows<'_> {
 
                 let r = self.value_cell(ui, SATURATION, &mut saturation);
                 if r.edit.changed {
-                    self.state.coords =
-                        self.state.coords.with_saturation(saturation as f32 / 100.0);
+                    let saturation = named(saturation, SATURATION.top, settled_coords.saturation());
+                    self.state.coords = self.state.coords.with_saturation(saturation);
                     self.writes.axes = true;
                 }
                 self.writes.typed(&r);
@@ -592,7 +633,7 @@ impl Rows<'_> {
                     .id(cell_id.with("label"))
                     .show(ui);
                 DragValue::new(value)
-                    .range(0.0..=cell.top)
+                    .range(0.0..=f64::from(cell.top))
                     .style(&theme.value)
                     .id(value_id)
                     .size(SizeSpec::FILL_W)
@@ -671,17 +712,19 @@ impl Rows<'_> {
 
 /// Fold this frame's writes into the bound color, rebuilding only the part the moved control
 /// owns. Axes that moved and still make the same color, as a hue does over black or gray, leave it
-/// alone, as the conversion gives a gray back an ulp off. A commit is of a color that left the
-/// settled one.
+/// alone, as the conversion gives a gray back an ulp off, and the settled axes give the settled
+/// color, which may lie outside the model. A commit is of a color that left the settled one.
 fn apply(state: &mut PickerState, color: &mut RgbaF32, writes: Writes) -> PanelEdits {
     let next = if let Some(exact) = writes.exact {
         exact
+    } else if writes.axes && state.coords == state.settled_coords() {
+        state.settled.color.with_alpha(writes.alpha)
     } else if writes.axes && state.coords.to_color() != writes.from.to_color() {
         state.coords.to_color().with_alpha(writes.alpha)
     } else if writes.alpha_moved {
         color.with_alpha(writes.alpha)
     } else if writes.reverted && !writes.axes {
-        state.coords = state.settled.coords.with_model(state.coords.model());
+        state.coords = state.settled_coords();
         state.settled.color
     } else {
         *color
@@ -691,8 +734,12 @@ fn apply(state: &mut PickerState, color: &mut RgbaF32, writes: Writes) -> PanelE
         *color = next;
         state.written = Some(next);
         if writes.exact.is_some() {
-            let model = state.coords.model();
-            state.coords = ColorCoords::from_color(next, model, state.coords.hue());
+            let settled = state.settled.color.with_alpha(next.a);
+            state.coords = if next == settled {
+                state.settled_coords()
+            } else {
+                ColorCoords::from_color(next, state.coords.model(), state.coords.hue())
+            };
         }
     }
     let committed = writes.committed && *color != state.settled.color;

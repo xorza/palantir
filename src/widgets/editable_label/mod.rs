@@ -33,7 +33,8 @@ struct EditableLabelState {
 
 /// Text that shows as a label and opens a [buffered](TextEdit::buffered) editor of itself on a
 /// double click, or on Enter or F2 while it holds focus, as GTK4's `EditableLabel` does: Enter or
-/// a blur commits, Escape keeps the text. [`Self::start_editing`], [`Self::stop_editing`] and
+/// a blur commits, Escape keeps the text, and either key leaves the focus on the label where it is
+/// [focusable](Configure::focusable). [`Self::start_editing`], [`Self::stop_editing`] and
 /// [`Self::is_editing`] drive it from outside, under GTK4's names.
 /// The editor opens with the text selected, so the first key replaces it, and as in any
 /// [`TextEdit`] the first Escape drops a selection and the next one the edit.
@@ -256,6 +257,9 @@ impl<'a> EditableLabel<'a> {
         // opening focus first: no blur will come to close it.
         if committed || ended == Some(EditEnd::Canceled) || !TextEdit::in_session(ui, id) {
             Self::close_editor(ui, id);
+        }
+        if ended.is_some() && self.widget.authored().focusable() {
+            ui.set_focus(id);
         }
         EditableLabelResponse {
             response: edited.response,

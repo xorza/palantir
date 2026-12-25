@@ -9,6 +9,7 @@ use crate::ui::Ui;
 use crate::widget_core::configure::Configure;
 use crate::widgets::drag_value::tests::support::{SCRUB, TYPED, deferred_frame};
 use crate::widgets::drag_value::{DragValue, DragValueState};
+use crate::widgets::text_edit::edit_end::EditEnd;
 use glam::{UVec2, Vec2};
 
 #[test]
@@ -315,8 +316,6 @@ fn set_edit_buffer(ui: &mut Ui, id: WidgetId, text: &str) {
 /// nothing.
 #[test]
 fn a_caller_starts_and_stops_the_edit() {
-    use crate::widgets::text_edit::edit_end::EditEnd;
-
     let id = WidgetId::from_hash("dv-caller-edit");
     let mut h = Harness::mono(UVec2::new(300, 100));
     let frame = |h: &mut Harness, value: &mut f64| {
@@ -480,5 +479,126 @@ fn an_untouched_editor_follows_the_bound_value() {
         }
         assert!(!DragValue::is_editing(h.ui(), id));
         assert_eq!(value, 9.0, "typed {typed}");
+    }
+}
+
+/// An editor opened under a held scrub ends it as its release would: 10 dragged by 20 commits 30
+/// once, in the frame that opens the editor, by a typed 7, by Enter or by the caller, and the
+/// editor holds 30 all selected. The 7 replaces it and is an edit of its own; Escape leaves 30.
+#[test]
+fn an_editor_opened_in_a_scrub_ends_it_with_its_commit() {
+    #[derive(Clone, Copy, Debug)]
+    enum Opens {
+        Typing,
+        Enter,
+        Caller,
+    }
+    let id = WidgetId::from_hash("dv-open-in-scrub");
+    for opens in [Opens::Typing, Opens::Enter, Opens::Caller] {
+        let mut h = Harness::mono(UVec2::new(300, 100));
+        let mut canonical = 10.0_f64;
+        let mut commits = 0;
+        let mut frame = |h: &mut Harness| {
+            let passes = deferred_frame(h, id, &mut canonical, TYPED);
+            commits += passes.count_where(|edges| edges.committed);
+            (canonical, commits)
+        };
+        frame(&mut h);
+        h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
+        h.drag_to(Vec2::new(70.0, 20.0));
+        assert_eq!(frame(&mut h), (10.0, 0), "{opens:?}: held");
+        match opens {
+            Opens::Typing => {
+                h.key(Key::Char('7'));
+            }
+            Opens::Enter => {
+                h.key(Key::Enter);
+            }
+            Opens::Caller => DragValue::start_editing(h.ui_mut(), id),
+        }
+        assert_eq!(frame(&mut h), (30.0, 1), "{opens:?}: the scrub's commit");
+        if !matches!(opens, Opens::Typing) {
+            assert_eq!(edit_buffer(h.ui(), id), "30.0", "{opens:?}");
+            frame(&mut h);
+            h.key(Key::Char('7'));
+            frame(&mut h);
+        }
+        assert_eq!(edit_buffer(h.ui(), id), "7", "{opens:?}: it was selected");
+        h.release(PointerButton::Left);
+        assert_eq!(frame(&mut h), (30.0, 1), "{opens:?}: the release");
+        assert_eq!(edit_buffer(h.ui(), id), "7", "{opens:?}: selects nothing");
+        h.key(Key::Escape);
+        assert_eq!(frame(&mut h), (30.0, 1), "{opens:?}: Escape");
+        assert!(!DragValue::is_editing(h.ui(), id), "{opens:?}");
+    }
+
+    // A live binding shows the committed 30 on that frame and the draft from the next, and an
+    // opening the caller takes back leaves the scrub to its release.
+    let mut h = Harness::mono(UVec2::new(300, 100));
+    let mut value = 10.0_f64;
+    let mut frame = |h: &mut Harness, set: Option<f64>| {
+        let edges = h.frame_passes(|ui| {
+            value = set.unwrap_or(value);
+            let chip = DragValue::new(&mut value).id(id);
+            let edges = chip.size((Sizing::fixed(100.0), Sizing::fixed(40.0)));
+            let edges = edges.show(ui);
+            (edges.committed, value)
+        });
+        *edges.a()
+    };
+    frame(&mut h, None);
+    h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
+    h.drag_to(Vec2::new(70.0, 20.0));
+    frame(&mut h, None);
+    DragValue::start_editing(h.ui_mut(), id);
+    DragValue::stop_editing(h.ui_mut(), id, EditEnd::Canceled);
+    h.drag_to(Vec2::new(75.0, 20.0));
+    assert_eq!(frame(&mut h, None), (false, 35.0), "the scrub goes on");
+    h.ui_mut().set_focus(id);
+    h.key(Key::Char('7'));
+    assert_eq!(frame(&mut h, None), (true, 35.0), "the scrub's commit");
+    assert_eq!(frame(&mut h, None), (false, 7.0), "the draft");
+}
+
+/// Text that is no number holds the value the edit began with, whatever parsed on the way to it:
+/// 5 typed over by `12x`, by nothing or by `abc` stays 5 and commits nothing on Enter, for a
+/// caller that binds live and for one that seeds each frame.
+#[test]
+fn text_that_is_no_number_holds_the_opening_value() {
+    let id = WidgetId::from_hash("dv-no-number");
+    for live in [true, false] {
+        for text in ["12x", "", "abc"] {
+            let label = format!("{text:?}, live {live}");
+            let mut h = Harness::mono(UVec2::new(300, 100));
+            let mut canonical = 5.0_f64;
+            let mut commits = 0;
+            let mut frame = |h: &mut Harness| {
+                let passes = h.frame_passes(|ui| {
+                    let mut draft = canonical;
+                    let edges = DragValue::new(&mut draft).id(id).size(100.0).show(ui);
+                    if live || edges.committed {
+                        canonical = draft;
+                    }
+                    edges
+                });
+                commits += passes.count_where(|edges| edges.committed);
+                (canonical, commits)
+            };
+            frame(&mut h);
+            DragValue::start_editing(h.ui_mut(), id);
+            frame(&mut h);
+            h.key(Key::Char('1'));
+            let shown = if live { 1.0 } else { 5.0 };
+            assert_eq!(frame(&mut h), (shown, 0), "{label}: premise");
+            h.key(Key::Backspace);
+            for c in text.chars() {
+                h.key(Key::Char(c));
+                frame(&mut h);
+            }
+            assert_eq!(frame(&mut h), (5.0, 0), "{label}");
+            h.key(Key::Enter);
+            assert_eq!(frame(&mut h), (5.0, 0), "{label}: Enter");
+            assert!(!DragValue::is_editing(h.ui(), id), "{label}: closed");
+        }
     }
 }

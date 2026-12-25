@@ -66,6 +66,18 @@ API", hold here too.
   `editingFinished` when the focus goes to its own popup
   ([source](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qlineedit.cpp)). Refused: a
   menu that takes no focus, which no key could walk.
+- **An editable label takes the focus back after Enter and Escape**, as GTK ends an edit with
+  `gtk_widget_grab_focus` for both
+  ([source](https://github.com/GNOME/gtk/blob/main/gtk/gtkeditablelabel.c)). An edit that a click
+  elsewhere ends leaves the focus where the click put it. Refused: no focus anywhere, where Tab
+  starts over and no key reopens the name.
+- **A number field whose text is no number holds the value its edit began with**, so a live and a
+  re-seeding caller agree. Godot's `SpinBox` by default writes nothing where the submitted text does
+  not parse
+  ([`spin_box.cpp`](https://github.com/godotengine/godot/blob/master/scene/gui/spin_box.cpp)).
+  Refused: the last number that parsed, which egui's `DragValue` keeps
+  ([`drag_value.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/widgets/drag_value.rs)):
+  a half-typed number becomes the answer, and an emptied field commits a digit.
 - **A menu is built on a popup, never the reverse**: the popup takes a panel and defaults, and the
   menu brings its theme. Refused: menu constructors on the popup, as egui's
   [`Popup`](https://docs.rs/egui/latest/egui/containers/struct.Popup.html) has, since `Menu` is a

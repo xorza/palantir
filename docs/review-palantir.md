@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 7 batches, 54 items
+- [Part 2: Plan](#part-2-plan): 6 batches, 43 items
 
 # Part 1: Proposal
 
@@ -897,19 +897,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
   target is "the hit target of the pointer event at the action point"
   ([actionability](https://playwright.dev/docs/actionability#receives-events)). Refused: the limits as
   lines of the docs, with which a test passes on input that never arrived.
-- **An editable label takes the focus back after Enter and Escape** (`EDT-10`), as GTK ends an edit with
-  `gtk_widget_grab_focus` for both
-  ([source](https://github.com/GNOME/gtk/blob/main/gtk/gtkeditablelabel.c)). An edit that a click elsewhere
-  ends leaves the focus where the click put it. In the editor app a renamed node then keeps its words at
-  any zoom until the focus leaves. Refused: no focus anywhere, where Tab starts over and no key reopens the
-  name.
-- **A number field whose text is no number holds the value its edit began with** (`EDT-6`), as its doc
-  promises, so a live and a re-seeding caller agree. Godot's `SpinBox` by default writes nothing where the
-  submitted text does not parse
-  ([`spin_box.cpp`](https://github.com/godotengine/godot/blob/master/scene/gui/spin_box.cpp)). Refused: the
-  last number that parsed, which egui's `DragValue` keeps
-  ([`drag_value.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/widgets/drag_value.rs)): a
-  half-typed number becomes the answer, and an emptied field commits a digit.
 - **The body of a tab is identified by its dock and its tab, never by its pane** (`DOC-10`), so its state is
   its own and follows it between panes. egui_dock builds the body's id from the same two for this reason
   ([`leaf.rs`](https://github.com/Adanos020/egui_dock/blob/main/src/widgets/dock_area/show/leaf.rs)). A tab
@@ -1018,7 +1005,6 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 14 Fields and numbers | nothing |
 | 15 Scroll, splitter, dock | nothing |
 | 16 Harness and driver | nothing |
 | 17 Device memory and timing | nothing |
@@ -1031,53 +1017,6 @@ Two runs no test can stand in for remain beside their items: the image band benc
 close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
 another, on macOS, Windows and Linux. When the editor app takes this version, the doc of its
 `drag_handles` changes, as it says that the latch ignores the sense.
-
-## Batch 14: Fields and numbers
-
-Files: `widgets/{text_edit,drag_value,bound_num,editable_label,slider,color_picker}/`.
-
-- [ ] **THM-1** `widgets/color_picker/mod.rs:550`: a channel edit rebuilds the whole color from bytes.
-  **Seen:** (2.0, 0.5, 0.25) scrubbed out and back is (1.0, 0.503, 0.250) with no commit. Target:
-  `with_channel` and `named`; `apply` returns the settled color where the axes are the settled ones.
-  Tests: B stepped once keeps `r == 2.0` and `g == 0.5` exactly, and `b` is byte 138's value; (0.2, 0.3,
-  0.4, 0.333) scrubbed out and back on each of R, G, B, A, H and S is the same bits and commits nothing;
-  so is `#0000ff` on H.
-- [ ] **THM-2** `widgets/slider/mod.rs:193`, `widgets/drag_value/mod.rs:336`: an arrow ignores a step
-  finer than the decimals. **Seen:** 0.5 goes to 0.51 with a step of 0.001. Target:
-  `BoundNum::arrow_step`; `SliderRange::key_unit` goes. Tests: 0.501, and 0.505 for a step of 0.005;
-  Shift+Up gives 0.55; the integer and no-step rows hold.
-- [ ] **EDT-3** `widgets/drag_value/mod.rs:272,350,447`: opening the editor in a scrub drops the scrub's
-  commit and garbles the text. **Seen:** typing 7 gives 730 and no commit. Target: `Scrub::end` at each
-  opening; select all is armed on this frame's press alone. Tests: 10 dragged by 20, then `7`: that frame
-  commits, the text is "7"; with Enter and then Escape: one commit, value 30.
-- [ ] **EDT-4** `widgets/bound_num/mod.rs:374`: a range outside an `i32` panics it. **Seen** by typing and
-  by Home over `3e9..=4e9`. Target: clamp both ends into the slot. Tests: 2147483647, and −2147483648
-  for the mirrored range.
-- [ ] **EDT-5** `widgets/drag_value/mod.rs:96,303`: a vertical drag on an infinite value stores 0 and
-  commits nothing, **seen**. Target: `Scrub::origin: Num`. Tests: (0, 6) over `+inf` changes nothing;
-  (15, 0) at speed 0.1 gives 1.5, committed.
-- [ ] **EDT-6** `widgets/drag_value/mod.rs:475`: text that stops parsing commits its last good prefix,
-  **seen**. Target: `BoundNum::parse`, and `restore(base)` on `None`; digits past `decimals` stay where
-  there is no step. Test: base 5, `12x`, empty and `abc`, Enter: 5 and no commit, for a live and for a
-  re-seeding caller.
-- [ ] **EDT-7** `widgets/bound_num/mod.rs:342`: past `i64` a number is refused where a smaller overflow
-  clamps. Target: the overflow kinds map to the ends in `parse`. Tests: `99999999999999999999` in an
-  `i32` is 2147483647; `9223372036854775808` in an `i64` is its maximum; the negatives give the minima.
-- [ ] **EDT-2** `widgets/text_edit/text_layout.rs:46,73`: a multi-line field ignores its horizontal
-  alignment, **seen**, and clips the caret at the end of a full row. Target: the field's own alignment in
-  both modes, and the caret's room kept outside the width that wraps, in the probe and in the paint
-  alike. Tests, 8 px a glyph, `"ab\nabcd"`, inner `W`, caret `c`: the block is at `W − 32 − 2c` for the
-  right, half of it plus `c` for the center, 0 for the left; an empty field's caret at the right is at
-  `W − 2c`; End on a full row gives `x + c <= W`.
-- [ ] **EDT-9** `widgets/text_edit/input_pass.rs:108`: a drag while composing selects text the field does
-  not show selected, and the commit deletes it. Target: while composing a press places the caret and arms
-  no drag. Test: "hello" composing "n", a drag over 0..3, commit "ni": "nihello".
-- [ ] **EDT-10** `widgets/editable_label/mod.rs:269`: focus goes nowhere when the edit ends. Target:
-  `set_focus(id)` after Enter and Escape where the label takes focus. Check the editor app first: a
-  focused title takes keys that reach the canvas today.
-- [ ] **EDT-13** `widgets/text_edit/history.rs:48`: undo is bounded by 128 entries and not by bytes, up to
-  256 MiB a field. Target: a byte total and a stated cap of 8 MiB, evicting the oldest while more than
-  one is held. Test: a cap of 10 bytes and three inserts of 4: depth 2.
 
 ## Batch 15: Scroll, splitter, dock
 

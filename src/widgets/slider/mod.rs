@@ -112,10 +112,18 @@ impl<'a> Slider<'a> {
             .is_some_and(|at| self.value.commit_value(range.value_at(at.x), rule));
         let keyed = !response.disabled && ui.is_focus_within(id) && {
             let travel = AxisKeys::SLIDER.read(&mut self.widget, ui);
-            let grain = self.value.unit(self.decimals);
+            // With no step a hundredth of the range, at least a unit of the last digit, so an
+            // integer slider over a range under 100 still moves. Blink's page too is a tenth, and
+            // at least a step, or one over a coarse grid would round back to where it began.
+            let span = range.max - range.min;
+            let step = self
+                .value
+                .arrow_step(range.step, span.abs() / 100.0, self.decimals);
+            let page = (span.abs() / 10.0).max(step);
+            // Signed to the range's direction, so a reversed one steps the same way along the track.
             let keys = TravelRule {
-                step: range.key_unit(grain),
-                page: range.key_page(grain),
+                step: step.copysign(span),
+                page: page.copysign(span),
                 min: range.min,
                 max: range.max,
             };
@@ -184,28 +192,6 @@ impl SliderRange {
     /// Inverse of [`Self::fraction_of`], in `f64` to keep the bound value's precision.
     fn value_at(self, fraction: f32) -> f64 {
         self.min + f64::from(fraction.clamp(0.0, 1.0)) * (self.max - self.min)
-    }
-
-    /// The value an arrow steps by: the snap step, else a hundredth of the range, but at least
-    /// `grain`, one unit of the bound number's last digit. So an integer slider over a range under
-    /// 100 still moves, and a half step on an integer cannot round back to where it started.
-    /// Signed to the range's direction, so a reversed range steps the same way along the track.
-    fn key_unit(self, grain: f64) -> f64 {
-        let span = self.max - self.min;
-        self.step
-            .unwrap_or_else(|| span.abs() / 100.0)
-            .max(grain)
-            .copysign(span)
-    }
-
-    /// The value a page moves by: a tenth of the range, but at least a step, or a page over a
-    /// coarse grid would round back to where it began; Blink's range input takes the larger of the
-    /// two as well.
-    fn key_page(self, grain: f64) -> f64 {
-        let span = self.max - self.min;
-        (span.abs() / 10.0)
-            .max(self.key_unit(grain).abs())
-            .copysign(span)
     }
 }
 

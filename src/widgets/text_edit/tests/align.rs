@@ -12,6 +12,8 @@ use crate::shape::geometry::box_geometry::BoxGeometry;
 use crate::shape::geometry::closed_geometry::ClosedGeometry;
 use crate::shape::paint::closed_paint::ClosedPaint;
 use crate::shape::paint::lowered_paint::LoweredPaint;
+use crate::text::extent;
+use crate::theme::text_edit::TextEditTheme;
 use crate::theme::text_style::LINE_HEIGHT_FACTOR;
 use crate::widgets::text_edit::tests::*;
 
@@ -417,6 +419,113 @@ fn multiline_default_is_top_left() {
     let o = origin.expect("text shape");
     assert_eq!(o.x, PAD_L, "x = {}", o.x);
     assert_eq!(o.y, PAD_T, "y = {}", o.y);
+}
+
+/// A multi-line field places its block by its own alignment, as a single line does: `ab` over
+/// `abcd`, 32 px wide, at the right leaves the caret's room of 2 × CARET_W after it, and centered
+/// half on each side; the caret of an empty one stands where its first character would end or start.
+#[test]
+fn a_multiline_block_aligns_in_the_field() {
+    let slack = ALIGN_W - TEXT_W_4CH;
+    for (align, text_x, empty_x) in [
+        (Align::TOP_LEFT, 0.0, 0.0),
+        (Align::TOP, slack * 0.5 + CARET_W, INNER_W * 0.5),
+        (Align::TOP_RIGHT, slack, ALIGN_W),
+    ] {
+        for text in ["ab\nabcd", ""] {
+            let mut h = Harness::mono(NARROW);
+            let mut buf = String::from(text);
+            h.ui_mut().set_focus(edit_id());
+            let mut record = |ui: &mut Ui| {
+                Panel::hstack()
+                    .auto_id()
+                    .show(ui, |ui| {
+                        TextEdit::new(&mut buf)
+                            .id(edit_id())
+                            .multiline(true)
+                            .text_align(align)
+                            .size((Sizing::fixed(EDIT_W), Sizing::fixed(80.0)))
+                            .show(ui)
+                            .response
+                            .node(ui)
+                    })
+                    .inner
+            };
+            h.frame_value(&mut record);
+            let node = h.frame_value(&mut record);
+            let Origins { text: run, caret } = shape_origins(h.ui(), node);
+            if text.is_empty() {
+                let caret = caret.expect("a focused field paints its caret");
+                assert_eq!(caret.x, PAD_L + empty_x, "{align:?}");
+            } else {
+                assert_eq!(run.expect("text").x, PAD_L + text_x, "{align:?}");
+            }
+            let stored = h.state::<TextEditState>(edit_id()).unwrap();
+            let placed = block_at(h.ui(), node) - Vec2::new(PAD_L, PAD_T);
+            assert_eq!(stored.view.block_offset, placed, "{align:?}: hit tests");
+        }
+    }
+}
+
+/// A row wraps where the caret after it still fits, in the probe and in the paint alike. In a
+/// field that holds twenty `w`s and no caret after them, a row takes nineteen.
+/// The 32 glyphs of 8 px of a first line do not fit 260 less two carets of 5 and break after its
+/// first word, though the block, as wide as the 31 of the second line and two carets, holds them.
+#[test]
+fn a_full_row_keeps_room_for_its_caret() {
+    let field = |h: &mut Harness, buf: &mut String, width: f32, caret_width: f32| {
+        let style = TextEditTheme {
+            caret_width,
+            ..h.ui().theme().text_edit.clone()
+        };
+        h.frame_value(|ui| {
+            Panel::hstack()
+                .auto_id()
+                .show(ui, |ui| {
+                    TextEdit::new(buf)
+                        .id(edit_id())
+                        .multiline(true)
+                        .style(&style)
+                        .size((Sizing::fixed(width), Sizing::fixed(80.0)))
+                        .show(ui)
+                        .response
+                        .node(ui)
+                })
+                .inner
+        })
+    };
+
+    let mut h = Harness::new(NARROW);
+    h.ui_mut().set_focus(edit_id());
+    let mut end_of_row = |count: usize, inner: f32| {
+        let mut buf = "w".repeat(count);
+        h.ui_mut()
+            .with_state::<TextEditState, _>(edit_id(), |_, state| {
+                state.edit.caret = TextPos::downstream(0);
+            });
+        field(&mut h, &mut buf, 2.0 * PAD_L + inner, CARET_W);
+        h.key(Key::End);
+        let node = field(&mut h, &mut buf, 2.0 * PAD_L + inner, CARET_W);
+        shape_origins(h.ui(), node).caret.expect("focused").x - PAD_L
+    };
+    let [nineteen, twenty] = [19, 20].map(|count| end_of_row(count, 300.0));
+    assert!(twenty > nineteen, "premise: both on one row");
+    assert_eq!(end_of_row(40, twenty.ceil()), nineteen);
+
+    let mut h = Harness::mono(NARROW);
+    let mut buf = format!("{} abcd\n{}", "a".repeat(27), "b".repeat(31));
+    for (width, rows) in [(EDIT_W - 2.0, 3), (EDIT_W + 4.0, 2)] {
+        field(&mut h, &mut buf, width, 5.0);
+        let node = field(&mut h, &mut buf, width, 5.0);
+        let main = h.ui().plane_layout(Layer::Main);
+        let span = main.text_spans[block_of(h.ui(), node).idx()];
+        let painted = main.text_shapes[span.start as usize].extent.size.h;
+        assert_eq!(
+            painted,
+            extent::block_height(1229.0 / 64.0, rows),
+            "{width}"
+        );
+    }
 }
 
 /// Regression: an ancestor `Panel::transform` zoom must not drift the text origin; the text box

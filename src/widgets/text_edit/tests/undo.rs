@@ -1,4 +1,6 @@
-use crate::widgets::text_edit::history::EditKind;
+use crate::widgets::text_edit::history::{
+    EditKind, EditParts, History, HistoryStep, SelectionState,
+};
 use crate::widgets::text_edit::tests::*;
 
 #[test]
@@ -254,4 +256,45 @@ fn redo_is_ctrl_shift_z_alone() {
     assert_eq!(s, "", "Ctrl+Y redoes nothing");
     keys.apply(&mut s, &mut state, ctrl_shift_press(Key::Char('z')));
     assert_eq!(s, "a", "Ctrl+Shift+Z redoes");
+}
+
+/// The history holds 8 MiB of text and drops its oldest edits past them, the last one kept whatever
+/// its size: of three inserts of 3 MiB two stay, a removal counts as an insertion does, and an undo
+/// moves its bytes to the redo stack, which the next edit frees.
+#[test]
+fn the_history_is_bounded_in_bytes() {
+    const MIB: usize = 1 << 20;
+    let at = SelectionState {
+        caret: 0,
+        selection: None,
+    };
+    let text = "x".repeat(9 * MIB);
+    let record = |history: &mut History, removed: usize, inserted: usize| {
+        let parts = EditParts {
+            start: 0,
+            removed: &text[..removed * MIB],
+            inserted: &text[..inserted * MIB],
+            before: at,
+            after: at,
+        };
+        history.record(parts, EditKind::Other, Duration::ZERO);
+        history.undo_len()
+    };
+    let mut history = History::default();
+    assert_eq!([(); 3].map(|()| record(&mut history, 0, 3)), [1, 2, 2]);
+    assert_eq!(record(&mut history, 2, 0), 3, "3 + 3 + 2 fit");
+    assert_eq!(record(&mut history, 1, 0), 3, "9 lose the oldest 3");
+
+    let undone = history.take(HistoryStep::Undo).unwrap();
+    history.stepped(HistoryStep::Undo, undone);
+    assert_eq!((history.undo_len(), history.redo_len()), (2, 1));
+    assert_eq!(
+        record(&mut history, 0, 3),
+        3,
+        "3 + 2 + 3, the redone 1 freed"
+    );
+
+    assert_eq!(record(&mut history, 0, 9), 1, "the last edit alone");
+    history.clear();
+    assert_eq!([(); 3].map(|()| record(&mut history, 0, 3)), [1, 2, 2]);
 }

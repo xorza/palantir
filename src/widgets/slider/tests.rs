@@ -359,6 +359,15 @@ fn an_arrow_steps_at_least_one_unit_of_the_bound_number() {
         h.frame(&mut record);
         assert_eq!(halves, want, "{key:?} on a half step");
     }
+
+    // A step finer than the two decimals is still the step.
+    for (step, want) in [(0.001, 0.501), (0.005, 0.505)] {
+        let mut fine = 0.5_f64;
+        press(&mut |ui| {
+            Slider::new(&mut fine, 0.0..=1.0).id(id).step(step).show(ui);
+        });
+        assert_eq!(fine, want, "by {step}");
+    }
 }
 
 /// A slider wears the theme's enabled colors on its fill, track and knob, and its disabled ones

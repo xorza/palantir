@@ -317,3 +317,33 @@ fn the_widgets_own_sense_survives_every_builder_order() {
         assert_eq!(attrs[node.idx()].sense(), sense, "case: {case}");
     }
 }
+
+/// A value no number names stays until the scrub moves it: a drag straight down over `+inf` writes
+/// and commits nothing, and 15 px at 0.1 store 1.5 from the neutral 0.
+#[test]
+fn a_scrub_of_an_infinite_value_starts_at_zero_once_it_moves() {
+    let id = WidgetId::from_hash("dv-infinite");
+    for (by, want, moved) in [
+        (Vec2::new(0.0, 6.0), f64::INFINITY, false),
+        (Vec2::new(15.0, 0.0), 1.5, true),
+    ] {
+        let mut h = Harness::mono(UVec2::new(300, 100));
+        let mut value = f64::INFINITY;
+        let mut frame = |h: &mut Harness| {
+            let edges = h.frame_value(|ui| {
+                let chip = DragValue::new(&mut value).editable(false).speed(0.1);
+                chip.size((Sizing::fixed(100.0), Sizing::fixed(40.0)))
+                    .id(id)
+                    .show(ui)
+            });
+            (value, edges.changed, edges.committed)
+        };
+        frame(&mut h);
+        let start = Vec2::new(50.0, 20.0);
+        h.press(start, PointerButton::Left);
+        h.drag_to(start + by);
+        assert_eq!(frame(&mut h), (want, moved, false), "{by}");
+        h.release(PointerButton::Left);
+        assert_eq!(frame(&mut h), (want, false, moved), "{by}: released");
+    }
+}

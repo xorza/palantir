@@ -224,3 +224,31 @@ fn a_step_snaps_every_write_and_unbounded_ends_do_nothing() {
     assert!(frame(&mut h, &mut value, false));
     assert_eq!(value, 2.5);
 }
+
+/// An arrow moves by the step where the decimals show less: from 0.5 at two decimals by 0.001 to
+/// 0.501, by 0.005 to 0.505, and ten of those with Shift to 0.55.
+#[test]
+fn an_arrow_moves_by_a_step_finer_than_the_decimals() {
+    let id = WidgetId::from_hash("dv-spin-finer");
+    for (step, mods, want) in [
+        (0.001, Modifiers::NONE, 0.501),
+        (0.005, Modifiers::NONE, 0.505),
+        (0.005, Modifiers::SHIFT, 0.55),
+    ] {
+        let mut h = Harness::mono(SURFACE);
+        let mut value = 0.5_f64;
+        let mut frame = |h: &mut Harness| {
+            let edges = h.frame_value(|ui| {
+                let chip = DragValue::new(&mut value).step(step).id(id);
+                chip.size(40.0).show(ui)
+            });
+            (value, edges.committed)
+        };
+        frame(&mut h);
+        h.ui_mut().set_focus(id);
+        frame(&mut h);
+        h.hold_modifiers(mods);
+        h.key(Key::ArrowUp);
+        assert_eq!(frame(&mut h), (want, true), "{step} {mods:?}");
+    }
+}

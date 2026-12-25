@@ -158,7 +158,55 @@ fn a_double_click_opens_the_editor_and_enter_commits() {
         !after.editing && after.committed_text.is_none(),
         "{after:?}"
     );
-    assert_eq!(h.ui().focus(), None, "the closed editor let the focus go");
+    assert_eq!(h.ui().focus(), Some(id), "Enter gives the label the focus");
+}
+
+/// Enter and Escape leave the focus on the label, whose keys open the editor again, and on no
+/// label that takes none; an edit another widget's focus ends leaves it there.
+#[test]
+fn an_ended_edit_leaves_the_focus_on_the_label() {
+    let id = WidgetId::from_hash("label-focus");
+    let elsewhere = WidgetId::from_hash("label-focus-elsewhere");
+    for (keys, focusable, want) in [
+        (&[Key::Enter][..], true, Some(id)),
+        (&[Key::Escape, Key::Escape], true, Some(id)),
+        (&[Key::Enter], false, None),
+        (&[], true, Some(elsewhere)),
+    ] {
+        let label = format!("{keys:?}, focusable {focusable}");
+        let mut h = harness();
+        let show = |ui: &mut Ui| {
+            Panel::vstack().auto_id().show(ui, |ui| {
+                Panel::vstack()
+                    .id(elsewhere)
+                    .focusable(true)
+                    .size(10.0)
+                    .show(ui, |_| {});
+                EditableLabel::new("Alpha")
+                    .id(id)
+                    .focusable(focusable)
+                    .show(ui);
+            });
+        };
+        h.frame(show);
+        EditableLabel::start_editing(h.ui_mut(), id);
+        h.frame(show);
+        for key in keys {
+            h.key(*key);
+            h.frame(show);
+        }
+        if keys.is_empty() {
+            h.ui_mut().set_focus(elsewhere);
+            h.frame(show);
+        }
+        assert!(!EditableLabel::is_editing(h.ui(), id), "{label}: closed");
+        h.frame(show);
+        assert_eq!(h.ui().focus(), want, "{label}");
+        h.key(Key::F2);
+        h.frame(show);
+        let reopened = EditableLabel::is_editing(h.ui(), id);
+        assert_eq!(reopened, want == Some(id), "{label}: F2");
+    }
 }
 
 /// A caller opens the editor without a double click, as a Rename command does: the next frame

@@ -6,6 +6,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::{KeyClass, KeyFilter};
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::sense::Sense;
@@ -46,15 +47,23 @@ enum DragValueState {
     Idle,
     Scrubbing(Scrub),
     /// [`DragValue::start_editing`] asked for the editor, which the next show seeds from the
-    /// bound value, brought back to `restore` first where it canceled an edit just before.
-    Opening {
-        restore: Option<Num>,
-    },
+    /// bound value once it settled what the chip was in.
+    Opening(Option<Unsettled>),
     Editing(Draft),
     /// [`DragValue::stop_editing`] canceled the edit, so the next show brings `restore` back.
     Canceling {
         restore: Num,
     },
+}
+
+/// What an editor asked for from outside interrupted; the drag value's next show, which has the
+/// bound value, settles it.
+#[derive(Clone, Copy, Debug)]
+enum Unsettled {
+    /// An edit canceled just before, whose opening value comes back.
+    Canceled(Num),
+    /// A live scrub, which ends where it stands.
+    Scrub(Scrub),
 }
 
 /// An open editor's text and the value it is an edit of. Once typed in, every frame parses it into
@@ -80,12 +89,12 @@ impl Draft {
     }
 }
 
-/// A live scrub: starting value (a [`Num`]), speed and travel. Travel is retained, not the
-/// produced value: the stop edge carries no distance, and a deferred caller may have re-seeded the
-/// stored value.
+/// A live scrub. Travel is retained, not the produced value: the stop edge carries no distance, and
+/// a deferred caller may have re-seeded the stored value.
 #[derive(Clone, Copy, Debug)]
 struct Scrub {
-    anchor: Num,
+    /// The stored bits the scrub began from.
+    origin: Num,
     speed: f64,
     travel: f32,
 }
@@ -95,12 +104,27 @@ impl Scrub {
     /// would round away its digits past the decimals. Returns whether the stored value changed.
     fn store(self, value: &mut BoundNum<'_>, rule: StoreRule) -> bool {
         if self.travel == 0.0 {
-            value.restore(self.anchor)
+            value.restore(self.origin)
         } else {
             let offset = f64::from(self.travel) * self.speed;
-            value.commit_drag(self.anchor, offset, rule)
+            value.commit_drag(self.origin, offset, rule)
         }
     }
+
+    /// End the scrub where it stands: a commit where that is not the value it began from.
+    fn end(self, value: &mut BoundNum<'_>, rule: StoreRule) -> Settled {
+        Settled {
+            changed: self.store(value, rule),
+            committed: !value.stored().same_bits(self.origin),
+        }
+    }
+}
+
+/// What settling a scrub or a canceled edit did to the bound value.
+#[derive(Clone, Copy, Debug, Default)]
+struct Settled {
+    changed: bool,
+    committed: bool,
 }
 
 /// A numeric field you scrub by dragging horizontally: each pixel of left-button travel changes
@@ -109,7 +133,8 @@ impl Scrub {
 ///
 /// Unless [`Self::editable`] is off, a plain click swaps in an inline `TextEdit`
 /// ([`DragValueTheme::editor`]) for exact entry; Enter or click-away commits, Escape restores the
-/// opening value. The editor holds the chip's width and scrolls longer values.
+/// opening value, and text that is no number holds it. The editor keeps the chip's width and
+/// scrolls longer values. One opened under a held scrub ends the scrub with its commit.
 ///
 /// The value is written live; [`ValueResponse`] reports `changed` per differing write and
 /// `committed` once per gesture that changed the value (release, Enter, blur). An undo-aware caller
@@ -269,86 +294,46 @@ impl<'a> DragValue<'a> {
         let focused = ui.focus() == Some(id);
         let editing = DragValue::is_editing(ui, id);
         let edits = self.editable && !response.disabled;
-        if edits && (editing || (focused && typed(ui))) {
-            return self.show_editing(ui, id, response.layout_rect);
-        }
-        if editing {
-            ui.with_state::<DragValueState, _>(id, |_, state| *state = DragValueState::Idle);
+        let opens = edits && (editing || (focused && typed(ui)));
+        if editing && !edits {
+            ui.with_state::<DragValueState, _>(id, |_, state| {
+                if matches!(state, DragValueState::Editing(_)) {
+                    *state = DragValueState::Idle;
+                }
+            });
             TextEdit::blur(ui, id);
             TextEdit::forget_session(ui, id);
         }
         if focused && response.disabled {
             ui.clear_focus();
         }
-
-        let rule = self.rule();
-        let mut changed = false;
-        let mut committed = false;
-
-        // Left-button scrub only: other buttons' drags (context menu, canvas pan) must neither
-        // write nor commit.
-        let drag_started = response.left.drag.started();
-        let drag_delta = response.left.drag.delta();
-        let drag_ended = response.left.drag.ended();
-        if drag_started || ui.state::<DragValueState>(id).is_some() {
-            ui.with_state::<DragValueState, _>(id, |_, state| {
-                if let DragValueState::Canceling { restore } = *state {
-                    if edits {
-                        changed = self.value.restore(restore);
-                    }
-                    *state = DragValueState::Idle;
-                }
-
-                if drag_started {
-                    *state = DragValueState::Scrubbing(Scrub {
-                        anchor: self.value.read(),
-                        speed: self.speed,
-                        travel: 0.0,
-                    });
-                }
-
-                let mut ended = None;
-                if let DragValueState::Scrubbing(scrub) = state {
-                    if !response.disabled
-                        && let Some(delta) = drag_delta
-                    {
-                        scrub.travel = delta.x;
-                        changed |= scrub.store(&mut self.value, rule);
-                    }
-                    if drag_ended {
-                        ended = Some(*scrub);
-                    }
-                }
-                // The stop edge is the commit: the scrub's own travel carries the final value.
-                // Released while disabled, the gesture is dropped.
-                if let Some(scrub) = ended {
-                    *state = DragValueState::Idle;
-                    if !response.disabled {
-                        changed |= scrub.store(&mut self.value, rule);
-                        committed = self.value.read() != scrub.anchor;
-                    }
-                }
-            });
+        if opens {
+            let settled = self.settle(ui, &response, true);
+            return self.show_editing(ui, id, response.layout_rect, settled);
         }
+        let enter = focused && self.widget.shortcut_pressed(ui, Key::Enter);
+        let entered = edits && (response.clicked() || enter);
+        let Settled {
+            mut changed,
+            mut committed,
+        } = self.settle(ui, &response, entered);
 
         if focused && !response.disabled {
             let travel = AxisKeys::SPIN_BUTTON.read(&mut self.widget, ui);
-            let grain = self.value.unit(self.decimals);
-            let step = self.step.map_or(grain, |step| step.max(grain));
+            let step = self.value.arrow_step(self.step, 0.0, self.decimals);
             let keys = TravelRule {
                 step,
                 page: f64::from(axis_keys::COARSE) * step,
                 min: self.min,
                 max: self.max,
             };
-            if self.value.commit_travel(travel, keys, rule) {
+            if self.value.commit_travel(travel, keys, self.rule()) {
                 changed = true;
                 committed = true;
             }
         }
 
-        let enter = focused && self.widget.shortcut_pressed(ui, Key::Enter);
-        if edits && (response.clicked() || enter) {
+        if entered {
             ui.set_focus(id);
             response.focused = true;
             ui.with_state::<DragValueState, _>(id, |_, s| {
@@ -418,8 +403,15 @@ impl<'a> DragValue<'a> {
     }
 
     /// Edit mode: the inline `TextEdit` over the same `id`. Enter or the blur that ends the session
-    /// closes it, a commit where the value left its [`Draft::base`]; Escape restores that.
-    fn show_editing(mut self, ui: &mut Ui, id: WidgetId, prev_rect: Option<Rect>) -> ValueResponse {
+    /// closes it, a commit where the value left its [`Draft::base`]; Escape restores that, and so
+    /// does text that is no number.
+    fn show_editing(
+        mut self,
+        ui: &mut Ui,
+        id: WidgetId,
+        prev_rect: Option<Rect>,
+        settled: Settled,
+    ) -> ValueResponse {
         // The editor wears the chip's looks and box, or the field resizes on click; an unstyled
         // `TextEdit` would wear `theme.text_edit`.
         let editor = self
@@ -433,20 +425,10 @@ impl<'a> DragValue<'a> {
         let sizes = self.widget.authored().size().unwrap_or_default();
         let held_w = prev_rect.map(|r| Sizing::fixed(r.size.w.max(min_size.w)));
         let width = held_w.unwrap_or_else(|| sizes.w());
-        let mut changed = false;
+        let mut changed = settled.changed;
         let mut draft = match ui.with_state::<DragValueState, _>(id, |_, s| mem::take(s)) {
             DragValueState::Editing(draft) => draft,
-            // Canceling too, where a character typed before the next show reopens the editor.
-            DragValueState::Opening {
-                restore: Some(restore),
-            }
-            | DragValueState::Canceling { restore } => {
-                changed = self.value.restore(restore);
-                Draft::of(&self.value)
-            }
-            DragValueState::Idle
-            | DragValueState::Scrubbing(_)
-            | DragValueState::Opening { restore: None } => Draft::of(&self.value),
+            _ => Draft::of(&self.value),
         };
         if !draft.typed && !self.value.stored().same_bits(draft.base) {
             draft = Draft::of(&self.value);
@@ -472,10 +454,17 @@ impl<'a> DragValue<'a> {
         draft.typed |= edited.changed;
         if canceled {
             changed |= self.value.restore(draft.base);
+        } else if draft.typed && settled.committed && !edited.committed {
+            // This frame's commit is the scrub's, which the caller reads out of the value.
+            ui.request_repaint();
         } else if draft.typed {
-            changed |= self.value.parse_from(&draft.buffer, self.rule());
+            changed |= match self.value.parse(&draft.buffer) {
+                Some(typed) => self.value.commit_typed(typed, self.rule()),
+                None => self.value.restore(draft.base),
+            };
         }
-        let committed = edited.committed && !self.value.stored().same_bits(draft.base);
+        let committed =
+            settled.committed || (edited.committed && !self.value.stored().same_bits(draft.base));
         // An editor in no session after its frame never had one, as where another widget took its
         // opening focus first: no blur will come to close it.
         let closed = edited.committed || canceled || !TextEdit::in_session(ui, id);
@@ -501,6 +490,61 @@ impl<'a> DragValue<'a> {
 }
 
 impl DragValue<'_> {
+    /// Bring this frame to the chip's state: a canceled edit's value comes back, and a scrub
+    /// starts, moves and ends, on its release or where the editor `opens`. An open editor's state
+    /// is its own.
+    ///
+    /// Left-button scrub only: other buttons' drags (context menu, canvas pan) must neither write
+    /// nor commit.
+    fn settle(&mut self, ui: &mut Ui, response: &Response, opens: bool) -> Settled {
+        let id = response.id;
+        let drag = response.left.drag;
+        let mut settled = Settled::default();
+        if !drag.started() && ui.state::<DragValueState>(id).is_none() {
+            return settled;
+        }
+        let rule = self.rule();
+        let live = !response.disabled;
+        ui.with_state::<DragValueState, _>(id, |_, state| {
+            let scrub = match mem::take(state) {
+                DragValueState::Editing(draft) => {
+                    *state = DragValueState::Editing(draft);
+                    return;
+                }
+                DragValueState::Canceling { restore }
+                | DragValueState::Opening(Some(Unsettled::Canceled(restore))) => {
+                    if live && self.editable {
+                        settled.changed = self.value.restore(restore);
+                    }
+                    None
+                }
+                DragValueState::Scrubbing(scrub)
+                | DragValueState::Opening(Some(Unsettled::Scrub(scrub))) => Some(scrub),
+                DragValueState::Idle | DragValueState::Opening(None) => None,
+            };
+            let begun = drag.started().then(|| Scrub {
+                origin: self.value.stored(),
+                speed: self.speed,
+                travel: 0.0,
+            });
+            let Some(mut scrub) = begun.or(scrub) else {
+                return;
+            };
+            if live && let Some(delta) = drag.delta() {
+                scrub.travel = delta.x;
+                settled.changed |= scrub.store(&mut self.value, rule);
+            }
+            if !opens && !drag.ended() {
+                *state = DragValueState::Scrubbing(scrub);
+            } else if live {
+                let end = scrub.end(&mut self.value, rule);
+                settled.changed |= end.changed;
+                settled.committed = end.committed;
+            }
+        });
+        settled
+    }
+
     const fn rule(&self) -> StoreRule {
         StoreRule::new(self.min, self.max, self.decimals).step(self.step)
     }
@@ -648,13 +692,14 @@ impl DragValue<'static> {
     pub fn start_editing(ui: &mut Ui, id: WidgetId) {
         ui.with_state::<DragValueState, _>(id, |_, state| {
             *state = match mem::take(state) {
-                DragValueState::Canceling { restore } => DragValueState::Opening {
-                    restore: Some(restore),
-                },
-                DragValueState::Idle | DragValueState::Scrubbing(_) => {
-                    DragValueState::Opening { restore: None }
+                DragValueState::Canceling { restore } => {
+                    DragValueState::Opening(Some(Unsettled::Canceled(restore)))
                 }
-                open @ (DragValueState::Opening { .. } | DragValueState::Editing(_)) => open,
+                DragValueState::Scrubbing(scrub) => {
+                    DragValueState::Opening(Some(Unsettled::Scrub(scrub)))
+                }
+                DragValueState::Idle => DragValueState::Opening(None),
+                open @ (DragValueState::Opening(_) | DragValueState::Editing(_)) => open,
             };
         });
         ui.set_focus(id);
@@ -673,12 +718,10 @@ impl DragValue<'static> {
                 (EditEnd::Canceled, DragValueState::Editing(draft)) => DragValueState::Canceling {
                     restore: draft.base,
                 },
-                (
-                    EditEnd::Canceled,
-                    DragValueState::Opening {
-                        restore: Some(restore),
-                    },
-                ) => DragValueState::Canceling { restore },
+                (EditEnd::Canceled, DragValueState::Opening(Some(owed))) => match owed {
+                    Unsettled::Canceled(restore) => DragValueState::Canceling { restore },
+                    Unsettled::Scrub(scrub) => DragValueState::Scrubbing(scrub),
+                },
                 (EditEnd::Canceled, _) => DragValueState::Idle,
                 (EditEnd::Submitted, kept) => kept,
             };
@@ -694,7 +737,7 @@ impl DragValue<'static> {
     pub fn is_editing(ui: &Ui, id: WidgetId) -> bool {
         matches!(
             ui.state::<DragValueState>(id),
-            Some(DragValueState::Opening { .. } | DragValueState::Editing(_))
+            Some(DragValueState::Opening(_) | DragValueState::Editing(_))
         )
     }
 }

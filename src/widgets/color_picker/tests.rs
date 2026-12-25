@@ -618,3 +618,66 @@ fn a_swatch_gives_its_opacity_only_where_it_shows() {
         assert_eq!(color, given[0].with_alpha(want), "alpha {alpha_on}");
     }
 }
+
+/// A channel edit writes its own channel alone, exactly: B stepped from 0.25, byte 137, is byte
+/// 138's value, and a red past 1 and a green between two bytes stay.
+#[test]
+fn a_channel_edit_keeps_the_others_exact() {
+    let id = WidgetId::from_hash("picker-channel-exact");
+    let mut h = harness();
+    let mut color = RgbaF32::new(2.0, 0.5, 0.25, 1.0);
+    frame(&mut h, id, &mut color);
+    h.ui_mut().set_focus(id.with("B").with("value"));
+    h.key(Key::ArrowUp);
+    frame(&mut h, id, &mut color).assert_signals(true, true, "the step");
+    let byte = RgbaF32::from_srgba8(SrgbaU8::rgb(0, 0, 138)).b;
+    assert_ne!(byte, 0.25, "premise: it moved");
+    assert_eq!(color, RgbaF32::new(2.0, 0.5, byte, 1.0));
+}
+
+/// A chip scrubbed out and back gives the color and the axes back bit for bit and commits nothing,
+/// though the chip shows a rounded number, and though pure blue lies outside the Okhsv cube.
+#[test]
+fn a_chip_scrubbed_out_and_back_leaves_the_color() {
+    let id = WidgetId::from_hash("picker-out-and-back");
+    let between = RgbaF32::new(0.2, 0.3, 0.4, 0.333);
+    let past = RgbaF32::new(2.0, 0.5, 0.25, 1.0);
+    let blue = RgbaF32::hex(0x0000ff);
+    for (start, chip, alpha_on) in [
+        (between, "R", true),
+        (between, "G", true),
+        (between, "B", true),
+        (between, "A", true),
+        (between, "H", true),
+        (between, "S", true),
+        (between, "V", false),
+        (past, "B", true),
+        (blue, "H", true),
+    ] {
+        let label = format!("{start:?} {chip}");
+        let mut h = harness();
+        let mut color = start;
+        let mut commits = 0;
+        let mut frame = |h: &mut Harness| {
+            let passes =
+                h.frame_passes(|ui| ColorPicker::new(&mut color).alpha(alpha_on).id(id).show(ui));
+            commits += passes.count_where(|edges| edges.committed);
+            (color, commits)
+        };
+        assert_eq!(frame(&mut h), (start, 0), "{label}");
+        let coords = h.state::<PickerState>(id).unwrap().coords;
+        let at = h.center_of(id.with(chip).with("value"));
+        h.press(at, PointerButton::Left);
+        h.drag_to(at + Vec2::new(-12.0, 0.0));
+        assert_ne!(frame(&mut h).0, start, "{label}: premise: out");
+        h.hover(at);
+        assert_eq!(frame(&mut h), (start, 0), "{label}: back");
+        h.release(PointerButton::Left);
+        assert_eq!(frame(&mut h), (start, 0), "{label}: released");
+        assert_eq!(
+            h.state::<PickerState>(id).unwrap().coords,
+            coords,
+            "{label}"
+        );
+    }
+}

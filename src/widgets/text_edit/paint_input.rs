@@ -127,18 +127,21 @@ impl PaintInput<'_> {
     /// reports (nothing). Not held to the field's width: a panned axis reports no min-content.
     ///
     /// The caret's reserve is added, not deflated out of the aligned rect, so an end-of-line
-    /// caret falls inside its block. Its lead is a margin, so the block's origin is the glyphs'.
+    /// caret falls inside its block. Its lead is a margin, so the block's origin is the glyphs', and
+    /// the rest is padding, so the run wraps at the width the probe measured it to.
     ///
     /// The scroll rides as a transform ([`ScrollState::transform`], as a `Scroll` viewport does),
     /// keeping the three shapes in one frame of reference.
     fn block(&self, layout: TextLayout, display: Display) -> Widget {
         let size = self.block_size(layout);
         let lead = layout.caret_lead();
+        let trail = layout.caret_reserve() - lead;
         Widget::leaf()
             .id(self.block_id)
             .size((Sizing::fixed(size.w - lead), Sizing::fixed(size.h)))
             .margin(Spacing::new(lead, 0.0, 0.0, 0.0))
-            .align(layout.block_align())
+            .padding(Spacing::new(0.0, 0.0, trail, 0.0))
+            .align(layout.text_align)
             .transform(self.scroll.transform(Vec2::ZERO, display))
     }
 }
