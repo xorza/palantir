@@ -249,18 +249,19 @@ pub(super) fn icon(buf: &mut PaintCapture, r: Rect, icon: IconRef) {
 }
 
 pub(super) fn mesh(buf: &mut PaintCapture, bbox: Rect) {
-    // 3 verts / 3 indices and an opaque tint clear `DrawMeshPayload::is_noop`.
-    buf.draw(
-        DrawMeshPayload {
-            bbox,
-            origin: Vec2::ZERO,
-            fit: FitMap::IDENTITY,
-            tint: RgbaF32::WHITE.to_f16(),
-            vertices: Span::new(0, 3),
-            idxs: Span::new(0, 3),
-        },
-        DrawAnimation::STILL,
-    );
+    buf.draw(mesh_payload(bbox), DrawAnimation::STILL);
+}
+
+/// 3 verts / 3 indices and an opaque tint clear `DrawMeshPayload::is_noop`.
+pub(super) fn mesh_payload(bbox: Rect) -> DrawMeshPayload {
+    DrawMeshPayload {
+        bbox,
+        origin: Vec2::ZERO,
+        fit: FitMap::IDENTITY,
+        tint: RgbaF32::WHITE.to_f16(),
+        vertices: Span::new(0, 3),
+        idxs: Span::new(0, 3),
+    }
 }
 
 pub(super) fn push_distinct_rounded_clips(buffer: &mut PaintCapture, depth: u32) {
@@ -390,42 +391,26 @@ pub(super) fn curve(b: &mut PaintCapture, bbox: Rect) {
 
 /// An effect over `r` with sharp corners, the first effect's id and two words of parameters.
 pub(super) fn effect(b: &mut PaintCapture, r: Rect) {
-    b.draw(
-        DrawClosedPayload {
-            geometry: PlacedClosed::Box(PlacedBox {
-                rect: r,
-                corners: Corners::ZERO,
-            }),
-            paint: ClosedEffect {
-                effect: EffectId(0),
-                params: Span::new(0, 2),
-                images: Span::new(0, 0),
-                read: EffectRead::Color { outside: None },
-                opacity: 1.0,
-                time: 0.0,
-            },
+    b.draw(effect_payload(r), DrawAnimation::STILL);
+}
+
+pub(super) fn effect_payload(rect: Rect) -> DrawClosedPayload<ClosedEffect> {
+    DrawClosedPayload {
+        geometry: PlacedClosed::Box(PlacedBox {
+            rect,
+            corners: Corners::ZERO,
+        }),
+        paint: ClosedEffect {
+            effect: EffectId(0),
+            params: Span::new(0, 2),
+            images: Span::new(0, 0),
+            read: EffectRead::Color { outside: None },
+            opacity: 1.0,
+            time: 0.0,
         },
-        DrawAnimation::STILL,
-    );
+    }
 }
 
 pub(super) fn image(b: &mut PaintCapture, r: Rect) {
-    b.draw(
-        DrawClosedPayload {
-            geometry: PlacedClosed::Box(PlacedBox {
-                rect: r,
-                corners: Corners::ZERO,
-            }),
-            paint: ClosedImage {
-                rect: r,
-                uv_min: Vec2::ZERO,
-                uv_size: Vec2::ONE,
-                tint: RgbaF32::WHITE.to_f16(),
-                handle: TextureId(1),
-                flags: ImageFlags::NONE,
-                view: None,
-            },
-        },
-        DrawAnimation::STILL,
-    );
+    b.draw(image_payload(r, TextureId(1)), DrawAnimation::STILL);
 }

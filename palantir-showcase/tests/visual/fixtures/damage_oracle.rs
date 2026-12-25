@@ -231,20 +231,34 @@ fn picture(h: &VisualRig) -> ImageHandle {
     h.host.ui().load_image(&image).expect("a 60 px image loads")
 }
 
-/// Run `script` after two primed frames, comparing every frame: the first paints whole, the second
-/// changes nothing, and each of the script's repaints in part, else it would compare a whole frame
-/// with a whole frame.
+/// Run `script` over [`scene`] after two primed frames, as [`compare`] does.
 fn run(name: &str, script: &[Knobs]) {
+    let frames: Vec<_> = [Knobs::BASE; 2]
+        .iter()
+        .chain(script)
+        .map(|k| (k.at, *k))
+        .collect();
+    compare(name, &frames, scene);
+}
+
+/// Record `scene` for each of `frames`, a clock and what it draws, and compare every frame: the
+/// first paints whole, the second changes nothing, and each after repaints in part, else it would
+/// compare a whole frame with a whole frame.
+fn compare<K: Copy>(
+    name: &str,
+    frames: &[(Duration, K)],
+    mut scene: impl FnMut(&mut Ui, K, &ImageHandle),
+) {
     let mut partial = VisualRig::new(SURFACE);
     let mut full = VisualRig::new(SURFACE);
     let (partial_picture, full_picture) = (picture(&partial), picture(&full));
-    for (frame, k) in [Knobs::BASE, Knobs::BASE].iter().chain(script).enumerate() {
-        partial.host.set_time(k.at);
-        full.host.set_time(k.at);
+    for (frame, &(at, k)) in frames.iter().enumerate() {
+        partial.host.set_time(at);
+        full.host.set_time(at);
         let Capture {
             image: repainted,
             paint,
-        } = partial.frame(|ui| scene(ui, *k, &partial_picture));
+        } = partial.frame(|ui| scene(ui, k, &partial_picture));
         let expected = match frame {
             0 => FramePaint::Full,
             1 => FramePaint::Skip,
@@ -252,7 +266,7 @@ fn run(name: &str, script: &[Knobs]) {
         };
         assert_eq!(paint, expected, "{name}: frame {frame}");
         full.host.invalidate_target_contents();
-        let painted = full.frame(|ui| scene(ui, *k, &full_picture)).image;
+        let painted = full.frame(|ui| scene(ui, k, &full_picture)).image;
         // Frame `n` is script entry `n - 2`, after two base frames.
         goldens::assert_same(&format!("{name}_frame_{frame}"), &repainted, &painted);
     }
@@ -390,5 +404,37 @@ fn a_shadow_key_stops_and_starts_paying() {
             },
             Knobs::BASE,
         ],
+    );
+}
+
+/// At a zoom of 8 a block at (2.45, 1.45) of 5 px changes its fill beside a neighbor: its edges
+/// land within half a physical pixel of their place, so the damage holds all it paints.
+#[test]
+fn a_zoomed_block_changes() {
+    let block = |id: &'static str, at: Vec2, color: RgbaF32| {
+        let block = Block::new().id_salt(id).at(at).size(5.0);
+        block.chrome(Chrome::new(color))
+    };
+    let frames = [
+        RgbaF32::srgb(0.2, 0.4, 0.8),
+        RgbaF32::srgb(0.2, 0.4, 0.8),
+        RgbaF32::srgb(0.9, 0.9, 0.1),
+        RgbaF32::srgb(0.2, 0.4, 0.8),
+    ]
+    .map(|fill| (Duration::ZERO, fill));
+    compare(
+        "damage_oracle_a_zoomed_block_changes",
+        &frames,
+        |ui, fill, _| {
+            Panel::canvas()
+                .id_salt("zoomed")
+                .size(SizeSpec::FILL)
+                .transform(TranslateScale::from_scale(8.0))
+                .show(ui, |ui| {
+                    block("block", Vec2::new(2.45, 1.45), fill).show(ui);
+                    let neighbor = RgbaF32::srgb(0.9, 0.2, 0.2);
+                    block("neighbor", Vec2::new(7.45, 1.45), neighbor).show(ui);
+                });
+        },
     );
 }

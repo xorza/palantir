@@ -6,6 +6,7 @@ mod brushes;
 mod clipping;
 mod curve_builder;
 mod curves;
+mod draw_order;
 mod pruning;
 mod quad_builder;
 mod scaling;

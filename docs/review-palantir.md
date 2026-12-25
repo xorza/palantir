@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 13 batches, 92 items
+- [Part 2: Plan](#part-2-plan): 12 batches, 89 items
 
 # Part 1: Proposal
 
@@ -961,11 +961,6 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
   record can matter, as the record it starts asks again, and an animation has one next step. Refused:
   the sorted list of 64 with its merging and its fold, whose later entries nothing would ever read.
   Cost: two asks less than a refresh apart in one record may take two frames in place of one.
-- **Box edges land on whole pixels at the zoomed scale** (`REN-1`), so an edge is at most half a pixel
-  off at any zoom, which is what the repaint and the cull already allow. In a continuous zoom an edge
-  steps by whole pixels. Refused: no rounding while zoomed, soft at rest at most zooms; the look of
-  today, which is Blink's order of snap and then transform, with each repaint and clip grown by the
-  zoomed error, as it leaves boxes off the wires drawn to them.
 - **A key that acts on a control shows its focus ring, and Tab enters the popup that blocks** (`OVL-3`,
   `OVL-10`). Selectors 4 shows focus once a person uses the keyboard, though focus itself did not move
   ([`:focus-visible`](https://drafts.csswg.org/selectors-4/#the-focus-visible-pseudo)). Refused: a second
@@ -1059,8 +1054,7 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 8 Snapping and draw order | nothing |
-| 9 Strokes and thin shapes | 8 |
+| 9 Strokes and thin shapes | nothing |
 | 10 Overlays | nothing |
 | 11 Shared resources | nothing |
 | 12 Moves | nothing |
@@ -1078,25 +1072,6 @@ Two runs no test can stand in for remain beside their items: the image band benc
 close of a covered Wayland window and of a minimized Windows one; composing in one field, then clicking
 another, on macOS, Windows and Linux. When the editor app takes this version, the doc of its
 `drag_handles` changes, as it says that the latch ignores the sense.
-
-## Batch 8: Snapping and draw order
-
-Files: `renderer/frontend/composer/`, `display/mod.rs`, `ps/tests/visual/fixtures/`.
-
-- [ ] **REN-1** `renderer/frontend/composer/transform_stack.rs:47` rounds and then scales. **Seen:** no
-  stale pixel at zoom 1, 2 and 4, 188 at 8, 1472 at 16. Boxes also stand up to half the zoom off the wires
-  drawn to them, and the cull can drop a neighbor. Target: scale by `physical_scale`, land, then add the
-  translation. The slack in `repaint_scissors`, `plane_ctx` and `plane_backdrop` becomes true as written.
-  Correct the docs of `Display::pixel_snap` and `physical_rect`. Tests: in
-  `compose_snaps_quad_edges_only_under_pixel_snap` the 2× row becomes (31, 32, 61, 16), and zoom 10 over
-  (10.4, 0, 10, 10) gives (104, 0, 100, 100); in the visual damage oracle, a canvas at scale 8 with a block
-  at (2.45, 1.45) of 5 px that changes its fill, and a neighbor: partial equals whole, bit for bit.
-- [ ] **REN-3** `renderer/frontend/composer/tests/batching.rs` holds hand-made lists alone. Target:
-  `overlapping_draws_keep_their_order`: 2000 seeded lists of 2 to 40 draws of every kind on 128×128 under
-  nested clips, some turned, some lists past 32 rects a kind. Each visible draw is in one run; of two that
-  overlap the earlier comes first; a row cut by its run's scissor equals it cut by its clip; a run's bounds
-  hold its pixels.
-- [ ] **REN-4** `composer/tests/pruning.rs` names `LARGE_COVER_TILES`; it is `tile_index::LARGE_TILES`.
 
 ## Batch 9: Strokes and thin shapes
 

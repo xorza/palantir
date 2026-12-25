@@ -70,7 +70,7 @@ impl Display {
     }
 
     /// Whether the composer snaps painted geometry edges (quads, shadows, images, text bounds, clip
-    /// scissors) to integer physical pixels, each in its own frame before its transform, and a
+    /// scissors) to integer physical pixels, each scaled by its transform and before its translation, and a
     /// scroll lands its pan on them. Mesh, curve and polyline vertices and corner radii never snap.
     /// Damage scissors always snap, as `set_scissor_rect` takes `u32`.
     #[inline]

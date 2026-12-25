@@ -526,7 +526,7 @@ fn brute_force_survivors(rects: &[Rect]) -> Vec<Rect> {
 
 /// The indexed prune drops exactly what a scan of every later cover drops: 400 pseudo-random
 /// pixel-aligned rects over a 1280 × 1280 viewport of 20 × 20 tiles, including ones past
-/// [`LARGE_COVER_TILES`] (256), past the viewport, and repeats.
+/// `tile_index::LARGE_TILES` (256), past the viewport, and repeats.
 #[test]
 fn indexed_prune_matches_a_full_scan() {
     let mut rng = SeededRng::new(0x2545_f491);

@@ -606,29 +606,41 @@ fn a_triangle_carries_its_gradient_lanes() {
 /// The display's pixel snap reaches the composed quad: a fractional rect at DPR 1.5 lands on whole
 /// pixels with snap on and keeps quarter-pixel edges with it off (see `Rect::scaled_by`).
 ///
-/// A transform places the snapped rect exactly, as Blink applies a transform after it snaps
-/// layout: under a (0.25, 0.5) translation, (15, 16, 31, 8) moves by (0.375, 0.75) physical px to
-/// (15.375, 16.75, 31, 8); under a 2× scale it grows to (30, 32, 62, 16). Snapping after the
-/// transform read (16, 17, 31, 8) and (31, 32, 61, 16), and a slow translation stood still.
+/// A transform's scale lands with the display's, and its translation moves what landed: at 1.5×
+/// under a (0.25, 0.5) translation, (15, 16, 31, 8) moves by (0.375, 0.75) physical px to (15.375,
+/// 16.75, 31, 8); under a 2× scale the edges 30.75, 32.25, 92.25 and 48 land on 31, 32, 92 and 48.
+/// At a zoom of 10 an edge is as near its place as at 1: 10.4 lands on 104, where landing before
+/// the zoom put it on 100. Landing after the translation read (16, 17, 31, 8), and a slow
+/// translation stood still.
 #[test]
 fn compose_snaps_quad_edges_only_under_pixel_snap() {
     let snapped = params(1.5, UVec2::new(400, 400));
-    for (display, transform, want) in [
-        (snapped, None, Rect::new(15.0, 16.0, 31.0, 8.0)),
+    let fractional = Rect::new(10.25, 10.75, 20.5, 5.25);
+    for (display, transform, rect, want) in [
+        (snapped, None, fractional, Rect::new(15.0, 16.0, 31.0, 8.0)),
         (
             params_unsnapped(1.5, UVec2::new(400, 400)),
             None,
+            fractional,
             Rect::new(15.375, 16.125, 30.75, 7.875),
         ),
         (
             snapped,
             Some(TranslateScale::from_translation(Vec2::new(0.25, 0.5))),
+            fractional,
             Rect::new(15.375, 16.75, 31.0, 8.0),
         ),
         (
             snapped,
             Some(TranslateScale::from_scale(2.0)),
-            Rect::new(30.0, 32.0, 62.0, 16.0),
+            fractional,
+            Rect::new(31.0, 32.0, 61.0, 16.0),
+        ),
+        (
+            params(1.0, UVec2::new(400, 400)),
+            Some(TranslateScale::from_scale(10.0)),
+            Rect::new(10.4, 0.0, 10.0, 10.0),
+            Rect::new(104.0, 0.0, 100.0, 100.0),
         ),
     ] {
         let buf = run(
@@ -636,7 +648,7 @@ fn compose_snaps_quad_edges_only_under_pixel_snap() {
                 if let Some(transform) = transform {
                     b.push_transform(transform);
                 }
-                draw(b, Rect::new(10.25, 10.75, 20.5, 5.25));
+                draw(b, rect);
             },
             &display,
         );

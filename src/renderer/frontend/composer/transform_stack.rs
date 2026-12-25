@@ -36,14 +36,19 @@ impl TransformStack {
         self.physical.scale() * self.display_scale
     }
 
-    /// `rect`, in logical px under the live product, in physical px: scaled by the display and
-    /// landed per `edges` in its own frame, then placed by the live product exactly. As Blink
-    /// snaps layout and applies the transform after, a translation moves snapped geometry by
-    /// sub-pixel steps. Refused: snapping after the transform, which moved every animated
-    /// translation by whole pixels and held slow motion still for frames.
+    /// `rect`, in logical px under the live product, in physical px: scaled by the display and the
+    /// product, landed per `edges`, then moved by the product's translation exactly. So an edge is
+    /// at most half a physical pixel off at any zoom, and a translation moves landed geometry by
+    /// sub-pixel steps. Refused: landing before the product's scale, as Blink snaps layout and
+    /// applies the transform after, which leaves an edge half the zoom off what is drawn to it;
+    /// landing after the translation, which moves every animated one by whole pixels and holds slow
+    /// motion still for frames.
     pub(super) fn physical_rect(&self, rect: Rect, edges: EdgeRounding) -> Rect {
-        self.physical
-            .apply_rect(rect.scaled_by(self.display_scale, edges))
+        let landed = rect.scaled_by(self.physical_scale(), edges);
+        Rect {
+            min: landed.min + self.physical.translation(),
+            size: landed.size,
+        }
     }
 
     /// The map from an owner's local space, at `origin`, to physical px under the live product.
