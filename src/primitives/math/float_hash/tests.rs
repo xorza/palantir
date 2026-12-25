@@ -1,12 +1,13 @@
+use crate::common::hash::Hasher;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::math::domain::EPS;
 use crate::primitives::math::float_hash::{FloatHash, canon_bits};
 use glam::Vec2;
-use std::collections::hash_map::DefaultHasher;
+use std::collections::HashSet;
 use std::hash::Hasher as _;
 
-fn finish_hash(write: impl FnOnce(&mut DefaultHasher)) -> u64 {
-    let mut hasher = DefaultHasher::new();
+fn finish_hash(write: impl FnOnce(&mut Hasher)) -> u64 {
+    let mut hasher = Hasher::new();
     write(&mut hasher);
     hasher.finish()
 }
@@ -116,4 +117,36 @@ fn an_option_hashes_its_tag_then_its_value() {
     let eq = |rect: Option<Rect>| finish_hash(|h| rect.hash_eq(h));
     assert_ne!(eq(Some(Rect::ZERO)), eq(Some(sub_eps)));
     assert_ne!(eq(None), eq(Some(Rect::ZERO)));
+}
+
+/// Every path of ten points that each stand at one of two places hashes apart under the hasher of
+/// the caches, `2^10 = 1024` a table row: a step in `y`, in `x` and in both alike, and a point
+/// turned half round. A round coordinate moves the top bits of its lane alone, and one step moves
+/// the same bits at every point.
+#[test]
+fn paths_of_two_places_a_point_hash_apart() {
+    type Place = fn(f32) -> Vec2;
+    let cases: [(&str, Place, Place); 4] = [
+        ("y", |i| Vec2::new(i, 0.0), |i| Vec2::new(i, 16.0)),
+        ("x", |i| Vec2::new(0.0, i), |i| Vec2::new(16.0, i)),
+        ("both", |_| Vec2::splat(8.0), |_| Vec2::splat(16.0)),
+        (
+            "half turn",
+            |i| Vec2::new(i, 2.0 * i),
+            |i| Vec2::new(-i, -2.0 * i),
+        ),
+    ];
+    for (label, off, on) in cases {
+        let hashes: HashSet<u64> = (0..1u32 << 10)
+            .map(|path| {
+                finish_hash(|h| {
+                    for point in 0..10 {
+                        let place = if (path >> point) & 1 == 1 { on } else { off };
+                        place(point as f32 + 1.0).hash_visual(h);
+                    }
+                })
+            })
+            .collect();
+        assert_eq!(hashes.len(), 1024, "{label}");
+    }
 }

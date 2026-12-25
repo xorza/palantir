@@ -188,10 +188,8 @@ impl<'a> IntoIterator for &'a GradientStops {
 }
 
 impl hash::Hash for GradientStops {
-    /// **Color goes in the low half.** `SrgbaU8::to_u32` puts red on top and `FxHasher` spreads
-    /// entropy upward only, so red in the high half never reaches the bucket-selecting low bits
-    /// (200 gradients once collapsed to one bucket). Pinned by
-    /// `tests::hash_spreads_across_buckets_for_structured_palettes`.
+    /// One word a stop, whose spread over an index's buckets
+    /// `tests::hash_spreads_across_buckets_for_structured_palettes` holds.
     #[inline]
     fn hash<H: hash::Hasher>(&self, state: &mut H) {
         state.write_u8(self.len);

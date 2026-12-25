@@ -52,13 +52,60 @@ fn pod_slice_length_is_not_folded_in() {
     );
 }
 
+/// Each writer leaves a trace of a leading zero: no write, one zero and two zeros hash apart.
 #[test]
-fn new_matches_default_seed() {
-    // `Hasher::new` wraps `FxHasher::default`; a custom seed would silently change every cache key.
-    let mut wrapped = Hasher::new();
-    let mut raw = FxHasher::default();
-    let bytes: &[u8] = b"palantir";
-    wrapped.write(bytes);
-    raw.write(bytes);
-    assert_eq!(wrapped.finish(), raw.finish());
+fn a_leading_zero_leaves_a_trace() {
+    type Write = fn(&mut Hasher);
+    let writers: [(&str, Write); 6] = [
+        ("u8", |h| h.write_u8(0)),
+        ("u16", |h| h.write_u16(0)),
+        ("u32", |h| h.write_u32(0)),
+        ("u64", |h| h.write_u64(0)),
+        ("u128", |h| h.write_u128(0)),
+        ("usize", |h| h.write_usize(0)),
+    ];
+    for (label, write) in writers {
+        let hash = |writes: usize| {
+            let mut h = Hasher::new();
+            for _ in 0..writes {
+                write(&mut h);
+            }
+            h.finish()
+        };
+        assert_ne!(hash(0), hash(1), "{label}: none against one");
+        assert_ne!(hash(1), hash(2), "{label}: one against two");
+    }
+}
+
+/// Two words that each flip a sign bit hash apart from the two before, whichever lanes flip: the
+/// high `f32`, as `y` negated at two points, both, as two points turned half round, and each of
+/// four `f16`. A word whose flips come down to its top bit alone adds `2^63` times an odd number,
+/// which is `2^63`, and two such cancel.
+#[test]
+fn two_words_of_flipped_signs_do_not_cancel() {
+    type Write = fn(&mut Hasher, u64);
+    let writers: [(&str, Write); 4] = [
+        ("u64", |h, word| h.write_u64(word)),
+        ("u128, low half", |h, word| h.write_u128(u128::from(word))),
+        ("u128, high half", |h, word| {
+            h.write_u128(u128::from(word) << 64);
+        }),
+        ("usize", |h, word| h.write_usize(word as usize)),
+    ];
+    for (label, write) in writers {
+        let hash = |words: [u64; 2]| {
+            let mut h = Hasher::new();
+            for word in words {
+                write(&mut h, word);
+            }
+            h.finish()
+        };
+        for signs in [1 << 63, (1 << 63) | (1 << 31), 0x8000_8000_8000_8000] {
+            assert_ne!(
+                hash([1, 2]),
+                hash([1 | signs, 2 | signs]),
+                "{label}: {signs:#018x}"
+            );
+        }
+    }
 }

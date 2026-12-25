@@ -375,6 +375,123 @@ fn a_turning_shape_is_damaged_against_the_square_it_sweeps() {
     }
 }
 
+/// A shape that changes inside an unchanged box repaints that box: mirrored in y or turned half
+/// round, which flips an even number of signs, or with a point at the owner's corner taken from its
+/// start or put before it.
+#[test]
+fn a_shape_that_changes_inside_its_box_repaints_it() {
+    use crate::primitives::geometry::mesh::Mesh;
+
+    #[derive(Clone, Copy, Debug)]
+    enum Kind {
+        Line,
+        Polyline,
+        Triangle,
+        Mesh,
+    }
+
+    fn draw(ui: &mut Ui, kind: Kind, points: &[Vec2]) {
+        let stroke = Stroke::new(RED, 2.0);
+        match (kind, points) {
+            (Kind::Line, &[from, to]) => ui.add_shape(Shape::line(from, to), stroke),
+            (Kind::Polyline, _) => ui.add_shape(Shape::polyline(points), stroke),
+            (Kind::Triangle, &[a, b, c]) => ui.add_shape(Shape::triangle(a, b, c), RED),
+            (Kind::Mesh, _) => {
+                let mut mesh = Mesh::new();
+                for (idx, &point) in points.iter().enumerate() {
+                    // The vertex put before the fan's four is clear, so all it hashes is zeros.
+                    let clear = idx == 0 && points.len() == 5;
+                    mesh.add_vertex(point, if clear { RgbaF32::TRANSPARENT } else { RED });
+                }
+                mesh.add_triangle(0, 1, 2);
+                mesh.add_triangle(0, 2, 3);
+                ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE)
+            }
+            _ => unreachable!("{kind:?} of {} points", points.len()),
+        };
+    }
+
+    let at = |points: &[(f32, f32)]| points.iter().map(|&p| Vec2::from(p)).collect::<Vec<_>>();
+    let mirrored = |points: &[Vec2]| points.iter().map(|p| Vec2::new(p.x, -p.y)).collect();
+    let line = at(&[(-20.0, -10.0), (20.0, 10.0)]);
+    let zigzag = at(&[(-20.0, -10.0), (-10.0, 10.0), (10.0, -10.0), (20.0, 10.0)]);
+    let skewed = at(&[(-20.0, -10.0), (-5.0, 10.0), (10.0, -10.0), (20.0, 10.0)]);
+    let triangle = at(&[(-20.0, -10.0), (0.0, 10.0), (20.0, 10.0)]);
+    let quad = at(&[(-20.0, -10.0), (20.0, -10.0), (20.0, 10.0), (-20.0, 10.0)]);
+    let outline = at(&[
+        (0.0, 0.0),
+        (20.0, 0.0),
+        (20.0, 10.0),
+        (0.0, 10.0),
+        (0.0, 0.0),
+    ]);
+    let fan = at(&[(0.0, 0.0), (20.0, 0.0), (20.0, 10.0), (0.0, 10.0)]);
+    let shifted_fan = at(&[
+        (0.0, 0.0),
+        (0.0, 0.0),
+        (20.0, 0.0),
+        (20.0, 10.0),
+        (0.0, 10.0),
+    ]);
+    let cases: [(&str, Kind, Vec<Vec2>, Vec<Vec2>); 7] = [
+        ("line", Kind::Line, line.clone(), mirrored(&line)),
+        ("zigzag", Kind::Polyline, zigzag.clone(), mirrored(&zigzag)),
+        (
+            "half turn",
+            Kind::Polyline,
+            skewed.clone(),
+            skewed.iter().map(|&p| -p).collect(),
+        ),
+        // Its middle corner keeps its place, so two signs flip.
+        (
+            "triangle",
+            Kind::Triangle,
+            triangle,
+            at(&[(-20.0, 10.0), (0.0, -10.0), (20.0, 10.0)]),
+        ),
+        ("quad", Kind::Mesh, quad.clone(), mirrored(&quad)),
+        (
+            "first edge",
+            Kind::Polyline,
+            outline.clone(),
+            outline[1..].to_vec(),
+        ),
+        ("first vertex", Kind::Mesh, fan, shifted_fan),
+    ];
+    for (label, kind, before, after) in cases {
+        let owner_id = WidgetId::from_hash("owner");
+        let record = |ui: &mut Ui, points: &[Vec2]| {
+            Panel::zstack()
+                .id(WidgetId::from_hash("root"))
+                .padding(40.0)
+                .show(ui, |ui| {
+                    Panel::zstack()
+                        .id(owner_id)
+                        .size(50.0)
+                        .show(ui, |ui| draw(ui, kind, points));
+                });
+        };
+        let mut h = Harness::mono(DISPLAY.physical);
+        frame(&mut h, |ui| record(ui, &before));
+        let was: Vec<Rect> = h
+            .frames()
+            .damage()
+            .prev_paint_rows(owner_id)
+            .iter()
+            .map(|row| row.screen)
+            .collect();
+        assert_eq!(was.len(), 1, "{label}: one shape");
+        frame(&mut h, |ui| record(ui, &after));
+        let now = h.frames().damage().prev_paint_rows(owner_id)[0].screen;
+        assert_eq!(now, was[0], "{label}: the fixture's boxes must agree");
+        assert_eq!(
+            h.damage_region().iter_rects().collect::<Vec<_>>(),
+            was,
+            "{label}"
+        );
+    }
+}
+
 /// `NodeSnapshot.paint_span` covers one entry per Paint row (chrome at row 0, then direct shapes),
 /// mirroring the plane's `paint_arena`.
 #[test]

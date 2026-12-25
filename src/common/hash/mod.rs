@@ -1,7 +1,7 @@
-//! Shared hashing primitive: `FxHasher` wrapped to add a whole-slice [`Hasher::pod_slice`] write
-//! beside the `Hasher` trait; `clippy.toml` refuses `FxHasher` everywhere else. FxHasher beat
-//! foldhash and ahash in the per-frame micro-shootout (~2.4-3.3x on the node+shape mix) because
-//! our writes are many and small.
+//! Shared hashing primitive: `FxHasher` from a seed and over folded words, with a whole-slice
+//! [`Hasher::pod_slice`] write beside the `Hasher` trait; `clippy.toml` refuses `FxHasher`
+//! everywhere else. FxHasher beat foldhash and ahash in the per-frame micro-shootout (~2.4-3.3x on
+//! the node+shape mix) because our writes are many and small.
 //!
 //! Text is the exception, as text comes from outside the program and FxHash's fixed seed lets
 //! its author pick a collision: [`str()`] is foldhash under a seed drawn once per process.
@@ -29,6 +29,21 @@ pub(crate) fn str(s: &str) -> ContentHash {
     )
 }
 
+/// Where a hash starts: `FxHasher` adds a word and multiplies, so from zero a leading zero leaves no
+/// trace. The golden ratio's bits; any other than zero does.
+const SEED: usize = 0x9e37_79b9;
+
+/// `word` with its top bits folded into its low ones. `FxHasher` adds and multiplies, which carries
+/// a difference upward alone, so two words that differ at the top alone, as two points with `y`
+/// negated do, would cancel. A bijection: no two words meet in it.
+///
+/// The shift is no multiple of a lane's 16 or 32 bits, which would fold one lane onto another and
+/// cancel a change they share, as a point negated in both. `docs/PERF.md` holds the shifts compared.
+#[inline]
+const fn folded(word: u64) -> u64 {
+    word ^ (word >> 26)
+}
+
 #[derive(Clone)]
 pub(crate) struct Hasher(FxHasher);
 
@@ -42,7 +57,7 @@ impl fmt::Debug for Hasher {
 impl Hasher {
     #[inline]
     pub(crate) const fn new() -> Self {
-        Self(FxHasher::default())
+        Self(FxHasher::with_seed(SEED))
     }
 
     /// Hashes a slice of pod values as one contiguous byte run (`NoUninit` proves no padding). For
@@ -75,7 +90,7 @@ impl hash::Hasher for Hasher {
         self.0.finish()
     }
 
-    // Forward integer writes to `FxHasher`: the default impls detour through `write(&[u8])`.
+    // Written out, as the default integer writes detour through `write(&[u8])`.
     #[inline]
     fn write_u8(&mut self, i: u8) {
         self.0.write_u8(i);
@@ -90,15 +105,16 @@ impl hash::Hasher for Hasher {
     }
     #[inline]
     fn write_u64(&mut self, i: u64) {
-        self.0.write_u64(i);
+        self.0.write_u64(folded(i));
     }
     #[inline]
     fn write_u128(&mut self, i: u128) {
-        self.0.write_u128(i);
+        self.write_u64(i as u64);
+        self.write_u64((i >> 64) as u64);
     }
     #[inline]
     fn write_usize(&mut self, i: usize) {
-        self.0.write_usize(i);
+        self.write_u64(i as u64);
     }
 }
 

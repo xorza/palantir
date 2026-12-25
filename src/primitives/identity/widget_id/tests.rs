@@ -1,11 +1,6 @@
-#![expect(
-    clippy::disallowed_types,
-    reason = "the raw `FxHasher` is the oracle the wrapper is checked against"
-)]
-
 use crate::common::content_hash::ContentHash;
+use crate::common::hash;
 use crate::primitives::identity::widget_id::WidgetId;
-use rustc_hash::FxHasher;
 use std::collections;
 use std::hash::{Hash, Hasher};
 use std::num::NonZeroU64;
@@ -17,10 +12,9 @@ fn id_and_location() -> (WidgetId, &'static panic::Location<'static>) {
 }
 
 #[test]
-fn auto_hashes_location_via_fx() {
+fn auto_hashes_its_location() {
     let (id, l) = id_and_location();
-    // The raw `FxHasher`, not the crate wrapper: rebuilding with the type under test asserts nothing.
-    let mut hasher = FxHasher::default();
+    let mut hasher = hash::Hasher::new();
     hasher.write(l.file().as_bytes());
     hasher.write_u64(u64::from(l.line()) | (u64::from(l.column()) << 32));
     // `finalize` goes through the function under test, so this cross-checks only the hashing half.
@@ -41,11 +35,19 @@ fn as_hash_carries_the_bits_of_the_id() {
     assert!(WidgetId::of_bits(2).as_hash() < WidgetId::VIEWPORT.as_hash());
     assert_eq!(WidgetId::VIEWPORT.as_hash().as_u64(), u64::MAX);
 
-    let mut fed = FxHasher::default();
+    let mut fed = hash::Hasher::new();
     WidgetId::of_bits(7).hash(&mut fed);
-    let mut written = FxHasher::default();
+    let mut written = hash::Hasher::new();
     written.write_u64(7);
     assert_eq!(fed.finish(), written.finish());
+}
+
+/// A key that starts with a zero, as an enum's first variant hashes, is not the key without it.
+#[test]
+fn a_leading_zero_in_a_key_names_another_id() {
+    assert_ne!(WidgetId::from_hash((0u32, 5u32)), WidgetId::from_hash(5u32));
+    assert_ne!(WidgetId::from_hash((0u32, 0u32)), WidgetId::from_hash(0u32));
+    assert_ne!(WidgetId::from_hash(0u32), WidgetId::from_hash(()));
 }
 
 /// Ids from sequential inputs must spread across the low bits, each

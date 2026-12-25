@@ -256,6 +256,7 @@ impl RecordStore {
         let staged = self.stage_polyline(points, colors);
 
         let mut h = Hasher::new();
+        h.write_usize(points.len());
         for &point in points {
             point.hash_visual(&mut h);
         }

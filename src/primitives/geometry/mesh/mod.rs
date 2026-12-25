@@ -113,6 +113,8 @@ impl Mesh {
     /// Stable visual hash of vertices and indices, the same however the mesh was built.
     pub fn content_hash(&self) -> ContentHash {
         let mut h = self.vertex_hash.clone();
+        h.write_usize(self.vertices.len());
+        h.write_usize(self.idxs.len());
         h.write_u64(self.idx_hash.finish());
         ContentHash::finish(&h)
     }

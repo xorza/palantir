@@ -363,6 +363,24 @@ fn auto_id_collisions_disambiguate() {
     assert_eq!(h.ui().forest.trees[Plane::MAIN].records.len(), 5);
 }
 
+/// Siblings salted `(0, 1)` and `1` are two widgets: each keeps the id its salt derives, and no
+/// collision is reported.
+#[test]
+fn salts_that_differ_in_a_leading_zero_do_not_collide() {
+    let mut h = Harness::mono(UVec2::new(100, 100));
+    let parent = WidgetId::from_hash("parent");
+    h.frame(|ui| {
+        Panel::hstack().id(parent).show(ui, |ui| {
+            Block::new().id_salt((0u32, 1u32)).show(ui);
+            Block::new().id_salt(1u32).show(ui);
+        });
+    });
+    assert_eq!(h.ui().explicit_id_collision_count(), 0);
+    for id in [WidgetId::from_hash((0u32, 1u32)), WidgetId::from_hash(1u32)] {
+        assert!(h.layout_rect(parent.with(id)).is_some(), "{id:?} recorded");
+    }
+}
+
 #[test]
 fn state_map_persists_and_evicts_with_recorded_ids() {
     let mut h = Harness::mono(UVec2::new(100, 100));

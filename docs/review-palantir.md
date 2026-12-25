@@ -12,7 +12,7 @@ Paths are relative to `palantir/`; one that starts at a module (`widgets/…`, `
 has one entry there.
 
 - [Part 1: Proposal](#part-1-proposal): the causes, the target, the decisions
-- [Part 2: Plan](#part-2-plan): 20 batches, 128 items
+- [Part 2: Plan](#part-2-plan): 19 batches, 125 items
 
 # Part 1: Proposal
 
@@ -29,12 +29,10 @@ to the owner and stand with the others under [Decisions](#decisions).
 Ordered by what they cost a person using an app.
 
 1. **What a key names is not what is painted.** Damage, the cascade skip and the paint-only frame
-   each compare a key and trust it. The content hash lets a difference in the high half of a word
-   never reach the low half, and gives a leading zero no trace, so a mirrored line or an added first
-   point repaints nothing. The skip leaves out the offer a node was measured at, a run's cut and its
-   padding, the icon set and the image a retained tree draws, and the rounding the composer does
-   before a zoom. (PRM-1, PRM-2, LAY-1, DMG-1, DMG-2, REN-1, SHP-1, SHP-2, SHP-3; DMG-3, API-2,
-   API-3, API-6 and REN-3 are why no test saw them)
+   each compare a key and trust it. The skip leaves out the offer a node was measured at, a run's cut
+   and its padding, the icon set and the image a retained tree draws, and the rounding the composer
+   does before a zoom. (LAY-1, DMG-1, DMG-2, REN-1, SHP-1, SHP-2, SHP-3; DMG-3, API-2, API-3, API-6
+   and REN-3 are why no test saw them)
 2. **The end of a gesture shares a frame with what it ends.** A frame shows one state a button, so a
    release that lands with a move hides the move, a canceled touch reads as a release, and a close
    filed in the first of two frames is overwritten by the second. The latch itself asks nobody
@@ -72,22 +70,6 @@ type here is `pub` unless it says so. Derives follow the neighbors in the file: 
 `Clone, Copy, PartialEq` on the plain ones.
 
 ### Keys that name what is painted
-
-```rust
-// src/common/hash/mod.rs
-pub(crate) struct Hasher(FxHasher);
-impl Hasher {
-    /// Starts from a nonzero odd constant, so a leading zero word leaves a trace.
-    pub(crate) const fn new() -> Self;
-}
-/// The high half folded into the low one: FxHasher's step carries a difference upward only.
-const fn folded(word: u64) -> u64;      // word ^ (word >> 32); `write_u64` and `write_usize` use it
-//   `write_u128` writes its two halves through `write_u64`
-```
-
-The hash that every retained key goes through. The fold is a bijection, so no difference of one word
-is lost; `folded` inside the writers is what enforces it for every caller. A stream of unknown
-length writes its count first: `RecordStore::record_polyline` and `Mesh::content_hash`.
 
 ```rust
 // src/primitives/layout/offer.rs
@@ -1159,7 +1141,8 @@ borrow. `ScreenshotLane` sits in `ui`, which may name `gpu`, and `WindowFrames` 
   that reads a drag; a click bounded by distance, as egui's `max_click_dist`.
 - **The hash keeps FxHasher and folds each word first.** On one laptop processor the fold costs up to
   0.2 ns a word on short runs and nothing on long ones. Refused: another hasher, which the module's doc
-  measured against; folding in `Vec2` alone, as `Rect`, `SizeSpec` and `F16x4` pack words the same way.
+  measured against; folding in `Vec2` alone, as `Rect`, `SizeSpec` and `F16x4` pack words the same way;
+  a fold by 32, which lays `x` on `y`, so a shape turned half round hashes as before.
 - **The offer enters a key as its class, not raw.** In a replay of 60,000 random trees at two widths the
   class caught all 550 nodes that changed inside an unmoved rect, and walked 8 % of the rest for
   nothing. Refused: the raw offer, which walks every subtree on each step of a resize; a hash of each
@@ -1259,9 +1242,9 @@ aliases, from its folder; an item that changes a public signature or its documen
 
 | batch | needs |
 |---|---|
-| 1 Content hash, 2 Hard lines, 3 Close and quit, 4 Press and release | nothing |
+| 2 Hard lines, 3 Close and quit, 4 Press and release | nothing |
 | 5 Reads of the last layout | 4 |
-| 6 Layout offers | 1 |
+| 6 Layout offers | nothing |
 | 7 The width that binds a run | 2, 6 |
 | 8 Snapping and draw order | nothing |
 | 9 Strokes and thin shapes | 8 |
@@ -1281,29 +1264,6 @@ Five runs no test can stand in for remain, each beside its item: a quit from the
 macOS (`WIN-1`); a close of a covered Wayland window and of a minimized Windows one, before and after
 (`WIN-2`); composing in one field, then clicking another, on macOS, Windows and Linux (`WIN-3`); the
 image band bench on a desktop GPU (`GPU-1`); the glass goldens with the pixel dropped (`ATL-5`).
-
-## Batch 1: The content hash
-
-Files: `common/hash/`, `shape/record_store/`, `primitives/geometry/mesh/`, `primitives/identity/widget_id/`,
-`primitives/math/float_hash/tests.rs`, `damage/tests/`.
-
-- [ ] **PRM-1** `common/hash/mod.rs:92`: `write_u64` hands the raw word to a hash that carries a
-  difference upward only. An even number of sign flips in `y` cancels, and round `y` values collide.
-  **Seen:** a mirrored line hashes equal, 1024 step waves give 465 hashes, and a frame that mirrors a
-  polyline damages nothing. By the hash's arithmetic a triangle and a mesh quad do the same. Target:
-  `folded` in `write_u64` and `write_usize`, and `write_u128` as two `write_u64`, so no writer is left out.
-  Tests: the four mirrored shapes hash apart; the step waves with `y` in {0, 16} at ten points give 1024
-  hashes; a frame with the line and then one with its mirror damages the line's paint rect.
-- [ ] **PRM-2** `common/hash/mod.rs:44` starts from 0, so leading zero words leave no trace;
-  `shape/record_store/mod.rs:258` and `primitives/geometry/mesh/mod.rs:114` hash no count. **Seen:**
-  dropping a box's first edge at (0, 0) damages nothing, and `from_hash((0, 5)) == from_hash(5)`, so two
-  salted siblings are reported as a collision. Target: `Hasher::new` from a nonzero odd seed; the point
-  count first, and `Word::new().u32(vertices).u32(indices)` in the mesh. Tests: the two boxes and the two
-  meshes hash apart; `from_hash((0u32, 5u32)) != from_hash(5u32)`; siblings salted `(0, 1)` and `1` both
-  keep occurrence 0. `new_matches_default_seed` pins the fault and goes; `auto_hashes_location_via_fx`
-  and `as_hash_carries_the_bits_of_the_id` take the crate's `Hasher` as their reference.
-- [ ] **Measure** with `cargo bench-all -- '^atomic/(record|cascade|damage)/'` and `'^integration/frame/'`,
-  before and after, in ABBA order as `ps/benches/AGENTS.md` says. Record it in `docs/PERF.md`.
 
 ## Batch 2: Hard lines
 

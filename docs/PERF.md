@@ -406,6 +406,17 @@ do not compare.
 
 ## Decisions
 
+- **The hash folds each word and starts from a seed** (2026-12-25, apple, ABBA against
+  `02fccc105`). `Hasher` folds the top bits of a word into its low ones, and a polyline and a mesh
+  write their counts. `atomic/record` +0.7 %, `atomic/cascade` −0.2 to +1.7 %, `frame/cpu` `cached`
+  +0.3 %, `typing` +0.2 %, `scrolling` +0.6 % and `partial` +1.5 %, all about the floor. The other
+  frames, CPU and GPU, ran with a shift of 32, the same instructions, and showed no loss past the
+  floor that both comparisons agree on.
+  - The shift: 17 million sequences of two or three words, of round, mirrored and turned points and
+    of `f16` lanes, all hash apart at each shift from 20 to 31, and 26 is taken. Refused: 32, which
+    lays `x` on `y` and lost 38 % of them to a collision, a polyline turned half round among them;
+    33 and 36 to 43, which lose some too.
+
 - **A look animates in place** (2026-11-11, intel core 2, ABBA against `3a089549d`). The
   animation tick takes its request by reference and writes the value to show into its target,
   returning whether the row settled; `Widget::wear` goes through `Ui::animate_in_place`, and
